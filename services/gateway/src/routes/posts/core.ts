@@ -67,6 +67,7 @@ import { parseSharedPlace, type SharedPlace } from '../../services/location/shar
 import { WIRE_BROADCAST, isCanvasV3, unclaimedCanvasMediaIds } from '../../services/posts/storyEffectsV3';
 import { broadcastPostRemoval } from '../../socketio/broadcastPostRemoval';
 import { announceCitedPostWithdrawal } from '../../socketio/announceCitedPostWithdrawal';
+import { evictPostRoomReadersWithoutAccess } from '../../socketio/postRoomAccess';
 import { logError, logWarn } from '../../utils/logger.js';
 import { isBlockedWithAny } from '../../utils/blocking';
 import { mayPublishInCommunity } from '../../services/posts/communityFeed';
@@ -750,6 +751,14 @@ export function registerCoreRoutes(
       if (post === 'held') return sendForbidden(reply, 'This publication is held offline by moderation', { code: 'POST_MODERATION_HELD' });
       if (!post) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
+      }
+      // #7416 — l'audience a changé : ceux de la salle qui n'y ont plus droit en sortent.
+      if (parsed.data.visibility !== undefined || parsed.data.visibilityUserIds !== undefined) {
+        evictPostRoomReadersWithoutAccess({
+          io: fastify.socketIOHandler?.getManager?.()?.getIO(),
+          prisma,
+          report: (err: unknown) => logWarn(fastify.log, '[PUT /posts/:postId]: post room not re-evaluated', err),
+        }, postId).catch((err: unknown) => logWarn(fastify.log, '[PUT /posts/:postId]: post room not re-evaluated', err));
       }
       if (audience.clearsPriorVisibility) {
         await prisma.post.updateMany({
