@@ -3437,7 +3437,7 @@ export class NotificationService {
     const { badge: unreadBadge, conversationUnread } = await conversationUnreadOf(
       this.prisma, userId, typeof rowConversationId === 'string' ? rowConversationId : undefined);
 
-    const data = reproducedPushData(row, unreadBadge, conversationUnread);
+    const data = reproducedPushData({ row, showSenderName, unreadBadge, conversationUnread });
     const { conversationId, messageId } = data;
     const link = conversationId
       ? (messageId ? `/conversations/${conversationId}?messageId=${messageId}` : `/conversations/${conversationId}`)

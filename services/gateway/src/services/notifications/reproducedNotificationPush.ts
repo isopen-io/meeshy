@@ -6,6 +6,8 @@ import {
   REPRODUCED_PUSH_VALUE,
 } from '@meeshy/shared/types/reproduced-notification-push';
 import { retractedNotificationOf, type RetractedNotification } from './retractedNotifications';
+import { ephemeralPushFields } from './ephemeralPushFields';
+import { pushActorOfRow, senderIdentityPushFields } from './senderIdentityPushFields';
 
 /**
  * La carte `data` du push NOMINAL d'une notification réécrite
@@ -27,18 +29,34 @@ import { retractedNotificationOf, type RetractedNotification } from './retracted
  * notification existait déjà, voici son texte corrigé » — y est toujours vrai.
  * Décider s'il y a une bannière à remplacer appartient au client, le seul qui
  * voit sa barre de notifications.
+ *
+ * Et ce qui QUALIFIE le corps voyage comme au push de création (#19094) :
+ * `notificationLocKey` déclare un placeholder (un client qui ne la reçoit pas
+ * ne sait pas qu'il doit masquer), l'expéditeur sous `showSenderName`, l'horloge
+ * serveur et le type de la bulle, la durée d'un éphémère. Aucun texte du
+ * message ne s'y ajoute : ni l'original pré-enregistré, ni sa traduction, ni
+ * l'enveloppe chiffrée.
  */
-export function reproducedPushData(
-  row: Readonly<Record<string, unknown>>,
-  unreadBadge: number | undefined,
-  conversationUnread?: number
-): Readonly<Record<string, string>> & { readonly conversationId: string; readonly messageId: string } {
+export function reproducedPushData(params: {
+  readonly row: Readonly<Record<string, unknown>>;
+  readonly showSenderName: boolean;
+  readonly unreadBadge?: number;
+  readonly conversationUnread?: number;
+}): Readonly<Record<string, string>> & { readonly conversationId: string; readonly messageId: string } {
+  const { row, showSenderName, unreadBadge, conversationUnread } = params;
   const context = row.context !== null && typeof row.context === 'object' ? (row.context as Record<string, unknown>) : {};
   const read = (key: string): string => {
     const value = context[key];
     return typeof value === 'string' ? value : '';
   };
+  const readNumber = (key: string): number | null => {
+    const value = context[key];
+    return typeof value === 'number' ? value : null;
+  };
+  const actor = row.actor !== null && typeof row.actor === 'object' ? (row.actor as Record<string, unknown>) : {};
   const notificationId = typeof row.id === 'string' ? row.id : '';
+  const createdAt = read('messageCreatedAt');
+  const messageType = read('messageType');
   return {
     notificationId,
     ...(unreadBadge !== undefined ? { unreadCount: String(unreadBadge) } : {}),
@@ -49,6 +67,12 @@ export function reproducedPushData(
     postId: read('postId'),
     commentId: read('commentId'),
     parentCommentId: read('parentCommentId'),
+    senderId: typeof actor.id === 'string' ? actor.id : '',
+    ...senderIdentityPushFields({ actor: pushActorOfRow(row.actor), showSenderName }),
+    notificationLocKey: read('notificationLocKey'),
+    ...(createdAt ? { createdAt } : {}),
+    ...(messageType ? { messageType } : {}),
+    ...ephemeralPushFields({ ephemeralDuration: readNumber('ephemeralDuration'), effectFlags: readNumber('effectFlags') }),
     [REPRODUCED_PUSH_FIELD]: REPRODUCED_PUSH_VALUE,
     [REPLACES_NOTIFICATION_FIELD]: notificationId,
   };
