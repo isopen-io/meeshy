@@ -224,16 +224,181 @@ final class LogoutUnregistersPushDeviceTests: XCTestCase {
     }
 }
 
+// MARK: - La fermeture en attente durable (#18942)
+
+/// Hors ligne, la sortie de session abandonnait le retrait des jetons push et la fermeture
+/// serveur, sans rien garder pour un rejeu : avec le réseau, les bannières du compte quitté
+/// revenaient sur un iPhone qui montrait l'écran de connexion.
+final class PendingSessionClosureTests: XCTestCase {
+
+    private static let noDelay: [TimeInterval] = [0, 0, 0]
+    private static let offline: [MeeshyError] = [.network(.timeout), .network(.timeout), .network(.timeout)]
+
+    private func makeClosure(userId: String = "alice", token: String = "T-A1", deviceId: String? = "install-1") -> PendingSessionClosure {
+        PendingSessionClosure(userId: userId, token: token, deviceId: deviceId, recordedAt: Date(timeIntervalSince1970: 1_800_000_000))
+    }
+
+    // MARK: - La décision de rejeu
+
+    func test_replay_withNoSessionOpen_releasesTheDeviceAndCloses() {
+        XCTAssertEqual(makeClosure().replay(activeUserId: nil, authToken: nil), .closeAndRelease)
+    }
+
+    func test_replay_underAnotherAccount_stillReleasesTheLeavingAccountsRows() {
+        XCTAssertEqual(makeClosure().replay(activeUserId: "bob", authToken: "T-B"), .closeAndRelease)
+    }
+
+    func test_replay_underAReopenedSessionOfTheSameAccount_onlyClosesTheOldSession() {
+        XCTAssertEqual(makeClosure().replay(activeUserId: "alice", authToken: "T-A2"), .closeOnly,
+                       "retirer { alice, install-1 } sous T-A1 effacerait les jetons de la session T-A2")
+    }
+
+    func test_replay_whenItsTokenIsTheOpenSession_isDropped() {
+        XCTAssertEqual(makeClosure().replay(activeUserId: "alice", authToken: "T-A1"), .drop,
+                       "la sortie n'a jamais abouti en local : fermer ce jeton déconnecterait l'utilisateur")
+    }
+
+    // MARK: - Le stockage
+
+    func test_store_recordsReplacesAndClearsByToken() {
+        let store = PendingSessionClosures(keychain: LogoutIdentityKeychain())
+
+        store.record(makeClosure(token: "T-A1"))
+        store.record(makeClosure(userId: "bob", token: "T-B1"))
+        store.record(makeClosure(token: "T-A1", deviceId: "install-2"))
+
+        XCTAssertEqual(store.all().map(\.token), ["T-B1", "T-A1"])
+        XCTAssertEqual(store.all().last?.deviceId, "install-2")
+        store.clear(token: "T-A1")
+        store.clear(token: "T-B1")
+        XCTAssertTrue(store.all().isEmpty)
+    }
+
+    func test_recordPendingClosure_keepsTheInstallationId() throws {
+        let keychain = LogoutIdentityKeychain()
+
+        AuthServerLogout.recordPendingClosure(userId: "alice", token: "T-A1", keychain: keychain)
+
+        let closure = try XCTUnwrap(PendingSessionClosures(keychain: keychain).all().first)
+        XCTAssertEqual(closure.userId, "alice")
+        XCTAssertEqual(closure.token, "T-A1")
+        XCTAssertEqual(closure.deviceId, PushDeviceIdentity.current(keychain: keychain).deviceId)
+    }
+
+    // MARK: - Le rejeu
+
+    @MainActor
+    func test_replayPending_offline_keepsTheClosureForTheNextReconnection() async {
+        let keychain = LogoutIdentityKeychain()
+        PendingSessionClosures(keychain: keychain).record(makeClosure())
+        let service = RecordingLogoutService(unregisterFailures: Self.offline, logoutFailures: Self.offline)
+
+        await AuthServerLogout.replayPending(
+            using: service, keychain: keychain, currentSession: { (nil, nil) }, restoreRegistrations: {}, delays: Self.noDelay)
+
+        XCTAssertEqual(PendingSessionClosures(keychain: keychain).all().map(\.token), ["T-A1"])
+    }
+
+    @MainActor
+    func test_replayPending_afterTheNetworkReturns_releasesThenClosesThenForgets() async {
+        let keychain = LogoutIdentityKeychain()
+        PendingSessionClosures(keychain: keychain).record(makeClosure())
+        let service = RecordingLogoutService()
+
+        await AuthServerLogout.replayPending(
+            using: service, keychain: keychain, currentSession: { (nil, nil) }, restoreRegistrations: {}, delays: Self.noDelay)
+
+        XCTAssertEqual(service.events, ["unregister:install-1:T-A1", "logout:T-A1"])
+        XCTAssertTrue(PendingSessionClosures(keychain: keychain).all().isEmpty)
+    }
+
+    @MainActor
+    func test_replayPending_underAReopenedSessionOfTheSameAccount_neverUnregisters_andRestoresItsTokens() async {
+        let keychain = LogoutIdentityKeychain()
+        PendingSessionClosures(keychain: keychain).record(makeClosure())
+        let service = RecordingLogoutService()
+        let restored = Counter()
+
+        await AuthServerLogout.replayPending(
+            using: service, keychain: keychain, currentSession: { ("alice", "T-A2") },
+            restoreRegistrations: { restored.increment() }, delays: Self.noDelay)
+
+        XCTAssertEqual(service.events, ["logout:T-A1"], "aucun DELETE sous l'ancien jeton : il effacerait ceux de T-A2")
+        XCTAssertEqual(restored.value, 1, "un DELETE parti avant la mort de l'app a pu les effacer : la session ouverte les reposte")
+        XCTAssertTrue(PendingSessionClosures(keychain: keychain).all().isEmpty)
+    }
+
+    @MainActor
+    func test_replayPending_whenTheTokenIsRefused_forgetsTheClosure() async {
+        let keychain = LogoutIdentityKeychain()
+        PendingSessionClosures(keychain: keychain).record(makeClosure())
+        let service = RecordingLogoutService(unregisterFailures: [.auth(.sessionExpired)])
+
+        await AuthServerLogout.replayPending(
+            using: service, keychain: keychain, currentSession: { (nil, nil) }, restoreRegistrations: {}, delays: Self.noDelay)
+
+        XCTAssertTrue(PendingSessionClosures(keychain: keychain).all().isEmpty, "un 401 dit la session déjà close")
+    }
+
+    @MainActor
+    func test_replayPending_forTheOpenSessionsToken_sendsNothingAndForgets() async {
+        let keychain = LogoutIdentityKeychain()
+        PendingSessionClosures(keychain: keychain).record(makeClosure())
+        let service = RecordingLogoutService()
+
+        await AuthServerLogout.replayPending(
+            using: service, keychain: keychain, currentSession: { ("alice", "T-A1") }, restoreRegistrations: {}, delays: Self.noDelay)
+
+        XCTAssertEqual(service.events, [])
+        XCTAssertTrue(PendingSessionClosures(keychain: keychain).all().isEmpty)
+    }
+
+    // MARK: - La sortie qui aboutit efface sa fermeture
+
+    @MainActor
+    func test_endSession_onceClosed_forgetsItsPendingClosure() async {
+        let keychain = LogoutIdentityKeychain()
+        AuthServerLogout.recordPendingClosure(userId: "alice", token: "T-A", keychain: keychain)
+        let service = RecordingLogoutService()
+
+        await AuthServerLogout.endSession(
+            token: "T-A", using: service, keychain: keychain, sessionReopened: { false },
+            backgroundTasks: RecordingBackgroundTasks(observing: service), delays: Self.noDelay)
+
+        XCTAssertTrue(PendingSessionClosures(keychain: keychain).all().isEmpty)
+    }
+
+    @MainActor
+    func test_endSession_offline_keepsItsPendingClosure() async {
+        let keychain = LogoutIdentityKeychain()
+        AuthServerLogout.recordPendingClosure(userId: "alice", token: "T-A", keychain: keychain)
+        let service = RecordingLogoutService(unregisterFailures: Self.offline, logoutFailures: Self.offline)
+
+        await AuthServerLogout.endSession(
+            token: "T-A", using: service, keychain: keychain, sessionReopened: { false },
+            backgroundTasks: RecordingBackgroundTasks(observing: service), delays: Self.noDelay)
+
+        XCTAssertEqual(PendingSessionClosures(keychain: keychain).all().map(\.token), ["T-A"])
+    }
+
+    /// N3 — l'app n'a qu'environ 30 s en arrière-plan : l'attente des POST en vol ne la mange plus.
+    func test_registrationsSettleLimit_leavesTheBackgroundTimeToTheClosure() {
+        XCTAssertLessThanOrEqual(AuthServerLogout.registrationsSettleLimit, .seconds(3))
+    }
+}
+
 // MARK: - Doubles
 
 private final class RecordingLogoutService: AuthServiceProviding, @unchecked Sendable {
     private let lock = NSLock()
     private var _events: [String] = []
     private var pendingUnregisterFailures: [MeeshyError]
+    private var pendingLogoutFailures: [MeeshyError]
     private let onUnregister: @Sendable () -> Void
 
-    init(unregisterFailures: [MeeshyError] = [], onUnregister: @escaping @Sendable () -> Void = {}) {
+    init(unregisterFailures: [MeeshyError] = [], logoutFailures: [MeeshyError] = [], onUnregister: @escaping @Sendable () -> Void = {}) {
         self.pendingUnregisterFailures = unregisterFailures
+        self.pendingLogoutFailures = logoutFailures
         self.onUnregister = onUnregister
     }
 
@@ -253,7 +418,11 @@ private final class RecordingLogoutService: AuthServiceProviding, @unchecked Sen
     }
 
     func logoutThrowing(token: String) async throws {
-        lock.withLock { _events.append("logout:\(token)") }
+        let failure: MeeshyError? = lock.withLock {
+            _events.append("logout:\(token)")
+            return pendingLogoutFailures.isEmpty ? nil : pendingLogoutFailures.removeFirst()
+        }
+        if let failure { throw failure }
     }
 
     func login(username: String, password: String, rememberDevice: Bool) async throws -> LoginResponseData {
