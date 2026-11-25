@@ -53,6 +53,7 @@ import { notificationLogger, securityLogger } from '../../utils/logger-enhanced'
 import { sanitizeNotificationInputs, persistedNotificationTitle } from './sanitizeInputs';
 import { SecuritySanitizer } from '../../utils/sanitize';
 import { truncateByCodePoints } from '../../utils/truncate-text';
+import { isReachableAccount } from './departedRecipients';
 import { filterMutedRecipients } from './mutedRecipients';
 import { conversationUnreadOf } from './conversationUnreadBadge';
 import { retractedNotificationOf, type RetractedNotification } from './retractedNotifications';
@@ -1974,6 +1975,11 @@ export class NotificationService {
     // shouldCreateReactionNotification MUTE son bucket — une réaction
     // supprimée par le mute ne doit pas consommer le budget de la paire.
     if (await this.isConversationMutedFor(params.messageAuthorId, params.conversationId, 'message_reaction')) {
+      return null;
+    }
+    // #19224 — l'auteur d'un message garde sa participation après la purge de son compte : il ne reçoit plus rien.
+    // Avant le throttle, comme le mute : un compte parti ne consomme pas le budget de la paire.
+    if (!(await isReachableAccount(this.prisma, params.messageAuthorId))) {
       return null;
     }
 
