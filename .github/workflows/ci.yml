@@ -624,6 +624,12 @@ jobs:
       - name: Docker build never cancelled guard
         run: node scripts/check-docker-build-never-cancelled.mjs --self-test && node scripts/check-docker-build-never-cancelled.mjs
 
+      # #11546 — l'image du gateway s'installe depuis le lockfile de la racine,
+      # figé : jamais `--no-save` ni `--no-frozen-lockfile`, et le manifeste de
+      # chaque workspace est copié pour que le gel passe.
+      - name: Gateway Docker frozen lockfile guard
+        run: node scripts/check-gateway-docker-frozen-lockfile.mjs --self-test && node scripts/check-gateway-docker-frozen-lockfile.mjs
+
       # #9825, #10048 — un tag `sha-…` épinglé dans le `.env` de l'hôte de
       # staging faisait tirer et garder une image figée sous un déploiement
       # vert. Le verdict de `docker.yml` (job deploy-staging) refuse tout
