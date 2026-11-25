@@ -1,5 +1,10 @@
 import { notificationLogger } from '../../utils/logger-enhanced';
 import type { RetractedNotification } from './retractedNotifications';
+import {
+  partialConversationBanners,
+  type NotificationBannerLedger,
+  type PartialConversationBanners,
+} from './partialConversationBanners';
 
 /**
  * Le push de RÉVOCATION — la moitié « appareil » d'un retrait de notification.
@@ -19,9 +24,11 @@ import type { RetractedNotification } from './retractedNotifications';
  *     notificationIds: '<id1>,<id2>,…',       // ≤ 40 ids par push
  *     conversationIds?: '<c1>,,<c3>',         // même ordre ; '' sans conversation ;
  *     types?: 'new_message,,message_reaction',// même ordre ; le type de la ligne
- *   }                                         // LÀ où elle porte une conversation.
+ *                                             // LÀ où elle porte une conversation.
  *                                             // Les deux absents si aucune ligne
  *                                             // ne porte de conversation.
+ *     partialConversationIds?: '<c1>',        // les fils où une AUTRE bannière de
+ *   }                                         // message reste non lue (#19138).
  *
  * `conversationIds` existe parce que deux clients n'indexent PAS leurs bannières
  * par notification : le web (`tag = conversationId`) et Android
@@ -35,6 +42,14 @@ import type { RetractedNotification } from './retractedNotifications';
  * bannière du DERNIER message du fil : un message valide, jamais lu, que plus
  * rien ne rappelle. Le type ne voyage que là où une conversation l'accompagne :
  * ailleurs il ne qualifierait rien, et la charge APNs est bornée à 4 Ko.
+ *
+ * `partialConversationIds` existe parce que le retrait d'une PARTIE des
+ * messages d'un fil — bloquer B dans un groupe, retirer un message — ne doit
+ * pas effacer la bannière groupée d'Android quand C y a écrit aussi. Le client
+ * recompose alors la bannière depuis ses lignes encore non lues au lieu de
+ * l'annuler. Absente (rien de partiel, calcul en panne, gateway antérieur), le
+ * retrait par conversation reste la règle : additif, un client antérieur
+ * l'ignore (#9223).
  *
  * Aucun `unreadCount` ni badge ici : les compteurs voyagent déjà par
  * `notification:counts`, et un push de contrôle ne porte rien qui se lise.
@@ -110,6 +125,7 @@ export type NotificationRevocationPushData = {
   readonly notificationIds: string;
   readonly conversationIds?: string;
   readonly types?: string;
+  readonly partialConversationIds?: string;
 };
 
 export type NotificationRevocationPush = {
@@ -170,8 +186,13 @@ function groupByRecipient(revoked: readonly RetractedNotification[]): Map<string
   }, new Map<string, RecipientBatch>());
 }
 
-function buildPush(userId: string, batch: RecipientBatch): NotificationRevocationPush {
+function buildPush(
+  userId: string,
+  batch: RecipientBatch,
+  partial: ReadonlySet<string> | undefined
+): NotificationRevocationPush {
   const carriesConversation = batch.conversationIds.some((conversationId) => conversationId !== '');
+  const partialHere = [...new Set(batch.conversationIds.filter((id) => id !== '' && partial?.has(id)))];
   return {
     userId,
     payload: {
@@ -187,6 +208,7 @@ function buildPush(userId: string, batch: RecipientBatch): NotificationRevocatio
               types: batch.types.join(','),
             }
           : {}),
+        ...(partialHere.length > 0 ? { partialConversationIds: partialHere.join(',') } : {}),
       },
     },
     types: [...NOTIFICATION_REVOCATION_PUSH_TOKEN_TYPES],
@@ -197,18 +219,23 @@ function buildPush(userId: string, batch: RecipientBatch): NotificationRevocatio
 
 /** Un push par destinataire et par lot de 40 — jamais un par ligne. */
 export function buildNotificationRevocationPushes(
-  revoked: readonly RetractedNotification[]
+  revoked: readonly RetractedNotification[],
+  partial: PartialConversationBanners = new Map()
 ): NotificationRevocationPush[] {
   return [...groupByRecipient(revoked)].flatMap(([userId, batch]) => {
     const idChunks = chunk(batch.ids, NOTIFICATION_REVOCATION_PUSH_BATCH_SIZE);
     const conversationChunks = chunk(batch.conversationIds, NOTIFICATION_REVOCATION_PUSH_BATCH_SIZE);
     const typeChunks = chunk(batch.types, NOTIFICATION_REVOCATION_PUSH_BATCH_SIZE);
     return idChunks.map((ids, index) =>
-      buildPush(userId, {
-        ids,
-        conversationIds: conversationChunks[index] ?? [],
-        types: typeChunks[index] ?? [],
-      })
+      buildPush(
+        userId,
+        {
+          ids,
+          conversationIds: conversationChunks[index] ?? [],
+          types: typeChunks[index] ?? [],
+        },
+        partial.get(userId)
+      )
     );
   });
 }
@@ -229,11 +256,13 @@ export function buildNotificationRevocationPushes(
 export async function sendNotificationRevocationPushes(params: {
   readonly pushService: NotificationRevocationPushSender | undefined;
   readonly revoked: readonly RetractedNotification[];
+  readonly bannerLedger?: NotificationBannerLedger;
 }): Promise<void> {
-  const { pushService } = params;
+  const { pushService, bannerLedger } = params;
   if (!pushService) return;
 
-  const pushes = buildNotificationRevocationPushes(params.revoked);
+  const partial = bannerLedger ? await partialConversationBanners(bannerLedger, params.revoked) : new Map();
+  const pushes = buildNotificationRevocationPushes(params.revoked, partial);
 
   for (const push of pushes) {
     try {

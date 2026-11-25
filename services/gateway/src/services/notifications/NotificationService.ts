@@ -3540,7 +3540,7 @@ export class NotificationService {
    * module ne rejette jamais.
    */
   private revokeDeliveredPushes(revoked: readonly RetractedNotification[], lane = BULK_DEVICE_LANE): void {
-    this.queueDeviceWork(() => sendNotificationRevocationPushes({ pushService: this.pushService, revoked }), lane);
+    this.queueDeviceWork(() => sendNotificationRevocationPushes({ pushService: this.pushService, revoked, bannerLedger: this.prisma }), lane);
   }
 
   /**
