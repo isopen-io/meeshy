@@ -14,6 +14,7 @@
  * aussi. Rien ici ne lève — le geste qui a changé l'accès est déjà écrit.
  */
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
+import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 
 import { resolveConsumptionTarget, type PostAclPrisma } from '../services/posts/postVisibility.js';
 
@@ -26,6 +27,21 @@ export type PostRoomAccessDeps = {
   readonly prisma: PostAclPrisma;
   readonly report: (error: unknown) => void;
 };
+
+/**
+ * Une édition qui peut fermer l'accès : l'audience, ou ce qui porte une référence
+ * (le texte, le canevas, les références déclarées) — un nommé hors audience n'entre
+ * que par elle (`includeReferenced`).
+ */
+function editTouchesPostAccess(update: {
+  readonly visibility?: unknown;
+  readonly visibilityUserIds?: unknown;
+  readonly content?: unknown;
+  readonly storyEffects?: unknown;
+  readonly mentions?: unknown;
+}): boolean {
+  return [update.visibility, update.visibilityUserIds, update.content, update.storyEffects, update.mentions].some((field) => field !== undefined);
+}
 
 const USER_ROOM_PREFIX = ROOMS.user('');
 const POST_ROOM_PREFIX = ROOMS.post('');
@@ -50,15 +66,41 @@ const guarded = async (deps: PostRoomAccessDeps, run: (io: PostRoomIo) => Promis
   }
 };
 
-/** La visibilité de `postId` vient de changer : ceux de sa salle qui n'y ont plus droit en sortent. */
+/**
+ * Les salles que l'audience de `postId` gouverne : la sienne, et celles des
+ * republications SIMPLES qui l'ont pour racine (#9584), où son lecteur est
+ * entré en même temps — `resolveConsumptionTarget(R)` rejuge la racine. Seules
+ * les salles qu'un socket de la salle de l'original a rejointes sont lues.
+ */
+async function roomsGovernedBy(deps: PostRoomAccessDeps, postId: string, sockets: readonly RoomSocket[]): Promise<string[]> {
+  const joined = [...new Set(sockets.flatMap(postIdsOf))].filter((id) => id !== postId && isValidObjectId(id));
+  if (joined.length === 0) return [postId];
+  const reposts = await deps.prisma.post.findMany({
+    where: { id: { in: joined }, OR: [{ repostOfId: postId }, { originalRepostOfId: postId }] },
+    select: { id: true },
+  });
+  return [postId, ...reposts.map((repost) => repost.id)];
+}
+
+/** La visibilité ou les références de `postId` viennent de changer : ceux de ses salles qui n'y ont plus droit en sortent. */
 export function evictPostRoomReadersWithoutAccess(deps: PostRoomAccessDeps, postId: string): Promise<void> {
   return guarded(deps, async (io) => {
-    const room = ROOMS.post(postId);
-    const sockets = await io.in(room).fetchSockets();
-    const readers = [...new Set(sockets.map(readerOf))];
-    const verdicts = new Map(await Promise.all(readers.map(async (reader) => [reader, await mayStay(deps.prisma, postId, reader)] as const)));
-    await Promise.all(sockets.filter((socket) => verdicts.get(readerOf(socket)) !== true).map((socket) => socket.leave(room)));
+    const sockets = await io.in(ROOMS.post(postId)).fetchSockets();
+    const governed = await roomsGovernedBy(deps, postId, sockets);
+    await Promise.all(governed.map(async (governedId) => {
+      const room = ROOMS.post(governedId);
+      const inRoom = sockets.filter((socket) => socket.rooms.has(room));
+      const readers = [...new Set(inRoom.map(readerOf))];
+      const verdicts = new Map(await Promise.all(readers.map(async (reader) => [reader, await mayStay(deps.prisma, governedId, reader)] as const)));
+      await Promise.all(inRoom.filter((socket) => verdicts.get(readerOf(socket)) !== true).map((socket) => socket.leave(room)));
+    }));
   });
+}
+
+/** Une édition vient d'être écrite : si elle peut fermer l'accès, les salles se rejugent, détachées. */
+export function reevaluatePostRoomsAfterEdit(deps: PostRoomAccessDeps, postId: string, update: Parameters<typeof editTouchesPostAccess>[0]): void {
+  if (!editTouchesPostAccess(update)) return;
+  evictPostRoomReadersWithoutAccess(deps, postId).catch(deps.report);
 }
 
 /** Un lien de ces lecteurs vient de changer : chacun sort des salles de publication qu'il a perdues. */
@@ -74,4 +116,22 @@ export function evictReadersFromPostRoomsTheyLost(deps: PostRoomAccessDeps, read
         .map((socket) => socket.leave(ROOMS.post(postId)))));
     }));
   });
+}
+
+let accessProvider: (() => Omit<PostRoomAccessDeps, 'report'> | undefined) | undefined;
+
+/**
+ * Les écrivains de lien qui n'ont ni Fastify ni serveur Socket.IO en main (la
+ * Connaissance automatique : rattrapage, âge déclaré, préférence) passent par
+ * cet accesseur, que `MeeshySocketIOHandler` pose une fois monté. Absent
+ * (tests, scripts, démarrage) ⇒ rien à réévaluer.
+ */
+export function setPostRoomAccessProvider(provider: (() => Omit<PostRoomAccessDeps, 'report'> | undefined) | undefined): void {
+  accessProvider = provider;
+}
+
+/** `evictReadersFromPostRoomsTheyLost` par l'accesseur du processus. */
+export function evictReadersFromPostRoomsTheyLostInProcess(readerIds: readonly string[], report: (error: unknown) => void): Promise<void> {
+  const access = accessProvider?.();
+  return access ? evictReadersFromPostRoomsTheyLost({ ...access, report }, readerIds) : Promise.resolve();
 }

@@ -2,8 +2,10 @@
  * Un lien vient de changer : les deux caches d'amis — l'audience temps réel du
  * social (30 s, mémoire du process) et celle du fil (`feed:friends:`, 300 s) — ne
  * se rafraîchissent pas seuls (#13927), ni les salles de publication déjà rejointes
- * (#7416). UN site pour tous ceux qui écrivent un lien : l'acceptation, la rupture,
- * la baisse, le rituel.
+ * (#7416). Le site des écrivains de lien qui ont Fastify en main : l'acceptation, la
+ * rupture, la baisse, le rituel. La Connaissance automatique rejuge les salles par
+ * son propre défaut (`autoAcquaintance.ts`, `forgetCircles`) ; le contact par message
+ * direct, la communauté et la fenêtre de référence ne passent pas par ici (#20576).
  */
 import type { FastifyInstance } from 'fastify';
 import { logError } from '../../utils/logger';

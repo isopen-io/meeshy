@@ -67,7 +67,7 @@ import { parseSharedPlace, type SharedPlace } from '../../services/location/shar
 import { WIRE_BROADCAST, isCanvasV3, unclaimedCanvasMediaIds } from '../../services/posts/storyEffectsV3';
 import { broadcastPostRemoval } from '../../socketio/broadcastPostRemoval';
 import { announceCitedPostWithdrawal } from '../../socketio/announceCitedPostWithdrawal';
-import { evictPostRoomReadersWithoutAccess } from '../../socketio/postRoomAccess';
+import { reevaluatePostRoomsAfterEdit } from '../../socketio/postRoomAccess';
 import { logError, logWarn } from '../../utils/logger.js';
 import { isBlockedWithAny } from '../../utils/blocking';
 import { mayPublishInCommunity } from '../../services/posts/communityFeed';
@@ -752,14 +752,6 @@ export function registerCoreRoutes(
       if (!post) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }
-      // #7416 — l'audience a changé : ceux de la salle qui n'y ont plus droit en sortent.
-      if (parsed.data.visibility !== undefined || parsed.data.visibilityUserIds !== undefined) {
-        evictPostRoomReadersWithoutAccess({
-          io: fastify.socketIOHandler?.getManager?.()?.getIO(),
-          prisma,
-          report: (err: unknown) => logWarn(fastify.log, '[PUT /posts/:postId]: post room not re-evaluated', err),
-        }, postId).catch((err: unknown) => logWarn(fastify.log, '[PUT /posts/:postId]: post room not re-evaluated', err));
-      }
       if (audience.clearsPriorVisibility) {
         await prisma.post.updateMany({
           where: { id: postId, authorId: authContext.registeredUser.id, OR: [{ moderationHiddenAt: null }, { moderationHiddenAt: { isSet: false } }] },
@@ -799,6 +791,7 @@ export function registerCoreRoutes(
         },
       });
 
+      reevaluatePostRoomsAfterEdit({ io: fastify.socketIOHandler?.getManager?.()?.getIO(), prisma, report: (err: unknown) => logWarn(fastify.log, '[PUT /posts/:postId]: post room not re-evaluated', err) }, postId, parsed.data);
       // Le jeu FINAL, relu APRÈS la réconciliation. `updatePost` rend son
       // document DANS sa transaction, donc d'avant : servir sa relation
       // laissait une référence révoquée affichée chez tous les lecteurs, que

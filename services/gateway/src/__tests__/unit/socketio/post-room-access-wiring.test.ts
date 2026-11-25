@@ -1,7 +1,8 @@
 /**
- * #7416 — les deux sites qui changent l'accès à une publication réévaluent
- * ses salles : l'édition de l'audience (`PUT /posts/:postId`) et tout
- * écrivain de lien (`forgetFriends` : acceptation, rupture, baisse, rituel).
+ * #7416 — les sites qui changent l'accès à une publication réévaluent ses
+ * salles : l'édition de l'audience ou des références (`PUT /posts/:postId`,
+ * APRÈS la réconciliation des mentions), les écrivains de lien qui passent par
+ * `forgetFriends` (acceptation, rupture, baisse, rituel) et le blocage.
  *
  * @jest-environment node
  */
@@ -27,6 +28,15 @@ jest.mock('../../../services/HashtagService', () => ({
 }));
 jest.mock('../../../middleware/rate-limiter', () => ({ createPostRouteRateLimitConfig: jest.fn<any>().mockReturnValue({}) }));
 jest.mock('../../../utils/sanitize.js', () => ({ SecuritySanitizer: { sanitizeText: jest.fn((t: string) => t) } }));
+const order: string[] = [];
+jest.mock('../../../services/posts/postMentions', () => ({
+  ...(jest.requireActual('../../../services/posts/postMentions') as object),
+  reconcilePostMentions: jest.fn(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    order.push('reconcile');
+    return { reconciled: false, mentionedUserIds: [] };
+  }),
+}));
 jest.mock('../../../services/CacheStore', () => ({
   getCacheStore: () => ({ del: async () => undefined, getNativeClient: () => ({ incr: async () => 1, pexpire: async () => 1, pttl: async () => -1 }) }),
 }));
@@ -46,7 +56,7 @@ const privatePost = {
 
 function readerSocket() {
   const rooms = new Set([ROOMS.user(READER), ROOMS.post(POST)]);
-  const leave = jest.fn((room: string) => { rooms.delete(room); });
+  const leave = jest.fn((room: string) => { order.push('leave'); rooms.delete(room); });
   return { rooms, leave };
 }
 
@@ -83,10 +93,41 @@ describe('PUT /posts/:postId — l’audience change', () => {
     await app.close();
   });
 
-  it('une édition qui ne touche pas l’audience ne réévalue rien', async () => {
+  it('réévalue APRÈS la réconciliation des mentions : le verdict lit les références d’après l’édition', async () => {
+    order.length = 0;
+    const socket = readerSocket();
+    const app = await buildApp(socket);
+    const res = await app.inject({ method: 'PUT', url: `/posts/${POST}`, payload: { visibility: 'PRIVATE' } });
+    await settle();
+    expect(res.statusCode).toBe(200);
+    expect(order).toEqual(['reconcile', 'leave']);
+    await app.close();
+  });
+
+  it('une édition du texte (une mention retirée) réévalue la salle', async () => {
     const socket = readerSocket();
     const app = await buildApp(socket);
     const res = await app.inject({ method: 'PUT', url: `/posts/${POST}`, payload: { content: 'Autre texte' } });
+    await settle();
+    expect(res.statusCode).toBe(200);
+    expect(socket.leave).toHaveBeenCalledWith(ROOMS.post(POST));
+    await app.close();
+  });
+
+  it('des références déclarées retirées (`mentions: []`) réévaluent la salle', async () => {
+    const socket = readerSocket();
+    const app = await buildApp(socket);
+    const res = await app.inject({ method: 'PUT', url: `/posts/${POST}`, payload: { mentions: [] } });
+    await settle();
+    expect(res.statusCode).toBe(200);
+    expect(socket.leave).toHaveBeenCalledWith(ROOMS.post(POST));
+    await app.close();
+  });
+
+  it('une édition qui ne touche ni l’audience ni les références ne réévalue rien', async () => {
+    const socket = readerSocket();
+    const app = await buildApp(socket);
+    const res = await app.inject({ method: 'PUT', url: `/posts/${POST}`, payload: { moodEmoji: '🙂' } });
     await settle();
     expect(res.statusCode).toBe(200);
     expect(socket.leave).not.toHaveBeenCalled();

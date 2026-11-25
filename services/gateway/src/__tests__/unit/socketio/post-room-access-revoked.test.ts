@@ -24,8 +24,9 @@ const READER = '507f1f77bcf86cd799439012';
 const CHOSEN = '507f1f77bcf86cd799439013';
 const POST = '507f1f77bcf86cd799439021';
 const OTHER_POST = '507f1f77bcf86cd799439022';
+const REPOST = '507f1f77bcf86cd799439023';
 
-type Visibility = 'PUBLIC' | 'PRIVATE' | 'ONLY';
+type Visibility = 'PUBLIC' | 'PRIVATE' | 'ONLY' | 'FRIENDS';
 
 type FakeSocket = { readonly rooms: Set<string>; readonly leave: jest.Mock };
 
@@ -37,7 +38,7 @@ function socketOf(userId: string | null, posts: readonly string[]): FakeSocket {
   return { rooms, leave: leave as unknown as jest.Mock };
 }
 
-function postRecord(id: string, visibility: Visibility, chosen: readonly string[] = []) {
+function postRecord(id: string, visibility: Visibility, chosen: readonly string[] = [], repostOf: string | null = null) {
   return {
     id,
     authorId: AUTHOR,
@@ -47,9 +48,10 @@ function postRecord(id: string, visibility: Visibility, chosen: readonly string[
     communityId: null,
     type: 'POST',
     isQuote: false,
-    repostOfId: null,
-    originalRepostOfId: null,
+    repostOfId: repostOf,
+    originalRepostOfId: repostOf,
     commentsDisabled: false,
+    deletedAt: null,
   };
 }
 
@@ -63,6 +65,13 @@ function harness(options: {
     const id = (args as { where: { id: string } }).where.id;
     return options.posts[id] ?? null;
   });
+  const findMany = jest.fn(async (args: unknown) => {
+    const where = (args as { where: { id: { in: string[] }; OR: Array<{ repostOfId?: string; originalRepostOfId?: string }> } }).where;
+    return Object.values(options.posts)
+      .filter((post) => where.id.in.includes(post.id))
+      .filter((post) => where.OR.some((clause) => clause.repostOfId === post.repostOfId || clause.originalRepostOfId === post.originalRepostOfId))
+      .map((post) => ({ id: post.id }));
+  });
   const io = {
     in: (room: string) => ({
       fetchSockets: async () => {
@@ -71,7 +80,7 @@ function harness(options: {
       },
     }),
   };
-  const prisma = { post: { findFirst } } as unknown as PostRoomAccessDeps['prisma'];
+  const prisma = { post: { findFirst, findMany } } as unknown as PostRoomAccessDeps['prisma'];
   return { deps: { io, prisma, report: report as unknown as (error: unknown) => void }, report: report as unknown as jest.Mock };
 }
 
@@ -121,6 +130,32 @@ describe('evictPostRoomReadersWithoutAccess — la publication change de visibil
 
     await expect(evictPostRoomReadersWithoutAccess(deps, POST)).resolves.toBeUndefined();
     expect(report).toHaveBeenCalled();
+  });
+
+  it('l’original passe en PRIVATE : le lecteur de sa republication simple sort aussi de la salle de la republication', async () => {
+    const reader = socketOf(READER, [POST, REPOST]);
+    const { deps } = harness({
+      posts: { [POST]: postRecord(POST, 'PRIVATE'), [REPOST]: { ...postRecord(REPOST, 'PUBLIC', [], POST), authorId: CHOSEN } },
+      sockets: [reader],
+    });
+
+    await evictPostRoomReadersWithoutAccess(deps, POST);
+
+    expect(reader.leave).toHaveBeenCalledWith(ROOMS.post(POST));
+    expect(reader.leave).toHaveBeenCalledWith(ROOMS.post(REPOST));
+  });
+
+  it('ne touche pas la salle d’une autre publication que le lecteur a rejointe, sans lien avec l’original', async () => {
+    const reader = socketOf(READER, [POST, OTHER_POST]);
+    const { deps } = harness({
+      posts: { [POST]: postRecord(POST, 'PRIVATE'), [OTHER_POST]: postRecord(OTHER_POST, 'PRIVATE') },
+      sockets: [reader],
+    });
+
+    await evictPostRoomReadersWithoutAccess(deps, POST);
+
+    expect(reader.leave).toHaveBeenCalledWith(ROOMS.post(POST));
+    expect(reader.leave).not.toHaveBeenCalledWith(ROOMS.post(OTHER_POST));
   });
 
   it('sans io, ne fait rien', async () => {

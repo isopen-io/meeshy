@@ -176,7 +176,8 @@ export async function bloquer(
   const ensemble = { ...ecoute, report: (error: unknown) => logError(fastify.log, '[BLOCKS] Together not cut after block', error) };
   rejudgeTogetherAfter(ensemble, { userA: moi, userB: cibleId })
     .catch((error: unknown) => logError(fastify.log, '[BLOCKS] Together not cut after block', error));
-  // #7416 — les salles de publication que le blocage ferme se vident pour les deux.
+  // #7416 — les salles de publication se rejugent pour les deux : celles dont l'audience lit le
+  // lien (cercles) se ferment ; une publication PUBLIC reste ouverte, la séparation retient ses émissions.
   const salles = (error: unknown) => logError(fastify.log, '[BLOCKS] Post rooms not re-evaluated after block', error);
   evictReadersFromPostRoomsTheyLost({ io: fastify.socketIOHandler?.getManager?.()?.getIO(), prisma: fastify.prisma, report: salles }, [moi, cibleId])
     .catch(salles);
