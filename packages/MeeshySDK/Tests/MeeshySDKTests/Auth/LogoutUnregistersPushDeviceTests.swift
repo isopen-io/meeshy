@@ -274,6 +274,7 @@ final class PendingSessionClosureTests: XCTestCase {
         XCTAssertTrue(store.all().isEmpty)
     }
 
+    @MainActor
     func test_recordPendingClosure_keepsTheInstallationId() throws {
         let keychain = LogoutIdentityKeychain()
 

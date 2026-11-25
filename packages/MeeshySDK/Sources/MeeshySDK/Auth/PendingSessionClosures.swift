@@ -102,17 +102,19 @@ final class SessionEnd {
 
 /// Le rejeu des fermetures en attente, au lancement et au retour du réseau (#18942).
 public enum PendingSessionClosureReplay {
-    @MainActor private static var reconnection: AnyCancellable?
+    @MainActor private static var reconnection: Task<Void, Never>?
 
     /// Rejoue maintenant, puis à chaque retour du réseau. Idempotent.
     @MainActor
     public static func start(manager: AuthManager = .shared, network: any NetworkMonitorProviding = NetworkMonitor.shared) {
         Task { await replayNow(manager: manager) }
         guard reconnection == nil else { return }
-        reconnection = network.isOfflinePublisher
-            .filter { !$0 }
-            .receive(on: DispatchQueue.main)
-            .sink { _ in Task { @MainActor in await replayNow(manager: manager) } }
+        reconnection = Task { @MainActor [weak manager] in
+            for await _ in network.isOfflinePublisher.filter({ !$0 }).values {
+                guard let manager else { return }
+                await replayNow(manager: manager)
+            }
+        }
     }
 
     @MainActor
@@ -133,6 +135,7 @@ extension AuthServerLogout {
     /// Les jetons dont une fermeture est en cours dans ce processus : un rejeu ne la double pas.
     @MainActor private static var closingTokens: Set<String> = []
 
+    @MainActor
     static func recordPendingClosure(userId: String, token: String, keychain: any KeychainStoring) {
         PendingSessionClosures(keychain: keychain).record(PendingSessionClosure(
             userId: userId,
