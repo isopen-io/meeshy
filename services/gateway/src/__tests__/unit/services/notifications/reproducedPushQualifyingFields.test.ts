@@ -1,9 +1,12 @@
 /**
- * #19094 — le push de CORRECTION d'une notification porte ce qui QUALIFIE son
- * corps, comme le push de création : l'expéditeur (sous `showSenderName`),
- * l'horloge serveur et le type de la bulle, la durée d'un éphémère, et surtout
- * la clé de protection. Sans `notificationLocKey`, un client ne sait pas que la
- * bannière est un placeholder et retombe sur le corps ou le contenu qu'il a.
+ * #19094 — le push de CORRECTION d'une notification porte ce qui QUALIFIE sa
+ * BANNIÈRE : l'expéditeur nommé (sous `showSenderName`), la durée d'un
+ * éphémère, le régime de la conversation, et la clé de localisation recopiée
+ * de la ligne. Il ne porte RIEN de ce qui déclenche le pré-enregistrement
+ * d'une bulle par la NSE iOS (`prePersistedMessagePlan` : `senderId` +
+ * `messageId` + `conversationId` sur un type d'arrivée) : son texte ne voyage
+ * pas, et une NSE déjà publiée graverait une bulle VIDE étiquetée « en »
+ * quand le push de création n'a jamais atteint l'appareil.
  *
  * @jest-environment node
  */
@@ -29,25 +32,38 @@ const protectedRow = (context: Record<string, unknown> = {}): Record<string, unk
 });
 
 describe('reproducedPushData — les champs qualifiants du push de correction (#19094)', () => {
-  it('porte la clé de protection, l’horloge, le type et la durée d’éphémère de la ligne relue', () => {
-    const data = reproducedPushData({ row: protectedRow(), showSenderName: true });
+  it('recopie la clé de localisation, la durée d’éphémère et le régime de la ligne relue', () => {
+    const data = reproducedPushData({
+      row: protectedRow({ conversationEncryptionMode: 'server' }),
+      showSenderName: true,
+    });
 
     expect(data.notificationLocKey).toBe('notification.viewOnce.text');
-    expect(data.createdAt).toBe('2026-11-20T10:00:00.000Z');
-    expect(data.messageType).toBe('text');
     expect(data.ephemeralDuration).toBe('30');
     expect(data.effectFlags).toBe('4');
+    expect(data.conversationEncryptionMode).toBe('server');
   });
 
-  it('porte l’expéditeur, nommé seulement quand showSenderName le permet', () => {
+  it.each(['new_message', 'message_reply', 'user_mentioned', 'message_forwarded'])(
+    'un %s corrigé ne porte aucune clé qui réveille le pré-enregistrement NSE d’une bulle sans texte',
+    (type) => {
+      const data = reproducedPushData({ row: { ...protectedRow(), type }, showSenderName: true });
+
+      expect(data.messageId).toBe('msg-1');
+      expect(data.conversationId).toBe('conv-1');
+      expect(data).not.toHaveProperty('senderId');
+      expect(data).not.toHaveProperty('createdAt');
+      expect(data).not.toHaveProperty('messageType');
+    }
+  );
+
+  it('nomme l’expéditeur seulement quand showSenderName le permet', () => {
     const shown = reproducedPushData({ row: protectedRow(), showSenderName: true });
-    expect(shown.senderId).toBe(SENDER_ID);
     expect(shown.senderDisplayName).toBe('Alice Martin');
     expect(shown.senderUsername).toBe('alice');
     expect(shown.senderAvatar).toBe('https://cdn/a.png');
 
     const masked = reproducedPushData({ row: protectedRow(), showSenderName: false });
-    expect(masked.senderId).toBe(SENDER_ID);
     expect(masked.senderDisplayName).toBe('');
     expect(masked.senderUsername).toBe('');
     expect(masked.senderAvatar).toBe('');
@@ -73,9 +89,7 @@ describe('reproducedPushData — les champs qualifiants du push de correction (#
     });
 
     expect(data.notificationLocKey).toBe('');
-    expect(data.senderId).toBe('');
-    expect(data).not.toHaveProperty('createdAt');
-    expect(data).not.toHaveProperty('messageType');
     expect(data).not.toHaveProperty('ephemeralDuration');
+    expect(data).not.toHaveProperty('conversationEncryptionMode');
   });
 });

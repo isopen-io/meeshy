@@ -8,6 +8,7 @@ import {
 import { retractedNotificationOf, type RetractedNotification } from './retractedNotifications';
 import { ephemeralPushFields } from './ephemeralPushFields';
 import { pushActorOfRow, senderIdentityPushFields } from './senderIdentityPushFields';
+import { conversationRegimeField } from './conversationRegimePushFields';
 
 /**
  * La carte `data` du push NOMINAL d'une notification réécrite
@@ -30,12 +31,18 @@ import { pushActorOfRow, senderIdentityPushFields } from './senderIdentityPushFi
  * Décider s'il y a une bannière à remplacer appartient au client, le seul qui
  * voit sa barre de notifications.
  *
- * Et ce qui QUALIFIE le corps voyage comme au push de création (#19094) :
- * `notificationLocKey` déclare un placeholder (un client qui ne la reçoit pas
- * ne sait pas qu'il doit masquer), l'expéditeur sous `showSenderName`, l'horloge
- * serveur et le type de la bulle, la durée d'un éphémère. Aucun texte du
- * message ne s'y ajoute : ni l'original pré-enregistré, ni sa traduction, ni
- * l'enveloppe chiffrée.
+ * Ce qui QUALIFIE la bannière voyage aussi (#19094) : l'expéditeur nommé sous
+ * `showSenderName`, la durée d'un éphémère, le régime de la conversation et
+ * `notificationLocKey`, recopiée de la ligne (la réécriture d'édition ne
+ * reproduit aucun message protégé, donc elle y est vide pour un message).
+ *
+ * Ce qui sert à PRÉ-ENREGISTRER la bulle ne voyage PAS : ni `senderId`, ni
+ * `createdAt`, ni `messageType`. La NSE iOS pré-enregistre dès que `senderId`,
+ * `messageId` et `conversationId` sont là, avec le texte du push — que ce
+ * chemin n'envoie jamais. Les NSE déjà publiées graveraient donc une bulle
+ * VIDE quand le push de création n'a pas atteint l'appareil ; l'absence de
+ * `senderId` est la seule garde qu'elles respectent (#9223). Aucun texte du
+ * message ne s'y ajoute : ni l'original, ni sa traduction, ni l'enveloppe.
  */
 export function reproducedPushData(params: {
   readonly row: Readonly<Record<string, unknown>>;
@@ -53,10 +60,7 @@ export function reproducedPushData(params: {
     const value = context[key];
     return typeof value === 'number' ? value : null;
   };
-  const actor = row.actor !== null && typeof row.actor === 'object' ? (row.actor as Record<string, unknown>) : {};
   const notificationId = typeof row.id === 'string' ? row.id : '';
-  const createdAt = read('messageCreatedAt');
-  const messageType = read('messageType');
   return {
     notificationId,
     ...(unreadBadge !== undefined ? { unreadCount: String(unreadBadge) } : {}),
@@ -67,11 +71,9 @@ export function reproducedPushData(params: {
     postId: read('postId'),
     commentId: read('commentId'),
     parentCommentId: read('parentCommentId'),
-    senderId: typeof actor.id === 'string' ? actor.id : '',
     ...senderIdentityPushFields({ actor: pushActorOfRow(row.actor), showSenderName }),
     notificationLocKey: read('notificationLocKey'),
-    ...(createdAt ? { createdAt } : {}),
-    ...(messageType ? { messageType } : {}),
+    ...conversationRegimeField(read('conversationEncryptionMode')),
     ...ephemeralPushFields({ ephemeralDuration: readNumber('ephemeralDuration'), effectFlags: readNumber('effectFlags') }),
     [REPRODUCED_PUSH_FIELD]: REPRODUCED_PUSH_VALUE,
     [REPLACES_NOTIFICATION_FIELD]: notificationId,
