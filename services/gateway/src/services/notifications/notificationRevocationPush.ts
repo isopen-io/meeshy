@@ -70,12 +70,21 @@ import {
 export const NOTIFICATION_REVOCATION_PUSH_TYPE = 'notification_revoked';
 
 /**
- * Plafond d'ids par push. 40 ObjectIds joints tiennent dans ~1 Ko, très loin du
- * budget APNs (4 Ko) même avec `conversationIds` en face — et un retrait qui
- * révoque davantage (un post à large audience) n'envoie de toute façon qu'une
- * ligne ou deux par destinataire.
+ * Plafond d'ids par push. 40 ObjectIds joints pèsent ~1 Ko ; avec
+ * `conversationIds` et `types` en face, la charge `data` monte à ~2,7 Ko au pire
+ * — et un retrait qui révoque davantage (un post à large audience) n'envoie de
+ * toute façon qu'une ligne ou deux par destinataire.
  */
 export const NOTIFICATION_REVOCATION_PUSH_BATCH_SIZE = 40;
+
+/**
+ * Plafond de la charge `data` sérialisée. APNs refuse au-delà de 4 Ko pour la
+ * charge ENTIÈRE, `aps` et les clés que FCM ajoute comprises (~300 octets).
+ * `partialConversationIds` est la seule clé facultative : si elle ferait
+ * dépasser ce plafond, elle est omise et le client retire par conversation,
+ * comme avant (#19138).
+ */
+export const NOTIFICATION_REVOCATION_PUSH_DATA_BUDGET_BYTES = 3_400;
 
 /** `voip` exclu : un push de contrôle vers PushKit ferait sonner un faux appel. */
 export const NOTIFICATION_REVOCATION_PUSH_TOKEN_TYPES: ReadonlyArray<'apns' | 'fcm'> = ['apns', 'fcm'];
@@ -193,23 +202,29 @@ function buildPush(
 ): NotificationRevocationPush {
   const carriesConversation = batch.conversationIds.some((conversationId) => conversationId !== '');
   const partialHere = [...new Set(batch.conversationIds.filter((id) => id !== '' && partial?.has(id)))];
+  const base: NotificationRevocationPushData = {
+    type: NOTIFICATION_REVOCATION_PUSH_TYPE,
+    notificationIds: batch.ids.join(','),
+    ...(carriesConversation
+      ? {
+          conversationIds: batch.conversationIds.join(','),
+          types: batch.types.join(','),
+        }
+      : {}),
+  };
+  const withPartial: NotificationRevocationPushData =
+    partialHere.length > 0 ? { ...base, partialConversationIds: partialHere.join(',') } : base;
+  const data =
+    Buffer.byteLength(JSON.stringify(withPartial), 'utf8') <= NOTIFICATION_REVOCATION_PUSH_DATA_BUDGET_BYTES
+      ? withPartial
+      : base;
   return {
     userId,
     payload: {
       title: '',
       body: '',
       silent: true,
-      data: {
-        type: NOTIFICATION_REVOCATION_PUSH_TYPE,
-        notificationIds: batch.ids.join(','),
-        ...(carriesConversation
-          ? {
-              conversationIds: batch.conversationIds.join(','),
-              types: batch.types.join(','),
-            }
-          : {}),
-        ...(partialHere.length > 0 ? { partialConversationIds: partialHere.join(',') } : {}),
-      },
+      data,
     },
     types: [...NOTIFICATION_REVOCATION_PUSH_TOKEN_TYPES],
     platforms: [...NOTIFICATION_REVOCATION_PUSH_PLATFORMS],

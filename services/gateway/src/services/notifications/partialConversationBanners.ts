@@ -24,7 +24,17 @@ const MAX_PAIRS = 1000;
 
 const OBJECT_ID = /^[0-9a-f]{24}$/i;
 
+/**
+ * Délai au-delà duquel le calcul est abandonné. Il est attendu AVANT tout envoi,
+ * sur une file de travail appareil en série : un Mongo lent ne doit pas retenir
+ * les révocations suivantes. Passé ce délai, la carte est vide et le client
+ * retire par conversation, comme avant.
+ */
+export const PARTIAL_CONVERSATION_BANNERS_TIMEOUT_MS = 1_500;
+
 type Pair = { readonly userId: string; readonly conversationId: string };
+
+type BannerRow = Pair & { readonly id: string };
 
 type RawAggregate = {
   readonly cursor?: {
@@ -34,7 +44,7 @@ type RawAggregate = {
   };
 };
 
-function bannerPairsOf(revoked: readonly RetractedNotification[]): Pair[] {
+function bannerRowsOf(revoked: readonly RetractedNotification[]): BannerRow[] {
   return revoked.flatMap((row) =>
     row.pushSent === true &&
     OBJECT_ID.test(row.userId) &&
@@ -42,7 +52,7 @@ function bannerPairsOf(revoked: readonly RetractedNotification[]): Pair[] {
     row.conversationId !== '' &&
     typeof row.type === 'string' &&
     CONVERSATION_BANNER_TYPES.includes(row.type)
-      ? [{ userId: row.userId, conversationId: row.conversationId }]
+      ? [{ id: row.id, userId: row.userId, conversationId: row.conversationId }]
       : []
   );
 }
@@ -54,6 +64,29 @@ function idOf(value: unknown): string | null {
     return typeof oid === 'string' ? oid : null;
   }
   return null;
+}
+
+/**
+ * Ce que l'inbox a le droit de montrer, en forme brute : la condition
+ * d'échéance de `visibleNotificationsWhere`. Une ligne de message éphémère
+ * expiré reste en base (aucun balayage) ; sans cette condition, elle tiendrait
+ * un fil « partiel » pour un message que le serveur ne sert plus.
+ */
+function visibleNow(now: Date): Record<string, unknown> {
+  return {
+    $or: [{ expiresAt: null }, { expiresAt: { $exists: false } }, { expiresAt: { $gt: { $date: now.toISOString() } } }],
+  };
+}
+
+function withinDeadline<T>(work: Promise<T>, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<T>((resolve) => {
+    timer = setTimeout(() => {
+      notificationLogger.warn('partial conversation banners lookup timed out — revocation falls back to conversation grain');
+      resolve(fallback);
+    }, PARTIAL_CONVERSATION_BANNERS_TIMEOUT_MS);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
 }
 
 const pairKey = (pair: Pair): string => `${pair.userId}:${pair.conversationId}`;
@@ -74,19 +107,24 @@ function toPartialMap(found: readonly Pair[], asked: readonly Pair[]): PartialCo
  * `new_message` / `message_reply` hors des lignes retirées. Bloquer B dans un
  * groupe laisse ainsi chez A la bannière du message de C (#19138).
  *
- * UNE commande pour tout le lot. Ne lève jamais : une panne rend une carte
- * vide, et le client retire alors par conversation, comme avant ce calcul.
+ * UNE commande pour tout le lot, bornée par un délai. Ne lève jamais : une
+ * panne ou un retard rend une carte vide, et le client retire alors par
+ * conversation, comme avant ce calcul. Seules les lignes que l'inbox montre
+ * encore comptent (`visibleNow`).
  */
-export async function partialConversationBanners(
+export function partialConversationBanners(
   ledger: NotificationBannerLedger,
   revoked: readonly RetractedNotification[]
 ): Promise<PartialConversationBanners> {
-  const asked = bannerPairsOf(revoked);
-  if (asked.length === 0) return new Map();
+  const asked = bannerRowsOf(revoked);
+  if (asked.length === 0) return Promise.resolve(new Map());
+  return withinDeadline(lookup(ledger, asked), new Map());
+}
 
+async function lookup(ledger: NotificationBannerLedger, asked: readonly BannerRow[]): Promise<PartialConversationBanners> {
   const userIds = [...new Set(asked.map((pair) => pair.userId))];
   const conversationIds = [...new Set(asked.map((pair) => pair.conversationId))];
-  const retractedIds = [...new Set(revoked.map((row) => row.id).filter((id) => OBJECT_ID.test(id)))];
+  const retractedIds = [...new Set(asked.map((pair) => pair.id).filter((id) => OBJECT_ID.test(id)))];
 
   try {
     const raw = (await ledger.$runCommandRaw({
@@ -100,6 +138,7 @@ export async function partialConversationBanners(
             'delivery.pushSent': true,
             'context.conversationId': { $in: conversationIds },
             _id: { $nin: retractedIds.map((id) => ({ $oid: id })) },
+            ...visibleNow(new Date()),
           },
         },
         { $group: { _id: { userId: '$userId', conversationId: '$context.conversationId' } } },
