@@ -201,6 +201,13 @@ jobs:
       - name: Préparer Node et les dépendances
         uses: ./.github/actions/preparer-js
 
+      # #11546 — l'image du gateway s'installe depuis les lockfiles, figés.
+      # L'installation ci-dessus n'est pas figée : si elle a réécrit un
+      # lockfile, il était en retard sur un manifeste, et la construction de
+      # l'image échouerait après la fusion, sur le premier lot gateway venu.
+      - name: Lockfiles à jour des manifestes
+        run: git diff --exit-code -- bun.lock pnpm-lock.yaml
+
       # Build shared package first (required for type-check)
       - name: Build shared package (bun)
         if: env.PACKAGE_MANAGER == 'bun'

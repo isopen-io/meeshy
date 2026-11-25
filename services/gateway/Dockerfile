@@ -155,7 +155,9 @@ ARG PNPM_VERSION=9.15.0
 
 # L'image finale ne prend que le `node_modules` de la RACINE : une dépendance
 # que l'installation aurait nichée sous `services/gateway/node_modules` (deux
-# versions incompatibles d'un même paquet) y manquerait. La construction
+# versions incompatibles d'un même paquet) y manquerait, et une dépendance de
+# shared nichée sous `packages/shared/node_modules` arriverait par la copie du
+# builder, donc depuis l'installation de DÉVELOPPEMENT. La construction
 # échoue plutôt que de livrer une image à qui il manque un module.
 RUN if [ "$PACKAGE_MANAGER" = "bun" ]; then \
       echo "=== Installing production deps with bun (frozen lockfile) ===" && \
@@ -167,10 +169,12 @@ RUN if [ "$PACKAGE_MANAGER" = "bun" ]; then \
       pnpm install --frozen-lockfile --prod --filter '@meeshy/gateway...' --config.node-linker=hoisted && \
       pnpm store prune; \
     fi && \
-    if [ -n "$(ls -A services/gateway/node_modules 2>/dev/null | grep -v '^\.bin$')" ]; then \
-      echo "services/gateway/node_modules n'est pas vide : l'image finale le perdrait" && \
-      ls -A services/gateway/node_modules && exit 1; \
-    fi
+    for nested in services/gateway/node_modules packages/shared/node_modules; do \
+      if [ -n "$(ls -A "$nested" 2>/dev/null | grep -v '^\.bin$')" ]; then \
+        echo "$nested n'est pas vide : l'image finale prendrait ce module d'ailleurs que l'installation de production" && \
+        ls -A "$nested" && exit 1; \
+      fi; \
+    done
 
 # ===== RUNNER STAGE (minimal runtime - NO build tools) =====
 # Using Debian-slim instead of Alpine for glibc compatibility with @signalapp/libsignal-client

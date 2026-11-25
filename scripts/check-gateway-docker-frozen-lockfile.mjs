@@ -17,6 +17,11 @@
 //      et d'aucun autre : un gel ne passe que si l'image porte exactement le
 //      graphe que le lockfile décrit. Un workspace ajouté au dépôt sans être
 //      ajouté ici rougit cette garde avant de rougir le build.
+//   4. aucune autre installation (`npm install|ci|i`, `yarn`, `bun i|add`,
+//      `pnpm add`) ne contourne le gel, et l'installation de production
+//      refuse un module niché sous services/gateway ou packages/shared ;
+//   5. `docker.yml` reconstruit le gateway quand un lockfile change seul, et
+//      `ci.yml` refuse, avant la fusion, un lockfile en retard sur un manifeste.
 
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -37,6 +42,18 @@ const installCommands = (text) =>
     tool: m[1],
     command: m[0].trim(),
   }));
+
+const strayInstalls = (text) =>
+  [
+    ...logicalText(text).matchAll(/\b(?:(?:npm|yarn)\s+(?:install|ci|i|add)|yarn(?=\s*$|\s*[;&|])|(?:bun|pnpm)\s+(?:i|add))\b[^;&|\n]*/gm),
+  ].map((m) => m[0].trim());
+
+const productionInstallLines = (text) =>
+  logicalText(text)
+    .split('\n')
+    .filter((line) => /\b(bun|pnpm)\s+install\b/.test(line) && /--prod(uction)?\b/.test(line));
+
+const NESTED_DIRS = ['services/gateway/node_modules', 'packages/shared/node_modules'];
 
 const copiedSources = (text) =>
   logicalText(text)
@@ -73,6 +90,14 @@ export function violations(text, workspaces) {
   installs
     .filter(({ command }) => /--no-save\b/.test(command))
     .forEach(({ command }) => found.push(`${DOCKERFILE} : \`--no-save\` ignore le lockfile — \`${command}\``));
+  strayInstalls(text).forEach((command) =>
+    found.push(`${DOCKERFILE} : installation hors de \`bun install\` / \`pnpm install\` figés — \`${command}\``),
+  );
+  productionInstallLines(text).forEach((line) =>
+    NESTED_DIRS.filter((dir) => !line.includes(dir)).forEach((dir) =>
+      found.push(`${DOCKERFILE} : l'installation de production ne contrôle pas que \`${dir}\` reste vide`),
+    ),
+  );
   if (!sources.includes('bun.lock')) found.push(`${DOCKERFILE} : \`bun.lock\` n'est pas copié dans l'image`);
   if (installs.some(({ tool }) => tool === 'pnpm') && !sources.includes('pnpm-lock.yaml'))
     found.push(`${DOCKERFILE} : \`pnpm-lock.yaml\` n'est pas copié alors qu'une installation pnpm existe`);
@@ -90,6 +115,25 @@ export function violations(text, workspaces) {
   return found;
 }
 
+const LOCKFILES = ['bun.lock', 'pnpm-lock.yaml'];
+const DOCKER_YML = '.github/workflows/docker.yml';
+const CI_YML = '.github/workflows/ci.yml';
+
+export function workflowViolations({ docker, ci }) {
+  const found = [];
+  LOCKFILES.filter((lock) => !new RegExp(`^\\s*-\\s*'${lock.replace('.', '\\.')}'\\s*$`, 'm').test(docker)).forEach((lock) =>
+    found.push(`${DOCKER_YML} : \`${lock}\` n'est pas dans les paths — un lockfile changé seul ne reconstruit rien`),
+  );
+  const gatewayLine = docker.split('\n').find((line) => /echo "gateway=\$\(.*CHANGED/.test(line)) ?? '';
+  LOCKFILES.filter((lock) => !gatewayLine.replace(/\\/g, '').includes(lock)).forEach((lock) =>
+    found.push(`${DOCKER_YML} : \`${lock}\` n'entre pas dans le calcul \`gateway=\` — l'image garde l'ancien graphe`),
+  );
+  const freshness = ci.split('\n').find((line) => /git diff --exit-code/.test(line) && LOCKFILES.every((l) => line.includes(l)));
+  if (!freshness)
+    found.push(`${CI_YML} : aucune étape ne refuse un lockfile en retard sur les manifestes avant la fusion`);
+  return found;
+}
+
 const WS = ['packages/shared', 'services/gateway'];
 const OK = [
   'COPY package.json bun.lock pnpm-lock.yaml ./',
@@ -99,7 +143,8 @@ const OK = [
   '      bun install --frozen-lockfile --filter @meeshy/gateway; \\',
   '    else \\',
   '      pnpm install --frozen-lockfile --prod && pnpm store prune; \\',
-  '    fi',
+  '    fi && \\',
+  '    for d in services/gateway/node_modules packages/shared/node_modules; do test -z "$(ls -A $d)"; done',
   '',
 ].join('\n');
 const MUTATIONS = [
@@ -110,6 +155,35 @@ const MUTATIONS = [
   ['pnpm-lock.yaml absent', OK.replace(' pnpm-lock.yaml', '')],
   ['manifeste de workspace manquant', OK.replace('COPY services/gateway/package.json ./services/gateway/\n', '')],
   ['ancien Dockerfile', 'COPY services/gateway/package.json ./\nRUN bun install --no-save\n'],
+  ['npm install ajouté', `${OK}RUN npm install left-pad\n`],
+  ['npm ci ajouté', `${OK}RUN npm ci\n`],
+  ['alias bun i', `${OK}RUN bun i left-pad\n`],
+  ['bun add', `${OK}RUN bun add left-pad\n`],
+  ['pnpm add', `${OK}RUN pnpm add left-pad\n`],
+  ['yarn', `${OK}RUN yarn install\n`],
+  ['imbrication de shared non contrôlée', OK.replace(' packages/shared/node_modules', '')],
+];
+
+const DOCKER_YML_OK = [
+  "    paths:",
+  "      - 'services/gateway/**'",
+  "      - 'bun.lock'",
+  "      - 'pnpm-lock.yaml'",
+  `            echo "gateway=$([[ "$CHANGED" == *"services/gateway/"* ]] || grep -qxE 'bun\\.lock|pnpm-lock\\.yaml' <<< "$CHANGED" && echo true || echo false)" >> $GITHUB_OUTPUT`,
+  '',
+].join('\n');
+const CI_YML_OK = [
+  '      - name: Préparer Node et les dépendances',
+  '        uses: ./.github/actions/preparer-js',
+  '      - name: Lockfiles à jour des manifestes',
+  '        run: git diff --exit-code -- bun.lock pnpm-lock.yaml',
+  '',
+].join('\n');
+const WORKFLOW_MUTATIONS = [
+  ['bun.lock hors des paths', { docker: DOCKER_YML_OK.replace("      - 'bun.lock'\n", ''), ci: CI_YML_OK }],
+  ['pnpm-lock.yaml hors des paths', { docker: DOCKER_YML_OK.replace("      - 'pnpm-lock.yaml'\n", ''), ci: CI_YML_OK }],
+  ['lockfile hors du calcul gateway=', { docker: DOCKER_YML_OK.replace(` || grep -qxE 'bun\\.lock|pnpm-lock\\.yaml' <<< "$CHANGED"`, ''), ci: CI_YML_OK }],
+  ['fraîcheur du lockfile non contrôlée', { docker: DOCKER_YML_OK, ci: CI_YML_OK.replace('git diff --exit-code -- bun.lock pnpm-lock.yaml', 'true') }],
 ];
 
 function selfTest() {
@@ -119,15 +193,28 @@ function selfTest() {
     throw new Error('self-test : un commentaire est lu comme une installation');
   if (violations(OK, [...WS, 'apps/web']).length === 0)
     throw new Error('self-test : un workspace non copié passe');
-  const missed = MUTATIONS.filter(([, t]) => violations(t, WS).length === 0).map(([n]) => n);
+  const workflowsAccepted = workflowViolations({ docker: DOCKER_YML_OK, ci: CI_YML_OK });
+  if (workflowsAccepted.length !== 0)
+    throw new Error(`self-test : les workflows justes sont refusés : ${workflowsAccepted.join(' ; ')}`);
+  const missed = [
+    ...MUTATIONS.filter(([, t]) => violations(t, WS).length === 0).map(([n]) => n),
+    ...WORKFLOW_MUTATIONS.filter(([, w]) => workflowViolations(w).length === 0).map(([n]) => n),
+  ];
   if (missed.length > 0) throw new Error(`self-test : mutations non détectées : ${missed.join(', ')}`);
-  console.log(`self-test : ${MUTATIONS.length}/${MUTATIONS.length} mutations détectées.`);
+  const total = MUTATIONS.length + WORKFLOW_MUTATIONS.length;
+  console.log(`self-test : ${total}/${total} mutations détectées.`);
   return 0;
 }
 
 function main() {
   if (process.argv.includes('--self-test')) return selfTest();
-  const found = violations(readFileSync(join(ROOT, DOCKERFILE), 'utf8'), workspacesOf(ROOT));
+  const found = [
+    ...violations(readFileSync(join(ROOT, DOCKERFILE), 'utf8'), workspacesOf(ROOT)),
+    ...workflowViolations({
+      docker: readFileSync(join(ROOT, DOCKER_YML), 'utf8'),
+      ci: readFileSync(join(ROOT, CI_YML), 'utf8'),
+    }),
+  ];
   found.forEach((v) => console.error(v));
   if (found.length === 0) console.log(`${DOCKERFILE} : l'image s'installe depuis le lockfile, figé.`);
   return found.length === 0 ? 0 : 1;
