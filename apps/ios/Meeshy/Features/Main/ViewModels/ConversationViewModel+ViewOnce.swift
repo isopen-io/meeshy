@@ -91,9 +91,7 @@ extension ConversationViewModel {
     /// cache, traductions, transcription, pistes traduites, puis la ligne GRDB
     /// elle-même (`markViewOnceOpened`). Seule l'enveloppe survit.
     func markViewOnceOpenedLocally(messageId: String) async {
-        if let message = messages.first(where: { $0.id == messageId }) {
-            evictViewOnceMedia(message: message)
-        }
+        _ = messages.first(where: { $0.id == messageId }).map(evictViewOnceMedia(message:))
         messageTranslations.removeValue(forKey: messageId)
         messageTranscriptions.removeValue(forKey: messageId)
         messageTranslatedAudios.removeValue(forKey: messageId)
