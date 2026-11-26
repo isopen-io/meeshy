@@ -11,7 +11,7 @@ nonisolated enum VoIPRingDecision: Equatable, Sendable {
     case ring
     case phantom(Reason)
 
-    enum Reason: String, Equatable, Sendable {
+    nonisolated enum Reason: String, Equatable, Sendable {
         case malformedPayload
         case noActiveAccount
     }
