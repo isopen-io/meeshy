@@ -94,6 +94,8 @@ const esStudioChrome = {
   'story.studio.scene.empty.title': 'Esta es tu escena',
   'story.studio.scene.empty.invite': 'Añade texto, un dibujo, una imagen o un vídeo, y hazla tuya.',
   'story.studio.camera.locked': 'Grabación bloqueada',
+  'story.studio.camera.dropSegment': 'Quitar el último segmento',
+  'story.studio.camera.validate': 'Colocar en la escena',
   'story.studio.camera.hint.holding': 'Desliza hasta el candado para bloquear · hacia arriba para hacer zoom',
   'story.studio.camera.hint.locked': 'Manos libres: desliza arriba o abajo para hacer zoom',
   'story.studio.camera.flash.intensity': 'Intensidad del flash',

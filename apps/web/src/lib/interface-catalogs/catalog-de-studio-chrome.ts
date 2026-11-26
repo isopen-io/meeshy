@@ -94,6 +94,8 @@ const deStudioChrome = {
   'story.studio.scene.empty.title': 'Das ist deine Szene',
   'story.studio.scene.empty.invite': 'Füge Text, eine Zeichnung, ein Bild oder ein Video hinzu – und mach sie zu deiner.',
   'story.studio.camera.locked': 'Aufnahme gesperrt',
+  'story.studio.camera.dropSegment': 'Letztes Segment entfernen',
+  'story.studio.camera.validate': 'In die Szene setzen',
   'story.studio.camera.hint.holding': 'Zum Schloss wischen, um zu sperren · nach oben zum Zoomen',
   'story.studio.camera.hint.locked': 'Freihändig – nach oben oder unten wischen zum Zoomen',
   'story.studio.camera.flash.intensity': 'Blitzstärke',
