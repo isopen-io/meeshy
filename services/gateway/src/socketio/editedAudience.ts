@@ -230,6 +230,27 @@ export type KnownMessageReadership = Exclude<MessageReadership, { readonly kind:
  * Une lecture tombée rend `{ targets: [] }`, donc la room de conversation
  * SEULE : le comportement d'avant ce lot, jamais rien.
  *
+ * ─── Deux propriétés NOMMÉES, non corrigées, et pourquoi ─────────────────────
+ *
+ * Toutes deux relevées par l'audit adversarial du lot (C5, C8), et écrites ici
+ * pour qu'elles ne soient pas redécouvertes comme des défauts de ce lot :
+ *
+ * - **Le canal pub/sub cesse d'être SUFFIXÉ.** `@socket.io/redis-adapter`
+ *   publie sur un canal suffixé par la room quand `opts.rooms.size === 1`, et
+ *   les autres nœuds jettent le message sans le décoder. Dès que l'audience est
+ *   un TABLEAU, le canal est générique : chaque nœud décode et rejoue `apply()`.
+ *   `message:edited` en profitait, et n'en profite plus. C'est le même coût que
+ *   les quatre familles d'ids paient depuis #20007, donc un arbitrage que le
+ *   dépôt a déjà rendu — mais l'argument de coût de cette unité (« aucune
+ *   lecture » sur la branche `readers`) est muet sur le TRANSPORT, et c'est
+ *   justement cette branche qui produit les plus gros tableaux.
+ * - **La branche `readers` nomme la room du fil, dont `excludedQueueKeys` ne
+ *   peut pas nommer tous les occupants** : cet ensemble vaut « actifs moins
+ *   admis », donc une socket d'un participant `isActive: false` restée dans
+ *   `conversation:<id>` n'y figure pas. `message:translation` ferme cela en ne
+ *   nommant JAMAIS la room du fil sur cette branche ; cette unité la nomme —
+ *   mais c'était déjà son comportement AVANT ce lot, qui n'y change rien.
+ *
  * ─── Pourquoi `{kind:'room'}` passe par l'audience ADMISE, et non VIVANTE ────
  *
  * Parce que cette branche sert du CONTENU. `PARTICIPATION_VIVANTE` — la loi des
