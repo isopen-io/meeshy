@@ -2373,3 +2373,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   Suivis ouverts : #20804 (présence d'un compte supprimé en attente de purge), #20805 (écoute et batterie non effacées
   quand un compte devient inutilisable), #20806 (audiences de post Amis et Sauf).
 - Prochain lot : #20804 ; puis les lots iOS de la position après #20514.
+- Fusion : PR #20809 fusionnée dans `dev` au réveil de 13 h 13 (c3264c8cc), `ci.yml` 46141983991 verte sur 5674db3f8 ;
+  #20679 fermée.
+
+## 2026-11-28 — réveil de 13 h 13 : la présence d'un compte dont la suppression est demandée ne sort plus (#20804)
+
+- Reprise : #20809 (#20679) menée à la fusion (CI verte, arbre fusionné avec `dev` 58d033df0 : 8 suites 179/179,
+  `tsc` 0). Aucune autre PR de la routine ouverte ; aucune branche vivante sur `PresenceVisibilityService.ts`.
+- Lot : #20804, passerelle. `PresenceVisibilityService` juge `isUsableAccount` et plus `deactivatedAt` seul :
+  `resolveForTarget` lit l'état du compte de la cible (rôle et âge seulement pour un lecteur de l'équipe),
+  `resolveForTargets` (donc `presence:snapshot`) et `_broadcastUserStatus` jugent la même loi. Même régime qu'un compte
+  désactivé : masqué à tout le monde, ADMIN et le compte lui-même compris (l'issue disait « sauf ADMIN » et « comme un
+  compte désactivé », qui se contredisent : la seconde, déjà gravée dans la loi partagée, l'emporte). Une ligne absente
+  n'est pas jugée, comme avant.
+- Doubles de test : neuf suites rendaient des comptes sans `isActive`, que la loi lit désormais comme inutilisables ;
+  complétés, la loi n'a pas bougé.
