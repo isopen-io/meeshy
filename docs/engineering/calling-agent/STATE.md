@@ -3052,9 +3052,45 @@ socket jusqu'au client.
 1. **#20257** (causes de limitation iOS), **#20280** (codec émis quand rien n'est reçu), **#20788**, **#20335** (iOS, à coordonner avec la routine iOS).
 2. #13775, #20288, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
 
+## Cycle 88 — 2026-11-28
+
+- **Base** : `origin/dev` @ `36e875bac`.
+  - La PR #20810 du cycle 87 (#20797) était encore ouverte. Elle avait trois CI vertes en `workflow_dispatch` sur `34d8ace5c` (`ci.yml` 46142788907, `ios.yml` 46142783206, `android.yml` 46142786226), et sa tête `4128a58b4` contenait `dev` @`89dd86fc4`.
+  - `dev` n'avait touché aucun fichier d'appel depuis. Rejoué sur l'arbre fusionné : `bun test src/lib/calls/` passe 2 519 sur 2 519, et `tsc` sort en 0.
+  - La PR est fusionnée (`36e875bac`) et #20797 est fermée.
+- **Branche** : `claude/determined-volta-mvmlel`.
+- **Objectif** : **#20280** et **#20257**, dans une seule PR (même réducteur, même test de codec).
+- **Livré** :
+  - **Codec (#20280).** Quand aucun `inbound-rtp` ne résout son codec, iOS (`CallStats.reduce`) et Android (`CallStats.reduce`) prennent le premier `outbound-rtp` de `streamOrder` qui se résout, comme `receivedCodecMime` sur le web. Sinon, `nil`. Le site unique est `streamCodecMime` sur chaque plateforme.
+  - Le `codecId` des `outbound-rtp` était déjà collecté, sur iOS (`RawEntry(id:type:raw:)`) comme sur Android (`CallStatsCollector.rawEntries`).
+  - **Causes de limitation (#20257).** iOS ne compte plus que `bandwidth`, `cpu`, `none` et `other` (`CallAnalyticsRecorder.limitationReasons`), comme `LIMITATION_REASONS` sur Android. Une cause inconnue ne peut plus devenir la cause dominante.
+  - Le test `test_reduce_codec_usesFirstInboundRTPCodecId` devient `…usesTheFirstInboundRTPOfTheStreamOrder` (règle #20221).
+- **Tests** :
+  - Rouge `e6e123503`. Android : 2 échecs sur 14 (`opus` attendu, `null` obtenu ; `VP8` attendu, `null` obtenu). iOS : rouge raisonné, faute de compilateur Swift.
+  - Vert Android : `jvm-check -PjvmCheckModelOnly --tests 'me.meeshy.sdk.model.call.*'` passe 2 316 tests, 0 échec.
+  - Gardes iOS : inscription (2 078), house rules (42), cohésion et couleurs, toutes ok.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - Mutations Android : 7 au total, dont 6 tuées par le lot.
+  - La 7e, « le repli lit tout type sauf `inbound-rtp` », survivait. Elle compte en pratique, parce que les `remote-*-rtp` portent un `codecId`. Elle est tuée par `15f06150f`, qui ajoute un témoin Android et son miroir iOS.
+  - Sur iOS, par raisonnement : retirer `none` ou `other` survivait. C'est tué par `test_payload_noneOrOtherAlone_isTheDominantCause`.
+  - La passerelle accepte n'importe quel codec (`z.string().max(50)`) et n'importe quelle cause (`max(20)`, une cause inconnue est repliée sur `other`). Rien ne change dans la charge.
+  - Réserves :
+    1. `codec` peut maintenant être le codec ÉMIS, comme sur le web. Un lecteur de l'analytique ne doit pas le lire comme « reçu ».
+    2. Le découpage d'un mime mal formé diffère entre le web et le natif, depuis avant ce lot : ouvert en **#20829**.
+    3. Le témoin Android de `other` manque : ouvert en **#20830**.
+- **Limites** :
+  - Swift n'est prouvé que par `ios.yml`.
+  - Rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20280 et #20257 n'est pas fusionnée : lire les runs `ios.yml` et `android.yml` lancés en `workflow_dispatch` sur sa tête. S'ils sont verts, fusionner `dev` dans la branche, puis la PR.
+1. **#20830** (petit, Android), **#20829** (trois miroirs), **#20788**, **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20288, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
 ## Cycle 89 — 2026-11-28
 
-- **Base** : `origin/dev` @ `8d4c79d8a`. La PR #20831 du cycle 88 (#20280, #20257) est encore ouverte. Sur sa tête `f68aff809`, `ci.yml` et `android.yml` sont verts et le build iOS est vert. Les tranches de tests iOS attendaient encore des Mac.
+- **Base** : `origin/dev` @ `8d4c79d8a`. La PR #20831 du cycle 88 (#20280, #20257) a été fusionnée pendant ce cycle (`178cb2eb9`), après que `ios.yml` 46159923401 est passé au vert et que `dev` a été fusionnée dans sa branche (`4140a20d4`, gardes iOS rejouées sur l'arbre fusionné).
 - **Branche** : `claude/determined-volta-l6lpqr`.
 - **Objectif** : **#20288**. Sur Android, le chrono d'un film de montage pendant l'appel ne saute plus quand l'heure murale change.
 - **Livré** (Android seulement) :
@@ -3076,6 +3112,6 @@ socket jusqu'au client.
 
 ### Cycle suivant : par où reprendre
 
-0. Si #20831 ou la PR de #20288 ne sont pas fusionnées : lire leurs runs en `workflow_dispatch`, fusionner `dev` dans la branche (sur `STATE.md`, garder les sections 88 et 89), puis fusionner la PR.
+0. Si la PR #20845 (#20288) n'est pas fusionnée : lire son run `android.yml` en `workflow_dispatch`. La tentative 1 de 46172114109 n'est tombée que sur `:feature:chat` `ContactCardAccountsUiTest` (`ComposeTimeoutException`), hors du lot et vert sur `dev`. Ensuite, fusionner `dev` dans la branche, puis la PR.
 1. **#20829** (mime mal formé, trois miroirs), **#20830** (témoin `other` sur Android), **#20844**, **#20788**.
 2. #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.

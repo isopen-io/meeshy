@@ -153,8 +153,13 @@
     <string name="call_incoming_pre_answer_seen_and_heard">%1$s sieht Sie, sobald Sie annehmen</string>
     <string name="call_incoming_pre_answer_seen_muted">%1$s sieht Sie, Mikrofon aus</string>
     <string name="call_incoming_self_preview_label">Deine Kamera, wird erst nach dem Annehmen gesendet</string>
+    <string name="call_invite_already_in">%1$s ist bereits im Anruf</string>
     <string name="call_invite_declined">%1$s hat abgelehnt</string>
+    <string name="call_invite_denied">Dieses Recht haben Sie in diesem Anruf nicht</string>
     <string name="call_invite_failed">Diese Person konnte nicht eingeladen werden</string>
+    <string name="call_invite_full">Der Anruf ist voll</string>
+    <string name="call_invite_not_active">Der Anruf ist nicht mehr aktiv</string>
+    <string name="call_invite_not_contact">%1$s ist nicht in Ihren Kontakten</string>
     <string name="call_invite_rate_limited">Zu viele Versuche: Bitte gleich erneut versuchen</string>
     <string name="call_invite_ringing">Klingelt …</string>
     <string name="call_invite_sheet_empty">Keine Freunde zum Hinzufügen</string>

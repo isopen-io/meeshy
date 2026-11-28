@@ -88,6 +88,18 @@ class CallInviteControllerTest {
     }
 
     @Test
+    fun `an invitation refused because the invitee is not a contact names them (#20821)`() = runTest(UnconfinedTestDispatcher()) {
+        coEvery { social.inviteCallParticipant(any(), any()) } returns Result.failure(CallControlRefusal("NOT_A_CONTACT"))
+        val controller = controller()
+
+        controller.invite(BOB)
+
+        assertThat(controller.state.value.ringing).isEmpty()
+        assertThat(controller.state.value.board.notice).isEqualTo(CallInviteNotice.NotContact("Bob"))
+        controller.onCleared()
+    }
+
+    @Test
     fun `a settled invitation or an arrival leaves the ringing list, another call's never does`() = runTest(UnconfinedTestDispatcher()) {
         val controller = controller()
         invited.emit(CallParticipantInvited("call-1", "a", CallInvitedUser("bob", "bob"), 3))
