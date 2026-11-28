@@ -45,6 +45,7 @@ import { StatusService } from '../../services/StatusService';
 import { NotificationService } from '../../services/notifications/NotificationService';
 import { MessageTranslationService } from '../../services/message-translation/MessageTranslationService';
 import { attachmentForwardPreviewSelect, attachmentSocketSelect, MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
+import { conversationAudienceRooms, loadLiveAudience } from '../conversationAudienceRooms';
 import { serializeAttachmentForSocket, serializeMessageAttachmentsForSocket } from '../serializeAttachmentForSocket';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
 import { emitConversationPreviewUpdate } from '../emitConversationPreviewUpdate';
@@ -971,10 +972,20 @@ export class MessageHandler {
         { conversationId: message.conversationId, messageId: validated.messageId, attachments: editedPayload.attachments },
         (error) => handlerLogger.error('reader-signed plan failed (socket edit) — no live per-reader delivery', { conversationId: message.conversationId, messageId: validated.messageId, error }),
       );
+      // #20824 — l'audience VIVANTE, pas la seule room de conversation : le
+      // plan par lecteur ne couvre que les messages qui PORTENT une pièce, donc
+      // une édition de TEXTE repliait ici sur `conversation:<id>` et perdait le
+      // lecteur revenu sur sa liste, exactement comme le transport REST.
+      const editedAudience = await loadLiveAudience(this.prisma, message.conversationId, {
+        onError: (error) => handlerLogger.error('live audience failed (socket edit) — room only', {
+          conversationId: message.conversationId, messageId: validated.messageId, error,
+        }),
+      });
       if (editReaders.kind !== 'unknown') {
         safeBroadcast('message:edited', () => emitEditedToReaders({
           io: this.io,
           conversationId: message.conversationId,
+          audienceRooms: conversationAudienceRooms(message.conversationId, editedAudience),
           payload: editedPayload,
           plan: editPlan,
           sealed: NO_SEALED_EDIT,

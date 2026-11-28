@@ -1,0 +1,131 @@
+# 2026-11-28 — L'édition atteint la liste comme le fil (#20824)
+
+**Date** : 2026-11-28 · **Branche** : `claude/exciting-planck-5wcfae` · **Issue** : #20824
+
+**À la suite de** : l'audit adversarial lancé pendant #20817. Troisième lot du
+même cycle de routine, et le second dont le défaut est VIVANT.
+
+## Le défaut
+
+`message:new` part en régime PAR LECTEUR dès que le message porte une pièce
+protégée (`messageNewEmission.emitPerReader`) : sa destination est la room
+PERSONNELLE de chaque lecteur admis — room qu'on GARDE en quittant le fil pour
+la liste. Mesuré, et pas supposé : `handleConversationLeave` fait
+`socket.leave(ROOMS.conversation(…))`, et iOS l'émet en sortant de l'écran
+(`leaveConversation`).
+
+Les QUATRE familles d'ids — `deleted`, `expired`, `pinned`, `unpinned` — ont
+reçu le correctif correspondant (#18556, #19943, #20007) et adressent
+`conversationAudienceRooms`. **L'édition, seule, est restée sur
+`conversation:<id>`.** Et la file hors ligne ne la rattrape pas : elle saute les
+comptes CONNECTÉS.
+
+Un lecteur revenu sur sa liste gardait donc la bulle d'AVANT — en
+`staleTime: Infinity` côté web — et **le cas où une édition est une RÉDACTION
+est exactement celui qui coûte.**
+
+## Ce qui a tenu l'édition dehors : une note juste, et qui ne pose pas la bonne question
+
+Le site porte, depuis #19943, cette justification :
+
+> « Élargir n'ouvre aucune surface de confidentialité : ces charges ne portent
+> que des ids, jamais de contenu (c'est ce qui rend l'arbitrage simple, **et ce
+> qui le distingue de l'édition, gardée par `readership`**). »
+
+Chaque mot est vrai. Et elle répond à une question de **SÉCURITÉ** — « élargir
+fuirait-il ? » — là où ce qui restait était une question de **COMPLÉTUDE** :
+« la portée étroite perd-elle un lecteur AUTORISÉ ? »
+
+> **Une note qui justifie de ne PAS faire quelque chose répond à la question
+> qu'elle se pose, et scelle celle qu'elle ne se pose pas.** Elle se relit comme
+> un arbitrage complet parce qu'elle contient un arbitrage — et c'est
+> précisément ce qui dispense de le refaire. Devant une exemption écrite,
+> demander : *de quelle question est-elle la réponse, et est-ce la mienne ?*
+
+C'est la forme du cycle 124 (« un champ qui DÉCLARE une restriction ne la fait
+pas respecter ») déplacée sur une PROSE de décision : la note déclare un
+périmètre, elle ne dit rien de ce que le périmètre perd.
+
+## Pourquoi élargir ne fuit pas, et ce n'est pas un pari
+
+`readership` garde déjà l'édition, et il la garde **par des NOMS DE ROOM** :
+`blockedReaderKeys` porte les lecteurs bloqués **et** ceux que le plancher
+d'historique exclut (le journal de `messageReadership` le dit : « every floored
+reader excluded »), et la branche d'émission les retire par
+`except(ROOMS.user(clé))`. Élargir aux rooms personnelles ne les atteint donc
+pas : leur room sort de la MÊME diffusion.
+
+Et une lecture de `readership` qui ne conclut pas n'arrive jamais là :
+l'appelant se tait avant (`readership.kind === 'unknown'` ⇒ rien en direct,
+rien en file). Vérifié avant d'écrire — c'est ce qui distingue cet
+élargissement d'un élargissement de cas fail-OPEN, qu'il aurait fallu refuser.
+
+## Le paramètre REQUIS a nommé deux appelants que le correctif oubliait
+
+`audienceRooms` est **requis**, sans valeur par défaut. `tsc` a donc refusé de
+compiler et nommé **deux autres appelants** d'`emitEditedToReaders` :
+
+| appelant | ce qu'il portait |
+|---|---|
+| `handlers/MessageHandler.ts` (transport **SOCKET**) | le plan par lecteur ne couvre que les messages qui PORTENT une pièce : une édition de **TEXTE** repliait sur la room de conversation, et perdait le même lecteur |
+| `callSummaryEditedDelivery.ts` | idem, pour l'édition d'un résumé d'appel |
+
+**Le défaut était donc dans les TROIS transports, pas dans le seul REST que
+l'issue nommait.** Un paramètre optionnel avec un repli sur
+`ROOMS.conversation` aurait corrigé un transport sur trois, en silence, et le
+lot aurait été vert.
+
+> **La forme d'un correctif décide de ce qu'il attrape.** Un paramètre REQUIS
+> transforme le compilateur en relevé d'appelants ; un paramètre optionnel
+> transforme les appelants non touchés en angle mort. C'est la même raison qui
+> fait préférer une table TOTALE (`satisfies Record<…>`) à une énumération —
+> sauf qu'ici l'inventaire est rendu par `tsc`, gratuitement.
+
+## Les quatre harnais qui mentaient par la FORME
+
+Élargir une adresse en tableau a fait rougir **neuf témoins** dans quatre
+fichiers, et aucun ne décrivait un défaut : tous supposaient que `to()` reçoit
+une CHAÎNE.
+
+- Trois harnais faisaient `to: (room) => chain([room], …)` : le tableau entrait
+  comme **UN élément**, `rooms.includes(…)` rendait faux, et les prédicats ne
+  voyaient plus aucune émission. Ils APLATISSENT désormais, comme leur propre
+  `except` le faisait déjà juste en dessous.
+- Deux assertions portaient la room de conversation SEULE. Elles sont rouvertes
+  **sciemment**, l'élargissement étant le lot — même forme et même mot que
+  celles de `deleted` lors de #19943, qui portent déjà cette note.
+
+**Et un prédicat a dû changer de QUESTION, ce qui est le point utile.**
+`e.room === 'user:user-B'` demandait « cette émission NOMME-t-elle cette
+room ? ». Dès qu'une diffusion adresse plusieurs rooms et en EXCLUT certaines,
+nommer n'est plus atteindre : la diffusion commune nomme la room du lecteur dont
+la citation est échue — il fait partie de l'audience — et l'en retire par
+`except`. Le prédicat le comptait donc DEUX fois et manquait la propriété que le
+témoin garde (« il ne reçoit QUE la variante scellée »). Il demande désormais
+« ATTEINT-elle », soit `nommée && !exceptée` — la forme que le fichier frère
+(`…historyFloor.test.ts`) portait déjà.
+
+> **Quand une émission passe d'une adresse à plusieurs, tout prédicat qui
+> comparait l'adresse change de sens sans changer de texte.** Le compilateur ne
+> le voit pas, et un `toEqual` sur une room rougit pour la forme — ce qui donne
+> envie de corriger la forme. La question à se poser est celle du prédicat :
+> *nommer, ou atteindre ?*
+
+## Preuve
+
+| mutation | témoins qui tombent |
+|---|---|
+| l'élargissement reverti (`audienceRooms: ROOMS.conversation(…)`) | **2** : « adresse la room de conversation ET les rooms personnelles » et « émet UNE fois, toutes les adresses dans le même appel » |
+
+| gate | verdict |
+|---|---|
+| `npx tsc -p tsconfig.json --noEmit` (sans pipe) | **0 erreur** |
+| `broadcastMessageMutation.editedAudience-20824.test.ts` | 4 verts |
+| `src/socketio` + budget de taille + balayages | **211 suites, 3 263 verts** |
+
+Les trois témoins de non-régression du lot sont verts **avant** le correctif
+(l'audience exclut le parti et le banni, l'émission reste UNIQUE) : ils ne
+mesurent pas le correctif, ils gardent ce qu'il ne doit pas casser — dont
+l'unicité de l'émission, parce que Socket.IO ne dédoublonne que PAR émission et
+que deux `emit` livreraient deux `message:edited` au lecteur présent dans les
+deux rooms (#20779).
