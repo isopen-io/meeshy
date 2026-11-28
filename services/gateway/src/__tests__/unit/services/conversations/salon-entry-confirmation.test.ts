@@ -1,0 +1,130 @@
+/**
+ * #16711 — une entrée CONCURRENTE d'un retrait ne survit pas.
+ *
+ * `planSalonEntry` admet sans rien écrire un membre actif de la communauté ;
+ * s'il en est retiré entre ce verdict et l'écriture de sa ligne `Participant`,
+ * la sortie de #16704 (qui lit les salons APRÈS avoir écrit le retrait) peut ne
+ * pas voir la ligne neuve. L'entrée revérifie donc l'appartenance APRÈS son
+ * écriture : l'une des deux lectures voit forcément l'autre écriture.
+ *
+ * @jest-environment node
+ */
+
+import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+
+const invalidateParticipantLookup = jest.fn();
+jest.mock('../../../../utils/participant-lookup-cache', () => ({
+  invalidateParticipantLookup: (...args: unknown[]) => invalidateParticipantLookup(...args),
+}));
+
+jest.mock('../../../../utils/logger-enhanced', () => ({
+  enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
+}));
+
+import { confirmSalonEntry } from '../../../../services/conversations/salonEntryConfirmation';
+import type { CommunityAdmission, SalonCommunity } from '../../../../services/conversations/communityMembershipSync';
+
+const COMMUNITY = '507f1f77bcf86cd799439044';
+const CREATOR = '507f1f77bcf86cd799439011';
+const ACTOR = '507f1f77bcf86cd799439012';
+const ENTRANT = '507f1f77bcf86cd799439033';
+const PARTICIPANT = '507f1f77bcf86cd7994390c1';
+const SALON = '507f1f77bcf86cd7994390a1';
+const NOW = new Date('2026-11-29T00:00:00Z');
+
+const community: SalonCommunity = { communityId: COMMUNITY, createdBy: CREATOR, actorId: ACTOR, actorRole: 'admin' };
+const nothingToWrite: CommunityAdmission = { kind: 'admitted', reactivations: [], creations: [] };
+
+function prismaWith(options: { activeMember: boolean; readFails?: boolean; withdrawFails?: boolean }) {
+  const findFirst = jest.fn(async () => {
+    if (options.readFails) throw new Error('mongo down');
+    return options.activeMember ? { id: 'm1' } : null;
+  });
+  const updateMany = jest.fn(async () => {
+    if (options.withdrawFails) throw new Error('mongo down');
+    return { count: 1 };
+  });
+  return { prisma: { communityMember: { findFirst }, participant: { updateMany } } as never, findFirst, updateMany };
+}
+
+const entry = (overrides: Partial<Parameters<typeof confirmSalonEntry>[1]> = {}) => ({
+  community,
+  admission: nothingToWrite,
+  userId: ENTRANT,
+  participantId: PARTICIPANT,
+  conversationId: SALON,
+  now: NOW,
+  ...overrides,
+});
+
+describe('confirmSalonEntry — #16711', () => {
+  beforeEach(() => invalidateParticipantLookup.mockClear());
+
+  it('un salon hors communauté gardée n’est pas relu', async () => {
+    const { prisma, findFirst, updateMany } = prismaWith({ activeMember: false });
+
+    await expect(confirmSalonEntry(prisma, entry({ community: null }))).resolves.toBe(true);
+    expect(findFirst).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('un membre toujours actif garde son entrée', async () => {
+    const { prisma, findFirst, updateMany } = prismaWith({ activeMember: true });
+
+    await expect(confirmSalonEntry(prisma, entry())).resolves.toBe(true);
+    expect(findFirst).toHaveBeenCalledWith({
+      where: { communityId: COMMUNITY, userId: ENTRANT, isActive: true },
+      select: { id: true },
+    });
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('retiré pendant l’entrée : la ligne écrite se referme et l’entrée est refusée', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: false });
+
+    await expect(confirmSalonEntry(prisma, entry())).resolves.toBe(false);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: PARTICIPANT, isActive: true },
+      data: { isActive: false, leftAt: NOW },
+    });
+    expect(invalidateParticipantLookup).toHaveBeenCalledWith(PARTICIPANT, SALON);
+  });
+
+  it('une lecture qui lève ferme l’entrée (fail-closed)', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: true, readFails: true });
+
+    await expect(confirmSalonEntry(prisma, entry())).resolves.toBe(false);
+    expect(updateMany).toHaveBeenCalled();
+  });
+
+  it('un retrait qui lève refuse quand même, sans rejeter', async () => {
+    const { prisma } = prismaWith({ activeMember: false, withdrawFails: true });
+
+    await expect(confirmSalonEntry(prisma, entry())).resolves.toBe(false);
+  });
+
+  it('le créateur de la communauté entre toujours, sans relecture', async () => {
+    const { prisma, findFirst } = prismaWith({ activeMember: false });
+
+    await expect(confirmSalonEntry(prisma, entry({ userId: CREATOR }))).resolves.toBe(true);
+    expect(findFirst).not.toHaveBeenCalled();
+  });
+
+  it('une entrée que l’admission ÉCRIT (création ou réactivation) n’est pas relue : elle la rend membre', async () => {
+    const { prisma, findFirst } = prismaWith({ activeMember: false });
+    const created: CommunityAdmission = { kind: 'admitted', reactivations: [], creations: [{ userId: ENTRANT, role: 'member', via: 'invited' }] };
+    const reactivated: CommunityAdmission = { kind: 'admitted', reactivations: [{ id: 'r', userId: ENTRANT, role: 'member', via: 'invited' }], creations: [] };
+
+    await expect(confirmSalonEntry(prisma, entry({ admission: created }))).resolves.toBe(true);
+    await expect(confirmSalonEntry(prisma, entry({ admission: reactivated }))).resolves.toBe(true);
+    expect(findFirst).not.toHaveBeenCalled();
+  });
+
+  it('une admission qui écrit QUELQU’UN D’AUTRE ne dispense pas l’entrant', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: false });
+    const other: CommunityAdmission = { kind: 'admitted', reactivations: [], creations: [{ userId: ACTOR, role: 'admin', via: 'self' }] };
+
+    await expect(confirmSalonEntry(prisma, entry({ admission: other }))).resolves.toBe(false);
+    expect(updateMany).toHaveBeenCalled();
+  });
+});

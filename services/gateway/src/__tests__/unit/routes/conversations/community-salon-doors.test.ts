@@ -51,9 +51,14 @@ const COMMUNITY = '507f1f77bcf86cd799439044';
 const CREATEUR = '507f1f77bcf86cd7994390c0';
 
 type Ligne = { readonly userId: string; readonly role: string; readonly isActive: boolean };
-type Monde = { readonly communityId?: string | null; readonly isPrivate?: boolean; readonly lignes: readonly Ligne[] };
+/** `retiresApresVerdict` (#16711) : retirés de la communauté entre le verdict d'entrée et la revérification. */
+type Monde = { readonly communityId?: string | null; readonly isPrivate?: boolean; readonly lignes: readonly Ligne[]; readonly retiresApresVerdict?: readonly string[] };
 
 const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, isActive: true });
+
+/** La ligne `Participant` écrite pour Bob s'est-elle refermée (#16711) ? */
+const ligneRefermee = (prisma: any, participantId: string) => prisma.participant.updateMany.mock.calls.some(([args]: any) =>
+  args.where.id === participantId && args.where.isActive === true && args.data.isActive === false && args.data.leftAt instanceof Date);
 
 /** La communauté, ses lignes, et la vérification « compte vivant sans blocage ». */
 function communityDouble(monde: Monde) {
@@ -74,6 +79,11 @@ function communityDouble(monde: Monde) {
       findMany: jest.fn<any>(async (args: any) => monde.lignes
         .filter((l) => args.where.userId.in.includes(l.userId))
         .map((l) => ({ id: `cm-${l.userId}`, ...l }))),
+      findFirst: jest.fn<any>(async (args: any) => {
+        if ((monde.retiresApresVerdict ?? []).includes(args.where.userId)) return null;
+        const ligne = monde.lignes.find((l) => l.userId === args.where.userId && l.isActive === args.where.isActive);
+        return ligne ? { id: `cm-${ligne.userId}` } : null;
+      }),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       createMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
@@ -97,6 +107,7 @@ async function ajouter(monde: Monde) {
       findMany: jest.fn<any>(async (a: any) => rows.filter((r) => typeof a?.where?.userId !== 'string' || r.userId === a.where.userId)),
       create: jest.fn<any>(async (a: any) => ({ id: 'p-bob', isActive: true, ...a.data })),
       update: jest.fn<any>(async (a: any) => ({ id: a.where.id, ...a.data })),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
     user: {
       findMany: jest.fn<any>(async (a: any) => (a?.where?.id?.in ?? []).map((id: string) => ({ id }))),
@@ -160,6 +171,14 @@ describe('#16695 — POST /conversations/:id/participants', () => {
     expect(prisma.communityMember.updateMany).not.toHaveBeenCalled();
   });
 
+  it('#16711 — retiré de la communauté pendant l’ajout : la ligne écrite se referme, verdict community-forbidden', async () => {
+    const { single, prisma } = await ajouter({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB] });
+    expect(single.statusCode).toBe(403);
+    expect(single.json().code).toBe('COMMUNITY_INVITE_FORBIDDEN');
+    expect(ligneRefermee(prisma, 'p-bob')).toBe(true);
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
   it('une communauté publique est inchangée', async () => {
     const { single, prisma } = await ajouter({ isPrivate: false, lignes: [membre(ACTOR)] });
     expect(single.statusCode).toBe(200);
@@ -195,6 +214,7 @@ async function inviter(monde: Monde) {
       findMany: jest.fn<any>().mockResolvedValue([]),
       create: jest.fn<any>().mockResolvedValue({ id: 'p-bob', userId: BOB, displayName: 'Bob', user: bob }),
       update: jest.fn<any>(),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
     message: { create: jest.fn<any>(async ({ data }: any) => ({ id: 'sys-1', createdAt: new Date(), ...data })) },
   };
@@ -223,6 +243,20 @@ async function inviter(monde: Monde) {
 }
 
 describe('#16695 — POST /conversations/:id/invite', () => {
+  it('#16711 — retiré de la communauté pendant l’invitation : 403 COMMUNITY_MEMBERS_ONLY, la ligne se referme, rien ne s’annonce', async () => {
+    const { statut, corps, prisma } = await inviter({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB] });
+    expect(statut).toBe(403);
+    expect(corps.code).toBe('COMMUNITY_MEMBERS_ONLY');
+    expect(ligneRefermee(prisma, 'p-bob')).toBe(true);
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('un membre resté actif est invité sans relecture démentie', async () => {
+    const { statut, prisma } = await inviter({ lignes: [membre(ACTOR), membre(BOB)] });
+    expect(statut).toBe(200);
+    expect(prisma.participant.updateMany).not.toHaveBeenCalled();
+  });
+
   it('un simple membre de la communauté privée n’y invite pas un non-membre : 403, rien d’écrit', async () => {
     const { statut, corps, prisma } = await inviter({ lignes: [membre(ACTOR)] });
     expect(statut).toBe(403);
@@ -317,6 +351,14 @@ describe('#16695 — jonction par lien', () => {
     const { res, prisma } = await rejoindreParLien({ lignes: [membre(ACTOR), membre(BOB)] }, 'registered');
     expect(res.statusCode).toBe(201);
     expect(prisma.communityMember.createMany).not.toHaveBeenCalled();
+  });
+
+  it('#16711 — retiré de la communauté pendant la jonction : 403 COMMUNITY_MEMBERS_ONLY, la ligne se referme, rien ne s’annonce', async () => {
+    const { res, prisma } = await rejoindreParLien({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB] }, 'registered');
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toBe('COMMUNITY_MEMBERS_ONLY');
+    expect(ligneRefermee(prisma, 'participant-1')).toBe(true);
+    expect(prisma.message.create).not.toHaveBeenCalled();
   });
 
   it('une communauté publique est inchangée', async () => {

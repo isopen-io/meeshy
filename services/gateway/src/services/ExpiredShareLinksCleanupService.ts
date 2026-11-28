@@ -5,6 +5,8 @@ import { runPendingGuestRevocation } from '../socketio/closeShareLinkRevokingGue
 import type { DepartedMemberEphemeralState } from '../socketio/endConversationMembership';
 import { guardedInterval } from '../utils/guarded-timer';
 import { closeLinksOfOrphanedSalons } from './conversations/orphanedSalonLinks';
+import type { SalonExitDeps } from './conversations/communitySalonExit';
+import { reconcilePrivateCommunitySalons, SALON_RECONCILIATION_COMMUNITIES } from './conversations/communitySalonReconciliation';
 
 const log = enhancedLogger.child({ module: 'ExpiredShareLinksCleanupService' });
 
@@ -116,6 +118,12 @@ export interface ExpiredShareLinksCleanupOptions {
    */
   resolveIO?: () => GuestSocketRegistry | null | undefined;
   resolveManager?: () => DepartedMemberEphemeralState | null | undefined;
+  /**
+   * #16711 — le gestionnaire Socket.IO des sorties de salon rattrapées, résolu
+   * à chaque passe pour la même raison. Absent : les lignes se referment, les
+   * sockets ne sont pas retirées des rooms.
+   */
+  resolveSalonExitHandler?: () => SalonExitDeps['socketIOHandler'];
 }
 
 export const EXPIRED_SHARE_LINKS_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -125,10 +133,12 @@ export class ExpiredShareLinksCleanupService {
   private running = false;
   private pendingCursor: string | null = null;
   private missingCursor: string | null = null;
+  private salonReconciliationCursor: string | null = null;
   private readonly batchSize: number;
   private readonly now: () => Date;
   private readonly resolveIO: () => GuestSocketRegistry | null | undefined;
   private readonly resolveManager: () => DepartedMemberEphemeralState | null | undefined;
+  private readonly resolveSalonExitHandler: () => SalonExitDeps['socketIOHandler'];
 
   constructor(
     private prisma: PrismaClient,
@@ -138,6 +148,7 @@ export class ExpiredShareLinksCleanupService {
     this.now = options.now ?? (() => new Date());
     this.resolveIO = options.resolveIO ?? (() => null);
     this.resolveManager = options.resolveManager ?? (() => null);
+    this.resolveSalonExitHandler = options.resolveSalonExitHandler ?? (() => null);
   }
 
   start(intervalMs: number = EXPIRED_SHARE_LINKS_SWEEP_INTERVAL_MS): void {
@@ -171,11 +182,29 @@ export class ExpiredShareLinksCleanupService {
       // a levé : ses liens sont marqués ici, puis révoqués par la reprise
       // ci-dessous, dans la même passe.
       await closeLinksOfOrphanedSalons(this.prisma, this.now());
+      await this.reconcileCommunitySalons();
       await this.resumePendingRevocations();
       await this.revokeGuestsOfMissingLinks();
       return swept;
     } finally {
       this.running = false;
+    }
+  }
+
+  /**
+   * #16711 — les sorties de salon PERDUES d'anciens membres de communautés
+   * privées, rattrapées par fournées tournantes de communautés. Une panne
+   * laisse le curseur où il était : la passe suivante reprend la même fournée.
+   */
+  private async reconcileCommunitySalons(): Promise<void> {
+    try {
+      const pass = await reconcilePrivateCommunitySalons(
+        { prisma: this.prisma, socketIOHandler: this.resolveSalonExitHandler() },
+        { after: this.salonReconciliationCursor, take: SALON_RECONCILIATION_COMMUNITIES, now: this.now() },
+      );
+      this.salonReconciliationCursor = pass.next;
+    } catch (err) {
+      log.warn('community salon reconciliation failed', { err });
     }
   }
 

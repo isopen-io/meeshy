@@ -16,6 +16,7 @@ import type { NotificationService } from '../notifications/NotificationService';
 import { applyCommunityAdmission, planSalonEntry, type CommunityAdmission, type SalonCommunity } from './communityMembershipSync';
 import type { UndoableCommunityAddition } from '../../utils/community-addition-budget';
 import { givenBackOnFailure } from './communitySalonAdmissionBudget';
+import { confirmSalonEntry } from './salonEntryConfirmation';
 import { communityMemberAnnouncerOverIO } from '../community-member-broadcast';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 
@@ -217,6 +218,11 @@ export async function admitConversationMember(
   }
 
   if (community) await applyCommunityAdmission(prisma, community.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, ports.io));
+  // #16711 — retiré de la communauté pendant l'entrée : la ligne se referme, rien ne s'annonce.
+  const confirmed = await confirmSalonEntry(prisma, {
+    community, admission: communityAdmission, userId, participantId: joinedParticipantId, conversationId, now: joinedAt,
+  });
+  if (!confirmed) return { userId, outcome: 'community-forbidden' };
   announceConversationLanguageChange({ kind: 'arrival', conversationId, language: addedMemberFields.language, readerUserId: userId });
 
 
