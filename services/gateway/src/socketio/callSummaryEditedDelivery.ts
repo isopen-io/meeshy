@@ -1,5 +1,4 @@
 import type { Message } from '@meeshy/shared';
-import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { transformTranslationsToArray } from '../utils/translation-transformer';
@@ -8,7 +7,7 @@ import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { isServerAtRestMode } from '../services/messaging/serverAtRest';
 import { serializeMessageAttachmentsForSocket } from './serializeAttachmentForSocket';
 import { buildMessageEditedCore } from './messageEditedPayload';
-import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
+import { editedAudienceRooms } from './editedAudienceRooms';
 import { emitEditedToReaders, messageReadership, blockedReaderKeys } from './editedAudience';
 import { safeBroadcast } from './serverEmit';
 import { offlineSignedEdit, queueSigningFields } from './editedOfflineSigning';
@@ -112,15 +111,14 @@ export async function deliverCallSummaryEdit(params: {
   // place. Une garde qui ne vit que chez le callee est juste et invisible —
   // et un site invisible au cliquet retombe en silence au prochain lot.
   // #20824 — l'audience VIVANTE, comme les deux autres transports d'édition :
-  // la room de conversation seule perd le lecteur revenu sur sa liste. Lue
-  // seulement quand la branche de ROOM va servir — la branche par lecteur
-  // n'utilise jamais `audienceRooms`.
-  const audienceRooms = plan === null
-    ? conversationAudienceRooms(conversationId, await loadLiveAudience(prisma, conversationId, {
-        onError: (error) => logger.warn('call summary edit: live audience failed — room only', { conversationId, error }),
-      }))
-    // Inerte : les branches par lecteur et `unavailable` ne la lisent pas.
-    : ROOMS.conversation(conversationId);
+  // la room de conversation seule perd le lecteur revenu sur sa liste. Règle
+  // et paresse partagées (`editedAudienceRooms`).
+  const audienceRooms = await editedAudienceRooms({
+    prisma,
+    conversationId,
+    perReaderPlan: plan,
+    onError: (error) => logger.warn('call summary edit: live audience failed — room only', { conversationId, error }),
+  });
   safeBroadcast('message:edited (call summary)', () => emitEditedToReaders({
     io,
     conversationId,

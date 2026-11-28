@@ -200,3 +200,39 @@ mesurent pas le correctif, ils gardent ce qu'il ne doit pas casser — dont
 l'unicité de l'émission, parce que Socket.IO ne dédoublonne que PAR émission et
 que deux `emit` livreraient deux `message:edited` au lecteur présent dans les
 deux rooms (#20779).
+
+## Addendum — le gate de taille a rendu le lot plus propre que sa première forme
+
+Le balayage large a rendu **un rouge de plus que les suites ciblées** :
+`gateway-file-size-budget`, règle 3 — `socketio/handlers/MessageHandler.ts`
+passait de 2 269 à 2 279 lignes, et c'est un fichier de la **dette héritée**,
+donc interdit d'ajout (`CLAUDE.md` : « on extrait d'abord, on ajoute ensuite »).
+
+Le correctif n'est pas un découpage de circonstance : les TROIS transports
+portaient le même bloc de quinze lignes — composition de l'audience, raison de
+l'élargissement, et la garde de paresse que l'audit venait d'imposer. C'est
+exactement la forme que le dépôt a déjà payée six fois sur le plancher de
+lecture (#19299, dont deux copies fausses).
+
+`socketio/editedAudienceRooms.ts` porte désormais la règle, sa raison ET sa
+paresse. Trois conséquences mesurées :
+
+- `MessageHandler.ts` revient à **2 269** lignes, sa valeur gelée ;
+- la mutation du lot tombe sur **UN** site au lieu de trois — les deux témoins
+  de #20824 rougissent depuis le module partagé (`perReaderPlan !== null ||
+  true`), donc un quatrième transport hérite de la règle et pas de sa recette ;
+- `ROOMS` disparaît de deux des trois fichiers, où le lot l'avait importé pour
+  la seule branche inerte.
+
+> **Un gate de TAILLE peut rendre un verdict de CONCEPTION.** Le lot avait
+> trois copies parce que chaque site avait sa propre raison d'être prudent ;
+> c'est le plafond d'un fichier, et rien d'autre, qui a posé la question
+> « pourquoi trois ? ». Le balayage large n'a pas seulement confirmé le lot :
+> il l'a corrigé.
+
+Preuve de l'addendum : `tsc --noEmit` exit **0** (sans pipe) ·
+`gateway-file-size-budget` **5 verts** · `src/socketio` + `src/__tests__/unit/socketio`
+**316 suites, 4 286 verts** · mutation du module partagé ⇒ **2 rouges nommés**
+(« adresse la room de conversation ET les rooms personnelles des lecteurs
+VIVANTS », « EXCEPTE la room personnelle d'un lecteur sous plancher, qu'elle
+adresse pourtant »).
