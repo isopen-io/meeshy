@@ -260,6 +260,30 @@ const ASYMETRIES: readonly {
 const contract = readContractPayloads();
 const perPlatform = eventsNamedByPlatform();
 
+/**
+ * **LES DEUX RELEVÉS SE PRENNENT AU CHARGEMENT, ET LE SECOND L'A APPRIS EN CI**
+ * (#20808).
+ *
+ * `eventsNamedByClients()` était appelée DANS le témoin de structure, donc sous
+ * le délai de 5 s de vitest, quand `perPlatform` juste au-dessus est hors de
+ * tout délai. C'était le seul balayage en ligne des quatre gardes — toutes les
+ * autres prennent le leur au chargement — et #20808, en élargissant le relevé
+ * partagé aux noms sans deux-points, l'a fait basculer : vert sur un poste
+ * (10 s pour le fichier entier), ROUGE sur un runner de CI où 470 workers se
+ * disputent le disque, sur `Test timed out in 5000ms` et rien d'autre.
+ *
+ * Le témoin garde tout son sens : il compare toujours DEUX balayages calculés
+ * indépendamment, et c'est cela qui empêche les deux relevés de diverger. Seul
+ * le site d'appel change, et le coût du fichier devient uniforme plutôt que
+ * d'être borné pour un témoin et libre pour l'autre.
+ *
+ * > Un délai de test n'est pas un budget de performance : il ne borne que ce
+ * > qu'on a écrit DANS le témoin, et il se tait sur le même travail fait au
+ * > chargement. Quand il tombe, la question est « où ce travail vit-il ? »
+ * > avant d'être « combien coûte-t-il ? ».
+ */
+const namedByClients = eventsNamedByClients();
+
 const missingPlatforms = (event: string): readonly ClientPlatform[] =>
   CLIENT_PLATFORMS.filter((platform) => !perPlatform.get(platform)?.has(event));
 
@@ -293,7 +317,7 @@ describe("l'événement que deux clients lisent et que le troisième ignore (#18
   it("le relevé global est exactement l'UNION des relevés par plateforme", () => {
     const union = new Set<string>();
     for (const named of perPlatform.values()) for (const event of named) union.add(event);
-    expect([...eventsNamedByClients()].sort()).toEqual([...union].sort());
+    expect([...namedByClients].sort()).toEqual([...union].sort());
   });
 
   it("toute asymétrie mesurée figure à l'inventaire, avec la plateforme qui manque", () => {
