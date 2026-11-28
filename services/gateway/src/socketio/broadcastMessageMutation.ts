@@ -26,7 +26,7 @@ import { offlineSignedPayload } from './offlineSignedPayload';
 import { queueSigningFields } from './editedOfflineSigning';
 import { stripClientMessageId } from './utils/message-ack-shaping';
 import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
-import { editedAudienceRooms } from './editedAudienceRooms';
+import { readershipAudienceRooms } from './readershipAudienceRooms';
 
 // Ce relais ne lit rien lui-même : il transmet le prisma de l'aperçu tel quel.
 // Le dériver plutôt que le redéclarer est ce qui empêche les deux listes de
@@ -476,11 +476,11 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       // (elle saute les comptes connectés). Élargir ne fuit pas — `readership`
       // exclut par NOM DE ROOM, donc la room personnelle d'un lecteur bloqué
       // ou sous plancher sort de la même diffusion. La règle, sa raison et sa
-      // paresse vivent dans `editedAudienceRooms`, partagé par les TROIS.
-      const audienceRooms = await editedAudienceRooms({
+      // paresse vivent dans `readershipAudienceRooms`, partagé par les QUATRE.
+      const audienceRooms = await readershipAudienceRooms({
         prisma: params.prisma,
         conversationId,
-        perReaderPlan: plan,
+        roomBranchServes: plan === null,
         onError,
       });
       emitEditedToReaders({
