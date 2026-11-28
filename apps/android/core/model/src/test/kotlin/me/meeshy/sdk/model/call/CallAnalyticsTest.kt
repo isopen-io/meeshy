@@ -164,6 +164,46 @@ class CallAnalyticsTest {
         assertThat(fields["networkTransitions"]).isEqualTo(0)
     }
 
+    // --- codec (#20862) : le dernier codec NON NUL de l'appel, comme le web `withCodec` ---------
+
+    private fun coded(codec: String?) = CallQualitySample(rttMs = 40.0, packetLoss = 0.0, codec = codec)
+
+    @Test
+    fun `a codec read earlier survives a later reading without codec`() {
+        val analytics = CallAnalytics(startedAtMs = 0).plusSample(coded("opus")).plusSample(coded(null))
+
+        assertThat(fieldsOf(analytics)["codec"]).isEqualTo("opus")
+    }
+
+    @Test
+    fun `a call whose readings never carried a codec reports unknown`() {
+        val analytics = CallAnalytics(startedAtMs = 0).plusSample(coded(null)).plusSample(coded(null))
+
+        assertThat(fieldsOf(analytics)["codec"]).isEqualTo("unknown")
+    }
+
+    @Test
+    fun `a codec that changes during the call reports the last one`() {
+        val analytics = CallAnalytics(startedAtMs = 0).plusSample(coded("VP8")).plusSample(coded("H264"))
+
+        assertThat(fieldsOf(analytics)["codec"]).isEqualTo("H264")
+    }
+
+    @Test
+    fun `the in-progress snapshot carries the codec too`() {
+        val analytics = CallAnalytics(startedAtMs = 0).plusSample(coded("opus")).plusSample(coded(null))
+
+        assertThat(analytics.inProgressFields(durationSeconds = 60, isVideo = false, deviceModel = "Pixel 8")["codec"])
+            .isEqualTo("opus")
+    }
+
+    @Test
+    fun `a codec longer than fifty units is cut to fifty, the gateway refuses the report otherwise`() {
+        val analytics = CallAnalytics(startedAtMs = 0).plusSample(coded("x".repeat(80)))
+
+        assertThat(fieldsOf(analytics)["codec"]).isEqualTo("x".repeat(50))
+    }
+
     // --- endReason wire tokens ---------------------------------------------------
 
     @Test
