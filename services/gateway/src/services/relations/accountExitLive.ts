@@ -42,11 +42,14 @@ export type AccountExitDeps = {
 /** `forget` : le départ est définitif (suppression), l'épisode de batterie s'oublie aussi. */
 export type AccountExitFinish = (options: { readonly forget: boolean }) => Promise<void>;
 
-const attempt = async (deps: AccountExitDeps, step: () => Promise<void>): Promise<void> => {
+/** Rend `true` quand l'étape a abouti ; un échec est rapporté, jamais levé. */
+const attempt = async (deps: AccountExitDeps, step: () => Promise<void>): Promise<boolean> => {
   try {
     await step();
+    return true;
   } catch (error) {
     deps.report(error);
+    return false;
   }
 };
 
@@ -62,13 +65,14 @@ export async function prepareAccountExit(deps: AccountExitDeps, userId: string):
   return async ({ forget }) => {
     await attempt(deps, () => clearNowPlayingFor(deps.nowPlaying, userId, { readerIds, hadListening }));
     await attempt(deps, () => reconcileBatteryOfAccount(deps.battery, userId));
-    await attempt(deps, () => reconcilePhoneReachabilityOfAccount(deps.phoneReachability, userId));
+    const reachabilitySettled = await attempt(deps, () => reconcilePhoneReachabilityOfAccount(deps.phoneReachability, userId));
     await attempt(deps, () => reconcileInactivityOfAccount(deps.inactivity, userId));
     await attempt(deps, () => reconcilePhoneCallOfAccount(deps.phoneCall, userId));
     await attempt(deps, () => reconcileFallOfAccount(deps.fall, userId));
     if (!forget) return;
     await attempt(deps, () => forgetBatteryOf(deps.battery, userId));
-    await attempt(deps, () => forgetPhoneReachabilityOf(deps.phoneReachability, userId));
+    // Une réconciliation ratée garde le registre et la surveillance : le balayage soldera les lecteurs.
+    if (reachabilitySettled) await attempt(deps, () => forgetPhoneReachabilityOf(deps.phoneReachability, userId));
   };
 }
 

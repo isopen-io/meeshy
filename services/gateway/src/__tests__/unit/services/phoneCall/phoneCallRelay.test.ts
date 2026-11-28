@@ -240,4 +240,13 @@ describe('quand la personne supprime son compte (#20832)', () => {
     expect(m.vers(SANG_REFUSE)).toEqual([]);
     expect(m.vers(PROCHE)).toEqual([]);
   });
+
+  it('une désactivation (réversible) efface aussi l\'appel chez le Sang', async () => {
+    const m = monde();
+    await m.rapporter(true);
+    const finir = await prepareAccountExit(accountExitDepsAround(m.deps, { phoneCall: m.deps }), PERSONNE);
+    m.desactiver(PERSONNE);
+    await finir({ forget: false });
+    expect(m.vers(SANG).at(-1)?.event).toBe(SERVER_EVENTS.PHONE_CALL_ENDED);
+  });
 });
