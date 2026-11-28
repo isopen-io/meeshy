@@ -84,66 +84,50 @@
 //
 // `packages/shared` tourne sur CHAQUE PR (`ci.yml`, matrice `test`).
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { extname, join } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
 import { CLIENT_EVENTS } from '../../types/socketio-events';
-import { CLIENT_ROOTS, eventsNamedByClients } from './socket-payload-shape/client-event-readers';
+import {
+  CLIENT_PLATFORM_ROOTS,
+  CLIENT_PLATFORMS,
+  type ClientPlatform,
+  colonlessNamesCitedUnder,
+  eventsNamedByClients,
+} from './socket-payload-shape/client-event-readers';
 import { isNamedByGateway } from './socket-payload-shape/gateway-event-names';
-import { REPO, withoutComments } from './socket-payload-shape/mirror-contract';
 
 /**
- * **LE RELEVÉ PARTAGÉ EST AVEUGLE AUX NOMS SANS DEUX-POINTS, et il fallait le
- * mesurer avant de l'accuser de quoi que ce soit.**
+ * **UN NOM SANS DEUX-POINTS SE CITE EN POSITION, JAMAIS PAR LA PRÉSENCE DU MOT**
+ * (#20808, qui solde l'angle mort que #20791 s'était écrit).
  *
- * `eventsNamedByClients` reconnaît un littéral par
- * `['"`]([a-z][\w-]*:[a-z][\w-]*…)['"`]` — la forme `entity:action`, qui est la
- * convention du dépôt. **Trois noms déclarés ne la suivent pas** : `authenticate`
- * et `heartbeat` dans `CLIENT_EVENTS`, `error` dans `SERVER_EVENTS`. Pour eux, le
- * relevé rend « personne ne le cite » quoi que fasse le client.
+ * `eventsNamedByClients` reconnaissait un littéral par la forme `entity:action`,
+ * et **quatre noms déclarés ne la suivent pas** — `authenticate` et `heartbeat`
+ * dans `CLIENT_EVENTS`, `error` et `authenticated` dans `SERVER_EVENTS` (ce
+ * dernier via `session-event-names.ts`). #20791 n'en nommait que TROIS :
+ * l'inventaire d'un angle mort est lui-même une énumération, et c'est sa seconde
+ * affirmation — « ce sont LES noms » — que personne ne vérifie (leçon 261).
  *
- * Et ce n'était pas théorique : au premier jet, cette garde a inventorié
- * `heartbeat` comme un canal sans émetteur. **Il en a DEUX** —
- * `MessageSocketManager.swift` (`safeEmit("heartbeat", ["clientTime": …])`, 30 s)
- * et `SocketManager.kt` (`socket.emit(EVENT_HEARTBEAT, …)`, avec son écoute de
- * `heartbeat:ack`). Un inventaire porte une AFFIRMATION, et celle-là aurait été
- * fausse pour une raison qui n'a rien à voir avec le dépôt : la forme d'une
- * regex.
+ * Le premier remède, local à ce fichier, balayait la SOUS-CHAÎNE : « ce nom
+ * apparaît-il entre guillemets quelque part sous une racine cliente ? ». Il a
+ * troqué un faux NÉGATIF contre un faux POSITIF, et c'est le pire des deux ici :
+ * les quatre noms sont des mots ORDINAIRES que le vocabulaire produit emploie
+ * déjà pour autre chose — `glyph: 'heartbeat'` (icône d'admin web),
+ * `StickerAnimation.HEARTBEAT("heartbeat")` (autocollants Android), `tone: 'error'`,
+ * `response["error"]` (clé de dictionnaire iOS), `session.status === 'authenticated'`,
+ * une colonne SQLite `"authenticated"`. **Les deux émetteurs réels du heartbeat
+ * pouvaient disparaître sans que cette garde bronche** : l'icône d'admin suffisait
+ * à le créditer, et son propre témoin passait dessus.
  *
- * D'où ce second relevé, étroit et littéral, qui ne traite QUE les noms déclarés
- * sans deux-points. Il ne touche pas au helper partagé : le corriger déplacerait
- * les inventaires de l'orphan gate et du parity gate dans le même lot, ce qui
- * est un autre travail (#20791 le note — côté descendant, `error` est dans le
- * même angle mort).
+ * > **Le deux-points n'est pas une convention de forme : c'est ce qui rend un
+ * > littéral AUTO-IDENTIFIANT comme nom d'événement.** Sans lui, un balayage de
+ * > sous-chaîne ne mesure plus « un client cite cet événement » mais « ce mot
+ * > apparaît chez le client ».
+ *
+ * Le relevé vit donc dans le helper PARTAGÉ, pas ici : les TROIS gardes avaient
+ * le même angle mort, et la fausse ABSENCE qu'il produisait était déjà vivante
+ * chez le voisin — `socket-event-platform-parity-gate` inventoriait `error` comme
+ * absent d'Android quand `SocketManager.kt:265` y branche `socket.on(EVENT_ERROR)`.
  */
-const COLONLESS_SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.kt', '.swift', '.js']);
-
-const clientSources = (root: string, out: string[] = []): string[] => {
-  for (const entry of readdirSync(root)) {
-    const path = join(root, entry);
-    if (statSync(path).isDirectory()) clientSources(path, out);
-    else if (COLONLESS_SOURCE_EXTENSIONS.has(extname(path))) out.push(path);
-  }
-  return out;
-};
-
-/** Les noms déclarés SANS deux-points qu'un client épelle, commentaires dépouillés. */
-const colonlessNamesSpelledByClients = (declared: readonly string[]): ReadonlySet<string> => {
-  const sought = declared.filter((name) => !name.includes(':'));
-  const found = new Set<string>();
-  if (sought.length === 0) return found;
-  for (const root of CLIENT_ROOTS) {
-    for (const file of clientSources(join(REPO, root))) {
-      const source = withoutComments(readFileSync(file, 'utf8'));
-      for (const name of sought) {
-        if (source.includes(`'${name}'`) || source.includes(`"${name}"`)) found.add(name);
-      }
-    }
-  }
-  return found;
-};
 
 /**
  * Les canaux montants qu'aucun client ne cite, par FAMILLE — et chaque famille
@@ -227,13 +211,39 @@ const flatten = (familles: readonly { readonly events: readonly string[] }[]): r
 const DECLARED_CLIENT_EVENT_NAMES: readonly string[] = [...new Set(Object.values(CLIENT_EVENTS))];
 
 /**
- * Un seul relevé par exécution : il lit les quatre racines clientes entières,
- * et l'UNION ferme l'angle mort des noms sans deux-points.
+ * Un seul relevé par exécution, et UN SEUL relevé tout court : les noms sans
+ * deux-points ne sont plus rattrapés après coup, le helper partagé les cite en
+ * position comme les autres.
  */
-const NAMED_BY_CLIENTS: ReadonlySet<string> = new Set<string>([
-  ...eventsNamedByClients(),
-  ...colonlessNamesSpelledByClients(DECLARED_CLIENT_EVENT_NAMES),
-]);
+const NAMED_BY_CLIENTS: ReadonlySet<string> = eventsNamedByClients();
+
+/**
+ * **LES TROIS LEURRES, ET POURQUOI CE SONT EUX.** Les trois mots sont dans les
+ * sources clientes — 120 sites pour `pulse`, 23 pour `monitoring`, 3 pour
+ * `wobble`, tous des noms d'animation d'autocollant ou d'icône d'admin — et
+ * AUCUN n'est en position de nom d'événement. Un balayage de sous-chaîne les
+ * crédite tous les trois ; c'est exactement ce qui créditait `heartbeat` depuis
+ * `glyph: 'heartbeat'`, émetteurs retirés ou non.
+ *
+ * Ils voyagent AVEC `heartbeat` dans chaque appel, et les témoins comparent
+ * l'ensemble RENDU : un relevé devenu universel ne peut pas passer en rendant
+ * `heartbeat` juste, et un relevé devenu muet ne peut pas passer en rendant les
+ * leurres justes. Un seul balayage par plateforme, trois verdicts.
+ */
+const LEURRES_ET_BATTEMENT: readonly string[] = ['heartbeat', 'monitoring', 'pulse', 'wobble'];
+
+/**
+ * Un balayage par plateforme, au CHARGEMENT — comme `NAMED_BY_CLIENTS` juste
+ * au-dessus. Le faire dans les témoins le payait deux fois et dépassait le délai
+ * de vitest : une affirmation d'ABSENCE lit l'arbre ENTIER, l'arrêt anticipé ne
+ * pouvant jamais se déclencher sur un mot qu'on ne trouvera pas.
+ */
+const LEURRES_PAR_PLATEFORME: ReadonlyMap<ClientPlatform, readonly string[]> = new Map(
+  CLIENT_PLATFORMS.map(
+    (platform) =>
+      [platform, [...colonlessNamesCitedUnder(CLIENT_PLATFORM_ROOTS[platform], LEURRES_ET_BATTEMENT)].sort()] as const,
+  ),
+);
 
 describe('every declared client→server channel has a client that names it', () => {
   // Sans ce témoin, un chemin déplacé ou une extension changée viderait le
@@ -252,16 +262,30 @@ describe('every declared client→server channel has a client that names it', ()
     expect(NAMED_BY_CLIENTS.has('talkie:ninety-nine-paper-lanterns')).toBe(false);
   });
 
-  // Le relevé SANS deux-points a son propre témoin, dans les deux sens : il
-  // trouve le nom qu'un client épelle vraiment (`heartbeat`, deux émetteurs),
-  // et il ne crédite pas un nom colon-less inventé. Sans le premier, cette
-  // garde réinventorierait `heartbeat` à la première édition de l'union — ce
-  // qu'elle a fait au premier jet.
-  it('sees the colon-less names a client really spells, and only those', () => {
-    const colonless = colonlessNamesSpelledByClients([...DECLARED_CLIENT_EVENT_NAMES, 'lanterns']);
+  // Le relevé sans deux-points a son témoin dans les DEUX sens, et le second
+  // est celui qui compte : il ne suffit pas de trouver `heartbeat`, il faut ne
+  // PAS le trouver quand seul un mot l'épelle.
+  it('crédite un nom sans deux-points depuis une POSITION de nom d’événement', () => {
+    // iOS : `safeEmit("heartbeat", ["clientTime": …])` toutes les 30 s.
+    expect(LEURRES_PAR_PLATEFORME.get('ios')).toEqual(['heartbeat']);
+    // Android : `private const val EVENT_HEARTBEAT = "heartbeat"`, émis l. 301.
+    expect(LEURRES_PAR_PLATEFORME.get('android')).toEqual(['heartbeat']);
+  });
 
-    expect(colonless.has('heartbeat')).toBe(true);
-    expect(colonless.has('lanterns')).toBe(false);
+  /**
+   * **LE TÉMOIN QUI DÉSARMAIT LA GARDE.** Les trois mots ci-dessous sont dans
+   * les sources clientes — 120 sites pour `pulse` et 23 pour `monitoring`, tous
+   * des noms d'animation d'autocollant ou d'icône d'admin —, et AUCUN n'est en
+   * position de nom d'événement. Un balayage de sous-chaîne les crédite tous
+   * les trois ; c'est exactement ce qui créditait `heartbeat` depuis
+   * `glyph: 'heartbeat'`, émetteurs retirés ou non.
+   */
+  // Et le WEB, dont le battement applicatif a été RETIRÉ au cycle 78 : les deux
+  // seuls sites qui écrivent le mot sont `glyph: 'heartbeat'`. Le relevé doit
+  // donc rendre VIDE pour le web — c'est le verdict qu'un balayage de
+  // sous-chaîne rendait faux, et il le rendait faux dans le sens qui désarme.
+  it('ne crédite rien au web, dont le battement a été retiré et dont seule une icône porte le mot', () => {
+    expect(LEURRES_PAR_PLATEFORME.get('web')).toEqual([]);
   });
 
   // Le témoin de CADRAGE : une énumération qui aurait perdu la moitié de ses
