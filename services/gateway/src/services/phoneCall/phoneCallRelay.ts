@@ -20,6 +20,7 @@ import { phoneCallStep, servedPhoneCall } from '@meeshy/shared/utils/phone-call'
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { batteryCandidatesOf } from '../battery/batteryAccess';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
+import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { phoneCallAllowedAmong, type PhoneCallDb } from './phoneCallAccess';
 import { clearPhoneCall, readPhoneCall, storePhoneCall, withPhoneCallLock, type PhoneCallCache, type StoredPhoneCall } from './phoneCallStore';
 
@@ -112,22 +113,28 @@ async function fanOutEnded(deps: PhoneCallRelayDeps, emitterId: string, servedTo
 
 const hasReaders = (stored: StoredPhoneCall): boolean => stored.servedTo.length > 0;
 
+/** Coupure globale, ou compte inutilisable (#20833) : rien n'est rangé, et ce qui l'était s'efface. */
 const sharingDisabled = async (deps: PhoneCallRelayDeps, emitterId: string): Promise<boolean> => {
-  const row = (await deps.prisma.user.findUnique({ where: { id: emitterId }, select: { callSharingDisabledAt: true } })) as { readonly callSharingDisabledAt?: Date | null } | null;
-  return Boolean(row?.callSharingDisabledAt);
+  const row = (await deps.prisma.user.findUnique({ where: { id: emitterId }, select: { callSharingDisabledAt: true, ...ACCOUNT_STATE_SELECT } })) as
+    | (AccountState & { readonly callSharingDisabledAt?: Date | null })
+    | null;
+  return !isUsableAccount(row) || Boolean(row.callSharingDisabledAt);
 };
 
 /**
  * Un RAPPORT du téléphone suivi. Rend `false` quand la session n'est pas le téléphone suivi. La
- * coupure globale ferme aussi la collecte : rien n'est rangé. LÈVE si l'état ne se range pas.
+ * coupure globale et un compte inutilisable ferment aussi la collecte : rien n'est rangé, et l'état
+ * déjà rangé s'efface chez ceux à qui il était servi (#20833) — sans quoi ils le garderaient affiché,
+ * le registre qui permettait de le leur retirer venant de partir. LÈVE si l'état ne se range pas.
  */
 export async function reportPhoneCall(deps: PhoneCallRelayDeps, params: { readonly userId: string; readonly sessionId: string | null; readonly active: boolean }): Promise<boolean> {
   if (!(await deps.isTrackedDevice(params))) return false;
   const at = iso(deps);
   const outcome = await withPhoneCallLock(deps.cache, params.userId, async () => {
     if (await sharingDisabled(deps, params.userId)) {
+      const stale = await readPhoneCall(deps.cache, params.userId);
       await clearPhoneCall(deps.cache, params.userId);
-      return null;
+      return { closed: stale?.servedTo ?? [] };
     }
     const previous = await readPhoneCall(deps.cache, params.userId);
     const { state, announcement } = phoneCallStep(previous, { kind: 'report', active: params.active, at });
@@ -141,6 +148,7 @@ export async function reportPhoneCall(deps: PhoneCallRelayDeps, params: { readon
     await storePhoneCall(deps.cache, params.userId, stored);
     return { started: { stored, announcement, departed } };
   });
+  outcome?.closed?.forEach((readerId) => emitEnded(deps, readerId, params.userId));
   if (outcome?.ended) await fanOutEnded(deps, params.userId, outcome.ended.servedTo, outcome.ended.announcement);
   if (outcome?.started) {
     outcome.started.departed.forEach((readerId) => emitEnded(deps, readerId, params.userId));
