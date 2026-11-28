@@ -39,7 +39,7 @@ function makeMocks(opts: {
     user: {
       findFirst: jest.fn<any>().mockResolvedValue(opts.blocked ? { id: 'x' } : null),
       findUnique: jest.fn<any>().mockResolvedValue(null),
-      findMany: jest.fn<any>().mockResolvedValue([]),
+      findMany: jest.fn<any>().mockResolvedValue([{ id: TARGET, isActive: true, deletedAt: null, deactivatedAt: null }]),
     },
     friendRequest: { findFirst: jest.fn<any>().mockResolvedValue(opts.friend ? { id: 'fr' } : null) },
     userRelation: noRelations(),

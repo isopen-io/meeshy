@@ -62,15 +62,13 @@ export class PresenceVisibilityService {
   }
 
   async resolveForTarget(viewer: PresenceViewer, target: PresenceTarget): Promise<PresenceVisibility> {
-    if (target.deactivatedAt) return HIDDEN;
+    if (target.deactivatedAt || !viewer) return HIDDEN;
 
-    const team = !!viewer && isPlatformTeam(viewer.role);
-    const people = await this.accountPeople(team && viewer ? [viewer.userId, target.id] : [target.id], team);
+    const team = isPlatformTeam(viewer.role);
+    const people = await this.accountPeople(team ? [viewer.userId, target.id] : [target.id], team);
     if (people.get(target.id)?.usable === false) return HIDDEN;
 
-    const isSelf = !!viewer && viewer.userId === target.id;
-    if (isSelf || (viewer && isGlobalAdmin(viewer.role))) return FULL;
-    if (!viewer) return HIDDEN;
+    if (viewer.userId === target.id || isGlobalAdmin(viewer.role)) return FULL;
 
     if (await isBlockedBetween(this.prisma, viewer.userId, target.id)) return HIDDEN;
 
