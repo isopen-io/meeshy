@@ -40,7 +40,12 @@ jest.mock('../../../../services/conversations/communitySalonAdoption', () => ({
 
 import { registerSettingsRoutes } from '../../../../routes/communities/settings';
 import { closeSalonsAfterSwitch } from '../../../../services/conversations/communitySalonAdoption';
-import { COMMUNITY_ADDITION_BUDGET, COMMUNITY_ADDITION_BUDGET_CODE } from '../../../../utils/community-addition-budget';
+import { scheduleCommunityAddedAnnouncement } from '../../../../services/notifications/community-added';
+import {
+  COMMUNITY_ADDITION_BUDGET,
+  COMMUNITY_ADDITION_BUDGET_CODE,
+  spendCommunityAdditionOfTarget,
+} from '../../../../utils/community-addition-budget';
 
 const CREATEUR = '507f1f77bcf86cd7994300c0';
 const COMMUNITY = '507f1f77bcf86cd799430033';
@@ -117,7 +122,16 @@ const goPrivate = (app: FastifyInstance) =>
 
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((a) => a.close()));
+  jest.clearAllMocks();
 });
+
+/** Dix acteurs tiers ajoutent `target` ailleurs : son seau du jour est plein (#20705). */
+async function saturate(app: FastifyInstance, target: string) {
+  for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.targetPerDay; i += 1) {
+    expect((await spendCommunityAdditionOfTarget(app, target, `b2${i.toString(16).padStart(22, '0')}`)).allowed).toBe(true);
+  }
+  expect((await spendCommunityAdditionOfTarget(app, target, 'c3'.padEnd(24, '0'))).allowed).toBe(false);
+}
 
 describe('PUT /communities/:id — passer en privée paie le budget des ajouts (#20694)', () => {
   it('au-delà du plafond horaire : 429 nommé, ni membre écrit ni bascule', async () => {
@@ -171,5 +185,59 @@ describe('PUT /communities/:id — passer en privée paie le budget des ajouts (
     for (let i = 0; i <= COMMUNITY_ADDITION_BUDGET.actorPerHour; i += 1) {
       expect((await goPrivate(app)).statusCode).toBe(200);
     }
+  });
+
+  describe('une cible au quota plein ne bloque plus la bascule (#20705)', () => {
+    it('la bascule passe, les autres entrent, la cible saturée n\u2019entre pas et sort des salons', async () => {
+      const autres = range(0, 3);
+      const sature = personne(500);
+      const prisma = prismaDouble([...autres, sature]);
+      const app = await build(prisma);
+      await saturate(app, sature);
+
+      const res = await goPrivate(app);
+
+      expect(res.statusCode).toBe(200);
+      expect(prisma.community.update).toHaveBeenCalledTimes(1);
+      const written = (prisma.communityMember.createMany.mock.calls[0][0] as any).data.map((d: any) => d.userId);
+      expect(written).toEqual(autres);
+      expect(closeSalonsAfterSwitch).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ outsiders: [sature] }),
+      );
+    });
+
+    it('rien ne part vers la cible saturée : ni ligne, ni annonce « ajouté à une communauté »', async () => {
+      const sature = personne(501);
+      const prisma = prismaDouble([personne(1), sature]);
+      const app = await build(prisma);
+      await saturate(app, sature);
+
+      expect((await goPrivate(app)).statusCode).toBe(200);
+      const annonces = (scheduleCommunityAddedAnnouncement as jest.Mock).mock.calls.flatMap((c: any) => c[1].recipientIds);
+      expect(annonces).toEqual([personne(1)]);
+    });
+
+    it('le créateur ne paie pas la cible saturée : son quota horaire reste entier pour les autres', async () => {
+      const sature = personne(502);
+      const app = await build(prismaDouble([sature, ...range(0, 2)]));
+      await saturate(app, sature);
+      expect((await goPrivate(app)).statusCode).toBe(200);
+
+      const prisma = prismaDouble(range(10, COMMUNITY_ADDITION_BUDGET.actorPerHour - 2));
+      app.prisma.participant.findMany = prisma.participant.findMany as never;
+      expect((await goPrivate(app)).statusCode).toBe(200);
+    });
+
+    it('toutes les cibles saturées : la bascule passe, personne n\u2019entre', async () => {
+      const sature = personne(503);
+      const prisma = prismaDouble([sature]);
+      const app = await build(prisma);
+      await saturate(app, sature);
+
+      expect((await goPrivate(app)).statusCode).toBe(200);
+      expect(prisma.communityMember.createMany).not.toHaveBeenCalled();
+      expect(prisma.community.update).toHaveBeenCalledTimes(1);
+    });
   });
 });

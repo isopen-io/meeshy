@@ -66,8 +66,15 @@ export type SalonOccupantAdmission =
   /** `outsiders` : tous ceux que la bascule ne fait pas entrer — après une bascule déjà écrite, ils sortent. */
   | { readonly kind: 'refused'; readonly verdict: CommunityAdditionVerdict; readonly outsiders: readonly string[] };
 
-/** Débite les personnes que la bascule va faire entrer, AVANT toute écriture. */
-export type SalonOccupantBudget = (entrants: readonly string[]) => Promise<CommunityAdditionVerdict>;
+/**
+ * Débite les personnes que la bascule va faire entrer, AVANT toute écriture.
+ * `saturated` (#20705) : celles que le budget n'admet pas sans refuser le
+ * geste — elles n'entrent pas et sortent des salons, comme un compte non
+ * ajoutable.
+ */
+export type SalonOccupantBudget = (
+  entrants: readonly string[],
+) => Promise<CommunityAdditionVerdict & { readonly saturated?: readonly string[] }>;
 
 const ALLOWED: CommunityAdditionVerdict = { allowed: true, retryAfter: 0 };
 
@@ -106,9 +113,12 @@ export async function admitSalonOccupantsUnderBudget(
   if (strangers.length === 0) return { kind: 'admitted', outsiders: former };
 
   const addable = await addableUnderCreator(prisma, request.createdBy, strangers);
-  const admitted = strangers.filter((userId) => addable.has(userId));
-  const verdict = admitted.length > 0 ? await spend(admitted) : ALLOWED;
+  const candidates = strangers.filter((userId) => addable.has(userId));
+  const verdict: Awaited<ReturnType<SalonOccupantBudget>> = candidates.length > 0 ? await spend(candidates) : ALLOWED;
   if (!verdict.allowed) return { kind: 'refused', verdict, outsiders: [...former, ...strangers] };
+  const saturated = new Set(verdict.saturated ?? []);
+  const admitted = candidates.filter((userId) => !saturated.has(userId));
+  if (admitted.length === 0) return { kind: 'admitted', outsiders: [...former, ...strangers] };
   await applyCommunityAdmission(prisma, request.communityId, {
     kind: 'admitted',
     reactivations: [],
@@ -116,7 +126,7 @@ export async function admitSalonOccupantsUnderBudget(
   }, announce);
   // #18052 — qui entre l'apprend, au nom du créateur dont l'autorité l'a fait entrer.
   scheduleCommunityAddedAnnouncement(prisma, { communityId: request.communityId, actorId: request.createdBy, recipientIds: admitted });
-  return { kind: 'admitted', outsiders: [...former, ...strangers.filter((userId) => !addable.has(userId))] };
+  return { kind: 'admitted', outsiders: [...former, ...strangers.filter((userId) => !admitted.includes(userId))] };
 }
 
 /** La taille d'une page d'occupants (#16740) : une grande communauté ne se charge jamais d'un bloc. */
