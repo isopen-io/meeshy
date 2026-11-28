@@ -2407,3 +2407,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   inactivité, appel et chute à la suppression par la personne), #20833 (la collecte refuse un compte inutilisable),
   #20834 (registre « servie à » pour l'écoute).
 - Prochain lot : #20832, puis #20833.
+
+## 2026-11-28 — réveil de 17 h 13 UTC : la sortie d'un compte efface injoignabilité, inactivité, appel et chute (#20832)
+
+- Reprise : #20835 (#20805) fusionnée par le porteur (c5fa180d7) ; aucune PR de la routine ouverte ; aucune branche
+  vivante sur `accountExitLive.ts` ni les quatre relais.
+- Lot : #20832, passerelle. La fin de `prepareAccountExit` rejoue `reconcile*OfAccount` pour l'injoignabilité,
+  l'inactivité, l'appel en cours et la chute (registres « servie à », relus après l'écriture : la loi refuse alors tout
+  lecteur) et oublie la surveillance d'injoignabilité pour un départ définitif. `accountExitDepsOf` prend les relais de
+  `deviceStateRelaysOf` : fin de grâce, `purge` et chemin admin reçoivent tous les quatre, avant la purge des liens.
+- Audit adversarial : non bloquant. Corrigé dans le lot : une réconciliation d'injoignabilité qui lève n'est plus suivie
+  de l'oubli (registre et surveillance gardés, le balayage solde). Suivi ouvert : #20840 (volet lecteur des collègues de
+  l'équipe, fenêtre registre/écriture).
+- Gates : 4 témoins rouges avant le correctif, chaque mutation (une réconciliation retirée) refait tomber le sien ;
+  témoin de panne rouge avant le second correctif ; 54 suites, 688/688 ; `tsc` passerelle 0 ; budgets de taille verts.
+- Prochain lot : #20833 (la collecte refuse un compte inutilisable), puis #20840, #20834.
