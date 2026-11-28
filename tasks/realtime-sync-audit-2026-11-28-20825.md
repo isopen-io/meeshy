@@ -135,6 +135,25 @@ module FEUILLE sans aucun import, que le cœur ré-exporte.
 > son lieu de naissance.** Le symptôme ne nomme ni le type ni le lot : il nomme
 > un module tiers qui n'a jamais été touché.
 
+### L'arbitrage du site le plus discutable, mesuré
+
+Sur `broadcastReadStatus`, le silence a un coût qu'il faut dire : après une
+lecture COMPLÈTE, le vrai compteur est zéro, donc le zéro de repli y était
+accidentellement JUSTE dans le cas dominant. Se taire laisserait la pastille du
+lecteur sur son ancienne valeur.
+
+**Il ne la laisse pas, et c'est mesuré** : le client se met à zéro lui-même sur
+sa propre lecture — `caughtUpConversation` (`apps/web/src/lib/api/receipts.ts`)
+pose `unreadCount: 0` en surcharge optimiste ET fait avancer le curseur, sur la
+liste comme sur le détail — et la RÉPONSE REST du marquage porte le compteur
+(repli d'affichage inclus). Le signal socket n'est donc pas le seul chemin de ce
+cas-là, alors qu'il est le seul du cas que le doc-comment du site nomme comme
+tout son objet : la lecture PARTIELLE, où le compteur reste au-dessus de zéro et
+où le repli affirmait « tu as tout lu, lâche ton pont ».
+
+> **Avant d'arbitrer entre se taire et affirmer, chercher si un AUTRE chemin
+> porte déjà la valeur.** Ici deux le portent, et aucun ne porte le cas inverse.
+
 ### Et une garde de SHORTCUT que le type a sauvée en passant
 
 `receipts.ts` portait `if (before === 0) return { markedCount: 0, … }` — un
