@@ -291,6 +291,40 @@ la socket, et ces témoins mesureraient le refus au lieu du marqueur qu'ils
 nomment. Le troisième témoin du même fichier filtrait déjà par room — c'est la
 forme juste, généralisée.
 
+## Les deux gates que la suite large a attrapés APRÈS l'audit
+
+Ils sont la preuve de la leçon ci-dessous, et ils méritent d'être nommés : tous
+deux ont été trouvés en rejouant la suite large **sur l'arbre final**, c'est-à-dire
+après l'écriture du journal — exactement l'étape que l'ordre naturel du travail
+saute.
+
+**1. `AuthHandler.ts` est passé hors budget** (1 066 lignes), et le dépôt
+interdit d'ajouter à un fichier hors budget : on extrait d'abord. L'extraction
+suit la RESPONSABILITÉ — `admitPersonalRooms` rejoint le module qui porte déjà
+la loi des deux rooms, et **le module qui DÉCIDE est celui qui REFUSE**. Les
+deux portes n'en gardent que la question (`if (!(await admitPersonalRooms(…))) return;`).
+Gain au-delà du budget : elles portaient la même réponse EN DOUBLE, doctrine
+comprise. `AuthHandler.ts` repasse à 991 lignes.
+
+**2. `server-emit-door-sweep` a refusé le module neuf**, et il avait raison :
+il ÉMET, et il prenait le `Socket` NU de socket.io — la **CINQUIÈME forme** de
+porte d'émission que `services/gateway/CLAUDE.md` documente, celle qui retombe
+sur `DefaultEventsMap` et dont l'`emit` accepte n'importe quel nom sous
+n'importe quelle charge. La réparation est de DÉRIVER, jamais de caster :
+`PersonalRoomsSocket = ServerEmitSocket & { id, join, disconnect }`, une surface
+structurelle que le `Socket` de production satisfait — c'est `tsc` au site
+d'appel qui le prouve.
+
+> **Un module extrait hérite des cliquets de sa NOUVELLE nature.** Tant que le
+> refus vivait dans `AuthHandler`, il émettait à travers un socket que le
+> fichier détenait déjà ; extrait, il devient un ÉMETTEUR à part entière, donc
+> justiciable de la porte d'émission. Le cliquet n'a pas changé d'avis : c'est
+> le lot qui a changé de forme, et il l'a fait au dernier moment, pour une
+> raison (le budget) qui n'a rien à voir avec l'émission.
+
+Le ROUGE de la porte neuve est prouvé : un champ mal orthographié dans la charge
+du refus rend **`TS2345`** au compilateur (mesuré, puis restauré).
+
 ## Ce que ce lot ouvre
 
 - **#20822** — une suppression de pièce jointe qui échoue ne laisse aucune trace

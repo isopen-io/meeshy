@@ -1,10 +1,30 @@
-import type { Socket } from 'socket.io';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import type { ServerEmitSocket } from '../serverEmit';
 import { JOIN_RETRY_ATTEMPTS } from './join-user-conversations';
 
 const logger = enhancedLogger.child({ module: 'JoinPersonalRooms' });
+
+/**
+ * La surface de socket que ce module exige, et rien de plus — **jamais le
+ * `Socket` NU de socket.io**, qui retombe sur `DefaultEventsMap` et dont
+ * l'`emit` accepte n'importe quel nom sous n'importe quelle charge (la
+ * CINQUIÈME forme de porte d'émission, `services/gateway/CLAUDE.md`). Le
+ * cliquet `server-emit-door-sweep` l'a refusé ici, et il avait raison : ce
+ * module ÉMET.
+ *
+ * `emit` vient donc de `ServerEmitSocket`, dérivé de `ServerToClientEvents` :
+ * le couple (événement, charge) du refus est confronté au contrat. Les trois
+ * autres membres sont ceux que l'admission touche réellement. Le `Socket` de
+ * production satisfait cette surface structurellement — c'est `tsc` au site
+ * d'appel qui le prouve, jamais un cast.
+ */
+export type PersonalRoomsSocket = ServerEmitSocket & {
+  readonly id: string;
+  join(room: string): void | Promise<void>;
+  disconnect(close?: boolean): unknown;
+};
 
 /**
  * Ce qu'une jonction de room a fait, dit en TROIS états et non en deux
@@ -109,7 +129,7 @@ export type PersonalRoomsVerdict = {
  * n'étaye. Il ne couvre qu'un refus qui cesse d'un appel à l'autre.
  */
 export async function joinPersonalRoomsWithRetry(
-  socket: Socket,
+  socket: PersonalRoomsSocket,
   options: { readonly personalRoomKey: string; readonly withFeedRoom: boolean },
 ): Promise<PersonalRoomsVerdict> {
   // Une clé VIDE ou absente ne se joint pas, elle se refuse. `ROOMS.user('')`
@@ -196,7 +216,7 @@ export async function joinPersonalRoomsWithRetry(
  * limiteur sur ce chemin (**#20836**).
  */
 export async function admitPersonalRooms(
-  socket: Socket,
+  socket: PersonalRoomsSocket,
   options: { readonly personalRoomKey: string; readonly withFeedRoom: boolean },
 ): Promise<boolean> {
   const verdict = await joinPersonalRoomsWithRetry(socket, options);
