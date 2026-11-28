@@ -73,6 +73,7 @@ const ligne = (etat: Etat) => ({
 const prismaDouble = (etat: Etat) => ({
   profileAddress: { findMany: async () => [] }, communityMember: { findMany: async () => [] },
   user: {
+    findMany: jest.fn(async (args?: any) => (args?.where?.id?.in ?? []).map((id: string) => ({ id, isActive: true, deletedAt: null, deactivatedAt: null }))),
     findFirst: jest.fn(async (args?: { where?: Record<string, unknown> }) => {
       const where = args?.where ?? {};
       const bloque = where.blockedUserIds as { has: string } | undefined;

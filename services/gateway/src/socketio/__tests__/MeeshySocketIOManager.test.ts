@@ -2235,6 +2235,9 @@ describe('MeeshySocketIOManager', () => {
         firstName: 'Alice',
         lastName: 'Smith',
         lastActiveAt: SEEN_AT,
+        isActive: true,
+        deletedAt: null,
+        deactivatedAt: null,
         ...over,
       });
     }
@@ -2408,7 +2411,17 @@ describe('MeeshySocketIOManager', () => {
       expect(prisma.friendRequest.findMany).not.toHaveBeenCalled();
     });
 
-    it("DEMANDE `deactivatedAt` à la base — un mock rend ce qu'on lui donne, Prisma rend ce qu'on lui demande", async () => {
+    it("n'émet RIEN pour un sujet dont la SUPPRESSION est demandée — `deactivatedAt` nul, compte inactif (#20804)", async () => {
+      stubSubject({ isActive: false, deletedAt: new Date('2026-11-27T00:00:00.000Z'), deactivatedAt: null });
+      stubPresenceRelations({ friendIds: ['user-friend'], adminIds: ['user-admin'] });
+
+      await (manager as any)._broadcastUserStatus('user-subject', true, false);
+
+      expect(rec.emissions).toEqual([]);
+      expect(prisma.friendRequest.findMany).not.toHaveBeenCalled();
+    });
+
+    it("DEMANDE l'état du compte à la base — un mock rend ce qu'on lui donne, Prisma rend ce qu'on lui demande", async () => {
       stubSubject();
       stubPresenceRelations({ adminIds: ['user-admin'] });
 
@@ -2417,7 +2430,7 @@ describe('MeeshySocketIOManager', () => {
       expect(prisma.user.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 'user-subject' },
-          select: expect.objectContaining({ deactivatedAt: true }),
+          select: expect.objectContaining({ isActive: true, deletedAt: true, deactivatedAt: true }),
         }),
       );
     });
@@ -4716,8 +4729,8 @@ describe('MeeshySocketIOManager', () => {
         if (args?.where?.blockedUserIds) return [];
         if (args?.where?.id?.in) {
           return [
-            { id: 'user-deactivated', deactivatedAt: seenAt },
-            { id: 'user-live', deactivatedAt: null },
+            { id: 'user-deactivated', isActive: false, deletedAt: null, deactivatedAt: seenAt },
+            { id: 'user-live', isActive: true, deletedAt: null, deactivatedAt: null },
           ];
         }
         return [];
