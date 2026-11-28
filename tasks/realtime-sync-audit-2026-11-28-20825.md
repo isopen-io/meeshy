@@ -212,6 +212,32 @@ demandée sans ligne résolue ne contribuait donc **aucun** verdict — et
 un verdict qui disait « prouvé ». La classe de mensonge exacte que le lot ferme,
 blanchie par le lot lui-même.
 
+### B5 — douze suites avaient cessé en silence de traverser l'éventail
+
+Le renommage a traversé une vingtaine de doubles, et **les ratés ne lèvent pas :
+ils se taisent.** Un double qui ne porte plus la méthode appelée fait rendre
+`undefined`, la production lit `.complete` dessus, elle LÈVE — et le `catch`
+englobant du fan-out (ou celui de la jonction) absorbe. Le témoin reste VERT en
+ayant cessé d'exercer ce qu'il prétend garder.
+
+L'audit a relevé les douze fichiers dans ce cas, aucun ne prétendant garder la
+pastille — donc aucun témoin vert pour la mauvaise raison *au sens strict*, mais
+douze qui ne traversaient plus l'éventail. Ils sont migrés, et les `jest.fn()`
+NUS reçoivent une mesure prouvée par défaut avec la raison écrite sur place.
+
+**Et le dépôt avait déjà l'outil qui l'attrape** : `tsc -p tsconfig.test.json`
+(cliquet A de #6160) a rendu **77 au lieu de 76**, sur le SEUL des douze qui soit
+typé contre l'interface du fan-out plutôt que par `as any` —
+`encryption-notice-fanout.test.ts`, `TS2561`, « did you mean to write
+`measureUnreadCountsForParticipants` ? ». La CI l'a dit avant moi.
+
+> **Un renommage à travers des doubles dont les ratés sont ABSORBÉS ne se prouve
+> pas par des mutations nommées.** Les mutations prouvent que les gardes TIENNENT ;
+> elles ne disent rien des témoins qui ont cessé d'atteindre le code. La preuve
+> obligatoire est la suite COMPLÈTE, et le cliquet de types des tests est ce qui
+> rend la dernière lacune visible — c'est le seul gate qui voie un double par son
+> TYPE et non par son exécution.
+
 ### Et une correction RETIRÉE parce qu'elle n'atteignait aucun lecteur
 
 L'audit classait `GET /conversations/:id` en ÉLEVÉ : son zéro de repli écrase le
@@ -241,6 +267,7 @@ conditionnel, donc l'absence est sûre — puis l'a **mesuré INEFFICACE** :
 | jonction de conversation : la garde retirée | **1** |
 | pastille d'icône : **la seule moitié `complete`** retirée | **1** (isolation) |
 | le dépouillement des commentaires du cliquet rendu inerte | **2** |
+| **B5** le cliquet de types des tests (#6160, gate A) | **76**, son plafond EXACT — il avait rendu 77 en CI sur le seul double typé contre l'interface |
 | `tsc --noEmit` (passerelle, sans pipe) | **0** |
 | `gateway-file-size-budget` · `gateway-test-file-size-budget` · `route-file-size-budget` | **verts** |
 
