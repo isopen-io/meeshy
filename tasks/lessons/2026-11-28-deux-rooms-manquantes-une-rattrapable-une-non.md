@@ -28,13 +28,24 @@ système sait lire :
 
 - une room de conversation décide d'une **LIVRAISON**, et la file hors ligne
   peut la rattraper — à condition qu'on le lui DISE, ce qu'un marqueur fait ;
-- une room personnelle décide d'une **EXCLUSION** (`exceptSeparated` porte sur
-  les rooms `user:`), et **rien** ne peut la rattraper : `except()` opère sur des
-  NOMS DE ROOM, donc un marqueur porté par la socket n'est lisible par aucune
-  exclusion. Il n'y a rien à retirer d'une room qu'on n'a pas rejointe.
+- une room personnelle décide d'une **EXCLUSION** (`except(ROOMS.user(…))`,
+  qui gouverne les compagnons séparés, les lecteurs bloqués d'un `message:new`,
+  les scellés d'une édition), et le rattraper coûte **24 sites** : il faudrait
+  apprendre la soustraction à chaque `except` du paquet, et ça ne couvrirait
+  toujours pas les exclusions qui ne sont pas encore écrites.
 
-Le marqueur n'est pas « moins bon » ici : il est **impossible**. Et le refus
+Le marqueur n'est donc pas « moins bon » ici : il est **perdant**. Et le refus
 n'était pas « plus prudent » là-bas : il aurait coûté trois régressions.
+
+**Le premier jet de cette leçon disait « impossible », et c'était faux** —
+mesuré par l'audit adversarial du lot : un `socket.id` EST un nom de room, et le
+dépôt passe déjà des socketIds à `.except()` en cinq endroits. La décision tient
+sur le coût, pas sur une propriété de `except()`.
+
+> **Une justification fausse est pire qu'une justification absente : elle rend
+> la décision irrévisable pour qui vient après.** Celui qui relira « c'est
+> impossible » ne remesurera pas ; celui qui lit « ça coûte 24 sites » peut
+> décider que le prix a changé.
 
 ## La question à poser
 

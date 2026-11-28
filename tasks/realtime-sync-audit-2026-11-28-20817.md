@@ -27,10 +27,30 @@ try {
 }
 ```
 
-**`Promise.allSettled` ne rejette JAMAIS.** Un `socket.join` refusé est « settled
-as rejected », son issue est jetée, le `catch` ne peut pas se déclencher, et le
-`logger.error` qu'il porte ne sort jamais. La socket entrait ensuite dans
+**`Promise.allSettled` ne rejette JAMAIS.** Un `socket.join` refusé serait
+« settled as rejected », son issue jetée, le `catch` incapable de se déclencher,
+et le `logger.error` qu'il porte ne sortirait jamais : la socket entrerait dans
 `connectedUsers` **sans sa room `user:` et sans la moindre trace**.
+
+**Au CONDITIONNEL, et c'est l'audit adversarial du lot qui l'a imposé.**
+`Socket.join` délègue à `Adapter.addAll`, qui est **SYNCHRONE**, ne rend rien et
+ne lève pas (`socket.io-adapter`, in-memory) — et `@socket.io/redis-adapter`
+**n'override pas `addAll`** : il n'utilise Redis que pour le pub/sub de
+diffusion. Vérifié dans `node_modules`, puis relu par moi. **Avec les
+adaptateurs de ce dépôt, `socket.join` ne peut donc pas rejeter**, et ce lot est
+un durcissement préventif — pas la fermeture d'une fuite vécue.
+
+L'issue #20817 supposait l'inverse (« sous l'adaptateur Redis, il peut
+échouer ») : c'est sa prémisse de MÉCANISME qui est fausse, pas son constat de
+code, qui est exact. Et le vrai mode de panne d'un `addAll` asynchrone ne serait
+pas une socket sans room : `Socket._onconnect` appelle `this.join(this.id)` sans
+`await` ni `.catch`, donc un rejet y tuerait le process (leçon 230) **avant**
+qu'`AuthHandler` ait l'occasion de refuser.
+
+> **Annoncer une panne qu'on n'a pas mesurée coûte la confiance dans les cycles
+> où il y en a une** (cycle 103). Ce journal l'avait écrite au passé de
+> l'indicatif, sur la foi de l'issue, et c'est le seul point sur lequel l'audit
+> a dit avoir douté de la sincérité du relevé.
 
 C'est la famille « une garde conditionnée à ce qu'elle garde est un no-op »
 (cycle 96), dans la variante qui la rend invisible : **la garde est
@@ -60,10 +80,29 @@ L'issue proposait trois formes, dont « réessayer, comme
 Elle ne disait pas laquelle, et c'est bien : la réponse dépend d'un fait qu'il
 fallait aller chercher.
 
-**Un MARQUEUR — la réponse de #16687 pour une room de conversation — est
-IMPOSSIBLE ici, et pour une raison mécanique : `except()` opère sur des NOMS DE
-ROOM.** Un marqueur porté par la socket n'est lisible par aucune exclusion, car
-il n'y a rien à retirer d'une room qu'elle n'a pas rejointe. #16687 avait écrit,
+**Un MARQUEUR — la réponse de #16687 pour une room de conversation — est un
+arbitrage de COÛT perdant, et non, comme ce journal l'a d'abord écrit, une
+impossibilité mécanique.** La première rédaction affirmait qu'« `except()` opère
+sur des NOMS DE ROOM, donc un marqueur porté par la socket n'est lisible par
+aucune exclusion ». **Mesuré FAUX par l'audit** : Socket.IO met chaque socket
+dans une room portant son propre id (`Socket._onconnect` → `this.join(this.id)`),
+donc un `socket.id` EST un nom de room valide pour `except()` — et le dépôt
+s'en sert déjà en cinq endroits (`StatusHandler` ×2,
+`ConversationViewingHandler`, `MeeshySocketIOManager` ×2, dont un commentaire
+qui l'écrit noir sur blanc : « un socket.id est aussi une room »).
+
+Ce qui rend le marqueur perdant est le COÛT : il faudrait apprendre la
+soustraction aux **24 sites d'`except`** du paquet, et il ne couvrirait toujours
+pas les exclusions qui ne sont pas encore écrites. Le refus les ferme toutes,
+d'un endroit. La décision ne change pas ; sa justification, si.
+
+> **Une justification fausse rend la décision irrévisable pour qui vient
+> après** — et celle-ci citait une propriété de `except()` que le dépôt
+> contredit à cinq endroits. C'est exactement la forme contre laquelle
+> `services/gateway/CLAUDE.md` met en garde deux fois : « un commentaire qui
+> ÉNONCE une contrainte est une AFFIRMATION, et se vérifie comme telle ».
+
+#16687 avait écrit,
 à juste titre, que retenir l'inscription « troquerait un défaut contre trois »
 (présence, `user:status`, nettoyage à la déconnexion) — mais cette phrase porte
 sur une socket inscrite À MOITIÉ, pas sur une socket REFUSÉE, qui ne laisse rien
@@ -85,9 +124,17 @@ D'où l'arbitrage, écrit sur les deux sites :
 | `ROOMS.user` | **refus** (fail-closed), après réessais | seule forme qui EMPÊCHE la fuite au lieu de la signaler — et elle la ferme pour toute exclusion ancrée sur `user:`, y compris celles qui ne sont pas encore écrites |
 | `ROOMS.feed` | **admission**, avec trace | aucune exclusion ne s'y ancre ; son échec coûte la fraîcheur du fil, qu'une lecture REST sert |
 
-Le refus précède `_registerUser`, `markConnected` et l'annonce de présence :
-rien à défaire. Il est prouvé par un témoin qui assert les trois absences, pas
-seulement la fermeture.
+Le refus précède `_registerUser`, `markConnected`, `_attachSessionId`, la room
+E2EE et l'annonce de présence : **aucun état de connexion n'est posé**. Il est
+prouvé par un témoin qui assert ces absences, pas seulement la fermeture.
+
+**« Rien à défaire » tout court serait faux, et l'audit l'a relevé** : une
+écriture précède le refus sur la porte inscrite — `recordSessionClientInfo`,
+détachée plus haut, qui range l'inventaire d'appareil (`appVersion`,
+`platform`, `deviceName`, `osVersion`) sur la ligne de session. Elle n'est pas
+défaite : idempotente, de même nature qu'au rafraîchissement de jeton, et sans
+rapport avec l'état de connexion. Elle est **nommée** sur le site, parce qu'une
+énumération de trois effets d'état ne conclut pas sur la charge entière.
 
 ## Ce que le refus coûte, mesuré AVANT de le choisir
 
@@ -104,10 +151,24 @@ valent pas**, et c'est une mesure, pas une supposition :
 
 C'est une dette RÉELLE, trouvée en instruisant ce lot et ouverte comme telle
 (**#20823**) : une loi à trois miroirs qui n'en a que deux, dont le troisième
-est juste par accident pour deux motifs sur trois et faux pour le nôtre. Le
-choix fail-closed est fait EN LE SACHANT, et le réessai borné (la constante est
-désormais PARTAGÉE avec la porte des conversations, pas recopiée) absorbe le cas
-fréquent.
+est juste par accident pour deux motifs sur trois et faux pour le nôtre.
+**L'audit demande qu'elle soit préalable à toute promotion en production**, pas
+seulement ouverte, et c'est écrit sur le site du refus.
+
+**Et le réessai n'absorbe PAS le cas fréquent** : la première rédaction de ce
+journal et du doc-comment l'affirmait, sans l'étayer. Il est **sans délai** —
+trois tentatives consécutives, hérité de `joinConversationRoomsWithRetry` — donc
+il ne couvre qu'un refus qui cesse d'un appel à l'autre, jamais un creux de
+quelques millisecondes. La constante est partagée, ce qui reste juste ; la
+promesse qu'on lui prêtait, non.
+
+**Une seconde réserve, mesurée par l'audit et ouverte en #20836** : le refus
+étant POST-connexion, les deux clients natifs ont déjà remis leur plancher de
+backoff à zéro (`backoff.reset()` au `connect`) quand il arrive — l'échelle ne
+peut donc jamais monter, et il n'y a aucun limiteur de débit sur le chemin du
+handshake. Soit ~1 Hz par appareil, trois lectures Mongo chacune, corrélé sur
+toute la population. Latent pour la même raison que tout le lot : un `join` ne
+peut pas échouer aujourd'hui.
 
 Le refus porte un code — `ROOMS_UNAVAILABLE` — et il est mesuré INERTE chez les
 trois clients : ils ne traitent que `ACCOUNT_DELETED`, `UPGRADE_REQUIRED`,
@@ -123,11 +184,20 @@ La porte invitée ne demande pas de room de fil. Un booléen l'aurait dite
 affirmerait une jonction qui n'a pas eu lieu. `'not-requested'` est le `[]`
 contre `undefined` de `joinUserConversations` (#16687) rejoué sur une room.
 
-Et une clé VIDE est désormais un REFUS, pas une jonction : `ROOMS.user('')` rend
-`'user:'` — le PRÉFIXE même dont `separatedCompanionSpectators` dérive
-l'identité d'un lecteur depuis ses rooms. Les deux portes tirent leur clé d'une
-ligne lue en base, donc le cas ne se présente pas : c'est un piège qu'on
-désarme, pas une panne qu'on répare.
+Et une clé VIDE **ou absente** est désormais un REFUS, pas une jonction :
+`ROOMS.user('')` rend `'user:'` et `ROOMS.user(undefined)` rend
+`'user:undefined'`, **une room PARTAGÉE par toutes les sockets dans ce cas, donc
+une diffusion croisée**. C'est le risque réel, et il est plus simple que celui
+que ce journal avait d'abord dramatisé (« le préfixe dont
+`separatedCompanionSpectators` dérive l'identité d'un lecteur » : vrai, mais il
+en tirerait un `readerId` vide que nul jeu de séparation ne contient, donc la
+socket ne serait servie par personne).
+
+La garde teste la forme FALSY, pas `=== ''` : l'ancien code portait
+`if (user.id && typeof user.id === 'string')`, et la rétrécir aurait perdu
+`undefined` pour économiser un `if`. Les deux portes tirent leur clé d'un
+`select` Prisma qui projette `id`, donc le cas est inatteignable — c'est un
+piège qu'on désarme, pas une panne qu'on répare.
 
 ## Le quatrième critère de l'issue, et ce qu'il a rendu
 
@@ -155,8 +225,33 @@ prouvent dans les deux sens, dont la forme CITÉE dans un commentaire.
 
 **Ce qu'il ne voit pas est ÉCRIT** : un `allSettled` dont le tableau est lu mais
 dont les `rejected` ne sont pas REGARDÉS (`results.map(r => r.value)`) porte le
-même défaut, et aucune forme textuelle ne l'en distingue. La condition 1 est une
-approximation par le bas, assumée.
+même défaut, et aucune forme textuelle ne l'en distingue.
+
+**Et « approximation par le bas » était faux — l'audit l'a mesuré en fabriquant
+huit fixtures.** Le discriminant se trompait dans les DEUX sens :
+
+| forme | verdict d'avant | cause |
+|---|---|---|
+| `if (x) await Promise.allSettled(jobs);` | faux NÉGATIF | un en-tête d'instruction sur la même ligne désarmait la remontée à `;{}\n` |
+| `… else await Promise.allSettled(jobs);` | faux NÉGATIF | idem |
+| `for (const g of groups) await Promise.allSettled(g);` | faux NÉGATIF | idem |
+| `Promise.allSettled([a]),` sur sa ligne dans un `Promise.all([…])` | faux POSITIF | position d'ARGUMENT prise pour une instruction |
+
+Les quatre sont fermées — en-têtes d'instruction dépouillés en amont, fin
+d'instruction (`;` ou `}`) exigée en aval — et vivent en fixtures. **Le faux
+POSITIF était le plus coûteux** : le cliquet interdisant d'inventorier sans
+raison écrite, son auteur n'aurait eu AUCUNE réparation correcte à sa
+disposition.
+
+**Fait notable : l'élargissement n'a ajouté AUCUNE entrée à l'inventaire** (il
+en rend toujours deux). La faille était donc dans la GARANTIE, pas dans
+l'inventaire — le genre de trou qu'un cliquet vert ne signale jamais, et
+qu'aucune relecture du dépôt n'aurait trouvé, puisqu'il n'y a rien à y voir.
+
+> **« Approximation par le bas » est une AFFIRMATION, et elle se mesure.** Un
+> doc-comment qui borne la portée d'un instrument se vérifie comme un compte ou
+> un tri (cycle 94) — par des fixtures qui attaquent la borne, jamais en
+> relisant l'intention.
 
 ## Deux frais payés en chemin, tous deux documentés par le dépôt
 

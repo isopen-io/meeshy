@@ -46,8 +46,20 @@ import { blankOutNonCode, walk } from './detached-promise-catch-sweep';
  * **Ce qu'il ne voit pas, écrit pour que ça cesse d'être un angle mort muet** :
  * un `allSettled` dont le tableau est lu mais dont les `rejected` ne sont pas
  * REGARDÉS (`results.map(r => r.value)`) porte le même défaut, et aucune forme
- * textuelle ne l'en distingue. La condition 1 est donc une approximation par le
- * bas : elle attrape les sites où l'échec n'a AUCUN lecteur possible.
+ * textuelle ne l'en distingue.
+ *
+ * **La condition 1 est une approximation IMPARFAITE, et dans les deux sens** —
+ * la première rédaction de ce doc-comment disait « par le bas », ce que l'audit
+ * adversarial du lot a mesuré faux en fabriquant huit fixtures : trois faux
+ * NÉGATIFS (un en-tête d'instruction sur la même ligne) et un faux POSITIF (un
+ * `allSettled` en position d'argument multi-ligne). Les quatre sont fermés, et
+ * les fixtures vivent dans le témoin — mais la leçon reste que **« approximation
+ * par le bas » est une affirmation, et qu'elle se mesure** (cycle 94).
+ *
+ * Reste non vu, et assumé : un `catch` dont le corps n'est qu'un COMMENTAIRE
+ * (`catch (e) { /* best effort *\/ }`) n'est pas relevé — les commentaires
+ * étant dépouillés, il est indistinguable d'un `catch {}` vide, qui n'affirme
+ * rien.
  */
 export interface SwallowedSettledFailure {
   /** Chemin relatif à `src/` — jamais un numéro de ligne (règle du cycle 87 bis). */
@@ -119,18 +131,69 @@ function tryBlocksWithHandlingCatch(code: string): readonly { start: number; end
 }
 
 /**
+ * Les en-têtes d'instruction qui ne CONSOMMENT pas la valeur de ce qui les
+ * suit : `await Promise.allSettled(x)` jette son tableau autant sous un `if`
+ * que seul sur sa ligne.
+ *
+ * L'audit adversarial du lot a mesuré les trois formes que le discriminant
+ * manquait, toutes de la même cause — un préfixe d'instruction sur la MÊME
+ * ligne désarmait la détection :
+ *
+ * ```ts
+ * try { if (x) await Promise.allSettled(jobs); }                 catch (e) { log(e) }
+ * try { if (x) {…} else await Promise.allSettled(jobs); }         catch (e) { log(e) }
+ * try { for (const g of groups) await Promise.allSettled(g); }    catch (e) { log(e) }
+ * ```
+ *
+ * Aucun site de cette forme n'existait dans le paquet — **la faille était donc
+ * dans la GARANTIE, pas dans l'inventaire**, et c'est le genre de trou qu'un
+ * cliquet vert ne signale jamais.
+ */
+const STATEMENT_HEADS = ['if', 'for', 'while', 'switch'] as const;
+
+/** Retire de la TÊTE du préfixe les en-têtes qui ne consomment pas la valeur. */
+function stripStatementHeads(prefix: string): string {
+  let rest = prefix.trimStart();
+  for (;;) {
+    const before = rest;
+    rest = rest.replace(/^\}?\s*else\s+/, '').replace(/^do\s+/, '').trimStart();
+    const head = STATEMENT_HEADS.find((kw) => new RegExp(`^${kw}\\s*\\(`).test(rest));
+    if (head !== undefined) {
+      const open = rest.indexOf('(');
+      const close = matchPair(rest, open, ['(', ')']);
+      if (close >= 0) rest = rest.slice(close + 1).trimStart();
+    }
+    if (rest === before) return rest;
+  }
+}
+
+/**
  * L'appel est-il l'expression ENTIÈRE d'une instruction — donc son tableau
  * jeté ?
  *
- * On lit le texte entre la frontière d'instruction précédente et l'appel : il
- * ne doit porter que l'`await` (ou le `void`, qui détache — défaut voisin,
- * leçon 230). Un `=`, un `return`, une parenthèse ou un spread avant l'appel
- * signent un LECTEUR.
+ * DEUX bornes, et il en faut deux :
+ *
+ * - **avant** : le texte entre la frontière d'instruction précédente et
+ *   l'appel ne doit porter que des en-têtes qui ne consomment pas la valeur,
+ *   plus l'`await` (ou le `void`, qui détache — leçon 230). Un `=`, un
+ *   `return` ou un spread signent un LECTEUR.
+ * - **après** : la parenthèse appariée de l'appel doit être suivie d'une fin
+ *   d'instruction (`;` ou `}`). Sans cette seconde borne, un `allSettled` en
+ *   position d'ARGUMENT sur sa propre ligne passait pour une instruction —
+ *   faux POSITIF mesuré par l'audit sur
+ *   `await Promise.all([\n  Promise.allSettled([a]),\n  …])`, dont le résultat
+ *   est pourtant lu. C'était le plus coûteux des deux sens, parce que le
+ *   cliquet INTERDIT d'inventorier sans raison : son auteur n'aurait eu
+ *   AUCUNE réparation correcte à sa disposition.
  */
 function resultIsDiscarded(code: string, at: number): boolean {
   let start = at - 1;
   while (start >= 0 && !';{}\n'.includes(code[start])) start--;
-  return /^\s*(await\s+|void\s+)?$/.test(code.slice(start + 1, at));
+  if (!/^\s*(await\s+|void\s+)?$/.test(stripStatementHeads(code.slice(start + 1, at)))) return false;
+
+  const close = matchPair(code, code.indexOf('(', at), ['(', ')']);
+  if (close < 0) return false;
+  return /^\s*[;}]/.test(code.slice(close + 1));
 }
 
 export function sweepSwallowedSettledFailures(srcDir: string): SwallowedSettledFailure[] {

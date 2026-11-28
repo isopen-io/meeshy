@@ -24,12 +24,20 @@
  * trois — la réponse y est un MARQUEUR (`unreachableConversations`) que la
  * file hors ligne lit.
  *
- * Ce n'est pas transposable à la room `user:`, et la raison est mécanique :
- * `except()` opère sur des NOMS DE ROOM. Un marqueur porté par la socket
- * n'est lisible par aucune exclusion — il n'y a rien à retirer d'une room
- * qu'elle n'a pas rejointe. Le refus est donc la seule forme qui EMPÊCHE la
- * fuite au lieu de la signaler, et il la ferme pour toute exclusion ancrée
- * sur `user:`, y compris celles qui ne sont pas encore écrites.
+ * Ce n'est pas transposable à la room `user:`, et la raison est un COÛT — pas
+ * une impossibilité, comme ce bloc l'a d'abord écrit. Un `socket.id` EST un
+ * nom de room valide pour `except()` (Socket.IO y met chaque socket au
+ * connect) et le dépôt s'en sert déjà en cinq endroits : un marqueur était
+ * mécaniquement possible. Il exigerait d'apprendre la soustraction aux 24
+ * sites d'`except` du paquet, et ne couvrirait toujours pas les exclusions qui
+ * ne sont pas encore écrites. Le refus les ferme toutes, d'un endroit.
+ *
+ * ─── ET CE LOT NE RÉPARE PAS UN INCIDENT ───────────────────────────────────
+ *
+ * `socket.join` ne peut pas rejeter avec les adaptateurs du dépôt
+ * (`Adapter.addAll` est synchrone ; le `redis-adapter` ne l'override pas).
+ * Ces témoins décrivent donc une admission durcie pour un adaptateur futur,
+ * et c'est pour ça qu'ils doublent `join` plutôt que de mesurer une panne.
  *
  * Il ne laisse par ailleurs rien à défaire : la jonction précède
  * `_registerUser`, `markConnected` et l'annonce de présence.

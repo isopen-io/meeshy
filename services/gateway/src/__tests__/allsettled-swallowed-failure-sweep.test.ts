@@ -172,6 +172,84 @@ describe('#20817 — un `try/catch` autour d un `allSettled` à issue jetée est
     });
 
     /**
+     * ─── LES QUATRE FORMES QUE L'AUDIT ADVERSARIAL A MESURÉES ──────────────
+     *
+     * Trois faux NÉGATIFS, tous de la même cause : un en-tête d'instruction
+     * sur la MÊME ligne désarmait `resultIsDiscarded`, qui remonte à la
+     * frontière `;{}\n`. Ce sont pourtant exactement le défaut — issue jetée,
+     * `catch` qui affirme. **Aucun site de cette forme n'existait dans le
+     * paquet** : la faille était dans la GARANTIE, pas dans l'inventaire, et
+     * c'est le trou qu'un cliquet vert ne signale jamais.
+     */
+    it('relève la forme du défaut sous un `if` sur la même ligne', () => {
+      const src = fixture('guarded.ts', `
+        export async function fan(x: boolean, jobs: Promise<void>[]) {
+          try {
+            if (x) await Promise.allSettled(jobs);
+          } catch (error) {
+            console.error('swallowed', { error });
+          }
+        }
+      `);
+
+      expect(sweepSwallowedSettledFailures(src).map((s) => s.file)).toEqual(['guarded.ts']);
+    });
+
+    it('relève la forme du défaut sous un `else`', () => {
+      const src = fixture('elsed.ts', `
+        export async function fan(x: boolean, jobs: Promise<void>[]) {
+          try {
+            if (x) { console.log('nope'); } else await Promise.allSettled(jobs);
+          } catch (error) {
+            console.error('swallowed', { error });
+          }
+        }
+      `);
+
+      expect(sweepSwallowedSettledFailures(src).map((s) => s.file)).toEqual(['elsed.ts']);
+    });
+
+    it('relève la forme du défaut sous une boucle `for`', () => {
+      const src = fixture('looped.ts', `
+        export async function fan(groups: Promise<void>[][]) {
+          try {
+            for (const g of groups) await Promise.allSettled(g);
+          } catch (error) {
+            console.error('swallowed', { error });
+          }
+        }
+      `);
+
+      expect(sweepSwallowedSettledFailures(src).map((s) => s.file)).toEqual(['looped.ts']);
+    });
+
+    /**
+     * Le faux POSITIF, et c'était le plus coûteux des deux sens : un
+     * `allSettled` en position d'ARGUMENT sur sa propre ligne passait pour une
+     * instruction, alors que son résultat est LU. Le cliquet interdisant
+     * d'inventorier sans raison écrite, son auteur n'aurait eu AUCUNE
+     * réparation correcte à sa disposition.
+     */
+    it('ne compte pas un `allSettled` en position d argument multi-ligne', () => {
+      const src = fixture('argument.ts', `
+        export async function fan(a: Promise<void>, b: Promise<void>) {
+          try {
+            const results = await Promise.all([
+              Promise.allSettled([a]),
+              Promise.allSettled([b]),
+            ]);
+            return results.length;
+          } catch (error) {
+            console.error('the read itself fell', { error });
+            return 0;
+          }
+        }
+      `);
+
+      expect(sweepSwallowedSettledFailures(src)).toEqual([]);
+    });
+
+    /**
      * Un commentaire qui CITE la forme fautive pour l'expliquer n'en est pas
      * une — c'est le rôle d'un doc-comment, et `offlineParticipantQueue` en
      * porte un. Le balayage détecte sur la source DÉPOUILLÉE.

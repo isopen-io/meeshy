@@ -34,14 +34,17 @@ export const ROOMS_UNAVAILABLE = 'ROOMS_UNAVAILABLE';
 /**
  * **LES DEUX ROOMS PERSONNELLES NE SE VALENT PAS, ET LE VERDICT LES SÉPARE.**
  *
- * - `ROOMS.user(clé)` décide des EXCLUSIONS. `exceptSeparated` porte sur elle
- *   (#20338, #20711) : c'est par ce nom de room qu'une diffusion RETIRE d'un
- *   coup toutes les adresses d'un lecteur séparé. Une socket qui n'y est pas
- *   n'est retirée par RIEN — ni `separated`, ni `companionSilenced` — et
- *   reçoit, depuis la room du post où `post:join` l'a mise, la charge COMMUNE,
- *   contenu du compagnon bloqué compris. (Le littéral `ROOMS.post` ne s'écrit
- *   pas ici avec sa parenthèse : le cliquet de #20430 le relève sur la source
- *   BRUTE, commentaires compris.)
+ * - `ROOMS.user(clé)` décide des EXCLUSIONS, et pas seulement de celles des
+ *   compagnons d'un post : `except(ROOMS.user(…))` gouverne aussi les lecteurs
+ *   BLOQUÉS d'un `message:new` (`messageNewEmission.ts`), les scellés et
+ *   bloqués d'une édition (`editedAudience.ts`) et `flooredAudience.ts`, en
+ *   plus de `exceptSeparated` (#20338, #20711). C'est par ce nom de room
+ *   qu'une diffusion RETIRE d'un coup toutes les adresses d'un lecteur. Une
+ *   socket qui n'y est pas n'est retirée par RIEN, et reçoit depuis la room du
+ *   post où `post:join` l'a mise la charge COMMUNE — contenu du compagnon
+ *   bloqué compris — comme elle recevrait les messages d'un expéditeur bloqué.
+ *   (Le littéral `ROOMS.post` ne s'écrit pas ici avec sa parenthèse : le
+ *   cliquet de #20430 le relève sur la source BRUTE, commentaires compris.)
  * - `ROOMS.feed(clé)` est une adresse de LIVRAISON du fil social, et rien de
  *   plus : aucune exclusion ne s'y ancre (mesuré — les `separated` sont
  *   composés par `ROOMS.user`, `separatedRooms.ts`).
@@ -72,24 +75,49 @@ export type PersonalRoomsVerdict = {
  * room. Les deux rooms sont donc jointes ENSEMBLE (un aller-retour
  * d'adaptateur, pas deux) et jugées SÉPARÉMENT.
  *
+ * ─── CE QUE CE LOT DURCIT, ET CE QU'IL NE RÉPARE PAS (mesuré) ──────────────
+ *
+ * **`socket.join()` ne peut pas rejeter avec les adaptateurs de ce dépôt**, et
+ * il faut le dire : `Socket.join` délègue à `Adapter.addAll`, qui est
+ * SYNCHRONE, ne rend rien et ne lève pas (`socket.io-adapter`, in-memory) ; et
+ * `@socket.io/redis-adapter` n'override pas `addAll` — il n'utilise Redis que
+ * pour le pub/sub de diffusion. Le défaut décrit ci-dessus est donc une
+ * propriété exacte du CODE et **pas un incident atteignable en production** :
+ * ce module est un durcissement préventif, pour un adaptateur futur
+ * (multi-nœuds, `redis-streams`), pas la fermeture d'une fuite vécue.
+ *
+ * L'issue #20817 supposait l'inverse (« sous l'adaptateur Redis, il peut
+ * échouer ») ; c'est sa prémisse de MÉCANISME qui est fausse, pas son constat
+ * de code. Et le vrai mode de panne d'un `addAll` asynchrone ne serait pas une
+ * socket sans room : `Socket._onconnect` appelle `this.join(this.id)` sans
+ * `await` ni `.catch`, donc un rejet y tuerait le process (leçon 230) AVANT
+ * qu'`AuthHandler` ait l'occasion de refuser.
+ *
  * ─── LE RÉESSAI ────────────────────────────────────────────────────────────
  *
  * Même borne que la porte des conversations, et la constante est PARTAGÉE
  * plutôt que recopiée : deux bornes jumelles divergent au premier lot qui
- * touche l'une. Un refus transitoire de l'adaptateur ne doit pas coûter une
- * reconnexion — et l'arbitrage fail-closed de l'appelant n'est tenable que
- * parce que le réessai absorbe le cas fréquent.
+ * touche l'une.
+ *
+ * **Il est SANS DÉLAI** (trois tentatives consécutives, hérité de
+ * `joinConversationRoomsWithRetry`), donc il n'absorbe pas un refus
+ * transitoire de quelques millisecondes — la première rédaction de ce
+ * doc-comment affirmait qu'il « absorbe le cas fréquent », ce que rien
+ * n'étaye. Il ne couvre qu'un refus qui cesse d'un appel à l'autre.
  */
 export async function joinPersonalRoomsWithRetry(
   socket: Socket,
   options: { readonly personalRoomKey: string; readonly withFeedRoom: boolean },
 ): Promise<PersonalRoomsVerdict> {
-  // Une clé VIDE ne se joint pas, elle se refuse. `ROOMS.user('')` rend
-  // `'user:'` — le PRÉFIXE même dont `separatedCompanionSpectators` dérive
-  // l'identité d'un lecteur depuis ses rooms : une socket admise dans cette
-  // room-là porterait un lecteur d'identifiant vide. Fail-closed, et le refus
-  // de l'appelant s'en charge sans ligne de plus.
-  if (options.personalRoomKey === '') {
+  // Une clé VIDE ou absente ne se joint pas, elle se refuse. `ROOMS.user('')`
+  // rend `'user:'` et `ROOMS.user(undefined)` rend `'user:undefined'` — une
+  // room PARTAGÉE par toutes les sockets dans ce cas, donc une diffusion
+  // croisée. Les deux portes tirent leur clé d'un `select` Prisma, et le type
+  // la dit `string` : le cas est inatteignable, c'est un piège qu'on désarme.
+  // La garde est ÉLARGIE à la forme falsy, parce que l'ancien code la portait
+  // (`if (user.id && typeof user.id === 'string')`) et que la rétrécir à
+  // `=== ''` aurait perdu `undefined` pour économiser un `if`.
+  if (!options.personalRoomKey) {
     return {
       personalRoom: 'failed',
       feedRoom: options.withFeedRoom ? 'failed' : 'not-requested',

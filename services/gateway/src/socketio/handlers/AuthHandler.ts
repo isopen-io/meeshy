@@ -403,22 +403,44 @@ export class AuthHandler {
       withFeedRoom: true,
     });
     if (personalRooms.personalRoom === 'failed') {
-      // FAIL-CLOSED, et c'est le seul des deux sorts qui le soit. `except()`
-      // opère sur des NOMS DE ROOM : un marqueur porté par la socket — la
-      // réponse de #16687 pour une room de conversation — n'est lisible par
-      // aucune exclusion, puisqu'il n'y a rien à retirer d'une room qu'elle
-      // n'a pas rejointe. Admettre cette socket, c'est lui livrer la charge
-      // COMMUNE depuis la room du post, où `post:join` l'a mise (#20338,
-      // #20711). (La forme `ROOMS.post` ne s'écrit pas ici avec sa
-      // parenthèse : le cliquet de #20430 relève ce littéral sur la source
-      // BRUTE, donc une prose qui le cite demande une entrée d'inventaire à un
-      // fichier qui n'adresse pas cette room.)
+      // FAIL-CLOSED, et c'est le seul des deux sorts qui le soit : admettre
+      // cette socket, c'est lui livrer la charge COMMUNE depuis la room du
+      // post où `post:join` l'a mise (#20338, #20711), et les messages d'un
+      // expéditeur bloqué par le même mécanisme (`messageNewEmission`,
+      // `editedAudience`, `flooredAudience`). (La forme `ROOMS.post` ne
+      // s'écrit pas ici avec sa parenthèse : le cliquet de #20430 relève ce
+      // littéral sur la source BRUTE, donc une prose qui le cite demande une
+      // entrée d'inventaire à un fichier qui n'adresse pas cette room.)
       //
-      // Rien à défaire : on est AVANT `_registerUser`, `markConnected` et
-      // l'annonce de présence. Le client rouvre — une coupure décidée par le
-      // serveur réarme l'échelle de reconnexion sur iOS et Android
-      // (`SocketDisconnectPolicy`) ; le web ne la réarme qu'au prochain retour
-      // au premier plan ou réseau, et c'est la dette #20823.
+      // POURQUOI UN REFUS ET PAS UN MARQUEUR — et c'est un arbitrage de COÛT,
+      // pas une impossibilité. Un `socket.id` EST un nom de room valide
+      // (Socket.IO y met chaque socket au connect), et le dépôt passe déjà des
+      // socketIds à `.except()` en cinq endroits (`StatusHandler`,
+      // `ConversationViewingHandler`, `MeeshySocketIOManager`) : un marqueur
+      // était donc MÉCANIQUEMENT possible. Il exigerait d'apprendre la
+      // soustraction aux 24 sites d'`except` du paquet, et ne couvrirait
+      // toujours pas les exclusions qui ne sont pas encore écrites. Le refus
+      // les ferme toutes, d'un endroit. (La première rédaction de ce
+      // commentaire affirmait l'impossibilité — mesuré faux par l'audit
+      // adversarial du lot : une justification fausse rend la décision
+      // irrévisable pour qui vient après.)
+      //
+      // AUCUN ÉTAT DE CONNEXION n'est posé à ce point : on est avant
+      // `_registerUser`, `markConnected`, `_attachSessionId`, la room E2EE et
+      // l'annonce de présence. Une écriture précède pourtant le refus —
+      // `recordSessionClientInfo`, détachée plus haut, qui range l'inventaire
+      // d'appareil sur la ligne de session. Elle est idempotente et de même
+      // nature qu'au rafraîchissement de jeton : on ne la défait pas, on la
+      // NOMME, parce que « rien à défaire » tout court serait faux.
+      //
+      // Le client rouvre : une coupure décidée par le serveur réarme l'échelle
+      // sur iOS et Android (`SocketDisconnectPolicy`). Deux réserves mesurées,
+      // toutes deux latentes tant qu'un `join` ne peut pas échouer
+      // (`join-personal-rooms.ts` § « ce que ce lot durcit ») : le web ne
+      // réarme qu'au prochain retour au premier plan ou réseau (#20823, à
+      // solder AVANT toute promotion en production), et les deux clients
+      // natifs remettent leur plancher à zéro à la connexion qui PRÉCÈDE le
+      // refus — donc une boucle à ~1 Hz, sans limiteur sur ce chemin (#20836).
       logger.error('socket refusée — room personnelle injoignable après réessais : aucune exclusion ne pourrait l\'atteindre', {
         socketId: socket.id,
         userId: user.id,

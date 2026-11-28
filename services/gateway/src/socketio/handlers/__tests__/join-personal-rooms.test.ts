@@ -158,4 +158,25 @@ describe('#20817 — une clé vide ne se joint pas', () => {
     expect(verdict).toEqual({ personalRoom: 'failed', feedRoom: 'failed' });
     expect(join).not.toHaveBeenCalled();
   });
+
+  /**
+   * La garde teste la forme FALSY, pas `=== ''`, et ce témoin la tient :
+   * `ROOMS.user(undefined)` rend `'user:undefined'` — une room PARTAGÉE par
+   * toutes les sockets dans ce cas, donc une diffusion CROISÉE, strictement
+   * pire qu'une room vide. L'ancien code couvrait ce cas
+   * (`if (user.id && typeof user.id === 'string')`) ; le rétrécir pour
+   * économiser un `if` l'aurait perdu. Le `as` est le prix d'un témoin qui
+   * exerce ce que le type interdit déjà.
+   */
+  it('refuse aussi une clé absente, qui composerait une room PARTAGÉE', async () => {
+    const join = jest.fn<any>().mockResolvedValue(undefined);
+
+    const verdict = await joinPersonalRoomsWithRetry(socketWith(join), {
+      personalRoomKey: undefined as unknown as string,
+      withFeedRoom: false,
+    });
+
+    expect(verdict).toEqual({ personalRoom: 'failed', feedRoom: 'not-requested' });
+    expect(join).not.toHaveBeenCalled();
+  });
 });
