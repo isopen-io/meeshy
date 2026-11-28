@@ -11,6 +11,8 @@ import { describe, it, expect } from '@jest/globals';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { fallSnapshotFor, reconcileFallOfAccount, refreshFallBetween, refreshFallServedOf } from '../../../../services/fallDetection/fallRelay';
 import { ADMIN, ANALYSTE, BLOQUEUR, ETAT_SANG, MIN, PERSONNE, PROCHE, SANG, SANG_REFUSE, T0, monde } from './fallWorld';
+import { prepareAccountExit } from '../../../../services/relations/accountExitLive';
+import { accountExitDepsAround } from '../relations/accountExitWorld';
 
 describe('sans accord explicite, rien', () => {
   it('une chute rapportée sans accord est refusée, rien n\'est rangé ni servi', async () => {
@@ -153,5 +155,29 @@ describe('« Je vais bien » et le retrait', () => {
     expect(last?.event).toBe(SERVER_EVENTS.FALL_DETECTED);
     expect(last?.data).toEqual({ userId: PERSONNE, state: { ...ETAT_SANG, lastPosition: undefined } });
     expect(m.pushes).toHaveLength(1);
+  });
+});
+
+describe('quand la personne supprime son compte (#20832)', () => {
+  const partir = async (m: ReturnType<typeof monde>) => {
+    const finir = await prepareAccountExit(accountExitDepsAround(m.deps, { fall: m.deps }), PERSONNE);
+    m.supprimer(PERSONNE);
+    await finir({ forget: true });
+  };
+
+  it('le Sang et le Proche alertés voient la chute s\'effacer', async () => {
+    const m = monde();
+    await m.rapporter();
+    await partir(m);
+    expect(m.vers(SANG).at(-1)?.data).toEqual({ userId: PERSONNE, reason: 'withdrawn' });
+    expect(m.vers(PROCHE).at(-1)?.data).toEqual({ userId: PERSONNE, reason: 'withdrawn' });
+    expect(await fallSnapshotFor(m.deps, SANG)).toEqual({ items: [] });
+  });
+
+  it('un Sang qui avait refusé l\'alerte ne reçoit rien', async () => {
+    const m = monde();
+    await m.rapporter();
+    await partir(m);
+    expect(m.vers(SANG_REFUSE)).toEqual([]);
   });
 });
