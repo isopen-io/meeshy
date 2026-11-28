@@ -111,6 +111,77 @@ témoin garde (« il ne reçoit QUE la variante scellée »). Il demande désorm
 > envie de corriger la forme. La question à se poser est celle du prédicat :
 > *nommer, ou atteindre ?*
 
+## L'audit adversarial : non bloquant, et il a corrigé une affirmation d'exhaustivité du lot
+
+**Aucune faille bloquante sur l'axe sécurité.** L'audit a vérifié la prémisse
+« élargir ne fuit pas » **jusqu'à l'adaptateur** — `apply()` de
+`socket.io-adapter` teste `except` pour CHAQUE room de l'union, donc une socket
+assise dans la room personnelle d'un exclu est retirée **aussi** de la room de
+conversation ; et `@socket.io/redis-adapter` publie `rooms` **et** `except`, si
+bien que la propriété tient en multi-nœuds. Il a aussi relevé que le motif
+n'est pas neuf : `emitAttachmentUpdated` fait déjà exactement cela, pour un
+événement porteur de TEXTE (transcription), dans le même répertoire.
+
+### Ce que le lot affirmait de trop
+
+Le lot écrivait « le défaut était dans les TROIS transports ». C'est vrai des
+**trois appelants d'`emitEditedToReaders`** — ce que le paramètre requis a
+nommé — et **faux des émetteurs de `message:edited`**, dont il existe un
+QUATRIÈME : `services/conversations/globalArrivalsNotice.ts` adresse
+`ROOMS.conversation(conversationId)` hors de toute loi `readership`, avec le
+même défaut de complétude (la ligne d'arrivées ne se complète pas pour un
+lecteur revenu sur sa liste). Charge système, aucun secret ⇒ pas de faille,
+mais l'affirmation est amendée.
+
+> **C'est le piège de la leçon 261 que la leçon de ce lot invoque, retourné
+> contre lui.** Un paramètre requis rend l'inventaire des APPELANTS d'une
+> fonction ; il ne dit rien des ÉMETTEURS d'un événement. Les deux ensembles se
+> ressemblent et ne coïncident pas, et c'est le second que la question de
+> complétude concerne. Suivi : **#20856**.
+
+### Les trois corrections prises dans le lot
+
+- **La lecture d'audience tournait AVANT la garde `unknown`** sur le transport
+  socket : sur ce chemin rien n'est émis, et la lecture journalisait une erreur
+  pour une émission qui n'aurait pas lieu. Déplacée dans la garde.
+- **Elle était payée pour rien quand le plan par lecteur gouverne** : cette
+  branche n'utilise JAMAIS `audienceRooms`. Les trois sites ne la lisent
+  désormais que si la branche de ROOM va servir — l'économie porte exactement
+  sur les messages à pièce protégée, ceux dont le plan coûte déjà le plus.
+- **Le double du témoin neuf JETAIT ses `except`** et republiait l'audience
+  entière. Le fichier qui PORTE l'argumentaire « élargir ne fuit pas » était
+  donc celui où cet argument ne pouvait pas être testé — « un double mente
+  aussi par ce qu'il ACCEPTE ». Il les enregistre, et un cinquième témoin
+  exerce la propriété : la room personnelle d'un lecteur sous plancher est
+  ADRESSÉE (il est dans l'audience vivante) et RETIRÉE de la même diffusion.
+  Mesuré : sous la mutation « les bloqués ne sont plus exclus », il tombe avec
+  les deux témoins de plancher préexistants.
+
+### Le coût, mesuré par l'audit
+
+| arbre | lectures `participant.findMany` |
+|---|---|
+| avant le lot | 1 (le scan des SUSPECTS, rétréci par `joinedAt`/`historyVisibleFrom` — au cas nominal il ne rend rien) |
+| après | 2 (la seconde est l'audience ENTIÈRE, sans rétrécissement) |
+
+Ce n'est donc **pas** « un chemin qui le payait déjà » : c'est un coût neuf, que
+les quatre familles d'ids, `emitAttachmentUpdated` et l'enfilage hors ligne
+paient déjà par ailleurs. Les deux économies ci-dessus le réduisent au cas qui
+en a besoin.
+
+### Les deux constats qu'il laisse ouverts
+
+- **Un invité au lien ÉCHU est servi dans la branche `kind: 'room'`** (fenêtre
+  ≤ ~6 min, bornée par `GUEST_LINK_RECHECK_MS` qui déconnecte la socket) :
+  `withoutExpiredShareLinks` ne tourne que dans la branche `readers`. Le même
+  écart vaut de `message:translation` et d'`emitAttachmentUpdated`. **#20855.**
+- **Trois sites porteurs de TEXTE restent en room seule** (`transcription:ready`,
+  `audio-translation:*`, et `deliverTextTranslation` dans sa branche
+  `kind: 'room'`), et la note de `flooredAudience.ts` qui les y tient — « il
+  ÉLARGIRAIT l'audience […] jamais plus » — **est exactement la note-qui-scelle
+  la question que ce lot vient de dénoncer**, laissée intacte deux fichiers plus
+  loin. **#20857.**
+
 ## Preuve
 
 | mutation | témoins qui tombent |

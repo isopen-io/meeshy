@@ -59,3 +59,18 @@ le plan par lecteur ne couvre que les messages qui PORTENT une pièce, donc une
 > un repli « comme avant » corrige un site et transforme les autres en angle
 > mort — en restant vert. Même raison qu'une table TOTALE préférée à une
 > énumération, sauf que l'inventaire est ici rendu par `tsc`, gratuitement.
+
+### Et le relevé que `tsc` rend n'est pas celui qu'on croit
+
+Le lot a écrit « le défaut était dans les TROIS transports ». L'audit
+adversarial l'a mesuré faux : c'est vrai des trois **appelants de la fonction**,
+et il existe un **quatrième ÉMETTEUR** du même événement, hors de la loi,
+portant le même défaut de complétude.
+
+> **Un paramètre requis inventorie les APPELANTS d'une fonction ; il ne dit
+> rien des ÉMETTEURS d'un événement.** Les deux ensembles se ressemblent, ne
+> coïncident pas, et c'est le second que la question de complétude concerne.
+
+C'est la leçon 261 retournée contre le lot qui l'invoquait : la garantie
+nouvelle était réelle, et l'affirmation d'exhaustivité qu'on en a tirée portait
+sur un autre ensemble que celui mesuré.

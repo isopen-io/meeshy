@@ -1,4 +1,5 @@
 import type { Message } from '@meeshy/shared';
+import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { transformTranslationsToArray } from '../utils/translation-transformer';
@@ -111,14 +112,19 @@ export async function deliverCallSummaryEdit(params: {
   // place. Une garde qui ne vit que chez le callee est juste et invisible —
   // et un site invisible au cliquet retombe en silence au prochain lot.
   // #20824 — l'audience VIVANTE, comme les deux autres transports d'édition :
-  // la room de conversation seule perd le lecteur revenu sur sa liste.
-  const audience = await loadLiveAudience(prisma, conversationId, {
-    onError: (error) => logger.warn('call summary edit: live audience failed — room only', { conversationId, error }),
-  });
+  // la room de conversation seule perd le lecteur revenu sur sa liste. Lue
+  // seulement quand la branche de ROOM va servir — la branche par lecteur
+  // n'utilise jamais `audienceRooms`.
+  const audienceRooms = plan === null
+    ? conversationAudienceRooms(conversationId, await loadLiveAudience(prisma, conversationId, {
+        onError: (error) => logger.warn('call summary edit: live audience failed — room only', { conversationId, error }),
+      }))
+    // Inerte : les branches par lecteur et `unavailable` ne la lisent pas.
+    : ROOMS.conversation(conversationId);
   safeBroadcast('message:edited (call summary)', () => emitEditedToReaders({
     io,
     conversationId,
-    audienceRooms: conversationAudienceRooms(conversationId, audience),
+    audienceRooms,
     payload: payload as never,
     plan,
     sealed: NO_SEALED,

@@ -972,20 +972,34 @@ export class MessageHandler {
         { conversationId: message.conversationId, messageId: validated.messageId, attachments: editedPayload.attachments },
         (error) => handlerLogger.error('reader-signed plan failed (socket edit) — no live per-reader delivery', { conversationId: message.conversationId, messageId: validated.messageId, error }),
       );
-      // #20824 — l'audience VIVANTE, pas la seule room de conversation : le
-      // plan par lecteur ne couvre que les messages qui PORTENT une pièce, donc
-      // une édition de TEXTE repliait ici sur `conversation:<id>` et perdait le
-      // lecteur revenu sur sa liste, exactement comme le transport REST.
-      const editedAudience = await loadLiveAudience(this.prisma, message.conversationId, {
-        onError: (error) => handlerLogger.error('live audience failed (socket edit) — room only', {
-          conversationId: message.conversationId, messageId: validated.messageId, error,
-        }),
-      });
       if (editReaders.kind !== 'unknown') {
+        // #20824 — l'audience VIVANTE, pas la seule room de conversation : le
+        // plan par lecteur ne couvre que les messages qui PORTENT une pièce,
+        // donc une édition de TEXTE repliait ici sur `conversation:<id>` et
+        // perdait le lecteur revenu sur sa liste, comme le transport REST.
+        //
+        // Lue ICI, et sous DEUX conditions, l'audit adversarial du lot ayant
+        // mesuré les deux dépenses inutiles : DANS la garde `unknown` (sur ce
+        // chemin rien n'est émis, et la lecture journalisait une erreur pour
+        // une émission qui n'aurait pas lieu), et seulement quand la branche de
+        // ROOM va servir — la branche par lecteur n'utilise JAMAIS
+        // `audienceRooms`, et c'est précisément sur les messages à pièce
+        // protégée, ceux dont le plan coûte déjà le plus, qu'on l'évite.
+        const audienceRooms = editPlan === null
+          ? conversationAudienceRooms(
+              message.conversationId,
+              await loadLiveAudience(this.prisma, message.conversationId, {
+                onError: (error) => handlerLogger.error('live audience failed (socket edit) — room only', {
+                  conversationId: message.conversationId, messageId: validated.messageId, error,
+                }),
+              }),
+            )
+          // Inerte : les branches par lecteur et `unavailable` ne la lisent pas.
+          : ROOMS.conversation(message.conversationId);
         safeBroadcast('message:edited', () => emitEditedToReaders({
           io: this.io,
           conversationId: message.conversationId,
-          audienceRooms: conversationAudienceRooms(message.conversationId, editedAudience),
+          audienceRooms,
           payload: editedPayload,
           plan: editPlan,
           sealed: NO_SEALED_EDIT,

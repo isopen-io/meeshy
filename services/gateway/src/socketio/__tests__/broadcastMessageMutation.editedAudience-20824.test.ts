@@ -43,7 +43,7 @@ import { conversationAudienceRooms } from '../conversationAudienceRooms';
 import { liveParticipantTable } from '../../__tests__/helpers/live-audience-double';
 import { type MongoDocument } from '../../__tests__/helpers/mongo-where';
 
-type Emitted = { rooms: string | string[]; event: string; payload: unknown };
+type Emitted = { rooms: string | string[]; excepts: string[]; event: string; payload: unknown };
 
 const CONV = '507f1f77bcf86cd799439011';
 const MSG = 'bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -68,14 +68,20 @@ const prismaOf = (rows: MongoDocument[]) => ({
 });
 
 function managerInto(sink: Emitted[]) {
+  // **Le double ENREGISTRE ses `except`, et c'est l'audit adversarial du lot
+  // qui l'a exigé.** Sa première version jetait l'argument et republiait
+  // `rooms` entier : ce fichier PORTE l'argumentaire « élargir ne fuit pas »
+  // dans son doc-comment, et était précisément celui où cet argument ne
+  // pouvait pas être testé. C'est le double « qui mente par ce qu'il
+  // ACCEPTE » que `helpers/live-audience-double.ts` dénonce en tête.
+  const chain = (rooms: string | string[], excepts: string[]): any => ({
+    emit: (event: string, payload: unknown) => { sink.push({ rooms, excepts, event, payload }); },
+    except: (rooms2: string | string[]) =>
+      chain(rooms, [...excepts, ...(Array.isArray(rooms2) ? rooms2 : [rooms2])]),
+  });
   return {
     getIO: () => ({
-      to: (rooms: string | string[]) => ({
-        emit: (event: string, payload: unknown) => { sink.push({ rooms, event, payload }); },
-        except: () => ({
-          emit: (event: string, payload: unknown) => { sink.push({ rooms, event, payload }); },
-        }),
-      }),
+      to: (rooms: string | string[]) => chain(rooms, []),
     }),
     enqueueOfflineMessageMutation: jest.fn(async () => undefined),
     emitUnreadCountsToRecipients: jest.fn(async () => undefined),
@@ -140,6 +146,39 @@ describe('#20824 — l’édition atteint la liste comme le fil', () => {
     await editViaRest(prismaOf(participants()), managerInto(sink));
 
     expect(sink.filter((e) => e.event === SERVER_EVENTS.MESSAGE_EDITED)).toHaveLength(1);
+  });
+
+  /**
+   * **L'ARGUMENT du lot, testé là où il est écrit.** Un invité entré APRÈS le
+   * message est sous plancher d'historique : `readership` le nomme, et son
+   * exclusion porte sur un NOM DE ROOM. Sa room personnelle fait donc partie
+   * des adresses — il appartient à l'audience vivante — et elle est RETIRÉE de
+   * la même diffusion par `except`.
+   *
+   * C'est ce qui rend l'élargissement sûr, et sans ce témoin le fichier
+   * affirmait la propriété sans jamais l'exercer.
+   */
+  it('EXCEPTE la room personnelle d un lecteur sous plancher, qu elle adresse pourtant', async () => {
+    const sink: Emitted[] = [];
+    // Un plancher ACCORDÉ par un admin : `historyVisibleFrom` postérieur au
+    // message est la forme la plus directe d'un lecteur sous plancher (l'autre
+    // étant un lien `allowViewHistory: false`).
+    const tardif = {
+      id: 'p-tardif', userId: 'u-tardif', conversationId: CONV, isActive: true,
+      role: 'member', shareLinkId: null, permissions: {},
+      joinedAt: new Date('2026-11-02T10:00:00.000Z'),
+      historyVisibleFrom: new Date('2026-11-02T10:00:00.000Z'),
+    };
+
+    await editViaRest(prismaOf([...participants(), tardif]), managerInto(sink));
+
+    const edits = sink.filter((e) => e.event === SERVER_EVENTS.MESSAGE_EDITED);
+    const common = edits.find((e) => e.excepts.length > 0);
+    expect(common).toBeDefined();
+    // Adressée — il est dans l'audience vivante…
+    expect(Array.isArray(common?.rooms) ? common?.rooms : []).toContain(ROOMS.user('u-tardif'));
+    // …et retirée de cette même diffusion.
+    expect(common?.excepts).toContain(ROOMS.user('u-tardif'));
   });
 
   /**

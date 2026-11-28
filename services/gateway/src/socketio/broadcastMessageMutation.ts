@@ -1,4 +1,4 @@
-import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type {
   MessageDeletedEventData,
   MessageExpiredEventData,
@@ -475,11 +475,18 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       // (elle saute les comptes connectés). Élargir ne fuit pas — `readership`
       // exclut par NOM DE ROOM, donc la room personnelle d'un lecteur bloqué
       // ou sous plancher sort de la même diffusion.
-      const editedAudience = await loadLiveAudience(params.prisma, conversationId, { onError });
+      // Lue seulement quand la branche de ROOM va servir : la branche par
+      // lecteur n'utilise JAMAIS `audienceRooms` (audit adversarial du lot),
+      // donc les messages à pièce protégée — ceux dont le plan coûte déjà le
+      // plus — ne paient pas cette lecture.
+      const audienceRooms = plan === null
+        ? conversationAudienceRooms(conversationId, await loadLiveAudience(params.prisma, conversationId, { onError }))
+        // Inerte : les branches par lecteur et `unavailable` ne la lisent pas.
+        : ROOMS.conversation(conversationId);
       emitEditedToReaders({
         io,
         conversationId,
-        audienceRooms: conversationAudienceRooms(conversationId, editedAudience),
+        audienceRooms,
         payload: params.payload,
         plan,
         sealed,
