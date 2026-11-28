@@ -5,7 +5,7 @@ import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { translationReaders, type TranslationReaders } from './translationReaders';
 import { safeBroadcast } from './serverEmit';
 import { PLAN_UNAVAILABLE, type PlanOutcome } from './planOutcome';
-import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
+import { conversationAudienceRooms, loadAdmittedAudience } from './conversationAudienceRooms';
 import type { ServerEmitIO, ServerEmitTarget } from './serverEmit';
 import type { ServerEventPayload } from './serverEmit';
 
@@ -187,11 +187,29 @@ export type KnownMessageReadership = Exclude<MessageReadership, { readonly kind:
  *
  * La première branche ne relit rien parce qu'il n'y a rien à relire :
  * `translationReaders` compose `rooms` comme « admis moins sous-plancher », et
- * `message:translation` — même loi, même famille de contenu — les consomme
- * depuis toujours (`deliverTextTranslation.ts`). `message:edited` était le seul
- * consommateur de cette loi à jeter la moitié de sa réponse. Les redemander à
- * `loadLiveAudience` serait un balayage de plus par édition, pour un ensemble
- * PLUS LARGE que celui que la loi vient d'autoriser.
+ * `message:edited` était le seul consommateur de cette loi à jeter la moitié de
+ * sa réponse. Les redemander serait un balayage de plus par édition, pour un
+ * ensemble PLUS LARGE que celui que la loi vient d'autoriser.
+ *
+ * **Le précédent invoqué pour cela n'a la forme d'AUCUNE des deux branches, et
+ * il faut le dire** (constat C3 de l'audit adversarial). `message:translation`
+ * consomme bien `readers.rooms` depuis toujours — mais il les sert **À LA
+ * PLACE** de la room du fil sur `{kind:'readers'}`, et la room du fil **SEULE**
+ * sur `{kind:'room'}` (`deliverTextTranslation.ts`). Cette unité sert les deux
+ * ensemble sur la première et élargit la seconde : elle est donc strictement
+ * plus large que son précédent **sur les deux branches**.
+ *
+ * Ce que le précédent établit est donc étroit, et c'est tout ce qu'on lui fait
+ * porter : que `rooms` EXISTE, qu'il est fait pour être adressé, et qu'il n'y a
+ * pas de lecture à repayer. Ce qui autorise d'y AJOUTER la room du fil est la
+ * non-régression mesurée (les dix témoins de plancher passent inchangés) ; ce
+ * qui autorise d'élargir `{kind:'room'}` est l'audience ADMISE ci-dessous,
+ * jamais ce précédent.
+ *
+ * > **Un précédent se cite sur sa FORME, pas sur son nom.** « Même loi, même
+ * > famille de contenu » était vrai et ne disait rien de l'audience — la même
+ * > confusion, à un niveau de plus, que celle qui a laissé `edited` dehors
+ * > pendant quatre lots.
  *
  * La seconde n'a pas ce luxe : `{kind:'room'}` est un COURT-CIRCUIT — la loi
  * rend ce verdict avant de nommer personne, précisément parce que personne
@@ -212,28 +230,29 @@ export type KnownMessageReadership = Exclude<MessageReadership, { readonly kind:
  * Une lecture tombée rend `{ targets: [] }`, donc la room de conversation
  * SEULE : le comportement d'avant ce lot, jamais rien.
  *
- * ─── Le seul ÉLARGISSEMENT net, mesuré et borné ──────────────────────────────
+ * ─── Pourquoi `{kind:'room'}` passe par l'audience ADMISE, et non VIVANTE ────
  *
- * Sur `{kind:'room'}`, `loadLiveAudience` lit `PARTICIPATION_VIVANTE` — la loi
- * d'audience du dépôt, celle des quatre familles d'ids — qui **ne filtre pas
- * l'échéance d'un lien de partage** (`withoutExpiredShareLinks` ne vit que sur
- * le chemin `readers` de la loi, qui compose `admitted`). Un invité dont le
- * lien vient d'expirer peut donc être NOMMÉ ici.
+ * Parce que cette branche sert du CONTENU. `PARTICIPATION_VIVANTE` — la loi des
+ * quatre familles d'ids — ne regarde pas l'échéance d'un lien de partage, et
+ * `loadAdmittedAudience` est la variante qui la regarde.
  *
- * Ce n'est pas une classe que ce lot ouvre : le court-circuit `{kind:'room'}`
- * servait déjà la room ENTIÈRE, invité à lien échu compris, et son socket y est.
- * Le delta exact est **une socket du même invité qui a quitté la room pour la
- * liste**, et seulement pendant la fenêtre de révocation — bornée à
- * `GUEST_LINK_RECHECK_MS` (5 min, gigue ±20 %, `handlers/guestLinkWatch.ts`),
- * le REST relisant le lien à CHAQUE requête et révoquant sur-le-champ.
+ * La première rédaction de ce lot prenait l'audience VIVANTE et documentait la
+ * dérogation comme « bornée à cinq minutes, et seulement pour un invité ».
+ * **L'audit adversarial du lot a mesuré cette borne FAUSSE sur ses trois
+ * termes** — un INSCRIT porte aussi un `shareLinkId`, la porte JWT `dispose()`
+ * le minuteur que seule la porte anonyme arme, et le REST refuse la requête
+ * sans rien révoquer. Le détail est au doc-comment de `loadAdmittedAudience`.
  *
- * Resserrer ce site seul coûterait la lecture de liens que le court-circuit
- * existe pour éviter, et le ferait DIVERGER des quatre familles voisines sur la
- * même conversation. C'est écrit ici pour que ce soit une décision relisable, et
- * non une autorisation héritée d'un silence.
+ * La leçon est à garder telle quelle, parce qu'elle a failli coûter le lot :
+ * **une dérogation ne vaut que ce que vaut sa borne, et une borne est une
+ * AFFIRMATION.** Celle-ci avait l'air d'une mesure (un nom de constante, une
+ * durée, un mécanisme) et n'en était pas une : aucun de ses trois termes n'avait
+ * été vérifié sur le chemin INSCRIT. Écrite, elle aurait autorisé pour toujours
+ * ce qu'elle prétendait borner à cinq minutes — « une autorisation héritée d'un
+ * silence », exactement ce qu'elle disait éviter.
  */
 export async function editedAudienceRooms(
-  prisma: Pick<PrismaClient, 'participant'>,
+  prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
   conversationId: string,
   readership: KnownMessageReadership,
   onError?: (error: unknown) => void,
@@ -242,7 +261,56 @@ export async function editedAudienceRooms(
   if (readership.kind === 'readers') {
     return [...new Set([room, ...readership.rooms])];
   }
-  return conversationAudienceRooms(conversationId, await loadLiveAudience(prisma, conversationId, { onError }));
+  return conversationAudienceRooms(conversationId, await loadAdmittedAudience(prisma, conversationId, { onError }));
+}
+
+/**
+ * L'audience que les TROIS transports passent à `emitEditedToReaders` — c'est-à-dire
+ * `editedAudienceRooms`, **mais seulement quand elle sert à quelque chose**
+ * (constat C4 de l'audit adversarial de #20824).
+ *
+ * `rooms` ne gouverne que les branches de ROOM. Un plan signé ⇒ la remise se
+ * fait par lecteur et `rooms` est IGNORÉ ; `PLAN_UNAVAILABLE` ⇒ rien ne part du
+ * tout. Dans ces deux cas, dériver l'audience était une lecture payée pour
+ * RIEN — mesuré par l'audit : deux `participant.findMany` au lieu d'un, pour
+ * zéro émission, et sur `{kind:'room'}` un balayage borné à 50 001 lignes par
+ * édition, jeté.
+ *
+ * La condition vit ICI et non aux trois sites, pour la raison qui a fait
+ * exister ce module : « une règle qui doit être retapée à chaque site est une
+ * règle qu'un site finira par ne pas avoir ». Le repli rendu dans le cas ignoré
+ * est la room du fil — INERTE par construction, puisque les branches qui la
+ * liraient ne sont pas atteintes.
+ */
+export async function editedAudienceFor(
+  prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
+  conversationId: string,
+  readership: KnownMessageReadership,
+  plan: PlanOutcome<EditedReaderPlan>,
+  onError?: (error: unknown) => void,
+): Promise<string | string[]> {
+  const room = ROOMS.conversation(conversationId);
+  if (plan !== null) return room;
+  // **Cette unité NE LÈVE PAS, et c'est une garantie du SITE, pas une propriété
+  // héritée de ses collaborateurs** (constat C6 de l'audit adversarial).
+  //
+  // Deux de ses trois appelants l'attendent HORS de leur `safeBroadcast`, dans
+  // le `try` dont le `catch` précède l'enfilage DURABLE : une levée y
+  // emporterait l'aperçu de liste, l'éventail de non-lus et la file — la perte
+  // exacte que #19977 a fermée — et rendrait en plus « échec » au client pour
+  // une édition déjà PERSISTÉE.
+  //
+  // `boundedScan` et `withoutExpiredShareLinks` attrapent déjà tout
+  // aujourd'hui, donc le risque est LATENT. Mais « le callee avale ses
+  // erreurs » est une propriété du collaborateur, pas une garantie du site
+  // d'appel (§ Critical Gotchas), et elle est fausse dès qu'un de ces deux
+  // change. La garantie vit donc ici, où elle est vérifiable en un regard.
+  try {
+    return await editedAudienceRooms(prisma, conversationId, readership, onError);
+  } catch (error) {
+    onError?.(error);
+    return room;
+  }
 }
 
 type ExceptingTarget = ServerEmitTarget & { except(rooms: string[]): ServerEmitTarget };

@@ -17,7 +17,7 @@ import {
   messageReadership,
   blockedReaderKeys,
   emitEditedToReaders,
-  editedAudienceRooms,
+  editedAudienceFor,
   type MessageReadership,
 } from './editedAudience';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -473,7 +473,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
         // sur la LISTE a quitté `conversation:<id>` et garde `user:<id>`. Le
         // plan signé décidait les deux, et il sort `null` sur un transport qui
         // ne charge pas `attachments` — ce que font les trois routes REST.
-        rooms: await editedAudienceRooms(params.prisma, conversationId, readership, onError),
+        rooms: await editedAudienceFor(params.prisma, conversationId, readership, plan, onError),
         payload: params.payload,
         plan,
         sealed,

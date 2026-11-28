@@ -616,3 +616,121 @@ describe('#17026 — l’émission de `message:edited` n’emporte pas l’enfil
     expect(callback).not.toHaveBeenCalledWith(expect.objectContaining({ success: false }));
   });
 });
+
+/**
+ * #20824, constat **C2** de l'audit adversarial — **le transport SOCKET n'avait
+ * AUCUN témoin de comportement sur son audience.**
+ *
+ * L'audit a repassé `rooms: ROOMS.conversation(id)` à ce site et mesuré
+ * **207 suites / 3 240 témoins VERTS**. La part socket du correctif n'était
+ * donc tenue que par `tsc` : un lot futur qui « simplifie » ce site en y
+ * remettant la room du fil ne fait rougir rien — c'est la forme exacte du
+ * défaut que #20824 répare, réarmée sur le transport que deux doc-comments du
+ * dépôt appellent « primaire ».
+ *
+ * Deux raisons à cet angle mort, et aucune n'est un oubli de rédaction :
+ *
+ * 1. le harnais posait `participant.findMany → []`, donc l'audience était VIDE
+ *    et `conversationAudienceRooms` rendait la room du fil SEULE — la mutation
+ *    et la forme juste rendaient le même verdict (la règle du dépôt : « un
+ *    témoin de RANG s'écrit sur un rang AUTRE que le premier ») ;
+ * 2. `reaching()` compte « présent dans la room du fil » comme ATTEINT, ce qui
+ *    est juste pour un témoin de LIVRAISON et aveugle pour un témoin
+ *    d'ADRESSAGE. Les témoins ci-dessous assertent donc sur les rooms NOMMÉES.
+ */
+describe('message:edited — le transport socket ADRESSE les rooms personnelles (#20824, C2)', () => {
+  const PEER_PARTICIPANT = 'part00aaaaaaaaaaaaaaaaaaa1';
+  const PEER_USER = 'user00aaaaaaaaaaaaaaaaaaa1';
+  const GUEST_PARTICIPANT = 'part00bbbbbbbbbbbbbbbbbbb2';
+
+  let handler: MessageHandler;
+  let deps: ReturnType<typeof makeDeps>;
+  let socket: jest.Mocked<Socket>;
+  let callback: jest.Mock<any>;
+
+  /** Les rooms que l'émission `message:edited` a NOMMÉES, tous appels confondus. */
+  function namedRooms(): string[] {
+    const sent = (deps.io as unknown as {
+      __sent: Array<{ rooms: readonly string[]; args: any[] }>;
+    }).__sent;
+    return sent
+      .filter((entry) => entry.args[0] === SERVER_EVENTS.MESSAGE_EDITED)
+      .flatMap((entry) => [...entry.rooms]);
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCheckLimit.mockResolvedValue(true);
+    mockGetRateLimitInfo.mockReturnValue({ resetIn: 30000 });
+    mockValidateSocketEvent.mockReturnValue({
+      success: true,
+      data: { messageId: VALID_MSG_ID, content: 'Edited content' },
+    });
+    mockGetCacheStore.mockReturnValue({ get: mockCacheGet, set: mockCacheSet });
+    mockCacheGet.mockResolvedValue(null);
+    mockCacheSet.mockResolvedValue(undefined);
+    mockNormalizeConversationId.mockResolvedValue(VALID_CONV_ID);
+    mockResolveMentionedUsers.mockResolvedValue([]);
+
+    deps = makeDeps();
+    handler = new MessageHandler(deps);
+    socket = makeSocket();
+    callback = jest.fn();
+
+    deps.socketToUser.set('socket-1', USER_ID);
+    deps.connectedUsers.set(USER_ID, {
+      id: USER_ID, socketId: 'socket-1', isAnonymous: false,
+      language: 'fr', resolvedLanguages: ['fr'], userId: USER_ID, participantId: PARTICIPANT_ID,
+    });
+    mockGetConnectedUser.mockImplementation((id: string, map: Map<string, any>) => {
+      const u = map.get(id);
+      return u ? { user: u, realUserId: u.id } : null;
+    });
+
+    (deps.prisma.message.findFirst as jest.Mock<any>).mockResolvedValue(makeMessageRecord());
+    (deps.prisma.message.updateMany as jest.Mock<any>).mockResolvedValue({ count: 1 });
+    (deps.prisma.mention.findMany as jest.Mock<any>).mockResolvedValue([]);
+
+    // **Le point du lot** : une audience NON VIDE. Le double ignore le `where`,
+    // donc la loi du plancher ne trouve aucun `historyVisibleFrom` et rend
+    // `{kind:'room'}` — la branche qui n'adressait que la room du fil.
+    (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([
+      { id: PARTICIPANT_ID, userId: USER_ID, shareLinkId: null },
+      { id: PEER_PARTICIPANT, userId: PEER_USER, shareLinkId: null },
+      // Un participant SANS compte : sa room est `user:<Participant.id>`.
+      { id: GUEST_PARTICIPANT, userId: null, shareLinkId: null },
+    ]);
+  });
+
+  it('nomme la room personnelle d’un pair qui a quitté le fil pour la LISTE', async () => {
+    await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'Edited content' }, callback);
+
+    expect(callback).not.toHaveBeenCalledWith(expect.objectContaining({ success: false }));
+    expect(namedRooms()).toContain(ROOMS.user(PEER_USER));
+  });
+
+  it('nomme la room personnelle d’un participant SANS compte', async () => {
+    await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'Edited content' }, callback);
+
+    expect(namedRooms()).toContain(ROOMS.user(GUEST_PARTICIPANT));
+  });
+
+  it('nomme la room du fil AUSSI — l’élargissement ajoute, il ne remplace pas', async () => {
+    await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'Edited content' }, callback);
+
+    expect(namedRooms()).toContain(ROOMS.conversation(VALID_CONV_ID));
+  });
+
+  /**
+   * Socket.IO ne dédoublonne que PAR ÉMISSION : l'audience doit partir en UN
+   * appel, le tableau entier, sinon un pair présent dans deux rooms nommées
+   * reçoit l'édition deux fois.
+   */
+  it('part en UNE émission, le tableau entier', async () => {
+    await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'Edited content' }, callback);
+
+    const sent = (deps.io as unknown as { __sent: Array<{ args: any[] }> }).__sent
+      .filter((entry) => entry.args[0] === SERVER_EVENTS.MESSAGE_EDITED);
+    expect(sent).toHaveLength(1);
+  });
+});

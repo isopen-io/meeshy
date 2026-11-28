@@ -74,7 +74,7 @@ import { safeBroadcast } from '../serverEmit';
 import { emitMessageNewBestEffort } from '../messageNewEmission';
 import { emitMessageNewByLanguage } from '../messageNewByLanguage';
 import { readerSignedPlanBestEffort, readerSignedPlanForMessageIdBestEffort } from '../readerSignedDelivery';
-import { messageReadership, editedAudienceRooms, blockedReaderKeys, emitEditedToReaders } from '../editedAudience';
+import { messageReadership, editedAudienceFor, blockedReaderKeys, emitEditedToReaders } from '../editedAudience';
 import { buildMessageAckData, buildMessageFailureAck, messageRefusalEvent, stripClientMessageId, type MessageAckSource } from '../utils/message-ack-shaping.js';
 import { messageTypeFromMimeTypes } from '../../services/messaging/attachmentMessageType.js';
 import { admitLoadedMessageAttachments } from '../../services/messaging/attachmentSendAdmission';
@@ -972,7 +972,7 @@ export class MessageHandler {
         (error) => handlerLogger.error('reader-signed plan failed (socket edit) — no live per-reader delivery', { conversationId: message.conversationId, messageId: validated.messageId, error }),
       );
       if (editReaders.kind !== 'unknown') {
-        const editRooms = await editedAudienceRooms(this.prisma, message.conversationId, editReaders, (error) => handlerLogger.warn('edited audience unreadable — conversation room only', { messageId: validated.messageId, error }));
+        const editRooms = await editedAudienceFor(this.prisma, message.conversationId, editReaders, editPlan, (error) => handlerLogger.warn('edited audience unreadable — conversation room only', { messageId: validated.messageId, error }));
         safeBroadcast('message:edited', () => emitEditedToReaders({
           io: this.io,
           conversationId: message.conversationId,
@@ -988,8 +988,11 @@ export class MessageHandler {
 
       // Fan a conversation:updated preview refresh to participants sitting on
       // the conversation list (in user:<id> but not conversation:<id>) so an
-      // edit of the latest message updates their row — MESSAGE_EDITED alone
-      // only reaches the conversation room. Mirrors broadcastNewMessage.
+      // edit of the latest message updates their ROW — the row carries
+      // `lastMessage`, which MESSAGE_EDITED does not. Mirrors broadcastNewMessage.
+      // (#20824 — disait « MESSAGE_EDITED alone only reaches the conversation
+      // room » : TROISIÈME affirmation de cette famille. C'est la CHARGE qui
+      // justifie cet éventail, pas l'audience — raison qui ne périmera pas.)
       await emitConversationPreviewUpdate(
         this.prisma, this.io, message.conversationId, userId,
         (err) => handlerLogger.warn('conversation preview fanout (edit) failed', { error: err })

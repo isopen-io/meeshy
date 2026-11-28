@@ -53,8 +53,9 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 
-import { editedAudienceRooms } from '../editedAudience';
+import { editedAudienceRooms, editedAudienceFor } from '../editedAudience';
 import { LIVE_AUDIENCE_SCAN_CAP } from '../conversationAudienceRooms';
+import { PLAN_UNAVAILABLE } from '../planOutcome';
 import { liveParticipantTable, type LiveParticipantTableHooks } from '../../__tests__/helpers/live-audience-double';
 import { type MongoDocument } from '../../__tests__/helpers/mongo-where';
 
@@ -72,9 +73,20 @@ const participants = (): MongoDocument[] => [
   { id: 'p-banned', userId: 'u-banned', conversationId: CONV, isActive: true, bannedAt: BANNED_AT },
 ];
 
-const prismaOf = (rows: MongoDocument[], hooks?: LiveParticipantTableHooks) => ({
-  participant: liveParticipantTable(rows, hooks),
-});
+const LINK_ECHU = 'lnk-echu';
+const LINK_OUVERT = 'lnk-ouvert';
+
+const prismaOf = (
+  rows: MongoDocument[],
+  hooks?: LiveParticipantTableHooks,
+  links: ReadonlyArray<{ id: string; expiresAt: Date | null }> = [
+    { id: LINK_ECHU, expiresAt: new Date('2026-01-01T00:00:00.000Z') },
+    { id: LINK_OUVERT, expiresAt: null },
+  ],
+) => {
+  const findMany = jest.fn(async () => links);
+  return { participant: liveParticipantTable(rows, hooks), conversationShareLink: { findMany } };
+};
 
 const asList = (rooms: string | readonly string[]): string[] =>
   Array.isArray(rooms) ? [...rooms] : [rooms as string];
@@ -137,7 +149,18 @@ describe('editedAudienceRooms — `{kind:"readers"}` : les rooms que la LOI a d�
     expect(rooms).toEqual(expect.arrayContaining([ROOM, 'user:u-hote', 'user:p-guest']));
   });
 
-  it('ne nomme JAMAIS la room d’un lecteur sous plancher', async () => {
+  /**
+   * **Ce témoin ne peut PAS tomber sous une mutation de l'unité, et son
+   * doc-comment doit le dire** (constat de l'audit adversarial du lot).
+   * `'user:p-invite'` ne vient pas de `rooms` mais d'`excludedQueueKeys`, qui
+   * n'est JAMAIS une source de l'audience : aucune réécriture de
+   * `editedAudienceRooms` ne peut l'y faire entrer. C'est un PIÈGE ARMÉ — il
+   * tombera le jour où quelqu'un composera l'audience depuis l'ensemble des
+   * exclus — pas un discriminant de ce lot. Ce qui PROUVE l'exclusion du
+   * lecteur sous plancher est `broadcastMessageMutation.historyFloor.test.ts`,
+   * de bout en bout.
+   */
+  it('ne nomme JAMAIS la room d’un lecteur sous plancher (piège armé, pas un discriminant)', async () => {
     const prisma = prismaOf(participants());
 
     const rooms = asList(await editedAudienceRooms(prisma as never, CONV, readers));
@@ -167,5 +190,149 @@ describe('editedAudienceRooms — `{kind:"readers"}` : les rooms que la LOI a d�
     );
 
     expect(rooms.filter((room) => room === ROOM)).toHaveLength(1);
+  });
+});
+
+/**
+ * #20824, correction de l'audit adversarial — **la branche `{kind:'room'}` sert
+ * du CONTENU, donc elle passe par l'audience ADMISE.**
+ *
+ * `PARTICIPATION_VIVANTE` ne regarde pas l'échéance d'un lien de partage. La
+ * première rédaction du lot prenait cette audience-là et documentait la
+ * dérogation comme « bornée à cinq minutes, et seulement pour un invité » — une
+ * borne mesurée FAUSSE sur ses trois termes : un INSCRIT porte aussi un
+ * `shareLinkId` (`link-admission.ts`, `type: 'user'`), la porte JWT `dispose()`
+ * le minuteur que seule la porte anonyme arme, et le REST refuse la requête
+ * sans révoquer la ligne ni couper la socket.
+ *
+ * Servir le texte édité à ce lecteur, c'était donc le servir SANS BORNE, pour un
+ * message que `GET …/messages` lui refuse par cette exacte loi.
+ */
+describe('editedAudienceRooms — un lien ÉCHU ne reçoit pas le texte édité', () => {
+  const avecLiens = (): MongoDocument[] => [
+    { id: 'p-hote', userId: 'u-hote', conversationId: CONV, isActive: true, shareLinkId: null },
+    // L'INSCRIT entré par un lien ÉCHU — le cas que la borne fausse couvrait.
+    { id: 'p-inscrit', userId: 'u-inscrit', conversationId: CONV, isActive: true, shareLinkId: LINK_ECHU },
+    // Un invité SANS compte, même lien échu.
+    { id: 'p-invite-echu', userId: null, conversationId: CONV, isActive: true, shareLinkId: LINK_ECHU },
+    // Entré par un lien encore OUVERT : il reste servi.
+    { id: 'p-ouvert', userId: 'u-ouvert', conversationId: CONV, isActive: true, shareLinkId: LINK_OUVERT },
+  ];
+
+  it("n’adresse pas l’INSCRIT dont le lien d’entrée est échu", async () => {
+    const prisma = prismaOf(avecLiens());
+
+    const rooms = asList(await editedAudienceRooms(prisma as never, CONV, { kind: 'room' }));
+
+    expect(rooms).not.toContain('user:u-inscrit');
+  });
+
+  it("n’adresse pas l’invité dont le lien d’entrée est échu", async () => {
+    const prisma = prismaOf(avecLiens());
+
+    const rooms = asList(await editedAudienceRooms(prisma as never, CONV, { kind: 'room' }));
+
+    expect(rooms).not.toContain('user:p-invite-echu');
+  });
+
+  it("adresse l’hôte et le porteur d’un lien encore OUVERT", async () => {
+    const prisma = prismaOf(avecLiens());
+
+    const rooms = asList(await editedAudienceRooms(prisma as never, CONV, { kind: 'room' }));
+
+    expect(rooms).toEqual(expect.arrayContaining([ROOM, 'user:u-hote', 'user:u-ouvert']));
+  });
+
+  /**
+   * Le coût, qui est l'argument de ce choix : sans porteur de lien, la loi
+   * partagée rend ses participants tels quels **sans ouvrir de requête**.
+   */
+  it('ne lit AUCUN lien quand personne n’est entré par lien', async () => {
+    const prisma = prismaOf(participants());
+
+    await editedAudienceRooms(prisma as never, CONV, { kind: 'room' });
+
+    expect(prisma.conversationShareLink.findMany).not.toHaveBeenCalled();
+  });
+
+  it('une lecture des liens qui LÈVE écarte TOUT porteur de lien (fail-closed)', async () => {
+    const prisma = prismaOf(avecLiens());
+    prisma.conversationShareLink.findMany = jest.fn(async () => {
+      throw new Error('conversationShareLink.findMany down');
+    }) as never;
+
+    const rooms = asList(await editedAudienceRooms(prisma as never, CONV, { kind: 'room' }));
+
+    expect(rooms).toEqual(expect.arrayContaining([ROOM, 'user:u-hote']));
+    expect(rooms).not.toContain('user:u-inscrit');
+    expect(rooms).not.toContain('user:u-ouvert');
+  });
+});
+
+/**
+ * #20824, constat **C4** de l'audit adversarial — **l'audience ne se dérive que
+ * si elle SERT.**
+ *
+ * `rooms` ne gouverne que les branches de ROOM d'`emitEditedToReaders`. Un plan
+ * signé ⇒ remise par lecteur, `rooms` ignoré ; `PLAN_UNAVAILABLE` ⇒ rien ne
+ * part. La première rédaction dérivait l'audience aux trois sites dans tous les
+ * cas : l'audit a mesuré **deux `participant.findMany` au lieu d'un, pour zéro
+ * émission**, et sur `{kind:'room'}` un balayage borné à 50 001 lignes jeté à
+ * chaque édition d'un message à pièce protégée.
+ */
+describe('editedAudienceFor — ne lit l’audience que quand elle gouverne quelque chose', () => {
+  const plan = {
+    targets: [{ room: 'user:u-hote', key: 'u-hote', participantId: 'p-hote' }],
+    signFor: <P extends object>(payload: P) => payload,
+  };
+
+  it('ne lit RIEN quand un plan signé décide la remise', async () => {
+    const prisma = prismaOf(participants());
+
+    await editedAudienceFor(prisma as never, CONV, { kind: 'room' }, plan as never);
+
+    expect(prisma.participant.reads()).toBe(0);
+  });
+
+  it('ne lit RIEN quand le plan est INDISPONIBLE — rien ne part', async () => {
+    const prisma = prismaOf(participants());
+
+    await editedAudienceFor(prisma as never, CONV, { kind: 'room' }, PLAN_UNAVAILABLE);
+
+    expect(prisma.participant.reads()).toBe(0);
+  });
+
+  /**
+   * Constat **C6** : deux des trois appelants attendent cette unité HORS de leur
+   * `safeBroadcast`, dans le `try` dont le `catch` précède l'enfilage DURABLE.
+   * Une levée y emporterait l'aperçu, les non-lus et la file (#19977).
+   */
+  it('ne LÈVE jamais — même quand la dérivation de l’audience explose', async () => {
+    const onError = jest.fn();
+    const prisma = {
+      participant: {
+        findMany: () => {
+          throw new Error('audience derivation exploded');
+        },
+        reads: () => 0,
+        lastArgs: () => null,
+      },
+      conversationShareLink: { findMany: jest.fn(async () => []) },
+    };
+
+    const rooms = asList(
+      await editedAudienceFor(prisma as never, CONV, { kind: 'room' }, null, onError),
+    );
+
+    expect(rooms).toEqual([ROOM]);
+  });
+
+  it('dérive bien l’audience quand il n’y a PAS de plan — le cas des trois transports REST', async () => {
+    const prisma = prismaOf(participants());
+
+    const rooms = asList(await editedAudienceFor(prisma as never, CONV, { kind: 'room' }, null));
+
+    expect(prisma.participant.reads()).toBe(1);
+    expect(rooms).toEqual(expect.arrayContaining([ROOM, 'user:u-hote', 'user:u-list', 'user:p-guest']));
   });
 });

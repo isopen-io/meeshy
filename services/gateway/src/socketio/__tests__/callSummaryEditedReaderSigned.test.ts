@@ -30,7 +30,7 @@ import {
   makeAttachmentRow,
   CONVERSATION_ID,
 } from './helpers/message-new-parity-fixtures';
-import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { checkReaderFileToken, readSigningKeys } from '../../services/attachments/readerFileSignature';
 
 /** Une clé de l'arborescence datée — la seule forme que la signature réécrit. */
@@ -92,6 +92,35 @@ describe("message:edited (résumé d'appel) — la pièce qui se lit par lecteur
     (ioState.toEmit.mock.calls as any[])
       .filter((c) => c[0] === SERVER_EVENTS.MESSAGE_EDITED)
       .map((c) => c[1] as Record<string, unknown>);
+
+  /**
+   * Les rooms NOMMÉES par l'émission d'un événement donné.
+   *
+   * **Le double partage UN seul `toChain` entre tous les appels** (`to()` rend
+   * toujours le même objet), donc `ioState.to.mock.calls` ne dit pas QUEL
+   * événement est parti vers quelles rooms. Collecter les rooms sans corréler
+   * rendait le témoin INCAPABLE DE TOMBER : `emitConversationPreviewUpdate`
+   * nomme les MÊMES rooms personnelles quinze lignes plus loin, donc
+   * l'assertion passait même avec `message:edited` réduit à la room du fil.
+   * Mesuré — c'est la première rédaction de ce témoin, verte sous la mutation
+   * qu'elle prétendait attraper.
+   *
+   * La corrélation se fait donc par l'ORDRE D'INVOCATION que jest enregistre :
+   * chaque `emit` est apparié au `to()` qui le précède immédiatement, ce qui est
+   * exactement la forme `io.to(…).emit(…)` du site de production.
+   */
+  const roomsNamedFor = (event: string): string[] => {
+    const tos = (ioState.to.mock.calls as any[]).map((args, index) => ({
+      order: ioState.to.mock.invocationCallOrder[index] as number,
+      rooms: (Array.isArray(args[0]) ? args[0] : [args[0]]) as string[],
+    }));
+    return (ioState.toEmit.mock.calls as any[]).flatMap((args, index) => {
+      if (args[0] !== event) return [];
+      const order = ioState.toEmit.mock.invocationCallOrder[index] as number;
+      const before = tos.filter((entry) => entry.order < order);
+      return before.length > 0 ? before[before.length - 1].rooms : [];
+    });
+  };
 
   const attachmentUrlOf = (payload: Record<string, unknown> | undefined) =>
     (payload?.attachments as ReadonlyArray<Record<string, unknown>> | undefined)?.[0]?.fileUrl;
@@ -211,6 +240,34 @@ describe("message:edited (résumé d'appel) — la pièce qui se lit par lecteur
    * l'encodeur est en défaut — remontait AU-DESSUS de l'enfilage durable, et
    * la bulle « appel terminé » était perdue pour toujours pour tout absent.
    */
+  /**
+   * #20824, constat **C2** de l'audit adversarial — **ce transport n'avait AUCUN
+   * témoin de comportement sur son audience.**
+   *
+   * L'audit a repassé `rooms: ROOMS.conversation(conversationId)` à ce site et
+   * mesuré **206 suites / 3 238 témoins VERTS** : la part résumé-d'appel du
+   * correctif n'était tenue que par `tsc`. Les témoins de ce fichier portent
+   * tous sur le chemin PROTÉGÉ (vue unique ⇒ plan signé ⇒ remise par lecteur),
+   * donc aucun n'exerçait la branche de ROOM — celle d'un résumé ORDINAIRE,
+   * qui est le cas nominal d'une bulle « appel terminé ».
+   *
+   * Le témoin assert sur les rooms NOMMÉES, pas sur ce qui est « atteint » : un
+   * pair revenu sur la LISTE a quitté `conversation:<id>` et ne garde que sa
+   * room personnelle.
+   */
+  it("un résumé ORDINAIRE adresse les rooms personnelles, pas la seule room du fil (#20824)", async () => {
+    prisma.message.findUnique.mockResolvedValue({
+      isViewOnce: false, isBlurred: false, effectFlags: 0, ephemeralDuration: null, expiresAt: null,
+    });
+
+    await manager.broadcastMessageEdited(ordinaryCallSummary(), CONVERSATION_ID);
+
+    const named = roomsNamedFor(SERVER_EVENTS.MESSAGE_EDITED);
+    expect(named).toContain(ROOMS.user(A.userId));
+    expect(named).toContain(ROOMS.user(B.userId));
+    expect(named).toContain(ROOMS.conversation(CONVERSATION_ID));
+  });
+
   it("enfile quand même quand l'émission vivante LÈVE", async () => {
     const realEmit = ioState.toEmit.getMockImplementation();
     ioState.toEmit.mockImplementation((event: any, ...rest: any[]) => {
