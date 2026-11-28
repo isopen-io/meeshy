@@ -1713,7 +1713,34 @@ export class MeeshySocketIOManager {
       // `getUnreadCountsForUser` résout DÉJÀ les deux identités en interne
       // (`OR: [{ id: userId }, { userId }]`) — c'est la lecture de participants
       // au-dessus qui ne connaissait qu'une colonne.
-      const unreadCounts = await this.readStatusService.getUnreadCountsForUser(readerKey, conversationIds);
+      // La MESURE, pas la projection (#20825). Deux chemins de
+      // `getUnreadCountsForUser` fail-open vers des zéros : le `catch` d'une
+      // conversation, et l'absence de toute ligne de participation — anomalie
+      // ici, puisqu'on vient de les lire une requête plus haut. Servir ces
+      // zéros effacerait le pont de TOUTES les conversations du lecteur à
+      // CHAQUE reconnexion, l'incident exact que les cycles 62-63 ont fermé —
+      // et numériquement le pire des quatre émetteurs.
+      const measured = await this.readStatusService.measureUnreadCountsForUser(readerKey, conversationIds);
+      // Le verdict est PAR CONVERSATION, et il se consomme ici PAR
+      // CONVERSATION : les prouvées partent, les autres se taisent. Un verdict
+      // global aurait tu l'instantané ENTIER pour une seule tombée — or le
+      // COMPTEUR n'est pas borné (toutes les conversations du lecteur, 118
+      // mesurées en production le 2026-08-26) et cet instantané est le SEUL
+      // signal qui remet les pastilles d'aplomb : « une sur 118 ⇒ silence
+      // total » rend muet un réveil sur dix à un pour mille d'échec par
+      // requête, et ces échecs sont corrélés à la cause de la reconnexion.
+      if (measured.unproven.size > 0) {
+        logger.warn('unread snapshot partly unproven — those conversations stay silent', {
+          readerKey,
+          isAnonymous,
+          unproven: measured.unproven.size,
+          of: conversationIds.length,
+        });
+      }
+      const unreadCounts = new Map(
+        [...measured.counts].filter(([conversationId]) => !measured.unproven.has(conversationId))
+      );
+      if (unreadCounts.size === 0) return;
 
       // Le pont ✦ voyage sur CE même événement (G-123). Il manquait ici, et
       // l'omission n'était pas neutre : les deux clients recopient

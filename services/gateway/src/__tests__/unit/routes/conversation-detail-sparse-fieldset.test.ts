@@ -44,9 +44,15 @@ jest.mock('../../../routes/conversations/utils/access-control', () => ({
 }));
 
 const mockGetUnreadCount = jest.fn<any>().mockResolvedValue(7);
+/** #20825 — la route lit la MESURE : un zéro de repli n'a plus le droit de passer. */
+const mockMeasureUnreadCount = jest.fn<any>(async (...a: any[]) => ({
+  count: await mockGetUnreadCount(...a),
+  complete: true,
+}));
 jest.mock('../../../services/MessageReadStatusService', () => ({
   MessageReadStatusService: class {
     getUnreadCount(...a: any[]) { return mockGetUnreadCount(...a); }
+    measureUnreadCount(...a: any[]) { return mockMeasureUnreadCount(...a); }
   },
 }));
 

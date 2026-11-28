@@ -34,8 +34,15 @@ import {
 // Le calcul de non-lu, UNE fois (#7199) : `getUnreadCountsForParticipants` et
 // `getUnreadCountsForUser` en sont deux orchestrateurs autour du MÊME cœur —
 // voir le doc-comment du module.
-import { computeUnreadCounts, unreadFloorFor } from './unreadCountsCore';
-import { readUnreadCount } from './unreadCountOfParticipant';
+import { measureUnreadCounts, unreadFloorFor } from './unreadCountsCore';
+import { measureUnreadCount } from './unreadCountOfParticipant';
+import {
+  unreadCountsMeasured,
+  unreadCountsPartlyProven,
+  unreadCountsUnproven,
+  type MeasuredUnreadCount,
+  type MeasuredUnreadCounts,
+} from './unreadVerdict';
 import { withoutCaptureNotices } from './messaging/captureNoticeVisibility';
 import {
   freezeMessageStatus,
@@ -237,11 +244,24 @@ export class MessageReadStatusService {
    * Le non-lu d'UN participant dans UNE conversation — `readUnreadCount`
    * (`./unreadCountOfParticipant`), extrait de ce fichier hors budget (#9630).
    */
+  async measureUnreadCount(
+    participantIdOrUserId: string,
+    conversationId: string
+  ): Promise<MeasuredUnreadCount> {
+    return measureUnreadCount(this.prisma, participantIdOrUserId, conversationId);
+  }
+
+  /**
+   * La PROJECTION d'affichage — le nombre seul (#20825). Les lectures REST qui
+   * rendent un entier n'ont rien à dire d'une ignorance ; un émetteur de
+   * `conversation:unread-updated` en a tout à dire, et appelle
+   * `measureUnreadCount`.
+   */
   async getUnreadCount(
     participantIdOrUserId: string,
     conversationId: string
   ): Promise<number> {
-    return readUnreadCount(this.prisma, participantIdOrUserId, conversationId);
+    return (await this.measureUnreadCount(participantIdOrUserId, conversationId)).count;
   }
 
   /**
@@ -267,11 +287,11 @@ export class MessageReadStatusService {
    * Returns a Map<participantId, unreadCount>. Accepts pre-resolved participant rows
    * (id + userId + joinedAt) to avoid redundant participant lookups.
    */
-  async getUnreadCountsForParticipants(
+  async measureUnreadCountsForParticipants(
     participants: ReadonlyArray<{ id: string; userId?: string | null; joinedAt: Date | null }>,
     conversationId: string
-  ): Promise<Map<string, number>> {
-    if (participants.length === 0) return new Map();
+  ): Promise<MeasuredUnreadCounts> {
+    if (participants.length === 0) return unreadCountsMeasured(new Map());
 
     try {
       const participantIds = participants.map((p) => p.id);
@@ -305,11 +325,23 @@ export class MessageReadStatusService {
         )
       );
 
-      return await computeUnreadCounts(this.prisma, conversationId, floors);
+      return await measureUnreadCounts(this.prisma, conversationId, floors);
     } catch (error) {
       logger.error("[MessageReadStatus] Error batch-computing unread counts", error);
-      return new Map(participants.map((p) => [p.id, 0]));
+      return unreadCountsUnproven(new Map(participants.map((p) => [p.id, 0])));
     }
+  }
+
+  /**
+   * La PROJECTION d'affichage de `measureUnreadCountsForParticipants` (#20825).
+   * Une ligne, au site unique — et jamais pour un émetteur de
+   * `conversation:unread-updated`.
+   */
+  async getUnreadCountsForParticipants(
+    participants: ReadonlyArray<{ id: string; userId?: string | null; joinedAt: Date | null }>,
+    conversationId: string
+  ): Promise<Map<string, number>> {
+    return new Map((await this.measureUnreadCountsForParticipants(participants, conversationId)).counts);
   }
 
   /**
@@ -332,11 +364,11 @@ export class MessageReadStatusService {
    *
    * Returns 0 for any conversation in which the participant cannot be resolved.
    */
-  async getUnreadCountsForUser(
+  async measureUnreadCountsForUser(
     userId: string,
     conversationIds: string[]
-  ): Promise<Map<string, number>> {
-    if (conversationIds.length === 0) return new Map();
+  ): Promise<MeasuredUnreadCounts> {
+    if (conversationIds.length === 0) return unreadCountsMeasured(new Map());
     try {
       const unreadCounts = new Map<string, number>();
       conversationIds.forEach((id) => unreadCounts.set(id, 0));
@@ -351,7 +383,14 @@ export class MessageReadStatusService {
         select: { id: true, userId: true, conversationId: true, joinedAt: true },
       });
 
-      if (participants.length === 0) return unreadCounts;
+      // AUCUNE ligne de participation pour ce lecteur sur AUCUNE des
+      // conversations demandées. Le repli d'affichage reste une carte de zéros ;
+      // mais pour l'instantané de RECONNEXION, qui vient de lire ces mêmes
+      // participations une requête plus haut, c'est une ANOMALIE — et servir
+      // ses zéros effacerait les ponts de TOUTES ses conversations d'un coup,
+      // l'incident exact que les cycles 62-63 ont été écrits pour fermer
+      // (#20825).
+      if (participants.length === 0) return unreadCountsUnproven(unreadCounts);
 
       // 2. Batch cursor lookup for all resolved participants, alongside the
       // personal hiding of each conversation — neither depends on the other, and
@@ -393,7 +432,20 @@ export class MessageReadStatusService {
       }
 
       // 4. Une conversation = un appel au calcul partagé, tous en parallèle.
-      await Promise.all(
+      //
+      // Le verdict est CONJONCTIF : une seule conversation non prouvée rend
+      // l'instantané entier non prouvé. C'est volontairement grossier — le
+      // grain fin serait un verdict par conversation, et aucun des quatre
+      // émetteurs n'en a besoin pour se taire (#20825). Affiner reste possible
+      // sans toucher aux appelants : `complete` est un champ, pas une position.
+      //
+      // Le verdict est PAR CONVERSATION, pas global (#20825, audit
+      // adversarial) : cette lecture sert l'instantané de reconnexion, qui
+      // porte TOUTES les conversations du lecteur sans borne — 118 mesurées en
+      // production. Un verdict global aurait tu les 117 prouvées pour une
+      // tombée, au moment exact (déploiement, élection de réplica) où le taux
+      // d'échec monte ET où tout le monde se reconnecte.
+      const verdicts = await Promise.all(
         Array.from(byConversation.entries()).map(async ([conversationId, group]) => {
           const floors = group.map((p) =>
             unreadFloorFor(
@@ -402,18 +454,49 @@ export class MessageReadStatusService {
               hidingByConversation.get(p.conversationId) ?? NO_PERSONAL_HIDING
             )
           );
-          const counts = await computeUnreadCounts(this.prisma, conversationId, floors);
+          const measured = await measureUnreadCounts(this.prisma, conversationId, floors);
           for (const p of group) {
-            unreadCounts.set(conversationId, counts.get(p.id) ?? 0);
+            unreadCounts.set(conversationId, measured.counts.get(p.id) ?? 0);
           }
+          return { conversationId, complete: measured.complete };
         })
       );
 
-      return unreadCounts;
+      // Une conversation DEMANDÉE dont aucune ligne de participation n'a été
+      // résolue n'a contribué AUCUN verdict : la carte porte le zéro que le
+      // pré-remplissage y a mis, et rien ne l'a compté. Sans cette ligne, le
+      // verdict CERTIFIAIT ces zéros — et dans l'instantané un zéro certifié
+      // vaut `bridge: null`, donc l'effacement du pont d'une conversation
+      // jamais comptée. C'est la classe de mensonge exacte que ce lot ferme,
+      // blanchie par le lot lui-même (constat de l'audit adversarial).
+      const unproven = new Set<string>(
+        verdicts.filter((verdict) => !verdict.complete).map((verdict) => verdict.conversationId)
+      );
+      for (const conversationId of conversationIds) {
+        if (!byConversation.has(conversationId)) unproven.add(conversationId);
+      }
+
+      return unreadCountsPartlyProven(unreadCounts, unproven);
     } catch (error) {
       logger.error("[MessageReadStatus] Error getting unread counts for user", error);
-      return new Map();
+      // La carte VIDE était déjà un silence pour l'instantané de reconnexion
+      // (sa boucle n'itère sur rien) — mais c'en était un par accident, et la
+      // liste REST, elle, lisait cette carte vide comme « zéro partout ». Le
+      // verdict le dit maintenant (#20825).
+      return unreadCountsUnproven(new Map());
     }
+  }
+
+  /**
+   * La PROJECTION d'affichage de `measureUnreadCountsForUser` (#20825).
+   * Une ligne, au site unique — et jamais pour un émetteur de
+   * `conversation:unread-updated`.
+   */
+  async getUnreadCountsForUser(
+    userId: string,
+    conversationIds: string[]
+  ): Promise<Map<string, number>> {
+    return new Map((await this.measureUnreadCountsForUser(userId, conversationIds)).counts);
   }
 
   /**
