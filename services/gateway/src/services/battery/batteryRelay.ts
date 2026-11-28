@@ -475,13 +475,14 @@ export async function forgetBatteryOf(deps: BatteryRelayDeps, emitterId: string)
  */
 export async function reconcileBatteryOfAccount(deps: BatteryRelayDeps, userId: string): Promise<void> {
   const own = await readBatteryRecord(deps.cache, userId);
-  if (own && own.servedTo.length > 0) {
-    const audience = await audienceOf(deps, userId);
-    const departed = own.servedTo.filter((id) => !audience.has(id));
-    departed.forEach((readerId) => emitCleared(deps, readerId, userId));
-    await retract(deps, departed.map((readerId) => ({ emitterId: userId, readerId })));
-    if (departed.length > 0) await adjustServed(deps, userId, { remove: departed });
-  }
+  const audience = await audienceOf(deps, userId);
+  const departed = (own?.servedTo ?? []).filter((id) => !audience.has(id));
+  departed.forEach((readerId) => emitCleared(deps, readerId, userId));
+  if (departed.length > 0) await adjustServed(deps, userId, { remove: departed });
+  // #20805 — une notification poussée pendant un épisode déjà clos n'est plus au registre : le
+  // retrait (une suppression en base, qui ne trahit rien) porte sur tout candidat qui ne voit plus.
+  const candidates = await batteryCandidatesOf(deps.prisma, userId);
+  await retract(deps, [...new Set([...departed, ...candidates.filter((id) => !audience.has(id))])].map((readerId) => ({ emitterId: userId, readerId })));
   const [linked, team] = await Promise.all([
     comptesAuMoins(deps.prisma, userId, 'CLOSE', { limit: BATTERY_AUDIENCE_LIMIT }),
     teamAccountIds(deps.prisma),

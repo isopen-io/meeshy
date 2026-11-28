@@ -2388,3 +2388,22 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   n'est pas jugée, comme avant.
 - Doubles de test : neuf suites rendaient des comptes sans `isActive`, que la loi lit désormais comme inutilisables ;
   complétés, la loi n'a pas bougé.
+- Fusion : PR #20819 fusionnée dans `dev` (b896cfd94), `ci.yml` 46150419327 verte ; #20804 fermée.
+
+## 2026-11-28 — réveil de 17 h 13 : l'écoute et la batterie d'un compte parti s'effacent chez ceux qui les voyaient (#20805)
+
+- Reprise : aucune PR de la routine ouverte ; aucune branche vivante sur `services/nowPlaying` ni la batterie.
+- Lot : #20805, passerelle. Après l'écriture qui rend un compte inutilisable, la loi de paire refuse tout lecteur : une
+  audience recalculée APRÈS était vide, et l'écoute restait affichée 15 minutes chez le Sang et le Proche.
+  `services/relations/accountExitLive.ts` capture l'audience de l'écoute AVANT l'écriture (`prepareAccountExit`,
+  `withAccountExit`), puis efface : `now-playing:cleared` vers les seuls lecteurs capturés, `reconcileBatteryOfAccount`
+  (registre `servedTo`) et, pour un départ définitif, l'épisode de batterie oublié. Branché sur les quatre écrivains qui
+  rendent un compte inutilisable : désactivation et suppression par l'équipe (ban compris, via `updateStatus`), route
+  `purge`, fin de grâce. Le câblage admin sort de `routes/admin/users.ts` vers `user-departure-deps.ts` (budget de taille).
+- Audit adversarial : non bloquant, trois corrections faites dans le lot — l'audience se capture même sans écoute en cours
+  (une publication tombant entre la capture et l'écriture restait affichée) ; le retrait des notifications de batterie
+  porte sur tout candidat qui ne voit plus (un épisode clos vide le registre) ; à la fin de grâce, l'effacement suit la
+  révocation des sessions (une socket ouverte rangeait de nouveau un relevé). Suivis ouverts : #20832 (injoignabilité,
+  inactivité, appel et chute à la suppression par la personne), #20833 (la collecte refuse un compte inutilisable),
+  #20834 (registre « servie à » pour l'écoute).
+- Prochain lot : #20832, puis #20833.
