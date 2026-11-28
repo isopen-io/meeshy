@@ -8,7 +8,7 @@ import type { AdminDeps } from '@/lib/api/admin';
 import type { KpiPeriod } from '@/lib/api/admin-analytics';
 import { RETENTION_HORIZONS, gameBaselineKey, loadGameBaseline, sparksPerEarner, type GameBaseline } from '@/lib/api/admin-analytics-game';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
-import { GAME_BASELINE_COHORT_WEEKS } from '@meeshy/shared/types/game-baseline';
+import { GAME_BASELINE_COHORT_WEEKS, GAME_BASELINE_MIN_CELL_ACCOUNTS } from '@meeshy/shared/types/game-baseline';
 
 import { Metric, StaleDataNotice, StatsBlock, StatsSection, useStatsQuery, type Block } from './admin-analytics-parts';
 
@@ -29,12 +29,13 @@ function RetentionTable({ language, texts, data }: { readonly language: AdminLan
     gameStatsText(texts, 'admin.analytics.game.retention.column.accounts'),
     ...RETENTION_HORIZONS.map((horizon) => gameStatsText(texts, `admin.analytics.game.retention.column.${horizon}`)),
   ];
+  const suppressed = gameStatsText(texts, 'admin.analytics.game.retention.suppressed', { min: formatCount(GAME_BASELINE_MIN_CELL_ACCOUNTS, language) });
   const rows = [...data.retention]
     .sort((a, b) => b.weekStart.localeCompare(a.weekStart))
     .map((cohort) => [
       dayLabel(cohort.weekStart, language),
       formatCount(cohort.accounts, language),
-      ...RETENTION_HORIZONS.map((horizon) => formatPercent(cohort[horizon].rate, 'hundred', language)),
+      ...RETENTION_HORIZONS.map((horizon) => (cohort[horizon].suppressed ? suppressed : formatPercent(cohort[horizon].rate, 'hundred', language))),
     ]);
   return (
     <div data-admin-game-retention-table>
@@ -93,7 +94,7 @@ function GameBody({ language, texts, block }: { readonly language: AdminLanguage
       </StatsSection>
       {data === undefined ? null : (
         <>
-          <StatsSection id="game-retention" title={gameStatsText(texts, 'admin.analytics.game.retention.title')} note={gameStatsText(texts, 'admin.analytics.game.retention.hint')} noteQuestion={question}>
+          <StatsSection id="game-retention" title={gameStatsText(texts, 'admin.analytics.game.retention.title')} note={gameStatsText(texts, 'admin.analytics.game.retention.hint', { min: formatCount(GAME_BASELINE_MIN_CELL_ACCOUNTS, language) })} noteQuestion={question}>
             <RetentionTable language={language} texts={texts} data={data} />
           </StatsSection>
           <StatsSection id="game-daily" title={gameStatsText(texts, 'admin.analytics.game.daily.title')} note={gameStatsText(texts, 'admin.analytics.game.daily.hint')} noteQuestion={question}>

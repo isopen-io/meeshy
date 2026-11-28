@@ -23,7 +23,7 @@ import { comptesAuMoins } from '../friendship';
 import { pairAccessAmong, type PairAccessDb, type PairAccessSubject } from '../relations/pairAccess';
 import { bloodBundleAcceptedOf, relationPairConsentFor, type PairStoredConsent, type StoredConsentFeature } from '../relations/relationConsent';
 import { relationBloodLocked } from '@meeshy/shared/utils/relation-emitter-consent';
-import { teamPeerCandidates } from '../relations/teamPeers';
+import { teamAccountIds, teamPeerCandidates } from '../relations/teamPeers';
 import { isUsableAccount, ACCOUNT_STATE_SELECT } from '../relations/usableAccount';
 
 export type BatteryDb = PairAccessDb & Pick<PrismaClient, 'relationFeatureSetting'>;
@@ -154,4 +154,35 @@ export async function batteryCandidatesOf(prisma: BatteryDb, subjectId: string):
     teamPeerCandidates(prisma, subjectId),
   ]);
   return [...new Set([...linked.map((link) => link.id), ...team])].filter((id) => id !== subjectId);
+}
+
+/**
+ * Les émetteurs qui ont pu SERVIR `readerId` : ses Proches et ses Sangs, et tout compte qui porte un
+ * rôle de l'équipe — même quand `readerId` n'en est plus un, ou que son compte est parti : c'est
+ * justement ce qu'il a perdu qui retire ses collègues de `batteryCandidatesOf` (#20840). Le volet
+ * lecteur d'un `reconcile*OfAccount` part de cet ensemble, jamais des seuls candidats.
+ */
+export async function formerEmittersOf(prisma: BatteryDb, readerId: string): Promise<readonly string[]> {
+  const [linked, team] = await Promise.all([
+    comptesAuMoins(prisma, readerId, 'CLOSE', { limit: BATTERY_AUDIENCE_LIMIT }),
+    teamAccountIds(prisma),
+  ]);
+  return [...new Set([...linked.map((link) => link.id), ...team])].filter((id) => id !== readerId);
+}
+
+/**
+ * Le volet lecteur d'une réconciliation, un émetteur après l'autre : un émetteur dont le verrou reste
+ * pris (ou dont l'écriture lève) n'interrompt pas les suivants. La PREMIÈRE erreur est relevée à la
+ * fin, pour que l'appelant sache que tout n'est pas soldé (#20840, audit).
+ */
+export async function settleEach<T>(items: readonly T[], run: (item: T) => Promise<void>): Promise<void> {
+  const failures: unknown[] = [];
+  for (const item of items) {
+    try {
+      await run(item);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
 }

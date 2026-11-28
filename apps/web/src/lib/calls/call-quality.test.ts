@@ -74,6 +74,18 @@ describe('la qualité d’un lien, lue dans getStats (#8047)', () => {
     expect(read.codec).toBe('VP8');
   });
 
+  test('le codec est le segment qui suit le premier « / », sinon aucun, comme iOS et Android (#20829)', () => {
+    const codecOf = (mimeType: string): string | null => readStats(report([{ type: 'inbound-rtp', kind: 'audio', codecId: 'c' }, { type: 'codec', id: 'c', mimeType }]), 0).codec;
+    expect(codecOf('audio/opus')).toBe('opus');
+    expect(codecOf('video/VP8')).toBe('VP8');
+    expect(codecOf('opus')).toBeNull();
+    expect(codecOf('audio/')).toBeNull();
+    expect(codecOf('audio//x')).toBeNull();
+    expect(codecOf('video/VP8/extra')).toBe('VP8');
+    expect(codecOf('')).toBeNull();
+    expect(codecOf('/opus')).toBe('opus');
+  });
+
   test('la perte et les débits sont des TAUX sur l’intervalle, jamais le cumul de l’appel', () => {
     const before = readStats(stats({ lost: 0, received: 1000, audioBytes: 40_000, videoBytes: 500_000 }), 0);
     const after = readStats(stats({ lost: 100, received: 1900, audioBytes: 44_000, videoBytes: 625_000 }), 2_000);
