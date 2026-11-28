@@ -64,3 +64,28 @@ Les commentaires posés en réparant ces doubles ont fait rougir le cliquet de
 TAILLE sur deux fichiers. **Un lot qui n'ajoute « que des commentaires » peut
 casser un cliquet de lignes** : le budget ne distingue pas ce qui documente de
 ce qui exécute, et c'est volontaire.
+
+### Et « pas mienne » ne veut pas dire « celle de `dev` »
+
+Le 2026-11-28, en fusionnant 239 commits de `dev`, `tsc` a rendu UNE erreur :
+`call-control-gate.ts` — `retryAfter` absent du type `CallControlAck`. Mon
+test d'élimination (revenir à la version `dev` de mes DEUX fichiers de
+production, relancer) a montré que l'erreur SURVIVAIT. J'en ai conclu, et
+écrit, que « `dev` est rouge sur TypeScript ».
+
+**Faux.** `packages/shared/types/call-controls.ts` DÉCLARE bien `retryAfter?:
+number` — mais la passerelle résout ce type depuis `packages/shared/dist`, que
+j'avais construit avant de tirer les 239 commits qui l'ajoutaient. Un
+`bun run build` sur `shared` a ramené `tsc` à 0.
+
+> Un test d'élimination à deux branches — « mienne » ou « celle de `dev` » —
+> ne peut pas voir la troisième : **l'ARTEFACT LOCAL, indépendant des deux.**
+> C'est exactement le motif « un verdict à trois états lu comme s'il en avait
+> deux » que ce même lot venait de diagnostiquer dans un cliquet, et le
+> `CLAUDE.md` racine décrit cette signature `TS2353` nommément, avec sa
+> commande de réparation.
+
+Connaître la règle n'a pas suffi : seule la TROISIÈME vérification a tranché.
+Devant un rouge que « revenir en arrière » ne fait pas disparaître, la question
+n'est donc pas « de qui est-il ? » mais **« qu'est-ce qui, dans cet arbre,
+n'est pas du code ? »** — `dist`, client Prisma généré, cache de build.

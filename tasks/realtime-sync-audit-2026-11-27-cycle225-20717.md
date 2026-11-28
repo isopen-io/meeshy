@@ -213,12 +213,23 @@ la loi écrit `userRow?.blockedUserIds ?? []`.
 
 19 témoins neufs ; `tsc --noEmit` passerelle : 0.
 
-**Suite COMPLÈTE de la passerelle, sur l'arbre FUSIONNÉ avec `dev`** (chiffre
-qui fait foi) : **3058/3064 suites, 45 572 témoins verts**. Avant la fusion :
-3054/3060, 45 546.
+**Suite COMPLÈTE de la passerelle, sur l'arbre FUSIONNÉ avec `dev`** (le chiffre
+qui fait foi est celui de la DERNIÈRE fusion, pas le premier mesuré) :
 
-**Et la fusion était le moment du risque, pas une formalité** : `dev` a apporté
-quatre suites de passerelle NEUVES (budget de rattachement de communauté,
+| arbre | suites | témoins |
+|---|---|---|
+| avant toute fusion | 3054/3060 | 45 546 |
+| fusion de `467263ce2` (4 commits) | 3058/3064 | 45 572 |
+| fusion de `c3264c8cc` (**239 commits**) | **3084/3090** | **45 915** |
+
+**CI : run complet VERT sur `b07eb561c` — 26 jobs, 0 échec, `conclusion:
+success`**, les trois shards de la passerelle compris, plus `Tests · shared`,
+`Tests · web`, `Tests · agent`, `Prisma`, les cinq du traducteur et les quatre
+tranches Playwright.
+
+**Et la fusion était le moment du risque, pas une formalité — deux fois** :
+`dev` a apporté quatre suites de passerelle NEUVES à la première fusion, puis
+**vingt-six** à la seconde. Aucune n'a rougi. Le premier passage (budget de rattachement de communauté,
 position d'un Sang, relations) plus trois helpers partagés. Une seule d'entre
 elles touchant un chemin gardé par `canUserConsumePost` sans délégué `user`
 aurait rougi — fermée sur l'échec, comme les trente du lot. **Aucune ne l'a
