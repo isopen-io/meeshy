@@ -923,14 +923,11 @@ export class MessageHandler {
       );
       const editBlocked = blockedReaderKeys(editReaders);
 
-      // `mention:created` aux ENTRANTS, dans leur salon PERSONNEL : quelqu'un
-      // que l'édition vient de nommer n'est pas forcément dans
-      // ROOMS.conversation(id). #20824 — cette note disait « et `message:edited`
-      // ne fan que là » : l'audience étroite y était énoncée comme acquise, et
-      // c'était le défaut (`editedAudienceRooms`). L'éventail reste dû pour son
-      // propre motif — les mentionnés sont seuls à devoir cet événement. Parité avec
-      // le chemin d'envoi (`broadcastNewMessage`), à ceci près qu'ici les
-      // `User.id` sont déjà résolus — inutile de repasser par les usernames.
+      // `mention:created` aux ENTRANTS, dans leur salon PERSONNEL : quelqu'un que
+      // l'édition vient de nommer n'est pas forcément dans ROOMS.conversation(id).
+      // (#20824 — cette note ajoutait « et `message:edited` ne fan que là » : une
+      // audience étroite énoncée comme acquise, c'était le défaut. L'éventail reste
+      // dû pour son motif.) Parité avec `broadcastNewMessage`, `User.id` déjà résolus.
       emitMentionCreated({
         readership: editReaders,
         io: this.io,
@@ -975,9 +972,6 @@ export class MessageHandler {
         (error) => handlerLogger.error('reader-signed plan failed (socket edit) — no live per-reader delivery', { conversationId: message.conversationId, messageId: validated.messageId, error }),
       );
       if (editReaders.kind !== 'unknown') {
-        // #20824 — l'audience, et non la seule room du fil : le commentaire de
-        // `mention:created` vingt lignes plus haut énonçait « `message:edited`
-        // ne fan que là » comme un FAIT acquis, et c'était le défaut.
         const editRooms = await editedAudienceRooms(this.prisma, message.conversationId, editReaders, (error) => handlerLogger.warn('edited audience unreadable — conversation room only', { messageId: validated.messageId, error }));
         safeBroadcast('message:edited', () => emitEditedToReaders({
           io: this.io,
