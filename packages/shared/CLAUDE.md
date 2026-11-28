@@ -167,15 +167,45 @@ l'interdit sans mesure de parc ; l'inventaire demande que la liste soit connue.
 
 **Deux pièges, tous deux payés en écrivant la garde :**
 
-- **Le relevé partagé `eventsNamedByClients` est AVEUGLE aux noms sans
-  deux-points.** Sa regex de littéral exige la forme `entity:action`, et trois
-  noms déclarés ne la suivent pas : `authenticate`, `heartbeat`, et `error` côté
-  `SERVER_EVENTS` — donc l'orphan gate ne voit pas ce dernier non plus. Au
-  premier jet, la garde a inventorié `heartbeat` comme un canal sans émetteur :
-  **il en a DEUX** (iOS `safeEmit("heartbeat", …)` à 30 s, Android
+- **Le relevé partagé `eventsNamedByClients` était AVEUGLE aux noms sans
+  deux-points** — fermé depuis le 2026-11-28 (#20808). Sa regex de littéral
+  exigeait la forme `entity:action`, et **QUATRE** noms déclarés ne la suivent
+  pas : `authenticate` et `heartbeat` côté `CLIENT_EVENTS`, `error` et
+  `authenticated` côté `SERVER_EVENTS` (ce dernier par `session-event-names.ts`,
+  une des cartes de domaine que `SERVER_EVENTS` répand). #20791 n'en nommait que
+  TROIS, et c'est la leçon 261 appliquée à l'inventaire d'un angle mort : sa
+  seconde affirmation — « ce sont LES noms » — n'avait pas été vérifiée.
+  Au premier jet, la garde a inventorié `heartbeat` comme un canal sans
+  émetteur : **il en a DEUX** (iOS `safeEmit("heartbeat", …)` à 30 s, Android
   `socket.emit(EVENT_HEARTBEAT, …)` avec son écoute de l'ack). Un inventaire
   porte une AFFIRMATION, et celle-là aurait été fausse pour la forme d'une regex.
-  D'où un second relevé, étroit et littéral, borné aux noms sans deux-points.
+- **Un nom sans deux-points se cite en POSITION, jamais par la présence du mot**
+  (#20808). Le premier remède de #20791 balayait la SOUS-CHAÎNE (« ce nom
+  apparaît-il entre guillemets sous une racine cliente ? ») : il troquait un faux
+  NÉGATIF contre un faux POSITIF, et c'est le pire des deux dans un cliquet — vert
+  pour la mauvaise raison. Les quatre noms sont des mots ORDINAIRES que le
+  vocabulaire produit emploie déjà ailleurs : `glyph: 'heartbeat'` (icône d'admin
+  web), `StickerAnimation.HEARTBEAT("heartbeat")` (autocollants Android),
+  `tone: 'error'`, `response["error"]` (clé de dictionnaire iOS),
+  `session.status === 'authenticated'`, une colonne SQLite `"authenticated"`.
+  **Les deux émetteurs réels du battement pouvaient disparaître sans qu'aucune
+  garde bronche.** Le relevé vit donc dans le helper PARTAGÉ — les TROIS gardes
+  avaient le même angle mort — et ne crédite que deux formes mesurées : l'argument
+  d'un verbe de socket (`safeEmit("heartbeat", …)`, le verbe étant l'identifiant
+  entier ou son suffixe camelCase, jamais une sous-chaîne, sans quoi
+  `section('monitoring', …)` compterait) et la valeur d'une constante de nom
+  d'événement (`private const val EVENT_ERROR = "error"`).
+
+  > **Le deux-points n'est pas une convention de forme : c'est ce qui rend un
+  > littéral AUTO-IDENTIFIANT comme nom d'événement.**
+
+  La fausse ABSENCE que l'angle mort produisait était déjà VIVANTE chez le
+  voisin : `socket-event-platform-parity-gate` inventoriait `error` comme absent
+  d'Android — « surfaces que le WEB SEUL porte aujourd'hui » — quand
+  `SocketManager.kt:265` y branche `socket.on(EVENT_ERROR)`. Les deux chemins du
+  relevé manquaient le même site pour deux raisons : la constante est LOCALE au
+  fichier Kotlin, donc hors de la carte `SocketEventNames`, et sa valeur n'a pas
+  de deux-points.
 - **Et le doc-comment de la passerelle affirmait, lui, qu'« Android n'a jamais
   émis de heartbeat applicatif » et que le canal « ne subsiste que pour iOS ».**
   Les deux sont mesurés faux, et c'est en les confrontant au relevé qu'on l'a su.
