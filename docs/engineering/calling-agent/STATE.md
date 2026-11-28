@@ -3051,3 +3051,31 @@ socket jusqu'au client.
 0. Si la PR de #20797 n'est pas fusionnée : lire les runs `ci.yml`, `ios.yml` et `android.yml` lancés en `workflow_dispatch` sur sa tête. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer #20797.
 1. **#20257** (causes de limitation iOS), **#20280** (codec émis quand rien n'est reçu), **#20788**, **#20335** (iOS, à coordonner avec la routine iOS).
 2. #13775, #20288, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 89 — 2026-11-28
+
+- **Base** : `origin/dev` @ `8d4c79d8a`. La PR #20831 du cycle 88 (#20280, #20257) est encore ouverte. Sur sa tête `f68aff809`, `ci.yml` et `android.yml` sont verts et le build iOS est vert. Les tranches de tests iOS attendaient encore des Mac.
+- **Branche** : `claude/determined-volta-l6lpqr`.
+- **Objectif** : **#20288**. Sur Android, le chrono d'un film de montage pendant l'appel ne saute plus quand l'heure murale change.
+- **Livré** (Android seulement) :
+  - L'ancre `recordingStartedAtMillis` et le chrono lisent la même horloge monotone, `CallClock.elapsedMs`, par `callCaptureClock(clock)`.
+  - La durée est une loi pure, `CallCaptureMachine.recordingElapsedMillis`, bornée à ≥ 0, et `null` hors film. Le composable `CallCaptureRecordingStop` la reçoit en paramètre et ne lit plus `System.currentTimeMillis()`.
+  - Les noms de fichiers en galerie (`stamp`) restent à l'heure murale. Rien de persisté ni d'envoyé ne change de sens.
+- **Tests** :
+  - Rouge : `0fa63212f`, une erreur de compilation (`recordingElapsedMillis` non résolu).
+  - Vert : `62b713553`. `CallCaptureMachineTest` passe 12 tests sur 12 avec `jvm-check -PjvmCheckModelOnly`.
+  - Le témoin `CallCaptureControllerTest` (heure murale −1 h, monotone +3 s, durée attendue 3 000 ms) n'est prouvé que par `android.yml`.
+- **QA** (indépendante) : **favorable avec réserves**.
+  - Mutations :
+    - M1, retirer `coerceAtLeast` : tuée, mesurée.
+    - M2, rendre 0 hors film : tuée, mesurée.
+    - M3 et M4, revenir à l'heure murale dans le contrôleur : tuées par raisonnement.
+    - M5, revenir à l'heure murale dans le composable : **survit**.
+  - Réserves ouvertes : **#20844** (témoin du câblage et `rememberUpdatedState`) et **#20843** (iOS garde le même défaut, dans `CallModeCarousel.swift`, à coordonner avec la routine iOS).
+- **Limites** : rien n'a été vérifié sur appareil. `:feature:calls` ne compile pas localement, il n'est prouvé que par `android.yml`.
+
+### Cycle suivant : par où reprendre
+
+0. Si #20831 ou la PR de #20288 ne sont pas fusionnées : lire leurs runs en `workflow_dispatch`, fusionner `dev` dans la branche (sur `STATE.md`, garder les sections 88 et 89), puis fusionner la PR.
+1. **#20829** (mime mal formé, trois miroirs), **#20830** (témoin `other` sur Android), **#20844**, **#20788**.
+2. #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
