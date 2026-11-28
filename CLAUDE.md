@@ -308,19 +308,32 @@ préparé » :
 > ne reproduit pas est un rouge d'arbre jusqu'à preuve du contraire.
 
 **Et la quatrième ligne n'est pas un ARTEFACT : c'est un BINAIRE SYSTÈME absent**
-(mesuré le 2026-11-28). **Trois suites** rendent **4 rouges** dans un conteneur
-de session, sur un arbre PARFAITEMENT à jour de `dev` et préparé selon les trois
+(mesuré le 2026-11-28). **SIX suites** rendent **17 rouges** dans un conteneur de
+session, sur un arbre PARFAITEMENT à jour de `dev` et préparé selon les trois
 commandes ci-dessus :
 
-| suite | ce qui tombe |
-|---|---|
-| `services/gateway/src/__tests__/unit/services/UploadProcessor.heif-conversion.test.ts` | « la ligne désigne un JPEG lisible, l'original HEIC est gardé dans `renditions` » et son jumeau chiffré |
-| `services/gateway/src/routes/uploads/__tests__/tus-handler-heif-conversion.test.ts` | le même défaut sur le transport résumable |
-| `services/gateway/src/services/attachments/__tests__/ExifStrip.gain-map.test.ts` | la carte de gain d'un HEIC |
+| suite | binaire manquant | rouges |
+|---|---|---|
+| `services/gateway/src/__tests__/unit/services/UploadProcessor.heif-conversion.test.ts` | `heif-convert` | 2 |
+| `services/gateway/src/routes/uploads/__tests__/tus-handler-heif-conversion.test.ts` | `heif-convert` | 1 |
+| `services/gateway/src/services/attachments/__tests__/heif-upload-conversion.test.ts` | `heif-convert` | 2 |
+| `services/gateway/src/services/attachments/__tests__/ExifStrip.gain-map.test.ts` | `heif-convert` | 1 |
+| `services/gateway/src/services/attachments/__tests__/ExifStrip.orientation.test.ts` | `jpegtran` | 9 |
+| `services/gateway/src/services/attachments/__tests__/avif-variants.test.ts` | `avifenc` | 2 |
 
-Les trois sont dans la **voie de parité** (`node scripts/ci/voie-parite.mjs
---liste gateway`), donc elles rougissent au premier job de la CI — celui qu'on
-regarde en premier.
+Les quatre premières sont dans la **voie de parité**
+(`node scripts/ci/voie-parite.mjs --liste gateway`), donc elles rougissent au
+premier job de la CI — celui qu'on regarde en premier.
+
+> **Ce tableau a dit « TROIS suites, 4 rouges » du 2026-11-28 au soir du même
+> jour**, et il nommait les trois du seul binaire `heif-convert`. Les trois
+> autres sont tombées en rejouant la suite complète pendant #20825, et leurs
+> binaires — `jpegtran`, `avifenc` — étaient déjà NOMMÉS deux paragraphes plus
+> bas, dans la phrase qui dit ce que la CI installe. **Un compte est une
+> AFFIRMATION** (leçon 261 : une énumération porte aussi « ce sont LES sites »),
+> et celui-ci avait été mesuré sur le binaire qu'on cherchait, pas sur la
+> famille. Le remède n'est pas de relire le tableau : c'est la commande
+> ci-dessous, qui balaie les quatre binaires d'un coup.
 
 La cause est que la CI installe `ffmpeg`, `jpegtran`, `avifenc` et **`heif-convert`**
 (étape « Install ffmpeg, jpegtran, avifenc and heif-convert (gateway) ») et que les
