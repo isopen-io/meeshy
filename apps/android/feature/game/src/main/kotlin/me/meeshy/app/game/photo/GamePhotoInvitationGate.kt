@@ -42,6 +42,9 @@ object GamePhotoInvitationGate {
     fun shown(invitation: PendingPhotoInvitation?, userId: String?, reads: Boolean, context: Context): PendingPhotoInvitation? =
         invitation?.takeIf { reads && isFree(context) && it.userId == userId }
 
+    /** La phrase de reprise : seulement quand l'étape PROPOSÉE n'est pas celle qu'on annonce. */
+    fun resumes(invitation: PendingPhotoInvitation): Boolean = invitation.propose.id != invitation.announce.id
+
     /** La bannière : ce qui est montré, tant que la feuille ne l'a pas prise et qu'elle ne s'est pas effacée. */
     fun banner(shown: PendingPhotoInvitation?, sheetOpen: Boolean, fadedId: String?): PendingPhotoInvitation? =
         shown?.takeIf { !sheetOpen && it.id != fadedId }

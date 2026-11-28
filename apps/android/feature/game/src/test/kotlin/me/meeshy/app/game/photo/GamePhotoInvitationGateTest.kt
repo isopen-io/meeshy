@@ -97,6 +97,12 @@ class GamePhotoInvitationGateTest {
     }
 
     @Test
+    fun `la phrase de reprise ne se dit que si l'etape proposee differe de l'annoncee`() {
+        assertThat(GamePhotoInvitationGate.resumes(invitation(announce = "flame:7"))).isFalse()
+        assertThat(GamePhotoInvitationGate.resumes(invitation(announce = "flame:30", propose = "flame:7"))).isTrue()
+    }
+
+    @Test
     fun `la banniere s'efface seule apres huit secondes comme sur le web`() {
         assertThat(GamePhotoInvitationGate.BANNER_MILLIS).isEqualTo(8_000L)
     }
