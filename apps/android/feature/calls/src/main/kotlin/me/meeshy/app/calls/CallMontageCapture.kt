@@ -262,6 +262,7 @@ internal fun CallMontageCaptureLayer(
         state.recordingStartedAtMillis?.let { startedAt ->
             CallCaptureRecordingStop(
                 startedAtMillis = startedAt,
+                elapsedMillis = { controller.recordingElapsedMillis() ?: 0L },
                 onStop = { scope.launch { controller.stopRecording() } },
                 modifier = Modifier.align(Alignment.Center),
             )
@@ -342,10 +343,15 @@ private fun CaptureFlash(flashCount: Int, reduceMotion: Boolean) {
 
 /** Pendant le film : le chrono, puis le bouton stop (iOS `CallModeRecordingStop`). */
 @Composable
-internal fun CallCaptureRecordingStop(startedAtMillis: Long, onStop: () -> Unit, modifier: Modifier = Modifier) {
+internal fun CallCaptureRecordingStop(
+    startedAtMillis: Long,
+    elapsedMillis: () -> Long,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val elapsed by produceState(0L, startedAtMillis) {
         while (true) {
-            value = System.currentTimeMillis() - startedAtMillis
+            value = elapsedMillis()
             delay(1_000L - value % 1_000L)
         }
     }

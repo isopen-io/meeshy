@@ -61,7 +61,7 @@ class CallCaptureViewModel @Inject constructor(
         saver = GalleryCallCaptureSaver(gallery),
         recorders = { CallCaptureRecorder(context.cacheDir, microphone.frames) },
         scope = viewModelScope,
-        clock = clock::nowMs,
+        clock = callCaptureClock(clock),
         stamp = { SimpleDateFormat(STAMP_PATTERN, Locale.US).format(Date()) },
     )
 
