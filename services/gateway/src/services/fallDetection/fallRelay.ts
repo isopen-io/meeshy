@@ -25,8 +25,7 @@ import type { InactivityLastBattery, InactivityLastPosition } from '@meeshy/shar
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { fallAnnouncementOf, fallReportVerdict, fallStep, fallTombstoneCovers, fallUrgencyStep, isFallLive, servedFall } from '@meeshy/shared/utils/fall-detection';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { batteryCandidatesOf } from '../battery/batteryAccess';
-import { teamAccountIds } from '../relations/teamPeers';
+import { batteryCandidatesOf, formerEmittersOf, settleEach } from '../battery/batteryAccess';
 import { fallAllowedAmong, fallConsentGiven, type FallDb } from './fallAccess';
 import {
   clearFall,
@@ -282,6 +281,24 @@ export async function fallSnapshotFor(deps: FallRelayDeps, readerId: string): Pr
   return { items: states.filter((state): state is FallState => state !== null) };
 }
 
+/**
+ * Les lecteurs rangés qui ne sont plus dans l'audience, retirés SOUS le verrou de l'émetteur : un
+ * rapport qui a jugé l'audience avant un changement d'accès et range après se sérialise avec ce
+ * retrait, au lieu d'inscrire ses lecteurs derrière une lecture faite hors verrou (#20840).
+ */
+async function dropOutsideAudience(deps: FallRelayDeps, emitterId: string): Promise<readonly Departure[]> {
+  return withFallLock(deps.cache, emitterId, async () => {
+    const stored = liveOrNull(deps, await readFall(deps.cache, emitterId));
+    if (!stored || stored.servedTo.length === 0) return [];
+    const audience = await audienceOf(deps, emitterId);
+    const outside = (id: string): boolean => !audience.has(id);
+    const departed = departuresOf(stored, outside);
+    const kept = (id: string): boolean => audience.has(id);
+    if (departed.length > 0) await storeFall(deps.cache, emitterId, { ...stored, servedTo: stored.servedTo.filter(kept), deliveredTo: stored.deliveredTo.filter(kept) }, deps.now());
+    return departed;
+  });
+}
+
 async function dropReaders(deps: FallRelayDeps, emitterId: string, readerIds: readonly string[]): Promise<readonly Departure[]> {
   return withFallLock(deps.cache, emitterId, async () => {
     const stored = liveOrNull(deps, await readFall(deps.cache, emitterId));
@@ -359,16 +376,13 @@ export async function refreshFallServedOf(deps: FallRelayDeps, emitterId: string
  * il n'en est plus : c'est justement le rôle perdu qui les retire de ses candidats.
  */
 export async function reconcileFallOfAccount(deps: FallRelayDeps, userId: string): Promise<void> {
-  const own = liveOrNull(deps, await readFall(deps.cache, userId));
-  if (own && own.servedTo.length > 0) {
-    const audience = await audienceOf(deps, userId);
-    await sendDepartures(deps, userId, await dropReaders(deps, userId, own.servedTo.filter((id) => !audience.has(id))));
-  }
-  const [linked, team] = await Promise.all([batteryCandidatesOf(deps.prisma, userId), teamAccountIds(deps.prisma)]);
-  const emitters = [...new Set([...linked, ...team])].filter((id) => id !== userId);
+  await sendDepartures(deps, userId, await dropOutsideAudience(deps, userId));
+  const emitters = await formerEmittersOf(deps.prisma, userId);
   if (emitters.length === 0) return;
   const allowed = await fallAllowedAmong(deps.prisma, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: nowDate(deps) });
-  for (const emitterId of emitters.filter((id) => !allowed.has(id))) {
+  await settleEach(emitters.filter((id) => !allowed.has(id)), async (emitterId) => {
+    const stored = await readFall(deps.cache, emitterId);
+    if (!stored || ![...stored.servedTo, ...stored.deliveredTo].includes(userId)) return;
     await sendDepartures(deps, emitterId, await dropReaders(deps, emitterId, [userId]));
-  }
+  });
 }
