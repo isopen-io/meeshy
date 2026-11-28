@@ -269,7 +269,7 @@ export async function accountDeletionRoutes(fastify: FastifyInstance) {
         // `purge` — la suppression immédiate, après expiration de la grâce.
         // #20805 — l'écoute et la batterie s'effacent chez ceux qui les voyaient, capturés AVANT l'écriture.
         await withAccountExit(accountExitDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logger.warn(`[Deletion] écoute/batterie non effacées user=${demande.userId}`, error) }), demande.userId,
-          () => fastify.prisma.user.update({ where: { id: demande.userId }, data: { isActive: false, deletedAt: new Date() } }), { forget: true });
+          { write: () => fastify.prisma.user.update({ where: { id: demande.userId }, data: { isActive: false, deletedAt: new Date() } }), forget: true });
 
         await fastify.prisma.accountDeletionRequest.update({
           where: { id: demande.id },

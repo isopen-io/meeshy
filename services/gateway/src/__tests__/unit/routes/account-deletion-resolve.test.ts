@@ -34,10 +34,11 @@ jest.mock('../../../utils/password-hash', () => ({
 const mockExitJournal: string[] = [];
 jest.mock('../../../services/relations/accountExitLive', () => ({
   accountExitDepsOf: () => ({}),
-  withAccountExit: async (_deps: unknown, userId: string, write: () => Promise<unknown>, options: { forget: boolean }) => {
+  withAccountExit: async (_deps: unknown, userId: string, steps: { write: () => Promise<unknown>; afterWrite?: () => Promise<void>; forget: boolean }) => {
     mockExitJournal.push(`capture:${userId}`);
-    const written = await write();
-    mockExitJournal.push(`clear:${userId}:${options.forget}`);
+    const written = await steps.write();
+    if (steps.afterWrite) await steps.afterWrite();
+    mockExitJournal.push(`clear:${userId}:${steps.forget}`);
     return written;
   },
 }));

@@ -205,25 +205,36 @@ export async function clearNowPlayingOf(deps: NowPlayingRelayDeps, emitterId: st
 }
 
 /**
- * Les lecteurs qui voient MAINTENANT l'écoute de `emitterId` (#20805). À capturer AVANT une
- * écriture qui rend le compte inutilisable : après elle, la loi refuse tout lecteur et une
- * audience recalculée est vide. Sans écoute en cours, personne.
+ * Les lecteurs à qui l'écoute de `emitterId` est servie MAINTENANT, écoute en cours ou non
+ * (#20805) — une écoute peut être publiée entre cette capture et l'écriture. À capturer AVANT
+ * une écriture qui rend le compte inutilisable : après elle, la loi refuse tout lecteur.
  */
 export async function captureNowPlayingAudience(deps: NowPlayingRelayDeps, emitterId: string): Promise<readonly string[]> {
-  if (!(await readNowPlaying(deps.cache, emitterId, deps.now()))) return [];
   const audience = await audienceOf(deps, emitterId);
   return [...audience].filter(([, access]) => access !== 'none').map(([readerId]) => readerId);
 }
 
+/** Une écoute est-elle rangée pour `emitterId` ? */
+export async function hasNowPlaying(deps: NowPlayingRelayDeps, emitterId: string): Promise<boolean> {
+  return (await readNowPlaying(deps.cache, emitterId, deps.now())) !== null;
+}
+
 /**
- * Efface l'écoute de `emitterId` et l'annonce aux seuls `readerIds` capturés avant (#20805).
+ * Efface l'écoute de `emitterId` et l'annonce aux `readerIds` capturés avant (#20805), si une
+ * écoute existait à la capture (`hadListening`) ou existe encore — publiée entre la capture et
+ * l'écriture, elle leur a été servie. Sans écoute ni avant ni maintenant, rien ne part.
  * L'effacement part même si le cache refuse la suppression : la loi ne sert plus ce compte.
  */
-export async function clearNowPlayingFor(deps: NowPlayingRelayDeps, emitterId: string, readerIds: readonly string[]): Promise<void> {
+export async function clearNowPlayingFor(
+  deps: NowPlayingRelayDeps,
+  emitterId: string,
+  captured: { readonly readerIds: readonly string[]; readonly hadListening: boolean },
+): Promise<void> {
+  const listening = captured.hadListening || (await hasNowPlaying(deps, emitterId).catch(() => true));
   try {
     await clearNowPlaying(deps.cache, emitterId);
   } finally {
-    readerIds.forEach((readerId) => unserve(deps.io, readerId, emitterId));
+    if (listening) captured.readerIds.forEach((readerId) => unserve(deps.io, readerId, emitterId));
   }
 }
 

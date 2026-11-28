@@ -16,7 +16,7 @@ import { nowPlayingSnapshotFor, publishNowPlaying, type NowPlayingRelayDeps } fr
 import { reportBattery, type BatteryReaderContext, type BatteryRelayDeps } from '../../../../services/battery/batteryRelay';
 import { readBatteryRecord } from '../../../../services/battery/batteryStore';
 import { readNowPlaying } from '../../../../services/nowPlaying/nowPlayingStore';
-import { prepareAccountExit } from '../../../../services/relations/accountExitLive';
+import { prepareAccountExit, withAccountExit } from '../../../../services/relations/accountExitLive';
 import { ADULT_BIRTH, messagingWorld, table, type CircleLink, type Row } from '../../../helpers/messaging-circle-world';
 import { batteryCacheInMemory } from '../battery/batteryWorld';
 
@@ -167,5 +167,48 @@ describe('un compte qui devient inutilisable efface son écoute et sa batterie c
 
     expect(await readNowPlaying(m.nowPlaying.cache, PARTANT, T0)).toBeNull();
     expect(m.rapports.length).toBeGreaterThan(0);
+  });
+
+  it('une écoute publiée ENTRE la capture et l\'écriture s\'efface aussi chez ceux à qui elle a été servie', async () => {
+    const m = monde();
+
+    const finir = await prepareAccountExit(m.deps, PARTANT);
+    await publishNowPlaying(m.nowPlaying, PARTANT, ECOUTE);
+    m.partir();
+    await finir({ forget: true });
+
+    expect(m.vers(SANG)).toEqual([SERVER_EVENTS.NOW_PLAYING_CHANGED, SERVER_EVENTS.NOW_PLAYING_CLEARED]);
+    expect(m.vers(AMI)).toEqual([]);
+  });
+
+  it('les notifications de batterie se retirent chez tout lecteur, même quand l\'épisode est déjà clos (registre vide)', async () => {
+    const m = monde();
+
+    const finir = await prepareAccountExit(m.deps, PARTANT);
+    m.partir();
+    await finir({ forget: true });
+
+    expect(m.retraits).toEqual(expect.arrayContaining([{ emitterId: PARTANT, readerId: PROCHE }, { emitterId: PARTANT, readerId: SANG }]));
+    expect(m.emissions.filter((e) => e.event === SERVER_EVENTS.BATTERY_CLEARED)).toEqual([]);
+  });
+
+  it('withAccountExit : l\'effacement suit la révocation des sessions ; une écriture qui lève n\'efface rien', async () => {
+    const m = monde();
+    await enDirect(m);
+    const ordre: string[] = [];
+
+    await withAccountExit(m.deps, PARTANT, {
+      write: async () => { ordre.push('écrit'); m.partir(); },
+      afterWrite: async () => { ordre.push(`révoqué:${m.vers(SANG).length}`); },
+      forget: true,
+    });
+    expect(ordre).toEqual(['écrit', 'révoqué:0']);
+    expect(m.vers(SANG)).toEqual(expect.arrayContaining([SERVER_EVENTS.NOW_PLAYING_CLEARED]));
+
+    const n = monde();
+    await enDirect(n);
+    await expect(withAccountExit(n.deps, PARTANT, { write: async () => { throw new Error('conflit'); }, forget: true })).rejects.toThrow('conflit');
+    expect(n.emissions).toEqual([]);
+    expect(await readNowPlaying(n.nowPlaying.cache, PARTANT, T0)).not.toBeNull();
   });
 });

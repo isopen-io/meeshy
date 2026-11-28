@@ -11,11 +11,12 @@
  *   capturés, et réconcilie la batterie (effacement et retrait des notifications) ; `forget`
  *   oublie en plus l'épisode de batterie, pour un départ définitif.
  *
- * Rien ne part vers qui ne voyait rien. Rien ne lève : chaque échec est rapporté, et le geste
+ * Rien ne part vers qui ne voyait rien. La fin s'exécute APRÈS la révocation des sessions du
+ * compte, sans quoi une socket encore ouverte rangerait de nouveau une écoute ou un relevé. Rien ne lève : chaque échec est rapporté, et le geste
  * qui rend le compte inutilisable n'en dépend jamais.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { captureNowPlayingAudience, clearNowPlayingFor, type NowPlayingRelayDeps } from '../nowPlaying/nowPlayingRelay';
+import { captureNowPlayingAudience, clearNowPlayingFor, hasNowPlaying, type NowPlayingRelayDeps } from '../nowPlaying/nowPlayingRelay';
 import { nowPlayingRelayDepsOf } from '../nowPlaying/nowPlayingDeps';
 import { forgetBatteryOf, reconcileBatteryOfAccount, type BatteryRelayDeps } from '../battery/batteryRelay';
 import { batteryRelayDepsOf } from '../battery/batteryDeps';
@@ -39,25 +40,36 @@ const attempt = async (deps: AccountExitDeps, step: () => Promise<void>): Promis
 };
 
 export async function prepareAccountExit(deps: AccountExitDeps, userId: string): Promise<AccountExitFinish> {
-  let listeners: readonly string[] = [];
+  let readerIds: readonly string[] = [];
+  let hadListening = false;
   await attempt(deps, async () => {
-    listeners = await captureNowPlayingAudience(deps.nowPlaying, userId);
+    hadListening = await hasNowPlaying(deps.nowPlaying, userId);
+  });
+  await attempt(deps, async () => {
+    readerIds = await captureNowPlayingAudience(deps.nowPlaying, userId);
   });
   return async ({ forget }) => {
-    await attempt(deps, () => clearNowPlayingFor(deps.nowPlaying, userId, listeners));
+    await attempt(deps, () => clearNowPlayingFor(deps.nowPlaying, userId, { readerIds, hadListening }));
     await attempt(deps, () => reconcileBatteryOfAccount(deps.battery, userId));
     if (forget) await attempt(deps, () => forgetBatteryOf(deps.battery, userId));
   };
 }
 
 /**
- * La forme d'un site qui ÉCRIT la sortie : capture, écriture, effacement. Une écriture qui lève
- * ne laisse rien s'effacer (le compte reste utilisable) et l'erreur remonte telle quelle.
+ * La forme d'un site qui ÉCRIT la sortie : capture, écriture, puis `afterWrite` (la révocation des
+ * sessions : une socket encore ouverte rangerait un nouvel état après l'effacement), puis
+ * l'effacement. Une écriture qui lève ne laisse rien s'effacer (le compte reste utilisable) et
+ * l'erreur remonte telle quelle.
  */
-export async function withAccountExit<T>(deps: AccountExitDeps, userId: string, write: () => Promise<T>, options: { readonly forget: boolean }): Promise<T> {
+export async function withAccountExit<T>(
+  deps: AccountExitDeps,
+  userId: string,
+  steps: { readonly write: () => Promise<T>; readonly afterWrite?: () => Promise<void>; readonly forget: boolean },
+): Promise<T> {
   const finish = await prepareAccountExit(deps, userId);
-  const written = await write();
-  await finish(options);
+  const written = await steps.write();
+  if (steps.afterWrite) await attempt(deps, steps.afterWrite);
+  await finish({ forget: steps.forget });
   return written;
 }
 

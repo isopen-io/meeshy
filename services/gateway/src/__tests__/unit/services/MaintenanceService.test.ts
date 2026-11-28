@@ -36,10 +36,11 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 const mockExitJournal: string[] = [];
 jest.mock('../../../services/relations/accountExitLive', () => ({
   accountExitDepsOf: () => ({}),
-  withAccountExit: async (_deps: unknown, userId: string, write: () => Promise<unknown>, options: { forget: boolean }) => {
+  withAccountExit: async (_deps: unknown, userId: string, steps: { write: () => Promise<unknown>; afterWrite?: () => Promise<void>; forget: boolean }) => {
     mockExitJournal.push(`capture:${userId}`);
-    const written = await write();
-    mockExitJournal.push(`clear:${userId}:${options.forget}`);
+    const written = await steps.write();
+    if (steps.afterWrite) await steps.afterWrite();
+    mockExitJournal.push(`clear:${userId}:${steps.forget}`);
     return written;
   },
 }));
@@ -728,7 +729,7 @@ describe('processAccountDeletionRequests — la fin de période de grâce coupe 
     expect(cutTogetherWhere.mock.calls).toEqual([[{ userId: 'user-b' }]]);
   });
 
-  it("#20805 — l'écoute et la batterie : audience capturée AVANT l'écriture, effacées APRÈS, et rien si l'écriture échoue", async () => {
+  it("#20805 — l'écoute et la batterie : audience capturée AVANT l'écriture, effacées APRÈS la révocation des sessions, et rien si l'écriture échoue", async () => {
     const prisma = makePrisma();
     prisma.accountDeletionRequest.findMany.mockResolvedValueOnce([expiredRequest('req-a', 'user-a'), expiredRequest('req-b', 'user-b')]);
     prisma.$transaction = jest.fn<() => Promise<unknown[]>>()
@@ -736,10 +737,11 @@ describe('processAccountDeletionRequests — la fin de période de grâce coupe 
       .mockImplementationOnce(async () => { mockExitJournal.push('written'); return []; });
     mockExitJournal.length = 0;
     const sut = new MaintenanceService(prisma as any, attachmentService as any);
+    sut.setSessionRevoker(async (userId) => { mockExitJournal.push(`revoked:${userId}`); return 1; });
 
     await sweepDeletions(sut);
 
-    expect(mockExitJournal).toEqual(['capture:user-a', 'capture:user-b', 'written', 'clear:user-b:true']);
+    expect(mockExitJournal).toEqual(['capture:user-a', 'capture:user-b', 'written', 'revoked:user-b', 'clear:user-b:true']);
   });
 
   it("une transaction qui échoue ne révoque PAS ce compte — il n'est pas hors service — et n'arrête pas le lot", async () => {
