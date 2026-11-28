@@ -28,6 +28,8 @@ import { reportPhoneCall, type PhoneCallRelayDeps } from '../../../../services/p
 import { readPhoneCall } from '../../../../services/phoneCall/phoneCallStore';
 import { reportFall, type FallRelayDeps } from '../../../../services/fallDetection/fallRelay';
 import { readFall } from '../../../../services/fallDetection/fallStore';
+import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { storeInactivity } from '../../../../services/inactivityCheck/inactivityStore';
 import { ADULT_BIRTH, messagingWorld, table, type CircleLink, type Row } from '../../../helpers/messaging-circle-world';
 import { batteryCacheInMemory } from '../battery/batteryWorld';
 
@@ -57,6 +59,7 @@ const ETAT: Readonly<Record<Depart, Row>> = {
 };
 
 function monde(depart: Depart) {
+  const etat: Row = { ...ETAT[depart] };
   const world = messagingWorld({
     links: LIENS,
     users: [PARTANT, SANG, PROCHE].map((id) => ({
@@ -68,7 +71,7 @@ function monde(depart: Depart) {
             inactivityCheckDelayHours: 12,
             fallAlertConsentedAt: new Date('2026-11-01T00:00:00.000Z'),
             fallAlertConsentVersion: FALL_CONSENT_VERSION,
-            ...ETAT[depart],
+            ...etat,
           }
         : {}),
     })),
@@ -133,7 +136,13 @@ function monde(depart: Depart) {
     appel: (await readPhoneCall(cache, PARTANT)) !== null,
     chute: (await readFall(cache, PARTANT)) !== null,
   });
-  return { collecter, range, emissions, nowPlaying, battery };
+  const partir = () => {
+    const row = (world.users as unknown as { rows: Row[] }).rows.find((r) => r.id === PARTANT)!;
+    Object.assign(row, ETAT['suppression-demandee']);
+  };
+  const retraits: unknown[] = [];
+  const inactiviteRetiree = { ...inactivity, retractAlerts: async (pairs: readonly unknown[]) => void retraits.push(...pairs) } as InactivityRelayDeps;
+  return { collecter, range, emissions, nowPlaying, battery, phoneCall, inactivity: inactiviteRetiree, cache, partir, retraits };
 }
 
 const RIEN = { ecoute: false, batterie: false, injoignabilite: false, inactivite: false, appel: false, chute: false };
@@ -166,5 +175,32 @@ describe('la collecte refuse avant de ranger quand le compte de l\'émetteur est
 
     expect(ecoute).toEqual(expect.objectContaining({ success: false, code: 'NOW_PLAYING_UNAVAILABLE' }));
     expect(batterie).toEqual({ success: true, data: { tracked: false } });
+  });
+
+  it('un appel DÉJÀ servi s\'efface chez qui le voyait quand un rapport arrive après la sortie', async () => {
+    const m = monde('actif');
+    await reportPhoneCall(m.phoneCall, { userId: PARTANT, sessionId: 's1', active: true });
+    m.emissions.length = 0;
+
+    m.partir();
+    await reportPhoneCall(m.phoneCall, { userId: PARTANT, sessionId: 's1', active: true });
+
+    expect(await readPhoneCall(m.cache, PARTANT)).toBeNull();
+    expect(m.emissions).toEqual([{ room: ROOMS.user(SANG), event: SERVER_EVENTS.PHONE_CALL_ENDED }]);
+  });
+
+  it('une alerte d\'inactivité DÉJÀ servie s\'efface et se retire chez le Sang qui la voyait', async () => {
+    const m = monde('actif');
+    await noteInactivityActivity(m.inactivity, { userId: PARTANT, sessionId: 's1' });
+    const repos = (await readInactivity(m.cache, PARTANT))!;
+    await storeInactivity(m.cache, PARTANT, { ...repos, phase: 'alerted', alertedAt: new Date(T0).toISOString(), alertedTo: [SANG] });
+    m.emissions.length = 0;
+
+    m.partir();
+    await noteInactivityActivity(m.inactivity, { userId: PARTANT, sessionId: 's1' });
+
+    expect(await readInactivity(m.cache, PARTANT)).toBeNull();
+    expect(m.emissions).toEqual([{ room: ROOMS.user(SANG), event: SERVER_EVENTS.INACTIVITY_CLEARED }]);
+    expect(m.retraits).toEqual([{ emitterId: PARTANT, readerId: SANG }]);
   });
 });

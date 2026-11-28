@@ -2407,3 +2407,21 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   inactivité, appel et chute à la suppression par la personne), #20833 (la collecte refuse un compte inutilisable),
   #20834 (registre « servie à » pour l'écoute).
 - Prochain lot : #20832, puis #20833.
+
+## 2026-11-28 — réveil de 19 h 13 : un compte inutilisable ne range plus rien (#20833)
+
+- Reprise : PR #20841 (#20832) ouverte, sa CI tournait sur 63b1bea89 et le réveil de 17 h 13 la menait encore ;
+  cédée à ce réveil vivant (aucune écriture sur sa branche). Le lot choisi évite ses fichiers (`accountExitLive.ts`,
+  tests des relais) : témoins dans un fichier neuf.
+- Lot : #20833, passerelle. Les six collectes (écoute, batterie, injoignabilité, inactivité, appel, chute) jugent
+  `isUsableAccount` de l'émetteur avant de ranger, dans les portes qui existaient déjà (coupure globale, accord, délai)
+  : aucune porte neuve. L'écoute répond l'indisponibilité ordinaire, la batterie « non suivie » : rien ne dit l'état
+  du compte. `nowPlayingRelay.usableAccounts` lit `ACCOUNT_STATE_SELECT` au lieu de sa copie locale.
+- Audit adversarial : non bloquant ; corrigé dans le lot : fermer la collecte d'appel et d'inactivité effaçait l'état
+  en silence, et ceux à qui il était servi le gardaient affiché sans plus rien pour le leur retirer. La branche fermée
+  émet désormais `phone-call:ended` et `inactivity:cleared` (plus le retrait des notifications) vers le registre rangé.
+  Le balayage d'inactivité garde le délai seul (la sortie réconcilie via #20832). Suivi ouvert : #20852 (écoute et
+  batterie jugées hors verrou, `markBatteryAlive`/`sweepBatteryOff`).
+- Gates : témoin 7/7 (4 rouges avant, 2 rouges sous la mutation qui retire l'effacement) ; relais et relations
+  128 suites 1 711/1 711, puis 32 suites 266/266 après correction ; `tsc` passerelle 0.
+- Prochain lot : #20840 après la fusion de #20841, puis #20852, #20834.

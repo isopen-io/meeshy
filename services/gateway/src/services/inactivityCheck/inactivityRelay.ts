@@ -155,7 +155,8 @@ async function fanOutResponded(deps: InactivityRelayDeps, emitterId: string, ann
 /**
  * Une ACTIVITÉ de la personne. Rend `false` quand elle ne compte pas : une session qui n'est pas le
  * téléphone suivi, sauf `anyDevice` (« Je vais bien » répondu depuis n'importe lequel de ses
- * appareils). LÈVE si l'état ne se range pas.
+ * appareils). Vérification coupée ou compte inutilisable (#20833) : rien n'est rangé, et une alerte
+ * en cours s'efface chez les Sangs qui la voyaient. LÈVE si l'état ne se range pas.
  */
 export async function noteInactivityActivity(
   deps: InactivityRelayDeps,
@@ -165,8 +166,9 @@ export async function noteInactivityActivity(
   const at = iso(deps);
   const outcome = await withInactivityLock(deps.cache, params.userId, async () => {
     if ((await readCollectedInactivityDelay(deps.prisma, params.userId)) === null) {
+      const stale = await readInactivity(deps.cache, params.userId);
       await dropWatch(deps, params.userId);
-      return null;
+      return { closed: alertedAtOf(stale) ? stale?.alertedTo ?? [] : [] };
     }
     const previous = await readInactivity(deps.cache, params.userId);
     const { state, announcement } = inactivityCheckStep(previous, { kind: 'activity', at });
@@ -175,6 +177,10 @@ export async function noteInactivityActivity(
     await watchInactivity(deps.cache, params.userId, true);
     return { wasAsked: previous !== null && previous.phase !== 'idle' && state.phase === 'idle', announcement, previous };
   });
+  if (outcome?.closed && outcome.closed.length > 0) {
+    outcome.closed.forEach((readerId) => emitCleared(deps, readerId, params.userId));
+    await retract(deps, outcome.closed.map((readerId) => ({ emitterId: params.userId, readerId })));
+  }
   if (outcome?.wasAsked) await deps.retractWellness(params.userId).catch(() => undefined);
   if (outcome?.announcement && outcome.previous) await fanOutResponded(deps, params.userId, outcome.announcement, outcome.previous);
   return true;
@@ -189,7 +195,7 @@ async function tickLocked(deps: InactivityRelayDeps, userId: string): Promise<Ti
     await watchInactivity(deps.cache, userId, false);
     return IDLE;
   }
-  const delayHours = await readCollectedInactivityDelay(deps.prisma, userId);
+  const delayHours = await readInactivityDelay(deps.prisma, userId);
   if (delayHours === null) {
     await dropWatch(deps, userId);
     return IDLE;
