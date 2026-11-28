@@ -184,11 +184,43 @@ aligner une audience.**
 | `broadcastMessageMutation.historyFloor.test.ts` | 10 verts, **aucune assertion changée** |
 | les onze suites d'édition | 129 verts |
 | cliquets | porte d'émission, signature d'édition, promesses détachées, `allSettled`, budget de taille, loi d'audience, séparation des rooms de post — tous verts |
+| **suite ENTIÈRE du gateway** | **3 090 / 3 096 suites, 45 964 / 45 982 témoins** |
+
+Les **6 suites rouges** sont toutes de la famille de conversion d'images
+(`heif-*`, `avif-*`, `ExifStrip.*`) et **toutes rouges à l'identique sur
+`origin/dev` NU** — mesuré dans un worktree détaché, 15 rouges / 40 verts sur 5
+d'entre elles. Cause : les conteneurs de session n'ont ni `heif-convert`, ni
+`avifenc`, ni `jpegtran`, que la CI installe. Aucune n'est dans le rayon de ce
+lot. Le bandeau de `CLAUDE.md` en annonçait **3 pour 4 rouges** — compté le
+matin même sur les suites qu'un autre lot touchait — et il est corrigé dans ce
+lot avec la PORTÉE de la mesure, qui est ce qui manquait.
 
 **Le ROUGE est prouvé dans les deux sens** : `editedAudienceRooms` mutée pour
 rendre la seule room de conversation (l'audience d'avant) ⇒ **9 rouges** sur les
 quatre suites d'audience, puis restaurée ⇒ 129/129. Les 8 témoins neufs
 échouaient tous avant l'implémentation (`is not a function`).
+
+## La compatibilité CLIENT se vérifie, elle ne se suppose pas
+
+Un élargissement d'audience fait recevoir l'événement à des clients qui ne le
+recevaient pas — **dont certains n'ont pas le message en cache**. Un client qui
+INSÉRERAIT sur une édition afficherait une bulle hors contexte, et le lot aurait
+échangé une bulle périmée contre une bulle fantôme. Mesuré sur `apps/web` :
+
+- `applyMessageEdited` est purement un **PATCH** — `patchThreadMessages` mappe
+  l'existant et rend `messages` INCHANGÉ quand rien ne correspond ;
+- `editLastMessage` est gardé par `last.id !== edit.messageId ||
+  isListProtected(last)` ⇒ no-op sauf si le message édité EST le dernier, et
+  jamais pour un message protégé ;
+- `isStaleEdit` garde les deux en amont.
+
+**Et il ne faut pas surcréditer le lot.** La LIGNE DE LISTE était DÉJÀ
+rafraîchie, par le `conversation:updated` qu'`emitConversationPreviewUpdate`
+pousse aux rooms personnelles depuis toujours — c'est visible dans le témoin
+« reaches all three audiences », dont le nom promettait des « list-screen user
+rooms » que cet événement-là servait seul. Ce que ce lot répare est la **bulle
+du fil**, pas l'aperçu. Le dire précisément importe : un lot qui s'attribue la
+réparation d'une surface qui marchait déjà rend sa propre mesure invérifiable.
 
 ## Deux frais payés en chemin
 
