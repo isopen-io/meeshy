@@ -111,8 +111,12 @@ function sitesQuiCodentLeurCurseur(): string[] {
  * liste ne peut que RÉTRÉCIR : quand une route rejoint `utils/cursor-pagination.ts`,
  * on retire sa ligne dans le même commit.
  *
- * - `conversations/receipts.ts` — `base64url("offset:<n>")`. **Un offset déguisé** :
- *   il a l'air d'un curseur, saute des lignes comme un offset. Le pire des deux.
+ * - `conversations/receipts-read.ts` — `base64url("offset:<n>")`. **Un offset
+ *   déguisé** : il a l'air d'un curseur, saute des lignes comme un offset. Le pire
+ *   des deux. (Était `conversations/receipts.ts` jusqu'au #20825, qui a sorti la
+ *   LECTURE des accusés — codec compris — dans son propre module : le fichier
+ *   était à UNE ligne du plafond de taille. Même codec, même dette ; seul le
+ *   chemin a changé.)
  * - `directory/blocks.ts` — curseur sur l'id, retrouvé par `findIndex` sur une
  *   liste rechargée à chaque appel : un identifiant lisible, et un curseur périmé
  *   n'y termine pas la pagination, il repart de la page 1.
@@ -127,7 +131,7 @@ function sitesQuiCodentLeurCurseur(): string[] {
  *   fusion n'est pas décidée.
  */
 const INVENTAIRE_GELE: readonly string[] = [
-  'conversations/receipts.ts',
+  'conversations/receipts-read.ts',
   'directory/blocks.ts',
   'posts/sounds.ts',
   'sync/conversations.ts',
