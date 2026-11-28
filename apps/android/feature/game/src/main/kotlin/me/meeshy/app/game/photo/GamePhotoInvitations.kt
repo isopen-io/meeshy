@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import me.meeshy.sdk.game.GamePhotoRegistryServiceProviding
@@ -196,6 +197,14 @@ class GamePhotoInvitations(
         val invitation = waiting.getAndUpdate { null } ?: return false
         notebook(invitation.userId).postpone(invitation.propose)
         return true
+    }
+
+    /**
+     * Un changement de compte retire l'invitation de l'autre ; `null` (déconnecté, jeu masqué) les retire toutes. L'étape
+     * n'est pas perdue : elle reste au carnet et la mémoire de l'autre compte reste la sienne.
+     */
+    fun forget(otherThan: String?) {
+        waiting.update { pending -> pending?.takeIf { it.userId == otherThan } }
     }
 
     /** La visite de la Chronique éteint la pastille. */

@@ -918,6 +918,11 @@
     <string name="game_notebook_remove_failed">The Chronicle couldn’t remove this photo.</string>
     <string name="game_notebook_size">The Chronicle takes up %1$s.</string>
     <string name="game_photo_a11y">Photo: %1$s</string>
+    <string name="game_photo_alert_a11y">%1$s: %2$s. Immortalise this moment with Mee and Meo?</string>
+    <string name="game_photo_alert_never">Stop suggesting this</string>
+    <string name="game_photo_alert_open">See</string>
+    <string name="game_photo_alert_resume">Your Chronicle picks up at %1$s: shall we immortalise it?</string>
+    <string name="game_photo_alert_start">Immortalise</string>
     <string name="game_photo_author_caption_achievement">Great deed of</string>
     <string name="game_photo_author_caption_mission">Dream fulfilled by</string>
     <string name="game_photo_author_caption_rank">Rank reached by</string>

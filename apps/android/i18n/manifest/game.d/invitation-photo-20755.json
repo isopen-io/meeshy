@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:game": {
+      "resDir": "feature/game/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "game.photo.alert.open",
+          "androidName": "game_photo_alert_open",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.photo.alert.start",
+          "androidName": "game_photo_alert_start",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.photo.alert.never",
+          "androidName": "game_photo_alert_never",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.photo.alert.resume",
+          "androidName": "game_photo_alert_resume",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.photo.alert.a11y",
+          "androidName": "game_photo_alert_a11y",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}
