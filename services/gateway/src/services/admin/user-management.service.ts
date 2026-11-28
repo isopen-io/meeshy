@@ -22,6 +22,7 @@ import {
 } from '../conversations/ensureGlobalConversationMembership';
 import { revokePasswordResetTokensForEmailChange } from '../../utils/password-reset-revocation';
 import { cutTogetherWhere } from '../together/togetherDeps';
+import type { AccountExitFinish } from '../relations/accountExitLive';
 
 type UserSortKey = NonNullable<UserFilters['sortBy']>;
 
@@ -100,6 +101,12 @@ export type UserManagementServiceDeps = {
    * gardent un point qui ne bougera plus.
    */
   readonly endSharedLocation?: (userId: string) => Promise<void>;
+  /**
+   * Capture, AVANT l'écriture qui rend le compte inutilisable, qui voit son écoute ; la fonction
+   * rendue l'efface chez eux APRÈS, avec sa batterie (#20805). Sans elle, l'audience recalculée
+   * après l'écriture est vide et l'écoute reste affichée jusqu'à son expiration.
+   */
+  readonly prepareAccountExit?: (userId: string) => Promise<AccountExitFinish>;
 };
 
 /**
@@ -478,6 +485,7 @@ export class UserManagementService {
     data: UpdateStatusDTO
   ): Promise<FullUser> {
     if (data.isActive) await this.withdrawLeftoverRitualSharesBeforeReturn(userId);
+    const finishExit = data.isActive ? null : await this.prepareAccountExitBestEffort(userId);
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: {
@@ -492,11 +500,24 @@ export class UserManagementService {
       await this.withdrawRitualSharesBestEffort(userId, 'deactivation');
       await cutTogetherWhere({ userId });
       await this.endSharedLocationBestEffort(userId);
+      await finishExit?.({ forget: false });
     }
     await this.forgetTeamCirclesBestEffort(userId);
     if (!data.isActive) await this.revokeTeamSharesBestEffort(userId);
 
     return user as unknown as FullUser;
+  }
+
+  /** Best-effort, AVANT l'écriture : une capture qui échoue ne retient pas la désactivation (rien ne sera annoncé). */
+  private async prepareAccountExitBestEffort(userId: string): Promise<AccountExitFinish | null> {
+    const prepare = this.deps.prepareAccountExit;
+    if (!prepare) return null;
+    try {
+      return await prepare(userId);
+    } catch (error) {
+      logWarn(logger, `[UserManagement] Listening and battery audience was not captured before the departure of user ${userId}`, error);
+      return null;
+    }
   }
 
   /** Best-effort, après l'écriture : un partage qui ne s'éteint pas ne défait pas la désactivation. */
@@ -648,6 +669,7 @@ export class UserManagementService {
    */
   async deleteUser(userId: string, deletedBy: string): Promise<FullUser> {
     const now = new Date();
+    const finishExit = await this.prepareAccountExitBestEffort(userId);
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: {
@@ -663,6 +685,7 @@ export class UserManagementService {
     await this.withdrawRitualSharesBestEffort(userId, 'deletion');
     await cutTogetherWhere({ userId });
     await this.endSharedLocationBestEffort(userId);
+    await finishExit?.({ forget: false });
     await this.forgetTeamCirclesBestEffort(userId);
     await this.revokeTeamSharesBestEffort(userId);
 

@@ -204,6 +204,29 @@ export async function clearNowPlayingOf(deps: NowPlayingRelayDeps, emitterId: st
   return { success: true };
 }
 
+/**
+ * Les lecteurs qui voient MAINTENANT l'écoute de `emitterId` (#20805). À capturer AVANT une
+ * écriture qui rend le compte inutilisable : après elle, la loi refuse tout lecteur et une
+ * audience recalculée est vide. Sans écoute en cours, personne.
+ */
+export async function captureNowPlayingAudience(deps: NowPlayingRelayDeps, emitterId: string): Promise<readonly string[]> {
+  if (!(await readNowPlaying(deps.cache, emitterId, deps.now()))) return [];
+  const audience = await audienceOf(deps, emitterId);
+  return [...audience].filter(([, access]) => access !== 'none').map(([readerId]) => readerId);
+}
+
+/**
+ * Efface l'écoute de `emitterId` et l'annonce aux seuls `readerIds` capturés avant (#20805).
+ * L'effacement part même si le cache refuse la suppression : la loi ne sert plus ce compte.
+ */
+export async function clearNowPlayingFor(deps: NowPlayingRelayDeps, emitterId: string, readerIds: readonly string[]): Promise<void> {
+  try {
+    await clearNowPlaying(deps.cache, emitterId);
+  } finally {
+    readerIds.forEach((readerId) => unserve(deps.io, readerId, emitterId));
+  }
+}
+
 /** L'accès de chaque sens d'une paire, pour les seuls émetteurs qui ont une écoute en cours. */
 export type NowPlayingPairAccess = ReadonlyMap<string, NowPlayingReaderAccess>;
 

@@ -12,6 +12,7 @@ import { purgeAccountIsolatedData, anonymizeUserIdentity } from '../services/Acc
 import { withdrawRitualSharesOfUser } from '../services/relations/ritualShareWithdrawal';
 import { endSharedLocationAfter } from '../services/sharedLocation/sharedLocationDeps';
 import { relationIoOf } from '../socketio/relationEvents';
+import { accountExitDepsOf, withAccountExit } from '../services/relations/accountExitLive';
 
 const logger = enhancedLogger.child({ module: 'AccountDeletionResolve' });
 
@@ -266,10 +267,9 @@ export async function accountDeletionRoutes(fastify: FastifyInstance) {
         }
 
         // `purge` — la suppression immédiate, après expiration de la grâce.
-        await fastify.prisma.user.update({
-          where: { id: demande.userId },
-          data: { isActive: false, deletedAt: new Date() },
-        });
+        // #20805 — l'écoute et la batterie s'effacent chez ceux qui les voyaient, capturés AVANT l'écriture.
+        await withAccountExit(accountExitDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logger.warn(`[Deletion] écoute/batterie non effacées user=${demande.userId}`, error) }), demande.userId,
+          () => fastify.prisma.user.update({ where: { id: demande.userId }, data: { isActive: false, deletedAt: new Date() } }), { forget: true });
 
         await fastify.prisma.accountDeletionRequest.update({
           where: { id: demande.id },
