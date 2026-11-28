@@ -31,6 +31,7 @@ import { ADULT_BIRTH, messagingWorld, table, type CircleLink, type Row } from '.
 import { batteryCacheInMemory } from '../battery/batteryWorld';
 
 const COLLEGUE = '6600000000000000000000a1';
+const COLLEGUE_2 = '6600000000000000000000a3';
 const PARTANT = '6600000000000000000000a2';
 const SANG = '6600000000000000000000b1';
 
@@ -46,6 +47,7 @@ function monde() {
     links: LIENS,
     users: [
       { id: COLLEGUE, birthDate: ADULT_BIRTH, role: 'ADMIN' },
+      { id: COLLEGUE_2, birthDate: ADULT_BIRTH, role: 'MODERATOR' },
       {
         id: PARTANT,
         birthDate: ADULT_BIRTH,
@@ -123,12 +125,12 @@ describe('volet lecteur : un compte de l\'équipe qui part sort des registres de
   it('l\'appel du collègue s\'efface chez le compte parti, et son registre ne le garde plus', async () => {
     const m = monde();
     await reportPhoneCall(m.phoneCall, { userId: COLLEGUE, sessionId: 's1', active: true });
-    expect((await readPhoneCall(m.cache, COLLEGUE))?.servedTo).toEqual([PARTANT]);
+    expect((await readPhoneCall(m.cache, COLLEGUE))?.servedTo).toContain(PARTANT);
 
     m.partir(PARTANT);
     await reconcilePhoneCallOfAccount(m.phoneCall, PARTANT);
 
-    expect((await readPhoneCall(m.cache, COLLEGUE))?.servedTo).toEqual([]);
+    expect((await readPhoneCall(m.cache, COLLEGUE))?.servedTo).toEqual([COLLEGUE_2]);
     expect(m.vers(PARTANT)).toEqual([SERVER_EVENTS.PHONE_CALL_STARTED, SERVER_EVENTS.PHONE_CALL_ENDED]);
   });
 
@@ -163,6 +165,42 @@ describe('volet lecteur : un compte de l\'équipe qui part sort des registres de
 
     expect((await readReachability(m.cache as never, COLLEGUE))?.servedTo ?? []).toEqual([]);
     expect(m.retraits).toContainEqual({ emitterId: COLLEGUE, readerId: PARTANT });
+  });
+});
+
+describe('un émetteur dont le verrou reste pris n\'arrête pas la réconciliation des autres', () => {
+  const prendre = (cache: { readonly entries: Map<string, { value: string }> }, key: string) => cache.entries.set(key, { value: 'autre-instance' });
+
+  it('appel : le second collègue est soldé, et l\'échec est relevé', async () => {
+    const m = monde();
+    await reportPhoneCall(m.phoneCall, { userId: COLLEGUE, sessionId: 's1', active: true });
+    await reportPhoneCall(m.phoneCall, { userId: COLLEGUE_2, sessionId: 's1', active: true });
+    prendre(m.cache, `pcall:lock:${COLLEGUE}`);
+
+    m.partir(PARTANT);
+    await expect(reconcilePhoneCallOfAccount(m.phoneCall, PARTANT)).rejects.toThrow();
+
+    expect((await readPhoneCall(m.cache, COLLEGUE_2))?.servedTo).toEqual([COLLEGUE]);
+  });
+
+  it('inactivité : les notifications se retirent même quand un émetteur est occupé', async () => {
+    const m = monde();
+    const alerte = {
+      delayHours: 12,
+      lastActiveAt: new Date(T0 - 13 * 3_600_000).toISOString(),
+      phase: 'alerted',
+      alertedAt: new Date(T0).toISOString(),
+      alertedTo: [PARTANT],
+    } as never;
+    await storeInactivity(m.cache as never, COLLEGUE, alerte);
+    await storeInactivity(m.cache as never, COLLEGUE_2, alerte);
+    prendre(m.cache, `inact:lock:${COLLEGUE}`);
+
+    m.partir(PARTANT);
+    await expect(reconcileInactivityOfAccount(m.inactivity, PARTANT)).rejects.toThrow();
+
+    expect((await readInactivity(m.cache as never, COLLEGUE_2))?.alertedTo).toEqual([]);
+    expect(m.retraits).toEqual(expect.arrayContaining([{ emitterId: COLLEGUE, readerId: PARTANT }, { emitterId: COLLEGUE_2, readerId: PARTANT }]));
   });
 });
 

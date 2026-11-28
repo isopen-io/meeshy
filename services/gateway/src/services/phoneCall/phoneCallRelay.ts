@@ -18,7 +18,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { batteryReaderInConversation } from '@meeshy/shared/utils/battery-episode';
 import { phoneCallStep, servedPhoneCall } from '@meeshy/shared/utils/phone-call';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { batteryCandidatesOf, formerEmittersOf } from '../battery/batteryAccess';
+import { batteryCandidatesOf, formerEmittersOf, settleEach } from '../battery/batteryAccess';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { phoneCallAllowedAmong, type PhoneCallDb } from './phoneCallAccess';
@@ -230,7 +230,8 @@ export async function reconcilePhoneCallOfAccount(deps: PhoneCallRelayDeps, user
   const emitters = await formerEmittersOf(deps.prisma, userId);
   if (emitters.length === 0) return;
   const allowed = await phoneCallAllowedAmong(deps.prisma, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: new Date(deps.now()) });
-  for (const emitterId of emitters.filter((id) => !allowed.has(id))) {
+  await settleEach(emitters.filter((id) => !allowed.has(id)), async (emitterId) => {
+    if (!(await readPhoneCall(deps.cache, emitterId))?.servedTo.includes(userId)) return;
     if ((await dropReaders(deps, emitterId, [userId])).length > 0) emitEnded(deps, userId, emitterId);
-  }
+  });
 }

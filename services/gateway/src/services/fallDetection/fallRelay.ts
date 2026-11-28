@@ -25,7 +25,7 @@ import type { InactivityLastBattery, InactivityLastPosition } from '@meeshy/shar
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { fallAnnouncementOf, fallReportVerdict, fallStep, fallTombstoneCovers, fallUrgencyStep, isFallLive, servedFall } from '@meeshy/shared/utils/fall-detection';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { batteryCandidatesOf, formerEmittersOf } from '../battery/batteryAccess';
+import { batteryCandidatesOf, formerEmittersOf, settleEach } from '../battery/batteryAccess';
 import { fallAllowedAmong, fallConsentGiven, type FallDb } from './fallAccess';
 import {
   clearFall,
@@ -380,7 +380,9 @@ export async function reconcileFallOfAccount(deps: FallRelayDeps, userId: string
   const emitters = await formerEmittersOf(deps.prisma, userId);
   if (emitters.length === 0) return;
   const allowed = await fallAllowedAmong(deps.prisma, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: nowDate(deps) });
-  for (const emitterId of emitters.filter((id) => !allowed.has(id))) {
+  await settleEach(emitters.filter((id) => !allowed.has(id)), async (emitterId) => {
+    const stored = await readFall(deps.cache, emitterId);
+    if (!stored || ![...stored.servedTo, ...stored.deliveredTo].includes(userId)) return;
     await sendDepartures(deps, emitterId, await dropReaders(deps, emitterId, [userId]));
-  }
+  });
 }

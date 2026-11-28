@@ -169,3 +169,20 @@ export async function formerEmittersOf(prisma: BatteryDb, readerId: string): Pro
   ]);
   return [...new Set([...linked.map((link) => link.id), ...team])].filter((id) => id !== readerId);
 }
+
+/**
+ * Le volet lecteur d'une réconciliation, un émetteur après l'autre : un émetteur dont le verrou reste
+ * pris (ou dont l'écriture lève) n'interrompt pas les suivants. La PREMIÈRE erreur est relevée à la
+ * fin, pour que l'appelant sache que tout n'est pas soldé (#20840, audit).
+ */
+export async function settleEach<T>(items: readonly T[], run: (item: T) => Promise<void>): Promise<void> {
+  const failures: unknown[] = [];
+  for (const item of items) {
+    try {
+      await run(item);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
+}

@@ -28,7 +28,7 @@ import type {
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { inactivityCheckStep } from '@meeshy/shared/utils/inactivity-check';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { batteryCandidatesOf, formerEmittersOf } from '../battery/batteryAccess';
+import { batteryCandidatesOf, formerEmittersOf, settleEach } from '../battery/batteryAccess';
 import { inactivityAllowedAmong, type InactivityDb } from './inactivityAccess';
 import { readCollectedInactivityDelay, readInactivityDelay } from './inactivitySettings';
 import {
@@ -463,8 +463,9 @@ export async function reconcileInactivityOfAccount(deps: InactivityRelayDeps, us
   if (emitters.length === 0) return;
   const allowed = await inactivityAllowedAmong(deps.prisma, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: new Date(deps.now()) });
   const lost = emitters.filter((emitterId) => !allowed.has(emitterId));
-  for (const emitterId of lost) {
-    if ((await removeReader(deps, emitterId, [userId])).length > 0) emitCleared(deps, userId, emitterId);
-  }
   await retract(deps, lost.map((emitterId) => ({ emitterId, readerId: userId })));
+  await settleEach(lost, async (emitterId) => {
+    if (!(await readInactivity(deps.cache, emitterId))?.alertedTo.includes(userId)) return;
+    if ((await removeReader(deps, emitterId, [userId])).length > 0) emitCleared(deps, userId, emitterId);
+  });
 }
