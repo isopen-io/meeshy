@@ -3,10 +3,10 @@ import { AdminStatGrid } from '@/components/admin/stat-card';
 import { AdminEmptyState, AdminInlineNotice, AdminSkeleton } from '@/components/admin/states';
 import { gameWindowOf } from '@/lib/admin/analytics-windows';
 import { gameStatsText, useGameStatsTexts, type GameStatsTexts } from '@/lib/admin/game-texts';
-import { formatCount, formatPercent } from '@/lib/admin/interpret/numbers';
+import { formatCount, formatDecimal, formatPercent } from '@/lib/admin/interpret/numbers';
 import type { AdminDeps } from '@/lib/api/admin';
 import type { KpiPeriod } from '@/lib/api/admin-analytics';
-import { RETENTION_HORIZONS, gameBaselineKey, loadGameBaseline, type GameBaseline } from '@/lib/api/admin-analytics-game';
+import { RETENTION_HORIZONS, gameBaselineKey, loadGameBaseline, sparksPerEarner, type GameBaseline } from '@/lib/api/admin-analytics-game';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { GAME_BASELINE_COHORT_WEEKS } from '@meeshy/shared/types/game-baseline';
 
@@ -44,10 +44,20 @@ function RetentionTable({ language, texts, data }: { readonly language: AdminLan
 }
 
 function DailyTable({ language, texts, data }: { readonly language: AdminLanguage; readonly texts: GameStatsTexts; readonly data: GameBaseline }) {
-  const columns = (['day', 'offerings', 'minted', 'spent'] as const).map((column) => gameStatsText(texts, `admin.analytics.game.daily.column.${column}`));
+  const columns = (['day', 'offerings', 'minted', 'spent', 'sparks', 'sparkEarners', 'sparksPerEarner'] as const).map((column) =>
+    gameStatsText(texts, `admin.analytics.game.daily.column.${column}`),
+  );
   const rows = [...data.daily]
     .sort((a, b) => b.day.localeCompare(a.day))
-    .map((day) => [dayLabel(day.day, language), formatCount(day.offeringsOpened, language), formatCount(day.meeshesMinted, language), formatCount(day.meeshesSpent, language)]);
+    .map((day) => [
+      dayLabel(day.day, language),
+      formatCount(day.offeringsOpened, language),
+      formatCount(day.meeshesMinted, language),
+      formatCount(day.meeshesSpent, language),
+      formatCount(day.sparksEarned, language),
+      formatCount(day.sparkEarners, language),
+      formatDecimal(sparksPerEarner(day), language, 1),
+    ]);
   return (
     <div data-admin-game-daily-table>
       <AdminChartTable table={{ caption: gameStatsText(texts, 'admin.analytics.game.daily.title'), columns, rows, noValue: gameStatsText(texts, 'admin.analytics.game.noValue') }} />
@@ -98,7 +108,8 @@ function GameBody({ language, texts, block }: { readonly language: AdminLanguage
 /**
  * **L'ONGLET JEU** (#20618, #17363) — le point de départ du Jeu tel que la
  * passerelle l'agrège : retour à 1, 7 et 30 jours par semaine d'inscription, les
- * Offrandes et les Meeshes par jour, les Flammes longues, les comptes en « Jeu
+ * Offrandes, les Meeshes et les étincelles gagnées par joueur
+ * actif, jour par jour (#20629), les Flammes longues, les comptes en « Jeu
  * masqué » et sans notifications de jeu. Des agrégats sans identité ; un taux
  * qu'aucun compte n'a encore pu atteindre se dit « — ».
  */
