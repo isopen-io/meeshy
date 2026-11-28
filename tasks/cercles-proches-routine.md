@@ -2388,3 +2388,9 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   n'est pas jugée, comme avant.
 - Doubles de test : neuf suites rendaient des comptes sans `isActive`, que la loi lit désormais comme inutilisables ;
   complétés, la loi n'a pas bougé.
+- Fusion : PR #20819 fusionnée dans `dev` (b896cfd94), `ci.yml` 46150419327 verte ; #20804 fermée.
+
+## 2026-11-28 — réveil de 17 h 13 : l'écoute et la batterie d'un compte parti s'effacent chez ceux qui les voyaient (#20805)
+
+- Reprise : aucune PR de la routine ouverte ; aucune branche vivante sur `services/nowPlaying` ni la batterie.
+- Lot : #20805, passerelle (en cours).
