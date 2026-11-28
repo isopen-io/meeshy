@@ -438,6 +438,10 @@ final class CallStatsStreamOrderTests: XCTestCase {
                            strings: reason.map { ["qualityLimitationReason": $0] } ?? [:])
     }
 
+    private func sent(_ id: String, kind: String, codecId: String?) -> CallStats.RawEntry {
+        CallStats.RawEntry(id: id, type: "outbound-rtp", kind: kind, codecId: codecId, values: ["packetsSent": 10])
+    }
+
     private func orders(_ entries: [CallStats.RawEntry]) -> [[CallStats.RawEntry]] {
         let rotations = { (list: [CallStats.RawEntry]) in list.indices.map { Array(list[$0...] + list[..<$0]) } }
         return rotations(entries) + rotations(Array(entries.reversed()))
@@ -498,6 +502,56 @@ final class CallStatsStreamOrderTests: XCTestCase {
         let report = [inbound("IA", kind: "audio", codecId: "ghost"), inbound("IV", kind: "video", codecId: nil)]
 
         XCTAssertEqual(codecs(report), [nil])
+    }
+
+    // #20280 — rien de reçu ne se résout (pair muet, flux à sens unique) : le codec ÉMIS, même ordre (web `receivedCodecMime`).
+
+    func test_reduce_noInboundResolves_showsTheSentAudioCodecInEveryOrder() {
+        let report = [
+            inbound("IA", kind: "audio", codecId: "ghost"),
+            sent("OA", kind: "video", codecId: "C_vp8"),
+            sent("OZ", kind: "audio", codecId: "C_opus"),
+            sent("O0", kind: "audio", codecId: ""),
+            codec("C_opus", mime: "audio/opus"),
+            codec("C_vp8", mime: "video/VP8"),
+            codec("", mime: "audio/PCMU")
+        ]
+
+        XCTAssertEqual(codecs(report), ["opus"])
+    }
+
+    func test_reduce_noInboundAtAll_showsTheSentCodec() {
+        let report = [sent("OV", kind: "video", codecId: "C_vp8"), codec("C_vp8", mime: "video/VP8")]
+
+        XCTAssertEqual(codecs(report), ["VP8"])
+    }
+
+    func test_reduce_resolvedInboundCodec_winsOverTheSentAudioCodecInEveryOrder() {
+        let report = [
+            inbound("IV", kind: "video", codecId: "C_h264"),
+            sent("OA", kind: "audio", codecId: "C_opus"),
+            codec("C_opus", mime: "audio/opus"),
+            codec("C_h264", mime: "video/H264")
+        ]
+
+        XCTAssertEqual(codecs(report), ["H264"])
+    }
+
+    func test_reduce_neitherReceivedNorSentResolves_showsNoCodec() {
+        let report = [
+            inbound("IA", kind: "audio", codecId: "ghost"),
+            sent("OA", kind: "audio", codecId: "phantom"),
+            sent("OV", kind: "video", codecId: nil)
+        ]
+
+        XCTAssertEqual(codecs(report), [nil])
+    }
+
+    func test_rawProjection_keepsTheCodecIdOfASentStream() {
+        let entry = CallStats.RawEntry(id: "OA", type: "outbound-rtp",
+                                       raw: ["kind": "audio" as NSString, "codecId": "C_opus" as NSString])
+
+        XCTAssertEqual(entry.codecId, "C_opus")
     }
 
     func test_mediaQuality_noneAndBandwidth_keepsBandwidthInEveryOrder() {

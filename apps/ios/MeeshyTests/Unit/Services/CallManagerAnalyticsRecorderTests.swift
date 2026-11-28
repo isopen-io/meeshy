@@ -169,6 +169,27 @@ final class CallManagerAnalyticsRecorderTests: XCTestCase {
         XCTAssertEqual(mos ?? 0, 3.76, accuracy: 0.05)
     }
 
+    /// #20257 — seules `bandwidth`, `cpu`, `none` et `other` se comptent, comme Android (`CallMediaTally`).
+    func test_payload_unknownLimitationReason_isNeverCountedNorDominant() {
+        var recorder = CallAnalyticsRecorder()
+        recorder.recordSample(level: .good, roundTripTimeMs: 100, packetLossPercent: 1, at: 0)
+        recorder.recordMedia(Self.quality(freezes: 0, reason: "inconnue"), jitterMs: 20)
+        recorder.recordMedia(Self.quality(freezes: 0, reason: "inconnue"), jitterMs: 20)
+        recorder.recordMedia(Self.quality(freezes: 0, reason: "cpu"), jitterMs: 20)
+
+        XCTAssertNil(recorder.limitationSamples["inconnue"], "une cause hors des quatre du W3C ne se compte pas")
+        XCTAssertEqual(makePayload(recorder)["qualityLimitationReason"] as? String, "cpu",
+                       "deux relevés d'une cause inconnue ne battent pas un relevé `cpu`")
+    }
+
+    func test_payload_onlyUnknownLimitationReasons_carriesNoCause() {
+        var recorder = CallAnalyticsRecorder()
+        recorder.recordSample(level: .good, roundTripTimeMs: 100, packetLossPercent: 1, at: 0)
+        recorder.recordMedia(Self.quality(freezes: 0, reason: "inconnue"), jitterMs: 20)
+
+        XCTAssertNil(makePayload(recorder)["qualityLimitationReason"])
+    }
+
     func test_payload_mos_fallsWithLoss() {
         func mos(loss: Double) -> Double {
             var recorder = CallAnalyticsRecorder()
