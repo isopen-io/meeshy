@@ -1,6 +1,7 @@
 import type { MeeshySocket as Socket } from '../typed-socket';
 import { joinE2EEDeviceRoom } from '../../services/e2ee/device-room';
 import { joinUserConversations, joinConversationRoomsWithRetry } from './join-user-conversations';
+import { admitPersonalRooms } from './join-personal-rooms';
 import { PrismaClient, CallEndReason } from '@meeshy/shared/prisma/client';
 import { StatusService } from '../../services/StatusService';
 import { MaintenanceService } from '../../services/MaintenanceService';
@@ -10,7 +11,7 @@ import { hashSessionToken } from '../../utils/session-token';
 import { SOCKET_SESSION_ID } from '../disconnectSession';
 import { extractJWTToken, extractSessionToken, type SocketUser } from '../utils/socket-helpers';
 import { recordSocketReachability, liveSocketsOf, withCombinedReachability } from '../socketReachability';
-import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import jwt from 'jsonwebtoken';
 import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketAuthenticateSchema } from '../../validation/socket-event-schemas.js';
@@ -390,16 +391,19 @@ export class AuthHandler {
     // arrive in the gap between registration and these awaited room joins
     // completing, be skipped from the offline queue (recipient looks
     // online), and never reach the room broadcast either — permanently lost.
-    try {
-      if (user.id && typeof user.id === 'string') {
-        await Promise.allSettled([
-          socket.join(ROOMS.user(user.id)),
-          socket.join(ROOMS.feed(user.id)),
-        ]);
-      }
-    } catch (error) {
-      logger.error('failed to join personal rooms (JWT auth)', { userId: user.id, error });
-    }
+    //
+    // #20817 — ces deux rooms étaient jointes sous un `try/catch` autour de
+    // `Promise.allSettled`, qui **ne rejette jamais** : l'issue d'un `join`
+    // refusé était jetée, le `catch` ne pouvait pas se déclencher, son
+    // `logger.error` ne sortait jamais, et la socket était inscrite sans sa
+    // room d'exclusion.
+    //
+    // Le verdict se LIT désormais room par room, les deux rooms ont des sorts
+    // OPPOSÉS, et la doctrine entière vit chez `admitPersonalRooms`
+    // (`join-personal-rooms.ts`) — le module qui décide est celui qui refuse.
+    // Les deux portes de ce fichier posaient la même question ; elles ne
+    // portent plus la réponse en double.
+    if (!(await admitPersonalRooms(socket, { personalRoomKey: user.id, withFeedRoom: true }))) return;
 
     // La cartographie SESSION → SOCKET (#4213).
     //
@@ -616,13 +620,15 @@ export class AuthHandler {
     // any other personal broadcast that falls back to `participant.id`) never
     // reached anonymous participants — their unread badge stayed stale until a
     // manual REST refetch.
-    try {
-      if (socketUser.id && typeof socketUser.id === 'string') {
-        await socket.join(ROOMS.user(socketUser.id));
-      }
-    } catch (error) {
-      logger.error('failed to join personal room for anonymous user', { anonymousId: socketUser.id, error });
-    }
+    //
+    // #20817 — le `try/catch` d'ici attrapait bien le rejet d'un `join` SIMPLE
+    // (`allSettled` n'y est pas), et inscrivait la socket quand même : la
+    // trace sortait, la fuite d'`except` restait. L'admission se décide donc
+    // pareil aux deux portes — la room `user:` est la clé d'exclusion d'un
+    // invité comme d'un inscrit. Pas de room de fil : un invité de lien ne lit
+    // aucun fil social, et le verdict le DIT (`'not-requested'`) plutôt que de
+    // le faire passer pour joint.
+    if (!(await admitPersonalRooms(socket, { personalRoomKey: socketUser.id, withFeedRoom: false }))) return;
 
     // Même réessai borné que la porte inscrite (`_joinUserConversations`), et
     // pour la même raison — mais l'enjeu est ici plus grand, pas plus petit.

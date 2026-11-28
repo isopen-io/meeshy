@@ -32,6 +32,16 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 // — `messaging/__tests__/anonymizeDeletedAccountMessages.test.ts` — jamais
 // ré-implémentée ici. Ce fichier-ci ne garde que la FRONTIÈRE : le balayage
 // l'appelle-t-il, avec le bon id, au bon moment ?
+// #20805 — la sortie du compte a sa frontière dans `MaintenanceService.account-exit.test.ts` ; ici elle délègue.
+jest.mock('../../../services/relations/accountExitLive', () => ({
+  accountExitDepsOf: () => ({}),
+  withAccountExit: async (_d: unknown, _u: string, steps: { write: () => Promise<unknown>; afterWrite?: () => Promise<void> }) => {
+    const written = await steps.write();
+    if (steps.afterWrite) await steps.afterWrite();
+    return written;
+  },
+}));
+
 jest.mock('../../../services/messaging/anonymizeDeletedAccountMessages', () => ({
   anonymizeMessagesOfDeletedAccount: jest.fn<any>().mockResolvedValue({ anonymized: 0 }),
 }));

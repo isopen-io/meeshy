@@ -17,6 +17,7 @@ import { conversationMessageStatsService } from './ConversationMessageStatsServi
 import type { SessionRevoker } from './admin/user-management.service';
 import { purgeAccountIsolatedData, anonymizeUserIdentity } from './AccountPurgeService';
 import { endSharedLocationAfter } from './sharedLocation/sharedLocationDeps';
+import { accountExitDepsOf, withAccountExit } from './relations/accountExitLive';
 import { purgeMediaOfDeletedAccount } from './purgeDeletedAccountMedia';
 import { deactivateCommunityMembershipsOfDeletedAccount } from './deactivateDeletedAccountCommunityMemberships';
 import { communityMemberAnnouncerOverIO } from './community-member-broadcast';
@@ -848,7 +849,7 @@ export class MaintenanceService {
         let expiredCount = 0;
         for (const req of expiredRequests) {
           try {
-            await this.prisma.$transaction([
+            await withAccountExit(accountExitDepsOf({ prisma: this.prisma, io: this.shareLinkRevocationLive?.resolveIO?.() ?? undefined, report: (error) => logger.warn(`[DELETION] listening/battery not cleared user=${req.userId}`, error) }), req.userId, { write: () => this.prisma.$transaction([
               this.prisma.accountDeletionRequest.update({
                 where: { id: req.id },
                 data: { status: 'GRACE_PERIOD_EXPIRED' }
@@ -857,9 +858,8 @@ export class MaintenanceService {
                 where: { id: req.userId },
                 data: { isActive: false, deletedAt: new Date() }
               })
-            ]);
+            ]), afterWrite: () => this.revokeSessionsOfDeletedAccount(req.userId), forget: true });
             expiredCount++;
-            await this.revokeSessionsOfDeletedAccount(req.userId);
             await this.purgeIsolatedDataOfExpiredAccount(req.userId);
             await this.purgeMessagesOfDeletedAccount(req.userId);
             await this.purgeMediaOfExpiredAccount(req.userId);

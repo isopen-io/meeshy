@@ -109,7 +109,7 @@ final class CallControlsControllerTests: XCTestCase {
         await env.sut.invite(lea)?.value
 
         XCTAssertTrue(env.sut.invites.isEmpty)
-        XCTAssertEqual(env.sut.notice, .inviteFailed(code: "MAX_PARTICIPANTS_REACHED"))
+        XCTAssertEqual(env.sut.notice, .inviteFailed(code: "MAX_PARTICIPANTS_REACHED", name: "Léa"))
     }
 
     // #20802 — un refus du budget des ajouts est certain : il se dit, il ne se rejoue pas.
@@ -120,17 +120,43 @@ final class CallControlsControllerTests: XCTestCase {
         await env.sut.invite(lea)?.value
 
         XCTAssertTrue(env.sut.invites.isEmpty)
-        XCTAssertEqual(env.sut.notice, .inviteFailed(code: "RATE_LIMITED"))
+        XCTAssertEqual(env.sut.notice, .inviteFailed(code: "RATE_LIMITED", name: "Léa"))
         XCTAssertEqual(env.socket.invites.count, 1)
     }
 
     func test_inviteNotice_rateLimited_isNotTheGenericFailure() {
-        let throttled = CallControlsCopy.notice(.inviteFailed(code: "RATE_LIMITED"))
-        let generic = CallControlsCopy.notice(.inviteFailed(code: "INTERNAL_ERROR"))
+        let throttled = CallControlsCopy.notice(.inviteFailed(code: "RATE_LIMITED", name: "Léa"))
+        let generic = CallControlsCopy.notice(.inviteFailed(code: "INTERNAL_ERROR", name: "Léa"))
 
         XCTAssertNotEqual(throttled, generic)
         XCTAssertEqual(throttled, String(localized: "call.invite.rateLimited", bundle: .main))
-        XCTAssertEqual(CallControlsCopy.notice(.inviteFailed(code: "MAX_PARTICIPANTS_REACHED")), generic)
+        XCTAssertEqual(generic, String(localized: "call.invite.failed", bundle: .main))
+    }
+
+    // #20821 — chaque refus que le web distingue se dit avec la phrase du web.
+    func test_inviteNotice_eachRefusalTheWebNames_saysWhy() {
+        func said(_ code: String) -> String { CallControlsCopy.notice(.inviteFailed(code: code, name: "Léa")) }
+        let generic = said("INTERNAL_ERROR")
+
+        XCTAssertEqual(said("NOT_A_CONTACT"), String(format: String(localized: "call.invite.notContact", bundle: .main), "Léa"))
+        XCTAssertEqual(said("ALREADY_IN_CALL"), String(format: String(localized: "call.invite.alreadyIn", bundle: .main), "Léa"))
+        XCTAssertEqual(said("MAX_PARTICIPANTS_REACHED"), String(localized: "call.invite.full", bundle: .main))
+        XCTAssertEqual(said("PERMISSION_DENIED"), String(localized: "call.invite.denied", bundle: .main))
+        XCTAssertEqual(said("CALL_NOT_ACTIVE"), String(localized: "call.invite.notActive", bundle: .main))
+        XCTAssertTrue(said("NOT_A_CONTACT").contains("Léa"))
+        XCTAssertTrue(said("ALREADY_IN_CALL").contains("Léa"))
+        let distinct = Set(["NOT_A_CONTACT", "ALREADY_IN_CALL", "MAX_PARTICIPANTS_REACHED", "PERMISSION_DENIED", "CALL_NOT_ACTIVE", "RATE_LIMITED"].map(said))
+        XCTAssertEqual(distinct.count, 6)
+        XCTAssertFalse(distinct.contains(generic))
+    }
+
+    func test_invite_refusedNotAContact_namesTheInvitee() async {
+        let env = makeEnv()
+        env.socket.inviteError = CallControlRefusal(code: "NOT_A_CONTACT")
+
+        await env.sut.invite(CallInvitedUser(userId: "u-max", username: "max", displayName: nil, avatar: nil))?.value
+
+        XCTAssertEqual(env.sut.notice, .inviteFailed(code: "NOT_A_CONTACT", name: "max"))
     }
 
     func test_invite_twice_asksOnce() async {
