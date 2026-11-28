@@ -1400,6 +1400,24 @@ final class CallStatsReducerTests: XCTestCase {
             "codecId that has no matching 'codec' entry in the same report → nil")
     }
 
+    func test_reduce_codec_segmentAfterFirstSlash_otherwiseNil() {
+        // #20829 — the same rule as the web `subtype` and Android `codecName`.
+        func codecOf(_ mimeType: String) -> String? {
+            CallStats.reduce(entries: [
+                inboundRTP(kind: "audio", codecId: "C"),
+                codec(id: "C", mimeType: mimeType),
+            ]).codec
+        }
+        XCTAssertEqual(codecOf("audio/opus"), "opus")
+        XCTAssertEqual(codecOf("video/VP8"), "VP8")
+        XCTAssertNil(codecOf("opus"))
+        XCTAssertNil(codecOf("audio/"))
+        XCTAssertNil(codecOf("audio//x"))
+        XCTAssertEqual(codecOf("video/VP8/extra"), "VP8")
+        XCTAssertNil(codecOf(""))
+        XCTAssertEqual(codecOf("/opus"), "opus")
+    }
+
     func test_reduce_codec_usesTheFirstInboundRTPOfTheStreamOrder() {
         // #20221 — several inbound-rtp entries: the first of the stream order wins (audio first, then smallest id).
         let entries: [CallStats.RawEntry] = [

@@ -26,6 +26,7 @@ import { offlineSignedPayload } from './offlineSignedPayload';
 import { queueSigningFields } from './editedOfflineSigning';
 import { stripClientMessageId } from './utils/message-ack-shaping';
 import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
+import { editedAudienceRooms } from './editedAudienceRooms';
 
 // Ce relais ne lit rien lui-même : il transmet le prisma de l'aperçu tel quel.
 // Le dériver plutôt que le redéclarer est ce qui empêche les deux listes de
@@ -465,9 +466,27 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       // Les TROIS sorties de l'édition sont gardées par le MÊME site que le
       // transport socket (`editedAudience.ts`) : une règle retapée à chaque
       // site est une règle qu'un site finira par ne pas avoir.
+      //
+      // #20824 — la branche de ROOM adresse l'audience VIVANTE, pas la seule
+      // room de conversation. Le raisonnement qui tenait l'édition dehors
+      // (« ces charges ne portent que des ids, ce qui distingue l'édition,
+      // gardée par `readership` ») répondait à une question de SÉCURITÉ et
+      // jamais à celle de la COMPLÉTUDE : la portée étroite perdait le lecteur
+      // AUTORISÉ revenu sur sa liste, que la file hors ligne ne rattrape pas
+      // (elle saute les comptes connectés). Élargir ne fuit pas — `readership`
+      // exclut par NOM DE ROOM, donc la room personnelle d'un lecteur bloqué
+      // ou sous plancher sort de la même diffusion. La règle, sa raison et sa
+      // paresse vivent dans `editedAudienceRooms`, partagé par les TROIS.
+      const audienceRooms = await editedAudienceRooms({
+        prisma: params.prisma,
+        conversationId,
+        perReaderPlan: plan,
+        onError,
+      });
       emitEditedToReaders({
         io,
         conversationId,
+        audienceRooms,
         payload: params.payload,
         plan,
         sealed,
