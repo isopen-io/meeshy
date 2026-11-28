@@ -59,7 +59,7 @@ import {
 } from '../../utils/response';
 import { ADMIN_PERSON_SELECT } from './oversight-people';
 import { NOT_DELETED } from '../../services/posts/softDelete';
-import { admitSalonOccupants, closeSalonsAfterSwitch, isBecomingPrivate } from '../../services/conversations/communitySalonAdoption';
+import { admitSalonOccupants, closeSalonsAfterSwitch, isBecomingGuarded } from '../../services/conversations/communitySalonAdoption';
 import { scheduleCommunityUpdatedBroadcastFrom } from '../../services/community-updated-broadcast';
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
 import { readCommunityDeletedAudience, scheduleCommunityDeletedBroadcastFrom } from '../../services/community-deleted-broadcast';
@@ -390,13 +390,17 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
         // salons entrent sous son autorité avant, les autres sortent après.
         // #20694 — sans le budget des ajouts : la bascule de l'équipe exige le
         // rang d'administration, un motif et un journal d'audit (décision écrite).
-        const closesSalons = isBecomingPrivate({ before: current.isPrivate, requested: isPrivate });
+        // #16739 — désactiver une communauté PUBLIQUE referme aussi ses salons
+        // (une désactivée les garde comme une privée) : même loi, en silence —
+        // on n'annonce pas d'ajout à une communauté qui s'éteint.
+        const closesSalons = isBecomingGuarded(current, { isPrivate, isActive });
+        const deactivates = activeChanged && isActive === false;
+        const adoption = { communityId, createdBy: current.creator.id, ...(deactivates ? { quiet: true as const } : {}) };
         const outsiders = closesSalons
-          ? await admitSalonOccupants(fastify.prisma, { communityId, createdBy: current.creator.id }, communityMemberAnnouncerFrom(fastify))
+          ? await admitSalonOccupants(fastify.prisma, adoption, communityMemberAnnouncerFrom(fastify))
           : [];
 
         // #19590 — qui perd la communauté se lit AVANT : désactivée, elle n'a plus d'audience.
-        const deactivates = activeChanged && isActive === false;
         const lostBy = deactivates ? await readCommunityDeletedAudience(fastify.prisma, communityId) : [];
 
         await fastify.prisma.community.update({
@@ -409,7 +413,7 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
         if (closesSalons) {
           await closeSalonsAfterSwitch(
             { prisma: fastify.prisma, socketIOHandler: fastify.socketIOHandler, announce: communityMemberAnnouncerFrom(fastify) },
-            { communityId, createdBy: current.creator.id, outsiders, now: new Date() },
+            { ...adoption, outsiders, now: new Date() },
           );
         }
         // #18435 — une désactivée n'annonce rien (le diffuseur ne lit que les actives).

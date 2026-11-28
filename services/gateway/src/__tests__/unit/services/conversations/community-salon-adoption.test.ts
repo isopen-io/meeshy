@@ -41,6 +41,7 @@ import {
   admitSalonOccupants,
   closeSalonsAfterSwitch,
   exitSalonOutsiders,
+  isBecomingGuarded,
   isBecomingPrivate,
   SALON_OCCUPANT_PAGE,
 } from '../../../../services/conversations/communitySalonAdoption';
@@ -504,5 +505,71 @@ describe('admitSalonOccupants — les occupants se lisent par pages bornées (#1
     expect(lectures[0].cursor).toBeUndefined();
     expect(lectures[1]).toMatchObject({ cursor: { id: expect.any(String) }, skip: 1 });
     expect(creations(prisma).map((c: any) => c.userId).sort()).toEqual([...userIds].sort());
+  });
+});
+
+describe('isBecomingGuarded — quel changement referme les salons (#16739)', () => {
+  const publique = { isPrivate: false, isActive: true };
+  it('publique vivante → privée, oui', () => {
+    expect(isBecomingGuarded(publique, { isPrivate: true })).toBe(true);
+  });
+  it('publique vivante → désactivée, oui : une désactivée garde ses salons comme une privée', () => {
+    expect(isBecomingGuarded(publique, { isActive: false })).toBe(true);
+  });
+  it('déjà privée, ou déjà désactivée : rien, les portes tenaient déjà la loi', () => {
+    expect(isBecomingGuarded({ isPrivate: true, isActive: true }, { isActive: false })).toBe(false);
+    expect(isBecomingGuarded({ isPrivate: false, isActive: false }, { isPrivate: true })).toBe(false);
+  });
+  it('réactivée ou rendue publique, ou rien de demandé : rien', () => {
+    expect(isBecomingGuarded({ isPrivate: false, isActive: false }, { isActive: true })).toBe(false);
+    expect(isBecomingGuarded({ isPrivate: true, isActive: true }, { isPrivate: false })).toBe(false);
+    expect(isBecomingGuarded(publique, {})).toBe(false);
+  });
+  it('réactivée ET rendue privée d\'un même geste : déjà gardée avant, rien', () => {
+    expect(isBecomingGuarded({ isPrivate: false, isActive: false }, { isActive: true, isPrivate: true })).toBe(false);
+  });
+});
+
+describe('une communauté désactivée fait entrer ses occupants EN SILENCE (#16739)', () => {
+  const monde = () => prismaDouble({
+    occupations: [
+      { conversationId: SALON_A, userId: OCCUPANT },
+      { conversationId: SALON_B, userId: ANCIEN },
+    ],
+    membres: [{ id: 'cm-ancien', userId: ANCIEN, isActive: false }],
+  });
+
+  it("l'occupant entre, l'ancien membre est rendu pour sortir, et personne n'est prévenu d'un ajout à une communauté éteinte", async () => {
+    const prisma = monde();
+    const announce = jest.fn();
+
+    const outsiders = await admitSalonOccupants(
+      prisma as never,
+      { communityId: COMMUNITY, createdBy: CREATEUR, quiet: true },
+      announce,
+    );
+
+    expect(creations(prisma).map((c: any) => c.userId)).toEqual([OCCUPANT]);
+    expect(outsiders).toEqual([ANCIEN]);
+    expect(scheduleCommunityAddedAnnouncement).not.toHaveBeenCalled();
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it('la seconde passe reste silencieuse elle aussi', async () => {
+    const prisma = monde();
+    const announce = jest.fn();
+    const exitDeps = { prisma: prisma as never, socketIOHandler: null as never, announce };
+
+    await closeSalonsAfterSwitch(exitDeps as never, {
+      communityId: COMMUNITY,
+      createdBy: CREATEUR,
+      quiet: true,
+      outsiders: [],
+      now: NOW,
+    });
+
+    expect(creations(prisma).map((c: any) => c.userId)).toEqual([OCCUPANT]);
+    expect(scheduleCommunityAddedAnnouncement).not.toHaveBeenCalled();
+    expect(announce).not.toHaveBeenCalled();
   });
 });
