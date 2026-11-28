@@ -128,7 +128,7 @@ function makePresenceLaw({ acceptedFriendsOfViewer = [] as string[], blockedByVi
         async (args: { where?: { id?: { in?: string[] }; blockedUserIds?: unknown } }) =>
           args?.where?.blockedUserIds
             ? []
-            : (args?.where?.id?.in ?? []).map((id: string) => ({ id, deactivatedAt: null })),
+            : (args?.where?.id?.in ?? []).map((id: string) => ({ id, isActive: true, deletedAt: null, deactivatedAt: null })),
       ),
       findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: blockedByViewer }),
     },

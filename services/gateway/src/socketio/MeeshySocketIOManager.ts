@@ -69,7 +69,7 @@ import {
   type ParticipantRoomTarget,
 } from './emitToConversationParticipants';
 import { presenceStatusEmissions, TEAM_COLLEAGUES_WHERE } from './presence-audience';
-import { USABLE_ACCOUNT_WHERE } from '../services/relations/usableAccount';
+import { ACCOUNT_STATE_SELECT, USABLE_ACCOUNT_WHERE, isUsableAccount } from '../services/relations/usableAccount';
 import { ReactionService } from '../services/ReactionService.js';
 import { CommentReactionService } from '../services/CommentReactionService';
 import { PostReactionService } from '../services/PostReactionService';
@@ -2945,16 +2945,16 @@ export class MeeshySocketIOManager {
           firstName: true,
           lastName: true,
           lastActiveAt: true,
-          deactivatedAt: true,
+          ...ACCOUNT_STATE_SELECT,
           role: true,
           birthDate: true
         }
       });
       if (!user) return;
-      // Un compte DÉSACTIVÉ n'a de présence pour personne : la loi partagée
-      // rend HIDDEN sur `targetIsDeactivated` AVANT le privilège, donc ni les
-      // amis, ni les ADMIN, ni ses autres appareils ne reçoivent la transition.
-      if (user.deactivatedAt) return;
+      // Un compte INUTILISABLE (désactivé, ou suppression demandée sans
+      // `deactivatedAt`, #20804) n'a de présence pour personne : la loi rend
+      // HIDDEN AVANT le privilège — ni amis, ni ADMIN, ni ses autres appareils.
+      if (!isUsableAccount(user)) return;
 
       // La relation de blocage est lue UNE fois (#13350) : elle retire les
       // bloqués de l'audience AMIS et, plus bas, leurs sockets par `.except()`.
