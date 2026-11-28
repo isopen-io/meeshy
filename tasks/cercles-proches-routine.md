@@ -2207,6 +2207,22 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   d'accent verts. iOS ne se compile pas en conteneur : la CI iOS de la PR fait foi.
 - Prochain lot : #20054, #20056 ; puis #13934 (écoute + titre défilant) selon la spec.
 
+## 2026-11-27 — réveil de 13 h : Android du mouvement sur la carte (#20665, tranche de #19887)
+
+- Reprise : #20417 (iOS de #20249) et #20463 (#19884) fusionnées. Aucune PR de la routine ouverte. D'autres sessions
+  vivantes tiennent l'iOS de #20416 (`claude/cercles-20416-ios*`), le web de la carte (`claude/cercles-19888-web`, #20658)
+  et « Ensemble » web (#17990) ; #20514 découpe `SharedLocationSharingCenter.swift` : les lots iOS #20308, #20054,
+  #20056 attendent.
+- Lot : #20665 (ouverte ce réveil). Android décode `motion`, le garde jusqu'à l'épingle, le vieillit à 5 min, ne
+  dessine pas l'immobile ; glyphe sur l'épingle (plein écran et fiche), mot dans TalkBack et dans « Autour de toi ».
+  Iso `LocationMotionGlyph` (iOS). Quatre rôles `MeeshyIcons`, quatre chaînes générées du catalogue iOS.
+- Audit adversarial : non requis (affichage d'un champ déjà tronqué par la passerelle).
+- Gates : `jvm-check -PjvmCheckModelOnly` `SharedLocationMotionTest` 6/6 (rouge à la compilation avant le code),
+  `SharedLocationsMapTest` 6/6, `SharedLocationTest` 12/12 ; i18n `--check` et verbosité verts ; Compose par
+  `android.yml` sur la PR #20690.
+- Suivi ouvert : #20692 (Android capte et envoie son mouvement).
+- Prochain lot : fusionner #20690 ; puis #20692, ou les lots iOS de position une fois #20514 et `cercles-20416-ios` fusionnés.
+
 ## 2026-11-27 — réveil de 13 h (troisième run, même heure) : la pastille « en ligne » s'éteint après une baisse ou une rupture (#19539)
 
 - Reprise : aucune PR de la routine ouverte depuis le 2026-11-23 (#20463 fusionnée). Les lots iOS de la position
@@ -2246,3 +2262,114 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   liste. Le lien n'est ni effacé ni baissé : la réactivation rend le niveau d'avant.
 - Prochain lot : les lots iOS de la position quand #20514 aura fusionné ; sinon un autre lot serveur du jalon (#19539,
   #19538, #19450).
+
+## 2026-11-27 — réveil de 17 h : une Connaissance née toute seule apparaît aussitôt dans « Mes cercles » (#19538)
+
+- Reprise : trois PR de cercles ouvertes, toutes menées par d'autres sessions (#20690 et #20691 repoussées à 17 h et
+  16 h 33 ; #20662 a une CI lancée à 16 h 41, en file) : ce réveil les cède et prend un lot serveur du jalon.
+- Lot : #19538, passerelle. `evaluateAutoAcquaintance` émet `relation:level-raised` (niveau ACQUAINTANCE) à la room
+  de chacune des deux personnes, avec l'identifiant de l'autre, quand le lien est créé ou relevé, au même endroit que
+  la notification et sous la même condition : une renaissance (préférence rallumée), un retrait silencieux ou une passe
+  sans changement n'émettent rien (RG-07). `RelationWeeklyJob` reçoit `resolveIO`, relu à chaque passe (le job démarre
+  avant Socket.IO) ; `BackgroundJobsManager` le relaie depuis `server.ts`. Un échec d'émission ne défait pas le lien.
+- Clients : aucun changement. Les trois relisent déjà leurs cercles sur `relation:level-raised` (web
+  `discover-circles.tsx`, iOS `CirclesViewModel` et `AvatarCircleDirectory`, Android `CirclesViewModel`), quel que soit
+  le niveau.
+- Gates : nouveau témoin 9/9 (3 rouges avant), passerelle relations + jobs 501/501, socketio + sécurité 3417/3417,
+  `tsc` 0.
+- Prochain lot : #19540 (le filleul apparaît en Ami chez son parrain, même manque d'émission) ; puis les lots iOS de
+  la position quand #20514 aura fusionné.
+- Fusion (2026-11-28, réveil de 1 h 13) : la CI `ci.yml` (`workflow_dispatch` 46079394825) est verte sur 345cdcf0c,
+  26 tâches sur 26. `dev` (09436f271) fusionnée dans la branche, sans chemin commun ; rejoué sur l'arbre fusionné :
+  relations + jobs 503/503, `tsc` 0. PR #20714 fusionnée dans `dev`, #19538 fermée.
+
+## 2026-11-27 — réveil de 21 h : un parrain voit son filleul en Ami sans relancer l'app (#19540)
+
+- Reprise : #20714 (#19538, Connaissance née toute seule) est ouverte, `mergeable` propre, sa CI de 20 h 38 en cours
+  sur la tête `eb4aa54cb` ; la session de 20 h 40 la mène (fusion de `dev` et redispatch). Ce réveil ne l'a pas touchée :
+  pousser une fusion de `dev` aurait annulé ce run (même groupe de concurrence). Aucune branche vivante sur l'affiliation.
+- Lot : #19540, passerelle. `convertAffiliateVisit` (inscription et `POST /affiliate/register`) nouait le lien FRIEND sans
+  aucun signal temps réel. Il signale désormais `onFriendshipLinked` (paire, montée réelle du lien, demande que la
+  conversion vient d'accepter) ; `affiliate-friendship-announce.ts` l'annonce comme une acceptation ordinaire :
+  `relation:level-raised` aux deux (si le lien est né ou a monté), `friend-request:accepted` à l'expéditeur de la demande
+  acceptée, caches d'amis oubliés (`forgetFriends`, ce que l'ancien chemin oubliait aussi), écoute, batterie et position
+  partagée rejouées pour la paire. Un refus ou un blocage antérieur (`linked = false`), une demande déjà acceptée sur un
+  lien inchangé : rien. Un écho qui lève ne fait pas échouer la conversion.
+- Laissé hors du lot : la notification persistée « X a accepté » (`createFriendAcceptedNotification`) — le parrainage a
+  déjà son propre écho (#19446), et l'issue ne la demandait pas.
+- Gates : `affiliate-friendship-live` 8/8 (2 rouges avant le branchement, le module d'annonce absent avant) ; affiliation,
+  `auth`, `directory`, gardes d'émission et de promesses détachées, `socketio`, `relations` : 185 suites, 1 892/1 892 ;
+  `tsc` passerelle 0 ; dette `any` inchangée (484).
+- Prochain lot : finir #20714 si elle est encore ouverte ; puis les lots iOS de la position après #20514, sinon un autre
+  lot serveur du jalon 1/2.
+
+## 2026-11-28 — réveil de 5 h 13 : fusion de #20738 (#19540)
+
+- Reprise : #20738 seule PR de la routine ouverte, CI `ci.yml` 46104019104 (`workflow_dispatch`, autre session) en cours
+  sur c67febb3a. Aucun nouveau lot ouvert : le run consiste à la mener à la fusion.
+- `dev` (60 commits de plus, aucun chemin commun) fusionnée localement ; rejoué sur l'arbre fusionné : affiliation,
+  inscription et relations 28 suites, 396/396 ; `tsc` passerelle 0.
+- Prochain lot : les lots iOS de la position (#20416 point 2, #20308, #20054, #20056) dès que #20514 aura fusionné ;
+  sinon un lot serveur du jalon 1/2.
+
+## 2026-11-28 — réveil de 7 h 13 : le départ d'un compte efface les alertes « un Sang s'approche » qui le nomment (#20688)
+
+- Reprise : #20738 fusionnée à 5 h 41, #19540 fermée ; aucune PR de la routine ouverte. #20514 (découpage du centre
+  iOS de la position) toujours ouverte : les lots iOS de la position restent cédés. Aucune branche vivante sur les
+  chemins du lot.
+- Lot : #20688, passerelle. `withdrawRitualSharesOfUser` (désactivation et suppression par un admin, et les retours
+  de compte qui le rejouent) efface d'abord, par `bloodProximityRetractorOf` en portée `everywhere`, toute alerte
+  `blood_proximity` qui nomme le compte chez ses Sangs et celles de sa cloche, puis éteint les partages ; un
+  effacement en panne lève et laisse les partages allumés pour le rejeu au retour, comme `withdrawRitualSharesBetween`.
+  `purgeAccountIsolatedData` (fin de grâce et « supprimer maintenant ») fait le même effacement : la purge
+  `notification.deleteMany({ userId })` ne vidait que la cloche du compte, jamais celle de ses Sangs.
+- Écart à l'issue : elle nommait `eraseBloodProximityNoticesOf`, qui n'existe pas ; le site unique est
+  `retractBloodProximityNotices` (#20542). Il n'existe pas de désactivation par la personne elle-même : le troisième
+  chemin est la suppression qu'elle demande.
+- Gates : nouveau témoin 5/5 (5 rouges avant), jugé sur des documents ; doubles Prisma de six suites complétés
+  (`notification.findRaw`) ; `tsc` passerelle 0.
+- Prochain lot : #20689 (l'alerte en vol relit le consentement juste avant de s'écrire) ou #20679 ; puis les lots iOS
+  de la position après #20514.
+
+## 2026-11-28 — réveil de 9 h 13 : une alerte « un Sang s'approche » en vol relit la paire avant de s'écrire (#20689)
+
+- Reprise : #20794 (#20688) fusionnée à 8 h 55 ; aucune PR de la routine ouverte ; #20514 toujours ouverte, les lots
+  iOS de la position restent cédés. Aucune branche vivante sur `bloodLocation/`.
+- Lot : #20689, passerelle. `bloodProximityPairOpen` relit la paire (drapeau, fantôme global ou ciblé dans les deux
+  sens, consentement mutuel `location.proximity` sous la loi d'accès, point frais et visible de chacun) APRÈS la
+  cadence Redis, avant l'événement socket. Le notifieur la relit encore juste avant `createNotification` (option
+  `admits`, avec le silence ciblé du lecteur) et rend l'identifiant écrit. Une ligne écrite pendant qu'un retrait
+  passait est relue après et retirée (`at` + `writtenId`) : son push, parti sans être attendu, est révoqué sans lire
+  `pushSent`, et annoncé même si l'effacement l'a déjà supprimée. Une relecture qui lève vaut paire fermée. Les deux
+  notifications d'une paire partent désormais l'une après l'autre.
+- Audit adversarial : non bloquant ; corrigé dans le lot : la bannière restait à l'écran (révocation conditionnée à
+  `pushSent`), la relecture qui lève laissait la ligne. Laissé en suivi : un retrait qui lève n'est pas rejoué (borné
+  à 2 h), ~16 lectures par relecture (bornées par la cadence et le budget horaire), cadence prise avant la relecture
+  (une paire refermée puis rouverte dans les 2 h n'est plus alertée, fail-closed).
+- Gates : nouveau témoin 12/12 (7 rouges avant le correctif, 3 rouges sous la mutation qui retire `writtenId`) ;
+  bloodLocation + notifications 88 suites, 1 329/1 329 ; suites qui touchent l'alerte ou le départ de compte 34 suites,
+  566/566 ; `tsc` passerelle 0. `dev` 98dd6cd22 contenue.
+- Prochain lot : #20679 (compte supprimé en attente de purge et fiche de cercle) ; puis les lots iOS de la position
+  après #20514.
+
+## 2026-11-28 — réveil de 11 h 13 : la loi de paire juge l'état du compte (#20679)
+
+- Reprise : #20800 (#20689) fusionnée à 10 h 35 ; aucune PR de la routine ouverte ; #20514 toujours ouverte, les lots
+  iOS de la position restent cédés. Aucune branche vivante sur `profileCircleView.ts` ni `pairAccess.ts`.
+- Lot : #20679, passerelle. `pairAccessAmong` lit TOUJOURS l'état du compte des deux côtés (la lecture existait déjà
+  pour l'âge, que toute feature exige) et un compte inutilisable — inactif, supprimé en attente de purge, désactivé ou
+  absent — n'ouvre aucune feature, dans aucun sens : `allowed: false`, `PUBLIC`, raison `level` (ni blocage ni départ
+  révélés). La fiche de cercle (`?expand=circle`) et « Voir comme » jugent `usable` et plus `deactivatedAt` seul : la
+  suppression demandée écrit `{ isActive: false, deletedAt }` sans `deactivatedAt`, et la fiche restait ouverte, pays et
+  fuseau compris. `PairPerson.deactivated` retiré (une seule lecture de l'état du compte). Le contrat de
+  `relation:level-lowered` dit que ses niveaux sont la valeur SERVIE.
+- Choix : juger dans la loi plutôt que relever chaque appelant — sept des dix-neuf appelants (alerte et carte du Sang,
+  spectateurs nommés, audience d'un post, Ne pas déranger, batterie tirée) ne filtraient pas l'état du compte eux-mêmes.
+- Audit adversarial : bloquant au premier jet, corrigé dans le lot. Fermer `dm.direct`/`dm.request` pour un compte parti
+  rangeait le tête-à-tête d'un Ami en demande filtrée et coupait les médias de l'expéditeur (état durable qui révélait le
+  départ) ; un fantôme ou un rayon vers un Sang parti était refusé. `pairAccessAmong` prend `accountState: 'link-only'`
+  pour ces décisions qui écrivent sans rien servir (`decideOpenings`, `stillContained`, `locationMayOpenWith`), et le
+  verdict d'un compte parti ne demande aucun consentement (`requiresConsent: false`, la forme d'une paire sans lien).
+  Suivis ouverts : #20804 (présence d'un compte supprimé en attente de purge), #20805 (écoute et batterie non effacées
+  quand un compte devient inutilisable), #20806 (audiences de post Amis et Sauf).
+- Prochain lot : #20804 ; puis les lots iOS de la position après #20514.

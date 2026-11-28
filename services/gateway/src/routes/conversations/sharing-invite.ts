@@ -10,6 +10,8 @@ import {
   conversationParticipantSchema,
   errorResponseSchema
 } from '@meeshy/shared/types/api-schemas';
+import { givenBackOnFailure, spendCommunitySalonAdmission, spendCommunitySalonAdmissionUndoable } from '../../services/conversations/communitySalonAdmissionBudget';
+import { refuseCommunityAddition } from '../../utils/community-addition-budget';
 import { sendSuccess, sendBadRequest, sendUnauthorized, sendForbidden, sendNotFound, sendInternalError, sendError } from '../../utils/response';
 import { refuserCommeIntrouvable } from './utils/access-control';
 import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache';
@@ -107,6 +109,7 @@ export function registerInviteRoute(
         401: errorResponseSchema,
         403: errorResponseSchema,
         404: errorResponseSchema,
+        429: errorResponseSchema,
         500: errorResponseSchema
       }
     },
@@ -228,7 +231,17 @@ export function registerInviteRoute(
         }
       });
 
+      // #16695 — entrer dans un salon d'une communauté privée, c'est y être
+      // admis : la loi de `POST …/participants` et de la création, une fois.
+      const community = await loadSalonCommunity(fastify.prisma, { communityId: conversation.communityId, actorId: inviterId });
+
       if (!userToInvite) {
+        // #20703 — un identifiant sans compte se paie comme un compte non
+        // ajoutable : sans quoi la différence de débit dirait lequel existe.
+        if (community) {
+          const budget = await spendCommunitySalonAdmission(fastify, inviterId, { kind: 'refused', reason: 'not-addable', attempted: 1 });
+          if (!budget.allowed) return refuseCommunityAddition(reply, budget.retryAfter);
+        }
         return sendNotFound(reply, 'User not found');
       }
       // #14107 (MSG-03, RG-22) — invité par quelqu'un qui n'est pas au moins sa
@@ -264,10 +277,15 @@ export function registerInviteRoute(
         return sendBadRequest(reply, 'This user is already a member of the conversation');
       }
 
-      // #16695 — entrer dans un salon d'une communauté privée, c'est y être
-      // admis : la loi de `POST …/participants` et de la création, une fois.
-      const community = await loadSalonCommunity(fastify.prisma, { communityId: conversation.communityId, actorId: inviterId });
       const communityAdmission = await planSalonEntry(fastify.prisma, community, { kind: 'registered', userId });
+      // #20703 — la faire entrer sans son accord est un ajout : il se paie
+      // avant d'écrire, comme à `POST …/participants`.
+      const spend = community ? await spendCommunitySalonAdmissionUndoable(fastify, inviterId, communityAdmission) : null;
+      if (spend && !spend.verdict.allowed) return refuseCommunityAddition(reply, spend.verdict.retryAfter);
+      // #20740 — payé pour une écriture qui n'a pas lieu : le débit se rend.
+      const giveBack = async (): Promise<void> => {
+        await spend?.rendre().catch((error: unknown) => logger.warn('community addition budget not given back', { conversationId, error }));
+      };
       if (communityAdmission.kind === 'refused') {
         return communityAdmission.reason === 'invite-forbidden'
           ? sendForbidden(reply, 'Only admins and moderators can add people to a private community', { code: 'COMMUNITY_INVITE_FORBIDDEN' })
@@ -322,13 +340,14 @@ export function registerInviteRoute(
       // bannissement commis entre la décision ci-dessus et cette ligne ne doit
       // pas être rallumé. Le refus est celui que la porte rend déjà en amont.
       const rejoin = entry.outcome === 'rejoin' && entry.participantId
-        ? await commitParticipantRejoin<SerializableParticipantRow>({
+        ? await givenBackOnFailure(spend, commitParticipantRejoin<SerializableParticipantRow>({
             prisma: fastify.prisma,
             participantId: entry.participantId,
             data: { ...REJOIN_PARTICIPANT_STATE, ...invitedMemberFields },
             include: invitedMemberInclude
-          })
+          }))
         : null;
+      if (rejoin && rejoin.outcome !== 'rejoined') await giveBack();
       if (rejoin?.outcome === 'banned') {
         return sendForbidden(reply, 'This user is banned from the conversation — lift the ban first');
       }
@@ -338,7 +357,7 @@ export function registerInviteRoute(
 
       const newMember = rejoin
         ? rejoin.participant
-        : await fastify.prisma.participant.create({
+        : await givenBackOnFailure(spend, fastify.prisma.participant.create({
             data: {
               conversationId: conversationId,
               userId: userId,
@@ -347,7 +366,7 @@ export function registerInviteRoute(
               isActive: true
             },
             include: invitedMemberInclude
-          });
+          }));
 
       if (entry.outcome === 'rejoin' && entry.participantId) {
         invalidateParticipantLookup(entry.participantId, conversationId);

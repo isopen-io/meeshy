@@ -945,6 +945,29 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Suivi #20694 (même milestone) : rattacher un salon à une communauté privée et passer une communauté en privée font entrer tous les occupants sans débit ; entrées une par une (`memberAdmission`, débannissement, partage, lien, appel) ; budget non rendu si la création échoue plus loin.
 - Prochain lot recommandé : #20694, puis #19813.
 
+## 2026-11-27 — réveil 13:01 UTC
+
+- Le run du 2026-11-25 05:37 a été coupé avant toute écriture : rien à reprendre.
+- Début du run : aucune PR de la routine ouverte. #20464 (prochain lot recommandé) déjà réservé par deux branches vivantes poussées à 13:03 et 13:04 (`claude/communautes-budget-salon`, `claude/communautes-salon-budget`) : cédé. #19811 et #19813 sont des `décision-produit` qui attendent le porteur.
+- Lot : #16879 — les publications d'une communauté se lisent dans son détail sur Android (miroir de #16878 iOS et #6379 web).
+- `:core:network` : `PostApi.getCommunityFeed` lit l'adresse canonique `GET /social/posts?scope=community&communityId=` (#4346), jamais l'alias déprécié. `:sdk-core` : `PostRepository.getCommunityPostsPage` (page + curseur) ; `UserPostsCacheRepository.cachedCommunity` / `persistCommunity` sous `profile_posts:community:{id}`, donc atteints par `patchEverywhere` / `removeEverywhere` (même préfixe). `:core:model` : `CommunityAccess.canReadPosts` (membre, ou communauté publique) — l'onglet ne demande pas ce que la passerelle refuserait.
+- `:feature:feed` : `CommunityPostsViewModel` (cache d'abord, copie périmée revalidée en silence, squelette sur cache vide seulement, échec dit seulement sans copie, « Réessayer », défilement infini, suppression / j'aime / commentaires en direct, gestes du fil par `ListedPostActions`) et `rememberCommunityPostsItems` (éléments versés dans le défilement unique du détail, carte du fil). Phrases adoptées du catalogue iOS (`community.posts.empty.title`, `.failed.title`, `.loading`, `common.retry`), manifeste `feed.d/publications-de-communaute-16879.json`, sept langues générées.
+- `:feature:community` : `CommunityDetailNavigation.postsItems`, injecté par `:app` (`CommunityDestinations`), la feature restant isolée de celle du fil ; sans slot ou sans droit de lecture, l'onglet garde son état vide.
+- Témoins : `sdk-core` `CommunityPostsPageTest` (4), `UserPostsCacheRepositoryTest` (+2) ; `feature/feed` `CommunityPostsViewModelTest` (9) ; `core/model` `CommunityAccessTest` (+1). `./meeshy.sh jvm-check` ne tourne pas en conteneur (le proxy refuse `build-artifacts.signal.org`) : preuve par `android.yml` sur la PR. `./meeshy.sh i18n` : 7 fichiers écrits.
+- Revue adversariale : non lancée — lot client seul, aucune route ni garde touchée (le contrôle d'accès est celui de `chargerCommunity`).
+- Reste (suivis) : une publication créée dans la communauté n'arrive pas en direct (`post:created` non suivi par l'onglet) ; l'action « Créer une publication » de l'état vide iOS n'a pas de miroir.
+
+## 2026-11-27 — réveil 13:00 UTC
+
+- Début du run : aucune PR de la routine ouverte ; le réveil du 2026-11-24 a été coupé avant toute écriture. #20464 (le lot recommandé) a été réservé à 13:03 par une autre session de la même routine (`claude/communautes-budget-salon`) : cédé (« celui qui n'a rien écrit cède »). #19813 et #19811 attendent une décision produit.
+- Lot : #16740 (même milestone) — passer en privée une grande communauté fait sortir ses exclus en LOT.
+- Passerelle : `exitCommunitySalonsOf` (`services/conversations/communitySalonExit.ts`) — les salons se lisent UNE fois pour tous les exclus, leurs lignes `Participant` par tranches de 500 (`SALON_EXIT_BATCH`), une écriture groupée par tranche, la succession du créateur par salon ; annonces en arrière-plan inchangées. `exitCommunitySalons` (un départ : `…/leave`, retrait d'un membre) en est le cas à un élément. `exitSalonOutsiders` l'appelle une fois. Une tranche ou une écriture perdue n'empêche pas les autres (ni les créateurs de la même tranche) de sortir ; ne rejette jamais.
+- `admitSalonOccupants` lit les occupants par pages de 1 000 (`SALON_OCCUPANT_PAGE`, curseur sur `id`) et épelle `PARTICIPATION_VIVANTE` dans son `where` : il quitte `MEASURED_NOT_INSTRUCTED` du cliquet d'audience (88 → 87 entrées, prose réalignée).
+- Mesure structurelle : pour N exclus, ~3N requêtes avant la réponse de `PUT /communities/:id` → 1 + 2·⌈N/500⌉ (10 000 exclus : ~30 000 → 41). Le p95 sur une vraie communauté de 10 000 occupants n'est PAS mesuré (aucune base ici) : suivi #20685.
+- Témoins : `community-salon-exit.test.ts` (+6), `community-salon-adoption.test.ts` (+1, 4 attentes réécrites : une passe au lieu d'une par exclu). Rouge prouvé : 9 + 1 échecs avant le code.
+- Revue adversariale : non bloquante ; corrigé dans le lot — une écriture groupée en échec emportait les créateurs de sa tranche. Restent (faibles) : un avis « X a quitté » possiblement doublé sur un départ concurrent ; les annonces relisent l'effectif par départ (hors réponse HTTP).
+- Fusion : PR #20695 fusionnée dans `dev` le 2026-11-27 à 22:45 UTC (`3752440f2`), branche à jour de `dev` `7e0ba3f7c` ; CI manuelle verte sur `66e6d91` (run 46065351920). En chemin : l'inventaire de la garde de forme Swift gardait `user:preferences-updated`, réparé par #16858 (« Tests · shared » rouge, retiré) ; #20694 a touché `communitySalonAdoption.ts` pendant le lot (fusion propre, un témoin venu de `dev` adapté à la sortie groupée) ; deux pannes de runner hors lot (Chromium absent pour Playwright, Maven Central en 429 pour l'APK), relancées. #16740 fermée ; le p95 reste à #20685.
+
 ## 2026-11-27 — réveil 13:01 UTC (bis, en parallèle du précédent)
 
 - Le réveil du 2026-11-25 s'est arrêté sur une erreur d'API avant d'écrire quoi que ce soit (aucune branche, aucune PR).
@@ -978,3 +1001,56 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Gates locaux : `tsc --noEmit` passerelle exit 0 ; `src/__tests__/*.test.ts` 79 suites vertes ; `routes/communities`, `routes/conversations`, `routes/admin`, `security`, `services/conversations` : 292 suites, 4 231 tests verts.
 - Suivi #20703 (même milestone) : les entrées une par une (salon, débannissement, partage, lien, appel), le budget non rendu quand `POST /conversations` n'écrit rien.
 - Prochain lot recommandé : #20703, puis #19813.
+
+## 2026-11-27 — réveil 21:37 UTC
+
+- Début du run : #20706 (#20694) fusionnée (`70f0234bf`) ; #20695 et #20682 ouvertes, leurs `ci.yml` en file depuis ~1 h (16 runs en attente sur le dépôt) : non touchées, rien à y faire tant que la CI ne rend pas de verdict.
+- Lot : #20703, les entrées UNE PAR UNE (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »).
+- Passerelle : `admitConversationMember` (`services/conversations/memberAdmission.ts`) reçoit un port `communityBudget` et paie `spendCommunitySalonAdmission` AVANT d'écrire quand le salon appartient à une communauté privée (une tentative vers un compte non ajoutable se paie ; un refus d'autorisation et un membre déjà actif ne coûtent rien). Verdict neuf `throttled` : la forme historique `userId` rend 429 `COMMUNITY_ADDITION_BUDGET_EXCEEDED` + `Retry-After` ; le lot `userIds[]` rend `throttled` pour la personne refusée sans emporter les autres, et `Retry-After` (le plus long du lot) en en-tête — le délai ne voyage pas par personne. `POST /conversations/:id/invite` (`sharing-invite.ts`) paie le même prix. 429 déclaré aux deux schémas.
+- L'invitation dans un appel passe `communityBudget: null` (ses seaux vivent sur le serveur Fastify, que le transport socket ne tient pas) : suivi #20740.
+- Gates locaux : `tsc --noEmit` passerelle exit 0 ; `routes/conversations`, `services/conversations`, `socketio/__tests__`, `src/__tests__/*.test.ts`, `routes/__tests__` : 318 suites, 3 867 tests verts.
+- Témoins : `__tests__/unit/routes/conversations/salon-entry-addition-budget-20703.test.ts` (17, les deux portes ; rouge prouvé : 9 échecs 200 ≠ 429 avant l'implémentation).
+- Revue adversariale (non bloquante) : corrigé dans le lot — un identifiant SANS compte sortait en 404 avant le débit quand un compte désactivé ou bloquant le payait : la différence de débit disait si le compte existait (oracle). Il paie désormais la même unité, sur les deux portes (témoin +2, rouge prouvé). Suivis dans #20740 (même milestone) : invitation dans un appel, débannissement, entrée par lien (à décider), budget non rendu quand l'écriture n'a pas lieu après le débit. Fuite résiduelle connue et partagée avec `POST /communities/:id/invite` : un `throttled` isolé dans un lot laisse deviner qu'une cible est saturée.
+- Prochain lot recommandé : #20740, puis #19813 (décision produit).
+
+## 2026-11-27 — réveil 23:38 UTC
+
+- Début du run : trois PR de la routine attendent une CI en file (19 runs en attente dans le dépôt) : #20741 (#20703, `ci.yml` 46081470662 sans job depuis 23:14), #20682 (Android, `android.yml` vert, `ci.yml` 46078184876 en file), #20743 (journal seul, aucune CI lancée). Rien à y faire de plus ; #20740 touche les chemins de #20741 : non pris.
+- Lot : #20664 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), iOS et Android — suite client de #20657 (web).
+- Défaut trouvé en plus du critère : les deux transports REJOUAIENT le 429 du budget (iOS `APIRetryPolicy`, Android `RetryDecision`), jusqu'à trois fois après un `Retry-After` plafonné à 30 s — l'auteur attendait jusqu'à une minute pour un refus certain. Et iOS ne disait RIEN d'une invitation refusée (journal seul).
+- SDK iOS : `CommunityAdditionBudget` (code + `isThrottled`) ; `APIRetryPolicy.neverReplayed429Codes` ; le 429 qui porte ce code est levé `MeeshyError.rejected(APIRejection(429, code:))` sur les deux chemins (`APIFailureVerdict`, `stringRequest`), au lieu de `.server(429, "Trop de requetes")`. MeeshyUI : `CommunityInviteNotice` (`.throttled` / `.failed`), ligne sous la recherche de la feuille « Inviter », annoncée à VoiceOver (`AdaptiveAccessibility.announce`, iOS 16 compris). Clés `community.invite.throttled` et `community.invite.failed`, sept langues, mêmes mots que le web.
+- Android : `CommunityAdditionBudget` (`:core:model`) dans `RetryDecision.NEVER_REPLAYED_429_CODES` ; `CommunityInviteEffect.Throttled` → toast `community_invite_throttled` (adoptée du catalogue iOS, manifeste `community.d/invitation-au-dela-du-budget-20664.json`). Un 429 sans le code reste `Failed`. La personne reste invitable, rien n'est relu.
+- Témoins : `APIRequestPipelineTests` (+2), `CommunityAdditionBudgetTests` (3, neuf), `CommunityInviteViewModelTests` iOS (+3, +1 attente) ; `RetryDecisionTest` (+1), `CommunityAdditionBudgetTest` (1, neuf), `CommunityInviteViewModelTest` Android (+2). iOS et Android ne compilent pas en conteneur (`jvm-check` refusé par le proxy sur `build-artifacts.signal.org`) : preuve par la CI de la PR.
+- Gardes locales : `check_house_rules` (42 tenues), `check_cohesion_budget`, `check_test_registration`, accent verts ; `./meeshy.sh i18n --check` vert.
+- Revue adversariale : non lancée — lot client seul, aucune route ni garde serveur touchée ; le transport ne rejoue plus un refus qu'il rejouait, ce qui ne peut que réduire les débits.
+
+## 2026-11-28 — réveil 05:37 UTC
+
+- Début du run : #20741 (#20703) et #20743 (journal) fusionnées dans `dev` (`4904876194`, `92950be45`). #20744 (#20664) seule PR ouverte de la routine, inactive depuis 03:12 : reprise. Aucun nouveau lot ouvert tant qu'elle attend.
+- #20744 : `dev` (`92950be45`) fusionnée dans la branche ; seul conflit, ce journal, résolu à la main en gardant les deux entrées. Les changements de `dev` depuis la tête prouvée `7395c2b20` sont disjoints des fichiers du lot (passerelle appels/salons, stories iOS).
+- Preuve sur `7395c2b20` : `ci.yml` 46101680199, `android.yml` 46101684010, `sdk-tests.yml` 46101686163 verts ; `ios.yml` 46101682003 (voir l'issue #20664 pour le verdict final).
+- Prochain lot recommandé : #20740, puis #19813 (décision produit).
+
+## 2026-11-28 — réveil 07:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#20744 fusionnée à 05:55, `7a954d6d8`). Aucune branche vivante sur `call-invite-events.ts`, `memberAdmission.ts`, `sharing-invite.ts` ni `core-lifecycle.ts`.
+- Lot : #20740 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »).
+- Passerelle : l'invitation dans un appel (`call:invite-participant`) paie le budget des ajouts : `setCommunityAdmissionBudgetHost(fastify)` au montage de Socket.IO, `hostedCommunityAdmissionBudget()` lu par `callInviteDependencies` (injectable). Mêmes seaux que les routes (même serveur, même Redis). Refus ⇒ ack `RATE_LIMITED` (code déjà au contrat), sur les deux chemins (groupe et bascule).
+- Un débit accepté pour une écriture qui n'a pas lieu SE REND : `spendCommunitySalonAdmissionUndoable` / `spendCommunityAdditionOfTargetsUndoable` / `givenBackOnFailure`, branchés sur la course de bannissement (`commitParticipantRejoin` → `banned` / `vanished`) et l'exception de création, aux deux portes une par une (`admitConversationMember`, `POST …/invite`), et sur `conversation.create` qui lève (`POST /conversations`). Une tentative vers un compte non ajoutable ne se rend jamais.
+- Décision écrite (`services/gateway/decisions/2026-11-28-l-entree-par-lien-ne-paie-pas-le-budget-des-ajouts-le-debannissement-si-20740.md`) : l'entrée par lien, volontaire, ne paie pas ; le débannissement paie quand il fait RENTRER dans la communauté (refusé : bannissement levé, appartenance non rendue).
+- Témoins : `salon-entry-addition-budget-20703.test.ts` (+4, les deux portes), `community-salon-addition-budget-20464.test.ts` (+1), `call-invite-community-budget-20740.test.ts` (7, neuf), `call-invite-events.test.ts` (+2). Rouges prouvés sur l'arbre sans le code : 4, 1 et 3 échecs.
+- Gates locaux : `tsc --noEmit` passerelle exit 0 ; conversations, communautés, socketio : 403 suites, 4 900 tests verts.
+- Revue adversariale (non bloquante), corrigé dans le lot : (1) le débannissement faisait RENTRER sans débit dans une communauté qu'on avait quittée — il paie désormais, et un refus lève le bannissement sans rendre l'appartenance (témoins `community-salon-return-doors.test.ts` +4, rouge prouvé : 2 échecs) ; (2) `POST /conversations` en tête-à-tête rouvert / 409 E2EE / blocage gardait le débit — rendu (témoin `community-salon-addition-budget-20464.test.ts` +2, rouge prouvé sur le rouvert) ; un rejoin qui lève hors P2025 rend aussi son débit ; `rendre()` est idempotent (témoin, rouge prouvé) ; un témoin de source garde le montage de l'hôte, et l'appel journalise quand il manque.
+- Suivi #20795 (même milestone) : sonde gratuite par `PERMISSION_DENIED` à l'appel, `retryAfter` absent de l'accusé, rendu après une panne Redis, invité `legacy-guest`, lecture client de `RATE_LIMITED`.
+
+## 2026-11-28 — réveil 09:37 UTC
+
+- Début du run : #20796 (#20740) fusionnée dans `dev` (`98dd6cd22`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `callInvitation.ts`, `call-invite-events.ts` ni `community-addition-budget.ts`.
+- Lot : #20795 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »).
+- Passerelle : `authorizeCallInvitation` fait payer à l'inviteur (une unité, `communityBudget` injecté par `callInviteDependencies`) un refus vers une personne bloquée avec un présent, désactivée ou bannie du salon d'une communauté PRIVÉE, sous la loi des routes : refus d'autorisation (`invite-forbidden`), membre déjà actif, salon fermé aux nouveaux membres et ancien membre `guest-only` ne coûtent rien ; seau de l'acteur épuisé ⇒ `RATE_LIMITED` + `retryAfter`.
+- Contrat : `CallControlAck` porte `retryAfter?` (secondes) ; `refused(code, retryAfter)` ; l'admission rend `{ outcome: 'throttled', retryAfter }` (la forme nue reste lue).
+- Budget : un débit que Redis n'a pas compté (`consume` ⇒ `null`) ne se rend plus, fenêtre par fenêtre (`prendre` / `rendreSur`, `spendCommunityAdditionByActorUndoable`) ; `refundCommunityAdditionByActor`, sans appelant, retiré.
+- Décision écrite : `decisions/2026-11-28-l-invite-d-un-seul-appel-ne-paie-pas-le-budget-des-ajouts-20795.md` (le `legacy-guest` n'entre nulle part et ne paie pas) ; la décision #20740 rejoint la carte `decisions.md`.
+- Témoins : `callInvitation.test.ts` (+11), `call-invite-events.test.ts` (+3), `community-addition-budget-redis-outage-20795.test.ts` (4, neuf). Rouges prouvés : 9 échecs avant le code, puis 3 sous la mutation des correctifs d'audit.
+- Revue adversariale (non bloquante), corrigé dans le lot : un ancien membre `guest-only` bloqué payait alors que la décision dit qu'il ne paie rien ; le cas « membre actif » n'avait pas de témoin ; salon fermé aux nouveaux membres ; témoin de panne partielle (une fenêtre comptée, l'autre non) ; avertissement quand aucun hôte de budget n'est posé à l'autorisation. Reste écrit dans la décision : l'oracle sur le blocage est taxé, pas fermé (seau de la cible plein).
+- Suivi #20802 (même milestone) : iOS et Android disent « réessayez plus tard » pour une invitation refusée en `RATE_LIMITED` et lisent `retryAfter` (le web dit déjà la phrase ; aucun client ne lit `retryAfter`).

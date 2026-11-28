@@ -2760,3 +2760,260 @@ socket jusqu'au client.
 0. Si la PR de ce cycle n'est pas fusionnée : lire son `ci.yml`. S'il est vert, fusionner `dev` dans la branche, puis la PR.
 1. **#20300** et **#20335** (iOS, à coordonner avec la routine iOS), **#20436**, **#20459**.
 2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 80 — 2026-11-27
+
+- **Base** : `origin/dev` @ `424ee1aef`. Aucune PR d'appel n'était ouverte : le lot du cycle 79 est fusionné.
+- **Branche** : `claude/determined-volta-4f5f06`.
+- **Objectif** : **#20459**. Un `call:quality-report` reçu juste après le raccroché est persisté au lieu d'être ignoré sans bruit.
+- **Livré** (`services/gateway/` seulement, commit `3069e9e8c`) :
+  - `call-participants.ts` : `resolveQualityReporter(deps, userId, callId, { now })` et `QUALITY_REPORT_GRACE_MS = 30_000`.
+    - Une ligne active prime.
+    - Sinon, la sortie la plus récente est retenue si elle date de 30 s au plus. On obtient alors `departed: true`.
+    - Une sortie datée du futur ou illisible, un non-participant, ou une erreur de `getCallSession` rendent `null` (fail-closed).
+  - `CallEventsHandler.ts`, handler QUALITY_REPORT seulement, avec un solde de -1 ligne :
+    - un relevé `departed` persiste ses stats ;
+    - il efface la série dégradée ;
+    - il n'émet jamais `QUALITY_ALERT`.
+  - Le heartbeat, les bascules et les autres usages de `resolveActiveCallParticipant` ne changent pas.
+  - Aucun payload, événement, schéma ni champ ne change.
+- **Tests** :
+  - 11 tests de la fonction pure, horloge injectée : bornes à 30 s exactement et à 30 s + 1 ms, futur, illisible, deux lignes, invité anonyme, échec.
+  - 6 tests du handler.
+  - 2 tests existants adaptés au changement voulu : `leftAt` passé à -31 s, et nouveau libellé du log.
+  - Rouge constaté : 15 échecs sur 18.
+  - Relancés par l'orchestrateur : 18 pass sur 18.
+  - QA : suites d'appel 180/180 (2 130 tests), `tsc` 0, et 7 mutations détectées sur 7.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - `userId` vient de l'authentification du socket.
+  - `leftAt` n'est écrit que sur des lignes actives, donc aucune fenêtre ne se rouvre.
+  - Les octets ne font que grandir (CAS `planCallByteWrite`), donc aucun rejeu ne les fait régresser.
+  - R1 : la bulle de résumé, figée à `call:end`, ne reçoit pas le relevé tardif. Seul l'historique d'appels le reçoit. Ouvert dans **#20709**.
+  - R2 : `networkQuality` est à dernier-écrivain-gagnant. Rattaché à #20709.
+  - R3 : un décalage d'horloge entre instances de la passerelle peut rejeter un relevé (fail-closed).
+  - R4 : une course préexistante peut émettre une alerte quelques millisecondes après la fin. Le lot ne l'aggrave pas.
+- **Limites** :
+  - Personne n'a mesuré si les clients envoient leur dernier relevé dans les 30 s : à confirmer en recette staging.
+  - Rien n'a été testé contre un MongoDB réel.
+
+### Cycle suivant : par où reprendre
+
+0. **PR #20710 non fusionnée.** Le run `ci.yml` 46036890384 sur `9d8bac4dc` est vert sur tous les jobs du lot, y compris les trois tranches passerelle. Il garde deux rouges qui viennent de `dev` :
+   - `Tests · shared`, dans `swift-socket-payload-shape-gate.test.ts:90` : `user:preferences-updated` a été réparé par #16858 (`4347bbcb9`) mais reste listé dans l'inventaire ;
+   - `Tests · web`, sur `CommunityInviteSheet`, qui passe en local.
+
+   Quand `dev` repasse au vert : fusionner `dev` dans la branche, relancer `ci.yml` en `workflow_dispatch`, puis fusionner la PR.
+1. **#20709** (la bulle de résumé reçoit le relevé tardif), **#20300** et **#20335** (iOS, à coordonner avec la routine iOS), **#20436**.
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 81 — 2026-11-27
+
+- **Base** : `origin/dev` @ `eeef2d536`. La PR #20710 du cycle 80 (#20459) était ouverte, sa CI en file d'attente.
+- **Branche** : `claude/determined-volta-ia9zts`, **PR #20716, fusionnée** (`467263ce2`).
+- **Objectif** : **#20300** (doublon #20436). Sur iOS, la grâce du fondu des commandes d'appel se mesure sur l'horloge monotone.
+- **Coordination** :
+  - `apps/ios/tasks/routine-appels.md` n'a aucun point sur `CallControlGlass.swift` ;
+  - la routine iOS n'a fait aucun commit sous `Features/Call/Views/` depuis le 2026-11-24 ;
+  - aucune branche vivante n'écrit ce fichier.
+- **Livré** (`apps/ios/` seulement, 3 fichiers) :
+  - `CallChromeFadeGrace` (`Features/Call/Models/CallChromeInteraction.swift`) : l'instant de masquage, en secondes de `CallMonotonicClock`, et `acceptsTouches(isVisible:now:)`.
+  - `CallChromeVisibility.acceptsTouches` : un intervalle négatif ou NaN vaut un fondu achevé. Le pire cas est sans gravité : le toucher atteint la scène et rallume le chrome.
+  - `CallChromeVisibilityModifier` (`CallControlGlass.swift`) ne lit plus `Date()`. Durée du fondu, `.revive`, `hidden()` et animation sont inchangés.
+- **Tests** :
+  - 8 nouveaux tests dans `CallChromeInteractionTests` : recul d'horloge, bornes du fondu, absence de masquage, et une garde de texte (pas de `Date()`, `Date.now` ni `timeIntervalSince`).
+  - Le rouge n'a pas pu être constaté : pas de Swift dans le conteneur. Il se raisonne par mutation, et 4 mutations sont attrapées (QA).
+  - **`ios.yml` run 46044079660 sur `a565f6c92`** (qui contient `dev`) : build vert, **27/27** `CallChromeInteractionTests`.
+  - Gardes iOS (house rules, cohésion, inscription, couleurs) : ok sur l'arbre fusionné.
+- **QA** (indépendante) : favorable avec réserves.
+  - Pas de risque Swift 6 : isolation MainActor par défaut, et des précédents compilent déjà (`PlayerBannerHost.swift:396`, `CallCaptionsViews.swift:253`).
+  - Réserve : la garde de texte est une liste d'interdits.
+- **Suivi ouvert** : **#20715**. Le jumeau du kit SDK `MeeshyGlassPillStow` mesure encore son retrait sur `Date()`.
+- **PR #20710 (cycle 80)** :
+  - `dev` fusionnée dans la branche.
+  - Suites d'appel de la passerelle sur l'arbre fusionné : 56 suites et 783 tests verts, dont `tsc-never-loaded-tests-ratchet`.
+  - CI `ci.yml` 46036890384, sur `9d8bac4dc` : passerelle tranches 1, 2 et 3 vertes.
+  - Deux rouges, tous deux hors du lot :
+    - `Tests · shared` : `swift-socket-payload-shape-gate`, `user:preferences-updated` réparé par #16858 mais resté dans l'inventaire. Ce rouge est **aussi sur `dev`** (run 46027378749), et quatre PR ouvertes le corrigent (#20691, #20695, #20706, #20714).
+    - `Tests · web` : `CommunityInviteSheet`. Il n'est pas reproduit en local (3/3, trois fois, sur l'arbre fusionné), et le diff ne touche pas le web. Une relance des jobs rouges est demandée.
+- **Limites** : rien n'a été vérifié sur appareil. Les files de runners ont imposé plus d'une heure d'attente par run.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR #20710 n'est pas fusionnée : lire la relance de `Tests · web` sur le run 46036890384. Si elle est verte, ou si `dev` est revenue au vert entre-temps, fusionner `dev` dans la branche, puis la PR.
+1. **#20709** (la bulle de résumé reçoit le relevé tardif, après #20710), **#20715** (SDK), **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 82 — 2026-11-27
+
+- **Base** : `origin/dev` @ `467263ce2`. La PR #20710 du cycle 80 (#20459) était ouverte, bloquée par un rouge de `dev` (`Tests · shared`, `swift-socket-payload-shape-gate`).
+- **Branche** : `claude/determined-volta-gjaeas`, **PR #20727, fusionnée** (`a6d6fc9da1`).
+- **Objectif** : **#20715**. La pilule de verre du kit iOS mesure la grâce de son retrait sur l'horloge monotone. C'est le jumeau SDK du lot #20300.
+- **Coordination** : aucune branche vivante n'écrivait `MeeshyGlassPill*`.
+- **Livré** (`packages/MeeshySDK/` seulement, 3 fichiers, +69/−10) :
+  - `MeeshyGlassPillStow.swift` : `stowedAt` et `clock` deviennent des `ContinuousClock.Instant`. Plus aucun `Date()`. Durée, animations, `hidden()`, `onRevive`, hit-testing et accessibilité sont inchangés.
+  - `MeeshyGlassPillPresenceRule` : rangée, la pilule n'accepte un toucher que si `0 ≤ stowedFor < durée`. Un intervalle négatif ou NaN vaut donc un retrait achevé. Nouvelle fonction pure `stowedFor(since:now:)`, qui rend ∞ quand la pilule n'est pas rangée.
+  - Aucun appelant existant ne change de résultat. Le chrome d'appel de l'application avait déjà son garde `>= 0` (#20300). Les vecteurs K10 (`docs/product/kit/K10-MeeshyGlassPill.vectors.json`) ne sont lus que par iOS, et restent vrais.
+- **Tests** (Swift Testing, `MeeshyGlassPillTests`) :
+  - `presence_acceptsTouches_unreliableInterval` : négatif, ±∞, NaN et bornes, avec ou sans « réduire les animations ».
+  - `presence_stowedFor_monotonic` : `nil`, 0, +100 ms, +250 ms et −50 ms.
+  - `source_stowReadsTheMonotonicClock` : garde de texte.
+  - Garde existante renforcée.
+  - Le rouge se raisonne par mutation (7 mutations recensées). Le conteneur n'a pas de Swift.
+  - **`sdk-tests.yml` run 46065301468 sur `7e4cb886ac` : vert** (build, 6 tranches, 7 717 tests passés, 0 échec). Les témoins ne sont pas nommés dans la console, qui tourne en `-quiet`, et le proxy refuse l'artefact xcresult. Leur passage se déduit de la sélection de la tranche 6 et de son zéro échec.
+  - Gardes iOS sur les arbres fusionnés : house rules (42), cohésion, inscription (2 076) et couleurs, toutes ok.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves. Les réserves sont la compilation, prouvée depuis par la CI, et une source double, ouverte dans **#20726**. Elle a vérifié la disponibilité sur iOS 16, l'isolation Swift 6 et l'inventaire des appelants.
+- **PR #20710 (cycle 80)** :
+  - `dev` (`7e0ba3f7c0`, qui contient le correctif #20691 de la garde shared) a été fusionnée dans la branche, ce qui donne `4e42d0f96f`.
+  - En local : les 3 suites du lot passent (36 tests sur 36), et `tsc` sort en 0.
+  - `ci.yml` run 46067733063 : encore en cours à l'échéance, sans aucun rouge. Les tranches passerelle 1 à 3, `shared`, web et Trivy sont vertes.
+- **Limites** : rien n'a été vérifié sur appareil. Les files de runners imposent toujours plus d'une heure par run.
+
+### Cycle suivant : par où reprendre
+
+0. **PR #20710** : lire le Verdict du run 46067733063. S'il est vert, fusionner `origin/dev` dans la branche (règle #18654 ; les commits récents ne touchent pas les fichiers d'appel), puis fusionner la PR. S'il est rouge, comparer avec la tête de `dev`.
+1. **#20709** (la bulle de résumé reçoit le relevé tardif, après #20710), **#20726** (une seule source de la grâce), **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 83 — 2026-11-27 / 28
+
+- **Base** : `origin/dev` @ `a6d6fc9da`, puis `9611f7271` (fusion de #20710).
+- **PR #20710 (cycle 80, #20459) : fusionnée** dans `dev` (`9611f7271`). Tous les jobs du `ci.yml` 46067733063 étaient verts (seul « Verdict CI » attendait un runner). `dev` @`a6d6fc9da` a été fusionnée dans la branche sans conflit, puis 55 suites et 745 tests d'appel, `tsc-never-loaded-tests-ratchet` compris, et `tsc` à 0 ont été rejoués sur l'arbre fusionné. #20459 est fermée. La branche distante `claude/determined-volta-4f5f06` n'a pas pu être supprimée (le proxy refuse `DELETE refs`). Elle est contenue dans `dev`.
+- **Branche** : `claude/determined-volta-20709`.
+- **Objectif** : **#20709**. La bulle de résumé d'appel reçoit le relevé tardif, et la qualité d'un appel terminé suit une règle explicite.
+- **Livré** (`services/gateway/` seulement) :
+  - `services/calls/callSummaryLateRefresh.ts` (nouveau) : un relevé tardif (`departed`) qui change les mesures persistées réédite en place la bulle terminale (`{...metadata, bytesTotal, bytesEstimated, networkQuality}`, même jeu de clés) et part par le même `message:edited` que la bascule « en cours » → terminal.
+    - Rien si rien n'a changé.
+    - Écriture conditionnée par `updatedAt`, P2025 ⇒ renonce.
+    - Bulle effacée ou encore « call-live » non touchée.
+    - Regroupement par appel : au plus une édition en cours et un rattrapage.
+  - `services/calls/callSummaryFacts.ts` (nouveau) : projection lue par la pose et par le rafraîchissement, extraite de `CallService`.
+  - `callStatsPersistence.ts` : `persistCallStats` rend « a changé ». Deux règles nommées : `liveReportOverwritesQuality` (appel en cours : le dernier relevé fait foi, comme avant) et `endedCallReportOnlyDegradesQuality` (appel `ended`/`missed`/`rejected`/`failed` : un relevé ne peut que dégrader).
+  - `CallService.ts` −34 lignes, `CallEventsHandler.ts` −1 : câblage seul. Aucun payload ni événement nouveau.
+- **Tests** :
+  - Rouge prouvé (`dc88bfa16`, tests seuls) : 7 échecs sur 11.
+  - 4 suites neuves, dont celle de la QA (`callSummaryLateRefresh-qa.test.ts`).
+  - Sur l'arbre fusionné avec `9611f7271` : `[Cc]all|orphaned-sender-repair-surface-guard|gateway-file-size-budget|tsc-never-loaded-tests-ratchet` donne **188 suites et 2 201 tests verts**, et `tsc` sort en 0. L'orchestrateur a rejoué les 3 suites du lot : 19 sur 19.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**. Mutations : 9 attrapées par le lot, 4 survivantes tuées par les témoins QA (`db20ecccc`), 1 quasi équivalente.
+  - R6 corrigée : un `every` sur un tableau vide dans `CallService.summary.test.ts`.
+  - R1 à R4 ouvertes dans **#20747** :
+    - R1 : course pendant la pose du résumé ;
+    - R2 : lecture de la `CallSession` avant le `Message`, entre deux instances ;
+    - R3 : `withActivity` rejoué, bulle miroir non mise à jour ;
+    - R4 : scellé d'obsolescence non consulté.
+  - R5 (gonflement des octets, préexistant) reste borné par le limiteur.
+- **Limites** :
+  - Requêtes Prisma non exercées sur un vrai MongoDB (`update` avec `updatedAt` dans un `where` unique, `isSet: false`, `notIn`).
+  - Aucune recette staging. Rendu de la bulle éditée non vérifié sur les clients.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20709 n'est pas fusionnée : lire son `ci.yml` en `workflow_dispatch`. S'il est vert, fusionner `dev` dans la branche, puis la PR.
+1. **#20747** (R1 et R2 d'abord : ce sont elles qui rouvrent le critère de #20709), **#20726**, **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging, à étendre au relevé tardif), #11932, #12236, #16933.
+
+## Cycle 84 — 2026-11-28
+
+- **Base** : `origin/dev` @ `829707d07`. La PR #20749 du cycle 83 (#20709) était ouverte.
+- **PR #20749 (cycle 83, #20709) : fusionnée** (`1d56c70f6`).
+  - `ci.yml` 46086638764 sur `3f287416c` : succès, sur tous les jobs.
+  - `dev` @`829707d07` a été fusionnée dans la branche sans conflit (`62d12e989`). Les nouveaux commits de `dev` ne touchent que les posts et les relations.
+  - Rejoué sur l'arbre fusionné : `tsc` sort en 0, et on obtient 189 suites et 2 209 tests verts.
+  - #20709 est fermée.
+- **Branche** : `claude/determined-volta-20747`.
+- **Objectif** : **#20747**, les réserves R1 à R4 de la bulle de résumé tardive.
+- **Livré** (`services/gateway/` seulement) :
+  - **R1** : après une pose réussie et non scellée, `postCallSummary` relance le rafraîchisseur. Un relevé persisté pendant la pose n'est donc plus perdu.
+  - **R2** : `refreshEndedCallSummaryMeasures` lit les données dans cet ordre :
+    1. l'ancre de la `CallSession` (`conversationId`, `originConversationId`) ;
+    2. les bulles et leur `updatedAt` ;
+    3. les faits.
+
+    Si les faits relus portent une autre conversation que l'ancre, rien n'est fait. La garde est conservée parce que `callConversationRebranch` peut déplacer une session vivante.
+  - **CAS perdu** (réserve 1 de la QA) : une passe qui reçoit `P2025` se relance, au plus deux fois (`MAX_CONFLICT_RERUNS`). Avec un P2025 permanent, il y a 3 écritures tentées, puis on renonce sans diffuser.
+  - **R3** :
+    - un troisième diffuseur (`setMessageMeasuresBroadcaster`) émet le même `message:edited`, sans `announceConversationActivity`. Une édition de mesures ne remonte donc plus la conversation dans la liste.
+    - La bulle miroir de la conversation d'origine (#19650) reçoit les mêmes mesures, avec le même CAS, quand elle est terminale.
+    - La bascule « en cours » → terminal garde son annonce d'activité.
+  - **R4** : le scellé d'obsolescence (#14643) est consulté avant chaque rediffusion.
+  - `CallEventsHandler.ts` : solde de −2 lignes. Aucun payload, événement ni schéma ne change.
+- **Tests** :
+  - Rouge constaté : 10 échecs sur 37 (`1d4e63d4b`), puis 2 sur 26 pour la relance bornée (`e60000dcd`).
+  - Sur l'arbre fusionné avec `dev` @`c5d6abae4`, avec le motif `[Cc]all|MeeshySocketIOManager|message-new|orphaned-sender-repair-surface-guard|gateway-file-size-budget|gateway-test-file-size-budget|tsc-never-loaded-tests-ratchet` : **200 suites et 2 693 tests verts**, et `tsc` sort en 0. Résultat rejoué par l'orchestrateur.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 8 mutations : 6 attrapées par le lot, M2 (ordre des lectures) attrapée par le témoin QA (`67246cc5c`), et M7 (garde d'ancre) attrapée par le témoin ajouté ensuite.
+  - Réserves 1 (CAS perdu) et 3 (garde sans témoin) : corrigées dans le lot (`9345ae88f`).
+  - Réserve 4 (pas de relance sur une pose nulle, un diffuseur absent ou un réessai) : choix assumé, documenté dans `callSummaryLateRefresh.ts`. Le rattrapage repose alors sur le prochain relevé tardif.
+- **Limites** :
+  - Le CAS `update({ where: { id, updatedAt } })` n'a pas été exercé sur un vrai MongoDB. Deux écritures dans la même milliseconde le rendraient inopérant.
+  - Aucun essai sur plusieurs instances, ni en staging.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20747 n'est pas fusionnée : lire son `ci.yml` en `workflow_dispatch`. S'il est vert, fusionner `dev` dans la branche, puis la PR.
+1. **#20726** (une seule source de la grâce, iOS et SDK), **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging, à étendre à la bulle tardive et à son miroir), #11932, #12236, #16933.
+
+## Cycle 85 — 2026-11-28
+
+- **Base** : `origin/dev` @ `92950be45`. La PR #20774 du cycle 84 (#20747) était déjà fusionnée (`24baa401f`). L'issue restait ouverte : elle a été fermée, avec sa preuve en commentaire.
+- **Branche** : `claude/determined-volta-20726`, qui contient `dev` @`75125484c`.
+- **Objectif** : **#20726**. La grâce de retrait n'a plus qu'une source, et la conversion `Duration` → secondes non plus.
+- **Livré** (iOS + SDK + doc du kit, aucun fichier de `Features/Call/Views/`) :
+  - `MeeshyCore/Utils/Duration+TimeInterval.swift` (nouveau) : `Duration.timeInterval`, la seule lecture `secondes + attosecondes / 1e18`. Elle est appelée par `CallMonotonicClock.seconds`, `MeeshyGlassPillPresenceRule.stowedFor` et `ScrollMotionFromOffset` (le `seconds(_:)` privé de ce dernier est retiré).
+  - `CallChromeVisibility.acceptsTouches` délègue à la règle du kit, sans garde propre. L'ancien `hiddenFor >= 0` répétait `stowedFor >= 0`.
+  - Les vecteurs K10 ont deux lignes de plus, `stowed`, `-0.05` → `false` (avec et sans « réduire les animations »). La loi est écrite dans `K10-MeeshyGlassPill.md`.
+- **Tests** :
+  - `DurationTimeIntervalTests` (SDK) : la conversion (0, 1,5 s, négatif, 1 attoseconde, 1 ns), une garde « aucune lecture de `attoseconds` hors de la source » (≥ 100 fichiers balayés) et la garde des trois sites.
+  - `CallChromeInteractionTests` : −0,05 caché ⇒ refus, visible ⇒ accepté, et une garde de texte « pas de garde propre ».
+  - Le rouge est raisonné par mutation (pas de Swift dans le conteneur). Les gardes de texte tombaient sur l'arbre d'avant.
+  - Gardes iOS rejouées sur l'arbre fusionné : house rules (42), cohésion, inscription (2 076) et couleurs, toutes ok.
+  - CI en `workflow_dispatch` sur `0ddd69494f` : `sdk-tests.yml` 46113339007 et `ios.yml` 46113341558.
+- **QA** (indépendante) : **favorable avec réserves**.
+  - Équivalence vérifiée cas par cas.
+  - Le seul écart numérique est le délai de défilement, passé de `* 1e-18` à `/ 1e18`. Il bouge d'un ulp pour certaines durées (environ 1e-17 s), et le nouveau résultat est le bon arrondi.
+  - Réserves 1 et 3 ouvertes en **#20788** (une 4e conversion, `StoryTrayProjection`, et la garde à élargir) et **#20789** (la loi de grâce K10 sur Android et le web). La réserve 4 (`nonisolated` redondant dans MeeshyCore) est inoffensive.
+- **Limites** : la compilation n'est prouvée que par la CI. Rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20726 n'est pas fusionnée : lire les runs 46113339007 (SDK) et 46113341558 (iOS). S'ils sont verts, fusionner `dev` dans la branche, puis la PR.
+1. **#20335** (iOS, à coordonner avec la routine iOS), **#20788**.
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933, #20789 (kit, hors appels).
+
+## Cycle 86 — 2026-11-28
+
+- **Base** : `origin/dev` @ `be1f816c9`. La PR #20790 du cycle 85 (#20726) est fusionnée et l'issue fermée.
+- **Branche** : `claude/determined-volta-lk211d`.
+- **Objectif** : **#20348**. iOS, Android et le web lisent pareil une estimation de débit hors bornes et un RTT absent de la paire élue.
+- **PR** : #20798, vers `dev`. `dev` @`be1f816c9` et ses suivants sont fusionnés dans la branche.
+- **Livré** :
+  - **Débit.** `bitrateEstimate` (web), `CallStatValue.bitrateEstimate` (iOS, Android) et la borne nommée de 2 147 483 647 b/s. Une estimation non finie, ≤ 0 ou au-delà de la borne vaut « pas d'estimation ».
+    - Avant, Android saturait la valeur, donc le palier EXCELLENT. iOS gardait tout jusqu'à 2^53.
+    - `count` ne change pas pour les paquets et les octets.
+  - **RTT.** On lit la paire élue, puis l'`electionOrder`, puis le `roundTripTime` du premier `remote-inbound-rtp` de `streamOrder` dont la valeur est finie et ≥ 0.
+    - iOS et Android rendaient 0 au lieu de faire ce repli.
+    - Le web prenait l'ordre du relevé.
+  - **Collecte.** `roundTripTime` est ajouté aux clés numériques collectées : `RawEntry.numericKeys` sur iOS, `CallStatsCollector.NUMERIC_KEYS` sur Android. Il y manquait des deux côtés.
+- **Tests** :
+  - Rouge : `7f95b9665`. Web : 3 échecs sur 34. Android `:core:model` : référence non résolue.
+  - Vert :
+    - web `src/lib/calls/` : 2 511 tests passés, 0 échec ;
+    - `tsc` web : sortie 0 ;
+    - Android `jvm-check -PjvmCheckModelOnly` : `CallStatValueTest` à 30 sur 30 ;
+    - gardes iOS : house rules (42), cohésion, inscription (2 077) et couleurs, toutes ok.
+  - L'orchestrateur a rejoué `call-quality.test.ts` : 35 sur 35.
+  - Swift et `:sdk-core` ne sont prouvés que par la CI : `ci.yml`, `ios.yml` et `android.yml` sont lancés en `workflow_dispatch`.
+- **QA** (indépendante) : **favorable avec réserves**.
+  - 11 mutations par plateforme. Deux survivaient : un RTT infini, et `>= 0` changé en `> 0`. Le témoin `951134810` les tue.
+  - Aucun consommateur ne supposait la saturation.
+  - Aucun seuil RTT ne déclenche de raccrochage ni de redémarrage ICE.
+  - Réserve 3 ouverte en **#20797** : une `currentRoundTripTime` aberrante sur la paire élue ne cède pas au repli. C'est cohérent sur les trois plateformes, et ça l'était déjà avant le lot.
+- **Limites** :
+  - Rien n'a été vérifié sur appareil.
+  - Effet visible : sans `currentRoundTripTime` sur les paires, iOS et Android lisent maintenant le RTT réel au lieu de 0. Le palier, l'encodage et la survie en audio seul le suivent.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR #20798 n'est pas fusionnée : lire les runs `ci.yml`, `ios.yml` et `android.yml` lancés en `workflow_dispatch` sur sa tête. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer #20348.
+1. **#20797** (même zone, petit), **#20257** (causes de limitation iOS), **#20788**, **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
