@@ -240,7 +240,88 @@ réparation d'une surface qui marchait déjà rend sa propre mesure invérifiabl
   avant d'être touchés, et la recherche est devenue un helper nommé
   (`addressedTo`) plutôt qu'une égalité recopiée.
 
-## Le seul élargissement NET, et il est écrit sur le site
+## L'audit adversarial a rendu BLOQUANT, et il avait raison deux fois
+
+Il a d'abord confirmé les trois affirmations du lot — dont une **au-delà** de ce
+que j'avais mesuré : le chemin `@socket.io/redis-adapter`, vérifié avec un
+`redis-server` réel et deux instances indépendantes (`bloque=0 admis=1`). La
+soustraction par id de socket et le dédoublonnage tiennent donc aussi en
+multi-nœuds, parce que chaque nœud rejoue le MÊME `apply` in-memory sur ses
+sockets locales. Mon journal n'avait mesuré que l'in-memory : la propriété
+s'étendait, la mesure manquait.
+
+### C1 — la borne de ma dérogation était fausse sur ses TROIS termes
+
+La section ci-dessous (« Le seul élargissement NET ») était le cœur de ma
+défense, et c'est elle qui était fausse. J'avais pris l'audience VIVANTE sur
+`{kind:'room'}` et justifié l'écart par « un INVITÉ, pendant une fenêtre bornée
+à `GUEST_LINK_RECHECK_MS`, le REST révoquant sur-le-champ ». Vérifié
+moi-même après le constat, les trois termes sont faux :
+
+| mon affirmation | la mesure |
+|---|---|
+| « un invité » | `link-admission.ts` pose `shareLinkId` sur une ligne `type: 'user'` — un **INSCRIT** entre par lien |
+| « bornée à 5 min » | `AuthHandler._authenticateJWTUser:434` **`dispose()`** le minuteur ; seule la porte anonyme l'arme. Fenêtre = la **SESSION ENTIÈRE** |
+| « le REST révoque » | `readingLawOf` **refuse la requête** sans rien révoquer ; `shareLinkActiveGuestsWhere` porte `type: 'anonymous'` |
+
+Le lot servait donc le texte édité, **sans borne**, à un lecteur à qui
+`GET …/messages` refuse ce même message **par cette exacte loi**. Réparé en
+FILTRANT (`loadAdmittedAudience`), pas en documentant.
+
+> **Une dérogation ne vaut que ce que vaut sa borne, et une borne est une
+> AFFIRMATION.** Celle-ci avait l'APPARENCE d'une mesure — un nom de constante,
+> une durée, un mécanisme nommé — et aucun de ses trois termes n'avait été
+> vérifié sur le chemin INSCRIT. C'est la forme la plus coûteuse de la famille
+> « un commentaire qui ÉNONCE une contrainte est une affirmation » : écrite, elle
+> aurait autorisé POUR TOUJOURS ce qu'elle prétendait borner à cinq minutes, et
+> le lot suivant l'aurait lue comme un arbitrage instruit.
+
+Et le piège de METHODE est précis : j'avais correctement identifié que
+`PARTICIPATION_VIVANTE` ne filtre pas l'échéance, puis **cherché une borne au
+lieu de chercher le filtre**. Devant un écart qu'on s'apprête à documenter, la
+question n'est pas « jusqu'où va-t-il ? » mais **« pourquoi ne le ferme-t-on
+pas ? »** — ici la réponse était « parce que je croyais que ça coûtait une
+lecture », et ça n'en coûte AUCUNE quand personne n'est entré par lien.
+
+### C2 — deux transports sur trois n'étaient tenus que par `tsc`
+
+L'audit a repassé `rooms: ROOMS.conversation(id)` au site socket (**207 suites /
+3 240 témoins VERTS**) puis au site résumé d'appel (**206 / 3 238 VERTS**). Le
+paramètre requis avait bien ÉNUMÉRÉ les trois sites — c'est la leçon que ce
+journal revendique, et elle tient — **mais il ne vérifie pas ce qu'on y passe.**
+
+> **Un instrument de relevé n'est pas un témoin.** `tsc` a nommé le troisième
+> transport, ce qu'aucune relecture n'aurait fait ; il ne dit rien de la VALEUR
+> passée. Avoir obtenu l'énumération gratuitement m'a fait croire la couverture
+> acquise — le relevé et la garde sont deux propriétés, et j'ai pris la première
+> pour la seconde.
+
+Deux causes à l'angle mort, et aucune n'est un oubli de rédaction : le harnais
+socket posait `participant.findMany → []`, donc l'audience était VIDE et la
+mutation rendait le même verdict que la forme juste (« un témoin de RANG s'écrit
+sur un rang AUTRE que le premier ») ; et `reaching()` compte « présent dans la
+room du fil » comme ATTEINT — juste d'un témoin de LIVRAISON, aveugle d'un
+témoin d'ADRESSAGE.
+
+**Et ma première rédaction du témoin de résumé d'appel était VERTE sous la
+mutation qu'elle prétendait attraper** : elle collectait les rooms sans les
+corréler à l'événement, et `emitConversationPreviewUpdate` nomme les MÊMES rooms
+personnelles quinze lignes plus loin. Deuxième fois dans ce lot qu'un témoin a
+été vert avant d'être juste — et la première, c'était l'assertion
+`findMany`/`reads()` du premier jet.
+
+### Les non bloquants, tous appliqués
+
+- **C4** — l'audience ne se dérive plus que si elle gouverne quelque chose.
+  Mesuré par l'audit : 2 `findMany` au lieu d'1 **pour zéro émission**.
+- **C6** — « ne lève pas » devient une garantie du SITE, pas une propriété
+  héritée de deux collaborateurs.
+- **C7** — la TROISIÈME affirmation de la famille, trouvée là où les deux autres
+  venaient d'être corrigées. Sa justification est désormais la CHARGE, pas
+  l'audience : une raison qui ne périmera pas au prochain élargissement.
+- **C3** — je citais `message:translation` sur son NOM et non sur sa FORME.
+
+## (RECTIFIÉ par C1 — conservé pour l'histoire) Le seul élargissement NET, et il est écrit sur le site
 
 La question qui décide d'un lot comme celui-ci n'est pas « la livraison est-elle
 réparée ? » mais **« qui reçoit le texte qu'il ne recevait pas ? »**. Posée au
