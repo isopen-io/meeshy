@@ -6,7 +6,8 @@
  */
 const f = {
   'admin.analytics.game.retention.title': 'Retour des nouveaux inscrits',
-  'admin.analytics.game.retention.hint': 'Part des comptes d’une semaine d’inscription encore actifs 1, 7 et 30 jours après leur inscription. « — » : aucun compte de la semaine n’a encore eu le temps d’atteindre ce jour.',
+  'admin.analytics.game.retention.hint': 'Part des comptes d’une semaine d’inscription encore actifs 1, 7 et 30 jours après leur inscription. « — » : aucun compte de la semaine n’a encore eu le temps d’atteindre ce jour. « moins de {min} » : trop peu de comptes pour qu’un taux ne trahisse personne, la cellule est tue. Les comptes opposés à l’analyse ou supprimés ne sont pas comptés.',
+  'admin.analytics.game.retention.suppressed': 'moins de {min}',
   'admin.analytics.game.retention.column.week': 'Semaine du',
   'admin.analytics.game.retention.column.accounts': 'Inscrits',
   'admin.analytics.game.retention.column.day1': 'Après 1 jour',

@@ -24,6 +24,7 @@ import { analyticsRoutes } from '../../../routes/admin/analytics';
 const VIEWER_ID = '507f1f77bcf86cd799439011';
 const SECRET_ID = '64b7f1f77bcf86cd79943aaa';
 const DAY = 24 * 60 * 60 * 1000;
+const times = <T,>(count: number, row: T): T[] => Array.from({ length: count }, () => row);
 
 type Fixture = {
   readonly role: string;
@@ -66,8 +67,8 @@ describe('GET /game — le point de départ du Jeu (#20617)', () => {
     const { app } = await appWith({
       role: 'ADMIN',
       signups: [
-        { createdAt: signedUp, lastActiveAt: new Date(signedUp.getTime() + 31 * DAY) },
-        { createdAt: signedUp, lastActiveAt: null },
+        ...times(5, { createdAt: signedUp, lastActiveAt: new Date(signedUp.getTime() + 31 * DAY) }),
+        ...times(5, { createdAt: signedUp, lastActiveAt: null }),
       ],
       flames: [
         { currentStreakDays: 9, lastStreakDate: new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate())), timezone: null, flameFreezes: 0 },
@@ -94,9 +95,9 @@ describe('GET /game — le point de départ du Jeu (#20617)', () => {
     });
     expect(data.retention).toEqual([
       expect.objectContaining({
-        accounts: 2,
-        day1: { eligible: 2, returned: 1, rate: 50 },
-        day30: { eligible: 2, returned: 1, rate: 50 },
+        accounts: 10,
+        day1: { eligible: 10, returned: 5, rate: 50 },
+        day30: { eligible: 10, returned: 5, rate: 50 },
       }),
     ]);
     expect(data.daily).toHaveLength(3);
@@ -160,38 +161,54 @@ describe('GET /game — le point de départ du Jeu (#20617)', () => {
     const { app, prisma } = await appWith({
       role: 'ADMIN',
       signups: [
-        { createdAt: signedUp, lastActiveAt: new Date(signedUp.getTime() + 31 * DAY), signupActiveDays: [0, 1, 30] },
-        { createdAt: signedUp, lastActiveAt: new Date(signedUp.getTime() + 31 * DAY), signupActiveDays: [0, 9] },
+        ...times(5, { createdAt: signedUp, lastActiveAt: new Date(signedUp.getTime() + 31 * DAY), signupActiveDays: [0, 1, 30] }),
+        ...times(5, { createdAt: signedUp, lastActiveAt: new Date(signedUp.getTime() + 31 * DAY), signupActiveDays: [0, 9] }),
       ],
     });
 
     const [cohort] = (await app.inject({ method: 'GET', url: '/game' })).json().data.retention;
 
-    expect(cohort.day30).toEqual({ eligible: 2, returned: 2, rate: 100 });
+    expect(cohort.day30).toEqual({ eligible: 10, returned: 10, rate: 100 });
     expect(cohort.classic).toEqual({
-      day1: { eligible: 2, returned: 1, rate: 50 },
-      day7: { eligible: 2, returned: 0, rate: 0 },
-      day30: { eligible: 2, returned: 1, rate: 50 },
+      day1: { eligible: 10, returned: 5, rate: 50 },
+      day7: { eligible: 10, returned: 0, rate: 0 },
+      day30: { eligible: 10, returned: 5, rate: 50 },
     });
     const [args] = prisma.user.findMany.mock.calls.find(([call]) => !('currentStreakDays' in (call as { where: object }).where)) as [{ select: Record<string, boolean> }];
     expect(args.select).toEqual({ createdAt: true, lastActiveAt: true, signupActiveDays: true, analyticsConsentWithdrawnAt: true, deletedAt: true });
   });
 
-  it('écarte du retour classique un compte opposé à l’analyse ou supprimé (#20620)', async () => {
+  it('écarte du retour, glissant comme classique, un compte opposé à l’analyse ou supprimé (#20620, #20636)', async () => {
     const signedUp = new Date(Date.now() - 40 * DAY);
     const days = [0, 1, 7, 30];
     const { app } = await appWith({
       role: 'ADMIN',
       signups: [
-        { createdAt: signedUp, lastActiveAt: new Date(), signupActiveDays: days },
-        { createdAt: signedUp, lastActiveAt: new Date(), signupActiveDays: days, analyticsConsentWithdrawnAt: new Date() },
-        { createdAt: signedUp, lastActiveAt: new Date(), signupActiveDays: days, deletedAt: new Date() },
+        ...times(10, { createdAt: signedUp, lastActiveAt: new Date(), signupActiveDays: days }),
+        ...times(4, { createdAt: signedUp, lastActiveAt: new Date(), signupActiveDays: days, analyticsConsentWithdrawnAt: new Date() }),
+        ...times(4, { createdAt: signedUp, lastActiveAt: new Date(), signupActiveDays: days, deletedAt: new Date() }),
       ],
     });
 
     const [cohort] = (await app.inject({ method: 'GET', url: '/game' })).json().data.retention;
 
-    expect(cohort.classic.day7).toEqual({ eligible: 1, returned: 1, rate: 100 });
+    expect(cohort.accounts).toBe(10);
+    expect(cohort.day7).toEqual({ eligible: 10, returned: 10, rate: 100 });
+    expect(cohort.classic.day7).toEqual({ eligible: 10, returned: 10, rate: 100 });
+  });
+
+  it('tait une cellule de moins de dix comptes observables : ni taux, ni comptes revenus (#20636)', async () => {
+    const signedUp = new Date(Date.now() - 40 * DAY);
+    const { app } = await appWith({
+      role: 'ADMIN',
+      signups: times(3, { createdAt: signedUp, lastActiveAt: new Date(), signupActiveDays: [0, 1, 7, 30] }),
+    });
+
+    const [cohort] = (await app.inject({ method: 'GET', url: '/game' })).json().data.retention;
+
+    const tue = { eligible: 3, returned: null, rate: null, suppressed: true };
+    expect(cohort).toMatchObject({ accounts: 3, day1: tue, day7: tue, day30: tue });
+    expect(cohort.classic).toEqual({ day1: tue, day7: tue, day30: tue });
   });
 
   it('refuse un compte sans accès à l’administration', async () => {

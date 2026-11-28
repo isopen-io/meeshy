@@ -28,11 +28,23 @@ export const SIGNUP_ACTIVE_DAYS_LAST_OFFSET = 30;
 export const SIGNUP_ACTIVE_DAYS_RETENTION_DAYS = 14 * 7;
 export type RetentionHorizon = keyof typeof RETENTION_HORIZON_DAYS;
 
-/** `rate` en pour cent, `null` (jamais 0) quand aucun compte n'a encore pu atteindre l'horizon. */
+/**
+ * LA CELLULE TUE (#20636) — sous dix comptes observables, un taux de 0 ou 100 % se lit comme le comportement d'une
+ * personne qu'un administrateur sait inscrite cette semaine-là. Le précédent du registre (fiche I-3 de
+ * `docs/product/jeu-meeshy-conformite-2026-10-05.md`) supprime ces cellules : ni taux, ni comptes revenus.
+ */
+export const GAME_BASELINE_MIN_CELL_ACCOUNTS = 10;
+
+/**
+ * `rate` en pour cent, `null` (jamais 0) quand aucun compte n'a encore pu atteindre l'horizon.
+ * `suppressed` (#20636) : la cellule compte de 1 à 9 comptes observables, elle est tue — `returned` et `rate` valent
+ * `null`, seul `eligible` reste servi. Absent d'une passerelle d'avant #20636, et de toute cellule servie.
+ */
 export type RetentionCell = {
   readonly eligible: number;
-  readonly returned: number;
+  readonly returned: number | null;
   readonly rate: number | null;
+  readonly suppressed?: true;
 };
 
 /** `weekStart` : le lundi UTC de la semaine d'inscription, `AAAA-MM-JJ`. */
