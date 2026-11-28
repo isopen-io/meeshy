@@ -21,6 +21,11 @@ import {
   computeUnreadCounts,
   unreadFloorFor,
 } from '../../../services/unreadCountsCore';
+import {
+  UNREAD_COUNT_UNAVAILABLE,
+  displayUnreadCounts,
+  isUnreadCountKnown,
+} from '../../../services/unreadCountOutcome';
 import { NO_PERSONAL_HIDING } from '../../../services/personalHistoryFilter';
 
 const mockPrisma: any = {
@@ -269,7 +274,15 @@ describe('unreadCountsCore — le calcul partagé, en isolation', () => {
     expect(mockPrisma.message.findMany).toHaveBeenCalledTimes(1);
   });
 
-  it('computeUnreadCounts renvoie une carte à zéro (une entrée par floor) quand la base échoue', async () => {
+  // #20825 — l'AVEU, une entrée par floor, jamais un zéro. Ce témoin gelait
+  // `0`, et ce zéro était le défaut : indistinguable d'un vrai compteur nul, il
+  // faisait pousser `{ unreadCount: 0, bridge: null }` aux cinq émetteurs de
+  // pastille et `aps.badge: 0` à la pastille d'app, sur un accroc base.
+  //
+  // Le repli d'AFFICHAGE à zéro n'a pas disparu : il a changé de propriétaire
+  // (`displayUnreadCounts`), et le témoin ci-dessous prouve les deux moitiés —
+  // la carte garde ses clés, et sa projection rend bien les zéros.
+  it("computeUnreadCounts AVOUE (une entrée par floor) quand la base échoue, et sa projection d'affichage rend zéro", async () => {
     mockPrisma.message.findMany.mockRejectedValueOnce(new Error('DB down'));
 
     const result = await computeUnreadCounts(mockPrisma, CONVERSATION_ID, [
@@ -277,7 +290,12 @@ describe('unreadCountsCore — le calcul partagé, en isolation', () => {
       { id: 'p2', floorMs: null, hiddenMessageIds: null },
     ]);
 
-    expect(result.get('p1')).toBe(0);
-    expect(result.get('p2')).toBe(0);
+    expect(result.get('p1')).toBe(UNREAD_COUNT_UNAVAILABLE);
+    expect(result.get('p2')).toBe(UNREAD_COUNT_UNAVAILABLE);
+    expect(isUnreadCountKnown(result.get('p1'))).toBe(false);
+
+    const shown = displayUnreadCounts(result);
+    expect(shown.get('p1')).toBe(0);
+    expect(shown.get('p2')).toBe(0);
   });
 });

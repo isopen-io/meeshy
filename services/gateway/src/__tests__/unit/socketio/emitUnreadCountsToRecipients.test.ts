@@ -9,6 +9,7 @@ import { PARTICIPATION_VIVANTE } from '../../../routes/conversations/utils/acces
 import { describe, it, expect, jest } from '@jest/globals';
 
 import { emitUnreadCountsToRecipients } from '../../../socketio/emitUnreadCountsToRecipients';
+import { UNREAD_COUNT_UNAVAILABLE } from '../../../services/unreadCountOutcome';
 
 const CONV_ID = '507f1f77bcf86cd799439022';
 const SENDER_PART_ID = '507f1f77bcf86cd799439031';
@@ -31,11 +32,34 @@ function makePrisma(participants: Participant[]) {
   };
 }
 
+/**
+ * Le double rend UNE ENTRÉE PAR DESTINATAIRE DEMANDÉ, parce que c'est le
+ * contrat du vrai service (#20825) : « un compteur par plancher soumis, ou
+ * l'aveu qu'il n'a pas été calculé ». `counts` surcharge les destinataires
+ * nommés ; les autres sont des zéros MESURÉS.
+ *
+ * Il rendait auparavant la carte de `counts` NUE, et l'éventail lisait
+ * `?? 0` — un zéro FABRIQUÉ PAR LE DOUBLE. Deux témoins de ce fichier
+ * reposaient dessus sans pouvoir dire d'où venait leur zéro.
+ */
 function makeReadStatusService(counts: Record<string, number> = {}) {
   return {
-    getUnreadCountsForParticipants: jest
-      .fn<any>()
-      .mockResolvedValue(new Map(Object.entries(counts))),
+    getUnreadCountsForParticipants: jest.fn<any>(
+      async (participants: ReadonlyArray<{ id: string }>) =>
+        new Map(participants.map((p) => [p.id, counts[p.id] ?? 0]))
+    ),
+  };
+}
+
+/** Un compteur qui n'a PAS été mesuré pour ce destinataire — l'aveu, pas un zéro. */
+function makeReadStatusServiceUnableTo(unmeasured: readonly string[]) {
+  return {
+    getUnreadCountsForParticipants: jest.fn<any>(
+      async (participants: ReadonlyArray<{ id: string }>) =>
+        new Map(
+          participants.map((p) => [p.id, unmeasured.includes(p.id) ? UNREAD_COUNT_UNAVAILABLE : 0])
+        )
+    ),
   };
 }
 
@@ -66,16 +90,22 @@ describe('emitUnreadCountsToRecipients — la pastille', () => {
     });
   });
 
-  // Un participant absent de la Map n'est pas « inconnu » : c'est un participant
-  // à jour, dont le compteur vaut zéro. Ne rien émettre laisserait sa pastille
-  // afficher son ancienne valeur — exactement le mensonge que ce push corrige.
-  it('émet zéro pour un destinataire absent de la table des compteurs', async () => {
+  // Un destinataire dont le compteur vaut zéro est un participant à JOUR : sa
+  // pastille doit tomber, et ne rien émettre lui laisserait son ancienne
+  // valeur — exactement le mensonge que ce push corrige.
+  //
+  // #20825 — ce témoin disait « absent de la table des compteurs ⇒ zéro », et
+  // ne pouvait donc PAS dire d'où venait son zéro : le double rendait une
+  // carte vide, l'éventail lisait `?? 0`, et la même absence couvrait « à
+  // jour » et « on n'a pas pu compter ». Il nomme maintenant un zéro MESURÉ ;
+  // son jumeau ci-dessous couvre l'autre provenance.
+  it('émet zéro pour un destinataire dont le compteur est MESURÉ à zéro', async () => {
     const { io, emit } = makeIO();
 
     await emitUnreadCountsToRecipients({
       io,
       prisma: makePrisma([sender(), peer()]) as any,
-      readStatusService: makeReadStatusService(),
+      readStatusService: makeReadStatusService({ [PEER_PART_ID]: 0 }),
       conversationId: CONV_ID,
       senderId: SENDER_PART_ID,
     });
@@ -84,6 +114,24 @@ describe('emitUnreadCountsToRecipients — la pastille', () => {
       conversationId: CONV_ID,
       unreadCount: 0,
     });
+  });
+
+  // L'autre provenance du même zéro, et elle ne se dit pas pareil : rien ne
+  // part. Un destinataire ABSENT de la carte relève du même verdict — le
+  // contrat du compteur est de rendre une entrée par clé demandée, donc une
+  // clé manquante est une anomalie, jamais un fait (#20825).
+  it("ne pousse RIEN pour un destinataire dont le compteur n'a pas été mesuré", async () => {
+    const { io, emit } = makeIO();
+
+    await emitUnreadCountsToRecipients({
+      io,
+      prisma: makePrisma([sender(), peer()]) as any,
+      readStatusService: makeReadStatusServiceUnableTo([PEER_PART_ID]),
+      conversationId: CONV_ID,
+      senderId: SENDER_PART_ID,
+    });
+
+    expect(emit).not.toHaveBeenCalled();
   });
 });
 
@@ -365,7 +413,10 @@ describe('emitUnreadCountsToRecipients — le pont ✦ par destinataire (G-123)'
     await emitUnreadCountsToRecipients({
       io,
       prisma: makePrisma([sender(), peer()]) as any,
-      readStatusService: makeReadStatusService(), // aucune entrée ⇒ 0
+      // Un zéro MESURÉ (#20825) : c'est ce qui rend `bridge: null` légitime —
+      // « j'ai calculé, il n'y en a pas ». Un compteur non mesuré ne dirait
+      // rien du tout, et le témoin voisin le prouve.
+      readStatusService: makeReadStatusService({ [PEER_PART_ID]: 0 }),
       conversationId: CONV_ID,
       senderId: SENDER_PART_ID,
       bridgeService,

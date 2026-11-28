@@ -355,8 +355,21 @@ jest.mock('../../services/ReactionService.js', () => ({
 
 jest.mock('../../services/MessageReadStatusService.js', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
-    getUnreadCountsForParticipants: jest.fn().mockResolvedValue(new Map()),
-    getUnreadCountsForUser: jest.fn().mockResolvedValue(new Map()),
+    // #20825 — le double rend UNE ENTRÉE PAR CLÉ DEMANDÉE, comme le vrai
+    // service : son contrat est « un compteur par plancher soumis, ou l'aveu
+    // qu'il n'a pas été calculé ». Il rendait `new Map()` VIDE, ce que
+    // l'éventail lisait `?? 0` — un zéro FABRIQUÉ PAR LE DOUBLE, qui faisait
+    // passer deux témoins de pastille pour la mauvaise raison. Depuis que
+    // l'absence vaut ignorance, un double vide rend l'éventail muet : la
+    // divergence se voit enfin, et c'est elle qu'on corrige, pas le témoin.
+    getUnreadCountsForParticipants: jest.fn(
+      async (participants: ReadonlyArray<{ id: string }>) =>
+        new Map(participants.map((p) => [p.id, 0]))
+    ),
+    getUnreadCountsForUser: jest.fn(
+      async (_userId: string, conversationIds: readonly string[]) =>
+        new Map(conversationIds.map((id) => [id, 0]))
+    ),
     markMessagesAsReceived: jest.fn().mockResolvedValue(undefined),
     getLatestMessageSummary: jest.fn().mockResolvedValue({
       totalMembers: 2, deliveredCount: 1, readCount: 0,
