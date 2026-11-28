@@ -2466,3 +2466,21 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - PR #20865 : `ci.yml` 46191594591 vert sur 50cc7b766 (23/23) ; `dev` 32a61c765 fusionnée ensuite (aucun fichier
   commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev`.
 - Prochain lot : #20852 (écoute et batterie jugées hors verrou), puis #20834, #20866.
+
+## 2026-11-28 — réveil de 23 h 13 UTC : l'écoute et la batterie jugent l'état du compte sous le verrou (#20852)
+
+- Reprise : #20865 (#20840) fusionnée au réveil précédent (964bfe60b) ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `nowPlayingRelay.ts` ni `batteryRelay.ts`.
+- Lot : #20852, passerelle. L'écoute (sans verrou) relit l'état du compte APRÈS avoir rangé : une sortie écrite
+  entre-temps efface ce qui vient d'être rangé, et rien ne part ; une sortie postérieure efface elle-même. La batterie
+  juge `collectionClosed` dans `advanceLocked`, sous le verrou que prend l'oubli de la sortie, pour les trois entrées
+  (relevé, signe de vie, balayage) : fermée, rien n'avance, l'émetteur sort de la surveillance, et l'épisode encore
+  rangé s'efface (effacement et retrait chez qui le voyait).
+- Audit adversarial : non bloquant. Corrigé dans le lot : refuser un pas sans effacer laissait une désactivation
+  (`forget: false`) ressservir, à une réactivation dans les 24 h, un « critique » mesuré avant la sortie
+  (`closeCollectedEpisode`, témoin de réactivation). Suivi ouvert : #20879 (émissions d'écoute et de batterie parties
+  hors verrou après la sortie, antérieur au lot).
+- Gates : `accountExitCollectionLock.test.ts` 7/7 (4 rouges avant le correctif, 3 rouges sous la mutation qui retire
+  l'effacement) ; relais et relations 100 suites, 1 089/1 089 ; `tsc` passerelle 0. Balayage large (1 298 suites) :
+  5 suites rouges, toutes de conversion d'image (`heif-convert`, `avifenc`, `jpegtran` absents du conteneur).
+- Prochain lot : #20834 (l'écoute sait à qui elle a été servie), puis #20879, #20866.

@@ -19,7 +19,8 @@ import { describe, it, expect } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { publishNowPlaying, type NowPlayingRelayDeps } from '../../../../services/nowPlaying/nowPlayingRelay';
 import { readNowPlaying } from '../../../../services/nowPlaying/nowPlayingStore';
-import { markBatteryAlive, reportBattery, sweepBatteryOff, type BatteryReaderContext, type BatteryRelayDeps } from '../../../../services/battery/batteryRelay';
+import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { batteryStateFor, markBatteryAlive, reportBattery, sweepBatteryOff, type BatteryReaderContext, type BatteryRelayDeps } from '../../../../services/battery/batteryRelay';
 import { readBatteryRecord, watchedBatteryEmitters } from '../../../../services/battery/batteryStore';
 import { ADULT_BIRTH, messagingWorld, table, type CircleLink, type Row } from '../../../helpers/messaging-circle-world';
 import { batteryCacheInMemory } from '../battery/batteryWorld';
@@ -89,10 +90,16 @@ function monde() {
     const row = (world.users as unknown as { rows: Row[] }).rows.find((r) => r.id === PARTANT)!;
     Object.assign(row, SORTIE);
   };
+  const revenir = () => {
+    const row = (world.users as unknown as { rows: Row[] }).rows.find((r) => r.id === PARTANT)!;
+    Object.assign(row, { isActive: true, deletedAt: null });
+  };
   /** La sortie s'écrit JUSTE avant la prochaine écriture (ou prise de verrou) dont la clé commence ainsi. */
   const partirAvant = (prefixe: string) => crochets.push({ prefixe, avant: partir });
-  return { nowPlaying, battery, cache, emissions, ecritures, partir, partirAvant };
+  return { nowPlaying, battery, cache, emissions, ecritures, partir, revenir, partirAvant };
 }
+
+const EFFACEMENTS: readonly Emission[] = [SANG, PROCHE].map((id) => ({ room: ROOMS.user(id), event: SERVER_EVENTS.BATTERY_CLEARED }));
 
 const ecrituresDe = (ecritures: readonly string[], prefixe: string) => ecritures.filter((cle) => cle.startsWith(prefixe));
 
@@ -132,7 +139,7 @@ describe('la batterie juge l\'état du compte sous le verrou de l\'émetteur', (
     expect(ack).toEqual({ success: true, data: { tracked: false } });
   });
 
-  it('un signe de vie ne réécrit pas l\'épisode d\'un compte parti (son délai d\'expiration ne se renouvelle pas), et rien ne part', async () => {
+  it('un signe de vie ne fait pas avancer l\'épisode d\'un compte parti : il s\'efface, et seul qui le voyait reçoit l\'effacement', async () => {
     const m = monde();
     await reportBattery(m.battery, { emitterId: PARTANT, sessionId: 's1', payload: RELEVE });
     const avant = await readBatteryRecord(m.cache, PARTANT);
@@ -142,9 +149,21 @@ describe('la batterie juge l\'état du compte sous le verrou de l\'émetteur', (
 
     await markBatteryAlive(m.battery, PARTANT);
 
+    expect([...(avant?.servedTo ?? [])].sort()).toEqual([SANG, PROCHE].sort());
     expect(ecrituresDe(m.ecritures, 'battery:state:')).toEqual([]);
-    expect(await readBatteryRecord(m.cache, PARTANT)).toEqual(avant);
-    expect(m.emissions).toEqual([]);
+    expect(await readBatteryRecord(m.cache, PARTANT)).toBeNull();
+    expect(m.emissions).toEqual(expect.arrayContaining(EFFACEMENTS));
+    expect(m.emissions.length).toBe(EFFACEMENTS.length);
+  });
+
+  it('une réactivation ne ressert pas l\'épisode mesuré avant la sortie', async () => {
+    const m = monde();
+    await reportBattery(m.battery, { emitterId: PARTANT, sessionId: 's1', payload: RELEVE });
+    m.partir();
+    await sweepBatteryOff({ ...m.battery, now: () => T0 + 60_000 });
+    m.revenir();
+
+    expect(await batteryStateFor(m.battery, { readerId: PROCHE, emitterId: PARTANT })).toBeNull();
   });
 
   it('le balayage n\'avance pas l\'épisode d\'un compte parti et cesse de le surveiller', async () => {
@@ -160,7 +179,9 @@ describe('la batterie juge l\'état du compte sous le verrou de l\'émetteur', (
     expect(annonces).toBe(0);
     expect(ecrituresDe(m.ecritures, 'battery:state:')).toEqual([]);
     expect(await watchedBatteryEmitters(m.cache)).not.toContain(PARTANT);
-    expect(m.emissions).toEqual([]);
+    expect(await readBatteryRecord(m.cache, PARTANT)).toBeNull();
+    expect(m.emissions).toEqual(expect.arrayContaining(EFFACEMENTS));
+    expect(m.emissions.length).toBe(EFFACEMENTS.length);
   });
 
   it('témoin de contrôle : un compte utilisable voit son signe de vie avancer l\'épisode', async () => {

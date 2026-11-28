@@ -247,15 +247,31 @@ async function fanOut(deps: BatteryRelayDeps, step: Step): Promise<void> {
 }
 
 /**
+ * Une collecte fermée n'a rien à garder (#20852) : l'épisode encore rangé (une désactivation qui
+ * ne l'oublie pas, un oubli de coupure globale qui a échoué) s'efface, pour qu'une réactivation
+ * ou une reprise ne resserve pas un état mesuré avant ; qui le voyait encore reçoit l'effacement
+ * et perd la notification. Sous le verrou de l'émetteur.
+ */
+async function closeCollectedEpisode(deps: BatteryRelayDeps, emitterId: string): Promise<void> {
+  const stored = await readBatteryRecord(deps.cache, emitterId);
+  await watchBatteryEmitter(deps.cache, emitterId, false);
+  if (!stored) return;
+  await clearBatteryRecord(deps.cache, emitterId);
+  await forgetCriticalReaders(deps.cache, emitterId);
+  stored.servedTo.forEach((readerId) => emitCleared(deps, readerId, emitterId));
+  await retract(deps, stored.servedTo.map((readerId) => ({ emitterId, readerId })));
+}
+
+/**
  * Le pas lui-même, SOUS le verrou de l'émetteur : jugement de la collecte, lecture, calcul,
  * audience, écriture. Une collecte fermée (#20833) ne fait avancer AUCUNE entrée — relevé, signe
- * de vie ni balayage (#20852) : rien ne se réécrit, le délai d'expiration de l'épisode ne se
- * renouvelle pas, et le balayage cesse de surveiller l'émetteur. Jugée sous le verrou, elle ne se
+ * de vie ni balayage (#20852) : l'épisode rangé s'efface ({@link closeCollectedEpisode}) et le
+ * balayage cesse de surveiller l'émetteur. Jugée sous le verrou, elle ne se
  * fait plus doubler par l'oubli de la sortie, qui prend le même verrou. Rend `null` alors.
  */
 async function advanceLocked(deps: BatteryRelayDeps, emitterId: string, input: BatteryStepInput, deviceLabel?: string): Promise<Step | null> {
   if (await collectionClosed(deps, emitterId)) {
-    await watchBatteryEmitter(deps.cache, emitterId, false);
+    await closeCollectedEpisode(deps, emitterId);
     return null;
   }
   const config = configOf(deps);
