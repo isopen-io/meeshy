@@ -20,7 +20,13 @@ export type GameWindow = 7 | 30;
 
 export const RETENTION_HORIZONS = Object.keys(RETENTION_HORIZON_DAYS) as readonly RetentionHorizon[];
 
-export type GameRetentionCell = { readonly eligible: number | null; readonly returned: number | null; readonly rate: number | null };
+/** `suppressed` (#20636) : moins de dix comptes observables, la passerelle tait le taux et les comptes revenus. */
+export type GameRetentionCell = {
+  readonly eligible: number | null;
+  readonly returned: number | null;
+  readonly rate: number | null;
+  readonly suppressed: boolean;
+};
 
 export type GameRetentionCohort = { readonly weekStart: string; readonly accounts: number | null } & Readonly<Record<RetentionHorizon, GameRetentionCell>>;
 
@@ -63,6 +69,7 @@ function decodeCell(raw: unknown): GameRetentionCell {
     eligible: nonNegative(record?.eligible),
     returned: nonNegative(record?.returned),
     rate: rate !== null && rate >= 0 && rate <= 100 ? rate : null,
+    suppressed: record?.suppressed === true,
   };
 }
 

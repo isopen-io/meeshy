@@ -2,7 +2,8 @@ import type { GameStatsTextKey } from './analytics-game-fr';
 
 const f = {
   'admin.analytics.game.retention.title': 'Regreso de los nuevos registrados',
-  'admin.analytics.game.retention.hint': 'Parte de las cuentas de una semana de registro todavía activas 1, 7 y 30 días después de registrarse. «—»: ninguna cuenta de esa semana ha tenido aún tiempo de llegar a ese día.',
+  'admin.analytics.game.retention.hint': 'Parte de las cuentas de una semana de registro todavía activas 1, 7 y 30 días después de registrarse. «—»: ninguna cuenta de esa semana ha tenido aún tiempo de llegar a ese día. «menos de {min}»: demasiado pocas cuentas para que una tasa no delate a nadie, la celda se calla. Las cuentas que se opusieron al análisis o se eliminaron no se cuentan.',
+  'admin.analytics.game.retention.suppressed': 'menos de {min}',
   'admin.analytics.game.retention.column.week': 'Semana del',
   'admin.analytics.game.retention.column.accounts': 'Registrados',
   'admin.analytics.game.retention.column.day1': 'Tras 1 día',

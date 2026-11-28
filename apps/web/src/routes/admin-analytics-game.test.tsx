@@ -90,6 +90,16 @@ describe('l’onglet Jeu — le retour à 1, 7 et 30 jours et les compteurs du J
     expect(recent[4]).toBe('—');
   });
 
+  test('une cellule de moins de dix comptes se dit « moins de 10 », jamais un taux ni « — » (#20636)', async () => {
+    const tue = { eligible: 3, returned: null, rate: null, suppressed: true };
+    const host = await openTab(statsGateway({ [PATH]: { ok: true, data: baseline({ retention: [cohort({ accounts: 3, day1: tue })] }) } }).deps);
+
+    const recent = rowsOf(host, 'data-admin-game-retention-table')[0] ?? [];
+    expect(recent[2]).toBe('moins de 10');
+    expect(recent[3]).toBe('—');
+    expect(host.querySelector('#game-retention')?.textContent ?? host.textContent).toContain('trop peu de comptes');
+  });
+
   test('au lecteur d’écran, « — » se dit « aucune donnée », jamais « tiret » (#20628)', async () => {
     const host = await openTab(statsGateway({ [PATH]: { ok: true, data: baseline() } }).deps);
 
@@ -204,6 +214,14 @@ describe('decodeGameBaseline', () => {
     );
     expect(decoded?.daily[0]?.sparksEarned).toBe(9);
     expect(decoded?.daily[0]?.sparkEarners).toBeNull();
+  });
+
+  test('une cellule tue se décode tue ; un marqueur absent ou faux ne tait rien (#20636)', () => {
+    const decoded = decodeGameBaseline(
+      baseline({ retention: [cohort({ day1: { eligible: 3, returned: null, rate: null, suppressed: true }, day7: { ...cellOf(10, 1, 10), suppressed: 'oui' } })] }),
+    );
+    expect(decoded?.retention[0]?.day1).toEqual({ eligible: 3, returned: null, rate: null, suppressed: true });
+    expect(decoded?.retention[0]?.day7).toEqual({ eligible: 10, returned: 1, rate: 10, suppressed: false });
   });
 
   test('des compteurs absents restent null — jamais un zéro fabriqué', () => {
