@@ -32,15 +32,12 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 // — `messaging/__tests__/anonymizeDeletedAccountMessages.test.ts` — jamais
 // ré-implémentée ici. Ce fichier-ci ne garde que la FRONTIÈRE : le balayage
 // l'appelle-t-il, avec le bon id, au bon moment ?
-// #20805 — la sortie du compte capture l'audience AVANT l'écriture et l'efface APRÈS ; le relais réel est témoigné ailleurs (`accountExitLive.test.ts`).
-const mockExitJournal: string[] = [];
+// #20805 — la sortie du compte a sa frontière dans `MaintenanceService.account-exit.test.ts` ; ici elle délègue.
 jest.mock('../../../services/relations/accountExitLive', () => ({
   accountExitDepsOf: () => ({}),
-  withAccountExit: async (_deps: unknown, userId: string, steps: { write: () => Promise<unknown>; afterWrite?: () => Promise<void>; forget: boolean }) => {
-    mockExitJournal.push(`capture:${userId}`);
+  withAccountExit: async (_d: unknown, _u: string, steps: { write: () => Promise<unknown>; afterWrite?: () => Promise<void> }) => {
     const written = await steps.write();
     if (steps.afterWrite) await steps.afterWrite();
-    mockExitJournal.push(`clear:${userId}:${steps.forget}`);
     return written;
   },
 }));
@@ -727,21 +724,6 @@ describe('processAccountDeletionRequests — la fin de période de grâce coupe 
     await sweepDeletions(sut);
 
     expect(cutTogetherWhere.mock.calls).toEqual([[{ userId: 'user-b' }]]);
-  });
-
-  it("#20805 — l'écoute et la batterie : audience capturée AVANT l'écriture, effacées APRÈS la révocation des sessions, et rien si l'écriture échoue", async () => {
-    const prisma = makePrisma();
-    prisma.accountDeletionRequest.findMany.mockResolvedValueOnce([expiredRequest('req-a', 'user-a'), expiredRequest('req-b', 'user-b')]);
-    prisma.$transaction = jest.fn<() => Promise<unknown[]>>()
-      .mockRejectedValueOnce(new Error('write conflict'))
-      .mockImplementationOnce(async () => { mockExitJournal.push('written'); return []; });
-    mockExitJournal.length = 0;
-    const sut = new MaintenanceService(prisma as any, attachmentService as any);
-    sut.setSessionRevoker(async (userId) => { mockExitJournal.push(`revoked:${userId}`); return 1; });
-
-    await sweepDeletions(sut);
-
-    expect(mockExitJournal).toEqual(['capture:user-a', 'capture:user-b', 'written', 'revoked:user-b', 'clear:user-b:true']);
   });
 
   it("une transaction qui échoue ne révoque PAS ce compte — il n'est pas hors service — et n'arrête pas le lot", async () => {
