@@ -537,6 +537,19 @@ final class CallStatsStreamOrderTests: XCTestCase {
         XCTAssertEqual(codecs(report), ["H264"])
     }
 
+    func test_reduce_fallbackReadsOnlyOutboundRTP_neverARemoteReportCarryingACodecId() {
+        let report = [
+            inbound("IA", kind: "audio", codecId: "ghost"),
+            CallStats.RawEntry(id: "RA", type: "remote-outbound-rtp", kind: "audio", codecId: "C_pcmu"),
+            CallStats.RawEntry(id: "RB", type: "remote-inbound-rtp", kind: "audio", codecId: "C_pcmu"),
+            sent("OV", kind: "video", codecId: "C_vp8"),
+            codec("C_pcmu", mime: "audio/PCMU"),
+            codec("C_vp8", mime: "video/VP8")
+        ]
+
+        XCTAssertEqual(codecs(report), ["VP8"])
+    }
+
     func test_reduce_neitherReceivedNorSentResolves_showsNoCodec() {
         let report = [
             inbound("IA", kind: "audio", codecId: "ghost"),

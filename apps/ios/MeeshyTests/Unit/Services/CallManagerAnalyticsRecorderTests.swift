@@ -190,6 +190,20 @@ final class CallManagerAnalyticsRecorderTests: XCTestCase {
         XCTAssertNil(makePayload(recorder)["qualityLimitationReason"])
     }
 
+    /// #20257 — `none` et `other` sont deux des quatre causes du W3C : chacune se compte et peut dominer.
+    func test_payload_noneOrOtherAlone_isTheDominantCause() {
+        for reason in ["none", "other"] {
+            var recorder = CallAnalyticsRecorder()
+            recorder.recordSample(level: .good, roundTripTimeMs: 100, packetLossPercent: 1, at: 0)
+            recorder.recordMedia(Self.quality(freezes: 0, reason: reason), jitterMs: 20)
+            recorder.recordMedia(Self.quality(freezes: 0, reason: reason), jitterMs: 20)
+            recorder.recordMedia(Self.quality(freezes: 0, reason: "cpu"), jitterMs: 20)
+
+            XCTAssertEqual(makePayload(recorder)["qualityLimitationReason"] as? String, reason,
+                           "deux relevés `\(reason)` battent un relevé `cpu`")
+        }
+    }
+
     func test_payload_mos_fallsWithLoss() {
         func mos(loss: Double) -> Double {
             var recorder = CallAnalyticsRecorder()

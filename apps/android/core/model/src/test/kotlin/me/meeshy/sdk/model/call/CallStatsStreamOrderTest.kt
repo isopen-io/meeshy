@@ -116,6 +116,19 @@ class CallStatsStreamOrderTest {
     }
 
     @Test
+    fun `le repli ne lit que les outbound-rtp, jamais un rapport distant qui porte un codecId`() {
+        val report = listOf(
+            inbound("IA", "audio", "ghost"),
+            CallStats.RawEntry("RA", "remote-outbound-rtp", kind = "audio", codecId = "C_pcmu"),
+            CallStats.RawEntry("RB", "remote-inbound-rtp", kind = "audio", codecId = "C_pcmu"),
+            sent("OV", "video", "C_vp8"),
+            codec("C_pcmu", "audio/PCMU"),
+            codec("C_vp8", "video/VP8"),
+        )
+        assertThat(codecs(report)).containsExactly("VP8")
+    }
+
+    @Test
     fun `ni reçu ni émis résolu ne donne aucun codec`() {
         val report = listOf(inbound("IA", "audio", "ghost"), sent("OA", "audio", "phantom"), sent("OV", "video", null))
         assertThat(codecs(report)).containsExactly(null)
