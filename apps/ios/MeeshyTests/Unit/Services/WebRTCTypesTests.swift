@@ -1400,8 +1400,8 @@ final class CallStatsReducerTests: XCTestCase {
             "codecId that has no matching 'codec' entry in the same report → nil")
     }
 
-    func test_reduce_codec_usesFirstInboundRTPCodecId() {
-        // When multiple inbound-rtp entries have different codecIds, the first wins.
+    func test_reduce_codec_usesTheFirstInboundRTPOfTheStreamOrder() {
+        // #20221 — several inbound-rtp entries: the first of the stream order wins (audio first, then smallest id).
         let entries: [CallStats.RawEntry] = [
             inboundRTP(id: "I01", kind: "audio", codecId: "C_opus"),
             inboundRTP(id: "I02", kind: "video", codecId: "C_h264"),
@@ -1410,7 +1410,7 @@ final class CallStatsReducerTests: XCTestCase {
         ]
         let stats = CallStats.reduce(entries: entries)
         XCTAssertEqual(stats.codec, "opus",
-            "primaryCodecId is set by the first inbound-rtp entry that has a non-nil codecId")
+            "the codec is read on the first inbound-rtp of the stream order (audio first, then smallest id), never the report's order")
     }
 
     // MARK: - Combined scenario

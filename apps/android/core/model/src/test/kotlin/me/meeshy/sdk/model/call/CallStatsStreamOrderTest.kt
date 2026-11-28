@@ -22,6 +22,9 @@ class CallStatsStreamOrderTest {
         strings = reason?.let { mapOf("qualityLimitationReason" to it) } ?: emptyMap(),
     )
 
+    private fun sent(id: String, kind: String, codecId: String?) =
+        CallStats.RawEntry(id, "outbound-rtp", kind = kind, codecId = codecId, values = mapOf("packetsSent" to 10.0))
+
     private fun <T> orders(entries: List<T>): List<List<T>> {
         val rotations = { list: List<T> -> list.indices.map { list.drop(it) + list.take(it) } }
         return rotations(entries) + rotations(entries.reversed())
@@ -78,6 +81,56 @@ class CallStatsStreamOrderTest {
     @Test
     fun `aucun codec résolu ne donne aucun codec`() {
         val report = listOf(inbound("IA", "audio", "ghost"), inbound("IV", "video", null))
+        assertThat(codecs(report)).containsExactly(null)
+    }
+
+    @Test
+    fun `rien de reçu ne se résout, le codec émis audio est affiché quel que soit l'ordre`() {
+        val report = listOf(
+            inbound("IA", "audio", "ghost"),
+            sent("OA", "video", "C_vp8"),
+            sent("OZ", "audio", "C_opus"),
+            sent("O0", "audio", ""),
+            codec("C_opus", "audio/opus"),
+            codec("C_vp8", "video/VP8"),
+            codec("", "audio/PCMU"),
+        )
+        assertThat(codecs(report)).containsExactly("opus")
+    }
+
+    @Test
+    fun `sans aucun flux reçu, le codec émis est affiché`() {
+        val report = listOf(sent("OV", "video", "C_vp8"), codec("C_vp8", "video/VP8"))
+        assertThat(codecs(report)).containsExactly("VP8")
+    }
+
+    @Test
+    fun `un codec reçu résolu l'emporte sur le codec émis, même audio`() {
+        val report = listOf(
+            inbound("IV", "video", "C_h264"),
+            sent("OA", "audio", "C_opus"),
+            codec("C_opus", "audio/opus"),
+            codec("C_h264", "video/H264"),
+        )
+        assertThat(codecs(report)).containsExactly("H264")
+    }
+
+    @Test
+    fun `le repli ne lit que les outbound-rtp, jamais un rapport distant qui porte un codecId`() {
+        val report = listOf(
+            inbound("IA", "audio", "ghost"),
+            CallStats.RawEntry("RA", "remote-outbound-rtp", kind = "audio", codecId = "C_pcmu"),
+            CallStats.RawEntry("RB", "remote-inbound-rtp", kind = "audio", codecId = "C_pcmu"),
+            sent("OV", "video", "C_vp8"),
+            codec("C_pcmu", "audio/PCMU"),
+            codec("C_vp8", "video/VP8"),
+        )
+        assertThat(codecs(report)).containsExactly("VP8")
+    }
+
+    @Test
+    fun `ni reçu ni émis résolu ne donne aucun codec`() {
+        val report = listOf(inbound("IA", "audio", "ghost"), sent("OA", "audio", "phantom"), sent("OV", "video", null))
         assertThat(codecs(report)).containsExactly(null)
     }
 

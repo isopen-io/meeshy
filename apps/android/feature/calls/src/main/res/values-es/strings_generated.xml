@@ -153,8 +153,13 @@
     <string name="call_incoming_pre_answer_seen_and_heard">%1$s te verá al contestar</string>
     <string name="call_incoming_pre_answer_seen_muted">%1$s te verá, micrófono silenciado</string>
     <string name="call_incoming_self_preview_label">Tu cámara, no se envía antes de contestar</string>
+    <string name="call_invite_already_in">%1$s ya está en la llamada</string>
     <string name="call_invite_declined">%1$s rechazó la llamada</string>
+    <string name="call_invite_denied">No tienes este derecho en esta llamada</string>
     <string name="call_invite_failed">No se pudo invitar a esta persona</string>
+    <string name="call_invite_full">La llamada está completa</string>
+    <string name="call_invite_not_active">La llamada ya no está activa</string>
+    <string name="call_invite_not_contact">%1$s no está en tus contactos</string>
     <string name="call_invite_rate_limited">Demasiados intentos: vuelve a intentarlo en un momento</string>
     <string name="call_invite_ringing">Sonando…</string>
     <string name="call_invite_sheet_empty">No hay amigos para añadir</string>
