@@ -153,8 +153,13 @@
     <string name="call_incoming_pre_answer_seen_and_heard">%1$s will see you when you answer</string>
     <string name="call_incoming_pre_answer_seen_muted">%1$s will see you, microphone off</string>
     <string name="call_incoming_self_preview_label">Your camera, not sent until you answer</string>
+    <string name="call_invite_already_in">%1$s is already in the call</string>
     <string name="call_invite_declined">%1$s declined</string>
+    <string name="call_invite_denied">You don’t have this right in this call</string>
     <string name="call_invite_failed">Couldn’t invite this person</string>
+    <string name="call_invite_full">The call is full</string>
+    <string name="call_invite_not_active">The call is no longer active</string>
+    <string name="call_invite_not_contact">%1$s is not in your contacts</string>
     <string name="call_invite_rate_limited">Too many attempts: try again in a moment</string>
     <string name="call_invite_ringing">Ringing…</string>
     <string name="call_invite_sheet_empty">No friends to add</string>
