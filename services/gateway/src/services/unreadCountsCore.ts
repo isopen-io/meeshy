@@ -51,6 +51,27 @@ import type { PrismaClient } from "@meeshy/shared/prisma/client";
 import { logger } from "../utils/logger";
 import { exclusiveFloorMsFor, type PersonalHistoryHiding } from "./personalHistoryFilter";
 import { isCaptureNoticeCandidate, uncountedCaptureNotices } from "./messaging/captureNoticeVisibility";
+import {
+  UNREAD_COUNT_UNAVAILABLE,
+  type UnreadCountOutcome,
+  type UnreadCountOutcomes,
+} from "./unreadCountOutcome";
+
+/**
+ * Le verdict vit dans `./unreadCountOutcome`, un module FEUILLE : ses lecteurs
+ * sont des émetteurs de pastille qui n'ont aucune raison de charger le graphe
+ * du comptage pour lire un discriminant de type. Ré-exporté ici parce que
+ * c'est ici qu'il est né et que des sites le citent à cette adresse.
+ */
+export {
+  UNREAD_COUNT_UNAVAILABLE,
+  isUnreadCountKnown,
+  displayUnreadCount,
+  displayUnreadCounts,
+  type UnreadCountOutcome,
+  type UnreadCountOutcomes,
+  type UnreadCountOutcomeRatchet,
+} from "./unreadCountOutcome";
 
 /**
  * Le plancher de comptage résolu d'un participant, prêt pour
@@ -110,14 +131,21 @@ export function unreadFloorFor(
  * est O(n) sans coût de pile par argument, valable pour toute taille de
  * groupe.
  *
- * Renvoie `Map<floor.id, compte>` — une carte à zéro (mêmes clés) sur tout
- * échec base : un badge à 0 est faux, un écran qui explose est pire.
+ * Renvoie `Map<floor.id, UnreadCountOutcome>` — le compteur de chaque
+ * plancher, ou `UNREAD_COUNT_UNAVAILABLE` (mêmes clés) sur tout échec base.
+ *
+ * Le repli d'AFFICHAGE à zéro est conservé — un écran qui explose est toujours
+ * pire qu'un badge à 0 — mais il a changé de place : il appartient désormais à
+ * l'appelant, qui le demande par `displayUnreadCount`. La raison est #20825 :
+ * tant que l'échec rendait des zéros, aucun appelant ne POUVAIT distinguer un
+ * compteur nul d'une abstention, et les quatre émetteurs de pastille servaient
+ * la seconde comme le premier.
  */
 export async function computeUnreadCounts(
   prisma: PrismaClient,
   conversationId: string,
   floors: ReadonlyArray<UnreadFloor>
-): Promise<Map<string, number>> {
+): Promise<UnreadCountOutcomes> {
   if (floors.length === 0) return new Map();
 
   try {
@@ -209,7 +237,7 @@ export async function computeUnreadCounts(
     // PROPRES de f après son plancher). `allTimestamps` et chaque paquet sont
     // triés ascendant ci-dessus, la même recherche binaire est donc valide
     // sur l'un comme sur l'autre.
-    return new Map(
+    return new Map<string, UnreadCountOutcome>(
       floorsToCount.map((f) => {
         if (f.hiddenMessageIds !== null) return [f.id, countExcludingHidden(f, f.hiddenMessageIds)];
         const own = bySender.get(f.id) ?? [];
@@ -218,6 +246,8 @@ export async function computeUnreadCounts(
     );
   } catch (error) {
     logger.error("[unreadCountsCore] Error computing unread counts", error);
-    return new Map(floors.map((f) => [f.id, 0]));
+    // L'aveu, pas un zéro : ce chemin n'a RIEN mesuré, et les émetteurs de
+    // pastille doivent pouvoir le savoir (#20825).
+    return new Map(floors.map((f) => [f.id, UNREAD_COUNT_UNAVAILABLE]));
   }
 }

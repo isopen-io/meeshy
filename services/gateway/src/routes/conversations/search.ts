@@ -1,4 +1,5 @@
 import { FastifyInstance } from 'fastify';
+import { displayUnreadCounts } from '../../services/unreadCountOutcome';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
 import {
@@ -273,8 +274,14 @@ export function registerSearchRoutes(
       const readStatusService = new MessageReadStatusService(prisma);
 
 
+      // #20825 — repli d'AFFICHAGE, demandé et nommé (cf. `displayUnreadCount`).
+      // **`tsc` ne l'a pas exigé ici, et c'est le point** : la destination de
+      // ce nombre traverse une ligne de résultat dont le type est perdu, si
+      // bien qu'un `'unavailable'` y aurait voyagé jusqu'au sérialiseur sans
+      // qu'une erreur se lève — « un `any` au site d'appel annule les lois de
+      // type qu'il traverse ». La projection est donc écrite, pas déduite.
       const unreadCountMap = conversationIds.length > 0
-        ? await readStatusService.getUnreadCountsForUser(userId, conversationIds)
+        ? displayUnreadCounts(await readStatusService.getUnreadCountsForUser(userId, conversationIds))
         : new Map<string, number>();
 
       // Prisme Linguistique du lecteur : systemLanguage → regionalLanguage →

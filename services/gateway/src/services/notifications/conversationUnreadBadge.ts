@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { isUnreadCountKnown } from '../unreadCountOutcome';
 
 /**
  * G3 (#7218, Refs #7001) — `aps.badge` compte les CONVERSATIONS non lues
@@ -114,17 +115,27 @@ export async function computeConversationUnreadState(
     conversationIds
   );
 
-  // `getUnreadCountsForUser` AVALE ses erreurs et rend une Map VIDE — un
-  // succès légitime rend toujours une entrée par conversation demandée (la
-  // carte est pré-remplie à 0 avant toute requête). Une carte incomplète est
-  // donc une PANNE, et une panne ne doit pas se lire « plus rien de non lu » :
-  // on lève, l'appelant omet le badge, l'icône du destinataire garde la
-  // valeur que le client tient déjà.
-  if (unreadByConversation.size < conversationIds.length) {
-    throw new Error('conversation unread counts unavailable');
+  // La panne se lit désormais DANS la carte, et c'est #20825 qui l'a rendue
+  // lisible. Jusque-là, ce site comparait les TAILLES : juste du `catch`
+  // englobant de `getUnreadCountsForUser` (qui rendait une carte VIDE), et
+  // AVEUGLE au repli PAR CONVERSATION une couche plus bas — `computeUnreadCounts`
+  // rendait des zéros aux mêmes clés, donc une carte COMPLÈTE, donc un
+  // `badge: 0` poussé sur l'icône du destinataire pour un accroc Mongo. La
+  // note qui justifiait la comparaison disait vrai d'une DIMENSION et se
+  // relisait comme vraie du site.
+  //
+  // Un seul compteur non mesuré suffit à rendre le badge FAUX — il compte des
+  // conversations, et une conversation non mesurée peut être celle qui pèse.
+  // On lève : l'appelant omet le badge, l'icône garde la valeur que le client
+  // tient déjà.
+  const measured = new Map<string, number>();
+  for (const conversationId of conversationIds) {
+    const outcome = unreadByConversation.get(conversationId);
+    if (!isUnreadCountKnown(outcome)) throw new Error('conversation unread counts unavailable');
+    measured.set(conversationId, outcome);
   }
 
-  return { badge: [...unreadByConversation.values()].filter((unread) => unread > 0).length, byConversation: unreadByConversation };
+  return { badge: [...measured.values()].filter((unread) => unread > 0).length, byConversation: measured };
 }
 
 /**

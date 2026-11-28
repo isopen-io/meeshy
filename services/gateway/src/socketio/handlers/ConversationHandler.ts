@@ -17,6 +17,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import type { MessageReadStatusService } from '../../services/MessageReadStatusService.js';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import { bridgeComputed } from '../unreadBridgeField.js';
+import { isUnreadCountKnown } from '../../services/unreadCountOutcome';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 
 const logger = enhancedLogger.child({ module: 'ConversationHandler' });
@@ -265,19 +266,38 @@ export class ConversationHandler {
         // `User.id` (contrat documenté dans MessageReadStatusService, qui nomme
         // le chemin anonyme comme le cas courant).
         try {
-          const unreadCount = await this.readStatusService.getUnreadCount(participationId, normalizedId);
-          // Pont ✦ : `null` EXPLICITE (cycle 63). On rejoint une conversation
-          // pour la LIRE — l'ouvrir CONSOMME le pont, et c'est un fait que ce
-          // handler connaît sans rien calculer. L'effacement est donc voulu
-          // ici, à la différence de l'instantané de reconnexion qui, lui,
-          // s'abstient. Depuis que l'absence du champ signifie « je n'ai pas
-          // calculé », ne rien dire aurait laissé le pont en place sur une
-          // conversation qu'on vient précisément d'ouvrir.
-          socket.emit(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED, {
-            conversationId: normalizedId,
-            unreadCount,
-            ...bridgeComputed(undefined),
-          });
+          const unreadOutcome = await this.readStatusService.getUnreadCount(participationId, normalizedId);
+          // #20825 — rejoindre une conversation ne la MARQUE PAS lue : ce
+          // compteur est l'arriéré RÉEL, et le zéro de repli de `getUnreadCount`
+          // (son `catch`, et une participation non résoluble) l'écrasait donc
+          // comme partout ailleurs. Non mesuré ⇒ on se tait.
+          //
+          // Le prix du silence est assumé et il est le moindre : le pont reste
+          // en place sur une conversation qu'on vient d'ouvrir — périmé, et
+          // corrigé au prochain `GET /conversations` — là où émettre aurait
+          // éteint une pastille qui a du retard à montrer.
+          //
+          // Le silence est PORTÉ PAR UN `if`, jamais par un `return` : la suite
+          // de ce handler doit `_resyncReadStatusToSocket` et envoyer les stats,
+          // et un `return` posé ici pour un canal best-effort emporterait les
+          // deux — la forme même du défaut que le § « best-effort » de
+          // `MessageReadStatusService` interdit.
+          if (isUnreadCountKnown(unreadOutcome)) {
+            // Pont ✦ : `null` EXPLICITE (cycle 63). On rejoint une conversation
+            // pour la LIRE — l'ouvrir CONSOMME le pont, et c'est un fait que ce
+            // handler connaît sans rien calculer. L'effacement est donc voulu
+            // ici, à la différence de l'instantané de reconnexion qui, lui,
+            // s'abstient. Depuis que l'absence du champ signifie « je n'ai pas
+            // calculé », ne rien dire aurait laissé le pont en place sur une
+            // conversation qu'on vient précisément d'ouvrir.
+            socket.emit(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED, {
+              conversationId: normalizedId,
+              unreadCount: unreadOutcome,
+              ...bridgeComputed(undefined),
+            });
+          } else {
+            logger.warn('unread count unavailable on join, badge left untouched', { conversationId: normalizedId });
+          }
         } catch (err) {
           logger.warn('unread count fetch failed on join (non-blocking)', { conversationId: normalizedId, error: err });
         }

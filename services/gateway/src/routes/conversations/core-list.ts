@@ -5,6 +5,7 @@
  * d'entrée `registerCoreRoutes` qui appelle ce registrar.
  */
 import { lazyKeyring, revealAtRestRows } from '../../services/messaging/serverAtRest';
+import { displayUnreadCounts } from '../../services/unreadCountOutcome';
 import { getEncryptionService } from '../../services/EncryptionService';
 import { FastifyInstance, FastifyRequest } from 'fastify';
 import { CONVERSATION_LIST_PAGINATION, conversationListQuerystringSchema } from './list-querystring';
@@ -442,8 +443,18 @@ export function registerConversationListRoute(
           : Promise.resolve(0),
 
         // Unread counts — iter-4: appel direct par userId (2+N queries vs 4×N)
+        // #20825 — `displayUnreadCounts` est le repli d'AFFICHAGE, DEMANDÉ ici
+        // et nommé : une conversation dont le compteur n'a pas été mesuré sort
+        // à `0` sur CETTE réponse. C'est juste d'une lecture REST et faux d'une
+        // poussée temps réel, et la différence est écrite dans le doc-comment
+        // de `displayUnreadCount` : le client vient de demander cette page, il
+        // remplace sa vue entière, et sa prochaine requête corrigera. Les cinq
+        // émetteurs de `conversation:unread-updated` ne l'appellent pas — ils se
+        // taisent, parce que rien ne revient derrière eux.
         conversationIds.length > 0
-          ? readStatusService.getUnreadCountsForUser(userId, conversationIds)
+          ? readStatusService
+              .getUnreadCountsForUser(userId, conversationIds)
+              .then(displayUnreadCounts)
           : Promise.resolve(new Map<string, number>()),
 
         // La frontière de lecture du lecteur (#7198) — lastReadMessageId /

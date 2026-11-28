@@ -450,6 +450,7 @@ jest.mock('../../utils/logger-enhanced', () => ({
 
 import { MeeshySocketIOManager } from '../MeeshySocketIOManager';
 import { SERVER_EVENTS, CLIENT_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { UNREAD_COUNT_UNAVAILABLE } from '../../services/unreadCountOutcome';
 import { filterMessagePayloadForLanguages as filterMessagePayloadForLanguagesSpy } from '../utils/message-payload-filter';
 import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../routes/conversations/utils/last-message-preview';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT } from '../../services/historyFloor';
@@ -3895,6 +3896,10 @@ describe('MeeshySocketIOManager', () => {
       );
     });
 
+    // Le zéro de `conv-b` est un zéro MESURÉ — le stub le rend comme un
+    // entier, donc comme un fait (#20825). C'est ce qui rend `bridge: null`
+    // légitime ici : « j'ai calculé, il n'y en a pas ». Le témoin voisin couvre
+    // l'autre provenance d'un zéro, celle qui n'en est pas une.
     it('emits a per-conversation count to a registered reader', async () => {
       prisma.participant.findMany.mockResolvedValue([
         { conversationId: 'conv-a' },
@@ -4017,6 +4022,47 @@ describe('MeeshySocketIOManager', () => {
       await (manager as any)._emitUnreadCountsSnapshot(socket, 'user-silent', false);
 
       expect(socket.emit).not.toHaveBeenCalled();
+    });
+
+    // #20825 — le VRAI chemin d'échec du compteur. Les deux témoins ci-dessus
+    // couvrent une carte VIDE (ancien `catch` englobant) et un rejet (que le
+    // collaborateur ne produit pas) ; celui-ci couvre la forme que la
+    // production émet réellement depuis #20825 : une carte RÉSOLUE, complète
+    // sur les clés demandées, dont certaines portent l'AVEU.
+    //
+    // C'était le pire des cinq émetteurs numériquement : un échec de
+    // résolution de participation efface d'un coup le compteur ET le pont de
+    // TOUTES les conversations du lecteur, à chaque reconnexion — bascule
+    // réseau, retour d'arrière-plan, déploiement.
+    it('stays silent on a conversation whose count was NOT measured, and serves the others', async () => {
+      prisma.participant.findMany.mockResolvedValue([
+        { conversationId: 'conv-measured' },
+        { conversationId: 'conv-unmeasured' },
+      ]);
+      prisma.conversation.findMany.mockResolvedValue([
+        { id: 'conv-measured', lastMessageAt: null },
+        { id: 'conv-unmeasured', lastMessageAt: null },
+      ]);
+      (manager as any).readStatusService.getUnreadCountsForUser = jest.fn().mockResolvedValue(
+        new Map<string, number | 'unavailable'>([
+          ['conv-measured', 4],
+          ['conv-unmeasured', UNREAD_COUNT_UNAVAILABLE],
+        ])
+      );
+      const socket = socketDouble();
+
+      await (manager as any)._emitUnreadCountsSnapshot(socket, 'user-partial', false);
+
+      expect(socket.emit).toHaveBeenCalledTimes(1);
+      expect(socket.emit).toHaveBeenCalledWith(
+        SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED,
+        expect.objectContaining({ conversationId: 'conv-measured', unreadCount: 4 })
+      );
+      // Ni compteur, ni `bridge: null` : l'aveu ne voyage pas, il se tait.
+      expect(socket.emit).not.toHaveBeenCalledWith(
+        SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED,
+        expect.objectContaining({ conversationId: 'conv-unmeasured' })
+      );
     });
 
     // Best-effort : une pastille qui ne se calcule pas ne doit jamais faire

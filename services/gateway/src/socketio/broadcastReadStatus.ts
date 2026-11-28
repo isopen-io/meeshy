@@ -9,6 +9,7 @@ import {
   type ConversationRoomEmitter,
 } from './emitToConversationParticipants.js';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
+import { isUnreadCountKnown, type UnreadCountOutcome } from '../services/unreadCountOutcome';
 
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { getSharedNotificationService } from '../services/notifications/notification-service-registry.js';
@@ -23,7 +24,14 @@ const logger = enhancedLogger.child({ module: 'BroadcastReadStatus' });
  */
 export interface ReadStatusSummarySource {
   getLatestMessageSummary(conversationId: string): Promise<ReadStatusSummary>;
-  getUnreadCount(participantId: string, conversationId: string): Promise<number>;
+  /**
+   * Le VERDICT du compteur, jamais un entier nu (#20825). `readUnreadCount`
+   * fail-open — à `0` dans son `catch` ET quand le participant n'est pas
+   * résoluble — donc un compteur tombé pendant une lecture PARTIELLE affirmait
+   * « tu as tout lu, lâche ton pont » sur le chemin même dont le doc-comment
+   * ci-dessous dit que l'inverse est tout l'objet.
+   */
+  getUnreadCount(participantId: string, conversationId: string): Promise<UnreadCountOutcome>;
   /**
    * G-5 (#7347) — un résumé PAR message, pour l'arriéré FIGÉ d'un accusé exact
    * (`args.messageIds`). Même moteur que `GET …/receipts`
@@ -248,12 +256,18 @@ export async function broadcastReadStatus(
             select: READ_FLOOR_SELECT,
           }),
           readStatusService.getUnreadCount(args.participantId, args.conversationId),
-        ]).then(([cursor, unreadCount]) => ({
+        ]).then(([cursor, unreadOutcome]) => ({
           // Ce qui voyage : la frontière de lecture et l'arriéré, rien d'autre.
           // La ligne de curseur reste À CÔTÉ, jamais dans cet objet — il est
           // étalé tel quel dans le payload de l'acteur, et tout champ qu'on y
           // ajoute part sur le fil.
-          sync: { lastReadAt: cursor?.lastReadAt ?? null, unreadCount },
+          // `sync` est NUL quand le compteur n'a pas été mesuré, et tout ce
+          // qui le lit se tait alors (#20825) : ni `conversation:unread-updated`,
+          // ni passe de pont. C'est le seul endroit où l'aveu peut être traité,
+          // parce que c'est le seul qui sait d'où vient le nombre.
+          sync: isUnreadCountKnown(unreadOutcome)
+            ? { lastReadAt: cursor?.lastReadAt ?? null, unreadCount: unreadOutcome }
+            : null,
           cursorRow: cursor
             ? {
                 lastReadAt: cursor.lastReadAt ?? null,
@@ -264,7 +278,7 @@ export async function broadcastReadStatus(
       : Promise.resolve(undefined),
   ]);
 
-  const actorReadSync = actorRead?.sync;
+  const actorReadSync = actorRead?.sync ?? null;
 
   /**
    * Le pont ✦ de CETTE conversation pour CE lecteur — rendu comme le CHAMP
@@ -297,7 +311,10 @@ export async function broadcastReadStatus(
    */
   const buildActorBridge = async (): Promise<{ readonly bridge?: ConversationBridge | null }> => {
     // Ne pas AVOIR de constructeur, c'est ne rien savoir — donc ne rien dire.
-    if (!bridgeService || !actorRead) return bridgeNotComputed();
+    // Ne pas avoir de COMPTEUR non plus : un compteur non mesuré ne peut ni
+    // ouvrir la passe (elle se borne dessus) ni affirmer l'absence de pont
+    // (#20825).
+    if (!bridgeService || !actorRead?.sync) return bridgeNotComputed();
     // Un compteur nul, en revanche, est un FAIT connu sans requête (contrat
     // gelé §3.2) : le lecteur a tout lu, son pont doit tomber. On l'affirme.
     if (actorRead.sync.unreadCount <= 0) return bridgeComputed(undefined);

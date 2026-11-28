@@ -31,6 +31,7 @@
  */
 
 import type { FastifyInstance, FastifyReply, FastifyRequest, RouteGenericInterface } from 'fastify';
+import { displayUnreadCount, isUnreadCountKnown } from '../../services/unreadCountOutcome';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { z } from 'zod';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
@@ -318,7 +319,12 @@ export async function applyReceipt(
   // réaction ou une mention sur un message DÉJÀ lu en a créé une, badge à 0.
   if (params.type === 'read' && !hasReport) {
     const before = await ctx.readStatusService.getUnreadCount(membership.id, conversationId);
-    if (before === 0) {
+    // #20825 — `isUnreadCountKnown`, et pas `before === 0`, parce que ce
+    // raccourci RENONCE À ÉCRIRE. Le zéro de repli de `getUnreadCount` le
+    // déclenchait sur un accroc base : un accusé de lecture devenait un no-op
+    // silencieux, rien n'était figé, et la route répondait `200` en l'annonçant.
+    // Un compteur non mesuré ne prouve RIEN, donc on fait le travail.
+    if (isUnreadCountKnown(before) && before === 0) {
       Promise.resolve(
         ctx.notificationService()?.markConversationNotificationsAsRead?.(actorKey, conversationId)
       ).catch(() => {});
@@ -343,7 +349,7 @@ export async function applyReceipt(
     targeted !== undefined && targeted.length === 0 &&
     params.caughtUpToMessageId === undefined;
   if (nothingToAcknowledge) {
-    const unread = await ctx.readStatusService.getUnreadCount(membership.id, conversationId);
+    const unread = displayUnreadCount(await ctx.readStatusService.getUnreadCount(membership.id, conversationId));
     return { ok: true, outcome: { type: params.type, markedCount: 0, unreadCount: unread, targetedCount: 0 } };
   }
 
@@ -405,7 +411,15 @@ export async function applyReceipt(
     logger.error('Erreur lors de la diffusion Socket.IO', error as Error);
   }
 
-  const unreadCount = await ctx.readStatusService.getUnreadCount(membership.id, conversationId);
+  // #20825 — repli d'AFFICHAGE, demandé et nommé. Omettre la clé serait la
+  // forme juste sur le fil (le schéma ne l'exige pas), et c'est MESURÉ
+  // impossible aujourd'hui : `ReceiptWriteResult.unreadCount` est déclaré
+  // `Int = 0` côté Android, donc une clé absente y décode en zéro — le mal
+  // qu'on évite, servi par le défaut du client. Dire l'ignorance sur une
+  // RÉPONSE REST demande un troisième état côté clients : suivi #20864.
+  const unreadCount = displayUnreadCount(
+    await ctx.readStatusService.getUnreadCount(membership.id, conversationId)
+  );
   return {
     ok: true,
     outcome: { type: params.type, markedCount, unreadCount, targetedCount: targeted?.length ?? null },

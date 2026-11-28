@@ -5,6 +5,7 @@
  * `registerCoreRoutes` qui appelle ces registrars.
  */
 import { FastifyInstance } from 'fastify';
+import { displayUnreadCount } from '../../services/unreadCountOutcome';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
@@ -482,7 +483,13 @@ export function registerConversationDetailRoute(
           if (sertNonLus) {
             const { MessageReadStatusService } = await import('../../services/MessageReadStatusService.js');
             const readStatusService = new MessageReadStatusService(prisma);
-            unreadCount = await readStatusService.getUnreadCount(participant.id, conversationId);
+            // #20825 — repli d'AFFICHAGE sur une lecture REST, demandé et
+            // nommé (cf. `displayUnreadCount`). Le client vient de demander
+            // cette fiche et remplacera sa vue ; les cinq émetteurs de
+            // `conversation:unread-updated`, eux, se taisent.
+            unreadCount = displayUnreadCount(
+              await readStatusService.getUnreadCount(participant.id, conversationId)
+            );
           }
           if (sertFrontiereLecture) {
             const boundaries = await loadReadCursorBoundaries(prisma, [participant.id]);

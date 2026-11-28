@@ -62,6 +62,7 @@ import { enqueueForOfflineParticipants, type OfflineParticipantQueueParams } fro
 import { loadSealedQuoteAudience, sealedQuoteVariant } from './quotedEphemeralAudience';
 import { emitUnreadCountsToRecipients } from './emitUnreadCountsToRecipients';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
+import { isUnreadCountKnown } from '../services/unreadCountOutcome';
 import { stripClientMessageId } from './utils/message-ack-shaping.js';
 import type { ReachabilityView } from './offlineParticipantQueue.js';
 import {
@@ -1749,7 +1750,22 @@ export class MeeshySocketIOManager {
       const lastMessageAtByConversation = new Map(
         liveConversations.map(c => [c.id, c.lastMessageAt ?? null])
       );
-      const bridgeCandidates = [...unreadCounts]
+      // #20825 — les conversations dont le compteur a été MESURÉ, et elles
+      // seules. `getUnreadCountsForUser` fail-open : son `catch` englobant ET
+      // son repli par conversation rendaient des zéros, qu'un échec de
+      // résolution de participation produisait aussi. L'instantané poussait
+      // donc `{ unreadCount: 0, bridge: null }` pour BEAUCOUP de conversations
+      // d'un coup — numériquement le pire des trois émetteurs, et l'incident
+      // exact que les cycles 62-63 ont été écrits pour fermer, rentré par la
+      // couche du COMPTEUR au lieu de celle du PONT.
+      //
+      // Une conversation non mesurée sort ICI, avant tout : ni candidate au
+      // pont, ni émission. Se taire laisse au client le compteur et le pont
+      // qu'il tient, que le prochain `GET /conversations` corrigera.
+      const measuredCounts = [...unreadCounts].flatMap(([conversationId, outcome]) =>
+        isUnreadCountKnown(outcome) ? [[conversationId, outcome] as const] : []
+      );
+      const bridgeCandidates = measuredCounts
         .map(([conversationId, unreadCount]) => ({ conversationId, unreadCount }))
         .filter(candidate => candidate.unreadCount > 0)
         .sort(
@@ -1794,7 +1810,7 @@ export class MeeshySocketIOManager {
         }
       }
 
-      for (const [conversationId, unreadCount] of unreadCounts) {
+      for (const [conversationId, unreadCount] of measuredCounts) {
         // Un compteur à ZÉRO n'entre jamais dans la passe (contrat gelé §3.2),
         // et pourtant le serveur sait parfaitement qu'il n'a pas de pont : tout
         // a été lu. Il l'affirme, il ne s'abstient pas — sinon un pont périmé

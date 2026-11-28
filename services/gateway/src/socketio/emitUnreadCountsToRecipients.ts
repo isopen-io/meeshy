@@ -2,6 +2,7 @@ import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-cont
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { ConversationBridge } from '@meeshy/shared/types/conversation-bridge';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
+import { isUnreadCountKnown, type UnreadCountOutcomes } from '../services/unreadCountOutcome';
 import type { ServerEmitIO } from './serverEmit';
 
 /**
@@ -23,11 +24,28 @@ export interface UnreadRecipient {
  */
 export type UnreadCountEmitter = ServerEmitIO;
 
+/**
+ * Ce que l'éventail demande au compteur — un VERDICT par participant, jamais un
+ * entier nu (#20825).
+ *
+ * Le collaborateur ne REJETTE jamais : `computeUnreadCounts` et son
+ * orchestrateur fail-open, et jusqu'à #20825 ils fail-open vers des ZÉROS aux
+ * mêmes clés. Cet éventail les poussait donc comme des faits — `{ unreadCount:
+ * 0, bridge: null }`, soit « j'ai calculé : tu n'as rien de non lu, et tu n'as
+ * aucun pont » — sur une pastille que RIEN ne revient corriger (la liste web
+ * tourne en `staleTime: Infinity`, et cet événement est son seul signal vivant).
+ *
+ * `UnreadCountOutcomes` rend l'ignorance DISABLE, et l'éventail la traite comme
+ * telle : il se tait pour ce destinataire-là. Il n'appelle pas
+ * `displayUnreadCount` — la raison est écrite sur place dans
+ * `unreadCountsCore.ts` : un zéro d'affichage se rattrape sur une lecture REST,
+ * jamais sur une poussée qui écrase un cache autoritaire.
+ */
 export interface UnreadCountReader {
   getUnreadCountsForParticipants(
     participants: ReadonlyArray<{ id: string; userId?: string | null; joinedAt: Date | null }>,
     conversationId: string
-  ): Promise<Map<string, number>>;
+  ): Promise<UnreadCountOutcomes>;
 }
 
 export interface UnreadParticipantSource {
@@ -194,10 +212,25 @@ export async function emitUnreadCountsToRecipients(params: {
     // `viewerId` — l'identité par laquelle ce destinataire est ADRESSÉ : sa
     // room personnelle, et la clé des ponts. Le repli sur l'id de participant
     // est celui des invités de lien de partage (cf. en-tête).
-    const targets = recipients.map((recipient) => ({
-      viewerId: recipient.userId ?? recipient.id,
-      unreadCount: counts.get(recipient.id) ?? 0,
-    }));
+    //
+    // Un destinataire dont le compteur n'a pas été MESURÉ sort de l'éventail
+    // ici (#20825), et pas plus bas : le laisser entrer avec un zéro, puis
+    // s'abstenir au moment d'émettre, ferait croire à un lot vide — ce qui
+    // valait `bridgePassRan = true`, donc `bridge: null`, donc l'effacement
+    // même qu'on cherche à éviter. **Ce n'est pas un filtre d'affichage,
+    // c'est une porte d'admission** : rien de ce qui suit ne doit pouvoir
+    // parler d'un compteur qu'on n'a pas.
+    //
+    // `?? UNREAD_COUNT_UNAVAILABLE` est implicite dans `isUnreadCountKnown` :
+    // une clé absente de la réponse du compteur n'est pas un zéro non plus.
+    const targets = recipients.flatMap((recipient) => {
+      const outcome = counts.get(recipient.id);
+      if (!isUnreadCountKnown(outcome)) return [];
+      return [{ viewerId: recipient.userId ?? recipient.id, unreadCount: outcome }];
+    });
+    // Tous les compteurs sont indisponibles : il n'y a rien à dire à personne.
+    // Le `return` est ce qui distingue « je me tais » de « tu n'as rien ».
+    if (targets.length === 0) return;
 
     // Un destinataire déjà à jour (unreadCount === 0) n'entre pas dans le lot :
     // `ConversationBridgeService` le filtrerait de toute façon (contrat gelé
@@ -210,6 +243,13 @@ export async function emitUnreadCountsToRecipients(params: {
     // demander ; avec, il faut encore qu'elle ne soit pas tombée. Un lot vide
     // (`viewers.length === 0`) compte comme TOURNÉE : tous les compteurs y sont
     // à zéro, et un compteur nul est un fait connu, pas une abstention.
+    //
+    // **Cette prémisse était FAUSSE jusqu'à #20825**, et c'est elle qui portait
+    // le défaut : sur un accroc base, le compteur rendait des zéros de repli,
+    // le lot était vide pour cette raison-là, et « tous à zéro » devenait une
+    // affirmation sur une ignorance. Elle est vraie maintenant parce qu'un
+    // compteur non mesuré n'atteint plus `targets` (porte d'admission
+    // ci-dessus) : tout zéro qui arrive ici a été COMPTÉ.
     let bridgePassRan = Boolean(bridgeService);
     if (bridgeService && viewers.length > 0) {
       try {

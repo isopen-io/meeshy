@@ -26,15 +26,15 @@ import { unsetOrNull } from '../utils/prisma-unset';
 import { computeContiguousPrefix, computeRecipientCount, resolveCursorDeliveredAt, resolveReadAt, resolveReceivedAt } from '../utils/read-exactness';
 import { getExactReadTrackingCutover } from '../config/read-exactness-config';
 import { loadPrivacyPreferencesCached } from './preferences/privacy-cache';
+// Le calcul de non-lu, UNE fois (#7199) : les deux orchestrateurs batchés
+// vivent dans `./unreadCountsBatch`, le compteur d'un seul participant dans
+// `./unreadCountOfParticipant`, et le cœur partagé dans `./unreadCountsCore` —
+// voir le doc-comment de chacun.
+import type { UnreadCountOutcome, UnreadCountOutcomes } from './unreadCountOutcome';
 import {
-  NO_PERSONAL_HIDING,
-  loadPersonalHistoryHidingByConversation,
-  loadPersonalHistoryHidingByUser,
-} from './personalHistoryFilter';
-// Le calcul de non-lu, UNE fois (#7199) : `getUnreadCountsForParticipants` et
-// `getUnreadCountsForUser` en sont deux orchestrateurs autour du MÊME cœur —
-// voir le doc-comment du module.
-import { computeUnreadCounts, unreadFloorFor } from './unreadCountsCore';
+  readUnreadCountsForParticipants,
+  readUnreadCountsForUser,
+} from './unreadCountsBatch';
 import { readUnreadCount } from './unreadCountOfParticipant';
 import { withoutCaptureNotices } from './messaging/captureNoticeVisibility';
 import {
@@ -240,180 +240,38 @@ export class MessageReadStatusService {
   async getUnreadCount(
     participantIdOrUserId: string,
     conversationId: string
-  ): Promise<number> {
+  ): Promise<UnreadCountOutcome> {
     return readUnreadCount(this.prisma, participantIdOrUserId, conversationId);
   }
 
   /**
-   * Batched variant for multiple participants in the same conversation.
+   * Le non-lu de PLUSIEURS participants d'UNE conversation —
+   * `readUnreadCountsForParticipants` (`./unreadCountsBatch`), extrait de ce
+   * fichier hors budget avec sa jumelle.
    *
-   * Fires on the hottest path — `_updateUnreadCounts` calls this on EVERY `message:new`
-   * for every recipient. Thin orchestrator around the ONE shared calculation
-   * (`computeUnreadCounts`, `./unreadCountsCore` — #7199): this method's only job is to
-   * batch-load what is specific to ITS axis — cursors + personal hiding keyed by
-   * PARTICIPANT, since every participant here shares the same conversation — into
-   * `UnreadFloor[]` (via `unreadFloorFor`), then hand them to the same counting core
-   * `getUnreadCountsForUser` also calls. Before #7199 the two methods computed this
-   * independently (a `findMany` + binary search here, N `message.count()` there);
-   * see the module doc-comment of `unreadCountsCore.ts` for why that mattered — this
-   * method feeds `conversation:unread-updated`, the live push, while
-   * `getUnreadCountsForUser` feeds the list, and a badge that changes value depending
-   * on which path last spoke is worse than either alone.
-   *
-   * Personal hiding is loaded IN PARALLEL with the cursors (2 extra indexed queries,
-   * zero extra latency, and none at all for a conversation whose participants are all
-   * anonymous — the normal shape behind a share link).
-   *
-   * Returns a Map<participantId, unreadCount>. Accepts pre-resolved participant rows
-   * (id + userId + joinedAt) to avoid redundant participant lookups.
+   * Rend un `UnreadCountOutcomes` : chaque participant porte son compteur, ou
+   * l'aveu qu'il n'a pas été calculé (#20825). Un appelant qui préfère une
+   * pastille à zéro à une absence de réponse le DIT, par
+   * `displayUnreadCounts` — ce qui est juste d'une lecture REST et faux d'une
+   * poussée temps réel (voir le doc-comment de `displayUnreadCount`).
    */
   async getUnreadCountsForParticipants(
     participants: ReadonlyArray<{ id: string; userId?: string | null; joinedAt: Date | null }>,
     conversationId: string
-  ): Promise<Map<string, number>> {
-    if (participants.length === 0) return new Map();
-
-    try {
-      const participantIds = participants.map((p) => p.id);
-
-      // Batch fetch all cursors in a single query, alongside the personal hiding of
-      // every participant who owns an account. Both are needed before the message
-      // query — the cut-off narrows its lower bound — so they run together.
-      const [cursors, hidingByUser] = await Promise.all([
-        this.prisma.conversationReadCursor.findMany({
-          where: { participantId: { in: participantIds }, conversationId },
-          select: { participantId: true, ...READ_FLOOR_SELECT },
-        }),
-        loadPersonalHistoryHidingByUser(this.prisma, {
-          userIds: participants.map((p) => p.userId),
-          conversationId,
-        }),
-      ]);
-      // Plancher = la loi, pas l'idiome (#19299). Il était retapé SIX fois en
-      // production, chaque fois avec le commentaire qui l'explique — et deux
-      // sites ne l'avaient pas : le dépôt SAVAIT, et les deux sites qui
-      // comptaient ne le savaient pas.
-      const cursorMap = new Map(
-        cursors.map((c) => [c.participantId, readFloorOf(c)])
-      );
-
-      const floors = participants.map((p) =>
-        unreadFloorFor(
-          p,
-          cursorMap.get(p.id) ?? null,
-          (p.userId ? hidingByUser.get(p.userId) : undefined) ?? NO_PERSONAL_HIDING
-        )
-      );
-
-      return await computeUnreadCounts(this.prisma, conversationId, floors);
-    } catch (error) {
-      logger.error("[MessageReadStatus] Error batch-computing unread counts", error);
-      return new Map(participants.map((p) => [p.id, 0]));
-    }
+  ): Promise<UnreadCountOutcomes> {
+    return readUnreadCountsForParticipants(this.prisma, participants, conversationId);
   }
 
   /**
-   * Calcule le unreadCount pour plusieurs conversations d'un utilisateur.
-   *
-   * Orchestrateur symétrique de `getUnreadCountsForParticipants` autour du MÊME calcul
-   * partagé (`computeUnreadCounts` — #7199) : ici l'axe batché est la CONVERSATION (un
-   * utilisateur, N conversations) plutôt que le PARTICIPANT (une conversation, N
-   * participants). Curseurs et masquage personnel restent chargés PAR CONVERSATION —
-   * ce que `loadPersonalHistoryHidingByConversation` sait déjà faire en 2 requêtes
-   * batchées, contrat inchangé — puis chaque conversation appelle le calcul séparément
-   * (en parallèle, `Promise.all`) : `computeUnreadCounts` porte sur UNE conversation à
-   * la fois, sa borne `message.findMany` ne se partage pas entre conversations
-   * différentes.
-   *
-   * Le masquage personnel est chargé PAR CONVERSATION : une coupure d'historique
-   * appartient à un couple (utilisateur, conversation), jamais à l'utilisateur seul.
-   * Appliquer la coupure d'une conversation aux autres viderait des badges qui n'ont
-   * rien à se reprocher.
-   *
-   * Returns 0 for any conversation in which the participant cannot be resolved.
+   * Le non-lu d'UN lecteur sur PLUSIEURS conversations —
+   * `readUnreadCountsForUser` (`./unreadCountsBatch`). Même contrat de verdict
+   * que sa jumelle ci-dessus.
    */
   async getUnreadCountsForUser(
     userId: string,
     conversationIds: string[]
-  ): Promise<Map<string, number>> {
-    if (conversationIds.length === 0) return new Map();
-    try {
-      const unreadCounts = new Map<string, number>();
-      conversationIds.forEach((id) => unreadCounts.set(id, 0));
-
-      // 1. Batch participant lookup for this user across all conversations
-      const participants = await this.prisma.participant.findMany({
-        where: {
-          conversationId: { in: conversationIds },
-          isActive: true,
-          OR: [{ id: userId }, { userId }],
-        },
-        select: { id: true, userId: true, conversationId: true, joinedAt: true },
-      });
-
-      if (participants.length === 0) return unreadCounts;
-
-      // 2. Batch cursor lookup for all resolved participants, alongside the
-      // personal hiding of each conversation — neither depends on the other, and
-      // both must land before the counts.
-      //
-      // `userId` peut être un Participant.id (appelant anonyme) : la résolution
-      // passe par la ligne Participant, seule à connaître le compte réel. Un
-      // participant sans compte ne possède ni préférence ni suppression
-      // personnelle — la recherche est alors sautée entièrement.
-      const participantIds = participants.map((p) => p.id);
-      const resolvedUserId = participants.find((p) => p.userId)?.userId ?? null;
-      const [cursors, hidingByConversation] = await Promise.all([
-        this.prisma.conversationReadCursor.findMany({
-          where: { participantId: { in: participantIds } },
-          select: { participantId: true, ...READ_FLOOR_SELECT },
-        }),
-        loadPersonalHistoryHidingByConversation(this.prisma, {
-          userId: resolvedUserId,
-          conversationIds: participants.map((p) => p.conversationId),
-        }),
-      ]);
-      // Plancher = la loi, pas l'idiome (#19299). Il était retapé SIX fois en
-      // production, chaque fois avec le commentaire qui l'explique — et deux
-      // sites ne l'avaient pas : le dépôt SAVAIT, et les deux sites qui
-      // comptaient ne le savaient pas.
-      const cursorMap = new Map(
-        cursors.map((c) => [c.participantId, readFloorOf(c)])
-      );
-
-      // 3. Un participant par conversation dans ce chemin (résolution ci-dessus,
-      // OR id/userId) — grouper reste correct si jamais deux lignes visaient la
-      // même conversation (la dernière conversation calculée gagne, comme l'ancien
-      // `unreadCounts.set` appelé en boucle).
-      const byConversation = new Map<string, typeof participants>();
-      for (const p of participants) {
-        const bucket = byConversation.get(p.conversationId);
-        if (bucket) bucket.push(p);
-        else byConversation.set(p.conversationId, [p]);
-      }
-
-      // 4. Une conversation = un appel au calcul partagé, tous en parallèle.
-      await Promise.all(
-        Array.from(byConversation.entries()).map(async ([conversationId, group]) => {
-          const floors = group.map((p) =>
-            unreadFloorFor(
-              p,
-              cursorMap.get(p.id) ?? null,
-              hidingByConversation.get(p.conversationId) ?? NO_PERSONAL_HIDING
-            )
-          );
-          const counts = await computeUnreadCounts(this.prisma, conversationId, floors);
-          for (const p of group) {
-            unreadCounts.set(conversationId, counts.get(p.id) ?? 0);
-          }
-        })
-      );
-
-      return unreadCounts;
-    } catch (error) {
-      logger.error("[MessageReadStatus] Error getting unread counts for user", error);
-      return new Map();
-    }
+  ): Promise<UnreadCountOutcomes> {
+    return readUnreadCountsForUser(this.prisma, userId, conversationIds);
   }
 
   /**
@@ -423,7 +281,7 @@ export class MessageReadStatusService {
   async getUnreadCountsForConversations(
     participantIds: string[],
     conversationIds: string[]
-  ): Promise<Map<string, number>> {
+  ): Promise<UnreadCountOutcomes> {
     // Délègue vers la nouvelle méthode en passant le premier participantId comme userId.
     // En pratique l'appelant dans core.ts résout déjà un userId unique.
     const userId = participantIds[0];

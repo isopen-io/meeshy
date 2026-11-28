@@ -8,6 +8,7 @@ import {
   uncountedCaptureNotices,
 } from "./messaging/captureNoticeVisibility";
 import { applyPersonalHistoryHiding, loadPersonalHistoryHiding } from "./personalHistoryFilter";
+import { UNREAD_COUNT_UNAVAILABLE, type UnreadCountOutcome } from "./unreadCountOutcome";
 
 /**
  * Les avis de capture de la fenêtre qui ne comptent pas pour ce participant
@@ -61,7 +62,7 @@ export async function readUnreadCount(
   prisma: PrismaClient,
   participantIdOrUserId: string,
   conversationId: string
-): Promise<number> {
+): Promise<UnreadCountOutcome> {
   try {
     // First attempt: treat the caller's id as a Participant.id directly.
     // This is the common path for anonymous users and for callers that
@@ -92,10 +93,16 @@ export async function readUnreadCount(
 
     if (!participant) {
       // Unknown participant in this conversation — refuse to fall back
-      // to a "count everything from others" sweep. Returning 0 is the
-      // safe default; callers that genuinely need the historical count
-      // should pass a known Participant.id.
-      return 0;
+      // to a "count everything from others" sweep.
+      //
+      // #20825 — et refuse aussi de rendre `0`, qui était l'ancien « safe
+      // default » : il n'était sûr que du BALAYAGE, jamais du BADGE. Une
+      // participation qui ne se résout pas n'a rien MESURÉ (retard de réplique,
+      // course avec un join, mauvaise clé passée par un appelant), et les
+      // émetteurs de pastille lisaient ce zéro comme « tu as tout lu ». L'aveu
+      // laisse chaque appelant décider : les émetteurs se taisent, les lectures
+      // REST demandent le repli d'affichage par `displayUnreadCount`.
+      return UNREAD_COUNT_UNAVAILABLE;
     }
 
     // If the first lookup missed and the resolved Participant.id differs
@@ -140,6 +147,7 @@ export async function readUnreadCount(
     });
   } catch (error) {
     logger.error("[MessageReadStatus] Error getting unread count", error);
-    return 0;
+    // L'aveu, jamais un zéro (#20825) : cette lecture n'a rien mesuré.
+    return UNREAD_COUNT_UNAVAILABLE;
   }
 }

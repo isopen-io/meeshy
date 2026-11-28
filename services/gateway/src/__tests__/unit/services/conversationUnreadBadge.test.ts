@@ -208,19 +208,36 @@ describe('computeConversationUnreadBadge — cas vide et panne', () => {
   });
 
   it('test_throws_whenUnreadCountsAreUnavailable_soTheCallerOmitsTheBadge', async () => {
-    // `getUnreadCountsForUser` avale sa panne et rend une Map VIDE. Servir 0
-    // EFFACERAIT l'icône du destinataire : on lève, l'appelant omet le badge.
+    // `getUnreadCountsForUser` avale sa panne. Servir 0 EFFACERAIT l'icône du
+    // destinataire : on lève, l'appelant omet le badge, le client garde la
+    // valeur qu'il tient.
     //
-    // Depuis #7199 (G2), `computeUnreadCounts` (le comptage message par
-    // message) avale SA PROPRE panne et rend des zéros — une panne à CE
-    // niveau ne remonte donc plus jusqu'ici (écart consigné, voir
-    // `decisions.md`). Le chemin qui remonte encore est la lecture des
-    // curseurs, faite par `getUnreadCountsForUser` lui-même, hors du
-    // périmètre que `computeUnreadCounts` protège.
+    // Panne au niveau des CURSEURS — celle qui remontait déjà avant #20825,
+    // parce que le `catch` englobant rendait une carte VIDE et que ce site
+    // comparait les TAILLES.
     const { prisma } = makePrisma([
       { conversationId: 'conv-a', participantId: 'participant-a', unreadMessages: 3 },
     ]);
     (prisma.conversationReadCursor.findMany as jest.Mock).mockRejectedValue(new Error('db down'));
+
+    await expect(badgeOf(prisma)).rejects.toThrow();
+  });
+
+  // #20825 — la panne du COMPTAGE, celle que ce fichier consignait comme un
+  // écart assumé : « depuis #7199 (G2), `computeUnreadCounts` avale SA PROPRE
+  // panne et rend des zéros — une panne à CE niveau ne remonte donc plus
+  // jusqu'ici ».
+  //
+  // La note disait vrai, et c'était le défaut : des zéros aux mêmes clés
+  // rendaient la carte COMPLÈTE, donc invisible à la comparaison de tailles du
+  // témoin ci-dessus, donc `aps.badge: 0` poussé sur l'icône du destinataire
+  // pour un accroc Mongo. Un écart consigné est toujours une AFFIRMATION : ce
+  // qui manquait n'était pas la garde, c'était la question « et c'est bien ? ».
+  it('test_throws_whenTheMESSAGEwindowFails_notOnlyTheCursorRead', async () => {
+    const { prisma } = makePrisma([
+      { conversationId: 'conv-a', participantId: 'participant-a', unreadMessages: 3 },
+    ]);
+    (prisma.message.findMany as jest.Mock).mockRejectedValue(new Error('mongo: no primary available'));
 
     await expect(badgeOf(prisma)).rejects.toThrow();
   });

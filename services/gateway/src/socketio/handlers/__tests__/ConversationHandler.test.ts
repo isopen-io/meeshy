@@ -57,6 +57,7 @@ import { ConversationHandler } from '../ConversationHandler';
 import { PresenceVisibilityService } from '../../../services/PresenceVisibilityService';
 import type { Socket } from 'socket.io';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { UNREAD_COUNT_UNAVAILABLE } from '../../../services/unreadCountOutcome';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -353,6 +354,33 @@ describe('ConversationHandler', () => {
         // signifie désormais « je n'ai pas calculé », ce qui laisserait ici un
         // pont en place sur la conversation qu'on vient d'ouvrir.
         { conversationId: CONV_ID, unreadCount: 4, bridge: null }
+      );
+    });
+
+    // #20825 — rejoindre une conversation ne la MARQUE PAS lue : le compteur
+    // poussé ici est l'arriéré RÉEL, et le zéro de repli de `readUnreadCount`
+    // (son `catch`, et une participation non résoluble) l'écrasait. Non
+    // mesuré ⇒ aucune émission : le client garde sa pastille, et le pont
+    // périmé avec elle — le moindre des deux maux, écrit sur le site.
+    it('pushes NOTHING on join when the unread count was not measured', async () => {
+      const prisma = makePrisma(MEMBERSHIP);
+      const readStatusService = {
+        getUnreadCount: jest.fn<any>().mockResolvedValue(UNREAD_COUNT_UNAVAILABLE),
+      };
+      const socket = makeSocket();
+      const handler = makeHandler({ prisma, readStatusService });
+
+      await handler.handleConversationJoin(socket, { conversationId: CONV_ID });
+
+      expect(socket.emit).not.toHaveBeenCalledWith(
+        SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED,
+        expect.anything()
+      );
+      // Et le reste du join n'est pas emporté : le silence est un `if`, jamais
+      // un `return` posé dans un canal best-effort.
+      expect(socket.emit).toHaveBeenCalledWith(
+        SERVER_EVENTS.CONVERSATION_JOINED,
+        expect.objectContaining({ conversationId: CONV_ID })
       );
     });
 
