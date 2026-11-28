@@ -2477,7 +2477,7 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   (relevé, signe de vie, balayage) : fermée, rien n'avance, l'émetteur sort de la surveillance, et l'épisode encore
   rangé s'efface (effacement et retrait chez qui le voyait).
 - Audit adversarial : non bloquant. Corrigé dans le lot : refuser un pas sans effacer laissait une désactivation
-  (`forget: false`) ressservir, à une réactivation dans les 24 h, un « critique » mesuré avant la sortie
+  (`forget: false`) resservir, à une réactivation dans les 24 h, un « critique » mesuré avant la sortie
   (`closeCollectedEpisode`, témoin de réactivation). Suivi ouvert : #20879 (émissions d'écoute et de batterie parties
   hors verrou après la sortie, antérieur au lot).
 - Gates : `accountExitCollectionLock.test.ts` 7/7 (4 rouges avant le correctif, 3 rouges sous la mutation qui retire
