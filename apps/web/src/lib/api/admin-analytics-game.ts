@@ -8,7 +8,7 @@ import type { ApiResult } from './http';
 /**
  * **LE POINT DE DÉPART DU JEU** (#20618, #17363) — `GET /admin/analytics/game?days=` :
  * le retour glissant à 1, 7 et 30 jours par semaine d'inscription, les Offrandes
- * ouvertes et les Meeshes frappées et dépensées par jour, les Flammes de sept jours
+ * ouvertes, les Meeshes frappées et dépensées et les étincelles gagnées par jour, les Flammes de sept jours
  * et plus encore vivantes, les comptes en « Jeu masqué » et sans notifications de jeu.
  * Des agrégats : aucune ligne n'y nomme un compte.
  *
@@ -29,6 +29,9 @@ export type GameDay = {
   readonly offeringsOpened: number | null;
   readonly meeshesMinted: number | null;
   readonly meeshesSpent: number | null;
+  /** Absents d'une passerelle d'avant #20619 : `null`, rendus « — ». */
+  readonly sparksEarned: number | null;
+  readonly sparkEarners: number | null;
 };
 
 export type GameBaseline = {
@@ -41,6 +44,10 @@ export type GameBaseline = {
 };
 
 export const gameBaselineKey = (days: GameWindow) => ['admin', 'analytics', 'game', days] as const;
+
+/** L'« étincelles par joueur actif » d'un jour (#20629) : `null` — jamais 0 ni NaN — quand personne n'en a gagné. */
+export const sparksPerEarner = (day: Pick<GameDay, 'sparksEarned' | 'sparkEarners'>): number | null =>
+  day.sparksEarned === null || day.sparkEarners === null || day.sparkEarners === 0 ? null : day.sparksEarned / day.sparkEarners;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -81,6 +88,8 @@ function decodeDay(raw: unknown): GameDay | null {
     offeringsOpened: nonNegative(record.offeringsOpened),
     meeshesMinted: nonNegative(record.meeshesMinted),
     meeshesSpent: nonNegative(record.meeshesSpent),
+    sparksEarned: nonNegative(record.sparksEarned),
+    sparkEarners: nonNegative(record.sparkEarners),
   };
 }
 
