@@ -62,12 +62,20 @@ export async function admitSalonOccupants(
 
 /** Ce que la bascule fait de ses occupants : ils entrent (et les autres sortiront), ou le budget refuse tout. */
 export type SalonOccupantAdmission =
-  | { readonly kind: 'admitted'; readonly outsiders: readonly string[] }
+  /** `admitted` : ceux que cette passe a fait entrer — une seconde passe ne les fait jamais sortir (#20705). */
+  | { readonly kind: 'admitted'; readonly outsiders: readonly string[]; readonly admitted?: readonly string[] }
   /** `outsiders` : tous ceux que la bascule ne fait pas entrer — après une bascule déjà écrite, ils sortent. */
   | { readonly kind: 'refused'; readonly verdict: CommunityAdditionVerdict; readonly outsiders: readonly string[] };
 
-/** Débite les personnes que la bascule va faire entrer, AVANT toute écriture. */
-export type SalonOccupantBudget = (entrants: readonly string[]) => Promise<CommunityAdditionVerdict>;
+/**
+ * Débite les personnes que la bascule va faire entrer, AVANT toute écriture.
+ * `saturated` (#20705) : celles que le budget n'admet pas sans refuser le
+ * geste — elles n'entrent pas et sortent des salons, comme un compte non
+ * ajoutable.
+ */
+export type SalonOccupantBudget = (
+  entrants: readonly string[],
+) => Promise<CommunityAdditionVerdict & { readonly saturated?: readonly string[]; rendre?(): Promise<void> }>;
 
 const ALLOWED: CommunityAdditionVerdict = { allowed: true, retryAfter: 0 };
 
@@ -106,17 +114,26 @@ export async function admitSalonOccupantsUnderBudget(
   if (strangers.length === 0) return { kind: 'admitted', outsiders: former };
 
   const addable = await addableUnderCreator(prisma, request.createdBy, strangers);
-  const admitted = strangers.filter((userId) => addable.has(userId));
-  const verdict = admitted.length > 0 ? await spend(admitted) : ALLOWED;
+  const candidates = strangers.filter((userId) => addable.has(userId));
+  const verdict: Awaited<ReturnType<SalonOccupantBudget>> = candidates.length > 0 ? await spend(candidates) : ALLOWED;
   if (!verdict.allowed) return { kind: 'refused', verdict, outsiders: [...former, ...strangers] };
-  await applyCommunityAdmission(prisma, request.communityId, {
-    kind: 'admitted',
-    reactivations: [],
-    creations: admitted.map((userId) => ({ userId, role: 'member' as const, via: 'invited' as const })),
-  }, announce);
+  const saturated = new Set(verdict.saturated ?? []);
+  const admitted = candidates.filter((userId) => !saturated.has(userId));
+  if (admitted.length === 0) return { kind: 'admitted', outsiders: [...former, ...strangers] };
+  try {
+    await applyCommunityAdmission(prisma, request.communityId, {
+      kind: 'admitted',
+      reactivations: [],
+      creations: admitted.map((userId) => ({ userId, role: 'member' as const, via: 'invited' as const })),
+    }, announce);
+  } catch (error) {
+    // #20705 — rien n'est entré : le débit se rend, sinon l'essai suivant trouverait ces personnes saturées.
+    await verdict.rendre?.().catch(() => undefined);
+    throw error;
+  }
   // #18052 — qui entre l'apprend, au nom du créateur dont l'autorité l'a fait entrer.
   scheduleCommunityAddedAnnouncement(prisma, { communityId: request.communityId, actorId: request.createdBy, recipientIds: admitted });
-  return { kind: 'admitted', outsiders: [...former, ...strangers.filter((userId) => !addable.has(userId))] };
+  return { kind: 'admitted', admitted, outsiders: [...former, ...strangers.filter((userId) => !admitted.includes(userId))] };
 }
 
 /** La taille d'une page d'occupants (#16740) : une grande communauté ne se charge jamais d'un bloc. */
@@ -199,12 +216,13 @@ export async function closeSalonsAfterSwitch(
   },
 ): Promise<void> {
   const late = await admitSalonOccupantsUnderBudget(deps.prisma, request, deps.announce, request.spend ?? (async () => ALLOWED))
-    .then((admission) => admission.outsiders)
     .catch((error: unknown) => {
       logger.error('Late salon admission failed', { communityId: request.communityId, error });
-      return [] as readonly string[];
+      return null;
     });
-  const userIds = [...new Set([...request.outsiders, ...late])];
+  // #20705 — un occupant saturé à la première passe, admis à la seconde (son seau s'est rouvert), reste.
+  const admittedLate = new Set(late?.kind === 'admitted' ? late.admitted ?? [] : []);
+  const userIds = [...new Set([...request.outsiders, ...(late?.outsiders ?? [])])].filter((userId) => !admittedLate.has(userId));
   if (userIds.length === 0) return;
   await exitSalonOutsiders(deps, { communityId: request.communityId, userIds, now: request.now });
 }
