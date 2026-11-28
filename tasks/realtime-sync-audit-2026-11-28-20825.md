@@ -40,6 +40,23 @@ l'icône d'app descend aussi** ; le web patche la ligne à `0` *et* appelle
 optimiste. Cet événement est le SEUL signal vivant qui bouge la pastille, et la
 liste web tourne en `staleTime: Infinity`.
 
+### Et une précision que le lot a mesurée plutôt que recopiée
+
+L'issue dit « iOS : la pastille d'app descend aussi · Web : la ligne est patchée
+à `unreadCount: 0` *et* `clearOverride` efface la surcharge optimiste ». Les deux
+moitiés sont justes sur le COMPTEUR, et la première l'est aussi sur le PONT —
+vérifié ligne à ligne, pas hérité :
+
+| client | ce qu'il écrit du compteur | ce qu'il écrit du pont |
+|---|---|---|
+| iOS (`ConversationSyncEngine+Socket.swift:655`) | `userState.unreadCount = effectiveUnread`, puis `recomputeTotalUnread()` — **la pastille d'app descend** | `case .cleared: bridge = nil` (ligne 672) |
+| web (`realtime-apply.ts:277`) | `patchConversation(… unreadCount)` + `clearOverride(…, ['unreadCount'])` | **RIEN** — `bridge` y est ignoré, et le fichier le dit : « pas de pont ✦ sur le web » (#5793) |
+
+La perte du PONT est donc iOS seulement sur ce chemin ; la perte de la PASTILLE
+frappe les deux, et sur iOS elle remonte jusqu'à l'icône de l'app. Le dire
+exactement coûte deux greps et évite de porter au crédit du correctif une
+réparation qu'il ne fait pas.
+
 C'est le mal exact que le contrat du cycle 63 existe pour empêcher
 (`bridgeNotComputed()` est « réservé aux émetteurs dont la passe est tombée ») :
 **l'effacement est simplement rentré par la couche du COMPTEUR au lieu de celle
