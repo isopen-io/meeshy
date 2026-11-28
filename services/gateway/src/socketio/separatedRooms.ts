@@ -49,11 +49,43 @@
  * **Un TTL seul ne suffisait pas, et c'est mesuré** : ce cache sert aussi les
  * sept diffusions de CONTENU (`commentEmitter`), donc une fenêtre d'expiration
  * rouvrait #20216 pendant toute sa durée — le TEXTE et les MÉDIAS d'un
- * commentaire livrés à qui vient de bloquer. La fraîcheur ne tient donc pas au
- * TTL mais à l'INVALIDATION : `blockedUserIds` n'a que DEUX écrivains dans le
- * dépôt (`routes/directory/blocks.ts`, la pose et le retrait, mesuré), et tous
- * deux appellent {@link invalidateSeparationAround}. Le TTL reste comme second
- * filet, jamais comme garantie.
+ * commentaire livrés à qui vient de bloquer. D'où l'INVALIDATION :
+ * `blockedUserIds` n'a que DEUX écrivains dans le dépôt
+ * (`routes/directory/blocks.ts`, la pose et le retrait, mesuré), et tous deux
+ * appellent {@link invalidateSeparationAround}.
+ *
+ * **ET L'INVALIDATION EST PROCESS-LOCALE : ELLE NE FRANCHIT PAS UNE SECONDE
+ * PASSERELLE** (#20780). Le cache vit dans un `Map` de MODULE et
+ * `invalidateSeparationAround` ne s'exécute que dans le processus qui a SERVI
+ * l'écriture du blocage. La phrase que ce doc-comment portait — « la fraîcheur
+ * ne tient pas au TTL mais à l'invalidation, le TTL reste un second filet,
+ * jamais une garantie » — était donc vraie sur UNE réplique et fausse au-delà :
+ * sur la réplique qui n'a pas servi l'écriture, la garantie réelle EST le TTL.
+ *
+ * Elle est exacte aujourd'hui, et c'est une propriété du DÉPLOIEMENT, pas du
+ * code : mesuré le 2026-11-28, **aucun des huit composes déployables ne déclare
+ * plus d'une passerelle**, et aucun script ne la met à l'échelle. Rien n'est
+ * donc à corriger ici — mais la garantie se périme le jour où cette topologie
+ * change, SANS qu'une ligne de ce fichier bouge.
+ *
+ * > **Une affirmation de fraîcheur est une affirmation sur une TOPOLOGIE.** Une
+ * > prose, même juste, se périme par le même mécanisme : personne ne relit le
+ * > doc-comment d'un cache en ajoutant une réplique.
+ *
+ * D'où le cliquet qui garde la topologie plutôt que la prose —
+ * `__tests__/unit/config/separation-cache-single-gateway-20780.test.ts` : une
+ * seconde réplique de passerelle, dans un compose ou par `--scale`, rougit chez
+ * celui qui l'écrit et le renvoie à #20780, dont les deux formes de remède
+ * (invalidation par Redis pub/sub — l'idiome existe, `AgentAdminRelay` ; ou le
+ * cache DANS Redis) sont instruites. **Le cliquet garde la TOPOLOGIE, pas le
+ * mécanisme** : le jour où l'une des deux formes est écrite, c'est son
+ * inventaire qui s'ouvre, avec la raison qui l'autorise.
+ *
+ * Et aucune des deux formes ne rendrait cette phrase inconditionnelle : un bus
+ * Redis a son propre état BAS (`REDIS_URL` absent en développement, bus tombé,
+ * abonné décroché), où la fraîcheur retombe sur le TTL de toute façon. Le TTL
+ * est le PLANCHER de la garantie, sous toutes les topologies ; l'invalidation
+ * est ce qui la resserre là où elle s'exécute.
  *
  * **Ce cache sert une AUDIENCE, jamais une AUTORISATION.** La décision de
  * laisser quelqu'un commenter, traduire, liker ou réagir se lit toujours à
