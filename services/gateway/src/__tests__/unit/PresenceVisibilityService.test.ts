@@ -134,6 +134,38 @@ describe('PresenceVisibilityService.resolveForTarget', () => {
     expect(prisma.user.findFirst).not.toHaveBeenCalled();
   });
 
+  describe('un compte dont la suppression est demandée (#20804)', () => {
+    const EN_ATTENTE_DE_PURGE = { id: TARGET, role: 'USER', birthDate: null, isActive: false, deletedAt: new Date('2026-11-27T00:00:00Z'), deactivatedAt: null };
+
+    it.each([
+      ['un Proche', { userId: VIEWER, role: 'USER' as const }],
+      ['un ADMIN', { userId: VIEWER, role: 'ADMIN' as const }],
+      ['le compte lui-même', { userId: TARGET, role: 'USER' as const }],
+    ])("ne sert sa présence à personne, pas même à %s, alors que `deactivatedAt` est nul", async (_qui, viewer) => {
+      const { service, prisma } = makeMocks({ friend: true });
+      prisma.user.findMany = jest.fn<any>().mockResolvedValue([EN_ATTENTE_DE_PURGE]);
+      prisma.userRelation.findUnique = jest.fn<any>().mockResolvedValue({ level: 'CLOSE' });
+      const v = await service.resolveForTarget(viewer, { id: TARGET });
+      expect(v).toEqual({ showOnline: false, showLastSeenTimestamp: false });
+    });
+
+    it("demande l'état du compte à la base, sans quoi un mock rendrait ce qu'on lui donne", async () => {
+      const { service, prisma } = makeMocks({ friend: true });
+      await service.resolveForTarget({ userId: VIEWER, role: 'USER' }, { id: TARGET });
+      expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { id: { in: expect.arrayContaining([TARGET]) } },
+        select: expect.objectContaining({ isActive: true, deletedAt: true, deactivatedAt: true }),
+      }));
+    });
+
+    it("sert toujours un Ami dont le compte est utilisable", async () => {
+      const { service, prisma } = makeMocks({ friend: true });
+      prisma.user.findMany = jest.fn<any>().mockResolvedValue([{ ...EN_ATTENTE_DE_PURGE, isActive: true, deletedAt: null }]);
+      const v = await service.resolveForTarget({ userId: VIEWER, role: 'USER' }, { id: TARGET });
+      expect(v.showOnline).toBe(true);
+    });
+  });
+
   it('hides presence from a conversation co-participant who is not a friend — sharing a conversation is not a relationship', async () => {
     const { service } = makeMocks({ friend: false });
     const v = await service.resolveForTarget({ userId: VIEWER, role: 'USER' }, target);
@@ -149,6 +181,7 @@ function makeBatchMocks(state: {
   roles?: Record<string, string>;
   birthDates?: Record<string, Date>;
   deletedIds?: string[];
+  deletionPendingIds?: string[];
 }) {
   const prisma = {
     user: {
@@ -162,8 +195,8 @@ function makeBatchMocks(state: {
           deactivatedAt: (state.deactivatedIds ?? []).includes(id) ? new Date() : null,
           ...(state.roles?.[id] ? { role: state.roles[id] } : {}),
           birthDate: state.birthDates?.[id] ?? null,
-          isActive: true,
-          deletedAt: (state.deletedIds ?? []).includes(id) ? new Date() : null,
+          isActive: !(state.deletionPendingIds ?? []).includes(id),
+          deletedAt: [...(state.deletedIds ?? []), ...(state.deletionPendingIds ?? [])].includes(id) ? new Date() : null,
         })));
       }),
       findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: state.viewerBlocks ?? [] }),
@@ -253,7 +286,10 @@ describe('PresenceVisibilityService — l\'équipe (#16623)', () => {
     const mocks = entre('ADMIN');
     const v = await mocks.service.resolveForTarget({ userId: VIEWER, role: 'USER' }, target);
     expect(v).toEqual({ showOnline: false, showLastSeenTimestamp: false });
-    expect(mocks.prisma.user.findMany).not.toHaveBeenCalled();
+    const lectures = mocks.prisma.user.findMany.mock.calls.map(([args]: any[]) => args);
+    expect(lectures).toEqual([expect.objectContaining({ where: { id: { in: [TARGET] } } })]);
+    expect(lectures[0].select).not.toHaveProperty('role');
+    expect(lectures[0].select).not.toHaveProperty('birthDate');
   });
 
   it('la liste suit la loi : un collègue est servi, l\'utilisateur ordinaire voisin ne l\'est pas', async () => {
@@ -292,6 +328,12 @@ describe('PresenceVisibilityService.resolveForTargets (batch)', () => {
     // it, so the batch list path must not leak the deactivated user's presence.
     expect(map.get('stranger')).toEqual({ showOnline: false, showLastSeenTimestamp: false });
     expect(map.get('friend')).toEqual({ showOnline: true, showLastSeenTimestamp: true });
+  });
+
+  it.each(['ADMIN', 'USER'] as const)("cache à %s un compte dont la suppression est demandée, `deactivatedAt` nul (#20804)", async (role) => {
+    const { service } = makeBatchMocks({ friendIds: ['friend'], deletionPendingIds: ['friend'] });
+    const map = await service.resolveForTargets({ userId: VIEWER, role }, ['friend']);
+    expect(map.get('friend')).toEqual({ showOnline: false, showLastSeenTimestamp: false });
   });
 
   it('resolves per-id visibility for a regular viewer — a non-friend co-participant ("mate") is hidden', async () => {
@@ -368,7 +410,7 @@ describe('PresenceVisibilityService.resolveForTarget — la loi d\'amitié attei
    */
   function servicePresentToFriendshipRows(rows: ReadonlyArray<Record<string, unknown>>) {
     const prisma = {
-      user: { findFirst: jest.fn<any>().mockResolvedValue(null) },
+      user: { findFirst: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
       friendRequest: { findFirst: jest.fn<any>(findFirstHonouringWhere(rows)) },
       userRelation: noRelations(),
     } as any;
@@ -423,7 +465,7 @@ describe('PresenceVisibilityService — le niveau effectif atteint le verdict SE
     request = false,
   ) {
     const prisma = {
-      user: { findFirst: jest.fn<any>().mockResolvedValue(null) },
+      user: { findFirst: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
       friendRequest: {
         findFirst: jest.fn<any>().mockResolvedValue(
           request ? { senderId: LOW_ID, receiverId: HIGH_ID, respondedAt: ACCEPTED_AT, updatedAt: ACCEPTED_AT } : null,
