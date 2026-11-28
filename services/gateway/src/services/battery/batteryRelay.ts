@@ -246,8 +246,18 @@ async function fanOut(deps: BatteryRelayDeps, step: Step): Promise<void> {
   await rememberCriticalReaders(deps.cache, step.emitterId, verdicts.filter(([, pushed]) => pushed).map(([id]) => id));
 }
 
-/** Le pas lui-même, SOUS le verrou de l'émetteur : lecture, calcul, audience, écriture. */
-async function advanceLocked(deps: BatteryRelayDeps, emitterId: string, input: BatteryStepInput, deviceLabel?: string): Promise<Step> {
+/**
+ * Le pas lui-même, SOUS le verrou de l'émetteur : jugement de la collecte, lecture, calcul,
+ * audience, écriture. Une collecte fermée (#20833) ne fait avancer AUCUNE entrée — relevé, signe
+ * de vie ni balayage (#20852) : rien ne se réécrit, le délai d'expiration de l'épisode ne se
+ * renouvelle pas, et le balayage cesse de surveiller l'émetteur. Jugée sous le verrou, elle ne se
+ * fait plus doubler par l'oubli de la sortie, qui prend le même verrou. Rend `null` alors.
+ */
+async function advanceLocked(deps: BatteryRelayDeps, emitterId: string, input: BatteryStepInput, deviceLabel?: string): Promise<Step | null> {
+  if (await collectionClosed(deps, emitterId)) {
+    await watchBatteryEmitter(deps.cache, emitterId, false);
+    return null;
+  }
   const config = configOf(deps);
   const stored = await readBatteryRecord(deps.cache, emitterId);
   const previous = stored?.episode ?? null;
@@ -279,9 +289,9 @@ async function advanceLocked(deps: BatteryRelayDeps, emitterId: string, input: B
  * balayage qui se croisent ne s'écrasent jamais), puis sert les lecteurs. LÈVE si l'état ne se
  * range pas ou si le verrou reste pris.
  */
-async function advance(deps: BatteryRelayDeps, emitterId: string, input: BatteryStepInput, deviceLabel?: string): Promise<Step> {
+async function advance(deps: BatteryRelayDeps, emitterId: string, input: BatteryStepInput, deviceLabel?: string): Promise<Step | null> {
   const step = await withBatteryLock(deps.cache, emitterId, () => advanceLocked(deps, emitterId, input, deviceLabel));
-  await fanOut(deps, step);
+  if (step) await fanOut(deps, step);
   return step;
 }
 
@@ -304,14 +314,13 @@ export async function reportBattery(
   const parsed = batteryReportSchema.safeParse(params.payload);
   if (!parsed.success) return failed(BATTERY_ERROR_CODES.INVALID, 'Relevé illisible');
   if (!(await deps.isTrackedDevice({ userId: params.emitterId, sessionId: params.sessionId }))) return { success: true, data: { tracked: false } };
-  if (await collectionClosed(deps, params.emitterId)) return { success: true, data: { tracked: false } };
   const { deviceLabel, ...reading } = parsed.data;
   try {
-    await advance(deps, params.emitterId, { kind: 'reading', ...reading, measuredAt: receivedAt(reading.measuredAt, deps.now()) }, deviceLabel);
+    const step = await advance(deps, params.emitterId, { kind: 'reading', ...reading, measuredAt: receivedAt(reading.measuredAt, deps.now()) }, deviceLabel);
+    return { success: true, data: { tracked: step !== null } };
   } catch {
     return failed(BATTERY_ERROR_CODES.UNAVAILABLE, 'Batterie momentanément indisponible');
   }
-  return { success: true, data: { tracked: true } };
 }
 
 /** Une connexion est un signe de vie : l'extinction ne se présume plus depuis le dernier relevé. */
@@ -339,7 +348,7 @@ export async function sweepBatteryOff(deps: BatteryRelayDeps): Promise<number> {
         await advance(deps, emitterId, { kind: 'alive', at: now });
         return 0;
       }
-      return (await advance(deps, emitterId, { kind: 'tick', now })).announcements.length;
+      return (await advance(deps, emitterId, { kind: 'tick', now }))?.announcements.length ?? 0;
     }),
   );
   return announced.filter((count) => count > 0).length;
