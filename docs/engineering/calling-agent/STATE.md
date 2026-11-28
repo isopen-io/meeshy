@@ -3017,3 +3017,37 @@ socket jusqu'au client.
 0. Si la PR #20798 n'est pas fusionnée : lire les runs `ci.yml`, `ios.yml` et `android.yml` lancés en `workflow_dispatch` sur sa tête. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer #20348.
 1. **#20797** (même zone, petit), **#20257** (causes de limitation iOS), **#20788**, **#20335** (iOS, à coordonner avec la routine iOS).
 2. #13775, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 87 — 2026-11-28
+
+- **Base** : `origin/dev` @ `4636b84ed3`. La PR #20798 du cycle 86 (#20348) est fusionnée et l'issue fermée.
+- **Branche** : `claude/determined-volta-wdoo4c`.
+- **Objectif** : **#20797**. Une mesure de paire non finie ou négative compte comme absente, sur les trois miroirs.
+- **Livré** (web, iOS, Android ; aucun fichier de `Features/Call/Views/`) :
+  - `pairMeasure` parcourt `[élue] + electionOrder` et rend la première `currentRoundTripTime` finie et ≥ 0. À défaut, c'est le RTT du pair, puis 0.
+  - Le prédicat est partagé avec `remoteRoundTripTime` : `validMeasure` sur le web, `isValidMeasure` sur iOS et Android.
+  - Un 0 (et -0) reste une mesure : il arrête le repli.
+  - Avant, une paire élue NaN, infinie ou négative était ramenée à 0, ce qui donnait le palier « excellent ».
+  - Aucun payload, événement ni champ persisté ne change.
+- **Tests** :
+  - Rouge : `38255ad297`. Web : 4 échecs sur 2 517. Android `CallStatValueTest` : 4 échecs sur 35.
+  - Vert :
+    - web `src/lib/calls/` : 2 519 sur 2 519 ;
+    - `tsc` web : sortie 0 ;
+    - Android `jvm-check -PjvmCheckModelOnly` : 19 586 tests, 0 échec ;
+    - gardes iOS : house rules (42), cohésion, inscription (2 077) et couleurs, toutes ok.
+  - L'orchestrateur a rejoué `call-quality.test.ts` (41 sur 41) et `src/lib/calls/` (2 519 sur 2 519).
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - Les trois miroirs ont été comparés ligne à ligne.
+  - Mutations : 6 par miroir. Une survivait sur le web et sur Android (« seule la première paire suivante est validée »). Elle est tuée par `4c9ec58712`, qui ajoute 2 témoins par miroir, dont -0.
+  - Le mutant `typeof` du web est équivalent.
+  - Réserves : Swift n'est prouvé que par `ios.yml`, et Android que par `android.yml`.
+- **Limites** :
+  - Rien n'a été vérifié sur appareil.
+  - La paire de repli peut être une paire de sondage portant une valeur ancienne. C'était déjà le cas quand le champ était absent.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20797 n'est pas fusionnée : lire les runs `ci.yml`, `ios.yml` et `android.yml` lancés en `workflow_dispatch` sur sa tête. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer #20797.
+1. **#20257** (causes de limitation iOS), **#20280** (codec émis quand rien n'est reçu), **#20788**, **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20288, puis #20185 (recette staging), #11932, #12236, #16933, #20789.

@@ -2351,3 +2351,25 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   566/566 ; `tsc` passerelle 0. `dev` 98dd6cd22 contenue.
 - Prochain lot : #20679 (compte supprimé en attente de purge et fiche de cercle) ; puis les lots iOS de la position
   après #20514.
+
+## 2026-11-28 — réveil de 11 h 13 : la loi de paire juge l'état du compte (#20679)
+
+- Reprise : #20800 (#20689) fusionnée à 10 h 35 ; aucune PR de la routine ouverte ; #20514 toujours ouverte, les lots
+  iOS de la position restent cédés. Aucune branche vivante sur `profileCircleView.ts` ni `pairAccess.ts`.
+- Lot : #20679, passerelle. `pairAccessAmong` lit TOUJOURS l'état du compte des deux côtés (la lecture existait déjà
+  pour l'âge, que toute feature exige) et un compte inutilisable — inactif, supprimé en attente de purge, désactivé ou
+  absent — n'ouvre aucune feature, dans aucun sens : `allowed: false`, `PUBLIC`, raison `level` (ni blocage ni départ
+  révélés). La fiche de cercle (`?expand=circle`) et « Voir comme » jugent `usable` et plus `deactivatedAt` seul : la
+  suppression demandée écrit `{ isActive: false, deletedAt }` sans `deactivatedAt`, et la fiche restait ouverte, pays et
+  fuseau compris. `PairPerson.deactivated` retiré (une seule lecture de l'état du compte). Le contrat de
+  `relation:level-lowered` dit que ses niveaux sont la valeur SERVIE.
+- Choix : juger dans la loi plutôt que relever chaque appelant — sept des dix-neuf appelants (alerte et carte du Sang,
+  spectateurs nommés, audience d'un post, Ne pas déranger, batterie tirée) ne filtraient pas l'état du compte eux-mêmes.
+- Audit adversarial : bloquant au premier jet, corrigé dans le lot. Fermer `dm.direct`/`dm.request` pour un compte parti
+  rangeait le tête-à-tête d'un Ami en demande filtrée et coupait les médias de l'expéditeur (état durable qui révélait le
+  départ) ; un fantôme ou un rayon vers un Sang parti était refusé. `pairAccessAmong` prend `accountState: 'link-only'`
+  pour ces décisions qui écrivent sans rien servir (`decideOpenings`, `stillContained`, `locationMayOpenWith`), et le
+  verdict d'un compte parti ne demande aucun consentement (`requiresConsent: false`, la forme d'une paire sans lien).
+  Suivis ouverts : #20804 (présence d'un compte supprimé en attente de purge), #20805 (écoute et batterie non effacées
+  quand un compte devient inutilisable), #20806 (audiences de post Amis et Sauf).
+- Prochain lot : #20804 ; puis les lots iOS de la position après #20514.
