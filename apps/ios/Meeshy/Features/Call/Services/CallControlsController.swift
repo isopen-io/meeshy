@@ -70,7 +70,7 @@ struct CallFloatingReaction: Equatable, Identifiable, Sendable {
 
 enum CallControlsNotice: Equatable, Sendable {
     case mutedBy(name: String)
-    case inviteFailed(code: String)
+    case inviteFailed(code: String, name: String)
     case actionFailed(code: String)
     case removed(name: String)
     case inviteDeclined(name: String)
@@ -177,7 +177,7 @@ final class CallControlsController: ObservableObject {
                 try await socket.inviteCallParticipant(callId: callId, userId: user.userId)
             } catch {
                 invites = invites.filter { $0.userId != user.userId }
-                notice = .inviteFailed(code: Self.code(of: error))
+                notice = .inviteFailed(code: Self.code(of: error), name: CallPendingInvite(user).displayName)
             }
         }
     }

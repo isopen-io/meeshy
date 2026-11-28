@@ -43,8 +43,26 @@ class CallInviteBoardTest {
         assertThat(throttled.notice).isEqualTo(CallInviteNotice.Throttled)
         assertThat(throttled.ringingIds).containsExactly("carol")
 
-        assertThat(board.refused("bob", "MAX_PARTICIPANTS_REACHED").notice).isEqualTo(CallInviteNotice.Failed)
+        assertThat(board.refused("bob", "INTERNAL_ERROR").notice).isEqualTo(CallInviteNotice.Failed)
         assertThat(board.refused("bob", null).notice).isEqualTo(CallInviteNotice.Failed)
+    }
+
+    @Test
+    fun `each refusal the web names says why, naming the invitee when the web does (#20821)`() {
+        val board = CallInviteBoard().ringing(invite("bob", "Bob"))
+
+        assertThat(board.refused("bob", "NOT_A_CONTACT").notice).isEqualTo(CallInviteNotice.NotContact("Bob"))
+        assertThat(board.refused("bob", "ALREADY_IN_CALL").notice).isEqualTo(CallInviteNotice.AlreadyInCall("Bob"))
+        assertThat(board.refused("bob", "MAX_PARTICIPANTS_REACHED").notice).isEqualTo(CallInviteNotice.CallFull)
+        assertThat(board.refused("bob", "PERMISSION_DENIED").notice).isEqualTo(CallInviteNotice.Denied)
+        assertThat(board.refused("bob", "CALL_NOT_ACTIVE").notice).isEqualTo(CallInviteNotice.NotActive)
+        assertThat(board.refused("bob", "NOT_A_CONTACT").ringingIds).isEmpty()
+    }
+
+    @Test
+    fun `a named refusal for nobody ringing falls back to the generic word (#20821)`() {
+        assertThat(CallInviteBoard().refused("dan", "NOT_A_CONTACT").notice).isEqualTo(CallInviteNotice.Failed)
+        assertThat(CallInviteBoard().refused("dan", "CALL_NOT_ACTIVE").notice).isEqualTo(CallInviteNotice.NotActive)
     }
 
     @Test
