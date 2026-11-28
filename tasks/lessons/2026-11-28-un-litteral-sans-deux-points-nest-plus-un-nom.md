@@ -1,70 +1,54 @@
-# Un littéral sans deux-points n'est plus un nom (2026-11-28, #20808)
+## Le deux-points rend un littéral AUTO-IDENTIFIANT, et le retirer troque un faux négatif contre un faux positif (2026-11-28, #20808)
 
-## La leçon
+Le relevé partagé des trois gardes de lecture socket (`client-event-readers.ts`)
+reconnaît un nom d'événement par la forme `entity:action`. #20791 a trouvé que
+QUATRE noms déclarés ne la suivent pas — `authenticate` et `heartbeat`
+(`CLIENT_EVENTS`), `error` et `authenticated` (`SERVER_EVENTS`) — et il n'en
+nommait que TROIS, `authenticated` vivant dans une carte de DOMAINE : **la leçon
+261 vaut aussi quand l'énumération décrit la limite d'un instrument** et non le
+dépôt.
 
-**Le deux-points de `entity:action` n'est pas une convention de forme : c'est ce
-qui rend un littéral AUTO-IDENTIFIANT comme nom d'événement.**
+Le remède évident, posé par #20791, balayait la SOUS-CHAÎNE : « ce nom apparaît-il
+entre guillemets sous une racine cliente ? ». Les quatre noms sont des mots
+ORDINAIRES, et le vocabulaire produit y répond oui sans qu'aucun socket soit en
+jeu : `glyph: 'heartbeat'` (icône d'admin web), `StickerAnimation.HEARTBEAT`
+(autocollants Android), `tone: 'error'`, `response["error"]` (clé de dictionnaire
+iOS), `session.status === 'authenticated'`, une colonne SQLite `"authenticated"`.
+Mesuré : on retire les DEUX émetteurs réels du battement applicatif, et la garde
+écrite la veille pour attraper « un canal montant qu'aucun client n'émet » reste
+**VERTE** — l'icône d'admin la crédite, et son propre témoin passait dessus.
 
-Un relevé qui cherche `['"]entity:action['"]` mesure « un client cite cet
-événement ». Le même relevé privé du deux-points mesure « ce mot apparaît chez le
-client » — et ce n'est pas une version dégradée de la première question, c'est une
-autre question.
+> **Le deux-points n'est pas une convention de forme : c'est ce qui rend un
+> littéral auto-identifiant comme nom d'événement.** Sans lui, un balayage de
+> sous-chaîne ne mesure plus « un client cite cet événement » mais « ce mot
+> apparaît chez le client ». Et **dans un cliquet, un faux POSITIF est pire qu'un
+> faux négatif** : un outil qui crie à tort finit désarmé (cycle 107), mais un
+> outil vert pour la mauvaise raison couvre exactement la classe qu'il prétend
+> garder, et l'on compte sur lui.
 
-## Comment on l'a payée
-
-#20791 a trouvé que son relevé partagé était aveugle aux noms sans deux-points
-(`authenticate`, `heartbeat`, `error`, et un quatrième qu'il n'avait pas vu,
-`authenticated`). Il a posé le remède évident : balayer la sous-chaîne pour ces
-noms-là.
-
-Les quatre noms sont des mots ORDINAIRES. Le vocabulaire produit les emploie
-déjà : `glyph: 'heartbeat'` (icône d'admin), `StickerAnimation.HEARTBEAT`
-(autocollants), `tone: 'error'`, `response["error"]`,
-`session.status === 'authenticated'`, une colonne SQLite `"authenticated"`.
-
-**Résultat mesuré** : on retire les DEUX émetteurs réels du battement applicatif,
-et la garde écrite la veille pour attraper « un canal montant qu'aucun client
-n'émet » reste **VERTE** — l'icône d'admin du web la crédite. Son propre témoin
-(`expect(colonless.has('heartbeat')).toBe(true)`) passait dessus.
-
-## La règle
-
-**Dans un cliquet, un faux POSITIF est pire qu'un faux NÉGATIF.** Un instrument
-qui crie à tort finit désarmé (cycle 107) ; un instrument vert pour la mauvaise
-raison est pire — on compte sur lui, et il couvre exactement la classe de défauts
-qu'il prétend garder.
-
-Donc : quand une forme reconnaissable disparaît, **on la remplace par une
-POSITION, jamais par une recherche plus large.** Ici : argument d'un verbe de
-socket, ou valeur d'une constante de nom d'événement.
-
-Et la position se vérifie par un **témoin de LEURRE** : des mots présents dans
-les sources pour une autre raison, qui voyagent avec le vrai nom dans le même
-appel, pour que le témoin compare l'ensemble RENDU. Un relevé devenu universel ne
-peut alors pas passer en rendant le vrai nom juste.
-
-## Le corollaire de forme
-
-**Un verbe se reconnaît sur l'identifiant ENTIER ou son suffixe camelCase, jamais
-sur une sous-chaîne.** `section('monitoring', …)` compte comme un `on(` si on
-cherche `\w*on\s*\(` : « secti-**on** ». Le même piège vaut pour `off`, `once`,
-`emit`.
-
-## Le corollaire de mesure
-
-Un relevé étendu coûte. Le premier jet construisait dix regexes et les éprouvait
-une par une par fichier : le balayage partagé doublait. **C'est un témoin de
-STRUCTURE qui l'a dit** (« le relevé global est exactement l'UNION des relevés par
-plateforme »), en dépassant le délai de vitest — il ne mesurait pas le temps, mais
-le délai a transformé le coût en rouge. Une alternance unique par forme rend le
-même verdict pour le prix d'un passage.
-
-> Avant de conclure qu'un témoin rouge accuse la logique, lire son message : un
-> `Test timed out` n'est pas un désaccord de verdict.
-
-## Voir aussi
-
-- `tasks/realtime-sync-audit-2026-11-28-20808.md` — le relevé et les trois mutations
-- `tasks/realtime-sync-audit-2026-11-28-20791.md` — la garde dont ce lot solde l'angle mort
-- leçon 261 — une énumération porte deux affirmations, y compris quand elle
-  énumère la limite d'un instrument
+La règle : **quand une forme reconnaissable disparaît, on la remplace par une
+POSITION, jamais par une recherche plus large** — ici l'argument d'un verbe de
+socket ou la valeur d'une constante de nom d'événement. Et la position se vérifie
+par un témoin de LEURRE : des mots présents dans les sources pour une autre
+raison, qui voyagent AVEC le vrai nom dans le même appel, pour que le témoin
+compare l'ensemble RENDU ; un relevé devenu universel ne peut alors pas passer en
+rendant le vrai nom juste. Corollaire de forme, payé : **un verbe se reconnaît sur
+l'identifiant ENTIER ou son suffixe camelCase, jamais sur une sous-chaîne** —
+`section('monitoring', …)` compte comme un `on(` si l'on cherche `\w*on\s*\(`,
+« secti-**on** » finissant par `on`. Corollaire de coût, payé aussi : étendre un
+relevé coûte, le premier jet construisait dix regexes éprouvées une par une par
+fichier et doublait le balayage partagé — **c'est un témoin de STRUCTURE qui l'a
+dit** (« le relevé global est exactement l'UNION des relevés par plateforme »), en
+dépassant le délai de vitest, donc devant un rouge lire son message avant de
+conclure à un désaccord de verdict : un `Test timed out` n'en est pas un. Ce que
+l'angle mort cachait vraiment : le parity gate inventoriait `error` comme absent
+d'Android quand `SocketManager.kt:265` y branche `socket.on(EVENT_ERROR)`, un
+gestionnaire VIVANT, et les DEUX chemins du relevé manquaient le même site pour
+deux raisons différentes (constante LOCALE au fichier Kotlin, valeur sans
+deux-points) — **fermer un seul chemin n'aurait rien rendu, et c'est pourquoi
+personne ne l'avait vu**. Enfin, ce lot a rougi en CI sur un gate qu'il n'avait
+pas rejoué — `journal-one-file-per-entry-guard` de la PASSERELLE, qui juge
+`tasks/` —, exactement le défaut dont la leçon du 2026-11-22 (#20438) existait
+déjà : **la portée d'un gate n'est pas la portée du diff**, et avoir la leçon
+écrite ne la fait pas appliquer. Ce qui l'applique est une commande : lister les
+fichiers ÉCRITS, pas les répertoires de code touchés, puis chercher qui les JUGE.
