@@ -1,7 +1,10 @@
 import type { Socket } from 'socket.io';
-import { ROOMS } from '@meeshy/shared/types/socketio-events';
+import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
+import { enhancedLogger } from '../../utils/logger-enhanced';
 import { JOIN_RETRY_ATTEMPTS } from './join-user-conversations';
+
+const logger = enhancedLogger.child({ module: 'JoinPersonalRooms' });
 
 /**
  * Ce qu'une jonction de room a fait, dit en TROIS états et non en deux
@@ -143,4 +146,85 @@ export async function joinPersonalRoomsWithRetry(
     personalRoom: failed.has('personal') ? 'failed' : 'joined',
     feedRoom: options.withFeedRoom ? (failed.has('feed') ? 'failed' : 'joined') : 'not-requested',
   };
+}
+
+/**
+ * **L'ADMISSION elle-même : le module qui DÉCIDE est celui qui REFUSE.**
+ *
+ * Les deux portes d'`AuthHandler` posent la même question — « cette socket
+ * a-t-elle sa room d'exclusion ? » — et portaient la même réponse en double,
+ * doctrine comprise. Elle vit ici, une fois, et `AuthHandler` en garde la
+ * QUESTION : `if (!(await admitPersonalRooms(…))) return;`.
+ *
+ * Rend `true` quand la socket peut être admise. Rend `false` après avoir dit
+ * le refus au client et fermé la socket — l'appelant n'a qu'à sortir.
+ *
+ * ─── POURQUOI UN REFUS SUR `ROOMS.user`, ET PAS UN MARQUEUR ────────────────
+ *
+ * Admettre une socket sans sa room `user:`, c'est lui livrer la charge COMMUNE
+ * depuis la room du post où `post:join` l'a mise (#20338, #20711), et les
+ * messages d'un expéditeur BLOQUÉ par le même mécanisme (`messageNewEmission`,
+ * `editedAudience`, `flooredAudience`).
+ *
+ * **C'est un arbitrage de COÛT, pas une impossibilité.** Un `socket.id` EST un
+ * nom de room valide (Socket.IO y met chaque socket au connect) et le dépôt
+ * passe déjà des socketIds à `.except()` en cinq endroits (`StatusHandler` ×2,
+ * `ConversationViewingHandler`, `MeeshySocketIOManager` ×2) : un marqueur à la
+ * #16687 était donc MÉCANIQUEMENT possible. Il exigerait d'apprendre la
+ * soustraction aux 24 sites d'`except` du paquet, et ne couvrirait toujours pas
+ * les exclusions qui ne sont pas encore écrites. Le refus les ferme toutes,
+ * d'un endroit. (La première rédaction affirmait l'impossibilité — mesuré faux
+ * par l'audit adversarial du lot : **une justification fausse rend la décision
+ * irrévisable pour qui vient après.**)
+ *
+ * ─── CE QUE LE REFUS LAISSE, ET CE QU'IL COÛTE ─────────────────────────────
+ *
+ * **Aucun état de connexion n'est posé** à ce point des deux portes : on est
+ * avant `_registerUser`, `markConnected`, `_attachSessionId`, la room E2EE et
+ * l'annonce de présence. Une écriture précède pourtant le refus sur la porte
+ * inscrite — `recordSessionClientInfo`, détachée plus haut, qui range
+ * l'inventaire d'appareil sur la ligne de session. Idempotente, de même nature
+ * qu'au rafraîchissement de jeton : on ne la défait pas, on la NOMME, parce que
+ * « rien à défaire » tout court serait faux.
+ *
+ * Le client rouvre : une coupure décidée par le serveur réarme l'échelle sur
+ * iOS et Android (`SocketDisconnectPolicy`). Deux réserves mesurées, latentes
+ * tant qu'un `join` ne peut pas échouer (§ ci-dessus) : le web ne réarme qu'au
+ * prochain retour au premier plan ou réseau (**#20823**, à solder AVANT toute
+ * promotion en production), et les deux clients natifs remettent leur plancher
+ * à zéro à la connexion qui PRÉCÈDE le refus — donc une boucle à ~1 Hz, sans
+ * limiteur sur ce chemin (**#20836**).
+ */
+export async function admitPersonalRooms(
+  socket: Socket,
+  options: { readonly personalRoomKey: string; readonly withFeedRoom: boolean },
+): Promise<boolean> {
+  const verdict = await joinPersonalRoomsWithRetry(socket, options);
+
+  if (verdict.personalRoom === 'failed') {
+    logger.error(
+      'socket refusée — room personnelle injoignable après réessais : aucune exclusion ne pourrait l\'atteindre',
+      { socketId: socket.id, personalRoomKey: options.personalRoomKey },
+    );
+    socket.emit(SERVER_EVENTS.ERROR, {
+      message: 'Realtime rooms unavailable — please reconnect.',
+      code: ROOMS_UNAVAILABLE,
+    });
+    socket.disconnect(true);
+    return false;
+  }
+
+  if (verdict.feedRoom === 'failed') {
+    // ADMISE, par décision : aucune exclusion ne s'ancre sur la room de fil
+    // (mesuré — les `separated` sont composés par `ROOMS.user`,
+    // `separatedRooms.ts`). Son échec coûte la FRAÎCHEUR du fil social, que la
+    // lecture REST sert au prochain chargement. La trace, elle, sort pour de
+    // bon : c'est ce que le `catch` d'avant promettait sans pouvoir le tenir.
+    logger.error(
+      'room de fil injoignable après réessais — le fil social de cette socket ne se rafraîchira qu\'à la lecture',
+      { socketId: socket.id, personalRoomKey: options.personalRoomKey },
+    );
+  }
+
+  return true;
 }

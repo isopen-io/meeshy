@@ -1,7 +1,7 @@
 import type { MeeshySocket as Socket } from '../typed-socket';
 import { joinE2EEDeviceRoom } from '../../services/e2ee/device-room';
 import { joinUserConversations, joinConversationRoomsWithRetry } from './join-user-conversations';
-import { joinPersonalRoomsWithRetry, ROOMS_UNAVAILABLE } from './join-personal-rooms';
+import { admitPersonalRooms } from './join-personal-rooms';
 import { PrismaClient, CallEndReason } from '@meeshy/shared/prisma/client';
 import { StatusService } from '../../services/StatusService';
 import { MaintenanceService } from '../../services/MaintenanceService';
@@ -396,74 +396,14 @@ export class AuthHandler {
     // `Promise.allSettled`, qui **ne rejette jamais** : l'issue d'un `join`
     // refusé était jetée, le `catch` ne pouvait pas se déclencher, son
     // `logger.error` ne sortait jamais, et la socket était inscrite sans sa
-    // room d'exclusion. Le verdict se LIT désormais, room par room, et les
-    // deux ont des sorts opposés — voir `join-personal-rooms.ts`.
-    const personalRooms = await joinPersonalRoomsWithRetry(socket, {
-      personalRoomKey: user.id,
-      withFeedRoom: true,
-    });
-    if (personalRooms.personalRoom === 'failed') {
-      // FAIL-CLOSED, et c'est le seul des deux sorts qui le soit : admettre
-      // cette socket, c'est lui livrer la charge COMMUNE depuis la room du
-      // post où `post:join` l'a mise (#20338, #20711), et les messages d'un
-      // expéditeur bloqué par le même mécanisme (`messageNewEmission`,
-      // `editedAudience`, `flooredAudience`). (La forme `ROOMS.post` ne
-      // s'écrit pas ici avec sa parenthèse : le cliquet de #20430 relève ce
-      // littéral sur la source BRUTE, donc une prose qui le cite demande une
-      // entrée d'inventaire à un fichier qui n'adresse pas cette room.)
-      //
-      // POURQUOI UN REFUS ET PAS UN MARQUEUR — et c'est un arbitrage de COÛT,
-      // pas une impossibilité. Un `socket.id` EST un nom de room valide
-      // (Socket.IO y met chaque socket au connect), et le dépôt passe déjà des
-      // socketIds à `.except()` en cinq endroits (`StatusHandler`,
-      // `ConversationViewingHandler`, `MeeshySocketIOManager`) : un marqueur
-      // était donc MÉCANIQUEMENT possible. Il exigerait d'apprendre la
-      // soustraction aux 24 sites d'`except` du paquet, et ne couvrirait
-      // toujours pas les exclusions qui ne sont pas encore écrites. Le refus
-      // les ferme toutes, d'un endroit. (La première rédaction de ce
-      // commentaire affirmait l'impossibilité — mesuré faux par l'audit
-      // adversarial du lot : une justification fausse rend la décision
-      // irrévisable pour qui vient après.)
-      //
-      // AUCUN ÉTAT DE CONNEXION n'est posé à ce point : on est avant
-      // `_registerUser`, `markConnected`, `_attachSessionId`, la room E2EE et
-      // l'annonce de présence. Une écriture précède pourtant le refus —
-      // `recordSessionClientInfo`, détachée plus haut, qui range l'inventaire
-      // d'appareil sur la ligne de session. Elle est idempotente et de même
-      // nature qu'au rafraîchissement de jeton : on ne la défait pas, on la
-      // NOMME, parce que « rien à défaire » tout court serait faux.
-      //
-      // Le client rouvre : une coupure décidée par le serveur réarme l'échelle
-      // sur iOS et Android (`SocketDisconnectPolicy`). Deux réserves mesurées,
-      // toutes deux latentes tant qu'un `join` ne peut pas échouer
-      // (`join-personal-rooms.ts` § « ce que ce lot durcit ») : le web ne
-      // réarme qu'au prochain retour au premier plan ou réseau (#20823, à
-      // solder AVANT toute promotion en production), et les deux clients
-      // natifs remettent leur plancher à zéro à la connexion qui PRÉCÈDE le
-      // refus — donc une boucle à ~1 Hz, sans limiteur sur ce chemin (#20836).
-      logger.error('socket refusée — room personnelle injoignable après réessais : aucune exclusion ne pourrait l\'atteindre', {
-        socketId: socket.id,
-        userId: user.id,
-      });
-      socket.emit(SERVER_EVENTS.ERROR, {
-        message: 'Realtime rooms unavailable — please reconnect.',
-        code: ROOMS_UNAVAILABLE,
-      });
-      socket.disconnect(true);
-      return;
-    }
-    if (personalRooms.feedRoom === 'failed') {
-      // ADMISE, par décision : aucune exclusion ne s'ancre sur la room de fil
-      // (mesuré — les `separated` sont composés par `ROOMS.user`,
-      // `separatedRooms.ts`). Son échec coûte la FRAÎCHEUR du fil social, que
-      // la lecture REST sert au prochain chargement. La trace, elle, sort pour
-      // de bon : c'est ce que le `catch` d'avant promettait sans pouvoir le
-      // tenir.
-      logger.error('room de fil injoignable après réessais — le fil social de cette socket ne se rafraîchira qu\'à la lecture', {
-        socketId: socket.id,
-        userId: user.id,
-      });
-    }
+    // room d'exclusion.
+    //
+    // Le verdict se LIT désormais room par room, les deux rooms ont des sorts
+    // OPPOSÉS, et la doctrine entière vit chez `admitPersonalRooms`
+    // (`join-personal-rooms.ts`) — le module qui décide est celui qui refuse.
+    // Les deux portes de ce fichier posaient la même question ; elles ne
+    // portent plus la réponse en double.
+    if (!(await admitPersonalRooms(socket, { personalRoomKey: user.id, withFeedRoom: true }))) return;
 
     // La cartographie SESSION → SOCKET (#4213).
     //
@@ -688,22 +628,7 @@ export class AuthHandler {
     // invité comme d'un inscrit. Pas de room de fil : un invité de lien ne lit
     // aucun fil social, et le verdict le DIT (`'not-requested'`) plutôt que de
     // le faire passer pour joint.
-    const guestPersonalRooms = await joinPersonalRoomsWithRetry(socket, {
-      personalRoomKey: socketUser.id,
-      withFeedRoom: false,
-    });
-    if (guestPersonalRooms.personalRoom === 'failed') {
-      logger.error('socket invitée refusée — room personnelle injoignable après réessais', {
-        socketId: socket.id,
-        anonymousId: socketUser.id,
-      });
-      socket.emit(SERVER_EVENTS.ERROR, {
-        message: 'Realtime rooms unavailable — please reconnect.',
-        code: ROOMS_UNAVAILABLE,
-      });
-      socket.disconnect(true);
-      return;
-    }
+    if (!(await admitPersonalRooms(socket, { personalRoomKey: socketUser.id, withFeedRoom: false }))) return;
 
     // Même réessai borné que la porte inscrite (`_joinUserConversations`), et
     // pour la même raison — mais l'enjeu est ici plus grand, pas plus petit.
