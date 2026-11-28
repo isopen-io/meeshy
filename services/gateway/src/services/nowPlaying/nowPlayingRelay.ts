@@ -41,7 +41,7 @@ import {
   relationPairConsentFor,
   type ShareConsentFeature,
 } from '../relations/relationConsent';
-import { ACCOUNT_STATE_SELECT, isUsableTeamAccount } from '../relations/usableAccount';
+import { ACCOUNT_STATE_SELECT, isUsableAccount, isUsableTeamAccount } from '../relations/usableAccount';
 import {
   clearNowPlaying,
   readNowPlaying,
@@ -114,9 +114,9 @@ async function accessAmong(
 async function usableAccounts(prisma: NowPlayingDb, ids: readonly string[]): Promise<ReadonlySet<string>> {
   const rows = await prisma.user.findMany({
     where: { id: { in: [...new Set(ids)] } },
-    select: { id: true, isActive: true, deactivatedAt: true, deletedAt: true },
+    select: { id: true, ...ACCOUNT_STATE_SELECT },
   });
-  return new Set(rows.filter((row) => row.isActive !== false && !row.deactivatedAt && !row.deletedAt).map((row) => row.id));
+  return new Set(rows.filter((row) => isUsableAccount(row)).map((row) => row.id));
 }
 
 /** Un lecteur injoignable n'arrête pas l'éventail. */
@@ -165,9 +165,18 @@ async function audienceOf(deps: NowPlayingRelayDeps, emitterId: string): Promise
 const failed = (code: (typeof NOW_PLAYING_ERROR_CODES)[keyof typeof NOW_PLAYING_ERROR_CODES], error: string) =>
   ({ success: false, error, code }) as const;
 
+/**
+ * Un compte inutilisable (désactivé, suppression demandée, inactif) ne RANGE rien (#20833) : une
+ * socket encore ouverte après sa sortie recréerait l'état scellé que la sortie vient d'effacer. Il
+ * reçoit l'indisponibilité ordinaire, qui ne lui dit rien de son état.
+ */
 export async function publishNowPlaying(deps: NowPlayingRelayDeps, emitterId: string, payload: unknown): Promise<NowPlayingAck> {
   const parsed = nowPlayingUpdatePayloadSchema.safeParse(payload);
   if (!parsed.success) return failed(NOW_PLAYING_ERROR_CODES.INVALID, 'Écoute illisible');
+
+  if (!(await usableAccounts(deps.prisma, [emitterId])).has(emitterId)) {
+    return failed(NOW_PLAYING_ERROR_CODES.UNAVAILABLE, 'Écoute momentanément indisponible');
+  }
 
   const now = deps.now();
   const state: NowPlayingState = {
