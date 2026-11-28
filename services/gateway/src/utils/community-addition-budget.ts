@@ -41,6 +41,10 @@
  * communauté en privée (ses occupants de salons y entrent). La bascule par
  * l'équipe de la plateforme en est dispensée (rang d'administration, motif
  * écrit, journal d'audit) : ce n'est pas un ajout entre utilisateurs.
+ * Dans la bascule du créateur, une cible dont le seau est plein ne refuse plus
+ * le geste entier (#20705) : elle n'entre pas, sort des salons comme un compte
+ * non ajoutable, et le créateur ne la paie pas. Le rattachement reste en
+ * tout-ou-rien, comme il l'est pour un compte non ajoutable.
  *
  * Les entrées UNE PAR UNE dans un salon d'une communauté privée s'y ajoutent
  * depuis #20703, au même prix : `POST /conversations/:id/participants` (un

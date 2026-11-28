@@ -378,6 +378,38 @@ describe('closeSalonsAfterSwitch — la bascule écrite, rattraper puis faire so
     expect(exitCommunitySalonsOf).toHaveBeenCalledTimes(1);
     expect([...exitCommunitySalonsOf.mock.calls[0][1].userIds].sort()).toEqual([ANCIEN, OCCUPANT].sort());
   });
+
+  // #20705 — une cible au quota plein n'arrête pas la seconde passe : elle n'entre pas et sort.
+  it("la seconde passe : une cible saturée n'entre pas, n'est pas prévenue, et sort ; les autres entrent", async () => {
+    const prisma = prismaDouble({
+      occupations: [
+        { conversationId: SALON_A, userId: OCCUPANT },
+        { conversationId: SALON_B, userId: ANCIEN },
+      ],
+    });
+    const spend = jest.fn<any>(async () => ({ allowed: true, retryAfter: 0, saturated: [ANCIEN] }));
+
+    await closeSalonsAfterSwitch({ prisma: prisma as never, socketIOHandler: null, announce: NO_ANNOUNCE }, {
+      communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [], now: NOW, spend,
+    });
+
+    expect(creations(prisma)).toEqual([{ communityId: COMMUNITY, userId: OCCUPANT, role: 'member' }]);
+    const annonces = (scheduleCommunityAddedAnnouncement as jest.Mock).mock.calls.flatMap((c: any) => c[1].recipientIds);
+    expect(annonces).toEqual([OCCUPANT]);
+    expect(exitCommunitySalonsOf.mock.calls[0][1].userIds).toEqual([ANCIEN]);
+  });
+
+  it("saturé à la première passe puis admis à la seconde (son seau s'est rouvert) : il reste dans les salons", async () => {
+    const prisma = prismaDouble({ occupations: [{ conversationId: SALON_A, userId: OCCUPANT }] });
+    const spend = jest.fn<any>(async () => ({ allowed: true, retryAfter: 0, saturated: [] }));
+
+    await closeSalonsAfterSwitch({ prisma: prisma as never, socketIOHandler: null, announce: NO_ANNOUNCE }, {
+      communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [OCCUPANT], now: NOW, spend,
+    });
+
+    expect(creations(prisma)).toEqual([{ communityId: COMMUNITY, userId: OCCUPANT, role: 'member' }]);
+    expect(exitCommunitySalonsOf).not.toHaveBeenCalled();
+  });
 });
 
 describe("admitSalonOccupants — qui entre l'apprend (#18052)", () => {
