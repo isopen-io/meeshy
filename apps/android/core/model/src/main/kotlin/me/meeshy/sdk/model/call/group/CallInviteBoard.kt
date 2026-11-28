@@ -27,6 +27,21 @@ sealed interface CallInviteNotice {
     /** La passerelle a refusé l'invitation au nom du budget des ajouts (`RATE_LIMITED`, #20802) : réessayer plus tard. */
     data object Throttled : CallInviteNotice
 
+    /** L'invité n'est pas un contact de l'appelant (`NOT_A_CONTACT`, #20821). */
+    data class NotContact(val name: String) : CallInviteNotice
+
+    /** L'invité est déjà dans l'appel (`ALREADY_IN_CALL`, #20821). */
+    data class AlreadyInCall(val name: String) : CallInviteNotice
+
+    /** L'appel est complet (`MAX_PARTICIPANTS_REACHED`, #20821). */
+    data object CallFull : CallInviteNotice
+
+    /** L'appelant n'a pas le droit d'inviter dans cet appel (`PERMISSION_DENIED`, #20821). */
+    data object Denied : CallInviteNotice
+
+    /** L'appel n'est plus actif (`CALL_NOT_ACTIVE`, #20821). */
+    data object NotActive : CallInviteNotice
+
     /** L'invité a refusé (`call:invite-declined`). */
     data class Declined(val name: String) : CallInviteNotice
 
@@ -58,10 +73,14 @@ data class CallInviteBoard(
     fun ringing(invite: CallPendingInvite): CallInviteBoard =
         if (invite.userId.isBlank() || isRinging(invite.userId)) this else copy(invites = invites + invite)
 
-    /** La passerelle refuse l'invitation : l'ami ne sonne plus, et on dit pourquoi quand [code] le permet. */
-    fun refused(userId: String, code: String? = null): CallInviteBoard = withdrawn(userId).copy(
-        notice = if (code == RATE_LIMITED) CallInviteNotice.Throttled else CallInviteNotice.Failed,
-    )
+    /**
+     * La passerelle refuse l'invitation : l'ami ne sonne plus, et on dit pourquoi quand [code] le permet — code par code,
+     * comme le web (`call-control-text.ts`) et iOS (`CallControlsCopy.inviteRefusal`, #20821).
+     */
+    fun refused(userId: String, code: String? = null): CallInviteBoard {
+        val name = invites.firstOrNull { it.userId == userId }?.displayName
+        return withdrawn(userId).copy(notice = refusalNotice(code, name))
+    }
 
     /** L'invité a rejoint l'appel : il quitte la bande, sans mot. */
     fun withdrawn(userId: String): CallInviteBoard =
@@ -83,6 +102,14 @@ data class CallInviteBoard(
         /** Le mot de retour s'efface seul au bout de 4 s — iOS `CallControlsNoticePill`. */
         const val NOTICE_DISPLAY_MILLIS: Long = 4_000L
 
-        private const val RATE_LIMITED = "RATE_LIMITED"
+        private fun refusalNotice(code: String?, name: String?): CallInviteNotice = when (code) {
+            "RATE_LIMITED" -> CallInviteNotice.Throttled
+            "NOT_A_CONTACT" -> name?.let(CallInviteNotice::NotContact) ?: CallInviteNotice.Failed
+            "ALREADY_IN_CALL" -> name?.let(CallInviteNotice::AlreadyInCall) ?: CallInviteNotice.Failed
+            "MAX_PARTICIPANTS_REACHED" -> CallInviteNotice.CallFull
+            "PERMISSION_DENIED" -> CallInviteNotice.Denied
+            "CALL_NOT_ACTIVE" -> CallInviteNotice.NotActive
+            else -> CallInviteNotice.Failed
+        }
     }
 }

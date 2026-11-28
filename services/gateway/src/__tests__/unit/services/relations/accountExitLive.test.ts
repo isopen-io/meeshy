@@ -19,6 +19,7 @@ import { readNowPlaying } from '../../../../services/nowPlaying/nowPlayingStore'
 import { prepareAccountExit, withAccountExit } from '../../../../services/relations/accountExitLive';
 import { ADULT_BIRTH, messagingWorld, table, type CircleLink, type Row } from '../../../helpers/messaging-circle-world';
 import { batteryCacheInMemory } from '../battery/batteryWorld';
+import { accountExitDepsAround } from './accountExitWorld';
 
 const PARTANT = '6500000000000000000000e1';
 const SANG = '6500000000000000000000b1';
@@ -78,7 +79,7 @@ function monde() {
     row.deletedAt = new Date(T0);
   };
   return {
-    deps: { nowPlaying, battery, report: (error: unknown) => rapports.push(error) },
+    deps: accountExitDepsAround(nowPlaying, { nowPlaying, battery }, (error: unknown) => rapports.push(error)),
     nowPlaying,
     battery,
     emissions,

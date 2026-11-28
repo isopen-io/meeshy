@@ -35,6 +35,10 @@ nonisolated struct CallAnalyticsRecorder: Equatable, Sendable {
     var mediaSampleCount = 0
     var limitationSamples: [String: Int] = [:]
 
+    /// #20257 — les quatre causes du W3C, comme Android (`CallMediaTally.LIMITATION_REASONS`) :
+    /// une cause inconnue ne se compte pas et ne peut donc pas devenir la cause dominante.
+    static let limitationReasons: Set<String> = ["bandwidth", "cpu", "none", "other"]
+
     mutating func recordSample(
         level: VideoQualityLevel,
         roundTripTimeMs: Double,
@@ -60,7 +64,9 @@ nonisolated struct CallAnalyticsRecorder: Equatable, Sendable {
         mediaQuality = quality
         mediaJitterSum += CallStatValue.measured(jitterMs)
         mediaSampleCount += 1
-        if let reason = quality.qualityLimitationReason { limitationSamples[reason, default: 0] += 1 }
+        if let reason = quality.qualityLimitationReason, Self.limitationReasons.contains(reason) {
+            limitationSamples[reason, default: 0] += 1
+        }
     }
 
     mutating func recordFilterUsage(

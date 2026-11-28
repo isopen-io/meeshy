@@ -126,7 +126,9 @@ public data class CallStats(
          * - `outbound-rtp` sums [outboundPacketsSent] and [bandwidth] (`bytesSent`).
          * - the codec shown is the first `inbound-rtp` in [streamOrder] whose non-empty
          *   [RawEntry.codecId] resolves to a `codec` entry's `mimeType`
-         *   (`"audio/opus"` → `"opus"`, #20221); none resolves → `null`.
+         *   (`"audio/opus"` → `"opus"`, #20221); none resolves (muted peer, one-way stream) →
+         *   the SENT codec, the first `outbound-rtp` of the same order (#20280, web
+         *   `receivedCodecMime`); still none → `null`.
          *
          * An empty list yields the all-zero snapshot. Missing numeric fields default
          * to `0`, and an aberrant one (NaN, infinite, negative) reads as unmeasured
@@ -171,6 +173,14 @@ public data class CallStats(
         /** #20221 — rtp entries audio first (`kind != "video"`), then smallest `id`: never the report's order. */
         private fun streamOrder(entries: List<RawEntry>): List<RawEntry> =
             entries.sortedWith(compareBy<RawEntry> { it.kind == "video" }.thenBy { it.id })
+
+        /**
+         * #20221, #20280 — le `mimeType` de la première entrée [type] de [streamOrder] dont le `codecId`
+         * non vide se résout dans [mimes] ; `null` sinon (web `receivedCodecMime`).
+         */
+        private fun streamCodecMime(type: String, entries: List<RawEntry>, mimes: Map<String, String>): String? =
+            streamOrder(entries.filter { it.type == type && !it.codecId.isNullOrEmpty() })
+                .firstNotNullOfOrNull { mimes[it.codecId] }
 
         /** #20348, #20797 — une mesure n'est retenue que finie et `>= 0` ; un 0 est une mesure. */
         private fun Double.isValidMeasure(): Boolean = isFinite() && this >= 0.0
@@ -236,8 +246,8 @@ public data class CallStats(
                 }
             }
 
-            val resolvedCodec: String? = streamOrder(entries.filter { it.type == "inbound-rtp" && !it.codecId.isNullOrEmpty() })
-                .firstNotNullOfOrNull { codecMime[it.codecId] }
+            val resolvedCodec: String? = (streamCodecMime("inbound-rtp", entries, codecMime)
+                ?: streamCodecMime("outbound-rtp", entries, codecMime))
                 ?.let { mime -> mime.split("/").filter(String::isNotEmpty).lastOrNull() ?: mime }
 
             val jitterMs =

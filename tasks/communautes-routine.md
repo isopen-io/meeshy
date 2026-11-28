@@ -1067,3 +1067,13 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Gardes locales iOS : `check_house_rules`, `check_cohesion_budget`, `check_test_registration`, accent verts.
 - Revue adversariale : non lancée — lot client seul, aucune route, garde ni contrat serveur touché.
 - Prochain lot recommandé : #19813 reste une décision produit ; reprendre le backlog (#14227 appartenances lues par index, ou le doublon `isActive` + `deletedAt`).
+
+## 2026-11-28 — réveil 15:37 UTC
+
+- Début du run : #20807 (#20802) fusionnée dans `dev` (`5f6c608d0`) ; aucune PR de la routine ouverte ; #14227 déjà fermée. La seule PR vivante sur les appels (#20831) touche `CallStats`, pas les contrôles d'invitation.
+- Lot : #20821 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), iOS et Android.
+- iOS : `CallControlsNotice.inviteFailed(code:name:)` porte le nom de l'invité ; `CallControlsCopy.inviteRefusal` dit, code par code, la phrase du web (`call-control-text.ts`) : `NOT_A_CONTACT` et `ALREADY_IN_CALL` nomment l'invité, `MAX_PARTICIPANTS_REACHED`, `PERMISSION_DENIED`, `CALL_NOT_ACTIVE`, `RATE_LIMITED` ont leur phrase ; tout autre code garde « Impossible d’inviter cette personne ». Cinq clés `call.invite.*` en sept langues, reprises mot pour mot du catalogue web.
+- Android : `CallInviteNotice.NotContact(name)`, `AlreadyInCall(name)`, `CallFull`, `Denied`, `NotActive`, posés par `CallInviteBoard.refused` (le nom est lu sur l'invitation qui sonnait ; sans elle, un refus nommé retombe sur `Failed`). Chaînes adoptées du catalogue iOS (manifeste `calls.d/calls-invite-refusals-20821.json`, générateur `--check` vert).
+- Témoins : `CallControlsControllerTests` (+2, 2 mis à jour), `CallInviteBoardTest` (+2), `CallInviteControllerTest` (+1). iOS et Android ne compilent pas en conteneur (`jvm-check` : `build-artifacts.signal.org` refusé par le proxy) : preuve par la CI.
+- Gardes locales : `check_house_rules`, `check_cohesion_budget`, `check_test_registration`, accent, budget de fichiers Android, tests du générateur i18n verts.
+- Revue adversariale : non lancée — lot client seul, aucune route, garde ni contrat serveur touché.
