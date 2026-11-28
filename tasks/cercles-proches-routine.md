@@ -2459,3 +2459,10 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : `accountExitTeamReader.test.ts` 5/5, tous rouges sans le correctif (dont l'appel jugé avant la sortie et
   rangé après, qui partait chez le Sang) ; relais, relations, sortie de compte, Bring : 74 suites, 929/929 ; `tsc`
   passerelle 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : une `ReachabilityBusyError` sur un émetteur interrompait
+  tout le volet lecteur (désormais `settleEach`, une lecture sans verrou d'abord, notifications retirées avant la
+  boucle) ; le volet émetteur de l'injoignabilité ne se rattrapait PAS au tick en cas de suppression (il calcule
+  désormais son départ sous verrou). Suivi ouvert : #20866 (fenêtre de 500 comptes de `teamAccountIds`).
+- PR #20865 : `ci.yml` 46191594591 vert sur 50cc7b766 (23/23) ; `dev` 32a61c765 fusionnée ensuite (aucun fichier
+  commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev`.
+- Prochain lot : #20852 (écoute et batterie jugées hors verrou), puis #20834, #20866.
