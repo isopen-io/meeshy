@@ -40,6 +40,7 @@ import {
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { comptesAuMoins } from '../friendship';
 import { teamAccountIds } from '../relations/teamPeers';
+import { ACCOUNT_STATE_SELECT, isUsableAccount } from '../relations/usableAccount';
 import { BATTERY_AUDIENCE_LIMIT, batteryAccessAmong, batteryCandidatesOf, isServed, type BatteryDb, type BatteryReaderAccess } from './batteryAccess';
 import {
   clearBatteryRecord,
@@ -288,10 +289,13 @@ async function advance(deps: BatteryRelayDeps, emitterId: string, input: Battery
 
 const failed = (code: (typeof BATTERY_ERROR_CODES)[keyof typeof BATTERY_ERROR_CODES], error: string) => ({ success: false, error, code }) as const;
 
-/** La coupure globale ferme aussi la COLLECTE : rien n'est rangé de ce que l'émetteur ne partage plus. */
-async function sharingDisabled(deps: BatteryRelayDeps, emitterId: string): Promise<boolean> {
-  const row = await deps.prisma.user.findUnique({ where: { id: emitterId }, select: { batterySharingDisabledAt: true } });
-  return Boolean(row?.batterySharingDisabledAt);
+/**
+ * La COLLECTE est fermée quand l'émetteur ne partage plus (coupure globale) ou que son compte est
+ * inutilisable (#20833) : rien n'est rangé de ce qu'aucun lecteur ne pourrait recevoir.
+ */
+async function collectionClosed(deps: BatteryRelayDeps, emitterId: string): Promise<boolean> {
+  const row = await deps.prisma.user.findUnique({ where: { id: emitterId }, select: { batterySharingDisabledAt: true, ...ACCOUNT_STATE_SELECT } });
+  return !isUsableAccount(row) || Boolean(row.batterySharingDisabledAt);
 }
 
 /** `battery:report` et `POST /me/device/battery` : la MÊME charge, la MÊME porte. */
@@ -302,7 +306,7 @@ export async function reportBattery(
   const parsed = batteryReportSchema.safeParse(params.payload);
   if (!parsed.success) return failed(BATTERY_ERROR_CODES.INVALID, 'Relevé illisible');
   if (!(await deps.isTrackedDevice({ userId: params.emitterId, sessionId: params.sessionId }))) return { success: true, data: { tracked: false } };
-  if (await sharingDisabled(deps, params.emitterId)) return { success: true, data: { tracked: false } };
+  if (await collectionClosed(deps, params.emitterId)) return { success: true, data: { tracked: false } };
   const { deviceLabel, ...reading } = parsed.data;
   try {
     await advance(deps, params.emitterId, { kind: 'reading', ...reading, measuredAt: receivedAt(reading.measuredAt, deps.now()) }, deviceLabel);

@@ -30,7 +30,7 @@ import { inactivityCheckStep } from '@meeshy/shared/utils/inactivity-check';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { batteryCandidatesOf } from '../battery/batteryAccess';
 import { inactivityAllowedAmong, type InactivityDb } from './inactivityAccess';
-import { readInactivityDelay } from './inactivitySettings';
+import { readCollectedInactivityDelay, readInactivityDelay } from './inactivitySettings';
 import {
   clearInactivity,
   readInactivity,
@@ -164,7 +164,7 @@ export async function noteInactivityActivity(
   if (params.anyDevice !== true && !(await deps.isTrackedDevice(params))) return false;
   const at = iso(deps);
   const outcome = await withInactivityLock(deps.cache, params.userId, async () => {
-    if ((await readInactivityDelay(deps.prisma, params.userId)) === null) {
+    if ((await readCollectedInactivityDelay(deps.prisma, params.userId)) === null) {
       await dropWatch(deps, params.userId);
       return null;
     }
@@ -189,7 +189,7 @@ async function tickLocked(deps: InactivityRelayDeps, userId: string): Promise<Ti
     await watchInactivity(deps.cache, userId, false);
     return IDLE;
   }
-  const delayHours = await readInactivityDelay(deps.prisma, userId);
+  const delayHours = await readCollectedInactivityDelay(deps.prisma, userId);
   if (delayHours === null) {
     await dropWatch(deps, userId);
     return IDLE;
