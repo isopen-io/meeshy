@@ -1,8 +1,6 @@
-# Deux défauts de la même forme ont des réparations OPPOSÉES, et ce qui les sépare est ce que le reste du système sait LIRE
+## Deux défauts de la même forme ont des réparations OPPOSÉES, et ce qui les sépare est ce que le reste du système sait LIRE (#20817, jumelle #16687)
 
-**Date** : 2026-11-28 · **Lot** : #20817 · **Jumelle** : #16687
-
-## Le fait
+### Le fait
 
 Deux défauts énoncés dans les mêmes mots — « une room n'a pas pu être
 rejointe, et la socket est inscrite quand même » — ont reçu deux réparations
@@ -21,7 +19,7 @@ Transposer cette phrase à la room personnelle était le piège, et il est
 confortable : même fichier, même fonction, même symptôme, raison déjà écrite par
 quelqu'un qui avait réfléchi.
 
-## Ce qui les sépare
+### Ce qui les sépare
 
 **Pas la gravité, pas la population, pas la fréquence.** Ce que le RESTE du
 système sait lire :
@@ -47,7 +45,7 @@ sur le coût, pas sur une propriété de `except()`.
 > impossible » ne remesurera pas ; celui qui lit « ça coûte 24 sites » peut
 > décider que le prix a changé.
 
-## La question à poser
+### La question à poser
 
 Devant un défaut dont la jumelle est déjà réparée, ne pas demander *« qu'a fait
 la jumelle ? »* mais :
@@ -61,7 +59,7 @@ mécanisme est branché chez vous. C'est la leçon « qui AFFICHE ce que le
 résolveur élit ? » (cycle 122) déplacée d'un contenu servi vers une garde : un
 correctif dont la valeur n'atteint aucun lecteur n'a corrigé personne.
 
-## Le corollaire de coût
+### Le corollaire de coût
 
 Choisir le refus a obligé à mesurer ce que le refus coûte, et la mesure a rendu
 une dette que personne ne cherchait : **la loi « une coupure décidée par le
