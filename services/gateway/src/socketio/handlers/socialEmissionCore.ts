@@ -526,13 +526,19 @@ export class SocialEmissionCore {
     if (postRoom === undefined || postRoom.separated === null) return;
     const spectateurs = await separatedCompanionSpectators({
       io: this.io,
-      postRoom: ROOMS.post(postRoom.id),
+      /* L'ID, pas la room : le module compose son adresse lui-même, APRÈS son
+         court-circuit (#20814 B2 et N5 — composer ici démentait « les entrées
+         sont celles que l'appelant tient déjà », et laissait l'entrée du
+         cliquet tenue par un doc-comment). */
+      postId: postRoom.id,
       separatedFromCompanion: apart,
-      /* Les deux soustractions « déjà servi », passées SANS composition : les
-         ensembles se construisent après le court-circuit du module, et un
-         tableau composé ici les paierait avant lui. L'audience sort parce que
-         la boucle ci-dessus l'a servie ; l'AUTEUR, parce que son écho part
-         TOUJOURS sur sa feed room (exemption de #20430). */
+      /* Passées SANS composition : les ensembles se construisent après le
+         court-circuit du module. **`audience` ne dit plus « déjà servi »**,
+         mais « dans l'audience » : savoir si la boucle de #20711 a VRAIMENT
+         atteint une socket exige de lire SA feed room, et le module seul la
+         voit (#20814 B1 — `feed:unsubscribe` rend la prémisse d'avant fausse).
+         L'AUTEUR reste nommé à part : son écho part TOUJOURS sur sa feed room,
+         exemption écrite de #20430, et non parce qu'une boucle l'a servi. */
       audience: recipients,
       authorId,
       /* L'axe de l'AUTEUR (#20430) ferme ces rooms : leur servir une charge
