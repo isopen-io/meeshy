@@ -165,19 +165,19 @@ describe('quand la personne supprime son compte (#20832)', () => {
     await finir({ forget: true });
   };
 
-  it('le Sang et le Proche alertés voient la chute s\'effacer', async () => {
+  it('le Sang alerté voit la chute s\'effacer', async () => {
     const m = monde();
     await m.rapporter();
     await partir(m);
     expect(m.vers(SANG).at(-1)?.data).toEqual({ userId: PERSONNE, reason: 'withdrawn' });
-    expect(m.vers(PROCHE).at(-1)?.data).toEqual({ userId: PERSONNE, reason: 'withdrawn' });
     expect(await fallSnapshotFor(m.deps, SANG)).toEqual({ items: [] });
   });
 
-  it('un Sang qui avait refusé l\'alerte ne reçoit rien', async () => {
+  it('un Sang qui avait refusé l\'alerte et un Proche ne reçoivent rien', async () => {
     const m = monde();
     await m.rapporter();
     await partir(m);
     expect(m.vers(SANG_REFUSE)).toEqual([]);
+    expect(m.vers(PROCHE)).toEqual([]);
   });
 });

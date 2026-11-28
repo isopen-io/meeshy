@@ -1,7 +1,10 @@
 /**
  * QUAND UN COMPTE DEVIENT INUTILISABLE (#20805) — désactivation ou suppression par l'équipe,
  * suppression immédiate, fin de grâce —, son écoute et sa batterie s'effacent tout de suite chez
- * ceux qui les voyaient, au lieu d'y rester jusqu'à leur expiration.
+ * ceux qui les voyaient, au lieu d'y rester jusqu'à leur expiration. Son injoignabilité, son
+ * inactivité, son appel en cours et sa chute aussi (#20832) : chacun garde le registre de ses
+ * lecteurs servis, relu par `reconcile*OfAccount`, et l'effacement part AVANT la purge des liens,
+ * qui fermerait toute réconciliation ultérieure.
  *
  * Après l'écriture, `pairAccessAmong` refuse tout lecteur d'un compte inutilisable (#20679) :
  * l'audience recalculée est vide. D'où deux temps :
@@ -19,12 +22,20 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { captureNowPlayingAudience, clearNowPlayingFor, hasNowPlaying, type NowPlayingRelayDeps } from '../nowPlaying/nowPlayingRelay';
 import { nowPlayingRelayDepsOf } from '../nowPlaying/nowPlayingDeps';
 import { forgetBatteryOf, reconcileBatteryOfAccount, type BatteryRelayDeps } from '../battery/batteryRelay';
-import { batteryRelayDepsOf } from '../battery/batteryDeps';
+import { deviceStateRelaysOf } from '../battery/batteryDeps';
+import { forgetPhoneReachabilityOf, reconcilePhoneReachabilityOfAccount, type PhoneReachabilityRelayDeps } from '../phoneReachability/phoneReachabilityRelay';
+import { reconcileInactivityOfAccount, type InactivityRelayDeps } from '../inactivityCheck/inactivityRelay';
+import { reconcilePhoneCallOfAccount, type PhoneCallRelayDeps } from '../phoneCall/phoneCallRelay';
+import { reconcileFallOfAccount, type FallRelayDeps } from '../fallDetection/fallRelay';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 
 export type AccountExitDeps = {
   readonly nowPlaying: NowPlayingRelayDeps;
   readonly battery: BatteryRelayDeps;
+  readonly phoneReachability: PhoneReachabilityRelayDeps;
+  readonly inactivity: InactivityRelayDeps;
+  readonly phoneCall: PhoneCallRelayDeps;
+  readonly fall: FallRelayDeps;
   readonly report: (error: unknown) => void;
 };
 
@@ -51,7 +62,13 @@ export async function prepareAccountExit(deps: AccountExitDeps, userId: string):
   return async ({ forget }) => {
     await attempt(deps, () => clearNowPlayingFor(deps.nowPlaying, userId, { readerIds, hadListening }));
     await attempt(deps, () => reconcileBatteryOfAccount(deps.battery, userId));
-    if (forget) await attempt(deps, () => forgetBatteryOf(deps.battery, userId));
+    await attempt(deps, () => reconcilePhoneReachabilityOfAccount(deps.phoneReachability, userId));
+    await attempt(deps, () => reconcileInactivityOfAccount(deps.inactivity, userId));
+    await attempt(deps, () => reconcilePhoneCallOfAccount(deps.phoneCall, userId));
+    await attempt(deps, () => reconcileFallOfAccount(deps.fall, userId));
+    if (!forget) return;
+    await attempt(deps, () => forgetBatteryOf(deps.battery, userId));
+    await attempt(deps, () => forgetPhoneReachabilityOf(deps.phoneReachability, userId));
   };
 }
 
@@ -74,9 +91,14 @@ export async function withAccountExit<T>(
 }
 
 export function accountExitDepsOf(params: { readonly prisma: PrismaClient; readonly io: ServerEmitIO | undefined; readonly report: (error: unknown) => void }): AccountExitDeps {
+  const relays = deviceStateRelaysOf({ prisma: params.prisma, io: params.io });
   return {
     nowPlaying: nowPlayingRelayDepsOf({ prisma: params.prisma, io: params.io }),
-    battery: batteryRelayDepsOf({ prisma: params.prisma, io: params.io }),
+    battery: relays.battery,
+    phoneReachability: relays.phoneReachability,
+    inactivity: relays.inactivity,
+    phoneCall: relays.phoneCall,
+    fall: relays.fall,
     report: params.report,
   };
 }

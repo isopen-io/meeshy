@@ -225,19 +225,19 @@ describe('quand la personne supprime son compte (#20832)', () => {
     await finir({ forget: true });
   };
 
-  it('le Sang et le Proche qui voyaient l\'appel le voient s\'effacer, et l\'état n\'est plus servi', async () => {
+  it('le Sang qui voyait l\'appel le voit s\'effacer, et l\'état n\'est plus servi', async () => {
     const m = monde();
     await m.rapporter(true);
     await partir(m);
     expect(m.vers(SANG).at(-1)?.event).toBe(SERVER_EVENTS.PHONE_CALL_ENDED);
-    expect(m.vers(PROCHE).at(-1)?.event).toBe(SERVER_EVENTS.PHONE_CALL_ENDED);
     expect((await phoneCallSnapshotFor(m.deps, SANG)).items).toEqual([]);
   });
 
-  it('un Sang qui ne voyait rien ne reçoit rien, pas même une fin', async () => {
+  it('un Sang qui l\'avait refusé et un Proche, qui ne le voyaient pas, ne reçoivent rien, pas même une fin', async () => {
     const m = monde();
     await m.rapporter(true);
     await partir(m);
     expect(m.vers(SANG_REFUSE)).toEqual([]);
+    expect(m.vers(PROCHE)).toEqual([]);
   });
 });
