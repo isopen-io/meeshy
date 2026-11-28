@@ -7,6 +7,7 @@ import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { isServerAtRestMode } from '../services/messaging/serverAtRest';
 import { serializeMessageAttachmentsForSocket } from './serializeAttachmentForSocket';
 import { buildMessageEditedCore } from './messageEditedPayload';
+import { editedAudienceRooms } from './editedAudienceRooms';
 import { emitEditedToReaders, messageReadership, blockedReaderKeys } from './editedAudience';
 import { safeBroadcast } from './serverEmit';
 import { offlineSignedEdit, queueSigningFields } from './editedOfflineSigning';
@@ -109,9 +110,19 @@ export async function deliverCallSummaryEdit(params: {
   // émission et un enfilage dans la MÊME unité et cherche l'enrobage sur
   // place. Une garde qui ne vit que chez le callee est juste et invisible —
   // et un site invisible au cliquet retombe en silence au prochain lot.
+  // #20824 — l'audience VIVANTE, comme les deux autres transports d'édition :
+  // la room de conversation seule perd le lecteur revenu sur sa liste. Règle
+  // et paresse partagées (`editedAudienceRooms`).
+  const audienceRooms = await editedAudienceRooms({
+    prisma,
+    conversationId,
+    perReaderPlan: plan,
+    onError: (error) => logger.warn('call summary edit: live audience failed — room only', { conversationId, error }),
+  });
   safeBroadcast('message:edited (call summary)', () => emitEditedToReaders({
     io,
     conversationId,
+    audienceRooms,
     payload: payload as never,
     plan,
     sealed: NO_SEALED,

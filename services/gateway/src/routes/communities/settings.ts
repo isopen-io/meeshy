@@ -18,7 +18,7 @@ import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { identityImagesAreCallers, IDENTITY_IMAGE_NOT_OWNED } from '../../services/attachments/identityImageOwnership';
 import { COMMUNITY_ACTIVE_COUNTS, flattenCommunityCounts } from './serialization';
 import { admitSalonOccupantsUnderBudget, closeSalonsAfterSwitch, isBecomingPrivate } from '../../services/conversations/communitySalonAdoption';
-import { spendCommunityEntrants } from '../../services/conversations/communitySalonAdmissionBudget';
+import { spendCommunityEntrantsSparingSaturated } from '../../services/conversations/communitySalonAdmissionBudget';
 import { refuseCommunityAddition } from '../../utils/community-addition-budget';
 import { scheduleCommunityUpdatedBroadcastFrom } from '../../services/community-updated-broadcast';
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
@@ -159,7 +159,8 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
       // bascule ; ceux qui ne peuvent pas entrer en sortent APRÈS.
       const closesSalons = isBecomingPrivate({ before: community.isPrivate, requested: validatedData.isPrivate });
       // #20694 — les faire entrer, c'est les ajouter sans leur accord : le créateur paie le budget de #19812.
-      const spend = (entrants: readonly string[]) => spendCommunityEntrants(fastify, userId, entrants);
+      // #20705 — une cible au quota plein n'entre pas (et sort des salons) ; elle ne bloque plus la bascule.
+      const spend = (entrants: readonly string[]) => spendCommunityEntrantsSparingSaturated(fastify, userId, entrants);
       const occupants = closesSalons
         ? await admitSalonOccupantsUnderBudget(
             fastify.prisma,

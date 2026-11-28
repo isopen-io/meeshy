@@ -24,6 +24,7 @@ import { phoneReachabilityReaderChannel, phoneReachabilityStep, type PhoneReacha
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { batteryCandidatesOf } from '../battery/batteryAccess';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
+import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { phoneReachabilityAllowedAmong, type PhoneReachabilityDb } from './phoneReachabilityAccess';
 import {
   clearReachability,
@@ -152,10 +153,15 @@ const record = (previous: StoredReachability | null, state: Omit<StoredReachabil
   servedTo: servedTo ?? previous?.servedTo ?? [],
 });
 
-/** La coupure globale ferme aussi la COLLECTE : rien n'est rangé de ce que l'émetteur ne partage plus. */
+/**
+ * La COLLECTE est fermée par la coupure globale, ou quand le compte est inutilisable (#20833) : rien
+ * n'est rangé de ce qu'aucun lecteur ne pourrait recevoir.
+ */
 async function sharingDisabled(deps: PhoneReachabilityRelayDeps, emitterId: string): Promise<boolean> {
-  const row = (await deps.prisma.user.findUnique({ where: { id: emitterId }, select: { unreachableSharingDisabledAt: true } })) as { readonly unreachableSharingDisabledAt?: Date | null } | null;
-  return Boolean(row?.unreachableSharingDisabledAt);
+  const row = (await deps.prisma.user.findUnique({ where: { id: emitterId }, select: { unreachableSharingDisabledAt: true, ...ACCOUNT_STATE_SELECT } })) as
+    | (AccountState & { readonly unreachableSharingDisabledAt?: Date | null })
+    | null;
+  return !isUsableAccount(row) || Boolean(row.unreachableSharingDisabledAt);
 }
 
 async function stepAlive(deps: PhoneReachabilityRelayDeps, userId: string, input: Extract<PhoneReachabilityInput, { kind: 'alive' }>): Promise<void> {

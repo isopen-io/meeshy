@@ -15,6 +15,7 @@ import {
   type InactivityCheckSettings,
   type InactivityDelayHours,
 } from '@meeshy/shared/types/inactivity-check';
+import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { inactivityAllowedAmong, type InactivityDb } from './inactivityAccess';
 
 export type InactivitySettingsDb = InactivityDb & Pick<PrismaClient, 'user' | 'relationFeatureSetting'>;
@@ -32,6 +33,18 @@ export const inactivityDelayOf = (row: SettingsRow): InactivityDelayHours | null
 export async function readInactivityDelay(prisma: Pick<PrismaClient, 'user'>, userId: string): Promise<InactivityDelayHours | null> {
   const row = (await prisma.user.findUnique({ where: { id: userId }, select: { inactivityCheckDisabledAt: true, inactivityCheckDelayHours: true } })) as SettingsRow;
   return inactivityDelayOf(row);
+}
+
+/**
+ * Le délai sous lequel la COLLECTE range une activité : celui en vigueur, ou `null` aussi quand le
+ * compte est inutilisable (#20833) — une socket encore ouverte après la sortie ne recrée rien.
+ */
+export async function readCollectedInactivityDelay(prisma: Pick<PrismaClient, 'user'>, userId: string): Promise<InactivityDelayHours | null> {
+  const row = (await prisma.user.findUnique({
+    where: { id: userId },
+    select: { inactivityCheckDisabledAt: true, inactivityCheckDelayHours: true, ...ACCOUNT_STATE_SELECT },
+  })) as (SettingsRow & AccountState) | null;
+  return isUsableAccount(row) ? inactivityDelayOf(row) : null;
 }
 
 export async function readInactivitySettings(prisma: Pick<PrismaClient, 'user'>, userId: string): Promise<InactivityCheckSettings> {
