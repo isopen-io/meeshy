@@ -2,6 +2,8 @@ import type { MeeshySocket as Socket } from '../typed-socket';
 import { joinE2EEDeviceRoom } from '../../services/e2ee/device-room';
 import { joinUserConversations, joinConversationRoomsWithRetry } from './join-user-conversations';
 import { admitPersonalRooms } from './join-personal-rooms';
+// #20826 — une socket porte UNE identité : loi, arbitrage et ordre d'appel dans le module.
+import { admitSocketIdentity } from './socket-identity-binding';
 import { PrismaClient, CallEndReason } from '@meeshy/shared/prisma/client';
 import { StatusService } from '../../services/StatusService';
 import { MaintenanceService } from '../../services/MaintenanceService';
@@ -268,6 +270,8 @@ export class AuthHandler {
 
     const decoded = jwt.verify(token, jwtSecret) as Pick<SessionBoundTokenPayload, 'userId' | 'exp' | 'sid'>;
     const userId = decoded.userId;
+
+    if (!admitSocketIdentity(socket, this.socketToUser, userId)) return;
 
     if (refuseSocketBelowAppVersionFloor(socket)) return;
 
@@ -574,11 +578,14 @@ export class AuthHandler {
       return;
     }
 
+    if (!admitSocketIdentity(socket, this.socketToUser, participant.id)) return;
+
     // #10437 — la garde commune du lien échu, AVANT toute room : c'est cette
     // porte (et non `_joinUserConversations`) qui joint la room d'un invité, à
     // la connexion comme à chaque reconnexion. Un lien illisible lève, et
     // `handleTokenAuthentication` coupe le socket SANS code (fail-closed).
     // #10470 — et la révocation DIFFÉRÉE d'un gros lien fermé.
+
     const linkGate = await loadGuestShareLinkGate(this.prisma, participant);
     const linkExpiresAt = linkGate.expiresAt;
     const end = guestAccessEnd({

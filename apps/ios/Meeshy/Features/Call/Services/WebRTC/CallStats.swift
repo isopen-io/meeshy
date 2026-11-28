@@ -257,6 +257,13 @@ extension CallStats {
         entries.sorted { ($0.kind == "video") != ($1.kind == "video") ? $1.kind == "video" : $0.id < $1.id }
     }
 
+    /// #20221, #20280 — the `mimeType` of the first `type` entry of `streamOrder`
+    /// whose non-empty `codecId` resolves in `mimes`; `nil` otherwise (web `receivedCodecMime`).
+    private static func streamCodecMime(_ type: String, in entries: [RawEntry], mimes: [String: String]) -> String? {
+        streamOrder(entries.filter { $0.type == type && !($0.codecId ?? "").isEmpty })
+            .lazy.compactMap { $0.codecId.flatMap { mimes[$0] } }.first
+    }
+
     /// #20348, #20797 — a measure is kept only when finite and `>= 0`; a 0 is a measure.
     private static func isValidMeasure(_ value: Double) -> Bool {
         value.isFinite && value >= 0
@@ -282,7 +289,9 @@ extension CallStats {
     /// Pure reducer (§5.7 fix for bug j). Resolves the real codec name via
     /// `codecId → codec.mimeType` (the legacy code stored the stats-graph
     /// reference id, e.g. `"COT01_111"`, instead of `"opus"`/`"H264"`) on the
-    /// first `inbound-rtp` of `streamOrder` whose codec resolves (#20221), and keeps
+    /// first `inbound-rtp` of `streamOrder` whose codec resolves (#20221) — none
+    /// resolving (muted peer, one-way stream), on the first `outbound-rtp` of the
+    /// same order, the SENT codec (#20280, web `receivedCodecMime`) — and keeps
     /// inbound audio/video separate. RTT and available outgoing bitrate come
     /// from the SELECTED pair (#20098). RTT alone falls back, with no elected
     /// pair or an elected pair lacking it or carrying an aberrant value (NaN,
@@ -340,8 +349,8 @@ extension CallStats {
             }
         }
 
-        let resolvedCodec: String? = streamOrder(entries.filter { $0.type == "inbound-rtp" && !($0.codecId ?? "").isEmpty })
-            .lazy.compactMap { $0.codecId.flatMap { codecMime[$0] } }.first
+        let resolvedCodec: String? = (streamCodecMime("inbound-rtp", in: entries, mimes: codecMime)
+            ?? streamCodecMime("outbound-rtp", in: entries, mimes: codecMime))
             .map { mime in mime.split(separator: "/").last.map(String.init) ?? mime }
 
         let elected = selectedCandidatePair(in: entries)
