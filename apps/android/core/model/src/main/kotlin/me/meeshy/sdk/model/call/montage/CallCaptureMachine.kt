@@ -20,7 +20,10 @@ public sealed interface CallCaptureStatus {
         }
 }
 
-/** Ce que l'écran lit de la capture : l'issue, le compteur de flashs, et l'instant où le film a démarré (`null` hors film). */
+/**
+ * Ce que l'écran lit de la capture : l'issue, le compteur de flashs, et l'instant où le film a démarré (`null` hors
+ * film). Cet instant est lu sur une horloge MONOTONE : il n'est ni persisté ni envoyé, il n'ancre que le chrono.
+ */
 public data class CallCaptureState(
     val status: CallCaptureStatus = CallCaptureStatus.Idle,
     val flashCount: Int = 0,
@@ -52,6 +55,10 @@ public object CallCaptureMachine {
         if (!state.isRecording) return null
         return state.copy(status = CallCaptureStatus.Working, recordingStartedAtMillis = null)
     }
+
+    /** La durée du film, lue sur la même horloge que l'ancre, jamais négative ; `null` hors film. */
+    public fun recordingElapsedMillis(state: CallCaptureState, nowMillis: Long): Long? =
+        state.recordingStartedAtMillis?.let { (nowMillis - it).coerceAtLeast(0L) }
 
     public fun finished(state: CallCaptureState, outcome: CallCaptureStatus): CallCaptureState = state.copy(status = outcome)
 
