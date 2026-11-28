@@ -18,7 +18,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { batteryReaderInConversation } from '@meeshy/shared/utils/battery-episode';
 import { phoneCallStep, servedPhoneCall } from '@meeshy/shared/utils/phone-call';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { batteryCandidatesOf } from '../battery/batteryAccess';
+import { batteryCandidatesOf, formerEmittersOf, settleEach } from '../battery/batteryAccess';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { phoneCallAllowedAmong, type PhoneCallDb } from './phoneCallAccess';
@@ -208,18 +208,30 @@ async function dropReaders(deps: PhoneCallRelayDeps, emitterId: string, readerId
   });
 }
 
+/**
+ * Les lecteurs rangés hors de l'audience, retirés SOUS le verrou de l'émetteur : le rapport juge son
+ * audience sous ce même verrou, donc un rapport en vol pendant une sortie de compte range AVANT ce
+ * retrait (qui le solde) ou APRÈS (et voit le compte parti) — jamais derrière une lecture périmée (#20840).
+ */
+async function dropOutsideAudience(deps: PhoneCallRelayDeps, emitterId: string): Promise<readonly string[]> {
+  return withPhoneCallLock(deps.cache, emitterId, async () => {
+    const stored = await readPhoneCall(deps.cache, emitterId);
+    if (!stored || stored.servedTo.length === 0) return [];
+    const audience = await audienceOf(deps, emitterId);
+    const removed = stored.servedTo.filter((id) => !audience.has(id));
+    if (removed.length > 0) await storePhoneCall(deps.cache, emitterId, { ...stored, servedTo: stored.servedTo.filter((id) => audience.has(id)) });
+    return removed;
+  });
+}
+
 /** Un compte a perdu des accès HORS des routes de lien (rôle retiré, compte désactivé), dans les deux rôles. */
 export async function reconcilePhoneCallOfAccount(deps: PhoneCallRelayDeps, userId: string): Promise<void> {
-  const own = await readPhoneCall(deps.cache, userId);
-  if (own && own.servedTo.length > 0) {
-    const audience = await audienceOf(deps, userId);
-    const departed = await dropReaders(deps, userId, own.servedTo.filter((id) => !audience.has(id)));
-    departed.forEach((readerId) => emitEnded(deps, readerId, userId));
-  }
-  const emitters = await batteryCandidatesOf(deps.prisma, userId);
+  (await dropOutsideAudience(deps, userId)).forEach((readerId) => emitEnded(deps, readerId, userId));
+  const emitters = await formerEmittersOf(deps.prisma, userId);
   if (emitters.length === 0) return;
   const allowed = await phoneCallAllowedAmong(deps.prisma, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: new Date(deps.now()) });
-  for (const emitterId of emitters.filter((id) => !allowed.has(id))) {
+  await settleEach(emitters.filter((id) => !allowed.has(id)), async (emitterId) => {
+    if (!(await readPhoneCall(deps.cache, emitterId))?.servedTo.includes(userId)) return;
     if ((await dropReaders(deps, emitterId, [userId])).length > 0) emitEnded(deps, userId, emitterId);
-  }
+  });
 }

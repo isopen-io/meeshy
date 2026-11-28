@@ -182,6 +182,9 @@ public data class CallStats(
             streamOrder(entries.filter { it.type == type && !it.codecId.isNullOrEmpty() })
                 .firstNotNullOfOrNull { mimes[it.codecId] }
 
+        /** #20829 — le nom de codec d'un `mimeType` : le segment qui suit le premier `/`, sinon `null` (web `subtype`, iOS `codecName(fromMime:)`). */
+        internal fun codecName(mime: String): String? = mime.substringAfter('/', "").substringBefore('/').ifEmpty { null }
+
         /** #20348, #20797 — une mesure n'est retenue que finie et `>= 0` ; un 0 est une mesure. */
         private fun Double.isValidMeasure(): Boolean = isFinite() && this >= 0.0
 
@@ -248,7 +251,7 @@ public data class CallStats(
 
             val resolvedCodec: String? = (streamCodecMime("inbound-rtp", entries, codecMime)
                 ?: streamCodecMime("outbound-rtp", entries, codecMime))
-                ?.let { mime -> mime.split("/").filter(String::isNotEmpty).lastOrNull() ?: mime }
+                ?.let(::codecName)
 
             val jitterMs =
                 if (audioJitterCount > 0) CallStatValue.measured((audioJitterSum / audioJitterCount) * 1000) else 0.0

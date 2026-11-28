@@ -93,6 +93,15 @@ class CallAnalyticsMediaTest {
     }
 
     @Test
+    fun `none seul et other seul deviennent chacun la cause dominante (#20830)`() {
+        fun alone(name: String) = fieldsOf(
+            CallAnalytics(startedAtMs = 0).plusSample(sample(CallMediaQuality(qualityLimitationReason = name))),
+        )["qualityLimitationReason"]
+        assertThat(alone("none")).isEqualTo("none")
+        assertThat(alone("other")).isEqualTo("other")
+    }
+
+    @Test
     fun `sans compte emis positif, le tampon de gigue ne part pas`() {
         val fields = fieldsOf(CallAnalytics(startedAtMs = 0).plusSample(sample(full.copy(jitterBufferEmittedCount = null))))
         assertThat(fields.keys).doesNotContain("jitterBufferDelay")
