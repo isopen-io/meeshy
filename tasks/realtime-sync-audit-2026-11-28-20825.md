@@ -220,3 +220,22 @@ mouvement que `readUnreadCount` au #9630, et pour la même raison.
   `ReceiptWriteResult.unreadCount` est déclaré `Int = 0` côté Android, donc
   omettre la clé y décode en zéro. Dire l'ignorance sur le fil REST demande un
   troisième état côté clients, donc une mesure de parc (#9223).
+- **#20873** — et le verdict de ce lot dit « j'ai compté » alors qu'une des DEUX
+  lectures qui composent le compte n'a pas conclu. `loadPersonalHistoryHidingByUser`
+  fail-open vers une carte VIDE — « ce lecteur ne masque rien » — **et son appel
+  est DANS le `try`** dont ce lot vient de rendre le `catch` honnête : la panne
+  est avalée avant d'atteindre le seul site qui sait dire
+  `UNREAD_COUNT_UNAVAILABLE`, donc `isUnreadCountKnown()` répond `true` sur un
+  compte sur-estimé de tout ce que le lecteur a retiré de sa vue.
+
+  > **Donner une voix à l'ignorance d'un site ne la donne pas à celle des sites
+  > dont son résultat DÉPEND.** C'est la forme du cycle 124 appliquée à un
+  > verdict : le champ DÉCLARE qu'il a mesuré, et une des lectures qu'il résume
+  > n'a rien prouvé. Le dépôt possède déjà la porte — `UnreadableHidingPosture`
+  > (`messaging/messageReadAccess.ts:182`), dont `'refuse'` LÈVE, et dont cinq
+  > sites de production se servent — et le comptage de non-lu ne passe pas par
+  > elle du tout.
+
+  Trouvé en lançant l'audit de la MÊME question sur le reste de la passerelle,
+  pendant que ce lot attendait sa CI : la famille à balayer n'était pas « les
+  autres fail-open », c'était « les fail-open qui alimentent un verdict ».
