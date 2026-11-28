@@ -143,6 +143,107 @@ identifiées comme le coût de toucher à l'inscription. Le faire sous la pressi
 d'un budget, dans le même commit qu'une garde d'identité, est la façon de les
 reproduire. **C'est une issue : #20842.**
 
+## L'audit adversarial a trouvé que le lot ne fermait PAS son propre défaut
+
+Et c'est le fait le plus important de ce journal. **Le premier jet de la loi
+était un `check-then-act`** : elle lisait `socketToUser`, une carte que seule
+la FIN de la porte écrit (`_registerUser`, après quatre à sept `await`). Deux
+authentifications CONCURRENTES sur la même socket passaient donc toutes les
+deux la garde — `bound === undefined` pour les deux — joignaient toutes les
+deux leurs rooms, et inscrivaient toutes les deux.
+
+**La fenêtre n'avait pas à être cherchée** : `MeeshySocketIOManager` appelle
+`handleTokenAuthentication(socket)` **sans `await`**, puis enregistre
+l'écouteur `authenticate` synchroniquement juste après. Vérifié sur place.
+
+> **Un lot qui AFFIRME une propriété que son code ne tient pas est pire qu'un
+> lot absent** : « une socket porte UNE identité » était écrit dans le module,
+> dans le journal et dans l'en-tête des témoins, et la propriété était fausse
+> sous entrelacement. C'est la famille du cycle 124 — *un champ qui DÉCLARE une
+> restriction ne la fait pas respecter* — appliquée à une LOI, par son auteur.
+
+**Reproduit par un témoin avant de corriger** (`REFUSE une seconde porte
+CONCURRENTE`) : deux entrées dans `connectedUsers` pour une socket. La liaison
+est désormais RÉCLAMÉE à la décision, sur `socket.data`, sans aucun `await`
+entre la lecture et l'écriture — et `socket.data` meurt avec la socket, donc
+aucune carte à nettoyer et aucune liaison fantôme.
+
+### Le témoin de course a été VERT avant d'être juste, et pour une raison de harnais
+
+Son premier jet posait `jwt.verify` par `mockReturnValue` juste avant chaque
+appel. Or `handleManualAuthentication` attend le limiteur de débit **avant**
+d'atteindre `jwt.verify` : la porte suspendue là décodait avec la valeur que la
+porte SUIVANTE venait de poser, et s'authentifiait **sous l'identité de
+l'autre**. Résultat mesuré : deux `authenticated` pour une seule identité, et
+un témoin de concurrence vert qui n'exerçait rien.
+
+> **Un double qui porte UNE valeur introduit une dépendance à l'ordre que le
+> témoin de concurrence ne peut pas voir.** Les doubles DISPATCHENT désormais
+> par appel — le jeton porte son identité, la lecture de compte sert la ligne
+> qu'on lui demande — et l'ordre d'exécution ne décide plus du verdict. C'est la
+> seconde fois dans ce lot qu'un état partagé de harnais produit un faux
+> verdict (voir le seau de débit ci-dessus) : les deux sont la même famille.
+
+## Les trois mutations qui rendaient le balayage VERT, et ce qu'elles ont changé
+
+L'audit a cassé le balayage de source de TROIS façons, toutes mesurées :
+
+| mutation | verdict d'avant | cause |
+|---|---|---|
+| la loi mise en COMMENTAIRE | **3/3 verts** | recherche par sous-chaîne, commentaires inclus — la leçon de #20808 rejouée |
+| une TROISIÈME porte sans loi | **vert** | les corps étaient tranchés jusqu'à la déclaration suivante, sinon l'EOF : le « corps » de la porte invitée contenait tout le reste de la classe, et la loi d'une AUTRE méthode la créditait |
+| cette porte joignant par `admitDeviceRooms(` | **vert** | `JOIN_VERBS` était une liste tenue à la MAIN, donc en retard par construction — et un verbe hors liste rendait le témoin d'ORDRE vide pour TOUTES les portes |
+
+Réparé en changeant la PROPRIÉTÉ mesurée, pas en allongeant les listes :
+
+- la source est **dépouillée** (`blankOutNonCode`, réutilisé du balayage voisin) ;
+- les corps sont découpés à l'accolade **appariée**, et un témoin l'atteste ;
+- les sites sont **ceux qui appellent `_registerUser`** — « qui inscrit une
+  identité ? », la propriété qui compte — et non ceux qui portent un nom
+  convenu : les deux coïncidaient par accident, et un futur `_registerUser`
+  appelé d'ailleurs échappait au cliquet tout en étant exactement le défaut ;
+- la jonction se reconnaît à un **MOTIF** (`socket.join`, ou un verbe
+  `join…`/`admit…`), pas à un lexique ;
+- un cinquième témoin interdit au témoin d'ordre de devenir **VIDE** en
+  silence.
+
+Les trois mutations de l'audit rendent désormais rouge, rejouées une à une.
+
+## Pourquoi il n'y a PAS de second verrou dans `_registerUser`
+
+L'en-tête des témoins en annonçait un. **Il n'existait pas** — l'audit l'a
+mesuré, et c'est la faille documentaire la plus coûteuse d'un lot : une phrase
+qui annonce une défense absente est pire que le silence, et c'est elle qui a
+rendu la course invisible, puisqu'un second verrou synchrone l'aurait fermée.
+
+Il n'a pas été ajouté, et la raison est écrite sur place : la réclamation étant
+synchrone, un tel verrou est **inatteignable par l'API publique**, donc
+intestable sans élargir l'API de production pour un témoin — ce que le dépôt a
+déjà tranché en sens inverse (#20440). La défense d'un chemin FUTUR est portée
+par le balayage, et c'est mesuré : sous la mutation « troisième porte sans
+loi », il rougit **même avec** un verrou posé dans `_registerUser`.
+
+## Les trois corrections mineures de l'audit, toutes appliquées
+
+- **Un identifiant de compte sortait en CLAIR dans le journal.** Le champ
+  s'appelait `bound`, qui n'est pas dans `PII_FIELDS` : il échappait au
+  rédacteur, à côté de voisins immédiats du même fichier qui, eux, sont hachés.
+  Renommé `userId`.
+- **Le refus journalisait en `error`.** C'est un refus ATTENDU d'un client
+  fabriqué, et le seau d'authentification en autorise dix par minute : passé en
+  `warn`.
+- **`SOCKET_IDENTITY_BOUND` n'était documenté que côté serveur.** Il l'est
+  désormais dans `ErrorEventData` (`packages/shared`), le fichier que les trois
+  clients lisent, comme `ACCOUNT_DELETED` et `UPGRADE_REQUIRED`.
+
+Et une affirmation corrigée plutôt que défendue : **« le refus ne déconnecte
+pas » ne valait que du REBIND.** Une créance invalide présentée sur une socket
+déjà liée tombe sur les refus existants de sa porte, qui coupent — un
+`sessionToken` inconnu, un `jwt.verify` qui lève. C'est auto-infligé (seule la
+socket d'Alice peut émettre sur la socket d'Alice), et le rendre muet pour une
+socket déjà liée est une amélioration possible, pas un invariant de ce lot. Le
+doc-comment le dit maintenant.
+
 ## Ce que ce lot ouvre
 
 - **#20842** — `AuthHandler.ts` vit collé à son plafond, et chaque lot paie en

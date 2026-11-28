@@ -34,9 +34,21 @@
  * ses messages. C'est un défaut pire que celui qu'on corrige.
  *
  * La garde est donc posée là où l'identité est CONNUE et avant la première
- * jonction. `_registerUser` en porte une SECONDE, comme second verrou — le
- * patron de `notificationLocKey` : la porte d'admission décide, le site
- * terminal refuse ce qui n'aurait pas dû arriver.
+ * jonction, et la liaison y est RÉCLAMÉE synchroniquement (`socket.data`) —
+ * sans quoi la loi serait un `check-then-act` sur une carte que seule
+ * l'inscription écrit, et deux portes concurrentes la passeraient toutes les
+ * deux. Le témoin « porte CONCURRENTE » tient cette propriété.
+ *
+ * **Il n'y a PAS de second verrou dans `_registerUser`, et c'est une
+ * décision.** Le premier jet de ce bloc en annonçait un ; l'audit adversarial
+ * du lot a mesuré qu'il n'existait pas — une phrase qui annonce une défense
+ * absente est pire que le silence. Il n'a pas été ajouté : la réclamation
+ * étant synchrone, un tel verrou est inatteignable par l'API publique, donc
+ * intestable sans élargir l'API de production pour un témoin — ce que le dépôt
+ * a déjà tranché en sens inverse (#20440). La défense d'un chemin FUTUR est
+ * portée par `socket-identity-binding-guard.test.ts`, qui dérive ses sites des
+ * appelants de `_registerUser` : mesuré, il rougit sur une porte neuve qui
+ * sauterait la loi **même si** un verrou existait dans `_registerUser`.
  *
  * ─── LE REFUS NE DÉCONNECTE PAS ────────────────────────────────────────────
  *
@@ -77,6 +89,7 @@ let nextSocketId = 0;
 
 const createMockSocket = (overrides: Record<string, unknown> = {}): Socket => ({
   id: `socket-${++nextSocketId}`,
+  data: {},
   handshake: { auth: {}, headers: {} },
   emit: jest.fn(),
   join: jest.fn<any>().mockResolvedValue(undefined),
@@ -134,10 +147,38 @@ describe('AuthHandler — une socket porte UNE identité (#20826)', () => {
     regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null,
   });
 
+  /**
+   * **Les doubles DISPATCHENT par appel, et c'est ce qui rend l'entrelacement
+   * mesurable.**
+   *
+   * Un `mockReturnValue` posé juste avant chaque appel semble plus simple, et
+   * il introduit une dépendance à l'ORDRE que le témoin de concurrence ne peut
+   * pas voir : `handleManualAuthentication` attend le limiteur de débit AVANT
+   * d'atteindre `jwt.verify`, donc une porte suspendue là décode avec la
+   * valeur que la porte SUIVANTE vient de poser — et s'authentifie sous
+   * l'identité de l'autre. Mesuré : le premier jet de ce fichier rendait deux
+   * `authenticated` pour UNE seule identité, et le témoin de course passait au
+   * VERT sans rien exercer.
+   *
+   * Ici chaque double lit son ARGUMENT : le jeton porte son identité, la
+   * lecture de compte sert la ligne qu'on lui demande. L'ordre d'exécution
+   * n'entre plus dans le verdict.
+   */
+  const armDoubles = (suspendFindUniqueOf?: { readonly id: string; readonly until: Promise<void> }) => {
+    jest.spyOn(jwt, 'verify').mockImplementation((token: unknown) => {
+      const id = String(token).replace(/^jwt-/, '');
+      return { sid: LIVE_SID, userId: id } as any;
+    });
+    jest.spyOn(mockPrisma.user, 'findUnique').mockImplementation(async (args: any) => {
+      const id = args?.where?.id as string;
+      if (suspendFindUniqueOf !== undefined && id === suspendFindUniqueOf.id) await suspendFindUniqueOf.until;
+      return accountRow(id) as any;
+    });
+  };
+
   /** Authentifie `socket` au JWT du compte `id`, par le chemin MANUEL. */
   const authenticateAs = async (socket: Socket, id: string) => {
-    jest.spyOn(jwt, 'verify').mockReturnValue({ sid: LIVE_SID, userId: id } as any);
-    jest.spyOn(mockPrisma.user, 'findUnique').mockResolvedValue(accountRow(id) as any);
+    armDoubles();
     await authHandler.handleManualAuthentication(socket, { token: `jwt-${id}` });
   };
 
@@ -226,6 +267,46 @@ describe('AuthHandler — une socket porte UNE identité (#20826)', () => {
     await authenticateAs(second, ALICE);
 
     expect(userSockets.get(ALICE)).toEqual(new Set([first.id, second.id]));
+  });
+
+  /**
+   * **LA COURSE, et c'est la faille que l'audit adversarial du lot a trouvée.**
+   *
+   * La loi lisait `socketToUser`, une carte que seule la FIN de la porte écrit
+   * (`_registerUser`, après quatre à sept `await`). C'était donc un
+   * `check-then-act` : deux authentifications CONCURRENTES sur la même socket
+   * passaient toutes les deux la garde — `bound === undefined` pour les deux —
+   * joignaient toutes les deux leurs rooms, et inscrivaient toutes les deux.
+   *
+   * **La fenêtre n'a pas à être cherchée** : `MeeshySocketIOManager` appelle
+   * `handleTokenAuthentication(socket)` **sans `await`** puis enregistre
+   * l'écouteur `authenticate` synchroniquement juste après. Un client fabriqué
+   * se connecte avec son jeton et émet `authenticate` immédiatement.
+   *
+   * La liaison se pose désormais **à la DÉCISION**, synchroniquement, sur
+   * `socket.data` — entre la lecture et l'écriture de la loi il n'y a aucun
+   * `await`, donc la seconde porte voit la première. Et `socket.data` meurt
+   * avec la socket : aucune carte à nettoyer, donc aucune liaison fantôme.
+   */
+  it('REFUSE une seconde porte CONCURRENTE, suspendue avant son inscription', async () => {
+    const socket = createMockSocket();
+    let releaseBob = () => {};
+    const bobSuspended = new Promise<void>((resolve) => { releaseBob = resolve; });
+
+    // Les deux portes partent ; celle de BOB se suspend sur sa lecture de
+    // compte, donc APRÈS la loi et AVANT son inscription.
+    armDoubles({ id: BOB, until: bobSuspended });
+    const bobGate = authHandler.handleManualAuthentication(socket, { token: `jwt-${BOB}` });
+    const aliceGate = authHandler.handleManualAuthentication(socket, { token: `jwt-${ALICE}` });
+
+    await aliceGate;
+    releaseBob();
+    await bobGate;
+
+    // UNE identité, et c'est la première à avoir DÉCIDÉ.
+    expect([...connectedUsers.keys()]).toEqual([BOB]);
+    expect(socketToUser.get(socket.id)).toBe(BOB);
+    expect(userSockets.has(ALICE)).toBe(false);
   });
 
   /**
