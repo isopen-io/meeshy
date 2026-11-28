@@ -3,7 +3,6 @@ import MeeshySDK
 
 nonisolated struct CallAnalyticsContext: Sendable {
     let callDuration: TimeInterval
-    let codec: String
     let filtersEnabledNow: Bool
     let transcriptionUsed: Bool
     let deviceModel: String
@@ -34,6 +33,10 @@ nonisolated struct CallAnalyticsRecorder: Equatable, Sendable {
     var mediaJitterSum: Double = 0
     var mediaSampleCount = 0
     var limitationSamples: [String: Int] = [:]
+    /// #20862 — le dernier codec NON NUL relevé pendant l'appel, comme le web
+    /// (`withCodec`) et Android (`CallAnalytics.plusSample`) : un relevé sans
+    /// codec n'efface pas celui d'avant.
+    var codec: String?
 
     /// #20257 — les quatre causes du W3C, comme Android (`CallMediaTally.LIMITATION_REASONS`) :
     /// une cause inconnue ne se compte pas et ne peut donc pas devenir la cause dominante.
@@ -67,6 +70,11 @@ nonisolated struct CallAnalyticsRecorder: Equatable, Sendable {
         if let reason = quality.qualityLimitationReason, Self.limitationReasons.contains(reason) {
             limitationSamples[reason, default: 0] += 1
         }
+    }
+
+    mutating func recordCodec(_ codec: String?) {
+        guard let codec else { return }
+        self.codec = codec
     }
 
     mutating func recordFilterUsage(
@@ -126,7 +134,7 @@ nonisolated struct CallAnalyticsRecorder: Equatable, Sendable {
             "averageRtt":          averageRtt,
             "averagePacketLoss":   averagePacketLoss,
             "maxPacketLoss":       maxPacketLoss,
-            "codec":               Self.clipped(context.codec, utf16Limit: 50),
+            "codec":               Self.clipped(codec ?? "unknown", utf16Limit: 50),
             "effectsUsed":         Array(effectsUsed),
             "filtersUsed":         videoFiltersUsed || context.filtersEnabledNow,
             "transcriptionUsed":   context.transcriptionUsed,
