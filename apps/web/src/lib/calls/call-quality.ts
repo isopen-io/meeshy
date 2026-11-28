@@ -81,7 +81,8 @@ const audioJitterMs = (inbound: readonly StatsEntry[]): number => {
   return samples.length === 0 ? 0 : milliseconds(samples.reduce((sum, value) => sum + value, 0) / samples.length);
 };
 
-const subtype = (mimeType: unknown): string | null => (typeof mimeType === 'string' && mimeType.includes('/') ? (mimeType.split('/')[1] ?? null) : null);
+/** Le nom de codec d'un `mimeType` : le segment qui suit le premier « / », sinon aucun — la règle de `CallStats.codecName` (iOS, Android), #20829. */
+const subtype = (mimeType: unknown): string | null => (typeof mimeType === 'string' && mimeType.includes('/') ? mimeType.split('/')[1] || null : null);
 
 /** `CallStats.relayedRoute` (iOS) : relayée dès qu'un des deux candidats de la paire élue l'est ; inconnue sans aucun type lu (le `compactMap` d'iOS et d'Android). */
 const routeOf = (entries: readonly StatsEntry[], pair: StatsEntry | undefined): MediaPath | null => {

@@ -319,6 +319,24 @@ class CallStatsTest {
         assertThat(stats.codec).isNull()
     }
 
+    @Test
+    fun `the codec is the segment right after the first slash, otherwise none (#20829)`() {
+        fun codecOf(mime: String) = CallStats.reduce(
+            listOf(
+                entry("c", "codec", mimeType = mime),
+                entry("ia", "inbound-rtp", kind = "audio", codecId = "c", values = mapOf("packetsReceived" to 10.0)),
+            ),
+        ).codec
+        assertThat(codecOf("audio/opus")).isEqualTo("opus")
+        assertThat(codecOf("video/VP8")).isEqualTo("VP8")
+        assertThat(codecOf("opus")).isNull()
+        assertThat(codecOf("audio/")).isNull()
+        assertThat(codecOf("audio//x")).isNull()
+        assertThat(codecOf("video/VP8/extra")).isEqualTo("VP8")
+        assertThat(codecOf("")).isNull()
+        assertThat(codecOf("/opus")).isEqualTo("opus")
+    }
+
     // --- intervalQualitySample ---------------------------------------------
 
     @Test
