@@ -239,5 +239,39 @@ describe('PUT /communities/:id — passer en privée paie le budget des ajouts (
       expect(prisma.communityMember.createMany).not.toHaveBeenCalled();
       expect(prisma.community.update).toHaveBeenCalledTimes(1);
     });
+
+    it('toutes saturées : le créateur paie EXACTEMENT une unité, ni zéro ni moins', async () => {
+      const [x, y] = [personne(504), personne(505)];
+      const app = await build(prismaDouble([x, y]));
+      await saturate(app, x);
+      await saturate(app, y);
+      expect((await goPrivate(app)).statusCode).toBe(200);
+
+      app.prisma.participant.findMany = prismaDouble(range(20, COMMUNITY_ADDITION_BUDGET.actorPerHour - 1))
+        .participant.findMany as never;
+      expect((await goPrivate(app)).statusCode).toBe(200);
+      app.prisma.participant.findMany = prismaDouble([personne(900)]).participant.findMany as never;
+      expect((await goPrivate(app)).statusCode).toBe(429);
+    });
+
+    it('une écriture qui lève REND le débit : trois 500 rejoués ne font pas sortir ceux qui devaient entrer', async () => {
+      const occupants = [personne(600), personne(601)];
+      const prisma = prismaDouble(occupants);
+      prisma.communityMember.createMany
+        .mockRejectedValueOnce(new Error('panne'))
+        .mockRejectedValueOnce(new Error('panne'))
+        .mockRejectedValueOnce(new Error('panne'));
+      const app = await build(prisma);
+
+      for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.pairPerDay; i += 1) {
+        expect((await goPrivate(app)).statusCode).toBe(500);
+      }
+      expect((await goPrivate(app)).statusCode).toBe(200);
+
+      const written = (prisma.communityMember.createMany.mock.calls.at(-1)![0] as any).data.map((d: any) => d.userId);
+      expect(written).toEqual(occupants);
+      expect(closeSalonsAfterSwitch).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ outsiders: [] }));
+    });
   });
 });
+

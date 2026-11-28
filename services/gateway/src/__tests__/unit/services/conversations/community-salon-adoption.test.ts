@@ -398,6 +398,18 @@ describe('closeSalonsAfterSwitch — la bascule écrite, rattraper puis faire so
     expect(annonces).toEqual([OCCUPANT]);
     expect(exitCommunitySalonsOf.mock.calls[0][1].userIds).toEqual([ANCIEN]);
   });
+
+  it("saturé à la première passe puis admis à la seconde (son seau s'est rouvert) : il reste dans les salons", async () => {
+    const prisma = prismaDouble({ occupations: [{ conversationId: SALON_A, userId: OCCUPANT }] });
+    const spend = jest.fn<any>(async () => ({ allowed: true, retryAfter: 0, saturated: [] }));
+
+    await closeSalonsAfterSwitch({ prisma: prisma as never, socketIOHandler: null, announce: NO_ANNOUNCE }, {
+      communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [OCCUPANT], now: NOW, spend,
+    });
+
+    expect(creations(prisma)).toEqual([{ communityId: COMMUNITY, userId: OCCUPANT, role: 'member' }]);
+    expect(exitCommunitySalonsOf).not.toHaveBeenCalled();
+  });
 });
 
 describe("admitSalonOccupants — qui entre l'apprend (#18052)", () => {
