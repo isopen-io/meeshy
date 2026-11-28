@@ -99,8 +99,12 @@ const ASYMETRIES: readonly {
       'chemin RETIRÉ du web par décision, jamais porté puis perdu : le battement applicatif du web a été '
       + "supprimé au cycle 78 — « le web en émettait un à 90 s, NU : aucun `latencyHintMs` calculable, aucun "
       + "écouteur pour l'ack », et la présence du web ne tient plus qu'au pong du moteur "
-      + '(`AuthHandler.handleEnginePong`). `CLIENT_EVENTS.HEARTBEAT` ne subsiste que pour iOS, qui en tire '
-      + 'son RTT. Écrire un écouteur ici remettrait le battement que ce cycle a retiré.',
+      + "(`AuthHandler.handleEnginePong`). Écrire un écouteur ici remettrait le battement que ce cycle a "
+      + "retiré. (Cette raison ajoutait « `CLIENT_EVENTS.HEARTBEAT` ne subsiste que pour iOS, qui en tire son "
+      + "RTT » : mesuré FAUX par #20791, Android émet le battement — `SocketManager.kt:301` — et écoute son "
+      + "ack l. 257. C'était le SECOND site de la phrase que #20791 a corrigée dans "
+      + "`AuthHandler.handleEnginePong` ; corriger une affirmation chez un porteur ne la corrige pas chez "
+      + "les autres, et seule l'ABSENCE du web est ici la mesure.)",
     events: ['heartbeat:ack'],
   },
   {
@@ -171,12 +175,25 @@ const ASYMETRIES: readonly {
       + 'notification) ; la parité par socket est une question produit, pas une dette mesurée.',
     events: [
       'admin-metrics:sample',
-      'error',
       'friend-request:accepted',
       'friend-request:new',
       'media:alt-translation-updated',
       'sticker:library-updated',
     ],
+  },
+  {
+    absents: ['ios'],
+    raison:
+      "`error` était dans la famille d'au-dessus — « surfaces que le WEB SEUL porte » — et c'était FAUX "
+      + "d'Android depuis toujours : `apps/android/sdk-core/.../SocketManager.kt:265` y branche "
+      + '`socket.on(EVENT_ERROR)`, un gestionnaire VIVANT, dont la constante est déclarée l. 567. Le relevé '
+      + "ne pouvait pas le voir, et pour DEUX raisons à la fois (#20808) : la constante est LOCALE au "
+      + "fichier Kotlin, donc hors de la carte `SocketEventNames` que le helper résout, et sa valeur n'a "
+      + "pas de deux-points, donc hors du balayage littéral. L'asymétrie RESTE — iOS lit `response[\"error\"]` "
+      + "dans l'accusé d'un `emit` (`SocketAck.swift:24`), ce qui est le MÊME besoin par un autre canal : "
+      + "l'erreur y revient attachée à la requête qui l'a causée, jamais en enveloppe libre. Porter "
+      + "l'enveloppe sur iOS est une question produit, pas une dette mesurée.",
+    events: ['error'],
   },
   {
     absents: ['web', 'ios'],
