@@ -2442,3 +2442,20 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #20841 fusionnée pendant ce réveil (c24bbf912) ; `dev` c24bbf912 fusionnée dans la branche, gates rejoués sur
   l'arbre fusionné.
 - Prochain lot : #20840, puis #20852, #20834.
+- 20 h 58 : `ci.yml` vert sur le dernier commit (la tranche 2 de Playwright a rougi une fois sur
+  `check-story-self-rail`, étranger au lot, verte au second passage) ; `dev` fusionnée de nouveau ; PR #20853
+  FUSIONNÉE dans `dev` (9d484c71c), #20833 fermée.
+
+## 2026-11-28 — réveil de 21 h 13 UTC : la sortie d'un compte de l'équipe solde ce que ses collègues lui servaient (#20840)
+
+- Reprise : #20853 fusionnée au réveil précédent ; aucune PR de la routine ouverte ; aucune branche vivante sur les
+  cinq relais.
+- Lot : #20840, passerelle. Volet LECTEUR : `formerEmittersOf` (`battery/batteryAccess.ts`, Proches et Sangs ∪ tout
+  compte de rôle d'équipe) sert les cinq `reconcile*OfAccount` ; l'injoignabilité, l'inactivité et l'appel partaient
+  de `batteryCandidatesOf`, qui ne rend plus aucun collègue à un compte parti ou rétrogradé. Batterie et chute
+  faisaient l'union à la main : elles appellent la même fonction. Volet ÉMETTEUR : l'appel, l'inactivité et la chute
+  retirent les lecteurs hors audience SOUS le verrou de l'émetteur (le rapport et le pas du balayage jugent leur
+  audience sous ce même verrou) ; l'injoignabilité garde son volet hors verrou, rattrapé au tick.
+- Gates : `accountExitTeamReader.test.ts` 5/5, tous rouges sans le correctif (dont l'appel jugé avant la sortie et
+  rangé après, qui partait chez le Sang) ; relais, relations, sortie de compte, Bring : 74 suites, 929/929 ; `tsc`
+  passerelle 0.
