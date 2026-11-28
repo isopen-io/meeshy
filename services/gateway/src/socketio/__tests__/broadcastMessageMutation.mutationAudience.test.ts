@@ -93,7 +93,7 @@ const roomsOf = (sink: Emitted[], event: string): string[] => {
 const mutate = async (
   prisma: unknown,
   manager: unknown,
-  kind: 'deleted' | 'pinned' | 'unpinned',
+  kind: 'deleted' | 'pinned' | 'unpinned' | 'edited',
 ): Promise<void> => {
   const base = { prisma: prisma as never, manager: manager as never, conversationId: CONV, actorUserId: 'u-sender', messageId: 'm-1' };
   if (kind === 'deleted') {
@@ -113,10 +113,23 @@ const mutate = async (
     });
     return;
   }
+  if (kind === 'unpinned') {
+    await broadcastMessageMutation({
+      ...base,
+      eventType: 'unpinned',
+      payload: { messageId: 'm-1', conversationId: CONV },
+    });
+    return;
+  }
+  // #20824 — `edited` rejoint la matrice. Sans `attachments` dans la charge —
+  // la forme que produisent les TROIS routes REST, dont la relecture ne charge
+  // que `sender` — le plan signé sort `null`, donc c'est bien la branche de
+  // ROOM qui est exercée : celle qui n'adressait que `conversation:<id>`.
   await broadcastMessageMutation({
     ...base,
-    eventType: 'unpinned',
-    payload: { messageId: 'm-1', conversationId: CONV },
+    eventType: 'edited',
+    atRest: false,
+    payload: { id: 'm-1', conversationId: CONV, content: 'corrigé' },
   });
 };
 
@@ -124,10 +137,11 @@ const EVENT_OF = {
   deleted: SERVER_EVENTS.MESSAGE_DELETED,
   pinned: SERVER_EVENTS.MESSAGE_PINNED,
   unpinned: SERVER_EVENTS.MESSAGE_UNPINNED,
+  edited: SERVER_EVENTS.MESSAGE_EDITED,
 } as const;
 
 describe('#19943 — les mutations d’ids atteignent la liste comme le fil', () => {
-  for (const kind of ['deleted', 'pinned', 'unpinned'] as const) {
+  for (const kind of ['deleted', 'pinned', 'unpinned', 'edited'] as const) {
     it(`${kind} : la room de conversation ET les rooms personnelles des participants VIVANTS`, async () => {
       const sink: Emitted[] = [];
       const { manager } = managerInto(sink);
@@ -158,19 +172,32 @@ describe('#19943 — les mutations d’ids atteignent la liste comme le fil', ()
       expect(allRoomsOf(sink, EVENT_OF[kind])).not.toContain('user:u-banned');
     });
 
-    it(`${kind} : une lecture qui LÈVE replie sur la room de conversation, jamais sur rien`, async () => {
-      const sink: Emitted[] = [];
-      const { manager } = managerInto(sink);
-      const prisma = participantsOf(participants(), {
-        onRead: () => {
-          throw new Error('participant.findMany down');
-        },
+    /**
+     * Le repli ne vaut QUE des familles d'ids, et c'est la seule case de cette
+     * matrice où `edited` diverge — par décision, pas par omission.
+     *
+     * Une charge d'ids ne porte aucun contenu : la servir à la room entière
+     * quand la lecture tombe n'ouvre rien, et se taire perdrait la mutation.
+     * Une édition porte LE TEXTE : lecture tombée ⇒ on ne sait NI qui est
+     * bloqué NI qui est autorisé, donc `messageReadership` rend `'unknown'` et
+     * les DEUX canaux se taisent (`editedAudience.ts`). Le témoin de cette
+     * branche-là est juste après la boucle.
+     */
+    if (kind !== 'edited') {
+      it(`${kind} : une lecture qui LÈVE replie sur la room de conversation, jamais sur rien`, async () => {
+        const sink: Emitted[] = [];
+        const { manager } = managerInto(sink);
+        const prisma = participantsOf(participants(), {
+          onRead: () => {
+            throw new Error('participant.findMany down');
+          },
+        });
+
+        await mutate(prisma, manager, kind);
+
+        expect(roomsOf(sink, EVENT_OF[kind])).toEqual([`conversation:${CONV}`]);
       });
-
-      await mutate(prisma, manager, kind);
-
-      expect(roomsOf(sink, EVENT_OF[kind])).toEqual([`conversation:${CONV}`]);
-    });
+    }
 
     it(`${kind} : une grande audience part en UNE émission, et n’oublie personne`, async () => {
       const sink: Emitted[] = [];
@@ -193,4 +220,22 @@ describe('#19943 — les mutations d’ids atteignent la liste comme le fil', ()
       expect(prisma.participant.lastArgs()).toMatchObject({ take: LIVE_AUDIENCE_SCAN_CAP + 1 });
     });
   }
+
+  /**
+   * #20824 — l'élargissement de l'audience ne retourne pas le fail-closed de
+   * `messageReadership` : il s'applique APRÈS lui, jamais à sa place.
+   */
+  it("edited : une lecture qui LÈVE ne sert RIEN — ni la room, ni les rooms personnelles", async () => {
+    const sink: Emitted[] = [];
+    const { manager } = managerInto(sink);
+    const prisma = participantsOf(participants(), {
+      onRead: () => {
+        throw new Error('participant.findMany down');
+      },
+    });
+
+    await mutate(prisma, manager, 'edited');
+
+    expect(allRoomsOf(sink, SERVER_EVENTS.MESSAGE_EDITED)).toEqual([]);
+  });
 });

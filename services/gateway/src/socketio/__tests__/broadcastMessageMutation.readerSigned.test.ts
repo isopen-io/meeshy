@@ -100,7 +100,16 @@ describe('broadcastMessageMutation — message:edited d’un message protégé',
       payload: edited({ id: 'msg-1', content: 'corrigé', attachments: [piece] }),
     });
     const live = emitted.filter((e) => e.event === SERVER_EVENTS.MESSAGE_EDITED);
-    expect(live.map((e) => e.room)).toEqual(['conversation:conv-1']);
+    // UNE émission, et son audience est la room du fil SUIVIE des rooms
+    // personnelles (#20824) : l'assertion portait `['conversation:conv-1']`,
+    // qui gelait l'audience ÉTROITE sur le chemin ordinaire — celui que les
+    // trois transports REST emprunteront toujours, leur relecture ne chargeant
+    // pas `attachments`. Le SUJET du témoin, lui, est inchangé : une adresse
+    // NON signée pour un message sans protection.
+    expect(live).toHaveLength(1);
+    expect(live[0]?.room).toEqual(
+      expect.arrayContaining(['conversation:conv-1', `user:${A.userId}`, `user:${B.userId}`]),
+    );
     expect(live[0]?.payload.attachments?.[0]?.fileUrl).toBe(KEY);
   });
 });

@@ -7,7 +7,7 @@ import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { isServerAtRestMode } from '../services/messaging/serverAtRest';
 import { serializeMessageAttachmentsForSocket } from './serializeAttachmentForSocket';
 import { buildMessageEditedCore } from './messageEditedPayload';
-import { emitEditedToReaders, messageReadership, blockedReaderKeys } from './editedAudience';
+import { emitEditedToReaders, messageReadership, blockedReaderKeys, editedAudienceRooms } from './editedAudience';
 import { safeBroadcast } from './serverEmit';
 import { offlineSignedEdit, queueSigningFields } from './editedOfflineSigning';
 import { readerSignedPlanForMessageIdBestEffort } from './readerSignedDelivery';
@@ -109,9 +109,21 @@ export async function deliverCallSummaryEdit(params: {
   // émission et un enfilage dans la MÊME unité et cherche l'enrobage sur
   // place. Une garde qui ne vit que chez le callee est juste et invisible —
   // et un site invisible au cliquet retombe en silence au prochain lot.
+  // #20824 — l'audience, et non la seule room du fil. Ce transport est le
+  // TROISIÈME de `message:edited`, et c'est `tsc` qui l'a nommé : rendre
+  // `rooms` requis a fait tomber les trois sites d'un coup, là où un défaut
+  // « la room du fil » en aurait laissé deux muets.
+  const rooms = await editedAudienceRooms(
+    prisma,
+    conversationId,
+    readers,
+    (error) => logger.warn('call summary edit: audience unreadable — conversation room only', { conversationId, messageId: message.id, error }),
+  );
+
   safeBroadcast('message:edited (call summary)', () => emitEditedToReaders({
     io,
     conversationId,
+    rooms,
     payload: payload as never,
     plan,
     sealed: NO_SEALED,

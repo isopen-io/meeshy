@@ -17,6 +17,7 @@ import {
   messageReadership,
   blockedReaderKeys,
   emitEditedToReaders,
+  editedAudienceRooms,
   type MessageReadership,
 } from './editedAudience';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -468,6 +469,11 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       emitEditedToReaders({
         io,
         conversationId,
+        // #20824 — l'audience, et non la seule room du fil : un lecteur revenu
+        // sur la LISTE a quitté `conversation:<id>` et garde `user:<id>`. Le
+        // plan signé décidait les deux, et il sort `null` sur un transport qui
+        // ne charge pas `attachments` — ce que font les trois routes REST.
+        rooms: await editedAudienceRooms(params.prisma, conversationId, readership, onError),
         payload: params.payload,
         plan,
         sealed,
@@ -489,7 +495,16 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       //
       // Élargir n'ouvre aucune surface de confidentialité : ces charges ne
       // portent que des ids, jamais de contenu (c'est ce qui rend l'arbitrage
-      // simple, et ce qui le distingue de l'édition, gardée par `readership`).
+      // simple).
+      //
+      // #20824 — cette note ajoutait « et ce qui le distingue de l'édition,
+      // gardée par `readership` ». La phrase est vraie de la CONFIDENTIALITÉ et
+      // muette sur l'AUDIENCE : `readership` garde QUI A LE DROIT de lire,
+      // jamais QUELLES ROOMS sont adressées. Elle a tenu l'édition hors de cet
+      // élargissement pendant quatre lots qui ouvraient ses voisines, alors
+      // qu'elle en avait le plus besoin — c'est la seule des cinq dont la
+      // charge porte le TEXTE. L'édition a désormais la même audience, dérivée
+      // par `editedAudienceRooms` et APRÈS le fail-closed de `readership`.
       //
       // #20007 — le plafond de lecture TRONQUE en le journalisant, il ne JETTE
       // plus : une audience de plus de 2 000 participants ne retombait sur la

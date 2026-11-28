@@ -5,6 +5,7 @@ import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { translationReaders, type TranslationReaders } from './translationReaders';
 import { safeBroadcast } from './serverEmit';
 import { PLAN_UNAVAILABLE, type PlanOutcome } from './planOutcome';
+import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
 import type { ServerEmitIO, ServerEmitTarget } from './serverEmit';
 import type { ServerEventPayload } from './serverEmit';
 
@@ -104,6 +105,17 @@ export type MessageReadership = TranslationReaders | { readonly kind: 'unknown' 
  * fuite ; c'est un couplage qui rendrait la prochaine régression illisible, et
  * il est écrit ici pour qu'on ne le redécouvre pas comme un défaut.
  */
+/**
+ * #20824 — ce dépouillement ne garde que `excludedQueueKeys`, et c'est
+ * DÉLIBÉRÉ : il répond à « qui ne doit rien recevoir ? ». L'autre moitié de la
+ * réponse de la loi — `rooms`, les rooms personnelles des lecteurs ADMIS — a
+ * son propre lecteur, `editedAudienceRooms`, qui répond à « où ça part ? ».
+ *
+ * Les deux questions ont vécu confondues, et c'est le défaut que ce lot ferme :
+ * tant que seul ce dépouillement existait, `message:edited` jetait la moitié de
+ * ce que la loi lui rendait — pendant que `message:translation`, même loi et
+ * même famille de contenu, consommait `rooms` depuis toujours.
+ */
 export const blockedReaderKeys = (readership: MessageReadership): ReadonlySet<string> =>
   readership.kind === 'readers' ? readership.excludedQueueKeys : EMPTY_KEYS;
 
@@ -135,6 +147,82 @@ export async function messageReadership(
     onError?.(error);
     return { kind: 'unknown' };
   }
+}
+
+/**
+ * La loi `translationReaders`, moins l'ignorance : les deux formes dont une
+ * AUDIENCE se dérive. `'unknown'` n'en est pas une — ses appelants se taisent
+ * sur les deux canaux avant d'arriver ici, et l'exclure du type rend l'oubli
+ * non représentable plutôt que défendu par une convention.
+ */
+export type KnownMessageReadership = Exclude<MessageReadership, { readonly kind: 'unknown' }>;
+
+/**
+ * **OÙ part `message:edited`** — la room du fil ET les rooms personnelles de
+ * ceux qui peuvent lire (#20824).
+ *
+ * ─── Pourquoi cette question est SÉPARÉE de celle du plan signé ─────────────
+ *
+ * Elle ne l'était pas, et c'est le défaut. `emitEditedToReaders` adressait
+ * `ROOMS.conversation(id)` seule sur ses trois branches de room, si bien que le
+ * plan signé décidait DEUX choses : la signature des URL *et* les rooms de
+ * destination. Le plan sortant `null` dès qu'une charge ne porte aucune pièce,
+ * et les trois routes REST d'édition ne chargeant pas `attachments` quand le
+ * transport socket les charge, **l'audience d'une édition dépendait du
+ * TRANSPORT qui la portait** — un lecteur revenu sur la liste, donc sorti de
+ * `conversation:<id>` et resté dans `user:<id>`, recevait l'édition faite au
+ * socket et jamais celle faite en REST.
+ *
+ * C'est le défaut que les QUATRE familles d'ids ont fait réparer avant elle
+ * (#18556, #19943, #20007). `edited` en est restée dehors sur une phrase vraie
+ * et hors sujet — « gardée par `readership` » : `readership` garde QUI A LE
+ * DROIT de lire, jamais QUELLES ROOMS sont adressées.
+ *
+ * ─── Les deux branches ne coûtent pas la même chose, et c'est la loi qui décide
+ *
+ * | la loi rend | l'audience | lectures |
+ * |---|---|---|
+ * | `{kind:'readers'}` | `rooms`, que la loi a DÉJÀ nommées | **aucune** |
+ * | `{kind:'room'}` | les participants VIVANTS (`loadLiveAudience`) | un balayage borné |
+ *
+ * La première branche ne relit rien parce qu'il n'y a rien à relire :
+ * `translationReaders` compose `rooms` comme « admis moins sous-plancher », et
+ * `message:translation` — même loi, même famille de contenu — les consomme
+ * depuis toujours (`deliverTextTranslation.ts`). `message:edited` était le seul
+ * consommateur de cette loi à jeter la moitié de sa réponse. Les redemander à
+ * `loadLiveAudience` serait un balayage de plus par édition, pour un ensemble
+ * PLUS LARGE que celui que la loi vient d'autoriser.
+ *
+ * La seconde n'a pas ce luxe : `{kind:'room'}` est un COURT-CIRCUIT — la loi
+ * rend ce verdict avant de nommer personne, précisément parce que personne
+ * n'est sous plancher. Il n'y a donc aucune liste à hériter, et l'audience se
+ * lit comme celle des quatre familles voisines.
+ *
+ * ─── Ce qui rend l'élargissement sûr, et il se MESURE ────────────────────────
+ *
+ * `except()` soustrait par **id de socket** sur l'union des rooms de `to()`
+ * (`computeExceptSids` puis `if (ids.has(id) || except.has(id)) continue`,
+ * `socket.io-adapter`) : nommer la room personnelle d'un lecteur n'annule pas
+ * son exclusion, et le `ids.add(id)` du même parcours garantit UNE remise par
+ * socket même quand deux rooms de l'émission le contiennent. Ajouter des rooms
+ * ne peut donc ni servir un lecteur que `sealed`/`blocked` retire, ni livrer
+ * deux fois. Cette propriété n'est vraie que **par ÉMISSION** — d'où une seule,
+ * avec le tableau entier.
+ *
+ * Une lecture tombée rend `{ targets: [] }`, donc la room de conversation
+ * SEULE : le comportement d'avant ce lot, jamais rien.
+ */
+export async function editedAudienceRooms(
+  prisma: Pick<PrismaClient, 'participant'>,
+  conversationId: string,
+  readership: KnownMessageReadership,
+  onError?: (error: unknown) => void,
+): Promise<string | string[]> {
+  const room = ROOMS.conversation(conversationId);
+  if (readership.kind === 'readers') {
+    return [...new Set([room, ...readership.rooms])];
+  }
+  return conversationAudienceRooms(conversationId, await loadLiveAudience(prisma, conversationId, { onError }));
 }
 
 type ExceptingTarget = ServerEmitTarget & { except(rooms: string[]): ServerEmitTarget };
@@ -172,6 +260,15 @@ export type EditedReaderPlan = {
 export function emitEditedToReaders<P extends ServerEventPayload<typeof SERVER_EVENTS.MESSAGE_EDITED>>(params: {
   readonly io: ServerEmitIO | null | undefined;
   readonly conversationId: string;
+  /**
+   * OÙ la charge COMMUNE part — `editedAudienceRooms`, jamais la room du fil
+   * toute seule (#20824).
+   *
+   * **Requis, et non pas « optionnel, par défaut la room du fil »** : un défaut
+   * aurait rendu l'oubli silencieux, et c'est exactement l'oubli que ce lot
+   * répare. Ici c'est `tsc` qui oblige chaque transport à répondre.
+   */
+  readonly rooms: string | string[];
   readonly payload: P;
   /**
    * Un plan ⇒ remise par lecteur ; `null` ⇒ les trois sorties ordinaires ;
@@ -202,7 +299,7 @@ export function emitEditedToReaders<P extends ServerEventPayload<typeof SERVER_E
    */
   readonly onError?: (error: unknown, label: string) => void;
 }): void {
-  const { io, conversationId, payload, plan, sealed, blocked } = params;
+  const { io, conversationId, rooms, payload, plan, sealed, blocked } = params;
   const report = (error: unknown, label: string): void =>
     params.onError
       ? params.onError(error, label)
@@ -240,25 +337,25 @@ export function emitEditedToReaders<P extends ServerEventPayload<typeof SERVER_E
   // porte. Elle vit ici désormais, une fois, pour les trois.
   if (sealed.size === 0 && blocked.size === 0) {
     safeBroadcast(
-      `message:edited (room ${conversationId})`,
-      () => io.to(ROOMS.conversation(conversationId)).emit(SERVER_EVENTS.MESSAGE_EDITED, payload),
+      `message:edited (audience ${conversationId})`,
+      () => io.to(rooms).emit(SERVER_EVENTS.MESSAGE_EDITED, payload),
       report,
     );
     return;
   }
 
-  const room = io.to(ROOMS.conversation(conversationId));
+  const room = io.to(rooms);
   if (!canExcept(room)) {
     if (blocked.size > 0) return;
     safeBroadcast(
-      `message:edited (room ${conversationId}, sealed for all)`,
+      `message:edited (audience ${conversationId}, sealed for all)`,
       () => room.emit(SERVER_EVENTS.MESSAGE_EDITED, params.sealedForAll(payload)),
       report,
     );
     return;
   }
   safeBroadcast(
-    `message:edited (room ${conversationId}, except ${sealed.size + blocked.size})`,
+    `message:edited (audience ${conversationId}, except ${sealed.size + blocked.size})`,
     () => room
       .except([...sealed.keys(), ...blocked].map((key) => ROOMS.user(key)))
       .emit(SERVER_EVENTS.MESSAGE_EDITED, payload),

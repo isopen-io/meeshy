@@ -83,6 +83,18 @@ const base = {
   messageId: 'msg-1',
 };
 
+/**
+ * L'émission COMMUNE d'une édition, trouvée par les rooms qu'elle ADRESSE.
+ *
+ * #20824 — `room` porte désormais `string | string[]` (la room du fil SUIVIE
+ * des rooms personnelles), donc une égalité stricte sur
+ * `'conversation:<id>'` ne trouve plus rien et rendait `undefined` — un
+ * `expect(undefined)` qui ressemble à une régression de contenu alors que
+ * seule l'ADRESSE a changé.
+ */
+const addressedTo = (emitted: readonly any[], event: string, room: string) =>
+  emitted.find((e) => e.event === event && (Array.isArray(e.room) ? e.room.includes(room) : e.room === room));
+
 describe('broadcastMessageMutation', () => {
   it('reaches all three audiences: conversation room, list-screen user rooms, offline queue', async () => {
     const emitted: Emitted[] = [];
@@ -97,9 +109,15 @@ describe('broadcastMessageMutation', () => {
       payload,
     });
 
-    // (1) live room emit
+    // (1) live emit — la room du fil ET les rooms personnelles.
+    //
+    // #20824 — l'assertion portait `room: 'conversation:conv-1'` SEULE, et le
+    // nom de ce témoin promettait déjà l'inverse : des « list-screen user
+    // rooms » que seul l'aperçu (2) servait. L'édition, elle, n'atteignait pas
+    // le lecteur revenu sur la liste. Rouverte SCIEMMENT, l'élargissement
+    // étant le lot — même idiome que son jumeau `deleted` (#19943).
     expect(emitted).toContainEqual({
-      room: 'conversation:conv-1',
+      room: ['conversation:conv-1', 'user:user-B'],
       event: SERVER_EVENTS.MESSAGE_EDITED,
       payload,
     });
@@ -403,9 +421,16 @@ describe('broadcastMessageMutation — message:edited d’une réponse dont la c
     });
 
     const edited = emitted.filter((e) => e.event === SERVER_EVENTS.MESSAGE_EDITED);
-    const toRoom = edited.find((e) => e.room === 'conversation:conv-1');
+    const toRoom = addressedTo(edited, SERVER_EVENTS.MESSAGE_EDITED, 'conversation:conv-1');
+    // #20824 — la room personnelle du lecteur ÉCHU est maintenant NOMMÉE dans
+    // l'audience commune, et elle reste `except`ée : `except()` soustrait par
+    // id de SOCKET sur l'union des rooms de `to()` (`computeExceptSids`), donc
+    // nommer sa room ne lui rend pas la charge commune. C'est la propriété sur
+    // laquelle tout l'élargissement repose — elle s'assert ici.
+    expect(toRoom?.room).toEqual(expect.arrayContaining(['conversation:conv-1', 'user:user-B']));
     expect(toRoom?.excepted).toEqual(['user:user-B']);
     expect(toRoom?.payload.replyTo.content).toBe('le code du coffre est 4271');
+    // La variante SCELLÉE, elle, est adressée à sa seule room personnelle.
     const toB = edited.filter((e) => e.room === 'user:user-B');
     expect(toB).toHaveLength(1);
     expect(toB[0].payload.replyTo).toMatchObject({ content: '', deletedAt: CONSUMED, attachments: [] });
@@ -481,9 +506,7 @@ describe('broadcastMessageMutation — hygiène de champ (#16689)', () => {
       payload: authored as any,
     });
 
-    const toRoom = emitted.find(
-      (e) => e.event === SERVER_EVENTS.MESSAGE_EDITED && e.room === 'conversation:conv-1'
-    );
+    const toRoom = addressedTo(emitted, SERVER_EVENTS.MESSAGE_EDITED, 'conversation:conv-1');
     expect(toRoom).toBeDefined();
     expect(toRoom!.payload).not.toHaveProperty('clientMessageId');
     // Et la charge n'est pas TRONQUÉE pour autant : le reste du noyau survit.

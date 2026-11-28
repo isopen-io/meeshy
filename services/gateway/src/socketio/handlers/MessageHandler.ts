@@ -74,7 +74,7 @@ import { safeBroadcast } from '../serverEmit';
 import { emitMessageNewBestEffort } from '../messageNewEmission';
 import { emitMessageNewByLanguage } from '../messageNewByLanguage';
 import { readerSignedPlanBestEffort, readerSignedPlanForMessageIdBestEffort } from '../readerSignedDelivery';
-import { messageReadership, blockedReaderKeys, emitEditedToReaders } from '../editedAudience';
+import { messageReadership, editedAudienceRooms, blockedReaderKeys, emitEditedToReaders } from '../editedAudience';
 import { buildMessageAckData, buildMessageFailureAck, messageRefusalEvent, stripClientMessageId, type MessageAckSource } from '../utils/message-ack-shaping.js';
 import { messageTypeFromMimeTypes } from '../../services/messaging/attachmentMessageType.js';
 import { admitLoadedMessageAttachments } from '../../services/messaging/attachmentSendAdmission';
@@ -925,7 +925,10 @@ export class MessageHandler {
 
       // `mention:created` aux ENTRANTS, dans leur salon PERSONNEL : quelqu'un
       // que l'édition vient de nommer n'est pas forcément dans
-      // ROOMS.conversation(id), et `message:edited` ne fan que là. Parité avec
+      // ROOMS.conversation(id). #20824 — cette note disait « et `message:edited`
+      // ne fan que là » : l'audience étroite y était énoncée comme acquise, et
+      // c'était le défaut (`editedAudienceRooms`). L'éventail reste dû pour son
+      // propre motif — les mentionnés sont seuls à devoir cet événement. Parité avec
       // le chemin d'envoi (`broadcastNewMessage`), à ceci près qu'ici les
       // `User.id` sont déjà résolus — inutile de repasser par les usernames.
       emitMentionCreated({
@@ -972,9 +975,14 @@ export class MessageHandler {
         (error) => handlerLogger.error('reader-signed plan failed (socket edit) — no live per-reader delivery', { conversationId: message.conversationId, messageId: validated.messageId, error }),
       );
       if (editReaders.kind !== 'unknown') {
+        // #20824 — l'audience, et non la seule room du fil : le commentaire de
+        // `mention:created` vingt lignes plus haut énonçait « `message:edited`
+        // ne fan que là » comme un FAIT acquis, et c'était le défaut.
+        const editRooms = await editedAudienceRooms(this.prisma, message.conversationId, editReaders, (error) => handlerLogger.warn('edited audience unreadable — conversation room only', { messageId: validated.messageId, error }));
         safeBroadcast('message:edited', () => emitEditedToReaders({
           io: this.io,
           conversationId: message.conversationId,
+          rooms: editRooms,
           payload: editedPayload,
           plan: editPlan,
           sealed: NO_SEALED_EDIT,

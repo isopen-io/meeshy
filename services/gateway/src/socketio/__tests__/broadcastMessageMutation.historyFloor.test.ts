@@ -80,8 +80,13 @@ function monde(options: {
   sansExcept?: boolean;
 }) {
   const emissions: Emission[] = [];
+  // #20824 — `to()` reçoit `string | string[]` : l'audience d'une édition est la
+  // room du fil SUIVIE des rooms personnelles de ceux qui peuvent lire. Le
+  // harnais APLATIT, comme `ServerEmitIO.to` le fait côté production ; sans
+  // cela `rooms` portait un tableau IMBRIQUÉ, et toute assertion d'adressage
+  // rendait faux pour une raison de harnais.
   const chain = (rooms: string[], excepts: string[]): any => ({
-    to: (room: string) => chain([...rooms, room], excepts),
+    to: (room: string | string[]) => chain([...rooms, ...(Array.isArray(room) ? room : [room])], excepts),
     ...(options.sansExcept
       ? {}
       : {
@@ -90,7 +95,7 @@ function monde(options: {
         }),
     emit: (event: string, payload: unknown) => { emissions.push({ rooms, excepts, event, payload }); },
   });
-  const io = { to: (room: string) => chain([room], []) };
+  const io = { to: (room: string | string[]) => chain(Array.isArray(room) ? [...room] : [room], []) };
 
   const enfile: any[] = [];
   const prisma = {

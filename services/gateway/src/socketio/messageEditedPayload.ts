@@ -70,8 +70,18 @@ import { servedEditAttribution, type MessageEditorColumns } from '@meeshy/shared
  * `attachments` a QUITTÉ cette liste (#7070), et la nuance compte : ce champ
  * reste servi « par les seuls chemins qui le chargent » — le transport REST
  * (`broadcastMessageMutation`, alimenté par un `findUniqueOrThrow` sans
- * `attachments`) n'en porte aucun, et son ABSENCE ne perd rien puisque les
- * clients fusionnent `{ ...cached, ...editedPayload }`. Mais sa FORME n'est
+ * `attachments`) n'en porte aucun, et son ABSENCE ne perd rien de la CHARGE
+ * puisque les clients fusionnent `{ ...cached, ...editedPayload }`.
+ *
+ * **#20824 — « ne perd rien » était vrai de la charge et faux de l'AUDIENCE, et
+ * la phrase se lisait comme vraie du site.** Le plan signé se dérivait de
+ * `attachments`, et il décidait DEUX choses : la signature des URL *et* les
+ * rooms de destination. Un plan `null` effondrait donc l'audience sur
+ * `conversation:<id>` seule, si bien qu'une édition REST n'atteignait pas le
+ * lecteur revenu sur la liste — celui-là même à qui le `message:new` du message
+ * était parti en rooms PERSONNELLES. L'audience est désormais une question
+ * SÉPARÉE (`editedAudienceRooms`), et le plan ne décide plus que la signature.
+ * Mais sa FORME n'est
  * plus « propre à chaque transport » : les deux chemins qui le chargent
  * (`MessageHandler.handleMessageEdit`, `MeeshySocketIOManager.broadcastMessageEdited`)
  * servent la MÊME, `SocketAttachment`. Un troisième qui chargerait des pièces

@@ -181,7 +181,7 @@ function makeIO(): jest.Mocked<SocketIOServer> {
   // y compris les lecteurs qu'elle venait d'exclure : aucun témoin d'exclusion
   // ne pouvait s'y écrire — un double mente aussi par ce qu'il ACCEPTE.
   const chain = (rooms: readonly string[], excepts: readonly string[]): any => ({
-    to: jest.fn((room: string) => chain([...rooms, room], excepts)),
+    to: jest.fn((room: string | string[]) => chain([...rooms, ...(Array.isArray(room) ? room : [room])], excepts)),
     except: jest.fn((room: string | string[]) =>
       chain(rooms, [...excepts, ...(Array.isArray(room) ? room : [room])]),
     ),
@@ -192,7 +192,9 @@ function makeIO(): jest.Mocked<SocketIOServer> {
     }),
   });
   return {
-    to: jest.fn((room: string) => chain([room], [])),
+    // #20824 — `to()` reçoit `string | string[]` (room du fil + rooms
+    // personnelles) : le harnais APLATIT, comme la porte d'émission.
+    to: jest.fn((room: string | string[]) => chain(Array.isArray(room) ? [...room] : [room], [])),
     sockets: { adapter: { rooms: new Map() } },
     __emitsByRoom: emitsByRoom,
     __sent: sent,
