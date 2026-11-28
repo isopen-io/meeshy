@@ -309,4 +309,14 @@ describe('un RTT aberrant sur la paire élue cède au repli, comme sur iOS et An
   test('une valeur non numérique sur la paire élue reste ignorée', () => {
     expect(read([elected({ currentRoundTripTime: '0.05' }), peer(0.12)]).rtt).toBeCloseTo(120);
   });
+
+  test('le repli parcourt TOUT electionOrder : une première paire aberrante cède à une paire valide plus loin, avant le pair', () => {
+    const strong: Entry = { type: 'candidate-pair', id: 'CP3', state: 'in-progress', priority: 9, currentRoundTripTime: -1 };
+    const weak: Entry = { type: 'candidate-pair', id: 'CP4', state: 'in-progress', priority: 1, currentRoundTripTime: 0.05 };
+    expect(read([elected({ currentRoundTripTime: Number.NaN }), weak, strong, peer(0.4)]).rtt).toBeCloseTo(50);
+  });
+
+  test('un -0 sur la paire élue est une mesure nulle : le repli n’est pas consulté', () => {
+    expect(read([elected({ currentRoundTripTime: -0 }), other({ currentRoundTripTime: 0.09 }), peer(0.4)]).rtt).toBe(0);
+  });
 });

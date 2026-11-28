@@ -198,6 +198,30 @@ class CallStatValueTest {
         assertThat(stats.roundTripTimeMs).isEqualTo(0.0)
     }
 
+    @Test
+    fun `the fallback walks the whole election order past an aberrant first pair before the peer`() {
+        val strong = CallStats.RawEntry(
+            id = "r", type = "candidate-pair",
+            values = mapOf("priority" to 9.0, "currentRoundTripTime" to -1.0), strings = mapOf("state" to "in-progress"),
+        )
+        val weak = CallStats.RawEntry(
+            id = "s", type = "candidate-pair",
+            values = mapOf("priority" to 1.0, "currentRoundTripTime" to 0.05), strings = mapOf("state" to "in-progress"),
+        )
+        val stats = CallStats.reduce(
+            listOf(electedPair(mapOf("currentRoundTripTime" to Double.NaN)), weak, strong, remoteInbound("RA", "audio", 0.4)),
+        )
+        assertThat(stats.roundTripTimeMs).isWithin(1e-9).of(50.0)
+    }
+
+    @Test
+    fun `an elected pair rtt of minus zero is a zero measure and ends the fallback`() {
+        val stats = CallStats.reduce(
+            listOf(electedPair(mapOf("currentRoundTripTime" to -0.0)), otherPair(0.09), remoteInbound("RA", "audio", 0.4)),
+        )
+        assertThat(stats.roundTripTimeMs).isEqualTo(0.0)
+    }
+
     // --- reduce : gigue -----------------------------------------------------
 
     @Test

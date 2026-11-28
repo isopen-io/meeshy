@@ -690,6 +690,33 @@ final class CallStatsEstimateAndRemoteRttTests: XCTestCase {
         XCTAssertEqual(stats.roundTripTimeMs, 0)
     }
 
+    func test_reduce_aberrantFirstFollowingPair_walksTheElectionOrderBeforeThePeer() {
+        let strong = CallStats.RawEntry(id: "CP3", type: "candidate-pair",
+                                        values: ["priority": 9, "currentRoundTripTime": -1],
+                                        strings: ["state": "in-progress"])
+        let weak = CallStats.RawEntry(id: "CP4", type: "candidate-pair",
+                                      values: ["priority": 1, "currentRoundTripTime": 0.05],
+                                      strings: ["state": "in-progress"])
+        let stats = CallStats.reduce(entries: [
+            elected(["currentRoundTripTime": .nan]),
+            weak,
+            strong,
+            remoteInbound("RA", kind: "audio", rtt: 0.4)
+        ])
+
+        XCTAssertEqual(stats.roundTripTimeMs, 50, accuracy: 0.001)
+    }
+
+    func test_reduce_electedPairRttOfMinusZero_isAZeroMeasureAndEndsTheFallback() {
+        let stats = CallStats.reduce(entries: [
+            elected(["currentRoundTripTime": -0.0]),
+            otherPair(rtt: 0.09),
+            remoteInbound("RA", kind: "audio", rtt: 0.4)
+        ])
+
+        XCTAssertEqual(stats.roundTripTimeMs, 0)
+    }
+
     func test_rawProjection_readsTheRemoteInboundRoundTripTime() {
         let entry = CallStats.RawEntry(id: "RA", type: "remote-inbound-rtp",
                                        raw: ["kind": "audio" as NSString, "roundTripTime": NSNumber(value: 0.12)])
