@@ -36,19 +36,22 @@ export function isBecomingPrivate(change: { readonly before: boolean; readonly r
 type CommunityGuardState = { readonly isPrivate: boolean; readonly isActive: boolean };
 
 /**
- * #16739 — un changement qui REFERME les salons : une communauté qui ne les
- * gardait pas (publique et vivante) et les garde ensuite (privée, ou
- * désactivée — `communityGuardsItsSalons`). Même loi que `isBecomingPrivate`,
- * élargie à la désactivation, que l'administration seule peut écrire. Déjà
- * gardée, ses portes tenaient la loi ; rouverte, personne n'a à entrer ni à
- * sortir.
+ * #16739 — un geste qui REFERME les salons : la communauté les garde après
+ * (`communityGuardsItsSalons` : privée, ou désactivée) ET le geste a fermé
+ * une porte — elle devient privée (vivante ou non : une désactivée rendue
+ * privée, ou réactivée et rendue privée d'un même geste, passe aussi par la
+ * loi, ses portes n'ayant jamais fait sortir qui était déjà là), ou une
+ * PUBLIQUE vivante est désactivée. Une privée désactivée tenait déjà la loi
+ * depuis sa bascule ; une communauté rouverte ne fait entrer ni sortir personne.
  */
 export function isBecomingGuarded(
   before: CommunityGuardState,
   requested: { readonly isPrivate?: boolean; readonly isActive?: boolean },
 ): boolean {
   const after = { isPrivate: requested.isPrivate ?? before.isPrivate, isActive: requested.isActive ?? before.isActive };
-  return !communityGuardsItsSalons(before) && communityGuardsItsSalons(after);
+  const becomesPrivate = !before.isPrivate && after.isPrivate;
+  const deactivatesPublic = before.isActive && !after.isActive && !before.isPrivate;
+  return communityGuardsItsSalons(after) && (becomesPrivate || deactivatesPublic);
 }
 
 /**

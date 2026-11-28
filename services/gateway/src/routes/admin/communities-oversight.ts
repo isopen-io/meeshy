@@ -392,16 +392,22 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
         // rang d'administration, un motif et un journal d'audit (décision écrite).
         // #16739 — désactiver une communauté PUBLIQUE referme aussi ses salons
         // (une désactivée les garde comme une privée) : même loi, en silence —
-        // on n'annonce pas d'ajout à une communauté qui s'éteint.
-        const closesSalons = isBecomingGuarded(current, { isPrivate, isActive });
+        // on n'annonce pas d'ajout à une communauté qui s'éteint. Faire entrer
+        // et sortir des personnes hors budget reste réservé au rang
+        // d'administration (la dispense de #20694) : un MODERATOR désactive
+        // (geste de modération, spec 2026-10-04 § 4) sans toucher aux salons.
+        const closesSalons = viewer.hasAdminRank && isBecomingGuarded(current, { isPrivate, isActive });
         const deactivates = activeChanged && isActive === false;
+
+        // #19590 — qui perd la communauté se lit AVANT : désactivée, elle n'a plus
+        // d'audience ; et avant l'adoption, qui ne doit pas apprendre la fin d'une
+        // communauté dont on ne lui a jamais dit qu'il était membre.
+        const lostBy = deactivates ? await readCommunityDeletedAudience(fastify.prisma, communityId) : [];
+
         const adoption = { communityId, createdBy: current.creator.id, ...(deactivates ? { quiet: true as const } : {}) };
         const outsiders = closesSalons
           ? await admitSalonOccupants(fastify.prisma, adoption, communityMemberAnnouncerFrom(fastify))
           : [];
-
-        // #19590 — qui perd la communauté se lit AVANT : désactivée, elle n'a plus d'audience.
-        const lostBy = deactivates ? await readCommunityDeletedAudience(fastify.prisma, communityId) : [];
 
         await fastify.prisma.community.update({
           where: { id: communityId },

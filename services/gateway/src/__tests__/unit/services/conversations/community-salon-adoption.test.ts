@@ -516,17 +516,20 @@ describe('isBecomingGuarded — quel changement referme les salons (#16739)', ()
   it('publique vivante → désactivée, oui : une désactivée garde ses salons comme une privée', () => {
     expect(isBecomingGuarded(publique, { isActive: false })).toBe(true);
   });
-  it('déjà privée, ou déjà désactivée : rien, les portes tenaient déjà la loi', () => {
+  it('une privée désactivée : rien, elle tenait la loi depuis sa bascule', () => {
     expect(isBecomingGuarded({ isPrivate: true, isActive: true }, { isActive: false })).toBe(false);
-    expect(isBecomingGuarded({ isPrivate: false, isActive: false }, { isPrivate: true })).toBe(false);
+  });
+  it("une désactivée rendue privée : oui — ses portes n'ont jamais fait sortir qui était déjà là", () => {
+    expect(isBecomingGuarded({ isPrivate: false, isActive: false }, { isPrivate: true })).toBe(true);
+  });
+  it("réactivée ET rendue privée d'un même geste : oui", () => {
+    expect(isBecomingGuarded({ isPrivate: false, isActive: false }, { isActive: true, isPrivate: true })).toBe(true);
   });
   it('réactivée ou rendue publique, ou rien de demandé : rien', () => {
     expect(isBecomingGuarded({ isPrivate: false, isActive: false }, { isActive: true })).toBe(false);
     expect(isBecomingGuarded({ isPrivate: true, isActive: true }, { isPrivate: false })).toBe(false);
+    expect(isBecomingGuarded({ isPrivate: true, isActive: false }, { isActive: true })).toBe(false);
     expect(isBecomingGuarded(publique, {})).toBe(false);
-  });
-  it('réactivée ET rendue privée d\'un même geste : déjà gardée avant, rien', () => {
-    expect(isBecomingGuarded({ isPrivate: false, isActive: false }, { isActive: true, isPrivate: true })).toBe(false);
   });
 });
 

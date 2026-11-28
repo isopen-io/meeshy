@@ -249,10 +249,32 @@ describe("PATCH /admin/communities/:id — l'administration désactive une commu
     await app.close();
   });
 
-  it("MODERATOR peut désactiver (sans changer la confidentialité) : la même loi s'applique", async () => {
-    const app = await adminApp(prismaDouble({ isPrivate: false }), 'MODERATOR');
+  it("MODERATOR désactive une communauté publique : permis (geste de modération), mais sans faire entrer ni sortir personne — réservé au rang d'administration", async () => {
+    const prisma = prismaDouble({ isPrivate: false });
+    const app = await adminApp(prisma, 'MODERATOR');
     expect((await patch(app, { isActive: false, reason: REASON })).statusCode).toBe(200);
-    expect(order).toEqual(['admit', 'update', 'exit']);
+    expect(order).toEqual(['update']);
+    await app.close();
+  });
+
+  it("MODERATOR désactive une communauté PRIVÉE : permis, ni entrée ni sortie", async () => {
+    const app = await adminApp(prismaDouble({ isPrivate: true }), 'MODERATOR');
+    expect((await patch(app, { isActive: false, reason: REASON })).statusCode).toBe(200);
+    expect(admitSalonOccupants).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("qui perd la communauté se lit AVANT l'adoption : un ajouté silencieux n'apprend pas sa fin", async () => {
+    const prisma = prismaDouble({ isPrivate: false });
+    // La fiche lit aussi les membres (l'équipe, filtrée par rôle) : seule la lecture de l'audience compte.
+    prisma.communityMember.findMany.mockImplementation(async (args: any) => {
+      if (args?.where?.role === undefined) order.push('audience');
+      return [];
+    });
+    const app = await adminApp(prisma, 'ADMIN');
+    expect((await patch(app, { isActive: false, reason: REASON })).statusCode).toBe(200);
+    expect(order.indexOf('audience')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('audience')).toBeLessThan(order.indexOf('admit'));
     await app.close();
   });
 
@@ -284,10 +306,20 @@ describe("PATCH /admin/communities/:id — l'administration désactive une commu
     await app.close();
   });
 
-  it("rendre privée une communauté déjà désactivée : déjà gardée, ni entrée ni sortie", async () => {
-    const app = await adminApp(prismaDouble({ isPrivate: false, isActive: false }), 'ADMIN');
+  it("rendre privée une communauté déjà désactivée : la loi s'applique (en silence : elle reste éteinte)", async () => {
+    const prisma = prismaDouble({ isPrivate: false, isActive: false });
+    const app = await adminApp(prisma, 'ADMIN');
     expect((await patch(app, { isPrivate: true, reason: REASON })).statusCode).toBe(200);
-    expect(admitSalonOccupants).not.toHaveBeenCalled();
+    expect(order).toEqual(['admit', 'update', 'exit']);
+    await app.close();
+  });
+
+  it("réactiver ET rendre privée d'un même geste : la loi s'applique, ANNONCÉE (la communauté revit)", async () => {
+    const prisma = prismaDouble({ isPrivate: false, isActive: false });
+    const app = await adminApp(prisma, 'ADMIN');
+    expect((await patch(app, { isActive: true, isPrivate: true, reason: REASON })).statusCode).toBe(200);
+    expect(admitSalonOccupants).toHaveBeenCalledWith(prisma, { communityId: COMMUNITY, createdBy: CREATEUR }, expect.any(Function));
+    expect(order).toEqual(['admit', 'update', 'exit']);
     await app.close();
   });
 
