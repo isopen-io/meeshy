@@ -211,6 +211,26 @@ export type KnownMessageReadership = Exclude<MessageReadership, { readonly kind:
  *
  * Une lecture tombée rend `{ targets: [] }`, donc la room de conversation
  * SEULE : le comportement d'avant ce lot, jamais rien.
+ *
+ * ─── Le seul ÉLARGISSEMENT net, mesuré et borné ──────────────────────────────
+ *
+ * Sur `{kind:'room'}`, `loadLiveAudience` lit `PARTICIPATION_VIVANTE` — la loi
+ * d'audience du dépôt, celle des quatre familles d'ids — qui **ne filtre pas
+ * l'échéance d'un lien de partage** (`withoutExpiredShareLinks` ne vit que sur
+ * le chemin `readers` de la loi, qui compose `admitted`). Un invité dont le
+ * lien vient d'expirer peut donc être NOMMÉ ici.
+ *
+ * Ce n'est pas une classe que ce lot ouvre : le court-circuit `{kind:'room'}`
+ * servait déjà la room ENTIÈRE, invité à lien échu compris, et son socket y est.
+ * Le delta exact est **une socket du même invité qui a quitté la room pour la
+ * liste**, et seulement pendant la fenêtre de révocation — bornée à
+ * `GUEST_LINK_RECHECK_MS` (5 min, gigue ±20 %, `handlers/guestLinkWatch.ts`),
+ * le REST relisant le lien à CHAQUE requête et révoquant sur-le-champ.
+ *
+ * Resserrer ce site seul coûterait la lecture de liens que le court-circuit
+ * existe pour éviter, et le ferait DIVERGER des quatre familles voisines sur la
+ * même conversation. C'est écrit ici pour que ce soit une décision relisable, et
+ * non une autorisation héritée d'un silence.
  */
 export async function editedAudienceRooms(
   prisma: Pick<PrismaClient, 'participant'>,

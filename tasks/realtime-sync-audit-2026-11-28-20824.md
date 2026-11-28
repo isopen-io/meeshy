@@ -208,6 +208,32 @@ quatre suites d'audience, puis restaurée ⇒ 129/129. Les 8 témoins neufs
   avant d'être touchés, et la recherche est devenue un helper nommé
   (`addressedTo`) plutôt qu'une égalité recopiée.
 
+## Le seul élargissement NET, et il est écrit sur le site
+
+La question qui décide d'un lot comme celui-ci n'est pas « la livraison est-elle
+réparée ? » mais **« qui reçoit le texte qu'il ne recevait pas ? »**. Posée au
+diff ligne à ligne, elle rend UNE réponse, et il a fallu la chercher dans la
+loi plutôt que dans le lot.
+
+Sur `{kind:'room'}`, `loadLiveAudience` lit `PARTICIPATION_VIVANTE` — la loi
+d'audience du dépôt, celle des quatre familles d'ids — qui **ne filtre pas
+l'échéance d'un lien de partage** : `withoutExpiredShareLinks` ne vit que sur le
+chemin `readers` de `translationReaders`, celui qui compose `admitted`. Un
+invité dont le lien vient d'expirer peut donc être nommé dans l'audience.
+
+Ce n'est pas une classe que ce lot ouvre — le court-circuit `{kind:'room'}`
+servait déjà la room ENTIÈRE, cet invité compris, et son socket y est. **Le delta
+exact est une socket du même invité qui a quitté la room pour la liste**, et
+seulement pendant la fenêtre de révocation : bornée à `GUEST_LINK_RECHECK_MS`
+(5 min, gigue ±20 %, `handlers/guestLinkWatch.ts`), le REST relisant le lien à
+CHAQUE requête et révoquant sur-le-champ.
+
+Resserrer ce site seul coûterait la lecture de liens que le court-circuit existe
+pour éviter, et le ferait DIVERGER des quatre familles voisines sur la même
+conversation. L'arbitrage est écrit dans le doc-comment, pas seulement ici :
+**une dérogation qui ne vit que dans un journal devient, au lot suivant, une
+autorisation héritée d'un silence.**
+
 ## Ce que ce lot laisse ouvert
 
 - **`message:translation` a le même trou sur `{kind:'room'}`** :
