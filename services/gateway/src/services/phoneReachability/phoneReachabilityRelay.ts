@@ -22,7 +22,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { batteryReaderInConversation } from '@meeshy/shared/utils/battery-episode';
 import { phoneReachabilityReaderChannel, phoneReachabilityStep, type PhoneReachabilityInput } from '@meeshy/shared/utils/phone-reachability';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { batteryCandidatesOf } from '../battery/batteryAccess';
+import { batteryCandidatesOf, formerEmittersOf } from '../battery/batteryAccess';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { phoneReachabilityAllowedAmong, type PhoneReachabilityDb } from './phoneReachabilityAccess';
@@ -419,7 +419,7 @@ export async function reconcilePhoneReachabilityOfAccount(deps: PhoneReachabilit
     await retract(deps, departed.map((readerId) => ({ emitterId: userId, readerId })));
     if (departed.length > 0) await adjustServed(deps, userId, { remove: departed });
   }
-  const emitters = await batteryCandidatesOf(deps.prisma, userId);
+  const emitters = await formerEmittersOf(deps.prisma, userId);
   if (emitters.length === 0) return;
   const allowed = await phoneReachabilityAllowedAmong(deps.prisma, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: new Date(deps.now()) });
   const lost = emitters.filter((emitterId) => !allowed.has(emitterId));

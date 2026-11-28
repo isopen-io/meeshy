@@ -38,10 +38,8 @@ import {
   type BatteryStepInput,
 } from '@meeshy/shared/utils/battery-episode';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { comptesAuMoins } from '../friendship';
-import { teamAccountIds } from '../relations/teamPeers';
 import { ACCOUNT_STATE_SELECT, isUsableAccount } from '../relations/usableAccount';
-import { BATTERY_AUDIENCE_LIMIT, batteryAccessAmong, batteryCandidatesOf, isServed, type BatteryDb, type BatteryReaderAccess } from './batteryAccess';
+import { batteryAccessAmong, batteryCandidatesOf, formerEmittersOf, isServed, type BatteryDb, type BatteryReaderAccess } from './batteryAccess';
 import {
   clearBatteryRecord,
   forgetCriticalReaders,
@@ -487,11 +485,7 @@ export async function reconcileBatteryOfAccount(deps: BatteryRelayDeps, userId: 
   // retrait (une suppression en base, qui ne trahit rien) porte sur tout candidat qui ne voit plus.
   const candidates = await batteryCandidatesOf(deps.prisma, userId);
   await retract(deps, [...new Set([...departed, ...candidates.filter((id) => !audience.has(id))])].map((readerId) => ({ emitterId: userId, readerId })));
-  const [linked, team] = await Promise.all([
-    comptesAuMoins(deps.prisma, userId, 'CLOSE', { limit: BATTERY_AUDIENCE_LIMIT }),
-    teamAccountIds(deps.prisma),
-  ]);
-  const emitters = [...new Set([...linked.map((link) => link.id), ...team])].filter((id) => id !== userId);
+  const emitters = await formerEmittersOf(deps.prisma, userId);
   if (emitters.length === 0) return;
   const access = await accessAmong(deps, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: new Date(deps.now()) });
   const lost = emitters.filter((emitterId) => !isServed(access.get(emitterId)));

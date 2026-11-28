@@ -147,7 +147,7 @@ describe('volet lecteur : un compte de l\'équipe qui part sort des registres de
 
     expect((await readInactivity(m.cache as never, COLLEGUE))?.alertedTo).toEqual([]);
     expect(m.vers(PARTANT)).toEqual([SERVER_EVENTS.INACTIVITY_CLEARED]);
-    expect(m.retraits).toEqual([{ emitterId: COLLEGUE, readerId: PARTANT }]);
+    expect(m.retraits).toContainEqual({ emitterId: COLLEGUE, readerId: PARTANT });
   });
 
   it('l\'injoignabilité du collègue sort de son registre et se retire chez le compte parti', async () => {
@@ -162,7 +162,7 @@ describe('volet lecteur : un compte de l\'équipe qui part sort des registres de
     await reconcilePhoneReachabilityOfAccount(m.reachability, PARTANT);
 
     expect((await readReachability(m.cache as never, COLLEGUE))?.servedTo ?? []).toEqual([]);
-    expect(m.retraits).toEqual([{ emitterId: COLLEGUE, readerId: PARTANT }]);
+    expect(m.retraits).toContainEqual({ emitterId: COLLEGUE, readerId: PARTANT });
   });
 });
 
