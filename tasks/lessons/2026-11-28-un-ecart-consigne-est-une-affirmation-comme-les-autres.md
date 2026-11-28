@@ -1,8 +1,8 @@
-# Un écart consigné est une AFFIRMATION comme les autres
+## Un écart consigné est une AFFIRMATION comme les autres
 
 **Date** : 2026-11-28 · **Lot** : #20825 · **Famille** : gardes, inventaires, doc-comments
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 `conversationUnreadBadge.ts` — le producteur de `aps.badge`, la pastille de
 l'icône d'app — portait une garde juste, motivée et testée : « une carte
@@ -20,7 +20,7 @@ couche plus bas, qui rend une carte COMPLÈTE de zéros. Donc : `aps.badge: 0`
 poussé sur l'icône du destinataire pour un accroc Mongo, avec une garde en
 place, un témoin vert, et l'écart écrit noir sur blanc dans le fichier.
 
-## La règle
+### La règle
 
 **Un « écart consigné » est une affirmation, et se vérifie comme telle** — comme
 un compte (cycle 93), comme un tri (cycle 86 bis), comme une contrainte énoncée
@@ -34,7 +34,7 @@ La question à poser devant une telle phrase n'est pas « est-elle exacte ? » m
 un commentaire qui a tenu la connexion à deux facteurs fermée en le disant à
 voix haute.
 
-## Le discriminant
+### Le discriminant
 
 Un écart qu'on consigne dans le fichier où il fait mal est le plus coûteux des
 trois cas :
@@ -48,7 +48,7 @@ trois cas :
 Celui-ci était du troisième type, et renvoyait à `decisions.md` pour une
 décision qui n'y était pas.
 
-## Ce qu'il faut faire
+### Ce qu'il faut faire
 
 - Devant un écart consigné sur place : ouvrir une issue, ou l'instruire. Pas le
   recopier.
@@ -59,7 +59,7 @@ décision qui n'y était pas.
   mesuré, et ce que l'écart COÛTE. « Une panne ne remonte plus » ne dit pas que
   le badge du destinataire s'éteint.
 
-## Voisines
+### Voisines
 
 - `tasks/lessons.md` § 261 — une énumération porte deux affirmations, et la
   seconde n'est presque jamais vérifiée.

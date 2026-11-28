@@ -34,7 +34,6 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, RouteGenericInterfa
 import { displayUnreadCount, isUnreadCountKnown } from '../../services/unreadCountOutcome';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { z } from 'zod';
-import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import {
   createUnifiedAuthMiddleware,
   type UnifiedAuthContext,
@@ -44,26 +43,19 @@ import { MessageReadStatusService } from '../../services/MessageReadStatusServic
 import { PrivacyPreferencesService } from '../../services/PrivacyPreferencesService';
 import { ConversationBridgeService } from '../../services/ConversationBridgeService';
 import { broadcastReadStatus } from '../../socketio/broadcastReadStatus';
-import { resolveConversationId } from '../../utils/conversation-id-cache';
-import { CONVERSATION_INTROUVABLE, refuserCommeIntrouvable, resolveCallerParticipant } from './utils/access-control';
-import { historyReaderFromAuthContext, loadReaderHistoryFloor } from '../../services/historyFloor';
+import { historyReaderFromAuthContext } from '../../services/historyFloor';
 import { MarkReadBodySchema } from '../../validation/messages-schemas';
 import {
   sendBadRequest,
-  sendForbidden,
   sendInternalError,
   sendNotFound,
   sendSuccess,
 } from '../../utils/response.js';
 import { sendWithETag } from '../../utils/etag';
 import { enhancedLogger } from '../../utils/logger-enhanced';
-import { readDeviceServedTo } from '../../utils/read-device-visibility';
 import {
   RECEIPTS_MAX_WRITE_MESSAGE_IDS,
-  RECEIPTS_MAX_READ_MESSAGE_IDS,
-  RECEIPTS_PEOPLE_DEFAULT_LIMIT,
   RECEIPTS_PEOPLE_MAX_LIMIT,
-  RECEIPTS_RECENT_SCOPE_SIZE,
   createReceiptWriteRateLimitConfig,
   type ReceiptType,
   type ReceiptParams,
@@ -87,6 +79,13 @@ import {
   conversationIdParamsSchema,
 } from './receipts-schemas';
 
+import {
+  failure,
+  resolveReceiptReader,
+  resolveReceiptReaderFor,
+  sendReceiptFailure,
+} from './receipts-access';
+import { readReceipts } from './receipts-read';
 const logger = enhancedLogger.child({ module: 'ConversationReceiptsRoutes' });
 
 /**
@@ -98,10 +97,7 @@ const logger = enhancedLogger.child({ module: 'ConversationReceiptsRoutes' });
 export {
   createReceiptWriteRateLimitConfig,
   RECEIPTS_MAX_WRITE_MESSAGE_IDS,
-  RECEIPTS_MAX_READ_MESSAGE_IDS,
-  RECEIPTS_PEOPLE_DEFAULT_LIMIT,
   RECEIPTS_PEOPLE_MAX_LIMIT,
-  RECEIPTS_RECENT_SCOPE_SIZE,
   RECEIPTS_WRITE_RATE_LIMIT_MAX,
   type ReceiptType,
   type ReceiptParams,
@@ -137,83 +133,6 @@ export function receiptContext(fastify: FastifyInstance, prisma: PrismaClient): 
 }
 
 // ── Les gardes COMMUNES (#4349 critère 3) ─────────────────────────────────────
-const failure = (status: 400 | 403 | 404, reason: string): ReceiptFailure =>
-  ({ ok: false, status, reason });
-
-/** Le seul site où un échec de garde devient une réponse HTTP. */
-export function sendReceiptFailure(reply: FastifyReply, result: ReceiptFailure): void {
-  if (result.status === 404 && result.reason === CONVERSATION_INTROUVABLE) return refuserCommeIntrouvable(reply);
-  if (result.status === 404) return sendNotFound(reply, result.reason);
-  if (result.status === 403) return sendForbidden(reply, result.reason);
-  return sendBadRequest(reply, result.reason);
-}
-
-/**
- * La porte d'entrée COMMUNE des écritures et des lectures : conversation,
- * appartenance, plancher d'historique. Avant ce lot chacune des dix portes en
- * tenait sa version, et trois ne regardaient jamais le plancher.
- */
-export async function resolveReceiptReader(
-  ctx: ReceiptContext,
-  authContext: UnifiedAuthContext,
-  conversationRef: string
-): Promise<ReceiptReader | ReceiptFailure> {
-  const conversationId = await resolveConversationId(ctx.prisma, conversationRef);
-  if (!conversationId) return failure(404, 'Conversation non trouvée');
-  return resolveReceiptReaderFor(ctx, authContext, conversationId, conversationRef);
-}
-
-/**
- * La seule règle d'accès que `canAccessConversation` portait EN PLUS de
- * l'appartenance — ici SANS requête, puisqu'elle est pure. `mark-read` y passait
- * là où ses quatre sœurs ne consultaient que `resolveCallerParticipant` ; hors
- * `meeshy` les deux rendent le même verdict, au prix d'une lecture de plus. La
- * conversation GLOBALE, elle, n'admet AUCUN invité de lien — règle désormais
- * appliquée par les CINQ écritures : convergence vers la garde la plus FORTE.
- */
-function globalConversationRefusesGuest(
-  authContext: UnifiedAuthContext,
-  conversationId: string,
-  conversationRef?: string
-): boolean {
-  const isGlobal = conversationId === 'meeshy' || conversationRef === 'meeshy';
-  if (!isGlobal) return false;
-  return authContext?.isAnonymous === true || authContext?.type === 'anonymous';
-}
-
-/**
- * La même porte pour un appelant qui tient DÉJÀ un `Conversation.id` résolu —
- * l'adaptateur de `GET /messages/:messageId/read-status`, qui l'a lu sur la
- * ligne du message. `resolveConversationId` traduit un IDENTIFIANT (`"meeshy"`,
- * `mshy_…`) en ObjectId : il n'a rien à dire d'un ObjectId.
- */
-export async function resolveReceiptReaderFor(
-  ctx: ReceiptContext,
-  authContext: UnifiedAuthContext,
-  conversationId: string,
-  conversationRef?: string
-): Promise<ReceiptReader | ReceiptFailure> {
-  if (globalConversationRefusesGuest(authContext, conversationId, conversationRef)) {
-    return failure(403, 'Accès non autorisé à cette conversation');
-  }
-
-  const membership = await resolveCallerParticipant(ctx.prisma, authContext, conversationId);
-  if (!membership) return failure(403, 'Accès non autorisé à cette conversation');
-
-  let pending: Promise<Date | null> | undefined;
-  return {
-    ok: true,
-    conversationId,
-    membership,
-    historyFloor: () => {
-      pending ??= loadReaderHistoryFloor(ctx.prisma, {
-        conversationId,
-        reader: historyReaderFromAuthContext(authContext),
-      });
-      return pending;
-    },
-  };
-}
 
 export interface VettedMessages {
   readonly ok: true;
@@ -484,235 +403,6 @@ async function markFor(ctx: ReceiptContext, args: MarkArgs): Promise<number> {
 }
 
 // ── La LECTURE — l'unité partagée ─────────────────────────────────────────────
-const iso = (value: Date | null | undefined): string | null =>
-  value instanceof Date ? value.toISOString() : null;
-
-/** Les dates y sont DÉJÀ des chaînes ISO : la charge décrit le fil, pas la base. */
-export interface ReceiptSummaryRow {
-  readonly totalMembers: number;
-  readonly receivedCount: number;
-  readonly readCount: number;
-  readonly deliveredToAllAt: string | null;
-  readonly readByAllAt: string | null;
-}
-
-export interface ReceiptPersonRow {
-  readonly participantId: string;
-  readonly displayName: string;
-  readonly avatar: string | null;
-  readonly deliveredAt: string | null;
-  readonly receivedAt: string | null;
-  readonly readAt: string | null;
-  readonly readDevice: string | null;
-}
-export interface ReceiptsPayload {
-  readonly detail: 'summary' | 'people';
-  readonly messageIds: readonly string[];
-  readonly summary?: Readonly<Record<string, ReceiptSummaryRow>>;
-  readonly people?: readonly ReceiptPersonRow[];
-  readonly pagination?: {
-    readonly total: number;
-    readonly limit: number;
-    readonly offset: number;
-    readonly hasMore: boolean;
-    readonly nextCursor: string | null;
-  };
-}
-
-/**
- * Curseur de page nominative : un DÉCALAGE opaque — opaque parce qu'un client qui
- * fabrique `?offset=` finit par en dépendre, décalage parce que
- * `getMessageStatusDetails` découpe en mémoire (#4179) et qu'un curseur par clé
- * mentirait sur une pagination qui n'en est pas une.
- */
-export const encodeReceiptCursor = (offset: number): string =>
-  Buffer.from(`offset:${offset}`, 'utf8').toString('base64url');
-
-export function decodeReceiptCursor(cursor: string | undefined): number | null {
-  if (!cursor) return 0;
-  const match = /^offset:(\d+)$/.exec(Buffer.from(cursor, 'base64url').toString('utf8'));
-  return match ? Number(match[1]) : null;
-}
-
-/** La requête telle qu'elle arrive, plus l'identité de qui la pose. */
-export type ReadReceiptsParams = Readonly<ReceiptsQuery> & {
-  readonly authContext: UnifiedAuthContext;
-  readonly conversationRef: string;
-};
-
-/**
- * La lecture unique : deux formes derrière `detail`, MÊME plancher pour les deux
- * — celui que trois des quatre lectures historiques n'appliquaient pas.
- * `detail=people` passe SYSTÉMATIQUEMENT par `filterReadReceiptVisible`
- * (critère 3) : un accusé NOMINATIF publie une identité et un horodatage, donc
- * `showReadReceipts` de la personne NOMMÉE décide — question qui ne se réécrit à
- * aucun site, l'avoir relue ailleurs l'a déjà fait diverger.
- *
- * Une LECTURE refusée rend le 404 d'une conversation inexistante, que la
- * conversation manque ou que l'appelant n'en soit pas membre (#8116) : la
- * distinction 403/404 de la porte commune reste celle des ÉCRITURES.
- */
-export async function readReceipts(
-  ctx: ReceiptContext,
-  params: ReadReceiptsParams
-): Promise<{ ok: true; payload: ReceiptsPayload } | ReceiptFailure> {
-  const reader = await resolveReceiptReader(ctx, params.authContext, params.conversationRef);
-  if (reader.ok === false) return failure(404, CONVERSATION_INTROUVABLE);
-
-  const detail = params.detail ?? 'summary';
-  const floor = await reader.historyFloor();
-
-  const resolved = await resolveRequestedMessageIds(ctx, reader, params, floor);
-  if (resolved.ok === false) return resolved;
-  const messageIds = resolved.ids;
-
-  if (detail === 'people') return readPeople(ctx, reader, params, messageIds, floor);
-
-  const statusMap = await ctx.readStatusService.getConversationReadStatuses(
-    reader.conversationId,
-    [...messageIds],
-    floor
-  );
-
-  const summary: Record<string, ReceiptSummaryRow> = {};
-  for (const [messageId, row] of statusMap) {
-    const { totalMembers, receivedCount, readCount } = row;
-    summary[messageId] = {
-      totalMembers,
-      receivedCount,
-      readCount,
-      deliveredToAllAt: iso(row.deliveredToAllAt),
-      readByAllAt: iso(row.readByAllAt),
-    };
-  }
-  return { ok: true, payload: { detail: 'summary', messageIds, summary } };
-}
-
-async function resolveRequestedMessageIds(
-  ctx: ReceiptContext,
-  reader: ReceiptReader,
-  params: ReadReceiptsParams,
-  floor: Date | null
-): Promise<{ ok: true; ids: readonly string[] } | ReceiptFailure> {
-  if (params.scope === 'recent') {
-    const rows = await ctx.prisma.message.findMany({
-      where: {
-        conversationId: reader.conversationId,
-        deletedAt: null,
-        ...(floor ? { createdAt: { gte: floor } } : {}),
-      },
-      orderBy: { createdAt: 'desc' },
-      take: RECEIPTS_RECENT_SCOPE_SIZE,
-      select: { id: true },
-    });
-    return { ok: true, ids: rows.map((row) => row.id) };
-  }
-
-  const parsed = (params.messageIds ?? '')
-    .split(',')
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0);
-
-  if (parsed.length === 0) return failure(400, 'Au moins un messageId requis');
-  if (parsed.length > RECEIPTS_MAX_READ_MESSAGE_IDS) {
-    return failure(400, `Trop de messageIds (maximum ${RECEIPTS_MAX_READ_MESSAGE_IDS})`);
-  }
-  if (!parsed.every((value) => isValidObjectId(value))) {
-    return failure(400, 'Each messageId must be a valid MongoDB ObjectId');
-  }
-  return { ok: true, ids: parsed };
-}
-
-async function readPeople(
-  ctx: ReceiptContext,
-  reader: ReceiptReader,
-  params: ReadReceiptsParams,
-  messageIds: readonly string[],
-  floor: Date | null
-): Promise<{ ok: true; payload: ReceiptsPayload } | ReceiptFailure> {
-  if (messageIds.length !== 1) return failure(400, 'detail=people exige exactement un messageId');
-
-  // Même garde d'appartenance que `applyReceipt` (`caughtUpToMessageId`) :
-  // le scope `recent` borne déjà `messageIds` à `reader.conversationId`
-  // (`resolveRequestedMessageIds`), mais la liste EXPLICITE ne vérifie que le
-  // format ObjectId. Sans cette garde, `messageIds[0]` pouvait désigner un
-  // message de N'IMPORTE QUELLE conversation : `getMessageStatusDetails`
-  // résout son propre `conversationId` depuis le message et ne le confronte
-  // jamais à celui de l'appelant — tout lecteur authentifié pouvait lire la
-  // liste NOMINATIVE (qui a reçu/lu, et quand) d'un message appartenant à
-  // une conversation dont il n'est pas membre.
-  const belongs = await ctx.prisma.message.findFirst({
-    where: { id: messageIds[0], conversationId: reader.conversationId, deletedAt: null },
-    select: { id: true },
-  });
-  if (!belongs) return failure(404, 'Message non trouvé');
-
-  const offset = decodeReceiptCursor(params.cursor);
-  if (offset === null) return failure(400, 'Curseur invalide');
-  const limit = Math.min(params.limit ?? RECEIPTS_PEOPLE_DEFAULT_LIMIT, RECEIPTS_PEOPLE_MAX_LIMIT);
-
-  let page: Awaited<ReturnType<MessageReadStatusService['getMessageStatusDetails']>>;
-  try {
-    page = await ctx.readStatusService.getMessageStatusDetails(messageIds[0], {
-      offset,
-      limit,
-      filter: params.filter ?? 'all',
-      historyFloor: floor,
-    });
-  } catch {
-    // `getMessageStatusDetails` LÈVE « Message not found » aussi bien pour une
-    // ligne absente que pour une ligne sous le plancher — même verdict des deux
-    // côtés, exactement pour que les deux restent indiscernables.
-    return failure(404, 'Message non trouvé');
-  }
-
-  // La garde NOMMÉE par le critère 3. `getMessageStatusDetails` écarte déjà les
-  // opt-out en interne ; la repasser ICI la rend observable AU NIVEAU DE LA
-  // PORTE — là où le critère la place, et où une future variante de lecture ne
-  // pourra pas l'oublier.
-  const rows = page.statuses;
-  const identities = rows.length
-    ? await ctx.prisma.participant.findMany({
-        where: { id: { in: rows.map((row) => row.participantId) } },
-        select: { id: true, userId: true },
-        // Même raison qu'au site d'écriture : `rows` vient d'une page déjà
-        // bornée (RECEIPTS_PEOPLE_MAX_LIMIT), le `take` ne fait que le DIRE.
-        take: RECEIPTS_PEOPLE_MAX_LIMIT,
-      })
-    : [];
-  const visible = new Set(
-    (await ctx.readStatusService.filterReadReceiptVisible(identities)).map((row) => row.id)
-  );
-
-  const people: ReceiptPersonRow[] = rows
-    .filter((row) => visible.has(row.participantId))
-    .map((row) => ({
-      participantId: row.participantId,
-      displayName: row.displayName,
-      avatar: row.avatar ?? null,
-      deliveredAt: iso(row.deliveredAt),
-      receivedAt: iso(row.receivedAt),
-      readAt: iso(row.readAt),
-      readDevice: readDeviceServedTo(row, reader.membership.id),
-    }));
-
-  const { total, limit: served, offset: from, hasMore } = page.pagination;
-  return {
-    ok: true,
-    payload: {
-      detail: 'people',
-      messageIds,
-      people,
-      pagination: {
-        total,
-        limit: served,
-        offset: from,
-        hasMore,
-        nextCursor: hasMore ? encodeReceiptCursor(offset + limit) : null,
-      },
-    },
-  };
-}
 
 /**
  * Options PARTAGÉES des deux adresses canoniques, exportées pour que le montage
@@ -1011,3 +701,20 @@ export async function conversationReceiptsRoutes(fastify: FastifyInstance) {
     handlers.getReceipts
   );
 }
+
+/**
+ * Les deux moitiés extraites au #20825 — ce fichier était à UNE ligne du
+ * plafond de 1 000 que `gateway-file-size-budget` fait respecter, donc tout lot
+ * qui le touchait le faisait rougir. Ré-exportées ici : les adresses publiques
+ * ne changent pas, et leurs témoins non plus.
+ */
+export { failure, sendReceiptFailure, resolveReceiptReader, resolveReceiptReaderFor };
+export {
+  encodeReceiptCursor,
+  decodeReceiptCursor,
+  readReceipts,
+  type ReceiptSummaryRow,
+  type ReceiptPersonRow,
+  type ReceiptsPayload,
+  type ReadReceiptsParams,
+} from './receipts-read';

@@ -138,16 +138,30 @@ const SURFACES: Record<string, Classification> = {
       'dans `syncMessages`. Le flux `deleted` (tombstones) reste non filtré à ' +
       "dessein : retirer un message déjà masqué est un no-op côté client.",
   },
+  // 2 → 1 lecture (#20825) : la LECTURE des accusés est partie, entière, dans
+  // `receipts-read.ts` (déclarée juste après) — ce fichier était à UNE ligne du
+  // plafond de 1 000 du cliquet de taille, donc tout lot qui le touchait le
+  // faisait rougir. Même lecture, même raison ; seul le chemin a changé.
   'conversations/receipts.ts': {
     kind: 'exempt',
-    reads: 2,
+    reads: 1,
     why:
-      "La collection d'accusés (#4349) ne rend AUCUN contenu de message : ses " +
-      'deux lectures servent `{id, senderId, createdAt}` (anti-spoof) et `{id}` ' +
-      "(portée `recent`). Elle n'est pas pour autant aveugle au masquage — le " +
+      "La collection d'accusés (#4349) ne rend AUCUN contenu de message : la " +
+      'lecture restée ici sert `{id, senderId, createdAt}` (anti-spoof de ' +
+      "l'écriture). Elle n'est pas pour autant aveugle au masquage — le " +
       'PLANCHER est appliqué sur les deux chemins (`reader.historyFloor()`, ' +
       'écriture et lecture), et un id situé sous le plancher est refusé en 404. ' +
       "L'exemption porte donc sur le CONTENU, jamais sur l'admission.",
+  },
+  'conversations/receipts-read.ts': {
+    kind: 'exempt',
+    reads: 1,
+    why:
+      "La LECTURE des accusés, extraite de `receipts.ts` au #20825. Sa seule " +
+      'lecture sert `{id}` (portée `recent`) et ne rend AUCUN contenu de ' +
+      'message ; le PLANCHER y est appliqué (`reader.historyFloor()`) et un id ' +
+      "sous le plancher est refusé en 404 — l'exemption porte sur le CONTENU, " +
+      "jamais sur l'admission.",
   },
   // conversations/messages-advanced.ts → messages-advanced-reads.ts (#4284,
   // découpage par responsabilité). Même lecture, même raison ; seul le
@@ -732,7 +746,16 @@ const IN_MEMORY_HIDING_SURFACES: Record<string, readonly string[]> = {
    * l'appeler sans son troisième argument, c'est compter un badge qui ignore
    * l'historique effacé.
    */
-  'MessageReadStatusService.ts': [
+  /**
+   * #20825 — les trois marqueurs ont suivi les DEUX ORCHESTRATEURS BATCHÉS dans
+   * `unreadCountsBatch.ts` (`MessageReadStatusService.ts`, hors budget, ne
+   * pouvait plus grandir pour porter le verdict `UnreadCountOutcome`). Ce qu'ils
+   * gardent est inchangé : charger le masquage de chaque lecteur, et le REMETTRE
+   * au calcul partagé. `unreadFloorFor(` tombe avec cette remise — le retirer, ou
+   * l'appeler sans son troisième argument, c'est compter un badge qui ignore
+   * l'historique effacé.
+   */
+  'unreadCountsBatch.ts': [
     'loadPersonalHistoryHidingByUser(',
     'loadPersonalHistoryHidingByConversation(',
     'unreadFloorFor(',

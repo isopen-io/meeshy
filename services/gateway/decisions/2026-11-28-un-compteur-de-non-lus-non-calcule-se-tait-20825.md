@@ -1,8 +1,8 @@
-# Un compteur de non-lus qu'on n'a pas pu calculer se TAIT
+## Un compteur de non-lus qu'on n'a pas pu calculer se TAIT
 
 **Date** : 2026-11-28 · **Issue** : #20825 · **Statut** : appliqué
 
-## Contexte
+### Contexte
 
 Quatre sites du calcul de non-lu fail-open, chacun avec sa raison écrite et
 juste : `computeUnreadCounts`, `readUnreadCountsForParticipants`,
@@ -24,7 +24,7 @@ C'est le mal exact que le contrat à trois états du cycle 63 existe pour
 empêcher — rentré par la couche du COMPTEUR au lieu de celle du PONT, donc
 invisible à ce contrat.
 
-## Décision
+### Décision
 
 Le verdict d'une lecture de non-lu a **DEUX valeurs**, déclarées dans un module
 FEUILLE (`services/unreadCountOutcome.ts`, zéro import) que
@@ -48,7 +48,7 @@ d'une lecture REST (le client vient de la demander, il remplace sa vue entière,
 sa prochaine requête corrige) et faux d'une poussée temps réel (elle écrase un
 cache autoritaire que rien ne revisitera).
 
-## Alternatives rejetées
+### Alternatives rejetées
 
 - **Emprunter `PlanOutcome<T>`** (`socketio/planOutcome.ts`, `T | null | 'unavailable'`),
   comme l'issue le proposait. Rejeté : il n'existe pas de « pas de compteur pour
@@ -69,7 +69,7 @@ cache autoritaire que rien ne revisitera).
   `Int = 0` côté Android, donc une clé absente y décode en zéro — le mal qu'on
   évite, servi par le défaut du client. Suivi : **#20864**.
 
-## Conséquences
+### Conséquences
 
 - `MessageReadStatusService.getUnreadCount` / `…ForParticipants` / `…ForUser` /
   `…ForConversations` rendent un verdict, pas un entier. `tsc` a énuméré les

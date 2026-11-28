@@ -13,6 +13,11 @@
  */
 
 import { MessageReadStatusService, buildCursorFreshnessGuard } from '../../../services/MessageReadStatusService';
+import {
+  UNREAD_COUNT_UNAVAILABLE,
+  displayUnreadCount,
+  isUnreadCountKnown,
+} from '../../../services/unreadCountOutcome';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 
 // Mock the NotificationService import (used dynamically in markMessagesAsRead)
@@ -307,24 +312,35 @@ describe('MessageReadStatusService', () => {
       });
     });
 
-    it('should return 0 on database error', async () => {
+    // #20825 — l'AVEU, plus un zéro. Ce témoin gelait le fail-open, et ce zéro
+    // était le défaut : indistinguable d'un vrai compteur nul, il faisait
+    // pousser `{ unreadCount: 0, bridge: null }` aux cinq émetteurs de pastille.
+    it("should AVOW on database error, never claim zero", async () => {
       mockPrisma.conversationReadCursor.findUnique.mockRejectedValue(new Error('Database error'));
 
       const count = await service.getUnreadCount(testParticipantId, testConversationId);
 
-      expect(count).toBe(0);
+      expect(count).toBe(UNREAD_COUNT_UNAVAILABLE);
+      expect(isUnreadCountKnown(count)).toBe(false);
+      // Et le repli d'AFFICHAGE existe toujours, pour qui le DEMANDE.
+      expect(displayUnreadCount(count)).toBe(0);
     });
 
-    it('should return 0 when the participant cannot be resolved and no cursor exists', async () => {
+    it('should AVOW when the participant cannot be resolved and no cursor exists', async () => {
       // Defensive default — calling getUnreadCount with an unknown id
       // must not fall back to counting "all messages from others", which
       // is exactly the legacy bug.
+      //
+      // #20825 — ce repli était `0`, et ce « safe default » n'était sûr que du
+      // BALAYAGE, jamais du BADGE : une participation qui ne se résout pas n'a
+      // rien MESURÉ (retard de réplique, course avec un join, mauvaise clé),
+      // et les émetteurs de pastille lisaient ce zéro comme « tu as tout lu ».
       mockPrisma.conversationReadCursor.findUnique.mockResolvedValue(null);
       mockPrisma.participant.findFirst.mockResolvedValue(null);
 
       const count = await service.getUnreadCount('unknown-id', testConversationId);
 
-      expect(count).toBe(0);
+      expect(count).toBe(UNREAD_COUNT_UNAVAILABLE);
       expect(mockPrisma.message.count).not.toHaveBeenCalled();
     });
 
@@ -406,7 +422,11 @@ describe('MessageReadStatusService', () => {
 
       expect(result.get(conversationIds[0])).toBe(5);
       expect(result.get(conversationIds[1])).toBe(3);
-      expect(result.get(conversationIds[2])).toBe(0);
+      // #20825 — la troisième n'a PAS de participation résolue, donc elle n'a
+      // rien été mesurée : l'aveu, pas un zéro. Le commentaire de la fixture
+      // disait « defaults to 0 », et c'est précisément ce défaut-là qui
+      // éteignait les pastilles sur un accroc base.
+      expect(result.get(conversationIds[2])).toBe(UNREAD_COUNT_UNAVAILABLE);
       expect(mockPrisma.message.count).not.toHaveBeenCalled();
     });
 
@@ -414,15 +434,20 @@ describe('MessageReadStatusService', () => {
     // `lastReadAt`) est désormais une propriété du calcul PARTAGÉ : son témoin vit
     // dans `unreadCountsParity.test.ts`, avec la requête qu'il produit (#7199).
 
-    it('should return map of zeros on database error', async () => {
-      // iter-4 batch path: participant.findMany throws → catch returns zeros
+    it('should AVOW on every requested key when the participant batch fails', async () => {
       mockPrisma.participant.findMany.mockRejectedValue(new Error('Database error'));
 
       const result = await service.getUnreadCountsForConversations([testParticipantId], conversationIds);
 
       expect(result).toBeInstanceOf(Map);
-      // Outer catch returns empty Map (size 0) when participant batch fails
-      expect(result.size).toBe(0);
+      // #20825 — le `catch` englobant rendait une carte VIDE. Un seul lecteur
+      // savait la lire (`conversationUnreadBadge`, qui comparait les tailles) ;
+      // ses deux autres la lisaient « rien de non lu », et le repli PAR
+      // CONVERSATION la rendait de toute façon COMPLÈTE de zéros, donc
+      // invisible à cette comparaison. L'aveu est désormais porté par les clés
+      // DEMANDÉES, ce qu'aucune taille n'a besoin de deviner.
+      expect(result.size).toBe(conversationIds.length);
+      for (const id of conversationIds) expect(result.get(id)).toBe(UNREAD_COUNT_UNAVAILABLE);
     });
   });
 
@@ -3268,7 +3293,8 @@ describe('MessageReadStatusService', () => {
 
       const count = await service.getUnreadCount(testParticipantId, testConversationId);
 
-      expect(count).toBe(0);
+      // #20825 — l'aveu, pas un zéro : un timeout n'a rien mesuré.
+      expect(count).toBe(UNREAD_COUNT_UNAVAILABLE);
       // Le service utilise maintenant enhancedLogger au lieu de console.error
     });
   });
@@ -3912,7 +3938,7 @@ describe('MessageReadStatusService', () => {
       expect(result.get('p1')).toBe(0);
     });
 
-    it('returns zero-count map when DB throws', async () => {
+    it('AVOWS on every participant when DB throws — never a zero', async () => {
       mockPrisma.conversationReadCursor.findMany.mockRejectedValue(new Error('DB error'));
       const participants = [{ id: 'p1', joinedAt: null }];
 
@@ -3920,7 +3946,11 @@ describe('MessageReadStatusService', () => {
         participants, testConversationId
       );
 
-      expect(result.get('p1')).toBe(0);
+      // #20825 — c'est cette carte-là que l'éventail d'envoi reçoit sur un
+      // accroc Mongo, et un zéro y valait « j'ai calculé : tu n'as rien de non
+      // lu, et tu n'as aucun pont ».
+      expect(result.get('p1')).toBe(UNREAD_COUNT_UNAVAILABLE);
+      expect(displayUnreadCount(result.get('p1'))).toBe(0);
     });
 
     it("subtracts a participant's OWN messages correctly even when rows arrive out of createdAt order", async () => {

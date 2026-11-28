@@ -1,8 +1,8 @@
-# Un type qui sert de CONTRAT se place par son graphe, pas par son lieu de naissance
+## Un type qui sert de CONTRAT se place par son graphe, pas par son lieu de naissance
 
 **Date** : 2026-11-28 · **Lot** : #20825 · **Famille** : modules, harnais de test
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 #20825 a introduit `UnreadCountOutcome` — le verdict à deux valeurs d'une lecture
 de non-lus — dans `services/unreadCountsCore.ts`, le module où le défaut vivait.
@@ -25,7 +25,7 @@ fichier a annulé cette précaution.
 **à cinq modules de distance du lot**, dans des suites qui doublent partiellement
 `logger-enhanced` et n'ont rien à voir avec le non-lu.
 
-## La règle
+### La règle
 
 **Un type qui sert de contrat entre plusieurs sites se place par son GRAPHE
 D'IMPORT, pas par son lieu de naissance.** Il va dans un module FEUILLE, sans
@@ -34,7 +34,7 @@ aucun import, que le producteur ré-exporte si l'adresse historique compte.
 Un contrat ne doit rien coûter à qui le lit : son prix n'est pas le type, c'est
 tout ce que son fichier entraîne.
 
-## Le discriminant, et pourquoi le symptôme ne le donne pas
+### Le discriminant, et pourquoi le symptôme ne le donne pas
 
 Le symptôme ne nomme **ni le type, ni le lot, ni le fichier touché** : il nomme
 un module tiers jamais modifié, dans une suite sans rapport. On cherche donc le
@@ -46,7 +46,7 @@ couches. Un `import type` pur ne coûte rien (il s'effface à la compilation) ;
 une CONSTANTE ou une FONCTION, si — et un discriminant de type (`isXKnown`) est
 une fonction.
 
-## Corollaire de harnais, trouvé dans le même lot
+### Corollaire de harnais, trouvé dans le même lot
 
 Les quatre doubles de `MessageReadStatusService` du dépôt rendaient
 `new Map()` VIDE là où le vrai service rend **une entrée par clé demandée**. Tant
