@@ -1,7 +1,7 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
-import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
+import { conversationAudienceRooms, loadAdmittedAudience } from './conversationAudienceRooms';
 
 /**
  * L'ADRESSE de la branche de ROOM d'une édition — composée UNE fois (#20824).
@@ -12,11 +12,29 @@ import { conversationAudienceRooms, loadLiveAudience } from './conversationAudie
  * relecture REST, et la file hors ligne ne le rattrape pas (elle saute les
  * comptes connectés). **Nommer une room n'est plus l'atteindre.**
  *
- * Élargir ne fuit pas : `readership` exclut par NOM DE ROOM, donc la room
- * personnelle d'un lecteur bloqué ou sous plancher sort de la MÊME diffusion —
- * `apply()` de l'adaptateur teste `except` pour CHAQUE room de l'union, et le
- * redis-adapter publie `rooms` ET `except`, si bien que la propriété tient en
- * multi-nœuds.
+ * Élargir ne fuit pas vers un lecteur que `readership` retire : `apply()` de
+ * l'adaptateur soustrait par **id de SOCKET** sur l'union des rooms de `to()`
+ * (`computeExceptSids`, puis `if (ids.has(id) || except.has(id)) continue`),
+ * donc nommer la room personnelle d'un lecteur bloqué ou sous plancher
+ * n'annule pas son exclusion ; et `ids.add(id)` garantit UNE remise par
+ * socket. Le redis-adapter publie `rooms` ET `except` et chaque nœud rejoue ce
+ * même `apply` local, si bien que la propriété tient en multi-nœuds (mesuré
+ * sur un `redis-server` réel à deux instances).
+ *
+ * **Mais `readership` n'est pas la seule loi qui retire, et c'est #20868.**
+ * Elle ne porte PAS l'échéance d'un lien de partage sur cette branche : la
+ * première rédaction de ce module composait son audience avec
+ * `loadLiveAudience` (`PARTICIPATION_VIVANTE` — actif, jamais banni), si bien
+ * qu'un porteur de lien ÉCHU était explicitement adressé, **sans borne de
+ * temps**, pour un message que `GET …/messages` lui refuse par cette exacte
+ * loi. L'audience passe donc par `loadAdmittedAudience`, dont le doc-comment
+ * porte la mesure des trois termes faux qui avaient servi à borner l'écart.
+ *
+ * > **« Élargir ne fuit pas » est une affirmation par LOI, jamais en bloc.**
+ * > Elle était vraie de `sealed` et de `blocked`, et muette sur une troisième
+ * > loi que ce fichier ne nommait pas — celle dont l'autre branche de la MÊME
+ * > unité (`translationReaders`, chemin `readers`) tient compte depuis
+ * > toujours.
  *
  * ─── Pourquoi un module, et pas trois blocs ─────────────────────────────────
  *
@@ -38,7 +56,7 @@ import { conversationAudienceRooms, loadLiveAudience } from './conversationAudie
  * rien. Posée dans le module, la garde ne peut plus être oubliée par un site.
  */
 export async function editedAudienceRooms(params: {
-  readonly prisma: Pick<PrismaClient, 'participant'>;
+  readonly prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>;
   readonly conversationId: string;
   /**
    * Le plan par lecteur de CETTE édition. Non nul ⇒ la branche de room ne
@@ -52,6 +70,6 @@ export async function editedAudienceRooms(params: {
   if (perReaderPlan !== null) return ROOMS.conversation(conversationId);
   return conversationAudienceRooms(
     conversationId,
-    await loadLiveAudience(prisma, conversationId, { onError }),
+    await loadAdmittedAudience(prisma, conversationId, { onError }),
   );
 }

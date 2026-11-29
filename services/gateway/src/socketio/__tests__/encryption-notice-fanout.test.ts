@@ -65,7 +65,7 @@ async function fanOut(mode: string): Promise<Emitted[]> {
     {
       prisma: makePrisma(),
       io: makeIo(sink),
-      readStatusService: { getUnreadCountsForParticipants: async () => new Map<string, number>() },
+      readStatusService: { measureUnreadCountsForParticipants: async () => new Map<string, number>() },
       deliveryQueue: undefined,
       connectedUsers: new Map(),
     },

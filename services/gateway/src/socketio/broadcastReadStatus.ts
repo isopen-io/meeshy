@@ -23,7 +23,19 @@ const logger = enhancedLogger.child({ module: 'BroadcastReadStatus' });
  */
 export interface ReadStatusSummarySource {
   getLatestMessageSummary(conversationId: string): Promise<ReadStatusSummary>;
-  getUnreadCount(participantId: string, conversationId: string): Promise<number>;
+  /**
+   * La MESURE du non-lu de l'acteur, verdict COMPRIS (#20825) — jamais la
+   * projection `getUnreadCount`, qui rend zéro aussi bien pour « tout lu » que
+   * pour « la base n'a pas répondu » et pour « ce participant n'existe pas
+   * dans cette conversation ». Sur ce chemin, un zéro de repli affirmait à
+   * l'acteur « tu as tout lu, lâche ton pont » au moment précis où le
+   * doc-comment de ce fichier explique qu'une lecture exacte-partielle laisse
+   * légitimement des non-lus.
+   */
+  measureUnreadCount(
+    participantId: string,
+    conversationId: string
+  ): Promise<{ readonly count: number; readonly complete: boolean }>;
   /**
    * G-5 (#7347) — un résumé PAR message, pour l'arriéré FIGÉ d'un accusé exact
    * (`args.messageIds`). Même moteur que `GET …/receipts`
@@ -247,13 +259,21 @@ export async function broadcastReadStatus(
             // compteur émis à côté.
             select: READ_FLOOR_SELECT,
           }),
-          readStatusService.getUnreadCount(args.participantId, args.conversationId),
-        ]).then(([cursor, unreadCount]) => ({
+          // La MESURE, pas la projection (#20825) : `getUnreadCount` fail-open
+          // à zéro sur un accroc base ET quand le participant n'est pas
+          // résoluble, et un zéro de repli affirmerait ici « tu as tout lu,
+          // lâche ton pont » — sur le chemin même dont le doc-comment ci-dessous
+          // dit que l'inverse est tout l'objet (une lecture exacte-partielle
+          // laisse légitimement des non-lus).
+          readStatusService.measureUnreadCount(args.participantId, args.conversationId),
+        ]).then(([cursor, measured]) => ({
           // Ce qui voyage : la frontière de lecture et l'arriéré, rien d'autre.
           // La ligne de curseur reste À CÔTÉ, jamais dans cet objet — il est
           // étalé tel quel dans le payload de l'acteur, et tout champ qu'on y
           // ajoute part sur le fil.
-          sync: { lastReadAt: cursor?.lastReadAt ?? null, unreadCount },
+          sync: { lastReadAt: cursor?.lastReadAt ?? null, unreadCount: measured.count },
+          /** Le verdict de la mesure — À CÔTÉ de `sync`, donc jamais sur le fil. */
+          unreadProven: measured.complete,
           cursorRow: cursor
             ? {
                 lastReadAt: cursor.lastReadAt ?? null,
@@ -264,7 +284,31 @@ export async function broadcastReadStatus(
       : Promise.resolve(undefined),
   ]);
 
-  const actorReadSync = actorRead?.sync;
+  /**
+   * L'arriéré de l'acteur — **seulement s'il est PROUVÉ** (#20825).
+   *
+   * Cette ligne garde DEUX canaux à la fois, et c'est le constat le plus
+   * coûteux de l'audit adversarial du lot : la première rédaction gardait
+   * `conversation:unread-updated` et laissait partir, quinze lignes plus bas,
+   * vers la MÊME room, la copie de l'acteur de `read-status:updated` — dont le
+   * `{ ...actorReadSync }` porte exactement le même `unreadCount`. iOS l'y
+   * applique par DEUX puits, dont celui qui recalcule la pastille d'icône
+   * d'app, et sa garde (`lastReadAt` ET `unreadCount` présents) est REMPLIE
+   * dans le cas non prouvé : les deux promesses sont indépendantes, le curseur
+   * est lu, seul le comptage est tombé.
+   *
+   * > **Une protection de VALEUR se mesure sur tout ce que la charge
+   * > TRANSPORTE** (leçon 275). Le lot avait lu le doc-comment de `sync` et
+   * > rangé son verdict À CÔTÉ pour ne rien ajouter sur le fil ; il n'avait pas
+   * > posé la question suivante — *la valeur qui est DÉJÀ dans `sync` est-elle
+   * > encore vraie ?*
+   *
+   * La paire voyage ENSEMBLE ou pas du tout : iOS la garde conjointement, donc
+   * retirer les deux fait ignorer le reçu plutôt que d'appliquer un zéro faux.
+   * Et l'acteur n'est alors plus EXCLU de l'éventail des pairs (`exceptRooms`
+   * suit la même valeur) : il reçoit la version de pair, jamais rien.
+   */
+  const actorReadSync = actorRead?.unreadProven ? actorRead.sync : undefined;
 
   /**
    * Le pont ✦ de CETTE conversation pour CE lecteur — rendu comme le CHAMP
@@ -298,8 +342,15 @@ export async function broadcastReadStatus(
   const buildActorBridge = async (): Promise<{ readonly bridge?: ConversationBridge | null }> => {
     // Ne pas AVOIR de constructeur, c'est ne rien savoir — donc ne rien dire.
     if (!bridgeService || !actorRead) return bridgeNotComputed();
-    // Un compteur nul, en revanche, est un FAIT connu sans requête (contrat
-    // gelé §3.2) : le lecteur a tout lu, son pont doit tomber. On l'affirme.
+    // Un compteur nul MESURÉ est un FAIT connu sans requête (contrat gelé
+    // §3.2) : le lecteur a tout lu, son pont doit tomber. On l'affirme.
+    //
+    // Un zéro NON PROUVÉ, lui, est le repli d'affichage d'une lecture tombée
+    // (#20825) : il ne dit rien, et le confondre avec le fait ci-dessus faisait
+    // de l'accroc base un ordre d'effacement. L'émission entière se tait alors
+    // (cf. `emitUnreadUpdate`) ; cette garde-ci reste pour que la passe ne
+    // coûte rien sur ce chemin.
+    if (!actorRead.unreadProven) return bridgeNotComputed();
     if (actorRead.sync.unreadCount <= 0) return bridgeComputed(undefined);
     try {
       const bridges = await bridgeService.buildBridgeData({
@@ -329,6 +380,16 @@ export async function broadcastReadStatus(
   // p`) : la promesse peut n'être jamais attendue (aucun `read`), et un rejet
   // sans écouteur tue le process sous Node 22.
   const actorBridgePromise = buildActorBridge().catch(() => bridgeNotComputed());
+
+  // Un arriéré non prouvé ne vide RIEN : ni la pastille (`actorReadSync` est
+  // absent, donc `emitUnreadUpdate` se tait), ni le pont (`buildActorBridge`
+  // rend `bridgeNotComputed`), ni la copie de l'acteur de `read-status:updated`
+  // (même valeur). Le journal est ici, une fois, plutôt qu'à chacun des trois.
+  if (actorRead && !actorRead.unreadProven) {
+    logger.warn('actor backlog unproven — badge, bridge and actor receipt withheld', {
+      conversationId: args.conversationId,
+    });
+  }
 
   // Synchro interne, pas une divulgation : le badge se recale sur les appareils
   // de l'acteur quelle que soit sa préférence — et le pont qui le qualifie part
