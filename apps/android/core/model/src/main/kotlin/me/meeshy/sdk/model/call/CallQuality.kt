@@ -252,6 +252,8 @@ data class CallQualitySample(
     val availableOutgoingBitrateBps: Int = 0,
     /** Les compteurs média de la lecture qui a produit ce tick (#19895) ; `null` = aucune lecture média. */
     val media: CallMediaQuality? = null,
+    /** Le codec résolu par la lecture de ce tick (#20862) ; `null` = la lecture n'en a résolu aucun. */
+    val codec: String? = null,
 ) {
     /** The `call:quality-report` payload this tick yields (loss as a percentage, like iOS), at the 4-tier level. */
     fun toReport(): CallQualityReport = CallQualityReport(

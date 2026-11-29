@@ -3143,3 +3143,26 @@ socket jusqu'au client.
 0. Si la PR de #20829 et #20830 n'est pas fusionnée : lire les runs `ios.yml` 46187779013 et `android.yml` 46187782163 sur `a0b346aa9`. S'ils sont verts, fusionner `dev` dans la branche, puis la PR.
 1. **#20862** (Android n'envoie jamais le codec réel), **#20844**, **#20861**, **#20788**.
 2. #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 91 — 2026-11-28
+
+- **Base** : `origin/dev` @ `4b08245a4`. La PR #20863 du cycle 90 (#20829, #20830) était fusionnée, et les deux issues étaient fermées.
+- **Branche** : `claude/determined-volta-l9oqzg`.
+- **Objectif** : **#20862**. Le codec du bilan d'appel (`call:analytics`) suit la même règle sur les trois miroirs : le dernier codec NON NUL relevé pendant l'appel, sinon `"unknown"`, coupé à 50 unités.
+- **Livré** (le web, référence, ne change pas) :
+  - **Android** : `CallQualitySample.codec` est porté par `WebRtcCallQualitySampler` ; `CallAnalytics.plusSample` garde le codec précédent si l'échantillon n'en a pas ; `wireFields` envoie `(codec ?: "unknown").take(50)` au lieu de la constante `"unknown"`.
+  - **iOS** : `CallAnalyticsRecorder.recordCodec(_:)` ignore `nil`, appelé à côté de `recordMedia` dans `didCollectStats`. Le payload lit le codec du recorder ; `CallAnalyticsContext` n'a plus de champ `codec`, et `lastKnownStats?.codec` n'est plus lu pour l'analytique. `resetAccumulators` l'oublie entre deux appels.
+  - Aucun schéma, événement ni champ du fil ne change (`codec: z.string().max(50)`, `call-schemas.ts:463`). La passerelle reçoit désormais de vrais codecs depuis Android.
+- **Tests** :
+  - Rouge `734b5f7dd` : Android échoue à la compilation (`No parameter with name 'codec'`), iOS aussi (`recordCodec` absent, raisonné).
+  - Vert `d2dab868e` : `jvm-check -PjvmCheckModelOnly --tests 'me.meeshy.sdk.model.call.*'` passe 2 330 tests, 0 échec (`CallAnalyticsTest` : 20, dont 5 nouveaux). Gardes iOS : house rules (42), cohésion, inscription (2 078), couleurs : toutes ok.
+  - `:feature:calls` (témoin du sampler) et XCTest ne sont prouvés que par `android.yml` 46203347306 et `ios.yml` 46203345694 (`workflow_dispatch` sur `d2dab868e`).
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**. 12 mutations : 7 Android mesurées et tuées, 1 Android et 3 iOS raisonnées et tuées ; **I4 survit** (retirer l'appel `recordCodec` du délégué iOS).
+  - Réserves ouvertes : **#20882** (témoin de comportement du relevé iOS), **#20883** (iOS ne relève pas pendant une reconnexion ; coupe par graphème), **#20884** (le résumé persisté Android perd le codec, antérieur au lot).
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20862 n'est pas fusionnée : lire les runs `ios.yml` 46203345694 et `android.yml` 46203347306. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer #20862.
+1. **#20884** (petit, Android), **#20882** (iOS), **#20844**, **#20861**, **#20788**.
+2. #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
