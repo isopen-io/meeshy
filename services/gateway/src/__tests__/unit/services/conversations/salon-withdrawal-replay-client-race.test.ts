@@ -180,3 +180,26 @@ describe('#21034 — le rejeu d’une fermeture de salon prévient le client et 
     expect(db.state.row).toMatchObject({ isActive: false, leftAt: LATER });
   });
 });
+
+describe('#21034 — la réouverture ne rallume jamais une ligne bannie', () => {
+  let previous: SalonWithdrawalBacklog;
+  beforeEach(() => {
+    previous = useSalonWithdrawalBacklog(createSalonWithdrawalBacklog(() => null));
+  });
+  afterEach(() => {
+    useSalonWithdrawalBacklog(previous);
+  });
+
+  it('bannie pendant la fenêtre : la ligne reste fermée', async () => {
+    const db = database();
+    await missedWithdrawal(db);
+    db.state.onClose = () => {
+      db.state.member = true;
+      db.state.row = { ...db.state.row, bannedAt: LATER };
+    };
+
+    await replayMissedSalonWithdrawals({ prisma: db.prisma }, { now: LATER });
+
+    expect(db.state.row.isActive).toBe(false);
+  });
+});
