@@ -2508,3 +2508,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - PR #20899 : `ci.yml` 46211585874 vert sur 5a0e92f43 (26/26) ; `dev` 24a17f99b fusionnée ensuite (aucun fichier
   commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev` (aa8cc1a57) ; #20834 fermée.
 - Prochain lot : #20879 (à réinstruire : le verrou de ce lot couvre l'écoute), puis #20866.
+
+## 2026-11-29 — réveil de 03 h 13 UTC : une sortie de compte n'est plus doublée par une émission de batterie (#20879)
+
+- Reprise : #20899 (#20834) fusionnée au réveil précédent (aa8cc1a57) ; son entrée de journal restée sur la branche
+  du réveil précédent (165b54a90) est reprise ici. Aucune PR de la routine ouverte ; aucune branche vivante sur
+  `batteryRelay.ts` ni `nowPlayingRelay.ts`.
+- Lot : #20879, passerelle. L'éventail de la batterie (hors verrou) rejuge la collecte juste avant de servir (fermée ou
+  illisible : rien ne part) et après ses pushs (fermée entre-temps : l'épisode s'efface sous le verrou, et chaque
+  lecteur servi par ce pas reçoit l'effacement et perd sa notification, même retiré du registre par la
+  réconciliation). `reconcileBatteryOfAccount` lit et retouche le registre de l'émetteur sous `withBatteryLock` ; un
+  verrou pris n'interrompt plus le volet lecteur. L'écoute n'avait plus rien à corriger : depuis #20834 elle émet sous
+  son verrou juste après la relecture du compte, et la sortie efface après elle ; un témoin garde l'ordre.
+- Gates : `accountExitEmissionOrder.test.ts` 5/5 (3 rouges avant le correctif ; chacune des trois mutations — sans
+  premier jugement, sans second, réconciliation sans verrou — en refait tomber un) ; batterie, relations, écoute :
+  40 suites, 376/376 ; sorties de compte : 9 suites, 157/157 ; `tsc` passerelle 0.
