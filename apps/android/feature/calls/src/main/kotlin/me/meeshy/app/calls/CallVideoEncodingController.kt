@@ -24,6 +24,8 @@ import me.meeshy.sdk.model.call.VideoSurvivalState
  * L'estimation de bande passante sortante borne le palier ([AdaptiveBitrateLaw.effectiveLevel]) quand la caméra
  * part et que la chauffe comptée depuis la connexion du média est passée ([restartBandwidthWarmup], iOS
  * `startQualityMonitor` → `qualityMonitorStartDate`) ; tant que le média n'est pas connecté, elle est ignorée.
+ * Allumer la caméra en plein appel réarme la chauffe (l'estimation est encore celle de l'audio), et une vidéo figée au
+ * plancher ignore l'estimation : GCC, limité par ce plancher, n'y mesure plus le lien, et le dégel dépend du RTT.
  */
 internal class CallVideoEncodingController(
     private val ticks: Flow<CallQualityTick>,
@@ -44,6 +46,7 @@ internal class CallVideoEncodingController(
     }
 
     fun setUserWantsVideo(enabled: Boolean) {
+        if (enabled && !userWantsVideo && monitorStartedAtSeconds != null) restartBandwidthWarmup()
         userWantsVideo = enabled
         if (enabled || !ladder.isFrozen) return
         ladder = ladder.copy(survival = VideoSurvivalState.INITIAL)
@@ -72,7 +75,7 @@ internal class CallVideoEncodingController(
         val sample = AdaptiveBitrateLaw.effectiveLevel(
             heuristic = VideoQualityLevel.from(tick.rttMs, tick.packetLossPercent / PERCENT),
             availableOutgoingBitrateBps = tick.availableOutgoingBitrateBps,
-            isSendingVideo = userWantsVideo,
+            isSendingVideo = userWantsVideo && !ladder.isFrozen,
             secondsSinceMonitorStart = monitorStartedAtSeconds?.let { now - it } ?: 0.0,
         )
         val step = ladder.recording(sample, thermal(), now, userWantsVideo)
