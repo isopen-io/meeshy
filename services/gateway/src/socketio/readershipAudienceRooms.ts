@@ -19,15 +19,25 @@ import { conversationAudienceRooms, loadAdmittedAudience } from './conversationA
  * trois sites : la première rédaction la recopiait, et c'est ce que ce module
  * existe pour empêcher.
  */
-export type EditedAudience = {
+export type ReadershipAudience = {
   readonly rooms: string | readonly string[];
   readonly blocked: ReadonlySet<string>;
 };
 
 /**
- * L'ADRESSE de la branche de ROOM d'une édition — composée UNE fois (#20824).
+ * L'ADRESSE de la branche de ROOM d'une sortie gardée par la loi `readership`
+ * — composée UNE fois (#20824, généralisée par #20846).
  *
- * `message:edited` partait à `ROOMS.conversation(id)` seule. Depuis #20711 un
+ * **Elle ne s'appelle plus `editedAudienceRooms`, et le nom était faux avant de
+ * l'être.** Rien ici n'est propre à l'édition : c'est la dérivation d'audience
+ * de la loi `translationReaders`, et le second site qui en a eu besoin a été
+ * `message:translation` — l'événement d'à côté, qui ne se cherche pas sous
+ * « edited ». Même défaut de nom que la loi elle-même, qui a cessé de s'appeler
+ * `editReadership` pour la même raison (#18613) : **un nom qui désigne un seul
+ * appelant rend la règle invisible depuis les autres.**
+ *
+ * `message:edited` et la branche nominale de `message:translation` partaient
+ * toutes deux à `ROOMS.conversation(id)` seule. Depuis #20711 un
  * lecteur qui regarde la LISTE sans avoir ouvert le fil n'est plus dans cette
  * room : sa ligne d'aperçu gardait le texte d'avant l'édition jusqu'à une
  * relecture REST, et la file hors ligne ne le rattrape pas (elle saute les
@@ -57,7 +67,7 @@ export type EditedAudience = {
  * > unité (`translationReaders`, chemin `readers`) tient compte depuis
  * > toujours.
  *
- * ─── Pourquoi un module, et pas trois blocs ─────────────────────────────────
+ * ─── Pourquoi un module, et pas quatre blocs ────────────────────────────────
  *
  * Les TROIS transports d'édition (`broadcastMessageMutation`, le chemin socket
  * de `MessageHandler`, `deliverCallSummaryEdit`) composaient chacun leur
@@ -68,34 +78,46 @@ export type EditedAudience = {
  *
  * ─── Ce que la LAZINESS garantit, et pourquoi elle vit ICI ──────────────────
  *
- * La lecture d'audience ne se paie QUE si la branche de room va servir. Quand
- * un plan par lecteur gouverne (`perReaderPlan !== null` — le message porte une
- * pièce dont la lecture se décide lecteur par lecteur), `audienceRooms` n'est
- * JAMAIS lu par l'émetteur : la lecture serait une dépense pure, et c'est
- * précisément sur ces messages que le plan coûte déjà le plus. Mesuré par
- * l'audit adversarial de #20824, qui a trouvé les trois sites la payant pour
- * rien. Posée dans le module, la garde ne peut plus être oubliée par un site.
+ * La lecture d'audience ne se paie QUE si la branche de room va servir
+ * (`roomBranchServes`), et les appelants en décident pour deux raisons
+ * différentes : un plan par lecteur gouverne l'émission (le message porte une
+ * pièce dont la lecture se décide lecteur par lecteur), ou la loi a rendu un
+ * verdict RESTREINT qui porte déjà ses propres adresses. Dans les deux cas
+ * l'adresse rendue n'est JAMAIS lue par l'émetteur : la lecture serait une
+ * dépense pure, et c'est précisément sur ces chemins qu'on paie déjà le plus
+ * (un plan signé, ou trois lectures bornées). Mesuré par l'audit adversarial
+ * de #20824, qui a trouvé les trois sites la payant pour rien. Posée dans le
+ * module, la garde ne peut plus être oubliée par un site.
  */
-export async function editedAudienceRooms(params: {
+export async function readershipAudienceRooms(params: {
   readonly prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>;
   readonly conversationId: string;
   /**
-   * Le plan par lecteur de CETTE édition. Non nul ⇒ la branche de room ne
-   * servira pas, et l'adresse rendue est INERTE (la room de conversation, pour
-   * que le type reste total sans jamais mentir sur ce qui a été lu).
+   * La branche de room va-t-elle SERVIR ?
+   *
+   * `false` ⇒ l'adresse rendue est INERTE (la room de conversation, pour que le
+   * type reste total sans jamais mentir sur ce qui a été lu) et **aucune
+   * lecture n'est faite**. Le paramètre est POSITIF par décision (#20846) : les
+   * quatre appelants en décident pour deux raisons différentes — un plan par
+   * lecteur gouverne l'émission (les trois transports d'édition), ou la loi a
+   * rendu un verdict RESTREINT qui porte déjà ses propres adresses (la
+   * remise de traduction). **Un paramètre qui nomme la CAUSE d'un seul
+   * appelant ne se partage pas ; un booléen qui dit la CONSÉQUENCE, oui.** Et
+   * il échoue du bon côté : l'oublier fait servir la room seule, soit le défaut
+   * que ce module existe pour fermer, donc visible à ses témoins.
    */
-  readonly perReaderPlan: unknown | null;
+  readonly roomBranchServes: boolean;
   readonly onError: (error: unknown) => void;
   /** Les lecteurs que le LECTORAT tait déjà (`blockedReaderKeys`). */
   readonly readerBlocked: ReadonlySet<string>;
   /** L'horloge de l'échéance des liens. La production ne la passe jamais. */
   readonly now?: Date;
-}): Promise<EditedAudience> {
-  const { prisma, conversationId, perReaderPlan, readerBlocked, onError } = params;
+}): Promise<ReadershipAudience> {
+  const { prisma, conversationId, roomBranchServes, readerBlocked, onError } = params;
   // Inerte, et SANS exclusion neuve : la branche par lecteur n'adresse aucune
   // room commune, donc il n'y a rien à retirer d'une diffusion qui n'a pas lieu
   // — chaque cible y est jugée une par une par le plan.
-  if (perReaderPlan !== null) {
+  if (!roomBranchServes) {
     return { rooms: ROOMS.conversation(conversationId), blocked: readerBlocked };
   }
   const audience = await loadAdmittedAudience(prisma, conversationId, { onError, ...(params.now ? { now: params.now } : {}) });

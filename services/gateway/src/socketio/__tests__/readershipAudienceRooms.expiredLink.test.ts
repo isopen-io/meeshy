@@ -32,7 +32,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 
-import { editedAudienceRooms } from '../editedAudienceRooms';
+import { readershipAudienceRooms } from '../readershipAudienceRooms';
 import { LIVE_AUDIENCE_SCAN_CAP } from '../conversationAudienceRooms';
 import { liveParticipantTable, type LiveParticipantTableHooks } from '../../__tests__/helpers/live-audience-double';
 import { type MongoDocument } from '../../__tests__/helpers/mongo-where';
@@ -78,10 +78,10 @@ const prismaOf = (
  * qui est toujours amorcée.
  */
 const composed = (prisma: unknown, onError = jest.fn()) =>
-  editedAudienceRooms({
+  readershipAudienceRooms({
     prisma: prisma as never,
     conversationId: CONV,
-    perReaderPlan: null,
+    roomBranchServes: true,
     // Ce fichier n'exerce que la porte des LIENS : le lectorat n'y tait
     // personne, et le dire explicitement est ce qui rend l'union observable.
     readerBlocked: new Set<string>(),
@@ -173,10 +173,10 @@ describe('#20868 — un lien ÉCHU ne reçoit pas le texte édité', () => {
   it('ne lit RIEN quand un plan par lecteur gouverne la remise', async () => {
     const prisma = prismaOf(participants());
 
-    await editedAudienceRooms({
+    await readershipAudienceRooms({
       prisma: prisma as never,
       conversationId: CONV,
-      perReaderPlan: { targets: [] },
+      roomBranchServes: false,
       onError: jest.fn(),
     });
 
