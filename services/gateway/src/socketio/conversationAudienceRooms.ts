@@ -285,6 +285,30 @@ const ADMITTED_TARGET_SELECT = { id: true, userId: true, shareLinkId: true } as 
 type AdmittedRoomTarget = ParticipantRoomTarget & { readonly shareLinkId?: string | null };
 
 /**
+ * L'audience admise ET SON COMPLÉMENT — et le complément est la moitié qui
+ * ferme vraiment la porte (audit adversarial de #20855).
+ *
+ * Rétrécir la liste des rooms ADRESSÉES ne suffit pas : `conversationAudienceRooms`
+ * amorce TOUJOURS l'adresse avec `ROOMS.conversation(id)`, et la jonction de
+ * cette room ne regarde pas les liens (`join-user-conversations.ts`). Un invité
+ * au lien échu qui a le FIL OUVERT recevait donc le texte exactement comme
+ * avant — seul celui qui avait quitté l'écran était fermé, c'est-à-dire le cas
+ * le MOINS probable des deux.
+ *
+ * Et la même charge a une TROISIÈME sortie que les rooms ne gardent pas : la
+ * file hors ligne, dont l'entrée vit 48 h. Son exclusion se dit par CLÉ
+ * (`userId ?? id`), pas par room.
+ *
+ * `excludedKeys` porte donc les clés des participants VIVANTS mais NON ADMIS,
+ * dans la forme que les deux mécanismes existants consomment déjà : `blocked`
+ * de `emitEditedToReaders` (qui en fait un `except(ROOMS.user(clé))`) et
+ * `excludedQueueKeys` de la file. Une seule valeur ferme les trois sorties.
+ */
+export type AdmittedAudience = LiveAudience & {
+  readonly excludedKeys: ReadonlySet<string>;
+};
+
+/**
  * Les participants VIVANTS **dont le lien d'entrée n'est pas ÉCHU** — l'audience
  * de tout ce qui porte du CONTENU (#20868).
  *
@@ -333,7 +357,7 @@ export async function loadAdmittedAudience(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
   conversationId: string,
   options?: LoadLiveAudienceOptions & { readonly now?: Date },
-): Promise<LiveAudience> {
+): Promise<AdmittedAudience> {
   const scan = await scanLiveParticipants<AdmittedRoomTarget>(
     prisma,
     conversationId,
@@ -341,7 +365,16 @@ export async function loadAdmittedAudience(
     options,
   );
   const admitted = await withoutExpiredShareLinks(prisma, scan.rows, options?.now ?? new Date());
-  return { targets: admitted, complete: scan.complete };
+  // Le complément se calcule sur les lignes LUES, jamais sur une seconde
+  // lecture : `admitted` est un sous-ensemble de `scan.rows`, donc la
+  // différence est exacte sans rien demander à la base. Une lecture tronquée
+  // rend un complément tronqué — et c'est `complete` qui le dit, pas cet
+  // ensemble.
+  const admittedIds = new Set(admitted.map((target) => target.id));
+  const excludedKeys = new Set(
+    scan.rows.filter((row) => !admittedIds.has(row.id)).map((row) => row.userId ?? row.id),
+  );
+  return { targets: admitted, complete: scan.complete, excludedKeys };
 }
 
 /**

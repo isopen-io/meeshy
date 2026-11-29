@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import MeeshySDK
 import MeeshyUI
 
@@ -40,6 +41,9 @@ struct CallPresentationLayer: ViewModifier {
         miniPlayerCoordinator: ConversationAudioCoordinator? = nil,
         playerBannerHosted: Bool = false,
         onPlayerBannerTap: @escaping (GamePlayerBanner.Piece) -> Void = { _ in },
+        storyViewerOpen: Bool = false,
+        storyComposerOpening: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher(),
+        onPhotoInvitationSettings: @escaping () -> Void = {},
         calls: CallManagerHost = .shared,
         incomingCallGate: IncomingCallWakeGate = .shared
     ) {
@@ -48,6 +52,9 @@ struct CallPresentationLayer: ViewModifier {
         self.miniPlayerCoordinator = miniPlayerCoordinator
         self.playerBannerHosted = playerBannerHosted
         self.onPlayerBannerTap = onPlayerBannerTap
+        self.storyViewerOpen = storyViewerOpen
+        self.storyComposerOpening = storyComposerOpening
+        self.onPhotoInvitationSettings = onPhotoInvitationSettings
         self._calls = ObservedObject(wrappedValue: calls)
         self.incomingCallGate = incomingCallGate
     }
@@ -70,6 +77,12 @@ struct CallPresentationLayer: ViewModifier {
     let playerBannerHosted: Bool
     /// Un toucher sur la bannière ouvre Progression.
     let onPlayerBannerTap: (GamePlayerBanner.Piece) -> Void
+    /// Une story ou le composer couvre l'écran : l'invitation à immortaliser attend (#20818). La racine, qui seule
+    /// tient ces présentations, les remet : une primitive pour la story, la valeur publiée pour le composer.
+    let storyViewerOpen: Bool
+    let storyComposerOpening: AnyPublisher<Bool, Never>
+    /// « Ne plus me proposer » ouvre les réglages du jeu.
+    let onPhotoInvitationSettings: () -> Void
 
     /// L'aplat de la bannière À L'ÉCRAN, remonté par son emplacement : la bande de la barre d'état le reprend.
     @State private var bannerSurface: Color?
@@ -181,16 +194,7 @@ struct CallPresentationLayer: ViewModifier {
                 isLastBar: !pillShowing,
                 topInset: topInset
             )
-            // La BANNIÈRE DU JOUEUR (#9494, conception XIII.1) : le bandeau du haut, quand ni l'appel ni l'audio ne
-            // l'occupent. L'appel prime, puis l'audio ; elle s'efface quand l'un arrive et revient, à la même place,
-            // quand ils partent.
-            PlayerBannerSlot(
-                isHosted: playerBannerHosted,
-                isFree: !pillShowing && audioBarContext == nil,
-                topInset: topInset,
-                onSelect: onPlayerBannerTap,
-                onSurfaceChange: { bannerSurface = $0 }
-            )
+            gameBands(pillShowing: pillShowing, callLive: callManager.map { $0.callState != .idle } ?? false)
             content
         }
             // L'encart haut, MESURÉ : le haut de la pile en coordonnées de la
@@ -266,6 +270,27 @@ struct CallPresentationLayer: ViewModifier {
                     .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: callManager?.showCallWaitingBanner == true)
             }
             .modifier(CallFeedbackLayer(callManager: callManager))
+    }
+
+    /// La BANNIÈRE DU JOUEUR (#9494, conception XIII.1) : le bandeau du haut, quand ni l'appel ni l'audio ne
+    /// l'occupent. L'appel prime, puis l'audio ; elle s'efface quand l'un arrive et revient, à la même place, quand
+    /// ils partent. Sous elle, l'INVITATION À IMMORTALISER (#20818), sur les mêmes écrans principaux, jamais en appel.
+    @ViewBuilder
+    private func gameBands(pillShowing: Bool, callLive: Bool) -> some View {
+        PlayerBannerSlot(
+            isHosted: playerBannerHosted,
+            isFree: !pillShowing && audioBarContext == nil,
+            topInset: topInset,
+            onSelect: onPlayerBannerTap,
+            onSurfaceChange: { bannerSurface = $0 }
+        )
+        GamePhotoInvitationSlot(
+            hosted: playerBannerHosted,
+            callLive: callLive,
+            storyOpen: storyViewerOpen,
+            composerOpening: storyComposerOpening,
+            onOpenSettings: onPhotoInvitationSettings
+        )
     }
 
     @ViewBuilder

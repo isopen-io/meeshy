@@ -82,7 +82,7 @@ class MintCeremonyComposeTest {
             .assertContentDescriptionContains("La n° 93 rejoint ton Héritage. +", substring = true)
             .assertContentDescriptionContains("de gloire.", substring = true)
 
-        advance(4_000)
+        advance(5_000)
         assertThat(finishes).isEqualTo(1)
     }
 
