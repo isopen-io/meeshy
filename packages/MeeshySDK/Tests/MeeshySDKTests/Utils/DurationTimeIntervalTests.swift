@@ -58,7 +58,9 @@ struct DurationTimeIntervalTests {
         "apps/ios/Meeshy/Features/Call/Services/CallFrames/CallFrameRenderer+OrnamentPieces.swift": ["color"],
     ]
 
-    private static let motifComponents = #"([A-Za-z_][A-Za-z0-9_]*)?\.components(?![A-Za-z0-9_])(?!\s*\()"#
+    private static let motifComponents = #"([A-Za-z_][A-Za-z0-9_]*)?\.(?:components|`components`)(?![A-Za-z0-9_])(?!\s*\()"#
+
+    private static let motifExtensionDuration = #"(?<![A-Za-z0-9_])extension\s+(?:Swift\.)?(?:Duration|DurationProtocol)(?![A-Za-z0-9_.])"#
 
     @Test("aucune lecture des components d'une Duration hors de la source unique, dans le SDK comme dans l'app")
     func source_noAttosecondsOutsideTheSource() throws {
@@ -223,11 +225,16 @@ struct DurationTimeIntervalTests {
     }
 
     static func receveurLu(_ receveur: String, dans source: String) throws -> Bool {
-        true
+        try lecturesDeComponents(dans: source, admis: [receveur]).count
+            < lecturesDeComponents(dans: source, admis: []).count
     }
 
     static func extensionsDeDuration(dans source: String) throws -> [String] {
-        []
+        let code = codeLines(source).joined(separator: "\n") as NSString
+        let motif = try NSRegularExpression(pattern: motifExtensionDuration)
+        return motif
+            .matches(in: code as String, range: NSRange(location: 0, length: code.length))
+            .map { code.substring(with: code.lineRange(for: $0.range)).trimmingCharacters(in: .newlines) }
     }
 
     private static func code(_ chemin: String) throws -> String {
