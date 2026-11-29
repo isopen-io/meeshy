@@ -10,13 +10,14 @@ import { notifyReactionAdded, notifyReactionRemoved } from '../../services/notif
 import { ReactionService } from '../../services/ReactionService.js';
 import { getConnectedUser, normalizeConversationId, type SocketUser } from '../utils/socket-helpers';
 import type { AckOf, AckResponseOf, ReactionUpdateEventData } from '@meeshy/shared/types/socketio-events';
-import { SERVER_EVENTS, ROOMS, RATE_LIMIT_REFUSAL_MESSAGE } from '@meeshy/shared/types/socketio-events';
+import { SERVER_EVENTS, RATE_LIMIT_REFUSAL_MESSAGE } from '@meeshy/shared/types/socketio-events';
 import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketReactionAddSchema, SocketReactionRemoveSchema } from '../../validation/socket-event-schemas.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import type { RedisDeliveryQueue } from '../../services/RedisDeliveryQueue';
 import { enqueueOfflineReactionEvent, type ReactionEventType } from '../reactionOfflineQueue';
+import { reactionAudienceTarget } from '../reactionAudience';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control.js';
 import { emitServerEvent } from '../serverEmit';
 import { emitConversationActivityUpdate } from '../emitConversationActivityUpdate';
@@ -564,7 +565,15 @@ export class ReactionHandler {
       conversationId,
       (where) => this.prisma.conversation.findUnique({ where, select: { id: true, identifier: true } })
     );
-    emitServerEvent(this.io.to(ROOMS.conversation(normalizedConversationId)), eventType, updateEvent);
+    // #20989 — la room de conversation PLUS les rooms personnelles. Un pair qui
+    // a FERMÉ le fil a quitté la première et garde la seconde, et la file hors
+    // ligne le saute parce qu'il est CONNECTÉ : les deux canaux le manquaient.
+    // La loi, son coût et l'arbitrage « ids, pas de contenu » sont écrits une
+    // fois dans `reactionAudience.ts`.
+    const target = await reactionAudienceTarget(this.prisma, normalizedConversationId, {
+      onError: (error) => logger.error('reaction audience read failed — falling back to the conversation room', { conversationId: normalizedConversationId, error }),
+    });
+    emitServerEvent(this.io.to(target), eventType, updateEvent);
   }
 
   /**
