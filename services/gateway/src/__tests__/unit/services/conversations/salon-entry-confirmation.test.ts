@@ -21,7 +21,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
 }));
 
-import { confirmSalonEntry } from '../../../../services/conversations/salonEntryConfirmation';
+import { confirmSalonEntry, writeSalonAdmission } from '../../../../services/conversations/salonEntryConfirmation';
 import type { CommunityAdmission, SalonCommunity } from '../../../../services/conversations/communityMembershipSync';
 
 const COMMUNITY = '507f1f77bcf86cd799439044';
@@ -126,5 +126,72 @@ describe('confirmSalonEntry — #16711', () => {
 
     await expect(confirmSalonEntry(prisma, entry({ admission: other }))).resolves.toBe(false);
     expect(updateMany).toHaveBeenCalled();
+  });
+});
+
+/**
+ * #20900 — l'admission dans la communauté s'écrit APRÈS la ligne `Participant`.
+ * Si elle lève, la personne occupe un salon d'une communauté privée sans en
+ * être membre, hors de portée du rattrapage (qui ne relit que les ANCIENS
+ * membres). La ligne se referme donc, sauf si la relecture prouve que
+ * l'adhésion a bien été écrite (c'est une étape SUIVANTE qui a levé).
+ */
+describe('writeSalonAdmission — #20900', () => {
+  beforeEach(() => invalidateParticipantLookup.mockClear());
+  const created: CommunityAdmission = { kind: 'admitted', reactivations: [], creations: [{ userId: ENTRANT, role: 'member', via: 'invited' }] };
+
+  it('une admission écrite laisse l’entrée telle quelle, sans relecture', async () => {
+    const { prisma, findFirst, updateMany } = prismaWith({ activeMember: false });
+    const write = jest.fn(async () => undefined);
+
+    await expect(writeSalonAdmission(prisma, entry({ admission: created }), write)).resolves.toBeUndefined();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(findFirst).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('une admission qui lève sans avoir fait entrer la personne referme la ligne, puis rejette', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: false });
+    const panne = new Error('createMany down');
+
+    await expect(writeSalonAdmission(prisma, entry({ admission: created }), async () => { throw panne; })).rejects.toBe(panne);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: PARTICIPANT, isActive: true },
+      data: { isActive: false, leftAt: NOW },
+    });
+    expect(invalidateParticipantLookup).toHaveBeenCalledWith(PARTICIPANT, SALON);
+  });
+
+  it('sur une porte de RETOUR, la ligne retourne à son état d’avant', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: false });
+    const before = new Date('2026-11-01T00:00:00Z');
+
+    await expect(writeSalonAdmission(prisma, entry({ admission: created, withdrawTo: { leftAt: before } }), async () => { throw new Error('x'); })).rejects.toThrow('x');
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: PARTICIPANT, isActive: true },
+      data: { isActive: false, leftAt: before },
+    });
+  });
+
+  it('une étape SUIVANTE qui lève, l’adhésion étant écrite, laisse l’entrée debout sans rejeter', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: true });
+
+    await expect(writeSalonAdmission(prisma, entry({ admission: created }), async () => { throw new Error('closePendingJoinRequests down'); })).resolves.toBeUndefined();
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('une relecture qui lève après la panne referme aussi (fail-closed)', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: true, readFails: true });
+
+    await expect(writeSalonAdmission(prisma, entry({ admission: created }), async () => { throw new Error('x'); })).rejects.toThrow('x');
+    expect(updateMany).toHaveBeenCalled();
+  });
+
+  it('le créateur de la communauté garde son entrée quand son admission lève', async () => {
+    const { prisma, findFirst, updateMany } = prismaWith({ activeMember: false });
+
+    await expect(writeSalonAdmission(prisma, entry({ userId: CREATOR, admission: created }), async () => { throw new Error('x'); })).resolves.toBeUndefined();
+    expect(findFirst).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
   });
 });

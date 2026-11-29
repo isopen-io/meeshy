@@ -8,7 +8,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced.js'
 import { liftBanOnly, resolveBanWrite, resolveUnbanWrite } from '../../services/conversations/conversationBanState'
 import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission'
 import { applyCommunityAdmission, loadSalonCommunity, planSalonEntry } from '../../services/conversations/communityMembershipSync'
-import { confirmSalonEntry } from '../../services/conversations/salonEntryConfirmation'
+import { confirmSalonEntry, writeSalonAdmission } from '../../services/conversations/salonEntryConfirmation'
 import { communityMemberAnnouncerOverIO } from '../../services/community-member-broadcast'
 import { givenBackOnFailure, hostedCommunityAdmissionBudget } from '../../services/conversations/communitySalonAdmissionBudget'
 import type { CommunityAdmissionBudget } from '../../services/conversations/memberAdmission'
@@ -411,8 +411,12 @@ export async function leverBannissementDeParticipant(
     where: { id: targetParticipant.id },
     data: unban.data,
   }))
-  if (community && communityAdmission.kind === 'admitted' && !throttled) {
-    await applyCommunityAdmission(prisma, community.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, socketIO?.getManager()?.getIO()))
+  // #20900 — une adhésion qui lève referme la ligne rendue (son `leftAt` d'avant), et le débit se rend.
+  if (community && communityAdmission.kind === 'admitted' && !throttled && targetParticipant.userId) {
+    await givenBackOnFailure(spend, writeSalonAdmission(prisma, {
+      community, admission: communityAdmission, userId: targetParticipant.userId, participantId: targetParticipant.id, conversationId: id, now: new Date(),
+      withdrawTo: { leftAt: targetParticipant.leftAt },
+    }, (guard) => applyCommunityAdmission(prisma, guard.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, socketIO?.getManager()?.getIO()))))
   }
   // #20890 — un retrait de la communauté commis entre le verdict et l'écriture
   // ne laisse pas l'appartenance rendue : la ligne se referme, et le geste se

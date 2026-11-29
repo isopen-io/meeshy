@@ -52,7 +52,8 @@ const CREATEUR = '507f1f77bcf86cd7994390c0';
 
 type Ligne = { readonly userId: string; readonly role: string; readonly isActive: boolean };
 /** `retiresApresVerdict` (#16711) : retirés de la communauté entre le verdict d'entrée et la revérification. */
-type Monde = { readonly communityId?: string | null; readonly isPrivate?: boolean; readonly lignes: readonly Ligne[]; readonly retiresApresVerdict?: readonly string[] };
+type Monde = { readonly communityId?: string | null; readonly isPrivate?: boolean; readonly lignes: readonly Ligne[]; readonly retiresApresVerdict?: readonly string[]; readonly admissionLeve?: boolean };
+/** `admissionLeve` (#20900) : l'écriture de l'adhésion à la communauté lève après celle de la ligne `Participant`. */
 
 const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, isActive: true });
 
@@ -85,10 +86,17 @@ function communityDouble(monde: Monde) {
         return ligne ? { id: `cm-${ligne.userId}` } : null;
       }),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
-      createMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
+      createMany: jest.fn<any>(async () => {
+        if (monde.admissionLeve) throw new Error('communityMember.createMany down');
+        return { count: 1 };
+      }),
     },
   };
 }
+
+/** L'usage du lien consommé par une entrée démentie a-t-il été rendu (#20900) ? */
+const usageRendu = (prisma: any) => prisma.conversationShareLink.updateMany.mock.calls.some(([args]: any) =>
+  args.data?.currentUses?.decrement === 1);
 
 const bob = { id: BOB, username: 'bob', displayName: 'Bob', firstName: 'Bob', lastName: 'B', avatar: null, systemLanguage: 'fr', deactivatedAt: null };
 
@@ -175,6 +183,14 @@ describe('#16695 — POST /conversations/:id/participants', () => {
     const { single, prisma } = await ajouter({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB] });
     expect(single.statusCode).toBe(403);
     expect(single.json().code).toBe('COMMUNITY_INVITE_FORBIDDEN');
+    expect(ligneRefermee(prisma, 'p-bob')).toBe(true);
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('#20900 — l’adhésion à la communauté lève après l’écriture : la ligne se referme, rien ne s’annonce', async () => {
+    const { single, prisma } = await ajouter({ lignes: [membre(ACTOR, 'admin')], admissionLeve: true });
+    expect(single.statusCode).toBe(500);
+    expect(prisma.participant.create).toHaveBeenCalled();
     expect(ligneRefermee(prisma, 'p-bob')).toBe(true);
     expect(prisma.message.create).not.toHaveBeenCalled();
   });
@@ -270,6 +286,13 @@ describe('#16695 — POST /conversations/:id/invite', () => {
     expect(prisma.participant.create).toHaveBeenCalled();
     expect(prisma.communityMember.createMany).toHaveBeenCalledWith({ data: [{ communityId: COMMUNITY, userId: BOB, role: 'member' }] });
   });
+
+  it('#20900 — l’adhésion à la communauté lève après l’écriture : la ligne se referme, rien ne s’annonce', async () => {
+    const { statut, prisma } = await inviter({ lignes: [membre(ACTOR, 'moderator')], admissionLeve: true });
+    expect(statut).toBe(500);
+    expect(ligneRefermee(prisma, 'p-bob')).toBe(true);
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
 });
 
 // ─── Jonction par lien ───────────────────────────────────────────────────────
@@ -359,6 +382,25 @@ describe('#16695 — jonction par lien', () => {
     expect(res.json().error).toBe('COMMUNITY_MEMBERS_ONLY');
     expect(ligneRefermee(prisma, 'participant-1')).toBe(true);
     expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('#20900 — une jonction démentie rend l’usage du lien qu’elle avait pris', async () => {
+    const { prisma } = await rejoindreParLien({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB] }, 'registered');
+    expect(usageRendu(prisma)).toBe(true);
+  });
+
+  it('#20900 — l’adhésion lève après l’écriture : la ligne se referme, l’usage est rendu, rien ne s’annonce', async () => {
+    const { res, prisma } = await rejoindreParLien({ lignes: [membre(ACTOR, 'admin')], admissionLeve: true }, 'registered');
+    expect(res.statusCode).toBe(500);
+    expect(ligneRefermee(prisma, 'participant-1')).toBe(true);
+    expect(usageRendu(prisma)).toBe(true);
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('une jonction admise ne rend aucun usage', async () => {
+    const { res, prisma } = await rejoindreParLien({ lignes: [membre(ACTOR, 'admin')] }, 'registered');
+    expect(res.statusCode).toBe(201);
+    expect(usageRendu(prisma)).toBe(false);
   });
 
   it('une communauté publique est inchangée', async () => {

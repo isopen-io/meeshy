@@ -241,11 +241,8 @@ async function exitBatch(
   const departures: Departure[] = [];
   if (plainRows.length > 0) {
     try {
-      await prisma.participant.updateMany({
-        where: { id: { in: plainRows.map((row) => row.id) }, isActive: true },
-        data: { isActive: false, leftAt: now },
-      });
-      departures.push(...plainRows.map((row) => ({ row, successor: null })));
+      const written = await writtenPlainExits(prisma, plainRows, now);
+      departures.push(...written.map((row) => ({ row, successor: null })));
     } catch (error) {
       logger.error('Community salon exit write failed', { rows: plainRows.length, error });
     }
@@ -259,6 +256,38 @@ async function exitBatch(
   }
   for (const { row } of departures) invalidateParticipantLookup(row.id, row.conversationId);
   return departures;
+}
+
+/**
+ * Ferme les lignes ordinaires d'une tranche et rend CELLES QUE CETTE écriture a
+ * fermées (#20900). Un départ volontaire qui la croise en ferme une avant elle,
+ * et l'annonce : la rendre aussi ferait partir un second « X a quitté ». Le
+ * compte suffit dans le cas nominal ; plus court, les lignes se relisent à la
+ * date de CETTE sortie. Une relecture qui lève rend une liste vide : une annonce
+ * manquée vaut mieux qu'une annonce en double.
+ */
+async function writtenPlainExits(
+  prisma: PrismaClient,
+  rows: readonly DepartingRow[],
+  now: Date,
+): Promise<readonly DepartingRow[]> {
+  const ids = rows.map((row) => row.id);
+  const { count } = await prisma.participant.updateMany({
+    where: { id: { in: ids }, isActive: true },
+    data: { isActive: false, leftAt: now },
+  });
+  if (count === rows.length) return rows;
+  try {
+    const closedHere = await prisma.participant.findMany({
+      where: { id: { in: ids }, isActive: false, leftAt: now },
+      select: { id: true },
+    });
+    const closed = new Set(closedHere.map((row) => row.id));
+    return rows.filter((row) => closed.has(row.id));
+  } catch (error) {
+    logger.error('Community salon exit could not tell which rows it closed, nothing announced', { rows: rows.length, error });
+    return [];
+  }
 }
 
 async function revokeOrphanedSalonGuests(
