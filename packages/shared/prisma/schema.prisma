@@ -2219,6 +2219,8 @@ model UserRelation {
 
   @@unique([userLowId, userHighId])
   @@index([userHighId])
+  @@index([userLowId, id], map: "UserRelation_userLowId_id_idx") // Liens d'un compte page par _id (`liensStockesAuMoins`, #20973)
+  @@index([userHighId, id], map: "UserRelation_userHighId_id_idx") // Idem, l'autre côté de la paire (#20973)
 }
 
 /// L'AGRÉGAT DES INTERACTIONS D'UNE PAIRE, par jour UTC (#13932, cercles de proximité).

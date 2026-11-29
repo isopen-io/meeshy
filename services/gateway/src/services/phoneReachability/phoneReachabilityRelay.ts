@@ -22,7 +22,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { batteryReaderInConversation } from '@meeshy/shared/utils/battery-episode';
 import { phoneReachabilityReaderChannel, phoneReachabilityStep, type PhoneReachabilityInput } from '@meeshy/shared/utils/phone-reachability';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { batteryCandidatesOf, formerEmittersOf, settleEach } from '../battery/batteryAccess';
+import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { phoneReachabilityAllowedAmong, type PhoneReachabilityDb } from './phoneReachabilityAccess';
@@ -410,7 +410,7 @@ export async function forgetPhoneReachabilityOf(deps: PhoneReachabilityRelayDeps
  * comme émetteur, qui voyait son état et ne le voit plus reçoit son effacement ; comme lecteur,
  * chaque émetteur qui le lui servait le lui retire.
  */
-export async function reconcilePhoneReachabilityOfAccount(deps: PhoneReachabilityRelayDeps, userId: string): Promise<void> {
+export async function reconcilePhoneReachabilityOfAccount(deps: PhoneReachabilityRelayDeps, userId: string, options: { readonly formerEmitters?: FormerEmitters } = {}): Promise<void> {
   const departed = await withReachabilityLock(deps.cache, userId, async () => {
     const stored = await readReachability(deps.cache, userId);
     if (!stored || stored.servedTo.length === 0) return [];
@@ -421,7 +421,7 @@ export async function reconcilePhoneReachabilityOfAccount(deps: PhoneReachabilit
   });
   departed.forEach((readerId) => emitReachable(deps, readerId, userId));
   await retract(deps, departed.map((readerId) => ({ emitterId: userId, readerId })));
-  const emitters = await formerEmittersOf(deps.prisma, userId);
+  const emitters = await formerEmittersFor(deps.prisma, userId, options.formerEmitters);
   if (emitters.length === 0) return;
   const allowed = await phoneReachabilityAllowedAmong(deps.prisma, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: new Date(deps.now()) });
   const lost = emitters.filter((emitterId) => !allowed.has(emitterId));
