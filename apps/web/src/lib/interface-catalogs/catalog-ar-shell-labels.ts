@@ -87,7 +87,6 @@ const arShellLabels = {
   'media.filmstrip.item': 'الوسائط {index} من {total}',
   'media.filmstrip.item.protected': 'وسائط محمية {index} من {total}',
   'media.video.fallbackName': 'فيديو',
-  'media.size.kb': '{size} ك.ب',
   'media.playback.failed': 'تعذّر التشغيل — إعادة المحاولة',
   'media.download.ask': 'تنزيل {name}، {size}',
   'media.download.askUnsized': 'تنزيل {name}',
