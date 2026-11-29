@@ -3281,6 +3281,8 @@ socket jusqu'au client.
 
 ### Cycle suivant : par où reprendre
 
-0. Si la PR #20977 (#20905, #20928) n'est pas fusionnée : lire son run `android.yml` en `workflow_dispatch` sur `c8c32a4e0`. S'il est vert, fusionner `dev` dans la branche, puis la PR. Si `:feature:kit` retombe sur le téléchargement Robolectric, c'est l'infrastructure, pas le lot : relancer.
-1. Même chose pour la PR de ce cycle (#20861, #20788) : runs `ios.yml`, `sdk-tests.yml` et `android.yml` sur la tête de `claude/determined-volta-9gj65b`.
+0. La PR #20977 a été fermée sans fusion : elle faisait doublon avec la PR #20960 (même lot, #20905 et #20928), déjà fusionnée dans `dev` en `79f06f29f`. La branche `claude/determined-volta-mfkupp` est conservée, sans rien à reprendre.
+1. La PR #20997 (#20861, #20788) est fusionnée dans `dev` en `305ba083d`. Elle a été prouvée par `ios.yml` 46274574320, `sdk-tests.yml` 46274108544 et `android.yml` 46274577688. Les deux issues sont fermées.
+   - Avant de lancer un lot, relever les PR ouvertes de la routine sur les mêmes issues : deux exécutions ont livré #20905 et #20928 en double.
+   - #21011 (course de `AttachmentDownloadCenter.awaitEnd`, hors appels) peut rougir `android.yml` sans que le lot y soit pour quelque chose.
 2. **#20996**, #20975 et #20976 (iOS ; #20975 touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
