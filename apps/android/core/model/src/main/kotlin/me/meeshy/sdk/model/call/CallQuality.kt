@@ -366,7 +366,9 @@ data class CallQualityReport(
 /**
  * Un tick de mesures horodaté, entrée de [CallQualityReading.derive] — miroir de iOS
  * `CallQualitySample` (`CallQualityStatsFeed.swift`). Les octets entrants sont cumulatifs ; les
- * débits se dérivent de l'écart entre deux ticks.
+ * débits se dérivent de l'écart entre deux ticks. [availableOutgoingBitrateBps] est l'estimation
+ * de bande passante sortante (GCC), `0` tant qu'elle manque ; elle alimente la boucle de
+ * l'émetteur vidéo ([AdaptiveBitrateLaw.effectiveLevel]), jamais la lecture affichée.
  */
 data class CallQualityTick(
     val atMs: Long,
@@ -376,6 +378,7 @@ data class CallQualityTick(
     val inboundAudioBytes: Long,
     val inboundVideoBytes: Long,
     val relayed: Boolean? = null,
+    val availableOutgoingBitrateBps: Int = 0,
 )
 
 /**

@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import me.meeshy.sdk.model.call.AdaptiveBitrateLaw
 import me.meeshy.sdk.model.call.CallQualityTick
 import me.meeshy.sdk.model.call.CallVideoBudget
 import me.meeshy.sdk.model.call.CallVideoEncodingLadder
@@ -20,6 +21,8 @@ import me.meeshy.sdk.model.call.VideoSurvivalState
  * vidéo de `CallManager` : chaque tick de qualité passe par [CallVideoEncodingLadder] ; l'encodeur de la caméra n'est
  * réécrit que quand l'échelle le dit, et la survie (gel au plancher, dégel au palier courant) est propagée au
  * maillage. Couper la caméra dégèle tout de suite (iOS `reset` → `unfreezeVideoAfterSurvival`).
+ * L'estimation de bande passante sortante borne le palier ([AdaptiveBitrateLaw.effectiveLevel]) quand la caméra
+ * part et que la chauffe comptée depuis [begin] est passée (iOS `startQualityMonitor` → `qualityMonitorStartDate`).
  */
 internal class CallVideoEncodingController(
     private val ticks: Flow<CallQualityTick>,
@@ -30,11 +33,13 @@ internal class CallVideoEncodingController(
 ) {
     private var ladder = CallVideoEncodingLadder()
     private var userWantsVideo = false
+    private var monitorStartedAtSeconds: Double? = null
     private var job: Job? = null
 
     fun begin(scope: CoroutineScope, wantsVideo: Boolean) {
         end()
         userWantsVideo = wantsVideo
+        monitorStartedAtSeconds = nowSeconds()
         job = ticks.onEach(::onTick).launchIn(scope)
     }
 
@@ -54,11 +59,18 @@ internal class CallVideoEncodingController(
         job = null
         ladder = CallVideoEncodingLadder()
         userWantsVideo = false
+        monitorStartedAtSeconds = null
     }
 
     private fun onTick(tick: CallQualityTick) {
-        val sample = VideoQualityLevel.from(tick.rttMs, tick.packetLossPercent / PERCENT)
-        val step = ladder.recording(sample, thermal(), nowSeconds(), userWantsVideo)
+        val now = nowSeconds()
+        val sample = AdaptiveBitrateLaw.effectiveLevel(
+            heuristic = VideoQualityLevel.from(tick.rttMs, tick.packetLossPercent / PERCENT),
+            availableOutgoingBitrateBps = tick.availableOutgoingBitrateBps,
+            isSendingVideo = userWantsVideo,
+            secondsSinceMonitorStart = monitorStartedAtSeconds?.let { now - it } ?: 0.0,
+        )
+        val step = ladder.recording(sample, thermal(), now, userWantsVideo)
         ladder = step.ladder
         if (step.reapply) apply(ladder.budget, ladder.isFrozen)
         if (step.frozenChanged) onSurvivalFloor(ladder.isFrozen)
