@@ -110,7 +110,8 @@ import { socketIoCorsOrigin } from '../config/cors-origins';
 import { BoundedTtlCache } from '../utils/bounded-cache';
 import type { ZmqAgentClient } from '../services/zmq-agent/ZmqAgentClient';
 import { handleAgentResponse, type AgentResponsePayload } from './agent-response-bridge';
-import { MentionService, resolveUsernamesToIds, withoutPendingMessageRequests } from '../services/MentionService';
+import { MentionService, resolveUsernamesToIds } from '../services/MentionService';
+import { emitMentionCreated } from './emitMentionCreated';
 import { RedisDeliveryQueue } from '../services/RedisDeliveryQueue';
 import { emitConversationPreviewUpdate } from './emitConversationPreviewUpdate';
 import { linkMessageEmissions, type SocketEmission } from './linkMessageEmissions';
@@ -3105,28 +3106,27 @@ export class MeeshySocketIOManager {
         );
       }
 
-      // 2b. Emit mention:created to each mentioned user's personal room.
-      // validatedMentions is persisted as String[] of usernames (schema.prisma), NOT objects —
-      // resolve them to User.ids before emitting. The self-mention guard compares against
-      // resolvedSenderId (the sender's User.id); message.senderId is a Participant.id and would
-      // never match a resolved User.id. Resolution is wrapped so a lookup failure never blocks
-      // the message broadcast (parity with MessageHandler._resolveMentionUserIds on the socket path).
+      // 2b. `mention:created` aux nommés d'un ENVOI, par l'unité PARTAGÉE
+      // (#20970) : jumeau du bloc de `MessageHandler.broadcastNewMessage`, et
+      // aucune des deux copies n'interrogeait la porte des LIENS — un inscrit
+      // au lien ÉCHU recevait le texte d'un message neuf qui le nomme, quand
+      // `GET …/messages` lui répond `403 SHARE_LINK_EXPIRED`.
+      // `resolvedSenderId` sert les DEUX champs comme avant (`Participant.id`
+      // en repli, que l'auto-mention ne peut égaler) ; le reste vit dans l'unité.
       const mentionUsernames = (message.validatedMentions ?? []) as unknown as string[];
       if (mentionUsernames.length > 0) {
         try {
-          const mentionedUserIds = await withoutPendingMessageRequests(this.prisma, normalizedId, await resolveUsernamesToIds(this.prisma, mentionUsernames));
-          for (const targetUserId of mentionedUserIds) {
-            if (targetUserId && targetUserId !== resolvedSenderId) {
-              this.io.to(ROOMS.user(targetUserId)).emit(SERVER_EVENTS.MENTION_CREATED, {
-                messageId: message.id,
-                conversationId: normalizedId,
-                senderId: resolvedSenderId,
-                mentionedUserId: targetUserId,
-                content: message.content,
-                timestamp: new Date().toISOString(),
-              });
-            }
-          }
+          await emitMentionCreated({
+            io: this.io,
+            prisma: this.prisma,
+            newlyMentionedUserIds: await resolveUsernamesToIds(this.prisma, mentionUsernames),
+            messageId: message.id,
+            conversationId: normalizedId,
+            editorUserId: resolvedSenderId ?? null,
+            content: message.content,
+            timestamp: new Date(),
+            onError: (error) => logger.warn(`⚠️ [MENTION] mention:created fanout (send) failed: ${error}`),
+          });
         } catch (error) {
           logger.warn(`⚠️ [MENTION] Failed to resolve mention usernames for broadcast (mentions skipped): ${error}`);
         }
