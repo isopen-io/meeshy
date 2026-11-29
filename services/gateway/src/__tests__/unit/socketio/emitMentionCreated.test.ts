@@ -8,6 +8,14 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import { emitMentionCreated } from '../../../socketio/emitMentionCreated';
 
+/**
+ * Le verdict qui n'écarte PERSONNE — ce que portent les témoins dont le sujet
+ * n'est pas la garde. Il remplace l'OMISSION, que le champ n'autorise plus
+ * (#20897) : `withheld` est requis, parce qu'omis il servait tous les nommés en
+ * silence et qu'aucun chemin de production n'en bénéficiait.
+ */
+const RIEN_ECARTE = { kind: 'withheld', keys: new Set<string>() } as const;
+
 const CONTEXT = {
   messageId: 'msg-1',
   conversationId: 'conv-1',
@@ -34,7 +42,7 @@ describe('emitMentionCreated', () => {
   it('émet dans le salon PERSONNEL de chaque entrant', () => {
     const { io, emitsTo } = makeIO();
 
-    emitMentionCreated({ io, newlyMentionedUserIds: ['u-bob', 'u-carol'], ...CONTEXT });
+    emitMentionCreated({ io, newlyMentionedUserIds: ['u-bob', 'u-carol'], ...CONTEXT, withheld: RIEN_ECARTE });
 
     expect(emitsTo('user:u-bob')).toEqual([[
       'mention:created',
@@ -54,7 +62,7 @@ describe('emitMentionCreated', () => {
   it('saute l’auteur quand il se nomme lui-même', () => {
     const { io, emitsTo } = makeIO();
 
-    emitMentionCreated({ io, newlyMentionedUserIds: ['u-editor', 'u-bob'], ...CONTEXT });
+    emitMentionCreated({ io, newlyMentionedUserIds: ['u-editor', 'u-bob'], ...CONTEXT, withheld: RIEN_ECARTE });
 
     expect(emitsTo('user:u-editor')).toEqual([]);
     expect(emitsTo('user:u-bob')).toHaveLength(1);
@@ -63,7 +71,7 @@ describe('emitMentionCreated', () => {
   it('ne touche à rien sans entrant', () => {
     const { io } = makeIO();
 
-    emitMentionCreated({ io, newlyMentionedUserIds: [], ...CONTEXT });
+    emitMentionCreated({ io, newlyMentionedUserIds: [], ...CONTEXT, withheld: RIEN_ECARTE });
 
     expect(io.to).not.toHaveBeenCalled();
   });
@@ -87,7 +95,7 @@ describe('emitMentionCreated', () => {
     };
 
     expect(() => emitMentionCreated({
-      io, newlyMentionedUserIds: ['u-bob', 'u-carol'], ...CONTEXT, onError,
+      io, newlyMentionedUserIds: ['u-bob', 'u-carol'], ...CONTEXT, withheld: RIEN_ECARTE, onError,
     })).not.toThrow();
 
     expect(onError).toHaveBeenCalledWith(boom);
@@ -147,25 +155,6 @@ describe('emitMentionCreated — le plancher d’historique ET le lien d’entr�
     expect(emitsTo('user:u-carol')).toHaveLength(1);
   });
 
-  /**
-   * #20897 — la seconde loi, par le canal qui la portait le moins : le lien.
-   * Sous le verdict du PLANCHER seul (`{ kind: 'room' }`), ce lecteur était
-   * servi, et c'est le défaut que ce lot ferme.
-   */
-  it('n’émet RIEN vers un nommé dont le LIEN d’entrée est écarté par la loi', () => {
-    const { io, emitsTo } = makeIO();
-
-    emitMentionCreated({
-      io,
-      newlyMentionedUserIds: ['u-lien-mort', 'u-carol'],
-      ...CONTEXT,
-      withheld: { kind: 'withheld', keys: new Set(['u-lien-mort']) },
-    });
-
-    expect(emitsTo('user:u-lien-mort')).toEqual([]);
-    expect(emitsTo('user:u-carol')).toHaveLength(1);
-  });
-
   it('sur `unknown`, rien ne part — l’ignorance ne vaut pas « personne n’est bloqué »', () => {
     const { io, emitsTo } = makeIO();
 
@@ -194,17 +183,4 @@ describe('emitMentionCreated — le plancher d’historique ET le lien d’entr�
     expect(emitsTo('user:u-carol')).toHaveLength(1);
   });
 
-  /**
-   * Un verdict ABSENT ne restreint rien : c'est le défaut d'un véritable chemin
-   * d'ENVOI. Ce témoin est ce qui rend les précédents vérifiables — sans lui,
-   * « rien ne part » ne distingue pas « écarté » de « cette fonction n'émet
-   * plus ».
-   */
-  it('sans verdict, le comportement d’origine est intact', () => {
-    const { io, emitsTo } = makeIO();
-
-    emitMentionCreated({ io, newlyMentionedUserIds: ['u-bob'], ...CONTEXT });
-
-    expect(emitsTo('user:u-bob')).toHaveLength(1);
-  });
 });

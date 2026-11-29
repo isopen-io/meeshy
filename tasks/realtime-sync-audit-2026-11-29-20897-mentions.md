@@ -29,6 +29,24 @@ dont le lien d'entrée est ÉCHU, le compte des canaux était :
 > les deux derniers plus visibles, pas moins** — ce sont les seuls qui percent
 > jusqu'à la sourdine.
 
+**⚠️ CETTE TABLE DIT CE QUE LE LOT FERME, PAS CE QUI RESTE OUVERT — et sa
+première version ne le disait pas.** L'audit adversarial l'a mesurée fausse sur
+trois lignes, parce qu'elle présentait tout le reste comme fermé et omettait
+`message:new`, le canal de contenu le PLUS CHAUD du produit. Ce qui reste
+ouvert, chacun devenu une issue :
+
+| encore ouvert | issue |
+|---|---|
+| la branche de ROOM de `message:new`, et l'aperçu `conversation:updated` du chemin d'ENVOI (sa jumelle d'édition est gardée depuis #20932) | **#20968** |
+| `GET /mentions/me`, qui sert `Message.content` sous `isActive: true` NU | **#20969** |
+| les deux émetteurs À CRU de `MENTION_CREATED`, et l'absence de garde d'APPARTENANCE | **#20967** |
+
+> **Une énumération porte DEUX affirmations** : « ces sites appliquent la règle »
+> (vérifiable) et « ce sont les sites où elle s'applique » (presque jamais
+> vérifiée). C'est la leçon 261, que ce journal INVOQUAIT quatre paragraphes
+> plus bas tout en la violant dans sa propre table. **Une table se lit comme un
+> inventaire dès qu'elle est complète d'un côté.**
+
 ## Ce qui l'a tenu invisible : un VERDICT qui affirmait plus qu'il n'avait jugé
 
 Les quatre sites de `mention:created` passaient `messageReadership` — la loi du
@@ -93,11 +111,25 @@ raisons, et la première est une question de DURÉE DE VIE :
 - gater la mentionnabilité ferait **REFUSER à l'auteur** le nom d'un membre à
   part entière, sur un état qu'il ne voit pas.
 
-La porte est donc sur la REMISE DU CONTENU, comme sur le chemin d'édition. Reste
-à vérifier que la ligne persistée ne fuit pas par ailleurs : **mesuré, elle ne
-fuit pas** — le seul lecteur de `Mention` hors du chemin de notification est
-`routes/admin/system-rankings.ts`, qui projette `message: { select: { senderId:
-true } }`.
+La porte est donc sur la REMISE DU CONTENU, comme sur le chemin d'édition.
+
+**Le lot a écrit que la ligne persistée ne fuit pas par ailleurs. C'est FAUX, et
+l'audit l'a mesuré.** `MentionService.getRecentMentionsForUser` — qui alimente
+`GET /mentions/me` — projette `content: true` et le SERT, sous une admission
+`isActive: true` **NU** : ni plancher, ni `bannedAt`, ni lien. Le lecteur au lien
+échu que ce lot vient de fermer sur trois canaux push ouvre donc son inbox de
+mentions et y lit le texte intégral. C'est **#20969**.
+
+> La vérification avait cherché `prisma.mention` dans `src/routes/` et n'a pas vu
+> le lecteur qui vit dans un SERVICE. **Chercher un lecteur par le répertoire où
+> on s'attend à le trouver mesure la popularité d'un chemin, pas une
+> propriété** — la forme du cycle 107, déjà payée sur cette même famille par
+> l'audit de #20906 (C4).
+
+Cela ne retourne pas la décision de placement — gater la mentionnabilité ne
+fermerait pas `/mentions/me` non plus, puisque la ligne existe déjà pour tout
+mentionné d'avant la mort du lien — mais cela retire au lot l'argument qu'il
+avançait, et c'est l'argument qu'il faut corriger, pas la décision.
 
 ## La PORTÉE est l'ÉCHÉANCE, et c'est écrit plutôt que supposé
 
@@ -203,3 +235,159 @@ Les autres suivis de #20897 restent valides et ne dépendent pas de ce lot :
 #20916 (six portes de lecture sur la seule échéance, bloquée sur #20896 (2)),
 #20917 (le double partagé aveugle au `select`), #20918
 (`readerSignedTargets` sans `take`).
+
+---
+
+# Addendum — l'audit adversarial a rendu BLOQUANT, et il avait raison sur cinq points
+
+Lot de contrôle d'accès ⇒ audit obligatoire avant fusion (#9226). Verdict :
+**BLOQUANT**, huit constats. **Tout ce qui suit a été vérifié dans la source
+avant d'être traité** — aucun constat n'a été appliqué sur la foi du rapport, et
+l'un d'eux a été re-mesuré par la commande même que l'auditeur décrit.
+
+Ce que l'audit n'a PAS trouvé est aussi un résultat, et il est au bout.
+
+## C4 — le CÂBLAGE n'avait aucun témoin, et c'est le constat qui bloquait
+
+Mutation de l'audit, rejouée par moi au site d'appel du transport SOCKET : le
+verdict composé remplacé par `{ kind: 'withheld', keys:
+blockedReaderKeys(editReaders) }`, c'est-à-dire exactement la mutation que ce
+journal nomme comme la sienne.
+
+**368 suites, 5 035 témoins — TOUS VERTS.**
+
+Les témoins du lot exerçaient la LOI (12) et la FONCTION (8). Le défaut vivait
+dans l'espace entre les deux — **le site d'appel** — et c'est l'espace exact où
+vivait le défaut d'origine. Le compilateur ne peut pas le tenir : un verdict
+fabriqué depuis le plancher satisfait `NamedReaderVerdict` aussi bien que le
+composé. **Le type dit la FORME, jamais la PROVENANCE.**
+
+> **C'est la leçon C3 de l'audit de #20906 — « les projections élargies
+> n'avaient AUCUN témoin » — rejouée un lot plus tard sur le CÂBLAGE au lieu de
+> la projection. Et le lot qui l'a rejouée est celui qui venait d'écrire sa
+> leçon.** Écrire une règle ne l'applique pas au lot qui l'écrit : la relire
+> contre son propre diff est une étape, pas une évidence. Le dépôt le dit déjà,
+> au § des cinq portes de liens — et il le dit parce que ça s'était déjà produit.
+
+**Deux gardes, qui ne se subsument pas :**
+
+- `src/__tests__/mention-created-wiring-sweep.ts` — un cliquet de PROVENANCE sur
+  les quatre transports, **inventaire VIDE**. Mesuré : sous la mutation de
+  l'audit, il tombe en nommant le fichier et la raison
+  (`withheld-not-from-law`). Il porte un second inventaire, **GELÉ à deux**, pour
+  les émetteurs à cru du chemin d'envoi (#20967) — « mesuré, pas encore
+  instruit » n'est pas « décidé large », et les fondre ferait lire les seconds
+  comme câblés. Et il prouve d'abord qu'il BALAIE (`mentionCreatedCallSites`
+  figé aux quatre transports) : un balayage négatif dont la sonde ne trouve rien
+  atteste le vide.
+- `message-edit-mention-parity.test.ts` — la CHAÎNE, de bout en bout, sur le
+  transport que le client iOS emploie. Un balayage de source ne prouve pas qu'un
+  `await` remonte jusqu'à l'émission. **Et le témoin va par PAIRE** : sans son
+  jumeau « ce même lien VIT ⇒ personne n'est retenu », « les clés portent Bob »
+  passerait aussi par le fail-closed de la loi sur une lecture de liens absente
+  du harnais — pour une raison étrangère à l'échéance. Mesuré : les deux tombent
+  sous la mutation du site d'appel REST.
+
+## C5 — `withheld` était OPTIONNEL, et un témoin GELAIT le fail-open
+
+`withheld?: NamedReaderVerdict` ⇒ omis, aucun filtre, **tous les nommés
+servis** — et le témoin « un verdict ABSENT ne restreint rien » l'attestait.
+
+La justification écrite était : « c'est le bon défaut pour un véritable chemin
+d'ENVOI ». **Mesurée fausse : le chemin d'envoi n'appelle pas cette fonction**
+(il émet à cru, C6). L'optionalité n'avait donc aucun bénéficiaire — et le
+renommage de `readership` en `withheld`, dans ce même lot, la rendait plus
+dangereuse : un appelant qui garde l'ancien nom ne filtre plus rien, et un champ
+optionnel inconnu est simplement ignoré par le compilateur.
+
+Le champ est **REQUIS**. `tsc` rend 0 sans toucher un seul site de production :
+les quatre le passaient déjà. C'est la règle que le dépôt écrit pour la présence
+(« un paramètre `viewer` est REQUIS, jamais optionnel »), et celle que la loi de
+ce lot s'appliquait à elle-même pour `readership` — elle manquait au seul
+endroit qui ÉMET.
+
+Le témoin qui gelait le défaut est retiré ; son rôle — rendre les autres
+falsifiables — est tenu par « un verdict qui n'écarte PERSONNE ne restreint
+rien », qui dit la même chose sans autoriser l'omission.
+
+**Et un témoin du lot était un CLONE.** « n'émet RIEN vers un nommé dont le LIEN
+est écarté » passait le même `{ keys: Set }` que son voisin : `emitMentionCreated`
+ne distingue pas les deux lois, donc il ne pouvait rougir que là où le premier
+rougissait déjà. Retiré — la dimension du lien se prouve là où elle se décide
+(la loi, 12 témoins) et là où elle se câble (les deux gardes de C4), pas là où
+elle est indiscernable.
+
+## C1, C2, C6 — trois affirmations du lot, mesurées FAUSSES
+
+Chacune corrigée à sa source (table des canaux, § Placement, doc-comment de la
+loi) et devenue une issue : **#20968**, **#20969**, **#20967**. Le détail est
+au-dessus, aux endroits corrigés.
+
+Les trois ont la même forme, et c'est elle qu'il faut retenir : **une affirmation
+qui décrit fidèlement ce que le lot a REGARDÉ, présentée comme décrivant ce qui
+EST.** « Les quatre sites » était vrai des sites qui passent par l'unité ;
+« aucune route ne sert la ligne de mention » était vrai de `src/routes/` ;
+« bornée par les trois appelants » était vrai de deux d'entre eux.
+
+> Le dépôt a une phrase pour ça — « un document qui dit vrai sur le principe et
+> faux sur l'état est plus coûteux qu'un document absent » — et une méthode :
+> **dire sur quoi on a compté.** Les trois tables de ce journal la portent
+> désormais.
+
+## C7, C8 — consignés, pas corrigés, et la raison est écrite
+
+- **C7** — la lecture de liens de l'éventail n'est ni bornée (`findMany` sans
+  `take`, famille #20918) ni SIGNALÉE : sur panne, `withoutExpiredShareLinks`
+  retire tous les porteurs de lien — fail-closed, donc correct — mais
+  l'éventail ne relaie rien dans son `onError`, contre la discipline que ce lot
+  applique partout ailleurs. Un hoquet Mongo fait donc disparaître en silence la
+  bannière de chaque membre entré par lien. **Rattaché à #20918.**
+- **C8** — avec deux lignes pour un même `userId` dans la même conversation
+  (l'une sans lien, l'autre à lien mort), la plus PERMISSIVE gagne, à l'inverse
+  de la polarité annoncée. Mesuré impossible aujourd'hui :
+  `@@unique([conversationId, userId, sessionTokenHash])`, `sessionTokenHash`
+  étant nul chez un inscrit. **Une phrase sur place, pas un correctif** — la
+  polarité devient fausse le jour où une ligne `type: 'user'` porte un
+  `sessionTokenHash`.
+
+## Ce que l'audit a mesuré VRAI, et qu'il faut écrire
+
+Neuf affirmations du lot tenues, dont les trois qui portaient le plus de risque :
+
+1. **la PORTÉE (l'échéance seule) et la POPULATION** — `hasAccount` est l'égalité
+   LÂCHE, et sur les trois canaux toute ligne jugée porte un `userId` non nul par
+   construction. L'auditeur a cherché le contre-exemple : **il n'existe pas.** La
+   régression redoutée (un nommé traité en porteur sans compte, donc éjecté) n'a
+   pas lieu ;
+2. **la BORNE** — `MAX_MENTIONS_PER_MESSAGE = 50` sur les DEUX sources, et
+   `newlyMentionedUserIds ⊆ validatedUserIds ⊆ candidates` à travers
+   `withoutPendingMessageRequests`. `toJudge ≤ 50` chez les cinq appelants ;
+3. **le FILTRE de l'éventail est au bon endroit** — énumération complète des
+   consommateurs de `memberIds` et de `conversation.participants`, **y compris ce
+   qui part à côté** (`attachmentInfo`, `firstAttachmentUrl`, `bannerMedia`,
+   `attachmentTracks`, `detailFields`, `notificationLocKey`, `deviceEnvelope`,
+   et `originalMessageAuthorUserId`, résolu sans filtre mais gaté par
+   `memberIds.includes`) : tout voyage derrière `memberIds` ;
+4. `silenced` sur la liste entière, juste ; 5. `reproduceEditedMessageNotifications`
+   ne porte qu'un palier de nombre de mots ; 6. le fail-closed chez les trois
+   appelants ; 7. la clause sans `PARTICIPATION_VIVANTE`, bonne polarité, avec son
+   témoin ; 8. aucun témoin existant affaibli, et les doubles du lot ne sont
+   aveugles ni à la clause ni à la projection ; 9. `tsc` 0 rejoué par l'auditeur.
+
+## Ce que l'audit n'a PAS pu vérifier, et qui reste à faire
+
+- **La population réelle** : aucune mesure du nombre de comptes inscrits portant
+  un `shareLinkId` dont le lien est échu, ni en staging ni en production. **Tous
+  les scénarios de ce journal sont INSTRUITS, aucun n'est un incident constaté.**
+- **La suite ENTIÈRE du gateway** (≈ 3 090 suites) : ni l'auditeur ni ce journal
+  ne l'ont rejouée en entier. Les cliquets l'ont été séparément.
+- **Les canaux non ouverts ligne à ligne** : `togetherRelay`, les éventails
+  d'appels, de stories et de réactions de pièce jointe, les digests e-mail.
+- **Les clients** : rien de vérifié côté iOS/NSE, web ou Android sur ce qu'un
+  client fait d'un `mention:created` qu'il ne reçoit plus.
+- **Le rejeu sur l'arbre FUSIONNÉ** au moment de la fusion (directive #18654).
+
+**Cadre** : ce lot touche l'enveloppe E2EE (`deviceEnvelope`) par l'AUDIENCE qui
+la reçoit, jamais par la cryptographie. **Aucun verdict de cet audit ne remplace
+une revue cryptographique tierce**, qui reste requise avant que Meeshy soit
+présentée comme une messagerie chiffrée.

@@ -61,15 +61,30 @@ export interface MentionCreatedParams {
    * dans le doc-comment ci-dessous : c'est une garde qu'un nouvel écrivain
    * oublierait.
    *
-   * Absent ⇒ aucun lecteur n'est écarté. C'est le bon défaut pour un véritable
-   * chemin d'ENVOI (le `createdAt` d'un message neuf est postérieur à tout
-   * plancher), et **un chemin d'ÉDITION n'a pas le droit de l'omettre** : les
-   * QUATRE transports d'édition le passent, y compris
-   * `PUT /messages/:messageId`, que le client iOS emploie réellement pour
-   * éditer — omis au premier essai sur la foi d'un « c'est un envoi » que le
-   * commentaire du site contredisait.
+   * ─── REQUIS, et il l'est devenu dans le lot qui l'a renommé ─────────────
+   *
+   * Le champ était OPTIONNEL, sur cette justification : « absent ⇒ aucun
+   * lecteur n'est écarté, et c'est le bon défaut pour un véritable chemin
+   * d'ENVOI ». **Mesurée fausse par l'audit adversarial de #20897 : le chemin
+   * d'envoi n'appelle pas cette fonction.** Il émet `MENTION_CREATED` à CRU,
+   * sur deux sites (`MessageHandler.ts`, `MeeshySocketIOManager.ts` — c'est
+   * #20967). Les CINQ appelants de cette unité sont des chemins d'ÉDITION, et
+   * tous passent le verdict.
+   *
+   * L'optionalité n'avait donc aucun bénéficiaire, et elle armait un piège :
+   * omettre le champ SERT tous les nommés, en silence, et un témoin l'attestait
+   * (« un verdict ABSENT ne restreint rien »). Le renommage de `readership` en
+   * `withheld` rendait l'omission d'autant plus probable — un appelant qui
+   * garde l'ancien nom ne fait plus rien, et le compilateur ne le voyait pas,
+   * un champ optionnel inconnu étant simplement ignoré.
+   *
+   * C'est la règle que le dépôt écrit déjà pour la présence — « un paramètre
+   * `viewer` est REQUIS, jamais optionnel […] une porte de confidentialité
+   * échoue en montrant moins » — et celle que la loi de ce même lot s'est
+   * appliquée à elle-même (`readership` est requis dans
+   * `namedReadersWithheld`). Elle manquait au seul endroit qui ÉMET.
    */
-  withheld?: NamedReaderVerdict;
+  withheld: NamedReaderVerdict;
   onError?: (error: unknown) => void;
 }
 
@@ -103,14 +118,14 @@ export function emitMentionCreated(params: MentionCreatedParams): void {
   // `'unknown'` ⇒ on ne sait NI qui est bloqué, NI qui est autorisé. Rien ne
   // part : c'est le MÊME arbitrage que `message:edited` prend au même instant,
   // depuis la même résolution. Voir `withheld`.
-  if (params.withheld?.kind === 'unknown') return;
-  const blocked = params.withheld?.keys;
+  if (params.withheld.kind === 'unknown') return;
+  const blocked = params.withheld.keys;
 
   for (const mentionedUserId of newlyMentionedUserIds) {
     if (mentionedUserId === editorUserId) continue;
     // Le plancher d'historique ET le lien d'entrée : voir `withheld`. Les clés sont des
     // `userId ?? id`, donc comparables à un `User.id` mentionné.
-    if (blocked?.has(mentionedUserId)) continue;
+    if (blocked.has(mentionedUserId)) continue;
     try {
       io.to(ROOMS.user(mentionedUserId)).emit(SERVER_EVENTS.MENTION_CREATED, {
         messageId,

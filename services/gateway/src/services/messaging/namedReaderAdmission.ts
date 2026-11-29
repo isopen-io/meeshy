@@ -15,11 +15,37 @@
  * | la notification de mention (`messageMentions.ts`) | une bannière d'écran verrouillé + un e-mail |
  * | l'éventail PUSH d'un message neuf (`messageNotificationFanOut.ts`) | la bannière de tout membre |
  *
+ * **CETTE TABLE DIT CE QUE CE LOT FERME, PAS CE QUI RESTE OUVERT.** Elle n'est
+ * pas un inventaire des canaux qui servent du contenu à un lecteur au lien
+ * mort, et l'audit adversarial du lot a mesuré que la lire ainsi était faux sur
+ * trois points — chacun devenu une issue :
+ *
+ * | encore ouvert | mesuré par |
+ * |---|---|
+ * | la branche de ROOM de `message:new` et l'aperçu `conversation:updated` du chemin d'ENVOI | **#20968** |
+ * | `GET /mentions/me`, qui sert `Message.content` sous `isActive: true` nu | **#20969** |
+ * | les deux émetteurs À CRU de `MENTION_CREATED` (chemin d'envoi) et l'absence de garde d'APPARTENANCE | **#20967** |
+ *
+ * > **Une énumération porte DEUX affirmations** — « ces sites appliquent la
+ * > règle » (vérifiable) et « ce sont les sites où elle s'applique » (presque
+ * > jamais vérifiée, leçon 261). La première version de cette table présentait
+ * > tout le reste comme fermé (« file hors ligne | aucune entrée »,
+ * > « `GET …/messages` | refusé ») et omettait `message:new`, **le canal de
+ * > contenu le plus chaud du produit.** Une table se lit comme un inventaire
+ * > dès qu'elle est complète d'un côté : elle doit donc dire sur quoi elle a
+ * > été comptée.
+ *
  * ─── Les DEUX lois, et pourquoi une seule était interrogée ───────────────────
  *
- * Les quatre sites de `mention:created` passaient `messageReadership` — la loi
- * du **PLANCHER D'HISTORIQUE** (`socketio/editedAudience.ts`) — et elle est
- * juste. Mais elle rend `{ kind: 'room' }` dès que personne n'est sous
+ * Les quatre sites qui ÉMETTENT `mention:created` par cette unité — les quatre
+ * transports d'ÉDITION — passaient `messageReadership`, la loi du **PLANCHER
+ * D'HISTORIQUE** (`socketio/editedAudience.ts`), et elle est juste.
+ *
+ * (Il y a SIX émetteurs de l'événement, pas quatre : le chemin d'ENVOI en porte
+ * deux À CRU, hors de cette unité — `MessageHandler` et
+ * `MeeshySocketIOManager`, qui n'ont reçu aucune des deux gardes. C'est #20967,
+ * et le cliquet `mention-created-wiring-sweep` les gèle pour que la question se
+ * pose au prochain lot.) Mais elle rend `{ kind: 'room' }` dès que personne n'est sous
  * plancher, ce qui est le cas NOMINAL, et ce verdict n'a jamais regardé le
  * **LIEN D'ENTRÉE** : `translationReaders` n'appelle
  * `withoutExpiredShareLinks` que sur sa branche `readers`.
@@ -159,9 +185,22 @@ export async function namedReadersWithheld(params: {
   const keys = new Set(floor);
   for (const row of rows) {
     // Un nommé SANS ligne de participation n'apparaît pas ici : il n'est entré
-    // par aucun lien, donc aucune mort de lien ne le vise. Ce que son absence
-    // de ligne lui ouvre par ailleurs est la portée `directory` de
-    // `validateMentionPermissions`, bornée par les trois appelants (#20100 bis).
+    // par aucun lien, donc aucune mort de lien ne le vise — cette loi juge des
+    // LIENS, et elle a raison de se taire sur l'appartenance.
+    //
+    // **Mais l'appartenance n'est PAS bornée partout, et ce commentaire a
+    // affirmé le contraire.** Il disait « bornée par les trois appelants
+    // (#20100 bis) » ; l'audit adversarial du lot l'a mesuré faux : elle l'est
+    // chez DEUX d'entre eux — `notifyNewlyMentioned` par `liveMembers`,
+    // l'éventail par `memberIds` — et `emitMentionCreated` ne borne RIEN. En
+    // portée `directory` (`public` / `global` / `broadcast`),
+    // `validateMentionPermissions` valide tout compte existant : un NON-MEMBRE
+    // nommé par une édition reçoit donc le texte sur sa room personnelle. C'est
+    // #20967, et ce n'est pas réparable ici — la loi juste est « un nommé dont
+    // on ne sait rien ne reçoit rien », et elle se pose chez l'émetteur.
+    //
+    // > **Une raison qui nomme la mauvaise garde est pire qu'une absence de
+    // > raison** : elle autorise le prochain lot à retirer celle qui porte.
     if (row.userId !== null && !admittedUserIds.has(row.userId)) keys.add(row.userId);
   }
   return { kind: 'withheld', keys };
