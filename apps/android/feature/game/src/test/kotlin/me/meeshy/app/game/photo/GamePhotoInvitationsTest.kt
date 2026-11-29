@@ -4,6 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import me.meeshy.sdk.model.game.GamePhotoBlock
 import me.meeshy.sdk.model.game.GamePhotoMomentRow
@@ -206,6 +208,43 @@ class GamePhotoInvitationsTest {
         assertThat(sut.acknowledgements).containsExactly(listOf("flame:7"))
         assertThat(sut.memories.stored["u1"]?.shown).hasSize(1)
         assertWithMessage("la pastille du carnet s'allume").that(sut.invitations.hasNotice.value).isTrue()
+    }
+
+    @Test
+    fun `la pastille de la chronique se lit pour le compte demande jamais pour un autre`() = runBlocking<Unit> {
+        val sut = sut()
+        sut.invitations.displayed(pendingSevenDays(sut)!!)
+
+        assertWithMessage("la pastille de la Chronique s'allume pour le compte invité").that(sut.invitations.notice("u1")).isTrue()
+        assertWithMessage("jamais pour un autre compte").that(sut.invitations.notice("u2")).isFalse()
+        assertWithMessage("jamais sans compte").that(sut.invitations.notice(null)).isFalse()
+        assertThat(sut.invitations.notice("")).isFalse()
+    }
+
+    @Test
+    fun `la visite de la chronique eteint sa pastille`() = runBlocking<Unit> {
+        val sut = sut()
+        sut.invitations.displayed(pendingSevenDays(sut)!!)
+
+        sut.invitations.carnetVisited("u1")
+
+        assertThat(sut.invitations.notice("u1")).isFalse()
+    }
+
+    @Test
+    fun `la pastille suit le compte connecte et s'eteint a la visite`() = runBlocking<Unit> {
+        val sut = sut()
+        val account = MutableStateFlow<String?>("u1")
+        sut.invitations.displayed(pendingSevenDays(sut)!!)
+
+        assertWithMessage("compte invité").that(sut.invitations.notices(account).first()).isTrue()
+        account.value = "u2"
+        assertWithMessage("un autre compte ne voit pas la pastille du premier").that(sut.invitations.notices(account).first()).isFalse()
+        account.value = null
+        assertWithMessage("déconnecté").that(sut.invitations.notices(account).first()).isFalse()
+        account.value = "u1"
+        sut.invitations.carnetVisited("u1")
+        assertWithMessage("éteinte après la visite").that(sut.invitations.notices(account).first()).isFalse()
     }
 
     @Test

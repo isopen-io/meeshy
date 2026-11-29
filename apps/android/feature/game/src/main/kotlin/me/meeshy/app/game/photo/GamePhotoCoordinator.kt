@@ -4,12 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -20,6 +23,7 @@ import me.meeshy.sdk.model.game.photo.GamePhotoMoment
 import me.meeshy.sdk.model.game.photo.GamePhotoNotebookIndex
 import me.meeshy.sdk.model.game.photo.GamePhotoOffers
 import me.meeshy.sdk.model.game.photo.PhotoOfferMemory
+import me.meeshy.sdk.session.SessionRepository
 
 /**
  * LES PROPOSITIONS DE PHOTO DE LA PREMIÈRE PAGE (iOS `GamePhotoCoordinator`) — Mee propose APRÈS la célébration, pendant
@@ -31,10 +35,22 @@ import me.meeshy.sdk.model.game.photo.PhotoOfferMemory
 class GamePhotoCoordinator internal constructor(
     val notebook: GamePhotoNotebooking,
     celebrations: Flow<Boolean>,
+    notice: Flow<Boolean> = flowOf(false),
 ) : ViewModel() {
 
-    @Inject constructor(notebooks: GamePhotoNotebooks, prefs: GameDevicePrefsStore) :
-        this(notebooks.current(), prefs.prefs.map { it.celebrations })
+    @Inject constructor(
+        notebooks: GamePhotoNotebooks,
+        prefs: GameDevicePrefsStore,
+        invitations: GamePhotoInvitationsHost,
+        session: SessionRepository,
+    ) : this(
+        notebooks.current(),
+        prefs.prefs.map { it.celebrations },
+        invitations.invitations.notices(session.currentUser.map { it?.id }).flowOn(Dispatchers.IO),
+    )
+
+    /** La pastille de « La Chronique » (iOS `GamePhotoInvitations.notice(for:)`) : un moment annoncé hors de Progression, pas encore revu. */
+    val chronicleNotice: StateFlow<Boolean> = notice.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private var memory = PhotoOfferMemory()
     private val pending = MutableStateFlow<List<GamePhotoMoment>>(emptyList())
