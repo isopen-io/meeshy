@@ -19,7 +19,7 @@ import {
 } from '@meeshy/shared/types/battery';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import { resolveEmitterConsent } from '@meeshy/shared/utils/relation-emitter-consent';
-import { comptesAuMoins } from '../friendship';
+import { comptesAuMoins, liensStockesAuMoins } from '../friendship';
 import { pairAccessAmong, type PairAccessDb, type PairAccessSubject } from '../relations/pairAccess';
 import { bloodBundleAcceptedOf, relationPairConsentFor, type PairStoredConsent, type StoredConsentFeature } from '../relations/relationConsent';
 import { relationBloodLocked } from '@meeshy/shared/utils/relation-emitter-consent';
@@ -160,14 +160,13 @@ export async function batteryCandidatesOf(prisma: BatteryDb, subjectId: string):
  * Les émetteurs qui ont pu SERVIR `readerId` : ses Proches et ses Sangs, et tout compte qui porte un
  * rôle de l'équipe — même quand `readerId` n'en est plus un, ou que son compte est parti : c'est
  * justement ce qu'il a perdu qui retire ses collègues de `batteryCandidatesOf` (#20840). Le volet
- * lecteur d'un `reconcile*OfAccount` part de cet ensemble, jamais des seuls candidats.
+ * lecteur d'un `reconcile*OfAccount` part de cet ensemble, jamais des seuls candidats. Les deux moitiés
+ * se lisent en ENTIER, jamais par une fenêtre (#20866 pour l'équipe, #20923 pour les liens) : un émetteur
+ * non énuméré garderait le compte parti dans son registre « servie à ».
  */
 export async function formerEmittersOf(prisma: BatteryDb, readerId: string): Promise<readonly string[]> {
-  const [linked, team] = await Promise.all([
-    comptesAuMoins(prisma, readerId, 'CLOSE', { limit: BATTERY_AUDIENCE_LIMIT }),
-    teamAccountIds(prisma),
-  ]);
-  return [...new Set([...linked.map((link) => link.id), ...team])].filter((id) => id !== readerId);
+  const [linked, team] = await Promise.all([liensStockesAuMoins(prisma, readerId, 'CLOSE'), teamAccountIds(prisma)]);
+  return [...new Set([...linked, ...team])].filter((id) => id !== readerId);
 }
 
 /**

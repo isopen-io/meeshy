@@ -487,3 +487,44 @@ export async function comptesAuMoins(
     .map((id) => ({ id, niveau: niveaux.get(id) ?? 'PUBLIC' }))
     .filter((lien) => compareRelationLevel(lien.niveau, plancher) >= 0);
 }
+
+/** Taille d'une page de {@link liensStockesAuMoins} : une lecture bornée, répétée jusqu'au dernier lien. */
+export const LIENS_STOCKES_PAGE = 500;
+
+/**
+ * TOUS les comptes dont la ligne `UserRelation` avec `sujet` porte, des DEUX côtés, un accord
+ * d'au moins `plancher` — sans borne, lus page après page dans l'ordre des identifiants de
+ * ligne (#20923). C'est un SUR-ENSEMBLE des liens effectifs de ce niveau : une demande acceptée
+ * ne vaut jamais plus que `FRIEND`, et rien ne relève un niveau au-dessus du minimum des deux
+ * accords. Il sert les volets qui doivent SOLDER chaque compte qui a pu être servi (une sortie
+ * de compte), jamais une audience : la loi juge chaque paire ensuite. Une page qui échoue LÈVE ;
+ * une base qui n'avance pas arrête la lecture.
+ */
+export async function liensStockesAuMoins(
+  prisma: Pick<PrismaClient, 'userRelation'>,
+  sujet: string,
+  plancher: RelationLevel
+): Promise<readonly string[]> {
+  if (!sujet) return [];
+  const admis = RELATION_LEVELS.filter((niveau) => compareRelationLevel(niveau, plancher) >= 0);
+  const depuis = async (apres: string | null, lus: readonly string[]): Promise<readonly string[]> => {
+    const lignes = await prisma.userRelation.findMany({
+      where: {
+        AND: [
+          { OR: [{ userLowId: sujet }, { userHighId: sujet }] },
+          { grantedByLow: { in: [...admis] } },
+          { grantedByHigh: { in: [...admis] } },
+          ...(apres === null ? [] : [{ id: { gt: apres } }]),
+        ],
+      },
+      select: { id: true, userLowId: true, userHighId: true },
+      orderBy: { id: 'asc' },
+      take: LIENS_STOCKES_PAGE,
+    });
+    const ids = [...lus, ...lignes.map((ligne) => otherSide(ligne, sujet))];
+    const derniere = lignes.at(-1);
+    const avance = derniere !== undefined && (apres === null || derniere.id > apres);
+    return lignes.length < LIENS_STOCKES_PAGE || !avance ? ids : depuis(derniere.id, ids);
+  };
+  return [...new Set(await depuis(null, []))].filter((id) => id && id !== sujet);
+}

@@ -67,6 +67,9 @@ const REJOIN_DELEGATE: Readonly<Record<string, string>> = {
   // ici, sans quoi « ce fichier n'appelle pas » et « quelqu'un appelle pour
   // lui » seraient indistinguables.
   'routes/conversations/restore-for-me.ts': 'routes/conversations/utils/rejoin-restored-membership.ts',
+  // #20933 — l'écriture de l'inscrit par lien est sortie de `link-admission.ts`, qui lui remet
+  // l'admission dans la room (`admitArrivalToRoom`, appelée avant le message d'arrivée, #18384).
+  'routes/conversations/link-admission-registered.ts': 'routes/conversations/link-admission.ts',
 };
 
 /** VIDE, et à défendre : voir l'en-tête. */

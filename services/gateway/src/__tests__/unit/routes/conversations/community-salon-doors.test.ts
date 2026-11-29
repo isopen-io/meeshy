@@ -52,7 +52,26 @@ const CREATEUR = '507f1f77bcf86cd7994390c0';
 
 type Ligne = { readonly userId: string; readonly role: string; readonly isActive: boolean };
 /** `retiresApresVerdict` (#16711) : retirés de la communauté entre le verdict d'entrée et la revérification. */
-type Monde = { readonly communityId?: string | null; readonly isPrivate?: boolean; readonly lignes: readonly Ligne[]; readonly retiresApresVerdict?: readonly string[]; readonly admissionLeve?: boolean };
+type Monde = { readonly communityId?: string | null; readonly isPrivate?: boolean; readonly lignes: readonly Ligne[]; readonly retiresApresVerdict?: readonly string[]; readonly admissionLeve?: boolean; readonly ancienneLigne?: AncienneLigne; readonly rejointeEchoue?: 'banned' | 'vanished'; readonly creationLeve?: boolean; readonly profilLeve?: boolean };
+/**
+ * #20933 — Bob a déjà une ligne `Participant` inactive dans le salon (départ, peut-être « supprimé pour moi ») :
+ * la porte la RÉINTÈGRE (`rejoin`). `rejointeEchoue` : l'écriture de la réintégration ne s'apparie plus
+ * (P2025 ; bannie ou disparue). `creationLeve` / `profilLeve` : la création de la ligne ou la lecture
+ * du profil de l'entrant lève.
+ */
+type AncienneLigne = { readonly id: string; readonly leftAt: Date; readonly deletedForMe: Date | null };
+const ANCIENNE: AncienneLigne = { id: 'p-bob-ancien', leftAt: new Date('2026-05-01T10:00:00Z'), deletedForMe: new Date('2026-05-02T10:00:00Z') };
+const ligneAncienne = (a: AncienneLigne) => ({ id: a.id, conversationId: CONV_ID, userId: BOB, role: 'member', isActive: false, bannedAt: null, joinedAt: new Date('2026-01-01'), leftAt: a.leftAt, deletedForMe: a.deletedForMe });
+const p2025 = () => Object.assign(new Error('Record to update not found'), { code: 'P2025' });
+/** La ligne réintégrée puis démentie est-elle rendue À SON ÉTAT D'AVANT (#20933) ? */
+const ligneRendueAvant = (prisma: any, a: AncienneLigne) => prisma.participant.updateMany.mock.calls.some(([args]: any) =>
+  args.where.id === a.id && args.where.isActive === true && args.data.isActive === false
+  && args.data.leftAt?.getTime() === a.leftAt.getTime() && (args.data.deletedForMe?.getTime() ?? null) === (a.deletedForMe?.getTime() ?? null));
+const rejointe = (monde: Monde) => async (a: any) => {
+  if (monde.rejointeEchoue) throw p2025();
+  return { id: a.where.id, userId: BOB, displayName: 'Bob', user: bob, ...a.data };
+};
+const relectureRejointe = (monde: Monde) => async () => (monde.rejointeEchoue === 'banned' ? { bannedAt: new Date() } : null);
 /** `admissionLeve` (#20900) : l'écriture de l'adhésion à la communauté lève après celle de la ligne `Participant`. */
 
 const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, isActive: true });
@@ -103,7 +122,7 @@ const bob = { id: BOB, username: 'bob', displayName: 'Bob', firstName: 'Bob', la
 // ─── POST /conversations/:id/participants ────────────────────────────────────
 
 async function ajouter(monde: Monde) {
-  const rows: any[] = [{ id: 'p-actor', conversationId: CONV_ID, userId: ACTOR, role: 'admin', isActive: true, bannedAt: null, type: 'user', displayName: 'Demo' }];
+  const rows: any[] = [{ id: 'p-actor', conversationId: CONV_ID, userId: ACTOR, role: 'admin', isActive: true, bannedAt: null, type: 'user', displayName: 'Demo' }, ...(monde.ancienneLigne ? [ligneAncienne(monde.ancienneLigne)] : [])];
   const prisma: any = {
     ...communityDouble(monde),
     conversation: {
@@ -111,10 +130,10 @@ async function ajouter(monde: Monde) {
       update: jest.fn<any>().mockResolvedValue(undefined),
     },
     participant: {
-      findFirst: jest.fn<any>(async (a: any) => rows.find((r) => r.userId === a?.where?.userId && r.isActive) ?? null),
+      findFirst: jest.fn<any>(async (a: any) => (a?.select?.bannedAt ? relectureRejointe(monde)() : rows.find((r) => r.userId === a?.where?.userId && r.isActive) ?? null)),
       findMany: jest.fn<any>(async (a: any) => rows.filter((r) => typeof a?.where?.userId !== 'string' || r.userId === a.where.userId)),
       create: jest.fn<any>(async (a: any) => ({ id: 'p-bob', isActive: true, ...a.data })),
-      update: jest.fn<any>(async (a: any) => ({ id: a.where.id, ...a.data })),
+      update: jest.fn<any>(rejointe(monde)),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
     user: {
@@ -195,6 +214,19 @@ describe('#16695 — POST /conversations/:id/participants', () => {
     expect(prisma.message.create).not.toHaveBeenCalled();
   });
 
+  it('#20933 — une réintégration démentie rend la ligne à son état d’avant : « supprimé pour moi » reste restaurable', async () => {
+    const { single, prisma } = await ajouter({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB], ancienneLigne: ANCIENNE });
+    expect(single.statusCode).toBe(403);
+    expect(prisma.participant.create).not.toHaveBeenCalled();
+    expect(ligneRendueAvant(prisma, ANCIENNE)).toBe(true);
+  });
+
+  it('#20933 — une réintégration dont l’adhésion lève rend la ligne à son état d’avant', async () => {
+    const { single, prisma } = await ajouter({ lignes: [membre(ACTOR, 'admin')], admissionLeve: true, ancienneLigne: ANCIENNE });
+    expect(single.statusCode).toBe(500);
+    expect(ligneRendueAvant(prisma, ANCIENNE)).toBe(true);
+  });
+
   it('une communauté publique est inchangée', async () => {
     const { single, prisma } = await ajouter({ isPrivate: false, lignes: [membre(ACTOR)] });
     expect(single.statusCode).toBe(200);
@@ -227,9 +259,10 @@ async function inviter(monde: Monde) {
       findUnique: jest.fn<any>().mockResolvedValue(bob),
     },
     participant: {
-      findMany: jest.fn<any>().mockResolvedValue([]),
+      findMany: jest.fn<any>().mockResolvedValue(monde.ancienneLigne ? [ligneAncienne(monde.ancienneLigne)] : []),
+      findFirst: jest.fn<any>(relectureRejointe(monde)),
       create: jest.fn<any>().mockResolvedValue({ id: 'p-bob', userId: BOB, displayName: 'Bob', user: bob }),
-      update: jest.fn<any>(),
+      update: jest.fn<any>(rejointe(monde)),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
     message: { create: jest.fn<any>(async ({ data }: any) => ({ id: 'sys-1', createdAt: new Date(), ...data })) },
@@ -287,6 +320,14 @@ describe('#16695 — POST /conversations/:id/invite', () => {
     expect(prisma.communityMember.createMany).toHaveBeenCalledWith({ data: [{ communityId: COMMUNITY, userId: BOB, role: 'member' }] });
   });
 
+  it('#20933 — une réintégration démentie rend la ligne à son état d’avant : « supprimé pour moi » reste restaurable', async () => {
+    const { statut, corps, prisma } = await inviter({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB], ancienneLigne: ANCIENNE });
+    expect(statut).toBe(403);
+    expect(corps.code).toBe('COMMUNITY_MEMBERS_ONLY');
+    expect(prisma.participant.create).not.toHaveBeenCalled();
+    expect(ligneRendueAvant(prisma, ANCIENNE)).toBe(true);
+  });
+
   it('#20900 — l’adhésion à la communauté lève après l’écriture : la ligne se referme, rien ne s’annonce', async () => {
     const { statut, prisma } = await inviter({ lignes: [membre(ACTOR, 'moderator')], admissionLeve: true });
     expect(statut).toBe(500);
@@ -317,16 +358,22 @@ async function rejoindreParLien(monde: Monde, identite: 'registered' | 'guest') 
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
     user: {
-      findUnique: jest.fn<any>().mockResolvedValue({ displayName: 'Bob', username: 'bob' }),
+      findUnique: jest.fn<any>(async () => {
+        if (monde.profilLeve) throw new Error('user.findUnique down');
+        return { displayName: 'Bob', username: 'bob' };
+      }),
       findMany: jest.fn<any>(async (a: any) => (a?.where?.id?.in ?? []).map((id: string) => ({ id }))),
       findFirst: jest.fn<any>().mockResolvedValue(null),
     },
     participant: {
-      findFirst: jest.fn<any>().mockResolvedValue(null),
+      findFirst: jest.fn<any>(async (a: any) => (a?.select?.bannedAt ? relectureRejointe(monde)() : null)),
       findUnique: jest.fn<any>().mockResolvedValue(null),
-      findMany: jest.fn<any>().mockResolvedValue([]),
-      create: jest.fn<any>(async ({ data }: any) => ({ id: 'participant-1', avatar: null, ...data })),
-      update: jest.fn<any>(async ({ data }: any) => ({ id: 'participant-1', avatar: null, ...data })),
+      findMany: jest.fn<any>().mockResolvedValue(monde.ancienneLigne ? [ligneAncienne(monde.ancienneLigne)] : []),
+      create: jest.fn<any>(async ({ data }: any) => {
+        if (monde.creationLeve) throw new Error('participant.create down');
+        return { id: 'participant-1', avatar: null, ...data };
+      }),
+      update: jest.fn<any>(async (a: any) => ({ avatar: null, ...(await rejointe(monde)(a)) })),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
     anonymousSession: { create: jest.fn<any>(async ({ data }: any) => ({ id: 'session-1', ...data })) },
@@ -395,6 +442,46 @@ describe('#16695 — jonction par lien', () => {
     expect(ligneRefermee(prisma, 'participant-1')).toBe(true);
     expect(usageRendu(prisma)).toBe(true);
     expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('#20933 — une réintégration démentie rend la ligne à son état d’avant ET l’usage du lien', async () => {
+    const { res, prisma } = await rejoindreParLien({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB], ancienneLigne: ANCIENNE }, 'registered');
+    expect(res.statusCode).toBe(403);
+    expect(ligneRendueAvant(prisma, ANCIENNE)).toBe(true);
+    expect(usageRendu(prisma)).toBe(true);
+  });
+
+  it('#20933 — un bannissement tombé pendant la jonction refuse ET rend l’usage du lien', async () => {
+    const { res, prisma } = await rejoindreParLien({ lignes: [membre(ACTOR), membre(BOB)], ancienneLigne: ANCIENNE, rejointeEchoue: 'banned' }, 'registered');
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toBe('BANNED');
+    expect(usageRendu(prisma)).toBe(true);
+  });
+
+  it('#20933 — une ligne disparue pendant la jonction refuse ET rend l’usage du lien', async () => {
+    const { res, prisma } = await rejoindreParLien({ lignes: [membre(ACTOR), membre(BOB)], ancienneLigne: ANCIENNE, rejointeEchoue: 'vanished' }, 'registered');
+    expect(res.statusCode).toBe(409);
+    expect(usageRendu(prisma)).toBe(true);
+  });
+
+  it('#20933 — une création de ligne qui lève rend l’usage du lien', async () => {
+    const { res, prisma } = await rejoindreParLien({ lignes: [membre(ACTOR), membre(BOB)], creationLeve: true }, 'registered');
+    expect(res.statusCode).toBe(500);
+    expect(usageRendu(prisma)).toBe(true);
+  });
+
+  it('#20933 — une lecture du profil qui lève rend l’usage du lien', async () => {
+    const { res, prisma } = await rejoindreParLien({ lignes: [membre(ACTOR), membre(BOB)], profilLeve: true }, 'registered');
+    expect(res.statusCode).toBe(500);
+    expect(prisma.participant.create).not.toHaveBeenCalled();
+    expect(usageRendu(prisma)).toBe(true);
+  });
+
+  it('#20933 — une réintégration admise ne rend aucun usage', async () => {
+    const { res, prisma } = await rejoindreParLien({ lignes: [membre(ACTOR), membre(BOB)], ancienneLigne: ANCIENNE }, 'registered');
+    expect(res.statusCode).toBe(200);
+    expect(usageRendu(prisma)).toBe(false);
+    expect(prisma.participant.updateMany.mock.calls.some(([a]: any) => a.where.id === ANCIENNE.id)).toBe(false);
   });
 
   it('une jonction admise ne rend aucun usage', async () => {

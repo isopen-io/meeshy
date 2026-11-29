@@ -376,6 +376,8 @@ export function registerInviteRoute(
       // #20900 — une adhésion qui lève referme la ligne aussi, et le débit se rend.
       const confirmed = await givenBackOnFailure(spend, admitAndConfirmSalonEntry(fastify.prisma, {
         community, admission: communityAdmission, userId, participantId: newMember.id, conversationId, now: new Date(),
+        // #20933 — une réintégration démentie rend la ligne à son état d'avant.
+        withdrawTo: entry.departure,
       }, (guard) => applyCommunityAdmission(fastify.prisma, guard.communityId, communityAdmission, communityMemberAnnouncerFrom(fastify))));
       if (!confirmed) return sendForbidden(reply, 'This user is no longer a member of the community', { code: 'COMMUNITY_MEMBERS_ONLY' });
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: invitedMemberFields.language, readerUserId: userId });

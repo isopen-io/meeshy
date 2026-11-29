@@ -641,6 +641,7 @@ model User {
   @@index([deviceLocale])   // Prisme Linguistique: 4th-priority locale resolution
   @@index([lastActiveAt]) // Optimisation: utilisateurs actifs récemment 
   @@index([isActive, lastActiveAt]) // Optimisation: utilisateurs actifs triés
+  @@index([role, id], map: "User_role_id_idx") // Lectures de l'équipe (`teamPeers.ts`) : rôle filtré, page par _id (#20923)
   // `phoneNumber` était la SEULE colonne d'identifiant de contact sans index —
   // `username` et `email` sont `@unique`, donc indexées de fait. La recherche
   // « qui est derrière ce numéro » balayait donc la collection entière, et le

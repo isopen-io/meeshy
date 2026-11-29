@@ -24,6 +24,8 @@ type Row = {
   isActive?: boolean | null;
   bannedAt?: Date | null;
   joinedAt?: Date | null;
+  leftAt?: Date | null;
+  deletedForMe?: Date | null;
 };
 
 function readerOf(rows: Row[]): ConversationEntryReader & { calls: unknown[] } {
@@ -95,7 +97,7 @@ describe('resolveConversationEntry', () => {
       conversation: OPEN_CONVERSATION,
     });
 
-    expect(decision).toEqual({ outcome: 'rejoin', participantId: 'p-left' });
+    expect(decision).toMatchObject({ outcome: 'rejoin', participantId: 'p-left' });
   });
 
   it('rend `banned` — un bannissement laisse `isActive: false`, donc il se lit sur `bannedAt` et non sur l\'activité', async () => {
@@ -142,7 +144,7 @@ describe('resolveConversationEntry', () => {
       conversation: OPEN_CONVERSATION,
     });
 
-    expect(decision).toEqual({ outcome: 'rejoin', participantId: 'p-recent' });
+    expect(decision).toMatchObject({ outcome: 'rejoin', participantId: 'p-recent' });
   });
 
   it('tolère un `joinedAt` absent sans perdre la ligne datée', async () => {
@@ -156,7 +158,7 @@ describe('resolveConversationEntry', () => {
       conversation: OPEN_CONVERSATION,
     });
 
-    expect(decision).toEqual({ outcome: 'rejoin', participantId: 'p-dated' });
+    expect(decision).toMatchObject({ outcome: 'rejoin', participantId: 'p-dated' });
   });
 
   it('retient la première ligne quand aucune n\'est datée', async () => {
@@ -170,7 +172,7 @@ describe('resolveConversationEntry', () => {
       conversation: OPEN_CONVERSATION,
     });
 
-    expect(decision).toEqual({ outcome: 'rejoin', participantId: 'p-first' });
+    expect(decision).toMatchObject({ outcome: 'rejoin', participantId: 'p-first' });
   });
 
   it('interroge la paire SANS filtrer sur `isActive` — c\'est l\'état lu qui décide, pas le `where`', async () => {
@@ -180,8 +182,43 @@ describe('resolveConversationEntry', () => {
     expect(reader.calls).toHaveLength(1);
     expect(reader.calls[0]).toEqual({
       where: { conversationId: CONV_ID, userId: USER_ID },
-      select: { id: true, isActive: true, bannedAt: true, joinedAt: true },
+      select: { id: true, isActive: true, bannedAt: true, joinedAt: true, leftAt: true, deletedForMe: true },
     });
+  });
+
+  it('#20933 — rend l\'état de départ de la ligne à réintégrer, pour qu\'un démenti la rende telle qu\'elle était', async () => {
+    const leftAt = new Date('2026-04-01');
+    const deletedForMe = new Date('2026-04-02');
+    const decision = await resolveConversationEntry({
+      prisma: readerOf([
+        { ...departedRow('p-old', new Date('2025-05-01')), leftAt: new Date('2025-06-01'), deletedForMe: null },
+        { ...departedRow('p-recent', new Date('2026-03-01')), leftAt, deletedForMe },
+      ]),
+      conversationId: CONV_ID,
+      userId: USER_ID,
+      conversation: OPEN_CONVERSATION,
+    });
+
+    expect(decision).toEqual({ outcome: 'rejoin', participantId: 'p-recent', departure: { leftAt, deletedForMe } });
+  });
+
+  it('#20933 — une ligne héritée sans colonnes de départ rend un départ nul, jamais `undefined`', async () => {
+    const decision = await resolveConversationEntry({
+      prisma: readerOf([{ id: 'p-legacy', isActive: false, bannedAt: null }]),
+      conversationId: CONV_ID,
+      userId: USER_ID,
+      conversation: OPEN_CONVERSATION,
+    });
+
+    expect(decision.departure).toEqual({ leftAt: null, deletedForMe: null });
+  });
+
+  it('#20933 — aucun état de départ sur `create`, `already-member` ni `banned`', async () => {
+    const outcomes = await Promise.all([[], [activeRow('p-a')], [bannedRow('p-b')]].map((rows) => resolveConversationEntry({
+      prisma: readerOf(rows), conversationId: CONV_ID, userId: USER_ID, conversation: OPEN_CONVERSATION,
+    })));
+
+    expect(outcomes.map((d) => d.departure)).toEqual([undefined, undefined, undefined]);
   });
 
   it('laisse remonter l\'échec de lecture — une base illisible ne doit pas produire un `create` qui doublerait la ligne', async () => {
