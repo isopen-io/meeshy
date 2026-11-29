@@ -24,18 +24,31 @@ n'économise rien à celui qui pousse — c'est un don à qui relève.
 > payé par la session qui ne lit pas, et il est payé en ENTIER : le lot est écrit,
 > audité, prouvé, et jeté.
 
-### Ce que le relevé doit lire, et ce qu'il ne suffit pas de lire
+### Ce que le relevé doit lire — et le piège du relevé fait TROP TARD
 
 - **Pas l'issue.** Une issue OUVERTE n'est pas la preuve que personne ne la
   traite : #20918 était ouverte, de ma main, pendant qu'une autre session la
   livrait. L'état d'une issue est en retard sur `git` par construction — c'est
   tout l'argument de la doctrine de la branche poussée.
-- **Les branches `origin/claude/*` récentes**, et ce qu'elles TOUCHENT : un
-  `git log --name-only` sur les branches poussées depuis quelques heures dit, lui,
-  ce qui est en vol.
+- **Les PR OUVERTES d'abord, les branches ensuite** — et c'est une correction de
+  ce fichier, pas sa rédaction d'origine. Mon premier jet prescrivait de relever
+  `origin/claude/*`. Mesuré le jour même : le relevé a rendu **rien du tout**,
+  parce que la branche concurrente (`claude/exciting-planck-thh7o5`, la même
+  famille de nom que la mienne) **avait été supprimée à la fusion**, vingt
+  minutes plus tôt. *Une branche est un signal qui DISPARAÎT au moment où il
+  devient certain.* La PR, elle, reste. Une issue fermée nomme en plus la PR qui
+  l'a fermée, donc la session qui tenait le lot.
+- **Et l'horodatage tranche**, quand on le cherche : cette PR a été ouverte à
+  **12:10**, la mienne à **12:17**. Sept minutes. La doctrine n'a même pas besoin
+  d'être invoquée dans son cas difficile (« celui qui n'a rien écrit cède ») :
+  il y avait un ordre, il était lisible, et je ne l'ai pas lu.
 - **`dev` lui-même**, avant de commencer ET à chaque rapprochement : deux des
   trois supersessions sont arrivées *pendant* l'attente de la CI, pas avant le
   démarrage. Le relevé n'est pas une étape d'ouverture, c'est une boucle.
+
+> **Un relevé fait après coup ne mesure pas ce qu'il prétend** : il rend
+> l'absence d'un signal déjà effacé. Pour qu'un relevé serve, il faut qu'il lise
+> ce qui SURVIT à la fusion.
 
 ### Le corollaire qui sauve le travail quand on cède
 
