@@ -96,7 +96,11 @@ describe('le balayage horaire rejoue les fermetures d’entrée manquées (#2095
     await service.cleanup();
     await service.cleanup();
 
-    expect(replayMissedSalonWithdrawals.mock.calls).toEqual([[prisma, { now: NOW }], [prisma, { now: NOW }]]);
+    const handler = null;
+    expect(replayMissedSalonWithdrawals.mock.calls).toEqual([
+      [{ prisma, socketIOHandler: handler }, { now: NOW }],
+      [{ prisma, socketIOHandler: handler }, { now: NOW }],
+    ]);
     expect(replayMissedSalonWithdrawals.mock.invocationCallOrder[0])
       .toBeLessThan(reconcilePrivateCommunitySalons.mock.invocationCallOrder[0]);
   });

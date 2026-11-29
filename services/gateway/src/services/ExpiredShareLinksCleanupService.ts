@@ -198,7 +198,7 @@ export class ExpiredShareLinksCleanupService {
       await closeLinksOfOrphanedSalons(this.prisma, this.now());
       // #20950 — les fermetures d'entrée de salon que la passerelle sait avoir
       // ratées (adhésion ET fermeture en panne), rejouées avant le rattrapage.
-      await replayMissedSalonWithdrawals(this.prisma, { now: this.now() });
+      await replayMissedSalonWithdrawals({ prisma: this.prisma, socketIOHandler: this.resolveSalonExitHandler() }, { now: this.now() });
       await this.reconcileCommunitySalons();
       await this.resumePendingRevocations();
       await this.revokeGuestsOfMissingLinks();

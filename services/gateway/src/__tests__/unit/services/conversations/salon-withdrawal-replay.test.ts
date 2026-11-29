@@ -17,6 +17,11 @@ jest.mock('../../../../utils/participant-lookup-cache', () => ({
   invalidateParticipantLookup: (...args: unknown[]) => invalidateParticipantLookup(...args),
 }));
 
+const endConversationMembership = jest.fn(async (_params: unknown) => undefined);
+jest.mock('../../../../socketio/endConversationMembership', () => ({
+  endConversationMembership: (params: unknown) => endConversationMembership(params),
+}));
+
 jest.mock('../../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
 }));
@@ -59,6 +64,8 @@ function database(options: { member?: boolean } = {}) {
   const state = {
     row: { id: PARTICIPANT, isActive: true, type: 'user', role: 'member', language: 'fr', shareLinkId: null } as Row,
     member: options.member ?? false,
+    salonCommunityId: COMMUNITY as string | null,
+    community: { createdBy: CREATOR, isPrivate: true, isActive: true } as { createdBy: string; isPrivate: boolean; isActive: boolean } | null,
     writesFail: false,
     readsFail: false,
   };
@@ -68,11 +75,20 @@ function database(options: { member?: boolean } = {}) {
     state.row = { ...state.row, ...data };
     return { count: 1 };
   });
-  const findFirst = jest.fn(async () => {
+  const guardRead = () => {
     if (state.readsFail) throw new Error('mongo down');
+  };
+  const findFirst = jest.fn(async () => {
+    guardRead();
     return state.member ? { id: 'm1' } : null;
   });
-  return { state, prisma: { participant: { updateMany }, communityMember: { findFirst } } as never, updateMany, findFirst };
+  const prisma = {
+    participant: { updateMany },
+    communityMember: { findFirst },
+    conversation: { findFirst: jest.fn(async () => { guardRead(); return { communityId: state.salonCommunityId }; }) },
+    community: { findFirst: jest.fn(async () => { guardRead(); return state.community ? { ...state.community, members: [] } : null; }) },
+  };
+  return { state, prisma: prisma as never, deps: { prisma: prisma as never }, updateMany, findFirst };
 }
 
 const entry = (overrides: Record<string, unknown> = {}) => ({
@@ -95,6 +111,7 @@ describe('#20950 — la fermeture manquée d’une entrée démentie se rejoue',
 
   beforeEach(() => {
     invalidateParticipantLookup.mockClear();
+    endConversationMembership.mockClear();
     backlog = createSalonWithdrawalBacklog(() => null);
     previous = useSalonWithdrawalBacklog(backlog);
   });
@@ -110,12 +127,12 @@ describe('#20950 — la fermeture manquée d’une entrée démentie se rejoue',
     expect(db.state.row.isActive).toBe(true);
 
     db.state.writesFail = false;
-    const replayed = await replayMissedSalonWithdrawals(db.prisma, { now: LATER });
+    const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
 
     expect(db.state.row.isActive).toBe(false);
     expect(db.state.row.leftAt).toEqual(NOW);
     expect(replayed).toEqual({ closed: 1, kept: 0, dropped: 0 });
-    expect(await backlog.pending(10)).toEqual([]);
+    expect(await backlog.pending(10, LATER)).toEqual([]);
     expect(invalidateParticipantLookup).toHaveBeenLastCalledWith(PARTICIPANT, SALON);
   });
 
@@ -126,7 +143,7 @@ describe('#20950 — la fermeture manquée d’une entrée démentie se rejoue',
     await expect(confirmSalonEntry(db.prisma, entry())).resolves.toBe(false);
 
     db.state.writesFail = false;
-    await replayMissedSalonWithdrawals(db.prisma, { now: LATER });
+    await replayMissedSalonWithdrawals(db.deps, { now: LATER });
     expect(db.state.row.isActive).toBe(false);
   });
 
@@ -138,7 +155,7 @@ describe('#20950 — la fermeture manquée d’une entrée démentie se rejoue',
     await expect(writeSalonAdmission(db.prisma, entry({ withdrawTo }), failingAdmission)).rejects.toThrow();
 
     db.state.writesFail = false;
-    await replayMissedSalonWithdrawals(db.prisma, { now: LATER });
+    await replayMissedSalonWithdrawals(db.deps, { now: LATER });
 
     expect(db.state.row).toMatchObject({ isActive: false, role: 'admin' });
     expect(db.state.row.leftAt).toEqual(TRASHED);
@@ -153,11 +170,11 @@ describe('#20950 — la fermeture manquée d’une entrée démentie se rejoue',
 
     db.state.writesFail = false;
     db.state.member = true;
-    const replayed = await replayMissedSalonWithdrawals(db.prisma, { now: LATER });
+    const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
 
     expect(db.state.row.isActive).toBe(true);
     expect(replayed).toEqual({ closed: 0, kept: 0, dropped: 1 });
-    expect(await backlog.pending(10)).toEqual([]);
+    expect(await backlog.pending(10, LATER)).toEqual([]);
   });
 
   it('une relecture de l’appartenance qui lève garde l’entrée sans rien écrire', async () => {
@@ -167,12 +184,12 @@ describe('#20950 — la fermeture manquée d’une entrée démentie se rejoue',
 
     db.state.writesFail = false;
     db.state.readsFail = true;
-    const replayed = await replayMissedSalonWithdrawals(db.prisma, { now: LATER });
+    const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
 
     expect(db.updateMany).toHaveBeenCalledTimes(1);
     expect(db.state.row.isActive).toBe(true);
     expect(replayed).toEqual({ closed: 0, kept: 1, dropped: 0 });
-    expect(await backlog.pending(10)).toHaveLength(1);
+    expect(await backlog.pending(10, LATER)).toHaveLength(1);
   });
 
   it('une fermeture qui lève encore garde l’entrée pour le passage d’après', async () => {
@@ -180,11 +197,11 @@ describe('#20950 — la fermeture manquée d’une entrée démentie se rejoue',
     db.state.writesFail = true;
     await expect(writeSalonAdmission(db.prisma, entry(), failingAdmission)).rejects.toThrow();
 
-    const replayed = await replayMissedSalonWithdrawals(db.prisma, { now: LATER });
+    const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
     expect(replayed).toEqual({ closed: 0, kept: 1, dropped: 0 });
 
     db.state.writesFail = false;
-    await replayMissedSalonWithdrawals(db.prisma, { now: LATER });
+    await replayMissedSalonWithdrawals(db.deps, { now: LATER });
     expect(db.state.row.isActive).toBe(false);
   });
 
@@ -194,39 +211,116 @@ describe('#20950 — la fermeture manquée d’une entrée démentie se rejoue',
     await expect(writeSalonAdmission(db.prisma, entry(), failingAdmission)).rejects.toThrow();
 
     expect(db.state.row.isActive).toBe(false);
-    expect(await backlog.pending(10)).toEqual([]);
+    expect(await backlog.pending(10, LATER)).toEqual([]);
   });
 
-  it('une ligne déjà refermée par une sortie est soldée sans être rallumée', async () => {
+  it('une ligne déjà refermée par une sortie est soldée sans être rallumée ni réécrite (I3)', async () => {
+    const db = database();
+    db.state.writesFail = true;
+    await expect(writeSalonAdmission(db.prisma, entry({ withdrawTo: { leftAt: TRASHED, role: 'admin' } }), failingAdmission)).rejects.toThrow();
+
+    db.state.writesFail = false;
+    db.state.row = { ...db.state.row, isActive: false, leftAt: LATER, role: 'moderator' };
+    const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
+
+    expect(db.state.row).toMatchObject({ isActive: false, leftAt: LATER, role: 'moderator' });
+    expect(replayed).toEqual({ closed: 0, kept: 0, dropped: 1 });
+    expect(endConversationMembership).not.toHaveBeenCalled();
+    expect(await backlog.pending(10, LATER)).toEqual([]);
+  });
+
+  it('la fermeture rejouée met fin à l’appartenance vivante (room, position, appel)', async () => {
     const db = database();
     db.state.writesFail = true;
     await expect(writeSalonAdmission(db.prisma, entry(), failingAdmission)).rejects.toThrow();
 
     db.state.writesFail = false;
-    db.state.row = { ...db.state.row, isActive: false, leftAt: LATER };
-    await replayMissedSalonWithdrawals(db.prisma, { now: LATER });
+    const manager = { getIO: () => null };
+    await replayMissedSalonWithdrawals({ prisma: db.prisma, socketIOHandler: { getManager: () => manager as never } }, { now: LATER });
 
-    expect(db.state.row).toMatchObject({ isActive: false, leftAt: LATER });
-    expect(await backlog.pending(10)).toEqual([]);
+    expect(endConversationMembership).toHaveBeenCalledWith({ io: null, manager, conversationId: SALON, userId: ENTRANT });
   });
 
-  it('le registre ne garde ni nom, ni e-mail, ni présence : seulement les identifiants et l’état d’avant', async () => {
+  it.each([
+    ['la communauté est devenue publique', (db: ReturnType<typeof database>) => { db.state.community = { createdBy: CREATOR, isPrivate: false, isActive: true }; }],
+    ['le salon a quitté la communauté', (db: ReturnType<typeof database>) => { db.state.salonCommunityId = null; }],
+    ['le salon a rejoint une autre communauté', (db: ReturnType<typeof database>) => { db.state.salonCommunityId = '507f1f77bcf86cd799439055'; }],
+    ['l’entrant est devenu créateur', (db: ReturnType<typeof database>) => { db.state.community = { createdBy: ENTRANT, isPrivate: true, isActive: true }; }],
+    ['la communauté n’existe plus', (db: ReturnType<typeof database>) => { db.state.community = null; }],
+  ])('la garde relue ne s’applique plus — %s : la ligne reste, l’entrée est soldée (B1)', async (_case, change) => {
+    const db = database();
+    db.state.writesFail = true;
+    await expect(writeSalonAdmission(db.prisma, entry(), failingAdmission)).rejects.toThrow();
+
+    db.state.writesFail = false;
+    change(db);
+    const replayed = await replayMissedSalonWithdrawals(db.deps, { now: LATER });
+
+    expect(db.state.row.isActive).toBe(true);
+    expect(replayed).toEqual({ closed: 0, kept: 0, dropped: 1 });
+    expect(await backlog.pending(10, LATER)).toEqual([]);
+  });
+
+  it('un AUTRE passage actif (empreinte différente) se ferme à la date du rejeu, sans l’état d’avant de T0 (B1)', async () => {
+    const db = database();
+    db.state.writesFail = true;
+    const wrote = { type: 'user', role: 'member', language: 'fr', shareLinkId: null };
+    await expect(writeSalonAdmission(db.prisma, entry({ wrote, withdrawTo: { leftAt: TRASHED, deletedForMe: TRASHED, role: 'admin' } }), failingAdmission)).rejects.toThrow();
+
+    db.state.writesFail = false;
+    db.state.row = { ...db.state.row, role: 'moderator', shareLinkId: 'link-b' };
+    await replayMissedSalonWithdrawals(db.deps, { now: LATER });
+
+    expect(db.state.row).toMatchObject({ isActive: false, leftAt: LATER, role: 'moderator', shareLinkId: 'link-b' });
+    expect(db.state.row.deletedForMe).toBeUndefined();
+  });
+
+  it('une passe tenue par une autre instance ne rejoue rien', async () => {
+    const db = database();
+    db.state.writesFail = true;
+    await expect(writeSalonAdmission(db.prisma, entry(), failingAdmission)).rejects.toThrow();
+    db.state.writesFail = false;
+
+    const busy = { ...backlog, claimPass: async () => false };
+    await replayMissedSalonWithdrawals(db.deps, { now: LATER, backlog: busy });
+
+    expect(db.state.row.isActive).toBe(true);
+    expect(await backlog.pending(10, LATER)).toHaveLength(1);
+  });
+
+  it('une entrée de plus de sept jours n’est plus rejouée, et sort du registre', async () => {
+    const db = database();
+    db.state.writesFail = true;
+    await expect(writeSalonAdmission(db.prisma, entry(), failingAdmission)).rejects.toThrow();
+    db.state.writesFail = false;
+
+    const weekLater = new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1000);
+    await replayMissedSalonWithdrawals(db.deps, { now: weekLater });
+
+    expect(db.state.row.isActive).toBe(true);
+    expect(await backlog.pending(10, weekLater)).toEqual([]);
+    expect(await backlog.pending(10, NOW)).toEqual([]);
+  });
+
+  it('le registre ne garde ni nom, ni avatar, ni tiers, ni présence : seulement les identifiants et l’état d’avant (I1)', async () => {
     const db = database();
     db.state.writesFail = true;
     await expect(writeSalonAdmission(db.prisma, entry({
       wrote: { type: 'user', role: 'member', language: 'fr', shareLinkId: null, displayName: 'Alice', isOnline: true },
+      withdrawTo: { leftAt: TRASHED, displayName: 'Alice Martin', avatar: 'https://static.meeshy.me/u/alice.jpg', messageRequestFromId: 'other', role: 'admin' },
     }), failingAdmission)).rejects.toThrow();
 
-    const [missed] = await backlog.pending(10);
-    expect(Object.keys(missed).sort()).toEqual(['communityId', 'conversationId', 'createdBy', 'now', 'participantId', 'userId', 'wrote']);
+    const [missed] = await backlog.pending(10, LATER);
+    expect(missed.raw).not.toMatch(/Alice|alice\.jpg|other|isOnline/);
     expect(missed.wrote).toEqual({ type: 'user', role: 'member', language: 'fr', shareLinkId: null });
+    expect(missed.withdrawTo).toEqual({ leftAt: TRASHED, role: 'admin' });
   });
 });
 
 describe('#20950 — le registre vit dans Redis, la mémoire quand Redis manque', () => {
   function fakeRedis() {
     const hash = new Map<string, string>();
-    const state = { fails: false };
+    const state = { fails: false, locked: false };
     const guard = () => {
       if (state.fails) throw new Error('redis down');
     };
@@ -235,7 +329,10 @@ describe('#20950 — le registre vit dans Redis, la mémoire quand Redis manque'
       hash,
       redis: {
         hset: jest.fn(async (_key: string, field: string, value: string) => { guard(); hash.set(field, value); return 1; }),
+        hget: jest.fn(async (_key: string, field: string) => { guard(); return hash.get(field) ?? null; }),
         hgetall: jest.fn(async () => { guard(); return Object.fromEntries(hash); }),
+        expire: jest.fn(async () => 1),
+        set: jest.fn(async () => (state.locked ? null : ((state.locked = true), 'OK'))),
         hdel: jest.fn(async (_key: string, field: string) => { guard(); return hash.delete(field) ? 1 : 0; }),
       },
     };
@@ -252,7 +349,28 @@ describe('#20950 — le registre vit dans Redis, la mémoire quand Redis manque'
     await backlog.record(missed(PARTICIPANT));
 
     expect(fake.redis.hset).toHaveBeenCalledWith(SALON_WITHDRAWAL_BACKLOG_KEY, PARTICIPANT, expect.any(String));
-    expect(await backlog.pending(10)).toEqual([missed(PARTICIPANT)]);
+    expect(fake.redis.expire).toHaveBeenCalledWith(SALON_WITHDRAWAL_BACKLOG_KEY, 7 * 24 * 60 * 60);
+    expect((await backlog.pending(10, LATER)).map(({ raw: _raw, ...rest }) => rest)).toEqual([missed(PARTICIPANT)]);
+  });
+
+  it('une réinscription entre la lecture et le solde n’est pas effacée (I4)', async () => {
+    const fake = fakeRedis();
+    const backlog = createSalonWithdrawalBacklog(() => fake.redis as never);
+    await backlog.record(missed(PARTICIPANT));
+    const [read] = await backlog.pending(10, LATER);
+
+    await backlog.record({ ...missed(PARTICIPANT), now: LATER });
+    await backlog.settle(read);
+
+    expect((await backlog.pending(10, LATER)).map((m) => m.now)).toEqual([LATER]);
+  });
+
+  it('une passe à la fois : le verrou Redis refuse la seconde', async () => {
+    const fake = fakeRedis();
+    const backlog = createSalonWithdrawalBacklog(() => fake.redis as never);
+
+    expect(await backlog.claimPass(300)).toBe(true);
+    expect(await backlog.claimPass(300)).toBe(false);
   });
 
   it('Redis qui refuse : l’entrée tient en mémoire, puis se relit une fois Redis revenu', async () => {
@@ -264,10 +382,10 @@ describe('#20950 — le registre vit dans Redis, la mémoire quand Redis manque'
     fake.state.fails = false;
     await backlog.record(missed('p2'));
 
-    expect((await backlog.pending(10)).map((m) => m.participantId).sort()).toEqual(['p1', 'p2']);
-    await backlog.settle('p1');
-    await backlog.settle('p2');
-    expect(await backlog.pending(10)).toEqual([]);
+    const both = await backlog.pending(10, LATER);
+    expect(both.map((m) => m.participantId).sort()).toEqual(['p1', 'p2']);
+    await Promise.all(both.map((m) => backlog.settle(m)));
+    expect(await backlog.pending(10, LATER)).toEqual([]);
   });
 
   it('une entrée illisible est ignorée, jamais rejouée', async () => {
@@ -276,6 +394,6 @@ describe('#20950 — le registre vit dans Redis, la mémoire quand Redis manque'
     fake.hash.set('partial', JSON.stringify({ participantId: 'x' }));
     const backlog = createSalonWithdrawalBacklog(() => fake.redis as never);
 
-    expect(await backlog.pending(10)).toEqual([]);
+    expect(await backlog.pending(10, LATER)).toEqual([]);
   });
 });

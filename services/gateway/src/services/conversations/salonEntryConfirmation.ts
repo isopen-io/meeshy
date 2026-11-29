@@ -52,7 +52,7 @@ export type SalonEntryArrival = Readonly<Record<string, unknown>>;
  */
 const ARRIVAL_FINGERPRINT = ['type', 'role', 'language', 'shareLinkId'] as const;
 
-function arrivalFingerprint(wrote: SalonEntryArrival | undefined): Record<string, unknown> {
+export function arrivalFingerprint(wrote: SalonEntryArrival | undefined): Record<string, unknown> {
   if (!wrote) return {};
   return Object.fromEntries(ARRIVAL_FINGERPRINT.filter((key) => key in wrote).map((key) => [key, wrote[key]]));
 }
@@ -200,15 +200,17 @@ async function recordMissedWithdrawal(entry: SalonEntryToConfirm): Promise<void>
   }
 }
 
-/** Ce qu'une fermeture relit de l'entrée démentie — de quoi la refaire au balayage. */
-export type SalonEntryClosure = Pick<SalonEntryToConfirm, 'participantId' | 'now' | 'withdrawTo' | 'wrote'>;
+/** Ce qu'une fermeture relit de l'entrée démentie. */
+type SalonEntryClosure = Pick<SalonEntryToConfirm, 'participantId' | 'now' | 'withdrawTo' | 'wrote'>;
 
 /**
- * La fermeture d'une entrée démentie, qui REJETTE sur une panne. Idempotente :
- * elle ne rallume rien, ne vise que la ligne encore active, et sur une ligne
- * déjà refermée ne repose que l'état d'avant de CE passage (`restoreBefore`).
+ * La fermeture d'une entrée démentie, qui REJETTE sur une panne. Elle ne
+ * rallume rien, ne vise que la ligne encore active, et sur une ligne déjà
+ * refermée ne repose que l'état d'avant de CE passage (`restoreBefore`). Le
+ * rejeu du balayage (#20950) ne passe PAS par ici : une heure plus tard,
+ * l'empreinte ne suffit plus à distinguer deux passages (`salonWithdrawalReplay.ts`).
  */
-export async function closeSalonEntry(prisma: Pick<PrismaClient, 'participant'>, entry: SalonEntryClosure): Promise<void> {
+async function closeSalonEntry(prisma: Pick<PrismaClient, 'participant'>, entry: SalonEntryClosure): Promise<void> {
   const closed = await prisma.participant.updateMany({
     where: { id: entry.participantId, isActive: true },
     data: { ...(entry.withdrawTo ?? { leftAt: entry.now }), isActive: false },
