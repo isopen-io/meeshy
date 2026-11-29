@@ -728,15 +728,15 @@ const IN_MEMORY_HIDING_SURFACES: Record<string, readonly string[]> = {
    * #7199 — `exclusiveFloorMsFor(` a suivi le calcul dans `unreadCountsCore.ts`
    * (déclaré juste en dessous). Ce qui reste ici est ce que ce fichier fait
    * encore lui-même : CHARGER le masquage de chaque lecteur, et le REMETTRE au
-   * calcul partagé. `unreadFloorFor(` tombe avec cette remise — le retirer, ou
-   * l'appeler sans son troisième argument, c'est compter un badge qui ignore
-   * l'historique effacé.
+   * calcul partagé — `unreadFloorFor(` tombe avec elle. #20873 : `proven…(`, pas
+   * `load…(` — seule porte qui DIT qu'une lecture n'a pas conclu (3e axe dessous).
    */
   'MessageReadStatusService.ts': [
-    'loadPersonalHistoryHidingByUser(',
-    'loadPersonalHistoryHidingByConversation(',
+    'provenPersonalHistoryHidingByUser(',
+    'provenPersonalHistoryHidingByConversation(',
     'unreadFloorFor(',
   ],
+  'unreadCountOfParticipant.ts': ['provenPersonalHistoryHiding(', 'applyPersonalHistoryHiding('],
 
   /**
    * Le calcul partagé lui-même. Ses DEUX coupes personnelles sont exigées

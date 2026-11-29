@@ -43,7 +43,14 @@ function makeReadStatusService(counts: Record<string, number> = {}) {
   return {
     measureUnreadCountsForParticipants: jest
       .fn<any>()
-      .mockResolvedValue({ counts: new Map(Object.entries(counts)), complete: true }),
+      .mockResolvedValue({
+        counts: new Map(Object.entries(counts)),
+        complete: true,
+        // `unproven` fait partie de la forme, pas de la décoration (#20873) :
+        // l'émetteur lit cette moitié du verdict, et un double qui l'omet
+        // décrit un collaborateur que les fabriques ne peuvent pas produire.
+        unproven: new Set<string>(),
+      }),
   };
 }
 
@@ -60,9 +67,33 @@ function makeReadStatusService(counts: Record<string, number> = {}) {
  */
 function makeUnprovenReadStatusService(fallback: Record<string, number> = {}) {
   return {
-    measureUnreadCountsForParticipants: jest
-      .fn<any>()
-      .mockResolvedValue({ counts: new Map(Object.entries(fallback)), complete: false }),
+    // La forme RÉELLE du `catch` de l'axe : il NOMME chaque participant qu'on
+    // lui a demandé (#20873). Un `unproven` VIDE avec `complete: false` dirait
+    // « quelque chose est faux, mais rien n'est faux » — l'invariant que
+    // `MeasuredUnreadCounts` déclare, et que les fabriques tiennent.
+    measureUnreadCountsForParticipants: jest.fn<any>(async (recipients: Participant[]) => ({
+      counts: new Map(Object.entries(fallback)),
+      complete: false,
+      unproven: new Set(recipients.map((r) => r.id)),
+    })),
+  };
+}
+
+/**
+ * Le verdict PARTIEL, celui que la lecture du masquage personnel produit
+ * (#20873) : elle ne concerne que les porteurs de COMPTE, donc sa panne ne
+ * prouve rien d'eux et ne dit RIEN des invités de lien de partage.
+ */
+function makePartlyProvenReadStatusService(
+  counts: Record<string, number>,
+  unproven: readonly string[]
+) {
+  return {
+    measureUnreadCountsForParticipants: jest.fn<any>().mockResolvedValue({
+      counts: new Map(Object.entries(counts)),
+      complete: false,
+      unproven: new Set(unproven),
+    }),
   };
 }
 
@@ -623,5 +654,61 @@ describe('emitUnreadCountsToRecipients — rien n\'est prouvé ⇒ rien ne part 
       conversationId: CONV_ID,
       unreadCount: 0,
     });
+  });
+});
+
+/**
+ * #20873 — LE GRAIN DU SILENCE.
+ *
+ * Le verdict porte `unproven`, et c'est la moitié qui décide ICI. Un émetteur
+ * qui lit `complete` seul rend le grain inutile : la lecture du masquage
+ * personnel ne concerne que les porteurs de compte, donc se taire pour tout le
+ * monde retirerait sa pastille à toute la population des invités de lien de
+ * partage pour une lecture qui ne la regardait pas.
+ */
+describe('emitUnreadCountsToRecipients — le silence est PAR DESTINATAIRE (#20873)', () => {
+  const GUEST_PART_ID = ANON_PART_ID;
+
+  it('tait le destinataire non prouvé et SERT l\'autre, dans la même passe', async () => {
+    const { io, to, emit } = makeIO();
+
+    await emitUnreadCountsToRecipients({
+      io,
+      prisma: makePrisma([sender(), peer(), { id: GUEST_PART_ID, userId: null, joinedAt: null }]) as any,
+      readStatusService: makePartlyProvenReadStatusService(
+        { [PEER_PART_ID]: 4, [GUEST_PART_ID]: 2 },
+        [PEER_PART_ID]
+      ),
+      conversationId: CONV_ID,
+      senderId: SENDER_PART_ID,
+    });
+
+    // L'invité, que rien de tombé ne concernait, garde sa pastille exacte.
+    expect(to).toHaveBeenCalledWith(`user:${GUEST_PART_ID}`);
+    expect(emit).toHaveBeenCalledWith('conversation:unread-updated', {
+      conversationId: CONV_ID,
+      unreadCount: 2,
+    });
+    // Le porteur de compte, lui, n'est pas adressé du tout : ni compteur, ni
+    // ordre d'effacement de pont.
+    expect(to).not.toHaveBeenCalledWith(`user:${PEER_USER_ID}`);
+    expect(emit).not.toHaveBeenCalledWith('conversation:unread-updated', {
+      conversationId: CONV_ID,
+      unreadCount: 4,
+    });
+  });
+
+  it('ne pousse RIEN quand tous les destinataires sont non prouvés', async () => {
+    const { io, emit } = makeIO();
+
+    await emitUnreadCountsToRecipients({
+      io,
+      prisma: makePrisma([sender(), peer()]) as any,
+      readStatusService: makePartlyProvenReadStatusService({ [PEER_PART_ID]: 4 }, [PEER_PART_ID]),
+      conversationId: CONV_ID,
+      senderId: SENDER_PART_ID,
+    });
+
+    expect(emit).not.toHaveBeenCalled();
   });
 });
