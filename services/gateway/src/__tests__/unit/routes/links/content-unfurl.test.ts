@@ -17,6 +17,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
+import sharp from 'sharp';
 
 import { registerLinkUnfurlRoute } from '../../../../routes/links/unfurl';
 
@@ -324,16 +325,35 @@ describe('Une vidéo se montre par sa vignette, et se joue là où le robot le s
   });
 });
 
-describe('Sans média visuel, l’avatar de l’auteur, sinon l’image de marque', () => {
-  it('un texte seul prend l’avatar, en petite carte', async () => {
+describe('Sans média visuel, le texte se montre en carte-image ; sinon l’avatar, sinon l’image de marque (#21063)', () => {
+  it('un texte seul se déplie en grande carte de son texte, aux dimensions déclarées, dans la langue servie', async () => {
     const { html } = await deplier({ ligne: contenu({ media: [] }) });
+    expect(meta(html, 'og:image')).toBe(`${API}/api/v1/posts/${POST_ID}/og-image?lang=fr`);
+    expect(meta(html, 'og:image:type')).toBe('image/png');
+    expect(meta(html, 'og:image:width')).toBe('1200');
+    expect(meta(html, 'og:image:height')).toBe('630');
+    expect(meta(html, 'twitter:card')).toBe('summary_large_image');
+  });
+
+  it('la carte suit la langue du texte servi au robot', async () => {
+    const { html } = await deplier({ ligne: contenu({ media: [] }) }, 'en');
+    expect(meta(html, 'og:image')).toBe(`${API}/api/v1/posts/${POST_ID}/og-image?lang=en`);
+  });
+
+  it('un texte que la police du serveur ne sait pas écrire garde l’avatar, en petite carte', async () => {
+    const { html } = await deplier({ ligne: contenu({ media: [], content: '夕日がきれいです', translations: null, originalLanguage: 'ja' }) });
     expect(meta(html, 'og:image')).toBe('https://gate.meeshy.me/api/v1/attachments/file/2026%2F10%2Favatar.png');
     expect(meta(html, 'twitter:card')).toBe('summary');
     expect(meta(html, 'og:image:width')).toBeUndefined();
   });
 
-  it('sans avatar non plus, l’image de marque', async () => {
-    const { html } = await deplier({ ligne: contenu({ media: [], author: auteur({ avatar: null }) }) });
+  it('une humeur faite d’un seul émoji garde l’avatar : une carte sans lettre ne dit rien', async () => {
+    const { html } = await deplier({ ligne: contenu({ type: 'STATUS', media: [], content: null, translations: null, moodEmoji: '🎉' }) });
+    expect(meta(html, 'og:image')).toBe('https://gate.meeshy.me/api/v1/attachments/file/2026%2F10%2Favatar.png');
+  });
+
+  it('sans carte ni avatar, l’image de marque', async () => {
+    const { html } = await deplier({ ligne: contenu({ media: [], content: '夕日がきれいです', translations: null, author: auteur({ avatar: null }) }) });
     expect(meta(html, 'og:image')).toBe(IMAGE_DE_MARQUE);
   });
 
@@ -509,5 +529,91 @@ describe('Le robot ne reçoit aucune autre balise que celles d’un aperçu', ()
     expect(metas(html, 'og:image')).toHaveLength(1);
     expect(metas(html, 'og:description')).toHaveLength(1);
     expect(reponse.headers['x-robots-tag']).toBe('noindex, nofollow');
+  });
+});
+
+describe('Un diaporama annonce chacune de ses images (#21063)', () => {
+  const photo = (nom: string) => media({
+    mimeType: 'image/jpeg',
+    fileSize: 300_000,
+    fileUrl: `2026/11/66f0c0ffee0000000000aaaa/${nom}.jpg`,
+    width: 1200,
+    height: 900,
+  });
+  const adresse = (nom: string) => `${API}/api/v1/attachments/file/${encodeURIComponent(`2026/11/66f0c0ffee0000000000aaaa/${nom}.jpg`)}`;
+
+  it('une balise og:image par image, dans l’ordre, chacune avec ses dimensions', async () => {
+    const { html } = await deplier({ ligne: contenu({ media: [photo('un'), photo('deux'), photo('trois')] }) });
+    expect(metas(html, 'og:image')).toEqual([adresse('un'), adresse('deux'), adresse('trois')]);
+    expect(metas(html, 'og:image:width')).toEqual(['1200', '1200', '1200']);
+    expect(metas(html, 'twitter:image')).toEqual([adresse('un')]);
+  });
+
+  it('quatre images au plus, et la vignette d’une vidéo du diaporama en fait partie', async () => {
+    const clip = media({ mimeType: 'video/mp4', videoCodec: 'h264', fileUrl: '2026/11/66f0c0ffee0000000000aaaa/clip.mp4', thumbnailUrl: '2026/11/66f0c0ffee0000000000aaaa/clip_thumb.jpg', imageVariants: null });
+    const { html } = await deplier({ ligne: contenu({ media: [photo('un'), clip, photo('trois'), photo('quatre'), photo('cinq')] }) });
+    expect(metas(html, 'og:image')).toEqual([
+      adresse('un'),
+      `${API}/api/v1/attachments/file/${encodeURIComponent('2026/11/66f0c0ffee0000000000aaaa/clip_thumb.jpg')}`,
+      adresse('trois'),
+      adresse('quatre'),
+    ]);
+    expect(metas(html, 'og:video')).toHaveLength(0);
+  });
+
+  it('un son ne s’annonce jamais en image', async () => {
+    const vocal = media({ mimeType: 'audio/mp4', fileUrl: '2026/11/66f0c0ffee0000000000aaaa/voix.m4a', thumbnailUrl: null, imageVariants: null });
+    const { html } = await deplier({ ligne: contenu({ media: [photo('un'), vocal] }) });
+    expect(metas(html, 'og:image')).toEqual([adresse('un')]);
+    expect(html).not.toContain('voix.m4a');
+  });
+});
+
+describe('GET /posts/:postId/og-image — la carte-image du texte d’un contenu (#21063)', () => {
+  const carte = (monde: Monde = {}, id: string = POST_ID, requete = '') =>
+    lire(`/posts/${encodeURIComponent(id)}/og-image${requete}`, monde);
+
+  it('un texte seul servable rend un PNG 1200×630, gardé une minute par les caches', async () => {
+    const { reponse } = await carte({ ligne: contenu({ media: [] }) }, POST_ID, '?lang=fr');
+    expect(reponse.statusCode).toBe(200);
+    expect(reponse.headers['content-type']).toBe('image/png');
+    expect(reponse.headers['cache-control']).toBe('public, max-age=60');
+    const image = await sharp(reponse.rawPayload).metadata();
+    expect([image.format, image.width, image.height]).toEqual(['png', 1200, 630]);
+  });
+
+  it('deux textes différents rendent deux images différentes : le texte est bien dessiné', async () => {
+    const un = await carte({ ligne: contenu({ media: [], content: 'Bonjour à tous.', translations: null }) });
+    const deux = await carte({ ligne: contenu({ media: [], content: 'Une tout autre phrase, bien plus longue que la première.', translations: null }) });
+    expect(un.reponse.rawPayload.equals(deux.reponse.rawPayload)).toBe(false);
+  });
+
+  it('la langue demandée choisit la traduction dessinée', async () => {
+    const fr = await carte({ ligne: contenu({ media: [] }) }, POST_ID, '?lang=fr');
+    const en = await carte({ ligne: contenu({ media: [] }) }, POST_ID, '?lang=en');
+    expect(fr.reponse.rawPayload.equals(en.reponse.rawPayload)).toBe(false);
+  });
+
+  it.each([
+    ['réservé à des amis', { ligne: contenu({ media: [], visibility: 'FRIENDS' }) }, POST_ID],
+    ['expiré', { ligne: contenu({ media: [], type: 'STORY' as const, expiresAt: new Date('2020-01-01T00:00:00Z') }) }, POST_ID],
+    ['inconnu', { ligne: null }, POST_ID],
+    ['d’identifiant malformé', {}, 'pas-un-id'],
+    ['sans texte que la police sache écrire', { ligne: contenu({ media: [], content: '夕日がきれいです', translations: null }) }, POST_ID],
+  ])('un contenu %s renvoie à l’image de marque, la même pour tous', async (_nom, monde, id) => {
+    const { reponse } = await carte(monde as Monde, id);
+    expect(reponse.statusCode).toBe(302);
+    expect(reponse.headers.location).toBe(IMAGE_DE_MARQUE);
+    expect(reponse.headers['cache-control']).toBe('public, max-age=60');
+  });
+
+  it('un identifiant malformé ne lit rien', async () => {
+    const { postFindFirst } = await carte({}, 'pas-un-id');
+    expect(postFindFirst).not.toHaveBeenCalled();
+  });
+
+  it('une lecture qui tombe renvoie à l’image de marque', async () => {
+    const { reponse } = await carte({ ligne: async () => { throw new Error('mongo'); } });
+    expect(reponse.statusCode).toBe(302);
   });
 });

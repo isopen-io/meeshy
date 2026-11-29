@@ -121,6 +121,14 @@ export const OPS_ONLY_ROUTES: readonly OpsOnlyRoute[] = [
   },
   {
     method: 'GET',
+    path: '/api/v1/posts/:postId/og-image',
+    reason:
+      "`services/gateway/src/routes/links/unfurl.ts` (#21063) — carte-image PNG du texte d'un contenu " +
+      "sans visuel, que la page d'aperçu des ROBOTS pose en `og:image` : aucun écran d'app ne " +
+      "l'appelle, l'app dessine le texte elle-même dans sa carte vivante (#19331).",
+  },
+  {
+    method: 'GET',
     path: '/api/v1/@:username',
     reason:
       "`services/gateway/src/routes/users/profile-short-address.ts` (#18862) — l'adresse courte " +

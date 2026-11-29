@@ -112,6 +112,8 @@ export type LinkUnfurl = {
    * dimensions. `null` : une image d'utilisateur, dont rien n'est annoncé.
    */
   readonly imageMeta?: UnfurlImageMeta | null;
+  /** Les images SUIVANTES d'un diaporama (#21063) : une balise `og:image` chacune, après la première. */
+  readonly moreImages?: readonly UnfurlImage[];
   /** Absent : la grande carte. `summary` : une image carrée (un avatar). */
   readonly card?: 'summary' | 'summary_large_image';
   /** Absent : `website`. Un contenu publié est un `article`, une vidéo un `video.other` (#3673). */
@@ -121,6 +123,8 @@ export type LinkUnfurl = {
 };
 
 export type UnfurlImageMeta = { readonly type: string; readonly width: number; readonly height: number };
+
+export type UnfurlImage = { readonly url: string; readonly meta: UnfurlImageMeta | null };
 
 export type UnfurlVideo = { readonly url: string; readonly type: string; readonly width: number | null; readonly height: number | null };
 
@@ -239,15 +243,23 @@ export function composeLinkUnfurl(params: {
 
 type MetaTag = readonly [attribute: 'name' | 'property', key: string, value: string];
 
-export function renderLinkUnfurlPage(unfurl: LinkUnfurl): string {
-  const imageMeta = unfurl.imageMeta === undefined ? LINK_UNFURL_IMAGE : unfurl.imageMeta;
-  const imageTags: readonly MetaTag[] = imageMeta === null
+/** Ce que la page annonce d'une image dont elle connaît la forme ; rien d'une image dont elle ne sait rien. */
+const imageMetaTags = (meta: UnfurlImageMeta | null): readonly MetaTag[] =>
+  meta === null
     ? []
     : [
-        ['property', 'og:image:type', imageMeta.type],
-        ['property', 'og:image:width', String(imageMeta.width)],
-        ['property', 'og:image:height', String(imageMeta.height)]
+        ['property', 'og:image:type', meta.type],
+        ['property', 'og:image:width', String(meta.width)],
+        ['property', 'og:image:height', String(meta.height)]
       ];
+
+export function renderLinkUnfurlPage(unfurl: LinkUnfurl): string {
+  const imageMeta = unfurl.imageMeta === undefined ? LINK_UNFURL_IMAGE : unfurl.imageMeta;
+  const imageTags = imageMetaTags(imageMeta);
+  const moreImageTags: readonly MetaTag[] = (unfurl.moreImages ?? []).flatMap((image): readonly MetaTag[] => [
+    ['property', 'og:image', image.url],
+    ...imageMetaTags(image.meta)
+  ]);
   const video = unfurl.video ?? null;
   const videoTags: readonly MetaTag[] = video === null
     ? []
@@ -271,6 +283,7 @@ export function renderLinkUnfurlPage(unfurl: LinkUnfurl): string {
     ['property', 'og:image', unfurl.imageUrl],
     ...imageTags,
     ['property', 'og:image:alt', unfurl.imageAlt],
+    ...moreImageTags,
     ...videoTags,
     ['name', 'twitter:card', unfurl.card ?? 'summary_large_image'],
     ['name', 'twitter:title', unfurl.title],

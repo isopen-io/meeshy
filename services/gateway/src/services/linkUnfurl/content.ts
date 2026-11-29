@@ -35,8 +35,10 @@ import {
   LINK_UNFURL_OPEN_QUERY,
   type LinkUnfurl,
   type UnfurlImageMeta,
+  type UnfurlImage,
   type UnfurlVideo
 } from './page';
+import { CONTENT_CARD_IMAGE, drawableCardText, type ContentCardImage } from './contentCardImage';
 
 const NAME_MAX = 60;
 const TEXT_MAX = 200;
@@ -54,6 +56,9 @@ const UNIVERSAL_IMAGE_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image
 
 /** Les codecs qu'un lecteur de robot (Facebook, Telegram, Discord) sait jouer. */
 const PLAYABLE_VIDEO_CODECS: ReadonlySet<string> = new Set(['h264', 'avc', 'avc1']);
+
+/** Les images qu'un diaporama annonce : au-delà, les robots n'en montrent plus. */
+const CAROUSEL_IMAGES_MAX = 4;
 
 const MEDIA_GLYPH: Readonly<Record<UnfurlMediaNature, string>> = { image: '📷', video: '🎬', audio: '🎤' };
 
@@ -231,21 +236,24 @@ function playableVideoOf(media: UnfurlMediaRow): UnfurlVideo | null {
 
 type ServedVisual = { readonly image: ServedImage; readonly video: UnfurlVideo | null };
 
-/** Le premier média qui se MONTRE : une image, ou la vignette d'une vidéo. Un son ne se montre pas. */
-function visualOf(media: readonly UnfurlMediaRow[]): ServedVisual | null {
-  for (const entry of media) {
-    const nature = natureOf(entry);
-    if (nature === 'image') {
-      const image = imageOf(entry);
-      if (image !== null) return { image, video: null };
-    }
-    if (nature === 'video') {
-      const poster = publicUrl(entry.thumbnailUrl);
-      if (poster !== null) return { image: { url: poster, meta: null }, video: playableVideoOf(entry) };
-    }
+/** Ce qu'un média MONTRE : une image, ou la vignette d'une vidéo. Un son ne se montre pas. */
+function visualOfMedia(entry: UnfurlMediaRow): ServedVisual | null {
+  const nature = natureOf(entry);
+  if (nature === 'image') {
+    const image = imageOf(entry);
+    return image === null ? null : { image, video: null };
   }
-  return null;
+  if (nature !== 'video') return null;
+  const poster = publicUrl(entry.thumbnailUrl);
+  return poster === null ? null : { image: { url: poster, meta: null }, video: playableVideoOf(entry) };
 }
+
+/** Les médias qui se montrent, dans l'ordre du diaporama (#21063). */
+const visualsOf = (media: readonly UnfurlMediaRow[]): readonly ServedVisual[] =>
+  media
+    .map(visualOfMedia)
+    .filter((visual): visual is ServedVisual => visual !== null)
+    .slice(0, CAROUSEL_IMAGES_MAX);
 
 /** « 🎬 Vidéo · 0:42 » : la description d'un média sans texte. */
 function mediaDescription(copy: UnfurlCopy, media: readonly UnfurlMediaRow[]): string | null {
@@ -275,19 +283,31 @@ function copyLanguage(robotLanguages: readonly string[], originalLanguage: strin
 /** Les médias propres du contenu : une variante générée (piste traduite) n'en est pas un. */
 const ownMedia = (media: readonly UnfurlMediaRow[]): readonly UnfurlMediaRow[] => media.filter((entry) => !entry.variantOf);
 
-export function composeContentUnfurl(params: {
+/** Ce que l'aperçu d'un contenu ADMIS dit de lui : la page et la carte-image en sont deux projections. */
+type AdmittedContent = {
+  readonly id: string;
+  readonly kind: UnfurlContentKind;
+  readonly name: string;
+  readonly avatar: string | null;
+  readonly lang: UnfurlLanguage;
+  readonly copy: UnfurlCopy;
+  readonly title: string;
+  readonly body: string;
+  readonly media: readonly UnfurlMediaRow[];
+};
+
+/** La loi de lecture anonyme, puis le texte et les médias servis. `null` : le générique. */
+function admittedContent(params: {
   readonly source: ContentUnfurlSource | null;
   readonly acceptLanguage: string | undefined;
-  readonly origin: string;
   readonly now: Date;
-}): LinkUnfurl {
-  const { source, acceptLanguage, origin, now } = params;
-  const generic = composeLinkUnfurl({ source: null, identifier: '', acceptLanguage, origin, now });
-  if (source === null || !isContentKind(source.type) || !isServableToAnonymous(source, now)) return generic;
+}): AdmittedContent | null {
+  const { source, acceptLanguage, now } = params;
+  if (source === null || !isContentKind(source.type) || !isServableToAnonymous(source, now)) return null;
 
   const author = source.author;
   const username = cleanUserText(author?.username, NAME_MAX);
-  if (author === null || username === null) return generic;
+  if (author === null || username === null) return null;
   const name = cleanUserText(author.displayName, NAME_MAX) ?? `@${username}`;
 
   const ownText = cleanUserText(source.content, TEXT_MAX);
@@ -300,16 +320,49 @@ export function composeContentUnfurl(params: {
   const text = servedText(readable, robotLanguages);
   const mood = source.type === 'STATUS' ? cleanUserText(source.moodEmoji, 8) : null;
   const body = [mood, text].filter((part): part is string => part !== null).join(' ');
-  const description = body.length > 0 ? body : mediaDescription(copy, media) ?? copy.contentPromise;
+  return { id: source.id, kind: source.type, name, avatar: publicUrl(author.avatar), lang, copy, title: copy.contentBy[source.type](name), body, media };
+}
 
-  const url = contentWebUrl(origin, source.type, source.id);
+/** L'adresse de la carte-image, dans la langue du texte servi : deux langues, deux images, deux entrées de cache. */
+const cardImageUrl = (postId: string, lang: UnfurlLanguage): string =>
+  publicMediaUrlFromEnv(`/api/v1/posts/${postId}/og-image?lang=${lang}`);
+
+/**
+ * La carte-image d'un contenu SANS visuel dont le texte se dessine (#21063), sinon `null` :
+ * un contenu qui montre un média, qui n'a pas de texte ou dont la police du serveur ne sait
+ * pas écrire le texte n'a pas de carte, pas plus qu'un contenu qu'un anonyme ne lit pas.
+ */
+export function composeContentCardImage(params: {
+  readonly source: ContentUnfurlSource | null;
+  readonly acceptLanguage: string | undefined;
+  readonly now: Date;
+}): ContentCardImage | null {
+  const admitted = admittedContent(params);
+  if (admitted === null || visualsOf(admitted.media).length > 0) return null;
+  const text = drawableCardText(admitted.body);
+  return text === null ? null : { title: admitted.title, text, dir: admitted.copy.dir };
+}
+
+export function composeContentUnfurl(params: {
+  readonly source: ContentUnfurlSource | null;
+  readonly acceptLanguage: string | undefined;
+  readonly origin: string;
+  readonly now: Date;
+}): LinkUnfurl {
+  const { source, acceptLanguage, origin, now } = params;
+  const generic = composeLinkUnfurl({ source: null, identifier: '', acceptLanguage, origin, now });
+  const admitted = admittedContent({ source, acceptLanguage, now });
+  if (admitted === null) return generic;
+  const { lang, copy, name, media } = admitted;
+
+  const url = contentWebUrl(origin, admitted.kind, admitted.id);
   const card: LinkUnfurl = {
     ...generic,
     lang,
     dir: copy.dir,
     locale: copy.locale,
-    title: copy.contentBy[source.type](name),
-    description,
+    title: admitted.title,
+    description: admitted.body.length > 0 ? admitted.body : mediaDescription(copy, media) ?? copy.contentPromise,
     url,
     openUrl: `${url}?${LINK_UNFURL_OPEN_QUERY}`,
     linkLabel: copy.openContent,
@@ -317,17 +370,28 @@ export function composeContentUnfurl(params: {
     ogType: 'article'
   };
 
-  const visual = visualOf(media);
-  if (visual !== null) {
+  const [visual, ...others] = visualsOf(media);
+  if (visual !== undefined) {
+    const single = others.length === 0;
     return {
       ...card,
       imageUrl: visual.image.url,
       imageMeta: visual.image.meta,
+      moreImages: others.map((other): UnfurlImage => ({ url: other.image.url, meta: other.image.meta })),
       card: 'summary_large_image',
-      ogType: visual.video === null ? 'article' : 'video.other',
-      video: visual.video
+      ogType: single && visual.video !== null ? 'video.other' : 'article',
+      video: single ? visual.video : null
     };
   }
-  const avatar = publicUrl(author.avatar);
-  return avatar === null ? { ...card, imageAlt: generic.imageAlt } : { ...card, imageUrl: avatar, imageMeta: null, card: 'summary' };
+  if (drawableCardText(admitted.body) !== null) {
+    return {
+      ...card,
+      imageUrl: cardImageUrl(admitted.id, lang),
+      imageMeta: CONTENT_CARD_IMAGE,
+      card: 'summary_large_image'
+    };
+  }
+  return admitted.avatar === null
+    ? { ...card, imageAlt: generic.imageAlt }
+    : { ...card, imageUrl: admitted.avatar, imageMeta: null, card: 'summary' };
 }

@@ -47,6 +47,8 @@ import {
   loadTrackingLinkUnfurlSource,
   type TrackingLinkUnfurlSource
 } from '../../services/linkUnfurl/trackingLink';
+import { CONTENT_CARD_IMAGE, renderContentCardImage } from '../../services/linkUnfurl/contentCardImage';
+import { LINK_UNFURL_IMAGE } from '../../services/linkUnfurl/page';
 import { addressLinkOpensTo } from '../../services/profile-addresses/address-link-gate';
 import {
   composePersonUnfurl,
@@ -55,6 +57,7 @@ import {
   type PersonUnfurlSource
 } from '../../services/linkUnfurl/person';
 import {
+  composeContentCardImage,
   composeContentUnfurl,
   isContentUnfurlId,
   loadContentUnfurlSource,
@@ -83,6 +86,16 @@ const CONTENT_RESPONSE_HEADERS = {
   ...RESPONSE_HEADERS,
   'cache-control': `public, max-age=${CONTENT_UNFURL_MAX_AGE_SECONDS}`
 } as const;
+
+const CONTENT_IMAGE_HEADERS = {
+  'cache-control': `public, max-age=${CONTENT_UNFURL_MAX_AGE_SECONDS}`,
+  'x-robots-tag': 'noindex, nofollow',
+  'referrer-policy': 'no-referrer',
+  vary: 'Accept-Language'
+} as const;
+
+/** Une langue demandée par l'adresse de la carte : une étiquette courte, rien d'autre. */
+const CARD_LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/;
 
 /** 60 dépliages par minute et par adresse, comptés à `onRequest`, en échec OUVERT (#9712). */
 const unfurlRateLimit = (bucket: string) => ({
@@ -431,6 +444,49 @@ export function registerLinkUnfurlRoute(
       .headers(CONTENT_RESPONSE_HEADERS)
       .type('text/html; charset=utf-8')
       .send(renderLinkUnfurlPage(unfurl));
+  });
+
+  /**
+   * `GET /posts/:postId/og-image` — la carte-image du TEXTE d'un contenu sans visuel
+   * (#21063), que la page ci-dessus pose en `og:image`. Même loi de lecture anonyme :
+   * tout ce qui n'a pas de carte — contenu réservé, expiré, inconnu, illustré, ou dont
+   * la police ne sait pas écrire le texte — renvoie à l'image de marque, la même pour tous.
+   */
+  fastify.get<{ Params: { postId: string }; Querystring: { lang?: string } }>('/posts/:postId/og-image', {
+    schema: {
+      description: 'Carte-image PNG 1200×630 du texte d’un contenu sans visuel (post, humeur, story), pour les robots d’aperçu (#21063). Servie seulement si un lecteur sans compte peut lire ce contenu et si son texte se dessine ; sinon redirection vers l’image de marque, la même pour tous.',
+      tags: ['posts'],
+      summary: 'Carte-image du texte d’un contenu pour les robots',
+      params: {
+        type: 'object',
+        required: ['postId'],
+        properties: { postId: { type: 'string' } }
+      },
+      querystring: {
+        type: 'object',
+        properties: { lang: { type: 'string', maxLength: 12 } }
+      },
+      response: {
+        200: { description: 'Image PNG 1200×630', type: 'string', format: 'binary' },
+        429: errorResponseSchema
+      }
+    },
+    config: { rateLimit: unfurlRateLimit('content-card-image') }
+  }, async (request, reply: FastifyReply) => {
+    const asked = request.query.lang;
+    const card = composeContentCardImage({
+      source: await readContent(request.params.postId),
+      acceptLanguage: asked !== undefined && CARD_LANGUAGE.test(asked) ? asked : request.headers['accept-language'],
+      now: new Date()
+    });
+    const image = card === null ? null : await renderContentCardImage(card).catch((error: unknown) => {
+      logWarn(fastify.log, 'Content card image render failed — redirecting to the brand image', error);
+      return null;
+    });
+    if (image === null) {
+      return reply.headers(CONTENT_IMAGE_HEADERS).redirect(`${origin}${LINK_UNFURL_IMAGE.path}`, 302);
+    }
+    return reply.code(200).headers(CONTENT_IMAGE_HEADERS).type(CONTENT_CARD_IMAGE.type).send(image);
   });
 }
 
