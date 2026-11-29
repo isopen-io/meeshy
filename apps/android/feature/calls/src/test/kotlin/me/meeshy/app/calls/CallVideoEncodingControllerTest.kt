@@ -35,6 +35,11 @@ class CallVideoEncodingControllerTest {
             nowSeconds = { now },
         )
 
+        fun mediaConnected(atSeconds: Double) {
+            now = atSeconds
+            controller.restartBandwidthWarmup()
+        }
+
         fun tick(atSeconds: Double, rttMs: Double, lossPercent: Double = 0.0, bweBps: Int = 0) {
             now = atSeconds
             ticks.tryEmit(
@@ -106,6 +111,7 @@ class CallVideoEncodingControllerTest {
     fun `a low bandwidth estimate is ignored while the estimator warms up`() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig()
         rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.mediaConnected(0.0)
 
         rig.tick(0.0, rttMs = 40.0, bweBps = FAIR_BWE_BPS)
         rig.tick(29.0, rttMs = 40.0, bweBps = FAIR_BWE_BPS)
@@ -118,12 +124,12 @@ class CallVideoEncodingControllerTest {
     fun `once warmed up a low bandwidth estimate caps the camera on a healthy link`() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig()
         rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.mediaConnected(0.0)
 
         rig.tick(0.0, rttMs = 40.0)
         rig.tick(31.0, rttMs = 40.0, bweBps = FAIR_BWE_BPS)
 
-        assertThat(rig.applied.single())
-            .isEqualTo(CallVideoEncodingLadder.forLevel(VideoQualityLevel.FAIR, ThermalState.NOMINAL) to false)
+        assertThat(rig.applied.single()).isEqualTo(FAIR_BUDGET to false)
         rig.controller.end()
     }
 
@@ -131,6 +137,7 @@ class CallVideoEncodingControllerTest {
     fun `with the camera off the bandwidth estimate is ignored`() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig()
         rig.controller.begin(backgroundScope, wantsVideo = false)
+        rig.mediaConnected(0.0)
 
         rig.tick(0.0, rttMs = 40.0)
         rig.tick(31.0, rttMs = 40.0, bweBps = FAIR_BWE_BPS)
@@ -143,6 +150,7 @@ class CallVideoEncodingControllerTest {
     fun `a missing bandwidth estimate leaves the link heuristic alone`() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig()
         rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.mediaConnected(0.0)
 
         rig.tick(0.0, rttMs = 40.0)
         rig.tick(31.0, rttMs = 40.0, bweBps = 0)
@@ -152,24 +160,68 @@ class CallVideoEncodingControllerTest {
     }
 
     @Test
-    fun `a new call warms the estimator up again`() = runTest(UnconfinedTestDispatcher()) {
+    fun `a new call forgets the previous connection and warms up from its own`() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig()
         rig.controller.begin(backgroundScope, wantsVideo = true)
-        rig.tick(0.0, rttMs = 40.0)
+        rig.mediaConnected(0.0)
         rig.tick(31.0, rttMs = 40.0)
 
         rig.now = 40.0
         rig.controller.begin(backgroundScope, wantsVideo = true)
-        rig.tick(45.0, rttMs = 40.0, bweBps = FAIR_BWE_BPS)
+        rig.tick(80.0, rttMs = 40.0, bweBps = FAIR_BWE_BPS)
         assertThat(rig.applied).isEmpty()
 
-        rig.tick(71.0, rttMs = 40.0, bweBps = FAIR_BWE_BPS)
-        assertThat(rig.applied.single().first)
-            .isEqualTo(CallVideoEncodingLadder.forLevel(VideoQualityLevel.FAIR, ThermalState.NOMINAL))
+        rig.mediaConnected(80.0)
+        rig.tick(111.0, rttMs = 40.0, bweBps = FAIR_BWE_BPS)
+        assertThat(rig.applied.single().first).isEqualTo(FAIR_BUDGET)
+        rig.controller.end()
+    }
+
+    @Test
+    fun `before the media connects a low bandwidth estimate is ignored however long it rings`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val rig = Rig()
+            rig.controller.begin(backgroundScope, wantsVideo = true)
+
+            rig.tick(0.0, rttMs = 40.0)
+            rig.tick(60.0, rttMs = 40.0, bweBps = FAIR_BWE_BPS)
+
+            assertThat(rig.applied).isEmpty()
+            rig.controller.end()
+        }
+
+    @Test
+    fun `the warm-up counts from the connection, not from the ringing`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.mediaConnected(25.0)
+
+        rig.tick(31.0, rttMs = 40.0, bweBps = FAIR_BWE_BPS)
+        assertThat(rig.applied).isEmpty()
+
+        rig.tick(56.0, rttMs = 40.0, bweBps = FAIR_BWE_BPS)
+        assertThat(rig.applied.single()).isEqualTo(FAIR_BUDGET to false)
+        rig.controller.end()
+    }
+
+    @Test
+    fun `a reconnection warms the estimator up again`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.mediaConnected(0.0)
+        rig.tick(31.0, rttMs = 40.0)
+
+        rig.mediaConnected(100.0)
+        rig.tick(110.0, rttMs = 40.0, bweBps = FAIR_BWE_BPS)
+        assertThat(rig.applied).isEmpty()
+
+        rig.tick(131.0, rttMs = 40.0, bweBps = FAIR_BWE_BPS)
+        assertThat(rig.applied.single()).isEqualTo(FAIR_BUDGET to false)
         rig.controller.end()
     }
 
     private companion object {
         const val FAIR_BWE_BPS = 600_000
+        val FAIR_BUDGET = CallVideoEncodingLadder.forLevel(VideoQualityLevel.FAIR, ThermalState.NOMINAL)
     }
 }
