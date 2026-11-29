@@ -112,7 +112,7 @@ export class ReachabilityBusyError extends Error {
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Sérialise un travail à travers la flotte sous la clé `key` (verrou `SET NX` court). LÈVE quand il reste pris. */
-export async function withCacheLock<T>(cache: ReachabilityCache, key: string, run: () => Promise<T>): Promise<T> {
+export async function withCacheLock<T>(cache: Pick<ReachabilityCache, 'get' | 'del' | 'setnx'>, key: string, run: () => Promise<T>): Promise<T> {
   const token = `${process.pid}:${Date.now()}:${Math.random()}`;
   for (let attempt = 0; attempt < LOCK_ATTEMPTS; attempt += 1) {
     if (await cache.setnx(key, token, LOCK_SECONDS)) {
