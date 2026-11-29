@@ -91,7 +91,13 @@ export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
     "cette même route, elle, est un défaut OUVERT** : elle n'appelle pas `canAccessConversation` et " +
     'admet sur `isActive` nu (I5 de #20091, suivi #20093). Deux lectures, deux sens : ne pas ' +
     "confondre l'entrée de ce refus avec le laissez-passer qu'il faut fermer.",
-  'socketio/handlers/MessageHandler.ts#1':
+  // Rang 0 depuis #21006, et c'est la clé qui a bougé, pas la lecture : le lot a
+  // EXTRAIT la remise automatique du handler (`socketio/autoDeliveryReceipt.ts`),
+  // or son audience était la requête de rang 0 de ce fichier. La clé étant
+  // `fichier#rang-de-la-requête`, **un lot qui DÉPLACE une requête reclasse
+  // l'inventaire exactement comme un lot qui change le discriminant** — ce que
+  // le `CLAUDE.md` dit du second vaut du premier.
+  'socketio/handlers/MessageHandler.ts#0':
     '`_isDirectMessageBlocked` est le JUMEAU socket du précédent, au mot près, et prend la même ' +
     'réponse pour la même raison. Les deux transports du même geste portent la même décision — un ' +
     "commentaire ne documente que l'exemplaire qu'il touche (cycle 85).",
