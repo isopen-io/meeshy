@@ -2,4 +2,5 @@
 <resources>
     <string name="call_montage_next">المونتاج التالي</string>
     <string name="call_montage_previous">المونتاج السابق</string>
+    <string name="call_mode_recording_elapsed">التسجيل، %1$s</string>
 </resources>
