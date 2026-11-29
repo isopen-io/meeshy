@@ -36,6 +36,7 @@ import { unsetOrNull } from '../../utils/prisma-unset';
 import { jetonRecherche } from '../../utils/search-tokens';
 import { mentionableScope, scopeIsClosed, type MentionableScope } from './mentionableScope';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { LINKED_READER_SELECT, withoutDeadShareLinks } from '../attachments/fileReaderAdmission';
 import { keepDiscoverable } from '../profile-discoverability';
 import { getBlockRelatedUserIds } from '../../utils/blocking';
 import { comptesLies, niveauxParmi, plusProchesDabord, type CompteLie } from '../friendship';
@@ -289,13 +290,33 @@ export class MentionSuggestionFinder {
         where: { id: conversationId },
         select: { id: true, type: true }
       }),
-      this.prisma.participant.findFirst({
+      // #21037 — la porte des LIENS, que cette lecture n'interrogeait pas. La
+      // clause épelait bien la loi (le bannissement était jugé), mais un
+      // inscrit entré par un lien ÉCHU reste `isActive` et jamais banni : il
+      // obtenait donc la liste nominative ENTIÈRE de la conversation —
+      // `id`, `username`, `displayName`, `avatar` de tous les membres vivants,
+      // plus l'annuaire en portée `directory` — là où #21029 venait de lui
+      // refuser les nommés d'UN seul message, dans le fichier voisin.
+      //
+      // `findMany` et non `findFirst` : la loi du lien juge l'ENSEMBLE des
+      // lignes du lecteur (« on accorde dès qu'une ligne accorde »), et ce
+      // dépôt a déjà payé de s'être fié à l'unicité d'une participation —
+      // `mentionRecipients.ts` et `conversationEntryAdmission.ts` lisent tous
+      // deux au PLURIEL. `conversationId` est la PORTÉE, et c'est elle qui
+      // porte la garde : sans elle, une seule autre conversation sans lien
+      // rendrait la porte inerte (#20091, mesuré sur #21029 — 64 témoins
+      // verts).
+      this.prisma.participant.findMany({
         where: { conversationId, userId: currentUserId, ...PARTICIPATION_VIVANTE },
-        select: { id: true }
+        select: { id: true, userId: true, ...LINKED_READER_SELECT },
+        take: 2
       })
     ]);
     const scope = conversation ? mentionableScope(conversation.type) : null;
-    if (!scope || !membership) throw new Error(ACCESS_DENIED);
+    if (!scope || membership.length === 0) throw new Error(ACCESS_DENIED);
+    if ((await withoutDeadShareLinks(this.prisma, membership, new Date())).length === 0) {
+      throw new Error(ACCESS_DENIED);
+    }
     return scope;
   }
 
