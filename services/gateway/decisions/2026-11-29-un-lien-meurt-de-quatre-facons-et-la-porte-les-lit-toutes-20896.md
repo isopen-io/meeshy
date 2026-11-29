@@ -109,6 +109,31 @@ meurt ? » est #20908, assignée au porteur. Rien n'y est anticipé.
    Le prix est une remise PERDUE, que la relecture REST rattrape ; l'inverse
    serait un contenu servi à qui quatre portes le refusent.
 
+## Les TREIZE lecteurs du lien, relevés — et pourquoi onze restent sur l'échéance
+
+Une énumération de sites porte deux affirmations (leçon 261), et la seconde —
+« ce sont les sites où la règle s'applique » — se mesure. Relevé fait sur
+`shareLinkHasExpired`, `readerShareLinkHasExpired`,
+`loadExpiredShareLinkConversationIds`, `loadGuestShareLinkExpiry` et
+`guestShareLinkHasExpired` dans `services/gateway/src`, hors témoins :
+
+| famille | sites | la loi qui s'y applique |
+|---|---|---|
+| **AUDIENCE / contenu servi** | `fileReaderAdmission` et ses quatre consommateurs (audience admise, lecteurs de traduction, adresses signées, octets d'un fichier) | **les quatre morts** (ce lot), pour les porteurs sans compte |
+| **GARDE COMMUNE d'un invité** | `guestAccessEnd`, `guestLinkWatch`, `AnonymousUploadIdentity` | **les quatre morts** déjà, depuis #10470 / #10492 |
+| **PORTES DE LECTURE par route** (#7388) | `messages-list`, `messages-list-views`, `messages-pin`, `messages-search`, `stats`, `threads`, `StarredMessagesReader`, `messageReadAccess.readingLawOf`, `captureNoticeVisibility` | **l'échéance seule** — et c'est délibéré |
+| **DÉCISION de fermeture** (pas une porte) | `closesShareLinkNow` (`routes/links/management.ts`) | l'échéance, qui est ce qu'elle demande |
+
+**Pourquoi la troisième famille n'est pas élargie par ce lot**, et la raison est
+la même que celle de l'inscrit : pour un invité SANS COMPTE elle est
+REDONDANTE — `middleware/auth.ts` oppose la garde commune, donc les quatre
+morts, à CHAQUE requête REST, avant que ces portes ne soient atteintes ; pour un
+INSCRIT elle EST la décision #20908, puisque c'est par elle qu'il perdrait le
+fil. L'élargir ici aurait tranché #20908 en douce, sur neuf sites à la fois.
+
+Quand #20908 sera tranchée, c'est cette famille qu'il faudra suivre — son
+critère de fin le dit.
+
 ## Le nom
 
 `withoutExpiredShareLinks` dit moins que sa loi. Il n'a PAS été renommé ici :
