@@ -45,7 +45,7 @@ import { StatusService } from '../../services/StatusService';
 import { NotificationService } from '../../services/notifications/NotificationService';
 import { MessageTranslationService } from '../../services/message-translation/MessageTranslationService';
 import { attachmentForwardPreviewSelect, attachmentSocketSelect, MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
-import { editedAudienceRooms } from '../editedAudienceRooms';
+import { readershipAudienceRooms } from '../readershipAudienceRooms';
 import { serializeAttachmentForSocket, serializeMessageAttachmentsForSocket } from '../serializeAttachmentForSocket';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
 import { emitConversationPreviewUpdate } from '../emitConversationPreviewUpdate';
@@ -975,10 +975,10 @@ export class MessageHandler {
       // L'audience ADMISE rend AUSSI l'ensemble à taire, que la file lit (#20855).
       const editAudience = editReaders.kind === 'unknown'
         ? null
-        : await editedAudienceRooms({
+        : await readershipAudienceRooms({
             prisma: this.prisma,
             conversationId: message.conversationId,
-            perReaderPlan: editPlan,
+            roomBranchServes: editPlan === null,
             readerBlocked: editReaderBlocked,
             onError: (error) => handlerLogger.error('live audience failed (socket edit) — room only', {
               conversationId: message.conversationId, messageId: validated.messageId, error,

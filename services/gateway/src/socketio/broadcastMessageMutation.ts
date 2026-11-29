@@ -26,7 +26,7 @@ import { offlineSignedPayload } from './offlineSignedPayload';
 import { queueSigningFields } from './editedOfflineSigning';
 import { stripClientMessageId } from './utils/message-ack-shaping';
 import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
-import { editedAudienceRooms } from './editedAudienceRooms';
+import { readershipAudienceRooms } from './readershipAudienceRooms';
 
 // Ce relais ne lit rien lui-même : il transmet le prisma de l'aperçu tel quel.
 // Le dériver plutôt que le redéclarer est ce qui empêche les deux listes de
@@ -462,14 +462,14 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
   // au lien échu recevoir le texte par la room de conversation — toujours
   // amorcée, et jointe sans regarder les liens — et l'attendre 48 h en file.
   //
-  // Sa paresse est intacte : `editedAudienceRooms` ne lit RIEN quand un plan
+  // Sa paresse est intacte : `readershipAudienceRooms` ne lit RIEN quand un plan
   // par lecteur gouverne, et rien non plus quand l'événement n'est pas une
   // édition.
   const editedAudience = params.eventType === 'edited' && readership.kind !== 'unknown'
-    ? await editedAudienceRooms({
+    ? await readershipAudienceRooms({
         prisma: params.prisma,
         conversationId,
-        perReaderPlan: plan,
+        roomBranchServes: plan === null,
         readerBlocked,
         onError,
       })
@@ -495,7 +495,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       // (elle saute les comptes connectés). Élargir ne fuit pas — `readership`
       // exclut par NOM DE ROOM, donc la room personnelle d'un lecteur bloqué
       // ou sous plancher sort de la même diffusion. La règle, sa raison et sa
-      // paresse vivent dans `editedAudienceRooms`, partagé par les TROIS, et
+      // paresse vivent dans `readershipAudienceRooms`, partagé par les QUATRE, et
       // son COMPLÉMENT est déjà dans `blockedKeys` (#20855).
       emitEditedToReaders({
         io,
