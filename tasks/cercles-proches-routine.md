@@ -2578,3 +2578,23 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - PR #20946 (réveil de 09 h 13 UTC) : `ci.yml` 46238056253 vert sur dece66447 ; `dev` c8928d567 fusionnée ensuite
   (aucun fichier commun), gates rejoués sur l'arbre fusionné (batterie, relations, sorties de compte : 60 suites,
   642/642 ; `tsc` passerelle 0), puis fusion dans `dev`.
+
+## 2026-11-29 — réveil de 11 h 13 UTC : une sortie de compte se solde au-delà de 500 liens, et l'équipe se lit par index (#20923)
+
+- Reprise : #20946 (#20912) fusionnée au réveil précédent (4f6ce2850) ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `friendship.ts`, `teamPeers.ts` ni `batteryAccess.ts`.
+- Lot : #20923, passerelle et schéma. `formerEmittersOf` lit sa moitié « liens » par `liensStockesAuMoins`
+  (`friendship.ts`) : toutes les lignes `UserRelation` dont les DEUX accords valent au moins Proche, page après page
+  dans l'ordre des ids (sur-ensemble exact des liens effectifs ≥ Proche : une demande acceptée ne vaut jamais plus
+  qu'Ami). `teamPeerCandidates` garde sa borne d'audience de 500, VOULUE (une base mal peuplée ne fait jamais partir
+  un éventail plus large), sur une fenêtre stable : ordre des ids, seuls les comptes utilisables comptent ; lecture
+  partagée avec `teamAccountIds` (`readTeamPages`). Index `User (role, _id)` (`User_role_id_idx`) et sa migration
+  mongosh idempotente, à jouer sur le staging ; en production, feu vert du porteur et sauvegarde vérifiée d'abord.
+- Gates : `formerEmittersLinkWindow.test.ts` 5/5 (2 rouges avant le correctif ; tri inversé, tri absent, filtre d'un
+  seul côté et lecture d'une seule page en refont tomber chacun) ; `accountExitTeamWindow.test.ts` 6/6 (2 rouges
+  avant) ; migration 5/5 ; relations, batterie, relais de sortie, cercles : 142 suites, 1 459/1 459 ; `tsc` 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : le double `userRelation` ignorait le sens du tri, le
+  témoin de bout en bout lisait l'émetteur soldé dès la première page, un lien Proche d'un seul côté n'était pas
+  témoin, la migration nommait le conteneur de production. Suivi ouvert : #20973 (coût d'une sortie à milliers de
+  liens : énumération partagée, registre lu avant le verrou, index de paire par `_id`).
+- Prochain lot : #20944, puis #20973.
