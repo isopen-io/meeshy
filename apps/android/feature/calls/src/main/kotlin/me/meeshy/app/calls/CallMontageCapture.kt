@@ -366,6 +366,8 @@ internal fun CallCaptureRecordingStop(
     modifier: Modifier = Modifier,
 ) {
     val elapsed by rememberRecordingElapsed(startedAtMillis, elapsedMillis)
+    val clock = CallModeGestureRule.clock(elapsed)
+    val spokenClock = stringResource(R.string.call_mode_recording_elapsed, clock)
     val stopLabel = stringResource(R.string.call_mode_record_stop)
     val stopHint = stringResource(R.string.call_mode_record_stop_hint)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
@@ -374,13 +376,13 @@ internal fun CallCaptureRecordingStop(
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.6f))
                 .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs)
-                .clearAndSetSemantics { },
+                .clearAndSetSemantics { contentDescription = spokenClock },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(CallPalette.Decline))
             Text(
-                CallModeGestureRule.clock(elapsed),
+                clock,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = CallPalette.Ink,

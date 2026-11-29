@@ -2606,3 +2606,23 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   63 suites, 504/504 ; les trois suites du lot : 29/29 ; `tsc` passerelle 0. Puis fusion dans `dev`, #20923 fermée.
 - La migration `2026-11-29-user-role-id-index.mongodb.js` n'est jouée ni en staging ni en production par ce lot.
 - Prochain lot : #20944, puis #20973.
+
+## 2026-11-29 — réveil de 15 h 13 UTC : le rattrapage de la batterie ne remet au registre que ce que la loi sert (#20944)
+
+- Reprise : #20974 (#20923) fusionnée au réveil précédent ; aucune PR de la routine ouverte ; aucune branche ni PR
+  ouverte ne touche `services/gateway/src/services/battery/`.
+- Lot : #20944, passerelle (`batteryRelay.ts`). `keepServedUnderWatch` lit la loi AVANT le verrou et ne remet au
+  registre que les lecteurs servis qu'elle sert encore ; les autres reçoivent l'effacement et le retrait ; un épisode
+  clos ne récupère aucune liste, sauf loi illisible (alors tous restent au registre sous surveillance, le balayage
+  tranche). `refreshBatteryAudience` lit les candidats une fois (`audienceWithCandidatesOf`) et retire HORS du verrou.
+  Le repli sous verrou pris qui a refusé un gain OU émis une perte sans réécrire le registre se rejoue UNE fois sous
+  le verrou (`underEmitterLock`, `RefreshOutcome.needsLock`) ; au-delà, le pas suivant tranche. La réactivation éclair
+  reste bornée au pas suivant (arbitrage écrit dans #20944).
+- Gates : `batteryCatchUpBounded.test.ts` 8/8 (5 rouges avant le correctif, puis 2 de plus après l'audit ; chaque
+  mutation — tous remis, liste remise sur épisode clos, sans rejeu, sans rejeu de perte, court-circuit de phase sans
+  loi — en refait tomber un) ; batterie, relations, sorties de compte : 51 suites, 481/481 ; `tsc` passerelle 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : une perte émise sous verrou pris n'était pas rejouée (un pas
+  concurrent pouvait ranger et servir le lecteur bloqué), la loi illisible sur épisode clos perdait la compensation du
+  balayage, la loi lue sous le verrou, un rejeu qui avalait toute erreur. Suivi ouvert : #21003 (latence du rejeu
+  sur les routes, retrait différé sans borne de date, panne du cache des partages de position).
+- Prochain lot : #20973, puis #21003.

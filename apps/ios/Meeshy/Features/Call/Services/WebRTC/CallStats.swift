@@ -264,12 +264,14 @@ extension CallStats {
             .lazy.compactMap { $0.codecId.flatMap { mimes[$0] } }.first
     }
 
-    /// #20829 — the codec name of a `mimeType`: the segment right after the first `/`,
-    /// `nil` otherwise (web `subtype`, Android `codecName`).
+    /// #20829, #20861 — the codec name of a `mimeType`: the segment right after the first `/`,
+    /// `nil` otherwise (web `subtype`, Android `codecName`). Searched among unicode scalars,
+    /// never graphemes: a combining mark after `/` would otherwise hide it.
     static func codecName(fromMime mime: String) -> String? {
-        guard let slash = mime.firstIndex(of: "/") else { return nil }
-        let name = mime[mime.index(after: slash)...].prefix { $0 != "/" }
-        return name.isEmpty ? nil : String(name)
+        let scalars = mime.unicodeScalars
+        guard let slash = scalars.firstIndex(of: "/") else { return nil }
+        let name = scalars[scalars.index(after: slash)...].prefix { $0 != "/" }
+        return name.isEmpty ? nil : String(Substring(name))
     }
 
     /// #20348, #20797 — a measure is kept only when finite and `>= 0`; a 0 is a measure.
