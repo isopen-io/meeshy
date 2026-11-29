@@ -2523,3 +2523,12 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates : `accountExitEmissionOrder.test.ts` 5/5 (3 rouges avant le correctif ; chacune des trois mutations — sans
   premier jugement, sans second, réconciliation sans verrou — en refait tomber un) ; batterie, relations, écoute :
   40 suites, 376/376 ; sorties de compte : 9 suites, 157/157 ; `tsc` passerelle 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : un verrou resté pris (processus tombé) retenait tout
+  `battery:cleared` de la réconciliation — le registre se relit désormais sans verrou et l'effacement part ; un premier
+  jugement illisible perdait l'alerte critique de l'épisode — il sert désormais (le jugement sous verrou était ouvert,
+  le second compense) ; un second jugement illisible se retente une fois. Témoin du verrou pris au-delà du budget
+  (rouge sous la mutation). Suivi ouvert : #20912 (rafraîchissements de batterie hors verrou, second jugement
+  illisible deux fois, réactivation éclair).
+- Gates après audit : `accountExitEmissionOrder.test.ts` 6/6 ; batterie, relations, écoute, sorties de compte :
+  49 suites, 534/534 ; `tsc` passerelle 0. `dev` b9503d87a contenu.
+- Prochain lot : #20866 (fenêtre de 500 comptes de `teamAccountIds`), puis #20912.
