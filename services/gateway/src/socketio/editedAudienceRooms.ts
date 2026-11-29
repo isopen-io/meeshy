@@ -4,6 +4,27 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { conversationAudienceRooms, loadAdmittedAudience } from './conversationAudienceRooms';
 
 /**
+ * Ce que la composition d'audience rend : l'ADRESSE, et les lecteurs à TAIRE
+ * (#20855, audit adversarial).
+ *
+ * Les deux voyagent ensemble parce qu'elles sortent d'une seule lecture et
+ * qu'elles ferment deux sorties différentes de la MÊME charge : l'adresse dit
+ * où ça part, `blocked` dit qui doit en sortir — de la room de conversation
+ * (par `except`, car elle est TOUJOURS amorcée) comme de la file hors ligne
+ * (par clé, son entrée vivant 48 h). Rendre l'adresse seule laissait l'invité
+ * au lien échu recevoir le texte dès qu'il avait le fil OUVERT, c'est-à-dire
+ * dans le cas le plus probable.
+ *
+ * `blocked` est l'UNION du lectorat et des non-admis, faite ICI et non aux
+ * trois sites : la première rédaction la recopiait, et c'est ce que ce module
+ * existe pour empêcher.
+ */
+export type EditedAudience = {
+  readonly rooms: string | readonly string[];
+  readonly blocked: ReadonlySet<string>;
+};
+
+/**
  * L'ADRESSE de la branche de ROOM d'une édition — composée UNE fois (#20824).
  *
  * `message:edited` partait à `ROOMS.conversation(id)` seule. Depuis #20711 un
@@ -12,26 +33,29 @@ import { conversationAudienceRooms, loadAdmittedAudience } from './conversationA
  * relecture REST, et la file hors ligne ne le rattrape pas (elle saute les
  * comptes connectés). **Nommer une room n'est plus l'atteindre.**
  *
- * Élargir ne fuit pas : `readership` exclut par NOM DE ROOM, donc la room
- * personnelle d'un lecteur bloqué ou sous plancher sort de la MÊME diffusion —
- * `apply()` de l'adaptateur teste `except` pour CHAQUE room de l'union, et le
- * redis-adapter publie `rooms` ET `except`, si bien que la propriété tient en
- * multi-nœuds.
+ * Élargir ne fuit pas vers un lecteur que `readership` retire : `apply()` de
+ * l'adaptateur soustrait par **id de SOCKET** sur l'union des rooms de `to()`
+ * (`computeExceptSids`, puis `if (ids.has(id) || except.has(id)) continue`),
+ * donc nommer la room personnelle d'un lecteur bloqué ou sous plancher
+ * n'annule pas son exclusion ; et `ids.add(id)` garantit UNE remise par
+ * socket. Le redis-adapter publie `rooms` ET `except` et chaque nœud rejoue ce
+ * même `apply` local, si bien que la propriété tient en multi-nœuds (mesuré
+ * sur un `redis-server` réel à deux instances).
  *
- * ─── Sauf pour UNE porte, que `readership` n'interroge pas (#20855) ─────────
+ * **Mais `readership` n'est pas la seule loi qui retire, et c'est #20868.**
+ * Elle ne porte PAS l'échéance d'un lien de partage sur cette branche : la
+ * première rédaction de ce module composait son audience avec
+ * `loadLiveAudience` (`PARTICIPATION_VIVANTE` — actif, jamais banni), si bien
+ * qu'un porteur de lien ÉCHU était explicitement adressé, **sans borne de
+ * temps**, pour un message que `GET …/messages` lui refuse par cette exacte
+ * loi. L'audience passe donc par `loadAdmittedAudience`, dont le doc-comment
+ * porte la mesure des trois termes faux qui avaient servi à borner l'écart.
  *
- * Son verdict `kind: 'room'` rend un ensemble d'exclusions VIDE : la porte des
- * LIENS n'est consultée que sur sa branche par lecteur. Un invité dont le lien
- * vient d'échoir est encore vivant au sens de `PARTICIPATION_VIVANTE`, donc il
- * entrait dans cette audience — et l'édition porte du TEXTE.
- *
- * Il n'y avait aucune exposition avant ce site : les TROIS consommateurs de
- * `kind: 'room'` (`deliverTextTranslation`, `shared-translations`, et
- * `messageReadership` d'avant #20824) émettaient vers `conversation:<id>`
- * SEULE, que l'invité quitte en sortant de l'écran. C'est en adressant les
- * rooms PERSONNELLES que la question est devenue la nôtre — donc c'est ici
- * qu'elle se répond, et `loadAdmittedAudience` le fait pour tout composeur
- * d'audience porteuse de texte.
+ * > **« Élargir ne fuit pas » est une affirmation par LOI, jamais en bloc.**
+ * > Elle était vraie de `sealed` et de `blocked`, et muette sur une troisième
+ * > loi que ce fichier ne nommait pas — celle dont l'autre branche de la MÊME
+ * > unité (`translationReaders`, chemin `readers`) tient compte depuis
+ * > toujours.
  *
  * ─── Pourquoi un module, et pas trois blocs ─────────────────────────────────
  *
@@ -52,33 +76,6 @@ import { conversationAudienceRooms, loadAdmittedAudience } from './conversationA
  * l'audit adversarial de #20824, qui a trouvé les trois sites la payant pour
  * rien. Posée dans le module, la garde ne peut plus être oubliée par un site.
  */
-/**
- * Ce que la composition d'audience rend : l'ADRESSE, et les clés qu'il faut
- * EXCLURE (#20855, audit adversarial).
- *
- * Les deux voyagent ensemble parce qu'elles sortent d'une seule lecture et
- * qu'elles ferment deux sorties différentes de la même charge : l'adresse dit
- * où ça part, le complément dit qui doit en sortir — de la room de conversation
- * (par `except`) comme de la file hors ligne (par clé, son entrée vivant 48 h).
- * Rendre l'adresse seule laissait l'invité au lien échu recevoir le texte dès
- * qu'il avait le fil OUVERT, c'est-à-dire dans le cas le plus probable.
- */
-export type EditedAudience = {
-  readonly rooms: string | readonly string[];
-  /**
-   * Les lecteurs à TAIRE : ceux du LECTORAT (bloqués, sous plancher) **plus**
-   * les NON ADMIS (lien d'entrée échu).
-   *
-   * L'union est faite ICI et non aux trois sites, pour la raison qui a déjà
-   * valu à ce module d'exister : la composition était recopiée trois fois, et
-   * une règle retapée à chaque site est une règle qu'un site finira par ne pas
-   * avoir. Les deux consommateurs de cette valeur en héritent sans la composer
-   * — `blocked` de `emitEditedToReaders` (qui en fait un `except`) et
-   * `excludedQueueKeys` de la file.
-   */
-  readonly blocked: ReadonlySet<string>;
-};
-
 export async function editedAudienceRooms(params: {
   readonly prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>;
   readonly conversationId: string;
@@ -89,10 +86,10 @@ export async function editedAudienceRooms(params: {
    */
   readonly perReaderPlan: unknown | null;
   readonly onError: (error: unknown) => void;
-  /** L'horloge de l'échéance des liens. La production ne la passe jamais. */
-  readonly now?: Date;
   /** Les lecteurs que le LECTORAT tait déjà (`blockedReaderKeys`). */
   readonly readerBlocked: ReadonlySet<string>;
+  /** L'horloge de l'échéance des liens. La production ne la passe jamais. */
+  readonly now?: Date;
 }): Promise<EditedAudience> {
   const { prisma, conversationId, perReaderPlan, readerBlocked, onError } = params;
   // Inerte, et SANS exclusion neuve : la branche par lecteur n'adresse aucune
@@ -101,7 +98,7 @@ export async function editedAudienceRooms(params: {
   if (perReaderPlan !== null) {
     return { rooms: ROOMS.conversation(conversationId), blocked: readerBlocked };
   }
-  const audience = await loadAdmittedAudience(prisma, conversationId, params.now ?? new Date(), { onError });
+  const audience = await loadAdmittedAudience(prisma, conversationId, { onError, ...(params.now ? { now: params.now } : {}) });
   return {
     rooms: conversationAudienceRooms(conversationId, audience),
     blocked:

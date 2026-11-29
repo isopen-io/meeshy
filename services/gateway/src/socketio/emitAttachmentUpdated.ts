@@ -107,7 +107,8 @@ export async function emitAttachmentUpdated(params: AttachmentUpdatedParams): Pr
   // au sens de `PARTICIPATION_VIVANTE`, donc il entrait dans les trois
   // audiences de ce site — l'issue le nommait, et l'audit adversarial de #20855
   // a mesuré qu'il était resté dehors.
-  const audience = await loadAdmittedAudience(prisma, conversationId, params.now ?? new Date(), {
+  const audience = await loadAdmittedAudience(prisma, conversationId, {
+    ...(params.now ? { now: params.now } : {}),
     cap: params.audienceScanCap,
     scanLabel: 'attachment-updated',
     onError: (error) =>

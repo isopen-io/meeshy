@@ -115,6 +115,32 @@ c'est la posture de `withoutExpiredShareLinks`. L'audience n'est pas pour autant
 que ce verdict porte. Les membres inscrits, qui ne dépendent d'aucun lien,
 restent servis.
 
+## Et une COLLISION, résolue comme la directive l'ordonne
+
+Pendant que ce lot tournait, une autre session a livré **#20868** dans `dev` :
+la même narrowing, le même `loadAdmittedAudience`, la même porte. La fusion de
+`dev` a donc rendu un conflit sur `editedAudienceRooms.ts`.
+
+**La correction de `dev` a été gardée, et ce lot s'y est adapté** (directive
+porteur du 2026-11-15) : sa signature (`options` portant `now`), son nom
+`AdmittedRoomTarget`, son doc-comment de coût, et son fichier de témoins. Ce
+lot n'ajoute par-dessus que ce que `dev` n'a pas :
+
+- le **COMPLÉMENT** (`excludedKeys` / `blocked`) — #20868 porte exactement le
+  défaut que l'audit a mesuré, c'est-à-dire la narrowing sans l'exclusion ;
+- l'**union dans la loi**, consommée par les trois transports ;
+- la migration d'**`emitAttachmentUpdated`** ;
+- les deux corrections de HARNAIS (le routage sur `shareLinkId`, la projection
+  appliquée).
+
+Les six témoins de #20868 lisaient une adresse NUE ; ils lisent `.rooms`, et un
+septième exerce l'autre moitié. Leurs assertions sont inchangées.
+
+> **Deux sessions ont trouvé le même défaut le même jour, et une seule a vu
+> qu'il avait trois sorties.** La différence n'est pas l'attention : c'est
+> l'audit adversarial. Le lot qui a fusionné le premier n'en a pas eu, et son
+> correctif est resté sur la moitié visible — celle que le symptôme raconte.
+
 ## Preuve
 
 | mutation | rouges |
