@@ -162,6 +162,10 @@ async function audienceOf(deps: NowPlayingRelayDeps, emitterId: string): Promise
   });
 }
 
+/** Une relecture qui échoue ne conclut rien : l'écoute rangée s'efface, rien ne part. */
+const stillUsable = (deps: NowPlayingRelayDeps, emitterId: string): Promise<boolean> =>
+  usableAccounts(deps.prisma, [emitterId]).then((usable) => usable.has(emitterId), () => false);
+
 const failed = (code: (typeof NOW_PLAYING_ERROR_CODES)[keyof typeof NOW_PLAYING_ERROR_CODES], error: string) =>
   ({ success: false, error, code }) as const;
 
@@ -169,6 +173,10 @@ const failed = (code: (typeof NOW_PLAYING_ERROR_CODES)[keyof typeof NOW_PLAYING_
  * Un compte inutilisable (désactivé, suppression demandée, inactif) ne RANGE rien (#20833) : une
  * socket encore ouverte après sa sortie recréerait l'état scellé que la sortie vient d'effacer. Il
  * reçoit l'indisponibilité ordinaire, qui ne lui dit rien de son état.
+ *
+ * L'écoute n'a pas de verrou : l'état du compte se RELIT après avoir rangé (#20852). Une sortie
+ * écrite entre le premier jugement et l'écriture efface ici ce qui vient d'être rangé ; une sortie
+ * écrite après la relecture efface elle-même, puisque son effacement suit son écriture.
  */
 export async function publishNowPlaying(deps: NowPlayingRelayDeps, emitterId: string, payload: unknown): Promise<NowPlayingAck> {
   const parsed = nowPlayingUpdatePayloadSchema.safeParse(payload);
@@ -187,6 +195,10 @@ export async function publishNowPlaying(deps: NowPlayingRelayDeps, emitterId: st
   try {
     await storeNowPlaying(deps.cache, emitterId, state);
   } catch {
+    return failed(NOW_PLAYING_ERROR_CODES.UNAVAILABLE, 'Écoute momentanément indisponible');
+  }
+  if (!(await stillUsable(deps, emitterId))) {
+    await clearNowPlaying(deps.cache, emitterId).catch(() => undefined);
     return failed(NOW_PLAYING_ERROR_CODES.UNAVAILABLE, 'Écoute momentanément indisponible');
   }
 
