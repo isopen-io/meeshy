@@ -355,8 +355,8 @@ jest.mock('../../services/ReactionService.js', () => ({
 
 jest.mock('../../services/MessageReadStatusService.js', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
-    measureUnreadCountsForParticipants: jest.fn().mockResolvedValue({ counts: new Map(), complete: true }),
-    measureUnreadCountsForUser: jest.fn().mockResolvedValue({ counts: new Map(), complete: true }),
+    measureUnreadCountsForParticipants: jest.fn().mockResolvedValue(unreadCountsMeasured(new Map())),
+    measureUnreadCountsForUser: jest.fn().mockResolvedValue(unreadCountsMeasured(new Map())),
     markMessagesAsReceived: jest.fn().mockResolvedValue(undefined),
     getLatestMessageSummary: jest.fn().mockResolvedValue({
       totalMembers: 2, deliveredCount: 1, readCount: 0,
@@ -453,6 +453,12 @@ import { SERVER_EVENTS, CLIENT_EVENTS, ROOMS } from '@meeshy/shared/types/socket
 import { filterMessagePayloadForLanguages as filterMessagePayloadForLanguagesSpy } from '../utils/message-payload-filter';
 import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../routes/conversations/utils/last-message-preview';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT } from '../../services/historyFloor';
+
+// #20873 — le verdict se construit par ses FABRIQUES, jamais à la main :
+// elles seules tiennent `unproven`, que l'éventail LIT pour taire un
+// destinataire sans taire les autres. Un double qui écrit l'objet décrit un
+// collaborateur que la production ne peut pas produire.
+import { unreadCountsMeasured } from '../../services/unreadVerdict';
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -7131,7 +7137,7 @@ describe('MeeshySocketIOManager', () => {
     function makeReadStatusSvc() {
       return {
         measureUnreadCountsForParticipants: jest.fn().mockResolvedValue({ counts: new Map(), complete: true }),
-        measureUnreadCountsForUser: jest.fn().mockResolvedValue({ counts: new Map(), complete: true }),
+        measureUnreadCountsForUser: jest.fn().mockResolvedValue(unreadCountsMeasured(new Map())),
         markMessagesAsReceived: jest.fn().mockResolvedValue(undefined),
         getLatestMessageSummary: jest.fn().mockResolvedValue({
           totalMembers: 2, deliveredCount: 1, readCount: 0,
@@ -7797,7 +7803,7 @@ describe('MeeshySocketIOManager', () => {
       prisma.participant.findMany.mockResolvedValue(participants);
       const { MessageReadStatusService } = jest.requireMock('../../services/MessageReadStatusService.js') as any;
       MessageReadStatusService.mockImplementationOnce(() => ({
-        measureUnreadCountsForParticipants: jest.fn().mockResolvedValue({ counts: new Map([['part-id-fallback', 2]]), complete: true }),
+        measureUnreadCountsForParticipants: jest.fn().mockResolvedValue(unreadCountsMeasured(new Map([['part-id-fallback', 2]]))),
       }));
 
       const msg = makeMessage({

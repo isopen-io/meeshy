@@ -115,6 +115,12 @@ jest.mock('../../../services/ConversationMessageStatsService', () => ({
 
 import { MessageHandler, type MessageHandlerDependencies } from '../MessageHandler';
 
+// #20873 — le verdict se construit par ses FABRIQUES, jamais à la main :
+// elles seules tiennent `unproven`, que l'éventail LIT pour taire un
+// destinataire sans taire les autres. Un double qui écrit l'objet décrit un
+// collaborateur que la production ne peut pas produire.
+import { unreadCountsMeasured } from '../../../services/unreadVerdict';
+
 // ── Constants ──────────────────────────────────────────────────────────────
 
 const VALID_MSG_ID = 'a1b2c3d4e5f6a1b2c3d4e5f6';
@@ -223,7 +229,7 @@ function makeReadStatusService() {
     // `jest.fn()` nu rend `undefined` : le fan-out le lit comme une mesure
     // absente et LÈVE, ce que son `catch` englobant absorbe. Les témoins qui
     // attendent une pastille posent leur propre mesure.
-    measureUnreadCountsForParticipants: jest.fn(async () => ({ counts: new Map(), complete: true })) as jest.Mock<any>,
+    measureUnreadCountsForParticipants: jest.fn(async () => (unreadCountsMeasured(new Map()))) as jest.Mock<any>,
     markMessagesAsReceived: jest.fn() as jest.Mock<any>,
     getLatestMessageSummary: jest.fn() as jest.Mock<any>,
   };
@@ -886,7 +892,7 @@ describe('MessageHandler — handleMessageDelete', () => {
       { id: 'part-recipient', userId: recipientUserId, joinedAt: new Date('2024-01-01') },
     ]);
     (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(
-      { counts: new Map([['part-recipient', 2]]), complete: true }
+      unreadCountsMeasured(new Map([['part-recipient', 2]]))
     );
 
     await handler.handleMessageDelete(socket, { messageId: VALID_MSG_ID }, callback);
