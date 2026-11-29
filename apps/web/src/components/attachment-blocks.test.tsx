@@ -337,7 +337,13 @@ describe('Attachments — la vidéo : lecteur réel avec URL, repli D-42 sans fi
     const html = renderOne(videoWithoutUrl, { languages: ['fr'] });
     expect(html).toContain('data-video-fallback');
     expect(html).toContain('>Vidéo<');
-    expect(html).toContain('>0 Ko<');
+    // #20935 — le repli échelonne désormais sa taille par le formateur
+    // canonique (`formatPreviewFileSize`), qui rend « 0 o » pour zéro octet en
+    // français. Ce témoin attendait encore le « 0 Ko » de la jumelle
+    // divergente que ce lot-là a retirée : il rougissait sur `dev` depuis
+    // `209f41747`. Ce qu'il veut dire — « une taille est montrée en dernier
+    // recours » — est inchangé.
+    expect(html).toContain('>0 o<');
     expect(html).not.toContain('<video');
   });
 
