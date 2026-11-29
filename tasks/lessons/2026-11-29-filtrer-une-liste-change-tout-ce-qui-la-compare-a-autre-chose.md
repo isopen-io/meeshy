@@ -1,9 +1,14 @@
 ## Filtrer une liste change tout ce qui la COMPARE à autre chose — et le second lecteur n'a souvent rien à voir avec la garde (#20983)
 
 Un lot de sécurité a resserré une lecture d'audience : la liste des
-participations d'un lecteur, désormais filtrée de ses lignes BANNIES avant de
-servir la pastille de reconnexion. La garde est juste, et la requête des
-conversations qui suit ne demande plus que les ids vivants.
+participations d'un lecteur, filtrée de ses lignes BANNIES avant de servir la
+pastille de reconnexion. La garde était juste, et la requête des conversations
+qui suit ne demandait plus que les ids vivants.
+
+*(Ce correctif-là a finalement été RETIRÉ du lot — la couche en aval suffisait,
+et le cliquet de taille des suites a forcé la mesure qui l'a montré. Le piège
+ci-dessous a donc été trouvé et évité plutôt que livré ; il ne se cherche pas
+dans le dépôt. La leçon ne dépend pas de ce correctif.)*
 
 Dix lignes plus bas, un détecteur d'ORPHELINES comparait la liste **non
 filtrée** au résultat de cette requête :
