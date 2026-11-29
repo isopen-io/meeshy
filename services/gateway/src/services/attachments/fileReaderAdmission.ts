@@ -25,7 +25,9 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 import { logger } from '../../utils/logger';
 import {
+  ADMISSION_UNREAD,
   SHARE_LINK_ADMISSION_SELECT,
+  admissionRead,
   shareLinkAdmissionEnd,
   type AdmissionDate,
   type ShareLinkAdmissionRow,
@@ -81,7 +83,8 @@ export const ADMITTED_FILE_READER_WHERE = PARTICIPATION_VIVANTE;
  * précision que seuls certains appelants peuvent offrir :
  *
  * - `joinedAt` DATE l'admission, ce qu'une révocation en attente compare. Absent,
- *   la loi est fail-CLOSED (`shareLinkAdmissionEnd`) ;
+ *   la loi **s'abstient** sur cette seule mort (`AdmissionDate`), les trois
+ *   autres tranchant sans date ;
  * - `anonymousSession.shareLinkId` est le REPLI du lien d'entrée, que
  *   `guestShareLinkId` lit déjà pour les quatre portes d'invité (#10440).
  *   Absent, seule la colonne décide — exactement comme avant ce lot.
@@ -216,16 +219,26 @@ export async function withoutExpiredShareLinks<T extends ShareLinkBoundParticipa
 const hasAccount = (participant: ShareLinkBoundParticipant): boolean => participant.userId != null;
 
 /**
- * Ce que l'appelant sait de la date d'admission — et la CLÉ, pas la valeur, est
- * ce qui l'établit.
+ * Ce que CETTE porte sait de la date d'admission — et ici, pas de date veut dire
+ * pas LUE.
  *
  * `Participant.joinedAt` est `@default(now())` : aucune ligne vivante n'en est
- * dépourvue. Une clé ABSENTE dit donc « ce `select` ne l'a pas demandée », et
- * c'est un fait sur l'APPELANT ; une clé présente et nulle dit « ligne abîmée »,
- * et c'est un fait sur la LIGNE. La loi les arbitre à l'opposé
- * (`AdmissionDate`), donc le site qui lit la ligne doit les distinguer — ce
- * qu'un `?? null` effaçait, en faisant fail-closer le chemin nominal des trois
- * audiences socket, dont aucun `select` ne porte cette colonne.
+ * dépourvue, donc une date qui manque à l'une de ces lignes ne dit rien du
+ * porteur — elle dit que le `select` de l'appelant ne l'a pas demandée. Les
+ * trois audiences socket sont exactement dans ce cas.
+ *
+ * **La première version discriminait sur la PRÉSENCE DE LA CLÉ**
+ * (`'joinedAt' in participant`), et la seconde passe de l'audit a mesuré que le
+ * piège avait seulement déménagé : `{ joinedAt: undefined }` — ce que produit le
+ * `spread` le plus anodin — rendait le fail-closed, l'omission rendait
+ * l'abstention, et les deux sont TYPE-IDENTIQUES, donc `tsc` ne pouvait pas les
+ * séparer. Lire la VALEUR en égalité lâche ferme ce piège, et ferme du même coup
+ * la dépendance à un comportement de Prisma qu'on ne peut pas mesurer sans base
+ * (une colonne sélectionnée mais absente du document rend-elle `null` ou rien ?)
+ * : ici, les deux mènent au même verdict.
+ *
+ * Le fail-closed sur une ligne ABÎMÉE reste, lui, chez `guestAccessEnd`, le seul
+ * site qui lit la ligne pour elle-même et pour qui `null` est une information.
  */
 const admissionDateOf = (participant: ShareLinkBoundParticipant): AdmissionDate =>
-  'joinedAt' in participant ? (participant.joinedAt ?? null) : 'unknown';
+  participant.joinedAt == null ? ADMISSION_UNREAD : admissionRead(participant.joinedAt);

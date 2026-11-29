@@ -109,10 +109,23 @@ describe('withoutExpiredShareLinks — les quatre morts du lien, par population'
     expect(await keptIds(prisma, [guest('p-unprojected', 'l-pending')])).toEqual(['p-unprojected']);
   });
 
-  it('reste fail-CLOSED quand la date est PROJETÉE mais NULLE — une ligne abîmée, pas un `select` court', async () => {
+  it('traite une date NULLE comme NON LUE — `@default(now())` : une ligne vivante en a toujours une', async () => {
+    // Seconde passe de l'audit : discriminer sur la PRÉSENCE DE LA CLÉ laissait
+    // `{ joinedAt: undefined }` — ce que produit le `spread` le plus anodin —
+    // rendre le fail-closed quand l'omission rendait l'abstention, deux formes
+    // TYPE-IDENTIQUES que `tsc` ne peut pas séparer. Cette porte lit donc la
+    // VALEUR en égalité lâche, et le fail-closed sur une ligne ABÎMÉE reste chez
+    // `guestAccessEnd`, le seul site qui lit la ligne pour elle-même.
     const prisma = linkPrisma([{ id: 'l-pending', guestRevocationPendingAt: new Date(NOW.getTime() - 60_000) }]);
-    const row = { id: 'p-damaged', userId: null, shareLinkId: 'l-pending', joinedAt: null };
-    expect(await keptIds(prisma, [row])).toEqual([]);
+    const nulle = { id: 'p-null', userId: null, shareLinkId: 'l-pending', joinedAt: null };
+    const absente = { id: 'p-absent', userId: null, shareLinkId: 'l-pending' };
+    expect(await keptIds(prisma, [nulle, absente])).toEqual(['p-null', 'p-absent']);
+  });
+
+  it('mais une date LUE et antérieure à la marque écarte bien le porteur visé', async () => {
+    const pendingAt = new Date(NOW.getTime() - 60_000);
+    const prisma = linkPrisma([{ id: 'l-pending', guestRevocationPendingAt: pendingAt }]);
+    expect(await keptIds(prisma, [guest('p-visé', 'l-pending', new Date(pendingAt.getTime() - 1))])).toEqual([]);
   });
 
   it('une marque sur un lien FERMÉ n’a pas besoin de date : `closed` tranche avant', async () => {

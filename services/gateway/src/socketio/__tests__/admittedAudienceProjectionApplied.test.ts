@@ -110,3 +110,33 @@ describe('et le troisième `select` — celui du scan ADMIS des lecteurs de trad
     expect(source.slice(start, end)).toContain('userId: true');
   });
 });
+
+describe('et le site où la régression du constat 1 vivait — un lien MARQUÉ dont `joinedAt` n’est pas projeté', () => {
+  // Seconde passe de l'audit (N4) : la régression a été mesurée à CE site, et
+  // n'y avait aucun témoin — les suites de la LOI et de la PORTE la gardaient,
+  // pas l'audience. Sous un fail-close explicite sur l'état NON LU, elles
+  // tombent et celle-ci restait VERTE : un lot futur qui « sécurise » la loi
+  // rendrait donc le noir total du temps réel à ce nouveau venu, tout au vert.
+  const MARKED = { id: LINK, expiresAt: null, isActive: true, guestRevocationPendingAt: new Date(NOW.getTime() - 3_600_000) };
+
+  it('sert le porteur SANS COMPTE entré après la réouverture, comme la garde commune l’admet', async () => {
+    const guest = { id: 'p-newcomer', userId: null, shareLinkId: LINK, joinedAt: new Date(NOW.getTime() - 60_000) };
+    const prisma = projectingPrisma([guest], MARKED);
+    const audience = await loadAdmittedAudience(prisma as never, CONVERSATION, { now: NOW });
+    expect(audience.targets.map((t) => t.id)).toEqual(['p-newcomer']);
+    expect([...audience.excludedKeys]).toEqual([]);
+  });
+
+  it('et la remise des adresses SIGNÉES le sert aussi', async () => {
+    const guest = { id: 'p-newcomer', userId: null, shareLinkId: LINK, joinedAt: new Date(NOW.getTime() - 60_000) };
+    const prisma = projectingPrisma([guest], MARKED);
+    const targets = await readerSignedTargets(prisma as never, {
+      conversationId: CONVERSATION,
+      message: { attachments: [{ isReaderBound: true }] } as never,
+      attachments: [{ isReaderBound: true }],
+      signer: (() => 'https://signed') as never,
+      now: NOW,
+    });
+    expect((targets ?? []).map((t) => t.participantId)).toEqual(['p-newcomer']);
+  });
+});

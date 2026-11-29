@@ -115,22 +115,50 @@ export function shareLinkHasExpired(
 }
 
 /**
- * La date d'admission d'un porteur, ou l'AVEU qu'on ne l'a pas lue.
+ * La date d'admission d'un porteur, ou l'AVEU qu'on ne l'a pas lue — et c'est
+ * une SOMME, pas une valeur sentinelle.
  *
- * Les trois états ne se confondent pas, et c'est un défaut mesuré qui l'a
- * imposé (audit adversarial de #20896) : `null` est une date ABSENTE d'une
- * ligne qui devrait en avoir une — `Participant.joinedAt` est `@default(now())`,
- * donc c'est une ligne abîmée, et la traiter comme « entré avant » est
- * fail-closed à bon droit. `'unknown'` est une colonne NON PROJETÉE, ce qui
- * n'est pas un fait sur le porteur mais sur l'appelant.
+ * Les deux états ne se confondent pas, et c'est un défaut mesuré qui l'a imposé
+ * (audit adversarial de #20896) : une date NON LUE n'est pas un fait sur le
+ * porteur mais sur l'APPELANT, et aucun des trois `select` d'audience socket ne
+ * porte `joinedAt`. Les fondre faisait fail-CLOSER le chemin NOMINAL : tout
+ * porteur sans compte d'un lien MARQUÉ était éjecté, **y compris celui entré
+ * après la réouverture du lien**, que la garde commune admet. Une branche de
+ * sûreté qui s'exécute sur le chemin nominal n'est pas une sûreté, c'est un
+ * défaut.
  *
- * Les fondre faisait fail-CLOSER le chemin NOMINAL de trois audiences socket,
- * dont aucun `select` ne porte `joinedAt` : tout porteur sans compte d'un lien
- * MARQUÉ était éjecté, **y compris celui entré après la réouverture du lien**,
- * que la garde commune admet. Une branche de sûreté qui s'exécute sur le chemin
- * nominal n'est pas une sûreté, c'est un défaut.
+ * ─── Pourquoi une SOMME et non la chaîne `'unknown'` ────────────────────────
+ *
+ * La première réparation employait la sentinelle `'unknown'`, et la seconde
+ * passe de l'audit a mesuré qu'elle rendait l'abstention **INFALSIFIABLE** :
+ * `new Date('unknown').getTime()` vaut `NaN`, et `NaN <= cutoff` vaut `false`,
+ * donc la sentinelle s'abstenait TOUTE SEULE en traversant la comparaison. Les
+ * deux `if` explicites qui l'écrivaient étaient de la documentation exécutable —
+ * les retirer tous les deux laissait **34 témoins verts**, et changer la
+ * sentinelle ramenait le défaut bloquant en silence.
+ *
+ * C'est le défaut que `decisions.md` décrit sous #20779 — « un court-circuit
+ * écrit DEUX fois dont chaque couche couvrait l'autre » — avec une troisième
+ * couche ACCIDENTELLE. Le remède du dépôt est d'en garder UNE et de la rendre
+ * falsifiable, jamais d'en ajouter une quatrième : sous cette somme, retirer la
+ * branche `kind === 'unread'` **ne compile plus** (`at` n'existe pas sur
+ * l'union). La garde est portée par le compilateur, pas par un témoin qui
+ * pourrait ne pas la voir.
+ *
+ * Et l'état se DÉCLARE à l'appel. La version précédente le déduisait de la
+ * présence de la clé (`'joinedAt' in participant`), si bien que `{ joinedAt:
+ * undefined }` — ce que produit le `spread` le plus anodin — ressuscitait le
+ * fail-closed sans que `tsc` puisse le voir.
  */
-export type AdmissionDate = Date | string | null | 'unknown';
+export type AdmissionDate =
+  | { readonly kind: 'read'; readonly at: Date | string | null }
+  | { readonly kind: 'unread' };
+
+/** La date d'admission a été LUE — `null` = la ligne ne la porte pas. */
+export const admissionRead = (at: Date | string | null): AdmissionDate => ({ kind: 'read', at });
+
+/** L'appelant DÉCLARE qu'il ne l'a pas lue. */
+export const ADMISSION_UNREAD: AdmissionDate = { kind: 'unread' };
 
 /**
  * Les trois morts qui frappent APRÈS l'admission — tout sauf l'échéance.
@@ -146,16 +174,26 @@ export type AdmissionDate = Date | string | null | 'unknown';
  * ─── Ce que la marque de révocation exige pour conclure ──────────────────────
  *
  * Une révocation EN ATTENTE se compare à une date d'admission ; sans date, elle
- * ne prouve rien du porteur et la loi **s'abstient** (`'unknown'`). Ce n'est pas
- * un relâchement : chaque écriture de la marque pose, dans la même opération,
- * une autre mort que la loi attrape sans date — `isActive: false` (fermeture,
- * suppression, salon orphelin) ou une échéance déjà dépassée (le `PATCH`
- * d'échéance de `closesShareLinkNow`). La marque n'est donc SEULE que sur un
- * lien ROUVERT dont elle n'a pas été levée (aucune des trois réouvertures ne la
- * lève : `/toggle`, `PATCH isActive: true`, réouverture admin), et dans ce cas
- * les porteurs qu'elle visait sont précisément ceux dont il faudrait connaître
- * la date. L'autorité est alors celle qui l'a : `guestAccessEnd`, opposé à
- * chaque requête REST et par le minuteur de session (~6 min).
+ * ne prouve rien du porteur et la loi **s'abstient**. Ce que coûte l'abstention
+ * est borné par la POPULATION que la marque vise, et c'est cette chaîne qui
+ * porte la justification — non pas une énumération des écrivains d'aujourd'hui,
+ * qui se périme au neuvième (ce module s'est déjà fait prendre deux fois sur
+ * cette table) :
+ *
+ * 1. la marque ne vise que `type: 'anonymous'` (`shareLinkActiveGuestsWhere`) —
+ *    un INSCRIT n'est pas dans sa population, la question ne se pose pas ;
+ * 2. tout porteur sans compte est tenu par TROIS portes qui projettent toutes
+ *    `joinedAt` et appliquent la loi ENTIÈRE : `middleware/auth.ts` (chaque
+ *    requête REST), la porte de connexion socket, et le minuteur de session qui
+ *    le DÉCONNECTE en ~6 min ;
+ * 3. les OCTETS ne partent jamais : `attachmentReadVerdict` projette `joinedAt`
+ *    sur ses deux moitiés, donc l'abstention ne remet qu'une adresse SIGNÉE que
+ *    la route de fichier refuse ensuite — une vignette cassée, pas un secret.
+ *
+ * Le prix est donc une période de relecture d'événements vivants à une socket
+ * DÉJÀ ouverte, puis la coupure. En face, le fail-closed coûtait à un nouveau
+ * venu LÉGITIME le noir total du temps réel — adresse, `except` sur la room du
+ * fil, et file hors ligne — sans borne et sans recours.
  */
 export function shareLinkRevocationAfterAdmission(params: {
   readonly link: ShareLinkAdmissionRow | null | undefined;
@@ -164,8 +202,10 @@ export function shareLinkRevocationAfterAdmission(params: {
   const { link, admittedAt } = params;
   if (!link) return 'missing';
   if (link.isActive === false) return 'closed';
-  if (admittedAt === 'unknown') return null;
-  if (admittedBeforePendingRevocation(admittedAt, link.guestRevocationPendingAt)) return 'revocation-pending';
+  // Retirer cette branche NE COMPILE PAS : `at` n'existe pas sur l'union. C'est
+  // la seule écriture de l'abstention, et elle est portée par le compilateur.
+  if (admittedAt === undefined || admittedAt.kind === 'unread') return null;
+  if (admittedBeforePendingRevocation(admittedAt.at, link.guestRevocationPendingAt)) return 'revocation-pending';
   return null;
 }
 
@@ -188,14 +228,14 @@ export function shareLinkAdmissionEnd(params: {
 
 /**
  * Une date d'entrée ABSENTE sous une marque posée vaut « entré avant », et une
- * date dans la marge d'horloge aussi : fail-closed. Le cas `'unknown'` est
- * tranché par l'appelant, et n'arrive jamais ici.
+ * date dans la marge d'horloge aussi : fail-closed. L'état NON LU n'arrive
+ * jamais ici — le type ne le permet pas, et c'est ce qui rend son unique garde
+ * falsifiable.
  */
 function admittedBeforePendingRevocation(
-  joinedAt: Date | string | null | undefined,
+  joinedAt: Date | string | null,
   pendingAt: Date | string | null | undefined,
 ): boolean {
-  if (joinedAt === 'unknown') return false;
   if (!pendingAt) return false;
   if (!joinedAt) return true;
   return new Date(joinedAt).getTime() <= pendingRevocationAdmissionCutoff(new Date(pendingAt)).getTime();

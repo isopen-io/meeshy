@@ -158,30 +158,49 @@ meurt ? » est #20908, assignée au porteur. Rien n'y est anticipé.
    `excludedKeys` ferme les trois sorties que #20855 vient d'unifier, et sur le
    chemin signé un lecteur hors plan ne reçoit **aucun `message:new`**.
 
-   D'où `AdmissionDate`, trois états : une `Date` LUE ; `null`, ABSENTE d'une
-   ligne qui devrait en avoir une (`@default(now())`, donc ligne abîmée —
-   fail-closed inchangé, c'est l'arbitrage de #10492) ; et `'unknown'`, NON LUE,
-   qui est un fait sur l'APPELANT et non sur le porteur, où la marque
-   **s'abstient**. C'est la CLÉ et non la valeur qui établit l'état
-   (`'joinedAt' in participant`).
+   D'où `AdmissionDate`, et la SECONDE passe de l'audit a mesuré que sa première
+   forme — la sentinelle `'unknown'` — rendait l'abstention **INFALSIFIABLE** :
+   `new Date('unknown').getTime()` vaut `NaN`, `NaN <= cutoff` vaut `false`, donc
+   la sentinelle s'abstenait toute seule en traversant la comparaison. Retirer
+   les DEUX `if` qui l'écrivaient laissait **34 témoins verts**, et changer la
+   sentinelle ramenait le défaut bloquant en silence. C'est le défaut que ce
+   registre décrit sous #20779 — « un court-circuit écrit DEUX fois dont chaque
+   couche couvrait l'autre » — avec une troisième couche ACCIDENTELLE, et le
+   remède du dépôt est d'en garder UNE et de la rendre falsifiable.
+
+   `AdmissionDate` est donc une SOMME : `{ kind: 'read'; at }` ou
+   `{ kind: 'unread' }`. Retirer la branche d'abstention **ne compile plus**
+   (`at` n'existe pas sur l'union, `TS2339`) : la garde est portée par le
+   compilateur, pas par un témoin qui pourrait ne pas la voir. Et l'état se
+   DÉCLARE à l'appel : la version intermédiaire le déduisait de la présence de la
+   clé (`'joinedAt' in participant`), ce qui déplaçait le piège d'un cran —
+   `{ joinedAt: undefined }`, que produit le `spread` le plus anodin, rendait le
+   fail-closed quand l'omission rendait l'abstention, deux formes
+   TYPE-IDENTIQUES. La porte lit désormais la VALEUR en égalité lâche, ce qui
+   ferme aussi la dépendance à un comportement de Prisma qu'on ne peut pas
+   mesurer sans base (une colonne sélectionnée mais absente du document rend-elle
+   `null` ou rien ?) : les deux mènent au même verdict. Le fail-closed sur une
+   ligne ABÎMÉE reste chez `guestAccessEnd`, le seul site qui lit la ligne pour
+   elle-même et pour qui `null` est une information.
 
    > **Une branche de sûreté qui s'exécute sur le chemin NOMINAL n'est pas une
    > sûreté.** Le fail-closed de `guestAccessEnd` est juste parce que ses quatre
    > portes lisent la LIGNE ; la même phrase, portée à un appelant qui ne la lit
    > pas, change de sens sans changer de mots.
 
-   **L'abstention ne coûte rien de ce que la marque protégeait**, et la raison a
-   dû être mesurée plutôt que supposée : chaque écriture de la marque pose, dans
-   la même opération, une autre mort que la loi attrape SANS date. La première
-   rédaction l'écrivait « toute écriture pose `isActive: false` » — **faux** :
-   `closesShareLinkNow` (`routes/links/management.ts`) déclenche aussi sur un
-   `PATCH` qui pose une `expiresAt` DÉJÀ DÉPASSÉE, lequel n'écrit pas `isActive`.
-   Les deux restent couverts — par `closed` pour l'un, par `expired` pour l'autre.
-   La marque n'est donc SEULE que sur un lien RÉOUVERT dont elle n'a pas été
-   levée, et là les porteurs qu'elle visait sont précisément ceux dont il
-   faudrait connaître la date. L'autorité est alors celle qui l'a :
-   `guestAccessEnd`, opposé à chaque requête REST et par le minuteur de session
-   (~6 min).
+   **Ce que coûte l'abstention est borné par la POPULATION que la marque vise**,
+   et c'est cette chaîne qui porte la justification — pas une énumération des
+   écrivains d'aujourd'hui, qui se périme au neuvième, et sur laquelle ce lot
+   s'est déjà fait prendre deux fois : (1) la marque ne vise que
+   `type: 'anonymous'`, donc un INSCRIT n'est pas dans sa population ; (2) tout
+   porteur sans compte est tenu par TROIS portes qui projettent toutes `joinedAt`
+   et appliquent la loi entière — chaque requête REST, la connexion socket, et le
+   minuteur qui le DÉCONNECTE en ~6 min ; (3) les OCTETS ne partent jamais,
+   `attachmentReadVerdict` projetant `joinedAt` sur ses deux moitiés, si bien que
+   l'abstention ne remet qu'une adresse signée que la route de fichier refuse
+   ensuite — une vignette cassée, pas un secret. En face, le fail-closed coûtait
+   à un nouveau venu LÉGITIME le noir total du temps réel, sans borne et sans
+   recours.
 
 ### Les TREIZE lecteurs du lien, relevés — et pourquoi onze restent sur l'échéance
 

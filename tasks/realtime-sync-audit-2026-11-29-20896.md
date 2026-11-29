@@ -178,6 +178,55 @@ fait partie de la loi » ne vaut que de deux lecteurs sur cinq (9).
 > projection qui tranche.**
 
 
+## La SECONDE passe de l'audit, et ce qu'elle apprend sur une réparation
+
+Verdict : non bloquant, polarité de l'abstention confirmée, et **quatre
+constats neufs dont un porte sur la falsifiabilité de la réparation
+elle-même** — c'est celui qui valait le plus.
+
+**L'abstention était écrite TROIS fois, dont une par accident.** La sentinelle
+`'unknown'` étant une chaîne, `new Date('unknown').getTime()` vaut `NaN` et
+`NaN <= cutoff` vaut `false` : elle s'abstenait toute seule en traversant la
+comparaison. Retirer les DEUX `if` explicites laissait **34 témoins verts**, et
+changer la sentinelle ramenait le défaut bloquant en silence. Mes trois témoins
+attrapaient un RENVERSEMENT de polarité, jamais la DISPARITION du mécanisme.
+
+> **Un mécanisme qu'un accident de coercition implémente déjà n'a pas de
+> témoin, il a une coïncidence.** Et la question qui l'attrape n'est pas « mon
+> témoin tombe-t-il si j'inverse la règle ? » mais **« tombe-t-il si je RETIRE
+> la règle ? »** — les deux mutations ne sont pas la même, et seule la seconde
+> mesure que le code porte la règle.
+
+Le remède est celui que le registre prescrit sous #20779 (« un court-circuit
+écrit DEUX fois dont chaque couche couvrait l'autre ») : en garder UNE et la
+rendre falsifiable. `AdmissionDate` est devenu une SOMME, et retirer sa branche
+d'abstention **ne compile plus** (`TS2339`) — la garde est portée par le
+compilateur. Mesuré dans les deux sens : retrait ⇒ `tsc` rouge ; renversement ⇒
+les trois suites rouges, l'audience comprise.
+
+**Et le piège avait seulement DÉMÉNAGÉ de la valeur vers la clé.** Discriminer
+sur `'joinedAt' in participant` faisait rendre au `{ joinedAt: undefined }` d'un
+`spread` anodin le fail-closed, quand l'omission rendait l'abstention — deux
+formes TYPE-IDENTIQUES, aux verdicts opposés, que `tsc` ne peut pas séparer.
+C'est la forme exacte du défaut que ce lot venait de fermer, un cran plus loin.
+La porte lit désormais la VALEUR en égalité lâche, ce qui ferme en prime la
+dépendance à un comportement de Prisma qu'aucune mesure du conteneur ne peut
+trancher.
+
+**Le quatrième : la régression bloquante n'avait de témoin à AUCUN des trois
+sites où elle avait été mesurée.** Les suites de la LOI et de la PORTE la
+gardaient ; l'AUDIENCE restait verte sous le renversement de polarité. Elle a
+maintenant les deux témoins qui manquaient, à cinq lignes de ceux qui
+existaient.
+
+Et une recommandation de prose, suivie : l'abstention était justifiée par une
+ÉNUMÉRATION des écrivains de la marque — la table sur laquelle ce lot s'était
+déjà fait prendre deux fois. Elle l'est désormais par la POPULATION que la
+marque vise, qui ne dépend d'aucune liste : la marque ne vise que les porteurs
+sans compte, trois portes qui projettent toutes la date les tiennent, et les
+octets ne partent jamais.
+
+
 ## Suivis ouverts
 
 | issue | ce qu'elle porte |
