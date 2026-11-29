@@ -82,6 +82,12 @@ export type GameBaselineSummary = {
   readonly sampled: boolean;
   /** De la semaine la plus récente à la plus ancienne. */
   readonly retention: readonly RetentionCohort[];
+  /**
+   * Le lundi UTC de la plus ancienne semaine d'inscription dont un compte a son jour d'inscription gardé (#20638) :
+   * la semaine où la mesure du retour classique a commencé. `null` tant qu'aucun compte n'est mesuré. Une semaine,
+   * jamais un jour : la même finesse que les cohortes. Absent d'une passerelle d'avant #20638.
+   */
+  readonly classicSince?: string | null;
   /** Du jour le plus ancien à aujourd'hui, un jour par entrée, zéros compris. */
   readonly daily: readonly GameDailyCounters[];
   /** Les Flammes d'au moins `minDays` jours encore vivantes aujourd'hui (allumées, à risque ou couvertes). */
