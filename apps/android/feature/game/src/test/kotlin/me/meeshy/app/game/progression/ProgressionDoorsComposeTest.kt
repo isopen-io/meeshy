@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import me.meeshy.app.game.pages.GAME_DOOR_BADGE_TAG
 import me.meeshy.feature.game.R
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -67,7 +68,7 @@ class ProgressionDoorsComposeTest {
             }
         }
 
-        compose.onNodeWithTag(CHRONICLE_NOTICE_TAG, useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(GAME_DOOR_BADGE_TAG, useUnmergedTree = true).assertExists()
         compose.onNodeWithText(context.getString(R.string.game_door_notebook))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, context.getString(R.string.game_photo_alert_badge_a11y)))
     }
@@ -78,7 +79,7 @@ class ProgressionDoorsComposeTest {
             MeeshyTheme { ProgressionDoors(hasGame = true, onOpenNotebook = {}, onOpenRules = {}, onOpenSettings = {}) }
         }
 
-        compose.onNodeWithTag(CHRONICLE_NOTICE_TAG, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(GAME_DOOR_BADGE_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
