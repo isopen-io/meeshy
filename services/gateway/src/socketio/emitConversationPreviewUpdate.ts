@@ -4,7 +4,7 @@ import { loadPreviewReaderDeadlines } from './utils/previewReaderDeadlines';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { MESSAGE_ATTACHMENT_ORDER } from '../services/attachments/attachmentIncludes';
 import { emitConversationUpdatedPerReader } from './conversationUpdatedPerReader';
-import { withoutExpiredShareLinks } from '../services/attachments/fileReaderAdmission';
+import { withoutDeadShareLinks } from '../services/attachments/fileReaderAdmission';
 import { participantUserRoomTargets } from './emitToConversationParticipants';
 import {
   PREVIEW_MEDIA_ATTACHMENT_SELECT,
@@ -358,7 +358,7 @@ export async function emitConversationPreviewUpdate(
     // lecture de plancher par lecteur pour des lecteurs qu'on écarte ensuite.
     // Coût nul quand personne n'est entré par lien : la loi partagée ne lit
     // alors aucun lien (témoin dédié).
-    const targets = await withoutExpiredShareLinks(prisma, scoped, new Date());
+    const targets = await withoutDeadShareLinks(prisma, scoped, new Date());
     if (targets.length === 0) return;
 
     // Le dernier message GLOBAL n'est pas le dernier message de tout le monde :
