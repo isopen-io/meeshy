@@ -61,6 +61,24 @@
  * retombe sur le curseur en l'absence d'entrée figée — c'est #18701, et c'est
  * la moitié de la chaîne que ce lot ne ferme pas.
  *
+ * ## Et la DIFFUSION de ce périmètre : trois témoins de plus (#20978)
+ *
+ * Les cinq témoins ci-dessus assertent tous le `messageIds` remis à
+ * `markMessagesAsReceived` — le périmètre de l'ÉCRITURE. **Aucun ne regardait
+ * `summary`**, et le défaut vivait exactement là : le drain composait son
+ * accusé sur place (`getLatestMessageSummary`, le dernier message du fil) et
+ * n'émettait qu'UN événement, pendant que les clients appliquent le résumé PAR
+ * message. Cinq messages remis, une seule coche qui avance.
+ *
+ * > **Un témoin de périmètre d'ÉCRITURE n'atteste rien de la DIFFUSION de ce
+ * > périmètre.** C'est le reproche de ce fichier à son prédécesseur, rejoué un
+ * > cran plus bas et contre lui-même : son doc-comment reconnaissait doubler le
+ * > service et n'exercer jamais l'effet, et il a fallu dix-huit mois pour qu'on
+ * > demande quel effet.
+ *
+ * Les trois nouveaux témoins lisent donc le FIL (`receiptSummaries`), jamais
+ * les arguments d'un service doublé.
+ *
  * @jest-environment node
  */
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
@@ -134,9 +152,7 @@ describe('rejeu hors ligne — l’accusé de remise ne nomme que ce qui est par
     // curseur et le gel par message ont lieu dans les deux cas (c'est ce que
     // `broadcastReadStatus` documente). On la pose pour que le chemin soit
     // complet et que le témoin ne dépende pas d'un défaut de service.
-    manager.privacyPreferencesService.getPreferencesForUsers = jest.fn(async () =>
-      new Map([['reader', { showReadReceipts: true }]]),
-    ) as any;
+    manager.privacyPreferencesService.shouldShowReadReceipts = jest.fn(async () => true) as any;
   });
 
   /**
@@ -149,6 +165,29 @@ describe('rejeu hors ligne — l’accusé de remise ne nomme que ce qui est par
   const flush = async (): Promise<void> => {
     for (let i = 0; i < 40; i += 1) await new Promise((resolve) => setImmediate(resolve));
   };
+
+  /**
+   * Les résumés RÉELLEMENT diffusés, dans l'ordre d'émission — la moitié que ce
+   * fichier ne regardait pas (#20978). On lit le fil, pas les arguments d'un
+   * service doublé : c'est la seule observation qui distingue « l'écriture nomme
+   * N messages » de « l'expéditeur en voit N bouger ».
+   *
+   * **Il COMPTE les émissions, il ne les dédoublonne pas**, et c'est un
+   * correctif de l'audit adversarial du lot : la première rédaction filtrait par
+   * identité d'objet, si bien qu'un éventail DUPLIQUÉ — chaque accusé parti deux
+   * fois, deux réveils radio par socket — laissait les huit témoins de ce
+   * fichier VERTS. Le dédoublonnage s'excusait d'une copie d'acteur qui, sur un
+   * `received`, **n'existe pas** : `actorReadSync` y est absent (l'arriéré ne se
+   * lit que sur un `read`), donc le motif qu'il justifiait n'était pas là.
+   *
+   * > Un helper d'observation qui NORMALISE ce qu'il observe aveugle le témoin
+   * > qui s'appuie sur lui — et il l'aveugle précisément sur la propriété de
+   * > VOLUME, la seule que ce lot change.
+   */
+  const receiptSummaries = (): any[] =>
+    ioState.toEmit.mock.calls
+      .filter(([event]: any[]) => event === 'read-status:updated')
+      .map(([, payload]: any[]) => payload?.summary);
 
   /**
    * LE témoin du lot. M1 ne part pas (l'émission lève — le cas pour lequel
@@ -255,6 +294,118 @@ describe('rejeu hors ligne — l’accusé de remise ne nomme que ce qui est par
     expect(received).toHaveBeenCalledTimes(1);
     const [, , , options] = received.mock.calls[0] as any[];
     expect(options?.messageIds).toEqual([M2]);
+  });
+
+  /**
+   * #20978 — LE témoin du lot : l'écriture est par MESSAGE, la DIFFUSION ne
+   * l'était pas.
+   *
+   * Les cinq témoins ci-dessus assertent tous le `messageIds` remis à
+   * `markMessagesAsReceived`, c'est-à-dire le périmètre de l'ÉCRITURE. Aucun ne
+   * regarde ce qui PART — et c'est exactement l'espace où le défaut vivait :
+   * le drain composait son accusé sur place
+   * (`getLatestMessageSummary`, le DERNIER message non supprimé du fil) et
+   * n'émettait qu'UN `read-status:updated`, nommant un seul message.
+   *
+   * Les clients appliquent le résumé PAR message (`findCachedThreadMessage(…,
+   * summary.messageId)` côté web) : Bob envoie 5 messages pendant qu'Alice est
+   * hors ligne, le drain gèle `deliveredAt` sur les 5, et Bob voit la coche
+   * avancer sur le DERNIER seulement. L'état en base est juste ; c'est l'accusé
+   * qui ne le dit pas.
+   *
+   * > **Un témoin de périmètre d'ÉCRITURE n'atteste rien de la DIFFUSION de ce
+   * > périmètre.** Les deux moitiés de ce chemin ont été corrigées à dix-huit
+   * > mois d'écart et dans l'ordre inverse de #16961 : là l'écriture avait été
+   * > supposée par message et ne l'était pas (#20084) ; ici elle l'est, et la
+   * > diffusion ne l'a pas suivie.
+   */
+  it('diffuse UN résumé PAR message remis, chacun nommant le sien', async () => {
+    manager.readStatusService.markMessagesAsReceived = jest.fn<any>().mockResolvedValue(0);
+    manager.readStatusService.getConversationReadStatuses = jest.fn<any>().mockResolvedValue(
+      new Map([
+        [M1, { totalMembers: 2, receivedCount: 1, readCount: 0, readByAllAt: null }],
+        [M2, { totalMembers: 2, receivedCount: 2, readCount: 0, readByAllAt: null }],
+      ]),
+    );
+    manager.setDeliveryQueue(queueOf([entry(M1), entry(M2)]));
+
+    await manager._drainPendingMessages('reader', false);
+    await flush();
+
+    expect(manager.readStatusService.getConversationReadStatuses)
+      .toHaveBeenCalledWith(CONV, [M1, M2], null);
+    expect(receiptSummaries()).toEqual([
+      { messageId: M1, totalMembers: 2, deliveredCount: 1, readCount: 0, readByAllAt: null },
+      { messageId: M2, totalMembers: 2, deliveredCount: 2, readCount: 0, readByAllAt: null },
+    ]);
+  });
+
+  /**
+   * L'autre moitié de la décision, et elle n'est pas négociable : sur un verdict
+   * de LIVRAISON, l'absence de preuve échoue OUVERT. Une lecture par message qui
+   * LÈVE retombe sur l'agrégat — jamais sur le silence, qui priverait
+   * l'expéditeur de tout, là où l'agrégat lui sert au moins l'état du fil.
+   *
+   * Le drain n'a pas à réimplémenter ce repli : il est dans `buildSummaries`
+   * (`broadcastReadStatus`), avec ses trois issues. Ce témoin atteste que le
+   * drain le CONSOMME.
+   */
+  it('une lecture par message tombée retombe sur l’agrégat, jamais sur le silence', async () => {
+    manager.readStatusService.markMessagesAsReceived = jest.fn<any>().mockResolvedValue(0);
+    manager.readStatusService.getConversationReadStatuses = jest
+      .fn<any>()
+      .mockRejectedValue(new Error('mongo down'));
+    manager.readStatusService.getLatestMessageSummary = jest.fn<any>().mockResolvedValue({
+      messageId: M2,
+      totalMembers: 2,
+      deliveredCount: 2,
+      readCount: 0,
+      readByAllAt: null,
+    });
+    manager.setDeliveryQueue(queueOf([entry(M1), entry(M2)]));
+
+    await manager._drainPendingMessages('reader', false);
+    await flush();
+
+    const summaries = receiptSummaries();
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0]?.messageId).toBe(M2);
+  });
+
+  /**
+   * Le VERROU APRÈS SON DÉMÉNAGEMENT — et ce que ce témoin n'atteste PAS.
+   *
+   * La préférence tait la DIFFUSION, elle n'annule pas l'ENREGISTREMENT. Le
+   * drain lisait la préférence lui-même (`getPreferencesForUsers` +
+   * `mayBroadcastReceipt`) ; `broadcastReadStatus` interroge
+   * `shouldShowReadReceipts`, qui résout la MÊME valeur par le MÊME cache
+   * (`getPreferences`, mesuré sur les quatre cas : inscrit, anonyme, rien en
+   * base, base tombée). Le doublon est retiré, pas empilé.
+   *
+   * ⚠️ **Il PASSAIT avant le correctif, et pour une mauvaise raison** (audit
+   * adversarial) : le `beforeEach` ayant remplacé le double de
+   * `getPreferencesForUsers` par celui de `shouldShowReadReceipts`, l'ancien
+   * code lisait `prefMap.get('reader') === undefined`, posait
+   * `mayBroadcastReceipt = false`, et ne diffusait RIEN. Il ne distingue donc
+   * pas, sur l'arbre d'AVANT, « la garde tait la diffusion » de « la diffusion
+   * est cassée ». Sous le code d'APRÈS il a des dents, et c'est ce qu'il garde :
+   * neutraliser `if (!shouldShowReadReceipts)` dans l'unité le fait tomber, lui
+   * et lui seul. Ce qu'atteste la CORRECTION est le témoin d'au-dessus.
+   */
+  it('la préférence tait la diffusion et laisse le gel par message intact', async () => {
+    const received = jest.fn<any>().mockResolvedValue(0);
+    manager.readStatusService.markMessagesAsReceived = received;
+    manager.privacyPreferencesService.shouldShowReadReceipts = jest
+      .fn<any>()
+      .mockResolvedValue(false);
+    manager.setDeliveryQueue(queueOf([entry(M1), entry(M2)]));
+
+    await manager._drainPendingMessages('reader', false);
+    await flush();
+
+    const [, , , options] = received.mock.calls[0] as any[];
+    expect([...(options?.messageIds ?? [])].sort()).toEqual([M1, M2].sort());
+    expect(receiptSummaries()).toEqual([]);
   });
 
 });

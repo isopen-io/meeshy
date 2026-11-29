@@ -1,19 +1,56 @@
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
-import { READ_FLOOR_SELECT, type ReadFloorCursor } from '../services/messaging/readFloor';
-import type { FastifyInstance } from 'fastify';
-import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
-import type { ReadStatusUpdatedEventData, ReadStatusSummary } from '@meeshy/shared/types/socketio-events';
-import type { ConversationBridge } from '@meeshy/shared/types/conversation-bridge';
+import { PARTICIPATION_VIVANTE } from "../routes/conversations/utils/access-control";
+import { RECEIPTS_MAX_WRITE_MESSAGE_IDS } from "../routes/conversations/receipts-contracts";
+import {
+  READ_FLOOR_SELECT,
+  type ReadFloorCursor,
+} from "../services/messaging/readFloor";
+import type { FastifyInstance } from "fastify";
+import { SERVER_EVENTS, ROOMS } from "@meeshy/shared/types/socketio-events";
+import type {
+  ReadStatusUpdatedEventData,
+  ReadStatusSummary,
+} from "@meeshy/shared/types/socketio-events";
+import type { ConversationBridge } from "@meeshy/shared/types/conversation-bridge";
 import {
   emitToConversationParticipants,
   type ConversationRoomEmitter,
-} from './emitToConversationParticipants.js';
-import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
+  type ParticipantRoomTarget,
+} from "./emitToConversationParticipants.js";
+import { bridgeComputed, bridgeNotComputed } from "./unreadBridgeField.js";
 
-import { enhancedLogger } from '../utils/logger-enhanced.js';
-import { getSharedNotificationService } from '../services/notifications/notification-service-registry.js';
+import { enhancedLogger } from "../utils/logger-enhanced.js";
+import { getSharedNotificationService } from "../services/notifications/notification-service-registry.js";
 
-const logger = enhancedLogger.child({ module: 'BroadcastReadStatus' });
+const logger = enhancedLogger.child({ module: "BroadcastReadStatus" });
+
+/**
+ * Le plafond du mode PAR MESSAGE — au-delà, le lot cesse d'être DÉCLARÉ et la
+ * diffusion retombe sur l'agrégat (#20978, audit adversarial du lot).
+ *
+ * **Pourquoi la défense est ICI et pas chez l'appelant.** Les trois portes REST
+ * plafonnent à la source — `RECEIPTS_MAX_WRITE_MESSAGE_IDS` (200),
+ * `RECEIPTS_MAX_READ_MESSAGE_IDS` (100), refusés en 400 par
+ * `vetReportedMessages` ET par le `maxItems` du schéma — mais le drain de
+ * reconnexion n'est borné que par la FILE (`DELIVERY_QUEUE_MAX_PER_USER`, 500).
+ * Une absence de 48 h pouvait donc faire partir **500**
+ * `read-status:updated`, chacun chaîné sur la room de conversation plus celle de
+ * CHAQUE participant, sur le chemin qu'une tempête de reconnexion emprunte en
+ * cohorte. Cette unité est celle qui ÉMET : c'est à elle de borner ce qu'elle
+ * émet, et le prochain appelant à déclarer un lot n'aura pas lu le site d'en
+ * face.
+ *
+ * **Le lot n'est pas TRONQUÉ**, et la nuance est tout l'arbitrage : tronquer
+ * priverait silencieusement les ids évincés de tout accusé, ce qui est le
+ * défaut que #20978 ferme, à plus petite échelle. Ne plus le DÉCLARER rend
+ * exactement le comportement d'avant #20978 — un résumé agrégé, que le client
+ * complète de toute façon par le refetch qu'il a déjà armé sur
+ * `message:pending-delivered`.
+ *
+ * La valeur suit le plafond d'ÉCRITURE le plus large du dépôt plutôt qu'un
+ * nombre neuf : un lot trop grand pour être écrit en une fois n'a pas de raison
+ * d'être diffusé en une fois.
+ */
+export const PER_MESSAGE_FANOUT_MAX = RECEIPTS_MAX_WRITE_MESSAGE_IDS;
 
 /**
  * Les deux lectures dont la diffusion a besoin, nommées par ce qu'elles
@@ -34,7 +71,7 @@ export interface ReadStatusSummarySource {
    */
   measureUnreadCount(
     participantId: string,
-    conversationId: string
+    conversationId: string,
   ): Promise<{ readonly count: number; readonly complete: boolean }>;
   /**
    * G-5 (#7347) — un résumé PAR message, pour l'arriéré FIGÉ d'un accusé exact
@@ -48,18 +85,26 @@ export interface ReadStatusSummarySource {
   getConversationReadStatuses?(
     conversationId: string,
     messageIds: string[],
-    historyFloor: Date | null
+    historyFloor: Date | null,
   ): Promise<
     Map<
       string,
-      { totalMembers: number; receivedCount: number; readCount: number; readByAllAt: Date | null }
+      {
+        totalMembers: number;
+        receivedCount: number;
+        readCount: number;
+        readByAllAt: Date | null;
+      }
     >
   >;
 }
 
 /** La préférence qui autorise — ou tait — l'accusé. `PrivacyPreferencesService`. */
 export interface ReadReceiptVisibility {
-  shouldShowReadReceipts(userId: string, isAnonymous: boolean): Promise<boolean>;
+  shouldShowReadReceipts(
+    userId: string,
+    isAnonymous: boolean,
+  ): Promise<boolean>;
 }
 
 /**
@@ -81,17 +126,17 @@ export interface ReadReceiptVisibility {
 export interface ReadStatusBridgeBuilder {
   buildBridgeData(params: {
     readonly viewerId: string;
-    readonly candidates: readonly { readonly conversationId: string; readonly unreadCount: number }[];
-    readonly cursorsByParticipant?: ReadonlyMap<
-      string,
-      ReadFloorCursor
-    >;
+    readonly candidates: readonly {
+      readonly conversationId: string;
+      readonly unreadCount: number;
+    }[];
+    readonly cursorsByParticipant?: ReadonlyMap<string, ReadFloorCursor>;
   }): Promise<ReadonlyMap<string, { readonly bridge: ConversationBridge }>>;
 }
 
 export interface ReadStatusBroadcastDeps {
   io: ConversationRoomEmitter | null | undefined;
-  prisma: FastifyInstance['prisma'];
+  prisma: FastifyInstance["prisma"];
   readStatusService: ReadStatusSummarySource;
   privacyPreferencesService: ReadReceiptVisibility;
   /**
@@ -114,7 +159,7 @@ export interface ReadStatusBroadcastArgs {
    */
   userId: string;
   isAnonymous: boolean;
-  type: 'read' | 'received';
+  type: "read" | "received";
   /**
    * G-5 (#7347) — le lot FIGÉ par CETTE écriture (`applyReceipt`'s `targeted`,
    * le résultat VETTÉ de `vetReportedMessages`), jamais un lot simplement
@@ -148,14 +193,57 @@ export interface ReadStatusBroadcastArgs {
    * |---|---|---|
    * | `read` | les ids vettés (mode exact) ou la fenêtre | le lot, ou rien |
    * | `delivered` | les ids vettés, un par un | le lot |
-   * | `received` | TOUT le préfixe, en une passe | rien — voir ci-dessous |
+   * | `received` **sans** périmètre (les 4 appelants en ligne) | TOUT le préfixe, en une passe | rien — voir ci-dessous |
+   * | `received` **avec** périmètre (le drain, #20084) | l'ensemble EXACT gravé | le lot |
    *
-   * `received` garde le repli agrégé parce que son écriture n'est pas par
-   * message : `markMessagesAsReceived(participant, conversation)` avance un
-   * curseur sur tout le fil, et servir les seuls ids rapportés décrirait MOINS
-   * que ce que l'appel a figé. C'est une décision, pas un reste.
+   * `received` garde le repli agrégé **quand son écriture n'est pas par
+   * message** : `markMessagesAsReceived(participant, conversation)` — sans
+   * `latestMessageId`, sans `options` — avance un curseur sur tout le fil, et
+   * servir les seuls ids rapportés décrirait MOINS que ce que l'appel a figé.
+   * C'est une décision, pas un reste.
+   *
+   * **Et la même phrase tranche à l'INVERSE quand l'appelant nomme un
+   * périmètre** (#20978). Le drain de reconnexion passe
+   * `markMessagesAsReceived(own.id, conversationId, latestMessageId, {
+   * messageIds })` depuis #18614 / #20084 : `freezeMessageStatus({ messageIds })`
+   * grave l'ensemble EXACT, et le curseur ne suit qu'en index rapide d'un
+   * préfixe PROUVÉ. Ce que l'appel a figé est précisément cette liste — donc
+   * c'est l'AGRÉGAT qui décrit moins, et il laissait les coches de l'expéditeur
+   * bloquées sur tous les messages du lot sauf le dernier.
+   *
+   * > **Une décision écrite est datée, même quand elle n'est pas dated.**
+   * > Celle-ci était juste et motivée ; sa prémisse — « l'écriture de `received`
+   * > n'est pas par message » — a été invalidée par un lot qui parlait d'autre
+   * > chose (le périmètre d'une ÉCRITURE), sans que personne ne revienne relire
+   * > ce qui en DÉPENDAIT. La question à poser à tout lot qui change le
+   * > PÉRIMÈTRE d'une écriture : *quelles décisions sur sa DIFFUSION citaient ce
+   * > périmètre comme raison ?*
+   *
+   * La répartition ne dépend donc toujours PAS du `type` : elle suit la forme
+   * de l'écriture, et c'est l'appelant — seul à la connaître — qui la déclare.
    */
   messageIds?: readonly string[];
+  /**
+   * L'audience VIVANTE de cette conversation, quand l'appelant l'a DÉJÀ lue —
+   * absente, cette unité lit la sienne (le cas des trois portes REST et de
+   * l'arriéré d'expéditeur, qui n'ont rien en main).
+   *
+   * Le passage n'est pas une optimisation de confort : le drain de reconnexion
+   * (#20978) lit l'audience de TOUTES les conversations qu'il remet en UNE
+   * requête, parce que son travail est par LOT. Lui faire relire une audience
+   * par conversation échangerait une requête contre K sur le chemin que chaque
+   * passage au premier plan emprunte — « avant de conclure qu'une garde
+   * coûterait une requête, regarder ce que le site lit déjà » vaut dans ce
+   * sens-là aussi.
+   *
+   * ⚠️ **L'appelant qui le remplit contracte la loi d'audience** : la liste
+   * doit être lue sous `PARTICIPATION_VIVANTE`, comme celle d'en dessous.
+   * C'est une audience — « qui REÇOIT » — donc la loi la plus ÉTROITE
+   * (`CLAUDE.md` § « Une audience de diffusion lit la participation VIVANTE »),
+   * et aucun cliquet ne peut le vérifier d'ici : un `where` lu ailleurs n'est
+   * pas lisible de ce fichier. Les deux seuls producteurs du dépôt l'épellent.
+   */
+  participants?: readonly ParticipantRoomTarget[];
 }
 
 /**
@@ -224,12 +312,19 @@ export interface ReadStatusBroadcastArgs {
  */
 export async function broadcastReadStatus(
   deps: ReadStatusBroadcastDeps,
-  args: ReadStatusBroadcastArgs
+  args: ReadStatusBroadcastArgs,
 ): Promise<void> {
-  const { io, prisma, readStatusService, privacyPreferencesService, bridgeService } = deps;
+  const {
+    io,
+    prisma,
+    readStatusService,
+    privacyPreferencesService,
+    bridgeService,
+  } = deps;
   // #18910 — le curseur de lecture vient d'être écrit : la pastille de l'iPhone se recompte sur lui, qu'une
   // notification ait été marquée ou non (lecture progressive, messages arrivés sans notification).
-  if (args.type === 'read' && !args.isAnonymous) getSharedNotificationService()?.noteReadCursorMoved(args.userId);
+  if (args.type === "read" && !args.isAnonymous)
+    getSharedNotificationService()?.noteReadCursorMoved(args.userId);
   if (!io) return;
 
   const actorUserId = args.isAnonymous ? null : args.userId;
@@ -241,8 +336,11 @@ export async function broadcastReadStatus(
   // curseur, et les deux champs seraient alors une donnée qu'aucun client
   // n'applique.
   const [shouldShowReadReceipts, actorRead] = await Promise.all([
-    privacyPreferencesService.shouldShowReadReceipts(args.userId, args.isAnonymous),
-    args.type === 'read'
+    privacyPreferencesService.shouldShowReadReceipts(
+      args.userId,
+      args.isAnonymous,
+    ),
+    args.type === "read"
       ? Promise.all([
           prisma.conversationReadCursor.findUnique({
             where: {
@@ -265,19 +363,26 @@ export async function broadcastReadStatus(
           // lâche ton pont » — sur le chemin même dont le doc-comment ci-dessous
           // dit que l'inverse est tout l'objet (une lecture exacte-partielle
           // laisse légitimement des non-lus).
-          readStatusService.measureUnreadCount(args.participantId, args.conversationId),
+          readStatusService.measureUnreadCount(
+            args.participantId,
+            args.conversationId,
+          ),
         ]).then(([cursor, measured]) => ({
           // Ce qui voyage : la frontière de lecture et l'arriéré, rien d'autre.
           // La ligne de curseur reste À CÔTÉ, jamais dans cet objet — il est
           // étalé tel quel dans le payload de l'acteur, et tout champ qu'on y
           // ajoute part sur le fil.
-          sync: { lastReadAt: cursor?.lastReadAt ?? null, unreadCount: measured.count },
+          sync: {
+            lastReadAt: cursor?.lastReadAt ?? null,
+            unreadCount: measured.count,
+          },
           /** Le verdict de la mesure — À CÔTÉ de `sync`, donc jamais sur le fil. */
           unreadProven: measured.complete,
           cursorRow: cursor
             ? {
                 lastReadAt: cursor.lastReadAt ?? null,
-                lastReadMessageCreatedAt: cursor.lastReadMessageCreatedAt ?? null,
+                lastReadMessageCreatedAt:
+                  cursor.lastReadMessageCreatedAt ?? null,
               }
             : null,
         }))
@@ -339,7 +444,9 @@ export async function broadcastReadStatus(
    * vide » là où il n'y a rien — dans les deux cas la passe retombe sur
    * `joinedAt`, mais seule la map vide le fait sans repayer la lecture.
    */
-  const buildActorBridge = async (): Promise<{ readonly bridge?: ConversationBridge | null }> => {
+  const buildActorBridge = async (): Promise<{
+    readonly bridge?: ConversationBridge | null;
+  }> => {
     // Ne pas AVOIR de constructeur, c'est ne rien savoir — donc ne rien dire.
     if (!bridgeService || !actorRead) return bridgeNotComputed();
     // Un compteur nul MESURÉ est un FAIT connu sans requête (contrat gelé
@@ -356,10 +463,15 @@ export async function broadcastReadStatus(
       const bridges = await bridgeService.buildBridgeData({
         viewerId: personalRoomKey,
         candidates: [
-          { conversationId: args.conversationId, unreadCount: actorRead.sync.unreadCount },
+          {
+            conversationId: args.conversationId,
+            unreadCount: actorRead.sync.unreadCount,
+          },
         ],
         cursorsByParticipant: new Map(
-          actorRead.cursorRow ? [[args.participantId, actorRead.cursorRow]] : []
+          actorRead.cursorRow
+            ? [[args.participantId, actorRead.cursorRow]]
+            : [],
         ),
       });
       return bridgeComputed(bridges.get(args.conversationId)?.bridge);
@@ -379,16 +491,21 @@ export async function broadcastReadStatus(
   // du SITE d'appel, disjointe de celle du callee (§ Critical Gotchas, `void
   // p`) : la promesse peut n'être jamais attendue (aucun `read`), et un rejet
   // sans écouteur tue le process sous Node 22.
-  const actorBridgePromise = buildActorBridge().catch(() => bridgeNotComputed());
+  const actorBridgePromise = buildActorBridge().catch(() =>
+    bridgeNotComputed(),
+  );
 
   // Un arriéré non prouvé ne vide RIEN : ni la pastille (`actorReadSync` est
   // absent, donc `emitUnreadUpdate` se tait), ni le pont (`buildActorBridge`
   // rend `bridgeNotComputed`), ni la copie de l'acteur de `read-status:updated`
   // (même valeur). Le journal est ici, une fois, plutôt qu'à chacun des trois.
   if (actorRead && !actorRead.unreadProven) {
-    logger.warn('actor backlog unproven — badge, bridge and actor receipt withheld', {
-      conversationId: args.conversationId,
-    });
+    logger.warn(
+      "actor backlog unproven — badge, bridge and actor receipt withheld",
+      {
+        conversationId: args.conversationId,
+      },
+    );
   }
 
   // Synchro interne, pas une divulgation : le badge se recale sur les appareils
@@ -406,11 +523,14 @@ export async function broadcastReadStatus(
   const emitUnreadUpdate = async () => {
     if (!actorReadSync) return;
     const bridgeField = await actorBridgePromise;
-    io.to(ROOMS.user(personalRoomKey)).emit(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED, {
-      conversationId: args.conversationId,
-      unreadCount: actorReadSync.unreadCount,
-      ...bridgeField,
-    });
+    io.to(ROOMS.user(personalRoomKey)).emit(
+      SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED,
+      {
+        conversationId: args.conversationId,
+        unreadCount: actorReadSync.unreadCount,
+        ...bridgeField,
+      },
+    );
   };
 
   if (!shouldShowReadReceipts) {
@@ -430,11 +550,33 @@ export async function broadcastReadStatus(
   // notification iOS, qui poste un reçu `delivered` PAR push. Le TYPE ne dit
   // pas ce que l'écriture a figé — seul l'appelant le sait, et c'est ce qu'il
   // déclare en remplissant ou non ce champ.
-  const exactMessageIds = args.messageIds && args.messageIds.length > 0 ? args.messageIds : null;
+  //
+  // Le PLAFOND est la seconde condition, et il déclare la même chose que la
+  // première : « ce lot n'est pas exploitable comme lot ». Cf.
+  // `PER_MESSAGE_FANOUT_MAX`.
+  const declaredLot =
+    args.messageIds && args.messageIds.length > 0 ? args.messageIds : null;
+  if (declaredLot && declaredLot.length > PER_MESSAGE_FANOUT_MAX) {
+    logger.warn(
+      "declared lot over the per-message fan-out cap — aggregate fallback",
+      {
+        conversationId: args.conversationId,
+        type: args.type,
+        declared: declaredLot.length,
+        cap: PER_MESSAGE_FANOUT_MAX,
+      },
+    );
+  }
+  const exactMessageIds =
+    declaredLot && declaredLot.length <= PER_MESSAGE_FANOUT_MAX
+      ? declaredLot
+      : null;
 
   const buildSummaries = async (): Promise<readonly ReadStatusSummary[]> => {
     if (!exactMessageIds || !readStatusService.getConversationReadStatuses) {
-      return [await readStatusService.getLatestMessageSummary(args.conversationId)];
+      return [
+        await readStatusService.getLatestMessageSummary(args.conversationId),
+      ];
     }
     // #16961 — la résolution par message a TROIS issues, pas deux, et seule la
     // deuxième a le droit de faire taire la diffusion.
@@ -458,16 +600,25 @@ export async function broadcastReadStatus(
     // Cette issue existait AVANT ce lot, sur `read`, depuis G-5 — elle n'y
     // avait simplement aucun témoin. Elle est fermée pour les deux.
     const perMessage = await readStatusService
-      .getConversationReadStatuses(args.conversationId, [...exactMessageIds], null)
+      .getConversationReadStatuses(
+        args.conversationId,
+        [...exactMessageIds],
+        null,
+      )
       .catch((error: unknown) => {
-        logger.warn('per-message read statuses unavailable — aggregate fallback', {
-          conversationId: args.conversationId,
-          error,
-        });
+        logger.warn(
+          "per-message read statuses unavailable — aggregate fallback",
+          {
+            conversationId: args.conversationId,
+            error,
+          },
+        );
         return new Map<string, never>();
       });
     if (perMessage.size === 0) {
-      return [await readStatusService.getLatestMessageSummary(args.conversationId)];
+      return [
+        await readStatusService.getLatestMessageSummary(args.conversationId),
+      ];
     }
     // Un message que le moteur ne rend pas (supprimé entre le gel et la
     // diffusion) n'a pas de résumé : lui inventer des compteurs à zéro ferait
@@ -489,12 +640,22 @@ export async function broadcastReadStatus(
 
   const [summaries, activeParticipants] = await Promise.all([
     buildSummaries(),
-    prisma.participant.findMany({
-      where: { conversationId: args.conversationId, ...PARTICIPATION_VIVANTE },
-      // `id` NOMME la room personnelle d'un participant sans ligne `User` —
-      // sans lui, l'identité de repli n'est pas ignorée, elle n'est jamais lue.
-      select: { id: true, userId: true },
-    }),
+    // L'audience que l'appelant a déjà lue, ou la nôtre — même loi dans les
+    // deux cas (cf. le doc-comment d'`args.participants`).
+    // Une audience FOURNIE mais VIDE est un silence, pas une audience : avec
+    // `??`, un `[]` supprimait la lecture de secours et réduisait l'éventail à
+    // la seule room de conversation (#20978, audit adversarial). On teste donc
+    // le CONTENU, pas la présence de la clé.
+    (args.participants?.length ? args.participants : undefined) ??
+      prisma.participant.findMany({
+        where: {
+          conversationId: args.conversationId,
+          ...PARTICIPATION_VIVANTE,
+        },
+        // `id` NOMME la room personnelle d'un participant sans ligne `User` —
+        // sans lui, l'identité de repli n'est pas ignorée, elle n'est jamais lue.
+        select: { id: true, userId: true },
+      }),
   ]);
 
   // Un `read-status:updated` PAR résumé — un seul tour de boucle sur le repli
@@ -503,37 +664,67 @@ export async function broadcastReadStatus(
   // servies pour CHAQUE résumé — jamais un agrégat qui rétrograderait au
   // silence les messages qui ne sont pas le dernier de la conversation.
   for (const summary of summaries) {
-    // Ce que TOUTE la conversation peut savoir : qui a lu, et où en est le
-    // résumé des coches. Rien qui décrive l'arriéré personnel de l'acteur.
-    const peerPayload: ReadStatusUpdatedEventData = {
-      conversationId: args.conversationId,
-      participantId: args.participantId,
-      userId: actorUserId,
-      type: args.type,
-      updatedAt: new Date(),
-      summary,
-    };
+    // Chaque résumé est ISOLÉ (#20978, audit adversarial). Avant le mode par
+    // message il n'y avait qu'un accusé à perdre quand l'adaptateur levait ;
+    // désormais une levée sur le premier privait les N−1 suivants du leur, pour
+    // la MÊME conversation. C'est le correctif qui a créé ce rayon d'explosion,
+    // donc c'est à lui de le borner — et c'est mot pour mot la doctrine que le
+    // drain écrit chez lui (« so one corrupt entry can never poison a whole
+    // drain/peek »), que son témoin exerce une couche plus haut, et que cette
+    // boucle ne tenait pas.
+    //
+    // La posture est celle de toute cette unité : l'accusé est best-effort, la
+    // frontière de lecture est écrite avant d'arriver ici. Un résumé perdu se
+    // rattrape à l'ouverture du fil ; les N−1 suivants perdus par ricochet,
+    // non — c'est exactement l'arriéré que ce chemin existe pour remonter.
+    try {
+      // Ce que TOUTE la conversation peut savoir : qui a lu, et où en est le
+      // résumé des coches. Rien qui décrive l'arriéré personnel de l'acteur.
+      const peerPayload: ReadStatusUpdatedEventData = {
+        conversationId: args.conversationId,
+        participantId: args.participantId,
+        userId: actorUserId,
+        type: args.type,
+        updatedAt: new Date(),
+        summary,
+      };
 
-    // L'acteur n'est retiré de l'éventail que lorsqu'il a une version à lui à
-    // recevoir : sur un `received`, les deux payloads seraient identiques et
-    // l'exclure lui coûterait l'événement sans rien protéger. Retirer sa room
-    // personnelle de la chaîne ne suffirait pas — la room de conversation le
-    // tient dès qu'il a le fil ouvert, et il recevrait alors les DEUX copies
-    // du seul événement où elles diffèrent.
-    emitToConversationParticipants({
-      io,
-      conversationId: args.conversationId,
-      participants: activeParticipants,
-      event: SERVER_EVENTS.READ_STATUS_UPDATED,
-      payload: peerPayload,
-      exceptRooms: actorReadSync ? [ROOMS.user(personalRoomKey)] : null,
-    });
+      // L'acteur n'est retiré de l'éventail que lorsqu'il a une version à lui à
+      // recevoir : sur un `received`, les deux payloads seraient identiques et
+      // l'exclure lui coûterait l'événement sans rien protéger. Retirer sa room
+      // personnelle de la chaîne ne suffirait pas — la room de conversation le
+      // tient dès qu'il a le fil ouvert, et il recevrait alors les DEUX copies
+      // du seul événement où elles diffèrent.
+      emitToConversationParticipants({
+        io,
+        conversationId: args.conversationId,
+        participants: activeParticipants,
+        event: SERVER_EVENTS.READ_STATUS_UPDATED,
+        payload: peerPayload,
+        exceptRooms: actorReadSync ? [ROOMS.user(personalRoomKey)] : null,
+      });
 
-    // La version de l'acteur, dans sa seule room personnelle — celle que
-    // toutes ses sessions ont rejointe à l'authentification, compte ou pas.
-    if (actorReadSync) {
-      const actorPayload: ReadStatusUpdatedEventData = { ...peerPayload, ...actorReadSync };
-      io.to(ROOMS.user(personalRoomKey)).emit(SERVER_EVENTS.READ_STATUS_UPDATED, actorPayload);
+      // La version de l'acteur, dans sa seule room personnelle — celle que
+      // toutes ses sessions ont rejointe à l'authentification, compte ou pas.
+      if (actorReadSync) {
+        const actorPayload: ReadStatusUpdatedEventData = {
+          ...peerPayload,
+          ...actorReadSync,
+        };
+        io.to(ROOMS.user(personalRoomKey)).emit(
+          SERVER_EVENTS.READ_STATUS_UPDATED,
+          actorPayload,
+        );
+      }
+    } catch (error) {
+      logger.warn(
+        "read-status receipt emit failed for one summary — the others still go",
+        {
+          conversationId: args.conversationId,
+          messageId: summary.messageId,
+          error,
+        },
+      );
     }
   }
 

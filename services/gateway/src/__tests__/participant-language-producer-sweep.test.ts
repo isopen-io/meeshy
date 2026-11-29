@@ -208,11 +208,15 @@ describe('chaque inventaire gelé PORTE quelque chose', () => {
   // formes — « la valeur n'est pas dans ce fichier » — et aucune n'absout : les
   // trois portes de rentrée sont jugées à LEUR appel, où elles sortent
   // `conforme`.
-  it('le gel des écritures OPAQUES couvre le noyau du bannissement et le commit de rentrée, et le dit', () => {
+  // #20951 — et la remise à l'état d'avant d'une réintégration démentie, qui
+  // répand l'instantané lu de la ligne elle-même.
+  it('le gel des écritures OPAQUES couvre le noyau du bannissement, le commit de rentrée et la remise à l’état d’avant, et le dit', () => {
     expect(Object.keys(ECRITURES_OPAQUES).sort()).toEqual([
       'routes/conversations/participant-ban-core.ts',
       'services/conversations/rejoinParticipantWrite.ts',
+      'services/conversations/salonEntryConfirmation.ts',
     ]);
+    expect(ECRITURES_OPAQUES['services/conversations/salonEntryConfirmation.ts']).toContain('INSTANTANÉ');
     expect(ECRITURES_OPAQUES['routes/conversations/participant-ban-core.ts']).toContain('conversationBanState');
     expect(ECRITURES_OPAQUES['services/conversations/rejoinParticipantWrite.ts']).toContain('PARAMÈTRE');
 
