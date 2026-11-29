@@ -3212,10 +3212,14 @@ socket jusqu'au client.
   - iOS-1 à 3 et Android A-1 à A-4 sont tuées. A-5 n'est tuée que par la garde de texte. A-6 et A-7 survivent.
   - La QA a corrigé un témoin Android probablement rouge sur le code juste (`waitForIdle` avant l'avance de l'horloge).
   - La réserve 1 (effets de bord du singleton iOS) est soldée dans le lot. Les réserves 2 et 3 sont ouvertes en **#20928**.
+- **`dev` rouge sur Android, réparé dans le lot (#20936)** : depuis #20878, deux cliquets de `:sdk-ui` tombaient. `SheetExitRatchetTest` comptait 19 occurrences pour un plafond de 18, et `ReduceMotionRatchetTest` 104 pour 102. Le fichier en cause était `GamePhotoInvitationSlot.kt`. Il passe à `MeeshyAnimatedVisibility(value = banner)`, avec `meeshyEnter` / `meeshyExit` sous `LocalReduceMotion`. Aucun plafond n'est relevé.
+- **Preuves CI** (`workflow_dispatch`) :
+  - `android.yml` 46232617336, vert, sur `552348784`. Le run 46230895056, sur `9c34265df`, n'était tombé que sur ces deux cliquets : les 4 témoins du chrono y passaient déjà.
+  - `ios.yml` 46230897476, sur `9c34265df` : build vert et quatre tranches de tests vertes. La fusion de `dev` n'apporte aucun changement iOS.
 - **Limites** : rien n'a été vérifié sur appareil. Le test iOS pilote `CallManager.shared` dans un état actif (effets du `didSet`), ce qui est sans précédent dans la suite. S'il se montre instable, il faudra une couture qui évite le `didSet`.
 
 ### Cycle suivant : par où reprendre
 
-0. Si la PR de #20882 et #20844 n'est pas fusionnée : lire ses runs `ios.yml` et `android.yml` en `workflow_dispatch`. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer les deux issues.
+0. Si la PR #20929 (#20882, #20844, #20936) n'est pas fusionnée : lire ses runs `ios.yml` et `android.yml` en `workflow_dispatch`. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer les deux issues.
 1. **#20905** (petit, Android), **#20928**, **#20861**, **#20788**.
 2. #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
