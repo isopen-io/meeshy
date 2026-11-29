@@ -7,8 +7,8 @@ import {
 } from '../services/historyFloor';
 import {
   LINKED_READER_SELECT,
-  withoutClosedShareLinks,
-  type LinkedReaderRow,
+  withoutExpiredShareLinks,
+  type ShareLinkBoundParticipant,
 } from '../services/attachments/fileReaderAdmission';
 import {
   scanActiveParticipants,
@@ -183,7 +183,7 @@ export async function translationReaders(
     ),
     boundedRead(
       (scanOptions) =>
-        scanLiveParticipants<ReaderRow & LinkedReaderRow>(
+        scanLiveParticipants<ReaderRow & ShareLinkBoundParticipant>(
           prisma,
           conversationId,
           { id: true, userId: true, ...LINKED_READER_SELECT },
@@ -209,7 +209,7 @@ export async function translationReaders(
     return UNKNOWN;
   }
 
-  const admitted = await withoutClosedShareLinks(prisma, admittedScan.rows, now);
+  const admitted = await withoutExpiredShareLinks(prisma, admittedScan.rows, now);
   const allowed: readonly ReaderRow[] = admitted.filter((participant) => !blockedIds.has(participant.id));
   const allowedIds = new Set(allowed.map((participant) => participant.id));
 

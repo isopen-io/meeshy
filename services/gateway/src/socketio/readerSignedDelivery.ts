@@ -33,7 +33,7 @@ import { readerFileUrlSignerFromEnv, type ReaderFileUrlSigner } from '../service
 import {
   ADMITTED_FILE_READER_WHERE,
   LINKED_READER_SELECT,
-  withoutClosedShareLinks,
+  withoutExpiredShareLinks,
 } from '../services/attachments/fileReaderAdmission';
 import { participantUserRoomTargets } from './emitToConversationParticipants';
 import { servedQuotedAttachments, type QuotedMessageRow } from '../services/messaging/servedQuotedMessage';
@@ -180,7 +180,7 @@ export async function readerSignedTargets(
     where: { conversationId: input.conversationId, ...ADMITTED_FILE_READER_WHERE },
     select: { id: true, userId: true, ...LINKED_READER_SELECT },
   });
-  const admitted = await withoutClosedShareLinks(prisma, rows, input.now);
+  const admitted = await withoutExpiredShareLinks(prisma, rows, input.now);
   return participantUserRoomTargets(admitted).map(({ room, participant }) => ({
     room,
     key: participant.userId ?? participant.id,

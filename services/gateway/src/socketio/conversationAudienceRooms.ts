@@ -4,8 +4,8 @@ import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-cont
 import { participantUserRooms, type ParticipantRoomTarget } from './emitToConversationParticipants';
 import {
   LINKED_READER_SELECT,
-  withoutClosedShareLinks,
-  type LinkedReaderRow,
+  withoutExpiredShareLinks,
+  type ShareLinkBoundParticipant,
 } from '../services/attachments/fileReaderAdmission';
 import { enhancedLogger } from '../utils/logger-enhanced';
 
@@ -291,7 +291,7 @@ const ADMITTED_TARGET_SELECT = { id: true, userId: true, ...LINKED_READER_SELECT
  * `shareLinkId`, si bien que retirer `joinedAt` du `select` laissait `tsc`
  * muet et ne faisait tomber aucun témoin (audit adversarial de #20906, C3).
  */
-type AdmittedRoomTarget = ParticipantRoomTarget & LinkedReaderRow;
+type AdmittedRoomTarget = ParticipantRoomTarget & ShareLinkBoundParticipant;
 
 /**
  * L'audience admise ET SON COMPLÉMENT — et le complément est la moitié qui
@@ -373,7 +373,7 @@ export async function loadAdmittedAudience(
     ADMITTED_TARGET_SELECT,
     options,
   );
-  const admitted = await withoutClosedShareLinks(prisma, scan.rows, options?.now ?? new Date());
+  const admitted = await withoutExpiredShareLinks(prisma, scan.rows, options?.now ?? new Date());
   // Le complément se calcule sur les lignes LUES, jamais sur une seconde
   // lecture : `admitted` est un sous-ensemble de `scan.rows`, donc la
   // différence est exacte sans rien demander à la base. Une lecture tronquée

@@ -271,3 +271,96 @@ Le sort de l'inscrit reste #20896, décision produit.
   `joinedAt` à `historyVisibleFrom` comme discriminant garde la même force de
   preuve (`historyVisibleFrom` n'est demandé que par le plancher, vérifié), et la
   réécriture du titre de `fileReaderAdmission.test.ts` est un renforcement.
+
+---
+
+# Second addendum — le lot est SUPPLANTÉ par #20909, et il ne reste que son COMPLÉMENT
+
+Pendant que ce lot passait son audit adversarial et sa CI, **une autre session a
+livré la même loi** : #20909, « un lien de partage meurt de QUATRE façons, et la
+porte des audiences les lit toutes », fusionnée dans `dev` à `a43304f89`, qui
+ferme #20896.
+
+Ce n'est pas une collision de fichiers à arbitrer : c'est le même défaut,
+instruit deux fois. La règle du dépôt tranche sans négociation — **ce qui est sur
+`dev` est gardé** (directive 2026-11-15), et un fichier de `dev` ne se remplace
+jamais par la version entière d'une branche. Le lot s'y est donc plié : `dev`
+gagne sur `shareLinkReadGate.ts`, `fileReaderAdmission.ts`, `guestAccessEnd.ts`,
+`attachmentReadVerdict.ts` et leurs témoins.
+
+## Ce que #20909 fait MIEUX, et il faut le dire
+
+| question | ce lot | #20909 |
+|---|---|---|
+| la population | discriminée par `Participant.type` | **`userId` REQUIS par le type** — la même technique, appliquée au bon champ, donc le compilateur refuse un appelant qui ne sait pas à qui il parle |
+| une date d'admission non lue | fail-closed implicite | **un type SOMME** (`AdmissionDate`) : la loi s'ABSTIENT sur cette seule mort, les trois autres tranchant sans date |
+| la cause du refus | un booléen | **`ShareLinkDeath`** nommé — « la cause et le verdict ne sont pas le même fait » |
+| les écrivains de la fermeture | non relevés | **huit sites relevés**, dont trois ferment un lien sans aucune révocation ni marque, ce qui rend la divergence NON BORNÉE dans le temps |
+
+Les deux lots ont par ailleurs conclu la MÊME chose sur la population, sans se
+lire : #20909 écrit « elle ne dit pas À QUI l'appliquer […] c'est #20896 (2), et
+elle n'est pas tranchée ici ». C'est, mot pour mot, le constat C5 de l'audit de
+ce lot.
+
+## Ce qui RESTE, parce que c'est mesuré
+
+**Une dégradation documentée n'est pas une dégradation choisie.** Le contrat de
+#20909 déclare `anonymousSession` OPTIONNEL avec sa conséquence écrite :
+« absent, seule la colonne décide — exactement comme avant ce lot ». La phrase
+est juste. Elle ne dit pas **chez qui** la colonne manque — et les TROIS lectures
+d'audience étaient précisément dans ce cas :
+
+```
+const ADMITTED_TARGET_SELECT = { id: true, userId: true, shareLinkId: true }   // #20909
+```
+
+Donc, sur `dev`, un porteur SANS COMPTE dont l'id de lien ne vit que sur sa
+session reste « sans lien » dans les audiences : **admis, les quatre morts
+comprises**, y compris un lien FERMÉ. La forme vit en production —
+`historyFloor.ts` la documente (lignes migrées par
+`migrate-to-participant-model.ts`, qui n'écrit QUE la copie) et
+`ExpiredShareLinksCleanupService.shareLinkIdsHeldByActiveGuests` la PAGINE.
+
+Le complément est donc :
+
+1. **`LINKED_READER_SELECT` exporté PAR la porte** (`shareLinkId`, `joinedAt`,
+   `anonymousSession.shareLinkId`), copié par les trois lectures d'audience —
+   la projection d'une porte ne se retape pas chez ses appelants ;
+2. **le mode `projectRows` du double PARTAGÉ**, qui applique le `select`
+   **relations imbriquées comprises** ;
+3. **trois témoins de site**, qui tombent sous la mutation « la projection perd
+   le repli ».
+
+### Pourquoi les témoins de #20909 ne pouvaient pas le voir
+
+Son `admittedAudienceProjectionApplied.test.ts` monte un double qui APPLIQUE la
+projection — exactement la bonne idée, et le lot la justifie par la leçon de
+#20855. Mais il filtre les clés **PLATES** :
+
+```ts
+Object.fromEntries(Object.entries(row).filter(([key]) => select?.[key] === true))
+```
+
+Une relation (`anonymousSession: { select: { … } }`) n'a pas la valeur `true` :
+elle est donc TOUJOURS retirée de la ligne rendue, quelle que soit la
+projection. **Un double qui ne sait pas exprimer une relation ne peut ni la
+projeter ni en attraper l'absence** — six témoins verts au-dessus d'un repli
+mort.
+
+> C'est la leçon C3 de l'audit de ce lot, d'un cran plus fin : un double aveugle
+> au `select` ne voit aucune projection manquante ; un double qui l'applique à
+> plat n'en voit que la MOITIÉ, et la moitié qu'il ne voit pas est précisément
+> celle qui porte les replis.
+
+Mesuré : mutation « la projection perd `anonymousSession` » ⇒ **2 de mes 3
+témoins tombent, les 6 de #20909 restent verts.**
+
+## Ce que #20906 devient
+
+**Fermé comme SUPPLANTÉ par #20909**, son complément livré ici. Les trois issues
+que son audit a ouvertes restent valides et ne dépendent pas de lui : #20916 (six
+portes de lecture sur la seule échéance), #20917 (le double partagé aveugle au
+`select`, dix suites à remesurer), #20918 (`readerSignedTargets` sans `take`).
+#20896 est fermée par #20909 sur sa partie (1) ; sa partie (2) — le sort de
+l'inscrit entré par lien — reste la décision produit, et #20909 l'écrit comme
+telle.

@@ -1,47 +1,45 @@
 /**
- * #20906 — **la projection d'une porte, mesurée AU SITE** (audit adversarial,
- * C1 et C3).
+ * #20906 — **le REPLI de session, projeté là où les audiences le lisent.**
  *
- * `withoutClosedShareLinks` lit le lien d'un invité par `guestShareLinkId` : la
- * colonne de la participation, et `anonymousSession.shareLinkId` en REPLI. La
- * forme « id du lien sur la seule session » vit en production —
- * `historyFloor.ts` la documente (lignes migrées par
- * `migrate-to-participant-model.ts`, qui n'écrit QUE la copie) et
- * `ExpiredShareLinksCleanupService` la pagine explicitement.
+ * #20909 a livré la loi des quatre morts d'un lien et l'a rendue consciente de
+ * sa POPULATION (`userId` requis : un inscrit entré par lien garde son accès,
+ * un porteur sans compte le perd). Son contrat déclare `anonymousSession`
+ * OPTIONNEL, avec sa dégradation écrite : « absent, seule la colonne décide —
+ * exactement comme avant ce lot ».
  *
- * Le lot avait élargi trois `select` à la main SANS `anonymousSession`. Le repli
- * ne se déclenchait donc jamais : la ligne était « sans lien », donc admise, les
- * quatre morts comprises. **Trois choses ont manqué ensemble** :
+ * La phrase est juste. Ce qu'elle ne dit pas, c'est **chez qui** la colonne
+ * manque : les TROIS lectures d'audience étaient précisément dans ce cas. Un
+ * champ non projeté vaut `undefined`, donc `guestShareLinkId` ne voyait rien,
+ * donc une ligne dont l'id de lien ne vit que sur la SESSION était « sans
+ * lien » — admise, les quatre morts comprises. La forme vit en production
+ * (`historyFloor.ts` la documente, `ExpiredShareLinksCleanupService` la pagine).
  *
- * 1. `tsc` — muet, parce que la projection n'était liée à aucun type ;
- * 2. le double partagé `liveParticipantTable` — **AVEUGLE au `select`**, donc
- *    incapable par construction de voir une projection manquante ;
- * 3. les témoins — aucun : retirer `joinedAt` de deux des trois projections n'en
- *    faisait tomber aucun.
+ * > **Une dégradation documentée n'est pas une dégradation choisie.**
  *
- * Ces témoins montent le double en `projectRows: true`, c'est-à-dire en
- * APPLIQUANT le `select` de la production. Rétrécir la projection d'un de ces
- * sites les fait tomber.
+ * Ces témoins montent le double partagé en `projectRows: true` — il APPLIQUE le
+ * `select`, **relations imbriquées comprises**. C'est ce qui les distingue du
+ * double local d'`admittedAudienceProjectionApplied.test.ts`, qui filtre les
+ * clés PLATES (`select?.[key] === true`) et ne peut donc, par construction, ni
+ * exprimer ni attraper une relation manquante.
  *
  * @jest-environment node
  */
 import { describe, it, expect, jest } from '@jest/globals';
 
 import { loadAdmittedAudience } from '../conversationAudienceRooms';
-import { readerSignedTargets } from '../readerSignedDelivery';
 import { liveParticipantTable } from '../../__tests__/helpers/live-audience-double';
 import { type MongoDocument } from '../../__tests__/helpers/mongo-where';
 import { LINKED_READER_SELECT } from '../../services/attachments/fileReaderAdmission';
 
 const CONV = '507f1f77bcf86cd799439011';
-const LINK_FERME = 'lnk-ferme';
+const LINK_FERME = '507f1f77bcf86cd799439020';
 const NOW = new Date('2026-11-29T12:00:00.000Z');
 const ENTRE = new Date('2026-11-01T00:00:00.000Z');
 
 /**
- * L'hôte, et un invité ANONYME dont l'id de lien ne vit QUE sur sa session.
- * Son lien est FERMÉ (`isActive: false`), pas échu : c'est la mort que la porte
- * ne lisait pas.
+ * L'hôte, et un porteur SANS COMPTE dont l'id de lien ne vit QUE sur sa
+ * session. Son lien est FERMÉ (`isActive: false`), pas échu : c'est la mort que
+ * la projection empêchait de voir, et la population que la loi retire.
  */
 const rows = (): MongoDocument[] => [
   {
@@ -49,7 +47,6 @@ const rows = (): MongoDocument[] => [
     userId: 'u-hote',
     conversationId: CONV,
     isActive: true,
-    type: 'user',
     shareLinkId: null,
     joinedAt: ENTRE,
     anonymousSession: null,
@@ -59,66 +56,49 @@ const rows = (): MongoDocument[] => [
     userId: null,
     conversationId: CONV,
     isActive: true,
-    type: 'anonymous',
     shareLinkId: null,
     joinedAt: ENTRE,
-    anonymousSession: { shareLinkId: LINK_FERME, rights: null },
+    anonymousSession: { shareLinkId: LINK_FERME },
   },
 ];
 
-const liens = () =>
-  jest.fn(async () => [{ id: LINK_FERME, expiresAt: null, isActive: false, guestRevocationPendingAt: null }]);
-
 const prismaOf = () => ({
   participant: liveParticipantTable(rows(), { projectRows: true }),
-  conversationShareLink: { findMany: liens() },
-});
-
-/**
- * `readerSignedTargets` lit ses participants **SANS `take`** — une lecture NUE
- * au sens de #4165, que le double partagé refuse à juste titre. C'est un
- * constat à part, hors du périmètre de ce lot : #20918. Son double est donc
- * local, et il APPLIQUE le `select` comme l'autre, ce qui est tout ce que ces
- * témoins-ci exigent.
- */
-const prismaSansBorne = () => ({
-  participant: {
-    findMany: jest.fn(async (args: { select?: Record<string, unknown> }) =>
-      rows().map((row) =>
-        Object.fromEntries(Object.keys(args.select ?? row).filter((k) => k in row).map((k) => [k, (row as never)[k as never]])),
-      ),
-    ),
+  conversationShareLink: {
+    findMany: jest.fn(async () => [
+      { id: LINK_FERME, expiresAt: null, isActive: false, guestRevocationPendingAt: null },
+    ]),
   },
-  conversationShareLink: { findMany: liens() },
 });
 
-describe('#20906 — un lien FERMÉ porté par la seule session ferme aussi les AUDIENCES', () => {
-  it('`loadAdmittedAudience` exclut l\'invité, et le nomme dans son complément', async () => {
-    const audience = await loadAdmittedAudience(prismaOf() as never, CONV, { now: NOW, onError: jest.fn() });
+describe('#20906 — un lien FERMÉ porté par la SEULE session ferme aussi les audiences', () => {
+  it('`loadAdmittedAudience` écarte le porteur sans compte, et le NOMME dans son complément', async () => {
+    const prisma = prismaOf();
+
+    const audience = await loadAdmittedAudience(prisma as never, CONV, { now: NOW, onError: jest.fn() });
 
     expect(audience.targets.map((t) => t.id)).toEqual(['p-hote']);
     // Le complément est ce qui ferme la room de conversation (`except`) ET la
-    // file hors ligne : une liste rétrécie ne suffit pas (#20855).
+    // file hors ligne : rétrécir la liste des rooms ne suffit pas (#20855).
     expect([...audience.excludedKeys]).toEqual(['p-session']);
   });
 
-  it('`readerSignedTargets` ne lui signe AUCUNE adresse', async () => {
-    const targets = await readerSignedTargets(prismaSansBorne() as never, {
-      conversationId: CONV,
-      isViewOnce: true,
-      attachments: [{ id: 'a-1', fileUrl: '/u/a-1.jpg', mimeType: 'image/jpeg' }],
-      now: NOW,
-    } as never);
+  it('la lecture DEMANDE le lien de la session — sans quoi elle ne demande rien du tout', async () => {
+    const prisma = prismaOf();
 
-    expect((targets ?? []).map((t) => t.participantId)).toEqual(['p-hote']);
+    await loadAdmittedAudience(prisma as never, CONV, { now: NOW, onError: jest.fn() });
+
+    expect(prisma.conversationShareLink.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: { in: [LINK_FERME] } } }),
+    );
   });
 
   /**
-   * La preuve que le double MORD : sans `anonymousSession` dans le `select`, le
-   * repli ne voit rien et l'invité repasse. Ce témoin est la MUTATION rendue
-   * explicite — il documente ce que les deux précédents mesurent.
+   * La projection, asserted sur la REQUÊTE — un sur-ensemble, jamais une
+   * égalité : épingler l'ensemble exact ferait rougir le prochain élargissement
+   * légitime.
    */
-  it('la projection du lecteur est bien celle que la porte exige', async () => {
+  it('la projection de l\'audience porte ce que la porte exige, relation comprise', async () => {
     const prisma = prismaOf();
 
     await loadAdmittedAudience(prisma as never, CONV, { now: NOW, onError: jest.fn() });
@@ -127,5 +107,6 @@ describe('#20906 — un lien FERMÉ porté par la seule session ferme aussi les 
     for (const colonne of Object.keys(LINKED_READER_SELECT)) {
       expect(select).toHaveProperty(colonne);
     }
+    expect(select).toHaveProperty('userId', true);
   });
 });

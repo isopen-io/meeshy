@@ -29,11 +29,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { sendForbidden, sendNotFound } from '../../utils/response.js';
 import { CARRIER_LIFECYCLE_SELECT, carrierMessageStillServesBytes } from './carrierMessageLifecycle';
 import { READER_LIFECYCLE_MESSAGE_SELECT, readerStillReadsBytes } from './readerAttachmentLifecycle';
-import {
-  ADMITTED_FILE_READER_WHERE,
-  LINKED_READER_SELECT,
-  withoutClosedShareLinks,
-} from './fileReaderAdmission';
+import { ADMITTED_FILE_READER_WHERE, withoutExpiredShareLinks } from './fileReaderAdmission';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor } from '../historyFloor';
 
 export type AttachmentReadVerdict = 'allow' | 'forbidden' | 'gone';
@@ -125,20 +121,16 @@ async function memberReadVerdict(
   // d'entrée non échu.
   const found = await prisma.participant.findFirst({
     where: { ...input.participantWhere(message.conversationId), ...ADMITTED_FILE_READER_WHERE },
-    // `LINKED_READER_SELECT` EN PLUS du plancher : les deux projections se
-    // recouvrent (`joinedAt`, `shareLinkId`, `anonymousSession`) mais le
-    // plancher ne porte pas `type`, et sans lui la porte jugeait un inscrit
-    // entré par lien comme un invité anonyme (#20896).
-    //
-    // **L'ORDRE compte, et il n'est pas cosmétique** : les deux déclarent
-    // `anonymousSession`, et la clé du dernier spread GAGNE. Le plancher en
-    // demande `{ rights, shareLinkId }`, la porte `{ shareLinkId }` seul —
-    // spreader la porte en second aurait retiré `rights` de la projection, donc
-    // rendu `undefined` le droit d'historique d'un invité, donc fermé un
-    // plancher qui ne devait pas l'être. Le plus RICHE passe en dernier.
-    select: { id: true, ...LINKED_READER_SELECT, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
+    // #20896 — `userId` est ce qui dit à la porte À QUI elle parle : la loi du
+    // lien ne retire pas la même population selon la mort du lien. Sans cette
+    // colonne, un lecteur sans compte passait pour un inscrit et gardait
+    // l'accès aux octets après la fermeture de son lien. `joinedAt` et
+    // `anonymousSession.shareLinkId` viennent déjà de
+    // `HISTORY_FLOOR_PARTICIPANT_SELECT` : la loi est donc PRÉCISE ici — datée,
+    // et avec le repli du lien d'entrée.
+    select: { id: true, userId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
   });
-  const [participant] = found ? await withoutClosedShareLinks(prisma, [found], input.now) : [];
+  const [participant] = found ? await withoutExpiredShareLinks(prisma, [found], input.now) : [];
   if (!participant) return 'forbidden';
 
   const floor = await loadHistoryFloor(prisma, participant);

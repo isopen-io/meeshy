@@ -20,10 +20,22 @@
  * l'invité).
  */
 import { participationEstVivante } from '../routes/conversations/utils/access-control';
-import { MISSING_SHARE_LINK, shareLinkHasExpired, shareLinkStillAdmits } from './shareLinkReadGate';
+import {
+  admissionRead,
+  shareLinkHasExpired,
+  shareLinkRevocationAfterAdmission,
+} from './shareLinkAdmission';
 
 export type GuestAccessEnd = 'link-expired' | 'revoked' | null;
 
+/**
+ * La marge d'horloge et le seuil d'admission d'une révocation différée vivent
+ * désormais dans la LOI du lien (`shareLinkAdmission.ts`, #20896) : ce sont des
+ * propriétés de la révocation d'un LIEN, que ses deux lecteurs partagent.
+ * Ré-exportés ici, l'adresse que `closeShareLinkRevokingGuests` et le balayage
+ * horaire connaissent.
+ */
+export { GUEST_ADMISSION_CLOCK_MARGIN_MS, pendingRevocationAdmissionCutoff } from './shareLinkAdmission';
 
 export type GuestAccessState = {
   /** L'échéance du lien de l'invité — `null` sans lien, sans échéance, ou lien introuvable. */
@@ -59,47 +71,23 @@ export type GuestAccessState = {
 };
 
 export function guestAccessEnd(state: GuestAccessState): GuestAccessEnd {
-  // L'ÉCHÉANCE d'abord, et séparément : c'est le seul des quatre refus qui a
-  // son propre code machine (`SHARE_LINK_EXPIRED`), que les clients branchent.
   if (shareLinkHasExpired({ expiresAt: state.linkExpiresAt }, state.now)) return 'link-expired';
-  // La PARTICIPATION — la question de `PARTICIPATION_VIVANTE`, qui n'appartient
-  // pas au lien. Les porteurs d'audience la posent dans leur `where` ; ici elle
-  // se juge sur la ligne lue.
   if (!state.participation || !participationEstVivante(state.participation)) return 'revoked';
-  // Les TROIS autres morts du lien, par la loi partagée (#20906) : fermeture,
-  // suppression, révocation différée. Elle vit dans `shareLinkReadGate` parce
-  // que la porte des FICHIERS et les audiences la lisent aussi — et qu'elles ne
-  // la lisaient PAS, ce qui laissait un lien fermé par un admin servir ses
-  // octets.
-  //
-  // `kind: 'anonymous'` n'est pas une valeur par défaut : cette garde est celle
-  // d'une SESSION d'invité, qui n'existe que pour un participant anonyme
-  // (`middleware/auth.ts` la résout depuis `X-Session-Token`). Les quatre morts
-  // s'appliquent donc toutes ici, exactement comme avant ce lot — c'est la
-  // porte des FICHIERS qui, elle, voit les deux populations.
-  if (
-    !shareLinkStillAdmits(
-      state.linkMissing
-        ? MISSING_SHARE_LINK
-        : {
-            expiresAt: state.linkExpiresAt ?? null,
-            guestRevocationPendingAt: state.linkRevocationPendingAt ?? null,
-            isActive: state.linkIsActive ?? null,
-          },
-      { joinedAt: state.participation.joinedAt, kind: 'anonymous' },
-      state.now,
-    )
-  ) {
-    return 'revoked';
-  }
-  return null;
+  // Les trois morts d'APRÈS l'admission — fermeture, ligne disparue, révocation
+  // en attente — sont rendues par la loi partagée (#20896), qui les orthographie
+  // aussi pour les audiences de diffusion et la lecture des fichiers. L'ORDRE,
+  // lui, reste celui de ce module (#10457) : elles passent APRÈS la
+  // participation, et leurs trois causes se projettent sur un seul verdict —
+  // « accès retiré ».
+  const revocation = shareLinkRevocationAfterAdmission({
+    link: state.linkMissing === true
+      ? null
+      : { isActive: state.linkIsActive, guestRevocationPendingAt: state.linkRevocationPendingAt },
+    // L'état est DÉCLARÉ `read` : les quatre portes qui appellent cette loi
+    // lisent la LIGNE de participation, donc `joinedAt` y est toujours demandé.
+    // Une date absente est ici une ligne ABÎMÉE (`@default(now())`), et elle
+    // reste fail-closed — l'arbitrage de #10492, inchangé par #20896.
+    admittedAt: admissionRead(state.participation.joinedAt ?? null),
+  });
+  return revocation === null ? null : 'revoked';
 }
-
-
-/**
- * La marge d'horloge et son cutoff vivent avec la LOI DU LIEN depuis #20906
- * (`shareLinkReadGate`), parce que la porte des fichiers en dépend autant que
- * les sessions. Ré-exportés ici pour les deux appelants qui les nomment déjà —
- * un renommage de chemin n'est pas une correction.
- */
-export { GUEST_ADMISSION_CLOCK_MARGIN_MS, pendingRevocationAdmissionCutoff } from './shareLinkReadGate';
