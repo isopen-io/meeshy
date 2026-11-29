@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { withoutExpiredShareLinks } from '../services/attachments/fileReaderAdmission';
 import { participantUserRooms, type ParticipantRoomTarget } from './emitToConversationParticipants';
 import { enhancedLogger } from '../utils/logger-enhanced';
 
@@ -236,6 +237,12 @@ async function boundedScan<Row>(
 const ROOM_TARGET_SELECT = { id: true, userId: true } as const;
 
 /**
+ * La projection de l'audience ADMISE : les deux identités qui nomment une room,
+ * plus le lien par lequel le participant est ENTRÉ (#20855).
+ */
+const ADMITTED_TARGET_SELECT = { id: true, userId: true, shareLinkId: true } as const;
+
+/**
  * Les participants VIVANTS d'une conversation, réduits aux deux identités qui
  * nomment une room — en UNE lecture bornée, sans tri.
  *
@@ -289,6 +296,54 @@ export function filterLiveAudience(
  * audience de 50 000 part donc en un seul appel, dédoublonnée de bout en bout,
  * sans élargir la porte d'émission.
  */
+/**
+ * L'audience ADMISE — vivante ET dont le lien d'entrée n'est pas ÉCHU (#20855).
+ *
+ * ─── Pourquoi une seconde fonction, et pas une option de la première ────────
+ *
+ * Parce que les deux répondent à deux questions, et que la plus large est
+ * légitime. `loadLiveAudience` rend « qui est membre ? » — ce que la JONCTION
+ * de `conversation:<id>` demande, sous `PARTICIPATION_VIVANTE` seul
+ * (`join-user-conversations.ts`), et ce que la file hors ligne demande aussi.
+ * Celle-ci rend « à qui a-t-on le droit de SERVIR ? », la question d'une
+ * émission qui porte du TEXTE.
+ *
+ * Les fondre en une option à défaut large laisserait le défaut gagner par
+ * omission ; les fondre à défaut étroit changerait en silence ce que signifie
+ * « l'audience » pour une douzaine d'émetteurs. Deux noms, deux phrases.
+ *
+ * ─── Ce qu'elle COÛTE, et pourquoi c'est presque rien ───────────────────────
+ *
+ * UNE colonne de plus sur un scan qui tourne déjà, et **zéro requête** quand
+ * aucun participant n'est entré par un lien — `withoutExpiredShareLinks`
+ * court-circuite sur un ensemble de liens vide, soit la forme d'une
+ * conversation entre comptes. Le cas qui paie une lecture est exactement celui
+ * qui en a besoin.
+ *
+ * ─── FAIL-CLOSED, et c'est hérité ──────────────────────────────────────────
+ *
+ * Une lecture de liens qui tombe retire TOUS les invités de lien, pas aucun :
+ * c'est la posture de `withoutExpiredShareLinks`, qui garde déjà la route des
+ * fichiers et leur remise temps réel. L'audience n'est pas pour autant
+ * `complete: false` — la TRONCATURE du scan est une autre question, et c'est
+ * elle que ce verdict porte.
+ */
+export async function loadAdmittedAudience(
+  prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
+  conversationId: string,
+  now: Date,
+  options?: LoadLiveAudienceOptions,
+): Promise<LiveAudience> {
+  const scan = await scanLiveParticipants<ParticipantRoomTarget & { readonly shareLinkId?: string | null }>(
+    prisma,
+    conversationId,
+    ADMITTED_TARGET_SELECT,
+    options,
+  );
+  const admitted = await withoutExpiredShareLinks(prisma, scan.rows, now);
+  return { targets: admitted, complete: scan.complete };
+}
+
 export function conversationAudienceRooms(
   conversationId: string,
   audience: LiveAudience,

@@ -58,9 +58,14 @@ const participants = (): MongoDocument[] => [
   { id: 'p-banned', userId: 'u-banned', conversationId: CONV, isActive: true, bannedAt: WRITTEN_AT, joinedAt: new Date('2026-10-01T00:00:00.000Z') },
 ];
 
-const prismaOf = (rows: MongoDocument[]) => ({
+const prismaOf = (rows: MongoDocument[], links: MongoDocument[] = []) => ({
   participant: liveParticipantTable(rows),
-  conversationShareLink: { findMany: jest.fn(async () => []) },
+  conversationShareLink: {
+    findMany: jest.fn(async (args: any) => {
+      const wanted: string[] = args?.where?.id?.in ?? [];
+      return links.filter((link) => wanted.includes(link.id as string));
+    }),
+  },
   message: {
     findUnique: jest.fn(async () => ({ createdAt: WRITTEN_AT })),
     findFirst: jest.fn(async () => null),
@@ -118,6 +123,75 @@ describe('#20824 — l’édition atteint la liste comme le fil', () => {
     expect(rooms).toContain(ROOMS.user('u-list'));
     // L'invité sans compte porte sa room personnelle sous son `Participant.id`.
     expect(rooms).toContain(ROOMS.user('p-guest'));
+  });
+
+  /**
+   * #20855 — la porte des LIENS, que `readership` n'interroge pas sur sa
+   * branche `kind: 'room'` (son ensemble d'exclusions y est VIDE).
+   *
+   * Un invité dont le lien vient d'échoir reste VIVANT au sens de
+   * `PARTICIPATION_VIVANTE` : il entrait donc dans cette audience, et l'édition
+   * porte du TEXTE. Il n'y avait aucune exposition avant ce site — les trois
+   * consommateurs de `kind: 'room'` émettent vers `conversation:<id>` seule,
+   * que l'invité quitte en sortant de l'écran — donc c'est l'adressage des
+   * rooms PERSONNELLES qui a rendu la question nôtre.
+   */
+  it('n adresse pas l invité dont le lien d entrée est ÉCHU (#20855)', async () => {
+    const sink: Emitted[] = [];
+    const guests = [
+      ...participants(),
+      { id: 'p-expired', userId: null, conversationId: CONV, isActive: true, shareLinkId: 'link-dead', joinedAt: new Date('2026-10-01T00:00:00.000Z') },
+      { id: 'p-valid', userId: null, conversationId: CONV, isActive: true, shareLinkId: 'link-live', joinedAt: new Date('2026-10-01T00:00:00.000Z') },
+    ];
+    const links = [
+      { id: 'link-dead', expiresAt: new Date('2026-10-15T00:00:00.000Z') },
+      { id: 'link-live', expiresAt: new Date('2099-01-01T00:00:00.000Z') },
+    ];
+
+    await editViaRest(prismaOf(guests, links), managerInto(sink));
+
+    const rooms = editedRooms(sink);
+    expect(rooms).not.toContain(ROOMS.user('p-expired'));
+    // Et l'invité au lien VIVANT reste servi : la garde n'est pas un rideau.
+    expect(rooms).toContain(ROOMS.user('p-valid'));
+  });
+
+  /**
+   * FAIL-CLOSED, hérité de `withoutExpiredShareLinks` : une lecture de liens qui
+   * tombe retire TOUS les invités de lien, pas aucun. Les membres inscrits, eux,
+   * ne dépendent d'aucun lien et restent servis.
+   */
+  it('retire TOUS les invités de lien quand la lecture des liens tombe (#20855)', async () => {
+    const sink: Emitted[] = [];
+    const guests = [
+      ...participants(),
+      { id: 'p-link', userId: null, conversationId: CONV, isActive: true, shareLinkId: 'link-x', joinedAt: new Date('2026-10-01T00:00:00.000Z') },
+    ];
+    const prisma = {
+      ...prismaOf(guests),
+      conversationShareLink: { findMany: jest.fn(async () => { throw new Error('mongo down'); }) },
+    };
+
+    await editViaRest(prisma, managerInto(sink));
+
+    const rooms = editedRooms(sink);
+    expect(rooms).not.toContain(ROOMS.user('p-link'));
+    expect(rooms).toContain(ROOMS.user('u-list'));
+  });
+
+  /**
+   * Le COÛT : zéro requête de liens quand personne n'est entré par un lien —
+   * `withoutExpiredShareLinks` court-circuite sur un ensemble vide, soit la
+   * forme d'une conversation entre comptes. Sans ce témoin, la garde pourrait
+   * devenir une requête par édition sans que rien ne le dise.
+   */
+  it('ne lit AUCUN lien quand aucun participant n en porte (#20855)', async () => {
+    const sink: Emitted[] = [];
+    const prisma = prismaOf(participants());
+
+    await editViaRest(prisma, managerInto(sink));
+
+    expect(prisma.conversationShareLink.findMany).not.toHaveBeenCalled();
   });
 
   /**

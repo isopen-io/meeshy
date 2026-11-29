@@ -1,7 +1,7 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
-import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
+import { conversationAudienceRooms, loadAdmittedAudience } from './conversationAudienceRooms';
 
 /**
  * L'ADRESSE de la branche de ROOM d'une édition — composée UNE fois (#20824).
@@ -17,6 +17,21 @@ import { conversationAudienceRooms, loadLiveAudience } from './conversationAudie
  * `apply()` de l'adaptateur teste `except` pour CHAQUE room de l'union, et le
  * redis-adapter publie `rooms` ET `except`, si bien que la propriété tient en
  * multi-nœuds.
+ *
+ * ─── Sauf pour UNE porte, que `readership` n'interroge pas (#20855) ─────────
+ *
+ * Son verdict `kind: 'room'` rend un ensemble d'exclusions VIDE : la porte des
+ * LIENS n'est consultée que sur sa branche par lecteur. Un invité dont le lien
+ * vient d'échoir est encore vivant au sens de `PARTICIPATION_VIVANTE`, donc il
+ * entrait dans cette audience — et l'édition porte du TEXTE.
+ *
+ * Il n'y avait aucune exposition avant ce site : les TROIS consommateurs de
+ * `kind: 'room'` (`deliverTextTranslation`, `shared-translations`, et
+ * `messageReadership` d'avant #20824) émettaient vers `conversation:<id>`
+ * SEULE, que l'invité quitte en sortant de l'écran. C'est en adressant les
+ * rooms PERSONNELLES que la question est devenue la nôtre — donc c'est ici
+ * qu'elle se répond, et `loadAdmittedAudience` le fait pour tout composeur
+ * d'audience porteuse de texte.
  *
  * ─── Pourquoi un module, et pas trois blocs ─────────────────────────────────
  *
@@ -38,7 +53,7 @@ import { conversationAudienceRooms, loadLiveAudience } from './conversationAudie
  * rien. Posée dans le module, la garde ne peut plus être oubliée par un site.
  */
 export async function editedAudienceRooms(params: {
-  readonly prisma: Pick<PrismaClient, 'participant'>;
+  readonly prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>;
   readonly conversationId: string;
   /**
    * Le plan par lecteur de CETTE édition. Non nul ⇒ la branche de room ne
@@ -47,11 +62,13 @@ export async function editedAudienceRooms(params: {
    */
   readonly perReaderPlan: unknown | null;
   readonly onError: (error: unknown) => void;
+  /** L'horloge de l'échéance des liens. La production ne la passe jamais. */
+  readonly now?: Date;
 }): Promise<string | readonly string[]> {
   const { prisma, conversationId, perReaderPlan, onError } = params;
   if (perReaderPlan !== null) return ROOMS.conversation(conversationId);
   return conversationAudienceRooms(
     conversationId,
-    await loadLiveAudience(prisma, conversationId, { onError }),
+    await loadAdmittedAudience(prisma, conversationId, params.now ?? new Date(), { onError }),
   );
 }
