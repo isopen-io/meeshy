@@ -557,3 +557,40 @@ describe('exitCommunitySalonsOf — tous les exclus sortent en UNE passe (#16740
     expect(result.exitedConversationIds).toEqual([SALON_B]);
   });
 });
+
+describe('exitCommunitySalonsOf — stillDeparting, la relecture du rattrapage (#16711)', () => {
+  it('ne ferme que les lignes de ceux que la relecture rend encore partants, relue APRÈS la lecture des lignes', async () => {
+    const prisma = prismaDouble({
+      lignes: [
+        ligne({ id: 'p-partant', conversationId: SALON_A, userId: PARTANT }),
+        ligne({ id: 'p-reinvite', conversationId: SALON_A, userId: RESTANT }),
+      ],
+    });
+    const stillDeparting = jest.fn<any>(async () => {
+      expect(prisma.participant.findMany).toHaveBeenCalled();
+      return new Set([PARTANT]);
+    });
+
+    const exit = await exitCommunitySalonsOf(
+      { prisma: prisma as never, socketIOHandler: null },
+      { communityId: COMMUNITY, userIds: [PARTANT, RESTANT], now: NOW, stillDeparting },
+    );
+    pending.push(exit.announcements);
+
+    expect(stillDeparting).toHaveBeenCalledWith([PARTANT, RESTANT]);
+    expect(fermees(prisma)).toEqual(['p-partant']);
+  });
+
+  it('personne d’encore partant : rien ne se ferme, rien ne s’annonce', async () => {
+    const prisma = prismaDouble({ lignes: [ligne({ id: 'p-reinvite', conversationId: SALON_A, userId: RESTANT })] });
+
+    const exit = await exitCommunitySalonsOf(
+      { prisma: prisma as never, socketIOHandler: null },
+      { communityId: COMMUNITY, userIds: [RESTANT], now: NOW, stillDeparting: async () => new Set() },
+    );
+    pending.push(exit.announcements);
+
+    expect(prisma.participant.updateMany).not.toHaveBeenCalled();
+    expect(exit.exitedConversationIds).toEqual([]);
+  });
+});

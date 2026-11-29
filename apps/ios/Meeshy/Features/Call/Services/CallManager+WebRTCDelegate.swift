@@ -218,6 +218,7 @@ extension CallManager: WebRTCServiceDelegate {
             )
 
             self.analytics.recordMedia(stats.mediaQuality, jitterMs: stats.jitterMs)
+            self.analytics.recordCodec(stats.codec)
             self.analytics.recordSample(
                 level: level,
                 roundTripTimeMs: stats.roundTripTimeMs,
