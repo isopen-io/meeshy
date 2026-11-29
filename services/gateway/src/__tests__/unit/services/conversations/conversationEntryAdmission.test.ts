@@ -3,6 +3,8 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import {
   resolveConversationEntry,
   REJOIN_PARTICIPANT_STATE,
@@ -244,7 +246,7 @@ describe('resolveConversationEntry', () => {
       displayName: 'Bob d’avant',
       avatar: 'https://cdn/bob.png',
       language: 'es',
-      permissions: { canSendMessages: true, canViewHistory: false },
+      permissions: { canSendMessages: true, canSendFiles: false, canSendImages: true, canSendVideos: false, canSendAudios: true, canSendLocations: false, canSendLinks: false, canViewHistory: false },
       shareLinkId: '507f1f77bcf86cd7994390aa',
       historyVisibleFrom: new Date('2026-02-10'),
       messageRequestAt: new Date('2026-02-11'),
@@ -263,14 +265,56 @@ describe('resolveConversationEntry', () => {
     expect(decision.departure).toEqual(before);
   });
 
+  const legacyRights = (shareLinkId: string | null) => resolveConversationEntry({
+    prisma: readerOf([{ ...departedRow('p-legacy'), shareLinkId, permissions: { canSendFiles: true } }]),
+    conversationId: CONV_ID,
+    userId: USER_ID,
+    conversation: OPEN_CONVERSATION,
+  }).then((decision) => decision.departure?.permissions);
+
+  it('#20951 — un droit d’émission absent d’une ligne héritée est rendu `false` explicite, jamais laissé au défaut du schéma', async () => {
+    expect(await legacyRights(null)).toEqual({
+      canSendMessages: false, canSendFiles: true, canSendImages: false, canSendVideos: false,
+      canSendAudios: false, canSendLocations: false, canSendLinks: false, canViewHistory: true,
+    });
+  });
+
+  it('#20951 — `canViewHistory` absent d’une ligne entrée par un lien se fige FERMÉ', async () => {
+    expect((await legacyRights('507f1f77bcf86cd7994390aa'))?.canViewHistory).toBe(false);
+  });
+
   it('#20951 — l’instantané couvre chaque colonne qu’une réintégration efface, hors `isActive`', () => {
     const cleared = Object.keys(REJOIN_PARTICIPANT_STATE).filter((key) => key !== 'isActive');
     expect(cleared.filter((key) => !(key in REJOIN_DEPARTURE_COLUMNS))).toEqual([]);
   });
 
+  /**
+   * Relève les clés que chaque porte ÉCRIT dans son objet d'arrivée, dans son source : un champ ajouté demain
+   * à l'une d'elles fait rougir ce témoin tant que l'instantané ne le rend pas. Les clés étalées
+   * (`...requestRecipientFields`) sont couvertes par le témoin de `REJOIN_PARTICIPANT_STATE`.
+   */
+  const DOORS: ReadonlyArray<readonly [string, string]> = [
+    ['services/conversations/memberAdmission.ts', 'addedMemberFields'],
+    ['routes/conversations/sharing-invite.ts', 'invitedMemberFields'],
+    ['routes/conversations/link-admission-registered.ts', 'linkMemberFields'],
+  ];
+  const writtenKeys = ([file, name]: readonly [string, string]): string[] => {
+    const source = readFileSync(join(__dirname, '../../../..', file), 'utf8');
+    const start = source.indexOf(`const ${name} = {`);
+    if (start < 0) throw new Error(`${name} introuvable dans ${file}`);
+    const lines = source.slice(source.lastIndexOf('\n', start) + 1).split('\n');
+    const indent = /^(\s*)/.exec(lines[0])?.[1] ?? '';
+    const end = lines.findIndex((line, index) => index > 0 && line.startsWith(`${indent}}`));
+    const field = new RegExp(`^${indent}\\s\\s([A-Za-z]+):`);
+    return lines.slice(1, end).flatMap((line) => field.exec(line)?.[1] ?? []);
+  };
+
   it('#20951 — l’instantané couvre chaque colonne que les trois portes réécrivent pour un nouvel arrivant', () => {
-    const doorFields = ['type', 'displayName', 'avatar', 'role', 'language', 'permissions', 'shareLinkId'];
-    expect(doorFields.filter((key) => !(key in REJOIN_DEPARTURE_COLUMNS))).toEqual([]);
+    const keys = DOORS.map((door) => [door[1], writtenKeys(door)] as const);
+    expect(keys.every(([, written]) => written.includes('role') && written.includes('permissions'))).toBe(true);
+    expect(keys.map(([door, written]) => [door, written.filter((key) => !(key in REJOIN_DEPARTURE_COLUMNS))])).toEqual(
+      DOORS.map(([, door]) => [door, []]),
+    );
   });
 
   it('#20933 — aucun état de départ sur `create`, `already-member` ni `banned`', async () => {

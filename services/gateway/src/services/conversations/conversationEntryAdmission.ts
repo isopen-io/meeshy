@@ -251,7 +251,7 @@ const PERMISSION_NAMES = [
 ] as const;
 
 /**
- * Les droits d'avant, champ par champ. `canViewHistory` ABSENT d'une ligne
+ * Les droits d'avant, les huit, champ par champ. `canViewHistory` ABSENT d'une ligne
  * antérieure à ce champ voulait dire « le lien décide » (`historyFloorFor`) ;
  * une écriture ne sait pas rendre l'absence, donc elle FIGE ce que la lecture
  * aurait conclu, du côté fermé : sans lien, rien ne bornait (`true`) ; par un
@@ -261,9 +261,17 @@ const PERMISSION_NAMES = [
 function departedPermissions(row: DepartedRow): DepartedPermissions | undefined {
   const stored = row.permissions;
   if (!stored) return undefined;
-  const kept = Object.fromEntries(PERMISSION_NAMES.flatMap((name) => (typeof stored[name] === 'boolean' ? [[name, stored[name]]] : [])));
-  if (typeof stored.canViewHistory === 'boolean') return kept;
-  return { ...kept, canViewHistory: !row.shareLinkId };
+  return Object.fromEntries(PERMISSION_NAMES.map((name) => [name, departedRight(stored[name], name, row)]));
+}
+
+/**
+ * Un droit d'émission ABSENT se lit `false` partout (`=== true`) : il est
+ * rendu `false` EXPLICITE, sans quoi l'écriture du composite poserait le
+ * `@default` du schéma (`canSendMessages`, `canSendImages` à `true`).
+ */
+function departedRight(value: boolean | null | undefined, name: typeof PERMISSION_NAMES[number], row: DepartedRow): boolean {
+  if (typeof value === 'boolean') return value;
+  return name === 'canViewHistory' ? !row.shareLinkId : false;
 }
 
 const definedText = <K extends 'type' | 'displayName' | 'role' | 'language'>(row: DepartedRow, key: K) =>
