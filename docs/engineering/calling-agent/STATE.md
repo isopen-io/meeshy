@@ -3166,3 +3166,27 @@ socket jusqu'au client.
 0. Si la PR de #20862 n'est pas fusionnée : lire les runs `ios.yml` 46203345694 et `android.yml` 46203347306. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer #20862.
 1. **#20884** (petit, Android), **#20882** (iOS), **#20844**, **#20861**, **#20788**.
 2. #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 92 — 2026-11-29
+
+- **Base** : `origin/dev` @ `24a17f99b`. La PR #20885 du cycle 91 (#20862) était fusionnée, et #20862 était fermée.
+- **Branche** : `claude/determined-volta-fzy9fu`, **PR #20904**.
+- **Objectif** : **#20884**. Sur Android, le résumé de qualité persisté à la fin d'un appel (`CallQualitySummaryStore`) porte le codec, avec la même règle que l'analytique (#20862).
+- **Livré** (Android seulement) :
+  - `CallQualitySample.toPersistedStats(lastKnownCodec)` prend le codec du dernier relevé, sinon le dernier codec non nul de l'appel, sinon `null`. `"unknown"` n'est jamais persisté.
+  - `CallAnalyticsController.persistSummary` passe `analytics?.codec`, qui est encore posé puisque `persistSummary` précède `analytics = null` dans `report`.
+  - Ni la clé, ni le type stocké, ni le fil ne changent.
+- **Tests** :
+  - Rouge `ce1993467` : `No parameter with name 'lastKnownCodec'`.
+  - Vert `ac63191e4` : `jvm-check -PjvmCheckModelOnly --tests 'me.meeshy.sdk.model.call.*'` passe 2 333 tests, 0 échec.
+  - Témoins `:feature:calls` (`CallAnalyticsSnapshotsTest`) : celui du câblage, plus deux ajoutés par la QA (`aa59911a6`) : aucun codec ni aucune statistique d'un appel précédent n'arrive dans le résumé du suivant. Ils ne sont prouvés que par `android.yml`.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 10 mutations : 5 mesurées et tuées ; 5 raisonnées, dont 2 survivaient (pas de remise à zéro de `analytics` ou de `lastSample` dans `begin()`) avant les deux témoins ajoutés.
+  - Réserve faible : le codec persisté n'est pas coupé à 50 caractères comme sur le fil, sans impact (valeur négociée localement par WebRTC).
+- **Limites** : `read()` du résumé n'a aucun lecteur en production. Le gain est latent, jusqu'à ce qu'un écran le relise. Rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR #20904 n'est pas fusionnée : lire son run `android.yml` en `workflow_dispatch` sur la tête de la branche. S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #20884.
+1. **#20882** (iOS), **#20844**, **#20861**, **#20788**.
+2. #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
