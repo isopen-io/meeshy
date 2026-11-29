@@ -22,6 +22,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { jest } from '@jest/globals';
+import { unreadCountsMeasured } from '../../../services/unreadVerdict';
 
 // ---------------------------------------------------------------------------
 // socket.io mock — __state closure (works around ts-jest hoisting limits)
@@ -360,8 +361,13 @@ jest.mock('../../../services/ReactionService.js', () => ({
 
 jest.mock('../../../services/MessageReadStatusService.js', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
-    measureUnreadCountsForParticipants: jest.fn().mockResolvedValue({ counts: new Map(), complete: true }),
-    measureUnreadCountsForUser: jest.fn().mockResolvedValue({ counts: new Map(), complete: true }),
+    // #20873 — par les FABRIQUES, jamais à la main : elles seules tiennent
+    // `unproven`, que l'éventail LIT pour taire un destinataire sans taire les
+    // autres. Écrit à la main, le double rendait `unproven: undefined` et
+    // l'éventail entier levait, avalé par le `try` du broadcast — donc aucune
+    // émission, donc un témoin qui tombe pour la mauvaise raison.
+    measureUnreadCountsForParticipants: jest.fn().mockResolvedValue(unreadCountsMeasured(new Map())),
+    measureUnreadCountsForUser: jest.fn().mockResolvedValue(unreadCountsMeasured(new Map())),
     markMessagesAsReceived: jest.fn().mockResolvedValue(undefined),
     getLatestMessageSummary: jest.fn().mockResolvedValue({
       totalMembers: 2, deliveredCount: 1, readCount: 0,
