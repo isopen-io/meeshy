@@ -80,6 +80,7 @@ fun ProgressionScreen(
     val guide by guideViewModel.state.collectAsStateWithLifecycle()
     val offers by photos.offers.collectAsStateWithLifecycle()
     val taking by photos.active.collectAsStateWithLifecycle()
+    val chronicleNotice by photos.chronicleNotice.collectAsStateWithLifecycle()
     LaunchedEffect(snapshot?.game) {
         snapshot?.game?.let {
             guideViewModel.observe(it)
@@ -142,6 +143,7 @@ fun ProgressionScreen(
                     onOpenNotebook = onOpenNotebook,
                     onOpenRules = onOpenRules,
                     onOpenSettings = onOpenSettings,
+                    chronicleNotice = chronicleNotice,
                 )
             }
         }
@@ -233,10 +235,16 @@ internal fun ProgressionDoors(
     onOpenNotebook: () -> Unit,
     onOpenRules: () -> Unit,
     onOpenSettings: () -> Unit,
+    chronicleNotice: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
         if (hasGame) {
-            GameDoorRow(icon = MeeshyIcons.Dictionary, title = stringResource(R.string.game_door_notebook), onOpen = onOpenNotebook)
+            GameDoorRow(
+                icon = MeeshyIcons.Dictionary,
+                title = stringResource(R.string.game_door_notebook),
+                onOpen = onOpenNotebook,
+                badge = if (chronicleNotice) stringResource(R.string.game_photo_alert_badge_a11y) else null,
+            )
             GameDoorRow(icon = MeeshyIcons.Info, title = stringResource(R.string.game_door_rules), onOpen = onOpenRules)
         }
         GameSettingsDoor(onOpenSettings)
