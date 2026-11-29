@@ -48,6 +48,17 @@ import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { flooredAudience, targetWithout } from '../flooredAudience';
 import { matchesMongoWhere, type MongoDocument } from '../../__tests__/helpers/mongo-where';
 
+/**
+ * L'adresse NORMALISÉE en tableau.
+ *
+ * `conversationAudienceRooms` rend une CHAÎNE quand il n'y a qu'une room — la
+ * forme que Socket.IO attend pour une adresse unique — et un `[...chaîne]`
+ * l'éclate en CARACTÈRES, ce qui rend un témoin illisible plutôt que rouge.
+ * Normaliser est donc une affaire de témoin, pas de production.
+ */
+const adresse = (rooms: string | readonly string[]): readonly string[] =>
+  typeof rooms === 'string' ? [rooms] : rooms;
+
 const CONV = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 const MSG = 'bbbbbbbbbbbbbbbbbbbbbbbb';
 const ECRIT = new Date('2026-10-08T10:00:00Z');
@@ -84,7 +95,7 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
 
     expect(audience.kind).toBe('ok');
     if (audience.kind !== 'ok') return;
-    expect([...audience.rooms]).toEqual([
+    expect(adresse(audience.rooms)).toEqual([
       ROOMS.conversation(CONV),
       ROOMS.user('u-hote'),
       ROOMS.user('u-liste'),
@@ -95,7 +106,7 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
     const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG);
 
     if (audience.kind !== 'ok') throw new Error('audience irrésolue');
-    expect([...audience.rooms]).toContain(ROOMS.user('u-liste'));
+    expect(adresse(audience.rooms)).toContain(ROOMS.user('u-liste'));
   });
 
   /**
@@ -107,7 +118,7 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
     const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG);
 
     if (audience.kind !== 'ok') throw new Error('audience irrésolue');
-    expect([...audience.rooms]).not.toContain(ROOMS.user('p-echu'));
+    expect(adresse(audience.rooms)).not.toContain(ROOMS.user('p-echu'));
     expect([...audience.exceptRooms]).toContain(ROOMS.user('p-echu'));
   });
 
@@ -115,8 +126,8 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
     const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG);
 
     if (audience.kind !== 'ok') throw new Error('audience irrésolue');
-    expect([...audience.rooms]).not.toContain(ROOMS.user('u-parti'));
-    expect([...audience.rooms]).not.toContain(ROOMS.user('u-banni'));
+    expect(adresse(audience.rooms)).not.toContain(ROOMS.user('u-parti'));
+    expect(adresse(audience.rooms)).not.toContain(ROOMS.user('u-banni'));
   });
 
   it('la cible amputée retire bien la room de l’invité échu', async () => {
@@ -138,7 +149,7 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
 
     if (audience.kind !== 'ok') throw new Error('audience irrésolue');
     expect([...audience.exceptRooms]).toEqual([]);
-    expect([...audience.rooms]).toContain(ROOMS.conversation(CONV));
+    expect(adresse(audience.rooms)).toContain(ROOMS.conversation(CONV));
   });
 
   /**
@@ -158,6 +169,6 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
     const audience = await flooredAudience(prisma as never, CONV, MSG);
 
     if (audience.kind !== 'ok') throw new Error('audience irrésolue');
-    expect([...audience.rooms]).toEqual([ROOMS.conversation(CONV)]);
+    expect(adresse(audience.rooms)).toEqual([ROOMS.conversation(CONV)]);
   });
 });

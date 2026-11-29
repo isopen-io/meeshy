@@ -2553,7 +2553,14 @@ export class MeeshySocketIOManager {
       const audience = await flooredAudience(this.prisma, normalizedId, data.messageId, (error) =>
         logger.error('transcription:ready readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
       );
-      const target = audience.kind === 'unknown' ? null : targetWithout(this.io.to(roomName), audience.exceptRooms);
+      // #20857 — l'audience ADMISE (room du fil + rooms personnelles), et non
+      // `roomName` nu : le lecteur revenu sur la LISTE a quitté la room du fil.
+      // `exceptRooms` porte l'UNION plancher ∪ non-admis, et il en faut une : la
+      // room du fil est toujours amorcée, donc retirer quelqu'un de l'adresse ne
+      // l'empêche pas de recevoir par là.
+      const target = audience.kind === 'unknown'
+        ? null
+        : targetWithout(this.io.to(audience.rooms as string | string[]), audience.exceptRooms);
       if (target) {
         target.emit(SERVER_EVENTS.TRANSCRIPTION_READY, transcriptionData);
         logger.info('transcription:ready broadcast', { messageId: data.messageId, attachmentId: data.attachmentId, conversationId: normalizedId, lang: data.transcription.language });
@@ -2721,7 +2728,14 @@ export class MeeshySocketIOManager {
       const audience = await flooredAudience(this.prisma, normalizedId, data.messageId, (error) =>
         logger.error('audio-translation readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
       );
-      const target = audience.kind === 'unknown' ? null : targetWithout(this.io.to(roomName), audience.exceptRooms);
+      // #20857 — l'audience ADMISE (room du fil + rooms personnelles), et non
+      // `roomName` nu : le lecteur revenu sur la LISTE a quitté la room du fil.
+      // `exceptRooms` porte l'UNION plancher ∪ non-admis, et il en faut une : la
+      // room du fil est toujours amorcée, donc retirer quelqu'un de l'adresse ne
+      // l'empêche pas de recevoir par là.
+      const target = audience.kind === 'unknown'
+        ? null
+        : targetWithout(this.io.to(audience.rooms as string | string[]), audience.exceptRooms);
       if (target) {
         emitServerEvent(target, eventConstant, translationData);
         logger.info('audio-translation:ready broadcast', { messageId: data.messageId, attachmentId: data.attachmentId, conversationId: normalizedId, lang: data.language });

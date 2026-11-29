@@ -1,0 +1,104 @@
+# 2026-11-29 — Les deux canaux « room directe » adressent l'audience ADMISE (#20857)
+
+**Date** : 2026-11-29 · **Branche** : `claude/exciting-planck-82zn4n` · **Issue** : #20857
+
+**Second lot de la même routine**, à la suite de #20846 fusionné à `947ff5670`.
+Ses préalables sont tenus : #20855 (la porte des liens) est dans `dev`, et le
+troisième canal que l'issue nommait — `message:translation` — a été fermé par
+#20846, donc son critère « `deliverTextTranslation` sert la même audience dans
+ses deux branches » est déjà rempli.
+
+## Les deux défauts, et ils tirent en sens OPPOSÉS
+
+`transcription:ready` et `audio-translation:*` partaient à
+`io.to(ROOMS.conversation(id))`, puis en retiraient les lecteurs sous plancher.
+
+| sens | ce qui se perdait, ou fuyait |
+|---|---|
+| trop **ÉTROITE** | un lecteur revenu sur la LISTE a quitté `conversation:<id>` et garde `user:<id>` : il ne recevait **ni la transcription ni la traduction audio de son propre fil** |
+| trop **LARGE** | `blockedReaderKeys` est VIDE sur le verdict `{kind:'room'}` — c'est ce que le verdict affirme — donc la porte des LIENS n'était **jamais** interrogée : un invité au lien ÉCHU reste dans la room du fil et recevait **la transcription Whisper entière, ses segments, son analyse de locuteur, et l'URL de la piste TTS** |
+
+> **Chaque moitié rassurait sur l'autre.** La présence d'un `except` fait lire le
+> site comme gardé ; la portée étroite le fait lire comme prudent. Un défaut
+> SEUL laisse une dissonance — une portée large sans exclusion a l'air
+> imprudent, une portée étroite sans raison a l'air arbitraire — et c'est la
+> dissonance qui fait ouvrir le fichier. La paire la supprime.
+
+Et la jumelle DÉCLARÉE de ces deux canaux — `emitAttachmentUpdated`, **sept
+lignes plus bas dans la même fonction** — adresse l'audience admise depuis
+#20855. L'écart ne tenait pas à une ignorance : il tenait à une note.
+
+## La note, et ses DEUX torts
+
+> « `emitToConversationParticipants` ne convient PAS ici : il chaîne la room de
+> conversation AVEC la room personnelle de chaque participant, ce qui
+> ÉLARGIRAIT l'audience de ces deux événements. On veut l'audience
+> d'aujourd'hui, moins les exclus — jamais plus. »
+
+1. Elle répond à « élargir fuirait-il ? » et **jamais** à « la portée étroite
+   perd-elle un lecteur AUTORISÉ ? ». C'est la note-qui-scelle-la-question de
+   #20824, laissée intacte deux fichiers plus loin.
+2. **Sa prémisse est fausse dans l'autre sens** : « l'audience d'aujourd'hui »
+   n'est pas l'audience AUTORISÉE, c'est l'audience qui se trouve être dans la
+   room — laquelle contenait précisément l'invité que la porte des liens refuse.
+
+> **« Jamais plus » décrivait une intention de sécurité comme si c'était une
+> spécification de couverture, et ne tenait ni l'une ni l'autre.**
+
+## Un témoin VERT qui certifiait l'inverse de ce qu'il gardait
+
+Le harnais de `sibling-channels-history-floor.test.ts` modélisait `to()` comme
+prenant une CHAÎNE. Une adresse en TABLEAU y entrait comme **un seul élément**,
+donc `rooms.includes(…)` rendait faux et le prédicat ne voyait plus aucune
+émission.
+
+**Mesuré, en remettant l'ancien harnais ET en retirant la garde** :
+
+| témoin | verdict |
+|---|---|
+| « le lecteur tardif ne la reçoit PAS » ×2 | **VERT**, exclusion retirée |
+| « le lecteur autorisé la reçoit toujours » ×2 | rouge |
+
+Les témoins NÉGATIFS passent au vert **parce qu'ils ne voient rien** :
+« personne ne reçoit » satisfait « le lecteur tardif ne reçoit pas ». Ils
+certifient donc exactement la propriété cassée.
+
+> Et la lecture qui se présente d'abord est la mauvaise : deux rouges qui
+> pointent l'élargissement, deux verts qui rassurent sur la garde. **On revert
+> le correctif et on garde le trou.** C'est la leçon de #20824 rejouée sur le
+> harnais frère, et sa forme générale : le mensonge d'un double n'est pas dans
+> ce qu'il RÉPOND mais dans ce qu'il ACCEPTE.
+
+Le harnais APLATIT désormais toute adresse, sur `to` comme sur `except`.
+
+## Un témoin préexistant gelait la FORME du retour
+
+`flooredAudience.test.ts` portait `expect(audience).toEqual({ kind: 'ok',
+exceptRooms: [] })` — une égalité d'OBJET ENTIER, tombée à l'ajout de la moitié
+`rooms`. Ce qu'il veut dire est « aucune exclusion », et c'est ce qu'il dit
+maintenant. Même famille que les trois témoins d'égalité d'ADRESSE de #20846 :
+**une égalité gèle ce qu'on n'a pas voulu spécifier.**
+
+## La preuve
+
+- **RED** : les 7 témoins du lot tombent avant le correctif.
+- **Quatre mutations, chacune rejetée par le témoin qui la nomme** :
+
+  | mutation | témoins qui tombent |
+  |---|---|
+  | l'adresse retombe sur la room du fil NUE | adresse admise · lecteur de la liste |
+  | l'union oublie les NON-ADMIS (porte des liens) | lien échu · cible amputée |
+  | l'audience lit les VIVANTS au lieu des ADMIS | lien échu · cible amputée |
+  | aucune exclusion n'est posée | les deux témoins négatifs des canaux frères |
+
+- `tsc --noEmit` : **0**.
+- `src/socketio` + `src/__tests__/unit/socketio` : **320 suites / 4 345 témoins**.
+
+## Ce que ce lot ne fait pas
+
+- **#20892 n'est pas touché** : ces deux canaux ne sont pas gardés sur la vue
+  unique, le flou ni l'éphémère, comme le reste de la famille. Le lot ne
+  l'aggrave pas et ne le répare pas.
+- **#20893 reste ouverte** : la coïncidence entre la loi d'appartenance de
+  `conversation:<id>` et `PARTICIPATION_VIVANTE` n'est gardée par rien, et ce
+  lot ajoute un septième consommateur de cette coïncidence.

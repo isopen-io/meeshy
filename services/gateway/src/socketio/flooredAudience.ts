@@ -1,5 +1,6 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 
+import { conversationAudienceRooms, loadAdmittedAudience } from './conversationAudienceRooms';
 import { blockedReaderKeys, messageReadership, type MessageReadership } from './editedAudience';
 import type { EditAudiencePrisma } from './editedAudience';
 
@@ -28,15 +29,47 @@ import type { EditAudiencePrisma } from './editedAudience';
  * par ne pas avoir** — c'est déjà pourquoi `editedAudience` existe. Ce module
  * est la même raison, pour la forme « room directe ».
  *
- * ─── Ce que la forme « room directe » exige de plus ──────────────────────────
+ * ─── La note qui tenait ces deux canaux en room NUE, et pourquoi elle est partie
  *
- * `emitToConversationParticipants` ne convient PAS ici : il chaîne la room de
- * conversation AVEC la room personnelle de chaque participant, ce qui
- * ÉLARGIRAIT l'audience de ces deux événements. On veut l'audience
- * d'aujourd'hui, moins les exclus — jamais plus.
+ * Elle disait (jusqu'à #20857) :
  *
- * D'où `except`, qui retire une socket de la diffusion ENTIÈRE (et non d'une
- * chaîne) : un lecteur sous plancher assis dans `conversation:<id>` en sort.
+ * > « `emitToConversationParticipants` ne convient PAS ici : il chaîne la room
+ * > de conversation AVEC la room personnelle de chaque participant, ce qui
+ * > ÉLARGIRAIT l'audience de ces deux événements. On veut l'audience
+ * > d'aujourd'hui, moins les exclus — jamais plus. »
+ *
+ * Elle répondait à « élargir fuirait-il ? » et **jamais** à « la portée étroite
+ * perd-elle un lecteur AUTORISÉ ? » — la forme exacte de note-qui-scelle-la-
+ * question que #20824 a dénoncée, laissée intacte deux fichiers plus loin.
+ *
+ * **Et sa prémisse était fausse dans l'autre sens aussi.** « L'audience
+ * d'aujourd'hui » n'est pas l'audience AUTORISÉE : c'est l'audience qui se
+ * trouve être dans la room — laquelle contient précisément l'invité que la
+ * porte des LIENS refuse. `blockedReaderKeys` est VIDE sur le verdict
+ * `{kind:'room'}` (c'est ce que le verdict affirme), donc cette porte n'était
+ * jamais interrogée ici.
+ *
+ * Ces deux canaux étaient donc à la fois trop ÉTROITS et trop LARGES, et c'est
+ * ce qui l'a rendu difficile à voir : **chaque moitié rassure sur l'autre** —
+ * la présence d'un `except` fait lire le site comme gardé, et la portée étroite
+ * le fait lire comme prudent.
+ *
+ * ─── Ce que la forme rend désormais : DEUX moitiés (#20855) ──────────────────
+ *
+ * `rooms` — la room du fil SUIVIE des rooms personnelles des participants
+ * ADMIS (`loadAdmittedAudience` : vivants, et lien d'entrée non échu), comme
+ * `emitAttachmentUpdated`, la jumelle DÉCLARÉE de ces deux canaux, le fait
+ * depuis #20855.
+ *
+ * `exceptRooms` — ce qui doit sortir de la diffusion ENTIÈRE, et il en faut
+ * toujours : la room du fil est TOUJOURS amorcée, donc retirer quelqu'un de
+ * l'adresse ne suffit pas à l'empêcher de recevoir par là. L'ensemble est
+ * l'UNION du lectorat (plancher d'historique) et des NON-ADMIS (lien échu),
+ * faite ICI et non aux deux sites.
+ *
+ * `except` retire une socket de la diffusion ENTIÈRE (et non d'une chaîne) :
+ * un lecteur sous plancher, ou au lien échu, assis dans `conversation:<id>`
+ * en sort.
  *
  * ─── Le troisième état, et il n'est pas décoratif ────────────────────────────
  *
@@ -48,17 +81,48 @@ import type { EditAudiencePrisma } from './editedAudience';
  */
 export type FlooredAudience =
   | { readonly kind: 'unknown' }
-  | { readonly kind: 'ok'; readonly exceptRooms: readonly string[] };
+  | {
+      readonly kind: 'ok';
+      /** L'ADRESSE : la room du fil, suivie des rooms personnelles des ADMIS. */
+      readonly rooms: string | readonly string[];
+      /** Ce qui sort de la diffusion ENTIÈRE : plancher ∪ non-admis. */
+      readonly exceptRooms: readonly string[];
+    };
 
 export async function flooredAudience(
   prisma: EditAudiencePrisma,
   conversationId: string,
   messageId: string,
   onError?: (error: unknown) => void,
+  /** L'horloge de l'échéance des liens. La production ne la passe jamais. */
+  now?: Date,
 ): Promise<FlooredAudience> {
   const readership: MessageReadership = await messageReadership(prisma, conversationId, messageId, onError);
   if (readership.kind === 'unknown') return { kind: 'unknown' };
-  return { kind: 'ok', exceptRooms: [...blockedReaderKeys(readership)].map((key) => ROOMS.user(key)) };
+
+  // La lecture d'audience ne LÈVE pas : tombée ou tronquée, elle rend
+  // `{ targets: [], complete: false }`, et `conversationAudienceRooms` SEMENCE
+  // toujours la room du fil. Le repli est donc exactement l'adresse d'avant
+  // #20857 — **jamais moins**. C'est la propriété qui rend ce lot incapable de
+  // faire perdre une remise, et un témoin l'exerce (il faut faire tomber la
+  // SECONDE lecture : la première est celle de la loi, qui répond `unknown`
+  // avant d'arriver ici).
+  const audience = await loadAdmittedAudience(prisma, conversationId, {
+    ...(now ? { now } : {}),
+    scanLabel: 'floored-audience',
+    onError,
+  });
+
+  // L'UNION, faite ICI : le plancher d'historique (ce que la loi tait) et les
+  // NON-ADMIS (ce que la porte des liens refuse). La seconde moitié n'était
+  // interrogée par aucun des deux canaux, `blockedReaderKeys` étant vide sur le
+  // verdict `{kind:'room'}`.
+  const excluded = new Set([...blockedReaderKeys(readership), ...audience.excludedKeys]);
+  return {
+    kind: 'ok',
+    rooms: conversationAudienceRooms(conversationId, audience),
+    exceptRooms: [...excluded].map((key) => ROOMS.user(key)),
+  };
 }
 
 /** Ce qu'une cible de diffusion doit savoir faire pour qu'on puisse en RETIRER quelqu'un. */
