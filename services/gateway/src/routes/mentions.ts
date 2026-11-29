@@ -5,7 +5,14 @@ import { validateParams, validateQuery } from '../validation/helpers.js';
 import { SuggestionsQuerySchema, MessageIdParamSchema, MyMentionsQuerySchema } from '../validation/mentions-schemas.js';
 import type { MentionSuggestion } from '../services/MentionService.js';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendForbidden, sendNotFound, sendInternalError } from '../utils/response.js';
-import { historyReaderFromAuthContext, loadReaderHistoryFloor } from '../services/historyFloor.js';
+import {
+  HISTORY_FLOOR_PARTICIPANT_SELECT,
+  historyReaderFromAuthContext,
+  loadHistoryFloorsFor,
+  loadReaderHistoryFloor,
+} from '../services/historyFloor.js';
+import { withoutDeadShareLinks } from '../services/attachments/fileReaderAdmission.js';
+import { PARTICIPATION_VIVANTE } from './conversations/utils/access-control.js';
 import { mapMessageProtectionFields } from './conversations/messageProtectionProjection.js';
 import { keepAliveForReaderAcrossConversations, withInheritedExpiry } from '../services/messaging/quoteCascade.js';
 import { logError } from '../utils/logger.js';
@@ -231,30 +238,82 @@ export default async function mentionRoutes(fastify: FastifyInstance) {
       // Une liste vide ne coûte aucune requête.
       const mentionRows = mentions.map((mention) => mention.message);
       const mentionConversationIds = [...new Set(mentionRows.map((row) => row.conversationId))];
-      const mentionReaderKeys = mentionConversationIds.length === 0
+      // #20969 — **LE PLANCHER ET LE LIEN, sur la porte qui sert le TEXTE.**
+      //
+      // Cette lecture existait pour résoudre les clés de lecteur de la coupure
+      // éphémère. Elle est désormais aussi la PORTE : sa clause épelle la
+      // participation VIVANTE (un banni n'a plus de ligne) et sa projection
+      // porte les colonnes des deux lois.
+      //
+      // **Le coût n'est PAS nul, et le lot l'a d'abord écrit à tort.**
+      // `permissions` et `anonymousSession` sont des types COMPOSITES, donc
+      // gratuits sur un document déjà lu ; `user` est une RELATION
+      // (`User? @relation(fields: [userId])`), et le connecteur MongoDB de
+      // Prisma ne joint pas nativement — il ouvre une seconde lecture, bornée
+      // par la page. Une requête de plus, pas zéro, et la colonne est
+      // NÉCESSAIRE (le plancher lit le rôle plateforme, #3892/#11217).
+      //
+      // > Mesuré par l'audit adversarial du lot, qui a refusé l'affirmation
+      // > « c'est une projection, pas une requête » : un COÛT est une
+      // > affirmation comme un compte.
+      //
+      // Ce que cette porte ouvrait, mesuré par l'audit adversarial de #20897
+      // contre une affirmation de #20897 lui-même : `GET /mentions/me` sert
+      // `Message.content` sous `isActive: true` NU — ni plancher, ni
+      // bannissement, ni lien. Elle est donc STRICTEMENT plus ouverte que les
+      // six portes de #20916, qui jugent au moins l'échéance du lien.
+      //
+      // Sa SŒUR du même fichier est gardée, elle : `GET /mentions/:messageId`
+      // applique `loadReaderHistoryFloor` — et ne sert que la LISTE des nommés,
+      // pas le texte. **La route qui sert le TEXTE était la seule des deux sans
+      // plancher**, et c'est l'asymétrie qui doit alerter : on garde ce qu'on
+      // vient d'instruire, pas ce qui porte le secret.
+      const mentionReaderRows = mentionConversationIds.length === 0
         ? []
         : await prisma.participant.findMany({
-            where: { userId, conversationId: { in: mentionConversationIds }, isActive: true },
-            select: { id: true, conversationId: true },
+            where: { ...PARTICIPATION_VIVANTE, userId, conversationId: { in: mentionConversationIds } },
+            select: { id: true, conversationId: true, userId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
             // #4165 — borné, et la borne est EXACTE, pas un plafond arbitraire :
             // un utilisateur n'a au plus qu'UNE participation active par
             // conversation, donc le nombre de conversations distinctes de la
             // page est le maximum de lignes que cette lecture peut rendre.
             take: mentionConversationIds.length,
           });
+
+      // La loi du LIEN, partagée avec cinq autres sites — jamais une copie.
+      const admittedReaderRows = await withoutDeadShareLinks(prisma, mentionReaderRows, new Date());
+      // Le PLANCHER de ce lecteur, par conversation. `loadHistoryFloorsFor`
+      // rend les planchers ALIGNÉS sur les lignes passées.
+      const readerFloors = await loadHistoryFloorsFor(prisma, admittedReaderRows);
+      const floorByConversation = new Map(
+        admittedReaderRows.map((row, index) => [row.conversationId, readerFloors[index] ?? null] as const),
+      );
+
+      // FAIL-CLOSED, et c'est la polarité qui ferme aussi le bannissement : une
+      // conversation dont le lecteur n'a AUCUNE ligne admise ne sert rien.
+      // Lue dans l'autre sens, « pas de ligne » voudrait dire « rien ne
+      // s'oppose », donc servirait PLUS — c'est exactement ce que cette porte
+      // faisait.
+      const admittedMentions = mentions.filter((mention) => {
+        if (!floorByConversation.has(mention.message.conversationId)) return false;
+        const floor = floorByConversation.get(mention.message.conversationId) ?? null;
+        return floor === null || mention.message.createdAt >= floor;
+      });
+
+      const mentionReaderKeys = admittedReaderRows;
       // #18556 — une flamme consommée (ou un éphémère échu pour ce lecteur,
       // encore dans sa grâce) QUITTE la liste : une mention n'a de sens que
       // par son texte, et sa pierre tombale servirait encore l'existence du
       // message, son expéditeur et sa date.
       const mentionReaderPage = await keepAliveForReaderAcrossConversations(
         prisma,
-        mentionRows,
+        admittedMentions.map((mention) => mention.message),
         new Map(mentionReaderKeys.map((row) => [row.conversationId, row.id])),
         new Date(),
         { lapsed: 'drop' },
       );
       const aliveMentionRows = new Map(mentionReaderPage.alive.map((row) => [row.id, row]));
-      const servableMentions = mentions.filter((mention) => aliveMentionRows.has(mention.message.id));
+      const servableMentions = admittedMentions.filter((mention) => aliveMentionRows.has(mention.message.id));
 
       /**
        * La protection servie d'une mention : l'échéance de CE lecteur, puis
