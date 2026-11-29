@@ -364,3 +364,28 @@ portes de lecture sur la seule échéance), #20917 (le double partagé aveugle a
 #20896 est fermée par #20909 sur sa partie (1) ; sa partie (2) — le sort de
 l'inscrit entré par lien — reste la décision produit, et #20909 l'écrit comme
 telle.
+
+## Le cliquet des tests non chargés a attrapé un `TS2554` que la suite ne voyait pas
+
+Le seul rouge réel de la CI du complément : `tsc-never-loaded-tests-ratchet`,
+**77 contre un plafond de 76**. Un diagnostic, dans mon propre témoin :
+
+```
+src/socketio/__tests__/admittedAudience.sessionOnlyLink-20906.test.ts(92,7):
+  error TS2554: Expected 0 arguments, but got 1.
+```
+
+`findMany: jest.fn(async () => […])` déclare un double à ZÉRO argument ;
+`toHaveBeenCalledWith({ where: … })` en passe un. **La suite était VERTE** — en
+local comme sur les deux autres tranches de la CI — parce que `ts-jest` ne
+compile que ce qu'une suite CHARGE et que le `tsc` du cliquet compile le PROJET
+entier. Le rouge est donc tombé à deux jobs de distance de sa cause.
+
+> **Un double qui ne déclare pas ses arguments rend toute assertion sur l'APPEL
+> indémontrable au compilateur, sans rien casser à l'exécution.** Le cliquet de
+> dette de types est, ici, la seule garde qui le voit — et ce qu'il mesure n'est
+> pas de la dette : c'est un témoin qui assert sur un appel que son double dit
+> ne jamais recevoir.
+
+Réparé à la source (le double déclare `{ where, select }`), pas en montant le
+plafond. Remesuré : **76**, le plafond exact.

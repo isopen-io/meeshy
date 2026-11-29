@@ -65,7 +65,12 @@ const rows = (): MongoDocument[] => [
 const prismaOf = () => ({
   participant: liveParticipantTable(rows(), { projectRows: true }),
   conversationShareLink: {
-    findMany: jest.fn(async () => [
+    // Le double DÉCLARE son argument : sans lui, `toHaveBeenCalledWith` est un
+    // `TS2554` (« Expected 0 arguments, but got 1 ») que le cliquet
+    // `tsc-never-loaded-tests-ratchet` compte — il n'est pas dans les quatre
+    // codes que `ts-jest` musèle, donc la suite passe au vert et le cliquet
+    // rougit, à deux jobs de distance.
+    findMany: jest.fn(async (_args: { readonly where?: unknown; readonly select?: unknown }) => [
       { id: LINK_FERME, expiresAt: null, isActive: false, guestRevocationPendingAt: null },
     ]),
   },
