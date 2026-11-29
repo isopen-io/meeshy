@@ -154,3 +154,108 @@ Ici c'est la lecture du MASQUAGE qui lève pendant que tout le reste répond —
 le témoin exerce les **deux** tables du masquage séparément, parce qu'elles
 voyagent dans le même `Promise.all` et qu'un lot qui n'en garderait qu'une
 laisserait l'autre moitié du défaut en place.
+
+## Le second tour : ce que l'audit adversarial a cassé
+
+Cinq constats, dont un BLOQUANT qui retourne la conception du premier tour.
+
+### F2 (bloquant) — le resserrement détruisait chez l'autre public
+
+Le premier tour faisait passer les trois axes par la porte PROPAGEANTE, pour
+que leur panne atteigne le `catch`. Juste pour les cinq émetteurs temps réel,
+qui savent se taire — **destructeur pour `GET /conversations`**, qui appelle la
+PROJECTION, jette le verdict, et lit `unreadCountMap.get(id) || 0`. Côté web,
+`conversation.unreadCount ?? 0` alimente la liste ET la pastille d'icône
+d'application, et la liste tourne en `staleTime: Infinity`.
+
+| avant le lot | après le premier tour |
+|---|---|
+| un badge un peu trop HAUT, qui s'éteint au premier défilement | **ZÉRO partout, pastille d'icône effacée, rien ne les remet** |
+
+C'est la direction COLLANTE que #20825 existe pour fermer, réintroduite une
+couche plus bas **par le correctif de #20873 lui-même**.
+
+Deux choses auraient dû l'attraper, et les deux étaient déjà dans le dépôt :
+le type le DISAIT (`unreadVerdict.ts` : « les lectures REST et la liste veulent
+le repli d'AFFICHAGE […] rien ne change pour elles » — un CONTRAT, lu comme une
+description), et **un témoin l'attestait**, hors de l'énumération de l'issue.
+
+> **Servir et dire ne sont pas exclusifs.** La forme juste est une TROISIÈME
+> porte, `provenPersonalHistoryHiding*`, qui rend `{ proven, value }` — la
+> valeur étant le repli identique à celui de la courtoisie. Et la porte de
+> courtoisie devient la **PROJECTION** de celle-là, verdict jeté, exactement
+> comme `computeUnreadCounts` projette `measureUnreadCounts` : un seul `catch`
+> par module, donc un repli qui ne peut plus diverger entre les deux phrases.
+
+La question à poser à tout resserrement de posture d'échec : **qui lit ce
+verdict, et qui le JETTE ?** Celui qui le jette ne peut pas se taire — il
+reçoit la valeur, quelle qu'elle soit.
+
+### F1a — le troisième témoin, et pourquoi il avait RAISON
+
+L'issue nommait deux témoins à réécrire ; il y en avait trois, et le troisième
+vivait dans un autre fichier :
+`MessageReadStatusService.personalHiding.test.ts:344`, « sert le compte non
+filtré si la lecture du masquage échoue ».
+
+**Ce n'était pas un témoin de défaut : c'était le témoin du CONTRAT.** Le
+premier tour l'a fait tomber ; le second l'a rendu VRAI, et lui a ajouté la
+moitié qu'il ne pouvait pas voir — `complete: false`. Les deux assertions sont
+disjointes et aucune ne subsume l'autre : « sert le compte non filtré » était
+aussi, tant qu'il était seul, la preuve apparente que le compteur se taisait,
+ce qu'il ne faisait pas.
+
+> C'est la **leçon 261 appliquée à l'énumération d'une issue**. « Ces témoins
+> gèlent le défaut » est vérifiable ; « ce sont les témoins qui le gèlent » ne
+> l'avait pas été.
+
+### F3 — un verdict GLOBAL punit ceux que la lecture ne concernait pas
+
+`readPersonalHistoryHidingByUser` filtre les `userId` nuls **avant** de
+requêter : un invité de lien de partage n'a aucune ligne à lire, et
+`NO_PERSONAL_HIDING` est son masquage VRAI que la requête réponde ou non. Le
+verdict global du premier tour retirait donc sa pastille à toute cette
+population — celle dont `services/gateway/CLAUDE.md` dit qu'elle n'a « aucun
+recours sur iOS/Android » — pour une panne qui ne la regardait pas.
+
+`unproven` ne nomme désormais que les porteurs de compte. **Et
+`emitUnreadCountsToRecipients` tait PAR DESTINATAIRE** au lieu de tout-ou-rien
+sur `complete` : affiner un grain sans affiner son consommateur ne livre rien
+(forme du cycle 122 — « qui AFFICHE ce que le résolveur élit ? »).
+
+### F1b — la leçon du lot, non appliquée dans le fichier voisin
+
+Le double de `MessageReadStatusService.test.ts` ne montait **aucune** des deux
+tables réelles du masquage — mais `userPreference` ET `userPreferences`, deux
+modèles inexistants. Mot pour mot la classe que ce lot venait de documenter.
+Quatorze autres délégués fantômes vivent dans les doubles du gateway : #20941.
+
+> **Écrire une règle ne l'applique pas au lot qui l'écrit** — le dépôt le dit
+> déjà (§ « les cinq portes des liens de partage »), et c'est arrivé ici dans
+> le même commit que la leçon.
+
+### F1c — un témoin dont le NOM contredisait l'assertion
+
+« should return map of zeros on database error » assertait `size === 0`. Le
+`catch` rend maintenant ce que le témoin s'appelle.
+
+### F1d — un cliquet de SOURCE nomme les symboles, donc un renommage le casse
+
+`personal-history-hiding-surface-guard` fige les marqueurs d'application en
+mémoire. Il nomme désormais `proven…(` — et gagne le TROISIÈME axe, qu'aucun
+marqueur ne gardait. Le fichier vivant à 999 lignes sur un plafond de 1 000,
+l'entrée du troisième axe l'a fait rougir : sa raison vit dans le doc-comment
+existant, pas dans trois lignes de plus (forme de #20888).
+
+## Ce que ce lot ouvre, et ne corrige pas
+
+- **#20939** — le compte est composé de TROIS lectures, pas deux : les avis de
+  capture (`uncountedCaptureNotices`) avalent leur panne en fail-CLOSED, donc
+  SOUS-comptent et certifient. Direction inverse, et c'est la pire : un
+  `unreadCount: 0` certifié vaut `bridge: null`, donc l'effacement.
+- **#20940** — le PONT voyage dans la même charge et garde la courtoisie
+  (leçon 275). Le doc-comment de parité de `ConversationBridgeService`, rendu
+  faux par ce lot, est corrigé dans ce lot et porte le renvoi.
+- **#20941** — quinze délégués Prisma inexistants dans les doubles du gateway.
+- **#20942** — `/sync` court-circuite le filtre entier sur `size === 0` : piège
+  armé pour le premier client qui demandera la collection `messages`.
