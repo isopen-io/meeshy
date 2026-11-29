@@ -20,7 +20,7 @@
  */
 
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
-import { broadcastReadStatus } from '../broadcastReadStatus';
+import { broadcastReadStatus, PER_MESSAGE_FANOUT_MAX } from '../broadcastReadStatus';
 import { makeChainableIO } from '../../__tests__/helpers/chainable-io';
 
 const CONVERSATION_ID = '507f1f77bcf86cd799439012';
@@ -81,7 +81,7 @@ function makeHarness(overrides: {
     },
   };
 
-  return { io, deps, getConversationReadStatuses };
+  return { io, deps, getConversationReadStatuses, findMany };
 }
 
 const readArgs = (over: Partial<Record<string, unknown>> = {}) => ({
@@ -261,6 +261,141 @@ describe('broadcastReadStatus — un résumé PAR message figé (G-5, #7347)', (
    * — la fenêtre, ou `received` — retombe sur l'agrégat. C'est le repli legacy,
    * intact, et c'est lui qui rend le silence de l'appelant exploitable.
    */
+  /**
+   * #20978 — l'audience peut venir de l'APPELANT, et c'est alors elle qui sert.
+   *
+   * Le drain de reconnexion lit l'audience de TOUTES les conversations qu'il
+   * remet en UNE requête, parce que son travail est par LOT. Lui faire relire
+   * une audience par conversation échangerait 1 requête contre K sur le chemin
+   * que chaque retour au premier plan emprunte, pour une liste identique — les
+   * deux lectures épellent `PARTICIPATION_VIVANTE`.
+   *
+   * Le témoin assert les DEUX moitiés, et aucune ne subsume l'autre : la base
+   * n'est pas relue, ET c'est bien la liste fournie qui NOMME les rooms. Sans la
+   * seconde, un passage ignoré en silence laisserait l'éventail vide sans faire
+   * tomber quoi que ce soit.
+   */
+  it('sert l’audience que l’appelant FOURNIT, sans relire la base (#20978)', async () => {
+    const { io, deps, findMany } = makeHarness();
+    const OTHER_PARTICIPANT_ID = '507f1f77bcf86cd799439033';
+
+    await broadcastReadStatus(
+      deps as any,
+      readArgs({
+        type: 'received',
+        messageIds: [M1],
+        participants: [{ id: OTHER_PARTICIPANT_ID, userId: null }],
+      })
+    );
+
+    expect(findMany).not.toHaveBeenCalled();
+    const fanOut = io._sendsFor(READ_STATUS_UPDATED);
+    expect(fanOut).toHaveLength(1);
+    expect(fanOut[0].rooms).toEqual([
+      `conversation:${CONVERSATION_ID}`,
+      `user:${OTHER_PARTICIPANT_ID}`,
+    ]);
+  });
+
+  /**
+   * #20978, audit adversarial — **un lot non borné est une amplification
+   * d'émission**, et l'unité ne doit pas en dépendre de la discipline de son
+   * appelant.
+   *
+   * Les trois producteurs REST sont plafonnés à la SOURCE
+   * (`RECEIPTS_MAX_WRITE_MESSAGE_IDS` = 200, `RECEIPTS_MAX_READ_MESSAGE_IDS`
+   * = 100, refusés en 400 par `vetReportedMessages` ET par `maxItems` du
+   * schéma). Le drain de reconnexion, lui, est borné par la FILE
+   * (`DELIVERY_QUEUE_MAX_PER_USER` = 500) et par rien d'autre : une absence de
+   * 48 h pouvait faire partir **500** `read-status:updated`, chacun chaîné sur
+   * la room de conversation plus celle de CHAQUE participant — sur le chemin
+   * qu'une tempête de reconnexion emprunte en cohorte.
+   *
+   * Au-delà du plafond, le lot n'est pas TRONQUÉ (ce qui priverait
+   * silencieusement les messages évincés de tout accusé) : il n'est plus
+   * DÉCLARÉ, donc la diffusion retombe sur l'agrégat — exactement le
+   * comportement d'avant #20978, et le seul que le volume rende sensé. Le
+   * client, lui, a déjà reçu `message:pending-delivered` avec ses
+   * `conversationIds` et refetche.
+   *
+   * > **Une défense qui vit chez l'appelant protège cet appelant-là.** Le
+   * > plafond est ici parce que c'est l'unité qui ÉMET, et parce que le prochain
+   * > appelant à déclarer un lot n'aura pas lu ce fichier.
+   */
+  it('au-delà du plafond, le lot cesse d’être DÉCLARÉ et la diffusion retombe sur l’agrégat (#20978)', async () => {
+    const { io, deps, getConversationReadStatuses } = makeHarness();
+    const trop = Array.from({ length: PER_MESSAGE_FANOUT_MAX + 1 }, (_, i) =>
+      `507f1f77bcf86cd7994${String(40000 + i).slice(0, 5)}`
+    );
+
+    await broadcastReadStatus(deps as any, readArgs({ type: 'received', messageIds: trop }));
+
+    expect(getConversationReadStatuses).not.toHaveBeenCalled();
+    expect(io._sendsFor(READ_STATUS_UPDATED)).toHaveLength(1);
+  });
+
+  it('le plafond ne mord PAS sur un lot à sa taille exacte', async () => {
+    const { io, deps } = makeHarness({
+      perMessage: new Map(
+        Array.from({ length: PER_MESSAGE_FANOUT_MAX }, (_, i) => [
+          `507f1f77bcf86cd7994${String(40000 + i).slice(0, 5)}`,
+          { totalMembers: 2, receivedCount: 1, readCount: 0, readByAllAt: null },
+        ])
+      ),
+    });
+    const pile = Array.from({ length: PER_MESSAGE_FANOUT_MAX }, (_, i) =>
+      `507f1f77bcf86cd7994${String(40000 + i).slice(0, 5)}`
+    );
+
+    await broadcastReadStatus(deps as any, readArgs({ type: 'received', messageIds: pile }));
+
+    expect(io._sendsFor(READ_STATUS_UPDATED)).toHaveLength(PER_MESSAGE_FANOUT_MAX);
+  });
+
+  /**
+   * #20978, audit adversarial — **une émission qui LÈVE ne doit pas emporter
+   * les suivantes.**
+   *
+   * Avant ce plafond-ci, la boucle d'émission n'avait aucune garde : un
+   * `io.emit` qui lève sur le premier résumé privait d'accusé les N−1 suivants
+   * de la MÊME conversation, avec N jusqu'au plafond. Le défaut n'existait pas
+   * avant #20978 (il n'y avait qu'un résumé à perdre) : c'est le correctif qui
+   * a créé le rayon d'explosion, et c'est à lui de le borner.
+   *
+   * Et c'est exactement la doctrine que le drain écrit chez lui — « so one
+   * corrupt entry can never poison a whole drain/peek » — que son propre témoin
+   * `n'accuse pas la remise d'un message dont l'émission a LEVÉ` exerce une
+   * couche plus haut, et que l'unité ne tenait pas.
+   */
+  it('une émission qui LÈVE ne prive pas les résumés suivants du leur (#20978)', async () => {
+    const { io, deps } = makeHarness();
+    io._emit.mockImplementationOnce(() => {
+      throw new Error('adapter down');
+    });
+
+    await broadcastReadStatus(deps as any, readArgs({ type: 'received', messageIds: [M1, M2, M3] }));
+
+    expect(io._emit.mock.calls).toHaveLength(3);
+    expect(io._emit.mock.calls.slice(1).map(([, p]: any[]) => p.summary.messageId)).toEqual([M2, M3]);
+  });
+
+  /**
+   * #20978, audit adversarial — **une audience VIDE est un silence, pas une
+   * audience.** `args.participants ?? …` faisait d'un `[]` une liste servie :
+   * la lecture de secours était supprimée et l'éventail se réduisait à la seule
+   * room de conversation. Inatteignable depuis le drain (une entrée
+   * `ownParticipant` implique au moins une ligne), et un piège de contrat pour
+   * le prochain appelant — la forme exacte que ce dépôt nomme « un champ
+   * facultatif qui dégrade ».
+   */
+  it('une audience FOURNIE mais vide ne supprime pas la lecture de secours (#20978)', async () => {
+    const { deps, findMany } = makeHarness();
+
+    await broadcastReadStatus(deps as any, readArgs({ type: 'received', messageIds: [M1], participants: [] }));
+
+    expect(findMany).toHaveBeenCalled();
+  });
+
   it('un accusé de RÉCEPTION qui ne déclare AUCUN lot retombe sur l’agrégat', async () => {
     const { io, deps, getConversationReadStatuses } = makeHarness();
 
