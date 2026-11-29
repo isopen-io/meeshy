@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.call.CallAnalytics
 import me.meeshy.sdk.model.call.CallEndReason
 import me.meeshy.sdk.model.call.CallEvent
+import me.meeshy.sdk.model.call.CallQualitySample
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.socket.CallSignalManager
 import org.junit.Test
@@ -84,4 +85,24 @@ class CallAnalyticsSnapshotsTest {
 
         verify(exactly = 0) { signals.emitAnalytics(any(), any()) }
     }
+
+    @Test
+    fun `the persisted summary keeps the last codec of the call when the last reading has none`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val host = FakeHost(backgroundScope)
+            val store = InMemoryCallQualitySummaryStore()
+            val controller = CallAnalyticsController(signals, clock, store, ticker).apply {
+                attach(host)
+                begin()
+                host.callState = CallState.Connected
+                onTransition(CallState.Connecting, CallState.Connected)
+            }
+
+            controller.onSample(CallQualitySample(rttMs = 40.0, packetLoss = 0.0, codec = "opus"))
+            controller.onSample(CallQualitySample(rttMs = 50.0, packetLoss = 0.0))
+            host.callState = CallState.Ended(CallEndReason.Local)
+            controller.onTransition(CallState.Connected, host.callState)
+
+            assertThat(store.read()?.stats?.codec).isEqualTo("opus")
+        }
 }
