@@ -2,6 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import type { CommunityAdmission, SalonCommunity } from './communityMembershipSync';
+import type { ConversationEntryDeparture } from './conversationEntryAdmission';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 
 const logger = enhancedLogger.child({ module: 'SalonEntryConfirmation' });
@@ -22,14 +23,13 @@ export type SalonEntryToConfirm = {
    * now`), ce qui est juste pour une ligne neuve ; une porte de RETOUR rend
    * l'état d'avant (un « supprimé pour moi » reste restaurable, un `leftAt`
    * garde sa date), comme si la sortie l'avait trouvée déjà inactive (#20890).
+   * Une réintégration rend son instantané ENTIER — rang, droits, borne
+   * d'historique, lien, nom, langue — que la porte démentie avait écrasés (#20951).
    */
   readonly withdrawTo?: SalonEntryWithdrawal;
 };
 
-export type SalonEntryWithdrawal = {
-  readonly leftAt?: Date | null;
-  readonly deletedForMe?: Date | null;
-};
+export type SalonEntryWithdrawal = Partial<ConversationEntryDeparture>;
 
 function admissionWritesEntrant(admission: CommunityAdmission, userId: string): boolean {
   if (admission.kind !== 'admitted') return false;
@@ -144,7 +144,7 @@ async function withdrawSalonEntry(
       where: { id: entry.participantId, isActive: true },
       data: { ...(entry.withdrawTo ?? { leftAt: entry.now }), isActive: false },
     });
-    if (closed.count === 0) await restoreTrash(prisma, entry);
+    if (closed.count === 0) await restoreBefore(prisma, entry);
   } catch (error) {
     logger.error('raced salon entry could not be withdrawn', { conversationId: entry.conversationId, error });
   }
@@ -152,6 +152,10 @@ async function withdrawSalonEntry(
 }
 
 /**
+ * #20951 — même course : le rang, les droits, la borne d'historique, le lien
+ * que la porte démentie a écrits se reposent aussi, sur la ligne restée
+ * inactive. Seul `leftAt` garde la date de la sortie.
+ *
  * #20933 — la ligne rallumée a déjà été refermée par une sortie CONCURRENTE (le
  * retrait de la communauté lit les salons après l'écriture de la porte et
  * ferme la ligne en `{ leftAt: now }`) : l'état d'avant n'a pas pu être rendu
@@ -161,8 +165,11 @@ async function withdrawSalonEntry(
  * la sortie, qui est un départ réel. Le `where` ne touche qu'une ligne
  * inactive que personne n'a remise à la corbeille entre-temps.
  */
-async function restoreTrash(prisma: Pick<PrismaClient, 'participant'>, entry: SalonEntryToConfirm): Promise<void> {
-  const deletedForMe = entry.withdrawTo?.deletedForMe;
+async function restoreBefore(prisma: Pick<PrismaClient, 'participant'>, entry: SalonEntryToConfirm): Promise<void> {
+  const { leftAt: _departure, deletedForMe, ...columns } = entry.withdrawTo ?? {};
+  if (Object.keys(columns).length > 0) {
+    await prisma.participant.updateMany({ where: { id: entry.participantId, isActive: false }, data: { ...columns, isActive: false } });
+  }
   if (!deletedForMe) return;
   await prisma.participant.updateMany({
     where: { id: entry.participantId, isActive: false, ...unsetOrNull('deletedForMe') },

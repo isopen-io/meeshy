@@ -6,6 +6,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import {
   resolveConversationEntry,
   REJOIN_PARTICIPANT_STATE,
+  REJOIN_DEPARTURE_COLUMNS,
   type ConversationEntryReader,
 } from '../../../../services/conversations/conversationEntryAdmission';
 
@@ -26,6 +27,29 @@ type Row = {
   joinedAt?: Date | null;
   leftAt?: Date | null;
   deletedForMe?: Date | null;
+  role?: string;
+  type?: string;
+  displayName?: string;
+  avatar?: string | null;
+  language?: string;
+  permissions?: Record<string, boolean>;
+  shareLinkId?: string | null;
+  historyVisibleFrom?: Date | null;
+  messageRequestAt?: Date | null;
+  messageRequestRisk?: number | null;
+  messageRequestFromId?: string | null;
+};
+
+/** #20951 — ce que la ligne portait AVANT qu'une porte ne la rallume, colonnes nullables à `null` quand la ligne héritée ne les porte pas. */
+const NULL_DEPARTURE = {
+  leftAt: null,
+  deletedForMe: null,
+  avatar: null,
+  shareLinkId: null,
+  historyVisibleFrom: null,
+  messageRequestAt: null,
+  messageRequestRisk: null,
+  messageRequestFromId: null,
 };
 
 function readerOf(rows: Row[]): ConversationEntryReader & { calls: unknown[] } {
@@ -182,7 +206,7 @@ describe('resolveConversationEntry', () => {
     expect(reader.calls).toHaveLength(1);
     expect(reader.calls[0]).toEqual({
       where: { conversationId: CONV_ID, userId: USER_ID },
-      select: { id: true, isActive: true, bannedAt: true, joinedAt: true, leftAt: true, deletedForMe: true },
+      select: { id: true, isActive: true, bannedAt: true, joinedAt: true, ...REJOIN_DEPARTURE_COLUMNS },
     });
   });
 
@@ -199,7 +223,7 @@ describe('resolveConversationEntry', () => {
       conversation: OPEN_CONVERSATION,
     });
 
-    expect(decision).toEqual({ outcome: 'rejoin', participantId: 'p-recent', departure: { leftAt, deletedForMe } });
+    expect(decision).toEqual({ outcome: 'rejoin', participantId: 'p-recent', departure: { ...NULL_DEPARTURE, leftAt, deletedForMe } });
   });
 
   it('#20933 — une ligne héritée sans colonnes de départ rend un départ nul, jamais `undefined`', async () => {
@@ -210,7 +234,43 @@ describe('resolveConversationEntry', () => {
       conversation: OPEN_CONVERSATION,
     });
 
-    expect(decision.departure).toEqual({ leftAt: null, deletedForMe: null });
+    expect(decision.departure).toEqual(NULL_DEPARTURE);
+  });
+
+  it('#20951 — le départ est un instantané du rang, des droits, de la borne d’historique, du lien et de la demande de la ligne', async () => {
+    const before = {
+      role: 'admin',
+      type: 'user',
+      displayName: 'Bob d’avant',
+      avatar: 'https://cdn/bob.png',
+      language: 'es',
+      permissions: { canSendMessages: true, canViewHistory: false },
+      shareLinkId: '507f1f77bcf86cd7994390aa',
+      historyVisibleFrom: new Date('2026-02-10'),
+      messageRequestAt: new Date('2026-02-11'),
+      messageRequestRisk: 2,
+      messageRequestFromId: '507f1f77bcf86cd7994390bb',
+      leftAt: new Date('2026-03-01'),
+      deletedForMe: new Date('2026-03-02'),
+    };
+    const decision = await resolveConversationEntry({
+      prisma: readerOf([{ ...departedRow('p-bob'), ...before }]),
+      conversationId: CONV_ID,
+      userId: USER_ID,
+      conversation: OPEN_CONVERSATION,
+    });
+
+    expect(decision.departure).toEqual(before);
+  });
+
+  it('#20951 — l’instantané couvre chaque colonne qu’une réintégration efface, hors `isActive`', () => {
+    const cleared = Object.keys(REJOIN_PARTICIPANT_STATE).filter((key) => key !== 'isActive');
+    expect(cleared.filter((key) => !(key in REJOIN_DEPARTURE_COLUMNS))).toEqual([]);
+  });
+
+  it('#20951 — l’instantané couvre chaque colonne que les trois portes réécrivent pour un nouvel arrivant', () => {
+    const doorFields = ['type', 'displayName', 'avatar', 'role', 'language', 'permissions', 'shareLinkId'];
+    expect(doorFields.filter((key) => !(key in REJOIN_DEPARTURE_COLUMNS))).toEqual([]);
   });
 
   it('#20933 — aucun état de départ sur `create`, `already-member` ni `banned`', async () => {
