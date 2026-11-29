@@ -1,17 +1,21 @@
 package me.meeshy.app.calls
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.montage.CallCaptureLook
 import me.meeshy.sdk.model.call.montage.CallCaptureScene
 import me.meeshy.sdk.model.call.montage.CallCaptureSubject
@@ -33,6 +37,10 @@ import org.webrtc.VideoTrack
 @Config(sdk = [34])
 class CallCaptureRecordingChronoTest {
     @get:Rule val rule = createComposeRule()
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private fun spoken(clock: String): String = context.getString(R.string.call_mode_record_elapsed, clock)
 
     private val commentLine = Regex("""^\s*(//|\*|/\*)""")
 
@@ -93,6 +101,57 @@ class CallCaptureRecordingChronoTest {
 
         assertThat(controller.state.value.recordingStartedAtMillis).isNotNull()
         assertThat(reads).isGreaterThan(readsBeforeLayer)
+    }
+
+    @Test
+    fun `while filming, the screen reader hears the duration the controller counts`() {
+        var now = 50_000L
+        val controller = CallCaptureController(
+            frames = SilentFrames,
+            painter = { _, _, _, _ -> null },
+            saver = RefusingSaver,
+            recorders = { OpenRecorder },
+            scope = CoroutineScope(StandardTestDispatcher()),
+            clock = { now },
+            stamp = { "STAMP" },
+        )
+        runBlocking { controller.startRecording({ silentScene }) { true } }
+        now = 51_000L
+
+        rule.setContent { MeeshyTheme { CallMontageCaptureLayer(controller, emptyMap(), reduceMotion = true) } }
+
+        rule.onNodeWithContentDescription(spoken("0:01")).assertExists()
+    }
+
+    @Test
+    fun `the chrono ticks on the next full second, not a whole second after its last read`() {
+        var now = 5_400L
+        rule.setContent {
+            MeeshyTheme { CallCaptureRecordingStop(startedAtMillis = 1L, elapsedMillis = { now }, onStop = {}) }
+        }
+        rule.onNodeWithContentDescription(spoken("0:05")).assertExists()
+
+        now = 6_000L
+        rule.mainClock.advanceTimeBy(600)
+
+        rule.onNodeWithContentDescription(spoken("0:06")).assertExists()
+    }
+
+    @Test
+    fun `a new elapsed source is read at the next tick, never by restarting the loop`() {
+        var source by mutableStateOf<() -> Long>({ 5_000L })
+        rule.setContent {
+            MeeshyTheme {
+                val elapsed by rememberRecordingElapsed(startedAtMillis = 1L, elapsedMillis = source)
+                Text(CallModeGestureRule.clock(elapsed))
+            }
+        }
+        rule.onNodeWithText("0:05").assertExists()
+
+        source = { 70_000L }
+        rule.waitForIdle()
+
+        rule.onNodeWithText("0:05").assertExists()
     }
 
     @Test

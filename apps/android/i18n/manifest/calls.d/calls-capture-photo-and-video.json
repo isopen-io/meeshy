@@ -71,6 +71,10 @@
         {
           "androidName": "call_mode_record_stop_hint",
           "status": "android-only"
+        },
+        {
+          "androidName": "call_mode_record_elapsed",
+          "status": "android-only"
         }
       ]
     }
