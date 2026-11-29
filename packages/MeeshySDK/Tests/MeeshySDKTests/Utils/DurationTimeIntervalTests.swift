@@ -60,7 +60,7 @@ struct DurationTimeIntervalTests {
 
     private static let motifComponents = #"([A-Za-z_][A-Za-z0-9_]*)?\.(?:components|`components`)(?![A-Za-z0-9_])(?!\s*\()"#
 
-    private static let motifExtensionDuration = #"(?<![A-Za-z0-9_])extension\s+(?:Swift\.)?(?:Duration|DurationProtocol)(?![A-Za-z0-9_.])"#
+    private static let motifExtensionDuration = #"(?<![A-Za-z0-9_])extension\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:Duration|DurationProtocol)(?![A-Za-z0-9_.])|(?<![A-Za-z0-9_])extension\s[^\{\n]*(?<![A-Za-z0-9_])where\s[^\{\n]*(?<![A-Za-z0-9_])Self\s*==\s*(?:Swift\.)?Duration(?![A-Za-z0-9_.])"#
 
     @Test("aucune lecture des components d'une Duration hors de la source unique, dans le SDK comme dans l'app")
     func source_noAttosecondsOutsideTheSource() throws {
@@ -156,6 +156,8 @@ struct DurationTimeIntervalTests {
             .filter { $0.chemin != Self.sourceUnique && !Self.extensionsAdmises.contains($0.chemin) }
             .flatMap { fichier in try Self.extensionsDeDuration(dans: fichier.source).map { "\(fichier.chemin): \($0)" } }
         #expect(trouvees == [], "une Duration s'étend dans Duration+TimeInterval.swift")
+        let balayees = try fichiers.flatMap { fichier in try Self.extensionsDeDuration(dans: fichier.source).map { "\(fichier.chemin): \($0)" } }
+        #expect(balayees.contains("\(Self.sourceUnique): public extension Duration {"), "le balayage doit voir la source unique")
         #expect(try Self.extensionsDeDuration(dans: Self.code(Self.sourceUnique)) == ["public extension Duration {"])
     }
 
@@ -175,6 +177,23 @@ struct DurationTimeIntervalTests {
             "extension DurationProtocol where Self == Duration {",
             "@available(iOS 16, *) extension  Swift.Duration{",
         ])
+    }
+
+    @Test("témoin — l'alias d'une horloge, DurationProtocol qualifié et la contrainte Self == Duration sont refusés")
+    func temoin_clockAliasAndSameTypeConstraintAreRefused() throws {
+        let source = "extension ContinuousClock.Duration {\nextension Swift.DurationProtocol {\nextension Comparable where Self == Duration {\nextension AdditiveArithmetic where Self == Swift.Duration {"
+        #expect(try Self.extensionsDeDuration(dans: source) == [
+            "extension ContinuousClock.Duration {",
+            "extension Swift.DurationProtocol {",
+            "extension Comparable where Self == Duration {",
+            "extension AdditiveArithmetic where Self == Swift.Duration {",
+        ])
+    }
+
+    @Test("témoin — une horloge contrainte sur Duration et un Self d'un autre type sont admis")
+    func temoin_otherSameTypeConstraintsAreAdmitted() throws {
+        let source = "extension Clock where Duration == Swift.Duration {\nextension Comparable where Self == DurationFormatter {\nextension Foo where Self == Duration.UnitsFormatStyle {"
+        #expect(try Self.extensionsDeDuration(dans: source) == [])
     }
 
     @Test("témoin — un autre type, un type imbriqué et un commentaire ne sont pas des extensions de Duration")
