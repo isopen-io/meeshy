@@ -1,116 +1,133 @@
-# 2026-11-29 — #20971 : la QUATRIÈME population de `GET /mentions/me`
+# 2026-11-29 — #20971, quatrième population : le lot est ÉCRIT, MESURÉ, et NON FUSIONNÉ
 
-Lot livré sur `claude/exciting-planck-aot3lf`, après #20970. Ferme la dernière
-des quatre populations que l'inbox des mentions admettait de trop.
+Lot développé sur `claude/exciting-planck-aot3lf` puis **retiré avant la PR**, sur
+le verdict BLOQUANT de l'audit adversarial. Ce fichier garde la mesure, parce
+que c'est elle qui a de la valeur ; le code, non.
 
-## L'état avant
+## Ce que je croyais corriger
 
-#20969 avait fermé trois des quatre populations énumérées par #20971 :
-
-| population | fermée par | où |
-|---|---|---|
-| le **banni-mais-actif** | #20969 | `MentionService.getRecentMentionsForUser` passe de `isActive` nu à `PARTICIPATION_VIVANTE` |
-| l'inscrit au **lien échu** | #20969 | `withoutDeadShareLinks` sur la lecture de lecteur de la route |
-| celui que le **plancher** exclut | #20969 | `loadHistoryFloorsFor` par conversation |
-| le porteur d'une **DEMANDE en attente** | **ce lot** | — |
-
-La quatrième se vérifiait en une commande :
+#20969 avait fermé trois des quatre populations que #20971 énumère pour
+`GET /mentions/me` — le banni-mais-actif, l'inscrit au lien échu, celui que le
+plancher d'historique exclut. La quatrième, le porteur d'une DEMANDE DE MESSAGE
+EN ATTENTE, se vérifiait en une commande :
 
 ```
 $ grep -n "messageRequestAt\|pendingRequest" src/routes/mentions.ts
 (rien)
 ```
 
-Donc : un inconnu dont la demande de message n'est pas acceptée ne fait plus
-sonner le téléphone de sa cible (#14107), ne reçoit plus `mention:created`
-(#20970, sur les six émetteurs) — et lisait le **texte intégral** du message qui
-le nomme en appelant `GET /mentions/me`.
+J'en ai conclu, et écrit quatre fois, qu'« un inconnu dont la demande n'est pas
+acceptée lisait ici le TEXTE intégral du message qui le nomme », et j'ai rangé
+le lot en sécurité (1). **C'est faux, et c'est la mesure la plus importante de
+ce fichier.**
 
-> **Même asymétrie que celle de #20969, une population plus loin : la surface
-> qui sert le TEXTE avait une garde de moins que celle qui sert l'événement.**
+## Pourquoi le lot ne se fusionne pas — la marque n'interdit pas de LIRE
 
-## La réparation, et la question de forme qu'elle a posée
+`Participant.messageRequestAt` est un interdit de **SOLLICITATION**, pas de
+lecture. Mesuré sur trois sites :
 
-Une COLONNE de plus sur une lecture qui a déjà lieu (`messageRequestAt: true`),
-puis le prédicat PARTAGÉ `pendingRequestUserIds`
-(`services/messaging/pendingMessageRequests.ts`) — jamais une quatrième copie de
-la règle. Les conversations dont la ligne du lecteur porte la marque sortent de
-la carte des planchers, et le fail-closed de #20969 fait le reste : pas d'entrée
-dans la carte ⇒ rien n'est servi.
-
-**Le prédicat est appelé par LIGNE, et ce n'est pas une maladresse.**
-`pendingRequestUserIds` répond « quels utilisateurs sont en demande » pour les
-lignes d'UNE conversation ; ici les lignes sont celles d'UN lecteur dans
-PLUSIEURS conversations. L'interroger en bloc retiendrait **toutes** les
-conversations dès qu'une seule porte la marque. L'appeler par ligne garde le
-site unique de la subtilité : la marque doit être une **DATE**, et une colonne
-ABSENTE ne silencie pas — c'est un défaut de projection, pas une autorisation.
-
-## Pourquoi AUCUNE seconde lecture, là où `mentionRecipients` en fait une
-
-C'est le point qui a demandé le plus de vérification, et ma première lecture
-était FAUSSE — je l'ai annoncée en disant qu'une seconde lecture serait
-nécessaire.
-
-`mentionRecipients.ts` lit les demandes **sans aucune clause d'activité**, pour
-une raison écrite sur place : `messageRequestAt` n'est effacé que par
-`messageRequests.ts`, dont le `where` exige `isActive: true`, alors que
-`delete-for-me.ts`, `leave.ts` et `participant-ban-core.ts` écrivent
-`isActive: false` sans y toucher. La marque survit donc sur des lignes que
-l'audience vivante ne voit plus.
-
-Transposer tel quel ici serait inutile, pour une raison de **SCHÉMA** :
-
-```prisma
-@@unique([conversationId, userId, sessionTokenHash], name: "unique_conversation_identity")
-```
-
-Un INSCRIT est `(C, userId, null)` — la troisième colonne n'existe que pour
-distinguer les anonymes entre eux (#8418, mesuré en production le 2026-08-18).
-**Un inscrit a donc au plus UNE ligne par conversation**, et cette route est
-authentifiée en inscrit. Si son unique ligne est inactive, la lecture sous
-`PARTICIPATION_VIVANTE` ne rend rien et le fail-closed de #20969 écarte déjà la
-conversation. Il n'existe aucune population qu'une seconde lecture attraperait.
-
-> **La même règle ne demande pas la même LECTURE selon ce qu'on sait déjà du
-> sujet.** `mentionRecipients` juge des CANDIDATS dont il ne sait rien — d'où sa
-> lecture large. Cette route juge le LECTEUR authentifié, dont le schéma borne
-> les lignes à une. Recopier la lecture large « par prudence » aurait ajouté une
-> requête sur un chemin de lecture pour une population que le schéma rend vide.
-
-## Preuve — le RED d'abord, puis chaque moitié séparément
-
-Les 3 témoins écrits AVANT le correctif : **3 ROUGES** sur 11 (les 8 de #20969
-restant verts).
-
-| mutation | rouges |
+| ce que la marque empêche | site |
 |---|---|
-| le FILTRE retiré, projection gardée | **2** témoins de VALEUR ; celui de projection reste VERT |
-| la PROJECTION retirée, filtre gardé | **1** témoin de PROJECTION ; les 2 de valeur restent VERTS |
+| sonner | `callRingPolicy.ts` |
+| pousser une bannière | `messageNotificationFanOut.ts` |
+| compter dans la pastille | `conversationUnreadBadge.ts` |
+| émettre `mention:created` | les six émetteurs, #20970 |
 
-Aucune moitié ne couvre l'autre, et les témoins de valeur restent verts sous M2
-précisément parce qu'un double Prisma rend les colonnes de ses lignes quel que
-soit le `select` — ce qui est la raison d'être du témoin de projection (#20906).
+Et ce qu'elle **n'empêche pas**, par conception :
 
-Le double de ce fichier **évalue** le `where` reçu (`matchesMongoWhere`), et
-toutes ses lignes portent désormais `messageRequestAt` explicitement : une
-colonne ABSENTE et une colonne NULLE ne sont pas la même chose, et une fixture
-qui l'omet ferait passer le témoin pour une raison étrangère.
+- `viewerRequestClause('only')` est littéralement « **la boîte de demandes** »
+  (`services/messaging/messageRequests.ts:245`) : la conversation EST servie au
+  porteur par `GET /conversations?requests=…` ;
+- aucune garde `messageRequestAt` sur la lecture des messages — mesuré sur
+  `messages-retrieval.ts`, `messages-list.ts`, `core.ts` : zéro occurrence. La
+  ligne du porteur est ACTIVE et NON BANNIE, donc `PARTICIPATION_VIVANTE`
+  l'admet.
 
-## Dimensions
+Le dépôt a déjà tranché que cette absence est un choix : `togetherGate.ts:103`
+— « *elle ne lit pas `messageRequestAt` […] C'est une question de produit, pas
+un oubli : **#19757*** ».
 
-Mûres : sécurité (1), complétude (13) — les quatre populations de #20971 sont
-closes.
+> **Le porteur d'une demande en attente a le droit de lire ce texte.** Ce lot
+> n'aurait donc pas fermé une fuite : il aurait aligné une surface PULL sur la
+> règle de SOLLICITATION — exactement le point 1 de #20971, « la question de
+> produit d'abord », que j'avais lu puis contourné.
 
-Non mûre : **le point 1 de #20971 reste entier** — « une mention CRÉÉE pour
-quelqu'un qui n'a pas le droit de lire le message doit-elle exister ? ».
-Ce lot répond « on ne SERT pas », sans toucher `createMentions`, comme #20969.
-Ce n'est pas la décision formelle que l'issue demande.
+## Et l'implémentation avait une régression EXPLOITABLE
 
-Non vérifié : le compteur de mentions non lues, s'il existe, suit la même
-décision — non mesuré.
+`MentionService.getRecentMentionsForUser` applique **`take: 50` DANS la
+requête**, `orderBy mentionedAt desc`, et la route répond
+`sendSuccess(reply, tableau)` — **aucune pagination**. Toute garde de cette
+route filtre donc APRÈS la fenêtre, et le client n'a aucun moyen d'atteindre ce
+qui a été jeté.
 
-## Gates
+Attaque, avec un simple compte inscrit : ouvrir N tête-à-tête avec la victime et
+la nommer dans chacun. Chaque conversation pose `messageRequestAt` sur la ligne
+de la victime, les lignes `Mention` sont écrites avant toute garde ⇒ les 50
+lignes les plus récentes sont toutes jetées et **`GET /mentions/me` répond
+`[]`**, pendant que les mentions légitimes existent en base, hors fenêtre,
+inatteignables.
 
-`tsc --noEmit` : 0. `routes/mentions.ts` à 400 lignes (budget 1000–1200, hors
-liste gelée).
+**Avant le lot la victime voyait du spam ; après, elle voyait une boîte VIDE.**
+Pour une surface dont la raison d'être est de ne pas rater une mention, c'est
+une régression, pas une amélioration.
+
+La limitation de débit qu'on croirait invoquer n'existe pas : `validateMentionCount`
+et `messageValidationHook` (`middleware/rate-limiter.ts`) n'ont **aucun appelant
+de production**, et le plafond « 5/min par destinataire » que le `CLAUDE.md` du
+gateway annonce est introuvable dans le code. Seul le global 300 req/min/IP
+s'applique.
+
+La forme du défaut est **PRÉ-EXISTANTE** — les trois filtres de #20969 sont déjà
+posés après le `take` — mais les populations de #20969 ne sont pas à la main d'un
+attaquant, alors qu'ouvrir cinquante tête-à-tête l'est.
+
+## Le troisième constat : le GRAIN du prédicat, et une preuve indémontrable
+
+J'avais écrit le filtre par LIGNE, et justifié l'absence de seconde lecture par
+le schéma : `@@unique([conversationId, userId, sessionTokenHash])` ferait d'un
+inscrit un `(C, userId, null)`, donc une seule ligne par conversation.
+
+Trois choses rendent cette preuve impropre à porter une garde :
+
+1. **La polarité est l'inverse de celle de la loi partagée.**
+   `mentionRecipients.ts` l'écrit : « *Le lien ouvre un DROIT : on l'accorde dès
+   qu'une ligne l'accorde. La demande en attente est une RESTRICTION : on la
+   garde dès qu'une ligne la porte.* » Mon filtre par ligne ADMET une
+   conversation dès qu'une ligne propre existe — le seul site du dépôt à prendre
+   la polarité permissive sur une restriction. Un témoin de multiplicité le fait
+   tomber.
+2. **Deux sites du même sous-système supposent le contraire**, dont celui que je
+   citais en référence : `mentionRecipients.ts:218` affirme que « *le schéma
+   autorise plusieurs participations d'un même `User.id` dans une conversation* »
+   depuis le MÊME `@@unique`, et `conversationEntryAdmission.ts:367` lit au
+   PLURIEL puis arbitre « le plus restrictif d'abord ».
+3. **L'index n'est pas mesuré en base.** Le dépôt porte deux scripts de
+   réparation sous deux NOMS différents, et `scripts/fix-participant-identity-index.mongodb.js`
+   commence par compter les collisions et refuse d'agir s'il en trouve — son
+   auteur ne tenait pas l'unicité pour acquise. Le bon grain était la
+   CONVERSATION, que mon propre commentaire nommait sans l'appliquer.
+
+## Ce qui est VRAI dans ce lot et part en issues
+
+| constat | issue |
+|---|---|
+| la décision de produit, avec la mesure ci-dessus | la nouvelle issue `décision-produit` |
+| `GET /mentions/me` filtre après `take: 50` sans pagination — **toute** garde de cette route peut affamer la page | son issue |
+| `GET /mentions/messages/:messageId` contrôle l'accès sur `isActive` **NU** : un banni-mais-actif y lit l'existence du message et l'IDENTITÉ de chaque personne nommée | son issue — et c'en est une VRAIE, pas un choix de produit |
+| le prédicat partagé déclare ses champs OPTIONNELS, donc une projection manquante compile et admet tout le monde | son issue |
+| `validateMentionCount` sans appelant, et le plafond « 5/min » annoncé par le `CLAUDE.md` inexistant | son issue |
+
+## La leçon, et elle n'est pas celle que je croyais écrire
+
+> **Avant de ranger un lot en « sécurité », mesurer que la population qu'on
+> retient n'a PAS le droit de lire ce qu'on lui retire.** La marque que je
+> prenais pour une interdiction en était une — sur une autre action. Trois
+> sites la lisaient comme « ne pas solliciter », et j'ai lu « ne pas servir »
+> parce que l'asymétrie avec la surface voisine ressemblait exactement à celle
+> que #20969 venait de corriger. **Une asymétrie entre deux surfaces n'est pas
+> une preuve qu'une des deux a tort** : elle peut être la trace d'une règle qui
+> ne gouverne qu'une des deux.
+
+Et le corollaire de forme : un lot dont la valeur serait un correctif de
+confidentialité, mais qui n'en est pas un, **dépense la confiance des cycles où
+il y en a vraiment un** — d'où le retrait plutôt que la reformulation.
