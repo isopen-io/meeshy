@@ -73,7 +73,13 @@ const REJOIN_DELEGATE: Readonly<Record<string, string>> = {
 };
 
 /** VIDE, et à défendre : voir l'en-tête. */
-const SANS_REJOIN: ReadonlyArray<{ readonly file: string; readonly raison: string }> = [];
+const SANS_REJOIN: ReadonlyArray<{ readonly file: string; readonly raison: string }> = [
+  {
+    file: 'services/conversations/salonWithdrawalReplay.ts',
+    raison:
+      "#21034 — la réouverture DÉFAIT, quelques millisecondes après, la fermeture que le même rejeu vient d'écrire : la fin d'appartenance (`endConversationMembership`) ne vient qu'APRÈS cette décision et n'est pas appelée quand la ligne est rouverte, donc les sockets n'ont jamais quitté la room et il n'y a rien à rebrancher.",
+  },
+];
 
 const reactivatingFiles = (): string[] => scanReactivatingFiles(SRC);
 

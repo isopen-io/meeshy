@@ -83,7 +83,10 @@ function database(options: { member?: boolean } = {}) {
     return state.member ? { id: 'm1' } : null;
   });
   const prisma = {
-    participant: { updateMany },
+    participant: {
+      updateMany,
+      findFirst: jest.fn(async ({ where }: { where: Record<string, unknown> }) => { guardRead(); return matches(state.row, where) ? { ...state.row } : null; }),
+    },
     communityMember: { findFirst },
     conversation: { findFirst: jest.fn(async () => { guardRead(); return { communityId: state.salonCommunityId }; }) },
     community: { findFirst: jest.fn(async () => { guardRead(); return state.community ? { ...state.community, members: [] } : null; }) },
