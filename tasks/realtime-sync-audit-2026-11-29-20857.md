@@ -157,6 +157,27 @@ répertoire aplatissaient déjà. Corrigé ici.
 > une question généralisée doit soit la mesurer, soit dire qu'elle ne l'a pas
 > mesurée.
 
+## Et un TROISIÈME cliquet a attrapé une conséquence que je n'avais pas vue
+
+L'extraction du bloc de lecture vers `flooredAudience.ts` a déplacé un
+`message.findUnique`. `orphaned-sender-repair-surface-guard` l'a vu **dans les
+deux sens**, et c'est précisément ce pour quoi il existe :
+
+- une **surface NEUVE non déclarée** — `flooredAudience.ts` lit désormais
+  `Message` et devait entrer à l'inventaire avec son compte et son régime ;
+- un **compte devenu FAUX** chez la surface qui a PERDU ses lectures —
+  `MeeshySocketIOManager.ts` passe de 5 à 3.
+
+> **Un refactor qui déplace une lecture déplace aussi une DÉCLARATION.** La
+> seconde moitié est celle qu'on oublie : on pense à déclarer ce qu'on ajoute,
+> pas à décompter ce qu'on retire — et un inventaire qui sur-compte est aussi
+> faux qu'un inventaire qui sous-compte, simplement moins alarmant.
+
+Trois cliquets ont donc rougi sur ce lot et sur son prédécesseur
+(`server-emit-door-sweep` en #20846, `journal-one-file-per-entry-guard`, et
+celui-ci), chaque fois sur une conséquence réelle. Aucun n'était un faux
+positif.
+
 ## Ce que ce lot ne fait pas
 
 - **#20892 n'est pas touché** : ces deux canaux ne sont pas gardés sur la vue
