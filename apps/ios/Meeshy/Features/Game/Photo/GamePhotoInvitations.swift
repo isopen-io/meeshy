@@ -189,6 +189,13 @@ final class GamePhotoInvitations: ObservableObject {
         return Task { [book] in _ = await book.postpone(invitation.propose) }
     }
 
+    /// Un changement de compte retire l'invitation de l'autre ; `nil` (déconnecté, jeu masqué) les retire toutes.
+    /// L'étape n'est pas perdue : elle reste au carnet et la mémoire de l'autre compte reste la sienne.
+    func forget(otherThan userId: String?) {
+        guard let invitation = pending, invitation.userId != userId else { return }
+        pending = nil
+    }
+
     /// La visite du carnet éteint la pastille.
     func carnetVisited(userId: String) {
         write(GamePhotoAlertQueue.carnetVisited(read(userId)), for: userId)

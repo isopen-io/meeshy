@@ -2485,3 +2485,23 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   5 suites rouges, toutes de conversion d'image (`heif-convert`, `avifenc`, `jpegtran` absents du conteneur).
 - Prochain lot : #20834 (l'écoute sait à qui elle a été servie), puis #20879, #20866.
 - PR #20881 : `ci.yml` 46201711421 vert sur 7601bf849 (26/26) ; `dev` 5e041095b fusionnée ensuite (aucun fichier commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev`.
+
+## 2026-11-29 — réveil de 01 h 13 UTC : l'écoute partagée sait à qui elle a été servie (#20834)
+
+- Reprise : #20881 (#20852) fusionnée au réveil précédent (3331ffc2a) ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `nowPlayingRelay.ts` ni `nowPlayingStore.ts`.
+- Lot : #20834, passerelle. L'état scellé de l'écoute porte `servedTo` (scellé avec lui, jamais projeté), rangé AVANT
+  l'émission. Baisse, blocage, retrait d'accord (`refreshNowPlayingBetween`), arrêt (`clearNowPlayingOf`), sortie de
+  compte (`clearNowPlayingFor`) et republication effacent chez qui l'a reçue, jamais chez qui ne l'a pas reçue ; le
+  rattrapage inscrit son lecteur ; la réécriture du registre n'allonge pas la durée de vie. Un état rangé avant le
+  registre (15 min au plus après déploiement) retombe sur l'audience recalculée ou la capture.
+- Gates : `nowPlayingServedTo.test.ts` 10/10 (8 rouges avant le correctif ; retirer la lecture du registre dans le
+  rafraîchissement refait tomber 4 témoins, dans la sortie de compte 1) ; `tsc` passerelle 0.
+- Audit adversarial : BLOQUANT, corrigé dans le lot. Sans verrou, la réécriture du registre par un rattrapage ou un
+  rafraîchissement ressuscitait un état arrêté (A) ou écrasait une republication (C), et l'audience jugée avant le
+  rangement servait un Proche baissé pendant la publication (B). Toute écriture de l'écoute d'un émetteur passe
+  désormais sous son verrou court (`withNowPlayingLock`, via `withCacheLock`) ; les retraits unissent registre et
+  capture (ou audience courante) ; une écriture de registre refusée n'empêche plus l'effacement (E). Quatre témoins
+  de course, tous rouges sur le premier correctif, verts sous le verrou.
+- Gates : `nowPlaying` 41/41 ; `tsc` passerelle 0.
+

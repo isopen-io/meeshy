@@ -4,6 +4,27 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { conversationAudienceRooms, loadAdmittedAudience } from './conversationAudienceRooms';
 
 /**
+ * Ce que la composition d'audience rend : l'ADRESSE, et les lecteurs à TAIRE
+ * (#20855, audit adversarial).
+ *
+ * Les deux voyagent ensemble parce qu'elles sortent d'une seule lecture et
+ * qu'elles ferment deux sorties différentes de la MÊME charge : l'adresse dit
+ * où ça part, `blocked` dit qui doit en sortir — de la room de conversation
+ * (par `except`, car elle est TOUJOURS amorcée) comme de la file hors ligne
+ * (par clé, son entrée vivant 48 h). Rendre l'adresse seule laissait l'invité
+ * au lien échu recevoir le texte dès qu'il avait le fil OUVERT, c'est-à-dire
+ * dans le cas le plus probable.
+ *
+ * `blocked` est l'UNION du lectorat et des non-admis, faite ICI et non aux
+ * trois sites : la première rédaction la recopiait, et c'est ce que ce module
+ * existe pour empêcher.
+ */
+export type EditedAudience = {
+  readonly rooms: string | readonly string[];
+  readonly blocked: ReadonlySet<string>;
+};
+
+/**
  * L'ADRESSE de la branche de ROOM d'une édition — composée UNE fois (#20824).
  *
  * `message:edited` partait à `ROOMS.conversation(id)` seule. Depuis #20711 un
@@ -65,11 +86,24 @@ export async function editedAudienceRooms(params: {
    */
   readonly perReaderPlan: unknown | null;
   readonly onError: (error: unknown) => void;
-}): Promise<string | readonly string[]> {
-  const { prisma, conversationId, perReaderPlan, onError } = params;
-  if (perReaderPlan !== null) return ROOMS.conversation(conversationId);
-  return conversationAudienceRooms(
-    conversationId,
-    await loadAdmittedAudience(prisma, conversationId, { onError }),
-  );
+  /** Les lecteurs que le LECTORAT tait déjà (`blockedReaderKeys`). */
+  readonly readerBlocked: ReadonlySet<string>;
+  /** L'horloge de l'échéance des liens. La production ne la passe jamais. */
+  readonly now?: Date;
+}): Promise<EditedAudience> {
+  const { prisma, conversationId, perReaderPlan, readerBlocked, onError } = params;
+  // Inerte, et SANS exclusion neuve : la branche par lecteur n'adresse aucune
+  // room commune, donc il n'y a rien à retirer d'une diffusion qui n'a pas lieu
+  // — chaque cible y est jugée une par une par le plan.
+  if (perReaderPlan !== null) {
+    return { rooms: ROOMS.conversation(conversationId), blocked: readerBlocked };
+  }
+  const audience = await loadAdmittedAudience(prisma, conversationId, { onError, ...(params.now ? { now: params.now } : {}) });
+  return {
+    rooms: conversationAudienceRooms(conversationId, audience),
+    blocked:
+      audience.excludedKeys.size === 0
+        ? readerBlocked
+        : new Set([...readerBlocked, ...audience.excludedKeys]),
+  };
 }
