@@ -220,8 +220,58 @@ class CallVideoEncodingControllerTest {
         rig.controller.end()
     }
 
+    @Test
+    fun `a frozen camera thaws on a healthy link even while the estimate sits at the survival floor`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val rig = Rig()
+            rig.controller.begin(backgroundScope, wantsVideo = true)
+            rig.mediaConnected(0.0)
+            rig.tick(31.0, rttMs = 900.0)
+            rig.tick(37.0, rttMs = 900.0)
+            assertThat(rig.survival).containsExactly(true)
+
+            listOf(40.0, 45.0, 50.0, 55.0).forEach { rig.tick(it, rttMs = 40.0, bweBps = FLOOR_BWE_BPS) }
+
+            assertThat(rig.survival).containsExactly(true, false).inOrder()
+            assertThat(rig.applied.last().second).isFalse()
+            rig.controller.end()
+        }
+
+    @Test
+    fun `turning the camera on mid-call warms the estimator up again`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = false)
+        rig.mediaConnected(0.0)
+
+        rig.now = 100.0
+        rig.controller.setUserWantsVideo(true)
+        rig.tick(110.0, rttMs = 40.0, bweBps = AUDIO_BWE_BPS)
+        assertThat(rig.applied).isEmpty()
+
+        rig.tick(131.0, rttMs = 40.0, bweBps = AUDIO_BWE_BPS)
+        assertThat(rig.applied.single())
+            .isEqualTo(CallVideoEncodingLadder.forLevel(VideoQualityLevel.CRITICAL, ThermalState.NOMINAL) to false)
+        rig.controller.end()
+    }
+
+    @Test
+    fun `turning the camera on before the media connects leaves the estimate ignored`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val rig = Rig()
+            rig.controller.begin(backgroundScope, wantsVideo = false)
+
+            rig.now = 10.0
+            rig.controller.setUserWantsVideo(true)
+            rig.tick(60.0, rttMs = 40.0, bweBps = AUDIO_BWE_BPS)
+
+            assertThat(rig.applied).isEmpty()
+            rig.controller.end()
+        }
+
     private companion object {
         const val FAIR_BWE_BPS = 600_000
+        const val FLOOR_BWE_BPS = 140_000
+        const val AUDIO_BWE_BPS = 64_000
         val FAIR_BUDGET = CallVideoEncodingLadder.forLevel(VideoQualityLevel.FAIR, ThermalState.NOMINAL)
     }
 }
