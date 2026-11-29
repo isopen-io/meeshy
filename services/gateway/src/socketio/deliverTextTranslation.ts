@@ -275,16 +275,22 @@ export async function deliverTextTranslation(
       //
       // Ce qui rend l'élargissement sûr est une MESURE, refaite site par site
       // par l'audit adversarial : **la loi d'appartenance de
-      // `conversation:<id>` EST `PARTICIPATION_VIVANTE`**, celle que
-      // `loadLiveAudience` épelle. Les sites de jonction
-      // (`join-user-conversations`) la portent, et les six sites d'éviction y
-      // coïncident — `endConversationMembership` écrit `isActive:false` ou
-      // `bannedAt` sur ses cinq portes, les deux handlers de vue et de statut
-      // ne partent que sur une non-appartenance PROUVÉE, et `guestLinkWatch`
-      // (lien échu ou révoqué) coupe la SOCKET, si bien que la room
-      // personnelle est vide. L'asymétrie avec `withoutExpiredShareLinks` est
-      // donc inoffensive — mais par une propriété de `guestLinkWatch`, pas de
-      // ce site, et c'est pour ça qu'elle est nommée ici.
+      // `conversation:<id>` EST `PARTICIPATION_VIVANTE`**. Les sites de
+      // jonction (`join-user-conversations`) la portent, et les six sites
+      // d'éviction y coïncident — `endConversationMembership` écrit
+      // `isActive:false` ou `bannedAt` sur ses cinq portes, les deux handlers
+      // de vue et de statut ne partent que sur une non-appartenance PROUVÉE,
+      // et `guestLinkWatch` (lien échu ou révoqué) coupe la SOCKET.
+      //
+      // **Le SECOND filtre, lui, n'est plus une asymétrie** : #20868 a fait
+      // passer `readershipAudienceRooms` de `loadLiveAudience` à
+      // `loadAdmittedAudience`, qui applique `withoutExpiredShareLinks`. Ce
+      // site en hérite, et la première rédaction de ce commentaire — qui
+      // tenait l'écart pour inoffensif par une propriété de `guestLinkWatch`
+      // plutôt que du site — est devenue fausse dans l'heure où elle a été
+      // écrite, par un lot fusionné en parallèle. C'est dit parce que c'est
+      // exactement le mode de panne que ce lot documente par ailleurs : une
+      // prose juste par accident se périme sans prévenir.
       //
       // **Et ce qui CHANGE DE NATURE, qu'il faut dire** : avant ce lot
       // l'audience nominale était décidée par QUI A REJOINT la room — une

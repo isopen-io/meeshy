@@ -1,7 +1,7 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
-import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
+import { conversationAudienceRooms, loadAdmittedAudience } from './conversationAudienceRooms';
 
 /**
  * L'ADRESSE de la branche de ROOM d'une sortie gardée par la loi `readership`
@@ -23,13 +23,41 @@ import { conversationAudienceRooms, loadLiveAudience } from './conversationAudie
  * rattrape pas (elle saute les comptes connectés). **Nommer une room n'est plus
  * l'atteindre.**
  *
- * Élargir ne fuit pas : `readership` exclut par NOM DE ROOM, donc la room
- * personnelle d'un lecteur bloqué ou sous plancher sort de la MÊME diffusion —
- * `apply()` de l'adaptateur teste `except` pour CHAQUE room de l'union, et le
- * redis-adapter publie `rooms` ET `except`, si bien que la propriété tient en
- * multi-nœuds. Sur `message:translation`, où il n'y a pas d'`except`, l'adresse
- * n'est composée que sur le verdict `{kind:'room'}` — celui qui AFFIRME que la
- * room entière peut lire, donc qu'il n'y a personne à exclure.
+ * ─── « Élargir ne fuit pas » est une affirmation par LOI, jamais en bloc ────
+ *
+ * **Vers un lecteur que `readership` RETIRE**, l'édition ne fuit pas : `apply()`
+ * de l'adaptateur soustrait par **id de SOCKET** sur l'union des rooms de
+ * `to()` (`computeExceptSids`, puis `if (ids.has(id) || except.has(id))
+ * continue`), donc nommer la room personnelle d'un lecteur bloqué ou sous
+ * plancher n'annule pas son exclusion ; et `ids.add(id)` garantit UNE remise par
+ * socket. Le redis-adapter publie `rooms` ET `except` et chaque nœud rejoue ce
+ * même `apply` local, si bien que la propriété tient en multi-nœuds (mesuré sur
+ * un `redis-server` réel à deux instances).
+ *
+ * **Mais `readership` n'est pas la seule loi qui retire, et c'est #20868.**
+ * Elle ne porte PAS l'échéance d'un lien de partage sur cette branche : la
+ * première rédaction de ce module composait son audience avec
+ * `loadLiveAudience` (`PARTICIPATION_VIVANTE` — actif, jamais banni), si bien
+ * qu'un porteur de lien ÉCHU était explicitement adressé, **sans borne de
+ * temps**, pour un message que `GET …/messages` lui refuse par cette exacte
+ * loi. L'audience passe donc par `loadAdmittedAudience`, dont le doc-comment
+ * porte la mesure des trois termes faux qui avaient servi à borner l'écart.
+ *
+ * > Elle était vraie de `sealed` et de `blocked`, et muette sur une troisième
+ * > loi que ce fichier ne nommait pas — celle dont l'autre branche de la MÊME
+ * > unité (`translationReaders`, chemin `readers`) tient compte depuis
+ * > toujours.
+ *
+ * **Sur `message:translation`, où il n'y a aucun `except`, l'argument est
+ * entièrement différent, et il n'est pas déductif** (#20846, audit
+ * adversarial). Ne pas écrire « le verdict `{kind:'room'}` affirme que la room
+ * entière peut lire » : il n'affirme QUE l'absence de plancher d'historique.
+ * Ce qui rend l'élargissement sûr est une MESURE — **la loi d'appartenance de
+ * `conversation:<id>` EST `PARTICIPATION_VIVANTE`**, et les six sites
+ * d'éviction y coïncident (détail sur le site d'appel, dans
+ * `deliverTextTranslation`). `loadAdmittedAudience` ferme en prime, pour les
+ * DEUX familles, l'asymétrie du lien échu que #20846 avait dû nommer comme une
+ * propriété de `guestLinkWatch` plutôt que du site.
  *
  * ─── Pourquoi un module, et pas quatre blocs ────────────────────────────────
  *
@@ -55,7 +83,7 @@ import { conversationAudienceRooms, loadLiveAudience } from './conversationAudie
  * peut plus être oubliée par un site.
  */
 export async function readershipAudienceRooms(params: {
-  readonly prisma: Pick<PrismaClient, 'participant'>;
+  readonly prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>;
   readonly conversationId: string;
   /**
    * La branche de room va-t-elle SERVIR ?
@@ -74,6 +102,6 @@ export async function readershipAudienceRooms(params: {
   if (!roomBranchServes) return ROOMS.conversation(conversationId);
   return conversationAudienceRooms(
     conversationId,
-    await loadLiveAudience(prisma, conversationId, { onError }),
+    await loadAdmittedAudience(prisma, conversationId, { onError }),
   );
 }

@@ -78,9 +78,22 @@ celle que `loadLiveAudience` épelle. Les sites de jonction
 coïncident — `endConversationMembership` écrit `isActive:false` ou `bannedAt`
 sur ses cinq portes, `ConversationViewingHandler` et `StatusHandler` ne partent
 que sur une non-appartenance PROUVÉE, et `guestLinkWatch` (lien échu ou révoqué)
-coupe la SOCKET, donc la room personnelle est vide. L'asymétrie avec
-`withoutExpiredShareLinks` est inoffensive **par une propriété de
-`guestLinkWatch`**, pas de ce site.
+coupe la SOCKET, donc la room personnelle est vide.
+
+**Le SECOND filtre, lui, n'est plus une asymétrie** — et la façon dont il a
+cessé de l'être mérite d'être écrite. L'audit du lot avait relevé l'écart et
+conclu qu'il était inoffensif *par une propriété de `guestLinkWatch`*, pas du
+site. Pendant que ce lot se livrait, **#20868 a fusionné dans `dev`** la
+réparation de ce même écart sur l'édition : `readershipAudienceRooms` passe de
+`loadLiveAudience` à `loadAdmittedAudience`, qui applique
+`withoutExpiredShareLinks`. La fusion de `dev` dans cette branche a donc rendu
+la phrase de l'audit fausse — dans l'heure — et l'adoption de la correction de
+`dev` (jamais son écrasement, directive du 2026-11-15) ferme l'écart pour les
+DEUX familles à la fois.
+
+> C'est le mode de panne que ce lot documente par ailleurs, arrivé à ce lot :
+> **une prose juste par accident se périme sans prévenir.** Ici elle s'est
+> périmée dans le bon sens, par la main de quelqu'un d'autre.
 
 **Ce qui change de NATURE** : avant ce lot, l'audience nominale était décidée
 par QUI A REJOINT la room — une autorisation MISE EN CACHE, qu'une

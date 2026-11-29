@@ -89,9 +89,19 @@ Ce qui rend l'élargissement sûr est une **MESURE** : la loi d'appartenance de
 coïncident — `endConversationMembership` écrit `isActive:false` ou `bannedAt` sur
 ses cinq portes, les handlers de vue et de statut ne partent que sur une
 non-appartenance PROUVÉE, et `guestLinkWatch` coupe la SOCKET, si bien que la
-room personnelle est vide. L'asymétrie des liens échus est donc inoffensive,
-mais par une propriété de `guestLinkWatch` — pas de ce site, et c'est pour ça
-qu'elle est nommée.
+room personnelle est vide.
+
+**Le second filtre a cessé d'être une asymétrie PENDANT ce lot, et par une autre
+main.** L'audit avait relevé l'écart avec `withoutExpiredShareLinks` et conclu
+qu'il était inoffensif *par une propriété de `guestLinkWatch`*, pas du site. La
+fusion de `dev` a apporté **#20868**, qui répare ce même écart sur l'édition en
+faisant passer le helper de `loadLiveAudience` à `loadAdmittedAudience` — lequel
+applique `withoutExpiredShareLinks`. La correction de `dev` est ADOPTÉE (jamais
+écrasée, directive du 2026-11-15), et elle ferme l'écart pour les DEUX familles.
+
+> La leçon de ce lot — « une prose juste par accident se périme sans prévenir » —
+> s'est appliquée au lot lui-même, en moins d'une heure. Dans le bon sens, cette
+> fois.
 
 **Et ce qui change de NATURE, qu'il faut dire** : avant ce lot, l'audience
 nominale était décidée par QUI A REJOINT la room — une autorisation MISE EN
@@ -192,7 +202,8 @@ nominale cesse de servir le fil, et ne gèle plus la portée.
 - **#20893** (neuf) — la loi d'appartenance de `conversation:<id>` est une
   AFFIRMATION que rien ne garde. Six familles de diffusion en dépendent
   désormais ; la prochaine éviction adossée à autre chose qu'`isActive` /
-  `bannedAt` serait une fuite sans témoin.
+  `bannedAt` serait une fuite sans témoin. **#20868 a soldé le volet des liens
+  échus** (une loi nommément) ; l'issue garde le volet général.
 - **#20857** — les trois autres canaux porteurs de TEXTE restés en room seule,
   et la note de `flooredAudience` qui les y tient, périmée. Non touchés ici : ce
   lot ferme `message:translation`, nommément. L'audit note que cette note est
