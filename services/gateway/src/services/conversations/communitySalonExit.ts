@@ -111,6 +111,13 @@ export type SalonExitBatchRequest = {
   readonly communityId: string;
   readonly userIds: readonly string[];
   readonly now: Date;
+  /**
+   * #16711 — relu par tranche, APRÈS la lecture des lignes `Participant` et
+   * juste avant de les fermer : rend ceux qui doivent ENCORE sortir. Le
+   * rattrapage s'en sert pour ne pas faire sortir quelqu'un qu'une invitation
+   * vient de rendre membre. Absent : tous sortent (départ, retrait, bascule).
+   */
+  readonly stillDeparting?: (userIds: readonly string[]) => Promise<ReadonlySet<string>>;
 };
 
 /**
@@ -186,7 +193,7 @@ async function exitEverySalon(deps: SalonExitDeps, request: SalonExitBatchReques
   const departures: Departure[] = [];
   for (const userIds of batches) {
     try {
-      departures.push(...await exitBatch(prisma, scope, request.now, userIds));
+      departures.push(...await exitBatch(prisma, scope, request, userIds));
     } catch (error) {
       logger.error('Community salon exit batch failed', { communityId: request.communityId, error });
     }
@@ -209,10 +216,11 @@ async function exitEverySalon(deps: SalonExitDeps, request: SalonExitBatchReques
 async function exitBatch(
   prisma: PrismaClient,
   scope: SalonScope,
-  now: Date,
+  request: SalonExitBatchRequest,
   userIds: string[],
 ): Promise<readonly Departure[]> {
-  const rows: DepartingRow[] = await prisma.participant.findMany({
+  const { now } = request;
+  const read: DepartingRow[] = await prisma.participant.findMany({
     where: {
       userId: { in: userIds },
       isActive: true,
@@ -220,6 +228,11 @@ async function exitBatch(
     },
     select: { id: true, conversationId: true, userId: true, role: true, displayName: true },
   });
+  if (read.length === 0) return [];
+  const departing = request.stillDeparting
+    ? await request.stillDeparting([...new Set(read.flatMap((row) => (row.userId ? [row.userId] : [])))])
+    : null;
+  const rows = departing ? read.filter((row) => row.userId !== null && departing.has(row.userId)) : read;
   if (rows.length === 0) return [];
 
   const plainRows = rows.filter((row) => !foundsLiveSalon(scope, row));

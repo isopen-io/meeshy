@@ -248,7 +248,7 @@ function makeDeps(): MessageHandlerDependencies {
       deleteAttachment: jest.fn(() => Promise.resolve()),
     } as any,
     readStatusService: {
-      getUnreadCountsForParticipants: jest.fn(),
+      measureUnreadCountsForParticipants: jest.fn(),
       markMessagesAsReceived: jest.fn(),
       getLatestMessageSummary: jest.fn(),
     } as any,

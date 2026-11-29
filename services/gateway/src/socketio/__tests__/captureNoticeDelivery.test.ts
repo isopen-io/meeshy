@@ -50,9 +50,9 @@ function context() {
   const { io, emitted } = recordingIo();
   const countedFor: string[][] = [];
   const readStatusService = {
-    getUnreadCountsForParticipants: async (participants: ReadonlyArray<{ id: string }>) => {
+    measureUnreadCountsForParticipants: async (participants: ReadonlyArray<{ id: string }>) => {
       countedFor.push(participants.map((p) => p.id));
-      return new Map(participants.map((p) => [p.id, 1]));
+      return { counts: new Map(participants.map((p) => [p.id, 1])), complete: true };
     },
   };
   return { io, emitted, countedFor, readStatusService, prisma: {} as PrismaClient };

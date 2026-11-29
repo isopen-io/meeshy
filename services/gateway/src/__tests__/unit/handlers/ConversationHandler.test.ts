@@ -107,7 +107,7 @@ const SUMMARY = { totalMembers: 3, deliveredCount: 2, readCount: 1 };
 
 function makeReadStatusService(unreadCount = 0, summary = SUMMARY) {
   return {
-    getUnreadCount: jest.fn().mockResolvedValue(unreadCount),
+    measureUnreadCount: jest.fn().mockResolvedValue({ count: unreadCount, complete: true }),
     getLatestMessageSummary: jest.fn().mockResolvedValue(summary),
   };
 }
@@ -324,7 +324,7 @@ describe('ConversationHandler', () => {
       const handler = new ConversationHandler(deps);
       const socket = makeSocket();
       await handler.handleConversationJoin(socket as any, JOIN_PAYLOAD);
-      expect(readStatusService.getUnreadCount).toHaveBeenCalledWith(USER_ID, CONV_ID);
+      expect(readStatusService.measureUnreadCount).toHaveBeenCalledWith(USER_ID, CONV_ID);
       expect(socket.emit).toHaveBeenCalledWith('conversation:unread-updated', {
         conversationId: CONV_ID,
         unreadCount: 7,
@@ -344,7 +344,7 @@ describe('ConversationHandler', () => {
 
     it('does not throw when unread count fetch fails on join', async () => {
       const readStatusService = {
-        getUnreadCount: jest.fn().mockRejectedValue(new Error('DB error')),
+        measureUnreadCount: jest.fn().mockRejectedValue(new Error('DB error')),
         getLatestMessageSummary: jest.fn().mockResolvedValue(SUMMARY),
       };
       const deps = makeDeps({ readStatusService: readStatusService as any });
@@ -451,7 +451,7 @@ describe('ConversationHandler', () => {
     // Canal best-effort : le join a déjà réussi, la room est déjà rejointe.
     it('ne fait pas échouer le join quand le résumé échoue', async () => {
       const readStatusService = {
-        getUnreadCount: jest.fn().mockResolvedValue(0),
+        measureUnreadCount: jest.fn().mockResolvedValue({ count: 0, complete: true }),
         getLatestMessageSummary: jest.fn().mockRejectedValue(new Error('DB error')),
       };
       const deps = makeDeps({ readStatusService: readStatusService as any });

@@ -8,6 +8,11 @@ import {
   uncountedCaptureNotices,
 } from "./messaging/captureNoticeVisibility";
 import { applyPersonalHistoryHiding, loadPersonalHistoryHiding } from "./personalHistoryFilter";
+import {
+  unreadCountMeasured,
+  unreadCountUnproven,
+  type MeasuredUnreadCount,
+} from "./unreadVerdict";
 
 /**
  * Les avis de capture de la fenêtre qui ne comptent pas pour ce participant
@@ -57,11 +62,11 @@ async function uncountedCaptureNoticesIn(
  * counting messages the list refuses to show is a badge scrolling cannot put
  * out: there is nothing left to scroll.
  */
-export async function readUnreadCount(
+export async function measureUnreadCount(
   prisma: PrismaClient,
   participantIdOrUserId: string,
   conversationId: string
-): Promise<number> {
+): Promise<MeasuredUnreadCount> {
   try {
     // First attempt: treat the caller's id as a Participant.id directly.
     // This is the common path for anonymous users and for callers that
@@ -92,10 +97,13 @@ export async function readUnreadCount(
 
     if (!participant) {
       // Unknown participant in this conversation — refuse to fall back
-      // to a "count everything from others" sweep. Returning 0 is the
-      // safe default; callers that genuinely need the historical count
-      // should pass a known Participant.id.
-      return 0;
+      // to a "count everything from others" sweep. Le repli d'affichage
+      // reste zéro ; ce qui change (#20825) est qu'il ne se fait plus passer
+      // pour une mesure. Un appelant qui vient d'écrire le curseur de CE
+      // participant et ne le retrouve pas tient une ANOMALIE, jamais la preuve
+      // que le lecteur a tout lu — et le seul émetteur de ce chemin recopie un
+      // champ que les deux clients appliquent autoritairement.
+      return unreadCountUnproven();
     }
 
     // If the first lookup missed and the resolved Participant.id differs
@@ -135,11 +143,28 @@ export async function readUnreadCount(
       uncountedCaptureNoticesIn(prisma, window, participant.id),
     ]);
 
-    return await prisma.message.count({
-      where: applyPersonalHistoryHiding(window, hidingWithCaptureNotices(personalHiding, uncounted)),
-    });
+    return unreadCountMeasured(
+      await prisma.message.count({
+        where: applyPersonalHistoryHiding(window, hidingWithCaptureNotices(personalHiding, uncounted)),
+      })
+    );
   } catch (error) {
     logger.error("[MessageReadStatus] Error getting unread count", error);
-    return 0;
+    return unreadCountUnproven();
   }
+}
+
+/**
+ * La PROJECTION d'affichage de `measureUnreadCount` — le nombre seul.
+ *
+ * Une ligne, dérivée de la loi, au site unique (cf. `computeUnreadCounts`).
+ * Pour les lectures REST qui rendent un entier et n'ont rien à dire d'une
+ * ignorance ; **jamais pour un émetteur de `conversation:unread-updated`**.
+ */
+export async function readUnreadCount(
+  prisma: PrismaClient,
+  participantIdOrUserId: string,
+  conversationId: string
+): Promise<number> {
+  return (await measureUnreadCount(prisma, participantIdOrUserId, conversationId)).count;
 }

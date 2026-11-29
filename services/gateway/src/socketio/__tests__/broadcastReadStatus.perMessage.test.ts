@@ -73,7 +73,7 @@ function makeHarness(overrides: {
         deliveredCount: 2,
         readCount: 2,
       }),
-      getUnreadCount: jest.fn<any>().mockResolvedValue(0),
+      measureUnreadCount: jest.fn<any>().mockResolvedValue({ count: 0, complete: true }),
       getConversationReadStatuses,
     },
     privacyPreferencesService: {

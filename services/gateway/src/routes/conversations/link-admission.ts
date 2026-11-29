@@ -52,6 +52,7 @@ import {
   planSalonEntry,
 } from '../../services/conversations/communityMembershipSync';
 import { communityMemberAnnouncerOverIO } from '../../services/community-member-broadcast';
+import { confirmSalonEntry } from '../../services/conversations/salonEntryConfirmation';
 import { deferAfterResponse, type AfterResponse } from '../../utils/after-response';
 import {
   lookupArrivalCountry,
@@ -286,7 +287,9 @@ async function joinAsRegistered(
    * `connectedUsers` et ne porte aucun marqueur d'injoignabilité. Elle est ici
    * parce que c'est ici que l'ordre se décide.
    */
-  admitToRoom: (() => Promise<void>) | undefined
+  admitToRoom: (() => Promise<void>) | undefined,
+  /** #16711 — l'appartenance revérifiée après l'écriture ; `false` referme la ligne. */
+  confirmEntry: (participantId: string) => Promise<boolean>
 ): Promise<LinkJoinOutcome> {
   // « Déjà membre » ne consomme rien du lien : aucune place nouvelle n'est
   // prise, donc aucun incrément — même règle que la porte authentifiée
@@ -372,6 +375,7 @@ async function joinAsRegistered(
       },
     });
   }
+  if (!(await confirmEntry(participant.id))) return { kind: 'refused', refusal: COMMUNITY_MEMBERS_ONLY };
   announceConversationLanguageChange({ kind: 'arrival', conversationId: shareLink.conversationId, language: linkMemberFields.language, readerUserId: userId });
 
   // #18384 — la room D'ABORD. Fail-OPEN : un adaptateur en panne ne doit pas
@@ -500,7 +504,10 @@ export async function performLinkJoin(params: LinkJoinParams): Promise<LinkJoinO
 
   const outcome = identity.kind === 'guest'
     ? await joinAsGuest(prisma, shareLink, profile, broadcast, params.requestUserAgent)
-    : await joinAsRegistered(prisma, shareLink, identity.userId, verdict.entry, broadcast, admitArrivalToRoom(params, shareLink.conversationId, identity.userId));
+    : await joinAsRegistered(prisma, shareLink, identity.userId, verdict.entry, broadcast, admitArrivalToRoom(params, shareLink.conversationId, identity.userId),
+      (participantId) => confirmSalonEntry(prisma, {
+        community, admission: communityAdmission, userId: identity.userId, participantId, conversationId: shareLink.conversationId, now: new Date(),
+      }));
 
   // #7797 — une ARRIVÉE (pas « déjà membre ») enregistre son pays, dérivé de
   // l'IP après la réponse ; l'IP n'est écrite ni sur le participant ni dans
