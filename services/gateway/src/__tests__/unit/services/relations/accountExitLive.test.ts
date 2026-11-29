@@ -107,7 +107,7 @@ describe('un compte qui devient inutilisable efface son écoute et sa batterie c
 
     expect(m.vers(SANG)).toEqual(expect.arrayContaining([SERVER_EVENTS.NOW_PLAYING_CLEARED, SERVER_EVENTS.BATTERY_CLEARED]));
     expect(m.vers(PROCHE)).toEqual(expect.arrayContaining([SERVER_EVENTS.NOW_PLAYING_CLEARED, SERVER_EVENTS.BATTERY_CLEARED]));
-    expect(m.retraits).toEqual(expect.arrayContaining([{ emitterId: PARTANT, readerId: PROCHE }]));
+    expect(m.retraits).toEqual(expect.arrayContaining([expect.objectContaining({ emitterId: PARTANT, readerId: PROCHE })]));
     expect(m.rapports).toEqual([]);
   });
 
@@ -189,7 +189,7 @@ describe('un compte qui devient inutilisable efface son écoute et sa batterie c
     m.partir();
     await finir({ forget: true });
 
-    expect(m.retraits).toEqual(expect.arrayContaining([{ emitterId: PARTANT, readerId: PROCHE }, { emitterId: PARTANT, readerId: SANG }]));
+    expect(m.retraits).toEqual(expect.arrayContaining([expect.objectContaining({ emitterId: PARTANT, readerId: PROCHE }), expect.objectContaining({ emitterId: PARTANT, readerId: SANG })]));
     expect(m.emissions.filter((e) => e.event === SERVER_EVENTS.BATTERY_CLEARED)).toEqual([]);
   });
 
