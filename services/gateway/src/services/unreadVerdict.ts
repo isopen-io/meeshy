@@ -117,7 +117,21 @@ export const unreadCountsPartlyProven = (
 export const unreadCountMeasured = (count: number): MeasuredUnreadCount => ({ count, complete: true });
 
 /**
- * « JE N'AI PAS COMPTÉ. » Le repli est zéro, comme avant — ce qui change est
- * qu'il ne se fait plus passer pour une mesure.
+ * « JE N'AI PAS COMPTÉ. » Le repli d'affichage voyage quand même — comme pour
+ * les fabriques à plusieurs clés ci-dessus, et pour la même raison : les
+ * lectures REST en ont besoin, et le fabriquer ICI garantit qu'il est le même
+ * pour tous.
+ *
+ * Il vaut **zéro par défaut**, ce qu'il a toujours valu : un appelant qui n'a
+ * RIEN pu compter n'a rien d'autre à offrir. Mais un appelant qui a compté sur
+ * une lecture AUXILIAIRE tombée tient un nombre, et ce nombre est le meilleur
+ * repli d'affichage disponible — c'est le cas du masquage personnel illisible
+ * (#20873), où zéro serait la direction COLLANTE que #20825 existe pour
+ * fermer, pendant qu'un compte un peu trop haut s'éteint au premier
+ * défilement. Le passer est donc le cas le plus utile de cette fabrique, pas
+ * une exception.
  */
-export const unreadCountUnproven = (): MeasuredUnreadCount => ({ count: 0, complete: false });
+export const unreadCountUnproven = (fallback = 0): MeasuredUnreadCount => ({
+  count: fallback,
+  complete: false,
+});

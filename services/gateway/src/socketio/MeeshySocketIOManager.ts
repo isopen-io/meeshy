@@ -51,7 +51,7 @@ import { emitMessageNewBestEffort } from './messageNewEmission';
 import { emitMessageNewByLanguage } from './messageNewByLanguage';
 import { readerSignedPlanBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
-import { flooredAudience, targetWithout } from './flooredAudience';
+import { flooredAudience, flooredMessageContext, flooredTarget } from './flooredAudience';
 import { emitAttachmentUpdated } from './emitAttachmentUpdated';
 import { buildTranslationEvent } from './buildTranslationEvent';
 import { deliverTextTranslation, type TextTranslationReady } from './deliverTextTranslation';
@@ -2512,17 +2512,9 @@ export class MeeshySocketIOManager {
 
       logger.debug(`transcription:ready msg=${data.messageId} attach=${data.attachmentId} lang=${data.transcription.language} segments=${data.transcription.segments?.length ?? 0}`);
 
-      // Récupérer la conversation du message pour broadcast
-      let conversationId: string | null = null;
-      try {
-        const msg = await this.prisma.message.findUnique({
-          where: { id: data.messageId },
-          select: { conversationId: true }
-        });
-        conversationId = msg?.conversationId || null;
-      } catch (error) {
-        logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour transcription:`, error);
-      }
+      // La conversation ET la protection du porteur, en une lecture (#20857).
+      const { conversationId, protection } = await flooredMessageContext(this.prisma, data.messageId, (error) =>
+        logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour transcription:`, error));
 
       if (!conversationId) {
         logger.warn(`⚠️ [SocketIOManager] Aucune conversation trouvée pour le message ${data.messageId}`);
@@ -2550,10 +2542,12 @@ export class MeeshySocketIOManager {
       // qui a le droit de LIRE ce message. `_broadcastAttachmentUpdated`, sept
       // lignes plus bas, applique déjà cette loi (#17025) ; ce canal-ci partait
       // nu à toute la room, donc une milliseconde AVANT elle.
-      const audience = await flooredAudience(this.prisma, normalizedId, data.messageId, (error) =>
-        logger.error('transcription:ready readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
+      const audience = await flooredAudience(
+        this.prisma, normalizedId, data.messageId,
+        (error) => logger.error('transcription:ready readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
+        { protection },
       );
-      const target = audience.kind === 'unknown' ? null : targetWithout(this.io.to(roomName), audience.exceptRooms);
+      const target = flooredTarget((rooms) => this.io.to(rooms), audience);
       if (target) {
         target.emit(SERVER_EVENTS.TRANSCRIPTION_READY, transcriptionData);
         logger.info('transcription:ready broadcast', { messageId: data.messageId, attachmentId: data.attachmentId, conversationId: normalizedId, lang: data.transcription.language });
@@ -2641,17 +2635,9 @@ export class MeeshySocketIOManager {
     try {
       logger.debug(`${logPrefix} audio-translation:ready msg=${data.messageId} attach=${data.attachmentId} lang=${data.language} segments=${data.translatedAudio?.segments?.length ?? 0}`);
 
-      // Récupérer la conversation du message pour broadcast
-      let conversationId: string | null = null;
-      try {
-        const msg = await this.prisma.message.findUnique({
-          where: { id: data.messageId },
-          select: { conversationId: true }
-        });
-        conversationId = msg?.conversationId || null;
-      } catch (error) {
-        logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour traduction:`, error);
-      }
+      // La conversation ET la protection du porteur, en une lecture (#20857).
+      const { conversationId, protection } = await flooredMessageContext(this.prisma, data.messageId, (error) =>
+        logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour traduction:`, error));
 
       if (!conversationId) {
         logger.warn(`⚠️ [SocketIOManager] Aucune conversation trouvée pour le message ${data.messageId}`);
@@ -2718,10 +2704,12 @@ export class MeeshySocketIOManager {
       // #18623 — la jumelle de `transcription:ready` : la charge porte le TEXTE
       // traduit, ses `segments`, ET l'URL de la piste TTS. Même loi, même
       // arbitrage.
-      const audience = await flooredAudience(this.prisma, normalizedId, data.messageId, (error) =>
-        logger.error('audio-translation readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
+      const audience = await flooredAudience(
+        this.prisma, normalizedId, data.messageId,
+        (error) => logger.error('audio-translation readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
+        { protection },
       );
-      const target = audience.kind === 'unknown' ? null : targetWithout(this.io.to(roomName), audience.exceptRooms);
+      const target = flooredTarget((rooms) => this.io.to(rooms), audience);
       if (target) {
         emitServerEvent(target, eventConstant, translationData);
         logger.info('audio-translation:ready broadcast', { messageId: data.messageId, attachmentId: data.attachmentId, conversationId: normalizedId, lang: data.language });

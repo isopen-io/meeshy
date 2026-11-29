@@ -28,8 +28,8 @@ import { getExactReadTrackingCutover } from '../config/read-exactness-config';
 import { loadPrivacyPreferencesCached } from './preferences/privacy-cache';
 import {
   NO_PERSONAL_HIDING,
-  loadPersonalHistoryHidingByConversation,
-  loadPersonalHistoryHidingByUser,
+  provenPersonalHistoryHidingByConversation,
+  provenPersonalHistoryHidingByUser,
 } from './personalHistoryFilter';
 // Le calcul de non-lu, UNE fois (#7199) : `getUnreadCountsForParticipants` et
 // `getUnreadCountsForUser` en sont deux orchestrateurs autour du MÊME cœur —
@@ -282,7 +282,18 @@ export class MessageReadStatusService {
    *
    * Personal hiding is loaded IN PARALLEL with the cursors (2 extra indexed queries,
    * zero extra latency, and none at all for a conversation whose participants are all
-   * anonymous — the normal shape behind a share link).
+   * anonymous — the normal shape behind a share link). It goes through the door that
+   * SERVES AND SAYS IT (#20873): the counts still travel, because this method's
+   * projection feeds REST readers that cannot be silent, and `unproven` names the
+   * participants whose badge is not a measure — so `conversation:unread-updated`,
+   * which both clients copy authoritatively, withholds theirs.
+   *
+   * **`unproven` names only the participants who OWN an account.** The lookup filters
+   * null `userId`s out before querying, so a participant without one has no row to
+   * read and `NO_PERSONAL_HIDING` is their TRUE hiding whether the query answered or
+   * not. Marking them would retract the badge of the whole share-link guest
+   * population — the one `CLAUDE.md` notes has no recourse on iOS/Android — over a
+   * read that never concerned them.
    *
    * Returns a Map<participantId, unreadCount>. Accepts pre-resolved participant rows
    * (id + userId + joinedAt) to avoid redundant participant lookups.
@@ -304,7 +315,7 @@ export class MessageReadStatusService {
           where: { participantId: { in: participantIds }, conversationId },
           select: { participantId: true, ...READ_FLOOR_SELECT },
         }),
-        loadPersonalHistoryHidingByUser(this.prisma, {
+        provenPersonalHistoryHidingByUser(this.prisma, {
           userIds: participants.map((p) => p.userId),
           conversationId,
         }),
@@ -321,11 +332,19 @@ export class MessageReadStatusService {
         unreadFloorFor(
           p,
           cursorMap.get(p.id) ?? null,
-          (p.userId ? hidingByUser.get(p.userId) : undefined) ?? NO_PERSONAL_HIDING
+          (p.userId ? hidingByUser.value.get(p.userId) : undefined) ?? NO_PERSONAL_HIDING
         )
       );
 
-      return await measureUnreadCounts(this.prisma, conversationId, floors);
+      const measured = await measureUnreadCounts(this.prisma, conversationId, floors);
+      if (hidingByUser.proven) return measured;
+      return unreadCountsPartlyProven(
+        measured.counts,
+        new Set([
+          ...measured.unproven,
+          ...participants.filter((p) => p.userId).map((p) => p.id),
+        ])
+      );
     } catch (error) {
       logger.error("[MessageReadStatus] Error batch-computing unread counts", error);
       return unreadCountsUnproven(new Map(participants.map((p) => [p.id, 0])));
@@ -369,10 +388,17 @@ export class MessageReadStatusService {
     conversationIds: string[]
   ): Promise<MeasuredUnreadCounts> {
     if (conversationIds.length === 0) return unreadCountsMeasured(new Map());
+    // Le repli d'AFFICHAGE se compose AVANT le `try`, et c'est ce qui rend le
+    // `catch` capable de NOMMER ce qu'il n'a pas prouvé (#20873).
+    // `unreadCountsUnproven` dérive `unproven` des clés de la carte qu'on lui
+    // remet : sur une carte VIDE il rendait `{ complete: false, unproven: ∅ }`,
+    // et l'instantané de reconnexion filtre sur `unproven`, pas sur `complete`
+    // (`MeeshySocketIOManager`). Il ne se taisait donc que par l'accident d'une
+    // carte sans clés, et la liste REST lisait cette carte comme « zéro
+    // partout » — alors que l'axe frère sert, lui, des zéros AUX BONNES CLÉS.
+    const unreadCounts = new Map<string, number>();
+    conversationIds.forEach((id) => unreadCounts.set(id, 0));
     try {
-      const unreadCounts = new Map<string, number>();
-      conversationIds.forEach((id) => unreadCounts.set(id, 0));
-
       // 1. Batch participant lookup for this user across all conversations
       const participants = await this.prisma.participant.findMany({
         where: {
@@ -407,7 +433,7 @@ export class MessageReadStatusService {
           where: { participantId: { in: participantIds } },
           select: { participantId: true, ...READ_FLOOR_SELECT },
         }),
-        loadPersonalHistoryHidingByConversation(this.prisma, {
+        provenPersonalHistoryHidingByConversation(this.prisma, {
           userId: resolvedUserId,
           conversationIds: participants.map((p) => p.conversationId),
         }),
@@ -451,7 +477,7 @@ export class MessageReadStatusService {
             unreadFloorFor(
               p,
               cursorMap.get(p.id) ?? null,
-              hidingByConversation.get(p.conversationId) ?? NO_PERSONAL_HIDING
+              hidingByConversation.value.get(p.conversationId) ?? NO_PERSONAL_HIDING
             )
           );
           const measured = await measureUnreadCounts(this.prisma, conversationId, floors);
@@ -476,14 +502,25 @@ export class MessageReadStatusService {
         if (!byConversation.has(conversationId)) unproven.add(conversationId);
       }
 
+      // Le masquage est lu en UNE passe pour toutes les conversations résolues :
+      // tombée, elle ne prouve rien d'aucune d'elles. Les comptes, eux, sont
+      // SERVIS — calculés sans la coupure, comme avant #20873 — parce que la
+      // projection de cette méthode alimente `GET /conversations`, qui jette le
+      // verdict et n'a aucun moyen de se taire (#20873).
+      if (!hidingByConversation.proven) {
+        for (const conversationId of byConversation.keys()) unproven.add(conversationId);
+      }
+
       return unreadCountsPartlyProven(unreadCounts, unproven);
     } catch (error) {
       logger.error("[MessageReadStatus] Error getting unread counts for user", error);
       // La carte VIDE était déjà un silence pour l'instantané de reconnexion
       // (sa boucle n'itère sur rien) — mais c'en était un par accident, et la
       // liste REST, elle, lisait cette carte vide comme « zéro partout ». Le
-      // verdict le dit maintenant (#20825).
-      return unreadCountsUnproven(new Map());
+      // verdict le dit maintenant (#20825), et il NOMME chaque conversation
+      // demandée (#20873) : un verdict qui dit « quelque chose est faux » sans
+      // dire quoi ne tait rien chez le seul consommateur qui lit `unproven`.
+      return unreadCountsUnproven(unreadCounts);
     }
   }
 
