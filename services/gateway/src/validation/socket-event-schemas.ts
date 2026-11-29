@@ -225,8 +225,18 @@ export const SocketLocationLiveStopSchema = z.object({
 
 export type SocketLocationLiveStopData = z.infer<typeof SocketLocationLiveStopSchema>;
 
+/**
+ * #20987 — `conversationId` était un `z.string()` NU, le SEUL de ce fichier :
+ * son voisin `SocketViewingSchema` borne déjà `.min(1).max(128)` la même
+ * donnée. Donc `''` passait, et une chaîne de la taille d'une trame engine.io
+ * (1 Mo par défaut) aussi — à chaque paquet `typing:start` comme
+ * `typing:stop`, depuis toute socket authentifiée.
+ *
+ * La borne est celle du voisin, pas une troisième : une troisième borne pour un
+ * `conversationId` serait une troisième affirmation à tenir.
+ */
 export const SocketTypingSchema = z.object({
-  conversationId: z.string(),
+  conversationId: z.string().min(1).max(128),
   userId: z.string().optional(),
 });
 
