@@ -3286,3 +3286,21 @@ socket jusqu'au client.
    - Avant de lancer un lot, relever les PR ouvertes de la routine sur les mêmes issues : deux exécutions ont livré #20905 et #20928 en double.
    - #21011 (course de `AttachmentDownloadCenter.awaitEnd`, hors appels) peut rougir `android.yml` sans que le lot y soit pour quelque chose.
 2. **#20996**, #20975 et #20976 (iOS ; #20975 touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 96 — 2026-11-29
+
+- **Base** : `origin/dev` @ `3907da5ae`. Aucune PR de la routine n'était ouverte ; la PR #20997 du cycle 95 était fusionnée.
+- **Branche** : `claude/determined-volta-77fjzy`.
+- **Objectif** : **#20996**. La garde `source_noAttosecondsOutsideTheSource` refuse toute lecture de la propriété `.components` hors de `Duration+TimeInterval.swift`, y compris en deux temps (`let p = d.components`), par déstructuration ou sur deux lignes.
+- **Livré** (tests iOS seulement, un fichier : `DurationTimeIntervalTests.swift`) :
+  - `lecturesDeComponents(dans:admis:)` cherche `.components` non suivi de `(` et non prolongé par un identifiant, sur le code sans commentaires `//`.
+  - Les receveurs non-`Duration` sont admis fichier par fichier : `property` (`VCardParser.swift`), `color` (`CallFrameRenderer+OrnamentPieces.swift`). Un test exige que chaque entrée lise encore `.components`, pour que la liste ne se périme pas.
+  - Six témoins sur des chaînes littérales, dont la mutation « variable intermédiaire ».
+- **Tests** : rouge `e8e717be6`, vert `493c0ae1b`. Pas de Swift ici : l'expression a été rejouée en Python sur les 7 racines de la garde (5 040 fichiers, 0 lecture refusée, 4 lectures admises) et sur les six témoins. La preuve Swift est `sdk-tests.yml` en `workflow_dispatch` (run 46290621385).
+- **QA** (`auditeur-adversarial`) : **favorable avec réserves**. 11 mutations : 8 tuées, 3 survivent sans trou réel (` *` pour `\s*`, filtrage par ligne, liste admise globale). Réserve (a), une `extension Duration` ailleurs qui lit `components` sans point : ouverte en **#21022**.
+- **Limites** : aucune compilation locale.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20996 n'est pas fusionnée : lire le run `sdk-tests.yml` 46290621385 (ou un plus récent sur la branche). S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #20996.
+1. **#21022** (petit), #20975 et #20976 (iOS ; #20975 touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
