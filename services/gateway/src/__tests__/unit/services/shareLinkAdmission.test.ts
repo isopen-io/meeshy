@@ -29,7 +29,10 @@ describe('la projection de la loi est celle que ses lecteurs ENVOIENT', () => {
   // commune d'un invité, l'autre étant gardée par
   // `fileReaderAdmission.deadLinks.test.ts`.
   it('la garde commune d’un invité lit les quatre colonnes, et pas une liste locale', async () => {
-    const findUnique = jest.fn(async () => ({
+    // Le double DÉCLARE le paramètre que la production lui passe : sans lui, le
+    // compilateur rend `TS2554` sur l'appel, et le cliquet des erreurs non
+    // muettes le compte (c'est la deuxième fois dans ce lot).
+    const findUnique = jest.fn(async (_args: { where: unknown; select: unknown }) => ({
       id: 'l1',
       expiresAt: null,
       isActive: true,
