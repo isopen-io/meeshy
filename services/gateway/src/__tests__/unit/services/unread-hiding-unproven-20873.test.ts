@@ -34,6 +34,13 @@ const PARTICIPANT = '507f1f77bcf86cd799439066';
 
 const MONGO_DOWN = () => Promise.reject(new Error('replica set election'));
 
+/** Trois messages d'un TIERS : ils comptent pour tout plancher de ce fichier. */
+const WINDOW_ROWS = [
+  { id: 'm-1', createdAt: new Date('2026-11-01T10:00:00.000Z'), senderId: 'p-someone-else' },
+  { id: 'm-2', createdAt: new Date('2026-11-01T11:00:00.000Z'), senderId: 'p-someone-else' },
+  { id: 'm-3', createdAt: new Date('2026-11-01T12:00:00.000Z'), senderId: 'p-someone-else' },
+];
+
 /**
  * Une base où TOUT répond, sauf la lecture du masquage personnel.
  *
@@ -63,7 +70,11 @@ function prismaWhereOnlyHidingFalls(hidingFalls: 'prefs' | 'deletions') {
       findMany: jest.fn<any>(hidingFalls === 'deletions' ? MONGO_DOWN : async () => []),
     },
     message: {
-      findMany: jest.fn<any>().mockResolvedValue([]),
+      // TROIS messages d'un tiers, au-dessus de tout plancher. Sans eux, « le
+      // compte est servi » serait un zéro qui se trouve être zéro : un témoin
+      // de repli d'affichage doit porter sur un compte NON NUL, sinon il ne
+      // peut pas tomber.
+      findMany: jest.fn<any>().mockResolvedValue(WINDOW_ROWS),
       // Le compte RÉPOND, et c'est le cœur du défaut : il rend un entier
       // plausible sur une fenêtre que le masquage n'a pas pu rétrécir.
       count: jest.fn<any>().mockResolvedValue(7),
@@ -87,11 +98,17 @@ describe('#20873 — une lecture de masquage qui ne conclut pas fait TAIRE le co
 
         const measured = await measureUnreadCount(prisma as never, PARTICIPANT, CONV);
 
-        // Le repli d'affichage reste zéro ; ce qui change est qu'il ne se fait
-        // plus passer pour une mesure. Surtout : le `7` que `message.count` a
-        // rendu ne sort PAS — il est sur-compté de tout ce que le lecteur a
-        // retiré de sa propre vue, et personne ne peut l'éteindre.
-        expect(measured).toEqual({ count: 0, complete: false });
+        // Le compte est SERVI, et c'est le contrat de repli d'AFFICHAGE que
+        // `unreadVerdict.ts` promet de ne pas changer : `readUnreadCount` (la
+        // projection) alimente des lectures REST qui jettent le verdict et
+        // n'ont AUCUN moyen de se taire. Un zéro y serait la direction
+        // collante que #20825 existe pour fermer — pastilles de la liste
+        // éteintes, pastille d'icône effacée, rien pour les remettre
+        // (`staleTime: Infinity`). Un compte un peu trop haut, lui, s'éteint
+        // au premier défilement.
+        //
+        // Ce qui change est le VERDICT, et lui seul.
+        expect(measured).toEqual({ count: 7, complete: false });
       }
     );
 
@@ -124,10 +141,12 @@ describe('#20873 — une lecture de masquage qui ne conclut pas fait TAIRE le co
           CONV
         );
 
-        // La lecture est BATCHÉE sur toute l'audience : si elle tombe, aucun
-        // badge de la conversation n'est prouvé.
+        // La lecture est BATCHÉE sur les porteurs de compte de l'audience : si
+        // elle tombe, aucun de LEURS badges n'est prouvé — et les comptes sont
+        // servis quand même (repli d'affichage).
         expect(measured.complete).toBe(false);
         expect([...measured.unproven].sort()).toEqual([PARTICIPANT, 'p-two'].sort());
+        expect(measured.counts.get(PARTICIPANT)).toBe(3);
       }
     );
   });
@@ -149,9 +168,12 @@ describe('#20873 — une lecture de masquage qui ne conclut pas fait TAIRE le co
         // (`MeeshySocketIOManager`). Un `complete: false` dont l'ensemble est
         // VIDE ne tait rien.
         expect([...measured.unproven].sort()).toEqual([CONV, OTHER_CONV].sort());
-        // Le repli d'affichage voyage quand même, aux bonnes clés.
-        expect(measured.counts.get(CONV)).toBe(0);
-        expect(measured.counts.get(OTHER_CONV)).toBe(0);
+        // Et les comptes sont SERVIS : `GET /conversations` appelle la
+        // projection `getUnreadCountsForUser`, qui jette le verdict et lit
+        // `map.get(id) || 0`. Un zéro ici éteindrait toute la liste et la
+        // pastille d'icône d'app, sans recours.
+        expect(measured.counts.get(CONV)).toBe(3);
+        expect(measured.counts.get(OTHER_CONV)).toBe(3);
       }
     );
   });
@@ -182,5 +204,54 @@ describe('#20873 — le verdict ne peut pas dire « quelque chose est faux » sa
 
     expect(measured.complete).toBe(false);
     expect([...measured.unproven].sort()).toEqual([CONV, OTHER_CONV].sort());
+  });
+});
+
+/**
+ * L'INVITÉ DE LIEN DE PARTAGE, et pourquoi le verdict ne peut pas être global.
+ *
+ * `readPersonalHistoryHidingByUser` filtre les `userId` nuls AVANT de requêter :
+ * un participant sans compte n'a aucune ligne à lire, et `NO_PERSONAL_HIDING`
+ * est son masquage VRAI que la requête réponde ou non. Un verdict global
+ * retirerait donc sa pastille à toute la population des invités — celle dont
+ * `services/gateway/CLAUDE.md` dit qu'elle n'a « aucun recours sur iOS/Android,
+ * qui n'ont aucun lecteur pour `message:pending-delivered` » — pour une lecture
+ * qui ne la concernait pas.
+ */
+describe('#20873 — une lecture qui ne concerne pas un lecteur ne retire pas SA pastille', () => {
+  beforeEach(() => jest.resetModules());
+
+  it('ne marque pas non prouvé un participant SANS COMPTE quand la table de masquage lève', async () => {
+    const prisma = prismaWhereOnlyHidingFalls('prefs');
+
+    const measured = await (await service(prisma)).measureUnreadCountsForParticipants(
+      [
+        { id: PARTICIPANT, userId: USER, joinedAt: null },
+        { id: 'p-guest', userId: null, joinedAt: null },
+      ],
+      CONV
+    );
+
+    expect([...measured.unproven]).toEqual([PARTICIPANT]);
+    // Son compte est PROUVÉ : rien de ce qui est tombé ne le concernait.
+    expect(measured.counts.get('p-guest')).toBe(3);
+  });
+
+  it('ne prouve rien de personne quand AUCUN participant ne porte de compte — car rien n\'est lu', async () => {
+    const prisma = prismaWhereOnlyHidingFalls('prefs');
+
+    const measured = await (await service(prisma)).measureUnreadCountsForParticipants(
+      [
+        { id: 'p-guest-a', userId: null, joinedAt: null },
+        { id: 'p-guest-b', userId: null, joinedAt: null },
+      ],
+      CONV
+    );
+
+    // Aucune requête de masquage n'est émise, donc rien ne peut tomber : le
+    // verdict est COMPLET. C'est la forme nominale derrière un lien de partage.
+    expect(measured.complete).toBe(true);
+    expect([...measured.unproven]).toEqual([]);
+    expect(prisma.userConversationPreferences.findMany).not.toHaveBeenCalled();
   });
 });

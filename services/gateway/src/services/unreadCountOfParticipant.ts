@@ -7,7 +7,7 @@ import {
   isCaptureNoticeCandidate,
   uncountedCaptureNotices,
 } from "./messaging/captureNoticeVisibility";
-import { applyPersonalHistoryHiding, readPersonalHistoryHiding } from "./personalHistoryFilter";
+import { applyPersonalHistoryHiding, provenPersonalHistoryHiding } from "./personalHistoryFilter";
 import {
   unreadCountMeasured,
   unreadCountUnproven,
@@ -62,13 +62,18 @@ async function uncountedCaptureNoticesIn(
  * counting messages the list refuses to show is a badge scrolling cannot put
  * out: there is nothing left to scroll.
  *
- * That hiding is read through the PROPAGATING door (#20873). The courtesy door
- * degrades to « this reader hides nothing », which is a perfectly good answer
- * for a surface that SERVES a conversation and a lie for one that COUNTS it:
- * the tally then comes out over-counted by everything the reader removed from
- * their own view, and `complete: true` certifies it. Here a lookup that does
- * not conclude reaches the `catch` below, which is the only site able to say
- * `unreadCountUnproven()`.
+ * That hiding is read through the door that SERVES AND SAYS IT (#20873):
+ * `provenPersonalHistoryHiding`. The courtesy door degrades to « this reader
+ * hides nothing », a perfectly good answer for a surface that SERVES a
+ * conversation and a lie for one that COUNTS it — the tally then comes out
+ * over-counted by everything the reader removed from their own view, and
+ * `complete: true` certifies it.
+ *
+ * The count is still SERVED in that case, because `readUnreadCount` — the
+ * projection below — feeds REST readers that have no way to be silent, and a
+ * zero there is the collant direction #20825 exists to close. What changes is
+ * `complete: false`: the five emitters of `conversation:unread-updated`, which
+ * both clients copy authoritatively, withhold the badge instead of pushing it.
  */
 export async function measureUnreadCount(
   prisma: PrismaClient,
@@ -147,15 +152,16 @@ export async function measureUnreadCount(
     };
 
     const [personalHiding, uncounted] = await Promise.all([
-      readPersonalHistoryHiding(prisma, { userId: participant.userId, conversationId }),
+      provenPersonalHistoryHiding(prisma, { userId: participant.userId, conversationId }),
       uncountedCaptureNoticesIn(prisma, window, participant.id),
     ]);
 
-    return unreadCountMeasured(
-      await prisma.message.count({
-        where: applyPersonalHistoryHiding(window, hidingWithCaptureNotices(personalHiding, uncounted)),
-      })
-    );
+    const count = await prisma.message.count({
+      where: applyPersonalHistoryHiding(window, hidingWithCaptureNotices(personalHiding.value, uncounted)),
+    });
+
+    // Le compte voyage dans les DEUX cas ; seul le verdict change.
+    return personalHiding.proven ? unreadCountMeasured(count) : unreadCountUnproven(count);
   } catch (error) {
     logger.error("[MessageReadStatus] Error getting unread count", error);
     return unreadCountUnproven();

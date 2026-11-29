@@ -28,8 +28,8 @@ import { getExactReadTrackingCutover } from '../config/read-exactness-config';
 import { loadPrivacyPreferencesCached } from './preferences/privacy-cache';
 import {
   NO_PERSONAL_HIDING,
-  readPersonalHistoryHidingByConversation,
-  readPersonalHistoryHidingByUser,
+  provenPersonalHistoryHidingByConversation,
+  provenPersonalHistoryHidingByUser,
 } from './personalHistoryFilter';
 // Le calcul de non-lu, UNE fois (#7199) : `getUnreadCountsForParticipants` et
 // `getUnreadCountsForUser` en sont deux orchestrateurs autour du MÊME cœur —
@@ -282,11 +282,18 @@ export class MessageReadStatusService {
    *
    * Personal hiding is loaded IN PARALLEL with the cursors (2 extra indexed queries,
    * zero extra latency, and none at all for a conversation whose participants are all
-   * anonymous — the normal shape behind a share link). It goes through the
-   * PROPAGATING door (#20873): that lookup is batched over the whole audience, so a
-   * failure proves nothing about ANY badge of the conversation — and swallowing it
-   * would hand `complete: true` to `conversation:unread-updated`, which both clients
-   * copy authoritatively.
+   * anonymous — the normal shape behind a share link). It goes through the door that
+   * SERVES AND SAYS IT (#20873): the counts still travel, because this method's
+   * projection feeds REST readers that cannot be silent, and `unproven` names the
+   * participants whose badge is not a measure — so `conversation:unread-updated`,
+   * which both clients copy authoritatively, withholds theirs.
+   *
+   * **`unproven` names only the participants who OWN an account.** The lookup filters
+   * null `userId`s out before querying, so a participant without one has no row to
+   * read and `NO_PERSONAL_HIDING` is their TRUE hiding whether the query answered or
+   * not. Marking them would retract the badge of the whole share-link guest
+   * population — the one `CLAUDE.md` notes has no recourse on iOS/Android — over a
+   * read that never concerned them.
    *
    * Returns a Map<participantId, unreadCount>. Accepts pre-resolved participant rows
    * (id + userId + joinedAt) to avoid redundant participant lookups.
@@ -308,7 +315,7 @@ export class MessageReadStatusService {
           where: { participantId: { in: participantIds }, conversationId },
           select: { participantId: true, ...READ_FLOOR_SELECT },
         }),
-        readPersonalHistoryHidingByUser(this.prisma, {
+        provenPersonalHistoryHidingByUser(this.prisma, {
           userIds: participants.map((p) => p.userId),
           conversationId,
         }),
@@ -325,11 +332,19 @@ export class MessageReadStatusService {
         unreadFloorFor(
           p,
           cursorMap.get(p.id) ?? null,
-          (p.userId ? hidingByUser.get(p.userId) : undefined) ?? NO_PERSONAL_HIDING
+          (p.userId ? hidingByUser.value.get(p.userId) : undefined) ?? NO_PERSONAL_HIDING
         )
       );
 
-      return await measureUnreadCounts(this.prisma, conversationId, floors);
+      const measured = await measureUnreadCounts(this.prisma, conversationId, floors);
+      if (hidingByUser.proven) return measured;
+      return unreadCountsPartlyProven(
+        measured.counts,
+        new Set([
+          ...measured.unproven,
+          ...participants.filter((p) => p.userId).map((p) => p.id),
+        ])
+      );
     } catch (error) {
       logger.error("[MessageReadStatus] Error batch-computing unread counts", error);
       return unreadCountsUnproven(new Map(participants.map((p) => [p.id, 0])));
@@ -418,7 +433,7 @@ export class MessageReadStatusService {
           where: { participantId: { in: participantIds } },
           select: { participantId: true, ...READ_FLOOR_SELECT },
         }),
-        readPersonalHistoryHidingByConversation(this.prisma, {
+        provenPersonalHistoryHidingByConversation(this.prisma, {
           userId: resolvedUserId,
           conversationIds: participants.map((p) => p.conversationId),
         }),
@@ -462,7 +477,7 @@ export class MessageReadStatusService {
             unreadFloorFor(
               p,
               cursorMap.get(p.id) ?? null,
-              hidingByConversation.get(p.conversationId) ?? NO_PERSONAL_HIDING
+              hidingByConversation.value.get(p.conversationId) ?? NO_PERSONAL_HIDING
             )
           );
           const measured = await measureUnreadCounts(this.prisma, conversationId, floors);
@@ -485,6 +500,15 @@ export class MessageReadStatusService {
       );
       for (const conversationId of conversationIds) {
         if (!byConversation.has(conversationId)) unproven.add(conversationId);
+      }
+
+      // Le masquage est lu en UNE passe pour toutes les conversations résolues :
+      // tombée, elle ne prouve rien d'aucune d'elles. Les comptes, eux, sont
+      // SERVIS — calculés sans la coupure, comme avant #20873 — parce que la
+      // projection de cette méthode alimente `GET /conversations`, qui jette le
+      // verdict et n'a aucun moyen de se taire (#20873).
+      if (!hidingByConversation.proven) {
+        for (const conversationId of byConversation.keys()) unproven.add(conversationId);
       }
 
       return unreadCountsPartlyProven(unreadCounts, unproven);

@@ -733,9 +733,24 @@ const IN_MEMORY_HIDING_SURFACES: Record<string, readonly string[]> = {
    * l'historique effacé.
    */
   'MessageReadStatusService.ts': [
-    'loadPersonalHistoryHidingByUser(',
-    'loadPersonalHistoryHidingByConversation(',
+    // #20873 — les deux axes prennent la porte qui SERT ET LE DIT, pas la porte
+    // de courtoisie : leur verdict est recopié AUTORITAIREMENT par les clients,
+    // donc une lecture qui ne conclut pas doit pouvoir se dire. Le marqueur
+    // nomme `proven…(`, qui est la seule des trois portes capable de le faire ;
+    // retomber sur `load…(` ici rendrait un badge sur-compté certifié mesuré.
+    'provenPersonalHistoryHidingByUser(',
+    'provenPersonalHistoryHidingByConversation(',
     'unreadFloorFor(',
+  ],
+
+  /**
+   * #20873 — le TROISIÈME axe du comptage, qu'aucun marqueur ne gardait : le
+   * badge rendu au retour d'un marquage de lecture. Même loi, autre grain, et
+   * `applyPersonalHistoryHiding(` y est l'application qui tombe avec la remise.
+   */
+  'unreadCountOfParticipant.ts': [
+    'provenPersonalHistoryHiding(',
+    'applyPersonalHistoryHiding(',
   ],
 
   /**
