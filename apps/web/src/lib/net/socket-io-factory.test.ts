@@ -60,7 +60,15 @@ describe('la fabrique socket.io', () => {
  */
 type FakeSession = { readonly queue: string[]; waiter: ((body: string) => void) | null };
 
-async function fakeEngineServer() {
+async function fakeEngineServer(options: {
+  /**
+   * #20823 — après la poignée de main socket.io, la passerelle ÉMET `error`
+   * puis FERME (`socket.disconnect(true)`). Le serveur du témoin reproduit cet
+   * ordre, qui est la moitié du défaut : le code arrive AVANT la coupure, donc
+   * un client qui ne le retient pas ne peut pas appliquer la loi.
+   */
+  readonly refuseAfterConnect?: { readonly code?: string } | undefined;
+} = {}) {
   const sessions = new Map<string, FakeSession>();
   const counter = { handshakes: 0 };
   const push = (session: FakeSession, packet: string): void => {
@@ -88,7 +96,19 @@ async function fakeEngineServer() {
       const chunks: string[] = [];
       request.on('data', (chunk: Buffer) => void chunks.push(chunk.toString()));
       request.on('end', () => {
-        if (chunks.join('').split('\x1e').some((packet) => packet.startsWith('40'))) push(session, `40{"sid":"n-${sid}"}`);
+        if (chunks.join('').split('\x1e').some((packet) => packet.startsWith('40'))) {
+          push(session, `40{"sid":"n-${sid}"}`);
+          const refusal = options.refuseAfterConnect;
+          if (refusal !== undefined) {
+            // `42[...]` = message socket.io ; `41` = DISCONNECT décidé par le
+            // serveur, que `socket.io-client` rend en motif
+            // `io server disconnect` et ne rattrape JAMAIS de lui-même.
+            if (refusal.code !== undefined) {
+              push(session, `42${JSON.stringify(['error', { message: 'refus', code: refusal.code }])}`);
+            }
+            push(session, '41');
+          }
+        }
         reply('ok');
       });
       return;
@@ -146,6 +166,85 @@ describe('recycler une socket connectée (#19776)', () => {
       expect(failures).toHaveLength(2);
     } finally {
       client.disconnect();
+    }
+  });
+});
+
+/**
+ * #20823 — LE WEB RÉARME APRÈS UNE COUPURE DÉCIDÉE PAR LA PASSERELLE.
+ *
+ * La loi existait en DEUX miroirs sur trois (`SocketDisconnectPolicy.swift`,
+ * `SocketDisconnectPolicy.kt`) ; le web n'en avait AUCUN. `reconnection: true`
+ * et `reconnectionAttempts: Infinity` ne couvrent pas un `io server disconnect`
+ * — `socket.io-client` ne relance rien après un départ voulu du serveur, par
+ * conception —, donc toute fermeture décidée par la passerelle laissait
+ * l'onglet hors ligne jusqu'au prochain retour au premier plan ou au réseau.
+ *
+ * Le serveur du témoin parle le vrai protocole : poignée de main engine.io,
+ * `40` socket.io, puis `42["error",…]` et `41`. Le COMPTE des poignées de main
+ * est l'observable — une seule ⇒ l'onglet est resté muet.
+ */
+describe('réarmer après une coupure décidée par le serveur (#20823)', () => {
+  test('un refus PASSAGER rouvre l’onglet sans geste de l’utilisateur', async () => {
+    const server = await fakeEngineServer({ refuseAfterConnect: { code: 'ROOMS_UNAVAILABLE' } });
+    const client = createSocketIOClient({ base: server.base, auth: { token: 't', sessionToken: '' } });
+    try {
+      client.connect();
+      await wait(1_400);
+      // La première poignée de main est refusée ; la seconde est le réarmement.
+      expect(server.counter.handshakes).toBeGreaterThanOrEqual(2);
+    } finally {
+      client.disconnect();
+      server.stop();
+    }
+  });
+
+  test('une coupure serveur SANS code rouvre aussi — le défaut d’origine', async () => {
+    const server = await fakeEngineServer({ refuseAfterConnect: {} });
+    const client = createSocketIOClient({ base: server.base, auth: { token: 't', sessionToken: '' } });
+    try {
+      client.connect();
+      await wait(1_400);
+      expect(server.counter.handshakes).toBeGreaterThanOrEqual(2);
+    } finally {
+      client.disconnect();
+      server.stop();
+    }
+  });
+
+  /**
+   * L'autre moitié de la loi, et celle qu'AUCUNE des trois plateformes
+   * n'exprimait : un refus DÉFINITIF ne se rejoue pas. Les deux natifs s'en
+   * sortent parce qu'un écran « Mettre à jour » arrête l'app ; le web n'a pas
+   * cet écran (mesuré : zéro occurrence d'`UPGRADE_REQUIRED` dans
+   * `apps/web/src`), donc réarmer serait une boucle sans fin.
+   */
+  test('un refus DÉFINITIF ne rouvre pas — une seule poignée de main', async () => {
+    const server = await fakeEngineServer({ refuseAfterConnect: { code: 'UPGRADE_REQUIRED' } });
+    const client = createSocketIOClient({ base: server.base, auth: { token: 't', sessionToken: '' } });
+    try {
+      client.connect();
+      await wait(1_400);
+      expect(server.counter.handshakes).toBe(1);
+    } finally {
+      client.disconnect();
+      server.stop();
+    }
+  });
+
+  test('une coupure décidée par l’APP ne rouvre rien — ce serait rouvrir ce qu’elle ferme exprès', async () => {
+    const server = await fakeEngineServer();
+    const client = createSocketIOClient({ base: server.base, auth: { token: 't', sessionToken: '' } });
+    try {
+      client.connect();
+      await wait(300);
+      expect(server.counter.handshakes).toBe(1);
+      client.disconnect();
+      await wait(1_400);
+      expect(server.counter.handshakes).toBe(1);
+      expect(client.connected).toBe(false);
+    } finally {
+      server.stop();
     }
   });
 });
