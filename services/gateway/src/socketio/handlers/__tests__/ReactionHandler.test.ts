@@ -19,17 +19,9 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 // constante partagée que le handler se met à lire vaut alors `undefined` ici, et
 // l'échec ne nomme pas sa cause (`RATE_LIMIT_REFUSAL_MESSAGE` l'a fait). Un mock
 // qui part du module réel ne peut plus diverger de lui.
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  ...(jest.requireActual('@meeshy/shared/types/socketio-events') as object),
-  SERVER_EVENTS: {
-    REACTION_ADDED: 'reaction:added',
-    REACTION_REMOVED: 'reaction:removed',
-    ERROR: 'error',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-  },
-}));
+// #20989 — double de `socketio-events` RETIRÉ : il écrasait `ROOMS` par la seule
+// `conversation`, donc `ROOMS.user` valait `undefined` et la diffusion entière
+// tombait dans le `catch`. Constantes pures ⇒ pas de double (cycle 104). Et la
 
 jest.mock('../../../utils/logger-enhanced', () => {
   const sharedLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
@@ -148,6 +140,9 @@ function buildHandler(overrides: Record<string, any> = {}) {
   return { handler, prisma, reactionService, io, connectedUsers, socketToUser, deliveryQueue };
 }
 
+// diffusion étant DÉTACHÉE, les témoins l'observaient par TIMING : on vide.
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 describe('ReactionHandler', () => {
@@ -211,6 +206,7 @@ describe('ReactionHandler', () => {
       const callback = jest.fn<any>();
 
       await handler.handleReactionAdd(makeSocket(), { messageId: MESSAGE_ID, emoji: '👍' }, callback);
+      await flush();
 
       expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
       expect(io.to).toHaveBeenCalled();
@@ -371,6 +367,7 @@ describe('ReactionHandler', () => {
       const callback = jest.fn<any>();
 
       await handler.handleReactionRemove(makeSocket(), { messageId: MESSAGE_ID, emoji: '👍' }, callback);
+      await flush();
 
       expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
       expect(io.to).toHaveBeenCalled();
@@ -886,8 +883,6 @@ describe('ReactionHandler', () => {
         conversation: { findUnique: jest.fn<any>().mockResolvedValue({ id: CONV_ID, identifier: CONV_ID }) },
       } as unknown as PrismaClient;
     }
-
-    const flush = () => new Promise(resolve => setImmediate(resolve));
 
     it('enqueues a reaction-added event for offline participants only', async () => {
       const deliveryQueue = makeDeliveryQueue();
