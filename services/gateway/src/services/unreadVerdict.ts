@@ -11,8 +11,16 @@
  * AUTORITAIREMENT (`unreadBridgeField.ts`). Un accroc Mongo d'une requête
  * poussait donc « tu n'as rien de non lu, et tu n'as aucun pont » : pastille
  * éteinte, pastille d'icône d'app décrémentée côté iOS, surcharge optimiste
- * effacée côté web — et rien ne le répare, la liste web tournant en
- * `staleTime: Infinity`.
+ * effacée côté web. **Et « rien ne le répare » est une EXAGÉRATION, mesurée
+ * par l'audit de #20939** : la liste des conversations tourne au défaut
+ * `staleTime: 30_000` (`apps/web/src/lib/api/query-client.ts`), avec
+ * `refetchOnMount` / `refetchOnWindowFocus` par prédicat — un effacement se
+ * rattrape donc au prochain remontage ou retour de focus hors de la fenêtre de
+ * grâce. Ce qui reste vrai, et suffit : rien ne le répare DANS l'intervalle, et
+ * la pastille d'icône d'app iOS est écrite en cache DISQUE, donc elle survit au
+ * redémarrage. La phrase « `staleTime: Infinity` » vivait sur quatre sites et
+ * dimensionnait la gravité de toute la famille #20825 / #20873 / #20939 : elle
+ * se corrige partout plutôt que de se propager (#20981).
  *
  * **Le contrat à trois états du pont ne pouvait pas le voir.** Il distingue
  * « j'ai calculé » de « je n'ai pas calculé » sur le PONT ; l'effacement

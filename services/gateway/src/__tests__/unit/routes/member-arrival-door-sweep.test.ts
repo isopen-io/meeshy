@@ -75,6 +75,10 @@ const NOT_AN_ARRIVAL_DOOR: Record<string, string> = {
     "`conversation:participant-joined` (contrat strict, #16838) ; l'arrivée d'un " +
     "INSCRIT par lien, elle, est annoncée par `link-admission.ts`, qui appelle " +
     'bien la loi depuis le cœur partagé `performLinkJoin`',
+  'routes/conversations/link-admission-registered.ts':
+    "crée la ligne d'un INSCRIT par lien (#20933, sortie de `link-admission.ts`) ; son arrivée est " +
+    "annoncée par `link-admission.ts`, qui l'appelle depuis le cœur partagé `performLinkJoin` puis " +
+    'appelle `announceMemberArrival` sur toute entrée qui n\'est pas « déjà membre »',
   'services/InitService.ts':
     "amorçage du dépôt : il crée les conversations système et leurs membres avant qu'aucun socket n'existe",
   'services/conversations/ensureGlobalConversationMembership.ts':

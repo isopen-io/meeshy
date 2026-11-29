@@ -11,7 +11,7 @@
 import { describe, it, expect } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
-import { teamAccountIds } from '../../../../services/relations/teamPeers';
+import { TEAM_PEERS_LIMIT, teamAccountIds, teamPeerCandidates } from '../../../../services/relations/teamPeers';
 import { reconcileInactivityOfAccount, type InactivityRelayDeps } from '../../../../services/inactivityCheck/inactivityRelay';
 import { readInactivity, storeInactivity } from '../../../../services/inactivityCheck/inactivityStore';
 import { ADULT_BIRTH, messagingWorld, table, type Row } from '../../../helpers/messaging-circle-world';
@@ -109,5 +109,24 @@ describe('une lecture qui n\'avance pas s\'arrête', () => {
     const ids = await teamAccountIds(figee);
     expect(lectures).toBe(2);
     expect(ids).toHaveLength(500);
+  });
+});
+
+describe('l\'audience d\'un compte de l\'équipe garde sa borne, sur une fenêtre STABLE (#20923)', () => {
+  it('au-delà de la borne, ce sont les plus petits identifiants qui restent, quel que soit l\'ordre de la base', async () => {
+    const equipe = [...remplissage(700)].reverse();
+    const world = messagingWorld({ users: [{ id: COLLEGUE, birthDate: ADULT_BIRTH, role: 'ADMIN' }, ...equipe] });
+    const candidats = await teamPeerCandidates(world.prisma as unknown as PrismaClient, COLLEGUE);
+    const attendus = equipe.map((row) => String(row.id)).sort().slice(0, TEAM_PEERS_LIMIT);
+    expect(candidats).toEqual(attendus);
+  });
+
+  it('un compte de l\'équipe désactivé n\'entre pas, et ne prend pas la place d\'un collègue utilisable', async () => {
+    const equipe = remplissage(TEAM_PEERS_LIMIT + 1).map((row, i) => (i === 0 ? { ...row, deactivatedAt: new Date(T0) } : row));
+    const world = messagingWorld({ users: [{ id: COLLEGUE, birthDate: ADULT_BIRTH, role: 'ADMIN' }, ...equipe] });
+    const candidats = await teamPeerCandidates(world.prisma as unknown as PrismaClient, COLLEGUE);
+    expect(candidats).toHaveLength(TEAM_PEERS_LIMIT);
+    expect(candidats).not.toContain(equipe[0].id);
+    expect(candidats).toContain(equipe[TEAM_PEERS_LIMIT].id);
   });
 });
