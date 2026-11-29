@@ -160,7 +160,22 @@ export interface ConversationEntryDecision {
    * `create`, où il n'y a rien à désigner.
    */
   readonly participantId?: string;
+  /**
+   * #20933 — l'état de départ de la ligne à réintégrer, présent sur `rejoin`
+   * seul. Une porte qui rallume la ligne puis se voit démentie (retrait de la
+   * communauté, adhésion qui lève) la rend à CET état : un « supprimé pour
+   * moi » reste dans la corbeille et restaurable, un départ garde sa date. Sans
+   * lui, la fermeture écrivait `leftAt = maintenant` sur une ligne dont la
+   * réintégration avait effacé `deletedForMe` — la conversation sortait de la
+   * corbeille et `/sync` servait un tombstone neuf.
+   */
+  readonly departure?: ConversationEntryDeparture;
 }
+
+export type ConversationEntryDeparture = {
+  readonly leftAt: Date | null;
+  readonly deletedForMe: Date | null;
+};
 
 /**
  * La seule lecture que la décision demande, en structural : le double de test
@@ -170,13 +185,15 @@ export interface ConversationEntryReader {
   participant: {
     findMany(args: {
       where: { conversationId: string; userId: string };
-      select: { id: true; isActive: true; bannedAt: true; joinedAt: true };
+      select: { id: true; isActive: true; bannedAt: true; joinedAt: true; leftAt: true; deletedForMe: true };
     }): Promise<
       Array<{
         id: string;
         isActive?: boolean | null;
         bannedAt?: Date | null;
         joinedAt?: Date | null;
+        leftAt?: Date | null;
+        deletedForMe?: Date | null;
       }>
     >;
   };
@@ -231,7 +248,7 @@ export async function resolveConversationEntry(
 
   const rows = await prisma.participant.findMany({
     where: { conversationId, userId },
-    select: { id: true, isActive: true, bannedAt: true, joinedAt: true },
+    select: { id: true, isActive: true, bannedAt: true, joinedAt: true, leftAt: true, deletedForMe: true },
   });
 
   if (rows.length === 0) return { outcome: 'create' };
@@ -242,7 +259,12 @@ export async function resolveConversationEntry(
   const active = rows.find((row) => row.isActive === true);
   if (active) return { outcome: 'already-member', participantId: active.id };
 
-  return { outcome: 'rejoin', participantId: mostRecentlyJoined(rows).id };
+  const rejoined = mostRecentlyJoined(rows);
+  return {
+    outcome: 'rejoin',
+    participantId: rejoined.id,
+    departure: { leftAt: rejoined.leftAt ?? null, deletedForMe: rejoined.deletedForMe ?? null },
+  };
 }
 
 /**

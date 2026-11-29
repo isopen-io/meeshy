@@ -5,8 +5,6 @@ import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normali
 import { guestNicknameSchema } from '@meeshy/shared/types/link-join';
 import { sendLengthFloorRefusal, sendZodRefusal, servedGuestNicknameViolation } from '../../utils/identity-name-floor';
 import { logError } from '../../utils/logger';
-import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
-import { announceConversationLanguageChange } from '../../services/message-translation/conversationLanguageChanges';
 import { announceMemberArrival } from './memberArrivalFanOut';
 import type { ConversationRoomEmitter } from '../../socketio/emitToConversationParticipants';
 import { creditLinkJoin, type LinkJoinEngagement } from '../links/utils/link-join-credit';
@@ -30,22 +28,15 @@ import {
   type LinkAdmissionIdentity,
   type LinkAdmissionRefusal,
 } from '../../services/conversations/linkAdmission';
-import {
-  REJOIN_PARTICIPANT_STATE,
-  type ConversationEntryDecision,
-} from '../../services/conversations/conversationEntryAdmission';
-import { commitParticipantRejoin } from '../../services/conversations/rejoinParticipantWrite';
 import { extractUserAgent } from '../../services/GeoIPService';
-import { postJoinSystemMessage } from '../../services/conversations/joinSystemMessage';
-import { claimLinkUse, LINK_EXHAUSTED_RACE, releaseLinkUse } from './link-admission-claim';
 import { announceShareLinkArrival } from '../../services/conversations/shareLinkArrivalAnnounce';
 import { linkActivityRelayOf, type LinkActivityRelay } from '../../socketio/linkActivityEvents';
 import { joinAsGuest } from './link-admission-guest';
+import { COMMUNITY_MEMBERS_ONLY, joinAsRegistered } from './link-admission-registered';
 import {
   resolveEntryRights,
   type ParticipantRightName,
 } from '../../services/participantRights';
-import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache';
 import {
   applyCommunityAdmission,
   loadSalonCommunity,
@@ -264,147 +255,6 @@ async function findShareLinkByKey(prisma: PrismaClient, key: string): Promise<Sh
  * lien) ; les y inclure produirait une fuite qui ne se referme jamais.
  */
 
-const COMMUNITY_MEMBERS_ONLY: LinkAdmissionRefusal = {
-  granted: false,
-  status: 403,
-  code: 'COMMUNITY_MEMBERS_ONLY',
-  message: 'Cette conversation est réservée aux membres de sa communauté',
-};
-
-
-async function joinAsRegistered(
-  prisma: PrismaClient,
-  shareLink: ShareLinkWithConversation,
-  userId: string,
-  entry: ConversationEntryDecision,
-  broadcast: LinkJoinBroadcast | undefined,
-  /**
-   * #18384 — l'admission dans la ROOM, à appeler AVANT le message d'arrivée.
-   *
-   * Elle vivait chez l'appelant, donc APRÈS `postJoinSystemMessage` : l'arrivant
-   * n'était pas dans `conversation:<id>` quand son propre message d'arrivée y
-   * passait, et la file hors ligne ne le rattrapait pas — il figure déjà dans
-   * `connectedUsers` et ne porte aucun marqueur d'injoignabilité. Elle est ici
-   * parce que c'est ici que l'ordre se décide.
-   */
-  admitToRoom: (() => Promise<void>) | undefined,
-  /** #16711 — l'appartenance revérifiée après l'écriture ; `false` referme la ligne. */
-  confirmEntry: (participantId: string) => Promise<boolean>
-): Promise<LinkJoinOutcome> {
-  // « Déjà membre » ne consomme rien du lien : aucune place nouvelle n'est
-  // prise, donc aucun incrément — même règle que la porte authentifiée
-  // aujourd'hui (`sharing.ts`), qui répond sans jamais toucher `currentUses`.
-  if (entry.outcome === 'already-member' && entry.participantId) {
-    const existing = await prisma.participant.findUnique({ where: { id: entry.participantId } });
-    if (!existing) {
-      // La ligne désignée par `resolveConversationEntry` a disparu entre les
-      // deux lectures — fail-closed, pas de recréation silencieuse.
-      return { kind: 'refused', refusal: { granted: false, status: 409, code: 'LINK_EXHAUSTED', message: 'État de participation introuvable' } };
-    }
-    return {
-      kind: 'joined',
-      outcome: 'already-member',
-      shareLink,
-      participant: existing,
-      rights: resolveEntryRights(existing, undefined, shareLink.allowViewHistory),
-    };
-  }
-
-  const claimed = await claimLinkUse(prisma, shareLink.id, shareLink.maxUses);
-  if (!claimed) return { kind: 'refused', refusal: LINK_EXHAUSTED_RACE };
-
-  const joiningUserInfo = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { displayName: true, username: true, ...RECIPIENT_LANG_SELECT },
-  });
-
-  const linkMemberFields = {
-    type: 'user',
-    displayName: joiningUserInfo?.displayName || joiningUserInfo?.username || 'User',
-    role: 'member',
-    // #9711 — la langue du COMPTE, descendue de son prisme. Omise, la ligne
-    // prenait le défaut `"en"` du schéma, et un rejoin la gardait fausse.
-    language: recipientLanguage(joiningUserInfo, 'fr'),
-    permissions: {
-      canSendMessages: true,
-      canSendFiles: true,
-      canSendImages: true,
-      // Un utilisateur NOMMÉ entrant par lien est un membre à part entière —
-      // cohérent avec `NEW_MEMBER_PERMISSIONS`
-      // (`services/participantRights.ts:119`) et avec `canSendFiles`/
-      // `canSendImages` ci-dessus : l'hôte n'a jamais dit non (#6091).
-      canSendVideos: true,
-      canSendAudios: true,
-      // Refus ASSUMÉS, alignés sur `NEW_MEMBER_PERMISSIONS`.
-      canSendLocations: false,
-      canSendLinks: false,
-      canViewHistory: shareLink.allowViewHistory,
-    },
-    shareLinkId: shareLink.id,
-  };
-
-  let participant: ParticipantRow;
-  if (entry.outcome === 'rejoin' && entry.participantId) {
-    // #19688 — la garde est AUSSI dans le `where` de l'écriture : un
-    // bannissement commis entre la décision d'`admitLinkEntry` et cette ligne
-    // ne doit pas être rallumé. Le refus est celui que la loi du lien rend
-    // déjà en amont, mot pour mot — un banni n'entre par aucune porte, y
-    // compris quand il le devient dans la fenêtre.
-    const committed = await commitParticipantRejoin<ParticipantRow>({
-      prisma,
-      participantId: entry.participantId,
-      data: { ...linkMemberFields, ...REJOIN_PARTICIPANT_STATE },
-    });
-    if (committed.outcome === 'banned') {
-      return { kind: 'refused', refusal: { granted: false, status: 403, code: 'BANNED', message: 'Vous avez été banni de cette conversation' } };
-    }
-    if (committed.outcome === 'vanished') {
-      // Jumeau du refus d'« already-member » ci-dessus : la ligne désignée a
-      // disparu entre les deux lectures — fail-closed, pas de recréation.
-      return { kind: 'refused', refusal: { granted: false, status: 409, code: 'LINK_EXHAUSTED', message: 'État de participation introuvable' } };
-    }
-    participant = committed.participant;
-    invalidateParticipantLookup(entry.participantId, shareLink.conversationId);
-  } else {
-    participant = await prisma.participant.create({
-      data: {
-        conversationId: shareLink.conversationId,
-        userId,
-        ...linkMemberFields,
-        joinedAt: new Date(),
-      },
-    });
-  }
-  // #20900 — une entrée démentie ou en panne rend la place qu'elle avait prise.
-  const confirmed = await confirmEntry(participant.id).catch((error: unknown) => releaseLinkUse(prisma, shareLink.id).then(() => { throw error; }));
-  if (!confirmed) return releaseLinkUse(prisma, shareLink.id).then((): LinkJoinOutcome => ({ kind: 'refused', refusal: COMMUNITY_MEMBERS_ONLY }));
-  announceConversationLanguageChange({ kind: 'arrival', conversationId: shareLink.conversationId, language: linkMemberFields.language, readerUserId: userId });
-
-  // #18384 — la room D'ABORD. Fail-OPEN : un adaptateur en panne ne doit pas
-  // retenir une arrivée déjà PERSISTÉE ; l'arrivant retrouvera le message au
-  // premier chargement du fil.
-  if (admitToRoom) await admitToRoom();
-
-  await postJoinSystemMessage(
-    { prisma, broadcast },
-    {
-      conversationId: shareLink.conversationId,
-      participantId: participant.id,
-      displayName: linkMemberFields.displayName,
-      isAnonymous: false,
-      viaShareLink: true,
-    }
-  );
-
-  return {
-    kind: 'joined',
-    outcome: entry.outcome === 'rejoin' ? 'rejoin' : 'new',
-    shareLink,
-    participant,
-    rights: resolveEntryRights(participant, undefined, shareLink.allowViewHistory),
-  };
-}
-
 /**
  * Le CŒUR de jointure par lien, partagé par `POST /links/:key/members`
  * (porte canonique) et par l'adaptateur `POST /anonymous/join/:linkId`
@@ -509,6 +359,8 @@ export async function performLinkJoin(params: LinkJoinParams): Promise<LinkJoinO
     : await joinAsRegistered(prisma, shareLink, identity.userId, verdict.entry, broadcast, admitArrivalToRoom(params, shareLink.conversationId, identity.userId),
       (participantId) => admitAndConfirmSalonEntry(prisma, {
         community, admission: communityAdmission, userId: identity.userId, participantId, conversationId: shareLink.conversationId, now: new Date(),
+        // #20933 — une réintégration démentie rend la ligne à son état d'avant.
+        withdrawTo: verdict.entry.departure,
       }, (guard) => applyCommunityAdmission(prisma, guard.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, params.arrivalIO))));
 
   // #7797 — une ARRIVÉE (pas « déjà membre ») enregistre son pays, dérivé de

@@ -221,6 +221,8 @@ export async function admitConversationMember(
   // #20900 — une adhésion qui lève referme la ligne aussi, et le débit se rend.
   const confirmed = await givenBackOnFailure(spend, admitAndConfirmSalonEntry(prisma, {
     community, admission: communityAdmission, userId, participantId: joinedParticipantId, conversationId, now: joinedAt,
+    // #20933 — une réintégration démentie rend la ligne à son état d'avant.
+    withdrawTo: entry.departure,
   }, (guard) => applyCommunityAdmission(prisma, guard.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, ports.io))));
   if (!confirmed) return { userId, outcome: 'community-forbidden' };
   announceConversationLanguageChange({ kind: 'arrival', conversationId, language: addedMemberFields.language, readerUserId: userId });
