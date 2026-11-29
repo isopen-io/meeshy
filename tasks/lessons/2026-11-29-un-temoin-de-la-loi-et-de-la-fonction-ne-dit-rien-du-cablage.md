@@ -72,3 +72,21 @@ Et un témoin de chaîne va par **PAIRE** : le cas qui retient ET le cas qui ne
 retient pas. Sans le second, « la garde a retenu Bob » passe aussi par un
 fail-closed déclenché par un harnais incomplet — pour une raison étrangère à
 celle qu'on croit prouver.
+
+### Post-scriptum — le lot qui a produit cette mesure a été SUPPLANTÉ, la mesure tient
+
+L'implémentation décrite ici (une loi `namedReadersWithheld`, un éventail
+extrait, un cliquet de provenance) n'a pas atteint `dev` : une autre session a
+livré la même moitié de #20897 par **#20947**, et la règle du dépôt tranche sans
+négociation — ce qui est sur `dev` est gardé. Les fichiers de ce lot ont été
+retirés au rapprochement.
+
+**La mesure, elle, ne dépend pas de l'implémentation qui l'a produite** :
+« rendre UN site d'appel à l'ancienne valeur laissait 368 suites et 5 035
+témoins verts » est un fait du dépôt à cette date, et la question qu'il impose
+— *si quelqu'un rebranche un site, qu'est-ce qui rougit ?* — vaut de n'importe
+quelle garde composée, y compris de celle qui a gagné.
+
+> **Une leçon n'est pas la propriété du lot qui l'a apprise.** Supprimer son
+> code ne retire pas ce qu'il a mesuré ; c'est même la seule chose qu'un lot
+> supplanté laisse derrière lui, donc la seule qu'il faut écrire pour de bon.

@@ -1,7 +1,22 @@
 /**
- * #20897 — **un lecteur dont le LIEN D'ENTRÉE est ÉCHU n'est l'audience d'aucun
- * canal NOMMÉ** : ni la bannière d'un message neuf, ni la notification d'une
- * mention ajoutée par une édition.
+ * #20897, constat **C6** — **un lecteur dont le LIEN D'ENTRÉE est ÉCHU n'est pas
+ * l'audience de la bannière d'un message NEUF.**
+ *
+ * ─── Ce que ce fichier garde, et ce qu'il ne garde PLUS ─────────────────────
+ *
+ * La moitié MENTIONS de #20897 est livrée par **#20947** (`mentionRecipients.ts`,
+ * `withheldMentionRecipients`) : une mention demande à UNE SEULE loi si le nommé
+ * a droit au texte. Ce lot-là va plus loin que celui-ci ne l'avait vu — il y a
+ * joint l'appartenance VIVANTE et la DEMANDE EN ATTENTE, dont il a mesuré
+ * qu'elle n'était honorée que par **un transport sur quatre**. Ses témoins sont
+ * `mentionNotificationDeadLink.test.ts` et `emitMentionCreated.recipients.test.ts`.
+ *
+ * **Reste l'éventail PUSH d'un message NEUF, que #20947 ne touche pas** — et
+ * c'est le canal le plus LARGE des trois : il ne vise pas les nommés, il vise
+ * TOUT membre. Pour un inscrit entré par un lien échu, les autres canaux sont
+ * fermés (#20868, #20906, #20932, #20947) et `GET …/messages` lui refuse le
+ * message par cette exacte loi, pendant que la bannière d'écran verrouillé
+ * portait le TEXTE, plus la ligne `Notification` que le SDK iOS décode.
  *
  * #20868 et #20906 ont posé la porte du lien sur la branche de ROOM d'une
  * édition, sur les octets d'un fichier, sur les adresses signées et sur l'audience
@@ -40,7 +55,6 @@
 import { describe, it, expect, jest } from '@jest/globals';
 
 import { notifyMessageRecipients } from '../../../services/messaging/messageNotificationFanOut';
-import { reconcileEditedMentions } from '../../../services/messaging/messageMentions';
 
 const CONV = '507f1f77bcf86cd799439222';
 const MSG = '507f1f77bcf86cd799439251';
@@ -181,96 +195,5 @@ describe("l'éventail de la bannière n'adresse pas un membre au lien ÉCHU", ()
     const memberIds = createMentionNotificationsBatch.mock.calls[0][2] as string[];
     expect(memberIds).toContain(MEMBRE);
     expect(memberIds).not.toContain(LIEN_ECHU_LECTEUR);
-  });
-});
-
-describe("une édition qui ajoute une mention n'admet pas un lecteur au lien ÉCHU", () => {
-  /**
-   * Le double HONORE la clause de la lecture CIBLÉE de la loi
-   * (`userId ∈ les nommés`) : sans cela, le témoin serait vert avant comme
-   * après. C'est la leçon du harnais de #20100 — « un témoin qui ne peut pas
-   * tomber n'est pas un témoin », et sa fixture est le second endroit où on
-   * l'oublie.
-   */
-  const harness = async () => {
-    const batch = jest.fn<any>().mockResolvedValue(1);
-    const rows = [
-      { userId: SENDER, shareLinkId: null },
-      { userId: MEMBRE, shareLinkId: null },
-      { userId: LIEN_ECHU_LECTEUR, shareLinkId: LIEN_ECHU },
-    ];
-    const ligne = (row: { userId: string; shareLinkId: string | null }) => ({
-      id: row.userId,
-      userId: row.userId,
-      messageRequestAt: null,
-      bannedAt: null,
-      isActive: true,
-      historyFloorAt: null,
-      shareLinkId: row.shareLinkId,
-      joinedAt: JADIS,
-      anonymousSession: null,
-      user: { isActive: true, deletedAt: null },
-    });
-
-    const prisma = {
-      mention: { findMany: jest.fn<any>().mockResolvedValue([]), deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
-      message: {
-        update: jest.fn<any>().mockResolvedValue({}),
-        findUnique: jest.fn<any>().mockResolvedValue({
-          createdAt: MAINTENANT, messageType: 'text', isEncrypted: false,
-          isViewOnce: false, isBlurred: false, effectFlags: 0, expiresAt: null, ephemeralDuration: null,
-        }),
-      },
-      user: {
-        findMany: jest.fn<any>().mockResolvedValue([]),
-        findUnique: jest.fn<any>().mockResolvedValue({ username: 'ed', displayName: 'Ed', avatar: null }),
-      },
-      participant: {
-        findMany: jest.fn<any>(async (args: any) => {
-          // La lecture CIBLÉE de la loi des lecteurs nommés : on l'honore, sans
-          // quoi la porte jugerait des lignes qu'elle n'a pas demandées.
-          const nommes = args?.where?.userId?.in as string[] | undefined;
-          const retenus = nommes === undefined ? rows : rows.filter((row) => nommes.includes(row.userId));
-          return retenus.map(ligne);
-        }),
-        findUnique: jest.fn<any>().mockResolvedValue({ userId: SENDER, isActive: true, bannedAt: null, conversationId: CONV }),
-        findFirst: jest.fn<any>().mockResolvedValue({ id: SENDER_PART, userId: SENDER }),
-      },
-      conversation: {
-        findUnique: jest.fn<any>().mockResolvedValue({ participants: rows.map(ligne) }),
-      },
-      conversationShareLink: { findMany: jest.fn<any>().mockResolvedValue([lienEchu]) },
-      userBlock: { findMany: jest.fn<any>().mockResolvedValue([]) },
-    };
-
-    await reconcileEditedMentions({
-      prisma: prisma as never,
-      mentionService: {
-        extractMentions: () => [LIEN_ECHU_LECTEUR, MEMBRE],
-        extractMentionsWithParticipants: () => ['lienechu', 'membre'],
-        resolveUsernames: async () => new Map([
-          ['lienechu', { id: LIEN_ECHU_LECTEUR, username: 'lienechu' }],
-          ['membre', { id: MEMBRE, username: 'membre' }],
-        ]),
-        validateMentionPermissions: async () => ({ validUserIds: [LIEN_ECHU_LECTEUR, MEMBRE] }),
-        createMentions: jest.fn<any>().mockResolvedValue(undefined),
-      } as never,
-      notificationService: { createMentionNotificationsBatch: batch } as never,
-      message: { id: MSG, conversationId: CONV, senderId: SENDER_PART, expiresAt: null } as never,
-      content: 'coucou @lienechu @membre',
-      editorUserId: SENDER,
-      onError: () => undefined,
-    } as never);
-
-    return batch;
-  };
-
-  it("ne l'admet pas parmi les mentionnés notifiés, et sert le membre légitime", async () => {
-    const batch = await harness();
-
-    expect(batch).toHaveBeenCalled();
-    const notifies = batch.mock.calls[0][0] as string[];
-    expect(notifies).toContain(MEMBRE);
-    expect(notifies).not.toContain(LIEN_ECHU_LECTEUR);
   });
 });

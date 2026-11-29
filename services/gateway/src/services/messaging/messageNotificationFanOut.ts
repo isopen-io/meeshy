@@ -30,7 +30,7 @@ import { NOTIFICATION_FANOUT_CONCURRENCY } from '../notifications/notificationFa
 import { pendingRequestUserIds } from './pendingMessageRequests';
 import { departedAccountUserIds } from './departedAccounts';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
-import { LINKED_READER_SELECT, withoutExpiredShareLinks } from '../attachments/fileReaderAdmission';
+import { LINKED_READER_SELECT, withoutDeadShareLinks } from '../attachments/fileReaderAdmission';
 
 
 export type { NotificationActorProfile };
@@ -527,7 +527,7 @@ export async function notifyMessageRecipients(params: {
     // `silenced` reste calculé sur la liste ENTIÈRE : c'est une liste de REFUS,
     // donc la plus LARGE est la juste (§ « Une audience de diffusion lit la
     // participation VIVANTE », table des trois questions).
-    const admittedParticipants = await withoutExpiredShareLinks(prisma, conversation.participants, new Date());
+    const admittedParticipants = await withoutDeadShareLinks(prisma, conversation.participants, new Date());
     const memberIds = admittedParticipants
       .map(p => p.userId)
       .filter((id): id is string => id !== null && !silenced.has(id));
