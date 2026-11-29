@@ -51,6 +51,11 @@ import type { PrismaClient } from "@meeshy/shared/prisma/client";
 import { logger } from "../utils/logger";
 import { exclusiveFloorMsFor, type PersonalHistoryHiding } from "./personalHistoryFilter";
 import { isCaptureNoticeCandidate, uncountedCaptureNotices } from "./messaging/captureNoticeVisibility";
+import {
+  unreadCountsMeasured,
+  unreadCountsUnproven,
+  type MeasuredUnreadCounts,
+} from "./unreadVerdict";
 
 /**
  * Le plancher de comptage résolu d'un participant, prêt pour
@@ -110,15 +115,20 @@ export function unreadFloorFor(
  * est O(n) sans coût de pile par argument, valable pour toute taille de
  * groupe.
  *
- * Renvoie `Map<floor.id, compte>` — une carte à zéro (mêmes clés) sur tout
- * échec base : un badge à 0 est faux, un écran qui explose est pire.
+ * Renvoie `{ counts, complete }` (#20825). Le repli d'AFFICHAGE est inchangé —
+ * une carte à zéro, mêmes clés, sur tout échec base : un badge à 0 est faux,
+ * un écran qui explose est pire. Ce qui change est qu'il ne se fait plus passer
+ * pour une mesure : `complete: false` DIT que rien n'a été prouvé, et les
+ * émetteurs de `conversation:unread-updated` — que les deux clients recopient
+ * autoritairement — s'en servent pour se TAIRE au lieu de pousser « tu n'as
+ * rien de non lu, et tu n'as aucun pont ».
  */
-export async function computeUnreadCounts(
+export async function measureUnreadCounts(
   prisma: PrismaClient,
   conversationId: string,
   floors: ReadonlyArray<UnreadFloor>
-): Promise<Map<string, number>> {
-  if (floors.length === 0) return new Map();
+): Promise<MeasuredUnreadCounts> {
+  if (floors.length === 0) return unreadCountsMeasured(new Map());
 
   try {
     const hasUnboundedFloor = floors.some((f) => f.floorMs === null);
@@ -209,15 +219,35 @@ export async function computeUnreadCounts(
     // PROPRES de f après son plancher). `allTimestamps` et chaque paquet sont
     // triés ascendant ci-dessus, la même recherche binaire est donc valide
     // sur l'un comme sur l'autre.
-    return new Map(
-      floorsToCount.map((f) => {
-        if (f.hiddenMessageIds !== null) return [f.id, countExcludingHidden(f, f.hiddenMessageIds)];
-        const own = bySender.get(f.id) ?? [];
-        return [f.id, countAbove(allTimestamps, f.floorMs) - countAbove(own, f.floorMs)];
-      })
+    return unreadCountsMeasured(
+      new Map(
+        floorsToCount.map((f) => {
+          if (f.hiddenMessageIds !== null) return [f.id, countExcludingHidden(f, f.hiddenMessageIds)];
+          const own = bySender.get(f.id) ?? [];
+          return [f.id, countAbove(allTimestamps, f.floorMs) - countAbove(own, f.floorMs)];
+        })
+      )
     );
   } catch (error) {
     logger.error("[unreadCountsCore] Error computing unread counts", error);
-    return new Map(floors.map((f) => [f.id, 0]));
+    return unreadCountsUnproven(new Map(floors.map((f) => [f.id, 0])));
   }
+}
+
+/**
+ * La PROJECTION d'affichage de `measureUnreadCounts` — la carte seule, verdict
+ * jeté.
+ *
+ * Ce n'est pas une jumelle : une ligne, dérivée mécaniquement de la loi, au
+ * site unique. Elle existe pour les lecteurs qui n'ont rien à DIRE d'une
+ * ignorance — une réponse REST qui rend un nombre, un témoin de parité — et
+ * **jamais pour un émetteur de `conversation:unread-updated`** : celui-là
+ * recopie un champ autoritatif, donc il doit voir `complete`.
+ */
+export async function computeUnreadCounts(
+  prisma: PrismaClient,
+  conversationId: string,
+  floors: ReadonlyArray<UnreadFloor>
+): Promise<Map<string, number>> {
+  return new Map((await measureUnreadCounts(prisma, conversationId, floors)).counts);
 }

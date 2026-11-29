@@ -2,7 +2,8 @@ import type { GameStatsTextKey } from './analytics-game-fr';
 
 const f = {
   'admin.analytics.game.retention.title': 'Return of new sign-ups',
-  'admin.analytics.game.retention.hint': 'Share of the accounts of a sign-up week still active 1, 7 and 30 days after signing up. “—”: no account of that week has had time to reach that day yet.',
+  'admin.analytics.game.retention.hint': 'Share of the accounts of a sign-up week still active 1, 7 and 30 days after signing up. “—”: no account of that week has had time to reach that day yet. “fewer than {min}”: too few accounts for a rate not to give someone away, so the cell is withheld. Accounts that objected to analytics or were deleted are not counted.',
+  'admin.analytics.game.retention.suppressed': 'fewer than {min}',
   'admin.analytics.game.retention.column.week': 'Week of',
   'admin.analytics.game.retention.column.accounts': 'Sign-ups',
   'admin.analytics.game.retention.column.day1': 'After 1 day',

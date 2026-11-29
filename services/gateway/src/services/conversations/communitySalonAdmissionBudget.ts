@@ -57,19 +57,58 @@ export async function spendCommunitySalonAdmissionUndoable(
 }
 
 /**
- * Le prix de `invited` personnes qu'un même geste fait entrer sans leur accord :
- * l'acteur paie leur nombre, puis chacune débite son seau ; refusé par une
- * cible, le geste ne coûte à l'acteur qu'une unité. Partagé par la création
- * d'un salon, son rattachement (#20464) et la bascule en privée (#20694).
+ * Le verdict d'un geste groupé qui SÉPARE ses cibles saturées au lieu de s'y
+ * arrêter (#20705), et dont le débit accepté se REND si l'écriture n'a pas
+ * lieu — sans quoi un 500 rejoué remplirait la paire (créateur, occupant) et
+ * l'essai suivant ferait SORTIR des personnes qui devaient entrer.
  */
-export async function spendCommunityEntrants(
+export type SparingCommunityAdditionVerdict = CommunityAdditionVerdict & {
+  readonly saturated: readonly string[];
+  rendre(): Promise<void>;
+};
+
+/**
+ * Le prix des entrants pour la BASCULE en privée (#20705) : une cible dont
+ * le seau du jour est plein n'arrête plus le geste — elle n'entre pas, et le
+ * créateur ne la paie pas. Sans quoi quatre comptes tiers (3 par paire)
+ * saturaient le seau d'UN occupant et bloquaient 24 h la bascule de toute la
+ * communauté, sans que le créateur puisse savoir qui est en cause (le dire lui
+ * apprendrait que d'autres ajoutent cette personne). Le seau de l'ACTEUR, lui,
+ * refuse encore tout : c'est le sien. Un geste dont toutes les cibles sont
+ * saturées coûte une unité, comme tout geste qui n'ajoute personne.
+ */
+export async function spendCommunityEntrantsSparingSaturated(
   fastify: FastifyInstance,
   actorId: string,
   invited: readonly string[]
-): Promise<CommunityAdditionVerdict> {
-  return (await spendCommunityEntrantsUndoable(fastify, actorId, invited)).verdict;
+): Promise<SparingCommunityAdditionVerdict> {
+  if (invited.length === 0) return { ...ALLOWED, saturated: [], rendre: NOTHING_TO_GIVE_BACK };
+  const byActor = await spendCommunityAdditionByActorUndoable(fastify, actorId, invited.length);
+  if (!byActor.verdict.allowed) return { ...byActor.verdict, saturated: [], rendre: NOTHING_TO_GIVE_BACK };
+  const debits = await Promise.all(
+    invited.map((targetId) => spendCommunityAdditionOfTargetsUndoable(fastify, [targetId], actorId))
+  );
+  const saturated = invited.filter((_, index) => !debits[index].verdict.allowed);
+  const accepted = invited.length - saturated.length;
+  const unpaid = accepted === 0 ? saturated.length - 1 : saturated.length;
+  if (unpaid > 0) await byActor.rendre(unpaid);
+  return {
+    ...ALLOWED,
+    saturated,
+    rendre: once(async () => {
+      if (accepted === 0) return;
+      await Promise.all([...debits.map((debit) => debit.rendre()), byActor.rendre(accepted)]);
+    }),
+  };
 }
 
+/**
+ * Le prix de `invited` personnes qu'un même geste fait entrer sans leur accord :
+ * l'acteur paie leur nombre, puis chacune débite son seau ; refusé par une
+ * cible, le geste ne coûte à l'acteur qu'une unité. Partagé par la création
+ * d'un salon et son rattachement (#20464) ; la bascule en privée a sa variante
+ * (`spendCommunityEntrantsSparingSaturated`, #20705).
+ */
 async function spendCommunityEntrantsUndoable(
   fastify: FastifyInstance,
   actorId: string,

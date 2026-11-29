@@ -2442,3 +2442,46 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - #20841 fusionnée pendant ce réveil (c24bbf912) ; `dev` c24bbf912 fusionnée dans la branche, gates rejoués sur
   l'arbre fusionné.
 - Prochain lot : #20840, puis #20852, #20834.
+- 20 h 58 : `ci.yml` vert sur le dernier commit (la tranche 2 de Playwright a rougi une fois sur
+  `check-story-self-rail`, étranger au lot, verte au second passage) ; `dev` fusionnée de nouveau ; PR #20853
+  FUSIONNÉE dans `dev` (9d484c71c), #20833 fermée.
+
+## 2026-11-28 — réveil de 21 h 13 UTC : la sortie d'un compte de l'équipe solde ce que ses collègues lui servaient (#20840)
+
+- Reprise : #20853 fusionnée au réveil précédent ; aucune PR de la routine ouverte ; aucune branche vivante sur les
+  cinq relais.
+- Lot : #20840, passerelle. Volet LECTEUR : `formerEmittersOf` (`battery/batteryAccess.ts`, Proches et Sangs ∪ tout
+  compte de rôle d'équipe) sert les cinq `reconcile*OfAccount` ; l'injoignabilité, l'inactivité et l'appel partaient
+  de `batteryCandidatesOf`, qui ne rend plus aucun collègue à un compte parti ou rétrogradé. Batterie et chute
+  faisaient l'union à la main : elles appellent la même fonction. Volet ÉMETTEUR : l'appel, l'inactivité et la chute
+  retirent les lecteurs hors audience SOUS le verrou de l'émetteur (le rapport et le pas du balayage jugent leur
+  audience sous ce même verrou) ; l'injoignabilité garde son volet hors verrou, rattrapé au tick.
+- Gates : `accountExitTeamReader.test.ts` 5/5, tous rouges sans le correctif (dont l'appel jugé avant la sortie et
+  rangé après, qui partait chez le Sang) ; relais, relations, sortie de compte, Bring : 74 suites, 929/929 ; `tsc`
+  passerelle 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : une `ReachabilityBusyError` sur un émetteur interrompait
+  tout le volet lecteur (désormais `settleEach`, une lecture sans verrou d'abord, notifications retirées avant la
+  boucle) ; le volet émetteur de l'injoignabilité ne se rattrapait PAS au tick en cas de suppression (il calcule
+  désormais son départ sous verrou). Suivi ouvert : #20866 (fenêtre de 500 comptes de `teamAccountIds`).
+- PR #20865 : `ci.yml` 46191594591 vert sur 50cc7b766 (23/23) ; `dev` 32a61c765 fusionnée ensuite (aucun fichier
+  commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev`.
+- Prochain lot : #20852 (écoute et batterie jugées hors verrou), puis #20834, #20866.
+
+## 2026-11-28 — réveil de 23 h 13 UTC : l'écoute et la batterie jugent l'état du compte sous le verrou (#20852)
+
+- Reprise : #20865 (#20840) fusionnée au réveil précédent (964bfe60b) ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `nowPlayingRelay.ts` ni `batteryRelay.ts`.
+- Lot : #20852, passerelle. L'écoute (sans verrou) relit l'état du compte APRÈS avoir rangé : une sortie écrite
+  entre-temps efface ce qui vient d'être rangé, et rien ne part ; une sortie postérieure efface elle-même. La batterie
+  juge `collectionClosed` dans `advanceLocked`, sous le verrou que prend l'oubli de la sortie, pour les trois entrées
+  (relevé, signe de vie, balayage) : fermée, rien n'avance, l'émetteur sort de la surveillance, et l'épisode encore
+  rangé s'efface (effacement et retrait chez qui le voyait).
+- Audit adversarial : non bloquant. Corrigé dans le lot : refuser un pas sans effacer laissait une désactivation
+  (`forget: false`) resservir, à une réactivation dans les 24 h, un « critique » mesuré avant la sortie
+  (`closeCollectedEpisode`, témoin de réactivation). Suivi ouvert : #20879 (émissions d'écoute et de batterie parties
+  hors verrou après la sortie, antérieur au lot).
+- Gates : `accountExitCollectionLock.test.ts` 7/7 (4 rouges avant le correctif, 3 rouges sous la mutation qui retire
+  l'effacement) ; relais et relations 100 suites, 1 089/1 089 ; `tsc` passerelle 0. Balayage large (1 298 suites) :
+  5 suites rouges, toutes de conversion d'image (`heif-convert`, `avifenc`, `jpegtran` absents du conteneur).
+- Prochain lot : #20834 (l'écoute sait à qui elle a été servie), puis #20879, #20866.
+- PR #20881 : `ci.yml` 46201711421 vert sur 7601bf849 (26/26) ; `dev` 5e041095b fusionnée ensuite (aucun fichier commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev`.

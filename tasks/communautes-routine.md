@@ -32,6 +32,8 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-11-21 | L'intendant d'une communauté met son lien d'entrée en pause, et le lien en pause ne fait plus entrer (passerelle) | voir réveil du 2026-11-21 17:38 | #19661 (première moitié) | voir réveil du 2026-11-21 17:38 |
 | 2026-11-21 | L'intendant d'une communauté met son lien d'entrée en pause depuis la fiche du lien (web) ; « mes communautés » sert l'état (passerelle) | voir réveil du 2026-11-21 23:38 | #20255 (moitié web) | voir réveil du 2026-11-21 23:38 |
 | 2026-11-28 | Une invitation dans un appel refusée par le budget dit « réessayez dans un instant » (iOS, Android) | voir réveil du 2026-11-28 11:37 | #20802 | voir réveil du 2026-11-28 11:37 |
+| 2026-11-28 | Une personne au quota d'ajouts plein ne bloque plus la bascule d'une communauté en privée (passerelle) | voir réveil du 2026-11-28 19:37 | #20705 | voir réveil du 2026-11-28 19:37 |
+| 2026-11-28 | Désactiver une communauté publique referme ses salons : ses occupants y entrent en silence, les autres sortent (passerelle) | voir réveil du 2026-11-28 21:37 | #16739 | voir réveil du 2026-11-28 21:37 |
 
 ## 2026-11-07 — lot 1
 
@@ -1077,3 +1079,29 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Témoins : `CallControlsControllerTests` (+2, 2 mis à jour), `CallInviteBoardTest` (+2), `CallInviteControllerTest` (+1). iOS et Android ne compilent pas en conteneur (`jvm-check` : `build-artifacts.signal.org` refusé par le proxy) : preuve par la CI.
 - Gardes locales : `check_house_rules`, `check_cohesion_budget`, `check_test_registration`, accent, budget de fichiers Android, tests du générateur i18n verts.
 - Revue adversariale : non lancée — lot client seul, aucune route, garde ni contrat serveur touché.
+
+## 2026-11-28 — réveil 19:37 UTC
+
+- Début du run : #20839 (#20821) fusionnée dans `dev` (`cc9b2ce1b`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `communitySalonAdoption.ts`, `communitySalonAdmissionBudget.ts` ni `routes/communities/settings.ts`.
+- Constat en passant : #19799 (« compte vivant » sans aucun compte) est corrigée sur `dev` (`USABLE_ACCOUNT_WHERE`, `services/relations/usableAccount.ts`) mais reste ouverte — pas le lot de cette routine, non touchée.
+- Lot : #20705 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `spendCommunityEntrantsSparingSaturated` (`services/conversations/communitySalonAdmissionBudget.ts`) : la bascule du créateur débite l'acteur puis chaque cible SÉPARÉMENT ; une cible au seau plein est rendue dans `saturated` au lieu de refuser le geste, et le créateur ne la paie pas (un geste dont toutes les cibles sont saturées coûte une unité). Le seau de l'acteur refuse encore tout.
+- `admitSalonOccupantsUnderBudget` : une cible saturée n'entre pas, n'est pas annoncée (`community_added`), et rejoint les `outsiders` qui sortent des salons après la bascule — sur les DEUX passes. `spendCommunityEntrants`, sans plus d’appelant, retiré.
+- Décision prise sur la piste de l'issue : sortir des salons plutôt que bloquer 24 h la communauté entière. Coût assumé : un harceleur qui sature le seau de X (dix ajouts, donc dix bannières chez X) au moment où le créateur bascule fait sortir X des salons — X peut être réinvité le lendemain.
+- Le rattachement reste en tout-ou-rien, comme pour un compte non ajoutable : suivi #20854 (décision sur les deux cas ensemble).
+- Témoins : `private-switch-addition-budget-20694.test.ts` (+4, rouges prouvés : 4 échecs), `community-salon-adoption.test.ts` (+1, rouge prouvé).
+- Revue adversariale : un BLOQUANT corrigé dans le lot — un débit de cible accepté n'était jamais rendu quand l'écriture levait (préexistant, mais aggravé : trois 500 rejoués remplissaient la paire créateur/occupant, et le quatrième essai faisait SORTIR des salons ceux qui devaient entrer). Le verdict porte désormais `rendre()`, appelé si `applyCommunityAdmission` lève (témoin, rouge prouvé). Corrigé aussi : un occupant saturé à la première passe puis admis à la seconde n'est plus sorti (témoin, rouge prouvé) ; « toutes saturées coûte exactement une unité » a son témoin (tombe sous `unpaid = saturated.length` et sous un rendu ×5).
+- Restent ouverts, signalés par l'audit : l'expulsion d'un occupant saturé est un griefing DÉPLACÉ (de la communauté vers une personne) et laisse un oracle faible au créateur (« X a quitté » d'un compte actif) ; la seconde passe repaie les saturés (une unité). Écrits dans le commentaire de #20705 pour décision du porteur.
+
+## 2026-11-28 — réveil 21:37 UTC
+
+- Début du run : #20858 (#20705) fusionnée dans `dev` (`0c2fc6dff`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `communitySalonAdoption.ts` ni `routes/admin/communities-oversight.ts`.
+- Lot : #16739, première moitié (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `isBecomingGuarded` (`services/conversations/communitySalonAdoption.ts`) : une communauté publique VIVANTE qui devient privée OU désactivée referme ses salons (`communityGuardsItsSalons`) ; déjà gardée, ou rouverte, rien. `PATCH /admin/communities/:id` l'emploie à la place de `isBecomingPrivate` (que garde la bascule du créateur, qui ne désactive pas).
+- Décision prise sur la lecture fail-closed de l'issue : la désactivation applique la loi de #16723 (les occupants inscrits entrent sous l'autorité du créateur avant l'écriture, les anciens membres et les comptes non ajoutables sortent après) plutôt que de cesser de garder les salons d'une désactivée — ce qui rouvrirait par lien ceux d'une privée éteinte. L'entrée est SILENCIEUSE (`quiet`) : ni `community_added` ni `community:member-joined` pour une communauté qui s'éteint. Une admission en panne n'écrit pas la désactivation (500, rejouable). Sans budget d'ajouts, comme la bascule de l'équipe (#20694).
+- Seconde moitié détachée : #20872 (invités sans compte des salons, décision produit, recommandation B).
+- Témoins : `community-salon-adoption.test.ts` (+7), `communities-private-switch-routes.test.ts` (+7, « désactiver seulement : ni entrée ni sortie » remplacé), `admin-communities.test.ts` (la réponse du MODERATOR ne relit les salons que par leurs identifiants). Rouges prouvés : 12 échecs avant le code ; sous mutation, 2 (silence du service) et 1 (silence de la route).
+- Gates locales : jest `src/__tests__/unit/routes`, `src/__tests__/unit/services`, `src/__tests__/security`, `src/routes`, `src/services` verts hors les suites HEIF/AVIF/EXIF (binaires `heif-convert` / `avifenc` absents du conteneur, connu) ; `tsc --noEmit` 0.
+- Revue adversariale avant la PR : deux BLOQUANTS corrigés dans le lot — (1) un MODERATOR, qui peut désactiver (spec 2026-10-04 § 4), déclenchait l'adoption hors budget que #20694 réserve au rang d'administration : il désactive désormais sans faire entrer ni sortir personne (témoin, rouge prouvé) ; (2) régression : « rendre privée une désactivée » et « réactiver et rendre privée » n'appliquaient plus la loi (une désactivée était tenue pour déjà gardée, alors que ses portes ne font sortir personne) — `isBecomingGuarded` les couvre (témoins). Corrigé aussi : l'audience de `community:deleted` se lit AVANT l'adoption (un ajouté silencieux n'apprend pas la fin d'une communauté qu'il ignorait ; témoin, rouge prouvé).
+- Ouvert pour décision : #20874 (une adhésion silencieuse survit à la réactivation sans être annoncée ; fenêtre de panne entre l'admission et l'écriture ; désactivation par un MODERATOR). E6 (deux désactivations concurrentes) rejoint #16696.
+- Prochain lot recommandé : #20874 si le porteur tranche, sinon #16696 (une ligne par paire) ou #16711.

@@ -38,10 +38,8 @@ import {
   type BatteryStepInput,
 } from '@meeshy/shared/utils/battery-episode';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { comptesAuMoins } from '../friendship';
-import { teamAccountIds } from '../relations/teamPeers';
 import { ACCOUNT_STATE_SELECT, isUsableAccount } from '../relations/usableAccount';
-import { BATTERY_AUDIENCE_LIMIT, batteryAccessAmong, batteryCandidatesOf, isServed, type BatteryDb, type BatteryReaderAccess } from './batteryAccess';
+import { batteryAccessAmong, batteryCandidatesOf, formerEmittersOf, isServed, type BatteryDb, type BatteryReaderAccess } from './batteryAccess';
 import {
   clearBatteryRecord,
   forgetCriticalReaders,
@@ -248,8 +246,34 @@ async function fanOut(deps: BatteryRelayDeps, step: Step): Promise<void> {
   await rememberCriticalReaders(deps.cache, step.emitterId, verdicts.filter(([, pushed]) => pushed).map(([id]) => id));
 }
 
-/** Le pas lui-même, SOUS le verrou de l'émetteur : lecture, calcul, audience, écriture. */
-async function advanceLocked(deps: BatteryRelayDeps, emitterId: string, input: BatteryStepInput, deviceLabel?: string): Promise<Step> {
+/**
+ * Une collecte fermée n'a rien à garder (#20852) : l'épisode encore rangé (une désactivation qui
+ * ne l'oublie pas, un oubli de coupure globale qui a échoué) s'efface, pour qu'une réactivation
+ * ou une reprise ne resserve pas un état mesuré avant ; qui le voyait encore reçoit l'effacement
+ * et perd la notification. Sous le verrou de l'émetteur.
+ */
+async function closeCollectedEpisode(deps: BatteryRelayDeps, emitterId: string): Promise<void> {
+  const stored = await readBatteryRecord(deps.cache, emitterId);
+  await watchBatteryEmitter(deps.cache, emitterId, false);
+  if (!stored) return;
+  await clearBatteryRecord(deps.cache, emitterId);
+  await forgetCriticalReaders(deps.cache, emitterId);
+  stored.servedTo.forEach((readerId) => emitCleared(deps, readerId, emitterId));
+  await retract(deps, stored.servedTo.map((readerId) => ({ emitterId, readerId })));
+}
+
+/**
+ * Le pas lui-même, SOUS le verrou de l'émetteur : jugement de la collecte, lecture, calcul,
+ * audience, écriture. Une collecte fermée (#20833) ne fait avancer AUCUNE entrée — relevé, signe
+ * de vie ni balayage (#20852) : l'épisode rangé s'efface ({@link closeCollectedEpisode}) et le
+ * balayage cesse de surveiller l'émetteur. Jugée sous le verrou, elle ne se
+ * fait plus doubler par l'oubli de la sortie, qui prend le même verrou. Rend `null` alors.
+ */
+async function advanceLocked(deps: BatteryRelayDeps, emitterId: string, input: BatteryStepInput, deviceLabel?: string): Promise<Step | null> {
+  if (await collectionClosed(deps, emitterId)) {
+    await closeCollectedEpisode(deps, emitterId);
+    return null;
+  }
   const config = configOf(deps);
   const stored = await readBatteryRecord(deps.cache, emitterId);
   const previous = stored?.episode ?? null;
@@ -281,9 +305,9 @@ async function advanceLocked(deps: BatteryRelayDeps, emitterId: string, input: B
  * balayage qui se croisent ne s'écrasent jamais), puis sert les lecteurs. LÈVE si l'état ne se
  * range pas ou si le verrou reste pris.
  */
-async function advance(deps: BatteryRelayDeps, emitterId: string, input: BatteryStepInput, deviceLabel?: string): Promise<Step> {
+async function advance(deps: BatteryRelayDeps, emitterId: string, input: BatteryStepInput, deviceLabel?: string): Promise<Step | null> {
   const step = await withBatteryLock(deps.cache, emitterId, () => advanceLocked(deps, emitterId, input, deviceLabel));
-  await fanOut(deps, step);
+  if (step) await fanOut(deps, step);
   return step;
 }
 
@@ -306,14 +330,13 @@ export async function reportBattery(
   const parsed = batteryReportSchema.safeParse(params.payload);
   if (!parsed.success) return failed(BATTERY_ERROR_CODES.INVALID, 'Relevé illisible');
   if (!(await deps.isTrackedDevice({ userId: params.emitterId, sessionId: params.sessionId }))) return { success: true, data: { tracked: false } };
-  if (await collectionClosed(deps, params.emitterId)) return { success: true, data: { tracked: false } };
   const { deviceLabel, ...reading } = parsed.data;
   try {
-    await advance(deps, params.emitterId, { kind: 'reading', ...reading, measuredAt: receivedAt(reading.measuredAt, deps.now()) }, deviceLabel);
+    const step = await advance(deps, params.emitterId, { kind: 'reading', ...reading, measuredAt: receivedAt(reading.measuredAt, deps.now()) }, deviceLabel);
+    return { success: true, data: { tracked: step !== null } };
   } catch {
     return failed(BATTERY_ERROR_CODES.UNAVAILABLE, 'Batterie momentanément indisponible');
   }
-  return { success: true, data: { tracked: true } };
 }
 
 /** Une connexion est un signe de vie : l'extinction ne se présume plus depuis le dernier relevé. */
@@ -341,7 +364,7 @@ export async function sweepBatteryOff(deps: BatteryRelayDeps): Promise<number> {
         await advance(deps, emitterId, { kind: 'alive', at: now });
         return 0;
       }
-      return (await advance(deps, emitterId, { kind: 'tick', now })).announcements.length;
+      return (await advance(deps, emitterId, { kind: 'tick', now }))?.announcements.length ?? 0;
     }),
   );
   return announced.filter((count) => count > 0).length;
@@ -487,11 +510,7 @@ export async function reconcileBatteryOfAccount(deps: BatteryRelayDeps, userId: 
   // retrait (une suppression en base, qui ne trahit rien) porte sur tout candidat qui ne voit plus.
   const candidates = await batteryCandidatesOf(deps.prisma, userId);
   await retract(deps, [...new Set([...departed, ...candidates.filter((id) => !audience.has(id))])].map((readerId) => ({ emitterId: userId, readerId })));
-  const [linked, team] = await Promise.all([
-    comptesAuMoins(deps.prisma, userId, 'CLOSE', { limit: BATTERY_AUDIENCE_LIMIT }),
-    teamAccountIds(deps.prisma),
-  ]);
-  const emitters = [...new Set([...linked.map((link) => link.id), ...team])].filter((id) => id !== userId);
+  const emitters = await formerEmittersOf(deps.prisma, userId);
   if (emitters.length === 0) return;
   const access = await accessAmong(deps, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: new Date(deps.now()) });
   const lost = emitters.filter((emitterId) => !isServed(access.get(emitterId)));

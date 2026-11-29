@@ -109,21 +109,26 @@ export async function computeConversationUnreadState(
   // enrichie) qu'un producteur de notification n'a aucune raison de charger
   // avant d'en avoir besoin.
   const { MessageReadStatusService } = await import('../MessageReadStatusService.js');
-  const unreadByConversation = await new MessageReadStatusService(prisma).getUnreadCountsForUser(
+  const measured = await new MessageReadStatusService(prisma).measureUnreadCountsForUser(
     userId,
     conversationIds
   );
 
-  // `getUnreadCountsForUser` AVALE ses erreurs et rend une Map VIDE — un
-  // succès légitime rend toujours une entrée par conversation demandée (la
-  // carte est pré-remplie à 0 avant toute requête). Une carte incomplète est
-  // donc une PANNE, et une panne ne doit pas se lire « plus rien de non lu » :
-  // on lève, l'appelant omet le badge, l'icône du destinataire garde la
-  // valeur que le client tient déjà.
-  if (unreadByConversation.size < conversationIds.length) {
+  // Ce site DÉFENDAIT déjà la bonne propriété — « une panne ne doit pas se lire
+  // *plus rien de non lu* » — mais par un SUBSTITUT : la TAILLE de la carte. Le
+  // substitut est juste dans un sens (une carte vide est bien une panne) et
+  // FAUX dans l'autre, et c'est le défaut de #20825 : le `catch` du calcul
+  // d'UNE conversation rend des zéros AUX BONNES CLÉS, donc une carte de taille
+  // parfaite qui ne prouve rien. L'icône du destinataire tombait alors à sa
+  // valeur « plus rien », poussée par le serveur, sur un accroc base.
+  //
+  // Le verdict remplace le substitut. On lève : l'appelant omet le badge, et le
+  // client garde la valeur qu'il tient déjà.
+  if (!measured.complete || measured.counts.size < conversationIds.length) {
     throw new Error('conversation unread counts unavailable');
   }
 
+  const unreadByConversation = new Map(measured.counts);
   return { badge: [...unreadByConversation.values()].filter((unread) => unread > 0).length, byConversation: unreadByConversation };
 }
 

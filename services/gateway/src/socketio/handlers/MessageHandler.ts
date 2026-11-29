@@ -45,6 +45,7 @@ import { StatusService } from '../../services/StatusService';
 import { NotificationService } from '../../services/notifications/NotificationService';
 import { MessageTranslationService } from '../../services/message-translation/MessageTranslationService';
 import { attachmentForwardPreviewSelect, attachmentSocketSelect, MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
+import { editedAudienceRooms } from '../editedAudienceRooms';
 import { serializeAttachmentForSocket, serializeMessageAttachmentsForSocket } from '../serializeAttachmentForSocket';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
 import { emitConversationPreviewUpdate } from '../emitConversationPreviewUpdate';
@@ -972,9 +973,23 @@ export class MessageHandler {
         (error) => handlerLogger.error('reader-signed plan failed (socket edit) — no live per-reader delivery', { conversationId: message.conversationId, messageId: validated.messageId, error }),
       );
       if (editReaders.kind !== 'unknown') {
+        // L'audience VIVANTE, pas la seule room de conversation (#20824) — la
+        // règle, sa raison et sa paresse vivent dans `editedAudienceRooms`, que
+        // les TROIS transports d'édition partagent. Lue DANS la garde
+        // `unknown` : sur ce chemin rien n'est émis, et la lecture
+        // journaliserait une erreur pour une émission qui n'aurait pas lieu.
+        const audienceRooms = await editedAudienceRooms({
+          prisma: this.prisma,
+          conversationId: message.conversationId,
+          perReaderPlan: editPlan,
+          onError: (error) => handlerLogger.error('live audience failed (socket edit) — room only', {
+            conversationId: message.conversationId, messageId: validated.messageId, error,
+          }),
+        });
         safeBroadcast('message:edited', () => emitEditedToReaders({
           io: this.io,
           conversationId: message.conversationId,
+          audienceRooms,
           payload: editedPayload,
           plan: editPlan,
           sealed: NO_SEALED_EDIT,

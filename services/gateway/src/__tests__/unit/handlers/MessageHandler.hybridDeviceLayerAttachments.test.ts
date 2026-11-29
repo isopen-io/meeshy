@@ -174,7 +174,7 @@ function makeHandler(verdict: Verdict) {
     readStatusService: {
       markMessagesAsReceived: jest.fn(async () => undefined),
       getLatestMessageSummary: jest.fn(async () => ({ totalMembers: 2, deliveredCount: 1, readCount: 0 })),
-      getUnreadCountsForParticipants: jest.fn(async () => new Map()),
+      measureUnreadCountsForParticipants: jest.fn(async () => ({ counts: new Map(), complete: true })),
     } as any,
     privacyPreferencesService: {
       getPreferencesForUsers: jest.fn(async (users: Array<{ id: string }>) => new Map(users.map((u) => [u.id, { showReadReceipts: true }]))),

@@ -3115,3 +3115,31 @@ socket jusqu'au client.
 0. Si la PR #20845 (#20288) n'est pas fusionnée : lire son run `android.yml` en `workflow_dispatch`. La tentative 1 de 46172114109 n'est tombée que sur `:feature:chat` `ContactCardAccountsUiTest` (`ComposeTimeoutException`), hors du lot et vert sur `dev`. Ensuite, fusionner `dev` dans la branche, puis la PR.
 1. **#20829** (mime mal formé, trois miroirs), **#20830** (témoin `other` sur Android), **#20844**, **#20788**.
 2. #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 90 — 2026-11-28
+
+- **Base** : `origin/dev` @ `f841d88d1`. La PR #20845 du cycle 89 (#20288) avait été fusionnée (`f841d88d1`), et #20288 était fermée.
+- **Branche** : `claude/determined-volta-i6gkph`.
+- **Objectif** : **#20829** et **#20830**. Le nom de codec se tire d'un `mimeType` par une seule règle sur les trois miroirs, et Android a un témoin pour chacune des causes de limitation `none` et `other`.
+- **Livré** :
+  - **La règle (#20829)** : le nom de codec est le segment qui suit le premier `/`, jusqu'au suivant. S'il est vide ou s'il n'y a pas de `/`, il n'y a pas de codec.
+  - Le site unique est `subtype` sur le web (`call-quality.ts`), `CallStats.codecName` sur Android et `CallStats.codecName(fromMime:)` sur iOS.
+  - Avant : iOS et Android rendaient le mime entier quand il n'avait pas de `/`, rendaient `"audio"` pour `"audio/"` et prenaient le dernier segment, et le web rendait `""` pour `"audio/"`.
+  - Sur le fil, un codec absent part en `"unknown"` sur les trois clients. Le schéma de la passerelle (`codec: z.string().max(50)`) ne change pas.
+  - **Le témoin (#20830)** : `CallAnalyticsMediaTest`, « none seul et other seul deviennent chacun la cause dominante ».
+- **Tests** :
+  - Rouge `0709cc55a`. Web : 2 519 réussis et 1 échec (`Received: ""` pour `audio/`). Android : `CallStatsTest`, 42 tests et 1 échec.
+  - Vert `a0b346aa9`. Web : `bun test src/lib/calls/` passe 2 520 sur 2 520 (rejoué par l'orchestrateur sur `call-quality.test.ts` : 44 sur 44). Android : `jvm-check -PjvmCheckModelOnly` sur `call.*` passe 2 325 tests, sans échec.
+  - Gardes iOS : house rules (42), cohésion, inscription (2 078) et couleurs, toutes ok.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 13 mutations mesurées sur le web et sur Android. Toutes sont tuées sauf W3 (retirer la garde `includes('/')` sur le web), qui est équivalente.
+  - La mutation « retirer `other` de `LIMITATION_REASONS` » est tuée par le nouveau témoin.
+  - Les trois miroirs sont identiques sur `""`, `"/"`, `"audio//x"`, `"/opus"`, `"video/VP8/extra"` et sur les espaces.
+  - Réserves ouvertes : **#20861** (iOS découpe en graphèmes, pas en scalaires ; sans effet sur les mimes ASCII) et **#20862** (le codec retenu pour le bilan d'appel diverge entre les miroirs ; Android envoie toujours `"unknown"`).
+- **Limites** : Swift n'est prouvé que par `ios.yml`, et rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20829 et #20830 n'est pas fusionnée : lire les runs `ios.yml` 46187779013 et `android.yml` 46187782163 sur `a0b346aa9`. S'ils sont verts, fusionner `dev` dans la branche, puis la PR.
+1. **#20862** (Android n'envoie jamais le codec réel), **#20844**, **#20861**, **#20788**.
+2. #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.

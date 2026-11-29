@@ -182,6 +182,30 @@ export function emitEditedToReaders<P extends ServerEventPayload<typeof SERVER_E
    * fin de méthode emporterait l'enfilage durable qui SUIT cette émission.
    */
   readonly plan: PlanOutcome<EditedReaderPlan>;
+  /**
+   * **LES ADRESSES DE LA BRANCHE DE ROOM** — la room de conversation ET les
+   * rooms personnelles des lecteurs vivants (#20824).
+   *
+   * Composées par l'appelant (`conversationAudienceRooms`), parce que c'est lui
+   * qui tient le `prisma` qui les lit. La branche de room adressait
+   * `ROOMS.conversation(conversationId)` SEULE, et c'est ce qui perdait le
+   * lecteur revenu sur la LISTE : `message:new` part en régime par lecteur dès
+   * qu'une pièce est protégée, donc vers des rooms PERSONNELLES que leur
+   * titulaire GARDE en quittant le fil (`handleConversationLeave` fait
+   * `socket.leave`). Les quatre familles d'ids avaient reçu ce correctif
+   * (#18556, #19943, #20007) ; l'édition — celle qui porte le TEXTE — était
+   * restée dehors.
+   *
+   * **Élargir ne fuit pas, et ce n'est pas un pari** : les lecteurs bloqués et
+   * ceux que le plancher d'historique exclut sortent par `except(ROOMS.user(…))`
+   * ci-dessous, donc par NOM DE ROOM — leur room personnelle est retirée de la
+   * même diffusion. Et une lecture de `readership` qui ne conclut pas n'arrive
+   * jamais ici : l'appelant se tait avant.
+   *
+   * Une seule adresse ⇒ une chaîne ; plusieurs ⇒ le tableau ENTIER en UN
+   * `to()`, parce que Socket.IO ne dédoublonne que par émission.
+   */
+  readonly audienceRooms: string | readonly string[];
   readonly sealed: ReadonlyMap<string, Date>;
   readonly blocked: ReadonlySet<string>;
   /** La variante d'un lecteur dont la citation est échue (#8562). */
@@ -203,6 +227,7 @@ export function emitEditedToReaders<P extends ServerEventPayload<typeof SERVER_E
   readonly onError?: (error: unknown, label: string) => void;
 }): void {
   const { io, conversationId, payload, plan, sealed, blocked } = params;
+  const audienceRooms = params.audienceRooms as string | string[];
   const report = (error: unknown, label: string): void =>
     params.onError
       ? params.onError(error, label)
@@ -241,13 +266,13 @@ export function emitEditedToReaders<P extends ServerEventPayload<typeof SERVER_E
   if (sealed.size === 0 && blocked.size === 0) {
     safeBroadcast(
       `message:edited (room ${conversationId})`,
-      () => io.to(ROOMS.conversation(conversationId)).emit(SERVER_EVENTS.MESSAGE_EDITED, payload),
+      () => io.to(audienceRooms).emit(SERVER_EVENTS.MESSAGE_EDITED, payload),
       report,
     );
     return;
   }
 
-  const room = io.to(ROOMS.conversation(conversationId));
+  const room = io.to(audienceRooms);
   if (!canExcept(room)) {
     if (blocked.size > 0) return;
     safeBroadcast(

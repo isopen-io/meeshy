@@ -311,14 +311,14 @@ export async function applyReceipt(
 
   const reported = params.messageIds;
   const hasReport = reported !== undefined || params.caughtUpToMessageId !== undefined;
-
-  // Le raccourci « aucun non-lu → ne rien figer » ne vaut QUE sans rapport : le
+  // Le raccourci « aucun non-lu → ne rien figer » ne vaut QUE sans rapport (le
   // curseur peut buter sur un trou et annoncer 0 pendant que le client affiche
-  // des messages situés APRÈS. Il ne saute jamais la cascade notifications — une
-  // réaction ou une mention sur un message DÉJÀ lu en a créé une, badge à 0.
+  // des messages APRÈS) et ne saute jamais la cascade notifications. Il lit la
+  // MESURE : un zéro de REPLI y décidait de ne pas écrire, donc perdait la
+  // lecture en silence en vidant la cloche (#20825 — non prouvé ⇒ on écrit).
   if (params.type === 'read' && !hasReport) {
-    const before = await ctx.readStatusService.getUnreadCount(membership.id, conversationId);
-    if (before === 0) {
+    const before = await ctx.readStatusService.measureUnreadCount(membership.id, conversationId);
+    if (before.complete && before.count === 0) {
       Promise.resolve(
         ctx.notificationService()?.markConversationNotificationsAsRead?.(actorKey, conversationId)
       ).catch(() => {});

@@ -22,7 +22,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { batteryReaderInConversation } from '@meeshy/shared/utils/battery-episode';
 import { phoneReachabilityReaderChannel, phoneReachabilityStep, type PhoneReachabilityInput } from '@meeshy/shared/utils/phone-reachability';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { batteryCandidatesOf } from '../battery/batteryAccess';
+import { batteryCandidatesOf, formerEmittersOf, settleEach } from '../battery/batteryAccess';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { phoneReachabilityAllowedAmong, type PhoneReachabilityDb } from './phoneReachabilityAccess';
@@ -411,23 +411,25 @@ export async function forgetPhoneReachabilityOf(deps: PhoneReachabilityRelayDeps
  * chaque émetteur qui le lui servait le lui retire.
  */
 export async function reconcilePhoneReachabilityOfAccount(deps: PhoneReachabilityRelayDeps, userId: string): Promise<void> {
-  const own = await readReachability(deps.cache, userId);
-  if (own && own.servedTo.length > 0) {
+  const departed = await withReachabilityLock(deps.cache, userId, async () => {
+    const stored = await readReachability(deps.cache, userId);
+    if (!stored || stored.servedTo.length === 0) return [];
     const audience = await audienceOf(deps, userId);
-    const departed = own.servedTo.filter((id) => !audience.has(id));
-    departed.forEach((readerId) => emitReachable(deps, readerId, userId));
-    await retract(deps, departed.map((readerId) => ({ emitterId: userId, readerId })));
-    if (departed.length > 0) await adjustServed(deps, userId, { remove: departed });
-  }
-  const emitters = await batteryCandidatesOf(deps.prisma, userId);
+    const outside = stored.servedTo.filter((id) => !audience.has(id));
+    if (outside.length > 0) await storeReachability(deps.cache, userId, { ...stored, servedTo: stored.servedTo.filter((id) => audience.has(id)) });
+    return outside;
+  });
+  departed.forEach((readerId) => emitReachable(deps, readerId, userId));
+  await retract(deps, departed.map((readerId) => ({ emitterId: userId, readerId })));
+  const emitters = await formerEmittersOf(deps.prisma, userId);
   if (emitters.length === 0) return;
   const allowed = await phoneReachabilityAllowedAmong(deps.prisma, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: new Date(deps.now()) });
   const lost = emitters.filter((emitterId) => !allowed.has(emitterId));
-  for (const emitterId of lost) {
+  await retract(deps, lost.map((emitterId) => ({ emitterId, readerId: userId })));
+  await settleEach(lost, async (emitterId) => {
     const stored = await readReachability(deps.cache, emitterId);
-    if (!stored?.servedTo.includes(userId)) continue;
+    if (!stored?.servedTo.includes(userId)) return;
     emitReachable(deps, userId, emitterId);
     await adjustServed(deps, emitterId, { remove: [userId] });
-  }
-  await retract(deps, lost.map((emitterId) => ({ emitterId, readerId: userId })));
+  });
 }
