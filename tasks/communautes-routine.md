@@ -1148,3 +1148,15 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Détachés : #20930 (index `Conversation.communityId`, codes de refus course / panne), #20933 (un rejoin démenti perd `deletedForMe` d'avant, place de lien non rendue sur les autres refus après réservation, double panne adhésion + fermeture).
 - Prochain lot recommandé : #20933 (même famille, sécurité), puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.
 
+
+## 2026-11-29 — réveil 07:37 UTC
+
+- Début du run : #20934 (#20900) fusionnée dans `dev` (`0b928d381`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `conversationEntryAdmission.ts`, `salonEntryConfirmation.ts`, `memberAdmission.ts`, `sharing-invite.ts` ni `link-admission.ts` (les PR ouvertes touchent les cercles, le jeu, les liens côté audiences).
+- Lot : #20933 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `resolveConversationEntry` rend, sur `rejoin`, `departure: { leftAt, deletedForMe }` de la ligne choisie ; les trois portes (ajout, invitation, lien) le passent en `withdrawTo` : une réintégration démentie (retrait de la communauté, adhésion qui lève) remet la ligne à son état d'avant — un « supprimé pour moi » reste dans la corbeille et restaurable.
+- Course inverse (audit) : quand la sortie de la communauté a déjà refermé la ligne rallumée, `withdrawSalonEntry` repose la corbeille (`restoreTrash`, `deletedForMe` seul, sur une ligne inactive que personne n'y a remise).
+- `joinAsRegistered` sort dans `routes/conversations/link-admission-registered.ts` (`link-admission.ts` était à 997 lignes, il en a 849) ; tout ce qui suit `claimLinkUse` et n'aboutit pas à une entrée rend la place : ban tombé dans la fenêtre, ligne disparue, profil ou création qui lève, démenti.
+- Six gardes d'inventaire repointées sur le nouveau fichier (même loi `admitLinkEntry(`, décision dans `link-admission.ts`) : `member-activation-doors-sweep`, `membership-admission-sites`, `member-arrival-door-sweep`, `participant-reactivation-writers-sweep`, `participant-reactivation-rejoins-room-sweep`, et la garde de sécurité #6091 `link-admission-media-rights-source-guard` (lit désormais le bloc de permissions de l'inscrit là où il vit).
+- Témoins : `conversationEntryAdmission.test.ts` (+3), `community-salon-doors.test.ts` (+11), `salon-entry-confirmation.test.ts` (+3). Rouges prouvés : 12 échecs avant le code ; la corbeille reposée, 1 sous mutation.
+- Détachés : #20950 (double panne adhésion + fermeture ; plus N3/N4 de l'audit en commentaire), #20951 (l'état d'avant ne rend pas le rang, les droits ni la borne d'historique écrasés par la porte démentie).
+- Prochain lot recommandé : #20951 (même famille), puis #20950 et #20930 ; #20889 / #20874 / #20872 attendent le porteur.
