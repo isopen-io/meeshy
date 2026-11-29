@@ -42,11 +42,19 @@ const handlerLogger = enhancedLogger.child({ module: 'AutoDeliveryReceipt' });
 /**
  * Les collaborateurs que ce chemin touche, nommés un par un.
  *
- * Structural, et non `MessageHandlerDependencies` : cette unité n'a besoin ni
- * du service de messagerie, ni de la traduction, ni des notifications, et les
- * demander rendrait un témoin de ce chemin impossible à écrire sans construire
- * tout le handler — c'est exactement ce qui tenait l'ancienne version hors de
- * portée d'un témoin dédié.
+ * Structural, et non `MessageHandlerDependencies` : cette unité n'a besoin ni du
+ * service de messagerie, ni de la traduction, ni des notifications, et un
+ * paramètre qui les demande oblige chaque témoin à les doubler — c'est-à-dire à
+ * fabriquer huit collaborateurs que ce chemin ne touche pas.
+ *
+ * ⚠️ La première rédaction de ce commentaire ajoutait « …ce qui tenait l'ancienne
+ * version hors de portée d'un témoin dédié ». **C'était faux** :
+ * `src/__tests__/unit/handlers/MessageHandler.autoDeliver.test.ts` est son témoin
+ * dédié depuis longtemps — 473 lignes, les rooms, la charge, les deux identités
+ * et le chemin anonyme en entier — et il construisait bien tout le handler. Mon
+ * relevé l'avait manqué : il finissait par `| head`, et sa sortie faisait
+ * exactement dix lignes. Un argument de DI reste donc un argument de DI ; il ne
+ * se promeut pas en explication historique sans avoir compté ce qui existe.
  */
 export interface AutoDeliveryReceiptDeps {
   readonly io: MeeshyIOServer;
