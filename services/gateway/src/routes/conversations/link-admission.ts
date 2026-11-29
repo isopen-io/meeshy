@@ -357,10 +357,12 @@ export async function performLinkJoin(params: LinkJoinParams): Promise<LinkJoinO
   const outcome = identity.kind === 'guest'
     ? await joinAsGuest(prisma, shareLink, profile, broadcast, params.requestUserAgent)
     : await joinAsRegistered(prisma, shareLink, identity.userId, verdict.entry, broadcast, admitArrivalToRoom(params, shareLink.conversationId, identity.userId),
-      (participantId) => admitAndConfirmSalonEntry(prisma, {
+      (participantId, wrote) => admitAndConfirmSalonEntry(prisma, {
         community, admission: communityAdmission, userId: identity.userId, participantId, conversationId: shareLink.conversationId, now: new Date(),
         // #20933 — une réintégration démentie rend la ligne à son état d'avant.
         withdrawTo: verdict.entry.departure,
+        // #20993 — et seulement sur une ligne qui porte encore ce que cette jonction a écrit.
+        wrote,
       }, (guard) => applyCommunityAdmission(prisma, guard.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, params.arrivalIO))));
 
   // #7797 — une ARRIVÉE (pas « déjà membre ») enregistre son pays, dérivé de
