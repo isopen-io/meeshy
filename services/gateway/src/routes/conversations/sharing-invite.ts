@@ -37,7 +37,7 @@ import {
   planSalonEntry,
 } from '../../services/conversations/communityMembershipSync';
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
-import { confirmSalonEntry } from '../../services/conversations/salonEntryConfirmation';
+import { admitAndConfirmSalonEntry } from '../../services/conversations/salonEntryConfirmation';
 
 const logger = enhancedLogger.child({ module: 'ConversationInviteRoute' });
 
@@ -372,11 +372,11 @@ export function registerInviteRoute(
       if (entry.outcome === 'rejoin' && entry.participantId) {
         invalidateParticipantLookup(entry.participantId, conversationId);
       }
-      if (community) await applyCommunityAdmission(fastify.prisma, community.communityId, communityAdmission, communityMemberAnnouncerFrom(fastify));
       // #16711 — retirée de la communauté pendant l'invitation : la ligne se referme, rien ne s'annonce.
-      const confirmed = await confirmSalonEntry(fastify.prisma, {
+      // #20900 — une adhésion qui lève referme la ligne aussi, et le débit se rend.
+      const confirmed = await givenBackOnFailure(spend, admitAndConfirmSalonEntry(fastify.prisma, {
         community, admission: communityAdmission, userId, participantId: newMember.id, conversationId, now: new Date(),
-      });
+      }, (guard) => applyCommunityAdmission(fastify.prisma, guard.communityId, communityAdmission, communityMemberAnnouncerFrom(fastify))));
       if (!confirmed) return sendForbidden(reply, 'This user is no longer a member of the community', { code: 'COMMUNITY_MEMBERS_ONLY' });
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: invitedMemberFields.language, readerUserId: userId });
 
