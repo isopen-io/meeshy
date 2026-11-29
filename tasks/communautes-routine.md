@@ -35,6 +35,7 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-11-28 | Une personne au quota d'ajouts plein ne bloque plus la bascule d'une communauté en privée (passerelle) | voir réveil du 2026-11-28 19:37 | #20705 | voir réveil du 2026-11-28 19:37 |
 | 2026-11-28 | Désactiver une communauté publique referme ses salons : ses occupants y entrent en silence, les autres sortent (passerelle) | voir réveil du 2026-11-28 21:37 | #16739 | voir réveil du 2026-11-28 21:37 |
 | 2026-11-28 | Une sortie de salon perdue se rattrape, et une entrée concurrente d'un retrait ne survit pas (passerelle) | voir réveil du 2026-11-28 23:37 | #16711 | voir réveil du 2026-11-28 23:37 |
+| 2026-11-29 | Une entrée dans un salon privé qui échoue à mi-course ne laisse ni occupant, ni usage de lien, ni annonce en double (passerelle) | voir réveil du 2026-11-29 05:37 | #20900 | voir réveil du 2026-11-29 05:37 |
 
 ## 2026-11-07 — lot 1
 
@@ -1133,3 +1134,17 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Revue adversariale avant la PR : un BLOQUANT corrigé dans le lot — renommer l'écriture du débannissement (`unban.data`) la faisait sortir des deux inventaires de réactivation (`participant-reactivation-writers-sweep`, `…-rejoins-room-sweep`) ; le nom est rendu, le résultat après relecture s'appelle `served`. Corrigé aussi : sur démenti, la ligne retourne à son état d'AVANT (`withdrawTo` : `deletedForMe` d'origine pour restaurer, donc encore restaurable après réadmission ; `leftAt` du bannissement pour débannir) ; témoins de la rejointe de room et de `membershipRestored: false` sur l'événement, du créateur, d'une relecture qui lève (rouges prouvés sous mutation : 2).
 - Non bloquants rattachés à #20900 : relecture en panne non réessayable, fenêtre `conversation:join` avant la fermeture, doc-comment du rattrapage, bascule en privée entre verdict et écriture.
 - Prochain lot recommandé : #20900, ou #20889 / #20874 / #20872 si le porteur tranche.
+
+## 2026-11-29 — réveil 05:37 UTC
+
+- Début du run : #20901 (#20890) fusionnée dans `dev` (`7d230caa7`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `salonEntryConfirmation.ts`, `memberAdmission.ts`, `sharing-invite.ts`, `link-admission.ts`, `participant-ban-core.ts` ni `communitySalonExit.ts` (les PR ouvertes touchent les cercles, le jeu, les liens de partage côté audiences).
+- Lot : #20900 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `writeSalonAdmission` / `admitAndConfirmSalonEntry` (`services/conversations/salonEntryConfirmation.ts`) : une adhésion à la communauté qui lève APRÈS l'écriture de la ligne `Participant` la referme (état d'avant sur la porte de retour) et remonte ; une étape suivante qui lève, l'adhésion écrite (relue), laisse l'entrée debout ; le créateur entre toujours. Branché sur l'ajout, l'invitation, la jonction par lien et le débannissement, sous `givenBackOnFailure` (le débit du budget se rend).
+- Jonction par lien : l'adhésion d'un inscrit s'écrit désormais AVANT la room et le message d'arrivée (elle venait après tout). `releaseLinkUse` (`link-admission-claim.ts`) rend la place d'une jonction démentie ou en panne.
+- Sortie des salons : `writtenPlainExits` n'annonce que les lignes que CETTE sortie a fermées (relecture à sa date quand le `count` est court) ; un départ concurrent ne produit plus un second « X a quitté ».
+- Témoins : `salon-entry-confirmation.test.ts` (+6), `community-salon-doors.test.ts` (+5), `community-salon-return-doors.test.ts` (+2), `community-salon-exit.test.ts` (+3). Rouges prouvés en revertant chaque porte seule (1, 1, 2 et 2 échecs).
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/routes`, `src/__tests__/unit/services`, `src/__tests__/security`, `src/services`, `src/socketio`, `src/routes`, `src/__tests__/integration`, `src/__tests__/*.test.ts` verts hors HEIF/AVIF/EXIF (binaires absents du conteneur, connu) ; budgets de taille verts (`link-admission.ts` 997 lignes).
+- Revue adversariale avant la PR : non bloquante. Corrigé dans le lot : un débannissement dont l'adhésion lève ne répond plus 500 sur un ban déjà levé et non rejouable — la panne se rend comme un refus de la communauté (ban levé, salon non rendu, débit rendu, `membershipRestored: false` diffusé ; témoins, rouges prouvés) ; le double de la relecture de sortie honore désormais `isActive` et `leftAt`.
+- Détachés : #20930 (index `Conversation.communityId`, codes de refus course / panne), #20933 (un rejoin démenti perd `deletedForMe` d'avant, place de lien non rendue sur les autres refus après réservation, double panne adhésion + fermeture).
+- Prochain lot recommandé : #20933 (même famille, sécurité), puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
