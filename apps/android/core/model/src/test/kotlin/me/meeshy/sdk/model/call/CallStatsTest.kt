@@ -335,6 +335,9 @@ class CallStatsTest {
         assertThat(codecOf("video/VP8/extra")).isEqualTo("VP8")
         assertThat(codecOf("")).isNull()
         assertThat(codecOf("/opus")).isEqualTo("opus")
+        assertThat(codecOf("audio/\u0301opus")).isEqualTo("\u0301opus")
+        assertThat(codecOf("audio/opus/\u0301")).isEqualTo("opus")
+        assertThat(codecOf("\u0600/opus")).isEqualTo("opus")
     }
 
     // --- intervalQualitySample ---------------------------------------------

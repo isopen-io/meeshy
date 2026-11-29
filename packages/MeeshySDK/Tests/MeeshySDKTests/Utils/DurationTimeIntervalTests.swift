@@ -46,7 +46,17 @@ struct DurationTimeIntervalTests {
         "apps/ios/MeeshyWidgets",
     ]
 
-    @Test("aucune lecture d'attosecondes hors de la source unique, dans le SDK comme dans l'app")
+    /// #20788 — `.components.seconds` tronque la fraction aussi sûrement qu'une lecture
+    /// d'attosecondes la recompose à la main : toute lecture des `components` d'une
+    /// `Duration` passe par la source unique. `components(separatedBy:)` et `DateComponents`
+    /// ne s'écrivent pas ainsi.
+    private static let lecturesInterdites = [
+        "attoseconds",
+        ".components.seconds",
+        ".components.attoseconds",
+    ]
+
+    @Test("aucune lecture des components d'une Duration hors de la source unique, dans le SDK comme dans l'app")
     func source_noAttosecondsOutsideTheSource() throws {
         let fichiers = Self.racines.flatMap(Self.sourcesSwift(under:))
         #expect(fichiers.count > 100, "la garde doit balayer les sources réelles")
@@ -54,7 +64,7 @@ struct DurationTimeIntervalTests {
             .filter { $0.chemin != Self.sourceUnique }
             .flatMap { fichier in
                 Self.codeLines(fichier.source)
-                    .filter { $0.contains("attoseconds") }
+                    .filter { ligne in Self.lecturesInterdites.contains { ligne.contains($0) } }
                     .map { "\(fichier.chemin): \($0)" }
             }
         #expect(trouvees == [], "une Duration se lit par Duration.timeInterval")
