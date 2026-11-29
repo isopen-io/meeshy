@@ -137,6 +137,37 @@ export const FLOORED_PROTECTION_SELECT = MESSAGE_SIDE_PROTECTION_SELECT;
 
 export type FlooredProtection = Parameters<typeof mediaSideContentMayTravel>[0];
 
+/**
+ * La conversation du message ET la protection de son porteur, en UNE lecture.
+ *
+ * Les deux canaux frères écrivaient ce bloc à l'identique, à la phrase de
+ * journal près — et le module qui les sert proclame dans son en-tête que « la
+ * règle qui doit être retapée à chaque site est celle qu'un site finira par ne
+ * pas avoir ». Il vit donc ici, d'autant que l'ajout des colonnes de protection
+ * (#20857) consommait la marge du gel de taille de `MeeshySocketIOManager.ts`,
+ * un fichier que le dépôt interdit de grossir.
+ *
+ * **`protection: undefined` quand la lecture n'a rien prouvé** — ligne absente
+ * ou requête tombée — et `flooredAudience` traite `undefined` comme PROTÉGÉ.
+ * Une lecture tombée n'ouvre donc aucune surface.
+ */
+export async function flooredMessageContext(
+  prisma: Pick<EditAudiencePrisma, 'message'>,
+  messageId: string,
+  onError?: (error: unknown) => void,
+): Promise<{ readonly conversationId: string | null; readonly protection?: FlooredProtection }> {
+  try {
+    const msg = await prisma.message.findUnique({
+      where: { id: messageId },
+      select: { conversationId: true, ...FLOORED_PROTECTION_SELECT },
+    });
+    return { conversationId: msg?.conversationId ?? null, ...(msg ? { protection: msg } : {}) };
+  } catch (error) {
+    onError?.(error);
+    return { conversationId: null };
+  }
+}
+
 export async function flooredAudience(
   prisma: EditAudiencePrisma,
   conversationId: string,

@@ -51,7 +51,7 @@ import { emitMessageNewBestEffort } from './messageNewEmission';
 import { emitMessageNewByLanguage } from './messageNewByLanguage';
 import { readerSignedPlanBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
-import { flooredAudience, flooredTarget, FLOORED_PROTECTION_SELECT, type FlooredProtection } from './flooredAudience';
+import { flooredAudience, flooredMessageContext, flooredTarget } from './flooredAudience';
 import { emitAttachmentUpdated } from './emitAttachmentUpdated';
 import { buildTranslationEvent } from './buildTranslationEvent';
 import { deliverTextTranslation, type TextTranslationReady } from './deliverTextTranslation';
@@ -2512,25 +2512,9 @@ export class MeeshySocketIOManager {
 
       logger.debug(`transcription:ready msg=${data.messageId} attach=${data.attachmentId} lang=${data.transcription.language} segments=${data.transcription.segments?.length ?? 0}`);
 
-      // Récupérer la conversation du message pour broadcast
-      let conversationId: string | null = null;
-      // `undefined` tant que la lecture n'a rien prouvé — et `flooredAudience`
-      // traite `undefined` comme PROTÉGÉ, donc n'élargit pas. Une lecture
-      // tombée ne doit pas ouvrir une surface.
-      let protection: FlooredProtection | undefined;
-      try {
-        const msg = await this.prisma.message.findUnique({
-          where: { id: data.messageId },
-          // #20857 (audit adversarial) — la PROTECTION du porteur, sur une
-          // lecture déjà payée : la même colonne que la jumelle
-          // (`serializeAttachmentForSocket` → `servedSideContent`).
-          select: { conversationId: true, ...FLOORED_PROTECTION_SELECT }
-        });
-        conversationId = msg?.conversationId || null;
-        protection = msg ?? undefined;
-      } catch (error) {
-        logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour transcription:`, error);
-      }
+      // La conversation ET la protection du porteur, en une lecture (#20857).
+      const { conversationId, protection } = await flooredMessageContext(this.prisma, data.messageId, (error) =>
+        logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour transcription:`, error));
 
       if (!conversationId) {
         logger.warn(`⚠️ [SocketIOManager] Aucune conversation trouvée pour le message ${data.messageId}`);
@@ -2651,25 +2635,9 @@ export class MeeshySocketIOManager {
     try {
       logger.debug(`${logPrefix} audio-translation:ready msg=${data.messageId} attach=${data.attachmentId} lang=${data.language} segments=${data.translatedAudio?.segments?.length ?? 0}`);
 
-      // Récupérer la conversation du message pour broadcast
-      let conversationId: string | null = null;
-      // `undefined` tant que la lecture n'a rien prouvé — et `flooredAudience`
-      // traite `undefined` comme PROTÉGÉ, donc n'élargit pas. Une lecture
-      // tombée ne doit pas ouvrir une surface.
-      let protection: FlooredProtection | undefined;
-      try {
-        const msg = await this.prisma.message.findUnique({
-          where: { id: data.messageId },
-          // #20857 (audit adversarial) — la PROTECTION du porteur, sur une
-          // lecture déjà payée : la même colonne que la jumelle
-          // (`serializeAttachmentForSocket` → `servedSideContent`).
-          select: { conversationId: true, ...FLOORED_PROTECTION_SELECT }
-        });
-        conversationId = msg?.conversationId || null;
-        protection = msg ?? undefined;
-      } catch (error) {
-        logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour traduction:`, error);
-      }
+      // La conversation ET la protection du porteur, en une lecture (#20857).
+      const { conversationId, protection } = await flooredMessageContext(this.prisma, data.messageId, (error) =>
+        logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour traduction:`, error));
 
       if (!conversationId) {
         logger.warn(`⚠️ [SocketIOManager] Aucune conversation trouvée pour le message ${data.messageId}`);
