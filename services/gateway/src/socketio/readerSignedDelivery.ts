@@ -31,11 +31,12 @@ import {
 } from '../services/attachments/signedAttachmentUrls';
 import { readerFileUrlSignerFromEnv, type ReaderFileUrlSigner } from '../services/attachments/readerFileSignature';
 import {
-  ADMITTED_FILE_READER_WHERE,
   LINKED_READER_SELECT,
   withoutExpiredShareLinks,
+  type ShareLinkBoundParticipant,
 } from '../services/attachments/fileReaderAdmission';
-import { participantUserRoomTargets } from './emitToConversationParticipants';
+import { participantUserRoomTargets, type ParticipantRoomTarget } from './emitToConversationParticipants';
+import { scanLiveParticipants } from './conversationAudienceRooms';
 import { servedQuotedAttachments, type QuotedMessageRow } from '../services/messaging/servedQuotedMessage';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
@@ -173,14 +174,32 @@ export async function readerSignedTargets(
     readonly signer: ReaderFileUrlSigner | null;
     readonly now: Date;
     readonly quoted?: object | null;
+    /**
+     * Le plafond de la lecture, paramétrable pour qu'un témoin puisse
+     * l'ATTEINDRE sans fabriquer 50 001 lignes. La production ne le passe
+     * jamais — même forme que `TranslationReadersOptions.cap`.
+     */
+    readonly cap?: number;
   }
-): Promise<ReadonlyArray<ReaderSignedTarget> | null> {
+): Promise<PlanOutcome<ReadonlyArray<ReaderSignedTarget>>> {
   if (!carriesReaderBoundAttachment(input) && !quoteCarriesReaderBoundAttachment(input)) return null;
-  const rows = await prisma.participant.findMany({
-    where: { conversationId: input.conversationId, ...ADMITTED_FILE_READER_WHERE },
-    select: { id: true, userId: true, ...LINKED_READER_SELECT },
-  });
-  const admitted = await withoutExpiredShareLinks(prisma, rows, input.now);
+  // BORNÉE comme ses pairs (#20918). Elle lisait sans `take` : la seule lecture
+  // de participants du dépôt qui ne pouvait pas dire qu'elle n'avait pas tout
+  // vu. `ADMITTED_FILE_READER_WHERE` EST `PARTICIPATION_VIVANTE`, donc le
+  // scanner partagé porte exactement la même clause — ce n'est pas un
+  // élargissement déguisé en refactor.
+  const scan = await scanLiveParticipants<ParticipantRoomTarget & ShareLinkBoundParticipant>(
+    prisma,
+    input.conversationId,
+    { id: true, userId: true, ...LINKED_READER_SELECT },
+    { ...(input.cap === undefined ? {} : { cap: input.cap }), scanLabel: 'reader-signed-targets' },
+  );
+  // Une lecture TRONQUÉE ne sait pas adresser TOUT LE MONDE, et ce chemin n'a
+  // AUCUNE diffusion de room pour rattraper les omis : servir la liste courte
+  // les priverait en silence du seul envoi vivant de ce message. C'est la même
+  // classe d'ignorance qu'une lecture TOMBÉE, donc le même verdict (#17026).
+  if (!scan.complete) return PLAN_UNAVAILABLE;
+  const admitted = await withoutExpiredShareLinks(prisma, scan.rows, input.now);
   return participantUserRoomTargets(admitted).map(({ room, participant }) => ({
     room,
     key: participant.userId ?? participant.id,
@@ -223,9 +242,13 @@ async function planFor(
     readonly now: Date;
     readonly quoted?: object | null;
   }
-): Promise<ReaderSignedPlan | null> {
+): Promise<ReaderSignedPlanOutcome> {
   const { protection, signer, quoted } = input;
   const targets = await readerSignedTargets(prisma, { ...input, message: protection });
+  // Les TROIS valeurs se propagent, et ne se collapsent pas : `null` dit « la
+  // diffusion de room suffit », `PLAN_UNAVAILABLE` dit « je ne sais pas
+  // adresser ». Les confondre ferait partir l'adresse nue d'une pièce protégée.
+  if (targets === PLAN_UNAVAILABLE) return PLAN_UNAVAILABLE;
   if (!targets) return null;
   return {
     targets,
@@ -244,7 +267,7 @@ async function planFor(
 export async function readerSignedPlan(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
   input: { readonly conversationId: string; readonly message: object; readonly attachments: unknown }
-): Promise<ReaderSignedPlan | null> {
+): Promise<ReaderSignedPlanOutcome> {
   const now = new Date();
   return planFor(prisma, {
     conversationId: input.conversationId,
@@ -316,7 +339,7 @@ async function protectionRowFailClosed(
 export async function readerSignedPlanForMessageId(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message'>,
   input: { readonly conversationId: string; readonly messageId: string; readonly attachments: unknown }
-): Promise<ReaderSignedPlan | null> {
+): Promise<ReaderSignedPlanOutcome> {
   const now = new Date();
   const signer = readerFileUrlSignerFromEnv(now);
   if (!signer || asAttachments(input.attachments).length === 0) return null;

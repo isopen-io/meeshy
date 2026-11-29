@@ -102,7 +102,6 @@ const FROZEN_UNBOUNDED: readonly string[] = [
   'src/socketio/emitConversationPreviewUpdate.ts',
   'src/socketio/emitUnreadCountsToRecipients.ts',
   'src/socketio/handlers/MessageHandler.ts',
-  'src/socketio/readerSignedDelivery.ts',
   'src/socketio/revokeShareLinkGuests.ts',
 ];
 
@@ -120,6 +119,10 @@ describe('#20020 — aucune lecture NEUVE des participants vivants sans borne', 
     expect(files.has('src/socketio/emitAttachmentUpdated.ts')).toBe(false);
     expect(files.has('src/socketio/offlineParticipantQueue.ts')).toBe(false);
     expect(files.has('src/services/messaging/afterReadEarlyBurnGate.ts')).toBe(false);
+    // #20918 — la lecture qui compose les adresses SIGNÉES était la quinzième,
+    // et la seule dont la troncature n'avait AUCUN verdict : ce chemin n'a pas
+    // de diffusion de room pour rattraper les lecteurs omis.
+    expect(files.has('src/socketio/readerSignedDelivery.ts')).toBe(false);
   });
 
   /**
