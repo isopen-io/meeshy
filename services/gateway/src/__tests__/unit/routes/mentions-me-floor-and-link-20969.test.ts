@@ -37,6 +37,8 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
+import { PARTICIPATION_VIVANTE } from '../../../routes/conversations/utils/access-control';
 
 const mockGetRecentMentionsForUser = jest.fn<any>();
 jest.mock('../../../services/MentionService', () => ({
@@ -62,6 +64,7 @@ const CONV_BANNI = '507f1f77bcf86cd799430013';
 const PART_VIVANT = '507f1f77bcf86cd799430020';
 const PART_LIEN_ECHU = '507f1f77bcf86cd799430021';
 const PART_SOUS_PLANCHER = '507f1f77bcf86cd799430022';
+const PART_BANNI = '507f1f77bcf86cd799430023';
 
 const MSG = (n: number) => `507f1f77bcf86cd79943003${n}`;
 
@@ -109,20 +112,32 @@ async function servedMentions(rows: readonly any[]): Promise<{ ids: string[]; pr
       id: PART_VIVANT, conversationId: CONV_VIVANT, userId: USER_ID, role: 'member',
       joinedAt: JADIS, historyVisibleFrom: null, shareLinkId: null,
       permissions: null, anonymousSession: null, user: { role: 'USER' },
+      isActive: true, bannedAt: null,
     },
     // Entré par un lien désormais ÉCHU.
     [CONV_LIEN_ECHU]: {
       id: PART_LIEN_ECHU, conversationId: CONV_LIEN_ECHU, userId: USER_ID, role: 'member',
       joinedAt: JADIS, historyVisibleFrom: null, shareLinkId: LIEN_ECHU,
       permissions: null, anonymousSession: null, user: { role: 'USER' },
+      isActive: true, bannedAt: null,
     },
     // Arrivé APRÈS le message qui le nomme.
     [CONV_SOUS_PLANCHER]: {
       id: PART_SOUS_PLANCHER, conversationId: CONV_SOUS_PLANCHER, userId: USER_ID, role: 'member',
       joinedAt: ARRIVEE, historyVisibleFrom: ARRIVEE, shareLinkId: LIEN_VIVANT,
       permissions: null, anonymousSession: null, user: { role: 'USER' },
+      isActive: true, bannedAt: null,
     },
-    // CONV_BANNI n'a AUCUNE ligne vivante : la clause l'écarte.
+    // ACTIF-ET-BANNI : la ligne EXISTE en base (#10436 a fermé le producteur,
+    // la migration `2026-11-07-participant-active-and-banned` n'a été exécutée
+    // nulle part). C'est la clause, et elle seule, qui l'écarte — d'où un
+    // double qui l'ÉVALUE.
+    [CONV_BANNI]: {
+      id: PART_BANNI, conversationId: CONV_BANNI, userId: USER_ID, role: 'member',
+      joinedAt: JADIS, historyVisibleFrom: null, shareLinkId: null,
+      permissions: null, anonymousSession: null, user: { role: 'USER' },
+      isActive: true, bannedAt: JADIS,
+    },
   };
 
   const prisma = {
@@ -131,8 +146,16 @@ async function servedMentions(rows: readonly any[]): Promise<{ ids: string[]; pr
       findFirst: jest.fn<any>(async (args: any) => participantRows[args?.where?.conversationId] ?? null),
       findMany: jest.fn<any>(async (args: any) => {
         probe.readerReads.push(args);
-        const wanted: string[] = args?.where?.conversationId?.in ?? [];
-        return wanted.map((id) => participantRows[id]).filter(Boolean);
+        // **Le double ÉVALUE la clause reçue**, il ne la contourne pas : sans
+        // cela, le témoin du banni passerait pour une raison ÉTRANGÈRE — la
+        // fixture fabriquerait l'absence de ligne au lieu de laisser la clause
+        // l'écarter, et la mutation « `isActive` nu » resterait VERTE. Mesuré
+        // par l'audit adversarial du lot : 4 suites / 56 témoins verts sous
+        // cette mutation. C'est la forme « une garde ANNONCÉE par un
+        // doc-comment n'est pas une garde ».
+        return Object.values(participantRows).filter((row: any) =>
+          matchesMongoWhere(row as MongoDocument, args?.where ?? {}),
+        );
       }),
     },
     messageStatusEntry: {
@@ -183,6 +206,20 @@ describe('GET /mentions/me — le PLANCHER et le LIEN, sur la porte qui sert le 
     expect(ids).toEqual([MSG(1)]);
   });
 
+  /**
+   * ⚠️ **Ce témoin exerce le rang `historyVisibleFrom`, jamais le rang du
+   * LIEN.** La fixture porte une date d'octroi, donc la descente de
+   * `historyFloor` tranche avant d'avoir à lire le lien, et les deux liens du
+   * double accordent l'historique. Le chemin le plus FRÉQUENT en production —
+   * un lecteur entré par un lien qui REFUSE l'historique
+   * (`allowViewHistory: false` ⇒ plancher = `joinedAt`) — n'est donc pas
+   * exercé ici ; il a ses propres témoins chez `historyFloor`, mais le CÂBLAGE
+   * de cette branche-là n'est prouvé par rien de ce fichier.
+   *
+   * Relevé par l'audit adversarial du lot (C5), et écrit plutôt que corrigé en
+   * silence : **un témoin dont la limite n'est pas écrite se lit comme une
+   * garde complète.**
+   */
   it('ne sert PAS la mention d’un message écrit AVANT l’arrivée du lecteur', async () => {
     const { ids } = await servedMentions([
       mention(MSG(1), CONV_VIVANT, MAINTENANT),
@@ -200,19 +237,42 @@ describe('GET /mentions/me — le PLANCHER et le LIEN, sur la porte qui sert le 
   });
 
   /**
-   * FAIL-CLOSED, et c'est la polarité qui ferme aussi le trou du BANNISSEMENT :
-   * une ligne bannie ne passe pas la clause de participation vivante, donc elle
-   * est ABSENTE de la lecture — et une conversation sans ligne admise ne sert
-   * rien. Sans cette polarité, « pas de ligne » voudrait dire « rien ne
-   * s'oppose », donc servirait PLUS.
+   * LE BANNISSEMENT, et c'est la CLAUSE qui l'écarte — pas la fixture.
+   *
+   * La ligne de `CONV_BANNI` EXISTE dans le double (`isActive: true,
+   * bannedAt ≠ null`, la population que #10436 a cessé de produire et que la
+   * migration n'a reprise nulle part) et le double **évalue** le `where` reçu.
+   * Si la clause revenait à `isActive` nu, la ligne passerait, sa conversation
+   * aurait un plancher nul, et la mention serait SERVIE.
+   *
+   * La première version de ce témoin fabriquait l'absence de ligne et son
+   * double ignorait le `where` : il prouvait la POLARITÉ du fail-closed, pas
+   * que la clause écarte un banni — et son doc-comment AFFIRMAIT le mécanisme.
+   * Mesuré par l'audit adversarial : sous la mutation « `isActive` nu », 4
+   * suites et 56 témoins restaient VERTS.
+   *
+   * > **Une garde ANNONCÉE par un doc-comment n'est pas une garde**, et un
+   * > double qui contourne la clause qu'il prétend exercer la rend
+   * > indémontrable.
    */
-  it('ne sert RIEN d’une conversation où le lecteur n’a aucune participation admise', async () => {
+  it('n’admet PAS un membre actif-et-BANNI — la clause l’écarte, et le double l’évalue', async () => {
     const { ids } = await servedMentions([
       mention(MSG(1), CONV_VIVANT, MAINTENANT),
       mention(MSG(4), CONV_BANNI, MAINTENANT),
     ]);
 
     expect(ids).toEqual([MSG(1)]);
+  });
+
+  /**
+   * Et la clause se lit aussi sur la REQUÊTE, depuis la constante IMPORTÉE :
+   * une recopie dériverait d'elle en silence. Les deux témoins ne se subsument
+   * pas — celui-ci tombe même si le double cessait d'évaluer.
+   */
+  it('épelle la LOI dans le `where` de sa lecture de lecteur, jamais `isActive` nu', async () => {
+    const { probe } = await servedMentions([mention(MSG(1), CONV_VIVANT, MAINTENANT)]);
+
+    expect(probe.readerReads[0]?.where).toMatchObject(PARTICIPATION_VIVANTE);
   });
 
   /**
@@ -229,6 +289,23 @@ describe('GET /mentions/me — le PLANCHER et le LIEN, sur la porte qui sert le 
     expect(select.joinedAt).toBe(true);
     expect(select.shareLinkId).toBe(true);
     expect(select.userId).toBe(true);
+    // **LE REPLI DE SESSION, et il est obtenu par RECOUVREMENT.** Ce site
+    // projette `HISTORY_FLOOR_PARTICIPANT_SELECT`, qui porte
+    // `anonymousSession: { select: { rights, shareLinkId } }` — donc les
+    // colonnes que `withoutDeadShareLinks` EXIGE y sont, mais sans que le site
+    // spread `LINKED_READER_SELECT`. Mesuré par l'audit : une recopie à la main
+    // sans `anonymousSession` laisse les sept témoins VERTS et ne rend qu'un
+    // `TS6133` d'import inutilisé — on retombe alors dans #20906-C1, « sans
+    // lien » (admis, les quatre morts comprises) ET « sans plancher » (tout
+    // l'historique), les deux lois perdues d'un coup.
+    //
+    // Et le double spread naïf est une RÉGRESSION, vérifiée :
+    // `{ ...HISTORY_FLOOR_PARTICIPANT_SELECT, ...LINKED_READER_SELECT }`
+    // écrase `anonymousSession` et SUPPRIME `rights`, donc le rang du plancher
+    // qui lit `anonymousSession.rights.canViewHistory`. C'est donc ce témoin
+    // qui garde le recouvrement, pas un spread de plus.
+    expect((select.anonymousSession as { select?: Record<string, unknown> } | undefined)?.select?.shareLinkId).toBe(true);
+    expect((select.anonymousSession as { select?: Record<string, unknown> } | undefined)?.select?.rights).toBe(true);
   });
 
   it('une liste VIDE n’ouvre aucune lecture de lecteur', async () => {

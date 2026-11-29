@@ -243,8 +243,19 @@ export default async function mentionRoutes(fastify: FastifyInstance) {
       // Cette lecture existait pour résoudre les clés de lecteur de la coupure
       // éphémère. Elle est désormais aussi la PORTE : sa clause épelle la
       // participation VIVANTE (un banni n'a plus de ligne) et sa projection
-      // porte les colonnes des deux lois — c'est une PROJECTION sur une lecture
-      // qui a déjà lieu, pas une requête de plus.
+      // porte les colonnes des deux lois.
+      //
+      // **Le coût n'est PAS nul, et le lot l'a d'abord écrit à tort.**
+      // `permissions` et `anonymousSession` sont des types COMPOSITES, donc
+      // gratuits sur un document déjà lu ; `user` est une RELATION
+      // (`User? @relation(fields: [userId])`), et le connecteur MongoDB de
+      // Prisma ne joint pas nativement — il ouvre une seconde lecture, bornée
+      // par la page. Une requête de plus, pas zéro, et la colonne est
+      // NÉCESSAIRE (le plancher lit le rôle plateforme, #3892/#11217).
+      //
+      // > Mesuré par l'audit adversarial du lot, qui a refusé l'affirmation
+      // > « c'est une projection, pas une requête » : un COÛT est une
+      // > affirmation comme un compte.
       //
       // Ce que cette porte ouvrait, mesuré par l'audit adversarial de #20897
       // contre une affirmation de #20897 lui-même : `GET /mentions/me` sert
