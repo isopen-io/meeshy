@@ -114,6 +114,17 @@ export function summarizeRollingRetention(params: {
     }));
 }
 
+/**
+ * La semaine où la mesure du retour classique a commencé (#20638) : la plus ancienne semaine d'inscription d'un compte
+ * dont le jour de l'inscription est gardé. `null` tant qu'aucun ne l'est.
+ */
+export function classicMeasuredSince(rows: readonly SignupActivityRow[]): string | null {
+  const earliest = rows
+    .filter((row) => isReadableDate(row.createdAt) && row.activeDays?.includes(0))
+    .reduce<number | null>((first, row) => (first === null || row.createdAt.getTime() < first ? row.createdAt.getTime() : first), null);
+  return earliest === null ? null : signupWeekOf(new Date(earliest));
+}
+
 const countOf = (value: number | undefined): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
 
 const sumOf = (rows: readonly MeeshLedgerRow[] | undefined, reason: string): number =>

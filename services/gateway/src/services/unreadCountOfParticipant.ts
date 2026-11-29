@@ -24,13 +24,18 @@ async function uncountedCaptureNoticesIn(
   prisma: PrismaClient,
   window: Record<string, unknown>,
   participantId: string
-): Promise<string[]> {
+): Promise<{ readonly proven: boolean; readonly ids: string[] }> {
   const candidates = (await prisma.message.findMany({
     where: { ...window, ...CAPTURE_NOTICE_CANDIDATE_WHERE },
     select: { id: true, messageSource: true, messageType: true, expiresAt: true },
   })) as Array<{ id: string; messageSource?: string | null; messageType?: string | null; expiresAt?: Date | null }>;
   const ids = candidates.filter(isCaptureNoticeCandidate).map((row) => row.id);
-  return [...(await uncountedCaptureNotices(prisma, ids))(participantId)];
+  // Ce RELEVÉ-ci propage : il n'est pas gardé, donc sa panne atteint le `catch`
+  // de `measureUnreadCount`, qui dit déjà honnêtement « je n'ai pas compté ».
+  // C'est la lecture SUIVANTE — celle qui QUALIFIE chaque avis — qui avalait la
+  // sienne, et dont le verdict remonte maintenant (#20939).
+  const notices = await uncountedCaptureNotices(prisma, ids);
+  return { proven: notices.proven, ids: [...notices.uncountedFor(participantId)] };
 }
 
 /**
@@ -157,11 +162,16 @@ export async function measureUnreadCount(
     ]);
 
     const count = await prisma.message.count({
-      where: applyPersonalHistoryHiding(window, hidingWithCaptureNotices(personalHiding.value, uncounted)),
+      where: applyPersonalHistoryHiding(window, hidingWithCaptureNotices(personalHiding.value, uncounted.ids)),
     });
 
-    // Le compte voyage dans les DEUX cas ; seul le verdict change.
-    return personalHiding.proven ? unreadCountMeasured(count) : unreadCountUnproven(count);
+    // Le compte voyage dans les DEUX cas ; seul le verdict change. Et il faut
+    // les DEUX lectures auxiliaires : le masquage personnel (#20873) et la
+    // qualification des avis de capture (#20939) — un verdict n'est pas plus
+    // honnête que la plus faible des lectures qui le composent.
+    return personalHiding.proven && uncounted.proven
+      ? unreadCountMeasured(count)
+      : unreadCountUnproven(count);
   } catch (error) {
     logger.error("[MessageReadStatus] Error getting unread count", error);
     return unreadCountUnproven();

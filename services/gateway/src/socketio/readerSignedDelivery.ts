@@ -32,7 +32,7 @@ import {
 import { readerFileUrlSignerFromEnv, type ReaderFileUrlSigner } from '../services/attachments/readerFileSignature';
 import {
   LINKED_READER_SELECT,
-  withoutExpiredShareLinks,
+  withoutDeadShareLinks,
   type ShareLinkBoundParticipant,
 } from '../services/attachments/fileReaderAdmission';
 import { participantUserRoomTargets, type ParticipantRoomTarget } from './emitToConversationParticipants';
@@ -199,7 +199,9 @@ export async function readerSignedTargets(
   // les priverait en silence du seul envoi vivant de ce message. C'est la même
   // classe d'ignorance qu'une lecture TOMBÉE, donc le même verdict (#17026).
   if (!scan.complete) return PLAN_UNAVAILABLE;
-  const admitted = await withoutExpiredShareLinks(prisma, scan.rows, input.now);
+  // `withoutDeadShareLinks` : le nom de `dev` (#20907), pas celui que ce lot
+  // avait sous la main — le renommage a atterri pendant son vol.
+  const admitted = await withoutDeadShareLinks(prisma, scan.rows, input.now);
   return participantUserRoomTargets(admitted).map(({ room, participant }) => ({
     room,
     key: participant.userId ?? participant.id,
