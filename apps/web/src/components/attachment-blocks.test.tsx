@@ -337,7 +337,7 @@ describe('Attachments — la vidéo : lecteur réel avec URL, repli D-42 sans fi
     const html = renderOne(videoWithoutUrl, { languages: ['fr'] });
     expect(html).toContain('data-video-fallback');
     expect(html).toContain('>Vidéo<');
-    expect(html).toContain('>0 Ko<');
+    expect(html).toContain('>0 o<');
     expect(html).not.toContain('<video');
   });
 
