@@ -5,7 +5,9 @@
  * - un second jugement de la collecte illisible deux fois ne remet au registre que les lecteurs que
  *   la loi sert encore, et rien sur un épisode clos ; les autres reçoivent l'effacement et le retrait ;
  * - `refreshBatteryAudience` retire les notifications hors du verrou de l'émetteur ;
- * - un gain refusé sous un verrou pris se rejoue une fois, sous le verrou.
+ * - un gain refusé, ou une perte émise sans réécrire le registre, sous un verrou pris se rejoue une
+ *   fois, sous le verrou ;
+ * - une loi illisible remet au registre chaque lecteur servi, épisode clos compris : le balayage tranche.
  *
  * @jest-environment node
  */
@@ -154,6 +156,27 @@ describe('un second jugement illisible deux fois ne remet au registre que ce que
   });
 });
 
+describe('une loi illisible laisse le balayage trancher, quelle que soit la phase', () => {
+  it('épisode clos, collecte et loi illisibles : les lecteurs servis restent au registre, sous surveillance', async () => {
+    const m = monde({ procheAccorde: true, enConversation: false });
+    await reportBattery(m.battery, { emitterId: EMETTEUR, sessionId: 's1', payload: RELEVE });
+    const panne = m.lecturesEnPanne();
+    const consentements = m.prisma.relationFeatureSetting as unknown as { findMany: (args: unknown) => Promise<unknown> };
+    const lire = consentements.findMany.bind(consentements);
+    let loiEnPanne = false;
+    consentements.findMany = (args: unknown) => (loiEnPanne ? Promise.reject(new Error('secondaire indisponible')) : lire(args));
+    m.crochets.push = async () => {
+      panne.pannes = 2;
+      loiEnPanne = true;
+    };
+
+    await reportBattery(m.battery, { emitterId: EMETTEUR, sessionId: 's1', payload: RECHARGE });
+
+    expect(await servisDe(m)).toEqual(expect.arrayContaining([SANG, PROCHE]));
+    expect(await watchedBatteryEmitters(m.cache)).toContain(EMETTEUR.toLowerCase());
+  });
+});
+
 describe('refreshBatteryAudience tient le verrou court', () => {
   it('le retrait des notifications part hors du verrou de l\'émetteur', async () => {
     const m = monde({ procheAccorde: false });
@@ -197,7 +220,25 @@ describe('un gain refusé sous un verrou pris se rejoue une fois', () => {
     expect(await servisDe(m)).toEqual(expect.arrayContaining([SANG, PROCHE]));
   });
 
+  it('une perte émise sous un verrou pris se rejoue : le pas qui tenait le verrou a rangé le lecteur, le rejeu l\'en sort', async () => {
+    const m = monde({ procheAccorde: true });
+    await reportBattery(m.battery, { emitterId: EMETTEUR, sessionId: 's1', payload: RELEVE });
+    expect(await servisDe(m)).toContain(PROCHE);
+    m.trace.length = 0;
+    const row = (m.prisma.relationFeatureSetting as unknown as { rows: Row[] }).rows.find((r) => r.otherId === PROCHE)!;
+    Object.assign(row, { batteryShared: false });
+    await m.cache.set(`battery:lock:${EMETTEUR}`, 'un-pas-qui-sert-le-proche', 10);
+    relacherApres(m.cache, 1_300);
+
+    await refreshBatteryBetween(m.battery, { userA: EMETTEUR, userB: PROCHE });
+
+    expect(await servisDe(m)).not.toContain(PROCHE);
+    expect(evenementsDe(m.trace, PROCHE).at(-1)).toBe(SERVER_EVENTS.BATTERY_CLEARED);
+    expect(m.trace).toContainEqual(expect.objectContaining({ retract: PROCHE }));
+  });
+
   it('la tentative est bornée : un verrou qui reste pris ne sert rien et rend la main', async () => {
+    const debut = Date.now();
     const m = monde({ procheAccorde: false });
     await reportBattery(m.battery, { emitterId: EMETTEUR, sessionId: 's1', payload: RELEVE });
     m.trace.length = 0;
@@ -208,5 +249,6 @@ describe('un gain refusé sous un verrou pris se rejoue une fois', () => {
 
     expect(evenementsDe(m.trace, PROCHE)).toEqual([]);
     expect(await servisDe(m)).not.toContain(PROCHE);
+    expect(Date.now() - debut).toBeLessThan(4_000);
   });
 });
