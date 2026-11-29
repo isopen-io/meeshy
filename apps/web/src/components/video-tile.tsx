@@ -1,3 +1,4 @@
+import { formatPreviewFileSize } from '@meeshy/shared/utils/conversation-preview-strings';
 import { useCallback, useRef, useState } from 'react';
 
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -45,7 +46,7 @@ export function VideoFallback({ attachment }: { readonly attachment: Attachment 
         {attachment.originalName !== '' ? attachment.originalName : translate(currentInterfaceLanguage(), 'media.video.fallbackName')}
       </span>
       <span className="shrink-0 text-time opacity-70 tabular-nums">
-        {duration ?? translate(currentInterfaceLanguage(), 'media.size.kb', { size: String(Math.round(attachment.fileSize / 1024)) })}
+        {duration ?? formatPreviewFileSize(currentInterfaceLanguage(), attachment.fileSize)}
       </span>
     </div>
   );

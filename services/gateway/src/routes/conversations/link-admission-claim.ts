@@ -35,6 +35,24 @@ export async function claimLinkUse(
   return claim.count > 0;
 }
 
+/**
+ * Rend la place qu'une entrée démentie ou en panne avait prise (#20900) :
+ * sans quoi une entrée refusée APRÈS la réservation consumait le lien d'un
+ * usage que personne n'a fait — un lien à `maxUses` s'épuisait en refus. Un
+ * compteur ne descend jamais sous zéro. Ne rejette jamais : une place non
+ * rendue est un compte faux, pas une raison de faire échouer la réponse.
+ */
+export async function releaseLinkUse(prisma: PrismaClient, linkId: string): Promise<void> {
+  try {
+    await prisma.conversationShareLink.updateMany({
+      where: { id: linkId, currentUses: { gt: 0 } },
+      data: { currentUses: { decrement: 1 } },
+    });
+  } catch {
+    return;
+  }
+}
+
 export const LINK_EXHAUSTED_RACE: LinkAdmissionRefusal = {
   granted: false,
   status: 409,

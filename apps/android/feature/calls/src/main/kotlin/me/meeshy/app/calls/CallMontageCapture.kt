@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -341,6 +342,21 @@ private fun CaptureFlash(flashCount: Int, reduceMotion: Boolean) {
     )
 }
 
+/**
+ * La durée du film, relue chaque seconde pleine depuis [elapsedMillis] (l'horloge monotone du contrôleur, #20288) ; la
+ * dernière source reçue est celle qu'on lit, sans redémarrer le chrono.
+ */
+@Composable
+internal fun rememberRecordingElapsed(startedAtMillis: Long, elapsedMillis: () -> Long): State<Long> {
+    val latest by rememberUpdatedState(elapsedMillis)
+    return produceState(0L, startedAtMillis) {
+        while (true) {
+            value = latest()
+            delay(1_000L - value % 1_000L)
+        }
+    }
+}
+
 /** Pendant le film : le chrono, puis le bouton stop (iOS `CallModeRecordingStop`). */
 @Composable
 internal fun CallCaptureRecordingStop(
@@ -349,12 +365,7 @@ internal fun CallCaptureRecordingStop(
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val elapsed by produceState(0L, startedAtMillis) {
-        while (true) {
-            value = elapsedMillis()
-            delay(1_000L - value % 1_000L)
-        }
-    }
+    val elapsed by rememberRecordingElapsed(startedAtMillis, elapsedMillis)
     val stopLabel = stringResource(R.string.call_mode_record_stop)
     val stopHint = stringResource(R.string.call_mode_record_stop_hint)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {

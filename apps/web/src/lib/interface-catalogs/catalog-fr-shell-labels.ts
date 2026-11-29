@@ -95,7 +95,6 @@ const frShellLabels = {
   'media.filmstrip.item': 'Média {index} sur {total}',
   'media.filmstrip.item.protected': 'Média protégé {index} sur {total}',
   'media.video.fallbackName': 'Vidéo',
-  'media.size.kb': '{size} Ko',
   'media.playback.failed': 'Lecture impossible — Réessayer',
   'media.download.ask': 'Télécharger {name}, {size}',
   'media.download.askUnsized': 'Télécharger {name}',
