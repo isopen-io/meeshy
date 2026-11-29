@@ -918,6 +918,11 @@
     <string name="game_notebook_remove_failed">تعذّر على السيرة حذف هذه الصورة.</string>
     <string name="game_notebook_size">تشغل السيرة %1$s.</string>
     <string name="game_photo_a11y">صورة: %1$s</string>
+    <string name="game_photo_alert_a11y">%1$s: %2$s. هل نخلّد هذه اللحظة مع مي وميو؟</string>
+    <string name="game_photo_alert_never">عدم الاقتراح مجددًا</string>
+    <string name="game_photo_alert_open">عرض</string>
+    <string name="game_photo_alert_resume">تستأنف سجلّك عند %1$s: هل نخلّدها؟</string>
+    <string name="game_photo_alert_start">تخليد</string>
     <string name="game_photo_author_caption_achievement">مأثرة</string>
     <string name="game_photo_author_caption_mission">حلم حقّقه</string>
     <string name="game_photo_author_caption_rank">رتبة بلغها</string>
