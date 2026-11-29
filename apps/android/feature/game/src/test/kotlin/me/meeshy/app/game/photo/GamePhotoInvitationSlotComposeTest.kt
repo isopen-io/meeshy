@@ -3,10 +3,12 @@ package me.meeshy.app.game.photo
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.runBlocking
@@ -24,6 +26,9 @@ import org.robolectric.annotation.Config
 /**
  * La bannière et la feuille de l'invitation à immortaliser (#20755), iso de `GamePhotoInvitationSlot` (iOS, #20818) :
  * elle paraît sur un écran libre et s'y accuse une fois, attend sinon, « Voir » ouvre la feuille, × vaut « Plus tard ».
+ *
+ * Les boutons de la FEUILLE se touchent par leur action d'accessibilité : sous Robolectric, un toucher injecté dans la
+ * fenêtre d'une `ModalBottomSheet` n'atteint pas ses enfants (même constat que `PermissionRationaleSheetTouchTest`).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -151,7 +156,7 @@ class GamePhotoInvitationSlotComposeTest {
         show(sut, onOpenSettings = { settings++ })
 
         compose.onNodeWithTag(PHOTO_ALERT_OPEN_TAG).performClick()
-        compose.onNodeWithTag(PHOTO_ALERT_NEVER_TAG).performClick()
+        compose.onNodeWithTag(PHOTO_ALERT_NEVER_TAG).performSemanticsAction(SemanticsActions.OnClick)
 
         compose.waitUntil(5_000) { settings == 1 && sut.invitations.pending.value == null }
     }
