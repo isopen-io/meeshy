@@ -1221,3 +1221,8 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Revue adversariale : BLOQUANTE (un membre réadmis dans la fenêtre était annoncé parti et sorti des rooms), corrigée dans le lot avec les points 2, 3 et 5 ; restent notés dans #21054 : arrêt du processus entre fermeture et solde, salon passé dans une autre communauté privée (la réouverture rend l'état d'avant le rejeu, comme avant le lot).
 - Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/services/conversations`, `src/services/conversations`, `ExpiredShareLinksCleanupService*`, `tsc-never-loaded`, `server-emit-door-sweep`, `src/__tests__/unit/routes/conversations`, `src/__tests__/security` : 167 suites, 1 750 témoins verts.
 - Prochain lot recommandé : #21054, puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 23:37 UTC
+
+- Début du run : #21057 (#21034) fusionnée dans `dev` (`566cf1fa8`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `salonWithdrawalBacklog.ts` ni `salonWithdrawalReplay.ts`.
+- Lot : #21054 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule — en cours.
