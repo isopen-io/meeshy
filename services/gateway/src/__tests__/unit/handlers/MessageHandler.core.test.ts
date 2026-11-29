@@ -308,7 +308,7 @@ function makeMockReadStatusService() {
   return {
     markMessagesAsReceived: jest.fn(async () => undefined),
     getLatestMessageSummary: jest.fn(async () => ({ totalMembers: 2, deliveredCount: 1, readCount: 0 })),
-    getUnreadCountsForParticipants: jest.fn(async () => new Map<string, number>()),
+    measureUnreadCountsForParticipants: jest.fn(async () => ({ counts: new Map<string, number>(), complete: true })),
   };
 }
 
@@ -1883,7 +1883,7 @@ describe('MessageHandler._updateUnreadCounts', () => {
     const msg = { id: 'msg-1', conversationId: 'conv-abc', senderId: null, content: 'hi', createdAt: new Date(), sender: null, attachments: [], translations: [] } as any;
     await handler.broadcastNewMessage(msg, 'conv-abc');
 
-    const [lot, convId] = (readStatusService.getUnreadCountsForParticipants as any).mock.calls[0];
+    const [lot, convId] = (readStatusService.measureUnreadCountsForParticipants as any).mock.calls[0];
     expect(lot).toEqual([{ id: 'p1', userId: 'u1', joinedAt: expect.any(Date) }]);
     expect(convId).toBe('conv-normalized');
   });
@@ -1893,7 +1893,7 @@ describe('MessageHandler._updateUnreadCounts', () => {
     const unreadCounts = new Map([['p2', 3]]);
     const readStatusService = {
       ...makeMockReadStatusService(),
-      getUnreadCountsForParticipants: jest.fn(async () => unreadCounts),
+      measureUnreadCountsForParticipants: jest.fn(async () => ({ counts: unreadCounts, complete: true })),
     };
     const prisma = makeMockPrisma({
       participant: {
@@ -1919,7 +1919,7 @@ describe('MessageHandler._updateUnreadCounts', () => {
     const io = makeMockIo();
     const readStatusService = {
       ...makeMockReadStatusService(),
-      getUnreadCountsForParticipants: jest.fn(async () => { throw new Error('DB fail'); }),
+      measureUnreadCountsForParticipants: jest.fn(async () => { throw new Error('DB fail'); }),
     };
     const prisma = makeMockPrisma({
       participant: { findMany: jest.fn(async () => [{ id: 'p2', userId: 'u2', joinedAt: new Date() }]) },
@@ -2641,7 +2641,7 @@ describe('MessageHandler — coverage gap tests', () => {
       ...makeMockReadStatusService(),
       markMessagesAsReceived: jest.fn(async () => { throw new Error('boom'); }),
       getLatestMessageSummary: jest.fn(async () => { throw new Error('boom'); }),
-      getUnreadCountsForParticipants: jest.fn(async () => new Map()),
+      measureUnreadCountsForParticipants: jest.fn(async () => ({ counts: new Map(), complete: true })),
     };
     const privacyService = {
       getPreferencesForUsers: jest.fn(async (users: any[]) =>

@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { applyCommunityAdmission } from './communityMembershipSync';
-import { exitCommunitySalonsOf, type SalonExitDeps } from './communitySalonExit';
+import { communityGuardsItsSalons, exitCommunitySalonsOf, type SalonExitDeps } from './communitySalonExit';
 import { PARTICIPATION_VIVANTE, participationEstVivante } from '../../routes/conversations/utils/access-control';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { scheduleCommunityAddedAnnouncement } from '../notifications/community-added';
@@ -15,6 +15,13 @@ export type SalonAdoptionPrisma = Pick<PrismaClient, 'community' | 'conversation
 export type SalonAdoptionRequest = {
   readonly communityId: string;
   readonly createdBy: string;
+  /**
+   * #16739 — la communauté s'éteint (désactivation) : qui entre garde sa place
+   * dans les salons, mais n'est prévenu d'aucun ajout — ni bannière
+   * `community_added`, ni `community:member-joined` — à une communauté que
+   * plus personne ne lit.
+   */
+  readonly quiet?: true;
 };
 
 /**
@@ -24,6 +31,27 @@ export type SalonAdoptionRequest = {
  */
 export function isBecomingPrivate(change: { readonly before: boolean; readonly requested: boolean | undefined }): boolean {
   return change.before === false && change.requested === true;
+}
+
+type CommunityGuardState = { readonly isPrivate: boolean; readonly isActive: boolean };
+
+/**
+ * #16739 — un geste qui REFERME les salons : la communauté les garde après
+ * (`communityGuardsItsSalons` : privée, ou désactivée) ET le geste a fermé
+ * une porte — elle devient privée (vivante ou non : une désactivée rendue
+ * privée, ou réactivée et rendue privée d'un même geste, passe aussi par la
+ * loi, ses portes n'ayant jamais fait sortir qui était déjà là), ou une
+ * PUBLIQUE vivante est désactivée. Une privée désactivée tenait déjà la loi
+ * depuis sa bascule ; une communauté rouverte ne fait entrer ni sortir personne.
+ */
+export function isBecomingGuarded(
+  before: CommunityGuardState,
+  requested: { readonly isPrivate?: boolean; readonly isActive?: boolean },
+): boolean {
+  const after = { isPrivate: requested.isPrivate ?? before.isPrivate, isActive: requested.isActive ?? before.isActive };
+  const becomesPrivate = !before.isPrivate && after.isPrivate;
+  const deactivatesPublic = before.isActive && !after.isActive && !before.isPrivate;
+  return communityGuardsItsSalons(after) && (becomesPrivate || deactivatesPublic);
 }
 
 /**
@@ -78,6 +106,7 @@ export type SalonOccupantBudget = (
 ) => Promise<CommunityAdditionVerdict & { readonly saturated?: readonly string[]; rendre?(): Promise<void> }>;
 
 const ALLOWED: CommunityAdditionVerdict = { allowed: true, retryAfter: 0 };
+const SILENT: CommunityMemberAnnounce = () => undefined;
 
 /**
  * `admitSalonOccupants` sous le budget des ajouts sans accord (#20694) : faire
@@ -125,14 +154,16 @@ export async function admitSalonOccupantsUnderBudget(
       kind: 'admitted',
       reactivations: [],
       creations: admitted.map((userId) => ({ userId, role: 'member' as const, via: 'invited' as const })),
-    }, announce);
+    }, request.quiet ? SILENT : announce);
   } catch (error) {
     // #20705 — rien n'est entré : le débit se rend, sinon l'essai suivant trouverait ces personnes saturées.
     await verdict.rendre?.().catch(() => undefined);
     throw error;
   }
   // #18052 — qui entre l'apprend, au nom du créateur dont l'autorité l'a fait entrer.
-  scheduleCommunityAddedAnnouncement(prisma, { communityId: request.communityId, actorId: request.createdBy, recipientIds: admitted });
+  if (!request.quiet) {
+    scheduleCommunityAddedAnnouncement(prisma, { communityId: request.communityId, actorId: request.createdBy, recipientIds: admitted });
+  }
   return { kind: 'admitted', admitted, outsiders: [...former, ...strangers.filter((userId) => !admitted.includes(userId))] };
 }
 

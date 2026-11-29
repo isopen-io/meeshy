@@ -25,7 +25,7 @@ export interface ConversationHandlerDependencies {
   prisma: PrismaClient;
   connectedUsers: Map<string, SocketUser>;
   socketToUser: Map<string, string>;
-  readStatusService: Pick<MessageReadStatusService, 'getUnreadCount' | 'getLatestMessageSummary'>;
+  readStatusService: Pick<MessageReadStatusService, 'measureUnreadCount' | 'getLatestMessageSummary'>;
   /**
    * Retracte la frappe que CE socket a diffusée dans la conversation qu'il
    * quitte — `StatusHandler.retractTypingIn` en pratique.
@@ -86,7 +86,7 @@ export class ConversationHandler {
   private prisma: PrismaClient;
   private connectedUsers: Map<string, SocketUser>;
   private socketToUser: Map<string, string>;
-  private readStatusService: Pick<MessageReadStatusService, 'getUnreadCount' | 'getLatestMessageSummary'>;
+  private readStatusService: Pick<MessageReadStatusService, 'measureUnreadCount' | 'getLatestMessageSummary'>;
   private retractTyping?: (socket: Socket, conversationId: string) => Promise<void>;
   private replayLiveLocations?: (socket: Socket, conversationId: string) => void | Promise<void>;
   private presenceViewer: (userId: string) => Promise<PresenceViewer>;
@@ -265,19 +265,34 @@ export class ConversationHandler {
         // `User.id` (contrat documenté dans MessageReadStatusService, qui nomme
         // le chemin anonyme comme le cas courant).
         try {
-          const unreadCount = await this.readStatusService.getUnreadCount(participationId, normalizedId);
-          // Pont ✦ : `null` EXPLICITE (cycle 63). On rejoint une conversation
-          // pour la LIRE — l'ouvrir CONSOMME le pont, et c'est un fait que ce
-          // handler connaît sans rien calculer. L'effacement est donc voulu
-          // ici, à la différence de l'instantané de reconnexion qui, lui,
-          // s'abstient. Depuis que l'absence du champ signifie « je n'ai pas
-          // calculé », ne rien dire aurait laissé le pont en place sur une
-          // conversation qu'on vient précisément d'ouvrir.
-          socket.emit(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED, {
-            conversationId: normalizedId,
-            unreadCount,
-            ...bridgeComputed(undefined),
-          });
+          // La MESURE, pas la projection (#20825). Ce site avait déjà la bonne
+          // posture pour une lecture qui LÈVE — son `catch` n'émet rien — et la
+          // mauvaise pour une lecture qui AVALE : `getUnreadCount` rend zéro sur
+          // un accroc base comme sur un participant non résoluble, et le zéro
+          // partait avec un `bridge: null`. L'effacement du pont est juste ici
+          // (ouvrir une conversation le CONSOMME) ; le compteur, lui, était un
+          // mensonge qui éteignait la pastille et la pastille d'icône d'app.
+          const measured = await this.readStatusService.measureUnreadCount(participationId, normalizedId);
+          // Le `warn` ne REMPLACE pas la suite du handler : la resynchronisation
+          // des accusés qui suit ce bloc n'a rien à voir avec la pastille, et un
+          // `return` ici la perdrait — la première rédaction de ce correctif le
+          // faisait.
+          if (!measured.complete) {
+            logger.warn('unread count unproven on join — badge withheld', { conversationId: normalizedId });
+          } else {
+            // Pont ✦ : `null` EXPLICITE (cycle 63). On rejoint une conversation
+            // pour la LIRE — l'ouvrir CONSOMME le pont, et c'est un fait que ce
+            // handler connaît sans rien calculer. L'effacement est donc voulu
+            // ici, à la différence de l'instantané de reconnexion qui, lui,
+            // s'abstient. Depuis que l'absence du champ signifie « je n'ai pas
+            // calculé », ne rien dire aurait laissé le pont en place sur une
+            // conversation qu'on vient précisément d'ouvrir.
+            socket.emit(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED, {
+              conversationId: normalizedId,
+              unreadCount: measured.count,
+              ...bridgeComputed(undefined),
+            });
+          }
         } catch (err) {
           logger.warn('unread count fetch failed on join (non-blocking)', { conversationId: normalizedId, error: err });
         }

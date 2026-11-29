@@ -439,6 +439,18 @@ export function registerConversationDetailRoute(
       // manuelle comparait un id de participant a la colonne `userId` et ne
       // matchait rien. Le compteur retombait silencieusement a 0 — et ce 0
       // ecrasait ensuite le badge que le socket venait de pousser juste.
+      // #20825 — ce site sert un zéro FABRIQUÉ sur un accroc base (la
+      // projection fail-open, PUIS le `catch` de cette route), dans l'amorce de
+      // fil que les trois clients montent à chaque ouverture ; son propre
+      // commentaire, juste au-dessus, décrit ce défaut au passé.
+      //
+      // **Omettre la clé a été ESSAYÉ et MESURÉ INEFFICACE** : `APIConversation
+      // .unreadCount` est `Int?` côté iOS, et `toConversation` la projette en
+      // `unreadCount ?? 0` (`ConversationModels.swift:487`) — l'absence rend
+      // donc exactement le zéro qu'on voulait éviter. Corriger ici EXIGE un
+      // changement de client, donc une décision de contrat : #20860. Le lot
+      // préfère un défaut nommé à une correction qui n'atteint aucun lecteur
+      // (cycle 122 : « qui AFFICHE ce qu'il élit ? »).
       let unreadCount = 0;
       // Le rôle du lecteur DANS cette conversation, pour l'effectif servi plus
       // bas. Il ne peut pas se lire dans `conversation.participants` : cette

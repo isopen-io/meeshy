@@ -83,12 +83,20 @@ const mockGetMessageStatusDetails = jest.fn<any>();
 const mockFilterReadReceiptVisible = jest.fn<any>();
 const mockGetLatestMessageSummary = jest.fn<any>();
 const mockGetMessageReadStatus = jest.fn<any>();
+/** #20825 — par défaut, une mesure PROUVÉE adossée à la même valeur. */
+const mockMeasureUnreadCount = jest.fn<any>(async (...a: any[]) => ({
+  count: await mockGetUnreadCount(...a),
+  complete: true,
+}));
 
 jest.mock('../../../services/MessageReadStatusService', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
     markMessagesAsRead: mockMarkMessagesAsRead,
     markMessagesAsReceived: mockMarkMessagesAsReceived,
     getUnreadCount: mockGetUnreadCount,
+    // #20825 — le raccourci « aucun non-lu ⇒ ne rien figer » lit la MESURE :
+    // un zéro de repli ne doit plus faire sauter une écriture irréversible.
+    measureUnreadCount: (...a: any[]) => mockMeasureUnreadCount(...a),
     getConversationReadStatuses: mockGetConversationReadStatuses,
     getMessageStatusDetails: mockGetMessageStatusDetails,
     filterReadReceiptVisible: mockFilterReadReceiptVisible,
@@ -571,6 +579,30 @@ describe('#4349 critère 4 — markedCount est le nombre RÉELLEMENT FIGÉ', () 
     // Elle existe toujours — sous son propre nom.
     expect(data.markedCount).not.toBe(UNREAD_COUNT);
     expect(data.unreadCount).toBe(UNREAD_COUNT);
+  });
+
+  /**
+   * #20825, constat BLOQUANT de l'audit adversarial — le raccourci « aucun
+   * non-lu ⇒ ne rien figer » DÉCIDAIT sur un zéro de repli.
+   *
+   * Sur un accroc base, la projection rendait 0 : le curseur n'avançait pas, la
+   * diffusion ne partait pas, la route répondait 200 « tout lu » — et la
+   * cascade de notifications partait quand même, vidant la cloche. La lecture
+   * de l'utilisateur était PERDUE en silence, et la pastille remontait au
+   * prochain `GET /conversations` sans rien pour l'expliquer. Un effet
+   * IRRÉVERSIBLE décidé par une valeur que personne n'avait mesurée.
+   */
+  it('ne saute PAS le marquage quand le compte de non-lus n\'est pas prouvé (#20825)', async () => {
+    const app = await buildApp();
+    // La forme RÉELLE de l'échec : résolue, zéro, aucun rejet.
+    mockMeasureUnreadCount.mockResolvedValueOnce({ count: 0, complete: false });
+
+    const response = await postReceipt(app, { type: 'read' });
+
+    expect(response.statusCode).toBe(200);
+    // L'écriture est idempotente : la payer pour rien ne coûte qu'une requête,
+    // la sauter perd la lecture.
+    expect(mockMarkMessagesAsRead).toHaveBeenCalled();
   });
 
   it('`read` et `received` rendent le MÊME markedCount sur le MÊME état figé', async () => {

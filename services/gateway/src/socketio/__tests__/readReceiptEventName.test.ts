@@ -75,7 +75,7 @@ function makeHarness(overrides: { unreadCount?: number } = {}) {
     } as any,
     readStatusService: {
       getLatestMessageSummary: jest.fn<any>().mockResolvedValue({ lastMessageId: 'm1' }),
-      getUnreadCount: jest.fn<any>().mockResolvedValue(overrides.unreadCount ?? 0),
+      measureUnreadCount: jest.fn<any>().mockResolvedValue({ count: overrides.unreadCount ?? 0, complete: true }),
     },
     privacyPreferencesService: {
       shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(true),
