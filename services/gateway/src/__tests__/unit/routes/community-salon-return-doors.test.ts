@@ -34,6 +34,10 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
 jest.mock('../../../services/message-translation/conversationLanguageChanges', () => ({
   announceConversationLanguageChange: jest.fn<any>(),
 }));
+const mockEmitMemberCount = jest.fn<any>();
+jest.mock('../../../socketio/emitConversationMemberCount', () => ({
+  emitConversationMemberCountEvent: (...args: any[]) => mockEmitMemberCount(...args),
+}));
 jest.mock('../../../routes/communities/member-presence', () => ({
   gateConversationParticipantsPresence: jest.fn<any>(async (_p: unknown, _v: unknown, rows: unknown[]) => rows),
 }));
@@ -66,6 +70,9 @@ type Monde = {
   readonly vivants?: readonly string[];
   /** Retirés de la communauté APRÈS le verdict : la relecture d'après écriture ne les trouve plus (#20890). */
   readonly retiresApresVerdict?: readonly string[];
+  /** La relecture d'après écriture lève (#20890). */
+  readonly relecturePanne?: boolean;
+  readonly createur?: string;
 };
 
 const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, isActive: true });
@@ -80,7 +87,7 @@ function communauteDouble(monde: Monde) {
         const where = args.select.members.where;
         return {
           id: COMMUNAUTE,
-          createdBy: CREATEUR,
+          createdBy: monde.createur ?? CREATEUR,
           isPrivate: monde.isPrivate ?? true,
           isActive: monde.desactivee !== true,
           members: monde.lignes.filter((l) => l.userId === where.userId && l.isActive === (where.isActive ?? true)),
@@ -92,6 +99,7 @@ function communauteDouble(monde: Monde) {
         .filter((l) => args.where.communityId === COMMUNAUTE && args.where.userId.in.includes(l.userId))
         .map((l) => ({ id: `cm-${l.userId}`, ...l }))),
       findFirst: jest.fn<any>(async (args: any) => {
+        if (monde.relecturePanne) throw new Error('mongo indisponible');
         if (args.where.communityId !== COMMUNAUTE) return null;
         if ((monde.retiresApresVerdict ?? []).includes(args.where.userId)) return null;
         const ligne = monde.lignes.find((l) => l.userId === args.where.userId && l.isActive);
@@ -128,7 +136,7 @@ const CIBLE_BANNIE = {
   shareLinkId: null,
 };
 
-async function debannir(monde: Monde & { readonly communityId?: string | null; readonly cible?: typeof CIBLE_BANNIE; readonly communityBudget?: any }) {
+async function debannir(monde: Monde & { readonly communityId?: string | null; readonly cible?: typeof CIBLE_BANNIE; readonly communityBudget?: any; readonly socketIO?: any }) {
   const prisma: any = {
     ...communauteDouble(monde),
     participant: {
@@ -146,7 +154,7 @@ async function debannir(monde: Monde & { readonly communityId?: string | null; r
     targetKey: CIBLE,
     currentUserId: ACTEUR,
     platformRole: 'USER',
-    socketIO: null,
+    socketIO: monde.socketIO ?? null,
     ...(monde.communityBudget !== undefined ? { communityBudget: monde.communityBudget } : {}),
   });
   return { verdict, prisma };
@@ -439,26 +447,50 @@ describe('#20740 — débannir paie le budget des ajouts quand il fait rentrer d
  * observent l'écriture de fermeture, pas le seul statut.
  */
 describe('#20890 — débannir et restaurer revérifient l’appartenance après écriture', () => {
-  const fermeture = (id: string) => expect.objectContaining({
-    where: { id, isActive: true },
-    data: expect.objectContaining({ isActive: false, leftAt: expect.any(Date) }),
-  });
+  const passerelle = () => {
+    const joinUserToConversationRoom = jest.fn<any>().mockResolvedValue(undefined);
+    const io = { to: jest.fn<any>(() => ({ emit: jest.fn<any>() })) };
+    return { joinUserToConversationRoom, socketIO: { getManager: () => ({ getIO: () => io, joinUserToConversationRoom }) } };
+  };
 
-  it('débannir : une cible retirée de la communauté pendant le geste ne garde pas le salon, et son retour n’est pas annoncé', async () => {
-    const { verdict, prisma } = await debannir({ lignes: [membre(ACTEUR), membre(CIBLE)], retiresApresVerdict: [CIBLE] });
+  it('débannir : une cible retirée de la communauté pendant le geste ne garde pas le salon — ligne rendue à son état d’avant, ni rejointe ni retour annoncé', async () => {
+    const p = passerelle();
+    const { verdict, prisma } = await debannir({ lignes: [membre(ACTEUR), membre(CIBLE)], retiresApresVerdict: [CIBLE], socketIO: p.socketIO });
 
     expect(verdict.genre).toBe('ok');
     expect(prisma.participant.update).toHaveBeenCalledWith({ where: { id: 'p-cible' }, data: { bannedAt: null, isActive: true, leftAt: null } });
-    expect(prisma.participant.updateMany).toHaveBeenCalledWith(fermeture('p-cible'));
+    expect(prisma.participant.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p-cible', isActive: true },
+      data: { isActive: false, leftAt: CIBLE_BANNIE.leftAt },
+    });
     expect(prisma.participant.update.mock.invocationCallOrder[0]).toBeLessThan(prisma.participant.updateMany.mock.invocationCallOrder[0]);
     expect(announceConversationLanguageChange).not.toHaveBeenCalled();
+    expect(p.joinUserToConversationRoom).not.toHaveBeenCalled();
+    expect(mockEmitMemberCount).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ membershipRestored: false }) }));
   });
 
-  it('débannir : une cible restée membre garde le salon, sans fermeture (contrôle)', async () => {
-    const { prisma } = await debannir({ lignes: [membre(ACTEUR), membre(CIBLE)] });
+  it('débannir : une cible restée membre garde le salon, est rebranchée et annoncée (contrôle)', async () => {
+    const p = passerelle();
+    const { prisma } = await debannir({ lignes: [membre(ACTEUR), membre(CIBLE)], socketIO: p.socketIO });
 
     expect(prisma.participant.updateMany).not.toHaveBeenCalled();
     expect(announceConversationLanguageChange).toHaveBeenCalledTimes(1);
+    expect(p.joinUserToConversationRoom).toHaveBeenCalledWith(CIBLE, CONV_ID);
+    expect(mockEmitMemberCount).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ membershipRestored: true }) }));
+  });
+
+  it('débannir : une relecture qui lève vaut un démenti (fail-closed)', async () => {
+    const { prisma } = await debannir({ lignes: [membre(ACTEUR), membre(CIBLE)], relecturePanne: true });
+
+    expect(prisma.participant.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'p-cible', isActive: true } }));
+    expect(announceConversationLanguageChange).not.toHaveBeenCalled();
+  });
+
+  it('débannir : le créateur de la communauté n’est pas relu', async () => {
+    const { prisma } = await debannir({ lignes: [membre(ACTEUR), membre(CREATEUR)], cible: { ...CIBLE_BANNIE, userId: CREATEUR }, retiresApresVerdict: [CREATEUR] });
+
+    expect(prisma.participant.update).toHaveBeenCalledWith({ where: { id: 'p-cible' }, data: { bannedAt: null, isActive: true, leftAt: null } });
+    expect(prisma.participant.updateMany).not.toHaveBeenCalled();
   });
 
   it('débannir : une admission qui ÉCRIT la cible membre ne relit rien (la réactivation défait le retrait)', async () => {
@@ -468,13 +500,23 @@ describe('#20890 — débannir et restaurer revérifient l’appartenance après
     expect(prisma.participant.updateMany).not.toHaveBeenCalled();
   });
 
-  it('restaurer : un membre retiré pendant le geste ne retrouve pas le salon — 403, ligne refermée', async () => {
+  it('restaurer : un membre retiré pendant le geste ne retrouve pas le salon — 403, ligne rendue « supprimée pour moi »', async () => {
     const { res, prisma } = await restaurer({ lignes: [membre(ACTEUR)], retiresApresVerdict: [ACTEUR] });
 
     expect(res.statusCode).toBe(403);
     expect(res.json().code).toBe('COMMUNITY_MEMBERS_ONLY');
-    expect(prisma.participant.updateMany).toHaveBeenCalledWith(fermeture('p-acteur'));
+    expect(prisma.participant.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p-acteur', isActive: true },
+      data: { isActive: false, deletedForMe: new Date('2026-11-01') },
+    });
     expect(announceConversationLanguageChange).not.toHaveBeenCalled();
+  });
+
+  it('restaurer : le créateur de la communauté n’est pas relu', async () => {
+    const { res, prisma } = await restaurer({ lignes: [], createur: ACTEUR, retiresApresVerdict: [ACTEUR] });
+
+    expect(res.statusCode).toBe(200);
+    expect(prisma.participant.updateMany).not.toHaveBeenCalled();
   });
 
   it('restaurer : un membre resté membre retrouve le salon, sans fermeture (contrôle)', async () => {

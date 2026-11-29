@@ -7,7 +7,7 @@
  * regarder la communauté qui héberge le salon. Un ancien membre d'une
  * communauté privée (parti, retiré) y retrouvait donc l'écriture et la
  * lecture que #16695 / #16704 lui retirent. Le pont n'entre désormais que
- * sous `mayReturnToSalon` : membre actif ou créateur d'une communauté privée
+ * sous `planSalonReturn` (puis `confirmSalonEntry` après écriture, #20890) : membre actif ou créateur d'une communauté privée
  * (ou désactivée) ; salon hors communauté ou communauté publique vivante,
  * inchangé ; une lecture qui échoue ne crée rien.
  *

@@ -127,7 +127,7 @@ export async function restoreConversationForMe(
       // vient d'être réactivée.
       // #20890 — un retrait de la communauté commis entre le verdict et cette
       // écriture ne laisse pas la ligne rallumée : elle se referme, avant toute annonce.
-      if (!(await confirmSalonEntry(prisma, { ...salonReturn, userId, participantId: participant.id, conversationId, now: new Date() }))) return refuseNonMemberReturn(reply);
+      if (!(await confirmSalonEntry(prisma, { ...salonReturn, userId, participantId: participant.id, conversationId, now: new Date(), withdrawTo: { deletedForMe: participant.deletedForMe } }))) return refuseNonMemberReturn(reply);
       invalidateParticipantLookup(participant.id, conversationId);
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: participant.language, readerUserId: userId });
 
