@@ -53,6 +53,7 @@ import { exclusiveFloorMsFor, type PersonalHistoryHiding } from "./personalHisto
 import { isCaptureNoticeCandidate, uncountedCaptureNotices } from "./messaging/captureNoticeVisibility";
 import {
   unreadCountsMeasured,
+  unreadCountsPartlyProven,
   unreadCountsUnproven,
   type MeasuredUnreadCounts,
 } from "./unreadVerdict";
@@ -160,13 +161,14 @@ export async function measureUnreadCounts(
       expiresAt?: Date | null;
     }>;
 
-    const candidateIds = rows.filter(isCaptureNoticeCandidate).map((r) => r.id as string);
-    const uncountedFor = await uncountedCaptureNotices(prisma, candidateIds);
+    const candidates = rows.filter(isCaptureNoticeCandidate);
+    const candidateIds = candidates.map((r) => r.id as string);
+    const notices = await uncountedCaptureNotices(prisma, candidateIds);
     const floorsToCount: ReadonlyArray<UnreadFloor> =
       candidateIds.length === 0
         ? floors
         : floors.map((f) => {
-            const uncounted = uncountedFor(f.id);
+            const uncounted = notices.uncountedFor(f.id);
             if (uncounted.size === 0) return f;
             return { ...f, hiddenMessageIds: new Set([...(f.hiddenMessageIds ?? []), ...uncounted]) };
           });
@@ -219,15 +221,42 @@ export async function measureUnreadCounts(
     // PROPRES de f après son plancher). `allTimestamps` et chaque paquet sont
     // triés ascendant ci-dessus, la même recherche binaire est donc valide
     // sur l'un comme sur l'autre.
-    return unreadCountsMeasured(
-      new Map(
-        floorsToCount.map((f) => {
-          if (f.hiddenMessageIds !== null) return [f.id, countExcludingHidden(f, f.hiddenMessageIds)];
-          const own = bySender.get(f.id) ?? [];
-          return [f.id, countAbove(allTimestamps, f.floorMs) - countAbove(own, f.floorMs)];
-        })
-      )
+    const counts = new Map(
+      floorsToCount.map((f): [string, number] => {
+        if (f.hiddenMessageIds !== null) return [f.id, countExcludingHidden(f, f.hiddenMessageIds)];
+        const own = bySender.get(f.id) ?? [];
+        return [f.id, countAbove(allTimestamps, f.floorMs) - countAbove(own, f.floorMs)];
+      })
     );
+
+    // La TROISIÈME lecture du verdict (#20939) : sans elle, un `unreadCount`
+    // amputé de tous les candidats sortait CERTIFIÉ, et un zéro certifié vaut
+    // `bridge: null`, donc l'effacement du pont chez les deux clients. Les
+    // comptes voyagent quand même — le repli d'affichage que `unreadVerdict.ts`
+    // promet aux lectures REST, qui jettent le verdict.
+    if (notices.proven) return unreadCountsMeasured(counts);
+
+    // Le grain est PAR PLANCHER, et il est exact — pas « tous », qui était le
+    // premier jet (audit de #20939, F2). Un candidat ne peut changer le compte
+    // de `f` que s'il est AU-DESSUS de son plancher et n'est pas de SA main :
+    // les deux chemins de comptage écartent déjà ses propres messages et tout
+    // ce qui est au niveau ou sous le plancher, donc un candidat hors de cette
+    // zone laisse son compte identique à ce qu'une lecture réussie aurait
+    // rendu. Taire ce plancher-là retirerait une pastille pour rien — et
+    // depuis #20873 `emitUnreadCountsToRecipients` tait PAR DESTINATAIRE, donc
+    // un grain trop large retire vraiment des pastilles au lieu d'être
+    // cosmétique. Coût nul : `candidates` est déjà en mémoire.
+    //
+    // `unreadCountsPartlyProven` tient l'invariant si l'ensemble est vide : un
+    // candidat sous tous les planchers rend le verdict COMPLET, ce qui est la
+    // vérité.
+    const touchedBy = (f: UnreadFloor): boolean =>
+      candidates.some(
+        (c) =>
+          c.senderId !== f.id &&
+          (f.floorMs === null || c.createdAt.getTime() > f.floorMs)
+      );
+    return unreadCountsPartlyProven(counts, new Set(floorsToCount.filter(touchedBy).map((f) => f.id)));
   } catch (error) {
     logger.error("[unreadCountsCore] Error computing unread counts", error);
     return unreadCountsUnproven(new Map(floors.map((f) => [f.id, 0])));
