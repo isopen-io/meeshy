@@ -51,7 +51,7 @@ import { emitMessageNewBestEffort } from './messageNewEmission';
 import { emitMessageNewByLanguage } from './messageNewByLanguage';
 import { readerSignedPlanBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
-import { flooredAudience, targetWithout } from './flooredAudience';
+import { flooredAudience, flooredTarget, FLOORED_PROTECTION_SELECT, type FlooredProtection } from './flooredAudience';
 import { emitAttachmentUpdated } from './emitAttachmentUpdated';
 import { buildTranslationEvent } from './buildTranslationEvent';
 import { deliverTextTranslation, type TextTranslationReady } from './deliverTextTranslation';
@@ -2514,12 +2514,20 @@ export class MeeshySocketIOManager {
 
       // Récupérer la conversation du message pour broadcast
       let conversationId: string | null = null;
+      // `undefined` tant que la lecture n'a rien prouvé — et `flooredAudience`
+      // traite `undefined` comme PROTÉGÉ, donc n'élargit pas. Une lecture
+      // tombée ne doit pas ouvrir une surface.
+      let protection: FlooredProtection | undefined;
       try {
         const msg = await this.prisma.message.findUnique({
           where: { id: data.messageId },
-          select: { conversationId: true }
+          // #20857 (audit adversarial) — la PROTECTION du porteur, sur une
+          // lecture déjà payée : la même colonne que la jumelle
+          // (`serializeAttachmentForSocket` → `servedSideContent`).
+          select: { conversationId: true, ...FLOORED_PROTECTION_SELECT }
         });
         conversationId = msg?.conversationId || null;
+        protection = msg ?? undefined;
       } catch (error) {
         logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour transcription:`, error);
       }
@@ -2550,17 +2558,12 @@ export class MeeshySocketIOManager {
       // qui a le droit de LIRE ce message. `_broadcastAttachmentUpdated`, sept
       // lignes plus bas, applique déjà cette loi (#17025) ; ce canal-ci partait
       // nu à toute la room, donc une milliseconde AVANT elle.
-      const audience = await flooredAudience(this.prisma, normalizedId, data.messageId, (error) =>
-        logger.error('transcription:ready readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
+      const audience = await flooredAudience(
+        this.prisma, normalizedId, data.messageId,
+        (error) => logger.error('transcription:ready readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
+        { protection },
       );
-      // #20857 — l'audience ADMISE (room du fil + rooms personnelles), et non
-      // `roomName` nu : le lecteur revenu sur la LISTE a quitté la room du fil.
-      // `exceptRooms` porte l'UNION plancher ∪ non-admis, et il en faut une : la
-      // room du fil est toujours amorcée, donc retirer quelqu'un de l'adresse ne
-      // l'empêche pas de recevoir par là.
-      const target = audience.kind === 'unknown'
-        ? null
-        : targetWithout(this.io.to(audience.rooms as string | string[]), audience.exceptRooms);
+      const target = flooredTarget((rooms) => this.io.to(rooms), audience);
       if (target) {
         target.emit(SERVER_EVENTS.TRANSCRIPTION_READY, transcriptionData);
         logger.info('transcription:ready broadcast', { messageId: data.messageId, attachmentId: data.attachmentId, conversationId: normalizedId, lang: data.transcription.language });
@@ -2650,12 +2653,20 @@ export class MeeshySocketIOManager {
 
       // Récupérer la conversation du message pour broadcast
       let conversationId: string | null = null;
+      // `undefined` tant que la lecture n'a rien prouvé — et `flooredAudience`
+      // traite `undefined` comme PROTÉGÉ, donc n'élargit pas. Une lecture
+      // tombée ne doit pas ouvrir une surface.
+      let protection: FlooredProtection | undefined;
       try {
         const msg = await this.prisma.message.findUnique({
           where: { id: data.messageId },
-          select: { conversationId: true }
+          // #20857 (audit adversarial) — la PROTECTION du porteur, sur une
+          // lecture déjà payée : la même colonne que la jumelle
+          // (`serializeAttachmentForSocket` → `servedSideContent`).
+          select: { conversationId: true, ...FLOORED_PROTECTION_SELECT }
         });
         conversationId = msg?.conversationId || null;
+        protection = msg ?? undefined;
       } catch (error) {
         logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour traduction:`, error);
       }
@@ -2725,17 +2736,12 @@ export class MeeshySocketIOManager {
       // #18623 — la jumelle de `transcription:ready` : la charge porte le TEXTE
       // traduit, ses `segments`, ET l'URL de la piste TTS. Même loi, même
       // arbitrage.
-      const audience = await flooredAudience(this.prisma, normalizedId, data.messageId, (error) =>
-        logger.error('audio-translation readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
+      const audience = await flooredAudience(
+        this.prisma, normalizedId, data.messageId,
+        (error) => logger.error('audio-translation readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
+        { protection },
       );
-      // #20857 — l'audience ADMISE (room du fil + rooms personnelles), et non
-      // `roomName` nu : le lecteur revenu sur la LISTE a quitté la room du fil.
-      // `exceptRooms` porte l'UNION plancher ∪ non-admis, et il en faut une : la
-      // room du fil est toujours amorcée, donc retirer quelqu'un de l'adresse ne
-      // l'empêche pas de recevoir par là.
-      const target = audience.kind === 'unknown'
-        ? null
-        : targetWithout(this.io.to(audience.rooms as string | string[]), audience.exceptRooms);
+      const target = flooredTarget((rooms) => this.io.to(rooms), audience);
       if (target) {
         emitServerEvent(target, eventConstant, translationData);
         logger.info('audio-translation:ready broadcast', { messageId: data.messageId, attachmentId: data.attachmentId, conversationId: normalizedId, lang: data.language });

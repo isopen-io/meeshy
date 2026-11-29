@@ -59,6 +59,9 @@ import { matchesMongoWhere, type MongoDocument } from '../../__tests__/helpers/m
 const adresse = (rooms: string | readonly string[]): readonly string[] =>
   typeof rooms === 'string' ? [rooms] : rooms;
 
+/** Un message SANS protection : le seul cas où l'audience s'élargit. */
+const NU = { isViewOnce: false, isBlurred: false, expiresAt: null, deletedAt: null, isEncrypted: false } as const;
+
 const CONV = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 const MSG = 'bbbbbbbbbbbbbbbbbbbbbbbb';
 const ECRIT = new Date('2026-10-08T10:00:00Z');
@@ -71,7 +74,16 @@ const participants = (): MongoDocument[] => [
   // Le lecteur revenu sur la LISTE — il a quitté `conversation:<id>`.
   { id: 'p-liste', userId: 'u-liste', isActive: true, conversationId: CONV, role: 'member', joinedAt: AVANT, shareLinkId: null, historyVisibleFrom: null },
   // L'invité au lien ÉCHU, arrivé AVANT le message : aucun plancher ne l'exclut.
-  { id: 'p-echu', userId: null, isActive: true, conversationId: CONV, role: 'member', joinedAt: AVANT, shareLinkId: 'lnk-echu', historyVisibleFrom: null },
+  //
+  // **Il est INSCRIT (`userId` non nul), et c'est la correction d'un défaut de
+  // ce témoin relevé par l'audit adversarial.** La première rédaction le
+  // modélisait anonyme (`userId: null`) — or `guestLinkWatch.schedule` COUPE la
+  // socket d'un invité anonyme à l'échéance de son lien, donc le système fermait
+  // déjà ce cas ailleurs. La population que `loadAdmittedAudience` documente
+  // comme SANS AUCUNE BORNE est l'INSCRIT entré par lien, pour qui
+  // `_authenticateJWTUser` appelle `guestLinkWatch.dispose`. Le témoin exerçait
+  // donc le cas fermé et laissait le cas exposé non couvert.
+  { id: 'p-echu', userId: 'u-echu', isActive: true, conversationId: CONV, role: 'member', joinedAt: AVANT, shareLinkId: 'lnk-echu', historyVisibleFrom: null },
   { id: 'p-parti', userId: 'u-parti', isActive: false, conversationId: CONV, role: 'member', joinedAt: AVANT, shareLinkId: null, historyVisibleFrom: null },
   { id: 'p-banni', userId: 'u-banni', isActive: true, conversationId: CONV, role: 'member', bannedAt: ECRIT, joinedAt: AVANT, shareLinkId: null, historyVisibleFrom: null },
 ];
@@ -91,7 +103,7 @@ function prismaOf(rows: MongoDocument[]) {
 
 describe('#20857 — les deux canaux « room directe » adressent l’audience ADMISE', () => {
   it('l’adresse porte la room du fil ET les rooms personnelles des participants ADMIS', async () => {
-    const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG);
+    const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG, undefined, { protection: NU });
 
     expect(audience.kind).toBe('ok');
     if (audience.kind !== 'ok') return;
@@ -103,7 +115,7 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
   });
 
   it('le lecteur revenu sur la LISTE est dans l’audience', async () => {
-    const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG);
+    const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG, undefined, { protection: NU });
 
     if (audience.kind !== 'ok') throw new Error('audience irrésolue');
     expect(adresse(audience.rooms)).toContain(ROOMS.user('u-liste'));
@@ -115,15 +127,15 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
    * reçoit le texte par là, le fil ouvert.
    */
   it('l’invité au lien ÉCHU n’est PAS adressé, et sa room est RETIRÉE de la diffusion', async () => {
-    const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG);
+    const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG, undefined, { protection: NU });
 
     if (audience.kind !== 'ok') throw new Error('audience irrésolue');
-    expect(adresse(audience.rooms)).not.toContain(ROOMS.user('p-echu'));
-    expect([...audience.exceptRooms]).toContain(ROOMS.user('p-echu'));
+    expect(adresse(audience.rooms)).not.toContain(ROOMS.user('u-echu'));
+    expect([...audience.exceptRooms]).toContain(ROOMS.user('u-echu'));
   });
 
   it('un participant PARTI ou BANNI n’entre pas dans l’adresse', async () => {
-    const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG);
+    const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG, undefined, { protection: NU });
 
     if (audience.kind !== 'ok') throw new Error('audience irrésolue');
     expect(adresse(audience.rooms)).not.toContain(ROOMS.user('u-parti'));
@@ -131,7 +143,7 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
   });
 
   it('la cible amputée retire bien la room de l’invité échu', async () => {
-    const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG);
+    const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG, undefined, { protection: NU });
     if (audience.kind !== 'ok') throw new Error('audience irrésolue');
     const retirees: string[] = [];
     const cible = { emit: jest.fn(), except: (room: string) => { retirees.push(room); return cible; } };
@@ -139,13 +151,13 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
     const servie = targetWithout(cible, audience.exceptRooms);
 
     expect(servie).not.toBeNull();
-    expect(retirees).toContain(ROOMS.user('p-echu'));
+    expect(retirees).toContain(ROOMS.user('u-echu'));
   });
 
   it('sans aucun lien échu, aucune exclusion n’est posée', async () => {
     const sansEchu = participants().filter((p) => p.id !== 'p-echu');
 
-    const audience = await flooredAudience(prismaOf(sansEchu) as never, CONV, MSG);
+    const audience = await flooredAudience(prismaOf(sansEchu) as never, CONV, MSG, undefined, { protection: NU });
 
     if (audience.kind !== 'ok') throw new Error('audience irrésolue');
     expect([...audience.exceptRooms]).toEqual([]);
@@ -153,22 +165,84 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
   });
 
   /**
-   * Le repli : une lecture d'audience qui TOMBE ne doit pas rendre l'audience
-   * plus ÉTROITE que ce qu'elle était avant ce lot — la room du fil est
-   * toujours amorcée par `conversationAudienceRooms`.
+   * Audit adversarial — **une lecture INCOMPLÈTE se TAIT.**
+   *
+   * La première rédaction de ce témoin assertait que le repli rendait la room
+   * du fil, c'est-à-dire la moitié qui ne peut pas NUIRE, et se taisait sur
+   * celle qui ouvre une porte : `exceptRooms` revenait VIDE, donc l'invité au
+   * lien échu — vivant, le fil ouvert — recevait la transcription. Les deux
+   * moitiés ne se dégradent pas dans le même sens, et c'est ce que
+   * `translationReaders` dit déjà de son propre complément.
    */
-  it('une lecture d’audience tombée replie sur la room du fil, jamais sur rien', async () => {
+  it('une lecture d’audience TOMBÉE se tait, au lieu de sous-exclure', async () => {
     const prisma = prismaOf(participants());
     let lectures = 0;
     prisma.participant.findMany = jest.fn(async (args: any) => {
       lectures += 1;
+      // La DEUXIÈME lecture est celle de l'audience : sur le verdict
+      // `{kind:'room'}`, la loi sort après UNE lecture de suspects.
       if (lectures >= 2) throw new Error('mongo down');
       return participants().filter((row) => matchesMongoWhere(row, args.where)).slice(0, args.take ?? 99);
     }) as never;
 
-    const audience = await flooredAudience(prisma as never, CONV, MSG);
+    const audience = await flooredAudience(prisma as never, CONV, MSG, undefined, { protection: NU });
 
-    if (audience.kind !== 'ok') throw new Error('audience irrésolue');
-    expect(adresse(audience.rooms)).toEqual([ROOMS.conversation(CONV)]);
+    expect(audience.kind).toBe('unknown');
+  });
+
+  /**
+   * **Ce que ce fichier NE prouve PAS, et pourquoi** : la TRONCATURE au plafond
+   * atteint la même branche (`complete === false`) que la panne ci-dessus, mais
+   * elle n'est pas exercée ici. Il faudrait faire rendre au double plus de
+   * lignes que la sonde (`cap + 1`, soit 50 001 par défaut), ou faire descendre
+   * un `cap` depuis `flooredAudience` — c'est-à-dire élargir l'API de
+   * production pour un témoin, ce que le dépôt a tranché en sens inverse
+   * (#20440). La branche est couverte ; le second CHEMIN qui y mène ne l'est
+   * pas, et c'est écrit plutôt que suggéré par un témoin qui ne crée pas sa
+   * condition — la première rédaction en portait un, qui passait un `cap`
+   * qu'aucun code ne lisait et n'assertait donc rien.
+   */
+
+  /**
+   * Audit adversarial, constat BLOQUANT — un message PROTÉGÉ n'élargit pas.
+   *
+   * Mesuré sur l'arbre d'avant : pour un vocal à VUE UNIQUE, l'adresse passait
+   * de `["conversation:<id>"]` à `["conversation:<id>", "user:…", "user:…"]`,
+   * donc la transcription Whisper entière, ses segments, son analyse de
+   * locuteur et l'URL NUE de la piste TTS atteignaient des rooms personnelles
+   * qui ne les recevaient pas avant. La jumelle déclarée, sept lignes plus bas
+   * dans la même fonction, met `transcription` à `null` pour ces mêmes rooms.
+   */
+  describe('un message PROTÉGÉ n’élargit pas (#20892)', () => {
+    for (const [nom, protection] of [
+      ['vue unique', { isViewOnce: true }],
+      ['flouté', { isBlurred: true }],
+      ['éphémère', { expiresAt: new Date('2026-12-01T00:00:00.000Z') }],
+      ['supprimé', { deletedAt: new Date('2026-12-01T00:00:00.000Z') }],
+      ['chiffré', { isEncrypted: true }],
+    ] as const) {
+      it(`${nom} : la room du fil SEULE`, async () => {
+        const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG, undefined, { protection });
+
+        if (audience.kind !== 'ok') throw new Error('audience irrésolue');
+        expect(adresse(audience.rooms)).toEqual([ROOMS.conversation(CONV)]);
+      });
+    }
+
+    it('FAIL-CLOSED — une protection NON LUE vaut protégée', async () => {
+      const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG);
+
+      if (audience.kind !== 'ok') throw new Error('audience irrésolue');
+      expect(adresse(audience.rooms)).toEqual([ROOMS.conversation(CONV)]);
+    });
+
+    it('aucune lecture d’audience n’est payée sous protection', async () => {
+      const prisma = prismaOf(participants());
+
+      await flooredAudience(prisma as never, CONV, MSG, undefined, { protection: { isViewOnce: true } });
+
+      // UNE seule : celle de la loi. L'audience n'est pas lue.
+      expect((prisma.participant.findMany as jest.Mock).mock.calls.length).toBe(1);
+    });
   });
 });

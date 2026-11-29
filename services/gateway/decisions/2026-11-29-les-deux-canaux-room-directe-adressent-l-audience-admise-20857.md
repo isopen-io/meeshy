@@ -40,7 +40,92 @@ Le harnais de `sibling-channels-history-floor.test.ts` modélisait `to()` comme 
 
 Le harnais APLATIT désormais toute adresse, sur `to` comme sur `except`.
 
+### L'audit adversarial a rendu BLOQUANT, et il avait raison sur le point le plus cher
+
+La première rédaction de cette décision affirmait « **le lot ne l'aggrave pas** »
+à propos de #20892. **Mesuré FAUX**, par un témoin de bout en bout sur le vrai
+manager : pour un vocal à VUE UNIQUE, l'adresse de `transcription:ready` passait
+de `["conversation:<id>"]` à `["conversation:<id>", "user:…", "user:…"]`. La
+transcription Whisper **entière**, ses segments, son analyse de locuteur et
+l'URL **nue** de la piste TTS atteignaient donc des rooms personnelles qui ne
+les recevaient pas avant ce lot.
+
+Trois mesures rendent cela indéfendable, et chacune aurait suffi :
+
+1. **La jumelle DÉCLARÉE, sept lignes plus bas dans la même fonction, tait
+   exactement ce texte pour exactement ces destinataires** —
+   `serializeAttachmentForSocket` → `servedSideContent` →
+   `mediaSideContentMayTravel`, la porte UNIQUE du contenu latéral (#19978),
+   rend `transcription: null` sous masque, chiffrement, échéance ou
+   suppression. Le lot servait en clair ce que l'unité voisine met à `null`,
+   quelques millisecondes plus tard, aux mêmes rooms.
+2. **Le fichier est signé par lecteur chez la jumelle et nu ici.**
+   `translated/<id>_<lang>` est une clé signable, `GET /attachments/file/*` n'a
+   aucune authentification, et l'adresse nue reste admise pendant la transition
+   (`admitUnsignedFile`, `ATTACHMENT_URL_SIGNATURE_ENFORCE` désactivé par
+   défaut). Élargir répand donc une adresse qui joue la piste d'un message à vue
+   unique indépendamment de l'état par lecteur — le modèle de menace que #9600
+   existe pour fermer. C'est la règle du cycle 125 : une protection se mesure
+   sur tout ce que la charge TRANSPORTE.
+3. **Le lot frère avait REFUSÉ cet élargissement, nommément, pour ce motif.**
+   `deliverTextTranslation` porte `roomBranchServes: … && !protectedMessage(…)`
+   et son doc-comment dit « la réponse honnête, quand on ne l'a pas instruite,
+   est de ne pas élargir ». #20857 faisait l'inverse, sur une charge
+   strictement plus riche.
+
+**Et la question que je m'étais posée était la mauvaise.** J'avais demandé « la
+population neuve a-t-elle reçu le `message:new` ? » et conclu « oui, donc pas
+d'aggravation ». Pour un vocal à vue unique, `message:new` part bien vers ces
+rooms — **mais par adresses signées et, pour la pièce protégée, sans son
+contenu latéral** ; pour un vocal FLOUTÉ, il n'y va pas du tout. La question
+juste est celle du cycle 123 : **ce que ce site remet a-t-il le droit d'être
+là ?**, et sa réponse est écrite dans `servedSideContent`, que ce site ne
+consultait pas.
+
+**Correction** : la protection se lit sur la même colonne que la jumelle
+(`MESSAGE_SIDE_PROTECTION_SELECT`), chez l'appelant qui lit déjà la ligne
+`Message` — trois colonnes sur une lecture déjà payée — et un message protégé
+**n'élargit pas**. `undefined` vaut PROTÉGÉ : une protection non lue ne doit pas
+ouvrir de surface.
+
+### La porte des LIENS était fail-OPEN, et la décision l'annonçait fermée
+
+Second constat, et c'est un piège armé plutôt qu'une fuite neuve :
+`audience.complete` n'était consulté **nulle part**. Une lecture tombée ou
+tronquée rendait `exceptRooms: []`, donc l'invité au lien échu, vivant et le fil
+ouvert, recevait la transcription — pendant que cette décision affirmait la
+fermeture **sans condition**.
+
+Les deux moitiés ne se dégradent pas dans le même sens : une `rooms` tronquée
+perd une remise, un `exceptRooms` tronqué **ouvre une porte**, puisque c'est un
+COMPLÉMENT. C'est le mode de panne que `translationReaders` nomme et ferme pour
+le sien. `flooredAudience` rend désormais `'unknown'` sur `complete === false`,
+ce que sa propre doctrine prescrivait déjà pour `'unknown'`. Les trois
+transports d'ÉDITION gardent leur comportement — l'arbitrage leur appartient, et
+c'est **#20925**.
+
+### La loi était RECOPIÉE là où le site unique porte mon propre nom
+
+`readershipAudienceRooms` **est** la composition « adresse + union des tus »,
+déclarée « composée UNE fois », avec quatre appelants et la phrase « un
+quatrième transport reçoit la règle, pas sa recette ». La première rédaction de
+ce lot en recopiait les cinq lignes.
+
+> **Et c'est mécaniquement ce qui a produit la fuite** : la décision
+> `protectedMessage` de #20846 vit chez l'appelant du site unique, donc elle
+> était INVISIBLE depuis la copie. **Une loi recopiée perd les décisions de ses
+> voisins** — ce qui est un coût distinct de celui qu'on invoque d'habitude (la
+> divergence future), et plus immédiat.
+
+`flooredAudience` DÉLÈGUE désormais, et les deux sites passent par un
+`flooredTarget` qui tient l'adresse et l'amputation en une ligne — ce qui rend
+aussi au dépôt les 14 lignes de marge de budget que la duplication consommait
+sur `MeeshySocketIOManager.ts`.
+
 ### Ce que ce lot ne fait pas
 
 - **Le troisième canal de l'issue était `message:translation`**, fermé par #20846 ; son critère « `deliverTextTranslation` sert la même audience dans ses deux branches » est donc déjà tenu.
-- **#20892 n'est pas touché** : ces deux canaux ne sont pas gardés sur la vue unique, le flou ni l'éphémère, comme le reste de la famille. Le lot ne l'aggrave pas et ne le répare pas.
+- **#20892 reste ouverte**, enrichie de ces deux canaux et de l'argument que l'audit a trouvé : la porte juste EXISTE (`mediaSideContentMayTravel`) et la jumelle l'applique. Ce lot ferme la surface qu'il ouvre ; router le texte par cette porte changerait ce que reçoit la population déjà servie, et c'est l'arbitrage de #20892.
+- **#20925** (neuf) — les trois transports d'édition ne consultent pas `complete`.
+- **#20893 reste ouverte**, et ce lot ajoute un septième consommateur de la coïncidence qu'elle décrit.
+- **Deux balayages d'audience par événement et par langue** : ces sites appellent `flooredAudience` puis, quinze lignes plus bas, `_broadcastAttachmentUpdated` qui refait la même lecture. L'audience est en main ; la passer serait gratuit. Non fait ici — **#20926**.

@@ -94,6 +94,69 @@ maintenant. Même famille que les trois témoins d'égalité d'ADRESSE de #20846
 - `tsc --noEmit` : **0**.
 - `src/socketio` + `src/__tests__/unit/socketio` : **320 suites / 4 345 témoins**.
 
+## L'audit adversarial a rendu BLOQUANT, et sur le point le plus cher
+
+Trois constats, tous soldés, et le premier contredisait une phrase que je venais
+d'écrire.
+
+**B1 — « le lot n'aggrave pas #20892 » : mesuré FAUX.** Pour un vocal à VUE
+UNIQUE, l'adresse de `transcription:ready` passait de `["conversation:<id>"]` à
+`["conversation:<id>", "user:…", "user:…"]` — la transcription Whisper entière,
+ses segments, son analyse de locuteur et l'URL **nue** de la piste TTS
+atteignaient des rooms personnelles qui ne les recevaient pas avant. Et la
+jumelle déclarée, **sept lignes plus bas dans la même fonction**, met
+`transcription` à `null` pour ces mêmes rooms (`servedSideContent`, la porte
+UNIQUE du contenu latéral, #19978). Mon propre lot frère avait REFUSÉ cet
+élargissement, nommément, pour ce motif.
+
+> **Et la question que je m'étais posée était la mauvaise.** J'avais demandé
+> « la population neuve a-t-elle reçu le `message:new` ? » et conclu « oui, donc
+> pas d'aggravation ». Pour un vocal à vue unique, `message:new` part bien vers
+> ces rooms — **mais par adresses signées et, pour la pièce protégée, sans son
+> contenu latéral** ; pour un vocal FLOUTÉ il n'y va pas du tout. La question
+> juste est celle du cycle 123 : **ce que ce site remet a-t-il le droit d'être
+> là ?**, et sa réponse était écrite dans une porte que ce site ne consultait
+> pas.
+
+**A1 — la porte des LIENS que la décision annonçait fermée était fail-OPEN.**
+`audience.complete` n'était consulté nulle part : une lecture tombée ou tronquée
+rendait `exceptRooms: []`, donc l'invité au lien échu, le fil ouvert, recevait.
+Les deux moitiés ne se dégradent pas dans le même sens — un complément tronqué
+**ouvre une porte** — et c'est le mode de panne que `translationReaders` nomme
+et ferme pour le sien.
+
+**A2 — la loi était RECOPIÉE là où le site unique porte mon propre nom**, et
+c'est **mécaniquement ce qui a produit B1** : la décision `protectedMessage` de
+#20846 vit chez l'appelant du site unique, donc elle était invisible depuis la
+copie. Leçon consignée — *une loi recopiée perd les décisions de ses voisins*,
+un coût **immédiat** et non la divergence future qu'on invoque d'habitude.
+
+Deux défauts de MES témoins, relevés par le même audit :
+
+- le témoin de repli n'assertait que `rooms`, **la moitié qui ne peut pas
+  nuire**, et se taisait sur celle qui ouvre la porte ;
+- ma fixture d'invité échu était ANONYME (`userId: null`) — or `guestLinkWatch`
+  coupe la socket d'un invité anonyme à l'échéance, donc le système fermait déjà
+  ce cas. La population réellement exposée est l'**INSCRIT** entré par lien, pour
+  qui `guestLinkWatch.dispose` est appelé. Le témoin exerçait le cas fermé.
+
+## Et la question généralisée de ma leçon, instruite par l'audit : elle rend UN site
+
+Ma leçon sur le harnais non aplati posait la question sans l'instruire —
+« quels AUTRES harnais sont muets de la même façon ? ». L'audit l'a balayée
+(instrumentation de `conversationAudienceRooms`, 23 suites reçoivent une adresse
+en tableau) et a trouvé **`MessageHandlerEditDelete.test.ts`** : `to` non aplati
+**et** `except` qui ignore purement son argument, sur le transport SOCKET de
+`message:edited` — le canal élargi par #20824. **42/42 verts avant comme après
+l'aplatissement**, donc aucun faux vert aujourd'hui, mais aucune assertion de
+ciblage de ce fichier ne pouvait voir ce chemin, et ses deux voisins du même
+répertoire aplatissaient déjà. Corrigé ici.
+
+> **Un `grep` de trente secondes l'aurait rendu, et mon lot ne l'a pas fait.**
+> Écrire la question dans une leçon n'est pas l'instruire : une leçon qui pose
+> une question généralisée doit soit la mesurer, soit dire qu'elle ne l'a pas
+> mesurée.
+
 ## Ce que ce lot ne fait pas
 
 - **#20892 n'est pas touché** : ces deux canaux ne sont pas gardés sur la vue
@@ -102,3 +165,17 @@ maintenant. Même famille que les trois témoins d'égalité d'ADRESSE de #20846
 - **#20893 reste ouverte** : la coïncidence entre la loi d'appartenance de
   `conversation:<id>` et `PARTICIPATION_VIVANTE` n'est gardée par rien, et ce
   lot ajoute un septième consommateur de cette coïncidence.
+- **#20925** (neuf) — les trois transports d'ÉDITION ne consultent pas
+  `complete`. Le fait est désormais EXPOSÉ par le site unique ; l'arbitrage leur
+  appartient, et il n'est pas évident (se taire coûte une édition perdue, que la
+  relecture ne rattrape pas aussi bon marché qu'une transcription).
+- **#20926** (neuf) — deux balayages d'audience par événement ET par langue :
+  une vingtaine de balayages complets par vocal sur un fil à dix langues, alors
+  que l'audience est déjà en main.
+- **#20892 enrichie** de ces deux canaux et de l'argument que l'audit a trouvé :
+  la porte juste EXISTE (`mediaSideContentMayTravel`) et la jumelle l'applique,
+  donc la question de l'issue n'est plus « quel régime inventer ? » mais
+  « pourquoi ces canaux ne passent-ils pas par la porte de leur jumelle ? ».
+  Son cliquet de porte unique ne peut pas les voir : son discriminant est « qui
+  appelle `servedDescription` », donc il est aveugle à un canal qui n'appelle
+  AUCUNE porte.

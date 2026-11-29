@@ -1,8 +1,9 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 
-import { conversationAudienceRooms, loadAdmittedAudience } from './conversationAudienceRooms';
+import { MESSAGE_SIDE_PROTECTION_SELECT, mediaSideContentMayTravel } from '../services/attachments/mediaSideContent';
 import { blockedReaderKeys, messageReadership, type MessageReadership } from './editedAudience';
 import type { EditAudiencePrisma } from './editedAudience';
+import { readershipAudienceRooms } from './readershipAudienceRooms';
 
 /**
  * **La room de conversation, MOINS les lecteurs sous plancher** — pour les
@@ -56,20 +57,62 @@ import type { EditAudiencePrisma } from './editedAudience';
  *
  * ─── Ce que la forme rend désormais : DEUX moitiés (#20855) ──────────────────
  *
+ * **La composition n'est pas écrite ici : elle est DÉLÉGUÉE à
+ * `readershipAudienceRooms`**, le site unique que #20824 a posé et que #20846 a
+ * généralisé — « un quatrième transport reçoit la règle, pas sa recette ». La
+ * première rédaction de #20857 en recopiait les cinq lignes, et l'audit
+ * adversarial a mesuré ce que cette copie a coûté : **la décision
+ * `protectedMessage` de #20846 vit chez l'appelant du site unique, donc elle
+ * était INVISIBLE depuis la copie** — c'est mécaniquement ce qui a produit la
+ * fuite du § suivant. Une loi recopiée perd les décisions de ses voisins.
+ *
  * `rooms` — la room du fil SUIVIE des rooms personnelles des participants
- * ADMIS (`loadAdmittedAudience` : vivants, et lien d'entrée non échu), comme
- * `emitAttachmentUpdated`, la jumelle DÉCLARÉE de ces deux canaux, le fait
- * depuis #20855.
+ * ADMIS (vivants, et lien d'entrée non échu), comme `emitAttachmentUpdated`,
+ * la jumelle DÉCLARÉE de ces deux canaux, le fait depuis #20855.
  *
  * `exceptRooms` — ce qui doit sortir de la diffusion ENTIÈRE, et il en faut
  * toujours : la room du fil est TOUJOURS amorcée, donc retirer quelqu'un de
  * l'adresse ne suffit pas à l'empêcher de recevoir par là. L'ensemble est
- * l'UNION du lectorat (plancher d'historique) et des NON-ADMIS (lien échu),
- * faite ICI et non aux deux sites.
+ * l'UNION du lectorat (plancher d'historique) et des NON-ADMIS (lien échu).
  *
  * `except` retire une socket de la diffusion ENTIÈRE (et non d'une chaîne) :
  * un lecteur sous plancher, ou au lien échu, assis dans `conversation:<id>`
  * en sort.
+ *
+ * ─── UN MESSAGE PROTÉGÉ N'ÉLARGIT PAS (audit adversarial de #20857) ──────────
+ *
+ * La première rédaction de ce lot affirmait « le lot n'aggrave pas #20892 ».
+ * **Mesuré FAUX.** Pour un vocal à VUE UNIQUE, l'adresse passait de
+ * `["conversation:<id>"]` à `["conversation:<id>", "user:…", "user:…"]` : la
+ * transcription Whisper **entière**, ses segments, son analyse de locuteur et
+ * l'URL **nue** de la piste TTS atteignaient des rooms personnelles qui ne les
+ * recevaient pas avant.
+ *
+ * Et la jumelle déclarée, SEPT LIGNES PLUS BAS dans la même fonction, tait
+ * exactement ce texte pour exactement ces destinataires : elle sérialise par
+ * `servedSideContent`, dont `mediaSideContentMayTravel` est la porte UNIQUE du
+ * contenu latéral (#19978) et rend `transcription: null` sous masque,
+ * chiffrement, échéance ou suppression.
+ *
+ * Ce site ne REMPLACE pas cette porte — router le texte par elle changerait ce
+ * que reçoit la population DÉJÀ servie (celle restée dans la room), ce qui est
+ * l'arbitrage de **#20892** et pas celui d'un lot d'audience. Il fait ce que
+ * #20846 a fait : **la surface NEUVE reste fermée**, et la protection se lit
+ * sur la même colonne que la jumelle (`MESSAGE_SIDE_PROTECTION_SELECT`), chez
+ * l'appelant qui lit déjà la ligne `Message`.
+ *
+ * ─── UNE LECTURE INCOMPLÈTE SE TAIT (audit adversarial de #20857) ────────────
+ *
+ * `complete === false` ⇒ `'unknown'`. Les deux moitiés ne se dégradent pas dans
+ * le même sens : une `rooms` tronquée perd une remise, un `exceptRooms` tronqué
+ * **ouvre une porte**, puisque c'est un COMPLÉMENT. La première rédaction ne
+ * consultait pas `complete` du tout, et son doc-comment affirmait pourtant la
+ * fermeture de la porte des liens **sans condition** — un piège armé pour le
+ * prochain lecteur, et le mode de panne que `translationReaders` nomme et ferme
+ * pour son propre complément.
+ *
+ * Ce que se taire coûte est écrit au § suivant, et c'est le même arbitrage que
+ * la doctrine de ce module retient déjà pour `'unknown'`.
  *
  * ─── Le troisième état, et il n'est pas décoratif ────────────────────────────
  *
@@ -89,39 +132,59 @@ export type FlooredAudience =
       readonly exceptRooms: readonly string[];
     };
 
+/** La protection du message PORTEUR, telle que la jumelle la lit. */
+export const FLOORED_PROTECTION_SELECT = MESSAGE_SIDE_PROTECTION_SELECT;
+
+export type FlooredProtection = Parameters<typeof mediaSideContentMayTravel>[0];
+
 export async function flooredAudience(
   prisma: EditAudiencePrisma,
   conversationId: string,
   messageId: string,
   onError?: (error: unknown) => void,
-  /** L'horloge de l'échéance des liens. La production ne la passe jamais. */
-  now?: Date,
+  options?: {
+    /**
+     * La protection du message PORTEUR, lue par l'appelant sur la ligne
+     * `Message` qu'il charge déjà (`FLOORED_PROTECTION_SELECT`).
+     *
+     * **`undefined` vaut PROTÉGÉ**, et c'est délibéré : un appelant qui ne la
+     * passe pas n'élargit pas. Une garde dont l'absence de paramètre désactive
+     * la garde est un demi-correctif (règle du cycle 123 bis) — ici l'absence
+     * FERME.
+     */
+    readonly protection?: FlooredProtection | null;
+    /** L'horloge de l'échéance des liens. La production ne la passe jamais. */
+    readonly now?: Date;
+  },
 ): Promise<FlooredAudience> {
   const readership: MessageReadership = await messageReadership(prisma, conversationId, messageId, onError);
   if (readership.kind === 'unknown') return { kind: 'unknown' };
 
-  // La lecture d'audience ne LÈVE pas : tombée ou tronquée, elle rend
-  // `{ targets: [], complete: false }`, et `conversationAudienceRooms` SEMENCE
-  // toujours la room du fil. Le repli est donc exactement l'adresse d'avant
-  // #20857 — **jamais moins**. C'est la propriété qui rend ce lot incapable de
-  // faire perdre une remise, et un témoin l'exerce (il faut faire tomber la
-  // SECONDE lecture : la première est celle de la loi, qui répond `unknown`
-  // avant d'arriver ici).
-  const audience = await loadAdmittedAudience(prisma, conversationId, {
-    ...(now ? { now } : {}),
-    scanLabel: 'floored-audience',
-    onError,
+  const protection = options?.protection;
+  // `undefined` ⇒ protégé ⇒ pas d'élargissement. `mediaSideContentMayTravel`
+  // est la porte de la jumelle, pas une seconde écriture de la règle.
+  const mayWiden = protection !== undefined && protection !== null
+    && mediaSideContentMayTravel(protection, protection as never);
+
+  const audience = await readershipAudienceRooms({
+    prisma,
+    conversationId,
+    // Un message protégé n'élargit pas : l'adresse rendue est alors INERTE (la
+    // room du fil), et AUCUNE lecture d'audience n'est payée.
+    roomBranchServes: mayWiden,
+    readerBlocked: blockedReaderKeys(readership),
+    ...(options?.now ? { now: options.now } : {}),
+    onError: (error) => onError?.(error),
   });
 
-  // L'UNION, faite ICI : le plancher d'historique (ce que la loi tait) et les
-  // NON-ADMIS (ce que la porte des liens refuse). La seconde moitié n'était
-  // interrogée par aucun des deux canaux, `blockedReaderKeys` étant vide sur le
-  // verdict `{kind:'room'}`.
-  const excluded = new Set([...blockedReaderKeys(readership), ...audience.excludedKeys]);
+  // Une lecture INCOMPLÈTE se tait : un `blocked` tronqué est un COMPLÉMENT
+  // tronqué, donc une porte ouverte — jamais une remise appauvrie.
+  if (!audience.complete) return { kind: 'unknown' };
+
   return {
     kind: 'ok',
-    rooms: conversationAudienceRooms(conversationId, audience),
-    exceptRooms: [...excluded].map((key) => ROOMS.user(key)),
+    rooms: audience.rooms,
+    exceptRooms: [...audience.blocked].map((key) => ROOMS.user(key)),
   };
 }
 
@@ -140,6 +203,28 @@ const canExcept = <T extends object>(target: T): target is ExcludingTarget<T> =>
  * traverse intacte, donc aucun appelant ne paie pour un cas qui ne le concerne
  * pas.
  */
+/**
+ * La CIBLE prête à émettre — adresse et amputation en UN appel (#20857).
+ *
+ * Les deux sites écrivaient le même bloc de cinq lignes de commentaire et la
+ * même expression de trois lignes, dans un module dont l'en-tête proclame que
+ * « la règle qui doit être retapée à chaque site est celle qu'un site finira
+ * par ne pas avoir ». Ils consommaient en prime 14 des 68 lignes de marge du
+ * gel de taille de `MeeshySocketIOManager.ts`, sans qu'aucun cliquet le voie.
+ *
+ * `null` ⇒ ne rien émettre, pour l'une des DEUX raisons que l'appelant n'a pas
+ * à distinguer : la loi n'a pas conclu, ou la cible ne sait pas exclure alors
+ * qu'il faut exclure. Les deux se journalisent pareil chez l'appelant.
+ */
+export function flooredTarget<T extends object>(
+  to: (rooms: string | string[]) => T,
+  audience: FlooredAudience,
+): T | null {
+  if (audience.kind === 'unknown') return null;
+  const rooms = audience.rooms;
+  return targetWithout(to(typeof rooms === 'string' ? rooms : [...rooms]), audience.exceptRooms);
+}
+
 export function targetWithout<T extends object>(target: T, exceptRooms: readonly string[]): T | null {
   if (exceptRooms.length === 0) return target;
   if (!canExcept(target)) return null;
