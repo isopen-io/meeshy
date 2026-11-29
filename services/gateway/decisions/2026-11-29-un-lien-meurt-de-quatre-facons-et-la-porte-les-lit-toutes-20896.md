@@ -92,11 +92,22 @@ meurt ? » est #20908, assignée au porteur. Rien n'y est anticipé.
    `anonymousSession` ne changent pas de comportement.
 3. **`joinedAt` est optionnel, et son absence est fail-CLOSED.** Une révocation
    en attente se compare à la date d'admission ; un appelant qui ne la projette
-   pas voit tous les porteurs sans compte du lien retirés. Le cas se réduit à un
-   lien FERMÉ puis ROUVERT dont la marque n'a pas été effacée (toute écriture de
-   la marque pose `isActive: false` dans la même opération, et `isActive` suffit
-   alors). Le prix est une remise PERDUE, que la relecture REST rattrape ;
-   l'inverse serait un contenu servi à qui quatre portes le refusent.
+   pas voit tous les porteurs sans compte du lien retirés.
+
+   Le cas est RARE, et la raison a dû être mesurée plutôt que supposée : **une
+   marque de révocation voyage toujours avec une AUTRE mort que la loi attrape
+   déjà.** Le premier jet de ce paragraphe écrivait « toute écriture de la marque
+   pose `isActive: false` dans la même opération » — **faux** :
+   `closesShareLinkNow` (`routes/links/management.ts`) déclenche la fermeture
+   dans deux cas, `data.isActive === false` **et** un `PATCH` qui pose une
+   `expiresAt` DÉJÀ DÉPASSÉE, lequel n'écrit pas `isActive`. Les deux restent
+   couverts — par `closed` pour l'un, par `expired` pour l'autre, et l'échéance
+   passe en premier — mais la phrase juste nomme les deux. Le fail-closed sur
+   `joinedAt` inconnu ne mord donc que sur un lien RÉOUVERT dont l'échéance a été
+   effacée et la marque non.
+
+   Le prix est une remise PERDUE, que la relecture REST rattrape ; l'inverse
+   serait un contenu servi à qui quatre portes le refusent.
 
 ## Le nom
 
