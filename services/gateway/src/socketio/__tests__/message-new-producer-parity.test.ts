@@ -758,7 +758,7 @@ describe('message:new — la file hors ligne ne dépend pas de la synchro de lis
     // et sait la faire elle-même. Faire dépendre la seconde de la première,
     // c'est perdre le message pour une préférence de langue illisible.
     (prisma.participant.findMany as any).mockImplementation(async (args: any) => {
-      if (args?.select?.joinedAt) throw new Error('superset select unavailable');
+      if (args?.select?.historyVisibleFrom) throw new Error('superset select unavailable');
       return [
         { id: 'sender-participantId', userId: 'sender-userId' },
         { id: 'peer-participantId', userId: 'peer-userId' },
@@ -774,7 +774,7 @@ describe('message:new — la file hors ligne ne dépend pas de la synchro de lis
 
   it('le producteur WS enfile même quand la requête SUPERSET tombe', async () => {
     (prisma.participant.findMany as any).mockImplementation(async (args: any) => {
-      if (args?.select?.joinedAt) throw new Error('superset select unavailable');
+      if (args?.select?.historyVisibleFrom) throw new Error('superset select unavailable');
       return [
         { id: 'sender-participantId', userId: 'sender-userId' },
         { id: 'peer-participantId', userId: 'peer-userId' },
