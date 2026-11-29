@@ -331,7 +331,7 @@ describe('#20950 — le registre vit dans Redis, la mémoire quand Redis manque'
         hset: jest.fn(async (_key: string, field: string, value: string) => { guard(); hash.set(field, value); return 1; }),
         hget: jest.fn(async (_key: string, field: string) => { guard(); return hash.get(field) ?? null; }),
         hgetall: jest.fn(async () => { guard(); return Object.fromEntries(hash); }),
-        expire: jest.fn(async () => 1),
+        expire: jest.fn(async (_key: string, _seconds: number) => 1),
         set: jest.fn(async () => (state.locked ? null : ((state.locked = true), 'OK'))),
         hdel: jest.fn(async (_key: string, field: string) => { guard(); return hash.delete(field) ? 1 : 0; }),
       },
