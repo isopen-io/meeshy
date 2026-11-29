@@ -1120,3 +1120,8 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Suivis : #20889 (activer `apply`, décision produit), #20890 (les trois autres portes de retour, index `Conversation.communityId`, codes de refus, usage de lien rendu, annonce en double).
 - Gates locales : jest `src/__tests__/unit/routes`, `src/routes`, `src/__tests__/unit/services`, `src/services`, `src/__tests__/security`, `src/socketio`, `src/__tests__/*.test.ts` verts hors HEIF/AVIF/EXIF (binaires absents du conteneur, connu) ; cliquet `tsc-never-loaded` 76/76 ; `tsc --noEmit` 0.
 - Prochain lot recommandé : #20890, ou #20889 si le porteur tranche ; #16696 attend une mesure de staging.
+
+## 2026-11-29 — réveil 03:37 UTC
+
+- Début du run : #20891 (#16711) fusionnée dans `dev` (`60e5d37e8`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `participant-ban-core.ts`, `restore-for-me.ts` ni le pont `ensureParticipantFromMember` de `MessagingService`.
+- Lot : #20890, première moitié — les trois portes de retour restantes revérifient l'appartenance après écriture.
