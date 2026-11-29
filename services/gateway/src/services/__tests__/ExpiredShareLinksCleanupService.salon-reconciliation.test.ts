@@ -23,6 +23,11 @@ jest.mock('../conversations/orphanedSalonLinks', () => ({
   closeLinksOfOrphanedSalons: () => closeLinksOfOrphanedSalons(),
 }));
 
+const replayMissedSalonWithdrawals = jest.fn(async (_prisma: unknown, _options: { now: Date }) => ({ closed: 0, kept: 0, dropped: 0 }));
+jest.mock('../conversations/salonWithdrawalReplay', () => ({
+  replayMissedSalonWithdrawals: (prisma: unknown, options: { now: Date }) => replayMissedSalonWithdrawals(prisma, options),
+}));
+
 import { ExpiredShareLinksCleanupService } from '../ExpiredShareLinksCleanupService';
 
 const NOW = new Date('2026-11-29T01:00:00Z');
@@ -74,5 +79,30 @@ describe('le balayage horaire rattrape les sorties de salon perdues (#16711)', (
     reconcilePrivateCommunitySalons.mockResolvedValue({ next: null, lingering: 0 });
     await new ExpiredShareLinksCleanupService(emptyPrisma(), { now: () => NOW, salonReconciliationMode: 'apply' }).cleanup();
     expect(reconcilePrivateCommunitySalons.mock.calls[0][1].mode).toBe('apply');
+  });
+});
+
+describe('le balayage horaire rejoue les fermetures d’entrée manquées (#20950)', () => {
+  beforeEach(() => {
+    replayMissedSalonWithdrawals.mockClear();
+    reconcilePrivateCommunitySalons.mockReset();
+    reconcilePrivateCommunitySalons.mockResolvedValue({ next: null, lingering: 0 });
+  });
+
+  it('chaque passe rejoue le registre, à sa date, avant le rattrapage des anciens membres', async () => {
+    const prisma = emptyPrisma();
+    const service = new ExpiredShareLinksCleanupService(prisma, { now: () => NOW });
+
+    await service.cleanup();
+    await service.cleanup();
+
+    expect(replayMissedSalonWithdrawals.mock.calls).toEqual([[prisma, { now: NOW }], [prisma, { now: NOW }]]);
+    expect(replayMissedSalonWithdrawals.mock.invocationCallOrder[0])
+      .toBeLessThan(reconcilePrivateCommunitySalons.mock.invocationCallOrder[0]);
+  });
+
+  it('le rejeu tourne quel que soit le mode du rattrapage (il ne rectifie que ce que la passerelle a raté)', async () => {
+    await new ExpiredShareLinksCleanupService(emptyPrisma(), { now: () => NOW, salonReconciliationMode: 'count' }).cleanup();
+    expect(replayMissedSalonWithdrawals).toHaveBeenCalledTimes(1);
   });
 });
