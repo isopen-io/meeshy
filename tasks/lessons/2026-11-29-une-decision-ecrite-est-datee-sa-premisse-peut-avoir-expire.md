@@ -1,8 +1,8 @@
-# Une décision écrite est DATÉE, même quand elle n'est pas dated — sa prémisse peut avoir expiré
+## 2026-11-29 — Une décision écrite est DATÉE, même quand elle n'est pas dated : sa prémisse peut avoir expiré (#20978)
 
 **2026-11-29 · #20978 · passerelle (`broadcastReadStatus`, drain de reconnexion)**
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 Le doc-comment de `ReadStatusBroadcastArgs.messageIds`
 (`services/gateway/src/socketio/broadcastReadStatus.ts`) porte une table de
@@ -25,7 +25,7 @@ figé exactement cette liste, c'est l'AGRÉGAT qui décrit moins. L'argument de 
 décision plaide pour son propre renversement, dans ce cas-là, et c'est lui qu'il
 faut citer dans le lot.
 
-## La règle
+### La règle
 
 > **La question à poser à tout lot qui change le PÉRIMÈTRE d'une écriture :
 > quelles décisions sur sa DIFFUSION citaient ce périmètre comme raison ?**
@@ -42,7 +42,7 @@ fichier porte déjà : là, une correction s'appuyait sur une prémisse non mesu
 et laissait la moitié qu'elle n'avait pas regardée. Ici, une décision bâtie sur
 une prémisse vraie a été défaite par l'avenir.
 
-## Le corollaire actionnable
+### Le corollaire actionnable
 
 Un champ OPTIONNEL dont l'absence DÉGRADE (« en son absence, repli LEGACY »)
 documente un choix d'appelant, et **ne dit pas qui est encore sur le repli**. Le

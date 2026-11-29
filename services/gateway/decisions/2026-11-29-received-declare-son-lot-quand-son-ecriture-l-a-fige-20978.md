@@ -1,8 +1,8 @@
-# Un accusé `received` déclare son lot quand son écriture l'a FIGÉ — l'agrégat ne survit qu'au cas FENÊTRE
+## Un accusé `received` déclare son lot quand son écriture l'a FIGÉ — l'agrégat ne survit qu'au cas FENÊTRE (2026-11-29, #20978)
 
 **2026-11-29 · #20978**
 
-## Contexte
+### Contexte
 
 `ReadStatusBroadcastArgs.messageIds` (`src/socketio/broadcastReadStatus.ts`) fait
 émettre UN `read-status:updated` PAR message quand l'appelant déclare le lot que
@@ -15,7 +15,7 @@ inconditionnel, pour une raison explicite : son écriture avance un curseur sur
 tout le préfixe du fil, donc les seuls ids rapportés décriraient MOINS que ce que
 l'appel a gravé.
 
-## Décision
+### Décision
 
 **La ligne `received` se scinde par PÉRIMÈTRE D'ÉCRITURE, pas par `type`.**
 
@@ -33,7 +33,7 @@ RÉCEPTION qui ne déclare AUCUN lot retombe sur l'agrégat »).
 Le drain de reconnexion (`socketio/drainDeliveryReceipt.ts`) entre dans la
 seconde depuis #18614 / #20084.
 
-## Raison
+### Raison
 
 L'argument d'origine — « servir les seuls ids rapportés décrirait MOINS que ce
 que l'appel a figé » — est celui qui COMMANDE le changement dans le second cas :
@@ -45,7 +45,7 @@ message (`findCachedThreadMessage(…, summary.messageId)` côté web), donc N
 messages remis par le drain ne faisaient avancer la coche de l'expéditeur que sur
 le dernier, jusqu'à un `GET …/messages` complet.
 
-## Conséquence
+### Conséquence
 
 Un appelant qui NOMME un périmètre à `markMessagesAsReceived` DOIT le passer en
 `messageIds` à la diffusion. Les deux arguments décrivent le même ensemble, et
