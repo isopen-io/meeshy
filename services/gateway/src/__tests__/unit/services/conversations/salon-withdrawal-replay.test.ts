@@ -333,10 +333,12 @@ describe('#20950 — le registre vit dans Redis, la mémoire quand Redis manque'
       redis: {
         hset: jest.fn(async (_key: string, field: string, value: string) => { guard(); hash.set(field, value); return 1; }),
         hget: jest.fn(async (_key: string, field: string) => { guard(); return hash.get(field) ?? null; }),
-        hgetall: jest.fn(async () => { guard(); return Object.fromEntries(hash); }),
+        hgetall: jest.fn(async (key: string) => { guard(); return key === SALON_WITHDRAWAL_BACKLOG_KEY ? Object.fromEntries(hash) : {}; }),
         expire: jest.fn(async (_key: string, _seconds: number) => 1),
+        persist: jest.fn(async (_key: string) => 0),
+        hincrby: jest.fn(async (_key: string, _field: string, _by: number) => 1),
         set: jest.fn(async () => (state.locked ? null : ((state.locked = true), 'OK'))),
-        hdel: jest.fn(async (_key: string, field: string) => { guard(); return hash.delete(field) ? 1 : 0; }),
+        hdel: jest.fn(async (key: string, field: string) => { guard(); return key === SALON_WITHDRAWAL_BACKLOG_KEY && hash.delete(field) ? 1 : 0; }),
       },
     };
   }
@@ -352,7 +354,7 @@ describe('#20950 — le registre vit dans Redis, la mémoire quand Redis manque'
     await backlog.record(missed(PARTICIPANT));
 
     expect(fake.redis.hset).toHaveBeenCalledWith(SALON_WITHDRAWAL_BACKLOG_KEY, PARTICIPANT, expect.any(String));
-    expect(fake.redis.expire).toHaveBeenCalledWith(SALON_WITHDRAWAL_BACKLOG_KEY, 7 * 24 * 60 * 60);
+    expect(fake.redis.expire).not.toHaveBeenCalled();
     expect((await backlog.pending(10, LATER)).map(({ raw: _raw, ...rest }) => rest)).toEqual([missed(PARTICIPANT)]);
   });
 

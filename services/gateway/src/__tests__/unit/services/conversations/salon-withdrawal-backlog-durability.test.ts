@@ -200,4 +200,49 @@ describe('#21054 — une entrée gardée ne s’affame pas, et ne fait pas affam
     expect(replayed).toEqual({ closed: 0, kept: 1, dropped: 0 });
     expect(await backlog.pending(10, LATER)).toHaveLength(1);
   });
+  it('une entrée soldée pendant la passe ne recrée pas de compteur orphelin (audit 1-B)', async () => {
+    const fake = fakeRedis();
+    const backlog = createSalonWithdrawalBacklog(() => fake.redis as never);
+    await backlog.record(missed('p1'));
+    const [read] = await backlog.pending(10, LATER);
+
+    await backlog.settle(read);
+    await backlog.noteKept(read);
+
+    expect(fake.tables.get(SALON_WITHDRAWAL_ATTEMPTS_KEY)?.has('p1') ?? false).toBe(false);
+  });
+
+  it('une réinscription pendant la passe n’hérite d’aucune tentative (audit 2)', async () => {
+    const fake = fakeRedis();
+    const backlog = createSalonWithdrawalBacklog(() => fake.redis as never);
+    await backlog.record(missed('p1'));
+    const [read] = await backlog.pending(10, LATER);
+
+    await backlog.record(missed('p1', LATER));
+    await backlog.noteKept(read);
+
+    expect(fake.tables.get(SALON_WITHDRAWAL_ATTEMPTS_KEY)?.has('p1') ?? false).toBe(false);
+  });
+
+  it('un compteur dont l’entrée a disparu est retiré à la lecture suivante (audit 1-A)', async () => {
+    const fake = fakeRedis();
+    fake.tables.set(SALON_WITHDRAWAL_ATTEMPTS_KEY, new Map([['gone', '7']]));
+    const backlog = createSalonWithdrawalBacklog(() => fake.redis as never);
+    await backlog.record(missed('p1'));
+
+    await backlog.pending(10, LATER);
+
+    expect([...(fake.tables.get(SALON_WITHDRAWAL_ATTEMPTS_KEY)?.keys() ?? [])]).toEqual([]);
+  });
+
+  it('un hachage hérité perd son expiration dès la première passe, sans attendre une inscription (audit 3)', async () => {
+    const fake = fakeRedis();
+    const backlog = createSalonWithdrawalBacklog(() => fake.redis as never);
+    await backlog.record(missed('p1'));
+    fake.ttl.set(SALON_WITHDRAWAL_BACKLOG_KEY, 3600);
+
+    await backlog.pending(10, LATER);
+
+    expect(fake.ttl.has(SALON_WITHDRAWAL_BACKLOG_KEY)).toBe(false);
+  });
 });
