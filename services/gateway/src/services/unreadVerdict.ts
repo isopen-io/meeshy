@@ -20,7 +20,7 @@
  * la pastille d'icône d'app iOS est écrite en cache DISQUE, donc elle survit au
  * redémarrage. La phrase « `staleTime: Infinity` » vivait sur quatre sites et
  * dimensionnait la gravité de toute la famille #20825 / #20873 / #20939 : elle
- * se corrige partout plutôt que de se propager (#20947).
+ * se corrige partout plutôt que de se propager (#20981).
  *
  * **Le contrat à trois états du pont ne pouvait pas le voir.** Il distingue
  * « j'ai calculé » de « je n'ai pas calculé » sur le PONT ; l'effacement

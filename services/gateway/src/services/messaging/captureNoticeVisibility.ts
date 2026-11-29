@@ -478,7 +478,7 @@ export const refusesContentGesture = (row: { readonly messageType: string | null
  * Ce qui RESTE ouvert, et qu'il faut dire plutôt que sous-entendre : sur le
  * chemin tombé, le compte servi peut atteindre zéro, et les lectures REST
  * jettent le verdict — elles affichent donc ce zéro. Le verdict fait taire les
- * émetteurs temps réel, pas la liste. Suivi : #20946.
+ * émetteurs temps réel, pas la liste. Suivi : #20979.
  *
  * Une fenêtre SANS candidat n'émet aucune requête et rend donc `proven: true` :
  * le cas nominal reste gratuit, et il ne peut pas tomber.
