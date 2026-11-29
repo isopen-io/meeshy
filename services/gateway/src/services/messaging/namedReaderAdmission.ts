@@ -63,7 +63,7 @@
  * aurait fermé les trois canaux d'un coup — et coûté un balayage de
  * participants à CHAQUE remise de traduction, sur le chemin le plus chaud du
  * dépôt, pour une population qui n'est pas celle qu'on garde ici. Cette
- * descente est un lot à part, qui se mesure (#20921).
+ * descente est un lot à part, qui se mesure (#20965).
  *
  * Zéro requête quand rien n'est nommé, ou quand le plancher a déjà tout écarté ;
  * **zéro requête de LIEN** quand aucun nommé n'est entré par un lien
