@@ -63,4 +63,27 @@ class CallPersistedQualitySummaryTest {
 
         assertThat(sample.toPersistedStats().codec).isNull()
     }
+
+    @Test
+    fun `a codec longer than the wire bound is persisted cut to that bound`() {
+        val sample = CallQualitySample(rttMs = 30.0, packetLoss = 0.0, codec = "c".repeat(60))
+
+        assertThat(sample.toPersistedStats().codec).isEqualTo("c".repeat(50))
+    }
+
+    @Test
+    fun `a last known codec longer than the wire bound is persisted cut to that bound`() {
+        val sample = CallQualitySample(rttMs = 30.0, packetLoss = 0.0)
+
+        assertThat(sample.toPersistedStats(lastKnownCodec = "k".repeat(60)).codec).isEqualTo("k".repeat(50))
+    }
+
+    @Test
+    fun `the persisted codec and the wire codec obey the same bound`() {
+        val sample = CallQualitySample(rttMs = 30.0, packetLoss = 0.0, codec = "x".repeat(60))
+        val wireCodec = CallAnalytics(startedAtMs = 0L).plusSample(sample)
+            .fields(durationSeconds = 1, isVideo = false, endReason = CallEndReason.Local, deviceModel = "m")["codec"]
+
+        assertThat(sample.toPersistedStats().codec).isEqualTo(wireCodec)
+    }
 }
