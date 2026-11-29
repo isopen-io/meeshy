@@ -13,6 +13,12 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
 import { captureNoticeDelivery, captureNoticeDeliveryThrough } from '../captureNoticeDelivery';
 
+// #20873 — le verdict se construit par ses FABRIQUES, jamais à la main :
+// elles seules tiennent `unproven`, que l'éventail LIT pour taire un
+// destinataire sans taire les autres. Un double qui écrit l'objet décrit un
+// collaborateur que la production ne peut pas produire.
+import { unreadCountsMeasured } from '../../services/unreadVerdict';
+
 const CONV = '507f1f77bcf86cd799439011';
 const CAPTURER = '507f1f77bcf86cd7994390a1';
 const AUTHOR = '507f1f77bcf86cd7994390a2';
@@ -52,7 +58,7 @@ function context() {
   const readStatusService = {
     measureUnreadCountsForParticipants: async (participants: ReadonlyArray<{ id: string }>) => {
       countedFor.push(participants.map((p) => p.id));
-      return { counts: new Map(participants.map((p) => [p.id, 1])), complete: true };
+      return unreadCountsMeasured(new Map(participants.map((p) => [p.id, 1])));
     },
   };
   return { io, emitted, countedFor, readStatusService, prisma: {} as PrismaClient };
