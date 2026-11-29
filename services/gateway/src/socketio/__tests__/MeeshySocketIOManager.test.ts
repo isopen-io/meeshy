@@ -4224,6 +4224,107 @@ describe('MeeshySocketIOManager', () => {
      * exactement miroir du fan-out. Elle coûte un nombre CONSTANT de requêtes,
      * la même que `GET /conversations` paie déjà.
      */
+
+    /**
+     * #20983 — l'instantané de reconnexion servait sa pastille ET son pont à un
+     * membre BANNI-mais-actif, que le drain d'à côté refuse.
+     *
+     * Les deux lectures partent du MÊME site d'appel (`_emitPresenceSnapshot` :
+     * le drain, puis cet instantané, à trois lignes d'écart) sur la MÊME clé de
+     * lecteur, avec l'idiome ternaire identique. `drainAuthorization` PROJETTE
+     * `bannedAt` et le filtre en JS ; celui-ci lisait `isActive` NU.
+     *
+     * Et le pont n'est pas un entier : `ConversationBridgeData` porte jusqu'à
+     * deux noms d'auteurs, un compte d'auteurs supplémentaires, un nombre de
+     * messages et des comptes de médias — ou, en `kind: 'agent'`, un texte de
+     * résumé. C'est cela qui partait, à CHAQUE reconnexion, vers un fil dont le
+     * lecteur a été exclu.
+     */
+    describe('#20983 — un membre banni-mais-actif ne reçoit ni pastille ni pont', () => {
+      /** Jamais banni : la colonne n'existe PAS dans le document (pas `null`). */
+      const live = { conversationId: 'conv-live' };
+      const banned = { conversationId: 'conv-banned', bannedAt: new Date('2026-11-01T00:00:00.000Z') };
+
+      it('écarte la conversation dont le lecteur est banni, et sert les autres', async () => {
+        prisma.participant.findMany.mockResolvedValue([live, banned]);
+        // Le double HONORE son `where` : les deux conversations EXISTENT, et
+        // c'est tout l'enjeu. Un double qui rend la table entière quoi qu'on
+        // demande cacherait le fait que la production a RÉTRÉCI sa requête, et
+        // le témoin échouerait sur le mensonge du double au lieu de mesurer le
+        // code. C'est la règle du dépôt sur les doubles aveugles au `where`,
+        // appliquée à `conversation` plutôt qu'à `participant`.
+        prisma.conversation.findMany.mockImplementation(async ({ where }: any) => {
+          const asked = new Set<string>(where?.id?.in ?? []);
+          return [
+            { id: 'conv-live', lastMessageAt: null },
+            { id: 'conv-banned', lastMessageAt: null },
+          ].filter((row) => asked.has(row.id));
+        });
+        const measure = unreadCountsForRequestedIds({ 'conv-live': 2, 'conv-banned': 7 });
+        const socket = socketDouble();
+
+        await (manager as any)._emitUnreadCountsSnapshot(socket, 'user-banned-somewhere', false);
+
+        // La conversation bannie ne doit même pas être MESURÉE : la mesure est
+        // le site qui lit les ponts, donc l'y laisser entrer paierait la
+        // lecture d'un pont qu'on refuse ensuite d'émettre.
+        // La requête des conversations ne nomme QUE la participation vivante :
+        // c'est l'effet observable du filtre, en amont de tout ce qui suit.
+        expect(prisma.conversation.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ where: { id: { in: ['conv-live'] } } })
+        );
+        expect(measure).toHaveBeenCalledWith('user-banned-somewhere', ['conv-live']);
+        expect(socket.emit).not.toHaveBeenCalledWith(
+          SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED,
+          expect.objectContaining({ conversationId: 'conv-banned' })
+        );
+        expect(socket.emit).toHaveBeenCalledWith(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED, {
+          conversationId: 'conv-live',
+          unreadCount: 2,
+          bridge: null,
+        });
+      });
+
+      /**
+       * LE témoin qu'aucune assertion de VALEUR ne peut remplacer : un double
+       * Prisma rend ce qu'on lui dit quel que soit son `select`, donc le filtre
+       * en JS resterait vert tout en étant MORT en production — la colonne
+       * n'étant pas ramenée, `row.bannedAt` y vaudrait `undefined`, c'est-à-dire
+       * « jamais banni », pour tout le monde.
+       */
+      it('PROJETTE `bannedAt` — sans la colonne, le filtre serait mort en production', async () => {
+        prisma.participant.findMany.mockResolvedValue([live]);
+        prisma.conversation.findMany.mockResolvedValue([{ id: 'conv-live', lastMessageAt: null }]);
+        unreadCountsForRequestedIds({ 'conv-live': 1 });
+
+        await (manager as any)._emitUnreadCountsSnapshot(socketDouble(), 'user-proj', false);
+
+        expect(prisma.participant.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ select: expect.objectContaining({ bannedAt: true }) })
+        );
+      });
+
+      /**
+       * Non-régression, et elle garde le piège MongoDB : une ligne jamais
+       * bannie n'a PAS la colonne. Un filtre écrit `row.bannedAt === null`
+       * l'exclurait — c'est le défaut que `drainAuthorization` et `ban.ts`
+       * documentent tous les deux, et la raison pour laquelle la loi ne peut pas
+       * vivre dans le `where`.
+       */
+      it("sert un lecteur dont la colonne `bannedAt` est ABSENTE, pas seulement nulle", async () => {
+        prisma.participant.findMany.mockResolvedValue([live, { conversationId: 'conv-unbanned', bannedAt: null }]);
+        prisma.conversation.findMany.mockResolvedValue([
+          { id: 'conv-live', lastMessageAt: null },
+          { id: 'conv-unbanned', lastMessageAt: null },
+        ]);
+        const measure = unreadCountsForRequestedIds({ 'conv-live': 1, 'conv-unbanned': 5 });
+
+        await (manager as any)._emitUnreadCountsSnapshot(socketDouble(), 'user-both-live', false);
+
+        expect(measure).toHaveBeenCalledWith('user-both-live', ['conv-live', 'conv-unbanned']);
+      });
+    });
+
     describe('le pont ✦ voyage aussi sur la forme de reconnexion', () => {
       /**
        * N adhésions dont la conversation i a reçu son dernier message le
@@ -4527,6 +4628,7 @@ describe('MeeshySocketIOManager', () => {
 
         expect(pass.mock.calls[0][0].agent).toBeUndefined();
       });
+
     });
   });
 

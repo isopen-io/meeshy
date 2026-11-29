@@ -1679,9 +1679,38 @@ export class MeeshySocketIOManager {
         where: isAnonymous
           ? { id: readerKey, isActive: true }
           : { userId: readerKey, isActive: true },
-        select: { conversationId: true },
+        // #20983 — `bannedAt` est PROJETÉ, et c'est la seule des deux moitiés de
+        // cette garde qu'aucun témoin de valeur ne peut voir : un double Prisma
+        // rend ce qu'on lui dit quel que soit son `select`, donc le filtre
+        // ci-dessous resterait vert tout en étant MORT en production — la
+        // colonne absente valant `undefined`, c'est-à-dire « jamais banni »,
+        // pour tout le monde. Un témoin de PROJECTION le garde.
+        select: { conversationId: true, bannedAt: true },
       });
       if (participantRows.length === 0) return;
+
+      // #20983 — la loi `PARTICIPATION_VIVANTE` : active ET jamais bannie. Elle
+      // manquait ici, alors que le drain parti du MÊME site d'appel
+      // (`_emitPresenceSnapshot`, trois lignes plus haut) l'applique depuis
+      // toujours sur la MÊME clé de lecteur, avec l'idiome ternaire identique.
+      //
+      // **Filtrée en JS, pas dans le `where`** : sous MongoDB un
+      // `bannedAt: null` n'apparie pas les documents où le champ est ABSENT
+      // (jamais écrit), donc la clause exclurait les lignes historiques — tout
+      // le monde. C'est le même arbitrage que `drainAuthorization`, qui le
+      // documente, et que `ban.ts` documente pour `leftAt`.
+      //
+      // Ce que ça retire est plus qu'un nombre : le pont ✦
+      // (`ConversationBridgeData`) porte jusqu'à deux NOMS d'auteurs, un compte
+      // d'auteurs supplémentaires, un nombre de messages et des comptes de
+      // médias — ou un texte de résumé d'agent. Il partait à chaque reconnexion
+      // vers un fil dont le lecteur est exclu.
+      //
+      // La conversation écartée ne descend même pas dans la MESURE : c'est elle
+      // qui lit les ponts, donc l'y laisser entrer paierait la lecture d'un pont
+      // qu'on refuse ensuite d'émettre.
+      const liveParticipantRows = participantRows.filter((row) => row.bannedAt == null);
+      if (liveParticipantRows.length === 0) return;
 
       // `lastMessageAt` ne sert PAS au compteur — il sert à borner la passe
       // de ponts ci-dessous sur les conversations que le lecteur va
@@ -1694,11 +1723,19 @@ export class MeeshySocketIOManager {
       // L'orpheline est ignorée ici et signalée, pour le balayage de
       // maintenance qui la retirera.
       const liveConversations = await this.prisma.conversation.findMany({
-        where: { id: { in: participantRows.map(p => p.conversationId) } },
+        where: { id: { in: liveParticipantRows.map(p => p.conversationId) } },
         select: { id: true, lastMessageAt: true },
       });
       const liveConversationIds = new Set(liveConversations.map(c => c.id));
-      const orphanConversationIds = participantRows
+      // La liste FILTRÉE, et c'est un piège que ce lot a failli armer : la
+      // requête ci-dessus ne demande QUE les conversations des participations
+      // vivantes, donc comparer la liste NON filtrée à son résultat
+      // signalerait chaque conversation d'un lecteur banni comme une
+      // ORPHELINE — un faux signal de maintenance, sur une conversation qui
+      // existe parfaitement. Le détecteur garde donc la portée des lignes
+      // qu'on servait : « des participations que je comptais servir, lesquelles
+      // pointent dans le vide ? ».
+      const orphanConversationIds = liveParticipantRows
         .map(p => p.conversationId)
         .filter(id => !liveConversationIds.has(id));
       if (orphanConversationIds.length > 0) {
