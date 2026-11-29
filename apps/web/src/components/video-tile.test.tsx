@@ -233,6 +233,29 @@ describe('VideoFallback (D-42, déménagé #6221)', () => {
     expect(container.querySelector('[data-video-fallback]')).not.toBeNull();
     expect(container.textContent).toContain('0:07');
   });
+
+  /**
+   * LA TAILLE DU REPLI ÉCHELONNE COMME LE SOCLE (#20935, 99w). Sans `duration`,
+   * le repli montre la taille du fichier. Elle arrondissait INLINE en Ko-seulement
+   * (`Math.round(fileSize / 1024)` + clé `media.size.kb`) — une vidéo de 5 Mo
+   * affichait « 4883 Ko » — alors que le formateur canonique `formatPreviewFileSize`
+   * (consommé par `media-download-ask` pour la MÊME pièce) échelonne B/Ko/Mo/Go.
+   * Axe discriminant : 5_000_000 o → « 4,8 Mo » (socle) vs « 4883 Ko » (inline).
+   */
+  test('sans durée, la taille échelonne en Mo comme le formateur canonique (pas de Ko-seulement)', () => {
+    const { duration: _omitDuration, ...noDuration } = video;
+    const bigNoDuration: Attachment = { ...noDuration, fileUrl: '', fileSize: 5_000_000 };
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(<VideoFallback attachment={bigNoDuration} />);
+    });
+    const text = container.textContent ?? '';
+    expect(text).toContain('4,8 Mo');
+    expect(text).not.toContain('4883');
+    expect(text).not.toContain('Ko');
+  });
 });
 
 /**
