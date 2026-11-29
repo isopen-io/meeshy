@@ -3190,3 +3190,9 @@ socket jusqu'au client.
 0. Si la PR #20904 n'est pas fusionnée : lire son run `android.yml` en `workflow_dispatch` sur la tête de la branche. S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #20884.
 1. **#20882** (iOS), **#20844**, **#20861**, **#20788**.
 2. #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 93 — 2026-11-29 (en cours)
+
+- **Base** : `origin/dev` @ `7d230caa7`. La PR #20904 du cycle 92 (#20884) était fusionnée (`6411f6dc0`), et #20884 était fermée.
+- **Branche** : `claude/determined-volta-gcr9zp`.
+- **Objectif** : **#20882** (témoin de comportement du relevé du codec iOS) et **#20844** (témoin du chrono du film de montage Android, `rememberUpdatedState`).
