@@ -335,4 +335,25 @@ final class MintCeremonyTests: XCTestCase {
         for reason in MintRefusalReason.allCases { XCTAssertFalse(MintCeremonyCopy.refused(reason).isEmpty) }
         XCTAssertNotEqual(MintCeremonyCopy.ancestorsLine(.gold), MintCeremonyCopy.ancestorsLine(.prism))
     }
+
+    func test_theGlory_staysFullyReadableItsWholeTime_andStopsRisingOnceUp() {
+        let plan = GameMintCeremony.plan(edition: .silver, mode: .normal)
+        let glory = plan.seconds(.glory)
+        XCTAssertEqual(glory.to - glory.from, Double(GameMintCeremony.gloryReadMs) / 1000, accuracy: 0.0001)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: glory.from).glory.opacity, 0)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: glory.from + 0.25).glory.opacity, 1)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: glory.to - 0.3).glory.opacity, 1)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: glory.to).glory.opacity, 0)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: glory.from + 0.7).glory.rise, 1)
+    }
+
+    func test_reducedMotion_showsTheGloryWithTheCoin_withoutRising_untilTheEnd() {
+        let plan = GameMintCeremony.plan(edition: .gold, mode: .reduced, answeredAtMs: 900)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: 0.5).glory.opacity, 0)
+        let shown = MintCeremonyChoreography.frame(plan, at: 1.3)
+        XCTAssertEqual(shown.glory.opacity, 1)
+        XCTAssertEqual(shown.glory.opacity, shown.coin.opacity)
+        XCTAssertEqual(shown.glory.rise, 0)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: Double(plan.endMs) / 1000 - 0.3).glory.opacity, 1)
+    }
 }
