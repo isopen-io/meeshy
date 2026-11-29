@@ -2,11 +2,15 @@ package me.meeshy.app.calls
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.call.CallQualityStatsFeed
 import me.meeshy.sdk.model.call.CallMediaQuality
+import me.meeshy.sdk.model.call.CallQualityTick
 import me.meeshy.sdk.model.call.CallStats
 import org.junit.Test
 
@@ -101,6 +105,19 @@ class WebRtcCallQualitySamplerTest {
             awaitItem()
             awaitItem()
             assertThat(feed.readings.value?.audioKbps).isWithin(1e-9).of(8.0)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `le tick porte l'estimation de bande passante sortante a la boucle de l'emetteur (#13775)`() = runTest {
+        val recorded = mutableListOf<CallQualityTick>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { feed.ticks.toList(recorded) }
+        sampler(CallStats(roundTripTimeMs = 30.0, availableOutgoingBitrateBps = 650_000)).samples.test {
+            advanceTimeBy(5_000)
+            runCurrent()
+            awaitItem()
+            assertThat(recorded.single().availableOutgoingBitrateBps).isEqualTo(650_000)
             cancelAndIgnoreRemainingEvents()
         }
     }
