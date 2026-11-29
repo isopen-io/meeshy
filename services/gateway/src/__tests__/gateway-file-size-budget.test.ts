@@ -197,7 +197,13 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   // PETIT qu'avant — « on extrait d'abord, on ajoute ensuite ». Sans ce
   // rabaissement, un correctif pouvait grossir de 94 lignes un fichier hors
   // budget sans qu'aucun cliquet ne le voie.
-  'socketio/MeeshySocketIOManager.ts': 3722,
+  // #20982 — 3722 → 3717, les 5 lignes rendues au dépôt. Le lot devait passer
+  // une dépendance de plus à `setupCallEvents` (le transport des trois
+  // audiences d'une réaction), donc il a commencé par SORTIR le bloc
+  // d'arguments vers `callEventsWiring.ts` — « on extrait d'abord, on ajoute
+  // ensuite ». Sans ce rabaissement, la ligne ajoutée au manager serait
+  // invisible au cliquet, puisque l'entrée gelée portait exactement sa mesure.
+  'socketio/MeeshySocketIOManager.ts': 3717,
   'services/message-translation/MessageTranslationService.ts': 3303,
   'services/MessageReadStatusService.ts': 3194,
   'services/CallService.ts': 3049,

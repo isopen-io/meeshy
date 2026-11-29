@@ -1171,7 +1171,7 @@ describe('MeeshySocketIOManager', () => {
         socket,
         expect.anything(),
         expect.any(Function),
-        expect.any(Function)
+        expect.any(Function), expect.objectContaining({ getIO: expect.any(Function), enqueueOfflineReactionMutation: expect.any(Function) })
       );
     });
   });
