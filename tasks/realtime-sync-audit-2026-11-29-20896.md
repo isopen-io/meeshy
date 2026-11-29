@@ -39,21 +39,33 @@ Le second gouverne les AUDIENCES de diffusion (`loadAdmittedAudience`,
 et la lecture des OCTETS d'un fichier (`attachmentReadVerdict`). **La plus
 permissive des deux est celle qui sert du contenu.**
 
-## La fenêtre est MESURÉE, pas supposée
+## La fenêtre, et ce que l'audit en a corrigé
 
-C'est le point qui fait du constat un défaut plutôt qu'une inélégance. Au-delà
-de 200 invités actifs, fermer un lien ÉCRIT la révocation « en attente » et
-l'exécute hors de la requête (#10470) : ~5 ms par invité en série, deux reprises
-à 60 s et 5 min, puis le **balayage horaire** en dernier recours. Pendant toute
-cette fenêtre :
+C'est le point qui fait du constat un défaut plutôt qu'une inélégance — et ma
+première rédaction l'avait écrit FAUX dans les deux sens.
 
-- le REST répondait à ces invités « accès retiré », à chaque requête
-  (`guestAccessEnd`, `middleware/auth.ts`) ;
-- la room leur servait messages, traductions et adresses signées de fichiers.
+Ce que j'avais écrit : « jusqu'à une heure », la borne du balayage horaire qui
+reprend une révocation différée. **L'audit a mesuré trois bornes différentes**,
+dont aucune n'est celle-là : la socket d'un invité est coupée en **~6 min** par
+le minuteur de session ; l'entrée déposée dans la file hors ligne vit **48 h** ;
+une adresse SIGNÉE déjà remise vaut **6 à 7 h**, sur des routes qui n'ont aucun
+`onRequest` — c'est là que le défaut était réellement atteignable, et mon témoin
+de consommateur n'exerçait que l'AUTRE moitié, celle que `middleware/auth.ts`
+fermait déjà à chaque requête.
 
-**Deux portes du même produit, deux réponses opposées, sur le même invité, à la
-même seconde.** Et c'est le lien World Wide — celui qui a le plus d'invités —
-qui est le plus exposé, par construction du seuil.
+Et dans l'autre sens, l'audit a trouvé **une population pour qui la divergence
+n'avait AUCUNE borne**, que mon énumération des écrivains omettait : trois sites
+ferment un lien sans révocation ni marque (`participant-ban-core`,
+`shareLinkClosure`, `worldSeedOperations`), et le balayage n'élit jamais un lien
+simplement INACTIF. Les autres invités d'un tel lien étaient servis par la room
+**indéfiniment**.
+
+> **Une énumération qui SOUS-VEND un lot est aussi fausse qu'une qui le
+> survend.** J'avais nommé deux écrivains sur huit, et les trois que j'omettais
+> portaient la meilleure justification du lot. La leçon 261 se lit donc dans les
+> deux sens : la seconde affirmation d'une liste — « ce sont les sites où la
+> règle s'applique » — peut rendre un défaut plus PETIT qu'il n'est.
+
 
 ## Ce que le lot fait
 
@@ -119,22 +131,52 @@ lecteur avait projetée. #20908 doit donc trancher dans un sens OU dans l'autre.
 | gate | verdict |
 |---|---|
 | `npx tsc -p tsconfig.json --noEmit` | **0 erreur** |
-| `shareLinkAdmission.test.ts` | 15 verts |
-| `fileReaderAdmission.deadLinks.test.ts` | 11 verts, **6 ROUGES sur l'arbre de `dev`** |
-| `attachmentReadVerdict.deadLink.test.ts` | 7 verts, **3 ROUGES sur l'arbre de `dev`** |
-| `src/socketio` + `src/services/attachments` + `src/__tests__/security` + suites invité + middleware | **367 suites / 4 966 témoins verts** |
+| `shareLinkAdmission.test.ts` (la loi, ses trois états, la dérivation) | 17 verts |
+| `fileReaderAdmission.deadLinks.test.ts` (la porte) | 13 verts, **6 ROUGES sur l'arbre de `dev`** |
+| `attachmentReadVerdict.deadLink.test.ts` (les DEUX moitiés d'un consommateur) | 11 verts, **5 ROUGES sur `dev`** |
+| `admittedAudienceProjectionApplied.test.ts` (la projection APPLIQUÉE) | 4 verts, **3 ROUGES sous la mutation que `tsc` laisse passer** |
+| suites existantes de la famille, cliquets d'audience compris | 159 verts |
+| voie de parité du gateway (119 suites) | verte, hors les 3 suites à binaires absents |
+| `tsc-never-loaded-tests-ratchet` (lancé SEUL) | vert — il rougissait à 78/76 sur deux erreurs de MON témoin |
+| suite complète du gateway (mesurée par l'audit) | 3 103 / 3 110 suites ; des 7 rouges, **6 sont les binaires absents**, le 7e était ce cliquet |
 
-Les 14 rouges restants de cette passe sont les suites de CODECS d'image
-(`heif-convert`, `avifenc`, `jpegtran` **ABSENTS** du conteneur, installés par la
-CI) — la quatrième ligne du § « Un artefact périmé rend un rouge qui ressemble à
-un défaut du dépôt » du `CLAUDE.md`, vérifiée par la commande qu'il prescrit.
-Aucune ne touche un lien de partage.
+Les rouges de `dev` sont mesurés en remettant les fichiers de `dev` sous les
+témoins neufs, et **les témoins de non-régression passent des DEUX côtés** —
+échéance des deux populations, lien vivant, coût nul quand personne n'est entré
+par lien, fail-closed de lecture.
 
-**Le ROUGE est prouvé en remettant le fichier de `dev` sous les témoins neufs**,
-et les témoins de NON-RÉGRESSION passent des DEUX côtés — échéance des deux
-populations, lien vivant, coût nul quand personne n'est entré par lien,
-fail-closed de lecture. Un témoin qui ne passe qu'après n'aurait pas distingué
-« la loi s'est élargie » de « la loi a changé de cible ».
+**Le cliquet des erreurs non muettes a un piège de diagnostic**, que l'audit a
+nommé : lancé DANS la suite complète, il rend un rouge différent et trompeur
+(« Received: 0 »), son `beforeAll` de 150 s étant affamé par les workers
+parallèles. Lancé seul, il nomme le vrai défaut.
+
+## Ce que l'audit adversarial a changé au lot
+
+Neuf constats, dont trois bloquants. Les six substantiels :
+
+| # | constat | ce qu'il a changé |
+|---|---|---|
+| 1 | une divergence INVERSE : le REST admet, les trois chemins temps réel éjectent | `AdmissionDate` à trois états ; la marque s'ABSTIENT sur une date non LUE |
+| 2 | la garde par le TYPE n'existe pas pour 2 des 4 appelants (`as Row[]`) | prose corrigée sur trois supports + un témoin dont le double APPLIQUE la projection |
+| 3 | le précédent #17140 invoqué pour l'inscrit est faux (`settleBeforeLink` tranche avant) | justification retirée, #20908 élargie et commentée |
+| 4 | fenêtre et population surévaluées ; le témoin atteste la moitié non atteignable | trois bornes mesurées ; la moitié SIGNÉE gardée |
+| 5 | le cliquet des erreurs non muettes passe de 76 à 78 par deux erreurs de MON témoin | témoin typé (`TestRow`, double paramétré) |
+| 6 | l'énumération des écrivains sous-vend le lot | la fenêtre non bornée écrite comme la meilleure justification |
+
+Trois constats non bloquants sont consignés dans la décision : l'opérande
+`guestShareLinkId` élargit aussi l'échéance chez le seul appelant qui projette
+la session (7), un témoin de projection attestait une COPIE de sa propre
+constante (8, remplacé par un témoin de REQUÊTE), et la thèse « la projection
+fait partie de la loi » ne vaut que de deux lecteurs sur cinq (9).
+
+> **Le constat 1 est celui qu'aucune de mes relectures n'aurait rendu**, et il
+> faut dire pourquoi : j'avais ÉCRIT ce fail-closed, documenté son coût, et borné
+> ce coût par une mesure — « un lien rouvert dont la marque n'a pas été levée ».
+> Tout était vrai sauf la FRÉQUENCE : comme aucun `select` d'audience ne porte
+> `joinedAt`, la branche que je croyais exceptionnelle était le chemin NOMINAL.
+> **Une borne juste sur le MONDE peut être fausse sur le CODE, et c'est la
+> projection qui tranche.**
+
 
 ## Suivis ouverts
 

@@ -20,7 +20,7 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 
-import { withoutExpiredShareLinks } from '../fileReaderAdmission';
+import { withoutExpiredShareLinks, type ShareLinkBoundParticipant } from '../fileReaderAdmission';
 import { GUEST_ADMISSION_CLOCK_MARGIN_MS } from '../../shareLinkAdmission';
 
 const NOW = new Date('2026-11-29T10:00:00.000Z');
@@ -34,17 +34,23 @@ type LinkRow = {
 
 const linkPrisma = (links: readonly LinkRow[]) => ({
   conversationShareLink: {
-    findMany: jest.fn(async () => links.map((link) => ({
-      expiresAt: null,
-      isActive: true,
-      guestRevocationPendingAt: null,
-      ...link,
-    }))),
+    // Le double DÉCLARE le paramètre que la production lui passe : un
+    // `jest.fn(async () => …)` sans paramètre fait rendre `TS2554` au
+    // compilateur sur chaque appel, ce qu'un cliquet du dépôt compte
+    // (`tsc-never-loaded-tests-ratchet`).
+    findMany: jest.fn(async (_args: { where: unknown; select: unknown }) =>
+      links.map((link) => ({
+        expiresAt: null,
+        isActive: true,
+        guestRevocationPendingAt: null,
+        ...link,
+      })),
+    ),
   },
 });
 
 /** Un porteur SANS COMPTE — `userId: null`, ce que la porte EXIGE de savoir. */
-const guest = (id: string, shareLinkId: string | null, joinedAt?: Date) => ({
+const guest = (id: string, shareLinkId: string | null, joinedAt?: Date): TestRow => ({
   id,
   userId: null,
   shareLinkId,
@@ -52,10 +58,18 @@ const guest = (id: string, shareLinkId: string | null, joinedAt?: Date) => ({
 });
 
 /** Un INSCRIT entré par lien — `type: 'user'`, `shareLinkId` posé pour toujours. */
-const member = (id: string, shareLinkId: string | null) => ({ id, userId: `u-${id}`, shareLinkId });
+const member = (id: string, shareLinkId: string | null): TestRow => ({ id, userId: `u-${id}`, shareLinkId });
 
-const keptIds = async (prisma: unknown, rows: readonly unknown[]) =>
-  (await withoutExpiredShareLinks(prisma as never, rows as never, NOW)).map((p) => (p as { id: string }).id);
+/**
+ * Les lignes de ce fichier sont des PARTICIPATIONS au sens de la porte, plus un
+ * `id` pour les nommer : le type est écrit, pas effacé par un `as never` — une
+ * conversion depuis `ShareLinkBoundParticipant` vers `{ id: string }` rend
+ * `TS2352`, que le cliquet des erreurs non muettes compte.
+ */
+type TestRow = ShareLinkBoundParticipant & { readonly id: string };
+
+const keptIds = async (prisma: unknown, rows: readonly TestRow[]) =>
+  (await withoutExpiredShareLinks(prisma as never, rows, NOW)).map((row) => row.id);
 
 describe('withoutExpiredShareLinks — les quatre morts du lien, par population', () => {
   it('retire le porteur SANS COMPTE d’un lien FERMÉ, et garde l’inscrit', async () => {
@@ -85,9 +99,27 @@ describe('withoutExpiredShareLinks — les quatre morts du lien, par population'
     ])).toEqual(['p-after', 'p-member']);
   });
 
-  it('est fail-CLOSED pour un porteur sans compte dont la date d’entrée n’est pas projetée', async () => {
+  it('s’ABSTIENT quand la date d’admission n’est pas PROJETÉE — la marque seule ne prouve rien', async () => {
+    // Audit adversarial de #20896. Aucun des trois `select` d'audience socket ne
+    // porte `joinedAt` : un fail-closed ici s'exécute sur le chemin NOMINAL et
+    // éjecte le porteur entré APRÈS la réouverture du lien, que la garde commune
+    // admet. L'état (lien ACTIF + marque posée) est atteignable et persistant —
+    // aucune des trois réouvertures ne lève la marque.
     const prisma = linkPrisma([{ id: 'l-pending', guestRevocationPendingAt: new Date(NOW.getTime() - 60_000) }]);
-    expect(await keptIds(prisma, [guest('p-undated', 'l-pending')])).toEqual([]);
+    expect(await keptIds(prisma, [guest('p-unprojected', 'l-pending')])).toEqual(['p-unprojected']);
+  });
+
+  it('reste fail-CLOSED quand la date est PROJETÉE mais NULLE — une ligne abîmée, pas un `select` court', async () => {
+    const prisma = linkPrisma([{ id: 'l-pending', guestRevocationPendingAt: new Date(NOW.getTime() - 60_000) }]);
+    const row = { id: 'p-damaged', userId: null, shareLinkId: 'l-pending', joinedAt: null };
+    expect(await keptIds(prisma, [row])).toEqual([]);
+  });
+
+  it('une marque sur un lien FERMÉ n’a pas besoin de date : `closed` tranche avant', async () => {
+    const prisma = linkPrisma([
+      { id: 'l-closed-pending', isActive: false, guestRevocationPendingAt: new Date(NOW.getTime() - 60_000) },
+    ]);
+    expect(await keptIds(prisma, [guest('p-guest', 'l-closed-pending')])).toEqual([]);
   });
 
   it('retire les DEUX populations quand le lien est ÉCHU — régime inchangé', async () => {

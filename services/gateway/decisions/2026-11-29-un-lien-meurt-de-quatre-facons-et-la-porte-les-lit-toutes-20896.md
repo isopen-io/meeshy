@@ -10,7 +10,7 @@ lisaient pas les mêmes colonnes :
 | mort du lien | écrite par | `loadGuestShareLinkGate` | `withoutExpiredShareLinks` |
 |---|---|---|---|
 | `expiresAt` dépassé | l'hôte, à la fabrication | la voit | la voit |
-| `isActive: false` | `shareLinkClosure`, `routes/admin/share-links` | la voit | **ADMET** |
+| `isActive: false` (fermeture) | **huit sites au moins**, dont trois SANS révocation | la voit | **ADMET** |
 | ligne SUPPRIMÉE | `deleteShareLinksRevokingGuests` | la voit (`missing`) | **ADMET** |
 | révocation DIFFÉRÉE en attente | `closeShareLinkRevokingGuests` (#10470) | la voit | **ADMET** |
 
@@ -19,12 +19,36 @@ La seconde colonne gouverne les AUDIENCES de diffusion (`loadAdmittedAudience`,
 et la lecture des OCTETS d'un fichier (`attachmentReadVerdict`). Elle était la
 plus permissive des deux, et c'est elle qui sert du contenu.
 
-**La fenêtre n'est pas théorique.** Au-delà de 200 invités actifs, fermer un
-lien ÉCRIT la révocation comme « en attente » et l'exécute hors de la requête
+**La fenêtre n'est pas théorique, et ses TROIS bornes ne sont pas la même**
+(mesurées par l'audit adversarial, qui a corrigé une première rédaction disant
+« jusqu'à une heure » de tout). Au-delà de 200 invités actifs, fermer un lien
+ÉCRIT la révocation comme « en attente » et l'exécute hors de la requête
 (#10470) : jusqu'à 50 s en série, deux reprises à 60 s et 5 min, et le balayage
-HORAIRE en dernier recours. Pendant toute cette fenêtre, le REST répondait à ces
-invités « accès retiré » (`guestAccessEnd`, sur chaque requête) pendant que la
-room leur servait messages, traductions et adresses signées.
+HORAIRE en dernier recours — c'est la borne de la RÉVOCATION, pas celle de
+l'exposition.
+
+| ce qui expose | sa borne réelle |
+|---|---|
+| la socket d'un invité dans la room | **~6 min** — `GuestLinkWatch.recheck` (5 min ± 20 %) relit la garde commune et DÉCONNECTE |
+| l'entrée déposée dans la file hors ligne | **48 h**, rejouée à la reconnexion — et c'est `excludedQueueKeys` qui la ferme |
+| une adresse SIGNÉE déjà remise | **6 à 7 h** (`READER_FILE_URL_LIFETIME_SECONDS` + son pas), sur des routes SANS `onRequest` |
+
+La troisième ligne est le vrai trou, et c'est celle que la première rédaction
+n'avait pas nommée : les deux routes AUTHENTIFIÉES d'un attachment portent
+`onRequest: fastify.authenticate`, donc `middleware/auth.ts` leur oppose le
+`guestAccessEnd` entier à chaque requête — pour cet invité, elles étaient déjà
+fermées. Les routes signées, elles, n'ont aucun `onRequest` : l'identité est la
+signature seule. Pendant toute cette fenêtre, le REST répondait « accès retiré »
+pendant que la room, la file et les adresses signées servaient messages,
+traductions et octets.
+
+**Et pour une population, la divergence n'avait AUCUNE borne** — mesuré par
+l'audit adversarial, qui a corrigé ici une omission qui sous-vendait le lot :
+trois sites ferment un lien sans aucune révocation ni marque
+(`participant-ban-core`, `shareLinkClosure`, `worldSeedOperations`), et le
+balayage horaire n'élit jamais un lien simplement INACTIF. Les autres invités
+d'un lien fermé par ces chemins étaient donc servis par la room
+**indéfiniment**, pendant que le REST leur refusait chaque requête.
 
 ### La décision
 
@@ -45,6 +69,15 @@ déménagé dans la loi (ré-exportés depuis `guestAccessEnd`, l'adresse que le
 quatre appelants connaissent) : ce sont des propriétés de la révocation d'un
 LIEN, pas de la fin d'accès d'un invité.
 
+**Et « la projection fait partie de la loi » ne vaut, à ce jour, que de DEUX
+lecteurs sur cinq** (audit adversarial, constat 9). Trois autres sites
+alimentent `guestAccessEnd` avec leur projection LOCALE :
+`services/attachments/AnonymousUploadIdentity.ts`, `routes/links/messages.ts` et
+`routes/conversations/guest-sessions.ts`. Mesuré : les trois projettent
+aujourd'hui tout ce qu'il faut (le dernier traitant `isActive` par sa propre
+voie). C'est une surface de divergence RÉSIDUELLE, pas un défaut — et la nommer
+est le prix d'écrire la thèse.
+
 ### Ce qui NE change pas, et c'est une décision — l'invité INSCRIT
 
 `routes/conversations/link-admission.ts` pose `shareLinkId` sur une ligne
@@ -56,10 +89,17 @@ visent donc PAS :
   fichier) parce que l'hôte a fermé un lien d'invitation lui ferait perdre la
   CONVERSATION : c'est un changement de produit visible, pas un resserrement de
   garde ;
-- le dépôt a déjà tranché ce partage une fois, dans l'autre sens et au bon
-  endroit : #17140 fait d'un lien SUPPRIMÉ une **fenêtre** fermée pour l'inscrit
-  (`historyFloor`), jamais une **porte** fermée. La porte et la fenêtre se
-  décident séparément, et ce lot ne retourne pas ce partage ;
+- **le précédent #17140 que cette décision invoquait d'abord est mesuré FAUX**,
+  et il faut le dire plutôt que le retirer en silence. La première rédaction
+  écrivait : « #17140 fait d'un lien SUPPRIMÉ une *fenêtre* fermée pour
+  l'inscrit, jamais une *porte* ». `settleBeforeLink` (`services/historyFloor.ts`)
+  tranche AVANT de lire le lien dès que `permissions.canViewHistory` est un
+  booléen — et `link-admission.ts` pose exactement ce booléen sur la ligne
+  `type: 'user'`. L'inscrit entré par lien n'atteint donc JAMAIS la branche
+  `link-decides` : pour lui, un lien supprimé ne ferme **ni la porte ni la
+  fenêtre**. Le précédent ne soutient pas l'exemption — il n'existe pas pour
+  cette population, ce qui rend **#20908 plus grosse** que cette décision ne le
+  disait, et c'est au porteur qu'il faut l'écrire ainsi ;
 - l'ÉCHÉANCE continue de le retirer, sur ce chemin comme sur les quatre portes
   de lecture par route (#7388). C'est le régime d'AVANT ce lot ; le retourner
   dans l'autre sens serait le même changement non instruit.
@@ -80,34 +120,68 @@ meurt ? » est #20908, assignée au porteur. Rien n'y est anticipé.
    explicite qu'on leur donne. L'orthographe juste est celle que la loi
    d'appartenance emploie déjà pour la même raison (`participationEstVivante` :
    `row.bannedAt == null`), et la polarité est celle d'une porte : le régime le
-   plus large s'ouvre sur une PREUVE de compte. Le risque symétrique — un
-   `select` qui oublie la colonne et ferait éjecter des membres légitimes — est
-   gardé par le TYPE et non au runtime, où il serait indistinguable du cas « sans
-   compte » : un appelant qui ne projette pas `userId` ne compile pas. Détail :
+   Le risque symétrique — un
+   `select` qui oublie la colonne et fait éjecter des membres légitimes — ne peut
+   pas se garder au runtime, où il est indistinguable du cas « sans compte ».
+   Cette décision a d'abord écrit qu'il était gardé par le TYPE ; **mesuré, cela
+   ne vaut que de DEUX appelants sur quatre** — `scanLiveParticipants` prend son
+   `select` en `Record<string, unknown>` et rend `as Row[]`, donc retirer la
+   colonne des deux audiences socket compile à zéro erreur. Ce qui les garde est
+   un TÉMOIN dont le double APPLIQUE la projection
+   (`socketio/__tests__/admittedAudienceProjectionApplied.test.ts`), et la table
+   des quatre appelants est écrite sur le site. Détail :
    `tasks/lessons/2026-11-29-un-discriminant-ecrit-sur-l-absence-d-un-null-est-un-no-op-que-les-doubles-ne-voient-pas.md`.
 2. **Le lien d'entrée se lit par `guestShareLinkId`**, jamais par la colonne
    seule : c'est l'opérande que les quatre portes d'invité partagent déjà
    (#10440), et la leçon de #17140 est que partager le PRÉDICAT sans partager
-   l'OPÉRANDE fait diverger les deux. Les appelants qui ne projettent pas
-   `anonymousSession` ne changent pas de comportement.
-3. **`joinedAt` est optionnel, et son absence est fail-CLOSED.** Une révocation
-   en attente se compare à la date d'admission ; un appelant qui ne la projette
-   pas voit tous les porteurs sans compte du lien retirés.
+   l'OPÉRANDE fait diverger les deux.
 
-   Le cas est RARE, et la raison a dû être mesurée plutôt que supposée : **une
-   marque de révocation voyage toujours avec une AUTRE mort que la loi attrape
-   déjà.** Le premier jet de ce paragraphe écrivait « toute écriture de la marque
-   pose `isActive: false` dans la même opération » — **faux** :
-   `closesShareLinkNow` (`routes/links/management.ts`) déclenche la fermeture
-   dans deux cas, `data.isActive === false` **et** un `PATCH` qui pose une
-   `expiresAt` DÉJÀ DÉPASSÉE, lequel n'écrit pas `isActive`. Les deux restent
-   couverts — par `closed` pour l'un, par `expired` pour l'autre, et l'échéance
-   passe en premier — mais la phrase juste nomme les deux. Le fail-closed sur
-   `joinedAt` inconnu ne mord donc que sur un lien RÉOUVERT dont l'échéance a été
-   effacée et la marque non.
+   La première rédaction ajoutait « les appelants qui ne projettent pas
+   `anonymousSession` ne changent pas de comportement » : vrai des trois chemins
+   socket, **faux d'`attachmentReadVerdict`**, le seul qui la projette (via
+   `HISTORY_FLOOR_PARTICIPANT_SELECT`). Pour un invité dont la colonne est
+   absente et dont seule la copie embarquée porte le lien — forme dont
+   `ExpiredShareLinksCleanupService` prouve l'existence en production, puisqu'il
+   la cherche explicitement — **l'ÉCHÉANCE devient opposable là où elle ne
+   l'était pas**. Direction sûre, et le régime n'est pas « inchangé » : il
+   s'étend d'une forme de ligne que la colonne seule ne voyait pas.
+3. **La date d'admission a TROIS états, et la marque de révocation s'ABSTIENT
+   sur le troisième.** La première rédaction écrivait « `joinedAt` est optionnel,
+   et son absence est fail-CLOSED ». L'audit adversarial l'a mesuré BLOQUANT :
+   **aucun des trois `select` d'audience socket ne projette `joinedAt`**, donc ce
+   fail-closed s'exécutait sur le chemin NOMINAL et éjectait tout porteur sans
+   compte d'un lien MARQUÉ — y compris celui entré APRÈS la réouverture du lien,
+   que la garde commune admet. L'état (lien ACTIF + marque posée) est atteignable
+   ET persistant : aucune des trois réouvertures ne lève la marque (`/toggle`,
+   `PATCH isActive: true`, réouverture admin), que seules la révocation différée
+   et le balayage horaire effacent. Et le prix n'était pas « une remise perdue » :
+   `excludedKeys` ferme les trois sorties que #20855 vient d'unifier, et sur le
+   chemin signé un lecteur hors plan ne reçoit **aucun `message:new`**.
 
-   Le prix est une remise PERDUE, que la relecture REST rattrape ; l'inverse
-   serait un contenu servi à qui quatre portes le refusent.
+   D'où `AdmissionDate`, trois états : une `Date` LUE ; `null`, ABSENTE d'une
+   ligne qui devrait en avoir une (`@default(now())`, donc ligne abîmée —
+   fail-closed inchangé, c'est l'arbitrage de #10492) ; et `'unknown'`, NON LUE,
+   qui est un fait sur l'APPELANT et non sur le porteur, où la marque
+   **s'abstient**. C'est la CLÉ et non la valeur qui établit l'état
+   (`'joinedAt' in participant`).
+
+   > **Une branche de sûreté qui s'exécute sur le chemin NOMINAL n'est pas une
+   > sûreté.** Le fail-closed de `guestAccessEnd` est juste parce que ses quatre
+   > portes lisent la LIGNE ; la même phrase, portée à un appelant qui ne la lit
+   > pas, change de sens sans changer de mots.
+
+   **L'abstention ne coûte rien de ce que la marque protégeait**, et la raison a
+   dû être mesurée plutôt que supposée : chaque écriture de la marque pose, dans
+   la même opération, une autre mort que la loi attrape SANS date. La première
+   rédaction l'écrivait « toute écriture pose `isActive: false` » — **faux** :
+   `closesShareLinkNow` (`routes/links/management.ts`) déclenche aussi sur un
+   `PATCH` qui pose une `expiresAt` DÉJÀ DÉPASSÉE, lequel n'écrit pas `isActive`.
+   Les deux restent couverts — par `closed` pour l'un, par `expired` pour l'autre.
+   La marque n'est donc SEULE que sur un lien RÉOUVERT dont elle n'a pas été
+   levée, et là les porteurs qu'elle visait sont précisément ceux dont il
+   faudrait connaître la date. L'autorité est alors celle qui l'a :
+   `guestAccessEnd`, opposé à chaque requête REST et par le minuteur de session
+   (~6 min).
 
 ### Les TREIZE lecteurs du lien, relevés — et pourquoi onze restent sur l'échéance
 

@@ -6,28 +6,39 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, jest } from '@jest/globals';
 
 import {
   GUEST_ADMISSION_CLOCK_MARGIN_MS,
-  SHARE_LINK_ADMISSION_SELECT,
   pendingRevocationAdmissionCutoff,
   shareLinkAdmissionEnd,
   shareLinkHasExpired,
   shareLinkRevocationAfterAdmission,
 } from '../../../services/shareLinkAdmission';
 import { guestAccessEnd } from '../../../services/guestAccessEnd';
+import { loadGuestShareLinkGate } from '../../../services/shareLinkReadGate';
 
 const NOW = new Date('2026-11-29T10:00:00.000Z');
 const liveLink = { expiresAt: null, isActive: true, guestRevocationPendingAt: null };
 
-describe('la projection de la loi', () => {
-  it('demande les QUATRE colonnes — un lecteur ne peut pas en demander trois', () => {
-    expect(SHARE_LINK_ADMISSION_SELECT).toEqual({
-      id: true,
-      expiresAt: true,
+describe('la projection de la loi est celle que ses lecteurs ENVOIENT', () => {
+  // La première rédaction comparait la constante à une recopie littérale
+  // d'elle-même : un témoin qui ne peut pas tomber pour une raison de
+  // COMPORTEMENT (audit adversarial de #20896, constat 8). Ce qui porte la
+  // propriété est la REQUÊTE que chaque lecteur émet — ici celle de la garde
+  // commune d'un invité, l'autre étant gardée par
+  // `fileReaderAdmission.deadLinks.test.ts`.
+  it('la garde commune d’un invité lit les quatre colonnes, et pas une liste locale', async () => {
+    const findUnique = jest.fn(async () => ({
+      id: 'l1',
+      expiresAt: null,
       isActive: true,
-      guestRevocationPendingAt: true,
+      guestRevocationPendingAt: null,
+    }));
+    await loadGuestShareLinkGate({ conversationShareLink: { findUnique } } as never, { shareLinkId: 'l1' });
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: 'l1' },
+      select: { id: true, expiresAt: true, isActive: true, guestRevocationPendingAt: true },
     });
   });
 });
@@ -55,7 +66,7 @@ describe('shareLinkAdmissionEnd — les quatre morts', () => {
     const pendingAt = new Date(NOW.getTime() - 60_000);
     expect(shareLinkAdmissionEnd({
       link: { ...liveLink, guestRevocationPendingAt: pendingAt },
-      joinedAt: new Date(pendingAt.getTime() - 1),
+      admittedAt: new Date(pendingAt.getTime() - 1),
       now: NOW,
     })).toBe('revocation-pending');
   });
@@ -64,21 +75,46 @@ describe('shareLinkAdmissionEnd — les quatre morts', () => {
     const pendingAt = new Date(NOW.getTime() - 60_000);
     expect(shareLinkAdmissionEnd({
       link: { ...liveLink, guestRevocationPendingAt: pendingAt },
-      joinedAt: new Date(pendingAt.getTime() + GUEST_ADMISSION_CLOCK_MARGIN_MS + 1),
+      admittedAt: new Date(pendingAt.getTime() + GUEST_ADMISSION_CLOCK_MARGIN_MS + 1),
       now: NOW,
     })).toBeNull();
     expect(shareLinkAdmissionEnd({
       link: { ...liveLink, guestRevocationPendingAt: pendingAt },
-      joinedAt: pendingRevocationAdmissionCutoff(pendingAt),
+      admittedAt: pendingRevocationAdmissionCutoff(pendingAt),
       now: NOW,
     })).toBe('revocation-pending');
   });
 
-  it('est fail-CLOSED quand la date d’entrée est inconnue sous une marque posée', () => {
+  it('est fail-CLOSED quand la date d’entrée est ABSENTE sous une marque posée', () => {
+    // `null` = ligne abîmée (`joinedAt` est `@default(now())`) : l'arbitrage de
+    // #10492, inchangé.
     expect(shareLinkAdmissionEnd({
       link: { ...liveLink, guestRevocationPendingAt: new Date(NOW.getTime() - 60_000) },
+      admittedAt: null,
       now: NOW,
     })).toBe('revocation-pending');
+  });
+
+  it('s’ABSTIENT quand la date d’entrée n’a pas été LUE — `unknown` n’est pas `null`', () => {
+    // Audit adversarial de #20896 : aucun `select` d'audience socket ne porte
+    // `joinedAt`, donc confondre les deux faisait fail-closer le chemin NOMINAL
+    // et éjecter le porteur entré après la réouverture du lien.
+    expect(shareLinkAdmissionEnd({
+      link: { ...liveLink, guestRevocationPendingAt: new Date(NOW.getTime() - 60_000) },
+      admittedAt: 'unknown',
+      now: NOW,
+    })).toBeNull();
+  });
+
+  it('mais l’abstention ne couvre QUE la marque : les trois autres morts tranchent sans date', () => {
+    const pending = new Date(NOW.getTime() - 60_000);
+    expect(shareLinkAdmissionEnd({ link: { ...liveLink, isActive: false, guestRevocationPendingAt: pending }, admittedAt: 'unknown', now: NOW })).toBe('closed');
+    expect(shareLinkAdmissionEnd({ link: null, admittedAt: 'unknown', now: NOW })).toBe('missing');
+    expect(shareLinkAdmissionEnd({
+      link: { expiresAt: new Date(NOW.getTime() - 1), isActive: true, guestRevocationPendingAt: pending },
+      admittedAt: 'unknown',
+      now: NOW,
+    })).toBe('expired');
   });
 
   it('l’ÉCHÉANCE passe avant les trois autres : un lien échu ET fermé est « expired »', () => {
@@ -90,6 +126,7 @@ describe('shareLinkAdmissionEnd — les quatre morts', () => {
 
   it('ne décide RIEN d’un lien dont on n’a lu ni l’activité ni la marque', () => {
     expect(shareLinkRevocationAfterAdmission({ link: {} })).toBeNull();
+    expect(shareLinkRevocationAfterAdmission({ link: {}, admittedAt: 'unknown' })).toBeNull();
     expect(shareLinkRevocationAfterAdmission({ link: { isActive: null, guestRevocationPendingAt: null } })).toBeNull();
   });
 

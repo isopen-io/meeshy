@@ -27,6 +27,7 @@ import { logger } from '../../utils/logger';
 import {
   SHARE_LINK_ADMISSION_SELECT,
   shareLinkAdmissionEnd,
+  type AdmissionDate,
   type ShareLinkAdmissionRow,
 } from '../shareLinkAdmission';
 import { guestShareLinkId } from '../shareLinkReadGate';
@@ -149,9 +150,29 @@ export type ShareLinkBoundParticipant = {
  * d'une porte de confidentialité : on ouvre le régime le plus large sur une
  * PREUVE de compte, jamais sur l'absence de preuve du contraire.
  *
- * Le risque symétrique — un `select` qui oublie `userId` et fait éjecter des
- * membres légitimes — est fermé par le TYPE, pas par le runtime : le champ est
- * requis, donc un appelant qui ne le projette pas ne compile pas.
+ * Le risque symétrique est un `select` qui oublie `userId` : sous l'égalité
+ * lâche, ses lignes passent pour des porteurs sans compte, et les trois morts
+ * nouvelles **éjectent alors des membres légitimes** de l'audience. Qui le
+ * garde — mesuré par l'audit adversarial de #20896, parce que ce doc-comment a
+ * d'abord affirmé « le TYPE », ce qui est vrai de la MOITIÉ des appelants :
+ *
+ * | appelant | ce qui le garde |
+ * |---|---|
+ * | `attachmentReadVerdict` (octets, deux moitiés) | le TYPE — `TS2741` sous la mutation |
+ * | `readerSignedDelivery` (adresses signées) | le TYPE — son `findMany` est inféré |
+ * | `conversationAudienceRooms.loadAdmittedAudience` | un TÉMOIN, pas le type |
+ * | `translationReaders` (scan admis) | un TÉMOIN, pas le type |
+ *
+ * Les deux derniers passent par `scanLiveParticipants<Row>(…, select: Record<string, unknown>, …)`,
+ * qui rend `as Row[]` : le `select` n'est pas lié au type, et `Row` est DÉCLARÉ
+ * par l'appelant. Retirer la colonne compile donc à zéro erreur. Ce qui les
+ * garde est `socketio/__tests__/admittedAudienceProjectionApplied.test.ts`, dont
+ * le double APPLIQUE la projection — un double aveugle au `select` resterait
+ * vert pendant qu'en production Prisma ne rend pas la colonne.
+ *
+ * > **Une garde ANNONCÉE par un doc-comment n'est pas une garde.** Celle-ci
+ * > valait de deux appelants sur quatre, et les deux qui n'avaient aucun filet
+ * > sont précisément ceux dont la liste décide d'une diffusion.
  */
 export async function withoutExpiredShareLinks<T extends ShareLinkBoundParticipant>(
   prisma: Pick<PrismaClient, 'conversationShareLink'>,
@@ -172,7 +193,7 @@ export async function withoutExpiredShareLinks<T extends ShareLinkBoundParticipa
       if (!linkId) return true;
       const death = shareLinkAdmissionEnd({
         link: byId.get(linkId) ?? null,
-        joinedAt: participant.joinedAt ?? null,
+        admittedAt: admissionDateOf(participant),
         now,
       });
       if (death === null) return true;
@@ -193,3 +214,18 @@ export async function withoutExpiredShareLinks<T extends ShareLinkBoundParticipa
  * (doc-comment ci-dessus).
  */
 const hasAccount = (participant: ShareLinkBoundParticipant): boolean => participant.userId != null;
+
+/**
+ * Ce que l'appelant sait de la date d'admission — et la CLÉ, pas la valeur, est
+ * ce qui l'établit.
+ *
+ * `Participant.joinedAt` est `@default(now())` : aucune ligne vivante n'en est
+ * dépourvue. Une clé ABSENTE dit donc « ce `select` ne l'a pas demandée », et
+ * c'est un fait sur l'APPELANT ; une clé présente et nulle dit « ligne abîmée »,
+ * et c'est un fait sur la LIGNE. La loi les arbitre à l'opposé
+ * (`AdmissionDate`), donc le site qui lit la ligne doit les distinguer — ce
+ * qu'un `?? null` effaçait, en faisant fail-closer le chemin nominal des trois
+ * audiences socket, dont aucun `select` ne porte cette colonne.
+ */
+const admissionDateOf = (participant: ShareLinkBoundParticipant): AdmissionDate =>
+  'joinedAt' in participant ? (participant.joinedAt ?? null) : 'unknown';

@@ -82,7 +82,11 @@ export function guestAccessEnd(state: GuestAccessState): GuestAccessEnd {
     link: state.linkMissing === true
       ? null
       : { isActive: state.linkIsActive, guestRevocationPendingAt: state.linkRevocationPendingAt },
-    joinedAt: state.participation.joinedAt,
+    // `?? null`, jamais `'unknown'` : les quatre portes qui appellent cette loi
+    // lisent la LIGNE de participation, donc `joinedAt` y est toujours demandé.
+    // Une date absente est ici une ligne ABÎMÉE (`@default(now())`), et elle
+    // reste fail-closed — l'arbitrage de #10492, inchangé par #20896.
+    admittedAt: state.participation.joinedAt ?? null,
   });
   return revocation === null ? null : 'revoked';
 }

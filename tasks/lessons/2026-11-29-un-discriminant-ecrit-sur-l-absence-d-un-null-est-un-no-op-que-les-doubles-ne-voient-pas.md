@@ -46,11 +46,33 @@ Le dépôt a déjà payé ce piège quatre fois en production sur des `where`
    couvre qu'un des deux états de l'absence. La polarité d'une porte de
    confidentialité suit la même règle : le régime le plus LARGE s'ouvre sur une
    preuve.
-3. **Et quand les deux sens coûtent cher, c'est le TYPE qui garde l'autre
-   moitié.** Ici le risque symétrique — un `select` qui oublie la colonne et
-   fait éjecter des membres légitimes — n'est pas gardé au runtime (il y serait
-   indistinguable du cas « sans compte ») mais par un champ REQUIS dans le type
-   de la porte : un appelant qui ne projette pas `userId` ne compile pas.
+3. **Et quand les deux sens coûtent cher, le runtime ne peut pas garder l'autre
+   moitié — mais le TYPE non plus, pas toujours, et c'est la suite de cette
+   leçon.** Le risque symétrique est un `select` qui oublie la colonne : sous
+   l'égalité lâche, ses lignes passent pour des porteurs sans compte, et le
+   resserrement **éjecte des membres légitimes**. Au runtime c'est
+   indistinguable du cas « sans compte ». J'ai donc écrit, sur trois supports,
+   que le champ REQUIS dans le type de la porte le garde — « un appelant qui ne
+   projette pas `userId` ne compile pas ».
+
+   **Mesuré par l'audit adversarial : vrai de DEUX appelants sur quatre.** Les
+   deux autres passent par un scan partagé dont la signature est
+   `select: Record<string, unknown>` et qui rend `as Row[]` : le `select` n'est
+   pas lié au type, `Row` est DÉCLARÉ par l'appelant, et retirer la colonne
+   compile à zéro erreur. Les deux appelants non gardés sont ceux dont la liste
+   décide d'une DIFFUSION.
+
+   > **Une garde ANNONCÉE par un doc-comment n'est pas une garde**, et un
+   > `as Row[]` est l'endroit exact où une garantie de type cesse sans qu'une
+   > ligne ne le dise. Avant d'écrire « le type l'empêche », suivre la valeur
+   > jusqu'au `select` : s'il y a un cast entre les deux, la phrase est fausse.
+
+   Ce qui les garde est un TÉMOIN dont le double **APPLIQUE la projection** —
+   un double aveugle au `select` reste vert pendant qu'en production Prisma ne
+   rend pas la colonne. Et les témoins qui existaient déjà attrapaient la
+   mutation par le NOMMAGE des rooms (`user:p-…` au lieu de `user:u-…`), jamais
+   par la loi d'admission : ils auraient laissé passer un chemin futur dont le
+   nom de room ne dépend pas de `userId`.
 
 ### La question à poser
 
@@ -58,3 +80,23 @@ Devant tout `x === null` / `x !== null` sur une colonne lue de Mongo :
 **« cette colonne est-elle ÉCRITE par tous ses créateurs ? »** — et la réponse
 se cherche chez les créateurs, pas dans le type, qui dit `string | null` dans
 les deux cas.
+
+Puis, dès que le discriminant décide d'une population : **« qui garantit que la
+colonne ARRIVE, et y a-t-il un cast entre le `select` et le type ? »**
+
+### Le même défaut a une troisième forme, sur la colonne voisine
+
+La date d'admission (`joinedAt`) a été lue `?? null` par le même site, ce qui
+confond « ABSENTE d'une ligne abîmée » et « NON PROJETÉE par cet appelant ». La
+première mérite un fail-closed, la seconde est un fait sur l'appelant — et comme
+aucun des trois `select` d'audience ne porte cette colonne, le fail-closed
+s'exécutait sur le chemin NOMINAL et éjectait des porteurs légitimes.
+
+> **Une branche de sûreté qui s'exécute sur le chemin nominal n'est pas une
+> sûreté.** Et une phrase juste chez un appelant qui LIT la ligne change de sens,
+> sans changer de mots, chez un appelant qui ne la lit pas.
+
+Le remède est le même dans les deux cas et il est structurel : **un état à trois
+valeurs, dont la troisième nomme l'ignorance** (`Date | null | 'unknown'`), et
+c'est la PRÉSENCE DE LA CLÉ qui l'établit (`'joinedAt' in row`), jamais la
+valeur.

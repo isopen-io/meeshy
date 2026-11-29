@@ -1,19 +1,38 @@
 /**
  * #20896, côté CONSOMMATEUR — la porte d'admission sert les OCTETS d'un
- * fichier, et c'est là que le défaut se mesure.
+ * fichier, et **les deux moitiés de cette porte ne sont pas exposées pareil.**
  *
  * `resolveAttachmentReadVerdict` annonce « actif, jamais banni, lien d'entrée
  * qui admet encore » ; sa lecture ne projetait pas `userId`, et la loi du lien
- * ne lisait que l'échéance. Un invité SANS COMPTE dont l'hôte venait de FERMER
- * le lien retéléchargeait donc les fichiers de la conversation — pendant que le
- * REST lui répondait « accès retiré » sur tout le reste.
+ * ne lisait que l'échéance.
+ *
+ * ─── Où le défaut était ATTEIGNABLE, mesuré par l'audit adversarial ─────────
+ *
+ * La première rédaction de ce fichier affirmait qu'un invité sans compte dont
+ * le lien venait d'être fermé « retéléchargeait les fichiers ». **Faux des deux
+ * routes AUTHENTIFIÉES** (`GET /attachments/:id`, `/metadata`) : elles portent
+ * `onRequest: fastify.authenticate`, et `middleware/auth.ts` oppose le
+ * `guestAccessEnd` ENTIER — fermeture, ligne disparue, marque en attente — à
+ * CHAQUE requête porteuse d'un `X-Session-Token`. Pour cette population, ces
+ * deux routes étaient déjà fermées.
+ *
+ * **Le trou était sur les routes SIGNÉES**, et il est plus grave : elles n'ont
+ * AUCUN `onRequest`, l'identité est la signature seule
+ * (`resolveSignedReaderVerdict`), donc aucune garde commune en amont — et une
+ * adresse signée vaut **6 à 7 h** (`READER_FILE_URL_LIFETIME_SECONDS`, plus son
+ * pas). C'est là qu'un invité d'un lien fermé lisait encore les octets, jusqu'à
+ * ce que la révocation désactive sa ligne.
+ *
+ * Ce fichier garde donc les DEUX moitiés : l'authentifiée, où la loi doit tenir
+ * par cohérence (une porte ne compte pas sur celle d'en amont), et la SIGNÉE,
+ * où elle était seule.
  *
  * @jest-environment node
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import type { FastifyRequest } from 'fastify';
 
-import { resolveAttachmentReadVerdict } from '../attachmentReadVerdict';
+import { resolveAttachmentReadVerdict, resolveSignedReaderVerdict } from '../attachmentReadVerdict';
 
 const MESSAGE_ID = '507f1f77bcf86cd799439011';
 const CONVERSATION_ID = '507f1f77bcf86cd799439012';
@@ -111,5 +130,74 @@ describe('la lecture d’un fichier et la mort du lien d’entrée', () => {
 
   it('REFUSE l’INSCRIT dont le lien est ÉCHU — le seul régime qui l’a toujours visé', async () => {
     expect(await setup({ reader: 'member', link: { expiresAt: ago(1) } })()).toBe('forbidden');
+  });
+});
+
+describe('la moitié SIGNÉE — aucune garde commune en amont, une adresse qui vaut 6 à 7 h', () => {
+  const ATTACHMENT = '507f1f77bcf86cd799439021';
+
+  const signedPrisma = (input: { reader: 'guest' | 'member'; link: LinkRow | null }) => {
+    const isGuest = input.reader === 'guest';
+    return {
+      messageAttachment: { findUnique: jest.fn<any>().mockResolvedValue({ messageId: MESSAGE_ID, isViewOnce: false }) },
+      message: {
+        findUnique: jest.fn<any>().mockResolvedValue({
+          conversationId: CONVERSATION_ID,
+          deletedAt: null,
+          expiresAt: null,
+          viewOnceBurnAt: null,
+          senderId: '507f1f77bcf86cd799439015',
+          createdAt: ago(600_000),
+          isViewOnce: false,
+          effectFlags: 0,
+          ephemeralDuration: null,
+        }),
+      },
+      participant: {
+        findFirst: jest.fn<any>().mockResolvedValue({
+          id: isGuest ? GUEST_PARTICIPANT : MEMBER_PARTICIPANT,
+          userId: isGuest ? null : MEMBER_USER,
+          role: 'member',
+          joinedAt: ago(3_600_000),
+          shareLinkId: LINK_ID,
+          historyVisibleFrom: null,
+          permissions: { canViewHistory: true },
+          anonymousSession: null,
+          user: null,
+        }),
+      },
+      messageStatusEntry: { findFirst: jest.fn<any>().mockResolvedValue(null) },
+      conversationShareLink: {
+        findMany: jest.fn<any>().mockResolvedValue(
+          input.link === null
+            ? []
+            : [{ id: LINK_ID, expiresAt: null, isActive: true, guestRevocationPendingAt: null, ...input.link }],
+        ),
+        findUnique: jest.fn<any>().mockResolvedValue(input.link === null ? null : { allowViewHistory: true, ...input.link }),
+      },
+    };
+  };
+
+  const signedVerdict = (input: { reader: 'guest' | 'member'; link: LinkRow | null }) =>
+    resolveSignedReaderVerdict(signedPrisma(input) as never, {
+      attachmentId: ATTACHMENT,
+      readerParticipantId: input.reader === 'guest' ? GUEST_PARTICIPANT : MEMBER_PARTICIPANT,
+      now: NOW,
+    });
+
+  it('REFUSE l’invité sans compte dont le lien vient d’être FERMÉ', async () => {
+    expect(await signedVerdict({ reader: 'guest', link: { isActive: false } })).toBe('forbidden');
+  });
+
+  it('REFUSE l’invité sans compte dont la ligne de lien a DISPARU', async () => {
+    expect(await signedVerdict({ reader: 'guest', link: null })).toBe('forbidden');
+  });
+
+  it('SERT l’invité sans compte sous un lien vivant', async () => {
+    expect(await signedVerdict({ reader: 'guest', link: {} })).not.toBe('forbidden');
+  });
+
+  it('SERT l’INSCRIT entré par un lien fermé — la même décision que sur la moitié authentifiée', async () => {
+    expect(await signedVerdict({ reader: 'member', link: { isActive: false } })).not.toBe('forbidden');
   });
 });
