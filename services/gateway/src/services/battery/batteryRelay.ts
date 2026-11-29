@@ -173,12 +173,18 @@ const emitChanged = (deps: BatteryRelayDeps, readerId: string, state: BatteryRea
 const emitCleared = (deps: BatteryRelayDeps, readerId: string, emitterId: string, announcement?: BatteryAnnouncement): void =>
   safely(() => deps.io?.to(ROOMS.user(readerId)).emit(SERVER_EVENTS.BATTERY_CLEARED, { userId: emitterId, ...(announcement ? { announcement } : {}) }));
 
-async function audienceOf(deps: BatteryRelayDeps, emitterId: string): Promise<ReadonlyMap<string, BatteryReaderAccess>> {
+type Audience = { readonly candidates: readonly string[]; readonly served: ReadonlyMap<string, BatteryReaderAccess> };
+
+/** Les candidats de l'émetteur et, parmi eux, ceux que la loi sert : UNE lecture des candidats. */
+async function audienceWithCandidatesOf(deps: BatteryRelayDeps, emitterId: string): Promise<Audience> {
   const candidates = await batteryCandidatesOf(deps.prisma, emitterId);
-  if (candidates.length === 0) return new Map();
+  if (candidates.length === 0) return { candidates, served: new Map() };
   const access = await accessAmong(deps, { subjectId: emitterId, otherIds: candidates, subjectIs: 'target', now: new Date(deps.now()) });
-  return new Map([...access].filter(([, a]) => isServed(a)));
+  return { candidates, served: new Map([...access].filter(([, a]) => isServed(a))) };
 }
+
+const audienceOf = async (deps: BatteryRelayDeps, emitterId: string): Promise<ReadonlyMap<string, BatteryReaderAccess>> =>
+  (await audienceWithCandidatesOf(deps, emitterId)).served;
 
 type Step = {
   readonly emitterId: string;
@@ -282,18 +288,25 @@ async function settleDepartedDuringServing(deps: BatteryRelayDeps, emitterId: st
 
 /**
  * Le second jugement n'a rien conclu, deux fois (#20912) : une sortie a pu tomber pendant les pushs
- * sans qu'on le sache. Chaque lecteur que ce pas a servi revient au registre et l'émetteur reste
- * surveillé : le balayage suivant rejoue la collecte, et une collecte fermée efface et retire chez
- * eux ({@link closeCollectedEpisode}). Plus d'épisode rangé : il n'y a plus rien à leur montrer,
- * l'effacement et le retrait partent tout de suite.
+ * sans qu'on le sache. Chaque lecteur que ce pas a servi ET que la loi sert encore (#20944) revient
+ * au registre, et l'émetteur reste surveillé : le balayage suivant rejoue la collecte, et une
+ * collecte fermée efface et retire chez eux ({@link closeCollectedEpisode}). Un lecteur servi que la
+ * loi ne sert plus (sortie, blocage, retrait du partage pendant les pushs) reçoit l'effacement et
+ * le retrait tout de suite. Plus d'épisode EN COURS (aucun, ou clos par ce pas) : il n'y a plus rien
+ * à leur montrer ni à surveiller, rien ne revient au registre. Une loi illisible elle aussi remet
+ * chaque lecteur servi au registre : le balayage tranche.
  */
 async function keepServedUnderWatch(deps: BatteryRelayDeps, emitterId: string, served: readonly string[]): Promise<void> {
   const orphans = await withBatteryLock(deps.cache, emitterId, async () => {
     const record = await readBatteryRecord(deps.cache, emitterId);
     if (!record) return served;
-    await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: [...new Set([...record.servedTo, ...served])] });
+    const audience = await audienceOf(deps, emitterId).catch(() => null);
+    const kept = audience === null ? served : served.filter((readerId) => audience.has(readerId));
+    const lost = served.filter((readerId) => !kept.includes(readerId));
+    if (record.episode.phase === 'normal') return lost;
+    await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: [...new Set([...record.servedTo.filter((id) => !lost.includes(id)), ...kept])] });
     await watchBatteryEmitter(deps.cache, emitterId, true);
-    return [] as readonly string[];
+    return lost;
   }).catch(async () => {
     // Le verrou est pris (la réconciliation concurrente, justement) : la surveillance se pose sans
     // lui, et le balayage rejuge la collecte.
@@ -525,35 +538,58 @@ export async function refreshBatteryBetween(
   }
 }
 
+/** Ce qu'un rafraîchissement laisse derrière lui : les retraits à faire HORS du verrou, et s'il a dû refuser un gain. */
+type RefreshOutcome = { readonly retract: readonly BatteryPushPair[]; readonly refusedGain: boolean };
+
+const NOTHING_LEFT: RefreshOutcome = { retract: [], refusedGain: false };
+
 /**
  * #20912 — un rafraîchissement juge, émet et retouche le registre sous le verrou de l'émetteur : la
  * réconciliation d'une sortie, qui prend le même verrou, passe avant (le jugement voit la sortie) ou
  * après (elle lit le gain rangé et l'efface). Un verrou resté pris ne retient aucune perte d'accès —
  * l'effacement et le retrait partent sans réécrire le registre — mais ne sert aucun gain.
+ *
+ * #20944 — un gain ainsi refusé se rejoue UNE fois sous le verrou (chaque prise attend au plus une
+ * seconde) : en phase `off`, aucun relevé ne viendrait le servir. Au-delà, il attend le pas suivant.
+ * Les retraits partent après le verrou : une suppression en base n'a pas à retenir un relevé.
  */
-async function underEmitterLock(deps: BatteryRelayDeps, emitterId: string, locked: () => Promise<void>, unlocked: () => Promise<void>): Promise<void> {
-  await withBatteryLock(deps.cache, emitterId, locked).catch((error: unknown) => {
-    if (error instanceof BatteryBusyError) return unlocked();
+async function underEmitterLock(
+  deps: BatteryRelayDeps,
+  emitterId: string,
+  locked: () => Promise<RefreshOutcome>,
+  unlocked: () => Promise<RefreshOutcome>,
+): Promise<void> {
+  const attempt = () => withBatteryLock(deps.cache, emitterId, locked).then((outcome) => ({ outcome, busy: false }), (error: unknown) => {
+    if (error instanceof BatteryBusyError) return { outcome: NOTHING_LEFT, busy: true };
     throw error;
   });
+  const first = await attempt();
+  if (!first.busy) return retract(deps, first.outcome.retract);
+  const fallback = await unlocked();
+  await retract(deps, fallback.retract);
+  if (!fallback.refusedGain) return;
+  const replay = await attempt().catch(() => ({ outcome: NOTHING_LEFT, busy: true }));
+  await retract(deps, replay.outcome.retract);
 }
 
 type Direction = { readonly emitterId: string; readonly readerId: string; readonly before?: BatteryPairAccess };
 
-async function refreshDirection(deps: BatteryRelayDeps, { emitterId, readerId, before: captured }: Direction, mode: { readonly locked: boolean }): Promise<void> {
+async function refreshDirection(deps: BatteryRelayDeps, { emitterId, readerId, before: captured }: Direction, mode: { readonly locked: boolean }): Promise<RefreshOutcome> {
   const after = await seesNow(deps, emitterId, readerId);
-  if (!after) await retract(deps, [{ emitterId, readerId }]);
+  const retracted = after ? [] : [{ emitterId, readerId }];
   const record = await readBatteryRecord(deps.cache, emitterId);
   const state = servedBatteryState(emitterId, record);
-  if (!state || !record) return;
+  if (!state || !record) return { retract: retracted, refusedGain: false };
   const before = (captured?.get(batteryDirectionKey(emitterId, readerId)) ?? false) || record.servedTo.includes(readerId);
-  if (after && !before && mode.locked) {
+  if (after && !before) {
+    if (!mode.locked) return { retract: retracted, refusedGain: true };
     emitChanged(deps, readerId, state);
     await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: [...record.servedTo, readerId] });
   } else if (!after && before) {
     emitCleared(deps, readerId, emitterId);
     if (mode.locked) await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: record.servedTo.filter((id) => id !== readerId) });
   }
+  return { retract: retracted, refusedGain: false };
 }
 
 /** Les lecteurs qui voient l'épisode de `emitterId` MAINTENANT — à capturer avant une coupure globale. */
@@ -576,20 +612,21 @@ export async function refreshBatteryAudience(deps: BatteryRelayDeps, params: { r
   );
 }
 
-async function refreshAudience(deps: BatteryRelayDeps, params: { readonly emitterId: string; readonly before: ReadonlySet<string> }, mode: { readonly locked: boolean }): Promise<void> {
-  const after = await audienceOf(deps, params.emitterId);
-  const candidates = await batteryCandidatesOf(deps.prisma, params.emitterId);
-  await retract(deps, candidates.filter((id) => !after.has(id)).map((readerId) => ({ emitterId: params.emitterId, readerId })));
+async function refreshAudience(deps: BatteryRelayDeps, params: { readonly emitterId: string; readonly before: ReadonlySet<string> }, mode: { readonly locked: boolean }): Promise<RefreshOutcome> {
+  const { candidates, served: after } = await audienceWithCandidatesOf(deps, params.emitterId);
+  const retracted = candidates.filter((id) => !after.has(id)).map((readerId) => ({ emitterId: params.emitterId, readerId }));
   const record = await readBatteryRecord(deps.cache, params.emitterId);
   const state = servedBatteryState(params.emitterId, record);
-  if (!state || !record) return;
+  if (!state || !record) return { retract: retracted, refusedGain: false };
   const seen = new Set([...params.before, ...record.servedTo]);
   const lost = [...seen].filter((id) => !after.has(id));
   lost.forEach((id) => emitCleared(deps, id, params.emitterId));
-  if (!mode.locked) return;
-  [...after.keys()].filter((id) => !seen.has(id)).forEach((id) => emitChanged(deps, id, state));
+  const gained = [...after.keys()].filter((id) => !seen.has(id));
+  if (!mode.locked) return { retract: retracted, refusedGain: gained.length > 0 };
+  gained.forEach((id) => emitChanged(deps, id, state));
   const servedTo = [...new Set([...record.servedTo, ...after.keys()])].filter((id) => !lost.includes(id));
   await storeBatteryRecord(deps.cache, params.emitterId, { ...record, servedTo });
+  return { retract: retracted, refusedGain: false };
 }
 
 /**
@@ -656,8 +693,8 @@ async function reconcileBatteryAsReader(deps: BatteryRelayDeps, userId: string):
     await underEmitterLock(
       deps,
       emitterId,
-      () => clearReaderFrom(deps, emitterId, userId, { locked: true }),
-      () => clearReaderFrom(deps, emitterId, userId, { locked: false }),
+      () => clearReaderFrom(deps, emitterId, userId, { locked: true }).then(() => NOTHING_LEFT),
+      () => clearReaderFrom(deps, emitterId, userId, { locked: false }).then(() => NOTHING_LEFT),
     );
   }
   await retract(deps, lost.map((emitterId) => ({ emitterId, readerId: userId })));
