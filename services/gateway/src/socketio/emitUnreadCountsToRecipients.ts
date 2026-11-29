@@ -206,25 +206,35 @@ export async function emitUnreadCountsToRecipients(params: {
     if (recipients.length === 0) return;
 
     const measured = await readStatusService.measureUnreadCountsForParticipants(recipients, conversationId);
-    // RIEN n'est prouvé ⇒ on se TAIT (#20825). Pousser le repli de zéros
+    // Ce qui n'est pas prouvé ⇒ on se TAIT (#20825). Pousser le repli de zéros
     // affirmerait « j'ai calculé : tu n'as rien de non lu, et tu n'as aucun
     // pont » sur la foi d'un incident, et l'effacement ne se répare pas tout
     // seul (la liste web tourne en `staleTime: Infinity`). Le silence, lui,
     // laisse chaque client sur son dernier état connu — faux d'un message,
     // jamais faux de tous.
-    if (!measured.complete) {
+    //
+    // Le silence est PAR DESTINATAIRE depuis #20873, et pas tout-ou-rien sur
+    // `complete` : la lecture du masquage personnel ne concerne que les
+    // porteurs de compte, donc la taire pour tout le monde retirerait sa
+    // pastille à toute la population des invités de lien de partage pour une
+    // lecture qui ne la regardait pas. `unproven` nomme QUI, et c'est la seule
+    // moitié du verdict qui décide ici — un émetteur qui lit le verdict sans
+    // lire son grain rend le grain inutile.
+    const served = recipients.filter((recipient) => !measured.unproven.has(recipient.id));
+    if (served.length < recipients.length) {
       logger.warn('unread counts unproven — badge withheld rather than zeroed', {
         conversationId,
         recipients: recipients.length,
+        withheld: recipients.length - served.length,
       });
-      return;
     }
+    if (served.length === 0) return;
     const counts = measured.counts;
 
     // `viewerId` — l'identité par laquelle ce destinataire est ADRESSÉ : sa
     // room personnelle, et la clé des ponts. Le repli sur l'id de participant
     // est celui des invités de lien de partage (cf. en-tête).
-    const targets = recipients.map((recipient) => ({
+    const targets = served.map((recipient) => ({
       viewerId: recipient.userId ?? recipient.id,
       unreadCount: counts.get(recipient.id) ?? 0,
     }));
