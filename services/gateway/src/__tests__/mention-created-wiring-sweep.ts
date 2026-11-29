@@ -66,6 +66,22 @@ function sources(dir: string, found: string[] = []): string[] {
 }
 
 /**
+ * Le source DÉPOUILLÉ de ses commentaires.
+ *
+ * Sans cela, l'exemple `ts` du doc-comment de `mentionFanOut.ts` — qui MONTRE
+ * la couture que ce cliquet interdit — compte comme un appel, et le balayage
+ * « retrouve les commentaires des cycles précédents au lieu des défauts »
+ * (§ cliquet des schémas de réponse). Mesuré : l'inventaire rendait
+ * `mentionFanOut.ts` DEUX fois.
+ *
+ * Les chaînes ne sont pas analysées : aucun `emitMentionCreated({` du dépôt ne
+ * vit dans un littéral, et deviner la citation coûterait plus que ce que ça
+ * garde.
+ */
+const withoutComments = (source: string): string =>
+  source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+
+/**
  * L'argument d'un appel, lu par équilibrage des accolades depuis `emitMentionCreated({`.
  *
  * Une expression régulière ne suffit pas : l'argument est un objet littéral
@@ -108,14 +124,21 @@ export type MentionWiringFinding = {
 export function sweepMentionCreatedWiring(root: string = GATEWAY_SRC): readonly MentionWiringFinding[] {
   const findings: MentionWiringFinding[] = [];
   for (const file of sources(root)) {
-    const source = readFileSync(file, 'utf8');
+    const source = withoutComments(readFileSync(file, 'utf8'));
     for (const call of callArguments(source, 'emitMentionCreated({')) {
       const where = relative(root, file);
-      if (!/\bwithheld\s*:/.test(call)) {
+      // `withheld:` chez les transports, raccourci `withheld,` chez l'éventail
+      // (il tient le verdict dans une variable du même nom).
+      if (!/\bwithheld\s*[,:}]/.test(call)) {
         findings.push({ file: where, reason: 'no-withheld' });
         continue;
       }
-      if (!/\bwithheld\s*:\s*await\s+namedReadersWithheld\s*\(/.test(call)) {
+      // La PROVENANCE, et elle se lit au niveau du FICHIER depuis que
+      // l'éventail est extrait (#20897) : `mentionFanOut.ts` calcule le verdict
+      // dans une variable puis la passe, les trois transports REST le composent
+      // en ligne. Les deux formes sont justes ; ce qui ne l'est pas, c'est un
+      // `withheld` fabriqué AUTREMENT — ce que l'audit a mesuré invisible.
+      if (!/\bnamedReadersWithheld\s*\(/.test(source)) {
         findings.push({ file: where, reason: 'withheld-not-from-law' });
       }
     }
@@ -146,25 +169,47 @@ export const RAW_MENTION_EMITTERS: readonly string[] = [
 export function mentionCreatedCallSites(root: string = GATEWAY_SRC): readonly string[] {
   const sites: string[] = [];
   for (const file of sources(root)) {
-    const source = readFileSync(file, 'utf8');
+    const source = withoutComments(readFileSync(file, 'utf8'));
     const calls = callArguments(source, 'emitMentionCreated({').length;
     for (let index = 0; index < calls; index += 1) sites.push(relative(root, file));
   }
   return sites.sort();
 }
 
-/** Les QUATRE transports d'édition, et la route `conversations` en porte deux. */
+/**
+ * Qui APPELLE `emitMentionCreated` — les trois transports REST (la route
+ * `conversations` en porte deux) et l'éventail partagé.
+ *
+ * `MessageHandler` n'y est plus : #20897 l'a fait passer par
+ * `fanOutMentionCreated` (`socketio/mentionFanOut.ts`), sur refus du budget de
+ * taille. C'est l'inventaire des appelants DIRECTS ; `MENTION_FAN_OUT_SITES`
+ * tient l'autre entrée.
+ */
 export const MENTION_CREATED_CALL_SITES: readonly string[] = [
   'routes/conversations/messages-advanced-edit.ts',
   'routes/conversations/messages-advanced-edit.ts',
   'routes/messages-writes.ts',
-  'socketio/handlers/MessageHandler.ts',
+  'socketio/mentionFanOut.ts',
 ];
+
+/** Qui passe par l'éventail partagé, qui compose les deux lois lui-même. */
+export const MENTION_FAN_OUT_SITES: readonly string[] = ['socketio/handlers/MessageHandler.ts'];
+
+export function mentionFanOutCallSites(root: string = GATEWAY_SRC): readonly string[] {
+  const sites: string[] = [];
+  for (const file of sources(root)) {
+    if (file.endsWith('mentionFanOut.ts')) continue;
+    const source = withoutComments(readFileSync(file, 'utf8'));
+    const calls = callArguments(source, 'fanOutMentionCreated({').length;
+    for (let index = 0; index < calls; index += 1) sites.push(relative(root, file));
+  }
+  return sites.sort();
+}
 
 export function sweepRawMentionEmitters(root: string = GATEWAY_SRC): readonly string[] {
   const emitters: string[] = [];
   for (const file of sources(root)) {
-    const source = readFileSync(file, 'utf8');
+    const source = withoutComments(readFileSync(file, 'utf8'));
     // L'ÉMISSION, pas la mention du nom : `emit(SERVER_EVENTS.MENTION_CREATED`.
     if (/\.emit\(\s*SERVER_EVENTS\.MENTION_CREATED/.test(source)) emitters.push(relative(root, file));
   }

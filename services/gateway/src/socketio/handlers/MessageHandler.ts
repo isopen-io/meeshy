@@ -117,8 +117,7 @@ import {
   isEditedContentRefused,
   EMPTY_EDIT_REFUSAL_MESSAGE,
 } from '../../services/messaging/messageEditContent';
-import { emitMentionCreated } from '../emitMentionCreated';
-import { namedReadersWithheld } from '../../services/messaging/namedReaderAdmission';
+import { fanOutMentionCreated } from '../mentionFanOut';
 import { TrackingLinkService } from '../../services/TrackingLinkService';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import type { ZmqAgentClient } from '../../services/zmq-agent/ZmqAgentClient.js';
@@ -925,32 +924,20 @@ export class MessageHandler {
       );
       const editReaderBlocked = blockedReaderKeys(editReaders);
 
-      // `mention:created` aux ENTRANTS, dans leur salon PERSONNEL : quelqu'un
-      // que l'édition vient de nommer n'est pas forcément dans
-      // ROOMS.conversation(id), et `message:edited` ne fan que là. Parité avec
-      // le chemin d'envoi (`broadcastNewMessage`), à ceci près qu'ici les
-      // `User.id` sont déjà résolus — inutile de repasser par les usernames.
-      // #20897 — le LIEN D'ENTRÉE, en plus du plancher que `editReaders` porte :
-      // sous `{ kind: 'room' }` — le cas nominal — la loi du plancher n'écarte
-      // personne, et elle n'a jamais regardé le lien. Les deux se composent une
-      // fois, chez la loi, jamais à ce site d'appel.
-      const mentionTargets = await withoutPendingMessageRequests(this.prisma, message.conversationId, editedMentions.newlyMentionedUserIds);
-      emitMentionCreated({
-        withheld: await namedReadersWithheld({
-          prisma: this.prisma,
-          conversationId: message.conversationId,
-          userIds: mentionTargets,
-          readership: editReaders,
-          onError: (err) => handlerLogger.error('mention link admission unresolvable — mention withheld', { messageId: validated.messageId, error: err }),
-        }),
+      // `mention:created` aux ENTRANTS, dans leur salon PERSONNEL — les deux
+      // lois et l'émission en UN appel (`socketio/mentionFanOut.ts`, qui porte
+      // le pourquoi, et d'où #20897 l'a extrait sur refus du budget de taille).
+      await fanOutMentionCreated({
+        prisma: this.prisma,
         io: this.io,
-        newlyMentionedUserIds: mentionTargets,
+        readership: editReaders,
+        newlyMentionedUserIds: await withoutPendingMessageRequests(this.prisma, message.conversationId, editedMentions.newlyMentionedUserIds),
         messageId: message.id,
         conversationId: message.conversationId,
         editorUserId: userId,
         content: editedContent,
         timestamp: editedAt,
-        onError: (err) => handlerLogger.warn('mention:created fanout (edit) failed', { messageId: validated.messageId, error: err }),
+        onError: (err, phase) => handlerLogger.warn(`mention:created fanout (edit, ${phase}) failed`, { messageId: validated.messageId, error: err }),
       });
 
       // Attachments are unaffected by a content edit — carry over the ones

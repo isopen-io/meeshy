@@ -11,6 +11,8 @@ import { describe, it, expect } from '@jest/globals';
 
 import {
   MENTION_CREATED_CALL_SITES,
+  MENTION_FAN_OUT_SITES,
+  mentionFanOutCallSites,
   RAW_MENTION_EMITTERS,
   mentionCreatedCallSites,
   sweepMentionCreatedWiring,
@@ -32,8 +34,17 @@ describe('tout appel de `mention:created` passe le verdict COMPOSÉ', () => {
    * prouver qu'il balaie bien quelque chose, sans quoi il atteste le vide.
    * C'est la discipline de `presence-visibility-viewer-aware-guard`.
    */
-  it('et il balaie réellement les QUATRE transports d’édition', () => {
+  it('et il balaie réellement les appelants DIRECTS', () => {
     expect(mentionCreatedCallSites()).toEqual(MENTION_CREATED_CALL_SITES);
+  });
+
+  /**
+   * La seconde entrée : l'éventail partagé, qui compose les deux lois lui-même
+   * et ne laisse donc plus de couture à oublier au site d'appel. Les deux
+   * inventaires ENSEMBLE couvrent les quatre transports d'édition.
+   */
+  it('et l’autre entrée — l’éventail partagé — est gelée aussi', () => {
+    expect(mentionFanOutCallSites()).toEqual(MENTION_FAN_OUT_SITES);
   });
 });
 
