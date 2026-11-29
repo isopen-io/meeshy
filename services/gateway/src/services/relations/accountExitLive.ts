@@ -23,6 +23,7 @@ import { captureNowPlayingAudience, clearNowPlayingFor, hasNowPlaying, type NowP
 import { nowPlayingRelayDepsOf } from '../nowPlaying/nowPlayingDeps';
 import { forgetBatteryOf, reconcileBatteryOfAccount, type BatteryRelayDeps } from '../battery/batteryRelay';
 import { deviceStateRelaysOf } from '../battery/batteryDeps';
+import { sharedFormerEmitters } from '../battery/batteryAccess';
 import { forgetPhoneReachabilityOf, reconcilePhoneReachabilityOfAccount, type PhoneReachabilityRelayDeps } from '../phoneReachability/phoneReachabilityRelay';
 import { reconcileInactivityOfAccount, type InactivityRelayDeps } from '../inactivityCheck/inactivityRelay';
 import { reconcilePhoneCallOfAccount, type PhoneCallRelayDeps } from '../phoneCall/phoneCallRelay';
@@ -64,11 +65,13 @@ export async function prepareAccountExit(deps: AccountExitDeps, userId: string):
   });
   return async ({ forget }) => {
     await attempt(deps, () => clearNowPlayingFor(deps.nowPlaying, userId, { readerIds, hadListening }));
-    await attempt(deps, () => reconcileBatteryOfAccount(deps.battery, userId));
-    const reachabilitySettled = await attempt(deps, () => reconcilePhoneReachabilityOfAccount(deps.phoneReachability, userId));
-    await attempt(deps, () => reconcileInactivityOfAccount(deps.inactivity, userId));
-    await attempt(deps, () => reconcilePhoneCallOfAccount(deps.phoneCall, userId));
-    await attempt(deps, () => reconcileFallOfAccount(deps.fall, userId));
+    // #20973 — une seule énumération des émetteurs possibles, partagée par les cinq relais.
+    const shared = { formerEmitters: sharedFormerEmitters(deps.battery.prisma, userId) };
+    await attempt(deps, () => reconcileBatteryOfAccount(deps.battery, userId, shared));
+    const reachabilitySettled = await attempt(deps, () => reconcilePhoneReachabilityOfAccount(deps.phoneReachability, userId, shared));
+    await attempt(deps, () => reconcileInactivityOfAccount(deps.inactivity, userId, shared));
+    await attempt(deps, () => reconcilePhoneCallOfAccount(deps.phoneCall, userId, shared));
+    await attempt(deps, () => reconcileFallOfAccount(deps.fall, userId, shared));
     if (!forget) return;
     await attempt(deps, () => forgetBatteryOf(deps.battery, userId));
     // Une réconciliation ratée garde le registre et la surveillance : le balayage soldera les lecteurs.
