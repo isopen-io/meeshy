@@ -98,14 +98,30 @@ GROSSISSE. Le lot y ajoutait 37 lignes de décision écrite : il en sort une
 automatique et les deux helpers d'identité qui ne servaient qu'à elle — mesuré :
 quatre sites d'appel, tous dans cette fonction.
 
-**`MessageHandler.ts` rend 132 lignes en livrant une feature** (2 269 → 2 137),
-et l'extraction a payé immédiatement : le témoin dédié prend les **cinq**
-collaborateurs que l'unité déclare au lieu d'un `MessageHandlerDependencies`
-entier — treize champs dont huit que ce chemin ne touche pas.
+**`MessageHandler.ts` rend 133 lignes en livrant une feature** (2 269 → 2 136).
 
-> Le module le dit chez lui : *« un témoin de ce chemin était impossible à écrire
-> sans construire tout le handler »*. C'est ce qui l'avait laissé sans témoin
-> dédié pendant toute la vie du défaut.
+### Et le témoin dédié EXISTAIT — c'est mon relevé qui l'a caché
+
+Le module a d'abord reçu un fichier de témoins NEUF, au motif qu'« un témoin de
+ce chemin était impossible à écrire sans construire tout le handler ». Faux :
+`src/__tests__/unit/handlers/MessageHandler.autoDeliver.test.ts` existe depuis
+longtemps — 473 lignes, assertions sur les rooms, la charge, les deux identités
+et **le chemin ANONYME en entier**.
+
+Pourquoi je ne l'ai pas vu : mon relevé était
+`grep -rln autoDeliverToOnlineRecipients src --include=*.ts | head`, et sa
+sortie faisait **exactement dix lignes**. `head` a tronqué la liste juste avant
+ce fichier.
+
+> **Un `| head` sur un relevé d'exhaustivité transforme une mesure en
+> échantillon, et il le fait sans le dire.** La sortie tronquée est
+> indistinguable d'une sortie complète — elle n'a ni marqueur, ni avertissement,
+> ni reste. Le prix ici : un fichier de témoins JUMEAU du fichier dédié, écrit
+> et prêt à diverger. Il est supprimé ; ses trois témoins distinctifs sont
+> FOLDÉS dans le fichier dédié, qui reste l'unique maison de cette unité.
+
+L'extraction garde sa valeur — `MessageHandler.ts` décroît et la responsabilité
+a un nom — mais pas l'argument qui la justifiait côté témoins.
 
 ## Le compte des émetteurs est passé d'une PHRASE à un CLIQUET
 
@@ -155,7 +171,7 @@ PARTIEL d'un module perd en silence tout ce que le module GAGNE ».
 | gate | verdict |
 |---|---|
 | `npx tsc -p tsconfig.json --noEmit` (sans pipe) | **0 erreur** |
-| `autoDeliverReceiptScope.test.ts` (neuf) | **6 verts**, dont 3 prouvés ROUGES avant |
+| `unit/handlers/MessageHandler.autoDeliver.test.ts` | **17 verts** (14 d'avant + 3 neufs), les 3 neufs prouvés ROUGES avant |
 | `read-status-emitter-convergence.test.ts` (neuf) | **4 verts**, 3 mutations prouvées |
 | `MessageHandler.test.ts` + 68 suites socketio | **1 708 verts** |
 | les deux cliquets de taille | **verts**, dette de production en BAISSE de 132 lignes |
@@ -181,3 +197,31 @@ confidentialité à une conversion : **que transporte l'unité À CÔTÉ de ce q
 viens de lui confier ?** Mesuré en lisant son corps : `conversation:unread-updated`
 vit derrière `actorReadSync`, qui n'existe que pour un `read`. Sur un `received`,
 rien d'autre ne part.
+
+
+## Le troisième double partiel, et c'est la CI qui l'a trouvé
+
+Un **troisième** harnais doublait `privacyPreferencesService` sans
+`shouldShowReadReceipts` : `src/__tests__/unit/handlers/MessageHandler.autoDeliver.test.ts`.
+Sous le code converti, ses **neuf** témoins du chemin anonyme levaient un
+`TypeError` — et c'est la CI qui l'a rendu, pas mon balayage local.
+
+**Pourquoi mon balayage ne pouvait pas le voir** : j'avais mesuré
+`src/socketio`, `src/services/messaging`, `src/routes/conversations` et
+`src/__tests__/unit/services/preferences` — 283 suites, 4 196 témoins verts. La
+CI, elle, répartit la suite gateway ENTIÈRE sur trois tranches, et ce fichier
+vit sous `src/__tests__/unit/handlers`.
+
+> **Un compte est une affirmation, et sa PORTÉE en est une aussi** (le
+> `CLAUDE.md` racine le dit du compte des rouges de conteneur). « 283 suites
+> vertes » était vrai ; « l'arbre est vert » ne l'était pas, et seule la seconde
+> phrase autorise à fusionner. Le remède n'est pas un chiffre plus gros : c'est
+> de faire tourner la MÊME portée que le gate qui tranche.
+
+Les trois harnais partagent une cause unique, et le lot la ferme là où il
+passe : `getPreferencesForUsers` répond à « qui peut être nommé », l'unité
+partagée lit `shouldShowReadReceipts`, et un double qui ne porte que la première
+**désactive le verrou en restant vert**. Le double est PROLONGÉ (les deux
+méthodes partagent la même surcharge), plus `getConversationReadStatuses` — sans
+quoi l'unité retombe sur l'agrégat et le harnais annule le correctif. Le jumeau
+du harnais socketio reste **#21025**.

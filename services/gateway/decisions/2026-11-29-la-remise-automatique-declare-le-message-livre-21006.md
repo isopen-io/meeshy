@@ -74,7 +74,12 @@ rendait inécrivable est exactement ce qui l'avait laissé sans témoin.
   sous `PARTICIPATION_VIVANTE` : un membre actif-et-banni gonfle `totalMembers`,
   donc « remis à tous » devient inatteignable. C'est une MESURE au sens de la
   table du `CLAUDE.md`, ni une fuite ni le sujet d'ici — famille #20103.
-- **Le harnais de `MessageHandler.test.ts` doublait `readStatusService` sans
-  `getConversationReadStatuses`**, donc il faisait retomber l'unité sur
-  l'agrégat : le double DÉSACTIVAIT le correctif en restant vert. Corrigé dans ce
-  lot (double PROLONGÉ) ; son jumeau du harnais socketio est **#21025**.
+- **TROIS harnais doublaient partiellement les deux services que l'unité lit**,
+  et chacun le faisait autrement : `MessageHandler.test.ts` sans
+  `getConversationReadStatuses` (l'unité retombait sur l'agrégat — le double
+  DÉSACTIVAIT le correctif en restant vert), `unit/handlers/MessageHandler.autoDeliver.test.ts`
+  sans `shouldShowReadReceipts` (neuf témoins du chemin anonyme en `TypeError`,
+  trouvés par la CI et non par le balayage local), et le harnais socketio, qui
+  n'est pas touché par ce lot — **#21025**. Les deux premiers sont PROLONGÉS
+  ici, leurs deux lectures de préférence partageant la même surcharge pour
+  qu'aucun témoin ne puisse se tromper sur le verrou qui a parlé.
