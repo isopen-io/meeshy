@@ -35,8 +35,9 @@ import {
   withoutDeadShareLinks,
   type ShareLinkBoundParticipant,
 } from '../services/attachments/fileReaderAdmission';
-import { participantUserRoomTargets, type ParticipantRoomTarget } from './emitToConversationParticipants';
+import { participantUserRoomTargets } from './emitToConversationParticipants';
 import { scanLiveParticipants } from './conversationAudienceRooms';
+import { boundedParticipantRead } from './participantScanBound';
 import { servedQuotedAttachments, type QuotedMessageRow } from '../services/messaging/servedQuotedMessage';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
@@ -158,12 +159,47 @@ const withQuoteSigned = <P extends object>(
 };
 
 /**
+ * Les destinataires d'une remise par lecteur, ET si ce sont TOUS les
+ * destinataires.
+ *
+ * Le second champ n'est pas une décoration : en régime par lecteur il n'y a
+ * AUCUNE diffusion de room (`emitPerReader` n'itère que `targets`), donc cette
+ * liste EST l'audience entière. Une liste tronquée ne sert pas une audience
+ * appauvrie — elle perd pour de bon, en direct, les lecteurs qu'elle n'a pas
+ * nommés, l'EXPÉDITEUR compris, dont la charge est la seule à porter
+ * `clientMessageId`. La taire dans un tableau court serait l'ignorance rendue
+ * comme une affirmation.
+ */
+export type ReaderSignedTargets = {
+  readonly targets: ReadonlyArray<ReaderSignedTarget>;
+  /** `false` ⇒ la borne a été atteinte : des lecteurs ADMIS ne sont pas nommés. */
+  readonly complete: boolean;
+};
+
+/**
  * Les destinataires d'une remise par lecteur, ou `null` quand la diffusion de
  * room suffit (sans aucune requête). Les destinataires sont TOUJOURS relus ici,
  * sous le prédicat d'admission que la route signée applique au même lecteur
  * (`fileReaderAdmission.ts` : actif, jamais banni, lien d'entrée non échu) —
  * jamais pris d'une liste de l'appelant, chargée pour une autre question : une
  * adresse signée ne part qu'à qui la route servirait.
+ *
+ * ─── La lecture est BORNÉE (#20918) ─────────────────────────────────────────
+ *
+ * Elle ne l'était pas : un `findMany` sans `take`, donc la table ENTIÈRE à
+ * chaque message porteur d'une pièce protégée. Toutes ses pairs passent par
+ * `scanLiveParticipants`, le site unique de la borne, de la sonde `cap + 1`, du
+ * journal de troncature et du verdict de complétude — et sa clause est
+ * EXACTEMENT celle de ce site (`ADMITTED_FILE_READER_WHERE` est une affectation
+ * directe de `PARTICIPATION_VIVANTE`, ce qu'un témoin de ce lot garde : le jour
+ * où les deux divergent, ce site doit être relu, pas suivre en silence).
+ *
+ * **La panne LÈVE encore**, et c'est tout l'objet de `boundedParticipantRead` :
+ * `scanLiveParticipants` rend une panne et une troncature par la même valeur,
+ * et les deux ne s'arbitrent pas pareil ici. L'arbitrage de la panne est écrit
+ * depuis #16965 sur {@link readerSignedPlanForMessageId} — les destinataires
+ * n'ont AUCUNE valeur de repli, retomber sur la room servirait l'adresse nue
+ * d'une pièce établie comme protégée — et ce lot ne le retourne pas.
  */
 export async function readerSignedTargets(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
@@ -175,38 +211,33 @@ export async function readerSignedTargets(
     readonly now: Date;
     readonly quoted?: object | null;
     /**
-     * Le plafond de la lecture, paramétrable pour qu'un témoin puisse
-     * l'ATTEINDRE sans fabriquer 50 001 lignes. La production ne le passe
-     * jamais — même forme que `TranslationReadersOptions.cap`.
+     * Le plafond, paramétrable pour qu'un témoin puisse l'ATTEINDRE sans
+     * fabriquer 50 001 lignes. La production ne le passe jamais.
      */
     readonly cap?: number;
   }
-): Promise<PlanOutcome<ReadonlyArray<ReaderSignedTarget>>> {
+): Promise<ReaderSignedTargets | null> {
   if (!carriesReaderBoundAttachment(input) && !quoteCarriesReaderBoundAttachment(input)) return null;
-  // BORNÉE comme ses pairs (#20918). Elle lisait sans `take` : la seule lecture
-  // de participants du dépôt qui ne pouvait pas dire qu'elle n'avait pas tout
-  // vu. `ADMITTED_FILE_READER_WHERE` EST `PARTICIPATION_VIVANTE`, donc le
-  // scanner partagé porte exactement la même clause — ce n'est pas un
-  // élargissement déguisé en refactor.
-  const scan = await scanLiveParticipants<ParticipantRoomTarget & ShareLinkBoundParticipant>(
-    prisma,
-    input.conversationId,
-    { id: true, userId: true, ...LINKED_READER_SELECT },
-    { ...(input.cap === undefined ? {} : { cap: input.cap }), scanLabel: 'reader-signed-targets' },
+  const scan = await boundedParticipantRead<ShareLinkBoundParticipant & { readonly id: string }>(
+    (scanOptions) =>
+      scanLiveParticipants(
+        prisma,
+        input.conversationId,
+        { id: true, userId: true, ...LINKED_READER_SELECT },
+        scanOptions,
+      ),
+    'reader-signed-targets',
+    input.cap,
   );
-  // Une lecture TRONQUÉE ne sait pas adresser TOUT LE MONDE, et ce chemin n'a
-  // AUCUNE diffusion de room pour rattraper les omis : servir la liste courte
-  // les priverait en silence du seul envoi vivant de ce message. C'est la même
-  // classe d'ignorance qu'une lecture TOMBÉE, donc le même verdict (#17026).
-  if (!scan.complete) return PLAN_UNAVAILABLE;
-  // `withoutDeadShareLinks` : le nom de `dev` (#20907), pas celui que ce lot
-  // avait sous la main — le renommage a atterri pendant son vol.
   const admitted = await withoutDeadShareLinks(prisma, scan.rows, input.now);
-  return participantUserRoomTargets(admitted).map(({ room, participant }) => ({
-    room,
-    key: participant.userId ?? participant.id,
-    participantId: participant.id,
-  }));
+  return {
+    targets: participantUserRoomTargets(admitted).map(({ room, participant }) => ({
+      room,
+      key: participant.userId ?? participant.id,
+      participantId: participant.id,
+    })),
+    complete: scan.complete,
+  };
 }
 
 /** La charge d'UN lecteur : la même, ses adresses de pièces signées pour lui. */
@@ -228,6 +259,14 @@ export function signedForReader<P extends object>(
 
 export type ReaderSignedPlan = {
   readonly targets: ReadonlyArray<ReaderSignedTarget>;
+  /**
+   * `false` ⇒ la borne de la lecture d'audience a été atteinte, donc des
+   * lecteurs ADMIS ne sont PAS dans `targets` et ne recevront rien en direct
+   * (#20918). Le plan le PORTE au lieu de le taire : en régime par lecteur il
+   * n'y a aucune diffusion de room derrière, donc un tableau court est une
+   * perte, pas une audience plus étroite.
+   */
+  readonly complete: boolean;
   /** La charge d'un lecteur : son tableau `attachments` signé pour lui. */
   readonly signFor: <P extends object>(payload: P, participantId: string) => P;
   /** Une pièce seule (`message:attachment-updated`), signée pour un lecteur. */
@@ -244,16 +283,23 @@ async function planFor(
     readonly now: Date;
     readonly quoted?: object | null;
   }
-): Promise<ReaderSignedPlanOutcome> {
+): Promise<ReaderSignedPlan | null> {
   const { protection, signer, quoted } = input;
-  const targets = await readerSignedTargets(prisma, { ...input, message: protection });
-  // Les TROIS valeurs se propagent, et ne se collapsent pas : `null` dit « la
-  // diffusion de room suffit », `PLAN_UNAVAILABLE` dit « je ne sais pas
-  // adresser ». Les confondre ferait partir l'adresse nue d'une pièce protégée.
-  if (targets === PLAN_UNAVAILABLE) return PLAN_UNAVAILABLE;
-  if (!targets) return null;
+  const scan = await readerSignedTargets(prisma, { ...input, message: protection });
+  if (!scan) return null;
+  // Le second lecteur du verdict, et il dit ce que le journal de la borne ne
+  // peut pas dire : `scanLiveParticipants` nomme la troncature d'une LECTURE,
+  // ici on nomme sa CONSÉQUENCE — une remise par lecteur dont l'audience est
+  // l'unique sortie directe, donc des lecteurs perdus pour de bon.
+  if (!scan.complete) {
+    logger.warn('reader-signed plan: audience truncated by cap — these readers get nothing live', {
+      conversationId: input.conversationId,
+      named: scan.targets.length,
+    });
+  }
   return {
-    targets,
+    targets: scan.targets,
+    complete: scan.complete,
     signFor: (payload, participantId) => signedForReader(payload, { message: protection, participantId, signer, quoted }),
     signAttachment: (attachment, participantId) =>
       signReaderAttachmentUrls(attachment, { message: protection, readerParticipantId: participantId, signer }),
@@ -269,7 +315,7 @@ async function planFor(
 export async function readerSignedPlan(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
   input: { readonly conversationId: string; readonly message: object; readonly attachments: unknown }
-): Promise<ReaderSignedPlanOutcome> {
+): Promise<ReaderSignedPlan | null> {
   const now = new Date();
   return planFor(prisma, {
     conversationId: input.conversationId,
@@ -341,7 +387,7 @@ async function protectionRowFailClosed(
 export async function readerSignedPlanForMessageId(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message'>,
   input: { readonly conversationId: string; readonly messageId: string; readonly attachments: unknown }
-): Promise<ReaderSignedPlanOutcome> {
+): Promise<ReaderSignedPlan | null> {
   const now = new Date();
   const signer = readerFileUrlSignerFromEnv(now);
   if (!signer || asAttachments(input.attachments).length === 0) return null;
