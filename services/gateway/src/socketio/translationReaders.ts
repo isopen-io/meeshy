@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
+import { boundedParticipantRead } from './participantScanBound';
 import {
   HISTORY_FLOOR_PARTICIPANT_SELECT,
   loadHistoryFloorsFor,
@@ -13,8 +14,6 @@ import {
 import {
   scanActiveParticipants,
   scanLiveParticipants,
-  type LiveParticipantScan,
-  type ParticipantScanOptions,
 } from './conversationAudienceRooms';
 import { enhancedLogger } from '../utils/logger-enhanced';
 
@@ -86,37 +85,6 @@ const ROOM = { kind: 'room' } as const;
 
 const queueKeyOf = (participant: ReaderRow): string => participant.userId ?? participant.id;
 
-/**
- * Une lecture bornée dont la PANNE LÈVE encore, et dont la TRONCATURE se dit
- * par le verdict.
- *
- * Les deux sortent du site unique par la même valeur (`complete: false`), et
- * elles ne s'arbitrent pas pareil ici :
- *
- * - une **troncature** est une réponse — la loi rend `unknown`, et le lot
- *   #20050 existe pour ça ;
- * - une **panne** reste une LEVÉE, parce que cinq appelants la NOMMENT par leur
- *   propre `onError` (`messageReadership`, `broadcastMessageMutation`,
- *   `emitAttachmentUpdated`, `messageMentions`, `deliverTextTranslation`). La
- *   remplacer par `unknown` les priverait de leur seul diagnostic : une
- *   traduction définitivement perdue pour les absents ne laisserait qu'un
- *   `warn` d'un module que personne ne regarde.
- */
-async function boundedRead<Row>(
-  read: (options: ParticipantScanOptions) => Promise<LiveParticipantScan<Row>>,
-  scanLabel: string,
-  cap: number | undefined,
-): Promise<LiveParticipantScan<Row>> {
-  const failures: unknown[] = [];
-  const scan = await read({
-    scanLabel,
-    ...(cap === undefined ? {} : { cap }),
-    onError: (error) => failures.push(error),
-  });
-  if (failures.length > 0) throw failures[0];
-  return scan;
-}
-
 export async function translationReaders(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
   conversationId: string,
@@ -136,7 +104,7 @@ export async function translationReaders(
   // (`ADMITTED_FILE_READER_WHERE`), qui EST `PARTICIPATION_VIVANTE` — une
   // affectation directe, gardée par un témoin de ce lot : le jour où les deux
   // divergent, ce site doit être relu, pas suivre en silence.
-  const suspectsScan = await boundedRead(
+  const suspectsScan = await boundedParticipantRead(
     (scanOptions) =>
       scanLiveParticipants<ReaderRow & HistoryFloorJoin>(
         prisma,
@@ -175,13 +143,13 @@ export async function translationReaders(
   // la route des fichiers et leur remise temps réel (`fileReaderAdmission`).
   const blockedIds = new Set(blocked.map((participant) => participant.id));
   const [activeScan, admittedScan] = await Promise.all([
-    boundedRead(
+    boundedParticipantRead(
       (scanOptions) =>
         scanActiveParticipants<ReaderRow>(prisma, conversationId, { id: true, userId: true }, scanOptions),
       'translation-readers-active',
       cap,
     ),
-    boundedRead(
+    boundedParticipantRead(
       (scanOptions) =>
         scanLiveParticipants<ReaderRow & ShareLinkBoundParticipant>(
           prisma,

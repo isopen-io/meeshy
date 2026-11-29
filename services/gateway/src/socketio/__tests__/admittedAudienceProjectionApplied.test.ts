@@ -77,7 +77,7 @@ describe('l’audience ADMISE sert l’inscrit entré par un lien FERMÉ — si 
       signer: (() => 'https://signed') as never,
       now: NOW,
     });
-    expect((targets ?? []).map((t) => t.participantId)).toEqual(['p-member']);
+    expect((targets?.targets ?? []).map((t) => t.participantId)).toEqual(['p-member']);
   });
 
   it('un porteur SANS COMPTE du même lien fermé est, lui, écarté — la loi vise bien une population', async () => {
@@ -137,6 +137,6 @@ describe('et le site où la régression du constat 1 vivait — un lien MARQUÉ 
       signer: (() => 'https://signed') as never,
       now: NOW,
     });
-    expect((targets ?? []).map((t) => t.participantId)).toEqual(['p-newcomer']);
+    expect((targets?.targets ?? []).map((t) => t.participantId)).toEqual(['p-newcomer']);
   });
 });
