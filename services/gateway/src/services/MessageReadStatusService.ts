@@ -28,8 +28,8 @@ import { getExactReadTrackingCutover } from '../config/read-exactness-config';
 import { loadPrivacyPreferencesCached } from './preferences/privacy-cache';
 import {
   NO_PERSONAL_HIDING,
-  loadPersonalHistoryHidingByConversation,
-  loadPersonalHistoryHidingByUser,
+  readPersonalHistoryHidingByConversation,
+  readPersonalHistoryHidingByUser,
 } from './personalHistoryFilter';
 // Le calcul de non-lu, UNE fois (#7199) : `getUnreadCountsForParticipants` et
 // `getUnreadCountsForUser` en sont deux orchestrateurs autour du MÊME cœur —
@@ -282,7 +282,11 @@ export class MessageReadStatusService {
    *
    * Personal hiding is loaded IN PARALLEL with the cursors (2 extra indexed queries,
    * zero extra latency, and none at all for a conversation whose participants are all
-   * anonymous — the normal shape behind a share link).
+   * anonymous — the normal shape behind a share link). It goes through the
+   * PROPAGATING door (#20873): that lookup is batched over the whole audience, so a
+   * failure proves nothing about ANY badge of the conversation — and swallowing it
+   * would hand `complete: true` to `conversation:unread-updated`, which both clients
+   * copy authoritatively.
    *
    * Returns a Map<participantId, unreadCount>. Accepts pre-resolved participant rows
    * (id + userId + joinedAt) to avoid redundant participant lookups.
@@ -304,7 +308,7 @@ export class MessageReadStatusService {
           where: { participantId: { in: participantIds }, conversationId },
           select: { participantId: true, ...READ_FLOOR_SELECT },
         }),
-        loadPersonalHistoryHidingByUser(this.prisma, {
+        readPersonalHistoryHidingByUser(this.prisma, {
           userIds: participants.map((p) => p.userId),
           conversationId,
         }),
@@ -369,10 +373,17 @@ export class MessageReadStatusService {
     conversationIds: string[]
   ): Promise<MeasuredUnreadCounts> {
     if (conversationIds.length === 0) return unreadCountsMeasured(new Map());
+    // Le repli d'AFFICHAGE se compose AVANT le `try`, et c'est ce qui rend le
+    // `catch` capable de NOMMER ce qu'il n'a pas prouvé (#20873).
+    // `unreadCountsUnproven` dérive `unproven` des clés de la carte qu'on lui
+    // remet : sur une carte VIDE il rendait `{ complete: false, unproven: ∅ }`,
+    // et l'instantané de reconnexion filtre sur `unproven`, pas sur `complete`
+    // (`MeeshySocketIOManager`). Il ne se taisait donc que par l'accident d'une
+    // carte sans clés, et la liste REST lisait cette carte comme « zéro
+    // partout » — alors que l'axe frère sert, lui, des zéros AUX BONNES CLÉS.
+    const unreadCounts = new Map<string, number>();
+    conversationIds.forEach((id) => unreadCounts.set(id, 0));
     try {
-      const unreadCounts = new Map<string, number>();
-      conversationIds.forEach((id) => unreadCounts.set(id, 0));
-
       // 1. Batch participant lookup for this user across all conversations
       const participants = await this.prisma.participant.findMany({
         where: {
@@ -407,7 +418,7 @@ export class MessageReadStatusService {
           where: { participantId: { in: participantIds } },
           select: { participantId: true, ...READ_FLOOR_SELECT },
         }),
-        loadPersonalHistoryHidingByConversation(this.prisma, {
+        readPersonalHistoryHidingByConversation(this.prisma, {
           userId: resolvedUserId,
           conversationIds: participants.map((p) => p.conversationId),
         }),
@@ -482,8 +493,10 @@ export class MessageReadStatusService {
       // La carte VIDE était déjà un silence pour l'instantané de reconnexion
       // (sa boucle n'itère sur rien) — mais c'en était un par accident, et la
       // liste REST, elle, lisait cette carte vide comme « zéro partout ». Le
-      // verdict le dit maintenant (#20825).
-      return unreadCountsUnproven(new Map());
+      // verdict le dit maintenant (#20825), et il NOMME chaque conversation
+      // demandée (#20873) : un verdict qui dit « quelque chose est faux » sans
+      // dire quoi ne tait rien chez le seul consommateur qui lit `unproven`.
+      return unreadCountsUnproven(unreadCounts);
     }
   }
 

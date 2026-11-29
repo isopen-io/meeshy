@@ -7,7 +7,7 @@ import {
   isCaptureNoticeCandidate,
   uncountedCaptureNotices,
 } from "./messaging/captureNoticeVisibility";
-import { applyPersonalHistoryHiding, loadPersonalHistoryHiding } from "./personalHistoryFilter";
+import { applyPersonalHistoryHiding, readPersonalHistoryHiding } from "./personalHistoryFilter";
 import {
   unreadCountMeasured,
   unreadCountUnproven,
@@ -61,6 +61,14 @@ async function uncountedCaptureNoticesIn(
  * they removed from their own view, and the history they cleared. A badge
  * counting messages the list refuses to show is a badge scrolling cannot put
  * out: there is nothing left to scroll.
+ *
+ * That hiding is read through the PROPAGATING door (#20873). The courtesy door
+ * degrades to « this reader hides nothing », which is a perfectly good answer
+ * for a surface that SERVES a conversation and a lie for one that COUNTS it:
+ * the tally then comes out over-counted by everything the reader removed from
+ * their own view, and `complete: true` certifies it. Here a lookup that does
+ * not conclude reaches the `catch` below, which is the only site able to say
+ * `unreadCountUnproven()`.
  */
 export async function measureUnreadCount(
   prisma: PrismaClient,
@@ -139,7 +147,7 @@ export async function measureUnreadCount(
     };
 
     const [personalHiding, uncounted] = await Promise.all([
-      loadPersonalHistoryHiding(prisma, { userId: participant.userId, conversationId }),
+      readPersonalHistoryHiding(prisma, { userId: participant.userId, conversationId }),
       uncountedCaptureNoticesIn(prisma, window, participant.id),
     ]);
 

@@ -37,6 +37,23 @@
  * product. A lookup that throws degrades to `NO_PERSONAL_HIDING` (log + serve)
  * rather than failing the read — the opposite trade-off from an authorization
  * check, and deliberate.
+ *
+ * **But that posture belongs to the CALLER, and every axis is paired** (#20873).
+ * Each lookup ships twice, under names that say which phrase the caller needs:
+ *
+ * | the caller | the door | what a failed lookup means |
+ * |---|---|---|
+ * | SERVES a conversation | `loadPersonalHistoryHiding*` | serve unfiltered, log — the courtesy above |
+ * | must be able to say « I did not conclude » | `readPersonalHistoryHiding*` | it PROPAGATES |
+ *
+ * `UnreadableHidingPosture` (`messaging/messageReadAccess.ts`) is the type that
+ * names the choice — `'serve' | 'refuse'` — and `readingLawOf` picks the door
+ * from it. A caller whose own verdict is read AUTHORITATIVELY by a client has
+ * no business taking the courtesy door: an empty map is indistinguishable from
+ * a reader who hides nothing, so its tally comes out over-counted by
+ * everything that reader removed from their own view, and claims to have
+ * measured it. That is what the three unread axes did until #20873 — the
+ * courtesy was never the wrong posture, it was the wrong CALLER'S posture.
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -315,15 +332,21 @@ export interface LoadPersonalHistoryHidingByConversationParams {
  * Batched sibling for the surfaces that read across many conversations at once
  * (conversation list preview, delta sync). Conversations that hide nothing are
  * absent from the map, so `map.get(id) ?? NO_PERSONAL_HIDING` is the read.
+ *
+ * The same lookup WITHOUT the courtesy posture: it propagates, like its two
+ * siblings above. A caller that must be able to say "I did not count" — the
+ * unread tally, whose verdict is read authoritatively by both clients
+ * (#20873) — cannot conclude "this reader hides nothing in any of these
+ * conversations" from a lookup that did not answer.
  */
-export async function loadPersonalHistoryHidingByConversation(
+export async function readPersonalHistoryHidingByConversation(
   prisma: PrismaClient,
   { userId, conversationIds }: LoadPersonalHistoryHidingByConversationParams
 ): Promise<Map<string, PersonalHistoryHiding>> {
   const result = new Map<string, PersonalHistoryHiding>();
   if (!userId || conversationIds.length === 0) return result;
 
-  try {
+  {
     const ids = [...conversationIds];
     const [prefs, deletions] = await Promise.all([
       prisma.userConversationPreferences.findMany({
@@ -358,6 +381,15 @@ export async function loadPersonalHistoryHidingByConversation(
     }
 
     return result;
+  }
+}
+
+export async function loadPersonalHistoryHidingByConversation(
+  prisma: PrismaClient,
+  params: LoadPersonalHistoryHidingByConversationParams
+): Promise<Map<string, PersonalHistoryHiding>> {
+  try {
+    return await readPersonalHistoryHidingByConversation(prisma, params);
   } catch (error) {
     logger.warn('[personalHistoryFilter] batched hiding lookup failed, serving unfiltered', {
       error: error instanceof Error ? error.message : String(error),
