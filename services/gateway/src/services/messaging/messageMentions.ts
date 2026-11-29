@@ -4,7 +4,7 @@ import { participationEstVivante } from '../../routes/conversations/utils/access
 import { MAX_MENTIONS_PER_MESSAGE } from '../../validation/mention-list.js';
 import { protectedPreview } from '../notifications/notification-preview';
 import { messageReadership, blockedReaderKeys } from '../../socketio/editedAudience';
-import { pendingRequestUserIds } from './pendingMessageRequests';
+import { MENTION_RECIPIENT_SELECT, withheldMentionRecipients } from './mentionRecipients';
 import { departedAccountUserIds } from './departedAccounts';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 
@@ -427,7 +427,13 @@ async function notifyNewlyMentioned(
         // place. Un banni-mais-actif AJOUTÉ par une ÉDITION recevait donc une
         // bannière portant le texte édité, sur sa room `user:<id>` — la seule
         // qui lui reste.
-        select: { participants: { where: { ...PARTICIPATION_VIVANTE }, select: { userId: true, messageRequestAt: true, user: { select: { isActive: true, deletedAt: true } } } } },
+        // #20897 — `id` et la projection du lien d'entrée en plus, et c'est
+        // TOUT ce que la porte des liens coûte ici : la lecture existait déjà,
+        // il ne manquait que les colonnes. Même mouvement que `messageRequestAt`
+        // deux paragraphes plus haut, et même raison — une projection trop
+        // étroite rend une loi impossible en aval sans qu'aucun témoin ne
+        // rougisse.
+        select: { participants: { where: { ...PARTICIPATION_VIVANTE }, select: { ...MENTION_RECIPIENT_SELECT, user: { select: { isActive: true, deletedAt: true } } } } },
       }),
     ]);
     if (!sender || !conversation) return;
@@ -495,7 +501,18 @@ async function notifyNewlyMentioned(
       .map((participant) => participant.userId)
       .filter((userId): userId is string => userId !== null);
 
-    const pending = pendingRequestUserIds(conversation.participants);
+    // #20897 — la demande en attente ET la mort du lien d'entrée, par la loi
+    // que le puits SOCKET applique désormais aussi (`mentionRecipients.ts`).
+    // Elle remplace l'appel direct à `pendingRequestUserIds` : deux puits qui
+    // partagent un sous-prédicat ont l'air de partager la règle, et c'est
+    // précisément ce que le cycle 125 a mesuré de faux.
+    //
+    // Bornée aux seuls NOMMÉS, pour que la lecture des liens ne dépende pas de
+    // la taille du fil : la loi juge les mêmes lignes, en moins grand nombre.
+    const namedRows = conversation.participants.filter(
+      (participant) => participant.userId !== null && newlyMentionedUserIds.includes(participant.userId),
+    );
+    const withheld = await withheldMentionRecipients(prisma, namedRows);
 
     // #18910 — un compte supprimé ou désactivé reste membre après la purge : une édition ne le fait pas sonner.
     const departed = departedAccountUserIds(conversation.participants);
@@ -512,7 +529,7 @@ async function notifyNewlyMentioned(
     const liveMembers = new Set(memberUserIds);
 
     const admitted = newlyMentionedUserIds.filter(
-      (userId) => liveMembers.has(userId) && !blocked.has(userId) && !pending.has(userId) && !departed.has(userId)
+      (userId) => liveMembers.has(userId) && !blocked.has(userId) && !withheld.has(userId) && !departed.has(userId)
     );
     if (admitted.length === 0) return;
 
