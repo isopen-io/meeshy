@@ -30,7 +30,8 @@ data class CallPersistedQualitySummary(
 
 /**
  * Les dernières statistiques connues d'un appel, lues du dernier relevé de qualité (aucune valeur inventée).
- * Le codec est celui du relevé, sinon le dernier codec non nul de l'appel ([lastKnownCodec], #20884).
+ * Le codec est celui du relevé, sinon le dernier codec non nul de l'appel ([lastKnownCodec], #20884), coupé à la
+ * borne du fil (#20905) ; aucun codec reste aucun, jamais « unknown ».
  */
 fun CallQualitySample.toPersistedStats(lastKnownCodec: String? = null): CallStats = CallStats(
     roundTripTimeMs = rttMs,
@@ -38,5 +39,5 @@ fun CallQualitySample.toPersistedStats(lastKnownCodec: String? = null): CallStat
     bytesReceived = CallStatValue.bytes(bytesReceived),
     availableOutgoingBitrateBps = availableOutgoingBitrateBps,
     jitterMs = jitterMs,
-    codec = codec ?: lastKnownCodec,
+    codec = (codec ?: lastKnownCodec)?.let(CallAnalytics::boundedCodec),
 )

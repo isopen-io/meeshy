@@ -47,6 +47,10 @@
           "status": "adopted"
         },
         {
+          "androidName": "call_mode_recording_elapsed",
+          "status": "android-only"
+        },
+        {
           "androidName": "call_montage_next",
           "status": "android-only"
         },

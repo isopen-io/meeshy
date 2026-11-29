@@ -478,10 +478,14 @@ export class MentionService {
           deletedAt: null,
           conversation: {
             participants: {
-              some: {
-                userId,
-                isActive: true
-              }
+              // #20969 — la LOI, pas `isActive` nu : un banni-mais-actif lisait
+              // ici le texte intégral de chaque message qui le nomme, alors
+              // qu'il est exclu de `conversation:<id>`, du REST et des trois
+              // éventails (#20100). La route pose en plus le PLANCHER et le
+              // LIEN sur sa lecture de lecteur ; cette clause-ci ferme le
+              // bannissement À LA SOURCE, et les deux ne se subsument pas —
+              // celle-là borne les LIGNES lues, celle-ci ce que la page SERT.
+              some: { ...PARTICIPATION_VIVANTE, userId }
             }
           }
         }

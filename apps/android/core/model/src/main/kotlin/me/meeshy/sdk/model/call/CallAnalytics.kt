@@ -133,7 +133,7 @@ data class CallAnalytics(
         "averageRtt" to averageRttMs,
         "averagePacketLoss" to averagePacketLossPercent,
         "maxPacketLoss" to measured(maxPacketLoss * PERCENT),
-        "codec" to (codec ?: UNKNOWN_CODEC).take(CODEC_WIRE_LIMIT),
+        "codec" to boundedCodec(codec ?: UNKNOWN_CODEC),
         "effectsUsed" to emptyList<String>(),
         "filtersUsed" to false,
         "transcriptionUsed" to false,
@@ -174,6 +174,9 @@ data class CallAnalytics(
 
         /** `socketCallAnalyticsSchema` : `codec: z.string().max(50)`, compté en unités UTF-16 comme `String.take`. */
         private const val CODEC_WIRE_LIMIT: Int = 50
+
+        /** La seule borne d'un codec, sur le fil comme dans le résumé persisté (#20905). */
+        internal fun boundedCodec(codec: String): String = codec.take(CODEC_WIRE_LIMIT)
 
         /** Le `endReason` d'un instantané pris pendant l'appel. */
         const val IN_PROGRESS_WIRE: String = "in_progress"
