@@ -7141,11 +7141,13 @@ describe('MeeshySocketIOManager', () => {
       };
     }
 
+    /** #20978 — les DEUX lectures de la même valeur ; cf. `socketio/drainDeliveryReceipt.ts`. */
     function makePrivacySvc(userId: string, showReadReceipts: boolean) {
       const prefMap = new Map([[userId, { showReadReceipts }]]);
       return {
-        getPreferences: jest.fn(),
+        getPreferences: jest.fn().mockResolvedValue({ showReadReceipts }),
         getPreferencesForUsers: jest.fn().mockResolvedValue(prefMap),
+        shouldShowReadReceipts: jest.fn().mockResolvedValue(showReadReceipts),
       };
     }
 
@@ -7309,9 +7311,7 @@ describe('MeeshySocketIOManager', () => {
         true
       );
 
-      expect(privacySvc.getPreferencesForUsers).toHaveBeenCalledWith([
-        { id: participantId, isAnonymous: true },
-      ]);
+      expect(privacySvc.shouldShowReadReceipts).toHaveBeenCalledWith(participantId, true);
     });
 
     /**

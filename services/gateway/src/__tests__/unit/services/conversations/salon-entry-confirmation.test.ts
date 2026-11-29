@@ -214,6 +214,21 @@ describe('#20933 — la ligne fermée par une sortie concurrente garde sa corbei
     expect(updateMany).toHaveBeenCalledTimes(1);
   });
 
+  it('#20951 — la sortie concurrente a refermé la ligne : le rang, la borne d’historique et le lien d’avant sont reposés, sans toucher au départ', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: false, alreadyClosed: true });
+    const columns = { role: 'admin', historyVisibleFrom: new Date('2026-04-15T10:00:00Z'), shareLinkId: '507f1f77bcf86cd7994390aa' };
+    await confirmSalonEntry(prisma, entry({ withdrawTo: { ...before, ...columns } }));
+    expect(updateMany).toHaveBeenCalledWith({ where: { id: PARTICIPANT, isActive: false }, data: { ...columns, isActive: false } });
+  });
+
+  it('#20951 — sur un démenti, la fermeture rend TOUTES les colonnes d’avant en une écriture', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: false });
+    const columns = { role: 'admin', historyVisibleFrom: null, shareLinkId: null, permissions: { canSendMessages: true, canViewHistory: false } };
+    await confirmSalonEntry(prisma, entry({ withdrawTo: { ...before, ...columns } }));
+    expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(updateMany).toHaveBeenCalledWith({ where: { id: PARTICIPANT, isActive: true }, data: { ...before, ...columns, isActive: false } });
+  });
+
   it('une ligne neuve (sans état d’avant) n’est jamais touchée une seconde fois', async () => {
     const { prisma, updateMany } = prismaWith({ activeMember: false, alreadyClosed: true });
     await confirmSalonEntry(prisma, entry());
