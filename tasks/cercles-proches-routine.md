@@ -2654,3 +2654,24 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Gates après audit : témoins du lot 6/6, migration 6/6, `user-management-account-exit` 6/6 (2 rouges sans le
   correctif) ; 207 suites voisines, 3 261/3 261 ; `tsc` passerelle 0.
 - Prochain lot : #21003, puis #21019.
+
+## 2026-11-29 — réveil de 21 h 13 UTC : un rafraîchissement de la batterie ne retarde pas la route (#21003)
+
+- Reprise : #21020 (#20973) fusionnée (c4906de09) ; aucune PR de la routine ouverte ; aucune branche vivante sur
+  `services/gateway/src/services/battery/`.
+- Lot : #21003, passerelle. Les deux sens d'une paire se rafraîchissent ensemble (deux verrous distincts) ;
+  `refreshBatteryReaders` juge le sens émetteur → lecteurs d'un partage de position en UNE lecture de la loi
+  sous UNE prise du verrou (`refreshReaders`), les sens inverses en parallèle. Budget écrit : sous un verrou
+  resté pris, une paire rend la main en une attente (~1 s) au lieu de deux, et N lecteurs en un budget au lieu
+  de N.
+- Arbitrages écrits (critères 2 et 3 de #21003) : le retrait reste SANS borne de date — un pas jugé avant la perte
+  peut pousser après elle, et `createdAt` ne date pas le jugement d'audience ; une lecture ratée des accords de
+  partage vaut « aucun accord » (effacement, rattrapé au pas suivant).
+- Audit adversarial : deux bloquants sur le premier jet, corrigés dans le lot. B1 — le retrait borné par
+  `createdAt <= judgedAt` laissait la notification d'un pas périmé chez qui avait perdu l'accès (rejoué par un
+  témoin). B2 — paralléliser N rafraîchissements du même émetteur faisait tomber les derniers en repli (41/50
+  servis), d'où la prise unique.
+- Gates : `batteryRefreshBudget.test.ts` 5/5 (la mutation « en série » refait tomber les deux témoins de budget,
+  2 077 ms et 4 269 ms) ; batterie, relations, partages de position, joignabilité, inactivité, routes : 1 070
+  suites, 15 763/15 763 ; `tsc` passerelle 0.
+- Prochain lot : #21019.

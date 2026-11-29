@@ -1,4 +1,4 @@
-## Un repli « honnête en apparence » peut détruire plus que le silence (2026-11-29, #20991)
+## Un repli « honnête en apparence » peut détruire plus que le silence (2026-11-29, #21061, instruit #20991)
 
 Une lecture tombe après une écriture commise. La charge doit partir quand même —
 sinon l'entrée de file hors ligne se perd, et avec elle le seul canal d'un pair

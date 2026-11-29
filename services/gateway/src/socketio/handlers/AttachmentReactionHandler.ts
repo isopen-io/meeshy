@@ -218,6 +218,20 @@ export class AttachmentReactionHandler {
     validated: { readonly attachmentId: string; readonly messageId: string; readonly emoji: string },
     activityAt: Date | undefined,
   ): Promise<void> {
+    // #20991 — l'AGRÉGATION gouverne encore ce `try`, et c'est DÉLIBÉRÉ. La
+    // forme de #20305 (hisser la lecture hors du `try`, en best-effort) ne
+    // transpose pas ici : `reactionSummary` n'est pas un enrichissement de la
+    // charge, il EST la charge. Le miroir Kotlin l'APPLIQUE en bloc
+    // (`MessageDeltaApplier.kt`), comme le web POSE le compte d'une réaction de
+    // message (`withCount`) — un résumé fabriqué s'inscrirait donc DURABLEMENT
+    // chez le destinataire hors ligne, le seul que rien ne viendra contredire.
+    // On perd plutôt que d'écrire faux, et la TAILLE de ce choix est épinglée
+    // par `AttachmentReactionHandler-20991.test.ts`. Le troisième terme — une
+    // entrée de file qui dit « resynchronise » au lieu de porter un agrégat —
+    // est un changement de protocole, donc son propre lot (#21050).
+    //
+    // La lecture d'AUDIENCE, elle, est bien hissée : `reactionAudienceTarget`
+    // porte son `onError` et se replie sur la room de conversation (#20989).
     try {
       const reactionSummary = await this.deps.service.getReactionSummary(validated.attachmentId);
       const event = action === 'add'

@@ -1,4 +1,4 @@
-## Une agrégation absente dit « je n'ai pas pu compter », jamais « il n'y en a plus » (2026-11-29, #20991)
+## Une agrégation absente dit « je n'ai pas pu compter », jamais « il n'y en a plus » (2026-11-29, #21061, instruit #20991)
 
 **Décision.** `ReactionUpdateEvent.aggregation` est **optionnelle**, et son
 absence est un état DÉCLARÉ du contrat : le serveur ne sait pas compter cet
@@ -45,10 +45,22 @@ définitivement pour les absents, pendant que le réacteur avait son accusé.
   (`bridgeComputed` / `bridgeComputed(null)` / `bridgeNotComputed`), clients
   d'abord : #21047.
 
-**Et la lecture d'ADRESSE n'a pas été gardée, elle a été SUPPRIMÉE.** Le même
-bloc relisait `message.conversationId` que `_resolveParticipantId` avait déjà lu
-avant l'écriture et jeté. `_resolveReactionContext` rend la paire : un
-aller-retour base de moins sur le chemin le plus chaud des réactions, et un mode
-de panne qui disparaît au lieu d'être enrobé. La règle du dépôt — « avant de
-conclure qu'une garde coûterait une requête, regarder ce que le site lit déjà » —
-vaut aussi de l'EXISTENCE d'une lecture, pas seulement de son coût.
+**La lecture d'ADRESSE, elle, a été supprimée par #20991 / #21051** (son
+`_resolveReactor` rend ce qu'il avait déjà lu). Ce lot ne la touche pas : il
+n'ajoute que la moitié que cette livraison avait DÉCLINÉE.
+
+**Ce qu'il instruit, et comment.** #21051 avait gelé la décision inverse par un
+témoin, en l'argumentant ainsi : « le client POSE le total qu'on lui sert
+(`withCount`), donc un total fabriqué s'inscrirait durablement comme un
+MENSONGE ». Juste, et intact — mais la décision supposait DEUX termes (servir
+faux / ne rien servir) là où il y en a TROIS. Le troisième est d'omettre le
+champ, et ce lot ne fabrique rien : son témoin garde l'ABSENCE de la clé, pas
+seulement la présence de l'entrée de file. Les deux pertes ne sont d'ailleurs pas
+symétriques — un total faux se corrige au prochain `reaction:sync`, une entrée de
+file absente ne se corrige par rien, `reaction:sync` supposant un pair qui
+REVIENT DANS LE FIL alors que le pair visé est celui qui n'y est pas.
+
+> **Une décision gelée se relit par sa PRÉMISSE, pas par son verdict.** Le
+> témoin de gel est CORRIGÉ en place, jamais supprimé : la trace de la décision
+> renversée vit là, et il a rendu le service qu'il annonçait — forcer le
+> renversement à être délibéré et à s'écrire.

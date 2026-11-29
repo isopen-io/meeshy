@@ -108,13 +108,13 @@ export class ReactionHandler {
         return;
       }
 
-      const resolved = await this._resolveReactionContext(user, userId, isAnonymous, validated.messageId);
-      if (!resolved) {
+      const reactor = await this._resolveReactor(user, userId, isAnonymous, validated.messageId);
+      if (!reactor) {
         const errorResponse: AckResponseOf<'reaction:add'> = { success: false, error: 'Could not resolve participant' };
         if (callback) callback(errorResponse);
         return;
       }
-      const { participantId, conversationId } = resolved;
+      const { participantId, conversationId } = reactor;
 
       const reactionService = this.reactionService;
 
@@ -161,28 +161,34 @@ export class ReactionHandler {
       };
       if (callback) callback(successResponse);
 
-      // Fire-and-forget post-success side-effects so errors in the broadcast or
-      // the notification do not confuse the already-confirmed client response.
-      // Wrapped in its own try/catch so a throw never reaches the outer catch
-      // (which would double-invoke the callback with failure).
+      // Fire-and-forget post-success side-effects so errors in the aggregation
+      // read, broadcast or notification do not confuse the already-confirmed
+      // client response. Wrapped in its own try/catch so a throw never reaches
+      // the outer catch (which would double-invoke the callback with failure).
+      // #20991 — la conversation vient de la RÉSOLUTION, plus d'une seconde
+      // lecture : une panne de lecture refuse maintenant l'opération AVANT
+      // l'écriture, au lieu de la perdre après l'ACK.
       //
-      // #20991 — **plus AUCUNE lecture ne se tient entre la réaction commise et
-      // ses deux sorties.** L'adresse vient de `_resolveReactionContext`, qui la
-      // lisait déjà avant l'écriture (une lecture de moins, et un mode de panne
-      // de moins), et l'agrégation est récupérable
-      // (`_reactionUpdateEventBestEffort`). Ce `try` ne garde donc plus que des
-      // appels synchrones et des promesses détachées, chacune avec son `.catch` :
-      // il ne peut plus priver l'enfilage, qui est le seul canal d'un pair hors
-      // ligne et que rien ne rejoue.
+      // #21061 — et l'AGRÉGATION, la dernière lecture capable d'emporter la
+      // diffusion ET l'entrée de file, ne les emporte plus. #20991 avait
+      // tranché l'inverse, et sa raison était juste sur le cas qu'elle
+      // examinait : « le client POSE le compte qu'on lui sert (`withCount`),
+      // donc un total fabriqué s'inscrirait durablement comme un MENSONGE,
+      // strictement pire que la non-livraison qu'il prétend éviter ». **Rien
+      // n'est fabriqué ici.** Le champ `aggregation` est OMIS, et son absence
+      // est un état DÉCLARÉ du contrat : le lecteur applique un delta local et
+      // ne CALE rien. La prémisse de la décision — « il faudrait inventer un
+      // total » — est donc retirée, pas contredite : il existait un troisième
+      // terme entre « servir faux » et « ne rien servir ».
       //
-      // Ce bloc ne vérifie PLUS que le message existe encore, et c'est raisonné :
-      // la seule chose que la relecture prouvait était l'absence de suppression
-      // PHYSIQUE dans la fenêtre — un purgeur de conversation obsolète, le
-      // nettoyage d'un téléversement échoué —, auquel cas la charge arrive chez
-      // des clients fail-closed sur un message inconnu (web « message inconnu ⇒
-      // rien ne change », iOS `upsertPatch` sur une ligne absente). Un événement
-      // sans effet y coûte zéro, là où une entrée de file perdue coûte la
-      // réaction définitivement.
+      // Mesuré avant d'écrire, les trois lecteurs : iOS déclare
+      // `aggregation: ReactionAggregationEvent?` et ne cale rien sans elle
+      // (`ReactionLedger`), Android `aggregation: … ? = null` de même, et le
+      // web — qui était le seul à REFUSER la charge entière — laisse désormais
+      // le compte TEL QUEL quand le champ manque, donc `withCount` n'est même
+      // pas appelé. Ce que la non-livraison coûtait, elle, n'était pas
+      // réconciliable : un pair HORS LIGNE n'a que la file, et rien ne la
+      // rejoue.
       try {
         const updateEvent = await this._reactionUpdateEventBestEffort(
           validated.messageId,
@@ -269,13 +275,13 @@ export class ReactionHandler {
         return;
       }
 
-      const resolved = await this._resolveReactionContext(user, userId, isAnonymous, validated.messageId);
-      if (!resolved) {
+      const reactor = await this._resolveReactor(user, userId, isAnonymous, validated.messageId);
+      if (!reactor) {
         const errorResponse: AckResponseOf<'reaction:remove'> = { success: false, error: 'Could not resolve participant' };
         if (callback) callback(errorResponse);
         return;
       }
-      const { participantId, conversationId } = resolved;
+      const { participantId, conversationId } = reactor;
 
       const reactionService = this.reactionService;
 
@@ -307,13 +313,12 @@ export class ReactionHandler {
 
       // Wrapped in its own try/catch so a throw never reaches the outer catch
       // (which would double-invoke the callback with failure).
-      //
-      // #20991 — le jumeau EXACT du chemin d'ajout, et il reçoit le même
-      // traitement : l'adresse vient de la résolution d'avant l'écriture,
-      // l'agrégation est récupérable, et l'entrée de file hors ligne ne dépend
-      // plus d'aucune lecture. Un lot qui n'aurait corrigé que l'ajout aurait
-      // laissé le retrait d'une réaction se perdre pour les absents — la moitié
-      // du symptôme, sous la même forme.
+      // #20991 puis #21061 — même forme qu'à l'ajout, et pour la même raison :
+      // la conversation vient de la résolution, et l'agrégation n'emporte plus
+      // la diffusion ni l'entrée de file (voir la note du chemin d'ajout). Un
+      // lot qui n'aurait corrigé que l'ajout aurait laissé le RETRAIT d'une
+      // réaction se perdre pour les absents — la moitié du symptôme, sous la
+      // même forme.
       try {
         const updateEvent = await this._reactionUpdateEventBestEffort(
           validated.messageId,
@@ -380,21 +385,18 @@ export class ReactionHandler {
         return;
       }
 
-      // La synchronisation n'a pas d'adresse à servir — elle répond à l'appelant
-      // par son accusé — donc elle ne retient que le participant de la paire.
-      const resolved = await this._resolveReactionContext(user, userId, isAnonymous, messageId);
-      if (!resolved) {
+      const reactor = await this._resolveReactor(user, userId, isAnonymous, messageId);
+      if (!reactor) {
         const errorResponse: AckResponseOf<'reaction:request-sync'> = { success: false, error: 'Could not resolve participant' };
         if (callback) callback(errorResponse);
         return;
       }
-      const { participantId } = resolved;
 
       const reactionService = this.reactionService;
 
       const reactionSync = await reactionService.getMessageReactions({
         messageId,
-        currentParticipantId: participantId
+        currentParticipantId: reactor.participantId
       });
 
       const successResponse: AckResponseOf<'reaction:request-sync'> = {
@@ -430,23 +432,20 @@ export class ReactionHandler {
    * appliqué aux handlers typing:*.
    */
   /**
-   * Le participant ET l'adresse, rendus ENSEMBLE — parce que la seule lecture
-   * de cette méthode les porte tous les deux (#20991).
+   * #20991 — ce que la résolution a DÉJÀ LU, rendu à son appelant.
    *
-   * Elle ne rendait que le `participantId` et JETAIT le `conversationId`
-   * qu'elle venait de lire ; les deux blocs post-accusé relisaient donc la
-   * MÊME ligne, par un second `message.findUnique`. Cette seconde lecture
-   * était à la fois un aller-retour base de trop sur le chemin le plus chaud
-   * des réactions, et un MODE DE PANNE : elle vivait dans le `try` dont le
-   * `catch` ne fait que journaliser, si bien qu'un accroc transitoire y perdait
-   * l'adresse — donc la diffusion de room ET l'entrée de file hors ligne, le
-   * seul canal d'un pair absent, que rien ne rejoue.
+   * Cette méthode lit `message.findUnique({ select: { conversationId } })` pour
+   * borner sa recherche de participant, puis **jetait** cette valeur. Les deux
+   * gestionnaires la relisaient donc, mot pour mot, APRÈS l'ACK — et cette
+   * seconde lecture était l'une des deux pannes qui faisaient perdre l'entrée
+   * de file durable (#20991), la seule chose qui atteindra jamais un pair HORS
+   * LIGNE.
    *
-   * Rendre l'adresse d'ici ne la rend pas seulement moins chère : elle est
-   * désormais connue AVANT l'écriture, donc plus aucune lecture ne se tient
-   * entre la réaction commise et ses deux sorties.
+   * La rendre ici déplace cette panne AVANT l'écriture, là où elle refuse
+   * l'opération entière au lieu de la perdre en silence — et fait tomber une
+   * lecture de la base par réaction sur le chemin socket le plus chaud.
    */
-  private async _resolveReactionContext(
+  private async _resolveReactor(
     user: SocketUser | undefined,
     userId: string,
     isAnonymous: boolean,
@@ -487,25 +486,26 @@ export class ReactionHandler {
   }
 
   /**
-   * L'agrégation, ou RIEN — et « rien » est un état déclaré du contrat
-   * (`ReactionUpdateEvent.aggregation`, #20991).
+   * L'agrégation, ou RIEN — et « rien » est un état DÉCLARÉ du contrat
+   * (`ReactionUpdateEvent.aggregation`, #21061).
    *
    * C'est la seule lecture qui subsiste entre la réaction commise et ses deux
-   * sorties, et c'est elle que l'issue nomme. Elle est désormais RÉCUPÉRABLE :
-   * une panne rend l'événement sans son agrégat, et les deux sorties partent
-   * quand même. La file est la plus exposée des deux — la diffusion est
-   * légitimement best-effort, les pairs en ligne se réconciliant au prochain
-   * `reaction:sync`, tandis que l'entrée de file est le SEUL canal d'un absent
-   * et que rien ne la rejoue : une lecture tombée lui coûtait la réaction
-   * définitivement.
+   * sorties, depuis que #20991 a retiré la relecture de la conversation. Elle
+   * est désormais RÉCUPÉRABLE : une panne rend l'événement sans son agrégat, et
+   * les deux sorties partent quand même. L'asymétrie qui le justifie est celle
+   * que l'issue nomme — la diffusion est légitimement best-effort, les pairs en
+   * ligne se réconciliant au prochain `reaction:sync`, tandis que l'entrée de
+   * file est le SEUL canal d'un absent et que rien ne la rejoue.
    *
-   * **Aucune agrégation de substitution n'est fabriquée ici**, et c'est la
-   * décision du lot : `{ count: 0 }` comme `participantIds: []` sont des
-   * AFFIRMATIONS, pas des silences, et la seconde détruit — iOS cale le nombre
-   * de lignes d'un emoji sur l'agrégat servi (`ReactionLedger.calibrated`),
-   * donc une liste vide mais non nulle élague toutes les lignes attribuées à
-   * autrui. L'absence du champ est au contraire l'état que les deux clients
-   * natifs déclarent déjà, chacun avec son chemin de delta testé.
+   * **Aucune agrégation de substitution n'est fabriquée, et c'est ce qui
+   * distingue ce lot de la décision qu'il instruit.** `{ count: 0 }` comme
+   * `participantIds: []` sont des AFFIRMATIONS, pas des silences, et la seconde
+   * DÉTRUIT : iOS cale le nombre de lignes d'un emoji sur l'agrégat servi
+   * (`ReactionLedger.calibrated`, dont le discriminant est
+   * `aggregate.participantIds.map(Set.init)`), si bien qu'une liste vide mais
+   * NON NULLE élague toutes les lignes attribuées à autrui. L'absence du champ
+   * est au contraire l'état que les deux clients natifs déclarent déjà, chacun
+   * avec son chemin de delta testé.
    */
   private async _reactionUpdateEventBestEffort(
     messageId: string,
@@ -534,6 +534,7 @@ export class ReactionHandler {
       return { messageId, conversationId, participantId, userId, emoji, action, timestamp: new Date() };
     }
   }
+
 
   /**
    * La ligne de LISTE apprend la dernière réaction (#7545), relue depuis la

@@ -168,6 +168,13 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   'handlers/MessageHandler.ts': { kind: 'applies', reads: 4, applications: 2 },
   'emitConversationPreviewUpdate.ts': { kind: 'applies', reads: 1, applications: 1 },
 
+  // #20991 — 3 → 1 : les DEUX relectures POST-ACK de `{ conversationId }` ont
+  // disparu, pas déménagé. La résolution du réacteur les faisait déjà toutes
+  // les deux pour borner sa recherche de participant, puis jetait la valeur ;
+  // elle la rend désormais, et les trois appelants (ajout, retrait, sync) la
+  // partagent. C'est le cas que le doc de ce cliquet ne nommait pas — un
+  // compte qui baisse parce qu'une lecture a été SUPPRIMÉE, et non parce
+  // qu'elle a changé de fichier.
   'handlers/ReactionHandler.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // 7 → 6 (#9709) : la livraison d'une traduction texte est partie, entière,
   // dans `deliverTextTranslation.ts` (déclaré juste en dessous) — sa lecture

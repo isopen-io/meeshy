@@ -12,6 +12,7 @@ import {
   loadReaderHistoryFloor,
 } from '../services/historyFloor.js';
 import { withoutDeadShareLinks } from '../services/attachments/fileReaderAdmission.js';
+import { readerAdmittedToConversation } from '../services/conversations/conversationReaderAdmission.js';
 import { PARTICIPATION_VIVANTE } from './conversations/utils/access-control.js';
 import { mapMessageProtectionFields } from './conversations/messageProtectionProjection.js';
 import { keepAliveForReaderAcrossConversations, withInheritedExpiry } from '../services/messaging/quoteCascade.js';
@@ -153,51 +154,17 @@ export default async function mentionRoutes(fastify: FastifyInstance) {
         return sendNotFound(reply, 'Message non trouvé ou accès refusé');
       }
 
-      // La porte des LIENS, sur la même population que sa sœur `GET /mentions/me`
-      // (#20969) et par la même loi partagée — jamais une copie. La projection
-      // vient de la loi du plancher, qui porte déjà les deux colonnes du lien
-      // (`shareLinkId`, `anonymousSession.shareLinkId`) : c'est la lecture, pas
-      // la projection, qui manquait ici.
+      // La porte des LIENS, par l'UNITÉ PARTAGÉE (#21037) — elle tient la
+      // lecture, les deux lois, et la PORTÉE qu'un paramètre requis rend
+      // impossible à oublier. Elle remplace la lecture inline que #21029 avait
+      // écrite ici : trois expressions de la même admission vivaient dans ce
+      // fichier, ce qui est exactement la forme que l'unité existe pour retirer.
       //
-      // Elle est DISTINCTE de celle de `loadReaderHistoryFloor` juste en
-      // dessous, et le reste délibérément (voir sa note) : celle-là lit sous
-      // `isActive` NU parce qu'elle ne juge pas l'appartenance mais le plancher
-      // d'un lecteur déjà admis. Deux questions, deux clauses — et deux
-      // projections, pour que ni l'une ni l'autre ne puisse être dégradée par
-      // un lot qui touche la seconde.
-      //
-      // `userId` et non la clé de lecteur : un porteur de session ANONYME
-      // n'atteint pas ce gestionnaire — `requireAuth` le refuse en **403
-      // `REGISTERED_USER_REQUIRED`** sur `isAnonymous` (`middleware/auth.ts`).
-      // Ce n'est PAS l'absence de `userId` qui l'arrête : un appelant non
-      // authentifié porte `userId: 'anonymous'`, donc la colonne n'est jamais
-      // vide et le `if` ci-dessus ne décrit aucun état atteignable. Si un
-      // invité passait un jour, `where: { userId: <Participant.id> }`
-      // n'apparierait rien ⇒ 404, fail-closed.
-      //
-      // **`conversationId` est ce qui PORTE la garde, et rien d'autre ne le
-      // tient.** Sans cette clause, la lecture rend TOUTE participation vivante
-      // du lecteur ; `withoutDeadShareLinks` admet dès qu'UNE ligne admet (le
-      // lien ouvre un DROIT, polarité écrite dans `mentionRecipients.ts`), donc
-      // une seule autre conversation SANS lien — un simple tête-à-tête — rend
-      // la porte inerte pour tout le monde. Mesuré par l'audit adversarial de
-      // #21029 : la portée retirée laisse 64 témoins VERTS, parce qu'une portée
-      // ne ressemble pas à un inventaire et que personne ne la relit (#20091).
-      // Le témoin à DEUX lignes est là pour ça.
-      //
-      // `take: 2` et non `1` : la clé unique `(conversationId, userId,
-      // sessionTokenHash)` ne permet qu'UNE ligne à un inscrit, mais la loi du
-      // lien juge l'ENSEMBLE de ses lignes (« on accorde dès qu'une ligne
-      // accorde »), donc tronquer à 1 pourrait refuser à tort si le schéma
-      // était contourné. La sonde coûte zéro et se trompe du côté ouvert de
-      // cette loi-ci, pas du côté fermé.
-      const readerRows = await prisma.participant.findMany({
-        where: { ...PARTICIPATION_VIVANTE, userId, conversationId: message.conversationId },
-        select: { id: true, userId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
-        take: 2,
-      });
-      const admitted = await withoutDeadShareLinks(prisma, readerRows, new Date());
-      if (admitted.length === 0) {
+      // Elle reste DISTINCTE de `loadReaderHistoryFloor` juste en dessous, qui
+      // possède sa propre lecture ET sa propre projection — voir sa note : lui
+      // faire partager celle-ci rendrait son verdict dégradable par un lot qui
+      // touche cette route.
+      if (!(await readerAdmittedToConversation(prisma, { conversationId: message.conversationId, userId }))) {
         return sendNotFound(reply, 'Message non trouvé ou accès refusé');
       }
 

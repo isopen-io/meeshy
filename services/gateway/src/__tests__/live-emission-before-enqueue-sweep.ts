@@ -54,25 +54,20 @@ import { blankOutNonCode, walk } from './detached-promise-catch-sweep';
  *    fichier.
  * 4. Il ne voit pas du tout la moitié « LECTURE non gardée » de la famille
  *    (#17026 en nommait quatre sites) : seules les ÉMISSIONS sont balayées.
- *    **Et cette limite a désormais une TAILLE** (#20991), parce qu'une limite
- *    assumée sans chiffre ne dit pas s'il y a un trou d'un site ou de
- *    quatre-vingt-dix : au discriminant « un appel AWAITÉ dans un `try` qui
- *    ABSORBE l'enfilage, en amont de lui », **11 sites dans 6 fichiers**
- *    (`MessageHandler` 3, `ReactionHandler` 2, `MeeshySocketIOManager` 2,
- *    `routes/me/starred-messages` 2, `AttachmentReactionHandler` 1,
- *    `deliverTextTranslation` 1 — mesuré sur `src/` hors tests, à la livraison
- *    de #20991).
+ *    **Et voici la TAILLE de ce qu'il laisse dehors**, mesurée le 2026-11-29
+ *    sur `src/` hors tests (#20991) : **44** sites d'enfilage, dont **17**
+ *    dans un `try`, dont **12** dont ce `try` porte au moins une lecture
+ *    `await` AVANT l'enfilage. Le balayage en voit zéro.
  *
- *    **Elle reste une limite, et non un cliquet, pour une raison mesurée en
- *    écrivant ce chiffre** : ce discriminant ne distingue pas une lecture qui
- *    LÈVE d'une lecture qui s'attrape elle-même. Les deux sites
- *    `ReactionHandler` du relevé sont la RÉPARATION de #20991 —
- *    `_reactionUpdateEventBestEffort` est awaité dans le `try` qui absorbe
- *    l'enfilage, et ne lève pas. Un cliquet posé sur ce discriminant
- *    désignerait donc le correctif comme le défaut, soit exactement le piège
- *    que le paragraphe « il se TAIT par construction » plus bas nomme pour la
- *    moitié ÉMISSION. Le fermer demande de résoudre le CALLEE, c'est-à-dire la
- *    limite 1 sous un autre nom. Suivi : #21046.
+ *    Ces 12 ne sont PAS 12 défauts, et c'est précisément pourquoi la limite
+ *    n'est pas réparable par un inventaire : le discriminant est de savoir si
+ *    la lecture précède l'ÉCRITURE DURABLE (alors la perdre refuse
+ *    l'opération entière — c'est juste : `starred-messages.ts` perd son
+ *    `writer.star`, `MessageHandler` son admission) ou si elle la SUIT (alors
+ *    la perdre fait perdre une diffusion et une entrée de file pour une
+ *    écriture déjà commise — c'est le défaut de #20991). Un balayage textuel
+ *    ne distingue pas les deux, et un inventaire qui les trancherait à la main
+ *    serait faux le premier jour où un `try` change de forme.
  *
  * Ces quatre limites sont la raison pour laquelle son vert n'est pas une preuve
  * d'absence. Elles sont écrites ici parce que la première version n'en

@@ -214,15 +214,16 @@ describe('ReactionHandler', () => {
 
     it('replies success (not failure) when the post-write aggregation read throws — reaction already persisted', async () => {
       // addReaction committed the reaction to the DB; createUpdateEvent (an
-      // aggregation READ) then throws. The ACK must reflect the PERSISTED state.
+      // aggregation READ, ReactionService.getEmojiAggregation) then throws on
+      // transient load. Ce témoin n'épingle QUE l'ACK : il doit refléter l'état
+      // PERSISTÉ, sinon le client défait un 👍 qui est bel et bien en base.
       //
-      // #20991 — ce témoin exerçait la bonne mutation et assertait la MAUVAISE
-      // conséquence : son commentaire cadrait la perte en « no peer hears about
-      // it until the next reaction:sync », vrai des pairs EN LIGNE et faux du
-      // pair HORS LIGNE, pour qui la file était le seul canal. Il DÉCLARAIT
-      // acceptable le défaut qu'il provoquait. Ce qu'il ne prouve PAS — la file
-      // survit, et la charge n'invente aucune agrégation — est porté par
-      // `ReactionHandler.lectureNonGardee-20991.test.ts`.
+      // #20991 — son commentaire déclarait de surcroît la perte acceptable au
+      // motif qu'« aucun pair n'en entend parler jusqu'à la prochaine
+      // reaction:sync ». C'est FAUX du pair HORS LIGNE, qui ne resynchronise
+      // rien : l'entrée de file était son seul canal. Un témoin peut exercer
+      // exactement la bonne mutation et asserter la mauvaise conséquence. La
+      // perte est mesurée par ReactionHandler-20991.test.ts, avec sa TAILLE.
       const { handler } = buildHandler({
         reactionService: {
           addReaction: jest.fn<any>().mockResolvedValue({ reaction: { id: 'reaction-1', emoji: '👍' } }),
