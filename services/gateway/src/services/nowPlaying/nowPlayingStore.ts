@@ -22,6 +22,7 @@ import {
   type NowPlayingCategory,
 } from '@meeshy/shared/types/now-playing-constants';
 import type { CacheStore } from '../CacheStore';
+import { withCacheLock } from '../phoneReachability/phoneReachabilityStore';
 import { openSecret, sealSecret } from '../../utils/secret-at-rest';
 
 export type NowPlayingState = {
@@ -33,7 +34,7 @@ export type NowPlayingState = {
   readonly servedTo?: readonly string[];
 };
 
-export type NowPlayingCache = Pick<CacheStore, 'get' | 'set' | 'del'>;
+export type NowPlayingCache = Pick<CacheStore, 'get' | 'set' | 'del' | 'setnx'>;
 
 const keyOf = (userId: string): string => `now-playing:${userId.toLowerCase()}`;
 const contextOf = (userId: string): string => `NowPlaying.state:${userId.toLowerCase()}`;
@@ -90,4 +91,9 @@ export async function readNowPlaying(cache: NowPlayingCache, userId: string, now
 
 export async function clearNowPlaying(cache: NowPlayingCache, userId: string): Promise<void> {
   await cache.del(keyOf(userId));
+}
+
+/** Sérialise les écritures de l'écoute d'UN émetteur à travers la flotte (verrou `SET NX` court). LÈVE quand il reste pris. */
+export function withNowPlayingLock<T>(cache: NowPlayingCache, userId: string, run: () => Promise<T>): Promise<T> {
+  return withCacheLock(cache, `now-playing-lock:${userId.toLowerCase()}`, run);
 }

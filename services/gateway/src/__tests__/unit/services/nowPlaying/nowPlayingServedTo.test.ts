@@ -12,6 +12,7 @@ import { describe, it, expect, afterEach } from '@jest/globals';
 import { relationPairKey } from '@meeshy/shared/types/relation';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { readNowPlaying } from '../../../../services/nowPlaying/nowPlayingStore';
 import {
   captureNowPlayingAccess,
   clearNowPlayingFor,
@@ -63,6 +64,11 @@ function monde() {
     del: (key: string) => {
       entries.delete(key);
       return Promise.resolve();
+    },
+    setnx: (key: string, value: string, ttl?: number) => {
+      if (entries.has(key)) return Promise.resolve(false);
+      entries.set(key, { value, ttl });
+      return Promise.resolve(true);
     },
   };
   const emissions: Emission[] = [];
@@ -213,5 +219,106 @@ describe('le registre ne voyage jamais', () => {
 
     expect(m.emissions.every((e) => !('servedTo' in e.data))).toBe(true);
     expect(snapshot.items.every((i) => !('servedTo' in i))).toBe(true);
+  });
+});
+
+/**
+ * Les courses de l'audit (#20834) : une opération concurrente part au milieu d'une autre (au
+ * premier `get` ou au premier `set` du cache) et reçoit un tour de boucle entier. Sous le verrou de
+ * l'émetteur, elles se sérialisent : rien ne ressuscite, rien n'écrase, et une baisse qui croise
+ * une publication finit effacée chez qui l'a reçue.
+ */
+function croisement(m: ReturnType<typeof monde>) {
+  const pending: Promise<unknown>[] = [];
+  const hooks: { onGet?: () => Promise<unknown>; onSet?: () => Promise<unknown> } = {};
+  // L'opération concurrente part, et l'hôte lui laisse un tour de boucle entier : sans verrou elle
+  // s'achève au milieu de l'hôte ; sous verrou, elle attend qu'il le rende.
+  const fire = async (hook: (() => Promise<unknown>) | undefined): Promise<void> => {
+    if (!hook) return;
+    pending.push(hook());
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  const cache: NowPlayingRelayDeps['cache'] = {
+    get: async (key) => {
+      const value = await m.cache.get(key);
+      const hook = hooks.onGet;
+      hooks.onGet = undefined;
+      await fire(hook);
+      return value;
+    },
+    set: async (key, value, ttl) => {
+      const hook = hooks.onSet;
+      hooks.onSet = undefined;
+      await fire(hook);
+      return m.cache.set(key, value, ttl);
+    },
+    del: m.cache.del,
+    setnx: m.cache.setnx,
+  };
+  return { deps: { ...m.deps, cache }, hooks, settle: () => Promise.all(pending) };
+}
+
+describe('les écritures d\'un émetteur se sérialisent sous son verrou', () => {
+  it('un rattrapage qui croise un arrêt ne ressuscite pas l\'écoute effacée', async () => {
+    const m = monde();
+    const x = croisement(m);
+    await publishNowPlaying(x.deps, EMETTEUR, ECOUTE);
+    await m.lier(EMETTEUR, AMI, 'BLOOD');
+    x.hooks.onGet = () => clearNowPlayingOf(x.deps, EMETTEUR);
+
+    await nowPlayingSnapshotFor(x.deps, AMI);
+    await x.settle();
+
+    expect(await readNowPlaying(m.cache, EMETTEUR, T0)).toBeNull();
+  });
+
+  it('un rattrapage qui croise une republication ne réécrit pas l\'ancienne écoute', async () => {
+    const m = monde();
+    const x = croisement(m);
+    await publishNowPlaying(x.deps, EMETTEUR, { category: 'music', title: 'Ancienne' });
+    await m.lier(EMETTEUR, AMI, 'BLOOD');
+    x.hooks.onGet = () => publishNowPlaying(x.deps, EMETTEUR, { category: 'video', title: 'Nouvelle' });
+
+    await nowPlayingSnapshotFor(x.deps, AMI);
+    await x.settle();
+
+    expect((await readNowPlaying(m.cache, EMETTEUR, T0))?.title).toBe('Nouvelle');
+  });
+
+  it('une baisse rejouée pendant une publication finit effacée chez le Proche rétrogradé', async () => {
+    const m = monde();
+    const x = croisement(m);
+    x.hooks.onSet = async () => {
+      await m.lier(EMETTEUR, PROCHE, 'FRIEND');
+      await refreshNowPlayingBetween(x.deps, { userA: EMETTEUR, userB: PROCHE });
+    };
+
+    await publishNowPlaying(x.deps, EMETTEUR, ECOUTE);
+    await x.settle();
+
+    expect(m.vers(PROCHE).at(-1)).toBe(SERVER_EVENTS.NOW_PLAYING_CLEARED);
+    expect(m.vers(PROCHE_SANS_ACCORD)).toEqual([]);
+  });
+
+  it('une écriture de registre refusée n\'empêche pas l\'effacement chez le lecteur baissé', async () => {
+    const m = monde();
+    await publishNowPlaying(m.deps, EMETTEUR, ECOUTE);
+    await m.lier(EMETTEUR, PROCHE, 'FRIEND');
+    const refuse: NowPlayingRelayDeps = { ...m.deps, cache: { ...m.cache, set: () => Promise.reject(new Error('redis down')) } };
+
+    await refreshNowPlayingBetween(refuse, { userA: EMETTEUR, userB: PROCHE });
+
+    expect(m.vers(PROCHE)).toEqual([SERVER_EVENTS.NOW_PLAYING_CHANGED, SERVER_EVENTS.NOW_PLAYING_CLEARED]);
+  });
+
+  it('sortie de compte : le registre s\'unit à la capture, un lecteur que le registre a manqué est effacé aussi', async () => {
+    const m = monde();
+    await publishNowPlaying(m.deps, EMETTEUR, ECOUTE);
+    m.desactiver(EMETTEUR);
+    m.emissions.length = 0;
+
+    await clearNowPlayingFor(m.deps, EMETTEUR, { readerIds: [AMI], hadListening: true });
+
+    expect(m.emissions.map((e) => e.room).sort()).toEqual([AMI, SANG, PROCHE].map((id) => ROOMS.user(id)).sort());
   });
 });
