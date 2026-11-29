@@ -63,7 +63,7 @@ normal.
 | **96w** | 2026-11-26 | `claude/practical-fermat-h4rohp` | [#20607](https://github.com/isopen-io/meeshy/pull/20607) → `dev` | ✅ mergé |
 | **97w** | 2026-11-27 | `claude/practical-fermat-3gkfko` | [#20648](https://github.com/isopen-io/meeshy/pull/20648) → `dev` | ✅ mergé |
 | **98w** | 2026-11-28 | `claude/practical-fermat-6d9m0i` | [#20793](https://github.com/isopen-io/meeshy/pull/20793) → `dev` | ✅ mergé |
-| **99w** | 2026-11-29 | `claude/practical-fermat-gud0kh` | #20935 → `dev` | ⏳ ouverte |
+| **99w** | 2026-11-29 | `claude/practical-fermat-gud0kh` | [#20938](https://github.com/isopen-io/meeshy/pull/20938) → `dev` | ⏳ ouverte |
 
 **99w** — cohérence (dim. 6) / maintenabilité site-unique (dim. 11) / a11y-i18n (dim. 5) / parité iOS :
 le repli d'une pièce vidéo (`VideoFallback`, `components/video-tile.tsx:48`) formatait sa taille
