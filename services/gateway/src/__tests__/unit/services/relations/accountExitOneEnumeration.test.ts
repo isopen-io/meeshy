@@ -154,4 +154,31 @@ describe('le volet lecteur de la batterie ne verrouille que les émetteurs qui s
     expect((await readBatteryRecord(m.cache as never, SERVANT))?.servedTo).toEqual([]);
     expect(m.vers(PARTANT)).toEqual([SERVER_EVENTS.BATTERY_CLEARED]);
   });
+
+  it('le verrou se lit AVANT le registre : un pas qui range le lecteur et relâche le verrou entre les deux lectures est vu', async () => {
+    const m = monde(3);
+    m.cache.entries.set(verrouDe(SERVANT), { value: 'un-pas-en-cours' });
+    await storeBatteryRecord(m.cache as never, SERVANT, servi([]));
+    const lire = m.battery.cache.get;
+    let pas: Promise<void> | null = null;
+    const finirLePas = () =>
+      (pas ??= storeBatteryRecord(m.cache as never, SERVANT, servi([PARTANT])).then(() => void m.cache.entries.delete(verrouDe(SERVANT))));
+    const minuterie = setTimeout(() => void finirLePas(), 60);
+    const cache = {
+      ...m.battery.cache,
+      get: async (key: string) => {
+        const valeur = await lire(key);
+        if (key === `battery:state:${SERVANT}`) await finirLePas();
+        return valeur;
+      },
+    };
+
+    m.partir();
+    await reconcileBatteryOfAccount({ ...m.battery, cache }, PARTANT);
+    clearTimeout(minuterie);
+
+    expect((await readBatteryRecord(m.cache as never, SERVANT))?.servedTo).toEqual([]);
+    expect(m.vers(PARTANT)).toEqual([SERVER_EVENTS.BATTERY_CLEARED]);
+  });
 });
+

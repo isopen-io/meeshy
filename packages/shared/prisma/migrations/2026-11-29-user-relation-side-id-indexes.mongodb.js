@@ -8,7 +8,7 @@
  * mémoire toutes les lignes du sujet. Avec (userLowId, _id) et (userHighId, _id), chaque branche du `$or` se lit par
  * IXSCAN déjà rangé par `_id`, et la page se fusionne (SORT_MERGE) sans tri en mémoire. Deux index NON uniques.
  *
- * Aucune donnée n'est lue ni modifiée, aucun index existant n'est touché (l'index (userHighId) reste : il sert les
+ * Aucune donnée n'est lue ni modifiée, aucune collection n'est créée (absente, elle est signalée), aucun index existant n'est touché (l'index (userHighId) reste : il sert les
  * lectures qui ne trient pas). Un index se reconnaît à sa CLÉ : présent sous un autre nom, il est laissé tel quel. Un
  * index de même clé mais PARTIEL, ÉPARS ou à COLLATION propre ne sert pas ces lectures : il est signalé (sortie 2),
  * jamais remplacé — à arbitrer à la main. Idempotente.
@@ -39,11 +39,15 @@ const sameKey = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const servesTheReads = (index) => index.partialFilterExpression === undefined && index.sparse !== true && index.collation === undefined;
 
-const report = { created: [], present: [], blocked: [] };
+const report = { created: [], present: [], blocked: [], absent: [] };
 const collections = db.getCollectionNames();
 
 for (const spec of specs) {
-  const existing = collections.includes(spec.collection) ? db.getCollection(spec.collection).getIndexes() : [];
+  if (!collections.includes(spec.collection)) {
+    report.absent.push(`${spec.collection}.${spec.name} — collection absente, rien n’est créé (mauvaise base ?)`);
+    continue;
+  }
+  const existing = db.getCollection(spec.collection).getIndexes();
   const match = existing.find((index) => sameKey(index.key, spec.key));
 
   if (match && !servesTheReads(match)) {
@@ -67,4 +71,6 @@ print(`Déjà présents (${report.present.length}) :`);
 report.present.forEach((line) => print(`  = ${line}`));
 print(`Bloqués (${report.blocked.length}) :`);
 report.blocked.forEach((line) => print(`  ! ${line}`));
+print(`Collection absente (${report.absent.length}) :`);
+report.absent.forEach((line) => print(`  ? ${line}`));
 if (report.blocked.length > 0) quit(2);

@@ -101,6 +101,16 @@ describe('2026-11-29-user-relation-side-id-indexes.mongodb.js', () => {
     expect(printed).toContain('quit 2');
   });
 
+  it('une collection absente n’est pas créée : la migration le dit et n’écrit rien', () => {
+    const database = fakeDatabase({});
+
+    const printed = run(database);
+
+    expect(database.journal).toEqual([]);
+    expect(database.indexes.has('UserRelation')).toBe(false);
+    expect(printed).toContain('Collection absente (2) :');
+  });
+
   it('se rejoue sans rien changer, et DRY_RUN=1 n’écrit rien', () => {
     const database = fakeDatabase(PRESENT);
     run(database);

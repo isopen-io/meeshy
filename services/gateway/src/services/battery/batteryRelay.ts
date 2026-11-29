@@ -696,7 +696,9 @@ async function settleOwnRegistry(
  * #20973 — seul un émetteur qui a pu le servir passe sous son verrou : celui dont le registre le porte, ou dont le
  * verrou est pris à la lecture (un pas jugé avant la sortie peut encore l'y ranger). Le verrou se lit AVANT le
  * registre : un pas qui le relâche entre les deux a déjà écrit, et la lecture du registre le voit. Un émetteur libre
- * qui ne le porte pas n'a rien à effacer, et tout pas qu'il prendra ensuite jugera la sortie.
+ * qui ne le porte pas n'a rien à effacer, et un pas qu'il prendra ensuite juge l'accès sous le verrou — sauf le
+ * rattrapage de {@link keepServedUnderWatch}, qui lit la loi AVANT son verrou : un compte parti qu'il remettrait au
+ * registre en sort au balayage suivant, comme avant ce lot (#21019).
  */
 async function reconcileBatteryAsReader(deps: BatteryRelayDeps, userId: string, shared: FormerEmitters | undefined): Promise<void> {
   const emitters = await formerEmittersFor(deps.prisma, userId, shared);

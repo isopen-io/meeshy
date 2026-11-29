@@ -28,7 +28,7 @@ import {
   type NowPlayingRelayDeps,
 } from '../nowPlaying/nowPlayingRelay';
 import { reconcileBatteryOfAccount, type BatteryRelayDeps } from '../battery/batteryRelay';
-import { sharedFormerEmitters } from '../battery/batteryAccess';
+import { sharedFormerEmitters, type FormerEmitters } from '../battery/batteryAccess';
 import { reconcilePhoneReachabilityOfAccount, type PhoneReachabilityRelayDeps } from '../phoneReachability/phoneReachabilityRelay';
 import { reconcileInactivityOfAccount, type InactivityRelayDeps } from '../inactivityCheck/inactivityRelay';
 import { reconcilePhoneCallOfAccount, type PhoneCallRelayDeps } from '../phoneCall/phoneCallRelay';
@@ -86,13 +86,13 @@ export type TeamShareRevocationDb = SharesBeyondLinkDb & Pick<PrismaClient, 'use
 
 export async function revokeTeamSharesOf(
   prisma: TeamShareRevocationDb,
-  params: { readonly userId: string; readonly now: Date; readonly nowPlaying?: NowPlayingRelayDeps; readonly battery?: BatteryRelayDeps; readonly phoneReachability?: PhoneReachabilityRelayDeps; readonly inactivity?: InactivityRelayDeps; readonly phoneCall?: PhoneCallRelayDeps; readonly fall?: FallRelayDeps },
+  params: { readonly userId: string; readonly now: Date; readonly nowPlaying?: NowPlayingRelayDeps; readonly battery?: BatteryRelayDeps; readonly phoneReachability?: PhoneReachabilityRelayDeps; readonly inactivity?: InactivityRelayDeps; readonly phoneCall?: PhoneCallRelayDeps; readonly fall?: FallRelayDeps; readonly formerEmitters?: FormerEmitters },
 ): Promise<void> {
   const account = await prisma.user.findUnique({ where: { id: params.userId }, select: { role: true, ...ACCOUNT_STATE_SELECT } });
   if (isUsableTeamAccount(account)) return;
   const cuts = await withdrawSharesTheLinkDoesNotOpen(prisma, { userId: params.userId, at: params.now });
   // #20973 — une seule énumération des émetteurs possibles, partagée par les cinq réconciliations.
-  const shared = { formerEmitters: sharedFormerEmitters(prisma, params.userId) };
+  const shared = { formerEmitters: params.formerEmitters ?? sharedFormerEmitters(prisma, params.userId) };
   const reconciled = await Promise.allSettled([
     params.battery ? reconcileBatteryOfAccount(params.battery, params.userId, shared) : Promise.resolve(),
     params.phoneReachability ? reconcilePhoneReachabilityOfAccount(params.phoneReachability, params.userId, shared) : Promise.resolve(),
