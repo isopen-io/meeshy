@@ -59,6 +59,7 @@ function database() {
     member: false,
     writesFail: false,
     onClose: null as null | (() => void),
+    onRead: null as null | (() => void),
   };
   const updateMany = jest.fn(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
     if (state.writesFail) throw new Error('mongo down');
@@ -75,7 +76,15 @@ function database() {
   const prisma = {
     participant: {
       updateMany,
-      findFirst: jest.fn(async ({ where }: { where: Record<string, unknown> }) => (matches(state.row, where) ? { ...state.row } : null)),
+      findFirst: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
+        const found = matches(state.row, where) ? { ...state.row } : null;
+        if (state.onRead) {
+          const hook = state.onRead;
+          state.onRead = null;
+          hook();
+        }
+        return found;
+      }),
     },
     communityMember: { findFirst: jest.fn(async () => (state.member ? { id: 'm1' } : null)) },
     conversation: { findFirst: jest.fn(async () => ({ communityId: COMMUNITY })) },
@@ -175,9 +184,59 @@ describe('#21034 — le rejeu d’une fermeture de salon prévient le client et 
       db.state.row = { ...db.state.row, leftAt: LATER };
     };
 
-    await replayMissedSalonWithdrawals({ prisma: db.prisma }, { now: LATER });
+    const socket = socketDouble();
+
+    await replayMissedSalonWithdrawals({ prisma: db.prisma, socketIOHandler: socket.socketIOHandler }, { now: LATER });
 
     expect(db.state.row).toMatchObject({ isActive: false, leftAt: LATER });
+    expect(socket.emitted).toEqual([]);
+    expect(endConversationMembership).not.toHaveBeenCalled();
+  });
+
+  it('rallumée par une porte légitime après la fermeture : ni annonce de départ, ni fin d’appartenance (audit, 1)', async () => {
+    const db = database();
+    await missedWithdrawal(db);
+    db.state.onClose = () => {
+      db.state.member = true;
+      db.state.row = { ...db.state.row, isActive: true, leftAt: null };
+    };
+    const socket = socketDouble();
+
+    const replayed = await replayMissedSalonWithdrawals({ prisma: db.prisma, socketIOHandler: socket.socketIOHandler }, { now: LATER });
+
+    expect(db.state.row).toMatchObject({ isActive: true, leftAt: null });
+    expect(replayed).toEqual({ closed: 0, kept: 0, dropped: 1 });
+    expect(socket.emitted).toEqual([]);
+    expect(endConversationMembership).not.toHaveBeenCalled();
+  });
+
+  it('une écriture entre la lecture d’avant et la fermeture n’est pas annulée par une réouverture (audit, 2)', async () => {
+    const SEEN = new Date('2026-11-28T00:00:00Z');
+    const MOVED = new Date('2026-11-29T00:30:00Z');
+    const db = database();
+    db.state.row = { ...db.state.row, historyVisibleFrom: SEEN };
+    await missedWithdrawal(db, { withdrawTo: { leftAt: TRASHED, historyVisibleFrom: TRASHED } });
+    db.state.onRead = () => {
+      db.state.member = true;
+      db.state.row = { ...db.state.row, historyVisibleFrom: MOVED };
+    };
+
+    await replayMissedSalonWithdrawals({ prisma: db.prisma }, { now: LATER });
+
+    expect(db.state.row.isActive).toBe(true);
+    expect(db.state.row.historyVisibleFrom).toEqual(MOVED);
+  });
+
+  it('une colonne requise lue nulle sur une ligne héritée n’est jamais réécrite à null (audit, 3)', async () => {
+    const db = database();
+    db.state.row = { ...db.state.row, language: null };
+    await missedWithdrawal(db, { withdrawTo: { leftAt: TRASHED, language: 'en' } });
+    db.state.onClose = () => { db.state.member = true; };
+
+    await replayMissedSalonWithdrawals({ prisma: db.prisma }, { now: LATER });
+
+    expect(db.state.row.isActive).toBe(true);
+    expect(db.state.row.language).toBe('en');
   });
 });
 

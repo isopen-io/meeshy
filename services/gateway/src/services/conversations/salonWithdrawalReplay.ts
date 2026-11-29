@@ -59,11 +59,30 @@ async function stillRefused(prisma: ReplayPrisma, missed: PendingSalonWithdrawal
 }
 
 type Closure = {
-  /** Ce que la fermeture a écrit sur la ligne (`leftAt` compris). */
-  readonly wrote: Readonly<Record<string, unknown>>;
+  /** Ce que la fermeture a écrit sur la ligne ; `leftAt` y est toujours une date. */
+  readonly wrote: Readonly<Record<string, unknown>> & { readonly leftAt: Date };
   /** Les mêmes colonnes, lues sur la ligne active juste avant la fermeture. */
   readonly before: Readonly<Record<string, unknown>>;
 };
+
+/** Les colonnes requises du modèle : une valeur lue nulle ne s'y réécrit jamais. */
+const REQUIRED_COLUMNS: ReadonlySet<string> = new Set(['type', 'displayName', 'role', 'language', 'permissions']);
+
+const isComparable = (value: unknown): boolean =>
+  typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || value instanceof Date;
+
+/**
+ * La lecture d'avant ne vaut que si personne n'a écrit entre elle et la
+ * fermeture : la fermeture exige donc, dans son `where`, chaque valeur scalaire
+ * lue (une composite comme `permissions` ne se compare pas). Une écriture
+ * concurrente — une promotion, un changement de langue — fait rater la
+ * fermeture du passage plutôt que d'être annulée par une réouverture.
+ */
+const unchangedSince = (before: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(before).filter(([, value]) => isComparable(value)));
+
+const restorable = (before: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(before).filter(([column, value]) => value !== null || !REQUIRED_COLUMNS.has(column)));
 
 async function columnsBefore(
   prisma: ReplayPrisma,
@@ -87,25 +106,48 @@ async function columnsBefore(
  * d'avant de T0 écraserait celui d'un passage légitime survenu entre-temps.
  *
  * Rend ce qu'elle a écrit et ce qu'elle a remplacé (#21034), pour pouvoir
- * rouvrir la ligne si la garde, relue APRÈS, ne s'applique plus.
+ * rouvrir la ligne si la garde, relue APRÈS, ne s'applique plus. La date
+ * écrite est toujours une date : c'est elle qui reconnaît la ligne ensuite.
  */
 async function closeMissed(prisma: ReplayPrisma, missed: PendingSalonWithdrawal, now: Date): Promise<Closure | null> {
-  const thisPassageData = { ...(missed.withdrawTo ?? { leftAt: missed.now }) };
-  const anotherPassageData = { leftAt: now };
+  const departure = missed.withdrawTo ?? {};
+  const thisPassageData = { ...departure, leftAt: departure.leftAt instanceof Date ? departure.leftAt : missed.now };
   const columns = [...new Set([...Object.keys(thisPassageData), 'leftAt'])];
   const before = await columnsBefore(prisma, missed.participantId, columns);
   if (!before) return null;
   const thisPassage = await prisma.participant.updateMany({
-    where: { id: missed.participantId, isActive: true, ...arrivalFingerprint(missed.wrote) },
+    where: { ...unchangedSince(before), id: missed.participantId, isActive: true, ...arrivalFingerprint(missed.wrote) },
     data: { ...thisPassageData, isActive: false },
   });
   if (thisPassage.count > 0) return { wrote: thisPassageData, before };
+  const leftBefore = unchangedSince({ leftAt: before.leftAt });
   const anotherPassage = await prisma.participant.updateMany({
-    where: { id: missed.participantId, isActive: true },
-    data: { ...anotherPassageData, isActive: false },
+    where: { ...leftBefore, id: missed.participantId, isActive: true },
+    data: { leftAt: now, isActive: false },
   });
   if (anotherPassage.count === 0) return null;
-  return { wrote: anotherPassageData, before: { leftAt: before.leftAt } };
+  return { wrote: { leftAt: now }, before: { leftAt: before.leftAt } };
+}
+
+/** Ce qu'il advient de la ligne refermée une fois la garde relue. */
+type AfterClosure = 'reopened' | 'still-closed' | 'rewritten';
+
+/**
+ * La ligne porte-t-elle encore ce que la fermeture a écrit ? Une lecture qui
+ * lève répond oui : la base dit « fermée », et c'est la fin de l'appartenance
+ * vivante qui protège le salon (fail-closed).
+ */
+async function stillOurClosure(prisma: ReplayPrisma, missed: PendingSalonWithdrawal, closure: Closure): Promise<boolean> {
+  try {
+    const row = await prisma.participant.findFirst({
+      where: { id: missed.participantId, isActive: false, leftAt: closure.wrote.leftAt },
+      select: { id: true },
+    });
+    return row !== null;
+  } catch (error) {
+    logger.warn('replayed salon withdrawal unreadable after closing, membership ended anyway', { conversationId: missed.conversationId, error });
+    return true;
+  }
 }
 
 /**
@@ -114,26 +156,27 @@ async function closeMissed(prisma: ReplayPrisma, missed: PendingSalonWithdrawal,
  * MEMBRE vient d'être refermée. La garde se relit donc après, et la ligne se
  * rouvre dans l'état lu juste avant — seulement si elle porte encore ce que
  * la fermeture a écrit (une autre écriture entre-temps a le dernier mot), et
- * jamais sur une ligne bannie dans la fenêtre.
- * `true` quand la ligne est rouverte.
+ * jamais sur une ligne bannie dans la fenêtre. Une ligne que quelqu'un d'autre
+ * a réécrite (rallumée par une porte, refermée par une sortie) n'est ni
+ * rouverte, ni annoncée partie : `rewritten`.
  */
-async function reopenIfAdmittedMeanwhile(
+async function settleAfterClosure(
   prisma: ReplayPrisma,
   missed: PendingSalonWithdrawal,
   closure: Closure,
-): Promise<boolean> {
-  if (!('leftAt' in closure.wrote)) return false;
-  if ((await stillRefused(prisma, missed)) !== false) return false;
-  try {
-    const reopened = await prisma.participant.updateMany({
-      where: { id: missed.participantId, isActive: false, leftAt: closure.wrote.leftAt as Date, ...unsetOrNull('bannedAt') },
-      data: { ...closure.before, isActive: true },
-    });
-    return reopened.count > 0;
-  } catch (error) {
-    logger.error('salon entry closed while admitted meanwhile, reopening failed', { conversationId: missed.conversationId, error });
-    return false;
+): Promise<AfterClosure> {
+  if ((await stillRefused(prisma, missed)) === false) {
+    try {
+      const reopened = await prisma.participant.updateMany({
+        where: { id: missed.participantId, isActive: false, leftAt: closure.wrote.leftAt, ...unsetOrNull('bannedAt') },
+        data: { ...restorable(closure.before), isActive: true },
+      });
+      if (reopened.count > 0) return 'reopened';
+    } catch (error) {
+      logger.error('salon entry closed while admitted meanwhile, reopening failed', { conversationId: missed.conversationId, error });
+    }
   }
+  return (await stillOurClosure(prisma, missed, closure)) ? 'still-closed' : 'rewritten';
 }
 
 /**
@@ -141,19 +184,20 @@ async function reopenIfAdmittedMeanwhile(
  * apparaître le salon dans la liste de la personne : elle — et elle seule —
  * apprend qu'elle n'y est plus, par l'événement que ses clients lisent déjà
  * comme « elle part » (web `realtime-membership.ts`, iOS `participantSelfLeft`).
- * Aucun avis « X a quitté » : personne d'autre n'a vu d'arrivée.
+ * Aucun avis « X a quitté » : personne d'autre n'a vu d'arrivée. L'annonce
+ * part APRÈS la sortie des rooms : un `message:new` reçu entre les deux ne
+ * ferait pas réapparaître le salon.
  */
 function announceToLeaver(deps: SalonWithdrawalReplayDeps, missed: PendingSalonWithdrawal, closure: Closure): void {
   try {
     const io = deps.socketIOHandler?.getManager()?.getIO();
     if (!io) return;
-    const leftAt = closure.wrote.leftAt instanceof Date ? closure.wrote.leftAt : missed.now;
     emitServerEvent(io.to(ROOMS.user(missed.userId)), SERVER_EVENTS.CONVERSATION_PARTICIPANT_LEFT, {
       conversationId: missed.conversationId,
       participantId: missed.participantId,
       userId: missed.userId,
       displayName: '',
-      leftAt: leftAt.toISOString(),
+      leftAt: closure.wrote.leftAt.toISOString(),
     });
   } catch (error) {
     logger.warn('replayed salon withdrawal not announced to the leaver', { conversationId: missed.conversationId, error });
@@ -180,14 +224,16 @@ async function replayOne(
     return 'kept';
   }
   invalidateParticipantLookup(missed.participantId, missed.conversationId);
-  await backlog.settle(missed);
-  if (!closure) return 'dropped';
-  if (await reopenIfAdmittedMeanwhile(deps.prisma, missed, closure)) {
-    invalidateParticipantLookup(missed.participantId, missed.conversationId);
+  if (!closure) {
+    await backlog.settle(missed);
     return 'dropped';
   }
-  announceToLeaver(deps, missed, closure);
+  const after = await settleAfterClosure(deps.prisma, missed, closure);
+  invalidateParticipantLookup(missed.participantId, missed.conversationId);
+  await backlog.settle(missed);
+  if (after !== 'still-closed') return 'dropped';
   await endMembership(deps, missed);
+  announceToLeaver(deps, missed, closure);
   return 'closed';
 }
 
