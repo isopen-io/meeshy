@@ -3191,8 +3191,31 @@ socket jusqu'au client.
 1. **#20882** (iOS), **#20844**, **#20861**, **#20788**.
 2. #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
 
-## Cycle 93 — 2026-11-29 (en cours)
+## Cycle 93 — 2026-11-29
 
 - **Base** : `origin/dev` @ `7d230caa7`. La PR #20904 du cycle 92 (#20884) était fusionnée (`6411f6dc0`), et #20884 était fermée.
 - **Branche** : `claude/determined-volta-gcr9zp`.
 - **Objectif** : **#20882** (témoin de comportement du relevé du codec iOS) et **#20844** (témoin du chrono du film de montage Android, `rememberUpdatedState`).
+- **Livré** (tests surtout, un correctif Android sans effet visible) :
+  - **iOS (#20882)** : `CallManagerCodecRecordingTests` passe par le délégué réel `webRTCService(_:didCollectStats:…)`.
+    - En `.connected`, un relevé `opus` puis un relevé sans codec : le bilan dit `opus`.
+    - En `.reconnecting`, le bilan dit `unknown`.
+    - Le test restaure l'état du singleton et vide la file principale pour que la reprise des vocaux (`resumeAfterSystemCall`) tourne avant le test suivant.
+    - Aucun code de production touché. Le fichier est inscrit à la main au `project.pbxproj`.
+  - **Android (#20844)** : `rememberRecordingElapsed` porte la boucle du chrono et relit la dernière source par `rememberUpdatedState`. `CallCaptureRecordingChronoTest` (Robolectric) a 4 témoins :
+    1. la valeur affichée ;
+    2. le changement de source sans redémarrage ;
+    3. le câblage au vrai `CallCaptureController` ;
+    4. une garde de source qui refuse `currentTimeMillis`.
+- **Tests** : rien n'a pu être compilé ici (ni Xcode, ni AGP hors ligne). La preuve n'est que par `ios.yml` et `android.yml` en `workflow_dispatch`. Les gardes iOS sont vertes : house rules (42), cohésion, inscription (2 080), pbxproj, couleurs.
+- **QA** (`auditeur-adversarial`) : **favorable avec réserves**, 10 mutations raisonnées.
+  - iOS-1 à 3 et Android A-1 à A-4 sont tuées. A-5 n'est tuée que par la garde de texte. A-6 et A-7 survivent.
+  - La QA a corrigé un témoin Android probablement rouge sur le code juste (`waitForIdle` avant l'avance de l'horloge).
+  - La réserve 1 (effets de bord du singleton iOS) est soldée dans le lot. Les réserves 2 et 3 sont ouvertes en **#20928**.
+- **Limites** : rien n'a été vérifié sur appareil. Le test iOS pilote `CallManager.shared` dans un état actif (effets du `didSet`), ce qui est sans précédent dans la suite. S'il se montre instable, il faudra une couture qui évite le `didSet`.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20882 et #20844 n'est pas fusionnée : lire ses runs `ios.yml` et `android.yml` en `workflow_dispatch`. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer les deux issues.
+1. **#20905** (petit, Android), **#20928**, **#20861**, **#20788**.
+2. #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
