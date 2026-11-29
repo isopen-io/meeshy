@@ -36,6 +36,13 @@ type Reactivation = { readonly file: string; readonly marker: string };
 
 const GUARDED: ReadonlyArray<Reactivation & { readonly guard: string }> = [
   {
+    // #21034 — le rejeu d'une fermeture de salon rouvre la ligne qu'il vient
+    // de refermer quand la garde, relue après, ne s'applique plus.
+    file: 'services/conversations/salonWithdrawalReplay.ts',
+    marker: 'isActive: true',
+    guard: "porte unsetOrNull(bannedAt) et la date que la fermeture vient d'écrire dans le where : ne rallume ni une ligne bannie dans la fenêtre, ni une ligne réécrite depuis",
+  },
+  {
     // Vivait dans `routes/user-deletions.ts` jusqu'à #16964, qui a extrait le
     // noyau du geste — ce fichier était au seuil de 1000 lignes.
     file: 'routes/conversations/restore-for-me.ts',

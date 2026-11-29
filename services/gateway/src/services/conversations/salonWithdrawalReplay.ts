@@ -158,7 +158,10 @@ async function stillOurClosure(prisma: ReplayPrisma, missed: PendingSalonWithdra
  * la fermeture a écrit (une autre écriture entre-temps a le dernier mot), et
  * jamais sur une ligne bannie dans la fenêtre. Une ligne que quelqu'un d'autre
  * a réécrite (rallumée par une porte, refermée par une sortie) n'est ni
- * rouverte, ni annoncée partie : `rewritten`.
+ * rouverte, ni annoncée partie : `rewritten`. Une participation rouverte
+ * n'est jamais dans la corbeille (`deletedForMe: null`, comme toute rentrée).
+ * Les sockets n'ont pas quitté la room : la fin d'appartenance ne vient
+ * qu'après la décision, donc rien n'est à rebrancher.
  */
 async function settleAfterClosure(
   prisma: ReplayPrisma,
@@ -169,7 +172,7 @@ async function settleAfterClosure(
     try {
       const reopened = await prisma.participant.updateMany({
         where: { id: missed.participantId, isActive: false, leftAt: closure.wrote.leftAt, ...unsetOrNull('bannedAt') },
-        data: { ...restorable(closure.before), isActive: true },
+        data: { ...restorable(closure.before), deletedForMe: null, isActive: true },
       });
       if (reopened.count > 0) return 'reopened';
     } catch (error) {

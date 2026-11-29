@@ -215,7 +215,9 @@ describe('chaque inventaire gelé PORTE quelque chose', () => {
       'routes/conversations/participant-ban-core.ts',
       'services/conversations/rejoinParticipantWrite.ts',
       'services/conversations/salonEntryConfirmation.ts',
+      'services/conversations/salonWithdrawalReplay.ts',
     ]);
+    expect(ECRITURES_OPAQUES['services/conversations/salonWithdrawalReplay.ts']).toContain('INSTANTANÉ');
     expect(ECRITURES_OPAQUES['services/conversations/salonEntryConfirmation.ts']).toContain('INSTANTANÉ');
     expect(ECRITURES_OPAQUES['routes/conversations/participant-ban-core.ts']).toContain('conversationBanState');
     expect(ECRITURES_OPAQUES['services/conversations/rejoinParticipantWrite.ts']).toContain('PARAMÈTRE');
