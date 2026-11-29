@@ -18,7 +18,13 @@
  * `refreshNowPlayingBetween` rejoue la projection d'une paire quand son lien ou ses
  * consentements changent : une montée fait remonter le détail conservé (rien n'est dit
  * si rien ne s'ouvre) ; une baisse, un blocage ou un retrait effacent chez l'autre — à
- * condition qu'il VOYAIT quelque chose, capturé avant (`captureNowPlayingAccess`).
+ * condition qu'il VOYAIT quelque chose.
+ *
+ * « Il voyait » se lit dans le REGISTRE de l'état (`servedTo`, #20834) : chaque projection
+ * partie y inscrit son lecteur, rangé AVANT l'émission, et chaque effacement l'en retire. Une
+ * écoute publiée entre une capture (`captureNowPlayingAccess`) et l'écriture qui la coupe
+ * s'efface donc quand même chez qui l'a reçue ; la capture reste un complément, pour un état
+ * rangé avant le registre.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import {
@@ -46,6 +52,7 @@ import {
   clearNowPlaying,
   readNowPlaying,
   storeNowPlaying,
+  storeNowPlayingServedTo,
   type NowPlayingCache,
   type NowPlayingState,
 } from './nowPlayingStore';
@@ -151,6 +158,14 @@ async function candidatesOf(prisma: NowPlayingDb, subjectId: string, subjectIs: 
   return [...new Set([...linked.map((link) => link.id), ...consented])].filter((id) => id !== subjectId);
 }
 
+const openedReaders = (audience: ReadonlyMap<string, NowPlayingReaderAccess>): readonly string[] =>
+  [...audience].filter(([, access]) => access !== 'none').map(([readerId]) => readerId);
+
+/** Les lecteurs à qui `state` a été servi : son registre, ou — état rangé avant lui — l'audience recalculée. */
+async function servedReadersOf(deps: NowPlayingRelayDeps, emitterId: string, state: NowPlayingState): Promise<readonly string[]> {
+  return state.servedTo ?? openedReaders(await audienceOf(deps, emitterId));
+}
+
 async function audienceOf(deps: NowPlayingRelayDeps, emitterId: string): Promise<ReadonlyMap<string, NowPlayingReaderAccess>> {
   const candidates = await candidatesOf(deps.prisma, emitterId, 'target');
   if (candidates.length === 0) return new Map();
@@ -187,10 +202,14 @@ export async function publishNowPlaying(deps: NowPlayingRelayDeps, emitterId: st
   }
 
   const now = deps.now();
+  const previous = await readNowPlaying(deps.cache, emitterId, now).catch(() => null);
+  const audience = await audienceOf(deps, emitterId);
+  const servedTo = openedReaders(audience);
   const state: NowPlayingState = {
     ...parsed.data,
     updatedAt: new Date(now).toISOString(),
     expiresAt: new Date(now + NOW_PLAYING_TTL_SECONDS * 1000).toISOString(),
+    servedTo,
   };
   try {
     await storeNowPlaying(deps.cache, emitterId, state);
@@ -202,11 +221,12 @@ export async function publishNowPlaying(deps: NowPlayingRelayDeps, emitterId: st
     return failed(NOW_PLAYING_ERROR_CODES.UNAVAILABLE, 'Écoute momentanément indisponible');
   }
 
-  const audience = await audienceOf(deps, emitterId);
   audience.forEach((access, readerId) => {
     const served = projectNowPlaying(emitterId, state, access);
     if (served) serve(deps.io, readerId, served);
   });
+  // Qui voyait l'écoute précédente et ne voit plus rien (une baisse que personne n'a rejouée).
+  (previous?.servedTo ?? []).filter((readerId) => !servedTo.includes(readerId)).forEach((readerId) => unserve(deps.io, readerId, emitterId));
   return { success: true, data: { expiresAt: state.expiresAt } };
 }
 
@@ -218,10 +238,7 @@ export async function clearNowPlayingOf(deps: NowPlayingRelayDeps, emitterId: st
     return failed(NOW_PLAYING_ERROR_CODES.UNAVAILABLE, 'Écoute momentanément indisponible');
   }
   if (!had) return { success: true };
-  const audience = await audienceOf(deps, emitterId);
-  audience.forEach((access, readerId) => {
-    if (access !== 'none') unserve(deps.io, readerId, emitterId);
-  });
+  (await servedReadersOf(deps, emitterId, had)).forEach((readerId) => unserve(deps.io, readerId, emitterId));
   return { success: true };
 }
 
@@ -241,21 +258,27 @@ export async function hasNowPlaying(deps: NowPlayingRelayDeps, emitterId: string
 }
 
 /**
- * Efface l'écoute de `emitterId` et l'annonce aux `readerIds` capturés avant (#20805), si une
- * écoute existait à la capture (`hadListening`) ou existe encore — publiée entre la capture et
- * l'écriture, elle leur a été servie. Sans écoute ni avant ni maintenant, rien ne part.
- * L'effacement part même si le cache refuse la suppression : la loi ne sert plus ce compte.
+ * Efface l'écoute de `emitterId` et l'annonce à ceux à qui elle a été servie : le registre de
+ * l'état (#20834), qui inscrit aussi une écoute publiée entre la capture et l'écriture. Sans
+ * registre lisible (état rangé avant lui, lecture ratée, écoute échue), les `readerIds` capturés
+ * avant (#20805) le remplacent, si une écoute existait à la capture ou peut exister encore. Sans
+ * écoute ni avant ni maintenant, rien ne part. L'effacement part même si le cache refuse la
+ * suppression : la loi ne sert plus ce compte.
  */
 export async function clearNowPlayingFor(
   deps: NowPlayingRelayDeps,
   emitterId: string,
   captured: { readonly readerIds: readonly string[]; readonly hadListening: boolean },
 ): Promise<void> {
-  const listening = captured.hadListening || (await hasNowPlaying(deps, emitterId).catch(() => true));
+  const read = await readNowPlaying(deps.cache, emitterId, deps.now()).then(
+    (state) => ({ state, failed: false }),
+    () => ({ state: null, failed: true }),
+  );
+  const fallback = captured.hadListening || read.failed || read.state !== null ? captured.readerIds : [];
   try {
     await clearNowPlaying(deps.cache, emitterId);
   } finally {
-    if (listening) captured.readerIds.forEach((readerId) => unserve(deps.io, readerId, emitterId));
+    (read.state?.servedTo ?? fallback).forEach((readerId) => unserve(deps.io, readerId, emitterId));
   }
 }
 
@@ -285,12 +308,19 @@ export async function captureNowPlayingAccess(
   return seen;
 }
 
+/** Le registre de `state` avec (ou sans) `readerId` ; `null` quand il ne change pas ou n'existe pas (état rangé avant lui). */
+function registryWith(state: NowPlayingState, readerId: string, served: boolean): readonly string[] | null {
+  if (!state.servedTo || state.servedTo.includes(readerId) === served) return null;
+  return served ? [...state.servedTo, readerId] : state.servedTo.filter((id) => id !== readerId);
+}
+
 /**
  * Rejoue la projection d'une paire dans les DEUX sens après un changement de lien, de
  * consentement ou de blocage. `changed` part vers un lecteur dont l'accès est ouvert et
- * a changé ; `cleared` SEULEMENT vers un lecteur qui voyait quelque chose AVANT (`before`)
- * et ne voit plus rien : à quiconque n'avait pas d'accès, rien ne part — un effacement
- * trahirait une écoute. Sans `before` (une montée), rien n'est jamais effacé.
+ * a changé ; `cleared` SEULEMENT vers un lecteur qui voyait quelque chose AVANT — inscrit
+ * au registre (#20834) ou capturé dans `before` — et ne voit plus rien : à quiconque n'avait
+ * rien reçu, rien ne part — un effacement trahirait une écoute. Le registre est réécrit
+ * AVANT l'émission, sans allonger la durée de vie de l'état.
  */
 export async function refreshNowPlayingBetween(
   deps: NowPlayingRelayDeps,
@@ -303,9 +333,12 @@ export async function refreshNowPlayingBetween(
     const access = await accessAmong(deps.prisma, { subjectId: emitterId, otherIds: [readerId], subjectIs: 'target', now: new Date(now) });
     const after = access.get(readerId) ?? 'none';
     const before = params.before?.get(directionKey(emitterId, readerId)) ?? 'none';
+    const sawBefore = before !== 'none' || (state.servedTo?.includes(readerId) ?? false);
     const served = projectNowPlaying(emitterId, state, after);
+    const registry = registryWith(state, readerId, served !== null);
+    if (registry) await storeNowPlayingServedTo(deps.cache, emitterId, { ...state, servedTo: registry }, now);
     if (served && after !== before) serve(deps.io, readerId, served);
-    else if (!served && before !== 'none') unserve(deps.io, readerId, emitterId);
+    else if (!served && sawBefore) unserve(deps.io, readerId, emitterId);
   }
 }
 
@@ -323,8 +356,15 @@ export async function nowPlayingSnapshotFor(deps: NowPlayingRelayDeps, readerId:
     subjectIs: 'viewer',
     now: new Date(now),
   });
-  const items = states
-    .map(([emitterId, state]) => projectNowPlaying(emitterId, state, access.get(emitterId) ?? 'none'))
-    .filter((item): item is NowPlayingChangedEventData => item !== null);
-  return { items };
+  const served = states
+    .map(([emitterId, state]) => [state, projectNowPlaying(emitterId, state, access.get(emitterId) ?? 'none')] as const)
+    .filter((entry): entry is readonly [NowPlayingState, NowPlayingChangedEventData] => entry[1] !== null);
+  // Le rattrapage SERT : son lecteur entre au registre de chaque écoute qu'il reçoit.
+  await Promise.all(
+    served.map(async ([state, item]) => {
+      const registry = registryWith(state, readerId, true);
+      if (registry) await storeNowPlayingServedTo(deps.cache, item.userId, { ...state, servedTo: registry }, now);
+    }),
+  );
+  return { items: served.map(([, item]) => item) };
 }

@@ -148,7 +148,7 @@ describe('les autres retraits lisent le registre', () => {
     await publishNowPlaying(m.deps, EMETTEUR, ECOUTE);
     await m.lier(EMETTEUR, PROCHE, 'FRIEND');
 
-    await publishNowPlaying(m.deps, EMETTEUR, { category: 'podcast' });
+    await publishNowPlaying(m.deps, EMETTEUR, { category: 'video' });
 
     expect(m.vers(PROCHE)).toEqual([SERVER_EVENTS.NOW_PLAYING_CHANGED, SERVER_EVENTS.NOW_PLAYING_CLEARED]);
     expect(m.vers(PROCHE_SANS_ACCORD)).toEqual([]);
