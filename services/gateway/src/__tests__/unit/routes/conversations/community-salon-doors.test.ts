@@ -52,7 +52,7 @@ const CREATEUR = '507f1f77bcf86cd7994390c0';
 
 type Ligne = { readonly userId: string; readonly role: string; readonly isActive: boolean };
 /** `retiresApresVerdict` (#16711) : retirés de la communauté entre le verdict d'entrée et la revérification. */
-type Monde = { readonly communityId?: string | null; readonly isPrivate?: boolean; readonly lignes: readonly Ligne[]; readonly retiresApresVerdict?: readonly string[]; readonly admissionLeve?: boolean; readonly ancienneLigne?: AncienneLigne; readonly rejointeEchoue?: 'banned' | 'vanished'; readonly creationLeve?: boolean; readonly profilLeve?: boolean };
+type Monde = { readonly communityId?: string | null; readonly isPrivate?: boolean; readonly lignes: readonly Ligne[]; readonly retiresApresVerdict?: readonly string[]; readonly admissionLeve?: boolean; readonly ancienneLigne?: AncienneLigne; readonly rejointeEchoue?: 'banned' | 'vanished'; readonly creationLeve?: boolean; readonly profilLeve?: boolean; readonly sortieConcurrente?: boolean };
 /**
  * #20933 — Bob a déjà une ligne `Participant` inactive dans le salon (départ, peut-être « supprimé pour moi ») :
  * la porte la RÉINTÈGRE (`rejoin`). `rejointeEchoue` : l'écriture de la réintégration ne s'apparie plus
@@ -94,6 +94,17 @@ const rejointe = (monde: Monde) => async (a: any) => {
   return { id: a.where.id, userId: BOB, displayName: 'Bob', user: bob, ...a.data };
 };
 const relectureRejointe = (monde: Monde) => async () => (monde.rejointeEchoue === 'banned' ? { bannedAt: new Date() } : null);
+/**
+ * #20993 — `sortieConcurrente` : la sortie de la communauté a déjà refermé la ligne rallumée quand la porte
+ * la retire, donc sa fermeture ne s'apparie plus (`count: 0`) et la porte repose l'état d'avant sur une
+ * ligne restée inactive.
+ */
+const fermetures = (monde: Monde) => jest.fn<any>(async (a: any) => ({ count: monde.sortieConcurrente && a.where.isActive === true ? 0 : 1 }));
+/** Les écritures de `restoreBefore` sur la ligne d'avant, celles qui ne visent qu'une ligne inactive. */
+const reposes = (prisma: any, a: AncienneLigne) => prisma.participant.updateMany.mock.calls
+  .map(([args]: any) => args).filter((args: any) => args.where.id === a.id && args.where.isActive === false);
+/** #20993 — l'empreinte de ce que la porte a écrit : seul ce qu'elle a écrit est repris, jamais un passage suivant. */
+const empreinte = (shareLinkId: string | null) => ({ type: 'user', displayName: 'Bob', role: 'member', language: 'fr', shareLinkId });
 /** `admissionLeve` (#20900) : l'écriture de l'adhésion à la communauté lève après celle de la ligne `Participant`. */
 
 const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, isActive: true });
@@ -156,7 +167,7 @@ async function ajouter(monde: Monde) {
       findMany: jest.fn<any>(async (a: any) => rows.filter((r) => typeof a?.where?.userId !== 'string' || r.userId === a.where.userId)),
       create: jest.fn<any>(async (a: any) => ({ id: 'p-bob', isActive: true, ...a.data })),
       update: jest.fn<any>(rejointe(monde)),
-      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
+      updateMany: fermetures(monde),
     },
     user: {
       findMany: jest.fn<any>(async (a: any) => (a?.where?.id?.in ?? []).map((id: string) => ({ id }))),
@@ -249,6 +260,20 @@ describe('#16695 — POST /conversations/:id/participants', () => {
     expect(ligneRendueAvant(prisma, ANCIENNE)).toBe(true);
   });
 
+  it('#20993 — une réintégration admise efface le lien d’un passage précédent : un ajout n’est pas une arrivée par lien', async () => {
+    const { single, prisma } = await ajouter({ lignes: [membre(ACTOR), membre(BOB)], ancienneLigne: ANCIENNE });
+    expect(single.statusCode).toBe(200);
+    expect(prisma.participant.update.mock.calls[0][0].data.shareLinkId).toBeNull();
+  });
+
+  it('#20993 — la sortie a déjà refermé la ligne : l’état d’avant ne se repose que sur ce que CET ajout a écrit', async () => {
+    const { single, prisma } = await ajouter({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB], ancienneLigne: ANCIENNE, sortieConcurrente: true });
+    expect(single.statusCode).toBe(403);
+    const ecritures = reposes(prisma, ANCIENNE);
+    expect(ecritures.length).toBeGreaterThan(0);
+    for (const args of ecritures) expect(args.where).toEqual(expect.objectContaining({ id: ANCIENNE.id, isActive: false, ...empreinte(null) }));
+  });
+
   it('une communauté publique est inchangée', async () => {
     const { single, prisma } = await ajouter({ isPrivate: false, lignes: [membre(ACTOR)] });
     expect(single.statusCode).toBe(200);
@@ -285,7 +310,7 @@ async function inviter(monde: Monde) {
       findFirst: jest.fn<any>(relectureRejointe(monde)),
       create: jest.fn<any>().mockResolvedValue({ id: 'p-bob', userId: BOB, displayName: 'Bob', user: bob }),
       update: jest.fn<any>(rejointe(monde)),
-      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
+      updateMany: fermetures(monde),
     },
     message: { create: jest.fn<any>(async ({ data }: any) => ({ id: 'sys-1', createdAt: new Date(), ...data })) },
   };
@@ -342,6 +367,20 @@ describe('#16695 — POST /conversations/:id/invite', () => {
     expect(prisma.communityMember.createMany).toHaveBeenCalledWith({ data: [{ communityId: COMMUNITY, userId: BOB, role: 'member' }] });
   });
 
+  it('#20993 — une réintégration admise efface le lien d’un passage précédent : une invitation n’est pas une arrivée par lien', async () => {
+    const { statut, prisma } = await inviter({ lignes: [membre(ACTOR), membre(BOB)], ancienneLigne: ANCIENNE });
+    expect(statut).toBe(200);
+    expect(prisma.participant.update.mock.calls[0][0].data.shareLinkId).toBeNull();
+  });
+
+  it('#20993 — la sortie a déjà refermé la ligne : l’état d’avant ne se repose que sur ce que CETTE invitation a écrit', async () => {
+    const { statut, prisma } = await inviter({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB], ancienneLigne: ANCIENNE, sortieConcurrente: true });
+    expect(statut).toBe(403);
+    const ecritures = reposes(prisma, ANCIENNE);
+    expect(ecritures.length).toBeGreaterThan(0);
+    for (const args of ecritures) expect(args.where).toEqual(expect.objectContaining({ id: ANCIENNE.id, isActive: false, ...empreinte(null) }));
+  });
+
   it('#20933 — une réintégration démentie rend la ligne à son état d’avant : « supprimé pour moi » reste restaurable', async () => {
     const { statut, corps, prisma } = await inviter({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB], ancienneLigne: ANCIENNE });
     expect(statut).toBe(403);
@@ -396,7 +435,7 @@ async function rejoindreParLien(monde: Monde, identite: 'registered' | 'guest') 
         return { id: 'participant-1', avatar: null, ...data };
       }),
       update: jest.fn<any>(async (a: any) => ({ avatar: null, ...(await rejointe(monde)(a)) })),
-      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
+      updateMany: fermetures(monde),
     },
     anonymousSession: { create: jest.fn<any>(async ({ data }: any) => ({ id: 'session-1', ...data })) },
     message: { create: jest.fn<any>().mockResolvedValue({ id: 'msg-1' }) },
@@ -471,6 +510,14 @@ describe('#16695 — jonction par lien', () => {
     expect(res.statusCode).toBe(403);
     expect(ligneRendueAvant(prisma, ANCIENNE)).toBe(true);
     expect(usageRendu(prisma)).toBe(true);
+  });
+
+  it('#20993 — la sortie a déjà refermé la ligne : l’état d’avant ne se repose que sur ce que CETTE jonction a écrit', async () => {
+    const { res, prisma } = await rejoindreParLien({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB], ancienneLigne: ANCIENNE, sortieConcurrente: true }, 'registered');
+    expect(res.statusCode).toBe(403);
+    const ecritures = reposes(prisma, ANCIENNE);
+    expect(ecritures.length).toBeGreaterThan(0);
+    for (const args of ecritures) expect(args.where).toEqual(expect.objectContaining({ id: ANCIENNE.id, isActive: false, ...empreinte(shareLink.id) }));
   });
 
   it('#20933 — un bannissement tombé pendant la jonction refuse ET rend l’usage du lien', async () => {

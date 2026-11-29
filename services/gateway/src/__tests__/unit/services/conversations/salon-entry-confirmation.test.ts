@@ -235,3 +235,32 @@ describe('#20933 — la ligne fermée par une sortie concurrente garde sa corbei
     expect(updateMany).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('#20993 — un passage concurrent n’est ni refermé ni écrasé', () => {
+  const before = { leftAt: new Date('2026-05-01T10:00:00Z'), deletedForMe: new Date('2026-05-02T10:00:00Z'), role: 'admin', shareLinkId: '507f1f77bcf86cd7994390aa' };
+  const wrote = { type: 'user', displayName: 'Bob', role: 'member', language: 'fr', shareLinkId: null, avatar: 'https://cdn/x.png', permissions: { canViewHistory: false } };
+  const fingerprint = { type: 'user', displayName: 'Bob', role: 'member', language: 'fr', shareLinkId: null };
+
+  it('l’état d’avant ne se repose que sur une ligne qui porte encore ce que la porte démentie a écrit', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: false, alreadyClosed: true });
+    await confirmSalonEntry(prisma, entry({ withdrawTo: before, wrote }));
+    expect(updateMany).toHaveBeenCalledWith({ where: { id: PARTICIPANT, isActive: false, ...fingerprint }, data: { role: 'admin', shareLinkId: before.shareLinkId, isActive: false } });
+    expect(updateMany).toHaveBeenLastCalledWith({
+      where: { id: PARTICIPANT, isActive: false, ...fingerprint, OR: [{ deletedForMe: null }, { deletedForMe: { isSet: false } }] },
+      data: { deletedForMe: before.deletedForMe },
+    });
+  });
+
+  it('la fermeture d’une entrée démentie ne change pas : elle ne vise que la ligne encore active', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: false });
+    await confirmSalonEntry(prisma, entry({ withdrawTo: before, wrote }));
+    expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(updateMany).toHaveBeenCalledWith({ where: { id: PARTICIPANT, isActive: true }, data: { ...before, isActive: false } });
+  });
+
+  it('une valeur que la porte n’a pas écrite n’entre pas dans l’empreinte', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: false, alreadyClosed: true });
+    await confirmSalonEntry(prisma, entry({ withdrawTo: before, wrote: { role: 'member' } }));
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: PARTICIPANT, isActive: false, role: 'member' } }));
+  });
+});
