@@ -16,11 +16,11 @@
  *
  * > **Une dégradation documentée n'est pas une dégradation choisie.**
  *
- * Ces témoins montent le double partagé en `projectRows: true` — il APPLIQUE le
- * `select`, **relations imbriquées comprises**. C'est ce qui les distingue du
- * double local d'`admittedAudienceProjectionApplied.test.ts`, qui filtre les
- * clés PLATES (`select?.[key] === true`) et ne peut donc, par construction, ni
- * exprimer ni attraper une relation manquante.
+ * Ces témoins montent le double PARTAGÉ, qui APPLIQUE le `select` — **relations
+ * imbriquées comprises** — et le fait par DÉFAUT depuis #20917. C'est ce qui les
+ * distingue du double local d'`admittedAudienceProjectionApplied.test.ts`, qui
+ * filtre les clés PLATES (`select?.[key] === true`) et ne peut donc, par
+ * construction, ni exprimer ni attraper une relation manquante.
  *
  * @jest-environment node
  */
@@ -63,7 +63,10 @@ const rows = (): MongoDocument[] => [
 ];
 
 const prismaOf = () => ({
-  participant: liveParticipantTable(rows(), { projectRows: true }),
+  // Pas de `projectRows: true` : le double APPLIQUE le `select` par DÉFAUT
+  // depuis #20917. Le drapeau explicite était la seule façon de l'obtenir quand
+  // ce témoin a été écrit.
+  participant: liveParticipantTable(rows()),
   conversationShareLink: {
     // Le double DÉCLARE son argument : sans lui, `toHaveBeenCalledWith` est un
     // `TS2554` (« Expected 0 arguments, but got 1 ») que le cliquet
