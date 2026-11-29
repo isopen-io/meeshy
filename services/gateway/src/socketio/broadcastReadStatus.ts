@@ -193,7 +193,8 @@ export interface ReadStatusBroadcastArgs {
    * |---|---|---|
    * | `read` | les ids vettés (mode exact) ou la fenêtre | le lot, ou rien |
    * | `delivered` | les ids vettés, un par un | le lot |
-   * | `received` **sans** périmètre (les 4 appelants en ligne) | TOUT le préfixe, en une passe | rien — voir ci-dessous |
+   * | `received` **sans** périmètre, et dont l'accusé porte sur le FIL (les 3 portes en ligne) | TOUT le préfixe, en une passe | rien — voir ci-dessous |
+   * | `received` **sans** périmètre, mais dont l'accusé porte sur UN message nommé (la remise automatique, #21006) | TOUT le préfixe | **le seul message livré** — voir la troisième case |
    * | `received` **avec** périmètre (le drain, #20084) | l'ensemble EXACT gravé | le lot |
    *
    * `received` garde le repli agrégé **quand son écriture n'est pas par
@@ -218,6 +219,27 @@ export interface ReadStatusBroadcastArgs {
    * > ce qui en DÉPENDAIT. La question à poser à tout lot qui change le
    * > PÉRIMÈTRE d'une écriture : *quelles décisions sur sa DIFFUSION citaient ce
    * > périmètre comme raison ?*
+   *
+   * **La TROISIÈME case, et elle contredit le motif ci-dessus sans le retourner**
+   * (#21006). `MessageHandler.autoDeliverToOnlineRecipients` écrit bien la forme
+   * FENÊTRE — donc, à la lettre, « rien ». Mais son repli agrégé
+   * (`getLatestMessageSummary`) ne reçoit PAS l'id du message livré : il lit le
+   * DERNIER message non supprimé du fil. Deux messages envoyés dans la même
+   * fenêtre, et l'accusé du premier nommait le second, si bien que la coche du
+   * message livré n'avançait jamais.
+   *
+   * > **Le motif du repli agrégé est « il décrirait MOINS », et il suppose que
+   * > l'agrégat décrit AU MOINS ce que l'appel a figé.** Quand l'agrégat nomme un
+   * > message que l'appel n'a pas livré, il ne décrit pas moins : il décrit
+   * > **autre chose**, et le choix n'est plus entre deux degrés de précision mais
+   * > entre deux SUJETS. Un appelant dont l'accusé porte sur UN message nommé
+   * > déclare donc ce message, sciemment plus étroit que son écriture — les plus
+   * > anciens du préfixe ayant déjà reçu leur coche par leur propre éventail.
+   *
+   * Le discriminant n'est donc pas la forme de l'écriture SEULE, mais le couple
+   * *(forme de l'écriture, sujet de l'accusé)*. La question à poser à un
+   * appelant de `received` : **de quoi mon accusé parle-t-il — du fil, ou d'un
+   * message ?**
    *
    * La répartition ne dépend donc toujours PAS du `type` : elle suit la forme
    * de l'écriture, et c'est l'appelant — seul à la connaître — qui la déclare.

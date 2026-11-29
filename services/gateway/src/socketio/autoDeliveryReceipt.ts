@@ -1,0 +1,257 @@
+/**
+ * La remise automatique aux destinataires EN LIGNE, et son accusé.
+ *
+ * Extrait de `handlers/MessageHandler.ts` par #21006 — non par goût du
+ * découpage, mais parce que le cliquet de taille l'a imposé : ce fichier est
+ * hors budget depuis longtemps, et la règle 3 interdit qu'il GROSSISSE (« on
+ * extrait d'abord, on ajoute ensuite », directive 2026-09-02). Le lot y
+ * ajoutait une décision à écrire ; il en sort une responsabilité.
+ *
+ * ## Ce que cette unité fait, et dans quel ordre
+ *
+ * 1. elle lit l'audience VIVANTE de la conversation (`PARTICIPATION_VIVANTE`) ;
+ * 2. elle retient les destinataires EN LIGNE, hors expéditeur ;
+ * 3. elle GRAVE la remise pour chacun — sans condition, la préférence ne
+ *    gouvernant que la diffusion ;
+ * 4. elle choisit un acteur qui partage ses accusés ;
+ * 5. elle délègue la DIFFUSION à `broadcastReadStatus`, en lui déclarant le
+ *    message livré.
+ *
+ * L'ordre 3-avant-4 est la règle du dépôt, et elle est écrite sur place : la
+ * préférence décide de la DIFFUSION, jamais de l'ENREGISTREMENT.
+ *
+ * ## Les deux helpers d'identité sont ici, et nulle part ailleurs
+ *
+ * `isSender` et `presenceKey` ne servaient qu'à cette unité (mesuré : quatre
+ * sites, tous dans cette fonction). Ils déménagent avec elle plutôt que de
+ * rester deux méthodes privées d'un handler qui ne les appelle plus — un helper
+ * sans appelant dans son fichier est une invitation à le réécrire ailleurs.
+ */
+
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import type { SocketUser } from './utils/socket-helpers';
+import type { MeeshyIOServer } from './typed-socket';
+import type { MessageReadStatusService } from '../services/MessageReadStatusService';
+import type { PrivacyPreferencesService } from '../services/PrivacyPreferencesService';
+import { broadcastReadStatus } from './broadcastReadStatus';
+import { enhancedLogger } from '../utils/logger-enhanced.js';
+
+const handlerLogger = enhancedLogger.child({ module: 'AutoDeliveryReceipt' });
+
+/**
+ * Les collaborateurs que ce chemin touche, nommés un par un.
+ *
+ * Structural, et non `MessageHandlerDependencies` : cette unité n'a besoin ni
+ * du service de messagerie, ni de la traduction, ni des notifications, et les
+ * demander rendrait un témoin de ce chemin impossible à écrire sans construire
+ * tout le handler — c'est exactement ce qui tenait l'ancienne version hors de
+ * portée d'un témoin dédié.
+ */
+export interface AutoDeliveryReceiptDeps {
+  readonly io: MeeshyIOServer;
+  readonly prisma: PrismaClient;
+  readonly connectedUsers: Map<string, SocketUser>;
+  readonly readStatusService: MessageReadStatusService;
+  readonly privacyPreferencesService: PrivacyPreferencesService;
+}
+
+/**
+ * Sender-exclusion predicate robust to which identity `senderId` carries.
+ * The WS `message:send` path forwards `MessagingService`'s response object
+ * whose `senderId` is normalised to the sender's `User.id` (clients compare
+ * against their own userId), whereas the REST/ZMQ path keeps `senderId` as
+ * the raw `Participant.id`. Participant ids and user ids never collide, so
+ * matching EITHER excludes the sender on both transports without ever
+ * dropping a legitimate recipient. Anonymous senders (no `userId`) keep the
+ * `Participant.id` representation and are matched by `p.id`.
+ */
+export function isSender(
+  p: { id: string; userId: string | null },
+  senderId: string | null | undefined
+): boolean {
+  return !!senderId && (p.id === senderId || p.userId === senderId);
+}
+
+/**
+ * Clé sous laquelle `connectedUsers` indexe ce participant.
+ *
+ * `AuthHandler._registerUser` reçoit `user.id` pour un inscrit et
+ * `participant.id` pour un anonyme — la seule identité qu'un anonyme
+ * possède, n'ayant pas de ligne `User`. Une sonde de présence écrite
+ * `!!p.userId && connectedUsers.has(p.userId)` ne peut donc JAMAIS être
+ * vraie pour un anonyme : elle l'exclut par construction, pas par
+ * circonstance.
+ *
+ * Ce n'est pas neutre pour l'expéditeur : `getLatestMessageSummary` compte
+ * TOUT participant actif par `Participant.id` dans `totalMembers`. Un
+ * anonyme présent au dénominateur et inatteignable au numérateur rend
+ * « remis à tous » impossible pour la conversation entière — soit
+ * exactement la forme de toute conversation ouverte par lien de partage.
+ */
+export function presenceKey(p: { id: string; userId: string | null }): string {
+  return p.userId ?? p.id;
+}
+
+/**
+ * Marque un message comme "delivered" pour chaque destinataire en ligne
+ * (ayant une socket active) — sans exception, la préférence
+ * `showReadReceipts` ne gouvernant que la DIFFUSION — puis émet, au nom d'un
+ * destinataire qui partage bien ses accusés, UN seul `read-status:updated` consolidé
+ * vers la conversation room et chaque user room afin que l'expéditeur
+ * voie passer son indicateur à "delivered" sans devoir attendre une
+ * action manuelle du destinataire.
+ *
+ * Public: source unique partagée par les TROIS transports d'envoi — le chemin
+ * WS `message:send` (ci-dessus, `broadcastNewMessage`), le chemin REST/ZMQ
+ * (`MeeshySocketIOManager._broadcastNewMessage`, qui délègue ici) et les deux
+ * routes de lien de partage (via `broadcastLinkMessage`, qui passent par le
+ * relais public du manager). Toutes partagent le même `io`/`connectedUsers`
+ * et les mêmes services, donc le comportement est identique quel que soit le
+ * transport (parité receipt).
+ *
+ * Le paramètre est structural et minimal — les deux seuls champs lus — et non
+ * un `Message` Prisma : les routes de lien ne construisent pas d'entité
+ * complète, et demander ce dont on n'a pas besoin est précisément ce qui
+ * rendait cette unité inatteignable depuis une route. Même raison et même
+ * forme que `PostSaveMessage` (`services/messaging/messagePostSaveEffects.ts`).
+ */
+export async function autoDeliverToOnlineRecipients(
+deps: AutoDeliveryReceiptDeps,
+message: { id: string; senderId: string | null },
+conversationId: string
+): Promise<void> {
+  const senderId = message.senderId;
+  if (!senderId) return;
+
+  const participants = await deps.prisma.participant.findMany({
+    where: { conversationId, ...PARTICIPATION_VIVANTE },
+    select: { id: true, userId: true }
+  });
+
+  const onlineRecipients = participants.filter(
+    (p) => !isSender(p, senderId) && deps.connectedUsers.has(presenceKey(p))
+  );
+  handlerLogger.debug('auto-deliver', { conversationId, messageId: message.id, participants: participants.length, onlineRecipients: onlineRecipients.length });
+  if (onlineRecipients.length === 0) return;
+
+  // Les préférences se lisent sous la MÊME clé que la présence : un anonyme
+  // n'a pas d'id utilisateur à interroger, et `getPreferencesForUsers` le
+  // sert par les défauts dès que `isAnonymous` est vrai. Le déclarer inscrit
+  // enverrait un `Participant.id` à `fetchManyFromDatabase` comme s'il
+  // s'agissait d'un `User.id` — une requête payée pour rien, dont le résultat
+  // vide serait mis en cache sous un id qui n'est pas un utilisateur.
+  const preferences = await deps.privacyPreferencesService.getPreferencesForUsers(
+    onlineRecipients.map((r) => ({ id: presenceKey(r), isAnonymous: !r.userId }))
+  );
+
+  // La préférence décide de la DIFFUSION, jamais de l'ENREGISTREMENT. C'est la
+  // règle que `broadcastReadStatus` porte en toutes lettres et que les trois
+  // portes REST appliquent (`mark-as-received`, `delivery-receipt`,
+  // `mark-read`) : « le curseur est avancé par l'appelant avant d'arriver
+  // ici ». Filtrer AVANT l'écriture faisait dépendre l'ÉTAT du transport — le
+  // même message, livré au même destinataire, laissait une trace par REST et
+  // aucune par socket.
+  //
+  // Ce que ça coûtait : `showReadReceipts` est un réglage RÉVERSIBLE, et le
+  // gate qui protège vraiment est à la LECTURE (`_loadReadReceiptOptOuts`
+  // filtre l'opt-out sur les cinq sites qui servent un statut). Le jour où ce
+  // destinataire ré-active la préférence, il cesse d'être filtré et son
+  // arriéré ressort « jamais livré » : les coches de l'expéditeur régressent
+  // de ✓✓ à ✓ sur tout l'historique reçu pendant l'opt-out, jusqu'à ce que le
+  // destinataire rouvre chaque conversation. Rien de tout cela n'arrive sur la
+  // moitié REST du même trafic.
+  const results = await Promise.allSettled(
+    onlineRecipients.map((r) =>
+      deps.readStatusService.markMessagesAsReceived(r.id, conversationId, message.id)
+    )
+  );
+  results.forEach((result, index) => {
+    if (result.status === 'rejected') {
+      handlerLogger.warn('auto-deliver markAsReceived failed', {
+        participantId: onlineRecipients[index].id,
+        error: result.reason
+      });
+    }
+  });
+
+  // L'acteur NOMMÉ par l'accusé doit, lui, partager les siens : diffuser au nom
+  // d'un opt-out publierait précisément ce qu'il a demandé de taire. Le
+  // `summary` qui l'accompagne applique déjà le même retrait côté service.
+  const firstAckerIndex = results.findIndex(
+    (result, index) =>
+      result.status === 'fulfilled' &&
+      preferences.get(presenceKey(onlineRecipients[index]))?.showReadReceipts === true
+  );
+  if (firstAckerIndex === -1) {
+    handlerLogger.debug('auto-deliver receipt not broadcast', {
+      conversationId,
+      marked: results.filter((r) => r.status === 'fulfilled').length,
+      onlineRecipients: onlineRecipients.length
+    });
+    return;
+  }
+  const firstAcker = onlineRecipients[firstAckerIndex];
+
+  // #21006 — la DIFFUSION passe par l'unité partagée, et elle lui déclare le
+  // message qu'elle vient de livrer.
+  //
+  // Ce site composait son accusé à la main, et son résumé venait de
+  // `getLatestMessageSummary(conversationId)` — qui ne reçoit PAS
+  // `message.id` et lit le DERNIER message non supprimé du fil. Deux messages
+  // A puis B envoyés dans la même fenêtre : l'éventail de A gelait la remise
+  // de A puis servait un résumé nommant B, et les clients appliquant le
+  // résumé PAR message (`findCachedThreadMessage(…, summary.messageId)` côté
+  // web), **la coche de A n'avançait jamais** par cet accusé. C'est le
+  // symptôme de #20978 par une cause différente : là un agrégat pour un LOT,
+  // ici un agrégat pour un AUTRE message.
+  //
+  // ## Pourquoi `messageIds` et non le repli agrégé que la table accorde
+  //
+  // La table de `ReadStatusBroadcastArgs.messageIds` donne à `received`
+  // **sans** périmètre d'écriture le repli agrégé — et l'écriture ci-dessus
+  // est bien la forme FENÊTRE, qui avance un curseur sur tout le préfixe. Son
+  // motif est que « servir les seuls ids rapportés décrirait MOINS que ce que
+  // l'appel a figé ». Vrai, et insuffisant ici : l'agrégat ne décrit pas
+  // *moins*, il décrit **autre chose** — un message que cet appel n'a pas
+  // livré. Entre « un message du préfixe, celui qui vient d'arriver » et « un
+  // message hors du préfixe », c'est le premier qui sert le lecteur, et les
+  // plus anciens du préfixe ont déjà reçu leur coche par leur propre
+  // éventail. La déclaration est donc délibérément plus ÉTROITE que
+  // l'écriture, et c'est écrit ici parce qu'un lecteur de la table y
+  // attendrait l'inverse.
+  //
+  // ## Ce que ce site garde, et qui n'est pas un second verdict
+  //
+  // La lecture GROUPÉE de préférence ci-dessus répond à « qui peut être
+  // NOMMÉ ? » — elle choisit l'acteur parmi N destinataires, et sans elle un
+  // acteur en opt-out tairait un accusé qu'un autre destinataire aurait
+  // autorisé. L'unité répond à « l'accusé de CET acteur peut-il partir ? ».
+  // Deux questions, deux lectures, un seul VERROU — et la seconde est servie
+  // par le cache partagé déjà chaud de la première (#21008).
+  await broadcastReadStatus(
+    {
+      io: deps.io,
+      prisma: deps.prisma,
+      readStatusService: deps.readStatusService,
+      privacyPreferencesService: deps.privacyPreferencesService
+    },
+    {
+      conversationId,
+      participantId: firstAcker.id,
+      // La clé que la préférence interroge — `User.id` pour un inscrit, la
+      // ligne `Participant` pour un participant sans compte. Le champ du
+      // CONTRAT (`userId`, nul pour un sans-compte) est dérivé par l'unité,
+      // pas recopié ici : c'est la règle des deux identités du `CLAUDE.md`.
+      userId: presenceKey(firstAcker),
+      isAnonymous: !firstAcker.userId,
+      type: 'received',
+      messageIds: [message.id],
+      // L'audience que ce site a DÉJÀ lue sous `PARTICIPATION_VIVANTE` : la
+      // faire relire ajouterait une requête sur le chemin de CHAQUE envoi de
+      // message.
+      participants
+    }
+  );
+  handlerLogger.debug('auto-deliver read-status:updated emitted', { conversationId, messageId: message.id });
+}
