@@ -132,9 +132,26 @@ export type ShareLinkBoundParticipant = {
  * de le retirer : c'est le régime d'avant ce lot, et le retourner dans l'autre
  * sens serait le même changement non instruit.
  *
- * `userId` ABSENT (colonne non projetée) ne prouve rien : régime historique,
- * échéance seule. Fail-closed sur la PREUVE, fail-open sur son absence — un
- * `select` incomplet ne doit pas éjecter un membre légitime.
+ * ─── Ce qui PROUVE un compte, et pourquoi c'est l'égalité LÂCHE ──────────────
+ *
+ * Le discriminant est la PRÉSENCE d'un `User.id`, jamais l'absence d'un `null` :
+ * `routes/conversations/link-admission-guest.ts` crée l'invité sans `userId`, et
+ * Prisma **n'écrit pas** une colonne optionnelle qu'on ne lui donne pas — la
+ * colonne est donc ABSENTE du document, comme `bannedAt` l'est de tout
+ * participant jamais banni (`@meeshy/shared/utils/prisma-unset`). Un
+ * `userId !== null` strict aurait rendu `true` sur un `undefined`, donc aurait
+ * traité tout invité sans compte en INSCRIT : le correctif aurait été un NO-OP
+ * en production, sous des témoins verts, les doubles Prisma rendant le `null`
+ * explicite qu'on leur donne.
+ *
+ * C'est l'orthographe que la loi d'appartenance emploie déjà pour la même raison
+ * (`participationEstVivante` : `row.bannedAt == null`), et la polarité est celle
+ * d'une porte de confidentialité : on ouvre le régime le plus large sur une
+ * PREUVE de compte, jamais sur l'absence de preuve du contraire.
+ *
+ * Le risque symétrique — un `select` qui oublie `userId` et fait éjecter des
+ * membres légitimes — est fermé par le TYPE, pas par le runtime : le champ est
+ * requis, donc un appelant qui ne le projette pas ne compile pas.
  */
 export async function withoutExpiredShareLinks<T extends ShareLinkBoundParticipant>(
   prisma: Pick<PrismaClient, 'conversationShareLink'>,
@@ -160,7 +177,7 @@ export async function withoutExpiredShareLinks<T extends ShareLinkBoundParticipa
       });
       if (death === null) return true;
       if (death === 'expired') return false;
-      return participant.userId !== null;
+      return hasAccount(participant);
     });
   } catch (error) {
     logger.warn('[file-reader-admission] share link lookup failed — every link guest is closed', {
@@ -169,3 +186,10 @@ export async function withoutExpiredShareLinks<T extends ShareLinkBoundParticipa
     return participants.filter((p) => !linkIdOf(p));
   }
 }
+
+/**
+ * La PREUVE qu'une participation porte un compte — égalité lâche, parce que la
+ * colonne est absente du document d'un invité sans compte et non `null`
+ * (doc-comment ci-dessus).
+ */
+const hasAccount = (participant: ShareLinkBoundParticipant): boolean => participant.userId != null;

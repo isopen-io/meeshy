@@ -140,8 +140,12 @@ describe('withoutExpiredShareLinks — les quatre morts du lien, par population'
     ])).toEqual(['p-no-link']);
   });
 
-  it('ne prouve RIEN d’un porteur dont `userId` n’est pas projeté : régime historique', async () => {
+  it('traite un `userId` ABSENT comme un porteur SANS COMPTE — Prisma n’écrit pas la colonne qu’on ne lui donne pas', async () => {
+    // `link-admission-guest.ts` crée l'invité sans `userId` : la colonne est
+    // absente du document, pas `null`. Un discriminant strict (`!== null`) ferait
+    // de ce lot un NO-OP en production, sous des témoins verts — les doubles
+    // Prisma rendant le `null` explicite qu'on leur donne.
     const prisma = linkPrisma([{ id: 'l-closed', isActive: false }]);
-    expect(await keptIds(prisma, [{ id: 'p-unknown', shareLinkId: 'l-closed' }])).toEqual(['p-unknown']);
+    expect(await keptIds(prisma, [{ id: 'p-unset', shareLinkId: 'l-closed' }])).toEqual([]);
   });
 });

@@ -96,11 +96,16 @@ lecteur avait projetée. #20908 doit donc trancher dans un sens OU dans l'autre.
 
 ## Trois arbitrages de forme
 
-- **`userId` devient REQUIS dans le type de la porte.** La loi ne vise pas la
-  même population selon la mort du lien, donc la porte doit savoir à qui elle
-  parle — et un `select` qui l'oublie ne compile plus. C'est la seule garde
-  possible : un double Prisma rend ce qu'on lui dit quel que soit son `select`,
-  donc aucun témoin de valeur ne peut voir une projection manquante.
+- **Le discriminant est la PRÉSENCE d'un compte, en égalité LÂCHE**, et `userId`
+  devient REQUIS dans le type de la porte. La première rédaction écrivait
+  `userId !== null` ⇒ inscrit : faux dans le sens qui ANNULE le lot, puisque
+  Prisma n'écrit pas la colonne qu'on ne lui donne pas et que l'invité est créé
+  sans elle. Tout invité sans compte passait pour un inscrit — un no-op en
+  production, sous trois suites vertes qui passent `userId: null` explicitement.
+  Trouvé en relisant le filtre contre la question que j'avais posée moi-même à
+  l'auditeur, et tranché par le précédent du dépôt
+  (`participationEstVivante` → `row.bannedAt == null`). Leçon du jour :
+  `tasks/lessons/2026-11-29-un-discriminant-ecrit-sur-l-absence-d-un-null-est-un-no-op-que-les-doubles-ne-voient-pas.md`.
 - **Le lien d'entrée se lit par `guestShareLinkId`**, jamais par la colonne
   seule. C'est l'opérande que les quatre portes d'invité partagent déjà
   (#10440), et la leçon de #17140 est que partager le PRÉDICAT sans partager

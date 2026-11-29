@@ -69,13 +69,22 @@ meurt ? » est #20908, assignée au porteur. Rien n'y est anticipé.
 
 ## Trois arbitrages de forme
 
-1. **`userId` est REQUIS dans le type de la porte.** La loi ne vise pas la même
-   population selon la mort du lien, donc la porte doit savoir à qui elle parle.
-   Un `select` qui l'oublie ne compile plus — la seule garde possible, puisqu'un
-   double Prisma rend ce qu'on lui dit quel que soit son `select`. Un `userId`
-   `undefined` (colonne non projetée) ne PROUVE rien : régime historique,
-   échéance seule. Fail-closed sur la preuve, fail-OPEN sur son absence — un
-   `select` incomplet ne doit pas éjecter un membre légitime.
+1. **Le discriminant est la PRÉSENCE d'un compte, en égalité LÂCHE — et
+   `userId` est REQUIS dans le type de la porte.** `link-admission-guest.ts`
+   crée l'invité sans `userId`, et Prisma n'écrit pas une colonne optionnelle
+   qu'on ne lui donne pas : la colonne est ABSENTE du document, comme `bannedAt`
+   l'est de tout participant jamais banni. Un `userId !== null` strict — la
+   première rédaction de ce lot — rendait donc `true` sur un `undefined`, soit
+   **tout invité sans compte traité en inscrit : le correctif réduit à un no-op
+   en production, sous des témoins verts**, les doubles Prisma rendant le `null`
+   explicite qu'on leur donne. L'orthographe juste est celle que la loi
+   d'appartenance emploie déjà pour la même raison (`participationEstVivante` :
+   `row.bannedAt == null`), et la polarité est celle d'une porte : le régime le
+   plus large s'ouvre sur une PREUVE de compte. Le risque symétrique — un
+   `select` qui oublie la colonne et ferait éjecter des membres légitimes — est
+   gardé par le TYPE et non au runtime, où il serait indistinguable du cas « sans
+   compte » : un appelant qui ne projette pas `userId` ne compile pas. Détail :
+   `tasks/lessons/2026-11-29-un-discriminant-ecrit-sur-l-absence-d-un-null-est-un-no-op-que-les-doubles-ne-voient-pas.md`.
 2. **Le lien d'entrée se lit par `guestShareLinkId`**, jamais par la colonne
    seule : c'est l'opérande que les quatre portes d'invité partagent déjà
    (#10440), et la leçon de #17140 est que partager le PRÉDICAT sans partager
