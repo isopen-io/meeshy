@@ -18,7 +18,7 @@ import { SOCKET_SESSION_ID } from '../../socketio/disconnectSession';
 import { batteryContextReaderOf } from './batteryContext';
 import { batteryPusherOf } from './batteryPush';
 import type { BatteryPullDeps } from './batteryPull';
-import { captureBatteryAccess, refreshBatteryBetween, type BatteryPairAccess, type BatteryPushPair, type BatteryRelayDeps } from './batteryRelay';
+import { captureBatteryAccess, refreshBatteryBetween, refreshBatteryReaders, type BatteryPairAccess, type BatteryPushPair, type BatteryRelayDeps } from './batteryRelay';
 import type { BatteryCache } from './batteryStore';
 import { phoneReachabilityRelayDepsOf } from '../phoneReachability/phoneReachabilityDeps';
 import { sharedBatteryGrantsAmong } from '../sharedLocation/sharedLocationBattery';
@@ -128,6 +128,16 @@ export async function isTrackedBatteryDeviceConnected(
 }
 
 /**
+ * Une paire retirée ne supprime que les notifications créées au plus tard à l'instant de son
+ * jugement (#21003) : celle d'un pas suivant qui a rétabli l'accès reste.
+ */
+const retractedPairQuery = (pair: BatteryPushPair) => ({
+  userId: { $oid: pair.readerId },
+  'actor.id': pair.emitterId,
+  ...(pair.judgedAt === undefined ? {} : { createdAt: { $lte: { $date: new Date(pair.judgedAt).toISOString() } } }),
+});
+
+/**
  * Les notifications de batterie d'un émetteur chez un lecteur qui ne le voit plus : retirées
  * (un retrait de consentement, un blocage, une baisse ou un départ ne laissent aucune trace de
  * niveau). Elles expirent de toute façon en 24 h.
@@ -137,7 +147,7 @@ export async function retractBatteryNotifications(prisma: Pick<PrismaClient, '$r
   await prisma.$runCommandRaw({
     delete: 'Notification',
     deletes: [{
-      q: { type: BATTERY_NOTIFICATION_TYPE, $or: pairs.map((pair) => ({ userId: { $oid: pair.readerId }, 'actor.id': pair.emitterId })) },
+      q: { type: BATTERY_NOTIFICATION_TYPE, $or: pairs.map(retractedPairQuery) },
       limit: 0,
     }],
   });
@@ -249,16 +259,8 @@ export async function refreshBatteryAfter(
 
 /**
  * Le partage de position qui accorde ou retire sa batterie (#19204) rejoue, pour chacun des
- * lecteurs touchés, la batterie de la paire : `changed` vers qui gagne l'épisode en cours,
- * `cleared` vers qui le voyait et ne le voit plus. Un échec par lecteur est signalé et n'arrête pas les autres.
+ * lecteurs touchés, la batterie de la paire — ensemble (#21003, {@link refreshBatteryReaders}).
  */
 export async function refreshBatteryForReaders(params: RefreshParams, emitterId: string, readerIds: readonly string[]): Promise<void> {
-  const relay = batteryRelayDepsOf(params);
-  for (const readerId of readerIds) {
-    try {
-      await refreshBatteryBetween(relay, { userA: emitterId, userB: readerId });
-    } catch (error) {
-      params.report(error);
-    }
-  }
+  await refreshBatteryReaders(batteryRelayDepsOf(params), { emitterId, readerIds, report: params.report });
 }
