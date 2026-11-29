@@ -90,6 +90,14 @@ export type FamilleDePorte =
 
 export const PORTES_DELIBEREMENT_LARGES: ReadonlyMap<string, string> = new Map([
   [
+    'services/conversations/salonWithdrawalReplay.ts#clause:id: participantId, isActive: true',
+    "Aucun APPELANT : le rejeu horaire d'une fermeture de salon manquée (#20950, #21034) lit, par sa clé primaire, la ligne qu'il va refermer — l'identifiant vient du registre de la passerelle, jamais d'une requête. La lecture n'autorise rien : elle prend l'état d'avant, que la fermeture exige ensuite dans son `where`. Un banni-mais-actif y est précisément ce qu'on referme ; resserrer le laisserait actif.",
+  ],
+  [
+    'services/conversations/salonWithdrawalReplay.ts#clause:id: missed.participantId, isActive: false, leftAt: closure.wrote.leftAt',
+    "Aucun APPELANT : le même rejeu relit la ligne qu'il VIENT de refermer pour savoir si quelqu'un l'a réécrite depuis (#21034). Elle ne sert ni n'autorise rien ; une lecture qui lève répond « toujours fermée », et c'est la fin d'appartenance qui suit (fail-closed). La réouverture, elle, porte `unsetOrNull(bannedAt)` dans son propre `where`.",
+  ],
+  [
     'routes/conversations/utils/target-participant.ts#clause:conversationId, userId: key',
     "La CIBLE d'un geste de gestion, pas l'appelant — largeur instruite SUR PLACE depuis #10465 : « bannir quelqu'un déjà parti est un geste légitime (c'est ce qui l'empêche de revenir par un lien), et c'est l'appelant qui décide ce qu'il exige de l'état ». Resserrer rendrait un banni INTROUVABLE, donc impossible à débannir : la loi appliquée ici retirerait le seul geste qui le répare.",
   ],

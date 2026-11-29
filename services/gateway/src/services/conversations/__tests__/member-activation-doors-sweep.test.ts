@@ -54,6 +54,10 @@ const DOORS: Readonly<Record<string, Door>> = {
     writes: 1,
     exempt: 'commet la RENTRÉE des trois portes (#19688) — sa charge est un PARAMÈTRE, et la loi d’entrée a déjà jugé chez l’appelant, où le recensement compte aussi cette écriture (deux lois différentes, donc aucun `decidedBy` ne la nomme). C’est la seule écriture activante du dépôt qui porte `unsetOrNull(bannedAt)` dans son `where` : elle ne peut pas activer une ligne bannie',
   },
+  'services/conversations/salonWithdrawalReplay.ts': {
+    writes: 1,
+    exempt: 'ROUVRE, dans son état d’avant, la ligne qu’un rejeu de fermeture (#21034) vient de refermer quand la garde relue APRÈS ne s’applique plus (la personne est devenue membre ou créatrice de la communauté) ; le `where` exige la date que la fermeture a écrite et `unsetOrNull(bannedAt)` : elle ne rallume ni une ligne réécrite entre-temps, ni une ligne bannie',
+  },
   'routes/conversations/link-admission-guest.ts': {
     writes: 1,
     law: 'admitLinkEntry(',
