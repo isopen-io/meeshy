@@ -15,6 +15,19 @@ export type SalonEntryToConfirm = {
   readonly participantId: string;
   readonly conversationId: string;
   readonly now: Date;
+  /**
+   * L'état où la ligne retourne sur un démenti — celui qu'elle avait AVANT
+   * que la porte ne la rallume. Absent, la ligne passe « partie » (`leftAt =
+   * now`), ce qui est juste pour une ligne neuve ; une porte de RETOUR rend
+   * l'état d'avant (un « supprimé pour moi » reste restaurable, un `leftAt`
+   * garde sa date), comme si la sortie l'avait trouvée déjà inactive (#20890).
+   */
+  readonly withdrawTo?: SalonEntryWithdrawal;
+};
+
+export type SalonEntryWithdrawal = {
+  readonly leftAt?: Date | null;
+  readonly deletedForMe?: Date | null;
 };
 
 function admissionWritesEntrant(admission: CommunityAdmission, userId: string): boolean {
@@ -70,7 +83,7 @@ export async function confirmSalonEntry(
   try {
     await prisma.participant.updateMany({
       where: { id: entry.participantId, isActive: true },
-      data: { isActive: false, leftAt: entry.now },
+      data: { ...(entry.withdrawTo ?? { leftAt: entry.now }), isActive: false },
     });
   } catch (error) {
     logger.error('raced salon entry could not be withdrawn', { conversationId: entry.conversationId, error });

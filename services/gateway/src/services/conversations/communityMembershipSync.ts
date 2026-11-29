@@ -257,17 +257,24 @@ export async function planSalonEntry(
   return planCommunityAdmission(prisma, request);
 }
 
+export type SalonReturnPlan = {
+  /** La communauté qui garde le salon, `null` quand rien ne le garde. */
+  readonly community: SalonCommunity | null;
+  readonly admission: CommunityAdmission;
+};
+
 /**
  * Revenir dans un salon d'une communauté privée, c'est y entrer (#16703) :
  * restaurer un « supprimé pour moi » n'est permis qu'à un membre actif de la
  * communauté ou à son créateur — la loi de `planSalonEntry`, l'entrant étant
- * son propre « appelant ».
+ * son propre « appelant ». Le plan rend aussi la communauté et le verdict,
+ * que la porte remet à `confirmSalonEntry` APRÈS avoir écrit (#20890).
  */
-export async function mayReturnToSalon(
+export async function planSalonReturn(
   prisma: SalonCommunityPrisma,
   salon: { readonly communityId: string | null | undefined; readonly userId: string },
-): Promise<boolean> {
+): Promise<SalonReturnPlan> {
   const community = await loadSalonCommunity(prisma, { communityId: salon.communityId, actorId: salon.userId });
-  const entry = await planSalonEntry(prisma, community, { kind: 'registered', userId: salon.userId });
-  return entry.kind === 'admitted';
+  const admission = await planSalonEntry(prisma, community, { kind: 'registered', userId: salon.userId });
+  return { community, admission };
 }
