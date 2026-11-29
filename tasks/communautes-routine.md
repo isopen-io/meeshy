@@ -1205,3 +1205,8 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Revue adversariale avant la PR : BLOQUANTE, corrigée dans le lot. Le rejeu relit désormais la garde entière (`stillRefused` : salon toujours dans la même communauté, toujours gardée, ni créateur ni membre), ferme seulement le passage inscrit avec son état d'avant (un autre passage actif se ferme à la date du rejeu, sans rien reposer ; une ligne déjà fermée n'est jamais réécrite), puis met fin à l'appartenance vivante (`endConversationMembership`). Le registre ne garde plus le nom, l'avatar ni l'identifiant d'un tiers, expire à sept jours, se solde seulement sur la valeur lue, et une passe à la fois tient la main (`SET NX EX`). Rouges prouvés sous cinq mutations (garde, fin d'appartenance, nom, passage, solde).
 - Détaché : #21034 (retrait de la conversation côté client, course relecture → fermeture, famine, cache des autres instances, persistance Redis).
 - Prochain lot recommandé : #21034, puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 21:37 UTC
+
+- Début du run : #21035 (#20950) ouverte, dispatch `ci.yml` 46304533045 vert sur `f21ae0875`.
+- `dev` (`1fbae722f`, 20 commits : mentions, réactions, non-lu) fusionnée dans la branche sans conflit (aucun fichier commun) ; client Prisma régénéré, `shared` reconstruit ; `tsc --noEmit` 0 ; 117 suites touchées vertes (1 369 témoins), `tsc-never-loaded` compris.
