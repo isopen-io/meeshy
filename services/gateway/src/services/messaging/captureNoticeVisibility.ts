@@ -457,12 +457,28 @@ export const refusesContentGesture = (row: { readonly messageType: string | null
  * l'EFFACEMENT du pont par les deux clients. C'est l'incident que #20825
  * existe pour fermer, atteint par la troisième lecture du même verdict.
  *
- * Pourquoi le repli garde ici la direction qu'ailleurs on refuse : l'erreur est
- * BORNÉE par le nombre de candidats de la fenêtre (souvent zéro, parfois un),
- * là où le zéro de #20825 et de #20873 effaçait une conversation ENTIÈRE. Une
- * pastille à 7 au lieu de 8 n'est pas un effacement ; et le verdict faisant
- * taire les émetteurs temps réel, seul le repli d'AFFICHAGE des lectures REST
- * la voit.
+ * Pourquoi le repli garde ici la direction qu'ailleurs on refuse — et ce n'est
+ * PAS parce que l'erreur serait bornée. Le premier jet de ce doc-comment
+ * l'écrivait (« souvent zéro, parfois un », « une pastille à 7 au lieu de 8 »)
+ * et son audit l'a **mesuré faux** : un éphémère capturé dont l'avis est le
+ * SEUL non-lu de l'auteur fait tomber son compte de 1 à 0, soit 100 % ; et le
+ * débit autorisé (`MESSAGE_CAPTURE_NOTICES_HOURLY` = 30/h, retenus 24 h par
+ * `CAPTURE_NOTICE_RETENTION_MS`) laisse jusqu'à plusieurs centaines d'avis
+ * vivants dans une fenêtre qui, partant du plancher le PLUS BAS, couvre
+ * presque toute la conversation.
+ *
+ * La vraie raison est que l'autre direction est PIRE EN NATURE, pas en
+ * magnitude. Compter un avis qu'on ne peut pas qualifier le compte pour un
+ * lecteur à qui la diffusion ne l'a jamais livré (`captureNoticeAudience`) :
+ * sa pastille monte sur quelque chose que sa liste refuse de montrer, donc
+ * **que le défilement ne peut pas éteindre** — « there is nothing left to
+ * scroll » (`unreadCountOfParticipant.ts`). Un sous-compte se rattrape au
+ * prochain événement de non-lu ; une pastille indélébile, non.
+ *
+ * Ce qui RESTE ouvert, et qu'il faut dire plutôt que sous-entendre : sur le
+ * chemin tombé, le compte servi peut atteindre zéro, et les lectures REST
+ * jettent le verdict — elles affichent donc ce zéro. Le verdict fait taire les
+ * émetteurs temps réel, pas la liste. Suivi : #20946.
  *
  * Une fenêtre SANS candidat n'émet aucune requête et rend donc `proven: true` :
  * le cas nominal reste gratuit, et il ne peut pas tomber.

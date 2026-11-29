@@ -94,7 +94,7 @@ const EMPTY_BRIDGES: ReadonlyMap<string, { bridge: ConversationBridge; lastReadA
  * `conversation:unread-updated` is the only live signal that moves a
  * recipient's unread pill. The count itself is derived from read cursors, so it
  * is always right at the next full refetch — but the web conversation list runs
- * on `staleTime: Infinity`, so without this push the pill keeps showing its
+ * on a 30 s `staleTime` (not `Infinity`, cf. #20947), so without this push the pill keeps showing its
  * previous value indefinitely while the conversation visibly jumps to the top
  * of the list with a new preview. The badge does not go stale: it lies.
  *
@@ -209,7 +209,7 @@ export async function emitUnreadCountsToRecipients(params: {
     // Ce qui n'est pas prouvé ⇒ on se TAIT (#20825). Pousser le repli de zéros
     // affirmerait « j'ai calculé : tu n'as rien de non lu, et tu n'as aucun
     // pont » sur la foi d'un incident, et l'effacement ne se répare pas tout
-    // seul (la liste web tourne en `staleTime: Infinity`). Le silence, lui,
+    // seul dans l'intervalle (liste web à 30 s, cf. #20947). Le silence, lui,
     // laisse chaque client sur son dernier état connu — faux d'un message,
     // jamais faux de tous.
     //
