@@ -411,21 +411,27 @@ export async function leverBannissementDeParticipant(
     where: { id: targetParticipant.id },
     data: unban.data,
   }))
-  // #20900 — une adhésion qui lève referme la ligne rendue (son `leftAt` d'avant), et le débit se rend.
-  if (community && communityAdmission.kind === 'admitted' && !throttled && targetParticipant.userId) {
-    await givenBackOnFailure(spend, writeSalonAdmission(prisma, {
-      community, admission: communityAdmission, userId: targetParticipant.userId, participantId: targetParticipant.id, conversationId: id, now: new Date(),
-      withdrawTo: { leftAt: targetParticipant.leftAt },
-    }, (guard) => applyCommunityAdmission(prisma, guard.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, socketIO?.getManager()?.getIO()))))
-  }
+  // #20900 — une adhésion qui lève referme la ligne rendue (son `leftAt` d'avant) et rend le débit.
+  // Le bannissement, lui, est déjà levé : la panne se rend comme un refus de la
+  // communauté — sans quoi le geste répondait 500 sur un ban levé que plus rien
+  // n'annonçait, et que le modérateur ne pouvait plus rejouer (aucune cible bannie).
+  const salonEntry = community && targetParticipant.userId ? {
+    community, admission: communityAdmission, userId: targetParticipant.userId, participantId: targetParticipant.id, conversationId: id, now: new Date(),
+    withdrawTo: { leftAt: targetParticipant.leftAt },
+  } : null
+  const admissionFailed = salonEntry && communityAdmission.kind === 'admitted' && !throttled
+    ? await givenBackOnFailure(spend, writeSalonAdmission(prisma, salonEntry, (guard) =>
+        applyCommunityAdmission(prisma, guard.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, socketIO?.getManager()?.getIO())))).then(
+        () => false,
+        (error: unknown) => { logger.error('unban: community admission failed, salon not given back', error as Error); return true },
+      )
+    : false
   // #20890 — un retrait de la communauté commis entre le verdict et l'écriture
   // ne laisse pas l'appartenance rendue : la ligne se referme, et le geste se
   // rend comme un refus de la communauté (bannissement levé, salon non rendu) :
   // la ligne retrouve son `leftAt` d'avant, celui que `liftBanOnly` aurait gardé.
-  const served = unban.membershipRestored && targetParticipant.userId && !(await confirmSalonEntry(prisma, {
-    community, admission: communityAdmission, userId: targetParticipant.userId, participantId: targetParticipant.id, conversationId: id, now: new Date(),
-    withdrawTo: { leftAt: targetParticipant.leftAt },
-  })) ? liftBanOnly() : unban
+  const served = unban.membershipRestored && salonEntry && (admissionFailed || !(await confirmSalonEntry(prisma, salonEntry)))
+    ? liftBanOnly() : unban
   invalidateParticipantLookup(targetParticipant.id, id)
   if (served.membershipRestored) {
     announceConversationLanguageChange({ kind: 'arrival', conversationId: id, language: targetParticipant.language, readerUserId: targetParticipant.userId })

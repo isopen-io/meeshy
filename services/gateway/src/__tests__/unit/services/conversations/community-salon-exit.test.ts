@@ -613,7 +613,11 @@ describe('exitCommunitySalons — #20900, l’annonce suit l’écriture', () =>
     const prisma = deuxSalons();
     const lire = prisma.participant.findMany.getMockImplementation()!;
     prisma.participant.updateMany.mockResolvedValueOnce({ count: 1 });
-    prisma.participant.findMany.mockImplementation(async (args: any) => (args.where.id ? [{ id: 'p-a' }] : lire(args)));
+    // p-b a été fermée par un départ volontaire, à SA date : seule p-a porte la date de cette sortie.
+    const fermeture: Record<string, Date> = { 'p-a': NOW, 'p-b': new Date(NOW.getTime() - 7) };
+    prisma.participant.findMany.mockImplementation(async (args: any) => (args.where.id
+      ? args.where.id.in.filter((id: string) => args.where.isActive === false && fermeture[id]?.getTime() === args.where.leftAt?.getTime()).map((id: string) => ({ id }))
+      : lire(args)));
 
     const result = await sortir({ prisma: prisma as never, socketIOHandler: null }, { communityId: COMMUNITY, userId: PARTANT, now: NOW });
     await result.announcements;
