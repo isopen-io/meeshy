@@ -81,19 +81,21 @@ export async function teamMayGrantShares(
  * Avec `phoneReachability`, l'injoignabilité du téléphone suit le même chemin (`phone:reachable`, #18737) ;
  * les deux réconciliations sont isolées : l'échec de l'une ne prive pas l'autre, et l'appel lève ensuite.
  * Une lecture qui échoue LÈVE : l'appelant journalise, et la loi continue de refuser.
+ * `reconciledByExit` : la sortie du compte vient de solder les cinq réconciliations (#21019) — le compte étant
+ * inutilisable, la loi refuse déjà chaque sens, et les rejouer ne relirait que des registres vides.
  */
 export type TeamShareRevocationDb = SharesBeyondLinkDb & Pick<PrismaClient, 'user'>;
 
 export async function revokeTeamSharesOf(
   prisma: TeamShareRevocationDb,
-  params: { readonly userId: string; readonly now: Date; readonly nowPlaying?: NowPlayingRelayDeps; readonly battery?: BatteryRelayDeps; readonly phoneReachability?: PhoneReachabilityRelayDeps; readonly inactivity?: InactivityRelayDeps; readonly phoneCall?: PhoneCallRelayDeps; readonly fall?: FallRelayDeps; readonly formerEmitters?: FormerEmitters },
+  params: { readonly userId: string; readonly now: Date; readonly nowPlaying?: NowPlayingRelayDeps; readonly battery?: BatteryRelayDeps; readonly phoneReachability?: PhoneReachabilityRelayDeps; readonly inactivity?: InactivityRelayDeps; readonly phoneCall?: PhoneCallRelayDeps; readonly fall?: FallRelayDeps; readonly formerEmitters?: FormerEmitters; readonly reconciledByExit?: boolean },
 ): Promise<void> {
   const account = await prisma.user.findUnique({ where: { id: params.userId }, select: { role: true, ...ACCOUNT_STATE_SELECT } });
   if (isUsableTeamAccount(account)) return;
   const cuts = await withdrawSharesTheLinkDoesNotOpen(prisma, { userId: params.userId, at: params.now });
   // #20973 — une seule énumération des émetteurs possibles, partagée par les cinq réconciliations.
   const shared = { formerEmitters: params.formerEmitters ?? sharedFormerEmitters(prisma, params.userId) };
-  const reconciled = await Promise.allSettled([
+  const reconciled = params.reconciledByExit === true ? [] : await Promise.allSettled([
     params.battery ? reconcileBatteryOfAccount(params.battery, params.userId, shared) : Promise.resolve(),
     params.phoneReachability ? reconcilePhoneReachabilityOfAccount(params.phoneReachability, params.userId, shared) : Promise.resolve(),
     params.inactivity ? reconcileInactivityOfAccount(params.inactivity, params.userId, shared) : Promise.resolve(),

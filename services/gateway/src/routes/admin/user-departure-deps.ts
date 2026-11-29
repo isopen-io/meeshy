@@ -21,7 +21,7 @@ export function userDepartureDepsOf(fastify: FastifyInstance): UserDepartureDeps
   return {
     forgetTeamCircles: (userId) => forgetTeamCircles(fastify, userId),
     revokeTeamShares: (userId, options) =>
-      revokeTeamSharesOf(fastify.prisma, { userId, now: new Date(), formerEmitters: options?.formerEmitters, nowPlaying: nowPlayingRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) }),
+      revokeTeamSharesOf(fastify.prisma, { userId, now: new Date(), formerEmitters: options?.formerEmitters, reconciledByExit: options?.reconciledByExit, nowPlaying: nowPlayingRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) }),
         ...deviceStateRelaysOf({ prisma: fastify.prisma, io: relationIoOf(fastify) }) }),
     endSharedLocation: (userId) =>
       endSharedLocationAfter({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logWarn(fastify.log, `[ADMIN] shared location not ended (userId=${userId})`, error) }, userId, { forget: false }),

@@ -43,8 +43,9 @@ export type AccountExitDeps = {
 /**
  * `forget` : le départ est définitif (suppression), l'épisode de batterie s'oublie aussi. `formerEmitters` : la
  * lecture des émetteurs possibles que l'appelant partage avec ce qui suit la sortie (#20973) ; sinon la fin en lit une.
+ * Rend `true` quand les cinq réconciliations ont abouti : ce qui suit la sortie n'a pas à les rejouer (#21019).
  */
-export type AccountExitFinish = (options: { readonly forget: boolean; readonly formerEmitters?: FormerEmitters }) => Promise<void>;
+export type AccountExitFinish = (options: { readonly forget: boolean; readonly formerEmitters?: FormerEmitters }) => Promise<boolean>;
 
 /** Rend `true` quand l'étape a abouti ; un échec est rapporté, jamais levé. */
 const attempt = async (deps: AccountExitDeps, step: () => Promise<void>): Promise<boolean> => {
@@ -70,15 +71,17 @@ export async function prepareAccountExit(deps: AccountExitDeps, userId: string):
     await attempt(deps, () => clearNowPlayingFor(deps.nowPlaying, userId, { readerIds, hadListening }));
     // #20973 — une seule énumération des émetteurs possibles, partagée par les cinq relais.
     const shared = { formerEmitters: formerEmitters ?? sharedFormerEmitters(deps.battery.prisma, userId) };
-    await attempt(deps, () => reconcileBatteryOfAccount(deps.battery, userId, shared));
+    const batterySettled = await attempt(deps, () => reconcileBatteryOfAccount(deps.battery, userId, shared));
     const reachabilitySettled = await attempt(deps, () => reconcilePhoneReachabilityOfAccount(deps.phoneReachability, userId, shared));
-    await attempt(deps, () => reconcileInactivityOfAccount(deps.inactivity, userId, shared));
-    await attempt(deps, () => reconcilePhoneCallOfAccount(deps.phoneCall, userId, shared));
-    await attempt(deps, () => reconcileFallOfAccount(deps.fall, userId, shared));
-    if (!forget) return;
+    const inactivitySettled = await attempt(deps, () => reconcileInactivityOfAccount(deps.inactivity, userId, shared));
+    const phoneCallSettled = await attempt(deps, () => reconcilePhoneCallOfAccount(deps.phoneCall, userId, shared));
+    const fallSettled = await attempt(deps, () => reconcileFallOfAccount(deps.fall, userId, shared));
+    const reconciled = batterySettled && reachabilitySettled && inactivitySettled && phoneCallSettled && fallSettled;
+    if (!forget) return reconciled;
     await attempt(deps, () => forgetBatteryOf(deps.battery, userId));
     // Une réconciliation ratée garde le registre et la surveillance : le balayage soldera les lecteurs.
     if (reachabilitySettled) await attempt(deps, () => forgetPhoneReachabilityOf(deps.phoneReachability, userId));
+    return reconciled;
   };
 }
 

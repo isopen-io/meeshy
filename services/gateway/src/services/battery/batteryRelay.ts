@@ -308,13 +308,16 @@ async function settleDepartedDuringServing(deps: BatteryRelayDeps, emitterId: st
  * le retrait tout de suite. Plus d'épisode EN COURS (clos par ce pas) et une loi lue : il n'y a plus
  * rien à leur montrer ni à surveiller, rien ne revient au registre. Une loi illisible elle aussi,
  * quelle que soit la phase, remet chaque lecteur servi au registre sous surveillance : le balayage
- * tranche. La loi se lit AVANT le verrou, qui ne garde que le registre.
+ * tranche. La loi se lit SOUS le verrou (#21019) : une sortie écrite entre une lecture faite avant
+ * lui et sa prise serait réconciliée (le lecteur effacé et retiré du registre), puis le rattrapage
+ * remettrait le compte parti au registre. Sous le verrou, la réconciliation de la sortie passe avant
+ * ou après la lecture, jamais entre la lecture et l'écriture.
  */
 async function keepServedUnderWatch(deps: BatteryRelayDeps, emitterId: string, served: readonly string[]): Promise<void> {
-  const audience = await audienceOf(deps, emitterId).catch(() => null);
-  const kept = audience === null ? served : served.filter((readerId) => audience.has(readerId));
-  const lost = served.filter((readerId) => !kept.includes(readerId));
   const orphans = await withBatteryLock(deps.cache, emitterId, async () => {
+    const audience = await audienceOf(deps, emitterId).catch(() => null);
+    const kept = audience === null ? served : served.filter((readerId) => audience.has(readerId));
+    const lost = served.filter((readerId) => !kept.includes(readerId));
     const record = await readBatteryRecord(deps.cache, emitterId);
     if (!record) return served;
     if (audience !== null && record.episode.phase === 'normal') return lost;
@@ -758,9 +761,8 @@ async function settleOwnRegistry(
  * #20973 — seul un émetteur qui a pu le servir passe sous son verrou : celui dont le registre le porte, ou dont le
  * verrou est pris à la lecture (un pas jugé avant la sortie peut encore l'y ranger). Le verrou se lit AVANT le
  * registre : un pas qui le relâche entre les deux a déjà écrit, et la lecture du registre le voit. Un émetteur libre
- * qui ne le porte pas n'a rien à effacer, et un pas qu'il prendra ensuite juge l'accès sous le verrou — sauf le
- * rattrapage de {@link keepServedUnderWatch}, qui lit la loi AVANT son verrou : un compte parti qu'il remettrait au
- * registre en sort au balayage suivant, comme avant ce lot (#21019).
+ * qui ne le porte pas n'a rien à effacer, et un pas qu'il prendra ensuite juge l'accès sous le verrou, rattrapage de
+ * {@link keepServedUnderWatch} compris (#21019).
  */
 async function reconcileBatteryAsReader(deps: BatteryRelayDeps, userId: string, shared: FormerEmitters | undefined): Promise<void> {
   const emitters = await formerEmittersFor(deps.prisma, userId, shared);
