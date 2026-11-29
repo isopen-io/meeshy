@@ -1178,3 +1178,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Revue adversariale : non bloquante. Corrigé dans le lot : droits partiels, témoin des portes qui ne pouvait pas tomber, témoin de la décision `canViewHistory`. Détaché : #20993 (lien lu au moment de l'instantané, course de `restoreBefore`, `guestShareLinkId`, `shareLinkId` d'un passage précédent).
 - Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/services`, `src/__tests__/unit/routes/conversations`, `src/services/conversations`, `src/routes/conversations`, `src/__tests__/security`, sweeps de réactivation et `tsc-never-loaded` verts hors HEIF (binaires absents du conteneur, connu).
 - Prochain lot recommandé : #20993, puis #20950 et #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 15:37 UTC
+
+- #20994 (#20951) fusionnée dans `dev` à 17 h 20 UTC (`0ba3239a8`) : `dev` a bougé deux fois pendant les dispatchs (26 commits, aucun fichier commun) ; fusionnée dans la branche, `tsc` et 241 suites rejoués sur l'arbre fusionné, preuve commentée sur la PR. #20951 fermée avec sa preuve.
+
+## 2026-11-29 — réveil 17:37 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `conversationEntryAdmission.ts`, `salonEntryConfirmation.ts`, `memberAdmission.ts`, `sharing-invite.ts` ni `link-admission*.ts` (les PR ouvertes touchent les mentions, les cercles, le temps réel, le non-lu, le jeu).
+- Lot : #20993 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
