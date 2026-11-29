@@ -28,7 +28,14 @@ export type GameRetentionCell = {
   readonly suppressed: boolean;
 };
 
-export type GameRetentionCohort = { readonly weekStart: string; readonly accounts: number | null } & Readonly<Record<RetentionHorizon, GameRetentionCell>>;
+export type GameRetentionCells = Readonly<Record<RetentionHorizon, GameRetentionCell>>;
+
+/** `classic` (#20620, #20638) : le retour CE jour-là ; `null` d'une passerelle d'avant #20620, rendu « — ». */
+export type GameRetentionCohort = {
+  readonly weekStart: string;
+  readonly accounts: number | null;
+  readonly classic: GameRetentionCells | null;
+} & GameRetentionCells;
 
 export type GameDay = {
   readonly day: string;
@@ -44,6 +51,8 @@ export type GameBaseline = {
   readonly windowDays: number;
   readonly sampled: boolean;
   readonly retention: readonly GameRetentionCohort[];
+  /** La semaine où la mesure du retour classique a commencé (#20638) ; `null` sans compte mesuré, ou d'une passerelle d'avant. */
+  readonly classicSince: string | null;
   readonly daily: readonly GameDay[];
   readonly longFlames: { readonly minDays: number; readonly alive: number } | null;
   readonly guards: { readonly gameHidden: number | null; readonly gameNotificationsOff: number | null };
@@ -73,16 +82,22 @@ function decodeCell(raw: unknown): GameRetentionCell {
   };
 }
 
+const decodeCells = (record: Readonly<Record<string, unknown>>): GameRetentionCells => ({
+  day1: decodeCell(record.day1),
+  day7: decodeCell(record.day7),
+  day30: decodeCell(record.day30),
+});
+
 function decodeCohort(raw: unknown): GameRetentionCohort | null {
   const record = recordOf(raw);
   const weekStart = dayOf(record?.weekStart);
   if (record === null || weekStart === null) return null;
+  const classic = recordOf(record.classic);
   return {
     weekStart,
     accounts: nonNegative(record.accounts),
-    day1: decodeCell(record.day1),
-    day7: decodeCell(record.day7),
-    day30: decodeCell(record.day30),
+    classic: classic === null ? null : decodeCells(classic),
+    ...decodeCells(record),
   };
 }
 
@@ -116,6 +131,7 @@ export function decodeGameBaseline(raw: unknown): GameBaseline | null {
     windowDays,
     sampled: payload.sampled === true,
     retention: payload.retention.map(decodeCohort).filter((cohort): cohort is GameRetentionCohort => cohort !== null),
+    classicSince: dayOf(payload.classicSince),
     daily: payload.daily.map(decodeDay).filter((day): day is GameDay => day !== null),
     longFlames: decodeLongFlames(payload.longFlames),
     guards: { gameHidden: nonNegative(guards?.gameHidden), gameNotificationsOff: nonNegative(guards?.gameNotificationsOff) },
