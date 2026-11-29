@@ -12,6 +12,7 @@ import {
   loadReaderHistoryFloor,
 } from '../services/historyFloor.js';
 import { withoutDeadShareLinks } from '../services/attachments/fileReaderAdmission.js';
+import { pendingRequestUserIds } from '../services/messaging/pendingMessageRequests.js';
 import { PARTICIPATION_VIVANTE } from './conversations/utils/access-control.js';
 import { mapMessageProtectionFields } from './conversations/messageProtectionProjection.js';
 import { keepAliveForReaderAcrossConversations, withInheritedExpiry } from '../services/messaging/quoteCascade.js';
@@ -272,7 +273,7 @@ export default async function mentionRoutes(fastify: FastifyInstance) {
         ? []
         : await prisma.participant.findMany({
             where: { ...PARTICIPATION_VIVANTE, userId, conversationId: { in: mentionConversationIds } },
-            select: { id: true, conversationId: true, userId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
+            select: { id: true, conversationId: true, userId: true, messageRequestAt: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
             // #4165 — borné, et la borne est EXACTE, pas un plafond arbitraire :
             // un utilisateur n'a au plus qu'UNE participation active par
             // conversation, donc le nombre de conversations distinctes de la
@@ -281,7 +282,39 @@ export default async function mentionRoutes(fastify: FastifyInstance) {
           });
 
       // La loi du LIEN, partagée avec cinq autres sites — jamais une copie.
-      const admittedReaderRows = await withoutDeadShareLinks(prisma, mentionReaderRows, new Date());
+      const linkAdmittedRows = await withoutDeadShareLinks(prisma, mentionReaderRows, new Date());
+
+      // La DEMANDE de message en attente (#20971) — la QUATRIÈME population que
+      // cette inbox admettait de trop, et la seule que #20969 n'avait pas
+      // fermée. Un inconnu dont la demande n'est pas acceptée ne fait plus
+      // sonner le téléphone de sa cible (#14107) et ne reçoit plus
+      // `mention:created` (#20970) ; il lisait pourtant ici le TEXTE intégral
+      // du message qui le nomme. Même asymétrie que celle de #20969 : la
+      // surface qui sert le texte avait une garde de moins que celle qui sert
+      // l'événement.
+      //
+      // **Le prédicat PARTAGÉ, appelé par ligne, et ce n'est pas une
+      // maladresse.** `pendingRequestUserIds` répond « quels utilisateurs sont
+      // en demande » pour les lignes d'UNE conversation ; ici les lignes sont
+      // celles d'UN lecteur dans PLUSIEURS conversations, donc l'interroger en
+      // bloc retiendrait toutes les conversations dès qu'une seule porte la
+      // marque. L'appeler par ligne garde le site UNIQUE de la subtilité : la
+      // marque doit être une DATE, et une colonne ABSENTE ne silencie pas —
+      // c'est un défaut de projection, que le témoin de projection attrape, pas
+      // une autorisation.
+      //
+      // **Pourquoi aucune seconde lecture, là où `mentionRecipients` en fait
+      // une.** Là-bas les demandes se lisent SANS clause d'activité, parce que
+      // `messageRequestAt` survit sur des lignes que l'audience vivante ne voit
+      // plus. Ici c'est inutile pour une raison de SCHÉMA :
+      // `@@unique([conversationId, userId, sessionTokenHash])` fait d'un
+      // INSCRIT un `(C, userId, null)`, donc il a au plus UNE ligne par
+      // conversation — et cette route est authentifiée en inscrit. Si son
+      // unique ligne est inactive, la lecture ci-dessus ne rend rien et le
+      // fail-closed écarte déjà la conversation.
+      const admittedReaderRows = linkAdmittedRows.filter(
+        (row) => !pendingRequestUserIds([row]).has(userId),
+      );
       // Le PLANCHER de ce lecteur, par conversation. `loadHistoryFloorsFor`
       // rend les planchers ALIGNÉS sur les lignes passées.
       const readerFloors = await loadHistoryFloorsFor(prisma, admittedReaderRows);

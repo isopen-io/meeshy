@@ -60,11 +60,13 @@ const CONV_VIVANT = '507f1f77bcf86cd799430010';
 const CONV_LIEN_ECHU = '507f1f77bcf86cd799430011';
 const CONV_SOUS_PLANCHER = '507f1f77bcf86cd799430012';
 const CONV_BANNI = '507f1f77bcf86cd799430013';
+const CONV_DEMANDE = '507f1f77bcf86cd799430014';
 
 const PART_VIVANT = '507f1f77bcf86cd799430020';
 const PART_LIEN_ECHU = '507f1f77bcf86cd799430021';
 const PART_SOUS_PLANCHER = '507f1f77bcf86cd799430022';
 const PART_BANNI = '507f1f77bcf86cd799430023';
+const PART_DEMANDE = '507f1f77bcf86cd799430024';
 
 const MSG = (n: number) => `507f1f77bcf86cd79943003${n}`;
 
@@ -112,21 +114,21 @@ async function servedMentions(rows: readonly any[]): Promise<{ ids: string[]; pr
       id: PART_VIVANT, conversationId: CONV_VIVANT, userId: USER_ID, role: 'member',
       joinedAt: JADIS, historyVisibleFrom: null, shareLinkId: null,
       permissions: null, anonymousSession: null, user: { role: 'USER' },
-      isActive: true, bannedAt: null,
+      isActive: true, bannedAt: null, messageRequestAt: null,
     },
     // Entré par un lien désormais ÉCHU.
     [CONV_LIEN_ECHU]: {
       id: PART_LIEN_ECHU, conversationId: CONV_LIEN_ECHU, userId: USER_ID, role: 'member',
       joinedAt: JADIS, historyVisibleFrom: null, shareLinkId: LIEN_ECHU,
       permissions: null, anonymousSession: null, user: { role: 'USER' },
-      isActive: true, bannedAt: null,
+      isActive: true, bannedAt: null, messageRequestAt: null,
     },
     // Arrivé APRÈS le message qui le nomme.
     [CONV_SOUS_PLANCHER]: {
       id: PART_SOUS_PLANCHER, conversationId: CONV_SOUS_PLANCHER, userId: USER_ID, role: 'member',
       joinedAt: ARRIVEE, historyVisibleFrom: ARRIVEE, shareLinkId: LIEN_VIVANT,
       permissions: null, anonymousSession: null, user: { role: 'USER' },
-      isActive: true, bannedAt: null,
+      isActive: true, bannedAt: null, messageRequestAt: null,
     },
     // ACTIF-ET-BANNI : la ligne EXISTE en base (#10436 a fermé le producteur,
     // la migration `2026-11-07-participant-active-and-banned` n'a été exécutée
@@ -136,7 +138,16 @@ async function servedMentions(rows: readonly any[]): Promise<{ ids: string[]; pr
       id: PART_BANNI, conversationId: CONV_BANNI, userId: USER_ID, role: 'member',
       joinedAt: JADIS, historyVisibleFrom: null, shareLinkId: null,
       permissions: null, anonymousSession: null, user: { role: 'USER' },
-      isActive: true, bannedAt: JADIS,
+      isActive: true, bannedAt: JADIS, messageRequestAt: null,
+    },
+    // DEMANDE DE MESSAGE EN ATTENTE (#20971) : la ligne est VIVANTE — ni
+    // inactive, ni bannie — et le lien est sain. Rien de ce que #20969 a posé
+    // ne l'écarte ; seule la marque `messageRequestAt` le fait.
+    [CONV_DEMANDE]: {
+      id: PART_DEMANDE, conversationId: CONV_DEMANDE, userId: USER_ID, role: 'member',
+      joinedAt: JADIS, historyVisibleFrom: null, shareLinkId: null,
+      permissions: null, anonymousSession: null, user: { role: 'USER' },
+      isActive: true, bannedAt: null, messageRequestAt: JADIS,
     },
   };
 
@@ -312,5 +323,78 @@ describe('GET /mentions/me — le PLANCHER et le LIEN, sur la porte qui sert le 
     const { probe } = await servedMentions([]);
 
     expect(probe.readerReads).toEqual([]);
+  });
+});
+
+/**
+ * ## La QUATRIÈME population de #20971 : la DEMANDE de message en attente
+ *
+ * #20969 a fermé trois des quatre populations que l'inbox admettait de trop —
+ * le banni-mais-actif, l'inscrit au lien échu, celui que le plancher exclut.
+ * La quatrième restait : **le porteur d'une demande de message en attente**,
+ * que `withoutPendingMessageRequests` retient sur le socket depuis #14107 et
+ * que l'unité partagée retient sur les six émetteurs depuis #20970.
+ *
+ * Même asymétrie que celle que #20969 a corrigée : **la surface qui sert le
+ * TEXTE avait une garde de moins que celle qui sert l'événement.** Un inconnu
+ * dont la demande n'est pas acceptée ne fait plus sonner le téléphone de sa
+ * cible, ne reçoit plus `mention:created` — et lisait le texte intégral du
+ * message en appelant `GET /mentions/me`.
+ *
+ * ### Pourquoi la marque se lit sur la ligne DÉJÀ LUE, et pas par une seconde lecture
+ *
+ * `mentionRecipients.ts` lit les demandes **sans aucune clause d'activité**,
+ * parce que `messageRequestAt` survit sur des lignes que l'audience vivante ne
+ * voit plus (`delete-for-me.ts`, `leave.ts`, `participant-ban-core.ts` écrivent
+ * `isActive: false` sans l'effacer). Transposer tel quel ici demanderait une
+ * seconde lecture — et c'est INUTILE, pour une raison de SCHÉMA, pas de
+ * commodité :
+ *
+ * > `@@unique([conversationId, userId, sessionTokenHash])` — un INSCRIT est
+ * > `(C, userId, null)`, donc il a **au plus UNE** ligne par conversation
+ * > (la troisième colonne n'existe que pour distinguer les anonymes entre eux).
+ *
+ * Cette route est authentifiée en inscrit. Si l'unique ligne du lecteur est
+ * inactive, la lecture sous `PARTICIPATION_VIVANTE` ne rend rien et le
+ * fail-closed de #20969 écarte déjà la conversation. Il n'y a donc aucune
+ * population qu'une seconde lecture attraperait — la colonne sur la lecture
+ * existante est EXACTE ici, et ne l'est pas chez `mentionRecipients`, qui juge
+ * des CANDIDATS dont on ne sait rien.
+ *
+ * Le prédicat est `pendingRequestUserIds` (`services/messaging/pendingMessageRequests.ts`),
+ * le jumeau PUR qui existe précisément pour les sites qui ont déjà la colonne —
+ * jamais une quatrième copie de la règle.
+ */
+describe('GET /mentions/me — la DEMANDE de message en attente (#20971)', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('ne sert PAS la mention d’une conversation où le lecteur porte une DEMANDE en attente', async () => {
+    const { ids } = await servedMentions([
+      mention(MSG(1), CONV_VIVANT, MAINTENANT),
+      mention(MSG(4), CONV_DEMANDE, MAINTENANT),
+    ]);
+
+    expect(ids).toEqual([MSG(1)]);
+  });
+
+  it('ne sert RIEN quand la seule mention vient d’une conversation en demande', async () => {
+    const { ids } = await servedMentions([mention(MSG(4), CONV_DEMANDE, MAINTENANT)]);
+
+    expect(ids).toEqual([]);
+  });
+
+  /**
+   * **Le témoin de PROJECTION, et il ne se subsume pas avec ceux de valeur.**
+   * Un double Prisma rend les colonnes de ses lignes quel que soit le `select`
+   * — donc les deux témoins ci-dessus resteraient VERTS si la route cessait de
+   * projeter `messageRequestAt`, pendant qu'en production la colonne vaudrait
+   * `undefined` et que `pendingRequestUserIds`, qui exige une DATE, ne
+   * retiendrait plus personne. La garde serait inerte sans qu'aucun témoin ne
+   * rougisse (#20906).
+   */
+  it('DEMANDE la colonne de la marque dans sa projection', async () => {
+    const { probe } = await servedMentions([mention(MSG(1), CONV_VIVANT, MAINTENANT)]);
+
+    expect(probe.readerReads[0]?.select).toMatchObject({ messageRequestAt: true });
   });
 });
