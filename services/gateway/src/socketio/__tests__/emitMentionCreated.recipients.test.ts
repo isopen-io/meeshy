@@ -85,13 +85,15 @@ const prismaWith = (participants: readonly ParticipantRow[], links: readonly Lin
   },
 });
 
+type EmittedPayload = { mentionedUserId: string; content: string; senderId: string };
+
 const collectingIo = () => {
-  const sent: Array<{ room: string; payload: { mentionedUserId: string; content: string } }> = [];
+  const sent: Array<{ room: string; payload: EmittedPayload }> = [];
   return {
     sent,
     io: {
       to: (room: string) => ({
-        emit: (_event: string, payload: { mentionedUserId: string; content: string }) => {
+        emit: (_event: string, payload: EmittedPayload) => {
           sent.push({ room, payload });
         },
       }),
@@ -332,6 +334,158 @@ describe('emitMentionCreated — la demande en attente déborde l’audience viv
       prisma,
       now: NOW,
       newlyMentionedUserIds: ['u-bob'],
+      readership: { kind: 'room' },
+    });
+
+    expect(sent).toEqual([]);
+  });
+});
+
+/**
+ * ## `editorUserId` et `announcedSenderId` répondent à DEUX questions (#20970)
+ *
+ * Les six transports partagent désormais cette unité, et les deux derniers
+ * arrivés — les `broadcastNewMessage` du chemin d'ENVOI — ont fait apparaître
+ * une distinction que les quatre transports d'ÉDITION ne pouvaient pas
+ * montrer : chez eux l'auteur est toujours un inscrit, donc « qui ne doit pas
+ * recevoir » et « qui le client doit nommer » sont le même `User.id`.
+ *
+ * Sur le chemin d'ENVOI ils divergent. Un expéditeur ANONYME n'a aucun
+ * `User.id` : la garde d'auto-mention n'a personne à comparer (`editorUserId`
+ * vaut `null`, et aucun nommé ne peut l'égaler), pendant que
+ * `MentionCreatedEventData.senderId` est REQUIS et que les deux sites y
+ * annoncent depuis toujours le `Participant.id` de l'expéditeur.
+ *
+ * Les confondre coûterait dans les deux sens : poser le `Participant.id` en
+ * `editorUserId` ferait comparer un identifiant de participation à des
+ * `User.id` — la confusion d'espaces que `messageMentions.ts` documente comme
+ * ayant déjà coûté une règle — et annoncer `null` changerait le FIL pour des
+ * clients qui lisent ce champ, ce que la rétrocompatibilité interdit.
+ */
+describe('emitMentionCreated — ce que la charge ANNONCE n’est pas la garde d’auto-mention', () => {
+  it('annonce `announcedSenderId` quand l’appelant le dit, sans toucher la garde d’auto-mention', async () => {
+    const { io, sent } = collectingIo();
+
+    await emitMentionCreated({
+      ...baseParams,
+      io,
+      prisma: prismaWith([{ id: 'p-bob', userId: 'u-bob' }]),
+      now: NOW,
+      // L'auteur est anonyme : aucun `User.id` à retenir…
+      editorUserId: null,
+      // …mais la charge annonce son `Participant.id`, comme les deux sites du
+      // chemin d'envoi le faisaient avant de converger ici.
+      announcedSenderId: 'p-anonyme',
+      newlyMentionedUserIds: ['u-bob'],
+      readership: { kind: 'room' },
+    });
+
+    expect(sent.map((entry) => entry.payload.senderId)).toEqual(['p-anonyme']);
+  });
+
+  /**
+   * **Le témoin qui sépare vraiment les deux champs.** Un nommé ÉGAL à ce que
+   * la charge annonce, mais DIFFÉRENT de l'auteur, doit être servi : si un
+   * seul champ gouvernait les deux questions, il serait pris pour l'auteur et
+   * perdrait sa mention. C'est la forme du défaut qu'une fusion des deux
+   * champs produirait, et elle est invisible tant que les deux valeurs
+   * coïncident — c'est-à-dire sur les quatre transports d'ÉDITION.
+   */
+  it('sert un nommé égal à l’identité ANNONCÉE mais distinct de l’auteur', async () => {
+    const { io, sent } = collectingIo();
+
+    await emitMentionCreated({
+      ...baseParams,
+      io,
+      prisma: prismaWith([{ id: 'p-relais', userId: 'u-relais' }]),
+      now: NOW,
+      editorUserId: 'u-alice',
+      announcedSenderId: 'u-relais',
+      newlyMentionedUserIds: ['u-relais'],
+      readership: { kind: 'room' },
+    });
+
+    expect(sent.map((entry) => entry.payload.mentionedUserId)).toEqual(['u-relais']);
+  });
+
+  /**
+   * Ni auteur ni identité annoncée ⇒ **rien ne part**, le même arbitrage FERMÉ
+   * que `readership.kind === 'unknown'` prend sur la même charge. Fabriquer une
+   * chaîne vide livrerait aux trois clients un expéditeur qui n'existe pas, sur
+   * un champ que `MentionCreatedEventData` déclare présent.
+   */
+  it('n’émet RIEN quand l’appelant ne sait ni qui écrit ni qui annoncer', async () => {
+    const { io, sent } = collectingIo();
+
+    await emitMentionCreated({
+      ...baseParams,
+      io,
+      prisma: prismaWith([{ id: 'p-bob', userId: 'u-bob' }]),
+      now: NOW,
+      editorUserId: null,
+      newlyMentionedUserIds: ['u-bob'],
+      readership: { kind: 'room' },
+    });
+
+    expect(sent).toEqual([]);
+  });
+
+  /**
+   * **Le trou que l'audit adversarial de #20970 a mesuré dans ce lot.** Le
+   * repli était écrit `announcedSenderId === null` sous un commentaire qui
+   * parlait de « fabriquer une chaîne vide » : la chaîne vide passait donc,
+   * sous une prose qui affirmait le contraire.
+   */
+  it('traite une identité annoncée VIDE comme absente — rien ne part', async () => {
+    const { io, sent } = collectingIo();
+
+    await emitMentionCreated({
+      ...baseParams,
+      io,
+      prisma: prismaWith([{ id: 'p-bob', userId: 'u-bob' }]),
+      now: NOW,
+      editorUserId: null,
+      announcedSenderId: '',
+      newlyMentionedUserIds: ['u-bob'],
+      readership: { kind: 'room' },
+    });
+
+    expect(sent).toEqual([]);
+  });
+
+  /**
+   * La garde de VÉRACITÉ des deux blocs dépliés du chemin d'ENVOI
+   * (`if (targetUserId && …)`), que la convergence avait laissée tomber. Aucun
+   * résolveur ne rend d'id vide aujourd'hui : c'est un piège désarmé, pas une
+   * panne — et le dépôt ne laisse pas un piège armé au motif que personne n'a
+   * marché dessus (cycle 84).
+   */
+  it('n’adresse pas une room composée sur un nommé VIDE', async () => {
+    const { io, sent } = collectingIo();
+
+    await emitMentionCreated({
+      ...baseParams,
+      io,
+      prisma: prismaWith([{ id: 'p-bob', userId: 'u-bob' }]),
+      now: NOW,
+      newlyMentionedUserIds: ['', 'u-bob'],
+      readership: { kind: 'room' },
+    });
+
+    expect(sent.map((entry) => entry.room)).toEqual(['user:u-bob']);
+  });
+
+  it('garde l’auto-mention sur `editorUserId`, jamais sur l’identité annoncée', async () => {
+    const { io, sent } = collectingIo();
+
+    await emitMentionCreated({
+      ...baseParams,
+      io,
+      prisma: prismaWith([{ id: 'p-alice', userId: 'u-alice' }]),
+      now: NOW,
+      editorUserId: 'u-alice',
+      announcedSenderId: 'p-autre-chose',
+      newlyMentionedUserIds: ['u-alice'],
       readership: { kind: 'room' },
     });
 

@@ -204,12 +204,23 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   // dans `socketio/drainDeliveryReceipt.ts` (une responsabilité, un fichier) en
   // laissant une couture de 25 lignes — le nom que le drain appelle et que les
   // témoins doublent. Le fichier rend 162 lignes en livrant une feature.
-  'socketio/MeeshySocketIOManager.ts': 3560,
+  //
+  // #20982 — 3560 → 3555, et ce nombre est la MESURE de l'arbre FUSIONNÉ, pas
+  // l'arithmétique des deux côtés. Les deux lots ont fait la même manœuvre en
+  // parallèle sur le même fichier : #20978 a sorti l'accusé de remise du drain,
+  // celui-ci a sorti vers `callEventsWiring.ts` le bloc d'arguments de
+  // `setupCallEvents` pour pouvoir lui passer une dépendance de plus (le
+  // transport des trois audiences d'une réaction). Ma branche portait 3717
+  // depuis 3722 ; `dev` portait 3560 ; l'arbre fusionné en rend 3555, parce que
+  // les deux extractions tiennent ensemble. Recopier l'un des deux chiffres
+  // aurait annulé l'autre lot au cliquet — un cliquet se repose sur ce qu'on
+  // MESURE, jamais sur ce qu'un côté du conflit affirme.
+  'socketio/MeeshySocketIOManager.ts': 3555,
   'services/message-translation/MessageTranslationService.ts': 3303,
   'services/MessageReadStatusService.ts': 3194,
   'services/CallService.ts': 3049,
   'services/PostService.ts': 2114,
-  'socketio/handlers/MessageHandler.ts': 2269,
+  'socketio/handlers/MessageHandler.ts': 2136,
   'server.ts': 1406,
   'services/PostFeedService.ts': 1199,
   'services/messaging/MessageProcessor.ts': 1110,

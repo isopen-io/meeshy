@@ -25,7 +25,7 @@ import type { InactivityLastBattery, InactivityLastPosition } from '@meeshy/shar
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { fallAnnouncementOf, fallReportVerdict, fallStep, fallTombstoneCovers, fallUrgencyStep, isFallLive, servedFall } from '@meeshy/shared/utils/fall-detection';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { batteryCandidatesOf, formerEmittersOf, settleEach } from '../battery/batteryAccess';
+import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import { fallAllowedAmong, fallConsentGiven, type FallDb } from './fallAccess';
 import {
   clearFall,
@@ -375,9 +375,9 @@ export async function refreshFallServedOf(deps: FallRelayDeps, emitterId: string
  * les deux rôles. Comme LECTEUR, ses émetteurs possibles comptent les comptes de l'équipe même quand
  * il n'en est plus : c'est justement le rôle perdu qui les retire de ses candidats.
  */
-export async function reconcileFallOfAccount(deps: FallRelayDeps, userId: string): Promise<void> {
+export async function reconcileFallOfAccount(deps: FallRelayDeps, userId: string, options: { readonly formerEmitters?: FormerEmitters } = {}): Promise<void> {
   await sendDepartures(deps, userId, await dropOutsideAudience(deps, userId));
-  const emitters = await formerEmittersOf(deps.prisma, userId);
+  const emitters = await formerEmittersFor(deps.prisma, userId, options.formerEmitters);
   if (emitters.length === 0) return;
   const allowed = await fallAllowedAmong(deps.prisma, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: nowDate(deps) });
   await settleEach(emitters.filter((id) => !allowed.has(id)), async (emitterId) => {

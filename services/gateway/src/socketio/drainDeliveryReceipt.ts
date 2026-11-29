@@ -71,17 +71,25 @@ export type DrainDeliveryReceiptDeps = Omit<ReadStatusBroadcastDeps, 'readStatus
  * tout.
  *
  * **Le compte des émetteurs, mesuré plutôt qu'affirmé** — l'audit adversarial du
- * lot a réfuté le « cinquième » de ma première rédaction. L'unité a TROIS sites
- * d'appel après ce lot (ce module, `services/messaging/senderBacklogRead.ts`,
- * `routes/conversations/receipts.ts`) et **deux** émetteurs de
- * `read-status:updated` restent dehors : `autoDeliverToOnlineRecipients`
- * (`socketio/handlers/MessageHandler.ts`, qui compose sa charge et sa préférence
- * à la main) et `socketio/handlers/ConversationHandler.ts`. Le premier n'a PAS
- * le défaut de ce lot — son agrégat EST le message qui vient d'arriver, donc il
- * décrit exactement ce qu'il a figé — mais c'est la réponse à la question que ce
- * lot pose lui-même (« lesquels de mes appelants sont sur le repli ? »), et la
- * donner à moitié serait refaire l'erreur qu'il documente. Leur convergence est
- * à instruire (#21006), pas à supposer.
+ * lot a réfuté le « cinquième » de ma première rédaction. Le compte n'est pas
+ * écrit ici : il est tenu par un témoin
+ * (`__tests__/read-status-emitter-convergence.test.ts`), parce qu'un compte
+ * recopié dans un doc-comment dérive au premier émetteur ajouté — ce qui est
+ * arrivé à CE paragraphe en moins d'un jour.
+ *
+ * **Et l'exonération qu'il portait était fausse** (#21006). Il affirmait
+ * d'`autoDeliverToOnlineRecipients` que « son agrégat EST le message qui vient
+ * d'arriver, donc il décrit exactement ce qu'il a figé ». Mesuré : son repli
+ * agrégé (`getLatestMessageSummary`) ne reçoit PAS l'id du message livré, il lit
+ * le DERNIER message non supprimé du fil — deux messages dans la même fenêtre,
+ * et l'accusé du premier nommait le second. Le site CONSOMME l'unité depuis
+ * #21006, en lui déclarant le message livré.
+ *
+ * > **Une exonération est une affirmation, et c'est celle que personne ne
+ * > revérifie** — elle dispense justement de regarder. Celle-ci était
+ * > vraisemblable, vraie du cas nominal (un seul message en vol), et fausse dès
+ * > qu'il y en avait deux. La vérification tenait en une ouverture : le
+ * > producteur du résumé ne reçoit pas l'id du message.
  *
  * > **Un repli LEGACY nommé dans un doc-comment ne dit pas QUI est encore
  * > dessus.** La question à poser à tout champ facultatif qui dégrade est :
@@ -249,18 +257,26 @@ export async function emitDrainDeliveryReceipts(
     convParticipants.set(row.conversationId, list);
   }
 
-  // La préférence d'accusé est lue UNE fois avant l'éventail, et son résultat
-  // est JETÉ (#20978, audit adversarial). Ce n'est pas un second verdict — le
-  // seul verrou reste celui de `broadcastReadStatus` — c'est un ORDRE : les K
-  // diffusions partent en parallèle, `loadPrivacyPreferencesCached` n'a aucune
-  // déduplication en vol, et sur un cache froid K lectures concurrentes
-  // paieraient K allers-retours en base pour la même ligne. Cette lecture-ci les
-  // sérialise derrière une seule. Elle est gratuite pour un lecteur sans compte
-  // (court-circuit vers les défauts, sans cache ni base) et sans risque de
-  // panne : `getPreferences` retombe sur les défauts en cas d'accroc.
-  await deps.privacyPreferencesService
-    .shouldShowReadReceipts(readerKey, isAnonymous)
-    .catch(() => undefined);
+  // #21008 — l'ATTÉNUATION de #20978 est RETIRÉE, parce que ce qu'elle
+  // compensait est corrigé à la source.
+  //
+  // Ce site lisait la préférence UNE fois avant l'éventail et JETAIT son
+  // résultat : pas un second verdict, un ORDRE. `loadPrivacyPreferencesCached`
+  // n'avait aucune déduplication en vol, donc les K diffusions parallèles
+  // payaient K allers-retours en base pour la même ligne, et cette lecture-ci
+  // les sérialisait derrière une seule. La carte de promesses EN VOL du cache
+  // partagé les joint désormais, et elle le fait pour TOUS ses appelants —
+  // `grep -rn 'loadPrivacyPreferencesCached(' src | grep -v __tests__` les
+  // relève — et non pour ce seul chemin : **une défense posée chez un appelant
+  // ne protège que cet appelant-là.** (Le compte n'est pas écrit ici : ce lot
+  // l'a d'abord estimé à sept et mesuré vingt-et-un, et un compte recopié
+  // dérive au premier appelant ajouté.)
+  //
+  // Mesuré dans les deux sens (`drain-delivery-receipt-scope.test.ts` § « le
+  // drain ne paie qu'UNE lecture de préférence pour K conversations ») : la
+  // prémisse de l'atténuation était juste (sans déduplication et sans elle, 3
+  // conversations ⇒ 3 lectures), et elle est désormais sans objet (avec la
+  // déduplication et sans elle, 3 conversations ⇒ 1 lecture).
 
   await Promise.allSettled(
     [...ownParticipant].map(async ([conversationId, own]) => {

@@ -19,9 +19,15 @@ const harness = (options: { mode?: string | null; bubble?: boolean; member?: boo
     }),
     createUpdateEvent: jest.fn(async () => ({ messageId: 'm-live', conversationId: GROUP, emoji: '👍', action: 'add' })),
   };
-  const io = { to: (room: string) => ({ emit: (event: string, payload: unknown) => void emitted.push({ room, event, payload }) }) };
+  // #20982 — le transport des TROIS audiences remplace l'`io` nu. Ces témoins
+  // observent la première ; les deux autres ont leurs propres témoins
+  // (`callReactionOnBubble.troisAudiences-20982.test.ts`).
+  const reactionMutations = {
+    getIO: () => ({ to: (room: string) => ({ emit: (event: string, payload: unknown) => void emitted.push({ room, event, payload }) }) }),
+    enqueueOfflineReactionMutation: jest.fn(async () => {}),
+  };
   const reflect = () =>
-    reflectCallReactionOnBubble({ prisma: prisma as never, reactions: reactions as never, io: io as never }, { callId: CALL, userId: 'bob', emoji: '👍' });
+    reflectCallReactionOnBubble({ prisma: prisma as never, reactions: reactions as never, reactionMutations: reactionMutations as never }, { callId: CALL, userId: 'bob', emoji: '👍' });
   return { prisma, reactions, emitted, reflect };
 };
 

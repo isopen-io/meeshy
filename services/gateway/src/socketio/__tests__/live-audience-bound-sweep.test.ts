@@ -40,7 +40,7 @@ import { sweepUnboundedLiveReads } from './live-audience-bound-sweep';
  *
  * | ligne(s) | ce qui la retient |
  * |---|---|
- * | `handlers/MessageHandler.ts` | chemin tenu par une autre branche vivante au relevé du 2026-11-20 (règle d'asymétrie #5243) : la session qui n'a rien écrit cède |
+ * | `autoDeliveryReceipt.ts` (ex-`handlers/MessageHandler.ts`, #21006) | chemin tenu par une autre branche vivante au relevé du 2026-11-20 (règle d'asymétrie #5243) : la session qui n'a rien écrit cède. **La lecture n'a pas changé de borne, elle a changé de FICHIER** : #21006 a extrait la remise automatique du handler, et la clé de cet inventaire étant le chemin, un déménagement la reclasse sans rien déborner |
  * | `routes/conversations/guest-sessions.ts`, `emitConversationActivityUpdate.ts` | la liste sert aussi d'EFFECTIF (`memberCount: remaining.length`) : un effectif tronqué est un nombre FAUX servi aux clients, pas une audience partielle. La troncature y exige une décision que ce lot ne prend pas |
  * | `participant-superset.ts` | **parti au lot #20051** : sa valeur voyage jusqu'à la file hors ligne de `message:new`, la seule porte DURABLE d'un message. Une troncature s'y rend donc comme une panne (`undefined`), jamais comme une liste |
  * | les dix autres | des audiences de DIFFUSION et des gates, chacun avec sa propre question sur ce qu'une troncature coûte. Un lot par famille |
@@ -101,7 +101,7 @@ const FROZEN_UNBOUNDED: readonly string[] = [
   'src/socketio/emitConversationActivityUpdate.ts',
   'src/socketio/emitConversationPreviewUpdate.ts',
   'src/socketio/emitUnreadCountsToRecipients.ts',
-  'src/socketio/handlers/MessageHandler.ts',
+  'src/socketio/autoDeliveryReceipt.ts',
   'src/socketio/revokeShareLinkGuests.ts',
 ];
 

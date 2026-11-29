@@ -394,6 +394,86 @@ describe('_emitUnreadCountsSnapshot — un instantané non prouvé n\'efface rie
     );
   });
 
+  /**
+   * #20983 — la CHAÎNE, de la ligne bannie au silence, en un seul témoin.
+   *
+   * Les deux maillons sont gardés séparément : `measureUnreadCountsForUser`
+   * ne PROUVE pas une conversation dont la participation est bannie
+   * (`unread-banned-participation-20983.test.ts`), et l'instantané ne sert que
+   * les prouvées (le témoin juste au-dessus). Rien ne gardait leur COMPOSITION,
+   * et c'est elle que le défaut exerçait : un membre banni-mais-actif recevait
+   * sa pastille ET son pont ✦ — jusqu'à deux NOMS d'auteurs, un compte de
+   * messages et des comptes de médias — à chaque reconnexion.
+   *
+   * Ici le `readStatusService` est le VRAI : seule la base est doublée. C'est
+   * ce qui distingue ce témoin des autres de ce fichier, qui injectent un
+   * verdict déjà fabriqué — et c'est la seule forme qui puisse tomber si l'un
+   * des deux maillons cède.
+   */
+  it('#20983 — une participation BANNIE ne produit ni pastille ni pont, de bout en bout', async () => {
+    const banni = new Date('2026-11-01T00:00:00.000Z');
+    const participantFindMany = jest.fn<any>(async ({ where }: any) =>
+      // Les DEUX lectures passent par cette table : celle de l'instantané
+      // (toutes les conversations du lecteur) et celle de la mesure (bornée
+      // par `conversationId: { in: … }`). Le double les distingue par leur
+      // `where`, comme la base le ferait.
+      where?.conversationId
+        ? [
+            { id: 'p-live', userId: 'reader-1', conversationId: 'conv-live', joinedAt: null },
+            { id: 'p-banned', userId: 'reader-1', conversationId: 'conv-banned', joinedAt: null, bannedAt: banni },
+          ]
+        : [{ conversationId: 'conv-live' }, { conversationId: 'conv-banned' }]
+    );
+    const socket = { emit: jest.fn<any>() };
+    const prisma = {
+      participant: { findMany: participantFindMany, findFirst: jest.fn<any>().mockResolvedValue(null) },
+      conversation: {
+        findMany: jest.fn<any>().mockResolvedValue([
+          { id: 'conv-live', lastMessageAt: null },
+          { id: 'conv-banned', lastMessageAt: null },
+        ]),
+      },
+      conversationReadCursor: {
+        findMany: jest.fn<any>().mockResolvedValue([]),
+        findUnique: jest.fn<any>().mockResolvedValue(null),
+      },
+      userConversationPreferences: {
+        findFirst: jest.fn<any>().mockResolvedValue(null),
+        findMany: jest.fn<any>().mockResolvedValue([]),
+      },
+      userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
+      message: {
+        // Des messages d'un TIERS dans les deux fils : sans eux, « rien n'est
+        // émis pour la bannie » serait vrai parce qu'il n'y a rien à compter.
+        findMany: jest.fn<any>().mockResolvedValue([
+          { id: 'm-1', createdAt: new Date('2026-11-02T10:00:00.000Z'), senderId: 'p-someone-else' },
+        ]),
+        count: jest.fn<any>().mockResolvedValue(4),
+      },
+    };
+    const { MessageReadStatusService } = await import('../../services/MessageReadStatusService');
+    const host = {
+      prisma,
+      readStatusService: new MessageReadStatusService(prisma as never),
+      bridgeService: { buildBridgeData: jest.fn<any>().mockResolvedValue(new Map()) },
+    };
+
+    await run(host, socket);
+
+    // La vivante est servie — sans cette moitié le témoin passerait pour un
+    // instantané devenu muet pour tout le monde.
+    expect(socket.emit).toHaveBeenCalledWith(
+      'conversation:unread-updated',
+      expect.objectContaining({ conversationId: 'conv-live' })
+    );
+    // La bannie ne reçoit RIEN : ni compteur, ni pont.
+    expect(socket.emit).not.toHaveBeenCalledWith(
+      'conversation:unread-updated',
+      expect.objectContaining({ conversationId: 'conv-banned' })
+    );
+    expect(socket.emit).toHaveBeenCalledTimes(1);
+  });
+
   it('émet un compteur par conversation quand la mesure est COMPLÈTE', async () => {
     const { socket, host } = snapshotHost({ counts: new Map([['conv-a', 2], ['conv-b', 0]]), complete: true });
 
