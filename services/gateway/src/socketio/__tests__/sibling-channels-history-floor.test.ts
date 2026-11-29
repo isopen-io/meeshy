@@ -112,12 +112,22 @@ describe('le plancher des canaux frères de l’enrichissement (#18623)', () => 
     ioState.sockets.adapter.rooms.clear();
 
     sent = [];
+    // #20857 — `to()` accepte une ADRESSE, chaîne OU tableau, et le harnais doit
+    // l'APLATIR. Écrit `chain([room], …)`, un tableau y entrait comme UN
+    // élément : `rooms.includes(…)` rendait faux, le prédicat ne voyait plus
+    // AUCUNE émission, et les deux témoins NÉGATIFS restaient verts **en ayant
+    // changé de sens** — ils disaient « rien n'est parti » quand tout était
+    // parti. C'est la leçon de #20824 (« nommer une room n'est plus l'atteindre
+    // dès qu'une émission en adresse plusieurs »), rejouée sur le harnais
+    // frère : le mensonge d'un double n'est pas dans ce qu'il RÉPOND mais dans
+    // ce qu'il ACCEPTE.
+    const asRooms = (room: string | string[]): string[] => (Array.isArray(room) ? room : [room]);
     const chain = (rooms: string[], excepts: string[]): any => ({
-      to: (room: string) => chain([...rooms, room], excepts),
-      except: (room: string) => chain(rooms, [...excepts, room]),
+      to: (room: string | string[]) => chain([...rooms, ...asRooms(room)], excepts),
+      except: (room: string | string[]) => chain(rooms, [...excepts, ...asRooms(room)]),
       emit: (event: string) => { sent.push({ rooms, excepts, event }); },
     });
-    ioState.to.mockImplementation(((room: string) => chain([room], [])) as never);
+    ioState.to.mockImplementation(((room: string | string[]) => chain(asRooms(room), [])) as never);
 
     prisma = makePrisma();
     manager = new MeeshySocketIOManager({} as any, prisma as any, makeTranslationService() as any);
