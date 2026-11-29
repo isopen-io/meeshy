@@ -42,4 +42,25 @@ class CallPersistedQualitySummaryTest {
         assertThat(stats.bandwidth).isEqualTo(0L)
         assertThat(stats.bytesReceived).isEqualTo(0L)
     }
+
+    @Test
+    fun `the persisted stats carry the codec of the last reading`() {
+        val sample = CallQualitySample(rttMs = 30.0, packetLoss = 0.0, codec = "opus")
+
+        assertThat(sample.toPersistedStats(lastKnownCodec = "H264").codec).isEqualTo("opus")
+    }
+
+    @Test
+    fun `a last reading without a codec keeps the last codec the call resolved`() {
+        val sample = CallQualitySample(rttMs = 30.0, packetLoss = 0.0)
+
+        assertThat(sample.toPersistedStats(lastKnownCodec = "opus").codec).isEqualTo("opus")
+    }
+
+    @Test
+    fun `no codec anywhere persists none rather than an invented one`() {
+        val sample = CallQualitySample(rttMs = 30.0, packetLoss = 0.0)
+
+        assertThat(sample.toPersistedStats().codec).isNull()
+    }
 }
