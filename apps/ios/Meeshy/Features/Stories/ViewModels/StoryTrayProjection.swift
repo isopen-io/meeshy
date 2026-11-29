@@ -55,7 +55,7 @@ nonisolated struct StoryTrayProjection {
     }
 
     private static var freshnessWindow: TimeInterval {
-        TimeInterval(StoryViewModel.expirySweepInterval.components.seconds)
+        StoryViewModel.expirySweepInterval.timeInterval
     }
 
     private static func visible(in groups: [StoryGroup], excluding userId: String, at now: Date) -> [StoryGroup] {
