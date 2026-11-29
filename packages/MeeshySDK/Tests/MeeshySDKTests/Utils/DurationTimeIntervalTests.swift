@@ -48,28 +48,47 @@ struct DurationTimeIntervalTests {
 
     /// #20788 — `.components.seconds` tronque la fraction aussi sûrement qu'une lecture
     /// d'attosecondes la recompose à la main : toute lecture des `components` d'une
-    /// `Duration` passe par la source unique. `components(separatedBy:)` et `DateComponents`
-    /// ne s'écrivent pas ainsi.
-    private static let lecturesInterdites = [
-        "attoseconds",
-        ".components.seconds",
-        ".components.attoseconds",
+    /// `Duration` passe par la source unique.
+    /// #20996 — la garde lit la PROPRIÉTÉ `.components` (non suivie de `(`, non prolongée
+    /// par un identifiant), où que la suite s'écrive : variable intermédiaire,
+    /// déstructuration, `.seconds` à la ligne suivante. Les receveurs qui ne sont pas des
+    /// `Duration` sont admis par une liste explicite, fichier par fichier.
+    private static let receveursAdmis: [String: Set<String>] = [
+        "packages/MeeshySDK/Sources/MeeshySDK/Utils/VCardParser.swift": ["property"],
+        "apps/ios/Meeshy/Features/Call/Services/CallFrames/CallFrameRenderer+OrnamentPieces.swift": ["color"],
     ]
+
+    private static let motifComponents = #"([A-Za-z_][A-Za-z0-9_]*)?\.components(?![A-Za-z0-9_])(?!\s*\()"#
 
     @Test("aucune lecture des components d'une Duration hors de la source unique, dans le SDK comme dans l'app")
     func source_noAttosecondsOutsideTheSource() throws {
         let fichiers = Self.racines.flatMap(Self.sourcesSwift(under:))
         #expect(fichiers.count > 100, "la garde doit balayer les sources réelles")
-        let trouvees = fichiers
+        let trouvees = try fichiers
             .filter { $0.chemin != Self.sourceUnique }
             .flatMap { fichier in
-                Self.codeLines(fichier.source)
-                    .filter { ligne in Self.lecturesInterdites.contains { ligne.contains($0) } }
-                    .map { "\(fichier.chemin): \($0)" }
+                let attosecondes = Self.codeLines(fichier.source).filter { $0.contains("attoseconds") }
+                let components = try Self.lecturesDeComponents(
+                    dans: fichier.source,
+                    admis: Self.receveursAdmis[fichier.chemin] ?? []
+                )
+                return (attosecondes + components).map { "\(fichier.chemin): \($0)" }
             }
         #expect(trouvees == [], "une Duration se lit par Duration.timeInterval")
         let source = try Self.code(Self.sourceUnique)
         #expect(source.contains("var timeInterval: TimeInterval"))
+    }
+
+    @Test("chaque receveur admis lit encore des components dans son fichier")
+    func source_admittedReceiversAreStillRead() throws {
+        for (chemin, receveurs) in Self.receveursAdmis {
+            let source = try Self.code(chemin)
+            let lectures = try Self.lecturesDeComponents(dans: source, admis: [])
+            #expect(!lectures.isEmpty, "\(chemin) n'a plus de lecture admise : la retirer de la liste")
+            for receveur in receveurs {
+                #expect(source.contains("\(receveur).components"), "\(chemin) : \(receveur)")
+            }
+        }
     }
 
     @Test("témoin — une lecture des components par une variable intermédiaire est refusée")
@@ -135,6 +154,18 @@ struct DurationTimeIntervalTests {
             .components(separatedBy: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.hasPrefix("//") }
+    }
+
+    static func lecturesDeComponents(dans source: String, admis: Set<String>) throws -> [String] {
+        let code = codeLines(source).joined(separator: "\n") as NSString
+        let motif = try NSRegularExpression(pattern: motifComponents)
+        return motif
+            .matches(in: code as String, range: NSRange(location: 0, length: code.length))
+            .filter { correspondance in
+                let receveur = correspondance.range(at: 1)
+                return receveur.location == NSNotFound || !admis.contains(code.substring(with: receveur))
+            }
+            .map { code.substring(with: code.lineRange(for: $0.range)).trimmingCharacters(in: .newlines) }
     }
 
     private static func code(_ chemin: String) throws -> String {
