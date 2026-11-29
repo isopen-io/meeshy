@@ -20,7 +20,7 @@
  * l'invité).
  */
 import { participationEstVivante } from '../routes/conversations/utils/access-control';
-import { shareLinkHasExpired, shareLinkStillAdmits } from './shareLinkReadGate';
+import { MISSING_SHARE_LINK, shareLinkHasExpired, shareLinkStillAdmits } from './shareLinkReadGate';
 
 export type GuestAccessEnd = 'link-expired' | 'revoked' | null;
 
@@ -71,15 +71,22 @@ export function guestAccessEnd(state: GuestAccessState): GuestAccessEnd {
   // que la porte des FICHIERS et les audiences la lisent aussi — et qu'elles ne
   // la lisaient PAS, ce qui laissait un lien fermé par un admin servir ses
   // octets.
+  //
+  // `kind: 'anonymous'` n'est pas une valeur par défaut : cette garde est celle
+  // d'une SESSION d'invité, qui n'existe que pour un participant anonyme
+  // (`middleware/auth.ts` la résout depuis `X-Session-Token`). Les quatre morts
+  // s'appliquent donc toutes ici, exactement comme avant ce lot — c'est la
+  // porte des FICHIERS qui, elle, voit les deux populations.
   if (
     !shareLinkStillAdmits(
-      {
-        expiresAt: state.linkExpiresAt,
-        guestRevocationPendingAt: state.linkRevocationPendingAt,
-        isActive: state.linkIsActive,
-        missing: state.linkMissing,
-      },
-      state.participation.joinedAt,
+      state.linkMissing
+        ? MISSING_SHARE_LINK
+        : {
+            expiresAt: state.linkExpiresAt ?? null,
+            guestRevocationPendingAt: state.linkRevocationPendingAt ?? null,
+            isActive: state.linkIsActive ?? null,
+          },
+      { joinedAt: state.participation.joinedAt, kind: 'anonymous' },
       state.now,
     )
   ) {

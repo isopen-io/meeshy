@@ -28,6 +28,8 @@ import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-c
 import { logger } from '../../utils/logger';
 import {
   guestShareLinkId,
+  linkGuestKindOf,
+  MISSING_SHARE_LINK,
   SHARE_LINK_ADMISSION_SELECT,
   shareLinkStillAdmits,
   type GuestShareLinkRow,
@@ -69,11 +71,46 @@ import {
 export const ADMITTED_FILE_READER_WHERE = PARTICIPATION_VIVANTE;
 
 /**
- * Ce que cette porte lit d'un lecteur : son lien d'entrée (colonne OU session)
- * et sa date d'arrivée — `joinedAt` ne décide que sous une révocation en
- * attente, et il y est fail-closed (#20906).
+ * **LA PROJECTION QUE CETTE PORTE EXIGE, et elle vit AVEC la porte** — audit
+ * adversarial de #20906, constat le plus cher du lot.
+ *
+ * Le lot avait élargi trois `select` à la main en y mettant `joinedAt` et
+ * `shareLinkId`, et avait écrit que le lien se lisait « avec le repli
+ * `anonymousSession.shareLinkId` ». **Mesuré faux** : aucune des trois
+ * projections ne demandait `anonymousSession`, donc le repli ne se déclenchait
+ * JAMAIS, donc une ligne dont l'id de lien ne vit que sur la session était
+ * « sans lien » — admise inconditionnellement, les quatre morts comprises. La
+ * forme vit en production : `historyFloor.ts` la documente et
+ * `ExpiredShareLinksCleanupService` la pagine explicitement.
+ *
+ * Trois mutations l'ont confirmé : retirer `joinedAt` de deux des trois
+ * projections ne faisait tomber AUCUN témoin, et `tsc` restait muet.
+ *
+ * > **Une projection qu'une porte EXIGE ne se recopie pas : elle est exportée
+ * > PAR la porte, et son type la rend obligatoire.** `LinkedReaderRow` déclare
+ * > les trois champs REQUIS — un appelant qui en omet un ne compile plus, là où
+ * > il retombait en silence sur « aucun lien, donc admis ».
  */
-export type LinkedReaderRow = GuestShareLinkRow & { readonly joinedAt?: Date | null };
+export const LINKED_READER_SELECT = {
+  type: true,
+  shareLinkId: true,
+  joinedAt: true,
+  anonymousSession: { select: { shareLinkId: true } },
+} as const;
+
+/**
+ * Ce que cette porte lit d'un lecteur : sa POPULATION (`type` — l'inscrit entré
+ * par lien n'est fermé que par l'échéance, #20896), son lien d'entrée (colonne
+ * OU session) et sa date d'arrivée — `joinedAt` ne décide que sous une
+ * révocation en attente, et il y est fail-closed (#20906).
+ *
+ * Les champs sont REQUIS (voir `LINKED_READER_SELECT`) : c'est le compilateur
+ * qui tient la projection, aucun témoin ne peut la voir.
+ */
+export type LinkedReaderRow = GuestShareLinkRow & {
+  readonly type: string | null;
+  readonly joinedAt: Date | null;
+};
 
 export async function withoutClosedShareLinks<T extends LinkedReaderRow>(
   prisma: Pick<PrismaClient, 'conversationShareLink'>,
@@ -98,10 +135,14 @@ export async function withoutClosedShareLinks<T extends LinkedReaderRow>(
       const id = linkOf(p);
       if (!id) return true;
       const link = byId.get(id);
-      // Un lien dont la LIGNE n'est pas revenue est SUPPRIMÉ : `missing` le dit
-      // à la loi, qui refuse. L'ancienne rédaction le tenait pour admis — une
-      // ligne absente n'étant pas « échue », elle n'entrait dans aucun ensemble.
-      return shareLinkStillAdmits(link ?? { missing: true }, p.joinedAt ?? null, now);
+      // Un lien dont la LIGNE n'est pas revenue est SUPPRIMÉ : `MISSING_SHARE_LINK`
+      // le dit à la loi, qui refuse l'invité ANONYME — et garde l'inscrit, pour
+      // qui #3734 n'est pas tranché (#20896).
+      return shareLinkStillAdmits(
+        link ?? MISSING_SHARE_LINK,
+        { joinedAt: p.joinedAt, kind: linkGuestKindOf(p.type) },
+        now,
+      );
     });
   } catch (error) {
     logger.warn('[file-reader-admission] share link lookup failed — every link guest is closed', {
@@ -112,8 +153,11 @@ export async function withoutClosedShareLinks<T extends LinkedReaderRow>(
 }
 
 /**
- * @deprecated Le nom disait l'ÉCHÉANCE quand la loi juge les QUATRE morts d'un
- * lien (#20906). Conservé le temps qu'aucun appelant ne le nomme plus ; il
- * délègue, il ne juge pas.
+ * L'alias de l'ancien nom est RETIRÉ, pas déprécié — audit adversarial de
+ * #20906, N5. Le renommage ne renommait rien : les QUATRE appelants de
+ * production nommaient encore `withoutExpiredShareLinks`, donc l'usage de
+ * l'alias était de 100 % et sa dépréciation purement décorative. Sous #9223 un
+ * ancien chemin se retire à zéro usage MESURÉ — ici la migration des quatre
+ * sites est mécanique, et `tsc` mesure le zéro.
  */
-export const withoutExpiredShareLinks = withoutClosedShareLinks;
+

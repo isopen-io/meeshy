@@ -30,7 +30,11 @@ import {
   type SignableAttachment,
 } from '../services/attachments/signedAttachmentUrls';
 import { readerFileUrlSignerFromEnv, type ReaderFileUrlSigner } from '../services/attachments/readerFileSignature';
-import { ADMITTED_FILE_READER_WHERE, withoutExpiredShareLinks } from '../services/attachments/fileReaderAdmission';
+import {
+  ADMITTED_FILE_READER_WHERE,
+  LINKED_READER_SELECT,
+  withoutClosedShareLinks,
+} from '../services/attachments/fileReaderAdmission';
 import { participantUserRoomTargets } from './emitToConversationParticipants';
 import { servedQuotedAttachments, type QuotedMessageRow } from '../services/messaging/servedQuotedMessage';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
@@ -174,9 +178,9 @@ export async function readerSignedTargets(
   if (!carriesReaderBoundAttachment(input) && !quoteCarriesReaderBoundAttachment(input)) return null;
   const rows = await prisma.participant.findMany({
     where: { conversationId: input.conversationId, ...ADMITTED_FILE_READER_WHERE },
-    select: { id: true, userId: true, shareLinkId: true, joinedAt: true },
+    select: { id: true, userId: true, ...LINKED_READER_SELECT },
   });
-  const admitted = await withoutExpiredShareLinks(prisma, rows, input.now);
+  const admitted = await withoutClosedShareLinks(prisma, rows, input.now);
   return participantUserRoomTargets(admitted).map(({ room, participant }) => ({
     room,
     key: participant.userId ?? participant.id,

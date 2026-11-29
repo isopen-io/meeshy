@@ -59,9 +59,29 @@ type QueueCall = {
  * lecture du plan ne tombait plus, donc le témoin n'exerçait plus sa panne et
  * l'enfilage avait lieu.
  */
-const isPlanTargetsQuery = (select: Record<string, unknown> | undefined): boolean =>
-  select !== undefined &&
-  Object.keys(select).sort().join(',') === 'id,joinedAt,shareLinkId,userId';
+/**
+ * **Le discriminant n'est plus une ÉGALITÉ d'ensemble, et c'est une MESURE**
+ * (audit adversarial de #20906, N2). Apparier le `select` exactement cassait sur
+ * une colonne AJOUTÉE autant que retirée, **dans le sens laxiste** : la lecture
+ * du plan ne tombait plus, donc le témoin n'exerçait plus sa panne et l'enfilage
+ * avait lieu — au vert.
+ *
+ * La forme juste est une colonne EXCLUSIVE, celle que le lot emploie ailleurs :
+ * `historyVisibleFrom` n'appartient qu'au PLANCHER d'historique
+ * (`HISTORY_FLOOR_PARTICIPANT_SELECT`), et aucune lecture d'audience ni le plan
+ * signé ne le demandent. La lecture du plan est donc « celle qui projette
+ * `shareLinkId` SANS le marqueur de plancher ».
+ *
+ * Son hypothèse — ce chemin ne fait que DEUX lectures, l'une avec le marqueur et
+ * l'autre sans — est attestée par le témoin juste en dessous. Un discriminant
+ * dont l'hypothèse est elle-même gardée casse BRUYAMMENT.
+ */
+const FLOOR_MARKER = 'historyVisibleFrom';
+
+const isSelect = (select: Record<string, unknown>): boolean => isPlanTargetsQuery({ select });
+
+const isPlanTargetsQuery = (args: { readonly select?: Record<string, unknown> }): boolean =>
+  args.select !== undefined && args.select[FLOOR_MARKER] === undefined && args.select.shareLinkId === true;
 
 function setup(options: { readonly planReadThrows?: boolean } = {}) {
   const target = (room: string) => ({ emit: () => undefined, except: () => target(room) });
@@ -72,8 +92,8 @@ function setup(options: { readonly planReadThrows?: boolean } = {}) {
   ];
   const prisma = {
     participant: {
-      findMany: jest.fn(async (args: { readonly where?: Record<string, unknown>; readonly select?: Record<string, unknown> }) => {
-        if (options.planReadThrows === true && isPlanTargetsQuery(args?.select)) throw new Error('mongo down (destinataires du plan)');
+      findMany: jest.fn(async (args: { readonly where?: Record<string, unknown>; readonly select?: Record<string, unknown>; readonly take?: number }) => {
+        if (options.planReadThrows === true && isPlanTargetsQuery(args ?? {})) throw new Error('mongo down (destinataires du plan)');
         return rows.filter((row) => matchesMongoWhere(row, args?.where ?? {}));
       }),
     },
@@ -123,6 +143,38 @@ const queued = (mock: { readonly mock: { readonly calls: ReadonlyArray<ReadonlyA
   mock.mock.calls[0]?.[0] as QueueCall | undefined;
 
 describe('#20305 — la charge ENFILÉE du transport REST de message:edited', () => {
+  /**
+   * **L'HYPOTHÈSE du discriminant ci-dessus, attestée.** La lecture du plan
+   * signé est la seule lecture de participants NON BORNÉE de ce chemin ; toutes
+   * les autres passent par `scanLiveParticipants`, qui pose un `take`. Le jour
+   * où #20918 la bornera, ce témoin rougit — et le remède est de discriminer la
+   * lecture du plan autrement, PAS d'assouplir ce témoin : sans discriminant
+   * exclusif, le témoin de panne du plan cesse d'exercer sa panne et l'enfilage
+   * a lieu, en silence et au vert.
+   */
+  it('la lecture du plan signé est la SEULE lecture non bornée — l\'hypothèse du discriminant', async () => {
+    const { prisma, manager } = setup();
+
+    await run(prisma, manager, { id: 'msg-1', content: 'corrigé', attachments: [piece] });
+
+    const lectures = (prisma.participant.findMany as jest.Mock<any>).mock.calls.map(
+      ([args]: [{ readonly take?: number } | undefined]) => args?.take,
+    );
+
+    const selects = (prisma.participant.findMany as jest.Mock<any>).mock.calls.map(
+      ([args]: [{ readonly select?: Record<string, unknown> } | undefined]) => args?.select ?? {},
+    );
+
+    // La propriété gardée est l'EXCLUSIVITÉ, pas le nombre de lectures : ce
+    // chemin en fait trois (deux portent le marqueur de plancher — le lectorat
+    // et la source de Prisme de l'aperçu — et la troisième est le plan). Si une
+    // lecture de plus se mettait à matcher — par exemple l'audience admise, le
+    // jour où un plan cesserait de court-circuiter sa composition — CE témoin
+    // rougit avant que celui de la panne ne se désarme en silence.
+    expect(selects.filter(isSelect)).toHaveLength(1);
+    expect(selects.filter((s: Record<string, unknown>) => s[FLOOR_MARKER] === true).length).toBeGreaterThan(0);
+  });
+
   it('porte les adresses signées de SON destinataire, pas le `fileUrl` nu', async () => {
     const { prisma, manager, enqueueOfflineMessageMutation } = setup();
 

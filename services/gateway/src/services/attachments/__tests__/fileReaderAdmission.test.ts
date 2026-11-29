@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 
-import { ADMITTED_FILE_READER_WHERE, withoutExpiredShareLinks } from '../fileReaderAdmission';
+import { ADMITTED_FILE_READER_WHERE, withoutClosedShareLinks } from '../fileReaderAdmission';
 
 const NOW = new Date('2026-10-08T10:00:00.000Z');
 
@@ -22,15 +22,33 @@ describe('ADMITTED_FILE_READER_WHERE', () => {
   });
 });
 
-describe('withoutExpiredShareLinks', () => {
+describe('withoutClosedShareLinks', () => {
+  /**
+   * Le double rend les QUATRE colonnes de `SHARE_LINK_ADMISSION_SELECT`, pas
+   * seulement l'échéance (audit adversarial de #20906, C2). Un double qui en
+   * omettait une faisait traverser la loi neuve EXACTEMENT comme l'ancienne —
+   * `undefined` n'étant ni `false` ni une marque — et personne ne le voyait.
+   */
   const linkPrisma = (links: Array<{ id: string; expiresAt: Date | null }>) => ({
-    conversationShareLink: { findMany: jest.fn(async () => links) },
+    conversationShareLink: {
+      findMany: jest.fn(async () =>
+        links.map((link) => ({ isActive: true, guestRevocationPendingAt: null, ...link })),
+      ),
+    },
+  });
+
+  /** Les invités de ces témoins sont ANONYMES : les quatre morts les ferment (#20896). */
+  const invite = (id: string, shareLinkId: string | null) => ({
+    id,
+    type: shareLinkId === null ? 'user' : 'anonymous',
+    shareLinkId,
+    joinedAt: new Date(NOW.getTime() - 86_400_000),
   });
 
   it('ne lit aucun lien quand personne n’est entré par lien', async () => {
     const prisma = linkPrisma([]);
-    const kept = await withoutExpiredShareLinks(prisma as never, [{ id: 'p1', shareLinkId: null }], NOW);
-    expect(kept).toEqual([{ id: 'p1', shareLinkId: null }]);
+    const kept = await withoutClosedShareLinks(prisma as never, [invite('p1', null)], NOW);
+    expect(kept).toEqual([invite('p1', null)]);
     expect(prisma.conversationShareLink.findMany).not.toHaveBeenCalled();
   });
 
@@ -51,14 +69,9 @@ describe('withoutExpiredShareLinks', () => {
       { id: 'l-old', expiresAt: new Date(NOW.getTime() - 1) },
       { id: 'l-live', expiresAt: new Date(NOW.getTime() + 60_000) },
     ]);
-    const kept = await withoutExpiredShareLinks(
+    const kept = await withoutClosedShareLinks(
       prisma as never,
-      [
-        { id: 'p-old', shareLinkId: 'l-old' },
-        { id: 'p-live', shareLinkId: 'l-live' },
-        { id: 'p-gone', shareLinkId: 'l-gone' },
-        { id: 'p-member', shareLinkId: null },
-      ],
+      [invite('p-old', 'l-old'), invite('p-live', 'l-live'), invite('p-gone', 'l-gone'), invite('p-member', null)],
       NOW,
     );
     expect(kept.map((p) => p.id)).toEqual(['p-live', 'p-member']);
@@ -66,9 +79,9 @@ describe('withoutExpiredShareLinks', () => {
 
   it('ferme tous les invités par lien quand la lecture des liens échoue', async () => {
     const prisma = { conversationShareLink: { findMany: jest.fn(async () => { throw new Error('down'); }) } };
-    const kept = await withoutExpiredShareLinks(
+    const kept = await withoutClosedShareLinks(
       prisma as never,
-      [{ id: 'p-guest', shareLinkId: 'l1' }, { id: 'p-member', shareLinkId: null }],
+      [invite('p-guest', 'l1'), invite('p-member', null)],
       NOW,
     );
     expect(kept.map((p) => p.id)).toEqual(['p-member']);

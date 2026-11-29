@@ -12,11 +12,26 @@
  * une porte qu'on contourne par la surface voisine — elle vit donc ici, et le
  * fil l'appelle comme les autres.
  *
- * La règle est celle du fil, à l'identique : seule la date d'expiration ferme ;
- * un lien INTROUVABLE (supprimé depuis la jointure) ne ferme rien — c'est un
- * autre chemin qui retire l'accès des invités d'un lien retiré (#3734).
+ * **La règle n'est pas la même pour les DEUX populations qu'un lien admet, et
+ * c'est mesuré, pas supposé (#20906, audit adversarial).** Un lien admet des
+ * invités ANONYMES (`type: 'anonymous'`, que `revokeShareLinkGuests` révoque)
+ * et des INSCRITS, que `link-admission.ts` appelle « un membre à part
+ * entière » et que RIEN ne révoque — `shareLinkActiveGuestsWhere` porte
+ * `type: 'anonymous'`. Juger les quatre morts sans regarder le `type`
+ * expulsait donc du temps réel, des octets et de la FILE HORS LIGNE la seule
+ * population que personne n'avait décidé d'expulser, pendant que
+ * `GET …/messages` continuait de lui servir le fil. Le sort de l'inscrit entré
+ * par lien est une décision produit ouverte (#20896) : jusqu'à ce qu'elle soit
+ * prise, seule l'ÉCHÉANCE le ferme — l'état d'avant ce lot, à l'identique.
  *
- * **Ne pas lire cette phrase comme « un lien introuvable n'a aucun effet ».**
+ * Pour l'invité ANONYME, la règle du fil tenait que seule la date d'expiration
+ * ferme, un lien INTROUVABLE ne fermant rien (#3734) parce qu'un autre chemin
+ * retire l'accès des invités d'un lien retiré. Ce lot la resserre pour lui
+ * seul : la fermeture et la suppression ferment aussi, parce que la seule ligne
+ * anonyme qui SURVIT à l'une ou l'autre est une ligne que la révocation a
+ * manquée — et là, fail-closed est le bon sens d'erreur.
+ *
+ * **Ne pas lire ces phrases comme « un lien introuvable n'a aucun effet ».**
  * Depuis #17140 il BORNE la lecture (`historyFloor.historyFloorFor` rend
  * `joinedAt`) : ce module décide d'une PORTE, celui-là d'une FENÊTRE, et les
  * deux ne se déduisent pas l'un de l'autre.
@@ -70,20 +85,49 @@ export function pendingRevocationAdmissionCutoff(pendingAt: Date): Date {
  * CE QU'IL FAUT SAVOIR D'UN LIEN pour dire s'il admet encore — les QUATRE
  * faits, pas le seul premier (#20906).
  *
- * Le dépôt lisait ce fait à DEUX endroits, et un seul lisait les quatre :
  * `loadGuestShareLinkGate` les projette tous (et `guestAccessEnd` les juge),
- * pendant que `withoutExpiredShareLinks` — la porte des FICHIERS et des
+ * pendant que `withoutClosedShareLinks` — la porte des FICHIERS et des
  * audiences — ne lisait que l'échéance. Un lien FERMÉ par un admin, SUPPRIMÉ,
  * ou en révocation DIFFÉRÉE y répondait donc « admis », et ses invités
  * téléchargeaient les fichiers de la conversation.
+ *
+ * **Ce n'est PAS le site unique du dépôt, et la première rédaction de ce
+ * commentaire l'affirmait** (« le dépôt lisait ce fait à DEUX endroits ») :
+ * l'audit adversarial en a relevé HUIT, dont six jugent encore sur la seule
+ * échéance — `messages-list.ts`, `messageReadAccess.readingLawOf`,
+ * `readerShareLinkHasExpired` et `loadExpiredShareLinkConversationIds`
+ * ci-dessous, et `captureNoticeVisibility`. Ce fichier porte donc deux énoncés
+ * de la même règle, et c'est #20916 qui les réconcilie. Pour l'invité ANONYME
+ * ces six-là ne s'ouvrent pas (`middleware/auth.ts` interroge `guestAccessEnd`
+ * à chaque requête) : l'exposition est bornée aux INSCRITS entrés par lien,
+ * c'est-à-dire à la population de #20896.
+ *
+ * > **Une énumération de sites porte DEUX affirmations** — « ces sites
+ * > appliquent la règle » (vérifiable) et « ce sont les sites où la règle
+ * > s'applique » (presque jamais vérifiée). La seconde était fausse ici, dans
+ * > le commentaire d'en-tête du fichier qui PORTE la règle.
+ */
+/**
+ * Les trois faits sont REQUIS, et c'est la garde que le compilateur rend
+ * (audit adversarial de #20906). Déclarés optionnels, un appelant qui
+ * sous-projetait retombait EN SILENCE sur « la date seule » — le défaut même
+ * que ce lot répare — sans erreur de compilation ni témoin rouge : mesuré,
+ * `{ expiresAt: null }` admettait un lien FERMÉ. Un champ non projeté vaut
+ * `undefined`, donc une loi qui le lit répond pour tout le monde, et seule la
+ * forme du TYPE peut le refuser.
  */
 export type ShareLinkAdmissionFacts = {
-  readonly expiresAt?: Date | string | null;
-  readonly guestRevocationPendingAt?: Date | string | null;
-  readonly isActive?: boolean | null;
-  /** `true` quand la LIGNE du lien n'existe plus. Absent/`false` : trouvée. */
-  readonly missing?: boolean;
+  readonly expiresAt: Date | string | null;
+  readonly guestRevocationPendingAt: Date | string | null;
+  readonly isActive: boolean | null;
 };
+
+/** La LIGNE du lien n'existe plus — une forme à part, pour que le type ci-dessus reste total. */
+export type MissingShareLink = { readonly missing: true };
+
+export const MISSING_SHARE_LINK: MissingShareLink = { missing: true };
+
+export type ShareLinkAdmission = ShareLinkAdmissionFacts | MissingShareLink;
 
 /** La projection que `shareLinkStillAdmits` exige — à copier, jamais à retaper. */
 export const SHARE_LINK_ADMISSION_SELECT = {
@@ -92,6 +136,24 @@ export const SHARE_LINK_ADMISSION_SELECT = {
   guestRevocationPendingAt: true,
   isActive: true,
 } as const;
+
+/**
+ * QUELLE population le lien admet — le discriminant qui décide combien de
+ * morts s'appliquent. `'anonymous'` : les quatre. `'registered'` : l'échéance
+ * seule, jusqu'à #20896. Il se dérive de `Participant.type`, jamais d'une
+ * absence de `userId` : une ligne anonyme n'en a pas, mais une ligne dont la
+ * projection a omis `userId` n'en a pas non plus.
+ */
+export type LinkGuestKind = 'anonymous' | 'registered';
+
+export const linkGuestKindOf = (type: string | null | undefined): LinkGuestKind =>
+  type === 'anonymous' ? 'anonymous' : 'registered';
+
+/** L'invité dont on juge l'admission : sa date d'entrée et sa population. */
+export type LinkGuestFacts = {
+  readonly joinedAt: Date | null | undefined;
+  readonly kind: LinkGuestKind;
+};
 
 /**
  * **CE LIEN ADMET-IL ENCORE l'invité entré à `joinedAt` ?** — la loi des quatre
@@ -108,15 +170,23 @@ export const SHARE_LINK_ADMISSION_SELECT = {
  * Un appelant qui ne le projette pas est donc sûr au cas nominal (aucune
  * révocation en attente) et strict dans la fenêtre d'une fermeture — jamais
  * laxiste.
+ *
+ * **L'ÉCHÉANCE se juge avant le `kind`, les trois autres morts après.** C'est
+ * l'ordre qui tient la rétrocompatibilité : l'échéance fermait déjà les deux
+ * populations avant ce lot, les trois autres n'en fermaient aucune. Inverser
+ * les deux tests expulserait l'inscrit d'un lien échu — une régression que la
+ * seule lecture du `kind` ne montre pas.
  */
 export function shareLinkStillAdmits(
-  link: ShareLinkAdmissionFacts,
-  joinedAt: Date | null | undefined,
+  link: ShareLinkAdmission,
+  guest: LinkGuestFacts,
   now: Date = new Date(),
 ): boolean {
+  if ('missing' in link) return guest.kind !== 'anonymous';
   if (shareLinkHasExpired(link, now)) return false;
-  if (link.isActive === false || link.missing === true) return false;
-  return !admittedBeforePendingRevocation(joinedAt, link.guestRevocationPendingAt);
+  if (guest.kind !== 'anonymous') return true;
+  if (link.isActive === false) return false;
+  return !admittedBeforePendingRevocation(guest.joinedAt, link.guestRevocationPendingAt);
 }
 
 /**
