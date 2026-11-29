@@ -148,3 +148,87 @@ Mutations prouvées :
 | retirer `messageIds: frozen` de l'appel à l'unité | « diffuse UN résumé PAR message remis » |
 | remplacer `args.participants ??` par `undefined ??` | « sert l'audience que l'appelant FOURNIT » |
 
+### Ce que l'audit adversarial a cassé — six constats, verdict NON BLOQUANT
+
+Les trois affirmations les plus risquées du lot ont été **mesurées VRAIES**, et
+c'est ce qui rend les six autres lisibles :
+
+| affirmation | mesure |
+|---|---|
+| « les deux verdicts de préférence COÏNCIDENT » | VRAIE sur les quatre cas — inscrit, anonyme (court-circuit vers les défauts), rien en base, base tombée (fail-OPEN des deux côtés), **un seul `BoundedTtlCache`** |
+| « l'identité sur le fil ne change pas » | VRAIE : charges identiques **au caractère**, rooms identiques **dans le même ordre**. Le cas « inscrit dont `own.userId` différerait de `readerKey` » est VIDE — c'est cette colonne qui a reconnu la ligne |
+| « l'audience ne change pas » | VRAIE : la loi épelée des deux côtés, l'acteur n'était pas exclu avant et ne l'est pas après, et le cliquet d'audience relève 147/88 sites **identiques** avant et après |
+| « rien de neuf ne part À CÔTÉ » (leçon 275) | VRAIE, ligne à ligne ET sur le fil : `conversation:unread-updated = 0` des deux côtés, aucune lecture de curseur, aucun pont, aucun `bridge: null`. **Seule différence : 2 événements au lieu de 1** — exactement le correctif |
+
+**C1 — le lot créait une amplification d'émission qu'il ne bornait pas.** Tous
+les autres producteurs de `messageIds` sont plafonnés à la SOURCE (200 / 100,
+refusés en 400 **et** par `maxItems`). Le drain n'était borné que par la file
+(500). Une absence de 48 h pouvait faire partir **500** accusés, chacun chaîné
+sur la room de conversation plus celle de CHAQUE participant, sur le chemin
+qu'une tempête de reconnexion emprunte en cohorte.
+
+> **Une défense qui vit chez l'appelant protège cet appelant-là.**
+> `PER_MESSAGE_FANOUT_MAX` est dans l'unité qui ÉMET, et le lot trop grand n'est
+> pas TRONQUÉ mais cesse d'être DÉCLARÉ : tronquer priverait silencieusement les
+> ids évincés de tout accusé — le défaut de ce lot, à plus petite échelle.
+
+**C2 — le correctif avait créé son propre rayon d'explosion.** La boucle
+d'émission n'avait aucune garde : avant le mode par message il n'y avait qu'un
+accusé à perdre quand l'adaptateur levait, après une levée sur le premier privait
+les N−1 suivants du leur. Mesuré : « tentatives d'émission = 1 » sur 2 messages.
+
+> Et c'est mot pour mot la doctrine que le drain écrit CHEZ LUI (« so one corrupt
+> entry can never poison a whole drain/peek ») et que son propre témoin exerce
+> une couche plus haut. **Un lot peut violer, dans l'unité qu'il adopte, la règle
+> qu'il respecte dans le fichier qu'il quitte.**
+
+**C3 — `participants` est une porte qu'aucun cliquet ne voit.** Le balayage
+d'audience est textuel sur les `where` littéraux ; une liste venue d'un
+paramètre, d'une projection imbriquée sans `where`, ou de la réutilisation d'un
+site déjà nu lui échappe. Le `[]` traité comme une audience (et non comme un
+silence) est corrigé ; la garde manquante est **#21005**, et la décision le dit.
+
+**C4 — mon helper d'observation aveuglait mes propres témoins.**
+`receiptSummaries()` dédoublonnait par identité d'objet : un éventail DUPLIQUÉ —
+chaque accusé parti deux fois — laissait les **huit** témoins du fichier VERTS.
+Le dédoublonnage s'excusait d'une copie d'acteur qui, sur un `received`,
+n'existe pas.
+
+> **Un helper d'observation qui NORMALISE ce qu'il observe aveugle le témoin qui
+> s'appuie sur lui** — et il l'aveugle exactement sur la propriété de VOLUME, la
+> seule que ce lot change. Il COMPTE désormais ; la mutation de duplication fait
+> tomber deux témoins.
+
+**C5 — un de mes témoins passait AVANT le correctif, pour une mauvaise raison.**
+« la préférence tait la diffusion » était vert sur `origin/dev` parce que mon
+`beforeEach` avait remplacé le double de `getPreferencesForUsers` par celui de
+`shouldShowReadReceipts` : l'ancien code lisait `undefined` et ne diffusait
+RIEN. Il ne distinguait donc pas « la garde tait » de « la diffusion est
+cassée ». Il a des dents sous le code neuf (mutation de la garde ⇒ lui seul
+tombe), et son doc-comment ÉCRIT désormais ce qu'il n'atteste pas.
+
+**C6 — « le cinquième émetteur » était faux.** L'unité a TROIS sites d'appel, et
+**deux** émetteurs restent dehors (`autoDeliverToOnlineRecipients`,
+`ConversationHandler`). Le premier n'a pas le défaut de ce lot — son agrégat EST
+le message qui vient d'arriver — mais c'était la réponse à la question que ce lot
+POSE lui-même.
+
+> **Une énumération qu'on écrit soi-même se vérifie comme celle d'autrui**
+> (leçon 261), et un lot qui ÉNONCE une règle de comptage est le dernier à qui
+> l'on pardonne de ne pas compter. Convergence suivie en **#21006**.
+
+Deux constats mineurs de plus, corrigés dans le lot : `convDelivered` n'était pas
+dédoublonné (latent, aucun chemin de production — mais l'invariant de la FILE,
+`(dedupKey, eventType)`, n'est pas celui dont le FIL a besoin), et la préférence
+passait de 1 lecture à K faute de déduplication en vol dans le cache partagé
+(atténué par un ORDRE ici, dette partagée en **#21008**).
+
+### Ce que l'audit n'a PAS pu mesurer, et qui est donc ouvert
+
+Le **VOLUME côté client** : personne n'a vérifié que les trois clients encaissent
+N accusés consécutifs sans accumuler (compteur incrémental, rendu par événement,
+écriture disque par événement, pastille recalculée). C'est la leçon 122 — « qui
+AFFICHE ce qu'il élit ? » — portée du CONTENU au VOLUME, et **#21007** la porte.
+Le plafond de C1 borne le pire cas à 200, et `message:pending-delivered` fait de
+toute façon refetcher le client : les accusés par message sont un confort sur ce
+chemin, pas le mécanisme de convergence.

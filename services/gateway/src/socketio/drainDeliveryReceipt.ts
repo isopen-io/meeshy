@@ -65,10 +65,23 @@ export type DrainDeliveryReceiptDeps = Omit<ReadStatusBroadcastDeps, 'readStatus
  * donc avancer la coche de l'expéditeur que sur le dernier. L'état en base était
  * juste depuis #20084 ; c'est l'accusé qui ne le disait pas.
  *
- * Il était ainsi le CINQUIÈME émetteur de `read-status:updated` à ne pas
- * consommer l'unité partagée — non par configuration, mais parce qu'il ne
- * l'appelait pas du tout, donc il vivait sur le repli LEGACY que le doc-comment
- * de `ReadStatusBroadcastArgs.messageIds` décrit comme un choix d'appelant.
+ * Il vivait ainsi sur le repli LEGACY que le doc-comment de
+ * `ReadStatusBroadcastArgs.messageIds` décrit comme un choix d'appelant — non
+ * par configuration, mais parce qu'il n'appelait pas `broadcastReadStatus` du
+ * tout.
+ *
+ * **Le compte des émetteurs, mesuré plutôt qu'affirmé** — l'audit adversarial du
+ * lot a réfuté le « cinquième » de ma première rédaction. L'unité a TROIS sites
+ * d'appel après ce lot (ce module, `services/messaging/senderBacklogRead.ts`,
+ * `routes/conversations/receipts.ts`) et **deux** émetteurs de
+ * `read-status:updated` restent dehors : `autoDeliverToOnlineRecipients`
+ * (`socketio/handlers/MessageHandler.ts`, qui compose sa charge et sa préférence
+ * à la main) et `socketio/handlers/ConversationHandler.ts`. Le premier n'a PAS
+ * le défaut de ce lot — son agrégat EST le message qui vient d'arriver, donc il
+ * décrit exactement ce qu'il a figé — mais c'est la réponse à la question que ce
+ * lot pose lui-même (« lesquels de mes appelants sont sur le repli ? »), et la
+ * donner à moitié serait refaire l'erreur qu'il documente. Leur convergence est
+ * à instruire (#21006), pas à supposer.
  *
  * > **Un repli LEGACY nommé dans un doc-comment ne dit pas QUI est encore
  * > dessus.** La question à poser à tout champ facultatif qui dégrade est :
@@ -164,7 +177,7 @@ export async function emitDrainDeliveryReceipts(
   // retient que ce qui est RÉELLEMENT parti, et il est cadré par
   // `announcesMessageArrival` — une mutation rejouée n'attendait aucune coche.
   const convLatest = new Map<string, string>();
-  const convDelivered = new Map<string, string[]>();
+  const convDelivered = new Map<string, Set<string>>();
   for (const entry of arrivals) {
     // `messageId` sort d'un `JSON.parse(…) as QueuedMessagePayload` NON
     // validé, sur des octets vieux de 48 h — et rien ne le garde sur ce
@@ -186,8 +199,20 @@ export async function emitDrainDeliveryReceipts(
     // qui suit privait d'accusé TOUTES les entrées saines du lot. L'ordre
     // n'est pas cosmétique — mesuré par le témoin de ce fichier.
     convLatest.set(entry.conversationId, entry.messageId);
-    const named = convDelivered.get(entry.conversationId) ?? [];
-    named.push(entry.messageId);
+    const named = convDelivered.get(entry.conversationId) ?? new Set<string>();
+    // Un ENSEMBLE, pas un tableau (#20978, audit adversarial). L'invariant de la
+    // file est `(dedupKey ?? messageId, eventType)` : deux eventTypes distincts
+    // qui annoncent la MÊME arrivée — `new` et `link-message`, tous deux admis
+    // par `announcesMessageArrival` — peuvent donc coexister. Le doublon était
+    // idempotent tant que cette liste n'alimentait qu'une ÉCRITURE ; depuis
+    // qu'elle part aussi en `messageIds`, il devient un accusé ÉMIS DEUX FOIS
+    // pour un message, c'est-à-dire deux réveils radio par socket pour rien.
+    //
+    // Aucun chemin de production ne le produit aujourd'hui — les deux sites
+    // d'enfilage sont disjoints par transport : c'est l'invariant de la FILE qui
+    // n'est pas celui dont le FIL a besoin (« un événement par messageId »), et
+    // c'est ici qu'il se dit.
+    named.add(entry.messageId);
     convDelivered.set(entry.conversationId, named);
   }
 
@@ -224,12 +249,25 @@ export async function emitDrainDeliveryReceipts(
     convParticipants.set(row.conversationId, list);
   }
 
+  // La préférence d'accusé est lue UNE fois avant l'éventail, et son résultat
+  // est JETÉ (#20978, audit adversarial). Ce n'est pas un second verdict — le
+  // seul verrou reste celui de `broadcastReadStatus` — c'est un ORDRE : les K
+  // diffusions partent en parallèle, `loadPrivacyPreferencesCached` n'a aucune
+  // déduplication en vol, et sur un cache froid K lectures concurrentes
+  // paieraient K allers-retours en base pour la même ligne. Cette lecture-ci les
+  // sérialise derrière une seule. Elle est gratuite pour un lecteur sans compte
+  // (court-circuit vers les défauts, sans cache ni base) et sans risque de
+  // panne : `getPreferences` retombe sur les défauts en cas d'accroc.
+  await deps.privacyPreferencesService
+    .shouldShowReadReceipts(readerKey, isAnonymous)
+    .catch(() => undefined);
+
   await Promise.allSettled(
     [...ownParticipant].map(async ([conversationId, own]) => {
       const latestMessageId = convLatest.get(conversationId);
       if (!latestMessageId) return;
 
-      const frozen = convDelivered.get(conversationId) ?? [];
+      const frozen = [...(convDelivered.get(conversationId) ?? [])];
       await deps.readStatusService.markMessagesAsReceived(own.id, conversationId, latestMessageId, {
         messageIds: frozen,
       });

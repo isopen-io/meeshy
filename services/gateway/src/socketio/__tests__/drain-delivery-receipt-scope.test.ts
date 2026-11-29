@@ -172,22 +172,22 @@ describe('rejeu hors ligne — l’accusé de remise ne nomme que ce qui est par
    * service doublé : c'est la seule observation qui distingue « l'écriture nomme
    * N messages » de « l'expéditeur en voit N bouger ».
    *
-   * L'éventail des pairs et la room personnelle de l'acteur portent le MÊME
-   * résumé sur un `received` (l'acteur n'a pas de version à lui — son arriéré ne
-   * se lit que sur un `read`), donc on dédoublonne par identité d'objet plutôt
-   * que de compter les rooms.
+   * **Il COMPTE les émissions, il ne les dédoublonne pas**, et c'est un
+   * correctif de l'audit adversarial du lot : la première rédaction filtrait par
+   * identité d'objet, si bien qu'un éventail DUPLIQUÉ — chaque accusé parti deux
+   * fois, deux réveils radio par socket — laissait les huit témoins de ce
+   * fichier VERTS. Le dédoublonnage s'excusait d'une copie d'acteur qui, sur un
+   * `received`, **n'existe pas** : `actorReadSync` y est absent (l'arriéré ne se
+   * lit que sur un `read`), donc le motif qu'il justifiait n'était pas là.
+   *
+   * > Un helper d'observation qui NORMALISE ce qu'il observe aveugle le témoin
+   * > qui s'appuie sur lui — et il l'aveugle précisément sur la propriété de
+   * > VOLUME, la seule que ce lot change.
    */
-  const receiptSummaries = (): any[] => {
-    const seen = new Set<unknown>();
-    return ioState.toEmit.mock.calls
+  const receiptSummaries = (): any[] =>
+    ioState.toEmit.mock.calls
       .filter(([event]: any[]) => event === 'read-status:updated')
-      .map(([, payload]: any[]) => payload?.summary)
-      .filter((summary: unknown) => {
-        if (summary === undefined || seen.has(summary)) return false;
-        seen.add(summary);
-        return true;
-      });
-  };
+      .map(([, payload]: any[]) => payload?.summary);
 
   /**
    * LE témoin du lot. M1 ne part pas (l'émission lève — le cas pour lequel
@@ -373,12 +373,24 @@ describe('rejeu hors ligne — l’accusé de remise ne nomme que ce qui est par
   });
 
   /**
-   * La préférence tait la DIFFUSION, elle n'annule pas l'ENREGISTREMENT — et ce
-   * témoin garde le verrou APRÈS son déménagement. Le drain lisait la
-   * préférence lui-même (`getPreferencesForUsers` + `mayBroadcastReceipt`) ;
-   * `broadcastReadStatus` interroge `shouldShowReadReceipts`, qui résout la
-   * MÊME valeur par le MÊME cache (`getPreferences`). Le doublon est retiré,
-   * pas empilé — et le verrou reste unique.
+   * Le VERROU APRÈS SON DÉMÉNAGEMENT — et ce que ce témoin n'atteste PAS.
+   *
+   * La préférence tait la DIFFUSION, elle n'annule pas l'ENREGISTREMENT. Le
+   * drain lisait la préférence lui-même (`getPreferencesForUsers` +
+   * `mayBroadcastReceipt`) ; `broadcastReadStatus` interroge
+   * `shouldShowReadReceipts`, qui résout la MÊME valeur par le MÊME cache
+   * (`getPreferences`, mesuré sur les quatre cas : inscrit, anonyme, rien en
+   * base, base tombée). Le doublon est retiré, pas empilé.
+   *
+   * ⚠️ **Il PASSAIT avant le correctif, et pour une mauvaise raison** (audit
+   * adversarial) : le `beforeEach` ayant remplacé le double de
+   * `getPreferencesForUsers` par celui de `shouldShowReadReceipts`, l'ancien
+   * code lisait `prefMap.get('reader') === undefined`, posait
+   * `mayBroadcastReceipt = false`, et ne diffusait RIEN. Il ne distingue donc
+   * pas, sur l'arbre d'AVANT, « la garde tait la diffusion » de « la diffusion
+   * est cassée ». Sous le code d'APRÈS il a des dents, et c'est ce qu'il garde :
+   * neutraliser `if (!shouldShowReadReceipts)` dans l'unité le fait tomber, lui
+   * et lui seul. Ce qu'atteste la CORRECTION est le témoin d'au-dessus.
    */
   it('la préférence tait la diffusion et laisse le gel par message intact', async () => {
     const received = jest.fn<any>().mockResolvedValue(0);
