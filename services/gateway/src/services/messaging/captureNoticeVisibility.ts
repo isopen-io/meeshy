@@ -441,30 +441,60 @@ export const refusesContentGesture = (row: { readonly messageType: string | null
 
 /**
  * Ce que le compteur écarte, par participant, parmi des CANDIDATS
- * ({@link isCaptureNoticeCandidate}) qu'il a déjà chargés. Un candidat qui n'est
- * pas un avis de capture reste compté. Une lecture qui échoue écarte tous les
- * candidats pour tout le monde.
+ * ({@link isCaptureNoticeCandidate}) qu'il a déjà chargés — ET le VERDICT de la
+ * lecture qui l'a décidé (#20939).
+ *
+ * `proven: false` dit que `uncountedFor` est un REPLI et non une mesure. Le
+ * repli reste celui d'avant — tous les candidats écartés, pour tout le monde —
+ * et c'est délibéré : un avis de capture qu'on ne peut pas QUALIFIER ne doit
+ * pas gonfler la pastille de quelqu'un à qui il n'est pas destiné. La posture
+ * de CONTENU est donc fail-CLOSED, et elle ne change pas.
+ *
+ * **Ce qui change est que l'ignorance se DIT.** Sans verdict, le compteur
+ * rendait `complete: true` sur un compte amputé de tous les candidats, et un
+ * `unreadCount: 0` CERTIFIÉ vaut `bridgeComputed(undefined)` chez les cinq
+ * émetteurs de `conversation:unread-updated` — donc `bridge: null`, donc
+ * l'EFFACEMENT du pont par les deux clients. C'est l'incident que #20825
+ * existe pour fermer, atteint par la troisième lecture du même verdict.
+ *
+ * Pourquoi le repli garde ici la direction qu'ailleurs on refuse : l'erreur est
+ * BORNÉE par le nombre de candidats de la fenêtre (souvent zéro, parfois un),
+ * là où le zéro de #20825 et de #20873 effaçait une conversation ENTIÈRE. Une
+ * pastille à 7 au lieu de 8 n'est pas un effacement ; et le verdict faisant
+ * taire les émetteurs temps réel, seul le repli d'AFFICHAGE des lectures REST
+ * la voit.
+ *
+ * Une fenêtre SANS candidat n'émet aucune requête et rend donc `proven: true` :
+ * le cas nominal reste gratuit, et il ne peut pas tomber.
  */
+export interface ProvenUncountedCaptureNotices {
+  readonly proven: boolean;
+  readonly uncountedFor: (participantId: string) => ReadonlySet<string>;
+}
+
 export async function uncountedCaptureNotices(
   prisma: PrismaClient,
   candidateIds: readonly string[],
-): Promise<(participantId: string) => ReadonlySet<string>> {
-  if (candidateIds.length === 0) return () => new Set();
+): Promise<ProvenUncountedCaptureNotices> {
+  if (candidateIds.length === 0) return { proven: true, uncountedFor: () => new Set() };
   try {
     const notices = await loadCaptureNotices(prisma, { ids: candidateIds });
     const captured = await loadCapturedMessages(prisma, notices);
-    return (participantId) => new Set(
-      notices
-        .filter((notice) => !captureNoticeCountsFor({ notice, captured: capturedOf(captured, notice), participantId }))
-        .map((notice) => notice.id),
-    );
+    return {
+      proven: true,
+      uncountedFor: (participantId) => new Set(
+        notices
+          .filter((notice) => !captureNoticeCountsFor({ notice, captured: capturedOf(captured, notice), participantId }))
+          .map((notice) => notice.id),
+      ),
+    };
   } catch (error) {
     logger.warn('capture notices unreadable — none of the candidates is counted', {
       candidates: candidateIds.length,
       error: error instanceof Error ? error.message : String(error),
     });
     const all = new Set(candidateIds);
-    return () => all;
+    return { proven: false, uncountedFor: () => all };
   }
 }
 

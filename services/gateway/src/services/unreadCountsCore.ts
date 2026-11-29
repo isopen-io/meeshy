@@ -53,6 +53,7 @@ import { exclusiveFloorMsFor, type PersonalHistoryHiding } from "./personalHisto
 import { isCaptureNoticeCandidate, uncountedCaptureNotices } from "./messaging/captureNoticeVisibility";
 import {
   unreadCountsMeasured,
+  unreadCountsPartlyProven,
   unreadCountsUnproven,
   type MeasuredUnreadCounts,
 } from "./unreadVerdict";
@@ -161,12 +162,12 @@ export async function measureUnreadCounts(
     }>;
 
     const candidateIds = rows.filter(isCaptureNoticeCandidate).map((r) => r.id as string);
-    const uncountedFor = await uncountedCaptureNotices(prisma, candidateIds);
+    const notices = await uncountedCaptureNotices(prisma, candidateIds);
     const floorsToCount: ReadonlyArray<UnreadFloor> =
       candidateIds.length === 0
         ? floors
         : floors.map((f) => {
-            const uncounted = uncountedFor(f.id);
+            const uncounted = notices.uncountedFor(f.id);
             if (uncounted.size === 0) return f;
             return { ...f, hiddenMessageIds: new Set([...(f.hiddenMessageIds ?? []), ...uncounted]) };
           });
@@ -219,15 +220,22 @@ export async function measureUnreadCounts(
     // PROPRES de f après son plancher). `allTimestamps` et chaque paquet sont
     // triés ascendant ci-dessus, la même recherche binaire est donc valide
     // sur l'un comme sur l'autre.
-    return unreadCountsMeasured(
-      new Map(
-        floorsToCount.map((f) => {
-          if (f.hiddenMessageIds !== null) return [f.id, countExcludingHidden(f, f.hiddenMessageIds)];
-          const own = bySender.get(f.id) ?? [];
-          return [f.id, countAbove(allTimestamps, f.floorMs) - countAbove(own, f.floorMs)];
-        })
-      )
+    const counts = new Map(
+      floorsToCount.map((f): [string, number] => {
+        if (f.hiddenMessageIds !== null) return [f.id, countExcludingHidden(f, f.hiddenMessageIds)];
+        const own = bySender.get(f.id) ?? [];
+        return [f.id, countAbove(allTimestamps, f.floorMs) - countAbove(own, f.floorMs)];
+      })
     );
+
+    // La TROISIÈME lecture du verdict (#20939). Elle porte sur les candidats de
+    // la fenêtre PARTAGÉE, donc sa panne ne prouve rien d'AUCUN plancher : le
+    // repli fail-CLOSED a retiré tous les candidats à tout le monde, et sans ce
+    // verdict un `unreadCount: 0` CERTIFIÉ valait `bridge: null`, donc
+    // l'effacement du pont. Les comptes voyagent quand même — le repli
+    // d'affichage que `unreadVerdict.ts` promet aux lectures REST.
+    if (notices.proven) return unreadCountsMeasured(counts);
+    return unreadCountsPartlyProven(counts, new Set(floorsToCount.map((f) => f.id)));
   } catch (error) {
     logger.error("[unreadCountsCore] Error computing unread counts", error);
     return unreadCountsUnproven(new Map(floors.map((f) => [f.id, 0])));
