@@ -10,7 +10,7 @@ import { sendSuccess, sendInternalError } from '../../utils/response';
 import { logError } from '../../utils/logger';
 import { getCacheStore } from '../../services/CacheStore';
 import { FLAME_USER_SELECT } from '../../services/game/FlameService';
-import { countAliveLongFlames, summarizeDailyGameCounters, summarizeRollingRetention } from '../../services/game/gameBaselineAggregate';
+import { classicMeasuredSince, countAliveLongFlames, summarizeDailyGameCounters, summarizeRollingRetention, type SignupActivityRow } from '../../services/game/gameBaselineAggregate';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CACHE_TTL_SECONDS = 600;
@@ -76,17 +76,17 @@ async function readGameBaseline(fastify: FastifyInstance, params: { readonly day
     }),
   ]);
 
+  // #20620, #20636 — un compte opposé à l'analyse ou supprimé ne compte nulle part dans le retour, glissant ou classique.
+  const retentionRows: SignupActivityRow[] = signups
+    .filter((row) => !row.analyticsConsentWithdrawnAt && !row.deletedAt)
+    .map((row) => ({ createdAt: row.createdAt, lastActiveAt: row.lastActiveAt ?? row.createdAt, activeDays: row.signupActiveDays }));
+
   return {
     windowDays: params.days,
     cohortWeeks: GAME_BASELINE_COHORT_WEEKS,
     sampled: [signups, flames, offerings, ledger].some((rows) => rows.length >= ROW_CAP),
-    retention: summarizeRollingRetention({
-      // #20620, #20636 — un compte opposé à l'analyse ou supprimé ne compte nulle part dans le retour, glissant ou classique.
-      rows: signups
-        .filter((row) => !row.analyticsConsentWithdrawnAt && !row.deletedAt)
-        .map((row) => ({ createdAt: row.createdAt, lastActiveAt: row.lastActiveAt ?? row.createdAt, activeDays: row.signupActiveDays })),
-      now,
-    }),
+    retention: summarizeRollingRetention({ rows: retentionRows, now }),
+    classicSince: classicMeasuredSince(retentionRows),
     daily: summarizeDailyGameCounters({
       offeringsOpenedAt: offerings.flatMap((row) => (row.chestClaimedAt ? [row.chestClaimedAt] : [])),
       ledger,
@@ -115,7 +115,7 @@ export function registerGameBaselineRoute(fastify: FastifyInstance, guard: onReq
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const days = windowDaysOf((request.query as { days?: string }).days);
-      const cacheKey = `admin:analytics:game:v4:${days}`;
+      const cacheKey = `admin:analytics:game:v5:${days}`;
       const cached = await getCacheStore().get(cacheKey);
       if (cached) {
         return sendSuccess(reply, JSON.parse(cached));

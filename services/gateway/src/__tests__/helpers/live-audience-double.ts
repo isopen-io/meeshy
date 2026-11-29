@@ -34,20 +34,27 @@ export type LiveParticipantTableHooks = {
   /** Appelé AVANT la lecture. Un témoin y fait LEVER la requête. */
   readonly onRead?: (read: number) => void;
   /**
-   * **APPLIQUER le `select` de la production à ce que le double rend** — audit
-   * adversarial de #20906.
+   * **`false` pour RENDRE LA LIGNE ENTIÈRE quoi que la production ait
+   * projeté** — l'ancien comportement, désormais une DEMANDE explicite (#20917).
    *
-   * Par défaut, ce double est AVEUGLE au `select` : il rend la ligne entière
-   * quoi que la production ait projeté. **Un tel double ne peut, PAR
-   * CONSTRUCTION, pas voir une projection manquante** — et c'est ce qui a laissé
-   * trois sites lire un lien de partage par un repli (`anonymousSession`) que
-   * leur `select` ne demandait pas, pendant que leurs témoins restaient verts et
-   * que `tsc` restait muet.
+   * Le double APPLIQUE le `select` par défaut depuis #20917, relations
+   * imbriquées comprises. Avant, il en était AVEUGLE, et **un tel double ne
+   * peut, PAR CONSTRUCTION, pas voir une projection manquante** : il ne couvre
+   * pas mal cette classe de défaut, il la certifie absente sans la regarder.
+   * C'est ce qui a laissé trois lectures d'audience lire un lien de partage par
+   * un repli (`anonymousSession.shareLinkId`) que leur `select` ne demandait
+   * pas — repli jamais déclenché, invité sans compte vu « sans lien », donc
+   * admis même par un lien FERMÉ — pendant que leurs témoins restaient verts et
+   * que `tsc` restait muet (#20906).
    *
-   * Le mode n'est pas encore le DÉFAUT, et ce n'est pas un choix de confort :
-   * basculer les dix suites qui montent ce double dans un lot de correction
-   * mélangerait deux mesures. Le défaut se renverse dans son lot, avec le compte
-   * de ce qui tombe — #20917.
+   * **Le renversement du défaut n'a fait tomber AUCUN témoin** : 216 suites,
+   * 3 336 témoins, mesurés sur `dev` à `c8928d567`. Le coût redouté — « lire ce
+   * qui tombe » — était nul, et c'est une mesure, pas une chance : aucun harnais
+   * n'assertait sur une colonne que son site de production ne demande pas.
+   *
+   * Passer `false` est donc une exception à JUSTIFIER sur place : un harnais qui
+   * en a besoin assert, par construction, sur une donnée que la production ne
+   * reçoit pas.
    */
   readonly projectRows?: boolean;
 };
@@ -95,7 +102,7 @@ export function liveParticipantTable(
     hooks?.onRead?.(reads);
 
     const matched = rows.filter((row) => matchesMongoWhere(row, args.where ?? {})).slice(0, args.take);
-    return hooks?.projectRows ? matched.map((row) => project(row, args.select)) : matched;
+    return hooks?.projectRows === false ? matched : matched.map((row) => project(row, args.select));
   };
 
   return { findMany, reads: () => reads, lastArgs: () => last };

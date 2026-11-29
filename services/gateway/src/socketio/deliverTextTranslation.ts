@@ -307,7 +307,7 @@ export async function deliverTextTranslation(
       // (`translationReaders` sort sur `suspects.length === 0` puis
       // `blocked.length === 0`, sans rien regarder d'autre), et la branche
       // RESTREINTE de la même loi applique ensuite DEUX filtres que celle-ci
-      // n'a jamais — `PARTICIPATION_VIVANTE` et `withoutExpiredShareLinks`.
+      // n'a jamais — `PARTICIPATION_VIVANTE` et `withoutDeadShareLinks`.
       //
       // Ce qui rend l'élargissement sûr est une MESURE, refaite site par site
       // par l'audit adversarial : **la loi d'appartenance de
@@ -320,7 +320,7 @@ export async function deliverTextTranslation(
       //
       // **Le SECOND filtre, lui, n'est plus une asymétrie** : #20868 a fait
       // passer `readershipAudienceRooms` de `loadLiveAudience` à
-      // `loadAdmittedAudience`, qui applique `withoutExpiredShareLinks`. Ce
+      // `loadAdmittedAudience`, qui applique `withoutDeadShareLinks`. Ce
       // site en hérite, et la première rédaction de ce commentaire — qui
       // tenait l'écart pour inoffensif par une propriété de `guestLinkWatch`
       // plutôt que du site — est devenue fausse dans l'heure où elle a été

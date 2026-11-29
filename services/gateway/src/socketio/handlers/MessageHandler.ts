@@ -924,15 +924,15 @@ export class MessageHandler {
       );
       const editReaderBlocked = blockedReaderKeys(editReaders);
 
-      // `mention:created` aux ENTRANTS, dans leur salon PERSONNEL : quelqu'un
-      // que l'édition vient de nommer n'est pas forcément dans
-      // ROOMS.conversation(id), et `message:edited` ne fan que là. Parité avec
-      // le chemin d'envoi (`broadcastNewMessage`), à ceci près qu'ici les
-      // `User.id` sont déjà résolus — inutile de repasser par les usernames.
-      emitMentionCreated({
+      // `mention:created` aux ENTRANTS — le POURQUOI vit dans le doc-comment de
+      // l'éventail, y compris la garde de la demande en attente qui ne
+      // s'enroule plus ici (#20897). Ce que ce site seul sait : les `User.id`
+      // sont déjà résolus, inutile de repasser par les usernames.
+      await emitMentionCreated({
         readership: editReaders,
         io: this.io,
-        newlyMentionedUserIds: await withoutPendingMessageRequests(this.prisma, message.conversationId, editedMentions.newlyMentionedUserIds),
+        prisma: this.prisma,
+        newlyMentionedUserIds: editedMentions.newlyMentionedUserIds,
         messageId: message.id,
         conversationId: message.conversationId,
         editorUserId: userId,

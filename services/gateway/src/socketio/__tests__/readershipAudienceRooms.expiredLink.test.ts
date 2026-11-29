@@ -6,7 +6,7 @@
  * des participants vivants. La décision est juste ; ce qui a été élargi ne
  * l'était pas tout à fait. `loadLiveAudience` lit `PARTICIPATION_VIVANTE` —
  * actif, jamais banni — qui **ne regarde pas l'échéance d'un lien de partage** :
- * `withoutExpiredShareLinks` ne vit que sur le chemin `readers` de
+ * `withoutDeadShareLinks` ne vit que sur le chemin `readers` de
  * `translationReaders`. Les DEUX branches de la même loi divergeaient donc, et
  * c'est la branche NOMINALE qui était la plus permissive.
  *

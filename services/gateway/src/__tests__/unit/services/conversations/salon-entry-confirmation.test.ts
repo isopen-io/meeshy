@@ -35,14 +35,14 @@ const NOW = new Date('2026-11-29T00:00:00Z');
 const community: SalonCommunity = { communityId: COMMUNITY, createdBy: CREATOR, actorId: ACTOR, actorRole: 'admin' };
 const nothingToWrite: CommunityAdmission = { kind: 'admitted', reactivations: [], creations: [] };
 
-function prismaWith(options: { activeMember: boolean; readFails?: boolean; withdrawFails?: boolean }) {
+function prismaWith(options: { activeMember: boolean; readFails?: boolean; withdrawFails?: boolean; alreadyClosed?: boolean }) {
   const findFirst = jest.fn(async (_args: unknown) => {
     if (options.readFails) throw new Error('mongo down');
     return options.activeMember ? { id: 'm1' } : null;
   });
   const updateMany = jest.fn(async (_args: unknown) => {
     if (options.withdrawFails) throw new Error('mongo down');
-    return { count: 1 };
+    return { count: options.alreadyClosed ? 0 : 1 };
   });
   return { prisma: { communityMember: { findFirst }, participant: { updateMany } } as never, findFirst, updateMany };
 }
@@ -193,5 +193,30 @@ describe('writeSalonAdmission — #20900', () => {
     await expect(writeSalonAdmission(prisma, entry({ userId: CREATOR, admission: created }), async () => { throw new Error('x'); })).resolves.toBeUndefined();
     expect(findFirst).not.toHaveBeenCalled();
     expect(updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('#20933 — la ligne fermée par une sortie concurrente garde sa corbeille', () => {
+  const before = { leftAt: new Date('2026-05-01T10:00:00Z'), deletedForMe: new Date('2026-05-02T10:00:00Z') };
+
+  it('la sortie de la communauté a déjà refermé la ligne rallumée : « supprimé pour moi » est reposé', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: false, alreadyClosed: true });
+    expect(await confirmSalonEntry(prisma, entry({ withdrawTo: before }))).toBe(false);
+    expect(updateMany).toHaveBeenLastCalledWith({
+      where: { id: PARTICIPANT, isActive: false, OR: [{ deletedForMe: null }, { deletedForMe: { isSet: false } }] },
+      data: { deletedForMe: before.deletedForMe },
+    });
+  });
+
+  it('rien n’est reposé quand la ligne n’était pas dans la corbeille', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: false, alreadyClosed: true });
+    await confirmSalonEntry(prisma, entry({ withdrawTo: { leftAt: before.leftAt, deletedForMe: null } }));
+    expect(updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('une ligne neuve (sans état d’avant) n’est jamais touchée une seconde fois', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: false, alreadyClosed: true });
+    await confirmSalonEntry(prisma, entry());
+    expect(updateMany).toHaveBeenCalledTimes(1);
   });
 });
