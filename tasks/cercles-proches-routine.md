@@ -2565,3 +2565,13 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   écoute, sorties de compte, cercles : 82 suites, 916/916 ; `tsc` passerelle 0.
 - Laissé ouvert, borné au pas suivant : la réactivation éclair (sortie, réconciliation, réactivation avant le second
   jugement) — le registre porte de nouveau le lecteur, le pas suivant le sert ou l'efface.
+- Audit adversarial : non bloquant pour les critères de #20912, avec un constat élevé hérité de `dev`, corrigé dans le
+  lot. L'audience est figée sous le verrou et l'éventail part après : un lecteur qui perdait l'accès entre les deux
+  (sortie de son compte, retrait du partage) recevait quand même l'état et le push critique, sans compensation. Après
+  avoir servi, le registre se relit sous le verrou, et chaque lecteur servi sorti du registre reçoit l'effacement et le
+  retrait (`settleDepartedDuringServing`). Aussi corrigé : un verrou pris ne retire plus la surveillance du balayage
+  dans `keepServedUnderWatch`. Suivi ouvert : #20944 (lecteurs remis au registre, section sous verrou allongée, gain
+  refusé sous verrou pris, réactivation éclair).
+- Gates après audit : `batteryRefreshUnderLock.test.ts` 10/10 (3 rouges de plus avant ces corrections, chaque mutation
+  en refait tomber) ; 82 suites, 919/919 ; `tsc` passerelle 0.
+- Prochain lot : #20923, puis #20944.

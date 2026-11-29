@@ -258,6 +258,26 @@ async function fanOut(deps: BatteryRelayDeps, step: Step): Promise<void> {
   const settled = await settledVerdict(deps, step.emitterId);
   if (settled === 'closed') await settleClosedAfterServing(deps, step.emitterId, readerIds);
   else if (settled === 'unknown') await keepServedUnderWatch(deps, step.emitterId, readerIds);
+  else if (step.record.episode.phase !== 'normal') await settleDepartedDuringServing(deps, step.emitterId, readerIds);
+}
+
+/**
+ * L'audience est figée sous le verrou, l'éventail part après (#20912, audit) : un lecteur qui perd
+ * l'accès entre les deux (sortie de son compte, blocage, retrait du partage) sort du registre sous le
+ * verrou, puis recevait quand même l'état et le push. Après avoir servi, le registre se relit sous le
+ * verrou : chaque lecteur servi par ce pas qui n'y figure plus reçoit l'effacement et perd la
+ * notification. Un verrou pris n'empêche pas cette relecture.
+ */
+async function settleDepartedDuringServing(deps: BatteryRelayDeps, emitterId: string, served: readonly string[]): Promise<void> {
+  const departed = async () => {
+    const record = await readBatteryRecord(deps.cache, emitterId);
+    return served.filter((readerId) => !(record?.servedTo ?? []).includes(readerId));
+  };
+  const late = await withBatteryLock(deps.cache, emitterId, departed)
+    .catch((error: unknown) => (error instanceof BatteryBusyError ? departed() : Promise.reject(error)))
+    .catch(() => [] as readonly string[]);
+  late.forEach((readerId) => emitCleared(deps, readerId, emitterId));
+  await retract(deps, late.map((readerId) => ({ emitterId, readerId })));
 }
 
 /**
@@ -274,7 +294,12 @@ async function keepServedUnderWatch(deps: BatteryRelayDeps, emitterId: string, s
     await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: [...new Set([...record.servedTo, ...served])] });
     await watchBatteryEmitter(deps.cache, emitterId, true);
     return [] as readonly string[];
-  }).catch(() => [] as readonly string[]);
+  }).catch(async () => {
+    // Le verrou est pris (la réconciliation concurrente, justement) : la surveillance se pose sans
+    // lui, et le balayage rejuge la collecte.
+    await watchBatteryEmitter(deps.cache, emitterId, true).catch(() => undefined);
+    return [] as readonly string[];
+  });
   orphans.forEach((readerId) => emitCleared(deps, readerId, emitterId));
   await retract(deps, orphans.map((readerId) => ({ emitterId, readerId })));
 }

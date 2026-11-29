@@ -57,14 +57,18 @@ function monde(options: { readonly procheAccorde: boolean; readonly enConversati
   const trace: Trace[] = [];
   const io = { to: (room: string) => ({ emit: (event: string) => trace.push({ room, event }) }) };
   const cache = batteryCacheInMemory();
-  const crochets: { push?: () => Promise<void> } = {};
+  const crochets: { push?: () => Promise<void>; context?: () => Promise<void> } = {};
   const battery = {
     prisma,
     cache,
     io,
     now: () => T0,
-    context: async ({ readerIds }: { readonly readerIds: readonly string[] }) =>
-      new Map<string, BatteryReaderContext>(readerIds.map((id) => [id, { roomOpen: options.enConversation ?? true, lastExchangeAt: null, awaitingReply: false }])),
+    context: async ({ readerIds }: { readonly readerIds: readonly string[] }) => {
+      const avant = crochets.context;
+      crochets.context = undefined;
+      if (avant) await avant();
+      return new Map<string, BatteryReaderContext>(readerIds.map((id) => [id, { roomOpen: options.enConversation ?? true, lastExchangeAt: null, awaitingReply: false }]));
+    },
     push: async ({ readerId }: BatteryPush) => {
       const avant = crochets.push;
       crochets.push = undefined;
@@ -231,5 +235,63 @@ describe('un second jugement illisible deux fois laisse un rattrapage au balayag
     [SANG, PROCHE].forEach((lecteur) => expect(pushRetire(m.trace, lecteur)).toBe(true));
     [SANG, PROCHE].forEach((lecteur) => expect(evenementsDe(m.trace, lecteur).at(-1)).not.toBe(SERVER_EVENTS.BATTERY_CHANGED));
     expect(await readBatteryRecord(m.cache, EMETTEUR)).toBeNull();
+  });
+});
+
+describe('un lecteur qui perd l\'accès pendant l\'éventail ne garde ni l\'état ni le push', () => {
+  it('le Proche sort entre l\'audience et l\'émission : l\'éventail efface derrière lui et retire sa notification', async () => {
+    const m = monde({ procheAccorde: true, enConversation: false });
+    m.crochets.context = async () => {
+      m.partir(PROCHE);
+      await reconcileBatteryOfAccount(m.battery, PROCHE);
+    };
+
+    await reportBattery(m.battery, { emitterId: EMETTEUR, sessionId: 's1', payload: RELEVE });
+
+    expect(evenementsDe(m.trace, PROCHE).at(-1)).not.toBe(SERVER_EVENTS.BATTERY_CHANGED);
+    expect(pushRetire(m.trace, PROCHE)).toBe(true);
+    expect(m.trace).toContainEqual({ push: SANG });
+    expect(pushRetire(m.trace, SANG)).toBe(false);
+  });
+
+  it('le partage est retiré au Proche entre l\'audience et l\'émission : même effacement', async () => {
+    const m = monde({ procheAccorde: true, enConversation: false });
+    m.crochets.context = async () => {
+      const row = (m.prisma.relationFeatureSetting as unknown as { rows: Row[] }).rows.find((r) => r.otherId === PROCHE)!;
+      Object.assign(row, { batteryShared: false });
+      await refreshBatteryBetween(m.battery, { userA: EMETTEUR, userB: PROCHE });
+    };
+
+    await reportBattery(m.battery, { emitterId: EMETTEUR, sessionId: 's1', payload: RELEVE });
+
+    expect(evenementsDe(m.trace, PROCHE).at(-1)).not.toBe(SERVER_EVENTS.BATTERY_CHANGED);
+    expect(pushRetire(m.trace, PROCHE)).toBe(true);
+  });
+});
+
+describe('le rattrapage du balayage survit à un verrou pris', () => {
+  it('second jugement illisible deux fois et verrou pris : l\'émetteur reste surveillé', async () => {
+    const m = monde({ procheAccorde: true, enConversation: false });
+    const users = m.prisma.user as unknown as { findUnique: (args: unknown) => Promise<unknown> };
+    const lire = users.findUnique.bind(users);
+    let pannes = 0;
+    users.findUnique = (args: unknown) => {
+      if (pannes > 0) {
+        pannes -= 1;
+        return Promise.reject(new Error('secondaire indisponible'));
+      }
+      return lire(args);
+    };
+    m.crochets.push = async () => {
+      m.partir(EMETTEUR);
+      await reconcileBatteryOfAccount(m.battery, EMETTEUR);
+      await m.cache.set(`battery:lock:${EMETTEUR}`, 'une-reconciliation-lente', 10);
+      await m.cache.removeMember('battery:watched', EMETTEUR.toLowerCase());
+      pannes = 2;
+    };
+
+    await reportBattery(m.battery, { emitterId: EMETTEUR, sessionId: 's1', payload: RELEVE });
+
+    expect(await watchedBatteryEmitters(m.cache)).toContain(EMETTEUR.toLowerCase());
   });
 });
