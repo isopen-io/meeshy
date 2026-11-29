@@ -3304,3 +3304,43 @@ socket jusqu'au client.
 
 0. Si la PR de #20996 n'est pas fusionnée : lire le run `sdk-tests.yml` 46290621385 (ou un plus récent sur la branche). S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #20996.
 1. **#21022** (petit), #20975 et #20976 (iOS ; #20975 touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 97 — 2026-11-29
+
+- **Base** : `origin/dev` @ `7e4249a54`. La PR #21023 du cycle 96 (#20996) était fusionnée, et aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-ln6ybf`, tête `972a1bab4`. **Elle n'est pas fusionnée.**
+- **Objectif** : #13775, premier incrément. Sur Android, l'estimation de bande passante sortante (BWE) borne le palier vidéo de l'émetteur, comme iOS `WebRTCService.adjustBitrate`.
+- **Livré sur la branche** (Android seulement) :
+  - `CallQualityTick.availableOutgoingBitrateBps` (défaut 0, sans effet sur le fil ni sur le stockage), rempli par le sampler.
+  - `CallVideoEncodingController` passe l'heuristique par `AdaptiveBitrateLaw.effectiveLevel`.
+  - La chauffe de 30 s part de la connexion du média. `restartBandwidthWarmup` est appelé dans le `onMediaConnected` enveloppé par `WebRtcCallCoordinator`, donc aussi à chaque reconnexion. Elle repart aussi quand la caméra s'allume en cours d'appel et au dégel de survie.
+  - Tant que la vidéo est figée, la BWE est ignorée.
+- **Tests** :
+  - Rouges et verts : `b9a7cea6a`/`a0e9f3e08`, `168232142`/`b48959a83`, `0af5026bc`/`cd14123eb`, `70f741ee7`/`972a1bab4`.
+  - 12 témoins dans `CallVideoEncodingControllerTest`, plus 1 dans `WebRtcCallQualitySamplerTest`.
+  - `jvm-check -PjvmCheckModelOnly` : 19 612 tests, 0 échec (QA, sur `972a1bab4`). Budget de fichiers respecté.
+  - Les témoins de `:feature:calls` ne sont prouvés que par `android.yml` : run 46309344011 en `workflow_dispatch` sur `972a1bab4`, encore en cours à la clôture.
+- **QA** (`auditeur-adversarial`, deux passages) :
+  - **Premier passage.** Il a trouvé R1 : la BWE mêlée à la survie pouvait figer la vidéo pour de bon, parce que GCC, limité par l'application au plancher, ne remonte pas. Il a aussi trouvé R2 : allumer la caméra en plein appel audio la figeait en 10 s. R1 et R2 sont corrigés, et chaque mutation inverse est tuée.
+  - **Second passage.** Il a trouvé **R5 (#21044)** : sur un lien à BWE réellement basse (200k) mais au RTT sain, la vidéo gèle 15 s toutes les 55 s, alors que `dev` ne la gèle jamais. C'est une régression visible : **la fusion est refusée** tant que #21044 n'est pas corrigé.
+- **Issues ouvertes** :
+  - **#21044** : la BWE ne nourrit pas la survie. Elle bloque la fusion.
+  - **#21041** : iOS porte R1, R2 et le défaut voisin.
+  - **#21042** : témoin du câblage dans le coordinateur.
+  - **#21043** : la survie Android avance hors état Connected.
+- **Limites** :
+  - Rien n'a été vérifié sur appareil.
+  - Le comportement réel de `availableOutgoingBitrate` dans libwebrtc n'est pas mesuré.
+  - Le débit audio par tick (`AdaptiveBitrateLaw.audioBitrateBps`) n'a toujours aucun appelant.
+  - Le plafond de 5 sous-agents a été atteint (APPEL ×3, QA ×2) : c'est pourquoi #21044 attend le cycle suivant.
+
+### Cycle suivant : par où reprendre
+
+0. **Corriger #21044 sur `claude/determined-volta-ln6ybf`**, puis fusionner sa PR :
+   - `CallVideoEncodingLadder.recording` reçoit l'échantillon de survie à part (heuristique seule).
+   - Réévaluer `!ladder.isFrozen` et le réarmement au dégel.
+   - Nouveau passage de QA, puis `android.yml` vert.
+   - Fusionner `dev` dans la branche avant la fusion.
+   - Lire d'abord le run 46309344011.
+1. #21043 et #21042 (Android, petits), puis le débit audio par tick (#13775, suite).
+2. #21041 (iOS, à coordonner avec la routine iOS), #21022, #20975, #20976, #20883, #20843, #20335, puis #20185, #11932, #12236, #16933, #20789.
