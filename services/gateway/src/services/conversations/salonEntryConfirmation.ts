@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache';
+import { unsetOrNull } from '../../utils/prisma-unset';
 import type { CommunityAdmission, SalonCommunity } from './communityMembershipSync';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 
@@ -139,12 +140,32 @@ async function withdrawSalonEntry(
   entry: SalonEntryToConfirm,
 ): Promise<void> {
   try {
-    await prisma.participant.updateMany({
+    const closed = await prisma.participant.updateMany({
       where: { id: entry.participantId, isActive: true },
       data: { ...(entry.withdrawTo ?? { leftAt: entry.now }), isActive: false },
     });
+    if (closed.count === 0) await restoreTrash(prisma, entry);
   } catch (error) {
     logger.error('raced salon entry could not be withdrawn', { conversationId: entry.conversationId, error });
   }
   invalidateParticipantLookup(entry.participantId, entry.conversationId);
+}
+
+/**
+ * #20933 — la ligne rallumée a déjà été refermée par une sortie CONCURRENTE (le
+ * retrait de la communauté lit les salons après l'écriture de la porte et
+ * ferme la ligne en `{ leftAt: now }`) : l'état d'avant n'a pas pu être rendu
+ * par l'écriture ci-dessus. Seule la corbeille se repose — la réintégration
+ * l'avait effacée, et sans elle la conversation sortait de « supprimé pour
+ * moi » sans que la personne l'ait jamais retrouvée. `leftAt` garde la date de
+ * la sortie, qui est un départ réel. Le `where` ne touche qu'une ligne
+ * inactive que personne n'a remise à la corbeille entre-temps.
+ */
+async function restoreTrash(prisma: Pick<PrismaClient, 'participant'>, entry: SalonEntryToConfirm): Promise<void> {
+  const deletedForMe = entry.withdrawTo?.deletedForMe;
+  if (!deletedForMe) return;
+  await prisma.participant.updateMany({
+    where: { id: entry.participantId, isActive: false, ...unsetOrNull('deletedForMe') },
+    data: { deletedForMe },
+  });
 }

@@ -43,7 +43,8 @@ const GUARDED: ReadonlyArray<Reactivation & { readonly guard: string }> = [
     guard: 'refuse un banni (403 BANNED) et porte unsetOrNull(bannedAt) dans le where (#10436)',
   },
   {
-    file: 'routes/conversations/link-admission.ts',
+    // #20933 — l'écriture de l'inscrit par lien a quitté `link-admission.ts`, qui la décide toujours.
+    file: 'routes/conversations/link-admission-registered.ts',
     marker: 'REJOIN_PARTICIPANT_STATE',
     guard: "commitParticipantRejoin porte unsetOrNull(bannedAt) dans le where (#19688) ; resolveConversationEntry refuse déjà 'banned' en amont",
   },
@@ -69,7 +70,7 @@ const GUARDED: ReadonlyArray<Reactivation & { readonly guard: string }> = [
 const MARKERS = REACTIVATION_MARKERS;
 
 const ENTRY_DECIDER: Readonly<Record<string, string>> = {
-  'routes/conversations/link-admission.ts': 'services/conversations/linkAdmission.ts',
+  'routes/conversations/link-admission-registered.ts': 'services/conversations/linkAdmission.ts',
 };
 
 /**

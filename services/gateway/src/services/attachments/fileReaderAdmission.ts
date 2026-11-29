@@ -133,12 +133,15 @@ export const LINKED_READER_SELECT = {
 /**
  * Les participants que leur lien d'entrée ADMET ENCORE.
  *
- * ─── Le nom dit moins que la loi, et c'est tenu par une issue ────────────────
+ * ─── Le nom DIT la loi depuis #20907 ────────────────────────────────────────
  *
- * Il date du temps où l'échéance était la seule mort lue. Deux lots en vol
- * (#20855, #20846) écrivent les trois fichiers qui l'appellent : le renommer
- * ici les ferait tous conflicter pour un gain de prose. Le renommage est #20907,
- * et c'est une dette CONSIGNÉE, pas un nom qu'on garde par confort.
+ * Il s'est appelé `withoutDeadShareLinks` du temps où l'échéance était la
+ * seule mort lue, et il a gardé ce nom un lot de trop — #20896 avait élargi la
+ * loi pendant que deux lots en vol (#20855, #20846) écrivaient les fichiers qui
+ * l'appellent, et la règle d'asymétrie du dépôt interdit de disputer un fichier
+ * pour un gain de prose. La dette a donc été CONSIGNÉE (#20907) puis soldée dès
+ * les deux PR atterries, ce qui est la forme normale : un nom trop étroit se
+ * tient par une issue, jamais par un commentaire qui s'excuse.
  *
  * ─── Qui est retiré, et par quelle mort ─────────────────────────────────────
  *
@@ -210,7 +213,7 @@ export const LINKED_READER_SELECT = {
  * > valait de deux appelants sur quatre, et les deux qui n'avaient aucun filet
  * > sont précisément ceux dont la liste décide d'une diffusion.
  */
-export async function withoutExpiredShareLinks<T extends ShareLinkBoundParticipant>(
+export async function withoutDeadShareLinks<T extends ShareLinkBoundParticipant>(
   prisma: Pick<PrismaClient, 'conversationShareLink'>,
   participants: readonly T[],
   now: Date,

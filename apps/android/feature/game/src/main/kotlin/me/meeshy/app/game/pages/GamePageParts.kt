@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,10 +34,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -275,32 +278,55 @@ internal fun GameDoorRow(
     title: String,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    badge: String? = null,
 ) {
     GameBounceButton(onClick = onOpen, modifier = modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(MeeshyRadius.md))
-                .background(MeeshyTheme.tokens.backgroundSecondary)
-                .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm)
-                .heightIn(min = 44.dp),
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            androidx.compose.material3.Icon(icon, contentDescription = null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(22.dp))
-            Text(
-                title,
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MeeshyTheme.tokens.textPrimary,
-            )
-            androidx.compose.material3.Icon(
-                me.meeshy.ui.icons.MeeshyIcons.ChevronForward,
-                contentDescription = null,
-                tint = MeeshyPalette.Indigo500,
-                modifier = Modifier.size(20.dp),
-            )
+        Box {
+            GameDoorRowContent(icon, title, badge)
+            if (badge != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(MeeshySpacing.sm)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MeeshyPalette.Indigo500)
+                        .testTag(GAME_DOOR_BADGE_TAG),
+                )
+            }
         }
+    }
+}
+
+/** La pastille d'une porte (iOS `ProgressionConceptRow.badge`) : le point, caché au lecteur d'écran qui lit l'état de la ligne. */
+internal const val GAME_DOOR_BADGE_TAG = "game.door.badge"
+
+@Composable
+private fun GameDoorRowContent(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, badge: String?) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MeeshyRadius.md))
+            .background(MeeshyTheme.tokens.backgroundSecondary)
+            .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm)
+            .heightIn(min = 44.dp)
+            .semantics { badge?.let { stateDescription = it } },
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(22.dp))
+        Text(
+            title,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MeeshyTheme.tokens.textPrimary,
+        )
+        androidx.compose.material3.Icon(
+            me.meeshy.ui.icons.MeeshyIcons.ChevronForward,
+            contentDescription = null,
+            tint = MeeshyPalette.Indigo500,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }

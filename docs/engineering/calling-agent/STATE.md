@@ -3248,6 +3248,7 @@ socket jusqu'au client.
     - **#20956** : iOS cache encore ce chrono à VoiceOver, à coordonner avec la routine iOS.
     - **#20958** : recette TalkBack sur appareil, pour vérifier qu'il n'annonce pas la durée à chaque seconde.
     - **#20959** : borne au magasin, pas seulement au producteur.
+- **Fusion** : la PR **#20960** est fusionnée après le run `android.yml` 46246599651, vert sur `2b4fd289a` (le run 46244101093 avait été interrompu par l'arrêt du runner). La PR **#20977** (branche `claude/determined-volta-mfkupp`), ouverte plus tard par une autre exécution de la routine sur les mêmes issues, fait doublon : elle est à fermer sans fusion.
 - **Limites** : rien n'a été vérifié sur appareil. Le verbosity-native `android:feature/calls` est à 549 libellés pour un budget de 519 : le dépassement existait avant le lot, qui en ajoute un.
 
 ### Cycle suivant : par où reprendre
@@ -3255,3 +3256,31 @@ socket jusqu'au client.
 0. Si la PR de #20928 et #20905 n'est pas fusionnée : lire le run `android.yml` 46244101093 (ou un run plus récent sur la branche). S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer les deux issues.
 1. **#20959** (petit, Android), **#20861**, **#20788**, #20958 (appareil).
 2. #20956, #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 95 — 2026-11-29
+
+- **Base** : `origin/dev` @ `0865f0401`. La PR #20929 du cycle 93 était fusionnée. La PR #20977 du cycle 94 (#20905, #20928) était encore ouverte : son run `android.yml` 46258463171 n'était tombé que sur `:feature:kit` `KitCatalogSnapshotTest` (22 cas, `Failed to fetch maven artifact org.robolectric:android-all-instrumented`), une panne d'infrastructure hors du lot. `dev` a été fusionnée dans sa branche (`c8c32a4e0`, sans conflit) et `android.yml` relancé en `workflow_dispatch`.
+- **Branche** : `claude/determined-volta-9gj65b`.
+- **Objectif** : **#20861** (iOS cherche le `/` d'un mimeType parmi ses scalaires Unicode, comme le web et Android) et **#20788** (une `Duration` ne se lit en secondes que par `Duration.timeInterval`).
+- **Livré** :
+  - `CallStats.codecName(fromMime:)` parcourt `unicodeScalars` au lieu des graphèmes. Sur `"audio/\u{301}opus"`, `"\u{600}/opus"`, `"audio/\u{200D}opus"` et `"audio/opus/\u{301}"`, l'ancienne version divergeait du web et d'Android.
+  - `StoryTrayProjection.freshnessWindow` lit `expirySweepInterval.timeInterval`. La valeur reste 60 s.
+  - La garde `source_noAttosecondsOutsideTheSource` refuse aussi `.components.seconds` et `.components.attoseconds` hors de la source unique.
+  - Aucun fil, schéma ni fichier de `Features/Call/Views` n'est touché.
+- **Tests** :
+  - Rouge `dc82c46d5`. iOS, raisonné : le graphème `"/\u{301}"` n'est pas égal à `"/"`, donc la fonction rendait `nil`. La garde, simulée au `grep`, trouvait `StoryTrayProjection.swift:58`.
+  - Vert `90f896910`. Témoins de la QA : `bc56215d9`.
+  - Web : `bun test src/lib/calls/call-quality.test.ts`, 44 sur 44 et 112 `expect` (rejoué par l'orchestrateur).
+  - Gardes iOS : house rules (42), cohésion, inscription (2 080), couleurs (168 et 408) : toutes ok.
+  - Android ne tourne pas hors ligne (`libsignal-client`, 403 du proxy). Swift et Kotlin ne sont prouvés que par `ios.yml`, `sdk-tests.yml` et `android.yml`.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 21 entrées comparées sur les trois miroirs, 0 divergence.
+  - 12 mutations : W1 à W4 mesurées et tuées ; W5 et S2 (premier `/` par scalaire, nom par graphème) survivaient et sont tuées par `bc56215d9`.
+  - G2 et G3 (lecture des components en deux temps, ou sur deux lignes) survivent : ouvert en **#20996**.
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR #20977 (#20905, #20928) n'est pas fusionnée : lire son run `android.yml` en `workflow_dispatch` sur `c8c32a4e0`. S'il est vert, fusionner `dev` dans la branche, puis la PR. Si `:feature:kit` retombe sur le téléchargement Robolectric, c'est l'infrastructure, pas le lot : relancer.
+1. Même chose pour la PR de ce cycle (#20861, #20788) : runs `ios.yml`, `sdk-tests.yml` et `android.yml` sur la tête de `claude/determined-volta-9gj65b`.
+2. **#20996**, #20975 et #20976 (iOS ; #20975 touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.

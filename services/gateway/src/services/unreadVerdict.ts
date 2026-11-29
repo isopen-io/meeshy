@@ -11,8 +11,16 @@
  * AUTORITAIREMENT (`unreadBridgeField.ts`). Un accroc Mongo d'une requête
  * poussait donc « tu n'as rien de non lu, et tu n'as aucun pont » : pastille
  * éteinte, pastille d'icône d'app décrémentée côté iOS, surcharge optimiste
- * effacée côté web — et rien ne le répare, la liste web tournant en
- * `staleTime: Infinity`.
+ * effacée côté web. **Et « rien ne le répare » est une EXAGÉRATION, mesurée
+ * par l'audit de #20939** : la liste des conversations tourne au défaut
+ * `staleTime: 30_000` (`apps/web/src/lib/api/query-client.ts`), avec
+ * `refetchOnMount` / `refetchOnWindowFocus` par prédicat — un effacement se
+ * rattrape donc au prochain remontage ou retour de focus hors de la fenêtre de
+ * grâce. Ce qui reste vrai, et suffit : rien ne le répare DANS l'intervalle, et
+ * la pastille d'icône d'app iOS est écrite en cache DISQUE, donc elle survit au
+ * redémarrage. La phrase « `staleTime: Infinity` » vivait sur quatre sites et
+ * dimensionnait la gravité de toute la famille #20825 / #20873 / #20939 : elle
+ * se corrige partout plutôt que de se propager (#20981).
  *
  * **Le contrat à trois états du pont ne pouvait pas le voir.** Il distingue
  * « j'ai calculé » de « je n'ai pas calculé » sur le PONT ; l'effacement
@@ -117,7 +125,21 @@ export const unreadCountsPartlyProven = (
 export const unreadCountMeasured = (count: number): MeasuredUnreadCount => ({ count, complete: true });
 
 /**
- * « JE N'AI PAS COMPTÉ. » Le repli est zéro, comme avant — ce qui change est
- * qu'il ne se fait plus passer pour une mesure.
+ * « JE N'AI PAS COMPTÉ. » Le repli d'affichage voyage quand même — comme pour
+ * les fabriques à plusieurs clés ci-dessus, et pour la même raison : les
+ * lectures REST en ont besoin, et le fabriquer ICI garantit qu'il est le même
+ * pour tous.
+ *
+ * Il vaut **zéro par défaut**, ce qu'il a toujours valu : un appelant qui n'a
+ * RIEN pu compter n'a rien d'autre à offrir. Mais un appelant qui a compté sur
+ * une lecture AUXILIAIRE tombée tient un nombre, et ce nombre est le meilleur
+ * repli d'affichage disponible — c'est le cas du masquage personnel illisible
+ * (#20873), où zéro serait la direction COLLANTE que #20825 existe pour
+ * fermer, pendant qu'un compte un peu trop haut s'éteint au premier
+ * défilement. Le passer est donc le cas le plus utile de cette fabrique, pas
+ * une exception.
  */
-export const unreadCountUnproven = (): MeasuredUnreadCount => ({ count: 0, complete: false });
+export const unreadCountUnproven = (fallback = 0): MeasuredUnreadCount => ({
+  count: fallback,
+  complete: false,
+});

@@ -4,7 +4,7 @@ import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-cont
 import { participantUserRooms, type ParticipantRoomTarget } from './emitToConversationParticipants';
 import {
   LINKED_READER_SELECT,
-  withoutExpiredShareLinks,
+  withoutDeadShareLinks,
   type ShareLinkBoundParticipant,
 } from '../services/attachments/fileReaderAdmission';
 import { enhancedLogger } from '../utils/logger-enhanced';
@@ -325,7 +325,7 @@ export type AdmittedAudience = LiveAudience & {
  *
  * `PARTICIPATION_VIVANTE` (actif, jamais banni) est la loi d'audience des
  * charges qui ne portent que des IDS. Elle ne regarde pas l'échéance d'un lien
- * de partage : `withoutExpiredShareLinks` ne vit que sur le chemin `readers` de
+ * de partage : `withoutDeadShareLinks` ne vit que sur le chemin `readers` de
  * `translationReaders`, celui qui compose `admitted`. **Les deux branches de la
  * même loi divergent donc sur ce point précis** — sur `{kind:'readers'}` un
  * porteur de lien échu est exclu, sur `{kind:'room'}` il est adressé.
@@ -373,7 +373,7 @@ export async function loadAdmittedAudience(
     ADMITTED_TARGET_SELECT,
     options,
   );
-  const admitted = await withoutExpiredShareLinks(prisma, scan.rows, options?.now ?? new Date());
+  const admitted = await withoutDeadShareLinks(prisma, scan.rows, options?.now ?? new Date());
   // Le complément se calcule sur les lignes LUES, jamais sur une seconde
   // lecture : `admitted` est un sous-ensemble de `scan.rows`, donc la
   // différence est exacte sans rien demander à la base. Une lecture tronquée

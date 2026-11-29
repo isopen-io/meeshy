@@ -20,7 +20,7 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 
-import { withoutExpiredShareLinks, type ShareLinkBoundParticipant } from '../fileReaderAdmission';
+import { withoutDeadShareLinks, type ShareLinkBoundParticipant } from '../fileReaderAdmission';
 import { GUEST_ADMISSION_CLOCK_MARGIN_MS } from '../../shareLinkAdmission';
 
 const NOW = new Date('2026-11-29T10:00:00.000Z');
@@ -69,9 +69,9 @@ const member = (id: string, shareLinkId: string | null): TestRow => ({ id, userI
 type TestRow = ShareLinkBoundParticipant & { readonly id: string };
 
 const keptIds = async (prisma: unknown, rows: readonly TestRow[]) =>
-  (await withoutExpiredShareLinks(prisma as never, rows, NOW)).map((row) => row.id);
+  (await withoutDeadShareLinks(prisma as never, rows, NOW)).map((row) => row.id);
 
-describe('withoutExpiredShareLinks — les quatre morts du lien, par population', () => {
+describe('withoutDeadShareLinks — les quatre morts du lien, par population', () => {
   it('retire le porteur SANS COMPTE d’un lien FERMÉ, et garde l’inscrit', async () => {
     const prisma = linkPrisma([{ id: 'l-closed', isActive: false }]);
     expect(await keptIds(prisma, [

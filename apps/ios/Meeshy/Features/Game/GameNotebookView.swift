@@ -6,7 +6,7 @@ import MeeshyUI
 /// moments en attente (« Photographier »). Rien n'est promis qui ne soit dans
 /// l'appareil ; aucune image n'est envoyée au serveur.
 struct GameNotebookPage: View {
-    @StateObject private var viewModel = GameNotebookViewModel()
+    @StateObject private var viewModel = GameNotebookViewModel(visited: GameNotebookPage.visitCarnet)
     @State private var taking: GamePhotoSession?
     @State private var sharing: UIImage?
     @State private var openNoteID: String?
@@ -35,6 +35,13 @@ struct GameNotebookPage: View {
         .sheet(item: Binding(get: { sharing.map(SharedImage.init) }, set: { sharing = $0?.image })) { item in
             ShareSheet(activityItems: [item.image])
         }
+    }
+
+    /// Ouvrir la Chronique éteint sa pastille pour le compte connecté (`carnetVisited`, comme sur le web).
+    @MainActor
+    private static func visitCarnet() {
+        guard let userId = AuthManager.shared.currentUser?.id, !userId.isEmpty else { return }
+        GamePhotoInvitations.shared.carnetVisited(userId: userId)
     }
 
     private struct SharedImage: Identifiable {

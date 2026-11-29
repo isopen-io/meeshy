@@ -201,6 +201,12 @@ final class GamePhotoInvitations: ObservableObject {
         write(GamePhotoAlertQueue.carnetVisited(read(userId)), for: userId)
     }
 
+    /// La pastille de la Chronique pour CE compte : jamais celle d'un autre, rien sans compte.
+    func notice(for userId: String?) -> Bool {
+        guard let userId, !userId.isEmpty else { return false }
+        return read(userId).hasNotice
+    }
+
     // MARK: - La mémoire
 
     private func read(_ userId: String) -> PhotoAlertMemory {
