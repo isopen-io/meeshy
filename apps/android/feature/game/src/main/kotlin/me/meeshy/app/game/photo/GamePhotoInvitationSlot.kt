@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -93,6 +94,7 @@ internal const val PHOTO_ALERT_RESUME_TAG = "game.photo.alert.resume"
  * La bannière et sa feuille, posées en haut de l'écran. [userId] et [reads] disent le compte qui lit ; [context] ce
  * que l'écran fait ; [notebook] ouvre la Chronique du compte pour le déroulé ; [onOpenSettings] les réglages du jeu.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GamePhotoInvitationSlot(
     invitations: GamePhotoInvitations,
