@@ -1,0 +1,147 @@
+/**
+ * #20896 — un lien de partage meurt de QUATRE façons, et la porte d'admission
+ * n'en lisait qu'UNE.
+ *
+ * Ce que ce témoin garde est la DIVERGENCE, pas une politique neuve : la
+ * fermeture, la suppression et la révocation différée retirent déjà l'accès
+ * d'un invité SANS COMPTE par quatre portes (`guestAccessEnd` : REST, connexion
+ * socket, minuteur, rafraîchissement de session). La porte des audiences et de
+ * la lecture des fichiers, elle, les ADMETTAIT — pendant la fenêtre d'une
+ * révocation différée (jusqu'à une heure sur un lien de plus de 200 invités),
+ * le REST répondait « accès retiré » pendant que la room servait messages,
+ * traductions et adresses SIGNÉES de fichiers.
+ *
+ * Et il garde l'autre moitié, qui est une DÉCISION : l'INSCRIT entré par lien
+ * n'est retiré que par l'ÉCHÉANCE. Le retirer d'un fil dont il est membre à
+ * part entière parce que l'hôte a fermé un lien d'invitation est un changement
+ * de produit — #20896 (2) —, pas un resserrement de garde.
+ *
+ * @jest-environment node
+ */
+import { describe, it, expect, jest } from '@jest/globals';
+
+import { withoutExpiredShareLinks } from '../fileReaderAdmission';
+import { GUEST_ADMISSION_CLOCK_MARGIN_MS } from '../../shareLinkAdmission';
+
+const NOW = new Date('2026-11-29T10:00:00.000Z');
+
+type LinkRow = {
+  id: string;
+  expiresAt?: Date | null;
+  isActive?: boolean | null;
+  guestRevocationPendingAt?: Date | null;
+};
+
+const linkPrisma = (links: readonly LinkRow[]) => ({
+  conversationShareLink: {
+    findMany: jest.fn(async () => links.map((link) => ({
+      expiresAt: null,
+      isActive: true,
+      guestRevocationPendingAt: null,
+      ...link,
+    }))),
+  },
+});
+
+/** Un porteur SANS COMPTE — `userId: null`, ce que la porte EXIGE de savoir. */
+const guest = (id: string, shareLinkId: string | null, joinedAt?: Date) => ({
+  id,
+  userId: null,
+  shareLinkId,
+  ...(joinedAt ? { joinedAt } : {}),
+});
+
+/** Un INSCRIT entré par lien — `type: 'user'`, `shareLinkId` posé pour toujours. */
+const member = (id: string, shareLinkId: string | null) => ({ id, userId: `u-${id}`, shareLinkId });
+
+const keptIds = async (prisma: unknown, rows: readonly unknown[]) =>
+  (await withoutExpiredShareLinks(prisma as never, rows as never, NOW)).map((p) => (p as { id: string }).id);
+
+describe('withoutExpiredShareLinks — les quatre morts du lien, par population', () => {
+  it('retire le porteur SANS COMPTE d’un lien FERMÉ, et garde l’inscrit', async () => {
+    const prisma = linkPrisma([{ id: 'l-closed', isActive: false }]);
+    expect(await keptIds(prisma, [
+      guest('p-guest', 'l-closed'),
+      member('p-member', 'l-closed'),
+      guest('p-no-link', null),
+    ])).toEqual(['p-member', 'p-no-link']);
+  });
+
+  it('retire le porteur SANS COMPTE d’un lien SUPPRIMÉ, et garde l’inscrit', async () => {
+    const prisma = linkPrisma([]);
+    expect(await keptIds(prisma, [
+      guest('p-guest', 'l-gone'),
+      member('p-member', 'l-gone'),
+    ])).toEqual(['p-member']);
+  });
+
+  it('retire le porteur SANS COMPTE entré AVANT une révocation en attente', async () => {
+    const pendingAt = new Date(NOW.getTime() - 60_000);
+    const prisma = linkPrisma([{ id: 'l-pending', guestRevocationPendingAt: pendingAt }]);
+    expect(await keptIds(prisma, [
+      guest('p-before', 'l-pending', new Date(pendingAt.getTime() - 1)),
+      guest('p-after', 'l-pending', new Date(pendingAt.getTime() + GUEST_ADMISSION_CLOCK_MARGIN_MS + 1)),
+      member('p-member', 'l-pending'),
+    ])).toEqual(['p-after', 'p-member']);
+  });
+
+  it('est fail-CLOSED pour un porteur sans compte dont la date d’entrée n’est pas projetée', async () => {
+    const prisma = linkPrisma([{ id: 'l-pending', guestRevocationPendingAt: new Date(NOW.getTime() - 60_000) }]);
+    expect(await keptIds(prisma, [guest('p-undated', 'l-pending')])).toEqual([]);
+  });
+
+  it('retire les DEUX populations quand le lien est ÉCHU — régime inchangé', async () => {
+    const prisma = linkPrisma([{ id: 'l-old', expiresAt: new Date(NOW.getTime() - 1) }]);
+    expect(await keptIds(prisma, [
+      guest('p-guest', 'l-old'),
+      member('p-member', 'l-old'),
+    ])).toEqual([]);
+  });
+
+  it('garde les deux populations sous un lien VIVANT', async () => {
+    const prisma = linkPrisma([{ id: 'l-live', expiresAt: new Date(NOW.getTime() + 60_000) }]);
+    expect(await keptIds(prisma, [
+      guest('p-guest', 'l-live'),
+      member('p-member', 'l-live'),
+    ])).toEqual(['p-guest', 'p-member']);
+  });
+
+  it('lit le lien d’entrée par son REPLI de session quand la colonne est nulle (#10440)', async () => {
+    const prisma = linkPrisma([{ id: 'l-closed', isActive: false }]);
+    const rows = [
+      { id: 'p-session', userId: null, shareLinkId: null, anonymousSession: { shareLinkId: 'l-closed' } },
+      { id: 'p-plain', userId: null, shareLinkId: null, anonymousSession: null },
+    ];
+    expect(await keptIds(prisma, rows)).toEqual(['p-plain']);
+  });
+
+  it('demande les quatre colonnes de la LOI, jamais une liste locale', async () => {
+    const prisma = linkPrisma([{ id: 'l-live' }]);
+    await keptIds(prisma, [guest('p-guest', 'l-live')]);
+    expect(prisma.conversationShareLink.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ['l-live'] } },
+      select: { id: true, expiresAt: true, isActive: true, guestRevocationPendingAt: true },
+    });
+  });
+
+  it('n’ouvre AUCUNE lecture quand personne n’est entré par lien', async () => {
+    const prisma = linkPrisma([]);
+    expect(await keptIds(prisma, [member('p-member', null), guest('p-guest', null)]))
+      .toEqual(['p-member', 'p-guest']);
+    expect(prisma.conversationShareLink.findMany).not.toHaveBeenCalled();
+  });
+
+  it('ferme TOUT porteur de lien quand la lecture des liens tombe', async () => {
+    const prisma = { conversationShareLink: { findMany: jest.fn(async () => { throw new Error('down'); }) } };
+    expect(await keptIds(prisma, [
+      guest('p-guest', 'l1'),
+      member('p-member', 'l1'),
+      guest('p-no-link', null),
+    ])).toEqual(['p-no-link']);
+  });
+
+  it('ne prouve RIEN d’un porteur dont `userId` n’est pas projeté : régime historique', async () => {
+    const prisma = linkPrisma([{ id: 'l-closed', isActive: false }]);
+    expect(await keptIds(prisma, [{ id: 'p-unknown', shareLinkId: 'l-closed' }])).toEqual(['p-unknown']);
+  });
+});

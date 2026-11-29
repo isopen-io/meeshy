@@ -1,0 +1,113 @@
+# Un lien de partage meurt de QUATRE façons, et la porte d'admission les lit toutes — pour les porteurs SANS COMPTE
+
+**Date** : 2026-11-29 · **Issue** : #20896 · **Statut** : appliqué
+
+## La mesure
+
+Deux lecteurs du même fait vivaient à deux fichiers l'un de l'autre, et ne
+lisaient pas les mêmes colonnes :
+
+| mort du lien | écrite par | `loadGuestShareLinkGate` | `withoutExpiredShareLinks` |
+|---|---|---|---|
+| `expiresAt` dépassé | l'hôte, à la fabrication | la voit | la voit |
+| `isActive: false` | `shareLinkClosure`, `routes/admin/share-links` | la voit | **ADMET** |
+| ligne SUPPRIMÉE | `deleteShareLinksRevokingGuests` | la voit (`missing`) | **ADMET** |
+| révocation DIFFÉRÉE en attente | `closeShareLinkRevokingGuests` (#10470) | la voit | **ADMET** |
+
+La seconde colonne gouverne les AUDIENCES de diffusion (`loadAdmittedAudience`,
+`translationReaders`), la remise des ADRESSES SIGNÉES (`readerSignedDelivery`)
+et la lecture des OCTETS d'un fichier (`attachmentReadVerdict`). Elle était la
+plus permissive des deux, et c'est elle qui sert du contenu.
+
+**La fenêtre n'est pas théorique.** Au-delà de 200 invités actifs, fermer un
+lien ÉCRIT la révocation comme « en attente » et l'exécute hors de la requête
+(#10470) : jusqu'à 50 s en série, deux reprises à 60 s et 5 min, et le balayage
+HORAIRE en dernier recours. Pendant toute cette fenêtre, le REST répondait à ces
+invités « accès retiré » (`guestAccessEnd`, sur chaque requête) pendant que la
+room leur servait messages, traductions et adresses signées.
+
+## La décision
+
+**UNE loi dit « ce lien admet-il encore ? »** — `services/shareLinkAdmission.ts`
+(`shareLinkAdmissionEnd`, `shareLinkRevocationAfterAdmission`) — et les deux
+lecteurs en DÉRIVENT :
+
+- `guestAccessEnd` garde son ORDRE unique des causes (#10457 : lien échu, puis
+  participation morte, puis les trois autres) et appelle la loi pour les trois
+  morts d'après admission. Ses deux verdicts (`link-expired` / `revoked`) ne
+  changent pas : la CAUSE et le VERDICT ne sont pas le même fait.
+- `withoutExpiredShareLinks` appelle la loi ENTIÈRE, avec la projection de la loi
+  (`SHARE_LINK_ADMISSION_SELECT`) — c'est l'écart entre deux projections qui a
+  fait diverger les deux lecteurs, donc la projection fait partie de la loi.
+
+`GUEST_ADMISSION_CLOCK_MARGIN_MS` et `pendingRevocationAdmissionCutoff` ont
+déménagé dans la loi (ré-exportés depuis `guestAccessEnd`, l'adresse que leurs
+quatre appelants connaissent) : ce sont des propriétés de la révocation d'un
+LIEN, pas de la fin d'accès d'un invité.
+
+## Ce qui NE change pas, et c'est une décision — l'invité INSCRIT
+
+`routes/conversations/link-admission.ts` pose `shareLinkId` sur une ligne
+`type: 'user'` : **un INSCRIT entre par lien**, et le porte pour toujours —
+aucun chemin du dépôt ne l'efface. Les trois morts nouvellement lues ne le
+visent donc PAS :
+
+- le retirer d'un fil dont il est « membre à part entière » (le mot est de ce
+  fichier) parce que l'hôte a fermé un lien d'invitation lui ferait perdre la
+  CONVERSATION : c'est un changement de produit visible, pas un resserrement de
+  garde ;
+- le dépôt a déjà tranché ce partage une fois, dans l'autre sens et au bon
+  endroit : #17140 fait d'un lien SUPPRIMÉ une **fenêtre** fermée pour l'inscrit
+  (`historyFloor`), jamais une **porte** fermée. La porte et la fenêtre se
+  décident séparément, et ce lot ne retourne pas ce partage ;
+- l'ÉCHÉANCE continue de le retirer, sur ce chemin comme sur les quatre portes
+  de lecture par route (#7388). C'est le régime d'AVANT ce lot ; le retourner
+  dans l'autre sens serait le même changement non instruit.
+
+La question « un inscrit entré par lien garde-t-il son accès quand le lien
+meurt ? » est #20908, assignée au porteur. Rien n'y est anticipé.
+
+## Trois arbitrages de forme
+
+1. **`userId` est REQUIS dans le type de la porte.** La loi ne vise pas la même
+   population selon la mort du lien, donc la porte doit savoir à qui elle parle.
+   Un `select` qui l'oublie ne compile plus — la seule garde possible, puisqu'un
+   double Prisma rend ce qu'on lui dit quel que soit son `select`. Un `userId`
+   `undefined` (colonne non projetée) ne PROUVE rien : régime historique,
+   échéance seule. Fail-closed sur la preuve, fail-OPEN sur son absence — un
+   `select` incomplet ne doit pas éjecter un membre légitime.
+2. **Le lien d'entrée se lit par `guestShareLinkId`**, jamais par la colonne
+   seule : c'est l'opérande que les quatre portes d'invité partagent déjà
+   (#10440), et la leçon de #17140 est que partager le PRÉDICAT sans partager
+   l'OPÉRANDE fait diverger les deux. Les appelants qui ne projettent pas
+   `anonymousSession` ne changent pas de comportement.
+3. **`joinedAt` est optionnel, et son absence est fail-CLOSED.** Une révocation
+   en attente se compare à la date d'admission ; un appelant qui ne la projette
+   pas voit tous les porteurs sans compte du lien retirés. Le cas se réduit à un
+   lien FERMÉ puis ROUVERT dont la marque n'a pas été effacée (toute écriture de
+   la marque pose `isActive: false` dans la même opération, et `isActive` suffit
+   alors). Le prix est une remise PERDUE, que la relecture REST rattrape ;
+   l'inverse serait un contenu servi à qui quatre portes le refusent.
+
+## Le nom
+
+`withoutExpiredShareLinks` dit moins que sa loi. Il n'a PAS été renommé ici :
+ses trois appelants vivent dans des fichiers que #20855 et #20846 écrivaient au
+même moment, et la règle d'asymétrie du dépôt interdit de les disputer pour un
+gain de prose. Le renommage est **#20907**, et la dette est consignée, pas
+gardée par confort.
+
+## Preuve
+
+| gate | verdict |
+|---|---|
+| `npx tsc -p tsconfig.json --noEmit` | 0 erreur |
+| `shareLinkAdmission.test.ts` (loi + non-régression de la dérivation) | 15 verts |
+| `fileReaderAdmission.deadLinks.test.ts` (la porte) | 11 verts, **6 ROUGES sur l'arbre de `dev`** |
+| `attachmentReadVerdict.deadLink.test.ts` (un consommateur) | 7 verts, **3 ROUGES sur l'arbre de `dev`** |
+| suites existantes de la loi (porte, `guestAccessEnd`, #10470, #10492, middleware) | 61 verts |
+
+Le ROUGE est mesuré en remettant le fichier de `dev` sous les témoins neufs :
+les témoins de NON-RÉGRESSION (échéance des deux populations, lien vivant, coût
+nul, fail-closed de lecture, `userId` non projeté) passent des deux côtés — ils
+doivent être vrais avant comme après.

@@ -100,7 +100,7 @@ export type ShareLinkBoundParticipant = {
  *
  * Il date du temps où l'échéance était la seule mort lue. Deux lots en vol
  * (#20855, #20846) écrivent les trois fichiers qui l'appellent : le renommer
- * ici les ferait tous conflicter pour un gain de prose. Le renommage est #20908,
+ * ici les ferait tous conflicter pour un gain de prose. Le renommage est #20907,
  * et c'est une dette CONSIGNÉE, pas un nom qu'on garde par confort.
  *
  * ─── Qui est retiré, et par quelle mort ─────────────────────────────────────
