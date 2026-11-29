@@ -51,14 +51,30 @@ export async function teamPeerCandidates(prisma: TeamPeersDb, subjectId: string)
   return rows.filter((row) => row.id !== subjectId && isUsableTeamAccount(row)).slice(0, TEAM_PEERS_LIMIT).map((row) => row.id);
 }
 
+/** Taille d'une page de `teamAccountIds` : une lecture bornée, répétée jusqu'à la fin de l'équipe. */
+export const TEAM_ACCOUNTS_PAGE = 500;
+
 /**
  * Les comptes qui portent un rôle de l'équipe, quel que soit leur état : ceux dont les
  * cercles rangent un collègue, donc ceux qu'un changement de rôle ou de compte doit
- * faire oublier (`forgetTeamCircles`). Une lecture ; elle LÈVE si elle échoue.
+ * faire oublier (`forgetTeamCircles`), et les émetteurs qu'un lecteur parti doit
+ * quitter (`formerEmittersOf`). L'ensemble ENTIER, jamais une fenêtre (#20866) : un
+ * collègue non énuméré garderait le compte parti dans son registre « servie à ».
+ * Lu page après page, dans l'ordre des identifiants ; une page qui échoue LÈVE.
  */
 export async function teamAccountIds(prisma: TeamPeersDb): Promise<readonly string[]> {
-  const rows = await prisma.user.findMany({ where: { role: { in: [...TEAM_ROLES] } }, select: { id: true }, take: TEAM_PEERS_LIMIT });
-  return rows.map((row) => row.id);
+  const from = async (after: string | null, gathered: readonly string[]): Promise<readonly string[]> => {
+    const rows = await prisma.user.findMany({
+      where: { role: { in: [...TEAM_ROLES] }, ...(after === null ? {} : { id: { gt: after } }) },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+      take: TEAM_ACCOUNTS_PAGE,
+    });
+    const ids = [...gathered, ...rows.map((row) => row.id)];
+    const last = rows.at(-1);
+    return rows.length < TEAM_ACCOUNTS_PAGE || last === undefined ? ids : from(last.id, ids);
+  };
+  return from(null, []);
 }
 
 /**
