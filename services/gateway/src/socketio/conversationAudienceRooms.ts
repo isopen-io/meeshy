@@ -2,6 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
 import { participantUserRooms, type ParticipantRoomTarget } from './emitToConversationParticipants';
+import { withoutExpiredShareLinks } from '../services/attachments/fileReaderAdmission';
 import { enhancedLogger } from '../utils/logger-enhanced';
 
 const logger = enhancedLogger.child({ module: 'conversationAudienceRooms' });
@@ -265,6 +266,82 @@ export async function loadLiveAudience(
     options,
   );
   return { targets: scan.rows, complete: scan.complete };
+}
+
+/**
+ * Le `select` de l'audience ADMISE — celui de `loadLiveAudience` plus la colonne
+ * qui décide de l'admission par LIEN.
+ *
+ * **Il est SÉPARÉ, et ce n'est pas un doublon.** `shareLinkId` est l'un des
+ * trois marqueurs par lesquels `liveAudienceSharedBound.test.ts` reconnaît une
+ * lecture de LECTORAT d'une lecture d'AUDIENCE (« qu'aucune lecture d'AUDIENCE
+ * ne demande »). L'ajouter à `ROOM_TARGET_SELECT` aurait rendu cette phrase
+ * fausse et, surtout, aurait reclassé les lectures des QUATRE familles d'ids
+ * sous un discriminant qui ne les visait pas — un cliquet qui se met à mesurer
+ * autre chose sans rougir.
+ */
+const ADMITTED_TARGET_SELECT = { id: true, userId: true, shareLinkId: true } as const;
+
+type AdmittedRoomTarget = ParticipantRoomTarget & { readonly shareLinkId?: string | null };
+
+/**
+ * Les participants VIVANTS **dont le lien d'entrée n'est pas ÉCHU** — l'audience
+ * de tout ce qui porte du CONTENU (#20868).
+ *
+ * ─── Pourquoi elle ne se confond pas avec `loadLiveAudience` ─────────────────
+ *
+ * `PARTICIPATION_VIVANTE` (actif, jamais banni) est la loi d'audience des
+ * charges qui ne portent que des IDS. Elle ne regarde pas l'échéance d'un lien
+ * de partage : `withoutExpiredShareLinks` ne vit que sur le chemin `readers` de
+ * `translationReaders`, celui qui compose `admitted`. **Les deux branches de la
+ * même loi divergent donc sur ce point précis** — sur `{kind:'readers'}` un
+ * porteur de lien échu est exclu, sur `{kind:'room'}` il est adressé.
+ *
+ * ─── La borne qui n'existe pas, et qu'il faut avoir mesurée ──────────────────
+ *
+ * #20824 avait documenté cet écart comme borné — « un invité, pendant la
+ * fenêtre de relecture du lien (`GUEST_LINK_RECHECK_MS`), le REST révoquant
+ * sur-le-champ ». **Les trois termes sont faux**, mesurés :
+ *
+ * - `routes/conversations/link-admission.ts` pose `shareLinkId` sur
+ *   `linkMemberFields`, qui porte `type: 'user'` : un **INSCRIT** entre par
+ *   lien et porte un id de lien ;
+ * - `AuthHandler._authenticateJWTUser` appelle **`guestLinkWatch.dispose`** ;
+ *   `schedule()` n'est appelé que par la porte ANONYME. Pour cet inscrit, aucun
+ *   minuteur n'est armé — la fenêtre est la **session entière** ;
+ * - `messageReadAccess.readingLawOf` rend `null` : il **REFUSE la requête**, il
+ *   ne désactive aucune ligne et ne coupe aucune socket. Et
+ *   `shareLinkActiveGuestsWhere` portant `type: 'anonymous'`, la révocation de
+ *   masse ne le rattrape pas non plus.
+ *
+ * Servir le texte d'une édition à ce lecteur, c'est donc le servir **sans
+ * borne**, pour un message que `GET …/messages` lui refuse par cette exacte
+ * loi.
+ *
+ * ─── Ce qu'elle coûte ────────────────────────────────────────────────────────
+ *
+ * **Rien, quand personne n'est entré par lien** : la loi partagée rend ses
+ * participants tels quels dès que l'ensemble des `shareLinkId` est vide, sans
+ * ouvrir de requête. Une conversation ordinaire paie exactement ce que
+ * `loadLiveAudience` paie.
+ *
+ * Et elle est **fail-CLOSED** par héritage : si la lecture des liens tombe, la
+ * loi partagée écarte TOUT porteur de lien. Un contenu retenu se rattrape à la
+ * relecture ; un contenu servi à qui n'y a pas droit, non.
+ */
+export async function loadAdmittedAudience(
+  prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
+  conversationId: string,
+  options?: LoadLiveAudienceOptions & { readonly now?: Date },
+): Promise<LiveAudience> {
+  const scan = await scanLiveParticipants<AdmittedRoomTarget>(
+    prisma,
+    conversationId,
+    ADMITTED_TARGET_SELECT,
+    options,
+  );
+  const admitted = await withoutExpiredShareLinks(prisma, scan.rows, options?.now ?? new Date());
+  return { targets: admitted, complete: scan.complete };
 }
 
 /**
