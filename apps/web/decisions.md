@@ -6030,3 +6030,26 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Écarts assumés.** Les légendes de réel et de story ne portent pas de mini-carte (contrat § 5.3) ; la carte d'un portrait garde la largeur de la carte (280) et rogne la hauteur à 260 ; la carte ne compte pas d'impression.
 
 **Gardes.** `src/lib/links/content-link.test.ts`, `src/lib/feed/content-card.test.ts`, `src/lib/api/content-card.test.ts`, `src/components/content-link-card.test.tsx`, `src/components/bubble-content-card.test.tsx`, `src/lib/api/persisted-shapes.test.ts`, `src/lib/i18n-catalog.test.ts`.
+
+## D-239 — Le web réarme sa socket après une coupure décidée par la passerelle, par MOTIF et par CODE, et la loi vit dans `@meeshy/shared` (2026-11-29, #20823 ; dette native #20955)
+
+**Le défaut.** `socket.io-client` ne relance **rien** après un `io server disconnect` — c'est par conception, et `reconnection: true` / `reconnectionAttempts: Infinity` n'y changent rien : ces options gouvernent la perte de TRANSPORT, pas le départ voulu du serveur. Le web n'avait aucun miroir de la loi que les deux natifs portent (`SocketDisconnectPolicy.swift`, `SocketDisconnectPolicy.kt`), donc **toute fermeture décidée par la passerelle laissait l'onglet hors ligne** jusqu'au prochain retour au premier plan ou au réseau (#8839) — que seul l'utilisateur provoque.
+
+Mesuré contre le vrai protocole : un serveur engine.io qui émet `42["error",…]` puis `41`, comme la passerelle, laissait **une seule poignée de main**.
+
+**La loi vit dans `packages/shared/utils/socket-disconnect-policy.ts`**, et elle a DEUX moitiés :
+
+| moitié | la question | qui la portait avant |
+|---|---|---|
+| le MOTIF de coupure | « qui a fermé ? » | les deux natifs |
+| le CODE du refus | « faut-il rouvrir ? » | **personne** |
+
+**La seconde moitié n'était exprimée par AUCUNE des trois plateformes**, contre ce que l'issue affirmait. Les deux natifs réarment sur tout motif serveur, `UPGRADE_REQUIRED` compris ; ils s'en sortent parce qu'un écran « Mettre à jour » arrête l'app, pas parce que la politique le dit. Le web n'a pas cet écran (mesuré : zéro occurrence d'`UPGRADE_REQUIRED` dans `apps/web/src`), donc chez lui réarmer sur ce code serait une boucle sans fin. Dette native : **#20955**.
+
+**Le sens de DÉFAUT, et c'est l'arbitrage.** La table des codes est FERMÉE : un code inconnu est tenu pour PASSAGER, donc on réarme. Un refus passager qu'on ne rattrape pas laisse un onglet muet **pour toujours** ; un refus définitif qu'on rattrape coûte une boucle que le backoff borne à une tentative toutes les 16 s. Entre les deux, on choisit la boucle bornée — et tout code qui mérite l'autre arbitrage s'ajoute à la table, nommément.
+
+**Le code est RETENU parce que l'ordre l'exige.** La passerelle émet `error` **puis** ferme : au moment de décider, le code est passé. La fabrique le retient par session et le remet à zéro à chaque connexion ÉTABLIE — un refus appartient à la session qui l'a reçu, et le garder ferait refuser un réarmement légitime des heures plus tard.
+
+**Le réarmement passe par `client.connect()`**, pas `socket.connect()` : il annule l'attente de backoff avant de rouvrir (#8839), ce qui est exactement ce qu'un réarmement veut dire.
+
+**Gardes.** `src/lib/net/socket-io-factory.test.ts` § « réarmer après une coupure décidée par le serveur (#20823) » — quatre témoins contre un serveur engine.io réel (refus passager ⇒ rouvre, coupure sans code ⇒ rouvre, refus définitif ⇒ une seule poignée de main, coupure d'app ⇒ rien) ; `packages/shared/__tests__/utils/socket-disconnect-policy.test.ts` pour la loi. Trois mutations rendent un rouge nommé.

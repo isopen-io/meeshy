@@ -1,5 +1,7 @@
 import { io } from 'socket.io-client';
 
+import { socketShouldRearm } from '@meeshy/shared/utils/socket-disconnect-policy';
+
 import type { SocketAuth, SocketClient, SocketFactory } from './socket';
 
 /**
@@ -57,6 +59,27 @@ export const createSocketIOClient: SocketFactory = ({ base, auth }) => {
     autoConnect: false,
   });
 
+  /**
+   * #20823 — LE DERNIER CODE DE REFUS REÇU, et pourquoi il faut le retenir.
+   *
+   * La passerelle émet `error` **puis** ferme (`socket.disconnect(true)`), donc
+   * au moment où l'on décide de réarmer, le code n'est plus dans la main : il
+   * est passé. Un client qui ne le retient pas ne peut appliquer que la
+   * première moitié de la loi.
+   *
+   * Remis à `undefined` à chaque connexion ÉTABLIE : un refus appartient à la
+   * session qui l'a reçu, et le garder ferait refuser un réarmement légitime
+   * des heures plus tard.
+   */
+  let lastErrorCode: string | undefined;
+  socket.on('connect', () => {
+    lastErrorCode = undefined;
+  });
+  socket.on('error', (payload: unknown) => {
+    const code = (payload as { code?: unknown } | null)?.code;
+    lastErrorCode = typeof code === 'string' ? code : undefined;
+  });
+
   const client: SocketClient = {
     get connected() {
       return socket.connected;
@@ -90,5 +113,28 @@ export const createSocketIOClient: SocketFactory = ({ base, auth }) => {
     },
     emitWithAck: (event, payload, timeoutMs) => socket.timeout(timeoutMs).emitWithAck(event, payload),
   };
+
+  /**
+   * #20823 — LE MIROIR WEB DE `SocketDisconnectPolicy`, qui manquait.
+   *
+   * Les deux natifs portaient la loi depuis toujours ; le web n'en avait aucun
+   * miroir, donc il ne rouvrait JAMAIS après une fermeture décidée par la
+   * passerelle — `reconnection: true` ne couvre pas un `io server disconnect`,
+   * `socket.io-client` ne relançant rien après un départ voulu du serveur.
+   * L'onglet restait hors ligne jusqu'au prochain retour au premier plan ou au
+   * réseau (#8839), que seul l'utilisateur provoque.
+   *
+   * La loi est CONSOMMÉE, pas réécrite (`@meeshy/shared`) : c'est elle qui dit
+   * que le motif vient du serveur ET que le code ne l'interdit pas.
+   *
+   * `client.connect()` plutôt que `socket.connect()` : il annule l'attente de
+   * backoff éventuelle avant de rouvrir (#8839), ce qui est exactement ce qu'un
+   * réarmement veut dire.
+   */
+  socket.on('disconnect', (reason: string) => {
+    if (!socketShouldRearm({ reason, lastErrorCode })) return;
+    client.connect();
+  });
+
   return client;
 };

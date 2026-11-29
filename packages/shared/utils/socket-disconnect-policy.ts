@@ -95,7 +95,14 @@ export const reconnectForbiddenByCode = (code: string | null | undefined): boole
  */
 export function socketShouldRearm(params: {
   readonly reason: string | null | undefined;
-  readonly lastErrorCode?: string | null;
+  /**
+   * `undefined` est DÉCLARÉ, pas seulement toléré : `apps/web` compile sous
+   * `exactOptionalPropertyTypes`, où un `?:` n'admet pas `undefined` EXPLICITE.
+   * Un appelant qui tient le code dans une variable optionnelle le passe tel
+   * quel, sans cast — c'est le cas de la fabrique web, et déclarer le type est
+   * la seule réparation qui ne traverse pas la porte de typage.
+   */
+  readonly lastErrorCode?: string | null | undefined;
 }): boolean {
   if (!serverClosedTheSocket(params.reason)) return false;
   return !reconnectForbiddenByCode(params.lastErrorCode);
