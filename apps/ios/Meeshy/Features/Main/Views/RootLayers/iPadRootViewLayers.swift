@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import MeeshySDK
 import MeeshyUI
 
@@ -300,7 +301,10 @@ struct iPadCoversAndChromeLayer: ViewModifier {
                 playerBannerHosted: PlayerBannerPlacement.hostsOnTablet(
                     conversationIsOpen: activeConversationId != nil, panelRoute: rightPanelRoute,
                     reelsAreOpen: reelsPresenter.launch != nil),
-                onPlayerBannerTap: { router.openGame(at: .progressionConcept($0.concept)) }
+                onPlayerBannerTap: { router.openGame(at: .progressionConcept($0.concept)) },
+                storyViewerOpen: storyViewerCoordinator.pendingRequest != nil,
+                storyComposerOpening: storyViewModel.$showStoryComposer.eraseToAnyPublisher(),
+                onPhotoInvitationSettings: { router.openGame(at: .gamePage(.settings)) }
             ))
             // L'onboarding post-inscription (#7729) — le même hôte que sur
             // iPhone, au même rang : APRÈS la pastille et la présentation
