@@ -172,10 +172,129 @@ export interface ConversationEntryDecision {
   readonly departure?: ConversationEntryDeparture;
 }
 
+/**
+ * #20951 — l'INSTANTANÉ de la ligne à réintégrer : chaque colonne qu'une porte
+ * réécrit en la rallumant. `REJOIN_PARTICIPANT_STATE` efface la borne
+ * d'historique et la demande ; les champs d'arrivée de chaque porte
+ * remplacent le rang, les droits (dont `canViewHistory` du lien), le lien
+ * lui-même, le nom et la langue. Rendre seulement `leftAt` et `deletedForMe`
+ * sur un démenti laissait le reste tel que la porte démentie l'avait écrit :
+ * un admin restauré plus tard depuis la corbeille revenait `member`, sans sa
+ * borne d'historique, et rattaché à un lien dont la place lui avait été rendue.
+ *
+ * Les colonnes REQUISES (`type`, `displayName`, `role`, `language`,
+ * `permissions`) ne sont rendues que lues : une ligne héritée qui ne les porte
+ * pas n'y reçoit jamais `null`.
+ */
+export const REJOIN_DEPARTURE_COLUMNS = {
+  leftAt: true,
+  deletedForMe: true,
+  historyVisibleFrom: true,
+  messageRequestAt: true,
+  messageRequestRisk: true,
+  messageRequestFromId: true,
+  shareLinkId: true,
+  avatar: true,
+  type: true,
+  displayName: true,
+  role: true,
+  language: true,
+  permissions: true,
+} as const;
+
+export type DepartedPermissions = {
+  readonly canSendMessages?: boolean;
+  readonly canSendFiles?: boolean;
+  readonly canSendImages?: boolean;
+  readonly canSendVideos?: boolean;
+  readonly canSendAudios?: boolean;
+  readonly canSendLocations?: boolean;
+  readonly canSendLinks?: boolean;
+  readonly canViewHistory?: boolean;
+};
+
 export type ConversationEntryDeparture = {
   readonly leftAt: Date | null;
   readonly deletedForMe: Date | null;
+  readonly historyVisibleFrom: Date | null;
+  readonly messageRequestAt: Date | null;
+  readonly messageRequestRisk: number | null;
+  readonly messageRequestFromId: string | null;
+  readonly shareLinkId: string | null;
+  readonly avatar: string | null;
+  readonly type?: string;
+  readonly displayName?: string;
+  readonly role?: string;
+  readonly language?: string;
+  readonly permissions?: DepartedPermissions;
 };
+
+type DepartedRow = {
+  leftAt?: Date | null;
+  deletedForMe?: Date | null;
+  historyVisibleFrom?: Date | null;
+  messageRequestAt?: Date | null;
+  messageRequestRisk?: number | null;
+  messageRequestFromId?: string | null;
+  shareLinkId?: string | null;
+  avatar?: string | null;
+  type?: string | null;
+  displayName?: string | null;
+  role?: string | null;
+  language?: string | null;
+  permissions?: Readonly<Record<string, boolean | null | undefined>> | null;
+};
+
+const PERMISSION_NAMES = [
+  'canSendMessages', 'canSendFiles', 'canSendImages', 'canSendVideos',
+  'canSendAudios', 'canSendLocations', 'canSendLinks', 'canViewHistory',
+] as const;
+
+/**
+ * Les droits d'avant, les huit, champ par champ. `canViewHistory` ABSENT d'une ligne
+ * antérieure à ce champ voulait dire « le lien décide » (`historyFloorFor`) ;
+ * une écriture ne sait pas rendre l'absence, donc elle FIGE ce que la lecture
+ * aurait conclu, du côté fermé : sans lien, rien ne bornait (`true`) ; par un
+ * lien, il borne (`false`) — une porte de confidentialité échoue en montrant
+ * moins.
+ */
+function departedPermissions(row: DepartedRow): DepartedPermissions | undefined {
+  const stored = row.permissions;
+  if (!stored) return undefined;
+  return Object.fromEntries(PERMISSION_NAMES.map((name) => [name, departedRight(stored[name], name, row)]));
+}
+
+/**
+ * Un droit d'émission ABSENT se lit `false` partout (`=== true`) : il est
+ * rendu `false` EXPLICITE, sans quoi l'écriture du composite poserait le
+ * `@default` du schéma (`canSendMessages`, `canSendImages` à `true`).
+ */
+function departedRight(value: boolean | null | undefined, name: typeof PERMISSION_NAMES[number], row: DepartedRow): boolean {
+  if (typeof value === 'boolean') return value;
+  return name === 'canViewHistory' ? !row.shareLinkId : false;
+}
+
+const definedText = <K extends 'type' | 'displayName' | 'role' | 'language'>(row: DepartedRow, key: K) =>
+  (typeof row[key] === 'string' ? { [key]: row[key] } : {}) as { readonly [P in K]?: string };
+
+function departureOf(row: DepartedRow): ConversationEntryDeparture {
+  const permissions = departedPermissions(row);
+  return {
+    leftAt: row.leftAt ?? null,
+    deletedForMe: row.deletedForMe ?? null,
+    historyVisibleFrom: row.historyVisibleFrom ?? null,
+    messageRequestAt: row.messageRequestAt ?? null,
+    messageRequestRisk: row.messageRequestRisk ?? null,
+    messageRequestFromId: row.messageRequestFromId ?? null,
+    shareLinkId: row.shareLinkId ?? null,
+    avatar: row.avatar ?? null,
+    ...definedText(row, 'type'),
+    ...definedText(row, 'displayName'),
+    ...definedText(row, 'role'),
+    ...definedText(row, 'language'),
+    ...(permissions ? { permissions } : {}),
+  };
+}
 
 /**
  * La seule lecture que la décision demande, en structural : le double de test
@@ -185,15 +304,13 @@ export interface ConversationEntryReader {
   participant: {
     findMany(args: {
       where: { conversationId: string; userId: string };
-      select: { id: true; isActive: true; bannedAt: true; joinedAt: true; leftAt: true; deletedForMe: true };
+      select: { id: true; isActive: true; bannedAt: true; joinedAt: true } & typeof REJOIN_DEPARTURE_COLUMNS;
     }): Promise<
-      Array<{
+      Array<DepartedRow & {
         id: string;
         isActive?: boolean | null;
         bannedAt?: Date | null;
         joinedAt?: Date | null;
-        leftAt?: Date | null;
-        deletedForMe?: Date | null;
       }>
     >;
   };
@@ -248,7 +365,7 @@ export async function resolveConversationEntry(
 
   const rows = await prisma.participant.findMany({
     where: { conversationId, userId },
-    select: { id: true, isActive: true, bannedAt: true, joinedAt: true, leftAt: true, deletedForMe: true },
+    select: { id: true, isActive: true, bannedAt: true, joinedAt: true, ...REJOIN_DEPARTURE_COLUMNS },
   });
 
   if (rows.length === 0) return { outcome: 'create' };
@@ -263,7 +380,7 @@ export async function resolveConversationEntry(
   return {
     outcome: 'rejoin',
     participantId: rejoined.id,
-    departure: { leftAt: rejoined.leftAt ?? null, deletedForMe: rejoined.deletedForMe ?? null },
+    departure: departureOf(rejoined),
   };
 }
 

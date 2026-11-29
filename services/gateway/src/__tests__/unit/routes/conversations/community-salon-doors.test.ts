@@ -59,14 +59,36 @@ type Monde = { readonly communityId?: string | null; readonly isPrivate?: boolea
  * (P2025 ; bannie ou disparue). `creationLeve` / `profilLeve` : la création de la ligne ou la lecture
  * du profil de l'entrant lève.
  */
-type AncienneLigne = { readonly id: string; readonly leftAt: Date; readonly deletedForMe: Date | null };
-const ANCIENNE: AncienneLigne = { id: 'p-bob-ancien', leftAt: new Date('2026-05-01T10:00:00Z'), deletedForMe: new Date('2026-05-02T10:00:00Z') };
-const ligneAncienne = (a: AncienneLigne) => ({ id: a.id, conversationId: CONV_ID, userId: BOB, role: 'member', isActive: false, bannedAt: null, joinedAt: new Date('2026-01-01'), leftAt: a.leftAt, deletedForMe: a.deletedForMe });
+type AncienneLigne = { readonly id: string; readonly leftAt: Date; readonly deletedForMe: Date | null; readonly avant: Readonly<Record<string, unknown>> };
+/**
+ * #20951 — ce que la ligne portait aussi AVANT la porte : Bob était ADMIN du salon, sa borne d'historique
+ * était posée, il était rattaché à un AUTRE lien et sa langue de ligne était l'espagnol. Une porte démentie
+ * ne doit rien en laisser écrasé : une restauration ultérieure ranimerait ce que la porte a écrit.
+ */
+const AVANT_BOB = {
+  type: 'user',
+  displayName: 'Bob d’avant',
+  avatar: 'https://cdn/bob-avant.png',
+  role: 'admin',
+  language: 'es',
+  permissions: { canSendMessages: true, canSendFiles: false, canSendImages: true, canSendVideos: false, canSendAudios: false, canSendLocations: false, canSendLinks: false, canViewHistory: false },
+  shareLinkId: '507f1f77bcf86cd7994390aa',
+  historyVisibleFrom: new Date('2026-04-15T10:00:00Z'),
+  messageRequestAt: null,
+  messageRequestRisk: null,
+  messageRequestFromId: null,
+};
+const ANCIENNE: AncienneLigne = { id: 'p-bob-ancien', leftAt: new Date('2026-05-01T10:00:00Z'), deletedForMe: new Date('2026-05-02T10:00:00Z'), avant: AVANT_BOB };
+const ligneAncienne = (a: AncienneLigne) => ({ ...a.avant, id: a.id, conversationId: CONV_ID, userId: BOB, isActive: false, bannedAt: null, joinedAt: new Date('2026-01-01'), leftAt: a.leftAt, deletedForMe: a.deletedForMe });
 const p2025 = () => Object.assign(new Error('Record to update not found'), { code: 'P2025' });
 /** La ligne réintégrée puis démentie est-elle rendue À SON ÉTAT D'AVANT (#20933) ? */
 const ligneRendueAvant = (prisma: any, a: AncienneLigne) => prisma.participant.updateMany.mock.calls.some(([args]: any) =>
   args.where.id === a.id && args.where.isActive === true && args.data.isActive === false
-  && args.data.leftAt?.getTime() === a.leftAt.getTime() && (args.data.deletedForMe?.getTime() ?? null) === (a.deletedForMe?.getTime() ?? null));
+  && args.data.leftAt?.getTime() === a.leftAt.getTime() && (args.data.deletedForMe?.getTime() ?? null) === (a.deletedForMe?.getTime() ?? null)
+  && memesColonnes(args.data, a.avant));
+/** #20951 — chaque colonne d'avant est-elle rendue telle quelle (rang, droits, borne d'historique, lien, langue) ? */
+const memesColonnes = (data: Record<string, unknown>, avant: Readonly<Record<string, unknown>>) =>
+  Object.entries(avant).every(([cle, valeur]) => JSON.stringify(data[cle]) === JSON.stringify(valeur));
 const rejointe = (monde: Monde) => async (a: any) => {
   if (monde.rejointeEchoue) throw p2025();
   return { id: a.where.id, userId: BOB, displayName: 'Bob', user: bob, ...a.data };

@@ -197,7 +197,14 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   // PETIT qu'avant — « on extrait d'abord, on ajoute ensuite ». Sans ce
   // rabaissement, un correctif pouvait grossir de 94 lignes un fichier hors
   // budget sans qu'aucun cliquet ne le voie.
-  'socketio/MeeshySocketIOManager.ts': 3722,
+  //
+  // #20978 — 3722 → 3560. Même manœuvre, et c'est le cliquet qui l'a IMPOSÉE :
+  // le lot devait faire passer l'accusé de remise du drain par l'unité partagée
+  // de diffusion, donc écrire ici, et la règle 3 l'a refusé. L'accusé est parti
+  // dans `socketio/drainDeliveryReceipt.ts` (une responsabilité, un fichier) en
+  // laissant une couture de 25 lignes — le nom que le drain appelle et que les
+  // témoins doublent. Le fichier rend 162 lignes en livrant une feature.
+  'socketio/MeeshySocketIOManager.ts': 3560,
   'services/message-translation/MessageTranslationService.ts': 3303,
   'services/MessageReadStatusService.ts': 3194,
   'services/CallService.ts': 3049,
