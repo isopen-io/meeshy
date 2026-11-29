@@ -172,8 +172,11 @@ data class CallAnalytics(
         /** Le codec d'un appel dont aucune lecture n'en a résolu, comme iOS et le web. */
         private const val UNKNOWN_CODEC: String = "unknown"
 
-        /** `socketCallAnalyticsSchema` : `codec: z.string().max(50)`, compté en unités UTF-16 comme `String.take`. */
-        private const val CODEC_WIRE_LIMIT: Int = 50
+        /**
+         * `socketCallAnalyticsSchema` : `codec: z.string().max(50)`, compté en unités UTF-16 comme `String.take`.
+         * La borne UNIQUE du codec : le fil et le bilan persisté ([toPersistedStats], #20905) la lisent ici.
+         */
+        internal const val CODEC_WIRE_LIMIT: Int = 50
 
         /** Le `endReason` d'un instantané pris pendant l'appel. */
         const val IN_PROGRESS_WIRE: String = "in_progress"
