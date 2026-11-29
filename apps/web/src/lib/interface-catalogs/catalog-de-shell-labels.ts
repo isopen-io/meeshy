@@ -87,7 +87,6 @@ const deShellLabels = {
   'media.filmstrip.item': 'Medium {index} von {total}',
   'media.filmstrip.item.protected': 'Geschütztes Medium {index} von {total}',
   'media.video.fallbackName': 'Video',
-  'media.size.kb': '{size} KB',
   'media.playback.failed': 'Wiedergabe nicht möglich — Erneut versuchen',
   'media.download.ask': '{name} herunterladen, {size}',
   'media.download.askUnsized': '{name} herunterladen',

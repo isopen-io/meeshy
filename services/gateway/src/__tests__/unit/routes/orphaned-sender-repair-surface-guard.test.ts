@@ -174,7 +174,15 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   // (`conversationId`, `senderId` scalaire, `createdAt`) a changé de fichier,
   // pas de nature.
   // #11381 — la lecture de `translation:request` est partie dans `messaging/atRestTranslationSource.ts`.
-  'MeeshySocketIOManager.ts': { kind: 'exempt', reads: 5, why: DOES_NOT_SELECT_SENDER },
+  // #20857 — 5 → 3 : les DEUX lectures des canaux frères (`transcription:ready`,
+  // `audio-translation:*`) ont déménagé vers `flooredAudience.ts`, qui les tient
+  // en UNE fonction partagée. Le cliquet l'a vu dans les deux sens, et c'est ce
+  // pour quoi il existe : une surface neuve non déclarée, et un compte devenu
+  // faux chez celle qui a perdu ses lectures.
+  'MeeshySocketIOManager.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  // La lecture extraite des deux canaux frères : `conversationId` plus les sept
+  // colonnes de protection du porteur, et RIEN de l'expéditeur.
+  'flooredAudience.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'deliverTextTranslation.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #16706 (cycle 143 bis) — la garde d'ADMISSION de la file hors ligne. Elle lit
   // `MESSAGE_LIVENESS_SELECT` seul (`deletedAt`, `expiresAt`, `viewOnceBurnedAt`)

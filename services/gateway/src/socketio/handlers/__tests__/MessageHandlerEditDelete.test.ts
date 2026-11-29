@@ -181,18 +181,40 @@ function makeSocket(overrides: Partial<Socket> = {}): jest.Mocked<Socket> {
  * `target.to.mockReturnValue(target)`) rendait un émetteur chaîné indiscernable
  * d'un émetteur qui aurait oublié tous les salons sauf le premier.
  */
+/**
+ * #20857 — **ce double APLATIT l'adresse, et il ne le faisait pas.**
+ *
+ * `to()` accepte une adresse CHAÎNE ou TABLEAU depuis le cycle 108, et
+ * `message:edited` part en tableau depuis #20824 (room du fil + rooms
+ * personnelles). Écrit `chain([room])`, un tableau entrait ici comme UN
+ * élément : les trois émissions de ce chemin atterrissaient dans `emitsByRoom`
+ * sous une clé qui est un **objet tableau**, invisible à toute lecture par nom
+ * de room. Mesuré par l'audit adversarial de #20857 : **42/42 verts avant comme
+ * après l'aplatissement** — aucun faux vert aujourd'hui, mais aucune assertion
+ * de ciblage de ce fichier ne pouvait voir ce chemin, et ses deux voisins du
+ * même répertoire aplatissaient déjà.
+ *
+ * Et `except` IGNORAIT son argument (`except: jest.fn(() => chain(rooms))`),
+ * donc une exclusion non respectée par la production serait restée invisible.
+ * Les rooms exclues sont désormais RETIRÉES, ce qui est ce que `except` fait.
+ */
 function makeIO(): jest.Mocked<SocketIOServer> {
   const emitsByRoom = new Map<string, any[][]>();
+  const asRooms = (room: string | readonly string[]): readonly string[] =>
+    Array.isArray(room) ? room : [room as string];
   const chain = (rooms: readonly string[]): any => ({
-    to: jest.fn((room: string) => chain([...rooms, room])),
-    except: jest.fn(() => chain(rooms)),
+    to: jest.fn((room: string | string[]) => chain([...rooms, ...asRooms(room)])),
+    except: jest.fn((room: string | string[]) => {
+      const retirees = new Set(asRooms(room));
+      return chain(rooms.filter((r) => !retirees.has(r)));
+    }),
     emit: jest.fn((...args: any[]) => {
       for (const room of rooms) emitsByRoom.set(room, [...(emitsByRoom.get(room) ?? []), args]);
       return true;
     }),
   });
   return {
-    to: jest.fn((room: string) => chain([room])),
+    to: jest.fn((room: string | string[]) => chain(asRooms(room))),
     sockets: { adapter: { rooms: new Map() } },
     __emitsByRoom: emitsByRoom,
   } as unknown as jest.Mocked<SocketIOServer>;
