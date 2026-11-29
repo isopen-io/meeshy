@@ -3223,3 +3223,9 @@ socket jusqu'au client.
 0. Si la PR #20929 (#20882, #20844, #20936) n'est pas fusionnée : lire ses runs `ios.yml` et `android.yml` en `workflow_dispatch`. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer les deux issues.
 1. **#20905** (petit, Android), **#20928**, **#20861**, **#20788**.
 2. #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 94 — 2026-11-29 (en cours)
+
+- **Base** : `origin/dev` @ `1763a8204`. La PR #20929 du cycle 93 était fusionnée, et #20882 et #20844 étaient fermées.
+- **Branche** : `claude/determined-volta-j1a43h`.
+- **Objectif** : **#20928** (le chrono du film de montage Android est lu par TalkBack, et son alignement à la seconde est tenu par un témoin) et **#20905** (le codec persisté est borné comme sur le fil).
