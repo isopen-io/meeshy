@@ -71,15 +71,31 @@ const prismaOf = (
   conversationShareLink: { findMany: jest.fn(async () => links) },
 });
 
-const audience = async (prisma: unknown, onError = jest.fn()): Promise<string[]> => {
-  const rooms = await readershipAudienceRooms({
+/**
+ * #20855 — la composition rend DEUX moitiés : l'adresse, et les lecteurs à
+ * TAIRE. Ce helper n'en lit qu'une ; l'autre a son propre helper ci-dessous,
+ * parce que rétrécir la liste des rooms ne ferme pas la room de conversation,
+ * qui est toujours amorcée.
+ */
+const composed = (prisma: unknown, onError = jest.fn()) =>
+  readershipAudienceRooms({
     prisma: prisma as never,
     conversationId: CONV,
     roomBranchServes: true,
+    // Ce fichier n'exerce que la porte des LIENS : le lectorat n'y tait
+    // personne, et le dire explicitement est ce qui rend l'union observable.
+    readerBlocked: new Set<string>(),
     onError,
   });
+
+const audience = async (prisma: unknown, onError = jest.fn()): Promise<string[]> => {
+  const { rooms } = await composed(prisma, onError);
   return Array.isArray(rooms) ? [...rooms] : [rooms];
 };
+
+/** Les clés que la composition demande de TAIRE — l'autre moitié (#20855). */
+const taire = async (prisma: unknown, onError = jest.fn()): Promise<string[]> =>
+  [...(await composed(prisma, onError)).blocked];
 
 describe('#20868 — un lien ÉCHU ne reçoit pas le texte édité', () => {
   it("n’adresse pas l’INSCRIT dont le lien d’entrée est échu", async () => {
@@ -94,6 +110,24 @@ describe('#20868 — un lien ÉCHU ne reçoit pas le texte édité', () => {
     expect(await audience(prismaOf(participants()))).toEqual(
       expect.arrayContaining([ROOM, 'user:u-hote', 'user:u-ouvert']),
     );
+  });
+
+  /**
+   * #20855 — l'autre moitié, et celle qui ferme le cas DOMINANT.
+   *
+   * L'adresse porte TOUJOURS la room de conversation, dont la jonction ne
+   * regarde pas les liens : un invité au lien échu qui a le fil OUVERT la
+   * recevait. Sa clé doit donc être TUE, ce que l'appelant verse dans `blocked`
+   * (⇒ `except`) et dans `excludedQueueKeys` (la file vit 48 h).
+   */
+  it("demande de TAIRE la clé de l’inscrit et de l’invité au lien échu (#20855)", async () => {
+    const tus = await taire(prismaOf(participants()));
+
+    expect(tus).toContain('u-inscrit');
+    expect(tus).toContain('p-invite');
+    // Et personne d'autre : un porteur de lien OUVERT reste servi.
+    expect(tus).not.toContain('u-ouvert');
+    expect(tus).not.toContain('u-hote');
   });
 
   /**

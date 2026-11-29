@@ -54,6 +54,11 @@ function cacheEnMemoire() {
       entries.delete(key);
       return Promise.resolve();
     },
+    setnx: (key: string, value: string, ttl?: number) => {
+      if (entries.has(key)) return Promise.resolve(false);
+      entries.set(key, { value, ttl });
+      return Promise.resolve(true);
+    },
   };
 }
 

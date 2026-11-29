@@ -89,7 +89,7 @@ export async function deliverCallSummaryEdit(params: {
     (error) => logger.warn('call summary edit: readership unresolvable — nothing live, nothing queued', { conversationId, messageId: message.id, error }),
   );
   if (readers.kind === 'unknown') return;
-  const blocked = blockedReaderKeys(readers);
+  const readerBlocked = blockedReaderKeys(readers);
 
   const plan = await readerSignedPlanForMessageIdBestEffort(
     prisma,
@@ -112,17 +112,20 @@ export async function deliverCallSummaryEdit(params: {
   // et un site invisible au cliquet retombe en silence au prochain lot.
   // #20824 — l'audience VIVANTE, comme les deux autres transports d'édition :
   // la room de conversation seule perd le lecteur revenu sur sa liste. Règle
-  // et paresse partagées (`readershipAudienceRooms`).
-  const audienceRooms = await readershipAudienceRooms({
+  // et paresse partagées (`readershipAudienceRooms`), qui rend AUSSI l'ensemble
+  // à taire (#20855).
+  const audience = await readershipAudienceRooms({
     prisma,
     conversationId,
     roomBranchServes: plan === null,
+    readerBlocked,
     onError: (error) => logger.warn('call summary edit: live audience failed — room only', { conversationId, error }),
   });
+  const blocked = audience.blocked;
   safeBroadcast('message:edited (call summary)', () => emitEditedToReaders({
     io,
     conversationId,
-    audienceRooms,
+    audienceRooms: audience.rooms,
     payload: payload as never,
     plan,
     sealed: NO_SEALED,

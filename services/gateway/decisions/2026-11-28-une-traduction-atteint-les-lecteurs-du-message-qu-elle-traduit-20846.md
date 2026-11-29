@@ -103,6 +103,38 @@ coïncident aujourd'hui ; la prochaine éviction adossée à autre chose
 qu'`isActive`/`bannedAt` serait une fuite sans témoin, et c'est la garde de
 source que **#20893** porte.
 
+### L'adresse ne suffit pas : la composition rend AUSSI qui taire (#20855, volet traduction)
+
+Au second rapprochement de `dev`, **#20855** a fait rendre à la composition
+**deux moitiés** — `{ rooms, blocked }` — pour une raison qui vaut mot pour mot
+de ce site : **rétrécir la liste des rooms ne ferme pas la room de
+conversation**, toujours amorcée et jointe sans regarder les liens. Un invité au
+lien ÉCHU recevait donc le texte dès qu'il avait le fil OUVERT, soit le cas le
+plus probable.
+
+Le titre de #20855 nomme explicitement le volet traduction — « la branche
+`kind: 'room'` de `translationReaders` n'interroge pas la porte des LIENS ».
+`dev` l'a fermé sur l'édition ; ce lot le ferme ici, par le MÊME mécanisme et sur
+la MÊME lecture :
+
+- l'émission pose `except([...blocked].map(ROOMS.user))` ;
+- **fail-closed** : quand la cible ne sait pas exclure et qu'il y a quelqu'un à
+  taire, RIEN ne part — retomber sur l'adresse nue servirait précisément
+  l'invité qu'on vient d'exclure ;
+- le compteur **soustrait** les sockets taires, sans quoi il affirmerait avoir
+  servi quelqu'un qu'on exclut explicitement — la même dérive de sur-compte que
+  ce lot a fermée sur le dédoublonnage.
+
+`readerBlocked` est passé depuis la LOI (`blockedReaderKeys(readers)`) plutôt que
+fabriqué vide : sur le verdict `{kind:'room'}` il est vide par construction, mais
+**un site qui code en dur l'ensemble vide d'une loi cesse de suivre la loi le
+jour où elle change d'avis.**
+
+> **C'est le COMPILATEUR qui a nommé ce site**, `readerBlocked` étant devenu
+> requis — la leçon de #20824 : *la forme d'un correctif décide de ce qu'il
+> attrape*. Un paramètre optionnel à repli « comme avant » aurait corrigé
+> l'édition et laissé la traduction en angle mort, **en restant vert**.
+
 ### Un message PROTÉGÉ n'élargit pas, et ce n'est pas la réparation de ce défaut-là
 
 `message:translation` n'est gardé sur AUCUNE des trois protections de message

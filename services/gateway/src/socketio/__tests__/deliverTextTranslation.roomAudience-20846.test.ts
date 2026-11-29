@@ -95,6 +95,10 @@ function monde(options: {
   protection?: Readonly<Record<string, unknown>>;
   /** La ligne `Message` est INTROUVABLE sur la relecture de protection. */
   messageIntrouvable?: boolean;
+  /** Les liens de partage et leur échéance — `null` = jamais échu. */
+  liens?: ReadonlyArray<{ id: string; expiresAt: Date | null }>;
+  /** La cible ne sait pas exclure (double maigre, adaptateur en défaut). */
+  cibleSansExcept?: boolean;
 } = {}) {
   const stats = { translations_sent: 0, errors: 0 };
   const roomsDeLAdaptateur = new Map<string, Set<string>>(
@@ -108,12 +112,19 @@ function monde(options: {
       if (options.lectureEnPanne === lecture) throw new Error('mongo down');
     },
   });
+  const exclusions: string[][] = [];
   const to = jest.fn((rooms: string | string[]) => {
     adresses.push(rooms);
+    const emit = jest.fn((event: string) => {
+      emis.push({ event, rooms });
+      return undefined;
+    });
+    if (options.cibleSansExcept) return { emit };
     return {
-      emit: jest.fn((event: string) => {
-        emis.push({ event, rooms });
-        return undefined;
+      emit,
+      except: jest.fn((retirees: string[]) => {
+        exclusions.push(retirees);
+        return { emit };
       }),
     };
   });
@@ -127,7 +138,8 @@ function monde(options: {
     },
     participant: { findMany: table.findMany },
     conversationShareLink: {
-      findMany: jest.fn(async () => [{ id: 'lnk-ferme', allowViewHistory: false }]),
+      findMany: jest.fn(async () =>
+        options.liens ?? [{ id: 'lnk-ferme', allowViewHistory: false, expiresAt: null }]),
     },
     conversation: { findUnique: jest.fn(async () => null) },
   };
@@ -148,7 +160,8 @@ function monde(options: {
     );
   const adresseDeLaTraduction = (): string | string[] | null =>
     emis.find(({ event }) => event === SERVER_EVENTS.MESSAGE_TRANSLATION)?.rooms ?? null;
-  return { livrer, adresses, adresseDeLaTraduction, enfile, stats, lectures: table.reads };
+  const exclusionsDeLaTraduction = (): string[] => exclusions.flat();
+  return { livrer, adresses, adresseDeLaTraduction, exclusionsDeLaTraduction, enfile, stats, lectures: table.reads };
 }
 
 describe('#20846 — la traduction atteint le lecteur revenu sur la liste dans le cas NOMINAL', () => {
@@ -345,6 +358,77 @@ describe('#20846 — la traduction atteint le lecteur revenu sur la liste dans l
     const adresse = m.adresseDeLaTraduction();
     expect(Array.isArray(adresse) && adresse.length).toBe(1_201);
     expect(m.stats.translations_sent).toBe(2);
+  });
+
+  /**
+   * #20855, volet TRADUCTION — l'adresse ne suffit pas, il faut aussi qui TAIRE.
+   *
+   * Rétrécir la liste des rooms ne ferme PAS la room de conversation, qui est
+   * toujours amorcée et qui est jointe sans regarder les liens : un invité au
+   * lien ÉCHU recevait la traduction dès qu'il avait le fil OUVERT — le cas le
+   * plus probable. Le même mécanisme que #20855 a posé sur l'édition, sur la
+   * MÊME lecture.
+   */
+  describe('un invité au lien ÉCHU est TU, même le fil ouvert (#20855)', () => {
+    /** Arrivé AVANT le message (donc aucun plancher), par un lien désormais échu. */
+    const inviteLienEchu = (): MongoDocument => ({
+      id: 'p-echu', userId: null, conversationId: CONV, isActive: true,
+      joinedAt: AVANT, shareLinkId: 'lnk-echu', historyVisibleFrom: null,
+    });
+    const liensEchus = [{ id: 'lnk-echu', expiresAt: new Date('2026-10-15T00:00:00.000Z') }];
+
+    it('sa room personnelle n’est pas adressée ET sa clé est retirée de la diffusion', async () => {
+      const m = monde({ participants: [...nominal(), inviteLienEchu()], liens: liensEchus });
+
+      await m.livrer();
+
+      const adresse = m.adresseDeLaTraduction();
+      const rooms = Array.isArray(adresse) ? adresse : [adresse ?? ''];
+      expect(rooms).not.toContain(ROOMS.user('p-echu'));
+      // La room du fil est TOUJOURS amorcée : sans l'`except`, il la recevrait
+      // par là. C'est l'assertion qui porte le volet #20855.
+      expect(rooms).toContain(ROOMS.conversation(CONV));
+      expect(m.exclusionsDeLaTraduction()).toContain(ROOMS.user('p-echu'));
+    });
+
+    it('FAIL-CLOSED — une cible qui ne sait pas exclure n’émet RIEN quand il y a quelqu’un à taire', async () => {
+      const m = monde({
+        participants: [...nominal(), inviteLienEchu()],
+        liens: liensEchus,
+        cibleSansExcept: true,
+      });
+
+      await m.livrer();
+
+      expect(m.adresseDeLaTraduction()).toBeNull();
+      expect(m.stats.translations_sent).toBe(0);
+    });
+
+    it('le compteur ne compte pas les sockets TAIRES', async () => {
+      const m = monde({
+        participants: [...nominal(), inviteLienEchu()],
+        liens: liensEchus,
+        socketsParRoom: {
+          [ROOMS.conversation(CONV)]: ['s-auteur', 's-echu'],
+          [ROOMS.user('p-echu')]: ['s-echu'],
+        },
+      });
+
+      await m.livrer();
+
+      // `s-echu` est dans la room du fil et retiré par `except` : une seule
+      // socket a vraiment été servie.
+      expect(m.stats.translations_sent).toBe(1);
+    });
+
+    it('sans lien échu, aucune exclusion n’est posée — l’émission reste NUE', async () => {
+      const m = monde();
+
+      await m.livrer();
+
+      expect(m.exclusionsDeLaTraduction()).toEqual([]);
+      expect(m.adresseDeLaTraduction()).not.toBeNull();
+    });
   });
 
   it('une audience irrésolvable n’émet toujours RIEN, et ne lit aucune audience', async () => {

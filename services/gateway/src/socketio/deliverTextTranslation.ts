@@ -1,10 +1,11 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { SERVER_EVENTS, type TranslationEvent } from '@meeshy/shared/types/socketio-events';
+import { ROOMS, SERVER_EVENTS, type TranslationEvent } from '@meeshy/shared/types/socketio-events';
 import { isServerAtRestMode } from '../services/messaging/serverAtRest';
 import { isMessageTranslationTarget } from '../services/zmq-translation/utils/zmq-helpers';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { buildTranslationEvent } from './buildTranslationEvent';
 import { emitConversationPreviewUpdate } from './emitConversationPreviewUpdate';
+import { blockedReaderKeys } from './editedAudience';
 import { readershipAudienceRooms } from './readershipAudienceRooms';
 import type { OfflineParticipantQueueParams } from './offlineParticipantQueue';
 import { safeBroadcast } from './serverEmit';
@@ -108,19 +109,41 @@ const DISTINCT_COUNT_ROOM_BOUND = 1_000;
  * d'appel est le `try` dont dépend l'enfilage des absents. Une lecture de
  * mesure n'a pas le droit d'emporter une durabilité (règle du cycle 116).
  */
-function connectedSocketsIn(io: MeeshyIOServer, rooms: string | readonly string[]): number {
+function connectedSocketsIn(
+  io: MeeshyIOServer,
+  rooms: string | readonly string[],
+  /**
+   * Les clés TAIRES (#20855). Leurs sockets sont retirées de la remise par
+   * `except`, donc les compter serait affirmer avoir servi quelqu'un qu'on
+   * vient explicitement d'exclure — la dérive de sur-compte que ce lot a
+   * justement fermée sur le dédoublonnage.
+   */
+  blocked?: ReadonlySet<string>,
+): number {
   const map = io.sockets?.adapter?.rooms;
   if (!map) return 0;
   const addressed = typeof rooms === 'string' ? [rooms] : rooms;
   if (addressed.length > DISTINCT_COUNT_ROOM_BOUND) {
     return map.get(addressed[0])?.size ?? 0;
   }
+  const excluded = new Set<string>();
+  for (const key of blocked ?? []) {
+    for (const socketId of map.get(ROOMS.user(key)) ?? []) excluded.add(socketId);
+  }
   const seen = new Set<string>();
   for (const room of addressed) {
-    for (const socketId of map.get(room) ?? []) seen.add(socketId);
+    for (const socketId of map.get(room) ?? []) {
+      if (!excluded.has(socketId)) seen.add(socketId);
+    }
   }
   return seen.size;
 }
+
+/** La cible sait-elle exclure ? Même garde que `editedAudience.ts` (#17026). */
+const canExcept = (
+  target: unknown,
+): target is { except(rooms: string[]): { emit(event: string, payload: unknown): unknown } } =>
+  typeof (target as { except?: unknown }).except === 'function';
 
 /**
  * Livre la traduction TEXTE d'un message que le traducteur vient de rendre :
@@ -317,10 +340,30 @@ export async function deliverTextTranslation(
       // loi elle-même, et une lecture de plus serait une dépense pure sur le
       // chemin qui en paie déjà trois. Un message PROTÉGÉ n'élargit pas non
       // plus (`protectedMessage`, #20892).
-      const audienceRooms = await readershipAudienceRooms({
+      //
+      // ─── #20855 — L'ADRESSE NE SUFFIT PAS : IL FAUT AUSSI QUI TAIRE ─────
+      //
+      // La composition rend DEUX moitiés depuis #20855, et le compilateur a
+      // nommé ce site dès que `readerBlocked` est devenu REQUIS — la forme du
+      // correctif décide de ce qu'il attrape (leçon de #20824).
+      //
+      // Rétrécir la seule liste de rooms ne ferme PAS la room de conversation,
+      // qui est toujours amorcée et qui est jointe sans regarder les liens :
+      // un invité au lien ÉCHU recevait donc la traduction dès qu'il avait le
+      // fil OUVERT — le cas le plus probable. C'est le volet TRADUCTION du
+      // défaut que #20855 a fermé sur l'édition, et il se ferme ici par le
+      // MÊME mécanisme, sur la MÊME lecture.
+      //
+      // `readerBlocked` est ce que le LECTORAT tait déjà. Sur le verdict
+      // `{kind:'room'}` il est VIDE par construction — c'est ce que le verdict
+      // affirme — mais il est passé depuis la loi plutôt que fabriqué vide :
+      // un site qui code en dur l'ensemble vide d'une loi cesse de suivre la
+      // loi le jour où elle change d'avis.
+      const audience = await readershipAudienceRooms({
         prisma: deps.prisma,
         conversationId: normalizedId,
         roomBranchServes: readers.kind === 'room' && !protectedMessage(protection),
+        readerBlocked: blockedReaderKeys(readers),
         onError: (error) => logger.warn('translation live audience failed — conversation room only', {
           messageId: result.messageId,
           targetLanguage,
@@ -349,8 +392,27 @@ export async function deliverTextTranslation(
         'message:translation',
         () => {
           if (readers.kind === 'room') {
-            deps.io.to(audienceRooms).emit(SERVER_EVENTS.MESSAGE_TRANSLATION, translationData);
-            servedClients = connectedSocketsIn(deps.io, audienceRooms);
+            // #20855 — l'exclusion par NOM DE ROOM, et elle échoue en montrant
+            // MOINS : quand la cible ne sait pas exclure (un double de test,
+            // un adaptateur en défaut) et qu'il y a quelqu'un à taire, RIEN ne
+            // part. Retomber sur l'adresse nue servirait le texte à l'invité
+            // au lien échu, ce que cette branche existe pour empêcher.
+            const target = deps.io.to(audience.rooms as string | string[]);
+            if (audience.blocked.size === 0) {
+              target.emit(SERVER_EVENTS.MESSAGE_TRANSLATION, translationData);
+              servedClients = connectedSocketsIn(deps.io, audience.rooms);
+            } else if (canExcept(target)) {
+              target
+                .except([...audience.blocked].map((key) => ROOMS.user(key)))
+                .emit(SERVER_EVENTS.MESSAGE_TRANSLATION, translationData);
+              servedClients = connectedSocketsIn(deps.io, audience.rooms, audience.blocked);
+            } else {
+              logger.warn('message:translation withheld — target cannot exclude non-admitted readers', {
+                messageId: result.messageId,
+                targetLanguage,
+                blocked: audience.blocked.size,
+              });
+            }
           } else if (readers.rooms.length > 0) {
             deps.io.to([...readers.rooms]).emit(SERVER_EVENTS.MESSAGE_TRANSLATION, translationData);
             servedClients = connectedSocketsIn(deps.io, readers.rooms);

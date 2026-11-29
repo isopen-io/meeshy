@@ -169,8 +169,9 @@ nominale cesse de servir le fil, et ne gèle plus la portée.
 - **RED** : 4 des 7 témoins du lot tombent avant le correctif
   (`deliverTextTranslation.roomAudience-20846.test.ts`), plus les 3 témoins
   d'égalité ci-dessus qui tombent APRÈS et sont corrigés dans le même lot.
-- **Sept mutations, chacune rejetée par le témoin qui la nomme** — les quatre du
-  premier jet, plus les trois que l'audit a rendues nécessaires :
+- **DIX mutations, chacune rejetée par le témoin qui la nomme** — les quatre du
+  premier jet, les trois que l'audit a rendues nécessaires, et les trois du volet
+  #20855 arrivé au second rapprochement :
 
   | mutation | témoins qui tombent |
   |---|---|
@@ -181,6 +182,9 @@ nominale cesse de servir le fil, et ne gèle plus la portée.
   | la garde de protection est retirée | vue unique · flouté · éphémère |
   | la borne du compteur est retirée | sous-compte au-delà de la borne |
   | le repli d'audience rend `[]` au lieu de semer la room du fil | repli sur la room du fil |
+  | l'exclusion #20855 est retirée (émission NUE) | lien échu · fail-closed · compteur des taires |
+  | le fail-closed retombe sur l'adresse nue | cible qui ne sait pas exclure |
+  | le compteur cesse de soustraire les sockets taires | compteur des taires |
 
 - `tsc --noEmit` sur l'arbre FUSIONNÉ (`dev` à `5a870b428`) : **0 erreur**.
 - Suite `services/gateway` complète : **3 093 suites / 46 034 témoins verts**.
@@ -192,6 +196,42 @@ nominale cesse de servir le fil, et ne gèle plus la portée.
   rejoués seuls**. Et `journal-one-file-per-entry-guard` a rougi sur les deux
   fichiers de ce lot — un fichier de `tasks/lessons/` ou de `decisions/` commence
   par son titre `## ` et n'en porte qu'un seul ; corrigé.
+
+## Et la MÊME chose s'est reproduite au second rapprochement, en plus gros
+
+À la seconde fusion de `dev`, **#20855** était arrivé : la composition d'audience
+ne rend plus l'adresse seule mais **DEUX moitiés** — `{ rooms, blocked }` — parce
+que rétrécir la liste des rooms **ne ferme pas la room de conversation**, qui est
+toujours amorcée et jointe sans regarder les liens. Un invité au lien ÉCHU
+recevait donc le texte édité dès qu'il avait le fil OUVERT, soit le cas le plus
+probable.
+
+**Ce volet valait de la TRADUCTION aussi, et le titre de #20855 le disait** : « la
+branche `kind: 'room'` de `translationReaders` n'interroge pas la porte des
+LIENS ». `dev` l'a fermé sur l'édition ; ce lot le ferme sur la traduction, par
+le MÊME mécanisme et sur la MÊME lecture — l'émission pose
+`except([...blocked].map(ROOMS.user))`, et quand la cible ne sait pas exclure
+**rien ne part** (fail-closed : retomber sur l'adresse nue servirait précisément
+l'invité qu'on vient d'exclure). Le compteur soustrait les sockets taires, sans
+quoi il affirmerait avoir servi quelqu'un qu'on exclut explicitement.
+
+**Et c'est le compilateur qui a nommé ce site**, parce que `readerBlocked` est
+devenu REQUIS : exactement la leçon de #20824 — *la forme d'un correctif décide
+de ce qu'il attrape*. Un paramètre optionnel à repli « comme avant » aurait
+corrigé l'édition et laissé la traduction en angle mort, **en restant vert**.
+
+> **Deux rapprochements, deux fois la même structure** : `dev` a fermé, sur
+> l'événement d'à côté, un écart que ce lot avait relevé sans le fermer. La
+> première fois c'était `withoutExpiredShareLinks` (#20868), la seconde la
+> moitié `blocked` (#20855). Dans les deux cas la correction de `dev` est
+> ADOPTÉE, jamais écrasée, et dans les deux cas elle a rendu FAUSSE une phrase
+> de ce lot. **Un lot qui vit plusieurs heures dans un dépôt actif ne se relit
+> pas une fois : il se relit à chaque rapprochement**, et ce qu'il faut relire
+> en premier est ce qu'il a écrit de plus affirmatif.
+
+Trois témoins de plus, et trois mutations qui les font tomber (exclusion
+retirée · fail-closed qui retombe sur l'adresse nue · compteur qui cesse de
+soustraire).
 
 ## Ce que ce lot ouvre
 
