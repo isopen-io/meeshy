@@ -50,6 +50,7 @@ import {
   watchBatteryEmitter,
   watchedBatteryEmitters,
   withBatteryLock,
+  BatteryBusyError,
   type BatteryCache,
   type BatteryRecord,
 } from './batteryStore';
@@ -254,7 +255,53 @@ async function fanOut(deps: BatteryRelayDeps, step: Step): Promise<void> {
   if (step.record.episode.phase !== 'normal') {
     await rememberCriticalReaders(deps.cache, step.emitterId, verdicts.filter(([, pushed]) => pushed).map(([id]) => id));
   }
-  if ((await settledVerdict(deps, step.emitterId)) === 'closed') await settleClosedAfterServing(deps, step.emitterId, readerIds);
+  const settled = await settledVerdict(deps, step.emitterId);
+  if (settled === 'closed') await settleClosedAfterServing(deps, step.emitterId, readerIds);
+  else if (settled === 'unknown') await keepServedUnderWatch(deps, step.emitterId, readerIds);
+  else if (step.record.episode.phase !== 'normal') await settleDepartedDuringServing(deps, step.emitterId, readerIds);
+}
+
+/**
+ * L'audience est figée sous le verrou, l'éventail part après (#20912, audit) : un lecteur qui perd
+ * l'accès entre les deux (sortie de son compte, blocage, retrait du partage) sort du registre sous le
+ * verrou, puis recevait quand même l'état et le push. Après avoir servi, le registre se relit sous le
+ * verrou : chaque lecteur servi par ce pas qui n'y figure plus reçoit l'effacement et perd la
+ * notification. Un verrou pris n'empêche pas cette relecture.
+ */
+async function settleDepartedDuringServing(deps: BatteryRelayDeps, emitterId: string, served: readonly string[]): Promise<void> {
+  const departed = async () => {
+    const record = await readBatteryRecord(deps.cache, emitterId);
+    return served.filter((readerId) => !(record?.servedTo ?? []).includes(readerId));
+  };
+  const late = await withBatteryLock(deps.cache, emitterId, departed)
+    .catch((error: unknown) => (error instanceof BatteryBusyError ? departed() : Promise.reject(error)))
+    .catch(() => [] as readonly string[]);
+  late.forEach((readerId) => emitCleared(deps, readerId, emitterId));
+  await retract(deps, late.map((readerId) => ({ emitterId, readerId })));
+}
+
+/**
+ * Le second jugement n'a rien conclu, deux fois (#20912) : une sortie a pu tomber pendant les pushs
+ * sans qu'on le sache. Chaque lecteur que ce pas a servi revient au registre et l'émetteur reste
+ * surveillé : le balayage suivant rejoue la collecte, et une collecte fermée efface et retire chez
+ * eux ({@link closeCollectedEpisode}). Plus d'épisode rangé : il n'y a plus rien à leur montrer,
+ * l'effacement et le retrait partent tout de suite.
+ */
+async function keepServedUnderWatch(deps: BatteryRelayDeps, emitterId: string, served: readonly string[]): Promise<void> {
+  const orphans = await withBatteryLock(deps.cache, emitterId, async () => {
+    const record = await readBatteryRecord(deps.cache, emitterId);
+    if (!record) return served;
+    await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: [...new Set([...record.servedTo, ...served])] });
+    await watchBatteryEmitter(deps.cache, emitterId, true);
+    return [] as readonly string[];
+  }).catch(async () => {
+    // Le verrou est pris (la réconciliation concurrente, justement) : la surveillance se pose sans
+    // lui, et le balayage rejuge la collecte.
+    await watchBatteryEmitter(deps.cache, emitterId, true).catch(() => undefined);
+    return [] as readonly string[];
+  });
+  orphans.forEach((readerId) => emitCleared(deps, readerId, emitterId));
+  await retract(deps, orphans.map((readerId) => ({ emitterId, readerId })));
 }
 
 /** Après avoir servi, une lecture illisible se retente une fois avant de ne rien conclure. */
@@ -457,17 +504,6 @@ export async function captureBatteryAccess(deps: BatteryRelayDeps, pair: { reado
   return seen;
 }
 
-/** Le registre « à qui l'état a été servi », retouché sous le verrou de l'émetteur. */
-async function adjustServed(deps: BatteryRelayDeps, emitterId: string, change: { readonly add?: readonly string[]; readonly remove?: readonly string[] }): Promise<void> {
-  await withBatteryLock(deps.cache, emitterId, async () => {
-    const record = await readBatteryRecord(deps.cache, emitterId);
-    if (!record) return;
-    const removed = new Set(change.remove ?? []);
-    const servedTo = [...new Set([...record.servedTo, ...(change.add ?? [])])].filter((id) => !removed.has(id));
-    await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo });
-  });
-}
-
 /**
  * Rejoue la projection d'une paire dans les DEUX sens après un changement de lien, de
  * consentement, de réglage de réception ou de blocage. `changed` part vers qui gagne l'accès ;
@@ -479,19 +515,44 @@ export async function refreshBatteryBetween(
   params: { readonly userA: string; readonly userB: string; readonly before?: BatteryPairAccess },
 ): Promise<void> {
   for (const [emitterId, readerId] of directions(params.userA, params.userB)) {
-    const after = await seesNow(deps, emitterId, readerId);
-    if (!after) await retract(deps, [{ emitterId, readerId }]);
-    const record = await readBatteryRecord(deps.cache, emitterId);
-    const state = servedBatteryState(emitterId, record);
-    if (!state || !record) continue;
-    const before = (params.before?.get(batteryDirectionKey(emitterId, readerId)) ?? false) || record.servedTo.includes(readerId);
-    if (after && !before) {
-      emitChanged(deps, readerId, state);
-      await adjustServed(deps, emitterId, { add: [readerId] });
-    } else if (!after && before) {
-      emitCleared(deps, readerId, emitterId);
-      await adjustServed(deps, emitterId, { remove: [readerId] });
-    }
+    const direction = { emitterId, readerId, before: params.before };
+    await underEmitterLock(
+      deps,
+      emitterId,
+      () => refreshDirection(deps, direction, { locked: true }),
+      () => refreshDirection(deps, direction, { locked: false }),
+    );
+  }
+}
+
+/**
+ * #20912 — un rafraîchissement juge, émet et retouche le registre sous le verrou de l'émetteur : la
+ * réconciliation d'une sortie, qui prend le même verrou, passe avant (le jugement voit la sortie) ou
+ * après (elle lit le gain rangé et l'efface). Un verrou resté pris ne retient aucune perte d'accès —
+ * l'effacement et le retrait partent sans réécrire le registre — mais ne sert aucun gain.
+ */
+async function underEmitterLock(deps: BatteryRelayDeps, emitterId: string, locked: () => Promise<void>, unlocked: () => Promise<void>): Promise<void> {
+  await withBatteryLock(deps.cache, emitterId, locked).catch((error: unknown) => {
+    if (error instanceof BatteryBusyError) return unlocked();
+    throw error;
+  });
+}
+
+type Direction = { readonly emitterId: string; readonly readerId: string; readonly before?: BatteryPairAccess };
+
+async function refreshDirection(deps: BatteryRelayDeps, { emitterId, readerId, before: captured }: Direction, mode: { readonly locked: boolean }): Promise<void> {
+  const after = await seesNow(deps, emitterId, readerId);
+  if (!after) await retract(deps, [{ emitterId, readerId }]);
+  const record = await readBatteryRecord(deps.cache, emitterId);
+  const state = servedBatteryState(emitterId, record);
+  if (!state || !record) return;
+  const before = (captured?.get(batteryDirectionKey(emitterId, readerId)) ?? false) || record.servedTo.includes(readerId);
+  if (after && !before && mode.locked) {
+    emitChanged(deps, readerId, state);
+    await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: [...record.servedTo, readerId] });
+  } else if (!after && before) {
+    emitCleared(deps, readerId, emitterId);
+    if (mode.locked) await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: record.servedTo.filter((id) => id !== readerId) });
   }
 }
 
@@ -507,6 +568,15 @@ export async function captureBatteryAudience(deps: BatteryRelayDeps, emitterId: 
  * voit plus perd les notifications de batterie de l'émetteur.
  */
 export async function refreshBatteryAudience(deps: BatteryRelayDeps, params: { readonly emitterId: string; readonly before: ReadonlySet<string> }): Promise<void> {
+  await underEmitterLock(
+    deps,
+    params.emitterId,
+    () => refreshAudience(deps, params, { locked: true }),
+    () => refreshAudience(deps, params, { locked: false }),
+  );
+}
+
+async function refreshAudience(deps: BatteryRelayDeps, params: { readonly emitterId: string; readonly before: ReadonlySet<string> }, mode: { readonly locked: boolean }): Promise<void> {
   const after = await audienceOf(deps, params.emitterId);
   const candidates = await batteryCandidatesOf(deps.prisma, params.emitterId);
   await retract(deps, candidates.filter((id) => !after.has(id)).map((readerId) => ({ emitterId: params.emitterId, readerId })));
@@ -514,9 +584,12 @@ export async function refreshBatteryAudience(deps: BatteryRelayDeps, params: { r
   const state = servedBatteryState(params.emitterId, record);
   if (!state || !record) return;
   const seen = new Set([...params.before, ...record.servedTo]);
+  const lost = [...seen].filter((id) => !after.has(id));
+  lost.forEach((id) => emitCleared(deps, id, params.emitterId));
+  if (!mode.locked) return;
   [...after.keys()].filter((id) => !seen.has(id)).forEach((id) => emitChanged(deps, id, state));
-  [...seen].filter((id) => !after.has(id)).forEach((id) => emitCleared(deps, id, params.emitterId));
-  await adjustServed(deps, params.emitterId, { add: [...after.keys()], remove: [...seen].filter((id) => !after.has(id)) });
+  const servedTo = [...new Set([...record.servedTo, ...after.keys()])].filter((id) => !lost.includes(id));
+  await storeBatteryRecord(deps.cache, params.emitterId, { ...record, servedTo });
 }
 
 /**
@@ -578,10 +651,21 @@ async function reconcileBatteryAsReader(deps: BatteryRelayDeps, userId: string):
   const access = await accessAmong(deps, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: new Date(deps.now()) });
   const lost = emitters.filter((emitterId) => !isServed(access.get(emitterId)));
   for (const emitterId of lost) {
-    const record = await readBatteryRecord(deps.cache, emitterId);
-    if (!record?.servedTo.includes(userId)) continue;
-    emitCleared(deps, userId, emitterId);
-    await adjustServed(deps, emitterId, { remove: [userId] });
+    // #20912 — sous le verrou de l'émetteur : un rafraîchissement qui sert ce lecteur range son gain
+    // avant que l'effacement ne lise le registre.
+    await underEmitterLock(
+      deps,
+      emitterId,
+      () => clearReaderFrom(deps, emitterId, userId, { locked: true }),
+      () => clearReaderFrom(deps, emitterId, userId, { locked: false }),
+    );
   }
   await retract(deps, lost.map((emitterId) => ({ emitterId, readerId: userId })));
+}
+
+async function clearReaderFrom(deps: BatteryRelayDeps, emitterId: string, readerId: string, mode: { readonly locked: boolean }): Promise<void> {
+  const record = await readBatteryRecord(deps.cache, emitterId);
+  if (!record?.servedTo.includes(readerId)) return;
+  emitCleared(deps, readerId, emitterId);
+  if (mode.locked) await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: record.servedTo.filter((id) => id !== readerId) });
 }
