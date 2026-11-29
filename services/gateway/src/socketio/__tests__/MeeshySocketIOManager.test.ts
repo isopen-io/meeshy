@@ -454,10 +454,6 @@ import { filterMessagePayloadForLanguages as filterMessagePayloadForLanguagesSpy
 import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../routes/conversations/utils/last-message-preview';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT } from '../../services/historyFloor';
 
-// #20873 — le verdict se construit par ses FABRIQUES, jamais à la main :
-// elles seules tiennent `unproven`, que l'éventail LIT pour taire un
-// destinataire sans taire les autres. Un double qui écrit l'objet décrit un
-// collaborateur que la production ne peut pas produire.
 import { unreadCountsMeasured } from '../../services/unreadVerdict';
 
 // ---------------------------------------------------------------------------

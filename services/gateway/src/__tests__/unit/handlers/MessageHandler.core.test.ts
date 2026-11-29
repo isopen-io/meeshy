@@ -134,12 +134,6 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 import { MessageHandler } from '../../../socketio/handlers/MessageHandler';
 import type { MessageHandlerDependencies } from '../../../socketio/handlers/MessageHandler';
 
-// #20873 — le verdict se construit par ses FABRIQUES, jamais à la main :
-// elles seules tiennent `unproven`, que l'éventail LIT pour taire un
-// destinataire sans taire les autres. Un double qui écrit l'objet décrit un
-// collaborateur que la production ne peut pas produire.
-import { unreadCountsMeasured } from '../../../services/unreadVerdict';
-
 // ============================================================
 // TYPE HELPERS
 // ============================================================
@@ -314,7 +308,7 @@ function makeMockReadStatusService() {
   return {
     markMessagesAsReceived: jest.fn(async () => undefined),
     getLatestMessageSummary: jest.fn(async () => ({ totalMembers: 2, deliveredCount: 1, readCount: 0 })),
-    measureUnreadCountsForParticipants: jest.fn(async () => (unreadCountsMeasured(new Map<string, number>()))),
+    measureUnreadCountsForParticipants: jest.fn(async () => ({ counts: new Map<string, number>(), complete: true, unproven: new Set<string>() })),
   };
 }
 
@@ -1899,7 +1893,7 @@ describe('MessageHandler._updateUnreadCounts', () => {
     const unreadCounts = new Map([['p2', 3]]);
     const readStatusService = {
       ...makeMockReadStatusService(),
-      measureUnreadCountsForParticipants: jest.fn(async () => (unreadCountsMeasured(unreadCounts))),
+      measureUnreadCountsForParticipants: jest.fn(async () => ({ counts: unreadCounts, complete: true, unproven: new Set<string>() })),
     };
     const prisma = makeMockPrisma({
       participant: {
@@ -2647,7 +2641,7 @@ describe('MessageHandler — coverage gap tests', () => {
       ...makeMockReadStatusService(),
       markMessagesAsReceived: jest.fn(async () => { throw new Error('boom'); }),
       getLatestMessageSummary: jest.fn(async () => { throw new Error('boom'); }),
-      measureUnreadCountsForParticipants: jest.fn(async () => (unreadCountsMeasured(new Map()))),
+      measureUnreadCountsForParticipants: jest.fn(async () => ({ counts: new Map(), complete: true, unproven: new Set<string>() })),
     };
     const privacyService = {
       getPreferencesForUsers: jest.fn(async (users: any[]) =>
