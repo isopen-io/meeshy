@@ -728,30 +728,15 @@ const IN_MEMORY_HIDING_SURFACES: Record<string, readonly string[]> = {
    * #7199 — `exclusiveFloorMsFor(` a suivi le calcul dans `unreadCountsCore.ts`
    * (déclaré juste en dessous). Ce qui reste ici est ce que ce fichier fait
    * encore lui-même : CHARGER le masquage de chaque lecteur, et le REMETTRE au
-   * calcul partagé. `unreadFloorFor(` tombe avec cette remise — le retirer, ou
-   * l'appeler sans son troisième argument, c'est compter un badge qui ignore
-   * l'historique effacé.
+   * calcul partagé — `unreadFloorFor(` tombe avec elle. #20873 : `proven…(`, pas
+   * `load…(` — seule porte qui DIT qu'une lecture n'a pas conclu (3e axe dessous).
    */
   'MessageReadStatusService.ts': [
-    // #20873 — les deux axes prennent la porte qui SERT ET LE DIT, pas la porte
-    // de courtoisie : leur verdict est recopié AUTORITAIREMENT par les clients,
-    // donc une lecture qui ne conclut pas doit pouvoir se dire. Le marqueur
-    // nomme `proven…(`, qui est la seule des trois portes capable de le faire ;
-    // retomber sur `load…(` ici rendrait un badge sur-compté certifié mesuré.
     'provenPersonalHistoryHidingByUser(',
     'provenPersonalHistoryHidingByConversation(',
     'unreadFloorFor(',
   ],
-
-  /**
-   * #20873 — le TROISIÈME axe du comptage, qu'aucun marqueur ne gardait : le
-   * badge rendu au retour d'un marquage de lecture. Même loi, autre grain, et
-   * `applyPersonalHistoryHiding(` y est l'application qui tombe avec la remise.
-   */
-  'unreadCountOfParticipant.ts': [
-    'provenPersonalHistoryHiding(',
-    'applyPersonalHistoryHiding(',
-  ],
+  'unreadCountOfParticipant.ts': ['provenPersonalHistoryHiding(', 'applyPersonalHistoryHiding('],
 
   /**
    * Le calcul partagé lui-même. Ses DEUX coupes personnelles sont exigées
