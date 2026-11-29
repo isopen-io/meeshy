@@ -2531,4 +2531,5 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   illisible deux fois, réactivation éclair).
 - Gates après audit : `accountExitEmissionOrder.test.ts` 6/6 ; batterie, relations, écoute, sorties de compte :
   49 suites, 534/534 ; `tsc` passerelle 0. `dev` b9503d87a contenu.
+- PR #20913 : `ci.yml` 46220295216 vert sur a0e92df44 (26/26) ; `dev` 6411f6dc0 fusionnée ensuite (Android et docs seulement, aucun fichier commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev`.
 - Prochain lot : #20866 (fenêtre de 500 comptes de `teamAccountIds`), puis #20912.
