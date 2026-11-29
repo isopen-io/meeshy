@@ -84,6 +84,7 @@ describe('la qualité d’un lien, lue dans getStats (#8047)', () => {
     expect(codecOf('video/VP8/extra')).toBe('VP8');
     expect(codecOf('')).toBeNull();
     expect(codecOf('/opus')).toBe('opus');
+    expect(codecOf('audio/\u0301opus')).toBe('\u0301opus');
   });
 
   test('la perte et les débits sont des TAUX sur l’intervalle, jamais le cumul de l’appel', () => {
