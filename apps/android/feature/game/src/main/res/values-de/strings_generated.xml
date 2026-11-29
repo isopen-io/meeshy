@@ -918,6 +918,11 @@
     <string name="game_notebook_remove_failed">Die Chronik konnte dieses Foto nicht entfernen.</string>
     <string name="game_notebook_size">Die Chronik belegt %1$s.</string>
     <string name="game_photo_a11y">Foto: %1$s</string>
+    <string name="game_photo_alert_a11y">%1$s: %2$s. Diesen Moment mit Mee und Meo verewigen?</string>
+    <string name="game_photo_alert_never">Nicht mehr vorschlagen</string>
+    <string name="game_photo_alert_open">Ansehen</string>
+    <string name="game_photo_alert_resume">Deine Chronik setzt bei %1$s fort: verewigen wir es?</string>
+    <string name="game_photo_alert_start">Verewigen</string>
     <string name="game_photo_author_caption_achievement">Heldentat von</string>
     <string name="game_photo_author_caption_mission">Traum erfüllt von</string>
     <string name="game_photo_author_caption_rank">Rang erreicht von</string>

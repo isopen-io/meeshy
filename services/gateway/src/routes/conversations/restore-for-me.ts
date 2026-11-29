@@ -9,11 +9,16 @@ import { unsetOrNull } from '../../utils/prisma-unset';
 import { SERVER_EVENTS, type ConversationRestoredEventData } from '@meeshy/shared/types/socketio-events';
 import { broadcastToUser } from '../../utils/socket-broadcast';
 import { announceConversationLanguageChange } from '../../services/message-translation/conversationLanguageChanges';
-import { mayReturnToSalon } from '../../services/conversations/communityMembershipSync';
+import { planSalonReturn } from '../../services/conversations/communityMembershipSync';
+import { confirmSalonEntry } from '../../services/conversations/salonEntryConfirmation';
 import { rejoinRestoredMembership } from './utils/rejoin-restored-membership';
 import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission';
 
 const logger = enhancedLogger.child({ module: 'ConversationRestoreForMe' });
+
+function refuseNonMemberReturn(reply: FastifyReply): void {
+  return sendForbidden(reply, 'Only members of this community can return to its conversations', { code: 'COMMUNITY_MEMBERS_ONLY' });
+}
 
 function refuseBannedRestore(reply: FastifyReply): void {
   return sendForbidden(reply, 'You are banned from this conversation', { code: 'BANNED' });
@@ -84,7 +89,8 @@ export async function restoreConversationForMe(
         return sendBadRequest(reply, 'Conversation is closed and cannot be restored');
       }
 
-      if (!(await mayReturnToSalon(prisma, { communityId: participant.conversation.communityId, userId }))) return sendForbidden(reply, 'Only members of this community can return to its conversations', { code: 'COMMUNITY_MEMBERS_ONLY' });
+      const salonReturn = await planSalonReturn(prisma, { communityId: participant.conversation.communityId, userId });
+      if (salonReturn.admission.kind !== 'admitted') return refuseNonMemberReturn(reply);
 
       const pairRefusal = await returningMemberRefusalFor(prisma, {
         conversationId,
@@ -119,6 +125,9 @@ export async function restoreConversationForMe(
       // cache de lookup continuerait de répondre "inactif" pour CE
       // participant jusqu'à l'expiration de son TTL, alors que la ligne
       // vient d'être réactivée.
+      // #20890 — un retrait de la communauté commis entre le verdict et cette
+      // écriture ne laisse pas la ligne rallumée : elle se referme, avant toute annonce.
+      if (!(await confirmSalonEntry(prisma, { ...salonReturn, userId, participantId: participant.id, conversationId, now: new Date(), withdrawTo: { deletedForMe: participant.deletedForMe } }))) return refuseNonMemberReturn(reply);
       invalidateParticipantLookup(participant.id, conversationId);
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: participant.language, readerUserId: userId });
 
