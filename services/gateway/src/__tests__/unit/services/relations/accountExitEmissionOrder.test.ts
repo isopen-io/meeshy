@@ -111,14 +111,15 @@ const pushRetire = (trace: readonly Trace[], lecteur: string): boolean => {
 };
 
 describe('l\'éventail de la batterie rejuge la collecte avant et après avoir servi', () => {
-  it('une sortie réconciliée entre l\'audience et l\'émission ne laisse aucun changed après l\'effacement', async () => {
-    const m = monde({ enConversation: true });
+  it('une sortie réconciliée entre l\'audience et l\'émission : ni changed ni push ne partent, seul l\'effacement', async () => {
+    const m = monde({ enConversation: false });
     m.crochets.context = m.sortieBatterie;
 
     await reportBattery(m.battery, { emitterId: PARTANT, sessionId: 's1', payload: RELEVE });
 
-    LECTEURS.forEach((lecteur) => expect(dernierBatterie(m.trace, lecteur)).not.toBe(SERVER_EVENTS.BATTERY_CHANGED));
-    LECTEURS.forEach((lecteur) => expect(pushRetire(m.trace, lecteur)).toBe(true));
+    LECTEURS.forEach((lecteur) => expect(evenementsDe(m.trace, lecteur, 'battery:')).not.toContain(SERVER_EVENTS.BATTERY_CHANGED));
+    LECTEURS.forEach((lecteur) => expect(dernierBatterie(m.trace, lecteur)).toBe(SERVER_EVENTS.BATTERY_CLEARED));
+    expect(m.trace.some((t) => 'push' in t)).toBe(false);
   });
 
   it('une sortie réconciliée pendant les pushs efface chez chaque lecteur servi et retire sa notification', async () => {
