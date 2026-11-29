@@ -102,7 +102,6 @@ const FROZEN_UNBOUNDED: readonly string[] = [
   'src/socketio/emitConversationPreviewUpdate.ts',
   'src/socketio/emitUnreadCountsToRecipients.ts',
   'src/socketio/handlers/MessageHandler.ts',
-  'src/socketio/readerSignedDelivery.ts',
   'src/socketio/revokeShareLinkGuests.ts',
 ];
 
@@ -145,6 +144,22 @@ describe('#20020 — aucune lecture NEUVE des participants vivants sans borne', 
     const files = new Set(sweepUnboundedLiveReads().map((read) => read.file));
 
     expect(files.has('src/socketio/participant-superset.ts')).toBe(false);
+  });
+
+  /**
+   * #20918 — les adresses SIGNÉES par lecteur ont rejoint le site unique.
+   *
+   * Sa troncature est servie, pas refusée, et c'est le contraire de l'arbitrage
+   * de #20050 et de #20051 juste au-dessus : en régime par lecteur il n'y a
+   * AUCUNE diffusion de room derrière, donc refuser priverait les 50 000
+   * premiers pour épargner la queue. Elle SOUS-adresse — une remise perdue,
+   * jamais une adresse nue — et le plan PORTE le verdict (`complete`), que son
+   * site journalise par sa conséquence.
+   */
+  it('les adresses signées par lecteur ont rejoint le site unique (#20918)', () => {
+    const files = new Set(sweepUnboundedLiveReads().map((read) => read.file));
+
+    expect(files.has('src/socketio/readerSignedDelivery.ts')).toBe(false);
   });
 
   /**

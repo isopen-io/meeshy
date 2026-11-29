@@ -237,6 +237,29 @@ final class GamePhotoInvitationsTests: XCTestCase {
         XCTAssertEqual(sut.memories.stored["u1"]?.noticed, [])
     }
 
+    func test_notice_isReadForTheAccountAsked_neverForAnother() async throws {
+        let sut = makeSUT()
+        let waiting = await pendingSevenDays(sut)
+        let invitation = try XCTUnwrap(waiting)
+        sut.invitations.displayed(invitation)
+
+        XCTAssertTrue(sut.invitations.notice(for: "u1"), "la pastille de la Chronique s'allume pour le compte invité")
+        XCTAssertFalse(sut.invitations.notice(for: "u2"), "jamais pour un autre compte")
+        XCTAssertFalse(sut.invitations.notice(for: nil), "jamais sans compte")
+        XCTAssertFalse(sut.invitations.notice(for: ""))
+    }
+
+    func test_notice_goesOutOnceTheCarnetIsVisited() async throws {
+        let sut = makeSUT()
+        let waiting = await pendingSevenDays(sut)
+        let invitation = try XCTUnwrap(waiting)
+        sut.invitations.displayed(invitation)
+
+        sut.invitations.carnetVisited(userId: "u1")
+
+        XCTAssertFalse(sut.invitations.notice(for: "u1"))
+    }
+
     // MARK: - La mémoire sur disque
 
     func test_memoryFile_livesInTheAccountGameFolder_andReadsBack() throws {
