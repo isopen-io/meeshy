@@ -919,6 +919,7 @@
     <string name="game_notebook_size">A Crônica ocupa %1$s.</string>
     <string name="game_photo_a11y">Foto: %1$s</string>
     <string name="game_photo_alert_a11y">%1$s: %2$s. Eternizar este momento com Mee e Meo?</string>
+    <string name="game_photo_alert_badge_a11y">Um momento novo para eternizar</string>
     <string name="game_photo_alert_never">Não sugerir mais</string>
     <string name="game_photo_alert_open">Ver</string>
     <string name="game_photo_alert_resume">Sua Crônica retoma em %1$s: vamos eternizar?</string>
