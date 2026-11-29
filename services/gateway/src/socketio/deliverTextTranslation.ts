@@ -8,7 +8,7 @@ import { emitConversationPreviewUpdate } from './emitConversationPreviewUpdate';
 import { blockedReaderKeys } from './editedAudience';
 import { readershipAudienceRooms } from './readershipAudienceRooms';
 import type { OfflineParticipantQueueParams } from './offlineParticipantQueue';
-import { safeBroadcast } from './serverEmit';
+import { safeBroadcast, type ServerEmitTarget } from './serverEmit';
 import { translationReaders, type TranslationReaders } from './translationReaders';
 import type { MeeshyIOServer } from './typed-socket';
 
@@ -139,10 +139,23 @@ function connectedSocketsIn(
   return seen.size;
 }
 
-/** La cible sait-elle exclure ? Même garde que `editedAudience.ts` (#17026). */
-const canExcept = (
-  target: unknown,
-): target is { except(rooms: string[]): { emit(event: string, payload: unknown): unknown } } =>
+/**
+ * La cible sait-elle exclure ? Même garde que `editedAudience.ts` (#17026), et
+ * **dérivée du contrat, jamais redéclarée.**
+ *
+ * La première rédaction de ce prédicat écrivait sa cible à la main —
+ * `{ except(rooms: string[]): { emit(event: string, payload: unknown): unknown } }`
+ * — et `server-emit-door-sweep` l'a rendue ROUGE sur le champ : c'est la
+ * signature abrégée `emit(event: string, …)` que le dépôt a consolidée huit
+ * fois, obtenue ici par une ASSERTION DE TYPE, c'est-à-dire la forme la plus
+ * discrète (elle ne crée aucun type nommé qu'on puisse chercher). Le cliquet a
+ * fait exactement ce pour quoi il existe, et la réparation est de dériver —
+ * jamais d'ajouter une ligne à un inventaire : « il n'y a pas de porte non
+ * typée légitime à porter ».
+ */
+type ExceptingTarget = ServerEmitTarget & { except(rooms: string[]): ServerEmitTarget };
+
+const canExcept = (target: ServerEmitTarget): target is ExceptingTarget =>
   typeof (target as { except?: unknown }).except === 'function';
 
 /**
@@ -397,7 +410,7 @@ export async function deliverTextTranslation(
             // un adaptateur en défaut) et qu'il y a quelqu'un à taire, RIEN ne
             // part. Retomber sur l'adresse nue servirait le texte à l'invité
             // au lien échu, ce que cette branche existe pour empêcher.
-            const target = deps.io.to(audience.rooms as string | string[]);
+            const target: ServerEmitTarget = deps.io.to(audience.rooms as string | string[]);
             if (audience.blocked.size === 0) {
               target.emit(SERVER_EVENTS.MESSAGE_TRANSLATION, translationData);
               servedClients = connectedSocketsIn(deps.io, audience.rooms);

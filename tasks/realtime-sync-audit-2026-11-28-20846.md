@@ -233,6 +233,40 @@ Trois témoins de plus, et trois mutations qui les font tomber (exclusion
 retirée · fail-closed qui retombe sur l'adresse nue · compteur qui cesse de
 soustraire).
 
+## Le cliquet du dépôt a attrapé ce lot en flagrant délit, et c'est la meilleure nouvelle du cycle
+
+Le prédicat `canExcept` posé pour #20855 (ci-dessus) a d'abord été écrit à la
+main :
+
+```ts
+): target is { except(rooms: string[]): { emit(event: string, payload: unknown): unknown } } =>
+```
+
+`server-emit-door-sweep` est devenu ROUGE sur le champ, et il avait raison :
+c'est la signature abrégée `emit(event: string, …)` que le dépôt a consolidée
+**huit fois** (cycle 104), obtenue ici par une **ASSERTION DE TYPE** — soit
+exactement la « neuvième porte » que le cycle 105 décrit, et la plus discrète
+des formes, puisqu'elle ne crée aucun type nommé qu'on puisse chercher.
+
+Deux choses méritent d'être dites sans se ménager :
+
+1. **La règle était écrite, motivée, et à deux fichiers de là** — `editedAudience.ts`
+   porte la forme juste (`ServerEmitTarget & { except(…): ServerEmitTarget }`),
+   et j'ai copié le GESTE sans copier le TYPE. C'est la forme la plus commune de
+   cette erreur dans ce dépôt : « une règle ne se propage pas depuis son énoncé,
+   elle vaut là où quelqu'un l'a récitée » (leçon 307).
+2. **Aucun témoin de comportement ne l'aurait vu.** Les dix-huit témoins du lot
+   étaient VERTS avec la porte ouverte : le prédicat FONCTIONNAIT. Seul un
+   balayage de SOURCE pouvait le dire, et c'est l'argument que #20893 réclame
+   pour la loi d'appartenance — mesuré ici, sur ce lot, par accident.
+
+La réparation est de DÉRIVER, jamais d'ajouter une ligne à un inventaire : « il
+n'y a pas de porte non typée légitime à porter. »
+
+> **Un cliquet qui tombe sur le lot qui l'a fait tomber est la seule preuve
+> qu'il sert à quelque chose.** Les sept qui étaient verts n'attestaient rien de
+> plus que leur propre silence.
+
 ## Ce que ce lot ouvre
 
 - **#20892** (neuf) — `message:translation` sert le texte d'un message à vue
