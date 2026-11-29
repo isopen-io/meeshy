@@ -13,13 +13,15 @@
  *
  * | sortie | ÉDITION | ENVOI |
  * |---|---|---|
- * | `mention:created` (socket) | `emitMentionCreated` — **ici** | `MessageHandler.broadcastNewMessage`, `MeeshySocketIOManager._broadcastNewMessage` — demande SEULE, **pas de lien mort** |
- * | notification push + e-mail | `notifyNewlyMentioned` — **ici** | `messageNotificationFanOut` — `PARTICIPATION_VIVANTE` + demande, **pas de lien mort** |
- * | `GET /mentions/me` (PULL) | la ligne `Mention` est écrite AVANT toute garde, et l'inbox l'admet sur `isActive` NU — #20971 | idem |
+ * | `mention:created` (socket) | `emitMentionCreated` — **ici** | `emitMentionCreated` depuis les deux `broadcastNewMessage` — **ici** aussi, depuis #20970 |
+ * | notification push + e-mail | `notifyNewlyMentioned` — **ici** | `messageNotificationFanOut` — `PARTICIPATION_VIVANTE` + demande + `withoutDeadShareLinks` (#20966) |
+ * | `GET /mentions/me` (PULL) | plancher d'historique + lien, depuis #20969 (`routes/mentions.ts`) | idem |
  *
- * **Ce module ne ferme ni la colonne ENVOI (#20970) ni le canal PULL (#20971)**,
- * et le dire est le point : un lecteur qui conclurait d'ici que
- * `mention:created` est gardé se tromperait sur deux émetteurs sur trois.
+ * **Les trois lignes sont closes depuis le 2026-11-29**, chacune par son lot :
+ * #20897 l'ÉDITION, #20966 le push d'ENVOI, #20969 le canal PULL, #20970 les
+ * deux émetteurs socket d'ENVOI. Ce qui reste OUVERT est nommé là où il vit :
+ * l'APPARTENANCE (#20967, § « Ce que ce module NE juge PAS ») et le stock de
+ * `GET /notifications` (#20998).
  *
  * ─── Dans la colonne ÉDITION, les deux sorties divergeaient ─────────────────
  *
