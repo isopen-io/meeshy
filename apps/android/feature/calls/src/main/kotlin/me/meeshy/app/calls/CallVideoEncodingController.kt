@@ -25,7 +25,8 @@ import me.meeshy.sdk.model.call.VideoSurvivalState
  * part et que la chauffe comptée depuis la connexion du média est passée ([restartBandwidthWarmup], iOS
  * `startQualityMonitor` → `qualityMonitorStartDate`) ; tant que le média n'est pas connecté, elle est ignorée.
  * Allumer la caméra en plein appel réarme la chauffe (l'estimation est encore celle de l'audio), et une vidéo figée au
- * plancher ignore l'estimation : GCC, limité par ce plancher, n'y mesure plus le lien, et le dégel dépend du RTT.
+ * plancher ignore l'estimation : GCC, limité par ce plancher, n'y mesure plus le lien, et le dégel dépend du RTT ;
+ * le dégel réarme la chauffe, pour que l'estimation encore plafonnée au plancher ne regèle pas aussitôt.
  */
 internal class CallVideoEncodingController(
     private val ticks: Flow<CallQualityTick>,
@@ -80,6 +81,7 @@ internal class CallVideoEncodingController(
         )
         val step = ladder.recording(sample, thermal(), now, userWantsVideo)
         ladder = step.ladder
+        if (step.frozenChanged && !ladder.isFrozen && monitorStartedAtSeconds != null) monitorStartedAtSeconds = now
         if (step.reapply) apply(ladder.budget, ladder.isFrozen)
         if (step.frozenChanged) onSurvivalFloor(ladder.isFrozen)
     }
