@@ -16,7 +16,7 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 
-import { ADMITTED_FILE_READER_WHERE, withoutExpiredShareLinks } from '../fileReaderAdmission';
+import { ADMITTED_FILE_READER_WHERE, withoutDeadShareLinks } from '../fileReaderAdmission';
 
 const NOW = new Date('2026-10-08T10:00:00.000Z');
 
@@ -29,7 +29,7 @@ describe('ADMITTED_FILE_READER_WHERE', () => {
   });
 });
 
-describe('withoutExpiredShareLinks', () => {
+describe('withoutDeadShareLinks', () => {
   // Le double rend les QUATRE colonnes de la loi, dans l'état VIVANT par défaut :
   // un double qui n'en rend que deux ferait répondre `undefined` à la loi, donc
   // « rien de décidé », et masquerait une mort que la production verrait.
@@ -44,7 +44,7 @@ describe('withoutExpiredShareLinks', () => {
   it('ne lit aucun lien quand personne n’est entré par lien', async () => {
     const prisma = linkPrisma([]);
     const row = { id: 'p1', userId: null, shareLinkId: null };
-    const kept = await withoutExpiredShareLinks(prisma as never, [row], NOW);
+    const kept = await withoutDeadShareLinks(prisma as never, [row], NOW);
     expect(kept).toEqual([row]);
     expect(prisma.conversationShareLink.findMany).not.toHaveBeenCalled();
   });
@@ -58,7 +58,7 @@ describe('withoutExpiredShareLinks', () => {
       { id: 'l-old', expiresAt: new Date(NOW.getTime() - 1) },
       { id: 'l-live', expiresAt: new Date(NOW.getTime() + 60_000) },
     ]);
-    const kept = await withoutExpiredShareLinks(
+    const kept = await withoutDeadShareLinks(
       prisma as never,
       [
         { id: 'p-old', userId: null, shareLinkId: 'l-old' },
@@ -74,7 +74,7 @@ describe('withoutExpiredShareLinks', () => {
     // Elle le GARDAIT, et c'était la divergence : `loadGuestShareLinkGate` la
     // déclare `missing` et la garde commune la refuse depuis #10492.
     const prisma = linkPrisma([]);
-    const kept = await withoutExpiredShareLinks(
+    const kept = await withoutDeadShareLinks(
       prisma as never,
       [{ id: 'p-gone', userId: null, shareLinkId: 'l-gone' }],
       NOW,
@@ -84,7 +84,7 @@ describe('withoutExpiredShareLinks', () => {
 
   it('ferme tous les invités par lien quand la lecture des liens échoue', async () => {
     const prisma = { conversationShareLink: { findMany: jest.fn(async () => { throw new Error('down'); }) } };
-    const kept = await withoutExpiredShareLinks(
+    const kept = await withoutDeadShareLinks(
       prisma as never,
       [{ id: 'p-guest', userId: null, shareLinkId: 'l1' }, { id: 'p-member', userId: 'u-m', shareLinkId: null }],
       NOW,

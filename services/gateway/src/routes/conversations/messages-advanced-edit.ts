@@ -431,11 +431,12 @@ export function registerEditMessagePutRoute(
       // PRÉCÈDE la diffusion, et une audience lue après coup ne garde pas ce
       // qui est déjà parti. Le coût est une lecture de plus par édition, sur un
       // chemin qui n'est pas chaud ; le cas nominal ne rend rien.
-      emitMentionCreated({
+      await emitMentionCreated({
         readership: await messageReadership(prisma, conversationId, messageId, (err) =>
           logger.error('Edit - edit readership unresolvable, mention withheld', err as Error),
         ),
         io: socketIOHandler?.getManager()?.getIO(),
+        prisma,
         newlyMentionedUserIds: editedMentions.newlyMentionedUserIds,
         messageId,
         conversationId,
@@ -856,11 +857,12 @@ export function registerEditMessagePatchRoute(
       // PRÉCÈDE la diffusion, et une audience lue après coup ne garde pas ce
       // qui est déjà parti. Le coût est une lecture de plus par édition, sur un
       // chemin qui n'est pas chaud ; le cas nominal ne rend rien.
-      emitMentionCreated({
+      await emitMentionCreated({
         readership: await messageReadership(prisma, message.conversationId, messageId, (err) =>
           logger.error('Patch edit - edit readership unresolvable, mention withheld', err as Error),
         ),
         io: socketIOHandler?.getManager()?.getIO(),
+        prisma,
         newlyMentionedUserIds: editedMentions.newlyMentionedUserIds,
         messageId,
         conversationId: message.conversationId,

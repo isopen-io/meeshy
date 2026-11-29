@@ -7,7 +7,7 @@ import { participantUserRoomTargets } from './emitToConversationParticipants';
 import { emitConversationUpdatedPerReader } from './conversationUpdatedPerReader';
 import { PREVIEW_PARTICIPANT_SELECT } from './emitConversationPreviewUpdate';
 import { loadHistoryFloorsForOrFail } from '../services/historyFloor';
-import { withoutExpiredShareLinks } from '../services/attachments/fileReaderAdmission';
+import { withoutDeadShareLinks } from '../services/attachments/fileReaderAdmission';
 import {
   LAST_REACTION_SELECT,
   resolveConversationLastReaction,
@@ -117,7 +117,7 @@ export async function emitConversationActivityUpdate(
     // `anonymousSession.shareLinkId` par `HISTORY_FLOOR_PARTICIPANT_SELECT`,
     // donc une révocation en attente se compare ici à une date LUE et non à
     // l'aveu qu'on ne l'a pas lue.
-    const admitted = await withoutExpiredShareLinks(prisma, participants, new Date());
+    const admitted = await withoutDeadShareLinks(prisma, participants, new Date());
     if (admitted.length === 0) return;
 
     const { floors, unreadable } = update.reaction

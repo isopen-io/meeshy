@@ -32,7 +32,7 @@ import {
 import { readerFileUrlSignerFromEnv, type ReaderFileUrlSigner } from '../services/attachments/readerFileSignature';
 import {
   LINKED_READER_SELECT,
-  withoutExpiredShareLinks,
+  withoutDeadShareLinks,
   type ShareLinkBoundParticipant,
 } from '../services/attachments/fileReaderAdmission';
 import { participantUserRoomTargets } from './emitToConversationParticipants';
@@ -229,7 +229,7 @@ export async function readerSignedTargets(
     'reader-signed-targets',
     input.cap,
   );
-  const admitted = await withoutExpiredShareLinks(prisma, scan.rows, input.now);
+  const admitted = await withoutDeadShareLinks(prisma, scan.rows, input.now);
   return {
     targets: participantUserRoomTargets(admitted).map(({ room, participant }) => ({
       room,

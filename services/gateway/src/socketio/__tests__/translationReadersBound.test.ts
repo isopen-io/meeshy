@@ -228,7 +228,7 @@ describe('#20050 — la loi du plancher borne ses lectures, et une troncature ne
 
   /**
    * Le `select` des ADMIS porte `shareLinkId` pour une seule raison :
-   * `withoutExpiredShareLinks` en a besoin. Le retirer ne fait rien compiler de
+   * `withoutDeadShareLinks` en a besoin. Le retirer ne fait rien compiler de
    * faux et ne change aucune clause — il rend `shareLinkId` indéfini pour tout
    * le monde, donc n'exclut plus AUCUN invité au lien échu.
    *

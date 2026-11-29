@@ -1,7 +1,7 @@
 /**
  * #20896 — UNE loi dit si un lien de partage ADMET ENCORE, et un lien meurt de
  * QUATRE façons. Deux lecteurs en dérivent (`guestAccessEnd` pour la garde
- * commune d'un invité, `withoutExpiredShareLinks` pour les audiences) : ce qui
+ * commune d'un invité, `withoutDeadShareLinks` pour les audiences) : ce qui
  * est gardé ici est la loi, et le fait que la dérivation ne la change pas.
  *
  * @jest-environment node

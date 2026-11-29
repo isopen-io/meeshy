@@ -5,7 +5,7 @@
  * Deux lecteurs du même fait vivaient côte à côte et ne lisaient pas les mêmes
  * colonnes :
  *
- * | la mort du lien | écrite par | `loadGuestShareLinkGate` | `withoutExpiredShareLinks` |
+ * | la mort du lien | écrite par | `loadGuestShareLinkGate` | `withoutDeadShareLinks` |
  * |---|---|---|---|
  * | `expiresAt` dépassé | l'hôte, à la fabrication | la voit | la voit |
  * | `isActive: false` (fermeture) | **huit sites au moins** — voir ci-dessous | la voit | **ADMET** |
@@ -35,7 +35,7 @@
  * d'une même règle, et la plus PERMISSIVE gouvernait la remise temps réel. La
  * règle vit donc ici, une fois, et les deux lecteurs en dérivent —
  * `guestAccessEnd` pour la garde commune d'un invité (REST, socket, minuteur),
- * `withoutExpiredShareLinks` pour les audiences de diffusion et la lecture des
+ * `withoutDeadShareLinks` pour les audiences de diffusion et la lecture des
  * fichiers.
  *
  * ─── Ce que cette loi ne décide PAS ──────────────────────────────────────────
