@@ -15,31 +15,42 @@ import { formerEmittersOf } from '../../../../services/battery/batteryAccess';
 import { liensStockesAuMoins } from '../../../../services/friendship';
 import { reconcileInactivityOfAccount, type InactivityRelayDeps } from '../../../../services/inactivityCheck/inactivityRelay';
 import { readInactivity, storeInactivity } from '../../../../services/inactivityCheck/inactivityStore';
-import { ADULT_BIRTH, messagingWorld, table, type CircleLink, type Row } from '../../../helpers/messaging-circle-world';
+import { ADULT_BIRTH, circleLink, messagingWorld, table, type CircleLink, type Row } from '../../../helpers/messaging-circle-world';
+import { relationStore } from '../../../helpers/user-relation-store';
 import { batteryCacheInMemory } from './batteryWorld';
 
 const PARTANT = '6600000000000000000000b2';
 const ANCIEN = '6600000000000000000000b1';
 const AMI = '6600000000000000000000b3';
+const ASYMETRIQUE = '6600000000000000000000b4';
+const DERNIER_ID = `ff${'0'.repeat(22)}`;
 const T0 = Date.parse('2026-11-29T11:00:00.000Z');
 
 const proche = (i: number): string => `77${i.toString(16).padStart(22, '0')}`;
 
-/** `ANCIEN` est le premier lien rangé, donc le plus ancien (`updatedAt` croît avec le rang) : la fenêtre d'avant le perdait. */
+/**
+ * `ANCIEN` est le lien le plus ANCIEN (`updatedAt` croît avec le rang) — la fenêtre d'avant le perdait — et il porte le
+ * PLUS GRAND identifiant de ligne : il n'est lu qu'à la dernière page. Les lignes sont rangées en base dans l'ordre
+ * INVERSE de leurs identifiants : une lecture sans tri, ou triée à l'envers, saute des pages.
+ */
 function monde(proches: number) {
   const links: CircleLink[] = [
     [ANCIEN, PARTANT, 'CLOSE'],
     ...Array.from({ length: proches }, (_, i): CircleLink => [proche(i), PARTANT, i % 2 === 0 ? 'CLOSE' : 'BLOOD']),
     [AMI, PARTANT, 'FRIEND'],
   ];
+  const lignes = links.map(circleLink).map((row, i) => (i === 0 ? { ...row, id: DERNIER_ID } : row));
+  const asymetrique = { ...circleLink([ASYMETRIQUE, PARTANT, 'CLOSE'], links.length), grantedByLow: 'CLOSE', grantedByHigh: 'FRIEND' };
+  const relations = relationStore({ relations: [...lignes, asymetrique].reverse() });
   const users: Row[] = [
     { id: PARTANT, birthDate: ADULT_BIRTH, role: 'USER' },
     { id: ANCIEN, birthDate: ADULT_BIRTH, role: 'USER' },
     { id: AMI, birthDate: ADULT_BIRTH, role: 'USER' },
+    { id: ASYMETRIQUE, birthDate: ADULT_BIRTH, role: 'USER' },
     ...Array.from({ length: proches }, (_, i) => ({ id: proche(i), birthDate: ADULT_BIRTH, role: 'USER' })),
   ];
-  const world = messagingWorld({ links, users });
-  const prisma = { ...world.prisma, relationFeatureSetting: table([]) } as unknown as PrismaClient;
+  const world = messagingWorld({ users });
+  const prisma = { ...world.prisma, ...relations.prisma, relationFeatureSetting: table([]) } as unknown as PrismaClient;
   const emissions: { readonly room: string; readonly event: string }[] = [];
   const io = { to: (room: string) => ({ emit: (event: string) => emissions.push({ room, event }) }) };
   const cache = batteryCacheInMemory();
@@ -65,12 +76,13 @@ function monde(proches: number) {
 }
 
 describe('formerEmittersOf lit tous les liens Proche et Sang', () => {
-  it('rend chaque Proche et chaque Sang au-delà de 500, et aucun Ami', async () => {
+  it('rend chaque Proche et chaque Sang au-delà de 500, et aucun Ami — pas même un lien Proche d\'un seul côté', async () => {
     const m = monde(1_100);
     const ids = await formerEmittersOf(m.prisma as never, PARTANT);
     expect(ids).toHaveLength(1_101);
     expect(ids).toContain(ANCIEN);
     expect(ids).not.toContain(AMI);
+    expect(ids).not.toContain(ASYMETRIQUE);
     expect(ids).not.toContain(PARTANT);
   });
 
@@ -87,7 +99,7 @@ describe('formerEmittersOf lit tous les liens Proche et Sang', () => {
 });
 
 describe('au-delà de la borne, l\'émetteur le plus ancien est soldé', () => {
-  it('l\'alerte d\'inactivité du 601e Proche se retire chez le compte parti', async () => {
+  it('l\'alerte d\'inactivité du Proche le plus ancien, lu à la dernière page, se retire chez le compte parti', async () => {
     const m = monde(600);
     await storeInactivity(m.cache as never, ANCIEN, {
       delayHours: 12,

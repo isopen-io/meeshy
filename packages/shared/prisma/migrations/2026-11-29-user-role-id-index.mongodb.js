@@ -8,17 +8,19 @@
  * la page se fusionne (SORT_MERGE) sans tri en mémoire. Un index NON unique.
  *
  * Aucune donnée n'est lue ni modifiée, aucun index existant n'est touché. Un index se reconnaît à sa CLÉ : présent
- * sous un autre nom, il est laissé tel quel. Un index de même clé mais PARTIEL, ÉPARS ou à COLLATION propre ne sert
+ * sous un autre nom, il est laissé tel quel (un `prisma db push` ultérieur refuserait alors le nom `User_role_id_idx` :
+ * renommer à la main, ce dépôt ne pousse plus le schéma, #9035). Un index de même clé mais PARTIEL, ÉPARS ou à COLLATION propre ne sert
  * pas ces lectures : il est signalé (sortie 2), jamais remplacé — à arbitrer à la main. Idempotente.
  *
  * À JOUER SUR LE STAGING D'ABORD ; en production, avec le feu vert du porteur (#9223), sauvegarde vérifiée d'abord,
  * hors pic, après avoir relevé `db.User.estimatedDocumentCount()`. Retour arrière : `db.User.dropIndex('User_role_id_idx')`,
  * rien d'autre n'ayant été touché.
  *
- * Exécution (DRY_RUN=1 pour simuler), puis relecture et mesure :
- *   docker exec -i -e DRY_RUN=1 meeshy-database mongosh meeshy --quiet < 2026-11-29-user-role-id-index.mongodb.js
- *   docker exec -i meeshy-database mongosh meeshy --quiet < 2026-11-29-user-role-id-index.mongodb.js
- *   docker exec -i meeshy-database mongosh meeshy --quiet --eval '
+ * Exécution (DRY_RUN=1 pour simuler), puis relecture et mesure — sur le STAGING (`meeshy-database-staging`) ; en
+ * production, le même fichier contre `meeshy-database`, seulement après le feu vert du porteur :
+ *   docker exec -i -e DRY_RUN=1 meeshy-database-staging mongosh meeshy --quiet < 2026-11-29-user-role-id-index.mongodb.js
+ *   docker exec -i meeshy-database-staging mongosh meeshy --quiet < 2026-11-29-user-role-id-index.mongodb.js
+ *   docker exec -i meeshy-database-staging mongosh meeshy --quiet --eval '
  *     printjson(db.User.find({ role: { $in: ["ADMIN", "MODERATOR"] } }).sort({ _id: 1 }).limit(500).explain().queryPlanner.winningPlan)'
  *   (attendu : des IXSCAN sur User_role_id_idx, plus aucun COLLSCAN)
  */
