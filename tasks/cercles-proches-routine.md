@@ -2598,3 +2598,11 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   témoin, la migration nommait le conteneur de production. Suivi ouvert : #20973 (coût d'une sortie à milliers de
   liens : énumération partagée, registre lu avant le verrou, index de paire par `_id`).
 - Prochain lot : #20944, puis #20973.
+
+## 2026-11-29 — réveil de 13 h 13 UTC : PR #20974 (#20923) menée à la fusion
+
+- Reprise : PR #20974 ouverte au réveil précédent ; `ci.yml` 46257419362 vert sur 260b5c7ad. `dev` fd44f5b9f fusionnée
+  dans la branche (aucun fichier commun), gates rejoués sur l'arbre fusionné : batterie, relations, migrations :
+  63 suites, 504/504 ; les trois suites du lot : 29/29 ; `tsc` passerelle 0. Puis fusion dans `dev`, #20923 fermée.
+- La migration `2026-11-29-user-role-id-index.mongodb.js` n'est jouée ni en staging ni en production par ce lot.
+- Prochain lot : #20944, puis #20973.
