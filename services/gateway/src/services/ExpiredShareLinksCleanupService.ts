@@ -6,7 +6,12 @@ import type { DepartedMemberEphemeralState } from '../socketio/endConversationMe
 import { guardedInterval } from '../utils/guarded-timer';
 import { closeLinksOfOrphanedSalons } from './conversations/orphanedSalonLinks';
 import type { SalonExitDeps } from './conversations/communitySalonExit';
-import { reconcilePrivateCommunitySalons, SALON_RECONCILIATION_COMMUNITIES } from './conversations/communitySalonReconciliation';
+import {
+  reconcilePrivateCommunitySalons,
+  salonReconciliationModeOf,
+  SALON_RECONCILIATION_COMMUNITIES,
+  type SalonReconciliationMode,
+} from './conversations/communitySalonReconciliation';
 
 const log = enhancedLogger.child({ module: 'ExpiredShareLinksCleanupService' });
 
@@ -124,6 +129,11 @@ export interface ExpiredShareLinksCleanupOptions {
    * sockets ne sont pas retirées des rooms.
    */
   resolveSalonExitHandler?: () => SalonExitDeps['socketIOHandler'];
+  /**
+   * #16711 — `count` par défaut : la passe mesure sans écrire. `apply` (feu
+   * vert du porteur, `COMMUNITY_SALON_RECONCILIATION=apply`) ferme les lignes.
+   */
+  salonReconciliationMode?: SalonReconciliationMode;
 }
 
 export const EXPIRED_SHARE_LINKS_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -139,6 +149,7 @@ export class ExpiredShareLinksCleanupService {
   private readonly resolveIO: () => GuestSocketRegistry | null | undefined;
   private readonly resolveManager: () => DepartedMemberEphemeralState | null | undefined;
   private readonly resolveSalonExitHandler: () => SalonExitDeps['socketIOHandler'];
+  private readonly salonReconciliationMode: SalonReconciliationMode;
 
   constructor(
     private prisma: PrismaClient,
@@ -149,6 +160,8 @@ export class ExpiredShareLinksCleanupService {
     this.resolveIO = options.resolveIO ?? (() => null);
     this.resolveManager = options.resolveManager ?? (() => null);
     this.resolveSalonExitHandler = options.resolveSalonExitHandler ?? (() => null);
+    this.salonReconciliationMode = options.salonReconciliationMode
+      ?? salonReconciliationModeOf(process.env.COMMUNITY_SALON_RECONCILIATION);
   }
 
   start(intervalMs: number = EXPIRED_SHARE_LINKS_SWEEP_INTERVAL_MS): void {
@@ -193,15 +206,19 @@ export class ExpiredShareLinksCleanupService {
 
   /**
    * #16711 — les sorties de salon PERDUES d'anciens membres de communautés
-   * privées, rattrapées par fournées tournantes de communautés. Une panne
-   * laisse le curseur où il était : la passe suivante reprend la même fournée.
+   * privées, mesurées (`count`) ou rattrapées (`apply`) par fournées tournantes
+   * de communautés. Une panne laisse le curseur où il était : la passe
+   * suivante reprend la même fournée.
    */
   private async reconcileCommunitySalons(): Promise<void> {
     try {
       const pass = await reconcilePrivateCommunitySalons(
         { prisma: this.prisma, socketIOHandler: this.resolveSalonExitHandler() },
-        { after: this.salonReconciliationCursor, take: SALON_RECONCILIATION_COMMUNITIES, now: this.now() },
+        { after: this.salonReconciliationCursor, take: SALON_RECONCILIATION_COMMUNITIES, now: this.now(), mode: this.salonReconciliationMode },
       );
+      if (pass.lingering > 0) {
+        log.info('community salon reconciliation pass', { mode: this.salonReconciliationMode, lingering: pass.lingering, after: this.salonReconciliationCursor });
+      }
       this.salonReconciliationCursor = pass.next;
     } catch (err) {
       log.warn('community salon reconciliation failed', { err });

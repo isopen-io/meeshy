@@ -30,6 +30,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 import {
   reconcileCommunitySalons,
   reconcilePrivateCommunitySalons,
+  salonReconciliationModeOf,
   SALON_RECONCILIATION_PAGE,
 } from '../../../../services/conversations/communitySalonReconciliation';
 
@@ -45,7 +46,7 @@ type Communaute = { readonly id: string; readonly createdBy: string; readonly is
 
 const hexId = (n: number) => n.toString(16).padStart(24, '0');
 
-function monde(spec: { communautes: readonly Communaute[]; membres: readonly Membre[]; panne?: boolean }) {
+function monde(spec: { communautes: readonly Communaute[]; membres: readonly Membre[]; panne?: boolean; occupants?: number }) {
   const communityFindFirst = jest.fn(async ({ where }: any) => spec.communautes.find((c) => c.id === where.id) ?? null);
   const communityFindMany = jest.fn(async ({ where, take }: any) => spec.communautes
     .filter((c) => (where.isPrivate === true ? c.isPrivate : true))
@@ -63,11 +64,15 @@ function monde(spec: { communautes: readonly Communaute[]; membres: readonly Mem
       .slice(0, take ?? Infinity)
       .map((m) => ({ id: m.id, userId: m.userId }));
   });
+  const conversationFindMany = jest.fn(async () => [{ id: 'salon-1' }]);
+  const participantCount = jest.fn(async (_args: unknown) => spec.occupants ?? 0);
   const prisma = {
     community: { findFirst: communityFindFirst, findMany: communityFindMany },
     communityMember: { findMany: memberFindMany },
+    conversation: { findMany: conversationFindMany },
+    participant: { count: participantCount },
   };
-  return { deps: { prisma: prisma as never, socketIOHandler: null }, communityFindFirst, communityFindMany, memberFindMany };
+  return { deps: { prisma: prisma as never, socketIOHandler: null }, communityFindFirst, communityFindMany, memberFindMany, participantCount };
 }
 
 const prive: Communaute = { id: COMMUNITY, createdBy: CREATOR, isPrivate: true };
@@ -84,16 +89,46 @@ describe('reconcileCommunitySalons — #16711', () => {
   it('rejoue la sortie de l’ANCIEN membre d’une communauté privée', async () => {
     const { deps } = monde({ communautes: [prive], membres: [membre(1, DEPARTED, false), membre(2, MEMBER, true)] });
 
-    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW });
+    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'apply' });
 
     expect(exitCommunitySalonsOf).toHaveBeenCalledTimes(1);
-    expect(exitCommunitySalonsOf.mock.calls[0][1]).toEqual({ communityId: COMMUNITY, userIds: [DEPARTED], now: NOW });
+    expect(exitCommunitySalonsOf.mock.calls[0][1]).toEqual(expect.objectContaining({ communityId: COMMUNITY, userIds: [DEPARTED], now: NOW }));
+  });
+
+  it('relit l’appartenance au moment de fermer : un ancien membre que l’on vient de réinviter ne sort pas', async () => {
+    const membres: Membre[] = [membre(1, DEPARTED, false)];
+    const { deps } = monde({ communautes: [prive], membres });
+
+    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'apply' });
+    const stillDeparting = (exitCommunitySalonsOf.mock.calls[0][1] as { stillDeparting: (ids: readonly string[]) => Promise<ReadonlySet<string>> }).stillDeparting;
+    membres.push(membre(2, DEPARTED, true));
+
+    expect([...await stillDeparting([DEPARTED, CREATOR])]).toEqual([]);
+    membres.pop();
+    expect([...await stillDeparting([DEPARTED, CREATOR])]).toEqual([DEPARTED]);
+  });
+
+  it('en mode count (défaut), mesure les occupants sans rien fermer', async () => {
+    const { deps, participantCount } = monde({ communautes: [prive], membres: [membre(1, DEPARTED, false)], occupants: 3 });
+
+    const result = await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'count' });
+
+    expect(result.lingering).toBe(3);
+    expect(exitCommunitySalonsOf).not.toHaveBeenCalled();
+    expect(participantCount).toHaveBeenCalledWith({ where: { userId: { in: [DEPARTED] }, isActive: true, conversationId: { in: ['salon-1'] } } });
+  });
+
+  it('seul « apply » écrit : toute autre valeur de l’environnement mesure', () => {
+    expect(salonReconciliationModeOf('apply')).toBe('apply');
+    expect(salonReconciliationModeOf(undefined)).toBe('count');
+    expect(salonReconciliationModeOf('APPLY')).toBe('count');
+    expect(salonReconciliationModeOf('on')).toBe('count');
   });
 
   it('une paire en double dont une ligne est ACTIVE reste membre : la ligne active fait foi', async () => {
     const { deps } = monde({ communautes: [prive], membres: [membre(1, MEMBER, false), membre(2, MEMBER, true)] });
 
-    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW });
+    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'apply' });
 
     expect(exitCommunitySalonsOf).not.toHaveBeenCalled();
   });
@@ -101,7 +136,7 @@ describe('reconcileCommunitySalons — #16711', () => {
   it('le créateur de la communauté ne sort jamais, même sans ligne active', async () => {
     const { deps } = monde({ communautes: [prive], membres: [membre(1, CREATOR, false), membre(2, DEPARTED, false)] });
 
-    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW });
+    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'apply' });
 
     expect(sortisDuDernierAppel()).toEqual([DEPARTED]);
   });
@@ -109,7 +144,7 @@ describe('reconcileCommunitySalons — #16711', () => {
   it('une communauté publique vivante laisse ses salons ouverts : rien ne se relit', async () => {
     const { deps, memberFindMany } = monde({ communautes: [{ ...prive, isPrivate: false }], membres: [membre(1, DEPARTED, false)] });
 
-    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW });
+    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'apply' });
 
     expect(memberFindMany).not.toHaveBeenCalled();
     expect(exitCommunitySalonsOf).not.toHaveBeenCalled();
@@ -118,7 +153,7 @@ describe('reconcileCommunitySalons — #16711', () => {
   it('une communauté publique DÉSACTIVÉE n’est pas rattrapée (la désactivation décide seule, #16739)', async () => {
     const { deps } = monde({ communautes: [{ ...prive, isPrivate: false, isActive: false }], membres: [membre(1, DEPARTED, false)] });
 
-    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW });
+    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'apply' });
 
     expect(exitCommunitySalonsOf).not.toHaveBeenCalled();
   });
@@ -126,7 +161,7 @@ describe('reconcileCommunitySalons — #16711', () => {
   it('une communauté privée DÉSACTIVÉE reste gardée : ses anciens membres sortent', async () => {
     const { deps } = monde({ communautes: [{ ...prive, isActive: false }], membres: [membre(1, DEPARTED, false)] });
 
-    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW });
+    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'apply' });
 
     expect(sortisDuDernierAppel()).toEqual([DEPARTED]);
   });
@@ -134,7 +169,7 @@ describe('reconcileCommunitySalons — #16711', () => {
   it('sans ancien membre, aucune sortie n’est demandée', async () => {
     const { deps } = monde({ communautes: [prive], membres: [membre(1, MEMBER, true)] });
 
-    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW });
+    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'apply' });
 
     expect(exitCommunitySalonsOf).not.toHaveBeenCalled();
   });
@@ -144,7 +179,7 @@ describe('reconcileCommunitySalons — #16711', () => {
     const membres = Array.from({ length: total }, (_, i) => membre(i + 1, hexId(10_000 + i), false));
     const { deps, memberFindMany } = monde({ communautes: [prive], membres });
 
-    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW });
+    await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'apply' });
 
     expect(sortisDuDernierAppel()).toHaveLength(total);
     const pages = memberFindMany.mock.calls.filter(([args]: any) => args.where.isActive === false);
@@ -155,7 +190,7 @@ describe('reconcileCommunitySalons — #16711', () => {
   it('une panne de lecture ne rejette pas : le prochain passage rattrapera', async () => {
     const { deps } = monde({ communautes: [prive], membres: [membre(1, DEPARTED, false)], panne: true });
 
-    await expect(reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW })).resolves.toBeDefined();
+    await expect(reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'apply' })).resolves.toBeDefined();
     expect(exitCommunitySalonsOf).not.toHaveBeenCalled();
   });
 });
@@ -171,25 +206,25 @@ describe('reconcilePrivateCommunitySalons — le balayage tournant, #16711', () 
       membres: [membre(1, DEPARTED, false), membre(2, MEMBER, false, OTHER_COMMUNITY)],
     });
 
-    const first = await reconcilePrivateCommunitySalons(deps, { after: null, take: 1, now: NOW });
+    const first = await reconcilePrivateCommunitySalons(deps, { after: null, take: 1, now: NOW, mode: 'apply' });
 
     expect(communityFindMany.mock.calls[0][0]).toMatchObject({ where: { isPrivate: true } });
     expect(first.next).toBe(COMMUNITY);
     expect(sortisDuDernierAppel()).toEqual([DEPARTED]);
 
-    const second = await reconcilePrivateCommunitySalons(deps, { after: first.next, take: 1, now: NOW });
+    const second = await reconcilePrivateCommunitySalons(deps, { after: first.next, take: 1, now: NOW, mode: 'apply' });
 
     expect(second.next).toBe(OTHER_COMMUNITY);
     expect(sortisDuDernierAppel()).toEqual([MEMBER]);
 
-    const third = await reconcilePrivateCommunitySalons(deps, { after: second.next, take: 1, now: NOW });
+    const third = await reconcilePrivateCommunitySalons(deps, { after: second.next, take: 1, now: NOW, mode: 'apply' });
     expect(third.next).toBeNull();
   });
 
   it('une page incomplète remet le curseur au début', async () => {
     const { deps } = monde({ communautes: [prive], membres: [] });
 
-    const pass = await reconcilePrivateCommunitySalons(deps, { after: null, take: 10, now: NOW });
+    const pass = await reconcilePrivateCommunitySalons(deps, { after: null, take: 10, now: NOW, mode: 'apply' });
 
     expect(pass.next).toBeNull();
   });
@@ -202,7 +237,7 @@ describe('reconcilePrivateCommunitySalons — le balayage tournant, #16711', () 
     }));
     const { deps } = monde({ communautes: [prive], membres: [membre(1, DEPARTED, false)] });
 
-    await reconcilePrivateCommunitySalons(deps, { after: null, take: 10, now: NOW });
+    await reconcilePrivateCommunitySalons(deps, { after: null, take: 10, now: NOW, mode: 'apply' });
 
     expect(announced).toBe(true);
   });

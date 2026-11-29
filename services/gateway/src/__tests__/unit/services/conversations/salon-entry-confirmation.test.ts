@@ -36,11 +36,11 @@ const community: SalonCommunity = { communityId: COMMUNITY, createdBy: CREATOR, 
 const nothingToWrite: CommunityAdmission = { kind: 'admitted', reactivations: [], creations: [] };
 
 function prismaWith(options: { activeMember: boolean; readFails?: boolean; withdrawFails?: boolean }) {
-  const findFirst = jest.fn(async () => {
+  const findFirst = jest.fn(async (_args: unknown) => {
     if (options.readFails) throw new Error('mongo down');
     return options.activeMember ? { id: 'm1' } : null;
   });
-  const updateMany = jest.fn(async () => {
+  const updateMany = jest.fn(async (_args: unknown) => {
     if (options.withdrawFails) throw new Error('mongo down');
     return { count: 1 };
   });
