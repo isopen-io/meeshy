@@ -14,16 +14,24 @@
  *    `restore-for-me` avant #10436 — voir `PARTICIPATION_VIVANTE`), et la
  *    colonne est ABSENTE du document de tout participant jamais banni
  *    (`utils/prisma-unset.ts`) ;
- *  - **entré par un lien non échu** : la porte de lecture du fil
- *    (`services/shareLinkReadGate.ts`) — seule la date ferme, un lien
- *    introuvable ne ferme rien ; une lecture de liens qui échoue ferme tous les
- *    invités dont un lien décidait.
+ *  - **entré par un lien qui ADMET ENCORE** : la loi partagée
+ *    `shareLinkStillAdmits` (`services/shareLinkReadGate.ts`), qui juge les
+ *    QUATRE morts d'un lien — échéance, fermeture (`isActive: false`),
+ *    suppression de la ligne, et révocation DIFFÉRÉE. Jusqu'à #20906, cette
+ *    porte ne lisait que la DATE : un lien fermé par un admin ou supprimé
+ *    répondait « admis », et ses invités téléchargeaient les octets. Une
+ *    lecture de liens qui échoue ferme tous les invités dont un lien décidait.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 import { logger } from '../../utils/logger';
-import { shareLinkHasExpired } from '../shareLinkReadGate';
+import {
+  guestShareLinkId,
+  SHARE_LINK_ADMISSION_SELECT,
+  shareLinkStillAdmits,
+  type GuestShareLinkRow,
+} from '../shareLinkReadGate';
 
 /**
  * L'admission d'un lecteur de fichier EST l'appartenance vivante — et c'est
@@ -60,24 +68,52 @@ import { shareLinkHasExpired } from '../shareLinkReadGate';
  */
 export const ADMITTED_FILE_READER_WHERE = PARTICIPATION_VIVANTE;
 
-export async function withoutExpiredShareLinks<T extends { readonly shareLinkId?: string | null }>(
+/**
+ * Ce que cette porte lit d'un lecteur : son lien d'entrée (colonne OU session)
+ * et sa date d'arrivée — `joinedAt` ne décide que sous une révocation en
+ * attente, et il y est fail-closed (#20906).
+ */
+export type LinkedReaderRow = GuestShareLinkRow & { readonly joinedAt?: Date | null };
+
+export async function withoutClosedShareLinks<T extends LinkedReaderRow>(
   prisma: Pick<PrismaClient, 'conversationShareLink'>,
   participants: readonly T[],
   now: Date,
 ): Promise<readonly T[]> {
-  const linkIds = [...new Set(participants.flatMap((p) => (p.shareLinkId ? [p.shareLinkId] : [])))];
+  // `guestShareLinkId` et non `p.shareLinkId` : un invité peut ne porter son
+  // lien que sur sa SESSION, et c'est le repli que les deux autres lecteurs du
+  // dépôt consultent déjà (`guestShareLinkId`, `shareLinkGuestsOf`). Cette
+  // porte ne lisait que la colonne du participant, si bien qu'une ligne qui ne
+  // portait que le second était « sans lien », donc admise.
+  const linkOf = (p: T): string | null => guestShareLinkId(p);
+  const linkIds = [...new Set(participants.flatMap((p) => { const id = linkOf(p); return id ? [id] : []; }))];
   if (linkIds.length === 0) return participants;
   try {
     const links = await prisma.conversationShareLink.findMany({
       where: { id: { in: linkIds } },
-      select: { id: true, expiresAt: true },
+      select: SHARE_LINK_ADMISSION_SELECT,
     });
-    const expired = new Set(links.filter((link) => shareLinkHasExpired(link, now)).map((link) => link.id));
-    return participants.filter((p) => !p.shareLinkId || !expired.has(p.shareLinkId));
+    const byId = new Map(links.map((link) => [link.id, link]));
+    return participants.filter((p) => {
+      const id = linkOf(p);
+      if (!id) return true;
+      const link = byId.get(id);
+      // Un lien dont la LIGNE n'est pas revenue est SUPPRIMÉ : `missing` le dit
+      // à la loi, qui refuse. L'ancienne rédaction le tenait pour admis — une
+      // ligne absente n'étant pas « échue », elle n'entrait dans aucun ensemble.
+      return shareLinkStillAdmits(link ?? { missing: true }, p.joinedAt ?? null, now);
+    });
   } catch (error) {
     logger.warn('[file-reader-admission] share link lookup failed — every link guest is closed', {
       error: error instanceof Error ? error.message : String(error),
     });
-    return participants.filter((p) => !p.shareLinkId);
+    return participants.filter((p) => !linkOf(p));
   }
 }
+
+/**
+ * @deprecated Le nom disait l'ÉCHÉANCE quand la loi juge les QUATRE morts d'un
+ * lien (#20906). Conservé le temps qu'aucun appelant ne le nomme plus ; il
+ * délègue, il ne juge pas.
+ */
+export const withoutExpiredShareLinks = withoutClosedShareLinks;

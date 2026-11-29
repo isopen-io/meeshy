@@ -50,9 +50,18 @@ type QueueCall = {
  * faire tomber celle de l'AUDIENCE — sans quoi le témoin passerait par la
  * branche `'unknown'` de `messageReadership` et n'attesterait pas ce qu'il dit
  * (le piège que `planReadFailure.test.ts` documente sur son dernier témoin). */
+/**
+ * **La quatrième colonne est arrivée au lot #20906** : la loi des liens juge la
+ * révocation différée, qui a besoin de `joinedAt`. Un discriminant par égalité
+ * EXACTE du `select` est donc le plus fragile des trois formes rencontrées dans
+ * ce dépôt — router, filtrer, et apparier exactement — parce qu'il casse sur
+ * une colonne AJOUTÉE autant que retirée. Et il casse dans le sens laxiste : la
+ * lecture du plan ne tombait plus, donc le témoin n'exerçait plus sa panne et
+ * l'enfilage avait lieu.
+ */
 const isPlanTargetsQuery = (select: Record<string, unknown> | undefined): boolean =>
   select !== undefined &&
-  Object.keys(select).sort().join(',') === 'id,shareLinkId,userId';
+  Object.keys(select).sort().join(',') === 'id,joinedAt,shareLinkId,userId';
 
 function setup(options: { readonly planReadThrows?: boolean } = {}) {
   const target = (room: string) => ({ emit: () => undefined, except: () => target(room) });

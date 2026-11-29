@@ -43,6 +43,95 @@ export function shareLinkHasExpired(link: ShareLinkExpiry, now: Date = new Date(
  * les épinglés et le fil de réponses refusent avec les mêmes mots et le même
  * code machine (`SHARE_LINK_EXPIRED`), que les clients branchent.
  */
+/**
+ * #10492 (R4) — la marque d'une révocation différée est datée par l'instance
+ * qui FERME le lien, `Participant.joinedAt` par celle qui ADMET l'invité
+ * (`@default(now())` : l'horloge du moteur Prisma, donc de la passerelle,
+ * jamais celle de la base — dater la seule marque par la base ne mettrait pas
+ * les deux dates sur la même horloge). Deux passerelles dont les horloges
+ * dérivent peuvent donc donner à un invité entré AVANT la fermeture une date
+ * d'entrée postérieure à la marque.
+ *
+ * La marge tient pour « entré avant » tout invité daté jusqu'à dix secondes
+ * après la marque : elle couvre une dérive de dix secondes entre instances.
+ * Son prix est fail-closed : un invité entré dans les dix secondes qui suivent
+ * la fermeture d'un lien ROUVERT aussitôt est retiré avec les autres, et
+ * rentre par le lien. Un lien resté fermé ne dépend pas d'elle
+ * (`linkIsActive`).
+ */
+export const GUEST_ADMISSION_CLOCK_MARGIN_MS = 10_000;
+
+/** Le dernier instant d'entrée qu'une révocation en attente depuis `pendingAt` retire. */
+export function pendingRevocationAdmissionCutoff(pendingAt: Date): Date {
+  return new Date(new Date(pendingAt).getTime() + GUEST_ADMISSION_CLOCK_MARGIN_MS);
+}
+
+/**
+ * CE QU'IL FAUT SAVOIR D'UN LIEN pour dire s'il admet encore — les QUATRE
+ * faits, pas le seul premier (#20906).
+ *
+ * Le dépôt lisait ce fait à DEUX endroits, et un seul lisait les quatre :
+ * `loadGuestShareLinkGate` les projette tous (et `guestAccessEnd` les juge),
+ * pendant que `withoutExpiredShareLinks` — la porte des FICHIERS et des
+ * audiences — ne lisait que l'échéance. Un lien FERMÉ par un admin, SUPPRIMÉ,
+ * ou en révocation DIFFÉRÉE y répondait donc « admis », et ses invités
+ * téléchargeaient les fichiers de la conversation.
+ */
+export type ShareLinkAdmissionFacts = {
+  readonly expiresAt?: Date | string | null;
+  readonly guestRevocationPendingAt?: Date | string | null;
+  readonly isActive?: boolean | null;
+  /** `true` quand la LIGNE du lien n'existe plus. Absent/`false` : trouvée. */
+  readonly missing?: boolean;
+};
+
+/** La projection que `shareLinkStillAdmits` exige — à copier, jamais à retaper. */
+export const SHARE_LINK_ADMISSION_SELECT = {
+  id: true,
+  expiresAt: true,
+  guestRevocationPendingAt: true,
+  isActive: true,
+} as const;
+
+/**
+ * **CE LIEN ADMET-IL ENCORE l'invité entré à `joinedAt` ?** — la loi des quatre
+ * morts d'un lien, déclarée UNE fois (#20906).
+ *
+ * Elle ne regarde que le LIEN : la participation (active, jamais bannie) est la
+ * question de `PARTICIPATION_VIVANTE`, que les appelants posent déjà dans leur
+ * `where`. `guestAccessEnd` compose les deux pour les sessions, et distingue en
+ * plus `'link-expired'` de `'revoked'` parce que ses deux refus n'ont pas le
+ * même code machine.
+ *
+ * `joinedAt` ne décide QUE sous une révocation en attente, et il y est
+ * fail-closed : une date d'entrée inconnue vaut « entré avant la fermeture ».
+ * Un appelant qui ne le projette pas est donc sûr au cas nominal (aucune
+ * révocation en attente) et strict dans la fenêtre d'une fermeture — jamais
+ * laxiste.
+ */
+export function shareLinkStillAdmits(
+  link: ShareLinkAdmissionFacts,
+  joinedAt: Date | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  if (shareLinkHasExpired(link, now)) return false;
+  if (link.isActive === false || link.missing === true) return false;
+  return !admittedBeforePendingRevocation(joinedAt, link.guestRevocationPendingAt);
+}
+
+/**
+ * Une date d'entrée inconnue sous une marque posée vaut « entré avant », et
+ * une date dans la marge d'horloge aussi : fail-closed.
+ */
+function admittedBeforePendingRevocation(
+  joinedAt: Date | null | undefined,
+  pendingAt: Date | string | null | undefined,
+): boolean {
+  if (!pendingAt) return false;
+  if (!joinedAt) return true;
+  return new Date(joinedAt).getTime() <= pendingRevocationAdmissionCutoff(new Date(pendingAt)).getTime();
+}
+
 export const SHARE_LINK_EXPIRED_CODE = 'SHARE_LINK_EXPIRED';
 
 export function refuseExpiredShareLink(reply: FastifyReply): void {

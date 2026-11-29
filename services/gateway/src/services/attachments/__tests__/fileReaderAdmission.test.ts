@@ -34,7 +34,19 @@ describe('withoutExpiredShareLinks', () => {
     expect(prisma.conversationShareLink.findMany).not.toHaveBeenCalled();
   });
 
-  it('écarte un invité dont le lien est échu, garde celui dont le lien vit ou a disparu', async () => {
+  /**
+   * **Ce témoin GELAIT un défaut, et son titre le disait** : « garde celui dont
+   * le lien a DISPARU ». Une ligne de lien supprimée n'était dans aucun
+   * ensemble d'« échus », donc elle admettait — alors que toute suppression de
+   * lien RÉVOQUE ses invités (#10492), et que la loi des sessions le dit depuis
+   * toujours (`guestAccessEnd`, `linkMissing`). #20906 fait lire à cette porte
+   * les QUATRE morts d'un lien ; la ligne disparue en est une.
+   *
+   * Un titre de témoin qui énumère ce qu'il GARDE est une affirmation comme une
+   * autre : celle-ci était fausse, et elle a tenu parce qu'elle décrivait
+   * fidèlement le code.
+   */
+  it('écarte un invité dont le lien est échu OU disparu, garde celui dont le lien vit', async () => {
     const prisma = linkPrisma([
       { id: 'l-old', expiresAt: new Date(NOW.getTime() - 1) },
       { id: 'l-live', expiresAt: new Date(NOW.getTime() + 60_000) },
@@ -49,7 +61,7 @@ describe('withoutExpiredShareLinks', () => {
       ],
       NOW,
     );
-    expect(kept.map((p) => p.id)).toEqual(['p-live', 'p-gone', 'p-member']);
+    expect(kept.map((p) => p.id)).toEqual(['p-live', 'p-member']);
   });
 
   it('ferme tous les invités par lien quand la lecture des liens échoue', async () => {

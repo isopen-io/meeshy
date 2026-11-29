@@ -182,7 +182,7 @@ export async function translationReaders(
         scanLiveParticipants<ReaderRow & { readonly shareLinkId?: string | null }>(
           prisma,
           conversationId,
-          { id: true, userId: true, shareLinkId: true },
+          { id: true, userId: true, shareLinkId: true, joinedAt: true },
           scanOptions,
         ),
       'translation-readers-admitted',

@@ -280,7 +280,7 @@ export async function loadLiveAudience(
  * sous un discriminant qui ne les visait pas — un cliquet qui se met à mesurer
  * autre chose sans rougir.
  */
-const ADMITTED_TARGET_SELECT = { id: true, userId: true, shareLinkId: true } as const;
+const ADMITTED_TARGET_SELECT = { id: true, userId: true, shareLinkId: true, joinedAt: true } as const;
 
 type AdmittedRoomTarget = ParticipantRoomTarget & { readonly shareLinkId?: string | null };
 

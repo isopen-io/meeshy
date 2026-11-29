@@ -174,7 +174,7 @@ export async function readerSignedTargets(
   if (!carriesReaderBoundAttachment(input) && !quoteCarriesReaderBoundAttachment(input)) return null;
   const rows = await prisma.participant.findMany({
     where: { conversationId: input.conversationId, ...ADMITTED_FILE_READER_WHERE },
-    select: { id: true, userId: true, shareLinkId: true },
+    select: { id: true, userId: true, shareLinkId: true, joinedAt: true },
   });
   const admitted = await withoutExpiredShareLinks(prisma, rows, input.now);
   return participantUserRoomTargets(admitted).map(({ room, participant }) => ({
