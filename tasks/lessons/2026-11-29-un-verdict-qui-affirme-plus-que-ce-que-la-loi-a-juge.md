@@ -1,8 +1,8 @@
-# Un verdict dont le NOM affirme plus que ce que la loi a jugé
+## Un verdict dont le NOM affirme plus que ce que la loi a jugé (#20897)
 
 **2026-11-29 · #20897 · passerelle**
 
-## La forme
+### La forme
 
 `translationReaders` rend `{ kind: 'room' }` dès que personne n'est sous
 plancher d'historique. Le nom se lit **« toute la room peut lire »** ; la loi
@@ -13,7 +13,7 @@ Quatre canaux de contenu consommaient ce verdict par `blockedReaderKeys`, qui
 rend l'ensemble VIDE sur `'room'`. Un lecteur dont le lien était ÉCHU recevait
 donc le texte d'un message que `GET …/messages` lui refuse par cette exacte loi.
 
-## Pourquoi ça ne pouvait pas rougir
+### Pourquoi ça ne pouvait pas rougir
 
 Un témoin portait :
 
@@ -29,7 +29,7 @@ un NOM qui figeait une étroitesse) **portée un cran plus haut**. Là c'était 
 nom de fonction ; ici un nom de VERDICT, qui est pire : un verdict voyage, et
 chacun de ses consommateurs le relit comme une conclusion générale.
 
-## La question à poser
+### La question à poser
 
 Devant un verdict à plusieurs états, ne pas demander « que vaut-il ? » mais
 **« qu'est-ce que la loi a effectivement JUGÉ pour rendre cet état ? »** — et,
@@ -44,7 +44,7 @@ la même famille que « un témoin de RANG s'écrit sur un rang AUTRE que le
 premier » (leçon 261) : au rang 1 comme sur la branche riche, la règle juste et
 la règle fausse rendent le même verdict.
 
-## Le remède, quand descendre la loi coûte trop cher
+### Le remède, quand descendre la loi coûte trop cher
 
 Fermer le défaut DANS la loi est le correctif de site unique, et il est parfois
 trop cher (ici : un balayage de participants à chaque remise de traduction, sur

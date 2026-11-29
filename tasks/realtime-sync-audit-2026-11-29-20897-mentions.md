@@ -391,3 +391,38 @@ Neuf affirmations du lot tenues, dont les trois qui portaient le plus de risque 
 la reçoit, jamais par la cryptographie. **Aucun verdict de cet audit ne remplace
 une revue cryptographique tierce**, qui reste requise avant que Meeshy soit
 présentée comme une messagerie chiffrée.
+
+---
+
+# Post-scriptum — la CI a rougi sur un gate que mes patterns de test ne touchaient pas
+
+Le premier job de la CI — **la voie de parité**, celui qu'on regarde en
+premier — est tombé sur `journal-one-file-per-entry-guard` : les deux fichiers de
+leçon de ce lot commençaient par un titre `# `, là où le cliquet exige `## ` en
+PREMIÈRE ligne et **exactement un** titre de ce niveau par fichier (#7711).
+
+Rien à voir avec le code du lot. Mais la cause de ne pas l'avoir vu est une
+méthode, et elle vaut d'être écrite :
+
+> **J'ai lancé des patterns de répertoire (`src/socketio`,
+> `src/__tests__/unit/...`, `src/routes/conversations`) et non LA VOIE DE
+> PARITÉ.** Les gates de dépôt vivent à la RACINE de `src/__tests__/`, que
+> `src/__tests__/unit/...` ne contient pas. 2 173 suites vertes en local, et le
+> premier job de la CI rouge — sur un fichier Markdown.
+
+La commande existe, elle est dans le `CLAUDE.md`, et elle rend la liste exacte :
+
+```bash
+npx jest $(node scripts/ci/voie-parite.mjs --liste gateway | tr '|' ' ')
+```
+
+Rejouée après correction : **116 / 119**, les trois rouges étant la famille
+documentée des binaires absents (`UploadProcessor.heif-conversion`,
+`tus-handler-heif-conversion`, `ExifStrip.gain-map`) — précisément les trois que
+le `CLAUDE.md` nomme comme vivant dans cette voie, et que la CI installe.
+
+> **Un grand nombre de suites vertes n'est pas une PORTÉE.** « 2 173 suites »
+> rassure et ne dit pas lesquelles ; la voie de parité en compte 119 et c'est
+> elle qui décide du premier verdict. C'est la règle du dépôt sur les comptes —
+> « un compte est une AFFIRMATION, et sa PORTÉE en est une aussi » — appliquée à
+> ma propre preuve.

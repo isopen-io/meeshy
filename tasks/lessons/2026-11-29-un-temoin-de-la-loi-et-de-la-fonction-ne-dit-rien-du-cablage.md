@@ -1,8 +1,8 @@
-# Un témoin de la LOI et un témoin de la FONCTION ne disent rien du CÂBLAGE
+## Un témoin de la LOI et un témoin de la FONCTION ne disent rien du CÂBLAGE (#20897)
 
 **2026-11-29 · #20897 · passerelle · mesuré par l'audit adversarial du lot**
 
-## La mesure
+### La mesure
 
 Lot livré avec 20 témoins : 12 sur la LOI (`namedReadersWithheld`, les deux
 lois composées) et 8 sur la FONCTION (`emitMentionCreated`, qui consomme le
@@ -19,7 +19,7 @@ withheld: editReaders.kind === 'unknown'
 
 **368 suites, 5 035 témoins — tous verts.** Les 20 témoins du lot compris.
 
-## Pourquoi aucune des deux familles ne pouvait le voir
+### Pourquoi aucune des deux familles ne pouvait le voir
 
 Le défaut vit dans l'espace ENTRE la loi et la fonction — le site d'appel — et
 c'est l'espace exact où vivait le défaut d'origine. Les deux familles sont de
@@ -34,7 +34,7 @@ le verdict composé**.
 > rien du tout sur l'origine de la valeur. Dès qu'une garde est « appeler X et
 > passer son résultat à Y », le type est muet sur le seul point qui compte.
 
-## La forme générale, et c'est une récidive
+### La forme générale, et c'est une récidive
 
 C'est la leçon C3 de l'audit de #20906 — « les projections élargies n'avaient
 AUCUN témoin » — rejouée un lot plus tard sur le CÂBLAGE au lieu de la
@@ -50,7 +50,7 @@ rebranche UN site sur l'ancienne valeur, qu'est-ce qui rougit ? »** Si la
 réponse est « un témoin de la loi » ou « un témoin de l'unité qui consomme », la
 réponse est non.
 
-## Les deux gardes, et pourquoi il en faut deux
+### Les deux gardes, et pourquoi il en faut deux
 
 - **un cliquet de PROVENANCE** (balayage de source, inventaire VIDE) : il couvre
   tous les sites, présents et FUTURS — ce que des témoins de comportement ne
