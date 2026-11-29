@@ -919,6 +919,7 @@
     <string name="game_notebook_size">تشغل السيرة %1$s.</string>
     <string name="game_photo_a11y">صورة: %1$s</string>
     <string name="game_photo_alert_a11y">%1$s: %2$s. هل نخلّد هذه اللحظة مع مي وميو؟</string>
+    <string name="game_photo_alert_badge_a11y">لحظة جديدة للتخليد</string>
     <string name="game_photo_alert_never">عدم الاقتراح مجددًا</string>
     <string name="game_photo_alert_open">عرض</string>
     <string name="game_photo_alert_resume">تستأنف سجلّك عند %1$s: هل نخلّدها؟</string>
