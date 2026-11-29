@@ -1,5 +1,6 @@
 import type { ConversationActiveCall, ConversationLastReaction } from '@meeshy/shared/types/conversation-preview';
 import { LAST_REACTION_SELECT, resolveConversationLastReaction, type LastReactionRow } from './last-reaction';
+import { maskVerdictOf, scanReaderMasking } from '../../../services/personalMessageMasking';
 import { LIVE_CALL_PARTICIPATION } from '../../../services/calls/liveCallParticipations';
 
 /**
@@ -65,6 +66,11 @@ export interface ListActivityReader {
   readonly viewerLanguages: readonly string[];
   /** Plancher d'historique PAR conversation (arrivée tardive, historique effacé). */
   readonly historyFloorFor: (conversationId: string) => Date | null;
+  /**
+   * #20986 — le compte du lecteur, pour la sonde de masquage personnel.
+   * `null` pour un invité de lien : il n'a aucune ligne dans ces tables.
+   */
+  readonly userId: string | null;
 }
 
 export interface ListActivity {
@@ -75,6 +81,8 @@ export interface ListActivity {
 export interface ListActivityPrisma {
   readonly reaction: { findMany(args: unknown): Promise<unknown[]> };
   readonly callSession: { findMany(args: unknown): Promise<unknown[]> };
+  /** #20986 — « supprimer pour moi » sur un message réagi. */
+  readonly userMessageDeletion: { findMany(args: unknown): Promise<Array<{ messageId: string }>> };
 }
 
 /**
@@ -107,17 +115,38 @@ export async function loadConversationListActivity(
   const reactionById = new Map((reactions as Array<LastReactionRow & { id: string }>).map((r) => [r.id, r]));
   const callById = new Map((calls as ActiveCallRow[]).map((c) => [c.id, c]));
 
+  // #20986 — le MASQUAGE PERSONNEL des messages réagis de la page, en UNE
+  // lecture indexée (`userId_messageId`).
+  //
+  // Elle ne lit que « supprimer pour moi », et c'est mesuré, pas supposé : ce
+  // chemin replie déjà `clearHistoryBefore` dans le plancher qu'il sert par
+  // conversation (`core-list.ts`, `historyFloorFor`), donc le seuil y est honoré
+  // avant que cette résolution ne commence. Le chemin temps réel ne le repliait
+  // nulle part — raison pour laquelle la loi doit vivre dans la RÉSOLUTION et
+  // non chez un appelant, faute de quoi il y aurait un troisième écart.
+  const masking = await scanReaderMasking(prisma, {
+    userId: reader.userId,
+    messageIds: [...reactionById.values()].map((r) => r.message.id),
+  });
+
   return new Map(
-    conversations.map((c) => [
-      c.id,
-      {
-        lastReaction: resolveConversationLastReaction(
-          c.lastReactionId ? reactionById.get(c.lastReactionId) : null,
-          { viewerLanguages: reader.viewerLanguages, historyFloor: reader.historyFloorFor(c.id) },
-          now,
-        ),
-        activeCall: resolveActiveCall(c.activeCallId ? callById.get(c.activeCallId) : null),
-      },
-    ]),
+    conversations.map((c) => {
+      const reactionRow = c.lastReactionId ? reactionById.get(c.lastReactionId) : null;
+      return [
+        c.id,
+        {
+          lastReaction: resolveConversationLastReaction(
+            reactionRow,
+            {
+              viewerLanguages: reader.viewerLanguages,
+              historyFloor: reader.historyFloorFor(c.id),
+              personalMask: maskVerdictOf(masking, reactionRow !== null && reactionRow !== undefined && masking.hidden.has(reactionRow.message.id)),
+            },
+            now,
+          ),
+          activeCall: resolveActiveCall(c.activeCallId ? callById.get(c.activeCallId) : null),
+        },
+      ];
+    }),
   );
 }

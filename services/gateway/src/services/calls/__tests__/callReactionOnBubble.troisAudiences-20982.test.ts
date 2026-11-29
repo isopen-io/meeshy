@@ -85,6 +85,11 @@ const harness = (options: { unchanged?: boolean; online?: readonly string[] } = 
       })),
     },
     conversationShareLink: { findMany: jest.fn(async () => []) },
+    // #20986 — les deux tables du masquage personnel du message réagi, vides :
+    // la remontée de liste sert son extrait. Sans elles, la sonde rend
+    // `unknown` et l'extrait se tait (fail-closed).
+    userMessageDeletion: { findMany: jest.fn(async () => [] as Array<{ userId: string }>) },
+    userConversationPreferences: { findMany: jest.fn(async () => [] as Array<{ userId: string }>) },
   };
   const reactions = {
     addReaction: jest.fn(async () => ({ reaction: { id: 'r1' }, unchanged: options.unchanged ?? false })),
