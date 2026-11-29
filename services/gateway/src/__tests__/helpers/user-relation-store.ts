@@ -85,10 +85,14 @@ export function relationStore(seed: { friendRequests?: readonly Row[]; relations
       return Promise.resolve(found ? { ...found } : null);
     },
     findMany: (args: {
-      where?: Row; orderBy?: { updatedAt: 'desc' }; take?: number; select?: Record<string, boolean>;
+      where?: Row; orderBy?: { updatedAt: 'desc' } | { id: 'asc' }; take?: number; select?: Record<string, boolean>;
     }): Promise<Row[]> => {
       const matched = state.relations.filter((row) => matchesMongoWhere(row, args.where));
-      const ordered = args.orderBy ? matched.sort(byUpdatedAtDesc) : matched;
+      const ordered = !args.orderBy
+        ? matched
+        : 'id' in args.orderBy
+          ? matched.sort((a, b) => String(a.id).localeCompare(String(b.id)))
+          : matched.sort(byUpdatedAtDesc);
       const page = ordered.slice(0, args.take);
       const keys = args.select ? Object.keys(args.select) : null;
       return Promise.resolve(page.map((row) => (keys ? Object.fromEntries(keys.map((k) => [k, row[k]])) : { ...row })));
