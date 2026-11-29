@@ -1,12 +1,27 @@
 /**
  * **QUI, parmi des personnes NOMMÉES, a le droit de recevoir le TEXTE** — la
- * loi que les DEUX puits d'une mention partagent (#20897).
+ * loi que les deux sorties de l'ÉDITION partagent (#20897).
  *
- * Une mention a deux sorties, et elles portent la même chaîne : l'événement
- * socket `mention:created`, vers la room PERSONNELLE du nommé, et la
- * notification push + e-mail (`notifyNewlyMentioned`), que la NSE
- * pré-enregistre dans la base locale de l'appareil. Les deux appliquaient des
- * jeux de gardes DIFFÉRENTS, et le relevé de #20897 en a mesuré la forme :
+ * ─── Le bon axe n'est pas le PUITS, c'est `puits × (ENVOI | ÉDITION)` ────────
+ *
+ * La première rédaction de ce module disait « une mention a DEUX puits ».
+ * L'audit adversarial a mesuré que `mention:created` a **TROIS émetteurs de
+ * production**, et que ce module ne ferme que la colonne ÉDITION. C'est la
+ * leçon 261 que ce module cite plus bas, rejouée sur lui : la seconde
+ * affirmation d'une énumération — « ce sont LES sorties » — n'avait pas été
+ * vérifiée.
+ *
+ * | sortie | ÉDITION | ENVOI |
+ * |---|---|---|
+ * | `mention:created` (socket) | `emitMentionCreated` — **ici** | `MessageHandler.broadcastNewMessage`, `MeeshySocketIOManager._broadcastNewMessage` — demande SEULE, **pas de lien mort** |
+ * | notification push + e-mail | `notifyNewlyMentioned` — **ici** | `messageNotificationFanOut` — `PARTICIPATION_VIVANTE` + demande, **pas de lien mort** |
+ * | `GET /mentions/me` (PULL) | la ligne `Mention` est écrite AVANT toute garde, et l'inbox l'admet sur `isActive` NU — #20971 | idem |
+ *
+ * **Ce module ne ferme ni la colonne ENVOI (#20970) ni le canal PULL (#20971)**,
+ * et le dire est le point : un lecteur qui conclurait d'ici que
+ * `mention:created` est gardé se tromperait sur deux émetteurs sur trois.
+ *
+ * ─── Dans la colonne ÉDITION, les deux sorties divergeaient ─────────────────
  *
  * | garde | notification | `mention:created` |
  * |---|---|---|
@@ -17,11 +32,10 @@
  * | demande de message en attente (#14107, #17074) | oui | **1 transport sur 4** |
  * | lien de partage MORT (#20896) | **non** | **non** |
  *
- * Les deux dernières lignes sont ce que ce module ferme, et elles se ferment
- * ENSEMBLE parce que les deux prédicats se posent sur les MÊMES lignes déjà
- * lues : c'est la prescription de `pendingMessageRequests.ts` — « avant de
- * conclure qu'une garde coûterait une requête, regarder ce que le site lit
- * déjà ».
+ * Les deux dernières lignes sont ce que ce module ferme. **Elles ne se lisent
+ * PAS sur la même population**, et c'est l'autre constat de l'audit : le lien se
+ * juge sur les participations VIVANTES déjà lues, la demande en attente sur
+ * TOUTE ligne de la conversation (voir `pendingMentionRecipients`).
  *
  * ─── Ce que ce module NE juge PAS, et pourquoi ──────────────────────────────
  *
@@ -62,8 +76,8 @@ import {
   withoutDeadShareLinks,
   type ShareLinkBoundParticipant,
 } from '../attachments/fileReaderAdmission';
+import { logger } from '../../utils/logger';
 import { scanLiveParticipants } from '../../socketio/conversationAudienceRooms';
-import { pendingRequestUserIds } from './pendingMessageRequests';
 
 /**
  * Ce qu'une ligne de participation doit porter pour que cette loi s'applique —
@@ -97,8 +111,12 @@ export const MENTION_RECIPIENT_SELECT = {
   ...LINKED_READER_SELECT,
 } as const;
 
-/** La surface Prisma de la loi : la lecture des liens, et rien d'autre. */
-export type MentionRecipientPrisma = Pick<PrismaClient, 'conversationShareLink'>;
+/**
+ * La surface Prisma de la loi : la lecture des liens, ET celle des demandes en
+ * attente — qui est une lecture À PART, pour la raison écrite sur
+ * `pendingMentionRecipients`.
+ */
+export type MentionRecipientPrisma = Pick<PrismaClient, 'conversationShareLink' | 'participant'>;
 
 /**
  * Les `User.id` à qui le texte ne doit PAS partir, parmi des participations
@@ -113,11 +131,67 @@ export type MentionRecipientPrisma = Pick<PrismaClient, 'conversationShareLink'>
  * montrant MOINS — `withoutDeadShareLinks` ne garde alors que les participants
  * dont aucun lien ne décidait, donc tout porteur de lien est retenu ici.
  */
+/**
+ * **Les porteurs d'une DEMANDE DE MESSAGE EN ATTENTE, lus SANS clause
+ * d'activité** — et c'est le point de cette unité (audit de #20897, constat 1).
+ *
+ * `withoutPendingMessageRequests` (`MentionService`) n'a jamais porté ni
+ * `isActive` ni `bannedAt` : elle juge TOUTE ligne `Participant` de la
+ * conversation. Le premier jet de ce lot a déplacé la garde de son site d'appel
+ * vers la loi — ce qui était juste — et l'a du même coup fait lire par
+ * `scanLiveParticipants`, donc sous `PARTICIPATION_VIVANTE` : **la règle n'a pas
+ * changé de prédicat, elle a changé de POPULATION LUE.**
+ *
+ * La population perdue n'était pas théorique. `messageRequestAt` n'est effacé
+ * que par `messageRequests.ts`, dont le `where` exige `isActive: true` ; or
+ * `delete-for-me.ts`, `leave.ts` et `participant-ban-core.ts` écrivent
+ * `isActive: false` sans y toucher. Quelqu'un qui **se débarrasse** d'une
+ * demande de message garde donc sa marque pour toujours, sur une ligne que
+ * l'audience vivante ne voit plus — et son compte, lui, reste parfaitement
+ * actif, donc sa room personnelle est peuplée.
+ *
+ * > **Déplacer une garde vers un site unique, c'est aussi changer ce qu'elle
+ * > LIT.** La question à poser n'est pas seulement « le prédicat est-il le même
+ * > ? » mais « la POPULATION sur laquelle il s'applique est-elle la même ? ».
+ *
+ * Une lecture tombée retient TOUS les candidats : c'est l'arbitrage de la garde
+ * d'origine, dont le `catch` rendait `[]` — soit « personne ne passe ».
+ */
+async function pendingMentionRecipients(
+  prisma: Pick<PrismaClient, 'participant'>,
+  conversationId: string,
+  candidateUserIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (candidateUserIds.length === 0) return new Set();
+  try {
+    const rows = await prisma.participant.findMany({
+      where: { conversationId, userId: { in: [...candidateUserIds] }, messageRequestAt: { not: null } },
+      select: { userId: true },
+    });
+    return new Set(rows.flatMap((row) => (row.userId == null ? [] : [row.userId])));
+  } catch (error) {
+    logger.warn('[mention-recipients] pending message request read failed — every named recipient withheld', {
+      conversationId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return new Set(candidateUserIds);
+  }
+}
+
 export async function withheldMentionRecipients(
   prisma: MentionRecipientPrisma,
-  rows: readonly MentionRecipientRow[],
-  now: Date = new Date(),
+  params: {
+    /** La conversation, pour la lecture des demandes — qui ne passe pas par `rows`. */
+    readonly conversationId: string;
+    /** Les personnes NOMMÉES, en `User.id` : la borne des deux lectures. */
+    readonly candidateUserIds: readonly string[];
+    /** Les participations VIVANTES de ces personnes, déjà lues par l'appelant. */
+    readonly rows: readonly MentionRecipientRow[];
+    readonly now?: Date;
+  },
 ): Promise<ReadonlySet<string>> {
+  const { conversationId, candidateUserIds, rows } = params;
+  const now = params.now ?? new Date();
   const admitted = await withoutDeadShareLinks(prisma, rows, now);
   // **La loi du lien juge des LIGNES ; la question posée ici porte sur une
   // PERSONNE.** Le schéma autorise plusieurs participations d'un même `User.id`
@@ -141,7 +215,16 @@ export async function withheldMentionRecipients(
     if (row.userId == null) continue;
     if (!admittedUserIds.has(row.userId)) withheld.add(row.userId);
   }
-  for (const userId of pendingRequestUserIds(rows)) withheld.add(userId);
+  // **La DEMANDE en attente se lit à part, et la polarité est l'INVERSE de
+  // celle du lien, délibérément.** Le lien ouvre un DROIT : on l'accorde dès
+  // qu'une ligne l'accorde. La demande en attente est une RESTRICTION : on la
+  // garde dès qu'une ligne la porte. Les deux sont des règles par PERSONNE, et
+  // elles ne se composent pas dans le même sens parce qu'elles n'ont pas la
+  // même nature — l'argument du lien (« retenir sur une seule ligne serait un
+  // fail-closed nominal ») ne se transpose donc PAS ici, où le fail-closed est
+  // précisément ce qu'on veut.
+  const pending = await pendingMentionRecipients(prisma, conversationId, candidateUserIds);
+  for (const userId of pending) withheld.add(userId);
   return withheld;
 }
 

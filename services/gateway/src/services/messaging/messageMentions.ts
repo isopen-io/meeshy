@@ -512,7 +512,11 @@ async function notifyNewlyMentioned(
     const namedRows = conversation.participants.filter(
       (participant) => participant.userId !== null && newlyMentionedUserIds.includes(participant.userId),
     );
-    const withheld = await withheldMentionRecipients(prisma, namedRows);
+    const withheld = await withheldMentionRecipients(prisma, {
+      conversationId: message.conversationId,
+      candidateUserIds: newlyMentionedUserIds,
+      rows: namedRows,
+    });
 
     // #18910 — un compte supprimé ou désactivé reste membre après la purge : une édition ne le fait pas sonner.
     const departed = departedAccountUserIds(conversation.participants);

@@ -132,7 +132,12 @@ async function admissionOrSilence(
   try {
     const rows = await loadMentionRecipientRows(params.prisma, conversationId, candidates, onError);
     if (rows === null) return null;
-    return await withheldMentionRecipients(params.prisma, rows, params.now ?? new Date());
+    return await withheldMentionRecipients(params.prisma, {
+      conversationId,
+      candidateUserIds: candidates,
+      rows,
+      ...(params.now ? { now: params.now } : {}),
+    });
   } catch (error) {
     onError?.(error);
     return null;

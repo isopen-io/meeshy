@@ -1,4 +1,4 @@
-# #20897, moitié MENTIONS — les deux puits d'une mention, mis côte à côte
+# #20897, moitié MENTIONS — les sorties d'une mention, mises côte à côte
 
 **Date** : 2026-11-29 · **Issue** : #20897 · **Décision** :
 `services/gateway/decisions/2026-11-29-la-mention-demande-a-une-seule-loi-si-le-nomme-a-droit-au-texte-20897.md`
@@ -95,3 +95,32 @@ notification, et un témoin gèle le régime du socket.
    quatre transports, une levée inattendue rejetterait la promesse DANS le `try`
    de l'appelant, et l'édition — déjà commise — repartirait au client en
    « échec ». La porte est enrobée, du côté fermé.
+
+## Ce que l'audit adversarial a cassé
+
+**Constat 1, BLOQUANT.** Déplacer la garde de la demande en attente vers la loi
+l'a fait lire par `scanLiveParticipants`, donc sous `PARTICIPATION_VIVANTE` : la
+règle n'a pas changé de prédicat, elle a changé de **population**. La garde
+d'origine n'a aucune clause d'activité, et la population perdue existe par des
+chemins nominaux (`delete-for-me.ts`, `leave.ts`, `participant-ban-core.ts`
+écrivent `isActive: false` ; seul `messageRequests.ts` efface `messageRequestAt`,
+et son `where` exige `isActive: true`). Réparé : la dimension se lit à part, sans
+clause d'activité, et une lecture tombée retient tous les candidats.
+
+**Constat 2.** « Deux puits » était faux : `mention:created` a TROIS émetteurs, et
+le chemin d'ENVOI n'interroge aucune porte de lien (#20970). La table des trois
+supports est re-axée sur `ENVOI | ÉDITION`.
+
+**Constat 3.** `GET /mentions/me` sert le même texte à toutes les populations
+retenues, sur une admission `isActive` NUE (#20971). Pré-existant, et c'est la
+réponse à la question que ce lot pose.
+
+**Constat 5.** Les deux polarités sont opposées — le lien ouvre un droit (admis
+si UNE ligne admet), la demande est une restriction (retenu si UNE ligne la
+porte) — et une seule était instruite. Écrit sur place.
+
+Et une leçon de méthode sur mes propres témoins : le premier harnais écrit pour
+réparer le constat 1 ne honorait pas `isActive` dans la branche des demandes,
+donc **un seul témoin sur trois tombait** sous la mutation qui produit le défaut.
+C'est l'angle mort exact des quatre harnais de `MessageHandler`, reproduit en
+voulant le corriger.

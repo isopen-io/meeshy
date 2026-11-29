@@ -32,6 +32,8 @@ const PAST = new Date('2026-11-28T10:00:00.000Z');
 type ParticipantRow = {
   id: string;
   userId: string | null;
+  /** `false` ⇒ la ligne existe mais sort de l'audience VIVANTE. */
+  isActive?: boolean;
   messageRequestAt?: Date | null;
   shareLinkId?: string | null;
   joinedAt?: Date | null;
@@ -45,9 +47,36 @@ type LinkRow = {
   guestRevocationPendingAt?: Date | null;
 };
 
+/**
+ * **Le double HONORE le `where`, et il distingue les DEUX lectures de
+ * participations** — sans quoi ce fichier ne pourrait pas mesurer la garde que
+ * l'audit a trouvée perdue (constat 1).
+ *
+ * L'éventail lit deux fois : l'audience VIVANTE (sous `PARTICIPATION_VIVANTE`,
+ * donc `isActive: true`) et les porteurs d'une DEMANDE EN ATTENTE, **sans
+ * aucune clause d'activité**. Un double qui rendrait la même liste aux deux
+ * resterait vert quelle que soit la population lue, ce qui est exactement
+ * l'angle mort des quatre harnais de `MessageHandler` : ils doublaient la garde
+ * en IDENTITÉ, donc son retrait ne pouvait rien faire rougir.
+ */
 const prismaWith = (participants: readonly ParticipantRow[], links: readonly LinkRow[] = []) => ({
   participant: {
-    findMany: jest.fn(async (_args: { where: unknown; select: unknown }) => participants),
+    findMany: jest.fn(async (args: { where: Record<string, unknown>; select: unknown }) => {
+      if ('messageRequestAt' in args.where) {
+        // **Cette branche HONORE `isActive` quand le `where` le porte**, et ce
+        // n'est pas un détail de fixture : sans cela, le double rend la même
+        // liste que la lecture soit bornée à l'audience vivante ou non, donc les
+        // témoins de ce `describe` restent VERTS sous la mutation même qui a
+        // produit le défaut. Mesuré : la première version de ce double ne
+        // faisait tomber qu'UN témoin sur trois.
+        const wants = args.where as { isActive?: boolean };
+        return participants
+          .filter((participant) => participant.messageRequestAt instanceof Date)
+          .filter((participant) => wants.isActive === undefined || participant.isActive !== false)
+          .map((participant) => ({ userId: participant.userId }));
+      }
+      return participants.filter((participant) => participant.isActive !== false);
+    }),
   },
   conversationShareLink: {
     findMany: jest.fn(async (_args: { where: unknown; select: unknown }) =>
@@ -107,6 +136,7 @@ describe('emitMentionCreated — la porte des destinataires NOMMÉS', () => {
       { id: 'p-bob', userId: 'u-bob', messageRequestAt: PAST },
       { id: 'p-carol', userId: 'u-carol' },
     ]);
+
 
     await emitMentionCreated({
       ...baseParams,
@@ -248,5 +278,63 @@ describe('emitMentionCreated — la porte des destinataires NOMMÉS', () => {
       joinedAt: true,
       anonymousSession: { select: { shareLinkId: true } },
     });
+  });
+});
+
+/**
+ * #20897, constat 1 de l'audit adversarial — **BLOQUANT**, et c'est la garde
+ * que le premier jet de ce lot avait perdue en déplaçant la règle.
+ *
+ * `withoutPendingMessageRequests` n'a AUCUNE clause d'activité : elle juge toute
+ * ligne `Participant` de la conversation. La faire lire par l'audience VIVANTE a
+ * donc changé sa POPULATION, pas son prédicat — et la population perdue existe
+ * par des chemins nominaux, `messageRequestAt` n'étant effacé que sur une ligne
+ * `isActive: true` (`messageRequests.ts`) alors que `delete-for-me.ts`,
+ * `leave.ts` et `participant-ban-core.ts` écrivent `isActive: false` sans y
+ * toucher.
+ *
+ * Le compte, lui, reste parfaitement actif : sa room personnelle est peuplée, et
+ * le texte édité entier y arrivait.
+ *
+ * @jest-environment node
+ */
+describe('emitMentionCreated — la demande en attente déborde l’audience vivante', () => {
+  it('ne porte rien vers quelqu’un dont la ligne porteuse de la demande n’est plus VIVANTE', async () => {
+    const { io, sent } = collectingIo();
+    // La forme exacte que `DELETE /conversations/:id/for-me` laisse en base :
+    // ligne inactive, marque de demande intacte.
+    const prisma = prismaWith([
+      { id: 'p-bob', userId: 'u-bob', isActive: false, messageRequestAt: PAST },
+      { id: 'p-carol', userId: 'u-carol' },
+    ]);
+
+    await emitMentionCreated({
+      ...baseParams,
+      io,
+      prisma,
+      now: NOW,
+      newlyMentionedUserIds: ['u-bob', 'u-carol'],
+      readership: { kind: 'room' },
+    });
+
+    expect(sent.map((entry) => entry.payload.mentionedUserId)).toEqual(['u-carol']);
+  });
+
+  it('ne porte rien vers un banni-mais-actif porteur d’une demande', async () => {
+    const { io, sent } = collectingIo();
+    const prisma = prismaWith([
+      { id: 'p-bob', userId: 'u-bob', isActive: false, messageRequestAt: PAST },
+    ]);
+
+    await emitMentionCreated({
+      ...baseParams,
+      io,
+      prisma,
+      now: NOW,
+      newlyMentionedUserIds: ['u-bob'],
+      readership: { kind: 'room' },
+    });
+
+    expect(sent).toEqual([]);
   });
 });

@@ -74,7 +74,16 @@ const harness = async (links: ReadonlyArray<{ id: string; expiresAt: Date | null
       findUnique: jest.fn<any>().mockResolvedValue({ username: 'ed', displayName: 'Ed', avatar: null }),
     },
     participant: {
-      findMany: jest.fn<any>(async () => rows.map((r) => ({ id: r.id, userId: r.userId, historyFloorAt: null }))),
+      // Le double HONORE le `where` : la lecture des DEMANDES EN ATTENTE
+      // (`messageRequestAt`) est une seconde lecture de `participant`, et lui
+      // rendre les mêmes lignes ferait passer tout le monde pour un porteur de
+      // demande — donc tout retenir, donc un vert par fail-closed. Aucune
+      // fixture de ce fichier ne porte de demande.
+      findMany: jest.fn<any>(async (args: any) =>
+        'messageRequestAt' in (args?.where ?? {})
+          ? []
+          : rows.map((r) => ({ id: r.id, userId: r.userId, historyFloorAt: null })),
+      ),
       findUnique: jest.fn<any>().mockResolvedValue({ userId: SENDER, isActive: true, bannedAt: null, conversationId: CONV }),
       findFirst: jest.fn<any>().mockResolvedValue({ id: SENDER_PART, userId: SENDER }),
     },

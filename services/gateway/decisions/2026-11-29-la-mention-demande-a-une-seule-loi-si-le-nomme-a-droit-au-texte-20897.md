@@ -4,10 +4,23 @@
 
 ### La mesure
 
-Une mention a deux puits, et ils portent la MÊME chaîne : l'événement socket
-`mention:created`, vers la room PERSONNELLE du nommé, et la notification push +
-e-mail (`notifyNewlyMentioned`), que la NSE pré-enregistre dans la base locale
-de l'appareil. Relevé de leurs gardes par destinataire :
+Une mention porte la même chaîne par plusieurs sorties. **Le bon axe n'est pas
+le PUITS : c'est `puits × (ENVOI | ÉDITION)`, et ce lot ne ferme que la colonne
+ÉDITION.** La première rédaction de cette décision disait « une mention a DEUX
+puits » ; l'audit adversarial a mesuré que `mention:created` a **trois émetteurs
+de production** et que le chemin d'ENVOI n'interroge aucune porte de lien
+(#20970), et qu'un troisième canal sert le même texte en PULL (#20971). C'est la
+leçon 261 rejouée sur un lot qui la citait : la seconde affirmation d'une
+énumération — « ce sont LES sorties » — n'avait pas été vérifiée.
+
+| sortie | ÉDITION | ENVOI |
+|---|---|---|
+| `mention:created` (socket) | `emitMentionCreated` — **ce lot** | `MessageHandler.broadcastNewMessage`, `MeeshySocketIOManager._broadcastNewMessage` — #20970 |
+| notification push + e-mail | `notifyNewlyMentioned` — **ce lot** | `messageNotificationFanOut` — #20970 |
+| `GET /mentions/me` (PULL) | la ligne `Mention` est écrite AVANT toute garde, l'inbox admet sur `isActive` NU — #20971 | idem |
+
+Dans la colonne ÉDITION, les deux sorties appliquaient des jeux de gardes
+DIFFÉRENTS. Relevé par destinataire :
 
 | garde | notification | `mention:created` |
 |---|---|---|
@@ -107,6 +120,56 @@ Deux lignes du tableau sont des **décisions produit**, pas des omissions.
    ne sert personne. La garde manque au socket et n'y change rien ; l'écrire
    serait une garde sans effet, ce qui est précisément ce que ce dépôt refuse
    d'appeler une garde. Aucune issue, parce qu'il n'y a rien à décider.
+
+### Ce que l'audit adversarial a cassé, et qui est réparé
+
+**Constat 1, BLOQUANT — déplacer une garde vers un site unique, c'est aussi
+changer ce qu'elle LIT.** Le premier jet a retiré l'enroulage de
+`withoutPendingMessageRequests` et fait lire la demande en attente par
+`scanLiveParticipants`, donc sous `PARTICIPATION_VIVANTE`. **La règle n'a pas
+changé de prédicat, elle a changé de POPULATION** : la garde d'origine n'a
+AUCUNE clause d'activité ni de bannissement, et la population perdue existe par
+des chemins nominaux — `messageRequestAt` n'est effacé que par
+`messageRequests.ts`, dont le `where` exige `isActive: true`, tandis que
+`delete-for-me.ts`, `leave.ts` et `participant-ban-core.ts` écrivent
+`isActive: false` sans y toucher. Quelqu'un qui **se débarrasse** d'une demande
+de message garde donc sa marque pour toujours, sur une ligne que l'audience
+vivante ne voit plus — et son compte reste actif, donc sa room personnelle est
+peuplée. Le lot nettait un gain pour trois transports et une perte pour le
+quatrième. `pendingMentionRecipients` lit désormais cette dimension à part, sans
+clause d'activité, et une lecture tombée retient TOUS les candidats — l'arbitrage
+de la garde d'origine, dont le `catch` rendait `[]`.
+
+> La question à poser au déplacement d'une garde n'est pas seulement « le
+> prédicat est-il le même ? » mais **« la POPULATION sur laquelle il s'applique
+> est-elle la même ? »**.
+
+Et **aucun témoin ne pouvait le voir** : les quatre harnais de `MessageHandler`
+doublent la garde en IDENTITÉ (`withoutPendingMessageRequests: async (_p, _c, ids) => [...ids]`),
+donc son retrait ne pouvait rien faire rougir. Le premier harnais écrit pour la
+réparation avait le même défaut sous une autre forme — son double ne honorait
+pas `isActive` dans la branche des demandes, si bien qu'un seul témoin sur trois
+tombait sous la mutation. Mesuré, corrigé, re-mesuré : trois tombent.
+
+**Les deux polarités sont OPPOSÉES, délibérément.** Le lien ouvre un DROIT : on
+l'accorde dès qu'UNE ligne l'accorde. La demande en attente est une
+RESTRICTION : on la garde dès qu'UNE ligne la porte. L'argument écrit pour le
+lien (« retenir sur une seule ligne serait un fail-closed nominal ») ne se
+transpose donc pas, et c'est écrit sur place parce que les deux se touchent à dix
+lignes d'écart.
+
+### Ce qui reste su et non fait
+
+- **La couture d'horloge manque d'un côté sur deux.** `notifyNewlyMentioned`
+  appelle la loi sans `now`, donc ses témoins ne tiennent que parce que leur
+  échéance est dans le passé RÉEL ; le puits socket a son `now?: Date`. Ce n'est
+  pas un piège actif (la date est définitivement passée) mais aucun témoin de ce
+  puits ne peut exercer le voisinage de l'échéance.
+- **Coût ajouté** : `await emitMentionCreated(...)` précède la réponse HTTP sur
+  les trois routes REST, soit deux allers-retours base **quand l'édition ajoute
+  un nommé**, zéro sinon (la garde gratuite `candidates.length === 0` précède
+  toute lecture). Le puits de notification paie une lecture de plus pour la
+  demande en attente, sur un chemin qui en faisait déjà quatre.
 
 ### La preuve
 
