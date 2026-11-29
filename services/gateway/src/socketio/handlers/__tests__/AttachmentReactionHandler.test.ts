@@ -477,6 +477,30 @@ describe('AttachmentReactionHandler', () => {
       new Promise((resolve) => { setImmediate(resolve); });
 
 
+    /**
+     * #20989 — le pair CONNECTÉ qui a fermé le fil.
+     *
+     * Les témoins voisins disent que la file n'enfile QUE les hors-ligne, et
+     * c'est juste. Il restait à dire par où un pair en ligne mais sorti de la
+     * room est atteint : sa room PERSONNELLE, que sa socket garde en quittant
+     * un fil. Sans elle, son `reactionSummary` par pièce jointe restait faux
+     * jusqu'à un rechargement complet de la conversation.
+     */
+    it('adresse la room PERSONNELLE de chaque participant vivant, en plus de la room de conversation', async () => {
+      const prisma = prismaWithParticipants();
+      const { handler, io } = makeHandler({ prisma });
+
+      await handler.handleAdd(makeSocket(), validData, jest.fn());
+      await apresLEnfilageDetache();
+
+      const target = (io.to as jest.Mock).mock.calls
+        .map((call: unknown[]) => call[0])
+        .find((arg: unknown) => Array.isArray(arg));
+      expect(target).toEqual(
+        expect.arrayContaining([`conversation:${CONV_ID}`, `user:${USER_ID}`, `user:${OFFLINE_USER}`]),
+      );
+    });
+
     it('enqueues attachment-reaction-added for offline peers, excluding the actor', async () => {
       const prisma = prismaWithParticipants();
       const deliveryQueue = makeDeliveryQueue();

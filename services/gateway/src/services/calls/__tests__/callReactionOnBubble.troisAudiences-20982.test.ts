@@ -34,7 +34,7 @@ const CALL = '64b7f0c2a1b2c3d4e5f60718';
 const GROUP = '64b7f0c2a1b2c3d4e5f6071a';
 const REACTED_AT = new Date('2026-11-29T11:00:00Z');
 
-type Emitted = { room: string; event: string; payload: Record<string, unknown> };
+type Emitted = { room: string | string[]; event: string; payload: Record<string, unknown> };
 type Queued = { userId: string; entry: Record<string, unknown> };
 
 const PAYLOAD = { messageId: 'm-live', conversationId: GROUP, emoji: '👍', action: 'add' };
@@ -96,7 +96,9 @@ const harness = (options: { unchanged?: boolean; online?: readonly string[] } = 
     createUpdateEvent: jest.fn(async () => PAYLOAD),
   };
   const io = {
-    to: (room: string) => ({
+    // #20989 — `to` prend `string | string[]` : une audience part en UNE
+    // émission, dédoublonnée par Socket.IO, et le double doit pouvoir le dire.
+    to: (room: string | string[]) => ({
       emit: (event: string, payload: Record<string, unknown>) => void emitted.push({ room, event, payload }),
     }),
   };
@@ -160,15 +162,25 @@ describe('reflectCallReactionOnBubble — les TROIS audiences d’une réaction,
     expect(listUpdate?.payload.lastReaction).toMatchObject({ emoji: '👍', reactorName: 'Bob' });
   });
 
-  it('diffuse toujours `reaction:added` à la room de la conversation — l’audience d’avant le lot ne se perd pas', async () => {
+  it('diffuse toujours `reaction:added` à la room de la conversation — ET aux rooms personnelles (#20989)', async () => {
     const h = harness();
     expect(await h.reflect()).toBe(true);
     await settle();
-    expect(h.emitted).toContainEqual({
-      room: `conversation:${GROUP}`,
-      event: SERVER_EVENTS.REACTION_ADDED,
-      payload: PAYLOAD,
-    });
+
+    // #20989 — ce témoin ÉPINGLAIT la room de conversation seule, et c'est la
+    // forme la plus coûteuse du témoin inutile : il aurait fait obstacle à
+    // l'élargissement au lieu de le prouver. Corrigé, pas dupliqué.
+    //
+    // Ce qui se garde est la propriété, pas la liste : la room de conversation
+    // est TOUJOURS adressée (l'audience d'avant le lot ne se perd pas), et les
+    // rooms personnelles des participants vivants s'y AJOUTENT — c'est par
+    // elles qu'un pair ayant fermé le fil est atteint.
+    const added = h.emitted.find((e) => e.event === SERVER_EVENTS.REACTION_ADDED);
+    expect(added?.payload).toEqual(PAYLOAD);
+    const rooms = Array.isArray(added?.room) ? added?.room : [added?.room];
+    expect(rooms).toContain(`conversation:${GROUP}`);
+    expect(rooms).toContain('user:u-bob');
+    expect(rooms).toContain('user:u-alice');
   });
 
   it('un emoji déjà posé (idempotence) n’enfile rien et ne remonte rien', async () => {
