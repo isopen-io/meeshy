@@ -408,6 +408,28 @@ export class StatusHandler {
       return;
     }
 
+    // #20987 — LA GARDE VIT ICI, parce que c'est ici que l'E/S a lieu.
+    //
+    // `retractTypingIn` affirme dans son doc-comment rendre la main « BEFORE
+    // any I/O », et c'est vrai d'ELLE : sans entrée de suivi, elle sort sur une
+    // lecture de carte. C'était faux de son APPELANT — on normalisait d'abord,
+    // donc `conversation.findUnique` avait déjà eu lieu. Forme du cycle 103 :
+    // ce n'est pas le gestionnaire qui est faux, c'est la couche au-dessus qui
+    // rend sa précondition inatteignable.
+    //
+    // Ce que ça ferme : `normalizeConversationId` ne met en cache que les
+    // SUCCÈS, donc chaque identifiant inconnu coûtait un `findUnique` NON mis
+    // en cache, par trame, sans plafond — `typing:start` compte son débit,
+    // `typing:stop` ne compte rien. Toute socket authentifiée, invité de lien
+    // compris, pouvait ainsi saturer la passerelle et MongoDB.
+    //
+    // Et c'est pourquoi aucun plafond de débit n'est AJOUTÉ à `typing:stop` :
+    // avec cette garde, un `stop` qui ne retracte rien coûte une lecture de
+    // carte, et un `stop` qui retracte quelque chose EXIGE un `typing:start`
+    // antérieur — lequel est compté. L'asymétrie d'amplification se referme
+    // d'elle-même ; un second seau serait une garde sans défaut à garder.
+    if ((this.activeTypers.get(socket.id) ?? []).length === 0) return;
+
     try {
       const normalizedId = await normalizeConversationId(
         validated.conversationId,

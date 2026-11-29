@@ -20,7 +20,8 @@ import { noticeActor } from '../../services/conversations/conversationNotice';
 import { NEW_MEMBER_PERMISSIONS } from '../../services/participantRights';
 import {
   resolveConversationEntry,
-  REJOIN_PARTICIPANT_STATE
+  REJOIN_PARTICIPANT_STATE,
+  REJOIN_WITHOUT_LINK
 } from '../../services/conversations/conversationEntryAdmission';
 import { commitParticipantRejoin } from '../../services/conversations/rejoinParticipantWrite';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
@@ -344,7 +345,7 @@ export function registerInviteRoute(
         ? await givenBackOnFailure(spend, commitParticipantRejoin<SerializableParticipantRow>({
             prisma: fastify.prisma,
             participantId: entry.participantId,
-            data: { ...REJOIN_PARTICIPANT_STATE, ...invitedMemberFields },
+            data: { ...REJOIN_PARTICIPANT_STATE, ...invitedMemberFields, ...REJOIN_WITHOUT_LINK },
             include: invitedMemberInclude
           }))
         : null;
@@ -378,6 +379,8 @@ export function registerInviteRoute(
         community, admission: communityAdmission, userId, participantId: newMember.id, conversationId, now: new Date(),
         // #20933 — une réintégration démentie rend la ligne à son état d'avant.
         withdrawTo: entry.departure,
+        // #20993 — et seulement sur une ligne qui porte encore ce que cette invitation a écrit.
+        wrote: entry.outcome === 'rejoin' ? { ...invitedMemberFields, ...REJOIN_WITHOUT_LINK } : invitedMemberFields,
       }, (guard) => applyCommunityAdmission(fastify.prisma, guard.communityId, communityAdmission, communityMemberAnnouncerFrom(fastify))));
       if (!confirmed) return sendForbidden(reply, 'This user is no longer a member of the community', { code: 'COMMUNITY_MEMBERS_ONLY' });
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: invitedMemberFields.language, readerUserId: userId });

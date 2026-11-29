@@ -68,6 +68,12 @@ const makePrisma = (participants: readonly unknown[], links: readonly unknown[])
   participant: { findMany: jest.fn(async () => participants) },
   message: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => null) },
   conversationShareLink: { findMany: jest.fn(async () => links) },
+  // #20986 — les deux tables du masquage PERSONNEL du message réagi. Vides :
+  // aucun lecteur n'a retiré ce message de sa vue, donc l'extrait leur est
+  // servi. Un double qui ne les modélise pas rend `unknown`, et l'extrait se
+  // TAIT (fail-closed) — c'est la garde qui parle, pas une régression.
+  userMessageDeletion: { findMany: jest.fn(async () => [] as Array<{ userId: string }>) },
+  userConversationPreferences: { findMany: jest.fn(async () => [] as Array<{ userId: string }>) },
 });
 
 const push = async (prisma: unknown, sink: Emitted[]) =>

@@ -12,6 +12,7 @@ import {
   loadReaderHistoryFloor,
 } from '../services/historyFloor.js';
 import { withoutDeadShareLinks } from '../services/attachments/fileReaderAdmission.js';
+import { readerAdmittedToConversation } from '../services/conversations/conversationReaderAdmission.js';
 import { PARTICIPATION_VIVANTE } from './conversations/utils/access-control.js';
 import { mapMessageProtectionFields } from './conversations/messageProtectionProjection.js';
 import { keepAliveForReaderAcrossConversations, withInheritedExpiry } from '../services/messaging/quoteCascade.js';
@@ -131,23 +132,39 @@ export default async function mentionRoutes(fastify: FastifyInstance) {
         return sendUnauthorized(reply, 'Authentification requise');
       }
 
-      // Vérifier que le message existe et que l'utilisateur y a accès
+      // La LOI, pas `isActive` nu (#21029). Cette clause portait la forme exacte
+      // que #20969 a retirée dix-huit lignes plus bas, et un banni-mais-actif
+      // obtenait donc d'ici l'EXISTENCE du message et l'IDENTITÉ de chaque
+      // personne qu'il nomme — la liste nominative d'une conversation dont
+      // `conversation:<id>`, le REST, les trois éventails et les six émetteurs
+      // de `mention:created` l'ont exclu.
       const message = await prisma.message.findFirst({
         where: {
           id: messageId,
           deletedAt: null,
           conversation: {
             participants: {
-              some: {
-                userId,
-                isActive: true
-              }
+              some: { ...PARTICIPATION_VIVANTE, userId }
             }
           }
         }
       });
 
       if (!message) {
+        return sendNotFound(reply, 'Message non trouvé ou accès refusé');
+      }
+
+      // La porte des LIENS, par l'UNITÉ PARTAGÉE (#21037) — elle tient la
+      // lecture, les deux lois, et la PORTÉE qu'un paramètre requis rend
+      // impossible à oublier. Elle remplace la lecture inline que #21029 avait
+      // écrite ici : trois expressions de la même admission vivaient dans ce
+      // fichier, ce qui est exactement la forme que l'unité existe pour retirer.
+      //
+      // Elle reste DISTINCTE de `loadReaderHistoryFloor` juste en dessous, qui
+      // possède sa propre lecture ET sa propre projection — voir sa note : lui
+      // faire partager celle-ci rendrait son verdict dégradable par un lot qui
+      // touche cette route.
+      if (!(await readerAdmittedToConversation(prisma, { conversationId: message.conversationId, userId }))) {
         return sendNotFound(reply, 'Message non trouvé ou accès refusé');
       }
 
@@ -158,6 +175,19 @@ export default async function mentionRoutes(fastify: FastifyInstance) {
       // interdit, il n'existe pas pour ce lecteur, et un 403 confirmerait
       // exactement ce qu'on lui cache. Le plancher se lit APRÈS le message,
       // parce qu'il faut sa conversation pour le connaître.
+      // **Le plancher garde sa PROPRE lecture, et c'est un choix, pas un
+      // oubli.** L'audit adversarial de #21029 a relevé que la lecture
+      // ci-dessus en est un doublon et proposé de calculer le plancher sur
+      // `admitted[0]` — un aller-retour de moins. Essayé, puis écarté : le
+      // plancher dépendrait alors de MA projection, donc une colonne perdue
+      // dans le `select` ci-dessus (`historyVisibleFrom`, `joinedAt`) rendrait
+      // un plancher NUL, c'est-à-dire PLUS permissif, en silence. Mesuré : un
+      // témoin de plancher existant est passé de 404 à 200 sous cette forme.
+      //
+      // `loadReaderHistoryFloor` possède sa lecture ET sa projection, donc son
+      // verdict ne peut pas être dégradé par un lot qui touche cette route.
+      // Deux allers-retours sur un chemin FROID (le détail d'un message, pas
+      // une liste) contre un fail-OPEN silencieux : le choix n'est pas serré.
       const historyFloor = await loadReaderHistoryFloor(prisma, {
         conversationId: message.conversationId,
         reader: historyReaderFromAuthContext(authRequest.authContext)
@@ -280,7 +310,12 @@ export default async function mentionRoutes(fastify: FastifyInstance) {
             take: mentionConversationIds.length,
           });
 
-      // La loi du LIEN, partagée avec cinq autres sites — jamais une copie.
+      // La loi du LIEN, partagée — jamais une copie. **Le compte n'est pas
+      // écrit ici, et c'est délibéré** : la version précédente disait « cinq
+      // autres sites », mesuré onze au 2026-11-29, et un compte recopié d'un
+      // cycle à l'autre vieillit sans que personne ne le remesure (relevé par
+      // l'audit adversarial de #21029). `grep -rln withoutDeadShareLinks
+      // src --include=*.ts | grep -v __tests__` le rend en une commande.
       const admittedReaderRows = await withoutDeadShareLinks(prisma, mentionReaderRows, new Date());
       // Le PLANCHER de ce lecteur, par conversation. `loadHistoryFloorsFor`
       // rend les planchers ALIGNÉS sur les lignes passées.

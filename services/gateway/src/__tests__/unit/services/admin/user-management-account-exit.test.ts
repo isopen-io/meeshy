@@ -58,4 +58,25 @@ describe('UserManagementService — l\'écoute et la batterie s\'effacent avec l
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('user-id'), expect.anything());
     warn.mockRestore();
   });
+
+  it.each([
+    ['updateStatus (désactivation)', (svc: UserManagementService) => svc.updateStatus('user-id', { isActive: false })],
+    ['deleteUser', (svc: UserManagementService) => svc.deleteUser('user-id', 'admin-id')],
+  ] as const)('%s remet la MÊME lecture des émetteurs à la sortie et à l\'extinction qui la suit (#20973)', async (_name, gesture) => {
+    const recues: unknown[] = [];
+    const prepareAccountExit = async () => async (options: { readonly forget: boolean; readonly formerEmitters?: unknown }) => {
+      recues.push(options.formerEmitters);
+    };
+    const revokeTeamShares = async (_userId: string, options?: { readonly formerEmitters?: unknown }) => {
+      recues.push(options?.formerEmitters);
+    };
+    const svc = new UserManagementService(makePrisma({ update: jest.fn(async () => makeUser({})) }), { prepareAccountExit, revokeTeamShares } as never);
+
+    await gesture(svc);
+
+    expect(recues).toHaveLength(2);
+    expect(typeof recues[0]).toBe('function');
+    expect(recues[1]).toBe(recues[0]);
+  });
 });
+

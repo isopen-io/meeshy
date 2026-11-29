@@ -87,6 +87,10 @@ import { getIoState } from './helpers/message-new-parity-mocks';
 
 import { MeeshySocketIOManager } from '../MeeshySocketIOManager';
 import { makePrisma, makeTranslationService } from './helpers/message-new-parity-fixtures';
+import {
+  clearPrivacyPreferencesCache,
+  loadPrivacyPreferencesCached,
+} from '../../services/preferences/privacy-cache';
 
 function oid(seed: string): string {
   const hex = Buffer.from(seed).toString('hex');
@@ -392,6 +396,100 @@ describe('rejeu hors ligne — l’accusé de remise ne nomme que ce qui est par
    * neutraliser `if (!shouldShowReadReceipts)` dans l'unité le fait tomber, lui
    * et lui seul. Ce qu'atteste la CORRECTION est le témoin d'au-dessus.
    */
+  /**
+   * #21008 — ce que le drain PAIE pour lire la préférence, et pourquoi
+   * l'atténuation de #20978 a été retirée.
+   *
+   * Le drain diffuse en parallèle, une fois par conversation avec arriéré, et
+   * `broadcastReadStatus` interroge la préférence du lecteur à chaque fois.
+   * Sur un cache froid, les K lectures concurrentes payaient K allers-retours
+   * pour la MÊME ligne : c'est le *cache stampede*, et #20978 l'avait
+   * contourné par un ORDRE — une lecture faite avant l'éventail, son résultat
+   * jeté, pour sérialiser les suivantes derrière une seule.
+   *
+   * La déduplication EN VOL vit maintenant dans le cache partagé
+   * (`loadPrivacyPreferencesCached`), donc l'ordre n'a plus rien à sérialiser
+   * et il est parti. Ce témoin est ce qui autorise son retrait : il fait courir
+   * le VRAI `PrivacyPreferencesService` sur un cache VIDE et compte les
+   * requêtes.
+   *
+   * > **Une défense posée chez un appelant ne protège que cet appelant.** La
+   * > même protection dans l'unité partagée couvre les sept appelants de
+   * > `loadPrivacyPreferencesCached`, et c'est elle qu'on garde.
+   */
+  it('le drain ne paie qu’UNE lecture de préférence pour K conversations', async () => {
+    // `oid()` TRONQUE à 24 caractères hexadécimaux : « conv-receipt » en fait
+    // déjà exactement 24, donc « conv-receipt-b » rendait le MÊME identifiant —
+    // les trois conversations n'en étaient qu'une, et le témoin mesurait un
+    // drain à une seule diffusion en croyant en mesurer trois.
+    const CONV_B = oid('conv-b');
+    const CONV_C = oid('conv-c');
+    const convs = [CONV, CONV_B, CONV_C];
+
+    clearPrivacyPreferencesCache();
+
+    const documentRead = jest.fn<any>().mockResolvedValue([]);
+    prisma.userPreferences = { findMany: documentRead };
+    prisma.userPreference = { findMany: jest.fn<any>().mockResolvedValue([]) };
+    // Le site d'appel du drain, branché sur le VRAI cache partagé. La COUTURE
+    // est ici, et elle est dite : `PrivacyPreferencesService` est DOUBLÉ par le
+    // harnais de cette famille (`message-new-parity-mocks`), et son double ne
+    // porte même pas `shouldShowReadReceipts` — le vrai service est donc
+    // injoignable d'ici. Ce que ce témoin mesure est la CONCURRENCE du drain
+    // contre `loadPrivacyPreferencesCached` ; ce qu'il n'atteste pas est que
+    // `getPreferences` descende dans ce cache — c'est le témoin « deux
+    // instances de PrivacyPreferencesService partagent la même mémoire »
+    // (`__tests__/unit/services/preferences/privacy-cache.test.ts`) qui le
+    // tient, et le site réel est une seule ligne.
+    manager.privacyPreferencesService.shouldShowReadReceipts = (async (
+      id: string,
+    ): Promise<boolean> => {
+      const stored = await loadPrivacyPreferencesCached(prisma as any, [id]);
+      return stored.get(id)?.showReadReceipts ?? true;
+    }) as any;
+
+    prisma.participant.findMany = jest.fn(async (args: any) => {
+      if (args?.select?.bannedAt !== undefined) {
+        return convs.map((conversationId) => ({
+          conversationId,
+          bannedAt: null,
+          role: 'admin',
+          joinedAt: new Date('2020-01-01T00:00:00Z'),
+          shareLinkId: null,
+          historyVisibleFrom: null,
+          permissions: null,
+          anonymousSession: null,
+          user: null,
+        }));
+      }
+      return convs.map((conversationId) => ({
+        id: oid(`p-reader-${conversationId}`),
+        userId: 'reader',
+        conversationId,
+      }));
+    }) as any;
+
+    manager.readStatusService.markMessagesAsReceived = jest.fn<any>().mockResolvedValue(0);
+    manager.readStatusService.getConversationReadStatuses = jest.fn<any>().mockResolvedValue(
+      new Map([[M1, { totalMembers: 2, receivedCount: 1, readCount: 0, readByAllAt: null }]]),
+    );
+    manager.setDeliveryQueue(
+      queueOf(
+        convs.map((conversationId) => ({
+          payload: { id: M1, content: 'texte', conversationId },
+          conversationId,
+          messageId: M1,
+        })),
+      ),
+    );
+
+    await manager._drainPendingMessages('reader', false);
+    await flush();
+
+    expect(receiptSummaries()).toHaveLength(convs.length);
+    expect(documentRead).toHaveBeenCalledTimes(1);
+  });
+
   it('la préférence tait la diffusion et laisse le gel par message intact', async () => {
     const received = jest.fn<any>().mockResolvedValue(0);
     manager.readStatusService.markMessagesAsReceived = received;

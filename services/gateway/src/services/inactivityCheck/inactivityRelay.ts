@@ -28,7 +28,7 @@ import type {
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { inactivityCheckStep } from '@meeshy/shared/utils/inactivity-check';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { batteryCandidatesOf, formerEmittersOf, settleEach } from '../battery/batteryAccess';
+import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import { inactivityAllowedAmong, type InactivityDb } from './inactivityAccess';
 import { readCollectedInactivityDelay, readInactivityDelay } from './inactivitySettings';
 import {
@@ -455,11 +455,11 @@ async function removeReader(deps: InactivityRelayDeps, emitterId: string, reader
  * comme personne suivie, qui voyait son alerte et ne la voit plus reçoit l'effacement ; comme
  * lecteur, chaque alerte qu'on lui servait lui est retirée.
  */
-export async function reconcileInactivityOfAccount(deps: InactivityRelayDeps, userId: string): Promise<void> {
+export async function reconcileInactivityOfAccount(deps: InactivityRelayDeps, userId: string, options: { readonly formerEmitters?: FormerEmitters } = {}): Promise<void> {
   const departed = await removeOutsideAudience(deps, userId);
   departed.forEach((readerId) => emitCleared(deps, readerId, userId));
   await retract(deps, departed.map((readerId) => ({ emitterId: userId, readerId })));
-  const emitters = await formerEmittersOf(deps.prisma, userId);
+  const emitters = await formerEmittersFor(deps.prisma, userId, options.formerEmitters);
   if (emitters.length === 0) return;
   const allowed = await inactivityAllowedAmong(deps.prisma, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: new Date(deps.now()) });
   const lost = emitters.filter((emitterId) => !allowed.has(emitterId));

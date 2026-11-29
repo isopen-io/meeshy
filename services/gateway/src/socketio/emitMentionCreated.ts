@@ -48,8 +48,31 @@ export interface MentionCreatedParams {
   newlyMentionedUserIds: readonly string[];
   messageId: string;
   conversationId: string;
-  /** L'AUTEUR de l'édition, en `User.id`. Sert aussi de garde d'auto-mention. */
-  editorUserId: string;
+  /**
+   * L'AUTEUR de l'écriture, en `User.id`. Sert de garde d'auto-mention.
+   *
+   * `null` pour un expéditeur ANONYME du chemin d'ENVOI : il n'a aucun
+   * `User.id`, donc il ne peut pas s'auto-mentionner et aucun nommé ne peut
+   * lui être égal. Les quatre transports d'ÉDITION ont toujours un auteur
+   * inscrit.
+   */
+  editorUserId: string | null;
+  /**
+   * Ce que la charge ANNONCE comme expéditeur — le `senderId` que
+   * `MentionCreatedEventData` exige. **Par défaut `editorUserId`**, ce qui est
+   * le cas des quatre transports d'ÉDITION.
+   *
+   * Les deux champs restent SÉPARÉS parce qu'ils répondent à deux questions —
+   * « qui ne doit pas recevoir » et « qui le client doit nommer » — et parce
+   * que le chemin d'ENVOI les sépare déjà : un expéditeur anonyme n'a pas de
+   * `User.id`, et les deux sites annoncent alors son `Participant.id`. Les
+   * confondre ferait comparer un `Participant.id` à des `User.id`, la
+   * confusion d'espaces d'identifiants que `messageMentions.ts` documente
+   * comme ayant déjà coûté une règle — et, dans l'autre sens, annoncer `null`
+   * à des clients qui lisent ce champ serait un changement de FIL que la
+   * rétrocompatibilité interdit.
+   */
+  announcedSenderId?: string;
   content: string;
   timestamp: Date;
   /**
@@ -97,8 +120,8 @@ export interface MentionCreatedParams {
  * `message:edited` ne fan qu'à `conversation:<id>` : quelqu'un qui n'est pas
  * dans le salon de la conversation — sur sa liste, sur un autre écran,
  * ailleurs dans l'app — n'apprend par RIEN qu'on vient de le nommer. C'est
- * `mention:created` qui porte cette nouvelle, et le chemin d'envoi l'émet déjà
- * (`broadcastNewMessage`).
+ * `mention:created` qui porte cette nouvelle, sur le chemin d'ÉDITION comme
+ * sur celui d'ENVOI.
  *
  * L'éventail vivait déplié dans le seul `MessageHandler.handleMessageEdit`.
  * Aucune des trois routes REST d'édition n'émettait rien : nommer quelqu'un en
@@ -106,6 +129,16 @@ export interface MentionCreatedParams {
  * ou depuis le web (`PATCH /messages/:messageId`) ne lui parvenait jamais en
  * direct. Un point d'appel unique, donc, plutôt que quatre blocs qu'un
  * cinquième transport aurait la même occasion de ne pas recopier.
+ *
+ * **Les SIX transports y sont depuis #20970.** La version de #20897 disait que
+ * « le chemin d'envoi l'émet déjà (`broadcastNewMessage`) » : c'était faux au
+ * sens qui compte — le chemin d'envoi émettait son PROPRE bloc, à deux
+ * fichiers d'ici (`MessageHandler.broadcastNewMessage`,
+ * `MeeshySocketIOManager._broadcastNewMessage`), donc sans la porte des liens
+ * que cette unité venait de poser. Une prose juste par accident est une dette ;
+ * celle-là ne l'était même pas par accident, et la convergence l'a rendue vraie
+ * plutôt que de la réécrire. Le cliquet `mention-created-emission-sites-20970`
+ * interdit un septième bloc déplié.
  *
  * La garde d'auto-mention vit ICI : l'auteur sait qu'il vient de se nommer, et
  * c'est une garde qu'un nouvel écrivain oublierait.
@@ -156,10 +189,32 @@ export async function emitMentionCreated(params: MentionCreatedParams): Promise<
   // Les gardes qui ne coûtent RIEN d'abord : un éventail dont il ne reste
   // personne ne doit pas payer de lecture. Le plancher d'historique est déjà
   // résolu (`readership`), et l'auto-mention est une comparaison.
+  // `Boolean(mentionedUserId)` RESTITUE la garde de véracité que les deux blocs
+  // dépliés du chemin d'ENVOI portaient (`if (targetUserId && …)`) et que la
+  // convergence de #20970 avait laissée tomber. Inoffensive aujourd'hui — les
+  // deux résolveurs ne rendent que des `User.id` de base — mais une room
+  // `user:` composée sur un id vide est une adresse que personne n'habite, et
+  // la retirer en silence serait un écart de comportement non déclaré.
   const candidates = newlyMentionedUserIds.filter(
-    (mentionedUserId) => mentionedUserId !== editorUserId && !blocked?.has(mentionedUserId),
+    (mentionedUserId) =>
+      Boolean(mentionedUserId) && mentionedUserId !== editorUserId && !blocked?.has(mentionedUserId),
   );
   if (candidates.length === 0) return;
+
+  // Ce que la charge annonce, résolu UNE fois : `announcedSenderId` quand
+  // l'appelant le dit, l'auteur sinon. **`null` des deux côtés ⇒ rien ne
+  // part** — un appelant qui ne sait NI qui écrit NI qui annoncer ne peut pas
+  // composer une charge que `MentionCreatedEventData` déclare complète, et
+  // fabriquer une chaîne vide livrerait aux trois clients un expéditeur qui
+  // n'existe pas. Le même arbitrage FERMÉ que les deux ignorances ci-dessus,
+  // sur la même charge.
+  const announcedSenderId = params.announcedSenderId ?? editorUserId;
+  // VIDE autant que `null` : la prose ci-dessus parle de « fabriquer une chaîne
+  // vide », et un `=== null` ne la gardait pas — l'audit adversarial de #20970 a
+  // mesuré qu'une chaîne vide passait sous un commentaire qui affirmait
+  // l'inverse. Un prédicat qui ne garde pas ce que sa prose annonce est la
+  // forme de défaut que ce dépôt paie le plus cher.
+  if (!announcedSenderId) return;
 
   // La loi PARTAGÉE avec le puits de notification (`mentionRecipients.ts`), sur
   // une lecture bornée aux seuls nommés. `null` ⇒ on ne sait NI qui est retenu
@@ -184,7 +239,7 @@ export async function emitMentionCreated(params: MentionCreatedParams): Promise<
       io.to(ROOMS.user(mentionedUserId)).emit(SERVER_EVENTS.MENTION_CREATED, {
         messageId,
         conversationId,
-        senderId: editorUserId,
+        senderId: announcedSenderId,
         mentionedUserId,
         content,
         timestamp: timestamp.toISOString(),
