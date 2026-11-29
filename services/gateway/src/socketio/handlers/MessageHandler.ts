@@ -922,7 +922,7 @@ export class MessageHandler {
       const editReaders = await messageReadership(this.prisma, message.conversationId, validated.messageId, (err) =>
         handlerLogger.error('edit readership unresolvable — edit not delivered live nor queued', { messageId: validated.messageId, error: err }),
       );
-      const editBlocked = blockedReaderKeys(editReaders);
+      const editReaderBlocked = blockedReaderKeys(editReaders);
 
       // `mention:created` aux ENTRANTS, dans leur salon PERSONNEL : quelqu'un
       // que l'édition vient de nommer n'est pas forcément dans
@@ -972,24 +972,24 @@ export class MessageHandler {
         { conversationId: message.conversationId, messageId: validated.messageId, attachments: editedPayload.attachments },
         (error) => handlerLogger.error('reader-signed plan failed (socket edit) — no live per-reader delivery', { conversationId: message.conversationId, messageId: validated.messageId, error }),
       );
-      if (editReaders.kind !== 'unknown') {
-        // L'audience VIVANTE, pas la seule room de conversation (#20824) — la
-        // règle, sa raison et sa paresse vivent dans `editedAudienceRooms`, que
-        // les TROIS transports d'édition partagent. Lue DANS la garde
-        // `unknown` : sur ce chemin rien n'est émis, et la lecture
-        // journaliserait une erreur pour une émission qui n'aurait pas lieu.
-        const audienceRooms = await editedAudienceRooms({
-          prisma: this.prisma,
-          conversationId: message.conversationId,
-          perReaderPlan: editPlan,
-          onError: (error) => handlerLogger.error('live audience failed (socket edit) — room only', {
-            conversationId: message.conversationId, messageId: validated.messageId, error,
-          }),
-        });
+      // L'audience ADMISE rend AUSSI l'ensemble à taire, que la file lit (#20855).
+      const editAudience = editReaders.kind === 'unknown'
+        ? null
+        : await editedAudienceRooms({
+            prisma: this.prisma,
+            conversationId: message.conversationId,
+            perReaderPlan: editPlan,
+            readerBlocked: editReaderBlocked,
+            onError: (error) => handlerLogger.error('live audience failed (socket edit) — room only', {
+              conversationId: message.conversationId, messageId: validated.messageId, error,
+            }),
+          });
+      const editBlocked = editAudience?.blocked ?? editReaderBlocked;
+      if (editAudience !== null) {
         safeBroadcast('message:edited', () => emitEditedToReaders({
           io: this.io,
           conversationId: message.conversationId,
-          audienceRooms,
+          audienceRooms: editAudience.rooms,
           payload: editedPayload,
           plan: editPlan,
           sealed: NO_SEALED_EDIT,

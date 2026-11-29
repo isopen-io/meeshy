@@ -37,6 +37,46 @@ mais la loi d'AUDIENCE (« à qui compose-t-on l'adresse »).
 > **sur le chemin nominal de toute traduction** — pour un défaut qui n'existe
 > que sur l'édition. La prescription était la bonne intention au mauvais étage.
 
+## L'audit adversarial a rendu BLOQUANT, et sur le point qui décide
+
+La première rédaction ne retirait que la room **PERSONNELLE** de l'invité. Or
+`conversationAudienceRooms` amorce TOUJOURS l'adresse avec
+`ROOMS.conversation(id)`, et la jonction de cette room ne regarde pas les liens.
+**Un invité au lien échu qui avait le FIL OUVERT recevait donc le texte
+exactement comme avant** — c'est-à-dire dans le cas le PLUS probable des deux,
+celui où une échéance tombe pendant la lecture. Le lot ne fermait que l'invité
+connecté qui avait quitté l'écran.
+
+Et la même charge a une **troisième sortie** que les rooms ne gardent pas : la
+file hors ligne, dont l'entrée vit 48 h et dont le drain ne relit que
+l'activité, le bannissement et le plancher — jamais les liens.
+
+> **Le mécanisme juste était écrit dix lignes au-dessus, dans le fichier que le
+> lot modifiait** : « `readership` exclut par NOM DE ROOM, donc la room
+> personnelle d'un lecteur bloqué sort de la MÊME diffusion ». Rétrécir une
+> LISTE et EXCLURE une clé ne sont pas la même opération, et seule la seconde
+> atteint une room qu'on n'a pas composée. J'avais cité le mécanisme pour
+> justifier que l'élargissement était sûr, sans voir qu'il était aussi
+> l'instrument du rétrécissement.
+
+`loadAdmittedAudience` rend donc l'audience admise **ET SON COMPLÉMENT**
+(`excludedKeys`), et `editedAudienceRooms` en fait l'union avec le lectorat :
+une seule valeur ferme les TROIS sorties, dans la forme que les deux mécanismes
+existants consomment déjà (`blocked` ⇒ `except`, `excludedQueueKeys`).
+
+**Et l'union vit dans la LOI, pas aux trois sites.** La première réparation la
+recopiait trois fois — exactement ce que ce module existe pour empêcher, et le
+gate de taille l'a dit en refusant la troisième copie.
+
+L'audit a aussi invalidé la prémisse du lot — « aucun consommateur de
+`kind: 'room'` ne compose d'adresse personnelle » — en trouvant **deux** canaux
+qui le font avec du texte (`mention:created` et l'aperçu de
+`conversation:updated`). Le troisième qu'il nommait, `emitAttachmentUpdated`,
+est migré dans ce lot : il transporte plus qu'une édition (transcription Whisper
+entière, traductions, adresse du fichier) et il savait déjà qu'il fallait
+`except()` — « retirer leur room PERSONNELLE ne suffit pas » est écrit chez lui.
+Les deux autres sont #20897.
+
 ## La réparation : une seconde loi d'audience, nommée
 
 `loadAdmittedAudience` (`socketio/conversationAudienceRooms.ts`) rend l'audience
@@ -79,16 +119,54 @@ restent servis.
 
 | mutation | rouges |
 |---|---|
-| `loadAdmittedAudience` rendue à `loadLiveAudience` | **2** (l'invité échu, et le fail-closed) |
+| `loadAdmittedAudience` rendue à `loadLiveAudience` | **4** |
+| le COMPLÉMENT n'est plus rendu (`excludedKeys` vidé) | **2** (0 avant l'audit) |
+| l'union retirée de la loi (`blocked: readerBlocked`) | **2** (0 avant l'audit) |
+| **la PROJECTION perd `shareLinkId`** | **4** — et 0 avant que le double n'APPLIQUE le `select` |
 | `tsc --noEmit` (passerelle, sans pipe) | **0** |
-| `src/socketio` | **209 suites, 3 264 verts** |
+| `src/socketio` + `src/__tests__/unit/socketio` + `src/routes/conversations` | **327 suites, 4 416 verts** |
+| les trois gates de taille | **verts** (et celui de la passerelle a refusé la troisième copie de l'union) |
+
+**Trois mutations étaient VERTES avant l'audit**, et la quatrième l'était pour
+une raison de HARNAIS : le double d'audience partagé est aveugle au `select`,
+donc retirer la projection laissait tout vert pendant qu'en production Prisma ne
+rendrait pas la colonne. Le double l'APPLIQUE désormais dans ce fichier.
+
+> **Un témoin de PROJECTION ne s'écrit pas en assertant la requête.** La forme
+> évidente — « un `select` porte `shareLinkId` » — est satisfaite par la lecture
+> du PLAN signé, qui projette la même colonne pour une autre raison : elle
+> mesurerait la POPULARITÉ d'une colonne, pas la propriété du lot. C'est la
+> leçon du cycle 107, rencontrée dans le témoin écrit pour l'éviter. La forme
+> qui marche est de faire APPLIQUER la projection au double, et de laisser les
+> témoins de comportement tomber.
+
+Et un défaut de harnais symétrique a coûté quatre rouges ailleurs :
+`liveAudienceSharedBound.test.ts` ROUTAIT vers une table vide toute lecture dont
+le `select` porte `shareLinkId`, parce qu'avant ce lot seule une lecture de
+lectorat le projetait. **Un double qui ROUTE sur une projection parie que
+personne d'autre ne la demandera**, et le pari se perd dans le sens qui inquiète
+le moins : « zéro lecture d'audience ».
 
 ## Ce que le lot laisse ouvert, nommé
 
+- **#20897 — `mention:created` et l'aperçu de `conversation:updated`** portent
+  le texte vers une room PERSONNELLE sans interroger la porte. Deux charges
+  différentes, avec leur propre composition d'audience ; la mention pose en plus
+  une question de placement (un mentionné est nommé par son `User.id`, pas par
+  une participation — la loi juste est peut-être « un non-admis n'est pas
+  mentionnable »).
+- **#20896 — un INSCRIT entré par lien n'est jamais révoqué** quand le lien est
+  fermé, supprimé ou en révocation différée : `withoutExpiredShareLinks` ne lit
+  que `expiresAt`, et `revokeShareLinkGuests` ne vise que les anonymes. La borne
+  « ≤ 6 min » que l'issue invoquait ne vaut donc que des anonymes — pour un
+  inscrit, la fenêtre est la durée de vie de la socket. C'est le constat le plus
+  grave de l'audit, et il est PRÉEXISTANT.
 - **La branche `kind: 'room'` de `translationReaders` garde son ensemble
-  d'exclusions vide.** Ce n'est plus une exposition — aucun consommateur ne
-  compose d'adresse personnelle sur elle — mais c'est un piège armé : le
-  prochain composeur qui le fera doit appeler `loadAdmittedAudience`, et rien ne
-  l'y oblige. #20857 touche les trois canaux concernés ; ce constat y est versé.
+  d'exclusions vide** : un piège armé pour le prochain composeur d'adresse
+  personnelle, versé dans #20857.
+- **`complete` ne dit pas le fail-closed du lien** : `loadAdmittedAudience` rend
+  `complete` du SCAN, alors que la lecture des liens a pu rétrécir la liste sur
+  une panne. Aucun consommateur ne lit `complete` sur ce chemin aujourd'hui, et
+  c'est écrit sur place.
 - **La fiche publique d'un lien et le salon GLOBAL** restent hors de cette
   porte, par décision antérieure (#20183) — inchangé.

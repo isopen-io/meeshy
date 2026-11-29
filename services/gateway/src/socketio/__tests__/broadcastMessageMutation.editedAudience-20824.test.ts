@@ -58,8 +58,36 @@ const participants = (): MongoDocument[] => [
   { id: 'p-banned', userId: 'u-banned', conversationId: CONV, isActive: true, bannedAt: WRITTEN_AT, joinedAt: new Date('2026-10-01T00:00:00.000Z') },
 ];
 
+/**
+ * Le double d'audience partagé est AVEUGLE au `select` : il rend la ligne
+ * ENTIÈRE. C'est une cécité qui coûte ici, et l'audit adversarial du lot l'a
+ * mesurée — retirer `shareLinkId` de la projection laissait TOUS les témoins
+ * verts pendant qu'en production Prisma ne rendrait pas la colonne et que la
+ * garde deviendrait un no-op silencieux.
+ *
+ * Cette enveloppe APPLIQUE la projection. C'est la seule forme qui attrape la
+ * mutation, et il faut dire pourquoi la forme évidente ne marche pas : un
+ * témoin qui asserte « un `select` porte `shareLinkId` » est satisfait par la
+ * lecture du PLAN signé, qui projette la même colonne pour une autre raison.
+ * Il mesurerait la POPULARITÉ d'une colonne, pas la propriété du lot — c'est la
+ * leçon du cycle 107, rejouée dans le témoin écrit pour l'éviter.
+ */
+const projectingParticipants = (rows: MongoDocument[]) => {
+  const table = liveParticipantTable(rows);
+  return {
+    ...table,
+    findMany: async (args: Parameters<typeof table.findMany>[0] = {}) => {
+      const served = await table.findMany(args);
+      const select = (args?.select ?? null) as Record<string, unknown> | null;
+      if (select === null) return served;
+      const kept = Object.keys(select).filter((key) => select[key] === true);
+      return served.map((row) => Object.fromEntries(kept.map((key) => [key, row[key]])) as MongoDocument);
+    },
+  };
+};
+
 const prismaOf = (rows: MongoDocument[], links: MongoDocument[] = []) => ({
-  participant: liveParticipantTable(rows),
+  participant: projectingParticipants(rows),
   conversationShareLink: {
     findMany: jest.fn(async (args: any) => {
       const wanted: string[] = args?.where?.id?.in ?? [];
@@ -88,6 +116,9 @@ function managerInto(sink: Emitted[]) {
     getIO: () => ({
       to: (rooms: string | string[]) => chain(rooms, []),
     }),
+    // La file est la TROISIÈME sortie de la même charge, et son entrée vit
+    // 48 h : un témoin qui ne la regarde pas ne voit pas la sortie la plus
+    // exposée (audit adversarial de #20855).
     enqueueOfflineMessageMutation: jest.fn(async () => undefined),
     emitUnreadCountsToRecipients: jest.fn(async () => undefined),
   };
@@ -136,25 +167,63 @@ describe('#20824 — l’édition atteint la liste comme le fil', () => {
    * que l'invité quitte en sortant de l'écran — donc c'est l'adressage des
    * rooms PERSONNELLES qui a rendu la question nôtre.
    */
+  const linkGuests = () => [
+    ...participants(),
+    { id: 'p-expired', userId: 'u-expired', conversationId: CONV, isActive: true, shareLinkId: 'link-dead', joinedAt: new Date('2026-10-01T00:00:00.000Z') },
+    { id: 'p-valid', userId: null, conversationId: CONV, isActive: true, shareLinkId: 'link-live', joinedAt: new Date('2026-10-01T00:00:00.000Z') },
+  ];
+  const links = () => [
+    { id: 'link-dead', expiresAt: new Date('2026-10-15T00:00:00.000Z') },
+    { id: 'link-live', expiresAt: new Date('2099-01-01T00:00:00.000Z') },
+  ];
+
   it('n adresse pas l invité dont le lien d entrée est ÉCHU (#20855)', async () => {
     const sink: Emitted[] = [];
-    const guests = [
-      ...participants(),
-      { id: 'p-expired', userId: null, conversationId: CONV, isActive: true, shareLinkId: 'link-dead', joinedAt: new Date('2026-10-01T00:00:00.000Z') },
-      { id: 'p-valid', userId: null, conversationId: CONV, isActive: true, shareLinkId: 'link-live', joinedAt: new Date('2026-10-01T00:00:00.000Z') },
-    ];
-    const links = [
-      { id: 'link-dead', expiresAt: new Date('2026-10-15T00:00:00.000Z') },
-      { id: 'link-live', expiresAt: new Date('2099-01-01T00:00:00.000Z') },
-    ];
 
-    await editViaRest(prismaOf(guests, links), managerInto(sink));
+    await editViaRest(prismaOf(linkGuests(), links()), managerInto(sink));
 
     const rooms = editedRooms(sink);
-    expect(rooms).not.toContain(ROOMS.user('p-expired'));
+    expect(rooms).not.toContain(ROOMS.user('u-expired'));
     // Et l'invité au lien VIVANT reste servi : la garde n'est pas un rideau.
     expect(rooms).toContain(ROOMS.user('p-valid'));
   });
+
+  /**
+   * LE CAS DOMINANT, et celui que la première rédaction du lot laissait ouvert
+   * (constat bloquant de l'audit adversarial).
+   *
+   * Retirer la room PERSONNELLE ne suffit pas : `conversationAudienceRooms`
+   * amorce TOUJOURS l'adresse avec `conversation:<id>`, et la jonction de cette
+   * room ne regarde pas les liens. L'invité au lien échu qui a le FIL OUVERT
+   * recevait donc le texte exactement comme avant — c'est-à-dire dans le cas le
+   * PLUS probable des deux, celui où une échéance tombe pendant la lecture.
+   */
+  it('EXCEPTE sa room de la diffusion commune — la room du fil est toujours adressée (#20855)', async () => {
+    const sink: Emitted[] = [];
+
+    await editViaRest(prismaOf(linkGuests(), links()), managerInto(sink));
+
+    const edits = sink.filter((e) => e.event === SERVER_EVENTS.MESSAGE_EDITED);
+    expect(edits.some((e) => (Array.isArray(e.rooms) ? e.rooms : [e.rooms]).includes(ROOMS.conversation(CONV)))).toBe(true);
+    expect(edits.flatMap((e) => e.excepts)).toContain(ROOMS.user('u-expired'));
+  });
+
+  /**
+   * La TROISIÈME sortie, et la plus exposée : son entrée vit 48 h, et le drain
+   * ne relit que l'activité, le bannissement et le plancher — jamais les liens.
+   */
+  it('EXCLUT sa clé de la file hors ligne (#20855)', async () => {
+    const sink: Emitted[] = [];
+    const manager = managerInto(sink);
+
+    await editViaRest(prismaOf(linkGuests(), links()), manager);
+
+    const enqueued = (manager.enqueueOfflineMessageMutation as jest.Mock<any>).mock.calls[0]?.[0] as any;
+    expect(enqueued).toBeDefined();
+    expect([...(enqueued.excludedQueueKeys ?? [])]).toContain('u-expired');
+  });
+
+
 
   /**
    * FAIL-CLOSED, hérité de `withoutExpiredShareLinks` : une lecture de liens qui

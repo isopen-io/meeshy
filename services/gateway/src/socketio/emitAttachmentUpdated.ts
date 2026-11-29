@@ -7,7 +7,7 @@ import {
   emitToConversationParticipants,
   type ConversationRoomEmitter,
 } from './emitToConversationParticipants';
-import { loadLiveAudience } from './conversationAudienceRooms';
+import { loadAdmittedAudience } from './conversationAudienceRooms';
 import { enqueueForOfflineParticipants, type OfflineParticipantQueueDeps } from './offlineParticipantQueue';
 import { readerSignedPlanForMessageIdBestEffort } from './readerSignedDelivery';
 import { safeBroadcast } from './serverEmit';
@@ -35,6 +35,8 @@ export interface AttachmentUpdatedParams {
    * troncature sans fabriquer 50 001 lignes. La production ne le passe jamais.
    */
   audienceScanCap?: number;
+  /** L'horloge de l'échéance des liens (#20855). La production ne la passe jamais. */
+  now?: Date;
 }
 
 /**
@@ -98,7 +100,14 @@ export async function emitAttachmentUpdated(params: AttachmentUpdatedParams): Pr
   // journalisée, écrite ici une seconde fois sans borne. Ce qu'elle rend de
   // plus est le verdict de COMPLÉTUDE, dont la remise à la file ci-dessous
   // dépend.
-  const audience = await loadLiveAudience(prisma, conversationId, {
+  // #20855 — l'audience ADMISE, pas seulement VIVANTE. Cet événement est
+  // DÉCLARÉ porteur de texte par le dépôt, et ce qu'il transporte est pire
+  // qu'une édition : la transcription Whisper entière, ses traductions et
+  // l'adresse du fichier. Un invité dont le lien d'entrée est ÉCHU reste vivant
+  // au sens de `PARTICIPATION_VIVANTE`, donc il entrait dans les trois
+  // audiences de ce site — l'issue le nommait, et l'audit adversarial de #20855
+  // a mesuré qu'il était resté dehors.
+  const audience = await loadAdmittedAudience(prisma, conversationId, params.now ?? new Date(), {
     cap: params.audienceScanCap,
     scanLabel: 'attachment-updated',
     onError: (error) =>
@@ -138,7 +147,15 @@ export async function emitAttachmentUpdated(params: AttachmentUpdatedParams): Pr
     logger.error('attachment-updated readership unresolvable — nothing live, nothing queued', error, { conversationId, messageId }),
   );
   if (readership.kind === 'unknown') return;
-  const blocked = blockedReaderKeys(readership);
+  // Le COMPLÉMENT de l'audience admise rejoint les lecteurs bloqués (#20855) :
+  // le site sait déjà qu'il faut `except()` leur room, parce que « retirer leur
+  // room PERSONNELLE ne suffit pas » — c'est écrit vingt lignes plus bas. Et la
+  // file hérite de la même valeur.
+  const readerBlocked = blockedReaderKeys(readership);
+  const blocked: ReadonlySet<string> =
+    audience.excludedKeys.size === 0
+      ? readerBlocked
+      : new Set([...readerBlocked, ...audience.excludedKeys]);
 
   // #9646 — la pièce d'un message protégé (le vocal d'une flamme, dont la
   // transcription et les pistes TTS arrivent après l'envoi) part par

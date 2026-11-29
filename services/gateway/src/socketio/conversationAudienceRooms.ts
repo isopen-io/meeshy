@@ -243,6 +243,30 @@ const ROOM_TARGET_SELECT = { id: true, userId: true } as const;
 const ADMITTED_TARGET_SELECT = { id: true, userId: true, shareLinkId: true } as const;
 
 /**
+ * L'audience admise ET SON COMPLÉMENT — et le complément est la moitié qui
+ * ferme vraiment la porte (audit adversarial de #20855).
+ *
+ * Rétrécir la liste des rooms ADRESSÉES ne suffit pas : `conversationAudienceRooms`
+ * amorce TOUJOURS l'adresse avec `ROOMS.conversation(id)`, et la jonction de
+ * cette room ne regarde pas les liens (`join-user-conversations.ts`). Un invité
+ * au lien échu qui a le FIL OUVERT recevait donc le texte exactement comme
+ * avant — seul celui qui avait quitté l'écran était fermé, c'est-à-dire le cas
+ * le MOINS probable des deux.
+ *
+ * Et la même charge a une TROISIÈME sortie que les rooms ne gardent pas : la
+ * file hors ligne, dont l'entrée vit 48 h. Son exclusion se dit par CLÉ
+ * (`userId ?? id`), pas par room.
+ *
+ * `excludedKeys` porte donc les clés des participants VIVANTS mais NON ADMIS,
+ * dans la forme que les deux mécanismes existants consomment déjà : `blocked`
+ * de `emitEditedToReaders` (qui en fait un `except(ROOMS.user(clé))`) et
+ * `excludedQueueKeys` de la file. Une seule valeur ferme les trois sorties.
+ */
+export type AdmittedAudience = LiveAudience & {
+  readonly excludedKeys: ReadonlySet<string>;
+};
+
+/**
  * Les participants VIVANTS d'une conversation, réduits aux deux identités qui
  * nomment une room — en UNE lecture bornée, sans tri.
  *
@@ -286,17 +310,6 @@ export function filterLiveAudience(
 }
 
 /**
- * La room de conversation SUIVIE des rooms personnelles (`userId ?? id`),
- * dédoublonnées, pour UNE diffusion : Socket.IO ne remet l'événement qu'une
- * fois par socket présent dans plusieurs de ces rooms — et cette garantie n'est
- * vraie que par ÉMISSION, ce qui est la raison de n'en faire qu'une. Sans
- * participant nommé, la room de conversation seule, sous sa forme de chaîne.
- *
- * `ServerEmitIO.to` accepte `string | string[]` depuis le cycle 108 : une
- * audience de 50 000 part donc en un seul appel, dédoublonnée de bout en bout,
- * sans élargir la porte d'émission.
- */
-/**
  * L'audience ADMISE — vivante ET dont le lien d'entrée n'est pas ÉCHU (#20855).
  *
  * ─── Pourquoi une seconde fonction, et pas une option de la première ────────
@@ -333,7 +346,7 @@ export async function loadAdmittedAudience(
   conversationId: string,
   now: Date,
   options?: LoadLiveAudienceOptions,
-): Promise<LiveAudience> {
+): Promise<AdmittedAudience> {
   const scan = await scanLiveParticipants<ParticipantRoomTarget & { readonly shareLinkId?: string | null }>(
     prisma,
     conversationId,
@@ -341,9 +354,29 @@ export async function loadAdmittedAudience(
     options,
   );
   const admitted = await withoutExpiredShareLinks(prisma, scan.rows, now);
-  return { targets: admitted, complete: scan.complete };
+  // Le complément se calcule sur les lignes LUES, jamais sur une seconde
+  // lecture : `admitted` est un sous-ensemble de `scan.rows`, donc la
+  // différence est exacte sans rien demander à la base. Une lecture tronquée
+  // rend un complément tronqué — et c'est `complete` qui le dit, pas cet
+  // ensemble.
+  const admittedIds = new Set(admitted.map((target) => target.id));
+  const excludedKeys = new Set(
+    scan.rows.filter((row) => !admittedIds.has(row.id)).map((row) => row.userId ?? row.id),
+  );
+  return { targets: admitted, complete: scan.complete, excludedKeys };
 }
 
+/**
+ * La room de conversation SUIVIE des rooms personnelles (`userId ?? id`),
+ * dédoublonnées, pour UNE diffusion : Socket.IO ne remet l'événement qu'une
+ * fois par socket présent dans plusieurs de ces rooms — et cette garantie n'est
+ * vraie que par ÉMISSION, ce qui est la raison de n'en faire qu'une. Sans
+ * participant nommé, la room de conversation seule, sous sa forme de chaîne.
+ *
+ * `ServerEmitIO.to` accepte `string | string[]` depuis le cycle 108 : une
+ * audience de 50 000 part donc en un seul appel, dédoublonnée de bout en bout,
+ * sans élargir la porte d'émission.
+ */
 export function conversationAudienceRooms(
   conversationId: string,
   audience: LiveAudience,
