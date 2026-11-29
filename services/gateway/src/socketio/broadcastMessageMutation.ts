@@ -1,4 +1,4 @@
-import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type {
   MessageDeletedEventData,
   MessageExpiredEventData,
@@ -431,7 +431,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
     params.eventType === 'edited'
       ? await messageReadership(params.prisma, conversationId, messageId, onError)
       : { kind: 'room' };
-  const blockedKeys = blockedReaderKeys(readership);
+  const readerBlocked = blockedReaderKeys(readership);
   // #9646 — un message protégé qui porte des pièces : par destinataire, chacun
   // sa variante (scellée ou non) et ses adresses signées.
   //
@@ -456,6 +456,25 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
         (error) => onError?.(error),
       )
     : null;
+  // L'audience ADMISE de l'édition, lue ICI et non au site d'émission : son
+  // COMPLÉMENT alimente `blockedKeys`, que la file hors ligne lit aussi (audit
+  // adversarial de #20855). Rétrécir la seule liste de rooms laissait l'invité
+  // au lien échu recevoir le texte par la room de conversation — toujours
+  // amorcée, et jointe sans regarder les liens — et l'attendre 48 h en file.
+  //
+  // Sa paresse est intacte : `editedAudienceRooms` ne lit RIEN quand un plan
+  // par lecteur gouverne, et rien non plus quand l'événement n'est pas une
+  // édition.
+  const editedAudience = params.eventType === 'edited' && readership.kind !== 'unknown'
+    ? await editedAudienceRooms({
+        prisma: params.prisma,
+        conversationId,
+        perReaderPlan: plan,
+        readerBlocked,
+        onError,
+      })
+    : null;
+  const blockedKeys = editedAudience?.blocked ?? readerBlocked;
   try {
     const io = manager.getIO();
     if (readership.kind === 'unknown') {
@@ -476,17 +495,12 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       // (elle saute les comptes connectés). Élargir ne fuit pas — `readership`
       // exclut par NOM DE ROOM, donc la room personnelle d'un lecteur bloqué
       // ou sous plancher sort de la même diffusion. La règle, sa raison et sa
-      // paresse vivent dans `editedAudienceRooms`, partagé par les TROIS.
-      const audienceRooms = await editedAudienceRooms({
-        prisma: params.prisma,
-        conversationId,
-        perReaderPlan: plan,
-        onError,
-      });
+      // paresse vivent dans `editedAudienceRooms`, partagé par les TROIS, et
+      // son COMPLÉMENT est déjà dans `blockedKeys` (#20855).
       emitEditedToReaders({
         io,
         conversationId,
-        audienceRooms,
+        audienceRooms: editedAudience?.rooms ?? ROOMS.conversation(conversationId),
         payload: params.payload,
         plan,
         sealed,
