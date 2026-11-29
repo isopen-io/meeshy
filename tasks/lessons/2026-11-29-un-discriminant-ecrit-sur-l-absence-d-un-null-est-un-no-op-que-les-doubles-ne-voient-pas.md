@@ -1,8 +1,8 @@
-# Un discriminant écrit sur l'absence d'un `null` est un no-op que les doubles ne voient pas
+## Un discriminant écrit sur l'absence d'un `null` est un no-op que les doubles ne voient pas
 
 **2026-11-29** · trouvé en livrant #20896, sur le lot lui-même, avant sa fusion.
 
-## Le défaut, dans mon propre code
+### Le défaut, dans mon propre code
 
 La porte d'admission d'un lien de partage devait appliquer trois morts du lien
 aux porteurs SANS COMPTE, et l'échéance seule aux inscrits. Écrit :
@@ -19,7 +19,7 @@ forcément `null`, et sur un `undefined` ce discriminant rend `true` — **tout
 invité sans compte traité en inscrit, le correctif réduit à un no-op en
 production.**
 
-## Pourquoi aucun témoin ne pouvait le voir
+### Pourquoi aucun témoin ne pouvait le voir
 
 Les trois suites du lot passent `userId: null` explicitement, parce qu'un double
 Prisma rend ce qu'on lui dit. **Un double qui fournit la forme EXPLICITE d'une
@@ -33,7 +33,7 @@ Le dépôt a déjà payé ce piège quatre fois en production sur des `where`
 (`packages/shared/utils/prisma-unset.ts` les énumère), et il n'avait jamais été
 écrit pour une LECTURE.
 
-## La règle
+### La règle
 
 1. **Sur une colonne Mongo optionnelle, lire en égalité LÂCHE** (`== null`,
    `!= null`). C'est l'orthographe que la loi d'appartenance emploie déjà, pour
@@ -52,7 +52,7 @@ Le dépôt a déjà payé ce piège quatre fois en production sur des `where`
    indistinguable du cas « sans compte ») mais par un champ REQUIS dans le type
    de la porte : un appelant qui ne projette pas `userId` ne compile pas.
 
-## La question à poser
+### La question à poser
 
 Devant tout `x === null` / `x !== null` sur une colonne lue de Mongo :
 **« cette colonne est-elle ÉCRITE par tous ses créateurs ? »** — et la réponse

@@ -1,8 +1,8 @@
-# Un lien de partage meurt de QUATRE façons, et la porte d'admission les lit toutes — pour les porteurs SANS COMPTE
+## Un lien de partage meurt de QUATRE façons, et la porte d'admission les lit toutes — pour les porteurs SANS COMPTE
 
 **Date** : 2026-11-29 · **Issue** : #20896 · **Statut** : appliqué
 
-## La mesure
+### La mesure
 
 Deux lecteurs du même fait vivaient à deux fichiers l'un de l'autre, et ne
 lisaient pas les mêmes colonnes :
@@ -26,7 +26,7 @@ HORAIRE en dernier recours. Pendant toute cette fenêtre, le REST répondait à 
 invités « accès retiré » (`guestAccessEnd`, sur chaque requête) pendant que la
 room leur servait messages, traductions et adresses signées.
 
-## La décision
+### La décision
 
 **UNE loi dit « ce lien admet-il encore ? »** — `services/shareLinkAdmission.ts`
 (`shareLinkAdmissionEnd`, `shareLinkRevocationAfterAdmission`) — et les deux
@@ -45,7 +45,7 @@ déménagé dans la loi (ré-exportés depuis `guestAccessEnd`, l'adresse que le
 quatre appelants connaissent) : ce sont des propriétés de la révocation d'un
 LIEN, pas de la fin d'accès d'un invité.
 
-## Ce qui NE change pas, et c'est une décision — l'invité INSCRIT
+### Ce qui NE change pas, et c'est une décision — l'invité INSCRIT
 
 `routes/conversations/link-admission.ts` pose `shareLinkId` sur une ligne
 `type: 'user'` : **un INSCRIT entre par lien**, et le porte pour toujours —
@@ -67,7 +67,7 @@ visent donc PAS :
 La question « un inscrit entré par lien garde-t-il son accès quand le lien
 meurt ? » est #20908, assignée au porteur. Rien n'y est anticipé.
 
-## Trois arbitrages de forme
+### Trois arbitrages de forme
 
 1. **Le discriminant est la PRÉSENCE d'un compte, en égalité LÂCHE — et
    `userId` est REQUIS dans le type de la porte.** `link-admission-guest.ts`
@@ -109,7 +109,7 @@ meurt ? » est #20908, assignée au porteur. Rien n'y est anticipé.
    Le prix est une remise PERDUE, que la relecture REST rattrape ; l'inverse
    serait un contenu servi à qui quatre portes le refusent.
 
-## Les TREIZE lecteurs du lien, relevés — et pourquoi onze restent sur l'échéance
+### Les TREIZE lecteurs du lien, relevés — et pourquoi onze restent sur l'échéance
 
 Une énumération de sites porte deux affirmations (leçon 261), et la seconde —
 « ce sont les sites où la règle s'applique » — se mesure. Relevé fait sur
@@ -134,7 +134,7 @@ fil. L'élargir ici aurait tranché #20908 en douce, sur neuf sites à la fois.
 Quand #20908 sera tranchée, c'est cette famille qu'il faudra suivre — son
 critère de fin le dit.
 
-## Le nom
+### Le nom
 
 `withoutExpiredShareLinks` dit moins que sa loi. Il n'a PAS été renommé ici :
 ses trois appelants vivent dans des fichiers que #20855 et #20846 écrivaient au
@@ -142,7 +142,7 @@ même moment, et la règle d'asymétrie du dépôt interdit de les disputer pour
 gain de prose. Le renommage est **#20907**, et la dette est consignée, pas
 gardée par confort.
 
-## Preuve
+### Preuve
 
 | gate | verdict |
 |---|---|
