@@ -1,8 +1,8 @@
-# Un cache sans déduplication EN VOL perd la course que son invalidation croit gagner
+## Un cache sans déduplication EN VOL perd la course que son invalidation croit gagner (2026-11-29, #21008)
 
 **2026-11-29 · #21008 · `services/gateway/src/services/preferences/privacy-cache.ts`**
 
-## La leçon
+### La leçon
 
 Un cache mémoire qui lit la base sur un miss a **trois** états, pas deux :
 *chaud*, *froid*, et **en vol**. Le troisième n'existe dans aucune structure tant
@@ -28,7 +28,7 @@ consentie que c'était avant. La race les rendait, par une fenêtre plus courte,
 > celle que le module avait déjà instruite (six copies, un seul point d'entrée).
 > La seconde est une question d'ORDRE, et aucun inventaire ne la rend.
 
-## Les trois formes de la réparation, et pourquoi la troisième n'avait pas de témoin
+### Les trois formes de la réparation, et pourquoi la troisième n'avait pas de témoin
 
 - **Retrait synchrone dans les DEUX issues.** Un `.finally` sur une chaîne
   détachée laisse un appelant voir l'entrée d'une lecture déjà rejetée : la panne
@@ -52,7 +52,7 @@ sa promesse en main et ne relit plus la carte.
 > PARTAGÉE (et non une valeur), compter les acteurs nécessaires à l'observer
 > avant de conclure que la mutation « ne change rien ».
 
-## Et le corollaire de MÉTHODE, qui a failli faire passer tout le lot au vert
+### Et le corollaire de MÉTHODE, qui a failli faire passer tout le lot au vert
 
 Deux de mes propres témoins mesuraient un volume que le harnais avait réduit à
 un, **en passant au VERT** :

@@ -1,8 +1,8 @@
-# Le cache des préférences de confidentialité déduplique ses lectures EN VOL, et une invalidation gagne contre une lecture déjà partie
+## Le cache des préférences de confidentialité déduplique ses lectures EN VOL, et une invalidation gagne contre une lecture déjà partie (2026-11-29, #21008)
 
 **Date** : 2026-11-29 · **Issue** : #21008 · **Suivi ouvert** : #21025
 
-## Décision
+### Décision
 
 `loadPrivacyPreferencesCached` (`services/preferences/privacy-cache.ts`) tient
 désormais **deux** structures, et la seconde est la pièce qui manquait entre
@@ -31,7 +31,7 @@ Trois propriétés, chacune gardée par un témoin et prouvée par mutation
    abandonnée puis reconstituée par un autre appelant n'est pas retirée par la
    nôtre. Il faut TROIS appelants pour l'observer.
 
-## Pourquoi la carte en vol est sans TTL
+### Pourquoi la carte en vol est sans TTL
 
 L'entrée se retire d'elle-même dans les deux issues : une expiration n'aurait
 rien à rattraper qu'un règlement. Elle introduirait en revanche un état — « en
@@ -42,7 +42,7 @@ se règle JAMAIS, et c'est la borne de TAILLE qui le transforme en dépense fixe
 l'entrée la plus ancienne est évincée (FIFO), au pire coût d'une lecture
 dupliquée pour un appelant ultérieur.
 
-## Et une invalidation gagne contre une lecture déjà partie
+### Et une invalidation gagne contre une lecture déjà partie
 
 Défaut **antérieur** à ce lot, mesuré sur `origin/dev` nu, et fermé ici parce que
 c'est ce lot qui a fait de « une lecture en cours » une chose nommée.
@@ -70,7 +70,7 @@ remplissage de cache SAUTÉ — la valeur servie reste juste, la lecture suivant
 repart de la base — et elle se trompe toujours du côté de la FRAÎCHEUR. Les
 préférences changent rarement : c'est l'hypothèse qui porte déjà le TTL.
 
-## Conséquence : l'atténuation de #20978 est retirée
+### Conséquence : l'atténuation de #20978 est retirée
 
 `socketio/drainDeliveryReceipt.ts` lisait la préférence une fois avant l'éventail
 et JETAIT son résultat — un ORDRE, pas un verdict, posé uniquement parce que la
@@ -85,7 +85,7 @@ et elle est désormais SANS OBJET (avec la déduplication et sans elle ⇒ 1).
 > commentaire du drain ne porte aucun NOMBRE d'appelants, il porte la commande
 > qui les relève : ce lot a d'abord estimé sept et mesuré vingt-et-un.
 
-## Ce que cette décision ne tranche pas
+### Ce que cette décision ne tranche pas
 
 Le double de `PrivacyPreferencesService` du harnais socketio ne porte pas
 `shouldShowReadReceipts`, le `TypeError` est avalé, et le drain n'émet aucun
