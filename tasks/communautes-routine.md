@@ -1178,3 +1178,19 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Revue adversariale : non bloquante. Corrigé dans le lot : droits partiels, témoin des portes qui ne pouvait pas tomber, témoin de la décision `canViewHistory`. Détaché : #20993 (lien lu au moment de l'instantané, course de `restoreBefore`, `guestShareLinkId`, `shareLinkId` d'un passage précédent).
 - Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/services`, `src/__tests__/unit/routes/conversations`, `src/services/conversations`, `src/routes/conversations`, `src/__tests__/security`, sweeps de réactivation et `tsc-never-loaded` verts hors HEIF (binaires absents du conteneur, connu).
 - Prochain lot recommandé : #20993, puis #20950 et #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 15:37 UTC
+
+- #20994 (#20951) fusionnée dans `dev` à 17 h 20 UTC (`0ba3239a8`) : `dev` a bougé deux fois pendant les dispatchs (26 commits, aucun fichier commun) ; fusionnée dans la branche, `tsc` et 241 suites rejoués sur l'arbre fusionné, preuve commentée sur la PR. #20951 fermée avec sa preuve.
+
+## 2026-11-29 — réveil 17:37 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `conversationEntryAdmission.ts`, `salonEntryConfirmation.ts`, `memberAdmission.ts`, `sharing-invite.ts` ni `link-admission*.ts` (les PR ouvertes touchent les mentions, les cercles, le temps réel, le non-lu, le jeu).
+- Lot : #20993 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `resolveConversationEntry` : `canViewHistory` absent d'une ligne héritée entrée par lien lit `allowViewHistory` du lien d'arrivée (`departedLinkGrant`, via `guestShareLinkId` — colonne puis copie embarquée — et `linkGrantsHistory`) au lieu de se figer fermé ; lien introuvable ou identifiant malformé ⇒ fermé.
+- `restoreBefore` (`salonEntryConfirmation.ts`) : l'état d'avant ne se repose que sur une ligne qui porte encore l'empreinte de la porte démentie (`wrote` : type, rang, langue, lien) ; la corbeille se repose AVANT les colonnes. Sortie → porte B → sortie n'est plus écrasé. Deux passages de même empreinte (deux ajouts) ne se distinguent pas : assumé, écrit sur place.
+- L'ajout et l'invitation réintègrent avec `shareLinkId: null` (`REJOIN_WITHOUT_LINK`) : la ligne ne compte plus parmi les arrivées d'un lien d'un passage précédent.
+- Témoins : `conversationEntryAdmission.test.ts` (+5), `salon-entry-confirmation.test.ts` (+5, dont trois sur une ligne en mémoire qui ÉVALUE le `where`), `community-salon-doors.test.ts` (+5). Rouges prouvés : 10 avant le code, 3 avant les correctifs d'audit.
+- Revue adversariale : un BLOQUANT corrigé dans le lot — la corbeille se reposait après les colonnes, donc sous une empreinte que la première écriture venait d'effacer (la conversation sortait de « supprimé pour moi ») ; témoin réécrit contre une ligne qui évalue le `where`. Corrigé aussi : `displayName` retiré de l'empreinte (un renommage réécrit les lignes inactives), identifiant de lien malformé lu introuvable plutôt qu'en 500.
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/services`, `src/__tests__/unit/routes`, `src/services/conversations`, `src/routes/conversations`, `src/__tests__/security`, `src/__tests__/unit/*.test.ts`, `tsc-never-loaded` : 1 919 suites vertes, seule `UploadProcessor.heif-conversion` rouge (binaire `heif-convert` absent du conteneur, connu).
+- Prochain lot recommandé : #20950, puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.

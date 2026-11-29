@@ -6,7 +6,7 @@ import { announceMembershipAdmission } from '../../routes/conversations/membersh
 import { postJoinSystemMessage } from './joinSystemMessage';
 import { NEW_MEMBER_PERMISSIONS } from '../participantRights';
 import { newMemberRefusal } from './newMemberAdmission';
-import { resolveConversationEntry, REJOIN_PARTICIPANT_STATE } from './conversationEntryAdmission';
+import { resolveConversationEntry, REJOIN_PARTICIPANT_STATE, REJOIN_WITHOUT_LINK } from './conversationEntryAdmission';
 import { commitParticipantRejoin } from './rejoinParticipantWrite';
 import { recipientLanguage } from '../../utils/recipient-language';
 import { announceConversationLanguageChange } from '../message-translation/conversationLanguageChanges';
@@ -190,7 +190,7 @@ export async function admitConversationMember(
     const committed = await givenBackOnFailure(spend, commitParticipantRejoin<{ id: string }>({
       prisma,
       participantId: entry.participantId,
-      data: { ...REJOIN_PARTICIPANT_STATE, ...addedMemberFields },
+      data: { ...REJOIN_PARTICIPANT_STATE, ...addedMemberFields, ...REJOIN_WITHOUT_LINK },
     }));
     if (committed.outcome !== 'rejoined') await giveBack();
     if (committed.outcome === 'banned') return { userId, outcome: 'banned' };
@@ -223,6 +223,8 @@ export async function admitConversationMember(
     community, admission: communityAdmission, userId, participantId: joinedParticipantId, conversationId, now: joinedAt,
     // #20933 — une réintégration démentie rend la ligne à son état d'avant.
     withdrawTo: entry.departure,
+    // #20993 — et seulement sur une ligne qui porte encore ce que cet ajout a écrit.
+    wrote: entry.outcome === 'rejoin' ? { ...addedMemberFields, ...REJOIN_WITHOUT_LINK } : addedMemberFields,
   }, (guard) => applyCommunityAdmission(prisma, guard.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, ports.io))));
   if (!confirmed) return { userId, outcome: 'community-forbidden' };
   announceConversationLanguageChange({ kind: 'arrival', conversationId, language: addedMemberFields.language, readerUserId: userId });
