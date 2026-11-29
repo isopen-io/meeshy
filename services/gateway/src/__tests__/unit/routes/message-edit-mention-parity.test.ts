@@ -253,61 +253,6 @@ describe('PUT /messages/:messageId — les obligations d\'une édition ne dépen
     }));
   });
 
-
-  /**
-   * #20897 — **le CÂBLAGE de la garde, sur ce transport, de bout en bout.**
-   *
-   * L'audit adversarial du lot a mesuré que rendre ce site d'appel à la loi du
-   * plancher seul laissait 368 suites et 5 035 témoins verts : les témoins
-   * exerçaient la LOI et la FONCTION, jamais le SITE. Le cliquet
-   * `mention-created-wiring-sweep` garde la PROVENANCE du verdict sur les
-   * quatre transports ; ce témoin-ci garde la CHAÎNE sur un transport, et les
-   * deux ne se subsument pas — un balayage de source ne prouve pas qu'un `await`
-   * remonte jusqu'à l'émission.
-   *
-   * Les deux témoins vont par PAIRE, et le second n'est pas un ornement : sans
-   * lui, « les clés portent Bob » passerait aussi par le fail-closed de la loi
-   * sur une lecture de liens absente du harnais — c'est-à-dire pour une raison
-   * qui n'a rien à voir avec l'échéance.
-   */
-  const editerEnNommantBobEntreParLien = async (link: Record<string, unknown>) => {
-    mockReconcileEditedMentions.mockResolvedValue({
-      validatedUsernames: ['bob'],
-      validatedUserIds: ['user-bob'],
-      newlyMentionedUserIds: ['user-bob'],
-      reconciled: true,
-    });
-    const prisma = (app as any).prisma;
-    // La lecture CIBLÉE de la loi des lecteurs nommés, honorée : sans cela le
-    // double jugerait des lignes qu'elle n'a pas demandées.
-    prisma.participant.findMany.mockImplementation(async (args: any) =>
-      (args?.where?.userId?.in as string[] | undefined)?.includes('user-bob')
-        ? [{ userId: 'user-bob', shareLinkId: 'lnk-1', joinedAt: new Date('2026-11-01T00:00:00Z'), anonymousSession: null }]
-        : [{ userId: USER_ID }]
-    );
-    prisma.conversationShareLink = { findMany: jest.fn<any>().mockResolvedValue([link]) };
-
-    await editRequest(app, 'salut @bob');
-    const withheld = mockEmitMentionCreated.mock.calls[0]?.[0]?.withheld;
-    return withheld?.kind === 'withheld' ? (withheld.keys as ReadonlySet<string>) : withheld?.kind;
-  };
-
-  it('retient le nommé dont le lien d\'entrée est ÉCHU — la garde atteint l\'émission', async () => {
-    const keys = await editerEnNommantBobEntreParLien({
-      id: 'lnk-1', isActive: true, expiresAt: new Date('2026-11-02T00:00:00Z'), guestRevocationPendingAt: null,
-    });
-
-    expect(keys).toEqual(new Set(['user-bob']));
-  });
-
-  it('et ne retient PERSONNE quand ce même lien VIT', async () => {
-    const keys = await editerEnNommantBobEntreParLien({
-      id: 'lnk-1', isActive: true, expiresAt: new Date('2099-01-01T00:00:00Z'), guestRevocationPendingAt: null,
-    });
-
-    expect(keys).toEqual(new Set());
-  });
-
   it('transforme les liens `[[url]]` en liens traçables AVANT l\'écriture, comme à l\'envoi', async () => {
     mockReconcileEditedLinks.mockResolvedValue({ processedContent: 'regarde m+tok3n', trackingLinks: [], reconciled: true });
 

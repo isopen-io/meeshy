@@ -62,9 +62,12 @@
  * fixed the lie and broke something else: `unreadVerdict.ts` promises that the
  * display fallback does not change for the REST readers and the list, and
  * those throw the verdict away, so they would have gone from a slightly-high
- * badge to a ZERO nothing repairs (the web list runs at
- * `staleTime: Infinity`). Both publics are served only by keeping the count
- * and naming the ignorance beside it.
+ * badge to a ZERO that nothing repairs IN THE INTERVAL (the web list runs at
+ * the default `staleTime: 30_000` with `refetchOnMount`/`refetchOnWindowFocus`
+ * by predicate — NOT `staleTime: Infinity`, which this comment claimed until
+ * #20939 measured it; the iOS app-icon badge, written to disk cache, does
+ * survive a restart). Both publics are served only by keeping the count and
+ * naming the ignorance beside it.
  *
  * Related but NOT the mechanism used here: `UnreadableHidingPosture`
  * (`messaging/messageReadAccess.ts`) names the same choice as `'serve' |

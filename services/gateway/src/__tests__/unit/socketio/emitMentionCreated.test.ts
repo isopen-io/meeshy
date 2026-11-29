@@ -9,14 +9,20 @@ import { describe, it, expect, jest } from '@jest/globals';
 import { emitMentionCreated } from '../../../socketio/emitMentionCreated';
 
 /**
- * Le verdict qui n'écarte PERSONNE — ce que portent les témoins dont le sujet
- * n'est pas la garde. Il remplace l'OMISSION, que le champ n'autorise plus
- * (#20897) : `withheld` est requis, parce qu'omis il servait tous les nommés en
- * silence et qu'aucun chemin de production n'en bénéficiait.
+ * La porte des destinataires NOMMÉS (#20897) ne retient personne ici : aucune
+ * ligne de participation ne remonte, donc aucun lien ni aucune demande en
+ * attente ne décide — le régime de la portée `directory`, voulu et gelé par son
+ * propre témoin (`emitMentionCreated.recipients.test.ts`). Les attentes de ce
+ * fichier portent sur les gardes qui PRÉCÈDENT cette porte, et elles sont
+ * inchangées.
  */
-const RIEN_ECARTE = { kind: 'withheld', keys: new Set<string>() } as const;
+const noParticipants = () => ({
+  participant: { findMany: jest.fn(async (_args: { where: unknown; select: unknown }) => [] as never[]) },
+  conversationShareLink: { findMany: jest.fn(async (_args: { where: unknown; select: unknown }) => [] as never[]) },
+});
 
 const CONTEXT = {
+  prisma: noParticipants(),
   messageId: 'msg-1',
   conversationId: 'conv-1',
   editorUserId: 'u-editor',
@@ -39,10 +45,10 @@ function makeIO() {
 }
 
 describe('emitMentionCreated', () => {
-  it('émet dans le salon PERSONNEL de chaque entrant', () => {
+  it('émet dans le salon PERSONNEL de chaque entrant', async () => {
     const { io, emitsTo } = makeIO();
 
-    emitMentionCreated({ io, newlyMentionedUserIds: ['u-bob', 'u-carol'], ...CONTEXT, withheld: RIEN_ECARTE });
+    await emitMentionCreated({ io, newlyMentionedUserIds: ['u-bob', 'u-carol'], ...CONTEXT });
 
     expect(emitsTo('user:u-bob')).toEqual([[
       'mention:created',
@@ -59,29 +65,38 @@ describe('emitMentionCreated', () => {
   });
 
   // Se notifier soi-même est un bruit pur : l'auteur SAIT qu'il vient de se nommer.
-  it('saute l’auteur quand il se nomme lui-même', () => {
+  it('saute l’auteur quand il se nomme lui-même', async () => {
     const { io, emitsTo } = makeIO();
 
-    emitMentionCreated({ io, newlyMentionedUserIds: ['u-editor', 'u-bob'], ...CONTEXT, withheld: RIEN_ECARTE });
+    await emitMentionCreated({ io, newlyMentionedUserIds: ['u-editor', 'u-bob'], ...CONTEXT });
 
     expect(emitsTo('user:u-editor')).toEqual([]);
     expect(emitsTo('user:u-bob')).toHaveLength(1);
   });
 
-  it('ne touche à rien sans entrant', () => {
+  it('ne touche à rien sans entrant', async () => {
     const { io } = makeIO();
 
-    emitMentionCreated({ io, newlyMentionedUserIds: [], ...CONTEXT, withheld: RIEN_ECARTE });
+    await emitMentionCreated({ io, newlyMentionedUserIds: [], ...CONTEXT });
 
     expect(io.to).not.toHaveBeenCalled();
   });
 
-  it('ne lève pas sans couche Socket.IO', () => {
-    expect(() => emitMentionCreated({ io: null, newlyMentionedUserIds: ['u-bob'], ...CONTEXT })).not.toThrow();
+  it('ne lève pas sans couche Socket.IO', async () => {
+    // `not.toThrow()` sur une fonction ASYNC ne peut pas tomber — elle ne lève
+    // jamais de façon synchrone, et la promesse partirait non gardée. Le témoin
+    // interroge donc la PROMESSE, et vérifie en plus qu'aucune lecture n'a eu
+    // lieu : sans couche Socket.IO, l'éventail sort avant de payer quoi que ce
+    // soit.
+    const prisma = noParticipants();
+    await expect(
+      emitMentionCreated({ ...CONTEXT, prisma, io: null, newlyMentionedUserIds: ['u-bob'] }),
+    ).resolves.toBeUndefined();
+    expect(prisma.participant.findMany).not.toHaveBeenCalled();
   });
 
   // Un éventail en panne ne doit pas défaire une édition déjà commise.
-  it('signale une émission en échec sans lever, et continue vers les suivants', () => {
+  it('signale une émission en échec sans lever, et continue vers les suivants', async () => {
     const onError = jest.fn();
     const boom = new Error('socket closed');
     const emits: Record<string, jest.Mock<any>> = {};
@@ -94,9 +109,9 @@ describe('emitMentionCreated', () => {
       }),
     };
 
-    expect(() => emitMentionCreated({
-      io, newlyMentionedUserIds: ['u-bob', 'u-carol'], ...CONTEXT, withheld: RIEN_ECARTE, onError,
-    })).not.toThrow();
+    await expect(emitMentionCreated({
+      io, newlyMentionedUserIds: ['u-bob', 'u-carol'], ...CONTEXT, onError,
+    })).resolves.toBeUndefined();
 
     expect(onError).toHaveBeenCalledWith(boom);
     expect(emits['user:u-carol']).toHaveBeenCalled();
@@ -104,8 +119,8 @@ describe('emitMentionCreated', () => {
 });
 
 /**
- * Le PLANCHER D'HISTORIQUE **et le LIEN D'ENTRÉE** sur cette charge, qui porte
- * `content` — le texte APRÈS édition.
+ * Le PLANCHER D'HISTORIQUE sur cette charge, qui porte `content` — le texte
+ * APRÈS édition.
  *
  * Un audit adversarial a mesuré que la garde n'avait AUCUN témoin :
  * neutralisée, 2 400 témoins de `src/socketio` restaient verts, et aucun
@@ -116,38 +131,18 @@ describe('emitMentionCreated', () => {
  * `ReadonlySet` ne peut pas dire « je ne sais pas », donc l'aplatir rendait un
  * ensemble VIDE sur `'unknown'` et poussait le texte à TOUS les nommés
  * exactement quand `message:edited` se taisait — deux sorties de la même
- * résolution, arbitrées en sens opposés.
- *
- * ─── Ce que #20897 a changé à ce bloc, et pourquoi ──────────────────────────
- *
- * Le verdict passé était `messageReadership` — le plancher SEUL. Le quatrième
- * témoin de ce bloc portait « sur `room`, tout le monde est servi — le verdict
- * nominal ne restreint rien », et c'était **exact de la loi du plancher** :
- * elle rend `{ kind: 'room' }` dès que personne n'est sous plancher, le cas
- * NOMINAL. Il GELAIT pourtant un défaut, parce que ce verdict n'avait jamais
- * regardé le LIEN D'ENTRÉE — un mentionné dont le lien était ÉCHU y était donc
- * « servi », et c'est ce que le témoin attestait.
- *
- * > **Un titre de témoin qui énumère ce qu'il GARDE est une affirmation comme
- * > une autre, et celle-ci a tenu parce qu'elle décrivait fidèlement le
- * > code** — la forme de #20906 (`withoutExpiredShareLinks`, « sans les liens
- * > ÉCHUS »), rejouée un cran plus haut : non plus un NOM qui figeait une
- * > étroitesse, mais un VERDICT.
- *
- * Le champ porte désormais `namedReadersWithheld`, qui compose les DEUX lois.
- * Les témoins ci-dessous couvrent ses deux états, et le dernier remplace celui
- * qui gelait le défaut : un verdict qui n'écarte personne ne restreint rien,
- * ce qui est vrai — et le lecteur au lien mort n'y est plus.
+ * résolution, arbitrées en sens opposés. Les trois témoins ci-dessous couvrent
+ * les trois états du verdict.
  */
-describe('emitMentionCreated — le plancher d’historique ET le lien d’entrée', () => {
-  it('n’émet RIEN vers un nommé que le plancher écarte', () => {
+describe('emitMentionCreated — le plancher d’historique', () => {
+  it('n’émet RIEN vers un nommé que le plancher écarte', async () => {
     const { io, emitsTo } = makeIO();
 
-    emitMentionCreated({
+    await emitMentionCreated({
       io,
       newlyMentionedUserIds: ['u-bob', 'u-carol'],
       ...CONTEXT,
-      withheld: { kind: 'withheld', keys: new Set(['u-bob']) },
+      readership: { kind: 'readers', rooms: ['user:u-carol'], excludedQueueKeys: new Set(['u-bob']) },
     });
 
     expect(emitsTo('user:u-bob')).toEqual([]);
@@ -155,32 +150,45 @@ describe('emitMentionCreated — le plancher d’historique ET le lien d’entr�
     expect(emitsTo('user:u-carol')).toHaveLength(1);
   });
 
-  it('sur `unknown`, rien ne part — l’ignorance ne vaut pas « personne n’est bloqué »', () => {
+  it('sur `unknown`, rien ne part — l’ignorance ne vaut pas « personne n’est bloqué »', async () => {
     const { io, emitsTo } = makeIO();
 
-    emitMentionCreated({
+    await emitMentionCreated({
       io,
       newlyMentionedUserIds: ['u-bob', 'u-carol'],
       ...CONTEXT,
-      withheld: { kind: 'unknown' },
+      readership: { kind: 'unknown' },
     });
 
     expect(emitsTo('user:u-bob')).toEqual([]);
     expect(emitsTo('user:u-carol')).toEqual([]);
   });
 
-  it('un verdict qui n’écarte PERSONNE ne restreint rien', () => {
+  it('sur `room`, tout le monde est servi — le verdict nominal ne restreint rien', async () => {
     const { io, emitsTo } = makeIO();
 
-    emitMentionCreated({
+    await emitMentionCreated({
       io,
       newlyMentionedUserIds: ['u-bob', 'u-carol'],
       ...CONTEXT,
-      withheld: { kind: 'withheld', keys: new Set() },
+      readership: { kind: 'room' },
     });
 
     expect(emitsTo('user:u-bob')).toHaveLength(1);
     expect(emitsTo('user:u-carol')).toHaveLength(1);
   });
 
+  /**
+   * Un verdict ABSENT ne restreint rien : c'est le défaut d'un véritable chemin
+   * d'ENVOI. Ce témoin est ce qui rend le précédent vérifiable — sans lui,
+   * « rien ne part » ne distingue pas « écarté » de « cette fonction n'émet
+   * plus ».
+   */
+  it('sans verdict, le comportement d’origine est intact', async () => {
+    const { io, emitsTo } = makeIO();
+
+    await emitMentionCreated({ io, newlyMentionedUserIds: ['u-bob'], ...CONTEXT });
+
+    expect(emitsTo('user:u-bob')).toHaveLength(1);
+  });
 });

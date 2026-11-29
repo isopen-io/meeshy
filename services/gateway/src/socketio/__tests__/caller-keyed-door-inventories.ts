@@ -185,7 +185,7 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['routes/conversations/core-list.ts#prédicat:(p) => isAnonymousViewer ? p.id === userId : p.userId === userId', 'predicat-d-identite-en-code'],
   ['routes/conversations/delete-for-me.ts#clause:conversationId, userId, isActive: true', 'clause-d-appartenance'],
   ['routes/conversations/leave.ts#clause:conversationId: id, userId, isActive: true', 'clause-d-appartenance'],
-  ['routes/conversations/link-admission.ts#clause:id: entry.participantId', 'clause-par-cle-primaire'],
+  ['routes/conversations/link-admission-registered.ts#clause:id: entry.participantId', 'clause-par-cle-primaire'],
   ['routes/conversations/message-request.ts#clause:conversationId, userId, isActive: true', 'clause-d-appartenance'],
   ['routes/conversations/messages-advanced-edit.ts#clause:userId: userId, isActive: true', 'clause-par-utilisateur-sans-conversation'],
   ['routes/conversations/messages-list.ts#clause:id: authRequest.authContext.participantId', 'clause-par-cle-primaire'],

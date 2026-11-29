@@ -1,5 +1,6 @@
 import { describe, it, expect } from '@jest/globals';
 import {
+  classicMeasuredSince,
   countAliveLongFlames,
   summarizeDailyGameCounters,
   summarizeRollingRetention,
@@ -133,6 +134,34 @@ describe('summarizeRollingRetention — le retour CLASSIQUE au jour N (#20620)',
     const [cohort] = summarizeRollingRetention({ minCellAccounts: 1, rows: [tracked('2026-10-06T10:00:00Z', [0, 1, 1, 0])], now });
 
     expect(cohort?.classic.day1).toEqual({ eligible: 1, returned: 1, rate: 100 });
+  });
+});
+
+describe('classicMeasuredSince — la semaine où la mesure du retour classique a commencé (#20638)', () => {
+  const tracked = (createdAt: string, activeDays: readonly number[] | null): SignupActivityRow => ({
+    createdAt: at(createdAt),
+    lastActiveAt: at(createdAt),
+    activeDays,
+  });
+
+  it('rend le lundi de la plus ancienne semaine dont un compte a son jour d’inscription gardé', () => {
+    expect(
+      classicMeasuredSince([
+        tracked('2026-11-25T10:00:00Z', [0]),
+        tracked('2026-11-12T10:00:00Z', [0, 1]),
+        tracked('2026-10-01T10:00:00Z', [3, 7]),
+        tracked('2026-09-01T10:00:00Z', null),
+      ]),
+    ).toBe('2026-11-09');
+  });
+
+  it('rend null tant qu’aucun compte n’a son jour d’inscription gardé', () => {
+    expect(classicMeasuredSince([tracked('2026-10-01T10:00:00Z', [3]), tracked('2026-09-01T10:00:00Z', null)])).toBeNull();
+    expect(classicMeasuredSince([])).toBeNull();
+  });
+
+  it('ignore une date illisible', () => {
+    expect(classicMeasuredSince([{ createdAt: new Date(Number.NaN), lastActiveAt: new Date(Number.NaN), activeDays: [0] }, tracked('2026-11-25T10:00:00Z', [0])])).toBe('2026-11-23');
   });
 });
 

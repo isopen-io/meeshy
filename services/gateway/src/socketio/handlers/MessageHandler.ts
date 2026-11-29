@@ -117,7 +117,7 @@ import {
   isEditedContentRefused,
   EMPTY_EDIT_REFUSAL_MESSAGE,
 } from '../../services/messaging/messageEditContent';
-import { fanOutMentionCreated } from '../mentionFanOut';
+import { emitMentionCreated } from '../emitMentionCreated';
 import { TrackingLinkService } from '../../services/TrackingLinkService';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import type { ZmqAgentClient } from '../../services/zmq-agent/ZmqAgentClient.js';
@@ -924,20 +924,21 @@ export class MessageHandler {
       );
       const editReaderBlocked = blockedReaderKeys(editReaders);
 
-      // `mention:created` aux ENTRANTS, dans leur salon PERSONNEL — les deux
-      // lois et l'émission en UN appel (`socketio/mentionFanOut.ts`, qui porte
-      // le pourquoi, et d'où #20897 l'a extrait sur refus du budget de taille).
-      await fanOutMentionCreated({
-        prisma: this.prisma,
-        io: this.io,
+      // `mention:created` aux ENTRANTS — le POURQUOI vit dans le doc-comment de
+      // l'éventail, y compris la garde de la demande en attente qui ne
+      // s'enroule plus ici (#20897). Ce que ce site seul sait : les `User.id`
+      // sont déjà résolus, inutile de repasser par les usernames.
+      await emitMentionCreated({
         readership: editReaders,
-        newlyMentionedUserIds: await withoutPendingMessageRequests(this.prisma, message.conversationId, editedMentions.newlyMentionedUserIds),
+        io: this.io,
+        prisma: this.prisma,
+        newlyMentionedUserIds: editedMentions.newlyMentionedUserIds,
         messageId: message.id,
         conversationId: message.conversationId,
         editorUserId: userId,
         content: editedContent,
         timestamp: editedAt,
-        onError: (err, phase) => handlerLogger.warn(`mention:created fanout (edit, ${phase}) failed`, { messageId: validated.messageId, error: err }),
+        onError: (err) => handlerLogger.warn('mention:created fanout (edit) failed', { messageId: validated.messageId, error: err }),
       });
 
       // Attachments are unaffected by a content edit — carry over the ones

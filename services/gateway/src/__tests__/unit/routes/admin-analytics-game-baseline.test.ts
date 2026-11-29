@@ -178,6 +178,26 @@ describe('GET /game — le point de départ du Jeu (#20617)', () => {
     expect(args.select).toEqual({ createdAt: true, lastActiveAt: true, signupActiveDays: true, analyticsConsentWithdrawnAt: true, deletedAt: true });
   });
 
+  it('sert la semaine où la mesure du retour classique a commencé, null tant qu’aucun compte n’est mesuré (#20638)', async () => {
+    const measured = new Date(Date.now() - 3 * DAY);
+    const before = new Date(Date.now() - 40 * DAY);
+    const { app } = await appWith({
+      role: 'ADMIN',
+      signups: [
+        { createdAt: measured, lastActiveAt: measured, signupActiveDays: [0] },
+        { createdAt: before, lastActiveAt: before, signupActiveDays: [] },
+      ],
+    });
+    const { app: unmeasured } = await appWith({ role: 'ADMIN', signups: [{ createdAt: before, lastActiveAt: before }] });
+
+    const data = (await app.inject({ method: 'GET', url: '/game' })).json().data;
+    const none = (await unmeasured.inject({ method: 'GET', url: '/game' })).json().data;
+
+    expect(data.classicSince).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(new Date(`${data.classicSince}T00:00:00Z`).getUTCDay()).toBe(1);
+    expect(none.classicSince).toBeNull();
+  });
+
   it('écarte du retour, glissant comme classique, un compte opposé à l’analyse ou supprimé (#20620, #20636)', async () => {
     const signedUp = new Date(Date.now() - 40 * DAY);
     const days = [0, 1, 7, 30];
