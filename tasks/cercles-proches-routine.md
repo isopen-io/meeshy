@@ -2505,3 +2505,6 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   de course, tous rouges sur le premier correctif, verts sous le verrou.
 - Gates : `nowPlaying` 41/41 ; `tsc` passerelle 0.
 
+- PR #20899 : `ci.yml` 46211585874 vert sur 5a0e92f43 (26/26) ; `dev` 24a17f99b fusionnée ensuite (aucun fichier
+  commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev` (aa8cc1a57) ; #20834 fermée.
+- Prochain lot : #20879 (à réinstruire : le verrou de ce lot couvre l'écoute), puis #20866.
