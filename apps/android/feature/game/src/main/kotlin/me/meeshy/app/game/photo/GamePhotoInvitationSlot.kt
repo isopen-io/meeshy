@@ -1,6 +1,5 @@
 package me.meeshy.app.game.photo
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -59,10 +58,14 @@ import me.meeshy.app.game.notebook.photoMomentKicker
 import me.meeshy.app.game.notebook.photoMomentTitle
 import me.meeshy.sdk.model.game.photo.GamePhotoMoment
 import me.meeshy.sdk.model.game.photo.PhotoFormat
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.game.MeeFigure
 import me.meeshy.ui.component.game.MeeFilmCatalog
 import me.meeshy.ui.component.presentation.MeeshyModalSheet
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -126,19 +129,14 @@ fun GamePhotoInvitationSlot(
         scope.launch { invitations.later() }
     }
 
-    // La bannière qui sort garde son texte pendant son animation de sortie.
-    val leaving = remember { mutableStateOf<PendingPhotoInvitation?>(null) }
-    if (banner != null && leaving.value != banner) leaving.value = banner
-    AnimatedVisibility(
-        visible = banner != null,
+    val reduce = LocalReduceMotion.current
+    MeeshyAnimatedVisibility(
+        value = banner,
         modifier = modifier,
-        enter = slideInVertically { -it } + fadeIn(),
-        exit = slideOutVertically { -it } + fadeOut(),
-    ) {
-        val current = banner ?: leaving.value
-        if (current != null) {
-            GamePhotoInvitationBanner(current, onOpen = { sheet = current }, onLater = later)
-        }
+        enter = meeshyEnter(reduce, slideInVertically { -it } + fadeIn()),
+        exit = meeshyExit(reduce, slideOutVertically { -it } + fadeOut()),
+    ) { current ->
+        GamePhotoInvitationBanner(current, onOpen = { sheet = current }, onLater = later)
     }
 
     sheet?.let { invitation ->
