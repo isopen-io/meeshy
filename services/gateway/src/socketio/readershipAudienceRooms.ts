@@ -22,6 +22,21 @@ import { conversationAudienceRooms, loadAdmittedAudience } from './conversationA
 export type ReadershipAudience = {
   readonly rooms: string | readonly string[];
   readonly blocked: ReadonlySet<string>;
+  /**
+   * La lecture d'audience a-t-elle TOUT vu ? (#20857, audit adversarial.)
+   *
+   * **Les deux moitiés ne se dégradent PAS dans le même sens, et c'est
+   * exactement ce que `translationReaders` dit de son propre complément** : une
+   * `rooms` tronquée perd une remise ; un `blocked` tronqué **ouvre une porte**,
+   * puisque c'est un COMPLÉMENT (les non-admis) — chaque ligne non vue est une
+   * personne qu'on cesse d'exclure.
+   *
+   * C'est un FAIT, pas un verdict : cette unité ne décide pas à la place de ses
+   * appelants. `flooredAudience` se TAIT dessus (sa doctrine le dit déjà pour
+   * `'unknown'`) ; les trois transports d'ÉDITION gardent leur comportement, et
+   * l'arbitrage leur appartient — il est suivi par **#20925**.
+   */
+  readonly complete: boolean;
 };
 
 /**
@@ -118,7 +133,7 @@ export async function readershipAudienceRooms(params: {
   // room commune, donc il n'y a rien à retirer d'une diffusion qui n'a pas lieu
   // — chaque cible y est jugée une par une par le plan.
   if (!roomBranchServes) {
-    return { rooms: ROOMS.conversation(conversationId), blocked: readerBlocked };
+    return { rooms: ROOMS.conversation(conversationId), blocked: readerBlocked, complete: true };
   }
   const audience = await loadAdmittedAudience(prisma, conversationId, { onError, ...(params.now ? { now: params.now } : {}) });
   return {
@@ -127,5 +142,6 @@ export async function readershipAudienceRooms(params: {
       audience.excludedKeys.size === 0
         ? readerBlocked
         : new Set([...readerBlocked, ...audience.excludedKeys]),
+    complete: audience.complete,
   };
 }

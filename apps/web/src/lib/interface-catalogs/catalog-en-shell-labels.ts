@@ -87,7 +87,6 @@ const enShellLabels = {
   'media.filmstrip.item': 'Media {index} of {total}',
   'media.filmstrip.item.protected': 'Protected media {index} of {total}',
   'media.video.fallbackName': 'Video',
-  'media.size.kb': '{size} KB',
   'media.playback.failed': 'Can’t play — Try again',
   'media.download.ask': 'Download {name}, {size}',
   'media.download.askUnsized': 'Download {name}',

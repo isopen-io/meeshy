@@ -98,11 +98,44 @@ export type ShareLinkBoundParticipant = {
 };
 
 /**
+ * **LA PROJECTION QUE CETTE PORTE EXIGE, exportée PAR la porte** (#20906).
+ *
+ * Les deux champs optionnels ci-dessus portent chacun une dégradation ÉCRITE :
+ * sans `joinedAt` la loi s'abstient sur la révocation différée, sans
+ * `anonymousSession` « seule la colonne décide — exactement comme avant ce
+ * lot ». Les deux phrases sont justes ; ce qui manquait est que **les trois
+ * lectures d'audience étaient précisément dans ce cas**, et que rien ne le
+ * montrait : un champ non projeté vaut `undefined`, donc le repli ne se
+ * déclenche jamais, donc une ligne dont l'id de lien ne vit que sur la SESSION
+ * est « sans lien » — admise, les quatre morts comprises.
+ *
+ * La forme vit en production : `historyFloor.ts` la documente (lignes migrées
+ * par `migrate-to-participant-model.ts`, qui n'écrit QUE la copie) et
+ * `ExpiredShareLinksCleanupService.shareLinkIdsHeldByActiveGuests` la PAGINE
+ * explicitement.
+ *
+ * > **Une dégradation documentée n'est pas une dégradation choisie.** Le
+ * > doc-comment dit ce qui arrive quand la colonne manque ; il ne dit pas chez
+ * > QUI elle manque. Une projection qu'une porte exige se recopie donc chez ses
+ * > appelants — d'où cette constante, que les trois lectures copient plutôt que
+ * > de retaper quatre clés.
+ *
+ * `userId` n'y figure pas : il est REQUIS par le type, donc déjà tenu par le
+ * compilateur chez chaque appelant, et il appartient à la composition des rooms
+ * autant qu'à cette porte.
+ */
+export const LINKED_READER_SELECT = {
+  shareLinkId: true,
+  joinedAt: true,
+  anonymousSession: { select: { shareLinkId: true } },
+} as const;
+
+/**
  * Les participants que leur lien d'entrée ADMET ENCORE.
  *
  * ─── Le nom DIT la loi depuis #20907 ────────────────────────────────────────
  *
- * Il s'est appelé `withoutExpiredShareLinks` du temps où l'échéance était la
+ * Il s'est appelé `withoutDeadShareLinks` du temps où l'échéance était la
  * seule mort lue, et il a gardé ce nom un lot de trop — #20896 avait élargi la
  * loi pendant que deux lots en vol (#20855, #20846) écrivaient les fichiers qui
  * l'appellent, et la règle d'asymétrie du dépôt interdit de disputer un fichier

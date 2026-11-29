@@ -5,7 +5,11 @@ import {
   loadHistoryFloorsFor,
   type HistoryFloorJoin,
 } from '../services/historyFloor';
-import { withoutDeadShareLinks } from '../services/attachments/fileReaderAdmission';
+import {
+  LINKED_READER_SELECT,
+  withoutDeadShareLinks,
+  type ShareLinkBoundParticipant,
+} from '../services/attachments/fileReaderAdmission';
 import {
   scanActiveParticipants,
   scanLiveParticipants,
@@ -179,10 +183,10 @@ export async function translationReaders(
     ),
     boundedRead(
       (scanOptions) =>
-        scanLiveParticipants<ReaderRow & { readonly shareLinkId?: string | null }>(
+        scanLiveParticipants<ReaderRow & ShareLinkBoundParticipant>(
           prisma,
           conversationId,
-          { id: true, userId: true, shareLinkId: true },
+          { id: true, userId: true, ...LINKED_READER_SELECT },
           scanOptions,
         ),
       'translation-readers-admitted',
