@@ -238,6 +238,24 @@ class CallVideoEncodingControllerTest {
         }
 
     @Test
+    fun `a thawed camera is not frozen again by the estimate still capped at the floor`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val rig = Rig()
+            rig.controller.begin(backgroundScope, wantsVideo = true)
+            rig.mediaConnected(0.0)
+            rig.tick(31.0, rttMs = 900.0)
+            rig.tick(37.0, rttMs = 900.0)
+            listOf(40.0, 45.0, 50.0).forEach { rig.tick(it, rttMs = 40.0, bweBps = FLOOR_BWE_BPS) }
+            assertThat(rig.survival).containsExactly(true, false).inOrder()
+
+            listOf(55.0, 60.0, 65.0, 70.0, 75.0).forEach { rig.tick(it, rttMs = 40.0, bweBps = FLOOR_BWE_BPS) }
+
+            assertThat(rig.survival).containsExactly(true, false).inOrder()
+            assertThat(rig.applied.last().second).isFalse()
+            rig.controller.end()
+        }
+
+    @Test
     fun `turning the camera on mid-call warms the estimator up again`() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig()
         rig.controller.begin(backgroundScope, wantsVideo = false)
