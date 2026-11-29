@@ -14,16 +14,22 @@
  *    `restore-for-me` avant #10436 — voir `PARTICIPATION_VIVANTE`), et la
  *    colonne est ABSENTE du document de tout participant jamais banni
  *    (`utils/prisma-unset.ts`) ;
- *  - **entré par un lien non échu** : la porte de lecture du fil
- *    (`services/shareLinkReadGate.ts`) — seule la date ferme, un lien
- *    introuvable ne ferme rien ; une lecture de liens qui échoue ferme tous les
- *    invités dont un lien décidait.
+ *  - **entré par un lien qui ADMET ENCORE** : la loi des QUATRE morts d'un lien
+ *    (`services/shareLinkAdmission.ts`, #20896) — échéance pour TOUT porteur ;
+ *    fermeture, ligne disparue et révocation en attente pour les porteurs SANS
+ *    COMPTE. Une lecture de liens qui échoue ferme tous les porteurs dont un
+ *    lien décidait.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 import { logger } from '../../utils/logger';
-import { shareLinkHasExpired } from '../shareLinkReadGate';
+import {
+  SHARE_LINK_ADMISSION_SELECT,
+  shareLinkAdmissionEnd,
+  type ShareLinkAdmissionRow,
+} from '../shareLinkAdmission';
+import { guestShareLinkId } from '../shareLinkReadGate';
 
 /**
  * L'admission d'un lecteur de fichier EST l'appartenance vivante — et c'est
@@ -60,24 +66,106 @@ import { shareLinkHasExpired } from '../shareLinkReadGate';
  */
 export const ADMITTED_FILE_READER_WHERE = PARTICIPATION_VIVANTE;
 
-export async function withoutExpiredShareLinks<T extends { readonly shareLinkId?: string | null }>(
+/**
+ * Ce que la porte exige d'une ligne de participation — et pourquoi `userId` y
+ * est REQUIS.
+ *
+ * La loi du lien ne s'applique pas à la même population selon la mort du lien
+ * (#20896), donc la porte doit savoir à qui elle parle. Un `select` qui oublie
+ * `userId` ne compile plus : c'est la seule garde possible, puisqu'un double
+ * Prisma rend ce qu'on lui dit quel que soit son `select` (§ Language
+ * Resolution, troisième piège).
+ *
+ * Les deux champs OPTIONNELS ne sont pas un relâchement, ils portent chacun une
+ * précision que seuls certains appelants peuvent offrir :
+ *
+ * - `joinedAt` DATE l'admission, ce qu'une révocation en attente compare. Absent,
+ *   la loi est fail-CLOSED (`shareLinkAdmissionEnd`) ;
+ * - `anonymousSession.shareLinkId` est le REPLI du lien d'entrée, que
+ *   `guestShareLinkId` lit déjà pour les quatre portes d'invité (#10440).
+ *   Absent, seule la colonne décide — exactement comme avant ce lot.
+ */
+export type ShareLinkBoundParticipant = {
+  readonly shareLinkId?: string | null;
+  /** `null` = porteur SANS COMPTE. Jamais omis : la population décide de la loi. */
+  readonly userId: string | null;
+  readonly joinedAt?: Date | string | null;
+  readonly anonymousSession?: { readonly shareLinkId?: string | null } | null;
+};
+
+/**
+ * Les participants que leur lien d'entrée ADMET ENCORE.
+ *
+ * ─── Le nom dit moins que la loi, et c'est tenu par une issue ────────────────
+ *
+ * Il date du temps où l'échéance était la seule mort lue. Deux lots en vol
+ * (#20855, #20846) écrivent les trois fichiers qui l'appellent : le renommer
+ * ici les ferait tous conflicter pour un gain de prose. Le renommage est #20908,
+ * et c'est une dette CONSIGNÉE, pas un nom qu'on garde par confort.
+ *
+ * ─── Qui est retiré, et par quelle mort ─────────────────────────────────────
+ *
+ * | mort du lien | porteur SANS COMPTE | porteur INSCRIT |
+ * |---|---|---|
+ * | `expiresAt` dépassé | retiré | retiré (inchangé) |
+ * | lien FERMÉ (`isActive: false`) | **retiré** | gardé — décision #20896 (2) |
+ * | ligne du lien SUPPRIMÉE | **retiré** | gardé — idem |
+ * | révocation DIFFÉRÉE en attente | **retiré** | gardé — idem |
+ *
+ * Les trois lignes du milieu ne font qu'APPLIQUER, sur le chemin temps réel, la
+ * révocation que le produit a déjà tranchée pour les invités sans compte
+ * (#10470, #10492) et que quatre portes leur opposent déjà (`guestAccessEnd` :
+ * REST, connexion socket, minuteur, rafraîchissement de session). Leur absence
+ * ici était une DIVERGENCE entre deux lecteurs du même fait, pas un régime :
+ * pendant la fenêtre d'une révocation différée — jusqu'à une heure sur un lien
+ * de plus de 200 invités, le balayage horaire étant le dernier recours — le REST
+ * répondait « accès retiré » pendant que la room servait messages, traductions
+ * et adresses SIGNÉES de fichiers.
+ *
+ * **L'INSCRIT entré par lien est laissé tel quel, et c'est une décision.** Sa
+ * ligne porte `type: 'user'` et `shareLinkId` pour toujours ; aucun chemin ne le
+ * révoque, aucun minuteur ne l'arme, et `shareLinkActiveGuestsWhere` ne le voit
+ * pas (`type: 'anonymous'`). Le retirer d'un fil dont il est membre à part
+ * entière parce que l'hôte a fermé un lien d'invitation est un changement de
+ * PRODUIT visible — il perdrait la conversation —, pas un resserrement de garde.
+ * Il se décide par #20896 (2), pas par un lot d'audience. L'échéance continue
+ * de le retirer : c'est le régime d'avant ce lot, et le retourner dans l'autre
+ * sens serait le même changement non instruit.
+ *
+ * `userId` ABSENT (colonne non projetée) ne prouve rien : régime historique,
+ * échéance seule. Fail-closed sur la PREUVE, fail-open sur son absence — un
+ * `select` incomplet ne doit pas éjecter un membre légitime.
+ */
+export async function withoutExpiredShareLinks<T extends ShareLinkBoundParticipant>(
   prisma: Pick<PrismaClient, 'conversationShareLink'>,
   participants: readonly T[],
   now: Date,
 ): Promise<readonly T[]> {
-  const linkIds = [...new Set(participants.flatMap((p) => (p.shareLinkId ? [p.shareLinkId] : [])))];
+  const linkIdOf = (participant: T): string | null => guestShareLinkId(participant);
+  const linkIds = [...new Set(participants.flatMap((p) => { const id = linkIdOf(p); return id ? [id] : []; }))];
   if (linkIds.length === 0) return participants;
   try {
     const links = await prisma.conversationShareLink.findMany({
       where: { id: { in: linkIds } },
-      select: { id: true, expiresAt: true },
+      select: SHARE_LINK_ADMISSION_SELECT,
     });
-    const expired = new Set(links.filter((link) => shareLinkHasExpired(link, now)).map((link) => link.id));
-    return participants.filter((p) => !p.shareLinkId || !expired.has(p.shareLinkId));
+    const byId = new Map<string, ShareLinkAdmissionRow>(links.map((link) => [link.id, link]));
+    return participants.filter((participant) => {
+      const linkId = linkIdOf(participant);
+      if (!linkId) return true;
+      const death = shareLinkAdmissionEnd({
+        link: byId.get(linkId) ?? null,
+        joinedAt: participant.joinedAt ?? null,
+        now,
+      });
+      if (death === null) return true;
+      if (death === 'expired') return false;
+      return participant.userId !== null;
+    });
   } catch (error) {
     logger.warn('[file-reader-admission] share link lookup failed — every link guest is closed', {
       error: error instanceof Error ? error.message : String(error),
     });
-    return participants.filter((p) => !p.shareLinkId);
+    return participants.filter((p) => !linkIdOf(p));
   }
 }
