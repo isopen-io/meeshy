@@ -918,6 +918,11 @@
     <string name="game_notebook_remove_failed">La Cronaca non è riuscita a rimuovere questa foto.</string>
     <string name="game_notebook_size">La Cronaca occupa %1$s.</string>
     <string name="game_photo_a11y">Foto: %1$s</string>
+    <string name="game_photo_alert_a11y">%1$s: %2$s. Immortalare questo momento con Mee e Meo?</string>
+    <string name="game_photo_alert_never">Non propormelo più</string>
+    <string name="game_photo_alert_open">Vedi</string>
+    <string name="game_photo_alert_resume">La tua Cronaca riprende da %1$s: la immortaliamo?</string>
+    <string name="game_photo_alert_start">Immortalare</string>
     <string name="game_photo_author_caption_achievement">Impresa di</string>
     <string name="game_photo_author_caption_mission">Sogno compiuto da</string>
     <string name="game_photo_author_caption_rank">Rango raggiunto da</string>
