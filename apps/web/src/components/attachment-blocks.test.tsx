@@ -337,7 +337,12 @@ describe('Attachments — la vidéo : lecteur réel avec URL, repli D-42 sans fi
     const html = renderOne(videoWithoutUrl, { languages: ['fr'] });
     expect(html).toContain('data-video-fallback');
     expect(html).toContain('>Vidéo<');
-    expect(html).toContain('>0 Ko<');
+    // `0 o`, pas `0 Ko` : le repli ÉCHELONNE sa taille depuis `209f41747`
+    // (`formatPreviewFileSize`), qui rend l'octet sous 1 Kio. L'attendu
+    // encodait l'ancien « Ko » inconditionnel, et ce lot-là a mis à jour son
+    // jumeau `video-tile.test.tsx` sans celui-ci : `dev` en est resté ROUGE sur
+    // son job web, pour tout le monde.
+    expect(html).toContain('>0 o<');
     expect(html).not.toContain('<video');
   });
 
