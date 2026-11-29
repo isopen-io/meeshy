@@ -38,6 +38,8 @@ import {
   clearPrivacyPreferencesCache,
   invalidatePrivacyPreferences,
   loadPrivacyPreferencesCached,
+  privacyPreferencesInFlightSize,
+  PRIVACY_PREFERENCES_IN_FLIGHT_MAX,
 } from '../../../../services/preferences/privacy-cache';
 import { PrivacyPreferencesService } from '../../../../services/PrivacyPreferencesService';
 import { MessageReadStatusService } from '../../../../services/MessageReadStatusService';
@@ -203,5 +205,172 @@ describe('cache partagé des préférences de confidentialité', () => {
       const resolved = await loadPrivacyPreferencesCached(prisma, [USER]);
       expect(resolved.get(USER)?.showReadReceipts).toBe(false);
     });
+  });
+});
+
+/**
+ * Déduplication EN VOL — #21008.
+ *
+ * Le module lisait le cache, et sur un miss lisait la base puis mettait en
+ * cache. **Il n'y avait rien entre les deux** : K appels concurrents pour le
+ * MÊME identifiant sur un cache froid déclenchaient K lectures, dont K−1 de
+ * travail jeté. C'est le *cache stampede* classique, et il est invisible aux
+ * témoins ci-dessus — chaque appel rend la bonne valeur.
+ *
+ * Il se payait sur le chemin le plus emprunté du produit : le drain de
+ * reconnexion (#20978) lit la préférence une fois par conversation avec
+ * arriéré, et ses K diffusions partent en parallèle. Le lot d'alors l'avait
+ * ATTÉNUÉ par un ORDRE — une lecture faite avant l'éventail et son résultat
+ * JETÉ, pour sérialiser les K suivantes derrière une seule — ce qui ne valait
+ * que pour ce site.
+ *
+ * Les témoins ci-dessous verrouillent les trois propriétés de la carte de
+ * promesses en vol, et la troisième est celle qu'on oublie :
+ *
+ *  1. K appels concurrents pour le même id ⇒ UNE lecture, K résultats
+ *     identiques — et un appel qui demande un id DÉJÀ en vol plus un id neuf ne
+ *     redemande que le neuf ;
+ *  2. une promesse en vol ne survit PAS à son rejet — la retenir mémoriserait
+ *     la panne et la servirait à tous les appelants suivants, l'inverse exact
+ *     du fail-OPEN que ce module tient ;
+ *  3. la carte en vol est BORNÉE : le `BoundedTtlCache` ne borne que le cache
+ *     de VALEURS, et une carte non bornée fuirait sous charge — une entrée par
+ *     identifiant en cours de lecture.
+ */
+describe('déduplication des lectures EN VOL', () => {
+  const OTHER = 'usr-000000000000000000000003';
+
+  // Ce bloc est un `describe` de PREMIER niveau : il n'hérite d'aucun des
+  // crochets du bloc voisin. Sans ces deux-ci, le cache de VALEURS survivait
+  // d'un témoin au suivant et servait `USER` déjà chaud — trois des cinq
+  // témoins mesuraient alors un chemin sans miss, c'est-à-dire exactement
+  // l'absence du mécanisme qu'ils prétendent garder.
+  beforeEach(() => {
+    clearPrivacyPreferencesCache();
+  });
+
+  afterEach(() => {
+    clearPrivacyPreferencesCache();
+    jest.clearAllMocks();
+  });
+
+  const idsOf = (where: any): string[] =>
+    Array.isArray(where?.userId?.in) ? where.userId.in : [where?.userId].filter(Boolean);
+
+  /**
+   * Un double dont la lecture de document ne se résout QUE sur ordre : c'est la
+   * seule façon d'observer la fenêtre pendant laquelle une lecture est en vol.
+   * Un `mockResolvedValue` la refermerait avant le deuxième appelant.
+   */
+  function makeDeferredPrisma(privacyByUser: Record<string, unknown> = {}) {
+    const gates: Array<(outcome?: Error) => void> = [];
+
+    const prisma = {
+      userPreferences: {
+        findMany: jest.fn<any>().mockImplementation(
+          ({ where }: any) =>
+            new Promise((resolve, reject) => {
+              gates.push((outcome) => {
+                if (outcome) reject(outcome);
+                else
+                  resolve(
+                    idsOf(where)
+                      .filter((id) => privacyByUser[id] !== undefined)
+                      .map((userId) => ({ userId, privacy: privacyByUser[userId] }))
+                  );
+              });
+            })
+        ),
+      },
+      userPreference: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    };
+
+    return {
+      prisma: prisma as unknown as PrismaClient,
+      documentReads: () => (prisma.userPreferences.findMany as jest.Mock<any>).mock.calls.length,
+      readIds: () =>
+        (prisma.userPreferences.findMany as jest.Mock<any>).mock.calls.map(([args]: any[]) =>
+          idsOf(args.where)
+        ),
+      releaseAll: (outcome?: Error) => {
+        const pending = [...gates];
+        gates.length = 0;
+        pending.forEach((gate) => gate(outcome));
+      },
+    };
+  }
+
+  it('cinq appels CONCURRENTS pour le même id ne paient qu’une lecture', async () => {
+    const { prisma, documentReads, releaseAll } = makeDeferredPrisma({
+      [USER]: { showReadReceipts: false },
+    });
+
+    const calls = Array.from({ length: 5 }, () => loadPrivacyPreferencesCached(prisma, [USER]));
+    releaseAll();
+    const results = await Promise.all(calls);
+
+    expect(documentReads()).toBe(1);
+    for (const resolved of results) expect(resolved.get(USER)?.showReadReceipts).toBe(false);
+  });
+
+  it('un appel concurrent ne redemande que les ids qui ne sont pas DÉJÀ en vol', async () => {
+    const { prisma, readIds, releaseAll } = makeDeferredPrisma({
+      [USER]: { showLastSeen: false },
+      [OTHER]: { showLastSeen: true },
+    });
+
+    const first = loadPrivacyPreferencesCached(prisma, [USER]);
+    const second = loadPrivacyPreferencesCached(prisma, [USER, OTHER]);
+    releaseAll();
+    const [, resolvedSecond] = await Promise.all([first, second]);
+
+    expect(readIds()).toEqual([[USER], [OTHER]]);
+    expect(resolvedSecond.get(USER)?.showLastSeen).toBe(false);
+    expect(resolvedSecond.get(OTHER)?.showLastSeen).toBe(true);
+  });
+
+  it('la promesse en vol disparaît à la RÉSOLUTION', async () => {
+    const { prisma, releaseAll } = makeDeferredPrisma({ [USER]: {} });
+
+    const call = loadPrivacyPreferencesCached(prisma, [USER]);
+    expect(privacyPreferencesInFlightSize()).toBe(1);
+    releaseAll();
+    await call;
+
+    expect(privacyPreferencesInFlightSize()).toBe(0);
+  });
+
+  it('une lecture qui LÈVE ne mémorise pas la panne : l’appel suivant relit la base', async () => {
+    const { prisma, documentReads, releaseAll } = makeDeferredPrisma({
+      [USER]: { showReadReceipts: false },
+    });
+
+    const failing = Array.from({ length: 3 }, () =>
+      loadPrivacyPreferencesCached(prisma, [USER])
+    );
+    releaseAll(new Error('boom'));
+    for (const call of failing) await expect(call).rejects.toThrow('boom');
+
+    expect(privacyPreferencesInFlightSize()).toBe(0);
+
+    const retry = loadPrivacyPreferencesCached(prisma, [USER]);
+    releaseAll();
+    expect((await retry).get(USER)?.showReadReceipts).toBe(false);
+    expect(documentReads()).toBe(2);
+  });
+
+  it('la carte en vol est BORNÉE — elle ne fuit pas sous charge', async () => {
+    const { prisma, releaseAll } = makeDeferredPrisma({});
+
+    const flooding = Array.from({ length: PRIVACY_PREFERENCES_IN_FLIGHT_MAX + 10 }, (_unused, i) =>
+      loadPrivacyPreferencesCached(prisma, [`usr-flood-${i}`])
+    );
+
+    expect(privacyPreferencesInFlightSize()).toBeLessThanOrEqual(
+      PRIVACY_PREFERENCES_IN_FLIGHT_MAX
+    );
+
+    releaseAll();
+    await Promise.all(flooding);
   });
 });
