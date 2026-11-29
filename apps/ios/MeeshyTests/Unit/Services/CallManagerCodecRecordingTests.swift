@@ -43,8 +43,8 @@ final class CallManagerCodecRecordingTests: XCTestCase {
 
     private func withCall(
         in state: CallState,
-        _ body: (CallManager) async throws -> Void
-    ) async rethrows {
+        _ body: (CallManager) async -> Void
+    ) async {
         let manager = CallManager.shared
         let saved = (
             callState: manager.callState,
@@ -55,19 +55,21 @@ final class CallManagerCodecRecordingTests: XCTestCase {
             degraded: manager.isLinkQualityDegraded,
             tracker: manager.degradedLinkTracker
         )
-        defer {
-            manager.callState = saved.callState
-            manager.currentCallId = saved.callId
-            manager.analytics = saved.analytics
-            manager.lastKnownStats = saved.lastKnownStats
-            manager.liveVideoQualityLevel = saved.liveLevel
-            manager.isLinkQualityDegraded = saved.degraded
-            manager.degradedLinkTracker = saved.tracker
-        }
         manager.currentCallId = "codec-recording-call"
         manager.analytics = CallAnalyticsRecorder()
         manager.callState = state
-        try await body(manager)
+        await body(manager)
+        manager.callState = saved.callState
+        manager.currentCallId = saved.callId
+        manager.analytics = saved.analytics
+        manager.lastKnownStats = saved.lastKnownStats
+        manager.liveVideoQualityLevel = saved.liveLevel
+        manager.isLinkQualityDegraded = saved.degraded
+        manager.degradedLinkTracker = saved.tracker
+        // Le retour à `.idle` met en file la reprise des vocaux
+        // (`resumeAfterSystemCall`) : elle doit tourner avant le test suivant.
+        await drainMainQueue()
+        await drainMainQueue()
     }
 
     func test_didCollectStats_whenConnected_reportsTheLastNonNilCodecInTheCallSummary() async {
