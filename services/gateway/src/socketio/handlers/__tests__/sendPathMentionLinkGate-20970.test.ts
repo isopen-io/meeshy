@@ -16,41 +16,70 @@
  * texte intégral, pendant que `GET /conversations/:id/messages` lui répond
  * `403 SHARE_LINK_EXPIRED`.
  *
- * ### Ce que CE fichier prouve, et ce qu'il ne prouve pas
+ * ### Ce que CE fichier prouve — l'ÉVÉNEMENT, pas le CHEMIN
  *
  * Il prouve par la VALEUR, à travers la vraie méthode `broadcastNewMessage` et
- * la vraie unité (aucun `jest.mock` sur `emitMentionCreated`), que le texte ne
- * part plus vers ce lecteur, et qu'un membre ordinaire du même envoi est servi.
+ * la vraie unité (aucun `jest.mock` sur `emitMentionCreated`), que
+ * **`mention:created` ne porte plus le texte vers ce lecteur**, et qu'un membre
+ * ordinaire du même envoi est servi.
  *
- * Il ne prouve rien du SECOND émetteur : construire `MeeshySocketIOManager`
- * demande quarante doubles de modules (sa propre suite en porte 650 lignes), et
- * un témoin écrit ici sur l'émetteur déjà gardé ne pourrait pas tomber pour
- * l'autre. Ce qui tient le second site est le cliquet
- * `__tests__/mention-created-emission-sites-20970.test.ts` — inventaire EXACT
- * d'un seul site d'émission dans tout `src/` — plus les témoins de valeur de
- * l'unité elle-même (`socketio/__tests__/emitMentionCreated.recipients.test.ts`).
- * **C'est une preuve de CÂBLAGE, pas de valeur, et la dire telle est le point :
- * un témoin de la loi et de la fonction ne dit rien du câblage** (leçon du
- * 2026-11-29).
+ * **Il ne prouve PAS que « le chemin d'envoi n'envoie plus le texte au lien
+ * mort », et cette phrase serait fausse aux deux tiers.** Le même appel fait
+ * partir TROIS charges qui portent la même chaîne, et le lot n'en ferme qu'une.
+ * Mesuré sur ce harnais (audit adversarial du 2026-11-29) :
  *
- * ### Ce que ce harnais a MESURÉ à côté, et qui n'est pas ce lot (#20968)
+ * | canal | atteint le lecteur au lien échu ? | pourquoi |
+ * |---|---|---|
+ * | `mention:created` | **non, depuis ce lot** | la loi des nommés |
+ * | `message:new` → `conversation:<id>` | **OUI** | `joinUserConversations` ne regarde que `PARTICIPATION_VIVANTE`, et l'échéance d'un lien ne touche ni `isActive` ni `bannedAt` (`handlers/join-user-conversations.ts`) |
+ * | `conversation:updated` → `user:<id>` | **OUI** | `lastMessagePreview` porte le texte intégral, sans clause de lien |
+ * | l'enfilage hors ligne 48 h | **OUI** | `postMessageSyncFanOut` appelle `enqueueForOfflineParticipants` sans `excludedQueueKeys` |
  *
- * Le même envoi fait partir `conversation:updated` vers `user:<bob>` — la room
- * PERSONNELLE du lecteur au lien ÉCHU — avec
- * `lastMessagePreview: '@bob @carol le code du coffre est 4815'`, soit le texte
- * INTÉGRAL du message. Cet éventail-là (`postMessageSyncFanOut`) n'a aucune
- * clause de lien, et ce n'est pas `mention:created` : il relève de #20968, dont
- * l'arbitrage — fermer à la JONCTION ou par ÉMISSION — attend le porteur. Le
- * noter ici plutôt que de l'y geler : **un témoin qui fixe une fuite la
+ * Sur un fil où ce lecteur est présent, il reçoit donc le texte de CHAQUE
+ * message par la room de conversation — pas seulement de ceux qui le nomment.
+ * Le gain de ce lot est réel mais ÉTROIT : il ferme le canal le plus ciblé.
+ * Les trois autres relèvent de **#20968**, dont l'arbitrage — fermer à la
+ * JONCTION ou par ÉMISSION — attend le porteur, et dont le mécanisme existe
+ * déjà (`loadAdmittedAudience` rend `excludedKeys` précisément pour cela).
+ *
+ * Le noter ici plutôt que de l'y geler : **un témoin qui fixe une fuite la
  * documente comme voulue.**
  *
- * ### Le double HONORE le `where`
+ * ### Le SECOND émetteur : qui le tient vraiment
+ *
+ * `MeeshySocketIOManager._broadcastNewMessage` n'a pas de témoin dans CE
+ * fichier : son harnais demande une quarantaine de doubles de modules (sa suite
+ * en porte ~650 lignes de préambule) et le cliquet des tailles gèle ce fichier.
+ * Un fichier à part ≤ 1000 lignes reste possible — **c'est un coût refusé, pas
+ * une impossibilité** (#21017).
+ *
+ * Ce qui tient son CÂBLAGE est sa propre suite : `MeeshySocketIOManager.test.ts`
+ * aux lignes 2581, 2602 et 6956 — mesuré, les trois tombent quand on neutralise
+ * l'appel (`if (false && …)`). **Le cliquet d'inventaire, lui, ne le tient PAS**
+ * et il ne faut pas le lire ainsi : neutraliser l'appel ne déplace aucune
+ * occurrence du nom d'événement, donc le laisse VERT. Il interdit un SEPTIÈME
+ * bloc déplié, et c'est tout — ce qui est utile et différent.
+ *
+ * Ce que ces trois témoins ne voient pas : la porte des liens. Leur double pose
+ * `participant.findMany.mockResolvedValue([])` pour les DEUX lectures, soit
+ * exactement l'angle mort décrit juste en dessous.
+ *
+ * ### Ce que le double de CE fichier honore du `where`, exactement
  *
  * L'unité lit deux fois les participations — l'audience VIVANTE sous
  * `PARTICIPATION_VIVANTE`, et les porteurs d'une DEMANDE sans aucune clause
  * d'activité. Un double qui rend la même liste aux deux reste VERT quelle que
  * soit la population lue : c'est l'angle mort mesuré trois fois pendant #20897.
- * Ici la seconde lecture se distingue par `messageRequestAt` dans le `where`.
+ *
+ * Ce double honore **`userId.in`** (la borne des nommés, y compris sous le
+ * `AND` que `scanLiveParticipants` impose) et **discrimine les deux lectures**
+ * sur la présence de `messageRequestAt` dans le `where`. Il ne modélise ni
+ * `bannedAt`, ni `take`, ni `conversationId` : ce que la perte de
+ * `PARTICIPATION_VIVANTE` coûte est gardé ailleurs
+ * (`services/messaging/__tests__/mentionRecipients.test.ts`,
+ * `socketio/__tests__/emitMentionCreated.recipients.test.ts` — mesuré, trois
+ * témoins y tombent). Dire « le double honore le `where` » tout court serait
+ * plus large que ce qu'il prouve.
  *
  * @jest-environment node
  */
@@ -270,8 +299,35 @@ describe('MessageHandler.broadcastNewMessage — `mention:created` et la porte d
 
     // La lecture de l'audience VIVANTE de l'unité : celle qui n'a pas
     // `messageRequestAt` dans son `where` mais borne les nommés.
-    const lectureVivante = readerReads.find((appel) => nomsDemandes(appel?.where ?? {}) !== null);
-    expect(lectureVivante).toBeDefined();
+    // **L'UNICITÉ est assertée, pas supposée.** Un `find` latcherait sur l'autre
+    // lecture de l'unité — celle des demandes en attente est bornée par le même
+    // `userId.in` — et le témoin passerait en relisant le `select` d'une
+    // lecture qui n'est pas celle de la loi. Le discriminant est donc la
+    // PRÉSENCE de `messageRequestAt` dans le `where`, comme pour le double.
+    const lectures = readerReads.filter((appel) => nomsDemandes(appel?.where ?? {}) !== null);
+    const vivantes = lectures.filter((appel) => !('messageRequestAt' in (appel?.where ?? {})));
+    expect(vivantes).toHaveLength(1);
+    const lectureVivante = vivantes[0];
+
+    // Et la clause elle-même, relue sur l'appel RÉEL : c'est la seule chose qui
+    // dise que `PARTICIPATION_VIVANTE` a bien atteint la base. Le double de ce
+    // fichier ne modélise pas `bannedAt` — asserter la REQUÊTE est ce qui
+    // rattrape cette borne, et c'est la leçon de #20969 : un témoin de requête
+    // et un témoin de valeur ne se subsument jamais.
+    expect(lectureVivante.where).toMatchObject({
+      conversationId: CONV,
+      isActive: true,
+      OR: [{ bannedAt: null }, { bannedAt: { isSet: false } }],
+    });
+
+    // La SECONDE lecture, celle des demandes, n'a AUCUNE clause d'activité —
+    // `messageRequestAt` survit sur des lignes que l'audience vivante ne voit
+    // plus (`delete-for-me.ts`, `leave.ts`, `participant-ban-core.ts` écrivent
+    // `isActive: false` sans l'effacer). Déplacer une garde vers un site unique
+    // change aussi ce qu'elle LIT.
+    const demandes = lectures.filter((appel) => 'messageRequestAt' in (appel?.where ?? {}));
+    expect(demandes).toHaveLength(1);
+    expect(demandes[0].where).not.toHaveProperty('isActive');
     // La projection SANS laquelle la garde serait inerte sans qu'aucun témoin
     // ne rougisse : un champ non projeté vaut `undefined`, donc son prédicat ne
     // se déclenche jamais (#20906).

@@ -54,20 +54,33 @@ arbitrage FERMÉ que `readership.kind === 'unknown'` prend sur la même charge.
 
 | ce qui est prouvé | comment | fichier |
 |---|---|---|
-| le texte ne part plus vers l'inscrit au lien ÉCHU, et le membre plein est servi | **VALEUR**, à travers la vraie `broadcastNewMessage` et la vraie unité | `socketio/handlers/__tests__/sendPathMentionLinkGate-20970.test.ts` |
-| la lecture porte la projection que la loi exige | VALEUR (`select` relu sur l'appel réel) | idem |
+| **`mention:created`** ne porte plus le texte vers l'inscrit au lien ÉCHU, et le membre plein est servi | **VALEUR**, à travers la vraie `broadcastNewMessage` et la vraie unité | `socketio/handlers/__tests__/sendPathMentionLinkGate-20970.test.ts` |
+| la lecture porte la projection ET les deux clauses que la loi exige | VALEUR (`select` et `where` relus sur l'appel réel) | idem |
 | le fil annonce toujours le même `senderId` | VALEUR | idem |
-| `announcedSenderId` ≠ garde d'auto-mention (4 témoins) | VALEUR sur l'unité | `socketio/__tests__/emitMentionCreated.recipients.test.ts` |
-| **le SECOND émetteur passe bien par l'unité** | **CÂBLAGE** — inventaire EXACT d'UN seul site d'émission dans tout `src/` | `__tests__/mention-created-emission-sites-20970.test.ts` |
+| `announcedSenderId` ≠ garde d'auto-mention, et une identité VIDE ne part pas (6 témoins) | VALEUR sur l'unité | `socketio/__tests__/emitMentionCreated.recipients.test.ts` |
+| le CÂBLAGE du second émetteur | VALEUR sur sa propre suite, aux lignes 2581, 2602 et 6956 | `socketio/__tests__/MeeshySocketIOManager.test.ts` |
+| aucun SEPTIÈME bloc déplié, sous aucune des cinq orthographes | CLIQUET d'inventaire exact | `__tests__/mention-created-emission-sites-20970.test.ts` |
 
-**Le second émetteur n'a PAS de témoin de valeur, et il faut le dire.** Construire
-`MeeshySocketIOManager` demande une quarantaine de doubles de modules (sa propre
-suite en porte 650 lignes de préambule), et le cliquet des tailles de suites
-interdit de grossir cette suite (8 158 lignes, plafond gelé). Ce qui le tient est
-donc l'inventaire exact du cliquet — `toEqual([SITE_UNIQUE])`, jamais `toContain`
-ni un plancher — plus les témoins de valeur de l'unité elle-même. **C'est une
-preuve de câblage, pas de valeur** : un témoin de la loi et de la fonction ne dit
-rien du câblage (leçon du 2026-11-29), et l'inverse est vrai aussi.
+**Les deux dernières lignes ne disent pas la même chose, et la première
+rédaction de ce journal les confondait.** Elle attribuait le câblage du second
+émetteur au cliquet. C'est faux, et c'est mesuré : neutraliser l'appel du manager
+(`if (false && …)`) ne déplace aucune occurrence du nom d'événement, donc **laisse
+le cliquet VERT** — ce sont les trois témoins de sa propre suite qui tombent. Le
+cliquet interdit un septième bloc déplié ; il ne dit rien de qui appelle encore
+l'unité.
+
+Elle affirmait aussi que le second émetteur « n'a PAS de témoin de valeur ». Il
+en a trois — émission, résolution des pseudonymes, garde d'auto-mention (y
+compris la collision `Participant.id` = `User.id`). **Ce qu'ils ne voient pas est
+la porte des liens** : leur double pose `participant.findMany.mockResolvedValue([])`
+pour les DEUX lectures, soit exactement l'angle mort que ce lot décrit ailleurs.
+
+Un témoin de valeur de la porte sur ce site demanderait un fichier à part :
+`MeeshySocketIOManager.test.ts` est gelé à 8 158 lignes, mais rien n'interdit un
+NOUVEAU fichier sous `MAX_LINES = 1000` (son jumeau du site #1 tient en 294, le
+préambule du manager pèse ~650). **C'est un coût refusé, pas une impossibilité**,
+et la distinction compte : dire « impossible » aurait fermé la question. Elle est
+ouverte en #21017.
 
 Mutations jouées, chacune faisant tomber ses seuls témoins :
 
@@ -90,31 +103,99 @@ cherché à le contourner. Contrepartie assumée : un fichier de production qui
 voudrait seulement NOMMER cet événement fera rougir le cliquet — et c'est
 exactement le moment où quelqu'un doit relire la question.
 
-## Ce que le harnais a mesuré À CÔTÉ, et qui n'est pas ce lot
+## Ce que le harnais a mesuré À CÔTÉ — TROIS canaux, pas un
 
-Le même envoi fait partir `conversation:updated` vers `user:<bob>` — la room
-PERSONNELLE du lecteur au lien ÉCHU — avec
-`lastMessagePreview: '@bob @carol le code du coffre est 4815'`, **le texte intégral
-du message**. Mesuré sur la charge réelle, pas déduit. Cet éventail-là
-(`postMessageSyncFanOut`) n'a aucune clause de lien, et il relève de **#20968**,
-dont l'arbitrage — fermer à la JONCTION ou par ÉMISSION — attend le porteur.
+La première rédaction de ce journal n'en nommait qu'un, et écrivait que « le texte
+ne part plus vers l'inscrit au lien ÉCHU ». L'audit adversarial a mesuré que cette
+phrase est **fausse aux deux tiers**. Le même appel fait partir trois charges qui
+portent la même chaîne vers le même destinataire :
+
+| canal | atteint-il le lecteur au lien échu ? | pourquoi |
+|---|---|---|
+| `mention:created` | **non, depuis ce lot** | la loi des nommés |
+| `message:new` → `conversation:<id>` | **OUI** | `joinUserConversations` ne lit que `PARTICIPATION_VIVANTE`, et l'échéance d'un lien ne touche ni `isActive` ni `bannedAt` — c'est la prémisse même du lot (`handlers/join-user-conversations.ts:69-82`) |
+| `conversation:updated` → `user:<id>` | **OUI** | `lastMessagePreview: '@bob @carol le code du coffre est 4815'`, le texte intégral, sans clause de lien |
+| l'enfilage hors ligne 48 h | **OUI** | `postMessageSyncFanOut:134` appelle `enqueueForOfflineParticipants` sans `excludedQueueKeys`, option que l'unité supporte |
+
+Sur un fil où ce lecteur est présent — et il l'est, la jonction ne regarde pas les
+liens — il reçoit donc le texte de **chaque** message par la room de conversation,
+pas seulement de ceux qui le nomment. **Le gain de ce lot sur le chemin d'ENVOI
+est réel mais ÉTROIT : il ferme le canal le plus ciblé en laissant le plus large
+ouvert, dans le même tour de boucle.**
+
+Les trois autres relèvent de **#20968**, dont l'arbitrage — fermer à la JONCTION ou
+par ÉMISSION — attend le porteur, et dont le mécanisme existe déjà :
+`loadAdmittedAudience` rend `excludedKeys` précisément pour cela
+(`socketio/conversationAudienceRooms.ts`), consommé par `hiddenKeys`
+d'`emitMessageNewBestEffort` et par `excludedQueueKeys` de la file.
 
 > La question « qu'est-ce qui part À CÔTÉ ? » (leçon 275) ne se pose pas seulement
 > à côté du CHAMP qu'on vient de garder : elle se repose à chaque **ÉVÉNEMENT du
-> même envoi**. Trois émissions partent d'un `broadcastNewMessage`, et le harnais
-> écrit pour en juger UNE affiche les trois.
+> même envoi**. Et la leçon que ce lot a ÉCRITE le dit —
+> `tasks/lessons/2026-11-29-ce-qui-part-a-cote-se-redemande-a-chaque-evenement-du-meme-envoi.md`,
+> point 3 : « *le chemin d'envoi n'envoie plus le texte au lien mort* aurait été
+> faux de deux tiers ». Le journal a employé exactement la forme que sa propre
+> leçon proscrit. **Écrire une règle ne l'applique pas au lot qui l'écrit.**
 
 Le noter ici plutôt que l'y geler : un témoin qui fixe une fuite la documente comme
 voulue.
 
 ## Dimensions
 
-Mûres : sécurité (1), complétude (13), maintenabilité (11 — un site d'émission au
-lieu de trois, gelé par un cliquet).
+Mûre : **maintenabilité (11)** — un site d'émission au lieu de trois, gelé par un
+cliquet qui attrape cinq orthographes.
 
-Non mûre : rien de nouveau. Ce qui reste ouvert sur la mention est nommé là où il
-vit — l'APPARTENANCE (#20967, que `mentionRecipients.ts` déclare question de
-produit sur place) et le stock de `GET /notifications` (#20998).
+**NON mûre : sécurité (1), et c'est la conclusion de l'audit.** Deux canaux sur
+trois portent encore la même chaîne vers le même destinataire depuis le même site
+(§ ci-dessus). Déclarer la dimension mûre sur la fermeture du canal le plus
+étroit serait précisément l'affirmation trop large que ce dépôt a déjà payée
+trois fois.
+
+**NON mûre : complétude (13)** — le second émetteur n'a pas de témoin de valeur
+sur la porte (#21017), et la porte des liens ne ferme qu'UNE mort sur quatre pour
+la population des inscrits (décision #20896 (2), inchangée).
+
+Ce qui reste ouvert sur la mention, nommé là où il vit : l'APPARTENANCE (#20967,
+que `mentionRecipients.ts` déclare question de produit sur place), les trois
+canaux de l'envoi (#20968), la DEMANDE en attente sur `GET /mentions/me` (#20971)
+et le stock de `GET /notifications` (#20998).
+
+## Deux écarts de comportement que la convergence a introduits, et qui sont ASSUMÉS
+
+« Zéro octet de différence sur le fil » était trop absolu. Deux cas :
+
+1. **`MeeshySocketIOManager` n'émet plus rien** quand `resolvedSenderId` est
+   `undefined` (tous les replis falsy de sa ligne 3081), là où l'ancien bloc
+   émettait `senderId: undefined` — un champ que `MentionCreatedEventData`
+   déclare REQUIS, donc une charge invalide. La direction est sûre et le cas est
+   inatteignable en pratique (`message.senderId` est une relation requise), mais
+   ce n'est pas « zéro octet ».
+2. **`timestamp` est capturé UNE fois** avant les lectures, au lieu d'être
+   recalculé par destinataire dans la boucle. Deux nommés d'un même message
+   portent donc le même horodatage, de quelques millisecondes plus tôt. C'est
+   plus juste (un message a un instant, pas un par destinataire) et bénin.
+
+Pour le reste, les six champs de `MentionCreatedEventData` sont présents, dans la
+même forme, sur les six émetteurs — vérifié champ par champ.
+
+## Perf : de une à trois lectures sur le chemin critique
+
+Le chemin d'envoi passait d'UNE lecture (`withoutPendingMessageRequests`) à DEUX
+au nominal (scan vivant borné + demandes) et TROIS quand un nommé est entré par
+lien. Elles sont attendues avant `conversation:updated` et avant l'enfilage hors
+ligne. `withoutDeadShareLinks` court-circuite sans requête quand aucune ligne ne
+porte de `shareLinkId`, et les deux lectures sont servies par
+`@@index([conversationId, isActive])` / `@@index([conversationId])`. À mesurer si
+`MAX_MENTIONS_PER_MESSAGE` (50) est réellement atteint ; non bloquant.
+
+## Dette laissée derrière : `withoutPendingMessageRequests` est du code mort
+
+Zéro appelant de production après ce lot. Huit harnais la doublent encore, plus un
+témoin propre. Le dépôt dit qu'un schéma mort n'est pas neutre, il est un
+**patron** — et c'est précisément la forme qu'un septième transport recopierait
+au lieu d'appeler l'unité. Consignée en **#21018** plutôt que retirée ici : neuf
+fichiers de témoins à toucher dans un lot de contrôle d'accès ajouterait du risque
+sans ajouter de garde.
 
 ## Gates
 

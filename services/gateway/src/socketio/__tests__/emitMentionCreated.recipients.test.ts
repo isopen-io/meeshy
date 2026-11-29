@@ -430,6 +430,51 @@ describe('emitMentionCreated — ce que la charge ANNONCE n’est pas la garde d
     expect(sent).toEqual([]);
   });
 
+  /**
+   * **Le trou que l'audit adversarial de #20970 a mesuré dans ce lot.** Le
+   * repli était écrit `announcedSenderId === null` sous un commentaire qui
+   * parlait de « fabriquer une chaîne vide » : la chaîne vide passait donc,
+   * sous une prose qui affirmait le contraire.
+   */
+  it('traite une identité annoncée VIDE comme absente — rien ne part', async () => {
+    const { io, sent } = collectingIo();
+
+    await emitMentionCreated({
+      ...baseParams,
+      io,
+      prisma: prismaWith([{ id: 'p-bob', userId: 'u-bob' }]),
+      now: NOW,
+      editorUserId: null,
+      announcedSenderId: '',
+      newlyMentionedUserIds: ['u-bob'],
+      readership: { kind: 'room' },
+    });
+
+    expect(sent).toEqual([]);
+  });
+
+  /**
+   * La garde de VÉRACITÉ des deux blocs dépliés du chemin d'ENVOI
+   * (`if (targetUserId && …)`), que la convergence avait laissée tomber. Aucun
+   * résolveur ne rend d'id vide aujourd'hui : c'est un piège désarmé, pas une
+   * panne — et le dépôt ne laisse pas un piège armé au motif que personne n'a
+   * marché dessus (cycle 84).
+   */
+  it('n’adresse pas une room composée sur un nommé VIDE', async () => {
+    const { io, sent } = collectingIo();
+
+    await emitMentionCreated({
+      ...baseParams,
+      io,
+      prisma: prismaWith([{ id: 'p-bob', userId: 'u-bob' }]),
+      now: NOW,
+      newlyMentionedUserIds: ['', 'u-bob'],
+      readership: { kind: 'room' },
+    });
+
+    expect(sent.map((entry) => entry.room)).toEqual(['user:u-bob']);
+  });
+
   it('garde l’auto-mention sur `editorUserId`, jamais sur l’identité annoncée', async () => {
     const { io, sent } = collectingIo();
 

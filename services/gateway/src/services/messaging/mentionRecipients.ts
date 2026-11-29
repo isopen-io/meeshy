@@ -17,11 +17,25 @@
  * | notification push + e-mail | `notifyNewlyMentioned` — **ici** | `messageNotificationFanOut` — `PARTICIPATION_VIVANTE` + demande + `withoutDeadShareLinks` (#20966) |
  * | `GET /mentions/me` (PULL) | plancher d'historique + lien, depuis #20969 (`routes/mentions.ts`) | idem |
  *
- * **Les trois lignes sont closes depuis le 2026-11-29**, chacune par son lot :
- * #20897 l'ÉDITION, #20966 le push d'ENVOI, #20969 le canal PULL, #20970 les
- * deux émetteurs socket d'ENVOI. Ce qui reste OUVERT est nommé là où il vit :
- * l'APPARTENANCE (#20967, § « Ce que ce module NE juge PAS ») et le stock de
- * `GET /notifications` (#20998).
+ * **Les trois lignes sont closes POUR LA MORT DU LIEN depuis le 2026-11-29**,
+ * chacune par son lot : #20897 l'ÉDITION, #20966 le push d'ENVOI, #20969 le
+ * canal PULL, #20970 les deux émetteurs socket d'ENVOI. **Le qualificatif
+ * n'est pas une précaution de style** — ce module s'ouvre sur le récit d'une
+ * énumération trop large, et « closes » tout court se lira « plus rien ne fuit
+ * pour ce lecteur », ce qui est faux :
+ *
+ * - l'APPARTENANCE n'est jugée par personne ici (#20967, § « Ce que ce module
+ *   NE juge PAS ») ;
+ * - sur le MÊME envoi, `message:new` vers `conversation:<id>`,
+ *   `conversation:updated` vers `user:<id>` et l'enfilage hors ligne 48 h
+ *   portent tous la même chaîne vers un lecteur au lien échu, sans aucune
+ *   clause de lien — mesuré le 2026-11-29, et c'est #20968 ;
+ * - le stock de `GET /notifications` n'est purgé par rien (#20998) ;
+ * - `GET /mentions/me` sert encore le texte au porteur d'une DEMANDE en
+ *   attente (#20971).
+ *
+ * Ce module ferme UNE mort sur quatre pour la population des inscrits, sur
+ * DEUX canaux d'une sortie qui en a plusieurs. C'est utile et c'est étroit.
  *
  * ─── Dans la colonne ÉDITION, les deux sorties divergeaient ─────────────────
  *

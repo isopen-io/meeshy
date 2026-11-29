@@ -189,8 +189,15 @@ export async function emitMentionCreated(params: MentionCreatedParams): Promise<
   // Les gardes qui ne coûtent RIEN d'abord : un éventail dont il ne reste
   // personne ne doit pas payer de lecture. Le plancher d'historique est déjà
   // résolu (`readership`), et l'auto-mention est une comparaison.
+  // `Boolean(mentionedUserId)` RESTITUE la garde de véracité que les deux blocs
+  // dépliés du chemin d'ENVOI portaient (`if (targetUserId && …)`) et que la
+  // convergence de #20970 avait laissée tomber. Inoffensive aujourd'hui — les
+  // deux résolveurs ne rendent que des `User.id` de base — mais une room
+  // `user:` composée sur un id vide est une adresse que personne n'habite, et
+  // la retirer en silence serait un écart de comportement non déclaré.
   const candidates = newlyMentionedUserIds.filter(
-    (mentionedUserId) => mentionedUserId !== editorUserId && !blocked?.has(mentionedUserId),
+    (mentionedUserId) =>
+      Boolean(mentionedUserId) && mentionedUserId !== editorUserId && !blocked?.has(mentionedUserId),
   );
   if (candidates.length === 0) return;
 
@@ -202,7 +209,12 @@ export async function emitMentionCreated(params: MentionCreatedParams): Promise<
   // n'existe pas. Le même arbitrage FERMÉ que les deux ignorances ci-dessus,
   // sur la même charge.
   const announcedSenderId = params.announcedSenderId ?? editorUserId;
-  if (announcedSenderId === null) return;
+  // VIDE autant que `null` : la prose ci-dessus parle de « fabriquer une chaîne
+  // vide », et un `=== null` ne la gardait pas — l'audit adversarial de #20970 a
+  // mesuré qu'une chaîne vide passait sous un commentaire qui affirmait
+  // l'inverse. Un prédicat qui ne garde pas ce que sa prose annonce est la
+  // forme de défaut que ce dépôt paie le plus cher.
+  if (!announcedSenderId) return;
 
   // La loi PARTAGÉE avec le puits de notification (`mentionRecipients.ts`), sur
   // une lecture bornée aux seuls nommés. `null` ⇒ on ne sait NI qui est retenu
