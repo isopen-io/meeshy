@@ -131,23 +131,49 @@ export default async function mentionRoutes(fastify: FastifyInstance) {
         return sendUnauthorized(reply, 'Authentification requise');
       }
 
-      // Vérifier que le message existe et que l'utilisateur y a accès
+      // La LOI, pas `isActive` nu (#21029). Cette clause portait la forme exacte
+      // que #20969 a retirée dix-huit lignes plus bas, et un banni-mais-actif
+      // obtenait donc d'ici l'EXISTENCE du message et l'IDENTITÉ de chaque
+      // personne qu'il nomme — la liste nominative d'une conversation dont
+      // `conversation:<id>`, le REST, les trois éventails et les six émetteurs
+      // de `mention:created` l'ont exclu.
       const message = await prisma.message.findFirst({
         where: {
           id: messageId,
           deletedAt: null,
           conversation: {
             participants: {
-              some: {
-                userId,
-                isActive: true
-              }
+              some: { ...PARTICIPATION_VIVANTE, userId }
             }
           }
         }
       });
 
       if (!message) {
+        return sendNotFound(reply, 'Message non trouvé ou accès refusé');
+      }
+
+      // La porte des LIENS, sur la même population que sa sœur `GET /mentions/me`
+      // (#20969) et par la même loi partagée — jamais une copie. La projection
+      // vient de la loi du plancher, qui porte déjà les deux colonnes du lien
+      // (`shareLinkId`, `anonymousSession.shareLinkId`) : c'est la lecture, pas
+      // la projection, qui manquait ici.
+      //
+      // Elle est DISTINCTE de celle de `loadReaderHistoryFloor` juste en
+      // dessous, et pas par négligence : celle-là lit sous `isActive` NU parce
+      // qu'elle ne juge pas l'appartenance mais le plancher d'un lecteur déjà
+      // admis. Les deux lectures ne posent pas la même question, donc elles ne
+      // partagent pas leur clause.
+      //
+      // `userId` et non la clé de lecteur : cette route 401 avant le handler
+      // quand `authContext.userId` est absent, donc son appelant est toujours
+      // un INSCRIT. Un porteur de session anonyme n'y arrive pas.
+      const readerRows = await prisma.participant.findMany({
+        where: { ...PARTICIPATION_VIVANTE, userId, conversationId: message.conversationId },
+        select: { id: true, userId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
+        take: 2,
+      });
+      if ((await withoutDeadShareLinks(prisma, readerRows, new Date())).length === 0) {
         return sendNotFound(reply, 'Message non trouvé ou accès refusé');
       }
 
