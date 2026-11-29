@@ -226,7 +226,7 @@ describe('#20824 — l’édition atteint la liste comme le fil', () => {
 
 
   /**
-   * FAIL-CLOSED, hérité de `withoutExpiredShareLinks` : une lecture de liens qui
+   * FAIL-CLOSED, hérité de `withoutDeadShareLinks` : une lecture de liens qui
    * tombe retire TOUS les invités de lien, pas aucun. Les membres inscrits, eux,
    * ne dépendent d'aucun lien et restent servis.
    */
@@ -250,7 +250,7 @@ describe('#20824 — l’édition atteint la liste comme le fil', () => {
 
   /**
    * Le COÛT : zéro requête de liens quand personne n'est entré par un lien —
-   * `withoutExpiredShareLinks` court-circuite sur un ensemble vide, soit la
+   * `withoutDeadShareLinks` court-circuite sur un ensemble vide, soit la
    * forme d'une conversation entre comptes. Sans ce témoin, la garde pourrait
    * devenir une requête par édition sans que rien ne le dise.
    */

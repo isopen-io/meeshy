@@ -5,7 +5,7 @@ import {
   loadHistoryFloorsFor,
   type HistoryFloorJoin,
 } from '../services/historyFloor';
-import { withoutExpiredShareLinks } from '../services/attachments/fileReaderAdmission';
+import { withoutDeadShareLinks } from '../services/attachments/fileReaderAdmission';
 import {
   scanActiveParticipants,
   scanLiveParticipants,
@@ -205,7 +205,7 @@ export async function translationReaders(
     return UNKNOWN;
   }
 
-  const admitted = await withoutExpiredShareLinks(prisma, admittedScan.rows, now);
+  const admitted = await withoutDeadShareLinks(prisma, admittedScan.rows, now);
   const allowed: readonly ReaderRow[] = admitted.filter((participant) => !blockedIds.has(participant.id));
   const allowedIds = new Set(allowed.map((participant) => participant.id));
 

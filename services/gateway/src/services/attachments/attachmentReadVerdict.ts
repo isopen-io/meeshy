@@ -29,7 +29,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { sendForbidden, sendNotFound } from '../../utils/response.js';
 import { CARRIER_LIFECYCLE_SELECT, carrierMessageStillServesBytes } from './carrierMessageLifecycle';
 import { READER_LIFECYCLE_MESSAGE_SELECT, readerStillReadsBytes } from './readerAttachmentLifecycle';
-import { ADMITTED_FILE_READER_WHERE, withoutExpiredShareLinks } from './fileReaderAdmission';
+import { ADMITTED_FILE_READER_WHERE, withoutDeadShareLinks } from './fileReaderAdmission';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor } from '../historyFloor';
 
 export type AttachmentReadVerdict = 'allow' | 'forbidden' | 'gone';
@@ -130,7 +130,7 @@ async function memberReadVerdict(
     // et avec le repli du lien d'entrée.
     select: { id: true, userId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
   });
-  const [participant] = found ? await withoutExpiredShareLinks(prisma, [found], input.now) : [];
+  const [participant] = found ? await withoutDeadShareLinks(prisma, [found], input.now) : [];
   if (!participant) return 'forbidden';
 
   const floor = await loadHistoryFloor(prisma, participant);

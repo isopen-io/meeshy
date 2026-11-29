@@ -164,7 +164,7 @@ function monde(options: {
     },
     conversationShareLink: {
       findMany: jest.fn(async () => [
-        // `expiresAt` pour `withoutExpiredShareLinks`, `allowViewHistory` pour
+        // `expiresAt` pour `withoutDeadShareLinks`, `allowViewHistory` pour
         // le plancher : deux lectures de la même table, deux `select`.
         { id: 'lnk-ferme', allowViewHistory: false, expiresAt: null },
         { id: 'lnk-ouvert', allowViewHistory: true, expiresAt: null },
