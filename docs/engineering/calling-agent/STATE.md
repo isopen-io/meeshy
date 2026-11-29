@@ -3224,6 +3224,39 @@ socket jusqu'au client.
 1. **#20905** (petit, Android), **#20928**, **#20861**, **#20788**.
 2. #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
 
+## Cycle 94 — 2026-11-29
+
+- **Base** : `origin/dev` @ `1763a8204`. La PR #20929 du cycle 93 était fusionnée, et #20882 et #20844 étaient fermées.
+- **Branche** : `claude/determined-volta-j1a43h`.
+- **Objectif** : **#20928** et **#20905**.
+  - #20928 : le chrono du film de montage Android est lu par TalkBack, et son alignement à la seconde est tenu par un témoin.
+  - #20905 : le codec persisté est borné comme sur le fil.
+- **Livré** (Android seulement) :
+  - **#20928** : la rangée du chrono porte `contentDescription` « Enregistrement, m:ss » (nouvelle clé `call_mode_recording_elapsed`, `android-only`, dans les 7 langues). Avant, elle était muette (`clearAndSetSemantics { }`).
+  - Trois témoins Robolectric s'ajoutent à `CallCaptureRecordingChronoTest` :
+    1. « 0:01 » est lu depuis le vrai contrôleur ;
+    2. 5 400 ms plus 600 ms donnent « 0:06 », ce qui tue `delay(1_000L)` ;
+    3. une nouvelle source n'est lue qu'au tick suivant, ce qui tue l'ajout de clé à `produceState`.
+  - **#20905** : `CallAnalytics.boundedCodec` est la seule borne (50 unités), sur le fil comme dans `toPersistedStats`. Ni le fil ni la clé DataStore ne changent.
+- **Tests** :
+  - Rouge `601aeaf73` : 2 335 tests, 2 échecs. Vert `1b1e89e4a` : 2 335 tests, 0 échec (`jvm-check -PjvmCheckModelOnly --tests 'me.meeshy.sdk.model.call.*'`).
+  - Les témoins de `:feature:calls` ne sont prouvés que par `android.yml` (run 46244101093, `workflow_dispatch` sur `1b1e89e4a`).
+  - Gardes vertes : i18n `--check`, 219 tests i18n, budget de fichiers, arêtes de features.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 10 mutations, toutes tuées : 5 mesurées sur `core/model`, 5 raisonnées sur `:feature:calls`.
+  - Réserves ouvertes :
+    - **#20956** : iOS cache encore ce chrono à VoiceOver, à coordonner avec la routine iOS.
+    - **#20958** : recette TalkBack sur appareil, pour vérifier qu'il n'annonce pas la durée à chaque seconde.
+    - **#20959** : borne au magasin, pas seulement au producteur.
+- **Fusion** : la PR **#20960** est fusionnée après le run `android.yml` 46246599651, vert sur `2b4fd289a` (le run 46244101093 avait été interrompu par l'arrêt du runner). La PR **#20977** (branche `claude/determined-volta-mfkupp`), ouverte plus tard par une autre exécution de la routine sur les mêmes issues, fait doublon : elle est à fermer sans fusion.
+- **Limites** : rien n'a été vérifié sur appareil. Le verbosity-native `android:feature/calls` est à 549 libellés pour un budget de 519 : le dépassement existait avant le lot, qui en ajoute un.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20928 et #20905 n'est pas fusionnée : lire le run `android.yml` 46244101093 (ou un run plus récent sur la branche). S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer les deux issues.
+1. **#20959** (petit, Android), **#20861**, **#20788**, #20958 (appareil).
+2. #20956, #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
 ## Cycle 95 — 2026-11-29
 
 - **Base** : `origin/dev` @ `0865f0401`. La PR #20929 du cycle 93 était fusionnée. La PR #20977 du cycle 94 (#20905, #20928) était encore ouverte : son run `android.yml` 46258463171 n'était tombé que sur `:feature:kit` `KitCatalogSnapshotTest` (22 cas, `Failed to fetch maven artifact org.robolectric:android-all-instrumented`), une panne d'infrastructure hors du lot. `dev` a été fusionnée dans sa branche (`c8c32a4e0`, sans conflit) et `android.yml` relancé en `workflow_dispatch`.
