@@ -178,6 +178,37 @@ Trois cliquets ont donc rougi sur ce lot et sur son prédécesseur
 celui-ci), chaque fois sur une conséquence réelle. Aucun n'était un faux
 positif.
 
+## Le troisième rapprochement a RENDU le lot plus strict, sans une ligne de ma main
+
+`dev` a apporté **#20896** — « un lien de partage meurt de QUATRE façons, et la
+porte des audiences les lit toutes ». Comme l'adresse de ce lot vient de
+`loadAdmittedAudience`, qui appelle `withoutExpiredShareLinks`, les deux canaux
+héritent gratuitement des trois morts que la porte ne lisait pas :
+
+| mort du lien | porteur SANS COMPTE | porteur INSCRIT |
+|---|---|---|
+| `expiresAt` dépassé | retiré | retiré |
+| lien FERMÉ (`isActive: false`) | **retiré** | gardé (décision #20896) |
+| ligne du lien SUPPRIMÉE | **retiré** | gardé |
+| révocation DIFFÉRÉE en attente | **retiré** | gardé |
+
+Vérifié après fusion : `tsc` 0, et les 29 témoins des deux fichiers verts. Mon
+témoin d'invité échu reste JUSTE — il porte un INSCRIT (correction de l'audit) et
+la mort `expired` le retire quel que soit le compte, ce qui est exactement la
+ligne que ce tableau garde inchangée.
+
+> **Troisième rapprochement, troisième fois que `dev` déplace le sol sous le
+> lot** — et la troisième fois dans le bon sens. C'est l'argument empirique de
+> la règle « un lot se relit à chaque rapprochement » : sur trois mesures, deux
+> ont rendu une phrase fausse et une a rendu le lot meilleur, mais **aucune n'a
+> été neutre.**
+
+Et #20896 nomme ce lot dans sa propre dette : il a DIFFÉRÉ le renommage de
+`withoutExpiredShareLinks` (dont « le nom dit moins que la loi ») parce que
+« deux lots en vol écrivent les trois fichiers qui l'appellent ». Le renommage
+est #20907 — une dette consignée par le lot qui l'a choisie, pas un nom gardé
+par confort.
+
 ## Ce que ce lot ne fait pas
 
 - **#20892 n'est pas touché** : ces deux canaux ne sont pas gardés sur la vue
