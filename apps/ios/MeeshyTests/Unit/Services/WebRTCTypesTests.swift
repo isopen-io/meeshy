@@ -1416,6 +1416,13 @@ final class CallStatsReducerTests: XCTestCase {
         XCTAssertEqual(codecOf("video/VP8/extra"), "VP8")
         XCTAssertNil(codecOf(""))
         XCTAssertEqual(codecOf("/opus"), "opus")
+        // #20861 — the `/` is found among unicode scalars, never graphemes: a combining
+        // accent after it must not hide it (web splits UTF-16, Android scans chars).
+        XCTAssertEqual(codecOf("audio/\u{301}opus"), "\u{301}opus")
+        // The SECOND `/` is a scalar too: an accent after it must not glue it to the name,
+        // and a prepended mark before the first `/` must not hide it.
+        XCTAssertEqual(codecOf("audio/opus/\u{301}"), "opus")
+        XCTAssertEqual(codecOf("\u{600}/opus"), "opus")
     }
 
     func test_reduce_codec_usesTheFirstInboundRTPOfTheStreamOrder() {
