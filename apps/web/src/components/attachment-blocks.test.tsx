@@ -337,7 +337,13 @@ describe('Attachments — la vidéo : lecteur réel avec URL, repli D-42 sans fi
     const html = renderOne(videoWithoutUrl, { languages: ['fr'] });
     expect(html).toContain('data-video-fallback');
     expect(html).toContain('>Vidéo<');
-    expect(html).toContain('>0 Ko<');
+    // `209f41747` a fait ÉCHELONNER la taille du repli par
+    // `formatPreviewFileSize`, qui rend des OCTETS sous 1 024 (« 0 o » en
+    // français, et son doc-comment le dit). L'attendu « 0 Ko » datait du
+    // formateur d'avant : il a rendu `dev` rouge sans que le lot qui l'a causé
+    // le voie. La production est la bonne moitié ; c'est l'attendu qui était
+    // périmé.
+    expect(html).toContain('>0 o<');
     expect(html).not.toContain('<video');
   });
 
