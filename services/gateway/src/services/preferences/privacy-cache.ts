@@ -122,6 +122,35 @@ export const PRIVACY_PREFERENCES_IN_FLIGHT_MAX = 5000;
  * fail-OPEN que ce module tient (voir l'en-tête : les échecs ne se mémoïsent
  * pas).
  */
+/**
+ * Le compteur d'INVALIDATIONS, et la raison pour laquelle il n'est pas par
+ * utilisateur.
+ *
+ * `invalidatePrivacyPreferences` purge le cache de VALEURS — elle ne peut rien
+ * contre une lecture PARTIE AVANT elle, qui remet sa valeur périmée dans ce
+ * cache APRÈS la purge, pour la durée du TTL. La fenêtre est celle d'un
+ * aller-retour en base, et ce qu'elle laisse derrière elle est exactement le
+ * symptôme que ce module existe pour supprimer (voir l'en-tête : « couper ses
+ * accusés de lecture prenait effet jusqu'à cinq minutes plus tard »). Le défaut
+ * est ANTÉRIEUR à la carte en vol ; il est fermé ici parce que c'est ce lot qui
+ * a fait de « une lecture en cours » une chose nommée.
+ *
+ * Une lecture capture le compteur à son départ et ne MÉMOÏSE son résultat que
+ * s'il n'a pas bougé. Un compteur GLOBAL plutôt qu'une génération par
+ * utilisateur, pour deux raisons :
+ *
+ *  - il n'introduit aucune structure à borner — une carte de générations serait
+ *    une seconde carte non bornée, et bornée elle PERDRAIT des générations,
+ *    c'est-à-dire autoriserait la mémoïsation périmée qu'on vient d'interdire ;
+ *  - sa grossièreté ne coûte qu'un remplissage de cache SAUTÉ : une lecture en
+ *    vol pendant l'écriture de N'IMPORTE QUEL utilisateur rend quand même la
+ *    bonne valeur à son appelant, et la lecture suivante repart de la base. Les
+ *    préférences changeant rarement (c'est l'hypothèse qui porte déjà le TTL de
+ *    cinq minutes), la dépense est négligeable — et elle se trompe toujours du
+ *    côté de la FRAÎCHEUR.
+ */
+let privacyInvalidations = 0;
+
 const PRIVACY_PREFERENCES_IN_FLIGHT = new BoundedTtlCache<
   string,
   Promise<StoredPrivacyPreferences>
@@ -159,6 +188,10 @@ export async function loadPrivacyPreferencesCached(
   }
 
   if (misses.length > 0) {
+    // Capturé AVANT la lecture : tout ce qui arrive pendant son vol doit la
+    // disqualifier, pas l'inverse.
+    const invalidationsAtStart = privacyInvalidations;
+
     // UNE requête pour le lot, puis une promesse PAR identifiant : c'est le
     // grain de la carte en vol, et il est imposé par les appelants — ils
     // demandent des lots qui se CHEVAUCHENT (un éventail par conversation, une
@@ -182,7 +215,12 @@ export async function loadPrivacyPreferencesCached(
         (stored) => {
           forget();
           const preferences = stored.get(userId) ?? NOTHING_STORED;
-          PRIVACY_PREFERENCES_CACHE.set(userId, preferences);
+          // L'appelant reçoit TOUJOURS ce que la base a rendu ; seul le
+          // RANGEMENT est conditionnel. Mémoïser une valeur qu'une écriture
+          // vient de périmer la servirait pendant tout le TTL, à tous les
+          // lecteurs — ce que la purge était précisément venue empêcher.
+          if (privacyInvalidations === invalidationsAtStart)
+            PRIVACY_PREFERENCES_CACHE.set(userId, preferences);
           return preferences;
         },
         (error) => {
@@ -218,7 +256,13 @@ export async function loadPrivacyPreferencesCached(
  * d'un serveur chargé.
  */
 export function invalidatePrivacyPreferences(userId: string): void {
+  privacyInvalidations += 1;
   PRIVACY_PREFERENCES_CACHE.delete(userId);
+  // La lecture en vol est ABANDONNÉE, pas seulement disqualifiée : la joindre
+  // servirait au prochain appelant la valeur d'avant l'écriture. Celle qui est
+  // déjà partie se règle normalement — son résultat va à ses appelants, et son
+  // `forget` ne trouve plus son entrée.
+  PRIVACY_PREFERENCES_IN_FLIGHT.delete(userId);
 }
 
 /** Remise à zéro complète — pour l'isolation des tests et `clearCache()`.

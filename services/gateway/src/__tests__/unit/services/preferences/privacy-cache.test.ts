@@ -38,6 +38,7 @@ import {
   clearPrivacyPreferencesCache,
   invalidatePrivacyPreferences,
   loadPrivacyPreferencesCached,
+  privacyPreferencesCacheSize,
   privacyPreferencesInFlightSize,
   PRIVACY_PREFERENCES_IN_FLIGHT_MAX,
 } from '../../../../services/preferences/privacy-cache';
@@ -297,6 +298,12 @@ describe('déduplication des lectures EN VOL', () => {
         gates.length = 0;
         pending.forEach((gate) => gate(outcome));
       },
+      /** Règle la plus ANCIENNE lecture encore en attente, et elle seule. */
+      releaseNext: (outcome?: Error) => {
+        const gate = gates.shift();
+        if (!gate) throw new Error('aucune lecture en attente');
+        gate(outcome);
+      },
     };
   }
 
@@ -356,6 +363,97 @@ describe('déduplication des lectures EN VOL', () => {
     const retry = loadPrivacyPreferencesCached(prisma, [USER]);
     releaseAll();
     expect((await retry).get(USER)?.showReadReceipts).toBe(false);
+    expect(documentReads()).toBe(2);
+  });
+
+  /**
+   * La RACE que la déduplication a rendue visible, et qu'elle ne crée pas.
+   *
+   * L'en-tête de ce module dit pourquoi il existe : « couper ses accusés de
+   * lecture prenait effet jusqu'à cinq minutes plus tard, pendant lesquelles le
+   * serveur diffusait exactement ce que l'utilisateur venait de demander de
+   * taire ». `invalidatePrivacyPreferences` purge le cache de VALEURS — et une
+   * lecture PARTIE AVANT l'écriture remet sa valeur périmée dans ce cache
+   * APRÈS la purge, pour cinq minutes. La fenêtre est celle d'un aller-retour
+   * en base, et ce qu'elle laisse derrière elle est un consentement révoqué que
+   * le serveur continue d'ignorer.
+   *
+   * Le défaut est ANTÉRIEUR à la déduplication (mesuré sur `origin/dev` : même
+   * séquence, même résultat) et il n'est pas aggravé par elle — la fenêtre ne
+   * change pas de durée, et l'écriture périmée part une fois au lieu de K. Il
+   * est fermé ici parce que c'est le lot qui a ouvert la carte en vol, donc le
+   * seul endroit où « une lecture en cours » devient une chose nommée.
+   */
+  it('une invalidation PENDANT une lecture en vol n’est pas écrasée par son résultat', async () => {
+    const { prisma, releaseAll } = makeDeferredPrisma({ [USER]: { showReadReceipts: true } });
+
+    const inFlight = loadPrivacyPreferencesCached(prisma, [USER]);
+    // L'utilisateur coupe ses accusés : la purge arrive pendant que la lecture
+    // d'AVANT est encore en vol.
+    invalidatePrivacyPreferences(USER);
+    releaseAll();
+    await inFlight;
+
+    expect(privacyPreferencesCacheSize()).toBe(0);
+  });
+
+  /**
+   * L'autre moitié de l'invalidation, et elle n'est PAS couverte par la
+   * précédente : disqualifier la mémoïsation d'une lecture périmée ne dit rien
+   * de ce qu'on sert à l'appelant SUIVANT. Tant que l'entrée en vol survit à la
+   * purge, il la REJOINT — et reçoit la valeur d'avant l'écriture, sans aucune
+   * lecture pour la contredire.
+   *
+   * Le discriminant est donc le COMPTE de requêtes, pas la valeur : les deux
+   * appelants lisent la même base, c'est le fait qu'il y ait DEUX lectures qui
+   * atteste que la seconde n'a pas hérité de la première.
+   *
+   * Ce témoin donne aussi ses dents à la comparaison d'IDENTITÉ du retrait :
+   * quand la lecture d'avant se règle, l'entrée en vol est celle de la lecture
+   * d'APRÈS, et un retrait inconditionnel l'emporterait.
+   */
+  it('une invalidation ABANDONNE la lecture en vol : l’appelant suivant repart de la base', async () => {
+    const { prisma, documentReads, releaseAll } = makeDeferredPrisma({
+      [USER]: { showReadReceipts: true },
+    });
+
+    const before = loadPrivacyPreferencesCached(prisma, [USER]);
+    invalidatePrivacyPreferences(USER);
+    const after = loadPrivacyPreferencesCached(prisma, [USER]);
+
+    releaseAll();
+    await Promise.all([before, after]);
+
+    expect(documentReads()).toBe(2);
+    expect(privacyPreferencesInFlightSize()).toBe(0);
+  });
+
+  /**
+   * La comparaison d'IDENTITÉ du retrait, et il faut TROIS appelants pour la
+   * voir — c'est pourquoi le témoin d'abandon ci-dessus la laissait passer.
+   *
+   * Une lecture ABANDONNÉE par une purge se règle quand même. Si son retrait
+   * était inconditionnel, elle emporterait l'entrée de la lecture qui l'a
+   * REMPLACÉE, et le troisième appelant paierait une requête de plus pour une
+   * valeur déjà en vol. Rien de faux ne serait servi : c'est une dépense, et
+   * c'est exactement la dépense que ce lot supprime.
+   */
+  it('une lecture abandonnée qui se règle n’emporte pas l’entrée de celle qui l’a remplacée', async () => {
+    const { prisma, documentReads, releaseNext, releaseAll } = makeDeferredPrisma({
+      [USER]: { showReadReceipts: true },
+    });
+
+    const abandoned = loadPrivacyPreferencesCached(prisma, [USER]);
+    invalidatePrivacyPreferences(USER);
+    const replacing = loadPrivacyPreferencesCached(prisma, [USER]);
+
+    releaseNext();
+    await abandoned;
+
+    const joining = loadPrivacyPreferencesCached(prisma, [USER]);
+    releaseAll();
+    await Promise.all([replacing, joining]);
+
     expect(documentReads()).toBe(2);
   });
 
