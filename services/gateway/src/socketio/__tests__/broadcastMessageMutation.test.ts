@@ -298,7 +298,7 @@ describe('broadcastMessageMutation', () => {
  * disparaître pendant que sa pastille continuait de le compter, indéfiniment
  * (la liste web tourne en `staleTime: Infinity`).
  *
- * Le décompte lui-même était déjà juste — `getUnreadCountsForParticipants`
+ * Le décompte lui-même était déjà juste — `measureUnreadCountsForParticipants`
  * filtre `deletedAt: null` — il ne manquait que de le REDEMANDER.
  *
  * L'exclusion porte sur l'AUTEUR (`authorId`), jamais sur l'acteur : un

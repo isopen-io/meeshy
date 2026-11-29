@@ -360,8 +360,8 @@ jest.mock('../../../services/ReactionService.js', () => ({
 
 jest.mock('../../../services/MessageReadStatusService.js', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
-    getUnreadCountsForParticipants: jest.fn().mockResolvedValue(new Map()),
-    getUnreadCountsForUser: jest.fn().mockResolvedValue(new Map()),
+    measureUnreadCountsForParticipants: jest.fn().mockResolvedValue({ counts: new Map(), complete: true }),
+    measureUnreadCountsForUser: jest.fn().mockResolvedValue({ counts: new Map(), complete: true }),
     markMessagesAsReceived: jest.fn().mockResolvedValue(undefined),
     getLatestMessageSummary: jest.fn().mockResolvedValue({
       totalMembers: 2, deliveredCount: 1, readCount: 0,

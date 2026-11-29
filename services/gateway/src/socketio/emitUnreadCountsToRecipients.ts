@@ -3,6 +3,10 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { ConversationBridge } from '@meeshy/shared/types/conversation-bridge';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
 import type { ServerEmitIO } from './serverEmit';
+import type { MeasuredUnreadCounts } from '../services/unreadVerdict';
+import { enhancedLogger } from '../utils/logger-enhanced.js';
+
+const logger = enhancedLogger.child({ module: 'UnreadFanOut' });
 
 /**
  * A conversation participant, reduced to what the unread fan-out reads.
@@ -23,11 +27,23 @@ export interface UnreadRecipient {
  */
 export type UnreadCountEmitter = ServerEmitIO;
 
+/**
+ * Ce que ce fan-out demande au service de lecture : la mesure AVEC son verdict
+ * (#20825), jamais la projection d'affichage.
+ *
+ * `getUnreadCountsForParticipants` FAIL-OPEN vers une carte de zéros aux mêmes
+ * clés sur tout accroc base — un repli juste pour un écran, mortel ici : cet
+ * événement est le SEUL signal vivant qui bouge la pastille, et les deux
+ * clients le recopient autoritairement. Un `findMany` tombé une fois poussait
+ * donc « 0 non lu, aucun pont » à tout le monde, éteignait la pastille, et
+ * décrémentait jusqu'à la pastille d'icône d'app côté iOS. Demander la mesure
+ * rend ce repli IMPOSSIBLE à confondre avec un zéro compté.
+ */
 export interface UnreadCountReader {
-  getUnreadCountsForParticipants(
+  measureUnreadCountsForParticipants(
     participants: ReadonlyArray<{ id: string; userId?: string | null; joinedAt: Date | null }>,
     conversationId: string
-  ): Promise<Map<string, number>>;
+  ): Promise<MeasuredUnreadCounts>;
 }
 
 export interface UnreadParticipantSource {
@@ -189,7 +205,21 @@ export async function emitUnreadCountsToRecipients(params: {
     // created, and the count service costs up to two queries.
     if (recipients.length === 0) return;
 
-    const counts = await readStatusService.getUnreadCountsForParticipants(recipients, conversationId);
+    const measured = await readStatusService.measureUnreadCountsForParticipants(recipients, conversationId);
+    // RIEN n'est prouvé ⇒ on se TAIT (#20825). Pousser le repli de zéros
+    // affirmerait « j'ai calculé : tu n'as rien de non lu, et tu n'as aucun
+    // pont » sur la foi d'un incident, et l'effacement ne se répare pas tout
+    // seul (la liste web tourne en `staleTime: Infinity`). Le silence, lui,
+    // laisse chaque client sur son dernier état connu — faux d'un message,
+    // jamais faux de tous.
+    if (!measured.complete) {
+      logger.warn('unread counts unproven — badge withheld rather than zeroed', {
+        conversationId,
+        recipients: recipients.length,
+      });
+      return;
+    }
+    const counts = measured.counts;
 
     // `viewerId` — l'identité par laquelle ce destinataire est ADRESSÉ : sa
     // room personnelle, et la clé des ponts. Le repli sur l'id de participant
