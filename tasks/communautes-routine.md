@@ -1160,3 +1160,8 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Témoins : `conversationEntryAdmission.test.ts` (+3), `community-salon-doors.test.ts` (+11), `salon-entry-confirmation.test.ts` (+3). Rouges prouvés : 12 échecs avant le code ; la corbeille reposée, 1 sous mutation.
 - Détachés : #20950 (double panne adhésion + fermeture ; plus N3/N4 de l'audit en commentaire), #20951 (l'état d'avant ne rend pas le rang, les droits ni la borne d'historique écrasés par la porte démentie).
 - Prochain lot recommandé : #20951 (même famille), puis #20950 et #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 11:37 UTC
+
+- Début du run : #20954 (#20933) ouverte, seul rouge du dispatch précédent `Tests · web` étranger (#20961), soldé sur `dev` par #20964.
+- `dev` (`2ace2ff44`) fusionnée dans la branche sans conflit (aucun fichier commun) ; client Prisma régénéré, `shared` reconstruit ; `tsc --noEmit` 0 ; 177 suites touchées vertes (2 405 témoins), cliquet `tsc-never-loaded` compris.
