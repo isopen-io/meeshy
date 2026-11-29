@@ -213,6 +213,7 @@ function makeReadStatusService() {
     measureUnreadCountsForParticipants: jest.fn(async () => ({ counts: new Map(), complete: true })) as jest.Mock<any>,
     markMessagesAsReceived: jest.fn() as jest.Mock<any>,
     getLatestMessageSummary: jest.fn() as jest.Mock<any>,
+    getConversationReadStatuses: jest.fn(async (_c: string, ids: string[]) => new Map(ids.map((id) => [id, { totalMembers: 2, receivedCount: 1, readCount: 0, readByAllAt: null }]))) as jest.Mock<any>,
   };
 }
 
@@ -303,6 +304,7 @@ describe('MessageHandler', () => {
     mockBuildPostReplyTo.mockReturnValue({ id: 'post-1' });
 
     deps = makeDeps();
+    (deps.privacyPreferencesService.shouldShowReadReceipts as jest.Mock<any>).mockResolvedValue(true);
     handler = new MessageHandler(deps);
     socket = makeSocket();
     callback = jest.fn();
@@ -1792,7 +1794,6 @@ describe('MessageHandler', () => {
         new Map([[recipient.userId, { showReadReceipts: true }]])
       );
       (deps.readStatusService.markMessagesAsReceived as jest.Mock<any>).mockResolvedValue(undefined);
-      (deps.readStatusService.getLatestMessageSummary as jest.Mock<any>).mockResolvedValue({ deliveredCount: 1, readCount: 0 });
 
       const msg = {
         id: 'msg-1', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -1808,7 +1809,7 @@ describe('MessageHandler', () => {
       expect(deps.readStatusService.markMessagesAsReceived).toHaveBeenCalledWith(
         recipient.id, VALID_CONV_ID, 'msg-1'
       );
-      expect(deps.readStatusService.getLatestMessageSummary).toHaveBeenCalled();
+      expect(deps.readStatusService.getConversationReadStatuses).toHaveBeenCalledWith(VALID_CONV_ID, ['msg-1'], null);
     });
 
     it('does not emit read-status when markMessagesAsReceived all rejected', async () => {
@@ -1833,7 +1834,7 @@ describe('MessageHandler', () => {
       await new Promise(resolve => setImmediate(resolve));
       await new Promise(resolve => setImmediate(resolve));
 
-      expect(deps.readStatusService.getLatestMessageSummary).not.toHaveBeenCalled();
+      expect(deps.readStatusService.getConversationReadStatuses).not.toHaveBeenCalled();
     });
 
     it('records the delivery of an opt-out recipient — the preference tells what is BROADCAST, not what is WRITTEN', async () => {
@@ -1885,7 +1886,7 @@ describe('MessageHandler', () => {
       await new Promise(resolve => setImmediate(resolve));
       await new Promise(resolve => setImmediate(resolve));
 
-      expect(deps.readStatusService.getLatestMessageSummary).not.toHaveBeenCalled();
+      expect(deps.readStatusService.getConversationReadStatuses).not.toHaveBeenCalled();
     });
 
     it('names an acker who SHARES receipts when an opt-out sits first in the list', async () => {
@@ -1908,7 +1909,6 @@ describe('MessageHandler', () => {
         ])
       );
       (deps.readStatusService.markMessagesAsReceived as jest.Mock<any>).mockResolvedValue(undefined);
-      (deps.readStatusService.getLatestMessageSummary as jest.Mock<any>).mockResolvedValue({ deliveredCount: 2, readCount: 0 });
 
       const msg = {
         id: 'msg-1', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -2643,7 +2643,6 @@ describe('MessageHandler', () => {
         new Map([[recipientUid, { showReadReceipts: true }]])
       );
       (deps.readStatusService.markMessagesAsReceived as jest.Mock<any>).mockResolvedValue(undefined);
-      (deps.readStatusService.getLatestMessageSummary as jest.Mock<any>).mockResolvedValue({ deliveredCount: 1, readCount: 0 });
 
       const msg = {
         id: 'msg-ad-nulluid', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
@@ -2656,7 +2655,7 @@ describe('MessageHandler', () => {
       await new Promise(resolve => setImmediate(resolve));
 
       expect(deps.readStatusService.markMessagesAsReceived).toHaveBeenCalledTimes(1);
-      expect(deps.readStatusService.getLatestMessageSummary).toHaveBeenCalled();
+      expect(deps.readStatusService.getConversationReadStatuses).toHaveBeenCalledWith(VALID_CONV_ID, ['msg-ad-nulluid'], null);
     });
   });
 

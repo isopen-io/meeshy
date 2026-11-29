@@ -121,19 +121,67 @@ jest.mock('../../../services/StatusService', () => ({
 }));
 
 let mockPrivacyPrefsServiceInstance: any;
-jest.mock('../../../services/PrivacyPreferencesService', () => ({
-  PrivacyPreferencesService: jest.fn().mockImplementation(() => {
-    mockPrivacyPrefsServiceInstance = {
-      getPreferences: jest.fn().mockResolvedValue({
+/**
+ * Double PROLONGÉ, jamais remplacé (#21025).
+ *
+ * Il énumérait DEUX méthodes à la main — `getPreferences` et
+ * `getPreferencesForUsers` — et c'est tout ce que ce chemin appelait en 2026.
+ * Depuis que la diffusion des accusés passe par l'unité partagée
+ * (`broadcastReadStatus`, #20978 puis #21006), la production appelle aussi
+ * `shouldShowReadReceipts` : le double levait un `TypeError`, **avalé par le
+ * `catch` best-effort de l'éventail**, et le drain n'émettait plus AUCUN accusé
+ * sans qu'un seul témoin ne rougisse.
+ *
+ * C'est le patron que le `CLAUDE.md` de la passerelle décrit sous « Un double
+ * PARTIEL d'un module perd en silence tout ce que le module GAGNE », et c'était
+ * son **quatrième** exemplaire — le troisième trouvé dans la seule journée du
+ * 2026-11-29. Sa variante la plus discrète : le double ne perd pas un schéma ni
+ * un nom d'événement, il perd une MÉTHODE, donc rien ne cesse de compiler et
+ * l'échec vit à l'exécution, dans un chemin gardé.
+ *
+ * La vraie classe est donc INSTANCIÉE, et seules les valeurs dont cette famille
+ * a besoin sont surchargées. Conséquence voulue : toute méthode ajoutée à
+ * `PrivacyPreferencesService` existe ici le jour où elle est écrite, et la
+ * garde `parity-mocks-surface.test.ts` le vérifie plutôt que de l'espérer.
+ *
+ * Ce que chaque surcharge fait SAUTER est nommé sur elle — une surcharge muette
+ * est exactement ce qui a rendu la perte invisible.
+ */
+jest.mock('../../../services/PrivacyPreferencesService', () => {
+  const actual = jest.requireActual<
+    typeof import('../../../services/PrivacyPreferencesService')
+  >('../../../services/PrivacyPreferencesService');
+  return {
+    ...actual,
+    PrivacyPreferencesService: jest.fn().mockImplementation((prisma: unknown) => {
+      const real = new actual.PrivacyPreferencesService(prisma as never);
+      // SAUTE la descente en base des quatre colonnes de présence : les
+      // fixtures de cette famille ne portent pas `userPreferences`, et la vraie
+      // lecture y retomberait sur ses défauts par son `catch` — même valeur,
+      // deux requêtes de plus par témoin.
+      //
+      // `showReadReceipts: false` est ÉCRIT, pas laissé absent. Avant #21025 le
+      // silence de la remise automatique venait d'un `TypeError` avalé ; juste
+      // après la conversion il venait d'une clé ABSENTE lue en `undefined`,
+      // donc d'une omission qu'un lecteur devait déduire. Les trois chemins
+      // rendent le même verdict, et un seul le DIT : un défaut de harnais se
+      // remplace par une décision de harnais, jamais par une coïncidence.
+      real.getPreferences = jest.fn().mockResolvedValue({
         showOnlineStatus: true,
         showLastSeen: true,
-      }),
-      // Returns an empty Map by default → showReadReceipts falsy → drain delivery skipped
-      getPreferencesForUsers: jest.fn().mockResolvedValue(new Map()),
-    };
-    return mockPrivacyPrefsServiceInstance;
-  }),
-}));
+        showReadReceipts: false,
+      }) as never;
+      // SAUTE la lecture groupée. La carte VIDE n'est pas neutre : elle rend
+      // `showReadReceipts` indéfini pour tout le monde, donc elle TAIT la
+      // remise automatique. C'était le comportement de ce harnais avant
+      // #21025, et il est gardé tel quel pour ne pas changer, dans un lot de
+      // harnais, ce que les onze fichiers mesurent.
+      real.getPreferencesForUsers = jest.fn().mockResolvedValue(new Map()) as never;
+      mockPrivacyPrefsServiceInstance = real;
+      return real;
+    }),
+  };
+});
 
 let mockNotificationServiceInstance: any;
 // Double PROLONGÉ, jamais remplacé (cf. § « Un double PARTIEL d'un module perd

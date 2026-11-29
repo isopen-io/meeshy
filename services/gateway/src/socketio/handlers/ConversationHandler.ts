@@ -367,6 +367,36 @@ export class ConversationHandler {
    *
    * Best-effort : le join a réussi, la room est rejointe. Un rattrapage qui
    * échoue ne doit pas le défaire.
+   *
+   * ## Pourquoi ce site N'APPELLE PAS `broadcastReadStatus` (#21006)
+   *
+   * Il est le seul émetteur de `read-status:updated` à rester hors de l'unité
+   * partagée, et c'est une DÉCISION, pas une dette — instruite sur les cinq
+   * questions que l'issue pose :
+   *
+   * 1. **Il n'écrit RIEN.** Aucun curseur avancé, aucun gel. La question « son
+   *    agrégat décrit-il ce que son écriture a figé ? » est donc *vide* ici, pas
+   *    répondue par l'affirmative : il n'y a pas de périmètre à décrire.
+   * 2. **Il ne lit aucune préférence, et il a raison.** Le payload nomme le
+   *    REJOIGNANT, qui n'a rien acquitté : ce n'est pas *son* accusé, c'est
+   *    l'état du fil qu'on lui rejoue. Le gate de l'unité porte sur la
+   *    préférence de l'ACTEUR ; l'appliquer ici tairait un rattrapage qui ne
+   *    publie rien de lui. Le retrait des opt-out des AUTRES vit déjà une couche
+   *    plus bas, dans `getLatestMessageSummary`.
+   * 3. **Son audience est UNE socket.** Il n'y a pas d'audience à lire, donc pas
+   *    de `PARTICIPATION_VIVANTE` à épeler ; l'appartenance du rejoignant est
+   *    prouvée par le contrôle du join, en amont.
+   * 4. Ses deux identités sont dérivées correctement (voir plus haut).
+   * 5. **Une conversion lui ferait perdre tout ce qui le rend juste.** L'unité
+   *    éventaille sur la room de conversation PLUS la room de chaque
+   *    participant : convertir ce site rejouerait un rattrapage **strictement
+   *    personnel** à toute la conversation, à chaque join de chaque membre, et
+   *    dirait aux autres que quelque chose a été acquitté quand rien ne l'a été.
+   *
+   * > **L'unité partagée est un ÉVENTAIL ; ce site est un ENVOI à un
+   * > destinataire.** Ce sont deux opérations, pas deux copies de la même — et
+   * > c'est la seule raison qui tienne : la ressemblance de la charge utile n'en
+   * > est pas une.
    */
   private async _resyncReadStatusToSocket(
     socket: Socket,
