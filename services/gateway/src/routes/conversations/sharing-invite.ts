@@ -37,6 +37,7 @@ import {
   planSalonEntry,
 } from '../../services/conversations/communityMembershipSync';
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
+import { confirmSalonEntry } from '../../services/conversations/salonEntryConfirmation';
 
 const logger = enhancedLogger.child({ module: 'ConversationInviteRoute' });
 
@@ -372,6 +373,11 @@ export function registerInviteRoute(
         invalidateParticipantLookup(entry.participantId, conversationId);
       }
       if (community) await applyCommunityAdmission(fastify.prisma, community.communityId, communityAdmission, communityMemberAnnouncerFrom(fastify));
+      // #16711 — retirée de la communauté pendant l'invitation : la ligne se referme, rien ne s'annonce.
+      const confirmed = await confirmSalonEntry(fastify.prisma, {
+        community, admission: communityAdmission, userId, participantId: newMember.id, conversationId, now: new Date(),
+      });
+      if (!confirmed) return sendForbidden(reply, 'This user is no longer a member of the community', { code: 'COMMUNITY_MEMBERS_ONLY' });
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: invitedMemberFields.language, readerUserId: userId });
 
       // `social.conversation_invite` (#8959) — même crédit que

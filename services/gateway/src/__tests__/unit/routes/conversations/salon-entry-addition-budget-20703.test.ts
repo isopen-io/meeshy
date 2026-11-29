@@ -85,6 +85,11 @@ function prismaDouble(monde: Monde) {
       findMany: jest.fn<any>(async (args: any) => monde.lignes
         .filter((l) => args.where.userId.in.includes(l.userId))
         .map((l) => ({ id: `cm-${l.userId}`, ...l }))),
+      // #16711 — la revérification d'après écriture relit la ligne active de l'entrant.
+      findFirst: jest.fn<any>(async (args: any) => {
+        const ligne = monde.lignes.find((l) => l.userId === args.where.userId && l.isActive === args.where.isActive);
+        return ligne ? { id: `cm-${ligne.userId}` } : null;
+      }),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       createMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
