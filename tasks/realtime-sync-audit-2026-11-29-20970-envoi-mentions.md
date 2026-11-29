@@ -78,6 +78,17 @@ Mutations jouées, chacune faisant tomber ses seuls témoins :
 | les deux champs fusionnés (auto-mention sur l'identité annoncée) | « sert un nommé égal à l'identité ANNONCÉE » + « garde l'auto-mention sur `editorUserId` » |
 | le repli FERMÉ retiré | « n'émet RIEN quand l'appelant ne sait ni qui écrit ni qui annoncer » |
 | une émission brute plantée dans un fichier de production | le cliquet d'inventaire |
+| une RÉFÉRENCE au nom d'événement plantée dans `MeeshySocketIOManager` (sans `.emit`) | le cliquet d'inventaire |
+
+Ce dernier point est la raison pour laquelle le cliquet cherche **toute mention
+du nom d'événement** et non la forme `.emit(SERVER_EVENTS.MENTION_CREATED` : le
+dépôt émet DÉJÀ par variable ailleurs (`socketio/relationEvents.ts:61`,
+`handlers/PostReactionHandler.ts:148` — `const event = cond ? A : B` puis
+`.emit(event, …)`). Un cliquet restreint à la forme littérale serait donc
+contournable par un motif que le dépôt écrit couramment, sans que personne ait
+cherché à le contourner. Contrepartie assumée : un fichier de production qui
+voudrait seulement NOMMER cet événement fera rougir le cliquet — et c'est
+exactement le moment où quelqu'un doit relire la question.
 
 ## Ce que le harnais a mesuré À CÔTÉ, et qui n'est pas ce lot
 

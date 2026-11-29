@@ -67,12 +67,29 @@ const fichiersDeProduction = (dir: string): string[] =>
 
 type SiteEmission = { readonly fichier: string; readonly ligne: number };
 
+/**
+ * **Ce qui est cherché est toute MENTION du nom d'événement, pas la forme
+ * `.emit(…)`** — et la différence est mesurée, pas théorique.
+ *
+ * Le dépôt émet déjà par VARIABLE ailleurs : `relationEvents.ts:61` et
+ * `PostReactionHandler.ts:148` font `const event = cond ? SERVER_EVENTS.A :
+ * SERVER_EVENTS.B` puis `.emit(event, …)`. Un cliquet qui ne reconnaîtrait que
+ * `.emit(SERVER_EVENTS.MENTION_CREATED` serait donc contournable par une forme
+ * que le dépôt écrit COURAMMENT, sans que personne ne cherche à le contourner.
+ *
+ * La contrepartie est assumée : un fichier de production qui voudrait seulement
+ * NOMMER cet événement (un registre, une table de types) ferait rougir ce
+ * cliquet. C'est le bon arbitrage — un tel besoin se déclare en modifiant cette
+ * liste, ce qui est précisément le moment où quelqu'un relit la question.
+ */
+const NOM_EVENEMENT = /SERVER_EVENTS\.MENTION_CREATED/;
+
 const sitesDEmission = (): SiteEmission[] =>
   fichiersDeProduction(SRC_DIR).flatMap((chemin) =>
     sansCommentaires(readFileSync(chemin, 'utf-8'))
       .split('\n')
       .flatMap((ligne, index) =>
-        /\.emit\(\s*SERVER_EVENTS\.MENTION_CREATED/.test(ligne)
+        NOM_EVENEMENT.test(ligne)
           ? [{ fichier: relative(SRC_DIR, chemin), ligne: index + 1 }]
           : [],
       ),
@@ -92,6 +109,17 @@ describe('les sites d\'émission de `mention:created` (#20970)', () => {
     expect(sitesDEmission().map((site) => site.fichier)).toEqual([SITE_UNIQUE]);
   });
 
+  it('attrape la forme par VARIABLE, que le dépôt écrit déjà ailleurs', () => {
+    // `relationEvents.ts` et `PostReactionHandler.ts` émettent par variable. Un
+    // cliquet qui ne verrait que `.emit(SERVER_EVENTS.…)` laisserait un
+    // septième émetteur passer sous cette forme — et il n'aurait pas eu à être
+    // malin pour cela.
+    const parVariable = 'const evenement = SERVER_EVENTS.MENTION_CREATED;\nio.to(r).emit(evenement, charge);';
+
+    expect(NOM_EVENEMENT.test(sansCommentaires(parVariable))).toBe(true);
+    expect(/\.emit\(\s*SERVER_EVENTS\.MENTION_CREATED/.test(parVariable)).toBe(false);
+  });
+
   it('blanchit les commentaires : la prose qui CITE la forme fautive ne compte pas', () => {
     const avecProse = [
       '/** io.to(x).emit(SERVER_EVENTS.MENTION_CREATED, {}) — la forme interdite */',
@@ -99,7 +127,7 @@ describe('les sites d\'émission de `mention:created` (#20970)', () => {
       'const sain = 1;',
     ].join('\n');
 
-    expect(/\.emit\(\s*SERVER_EVENTS\.MENTION_CREATED/.test(sansCommentaires(avecProse))).toBe(false);
+    expect(NOM_EVENEMENT.test(sansCommentaires(avecProse))).toBe(false);
     // …et le blanchiment ne mange pas le CODE qui suit, ni ne décale les lignes.
     expect(sansCommentaires(avecProse).split('\n')).toHaveLength(3);
     expect(sansCommentaires(avecProse).split('\n')[2]).toBe('const sain = 1;');
