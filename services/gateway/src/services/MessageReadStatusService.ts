@@ -400,13 +400,19 @@ export class MessageReadStatusService {
     conversationIds.forEach((id) => unreadCounts.set(id, 0));
     try {
       // 1. Batch participant lookup for this user across all conversations
-      const participants = await this.prisma.participant.findMany({
+      const participantRows = await this.prisma.participant.findMany({
         where: {
           conversationId: { in: conversationIds },
           isActive: true,
           OR: [{ id: userId }, { userId }],
         },
-        select: { id: true, userId: true, conversationId: true, joinedAt: true },
+        // #20983 — `bannedAt` est PROJETÉ. C'est la moitié de la garde qu'aucun
+        // témoin de VALEUR ne peut voir : un double Prisma rend ce qu'on lui dit
+        // quel que soit son `select`, donc le filtre ci-dessous resterait vert
+        // en étant MORT en production — la colonne absente valant `undefined`,
+        // soit « jamais banni », pour tout le monde. Un témoin de PROJECTION le
+        // garde.
+        select: { id: true, userId: true, conversationId: true, joinedAt: true, bannedAt: true },
       });
 
       // AUCUNE ligne de participation pour ce lecteur sur AUCUNE des
@@ -416,7 +422,32 @@ export class MessageReadStatusService {
       // ses zéros effacerait les ponts de TOUTES ses conversations d'un coup,
       // l'incident exact que les cycles 62-63 ont été écrits pour fermer
       // (#20825).
-      if (participants.length === 0) return unreadCountsUnproven(unreadCounts);
+      if (participantRows.length === 0) return unreadCountsUnproven(unreadCounts);
+
+      // #20983 — `PARTICIPATION_VIVANTE` : active ET jamais bannie. Cette
+      // lecture n'en portait que la première moitié, et une ligne
+      // `isActive: true, bannedAt ≠ null` EXISTE en base (bannir un membre déjà
+      // inactif n'écrit que `bannedAt`, et la migration de reprise n'a été
+      // exécutée nulle part).
+      //
+      // **Filtrée en JS, et c'est obligatoire** : sous MongoDB un
+      // `bannedAt: null` n'apparie pas les documents où le champ est ABSENT,
+      // donc la clause dans le `where` exclurait les lignes historiques — tout
+      // le monde. `== null` dit exactement les deux formes de « pas banni »,
+      // colonne absente et colonne nulle, et rien d'autre. Même arbitrage que
+      // `drainAuthorization`, qui le documente.
+      //
+      // Le filtre vient APRÈS le refus d'anomalie ci-dessus, et l'ordre porte
+      // un sens : « aucune ligne du tout » est un défaut de données que #20825 a
+      // instruit, pas un bannissement. Les confondre ferait dire « je n'ai rien
+      // prouvé » à deux situations dont une seule est une panne.
+      //
+      // Une conversation dont le lecteur est banni n'a donc plus de ligne
+      // résolue, et tombe dans `unproven` par la boucle qui suit : l'instantané
+      // de reconnexion se TAIT pour elle, et la projection d'affichage sert son
+      // repli. Les deux consommateurs se comportent correctement, et la posture
+      // est la conservatrice — se taire, jamais affirmer un zéro.
+      const participants = participantRows.filter((row) => row.bannedAt == null);
 
       // 2. Batch cursor lookup for all resolved participants, alongside the
       // personal hiding of each conversation — neither depends on the other, and
