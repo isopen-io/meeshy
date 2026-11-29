@@ -214,23 +214,15 @@ describe('ReactionHandler', () => {
 
     it('replies success (not failure) when the post-write aggregation read throws — reaction already persisted', async () => {
       // addReaction committed the reaction to the DB; createUpdateEvent (an
-      // aggregation READ, ReactionService.getEmojiAggregation) then throws on
-      // transient load. The ACK must reflect the PERSISTED state — otherwise the
-      // client rolls back an optimistic 👍 that is actually in the DB.
+      // aggregation READ) then throws. The ACK must reflect the PERSISTED state.
       //
-      // #20991 — ce témoin exerçait EXACTEMENT la bonne mutation et assertait la
-      // MAUVAISE conséquence. Son commentaire cadrait la perte en « no peer hears
-      // about it until the next reaction:sync », c'est-à-dire en gêne passagère ;
-      // c'était vrai des pairs EN LIGNE et faux du pair HORS LIGNE, pour qui
-      // l'entrée de file était le seul canal et que rien ne rejoue. Il
-      // DÉCLARAIT donc acceptable le défaut qu'il provoquait.
-      //
-      // La conséquence qui manquait — la file survit, et la charge n'invente
-      // aucune agrégation — est portée par
-      // `ReactionHandler.lectureNonGardee-20991.test.ts`. Celui-ci garde ce
-      // qu'il sait garder, et son doc-comment dit désormais ce qu'il ne prouve
-      // PAS : un témoin dont la limite n'est pas écrite se lit comme une garde
-      // complète.
+      // #20991 — ce témoin exerçait la bonne mutation et assertait la MAUVAISE
+      // conséquence : son commentaire cadrait la perte en « no peer hears about
+      // it until the next reaction:sync », vrai des pairs EN LIGNE et faux du
+      // pair HORS LIGNE, pour qui la file était le seul canal. Il DÉCLARAIT
+      // acceptable le défaut qu'il provoquait. Ce qu'il ne prouve PAS — la file
+      // survit, et la charge n'invente aucune agrégation — est porté par
+      // `ReactionHandler.lectureNonGardee-20991.test.ts`.
       const { handler } = buildHandler({
         reactionService: {
           addReaction: jest.fn<any>().mockResolvedValue({ reaction: { id: 'reaction-1', emoji: '👍' } }),

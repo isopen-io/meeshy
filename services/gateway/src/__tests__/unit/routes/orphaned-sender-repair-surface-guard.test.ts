@@ -168,7 +168,7 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   'handlers/MessageHandler.ts': { kind: 'applies', reads: 4, applications: 2 },
   'emitConversationPreviewUpdate.ts': { kind: 'applies', reads: 1, applications: 1 },
 
-  'handlers/ReactionHandler.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  'handlers/ReactionHandler.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // 7 → 6 (#9709) : la livraison d'une traduction texte est partie, entière,
   // dans `deliverTextTranslation.ts` (déclaré juste en dessous) — sa lecture
   // (`conversationId`, `senderId` scalaire, `createdAt`) a changé de fichier,
