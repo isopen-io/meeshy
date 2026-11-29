@@ -481,6 +481,37 @@ Reference: `docs/superpowers/specs/2026-03-17-architecture-bible-design.md` Patt
 Auth middleware Prisma query should be cached in Redis (5min TTL).
 Invalidate on: profile update, role change, language change.
 
+### Un cache invalidable a TROIS états, et le troisième n'existe que si on le nomme
+
+Chaud, froid, **en vol**. Sans carte de lectures en vol, un cache mémoire qui lit
+la base sur un miss porte deux défauts, et le second annule sa raison d'être :
+
+- K appels concurrents pour la MÊME clé paient K allers-retours (*stampede*) —
+  invisible aux témoins de valeur, chacun rendant la bonne réponse ;
+- **une invalidation ne peut pas gagner contre une lecture déjà partie.** La
+  purge vide le cache ; la lecture d'AVANT y remet sa valeur périmée APRÈS, pour
+  tout le TTL. C'est exactement le symptôme qu'un cache invalidable existe pour
+  supprimer.
+
+> La question n'est pas « la purge atteint-elle toutes les copies ? » — une
+> question d'INVENTAIRE — mais **« que fait la purge d'une lecture PARTIE AVANT
+> elle ? »**, une question d'ORDRE, qu'aucun inventaire ne rend.
+
+Référence : `services/preferences/privacy-cache.ts` (#21008) — carte de promesses
+par clé, bornée et SANS TTL (l'entrée se retire dans les deux issues, synchronement
+dans le premier gestionnaire attaché à la lecture ; une expiration créerait un état
+« en vol mais expiré » indiscernable d'une entrée NEUVE), retrait comparant
+l'IDENTITÉ de la promesse, et un compteur d'invalidations capturé au départ qui
+décide du RANGEMENT — jamais de ce qui est rendu à l'appelant. Décision :
+`decisions/2026-11-29-le-cache-des-preferences-dedouble-ses-lectures-en-vol-21008.md`.
+
+**Et une défense posée chez un APPELANT ne protège que cet appelant.** Le drain de
+reconnexion sérialisait ses K lectures derrière une lecture jetée (#20978) ; la
+déduplication dans l'unité partagée couvre TOUS les sites d'appel du cache, et
+l'atténuation est partie avec le lot. Le compte n'est pas écrit ici — le lot
+l'avait estimé à sept et mesuré à plus de vingt ; il se relève par
+`grep -rn 'loadPrivacyPreferencesCached(' src | grep -v __tests__`.
+
 ### ConversationId Cache
 `normalizeConversationId` MUST cache identifier→ObjectId mapping in memory (immutable data).
 
