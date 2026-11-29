@@ -570,12 +570,25 @@ export class ConversationBridgeService {
    * `clearHistoryBefore`, messages effacés pour lui seul, et l'exclusion de
    * ses PROPRES messages. Aucun de ces quatre ne s'exprime dans une clause
    * commune. Ils sont donc appliqués EN MÉMOIRE sur la fenêtre partagée,
-   * exactement comme `MessageReadStatusService.getUnreadCountsForParticipants`
+   * exactement comme `MessageReadStatusService.measureUnreadCountsForParticipants`
    * — le compteur qui accompagne ce pont — le fait déjà sur le même chemin,
    * avec les MÊMES aides (`exclusiveFloorMsFor` fond la coupure d'historique
    * dans le plancher de lecture, `hiddenMessageIds` reste un ensemble). Ce
    * n'est pas une réécriture des règles : c'est la même réduction, partagée,
-   * donc le pont et le badge ne peuvent pas diverger.
+   * donc le pont et le badge appliquent les mêmes coupes.
+   *
+   * ⚠️ **Mais ils ne partagent plus leur POSTURE D'ÉCHEC, et c'est une dette
+   * mesurée** (#20873, suivi #20934). Depuis #20873 le compteur lit le
+   * masquage par `provenPersonalHistoryHiding*` et DIT quand il n'a pas
+   * conclu ; ce service le lit encore par la porte de COURTOISIE
+   * (`loadPersonalHistoryHidingByUser`, plus bas), qui rend une carte vide
+   * indistinguable de « ce lecteur ne masque rien ». Les deux lectures étant
+   * INDÉPENDANTES, celle du compteur peut répondre pendant que celle du pont
+   * tombe : la fenêtre du pont est alors calculée sans la coupure d'historique
+   * ni les messages retirés pour soi, et `bridgeComputed` la fait ÉCRIRE par
+   * les deux clients. Ne pas lire la phrase ci-dessus comme une garantie de
+   * non-divergence : elle décrit les COUPES, pas ce qui arrive quand leur
+   * lecture ne conclut pas.
    *
    * La requête, elle, ne porte que ce qui est COMMUN — `conversationId`,
    * `deletedAt: null`, et le plus BAS des planchers. Elle ne filtre ni par

@@ -70,7 +70,15 @@ describe('la loi de comptage DIT quand elle n\'a rien prouvé (#20825)', () => {
       participant: {
         findFirst: jest.fn<any>().mockResolvedValue({ id: ACTOR_PARTICIPANT_ID, userId: ACTOR_USER_ID, joinedAt: null }),
       },
-      personalHistoryHiding: { findFirst: jest.fn<any>().mockResolvedValue(null) },
+      // Les DEUX tables du masquage personnel, nommées (#20873). Ce harnais
+      // portait `personalHistoryHiding` — un modèle qui n'existe NULLE PART
+      // dans le dépôt : la lecture du masquage levait donc un `TypeError` à
+      // chaque appel, la porte de COURTOISIE l'avalait, et ce témoin
+      // certifiait `complete: true` sur un compte dont une des deux lectures
+      // n'avait jamais conclu. C'est le défaut de #20873, gelé par le témoin
+      // même qui s'intitule « le silence est réservé à l'ignorance ».
+      userConversationPreferences: { findFirst: jest.fn<any>().mockResolvedValue(null) },
+      userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
       message: { findMany: jest.fn<any>().mockResolvedValue([]), count: jest.fn<any>().mockResolvedValue(0) },
     } as any;
 
@@ -136,7 +144,8 @@ describe('measureUnreadCountsForUser — le verdict est par CONVERSATION (#20825
         ]),
       },
       conversationReadCursor: { findMany: jest.fn<any>().mockResolvedValue([]) },
-      personalHistoryHiding: { findMany: jest.fn<any>().mockResolvedValue([]) },
+      userConversationPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
+      userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
       message: {
         findMany: jest.fn<any>(async (args: any) =>
           args?.where?.conversationId === 'conv-b' ? Promise.reject(new Error('election')) : []
@@ -161,7 +170,8 @@ describe('measureUnreadCountsForUser — le verdict est par CONVERSATION (#20825
         ]),
       },
       conversationReadCursor: { findMany: jest.fn<any>().mockResolvedValue([]) },
-      personalHistoryHiding: { findMany: jest.fn<any>().mockResolvedValue([]) },
+      userConversationPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
+      userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
       message: { findMany: jest.fn<any>().mockResolvedValue([]) },
     };
 
@@ -182,7 +192,8 @@ describe('measureUnreadCountsForUser — le verdict est par CONVERSATION (#20825
         ]),
       },
       conversationReadCursor: { findMany: jest.fn<any>().mockResolvedValue([]) },
-      personalHistoryHiding: { findMany: jest.fn<any>().mockResolvedValue([]) },
+      userConversationPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
+      userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
       message: { findMany: jest.fn<any>().mockResolvedValue([]) },
     };
 
