@@ -11,9 +11,12 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -113,7 +116,7 @@ class GamePhotoInvitations(
     }
 
     private val waiting = MutableStateFlow<PendingPhotoInvitation?>(null)
-    private val notice = MutableStateFlow(false)
+    private val lit = MutableStateFlow(false)
 
     /** La séance tient même si le disque refuse : la dernière mémoire écrite reste lisible ici. */
     private val session = ConcurrentHashMap<String, PhotoAlertMemory>()
@@ -123,7 +126,7 @@ class GamePhotoInvitations(
     val pending: StateFlow<PendingPhotoInvitation?> = waiting.asStateFlow()
 
     /** La pastille de la Chronique, pour le compte lu en dernier. */
-    val hasNotice: StateFlow<Boolean> = notice.asStateFlow()
+    val hasNotice: StateFlow<Boolean> = lit.asStateFlow()
 
     // Les lectures du jeu
 
@@ -138,7 +141,7 @@ class GamePhotoInvitations(
             }
             is GamePhotoAlertQueue.Observation.Unchanged -> {
                 val moved = observed.memory
-                if (moved != null) write(moved, userId) else notice.value = memory.hasNotice
+                if (moved != null) write(moved, userId) else lit.value = memory.hasNotice
                 Outcome.None
             }
             is GamePhotoAlertQueue.Observation.Reached -> {
@@ -212,13 +215,20 @@ class GamePhotoInvitations(
         write(GamePhotoAlertQueue.carnetVisited(read(userId)), userId)
     }
 
+    /** La pastille de la Chronique pour CE compte (iOS `notice(for:)`) : jamais celle d'un autre, rien sans compte. */
+    fun notice(userId: String?): Boolean = userId?.takeIf { it.isNotEmpty() }?.let { read(it).hasNotice } ?: false
+
+    /** La pastille du compte connecté, relue à chaque changement de compte et à chaque écriture de la mémoire. */
+    fun notices(userId: Flow<String?>): Flow<Boolean> =
+        combine(userId, lit) { id, _ -> notice(id) }.distinctUntilChanged()
+
     // La mémoire
 
     private fun read(userId: String): PhotoAlertMemory = session[userId] ?: memories.memory(userId)
 
     private fun write(memory: PhotoAlertMemory, userId: String) {
         session[userId] = memory
-        notice.value = memory.hasNotice
+        lit.value = memory.hasNotice
         memories.store(memory, userId)
     }
 
