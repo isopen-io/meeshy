@@ -105,4 +105,49 @@ class CallAnalyticsSnapshotsTest {
 
             assertThat(store.read()?.stats?.codec).isEqualTo("opus")
         }
+
+
+    private fun CallAnalyticsController.endCall(host: FakeHost) {
+        host.callState = CallState.Ended(CallEndReason.Local)
+        onTransition(CallState.Connected, host.callState)
+    }
+
+    private fun CallAnalyticsController.startCall(host: FakeHost) {
+        begin()
+        host.callState = CallState.Connected
+        onTransition(CallState.Connecting, CallState.Connected)
+    }
+
+    @Test
+    fun `the codec of a previous call never reaches the summary of the next one`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val host = FakeHost(backgroundScope)
+            val store = InMemoryCallQualitySummaryStore()
+            val controller = CallAnalyticsController(signals, clock, store, ticker).apply { attach(host) }
+
+            controller.startCall(host)
+            controller.onSample(CallQualitySample(rttMs = 40.0, packetLoss = 0.0, codec = "opus"))
+            controller.endCall(host)
+            controller.startCall(host)
+            controller.onSample(CallQualitySample(rttMs = 50.0, packetLoss = 0.0))
+            controller.endCall(host)
+
+            assertThat(store.read()?.stats?.codec).isNull()
+        }
+
+    @Test
+    fun `a call without any reading persists no stats from the previous call`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val host = FakeHost(backgroundScope)
+            val store = InMemoryCallQualitySummaryStore()
+            val controller = CallAnalyticsController(signals, clock, store, ticker).apply { attach(host) }
+
+            controller.startCall(host)
+            controller.onSample(CallQualitySample(rttMs = 40.0, packetLoss = 0.0, codec = "opus"))
+            controller.endCall(host)
+            controller.startCall(host)
+            controller.endCall(host)
+
+            assertThat(store.read()?.stats).isNull()
+        }
 }
