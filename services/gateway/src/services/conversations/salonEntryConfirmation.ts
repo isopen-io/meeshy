@@ -27,9 +27,34 @@ export type SalonEntryToConfirm = {
    * d'historique, lien, nom, langue — que la porte démentie avait écrasés (#20951).
    */
   readonly withdrawTo?: SalonEntryWithdrawal;
+  /**
+   * #20993 — ce que la porte vient d'écrire sur la ligne (ses champs
+   * d'arrivée). Dans la course où une sortie a déjà refermé la ligne, l'état
+   * d'avant ne se repose que si la ligne porte encore cette empreinte : un
+   * passage SUIVANT (sortie → porte B → sortie) a réécrit le rang, le lien, le
+   * nom, et l'instantané d'avant la porte A ne l'écrase pas.
+   */
+  readonly wrote?: SalonEntryArrival;
 };
 
 export type SalonEntryWithdrawal = Partial<ConversationEntryDeparture>;
+
+export type SalonEntryArrival = Readonly<Record<string, unknown>>;
+
+/** Les colonnes scalaires qu'une porte écrit à chaque arrivée et qui désignent CE passage. */
+/**
+ * Sans `displayName` : `participantNameSnapshots` le réécrit sur toutes les
+ * lignes d'un compte qui se renomme, inactives comprises — un renommage dans la
+ * fenêtre ferait rater l'empreinte du cas simple. `shareLinkId: null` n'apparie
+ * qu'un `null` EXPLICITE (Mongo) : c'est ce que les portes écrivent, et la sortie
+ * ne touche pas la colonne.
+ */
+const ARRIVAL_FINGERPRINT = ['type', 'role', 'language', 'shareLinkId'] as const;
+
+function arrivalFingerprint(wrote: SalonEntryArrival | undefined): Record<string, unknown> {
+  if (!wrote) return {};
+  return Object.fromEntries(ARRIVAL_FINGERPRINT.filter((key) => key in wrote).map((key) => [key, wrote[key]]));
+}
 
 function admissionWritesEntrant(admission: CommunityAdmission, userId: string): boolean {
   if (admission.kind !== 'admitted') return false;
@@ -164,15 +189,24 @@ async function withdrawSalonEntry(
  * moi » sans que la personne l'ait jamais retrouvée. `leftAt` garde la date de
  * la sortie, qui est un départ réel. Le `where` ne touche qu'une ligne
  * inactive que personne n'a remise à la corbeille entre-temps.
+ *
+ * #20993 — et qui porte encore l'empreinte de CETTE porte (`wrote`). Sans elle,
+ * sortie → porte B légitime → sortie, le tout avant ce rattrapage, voyait
+ * l'instantané d'avant la porte A écraser le rang, le lien et la borne du
+ * passage B. Deux passages qui écrivent la même empreinte (deux ajouts de suite)
+ * ne se distinguent pas : l'état d'avant se repose, comme sans passage B.
  */
 async function restoreBefore(prisma: Pick<PrismaClient, 'participant'>, entry: SalonEntryToConfirm): Promise<void> {
   const { leftAt: _departure, deletedForMe, ...columns } = entry.withdrawTo ?? {};
-  if (Object.keys(columns).length > 0) {
-    await prisma.participant.updateMany({ where: { id: entry.participantId, isActive: false }, data: { ...columns, isActive: false } });
+  const stillThisPassage = { id: entry.participantId, isActive: false, ...arrivalFingerprint(entry.wrote) };
+  // La corbeille D'ABORD : les colonnes d'avant remplacent celles de
+  // l'empreinte, après quoi plus rien ne désignerait ce passage.
+  if (deletedForMe) {
+    await prisma.participant.updateMany({
+      where: { ...stillThisPassage, ...unsetOrNull('deletedForMe') },
+      data: { deletedForMe },
+    });
   }
-  if (!deletedForMe) return;
-  await prisma.participant.updateMany({
-    where: { id: entry.participantId, isActive: false, ...unsetOrNull('deletedForMe') },
-    data: { deletedForMe },
-  });
+  if (Object.keys(columns).length === 0) return;
+  await prisma.participant.updateMany({ where: stillThisPassage, data: { ...columns, isActive: false } });
 }

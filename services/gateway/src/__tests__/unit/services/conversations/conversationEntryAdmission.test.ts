@@ -37,6 +37,7 @@ type Row = {
   permissions?: Record<string, boolean>;
   shareLinkId?: string | null;
   historyVisibleFrom?: Date | null;
+  anonymousSession?: { shareLinkId?: string | null } | null;
   messageRequestAt?: Date | null;
   messageRequestRisk?: number | null;
   messageRequestFromId?: string | null;
@@ -54,10 +55,18 @@ const NULL_DEPARTURE = {
   messageRequestFromId: null,
 };
 
-function readerOf(rows: Row[]): ConversationEntryReader & { calls: unknown[] } {
+function readerOf(rows: Row[], links: Record<string, { allowViewHistory: boolean } | null> = {}): ConversationEntryReader & { calls: unknown[]; linkReads: unknown[] } {
   const calls: unknown[] = [];
+  const linkReads: unknown[] = [];
   return {
     calls,
+    linkReads,
+    conversationShareLink: {
+      findUnique: jest.fn(async (args: { where: { id: string } }) => {
+        linkReads.push(args);
+        return links[args.where.id] ?? null;
+      }) as NonNullable<ConversationEntryReader['conversationShareLink']>['findUnique'],
+    },
     participant: {
       findMany: jest.fn(async (args: unknown) => {
         calls.push(args);
@@ -208,7 +217,7 @@ describe('resolveConversationEntry', () => {
     expect(reader.calls).toHaveLength(1);
     expect(reader.calls[0]).toEqual({
       where: { conversationId: CONV_ID, userId: USER_ID },
-      select: { id: true, isActive: true, bannedAt: true, joinedAt: true, ...REJOIN_DEPARTURE_COLUMNS },
+      select: { id: true, isActive: true, bannedAt: true, joinedAt: true, ...REJOIN_DEPARTURE_COLUMNS, anonymousSession: { select: { shareLinkId: true } } },
     });
   });
 
@@ -279,8 +288,43 @@ describe('resolveConversationEntry', () => {
     });
   });
 
-  it('#20951 — `canViewHistory` absent d’une ligne entrée par un lien se fige FERMÉ', async () => {
+  it('#20951 — `canViewHistory` absent d’une ligne entrée par un lien INTROUVABLE se fige FERMÉ', async () => {
     expect((await legacyRights('507f1f77bcf86cd7994390aa'))?.canViewHistory).toBe(false);
+  });
+
+  const LINK = '507f1f77bcf86cd7994390aa';
+  const legacyLinkRights = (row: Partial<Row>, links: Record<string, { allowViewHistory: boolean } | null>) => {
+    const reader = readerOf([{ ...departedRow('p-legacy'), permissions: { canSendFiles: true }, ...row }], links);
+    return resolveConversationEntry({ prisma: reader, conversationId: CONV_ID, userId: USER_ID, conversation: OPEN_CONVERSATION })
+      .then((decision) => ({ canViewHistory: decision.departure?.permissions?.canViewHistory, linkReads: reader.linkReads }));
+  };
+
+  it('#20993 — `canViewHistory` absent d’une ligne entrée par un lien qui ACCORDE l’historique se fige OUVERT : le lien décidait', async () => {
+    const { canViewHistory, linkReads } = await legacyLinkRights({ shareLinkId: LINK }, { [LINK]: { allowViewHistory: true } });
+    expect(canViewHistory).toBe(true);
+    expect(linkReads).toEqual([{ where: { id: LINK }, select: { allowViewHistory: true } }]);
+  });
+
+  it('#20993 — un lien qui ferme l’historique le fige fermé', async () => {
+    expect((await legacyLinkRights({ shareLinkId: LINK }, { [LINK]: { allowViewHistory: false } })).canViewHistory).toBe(false);
+  });
+
+  it('#20993 — le lien se lit par `guestShareLinkId()` : la copie embarquée d’une ligne migrée compte', async () => {
+    const { canViewHistory, linkReads } = await legacyLinkRights({ shareLinkId: null, anonymousSession: { shareLinkId: LINK } }, { [LINK]: { allowViewHistory: true } });
+    expect(canViewHistory).toBe(true);
+    expect(linkReads).toHaveLength(1);
+  });
+
+  it('#20993 — un identifiant de lien malformé se lit introuvable (fermé), jamais en panne', async () => {
+    const { canViewHistory, linkReads } = await legacyLinkRights({ shareLinkId: null, anonymousSession: { shareLinkId: 'pas-un-objectid' } }, {});
+    expect(canViewHistory).toBe(false);
+    expect(linkReads).toEqual([]);
+  });
+
+  it('#20993 — un droit d’historique FIGÉ ne lit aucun lien', async () => {
+    const { canViewHistory, linkReads } = await legacyLinkRights({ shareLinkId: LINK, permissions: { canViewHistory: false } }, { [LINK]: { allowViewHistory: true } });
+    expect(canViewHistory).toBe(false);
+    expect(linkReads).toEqual([]);
   });
 
   it('#20951 — l’instantané couvre chaque colonne qu’une réintégration efface, hors `isActive`', () => {

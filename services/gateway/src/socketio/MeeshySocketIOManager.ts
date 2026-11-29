@@ -58,6 +58,7 @@ import { deliverTextTranslation, type TextTranslationReady } from './deliverText
 import { validateSocketEvent, isValidationFailure } from '../middleware/validation.js';
 import { SocketTranslationRequestSchema } from '../validation/socket-event-schemas.js';
 import { enqueueOfflineReactionEvent, type ReactionOfflineQueueParams } from './reactionOfflineQueue';
+import { wireCallEvents } from './callEventsWiring';
 import { enqueueForOfflineParticipants, type OfflineParticipantQueueParams } from './offlineParticipantQueue';
 import { loadSealedQuoteAudience, sealedQuoteVariant } from './quotedEphemeralAudience';
 import { emitUnreadCountsToRecipients } from './emitUnreadCountsToRecipients';
@@ -1854,18 +1855,12 @@ export class MeeshySocketIOManager {
       // #13935, #13934 — le talkie et l'écoute partagée, tronquée lecteur par lecteur.
       listenCircleLive(socket, { prisma: this.prisma, io: this.io, socketToUser: this.socketToUser, connectedUsers: this.connectedUsers });
 
-      this.callEventsHandler.setupCallEvents(
-        socket,
-        this.io,
-        (socketId: string) => this.socketToUser.get(socketId),
-        (socketId: string) => {
-          const userId = this.socketToUser.get(socketId);
-          if (!userId) return undefined;
-          const user = this.connectedUsers.get(userId);
-          if (!user) return undefined;
-          return { id: user.id, isAnonymous: user.isAnonymous };
-        }
-      );
+      // #20982 — le câblage par socket vit dans `callEventsWiring.ts` : ce lot
+      // devait passer une dépendance de plus à `setupCallEvents`, et ce fichier
+      // est hors budget — « on extrait d'abord, on ajoute ensuite ». Les douze
+      // lignes du bloc d'arguments sont rendues au dépôt, et l'entrée gelée du
+      // cliquet descend d'autant.
+      wireCallEvents({ callEvents: this.callEventsHandler, io: this.io, socketToUser: this.socketToUser, connectedUsers: this.connectedUsers, reactionMutations: this }, socket);
 
       socket.on(CLIENT_EVENTS.FEED_SUBSCRIBE, async (callback?: (response: SocketIOResponse) => void) => {
         try {

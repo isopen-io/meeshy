@@ -58,7 +58,7 @@ export async function joinAsRegistered(
    */
   admitToRoom: (() => Promise<void>) | undefined,
   /** #16711 — l'appartenance revérifiée après l'écriture ; `false` referme la ligne. */
-  confirmEntry: (participantId: string) => Promise<boolean>
+  confirmEntry: (participantId: string, wrote: Readonly<Record<string, unknown>>) => Promise<boolean>
 ): Promise<LinkJoinOutcome> {
   // « Déjà membre » ne consomme rien du lien : aucune place nouvelle n'est
   // prise, donc aucun incrément.
@@ -127,7 +127,7 @@ async function writeClaimedEntry(
   shareLink: ShareLinkWithConversation,
   userId: string,
   entry: ConversationEntryDecision,
-  confirmEntry: (participantId: string) => Promise<boolean>
+  confirmEntry: (participantId: string, wrote: Readonly<Record<string, unknown>>) => Promise<boolean>
 ): Promise<ClaimedEntry> {
   const joiningUserInfo = await prisma.user.findUnique({
     where: { id: userId },
@@ -185,6 +185,6 @@ async function writeClaimedEntry(
       },
     });
   }
-  if (!(await confirmEntry(participant.id))) return { kind: 'refused', refusal: COMMUNITY_MEMBERS_ONLY };
+  if (!(await confirmEntry(participant.id, linkMemberFields))) return { kind: 'refused', refusal: COMMUNITY_MEMBERS_ONLY };
   return { kind: 'entered', participant, displayName: linkMemberFields.displayName, language: linkMemberFields.language };
 }

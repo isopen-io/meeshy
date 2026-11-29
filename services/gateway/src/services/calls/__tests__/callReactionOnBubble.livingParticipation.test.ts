@@ -105,8 +105,11 @@ function harness(membership: MembershipRow) {
     addReaction: jest.fn<any>().mockResolvedValue({ reaction: { id: 'r1' }, unchanged: false }),
     createUpdateEvent: jest.fn<any>().mockResolvedValue({ messageId: 'm-live' }),
   };
-  const io = {
-    to: (room: string) => ({ emit: (event: string) => void emitted.push({ room, event }) }),
+  // #20982 — le site consomme le transport des TROIS audiences ; ces témoins
+  // n'observent que la première, et la file d'un double muet ne fait rien.
+  const reactionMutations = {
+    getIO: () => ({ to: (room: string) => ({ emit: (event: string) => void emitted.push({ room, event }) }) }),
+    enqueueOfflineReactionMutation: jest.fn<any>().mockResolvedValue(undefined),
   };
 
   return {
@@ -115,7 +118,7 @@ function harness(membership: MembershipRow) {
     emitted,
     reflect: () =>
       reflectCallReactionOnBubble(
-        { prisma: prisma as never, reactions: reactions as never, io: io as never },
+        { prisma: prisma as never, reactions: reactions as never, reactionMutations: reactionMutations as never },
         { callId: CALL, userId: USER, emoji: '👍' }
       ),
   };
