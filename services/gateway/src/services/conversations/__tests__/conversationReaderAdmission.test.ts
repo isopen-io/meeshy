@@ -13,6 +13,7 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 
+import { matchesMongoWhere, type MongoDocument } from '../../../__tests__/helpers/mongo-where';
 import { readerAdmittedToConversation } from '../conversationReaderAdmission';
 
 const CONV = 'c-1';
@@ -32,10 +33,35 @@ type Ligne = {
 };
 
 /**
- * **Le double ÉVALUE le `where`** — la clause ET la portée. Un double qui rend
- * ses lignes quoi qu'on lui demande certifie une garde absente sans la
- * regarder : mesuré trois fois pendant #20897, et c'est ce qui a laissé la
- * portée de #21029 sans témoin.
+ * Une ligne NOMINALE, colonnes POSÉES. `bannedAt: null` est explicite parce
+ * qu'ABSENT et NULL ne sont pas la même chose sous MongoDB — c'est la raison
+ * d'être d'`unsetOrNull`, et une fixture qui omet la colonne n'exerce qu'une
+ * branche de l'`OR` de la loi.
+ */
+const ligne = (p: Partial<Ligne> = {}): Ligne => ({
+  id: 'p', conversationId: CONV, userId: USER, isActive: true, bannedAt: null, shareLinkId: null, ...p,
+});
+
+/**
+ * **Le double ÉVALUE le `where` par le helper PARTAGÉ**, `matchesMongoWhere` —
+ * mesuré contre un vrai `mongo:8` (#8309) — et jamais par une interprétation
+ * écrite à la main ici.
+ *
+ * La première version de ce fichier l'interprétait à la main, et son raccourci
+ * sur l'`OR` de `bannedAt` jugeait la PRÉSENCE de la clé au lieu de ses
+ * BRANCHES. Mesuré par l'audit adversarial de #21037 : on pouvait RETOURNER la
+ * loi entière — `OR: [{ bannedAt: { isSet: true } }, { bannedAt: { not: null } }]`,
+ * donc n'admettre QUE les bannis — et laisser **145 témoins VERTS**. Le dépôt
+ * écrit déjà la règle : « la garde de bannissement se reconnaît par une LISTE
+ * BLANCHE de formes, jamais par le mot `bannedAt` » ; ce raccourci était plus
+ * faible encore, puisqu'il ne regardait même pas la forme.
+ *
+ * `matchesMongoWhere` JETTE sur une forme qu'il ne connaît pas, au lieu de
+ * l'ignorer — c'est la propriété qui transforme un double en instrument.
+ *
+ * Et le `take` est HONORÉ : sans cela, `READER_ROWS_CAP` est un jeton que rien
+ * ne garde, alors que le doc-comment de l'unité le défend sur un paragraphe
+ * entier (mesuré : `2 → 1` laissait 145 témoins verts).
  */
 const prismaAvec = (lignes: readonly Ligne[]) => {
   const reads: any[] = [];
@@ -45,16 +71,8 @@ const prismaAvec = (lignes: readonly Ligne[]) => {
       participant: {
         findMany: jest.fn<any>(async (args: any) => {
           reads.push(args);
-          const where = args?.where ?? {};
-          return lignes.filter((l) => {
-            if (where.conversationId !== undefined && l.conversationId !== where.conversationId) return false;
-            if (where.userId !== undefined && l.userId !== where.userId) return false;
-            if (where.isActive !== undefined && (l.isActive ?? true) !== where.isActive) return false;
-            // `PARTICIPATION_VIVANTE` porte l'`OR` de `bannedAt` : une ligne
-            // BANNIE ne doit apparier aucune de ses deux branches.
-            if (Array.isArray(where.OR) && l.bannedAt instanceof Date) return false;
-            return true;
-          });
+          const retenues = lignes.filter((l) => matchesMongoWhere(l as MongoDocument, args?.where ?? {}));
+          return typeof args?.take === 'number' ? retenues.slice(0, args.take) : retenues;
         }),
       },
       conversationShareLink: {
@@ -72,25 +90,25 @@ const prismaAvec = (lignes: readonly Ligne[]) => {
 
 describe('readerAdmittedToConversation', () => {
   it('admet le membre vivant sans lien', async () => {
-    const { prisma } = prismaAvec([{ id: 'p', conversationId: CONV, userId: USER }]);
+    const { prisma } = prismaAvec([ligne()]);
 
     await expect(readerAdmittedToConversation(prisma, { conversationId: CONV, userId: USER, now: NOW })).resolves.toBe(true);
   });
 
   it('refuse le membre dont la seule ligne est BANNIE', async () => {
-    const { prisma } = prismaAvec([{ id: 'p', conversationId: CONV, userId: USER, bannedAt: JADIS }]);
+    const { prisma } = prismaAvec([ligne({ bannedAt: JADIS })]);
 
     await expect(readerAdmittedToConversation(prisma, { conversationId: CONV, userId: USER, now: NOW })).resolves.toBe(false);
   });
 
   it('refuse l’inscrit entré par un lien ÉCHU', async () => {
-    const { prisma } = prismaAvec([{ id: 'p', conversationId: CONV, userId: USER, shareLinkId: 'lnk-echu' }]);
+    const { prisma } = prismaAvec([ligne({ shareLinkId: 'lnk-echu' })]);
 
     await expect(readerAdmittedToConversation(prisma, { conversationId: CONV, userId: USER, now: NOW })).resolves.toBe(false);
   });
 
   it('admet encore celui dont le lien est VIVANT', async () => {
-    const { prisma } = prismaAvec([{ id: 'p', conversationId: CONV, userId: USER, shareLinkId: 'lnk-vivant' }]);
+    const { prisma } = prismaAvec([ligne({ shareLinkId: 'lnk-vivant' })]);
 
     await expect(readerAdmittedToConversation(prisma, { conversationId: CONV, userId: USER, now: NOW })).resolves.toBe(true);
   });
@@ -108,8 +126,8 @@ describe('readerAdmittedToConversation', () => {
    */
   it('ne juge QUE la conversation demandée, pas les autres participations du lecteur', async () => {
     const { prisma } = prismaAvec([
-      { id: 'p-ici', conversationId: CONV, userId: USER, shareLinkId: 'lnk-echu' },
-      { id: 'p-ailleurs', conversationId: AUTRE_CONV, userId: USER, shareLinkId: null },
+      ligne({ id: 'p-ici', shareLinkId: 'lnk-echu' }),
+      ligne({ id: 'p-ailleurs', conversationId: AUTRE_CONV }),
     ]);
 
     await expect(readerAdmittedToConversation(prisma, { conversationId: CONV, userId: USER, now: NOW })).resolves.toBe(false);
@@ -122,15 +140,15 @@ describe('readerAdmittedToConversation', () => {
    */
   it('admet dès qu’UNE ligne de cette conversation admet', async () => {
     const { prisma } = prismaAvec([
-      { id: 'p-echu', conversationId: CONV, userId: USER, shareLinkId: 'lnk-echu' },
-      { id: 'p-plein', conversationId: CONV, userId: USER, shareLinkId: null },
+      ligne({ id: 'p-echu', shareLinkId: 'lnk-echu' }),
+      ligne({ id: 'p-plein' }),
     ]);
 
     await expect(readerAdmittedToConversation(prisma, { conversationId: CONV, userId: USER, now: NOW })).resolves.toBe(true);
   });
 
   it('DEMANDE la projection que les deux lois exigent, et borne sa lecture', async () => {
-    const { prisma, reads } = prismaAvec([{ id: 'p', conversationId: CONV, userId: USER }]);
+    const { prisma, reads } = prismaAvec([ligne()]);
     await readerAdmittedToConversation(prisma, { conversationId: CONV, userId: USER, now: NOW });
 
     expect(reads).toHaveLength(1);
@@ -141,5 +159,35 @@ describe('readerAdmittedToConversation', () => {
     });
     expect(reads[0].where).toMatchObject({ conversationId: CONV, userId: USER, isActive: true });
     expect(Array.isArray(reads[0].where.OR)).toBe(true);
+  });
+
+  /**
+   * **La moitié `isActive` de la loi, qui n'avait aucun témoin de VALEUR.**
+   * Retirer `isActive: true` du `where` ne faisait tomber que le témoin de
+   * FORME. Or la population concernée — celui qui a QUITTÉ le fil ou l'a
+   * supprimé pour lui — est la plus nombreuse des trois que la loi retient.
+   */
+  it('refuse le membre dont la ligne n’est plus ACTIVE', async () => {
+    const { prisma } = prismaAvec([ligne({ isActive: false })]);
+
+    await expect(readerAdmittedToConversation(prisma, { conversationId: CONV, userId: USER, now: NOW })).resolves.toBe(false);
+  });
+
+  /**
+   * **Le `take`, que rien ne gardait.** `READER_ROWS_CAP = 2` est défendu sur un
+   * paragraphe entier par le doc-comment de l'unité — la loi du lien juge
+   * l'ENSEMBLE des lignes, donc tronquer à 1 refuserait à tort le lecteur que
+   * seule sa SECONDE ligne admet — et le ramener à 1 laissait 145 témoins
+   * verts, parce qu'aucun double n'honorait `take`. Celui-ci l'honore, et ce
+   * témoin ORDONNE les lignes pour que la troncature morde.
+   */
+  it('lit assez de lignes pour que la SECONDE puisse admettre', async () => {
+    const { prisma, reads } = prismaAvec([
+      ligne({ id: 'p-echu', shareLinkId: 'lnk-echu' }),
+      ligne({ id: 'p-plein' }),
+    ]);
+
+    await expect(readerAdmittedToConversation(prisma, { conversationId: CONV, userId: USER, now: NOW })).resolves.toBe(true);
+    expect(reads[0].take).toBeGreaterThanOrEqual(2);
   });
 });

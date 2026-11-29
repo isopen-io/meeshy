@@ -42,7 +42,7 @@ jest.mock('../../../services/CacheStore', () => {
 
 // Mock logger
 // L'admission vit dans son unité (#21037) ; ici on juge les SUGGESTIONS. Témoins de l'admission : `conversationReaderAdmission.test.ts`.
-jest.mock('../../../services/conversations/conversationReaderAdmission', () => ({ readerAdmittedToConversation: jest.fn(async () => true) }));
+jest.mock('../../../services/conversations/conversationReaderAdmission', () => ({ ...jest.requireActual<object>('../../../services/conversations/conversationReaderAdmission'), readerAdmittedToConversation: jest.fn(async () => true) }));
 jest.mock('../../../utils/logger', () => ({
   logger: {
     info: jest.fn(),
