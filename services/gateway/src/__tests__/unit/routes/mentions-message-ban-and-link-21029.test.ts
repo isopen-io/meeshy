@@ -71,8 +71,10 @@ jest.mock('../../../middleware/auth', () => ({
 
 type Ligne = {
   readonly isActive?: boolean;
-  readonly bannedAt?: Date | null;
+  readonly bannedAt?: Date | null | undefined;
   readonly shareLinkId?: string | null;
+  /** La colonne est ABSENTE du document, ce que `null` ne modélise pas. */
+  readonly sansColonneBannedAt?: boolean;
 };
 
 type Sonde = { readonly messageReads: any[]; readonly readerReads: any[] };
@@ -84,7 +86,17 @@ type Sonde = { readonly messageReads: any[]; readonly readerReads: any[] };
  * mutation « `isActive` nu » resterait VERTE. C'est la mesure que l'audit
  * adversarial de #20969 a faite trois fois.
  */
-async function mentionsServies(ligne: Ligne): Promise<{ statut: number; ids: string[]; sonde: Sonde }> {
+async function mentionsServies(
+  ligne: Ligne,
+  /**
+   * Les AUTRES participations vivantes du même lecteur, dans d'AUTRES
+   * conversations. Elles existent pour que la PORTÉE de la porte soit
+   * mesurable : sans elles, une lecture privée de son `conversationId` rend la
+   * même chose qu'une lecture bornée, et la garde peut devenir inerte sans
+   * qu'un seul témoin rougisse (mesuré : 64 verts).
+   */
+  ailleurs: readonly { readonly conversationId: string; readonly shareLinkId?: string | null }[] = [],
+): Promise<{ statut: number; ids: string[]; sonde: Sonde }> {
   const sonde: Sonde = { messageReads: [], readerReads: [] };
   mockGetMentionsForMessage.mockResolvedValue([
     { id: NOMME, username: 'victime', displayName: 'Victime', avatar: null },
@@ -95,9 +107,17 @@ async function mentionsServies(ligne: Ligne): Promise<{ statut: number; ids: str
     joinedAt: JADIS, historyVisibleFrom: null, permissions: null,
     anonymousSession: null, user: { role: 'USER' },
     isActive: ligne.isActive ?? true,
-    bannedAt: ligne.bannedAt ?? null,
+    ...(ligne.sansColonneBannedAt ? {} : { bannedAt: ligne.bannedAt ?? null }),
     shareLinkId: ligne.shareLinkId ?? null,
   };
+
+  const autresLignes = ailleurs.map((autre, index) => ({
+    ...row,
+    id: `${PART}-ailleurs-${index}`,
+    conversationId: autre.conversationId,
+    shareLinkId: autre.shareLinkId ?? null,
+  }));
+  const toutesLesLignes = [row, ...autresLignes];
 
   const prisma = {
     message: {
@@ -113,11 +133,15 @@ async function mentionsServies(ligne: Ligne): Promise<{ statut: number; ids: str
     participant: {
       findFirst: jest.fn<any>(async (args: any) => {
         sonde.readerReads.push(args);
-        return matchesMongoWhere(row as MongoDocument, args?.where ?? {}) ? row : null;
+        return toutesLesLignes.find((l) => matchesMongoWhere(l as MongoDocument, args?.where ?? {})) ?? null;
       }),
+      // **Filtre LIGNE À LIGNE, et c'est ce qui rend la portée mesurable.** Un
+      // double qui rend `[row]` dès que la clause apparie UNE ligne ne peut pas
+      // distinguer une lecture bornée d'une lecture qui ratisse toutes les
+      // conversations du lecteur.
       findMany: jest.fn<any>(async (args: any) => {
         sonde.readerReads.push(args);
-        return matchesMongoWhere(row as MongoDocument, args?.where ?? {}) ? [row] : [];
+        return toutesLesLignes.filter((l) => matchesMongoWhere(l as MongoDocument, args?.where ?? {}));
       }),
     },
     messageStatusEntry: { findMany: jest.fn<any>(async () => []), findFirst: jest.fn<any>(async () => null) },
@@ -189,6 +213,70 @@ describe('GET /mentions/messages/:messageId — le bannissement et le lien (#210
 
   it('sert encore celui dont le lien d’entrée est VIVANT', async () => {
     const { statut, ids } = await mentionsServies({ shareLinkId: LIEN_VIVANT });
+
+    expect(statut).toBe(200);
+    expect(ids).toEqual([NOMME]);
+  });
+
+  /**
+   * ## LA PORTÉE, et c'est la garde que rien ne tenait
+   *
+   * Relevé par l'audit adversarial de #21029. Retirer
+   * `conversationId: message.conversationId` du `where` de la porte laissait
+   * **64 témoins VERTS** sur les cinq suites `mentions-*`, et rendait la porte
+   * inerte pour **tout le monde** :
+   *
+   * la lecture rend alors TOUTE participation vivante du lecteur ;
+   * `withoutDeadShareLinks` admet dès qu'UNE ligne admet — le lien ouvre un
+   * DROIT, polarité écrite dans `mentionRecipients.ts` — et une ligne SANS lien
+   * est admise **sans aucune requête** (`linkIdOf === null`). Il suffit donc au
+   * lecteur d'avoir un seul autre tête-à-tête pour que son lien échu cesse
+   * d'être jugé.
+   *
+   * C'est la classe que le dépôt nomme depuis #20091 : **une portée est une
+   * affirmation, et c'est celle que personne ne relit, parce qu'elle ne
+   * ressemble pas à un inventaire.** Ni le compilateur (les trois champs sont
+   * libres dans `ParticipantWhereInput`), ni les cliquets d'audience
+   * (`spellsTheLawForAudit` juge l'épellation de la loi, pas la portée) ne la
+   * tiennent.
+   */
+  it('juge le lien de CETTE conversation, pas celui d’une autre participation du lecteur', async () => {
+    const { statut, ids } = await mentionsServies(
+      // Sa ligne dans la conversation du message : lien ÉCHU.
+      { shareLinkId: LIEN_ECHU },
+      // Et ailleurs, un tête-à-tête ordinaire SANS lien — la ligne qui
+      // admettait tout le monde quand la portée manquait.
+      [{ conversationId: '507f1f77bcf86cd799430099', shareLinkId: null }],
+    );
+
+    expect(statut).toBe(404);
+    expect(ids).toEqual([]);
+  });
+
+  it('borne sa lecture de lecteur à la conversation du message', async () => {
+    const { sonde } = await mentionsServies({ shareLinkId: LIEN_VIVANT }, [
+      { conversationId: '507f1f77bcf86cd799430099', shareLinkId: null },
+    ]);
+    const lecturesDeLaLoi = sonde.readerReads.filter(
+      (appel) => appel?.where?.isActive === true && Array.isArray(appel?.where?.OR),
+    );
+
+    expect(lecturesDeLaLoi[0]?.where).toMatchObject({ conversationId: CONV });
+  });
+
+  /**
+   * La forme que la PRODUCTION écrit pour un participant JAMAIS banni :
+   * `bannedAt` **ABSENT** du document, et non `null`. C'est la raison d'être
+   * d'`unsetOrNull` — sous MongoDB, `{ bannedAt: null }` ne retient pas un
+   * document dont la clé manque — et la fixture ne l'exerçait pas : seule la
+   * première branche de l'`OR` l'était.
+   *
+   * Le verdict attendu est donc **200** : la colonne absente veut dire « jamais
+   * banni », pas « banni ». Ce témoin garde la SECONDE branche de la loi, celle
+   * sans laquelle la porte refuserait tous les membres ordinaires.
+   */
+  it('admet le membre dont la colonne `bannedAt` est ABSENTE — jamais banni, pas banni', async () => {
+    const { statut, ids } = await mentionsServies({ sansColonneBannedAt: true });
 
     expect(statut).toBe(200);
     expect(ids).toEqual([NOMME]);
