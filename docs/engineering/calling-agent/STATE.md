@@ -3223,3 +3223,27 @@ socket jusqu'au client.
 0. Si la PR #20929 (#20882, #20844, #20936) n'est pas fusionnée : lire ses runs `ios.yml` et `android.yml` en `workflow_dispatch`. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer les deux issues.
 1. **#20905** (petit, Android), **#20928**, **#20861**, **#20788**.
 2. #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 94 — 2026-11-29
+
+- **Base** : `origin/dev` @ `2ace2ff44`. La PR #20929 du cycle 93 était fusionnée, et #20882 et #20844 étaient fermées.
+- **Branche** : `claude/determined-volta-mfkupp`.
+- **Objectif** : **#20905** (le codec du bilan persisté Android est borné comme sur le fil) et **#20928** (le chrono du film de montage Android dit sa durée au lecteur d'écran, avec des témoins de l'alignement et du non-redémarrage).
+- **Livré** (Android seulement) :
+  - **#20905** : `toPersistedStats` coupe `(codec ?: lastKnownCodec)` à `CallAnalytics.CODEC_WIRE_LIMIT`, qui passe en `internal`. C'est la borne unique, avec un témoin de parité qui compare au fil. Ni la clé ni le type stockés ne changent.
+  - **#20928** : la rangée du chrono porte `contentDescription = "Enregistrement, m:ss"`, avec `call_mode_record_elapsed` dans les 7 langues, déclarée `android-only` au manifeste. Le texte affiché et la description lisent le même `clock`.
+    - Trois témoins Robolectric : la valeur lue depuis le vrai contrôleur, le saut de 5 400 à 6 000 ms en 600 ms, et un changement de source qui ne redémarre pas la boucle.
+- **Tests** :
+  - **#20905** : rouge `ae49d48b5` (2 336 tests, 3 en échec), vert `01ab24c33` (`jvm-check -PjvmCheckModelOnly --tests 'me.meeshy.sdk.model.call.*'` passe 2 336 tests, 0 échec).
+  - **#20928** : rouge `024bfdbd6` (compilation : la chaîne n'existe pas), vert `7f61d189d`. `:feature:calls` n'est prouvé que par `android.yml` 46258463171 (`workflow_dispatch` sur `ad5ba747f`). `xcstrings_to_android.py --check` est vert.
+- **QA** (`auditeur-adversarial`) : **favorable avec réserves**.
+  - 4 mutations mesurées sur `:core:model`, toutes tuées.
+  - 7 mutations Compose raisonnées. `delay(value % 1000)` survit au témoin d'alignement : réserve ouverte en **#20976**.
+  - iOS masque son chrono à VoiceOver : réserve ouverte en **#20975**, à coordonner avec la routine iOS.
+- **Limites** : rien n'a été vérifié sur appareil, ni avec TalkBack réel.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du cycle 94 n'est pas fusionnée : lire son run `android.yml`. S'il est vert, fusionner `dev`, puis la PR, et fermer #20905 et #20928.
+1. **#20976** (petit, Android), **#20861**, **#20788**.
+2. #20975, #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
