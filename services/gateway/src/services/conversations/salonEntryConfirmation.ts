@@ -42,7 +42,14 @@ export type SalonEntryWithdrawal = Partial<ConversationEntryDeparture>;
 export type SalonEntryArrival = Readonly<Record<string, unknown>>;
 
 /** Les colonnes scalaires qu'une porte écrit à chaque arrivée et qui désignent CE passage. */
-const ARRIVAL_FINGERPRINT = ['type', 'displayName', 'role', 'language', 'shareLinkId'] as const;
+/**
+ * Sans `displayName` : `participantNameSnapshots` le réécrit sur toutes les
+ * lignes d'un compte qui se renomme, inactives comprises — un renommage dans la
+ * fenêtre ferait rater l'empreinte du cas simple. `shareLinkId: null` n'apparie
+ * qu'un `null` EXPLICITE (Mongo) : c'est ce que les portes écrivent, et la sortie
+ * ne touche pas la colonne.
+ */
+const ARRIVAL_FINGERPRINT = ['type', 'role', 'language', 'shareLinkId'] as const;
 
 function arrivalFingerprint(wrote: SalonEntryArrival | undefined): Record<string, unknown> {
   if (!wrote) return {};
@@ -192,12 +199,14 @@ async function withdrawSalonEntry(
 async function restoreBefore(prisma: Pick<PrismaClient, 'participant'>, entry: SalonEntryToConfirm): Promise<void> {
   const { leftAt: _departure, deletedForMe, ...columns } = entry.withdrawTo ?? {};
   const stillThisPassage = { id: entry.participantId, isActive: false, ...arrivalFingerprint(entry.wrote) };
-  if (Object.keys(columns).length > 0) {
-    await prisma.participant.updateMany({ where: stillThisPassage, data: { ...columns, isActive: false } });
+  // La corbeille D'ABORD : les colonnes d'avant remplacent celles de
+  // l'empreinte, après quoi plus rien ne désignerait ce passage.
+  if (deletedForMe) {
+    await prisma.participant.updateMany({
+      where: { ...stillThisPassage, ...unsetOrNull('deletedForMe') },
+      data: { deletedForMe },
+    });
   }
-  if (!deletedForMe) return;
-  await prisma.participant.updateMany({
-    where: { ...stillThisPassage, ...unsetOrNull('deletedForMe') },
-    data: { deletedForMe },
-  });
+  if (Object.keys(columns).length === 0) return;
+  await prisma.participant.updateMany({ where: stillThisPassage, data: { ...columns, isActive: false } });
 }

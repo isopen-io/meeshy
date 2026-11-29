@@ -315,6 +315,12 @@ describe('resolveConversationEntry', () => {
     expect(linkReads).toHaveLength(1);
   });
 
+  it('#20993 — un identifiant de lien malformé se lit introuvable (fermé), jamais en panne', async () => {
+    const { canViewHistory, linkReads } = await legacyLinkRights({ shareLinkId: null, anonymousSession: { shareLinkId: 'pas-un-objectid' } }, {});
+    expect(canViewHistory).toBe(false);
+    expect(linkReads).toEqual([]);
+  });
+
   it('#20993 — un droit d’historique FIGÉ ne lit aucun lien', async () => {
     const { canViewHistory, linkReads } = await legacyLinkRights({ shareLinkId: LINK, permissions: { canViewHistory: false } }, { [LINK]: { allowViewHistory: true } });
     expect(canViewHistory).toBe(false);

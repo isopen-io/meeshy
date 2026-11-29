@@ -236,19 +236,50 @@ describe('#20933 — la ligne fermée par une sortie concurrente garde sa corbei
   });
 });
 
-describe('#20993 — un passage concurrent n’est ni refermé ni écrasé', () => {
-  const before = { leftAt: new Date('2026-05-01T10:00:00Z'), deletedForMe: new Date('2026-05-02T10:00:00Z'), role: 'admin', shareLinkId: '507f1f77bcf86cd7994390aa' };
-  const wrote = { type: 'user', displayName: 'Bob', role: 'member', language: 'fr', shareLinkId: null, avatar: 'https://cdn/x.png', permissions: { canViewHistory: false } };
-  const fingerprint = { type: 'user', displayName: 'Bob', role: 'member', language: 'fr', shareLinkId: null };
+/**
+ * #20993 — une ligne en mémoire dont `updateMany` ÉVALUE le `where` (égalités, `OR` de `unsetOrNull`),
+ * à la sémantique Mongo : `null` n'apparie qu'un `null` explicite, une clé absente n'apparie pas `null`.
+ */
+function rowStore(initial: Record<string, unknown>) {
+  const row: Record<string, unknown> = { ...initial };
+  const matches = (where: Record<string, unknown>): boolean => Object.entries(where).every(([key, value]) => {
+    if (key === 'OR') return (value as Record<string, unknown>[]).some((clause) => matches(clause));
+    if (value && typeof value === 'object' && 'isSet' in (value as object)) return (key in row) === (value as { isSet: boolean }).isSet;
+    return key in row && JSON.stringify(row[key]) === JSON.stringify(value);
+  });
+  const updateMany = jest.fn(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+    if (!matches(where)) return { count: 0 };
+    Object.assign(row, data);
+    return { count: 1 };
+  });
+  const findFirst = jest.fn(async () => null);
+  return { row, prisma: { communityMember: { findFirst }, participant: { updateMany } } as never };
+}
 
-  it('l’état d’avant ne se repose que sur une ligne qui porte encore ce que la porte démentie a écrit', async () => {
-    const { prisma, updateMany } = prismaWith({ activeMember: false, alreadyClosed: true });
+describe('#20993 — un passage concurrent n’est ni refermé ni écrasé', () => {
+  const before = { leftAt: new Date('2026-05-01T10:00:00Z'), deletedForMe: new Date('2026-05-02T10:00:00Z'), role: 'admin', shareLinkId: '507f1f77bcf86cd7994390aa', language: 'es' };
+  const wrote = { type: 'user', displayName: 'Bob', role: 'member', language: 'fr', shareLinkId: null, permissions: { canViewHistory: false } };
+  const exitAt = new Date('2026-11-29T00:00:05Z');
+  /** La ligne après l'écriture de la porte A puis la sortie concurrente qui l'a refermée. */
+  const closedAfterDoorA = { id: PARTICIPANT, ...wrote, isActive: false, leftAt: exitAt, deletedForMe: null };
+
+  it('la sortie a refermé la ligne de la porte A : l’état d’avant ET la corbeille sont reposés, même quand l’instantané diffère de l’empreinte', async () => {
+    const { row, prisma } = rowStore(closedAfterDoorA);
+    expect(await confirmSalonEntry(prisma, entry({ withdrawTo: before, wrote }))).toBe(false);
+    expect(row).toMatchObject({ role: 'admin', shareLinkId: before.shareLinkId, language: 'es', deletedForMe: before.deletedForMe, leftAt: exitAt, isActive: false });
+  });
+
+  it('un passage B a réécrit la ligne avant le rattrapage de A : rien de B n’est écrasé', async () => {
+    const passageB = { ...closedAfterDoorA, role: 'member', shareLinkId: '507f1f77bcf86cd7994390bb', historyVisibleFrom: null };
+    const { row, prisma } = rowStore(passageB);
     await confirmSalonEntry(prisma, entry({ withdrawTo: before, wrote }));
-    expect(updateMany).toHaveBeenCalledWith({ where: { id: PARTICIPANT, isActive: false, ...fingerprint }, data: { role: 'admin', shareLinkId: before.shareLinkId, isActive: false } });
-    expect(updateMany).toHaveBeenLastCalledWith({
-      where: { id: PARTICIPANT, isActive: false, ...fingerprint, OR: [{ deletedForMe: null }, { deletedForMe: { isSet: false } }] },
-      data: { deletedForMe: before.deletedForMe },
-    });
+    expect(row).toEqual(passageB);
+  });
+
+  it('un renommage dans la fenêtre ne fait pas rater l’empreinte', async () => {
+    const { row, prisma } = rowStore({ ...closedAfterDoorA, displayName: 'Bobby' });
+    await confirmSalonEntry(prisma, entry({ withdrawTo: before, wrote }));
+    expect(row).toMatchObject({ role: 'admin', deletedForMe: before.deletedForMe });
   });
 
   it('la fermeture d’une entrée démentie ne change pas : elle ne vise que la ligne encore active', async () => {

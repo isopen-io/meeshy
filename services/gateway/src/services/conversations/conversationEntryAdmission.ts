@@ -287,11 +287,14 @@ function departedRight(value: boolean | null | undefined, name: typeof PERMISSIO
  * `historyFloor.ts`). Un lecteur sans accès aux liens rend « introuvable », donc
  * fermé. Une lecture qui lève remonte, comme celle des lignes.
  */
+/** `AnonymousSession.shareLinkId` n'est pas typé ObjectId : une valeur malformée se lit introuvable, jamais en 500. */
+const OBJECT_ID = /^[0-9a-f]{24}$/i;
+
 async function departedLinkGrant(prisma: ConversationEntryReader, row: DepartedRow): Promise<boolean> {
   const linkId = guestShareLinkId(row);
   if (!linkId) return true;
   if (!row.permissions || typeof row.permissions.canViewHistory === 'boolean') return false;
-  const link = prisma.conversationShareLink
+  const link = prisma.conversationShareLink && OBJECT_ID.test(linkId)
     ? await prisma.conversationShareLink.findUnique({ where: { id: linkId }, select: { allowViewHistory: true } })
     : null;
   return linkGrantsHistory(linkId, link);

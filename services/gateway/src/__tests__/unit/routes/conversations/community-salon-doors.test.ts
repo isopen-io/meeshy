@@ -104,7 +104,7 @@ const fermetures = (monde: Monde) => jest.fn<any>(async (a: any) => ({ count: mo
 const reposes = (prisma: any, a: AncienneLigne) => prisma.participant.updateMany.mock.calls
   .map(([args]: any) => args).filter((args: any) => args.where.id === a.id && args.where.isActive === false);
 /** #20993 — l'empreinte de ce que la porte a écrit : seul ce qu'elle a écrit est repris, jamais un passage suivant. */
-const empreinte = (shareLinkId: string | null) => ({ type: 'user', displayName: 'Bob', role: 'member', language: 'fr', shareLinkId });
+const empreinte = (shareLinkId: string | null) => ({ type: 'user', role: 'member', language: 'fr', shareLinkId });
 /** `admissionLeve` (#20900) : l'écriture de l'adhésion à la communauté lève après celle de la ligne `Participant`. */
 
 const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, isActive: true });
