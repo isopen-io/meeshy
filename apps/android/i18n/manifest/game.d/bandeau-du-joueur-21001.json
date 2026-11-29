@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:game": {
+      "resDir": "feature/game/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.points",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.missing",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.light",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.to_next",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.league",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.flame",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.place.one",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.place.two",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.place.few",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.place.other",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.glory.missing",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.separator",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.mission.a11y",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.offering.open",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.offering.opened.a11y",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.offering.ready",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.season.short",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.season.a11y",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.banner.trophies.a11y",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.profile.visitor_treasury",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}
