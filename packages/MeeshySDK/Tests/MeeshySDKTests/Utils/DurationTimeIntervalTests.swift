@@ -72,6 +72,42 @@ struct DurationTimeIntervalTests {
         #expect(source.contains("var timeInterval: TimeInterval"))
     }
 
+    @Test("témoin — une lecture des components par une variable intermédiaire est refusée")
+    func temoin_intermediateVariableIsRefused() throws {
+        let lectures = try Self.lecturesDeComponents(dans: "let p = d.components\nlet s = p.seconds", admis: [])
+        #expect(lectures == ["let p = d.components"])
+    }
+
+    @Test("témoin — une déstructuration des components est refusée")
+    func temoin_tupleDestructuringIsRefused() throws {
+        let lectures = try Self.lecturesDeComponents(dans: "let (s, _) = d.components", admis: [])
+        #expect(lectures == ["let (s, _) = d.components"])
+    }
+
+    @Test("témoin — .components seul en début de ligne, .seconds à la suivante, est refusé")
+    func temoin_chainedOnNextLineIsRefused() throws {
+        let lectures = try Self.lecturesDeComponents(dans: "let s = d\n    .components\n    .seconds", admis: [])
+        #expect(lectures == [".components"])
+    }
+
+    @Test("témoin — l'appel de méthode components(…) est admis, espace compris")
+    func temoin_methodCallIsAdmitted() throws {
+        let source = "let l = text.components(separatedBy: \"\\n\")\nlet m = x.components (separatedBy: \",\")"
+        #expect(try Self.lecturesDeComponents(dans: source, admis: []) == [])
+    }
+
+    @Test("témoin — les receveurs de la liste admise ne sont pas des Duration")
+    func temoin_admittedReceiversAreAdmitted() throws {
+        let source = "let a = property.components\nlet b = color.components"
+        #expect(try Self.lecturesDeComponents(dans: source, admis: ["property", "color"]) == [])
+        #expect(try Self.lecturesDeComponents(dans: source, admis: []).count == 2)
+    }
+
+    @Test("témoin — un identifiant qui prolonge components n'est pas un accès à .components")
+    func temoin_longerIdentifierIsAdmitted() throws {
+        #expect(try Self.lecturesDeComponents(dans: "let a = d.componentsFoo", admis: []) == [])
+    }
+
     @Test("les trois anciens sites appellent la source unique")
     func source_theThreeSitesCallTheSource() throws {
         let horloge = try Self.code("apps/ios/Meeshy/Features/Call/Services/CallCollaborators/CallLiveClock.swift")
