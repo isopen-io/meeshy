@@ -140,6 +140,14 @@ export const BATTERY_LOCK_SECONDS = 10;
 const LOCK_ATTEMPTS = 40;
 const LOCK_PAUSE_MS = 25;
 
+/**
+ * Le verrou de `emitterId` est-il pris À CET INSTANT (#20973) ? Une lecture seule, sans rien prendre : un volet
+ * lecteur qui la fait AVANT de lire le registre sait qu'aucun pas jugé plus tôt n'a encore à y ranger quelqu'un.
+ */
+export async function batteryLockHeld(cache: BatteryCache, emitterId: string): Promise<boolean> {
+  return (await cache.get(lockKey(emitterId))) !== null;
+}
+
 export class BatteryBusyError extends Error {
   constructor() {
     super('battery state busy');

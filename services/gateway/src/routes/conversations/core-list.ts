@@ -537,6 +537,8 @@ export function registerConversationListRoute(
       );
       const activityByConversation = await loadConversationListActivity(prisma, conversations, {
         viewerLanguages,
+        // #20986 — pour la sonde de « supprimer pour moi » sur un message réagi.
+        userId: userId ?? null,
         historyFloorFor: (conversationId) => {
           if (unreadableFloors.has(conversationId)) return new Date(8.64e15);
           const floors = [historyFloors.get(conversationId), clearHistoryBeforeById.get(conversationId)]

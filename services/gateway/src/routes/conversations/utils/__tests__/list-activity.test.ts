@@ -25,9 +25,12 @@ const callRow = {
 const makePrisma = () => ({
   reaction: { findMany: jest.fn(async (_args: unknown) => [reactionRow] as unknown[]) },
   callSession: { findMany: jest.fn(async (_args: unknown) => [callRow] as unknown[]) },
+  // #20986 — « supprimer pour moi » sur un message réagi. Vide : ce lecteur n'a
+  // rien masqué, donc l'extrait lui est servi.
+  userMessageDeletion: { findMany: jest.fn(async (_args: unknown) => [] as Array<{ messageId: string }>) },
 });
 
-const reader = { viewerLanguages: ['fr'], historyFloorFor: () => null };
+const reader = { viewerLanguages: ['fr'], historyFloorFor: () => null, userId: 'u-carol' };
 
 describe('loadConversationListActivity (#7545)', () => {
   it('une page = deux lectures batchées, quelle que soit sa taille', async () => {

@@ -44,6 +44,7 @@ import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyA
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
 import { departedMemberParticipantWhere, participantKeyWhere } from './departed-member-participant-where';
 import { registerCallControlEvents } from './call-controls';
+import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
 import { callRosterFrom, prismaCallRecordingRepository } from '../services/calls/callRecordingRepository';
 import { prismaCallCaptureJournal, type CallCaptureJournal } from '../services/calls/callCaptureJournal';
@@ -1667,7 +1668,25 @@ export class CallEventsHandler {
     socket: Socket,
     io: SocketIOServer,
     getUserId: (socketId: string) => string | undefined,
-    getUserInfo?: (socketId: string) => { id: string; isAnonymous: boolean } | undefined
+    getUserInfo?: (socketId: string) => { id: string; isAnonymous: boolean } | undefined,
+    /**
+     * #20982 — le transport des TROIS audiences d'une réaction d'appel (room,
+     * file hors ligne, remontée de liste), servi par `callEventsWiring.ts`.
+     *
+     * OPTIONNEL, et c'est une MESURE, pas un goût : requis, il rend
+     * **260 erreurs TS2554** sur les 44 suites qui montent ce gestionnaire avec
+     * trois ou quatre arguments, et le cliquet des tests jamais chargés
+     * (plafond 76) les refuse. Le dépôt préfère ailleurs un contrat requis —
+     * « un contrat optionnel ne se mesure pas, il se contente » — et la
+     * préférence tient tant que son prix tient ; ici il ne tient pas.
+     *
+     * La garde du compilateur n'est donc pas perdue, elle est DÉPLACÉE d'un
+     * cran : `CallControlDeps.reactionMutations` est un champ REQUIS, donc le
+     * site qui monte les contrôles d'appel ne peut pas l'oublier, et
+     * `broadcastReactionMutation` traite déjà un transport absent par un
+     * retour silencieux (la réaction reste écrite, rien n'est diffusé).
+     */
+    reactionMutations?: ReactionMutationManager
   ): void {
     // Audit P1-28 — Cache the userId at the moment we observe an authenticated
     // call event so the disconnect handler can still recover it even if the
@@ -3875,7 +3894,7 @@ export class CallEventsHandler {
     // `participantId` du client n'est jamais cru sur parole — y est écrite.
     registerCallClientReportEvents(this.clientReportDependencies(), socket, { getUserId, rememberAuth });
     registerCallRecordingEvents({ io, authority: this.callRecording, rateLimiter: this.rateLimiter, journal: this.captureJournal }, socket, getUserId);
-    registerCallControlEvents({ io, prisma: this.prisma, callService: this.callService, rateLimiter: this.rateLimiter, pushService: () => this.pushService, invitations: this.callInvitations, broadcastMessage: () => this.messageBroadcaster, notificationService: () => this.notificationService }, socket, getUserId);
+    registerCallControlEvents({ io, prisma: this.prisma, callService: this.callService, rateLimiter: this.rateLimiter, pushService: () => this.pushService, invitations: this.callInvitations, broadcastMessage: () => this.messageBroadcaster, notificationService: () => this.notificationService, reactionMutations }, socket, getUserId);
 
     /**
      * Handle disconnect - auto-leave any active calls

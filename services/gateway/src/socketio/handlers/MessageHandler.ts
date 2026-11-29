@@ -96,7 +96,7 @@ import { buildMessageEditedCore } from '../messageEditedPayload';
 import { ErrorCode, ErrorMessages } from '@meeshy/shared/types';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { conversationStatsService } from '../../services/ConversationStatsService';
-import { resolveMentionedUsers, resolveUsernamesToIds, withoutPendingMessageRequests } from '../../services/MentionService';
+import { resolveMentionedUsers, resolveUsernamesToIds } from '../../services/MentionService';
 import { reconcileEditedMentions, type MentionResolver } from '../../services/messaging/messageMentions';
 import { mergeTrackingLinksIntoMetadata, type LinkReconciler } from '../../services/messaging/messageLinks';
 import { editedLinksFor, editSealsAtRest } from '../../services/messaging/atRestEdit';
@@ -1532,33 +1532,32 @@ export class MessageHandler {
         }
       );
 
-      // Emit `mention:created` to each mentioned user's PERSONAL room so an
-      // @mention reaches a recipient who is online but not currently inside
-      // ROOMS.conversation(id) — `message:new` only fans to the conversation
-      // room. Parity with the REST/ZMQ broadcast path
-      // (`MeeshySocketIOManager._broadcastNewMessage`); without it, @mentions
-      // sent over the PRIMARY WebSocket `message:send` transport were silently
-      // dropped for anyone not viewing the conversation. `validatedMentions` is
-      // persisted as String[] of usernames, so resolve to User.ids first. The
-      // self-mention guard compares against `senderUserId` (the sender's
-      // User.id; null for anonymous senders, which can't self-mention a
-      // registered user). `_resolveMentionUserIds` swallows lookup failures so a
-      // mention miss never blocks the message broadcast.
+      // `mention:created` aux nommés d'un ENVOI, par l'unité PARTAGÉE (#20970).
+      // Ce bloc était déplié ici et recopié dans
+      // `MeeshySocketIOManager._broadcastNewMessage`, et ni l'une ni l'autre
+      // copie n'interrogeait la porte des LIENS : un inscrit entré par un lien
+      // ÉCHU recevait le texte intégral d'un message neuf qui le nomme, quand
+      // `GET …/messages` lui répond `403 SHARE_LINK_EXPIRED`.
+      // `withoutPendingMessageRequests` part avec le bloc — elle vit dans
+      // l'unité depuis #20897. `readership` est ABSENT, le bon défaut sur un
+      // véritable envoi (le `createdAt` d'un message neuf est postérieur à tout
+      // plancher), et `announcedSenderId` garde le `senderId` que cette charge
+      // annonce depuis toujours — le `Participant.id` d'un expéditeur anonyme —
+      // là où `editorUserId`, la garde d'auto-mention, reste un `User.id`.
       const mentionUsernames = (message.validatedMentions as string[] | undefined) ?? [];
       if (mentionUsernames.length > 0) {
-        const mentionedUserIds = await withoutPendingMessageRequests(this.prisma, normalizedId, await this._resolveMentionUserIds(mentionUsernames));
-        for (const targetUserId of mentionedUserIds) {
-          if (targetUserId && targetUserId !== senderUserId) {
-            this.io.to(ROOMS.user(targetUserId)).emit(SERVER_EVENTS.MENTION_CREATED, {
-              messageId: message.id,
-              conversationId: normalizedId,
-              senderId: senderUserId ?? message.senderId,
-              mentionedUserId: targetUserId,
-              content: message.content,
-              timestamp: new Date().toISOString(),
-            });
-          }
-        }
+        await emitMentionCreated({
+          io: this.io,
+          prisma: this.prisma,
+          newlyMentionedUserIds: await this._resolveMentionUserIds(mentionUsernames),
+          messageId: message.id,
+          conversationId: normalizedId,
+          editorUserId: senderUserId ?? null,
+          announcedSenderId: senderUserId ?? message.senderId,
+          content: message.content,
+          timestamp: new Date(),
+          onError: (err) => handlerLogger.warn('mention:created fanout (send) failed', { conversationId: normalizedId, messageId: message.id, error: err }),
+        });
       }
 
       // Notify each participant's user room that the conversation has
