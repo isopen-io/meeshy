@@ -3240,10 +3240,18 @@ socket jusqu'au client.
   - 4 mutations mesurées sur `:core:model`, toutes tuées.
   - 7 mutations Compose raisonnées. `delay(value % 1000)` survit au témoin d'alignement : réserve ouverte en **#20976**.
   - iOS masque son chrono à VoiceOver : réserve ouverte en **#20975**, à coordonner avec la routine iOS.
+- **PR #20977, non fusionnée : bloquée par l'infrastructure de la CI.** Le run `android.yml` 46258463171, sur `ad5ba747f`, n'a jamais atteint les témoins du lot.
+  - Les quatre gardes de génération et la release R8 sont vertes.
+  - Le job « assemble + unit tests » s'est d'abord figé dans `Unit tests` jusqu'à la limite de 60 min, et ses journaux sont introuvables.
+  - Relancé une fois, il tombe dans l'étape « Kit du catalogue » (`:feature:kit`, que le lot ne touche pas) : `Failed to fetch maven artifact org.robolectric:android-all-instrumented:14-robolectric-10818077-i6` (`IOException`).
+  - Les deux échecs sont cohérents avec un téléchargement Maven défaillant à ce moment-là.
 - **Limites** : rien n'a été vérifié sur appareil, ni avec TalkBack réel.
 
 ### Cycle suivant : par où reprendre
 
-0. Si la PR du cycle 94 n'est pas fusionnée : lire son run `android.yml`. S'il est vert, fusionner `dev`, puis la PR, et fermer #20905 et #20928.
+0. **PR #20977** : fusionner `origin/dev` dans la branche, puis relancer `android.yml` en `workflow_dispatch` sur sa tête.
+   - Si `android-all-instrumented` se télécharge, lire le résultat de `:feature:calls` (`CallCaptureRecordingChronoTest`).
+   - Si l'étape des tests se fige encore alors que `:feature:kit` passe, soupçonner les deux nouveaux témoins d'horloge de `CallCaptureRecordingChronoTest`, et les isoler.
+   - Si c'est vert, fusionner la PR et fermer #20905 et #20928.
 1. **#20976** (petit, Android), **#20861**, **#20788**.
 2. #20975, #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
