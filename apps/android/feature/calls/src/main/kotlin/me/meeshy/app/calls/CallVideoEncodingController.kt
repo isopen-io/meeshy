@@ -22,7 +22,8 @@ import me.meeshy.sdk.model.call.VideoSurvivalState
  * réécrit que quand l'échelle le dit, et la survie (gel au plancher, dégel au palier courant) est propagée au
  * maillage. Couper la caméra dégèle tout de suite (iOS `reset` → `unfreezeVideoAfterSurvival`).
  * L'estimation de bande passante sortante borne le palier ([AdaptiveBitrateLaw.effectiveLevel]) quand la caméra
- * part et que la chauffe comptée depuis [begin] est passée (iOS `startQualityMonitor` → `qualityMonitorStartDate`).
+ * part et que la chauffe comptée depuis la connexion du média est passée ([restartBandwidthWarmup], iOS
+ * `startQualityMonitor` → `qualityMonitorStartDate`) ; tant que le média n'est pas connecté, elle est ignorée.
  */
 internal class CallVideoEncodingController(
     private val ticks: Flow<CallQualityTick>,
@@ -39,7 +40,6 @@ internal class CallVideoEncodingController(
     fun begin(scope: CoroutineScope, wantsVideo: Boolean) {
         end()
         userWantsVideo = wantsVideo
-        monitorStartedAtSeconds = nowSeconds()
         job = ticks.onEach(::onTick).launchIn(scope)
     }
 
@@ -49,6 +49,11 @@ internal class CallVideoEncodingController(
         ladder = ladder.copy(survival = VideoSurvivalState.INITIAL)
         apply(ladder.budget, false)
         onSurvivalFloor(false)
+    }
+
+    /** Le média est connecté, ou reconnecté : la chauffe de l'estimation de bande passante repart de maintenant. */
+    fun restartBandwidthWarmup() {
+        monitorStartedAtSeconds = nowSeconds()
     }
 
     /** Réécrit l'encodeur au palier courant, sous un plafond qui a changé (profil de données, #8697). */

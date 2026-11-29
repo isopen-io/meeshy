@@ -221,7 +221,10 @@ class WebRtcCallCoordinator @Inject constructor(
         handoff?.onCallStarted()
         userMuted = mutedBeforeTrack
         negotiator.begin(callId, peerId, selfId, isCaller)
-        iceMonitor.begin(callId, selfId, onMediaConnected, onMediaStalled)
+        iceMonitor.begin(callId, selfId, {
+            videoEncoding.restartBandwidthWarmup()
+            onMediaConnected()
+        }, onMediaStalled)
         val cs = scope + SupervisorJob(scope.coroutineContext[Job])
         callScope = cs
         // Parity iOS `CallManager` (`isSpeaker = isVideo`): a video call defaults to
