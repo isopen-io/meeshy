@@ -1,10 +1,10 @@
-# Une traduction atteint les lecteurs du message qu'elle traduit, et la branche NOMINALE n'y échappe plus
+## Une traduction atteint les lecteurs du message qu'elle traduit, et la branche NOMINALE n'y échappe plus (2026-11-28, #20846)
 
 **Date** : 2026-11-28 · **Issue** : #20846 · **À la suite de** : #20824 (l'audience
 de `message:edited`), qui a trouvé ce défaut dans la famille voisine sans le
 réparer, et pour une raison instruite ci-dessous.
 
-## La décision
+### La décision
 
 `deliverTextTranslation` adresse, sur le verdict `{kind:'room'}` de
 `translationReaders`, **la room du fil SUIVIE des rooms personnelles des
@@ -14,7 +14,7 @@ que les six autres familles d'ids depuis #18556, #19943 et #20007.
 Et le compteur `stats.translations_sent` compte désormais, **sur les deux
 branches**, les sockets DISTINCTES des rooms adressées.
 
-## Le défaut, et pourquoi il est l'inverse de l'intuition
+### Le défaut, et pourquoi il est l'inverse de l'intuition
 
 La branche RESTREINTE (`{kind:'readers'}`) adressait déjà les rooms
 personnelles des lecteurs admis : c'est elle qui a servi de précédent à #20824,
@@ -34,7 +34,7 @@ dans une conversation qui en a un.
 > avec un invité sans historique — on voit la traduction arriver, et on conclut
 > que le chemin marche.
 
-## Ce que l'enfilage hors ligne ne rattrape pas, et c'est la question que #20846 demandait d'instruire
+### Ce que l'enfilage hors ligne ne rattrape pas, et c'est la question que #20846 demandait d'instruire
 
 Ce site a une TROISIÈME audience que `message:edited` n'a pas : l'enfilage des
 participants hors ligne à l'instant où NLLB répond. #20846 refusait d'élargir
@@ -55,7 +55,7 @@ langue de l'expéditeur. C'est exactement la « perte sèche » que #20824 a mes
 sur l'édition, et c'est elle qui rend l'élargissement nécessaire plutôt que
 cosmétique.
 
-## Pourquoi élargir ne fuit pas — et l'argument n'est PAS celui de #20824
+### Pourquoi élargir ne fuit pas — et l'argument n'est PAS celui de #20824
 
 Sur `message:edited`, l'argument est l'`except` : `readership` exclut par NOM DE
 ROOM, donc la room personnelle d'un lecteur bloqué sort de la même diffusion.
@@ -63,14 +63,55 @@ ROOM, donc la room personnelle d'un lecteur bloqué sort de la même diffusion.
 pas, et le recopier aurait été la faute de méthode du cycle 107 (une symétrie
 LEXICALE tenue pour une symétrie de propriété).
 
-L'argument juste est plus simple, et il est propre à ce site : **l'adresse n'est
-composée que sur le verdict `{kind:'room'}`**, celui qui AFFIRME que la room
-ENTIÈRE peut lire — il n'y a personne à exclure. Sur le verdict restreint
-l'audience reste celle de la loi ; sur `unknown` rien ne part, avant même
-d'arriver là. Ajouter les rooms personnelles des participants vivants n'y ajoute
-aucun lecteur que `conversation:<id>` n'aurait pas servi s'il y était resté.
+**L'argument juste n'est pas déductif non plus, et c'est le constat F1 de
+l'audit adversarial du lot.** Ne pas écrire « le verdict `{kind:'room'}` affirme
+que la room entière peut lire » : il n'affirme QUE l'absence de plancher
+d'historique — la loi sort sur `suspects.length === 0` puis
+`blocked.length === 0` sans rien regarder d'autre — et sa branche RESTREINTE
+applique ensuite DEUX filtres que celle-ci n'a jamais, `PARTICIPATION_VIVANTE`
+et `withoutExpiredShareLinks`.
 
-## Le compteur ne peut plus SOMMER, et c'est l'élargissement qui l'exige
+Ce qui rend l'élargissement sûr est une **MESURE**, refaite site par site :
+**la loi d'appartenance de `conversation:<id>` EST `PARTICIPATION_VIVANTE`**,
+celle que `loadLiveAudience` épelle. Les sites de jonction
+(`join-user-conversations`) la portent, et les six sites d'éviction y
+coïncident — `endConversationMembership` écrit `isActive:false` ou `bannedAt`
+sur ses cinq portes, `ConversationViewingHandler` et `StatusHandler` ne partent
+que sur une non-appartenance PROUVÉE, et `guestLinkWatch` (lien échu ou révoqué)
+coupe la SOCKET, donc la room personnelle est vide. L'asymétrie avec
+`withoutExpiredShareLinks` est inoffensive **par une propriété de
+`guestLinkWatch`**, pas de ce site.
+
+**Ce qui change de NATURE** : avant ce lot, l'audience nominale était décidée
+par QUI A REJOINT la room — une autorisation MISE EN CACHE, qu'une
+non-appartenance PROUVÉE expire (#5947). Elle est désormais décidée par une
+lecture Prisma qui ignore chacune de ces évictions. Les deux ensembles
+coïncident aujourd'hui ; la prochaine éviction adossée à autre chose
+qu'`isActive`/`bannedAt` serait une fuite sans témoin, et c'est la garde de
+source que **#20893** porte.
+
+### Un message PROTÉGÉ n'élargit pas, et ce n'est pas la réparation de ce défaut-là
+
+`message:translation` n'est gardé sur AUCUNE des trois protections de message
+(`isViewOnce`, `isBlurred`, `expiresAt`) — mesuré, et le patron juste vit à une
+unité de là (`ArrivalHistoryBackfill.PROTECTION_SELECT`). **Ce lot ne le répare
+pas** : le défaut préexiste sur toute la population restée dans la room du fil,
+et le corriger exige de décider si un message ÉPHÉMÈRE a droit à sa traduction —
+une question de PRODUIT, pas d'audience. C'est **#20892**.
+
+Ce qu'il fait, c'est ne pas l'AGGRAVER. Sur un message protégé,
+`messageNewEmission` n'adresse que la room du fil, celle de l'expéditeur et
+celles des masqués : un lecteur parti n'a pas même reçu le `message:new`, et lui
+servir la traduction serait le texte d'un message qui ne lui a jamais été remis
+— que le cache iOS persiste **sur disque** sans condition. La surface neuve
+reste donc fermée (`protectedMessage`, trois colonnes sur une lecture déjà
+payée).
+
+> C'est la question quadruple du cycle 124 appliquée à un lot d'AUDIENCE : *le
+> texte qu'il reçoit a-t-il le droit d'être là ?* — et la réponse honnête, quand
+> on ne l'a pas instruite, est de ne pas élargir.
+
+### Le compteur ne peut plus SOMMER, et c'est l'élargissement qui l'exige
 
 `connectedSocketsIn` sommait les tailles des rooms adressées, ce qui était juste
 tant que l'audience était soit la room du fil SEULE, soit des rooms personnelles
@@ -84,10 +125,18 @@ l'événement qu'UNE fois par émission.
 > seule mesure qui dit ce qu'une remise a servi (#20222, « rien émis ⇒ rien
 > compté » est une propriété de la FORME).
 
-Il compte des sockets, par union. Un lecteur à trois appareils compte toujours
-trois fois : ce sont trois sockets.
+Il compte des sockets, par union — **bornée**. L'audit adversarial a mesuré le
+coût de l'union à 50 000 participants : 12,5 ms contre 3,5 ms pour la somme,
+**par message ET par langue cible**, soit ~125 ms de boucle d'événements bloquée
+pour une conversation à dix langues, afin d'alimenter une statistique. Au-delà
+de `DISTINCT_COUNT_ROOM_BOUND` rooms adressées, le compteur se replie donc sur
+la taille de la room du fil : un SOUS-compte, **le même sens que celui qu'il a
+déjà** — `io.sockets.adapter.rooms` est NODE-LOCAL alors que l'émission traverse
+l'adaptateur Redis. Sur-compter était la seule dérive inacceptable.
 
-## Le helper cesse de s'appeler « edited »
+Un lecteur à trois appareils compte toujours trois fois : ce sont trois sockets.
+
+### Le helper cesse de s'appeler « edited »
 
 `editedAudienceRooms` (#20824) devient `readershipAudienceRooms`, et le nom était
 faux avant de l'être : rien dedans n'est propre à l'édition, c'est la dérivation
@@ -106,12 +155,27 @@ paramètre qui nomme la cause d'un seul appelant, non. Et il échoue du bon côt
 l'oublier fait servir la room seule, c'est-à-dire le défaut que ce module existe
 pour fermer, donc visible à ses témoins.
 
-## Ce que ce lot ne fait pas
+### Ce que ce lot ne fait pas
 
 - **L'enfilage hors ligne n'est pas changé.** Son périmètre est désormais ÉCRIT
-  (ci-dessus, et sur le site) : il ne rattrape pas le connecté-hors-room, et
-  c'est l'émission élargie qui couvre ce lecteur. Le rendre capable de le
+  (ci-dessus, et sur le site) : il ne rattrape pas le partant VOLONTAIRE, et
+  c'est l'émission élargie qui couvre ce lecteur. **Du lecteur à jonction
+  ÉCHOUÉE, l'inverse est vrai** — il est enfilé ET sa room personnelle est
+  désormais adressée, donc les deux audiences se recouvrent pour cette
+  population ; les trois clients dédoublonnent. Le rendre capable de le
   rattraper serait une autre décision, sur un autre arbitrage (une entrée de
   file persiste 48 h), et elle n'est pas nécessaire ici.
 - **Les trois autres canaux porteurs de TEXTE restés en room seule** (#20857)
-  ne sont pas touchés : ce lot ferme `message:translation`, nommément.
+  ne sont pas touchés : ce lot ferme `message:translation`, nommément. La note de
+  `flooredAudience` qui les y tient est désormais en contradiction ouverte avec
+  la doctrine du dépôt — elle dit qu'`emitToConversationParticipants`
+  « ÉLARGIRAIT l'audience », ce que six lots ont fait exprès — et ne porte aucun
+  marqueur le disant.
+- **Le SYMPTÔME est plus étroit que la première rédaction ne le disait.** La
+  ligne d'APERÇU du lecteur parti était déjà servie : `emitConversationPreviewUpdate`
+  adresse sa room personnelle, et le web la consomme (#7547). Ce que ce lot
+  répare est la BULLE du fil encore en cache, **et** toute traduction d'un
+  message qui n'est plus le DERNIER — où `onlyIfLatestIs` abandonne tout le
+  fan-out d'aperçu, donc où aucun canal n'atteignait ce lecteur.
+- **Le bénéfice n'est pas chiffré** : la population « lecteurs ayant quitté la
+  room » n'est mesurée ni par le lot ni par son audit.

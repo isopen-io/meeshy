@@ -1,8 +1,8 @@
-# Une audience plus LARGE quand la loi est plus RESTRICTIVE — la forme qui échappe à la recette
+## Une audience plus LARGE quand la loi est plus RESTRICTIVE — la forme qui échappe à la recette (#20846)
 
 **Trouvé le** : 2026-11-28, en livrant #20846 (`message:translation`).
 
-## La forme
+### La forme
 
 Un site qui sert un contenu sous une loi d'admission a souvent DEUX branches :
 le court-circuit « tout le monde peut lire » et la branche restreinte « voici
@@ -16,7 +16,7 @@ Sur #20846 : un lecteur revenu sur la liste recevait la traduction d'un message
 dans une conversation **avec** un invité sans historique (branche restreinte,
 corrigée), et pas dans une conversation **sans** (branche de room, oubliée).
 
-## Pourquoi la recette ne l'attrape pas
+### Pourquoi la recette ne l'attrape pas
 
 Parce qu'on reproduit le cas que l'issue DÉCRIT. Une issue d'admission décrit le
 cas gardé — l'invité tardif, le banni, le lien échu — donc c'est lui qu'on met
@@ -25,7 +25,7 @@ cas nominal n'est jamais celui qu'on va voir : il est celui qu'on suppose
 couvert par le cas gardé**, alors qu'il passe par une autre branche, écrite plus
 tôt, et que personne n'a eu de raison de rouvrir.
 
-## La question à poser
+### La question à poser
 
 Devant un correctif de portée d'audience, ne pas demander « la loi est-elle
 juste ? » mais :
@@ -38,7 +38,7 @@ Un court-circuit de performance ou de simplicité (`{kind:'room'}`,
 `if (rien à exclure) diffuse à tous`) est, par construction, le chemin le plus
 fréquenté ET le moins relu : il a l'air trivial.
 
-## Le corollaire sur les témoins
+### Le corollaire sur les témoins
 
 Les trois témoins qui gelaient ce défaut assertaient l'ÉGALITÉ de l'adresse à
 `ROOMS.conversation(id)`. Ils croyaient garder la loi (« la room entière est
@@ -49,7 +49,7 @@ que le verdict de la loi ne fait pas.
 > propriété qu'on veut est presque toujours l'APPARTENANCE : *ce lecteur est-il
 > dans l'audience ?*, qui tombe si on le perd et ne rougit pas si on élargit.
 
-## Le second corollaire : un compteur peut se périmer sans changer d'une ligne
+### Le second corollaire : un compteur peut se périmer sans changer d'une ligne
 
 `connectedSocketsIn` sommait les tailles des rooms adressées, et son
 doc-comment justifiait correctement cette somme — les rooms personnelles sont

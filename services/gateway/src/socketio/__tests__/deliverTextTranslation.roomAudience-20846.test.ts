@@ -80,6 +80,21 @@ function monde(options: {
   /** Les sockets que l'ADAPTATEUR porte, par room — `{ 'conversation:…': ['s1'] }`. */
   socketsParRoom?: Readonly<Record<string, readonly string[]>>;
   participantsEnPanne?: boolean;
+  /**
+   * La n-ième lecture de participants LÈVE, et elle seule.
+   *
+   * Indispensable pour atteindre le repli de la lecture d'AUDIENCE : la
+   * première lecture est celle des suspects de `translationReaders`, donc
+   * `participantsEnPanne` (toutes) fait répondre `unknown` à la loi et le
+   * repli n'est jamais joué. L'audit adversarial de ce lot a mesuré qu'AUCUN
+   * témoin ne l'exerçait, et qu'une mutation rendant `[]` au repli aurait tu
+   * la branche nominale entière sans faire rougir personne.
+   */
+  lectureEnPanne?: number;
+  /** La ligne `Message` porte une protection — vue unique, flou, échéance. */
+  protection?: Readonly<Record<string, unknown>>;
+  /** La ligne `Message` est INTROUVABLE sur la relecture de protection. */
+  messageIntrouvable?: boolean;
 } = {}) {
   const stats = { translations_sent: 0, errors: 0 };
   const roomsDeLAdaptateur = new Map<string, Set<string>>(
@@ -88,8 +103,9 @@ function monde(options: {
   const adresses: Array<string | string[]> = [];
   const emis: Array<{ event: string; rooms: string | string[] }> = [];
   const table = liveParticipantTable(options.participants ?? nominal(), {
-    onRead: () => {
+    onRead: (lecture) => {
       if (options.participantsEnPanne) throw new Error('mongo down');
+      if (options.lectureEnPanne === lecture) throw new Error('mongo down');
     },
   });
   const to = jest.fn((rooms: string | string[]) => {
@@ -103,7 +119,12 @@ function monde(options: {
   });
   const enfile: OfflineParticipantQueueParams[] = [];
   const prisma = {
-    message: { findUnique: jest.fn(async () => ({ conversationId: CONV, senderId: 'p-auteur', createdAt: ECRIT })) },
+    message: {
+      findUnique: jest.fn(async () =>
+        options.messageIntrouvable
+          ? null
+          : { conversationId: CONV, senderId: 'p-auteur', createdAt: ECRIT, ...(options.protection ?? {}) }),
+    },
     participant: { findMany: table.findMany },
     conversationShareLink: {
       findMany: jest.fn(async () => [{ id: 'lnk-ferme', allowViewHistory: false }]),
@@ -223,6 +244,107 @@ describe('#20846 — la traduction atteint le lecteur revenu sur la liste dans l
 
     expect(sousLaLoiRestreinte).toBe(3);
     expect(nominalMonde.lectures()).toBe(2);
+  });
+
+  /**
+   * Audit adversarial, F5 — le repli que NUL témoin n'exerçait.
+   *
+   * `loadLiveAudience` ne lève pas : une lecture tombée rend
+   * `{ targets: [], complete: false }`, et `conversationAudienceRooms` SEMENCE
+   * toujours la room du fil, donc l'adresse redevient exactement celle d'avant
+   * ce lot — **jamais moins**. C'est la propriété qui décide que ce lot ne peut
+   * pas faire PERDRE une remise, et elle n'était prouvée par rien : sans le
+   * `lectureEnPanne: 2`, la panne frappe la lecture des SUSPECTS et la loi
+   * répond `unknown` avant d'arriver ici.
+   */
+  it('une lecture d’audience tombée replie sur la room du fil SEULE, et l’enfilage a lieu', async () => {
+    const m = monde({ lectureEnPanne: 2 });
+
+    await m.livrer();
+
+    expect(m.adresseDeLaTraduction()).toBe(ROOMS.conversation(CONV));
+    expect(m.enfile).toHaveLength(1);
+    expect(m.stats.errors).toBe(0);
+  });
+
+  /**
+   * Audit adversarial, F2 — `message:translation` n'est gardé sur AUCUNE des
+   * trois protections (#20892), et ce lot ne le répare pas. Il ne l'AGGRAVE
+   * pas : sur un message protégé, `messageNewEmission` n'adresse que la room du
+   * fil, celle de l'expéditeur et celles des masqués — un lecteur parti n'a donc
+   * pas même reçu le `message:new`, et lui servir la traduction serait le texte
+   * d'un message qui ne lui a jamais été remis.
+   */
+  describe('un message PROTÉGÉ n’élargit pas — la surface neuve reste fermée (#20892)', () => {
+    for (const [nom, protection] of [
+      ['vue unique', { isViewOnce: true }],
+      ['flouté', { isBlurred: true }],
+      ['éphémère', { expiresAt: new Date('2026-12-01T00:00:00.000Z') }],
+    ] as const) {
+      it(`${nom} : la room du fil SEULE`, async () => {
+        const m = monde({ protection });
+
+        await m.livrer();
+
+        expect(m.adresseDeLaTraduction()).toBe(ROOMS.conversation(CONV));
+      });
+    }
+
+    /**
+     * Ce témoin atteste la garde AMONT, pas le repli `protection === null` —
+     * lequel est inatteignable, les deux valeurs sortant de la même lecture. Sa
+     * limite est écrite parce qu'un témoin dont la limite ne l'est pas se lit
+     * comme une garde complète.
+     */
+    it('une ligne de message INTROUVABLE n’émet rien du tout — la garde AMONT, pas le repli', async () => {
+      const m = monde({ messageIntrouvable: true });
+
+      await m.livrer();
+
+      // Pas de `conversationId` ⇒ rien ne part du tout : la garde amont de ce
+      // fichier prend le pas, et c'est plus strict que le repli de protection.
+      expect(m.adresseDeLaTraduction()).toBeNull();
+    });
+
+    it('sans protection, l’audience est bien élargie — le témoin du témoin', async () => {
+      const m = monde({ protection: { isViewOnce: false, isBlurred: false, expiresAt: null } });
+
+      await m.livrer();
+
+      expect(m.adresseDeLaTraduction()).toEqual([
+        ROOMS.conversation(CONV),
+        ROOMS.user('u-auteur'),
+        ROOMS.user('u-liste'),
+        ROOMS.user('p-invite'),
+      ]);
+    });
+  });
+
+  /**
+   * Audit adversarial, F4 — au-delà de `DISTINCT_COUNT_ROOM_BOUND` rooms
+   * adressées, le compteur cesse de dédoublonner et se replie sur la taille de
+   * la room du fil : un SOUS-compte, le même sens que le sous-compte
+   * node-local qu'il a déjà en multi-nœuds. Sur-compter serait la seule dérive
+   * inacceptable.
+   */
+  it('au-delà de la borne, le compteur SOUS-compte au lieu de parcourir toute l’audience', async () => {
+    const foule = Array.from({ length: 1_200 }, (_, index) => ({
+      id: `p-${index}`, userId: `u-${index}`, conversationId: CONV, isActive: true,
+      joinedAt: AVANT, shareLinkId: null, historyVisibleFrom: null,
+    }));
+    const m = monde({
+      participants: foule,
+      socketsParRoom: {
+        [ROOMS.conversation(CONV)]: ['s-a', 's-b'],
+        [ROOMS.user('u-7')]: ['s-sept'],
+      },
+    });
+
+    await m.livrer();
+
+    const adresse = m.adresseDeLaTraduction();
+    expect(Array.isArray(adresse) && adresse.length).toBe(1_201);
+    expect(m.stats.translations_sent).toBe(2);
   });
 
   it('une audience irrésolvable n’émet toujours RIEN, et ne lit aucune audience', async () => {

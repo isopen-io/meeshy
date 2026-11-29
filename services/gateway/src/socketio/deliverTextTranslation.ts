@@ -30,6 +30,66 @@ export type TextTranslationDeliveryDeps = {
 };
 
 /**
+ * Ce que ce site sait de la PROTECTION du message traduit — trois colonnes, et
+ * rien de plus (#20846, audit adversarial).
+ *
+ * **`message:translation` n'est gardé sur AUCUNE de ces trois protections, et ce
+ * lot ne le répare pas** : le défaut préexiste sur toute la population restée
+ * dans le fil, le corriger veut dire décider si un message ÉPHÉMÈRE a droit à sa
+ * traduction — une question de produit, pas d'audience — et il est suivi par
+ * **#20892**. Ce qu'il fait, c'est ne pas l'AGGRAVER : la surface que #20846
+ * ouvre (les rooms personnelles de lecteurs qui, sur un message protégé, n'ont
+ * pas même reçu le `message:new` — `messageNewEmission` n'adresse que la room du
+ * fil, celle de l'expéditeur et celles des masqués) reste FERMÉE.
+ *
+ * C'est la question quadruple du cycle 124 appliquée à un lot d'audience : *le
+ * texte qu'il reçoit a-t-il le droit d'être là ?* — et la réponse honnête, quand
+ * on ne l'a pas instruite, est de ne pas élargir.
+ */
+type MessageProtection = {
+  readonly isViewOnce: boolean;
+  readonly isBlurred: boolean;
+  readonly expiresAt: Date | null;
+};
+
+/**
+ * FAIL-CLOSED : une lecture qui n'a rien prouvé (`null`) vaut « protégé », donc
+ * pas d'élargissement. Le résultat observable est l'adresse d'AVANT ce lot —
+ * jamais moins.
+ *
+ * **Et cette branche est INATTEIGNABLE aujourd'hui, ce qui est dit plutôt que
+ * compté comme une garde.** `protection` ne vaut `null` que si la ligne est
+ * absente ou si la lecture a levé — et `conversationIdForBroadcast` sort de la
+ * MÊME lecture, donc le site retourne bien avant d'arriver ici. Ce n'est donc
+ * pas une protection active : c'est le défaut qui reste juste le jour où les
+ * deux valeurs cesseraient de venir de la même requête. Un témoin l'exerce et
+ * DIT qu'il atteste la garde amont, pas celle-ci — « un témoin dont la limite
+ * n'est pas écrite se lit comme une garde complète ».
+ */
+const protectedMessage = (protection: MessageProtection | null): boolean =>
+  protection === null || protection.isViewOnce || protection.isBlurred || protection.expiresAt !== null;
+
+/**
+ * Au-delà de ce nombre de rooms adressées, le compteur cesse de dédoublonner et
+ * se replie sur la taille de la room du fil — un SOUS-compte, nommé (#20846,
+ * audit adversarial F4).
+ *
+ * Mesuré sur un modèle `Map`/`Set` isolé à 50 000 participants : la somme des
+ * tailles coûte 3,5 ms, l'union 12,5 ms, **par message ET par langue cible** —
+ * soit ~125 ms de boucle d'événements bloquée pour une conversation à dix
+ * langues, pour alimenter une STATISTIQUE. L'émission parcourt déjà les mêmes
+ * rooms, donc le surcoût est un facteur, pas un ordre ; il n'en reste pas moins
+ * payé deux fois.
+ *
+ * Le repli va dans le sens CONSERVATEUR, et c'est le même que celui que ce
+ * compteur a déjà : `io.sockets.adapter.rooms` est NODE-LOCAL alors que
+ * l'émission traverse l'adaptateur Redis, donc `translations_sent` sous-compte
+ * déjà en multi-nœuds. Sur-compter aurait été la seule dérive inacceptable —
+ * annoncer qu'on sert plus de monde en corrigeant une portée.
+ */
+const DISTINCT_COUNT_ROOM_BOUND = 1_000;
+
+/**
  * Combien de sockets DISTINCTES les rooms ADRESSÉES portent — la mesure de ce
  * qu'une remise a vraiment servi (#20222).
  *
@@ -52,6 +112,9 @@ function connectedSocketsIn(io: MeeshyIOServer, rooms: string | readonly string[
   const map = io.sockets?.adapter?.rooms;
   if (!map) return 0;
   const addressed = typeof rooms === 'string' ? [rooms] : rooms;
+  if (addressed.length > DISTINCT_COUNT_ROOM_BOUND) {
+    return map.get(addressed[0])?.size ?? 0;
+  }
   const seen = new Set<string>();
   for (const room of addressed) {
     for (const socketId of map.get(room) ?? []) seen.add(socketId);
@@ -96,15 +159,30 @@ export async function deliverTextTranslation(
     // #12822 — une traduction d'une conversation chiffrée au repos ne se range
     // pas en clair dans la file hors ligne (Redis) : elle y part scellée.
     let atRest = false;
+    // #20846, audit adversarial — la PROTECTION du message, et elle ne gouverne
+    // QUE la surface que ce lot a ouverte. Voir `protectedMessage` ci-dessous :
+    // le canal entier n'est pas gardé (#20892), et un lot d'audience n'a pas à
+    // trancher ce qu'un lot de protection doit trancher. `null` ⇒ la lecture
+    // n'a rien prouvé, et une surface NEUVE ne s'ouvre pas sur une ignorance.
+    let protection: MessageProtection | null = null;
     try {
       const msg = await deps.prisma.message.findUnique({
         where: { id: result.messageId },
-        select: { conversationId: true, senderId: true, createdAt: true, encryptionMode: true }
+        select: {
+          conversationId: true, senderId: true, createdAt: true, encryptionMode: true,
+          // Trois colonnes de plus sur une lecture DÉJÀ payée — « avant de
+          // conclure qu'une garde coûterait une requête, regarder ce que le
+          // site lit déjà » (§ Une garde d'admission se pose sur CHAQUE chemin).
+          isViewOnce: true, isBlurred: true, expiresAt: true,
+        }
       });
       conversationIdForBroadcast = msg?.conversationId || null;
       messageCreatedAt = msg?.createdAt ?? null;
       senderIdForPreview = msg?.senderId ?? '';
       atRest = isServerAtRestMode(msg?.encryptionMode);
+      protection = msg
+        ? { isViewOnce: msg.isViewOnce === true, isBlurred: msg.isBlurred === true, expiresAt: msg.expiresAt ?? null }
+        : null;
     } catch (error) {
       logger.error(`❌ [SocketIOManager] Erreur récupération conversation:`, error);
     }
@@ -174,24 +252,69 @@ export async function deliverTextTranslation(
       // conversation qui en a un. **L'audience était plus large quand la loi
       // était plus restrictive.**
       //
-      // Et la TROISIÈME audience de ce site ne le rattrape pas : la file hors
-      // ligne tient pour joignable tout compte présent dans `connectedUsers`
+      // ─── CE QUE L'ÉLARGISSEMENT RÉPARE, EXACTEMENT ──────────────────────
+      //
+      // Pas la ligne de LISTE : `emitConversationPreviewUpdate`, soixante
+      // lignes plus bas, adresse déjà la room PERSONNELLE de chaque
+      // participant servi, et le web la consomme (#7547). Ce qui manquait est
+      // plus étroit, et c'est ça qu'il faut écrire (audit adversarial F3) :
+      // la BULLE du fil d'un lecteur parti dont le fil est encore en cache,
+      // **et** toute traduction d'un message qui n'est plus le DERNIER —
+      // retraduction après édition, traduction à la demande, langue qui
+      // atterrit après un message plus récent — où `onlyIfLatestIs` abandonne
+      // tout le fan-out d'aperçu.
+      //
+      // ─── POURQUOI ÉLARGIR NE FUIT PAS. L'ARGUMENT EST MESURÉ, PAS DÉDUIT ─
+      //
+      // Ne PAS écrire « le verdict `{kind:'room'}` affirme que la room entière
+      // peut lire » : il n'affirme QUE l'absence de plancher d'historique
+      // (`translationReaders` sort sur `suspects.length === 0` puis
+      // `blocked.length === 0`, sans rien regarder d'autre), et la branche
+      // RESTREINTE de la même loi applique ensuite DEUX filtres que celle-ci
+      // n'a jamais — `PARTICIPATION_VIVANTE` et `withoutExpiredShareLinks`.
+      //
+      // Ce qui rend l'élargissement sûr est une MESURE, refaite site par site
+      // par l'audit adversarial : **la loi d'appartenance de
+      // `conversation:<id>` EST `PARTICIPATION_VIVANTE`**, celle que
+      // `loadLiveAudience` épelle. Les sites de jonction
+      // (`join-user-conversations`) la portent, et les six sites d'éviction y
+      // coïncident — `endConversationMembership` écrit `isActive:false` ou
+      // `bannedAt` sur ses cinq portes, les deux handlers de vue et de statut
+      // ne partent que sur une non-appartenance PROUVÉE, et `guestLinkWatch`
+      // (lien échu ou révoqué) coupe la SOCKET, si bien que la room
+      // personnelle est vide. L'asymétrie avec `withoutExpiredShareLinks` est
+      // donc inoffensive — mais par une propriété de `guestLinkWatch`, pas de
+      // ce site, et c'est pour ça qu'elle est nommée ici.
+      //
+      // **Et ce qui CHANGE DE NATURE, qu'il faut dire** : avant ce lot
+      // l'audience nominale était décidée par QUI A REJOINT la room — une
+      // autorisation MISE EN CACHE, qu'une non-appartenance prouvée expire
+      // (#5947) ; elle est désormais décidée par une lecture Prisma qui ignore
+      // chacune de ces évictions. Les deux ensembles coïncident aujourd'hui.
+      // La prochaine éviction adossée à autre chose qu'`isActive`/`bannedAt`
+      // serait une fuite sans témoin, et c'est la garde de source que **#20893**
+      // porte.
+      //
+      // ─── LA FILE HORS LIGNE NE RATTRAPE PAS LE PARTANT VOLONTAIRE ───────
+      //
+      // Elle tient pour joignable tout compte présent dans `connectedUsers`
       // dont la room de cette conversation n'a pas ÉCHOUÉ à être rejointe
       // (`allConversationRoomsUnreachable`, `unreachableConversations`). Un
-      // départ VOLONTAIRE vers la liste ne pose aucun de ces drapeaux : rien
-      // n'était émis, rien n'était enfilé, et le Prisme redevenait fonction de
-      // l'écran où se trouve le lecteur. C'est la question que #20846 demandait
-      // d'instruire avant d'élargir ; sa réponse est écrite dans le témoin du
-      // lot, et c'est elle qui rend l'élargissement nécessaire.
+      // départ VOLONTAIRE ne pose aucun de ces drapeaux : rien n'était émis,
+      // rien n'était enfilé. **Du lecteur à jonction ÉCHOUÉE, l'inverse est
+      // vrai** — il est enfilé ET sa room personnelle est désormais adressée,
+      // donc les deux audiences se recouvrent pour cette population (les trois
+      // clients dédoublonnent ; audit adversarial F6).
       //
       // Lue APRÈS la garde `unknown`, et SEULEMENT pour la branche de room
       // (`roomBranchServes`) : sur le verdict restreint l'adresse vient de la
       // loi elle-même, et une lecture de plus serait une dépense pure sur le
-      // chemin qui en paie déjà trois.
+      // chemin qui en paie déjà trois. Un message PROTÉGÉ n'élargit pas non
+      // plus (`protectedMessage`, #20892).
       const audienceRooms = await readershipAudienceRooms({
         prisma: deps.prisma,
         conversationId: normalizedId,
-        roomBranchServes: readers.kind === 'room',
+        roomBranchServes: readers.kind === 'room' && !protectedMessage(protection),
         onError: (error) => logger.warn('translation live audience failed — conversation room only', {
           messageId: result.messageId,
           targetLanguage,

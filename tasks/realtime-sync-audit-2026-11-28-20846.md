@@ -42,13 +42,31 @@ qui l'excluent — `allConversationRoomsUnreachable`, `unreachableConversations`
 sont posés par un échec de join au handshake, jamais par un départ. Un
 `conversation:leave` volontaire n'en pose aucun.
 
-Ni émission, ni entrée de file : **perte sèche**, et le Prisme redevenait
-fonction de l'ÉCRAN où se trouve le lecteur. Ouvrir la conversation traduisait
-la bulle ; rester sur la liste la laissait indéfiniment dans la langue de
-l'expéditeur, puisqu'aucun client ne refetch spontanément.
+Ni émission, ni entrée de file : **perte sèche** sur ce canal.
 
-C'est cette mesure, et pas l'analogie avec #20824, qui rend l'élargissement
-nécessaire.
+### Ce que le symptôme n'est PAS — l'audit l'a mesuré, et la première rédaction de ce journal le surévaluait
+
+Le commit et l'en-tête du témoin ont d'abord affirmé que la ligne d'APERÇU du
+lecteur revenu sur la liste « restait dans la langue de l'expéditeur
+indéfiniment ». **Faux.** Soixante lignes plus bas, dans la MÊME fonction,
+`emitConversationPreviewUpdate` adresse déjà la room **personnelle** de chaque
+participant servi, avec la carte d'aperçu résolue au prisme du lecteur, et le
+web la consomme (#7547, témoin nommé dans `list-preview.test.ts`).
+
+Le vrai manque est réel mais **plus étroit**, et c'est lui qui justifie le lot :
+
+1. la **BULLE du fil** d'un lecteur parti dont le fil est encore en cache ;
+2. **toute traduction d'un message qui n'est plus le DERNIER** — retraduction
+   après édition, traduction à la demande, langue qui atterrit après un message
+   plus récent : `onlyIfLatestIs` abandonne alors tout le fan-out d'aperçu, donc
+   il n'y a plus AUCUN canal vers le lecteur parti.
+
+> **Annoncer une panne qu'on n'a pas mesurée coûte la confiance dans les cycles
+> où il y en a une.** La règle du dépôt sur le piège armé (« piège armé ≠ panne,
+> et la distinction se MESURE ») vaut aussi du BÉNÉFICE d'un correctif : la
+> question est *quel canal servait déjà ce lecteur, et pour quels messages ?*,
+> et elle se répond en lisant la SUITE de la fonction qu'on corrige — pas en
+> raisonnant sur le canal qu'on a sous les yeux.
 
 ## Pourquoi élargir ne fuit pas — et pourquoi l'argument de #20824 ne se transpose PAS
 
@@ -58,11 +76,29 @@ ROOM, donc la room personnelle d'un lecteur bloqué sort de la même diffusion.
 faute du cycle 107 — une symétrie LEXICALE (« c'est le même correctif sur
 l'événement d'à côté ») tenue pour une symétrie de propriété.
 
-L'argument juste est propre à ce site, et plus simple : **l'adresse n'est
-composée que sur le verdict `{kind:'room'}`**, celui qui AFFIRME que la room
-entière peut lire — il n'y a personne à exclure. Sur le verdict restreint
-l'audience reste celle de la loi ; sur `unknown` rien ne part, avant même
-d'arriver là.
+L'argument juste n'est pas déductif non plus — et c'est le constat F1 de l'audit
+adversarial, qui a mesuré faux la première rédaction de ce paragraphe.
+**`{kind:'room'}` n'affirme QUE l'absence de plancher d'historique** : la loi
+sort sur `suspects.length === 0` puis `blocked.length === 0`, sans rien regarder
+d'autre, et sa branche RESTREINTE applique ensuite deux filtres que celle-ci n'a
+jamais — `PARTICIPATION_VIVANTE` et `withoutExpiredShareLinks`.
+
+Ce qui rend l'élargissement sûr est une **MESURE** : la loi d'appartenance de
+`conversation:<id>` EST `PARTICIPATION_VIVANTE`, celle que `loadLiveAudience`
+épelle. Les sites de jonction la portent, et les six sites d'éviction y
+coïncident — `endConversationMembership` écrit `isActive:false` ou `bannedAt` sur
+ses cinq portes, les handlers de vue et de statut ne partent que sur une
+non-appartenance PROUVÉE, et `guestLinkWatch` coupe la SOCKET, si bien que la
+room personnelle est vide. L'asymétrie des liens échus est donc inoffensive,
+mais par une propriété de `guestLinkWatch` — pas de ce site, et c'est pour ça
+qu'elle est nommée.
+
+**Et ce qui change de NATURE, qu'il faut dire** : avant ce lot, l'audience
+nominale était décidée par QUI A REJOINT la room — une autorisation MISE EN
+CACHE, qu'une non-appartenance prouvée expire (#5947). Elle est désormais
+décidée par une lecture Prisma qui ignore chacune de ces évictions. Les deux
+ensembles coïncident **aujourd'hui** ; rien ne les tient ensemble, et c'est la
+garde de source que #20893 porte.
 
 ## Le compteur ne peut plus SOMMER, et c'est l'élargissement qui l'exige
 
@@ -123,7 +159,8 @@ nominale cesse de servir le fil, et ne gèle plus la portée.
 - **RED** : 4 des 7 témoins du lot tombent avant le correctif
   (`deliverTextTranslation.roomAudience-20846.test.ts`), plus les 3 témoins
   d'égalité ci-dessus qui tombent APRÈS et sont corrigés dans le même lot.
-- **Quatre mutations, chacune rejetée par le témoin qui la nomme** :
+- **Sept mutations, chacune rejetée par le témoin qui la nomme** — les quatre du
+  premier jet, plus les trois que l'audit a rendues nécessaires :
 
   | mutation | témoins qui tombent |
   |---|---|
@@ -131,14 +168,41 @@ nominale cesse de servir le fil, et ne gèle plus la portée.
   | l'audience lit les ACTIFS (sans la clause de bannissement) | audience élargie · parti/banni |
   | le compteur SOMME les tailles de rooms | compteur de sockets distinctes |
   | la lecture d'audience est payée sur TOUTES les branches | paresse |
+  | la garde de protection est retirée | vue unique · flouté · éphémère |
+  | la borne du compteur est retirée | sous-compte au-delà de la borne |
+  | le repli d'audience rend `[]` au lieu de semer la room du fil | repli sur la room du fil |
 
-- `tsc --noEmit` : 0 erreur.
+- `tsc --noEmit` sur l'arbre FUSIONNÉ (`dev` à `5a870b428`) : **0 erreur**.
+- Suite `services/gateway` complète : **3 093 suites / 46 034 témoins verts**.
+  Les six rouges sont la famille documentée des binaires absents du conteneur
+  (`heif-convert`, `avifenc`, `jpegtran` — mesurés absents ; le lot ne touche
+  aucun de ces chemins). Deux rouges de plus étaient des victimes d'OOM de la
+  passe complète (`locationBlockExclusionSweep` et
+  `tsc-never-loaded-tests-ratchet`, tous deux balayant `src/` entier) : **verts
+  rejoués seuls**. Et `journal-one-file-per-entry-guard` a rougi sur les deux
+  fichiers de ce lot — un fichier de `tasks/lessons/` ou de `decisions/` commence
+  par son titre `## ` et n'en porte qu'un seul ; corrigé.
 
 ## Ce que ce lot ouvre
 
+- **#20892** (neuf) — `message:translation` sert le texte d'un message à vue
+  unique, flouté ou éphémère, sans aucune garde, sur toute la population restée
+  dans la room du fil. iOS le persiste **sur disque** sans condition. Le patron
+  juste est à une unité de là (`ArrivalHistoryBackfill.PROTECTION_SELECT`).
+- **#20893** (neuf) — la loi d'appartenance de `conversation:<id>` est une
+  AFFIRMATION que rien ne garde. Six familles de diffusion en dépendent
+  désormais ; la prochaine éviction adossée à autre chose qu'`isActive` /
+  `bannedAt` serait une fuite sans témoin.
 - **#20857** — les trois autres canaux porteurs de TEXTE restés en room seule,
   et la note de `flooredAudience` qui les y tient, périmée. Non touchés ici : ce
-  lot ferme `message:translation`, nommément.
+  lot ferme `message:translation`, nommément. L'audit note que cette note est
+  désormais en **contradiction ouverte** avec la doctrine du dépôt (elle dit
+  qu'`emitToConversationParticipants` « ÉLARGIRAIT l'audience », ce que six lots
+  ont fait exprès) et ne porte aucun marqueur le disant.
+- **Android** : aucun gestionnaire vivant de `message:translation` relevé hors
+  des inventaires du SDK. Non vérifié, donc dit.
+- **Le bénéfice du lot n'est pas chiffré** : la population « lecteurs ayant
+  quitté la room » n'est mesurée ni par le lot ni par l'audit.
 - **L'enfilage hors ligne n'est pas changé**, et son périmètre est désormais
   ÉCRIT sur le site : il ne rattrape pas le connecté-hors-room. Le rendre
   capable de le faire serait une autre décision, sur un autre arbitrage (une
