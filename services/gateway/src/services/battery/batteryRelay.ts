@@ -246,15 +246,22 @@ async function fanOut(deps: BatteryRelayDeps, step: Step): Promise<void> {
   const contexts = step.announcements.length > 0
     ? await deps.context({ emitterId: step.emitterId, readerIds, now: new Date(deps.now()) })
     : new Map<string, BatteryReaderContext>();
-  if ((await collectionVerdict(deps, step.emitterId)) !== 'open') return;
+  // Illisible : le jugement sous verrou était `open`, et le second jugement compense une fermeture.
+  if ((await collectionVerdict(deps, step.emitterId)) === 'closed') return;
   const verdicts = await Promise.all(
     readerIds.map(async (readerId) => [readerId, await serveReader(deps, step, readerId, audience.get(readerId)!, contexts.get(readerId))] as const),
   );
   if (step.record.episode.phase !== 'normal') {
     await rememberCriticalReaders(deps.cache, step.emitterId, verdicts.filter(([, pushed]) => pushed).map(([id]) => id));
   }
-  if ((await collectionVerdict(deps, step.emitterId)) === 'closed') await settleClosedAfterServing(deps, step.emitterId, readerIds);
+  if ((await settledVerdict(deps, step.emitterId)) === 'closed') await settleClosedAfterServing(deps, step.emitterId, readerIds);
 }
+
+/** Après avoir servi, une lecture illisible se retente une fois avant de ne rien conclure. */
+const settledVerdict = async (deps: BatteryRelayDeps, emitterId: string): Promise<'open' | 'closed' | 'unknown'> => {
+  const first = await collectionVerdict(deps, emitterId);
+  return first === 'unknown' ? collectionVerdict(deps, emitterId) : first;
+};
 
 /**
  * La collecte s'est fermée pendant que ce pas servait : l'épisode s'efface sous le verrou, et chaque
@@ -535,9 +542,11 @@ export async function reconcileBatteryOfAccount(deps: BatteryRelayDeps, userId: 
   // #20879 — le registre se lit et se retouche sous le verrou de l'émetteur : un pas jugé avant la
   // sortie et rangé pendant cette réconciliation ne lui échappe plus. Un verrou pris n'interrompt
   // pas le volet lecteur ; l'erreur remonte après lui.
-  const own = await withBatteryLock(deps.cache, userId, () => settleOwnRegistry(deps, userId)).then(
-    (settled) => ({ ...settled, error: null }),
-    (error: unknown) => ({ audience: null, departed: [] as readonly string[], error }),
+  // Un verrou qui reste pris (processus tombé, pas lent) ne retient pas l'effacement : le registre se
+  // relit sans verrou et l'effacement part, sans réécrire le registre.
+  const own = await withBatteryLock(deps.cache, userId, () => settleOwnRegistry(deps, userId, { rewrite: true })).then(
+    (settled) => ({ ...settled, error: null as unknown }),
+    async (error: unknown) => ({ ...(await settleOwnRegistry(deps, userId, { rewrite: false }).catch(() => ({ audience: null, departed: [] as readonly string[] }))), error }),
   );
   // #20805 — une notification poussée pendant un épisode déjà clos n'est plus au registre : le
   // retrait (une suppression en base, qui ne trahit rien) porte sur tout candidat qui ne voit plus.
@@ -548,16 +557,17 @@ export async function reconcileBatteryOfAccount(deps: BatteryRelayDeps, userId: 
   if (own.error !== null) throw own.error;
 }
 
-/** Sous le verrou de `userId` : qui voyait son épisode et ne le voit plus reçoit l'effacement, et sort du registre. */
+/** Sous le verrou de `userId` (ou sans, en repli) : qui voyait son épisode et ne le voit plus reçoit l'effacement, et sort du registre. */
 async function settleOwnRegistry(
   deps: BatteryRelayDeps,
   userId: string,
-): Promise<{ readonly audience: ReadonlyMap<string, BatteryReaderAccess>; readonly departed: readonly string[] }> {
+  options: { readonly rewrite: boolean },
+): Promise<{ readonly audience: ReadonlyMap<string, BatteryReaderAccess> | null; readonly departed: readonly string[] }> {
   const own = await readBatteryRecord(deps.cache, userId);
   const audience = await audienceOf(deps, userId);
   const departed = (own?.servedTo ?? []).filter((id) => !audience.has(id));
   departed.forEach((readerId) => emitCleared(deps, readerId, userId));
-  if (own && departed.length > 0) await storeBatteryRecord(deps.cache, userId, { ...own, servedTo: own.servedTo.filter((id) => !departed.includes(id)) });
+  if (options.rewrite && own && departed.length > 0) await storeBatteryRecord(deps.cache, userId, { ...own, servedTo: own.servedTo.filter((id) => !departed.includes(id)) });
   return { audience, departed };
 }
 

@@ -166,6 +166,21 @@ describe('la réconciliation de l\'émetteur lit et retouche son registre sous s
   });
 });
 
+describe('un verrou qui reste pris ne retient pas l\'effacement de la sortie', () => {
+  it('au-delà du budget du verrou, chaque lecteur servi reçoit l\'effacement et perd sa notification, et l\'erreur remonte', async () => {
+    const m = monde({ enConversation: true });
+    await reportBattery(m.battery, { emitterId: PARTANT, sessionId: 's1', payload: RELEVE });
+    m.partir();
+    m.trace.length = 0;
+    await m.cache.set(`battery:lock:${PARTANT}`, 'un-processus-tombe', 10);
+
+    await expect(reconcileBatteryOfAccount(m.battery, PARTANT)).rejects.toThrow();
+
+    LECTEURS.forEach((lecteur) => expect(evenementsDe(m.trace, lecteur, 'battery:')).toEqual([SERVER_EVENTS.BATTERY_CLEARED]));
+    LECTEURS.forEach((lecteur) => expect(m.trace).toContainEqual({ retract: lecteur }));
+  });
+});
+
 describe('l\'écoute : la sortie efface après les émissions de la publication', () => {
   it('une sortie écrite juste après la relecture du compte efface APRÈS le changed, chez chaque lecteur servi', async () => {
     const m = monde({ enConversation: true });
