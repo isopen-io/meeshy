@@ -329,15 +329,14 @@ export interface LoadPersonalHistoryHidingByConversationParams {
 }
 
 /**
- * Batched sibling for the surfaces that read across many conversations at once
- * (conversation list preview, delta sync). Conversations that hide nothing are
- * absent from the map, so `map.get(id) ?? NO_PERSONAL_HIDING` is the read.
+ * The same batched lookup WITHOUT the courtesy posture: it propagates, like
+ * `readPersonalHistoryHiding` and `readPersonalHistoryHidingByUser`.
  *
- * The same lookup WITHOUT the courtesy posture: it propagates, like its two
- * siblings above. A caller that must be able to say "I did not count" — the
- * unread tally, whose verdict is read authoritatively by both clients
- * (#20873) — cannot conclude "this reader hides nothing in any of these
- * conversations" from a lookup that did not answer.
+ * A caller that must be able to say "I did not count" — the unread tally,
+ * whose verdict both clients read AUTHORITATIVELY (#20873) — cannot conclude
+ * "this reader hides nothing in any of these conversations" from a lookup that
+ * did not answer. The lookup being batched over every conversation asked for,
+ * a failure proves nothing about any single one of them.
  */
 export async function readPersonalHistoryHidingByConversation(
   prisma: PrismaClient,
@@ -346,44 +345,47 @@ export async function readPersonalHistoryHidingByConversation(
   const result = new Map<string, PersonalHistoryHiding>();
   if (!userId || conversationIds.length === 0) return result;
 
-  {
-    const ids = [...conversationIds];
-    const [prefs, deletions] = await Promise.all([
-      prisma.userConversationPreferences.findMany({
-        where: { userId, conversationId: { in: ids }, clearHistoryBefore: { not: null } },
-        select: { conversationId: true, clearHistoryBefore: true },
-      }),
-      prisma.userMessageDeletion.findMany({
-        where: { userId, message: { conversationId: { in: ids } } },
-        select: { messageId: true, message: { select: { conversationId: true } } },
-      }),
-    ]);
+  const ids = [...conversationIds];
+  const [prefs, deletions] = await Promise.all([
+    prisma.userConversationPreferences.findMany({
+      where: { userId, conversationId: { in: ids }, clearHistoryBefore: { not: null } },
+      select: { conversationId: true, clearHistoryBefore: true },
+    }),
+    prisma.userMessageDeletion.findMany({
+      where: { userId, message: { conversationId: { in: ids } } },
+      select: { messageId: true, message: { select: { conversationId: true } } },
+    }),
+  ]);
 
-    const cutoffs = new Map<string, Date>();
-    for (const row of prefs) {
-      if (row.clearHistoryBefore) cutoffs.set(row.conversationId, row.clearHistoryBefore);
-    }
-
-    const hidden = new Map<string, string[]>();
-    for (const row of deletions) {
-      const conversationId = row.message?.conversationId;
-      if (!conversationId) continue;
-      const bucket = hidden.get(conversationId);
-      if (bucket) bucket.push(row.messageId);
-      else hidden.set(conversationId, [row.messageId]);
-    }
-
-    for (const conversationId of new Set([...cutoffs.keys(), ...hidden.keys()])) {
-      result.set(conversationId, {
-        clearHistoryBefore: cutoffs.get(conversationId) ?? null,
-        hiddenMessageIds: hidden.get(conversationId) ?? [],
-      });
-    }
-
-    return result;
+  const cutoffs = new Map<string, Date>();
+  for (const row of prefs) {
+    if (row.clearHistoryBefore) cutoffs.set(row.conversationId, row.clearHistoryBefore);
   }
+
+  const hidden = new Map<string, string[]>();
+  for (const row of deletions) {
+    const conversationId = row.message?.conversationId;
+    if (!conversationId) continue;
+    const bucket = hidden.get(conversationId);
+    if (bucket) bucket.push(row.messageId);
+    else hidden.set(conversationId, [row.messageId]);
+  }
+
+  for (const conversationId of new Set([...cutoffs.keys(), ...hidden.keys()])) {
+    result.set(conversationId, {
+      clearHistoryBefore: cutoffs.get(conversationId) ?? null,
+      hiddenMessageIds: hidden.get(conversationId) ?? [],
+    });
+  }
+
+  return result;
 }
 
+/**
+ * Batched sibling for the surfaces that read across many conversations at once
+ * (conversation list preview, delta sync). Conversations that hide nothing are
+ * absent from the map, so `map.get(id) ?? NO_PERSONAL_HIDING` is the read.
+ */
 export async function loadPersonalHistoryHidingByConversation(
   prisma: PrismaClient,
   params: LoadPersonalHistoryHidingByConversationParams
