@@ -32,46 +32,71 @@ la route voisine, dans le même fichier. **Le lot a fermé la plus petite des de
 fuites et déclaré la cohérence mûre** — la forme qu'il reprochait lui-même à
 #20969, rejouée contre son propre diff.
 
-## La réparation
+## La réparation — une UNITÉ, et pas trois lignes chez l'appelant
 
-`findMany` et non `findFirst`, avec `LINKED_READER_SELECT` et
-`withoutDeadShareLinks` — la loi partagée, jamais une copie.
+`services/conversations/conversationReaderAdmission.ts` →
+`readerAdmittedToConversation(prisma, { conversationId, userId })`, qui tient la
+lecture, les deux lois, et la **PORTÉE** — qu'un paramètre requis rend
+impossible à oublier.
 
-Le pluriel n'est pas cosmétique : la loi du lien juge l'**ENSEMBLE** des lignes
-du lecteur (« on accorde dès qu'une ligne accorde »), et ce dépôt a déjà payé de
-s'être fié à l'unicité d'une participation — le lot #20971 a été retiré en partie
-pour cela, et `mentionRecipients.ts` comme `conversationEntryAdmission.ts`
-lisent tous deux au pluriel.
+L'extraction n'était pas prévue : la version inline a fait **rougir
+`MentionService.test.ts`** (8 témoins), et la cause est instructive plutôt que
+mécanique. En passant de `findFirst` à `findMany`, la lecture d'ADMISSION et la
+lecture du **TROMBINOSCOPE** du même service se sont retrouvées sur la même
+méthode du même modèle : **aucun double ne pouvait plus les distinguer**, donc
+poser une valeur pour l'une décidait de l'autre. La suite des suggestions s'est
+mise à refuser l'accès parce que son `mockResolvedValue` de membres servait
+aussi de verdict d'admission.
 
-## Preuve, et une différence instructive avec #21029
+> **Deux lectures qui posent deux questions ne doivent pas être
+> indiscernables pour un double.** Le remède n'est pas un double plus malin,
+> c'est un SITE nommé : la suite des suggestions double désormais l'unité (elle
+> juge les suggestions, pas l'admission), et l'admission a ses propres témoins
+> là où un faux Prisma honore le `where`.
 
-| mutation | rouges |
+Et le pluriel n'est pas cosmétique : la loi du lien juge l'**ENSEMBLE** des
+lignes du lecteur (« on accorde dès qu'une ligne accorde »), à l'inverse de la
+demande en attente qui est une RESTRICTION. Ce dépôt a déjà payé de s'être fié à
+l'unicité d'une participation pour porter une garde — c'est une des raisons du
+retrait de #20971.
+
+## Preuve — les CINQ axes, chacun séparément
+
+Sur l'unité (`conversationReaderAdmission.test.ts`, 8 témoins) :
+
+| axe muté | rouges |
 |---|---|
-| la porte des liens retirée (l'arbre d'avant) | **2** |
-| la **PORTÉE** (`conversationId`) retirée | **4** |
-| la projection du lien retirée | **1** (le témoin de PROJECTION seul) |
+| **portée** (`conversationId` retiré) | 2 |
+| **clause** (`PARTICIPATION_VIVANTE` → `isActive` nu) | 2 |
+| **loi du lien** retirée | 2 |
+| **projection** (`LINKED_READER_SELECT` retiré) | 1 — le témoin de projection SEUL |
+| **polarité** (zéro ligne ⇒ `true`) | 2 |
+
+C'est l'inventaire exact de la leçon du jour sur les axes d'un tableau de
+mutations, appliqué pour la première fois en entier.
+
+Sur la route (`MentionService.mentionable-scope.test.ts`, 18 témoins) : porte
+retirée ⇒ 2 rouges ; portée retirée ⇒ **4** ; projection retirée ⇒ 1.
 
 **La portée était DÉJÀ porteuse ici**, et c'est la différence avec #21029 : la
 retirer fait tomber un témoin **pré-existant** — « refuse de lister les membres
-d'un groupe dont l'appelant n'est pas membre » — parce que cette lecture-ci
-servait déjà de contrôle d'appartenance. Sur #21029, la lecture était NEUVE et sa
-portée n'était tenue par rien (64 témoins verts).
+d'un groupe dont l'appelant n'est pas membre » — parce que cette lecture servait
+déjà de contrôle d'appartenance. Sur #21029, la lecture était NEUVE et sa portée
+n'était tenue par rien (64 témoins verts).
 
 > **Une portée est gardée quand une règle ANTÉRIEURE en dépend ; elle ne l'est
-> jamais le jour où on l'écrit.** C'est le discriminant pratique de la leçon sur
-> les axes d'un tableau de mutations : chercher si quelque chose d'ancien
-> rougirait. Si rien ne rougit, la portée est neuve et sans témoin.
-
-Et la projection ne tombe QUE sur son propre témoin, les valeurs restant vertes —
-le faux Prisma rend ses lignes quel que soit le `select`, ce qui est précisément
-la raison d'être du témoin de projection (#20906).
+> jamais le jour où on l'écrit.** C'est le discriminant pratique : chercher si
+> quelque chose d'ANCIEN rougirait. Si rien ne rougit, la portée est neuve et
+> sans témoin.
 
 ## Dimensions
 
-Mûres : sécurité (1), cohérence de positionnement (6) — **les TROIS routes du
-fichier jugent maintenant la même appartenance**, et cette phrase-ci est
-vérifiable : `routes/mentions.ts` enregistre trois `fastify.get`, les trois
-chaînes passent par `PARTICIPATION_VIVANTE` et par `withoutDeadShareLinks`.
+Mûres : sécurité (1), cohérence de positionnement (6), maintenabilité (11) —
+**les TROIS routes du fichier jugent maintenant la même appartenance**, et cette
+phrase-ci est vérifiable : `routes/mentions.ts` enregistre trois `fastify.get`,
+et les trois chaînes passent par `PARTICIPATION_VIVANTE` et par
+`withoutDeadShareLinks`. La maintenabilité est mûre parce qu'un quatrième site
+n'a plus à retaper la règle : il appelle l'unité, dont le type exige la portée.
 
 Non mûre : complétude (13) — ce lot est LOCAL. L'audit a mesuré qu'**aucun
 appelant de `withoutDeadShareLinks` n'existe sous `routes/conversations/`** :
