@@ -1,7 +1,7 @@
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { ServerEmitIO } from './serverEmit';
 
-import { blockedReaderKeys, type MessageReadership } from './editedAudience';
+import type { NamedReaderVerdict } from '../services/messaging/namedReaderAdmission';
 /**
  * La surface Socket.IO minimale de cet éventail, structurale comme celle de
  * `emitConversationPreviewUpdate` : la fonction accepte aussi bien le `Server`
@@ -21,8 +21,24 @@ export interface MentionCreatedParams {
   timestamp: Date;
   /**
    * QUI a le droit de LIRE ce message — le verdict ENTIER
-   * (`messageReadership`, `editedAudience.ts`), jamais l'ensemble de clés qu'il
-   * contient.
+   * (`namedReadersWithheld`, `services/messaging/namedReaderAdmission.ts`),
+   * jamais l'ensemble de clés qu'il contient.
+   *
+   * **Il compose DEUX lois, et c'est #20897 qui a ajouté la seconde.** Ce champ
+   * portait `messageReadership` — le PLANCHER D'HISTORIQUE — seul. Cette loi
+   * est juste, mais elle rend `{ kind: 'room' }` dès que personne n'est sous
+   * plancher, ce qui est le cas NOMINAL, et ce verdict n'a jamais regardé le
+   * LIEN D'ENTRÉE (`translationReaders` n'interroge
+   * `withoutExpiredShareLinks` que sur sa branche `readers`). Un mentionné dont
+   * le lien était ÉCHU recevait donc le texte intégral, par la room personnelle
+   * qui est la seule qui lui reste — pendant que `GET …/messages` lui refuse ce
+   * même message par cette exacte loi.
+   *
+   * > **Deux lois gardent le même contenu, et la plus permissive décidait
+   * > seule.** Le témoin qui gelait ce défaut s'appelait « sur `room`, tout le
+   * > monde est servi — le verdict nominal ne restreint rien » : une
+   * > affirmation EXACTE sur la loi du plancher, et c'est pourquoi personne
+   * > n'a eu de raison de l'ouvrir.
    *
    * **La distinction n'est pas cosmétique, et c'est la leçon `[]`-vs-`undefined`
    * du cycle 116.** Un `ReadonlySet` ne peut pas dire « je ne sais pas » :
@@ -53,7 +69,7 @@ export interface MentionCreatedParams {
    * éditer — omis au premier essai sur la foi d'un « c'est un envoi » que le
    * commentaire du site contredisait.
    */
-  readership?: MessageReadership;
+  withheld?: NamedReaderVerdict;
   onError?: (error: unknown) => void;
 }
 
@@ -86,13 +102,13 @@ export function emitMentionCreated(params: MentionCreatedParams): void {
   if (!io || newlyMentionedUserIds.length === 0) return;
   // `'unknown'` ⇒ on ne sait NI qui est bloqué, NI qui est autorisé. Rien ne
   // part : c'est le MÊME arbitrage que `message:edited` prend au même instant,
-  // depuis la même résolution. Voir `readership`.
-  if (params.readership?.kind === 'unknown') return;
-  const blocked = params.readership ? blockedReaderKeys(params.readership) : undefined;
+  // depuis la même résolution. Voir `withheld`.
+  if (params.withheld?.kind === 'unknown') return;
+  const blocked = params.withheld?.keys;
 
   for (const mentionedUserId of newlyMentionedUserIds) {
     if (mentionedUserId === editorUserId) continue;
-    // Le plancher d'historique : voir `readership`. Les clés sont des
+    // Le plancher d'historique ET le lien d'entrée : voir `withheld`. Les clés sont des
     // `userId ?? id`, donc comparables à un `User.id` mentionné.
     if (blocked?.has(mentionedUserId)) continue;
     try {

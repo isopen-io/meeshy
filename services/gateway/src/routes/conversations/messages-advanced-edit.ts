@@ -43,6 +43,7 @@ import {
   EMPTY_EDIT_REFUSAL_MESSAGE,
 } from '../../services/messaging/messageEditContent';
 import { emitMentionCreated } from '../../socketio/emitMentionCreated';
+import { namedReadersWithheld } from '../../services/messaging/namedReaderAdmission';
 import { messageReadership } from '../../socketio/editedAudience';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
 import { broadcastMessageMutation } from '../../socketio/broadcastMessageMutation';
@@ -432,9 +433,18 @@ export function registerEditMessagePutRoute(
       // qui est déjà parti. Le coût est une lecture de plus par édition, sur un
       // chemin qui n'est pas chaud ; le cas nominal ne rend rien.
       emitMentionCreated({
-        readership: await messageReadership(prisma, conversationId, messageId, (err) =>
-          logger.error('Edit - edit readership unresolvable, mention withheld', err as Error),
-        ),
+        // #20897 — le PLANCHER *et* le LIEN D'ENTRÉE, composés par la loi : sous
+        // `{ kind: 'room' }` — le cas nominal — le plancher n'écarte personne,
+        // et il n'a jamais regardé le lien.
+        withheld: await namedReadersWithheld({
+          prisma,
+          conversationId,
+          userIds: editedMentions.newlyMentionedUserIds,
+          readership: await messageReadership(prisma, conversationId, messageId, (err) =>
+            logger.error('Edit - edit readership unresolvable, mention withheld', err as Error),
+          ),
+          onError: (err) => logger.error('Edit - mention link admission unresolvable, mention withheld', err as Error),
+        }),
         io: socketIOHandler?.getManager()?.getIO(),
         newlyMentionedUserIds: editedMentions.newlyMentionedUserIds,
         messageId,
@@ -857,9 +867,16 @@ export function registerEditMessagePatchRoute(
       // qui est déjà parti. Le coût est une lecture de plus par édition, sur un
       // chemin qui n'est pas chaud ; le cas nominal ne rend rien.
       emitMentionCreated({
-        readership: await messageReadership(prisma, message.conversationId, messageId, (err) =>
-          logger.error('Patch edit - edit readership unresolvable, mention withheld', err as Error),
-        ),
+        // #20897 — le PLANCHER *et* le LIEN D'ENTRÉE, comme le sibling PUT.
+        withheld: await namedReadersWithheld({
+          prisma,
+          conversationId: message.conversationId,
+          userIds: editedMentions.newlyMentionedUserIds,
+          readership: await messageReadership(prisma, message.conversationId, messageId, (err) =>
+            logger.error('Patch edit - edit readership unresolvable, mention withheld', err as Error),
+          ),
+          onError: (err) => logger.error('Patch edit - mention link admission unresolvable, mention withheld', err as Error),
+        }),
         io: socketIOHandler?.getManager()?.getIO(),
         newlyMentionedUserIds: editedMentions.newlyMentionedUserIds,
         messageId,

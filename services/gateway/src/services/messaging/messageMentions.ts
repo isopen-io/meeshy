@@ -3,7 +3,8 @@ import type { MentionParticipant } from '@meeshy/shared/utils/mention-parser';
 import { participationEstVivante } from '../../routes/conversations/utils/access-control';
 import { MAX_MENTIONS_PER_MESSAGE } from '../../validation/mention-list.js';
 import { protectedPreview } from '../notifications/notification-preview';
-import { messageReadership, blockedReaderKeys } from '../../socketio/editedAudience';
+import { messageReadership } from '../../socketio/editedAudience';
+import { namedReadersWithheld } from './namedReaderAdmission';
 import { pendingRequestUserIds } from './pendingMessageRequests';
 import { departedAccountUserIds } from './departedAccounts';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
@@ -461,14 +462,30 @@ async function notifyNewlyMentioned(
     // postérieur à tout plancher), donc la loi rend `{ kind: 'room' }` sans
     // restreindre : le chemin d'envoi ne paie qu'une requête qui ne rend rien.
     const readership = await messageReadership(prisma, message.conversationId, message.id, onError);
+    // #20897 — le LIEN D'ENTRÉE, composé au plancher par la loi des lecteurs
+    // NOMMÉS. Le plancher seul rend `{ kind: 'room' }` dès que personne n'est
+    // sous plancher — le cas NOMINAL — et ce verdict n'a jamais regardé le
+    // lien : un mentionné dont le lien est ÉCHU recevait donc la bannière, son
+    // e-mail et la ligne `Notification` que la NSE pré-enregistre, pendant que
+    // `GET …/messages` lui refuse ce même message par cette exacte loi.
+    //
+    // La lecture est CIBLÉE sur les nommés, et le nominal est gratuit : zéro
+    // requête de lien sans porteur de lien.
+    const withheld = await namedReadersWithheld({
+      prisma,
+      conversationId: message.conversationId,
+      userIds: newlyMentionedUserIds,
+      readership,
+      onError,
+    });
     // `'unknown'` ⇒ on ne sait NI qui est bloqué, NI qui est autorisé, et la
     // bannière est une sortie de CONTENU : elle se tait, comme `message:edited`
     // au même instant. Lire l'ensemble de clés au lieu du verdict rendait ici
     // un ensemble VIDE, donc poussait le texte à TOUS les nommés exactement
     // quand l'autre sortie se fermait — une ignorance collapsée en affirmation
     // (leçon `[]`-vs-`undefined`, cycle 116).
-    if (readership.kind === 'unknown') return;
-    const blocked = blockedReaderKeys(readership);
+    if (withheld.kind === 'unknown') return;
+    const blocked = withheld.keys;
 
     // #17074 — une DEMANDE de message en attente ne sonne PAS, et l'édition
     // était la porte par laquelle elle sonnait quand même. La garde est posée

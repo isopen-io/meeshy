@@ -8,6 +8,7 @@ import { FastifyInstance } from 'fastify';
 import { UnifiedAuthRequest } from '../middleware/auth.js';
 import { attachmentMediaSelect, attachmentProtectionSelect, MESSAGE_ATTACHMENT_ORDER } from '../services/attachments/attachmentIncludes';
 import { emitMentionCreated } from '../socketio/emitMentionCreated';
+import { namedReadersWithheld } from '../services/messaging/namedReaderAdmission';
 import { messageReadership } from '../socketio/editedAudience';
 import { reconcileEditedMentions } from '../services/messaging/messageMentions';
 import { mergeTrackingLinksIntoMetadata } from '../services/messaging/messageLinks';
@@ -366,9 +367,18 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // gestionnaire, si bien qu'elle avait son `message:edited` gardé et son
       // `mention:created` nu.
       emitMentionCreated({
-        readership: await messageReadership(prisma, message.conversationId, messageId, (err) =>
-          logger.error('Edit - edit readership unresolvable, mention withheld', err as Error),
-        ),
+        // #20897 — et le LIEN D'ENTRÉE, que le plancher ne regarde pas : sous
+        // `{ kind: 'room' }`, son verdict nominal, il n'écarte personne. Même
+        // composition que les trois autres transports d'édition.
+        withheld: await namedReadersWithheld({
+          prisma,
+          conversationId: message.conversationId,
+          userIds: editedMentions.newlyMentionedUserIds,
+          readership: await messageReadership(prisma, message.conversationId, messageId, (err) =>
+            logger.error('Edit - edit readership unresolvable, mention withheld', err as Error),
+          ),
+          onError: (err) => logger.error('Edit - mention link admission unresolvable, mention withheld', err as Error),
+        }),
         io: socketIOHandler?.getManager()?.getIO(),
         newlyMentionedUserIds: editedMentions.newlyMentionedUserIds,
         messageId,

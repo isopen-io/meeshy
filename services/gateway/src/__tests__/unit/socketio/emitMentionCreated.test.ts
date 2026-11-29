@@ -96,8 +96,8 @@ describe('emitMentionCreated', () => {
 });
 
 /**
- * Le PLANCHER D'HISTORIQUE sur cette charge, qui porte `content` — le texte
- * APRÈS édition.
+ * Le PLANCHER D'HISTORIQUE **et le LIEN D'ENTRÉE** sur cette charge, qui porte
+ * `content` — le texte APRÈS édition.
  *
  * Un audit adversarial a mesuré que la garde n'avait AUCUN témoin :
  * neutralisée, 2 400 témoins de `src/socketio` restaient verts, et aucun
@@ -108,10 +108,30 @@ describe('emitMentionCreated', () => {
  * `ReadonlySet` ne peut pas dire « je ne sais pas », donc l'aplatir rendait un
  * ensemble VIDE sur `'unknown'` et poussait le texte à TOUS les nommés
  * exactement quand `message:edited` se taisait — deux sorties de la même
- * résolution, arbitrées en sens opposés. Les trois témoins ci-dessous couvrent
- * les trois états du verdict.
+ * résolution, arbitrées en sens opposés.
+ *
+ * ─── Ce que #20897 a changé à ce bloc, et pourquoi ──────────────────────────
+ *
+ * Le verdict passé était `messageReadership` — le plancher SEUL. Le quatrième
+ * témoin de ce bloc portait « sur `room`, tout le monde est servi — le verdict
+ * nominal ne restreint rien », et c'était **exact de la loi du plancher** :
+ * elle rend `{ kind: 'room' }` dès que personne n'est sous plancher, le cas
+ * NOMINAL. Il GELAIT pourtant un défaut, parce que ce verdict n'avait jamais
+ * regardé le LIEN D'ENTRÉE — un mentionné dont le lien était ÉCHU y était donc
+ * « servi », et c'est ce que le témoin attestait.
+ *
+ * > **Un titre de témoin qui énumère ce qu'il GARDE est une affirmation comme
+ * > une autre, et celle-ci a tenu parce qu'elle décrivait fidèlement le
+ * > code** — la forme de #20906 (`withoutExpiredShareLinks`, « sans les liens
+ * > ÉCHUS »), rejouée un cran plus haut : non plus un NOM qui figeait une
+ * > étroitesse, mais un VERDICT.
+ *
+ * Le champ porte désormais `namedReadersWithheld`, qui compose les DEUX lois.
+ * Les témoins ci-dessous couvrent ses deux états, et le dernier remplace celui
+ * qui gelait le défaut : un verdict qui n'écarte personne ne restreint rien,
+ * ce qui est vrai — et le lecteur au lien mort n'y est plus.
  */
-describe('emitMentionCreated — le plancher d’historique', () => {
+describe('emitMentionCreated — le plancher d’historique ET le lien d’entrée', () => {
   it('n’émet RIEN vers un nommé que le plancher écarte', () => {
     const { io, emitsTo } = makeIO();
 
@@ -119,11 +139,30 @@ describe('emitMentionCreated — le plancher d’historique', () => {
       io,
       newlyMentionedUserIds: ['u-bob', 'u-carol'],
       ...CONTEXT,
-      readership: { kind: 'readers', rooms: ['user:u-carol'], excludedQueueKeys: new Set(['u-bob']) },
+      withheld: { kind: 'withheld', keys: new Set(['u-bob']) },
     });
 
     expect(emitsTo('user:u-bob')).toEqual([]);
     // Et l'autre nommé est servi : la garde retire un lecteur, pas le canal.
+    expect(emitsTo('user:u-carol')).toHaveLength(1);
+  });
+
+  /**
+   * #20897 — la seconde loi, par le canal qui la portait le moins : le lien.
+   * Sous le verdict du PLANCHER seul (`{ kind: 'room' }`), ce lecteur était
+   * servi, et c'est le défaut que ce lot ferme.
+   */
+  it('n’émet RIEN vers un nommé dont le LIEN d’entrée est écarté par la loi', () => {
+    const { io, emitsTo } = makeIO();
+
+    emitMentionCreated({
+      io,
+      newlyMentionedUserIds: ['u-lien-mort', 'u-carol'],
+      ...CONTEXT,
+      withheld: { kind: 'withheld', keys: new Set(['u-lien-mort']) },
+    });
+
+    expect(emitsTo('user:u-lien-mort')).toEqual([]);
     expect(emitsTo('user:u-carol')).toHaveLength(1);
   });
 
@@ -134,21 +173,21 @@ describe('emitMentionCreated — le plancher d’historique', () => {
       io,
       newlyMentionedUserIds: ['u-bob', 'u-carol'],
       ...CONTEXT,
-      readership: { kind: 'unknown' },
+      withheld: { kind: 'unknown' },
     });
 
     expect(emitsTo('user:u-bob')).toEqual([]);
     expect(emitsTo('user:u-carol')).toEqual([]);
   });
 
-  it('sur `room`, tout le monde est servi — le verdict nominal ne restreint rien', () => {
+  it('un verdict qui n’écarte PERSONNE ne restreint rien', () => {
     const { io, emitsTo } = makeIO();
 
     emitMentionCreated({
       io,
       newlyMentionedUserIds: ['u-bob', 'u-carol'],
       ...CONTEXT,
-      readership: { kind: 'room' },
+      withheld: { kind: 'withheld', keys: new Set() },
     });
 
     expect(emitsTo('user:u-bob')).toHaveLength(1);
@@ -157,7 +196,7 @@ describe('emitMentionCreated — le plancher d’historique', () => {
 
   /**
    * Un verdict ABSENT ne restreint rien : c'est le défaut d'un véritable chemin
-   * d'ENVOI. Ce témoin est ce qui rend le précédent vérifiable — sans lui,
+   * d'ENVOI. Ce témoin est ce qui rend les précédents vérifiables — sans lui,
    * « rien ne part » ne distingue pas « écarté » de « cette fonction n'émet
    * plus ».
    */

@@ -30,6 +30,7 @@ import { NOTIFICATION_FANOUT_CONCURRENCY } from '../notifications/notificationFa
 import { pendingRequestUserIds } from './pendingMessageRequests';
 import { departedAccountUserIds } from './departedAccounts';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { LINKED_READER_SELECT, withoutExpiredShareLinks } from '../attachments/fileReaderAdmission';
 
 
 export type { NotificationActorProfile };
@@ -447,7 +448,26 @@ export async function notifyMessageRecipients(params: {
           // > d'inventaire, et là le trou était VIVANT.
           where: { ...PARTICIPATION_VIVANTE, type: 'user' },
           // #18910 — l'état du compte suit la lecture : un compte supprimé reste membre après la purge.
-          select: { userId: true, messageRequestAt: true, user: { select: { isActive: true, deletedAt: true } } },
+          //
+          // #20897 (constat C6 de l'audit de #20906) — et `LINKED_READER_SELECT`,
+          // la projection que la porte du LIEN exige, exportée PAR elle. Cette
+          // lecture est l'AUDIENCE de la bannière et elle ne lisait AUCUN lien :
+          // l'éventail ne franchissait donc aucune des portes que #20906 et
+          // #20868 ont posées sur les autres canaux du même lecteur. Pour un
+          // membre entré par un lien ÉCHU : plus de socket, plus d'octets,
+          // aucune entrée de file… et le TEXTE du message sur son écran
+          // verrouillé, plus la ligne `Notification` que le SDK iOS décode.
+          //
+          // C'est une PROJECTION sur une lecture qui a déjà lieu, pas une
+          // requête : quatre colonnes d'un document déjà lu. Et la loi
+          // court-circuite à ZÉRO requête de lien quand aucun membre n'est
+          // entré par un lien, ce qui est le cas de presque toute conversation.
+          select: {
+            userId: true,
+            messageRequestAt: true,
+            user: { select: { isActive: true, deletedAt: true } },
+            ...LINKED_READER_SELECT,
+          },
         },
       },
     });
@@ -496,7 +516,19 @@ export async function notifyMessageRecipients(params: {
     const sender = await resolveNotificationSender({ prisma, senderParticipantId });
     if (!sender) return;
 
-    const memberIds = conversation.participants
+    // #20897 — l'admission par le LIEN, appliquée ICI parce que c'est le site
+    // UNIQUE dont les TROIS lots dépendent : `regular` ne lit que `memberIds`,
+    // le gate de la réponse exige `memberIds.includes(...)`, et le lot de
+    // MENTIONS reçoit `memberIds` en 3e argument de
+    // `createMentionNotificationsBatch`, dont le filtre interne est sa porte
+    // d'admission. Une garde posée sur l'un des trois se lirait comme posée sur
+    // le SUJET et ne le serait que sur son CHEMIN (cycle 127).
+    //
+    // `silenced` reste calculé sur la liste ENTIÈRE : c'est une liste de REFUS,
+    // donc la plus LARGE est la juste (§ « Une audience de diffusion lit la
+    // participation VIVANTE », table des trois questions).
+    const admittedParticipants = await withoutExpiredShareLinks(prisma, conversation.participants, new Date());
+    const memberIds = admittedParticipants
       .map(p => p.userId)
       .filter((id): id is string => id !== null && !silenced.has(id));
 

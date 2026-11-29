@@ -118,6 +118,7 @@ import {
   EMPTY_EDIT_REFUSAL_MESSAGE,
 } from '../../services/messaging/messageEditContent';
 import { emitMentionCreated } from '../emitMentionCreated';
+import { namedReadersWithheld } from '../../services/messaging/namedReaderAdmission';
 import { TrackingLinkService } from '../../services/TrackingLinkService';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import type { ZmqAgentClient } from '../../services/zmq-agent/ZmqAgentClient.js';
@@ -929,10 +930,21 @@ export class MessageHandler {
       // ROOMS.conversation(id), et `message:edited` ne fan que là. Parité avec
       // le chemin d'envoi (`broadcastNewMessage`), à ceci près qu'ici les
       // `User.id` sont déjà résolus — inutile de repasser par les usernames.
+      // #20897 — le LIEN D'ENTRÉE, en plus du plancher que `editReaders` porte :
+      // sous `{ kind: 'room' }` — le cas nominal — la loi du plancher n'écarte
+      // personne, et elle n'a jamais regardé le lien. Les deux se composent une
+      // fois, chez la loi, jamais à ce site d'appel.
+      const mentionTargets = await withoutPendingMessageRequests(this.prisma, message.conversationId, editedMentions.newlyMentionedUserIds);
       emitMentionCreated({
-        readership: editReaders,
+        withheld: await namedReadersWithheld({
+          prisma: this.prisma,
+          conversationId: message.conversationId,
+          userIds: mentionTargets,
+          readership: editReaders,
+          onError: (err) => handlerLogger.error('mention link admission unresolvable — mention withheld', { messageId: validated.messageId, error: err }),
+        }),
         io: this.io,
-        newlyMentionedUserIds: await withoutPendingMessageRequests(this.prisma, message.conversationId, editedMentions.newlyMentionedUserIds),
+        newlyMentionedUserIds: mentionTargets,
         messageId: message.id,
         conversationId: message.conversationId,
         editorUserId: userId,
