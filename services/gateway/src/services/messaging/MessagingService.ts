@@ -61,6 +61,7 @@ import { persistableEncryption } from './e2eeRelayPayload';
 import { sealMessageIfConversationObsoleted } from '../conversations/obsoleteMessageSeal';
 import { planSalonReturn } from '../conversations/communityMembershipSync';
 import { confirmSalonEntry } from '../conversations/salonEntryConfirmation';
+import { legacyMemberRole } from './legacyMemberRole';
 import { newMemberRefusal } from '../conversations/newMemberAdmission';
 import { isRetryableMessageWrite, MESSAGE_SEND_RETRY_AFTER_SECONDS } from './retryableWrite';
 
@@ -940,14 +941,6 @@ export class MessagingService {
       const memberDoc = members?.cursor?.firstBatch?.[0];
       if (!memberDoc) return null;
 
-      const roleMap: Record<string, string> = {
-        'CREATOR': 'admin',
-        'ADMIN': 'admin',
-        'MODERATOR': 'moderator',
-        'MEMBER': 'member',
-        'USER': 'member'
-      };
-
       const participant = await this.prisma.participant.create({
         data: {
           conversationId,
@@ -955,7 +948,7 @@ export class MessagingService {
           userId: user.id,
           displayName: user.displayName || `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.username,
           avatar: user.avatar,
-          role: roleMap[memberDoc.role] || 'member',
+          role: legacyMemberRole(memberDoc.role),
           language: recipientLanguage(user, 'fr'),
           // #6080 — le repli d'un droit ABSENT du document hérité est la table
           // du site unique, jamais `false`. Ces `permissions` alimentent
