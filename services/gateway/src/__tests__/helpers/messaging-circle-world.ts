@@ -18,6 +18,7 @@ const project = (row: Row, select: Record<string, unknown> | undefined): Row =>
 
 /** Un `orderBy` à UNE clé scalaire, comme Prisma le rend : sans lui, une lecture paginée par curseur sauterait des lignes. */
 const ordered = (rows: readonly Row[], orderBy: Record<string, 'asc' | 'desc'> | undefined): Row[] => {
+  if (Array.isArray(orderBy)) throw new Error('table() : un orderBy en tableau n\'est pas pris en charge par ce double');
   const [entry] = Object.entries(orderBy ?? {});
   if (!entry) return [...rows];
   const [key, direction] = entry;

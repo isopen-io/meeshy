@@ -100,3 +100,14 @@ describe('au-delà de la borne, un collègue est soldé', () => {
     expect(m.retraits).toContainEqual({ emitterId: COLLEGUE, readerId: PARTANT });
   });
 });
+
+describe('une lecture qui n\'avance pas s\'arrête', () => {
+  it('une base qui ignore le curseur et rend toujours la même page pleine ne fait pas boucler', async () => {
+    const page = remplissage(500).map((row) => ({ id: row.id }));
+    let lectures = 0;
+    const figee = { user: { findMany: async () => (lectures++, page) } } as unknown as PrismaClient;
+    const ids = await teamAccountIds(figee);
+    expect(lectures).toBe(2);
+    expect(ids).toHaveLength(500);
+  });
+});

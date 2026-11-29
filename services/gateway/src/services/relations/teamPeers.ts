@@ -72,9 +72,10 @@ export async function teamAccountIds(prisma: TeamPeersDb): Promise<readonly stri
     });
     const ids = [...gathered, ...rows.map((row) => row.id)];
     const last = rows.at(-1);
-    return rows.length < TEAM_ACCOUNTS_PAGE || last === undefined ? ids : from(last.id, ids);
+    const advances = last !== undefined && (after === null || last.id > after);
+    return rows.length < TEAM_ACCOUNTS_PAGE || !advances ? ids : from(last.id, ids);
   };
-  return from(null, []);
+  return [...new Set(await from(null, []))];
 }
 
 /**
