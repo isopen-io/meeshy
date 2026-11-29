@@ -20,32 +20,22 @@
  * l'invité).
  */
 import { participationEstVivante } from '../routes/conversations/utils/access-control';
-import { shareLinkHasExpired } from './shareLinkReadGate';
+import {
+  admissionRead,
+  shareLinkHasExpired,
+  shareLinkRevocationAfterAdmission,
+} from './shareLinkAdmission';
 
 export type GuestAccessEnd = 'link-expired' | 'revoked' | null;
 
 /**
- * #10492 (R4) — la marque d'une révocation différée est datée par l'instance
- * qui FERME le lien, `Participant.joinedAt` par celle qui ADMET l'invité
- * (`@default(now())` : l'horloge du moteur Prisma, donc de la passerelle,
- * jamais celle de la base — dater la seule marque par la base ne mettrait pas
- * les deux dates sur la même horloge). Deux passerelles dont les horloges
- * dérivent peuvent donc donner à un invité entré AVANT la fermeture une date
- * d'entrée postérieure à la marque.
- *
- * La marge tient pour « entré avant » tout invité daté jusqu'à dix secondes
- * après la marque : elle couvre une dérive de dix secondes entre instances.
- * Son prix est fail-closed : un invité entré dans les dix secondes qui suivent
- * la fermeture d'un lien ROUVERT aussitôt est retiré avec les autres, et
- * rentre par le lien. Un lien resté fermé ne dépend pas d'elle
- * (`linkIsActive`).
+ * La marge d'horloge et le seuil d'admission d'une révocation différée vivent
+ * désormais dans la LOI du lien (`shareLinkAdmission.ts`, #20896) : ce sont des
+ * propriétés de la révocation d'un LIEN, que ses deux lecteurs partagent.
+ * Ré-exportés ici, l'adresse que `closeShareLinkRevokingGuests` et le balayage
+ * horaire connaissent.
  */
-export const GUEST_ADMISSION_CLOCK_MARGIN_MS = 10_000;
-
-/** Le dernier instant d'entrée qu'une révocation en attente depuis `pendingAt` retire. */
-export function pendingRevocationAdmissionCutoff(pendingAt: Date): Date {
-  return new Date(new Date(pendingAt).getTime() + GUEST_ADMISSION_CLOCK_MARGIN_MS);
-}
+export { GUEST_ADMISSION_CLOCK_MARGIN_MS, pendingRevocationAdmissionCutoff } from './shareLinkAdmission';
 
 export type GuestAccessState = {
   /** L'échéance du lien de l'invité — `null` sans lien, sans échéance, ou lien introuvable. */
@@ -83,17 +73,21 @@ export type GuestAccessState = {
 export function guestAccessEnd(state: GuestAccessState): GuestAccessEnd {
   if (shareLinkHasExpired({ expiresAt: state.linkExpiresAt }, state.now)) return 'link-expired';
   if (!state.participation || !participationEstVivante(state.participation)) return 'revoked';
-  if (state.linkIsActive === false || state.linkMissing === true) return 'revoked';
-  if (admittedBeforePendingRevocation(state.participation.joinedAt, state.linkRevocationPendingAt)) return 'revoked';
-  return null;
-}
-
-/**
- * Une date d'entrée inconnue sous une marque posée vaut « entré avant », et
- * une date dans la marge d'horloge aussi : fail-closed.
- */
-function admittedBeforePendingRevocation(joinedAt: Date | null | undefined, pendingAt: Date | null | undefined): boolean {
-  if (!pendingAt) return false;
-  if (!joinedAt) return true;
-  return new Date(joinedAt).getTime() <= pendingRevocationAdmissionCutoff(pendingAt).getTime();
+  // Les trois morts d'APRÈS l'admission — fermeture, ligne disparue, révocation
+  // en attente — sont rendues par la loi partagée (#20896), qui les orthographie
+  // aussi pour les audiences de diffusion et la lecture des fichiers. L'ORDRE,
+  // lui, reste celui de ce module (#10457) : elles passent APRÈS la
+  // participation, et leurs trois causes se projettent sur un seul verdict —
+  // « accès retiré ».
+  const revocation = shareLinkRevocationAfterAdmission({
+    link: state.linkMissing === true
+      ? null
+      : { isActive: state.linkIsActive, guestRevocationPendingAt: state.linkRevocationPendingAt },
+    // L'état est DÉCLARÉ `read` : les quatre portes qui appellent cette loi
+    // lisent la LIGNE de participation, donc `joinedAt` y est toujours demandé.
+    // Une date absente est ici une ligne ABÎMÉE (`@default(now())`), et elle
+    // reste fail-closed — l'arbitrage de #10492, inchangé par #20896.
+    admittedAt: admissionRead(state.participation.joinedAt ?? null),
+  });
+  return revocation === null ? null : 'revoked';
 }
