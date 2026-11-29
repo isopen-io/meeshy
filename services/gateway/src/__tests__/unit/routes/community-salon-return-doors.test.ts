@@ -72,6 +72,8 @@ type Monde = {
   readonly retiresApresVerdict?: readonly string[];
   /** La relecture d'après écriture lève (#20890). */
   readonly relecturePanne?: boolean;
+  /** L'écriture de l'adhésion à la communauté lève après celle de la ligne `Participant` (#20900). */
+  readonly admissionPanne?: boolean;
   readonly createur?: string;
 };
 
@@ -105,7 +107,10 @@ function communauteDouble(monde: Monde) {
         const ligne = monde.lignes.find((l) => l.userId === args.where.userId && l.isActive);
         return ligne ? { id: `cm-${ligne.userId}` } : null;
       }),
-      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
+      updateMany: jest.fn<any>(async () => {
+        if (monde.admissionPanne) throw new Error('communityMember.updateMany indisponible');
+        return { count: 1 };
+      }),
       createMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
     user: {
@@ -428,6 +433,29 @@ describe('#20740 — débannir paie le budget des ajouts quand il fait rentrer d
       prisma, conversationIdentifier: CONV_ID, targetKey: CIBLE, currentUserId: ACTEUR, platformRole: 'USER', socketIO: null, communityBudget: echec.spend as never,
     })).rejects.toThrow('base indisponible');
     expect(echec.rendre).toHaveBeenCalledTimes(1);
+  });
+
+  it('#20900 — une adhésion qui lève après le débannissement rend le débit, et le geste se rend comme un refus de la communauté', async () => {
+    const b = budget(true);
+    const { verdict } = await debannir({ lignes: [membre(ACTEUR, 'moderator'), ancien(CIBLE)], communityBudget: b.spend, admissionPanne: true });
+    expect(verdict.genre).toBe('ok');
+    expect(b.rendre).toHaveBeenCalledTimes(1);
+  });
+
+  it('#20900 — la ligne rendue se referme à son état d’avant quand l’adhésion lève : ni retour annoncé, ni rejointe, mais le débannissement se diffuse', async () => {
+    const joinUserToConversationRoom = jest.fn<any>().mockResolvedValue(undefined);
+    const io = { to: jest.fn<any>(() => ({ emit: jest.fn<any>() })) };
+    const socketIO = { getManager: () => ({ getIO: () => io, joinUserToConversationRoom }) };
+    const { verdict, prisma } = await debannir({ lignes: [membre(ACTEUR, 'moderator'), ancien(CIBLE)], admissionPanne: true, socketIO });
+
+    expect(verdict.genre).toBe('ok');
+    expect(prisma.participant.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p-cible', isActive: true },
+      data: { isActive: false, leftAt: CIBLE_BANNIE.leftAt },
+    });
+    expect(announceConversationLanguageChange).not.toHaveBeenCalled();
+    expect(joinUserToConversationRoom).not.toHaveBeenCalled();
+    expect(mockEmitMemberCount).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ membershipRestored: false }) }));
   });
 
   it('une cible restée membre n’entre pas dans la communauté : le geste ne coûte rien', async () => {
