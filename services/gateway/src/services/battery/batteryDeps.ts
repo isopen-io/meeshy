@@ -128,16 +128,6 @@ export async function isTrackedBatteryDeviceConnected(
 }
 
 /**
- * Une paire retirée ne supprime que les notifications créées au plus tard à l'instant de son
- * jugement (#21003) : celle d'un pas suivant qui a rétabli l'accès reste.
- */
-const retractedPairQuery = (pair: BatteryPushPair) => ({
-  userId: { $oid: pair.readerId },
-  'actor.id': pair.emitterId,
-  ...(pair.judgedAt === undefined ? {} : { createdAt: { $lte: { $date: new Date(pair.judgedAt).toISOString() } } }),
-});
-
-/**
  * Les notifications de batterie d'un émetteur chez un lecteur qui ne le voit plus : retirées
  * (un retrait de consentement, un blocage, une baisse ou un départ ne laissent aucune trace de
  * niveau). Elles expirent de toute façon en 24 h.
@@ -147,7 +137,7 @@ export async function retractBatteryNotifications(prisma: Pick<PrismaClient, '$r
   await prisma.$runCommandRaw({
     delete: 'Notification',
     deletes: [{
-      q: { type: BATTERY_NOTIFICATION_TYPE, $or: pairs.map(retractedPairQuery) },
+      q: { type: BATTERY_NOTIFICATION_TYPE, $or: pairs.map((pair) => ({ userId: { $oid: pair.readerId }, 'actor.id': pair.emitterId })) },
       limit: 0,
     }],
   });
@@ -258,8 +248,8 @@ export async function refreshBatteryAfter(
 }
 
 /**
- * Le partage de position qui accorde ou retire sa batterie (#19204) rejoue, pour chacun des
- * lecteurs touchés, la batterie de la paire — ensemble (#21003, {@link refreshBatteryReaders}).
+ * Le partage de position qui accorde ou retire sa batterie (#19204) rejoue, pour les lecteurs
+ * touchés, la batterie de la paire — en une prise du verrou de l'émetteur (#21003, {@link refreshBatteryReaders}).
  */
 export async function refreshBatteryForReaders(params: RefreshParams, emitterId: string, readerIds: readonly string[]): Promise<void> {
   await refreshBatteryReaders(batteryRelayDepsOf(params), { emitterId, readerIds, report: params.report });

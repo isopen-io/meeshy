@@ -363,7 +363,7 @@ describe('une perte d\'accès hors des routes de lien', () => {
     await m.releve(27);
 
     expect(m.vers(SANG).map((e) => e.event)).toEqual([SERVER_EVENTS.BATTERY_CHANGED, SERVER_EVENTS.BATTERY_CLEARED]);
-    expect(m.retraits).toContainEqual(expect.objectContaining({ emitterId: EMETTEUR, readerId: SANG }));
+    expect(m.retraits).toContainEqual({ emitterId: EMETTEUR, readerId: SANG });
   });
 
   it('un rôle d\'équipe retiré : l\'ex-collègue reçoit son effacement tout de suite, dans les deux sens', async () => {
@@ -397,7 +397,7 @@ describe('une perte d\'accès hors des routes de lien', () => {
     await revokeTeamSharesOf(m.deps.prisma as never, { userId: ANALYSTE, now: new Date(T0), battery: m.deps });
 
     expect(m.vers(ANALYSTE).map((e) => [e.event, e.data.userId])).toEqual([[SERVER_EVENTS.BATTERY_CLEARED, ADMIN]]);
-    expect(m.retraits).toContainEqual(expect.objectContaining({ emitterId: ADMIN, readerId: ANALYSTE }));
+    expect(m.retraits).toContainEqual({ emitterId: ADMIN, readerId: ANALYSTE });
   });
 
   it('un lien retiré par une route efface et retire les notifications, épisode en cours ou non', async () => {
@@ -405,7 +405,7 @@ describe('une perte d\'accès hors des routes de lien', () => {
     const avant = await captureBatteryAccess(m.deps, { userA: EMETTEUR, userB: SANG });
     m.settings.rows.push({ ownerId: EMETTEUR, otherId: SANG, batteryShared: false });
     await refreshBatteryBetween(m.deps, { userA: EMETTEUR, userB: SANG, before: avant });
-    expect(m.retraits).toContainEqual(expect.objectContaining({ emitterId: EMETTEUR, readerId: SANG }));
+    expect(m.retraits).toContainEqual({ emitterId: EMETTEUR, readerId: SANG });
   });
 });
 

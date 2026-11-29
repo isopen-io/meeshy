@@ -76,14 +76,4 @@ describe('le retrait des notifications de batterie', () => {
       deletes: [{ q: { type: 'device_battery', $or: [{ userId: { $oid: AUTRE }, 'actor.id': MOI }] }, limit: 0 }],
     }]);
   });
-
-  it('une paire jugée ne supprime que ce qui précède son jugement (#21003)', async () => {
-    const commands: unknown[] = [];
-    const judgedAt = Date.parse('2026-11-29T21:00:00.000Z');
-    await retractBatteryNotifications({ $runCommandRaw: async (command: unknown) => { commands.push(command); return {}; } } as never, [{ emitterId: MOI, readerId: AUTRE, judgedAt }]);
-    expect(commands).toEqual([{
-      delete: 'Notification',
-      deletes: [{ q: { type: 'device_battery', $or: [{ userId: { $oid: AUTRE }, 'actor.id': MOI, createdAt: { $lte: { $date: '2026-11-29T21:00:00.000Z' } } }] }, limit: 0 }],
-    }]);
-  });
 });
