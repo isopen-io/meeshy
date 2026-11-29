@@ -134,6 +134,8 @@ import {
   isConversationClosed,
   type ConversationTerminalStateRow,
 } from '../messaging/conversationWriteAdmission';
+import { linkGrantsHistory } from '../historyFloor';
+import { guestShareLinkId } from '../shareLinkReadGate';
 
 /** L'état de la paire `(conversationId, userId)`, et ce que l'appelant doit en faire. */
 export type ConversationEntryOutcome =
@@ -172,10 +174,153 @@ export interface ConversationEntryDecision {
   readonly departure?: ConversationEntryDeparture;
 }
 
+/**
+ * #20951 — l'INSTANTANÉ de la ligne à réintégrer : chaque colonne qu'une porte
+ * réécrit en la rallumant. `REJOIN_PARTICIPANT_STATE` efface la borne
+ * d'historique et la demande ; les champs d'arrivée de chaque porte
+ * remplacent le rang, les droits (dont `canViewHistory` du lien), le lien
+ * lui-même, le nom et la langue. Rendre seulement `leftAt` et `deletedForMe`
+ * sur un démenti laissait le reste tel que la porte démentie l'avait écrit :
+ * un admin restauré plus tard depuis la corbeille revenait `member`, sans sa
+ * borne d'historique, et rattaché à un lien dont la place lui avait été rendue.
+ *
+ * Les colonnes REQUISES (`type`, `displayName`, `role`, `language`,
+ * `permissions`) ne sont rendues que lues : une ligne héritée qui ne les porte
+ * pas n'y reçoit jamais `null`.
+ */
+export const REJOIN_DEPARTURE_COLUMNS = {
+  leftAt: true,
+  deletedForMe: true,
+  historyVisibleFrom: true,
+  messageRequestAt: true,
+  messageRequestRisk: true,
+  messageRequestFromId: true,
+  shareLinkId: true,
+  avatar: true,
+  type: true,
+  displayName: true,
+  role: true,
+  language: true,
+  permissions: true,
+} as const;
+
+export type DepartedPermissions = {
+  readonly canSendMessages?: boolean;
+  readonly canSendFiles?: boolean;
+  readonly canSendImages?: boolean;
+  readonly canSendVideos?: boolean;
+  readonly canSendAudios?: boolean;
+  readonly canSendLocations?: boolean;
+  readonly canSendLinks?: boolean;
+  readonly canViewHistory?: boolean;
+};
+
 export type ConversationEntryDeparture = {
   readonly leftAt: Date | null;
   readonly deletedForMe: Date | null;
+  readonly historyVisibleFrom: Date | null;
+  readonly messageRequestAt: Date | null;
+  readonly messageRequestRisk: number | null;
+  readonly messageRequestFromId: string | null;
+  readonly shareLinkId: string | null;
+  readonly avatar: string | null;
+  readonly type?: string;
+  readonly displayName?: string;
+  readonly role?: string;
+  readonly language?: string;
+  readonly permissions?: DepartedPermissions;
 };
+
+type DepartedRow = {
+  leftAt?: Date | null;
+  deletedForMe?: Date | null;
+  historyVisibleFrom?: Date | null;
+  messageRequestAt?: Date | null;
+  messageRequestRisk?: number | null;
+  messageRequestFromId?: string | null;
+  shareLinkId?: string | null;
+  avatar?: string | null;
+  type?: string | null;
+  displayName?: string | null;
+  role?: string | null;
+  language?: string | null;
+  permissions?: Readonly<Record<string, boolean | null | undefined>> | null;
+  anonymousSession?: { shareLinkId?: string | null } | null;
+};
+
+const PERMISSION_NAMES = [
+  'canSendMessages', 'canSendFiles', 'canSendImages', 'canSendVideos',
+  'canSendAudios', 'canSendLocations', 'canSendLinks', 'canViewHistory',
+] as const;
+
+/**
+ * Les droits d'avant, les huit, champ par champ. `canViewHistory` ABSENT d'une ligne
+ * antérieure à ce champ voulait dire « le lien décide » (`historyFloorFor`) ;
+ * une écriture ne sait pas rendre l'absence (le composite reprend son
+ * `@default(true)`), donc elle FIGE ce que la lecture aurait conclu : ce que le
+ * lien accorde (`linkGrants`, lu par `departedLinkGrant`). Sans lien, rien ne
+ * bornait (`true`) ; par un lien introuvable, il borne (`false`) — une porte de
+ * confidentialité échoue en montrant moins (#20993, qui remplace le « fermé »
+ * systématique de #20951).
+ */
+function departedPermissions(row: DepartedRow, linkGrants: boolean): DepartedPermissions | undefined {
+  const stored = row.permissions;
+  if (!stored) return undefined;
+  return Object.fromEntries(PERMISSION_NAMES.map((name) => [name, departedRight(stored[name], name, linkGrants)]));
+}
+
+/**
+ * Un droit d'émission ABSENT se lit `false` partout (`=== true`) : il est
+ * rendu `false` EXPLICITE, sans quoi l'écriture du composite poserait le
+ * `@default` du schéma (`canSendMessages`, `canSendImages` à `true`).
+ */
+function departedRight(value: boolean | null | undefined, name: typeof PERMISSION_NAMES[number], linkGrants: boolean): boolean {
+  if (typeof value === 'boolean') return value;
+  return name === 'canViewHistory' ? linkGrants : false;
+}
+
+/**
+ * #20993 — ce que le lien d'ARRIVÉE de la ligne accorde de l'historique, lu
+ * seulement quand l'instantané en dépend (droit `canViewHistory` absent). Le
+ * lien se désigne par `guestShareLinkId()` — la colonne, puis la copie
+ * embarquée d'une ligne migrée —, jamais par la colonne seule (cf.
+ * `historyFloor.ts`). Un lecteur sans accès aux liens rend « introuvable », donc
+ * fermé. Une lecture qui lève remonte, comme celle des lignes.
+ */
+/** `AnonymousSession.shareLinkId` n'est pas typé ObjectId : une valeur malformée se lit introuvable, jamais en 500. */
+const OBJECT_ID = /^[0-9a-f]{24}$/i;
+
+async function departedLinkGrant(prisma: ConversationEntryReader, row: DepartedRow): Promise<boolean> {
+  const linkId = guestShareLinkId(row);
+  if (!linkId) return true;
+  if (!row.permissions || typeof row.permissions.canViewHistory === 'boolean') return false;
+  const link = prisma.conversationShareLink && OBJECT_ID.test(linkId)
+    ? await prisma.conversationShareLink.findUnique({ where: { id: linkId }, select: { allowViewHistory: true } })
+    : null;
+  return linkGrantsHistory(linkId, link);
+}
+
+const definedText = <K extends 'type' | 'displayName' | 'role' | 'language'>(row: DepartedRow, key: K) =>
+  (typeof row[key] === 'string' ? { [key]: row[key] } : {}) as { readonly [P in K]?: string };
+
+function departureOf(row: DepartedRow, linkGrants: boolean): ConversationEntryDeparture {
+  const permissions = departedPermissions(row, linkGrants);
+  return {
+    leftAt: row.leftAt ?? null,
+    deletedForMe: row.deletedForMe ?? null,
+    historyVisibleFrom: row.historyVisibleFrom ?? null,
+    messageRequestAt: row.messageRequestAt ?? null,
+    messageRequestRisk: row.messageRequestRisk ?? null,
+    messageRequestFromId: row.messageRequestFromId ?? null,
+    shareLinkId: row.shareLinkId ?? null,
+    avatar: row.avatar ?? null,
+    ...definedText(row, 'type'),
+    ...definedText(row, 'displayName'),
+    ...definedText(row, 'role'),
+    ...definedText(row, 'language'),
+    ...(permissions ? { permissions } : {}),
+  };
+}
 
 /**
  * La seule lecture que la décision demande, en structural : le double de test
@@ -185,17 +330,23 @@ export interface ConversationEntryReader {
   participant: {
     findMany(args: {
       where: { conversationId: string; userId: string };
-      select: { id: true; isActive: true; bannedAt: true; joinedAt: true; leftAt: true; deletedForMe: true };
+      select: { id: true; isActive: true; bannedAt: true; joinedAt: true; anonymousSession: { select: { shareLinkId: true } } } & typeof REJOIN_DEPARTURE_COLUMNS;
     }): Promise<
-      Array<{
+      Array<DepartedRow & {
         id: string;
         isActive?: boolean | null;
         bannedAt?: Date | null;
         joinedAt?: Date | null;
-        leftAt?: Date | null;
-        deletedForMe?: Date | null;
       }>
     >;
+  };
+  /**
+   * #20993 — le lien d'arrivée d'une ligne héritée, quand son instantané en
+   * dépend. Facultatif pour que les doubles qui ne réintègrent personne restent
+   * triviaux ; absent, le lien se lit introuvable (fermé).
+   */
+  conversationShareLink?: {
+    findUnique(args: { where: { id: string }; select: { allowViewHistory: true } }): Promise<{ allowViewHistory: boolean } | null>;
   };
 }
 
@@ -248,7 +399,7 @@ export async function resolveConversationEntry(
 
   const rows = await prisma.participant.findMany({
     where: { conversationId, userId },
-    select: { id: true, isActive: true, bannedAt: true, joinedAt: true, leftAt: true, deletedForMe: true },
+    select: { id: true, isActive: true, bannedAt: true, joinedAt: true, ...REJOIN_DEPARTURE_COLUMNS, anonymousSession: { select: { shareLinkId: true } } },
   });
 
   if (rows.length === 0) return { outcome: 'create' };
@@ -263,7 +414,7 @@ export async function resolveConversationEntry(
   return {
     outcome: 'rejoin',
     participantId: rejoined.id,
-    departure: { leftAt: rejoined.leftAt ?? null, deletedForMe: rejoined.deletedForMe ?? null },
+    departure: departureOf(rejoined, await departedLinkGrant(prisma, rejoined)),
   };
 }
 
@@ -349,3 +500,12 @@ export const REJOIN_PARTICIPANT_STATE = {
   messageRequestRisk: null,
   messageRequestFromId: null,
 } as const;
+
+/**
+ * #20993 — ce qu'une réintégration par un AJOUT ou une INVITATION écrit en plus :
+ * elle n'est pas une arrivée par lien. Sans cela la ligne gardait le lien d'un
+ * passage précédent — `shareLinkArrivals.ts` la comptait encore parmi les
+ * arrivées de ce lien, et le lien continuait de décider de son historique. La
+ * porte du lien pose le sien et ne s'en sert pas.
+ */
+export const REJOIN_WITHOUT_LINK = { shareLinkId: null } as const;

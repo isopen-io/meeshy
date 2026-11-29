@@ -164,10 +164,37 @@ export async function batteryCandidatesOf(prisma: BatteryDb, subjectId: string):
  * se lisent en ENTIER, jamais par une fenêtre (#20866 pour l'équipe, #20923 pour les liens) : un émetteur
  * non énuméré garderait le compte parti dans son registre « servie à ».
  */
-export async function formerEmittersOf(prisma: BatteryDb, readerId: string): Promise<readonly string[]> {
+export async function formerEmittersOf(prisma: FormerEmittersDb, readerId: string): Promise<readonly string[]> {
   const [linked, team] = await Promise.all([liensStockesAuMoins(prisma, readerId, 'CLOSE'), teamAccountIds(prisma)]);
   return [...new Set([...linked, ...team])].filter((id) => id !== readerId);
 }
+
+/** Ce que {@link formerEmittersOf} lit : les liens et l'équipe. */
+export type FormerEmittersDb = Parameters<typeof liensStockesAuMoins>[0] & Parameters<typeof teamAccountIds>[0];
+
+/** La lecture de {@link formerEmittersOf} qu'une sortie de compte remet à ses cinq relais. */
+export type FormerEmitters = () => Promise<readonly string[]>;
+
+/**
+ * {@link formerEmittersOf} lue UNE fois pour toute une sortie (#20973) : les cinq relais la partagent au lieu de
+ * relire chacun les liens paginés et l'équipe. Une lecture qui ÉCHOUE n'est pas gardée : le relais suivant relit.
+ */
+export function sharedFormerEmitters(prisma: FormerEmittersDb, readerId: string): FormerEmitters {
+  let pending: Promise<readonly string[]> | null = null;
+  return () => {
+    if (pending) return pending;
+    const reading = formerEmittersOf(prisma, readerId);
+    pending = reading;
+    reading.catch(() => {
+      if (pending === reading) pending = null;
+    });
+    return reading;
+  };
+}
+
+/** Le relais lit ses émetteurs dans la lecture partagée qu'on lui remet, sinon il les lit lui-même. */
+export const formerEmittersFor = (prisma: FormerEmittersDb, readerId: string, shared: FormerEmitters | undefined): Promise<readonly string[]> =>
+  shared ? shared() : formerEmittersOf(prisma, readerId);
 
 /**
  * Le volet lecteur d'une réconciliation, un émetteur après l'autre : un émetteur dont le verrou reste
