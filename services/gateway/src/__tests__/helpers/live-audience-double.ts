@@ -26,13 +26,45 @@ const MODELLED_ARGS = new Set(['where', 'select', 'take']);
 
 export type ParticipantFindManyArgs = {
   readonly where?: MongoDocument;
-  readonly select?: Record<string, boolean>;
+  readonly select?: Record<string, unknown>;
   readonly take?: number;
 };
 
 export type LiveParticipantTableHooks = {
   /** Appelé AVANT la lecture. Un témoin y fait LEVER la requête. */
   readonly onRead?: (read: number) => void;
+  /**
+   * **APPLIQUER le `select` de la production à ce que le double rend** — audit
+   * adversarial de #20906.
+   *
+   * Par défaut, ce double est AVEUGLE au `select` : il rend la ligne entière
+   * quoi que la production ait projeté. **Un tel double ne peut, PAR
+   * CONSTRUCTION, pas voir une projection manquante** — et c'est ce qui a laissé
+   * trois sites lire un lien de partage par un repli (`anonymousSession`) que
+   * leur `select` ne demandait pas, pendant que leurs témoins restaient verts et
+   * que `tsc` restait muet.
+   *
+   * Le mode n'est pas encore le DÉFAUT, et ce n'est pas un choix de confort :
+   * basculer les dix suites qui montent ce double dans un lot de correction
+   * mélangerait deux mesures. Le défaut se renverse dans son lot, avec le compte
+   * de ce qui tombe — #20917.
+   */
+  readonly projectRows?: boolean;
+};
+
+/** Ne garde de la ligne que ce que `select` demande, relations imbriquées comprises. */
+const project = (row: MongoDocument, select: Record<string, unknown> | undefined): MongoDocument => {
+  if (!select) return row;
+  const kept: Record<string, unknown> = {};
+  for (const [key, want] of Object.entries(select)) {
+    if (!(key in row) || want === false || want === undefined) continue;
+    const value = (row as Record<string, unknown>)[key];
+    const nested = typeof want === 'object' && want !== null ? (want as { select?: Record<string, unknown> }).select : undefined;
+    kept[key] = nested && value !== null && typeof value === 'object'
+      ? project(value as MongoDocument, nested)
+      : value;
+  }
+  return kept as MongoDocument;
 };
 
 export type LiveParticipantTable = {
@@ -62,7 +94,8 @@ export function liveParticipantTable(
     last = args;
     hooks?.onRead?.(reads);
 
-    return rows.filter((row) => matchesMongoWhere(row, args.where ?? {})).slice(0, args.take);
+    const matched = rows.filter((row) => matchesMongoWhere(row, args.where ?? {})).slice(0, args.take);
+    return hooks?.projectRows ? matched.map((row) => project(row, args.select)) : matched;
   };
 
   return { findMany, reads: () => reads, lastArgs: () => last };
