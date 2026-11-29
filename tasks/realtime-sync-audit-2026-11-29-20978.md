@@ -232,3 +232,22 @@ AFFICHE ce qu'il élit ? » — portée du CONTENU au VOLUME, et **#21007** la p
 Le plafond de C1 borne le pire cas à 200, et `message:pending-delivered` fait de
 toute façon refetcher le client : les accusés par message sont un confort sur ce
 chemin, pas le mécanisme de convergence.
+
+### Preuve sur l'arbre FUSIONNÉ (directive 2026-11-15, #18654)
+
+`dev` `0a3ec4ea3` fusionnée dans la branche, ses corrections gardées. Un seul
+conflit, sur `tasks/lessons.md` : les deux côtés avaient ajouté une entrée en
+queue de carte — **les deux sont conservées, celle de `dev` d'abord.**
+
+| gate rejoué sur l'arbre fusionné | verdict |
+|---|---|
+| `npx tsc -p tsconfig.json --noEmit` (sans pipe) | **0 erreur** |
+| `src/socketio` + `routes/conversations/__tests__` + `src/__tests__` + `services/messaging` | **2 632 / 2 633 suites, 40 220 / 40 223 témoins** |
+| les deux cliquets de taille, le cliquet de format des journaux | **verts** |
+
+L'unique suite rouge est `UploadProcessor.heif-conversion.test.ts` — la famille
+documentée des binaires absents du conteneur (`heif-convert`, `avifenc`,
+`jpegtran`), que la CI installe et que sa voie de parité a passée. Les deux
+autres rouges du premier passage ont disparu : le format des journaux était
+**mon** défaut (corrigé), et le cliquet `tsc-never-loaded-tests` avait été
+affamé en mémoire par le run parallèle — il est vert ici.
