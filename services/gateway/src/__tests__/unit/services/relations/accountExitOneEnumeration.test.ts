@@ -121,38 +121,6 @@ describe('une sortie de compte énumère ses émetteurs UNE fois pour les cinq r
   });
 });
 
-describe('une sortie qui a soldé ses cinq réconciliations ne les fait pas rejouer (#21019)', () => {
-  it('la fin rend `true`, et l\'extinction des partages d\'équipe qui la suit ne relit aucune page des liens', async () => {
-    const m = monde(1_200);
-    const deps = accountExitDepsAround(m.battery, { battery: m.battery });
-    const finir = await prepareAccountExit(deps, PARTANT);
-    m.partir();
-    const emetteurs = sharedFormerEmitters(m.prisma, PARTANT);
-
-    const solde = await finir({ forget: false, formerEmitters: emetteurs });
-    m.enumerations.length = 0;
-    await revokeTeamSharesOf(m.prisma as never, { userId: PARTANT, now: new Date(T0), ...deps, reconciledByExit: solde });
-
-    expect(solde).toBe(true);
-    expect(m.enumerations).toHaveLength(0);
-  });
-
-  it('une réconciliation qui échoue rend `false` : l\'extinction les rejoue', async () => {
-    const m = monde(3);
-    const deps = accountExitDepsAround(m.battery, { battery: m.battery });
-    const enPanne = { ...deps, fall: { ...deps.fall, prisma: { ...m.prisma, userRelation: { findMany: async () => Promise.reject(new Error('mongo')) } } } } as typeof deps;
-    const finir = await prepareAccountExit(enPanne, PARTANT);
-    m.partir();
-
-    const solde = await finir({ forget: false });
-    m.enumerations.length = 0;
-    await revokeTeamSharesOf(m.prisma as never, { userId: PARTANT, now: new Date(T0), ...deps, reconciledByExit: solde });
-
-    expect(solde).toBe(false);
-    expect(m.enumerations.length).toBeGreaterThan(0);
-  });
-});
-
 describe('le volet lecteur de la batterie ne verrouille que les émetteurs qui servaient le compte parti', () => {
   it('à 1 200 liens, un seul émetteur sert : un seul verrou d\'émetteur est pris, et lui seul efface', async () => {
     const m = monde(1_200);

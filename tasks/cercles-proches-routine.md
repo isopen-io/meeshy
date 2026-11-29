@@ -2675,3 +2675,24 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   2 077 ms et 4 269 ms) ; batterie, relations, partages de position, joignabilité, inactivité, routes : 1 070
   suites, 15 763/15 763 ; `tsc` passerelle 0.
 - Prochain lot : #21019.
+
+## 2026-11-29 — réveil de 23 h 13 UTC : le rattrapage de la batterie relit la loi sous son verrou (#21019)
+
+- Reprise : #21052 (#21003) fusionnée (10346697a) ; aucune PR de la routine ouverte ; aucune branche vivante sur
+  `services/gateway/src/services/battery/`.
+- Lot : #21019, passerelle. `keepServedUnderWatch` lit la loi SOUS le verrou de l'émetteur : une sortie de compte
+  écrite entre une lecture faite avant lui et sa prise, puis réconciliée, ne voit plus le compte parti remis au
+  registre. Même précédent que `advanceLocked`, qui lit déjà la loi sous le verrou ; le TTL de 10 s n'est pas plus
+  serré que sur ce chemin.
+- Point 3 de #21019 (double passe des cinq réconciliations sur une désactivation) : implémenté puis RETIRÉ sur l'audit.
+  La seconde passe de `revokeTeamSharesOf` est un filet porteur : une réconciliation qui se replie sous un verrou
+  d'émetteur resté pris se résout sans lever, et une reprise d'injoignabilité qui lit l'audience avant son verrou
+  peut ranger le compte parti juste après la sortie. Arbitrage écrit dans `teamShareGrant.ts` et dans #21019.
+- Gates : `batteryCatchUpBounded.test.ts` 10/10 (le témoin d'entrelacement tombe sur le code d'avant : le registre
+  garde le Proche parti) ; batterie, relations, admin, quatre relais, écoute, Bring : 180 suites, 3 029/3 029 ;
+  `tsc` passerelle 0.
+- Audit adversarial : non bloquant sur le point 1 ; deux constats moyens sur le point 3, d'où son retrait. Suivi
+  ouvert : #21064 (migrations et `explain` sur le staging, verrou de batterie illisible qui vaut « libre »,
+  `refreshPhoneReachabilityAudience` qui lit l'audience avant son verrou).
+- Prochain lot : #21064 (le volet code : reprise d'injoignabilité sous verrou, `get` de verrou fail-closed), puis
+  reprise du jalon 2.

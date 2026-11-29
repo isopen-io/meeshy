@@ -164,7 +164,7 @@ describe('un compte qui devient inutilisable efface son écoute et sa batterie c
 
     const finir = await prepareAccountExit(enPanne, PARTANT);
     m.partir();
-    await expect(finir({ forget: true })).resolves.toBe(true);
+    await expect(finir({ forget: true })).resolves.toBeUndefined();
 
     expect(await readNowPlaying(m.nowPlaying.cache, PARTANT, T0)).toBeNull();
     expect(m.rapports.length).toBeGreaterThan(0);

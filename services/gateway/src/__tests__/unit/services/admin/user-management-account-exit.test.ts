@@ -78,22 +78,5 @@ describe('UserManagementService — l\'écoute et la batterie s\'effacent avec l
     expect(typeof recues[0]).toBe('function');
     expect(recues[1]).toBe(recues[0]);
   });
-
-  it.each([
-    ['soldée', true, true],
-    ['ratée', false, false],
-    ['sans verdict (double ancien)', undefined, false],
-  ] as const)('une sortie %s : l\'extinction des partages d\'équipe le sait (#21019)', async (_name, issue, attendu) => {
-    const recues: unknown[] = [];
-    const prepareAccountExit = async () => async () => issue;
-    const revokeTeamShares = async (_userId: string, options?: { readonly reconciledByExit?: boolean }) => {
-      recues.push(options?.reconciledByExit);
-    };
-    const svc = new UserManagementService(makePrisma({ update: jest.fn(async () => makeUser({})) }), { prepareAccountExit, revokeTeamShares } as never);
-
-    await svc.updateStatus('user-id', { isActive: false });
-    await svc.deleteUser('user-id', 'admin-id');
-
-    expect(recues).toEqual([attendu, attendu]);
-  });
 });
+
