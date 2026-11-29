@@ -67,6 +67,7 @@ class CallCaptureRecordingChronoTest {
         rule.onNodeWithText("0:05").assertExists()
 
         source = { 70_000L }
+        rule.waitForIdle()
         rule.mainClock.advanceTimeBy(1_100)
 
         rule.onNodeWithText("1:10").assertExists()
