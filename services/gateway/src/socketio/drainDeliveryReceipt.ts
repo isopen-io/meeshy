@@ -71,17 +71,25 @@ export type DrainDeliveryReceiptDeps = Omit<ReadStatusBroadcastDeps, 'readStatus
  * tout.
  *
  * **Le compte des émetteurs, mesuré plutôt qu'affirmé** — l'audit adversarial du
- * lot a réfuté le « cinquième » de ma première rédaction. L'unité a TROIS sites
- * d'appel après ce lot (ce module, `services/messaging/senderBacklogRead.ts`,
- * `routes/conversations/receipts.ts`) et **deux** émetteurs de
- * `read-status:updated` restent dehors : `autoDeliverToOnlineRecipients`
- * (`socketio/handlers/MessageHandler.ts`, qui compose sa charge et sa préférence
- * à la main) et `socketio/handlers/ConversationHandler.ts`. Le premier n'a PAS
- * le défaut de ce lot — son agrégat EST le message qui vient d'arriver, donc il
- * décrit exactement ce qu'il a figé — mais c'est la réponse à la question que ce
- * lot pose lui-même (« lesquels de mes appelants sont sur le repli ? »), et la
- * donner à moitié serait refaire l'erreur qu'il documente. Leur convergence est
- * à instruire (#21006), pas à supposer.
+ * lot a réfuté le « cinquième » de ma première rédaction. Le compte n'est pas
+ * écrit ici : il est tenu par un témoin
+ * (`__tests__/read-status-emitter-convergence.test.ts`), parce qu'un compte
+ * recopié dans un doc-comment dérive au premier émetteur ajouté — ce qui est
+ * arrivé à CE paragraphe en moins d'un jour.
+ *
+ * **Et l'exonération qu'il portait était fausse** (#21006). Il affirmait
+ * d'`autoDeliverToOnlineRecipients` que « son agrégat EST le message qui vient
+ * d'arriver, donc il décrit exactement ce qu'il a figé ». Mesuré : son repli
+ * agrégé (`getLatestMessageSummary`) ne reçoit PAS l'id du message livré, il lit
+ * le DERNIER message non supprimé du fil — deux messages dans la même fenêtre,
+ * et l'accusé du premier nommait le second. Le site CONSOMME l'unité depuis
+ * #21006, en lui déclarant le message livré.
+ *
+ * > **Une exonération est une affirmation, et c'est celle que personne ne
+ * > revérifie** — elle dispense justement de regarder. Celle-ci était
+ * > vraisemblable, vraie du cas nominal (un seul message en vol), et fausse dès
+ * > qu'il y en avait deux. La vérification tenait en une ouverture : le
+ * > producteur du résumé ne reçoit pas l'id du message.
  *
  * > **Un repli LEGACY nommé dans un doc-comment ne dit pas QUI est encore
  * > dessus.** La question à poser à tout champ facultatif qui dégrade est :
