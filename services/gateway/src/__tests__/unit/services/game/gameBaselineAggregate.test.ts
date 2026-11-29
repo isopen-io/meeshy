@@ -27,6 +27,7 @@ describe('summarizeRollingRetention', () => {
 
   it('compte revenu au jour N un compte encore actif N jours pleins après son inscription', () => {
     const [cohort] = summarizeRollingRetention({
+      minCellAccounts: 1,
       rows: [account('2026-09-01T10:00:00Z', 0), account('2026-09-01T10:00:00Z', 1), account('2026-09-02T10:00:00Z', 8), account('2026-09-03T10:00:00Z', 40)],
       now,
     });
@@ -47,6 +48,7 @@ describe('summarizeRollingRetention', () => {
 
   it("n'observe pas un horizon que le compte n'a pas encore pu atteindre", () => {
     const [cohort] = summarizeRollingRetention({
+      minCellAccounts: 1,
       rows: [account('2026-11-09T00:30:00Z', 1), account('2026-11-10T06:00:00Z', 0)],
       now,
     });
@@ -58,6 +60,7 @@ describe('summarizeRollingRetention', () => {
 
   it('range les cohortes de la plus récente à la plus ancienne', () => {
     const cohorts = summarizeRollingRetention({
+      minCellAccounts: 1,
       rows: [account('2026-10-06T10:00:00Z', 2), account('2026-10-20T10:00:00Z', 2), account('2026-10-13T10:00:00Z', 2)],
       now,
     });
@@ -67,6 +70,7 @@ describe('summarizeRollingRetention', () => {
 
   it("ignore une date illisible, et compte non revenu un compte dont l'activité précède l'inscription", () => {
     const cohorts = summarizeRollingRetention({
+      minCellAccounts: 1,
       rows: [
         { createdAt: at('2026-10-06T10:00:00Z'), lastActiveAt: at('2026-10-01T10:00:00Z') },
         { createdAt: new Date(Number.NaN), lastActiveAt: at('2026-10-08T10:00:00Z') },
@@ -81,7 +85,7 @@ describe('summarizeRollingRetention', () => {
   });
 
   it('rend une liste vide sans compte', () => {
-    expect(summarizeRollingRetention({ rows: [], now })).toEqual([]);
+    expect(summarizeRollingRetention({ minCellAccounts: 1, rows: [], now })).toEqual([]);
   });
 });
 
@@ -95,6 +99,7 @@ describe('summarizeRollingRetention — le retour CLASSIQUE au jour N (#20620)',
 
   it('compte revenu au jour N un compte actif CE jour-là, pas seulement plus tard', () => {
     const [cohort] = summarizeRollingRetention({
+      minCellAccounts: 1,
       rows: [tracked('2026-09-01T10:00:00Z', [0, 1, 30]), tracked('2026-09-01T10:00:00Z', [0, 8]), tracked('2026-09-02T10:00:00Z', [0, 7])],
       now,
     });
@@ -108,13 +113,14 @@ describe('summarizeRollingRetention — le retour CLASSIQUE au jour N (#20620)',
   });
 
   it('n’observe le jour N qu’une fois ce jour entièrement passé', () => {
-    const [cohort] = summarizeRollingRetention({ rows: [tracked('2026-11-09T06:00:00Z', [0])], now });
+    const [cohort] = summarizeRollingRetention({ minCellAccounts: 1, rows: [tracked('2026-11-09T06:00:00Z', [0])], now });
 
     expect(cohort?.classic.day1).toEqual({ eligible: 0, returned: 0, rate: null });
   });
 
   it('écarte un compte dont le jour de l’inscription n’est pas gardé (inscrit avant la mesure)', () => {
     const [cohort] = summarizeRollingRetention({
+      minCellAccounts: 1,
       rows: [tracked('2026-10-06T10:00:00Z', [3, 7]), tracked('2026-10-06T10:00:00Z', [0, 7]), account('2026-10-06T10:00:00Z', 9)],
       now,
     });
@@ -124,9 +130,35 @@ describe('summarizeRollingRetention — le retour CLASSIQUE au jour N (#20620)',
   });
 
   it('lit un jour gardé deux fois comme un seul', () => {
-    const [cohort] = summarizeRollingRetention({ rows: [tracked('2026-10-06T10:00:00Z', [0, 1, 1, 0])], now });
+    const [cohort] = summarizeRollingRetention({ minCellAccounts: 1, rows: [tracked('2026-10-06T10:00:00Z', [0, 1, 1, 0])], now });
 
     expect(cohort?.classic.day1).toEqual({ eligible: 1, returned: 1, rate: 100 });
+  });
+});
+
+describe('summarizeRollingRetention — la cellule tue sous dix comptes observables (#20636)', () => {
+  const now = at('2026-11-10T12:00:00Z');
+  const accounts = (count: number, activeDaysLater: number, activeDays?: readonly number[]): SignupActivityRow[] =>
+    Array.from({ length: count }, () => ({ ...account('2026-09-01T10:00:00Z', activeDaysLater), ...(activeDays ? { activeDays } : {}) }));
+
+  it('tait le taux et les comptes revenus d’une cellule de 1 à 9 comptes, glissant comme classique', () => {
+    const [cohort] = summarizeRollingRetention({ rows: accounts(3, 40, [0, 1, 7, 30]), now });
+
+    const tue = { eligible: 3, returned: null, rate: null, suppressed: true };
+    expect(cohort).toMatchObject({ accounts: 3, day1: tue, day7: tue, day30: tue });
+    expect(cohort?.classic).toEqual({ day1: tue, day7: tue, day30: tue });
+  });
+
+  it('sert le taux dès dix comptes observables', () => {
+    const [cohort] = summarizeRollingRetention({ rows: [...accounts(9, 40), ...accounts(1, 0)], now });
+
+    expect(cohort?.day7).toEqual({ eligible: 10, returned: 9, rate: 90 });
+  });
+
+  it('ne tait pas une cellule sans compte observable : rien n’y est à taire', () => {
+    const [cohort] = summarizeRollingRetention({ rows: accounts(3, 40), now });
+
+    expect(cohort?.classic.day1).toEqual({ eligible: 0, returned: 0, rate: null });
   });
 });
 

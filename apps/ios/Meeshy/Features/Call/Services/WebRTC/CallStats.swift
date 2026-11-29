@@ -264,6 +264,14 @@ extension CallStats {
             .lazy.compactMap { $0.codecId.flatMap { mimes[$0] } }.first
     }
 
+    /// #20829 — the codec name of a `mimeType`: the segment right after the first `/`,
+    /// `nil` otherwise (web `subtype`, Android `codecName`).
+    static func codecName(fromMime mime: String) -> String? {
+        guard let slash = mime.firstIndex(of: "/") else { return nil }
+        let name = mime[mime.index(after: slash)...].prefix { $0 != "/" }
+        return name.isEmpty ? nil : String(name)
+    }
+
     /// #20348, #20797 — a measure is kept only when finite and `>= 0`; a 0 is a measure.
     private static func isValidMeasure(_ value: Double) -> Bool {
         value.isFinite && value >= 0
@@ -351,7 +359,7 @@ extension CallStats {
 
         let resolvedCodec: String? = (streamCodecMime("inbound-rtp", in: entries, mimes: codecMime)
             ?? streamCodecMime("outbound-rtp", in: entries, mimes: codecMime))
-            .map { mime in mime.split(separator: "/").last.map(String.init) ?? mime }
+            .flatMap(codecName(fromMime:))
 
         let elected = selectedCandidatePair(in: entries)
         let rtt = (pairMeasure("currentRoundTripTime", elected: elected, in: entries) ?? remoteRoundTripTime(in: entries))

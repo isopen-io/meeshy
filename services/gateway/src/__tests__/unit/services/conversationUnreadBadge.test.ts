@@ -211,16 +211,32 @@ describe('computeConversationUnreadBadge — cas vide et panne', () => {
     // `getUnreadCountsForUser` avale sa panne et rend une Map VIDE. Servir 0
     // EFFACERAIT l'icône du destinataire : on lève, l'appelant omet le badge.
     //
-    // Depuis #7199 (G2), `computeUnreadCounts` (le comptage message par
-    // message) avale SA PROPRE panne et rend des zéros — une panne à CE
-    // niveau ne remonte donc plus jusqu'ici (écart consigné, voir
-    // `decisions.md`). Le chemin qui remonte encore est la lecture des
-    // curseurs, faite par `getUnreadCountsForUser` lui-même, hors du
-    // périmètre que `computeUnreadCounts` protège.
+    // L'écart que #7199 (G2) avait consigné ici — « `computeUnreadCounts`
+    // avale SA PROPRE panne et rend des zéros, une panne à CE niveau ne
+    // remonte donc plus jusqu'ici » — est FERMÉ par #20825 : le témoin
+    // suivant l'exerce. Celui-ci garde l'autre chemin, la lecture des
+    // curseurs.
     const { prisma } = makePrisma([
       { conversationId: 'conv-a', participantId: 'participant-a', unreadMessages: 3 },
     ]);
     (prisma.conversationReadCursor.findMany as jest.Mock).mockRejectedValue(new Error('db down'));
+
+    await expect(badgeOf(prisma)).rejects.toThrow();
+  });
+
+  it('test_throws_whenTheMESSAGEreadFellThrough_eventhoughTheMapLooksComplete', async () => {
+    // #20825 — l'écart que le témoin ci-dessus consignait. Le comptage message
+    // par message avale sa panne et rend des zéros **aux bonnes clés** : la
+    // carte a la taille attendue, et la garde de TAILLE de ce site la lisait
+    // comme une mesure. L'icône du destinataire tombait donc à « plus rien »,
+    // poussée par le serveur, sur un accroc base.
+    //
+    // La garde lit maintenant le VERDICT. Un substitut (la taille) est juste
+    // dans un sens et faux dans l'autre ; un verdict n'a pas de sens.
+    const { prisma } = makePrisma([
+      { conversationId: 'conv-a', participantId: 'participant-a', unreadMessages: 3 },
+    ]);
+    (prisma.message.findMany as jest.Mock).mockRejectedValue(new Error('replica set election'));
 
     await expect(badgeOf(prisma)).rejects.toThrow();
   });

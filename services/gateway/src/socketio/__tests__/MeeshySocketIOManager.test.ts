@@ -355,8 +355,8 @@ jest.mock('../../services/ReactionService.js', () => ({
 
 jest.mock('../../services/MessageReadStatusService.js', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
-    getUnreadCountsForParticipants: jest.fn().mockResolvedValue(new Map()),
-    getUnreadCountsForUser: jest.fn().mockResolvedValue(new Map()),
+    measureUnreadCountsForParticipants: jest.fn().mockResolvedValue({ counts: new Map(), complete: true }),
+    measureUnreadCountsForUser: jest.fn().mockResolvedValue({ counts: new Map(), complete: true }),
     markMessagesAsReceived: jest.fn().mockResolvedValue(undefined),
     getLatestMessageSummary: jest.fn().mockResolvedValue({
       totalMembers: 2, deliveredCount: 1, readCount: 0,
@@ -3849,19 +3849,25 @@ describe('MeeshySocketIOManager', () => {
     }
 
     function unreadCounts(counts: Record<string, number>) {
-      (manager as any).readStatusService.getUnreadCountsForUser = jest
+      (manager as any).readStatusService.measureUnreadCountsForUser = jest
         .fn()
-        .mockResolvedValue(new Map(Object.entries(counts)));
-      return (manager as any).readStatusService.getUnreadCountsForUser;
+        .mockResolvedValue({ counts: new Map(Object.entries(counts)), complete: true, unproven: new Set() });
+      return (manager as any).readStatusService.measureUnreadCountsForUser;
     }
 
     /** Comme le vrai service : ne répond QUE pour les conversations demandées. */
     function unreadCountsForRequestedIds(counts: Record<string, number>) {
-      (manager as any).readStatusService.getUnreadCountsForUser = jest.fn(
-        async (_reader: string, ids: string[]) =>
-          new Map(ids.filter((id) => id in counts).map((id) => [id, counts[id]]))
+      (manager as any).readStatusService.measureUnreadCountsForUser = jest.fn(
+        async (_reader: string, ids: string[]) => ({
+          counts: new Map(ids.filter((id) => id in counts).map((id) => [id, counts[id]])),
+          complete: true,
+          // #20825 — le verdict est PAR CONVERSATION, et l'instantané ne sert
+          // que les prouvées : un double sans cet ensemble ne décrit plus le
+          // vrai service.
+          unproven: new Set<string>(),
+        })
       );
-      return (manager as any).readStatusService.getUnreadCountsForUser;
+      return (manager as any).readStatusService.measureUnreadCountsForUser;
     }
 
     /**
@@ -3878,12 +3884,12 @@ describe('MeeshySocketIOManager', () => {
         { conversationId: 'conv-gone' },
       ]);
       prisma.conversation.findMany.mockResolvedValue([{ id: 'conv-live', lastMessageAt: null }]);
-      const getUnreadCounts = unreadCountsForRequestedIds({ 'conv-live': 2, 'conv-gone': 1 });
+      const measureUnreadCounts = unreadCountsForRequestedIds({ 'conv-live': 2, 'conv-gone': 1 });
       const socket = socketDouble();
 
       await (manager as any)._emitUnreadCountsSnapshot(socket, 'user-orphan', false);
 
-      expect(getUnreadCounts).toHaveBeenCalledWith('user-orphan', ['conv-live']);
+      expect(measureUnreadCounts).toHaveBeenCalledWith('user-orphan', ['conv-live']);
       expect(socket.emit).toHaveBeenCalledWith(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED, {
         conversationId: 'conv-live',
         unreadCount: 2,
@@ -4357,7 +4363,7 @@ describe('MeeshySocketIOManager', () => {
       });
 
       // Un invité de lien partagé est adressé par son `Participant.id` — même
-      // clé de lecteur que `getUnreadCountsForUser`, que la file hors-ligne et
+      // clé de lecteur que `measureUnreadCountsForUser`, que la file hors-ligne et
       // que l'instantané de présence.
       it('builds bridges for an anonymous reader under its participant-id viewer key', async () => {
         prisma.participant.findMany.mockResolvedValue([{ conversationId: 'conv-link' }]);
@@ -7124,8 +7130,8 @@ describe('MeeshySocketIOManager', () => {
   describe('_emitDeliveryForDrainedMessages', () => {
     function makeReadStatusSvc() {
       return {
-        getUnreadCountsForParticipants: jest.fn().mockResolvedValue(new Map()),
-        getUnreadCountsForUser: jest.fn().mockResolvedValue(new Map()),
+        measureUnreadCountsForParticipants: jest.fn().mockResolvedValue({ counts: new Map(), complete: true }),
+        measureUnreadCountsForUser: jest.fn().mockResolvedValue({ counts: new Map(), complete: true }),
         markMessagesAsReceived: jest.fn().mockResolvedValue(undefined),
         getLatestMessageSummary: jest.fn().mockResolvedValue({
           totalMembers: 2, deliveredCount: 1, readCount: 0,
@@ -7791,7 +7797,7 @@ describe('MeeshySocketIOManager', () => {
       prisma.participant.findMany.mockResolvedValue(participants);
       const { MessageReadStatusService } = jest.requireMock('../../services/MessageReadStatusService.js') as any;
       MessageReadStatusService.mockImplementationOnce(() => ({
-        getUnreadCountsForParticipants: jest.fn().mockResolvedValue(new Map([['part-id-fallback', 2]])),
+        measureUnreadCountsForParticipants: jest.fn().mockResolvedValue({ counts: new Map([['part-id-fallback', 2]]), complete: true }),
       }));
 
       const msg = makeMessage({

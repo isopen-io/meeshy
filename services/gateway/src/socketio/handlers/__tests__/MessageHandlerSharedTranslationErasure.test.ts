@@ -242,7 +242,11 @@ function makeAttachmentService() {
 
 function makeReadStatusService() {
   return {
-    getUnreadCountsForParticipants: jest.fn() as jest.Mock<any>,
+    // #20825 — la mesure, verdict compris. Un `jest.fn()` NU rendrait
+    // `undefined`, que le fan-out lit comme une mesure absente : il LÈVE, son
+    // `catch` englobant absorbe, et le témoin cesse en silence de traverser
+    // l'éventail qu'il prétend exercer.
+    measureUnreadCountsForParticipants: jest.fn(async () => ({ counts: new Map(), complete: true })) as jest.Mock<any>,
     markMessagesAsReceived: jest.fn() as jest.Mock<any>,
     getLatestMessageSummary: jest.fn() as jest.Mock<any>,
   };

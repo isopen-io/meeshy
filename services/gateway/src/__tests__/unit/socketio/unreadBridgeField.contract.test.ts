@@ -58,9 +58,9 @@ function makePrisma(participants: Participant[]) {
 
 function makeReadStatusService(counts: Record<string, number>) {
   return {
-    getUnreadCountsForParticipants: jest
+    measureUnreadCountsForParticipants: jest
       .fn<any>()
-      .mockResolvedValue(new Map(Object.entries(counts))),
+      .mockResolvedValue({ counts: new Map(Object.entries(counts)), complete: true }),
   };
 }
 
@@ -247,7 +247,7 @@ describe('conversation:unread-updated — le troisième état du pont ✦', () =
           } as any,
           readStatusService: {
             getLatestMessageSummary: jest.fn<any>().mockResolvedValue({}),
-            getUnreadCount: jest.fn<any>().mockResolvedValue(unreadCount),
+            measureUnreadCount: jest.fn<any>().mockResolvedValue({ count: unreadCount, complete: true }),
           },
           privacyPreferencesService: {
             shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(false),
