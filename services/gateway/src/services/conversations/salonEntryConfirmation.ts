@@ -80,6 +80,64 @@ export async function confirmSalonEntry(
   if (entry.userId === community.createdBy) return true;
   if (admissionWritesEntrant(entry.admission, entry.userId)) return true;
   if (await stillMember(prisma, { ...entry, community })) return true;
+  await withdrawSalonEntry(prisma, entry);
+  return false;
+}
+
+/**
+ * L'ADMISSION QUI LÈVE APRÈS LA LIGNE (#20900).
+ *
+ * Chaque porte écrit la ligne `Participant` PUIS l'adhésion à la communauté
+ * (`applyCommunityAdmission`). Une adhésion qui lève laissait un occupant qui
+ * n'a jamais été membre d'un salon de communauté privée — hors de portée du
+ * rattrapage, qui ne relit que les ANCIENS membres. L'écriture passe donc par
+ * ici (rien n'est écrit quand aucune communauté ne garde le salon) : si elle
+ * lève, la relecture décide. L'adhésion n'est pas là ⇒ la ligne
+ * retourne à son état d'avant et l'erreur remonte (la porte répond comme à
+ * toute panne, rien ne s'annonce). L'adhésion est là ⇒ c'est une étape
+ * SUIVANTE qui a levé (clore les demandes en attente) : l'entrée tient.
+ *
+ * Le créateur de la communauté entre toujours dans ses salons : sa ligne ne se
+ * referme pas. Une relecture qui lève vaut une adhésion absente (fail-closed).
+ */
+export async function writeSalonAdmission(
+  prisma: Pick<PrismaClient, 'communityMember' | 'participant'>,
+  entry: SalonEntryToConfirm,
+  write: (community: SalonCommunity) => Promise<unknown>,
+): Promise<void> {
+  const { community } = entry;
+  if (!community) return;
+  try {
+    await write(community);
+  } catch (error) {
+    if (entry.userId === community.createdBy || await stillMember(prisma, { ...entry, community })) {
+      logger.warn('community admission step failed after membership was written, entry kept', { conversationId: entry.conversationId, error });
+      return;
+    }
+    await withdrawSalonEntry(prisma, entry);
+    throw error;
+  }
+}
+
+/**
+ * L'ordre d'une porte d'ENTRÉE, en un appel : l'adhésion à la communauté
+ * (`write`, appelée seulement quand une communauté garde le salon), puis la revérification. Rend
+ * `false` sur un démenti ; rejette seulement quand l'adhésion a levé sans
+ * faire entrer la personne, la ligne étant déjà refermée (#16711, #20900).
+ */
+export async function admitAndConfirmSalonEntry(
+  prisma: Pick<PrismaClient, 'communityMember' | 'participant'>,
+  entry: SalonEntryToConfirm,
+  write: (community: SalonCommunity) => Promise<unknown>,
+): Promise<boolean> {
+  await writeSalonAdmission(prisma, entry, write);
+  return confirmSalonEntry(prisma, entry);
+}
+
+async function withdrawSalonEntry(
+  prisma: Pick<PrismaClient, 'participant'>,
+  entry: SalonEntryToConfirm,
+): Promise<void> {
   try {
     await prisma.participant.updateMany({
       where: { id: entry.participantId, isActive: true },
@@ -89,5 +147,4 @@ export async function confirmSalonEntry(
     logger.error('raced salon entry could not be withdrawn', { conversationId: entry.conversationId, error });
   }
   invalidateParticipantLookup(entry.participantId, entry.conversationId);
-  return false;
 }

@@ -2533,3 +2533,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   49 suites, 534/534 ; `tsc` passerelle 0. `dev` b9503d87a contenu.
 - PR #20913 : `ci.yml` 46220295216 vert sur a0e92df44 (26/26) ; `dev` 6411f6dc0 fusionnée ensuite (Android et docs seulement, aucun fichier commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev`.
 - Prochain lot : #20866 (fenêtre de 500 comptes de `teamAccountIds`), puis #20912.
+
+## 2026-11-29 — réveil de 05 h 13 UTC : la réconciliation d'un compte lit toute l'équipe (#20866)
+
+- Reprise : #20913 (#20879) fusionnée au réveil précédent (8e65764a8) ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `teamPeers.ts`.
+- Lot : #20866, passerelle. `teamAccountIds` lit l'équipe ENTIÈRE, par pages de 500 (`orderBy id`, curseur
+  `id > dernier`), au lieu d'une fenêtre `take: 500` sans ordre : les cinq `reconcile*OfAccount` (via
+  `formerEmittersOf`) et `forgetTeamCircles` soldent chaque collègue. Une page qui échoue lève (repli inchangé) ; une
+  base qui n'avance pas arrête la lecture. Le double `table()` honore un `orderBy` à une clé (et refuse un tableau).
+- Gates : `accountExitTeamWindow.test.ts` 4/4 (3 rouges avant le correctif) ; suites relations et monde des cercles :
+  78 suites, 849/849 ; relais batterie, chute, appel, injoignabilité, inactivité : 25 suites, 294/294 ; `tsc` passerelle 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : garde d'avancement du curseur, double qui refuse un
+  `orderBy` en tableau. Suivi ouvert : #20923 (même fenêtre côté liens dans `formerEmittersOf`, index sur `role`,
+  fenêtre de `teamPeerCandidates`).
+- Prochain lot : #20912, puis #20923.

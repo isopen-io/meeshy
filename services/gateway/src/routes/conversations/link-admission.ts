@@ -37,7 +37,7 @@ import {
 import { commitParticipantRejoin } from '../../services/conversations/rejoinParticipantWrite';
 import { extractUserAgent } from '../../services/GeoIPService';
 import { postJoinSystemMessage } from '../../services/conversations/joinSystemMessage';
-import { claimLinkUse, LINK_EXHAUSTED_RACE } from './link-admission-claim';
+import { claimLinkUse, LINK_EXHAUSTED_RACE, releaseLinkUse } from './link-admission-claim';
 import { announceShareLinkArrival } from '../../services/conversations/shareLinkArrivalAnnounce';
 import { linkActivityRelayOf, type LinkActivityRelay } from '../../socketio/linkActivityEvents';
 import { joinAsGuest } from './link-admission-guest';
@@ -52,7 +52,7 @@ import {
   planSalonEntry,
 } from '../../services/conversations/communityMembershipSync';
 import { communityMemberAnnouncerOverIO } from '../../services/community-member-broadcast';
-import { confirmSalonEntry } from '../../services/conversations/salonEntryConfirmation';
+import { admitAndConfirmSalonEntry } from '../../services/conversations/salonEntryConfirmation';
 import { deferAfterResponse, type AfterResponse } from '../../utils/after-response';
 import {
   lookupArrivalCountry,
@@ -375,7 +375,9 @@ async function joinAsRegistered(
       },
     });
   }
-  if (!(await confirmEntry(participant.id))) return { kind: 'refused', refusal: COMMUNITY_MEMBERS_ONLY };
+  // #20900 — une entrée démentie ou en panne rend la place qu'elle avait prise.
+  const confirmed = await confirmEntry(participant.id).catch((error: unknown) => releaseLinkUse(prisma, shareLink.id).then(() => { throw error; }));
+  if (!confirmed) return releaseLinkUse(prisma, shareLink.id).then((): LinkJoinOutcome => ({ kind: 'refused', refusal: COMMUNITY_MEMBERS_ONLY }));
   announceConversationLanguageChange({ kind: 'arrival', conversationId: shareLink.conversationId, language: linkMemberFields.language, readerUserId: userId });
 
   // #18384 — la room D'ABORD. Fail-OPEN : un adaptateur en panne ne doit pas
@@ -505,15 +507,15 @@ export async function performLinkJoin(params: LinkJoinParams): Promise<LinkJoinO
   const outcome = identity.kind === 'guest'
     ? await joinAsGuest(prisma, shareLink, profile, broadcast, params.requestUserAgent)
     : await joinAsRegistered(prisma, shareLink, identity.userId, verdict.entry, broadcast, admitArrivalToRoom(params, shareLink.conversationId, identity.userId),
-      (participantId) => confirmSalonEntry(prisma, {
+      (participantId) => admitAndConfirmSalonEntry(prisma, {
         community, admission: communityAdmission, userId: identity.userId, participantId, conversationId: shareLink.conversationId, now: new Date(),
-      }));
+      }, (guard) => applyCommunityAdmission(prisma, guard.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, params.arrivalIO))));
 
   // #7797 — une ARRIVÉE (pas « déjà membre ») enregistre son pays, dérivé de
   // l'IP après la réponse ; l'IP n'est écrite ni sur le participant ni dans
   // sa session anonyme (#9342).
   if (outcome.kind === 'joined' && outcome.outcome !== 'already-member') {
-    if (community) await applyCommunityAdmission(prisma, community.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, params.arrivalIO));
+    if (community && identity.kind === 'guest') await applyCommunityAdmission(prisma, community.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, params.arrivalIO));
     const participantId = outcome.participant.id;
     // #16837 — l'arrivée s'annonce aux autres membres. Un invité ne peut pas
     // en être le SUJET (contrat strict, #16838) ; il en reste DESTINATAIRE.
