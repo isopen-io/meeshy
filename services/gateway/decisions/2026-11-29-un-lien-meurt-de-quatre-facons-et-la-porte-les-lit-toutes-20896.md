@@ -235,6 +235,15 @@ même moment, et la règle d'asymétrie du dépôt interdit de les disputer pour
 gain de prose. Le renommage est **#20907**, et la dette est consignée, pas
 gardée par confort.
 
+### Ce que ce lot laisse OUVERT, chacun avec son issue
+
+| issue | ce qu'elle porte |
+|---|---|
+| **#20908** (`décision-produit`, porteur) | l'inscrit entré par lien garde-t-il son accès quand le lien meurt autrement que par échéance ? Amendée de la mesure qui a retiré le précédent #17140. |
+| **#20907** | `withoutExpiredShareLinks` dit « échu » et lit les quatre morts — renommage quand #20895 a atterri. |
+| **#20919** | trois sites ferment un lien sans révoquer ses invités, et le balayage n'élit jamais un lien simplement INACTIF : leur ligne reste ACTIVE et leur socket connectée, là où toute autre fermeture les évince. Cette loi ferme leur porte de lecture ; l'autre moitié reste. |
+| **#20920** | ce que Prisma rend d'une colonne SÉLECTIONNÉE mais absente du document n'est pas mesuré. Les trois lectures vivantes sont sûres parce qu'on a choisi des formes INSENSIBLES à la réponse, pas parce qu'on la connaît. |
+
 ### Preuve
 
 | gate | verdict |

@@ -231,5 +231,16 @@ octets ne partent jamais.
 
 | issue | ce qu'elle porte |
 |---|---|
-| **#20908** (`décision-produit`, porteur) | l'inscrit entré par lien garde-t-il son accès quand le lien meurt autrement que par échéance ? |
-| **#20907** (maintenabilité) | `withoutExpiredShareLinks` dit « échu » et lit les quatre morts — renommage quand #20886 et #20895 ont atterri |
+| **#20908** (`décision-produit`, porteur) | l'inscrit entré par lien garde-t-il son accès quand le lien meurt autrement que par échéance ? Amendée de la mesure qui a retiré le précédent #17140 — il garde aujourd'hui la porte ET la fenêtre. |
+| **#20907** (maintenabilité) | `withoutExpiredShareLinks` dit « échu » et lit quatre morts — renommage quand #20895 a atterri. |
+| **#20919** (sécurité, complétude) | trois sites ferment un lien sans révoquer ses invités, et aucune passe du balayage n'élit un lien simplement INACTIF. Ce lot ferme leur porte de LECTURE ; leur ligne reste active et leur socket connectée. |
+| **#20920** (maintenabilité) | ce que Prisma rend d'une colonne sélectionnée mais ABSENTE du document n'est pas mesuré — et une leçon du dépôt l'affirme déjà. Les trois lectures vivantes sont sûres par le CHOIX de formes insensibles, pas par la connaissance de la réponse. |
+
+Et ce que l'audit n'a pas pu vérifier, deux passes de suite, reste vrai de ce
+lot : aucune base, donc aucune mesure de la population réelle de liens en état
+`(isActive: true, marque ≠ null)` ni de liens inactifs portant des invités
+actifs ; aucune recette staging, aucun socket réel, aucune instance multiple —
+la dérive d'horloge que `GUEST_ADMISSION_CLOCK_MARGIN_MS` existe pour couvrir
+n'est pas éprouvée ; et aucun client ouvert, donc ce qu'un invité VOIT pendant
+la fenêtre d'abstention n'est pas examiné. **Le défaut comme sa réparation sont
+instruits et prouvés en CODE, jamais constatés en production.**
