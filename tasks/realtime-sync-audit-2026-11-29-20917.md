@@ -29,6 +29,14 @@ ce double. Mesuré sur `dev` à `c8928d567`, avec le défaut renversé :
 | suites qui montent le double (`grep`) | 10 dans `src/socketio` + 1 dans `src/__tests__/unit/routes/attachments` |
 | `src/socketio` + cette route, défaut renversé | **216 / 216 suites, 3 336 / 3 336 témoins** |
 | témoins tombés à classer (faux témoin / projection manquante) | **0** |
+| suite ENTIÈRE du gateway, défaut renversé | **3 113 / 3 119 suites, 46 250 / 46 268 témoins** |
+| les 6 suites rouges | la famille documentée des binaires absents du conteneur (`heif-convert`, `avifenc`, `jpegtran`) — la trace nomme `UploadProcessor.heif-conversion` |
+
+**La portée du compte est une affirmation comme le compte lui-même** (§ cliquet
+des schémas de réponse). Les 216 suites sont les CONSOMMATEURS du double,
+relevés par `grep` ; les 3 119 sont le dépôt entier, qui ferme la question « et
+un consommateur indirect ? ». Le premier chiffre seul aurait laissé cette
+question ouverte sans le dire.
 
 **Ce n'est pas une chance, c'est une propriété** : aucun harnais n'assertait sur
 une colonne que son site de production ne demande pas. Le mode aurait donc pu
