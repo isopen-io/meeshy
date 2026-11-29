@@ -7,6 +7,7 @@ import type { ConversationBridge } from '@meeshy/shared/types/conversation-bridg
 import {
   emitToConversationParticipants,
   type ConversationRoomEmitter,
+  type ParticipantRoomTarget,
 } from './emitToConversationParticipants.js';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
 
@@ -148,14 +149,57 @@ export interface ReadStatusBroadcastArgs {
    * |---|---|---|
    * | `read` | les ids vettés (mode exact) ou la fenêtre | le lot, ou rien |
    * | `delivered` | les ids vettés, un par un | le lot |
-   * | `received` | TOUT le préfixe, en une passe | rien — voir ci-dessous |
+   * | `received` **sans** périmètre (les 4 appelants en ligne) | TOUT le préfixe, en une passe | rien — voir ci-dessous |
+   * | `received` **avec** périmètre (le drain, #20084) | l'ensemble EXACT gravé | le lot |
    *
-   * `received` garde le repli agrégé parce que son écriture n'est pas par
-   * message : `markMessagesAsReceived(participant, conversation)` avance un
-   * curseur sur tout le fil, et servir les seuls ids rapportés décrirait MOINS
-   * que ce que l'appel a figé. C'est une décision, pas un reste.
+   * `received` garde le repli agrégé **quand son écriture n'est pas par
+   * message** : `markMessagesAsReceived(participant, conversation)` — sans
+   * `latestMessageId`, sans `options` — avance un curseur sur tout le fil, et
+   * servir les seuls ids rapportés décrirait MOINS que ce que l'appel a figé.
+   * C'est une décision, pas un reste.
+   *
+   * **Et la même phrase tranche à l'INVERSE quand l'appelant nomme un
+   * périmètre** (#20978). Le drain de reconnexion passe
+   * `markMessagesAsReceived(own.id, conversationId, latestMessageId, {
+   * messageIds })` depuis #18614 / #20084 : `freezeMessageStatus({ messageIds })`
+   * grave l'ensemble EXACT, et le curseur ne suit qu'en index rapide d'un
+   * préfixe PROUVÉ. Ce que l'appel a figé est précisément cette liste — donc
+   * c'est l'AGRÉGAT qui décrit moins, et il laissait les coches de l'expéditeur
+   * bloquées sur tous les messages du lot sauf le dernier.
+   *
+   * > **Une décision écrite est datée, même quand elle n'est pas dated.**
+   * > Celle-ci était juste et motivée ; sa prémisse — « l'écriture de `received`
+   * > n'est pas par message » — a été invalidée par un lot qui parlait d'autre
+   * > chose (le périmètre d'une ÉCRITURE), sans que personne ne revienne relire
+   * > ce qui en DÉPENDAIT. La question à poser à tout lot qui change le
+   * > PÉRIMÈTRE d'une écriture : *quelles décisions sur sa DIFFUSION citaient ce
+   * > périmètre comme raison ?*
+   *
+   * La répartition ne dépend donc toujours PAS du `type` : elle suit la forme
+   * de l'écriture, et c'est l'appelant — seul à la connaître — qui la déclare.
    */
   messageIds?: readonly string[];
+  /**
+   * L'audience VIVANTE de cette conversation, quand l'appelant l'a DÉJÀ lue —
+   * absente, cette unité lit la sienne (le cas des trois portes REST et de
+   * l'arriéré d'expéditeur, qui n'ont rien en main).
+   *
+   * Le passage n'est pas une optimisation de confort : le drain de reconnexion
+   * (#20978) lit l'audience de TOUTES les conversations qu'il remet en UNE
+   * requête, parce que son travail est par LOT. Lui faire relire une audience
+   * par conversation échangerait une requête contre K sur le chemin que chaque
+   * passage au premier plan emprunte — « avant de conclure qu'une garde
+   * coûterait une requête, regarder ce que le site lit déjà » vaut dans ce
+   * sens-là aussi.
+   *
+   * ⚠️ **L'appelant qui le remplit contracte la loi d'audience** : la liste
+   * doit être lue sous `PARTICIPATION_VIVANTE`, comme celle d'en dessous.
+   * C'est une audience — « qui REÇOIT » — donc la loi la plus ÉTROITE
+   * (`CLAUDE.md` § « Une audience de diffusion lit la participation VIVANTE »),
+   * et aucun cliquet ne peut le vérifier d'ici : un `where` lu ailleurs n'est
+   * pas lisible de ce fichier. Les deux seuls producteurs du dépôt l'épellent.
+   */
+  participants?: readonly ParticipantRoomTarget[];
 }
 
 /**
@@ -489,12 +533,15 @@ export async function broadcastReadStatus(
 
   const [summaries, activeParticipants] = await Promise.all([
     buildSummaries(),
-    prisma.participant.findMany({
-      where: { conversationId: args.conversationId, ...PARTICIPATION_VIVANTE },
-      // `id` NOMME la room personnelle d'un participant sans ligne `User` —
-      // sans lui, l'identité de repli n'est pas ignorée, elle n'est jamais lue.
-      select: { id: true, userId: true },
-    }),
+    // L'audience que l'appelant a déjà lue, ou la nôtre — même loi dans les
+    // deux cas (cf. le doc-comment d'`args.participants`).
+    args.participants ??
+      prisma.participant.findMany({
+        where: { conversationId: args.conversationId, ...PARTICIPATION_VIVANTE },
+        // `id` NOMME la room personnelle d'un participant sans ligne `User` —
+        // sans lui, l'identité de repli n'est pas ignorée, elle n'est jamais lue.
+        select: { id: true, userId: true },
+      }),
   ]);
 
   // Un `read-status:updated` PAR résumé — un seul tour de boucle sur le repli

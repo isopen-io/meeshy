@@ -81,7 +81,7 @@ function makeHarness(overrides: {
     },
   };
 
-  return { io, deps, getConversationReadStatuses };
+  return { io, deps, getConversationReadStatuses, findMany };
 }
 
 const readArgs = (over: Partial<Record<string, unknown>> = {}) => ({
@@ -261,6 +261,42 @@ describe('broadcastReadStatus — un résumé PAR message figé (G-5, #7347)', (
    * — la fenêtre, ou `received` — retombe sur l'agrégat. C'est le repli legacy,
    * intact, et c'est lui qui rend le silence de l'appelant exploitable.
    */
+  /**
+   * #20978 — l'audience peut venir de l'APPELANT, et c'est alors elle qui sert.
+   *
+   * Le drain de reconnexion lit l'audience de TOUTES les conversations qu'il
+   * remet en UNE requête, parce que son travail est par LOT. Lui faire relire
+   * une audience par conversation échangerait 1 requête contre K sur le chemin
+   * que chaque retour au premier plan emprunte, pour une liste identique — les
+   * deux lectures épellent `PARTICIPATION_VIVANTE`.
+   *
+   * Le témoin assert les DEUX moitiés, et aucune ne subsume l'autre : la base
+   * n'est pas relue, ET c'est bien la liste fournie qui NOMME les rooms. Sans la
+   * seconde, un passage ignoré en silence laisserait l'éventail vide sans faire
+   * tomber quoi que ce soit.
+   */
+  it('sert l’audience que l’appelant FOURNIT, sans relire la base (#20978)', async () => {
+    const { io, deps, findMany } = makeHarness();
+    const OTHER_PARTICIPANT_ID = '507f1f77bcf86cd799439033';
+
+    await broadcastReadStatus(
+      deps as any,
+      readArgs({
+        type: 'received',
+        messageIds: [M1],
+        participants: [{ id: OTHER_PARTICIPANT_ID, userId: null }],
+      })
+    );
+
+    expect(findMany).not.toHaveBeenCalled();
+    const fanOut = io._sendsFor(READ_STATUS_UPDATED);
+    expect(fanOut).toHaveLength(1);
+    expect(fanOut[0].rooms).toEqual([
+      `conversation:${CONVERSATION_ID}`,
+      `user:${OTHER_PARTICIPANT_ID}`,
+    ]);
+  });
+
   it('un accusé de RÉCEPTION qui ne déclare AUCUN lot retombe sur l’agrégat', async () => {
     const { io, deps, getConversationReadStatuses } = makeHarness();
 
