@@ -107,12 +107,13 @@ export class ReactionHandler {
         return;
       }
 
-      const participantId = await this._resolveParticipantId(user, userId, isAnonymous, validated.messageId);
-      if (!participantId) {
+      const resolved = await this._resolveReactionContext(user, userId, isAnonymous, validated.messageId);
+      if (!resolved) {
         const errorResponse: AckResponseOf<'reaction:add'> = { success: false, error: 'Could not resolve participant' };
         if (callback) callback(errorResponse);
         return;
       }
+      const { participantId, conversationId } = resolved;
 
       const reactionService = this.reactionService;
 
@@ -159,39 +160,50 @@ export class ReactionHandler {
       };
       if (callback) callback(successResponse);
 
-      // Fire-and-forget post-success side-effects so errors in the aggregation
-      // read, broadcast or notification do not confuse the already-confirmed
-      // client response. Wrapped in its own try/catch so a throw never reaches
-      // the outer catch (which would double-invoke the callback with failure).
+      // Fire-and-forget post-success side-effects so errors in the broadcast or
+      // the notification do not confuse the already-confirmed client response.
+      // Wrapped in its own try/catch so a throw never reaches the outer catch
+      // (which would double-invoke the callback with failure).
+      //
+      // #20991 — **plus AUCUNE lecture ne se tient entre la réaction commise et
+      // ses deux sorties.** L'adresse vient de `_resolveReactionContext`, qui la
+      // lisait déjà avant l'écriture (une lecture de moins, et un mode de panne
+      // de moins), et l'agrégation est récupérable
+      // (`_reactionUpdateEventBestEffort`). Ce `try` ne garde donc plus que des
+      // appels synchrones et des promesses détachées, chacune avec son `.catch` :
+      // il ne peut plus priver l'enfilage, qui est le seul canal d'un pair hors
+      // ligne et que rien ne rejoue.
+      //
+      // Ce bloc ne vérifie PLUS que le message existe encore, et c'est raisonné :
+      // la seule chose que la relecture prouvait était l'absence de suppression
+      // PHYSIQUE dans la fenêtre — un purgeur de conversation obsolète, le
+      // nettoyage d'un téléversement échoué —, auquel cas la charge arrive chez
+      // des clients fail-closed sur un message inconnu (web « message inconnu ⇒
+      // rien ne change », iOS `upsertPatch` sur une ligne absente). Un événement
+      // sans effet y coûte zéro, là où une entrée de file perdue coûte la
+      // réaction définitivement.
       try {
-        const message = await this.prisma.message.findUnique({
-          where: { id: validated.messageId },
-          select: { conversationId: true }
-        });
+        const updateEvent = await this._reactionUpdateEventBestEffort(
+          validated.messageId,
+          validated.emoji,
+          'add',
+          participantId,
+          conversationId,
+          userId
+        );
 
-        if (message) {
-          const updateEvent = await reactionService.createUpdateEvent(
-            validated.messageId,
-            validated.emoji,
-            'add',
-            participantId,
-            message.conversationId,
-            userId
-          );
-
-          // Multi-réactions (2026-08-18) : un add n'évince plus jamais un
-          // emoji précédent — aucun retrait compensatoire à diffuser.
-          this._broadcastReactionEventWithConversationId(message.conversationId, updateEvent, SERVER_EVENTS.REACTION_ADDED)
-            .catch(err => logger.error('reaction:add broadcast failed', { error: err, conversationId: message.conversationId }));
-          // `.catch` OBLIGATOIRE, comme sur la diffusion deux lignes plus haut
-          // (leçon 230). Le `try` englobant n'attrape qu'un `throw` SYNCHRONE :
-          // ce site-ci et ses trois voisins vivaient sans garde de promesse
-          // alors que le site du dessus l'avait — la règle était appliquée à
-          // l'appel qu'on venait d'écrire, pas à la famille.
-          void this._enqueueOfflineReactionEvent(message.conversationId, participantId, 'reaction-added', validated.messageId, validated.emoji, updateEvent)
-            .catch(err => logger.error('reaction:add offline enqueue rejected', { error: err, conversationId: message.conversationId }));
-          this._emitListLastReaction(message.conversationId, userId);
-        }
+        // Multi-réactions (2026-08-18) : un add n'évince plus jamais un
+        // emoji précédent — aucun retrait compensatoire à diffuser.
+        this._broadcastReactionEventWithConversationId(conversationId, updateEvent, SERVER_EVENTS.REACTION_ADDED)
+          .catch(err => logger.error('reaction:add broadcast failed', { error: err, conversationId }));
+        // `.catch` OBLIGATOIRE, comme sur la diffusion deux lignes plus haut
+        // (leçon 230). Le `try` englobant n'attrape qu'un `throw` SYNCHRONE :
+        // ce site-ci et ses trois voisins vivaient sans garde de promesse
+        // alors que le site du dessus l'avait — la règle était appliquée à
+        // l'appel qu'on venait d'écrire, pas à la famille.
+        void this._enqueueOfflineReactionEvent(conversationId, participantId, 'reaction-added', validated.messageId, validated.emoji, updateEvent)
+          .catch(err => logger.error('reaction:add offline enqueue rejected', { error: err, conversationId }));
+        this._emitListLastReaction(conversationId, userId);
       } catch (sideEffectError) {
         // Reaction is persisted and the client already ACKed; the broadcast is
         // best-effort. Peers reconcile on the next reaction:sync.
@@ -256,12 +268,13 @@ export class ReactionHandler {
         return;
       }
 
-      const participantId = await this._resolveParticipantId(user, userId, isAnonymous, validated.messageId);
-      if (!participantId) {
+      const resolved = await this._resolveReactionContext(user, userId, isAnonymous, validated.messageId);
+      if (!resolved) {
         const errorResponse: AckResponseOf<'reaction:remove'> = { success: false, error: 'Could not resolve participant' };
         if (callback) callback(errorResponse);
         return;
       }
+      const { participantId, conversationId } = resolved;
 
       const reactionService = this.reactionService;
 
@@ -293,27 +306,27 @@ export class ReactionHandler {
 
       // Wrapped in its own try/catch so a throw never reaches the outer catch
       // (which would double-invoke the callback with failure).
+      //
+      // #20991 — le jumeau EXACT du chemin d'ajout, et il reçoit le même
+      // traitement : l'adresse vient de la résolution d'avant l'écriture,
+      // l'agrégation est récupérable, et l'entrée de file hors ligne ne dépend
+      // plus d'aucune lecture. Un lot qui n'aurait corrigé que l'ajout aurait
+      // laissé le retrait d'une réaction se perdre pour les absents — la moitié
+      // du symptôme, sous la même forme.
       try {
-        const message = await this.prisma.message.findUnique({
-          where: { id: validated.messageId },
-          select: { conversationId: true }
-        });
-
-        if (message) {
-          const updateEvent = await reactionService.createUpdateEvent(
-            validated.messageId,
-            validated.emoji,
-            'remove',
-            participantId,
-            message.conversationId,
-            userId
-          );
-          this._broadcastReactionEventWithConversationId(message.conversationId, updateEvent, SERVER_EVENTS.REACTION_REMOVED)
-            .catch(err => logger.error('reaction:remove broadcast failed', { error: err, conversationId: message.conversationId }));
-          void this._enqueueOfflineReactionEvent(message.conversationId, participantId, 'reaction-removed', validated.messageId, validated.emoji, updateEvent)
-            .catch(err => logger.error('reaction:remove offline enqueue rejected', { error: err, conversationId: message.conversationId }));
-          this._emitListLastReaction(message.conversationId, userId);
-        }
+        const updateEvent = await this._reactionUpdateEventBestEffort(
+          validated.messageId,
+          validated.emoji,
+          'remove',
+          participantId,
+          conversationId,
+          userId
+        );
+        this._broadcastReactionEventWithConversationId(conversationId, updateEvent, SERVER_EVENTS.REACTION_REMOVED)
+          .catch(err => logger.error('reaction:remove broadcast failed', { error: err, conversationId }));
+        void this._enqueueOfflineReactionEvent(conversationId, participantId, 'reaction-removed', validated.messageId, validated.emoji, updateEvent)
+          .catch(err => logger.error('reaction:remove offline enqueue rejected', { error: err, conversationId }));
+        this._emitListLastReaction(conversationId, userId);
       } catch (sideEffectError) {
         // Removal is persisted and the client already ACKed; the broadcast is
         // best-effort. Peers reconcile on the next reaction:sync.
@@ -366,12 +379,15 @@ export class ReactionHandler {
         return;
       }
 
-      const participantId = await this._resolveParticipantId(user, userId, isAnonymous, messageId);
-      if (!participantId) {
+      // La synchronisation n'a pas d'adresse à servir — elle répond à l'appelant
+      // par son accusé — donc elle ne retient que le participant de la paire.
+      const resolved = await this._resolveReactionContext(user, userId, isAnonymous, messageId);
+      if (!resolved) {
         const errorResponse: AckResponseOf<'reaction:request-sync'> = { success: false, error: 'Could not resolve participant' };
         if (callback) callback(errorResponse);
         return;
       }
+      const { participantId } = resolved;
 
       const reactionService = this.reactionService;
 
@@ -412,12 +428,29 @@ export class ReactionHandler {
    * rejeté. Miroir de `resolveParticipant` (utils/participant-resolver.ts), déjà
    * appliqué aux handlers typing:*.
    */
-  private async _resolveParticipantId(
+  /**
+   * Le participant ET l'adresse, rendus ENSEMBLE — parce que la seule lecture
+   * de cette méthode les porte tous les deux (#20991).
+   *
+   * Elle ne rendait que le `participantId` et JETAIT le `conversationId`
+   * qu'elle venait de lire ; les deux blocs post-accusé relisaient donc la
+   * MÊME ligne, par un second `message.findUnique`. Cette seconde lecture
+   * était à la fois un aller-retour base de trop sur le chemin le plus chaud
+   * des réactions, et un MODE DE PANNE : elle vivait dans le `try` dont le
+   * `catch` ne fait que journaliser, si bien qu'un accroc transitoire y perdait
+   * l'adresse — donc la diffusion de room ET l'entrée de file hors ligne, le
+   * seul canal d'un pair absent, que rien ne rejoue.
+   *
+   * Rendre l'adresse d'ici ne la rend pas seulement moins chère : elle est
+   * désormais connue AVANT l'écriture, donc plus aucune lecture ne se tient
+   * entre la réaction commise et ses deux sorties.
+   */
+  private async _resolveReactionContext(
     user: SocketUser | undefined,
     userId: string,
     isAnonymous: boolean,
     messageId: string
-  ): Promise<string | undefined> {
+  ): Promise<{ readonly participantId: string; readonly conversationId: string } | undefined> {
     // Guard: a `messageId` still carrying a client-generated optimistic id
     // (`cid_<uuid>`) — or anything not a 24-hex Mongo ObjectId — must NEVER reach
     // prisma.message.findUnique, which throws P2023 ("Malformed ObjectID") and
@@ -442,14 +475,63 @@ export class ReactionHandler {
         where: { id: participantId, conversationId: msg.conversationId, ...PARTICIPATION_VIVANTE },
         select: { id: true }
       });
-      return anonParticipant ? participantId : undefined;
+      return anonParticipant ? { participantId, conversationId: msg.conversationId } : undefined;
     }
 
     const participant = await this.prisma.participant.findFirst({
       where: { userId, conversationId: msg.conversationId, ...PARTICIPATION_VIVANTE },
       select: { id: true }
     });
-    return participant?.id;
+    return participant ? { participantId: participant.id, conversationId: msg.conversationId } : undefined;
+  }
+
+  /**
+   * L'agrégation, ou RIEN — et « rien » est un état déclaré du contrat
+   * (`ReactionUpdateEvent.aggregation`, #20991).
+   *
+   * C'est la seule lecture qui subsiste entre la réaction commise et ses deux
+   * sorties, et c'est elle que l'issue nomme. Elle est désormais RÉCUPÉRABLE :
+   * une panne rend l'événement sans son agrégat, et les deux sorties partent
+   * quand même. La file est la plus exposée des deux — la diffusion est
+   * légitimement best-effort, les pairs en ligne se réconciliant au prochain
+   * `reaction:sync`, tandis que l'entrée de file est le SEUL canal d'un absent
+   * et que rien ne la rejoue : une lecture tombée lui coûtait la réaction
+   * définitivement.
+   *
+   * **Aucune agrégation de substitution n'est fabriquée ici**, et c'est la
+   * décision du lot : `{ count: 0 }` comme `participantIds: []` sont des
+   * AFFIRMATIONS, pas des silences, et la seconde détruit — iOS cale le nombre
+   * de lignes d'un emoji sur l'agrégat servi (`ReactionLedger.calibrated`),
+   * donc une liste vide mais non nulle élague toutes les lignes attribuées à
+   * autrui. L'absence du champ est au contraire l'état que les deux clients
+   * natifs déclarent déjà, chacun avec son chemin de delta testé.
+   */
+  private async _reactionUpdateEventBestEffort(
+    messageId: string,
+    emoji: string,
+    action: 'add' | 'remove',
+    participantId: string,
+    conversationId: string,
+    userId: string
+  ): Promise<ReactionUpdateEventData> {
+    try {
+      return await this.reactionService.createUpdateEvent(
+        messageId,
+        emoji,
+        action,
+        participantId,
+        conversationId,
+        userId
+      );
+    } catch (error: unknown) {
+      logger.error('reaction aggregation read failed — serving the event without it', {
+        error,
+        messageId,
+        conversationId,
+        action,
+      });
+      return { messageId, conversationId, participantId, userId, emoji, action, timestamp: new Date() };
+    }
   }
 
   /**
