@@ -121,7 +121,14 @@ async function memberReadVerdict(
   // d'entrée non échu.
   const found = await prisma.participant.findFirst({
     where: { ...input.participantWhere(message.conversationId), ...ADMITTED_FILE_READER_WHERE },
-    select: { id: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
+    // #20896 — `userId` est ce qui dit à la porte À QUI elle parle : la loi du
+    // lien ne retire pas la même population selon la mort du lien. Sans cette
+    // colonne, un lecteur sans compte passait pour un inscrit et gardait
+    // l'accès aux octets après la fermeture de son lien. `joinedAt` et
+    // `anonymousSession.shareLinkId` viennent déjà de
+    // `HISTORY_FLOOR_PARTICIPANT_SELECT` : la loi est donc PRÉCISE ici — datée,
+    // et avec le repli du lien d'entrée.
+    select: { id: true, userId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
   });
   const [participant] = found ? await withoutExpiredShareLinks(prisma, [found], input.now) : [];
   if (!participant) return 'forbidden';
