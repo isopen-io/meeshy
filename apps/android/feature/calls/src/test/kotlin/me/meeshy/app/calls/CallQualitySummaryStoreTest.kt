@@ -124,6 +124,18 @@ class CallQualitySummaryStoreTest {
     }
 
     @Test
+    fun `an overlong codec keeps its first fifty units, written and read back`() = runTest(dispatcher) {
+        val prefs = dataStore()
+        val store = DataStoreCallQualitySummaryStore(prefs)
+        val head = "a".repeat(50)
+
+        store.persist(CallPersistedQualitySummary.of(CallStats(codec = head + "z".repeat(30)), "c1", 10, "alice", CallEndReason.Local))
+
+        assertThat(prefs.data.first()[stringPreferencesKey("codec")]).isEqualTo(head)
+        assertThat(store.read()!!.stats!!.codec).isEqualTo(head)
+    }
+
+    @Test
     fun `a short codec stored by an earlier version is read back unchanged`() = runTest(dispatcher) {
         val prefs = dataStore()
         prefs.edit {
