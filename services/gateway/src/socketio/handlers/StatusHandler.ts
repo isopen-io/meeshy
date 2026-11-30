@@ -27,6 +27,9 @@ import { getBlockedUserIdsAmong } from '../../utils/blocking';
 import { pairAccessAmong } from '../../services/relations/pairAccess';
 import { scanActiveParticipants } from '../conversationAudienceRooms';
 
+import { guardedInterval } from '../../utils/guarded-timer.js';
+import { createEndToEndRegimeReader } from '../../services/e2ee/e2ee-signal-channel';
+
 /**
  * #20990 — ce que la lecture de l'audience de frappe REND, y compris quand elle
  * n'a rien prouvé.
@@ -41,15 +44,14 @@ import { scanActiveParticipants } from '../conversationAudienceRooms';
  * `typing:stop` — et il est mesuré, pas supposé : retenir un `stop` laisserait
  * une pastille « écrit… » fantôme, mais les TROIS clients la périment seuls au
  * bout de 15 secondes (web `TYPING_SAFETY_TIMEOUT_MS`, iOS
- * `typingSafetyTimeout`, Android `TYPING_SAFETY_TIMEOUT_MS`). Le pire cas d'un
+ * `typingSafetyTimeout`, Android `ChatViewModel.TYPING_TIMEOUT_MS` = 5 s pour
+ * l'écran de conversation, `TYPING_SAFETY_TIMEOUT_MS` pour la liste). Le pire cas d'un
  * refus est donc BORNÉ à 15 s ; celui d'une fuite de frappe vers un lecteur que
  * le cercle refuse ne l'est pas.
  */
 type TypingAudienceVerdict =
   | { readonly kind: 'broadcast'; readonly excludedSocketIds: readonly string[] }
   | { readonly kind: 'withhold'; readonly cause: 'scan-incomplete' };
-import { guardedInterval } from '../../utils/guarded-timer.js';
-import { createEndToEndRegimeReader } from '../../services/e2ee/e2ee-signal-channel';
 
 const logger = enhancedLogger.child({ module: 'StatusHandler' });
 
@@ -228,6 +230,22 @@ export class StatusHandler {
    * Anonymous participants (no `userId`) have no circle and can't block/be
    * blocked: an anonymous typer keeps the blocking rule alone, an anonymous
    * viewer is never in this list.
+   *
+   * **PORTÉE : cette garde est NODE-LOCALE, et le dire fait partie de la
+   * garde.** Ses deux moitiés lisent des cartes de PROCESSUS — l'énumération
+   * des lecteurs part de `connectedUsers`, l'exclusion de `userSockets` —
+   * alors que l'ÉMISSION traverse les nœuds par le redis-adapter. Un lecteur
+   * refusé par la loi mais connecté à un AUTRE nœud n'a d'entrée dans aucune
+   * des deux cartes : il n'est donc pas exclu, et son nœud lui remet la frappe.
+   * Défaut PRÉEXISTANT (le filtre `connectedUsers.has` d'avant #20990 avait le
+   * même trou) et LATENT tant qu'une seule instance de passerelle tourne ; la
+   * réparation node-indépendante est `except(ROOMS.user(clé))`
+   * (`readershipAudienceRooms.ts`, mesurée en multi-nœuds), qui est
+   * incompatible avec une borne par `connectedUsers` — la borne devra donc
+   * bouger avec elle. Suivi : #21081.
+   *
+   * Un lot de contrôle d'accès qui ne dit pas la portée de sa garde se relit
+   * comme une garde complète (constat C1 de l'audit adversarial).
    */
   private async _getBlockedSocketIdsInRoom(userId: string, conversationId: string): Promise<TypingAudienceVerdict> {
     // #20990 — la lecture est bornée par les CONNEXIONS, pas par
@@ -239,18 +257,36 @@ export class StatusHandler {
     // `typerIsRegistered` se lit sur SA ligne de participation (voir plus bas).
     //
     // La borne porte donc sur une quantité que la passerelle CONTRÔLE (ses
-    // connexions) au lieu d'une qu'elle ne contrôle pas (les membres) : dans le
-    // salon GLOBAL, une seule personne qui tape ne charge plus la table
-    // entière. Le compromis, dit honnêtement : sur une petite conversation et
-    // une passerelle très peuplée, le document de requête est plus GROS
-    // qu'avant — l'index sur `conversationId` filtre d'abord, donc c'est la
-    // taille de la requête qui monte, pas le coût d'exécution.
+    // connexions) au lieu d'une qu'elle ne contrôle pas (les membres) : ce qui
+    // VOYAGE et se désérialise cesse de croître avec l'appartenance.
+    //
+    // Ce qu'on ne sait PAS, et qu'il serait malhonnête d'affirmer ici (constat
+    // C3 de l'audit adversarial, qui a renversé la première version de ce
+    // commentaire) : le PLAN retenu. `Participant` indexe `[conversationId,
+    // isActive]` et `[userId, isActive]`, mais PAS `[conversationId, userId]` —
+    // le multiplanificateur a donc deux candidats, et selon celui qu'il prend
+    // le nombre de documents EXAMINÉS peut rester celui d'avant (filtre `$in`
+    // résiduel) ou devenir une borne d'index PAR élément du `$in`. Sur un
+    // tête-à-tête avec une passerelle très peuplée, le second régime est pire
+    // que la lecture d'avant. Aucun `explain()` n'a été exécuté : la mesure et
+    // la piste d'une borne par les sockets de la ROOM sont #21082.
     const boundedKeys = [...new Set([...this.connectedUsers.keys(), userId])];
     const scan = await scanActiveParticipants<{ readonly userId: string | null }>(
       this.prisma,
       conversationId,
       { userId: true },
-      { narrowing: [{ userId: { in: boundedKeys } }] },
+      {
+        narrowing: [{ userId: { in: boundedKeys } }],
+        // `boundedScan` n'a AUCUN journal propre : sans `onError`, l'objet
+        // d'erreur disparaît du dépôt et il ne reste que « frappe tue, audience
+        // non prouvée » — en astreinte, des frappes qui s'évanouissent sans
+        // cause. L'ancienne levée portait la pile et le code Prisma ; c'est ce
+        // qu'on lui reprend ici (constat C4 de l'audit adversarial).
+        onError: (error) => logger.error('typing audience scan failed', { error, userId, conversationId }),
+        // Sans étiquette, le journal de troncature dit `live-audience`,
+        // indistinguable du défaut et de l'autre consommateur du site unique.
+        scanLabel: 'typing-audience',
+      },
     );
 
     // Une lecture INCOMPLÈTE ne dit pas « personne n'est refusé » : elle ne dit

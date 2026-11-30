@@ -31,7 +31,10 @@
  * **Pourquoi fail-CLOSED aux deux polarités, mesuré et non supposé.** Taire un
  * `typing:stop` laisse une pastille fantôme — mais les TROIS clients la
  * périment seuls au bout de 15 s (web `TYPING_SAFETY_TIMEOUT_MS`, iOS
- * `typingSafetyTimeout`, Android `TYPING_SAFETY_TIMEOUT_MS`), et le
+ * `typingSafetyTimeout`, Android `ChatViewModel.TYPING_TIMEOUT_MS` = 5 s sur
+ * l'écran de conversation — la constante `TYPING_SAFETY_TIMEOUT_MS` d'Android
+ * gouverne la LISTE, et la citer pour la pastille du fil était faux, une
+ * constante citée étant une affirmation, constat C8), et le
  * doc-comment de `retractTypingIn` nomme déjà ce filet. Le pire cas d'un refus
  * est donc BORNÉ à quinze secondes ; celui d'une fuite de frappe vers un
  * lecteur que le cercle refuse ne l'est pas.
