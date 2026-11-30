@@ -2726,3 +2726,8 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   passerelle 0, 126 suites (CacheStore, batterie, relations, sorties de compte, défi de groupe), 1 706/1 706,
   dette `any` 484 = référence, catalogue TS 269 = référence.
 - Prochain lot : reprise du jalon 2 (ou #21097), #21064 point 1 reste au staging.
+
+## 2026-11-30 — réveil de 07 h 13 UTC : le talkie reçu se coupe ou se répond depuis le bandeau du haut, sur le web (#18822)
+
+- Reprise : #21098 fusionnée (41a090c11) ; aucune PR de la routine ouverte ; aucune branche vivante sur
+  `apps/web/src/components/talkie-*` ni `apps/web/src/lib/talkie/`. Lot en cours.
