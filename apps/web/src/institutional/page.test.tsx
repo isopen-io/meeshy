@@ -92,6 +92,20 @@ describe('InstitutionalPage — la vue de Mee', () => {
     ['mee-coucou', 'duo-meo-bisou'].forEach((id) => expect(html).toContain(`data-mee-view="${id}"`));
   });
 
+  test('la scène de tête se charge tout de suite, les scènes des sections seulement à l’approche', () => {
+    const html = render(<InstitutionalPage page={PAGE_ABOUT} version="3.1.0" />);
+    const img = (id: string) => html.match(new RegExp(`<img src="/mee/${id}\\.svg"[^>]*>`))?.[0] ?? '';
+    expect(img('duo-mee-calin')).toContain('width="132"');
+    expect(img('duo-mee-calin')).not.toContain('loading=');
+    expect(img('duo-mee-calin')).not.toContain('fetchpriority');
+    ['mee-coucou', 'duo-meo-bisou'].forEach((id) => {
+      expect(findMeeSticker(id)).toBeDefined();
+      expect(img(id)).toContain('loading="lazy"');
+      expect(img(id)).toContain('width="96"');
+      expect(img(id)).toContain('height="96"');
+    });
+  });
+
   test('chaque vue devient un fichier SVG animé, une fois par sticker', () => {
     const files = meeViewFiles(pages);
     expect(files.map((f) => f.path)).toContain('mee/mee-lettre.svg');

@@ -65,6 +65,12 @@ describe('le document prérendu, par langue (#10002)', () => {
       const copy = LANDING_COPY[language];
       const url = `${ORIGIN}${landingPath(language)}`;
 
+      test('le schéma sombre est déclaré au navigateur avant la feuille (#21151)', () => {
+        const declaration = '<meta name="color-scheme" content="dark light">';
+        expect(head(html)).toContain(declaration);
+        expect(html.indexOf(declaration)).toBeLessThan(html.indexOf('<style>'));
+      });
+
       test('title, description ≤ 155 et canonical', () => {
         expect(head(html)).toContain('<title>');
         const description = metaContent(html, 'name', 'description');

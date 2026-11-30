@@ -13,11 +13,18 @@ extension UserProfileSheet {
     // MARK: - Le défilement sous le héros
 
     /// Ce qui défile, sous le héros épinglé : il vit DANS le défilement (le doigt posé sur la bannière fait défiler)
-    /// et se contre-décale pour rester en haut, pendant que K28 se replie.
+    /// et se contre-décale pour rester en haut, pendant que K28 se replie. La voix est lue une fois, pour le héros et
+    /// pour le haut de ce qui défile, qui descend avec le nom tant que sa légende se pose.
     func heroScrollView<Content: View>(_ content: Content) -> some View {
+        ProfileHeroVoiceReader(voice: heroVoice, userId: heroVoiceUserId) { voiceState in
+            heroScrollView(content, voiceState: voiceState)
+        }
+    }
+
+    private func heroScrollView<Content: View>(_ content: Content, voiceState: ProfileHeroVoiceState) -> some View {
         ScrollView(showsIndicators: false) {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                Color.clear.frame(height: CGFloat(ProfileHeroPlan.contentTop))
+                Color.clear.frame(height: CGFloat(ProfileHeroPlan.contentTop(voiceState: voiceState)))
                 heroDetails
                 content
             }
@@ -33,7 +40,8 @@ extension UserProfileSheet {
             }
             .overlay(alignment: .top) {
                 ScrollOffsetReader(relay: scrollRelay) { offset in
-                    profileHero(progress: ProfileHeroPlan.progress(scrollOffset: Double(offset), topInset: heroTopInset))
+                    profileHero(progress: ProfileHeroPlan.progress(scrollOffset: Double(offset), topInset: heroTopInset),
+                                voiceState: voiceState)
                         .offset(y: -offset)
                 }
             }
@@ -62,7 +70,13 @@ extension UserProfileSheet {
 
     // MARK: - Le héros (K28)
 
-    func profileHero(progress: Double) -> some View {
+    /// La personne dont la voix vit autour de l'avatar : un autre que moi, connu, quand l'app fournit la voix.
+    var heroVoiceUserId: String? {
+        guard heroVoice != nil, !isCurrentUser, let userId = resolvedUserId, !userId.isEmpty else { return nil }
+        return userId
+    }
+
+    private func profileHero(progress: Double, voiceState: ProfileHeroVoiceState) -> some View {
         MeeshyCollapsingHero(
             progress: progress,
             title: displayUser.resolvedDisplayName,
@@ -78,11 +92,13 @@ extension UserProfileSheet {
             keepsBannerInBar: true,
             avatarSpill: Double(AvatarRingGeometry.spill(
                 shownAvatarRing, avatarSize: CGFloat(MeeshyCollapsingHeroRecipe.avatarExpanded))),
+            avatarCaption: ProfileHeroPlan.voiceTitleDrop(voiceState),
             banner: { heroBanner(progress: progress) },
             leading: { heroCloseButton },
             trailing: { heroTrailing(progress: progress) },
-            avatar: { size in heroAvatar(size: size) }
+            avatar: { size in heroAvatar(size: size, voiceState: voiceState) }
         )
+        .environment(\.avatarListeningSuppressed, voiceState.isActive)
     }
 
     /// « Retour » (‹) en plein écran, « Fermer » (⌄) en feuille : un bouton de verre du kit (K02) ; la feuille joue son
@@ -259,13 +275,15 @@ extension UserProfileSheet {
     }
 
     /// L'avatar du héros, à la taille que K28 lui donne : grand sous la bannière, mini dans la barre repliée. L'anneau
-    /// de story ne tient que sur le grand ; toucher la photo l'ouvre en plein écran.
-    func heroAvatar(size: CGFloat) -> some View {
+    /// de story ne tient que sur le grand ; toucher la photo l'ouvre en plein écran. Une voix en cours vit derrière lui
+    /// (#20531), sa légende sous le grand.
+    func heroAvatar(size: CGFloat, voiceState: ProfileHeroVoiceState) -> some View {
         let avatarName = displayUser.resolvedDisplayName
         let showRing = !isIdentityMuted
         // App câblée → état réel (pas d'anneau sans story active) ; legacy (nil) → anneau décoratif historique.
         let ringState = ProfileHeroPlan.storyRing(showRing ? (storyRingState ?? .read) : .none, avatarSize: Double(size))
         let context = AvatarContext.custom(size)
+        let storyRingSize: CGFloat? = ringState == .none ? nil : context.ringSize
         let photoHint = String(localized: "profile.avatar.viewFullscreen.a11y", defaultValue: "Ouvre la photo en plein écran", bundle: .module)
 
         return MeeshyLivePresence { MeeshyAvatar(
@@ -284,8 +302,10 @@ extension UserProfileSheet {
         .avatarRing(
             shownAvatarRing,
             avatarSize: context.size,
-            storyRingSize: ringState == .none ? nil : context.ringSize
+            storyRingSize: storyRingSize
         )
+        .background { heroVoiceHalo(size: size, storyRingSize: storyRingSize, voiceState: voiceState) }
+        .overlay(alignment: .bottom) { heroVoiceCaption(size: size, voiceState: voiceState) }
         .overlay(alignment: .bottomLeading) {
             ProfileHeroSignals(userId: isIdentityMuted || isCurrentUser ? nil : resolvedUserId, avatarSize: size,
                                tint: accentTint)
@@ -306,6 +326,24 @@ extension UserProfileSheet {
                     openFullscreenImage(url: bannerURL, fallback: avatarName)
                 }
             }
+        }
+    }
+
+    /// La voix derrière l'avatar ET son cadre, du bord de ce qu'il peint jusqu'à 35 % de son rayon au-delà.
+    @ViewBuilder
+    private func heroVoiceHalo(size: CGFloat, storyRingSize: CGFloat?, voiceState: ProfileHeroVoiceState) -> some View {
+        if let heroVoice, let userId = heroVoiceUserId {
+            let halo = ProfileHeroPlan.voiceHalo(avatarSize: size, ring: shownAvatarRing, storyRingSize: storyRingSize)
+            ProfileHeroVoiceHalo(voice: heroVoice, userId: userId, isActive: voiceState.isActive,
+                                 baseRadius: halo.baseRadius, maxAmplitude: halo.maxAmplitude)
+        }
+    }
+
+    @ViewBuilder
+    private func heroVoiceCaption(size: CGFloat, voiceState: ProfileHeroVoiceState) -> some View {
+        if let heroVoice, let userId = heroVoiceUserId {
+            ProfileHeroVoiceCaption(voice: heroVoice, userId: userId, isShown: voiceState.showsCaption,
+                                    avatarSize: size, avatarSpill: AvatarRingGeometry.spill(shownAvatarRing, avatarSize: size))
         }
     }
 

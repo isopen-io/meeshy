@@ -338,7 +338,7 @@ export function browserAppUpdateEnvironment(): AppUpdateEnvironment {
 
 /** `/build-info.json`, jamais depuis un cache — `{ build: { commit } }` (Dockerfile). */
 export async function readServedRevision(): Promise<string | null> {
-  const response = await fetch(BUILD_INFO_URL, { cache: 'no-store' });
+  const response = await fetch(BUILD_INFO_URL, { cache: 'no-store', priority: 'low' });
   if (!response.ok) return null;
   return commitOf(await response.json());
 }

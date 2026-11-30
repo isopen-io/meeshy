@@ -578,7 +578,7 @@
     <string name="talkie_send_hold_hint">انقر مرتين مع الاستمرار، تحدّث، ثم ارفع إصبعك.</string>
     <string name="talkie_send_leave_voice">اترك رسالة صوتية</string>
     <string name="talkie_send_leave_voice_a11y">اترك رسالة صوتية لـ %1$s</string>
-    <string name="talkie_send_limit">ثلاثون ثانية كحد أقصى: توقفت المداخلة.</string>
+    <string name="talkie_send_limit">%1$d ثانية كحد أقصى: أُرسل صوتك.</string>
     <string name="talkie_send_mic_denied">اسمح باستخدام الميكروفون لاستعمال جهاز اللاسلكي.</string>
     <string name="talkie_send_offline">غير متصل: تعذّر إرسال جهاز اللاسلكي.</string>
     <string name="talkie_send_rate_limited">مداخلات كثيرة جدًا: أعد المحاولة بعد لحظة.</string>

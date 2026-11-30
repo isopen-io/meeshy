@@ -129,6 +129,7 @@ function document(route: string, page: ContentPage, sheet: string): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
 <title>${escape(title)}</title>
 <meta name="description" content="${escape(page.description)}">
 <link rel="canonical" href="${escape(url)}">
@@ -224,6 +225,7 @@ function check(route: string, html: string, page: ContentPage): void {
     failures.push("le script d'amorçage du schéma est absent ou altéré");
   }
   if (!html.includes('property="og:description"')) failures.push('og:description absent');
+  if (!html.includes('<meta name="color-scheme" content="dark light">')) failures.push('meta color-scheme absente : éclair blanc avant la feuille (#21151)');
   /* L'APERÇU D'UN LIEN PARTAGÉ (#10192) : une image 1200 × 630, servie par
      l'image web (adresse ABSOLUE : la coque, qui ne l'embarque pas, la lit
      aussi en ligne), et la grande carte qui la montre. */
