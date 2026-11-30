@@ -13,14 +13,15 @@ import {
   AccountSection,
   AppearanceSection,
   DataSection,
+  DeleteAccountButton,
+  InterfaceFeaturesSection,
   LogoutButton,
+  MediaSection,
   NotificationsSection,
-  PacksSection,
   PrivacySection,
   ProfileCard,
   SettingsContent,
   SettingsHeaderBar,
-  ToolsSection,
   type PreferencesView,
 } from './settings-sections';
 
@@ -119,13 +120,13 @@ describe('la carte de profil', () => {
   });
 });
 
-describe('le compte — seule la suppression reste offerte', () => {
+describe('le compte, et la suppression du compte en pied (#18593)', () => {
   /* #6715 : la page de suppression est portée dans la v2, à l'adresse que les
      e-mails visent. La rangée y mène dans le MÊME onglet, sans légende « version
      classique » — et, son adresse étant relative, chaque environnement ouvre SA
      page : un testeur de staging n'atterrit plus sur la production (#6354). */
   test('la suppression du compte ouvre sa page de la v2, dans le même onglet', () => {
-    const host = dom(<AccountSection language="fr" />);
+    const host = dom(<DeleteAccountButton language="fr" />);
     const link = linkTo(host, '/account/deletion');
     expect(link).not.toBeNull();
     expect(link?.hasAttribute('target')).toBe(false);
@@ -141,7 +142,11 @@ describe('le compte — seule la suppression reste offerte', () => {
     const row = host.querySelector<HTMLAnchorElement>('[data-settings-security]');
     expect(row?.textContent).toContain('Sécurité');
     expect(row?.getAttribute('href')).toBe('/settings?volet=securite');
-    expect(host.querySelectorAll('a')).toHaveLength(2);
+    expect(host.querySelectorAll('a')).toHaveLength(1);
+  });
+
+  test('« Compte » ne voisine plus la suppression : elle vit seule, en dernier', () => {
+    expect(linkTo(dom(<AccountSection language="fr" />), '/account/deletion')).toBeNull();
   });
 });
 
@@ -303,7 +308,7 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
   });
 });
 
-describe('les données — seul l’export reste offert', () => {
+describe('« Données et stockage » — seul l’export reste offert', () => {
   /* #6725 : l'export de données est porté dans la v2, à l'adresse dédiée
      `/settings/data-export`. La rangée y mène dans le MÊME onglet. */
   test('exporter mes données ouvre sa page de la v2, dans le même onglet', () => {
@@ -317,23 +322,26 @@ describe('les données — seul l’export reste offert', () => {
   /* Le legacy est décommissionné (#6702) : médias et messages, que la v2 ne
      porte pas encore, n'ont plus aucune adresse où mener. MASQUÉS — ni lien,
      ni rangée inerte (loi 4). #6723, #6724. */
-  test('médias et messages, non portés, ne sont pas offerts', () => {
+  test('le titre est celui d’iOS, et ni médias ni messages n’y sont', () => {
     const host = dom(<DataSection language="fr" />);
+    expect(host.querySelector('h2')?.textContent).toBe('DONNÉES ET STOCKAGE');
     expect(host.textContent).not.toContain('Médias');
     expect(host.textContent).not.toContain('Messages');
     expect(host.querySelectorAll('a')).toHaveLength(1);
   });
 });
 
-describe('les packs et téléchargements (#10149)', () => {
-  /* Demande porteur 2026-10-11 : la Boutique des stickers ET celle des cadres
-     du jeu. Un volet des réglages, sans route neuve (première peinture). */
+describe('la boutique (#10149) vit dans « Apparence » (#18593)', () => {
+  /* Un pack DÉCORE : la rangée a quitté « Packs et téléchargements » pour
+     « Apparence », comme sur iOS. Elle ouvre toujours le volet des packs. */
   test('la rangée ouvre le volet des packs des réglages', () => {
-    const host = dom(<PacksSection language="fr" />);
+    const host = dom(
+      <AppearanceSection language="fr" theme="system" onTheme={noop} interfaceChoice={null} onInterfaceLanguage={noop} primaryLanguage="fr" />,
+    );
     const row = host.querySelector<HTMLAnchorElement>('[data-settings-packs]');
     expect(row?.getAttribute('href')).toBe('/settings?volet=packs');
     expect(row?.textContent).toBe('Boutique');
-    expect(host.textContent).toContain('PACKS ET TÉLÉCHARGEMENTS');
+    expect(host.querySelector('h2')?.textContent).toBe('APPARENCE');
   });
 });
 
@@ -346,8 +354,9 @@ describe('la galerie (#8308, #14641)', () => {
 });
 
 describe('le téléchargement automatique des médias (#6333)', () => {
-  test('la section Données porte une politique par type, images puis vidéos, aux défauts d’iOS', () => {
-    const host = dom(<DataSection language="fr" />);
+  test('le bloc « Médias » porte une politique par type, images puis vidéos, aux défauts d’iOS', () => {
+    const host = dom(<MediaSection language="fr" />);
+    expect(host.querySelector('h2')?.textContent).toBe('MÉDIAS');
     const row = host.querySelector('[data-settings-media-download]');
     expect(row?.textContent).toContain('Téléchargement auto');
     expect(row?.textContent).toContain('Sous 100 Ko');
@@ -361,11 +370,11 @@ describe('le téléchargement automatique des médias (#6333)', () => {
 
 describe('la traduction sur l’appareil (#9898)', () => {
   test('sans réglage fourni, aucune bascule n’est offerte', () => {
-    expect(dom(<DataSection language="fr" />).querySelector('[data-setting="deviceTranslation"]')).toBeNull();
+    expect(dom(<InterfaceFeaturesSection language="fr" />).querySelector('[data-setting="deviceTranslation"]')).toBeNull();
   });
 
   test('la bascule s’annonce avec son état ; la légende nomme les sept langues, la taille d’une paire et ce que le serveur garde', () => {
-    const on = dom(<DataSection language="fr" deviceTranslation={{ ready: true, enabled: true, onToggle: noop }} />);
+    const on = dom(<InterfaceFeaturesSection language="fr" deviceTranslation={{ ready: true, enabled: true, onToggle: noop }} />);
     const toggle = switchNamed(on, 'Traduire sur cet appareil');
     expect(toggle?.getAttribute('aria-checked')).toBe('true');
     expect(toggle?.getAttribute('data-setting')).toBe('deviceTranslation');
@@ -376,17 +385,17 @@ describe('la traduction sur l’appareil (#9898)', () => {
     expect(on.textContent).toContain('par le serveur');
     expect(on.textContent).toContain('non chiffrées de bout en bout');
 
-    const off = dom(<DataSection language="fr" deviceTranslation={{ ready: true, enabled: false, onToggle: noop }} />);
+    const off = dom(<InterfaceFeaturesSection language="fr" deviceTranslation={{ ready: true, enabled: false, onToggle: noop }} />);
     expect(switchNamed(off, 'Traduire sur cet appareil')?.getAttribute('aria-checked')).toBe('false');
   });
 
   test('tant que l’accord n’est pas lu sur l’appareil, la bascule existe mais n’est pas actionnable', () => {
-    const host = dom(<DataSection language="fr" deviceTranslation={{ ready: false, enabled: false, onToggle: noop }} />);
+    const host = dom(<InterfaceFeaturesSection language="fr" deviceTranslation={{ ready: false, enabled: false, onToggle: noop }} />);
     expect(switchNamed(host, 'Traduire sur cet appareil')?.hasAttribute('disabled')).toBe(true);
   });
 
   test('la rangée est légendée : la légende est lue avec la bascule', () => {
-    const host = dom(<DataSection language="fr" deviceTranslation={{ ready: true, enabled: false, onToggle: noop }} />);
+    const host = dom(<InterfaceFeaturesSection language="fr" deviceTranslation={{ ready: true, enabled: false, onToggle: noop }} />);
     const toggle = switchNamed(host, 'Traduire sur cet appareil');
     const described = (toggle?.getAttribute('aria-describedby') ?? '')
       .split(' ')
@@ -399,7 +408,7 @@ describe('la traduction sur l’appareil (#9898)', () => {
   test('chaque langue d’interface la dit, depuis son catalogue chargé à la demande', async () => {
     for (const language of ['en', 'es', 'pt', 'de', 'it', 'ar'] as const) {
       await Promise.all([loadInterfaceCatalog(language), loadDeviceTranslationCatalog(language)]);
-      const host = dom(<DataSection language={language} deviceTranslation={{ ready: true, enabled: true, onToggle: noop }} />);
+      const host = dom(<InterfaceFeaturesSection language={language} deviceTranslation={{ ready: true, enabled: true, onToggle: noop }} />);
       const toggle = host.querySelector('[data-setting="deviceTranslation"]');
       expect(toggle?.getAttribute('aria-label') ?? '').not.toBe('');
       expect(host.textContent).toContain('110');
@@ -574,9 +583,11 @@ describe('les réglages ne mènent plus au legacy', () => {
         <PrivacySection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />
         <AppearanceSection language="fr" theme="system" onTheme={noop} interfaceChoice={null} onInterfaceLanguage={noop} primaryLanguage="fr" />
         <NotificationsSection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />
+        <MediaSection language="fr" />
+        <InterfaceFeaturesSection language="fr" showAdmin />
         <DataSection language="fr" />
-        <ToolsSection language="fr" showAdmin />
         <AboutSection language="fr" version="2.0.2" />
+        <DeleteAccountButton language="fr" />
       </>,
     );
 
@@ -603,64 +614,41 @@ describe('les réglages ne mènent plus au legacy', () => {
       expect({ label, present: rowLabels.includes(label) }).toEqual({ label, present: false });
     }
     expect(rowLabels).toContain('Exporter mes données');
-    expect(rowLabels).toContain('Messages favoris');
   });
 });
 
-describe('les outils', () => {
-  test('la progression mène à son écran', () => {
-    expect(linkTo(dom(<ToolsSection language="fr" />), '/me/progression')?.textContent).toContain('Ma Légende');
+describe('plus aucune rangée qui renseigne (#18593)', () => {
+  /* Les Réglages règlent ; le Profil renseigne. Favoris, publications
+     enregistrées, mes sons et Ma Légende ont quitté la section « Outils »
+     pour la fiche (« Mes contenus », « Mon activité »). */
+  const everyRow = () =>
+    dom(
+      <>
+        <AccountSection language="fr" />
+        <AppearanceSection language="fr" theme="system" onTheme={noop} interfaceChoice={null} onInterfaceLanguage={noop} primaryLanguage="fr" />
+        <MediaSection language="fr" />
+        <InterfaceFeaturesSection language="fr" showAdmin />
+        <DataSection language="fr" />
+        <AboutSection language="fr" version="2.0.2" />
+      </>,
+    );
+
+  test('ni favoris, ni publications enregistrées, ni mes sons, ni Ma Légende', () => {
+    const host = everyRow();
+    for (const href of ['/me/starred-messages', '/me/bookmarks', '/me/sounds', '/me/progression']) {
+      expect({ href, present: linkTo(host, href) !== null }).toEqual({ href, present: false });
+    }
   });
 
-  test('les réglages du jeu (#9481) ont leur rangée, juste sous Progression', () => {
-    const rows = [...dom(<ToolsSection language="fr" />).querySelectorAll('a[href]')].map((a) => a.getAttribute('href'));
-    expect(linkTo(dom(<ToolsSection language="fr" />), '/me/progression/reglages')?.textContent).toContain('Jeu');
-    expect(rows.indexOf('/me/progression/reglages')).toBe(rows.indexOf('/me/progression') + 1);
+  test('les réglages du jeu (#9481) restent : un réglage, rangé dans « Fonctions de l’interface »', () => {
+    const host = dom(<InterfaceFeaturesSection language="fr" />);
+    expect(linkTo(host, '/me/progression/reglages')?.textContent).toContain('Jeu');
+    expect(host.querySelector('h2')?.textContent).toBe("FONCTIONS DE L'INTERFACE");
   });
 
-  /**
-   * **LA PORTE DES PUBLICATIONS ENREGISTRÉES** (#7286) — iOS la pose dans
-   * « Outils » (`SettingsView.swift`, `meeshyToolsSection`, `bookmark.fill`),
-   * juste après les messages favoris et avant les statistiques. Le web n'en
-   * avait AUCUNE : on enregistrait, et l'effet du geste restait invisible
-   * pour toujours à celui qui le faisait.
-   *
-   * Ce témoin ne mesure pas le libellé seul — il mesure que la rangée MÈNE
-   * quelque part. Une rangée sans adresse serait le contrôle qui ment (loi 4),
-   * exactement le défaut que l'issue nomme un cran plus bas.
-   */
-  test('les publications enregistrées ont leur rangée, et elle MÈNE à l’écran', () => {
-    const rangee = linkTo(dom(<ToolsSection language="fr" />), '/me/bookmarks');
-    expect(rangee?.textContent).toContain('Publications enregistrées');
-  });
-
-  test('elle arrive AVANT la progression — l’ordre d’iOS, pas l’ordre d’arrivée', () => {
-    const html = renderToStaticMarkup(<ToolsSection language="fr" />);
-    expect(html.indexOf('/me/bookmarks')).toBeGreaterThan(-1);
-    expect(html.indexOf('/me/bookmarks')).toBeLessThan(html.indexOf('/me/progression'));
-  });
-
-  /**
-   * **LA PORTE DES MESSAGES FAVORIS** (#7286) — la PREMIÈRE rangée « Outils »
-   * d'iOS (`SettingsView.swift`, `meeshyToolsSection` : `star.fill`, teinte
-   * `warning`, `settings.tools.starred`), avant les publications enregistrées.
-   * Elle MÈNE à l'écran : une rangée sans adresse serait le contrôle qui ment.
-   */
-  test('les messages favoris ont leur rangée, et elle MÈNE à l’écran', () => {
-    const rangee = linkTo(dom(<ToolsSection language="fr" />), '/me/starred-messages');
-    expect(rangee?.textContent).toContain('Messages favoris');
-    expect(rangee?.hasAttribute('data-settings-starred-messages')).toBe(true);
-  });
-
-  test('elle est la PREMIÈRE rangée des outils, avant les publications enregistrées — l’ordre d’iOS', () => {
-    const rows = [...dom(<ToolsSection language="fr" showAdmin />).querySelectorAll('a[href]')].map((a) => a.getAttribute('href'));
-    expect(rows[0]).toBe('/me/starred-messages');
-    expect(rows.indexOf('/me/starred-messages')).toBeLessThan(rows.indexOf('/me/bookmarks'));
-  });
-
-  test('son étoile porte la teinte `warning`, comme sur iOS', () => {
-    const icone = linkTo(dom(<ToolsSection language="fr" />), '/me/starred-messages')?.querySelector('svg')?.parentElement;
-    expect(icone?.getAttribute('style') ?? '').toContain('var(--color-warning)');
+  test('l’administration ne s’offre qu’à qui y a droit', () => {
+    expect(dom(<InterfaceFeaturesSection language="fr" />).querySelector('[data-settings-admin]')).toBeNull();
+    expect(dom(<InterfaceFeaturesSection language="fr" showAdmin />).querySelector('[data-settings-admin]')).not.toBeNull();
   });
 });
 

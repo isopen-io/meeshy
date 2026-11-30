@@ -8,6 +8,7 @@ import deVerifyEmail from './catalog-de-verify-email';
 import deDevicePush from './catalog-de-device-push';
 import dePassword from './catalog-de-password';
 import deAccounts from './catalog-de-accounts';
+import deSettingsStrata from './catalog-de-settings-strata';
 import deCall from './catalog-de-call';
 import deRowActions from './catalog-de-row-actions';
 import deEngagement from './catalog-de-engagement';
@@ -225,6 +226,7 @@ const de = {
   ...dePassword,
   ...deDevicePush,
   ...deAccounts,
+  ...deSettingsStrata,
   ...deCall,
   ...deRowActions,
   ...deEngagement,
@@ -479,11 +481,9 @@ const de = {
   'settings.notifications.title': 'Mitteilungen',
   'settings.notif.sounds': 'Töne',
   'settings.notif.more_options': 'Weitere Optionen',
-  'settings.section.data': 'Daten',
   'settings.media': 'Medien',
   'settings.messages': 'Nachrichten',
   'settings.export_data': 'Meine Daten exportieren',
-  'settings.section.tools': 'Werkzeuge',
   'settings.tools.progression': 'Meine Legende',
   'settings.tools.game': 'Spiel',
   'settings.section.about': 'Über',
@@ -1087,7 +1087,6 @@ const de = {
   ...deContentCard,
   ...deStoriesMine,
   'settings.tools.sounds': 'Meine Sounds',
-  'settings.section.packs': 'Pakete und Downloads',
   'settings.packs.shop': 'Shop',
   ...deContactCard,
   ...deQuote,

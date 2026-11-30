@@ -28,6 +28,7 @@ import frVerifyEmail from './catalog-fr-verify-email';
 import frDevicePush from './catalog-fr-device-push';
 import frPassword from './catalog-fr-password';
 import frAccounts from './catalog-fr-accounts';
+import frSettingsStrata from './catalog-fr-settings-strata';
 import frCall from './catalog-fr-call';
 import frRowActions from './catalog-fr-row-actions';
 import frEngagement from './catalog-fr-engagement';
@@ -214,6 +215,7 @@ const fr = {
   ...frPassword,
   ...frDevicePush,
   ...frAccounts,
+  ...frSettingsStrata,
   ...frCall,
   ...frRowActions,
   ...frEngagement,
@@ -476,11 +478,9 @@ const fr = {
   'settings.notifications.title': 'Notifications',
   'settings.notif.sounds': 'Sons',
   'settings.notif.more_options': "Plus d'options",
-  'settings.section.data': 'Données',
   'settings.media': 'Médias',
   'settings.messages': 'Messages',
   'settings.export_data': 'Exporter mes données',
-  'settings.section.tools': 'Outils',
   'settings.tools.progression': 'Ma Légende',
   'settings.tools.game': 'Jeu',
   'settings.section.about': 'À propos',
@@ -1101,7 +1101,6 @@ const fr = {
 
   ...frStoriesMine,
   'settings.tools.sounds': 'Mes sons',
-  'settings.section.packs': 'Packs et téléchargements',
   'settings.packs.shop': 'Boutique',
   ...frFeedPost,
   ...frContactCard,

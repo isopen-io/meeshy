@@ -9,7 +9,8 @@
  * geste, ni que la déconnexion efface la session. Ce gate mesure, pour chaque
  * schéma × gabarit (390 × 844, 320 × 568) :
  *
- *  1. l'écran d'attente a disparu ; les sections d'iOS sont là ; treize bascules
+ *  1. l'écran d'attente a disparu ; les blocs d'iOS sont là, en deux strates
+ *     (#18593 : la vie, puis le pli « Annexes », puis le pied) ; treize bascules
  *     (« Sauvegarder média » synchronisée en Confidentialité depuis #14641,
  *     « Recevoir des Bring » en Notifications depuis #16588, « Un de mes Sangs
  *     tout près » en Notifications depuis #20540), plus
@@ -136,6 +137,12 @@ const within = (page, predicate, arg) =>
     () => true,
     () => false,
   );
+/* Les annexes (#18593) vivent sous un pli replié à chaque ouverture : on le déplie avant de mesurer ce qu'il porte. */
+const unfoldAnnex = async (page) => {
+  if ((await page.getAttribute('[data-settings-annex]', 'aria-expanded')) === 'true') return;
+  await page.click('[data-settings-annex]');
+  await page.waitForSelector('[data-settings-version]');
+};
 
 const browser = await launchChromium();
 try {
@@ -170,13 +177,23 @@ try {
       await page.waitForSelector('[data-settings-profile]');
       await page.waitForSelector('section[aria-labelledby="settings-privacy"] [role="switch"]');
       await page.waitForTimeout(300);
+      /* LES DEUX STRATES (#18593, iso #18589) — le pli « Annexes » est replié à l'ouverture : ses blocs ne sont pas montés. */
+      check((await page.getAttribute('[data-settings-annex]', 'aria-expanded')) === 'false', `${label} : le pli « Annexes » est replié à l'ouverture`);
+      check((await page.$('[data-settings-version]')) === null, `${label} : replié, les annexes ne sont pas montées`);
+      await unfoldAnnex(page);
       check((await page.$('text=Cet écran arrive bientôt.')) === null, `${label} : l'écran d'attente a disparu`);
       check((await textOf(page, 'h1')) === 'Réglages', `${label} : le titre (« ${await textOf(page, 'h1')} »)`);
       const sections = await page.$$eval('#contenu section h2', (els) => els.map((el) => (el.textContent ?? '').trim()));
+      const strata = ['COMPTE', 'NOTIFICATIONS', 'APPARENCE', 'MÉDIAS', "FONCTIONS DE L'INTERFACE", 'DONNÉES ET STOCKAGE', 'À PROPOS'];
       check(
-        ['COMPTE', 'CONFIDENTIALITÉ', 'APPARENCE', 'NOTIFICATIONS', 'DONNÉES', 'OUTILS', 'À PROPOS'].every((title) => sections.includes(title)),
-        `${label} : les sections d'iOS, « Données » comprise depuis que l'export y mène (#6725) (${JSON.stringify(sections)})`,
+        JSON.stringify(sections.filter((title) => strata.includes(title))) === JSON.stringify(strata) && !sections.includes('OUTILS'),
+        `${label} : les blocs d'iOS dans l'ordre des deux strates, plus d'« Outils » (${JSON.stringify(sections)})`,
       );
+      const footer = await page.evaluate(() => {
+        const last = [...document.querySelectorAll('#contenu a[href], #contenu button')].at(-1);
+        return last?.getAttribute('href') ?? null;
+      });
+      check(footer === '/account/deletion', `${label} : la suppression du compte est la dernière rangée (${footer})`);
       check((await page.$$('[role="switch"]:not([data-setting="deviceTranslation"])')).length === 13, `${label} : treize bascules que la passerelle obéit`);
       check(
         (await page.$$('section[aria-labelledby="settings-notifications"] [role="switch"][data-setting="bringEnabled"]')).length === 1,
@@ -288,6 +305,7 @@ try {
 
       await context.setOffline(true);
       await page.waitForSelector('[data-settings-offline]');
+      await unfoldAnnex(page);
       check(
         (await page.$$eval('[role="switch"]:not([data-setting="deviceTranslation"])', (els) => els.filter((el) => !el.disabled).length)) === 0,
         `${label} : hors ligne, aucune bascule de la passerelle n'est actionnable`,

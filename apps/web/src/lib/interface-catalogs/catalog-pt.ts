@@ -8,6 +8,7 @@ import ptVerifyEmail from './catalog-pt-verify-email';
 import ptDevicePush from './catalog-pt-device-push';
 import ptPassword from './catalog-pt-password';
 import ptAccounts from './catalog-pt-accounts';
+import ptSettingsStrata from './catalog-pt-settings-strata';
 import ptCall from './catalog-pt-call';
 import ptRowActions from './catalog-pt-row-actions';
 import ptEngagement from './catalog-pt-engagement';
@@ -229,6 +230,7 @@ const pt = {
   ...ptPassword,
   ...ptDevicePush,
   ...ptAccounts,
+  ...ptSettingsStrata,
   ...ptCall,
   ...ptRowActions,
   ...ptEngagement,
@@ -483,11 +485,9 @@ const pt = {
   'settings.notifications.title': 'Notificações',
   'settings.notif.sounds': 'Sons',
   'settings.notif.more_options': 'Mais opções',
-  'settings.section.data': 'Dados',
   'settings.media': 'Mídia',
   'settings.messages': 'Mensagens',
   'settings.export_data': 'Exportar meus dados',
-  'settings.section.tools': 'Ferramentas',
   'settings.tools.progression': 'Minha Lenda',
   'settings.tools.game': 'Jogo',
   'settings.section.about': 'Sobre',
@@ -1091,7 +1091,6 @@ const pt = {
   ...ptContentCard,
   ...ptStoriesMine,
   'settings.tools.sounds': 'Meus sons',
-  'settings.section.packs': 'Pacotes e downloads',
   'settings.packs.shop': 'Loja',
   ...ptContactCard,
   ...ptQuote,

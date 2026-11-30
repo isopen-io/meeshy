@@ -8,6 +8,7 @@ import arVerifyEmail from './catalog-ar-verify-email';
 import arDevicePush from './catalog-ar-device-push';
 import arPassword from './catalog-ar-password';
 import arAccounts from './catalog-ar-accounts';
+import arSettingsStrata from './catalog-ar-settings-strata';
 import arCall from './catalog-ar-call';
 import arRowActions from './catalog-ar-row-actions';
 import arEngagement from './catalog-ar-engagement';
@@ -225,6 +226,7 @@ const ar = {
   ...arPassword,
   ...arDevicePush,
   ...arAccounts,
+  ...arSettingsStrata,
   ...arCall,
   ...arRowActions,
   ...arEngagement,
@@ -477,11 +479,9 @@ const ar = {
   'settings.notifications.title': 'الإشعارات',
   'settings.notif.sounds': 'الأصوات',
   'settings.notif.more_options': 'المزيد من الخيارات',
-  'settings.section.data': 'البيانات',
   'settings.media': 'الوسائط',
   'settings.messages': 'الرسائل',
   'settings.export_data': 'تصدير بياناتي',
-  'settings.section.tools': 'الأدوات',
   'settings.tools.progression': 'أسطورتي',
   'settings.tools.game': 'اللعبة',
   'settings.section.about': 'حول',
@@ -1084,7 +1084,6 @@ const ar = {
   ...arContentCard,
   ...arStoriesMine,
   'settings.tools.sounds': 'أصواتي',
-  'settings.section.packs': 'الحزم والتنزيلات',
   'settings.packs.shop': 'المتجر',
   ...arContactCard,
   ...arQuote,

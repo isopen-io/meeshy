@@ -8,6 +8,7 @@ import enVerifyEmail from './catalog-en-verify-email';
 import enDevicePush from './catalog-en-device-push';
 import enPassword from './catalog-en-password';
 import enAccounts from './catalog-en-accounts';
+import enSettingsStrata from './catalog-en-settings-strata';
 import enCall from './catalog-en-call';
 import enRowActions from './catalog-en-row-actions';
 import enEngagement from './catalog-en-engagement';
@@ -225,6 +226,7 @@ const en = {
   ...enPassword,
   ...enDevicePush,
   ...enAccounts,
+  ...enSettingsStrata,
   ...enCall,
   ...enRowActions,
   ...enEngagement,
@@ -479,11 +481,9 @@ const en = {
   'settings.notifications.title': 'Notifications',
   'settings.notif.sounds': 'Sounds',
   'settings.notif.more_options': 'More options',
-  'settings.section.data': 'Data',
   'settings.media': 'Media',
   'settings.messages': 'Messages',
   'settings.export_data': 'Export my data',
-  'settings.section.tools': 'Tools',
   'settings.tools.progression': 'My Legend',
   'settings.tools.game': 'Game',
   'settings.section.about': 'About',
@@ -1087,7 +1087,6 @@ const en = {
   ...enContentCard,
   ...enStoriesMine,
   'settings.tools.sounds': 'My sounds',
-  'settings.section.packs': 'Packs and downloads',
   'settings.packs.shop': 'Shop',
   ...enContactCard,
   ...enQuote,

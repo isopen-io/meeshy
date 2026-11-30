@@ -12,7 +12,7 @@ import ProfileScreen from './profile';
 
 /**
  * **SON PROFIL, PAR ONGLETS** (#6330) — l'essentiel d'un coup (bannière,
- * identité, compteurs) puis Détails · Publications · Activité. Ce qui se
+ * identité, ancienneté) puis Détails · Publications (#18593 : « Activité » fondue dans la fiche). Ce qui se
  * mesure ici est le CÂBLAGE de l'écran : les lois des sections sont dans
  * `profile.test.tsx`, celle des onglets dans `lib/profile/tabs.test.ts`.
  */
@@ -77,31 +77,50 @@ const open = async (el: HTMLElement, tab: string) => {
 
 const selected = (el: Element) => el.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-profile-tab');
 
+const followsIn = (first: Element | null | undefined, second: Element | null | undefined): boolean =>
+  first !== null && first !== undefined && second !== null && second !== undefined && (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
 describe('son profil se lit par onglets', () => {
-  test('Détails, Publications, Activité — Détails ouvert d’abord', async () => {
+  test('Détails, Publications — Détails ouvert d’abord ; « Activité » s’est fondue dans la fiche (#18593)', async () => {
     const el = await mount();
-    expect([...el.querySelectorAll('[role="tab"]')].map((node) => node.getAttribute('data-profile-tab'))).toEqual(['details', 'posts', 'activity']);
+    expect([...el.querySelectorAll('[role="tab"]')].map((node) => node.getAttribute('data-profile-tab'))).toEqual(['details', 'posts']);
     expect(selected(el)).toBe('details');
   });
 
-  test('les compteurs se lisent d’un coup, au-dessus des onglets, quel que soit l’onglet ouvert', async () => {
+  test('l’ancienneté se lit en une ligne sous mon nom, au-dessus des onglets — plus de section « Membre depuis »', async () => {
     const el = await mount();
-    expect(el.querySelectorAll('[data-stat]').length).toBe(4);
-    await open(el, 'activity');
-    expect(el.querySelectorAll('[data-stat]').length).toBe(4);
-    const stats = el.querySelector('#profile-stats');
-    const tablist = el.querySelector('[role="tablist"]');
-    expect(stats !== null && tablist !== null && (stats.compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
+    const line = el.querySelector('[data-profile-membership]');
+    expect(line?.textContent).toContain('Sur Meeshy depuis');
+    expect(followsIn(line, el.querySelector('[role="tablist"]'))).toBe(true);
+    expect(el.querySelector('#profile-member-since')).toBeNull();
+    expect(el.querySelector('#profile-stats')).toBeNull();
   });
 
-  test('Détails porte l’identité, le contact, les langues et l’ancienneté', async () => {
+  test('Détails porte la fiche en blocs, dans l’ordre d’iOS : cercles, identité, contact, langues, activité, contenus', async () => {
     const el = await mount();
     const panel = el.querySelector('[role="tabpanel"]');
-    expect(panel?.querySelector('#profile-identity')).not.toBeNull();
-    expect(panel?.querySelector('#profile-contact')).not.toBeNull();
-    expect(panel?.querySelector('#profile-languages')).not.toBeNull();
-    expect(panel?.querySelector('#profile-member-since')).not.toBeNull();
-    expect(panel?.querySelector('[data-profile-progression]')).toBeNull();
+    const order = ['#profile-circles', '#profile-identity', '#profile-contact', '#profile-languages', '#profile-activity', '#profile-saved-content'].map((id) =>
+      panel?.querySelector(id)?.closest('section'),
+    );
+    expect(order.every((node) => node !== null && node !== undefined)).toBe(true);
+    expect(order.slice(1).every((node, index) => followsIn(order[index], node))).toBe(true);
+  });
+
+  test('« Mon activité » : trois nombres qui disent Meeshy, puis Ma Légende', async () => {
+    const el = await mount();
+    const activity = el.querySelector('#profile-activity')?.closest('section');
+    expect([...(activity?.querySelectorAll('[data-stat]') ?? [])].map((node) => node.getAttribute('data-stat'))).toEqual([
+      'totalMessages',
+      'totalConversations',
+      'totalTranslations',
+    ]);
+    expect(activity?.querySelector('[data-profile-progression]')).not.toBeNull();
+  });
+
+  test('les demandes vivent dans « Mes cercles » : plus de rangée à part', async () => {
+    const el = await mount();
+    expect(el.querySelector('[data-profile-requests]')).toBeNull();
+    expect(el.querySelectorAll('[data-profile-circle]')).toHaveLength(5);
   });
 
   test('Publications demande SES publications — par son identifiant de compte, jamais un pseudo', async () => {
@@ -114,17 +133,16 @@ describe('son profil se lit par onglets', () => {
     expect(el.querySelector('[data-profile-posts-empty]')).not.toBeNull();
   });
 
-  test('Activité mène à la progression et aux demandes', async () => {
+  test('une ancienne adresse « ?tab=activity » retombe sur Détails, jamais sur un panneau vide', async () => {
+    window.history.replaceState(null, '', '/me?tab=activity');
     const el = await mount();
-    await open(el, 'activity');
-    expect(el.querySelector('[data-profile-progression]')).not.toBeNull();
-    expect(el.querySelector('[data-profile-requests]')).not.toBeNull();
-    expect(el.querySelector('#profile-identity')).toBeNull();
+    expect(selected(el)).toBe('details');
+    window.history.replaceState(null, '', '/me');
   });
 
   test('« Modifier » ramène sur Détails, où vivent les champs qu’il ouvre', async () => {
     const el = await mount();
-    await open(el, 'activity');
+    await open(el, 'posts');
     act(() => (el.querySelector('[data-profile-edit]') as HTMLButtonElement).click());
     await settle();
     expect(selected(el)).toBe('details');
