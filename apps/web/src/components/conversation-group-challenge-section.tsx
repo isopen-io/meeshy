@@ -154,7 +154,7 @@ export function ConversationGroupChallengeSection({
                   aria-label={t('groupChallenge.choose', { name: t(templateNameKeyOf(offer.key)) })}
                   onClick={() => void onChoose(offer.key)}
                   data-group-challenge-offer={offer.key}
-                  className="w-full rounded-card px-4 py-3 text-start disabled:opacity-50"
+                  className="w-full rounded-card px-4 py-3 text-start transition-transform active:scale-[0.98] motion-reduce:transition-none disabled:opacity-50"
                   style={{ minHeight: 44, backgroundColor: 'var(--color-ios-fill)' }}
                 >
                   <OfferLines offer={offer} t={t} language={language} />
