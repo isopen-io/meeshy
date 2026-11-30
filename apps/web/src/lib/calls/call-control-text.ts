@@ -24,6 +24,8 @@ function failureText(language: InterfaceLanguage, code: CallControlErrorCode, na
       return t(language, 'callControls.error.full');
     case 'RATE_LIMITED':
       return t(language, 'callControls.error.rateLimited');
+    case 'SERVICE_UNAVAILABLE':
+      return t(language, 'callControls.error.unavailable');
     case 'PERMISSION_DENIED':
       return t(language, 'callControls.error.denied');
     case 'CALL_NOT_ACTIVE':

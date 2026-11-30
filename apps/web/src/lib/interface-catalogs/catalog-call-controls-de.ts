@@ -48,6 +48,7 @@ const de = {
   'callControls.error.alreadyIn': '{name} ist bereits im Anruf',
   'callControls.error.full': 'Der Anruf ist voll',
   'callControls.error.rateLimited': 'Zu viele Versuche: Bitte gleich erneut versuchen',
+  'callControls.error.unavailable': 'Prüfung gerade nicht möglich: Bitte gleich erneut versuchen',
   'callControls.error.denied': 'Dieses Recht haben Sie in diesem Anruf nicht',
   'callControls.error.notActive': 'Der Anruf ist nicht mehr aktiv',
   'callControls.error.gone': '{name} ist nicht mehr im Anruf',

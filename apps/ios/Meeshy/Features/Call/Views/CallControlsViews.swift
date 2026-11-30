@@ -84,6 +84,8 @@ extension CallControlsCopy {
         switch code {
         case "RATE_LIMITED":
             return String(localized: "call.invite.rateLimited", defaultValue: "Trop de tentatives : réessayez dans un instant", bundle: .main)
+        case "SERVICE_UNAVAILABLE":
+            return String(localized: "call.invite.unavailable", defaultValue: "La vérification n’a pas abouti : réessayez dans un instant", bundle: .main)
         case "NOT_A_CONTACT":
             return String(format: String(localized: "call.invite.notContact", defaultValue: "%@ n’est pas dans vos contacts", bundle: .main), name)
         case "ALREADY_IN_CALL":
