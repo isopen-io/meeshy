@@ -534,9 +534,6 @@ export const callersIn = (contents, nsNames) => {
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
-  // Le défi de groupe de la semaine (#21062, tranche 2 de #17380) : la passerelle sert avant le tour client web.
-  'me.gameGroupChallengesByConversationId': { issue: 21069, reason: 'GET /me/game/group-challenges/:conversationId — les trois défis de la semaine et celui que le groupe a choisi' },
-  'me.gameGroupChallengesByConversationIdChoose': { issue: 21069, reason: 'POST /me/game/group-challenges/:conversationId/choose — choisir le défi de la semaine' },
   // Le jeton d'Activité en direct d'un partage de position (#19463, chantier #18857) : l'iPhone qui affiche
   // « Léo partage sa position » le confie à la passerelle, qui clôt l'Activité si le partage finit avant son terme.
   'me.liveActivityTokens': { issue: 19463, reason: 'POST /me/live-activity-tokens — l\'Activité en direct close par la passerelle à la fin du partage' },
