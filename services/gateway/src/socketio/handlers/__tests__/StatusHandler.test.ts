@@ -919,7 +919,12 @@ describe('StatusHandler', () => {
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
 
       const toResult = ((socket.to as jest.Mock).mock.results[0] as any).value;
-      expect(toResult.except).toHaveBeenCalledWith([BLOCKED_SOCKET_ID]);
+      // #21081 — la ROOM PERSONNELLE du refusé, et plus ses `socket.id` :
+      // l'exclusion doit survivre au redis-adapter, ce qu'une liste de sockets
+      // de CE processus ne faisait pas. `BLOCKED_SOCKET_ID` reste dans
+      // `userSockets` (la fabrique le pose), donc ce témoin tombe si
+      // l'exclusion y revient.
+      expect(toResult.except).toHaveBeenCalledWith([ROOMS.user(BLOCKED_VIEWER_ID)]);
       expect(toResult.emit).not.toHaveBeenCalled();
       const exceptEmit = ((toResult.except as jest.Mock).mock.results[0] as any).value.emit as jest.Mock;
       expect(exceptEmit).toHaveBeenCalledWith(
@@ -937,7 +942,12 @@ describe('StatusHandler', () => {
       await handler.handleTypingStop(socket, { conversationId: CONV_ID });
 
       const toResult = ((socket.to as jest.Mock).mock.results[1] as any).value;
-      expect(toResult.except).toHaveBeenCalledWith([BLOCKED_SOCKET_ID]);
+      // #21081 — la ROOM PERSONNELLE du refusé, et plus ses `socket.id` :
+      // l'exclusion doit survivre au redis-adapter, ce qu'une liste de sockets
+      // de CE processus ne faisait pas. `BLOCKED_SOCKET_ID` reste dans
+      // `userSockets` (la fabrique le pose), donc ce témoin tombe si
+      // l'exclusion y revient.
+      expect(toResult.except).toHaveBeenCalledWith([ROOMS.user(BLOCKED_VIEWER_ID)]);
       const exceptEmit = ((toResult.except as jest.Mock).mock.results[0] as any).value.emit as jest.Mock;
       expect(exceptEmit).toHaveBeenCalledWith(
         SERVER_EVENTS.TYPING_STOP,
@@ -1196,7 +1206,7 @@ describe('StatusHandler', () => {
       );
     });
 
-    it('passes blocked co-participant socket ids to broadcastFn on disconnect', async () => {
+    it('passes the blocked co-participant PERSONAL ROOM to broadcastFn on disconnect', async () => {
       const { connectedUsers, userSockets, prisma } = makeBlockedScenario();
       const socket = makeSocket();
       const handler = makeHandler({ prisma, connectedUsers, userSockets });
@@ -1211,7 +1221,8 @@ describe('StatusHandler', () => {
         ROOMS.conversation(CONV_ID),
         SERVER_EVENTS.TYPING_STOP,
         expect.objectContaining({ userId: USER_ID, isTyping: false }),
-        [BLOCKED_SOCKET_ID]
+        // #21081 — des rooms personnelles, résolues par chaque nœud.
+        [ROOMS.user(BLOCKED_VIEWER_ID)]
       );
     });
   });
