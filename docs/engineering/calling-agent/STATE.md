@@ -3355,3 +3355,30 @@ socket jusqu'au client.
 0. Si la PR du cycle 98 (#20959, #20976) n'est pas fusionnée : fusionner `dev` dans la branche et relancer `android.yml`. S'il est vert, fusionner la PR, puis fermer les deux issues.
 1. **#21092** (petit, Android) et **#21091** (trois miroirs, à faire avec #20883).
 2. #20975 (touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, #20958 (appareil), puis #20185 (recette staging), #11932, #12236, #16933, #20789. #21075 reste en dernier : son rendement est décroissant.
+
+## Cycle 99 — 2026-11-30
+
+- **Base** : `origin/dev` @ `c5b450ec6`, puis `d89ee30bb` fusionnée dans la branche. La PR #21095 du cycle 98 (#20959, #20976) était fusionnée (`e12cfaf7c`), et aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-tfojua`.
+- **Objectif** : **#21091**. La borne du codec d'appel rend au plus 50 unités UTF-16, la limite de `codec: z.string().max(50)`. Elle ne coupe jamais une paire de substitution, sur les trois miroirs.
+- **Livré** :
+  - Android : `CallAnalytics.boundedCodec` coupe à 49 quand la 50e unité est une moitié haute. Il reste la seule borne : il sert le fil, le résumé persisté et le magasin.
+  - Web : le `.slice(0, 50)` de `analyticsPayload` fait place à `boundedCodec`, qui applique la même règle.
+  - iOS : `clipped(_:utf16Limit:)` coupait déjà par graphème en comptant les unités UTF-16. Aucun code de production ne change ; seuls des témoins sont ajoutés.
+  - Une chaîne de 50 unités ou moins ressort identique, et l'ASCII long est toujours coupé à 50. Ni le fil ni le schéma ne changent.
+- **Tests** :
+  - Commits : rouge `e771fee45`, vert `f9db4b91f`, témoins ajoutés par la QA `1e2396859`.
+  - Web : `bun test src/lib/calls/` rendait 1 échec sur 2 521 au rouge. Au vert, 2 521 tests passent, puis 2 522 après les témoins de la QA. L'orchestrateur a rejoué `call-analytics.test.ts` sur l'arbre fusionné : 20 sur 20.
+  - Gardes iOS : inscription (2 080) et house rules (42) sont vertes.
+  - Ni Gradle ni Xcode ne tournent ici. La preuve d'Android et d'iOS est attendue des runs `android.yml` et `ios.yml` en `workflow_dispatch` sur la branche fusionnée.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 11 mutations mesurées sur le web. M6 (`isSurrogate` à la place de `isHighSurrogate`) et les bornes 0xD801 et 0xDBFE survivaient : le témoin « paire finissant sur la 50e unité » ne passait que par le court-circuit des chaînes de 50 unités ou moins. La QA les a tuées avec `1e2396859`, sur les trois miroirs.
+  - M4 et M5 survivent, mais elles sont équivalentes.
+  - Réserve : iOS coupe par grappe, alors qu'Android et le web coupent par point de code. Sur un drapeau ou une séquence ZWJ à cheval sur la limite, les trois miroirs ne rendent donc pas la même chaîne. Aucun codec réel n'est concerné. L'écart est consigné sur #20883, qui le nommait déjà.
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #21091 n'est pas fusionnée : lire les runs `android.yml` et `ios.yml` les plus récents sur `claude/determined-volta-tfojua`. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer #21091.
+1. **#21092** (petit, Android), puis #20883 (fenêtre de relevé du codec sur iOS, et écart grappe ou point de code).
+2. #20975 (touche `Features/Call/Views`, à coordonner avec la routine iOS), #20843, #20335, #13775, #20958 (appareil), puis #20185 (recette staging), #11932, #12236, #16933, #20789. #21075 reste en dernier.
