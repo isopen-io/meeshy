@@ -14,9 +14,13 @@ struct ContentLinkCardVisual: View, Equatable {
     let accentColor: String
     let preferredLanguages: [String]
     let onOpen: () -> Void
+    /// La phrase de la carte, que le diaporama prononce avant sa position : il est
+    /// alors l'élément de la carte pour VoiceOver.
+    var accessibilityPrefix: String? = nil
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.card == rhs.card && lhs.accentColor == rhs.accentColor && lhs.preferredLanguages == rhs.preferredLanguages
+            && lhs.accessibilityPrefix == rhs.accessibilityPrefix
     }
 
     var body: some View {
@@ -24,20 +28,22 @@ struct ContentLinkCardVisual: View, Equatable {
         case .none:
             EmptyView()
         case .media(let media):
-            ContentLinkCardMedia(media: media, kind: card.kind, extraCount: 0, accentColor: accentColor)
+            ContentLinkCardMedia(media: media, kind: card.kind, extraCount: 0, accentColor: accentColor, showsKindPill: false,
+                                 bandInset: ContentLinkCardFaceLayout.bandHeight)
                 .equatable()
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
                 .accessibilityHidden(true)
         case .slideshow(let pages):
             ContentLinkCardSlideshow(pages: pages, card: card, accentColor: accentColor,
-                                     preferredLanguages: preferredLanguages, onOpen: onOpen)
+                                     preferredLanguages: preferredLanguages, onOpen: onOpen,
+                                     accessibilityPrefix: accessibilityPrefix)
         case .sound(let sound):
-            ContentLinkCardSound(sound: sound, kind: card.kind, accentColor: accentColor)
+            ContentLinkCardSound(sound: sound, accentColor: accentColor)
         case .scene(let index):
             if let scene = card.scene {
                 ContentLinkCardScene(scene: scene, index: index, kind: card.kind, accentColor: accentColor,
-                                     preferredLanguages: preferredLanguages, showsKindPill: true)
+                                     preferredLanguages: preferredLanguages, showsKindPill: false)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onOpen)
                     .accessibilityHidden(true)
@@ -58,6 +64,7 @@ struct ContentLinkCardSlideshow: View {
     let accentColor: String
     let preferredLanguages: [String]
     let onOpen: () -> Void
+    var accessibilityPrefix: String? = nil
 
     @State private var page = 0
 
@@ -78,24 +85,22 @@ struct ContentLinkCardSlideshow: View {
         .tabViewStyle(.page(indexDisplayMode: .never))
         .frame(height: height)
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .topLeading) {
-            ContentLinkCardKindPill(kind: card.kind, accentColor: accentColor, onMedia: true)
-                .padding(MeeshySpacing.sm)
-                .allowsHitTesting(false)
-        }
         .overlay(alignment: .topTrailing) {
             ContentLinkCardChip(label: ContentLinkCardCopy.pagePosition(page + 1, of: pages.count))
-                .padding(MeeshySpacing.sm)
+                .padding(.top, ContentLinkCardFaceLayout.bandHeight)
+                .padding(.trailing, MeeshySpacing.sm)
                 .allowsHitTesting(false)
         }
         .overlay(alignment: .bottom) {
             ContentLinkCardPageDots(count: pages.count, current: page)
-                .padding(.bottom, MeeshySpacing.sm)
+                .padding(.bottom, ContentLinkCardFaceLayout.bandHeight)
                 .allowsHitTesting(false)
         }
         .clipped()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ContentLinkCardCopy.slideshow(page + 1, of: pages.count))
+        .accessibilityLabel([accessibilityPrefix, ContentLinkCardCopy.slideshow(page + 1, of: pages.count)]
+            .compactMap { $0 }.joined(separator: ". "))
+        .accessibilityHint(ContentLinkCardCopy.opensHint)
         .accessibilityAddTraits(.isButton)
         .accessibilityAdjustableAction { direction in
             switch direction {
@@ -113,7 +118,8 @@ struct ContentLinkCardSlideshow: View {
         switch item {
         case .media(let media):
             ContentLinkCardMedia(media: media, kind: card.kind, extraCount: 0, accentColor: accentColor,
-                                 showsKindPill: false, fixedHeight: height)
+                                 showsKindPill: false, fixedHeight: height,
+                                 bandInset: ContentLinkCardFaceLayout.bandHeight)
                 .equatable()
         case .scene(let index):
             if let scene = card.scene {
@@ -212,11 +218,10 @@ struct ContentLinkCardScene: View {
 // MARK: - Son seul
 
 /// Le son d'un contenu sans visuel — un vocal posté, le son de fond d'une
-/// humeur — dans le lecteur audio du kit : lecture, onde, durée, sans quitter
-/// la conversation.
+/// humeur — dans le lecteur audio du kit, posé sur le visuel Imager de la face :
+/// Lecture joue sur place, elle n'ouvre rien.
 struct ContentLinkCardSound: View {
     let sound: ContentCard.Sound
-    let kind: PostType
     let accentColor: String
 
     private var attachment: MeeshyMessageAttachment {
@@ -225,14 +230,9 @@ struct ContentLinkCardSound: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            ContentLinkCardKindPill(kind: kind, accentColor: accentColor, onMedia: false)
-            AudioPlayerView(attachment: attachment, context: .messageBubble, chrome: .flatMinimal,
-                            accentColor: accentColor)
-        }
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.top, MeeshySpacing.smPlus)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityIdentifier("content-link-card-sound")
+        AudioPlayerView(attachment: attachment, context: .messageBubble, chrome: .flatMinimal,
+                        accentColor: accentColor)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("content-link-card-sound")
     }
 }
