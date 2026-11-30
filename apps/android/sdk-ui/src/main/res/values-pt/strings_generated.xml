@@ -560,7 +560,7 @@
     <string name="talkie_send_hold_hint">Toque duas vezes e segure, fale e depois solte.</string>
     <string name="talkie_send_leave_voice">Deixar uma mensagem de voz</string>
     <string name="talkie_send_leave_voice_a11y">Deixar uma mensagem de voz para %1$s</string>
-    <string name="talkie_send_limit">Trinta segundos no máximo: a fala parou.</string>
+    <string name="talkie_send_limit">%1$d segundos no máximo: sua voz foi enviada.</string>
     <string name="talkie_send_mic_denied">Permita o microfone para usar o walkie-talkie.</string>
     <string name="talkie_send_offline">Offline: o walkie-talkie não pôde ser enviado.</string>
     <string name="talkie_send_rate_limited">Falas demais: tente de novo em um instante.</string>
