@@ -73,6 +73,7 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
 // ─── Import route under test ──────────────────────────────────────────────────
 
 import { magicLinkRoutes } from '../../../routes/magic-link';
+import { SessionLimitReachedError } from '../../../errors/custom-errors';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -282,6 +283,16 @@ describe('MagicLink Routes', () => {
   // ══════════════════════════════════════════════════════════════════════════
 
   describe('POST /magic-link/validate', () => {
+    it('#21192 — rend 409 SESSION_LIMIT_REACHED au format sendError quand le plafond de sessions refuse la connexion', async () => {
+      const refusal = new SessionLimitReachedError(10);
+      mockValidateMagicLink.mockRejectedValue(refusal);
+
+      const response = await app.inject({ method: 'POST', url: '/magic-link/validate', payload: { token: 'valid-token-abc' } });
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toEqual({ success: false, error: refusal.message, message: refusal.message, code: 'SESSION_LIMIT_REACHED' });
+    });
+
     it('returns 200 with user/token/session when token is valid and rememberDevice=false', async () => {
       mockValidateMagicLink.mockResolvedValue(makeValidateResult({ rememberDevice: false }));
 

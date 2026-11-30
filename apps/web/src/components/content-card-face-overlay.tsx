@@ -87,7 +87,7 @@ export function ContentCardAuthorBand({
       {author.username === undefined ? (
         <span className="content-card-author">{identity}</span>
       ) : (
-        <Link to="userProfile" params={{ username: author.username }} onClick={contained} draggable={false} data-content-card-profile="" className="content-card-author">
+        <Link to="userProfile" params={{ username: author.username }} onClick={contained} draggable={false} data-content-card-profile="" className="content-card-author transition-transform active:scale-95 motion-reduce:transition-none">
           {identity}
         </Link>
       )}
@@ -143,7 +143,7 @@ function ToggleStat({
       {...(on ? { 'data-on': '' } : {})}
       aria-pressed={on}
       aria-label={`${label}, ${value}`}
-      className="content-card-stat"
+      className="content-card-stat transition-transform active:scale-95 motion-reduce:transition-none"
       onClick={(event) => {
         event.stopPropagation();
         setPulse((count) => count + 1);
@@ -169,6 +169,7 @@ function ViewsStat({ model, language, onViewers }: { readonly model: ContentCard
     <button
       type="button"
       {...shared}
+      className={`${shared.className} transition-transform active:scale-95 motion-reduce:transition-none`}
       aria-label={`${translate(language, 'content.card.viewers')}, ${model.stats.views}`}
       onClick={(event) => {
         event.stopPropagation();

@@ -3,7 +3,9 @@
  *
  * FAÇADE MINCE : la loi vit dans `src/services/engagement/outageStreakCatchUp.ts`. Une série n'est rendue que si
  * TOUS les jours entre sa fin d'avant la coupure et la reprise sont neutres dans le fuseau du compte : la série d'avant
- * plus celle reprise depuis. Idempotent : une série déjà rendue ne se rend pas deux fois.
+ * plus celle reprise depuis. Idempotent : une série déjà rendue ne se rend pas deux fois. Une reprise ne tombe jamais
+ * DANS la coupure (personne n'a pu y jouer), et une série dont la longueur couvre déjà celle d'avant plus les jours
+ * joués depuis une reprise plausible est lue comme rendue : dans le doute, rien n'est écrit (témoin « deux passes »).
  *
  *  - Flamme : lue sur le compte lui-même (`brokenStreakDays` / `brokenStreakLastDay`), sans sauvegarde.
  *  - Série par conversation et séries d'acte : la valeur d'avant n'est gardée nulle part en base ; elle se lit dans

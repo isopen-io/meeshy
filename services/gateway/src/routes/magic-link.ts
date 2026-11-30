@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { AgeBelowMinimumError } from '../errors/custom-errors';
+import { SessionOpeningRefusedError } from '../errors/custom-errors';
 import { z } from 'zod';
 import { MagicLinkService } from '../services/MagicLinkService';
 import { getCacheStore } from '../services/CacheStore';
@@ -283,7 +283,9 @@ export async function magicLinkRoutes(fastify: FastifyInstance) {
         400: {
           description: 'Invalid or expired token',
           ...errorResponseSchema
-        }
+        },
+        403: { description: 'Account below the minimum age — code AGE_BELOW_MINIMUM', ...errorResponseSchema },
+        409: { description: 'Session limit reached: every session of the account is connected — code SESSION_LIMIT_REACHED', ...errorResponseSchema },
       },
       security: []
     }
@@ -378,7 +380,7 @@ export async function magicLinkRoutes(fastify: FastifyInstance) {
       });
 
     } catch (error) {
-      if (error instanceof AgeBelowMinimumError) throw error;
+      if (error instanceof SessionOpeningRefusedError) return sendError(reply, error.statusCode, error.message, { code: error.code });
       logger.error('MagicLink validation error', error as Error);
       return sendInternalError(reply, 'An error occurred. Please try again.');
     }

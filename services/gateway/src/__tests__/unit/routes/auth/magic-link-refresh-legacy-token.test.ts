@@ -497,3 +497,23 @@ describe('POST /refresh — la porte de l’âge minimal (#9927)', () => {
     await app.close();
   });
 });
+
+describe('POST /refresh — le plafond de sessions (#21192)', () => {
+  it("le rafraîchissement d'une session existante ne compte pas comme une onzième : aucune session créée, refusée ni fermée", async () => {
+    const prisma = makePrisma();
+    const create = jest.fn<any>();
+    const deleteMany = jest.fn<any>();
+    const updateMany = jest.fn<any>().mockResolvedValue({ count: 0 });
+    const findMany = jest.fn<any>().mockResolvedValue(Array.from({ length: 10 }, (_, i) => ({ id: `s-${i}` })));
+    const plafonne = { ...prisma, userSession: { ...prisma.userSession, create, deleteMany, findMany, updateMany } };
+    const app = await buildApp({ prisma: plafonne });
+
+    const res = await app.inject({ method: 'POST', url: '/refresh', payload: { token: 'jwt' } });
+
+    expect(res.statusCode).toBe(200);
+    expect(create).not.toHaveBeenCalled();
+    expect(deleteMany).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ isValid: false }) }));
+    await app.close();
+  });
+});

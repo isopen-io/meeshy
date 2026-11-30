@@ -54,6 +54,7 @@ export {
   MISSION_FACT_SIGNALS,
   MISSION_GOALS,
   MISSION_TEMPLATES,
+  missionEquivalentSignalsOf,
   type AxisMissionSignal,
   type MissionCapability,
   type MissionFactSignal,

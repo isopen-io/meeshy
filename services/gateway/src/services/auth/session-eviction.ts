@@ -1,32 +1,34 @@
-/**
- * Qui la limite de sessions par compte ferme (#21181).
- *
- * Une connexion neuve qui dépasse la limite ferme d'abord, parmi les AUTRES
- * sessions, celles qui n'ont pas encore 72 h d'ancienneté, la plus récemment
- * CRÉÉE en premier (une connexion neuve ne ferme jamais une session plus
- * ancienne qu'elle tant qu'une plus récente existe) ; une session de 72 h et
- * plus ne se ferme que s'il n'en reste aucune de récente, la moins récemment
- * active d'abord. Sans cet ordre,
- * dix connexions d'un voleur du mot de passe rendaient la session du titulaire
- * « la moins récemment active » et la limite l'éjectait, contournant la règle
- * des 72 h. La session qui vient de se créer n'est jamais fermée ici.
- */
-import { DEVICE_SENIORITY_DELAYS_MS } from '@meeshy/shared/types/device-seniority';
+type LimitCandidate = { readonly id: string; readonly createdAt: Date; readonly lastActivityAt: Date };
 
-type EvictionCandidate = { readonly id: string; readonly createdAt: Date };
+export type ConnectedSessions = { readonly kind: 'known'; readonly ids: ReadonlySet<string> } | { readonly kind: 'unknown' };
 
-export function sessionsToEvict<T extends EvictionCandidate>(input: {
+export type SessionLimitPlan<T> =
+  | { readonly kind: 'within' }
+  | { readonly kind: 'evict'; readonly sessions: readonly T[] }
+  | { readonly kind: 'refuse' };
+
+const timeOf = (value: Date): number => (value instanceof Date ? value.getTime() : Number.NEGATIVE_INFINITY);
+
+const leastUsedFirst = (a: LimitCandidate, b: LimitCandidate): number =>
+  timeOf(a.lastActivityAt) - timeOf(b.lastActivityAt) ||
+  timeOf(a.createdAt) - timeOf(b.createdAt) ||
+  (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+export function planSessionLimit<T extends LimitCandidate>(input: {
   readonly sessions: readonly T[];
-  readonly keepSessionId: string;
+  readonly newcomerId: string;
+  readonly connected: ConnectedSessions;
   readonly max: number;
-  readonly now: Date;
-}): T[] {
+}): SessionLimitPlan<T> {
   const overflow = input.sessions.length - input.max;
-  if (overflow <= 0) return [];
-  const seasonedBefore = input.now.getTime() - DEVICE_SENIORITY_DELAYS_MS.revokeOthers;
-  const others = input.sessions.filter((session) => session.id !== input.keepSessionId);
-  const isSeasoned = (session: T) => session.createdAt instanceof Date && session.createdAt.getTime() <= seasonedBefore;
-  const createdMs = (session: T) => (session.createdAt instanceof Date ? session.createdAt.getTime() : Number.POSITIVE_INFINITY);
-  const youngNewestFirst = others.filter((s) => !isSeasoned(s)).sort((a, b) => createdMs(b) - createdMs(a));
-  return [...youngNewestFirst, ...others.filter(isSeasoned)].slice(0, overflow);
+  if (overflow <= 0) return { kind: 'within' };
+  const { connected } = input;
+  if (connected.kind === 'unknown') return { kind: 'refuse' };
+  const victims = input.sessions
+    .filter((session) => !connected.ids.has(session.id))
+    .sort(leastUsedFirst)
+    .slice(0, overflow);
+  const newcomerFalls = victims.some((session) => session.id === input.newcomerId);
+  if (victims.length < overflow || newcomerFalls) return { kind: 'refuse' };
+  return { kind: 'evict', sessions: victims };
 }
