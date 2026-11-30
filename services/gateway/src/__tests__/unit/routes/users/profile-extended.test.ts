@@ -134,6 +134,7 @@ import {
 } from '../../../../routes/users/profile';
 
 import * as validation from '@meeshy/shared/utils/validation';
+import { SEASONED_SID, seasonedSessions } from './seasoned-caller-session';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -200,12 +201,13 @@ async function buildApp(opts: {
   } = opts;
 
   const app = Fastify({ logger: false });
-  app.decorate('prisma', prisma);
+  app.decorate('prisma', { userSession: seasonedSessions(USER_ID), ...prisma });
   app.decorate('authenticate', async (req: FastifyRequest) => {
     (req as any).authContext = {
       isAuthenticated: true,
       userId: USER_ID,
       registeredUser: { id: USER_ID, role: 'USER', username: 'alice' },
+      sessionId: SEASONED_SID,
     };
     (req as any).user = { userId: USER_ID };
   });

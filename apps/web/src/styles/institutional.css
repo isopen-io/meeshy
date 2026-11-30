@@ -474,8 +474,14 @@
 }
 
 /* LE BUREAU — la colonne de lecture garde ses 44 rem ; le sommaire se colle
- * à sa gauche, et la section en cours s'y marque là où le navigateur sait la
- * suivre (`scroll-target-group`) — une amélioration, jamais une condition. */
+ * à sa gauche. Le surlignage de la section en cours (`scroll-target-group`,
+ * `:target-current`) est retiré (#21196) : le minifieur CSS embarqué dans
+ * rolldown ne reconnaît pas encore `:target-current` et fait échouer TOUTE
+ * la construction web — alors que la fonctionnalité est "Limited
+ * availability" (Chrome/Edge 140+ seulement) et exigeait de toute façon un
+ * repli JS testé (IntersectionObserver) sous la politique de navigateurs
+ * d'`apps/web`, jamais posée ici. Voir #21196 pour la réintroduction via ce
+ * repli. */
 @media (min-width: 1080px) {
   .inst-main--toc {
     display: grid;
@@ -511,7 +517,6 @@
     padding: 0;
     list-style: none;
     border-inline-start: 1px solid var(--v-hairline);
-    scroll-target-group: auto;
   }
   .inst-toc-side a {
     display: block;
@@ -522,11 +527,6 @@
   }
   .inst-toc-side a:hover {
     color: var(--v-ink);
-  }
-  .inst-toc-side a:target-current {
-    color: var(--v-ink);
-    border-color: var(--v-brand);
-    font-weight: 600;
   }
   .inst-doc-head {
     padding-block: 56px 16px;

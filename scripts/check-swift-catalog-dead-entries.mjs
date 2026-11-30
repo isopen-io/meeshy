@@ -607,6 +607,10 @@ const PENDING_CLIENT_ENTRIES = {
   // le SDK et l'app iOS (§ 10, lots 3 et 4), portés par #18906.
   'E2EeEndpoint.devicesSelfVerifications': { issue: 18906, reason: 'POST|GET /e2ee/devices/self/verifications — déposer et relire les messages de comparaison, appelés par le SDK iOS de la confirmation par code' },
   'E2EeEndpoint.devicesSelfVerificationsAck': { issue: 18906, reason: 'POST /e2ee/devices/self/verifications/ack — accuser les messages de comparaison lus, même lot iOS' },
+  // Fermer une SÉLECTION de sessions (#21181, chapeau #21178) : la passerelle sert les deux routes avant le lot iOS
+  // (#21185) ; la sélection d'un membre côté équipe vit d'abord à la console web (#21183).
+  'AuthEndpoint.sessionsRevoke': { issue: 21185, reason: 'POST /auth/sessions/revoke — fermer les sessions cochées de son compte (iOS)' },
+  'AdminEndpoint.usersByUserIdSessionsRevoke': { issue: 21183, reason: 'POST /admin/users/:userId/sessions/revoke — « Fermer la sélection » sur les sessions d’un membre (console web d’abord)' },
 };
 
 // 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation

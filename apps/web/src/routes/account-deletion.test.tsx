@@ -134,24 +134,41 @@ describe('déconnecté, sans lien — la page que Google Play déclare (#9921)',
     const host = await mount(<AccountDeletionPage link={null} signedIn={false} online language="fr" deps={script.deps} />);
 
     expect(host.querySelector('h1')?.textContent).toBe('Supprimer votre compte Meeshy');
-    expect([...host.querySelectorAll('h2')].map((h) => h.textContent)).toEqual([
+    expect([...host.querySelectorAll('main h2')].map((h) => h.textContent)).toEqual([
       'Comment faire',
       'Ce qui est supprimé',
       'Ce qui est conservé',
       'Délai',
       'Vous ne pouvez plus vous connecter ?',
     ]);
-    expect(host.querySelectorAll('ol > li')).toHaveLength(4);
+    expect(host.querySelectorAll('.dg-stepper > li')).toHaveLength(4);
     expect(host.textContent).toContain('Réglages, Supprimer le compte');
     expect(host.textContent).toContain('30 jours après votre confirmation');
     expect(host.textContent).toContain('Compte supprimé');
     expect(script.requested).toEqual([]);
   });
 
+  test('dans le cadre de la vitrine, sans aucun glyphe d’alerte (planche vitrine § 8)', async () => {
+    const host = await mount(<AccountDeletionPage link={null} signedIn={false} online language="fr" deps={scripted().deps} />);
+
+    expect(host.querySelector('.ld-header')).not.toBeNull();
+    expect(host.querySelector('.ld-footer')).not.toBeNull();
+    expect(host.querySelector('main svg')).toBeNull();
+    expect(host.querySelector('.dg-crumb [aria-current="page"]')?.getAttribute('href')).toBe('/account/deletion');
+    expect(host.querySelector('.ld-footer a[href="/account/deletion"]')).toBeNull();
+  });
+
+  test('la page est traduite sur place : son sélecteur porte la langue lue', async () => {
+    const host = await mount(<AccountDeletionPage link={null} signedIn={false} online language="ar" deps={scripted().deps} />);
+    expect(host.querySelector<HTMLSelectElement>('.ld-bar-language select')?.value).toBe('ar');
+    expect(host.querySelector('[data-deletion-guide]')?.getAttribute('data-deletion-guide')).toBe('ar');
+  });
+
   test('se connecter ramène à cette page, où la demande se fait', async () => {
     const host = await mount(<AccountDeletionPage link={null} signedIn={false} online language="fr" deps={scripted().deps} />);
     const signIn = host.querySelector(`a[href="/login?next=${encodeURIComponent('/account/deletion')}"]`);
     expect(signIn?.textContent).toBe('Se connecter pour supprimer mon compte');
+    expect(signIn?.className).toBe('ld-btn ld-btn--primary ld-btn--large');
   });
 
   test('qui a perdu l’accès écrit à l’adresse de la politique de confidentialité', async () => {

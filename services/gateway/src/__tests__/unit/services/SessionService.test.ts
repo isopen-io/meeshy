@@ -475,6 +475,30 @@ describe('SessionService', () => {
       expect(updateCall.data.invalidatedReason).toBe('session_limit_exceeded');
     });
 
+    it("#21181 — la limite épargne la session de plus de 72 h du titulaire et ferme d'abord une session récente", async () => {
+      const seasoned = {
+        ...mockSession,
+        id: 'holder-session',
+        createdAt: new Date(Date.now() - 400 * 60 * 60 * 1000),
+        lastActivityAt: new Date(Date.now() - 20 * 60 * 1000),
+      };
+      const recent = Array.from({ length: 10 }, (_, i) => ({
+        ...mockSession,
+        id: `recent-${i}`,
+        createdAt: new Date(),
+        lastActivityAt: new Date(Date.now() - (9 - i) * 1000),
+      }));
+
+      mockPrisma.userSession.create.mockResolvedValueOnce({ ...mockSession, id: 'recent-9' });
+      mockPrisma.userSession.findMany.mockResolvedValueOnce([seasoned, ...recent]);
+      mockPrisma.userSession.updateMany.mockResolvedValue({ count: 1 });
+
+      await createSession({ userId: mockUserId, token: mockToken, requestContext: mockRequestContextDesktop });
+
+      const invalidated = mockPrisma.userSession.updateMany.mock.calls.map((call: any[]) => call[0].where.id);
+      expect(invalidated).toEqual(['recent-0']);
+    });
+
     it('should handle null device info gracefully', async () => {
       const contextWithNullDevice: RequestContext = {
         ip: '192.168.1.1',

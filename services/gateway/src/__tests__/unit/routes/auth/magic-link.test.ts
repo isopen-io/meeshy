@@ -179,7 +179,10 @@ function makeFindFirst(sessionsValides: Set<string>) {
       const idValide = sessionsValides.has(where.id);
       const bonProprietaire = where.userId === undefined || where.userId === USER_ID;
       const exigeValide = where.isValid !== true || idValide;
-      return idValide && bonProprietaire && exigeValide ? { id: where.id } : null;
+      // #21181 — la session qui appelle est ouverte depuis 400 h : ses délais sont passés.
+      return idValide && bonProprietaire && exigeValide
+        ? { id: where.id, createdAt: new Date(Date.now() - 400 * 60 * 60 * 1000) }
+        : null;
     }
     return null;
   });
@@ -247,6 +250,8 @@ async function buildApp(opts: {
   app.decorate('authenticate', async (req: FastifyRequest) => {
     if (authenticated) {
       (req as any).user = { userId: USER_ID };
+      // #21181 — la session qui appelle, vérifiée par le middleware en production.
+      (req as any).authContext = { ...(req as any).authContext, sessionId: SID_COURANTE };
     }
   });
 

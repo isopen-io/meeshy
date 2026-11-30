@@ -40,6 +40,9 @@ import type { SitePage } from '../src/landing/site-chrome';
 import { meeViewFiles } from '../src/institutional/mee-views';
 import { INLINE_SCHEME_BOOTSTRAP } from '../src/lib/inline-scheme-bootstrap.js';
 import { loadInterfaceCatalog } from '../src/lib/i18n-catalog';
+import { LANDING_LANGUAGES } from '../src/landing/landing-languages';
+import { ACCOUNT_DELETION_GUIDE_KEYS, translateAccountDeletionGuide } from '../src/lib/i18n-account-deletion-guide';
+import { accountDeletionDocumentFile, deletionGuideDocument } from '../src/institutional/deletion-guide-document';
 import { pruneUnusedCustomProperties } from './lib/prune-custom-properties.mjs';
 import { resolveDistDir } from './lib/resolve-dist-dir.mjs';
 
@@ -314,6 +317,45 @@ for (const { route, page } of PAGES) {
   );
 }
 console.log(`  ${' '.repeat(13)}${String(Math.round((total / 1024) * 100) / 100).padStart(6)} Ko pour les ${PAGES.length}\n`);
+
+/**
+ * LE GUIDE DE `/account/deletion`, SEPT DOCUMENTS (#21170, décision porteur
+ * du 2026-11-30) — la page que Google Play lit, servie par nginx sans le
+ * paquet de l'application. La feuille institutionnelle porte l'en-tête, le
+ * pied et le choix de langue ; `deletion-guide.css`, CSS plat, s'y ajoute
+ * telle quelle. Le plafond est celui des pages institutionnelles.
+ */
+const deletionSheet = `${sheet}\n${readFileSync(join(HERE, '../src/styles/deletion-guide.css'), 'utf8')}`;
+for (const language of LANDING_LANGUAGES) {
+  await loadInterfaceCatalog(language);
+  const html = pruneUnusedCustomProperties(
+    deletionGuideDocument({
+      language,
+      origin: ORIGIN,
+      sheet: deletionSheet,
+      schemeScript: INLINE_SCHEME_BOOTSTRAP,
+      version: VERSION,
+      ogImagePath: BRAND_OG_IMAGE_PATH,
+      ogImageAlt: SHARE_PREVIEW_COPY[language].brandImageAlt,
+    }),
+  );
+  const body = /<body>([\s\S]*)<\/body>/.exec(html)?.[1] ?? '';
+  const missing = ACCOUNT_DELETION_GUIDE_KEYS.filter((key) => !body.includes(served(translateAccountDeletionGuide(language, key))));
+  const absent = subresources(html).filter((url) => !existsSync(join(DIST, url.replace(/^\//, '').replace(/[?#].*$/, ''))));
+  if (missing.length > 0 || absent.length > 0) {
+    console.error(`\n  /account/deletion (${language}) — texte absent : ${missing.join(', ') || 'aucun'} ; sous-ressource absente : ${absent.join(', ') || 'aucune'}`);
+    process.exit(1);
+  }
+  const file = join(DIST, accountDeletionDocumentFile(language));
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, html);
+  const gzKb = Math.round((gzipSync(Buffer.from(html), { level: 9 }).length / 1024) * 100) / 100;
+  if (gzKb > INSTITUTIONAL_PAGE_BUDGET_KB) {
+    overBudget.push(`/account/deletion (${language}) : ${gzKb} Ko gzip, plafond ${INSTITUTIONAL_PAGE_BUDGET_KB} Ko (budgets.json → institutional_page.kb)`);
+  }
+  console.log(`  /account/deletion ${language} ${String(gzKb).padStart(6)} Ko gzip`);
+}
+await loadInterfaceCatalog('fr');
 
 /**
  * LE GATE (revue de #5606, défaut 3) — un dépassement rend le script en

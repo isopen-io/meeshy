@@ -225,6 +225,7 @@ describe('E2EE de bout en bout à deux appareils, libsignal réel (#3706)', () =
       relay: createE2EEEnvelopeRelay({ prisma: store.prisma as never }),
       mayReadKeysOf: async () => true,
       closeSession: async () => true,
+      closeBlockedUntil: async () => null,
     });
     await app.ready();
 
