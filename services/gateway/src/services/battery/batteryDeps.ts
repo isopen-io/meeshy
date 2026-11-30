@@ -43,6 +43,7 @@ const nativeSets = (): SetClient | null => {
 
 const lazyCache: BatteryCache = {
   get: (key) => getCacheStore().get(key),
+  getStrict: (key) => getCacheStore().getStrict(key),
   set: (key, value, ttlSeconds) => getCacheStore().set(key, value, ttlSeconds),
   del: (key) => getCacheStore().del(key),
   setnx: (key, value, ttlSeconds) => getCacheStore().setnx(key, value, ttlSeconds),

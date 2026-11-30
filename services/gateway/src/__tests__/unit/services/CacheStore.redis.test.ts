@@ -99,6 +99,41 @@ describe('RedisCacheStore.get — Redis path', () => {
 
 // ─── set() via Redis ──────────────────────────────────────────────────────────
 
+describe('RedisCacheStore.getStrict — une lecture qui ne peut pas répondre LÈVE (#21064)', () => {
+  it('Redis configuré et en panne : `get` répond « absent », `getStrict` lève', async () => {
+    const store = makeRedisStore();
+    mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('redis down'));
+    await expect(store.get('battery:lock:x')).resolves.toBeNull();
+
+    mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('redis down'));
+    await expect(store.getStrict('battery:lock:x')).rejects.toThrow('redis down');
+    await store.close();
+  });
+
+  it('une valeur posée en mémoire pendant une panne reste vue quand Redis répond « absent »', async () => {
+    const store = makeRedisStore();
+    mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('redis down'));
+    await expect(store.setnx('battery:lock:x', 'pas-en-cours', 10)).resolves.toBe(true);
+
+    await expect(store.getStrict('battery:lock:x')).resolves.toBe('pas-en-cours');
+    await store.close();
+  });
+
+  it('Redis répond : `getStrict` rend sa valeur', async () => {
+    const store = makeRedisStore();
+    mockRedisInstance.get.mockResolvedValueOnce('jeton');
+    await expect(store.getStrict('battery:lock:x')).resolves.toBe('jeton');
+    await store.close();
+  });
+
+  it('sans Redis configuré, la mémoire du processus fait foi', async () => {
+    const store = new RedisCacheStore('');
+    await store.setnx('battery:lock:x', 'pas-en-cours', 10);
+    await expect(store.getStrict('battery:lock:x')).resolves.toBe('pas-en-cours');
+    await store.close();
+  });
+});
+
 describe('RedisCacheStore.set — Redis path', () => {
   it('calls redis.set without TTL', async () => {
     const store = makeRedisStore();

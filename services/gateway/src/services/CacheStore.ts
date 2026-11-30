@@ -13,6 +13,12 @@ interface MemoryCacheEntry {
 
 export type CacheStore = {
   get(key: string): Promise<string | null>;
+  /**
+   * La lecture d'une clé qui DÉCIDE (un verrou, #21064) : la valeur de Redis, sinon celle que la mémoire du
+   * processus a gardée pendant une panne ; LÈVE quand Redis est configuré et n'a pas répondu, là où `get`
+   * répondrait « absent ».
+   */
+  getStrict(key: string): Promise<string | null>;
   set(key: string, value: string, ttlSeconds?: number): Promise<void>;
   del(key: string): Promise<void>;
   keys(pattern: string): Promise<string[]>;
@@ -132,6 +138,12 @@ export class RedisCacheStore implements CacheStore {
       }
     }
     return this.getMemory(key);
+  }
+
+  async getStrict(key: string): Promise<string | null> {
+    const local = this.getMemory(key);
+    if (local !== null || !this.redis) return local;
+    return this.circuitBreaker.execute(() => this.redis!.get(key));
   }
 
   async set(key: string, value: string, ttlSeconds?: number): Promise<void> {
