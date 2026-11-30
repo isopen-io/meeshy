@@ -8,7 +8,9 @@
  *
  * Le balayage lit l'AST (pas un `grep`) : il trouve chaque appel d'écriture Prisma sur `communityMember` / `community`,
  * quel que soit le receveur (`fastify.prisma`, `prisma`, `tx`), et refuse une clé de la paire posée en littéral dans
- * ce que l'appel ÉCRIT (`data`, et `create` / `update` d'un `upsert`) — un `where` qui LIT `isActive` reste permis.
+ * ce que l'appel ÉCRIT (`data`, et `create` / `update` d'un `upsert`) — un `where` qui LIT `isActive` reste permis,
+ * et les arguments d'une fonction nommée (`communityActivity({ isActive, at })`) ne sont pas une écriture : c'est
+ * la valeur RENDUE qui s'écrit. Un `.map(...)` est traversé, lui : son rappel compose les lignes écrites.
  *
  * @jest-environment node
  */
@@ -41,6 +43,7 @@ const literalKeysUnder = (node: ts.Node): readonly { readonly key: string; reado
       })
     : [];
   const nested: { key: string; at: ts.Node }[] = [];
+  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) return own;
   ts.forEachChild(node, (child) => {
     nested.push(...literalKeysUnder(child));
   });
