@@ -397,9 +397,10 @@ export function LoginDoors({
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
+                  maxLength={6}
                   aria-label={translate(language, 'login.twoFactor.code')}
                   value={twoFactorCode}
-                  onChange={(e) => setTwoFactorCode(e.currentTarget.value.replace(/\D/g, ''))}
+                  onInput={(e) => setTwoFactorCode(e.currentTarget.value.replace(/\D/g, '').slice(0, 6))}
                   onFocus={() => setFocused('code')}
                   onBlur={() => setFocused(null)}
                   placeholder={translate(language, 'login.twoFactor.code')}
@@ -469,6 +470,7 @@ export function LoginDoors({
                   autoComplete="username"
                   autoCapitalize="none"
                   autoCorrect="off"
+                  spellCheck={false}
                   value={username}
                   onInput={(e) => setUsername(e.currentTarget.value)}
                   onFocus={() => setFocused('username')}
