@@ -118,6 +118,7 @@ import { emitConversationPreviewUpdate } from './emitConversationPreviewUpdate';
 import { linkMessageEmissions, type SocketEmission } from './linkMessageEmissions';
 import { emitServerEvent, safeBroadcast } from './serverEmit';
 import { broadcastReactionMutation } from './broadcastReactionMutation';
+import { reactionUpdateEventBestEffort } from './reactionUpdateEventBestEffort.js';
 import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
 import type { QueuedPayloadFor } from './queuedEventContract';
 import type { MessageMutationQueueParams } from './broadcastMessageMutation';
@@ -3490,14 +3491,13 @@ export class MeeshySocketIOManager {
         return;
       }
 
-      const updateEvent = await reactionService.createUpdateEvent(
-        reaction.targetMessageId,
-        reaction.emoji,
-        'add',
-        participant.id,
-        reaction.conversationId,
-        reaction.asUserId
-      );
+      // #21086 — `reactionUpdateEventBestEffort` : une agrégation illisible OMET son
+      // champ au lieu d'emporter les trois audiences. Clés groupées : fichier HORS BUDGET.
+      const updateEvent = await reactionUpdateEventBestEffort({
+        reactions: reactionService, messageId: reaction.targetMessageId, emoji: reaction.emoji,
+        action: 'add', participantId: participant.id, conversationId: reaction.conversationId,
+        userId: reaction.asUserId, onError: (error) => logger.warn('[AGENT] reaction aggregation read failed', { conversationId: reaction.conversationId, error }),
+      });
 
       const message = await this.prisma.message.findUnique({
         where: { id: reaction.targetMessageId },
