@@ -3382,3 +3382,33 @@ socket jusqu'au client.
 0. Si la PR de #21091 n'est pas fusionnée : lire les runs `android.yml` et `ios.yml` les plus récents sur `claude/determined-volta-tfojua`. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer #21091.
 1. **#21092** (petit, Android), puis #20883 (fenêtre de relevé du codec sur iOS, et écart grappe ou point de code).
 2. #20975 (touche `Features/Call/Views`, à coordonner avec la routine iOS), #20843, #20335, #13775, #20958 (appareil), puis #20185 (recette staging), #11932, #12236, #16933, #20789. #21075 reste en dernier.
+
+## Cycle 100 — 2026-11-30
+
+- **Base** : `origin/dev` @ `66f5dd7ad`. La PR #21106 du cycle 99 (#21091) était fusionnée, et aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-ww8w37`. **PR** : #21143, fusionnée dans `dev` (`8d428b4d5`).
+- **Choix** : #21092 et #20883 sont des suites de faible rendement. Le cycle a pris **#18728** (sécurité) : les routeurs HTTP vocal, audio et modèles TTS du traducteur n'avaient aucune authentification réelle. `get_user_id` fabriquait `"user_" + Authorization[-8:]`, et `/v1/tts` acceptait n'importe quel `voice_id`.
+- **Mesure** : aucun client du dépôt n'appelle ces routeurs. La passerelle n'appelle que `/translate`, `/translate/batch` et `/detect-language`.
+- **Livré** (traducteur seulement) :
+  - `src/api/service_auth.py::require_service_token`, posée au niveau des trois `APIRouter` (`dependencies=[…]`). Une route ajoutée ne peut donc pas l'oublier.
+  - Le jeton se présente dans `X-Service-Token`, comparé par `hmac.compare_digest` à `TRANSLATOR_SERVICE_TOKEN`, lu à chaque requête. Il ne passe jamais par `Authorization`, d'où `get_user_id` dériverait des identifiants.
+  - Fail-closed : variable absente ou vide, en-tête absent, vide ou faux ⇒ `401 {"detail":"Unauthorized"}`, identique dans tous les cas, sans journaliser la valeur. Aucune variable n'est posée en staging ni en production : ces routes y répondent toutes 401, ce qui est voulu à zéro usage.
+  - Inchangés : `/translate`, `/translate/batch`, `/detect-language`, `/health`, `/ready`, `/live`, `/metrics` et le ZMQ.
+- **Tests** :
+  - Commits : rouge `643a7ac66` (31 échecs, 4 succès), vert `7b6f81896` (35 succès), témoins de la QA `5c787a0c2` (62 succès).
+  - Sept suites existantes adaptées : seul le client de test change (`service_client`), aucune assertion.
+  - Suites voisines : 1 échec, 373 succès. L'échec (`test_12…::test_cache_behavior`, librosa absent) tombe à l'identique sur `origin/dev` nu.
+  - L'orchestrateur a rejoué `test_http_service_token.py` et `test_voice_job_http_owner.py` : 47 sur 47 avant la QA.
+  - CI : `ci.yml` en `workflow_dispatch`, run 46388520022. Les quatre jobs traducteur et tous les autres jobs ont réussi ; seul « Cadres de gloire · empiètement », qui ne lit pas le traducteur, tournait encore à la fusion.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**. 20 mutations, 18 tuées, 2 survivants équivalents (`not expected` retiré, `==` au lieu de `compare_digest`). Réserves ouvertes :
+  - **#21138** : `/debug/cache` et `/debug/clear-cache` sont ouverts. `/docs` et `/openapi.json` publient la carte des routes. `nginx/dev.conf` proxifie `/translate/` vers la racine du traducteur.
+  - **#21140** : l'identité `Authorization` des routes vocales n'est pas vérifiée. Tout détenteur du jeton parle au nom de n'importe qui. À retirer à zéro usage mesuré en production.
+  - **#21141** : aucune longueur minimale du jeton serveur, aucune normalisation des espaces.
+  - **#21142** : `/v1/audio/{filename}` masque `/v1/audio/stats`.
+- **Limites** : la branche distante n'a pas pu être supprimée (le proxy refuse l'écriture). Le déploiement réel et le comportement derrière uvicorn n'ont pas été vérifiés.
+
+### Cycle suivant : par où reprendre
+
+1. **#21138** (petit, sécurité, traducteur), puis #21141 et #21142.
+2. #21140 demande une mesure d'usage en production (journaux d'accès du port 8000) : la préparer pour le porteur, ne rien retirer avant.
+3. Puis la liste du cycle 99 : #21092, #20883, #20975 (à coordonner avec la routine iOS), #20843, #20335, #13775, #20958, #20185, #11932, #12236, #16933, #20789. #21075 reste en dernier.
