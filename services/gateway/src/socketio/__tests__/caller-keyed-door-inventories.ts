@@ -293,13 +293,32 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['socketio/handlers/LocationHandler.ts#clause:id: context.participantId, conversationId, isActive: true', 'clause-d-appartenance'],
   ['socketio/handlers/LocationHandler.ts#clause:userId: context.userId, conversationId, isActive: true', 'clause-d-appartenance'],
   ['socketio/handlers/StatusHandler.ts#clause:id: userId', 'clause-par-cle-primaire'],
-  ['socketio/handlers/StatusHandler.ts#prédicat:(p) => p.userId === userId', 'predicat-d-identite-en-code'],
   ['socketio/handlers/guestLinkWatch.ts#clause:id: guest.id', 'clause-par-cle-primaire'],
   ['socketio/utils/participant-resolver.ts#clause:id: anonymousParticipantId, conversationId', 'clause-d-appartenance'],
   ['socketio/utils/participant-resolver.ts#clause:userId, conversationId', 'clause-d-appartenance'],
 ] as ReadonlyArray<readonly [string, FamilleDePorte]>);
 
-/** Ce que le balayage PUBLIE faute de savoir le juger — jamais de silence (#20091). */
+/**
+ * Ce que le balayage PUBLIE faute de savoir le juger — jamais de silence (#20091).
+ *
+ * `StatusHandler.ts#prédicat/source-introuvable:0` y est entré avec #20990, et
+ * c'est un ÉCHANGE de visibilité qu'il faut dire au lieu de le laisser passer
+ * pour une perte : le prédicat `(p) => p.userId === userId` tournait sur une
+ * lecture `participant.findMany` ÉCRITE SUR PLACE, que ce balayage savait lire ;
+ * il tourne désormais sur le retour de `scanActiveParticipants`, le site unique
+ * de la borne — donc une source que ce balayage-ci ne sait plus suivre.
+ *
+ * Le site n'est pas devenu moins gardé, il a changé d'instrument : il a QUITTÉ
+ * l'inventaire des clauses nues de `audience-law-inventories.ts` (sa décision y
+ * a déménagé sur l'entrée `conversationAudienceRooms.ts#1`, dont il est le
+ * second consommateur) et il a GAGNÉ la borne, la sonde `cap + 1`, le journal de
+ * troncature et le verdict de complétude.
+ *
+ * **Un balayage qui perd un site de vue n'est pas la mesure de ce que ce site
+ * garde.** Apprendre à celui-ci à traverser un appel partagé lui ferait rendre
+ * des verts sur une intuition — ce que son propre doc-comment refuse. La
+ * publication est donc la réponse juste, et sa raison vit ici.
+ */
 export const PORTES_NON_JUGEABLES_GELEES: ReadonlyArray<string> = [
   'routes/conversations/participant-rights-core.ts#clause/where-illisible:0',
   'routes/conversations/participants-reads.ts#clause/where-illisible:0',
@@ -323,4 +342,5 @@ export const PORTES_NON_JUGEABLES_GELEES: ReadonlyArray<string> = [
   'services/messaging/messageReadAccess.ts#clause/where-illisible:0',
   'services/shareLinkReadGate.ts#clause/where-illisible:0',
   'socketio/CallEventsHandler.ts#prédicat/source-ambigue:0',
+  'socketio/handlers/StatusHandler.ts#prédicat/source-introuvable:0',
 ];

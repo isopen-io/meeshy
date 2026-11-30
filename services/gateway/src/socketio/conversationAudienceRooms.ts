@@ -101,14 +101,28 @@ export type LoadLiveAudienceOptions = ParticipantScanOptions & {
 };
 
 /**
- * Les options de la lecture des participants ACTIFS, qui n'admet PAS de
- * rétrécissement — `narrowing: never` plutôt qu'une absence, parce qu'une
- * absence COMPILE dès que l'appelant passe une variable : la fonction
- * l'ignorerait en silence, et l'appelant lirait une audience plus large que
- * celle qu'il croit demander (constat de l'audit adversarial du lot).
+ * Les options de la lecture des participants ACTIFS.
+ *
+ * `narrowing` y portait `never` jusqu'à #20990, et la raison de ce `never`
+ * méritait d'être relue avant d'être retirée : elle ne disait PAS « cette
+ * question ne se rétrécit pas », elle disait qu'une **absence** d'option
+ * COMPILE dès que l'appelant passe une variable, la fonction l'ignorant alors
+ * en silence pendant que l'appelant croit avoir demandé moins (constat de
+ * l'audit adversarial du lot d'origine). C'est le NO-OP SILENCIEUX qui était
+ * interdit, pas le rétrécissement.
+ *
+ * L'implémenter fait donc disparaître le danger que le `never` gardait, au lieu
+ * de le contourner — et sous la MÊME discipline que sa jumelle : un TABLEAU qui
+ * part dans un `AND`, jamais un spread, pour qu'un appelant ne puisse
+ * qu'AJOUTER une conjonction. Il ne touche ni `isActive`, ni `conversationId`.
+ *
+ * Ce que le rétrécissement ne peut pas faire ici, et qu'il faut dire : il
+ * n'ÉLARGIT jamais. La question reste le sur-ensemble délibéré (`isActive` nu,
+ * bannis COMPRIS) que `DELIBERATELY_WIDE` justifie — une liste de REFUS se
+ * bâtit dessus, sans quoi un banni sortirait de l'exclusion.
  */
 export type ActiveParticipantScanOptions = ParticipantScanOptions & {
-  readonly narrowing?: never;
+  readonly narrowing?: ReadonlyArray<Record<string, unknown>>;
 };
 
 /**
@@ -179,12 +193,17 @@ export async function scanActiveParticipants<Row>(
   select: Record<string, unknown>,
   options?: ActiveParticipantScanOptions,
 ): Promise<LiveParticipantScan<Row>> {
+  const narrowing = options?.narrowing ?? [];
   return boundedScan<Row>(conversationId, options, async (probe) =>
     (await prisma.participant.findMany({
       // `isActive` NU, délibérément : voir le doc-comment ci-dessus, et
       // l'entrée `conversationAudienceRooms.ts#1` de `DELIBERATELY_WIDE`
       // (#16690), qui porte la raison et que ce site DÉSIGNE.
-      where: { conversationId, isActive: true },
+      where: {
+        conversationId,
+        ...(narrowing.length > 0 ? { AND: [...narrowing] } : {}),
+        isActive: true,
+      },
       select,
       take: probe,
     })) as Row[],
