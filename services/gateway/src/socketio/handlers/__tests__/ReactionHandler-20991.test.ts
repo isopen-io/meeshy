@@ -175,24 +175,42 @@ describe('#20991 — une réaction ne se relit pas après avoir été écrite', 
   });
 });
 
-describe("#20991 — ce qui reste DEHORS, et sa taille", () => {
+describe("#21061 — la charge n'est pas fabriquée, elle est DÉCLARÉE incomplète", () => {
   /**
-   * L'AGRÉGATION gouverne encore la diffusion et l'enfilage, et c'est DÉLIBÉRÉ.
+   * **Ce bloc a tenu la décision INVERSE, et il est tombé — c'était son
+   * office.** #20991 l'avait gelée ainsi : « on perd plutôt que d'écrire faux,
+   * et ce témoin dit la TAILLE de ce choix : sur une panne d'agrégation, le
+   * pair hors ligne n'apprend rien. Il tombera le jour où quelqu'un fabriquera
+   * une charge pour "ne rien perdre" — c'est son office. »
    *
-   * `createUpdateEvent` ne lit pas la conversation : il lit le COMPTE par emoji,
-   * et ce compte EST la charge qu'on enfile. Le servir dégradé n'est donc pas
-   * « livrer moins », c'est livrer FAUX — le client POSE le total qu'on lui
-   * envoie, il ne l'additionne jamais (`withCount`,
-   * apps/web/src/lib/api/realtime-message-reactions.ts), donc un total fabriqué
-   * s'inscrirait DURABLEMENT chez le destinataire, y compris hors ligne, où rien
-   * ne viendra le contredire avant le prochain reaction:sync.
+   * Il a bien tombé, et **personne n'a fabriqué de charge** : sa raison était
+   * juste sur le cas qu'elle examinait, et elle en supposait un de moins qu'il
+   * n'y en a. Le raisonnement gelé était — le client POSE le total qu'on lui
+   * envoie (`withCount`), donc un total fabriqué s'inscrit durablement, y
+   * compris hors ligne. Vrai, et intact. Mais il n'y avait pas deux termes
+   * (« servir faux » / « ne rien servir ») : il y en avait TROIS.
    *
-   * On perd donc plutôt que d'écrire faux, et ce témoin dit la TAILLE de ce
-   * choix : sur une panne d'agrégation, le pair hors ligne n'apprend rien. Il
-   * tombera le jour où quelqu'un fabriquera une charge pour « ne rien perdre » —
-   * c'est son office.
+   * Le troisième est d'OMETTRE le champ. L'absence d'`aggregation` est un état
+   * déclaré du contrat, et les trois lecteurs la traitent — mesuré avant
+   * d'écrire, pas supposé :
+   *
+   * | client | déclaration | ce qu'un champ absent y fait |
+   * |---|---|---|
+   * | iOS | `aggregation: ReactionAggregationEvent?` | delta local, aucun calage (`ReactionLedger`) |
+   * | Android | `aggregation: ReactionEventAggregation? = null` | idem |
+   * | web | la garde l'admet depuis #21061 | **le compte est laissé TEL QUEL** — `withCount` n'est pas appelé |
+   *
+   * Donc rien ne s'inscrit faux, et l'entrée de file — le SEUL canal d'un pair
+   * absent, que rien ne rejoue — survit. La perte, elle, n'était pas
+   * réconciliable : `reaction:sync` suppose un pair qui revient DANS le fil.
+   *
+   * > **Une décision gelée se relit par sa PRÉMISSE, pas par son verdict.**
+   * > Celle-ci disait « il faudrait inventer un total » ; le lot qui la retourne
+   * > n'invente rien, il retire la nécessité d'inventer. Un témoin de gel a
+   * > donc rendu exactement le service qu'il annonçait : il a forcé le
+   * > renversement à être DÉLIBÉRÉ et à s'écrire.
    */
-  it("ne fabrique AUCUNE charge quand l'agrégation tombe : le pair hors ligne n'apprend rien", async () => {
+  it("enfile sans agrégation plutôt que de ne rien enfiler, et n'invente AUCUN total", async () => {
     const { prisma } = makeFirstReadOnlyPrisma('null');
     const { handler, deliveryQueue } = buildHandler(prisma, {
       createUpdateEvent: jest.fn<any>().mockRejectedValue(new Error('aggregation read timeout')),
@@ -203,6 +221,60 @@ describe("#20991 — ce qui reste DEHORS, et sa taille", () => {
     await flush();
 
     expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
-    expect(deliveryQueue.enqueue).not.toHaveBeenCalled();
+    expect(deliveryQueue.enqueue).toHaveBeenCalledTimes(1);
+
+    const [, entry] = deliveryQueue.enqueue.mock.calls[0] as [string, Record<string, unknown>];
+    const payload = entry.payload as Record<string, unknown>;
+    expect(payload).toMatchObject({ messageId: MESSAGE_ID, emoji: '👍', action: 'add' });
+    // Le coeur du lot : la clé est ABSENTE, et non posée à une valeur neutre.
+    // `participantIds: []` ferait élaguer à iOS toutes les lignes d'autrui.
+    expect(Object.prototype.hasOwnProperty.call(payload, 'aggregation')).toBe(false);
+  });
+
+  it("enfile le RETRAIT sans agrégation aussi — un seul verbe corrigé laisse l'autre", async () => {
+    const { prisma } = makeFirstReadOnlyPrisma('null');
+    const { handler, deliveryQueue } = buildHandler(prisma, {
+      createUpdateEvent: jest.fn<any>().mockRejectedValue(new Error('aggregation read timeout')),
+    });
+
+    await handler.handleReactionRemove(makeSocket(), { messageId: MESSAGE_ID, emoji: '👍' }, jest.fn());
+    await flush();
+
+    expect(deliveryQueue.enqueue).toHaveBeenCalledWith(
+      OFFLINE_USER,
+      expect.objectContaining({ eventType: 'reaction-removed' })
+    );
+    const [, entry] = deliveryQueue.enqueue.mock.calls[0] as [string, Record<string, unknown>];
+    expect(
+      Object.prototype.hasOwnProperty.call(entry.payload as Record<string, unknown>, 'aggregation')
+    ).toBe(false);
+  });
+
+  /**
+   * Le chemin NOMINAL n'est pas dégradé par le correctif. Sans ce témoin,
+   * « ne jamais inventer d'agrégation » se satisferait en n'en servant jamais
+   * aucune — et le compte absolu, qui est tout l'intérêt du champ, aurait
+   * disparu sans qu'un seul témoin rougisse.
+   */
+  it("l'agrégation SERVIE voyage intacte quand la lecture réussit", async () => {
+    const aggregation = { emoji: '👍', count: 3, participantIds: [PARTICIPANT_ID, 'p-b', 'p-c'] };
+    const { prisma } = makeFirstReadOnlyPrisma('null');
+    const { handler, deliveryQueue } = buildHandler(prisma, {
+      createUpdateEvent: jest.fn<any>().mockResolvedValue({
+        messageId: MESSAGE_ID,
+        conversationId: CONV_ID,
+        participantId: PARTICIPANT_ID,
+        emoji: '👍',
+        action: 'add',
+        aggregation,
+        timestamp: new Date(),
+      }),
+    });
+
+    await handler.handleReactionAdd(makeSocket(), { messageId: MESSAGE_ID, emoji: '👍' }, jest.fn());
+    await flush();
+
+    const [, entry] = deliveryQueue.enqueue.mock.calls[0] as [string, Record<string, unknown>];
+    expect((entry.payload as Record<string, unknown>).aggregation).toEqual(aggregation);
   });
 });
