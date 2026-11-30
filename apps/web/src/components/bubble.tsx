@@ -459,7 +459,7 @@ export function Bubble({
           le texte comme iOS (`BubbleLinkEmbed.swift`). */}
       {bareBody || links === 'plain' ? null : <MessageLinkCards text={message.content} trackingLinks={message.trackingLinks} />}
       {/* Le sondage (#12639) : ses options SOUS la question, qui est le texte du message. */}
-      <PollSlot message={message} />
+      <PollSlot message={message} question={rendered} />
     </>
   );
 

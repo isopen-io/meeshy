@@ -150,6 +150,35 @@ describe('performPollVote', () => {
     await pending;
     expect(cached(queryClient)?.totalVoters).toBe(9);
   });
+
+  test('un refus après un décompte poussé pendant le vol rend AUSSI le choix d’avant : le lecteur ne voit pas coché un vote que le serveur n’a pas pris', async () => {
+    const queryClient = seeded(results({ myOptionIds: ['o1'] }));
+    let release!: (value: ApiResult<unknown>) => void;
+    const t = transport(() => new Promise((resolve) => (release = resolve)));
+    const pending = performPollVote({ queryClient, transport: t, conversationId: 'c-a', messageId: 'm-1', optionIds: ['o2'] });
+    await new Promise((r) => setTimeout(r, 0));
+    const { myOptionIds: _mine, ...pushed } = results({ totalVoters: 9 });
+    applyPollEvent(queryClient, pushed);
+    release({ ok: false, status: 500, error: 'boom' });
+    expect(await pending).toBe('failed');
+    expect(cached(queryClient)?.totalVoters).toBe(9);
+    expect(cached(queryClient)?.myOptionIds).toEqual(['o1']);
+  });
+
+  test('un refus ne défait pas un geste PLUS RÉCENT du lecteur', async () => {
+    const queryClient = seeded();
+    const releases: ((value: ApiResult<unknown>) => void)[] = [];
+    const t = transport(() => new Promise((resolve) => releases.push(resolve)));
+    const first = performPollVote({ queryClient, transport: t, conversationId: 'c-a', messageId: 'm-1', optionIds: ['o2'] });
+    await new Promise((r) => setTimeout(r, 0));
+    const second = performPollVote({ queryClient, transport: t, conversationId: 'c-a', messageId: 'm-1', optionIds: ['o1'] });
+    await new Promise((r) => setTimeout(r, 0));
+    releases[0]?.({ ok: false, status: 500, error: 'boom' });
+    await first;
+    expect(cached(queryClient)?.myOptionIds).toEqual(['o1']);
+    releases[1]?.({ ok: true, data: results({ myOptionIds: ['o1'], totalVoters: 3 }) });
+    await second;
+  });
 });
 
 describe('applyPollEvent — poll:voted / poll:closed', () => {

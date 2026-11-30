@@ -63,7 +63,7 @@ const results = (overrides: Partial<PollViewerResults> = {}): PollViewerResults 
 
 const noWatch: WatchRealtime = () => () => undefined;
 
-function mount(options: { readonly data?: PollViewerResults; readonly reply?: (request: HttpRequest) => Promise<ApiResult<unknown>> } = {}) {
+function mount(options: { readonly data?: PollViewerResults; readonly reply?: (request: HttpRequest) => Promise<ApiResult<unknown>>; readonly question?: { readonly text: string; readonly language?: string } } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   if (options.data !== undefined) queryClient.setQueryData(pollQueryKey('c-a', 'm-1'), options.data);
   const requests: HttpRequest[] = [];
@@ -80,7 +80,7 @@ function mount(options: { readonly data?: PollViewerResults; readonly reply?: (r
   act(() => {
     root?.render(
       <QueryClientProvider client={queryClient}>
-        <PollCard conversationId="c-a" messageId="m-1" language="fr" transport={transport} watch={noWatch} />
+        <PollCard conversationId="c-a" messageId="m-1" language="fr" transport={transport} watch={noWatch} {...(options.question === undefined ? {} : { question: options.question })} />
       </QueryClientProvider>,
     );
   });
@@ -155,6 +155,15 @@ describe('PollCard', () => {
     expect(document.querySelector('[data-poll-results]')).toBeNull();
     await act(async () => openPollResults({ conversationId: 'c-a', messageId: 'm-1' }));
     expect(document.querySelector('[data-poll-results]')).not.toBeNull();
+  });
+
+  test('la feuille pose la question SERVIE par le Prisme, celle que la bulle montre — jamais l’original', async () => {
+    mount({ data: results(), question: { text: 'Where shall we eat?', language: 'en' } });
+    await act(async () => openPollResults({ conversationId: 'c-a', messageId: 'm-1' }));
+    const asked = document.querySelector('[data-poll-results] [data-poll-results-question]');
+    expect(asked?.textContent).toBe('Where shall we eat?');
+    expect(asked?.getAttribute('lang')).toBe('en');
+    expect(document.querySelector('[data-poll-results]')?.textContent).not.toContain('On dîne où ?');
   });
 
   test('Échap ferme la feuille', async () => {

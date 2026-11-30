@@ -88,6 +88,21 @@ export function withMyChoice(results: PollViewerResults, optionIds: readonly str
 
 export type PollVoteOutcome = 'done' | 'closed' | 'offline' | 'failed';
 
+const sameChoice = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id, index) => id === b[index]);
+
+/**
+ * LE RETOUR ARRIÈRE d'un geste refusé : le cache encore tel que le geste l'a
+ * posé revient entier ; un décompte poussé pendant le vol se garde, mais le
+ * choix du lecteur y redevient celui d'avant — sauf si un geste plus récent
+ * l'a changé depuis.
+ */
+function rolledBack(input: { readonly now: PollViewerResults | undefined; readonly placed: PollViewerResults; readonly before: PollViewerResults | undefined }): PollViewerResults | undefined {
+  const { now, placed, before } = input;
+  if (now === placed) return before;
+  if (now === undefined || before === undefined || !sameChoice(now.myOptionIds, placed.myOptionIds)) return now;
+  return { ...now, myOptionIds: before.myOptionIds };
+}
+
 /**
  * VOTER (#12639) — optimiste : le décompte bouge avant l'aller-retour ; la
  * réponse du serveur fait foi. Un refus ou une coupure REND le décompte
@@ -118,7 +133,7 @@ export async function performPollVote(params: {
     queryClient.setQueryData(key, served);
     return 'done';
   }
-  if (placed !== undefined && queryClient.getQueryData(key) === placed) queryClient.setQueryData(key, before);
+  if (placed !== undefined) queryClient.setQueryData<PollViewerResults>(key, (now) => rolledBack({ now, placed, before }));
   if (result === null || result.status === 0) return 'offline';
   if (!result.ok && result.code === POLL_ERROR_CODES.CLOSED) return 'closed';
   return 'failed';

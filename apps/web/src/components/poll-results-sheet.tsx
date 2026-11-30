@@ -7,6 +7,9 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { pollIsOpen, pollPercent, pollShare } from '@/lib/polls/poll-view';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
+/** Le texte de la question tel que la rangée le sert (`served()`), et sa langue. */
+export type ServedQuestion = { readonly text: string; readonly language?: string };
+
 /**
  * LES RÉSULTATS D'UN SONDAGE (#12639) — la feuille que « Voir les résultats »
  * ouvre, depuis le menu d'appui long ou la bulle. Elle lit le MÊME cache que
@@ -16,10 +19,13 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
  */
 export function PollResultsSheet({
   results,
+  question,
   language,
   onClose,
 }: {
   readonly results: PollViewerResults;
+  /** La question SERVIE par le Prisme, celle que la bulle montre ; à défaut, celle du sondage. */
+  readonly question?: ServedQuestion;
   readonly language: InterfaceLanguage;
   readonly onClose: () => void;
 }) {
@@ -55,8 +61,8 @@ export function PollResultsSheet({
             {translatePoll(language, open ? 'poll.results.live' : 'poll.card.closed')}
           </span>
         </div>
-        <p className="text-body" dir="auto">
-          {results.question}
+        <p className="text-body" dir="auto" data-poll-results-question="" {...(question?.language === undefined ? {} : { lang: question.language })}>
+          {question?.text ?? results.question}
         </p>
         <ul className="flex flex-col gap-2.5" aria-live="polite">
           {results.options.map((option) => {

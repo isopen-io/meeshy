@@ -620,7 +620,7 @@ export const FocalRow = memo(function FocalRow({
       ) : null}
       {links === 'plain' ? null : <MessageLinkCards text={message.content} trackingLinks={message.trackingLinks} />}
       {/* Le sondage (#12639) : ses options SOUS la question, qui est le texte du message. */}
-      <PollSlot message={message} />
+      <PollSlot message={message} question={rendered} />
     </>
   );
 

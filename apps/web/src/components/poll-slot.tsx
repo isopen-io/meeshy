@@ -5,6 +5,8 @@ import { messageContentKind, type MessageContentSubject } from '@meeshy/shared/u
 import { isPollCatalogLoaded, loadPollCatalog } from '@/lib/i18n-poll-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 
+import type { ServedQuestion } from './poll-results-sheet';
+
 /**
  * LA PLACE DU SONDAGE DANS UNE RANGÉE (#12639) — posée par la bulle
  * (`bubble.tsx`) et par la rangée focale (`focal-row.tsx`, modes focale et
@@ -16,7 +18,14 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
  */
 const LazyPollCard = lazy(() => import('./poll-card').then((module) => ({ default: module.PollCard })));
 
-export function PollSlot({ message }: { readonly message: MessageContentSubject & { readonly conversationId: string } }) {
+export function PollSlot({
+  message,
+  question,
+}: {
+  readonly message: MessageContentSubject & { readonly conversationId: string };
+  /** La question telle que la rangée la SERT (Prisme) : la feuille des résultats la pose, jamais l'original. */
+  readonly question?: ServedQuestion;
+}) {
   const language = currentInterfaceLanguage();
   const shape = messageContentKind(message);
   const isPoll = shape.kind === 'poll' && !shape.flags.optimistic;
@@ -34,7 +43,7 @@ export function PollSlot({ message }: { readonly message: MessageContentSubject 
   if (!isPoll || !ready) return null;
   return (
     <Suspense fallback={null}>
-      <LazyPollCard conversationId={message.conversationId} messageId={message.id} language={language} />
+      <LazyPollCard conversationId={message.conversationId} messageId={message.id} language={language} {...(question === undefined || question.text.length === 0 ? {} : { question })} />
     </Suspense>
   );
 }

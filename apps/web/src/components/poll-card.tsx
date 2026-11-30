@@ -14,7 +14,7 @@ import { bindPollLive } from '@/lib/polls/poll-live';
 import { openPollResults, pollResultsStore } from '@/lib/polls/poll-results-store';
 import { pollIsOpen, pollPercent, pollShare, toggleChoice } from '@/lib/polls/poll-view';
 
-import { PollResultsSheet } from './poll-results-sheet';
+import { PollResultsSheet, type ServedQuestion } from './poll-results-sheet';
 
 /**
  * LA BULLE D'UN SONDAGE (#12639) — sous la question (le texte du message, que
@@ -71,12 +71,14 @@ function OptionRow({
 export function PollCard({
   conversationId,
   messageId,
+  question,
   language,
   transport = apiDeps.transport,
   watch = watchRealtime,
 }: {
   readonly conversationId: string;
   readonly messageId: string;
+  readonly question?: ServedQuestion;
   readonly language: InterfaceLanguage;
   readonly transport?: Transport;
   readonly watch?: WatchRealtime;
@@ -150,7 +152,7 @@ export function PollCard({
       <p role="status" className="text-caption empty:hidden">
         {notice ?? ''}
       </p>
-      {sheetOpen ? <PollResultsSheet results={poll} language={language} onClose={closeSheet} /> : null}
+      {sheetOpen ? <PollResultsSheet results={poll} {...(question === undefined ? {} : { question })} language={language} onClose={closeSheet} /> : null}
     </div>
   );
 }
