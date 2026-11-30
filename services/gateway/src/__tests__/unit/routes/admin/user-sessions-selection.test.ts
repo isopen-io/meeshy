@@ -173,3 +173,22 @@ describe('POST /admin/users/:userId/sessions/revoke — fermer une sélection', 
     expect(mockSessionService.invalidateSession).not.toHaveBeenCalled();
   });
 });
+
+describe("#21181 — un compte de l'équipe ne ferme pas SES PROPRES sessions par la console", () => {
+  it.each([
+    ['POST', '/admin/users/admin123/sessions/revoke', { sessionIds: [ID_A] }],
+    ['DELETE', '/admin/users/admin123/sessions', undefined],
+    ['DELETE', `/admin/users/admin123/sessions/${ID_A}`, undefined],
+  ] as const)('%s %s rend 403 SELF_SESSIONS_USE_ACCOUNT et ne ferme rien', async (method, url, payload) => {
+    mockPrisma.userSession.findMany.mockResolvedValue([{ id: ID_A }]);
+    mockPrisma.user.findUnique.mockResolvedValue({ id: 'admin123', role: 'ADMIN' });
+    const app = buildApp();
+    const res = await app.inject({ method, url, ...(payload ? { payload } : {}) });
+    await app.close();
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json().code).toBe('SELF_SESSIONS_USE_ACCOUNT');
+    expect(mockSessionService.invalidateSession).not.toHaveBeenCalled();
+    expect(mockSessionService.invalidateAllSessions).not.toHaveBeenCalled();
+  });
+});

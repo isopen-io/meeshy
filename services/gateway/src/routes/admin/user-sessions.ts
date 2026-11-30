@@ -43,7 +43,7 @@
  *  - un membre déconnecté par l'administration en est toujours informé, sans
  *    que l'administrateur soit nommé (`informMemberOfTeamClosure`).
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { UserAuditAction, errorResponseSchema } from '@meeshy/shared/types';
 import type { UserAuditService } from '../../services/admin/user-audit.service';
 import { GEOLOCATION_ATTRIBUTION } from '@meeshy/shared/utils/client-session';
@@ -68,7 +68,7 @@ import { requireUserViewAccess } from '../../middleware/admin-user-auth.middlewa
 import { requirePermission, requireHierarchy } from '../../middleware/authorize';
 import { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 import { validatePagination } from '../../utils/pagination';
-import { sendBadRequest, sendNotFound, sendInternalError, sendSuccess, sendPaginatedSuccess } from '../../utils/response';
+import { sendBadRequest, sendError, sendNotFound, sendInternalError, sendSuccess, sendPaginatedSuccess } from '../../utils/response';
 import { logError, logWarn } from '../../utils/logger.js';
 
 type Deps = {
@@ -145,6 +145,22 @@ export function registerUserSessionRoutes(fastify: FastifyInstance, deps: Deps):
   const claimEmailSlot = (userId: string, alertType: string) =>
     getCacheStore().setnx(`team-session-closure-email:${userId}:${alertType}`, '1', TEAM_CLOSURE_EMAIL_WINDOW_SECONDS);
 
+  /**
+   * #21181 — la console ne ferme pas les sessions de SON PROPRE compte : ces
+   * routes n'ont pas de condition d'ancienneté, et `requireHierarchy` laisse
+   * passer la cible « soi ». Un compte de l'équipe volé fermerait sinon,
+   * depuis un appareil d'une heure, les appareils anciens du titulaire. Ses
+   * propres sessions se ferment par `/auth/sessions…`, sous la règle des 72 h.
+   */
+  const refuseOwnSessions = async (request: FastifyRequest, reply: FastifyReply) => {
+    const actorId = (request as UnifiedAuthRequest).authContext?.registeredUser?.id;
+    const { userId } = request.params as { userId?: string };
+    if (!actorId || actorId !== userId) return;
+    return sendError(reply, 403, 'Close your own sessions from your account settings', {
+      code: 'SELF_SESSIONS_USE_ACCOUNT',
+    });
+  };
+
   const informMember = (userId: string, scope: TeamClosureScope, sessionIds: readonly string[], revokedCount: number) => {
     void informMemberOfTeamClosure({ prisma: fastify.prisma, emailService, claimEmailSlot }, { userId, scope, sessionIds, revokedCount })
       .catch((error) => logWarn(fastify.log, '[ADMIN] member not informed of session closure', error));
@@ -212,6 +228,7 @@ export function registerUserSessionRoutes(fastify: FastifyInstance, deps: Deps):
       fastify.authenticate,
       requireUserViewAccess,
       requirePermission('canViewSensitiveData'),
+      refuseOwnSessions,
       requireHierarchy({ param: 'userId' })
     ]
   }, async (request, reply) => {
@@ -285,6 +302,7 @@ export function registerUserSessionRoutes(fastify: FastifyInstance, deps: Deps):
       fastify.authenticate,
       requireUserViewAccess,
       requirePermission('canViewSensitiveData'),
+      refuseOwnSessions,
       requireHierarchy({ param: 'userId' })
     ]
   }, async (request, reply) => {
@@ -349,6 +367,7 @@ export function registerUserSessionRoutes(fastify: FastifyInstance, deps: Deps):
       fastify.authenticate,
       requireUserViewAccess,
       requirePermission('canViewSensitiveData'),
+      refuseOwnSessions,
       requireHierarchy({ param: 'userId' })
     ]
   }, async (request, reply) => {
