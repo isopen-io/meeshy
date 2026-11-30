@@ -175,8 +175,15 @@ data class CallAnalytics(
         /** `socketCallAnalyticsSchema` : `codec: z.string().max(50)`, compté en unités UTF-16 comme `String.take`. */
         private const val CODEC_WIRE_LIMIT: Int = 50
 
-        /** La seule borne d'un codec, sur le fil, dans le résumé persisté (#20905) et dans son magasin (#20959). */
-        fun boundedCodec(codec: String): String = codec.take(CODEC_WIRE_LIMIT)
+        /**
+         * La seule borne d'un codec, sur le fil, dans le résumé persisté (#20905) et dans son magasin (#20959).
+         * Une paire de substitution à cheval sur la limite part entière : une moitié haute orpheline se relirait « ? » (#21091).
+         */
+        fun boundedCodec(codec: String): String {
+            if (codec.length <= CODEC_WIRE_LIMIT) return codec
+            val end = if (codec[CODEC_WIRE_LIMIT - 1].isHighSurrogate()) CODEC_WIRE_LIMIT - 1 else CODEC_WIRE_LIMIT
+            return codec.take(end)
+        }
 
         /** Le `endReason` d'un instantané pris pendant l'appel. */
         const val IN_PROGRESS_WIRE: String = "in_progress"
