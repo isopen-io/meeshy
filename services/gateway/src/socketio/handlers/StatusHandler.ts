@@ -26,6 +26,11 @@ import { BoundedTtlCache } from '../../utils/bounded-cache.js';
 import { getBlockedUserIdsAmong } from '../../utils/blocking';
 import { pairAccessAmong } from '../../services/relations/pairAccess';
 import { scanActiveParticipants } from '../conversationAudienceRooms';
+import {
+  conversationRoomOccupantKeys,
+  OCCUPANT_READ_DEADLINE_MS,
+  type ConversationRoomIO,
+} from '../conversationRoomOccupants';
 
 import { guardedInterval } from '../../utils/guarded-timer.js';
 import { createEndToEndRegimeReader } from '../../services/e2ee/e2ee-signal-channel';
@@ -48,14 +53,33 @@ import { createEndToEndRegimeReader } from '../../services/e2ee/e2ee-signal-chan
  * l'écran de conversation, `TYPING_SAFETY_TIMEOUT_MS` pour la liste). Le pire cas d'un
  * refus est donc BORNÉ à 15 s ; celui d'une fuite de frappe vers un lecteur que
  * le cercle refuse ne l'est pas.
+ *
+ * **#21081 — ce que l'exclusion NOMME a changé, et c'est la moitié du
+ * correctif.** Elle portait des `socket.id`, lus dans `userSockets` : une carte
+ * de PROCESSUS, donc muette sur les sockets des autres nœuds. Elle porte
+ * désormais des ROOMS PERSONNELLES (`ROOMS.user(clé)`), que le redis-adapter
+ * publie avec la diffusion et que chaque nœud résout CHEZ LUI — l'idiome
+ * node-indépendant mesuré en multi-nœuds par `readershipAudienceRooms.ts`.
+ * Exclure par room ne demande de connaître AUCUN connecté, et une room sans
+ * socket n'a aucun effet : l'exclusion peut donc nommer un refusé hors ligne
+ * sans conséquence, là où un `socket.id` devait être connu pour être cité.
  */
 type TypingAudienceVerdict =
-  | { readonly kind: 'broadcast'; readonly excludedSocketIds: readonly string[] }
-  | { readonly kind: 'withhold'; readonly cause: 'scan-incomplete' };
+  | { readonly kind: 'broadcast'; readonly exceptRooms: readonly string[] }
+  | { readonly kind: 'withhold'; readonly cause: 'scan-incomplete' | 'occupants-unproven' };
 
 const logger = enhancedLogger.child({ module: 'StatusHandler' });
 
 export interface StatusHandlerDependencies {
+  /**
+   * #21081 — la porte par laquelle l'audience se lit à l'échelle de la GRAPPE.
+   *
+   * REQUISE, à la différence de `userSockets` : son absence ne dégraderait pas
+   * la loi des cercles, elle la rendrait inapplicable (aucun occupant énuméré
+   * ⇒ `'unproven'` ⇒ toute frappe tue). Le compilateur oblige donc le site de
+   * montage à la câbler.
+   */
+  io: ConversationRoomIO;
   prisma: PrismaClient;
   statusService: StatusService;
   privacyPreferencesService: PrivacyPreferencesService;
@@ -82,6 +106,7 @@ const MEMBERSHIP_DENIAL_MESSAGE: Record<MembershipDenialReason, string> = {
 };
 
 export class StatusHandler {
+  private io: ConversationRoomIO;
   private prisma: PrismaClient;
   private statusService: StatusService;
   private privacyPreferencesService: PrivacyPreferencesService;
@@ -103,6 +128,7 @@ export class StatusHandler {
   private readonly isEndToEnd: (conversationId: string) => Promise<boolean>;
 
   constructor(deps: StatusHandlerDependencies) {
+    this.io = deps.io;
     this.prisma = deps.prisma;
     this.statusService = deps.statusService;
     this.privacyPreferencesService = deps.privacyPreferencesService;
@@ -161,7 +187,13 @@ export class StatusHandler {
       room: string,
       event: typeof SERVER_EVENTS.TYPING_STOP,
       data: TypingEvent,
-      exceptSocketIds?: string[]
+      /**
+       * #21081 — des noms de ROOM (`ROOMS.user(clé)`), plus des `socket.id`.
+       * Le paramètre a changé de SENS sans changer de type : `except` accepte
+       * les deux, et c'est précisément ce qui rendait la substitution muette au
+       * compilateur. Son nom est donc la seule chose qui le dise.
+       */
+      exceptRooms?: string[]
     ) => void,
     otherSocketIds?: ReadonlySet<string>
   ): Promise<void> {
@@ -183,13 +215,13 @@ export class StatusHandler {
             }
             const room = ROOMS.conversation(conversationId);
             const typingEvent: TypingEvent = { userId, username, displayName, conversationId, isTyping: false };
-            const verdict = await this._getBlockedSocketIdsInRoom(userId, conversationId);
+            const verdict = await this._typingAudienceVerdict(userId, conversationId);
             if (verdict.kind === 'withhold') {
               logger.warn('typing:stop withheld on disconnect — audience unproven', { userId, conversationId, cause: verdict.cause });
               continue;
             }
-            const blockedSocketIds = verdict.excludedSocketIds;
-            broadcastFn(room, SERVER_EVENTS.TYPING_STOP, typingEvent, blockedSocketIds.length > 0 ? [...blockedSocketIds] : undefined);
+            const exceptRooms = verdict.exceptRooms;
+            broadcastFn(room, SERVER_EVENTS.TYPING_STOP, typingEvent, exceptRooms.length > 0 ? [...exceptRooms] : undefined);
           } catch (error) {
             logger.error('typing:stop broadcast on disconnect failed', { error, socketId, conversationId });
           }
@@ -231,46 +263,77 @@ export class StatusHandler {
    * blocked: an anonymous typer keeps the blocking rule alone, an anonymous
    * viewer is never in this list.
    *
-   * **PORTÉE : cette garde est NODE-LOCALE, et le dire fait partie de la
-   * garde.** Ses deux moitiés lisent des cartes de PROCESSUS — l'énumération
-   * des lecteurs part de `connectedUsers`, l'exclusion de `userSockets` —
-   * alors que l'ÉMISSION traverse les nœuds par le redis-adapter. Un lecteur
-   * refusé par la loi mais connecté à un AUTRE nœud n'a d'entrée dans aucune
-   * des deux cartes : il n'est donc pas exclu, et son nœud lui remet la frappe.
-   * Défaut PRÉEXISTANT (le filtre `connectedUsers.has` d'avant #20990 avait le
-   * même trou) et LATENT tant qu'une seule instance de passerelle tourne ; la
-   * réparation node-indépendante est `except(ROOMS.user(clé))`
-   * (`readershipAudienceRooms.ts`, mesurée en multi-nœuds), qui est
-   * incompatible avec une borne par `connectedUsers` — la borne devra donc
-   * bouger avec elle. Suivi : #21081.
+   * **PORTÉE : la grappe ENTIÈRE depuis #21081, et les deux moitiés ont dû
+   * bouger ensemble.** Elles lisaient des cartes de PROCESSUS — l'énumération
+   * depuis `connectedUsers`, l'exclusion depuis `userSockets` — alors que
+   * l'ÉMISSION traverse les nœuds par le redis-adapter : un lecteur refusé par
+   * la loi mais connecté à un AUTRE nœud n'avait d'entrée dans aucune des deux,
+   * donc n'était pas énuméré, donc pas exclu, et son nœud lui remettait la
+   * frappe — la loi contournée par la seule TOPOLOGIE. Défaut PRÉEXISTANT (le
+   * filtre `connectedUsers.has` d'avant #20990 avait le même trou) et LATENT :
+   * la production ne fait tourner qu'une passerelle (`container_name:
+   * meeshy-gateway`, instantané de l'hôte du 2026-01-25,
+   * `docs/infrastructure/snapshots/20260125-223411/docker-containers.txt`, où
+   * elle est l'unique conteneur de passerelle — un `container_name` interdit
+   * d'ailleurs à Compose de répliquer le service).
+   *
+   * **Réparer une seule moitié n'aurait rien réparé**, et c'est ce qui fait de
+   * ce lot une unité : passer l'exclusion aux rooms personnelles sans toucher
+   * l'énumération laisse le refusé distant NON ÉNUMÉRÉ, donc absent de la liste
+   * à exclure ; borner l'énumération à la grappe sans toucher l'exclusion rend
+   * des clés dont `userSockets` ne connaît aucune socket, donc une exclusion
+   * vide. L'énumération passe aux occupants de la ROOM
+   * (`conversationRoomOccupantKeys`, qui porte la mesure de son coût),
+   * l'exclusion à `except(ROOMS.user(clé))`.
    *
    * Un lot de contrôle d'accès qui ne dit pas la portée de sa garde se relit
-   * comme une garde complète (constat C1 de l'audit adversarial).
+   * comme une garde complète (constat C1 de l'audit adversarial de #20990).
    */
-  private async _getBlockedSocketIdsInRoom(userId: string, conversationId: string): Promise<TypingAudienceVerdict> {
-    // #20990 — la lecture est bornée par les CONNEXIONS, pas par
-    // l'APPARTENANCE, et ce n'est pas une approximation : la ligne qui suivait
-    // l'ancienne lecture intersectait DÉJÀ avec `connectedUsers`
-    // (`.filter(id => this.connectedUsers.has(id))`). Demander directement cet
-    // ensemble rend le MÊME résultat — c'est la question posée à la base qui
-    // change, pas la réponse. Le typeur entre dans la borne parce que
-    // `typerIsRegistered` se lit sur SA ligne de participation (voir plus bas).
+  private async _typingAudienceVerdict(userId: string, conversationId: string): Promise<TypingAudienceVerdict> {
+    // L'ÉNUMÉRATION, node-indépendante : ceux qui peuvent RECEVOIR cette
+    // diffusion, sur toute la grappe. Quiconque n'occupe pas la room ne reçoit
+    // rien — l'exclure serait sans objet.
+    const occupants = await conversationRoomOccupantKeys({
+      io: this.io,
+      conversationId,
+      onError: (error) => logger.error('typing audience — lecture des occupants de la room tombée', { error, userId, conversationId }),
+      onSocketWithoutPersonalRoom: (socketId) => logger.error(
+        'typing audience — socket SANS room personnelle : aucune exclusion ne pourrait l’atteindre (invariant #20817 rompu)',
+        { socketId, userId, conversationId },
+      ),
+      // L'échéance est le SEUL signal d'une indisponibilité de Redis sur ce
+      // chemin : la lecture ne rejette pas, elle PEND (constat C1). En
+      // astreinte, c'est cette ligne qui distingue « Redis est tombé » de
+      // « la frappe a disparu sans raison ».
+      onDeadline: () => logger.error(
+        'typing audience — lecture des occupants ÉCHUE sur échéance : Redis indisponible, frappe tue',
+        { userId, conversationId, deadlineMs: OCCUPANT_READ_DEADLINE_MS },
+      ),
+    });
+    // Une room non prouvée ne dit pas « personne n'est refusé » : elle ne dit
+    // RIEN. Même arbitrage que la lecture tronquée ci-dessous, et pour la même
+    // raison — cette liste est un REFUS.
+    if (occupants.kind === 'unproven') return { kind: 'withhold', cause: 'occupants-unproven' };
+
+    // #20990 posait cette borne sur les CONNEXIONS DU NŒUD, et sa propriété
+    // était la bonne : « une quantité que la passerelle CONTRÔLE au lieu d'une
+    // qu'elle ne contrôle pas (les membres) », pour que ce qui VOYAGE et se
+    // désérialise cesse de croître avec l'appartenance. #21081 ne la retire
+    // pas, il lui rend sa PORTÉE : les occupants de la room sont cette même
+    // quantité, à l'échelle de la grappe — plus petits OU ÉGAUX aux connexions
+    // du nœud, l'égalité étant atteinte sur le salon global, où l'appartenance
+    // EST la population (constat C2 de l'audit, #21124).
     //
-    // La borne porte donc sur une quantité que la passerelle CONTRÔLE (ses
-    // connexions) au lieu d'une qu'elle ne contrôle pas (les membres) : ce qui
-    // VOYAGE et se désérialise cesse de croître avec l'appartenance.
+    // La piste que #21082 instruisait — « borner par les sockets réellement
+    // dans la room » — est donc celle qui est prise, pour une raison de
+    // CORRECTION et non de coût : c'est le seul ensemble dont on puisse dire
+    // que quiconque en est absent ne reçoit rien.
     //
-    // Ce qu'on ne sait PAS, et qu'il serait malhonnête d'affirmer ici (constat
-    // C3 de l'audit adversarial, qui a renversé la première version de ce
-    // commentaire) : le PLAN retenu. `Participant` indexe `[conversationId,
-    // isActive]` et `[userId, isActive]`, mais PAS `[conversationId, userId]` —
-    // le multiplanificateur a donc deux candidats, et selon celui qu'il prend
-    // le nombre de documents EXAMINÉS peut rester celui d'avant (filtre `$in`
-    // résiduel) ou devenir une borne d'index PAR élément du `$in`. Sur un
-    // tête-à-tête avec une passerelle très peuplée, le second régime est pire
-    // que la lecture d'avant. Aucun `explain()` n'a été exécuté : la mesure et
-    // la piste d'une borne par les sockets de la ROOM sont #21082.
-    const boundedKeys = [...new Set([...this.connectedUsers.keys(), userId])];
+    // Le typeur entre dans la borne parce que `typerIsRegistered` se lit sur SA
+    // ligne de participation (voir plus bas), et il n'occupe pas forcément la
+    // room — `handleSocketDisconnecting` tire ce verdict pour une socket qui
+    // part.
+    const boundedKeys = [...new Set([...occupants.keys, userId])];
     const scan = await scanActiveParticipants<{ readonly userId: string | null }>(
       this.prisma,
       conversationId,
@@ -298,10 +361,15 @@ export class StatusHandler {
     if (!scan.complete) return { kind: 'withhold', cause: 'scan-incomplete' };
 
     const participants = scan.rows;
-    const onlineParticipantUserIds = participants
+    // Plus aucun filtre sur `connectedUsers` : la borne ci-dessus a DÉJÀ
+    // restreint la lecture aux occupants de la room, donc les lignes rendues
+    // sont les leurs. Rejouer la carte de processus ici reviendrait à rétablir
+    // la portée node-locale que ce lot retire — et c'est exactement la forme
+    // qu'avait le défaut avant #20990.
+    const viewerUserIds = participants
       .map(p => p.userId)
-      .filter((id): id is string => !!id && id !== userId && this.connectedUsers.has(id));
-    if (onlineParticipantUserIds.length === 0) return { kind: 'broadcast', excludedSocketIds: [] };
+      .filter((id): id is string => !!id && id !== userId);
+    if (viewerUserIds.length === 0) return { kind: 'broadcast', exceptRooms: [] };
 
     // Lu sur la LIGNE de participation, et non depuis `SocketUser.isAnonymous`,
     // qui semblait répondre gratuitement : les deux divergent dès que le typeur
@@ -311,13 +379,20 @@ export class StatusHandler {
     // identifiant de plus dans la borne ci-dessus.
     const typerIsRegistered = participants.some((p) => p.userId === userId);
     const hiddenUserIds = typerIsRegistered
-      ? await this._typingDeniedAmong(userId, onlineParticipantUserIds)
-      : await getBlockedUserIdsAmong(this.prisma, userId, onlineParticipantUserIds);
-    if (hiddenUserIds.size === 0) return { kind: 'broadcast', excludedSocketIds: [] };
+      ? await this._typingDeniedAmong(userId, viewerUserIds)
+      : await getBlockedUserIdsAmong(this.prisma, userId, viewerUserIds);
+    if (hiddenUserIds.size === 0) return { kind: 'broadcast', exceptRooms: [] };
 
+    // L'EXCLUSION, node-indépendante : la ROOM PERSONNELLE du refusé, et non
+    // ses `socket.id` lus dans `userSockets`. Le redis-adapter publie `rooms`
+    // ET `except` ; chaque nœud rejoue le même `apply` local, donc il résout
+    // CHEZ LUI les sockets de cette room et les retire de SA remise. Exclure
+    // par room sort du même coup TOUS les appareils du refusé, sur tous les
+    // nœuds — ce que l'énumération par `userSockets` ne pouvait promettre que
+    // pour le nœud courant.
     return {
       kind: 'broadcast',
-      excludedSocketIds: [...hiddenUserIds].flatMap(id => [...(this.userSockets.get(id) ?? [])]),
+      exceptRooms: [...hiddenUserIds].map((id) => ROOMS.user(id)),
     };
   }
 
@@ -487,13 +562,13 @@ export class StatusHandler {
       }
 
       const room = ROOMS.conversation(normalizedId);
-      const verdict = await this._getBlockedSocketIdsInRoom(userId, normalizedId);
+      const verdict = await this._typingAudienceVerdict(userId, normalizedId);
       if (verdict.kind === 'withhold') {
         logger.warn('typing broadcast withheld — audience unproven', { userId, conversationId: normalizedId, cause: verdict.cause });
         return;
       }
-      const blockedSocketIds = verdict.excludedSocketIds;
-      const emitter = blockedSocketIds.length > 0 ? socket.to(room).except([...blockedSocketIds]) : socket.to(room);
+      const exceptRooms = verdict.exceptRooms;
+      const emitter = exceptRooms.length > 0 ? socket.to(room).except([...exceptRooms]) : socket.to(room);
       emitter.emit(SERVER_EVENTS.TYPING_START, typingEvent);
     } catch (error) {
       logger.error('typing:start failed', { error });
@@ -626,13 +701,13 @@ export class StatusHandler {
     );
     if (!anotherIsTyping) {
       const room = ROOMS.conversation(normalizedId);
-      const verdict = await this._getBlockedSocketIdsInRoom(userId, normalizedId);
+      const verdict = await this._typingAudienceVerdict(userId, normalizedId);
       if (verdict.kind === 'withhold') {
         logger.warn('typing broadcast withheld — audience unproven', { userId, conversationId: normalizedId, cause: verdict.cause });
         return;
       }
-      const blockedSocketIds = verdict.excludedSocketIds;
-      const emitter = blockedSocketIds.length > 0 ? socket.to(room).except([...blockedSocketIds]) : socket.to(room);
+      const exceptRooms = verdict.exceptRooms;
+      const emitter = exceptRooms.length > 0 ? socket.to(room).except([...exceptRooms]) : socket.to(room);
       emitter.emit(SERVER_EVENTS.TYPING_STOP, typingEvent);
     }
   }

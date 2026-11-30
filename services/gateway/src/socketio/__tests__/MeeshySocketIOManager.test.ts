@@ -2479,24 +2479,24 @@ describe('MeeshySocketIOManager', () => {
     // -----------------------------------------------------------------------
 
     // #13298 — l'AMI bloqueur n'est plus ADRESSÉ (`acceptedFriendIds`) ; `.except()` reste.
-    it("n'adresse plus un AMI qui a bloqué le sujet, et exclut toujours son socket", async () => {
+    it("n'adresse plus un AMI qui a bloqué le sujet, et exclut toujours sa ROOM (#21081)", async () => {
       stubSubject();
       stubPresenceRelations({ friendIds: ['user-blocker', 'user-friend'], blockerIds: ['user-blocker'] });
       (manager as any).userSockets.set('user-blocker', new Set(['sock-blocker']));
-
       await (manager as any)._broadcastUserStatus('user-subject', true, false);
-
       expect(rec.rooms()).not.toContain(ROOMS.user('user-blocker'));
       expect(rec.rooms()).toContain(ROOMS.user('user-friend'));
-      expect(rec.emissions.every((e) => e.excluded.includes('sock-blocker'))).toBe(true);
+      expect(rec.emissions.every((e) => e.excluded.includes(ROOMS.user('user-blocker')))).toBe(true);
     });
 
-    it("n'appelle pas except() quand aucun bloqueur n'a de socket vivant", async () => {
+    it("suit l'IDENTITÉ seule : room d'un bloqueur HORS LIGNE nommée, rien sans blocage (#21081)", async () => {
       stubSubject();
       stubPresenceRelations({ friendIds: ['user-friend'], blockerIds: ['user-offline-blocker'] });
-
       await (manager as any)._broadcastUserStatus('user-subject', true, false);
-
+      expect(rec.emissions.every((e) => e.excluded.includes(ROOMS.user('user-offline-blocker')))).toBe(true);
+      rec.emissions.length = 0;
+      stubPresenceRelations({ friendIds: ['user-friend'] });
+      await (manager as any)._broadcastUserStatus('user-subject', true, false);
       expect(rec.emissions.every((e) => e.excluded.length === 0)).toBe(true);
     });
 

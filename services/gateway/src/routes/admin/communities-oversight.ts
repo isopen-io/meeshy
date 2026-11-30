@@ -75,6 +75,7 @@ import {
   personneSchema,
   reponsesEnErreur,
 } from './oversight-schemas';
+import { communityActivity } from '../../services/community-activity-pair';
 
 const COMMUNITY_ROLES = ['admin', 'moderator', 'member'] as const;
 const STAFF_ROLES = ['admin', 'moderator'] as const;
@@ -412,7 +413,7 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
         await fastify.prisma.community.update({
           where: { id: communityId },
           data: {
-            ...(activeChanged ? { isActive, deletedAt: isActive ? null : new Date() } : {}),
+            ...(activeChanged ? communityActivity({ isActive, at: new Date() }) : {}),
             ...(privacyChanged ? { isPrivate } : {}),
           },
         });
