@@ -187,10 +187,14 @@ export async function joinPersonalRoomsWithRetry(
  * `editedAudience`, `flooredAudience`).
  *
  * **C'est un arbitrage de COÛT, pas une impossibilité.** Un `socket.id` EST un
- * nom de room valide (Socket.IO y met chaque socket au connect) et le dépôt
- * passe déjà des socketIds à `.except()` en cinq endroits (`StatusHandler` ×2,
- * `ConversationViewingHandler`, `MeeshySocketIOManager` ×2) : un marqueur à la
- * #16687 était donc MÉCANIQUEMENT possible. Il exigerait d'apprendre la
+ * nom de room valide (Socket.IO y met chaque socket au connect) : un marqueur à
+ * la #16687 était donc MÉCANIQUEMENT possible. *(Cette phrase citait cinq sites
+ * du dépôt qui passaient des socketIds à `.except()` — `StatusHandler` ×2,
+ * `ConversationViewingHandler`, `MeeshySocketIOManager` ×2. **#21081 les a tous
+ * convertis aux rooms personnelles : il n'en reste AUCUN**, et l'exemple est
+ * retiré plutôt que laissé faux — ce doc-comment écrit lui-même qu'« une
+ * justification fausse rend la décision irrévisable pour qui vient après ». Le
+ * fait de fond, lui, tient sans eux.)* Il exigerait d'apprendre la
  * soustraction aux 24 sites d'`except` du paquet, et ne couvrirait toujours pas
  * les exclusions qui ne sont pas encore écrites. Le refus les ferme toutes,
  * d'un endroit. (La première rédaction affirmait l'impossibilité — mesuré faux

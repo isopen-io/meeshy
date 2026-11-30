@@ -3,6 +3,7 @@ import type { CommunityMemberJoinVia } from '@meeshy/shared/types/socketio-event
 import type { CommunityMemberAnnounce, CommunityMemberChange } from '../community-member-broadcast';
 import { USABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
 import { closePendingJoinRequests } from '../community-join-request-lifecycle';
+import { memberReturn } from '../community-activity-pair';
 
 export type CommunityMembershipSyncPrisma = Pick<PrismaClient, 'communityMember' | 'user'>;
 
@@ -161,7 +162,7 @@ export async function applyCommunityAdmission(
     if (batch.length === 0) continue;
     const { count } = await prisma.communityMember.updateMany({
       where: { id: { in: batch.map((r) => r.id) }, isActive: false },
-      data: { isActive: true, leftAt: null, role },
+      data: { ...memberReturn(), role },
     });
     if (count === batch.length) reactivated.push(...batch.map(({ userId, via }) => ({ userId, role, via })));
   }

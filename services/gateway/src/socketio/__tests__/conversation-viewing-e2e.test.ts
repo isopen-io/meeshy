@@ -78,7 +78,6 @@ describe('« Est dans la conversation » — e2e sur de vraies sockets', () => {
       privacyPreferencesService: { shouldShowOnlineStatus: async () => true },
       connectedUsers,
       socketToUser,
-      userSockets,
     });
 
     /* Miroir de l'authentification de MeeshySocketIOManager / AuthHandler :
