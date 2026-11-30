@@ -388,6 +388,9 @@ public actor OutboxFlusher {
         // chiffrée de bout en bout) ne se lèvera pas en rejouant.
         if error is EndToEndSendRefusal { return true }
         if error is UnsupportedImageFormatRefusal { return true }
+        // #10325 — publication tenue hors ligne, republication plus large que
+        // sa source ou source disparue : opaque OU structuré, jamais rejoué.
+        if PostAvailabilityRefusal.from(error) != nil { return true }
         if case let MeeshyError.server(statusCode, _) = error {
             return permanentRejectionStatusCodes.contains(statusCode)
         }

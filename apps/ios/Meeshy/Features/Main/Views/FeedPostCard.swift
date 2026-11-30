@@ -662,6 +662,8 @@ struct FeedPostCard: View {
                     // Reposted content (outside parent tap target so its own Button works)
                     if let repost = post.repost {
                         repostView(repost)
+                    } else if post.isRepostSourceUnavailable {
+                        RepostSourceUnavailableBlock(isDark: theme.mode.isDark)
                     }
                 }
 
@@ -946,5 +948,31 @@ extension FeedPostCard: Equatable {
             && lhs.authorMoodEmoji == rhs.authorMoodEmoji
             && lhs.authorStoryRing == rhs.authorStoryRing
             && lhs.post.authorRing == rhs.post.authorRing && lhs.post.commentsDisabled == rhs.post.commentsDisabled
+    }
+}
+
+/// La place de l'original d'une republication qui n'est plus servi (#10325) :
+/// privé, tenu hors ligne par la modération ou supprimé. Compacte et sans
+/// porte, comme la citation d'une story disparue.
+struct RepostSourceUnavailableBlock: View {
+    let isDark: Bool
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            Image(systemName: "eye.slash")
+                .font(.footnote)
+                .accessibilityHidden(true)
+            Text(String(localized: "feed.post.repost.source_unavailable", defaultValue: "Publication d’origine indisponible", bundle: .main))
+                .font(.footnote)
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, MeeshySpacing.md)
+        .padding(.vertical, MeeshySpacing.smPlus)
+        .background(
+            RoundedRectangle(cornerRadius: MeeshyRadius.md)
+                .fill(isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.03))
+        )
+        .accessibilityElement(children: .combine)
     }
 }
