@@ -328,6 +328,31 @@ button.view-once-chip {
   animation: ephemeral-burn-sparks var(--ephemeral-destruction-ms) ease-out forwards;
 }
 
+/**
+ * LE MOTEUR WEBGL2 (#17941) — `EphemeralBurnLayer` pose son canvas sur la
+ * rangée et, quand WebGL2 peint, la marque `data-burn-gpu` : le contenu DOM
+ * se cache (le canvas en peint la copie qui brûle), les pseudo-flammes du
+ * repli se taisent. Le repli de la hauteur continue sur la rangée.
+ */
+.ephemeral-destroying > .ephemeral-burn-layer {
+  z-index: 2;
+  -webkit-mask-image: none;
+  mask-image: none;
+  animation: none;
+}
+
+.ephemeral-destroying[data-burn-gpu] > :not(.ephemeral-burn-layer) {
+  visibility: hidden;
+  -webkit-mask-image: none;
+  mask-image: none;
+  animation: none;
+}
+
+.ephemeral-destroying[data-burn-gpu]::before,
+.ephemeral-destroying[data-burn-gpu]::after {
+  content: none;
+}
+
 @keyframes ephemeral-burn-front {
   0% {
     -webkit-mask-position: var(--burn-mask-from) 0;

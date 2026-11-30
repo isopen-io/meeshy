@@ -63,6 +63,24 @@ import { useThreadRowExit } from '@/lib/view/use-thread-row-exit';
  */
 const SummaryHost = lazy(() => import('@/components/summary/summary-host'));
 
+/**
+ * LA COMBUSTION WEBGL2 (#17941) — module À LA DEMANDE, hors du morceau du fil :
+ * seul un fil qui porte un éphémère le paie. Il se PRÉCHARGE dès qu'une rangée
+ * a une échéance, pour que le moteur soit prêt quand elle brûle ; d'ici là, et
+ * s'il manque (hors ligne, chargement raté), le repli CSS de
+ * `thread-protection.css` joue : un échec ne remonte jamais au fil.
+ */
+let burnLayerModule: Promise<typeof import('@/lib/view/ephemeral-burn/layer') | null> | null = null;
+const preloadBurnLayer = () => {
+  burnLayerModule ??= import('@/lib/view/ephemeral-burn/layer').catch(() => {
+    burnLayerModule = null;
+    return null;
+  });
+  return burnLayerModule;
+};
+const NoBurnLayer = (_: { readonly isMine: boolean }) => null;
+const EphemeralBurnLayer = lazy(() => preloadBurnLayer().then((m) => ({ default: m?.EphemeralBurnLayer ?? NoBurnLayer })));
+
 /** Aucune annonce de destruction — identité STABLE, pour ne pas refaire un
  *  ensemble à chaque rendu de la liste. */
 const EMPTY_IDS: ReadonlySet<string> = new Set();
@@ -645,6 +663,7 @@ export function ThreadModes({
              */
             const rowIsMine = isMineOf(p.message, viewerId);
             const rowDeadline = resolveEphemeralDeadline({ message: p.message, isMine: rowIsMine, now: renderNow });
+            if (rowDeadline !== null) void preloadBurnLayer();
             /* CE QUE LA RANGÉE MONTRE À UNE CAPTURE (#9617, #9574) — `captureOf`. */
             const rowCapture = isSystemMessage(p.message) ? {} : captureProps(p.message, renderNow, { isMine: rowIsMine });
             /**
@@ -830,6 +849,7 @@ export function ThreadModes({
                   {/* LE FILIGRANE DE LA FLAMME-ŒIL (#8304) — sur le nœud des
                       DEUX peaux, comme la destruction : tous les modes le
                       reçoivent, et il remplace la pastille de décompte. */}
+                  {rowPhase === 'destroying' ? <Suspense fallback={null}><EphemeralBurnLayer isMine={rowIsMine} /></Suspense> : null}
                   {rowAfterRead && !rowIsMine ? <AfterReadSeenProbe messageId={p.message.id} /> : null}
                   {rowCapture['data-capture'] === undefined ? null : (
                     <CaptureShieldHold

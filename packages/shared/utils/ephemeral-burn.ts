@@ -32,11 +32,7 @@
  * Conception : `docs/superpowers/specs/2026-11-13-combustion-des-ephemeres-design.md`.
  */
 
-/** La combustion complète — assez longue pour être lue, assez courte pour ne pas retenir le fil. */
-export const EPHEMERAL_BURN_FULL_MS = 1200;
-
-/** Le fondu servi sous « Réduire les animations » : le mouvement part, l'annonce reste. */
-export const EPHEMERAL_BURN_FADE_MS = 250;
+export { EPHEMERAL_BURN_FADE_MS, EPHEMERAL_BURN_FULL_MS, ephemeralBurnDurationMs } from './ephemeral-burn-duration';
 
 /** Sous cette valeur absolue, le geste n'en est pas un : le vent par défaut joue. */
 export const EPHEMERAL_BURN_WIND_DEAD_ZONE = 0.08;
@@ -55,10 +51,6 @@ const LATERAL_WEIGHT = 2;
 export type EphemeralBurnSide = 'mine' | 'theirs';
 
 export type EphemeralBurnPhase = 'ignition' | 'spread' | 'ashes';
-
-export function ephemeralBurnDurationMs(reduceMotion: boolean): number {
-  return reduceMotion ? EPHEMERAL_BURN_FADE_MS : EPHEMERAL_BURN_FULL_MS;
-}
 
 const finiteOrZero = (value: number | null): number => (value !== null && Number.isFinite(value) ? value : 0);
 
