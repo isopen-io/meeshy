@@ -21,7 +21,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
 }));
 
-import { confirmSalonEntry, writeSalonAdmission } from '../../../../services/conversations/salonEntryConfirmation';
+import { checkSalonEntry, confirmSalonEntry, writeSalonAdmission } from '../../../../services/conversations/salonEntryConfirmation';
 import type { CommunityAdmission, SalonCommunity } from '../../../../services/conversations/communityMembershipSync';
 
 const COMMUNITY = '507f1f77bcf86cd799439044';
@@ -293,5 +293,46 @@ describe('#20993 — un passage concurrent n’est ni refermé ni écrasé', () 
     const { prisma, updateMany } = prismaWith({ activeMember: false, alreadyClosed: true });
     await confirmSalonEntry(prisma, entry({ withdrawTo: before, wrote: { role: 'member' } }));
     expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: PARTICIPANT, isActive: false, role: 'member' } }));
+  });
+});
+
+describe('checkSalonEntry — #20930 : le démenti et la panne ne se confondent plus', () => {
+  beforeEach(() => invalidateParticipantLookup.mockClear());
+
+  it('un membre toujours actif : « confirmed », rien ne se referme', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: true });
+
+    await expect(checkSalonEntry(prisma, entry())).resolves.toBe('confirmed');
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('un salon hors communauté gardée : « confirmed » sans relecture', async () => {
+    const { prisma, findFirst } = prismaWith({ activeMember: false });
+
+    await expect(checkSalonEntry(prisma, entry({ community: null }))).resolves.toBe('confirmed');
+    expect(findFirst).not.toHaveBeenCalled();
+  });
+
+  it('retiré pendant l’entrée : « withdrawn », la ligne se referme', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: false });
+
+    await expect(checkSalonEntry(prisma, entry())).resolves.toBe('withdrawn');
+    expect(updateMany).toHaveBeenCalled();
+  });
+
+  it('une relecture qui lève : « unverifiable », et la ligne se referme quand même (fail-closed)', async () => {
+    const { prisma, updateMany } = prismaWith({ activeMember: true, readFails: true });
+
+    await expect(checkSalonEntry(prisma, entry())).resolves.toBe('unverifiable');
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: PARTICIPANT, isActive: true },
+      data: { isActive: false, leftAt: NOW },
+    }));
+  });
+
+  it('confirmSalonEntry reste la projection booléenne : seule « confirmed » vaut true', async () => {
+    await expect(confirmSalonEntry(prismaWith({ activeMember: true }).prisma, entry())).resolves.toBe(true);
+    await expect(confirmSalonEntry(prismaWith({ activeMember: false }).prisma, entry())).resolves.toBe(false);
+    await expect(confirmSalonEntry(prismaWith({ activeMember: true, readFails: true }).prisma, entry())).resolves.toBe(false);
   });
 });

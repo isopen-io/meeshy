@@ -540,6 +540,18 @@ describe('#20890 — débannir et restaurer revérifient l’appartenance après
     expect(announceConversationLanguageChange).not.toHaveBeenCalled();
   });
 
+  it('#20930 — restaurer : la relecture de l’appartenance est en panne — 503 (réessayer), ligne rendue « supprimée pour moi »', async () => {
+    const { res, prisma } = await restaurer({ lignes: [membre(ACTEUR)], relecturePanne: true });
+
+    expect(res.statusCode).toBe(503);
+    expect(res.json().code).toBe('COMMUNITY_MEMBERSHIP_UNVERIFIABLE');
+    expect(prisma.participant.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p-acteur', isActive: true },
+      data: { isActive: false, deletedForMe: new Date('2026-11-01') },
+    });
+    expect(announceConversationLanguageChange).not.toHaveBeenCalled();
+  });
+
   it('restaurer : le créateur de la communauté n’est pas relu', async () => {
     const { res, prisma } = await restaurer({ lignes: [], createur: ACTEUR, retiresApresVerdict: [ACTEUR] });
 
