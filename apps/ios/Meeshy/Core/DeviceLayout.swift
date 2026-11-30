@@ -215,13 +215,14 @@ extension View {
 // MARK: - Les marges de la fenêtre qui porte la vue
 
 /// Les marges sûres PUBLIÉES par la racine de la fenêtre (`\.sceneSafeAreaInsets`, mesurées hors de `body`), sinon
-/// celles que cette racine a RETENUES (`RememberedSceneInsets`), sinon zéro le temps d'une passe. **Jamais la fenêtre
-/// clé** : un `fullScreenCover` (composeur, réels, bande du haut) ne reçoit pas la publication, et lire
+/// celles que la racine de la fenêtre où l'on agit a RETENUES (`RememberedSceneInsets.current`, retenues par fenêtre
+/// depuis #16479), sinon zéro le temps d'une passe. **Jamais les marges de la fenêtre lues pendant `body`** : un
+/// `fullScreenCover` (composeur, réels, bande du haut) ne reçoit pas la publication, et lire
 /// `UIWindow.safeAreaInsets` pendant son `body` rappelle le contrôleur hôte (`statusBarHidden`) — l'aller-retour qui
 /// réentre la mise à jour en cours et fige le rendu (#12470, #12422, #10566, #8772, #9048).
 struct WindowInsets {
     let published: EdgeInsets?
-    var remembered: EdgeInsets? = RememberedSceneInsets.last
+    var remembered: EdgeInsets? = RememberedSceneInsets.current
     var top: CGFloat { published?.top ?? remembered?.top ?? 0 }
     var bottom: CGFloat { published?.bottom ?? remembered?.bottom ?? 0 }
 }
