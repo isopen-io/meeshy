@@ -89,7 +89,7 @@ final class SleepCenterTests: XCTestCase {
         SleepState(userId: userId, state: value, since: since, source: .inferred, expiresAt: since.addingTimeInterval(12 * 3_600))
     }
 
-    private func updated(_ userId: String = "peer", _ value: SleepStateValue, since: Date, woke: Bool) -> SleepUpdated {
+    private func updated(_ value: SleepStateValue, since: Date, woke: Bool, from userId: String = "peer") -> SleepUpdated {
         SleepUpdated(userId: userId, state: state(userId, value, since: since),
                      announcement: woke ? SleepAnnouncement(kind: .woke, at: since) : nil)
     }
@@ -158,7 +158,7 @@ final class SleepCenterTests: XCTestCase {
 
     func test_myOwnState_isNeverShownToMe() async {
         let rig = makeSUT(viewer: "me")
-        await rig.sut.receive(updated("me", .awake, since: at(19, 23), woke: true))
+        await rig.sut.receive(updated(.awake, since: at(19, 23), woke: true, from: "me"))
         XCTAssertNil(rig.store.state(for: "me"))
         XCTAssertTrue(rig.feed.current.isEmpty)
     }
