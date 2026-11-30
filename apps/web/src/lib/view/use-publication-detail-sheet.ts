@@ -20,6 +20,11 @@ import { detailSheetSearchOf } from './content-open';
  * - **LE FOCUS REVIENT À LA CARTE** (`returnFocus`) : nommé par l'hôte, parce
  *   que Safari ne donne pas le focus à un lien cliqué.
  *
+ * - **UNE FERMETURE NE VAUT QUE POUR SON OUVERTURE** : le `<dialog>` démonté
+ *   par le retour du navigateur émet son `close` plus tard, parfois après que
+ *   la carte a été touchée de nouveau (mesuré dans Chromium,
+ *   `check-publication-detail-sheet.mjs`) — il refermait la feuille suivante.
+ *
  * `open` et `close` gardent leur identité (motif `useCommentsSheetHost`) : le
  * compteur de clics est lu par référence, jamais une dépendance.
  */
@@ -42,7 +47,8 @@ export type PublicationDetailSheetHost = {
   /** `null` ⇒ fermée. */
   readonly opened: PublicationDetailOpening | null;
   readonly open: (request: PublicationDetailRequest) => void;
-  readonly close: () => void;
+  /** Ferme CETTE ouverture : une fermeture tardive de la précédente ne referme pas la suivante. */
+  readonly close: (opening: PublicationDetailOpening) => void;
 };
 
 export function usePublicationDetailSheet(options: {
@@ -62,7 +68,7 @@ export function usePublicationDetailSheet(options: {
       returnFocus: request.invoker,
     });
   }, []);
-  const close = useCallback(() => setOpened(null), []);
+  const close = useCallback((opening: PublicationDetailOpening) => setOpened((current) => (current === opening ? null : current)), []);
 
   return useMemo(() => ({ opened, open, close }), [opened, open, close]);
 }

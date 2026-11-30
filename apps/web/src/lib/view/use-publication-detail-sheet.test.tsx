@@ -76,8 +76,21 @@ describe('usePublicationDetailSheet — ouvrir le détail sans quitter la conver
     const { host, latest, seen } = mount();
     const first = latest();
     act(() => first.open({ postId: 'p1', trackingToken: null, invoker: null }));
-    act(() => latest().close());
+    const opening = latest().opened;
+    if (opening === null) throw new Error('feuille fermée');
+    act(() => latest().close(opening));
     expect(host.querySelector('[data-state]')?.textContent).toBe('fermée');
     expect(seen.every((sheet) => sheet.open === first.open && sheet.close === first.close)).toBe(true);
+  });
+
+  test('la fermeture tardive d’une feuille déjà remplacée ne referme pas la suivante', () => {
+    const { host, latest } = mount();
+    act(() => latest().open({ postId: 'p1', trackingToken: null, invoker: null }));
+    const before = latest().opened;
+    if (before === null) throw new Error('feuille fermée');
+    act(() => latest().close(before));
+    act(() => latest().open({ postId: 'p1', trackingToken: null, invoker: null }));
+    act(() => latest().close(before));
+    expect(host.querySelector('[data-state]')?.textContent).toBe('p1');
   });
 });

@@ -1,13 +1,12 @@
 import { useMemo } from 'react';
-import { useStore } from 'zustand/react';
 
 import type { ContentTrackingLink } from '@meeshy/shared/types/post';
 
 import { apiDeps } from '@/lib/api/deps';
-import { sessionStore } from '@/lib/api/session';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { contentLinksIn, type ContentLinkCandidates } from '@/lib/links/content-link';
 import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useViewer } from '@/lib/view/use-viewer';
 
 import { ContentLinkSlot } from './content-link-card';
 
@@ -17,10 +16,16 @@ import { ContentLinkSlot } from './content-link-card';
  * texte sans lien de contenu ne monte rien et ne s'abonne à rien : le Prisme
  * n'est lu que par l'hôte intérieur, monté seulement quand un candidat existe
  * (motif `ConversationLinkCards`).
+ *
+ * Le lecteur est celui de `useViewer` (#21167), jamais le `sessionStore` nu :
+ * sous fixtures, seul `resolveViewer` synthétise un compte, et un invité de
+ * lien ou un visiteur (`isAnonymous`) n'ouvre ni la feuille de détail ni les
+ * spectateurs — il suit l'adresse du contenu.
  */
 export function ContentLinkCards({ candidates, excludePostId }: { readonly candidates: ContentLinkCandidates; readonly excludePostId?: string }) {
   const { languages } = useReaderLanguages();
-  const viewerId = useStore(sessionStore, (s) => (s.session.status === 'authenticated' ? s.session.user.id : null));
+  const viewer = useViewer();
+  const viewerId = viewer.isAnonymous ? null : viewer.id;
   return (
     <ContentLinkSlot
       candidates={candidates}

@@ -414,9 +414,7 @@ function ContentCard({
           </span>
         </div>
       ) : null}
-      {detail.opened !== null ? (
-        <PublicationDetailSheetLazy postId={detail.opened.postId} search={detail.opened.search} returnFocus={detail.opened.returnFocus} onClose={detail.close} />
-      ) : null}
+      {detail.opened !== null ? <PublicationDetailSheetLazy opening={detail.opened} onClose={detail.close} /> : null}
       {viewersOpen ? <PublicationViewersSheetLazy postId={postId} viewCount={model.stats.views} subject="publication" onClose={() => setViewersOpen(false)} /> : null}
     </article>
   );

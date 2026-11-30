@@ -1376,6 +1376,17 @@ jobs:
           cd apps/web
           node scripts/check-rich-text.mjs
 
+      # #21167 — TOUCHER LA CARTE D'UNE PUBLICATION OUVRE SA FEUILLE DE DÉTAIL
+      # au-dessus de la conversation, sans changer d'adresse. Seul un moteur
+      # réel dit que le <dialog> est modal, qu'Échap, le ✕ et le retour du
+      # navigateur la ferment sans quitter le fil, que le focus revient à la
+      # carte et que Cmd/Ctrl+clic reste au navigateur (nouvel onglet).
+      - name: Gate feuille de détail d'une publication (ouverture, fermeture, focus, retour)
+        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-publication-detail-sheet.mjs
+
       # #11314 — les animations de GÉOMÉTRIE passent sur transform et opacity :
       # width, height, top, left, grid-template-rows… animés recalculent la
       # mise en page à chaque image. Cliquet sur les sources : aucun nouveau
