@@ -197,6 +197,35 @@ remplaçant `peek` par `consume` dans la question, deux témoins rougissent — 
 de la question pure, et celui du plafond, dont le budget réel retombe à 2. C'est
 l'arithmétique de #17073, reproduite.
 
+## Deux rouges de la suite complète, et ce qu'ils sont
+
+**`journal-one-file-per-entry-guard` — à moi, et réparé.** Les deux leçons du lot
+partaient de `# ` avec des sous-titres `## ` ; le cliquet exige `## ` en première
+ligne et UN seul titre de ce niveau. C'est un cliquet qui a fait son travail sur
+le lot qui l'a déclenché.
+
+**`notifications-performance` « Ne conserve pas les notifications en mémoire » —
+une mesure sensible à la CHARGE, pas une régression.** 88,6 Mo de delta de tas
+sous la suite complète (3 workers, plus un agent d'audit lançant jest en
+parallèle), **6,0 Mo** en jouant la suite seule. Le lot RETIRE deux `Map` et
+n'ajoute, dans le repli mémoire, qu'une entrée `{count, resetAt}` par paire —
+quelques dizaines de kilo-octets pour les mille notifications du témoin.
+
+> Un témoin qui mesure un delta de tas mesure aussi l'ordonnanceur du GC. Avant
+> de lui attribuer une cause, le rejouer SEUL — et c'est la même règle que pour
+> un rouge d'artefact : la question est « qu'est-ce que mon environnement ajoute
+> à la mesure ? ».
+
+### Et la borne de taille qui disparaît n'est pas une dette neuve
+
+`MAX_MENTION_MAP_ENTRIES` (10 000) part avec la carte. Sous Redis, la fenêtre
+s'efface par sa durée de vie et il n'y a rien à borner. Sous le repli MÉMOIRE,
+`MemoryStore` n'a pas de borne de taille — seulement l'expiration — mais c'est
+**déjà le repli de tous les limiteurs du dépôt** (global, login, inscription,
+réinitialisation…), donc le comportement accepté du paquet et non un risque
+introduit ici. Rien à corriger ; noté pour que le prochain lot ne le découvre
+pas comme une surprise.
+
 ## Preuve
 
 | garde | verdict |
