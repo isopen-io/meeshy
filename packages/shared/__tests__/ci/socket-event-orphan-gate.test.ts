@@ -67,8 +67,6 @@ const SANS_LECTEUR: ReadonlyMap<string, string> = new Map([
   ['community-link:entry', "ÉMIS — `announceCommunityLinkEntry` vers les intendants (`isCommunitySteward`) à une entrée `via: 'link'` (#19446). Lecteurs : le billet du lien de communauté (#18857)."],
   ['affiliate:referral-joined', "ÉMIS — `announceAffiliateReferral` vers la SEULE room du parrain à une relation neuve (#19446). Lecteurs : le billet Parrainage (#18857)."],
   ['friend-request:updated', "ÉMIS — `FriendRequestMessageTranslationService` (via `friend-requests-core.ts`) vers la SEULE room du destinataire quand le mot d'une demande vient d'être traduit (#19361), sans contenu. Lecteurs : la liste des demandes reçues (#18857), qui relit la demande ; d'ici là la relecture manuelle suffit."],
-  ['poll:voted', "ÉMIS — `pollEmitterFromIO` (`services/polls/pollService.ts`) vers la room de la conversation après chaque vote posé, changé ou retiré (#12638), décomptes sans votant d'un sondage anonyme. Lecteurs : les bulles de sondage des clients (lots clients de #12638) ; d'ici là chacun relit `GET /conversations/:id/messages/:messageId/poll`."],
-  ['poll:closed', "ÉMIS — `pollEmitterFromIO` vers la room de la conversation quand l'échéance est constatée ou que l'auteur ferme (#12638), une seule fois. Lecteurs : les bulles de sondage des clients (lots clients de #12638)."],
   ['e2ee:own-device-retired', 'ÉMIS — `own-device-announcements.ts` au retrait d\'une génération (#19156). Lecteurs : lots clients 4, 5 et 6.'],
 ]);
 

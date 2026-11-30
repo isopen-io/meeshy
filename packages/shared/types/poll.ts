@@ -18,23 +18,9 @@
  */
 import { z } from 'zod';
 
-export const POLL_LIMITS = {
-  minOptions: 2,
-  maxOptions: 10,
-  questionMaxLength: 300,
-  optionMaxLength: 100,
-} as const;
+import { POLL_LIMITS } from './poll-limits.js';
 
-export const POLL_ERROR_CODES = {
-  E2EE_UNSUPPORTED: 'POLL_E2EE_UNSUPPORTED',
-  NOT_FOUND: 'POLL_NOT_FOUND',
-  CLOSED: 'POLL_CLOSED',
-  INVALID_CHOICE: 'POLL_INVALID_CHOICE',
-  NOT_CREATOR: 'POLL_NOT_CREATOR',
-  CLOSES_AT_PAST: 'POLL_CLOSES_AT_PAST',
-} as const;
-
-export type PollErrorCode = (typeof POLL_ERROR_CODES)[keyof typeof POLL_ERROR_CODES];
+export { POLL_ERROR_CODES, POLL_LIMITS, type PollErrorCode } from './poll-limits.js';
 
 const pollText = (max: number) => z.string().trim().min(1).max(max);
 

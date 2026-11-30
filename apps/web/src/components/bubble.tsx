@@ -26,6 +26,7 @@ import { AuthorAvatar } from './author-avatar';
 import { PersonName } from './person-name';
 import { Attachments } from './attachment-blocks';
 import { EmojiOnly, LocationCard, MoodQuote, StickerArtwork, StoryCitationCard } from './message-body-blocks';
+import { PollSlot } from './poll-slot';
 import { ProtectedContent, ProtectionNotice } from './protected-content';
 import { ProtectionChrome } from './protection-chrome';
 import { LongMessageText } from './long-message-text';
@@ -457,6 +458,8 @@ export function Bubble({
       {/* La carte d'un lien — conversation (#8099) ou contenu (#19334) —, SOUS
           le texte comme iOS (`BubbleLinkEmbed.swift`). */}
       {bareBody || links === 'plain' ? null : <MessageLinkCards text={message.content} trackingLinks={message.trackingLinks} />}
+      {/* Le sondage (#12639) : ses options SOUS la question, qui est le texte du message. */}
+      <PollSlot message={message} />
     </>
   );
 

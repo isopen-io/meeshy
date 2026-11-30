@@ -60,6 +60,7 @@ const ar = {
   'message.location.open': 'فتح في خريطة',
   'message.location.copy': 'نسخ العنوان',
   'message.location.copied': 'تم نسخ العنوان',
+  'message.poll.viewResults': 'عرض النتائج',
 } satisfies MessagePiecesCatalog;
 
 export default ar;

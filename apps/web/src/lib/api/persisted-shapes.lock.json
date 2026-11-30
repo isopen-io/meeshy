@@ -53,6 +53,23 @@
   "notifications/:category": {
    "named": "@tanstack#InfiniteData<NotificationsPage, NotificationsPageParam>"
   },
+  "polls/:conversationId/:messageId": {
+   "union": [
+    {
+     "intersection": [
+      {
+       "ref": "__type"
+      },
+      {
+       "ref": "PollResults"
+      }
+     ]
+    },
+    {
+     "primitive": "null"
+    }
+   ]
+  },
   "posts/:id/comments": {
    "named": "@tanstack#InfiniteData<CommentPage, CommentPageParam>"
   },

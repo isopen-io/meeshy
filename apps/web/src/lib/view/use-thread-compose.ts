@@ -11,6 +11,7 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { imposedReplyProtection, type ImposedReplyProtection } from '@meeshy/shared/utils/reply-protection-contagion';
 
 import { usePublishMentionSource } from './mention-source';
+import { usePublishPollComposeSource } from '@/lib/polls/poll-compose-source';
 import { useThreadDraft } from './use-draft';
 import { useMessageEdit, type MessageEditState } from './use-message-edit';
 import type { ComposerDraftReport } from './use-draft';
@@ -60,7 +61,7 @@ export type ThreadComposeState = {
  * directement, hors du geste d'envoi.
  */
 /** Ce que la composition lit de la conversation ouverte : son id et sa portée de mention. */
-export type ThreadComposeConversation = { readonly id: string } & NonNullable<Parameters<typeof usePublishMentionSource>[0]['conversation']>;
+export type ThreadComposeConversation = { readonly id: string; readonly encryptionMode?: string | null } & NonNullable<Parameters<typeof usePublishMentionSource>[0]['conversation']>;
 
 export function useThreadCompose(params: {
   readonly store: DraftStore;
@@ -114,6 +115,8 @@ export function useThreadCompose(params: {
      ses messages : il les PUBLIE pour le composeur, qui ne les reçoit pas en
      props (`mention-source.ts`). */
   usePublishMentionSource({ conversationId, messages, conversation });
+  /* OÙ UN SONDAGE PEUT PARTIR (#12639) — même motif, `poll-compose-source.ts`. */
+  usePublishPollComposeSource({ conversationId, encryptionMode: conversation?.encryptionMode });
 
   /* LA PIÈCE NOMMÉE (#6303) — posée par « Répondre » de la visionneuse, retirée
      par toute autre cible (menu, Résumé Vivant, envoi, annulation) : une

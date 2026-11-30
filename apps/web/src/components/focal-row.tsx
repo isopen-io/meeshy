@@ -47,6 +47,7 @@ import { FocalBottomLine } from './focal-bottom-line';
 import { GlyphSvg } from './glyph';
 import { THREAD_IDENTITY_GLYPHS } from './glyphs-thread-identity';
 import { EmojiOnly, LocationCard, MoodQuote, StickerArtwork, StoryCitationCard } from './message-body-blocks';
+import { PollSlot } from './poll-slot';
 import { ProtectedContent, ProtectionNotice } from './protected-content';
 import { ProtectionChrome } from './protection-chrome';
 import { LongMessageText } from './long-message-text';
@@ -618,6 +619,8 @@ export const FocalRow = memo(function FocalRow({
         />
       ) : null}
       {links === 'plain' ? null : <MessageLinkCards text={message.content} trackingLinks={message.trackingLinks} />}
+      {/* Le sondage (#12639) : ses options SOUS la question, qui est le texte du message. */}
+      <PollSlot message={message} />
     </>
   );
 
