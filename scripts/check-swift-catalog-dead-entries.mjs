@@ -569,9 +569,6 @@ const EXCLUDED_DIR_NAMES = new Set(['Tests', 'MeeshyTests', 'MeeshyUIDeviceTests
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
-  // Le défi de groupe de la semaine (#21062, tranche 2 de #17380) : la passerelle sert avant le tour client iOS.
-  'MeEndpoint.gameGroupChallengesByConversationId': { issue: 21073, reason: 'GET /me/game/group-challenges/:conversationId — les trois défis de la semaine et celui que le groupe a choisi (iOS)' },
-  'MeEndpoint.gameGroupChallengesByConversationIdChoose': { issue: 21073, reason: 'POST /me/game/group-challenges/:conversationId/choose — choisir le défi de la semaine (iOS)' },
   // Les entrées d'un lien de communauté (#19429, besoin #19290) : la fiche iOS `Lien-Communaute` les lira.
   'CommunitiesEndpoint.byIdEntriesStats': { issue: 19429, reason: 'GET /communities/:id/entries/stats — « N entrées par ce lien », « N cette semaine », la série sur 30 jours' },
   // Routes déjà servies par cette branche (#19375, #19394, chantier #18857), dont l'énumération Swift n'avait pas été régénérée.
