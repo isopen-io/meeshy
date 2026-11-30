@@ -58,6 +58,7 @@ import {
   uploadSizeRefusal,
 } from '../../services/attachments/upload-admission';
 import { declaredProvenanceFields } from '../../services/attachments/declaredProvenance.js';
+import { captureClientFacts, traceCaptureOverLimit } from '../../services/attachments/captureOverLimit.js';
 
 const logger = enhancedLogger.child({ module: 'TusHandler' });
 
@@ -721,6 +722,14 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
           ? clientDeclaredTranscription(upload.metadata?.transcription)
           : undefined;
 
+        // #21177, #21184 — `origin` et `audiokind` en chaînes ; l'origine
+        // déclarée prime sur l'ancien booléen, une valeur invalide est ignorée.
+        const provenance = declaredProvenanceFields({
+          declaredOrigin: upload.metadata?.origin,
+          legacyCapturedInApp: upload.metadata?.capturedinapp === 'true',
+          declaredAudioKind: upload.metadata?.audiokind,
+          attachmentType,
+        });
         const attachment = await prisma.messageAttachment.create({
           data: {
             // #19801 — LA CLÉ D'ATTENTE SE POSE, elle ne se déduit pas. Prisma
@@ -773,20 +782,15 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
             // capture », et une garde de confidentialité qu'une coercition
             // ouvre ne garde rien.
             // @see packages/shared/utils/forward-to-publication.ts
-            // #21177, #21184 — `origin` et `audiokind` en chaînes ; l'origine
-            // déclarée prime sur l'ancien booléen, une valeur invalide est ignorée.
-            ...declaredProvenanceFields({
-              declaredOrigin: upload.metadata?.origin,
-              legacyCapturedInApp: upload.metadata?.capturedinapp === 'true',
-              declaredAudioKind: upload.metadata?.audiokind,
-              attachmentType,
-            }),
+            ...provenance,
             ...description,
             ...lensAttribution,
             ...(clientTranscription ? { metadata: { transcription: clientTranscription } } : {}),
           },
         });
         recordId = attachment.id;
+        // #21184 — tracé, jamais refusé ; les en-têtes sont ceux de la requête qui finalise.
+        traceCaptureOverLimit({ mimeType: rendered.storedMimeType, ...provenance, duration: metadata.duration }, captureClientFacts(_req.headers));
         await scheduleDeferred('messageAttachment', attachment.id);
         if ('alt' in description) triggerMessageAttachmentAltTranslation(attachment.id);
         logger.info(`[TUS] MessageAttachment created: ${path.basename(rendered.storedPath)} (${rendered.storedSize} bytes)`);

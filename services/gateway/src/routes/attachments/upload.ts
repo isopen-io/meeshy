@@ -43,6 +43,7 @@ import { refuserCommeIntrouvable } from '../conversations/utils/access-control';
 import { discardFilePart, isFileSizeOverflow, judgeUploadDestination, UPLOAD_DESTINATION_FIELD, type UploadDestinationVerdict } from './uploadDestination';
 import { createUploadQuota, type UploadQuota, type UploadQuotaRedis } from '../../services/attachments/upload-quota';
 import { dailyQuotaRefusal, uploaderRole, uploadLimitPolicyFromEnv } from '../../services/attachments/upload-admission';
+import { captureClientFacts, traceCaptureOverLimit } from '../../services/attachments/captureOverLimit.js';
 
 /**
  * Plafond RÉEL, en OCTETS, du champ `content` de `POST /attachments/upload-
@@ -330,6 +331,8 @@ export async function registerUploadRoutes(
           metadataMap.size > 0 ? metadataMap : undefined
         );
         await uploadQuota.record({ userId, bytes: incomingBytes });
+        // #21184 — un enregistrement au-delà de son plafond est tracé, jamais refusé.
+        results.forEach((result) => traceCaptureOverLimit(result, captureClientFacts(request.headers)));
 
         return sendSuccess(reply, { attachments: results });
       } catch (error: any) {
