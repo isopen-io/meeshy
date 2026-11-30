@@ -77,6 +77,6 @@ export type MotionReportAck = { readonly recorded: boolean };
 export const motionEmitterSettingsUpdateSchema = z.object({ sharingEnabled: z.boolean() }).strict();
 export type MotionEmitterSettings = { readonly sharingEnabled: boolean };
 
-/** Réglage PAR PERSONNE : refusable avant l'accord au palier ; après, `409 RELATION_BLOOD_LOCKED` (#20361). */
+/** Réglage PAR PERSONNE : seul un accord stocké ouvre le mode ; refusable à tout niveau, Sang compris (hors pacte, aucun verrou). */
 export const motionPersonSettingsUpdateSchema = z.object({ shared: z.boolean() }).strict();
 export type MotionPersonSettings = { readonly userId: string; readonly shared: boolean };
