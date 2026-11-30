@@ -1,8 +1,8 @@
-# Un témoin peut geler un défaut, et son NOM est ce qui le rend invisible
+## Un témoin peut geler un défaut, et son NOM est ce qui le rend invisible
 
 **2026-11-30** · mesuré en livrant #21078 · `services/gateway/src/__tests__/unit/services/NotificationService.uncovered-paths.test.ts`
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 Le budget anti-spam d'une paire vivait dans une `Map` d'instance bornée à
 10 000 entrées. Au-delà, elle supprimait une entrée pour faire place :
@@ -32,7 +32,7 @@ d'ANCIENNETÉ, l'assertion décrit un ordre d'INSERTION. Les deux coïncident ta
 qu'aucune entrée n'est rafraîchie — c'est-à-dire jamais, dans un compteur de
 débit, dont la raison d'être est précisément de rafraîchir des entrées.
 
-## Pourquoi personne ne l'a vu
+### Pourquoi personne ne l'a vu
 
 Un témoin d'éviction se relit par son titre : il décrit une politique de cache,
 sujet où « évince le plus ancien » est le comportement attendu et correct. Rien
@@ -44,7 +44,7 @@ nom de la mécanique, pas sous celui de la propriété qu'elle est censée tenir
 Le défaut a donc survécu avec une couverture nominale et une apparence de
 décision instruite.
 
-## La règle
+### La règle
 
 **Devant un témoin qui garde une politique d'éviction, d'expiration, de purge ou
 de priorité, lire l'ASSERTION, jamais le titre.** Les mots de ce domaine —
@@ -63,7 +63,7 @@ qu'il décrivait.
 > survivrait-il ?** Un non signale un témoin de mécanique, donc un témoin qui
 > peut tenir un défaut en place sans jamais rougir.
 
-## Famille
+### Famille
 
 Même famille que « un témoin qui ne peut pas tomber n'est pas un témoin »
 (`services/gateway/CLAUDE.md` § Tests), avec une variante plus coûteuse : celui-ci

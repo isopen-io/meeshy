@@ -1,8 +1,8 @@
-# Faire importer un module partagé par un module très importé hérite de TOUS les doubles partiels de ses importateurs
+## Faire importer un module partagé par un module très importé hérite de TOUS les doubles partiels de ses importateurs
 
 **2026-11-30** · mesuré en livrant #21078 · `services/gateway`
 
-## Ce qui s'est passé
+### Ce qui s'est passé
 
 Le lot portait un compteur de débit depuis une `Map` d'instance de
 `NotificationService` vers le limiteur partagé du dépôt
@@ -34,7 +34,7 @@ Aucune de ces suites ne parle de débit. Aucune n'avait tort à la date où elle
 été écrite. C'est la fermeture transitive de leurs imports qui a changé, pas
 elles.
 
-## Ce que la pile raconte, et pourquoi elle trompe
+### Ce que la pile raconte, et pourquoi elle trompe
 
 La pile accuse `rate-limiter.ts:23`, puis le module neuf du lot. Elle ne nomme
 **jamais** le `jest.mock` fautif, qui est pourtant la cause : le double est un
@@ -46,7 +46,7 @@ d'accuser le module importé — ou, pire, de conclure que le portage est mauvai
 > cache rien : il casse. La version silencieuse est plus chère ; celle-ci est
 > seulement déroutante.
 
-## La règle
+### La règle
 
 **Avant d'ajouter un import à un module que des dizaines de suites montent,
 demander : ce que j'importe fait-il quelque chose AU CHARGEMENT ?** Un journal,
@@ -66,7 +66,7 @@ Deux réponses, et il faut les deux :
    double-liste ne l'encaisse jamais, et son échec arrive toujours dans le lot
    de quelqu'un d'autre.
 
-## Le corollaire de mesure
+### Le corollaire de mesure
 
 **Un rouge qui nomme un module partagé dans sa pile ne dit pas que le module
 partagé est en cause.** Avant d'y toucher, regarder ce que le TÉMOIN mocke : la
