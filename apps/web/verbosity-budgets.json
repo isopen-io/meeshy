@@ -1,8 +1,8 @@
 {
   "views": {
     "about": {
-      "total": 1283,
-      "firstScreen": 146
+      "total": 1242,
+      "firstScreen": 108
     },
     "account-deletion": {
       "total": 313,
@@ -121,8 +121,8 @@
       "firstScreen": 100
     },
     "child-safety": {
-      "total": 751,
-      "firstScreen": 152
+      "total": 727,
+      "firstScreen": 135
     },
     "communities": {
       "total": 21,
@@ -137,20 +137,20 @@
       "firstScreen": 63
     },
     "conversations-new": {
-      "total": 43,
-      "firstScreen": 43
+      "total": 21,
+      "firstScreen": 21
     },
     "discover": {
       "total": 38,
       "firstScreen": 38
     },
     "download": {
-      "total": 75,
-      "firstScreen": 31
+      "total": 66,
+      "firstScreen": 29
     },
     "faq": {
-      "total": 905,
-      "firstScreen": 136
+      "total": 334,
+      "firstScreen": 91
     },
     "feed": {
       "total": 357,
@@ -161,8 +161,8 @@
       "firstScreen": 28
     },
     "help": {
-      "total": 799,
-      "firstScreen": 128
+      "total": 776,
+      "firstScreen": 100
     },
     "home": {
       "total": 300,
@@ -289,8 +289,8 @@
       "firstScreen": 70
     },
     "privacy": {
-      "total": 1781,
-      "firstScreen": 98
+      "total": 1743,
+      "firstScreen": 70
     },
     "reels": {
       "total": 127,
@@ -349,8 +349,8 @@
       "firstScreen": 13
     },
     "terms": {
-      "total": 630,
-      "firstScreen": 120
+      "total": 606,
+      "firstScreen": 97
     },
     "welcome": {
       "total": 16,
