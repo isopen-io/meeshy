@@ -40,6 +40,7 @@ import numpy as np
 
 # Add src directory to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+from service_token import service_client  # noqa: E402
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -390,8 +391,7 @@ def test_app(voice_api_router):
 @pytest.fixture
 def test_client(test_app):
     """Create test client for the FastAPI app"""
-    from fastapi.testclient import TestClient
-    return TestClient(test_app)
+    return service_client(test_app)
 
 
 # ============================================================================
@@ -790,12 +790,11 @@ class TestVoiceTranslationEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router(translation_pipeline=None)
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             files = {"audio": ("test.wav", io.BytesIO(audio_bytes), "audio/wav")}
             data = {"target_languages": "fr"}
@@ -987,12 +986,11 @@ class TestJobManagementEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router(translation_pipeline=None)
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             response = client.get("/api/v1/voice/job/job_123")
 
@@ -1068,12 +1066,11 @@ class TestVoiceProfileEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router(voice_clone_service=None)
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             response = client.get("/api/v1/voice/profile")
 
@@ -1171,12 +1168,11 @@ class TestVoiceAnalysisEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router(voice_analyzer=None)
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             files = {"audio": ("test.wav", io.BytesIO(audio_bytes), "audio/wav")}
             response = client.post("/api/v1/voice/analyze", files=files)
@@ -1302,12 +1298,11 @@ class TestFeedbackAnalyticsEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router(analytics_service=None)
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             data = {"translation_id": "t1", "rating": 5}
             response = client.post("/api/v1/voice/feedback", json=data)
@@ -1388,13 +1383,12 @@ class TestAdminEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             # Only some services
             router = create_voice_api_router()
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             response = client.get("/api/v1/admin/metrics")
 
@@ -1427,12 +1421,11 @@ class TestAdminEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router(translation_pipeline=None)
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             response = client.get("/api/v1/admin/queue")
 
@@ -1538,12 +1531,11 @@ class TestHealthCheck:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router()
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             response = client.get("/api/v1/health")
 

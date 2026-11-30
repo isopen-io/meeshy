@@ -95,9 +95,7 @@ class TestServiceTokenGuard:
 
     def test_non_ascii_presented_token_is_refused(self, name, factory, method, path, monkeypatch):
         monkeypatch.setenv(TOKEN_ENV, SERVICE_TOKEN)
-        response = _client(factory).request(
-            method, path, headers={"X-Service-Token": "jéton".encode("utf-8").decode("latin-1")}
-        )
+        response = _client(factory).request(method, path, headers={"X-Service-Token": "jéton".encode("utf-8")})
         assert response.status_code == 401
         assert response.json() == GENERIC_BODY
 

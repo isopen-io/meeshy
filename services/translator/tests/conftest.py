@@ -279,6 +279,12 @@ class MockTTSResult:
 # PYTEST FIXTURES
 # ═══════════════════════════════════════════════════════════════
 
+@pytest.fixture(autouse=True)
+def _translator_service_token(monkeypatch):
+    from service_token import SERVICE_TOKEN
+    monkeypatch.setenv("TRANSLATOR_SERVICE_TOKEN", SERVICE_TOKEN)
+
+
 @pytest.fixture(scope="session")
 def event_loop():
     """Create an event loop for the test session"""
