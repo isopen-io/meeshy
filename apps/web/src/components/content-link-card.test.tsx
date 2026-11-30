@@ -312,6 +312,85 @@ describe('la carte d’un contenu — le geste et l’accessibilité', () => {
   });
 });
 
+/**
+ * **TOUCHER LA CARTE OUVRE LA FEUILLE DE DÉTAIL** (#21167, planche § 1 et 7.2)
+ * — au-dessus de la conversation, sans quitter son adresse, comme iOS et
+ * Android. Le lien reste dessous : un Cmd+clic ou le clic molette ouvrent
+ * toujours le contenu dans un onglet, et un visiteur sans compte suit
+ * l'adresse comme avant.
+ */
+describe('la carte d’un contenu — la feuille de détail', () => {
+  const detailSheet = () => document.querySelector<HTMLDialogElement>('dialog[data-publication-detail]');
+  const until = async (predicate: () => boolean) => {
+    for (let tour = 0; tour < 100 && !predicate(); tour += 1) await settle();
+  };
+  const click = (init: MouseEventInit = {}) => new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init });
+  afterEach(() => {
+    detailSheet()?.close();
+  });
+
+  test('un toucher ouvre la feuille de la publication, sans changer d’adresse et sans remonter à la bulle', async () => {
+    let bubble = 0;
+    const address = window.location.href;
+    const { host } = await mount({ candidates: [direct('POST')], seed: seedPost(reel({ type: 'POST' })), viewerId: 'u-kofi', onBubbleClick: () => (bubble += 1) });
+    const event = click();
+    await act(async () => {
+      cardOf(host)?.dispatchEvent(event);
+    });
+    await until(() => detailSheet() !== null);
+    expect(event.defaultPrevented).toBe(true);
+    expect(detailSheet()?.getAttribute('data-publication-detail')).toBe(POST_ID);
+    expect(window.location.href).toBe(address);
+    expect(cardOf(host)?.getAttribute('href')).toBe(`/post/${POST_ID}?from=link_preview`);
+    expect(bubble).toBe(0);
+  });
+
+  test('Cmd+clic : le navigateur garde la main, aucune feuille ne s’ouvre', async () => {
+    const { host } = await mount({ candidates: [direct('POST')], seed: seedPost(reel({ type: 'POST' })), viewerId: 'u-kofi' });
+    const event = click({ metaKey: true });
+    await act(async () => {
+      cardOf(host)?.dispatchEvent(event);
+    });
+    await settle();
+    expect(event.defaultPrevented).toBe(false);
+    expect(detailSheet()).toBeNull();
+  });
+
+  test('un visiteur sans compte suit l’adresse du contenu, comme avant', async () => {
+    const { host } = await mount({ candidates: [direct('POST')], seed: seedPost(reel({ type: 'POST' })) });
+    await act(async () => {
+      cardOf(host)?.dispatchEvent(click());
+    });
+    await settle();
+    expect(detailSheet()).toBeNull();
+  });
+
+  test('chaque page d’un diaporama ouvre la même feuille', async () => {
+    const post = reel({ type: 'POST', media: [image('i1'), image('i2')] });
+    const { host } = await mount({ candidates: [direct('POST')], seed: seedPost(post), viewerId: 'u-kofi' });
+    const page = host.querySelector<HTMLAnchorElement>('[data-content-card-page-open]');
+    await act(async () => {
+      page?.dispatchEvent(click());
+    });
+    await until(() => detailSheet() !== null);
+    expect(detailSheet()?.getAttribute('data-publication-detail')).toBe(POST_ID);
+  });
+
+  test('venue d’un lien suivi : la feuille s’ouvre, et le clic se compte comme par /l/<jeton>', async () => {
+    const { host, calls } = await mount({
+      candidates: [{ kind: 'tracked', token: 'Ab3xYz' }],
+      seed: seedPost(reel({ type: 'POST' })),
+      viewerId: 'u-kofi',
+      replies: { [`GET ${RESOLVE_PATH}`]: { ok: true, data: { kind: 'tracking', isActive: true, targetType: 'POST', targetId: POST_ID } } },
+    });
+    await act(async () => {
+      cardOf(host)?.dispatchEvent(click());
+    });
+    await until(() => detailSheet() !== null);
+    expect(calls().filter((req) => req.method === 'POST' && req.path === '/api/v1/tracking-links/Ab3xYz/click')).toHaveLength(1);
+  });
+});
+
 describe('la carte d’un contenu — un lien suivi `/l/<jeton>`', () => {
   const tracked: ContentLinkTarget = { kind: 'tracked', token: 'Ab3xYz' };
 

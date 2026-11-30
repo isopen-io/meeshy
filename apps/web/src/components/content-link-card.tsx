@@ -12,15 +12,18 @@ import {
   type ContentCardDeps,
 } from '@/lib/api/content-card';
 import { performPostGesture } from '@/lib/api/feed-gestures';
+import { recordTrackingClick } from '@/lib/api/tracking-links';
 import { contentCardModelOf, type ContentCardModel } from '@/lib/feed/content-card';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { browserClickEnvironment, collectClickContext } from '@/lib/links/click-context';
 import { contentRouteOf, type ContentLinkCandidates } from '@/lib/links/content-link';
 import { impact } from '@/lib/view/haptics';
 import { openLinkProps } from '@/lib/view/reading-telemetry';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useMinute } from '@/lib/view/use-minute';
+import { usePublicationDetailSheet } from '@/lib/view/use-publication-detail-sheet';
 import { Link } from '@/routes/route-table';
 
 import { ContentCardAuthorBand, ContentCardStatsBand, TYPE_GLYPH, TYPE_LABEL } from './content-card-face-overlay';
@@ -29,6 +32,7 @@ import { ContentCardMediaBlock, ContentCardSceneBlock, ContentCardSlideshow, Con
 import { GlyphSvg } from './glyph';
 import { GLYPHS } from './glyphs';
 import { PrismPastille } from './message-blocks';
+import { PublicationDetailSheetLazy } from './publication-detail-sheet-lazy';
 import { PublicationViewersSheetLazy } from './publication-viewers-sheet-lazy';
 
 import '@/styles/content-card.css';
@@ -55,12 +59,18 @@ import '@/styles/content-card.css';
  * La légende traduite se pose sous un média ; une face sans média n'a rien
  * dessous.
  *
- * **UN LIEN ÉTIRÉ** sous toute la carte ouvre le contenu à sa place, par le
- * routeur de l'application (le lecteur de réels, la visionneuse de story, la
- * page de l'humeur, le détail), avec `?from=link_preview` pour que la vue
- * dise d'où elle vient — et, venue d'un lien suivi, par ce lien même
- * (`/l/<jeton>`, comme iOS) : le clic se compte et la page dit qui a partagé.
- * Son nom prononce ce que la carte peint. Les commandes se posent au-dessus,
+ * **UN LIEN ÉTIRÉ** sous toute la carte désigne le contenu à sa place (le
+ * lecteur de réels, la visionneuse de story, la page de l'humeur, le détail),
+ * avec `?from=link_preview` pour que la vue dise d'où elle vient — et, venue
+ * d'un lien suivi, ce lien même (`/l/<jeton>`, comme iOS). Son nom prononce ce
+ * que la carte peint.
+ *
+ * **SON TOUCHER OUVRE LA FEUILLE DE DÉTAIL** (#21167, planche § 7.2) —
+ * au-dessus de la conversation, comme iOS et Android, sans quitter son
+ * adresse ; la vue garde la provenance du lien, et un lien suivi compte son
+ * clic. Le lien reste pour ce que le navigateur sait faire seul (Cmd+clic,
+ * clic molette, nouvel onglet), et pour un visiteur sans compte, qui suit
+ * l'adresse comme avant. Les commandes se posent au-dessus,
  * en contrôles natifs distincts (jamais dans le lien). Un clic ne remonte pas
  * jusqu'aux gestes de la bulle ; l'appui long, lui, reste celui de la bulle.
  *
@@ -229,9 +239,29 @@ const hasMediaFace = (model: ContentCardModel): boolean => model.visual.kind ===
  * carte ; chaque page d'un diaporama en pose une autre, muette (le lien de la
  * carte la prononce déjà).
  */
-function OpenLink({ model, token, className, children, ...rest }: { readonly model: ContentCardModel; readonly token: string | null; readonly className: string; readonly children?: ReactNode } & Readonly<Record<string, unknown>>) {
+function OpenLink({
+  model,
+  token,
+  onOpen,
+  className,
+  children,
+  ...rest
+}: {
+  readonly model: ContentCardModel;
+  readonly token: string | null;
+  /** Le toucher simple (le routeur laisse les clics modifiés au navigateur) : la feuille de détail ; absent, l'adresse. */
+  readonly onOpen: (() => void) | undefined;
+  readonly className: string;
+  readonly children?: ReactNode;
+} & Readonly<Record<string, unknown>>) {
   const open = openLinkProps(model.postId, 'link_preview');
-  const shared = { draggable: false, ...(open.onClick === undefined ? {} : { onClick: open.onClick }), ...rest };
+  const onClick = (event: MouseEvent) => {
+    open.onClick?.();
+    if (onOpen === undefined) return;
+    event.preventDefault();
+    onOpen();
+  };
+  const shared = { draggable: false, onClick, ...rest };
   return token === null ? (
     <Link to={contentRouteOf(model.routeType)} params={{ post: model.postId }} search={open.search} {...shared} className={className}>
       {children}
@@ -282,6 +312,14 @@ function ContentCard({
   const [showOriginal, setShowOriginal] = useState(false);
   const [viewersOpen, setViewersOpen] = useState(false);
   const { postId } = model;
+  const detail = usePublicationDetailSheet({
+    origin: 'link_preview',
+    countTrackedClick: (tracked) => void recordTrackingClick(deps, tracked, collectClickContext(browserClickEnvironment())),
+  });
+  const onOpen =
+    viewerId === null
+      ? undefined
+      : () => detail.open({ postId, trackingToken: token, invoker: ref.current?.querySelector<HTMLElement>('[data-content-card-open]') ?? null });
 
   const onToggle = useCallback(
     (kind: PostToggleKind) => {
@@ -309,7 +347,7 @@ function ContentCard({
       />
     );
   const page = (face: ReactNode) => (
-    <OpenLink model={model} token={token} tabIndex={-1} aria-hidden="true" data-content-card-page-open="" className="block size-full">
+    <OpenLink model={model} token={token} onOpen={onOpen} tabIndex={-1} aria-hidden="true" data-content-card-page-open="" className="block size-full">
       {face}
     </OpenLink>
   );
@@ -348,6 +386,7 @@ function ContentCard({
       <OpenLink
         model={model}
         token={token}
+        onOpen={onOpen}
         aria-label={cardLabelOf(model, language)}
         aria-description={translate(language, 'content.card.hint')}
         data-content-card-open=""
@@ -374,6 +413,9 @@ function ContentCard({
             {shownText.body}
           </span>
         </div>
+      ) : null}
+      {detail.opened !== null ? (
+        <PublicationDetailSheetLazy postId={detail.opened.postId} search={detail.opened.search} returnFocus={detail.opened.returnFocus} onClose={detail.close} />
       ) : null}
       {viewersOpen ? <PublicationViewersSheetLazy postId={postId} viewCount={model.stats.views} subject="publication" onClose={() => setViewersOpen(false)} /> : null}
     </article>
