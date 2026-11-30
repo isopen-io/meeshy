@@ -2726,3 +2726,31 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   passerelle 0, 126 suites (CacheStore, batterie, relations, sorties de compte, défi de groupe), 1 706/1 706,
   dette `any` 484 = référence, catalogue TS 269 = référence.
 - Prochain lot : reprise du jalon 2 (ou #21097), #21064 point 1 reste au staging.
+
+## 2026-11-30 — réveil de 07 h 13 UTC : le talkie reçu se coupe ou se répond depuis le bandeau du haut, sur le web (#18822)
+
+- Reprise : #21098 fusionnée (41a090c11) ; aucune PR de la routine ouverte ; aucune branche vivante sur
+  `apps/web/src/components/talkie-*` ni `apps/web/src/lib/talkie/`.
+- Lot : #18822, jumelle web de #18820 (iOS, fusionnée 0d4f0ab2d8). Le bandeau du talkie reçu porte un micro « Parler »
+  à maintenir, seulement si l'émission vers ce correspondant est ouverte (dès Proche, AAC encodable, pas de
+  `TALKIE_NOT_ALLOWED`) ; répondre fait taire la voix reçue et le bandeau reste, sans « Couper », jusqu'à ce que la
+  réponse soit partie. Le coordinateur de média gagne `interrupt()` : tant que le bandeau a quelqu'un à montrer, le
+  vocal, la vidéo, le réel ou le lecteur natif se met en pause, puis reprend (sauf si l'utilisateur a lancé autre chose
+  entre-temps, ou si le lecteur a quitté la page) ; une séance « Ensemble » se tait sans s'arrêter (une pause partirait
+  chez l'autre).
+- Gates : témoins rouges sur le code d'avant (coordinateur 6, lecteurs 4, bandeau 4 sur 6) ; `tsc` web 0 ; suite web
+  35 706 verts, 1 rouge hérité (`act-leak-guard.test.ts`, sous-processus bun 1.4.4) ; build et poids verts ;
+  harmonie verte.
+- Ce qui reste : la timeline d'une story ne gèle pas pendant la voix (le lecteur de story réclame sans pause, iOS la
+  gèle) ; hors de l'app, un navigateur ne peut pas mettre en pause les autres onglets ; Android (#18821).
+
+## 2026-11-30 — réveil de 09 h 13 UTC : #21130 (bandeau du talkie sur le web, #18822) menée à la fusion
+
+- Reprise : #21130 en brouillon, `ci.yml` (`workflow_dispatch` 46374772898) vert sur 0597602bf ; personne n'avait
+  écrit sur la branche depuis. Aucune autre PR de la routine ouverte.
+- `dev` (4baa4e848) fusionnée sans conflit ; gates rejoués sur l'arbre fusionné : `tsc` web 0 ; suites talkie,
+  `lib/view`, `lib/together` 4 572/4 572 ; suite web entière 35 710/35 711, le seul rouge est l'héritage connu
+  `act-leak-guard.test.ts` (sous-processus bun local).
+- #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
+  se fige pendant la voix du talkie sur le web).
+- Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
