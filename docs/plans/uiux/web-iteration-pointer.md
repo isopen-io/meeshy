@@ -64,7 +64,7 @@ normal.
 | **97w** | 2026-11-27 | `claude/practical-fermat-3gkfko` | [#20648](https://github.com/isopen-io/meeshy/pull/20648) → `dev` | ✅ mergé |
 | **98w** | 2026-11-28 | `claude/practical-fermat-6d9m0i` | [#20793](https://github.com/isopen-io/meeshy/pull/20793) → `dev` | ✅ mergé |
 | **99w** | 2026-11-29 | `claude/practical-fermat-gud0kh` | [#20938](https://github.com/isopen-io/meeshy/pull/20938) → `dev` | ✅ mergé |
-| **100w** | 2026-11-30 | `claude/practical-fermat-hdx5za` | → `dev` | ⏳ ouverte |
+| **100w** | 2026-11-30 | `claude/practical-fermat-hdx5za` | [#21111](https://github.com/isopen-io/meeshy/pull/21111) → `dev` | ⏳ ouverte |
 
 **100w** — i18n / typographie de la langue (dim. 5) / cohérence (dim. 6) / parité iOS : **le DERNIER
 pourcentage visible du produit non localisé.** `message-receipts-sheet.tsx` (`PlaybackRow`) peignait
