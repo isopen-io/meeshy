@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { AUTHOR_MESSAGE_MAX_GRAPHEMES, authorMessageGraphemes, authorMessageOf } from '@/lib/game-photo/author-message';
 import { gameText } from '@/lib/view/game-copy';
+import { enterKeyIntent } from '@/lib/view/ime-enter';
 
 import { GAME_INK, GAME_INK_2 } from './game-surface';
 
@@ -73,9 +74,10 @@ export function GamePhotoMessageField({ message, onCommit }: GamePhotoMessageFie
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Enter') return;
+    const enter = enterKeyIntent(event.nativeEvent, { multiline: false });
+    if (enter === 'none') return;
     event.preventDefault();
-    leave(draft);
+    if (enter === 'submit') leave(draft);
   };
 
   const count = authorMessageGraphemes(authorMessageOf(draft) ?? '');

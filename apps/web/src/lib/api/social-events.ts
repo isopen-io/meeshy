@@ -280,6 +280,7 @@ function postEvents(
         path: socialEndpoints.events,
         body: eventsBody(events, deps.context, identity.visitor === true),
         keepalive: true,
+        priority: 'low',
         ...('credential' in identity ? { credential: identity.credential } : {}),
         ...(identity.headers === undefined ? {} : { headers: identity.headers }),
       })

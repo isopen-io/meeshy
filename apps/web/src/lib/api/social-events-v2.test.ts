@@ -225,6 +225,14 @@ describe('la file v2 — séparée, idempotente, en sommeil sur refus', () => {
     for (let i = 0; i < 49; i += 1) h.recorder.record(react(i));
     await h.recorder.flush({ keepalive: true });
     expect(h.requests[0]?.keepalive).toBe(true);
+    expect(h.requests[0]?.priority).toBe('low');
+  });
+
+  test('un envoi ordinaire part aussi en priorité basse : la télémétrie ne dispute pas le réseau à l’interface', async () => {
+    const h = harness();
+    h.recorder.record(react(1));
+    await h.recorder.flush();
+    expect(h.requests[0]?.priority).toBe('low');
   });
 
   test('un événement déjà estampillé (file du service worker) garde son eventId et son heure', async () => {
