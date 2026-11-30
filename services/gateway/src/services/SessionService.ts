@@ -16,6 +16,7 @@ import { RequestContext } from './GeoIPService';
 import { adoptionDeadlineOf, openingExpiry } from './auth/session-adoption';
 import { retireDevicesAfterSessionEnd, type SessionEndScope } from './e2ee/device-retirement';
 import { retirePushTokensAfterSessionEnd } from './pushTokenSessions';
+import { sessionsToEvict } from './auth/session-eviction';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
 const logger = enhancedLogger.child({ module: 'SessionService' });
@@ -220,7 +221,7 @@ export async function createSession(input: CreateSessionInput): Promise<SessionD
   });
 
   // Enforce session limit - remove oldest sessions if over limit
-  await enforceSessionLimit(userId);
+  await enforceSessionLimit(userId, session.id);
 
   return { ...mapSessionToData(session, true), ...adoptionDeadlineOf(session) };
 }
@@ -647,7 +648,7 @@ export async function extendSessionExpiry(token: string, days?: number): Promise
 /**
  * Enforce maximum sessions per user
  */
-async function enforceSessionLimit(userId: string): Promise<void> {
+async function enforceSessionLimit(userId: string, keepSessionId: string): Promise<void> {
   const db = getPrisma();
   const sessions = await db.userSession.findMany({
     where: {
@@ -658,12 +659,14 @@ async function enforceSessionLimit(userId: string): Promise<void> {
     orderBy: { lastActivityAt: 'asc' },
   });
 
-  if (sessions.length > MAX_SESSIONS_PER_USER) {
-    const sessionsToRemove = sessions.slice(0, sessions.length - MAX_SESSIONS_PER_USER);
-
-    for (const session of sessionsToRemove) {
-      await invalidateSession(session.id, 'session_limit_exceeded');
-    }
+  const sessionsToRemove = sessionsToEvict({
+    sessions,
+    keepSessionId,
+    max: MAX_SESSIONS_PER_USER,
+    now: new Date(),
+  });
+  for (const session of sessionsToRemove) {
+    await invalidateSession(session.id, 'session_limit_exceeded');
   }
 }
 
