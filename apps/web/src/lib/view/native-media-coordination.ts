@@ -19,7 +19,7 @@ export function coordinateNativeMedia(element: HTMLMediaElement | null, coordina
   coordinated.add(element);
   nativeKeys.next += 1;
   const key = `native#${nativeKeys.next}`;
-  const claim = (): void => coordinator.claim(key, () => element.pause());
+  const claim = (): void => coordinator.claim(key, () => element.pause(), () => void (element.isConnected ? element.play().catch(() => undefined) : undefined));
   const release = (): void => coordinator.release(key);
   element.addEventListener('play', claim);
   element.addEventListener('enterpictureinpicture', claim);
