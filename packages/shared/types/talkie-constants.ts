@@ -15,6 +15,11 @@
  * `INCOMING_CEILING_MS` Android) : une passerelle encore à 30 s n'y est pas coupée à 15 s.
  */
 export const TALKIE_MAX_DURATION_MS = 15_000;
+/**
+ * Plafond d'une voix REÇUE (#21156), le même sur web, iOS (`incomingCeiling`) et Android (`INCOMING_CEILING_MS`) :
+ * une passerelle publiée avant #20579 sert encore 30 s, et une durée absurde ne garde jamais une prise de parole ouverte.
+ */
+export const TALKIE_INCOMING_CEILING_MS = 30_000;
 /** Un fragment de ~500 ms en AAC mono 64 kb/s pèse ~4 Ko : 16 Ko laissent de la marge sans ouvrir un tuyau. */
 export const TALKIE_MAX_CHUNK_BYTES = 16_384;
 /** Plafond d'une prise de parole entière : gardé à la mesure de 30 s à 64 kb/s (≈ 240 Ko, doublés), large pour 15 s. */
