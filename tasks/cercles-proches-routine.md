@@ -2743,3 +2743,14 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   harmonie verte.
 - Ce qui reste : la timeline d'une story ne gèle pas pendant la voix (le lecteur de story réclame sans pause, iOS la
   gèle) ; hors de l'app, un navigateur ne peut pas mettre en pause les autres onglets ; Android (#18821).
+
+## 2026-11-30 — réveil de 09 h 13 UTC : #21130 (bandeau du talkie sur le web, #18822) menée à la fusion
+
+- Reprise : #21130 en brouillon, `ci.yml` (`workflow_dispatch` 46374772898) vert sur 0597602bf ; personne n'avait
+  écrit sur la branche depuis. Aucune autre PR de la routine ouverte.
+- `dev` (4baa4e848) fusionnée sans conflit ; gates rejoués sur l'arbre fusionné : `tsc` web 0 ; suites talkie,
+  `lib/view`, `lib/together` 4 572/4 572 ; suite web entière 35 710/35 711, le seul rouge est l'héritage connu
+  `act-leak-guard.test.ts` (sous-processus bun local).
+- #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
+  se fige pendant la voix du talkie sur le web).
+- Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.
