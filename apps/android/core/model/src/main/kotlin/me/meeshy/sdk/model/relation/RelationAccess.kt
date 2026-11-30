@@ -97,6 +97,9 @@ public enum class RelationFeature(
     SAFETY_INACTIVITY("safety.inactivity", RelationLevel.BLOOD, requiresConsent = true, emitterConsentDefaultLevel = RelationLevel.BLOOD),
     DEVICE_CALL("device.call", RelationLevel.BLOOD, requiresConsent = true, emitterConsentDefaultLevel = RelationLevel.BLOOD),
     HEALTH_FALL("health.fall", RelationLevel.BLOOD, requiresConsent = true, emitterConsentDefaultLevel = RelationLevel.BLOOD),
+
+    /** L'heure locale (#18739, TEL-03) : dès Ami, SANS accord stocké — un fuseau ne dit ni où l'on est ni ce qu'on fait. */
+    DEVICE_LOCAL_TIME("device.localTime", RelationLevel.FRIEND, requiresConsent = false),
     ACQUAINTANCE_AUTO("acquaintance.auto", RelationLevel.PUBLIC, isDirected = true, isClosedToTeam = true),
     ;
 

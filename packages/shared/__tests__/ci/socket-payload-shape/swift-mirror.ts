@@ -95,7 +95,8 @@ export const MINIMUM_SWIFT_ROUTES = 120;
 // 173 le 2026-11-19 : `fall:detected` et `fall:cleared` (#18748), iOS lit la chute détectée.
 // 174 le 2026-11-20 : `community:join-requested` (#19877), les intendants iOS relisent les demandes d'entrée.
 // 175 le 2026-11-20 : `community:join-request-decided` (#19948), le demandeur iOS lit le refus de sa demande.
-export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 175;
+// 177 le 2026-11-30 : `local-time:updated` et `local-time:cleared` (#18739), iOS lit l'heure locale d'un Ami.
+export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 177;
 
 export type SwiftProperty = {
   /** La clé du FIL : le `CodingKeys` s'il existe, sinon le nom Swift. */

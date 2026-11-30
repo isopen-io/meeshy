@@ -33,6 +33,7 @@ import me.meeshy.sdk.model.relation.TalkieOfferRule
 import me.meeshy.ui.component.battery.BatteryIndicator
 import me.meeshy.ui.component.fall.FallIndicator
 import me.meeshy.ui.component.inactivity.InactivityIndicator
+import me.meeshy.ui.component.localtime.LocalTimeHeadline
 import me.meeshy.ui.component.phonecall.PhoneCallIndicator
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityIndicator
 import me.meeshy.ui.component.talkie.TalkieHeaderLive
@@ -200,6 +201,8 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                             InactivityIndicator(userId = batteryPeer, name = header.peerDisplayName ?: title)
                             // En appel (#18753) : rien hors appel, jamais d'interlocuteur.
                             PhoneCallIndicator(userId = batteryPeer, name = header.peerDisplayName ?: title)
+                            // L'heure locale du pair (#18739) : « Il est 3:10 chez Awa », seulement quand nos heures diffèrent.
+                            LocalTimeHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
                         }
                     },
                     avatar = { headerAvatar(AvatarContext.ConversationHeaderExpanded) },

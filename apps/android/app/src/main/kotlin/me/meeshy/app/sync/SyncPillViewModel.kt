@@ -29,6 +29,7 @@ import me.meeshy.sdk.model.connection.SyncPillEntry
 import me.meeshy.sdk.model.connection.SyncPillReducer
 import me.meeshy.sdk.model.fall.FallPillAnnouncements
 import me.meeshy.sdk.model.inactivity.InactivityPillAnnouncements
+import me.meeshy.sdk.model.localtime.LocalTimePillAnnouncements
 import me.meeshy.sdk.model.phonecall.PhoneCallPillAnnouncements
 import me.meeshy.sdk.model.phonereachability.PhoneReachabilityPillAnnouncements
 import me.meeshy.sdk.model.sync.OutboxNavigationSource
@@ -69,6 +70,7 @@ class SyncPillViewModel @Inject constructor(
     private val inactivitySource: SyncPillInactivitySource = SyncPillInactivitySource.None,
     private val phoneCallSource: SyncPillPhoneCallSource = SyncPillPhoneCallSource.None,
     private val fallSource: SyncPillFallSource = SyncPillFallSource.None,
+    private val localTimeSource: SyncPillLocalTimeSource = SyncPillLocalTimeSource.None,
     private val clock: SyncPillClock,
 ) : ViewModel() {
     private val battery = MutableStateFlow(BatteryPillAnnouncements())
@@ -76,6 +78,7 @@ class SyncPillViewModel @Inject constructor(
     private val inactivity = MutableStateFlow(InactivityPillAnnouncements())
     private val phoneCall = MutableStateFlow(PhoneCallPillAnnouncements())
     private val fall = MutableStateFlow(FallPillAnnouncements())
+    private val localTime = MutableStateFlow(LocalTimePillAnnouncements())
     private val typers = MutableStateFlow<Map<String, Map<String, String>>>(emptyMap())
     private val typingExpiry = HashMap<String, Job>()
     private val effects = Channel<SyncPillEffect>(Channel.BUFFERED)
@@ -100,6 +103,7 @@ class SyncPillViewModel @Inject constructor(
         observeInactivity()
         observePhoneCall()
         observeFall()
+        observeLocalTime()
     }
 
     fun onEvent(event: SyncPillUiEvent) {
@@ -180,13 +184,16 @@ class SyncPillViewModel @Inject constructor(
     }
 
     /**
-     * Les annonces passagères (batterie #14147, téléphone injoignable #18737, inactivité #18738, en appel #18753, chute
-     * détectée #18748), dans l'ordre de leurs sources — la chute en TÊTE : c'est la plus urgente.
+     * Les annonces passagères (batterie #14147, téléphone injoignable #18737, inactivité #18738, en appel #18753, heure
+     * locale #18739, chute détectée #18748), dans l'ordre de leurs sources — la chute en TÊTE : c'est la plus urgente.
      */
     private fun announcementEntries(): Flow<List<SyncPillEntry>> =
-        combine(combine(battery, phone, inactivity, phoneCall) { b, p, i, c -> b.entries() + p.entries() + i.entries() + c.entries() }, fall) { others, f ->
-            f.entries() + others
-        }.distinctUntilChanged()
+        combine(
+            combine(battery, phone, inactivity, phoneCall, localTime) { b, p, i, c, l ->
+                b.entries() + p.entries() + i.entries() + c.entries() + l.entries()
+            },
+            fall,
+        ) { others, f -> f.entries() + others }.distinctUntilChanged()
 
     /**
      * Les annonces du téléphone injoignable (#18737) défilent puis quittent la pastille à leur échéance ; une annonce
@@ -249,6 +256,22 @@ class SyncPillViewModel @Inject constructor(
                 if (expiry == null) return@collectLatest
                 delay((expiry - clock.nowMs()).coerceAtLeast(1L))
                 fall.update { it.expire(clock.nowMs()) }
+            }
+        }
+    }
+
+    /** Les annonces d'heure locale (#18739) : même règle — elles défilent, partent à leur échéance, et ne reviennent jamais. */
+    private fun observeLocalTime() {
+        viewModelScope.launch {
+            localTimeSource.announcements.collect { item ->
+                localTime.update { it.announce(item.id, item.userId, item.label, clock.nowMs()) }
+            }
+        }
+        viewModelScope.launch {
+            localTime.map { it.nextExpiryMs() }.distinctUntilChanged().collectLatest { expiry ->
+                if (expiry == null) return@collectLatest
+                delay((expiry - clock.nowMs()).coerceAtLeast(1L))
+                localTime.update { it.expire(clock.nowMs()) }
             }
         }
     }

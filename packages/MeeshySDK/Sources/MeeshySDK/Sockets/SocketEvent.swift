@@ -136,6 +136,8 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case heartbeatAck = "heartbeat:ack"
     case inactivityAlert = "inactivity:alert"
     case inactivityCleared = "inactivity:cleared"
+    case localTimeCleared = "local-time:cleared"
+    case localTimeUpdated = "local-time:updated"
     case locationLiveStart = "location:live-start"
     case locationLiveStarted = "location:live-started"
     case locationLiveStop = "location:live-stop"

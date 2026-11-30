@@ -85,6 +85,15 @@ describe('le défilement', () => {
     expect(host.querySelector('[data-call-glyph="ended"]')).not.toBeNull();
   });
 
+  test('un Ami qui change de fuseau se dit avec un cadran (#18739)', async () => {
+    const store = createPillAnnouncementStore();
+    store.getState().announce(said({ key: 'local-time:awa', text: 'Awa est maintenant à l’heure de Tokyo', tone: 'good', icon: { kind: 'clock' } }));
+    const host = await mount(<Probe store={store} suppressed={false} />);
+    expect(host.querySelector('[data-local-time-glyph]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(host.querySelector('[data-battery-glyph]')).toBeNull();
+    expect(host.textContent).toContain('Awa est maintenant à l’heure de Tokyo');
+  });
+
   test('une chute détectée se dit avec une silhouette, le retour avec une coche (#18748)', async () => {
     const store = createPillAnnouncementStore();
     store.getState().announce(said({ key: 'fall:awa', text: 'Une chute a été détectée sur la montre de Awa', icon: { kind: 'fall', responded: false } }));

@@ -53,6 +53,10 @@ extension ConversationInfoSheet {
                 PhoneCallDetailSection(userId: peer)
                     .padding(.horizontal, MeeshySpacing.xl)
                     .padding(.top, MeeshySpacing.sm)
+                // Son heure locale (#18739) : seulement quand elle diffère de la mienne ; rien sinon.
+                LocalTimeDetailSection(userId: peer)
+                    .padding(.horizontal, MeeshySpacing.xl)
+                    .padding(.top, MeeshySpacing.sm)
             }
 
             Text(String(format: String(localized: "conversation.info.created-on", defaultValue: "Créé le %@", bundle: .main), conversation.createdAt.formatted(.dateTime.day().month().year())))

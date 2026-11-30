@@ -21,6 +21,8 @@ const ProfileFallRow = lazy(() => import('@/components/fall-panel').then((m) => 
 const ProfileInactivityRow = lazy(() => import('@/components/inactivity-panel').then((m) => ({ default: m.ProfileInactivityRow })));
 /* « En appel » (#18753) se garde lui-même : rien hors Sang et équipe, sauf un état que le serveur m'a servi. */
 const ProfilePhoneCallRow = lazy(() => import('@/components/phone-call-panel').then((m) => ({ default: m.ProfilePhoneCallRow })));
+/* L'heure locale (#18739) se garde elle-même : rien sans fuseau servi, rien quand l'heure est la même. */
+const ProfileLocalTimeRow = lazy(() => import('@/components/local-time-panel').then((m) => ({ default: m.ProfileLocalTimeRow })));
 
 export type RelationRowPerson = PersonSummary;
 
@@ -74,6 +76,7 @@ export function ProfileRelationRows({
       <ProfileFallRow language={language} person={named} />
       <ProfileInactivityRow language={language} person={named} />
       <ProfilePhoneCallRow language={language} person={named} />
+      <ProfileLocalTimeRow language={language} person={named} />
       {offered('unreachable') ? <ProfilePhoneReachabilityRow language={language} viewerId={viewerId} person={named} /> : null}
       {offered('battery') ? <ProfileBatteryRow language={language} viewerId={viewerId} person={named} /> : null}
       <ProfileShareLocationRow language={language} person={summary} offered={offered('location')} onNotice={(message) => announce(message, 'error')} />

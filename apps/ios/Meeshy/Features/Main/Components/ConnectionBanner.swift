@@ -43,6 +43,8 @@ struct ConnectionBanner: View {
     @ObservedObject private var inactivityAnnouncements: InactivityAnnouncementFeed
     /// « En appel » d'un Sang et sa fin (#18753) : même nature, même rotation, même extinction.
     @ObservedObject private var phoneCallAnnouncements: PhoneCallAnnouncementFeed
+    /// Le fuseau d'un Ami qui change (#18739) : même nature, même rotation, même extinction.
+    @ObservedObject private var localTimeAnnouncements: LocalTimeAnnouncementFeed
     /// La chute détectée d'un Sang et son retour (#18748) : même nature, même rotation, même extinction.
     @ObservedObject private var fallAnnouncements: FallAnnouncementFeed
     @StateObject private var statusVM = ConnectionStatusViewModel()
@@ -155,6 +157,7 @@ struct ConnectionBanner: View {
         phoneAnnouncements: PhoneReachabilityAnnouncementFeed = .shared,
         inactivityAnnouncements: InactivityAnnouncementFeed = .shared,
         phoneCallAnnouncements: PhoneCallAnnouncementFeed = .shared,
+        localTimeAnnouncements: LocalTimeAnnouncementFeed = .shared,
         fallAnnouncements: FallAnnouncementFeed = .shared
     ) {
         self.inAppNotices = inAppNotices
@@ -162,6 +165,7 @@ struct ConnectionBanner: View {
         self.phoneAnnouncements = phoneAnnouncements
         self.inactivityAnnouncements = inactivityAnnouncements
         self.phoneCallAnnouncements = phoneCallAnnouncements
+        self.localTimeAnnouncements = localTimeAnnouncements
         self.fallAnnouncements = fallAnnouncements
         self.isStoryViewerPresenting = isStoryViewerPresenting
         self.onItemTap = onItemTap
@@ -258,6 +262,7 @@ struct ConnectionBanner: View {
         result.append(contentsOf: phoneAnnouncements.entries)
         result.append(contentsOf: inactivityAnnouncements.entries)
         result.append(contentsOf: phoneCallAnnouncements.entries)
+        result.append(contentsOf: localTimeAnnouncements.entries)
 
         result.append(contentsOf: Self.typingEntries(
             typingUsers: typingSource.typingUsers,

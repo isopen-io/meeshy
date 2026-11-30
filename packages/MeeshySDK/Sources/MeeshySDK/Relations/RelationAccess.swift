@@ -73,6 +73,7 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     case safetyInactivity = "safety.inactivity"
     case deviceCall = "device.call"
     case healthFall = "health.fall"
+    case deviceLocalTime = "device.localTime"
     case acquaintanceAuto = "acquaintance.auto"
 
     /// `isRelationFeature` : une feature qu'un serveur plus récent ajoute n'est
@@ -87,7 +88,7 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     /// automatique CRÉE le premier lien : sa seule garde est l'âge déclaré.
     public var minimumLevel: RelationLevel {
         switch self {
-        case .presenceOnline, .gameBasic, .bring, .locationTemporary: return .friend
+        case .presenceOnline, .gameBasic, .bring, .locationTemporary, .deviceLocalTime: return .friend
         case .presenceDetailed, .gameSparksGlory, .notifyNewContent, .relayCommentersOnMyPosts,
              .audienceClose, .listeningCategory, .talkie, .together, .deviceBattery,
              .deviceUnreachable: return .close

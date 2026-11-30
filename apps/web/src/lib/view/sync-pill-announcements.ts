@@ -29,6 +29,7 @@ export type PillAnnouncementIcon =
   | { readonly kind: 'phone'; readonly reachable: boolean }
   | { readonly kind: 'inactivity'; readonly responded: boolean }
   | { readonly kind: 'call'; readonly active: boolean }
+  | { readonly kind: 'clock' }
   | { readonly kind: 'fall'; readonly responded: boolean };
 
 export type PillAnnouncement = {
@@ -40,7 +41,7 @@ export type PillAnnouncement = {
   /**
    * Le dessin de tête : une batterie, son niveau (nul : contour seul) et sa charge ; ou un téléphone, barré
    * quand il est injoignable (#18737) ; ou un sablier, que le retour remplace par une coche (#18738) ; ou un
-   * combiné, raccroché à la fin d'un appel (#18753) ; ou une silhouette qui chute, que le retour remplace par une coche
+   * combiné, raccroché à la fin d'un appel (#18753) ; ou un cadran, quand un Ami change de fuseau (#18739) ; ou une silhouette qui chute, que le retour remplace par une coche
    * (#18748).
    */
   readonly icon: PillAnnouncementIcon;

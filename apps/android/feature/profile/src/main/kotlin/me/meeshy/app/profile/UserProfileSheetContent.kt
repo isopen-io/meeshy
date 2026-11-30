@@ -63,6 +63,7 @@ import me.meeshy.ui.component.fall.FallPersonSection
 import me.meeshy.ui.component.fall.FallPersonSurface
 import me.meeshy.ui.component.inactivity.InactivityPersonSection
 import me.meeshy.ui.component.inactivity.InactivityPersonSurface
+import me.meeshy.ui.component.localtime.LocalTimePersonLine
 import me.meeshy.ui.component.phonecall.PhoneCallPersonSection
 import me.meeshy.ui.component.phonecall.PhoneCallPersonSurface
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
@@ -242,6 +243,8 @@ internal fun ProfileSheetLoadedContent(
                                 name = header.displayName,
                                 surface = PhoneCallPersonSurface.PROFILE,
                             )
+                            // Son heure locale (#18739) : seulement quand nos heures diffèrent maintenant.
+                            LocalTimePersonLine(userId = profile.id)
                         }
                         AnimatedContent(
                             targetState = tabs.selected,

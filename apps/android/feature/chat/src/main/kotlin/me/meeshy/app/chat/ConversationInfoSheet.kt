@@ -38,6 +38,7 @@ import me.meeshy.ui.component.fall.FallPersonSection
 import me.meeshy.ui.component.fall.FallPersonSurface
 import me.meeshy.ui.component.inactivity.InactivityPersonSection
 import me.meeshy.ui.component.inactivity.InactivityPersonSurface
+import me.meeshy.ui.component.localtime.LocalTimePersonLine
 import me.meeshy.ui.component.phonecall.PhoneCallPersonSection
 import me.meeshy.ui.component.phonecall.PhoneCallPersonSurface
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
@@ -170,6 +171,11 @@ internal fun ConversationInfoSheet(
                         userId = peer,
                         name = title,
                         surface = PhoneCallPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son heure locale (#18739) : « Heure locale · 3:10 (UTC+9) », seulement quand nos heures diffèrent.
+                    LocalTimePersonLine(
+                        userId = peer,
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
                     )
                 }

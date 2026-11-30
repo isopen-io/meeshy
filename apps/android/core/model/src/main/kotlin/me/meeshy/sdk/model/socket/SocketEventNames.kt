@@ -41,6 +41,10 @@ object SocketEventNames {
     const val FALL_DETECTED = "fall:detected"
     const val FALL_CLEARED = "fall:cleared"
 
+    // heure locale d'un Ami (#18739, TEL-03) : serveur -> client, `user:<lecteur>` ; aucun événement montant (PUT /me/device/time-zone)
+    const val LOCAL_TIME_UPDATED = "local-time:updated"
+    const val LOCAL_TIME_CLEARED = "local-time:cleared"
+
     // connection health
     const val HEARTBEAT_ACK = "heartbeat:ack"
 
@@ -343,6 +347,8 @@ object SocketEventNames {
         PHONE_CALL_ENDED,
         FALL_DETECTED,
         FALL_CLEARED,
+        LOCAL_TIME_UPDATED,
+        LOCAL_TIME_CLEARED,
         AUDIO_TRANSCRIPTION_READY,
         AUDIO_TRANSLATION_READY,
         AUTH_SESSION_REVOKED,

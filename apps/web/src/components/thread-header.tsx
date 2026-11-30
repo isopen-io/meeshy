@@ -13,6 +13,7 @@ import { ReadingModeChip } from './reading-mode-chip';
 import { ThreadCallButton } from './thread-call-button';
 import { ThreadFallLine } from './thread-fall-line';
 import { ThreadInactivityLine } from './thread-inactivity-line';
+import { ThreadLocalTimeLine } from './thread-local-time-line';
 import { ThreadPhoneCallLine } from './thread-phone-call-line';
 import { ThreadShareButton } from './thread-share-button';
 import { UnreadBadge } from './unread-badge';
@@ -426,6 +427,8 @@ export function ThreadHeader({
             {group ? null : <ThreadInactivityLine userId={peerKey} language={currentInterfaceLanguage()} />}
             {/* « EN APPEL » D'UN SANG (#18753) : « En appel depuis 12 min », jamais avec qui. */}
             {group ? null : <ThreadPhoneCallLine userId={peerKey} language={currentInterfaceLanguage()} />}
+            {/* L'HEURE LOCALE D'UN AMI (#18739) : « Il est 3:10 chez Awa », seulement quand son heure diffère de la mienne. */}
+            {group ? null : <ThreadLocalTimeLine userId={peerKey} name={title} language={currentInterfaceLanguage()} />}
           </div>
         ) : null}
         {expanded && !preview ? <EngagementPill snapshot={engagement} interactive {...(onDismissFlame === undefined ? {} : { onHideFlame: onDismissFlame })} /> : null}

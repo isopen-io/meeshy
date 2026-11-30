@@ -74,6 +74,7 @@ import me.meeshy.sdk.model.composer.look.ComposerLookPerson
 import me.meeshy.ui.component.battery.BatterySharingSwitch
 import me.meeshy.ui.component.fall.FallSelfNotice
 import me.meeshy.ui.component.inactivity.InactivityDelaySetting
+import me.meeshy.ui.component.localtime.LocalTimeSharingSwitch
 import me.meeshy.ui.component.phonecall.PhoneCallSharingSwitch
 import me.meeshy.ui.component.phonereachability.PhoneReachabilitySharingSwitch
 import me.meeshy.ui.component.retouch.EntityImageRetouchHost
@@ -339,6 +340,8 @@ internal fun OwnProfileBody(
             InactivityDelaySetting()
             // Montrer à mes Sangs que je suis en appel (#18753) : la coupure globale, collecte comprise, dans MON profil.
             PhoneCallSharingSwitch()
+            // Partager mon heure locale avec mes Amis (#18739) : la coupure globale, dans MON profil.
+            LocalTimeSharingSwitch()
             // Détection de chute (#18748) : elle n'existe pas sur Android, et la ligne le dit (Apple Watch + app iPhone).
             FallSelfNotice()
         }

@@ -205,7 +205,7 @@
       "firstScreen": 48
     },
     "me": {
-      "total": 121,
+      "total": 128,
       "firstScreen": 37
     },
     "me-bookmarks": {
@@ -628,15 +628,15 @@
     },
     "me": {
       "de": {
-        "total": 116,
-        "firstScreen": 37
-      },
-      "a": {
         "total": 121,
         "firstScreen": 37
       },
-      "motif": "La carte « Mon téléphone », hors du premier écran, accueille « Détection de chute · Apple Watch » (#18748, +5) : une ligne et sa source, sans titre ; où l’accord se donne (l’app iPhone) et ce qui part restent derrière un (i). La source se dit à l’écran : sans elle, un utilisateur web chercherait ici un réglage qui n’existe que sur l’iPhone",
-      "issue": 18748
+      "a": {
+        "total": 128,
+        "firstScreen": 37
+      },
+      "motif": "La carte « Mon téléphone », hors du premier écran, accueille « Partager mon heure locale avec mes Amis » (#18739, +7) : une ligne, sans titre ni explication, activée par défaut. Le libellé nomme ce qui part (l’heure, jamais une position) et à qui (les Amis) : le raccourcir ferait croire qu’on partage une localisation, ou avec tout le monde",
+      "issue": 18739
     },
     "settings": {
       "de": {

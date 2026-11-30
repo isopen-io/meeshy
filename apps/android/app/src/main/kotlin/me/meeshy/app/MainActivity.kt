@@ -58,6 +58,8 @@ import me.meeshy.sdk.fall.FallSettingsGateway
 import me.meeshy.sdk.fall.FallStore
 import me.meeshy.sdk.inactivity.InactivitySettingsGateway
 import me.meeshy.sdk.inactivity.InactivityStore
+import me.meeshy.sdk.localtime.LocalTimeSettingsGateway
+import me.meeshy.sdk.localtime.LocalTimeStore
 import me.meeshy.sdk.phonecall.PhoneCallSettingsGateway
 import me.meeshy.sdk.phonecall.PhoneCallStore
 import me.meeshy.sdk.phonereachability.PhoneReachabilityConsentLedger
@@ -82,6 +84,8 @@ import me.meeshy.ui.component.fall.LocalFallSettings
 import me.meeshy.ui.component.fall.LocalFallStore
 import me.meeshy.ui.component.inactivity.LocalInactivitySettings
 import me.meeshy.ui.component.inactivity.LocalInactivityStore
+import me.meeshy.ui.component.localtime.LocalLocalTimeSettings
+import me.meeshy.ui.component.localtime.LocalLocalTimeStore
 import me.meeshy.ui.component.phonecall.LocalPhoneCallSettings
 import me.meeshy.ui.component.phonecall.LocalPhoneCallStore
 import me.meeshy.ui.component.phonereachability.LocalPhoneReachabilityConsentLedger
@@ -158,6 +162,13 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var phoneCallSettings: PhoneCallSettingsGateway
+
+    /** L'heure locale des Amis (#18739) : [LocalLocalTimeStore] la fournit à l'en-tête d'un direct, aux fiches, au profil. */
+    @Inject
+    lateinit var localTimeStore: LocalTimeStore
+
+    @Inject
+    lateinit var localTimeSettings: LocalTimeSettingsGateway
 
     /** La chute détectée des Sangs (#18748) : [LocalFallStore] la fournit à l'en-tête, aux fiches, au profil. */
     @Inject
@@ -300,6 +311,8 @@ class MainActivity : ComponentActivity() {
                         LocalInactivitySettings provides inactivitySettings,
                         LocalPhoneCallStore provides phoneCallStore,
                         LocalPhoneCallSettings provides phoneCallSettings,
+                        LocalLocalTimeStore provides localTimeStore,
+                        LocalLocalTimeSettings provides localTimeSettings,
                         LocalFallStore provides fallStore,
                         LocalFallSettings provides fallSettings,
                         LocalConversationViewers provides conversationViewing.viewers,

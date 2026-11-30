@@ -14,6 +14,7 @@ import {
 import { BatteryGlyph } from './battery-glyph';
 import { FallGlyph } from './fall-glyph';
 import { InactivityGlyph } from './inactivity-glyph';
+import { LocalTimeGlyph } from './local-time-glyph';
 import { PhoneCallGlyph } from './phone-call-glyph';
 import { PhoneReachabilityGlyph } from './phone-reachability-glyph';
 
@@ -82,5 +83,6 @@ function PillAnnouncementIconOf({ icon }: { readonly icon: PillAnnouncement['ico
   if (icon.kind === 'inactivity') return <InactivityGlyph responded={icon.responded} size={16} />;
   if (icon.kind === 'fall') return <FallGlyph responded={icon.responded} size={16} />;
   if (icon.kind === 'call') return <PhoneCallGlyph active={icon.active} size={16} />;
+  if (icon.kind === 'clock') return <LocalTimeGlyph size={16} />;
   return <BatteryGlyph level={icon.level ?? 0} tone={icon.level === null ? 'off' : 'low'} charging={icon.charging} width={18} ink="currentColor" />;
 }

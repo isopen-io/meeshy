@@ -4960,6 +4960,15 @@
 		FFDBE11878C522496FCEFA38 /* StoryViewerContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B2FD8DEC064454D33873AC9 /* StoryViewerContainer.swift */; };
 		FFED9B8CFE65C4CDB63AF5FE /* PlayerBannerCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38F3CA8E230DF5C2635B9989 /* PlayerBannerCopy.swift */; };
 		FFF3E2F99B328BFE708786E8 /* BookmarksViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C61914589B7116F0DE7CFBF /* BookmarksViewModelTests.swift */; };
+		667154E042143CB5D5330D3C /* LocalTimeAnnouncementFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0289F8FDCC63C7179E0C297F /* LocalTimeAnnouncementFeed.swift */; };
+		22405F96ECC891E26FA05468 /* LocalTimeCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B9AFD857E21EC5850AE158B /* LocalTimeCenter.swift */; };
+		6D6C364A0374B09FF2C13ACF /* LocalTimeReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB1F72652E58342D4EC2F3FF /* LocalTimeReporter.swift */; };
+		978510D3F84496118A66ED37 /* LocalTimeSharingSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3146BF9BB781128C4DABA2CC /* LocalTimeSharingSettingsSection.swift */; };
+		BB3603AE04CA25D10F0FA2C3 /* LocalTimeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C890DF2B6C3ADCDD1260595 /* LocalTimeViews.swift */; };
+		CCCB98D29BECD153245E6EBF /* LocalTimeWording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9872E48D48B2EF1BD56D184D /* LocalTimeWording.swift */; };
+		818943463480711550533A20 /* LocalTimeCenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDDBE34FCC029EFCA19F2510 /* LocalTimeCenterTests.swift */; };
+		2263C9CF27E7F5802A9572B1 /* LocalTimeDisplayAndSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD522D6610A96D144901360D /* LocalTimeDisplayAndSettingsTests.swift */; };
+		50EEDE6C2B001CB4051219D2 /* MockLocalTimeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19023DF38BE17F796BC564DB /* MockLocalTimeService.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -9921,6 +9930,15 @@
 		FFEBAA962A9728E3DEEF73B8 /* SyncPillDestination.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncPillDestination.swift; sourceTree = "<group>"; };
 		FFF55A8CBE43DF973B016654 /* PrismPreviewVectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrismPreviewVectorTests.swift; sourceTree = "<group>"; };
 		FFFC803B0ED32FFFC97F7416 /* ConversationDashboardView+Sentiment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationDashboardView+Sentiment.swift"; sourceTree = "<group>"; };
+		0289F8FDCC63C7179E0C297F /* LocalTimeAnnouncementFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTimeAnnouncementFeed.swift; sourceTree = "<group>"; };
+		0B9AFD857E21EC5850AE158B /* LocalTimeCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTimeCenter.swift; sourceTree = "<group>"; };
+		BB1F72652E58342D4EC2F3FF /* LocalTimeReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTimeReporter.swift; sourceTree = "<group>"; };
+		3146BF9BB781128C4DABA2CC /* LocalTimeSharingSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTimeSharingSettingsSection.swift; sourceTree = "<group>"; };
+		4C890DF2B6C3ADCDD1260595 /* LocalTimeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTimeViews.swift; sourceTree = "<group>"; };
+		9872E48D48B2EF1BD56D184D /* LocalTimeWording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTimeWording.swift; sourceTree = "<group>"; };
+		BDDBE34FCC029EFCA19F2510 /* LocalTimeCenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTimeCenterTests.swift; sourceTree = "<group>"; };
+		DD522D6610A96D144901360D /* LocalTimeDisplayAndSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTimeDisplayAndSettingsTests.swift; sourceTree = "<group>"; };
+		19023DF38BE17F796BC564DB /* MockLocalTimeService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockLocalTimeService.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11680,6 +11698,7 @@
 				B61CC3CEDAB98139499365ED /* MockNotificationFeed.swift */,
 				A587E039D836AA3B3610FC95 /* MockOnboardingService.swift */,
 				B9B31BAF0414EEC89BE198F6 /* MockPhoneCallService.swift */,
+				19023DF38BE17F796BC564DB /* MockLocalTimeService.swift */,
 				B9F1E9485A4F581B21B3DCCA /* MockPhoneReachabilityService.swift */,
 				CE87654142A6243C964F8E3A /* MockPostService.swift */,
 				AF27ED03C1648E86B0B43593 /* MockPostServiceRequirementParityTests.swift */,
@@ -11789,6 +11808,7 @@
 				5E38B9D17E678682CEE6AADF /* Packs */,
 				143C24725FE7000995B1AD86 /* Persistence */,
 				890F135FA5EBAB609886B59B /* PhoneCall */,
+				30910B240D8F7E50E719C012 /* LocalTime */,
 				82F74759DB9CAC59E9070185 /* PhoneReachability */,
 				2C653A88DAB5C8FDC4D0DEA4 /* Profile */,
 				4C83CEAC9354B068009FB5D1 /* River */,
@@ -15934,6 +15954,7 @@
 				892804B253B797C4A6D62B45 /* Notifications */,
 				88295AFD367C11B4A792ADCB /* Onboarding */,
 				902C32CB3F84896470CAC45B /* PhoneCall */,
+				380D67D117C8EA27F737CCE7 /* LocalTime */,
 				E32A2DCF57E2A10322302A42 /* PhoneReachability */,
 				BEA1187ADB72D2EF448ADBC6 /* Profile */,
 				94A04AF22BCD0C125F728C9F /* River */,
@@ -16408,6 +16429,28 @@
 				AF4D15DD0969781B1C076D97 /* VoiceRecordingLiveActivityCoordinator.swift */,
 			);
 			path = LiveActivity;
+			sourceTree = "<group>";
+		};
+		380D67D117C8EA27F737CCE7 /* LocalTime */ = {
+			isa = PBXGroup;
+			children = (
+				0289F8FDCC63C7179E0C297F /* LocalTimeAnnouncementFeed.swift */,
+				0B9AFD857E21EC5850AE158B /* LocalTimeCenter.swift */,
+				BB1F72652E58342D4EC2F3FF /* LocalTimeReporter.swift */,
+				3146BF9BB781128C4DABA2CC /* LocalTimeSharingSettingsSection.swift */,
+				4C890DF2B6C3ADCDD1260595 /* LocalTimeViews.swift */,
+				9872E48D48B2EF1BD56D184D /* LocalTimeWording.swift */,
+			);
+			path = LocalTime;
+			sourceTree = "<group>";
+		};
+		30910B240D8F7E50E719C012 /* LocalTime */ = {
+			isa = PBXGroup;
+			children = (
+				BDDBE34FCC029EFCA19F2510 /* LocalTimeCenterTests.swift */,
+				DD522D6610A96D144901360D /* LocalTimeDisplayAndSettingsTests.swift */,
+			);
+			path = LocalTime;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -19604,6 +19647,12 @@
 				D80C5E90A3DEBBFBEF2F263F /* iPadRootView+Panels.swift in Sources */,
 				093FD15F134FB6E4505E3522 /* iPadRootView.swift in Sources */,
 				8D53525079B5BFB90D7BD960 /* iPadRootViewLayers.swift in Sources */,
+				667154E042143CB5D5330D3C /* LocalTimeAnnouncementFeed.swift in Sources */,
+				22405F96ECC891E26FA05468 /* LocalTimeCenter.swift in Sources */,
+				6D6C364A0374B09FF2C13ACF /* LocalTimeReporter.swift in Sources */,
+				978510D3F84496118A66ED37 /* LocalTimeSharingSettingsSection.swift in Sources */,
+				BB3603AE04CA25D10F0FA2C3 /* LocalTimeViews.swift in Sources */,
+				CCCB98D29BECD153245E6EBF /* LocalTimeWording.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -21726,6 +21775,9 @@
 				3F895E2432174155DA3C8FD2 /* iPadDetailColumnCoherenceTests.swift in Sources */,
 				B91F955A597C93347D104202 /* iPadRightPanelNavigationGuardTests.swift in Sources */,
 				FEE768A6D398A3EBEF1A8948 /* iPadRootViewPerfRerenderTests.swift in Sources */,
+				818943463480711550533A20 /* LocalTimeCenterTests.swift in Sources */,
+				2263C9CF27E7F5802A9572B1 /* LocalTimeDisplayAndSettingsTests.swift in Sources */,
+				50EEDE6C2B001CB4051219D2 /* MockLocalTimeService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
