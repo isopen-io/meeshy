@@ -77,6 +77,22 @@ export function makeBrokenRoomIo(error = new Error('fetchSockets failed')): Conv
   return { in: () => ({ fetchSockets: async () => { throw error; } }) };
 }
 
+/**
+ * Un `io` dont la lecture de room ne SETTLE JAMAIS — Redis indisponible
+ * (constat C1 de l'audit adversarial).
+ *
+ * C'est le troisième état d'une promesse, et le seul qu'aucun `catch` ne
+ * nomme : `fetchSockets()` attend un `PUBSUB NUMSUB` que la file hors-ligne
+ * d'ioredis garde indéfiniment (`maxRetriesPerRequest: null`). Mesuré encore
+ * `pending` à 14 s sur un vrai `redis-server` tué en cours de route.
+ */
+export function makeHangingRoomIo(): ConversationRoomIO {
+  // Jamais résolue — et c'est volontairement une promesse SANS `reject` : la
+  // course l'abandonne, et une promesse abandonnée qui rejetterait plus tard
+  // terminerait le process (Node 22, `--unhandled-rejections=throw`).
+  return { in: () => ({ fetchSockets: () => new Promise(() => { /* pend */ }) }) };
+}
+
 export function makeStatusService() {
   return { updateLastSeen: jest.fn() };
 }
@@ -131,6 +147,26 @@ export function makeBlockedScenario() {
   return { connectedUsers, userSockets, prisma };
 }
 
+/**
+ * Les options de `makeHandler`, NOMMÉES — et non `Record<string, any>`
+ * (constat C7 de l'audit adversarial).
+ *
+ * Sous un `any`, une option mal orthographiée (`prismaa`, `iO`) compile et
+ * retombe en SILENCE sur le défaut `io: makeRoomIo([...connectedUsers.keys()])`
+ * — c'est-à-dire sur la topologie que ce lot existe justement à distinguer de
+ * la vraie. La règle du dépôt le dit : « un `any` au site d'appel annule les
+ * lois de type qu'il traverse ».
+ */
+export type MakeHandlerOptions = {
+  readonly prisma?: any;
+  readonly statusService?: any;
+  readonly privacyPreferencesService?: any;
+  readonly connectedUsers?: Map<string, any>;
+  readonly socketToUser?: Map<string, string>;
+  readonly userSockets?: Map<string, Set<string>>;
+  readonly io?: ConversationRoomIO;
+};
+
 export function makeHandler({
   prisma = makePrisma(),
   statusService = makeStatusService(),
@@ -139,7 +175,7 @@ export function makeHandler({
   socketToUser = new Map([[SOCKET_ID, USER_ID]]),
   userSockets = new Map<string, Set<string>>(),
   io,
-}: Record<string, any> = {}) {
+}: MakeHandlerOptions = {}) {
   return new StatusHandler({
     // La TOPOLOGIE par défaut de ces fabriques : UN nœud, et tout connecté
     // occupe la room — ce qui garde aux suites d'avant #21081 le sens qu'elles

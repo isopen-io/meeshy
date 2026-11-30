@@ -27,8 +27,19 @@ import { ROOMS } from '@meeshy/shared/types/socketio-events';
  * reçoit RIEN — l'exclure serait sans objet. Elle garde donc la propriété que
  * #20990 était venu chercher (« la borne porte sur une quantité que la
  * passerelle CONTRÔLE, au lieu d'une qu'elle ne contrôle pas ») en lui rendant
- * la portée qui lui manquait, et elle est plus ÉTROITE que `connectedUsers` :
- * les occupants d'UNE room, non toutes les connexions du nœud.
+ * la portée qui lui manquait.
+ *
+ * **Elle est plus petite OU ÉGALE à `connectedUsers`, pas strictement plus
+ * petite, et le cas d'égalité est le plus chaud du produit** (constat C2 de
+ * l'audit adversarial, qui a mesuré faux la première rédaction) :
+ * `ensureGlobalConversationMembership` fait de CHAQUE compte un participant du
+ * salon `meeshy`, et `joinUserConversations` joint ses rooms à
+ * l'authentification — donc `conversation:<global>` contient à peu près toutes
+ * les sockets de la grappe. Sur ce salon, la propriété de #20990 ne tient que
+ * par coïncidence (l'appartenance y EST la population), et à deux nœuds chaque
+ * frappe y publie un `REMOTE_FETCH` dont chaque pair répond avec le `handshake`
+ * complet de chacune de ses sockets. La table de coût ci-dessous s'arrête à
+ * 200 sockets : elle ne dimensionne PAS ce salon. Suivi : #21124.
  *
  * ─── LA CLÉ SE LIT DANS LES ROOMS, PAS DANS `socket.data` ──────────────────
  *
@@ -111,23 +122,82 @@ export type ConversationRoomIO = {
  */
 export type ConversationRoomOccupants =
   | { readonly kind: 'keys'; readonly keys: readonly string[] }
-  | { readonly kind: 'unproven'; readonly cause: 'fetch-failed' | 'socket-without-personal-room' };
+  | {
+      readonly kind: 'unproven';
+      readonly cause: 'fetch-failed' | 'fetch-timeout' | 'socket-without-personal-room';
+    };
+
+/**
+ * L'ÉCHÉANCE de la lecture — et sans elle, le fail-closed ne s'arme JAMAIS
+ * quand Redis est indisponible (constat C1 de l'audit adversarial du lot).
+ *
+ * `fetchSockets()` de l'adaptateur attend `serverCount()` — un `PUBSUB NUMSUB`
+ * sur le client pub — **avant** d'armer son propre `requestsTimeout`. Et ce
+ * client est posé avec `maxRetriesPerRequest: null` (`redis-adapter.ts`) : avec
+ * la file hors-ligne d'ioredis, une commande émise connexion coupée est mise en
+ * file INDÉFINIMENT. Elle ne rejette pas, donc le `try/catch` ne la voit pas,
+ * donc la promesse ne settle pas.
+ *
+ * **Mesuré** sur un vrai `redis-server` tué en cours de route, avec les options
+ * exactes de la production : la commande est encore `pending` à 14 s. Les
+ * conséquences, pendant toute la coupure, ne sont pas une frappe perdue :
+ *
+ * - `handleTypingStart` / `handleTypingStop` restent EN VOL ;
+ * - `handleSocketDisconnecting` bloque **dans son `try`**, donc son `finally`
+ *   ne tourne jamais — et ce `finally` porte sa propre raison : « a skipped
+ *   delete leaks the socket's activeTypers entry (memory) while peers keep a
+ *   phantom "typing…" indicator for a user who has left ». Les deux pertes
+ *   qu'il existe pour empêcher sont exactement ce qu'on obtient.
+ *
+ * **Avant ce lot, le chemin de frappe ne touchait AUCUN Redis** : c'est ce lot
+ * qui l'y met, donc c'est à lui de borner. Une seconde est très au-dessus de
+ * tout ce qui a été mesuré (924 µs au pire, à deux nœuds et 200 sockets), très
+ * en-dessous du filet de 15 s des trois clients, et elle plafonne au passage le
+ * `requestsTimeout` de 5 s que l'adaptateur appliquerait à l'étape SUIVANTE.
+ *
+ * > **Un verdict fail-closed ne couvre que les issues qu'une promesse a.** La
+ * > question à poser à toute garde bâtie sur un `try/catch` n'est pas « que
+ * > fait-on d'une panne ? » mais **« cette panne se PRÉSENTE-t-elle comme un
+ * > rejet ? »** — une attente infinie n'est ni un succès ni un échec, et c'est
+ * > le seul des trois états qu'aucun `catch` ne nomme.
+ */
+export const OCCUPANT_READ_DEADLINE_MS = 1_000;
 
 const PREFIXE_ROOM_PERSONNELLE = ROOMS.user('');
 
-const personalRoomKeyOf = (socket: ConversationRoomSocket): string | null => {
+/**
+ * La clé personnelle d'une socket, ou un verdict d'AMBIGUÏTÉ.
+ *
+ * Rend `null` pour AUCUNE room personnelle, et `'ambiguous'` pour DEUX — un cas
+ * qu'aucun chemin du dépôt ne produit aujourd'hui (`admitSocketIdentity`,
+ * #20826, réclame l'identité synchroniquement avant toute jonction ;
+ * `join-personal-rooms.ts` est le seul site qui joigne une room `user:`, et il
+ * en joint UNE ; rien ne quitte jamais une room `user:`). Son déterminisme est
+ * donc une CONSÉQUENCE de #20826, pas une propriété de cette fonction — et une
+ * conséquence non assertée est exactement ce qu'un lot voisin peut retirer sans
+ * le savoir (constat de l'audit adversarial).
+ *
+ * La première rédaction prenait la PREMIÈRE room trouvée dans un `Set` : devant
+ * deux candidates elle en aurait choisi une **en silence**, sous un ordre
+ * d'itération qui n'est pas un contrat. Une exclusion composée sur la mauvaise
+ * des deux identités est une fuite ; un verdict l'empêche.
+ */
+const personalRoomKeyOf = (socket: ConversationRoomSocket): string | null | 'ambiguous' => {
+  let found: string | null = null;
   for (const room of socket.rooms) {
-    if (room.startsWith(PREFIXE_ROOM_PERSONNELLE)) return room.slice(PREFIXE_ROOM_PERSONNELLE.length);
+    if (!room.startsWith(PREFIXE_ROOM_PERSONNELLE)) continue;
+    if (found !== null) return 'ambiguous';
+    found = room.slice(PREFIXE_ROOM_PERSONNELLE.length);
   }
-  return null;
+  return found;
 };
 
 /**
  * Les clés personnelles des occupants de `ROOMS.conversation(conversationId)`,
  * sur toute la grappe.
  *
- * Ne lève pas : une lecture tombée rend `'unproven'`, soit « je n'ai rien
- * prouvé » — jamais « il n'y a personne ».
+ * Ne lève pas, et ne PEND pas : une lecture tombée ou trop lente rend
+ * `'unproven'`, soit « je n'ai rien prouvé » — jamais « il n'y a personne ».
  *
  * **Une socket SANS room personnelle rend `'unproven'`, et c'est délibéré.**
  * Elle est innommable pour une exclusion : aucune `except` ne peut l'atteindre,
@@ -141,19 +211,57 @@ export async function conversationRoomOccupantKeys(input: {
   readonly conversationId: string;
   readonly onError: (error: unknown) => void;
   readonly onSocketWithoutPersonalRoom: (socketId: string) => void;
+  /** L'échéance, paramétrable pour qu'un témoin l'ATTEIGNE sans attendre 1 s. */
+  readonly deadlineMs?: number;
+  readonly onDeadline?: () => void;
 }): Promise<ConversationRoomOccupants> {
-  let sockets: readonly ConversationRoomSocket[];
-  try {
-    sockets = await input.io.in(ROOMS.conversation(input.conversationId)).fetchSockets();
-  } catch (error) {
-    input.onError(error);
+  // La lecture est enveloppée de façon à NE JAMAIS REJETER avant d'entrer dans
+  // la course : une promesse abandonnée par `Promise.race` qui rejette plus
+  // tard est un rejet SANS écouteur, ce qui termine le process sous le
+  // `--unhandled-rejections=throw` par défaut de Node 22 (§ Critical Gotchas
+  // du `CLAUDE.md` : « `void p` exige TOUJOURS `p.catch(...)` » — ici c'est la
+  // course qui détache, et la règle est la même).
+  // Le discriminant est une CHAÎNE, pas un booléen : la passerelle compile en
+  // `strict: false`, où le rétrécissement sur un littéral booléen ne tient pas
+  // (`tsc` a refusé la première rédaction, `TS2339` sur `.error`).
+  type ReadOutcome =
+    | { readonly tag: 'read'; readonly sockets: readonly ConversationRoomSocket[] }
+    | { readonly tag: 'failed'; readonly error: unknown };
+  const read: Promise<ReadOutcome> = input.io
+    .in(ROOMS.conversation(input.conversationId))
+    .fetchSockets()
+    .then(
+      (sockets): ReadOutcome => ({ tag: 'read', sockets }),
+      (error): ReadOutcome => ({ tag: 'failed', error }),
+    );
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const outcome = await Promise.race([
+    read,
+    new Promise<'deadline'>((resolve) => {
+      timer = setTimeout(() => resolve('deadline'), input.deadlineMs ?? OCCUPANT_READ_DEADLINE_MS);
+      if (timer.unref) timer.unref();
+    }),
+  ]);
+  if (timer !== undefined) clearTimeout(timer);
+
+  if (outcome === 'deadline') {
+    input.onDeadline?.();
+    return { kind: 'unproven', cause: 'fetch-timeout' };
+  }
+  if (outcome.tag === 'failed') {
+    input.onError(outcome.error);
     return { kind: 'unproven', cause: 'fetch-failed' };
   }
+  const sockets = outcome.sockets;
 
   const keys = new Set<string>();
   for (const socket of sockets ?? []) {
     const key = personalRoomKeyOf(socket);
-    if (key === null || key === '') {
+    // Les TROIS cas se rendent par le même verdict, et c'est juste : aucune
+    // exclusion ne peut nommer une socket sans identité lisible, et une
+    // identité AMBIGUË est pire qu'absente — on en choisirait une au hasard.
+    if (key === null || key === '' || key === 'ambiguous') {
       input.onSocketWithoutPersonalRoom(socket.id);
       return { kind: 'unproven', cause: 'socket-without-personal-room' };
     }

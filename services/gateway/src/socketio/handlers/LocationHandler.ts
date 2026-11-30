@@ -207,13 +207,6 @@ export interface LocationHandlerDependencies {
   prisma: PrismaClient;
   connectedUsers: Map<string, SocketUser>;
   socketToUser: Map<string, string>;
-  /**
-   * `userId` → ses sockets, pour composer la liste d'exclusion d'un blocage
-   * (#16745). Même dépendance, même usage et même forme que chez les deux
-   * jumeaux de salon, `StatusHandler` et `ConversationViewingHandler` : un
-   * ensemble d'ids de comptes s'y traduit en ids de sockets en O(|bloqués|),
-   * jamais par un balayage de la population connectée.
-   */
   normalizeConversationId: (conversationId: string) => Promise<string>;
   /**
    * Le moteur d'engagement (#8959 `tool.location`, variante `live`). Absent ⇒

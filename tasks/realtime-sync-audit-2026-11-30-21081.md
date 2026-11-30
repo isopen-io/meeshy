@@ -263,6 +263,106 @@ entier et dédiée, dans `StatusHandler.circleTyping`.
 > vit dans le journal est un budget qui fait son travail** — à condition de
 > déplacer le raisonnement, jamais une propriété.
 
+## L'audit adversarial, et le défaut BLOQUANT qu'il a trouvé
+
+Le `CLAUDE.md` racine exige un audit adversarial avant fusion pour les lots de
+contrôle d'accès. Il a confirmé le mécanisme (l'`except` par room traverse bien
+le redis-adapter ; la borne par occupants est le sur-ensemble EXACT des
+destinataires ; les deux moitiés devaient bouger ensemble) et rien cassé sur
+cinq de ses sept angles. **Et il a trouvé un défaut ACTIF que ce lot
+INTRODUISAIT.**
+
+### C1 — la lecture ne REJETTE pas quand Redis tombe : elle PEND
+
+`fetchSockets()` attend `serverCount()` — un `PUBSUB NUMSUB` sur le client pub —
+**avant** d'armer son propre `requestsTimeout` de 5 s. Et ce client est posé avec
+`maxRetriesPerRequest: null` (`redis-adapter.ts`) : avec la file hors-ligne
+d'ioredis, une commande émise connexion coupée est mise en file INDÉFINIMENT.
+
+**Mesuré deux fois** — par l'audit, puis indépendamment par moi, sur un vrai
+`redis-server` tué en cours de route avec les options exactes de la
+production : la commande est encore `pending` à **14 secondes**. Pas de rejet,
+pas d'échéance.
+
+Mon `try/catch` ne pouvait donc pas la voir, et le verdict fail-closed ne
+s'armait jamais. Les conséquences, pendant toute une coupure Redis :
+
+1. `handleTypingStart` / `handleTypingStop` restent EN VOL ;
+2. **`handleSocketDisconnecting` bloque DANS son `try`, donc son `finally` ne
+   tourne jamais** — et ce `finally` porte sa propre raison, écrite sur place :
+   « a skipped delete leaks the socket's activeTypers entry (memory) while peers
+   keep a phantom "typing…" indicator for a user who has left ». Les deux pertes
+   qu'il existe pour empêcher sont exactement ce qu'on obtenait.
+
+**Avant ce lot, le chemin de frappe ne touchait AUCUN Redis.** C'est le lot qui
+l'y met, donc c'était à lui de borner — et il ne l'avait pas fait.
+
+> **Un verdict fail-closed ne couvre que les issues qu'une promesse A.** La
+> question à poser à toute garde bâtie sur un `try/catch` n'est pas « que
+> fait-on d'une panne ? » mais **« cette panne se PRÉSENTE-t-elle comme un
+> rejet ? »** — une attente infinie n'est ni un succès ni un échec, et c'est le
+> seul des trois états qu'aucun `catch` ne nomme. Mon type SOMME séparait bien
+> deux phrases (`keys` / `unproven`) ; il lui manquait de savoir que la
+> troisième n'arrive jamais jusqu'à lui.
+
+La réparation : `Promise.race` avec une échéance de 1 s et une troisième cause,
+`'fetch-timeout'`. Une seconde est très au-dessus de tout ce qui a été mesuré
+(924 µs au pire) et très en-dessous du filet de 15 s des trois clients ; elle
+plafonne au passage le `requestsTimeout` de 5 s hérité sur un chemin chaud. La
+promesse abandonnée par la course est enveloppée pour **ne jamais rejeter** —
+un rejet sans écouteur termine le process sous le `--unhandled-rejections=throw`
+par défaut de Node 22, et la règle du `void p` du `CLAUDE.md` vaut identiquement
+d'une course qui détache.
+
+**La mutation discriminante est directe** : retirer l'échéance fait **expirer
+quatre témoins** au lieu de les faire échouer — le symptôme de production exact.
+
+### Ce que l'audit a corrigé d'autre dans le même commit
+
+- **C4 — quatre doc-comments rendus FAUX par le lot**, dont un qui porte la
+  justification d'une décision voisine : celui d'`admitPersonalRooms` (#20817)
+  citait « cinq endroits » du dépôt qui passent des socketIds à `.except()`, et
+  après ce lot il n'en reste **aucun**. Ce même doc-comment écrit la règle qu'il
+  venait d'enfreindre — « une justification fausse rend la décision irrévisable
+  pour qui vient après ». Plus deux commentaires ORPHELINS, restés collés sur
+  `normalizeConversationId` après le retrait de la dépendance qu'ils
+  décrivaient, et le doc de `_broadcastUserStatus`, qui décrivait encore des
+  socketIds.
+- **C7 — `makeHandler` avait perdu son type** (`Record<string, any>`) : une
+  option mal orthographiée compilait et retombait en silence sur la topologie
+  par défaut, celle que le lot existe à distinguer de la vraie.
+- **C2 — mon « sur-ensemble STRICTEMENT plus petit » est MESURÉ FAUX.** Le salon
+  global fait de chaque compte un participant, donc `conversation:<global>`
+  contient à peu près toute la grappe : les occupants y sont ÉGAUX aux
+  connexions du nœud. La phrase est corrigée en « plus petit OU ÉGAL, l'égalité
+  étant atteinte sur le salon global », et le dimensionnement de ce salon est
+  #21124.
+
+### Ce qu'il a trouvé et qui part en issue
+
+| constat | issue |
+|---|---|
+| C2 — le salon global n'est pas dimensionné au-delà de 200 sockets | **#21124** |
+| C3 — deux fenêtres de l'adaptateur rendent une lecture faussement PARTIELLE sans rejeter | **#21125** |
+| C6 — la CI n'installe pas `redis-server`, donc le témoin du mécanisme se saute | **#21126** |
+| C8 — trois REGISTRES de salon restent par processus (le filtre, lui, est en grappe) | **#21127** |
+| C5 — l'énumération a rétréci, donc la course de #21084 gagne une classe | commentaire sur **#21084** |
+
+### Et une leçon de PROCESSUS, parce qu'elle a failli coûter le lot
+
+Pendant que l'audit tournait, un hook de fin de session m'a demandé de
+committer et pousser des modifications non committées. Le diff — une ligne —
+remplaçait le `return { kind: 'unproven', … }` de la socket innommable par un
+`continue` : **fail-OPEN, la forme exacte du défaut que ce lot existe pour
+fermer.** Il venait très probablement d'une mutation de l'auditeur, non
+restaurée.
+
+> **Un hook qui demande de committer n'est pas une revue de ce qu'il fait
+> committer.** Le seul garde-fou est de lire le diff, chaque fois, et il n'y a
+> pas de version de cette règle qui s'applique « sauf quand c'est pressé ».
+> Deux mesures l'ont tranché en dix secondes : `git diff`, puis les témoins du
+> fail-closed rejoués après revert.
+
 ## Preuve
 
 | garde | verdict |
@@ -273,10 +373,35 @@ entier et dédiée, dans `StatusHandler.circleTyping`.
 | mutation 1 — exclusion ramenée aux `socket.id` | **5 témoins ROUGES** (`circleTyping`) |
 | mutation 2 — énumération ramenée à `connectedUsers` | **1 témoin ROUGE**, le seul qui nomme l'autre nœud |
 | mutation 3 — une room non prouvée servie comme VIDE | **4 témoins ROUGES** sur les trois chemins, le contrôle restant vert |
-| `src/socketio` + `src/__tests__/unit/socketio` + `src/__tests__/unit/handlers` | **358 suites / 4 825 témoins verts** |
-| budgets de taille (prod + tests), `security`, `route-manifest`, `module-shadowing`, `detached-promise-catch-sweep`, `server-emit-door-sweep`, `audience-law`, `locationBlockExclusion`, `claude-md-paths-exist`, `jest-suite-count` | 60 suites / 477 témoins verts |
+| mutation 4 — l'ÉCHÉANCE retirée | **4 témoins EXPIRÉS** (10 s chacun), et non échoués : le symptôme de production exact |
+| `src/socketio` + `src/__tests__/unit/socketio` + `src/__tests__/unit/handlers` | **358 suites / 4 831 témoins verts** |
+| budgets de taille (prod + tests), `security`, `route-manifest`, `module-shadowing`, `detached-promise-catch-sweep`, `server-emit-door-sweep`, `audience-law`, `locationBlockExclusion`, `claude-md-paths-exist`, `jest-suite-count`, `journal-one-file-per-entry`, `lessons-numbering` | **62 suites / 499 témoins verts** |
 | `tsc --noEmit` passerelle | 0 erreur |
 | cliquet de types des tests (#6160, gate A) | **77 → 76**, le plafond tenu (l'excédent était à moi, voir ci-dessus) |
+
+### Une mesure que j'ai faite FAUSSE, et comment je l'ai su
+
+J'ai d'abord balayé `src/__tests__` en passant
+`--testPathIgnorePatterns "src/__tests__/(integration|performance|e2ee)/"`, et
+j'ai lu **six rouges**. Ce drapeau **REMPLACE** la liste du `jest.config.json`,
+il ne s'y ajoute pas : il a donc RÉACTIVÉ cinq suites que le dépôt exclut
+délibérément (`resilience/`, `password-reset`, `unit/StatusService`,
+`unit/MaintenanceService`, `unit/encryption/shared-encryption`,
+`dma-interoperability/`). Cinq des six rouges étaient des suites hors gate, et
+la sixième est l'un des six `heif-convert` que le `CLAUDE.md` racine documente
+comme un manque d'ENVIRONNEMENT.
+
+Je ne l'ai pas vu en lisant les noms : je l'ai su en rejouant les cinq SEULES,
+où jest a répondu « No tests found » **en imprimant sa liste d'exclusion** — qui
+les contenait toutes les cinq.
+
+> **Un drapeau de portée qui porte le même nom qu'un réglage de config le
+> REMPLACE.** Une mesure est une affirmation sur ce qu'on a lancé (leçon du
+> cycle #21086) ; celle-ci était une affirmation sur une portée que je croyais
+> RESTREINDRE et que j'avais ÉLARGIE. Le tri en trois tas du dépôt — ce que le
+> lot casse / ce que l'environnement ne fournit pas / ce que la charge fabrique
+> — a besoin d'un quatrième tas quand c'est la COMMANDE qui est fausse, et
+> celui-là ne se trie pas, il se relance.
 
 **Tout rejoué sur l'arbre FUSIONNÉ** (doctrine #18654) : `origin/dev` à
 `41a090c11` est fusionnée dans la branche, sans conflit — aucun des 20 fichiers

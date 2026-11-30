@@ -483,9 +483,6 @@ export class MeeshySocketIOManager {
       prisma: this.prisma,
       connectedUsers: this.connectedUsers,
       socketToUser: this.socketToUser,
-      // La liste d'exclusion d'un blocage (#16745) : un ensemble d'ids de
-      // comptes s'y traduit en ids de sockets, comme chez `StatusHandler` et
-      // `ConversationViewingHandler`, les deux autres signaux de ce salon.
       normalizeConversationId: (id: string) => this.normalizeConversationId(id),
     });
 
@@ -2731,8 +2728,9 @@ export class MeeshySocketIOManager {
    * concerné.
    *
    * Le blocage bidirectionnel reste appliqué à TOUTES les charges, y compris
-   * celle des administrateurs : `.except(socketIds)` — un socket.id est aussi
-   * une room Socket.IO. C'est un cran plus strict que
+   * celle des administrateurs : `.except(ROOMS.user(clé))` depuis #21081 — la
+   * room personnelle, que chaque nœud résout chez lui, là où un `socket.id`
+   * n'était connu que de CE processus. C'est un cran plus strict que
    * `PresenceVisibilityService.resolveForTargets`, qui rend FULL à un admin
    * bloqué ; sur un canal de DIFFUSION, la décision de l'utilisateur de couper
    * le lien l'emporte, et c'est le comportement qui existait déjà ici.

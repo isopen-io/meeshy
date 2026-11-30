@@ -74,6 +74,53 @@ describe('#21081 — conversationRoomOccupantKeys', () => {
     expect(onError).toHaveBeenCalledWith(boom);
   });
 
+  it('une lecture qui ne SETTLE JAMAIS rend « unproven » — le troisième état d’une promesse', async () => {
+    // Constat C1 de l'audit adversarial : avec `maxRetriesPerRequest: null`,
+    // `fetchSockets()` ne rejette PAS quand Redis est indisponible — elle
+    // PEND. Le `try/catch` ne la voit donc pas, et sans échéance le verdict
+    // fail-closed ne s'arme jamais : la frappe reste en vol, et le `finally`
+    // de `handleSocketDisconnecting` ne tourne pas.
+    const onDeadline = jest.fn();
+    const occupants = await conversationRoomOccupantKeys({
+      io: { in: () => ({ fetchSockets: () => new Promise(() => { /* pend */ }) }) },
+      conversationId: CONV,
+      onError: noop,
+      onSocketWithoutPersonalRoom: noop,
+      deadlineMs: 20,
+      onDeadline,
+    });
+    expect(occupants).toEqual({ kind: 'unproven', cause: 'fetch-timeout' });
+    expect(onDeadline).toHaveBeenCalledTimes(1);
+  });
+
+  it('distingue l’échéance du REJET — deux pannes, deux causes', async () => {
+    // Un journal qui les confond envoie chercher la mauvaise panne : un rejet
+    // nomme Redis dans sa pile, une échéance ne nomme rien du tout.
+    const timeout = await conversationRoomOccupantKeys({
+      io: { in: () => ({ fetchSockets: () => new Promise(() => { /* pend */ }) }) },
+      conversationId: CONV, onError: noop, onSocketWithoutPersonalRoom: noop, deadlineMs: 20,
+    });
+    const rejected = await conversationRoomOccupantKeys({
+      io: { in: () => ({ fetchSockets: async () => { throw new Error('boom'); } }) },
+      conversationId: CONV, onError: noop, onSocketWithoutPersonalRoom: noop, deadlineMs: 20,
+    });
+    expect(timeout).toEqual({ kind: 'unproven', cause: 'fetch-timeout' });
+    expect(rejected).toEqual({ kind: 'unproven', cause: 'fetch-failed' });
+  });
+
+  it('une lecture RAPIDE n’attend pas l’échéance', async () => {
+    // Le contrôle : sans lui, « l'échéance tire » serait aussi vrai d'un code
+    // qui ne lit jamais rien.
+    const onDeadline = jest.fn();
+    const occupants = await conversationRoomOccupantKeys({
+      io: ioWith([socketIn('sock-a', [ROOMS.user('alice'), ROOMS.conversation(CONV)])]),
+      conversationId: CONV, onError: noop, onSocketWithoutPersonalRoom: noop,
+      deadlineMs: 5_000, onDeadline,
+    });
+    expect(occupants).toEqual({ kind: 'keys', keys: ['alice'] });
+    expect(onDeadline).not.toHaveBeenCalled();
+  });
+
   it('une socket SANS room personnelle rend « unproven » : elle est innommable pour une exclusion', async () => {
     // La RÉCIPROQUE de l'invariant d'`admitPersonalRooms` (#20817), qui refuse
     // une telle socket à l'admission. Si elle existe quand même, aucune
@@ -91,6 +138,21 @@ describe('#21081 — conversationRoomOccupantKeys', () => {
     });
     expect(occupants).toEqual({ kind: 'unproven', cause: 'socket-without-personal-room' });
     expect(onSocketWithoutPersonalRoom).toHaveBeenCalledWith('orphan');
+  });
+
+  it('DEUX rooms personnelles sur une socket rendent « unproven » plutôt qu’un choix silencieux', async () => {
+    // Impossible aujourd'hui (`admitSocketIdentity`, #20826), donc ce témoin
+    // garde une CONSÉQUENCE, pas un bug : le jour où un lot rend deux
+    // identités possibles sur une socket, il tombe ici au lieu de laisser
+    // l'ordre d'itération d'un `Set` choisir l'identité sur laquelle
+    // l'exclusion se compose.
+    const occupants = await conversationRoomOccupantKeys({
+      io: ioWith([socketIn('sock-two', [ROOMS.user('alice'), ROOMS.user('bob'), ROOMS.conversation(CONV)])]),
+      conversationId: CONV,
+      onError: noop,
+      onSocketWithoutPersonalRoom: noop,
+    });
+    expect(occupants).toEqual({ kind: 'unproven', cause: 'socket-without-personal-room' });
   });
 
   it('ne prend pas une room de FIL pour une room personnelle', async () => {

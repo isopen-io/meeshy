@@ -28,6 +28,7 @@ import { pairAccessAmong } from '../../services/relations/pairAccess';
 import { scanActiveParticipants } from '../conversationAudienceRooms';
 import {
   conversationRoomOccupantKeys,
+  OCCUPANT_READ_DEADLINE_MS,
   type ConversationRoomIO,
 } from '../conversationRoomOccupants';
 
@@ -300,6 +301,14 @@ export class StatusHandler {
         'typing audience — socket SANS room personnelle : aucune exclusion ne pourrait l’atteindre (invariant #20817 rompu)',
         { socketId, userId, conversationId },
       ),
+      // L'échéance est le SEUL signal d'une indisponibilité de Redis sur ce
+      // chemin : la lecture ne rejette pas, elle PEND (constat C1). En
+      // astreinte, c'est cette ligne qui distingue « Redis est tombé » de
+      // « la frappe a disparu sans raison ».
+      onDeadline: () => logger.error(
+        'typing audience — lecture des occupants ÉCHUE sur échéance : Redis indisponible, frappe tue',
+        { userId, conversationId, deadlineMs: OCCUPANT_READ_DEADLINE_MS },
+      ),
     });
     // Une room non prouvée ne dit pas « personne n'est refusé » : elle ne dit
     // RIEN. Même arbitrage que la lecture tronquée ci-dessous, et pour la même
@@ -311,9 +320,9 @@ export class StatusHandler {
     // qu'elle ne contrôle pas (les membres) », pour que ce qui VOYAGE et se
     // désérialise cesse de croître avec l'appartenance. #21081 ne la retire
     // pas, il lui rend sa PORTÉE : les occupants de la room sont cette même
-    // quantité, à l'échelle de la grappe — et un sur-ensemble STRICTEMENT plus
-    // petit, puisque ce sont les occupants d'UNE room et non toutes les
-    // connexions du nœud.
+    // quantité, à l'échelle de la grappe — plus petits OU ÉGAUX aux connexions
+    // du nœud, l'égalité étant atteinte sur le salon global, où l'appartenance
+    // EST la population (constat C2 de l'audit, #21124).
     //
     // La piste que #21082 instruisait — « borner par les sockets réellement
     // dans la room » — est donc celle qui est prise, pour une raison de

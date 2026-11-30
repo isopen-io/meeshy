@@ -50,6 +50,7 @@ import {
   USER_ID,
   makeBrokenRoomIo,
   makeHandler,
+  makeHangingRoomIo,
   makePrisma,
   makeSocket,
 } from './status-handler-fixtures';
@@ -126,6 +127,48 @@ describe('#21081 — une audience non prouvée ne DIFFUSE pas', () => {
     await handler.handleTypingStart(socket, { conversationId: CONV_ID });
 
     expect(socket.to).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Constat C1 de l'audit adversarial — Redis INDISPONIBLE, et la lecture ne
+   * rejette pas : elle PEND.
+   *
+   * Sans échéance, ces trois chemins ne rendaient JAMAIS la main. Le plus cher
+   * des trois est la déconnexion : elle bloque DANS son `try`, donc son
+   * `finally` ne tourne pas — et ce `finally` existe pour deux raisons qu'il
+   * écrit lui-même, « a skipped delete leaks the socket's activeTypers entry
+   * (memory) while peers keep a phantom "typing…" indicator for a user who has
+   * left ». Le témoin assert donc sur le NETTOYAGE, pas seulement sur le
+   * silence : c'est la propriété qu'une attente infinie détruit.
+   */
+  describe('Redis indisponible — la lecture PEND au lieu de rejeter', () => {
+    it('typing:start rend la main et ne diffuse pas', async () => {
+      const socket = makeSocket();
+      const handler = makeHandler({ prisma: prismaWithIdentity(), io: makeHangingRoomIo() });
+
+      await handler.handleTypingStart(socket, { conversationId: CONV_ID });
+
+      expect(socket.to).not.toHaveBeenCalled();
+      handler.destroy();
+    }, 10_000);
+
+    it('la DÉCONNEXION rend la main, donc son `finally` nettoie le suivi', async () => {
+      const socket = makeSocket();
+      // Le start se fait sur une room LISIBLE : il faut une entrée de suivi à
+      // nettoyer pour que le témoin ait quelque chose à observer.
+      const handler = makeHandler({ prisma: prismaWithIdentity() });
+      await handler.handleTypingStart(socket, { conversationId: CONV_ID });
+      expect((handler as unknown as { activeTypers: Map<string, unknown> }).activeTypers.has(SOCKET_ID)).toBe(true);
+
+      // Puis Redis tombe, et la déconnexion arrive.
+      (handler as unknown as { io: unknown }).io = makeHangingRoomIo();
+      const broadcastFn = jest.fn();
+      await handler.handleSocketDisconnecting(SOCKET_ID, broadcastFn, undefined);
+
+      expect(broadcastFn).not.toHaveBeenCalled();
+      expect((handler as unknown as { activeTypers: Map<string, unknown> }).activeTypers.has(SOCKET_ID)).toBe(false);
+      handler.destroy();
+    }, 10_000);
   });
 
   it('CONTRÔLE — la même mise en place DIFFUSE quand la room se lit', async () => {
