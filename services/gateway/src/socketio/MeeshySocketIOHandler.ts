@@ -71,6 +71,15 @@ export class MeeshySocketIOHandler {
     // `NotificationService` n'est pas servi par une route Fastify — même
     // raison, et même endroit, que le seau des ajouts juste au-dessus.
     setPairNotificationBudgetRedis(fastify.redis ?? null);
+    // Un hôte NUL retombe sur le repli mémoire, donc sur le plafond par
+    // PROCESSUS que #21078 vient de retirer — et il le ferait en silence, la
+    // prémisse du lot disparaissant sans une ligne de journal. On le DIT, et
+    // plus fort en production, où c'est une anomalie de déploiement.
+    if (!fastify.redis) {
+      const message = 'Budget de notification par paire SANS Redis : le plafond redevient par processus (#21078)';
+      if (process.env.NODE_ENV === 'production') logger.error(message);
+      else logger.warn(message);
+    }
     // Les enveloppes libsignal partent vers la room de LEUR appareil (#3706).
     setE2EEEnvelopeIOProvider(() => this.socketIOManager?.getIO());
     // Une séance « ensemble » s'arrête dans le geste qui ferme sa porte, dès le démarrage (#17022).

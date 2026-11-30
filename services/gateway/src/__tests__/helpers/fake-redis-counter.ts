@@ -16,13 +16,25 @@ type Entree = { valeur: number; expireA: number | null };
 export class FakeRedisCounter {
   private readonly cles = new Map<string, Entree>();
 
-  constructor(private horloge: () => number = () => Date.now()) {}
+  /**
+   * Une horloge ENTIÈREMENT virtuelle, et c'est nécessaire, pas élégant.
+   *
+   * Elle s'ancrait d'abord sur `Date.now()` à chaque `avancer`, si bien que les
+   * quelques millisecondes RÉELLES écoulées depuis le premier débit s'ajoutaient
+   * au saut demandé : `avancer(59_999)` franchissait la frontière des 60 000 ms
+   * et le témoin de rafale mesurait l'inverse de ce qu'il affirmait. Un témoin
+   * posé à un millième près d'une frontière ne peut pas partager son horloge
+   * avec le monde réel.
+   */
+  private maintenant = 1_700_000_000_000;
+
+  private horloge(): number {
+    return this.maintenant;
+  }
 
   /** Avance l'horloge du faux Redis, pour sortir d'une fenêtre. */
   avancer(ms: number): void {
-    const base = this.horloge;
-    const depart = base();
-    this.horloge = () => depart + ms;
+    this.maintenant += ms;
   }
 
   private vivante(cle: string): Entree | undefined {

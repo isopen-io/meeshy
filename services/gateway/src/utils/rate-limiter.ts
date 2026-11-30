@@ -9,7 +9,14 @@
  * - Per-IP rate limiting (1000 req/min global)
  * - Redis-backed for distributed systems
  * - In-memory fallback when Redis unavailable
- * - Sliding window algorithm
+ * - **Fenêtre FIXE**, pas glissante : `increment` pose la durée de vie une
+ *   SEULE fois (au premier jeton, ou si la clé n'en avait pas), et ne la
+ *   repousse jamais — un débit refusé ne prolonge donc rien. Conséquence à
+ *   connaître : en consommant son quota à la FIN d'une fenêtre puis à nouveau
+ *   au DÉBUT de la suivante, un appelant obtient 2·`max` dans un intervalle
+ *   bien plus court que la fenêtre. Ce fichier annonçait « Sliding window
+ *   algorithm » depuis l'origine — faux des DEUX magasins, et une annonce
+ *   fausse sur une borne d'abus coûte plus qu'une annonce absente.
  * - X-RateLimit-* headers in responses
  *
  * @module rate-limiter

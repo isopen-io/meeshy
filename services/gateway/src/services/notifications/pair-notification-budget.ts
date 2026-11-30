@@ -84,6 +84,39 @@ function fabrique(): typeof import('../../utils/rate-limiter').createCustomRateL
     .createCustomRateLimiter;
 }
 
+/**
+ * ## La fenêtre est FIXE, et ce n'est pas ce que le code retiré faisait
+ *
+ * Les `Map` d'instance portaient une vraie fenêtre GLISSANTE : elles gardaient
+ * un horodatage par jeton et filtraient `ts > now - 60_000` à chaque question.
+ * Le magasin du dépôt, lui, pose la durée de vie une seule fois et ne la
+ * repousse pas — une fenêtre FIXE.
+ *
+ * **Le discriminant n'est pas la frontière NUE.** Cinq jetons à t0 puis cinq à
+ * t0 + 60 001 ms sont acceptés sous les DEUX sémantiques — sous la glissante
+ * aussi, les cinq premiers sont sortis de la fenêtre. Ce qui sépare les deux
+ * est le moment où les jetons sont pris :
+ *
+ * | instant | geste | fenêtre FIXE | fenêtre GLISSANTE |
+ * |---|---|---|---|
+ * | t0 | 4 débits | acceptés | acceptés |
+ * | t0 + 59 000 ms | 1 débit (le 5e) | accepté | accepté |
+ * | t0 + 60 500 ms | 5 débits | **les 5 acceptés** | le 5e **refusé** (le jeton de t0 + 59 000 est encore dedans) |
+ *
+ * **Conséquence d'abus, et c'est la vraie** : en prenant ses cinq jetons à la
+ * FIN d'une fenêtre puis cinq au DÉBUT de la suivante, une paire obtient
+ * 2·`max` notifications dans un intervalle bien plus court que la fenêtre —
+ * dix bannières sur un écran verrouillé en une fraction de seconde, ce que la
+ * carte retirée interdisait.
+ *
+ * C'est une RELAXATION assumée, pas un oubli : la correction de grappe (5·N → 5)
+ * vaut incomparablement plus que ce doublement à la frontière, et le dépôt a UN
+ * magasin de débit, partagé par ses vingt limiteurs. Reproduire une fenêtre
+ * glissante ici demanderait un ensemble ordonné Redis (`ZADD` /
+ * `ZREMRANGEBYSCORE`) pour le seul budget de notification, donc une seconde
+ * sémantique de débit dans le paquet. Un témoin GÈLE ce choix, pour qu'il se
+ * relise comme une décision et non comme une dérive.
+ */
 export const PAIR_NOTIFICATION_BUDGET = {
   maxPerMinute: 5,
   windowMs: 60_000,
@@ -123,9 +156,27 @@ export function resetPairNotificationBudgets(): void {
   seaux = {};
 }
 
-function seau(family: PairNotificationFamily): RateLimiter {
+/**
+ * Le seau d'une famille, ou `null` si on n'a pas pu le CONSTRUIRE.
+ *
+ * `fabrique()` charge `utils/rate-limiter`, qui construit son journal au
+ * chargement : la construction peut donc LEVER. Sans ce `catch`, l'échec ne
+ * devenait pas le `null` fail-open que ce module déclare — il devenait une
+ * promesse REJETÉE qui remonte jusqu'à l'éventail de notifications. Une unité
+ * qui annonce fail-open doit l'être sur TOUS ses chemins d'échec, pas seulement
+ * sur celui que le magasin signale proprement.
+ */
+function seau(family: PairNotificationFamily): RateLimiter | null {
   const existant = seaux[family];
   if (existant) return existant;
+  try {
+    return construire(family);
+  } catch {
+    return null;
+  }
+}
+
+function construire(family: PairNotificationFamily): RateLimiter {
   const cree = fabrique()(
     {
       max: PAIR_NOTIFICATION_BUDGET.maxPerMinute,
@@ -167,7 +218,9 @@ export async function pairNotificationBudgetAllows(
   senderId: string,
   recipientId: string
 ): Promise<boolean> {
-  const info = await seau(family).peek(cleDePaire(senderId, recipientId));
+  const limiteur = seau(family);
+  if (!limiteur) return true;
+  const info = await limiteur.peek(cleDePaire(senderId, recipientId));
   if (!info) return true;
   return info.remaining > 0;
 }
@@ -182,7 +235,9 @@ export async function consumePairNotificationBudget(
   senderId: string,
   recipientId: string
 ): Promise<boolean> {
-  const info = await seau(family).consume(cleDePaire(senderId, recipientId), 1);
+  const limiteur = seau(family);
+  if (!limiteur) return true;
+  const info = await limiteur.consume(cleDePaire(senderId, recipientId), 1);
   if (!info) return true;
   return info.retryAfter === undefined;
 }

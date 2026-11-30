@@ -216,15 +216,113 @@ quelques dizaines de kilo-octets pour les mille notifications du témoin.
 > un rouge d'artefact : la question est « qu'est-ce que mon environnement ajoute
 > à la mesure ? ».
 
-### Et la borne de taille qui disparaît n'est pas une dette neuve
+### La borne de taille qui disparaît, et la version HONNÊTE de ce paragraphe
+
+Ce paragraphe disait d'abord : « `MemoryStore` sans borne est déjà le repli de
+tous les limiteurs du dépôt, donc rien à corriger ». **L'audit adversarial l'a
+mesuré trop indulgent, et il avait raison** :
 
 `MAX_MENTION_MAP_ENTRIES` (10 000) part avec la carte. Sous Redis, la fenêtre
-s'efface par sa durée de vie et il n'y a rien à borner. Sous le repli MÉMOIRE,
-`MemoryStore` n'a pas de borne de taille — seulement l'expiration — mais c'est
-**déjà le repli de tous les limiteurs du dépôt** (global, login, inscription,
-réinitialisation…), donc le comportement accepté du paquet et non un risque
-introduit ici. Rien à corriger ; noté pour que le prochain lot ne le découvre
-pas comme une surprise.
+s'efface par sa durée de vie et il n'y a rien à borner — ce point tient. Mais la
+comparaison avec les autres limiteurs est fausse sur ce qui compte : ils
+clavètent sur un COMPTE ou une IP, donc leur espace de clés est borné par la
+population ; celui-ci clavète sur une PAIRE, donc **quadratiquement**. Et
+`MemoryStore.increment` appelle `cleanup()` — un parcours de TOUTE la carte — à
+chaque clé neuve. Mesuré par l'audit, sur le repli mémoire :
+
+```
+20 000 paires distinctes : 1 858 ms de travail SYNCHRONE
+la première paire garde sa fenêtre (aucune éviction)
+⇒ coût d'insertion QUADRATIQUE, ~7,4 s projetés pour 40 000 paires
+```
+
+Sans portée en production — Redis est posé, et sur une panne `consume` rend
+`null` sans toucher le magasin mémoire — mais c'est le chemin que le lot nomme
+lui-même comme son repli, et le dire « déjà accepté » escamotait un changement
+d'espace de clés.
+
+> **Comparer son repli à celui du voisin exige de comparer les CLÉS, pas les
+> magasins.** Le magasin était bien le même ; ce qui change est ce qu'on y met.
+
+## Ce que l'audit adversarial a trouvé, et que le lot affirmait
+
+Deux constats BLOQUANTS, tous deux de la même famille — le lot **affirmait** des
+choses qui n'étaient pas vraies — et c'est la forme que ce dépôt a déjà payée
+plusieurs fois.
+
+### 1. La fenêtre est FIXE là où elle était GLISSANTE, et rien ne le disait
+
+Les `Map` retirées gardaient un horodatage par jeton et refiltraient
+`ts > now - 60_000` : une vraie fenêtre glissante. Le magasin du dépôt pose la
+durée de vie une fois et ne la repousse pas. Le lot n'a pas qualifié la fenêtre,
+le `CLAUDE.md` non plus, le journal énumérait trois conséquences du portage sans
+celle-ci — et `utils/rate-limiter.ts` annonçait en tête, depuis l'origine,
+« Sliding window algorithm », faux des DEUX magasins.
+
+**Et l'exemple de l'audit était lui-même imprécis**, ce qui montre que la
+propriété est piégeuse : « 5 jetons à t0 puis 5 à t0 + 60 001 ms » est accepté
+sous les deux sémantiques, puisque les cinq premiers sont sortis de la fenêtre
+glissante aussi. Le discriminant est le jeton pris TARD — c'est lui, et lui
+seul, qui appartient encore à la fenêtre glissante suivante. La conséquence
+d'abus réelle est donc : consommer son quota à la FIN d'une fenêtre puis au
+DÉBUT de la suivante donne 2× le plafond dans un intervalle bien plus court que
+la minute.
+
+Le choix est ASSUMÉ (la correction de grappe vaut incomparablement plus, et le
+dépôt a UN magasin de débit pour ses vingt limiteurs), désormais écrit aux trois
+endroits, et GELÉ par un témoin.
+
+### 2. « Le discriminant est `remaining`, pas `retryAfter` — et c'est vérifié » ne l'était pas
+
+Le lot écrivait cette phrase, en majuscules, dans deux doc-comments. L'audit a
+muté `remaining` en `retryAfter` et joué **1 842 témoins sur 127 suites : tout
+vert.**
+
+La raison est exactement celle que le dépôt écrit ailleurs — un témoin de RANG
+s'écrit sur un rang AUTRE que le premier, et il n'y avait aucun témoin au seul
+rang qui sépare les deux lectures (`count === max`). Pire, à ce rang le défaut
+est invisible de l'EXTÉRIEUR : sous `retryAfter` la question répond « ça passe »,
+le lot appelle le créateur, qui débite puis refuse — le lot rend `0` dans les
+deux cas. **Le défaut ne se voit que sur le COMPTEUR.**
+
+> **Une affirmation accompagnée de « et c'est vérifié » est la plus coûteuse de
+> toutes** : elle dispense le prochain lecteur de chercher le témoin. Avant
+> d'écrire ces trois mots, muter la propriété et regarder ce qui tombe.
+
+Le témoin manquant est posé, assert sur le compteur, et il tombe sous la
+mutation.
+
+### Non bloquants, traités dans le même lot
+
+| constat | réparation |
+|---|---|
+| `seau()` pouvait LEVER (le `require` paresseux charge un module qui construit son journal), donc l'échec devenait une promesse rejetée et non le `null` fail-open ANNONCÉ | `try/catch` autour de la construction, les deux fonctions exportées encaissent le `null` |
+| un hôte Redis NUL était accepté en SILENCE, la prémisse du lot disparaissant sans une ligne de journal | `logger.warn`, et `logger.error` en production |
+| `friend_content_reaction` est une QUATRIÈME famille de réaction, hors de ce seau (elle a le sien) — l'énumération du `CLAUDE.md` ne la couvrait pas | la phrase est ajoutée, avec un renvoi à la leçon 261 |
+| `RATE_LIMIT_DISABLED` annule désormais cet anti-spam, que les `Map` ignoraient | écrit dans le `CLAUDE.md` |
+| deux scories dans le témoin de clé (`const service` jamais lu, `void service`) | retirées |
+
+### Et une faute de MON témoin, trouvée en voulant le faire tomber
+
+Le premier témoin de fenêtre fixe que j'ai écrit reproduisait l'exemple de
+l'audit (5 à t0, frontière nue). **Il ne tombait pas sous la mutation qui rend la
+fenêtre glissante** — parce qu'à cette frontière les deux sémantiques
+s'accordent. Un témoin qui ne distingue pas ce qu'il prétend geler est une
+décoration, même quand la propriété qu'il nomme est vraie. Réécrit sur le vrai
+discriminant (quatre jetons tôt, un tard), il tombe.
+
+Il a aussi fallu VIRTUALISER l'horloge du faux Redis : ancrée sur `Date.now()` à
+chaque saut, les quelques millisecondes réelles écoulées s'ajoutaient au saut
+demandé et faisaient franchir la frontière à `avancer(59_999)`. **Un témoin posé
+au millième près d'une frontière ne peut pas partager son horloge avec le monde
+réel.**
+
+### Ce que l'audit n'a PAS pu vérifier — à ne pas lire comme vert
+
+Un vrai Redis (toutes ses mesures passent par le double), la concurrence réelle
+sur un Redis partagé (la fenêtre TOCTOU entre la question et le débit, et la
+course `INCR`/`PEXPIRE`, sont déduites en lisant), et la suite complète de la
+passerelle — il en a joué ~340 suites / ~5 900 témoins.
 
 ## Preuve
 

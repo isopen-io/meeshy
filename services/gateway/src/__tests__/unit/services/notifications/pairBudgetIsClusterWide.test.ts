@@ -168,14 +168,67 @@ describe('le budget d’une paire est celui de la GRAPPE (#21078)', () => {
     // `('a:b','c')` et `('a','b:c')` donnaient la même clé `a:b:c` : la
     // première paire épuisait le budget de la seconde. Piège armé — aucun
     // appelant de production ne fabrique un tel identifiant — fermé quand même.
-    const service = buildService();
     for (let i = 0; i < 5; i += 1) {
       expect(await consumePairNotificationBudget('mention', 'a:b', 'c')).toBe(true);
     }
     expect(await consumePairNotificationBudget('mention', 'a:b', 'c')).toBe(false);
 
     expect(await consumePairNotificationBudget('mention', 'a', 'b:c')).toBe(true);
-    void service;
+  });
+
+  // ── Les deux témoins que l'audit adversarial a prouvés MANQUANTS ────────
+
+  it('la fenêtre est FIXE, pas GLISSANTE : un jeton pris tard ne retient pas la fenêtre suivante', async () => {
+    // Le code retiré portait une vraie fenêtre GLISSANTE (un horodatage par
+    // jeton, refiltré à chaque question). Le magasin du dépôt pose la durée de
+    // vie UNE fois et ne la repousse pas : la fenêtre est FIXE. C'est une
+    // relaxation ASSUMÉE — la correction de grappe vaut incomparablement plus,
+    // et le dépôt a UN magasin de débit pour ses vingt limiteurs — et ce témoin
+    // la gèle pour qu'elle se relise comme une décision, jamais comme une
+    // dérive.
+    //
+    // Le discriminant n'est PAS la frontière nue : à cheval sur deux fenêtres,
+    // fixe et glissante rendent le même verdict (les cinq jetons de t0 sont
+    // hors des deux). Il faut ÉTALER les débits — c'est le jeton pris TARD qui
+    // sépare les deux sémantiques, puisque lui seul appartient encore à la
+    // fenêtre glissante d'après.
+    for (let i = 0; i < 4; i += 1) {
+      expect(await consumePairNotificationBudget('mention', 'a', 'b')).toBe(true);
+    }
+
+    redis.avancer(59_000);
+    expect(await consumePairNotificationBudget('mention', 'a', 'b')).toBe(true); // le 5e, pris tard
+    expect(await consumePairNotificationBudget('mention', 'a', 'b')).toBe(false);
+
+    // t0 + 60 500 : la fenêtre FIXE ouverte à t0 a expiré, donc cinq jetons
+    // neufs. Sous une fenêtre GLISSANTE, le 5e débit (t0 + 59 000) serait
+    // encore dedans et le cinquième de ces cinq serait refusé.
+    redis.avancer(1_500);
+    const apres: boolean[] = [];
+    for (let i = 0; i < 5; i += 1) apres.push(await consumePairNotificationBudget('mention', 'a', 'b'));
+    expect(apres).toEqual([true, true, true, true, true]);
+  });
+
+  it('la question lit `remaining` et non `retryAfter` : au seau EXACTEMENT plein, le filtre ne débite rien', async () => {
+    // L'affirmation la plus mise en avant du lot — « les deux rendent le même
+    // verdict sur le même état » — n'était gardée par AUCUN témoin : la
+    // mutation `remaining` → `retryAfter` passait 1 842 témoins au vert.
+    //
+    // La raison est celle que le dépôt écrit ailleurs : un témoin de RANG
+    // s'écrit sur un rang AUTRE que le premier, et celui-ci doit se poser au
+    // seul rang où les deux lectures divergent — `count === max`. Sous
+    // `retryAfter`, la question répond « ça passe » (car `5 > 5` est faux), le
+    // lot appelle le créateur, qui DÉBITE puis refuse : le résultat rendu est
+    // `0` dans les deux cas. Le défaut n'est donc visible que sur le COMPTEUR,
+    // jamais sur le retour — d'où l'assertion ci-dessous.
+    const service = buildService();
+    for (let i = 0; i < 5; i += 1) {
+      await consumePairNotificationBudget('mention', SENDER, TARGET);
+    }
+
+    await service.createMentionNotificationsBatch([TARGET], commonData as never, [TARGET]);
+
+    expect(redis.compte(`notif:pair:mention:${SENDER.length}:${SENDER}:${TARGET}`)).toBe(5);
   });
 
   afterEach(() => {
