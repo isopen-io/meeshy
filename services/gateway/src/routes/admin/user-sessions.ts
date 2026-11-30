@@ -44,11 +44,15 @@
  *    que l'administrateur soit nommé (`informMemberOfTeamClosure`).
  */
 import type { FastifyInstance } from 'fastify';
-import { UserAuditAction } from '@meeshy/shared/types';
+import { UserAuditAction, errorResponseSchema } from '@meeshy/shared/types';
 import type { UserAuditService } from '../../services/admin/user-audit.service';
 import { GEOLOCATION_ATTRIBUTION } from '@meeshy/shared/utils/client-session';
 import { invalidateAllSessions, invalidateSession } from '../../services/SessionService';
-import { sessionSelectionBodySchema, sessionSelectionSchema } from '../auth/session-selection';
+import {
+  sessionSelectionBodySchema,
+  sessionSelectionResponseSchema,
+  sessionSelectionSchema,
+} from '../auth/session-selection';
 import type { TeamClosureScope } from '../../services/auth/team-session-closure';
 import {
   informMemberOfTeamClosure,
@@ -330,7 +334,17 @@ export function registerUserSessionRoutes(fastify: FastifyInstance, deps: Deps):
     Params: { userId: string };
     Body: { sessionIds: string[] };
   }>('/admin/users/:userId/sessions/revoke', {
-    schema: { body: sessionSelectionBodySchema },
+    schema: {
+      body: sessionSelectionBodySchema,
+      response: {
+        200: sessionSelectionResponseSchema,
+        400: errorResponseSchema,
+        401: errorResponseSchema,
+        403: errorResponseSchema,
+        404: errorResponseSchema,
+        500: errorResponseSchema,
+      },
+    },
     preHandler: [
       fastify.authenticate,
       requireUserViewAccess,
@@ -354,6 +368,7 @@ export function registerUserSessionRoutes(fastify: FastifyInstance, deps: Deps):
       const owned = await fastify.prisma.userSession.findMany({
         where: { userId, isValid: true, id: { in: wanted } },
         select: { id: true },
+        take: wanted.length,
       });
       const ownedIds = new Set(owned.map((session: { id: string }) => session.id));
 
