@@ -803,7 +803,7 @@
           "status": "adopted"
         },
         {
-          "androidName": "phone_number_hint_use_this_phone",
+          "androidName": "use_this_phone_number",
           "status": "android-only"
         },
         {
