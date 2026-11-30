@@ -61,6 +61,7 @@ import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.chrome.CollapsibleHeaderActionButton
 import me.meeshy.ui.component.chrome.CollapsibleHeaderPage
 import me.meeshy.ui.component.chrome.MeeshyBackground
+import me.meeshy.ui.component.sleep.SleepSharingSection
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.profile.ProfileFullscreenImage
@@ -342,6 +343,8 @@ internal fun OwnProfileBody(
             PhoneCallSharingSwitch()
             // Partager mon heure locale avec mes Amis (#18739) : la coupure globale, dans MON profil.
             LocalTimeSharingSwitch()
+            // Partager mon sommeil (#18740) : l'accord global, jamais coché d'avance, et la correction à la main.
+            SleepSharingSection()
             // Détection de chute (#18748) : elle n'existe pas sur Android, et la ligne le dit (Apple Watch + app iPhone).
             FallSelfNotice()
         }

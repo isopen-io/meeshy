@@ -205,7 +205,7 @@
       "firstScreen": 47
     },
     "me": {
-      "total": 122,
+      "total": 179,
       "firstScreen": 69
     },
     "me-bookmarks": {
@@ -389,6 +389,18 @@
       },
       "motif": "L'avant-épure ne montrait que la création : une liste à surveiller montre aussi le dernier usage (dernier clic)",
       "issue": 17584
+    },
+    "me": {
+      "de": {
+        "total": 122,
+        "firstScreen": 69
+      },
+      "a": {
+        "total": 179,
+        "firstScreen": 69
+      },
+      "motif": "L’avant-épure ne portait aucun accord explicite : le texte d’un consentement (quoi, à qui, comment le retirer) doit se lire en entier avant l’interrupteur, jamais derrière un (i)",
+      "issue": 18740
     }
   }
 }

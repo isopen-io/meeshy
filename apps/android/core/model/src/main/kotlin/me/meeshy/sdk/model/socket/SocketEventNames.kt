@@ -45,6 +45,10 @@ object SocketEventNames {
     const val LOCAL_TIME_UPDATED = "local-time:updated"
     const val LOCAL_TIME_CLEARED = "local-time:cleared"
 
+    // sommeil déduit (#18740, TEL-04) : serveur -> client, `user:<lecteur>` ; aucun événement montant (POST /me/device/sleep)
+    const val SLEEP_UPDATED = "sleep:updated"
+    const val SLEEP_CLEARED = "sleep:cleared"
+
     // connection health
     const val HEARTBEAT_ACK = "heartbeat:ack"
 
@@ -349,6 +353,8 @@ object SocketEventNames {
         FALL_CLEARED,
         LOCAL_TIME_UPDATED,
         LOCAL_TIME_CLEARED,
+        SLEEP_UPDATED,
+        SLEEP_CLEARED,
         AUDIO_TRANSCRIPTION_READY,
         AUDIO_TRANSLATION_READY,
         AUTH_SESSION_REVOKED,

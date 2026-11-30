@@ -16,6 +16,7 @@ import { ThreadInactivityLine } from './thread-inactivity-line';
 import { ThreadLocalTimeLine } from './thread-local-time-line';
 import { ThreadPhoneCallLine } from './thread-phone-call-line';
 import { ThreadShareButton } from './thread-share-button';
+import { ThreadSleepLine } from './thread-sleep-line';
 import { UnreadBadge } from './unread-badge';
 import { useListeningBand } from '@/lib/now-playing/listening-band';
 import { useBatteryBadge } from '@/lib/battery/use-battery';
@@ -429,6 +430,8 @@ export function ThreadHeader({
             {group ? null : <ThreadPhoneCallLine userId={peerKey} language={currentInterfaceLanguage()} />}
             {/* L'HEURE LOCALE D'UN AMI (#18739) : « Il est 3:10 chez Awa », seulement quand son heure diffère de la mienne. */}
             {group ? null : <ThreadLocalTimeLine userId={peerKey} name={title} language={currentInterfaceLanguage()} />}
+            {/* LE SOMMEIL D'UN PROCHE (#18740) : « Dort depuis 23:40 », tant que le serveur le sert. */}
+            {group ? null : <ThreadSleepLine userId={peerKey} language={currentInterfaceLanguage()} />}
           </div>
         ) : null}
         {expanded && !preview ? <EngagementPill snapshot={engagement} interactive {...(onDismissFlame === undefined ? {} : { onHideFlame: onDismissFlame })} /> : null}

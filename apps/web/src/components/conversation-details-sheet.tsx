@@ -65,6 +65,7 @@ const ConversationInactivitySection = lazy(() => import('./inactivity-panel').th
 /** « EN APPEL » DE L'AUTRE (#18753) — dans un direct avec un Sang : l'état servi, jamais avec qui, et « Montrer que je suis en appel ». */
 const ConversationPhoneCallSection = lazy(() => import('./phone-call-panel').then((m) => ({ default: m.ConversationPhoneCallSection })));
 const ConversationLocalTimeSection = lazy(() => import('./local-time-panel').then((m) => ({ default: m.ConversationLocalTimeSection })));
+const ConversationSleepSection = lazy(() => import('./sleep-panel').then((m) => ({ default: m.ConversationSleepSection })));
 
 /**
  * **LES DÉTAILS D'UNE CONVERSATION** (#7829) — premier incrément de
@@ -301,6 +302,7 @@ export function ConversationDetailsSheet({
             <ConversationInactivitySection userId={batteryPeerId} name={title} language={language} deps={deps} />
             <ConversationPhoneCallSection userId={batteryPeerId} name={title} language={language} deps={deps} />
             <ConversationLocalTimeSection userId={batteryPeerId} language={language} />
+            <ConversationSleepSection userId={batteryPeerId} name={title} language={language} deps={deps} />
             <ConversationPhoneReachabilitySection userId={batteryPeerId} language={language} />
             <ConversationBatterySection userId={batteryPeerId} name={title} language={language} deps={deps} />
           </Suspense>

@@ -68,6 +68,8 @@ import me.meeshy.ui.component.phonecall.PhoneCallPersonSection
 import me.meeshy.ui.component.phonecall.PhoneCallPersonSurface
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSurface
+import me.meeshy.ui.component.sleep.SleepPersonSection
+import me.meeshy.ui.component.sleep.SleepPersonSurface
 import me.meeshy.ui.profile.ProfileFullscreenImage
 import me.meeshy.ui.profile.ProfileFullscreenImageViewer
 import me.meeshy.ui.theme.MeeshyMotion
@@ -245,6 +247,12 @@ internal fun ProfileSheetLoadedContent(
                             )
                             // Son heure locale (#18739) : seulement quand nos heures diffèrent maintenant.
                             LocalTimePersonLine(userId = profile.id)
+                            // Son sommeil (#18740) : « Dort depuis 23:40 », et « Partager mon sommeil avec X » dès Proche.
+                            SleepPersonSection(
+                                userId = profile.id,
+                                name = header.displayName,
+                                surface = SleepPersonSurface.PROFILE,
+                            )
                         }
                         AnimatedContent(
                             targetState = tabs.selected,

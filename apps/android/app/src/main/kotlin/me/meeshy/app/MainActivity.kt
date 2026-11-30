@@ -60,6 +60,9 @@ import me.meeshy.sdk.inactivity.InactivitySettingsGateway
 import me.meeshy.sdk.inactivity.InactivityStore
 import me.meeshy.sdk.localtime.LocalTimeSettingsGateway
 import me.meeshy.sdk.localtime.LocalTimeStore
+import me.meeshy.sdk.sleep.SleepReporting
+import me.meeshy.sdk.sleep.SleepSettingsGateway
+import me.meeshy.sdk.sleep.SleepStore
 import me.meeshy.sdk.phonecall.PhoneCallSettingsGateway
 import me.meeshy.sdk.phonecall.PhoneCallStore
 import me.meeshy.sdk.phonereachability.PhoneReachabilityConsentLedger
@@ -86,6 +89,9 @@ import me.meeshy.ui.component.inactivity.LocalInactivitySettings
 import me.meeshy.ui.component.inactivity.LocalInactivityStore
 import me.meeshy.ui.component.localtime.LocalLocalTimeSettings
 import me.meeshy.ui.component.localtime.LocalLocalTimeStore
+import me.meeshy.ui.component.sleep.LocalSleepReporting
+import me.meeshy.ui.component.sleep.LocalSleepSettings
+import me.meeshy.ui.component.sleep.LocalSleepStore
 import me.meeshy.ui.component.phonecall.LocalPhoneCallSettings
 import me.meeshy.ui.component.phonecall.LocalPhoneCallStore
 import me.meeshy.ui.component.phonereachability.LocalPhoneReachabilityConsentLedger
@@ -169,6 +175,16 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var localTimeSettings: LocalTimeSettingsGateway
+
+    /** Le sommeil déduit des Proches (#18740) : [LocalSleepStore] le fournit à l'en-tête d'un direct, aux fiches, au profil. */
+    @Inject
+    lateinit var sleepStore: SleepStore
+
+    @Inject
+    lateinit var sleepSettings: SleepSettingsGateway
+
+    @Inject
+    lateinit var sleepReporting: SleepReporting
 
     /** La chute détectée des Sangs (#18748) : [LocalFallStore] la fournit à l'en-tête, aux fiches, au profil. */
     @Inject
@@ -313,6 +329,9 @@ class MainActivity : ComponentActivity() {
                         LocalPhoneCallSettings provides phoneCallSettings,
                         LocalLocalTimeStore provides localTimeStore,
                         LocalLocalTimeSettings provides localTimeSettings,
+                        LocalSleepStore provides sleepStore,
+                        LocalSleepSettings provides sleepSettings,
+                        LocalSleepReporting provides sleepReporting,
                         LocalFallStore provides fallStore,
                         LocalFallSettings provides fallSettings,
                         LocalConversationViewers provides conversationViewing.viewers,

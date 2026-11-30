@@ -45,6 +45,8 @@ struct ConnectionBanner: View {
     @ObservedObject private var phoneCallAnnouncements: PhoneCallAnnouncementFeed
     /// Le fuseau d'un Ami qui change (#18739) : même nature, même rotation, même extinction.
     @ObservedObject private var localTimeAnnouncements: LocalTimeAnnouncementFeed
+    /// Le réveil d'un Proche qui me partage son sommeil (#18740) : même nature, même rotation, même extinction.
+    @ObservedObject private var sleepAnnouncements: SleepAnnouncementFeed
     /// La chute détectée d'un Sang et son retour (#18748) : même nature, même rotation, même extinction.
     @ObservedObject private var fallAnnouncements: FallAnnouncementFeed
     @StateObject private var statusVM = ConnectionStatusViewModel()
@@ -158,6 +160,7 @@ struct ConnectionBanner: View {
         inactivityAnnouncements: InactivityAnnouncementFeed = .shared,
         phoneCallAnnouncements: PhoneCallAnnouncementFeed = .shared,
         localTimeAnnouncements: LocalTimeAnnouncementFeed = .shared,
+        sleepAnnouncements: SleepAnnouncementFeed = .shared,
         fallAnnouncements: FallAnnouncementFeed = .shared
     ) {
         self.inAppNotices = inAppNotices
@@ -166,6 +169,7 @@ struct ConnectionBanner: View {
         self.inactivityAnnouncements = inactivityAnnouncements
         self.phoneCallAnnouncements = phoneCallAnnouncements
         self.localTimeAnnouncements = localTimeAnnouncements
+        self.sleepAnnouncements = sleepAnnouncements
         self.fallAnnouncements = fallAnnouncements
         self.isStoryViewerPresenting = isStoryViewerPresenting
         self.onItemTap = onItemTap
@@ -263,6 +267,7 @@ struct ConnectionBanner: View {
         result.append(contentsOf: inactivityAnnouncements.entries)
         result.append(contentsOf: phoneCallAnnouncements.entries)
         result.append(contentsOf: localTimeAnnouncements.entries)
+        result.append(contentsOf: sleepAnnouncements.entries)
 
         result.append(contentsOf: Self.typingEntries(
             typingUsers: typingSource.typingUsers,

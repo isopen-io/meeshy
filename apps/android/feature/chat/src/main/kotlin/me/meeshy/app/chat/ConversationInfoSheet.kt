@@ -45,6 +45,8 @@ import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSurface
 import me.meeshy.ui.component.rememberConversationHere
 import me.meeshy.ui.component.rememberPresence
+import me.meeshy.ui.component.sleep.SleepPersonSection
+import me.meeshy.ui.component.sleep.SleepPersonSurface
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshySpacing
@@ -171,6 +173,13 @@ internal fun ConversationInfoSheet(
                         userId = peer,
                         name = title,
                         surface = PhoneCallPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son sommeil (#18740) : « Dort depuis 23:40 », rien sans état ou une fois expiré.
+                    SleepPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = SleepPersonSurface.CONVERSATION_INFO,
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
                     )
                     // Son heure locale (#18739) : « Heure locale · 3:10 (UTC+9) », seulement quand nos heures diffèrent.

@@ -74,6 +74,10 @@ class SyncPillViewModelTest {
         val localTime = object : SyncPillLocalTimeSource {
             override val announcements: Flow<SyncPillLocalTimeItem> = localTimeItems
         }
+        val sleepItems = MutableSharedFlow<SyncPillSleepItem>(extraBufferCapacity = 8)
+        val sleep = object : SyncPillSleepSource {
+            override val announcements: Flow<SyncPillSleepItem> = sleepItems
+        }
         val fallItems = MutableSharedFlow<SyncPillFallItem>(extraBufferCapacity = 8)
         val fall = object : SyncPillFallSource {
             override val announcements: Flow<SyncPillFallItem> = fallItems
@@ -98,6 +102,7 @@ class SyncPillViewModelTest {
             phoneCallSource = f.phoneCall,
             fallSource = f.fall,
             localTimeSource = f.localTime,
+            sleepSource = f.sleep,
         ) { testScheduler.currentTime }
         backgroundScope.launch { vm.uiState.collect { } }
         runCurrent()
@@ -215,6 +220,30 @@ class SyncPillViewModelTest {
         assertThat(vm.uiState.value.rows).isEmpty()
 
         f.localTimeItems.emit(paris)
+        runCurrent()
+        assertThat(vm.uiState.value.rows).isEmpty()
+    }
+
+    @Test
+    fun `le reveil d'un Proche defile, disparait, ne revient pas et un nouveau reveil le remplace`() = runTest {
+        val f = Fakes()
+        val vm = viewModel(f)
+        val woke = SyncPillSleepItem("sleep:u2:woke:1", "u2", "Awa : réveil à 07:05")
+        f.sleepItems.emit(woke)
+        runCurrent()
+        assertThat(vm.uiState.value.rows.map { it.literalLabel }).containsExactly(woke.label)
+        assertThat(vm.uiState.value.rows.single().glyph).isEqualTo(me.meeshy.sdk.model.syncpill.SyncPillGlyph.SLEEP)
+
+        val later = SyncPillSleepItem("sleep:u2:woke:2", "u2", "Awa : réveil à 07:40")
+        f.sleepItems.emit(later)
+        runCurrent()
+        assertThat(vm.uiState.value.rows.map { it.literalLabel }).containsExactly(later.label)
+
+        advanceTimeBy(6_001)
+        runCurrent()
+        assertThat(vm.uiState.value.rows).isEmpty()
+
+        f.sleepItems.emit(later)
         runCurrent()
         assertThat(vm.uiState.value.rows).isEmpty()
     }

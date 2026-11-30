@@ -950,6 +950,7 @@ describe('#20438 — toute famille écrite par un écouteur socket est rattrapé
     ['relations/phone-reachability', 'phone-reachability-live.ts — `GET /relations/phone-reachability` à chaque socket accrochée'],
     ['hors-disque/relations/falls', 'fall-live.ts — `GET /relations/falls` à chaque socket accrochée ; clé HORS DISQUE (#16984), reconstituée à chaque session'],
     ['hors-disque/relations/inactivity', 'inactivity-live.ts — `GET /relations/inactivity` à chaque socket accrochée ; clé HORS DISQUE (#16984)'],
+    ['hors-disque/relations/sleep', 'sleep-live.ts — `GET /relations/sleep` à chaque socket accrochée ; clé HORS DISQUE (#16984), le sommeil pouvant révéler une donnée de santé (#18740)'],
     ['admin/ops/metrics', 'use-host-metrics.ts — SONDÉE (`refetchInterval`), jamais servie par un cache qu’une coupure périme'],
   ]);
 

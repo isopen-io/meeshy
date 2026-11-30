@@ -235,7 +235,8 @@ describe('la FORME des charges socket — ce qu\'iOS EXIGE, ce que le contrat D�
     // 36 le 2026-11-19 : PhoneCallStarted et PhoneCallEnded (#18753), décodeurs TOLÉRANTS sur le modèle de l'inactivité.
     // 38 le 2026-11-19 : FallDetected et FallCleared (#18748), décodeurs TOLÉRANTS (annonce et raison inconnues tues).
     // 40 le 2026-11-30 : LocalTimeUpdated et LocalTimeCleared (#18739), décodeurs TOLÉRANTS (annonce inconnue tue).
-    expect(manual.length, `types à init(from:) manuel : ${manual.join(', ')}`).toBe(40);
+    // 42 le 2026-11-30 : SleepUpdated et SleepCleared (#18740), décodeurs TOLÉRANTS (annonce inconnue tue).
+    expect(manual.length, `types à init(from:) manuel : ${manual.join(', ')}`).toBe(42);
   });
   /**
    * Le SECOND niveau (#18116). Trois événements de commentaire y rendent la MÊME divergence —

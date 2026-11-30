@@ -29,6 +29,7 @@ enum MessageSocketRoutes {
             inactivity(manager),
             phoneCall(manager),
             localTime(manager),
+            sleep(manager),
             fall(manager),
             sharedLocation(manager),
             conversations(manager),

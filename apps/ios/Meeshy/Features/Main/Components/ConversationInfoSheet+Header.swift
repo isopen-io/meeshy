@@ -57,6 +57,10 @@ extension ConversationInfoSheet {
                 LocalTimeDetailSection(userId: peer)
                     .padding(.horizontal, MeeshySpacing.xl)
                     .padding(.top, MeeshySpacing.sm)
+                // Son sommeil (#18740) : « Dort depuis 23 h 40 », seulement s'il me le partage ; rien sinon.
+                SleepDetailSection(userId: peer)
+                    .padding(.horizontal, MeeshySpacing.xl)
+                    .padding(.top, MeeshySpacing.sm)
             }
 
             Text(String(format: String(localized: "conversation.info.created-on", defaultValue: "Créé le %@", bundle: .main), conversation.createdAt.formatted(.dateTime.day().month().year())))

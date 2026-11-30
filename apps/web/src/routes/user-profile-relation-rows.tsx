@@ -7,7 +7,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { translate } from '@/lib/i18n-catalog';
 import { announcementToneOf } from '@/lib/view/announcement-tone';
 
-/* Chaque rangée garde son propre chunk, chargé à la demande (#13940, #13936, #16641, #17055, #18345, #14147, #18737, #18738, #18753). */
+/* Chaque rangée garde son propre chunk, chargé à la demande (#13940, #13936, #16641, #17055, #18345, #14147, #18737, #18738, #18753, #18740). */
 const ProfileCircleRow = lazy(() => import('@/routes/user-profile-circle').then((m) => ({ default: m.ProfileCircleRow })));
 const ProfileBringRow = lazy(() => import('@/routes/user-profile-bring').then((m) => ({ default: m.ProfileBringRow })));
 const ProfileTalkieRow = lazy(() => import('@/routes/user-profile-talkie').then((m) => ({ default: m.ProfileTalkieRow })));
@@ -23,6 +23,8 @@ const ProfileInactivityRow = lazy(() => import('@/components/inactivity-panel').
 const ProfilePhoneCallRow = lazy(() => import('@/components/phone-call-panel').then((m) => ({ default: m.ProfilePhoneCallRow })));
 /* L'heure locale (#18739) se garde elle-même : rien sans fuseau servi, rien quand l'heure est la même. */
 const ProfileLocalTimeRow = lazy(() => import('@/components/local-time-panel').then((m) => ({ default: m.ProfileLocalTimeRow })));
+/* Le sommeil (#18740) se garde lui-même : rien sous Proche hors équipe, sauf un état que le serveur m'a servi. */
+const ProfileSleepRow = lazy(() => import('@/components/sleep-panel').then((m) => ({ default: m.ProfileSleepRow })));
 
 export type RelationRowPerson = PersonSummary;
 
@@ -77,6 +79,7 @@ export function ProfileRelationRows({
       <ProfileInactivityRow language={language} person={named} />
       <ProfilePhoneCallRow language={language} person={named} />
       <ProfileLocalTimeRow language={language} person={named} />
+      <ProfileSleepRow language={language} person={named} />
       {offered('unreachable') ? <ProfilePhoneReachabilityRow language={language} viewerId={viewerId} person={named} /> : null}
       {offered('battery') ? <ProfileBatteryRow language={language} viewerId={viewerId} person={named} /> : null}
       <ProfileShareLocationRow language={language} person={summary} offered={offered('location')} onNotice={(message) => announce(message, 'error')} />

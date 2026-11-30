@@ -107,6 +107,7 @@ struct ProfileActionsFace: View {
             PhoneCallSharingSettingsSection(accentColor: accentColor)
             LocalTimeSharingSettingsSection(accentColor: accentColor)
             FallConsentSettingsSection(accentColor: accentColor)
+            SleepConsentSettingsSection(accentColor: accentColor)
             privacyToggle(ProfileActionsCopy.notifyReturnTitle, systemImage: "bell",
                           subtitle: nil, keyPath: \.notifyContactsOnReturn, divider: false)
                 .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)

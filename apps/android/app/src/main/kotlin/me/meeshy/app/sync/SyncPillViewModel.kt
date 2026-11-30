@@ -32,6 +32,7 @@ import me.meeshy.sdk.model.inactivity.InactivityPillAnnouncements
 import me.meeshy.sdk.model.localtime.LocalTimePillAnnouncements
 import me.meeshy.sdk.model.phonecall.PhoneCallPillAnnouncements
 import me.meeshy.sdk.model.phonereachability.PhoneReachabilityPillAnnouncements
+import me.meeshy.sdk.model.sleep.SleepPillAnnouncements
 import me.meeshy.sdk.model.sync.OutboxNavigationSource
 import me.meeshy.sdk.model.sync.OutboxUiItem
 import me.meeshy.sdk.model.sync.OutboxUiProjection
@@ -71,6 +72,7 @@ class SyncPillViewModel @Inject constructor(
     private val phoneCallSource: SyncPillPhoneCallSource = SyncPillPhoneCallSource.None,
     private val fallSource: SyncPillFallSource = SyncPillFallSource.None,
     private val localTimeSource: SyncPillLocalTimeSource = SyncPillLocalTimeSource.None,
+    private val sleepSource: SyncPillSleepSource = SyncPillSleepSource.None,
     private val clock: SyncPillClock,
 ) : ViewModel() {
     private val battery = MutableStateFlow(BatteryPillAnnouncements())
@@ -79,6 +81,7 @@ class SyncPillViewModel @Inject constructor(
     private val phoneCall = MutableStateFlow(PhoneCallPillAnnouncements())
     private val fall = MutableStateFlow(FallPillAnnouncements())
     private val localTime = MutableStateFlow(LocalTimePillAnnouncements())
+    private val sleep = MutableStateFlow(SleepPillAnnouncements())
     private val typers = MutableStateFlow<Map<String, Map<String, String>>>(emptyMap())
     private val typingExpiry = HashMap<String, Job>()
     private val effects = Channel<SyncPillEffect>(Channel.BUFFERED)
@@ -104,6 +107,7 @@ class SyncPillViewModel @Inject constructor(
         observePhoneCall()
         observeFall()
         observeLocalTime()
+        observeSleep()
     }
 
     fun onEvent(event: SyncPillUiEvent) {
@@ -185,7 +189,8 @@ class SyncPillViewModel @Inject constructor(
 
     /**
      * Les annonces passagères (batterie #14147, téléphone injoignable #18737, inactivité #18738, en appel #18753, heure
-     * locale #18739, chute détectée #18748), dans l'ordre de leurs sources — la chute en TÊTE : c'est la plus urgente.
+     * locale #18739, réveil #18740, chute détectée #18748), dans l'ordre de leurs sources — la chute en TÊTE : c'est la
+     * plus urgente.
      */
     private fun announcementEntries(): Flow<List<SyncPillEntry>> =
         combine(
@@ -193,7 +198,8 @@ class SyncPillViewModel @Inject constructor(
                 b.entries() + p.entries() + i.entries() + c.entries() + l.entries()
             },
             fall,
-        ) { others, f -> f.entries() + others }.distinctUntilChanged()
+            sleep,
+        ) { others, f, s -> f.entries() + others + s.entries() }.distinctUntilChanged()
 
     /**
      * Les annonces du téléphone injoignable (#18737) défilent puis quittent la pastille à leur échéance ; une annonce
@@ -272,6 +278,22 @@ class SyncPillViewModel @Inject constructor(
                 if (expiry == null) return@collectLatest
                 delay((expiry - clock.nowMs()).coerceAtLeast(1L))
                 localTime.update { it.expire(clock.nowMs()) }
+            }
+        }
+    }
+
+    /** Les annonces de réveil (#18740) : même règle — elles défilent, partent à leur échéance, et ne reviennent jamais. */
+    private fun observeSleep() {
+        viewModelScope.launch {
+            sleepSource.announcements.collect { item ->
+                sleep.update { it.announce(item.id, item.userId, item.label, clock.nowMs()) }
+            }
+        }
+        viewModelScope.launch {
+            sleep.map { it.nextExpiryMs() }.distinctUntilChanged().collectLatest { expiry ->
+                if (expiry == null) return@collectLatest
+                delay((expiry - clock.nowMs()).coerceAtLeast(1L))
+                sleep.update { it.expire(clock.nowMs()) }
             }
         }
     }

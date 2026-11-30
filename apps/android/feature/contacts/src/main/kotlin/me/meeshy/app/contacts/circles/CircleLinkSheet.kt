@@ -49,6 +49,8 @@ import me.meeshy.ui.component.circles.levelIcon
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.circles.summaryText
 import me.meeshy.ui.component.circles.tint
+import me.meeshy.ui.component.sleep.SleepPersonSection
+import me.meeshy.ui.component.sleep.SleepPersonSurface
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
@@ -180,6 +182,12 @@ internal fun CircleLinkSheet(
                 userId = link.userId,
                 name = name,
                 surface = PhoneCallPersonSurface.PERSON_FICHE,
+            )
+            // Son sommeil (#18740) : son état, et « Partager mon sommeil avec X », jamais pré-coché.
+            SleepPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = SleepPersonSurface.PERSON_FICHE,
             )
             Spacer(Modifier.heightIn(min = 16.dp))
         }

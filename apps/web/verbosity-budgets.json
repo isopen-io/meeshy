@@ -205,7 +205,7 @@
       "firstScreen": 48
     },
     "me": {
-      "total": 128,
+      "total": 179,
       "firstScreen": 37
     },
     "me-bookmarks": {
@@ -632,11 +632,11 @@
         "firstScreen": 37
       },
       "a": {
-        "total": 128,
+        "total": 179,
         "firstScreen": 37
       },
-      "motif": "La carte « Mon téléphone », hors du premier écran, accueille « Partager mon heure locale avec mes Amis » (#18739, +7) : une ligne, sans titre ni explication, activée par défaut. Le libellé nomme ce qui part (l’heure, jamais une position) et à qui (les Amis) : le raccourcir ferait croire qu’on partage une localisation, ou avec tout le monde",
-      "issue": 18739
+      "motif": "La carte « Mon téléphone », hors du premier écran, accueille « Partager mon heure locale avec mes Amis » (#18739, +7), puis la section « Sommeil » (#18740, +51) qui porte un ACCORD explicite et versionné (art. 9 RGPD par inférence, analyse de conformité du 2026-11-30) : ce qui est partagé, à qui et comment le retirer se lisent AVANT l’interrupteur, puis la correction à la main. Replier ce texte sous un (i) ferait donner un consentement sans l’avoir lu",
+      "issue": 18740
     },
     "settings": {
       "de": {

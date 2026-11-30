@@ -171,7 +171,7 @@ private struct ProfilePhoneSection: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear.frame(height: 0).accessibilityHidden(true)
-            if circle.offersBattery || circle.offersPhoneReachability {
+            if circle.offersBattery || circle.offersPhoneReachability || circle.offersSleep {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     section(now: context.date)
                 }
@@ -206,6 +206,9 @@ private struct ProfilePhoneSection: View {
             InactivityAlertDetailSection(userId: request.userId)
             PhoneCallDetailSection(userId: request.userId)
             LocalTimeDetailSection(userId: request.userId)
+            if circle.offersSleep {
+                SleepDetailSection(userId: request.userId)
+            }
             if let board = ProfileLiveBoard.resolve(
                 level: circle.toolGateLevel, place: nil,
                 battery: circle.offersBattery ? ProfileLiveSourceRules.battery(battery, now: now) : nil,
@@ -239,6 +242,9 @@ private struct ProfilePhoneSection: View {
             }
             if circle.offersPhoneCall {
                 ProfilePhoneCallRow(userId: request.userId, tint: request.tint)
+            }
+            if circle.offersSleep {
+                ProfileSleepRow(userId: request.userId, tint: request.tint)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

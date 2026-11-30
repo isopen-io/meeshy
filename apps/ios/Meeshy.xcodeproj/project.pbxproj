@@ -4969,6 +4969,17 @@
 		818943463480711550533A20 /* LocalTimeCenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDDBE34FCC029EFCA19F2510 /* LocalTimeCenterTests.swift */; };
 		2263C9CF27E7F5802A9572B1 /* LocalTimeDisplayAndSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD522D6610A96D144901360D /* LocalTimeDisplayAndSettingsTests.swift */; };
 		50EEDE6C2B001CB4051219D2 /* MockLocalTimeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19023DF38BE17F796BC564DB /* MockLocalTimeService.swift */; };
+		63C962D2BAC86B4E23190C03 /* SleepAnnouncementFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7330251E4FC0D1E78A1672CC /* SleepAnnouncementFeed.swift */; };
+		662A5AE28C6B8E0D64BE4F2D /* SleepCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3810984DDA5CC1ADBBA8052 /* SleepCenter.swift */; };
+		AC793056AE80539DA23EADEB /* SleepConsentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44A79EC742A84B229877D700 /* SleepConsentStore.swift */; };
+		8745445B49D0C68A44C011D7 /* SleepReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B84BA8D3BE62747E127C58C /* SleepReporter.swift */; };
+		472D780E43D6FB579B0FB42F /* SleepSettingsSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6146C1CF29899B14BAC6D169 /* SleepSettingsSections.swift */; };
+		A2EA4C127E809E6E9E18F891 /* SleepViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 396813915D1B68A609BFDAB2 /* SleepViews.swift */; };
+		226BAEC45C7BD4738E142E42 /* SleepWording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 988083FC82ED087AED7BCC8B /* SleepWording.swift */; };
+		3BB91D23A01B2DFB2C54434D /* SleepCenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD96F50D367AC80CB63F36F8 /* SleepCenterTests.swift */; };
+		27244607E41DBB1533B9F9D0 /* SleepDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA6BDB87A959AB3F9EC452F5 /* SleepDisplayTests.swift */; };
+		2AD985D46EF8BA0336EE3C01 /* SleepSettingsViewModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7572AF6704D546AD1DCE25D3 /* SleepSettingsViewModelsTests.swift */; };
+		FAEAE2F7FDCA8A83ABA5EBE4 /* MockSleepService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC78ECBB74E7F6309FC9AE7B /* MockSleepService.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -9939,6 +9950,17 @@
 		BDDBE34FCC029EFCA19F2510 /* LocalTimeCenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTimeCenterTests.swift; sourceTree = "<group>"; };
 		DD522D6610A96D144901360D /* LocalTimeDisplayAndSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTimeDisplayAndSettingsTests.swift; sourceTree = "<group>"; };
 		19023DF38BE17F796BC564DB /* MockLocalTimeService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockLocalTimeService.swift; sourceTree = "<group>"; };
+		7330251E4FC0D1E78A1672CC /* SleepAnnouncementFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAnnouncementFeed.swift; sourceTree = "<group>"; };
+		D3810984DDA5CC1ADBBA8052 /* SleepCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepCenter.swift; sourceTree = "<group>"; };
+		44A79EC742A84B229877D700 /* SleepConsentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepConsentStore.swift; sourceTree = "<group>"; };
+		0B84BA8D3BE62747E127C58C /* SleepReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepReporter.swift; sourceTree = "<group>"; };
+		6146C1CF29899B14BAC6D169 /* SleepSettingsSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSettingsSections.swift; sourceTree = "<group>"; };
+		396813915D1B68A609BFDAB2 /* SleepViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepViews.swift; sourceTree = "<group>"; };
+		988083FC82ED087AED7BCC8B /* SleepWording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepWording.swift; sourceTree = "<group>"; };
+		BD96F50D367AC80CB63F36F8 /* SleepCenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepCenterTests.swift; sourceTree = "<group>"; };
+		DA6BDB87A959AB3F9EC452F5 /* SleepDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepDisplayTests.swift; sourceTree = "<group>"; };
+		7572AF6704D546AD1DCE25D3 /* SleepSettingsViewModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSettingsViewModelsTests.swift; sourceTree = "<group>"; };
+		BC78ECBB74E7F6309FC9AE7B /* MockSleepService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockSleepService.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11699,6 +11721,7 @@
 				A587E039D836AA3B3610FC95 /* MockOnboardingService.swift */,
 				B9B31BAF0414EEC89BE198F6 /* MockPhoneCallService.swift */,
 				19023DF38BE17F796BC564DB /* MockLocalTimeService.swift */,
+				BC78ECBB74E7F6309FC9AE7B /* MockSleepService.swift */,
 				B9F1E9485A4F581B21B3DCCA /* MockPhoneReachabilityService.swift */,
 				CE87654142A6243C964F8E3A /* MockPostService.swift */,
 				AF27ED03C1648E86B0B43593 /* MockPostServiceRequirementParityTests.swift */,
@@ -11809,6 +11832,7 @@
 				143C24725FE7000995B1AD86 /* Persistence */,
 				890F135FA5EBAB609886B59B /* PhoneCall */,
 				30910B240D8F7E50E719C012 /* LocalTime */,
+				945857E0DCED3D6DE1BDA1AF /* Sleep */,
 				82F74759DB9CAC59E9070185 /* PhoneReachability */,
 				2C653A88DAB5C8FDC4D0DEA4 /* Profile */,
 				4C83CEAC9354B068009FB5D1 /* River */,
@@ -15955,6 +15979,7 @@
 				88295AFD367C11B4A792ADCB /* Onboarding */,
 				902C32CB3F84896470CAC45B /* PhoneCall */,
 				380D67D117C8EA27F737CCE7 /* LocalTime */,
+				6AD6A011E723746FA912CF53 /* Sleep */,
 				E32A2DCF57E2A10322302A42 /* PhoneReachability */,
 				BEA1187ADB72D2EF448ADBC6 /* Profile */,
 				94A04AF22BCD0C125F728C9F /* River */,
@@ -16451,6 +16476,30 @@
 				DD522D6610A96D144901360D /* LocalTimeDisplayAndSettingsTests.swift */,
 			);
 			path = LocalTime;
+			sourceTree = "<group>";
+		};
+		6AD6A011E723746FA912CF53 /* Sleep */ = {
+			isa = PBXGroup;
+			children = (
+				7330251E4FC0D1E78A1672CC /* SleepAnnouncementFeed.swift */,
+				D3810984DDA5CC1ADBBA8052 /* SleepCenter.swift */,
+				44A79EC742A84B229877D700 /* SleepConsentStore.swift */,
+				0B84BA8D3BE62747E127C58C /* SleepReporter.swift */,
+				6146C1CF29899B14BAC6D169 /* SleepSettingsSections.swift */,
+				396813915D1B68A609BFDAB2 /* SleepViews.swift */,
+				988083FC82ED087AED7BCC8B /* SleepWording.swift */,
+			);
+			path = Sleep;
+			sourceTree = "<group>";
+		};
+		945857E0DCED3D6DE1BDA1AF /* Sleep */ = {
+			isa = PBXGroup;
+			children = (
+				BD96F50D367AC80CB63F36F8 /* SleepCenterTests.swift */,
+				DA6BDB87A959AB3F9EC452F5 /* SleepDisplayTests.swift */,
+				7572AF6704D546AD1DCE25D3 /* SleepSettingsViewModelsTests.swift */,
+			);
+			path = Sleep;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -19653,6 +19702,13 @@
 				978510D3F84496118A66ED37 /* LocalTimeSharingSettingsSection.swift in Sources */,
 				BB3603AE04CA25D10F0FA2C3 /* LocalTimeViews.swift in Sources */,
 				CCCB98D29BECD153245E6EBF /* LocalTimeWording.swift in Sources */,
+				63C962D2BAC86B4E23190C03 /* SleepAnnouncementFeed.swift in Sources */,
+				662A5AE28C6B8E0D64BE4F2D /* SleepCenter.swift in Sources */,
+				AC793056AE80539DA23EADEB /* SleepConsentStore.swift in Sources */,
+				8745445B49D0C68A44C011D7 /* SleepReporter.swift in Sources */,
+				472D780E43D6FB579B0FB42F /* SleepSettingsSections.swift in Sources */,
+				A2EA4C127E809E6E9E18F891 /* SleepViews.swift in Sources */,
+				226BAEC45C7BD4738E142E42 /* SleepWording.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -21778,6 +21834,10 @@
 				818943463480711550533A20 /* LocalTimeCenterTests.swift in Sources */,
 				2263C9CF27E7F5802A9572B1 /* LocalTimeDisplayAndSettingsTests.swift in Sources */,
 				50EEDE6C2B001CB4051219D2 /* MockLocalTimeService.swift in Sources */,
+				3BB91D23A01B2DFB2C54434D /* SleepCenterTests.swift in Sources */,
+				27244607E41DBB1533B9F9D0 /* SleepDisplayTests.swift in Sources */,
+				2AD985D46EF8BA0336EE3C01 /* SleepSettingsViewModelsTests.swift in Sources */,
+				FAEAE2F7FDCA8A83ABA5EBE4 /* MockSleepService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

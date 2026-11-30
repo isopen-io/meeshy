@@ -3,8 +3,8 @@ import { lazy, Suspense } from 'react';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
 /**
- * **CE QUE MON TÉLÉPHONE DIT À MES PROCHES, DANS MON PROFIL** (#14147, #18737, #18738, #18753, #18748, #18739) — ma batterie, mon téléphone
- * injoignable, ma vérification d'inactivité, « en appel », d'où vient la détection de chute et mon heure locale. La route `/me` n'en porte qu'UN nom, et sa carte de préchargement qu'un fichier : son budget de poids
+ * **CE QUE MON TÉLÉPHONE DIT À MES PROCHES, DANS MON PROFIL** (#14147, #18737, #18738, #18753, #18748, #18739, #18740) — ma batterie, mon téléphone
+ * injoignable, ma vérification d'inactivité, « en appel », d'où vient la détection de chute et mon heure locale, puis mon accord au partage de mon sommeil — sa propre section, parce qu'elle porte un accord et non un réglage. La route `/me` n'en porte qu'UN nom, et sa carte de préchargement qu'un fichier : son budget de poids
  * est serré (`budgets.json`), chaque panneau garde son chunk et ses dépendances ici.
  */
 const MeBatterySection = lazy(() => import('./battery-panel').then((m) => ({ default: m.MeBatterySection })));
@@ -13,6 +13,7 @@ const MeInactivityRow = lazy(() => import('./inactivity-panel').then((m) => ({ d
 const MePhoneCallRow = lazy(() => import('./phone-call-panel').then((m) => ({ default: m.MePhoneCallRow })));
 const MeLocalTimeRow = lazy(() => import('./local-time-panel').then((m) => ({ default: m.MeLocalTimeRow })));
 const MeFallRow = lazy(() => import('./fall-panel').then((m) => ({ default: m.MeFallRow })));
+const MeSleepSection = lazy(() => import('./sleep-panel').then((m) => ({ default: m.MeSleepSection })));
 
 export function MeDeviceSections({ language }: { readonly language: InterfaceLanguage }) {
   return (
@@ -26,6 +27,7 @@ export function MeDeviceSections({ language }: { readonly language: InterfaceLan
           <MeFallRow language={language} />
         </Suspense>
       </MeBatterySection>
+      <MeSleepSection language={language} />
     </Suspense>
   );
 }
