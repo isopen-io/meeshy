@@ -554,7 +554,7 @@
     <string name="talkie_send_hold_hint">Double-tap and hold, talk, then release.</string>
     <string name="talkie_send_leave_voice">Leave a voice message</string>
     <string name="talkie_send_leave_voice_a11y">Leave %1$s a voice message</string>
-    <string name="talkie_send_limit">Thirty seconds at most: the talk has stopped.</string>
+    <string name="talkie_send_limit">%1$d seconds at most: your voice was sent.</string>
     <string name="talkie_send_mic_denied">Allow the microphone to use the walkie-talkie.</string>
     <string name="talkie_send_offline">Offline: the walkie-talkie could not be sent.</string>
     <string name="talkie_send_rate_limited">Too many talks: try again in a moment.</string>

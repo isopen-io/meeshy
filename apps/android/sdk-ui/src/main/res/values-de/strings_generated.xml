@@ -554,7 +554,7 @@
     <string name="talkie_send_hold_hint">Doppeltippen und halten, sprechen, dann loslassen.</string>
     <string name="talkie_send_leave_voice">Sprachnachricht hinterlassen</string>
     <string name="talkie_send_leave_voice_a11y">%1$s eine Sprachnachricht hinterlassen</string>
-    <string name="talkie_send_limit">Höchstens dreißig Sekunden: Die Durchsage wurde beendet.</string>
+    <string name="talkie_send_limit">Höchstens %1$d Sekunden: Deine Stimme wurde gesendet.</string>
     <string name="talkie_send_mic_denied">Erlaube das Mikrofon, um das Walkie-Talkie zu nutzen.</string>
     <string name="talkie_send_offline">Offline: Das Walkie-Talkie konnte nicht gesendet werden.</string>
     <string name="talkie_send_rate_limited">Zu viele Durchsagen: Versuche es gleich noch einmal.</string>
