@@ -340,7 +340,7 @@ export function composeContentCardImage(params: {
   const admitted = admittedContent(params);
   if (admitted === null || visualsOf(admitted.media).length > 0) return null;
   const text = drawableCardText(admitted.body);
-  return text === null ? null : { title: admitted.title, text, dir: admitted.copy.dir };
+  return text === null ? null : { title: admitted.title, text, dir: admitted.copy.dir, seed: admitted.id };
 }
 
 export function composeContentUnfurl(params: {
