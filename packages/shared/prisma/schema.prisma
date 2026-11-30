@@ -6778,6 +6778,22 @@ model GameDuoSlot {
   @@index([duoId])
 }
 
+/// Le défi de groupe de la semaine (#17380) : UN par conversation et par semaine,
+/// tiré par la loi `@meeshy/shared/utils/game/group-challenge`. La cible est figée
+/// au choix. Rien n'y nomme ni ne date celui qui l'a choisi.
+model GameGroupChallenge {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  conversationId String   @db.ObjectId
+  weekKey        String
+  templateKey    String
+  signal         String
+  partTarget     Int
+  commonTarget   Int
+  createdAt      DateTime @default(now())
+
+  @@unique([conversationId, weekKey])
+}
+
 /// La progression d'un compte dans une SAISON (#9386) : étoiles, étapes
 /// réclamées, Sceau, règlement. Hors argent : le Sceau s'achète en Meeshes.
 model GameSeason {
