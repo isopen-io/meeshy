@@ -59,16 +59,27 @@ function monde(options: { readonly role?: string; readonly fuseau?: string | nul
   } as unknown as PrismaClient;
   const emissions: Emission[] = [];
   const conversing = new Set(options.enConversation ?? []);
+  const pendant: { geste?: () => Promise<void>; enCours?: Promise<void> } = {};
   const deps: LocalTimeRelayDeps = {
     prisma,
     cache: batteryCacheInMemory(),
     io: { to: (room: string) => ({ emit: (event: string, data: Record<string, unknown>) => emissions.push({ room, event, data }) }) } as unknown as LocalTimeRelayDeps['io'],
     now: () => Date.parse('2026-11-30T10:00:00.000Z'),
-    context: async ({ readerIds }) => new Map(readerIds.map((id) => [id, { roomOpen: conversing.has(id), lastExchangeAt: null, awaitingReply: false }])),
+    context: async ({ readerIds }) => {
+      const geste = pendant.geste;
+      pendant.geste = undefined;
+      if (geste) {
+        pendant.enCours = geste();
+        // Laisse au geste le temps d'aboutir s'il le PEUT : sans verrou, il passe entre le jugement et l'envoi.
+        await Promise.race([pendant.enCours, new Promise((resolve) => setTimeout(resolve, 30))]);
+      }
+      return new Map(readerIds.map((id) => [id, { roomOpen: conversing.has(id), lastExchangeAt: null, awaitingReply: false }]));
+    },
   };
   const row = (id: string) => world.users.rows.find((r) => r.id === id) as Record<string, unknown>;
   return {
     deps,
+    pendant,
     emissions,
     row,
     rapporter: (timeZone: string) => reportLocalTime(deps, { userId: PERSONNE, timeZone }),
@@ -200,5 +211,35 @@ describe('l\'effacement (#18739)', () => {
     m.oublier();
     await reconcileLocalTimeOfAccount(m.deps, PERSONNE);
     expect(m.vers(SERVER_EVENTS.LOCAL_TIME_CLEARED)).toEqual([room(AMI)]);
+  });
+
+  it('un lien baissé PENDANT l\'envoi d\'un changement : l\'ex-Ami finit effacé et hors du registre (audit #18739)', async () => {
+    const m = monde({ fuseau: 'Europe/Paris', enConversation: [AMI] });
+    m.pendant.geste = async () => {
+      await m.lier(AMI, 'ACQUAINTANCE');
+      await refreshLocalTimeBetween(m.deps, { userA: PERSONNE, userB: AMI });
+    };
+    await m.rapporter('Asia/Tokyo');
+    await m.pendant.enCours;
+    const versAmi = m.emissions.filter((e) => e.room === room(AMI)).map((e) => e.event);
+    expect(versAmi.at(-1)).toBe(SERVER_EVENTS.LOCAL_TIME_CLEARED);
+    expect(await m.deps.cache.members(`ltime:served:${PERSONNE}`)).not.toContain(AMI);
+  });
+
+  it('un Ami qui n\'a JAMAIS reçu de fuseau n\'apprend rien quand on le baisse (audit #18739)', async () => {
+    const m = monde();
+    expect((await localTimeSnapshotFor(m.deps, AMI)).items).toEqual([]);
+    await m.lier(AMI, 'ACQUAINTANCE');
+    await refreshLocalTimeBetween(m.deps, { userA: PERSONNE, userB: AMI });
+    expect(m.emissions).toEqual([]);
+  });
+
+  it('une seule annonce de changement par heure : un appareil qui alterne deux fuseaux ne harcèle pas', async () => {
+    const m = monde({ fuseau: 'Europe/Paris', enConversation: [SANG] });
+    await m.rapporter('Asia/Tokyo');
+    await m.rapporter('Europe/Paris');
+    const annonces = m.emissions.filter((e) => e.room === room(SANG) && e.data.announcement !== undefined);
+    expect(annonces).toHaveLength(1);
+    expect(m.emissions.filter((e) => e.room === room(SANG))).toHaveLength(2);
   });
 });

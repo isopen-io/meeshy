@@ -5,9 +5,10 @@
  * - l'appareil rapporte son fuseau ; s'il change, chaque lecteur autorisé (`localTimeAccess.ts`) reçoit
  *   `local-time:updated` dans `user:<lecteur>` — l'annonce SEULEMENT quand il est en conversation avec
  *   l'émetteur (la SyncPill). AUCUN push : un fuseau n'est pas une alerte ;
- * - le registre « servi à » (`ltime:served:<émetteur>`, un ensemble Redis) dit qui l'a reçu : un lecteur
- *   y est rangé AVANT que la loi soit jugée pour lui, si bien qu'un retrait écrit après ce jugement le
- *   trouve dans le registre et lui envoie `local-time:cleared` ;
+ * - le registre « servi à » (`ltime:served:<émetteur>`, un ensemble Redis) dit qui l'a reçu ; tout ce qui
+ *   l'écrit ou sert l'état passe sous le verrou de l'émetteur (`ltime:lock:`), si bien qu'un envoi et un
+ *   retrait de la même paire ne s'entrelacent jamais ;
+ * - une annonce de changement au plus par émetteur et par heure ;
  * - l'EFFACEMENT ne part que vers un lecteur du registre : celui qui n'a jamais vu l'heure n'apprend
  *   rien, pas même qu'un lien vient de changer.
  *
@@ -21,10 +22,11 @@ import { canonicalTimeZone } from '@meeshy/shared/utils/local-time';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
 import type { BatteryCache } from '../battery/batteryStore';
+import { ReachabilityBusyError, withCacheLock } from '../phoneReachability/phoneReachabilityStore';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { localTimeAllowedAmong, localTimeCandidatesOf, localTimeFormerPeersOf, type LocalTimeDb } from './localTimeAccess';
 
-export type LocalTimeCache = Pick<BatteryCache, 'addMember' | 'removeMember' | 'members'>;
+export type LocalTimeCache = Pick<BatteryCache, 'addMember' | 'removeMember' | 'members' | 'get' | 'del' | 'setnx'>;
 
 export type LocalTimeRelayDeps = {
   readonly prisma: LocalTimeDb;
@@ -35,6 +37,16 @@ export type LocalTimeRelayDeps = {
 };
 
 const servedKey = (emitterId: string): string => `ltime:served:${emitterId.toLowerCase()}`;
+const lockKey = (emitterId: string): string => `ltime:lock:${emitterId.toLowerCase()}`;
+const announcedKey = (emitterId: string): string => `ltime:announced:${emitterId.toLowerCase()}`;
+/** Une annonce de changement par émetteur et par heure, au plus : un appareil qui alterne deux fuseaux ne harcèle personne. */
+const ANNOUNCE_WINDOW_SECONDS = 3600;
+
+/**
+ * Tout ce qui ÉCRIT le registre d'un émetteur ou lui sert son état passe sous SON verrou : un envoi et un
+ * retrait de la même paire ne s'entrelacent jamais (audit #18739 : l'effacement partait avant l'état).
+ */
+const underLock = <T>(deps: LocalTimeRelayDeps, emitterId: string, run: () => Promise<T>): Promise<T> => withCacheLock(deps.cache, lockKey(emitterId), run);
 
 const safely = (send: () => void): void => {
   try {
@@ -76,36 +88,43 @@ async function inConversation(deps: LocalTimeRelayDeps, emitterId: string, reade
 }
 
 /**
- * Sert l'état à `readerIds` : chacun est RANGÉ dans le registre, puis jugé — qui la loi refuse en est
- * retiré sans rien recevoir. Rend les lecteurs servis.
+ * Sert l'état à `readerIds`, SOUS le verrou de l'émetteur : chacun est jugé ; qui la loi sert est rangé au
+ * registre puis reçoit l'état ; qui la loi refuse et figurait au registre en sort avec son effacement.
  */
-async function serveTo(deps: LocalTimeRelayDeps, emitterId: string, readerIds: readonly string[], announce: boolean): Promise<readonly string[]> {
-  if (readerIds.length === 0) return [];
-  await Promise.all(readerIds.map((id) => deps.cache.addMember(servedKey(emitterId), id)));
-  const [row, allowed] = await Promise.all([
-    emitterRow(deps, emitterId),
-    localTimeAllowedAmong(deps.prisma, { subjectId: emitterId, otherIds: readerIds, subjectIs: 'target', now: nowDate(deps) }),
-  ]);
-  const zone = servedZone(row);
-  const served = zone === null ? [] : readerIds.filter((id) => allowed.has(id));
-  await Promise.all(readerIds.filter((id) => !served.includes(id)).map((id) => deps.cache.removeMember(servedKey(emitterId), id)));
-  if (zone === null || served.length === 0) return served;
-  const conversing = announce ? await inConversation(deps, emitterId, served) : new Set<string>();
-  const announcement: LocalTimeAnnouncement = { kind: 'changed', at: nowDate(deps).toISOString() };
-  served.forEach((id) => emitUpdated(deps, id, { userId: emitterId, timeZone: zone }, conversing.has(id) ? announcement : undefined));
-  return served;
+async function serveTo(deps: LocalTimeRelayDeps, emitterId: string, readerIds: readonly string[], announce: boolean): Promise<void> {
+  if (readerIds.length === 0) return;
+  await underLock(deps, emitterId, async () => {
+    const [row, allowed, registered] = await Promise.all([
+      emitterRow(deps, emitterId),
+      localTimeAllowedAmong(deps.prisma, { subjectId: emitterId, otherIds: readerIds, subjectIs: 'target', now: nowDate(deps) }),
+      deps.cache.members(servedKey(emitterId)),
+    ]);
+    const zone = servedZone(row);
+    const served = zone === null ? [] : readerIds.filter((id) => allowed.has(id));
+    const gone = readerIds.filter((id) => !served.includes(id) && registered.includes(id));
+    await Promise.all(gone.map((id) => deps.cache.removeMember(servedKey(emitterId), id)));
+    gone.forEach((id) => emitCleared(deps, id, emitterId));
+    if (zone === null || served.length === 0) return;
+    await Promise.all(served.map((id) => deps.cache.addMember(servedKey(emitterId), id)));
+    const announcing = announce && (await deps.cache.setnx(announcedKey(emitterId), '1', ANNOUNCE_WINDOW_SECONDS));
+    const conversing = announcing ? await inConversation(deps, emitterId, served) : new Set<string>();
+    const announcement: LocalTimeAnnouncement = { kind: 'changed', at: nowDate(deps).toISOString() };
+    served.forEach((id) => emitUpdated(deps, id, { userId: emitterId, timeZone: zone }, conversing.has(id) ? announcement : undefined));
+  });
 }
 
-/** Efface chez tout lecteur du registre que la loi ne sert plus (ou chez tous, `everyone`). */
+/** Efface, SOUS le verrou de l'émetteur, chez tout lecteur du registre que la loi ne sert plus (ou chez tous, `everyone`). */
 async function clearStale(deps: LocalTimeRelayDeps, emitterId: string, options: { readonly everyone: boolean; readonly only?: readonly string[] }): Promise<void> {
-  const registered = await deps.cache.members(servedKey(emitterId));
-  const scope = options.only ? registered.filter((id) => options.only?.includes(id)) : registered;
-  if (scope.length === 0) return;
-  const zone = options.everyone ? null : servedZone(await emitterRow(deps, emitterId));
-  const allowed = zone === null ? new Set<string>() : await localTimeAllowedAmong(deps.prisma, { subjectId: emitterId, otherIds: scope, subjectIs: 'target', now: nowDate(deps) });
-  const gone = scope.filter((id) => !allowed.has(id));
-  await Promise.all(gone.map((id) => deps.cache.removeMember(servedKey(emitterId), id)));
-  gone.forEach((id) => emitCleared(deps, id, emitterId));
+  await underLock(deps, emitterId, async () => {
+    const registered = await deps.cache.members(servedKey(emitterId));
+    const scope = options.only ? registered.filter((id) => options.only?.includes(id)) : registered;
+    if (scope.length === 0) return;
+    const zone = options.everyone ? null : servedZone(await emitterRow(deps, emitterId));
+    const allowed = zone === null ? new Set<string>() : await localTimeAllowedAmong(deps.prisma, { subjectId: emitterId, otherIds: scope, subjectIs: 'target', now: nowDate(deps) });
+    const gone = scope.filter((id) => !allowed.has(id));
+    await Promise.all(gone.map((id) => deps.cache.removeMember(servedKey(emitterId), id)));
+    gone.forEach((id) => emitCleared(deps, id, emitterId));
+  });
 }
 
 /**
@@ -124,32 +143,45 @@ export async function reportLocalTime(deps: LocalTimeRelayDeps, params: { readon
   return zone;
 }
 
-/** Ce que `readerId` voit, à la connexion : chaque émetteur servi le range dans son registre. */
+/**
+ * Ce que `readerId` voit, à la connexion. Chaque émetteur qui a un fuseau SERVI est relu et rejugé sous son
+ * verrou, puis range le lecteur à son registre : un émetteur sans fuseau ne l'inscrit pas (rien vu, rien à
+ * effacer), et un verrou resté pris le tait plutôt que de servir à côté du registre.
+ */
 export async function localTimeSnapshotFor(deps: LocalTimeRelayDeps, readerId: string): Promise<LocalTimeSnapshot> {
   const candidates = await localTimeCandidatesOf(deps.prisma, readerId);
   if (candidates.length === 0) return { items: [] };
   const allowed = [...(await localTimeAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
   if (allowed.length === 0) return { items: [] };
-  await Promise.all(allowed.map((emitterId) => deps.cache.addMember(servedKey(emitterId), readerId)));
   const rows = (await deps.prisma.user.findMany({
     where: { id: { in: allowed } },
     select: { id: true, deviceTimeZone: true, localTimeSharingDisabledAt: true, ...ACCOUNT_STATE_SELECT },
   })) as unknown as ReadonlyArray<EmitterRow & { readonly id: string }>;
-  // Re-jugée APRÈS l'inscription au registre : un retrait écrit entre-temps ferme ici, ou trouve le lecteur inscrit.
-  const still = await localTimeAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: allowed, subjectIs: 'viewer', now: nowDate(deps) });
-  const items = rows.flatMap((row) => {
-    const zone = servedZone(row);
-    return zone !== null && still.has(row.id) ? [{ userId: row.id, timeZone: zone }] : [];
-  });
-  return { items };
+  const withZone = rows.filter((row) => servedZone(row) !== null).map((row) => row.id);
+  const items = await Promise.all(withZone.map(async (emitterId): Promise<LocalTimeState | null> => {
+    try {
+      return await underLock(deps, emitterId, async () => {
+        const [row, still] = await Promise.all([
+          emitterRow(deps, emitterId),
+          localTimeAllowedAmong(deps.prisma, { subjectId: emitterId, otherIds: [readerId], subjectIs: 'target', now: nowDate(deps) }),
+        ]);
+        const zone = servedZone(row);
+        if (zone === null || !still.has(readerId)) return null;
+        await deps.cache.addMember(servedKey(emitterId), readerId);
+        return { userId: emitterId, timeZone: zone };
+      });
+    } catch (error) {
+      if (error instanceof ReachabilityBusyError) return null;
+      throw error;
+    }
+  }));
+  return { items: items.filter((item): item is LocalTimeState => item !== null) };
 }
 
 /** Rejoue une paire dans les DEUX sens après un changement de lien ou de blocage. */
 export async function refreshLocalTimeBetween(deps: LocalTimeRelayDeps, params: { readonly userA: string; readonly userB: string }): Promise<void> {
   for (const [emitterId, readerId] of [[params.userA, params.userB], [params.userB, params.userA]] as const) {
-    const allowed = await localTimeAllowedAmong(deps.prisma, { subjectId: emitterId, otherIds: [readerId], subjectIs: 'target', now: nowDate(deps) });
-    if (allowed.has(readerId)) await serveTo(deps, emitterId, [readerId], false);
-    else await clearStale(deps, emitterId, { everyone: false, only: [readerId] });
+    await serveTo(deps, emitterId, [readerId], false);
   }
 }
 

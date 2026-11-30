@@ -645,6 +645,9 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
               regionalLanguage: true,
               customDestinationLanguage: true,
               timezone: true,
+              // #18739 — le fuseau rapporté par l'appareil, et la coupure de l'heure locale.
+              deviceTimeZone: true,
+              localTimeSharingDisabledAt: true,
               createdAt: true,
               lastActiveAt: true,
               // #20620 — les jours d'activité des trente premiers jours (rangs depuis l'inscription).

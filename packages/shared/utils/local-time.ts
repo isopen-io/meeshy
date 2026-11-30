@@ -4,7 +4,8 @@
  * MAINTENANT ? ». Un fuseau illisible ne diffère jamais : il n'y a rien à afficher.
  */
 
-const IANA_SHAPE = /^(?:UTC|[A-Za-z][A-Za-z_-]*(?:\/[A-Za-z0-9_+-]+){1,2})$/;
+/** Une région et une ville (`Europe/Paris`), ou un nom historique sans signe (`UTC`, `GMT`, `EST5EDT`) : jamais un décalage brut. */
+const IANA_SHAPE = /^(?:[A-Z]{3,4}(?:\d[A-Z]{3,4})?|[A-Za-z][A-Za-z_-]*(?:\/[A-Za-z0-9_+-]+){1,2})$/;
 const MAX_LENGTH = 64;
 
 /** Le fuseau sous sa forme canonique (`Europe/Paris`), ou `null` s'il n'est pas un identifiant IANA reconnu. */

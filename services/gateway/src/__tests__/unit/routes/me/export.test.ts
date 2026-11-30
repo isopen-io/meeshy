@@ -347,6 +347,23 @@ describe('GET /export — accord aux alertes de chute (#18748)', () => {
   });
 });
 
+describe('GET /export — fuseau de l’appareil (#18739)', () => {
+  it('lit et rend le fuseau rapporté par l’appareil et la coupure de l’heure locale', async () => {
+    const cutAt = new Date('2026-11-30T09:00:00.000Z');
+    const mocks = {
+      ...makeMocks(),
+      userFindUnique: jest.fn<any>().mockResolvedValue({ ...mockUser, deviceTimeZone: 'Asia/Tokyo', localTimeSharingDisabledAt: cutAt }),
+    };
+    const { app } = await buildApp({ mocks });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    const [{ select }] = mocks.userFindUnique.mock.calls[0] as [{ select: Record<string, boolean> }];
+    expect(select).toMatchObject({ deviceTimeZone: true, localTimeSharingDisabledAt: true });
+    expect(res.json().data.profile).toMatchObject({ deviceTimeZone: 'Asia/Tokyo', localTimeSharingDisabledAt: cutAt.toISOString() });
+    await app.close();
+  });
+});
+
 describe('GET /export — jours d’activité des trente premiers jours (#20620)', () => {
   it('lit et rend les jours gardés dans la section profile', async () => {
     const mocks = {

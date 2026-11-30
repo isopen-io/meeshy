@@ -77,6 +77,8 @@ describe('le fuseau rapporté par l\'appareil (#18739)', () => {
     expect(canonicalTimeZone('Africa/Abidjan')).toBe('Africa/Abidjan');
     expect(canonicalTimeZone('UTC')).toBe('UTC');
     expect(canonicalTimeZone('europe/paris')).toBe('Europe/Paris');
+    expect(canonicalTimeZone('GMT')).not.toBeNull();
+    expect(canonicalTimeZone('EST5EDT')).not.toBeNull();
   });
 
   it('refuse ce qui n\'est pas un fuseau : un décalage brut, une ville, un texte, une chaîne vide', () => {
