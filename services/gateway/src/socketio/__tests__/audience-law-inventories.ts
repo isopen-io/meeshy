@@ -27,19 +27,22 @@
  * cliquet en bruit (règle du balayage des schémas de réponse).
  */
 export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
-  'socketio/handlers/StatusHandler.ts#0':
-    "`_getBlockedSocketIdsInRoom` rend les sockets à EXCLURE d'une diffusion de frappe : " +
-    'resserrer réduirait la liste de refus. Et le même relevé décide `typerIsRegistered`, ' +
-    "donc laquelle des deux lois s'applique — un frappeur actif-et-banni y basculerait de " +
-    'la loi des cercles vers la règle de blocage seule, strictement plus faible.',
   'socketio/conversationAudienceRooms.ts#1':
     "`scanActiveParticipants` sert les listes de REFUS, qui se construisent sur le " +
     "sur-ensemble : resserrer ici retirerait un membre banni de l'exclusion, donc lui " +
-    'servirait le contenu par la file hors ligne. Son unique consommateur est ' +
-    "`translationReaders.excludedQueueKeys` (#20050) ; l'audience du même appel, elle, " +
+    'servirait le contenu par la file hors ligne. Ses consommateurs sont ' +
+    "`translationReaders.excludedQueueKeys` (#20050) et, depuis #20990, " +
+    '`StatusHandler._getBlockedSocketIdsInRoom` ; l\'audience du même appel, elle, ' +
     "passe par `scanLiveParticipants`, qui ÉPELLE la loi. L'entrée vivait sur " +
     '`translationReaders.ts#1` jusqu\'à ce que la lecture manuscrite y soit remplacée par ' +
-    'cet appel — une DÉCISION déménage avec le site qu\'elle motive, elle ne disparaît pas.',
+    'cet appel — une DÉCISION déménage avec le site qu\'elle motive, elle ne disparaît pas. ' +
+    'C\'est arrivé une SECONDE fois avec #20990, et la raison que portait ' +
+    '`StatusHandler.ts#0` déménage ici avec elle : cette liste rend les sockets à EXCLURE ' +
+    "d'une diffusion de frappe, donc resserrer réduirait le refus ; et le même relevé " +
+    'décide `typerIsRegistered`, donc laquelle des deux lois s\'applique — un frappeur ' +
+    'actif-et-banni y basculerait de la loi des cercles vers la règle de blocage seule, ' +
+    'strictement plus faible. Le site ne BORNE pas moins pour autant : #20990 le rétrécit ' +
+    'aux seules CONNEXIONS, ce que la ligne suivante faisait déjà en mémoire.',
   'services/calls/callRingPolicy.ts#0':
     '`callRingPolicy` relève les membres d\'un tête-à-tête pour en DÉDUIRE le destinataire à tester, et ' +
     'REFUSER l\'appel quand il n\'accepte pas les inconnus (`CALLEE_REFUSES_NON_CONTACTS`). Un pair que le ' +

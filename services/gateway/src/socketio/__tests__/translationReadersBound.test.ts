@@ -295,12 +295,23 @@ describe('#20050 — la loi du plancher borne ses lectures, et une troncature ne
  * d'options partagé par les audiences de DIFFUSION. Le dépôt NOMME ce piège
  * (`utils/prisma-unset.ts`). Ce témoin garde la forme qui le ferme.
  *
- * La question des ACTIFS, elle, n'admet AUCUN rétrécissement, et c'est le
- * COMPILATEUR qui le tient : `ActiveParticipantScanOptions` déclare
- * `narrowing?: never`, donc un appelant qui lui passe les options de l'audience
- * ne compile pas — au lieu de se faire ignorer en silence, l'autre moitié du
- * même constat d'audit. Aucun témoin d'exécution ici : un `expect(true)` qui
- * NOMME une garde de type est une décoration, pas un témoin.
+ * La question des ACTIFS admet un rétrécissement **depuis #20990**, et cette
+ * page disait le contraire — « c'est le COMPILATEUR qui le tient,
+ * `ActiveParticipantScanOptions` déclare `narrowing?: never` ». C'était vrai
+ * jusqu'à ce lot, et le laisser ici serait plus coûteux qu'un silence : dans un
+ * TÉMOIN, une telle phrase se lit comme une garde EN VIGUEUR, et le prochain
+ * qui veut rétrécir la question des actifs renoncerait sur la foi d'un
+ * compilateur qui ne dit plus rien (constat C5 de l'audit adversarial de
+ * #20990).
+ *
+ * Ce que le `never` interdisait était le NO-OP SILENCIEUX — une absence
+ * d'option compile dès qu'un appelant passe une variable, et la fonction
+ * l'ignorerait — et non le rétrécissement lui-même. L'implémenter fait donc
+ * disparaître ce danger au lieu de le contourner, sous la MÊME discipline que
+ * la jumelle gardée ici : un TABLEAU sous `AND`, jamais un spread. Ce qui reste
+ * vrai des actifs, et que `DELIBERATELY_WIDE` justifie, est que la CLAUSE y est
+ * le sur-ensemble délibéré (`isActive` nu, bannis compris) : la borne porte sur
+ * les candidats, jamais sur la loi.
  */
 describe('#20050 — un rétrécissement ne peut QUE rétrécir', () => {
   const vivants = [membre('hote'), banni('banni')];
