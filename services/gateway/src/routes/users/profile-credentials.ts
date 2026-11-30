@@ -23,7 +23,7 @@ import {
 import type { AuthenticatedRequest } from './types';
 import { authUserCacheKey } from '../../middleware/auth';
 import { getCacheStore } from '../../services/CacheStore';
-import { getUserSessions, invalidateAllSessions } from '../../services/SessionService';
+import { getUserSessions, invalidateAllSessions, invalidateSession } from '../../services/SessionService';
 import { currentSessionOf } from '../../services/auth/current-session';
 import {
   blockedUntil,
@@ -41,6 +41,15 @@ import { announceOwnProfileUpdated } from './own-profile-sync';
 
 const logger = enhancedLogger.child({ module: 'UserProfileRoutes' });
 
+const closeNewerSessions = async (
+  others: ReadonlyArray<{ readonly id: string; readonly createdAt: Date }>,
+  callerCreatedAt: Date,
+): Promise<string[]> => {
+  const newer = others.filter((session) => session.createdAt.getTime() > callerCreatedAt.getTime());
+  const closed = await Promise.all(newer.map(async (session) => ((await invalidateSession(session.id, 'password_changed')) ? session.id : null)));
+  return closed.filter((id): id is string => id !== null);
+};
+
 /**
  * Change user password
  */
@@ -48,7 +57,7 @@ export async function updateUserPassword(fastify: FastifyInstance) {
   fastify.patch('/users/me/password', {
     onRequest: [fastify.authenticate],
     schema: {
-      description: 'Change the authenticated user password. Requires current password for verification. New password must meet security requirements. Every OTHER session is revoked and disconnected (#6435) — the calling device (named by the JWT `sid`, or by the legacy `x-session-token`) stays signed in.',
+      description: 'Change the authenticated user password. Requires current password for verification. New password must meet security requirements. Every OTHER session is revoked and disconnected (#6435) — the calling device (named by the JWT `sid`) stays signed in. #21181: refused (403 DEVICE_TOO_RECENT) before 48 h of device seniority, first password included; between 48 h and 72 h only the sessions opened AFTER the calling one are closed.',
       tags: ['users'],
       summary: 'Change user password',
       headers: {
@@ -126,15 +135,16 @@ export async function updateUserPassword(fastify: FastifyInstance) {
        */
       const premierMotDePasse = user.password === null || user.password === undefined;
 
-      if (!premierMotDePasse) {
-        // #21181 — un appareil de moins de 48 h ne CHANGE pas le mot de passe.
-        // Vérifié avant le mot de passe actuel : l'appareil neuf n'obtient pas
-        // non plus d'oracle pour le deviner. Poser le premier n'attend pas.
-        const caller = await loadCallerSession(fastify.prisma.userSession, { userId, sessionId: currentSessionOf(request).sessionId });
-        if (!caller) return sendCallerSessionRequired(reply);
-        const bloque = blockedUntil(caller, 'change_password', new Date());
-        if (bloque) return sendDeviceTooRecent(reply, 'change_password', bloque);
+      // #21181 — un appareil de moins de 48 h ne change pas le mot de passe,
+      // ni ne pose le premier : sinon un accès par lien magique depuis un
+      // appareil neuf poserait un mot de passe et s'installerait. Vérifié avant
+      // le mot de passe actuel : l'appareil neuf n'obtient pas d'oracle.
+      const caller = await loadCallerSession(fastify.prisma.userSession, { userId, sessionId: currentSessionOf(request).sessionId });
+      if (!caller) return sendCallerSessionRequired(reply);
+      const bloque = blockedUntil(caller, 'change_password', new Date());
+      if (bloque) return sendDeviceTooRecent(reply, 'change_password', bloque);
 
+      if (!premierMotDePasse) {
         const isPasswordValid = await verifyPassword(body.currentPassword ?? '', user.password);
 
         if (!isPasswordValid) {
@@ -172,13 +182,19 @@ export async function updateUserPassword(fastify: FastifyInstance) {
       // #9606 — « courante » se lit d'abord sur le `sid` du JWT : l'en-tête
       // seul, qu'aucun client inscrit n'envoie en REST, faisait déconnecter
       // l'appareil qui venait de changer le mot de passe.
+      //
+      // #21181 — entre 48 h et 72 h d'ancienneté, l'appareil peut changer le
+      // mot de passe mais pas fermer une session ouverte avant la sienne : le
+      // changement ne ferme alors que les sessions PLUS RÉCENTES que lui.
       const currentSession = currentSessionOf(request);
       const sessionsBeforeRevocation = await getUserSessions(userId, currentSession);
-      const sessionsToDisconnect = sessionsBeforeRevocation
-        .filter((session) => !session.isCurrentSession)
-        .map((session) => session.id);
+      const others = sessionsBeforeRevocation.filter((session) => !session.isCurrentSession);
+      const mayCloseAll = blockedUntil(caller, 'revoke_others', new Date()) === null;
 
-      await invalidateAllSessions(userId, currentSession, 'password_changed');
+      const sessionsToDisconnect = mayCloseAll
+        ? others.map((session) => session.id)
+        : await closeNewerSessions(others, caller.sessionCreatedAt);
+      if (mayCloseAll) await invalidateAllSessions(userId, currentSession, 'password_changed');
 
       const io = fastify.socketIOHandler?.getManager?.()?.getIO();
       for (const sessionId of sessionsToDisconnect) {

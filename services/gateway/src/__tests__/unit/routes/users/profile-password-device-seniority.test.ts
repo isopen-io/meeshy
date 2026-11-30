@@ -2,7 +2,9 @@
  * #21181 — un appareil dont la session a moins de 48 h ne change pas le mot de
  * passe : 403 `DEVICE_TOO_RECENT`, `action: 'change_password'`, et la date de
  * disponibilité. Poser un PREMIER mot de passe (compte né d'une adresse seule,
- * #6424) n'est pas un changement : il n'attend pas.
+ * #6424) attend aussi : sinon un accès par lien magique depuis un appareil
+ * neuf poserait un mot de passe et s'installerait. Entre 48 h et 72 h, le
+ * changement ne ferme que les sessions ouvertes APRÈS celle qui appelle.
  *
  * @jest-environment node
  */
@@ -22,12 +24,18 @@ jest.mock('../../../../utils/password-hash', () => ({
 }));
 
 const mockInvalidateAllSessions = jest.fn(async () => 1);
+const mockInvalidateSession = jest.fn(async () => true);
+const mockGetUserSessions = jest.fn(async (): Promise<unknown[]> => []);
 jest.mock('../../../../services/SessionService', () => ({
-  getUserSessions: jest.fn(async () => []),
+  getUserSessions: (...args: unknown[]) => mockGetUserSessions(...(args as [])),
   invalidateAllSessions: (...args: unknown[]) => mockInvalidateAllSessions(...(args as [])),
+  invalidateSession: (...args: unknown[]) => mockInvalidateSession(...(args as [])),
 }));
 
-jest.mock('../../../../socketio/disconnectSession', () => ({ disconnectSession: jest.fn(async () => undefined) }));
+const mockDisconnectSession = jest.fn(async (_params: { sessionId: string }) => undefined);
+jest.mock('../../../../socketio/disconnectSession', () => ({
+  disconnectSession: (params: { sessionId: string }) => mockDisconnectSession(params),
+}));
 
 import { updateUserPassword } from '../../../../routes/users/profile-credentials';
 
@@ -114,12 +122,61 @@ describe('PATCH /users/me/password — 48 h d’ancienneté', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('poser un PREMIER mot de passe n’attend pas', async () => {
-    const { app, update } = await buildApp([sessionAged(1)], { password: null });
+  it('poser un PREMIER mot de passe depuis un appareil de 10 h est refusé aussi', async () => {
+    const { app, update } = await buildApp([sessionAged(10)], { password: null });
+    const res = await change(app, { newPassword: STRONG });
+    await app.close();
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toMatchObject({ code: 'DEVICE_TOO_RECENT', action: 'change_password' });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('poser un premier mot de passe depuis un appareil de 49 h passe', async () => {
+    const { app, update } = await buildApp([sessionAged(49)], { password: null });
     const res = await change(app, { newPassword: STRONG });
     await app.close();
 
     expect(res.statusCode).toBe(200);
     expect(update).toHaveBeenCalled();
+  });
+});
+
+describe('PATCH /users/me/password — entre 48 h et 72 h, la règle des 72 h tient', () => {
+  const OLD = '507f1f77bcf86cd799439040';
+  const NEW = '507f1f77bcf86cd799439041';
+  const listed = (callerAge: number) => [
+    { id: SID, createdAt: hoursAgo(callerAge), isCurrentSession: true },
+    { id: OLD, createdAt: hoursAgo(400), isCurrentSession: false },
+    { id: NEW, createdAt: hoursAgo(1), isCurrentSession: false },
+  ];
+
+  it('un appareil de 50 h change le mot de passe : la session plus ancienne reste, la plus récente est fermée', async () => {
+    mockInvalidateAllSessions.mockClear();
+    mockInvalidateSession.mockClear();
+    mockDisconnectSession.mockClear();
+    mockGetUserSessions.mockResolvedValueOnce(listed(50));
+    const { app } = await buildApp([sessionAged(50)]);
+    const res = await change(app);
+    await app.close();
+
+    expect(res.statusCode).toBe(200);
+    expect(mockInvalidateAllSessions).not.toHaveBeenCalled();
+    expect(mockInvalidateSession.mock.calls).toEqual([[NEW, 'password_changed']]);
+    expect(mockDisconnectSession.mock.calls.map(([p]) => p.sessionId)).toEqual([NEW]);
+  });
+
+  it('à 73 h, le changement ferme toutes les autres sessions, comme avant', async () => {
+    mockInvalidateAllSessions.mockClear();
+    mockInvalidateSession.mockClear();
+    mockDisconnectSession.mockClear();
+    mockGetUserSessions.mockResolvedValueOnce(listed(73));
+    const { app } = await buildApp([sessionAged(73)]);
+    const res = await change(app);
+    await app.close();
+
+    expect(res.statusCode).toBe(200);
+    expect(mockInvalidateAllSessions).toHaveBeenCalledWith(USER_ID, { sessionId: SID, sessionToken: null }, 'password_changed');
+    expect(mockDisconnectSession.mock.calls.map(([p]) => p.sessionId).sort()).toEqual([OLD, NEW].sort());
   });
 });
