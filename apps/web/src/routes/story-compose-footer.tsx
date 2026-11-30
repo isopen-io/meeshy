@@ -2,6 +2,8 @@ import { STORY_LIMITS } from '@meeshy/shared/utils/story-limits';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { PublicationKind, PublicationRefusal } from '@/lib/stories/publication-kind';
+import type { PublishChoice } from '@/lib/stories/publication-layout';
+import { publishChoiceTitleKey } from '@/lib/stories/publish-also-as-reel';
 import type { StudioPlane } from '@/lib/stories/story-document';
 import type { StudioDoor, StudioFailureKey, StudioPage } from '@/lib/stories/studio-page';
 import { StudioAssetRow, StudioSoundPlaneToggle } from '@/routes/story-compose-parts';
@@ -91,6 +93,25 @@ export function StudioPageAssets({
       ) : null}
     </ul>
   );
+}
+
+/** **LE LIBELLÉ DE PUBLIER** — extrait de `story-compose.tsx` (budget de taille, #13422) sans changement :
+ * « Publication k/N… » pendant une séquence, l'attente du réseau, sinon le format armé. */
+export function studioPublishLabel(params: {
+  readonly lang: InterfaceLanguage;
+  readonly publishing: boolean;
+  readonly progress: { readonly published: number; readonly total: number } | null;
+  readonly awaitingNetwork: boolean;
+  readonly editing: boolean;
+  readonly armed: PublishChoice;
+}): string {
+  const { lang, progress, editing } = params;
+  if (params.publishing && progress !== null && progress.total > 1) {
+    return translate(lang, 'story.studio.publishing.progress', { current: String(Math.min(progress.published + 1, progress.total)), total: String(progress.total) });
+  }
+  if (params.publishing) return translate(lang, editing ? 'story.studio.edit.saving' : 'story.studio.publishing');
+  if (params.awaitingNetwork) return translate(lang, 'story.studio.publish.waiting');
+  return translate(lang, editing ? 'story.studio.edit.save' : publishChoiceTitleKey(params.armed));
 }
 
 /** **L'ÉCHEC D'UN ENVOI** — UN seul état, jamais deux à tenir d'accord :

@@ -788,6 +788,7 @@ const fr = {
   'story.studio.failure.rateLimited': 'Trop de publications d’un coup — réessayez dans un instant.',
   'story.studio.failure.onlyUnlinked': 'Trop de personnes choisies n’ont encore aucun lien avec vous aujourd’hui. Retirez-les de la liste, ou réessayez demain.',
   'story.studio.failure.refused': 'Publication refusée.',
+  'story.studio.failure.mediaExpired': 'Ce média a expiré sur le serveur : posez-le de nouveau.',
   'story.studio.failure.unavailable': 'La passerelle est indisponible.',
   'story.studio.text.add': 'Ajouter un texte',
   'story.studio.object.text': 'Texte {index}',

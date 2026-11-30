@@ -68,7 +68,7 @@ import { studioDraftStore, type StudioDraftStore } from '@/lib/stories/studio-dr
 import { studioOutbox, type StudioOutbox } from '@/lib/stories/studio-outbox';
 import { settlePages, studioPublishPlan } from '@/lib/stories/studio-publish';
 import { publishStudioPlan } from '@/lib/stories/studio-publish-flow';
-import { armedPublishChoice, companionReelOffered, publishChoiceTitleKey, publishedKinds, toggledPublishChoice } from '@/lib/stories/publish-also-as-reel';
+import { armedPublishChoice, companionReelOffered, publishedKinds, toggledPublishChoice } from '@/lib/stories/publish-also-as-reel';
 import { useStudioReelOffer } from '@/routes/story-compose-reel-offer';
 import type { StudioCompositeDeps } from '@/lib/stories/studio-composite-plan';
 import type { FilterThumbnailRenderer } from '@/lib/stories/studio-filter-thumbnails';
@@ -87,7 +87,7 @@ import { PublishSplitButton } from '@/components/publish-split-button';
 import { href, navigate } from '@/routes/route-table';
 import { StudioShell } from '@/routes/story-compose-shell';
 import { AudienceChip } from '@/routes/story-compose-audience';
-import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
+import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, studioPublishLabel, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
 import { FrameMark, StudioAnimatedToggle, StudioMoreMenu, StudioPostTextButton, StudioTile, type StudioMenuItem } from '@/routes/story-compose-chrome';
 import { StudioRefusal } from '@/routes/story-compose-parts';
 import { StudioLeadingRail } from '@/routes/story-compose-rail';
@@ -359,7 +359,7 @@ function StoryStudio({
   const purgedRef = useRef(false);
   const latestDraft = useRef(draft);
   latestDraft.current = draft;
-  const { pendingRef, startUpload, forgetUpload, retry } = useStudioUploads({ pages: draft.pages, page, upload: deps.upload, setDraft, paused: retouching });
+  const { pendingRef, startUpload, forgetUpload, retry, resendSwept } = useStudioUploads({ pages: draft.pages, page, upload: deps.upload, setDraft, paused: retouching });
   /** L'HISTORIQUE (#8413, `studio-history.ts`) — une ref : chaque geste
    * l'écrit dans l'updater qui change le brouillon, et le rendu que ce
    * changement provoque le relit (tuiles Annuler / Rétablir). */
@@ -564,7 +564,7 @@ function StoryStudio({
    * entier (format et disposition) : un échec ou une intention armée hors
    * ligne repart avec les deux.
    */
-  async function publish(chosen: PublishChoice = choice, promoted: boolean = reelOffer.promoted) {
+  async function publish(chosen: PublishChoice = choice, promoted: boolean = reelOffer.promoted, resent = false): Promise<void> {
     if (!canPublishStudioDraft(draft) || publishing) return;
     if (studioPublishRefusal(draft, chosen.kind) !== null) return;
     setChoice(chosen);
@@ -579,7 +579,7 @@ function StoryStudio({
     // Une CRÉATION se retire jusqu'à son issue, montées comprises (#10316).
     const cancelSignal = reopened === undefined ? pending.begin() : null;
 
-    const settledByPage = await settlePages(draft.pages, (pageId, door) => pendingRef.current[uploadKey(pageId, door)] ?? null);
+    const settledByPage = await settlePages(latestDraft.current.pages, (pageId, door) => pendingRef.current[uploadKey(pageId, door)] ?? null);
     if (reopened !== undefined) {
       const save = studioEditSaver({ edit: reopened, api: deps.api, language, latest: latestDraft, sendRef, setPublishing, setPublishFailure, setPublishProgress, dropPublished: (ids) => dropPublishedPages(ids, reopened.origin.kind) });
       return save(settledByPage);
@@ -618,6 +618,8 @@ function StoryStudio({
 
     pending.settle(cancelSignal);
     if (cancelSignal.aborted) return;
+    // Un média balayé par la passerelle (#13422) remonte depuis l'appareil, et la publication repart UNE fois.
+    if (outcome.kind === 'failed' && !resent && resendSwept(latestDraft, outcome.sweptMediaIds ?? [])) return publish(chosen, promoted, true);
     if (outcome.kind !== 'published') {
       setPublishProgress(null);
       setPublishing(false);
@@ -706,16 +708,7 @@ function StoryStudio({
    * s'applique aux trois formats identiquement ; sans choix, chacun a son
    * propre défaut serveur. */
   const audienceOf = (candidate: PublicationKind) => draft.visibility ?? defaultAudienceOf(candidate);
-  const publishLabel = publishing
-    ? publishProgress !== null && publishProgress.total > 1
-      ? translate(lang, 'story.studio.publishing.progress', {
-          current: String(Math.min(publishProgress.published + 1, publishProgress.total)),
-          total: String(publishProgress.total),
-        })
-      : translate(lang, reopened !== undefined ? 'story.studio.edit.saving' : 'story.studio.publishing')
-    : pending.awaitingNetwork
-      ? translate(lang, 'story.studio.publish.waiting')
-      : translate(lang, reopened !== undefined ? 'story.studio.edit.save' : publishChoiceTitleKey(armed));
+  const publishLabel = studioPublishLabel({ lang, publishing, progress: publishProgress, awaitingNetwork: pending.awaitingNetwork, editing: reopened !== undefined, armed });
 
   const objectName = (id: string): string =>
     id === 'overlay'

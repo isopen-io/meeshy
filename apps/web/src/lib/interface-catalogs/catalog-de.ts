@@ -777,6 +777,7 @@ const de = {
   'story.studio.failure.rateLimited': 'Zu viele Beiträge auf einmal — versuche es gleich noch einmal.',
   'story.studio.failure.onlyUnlinked': 'Zu viele der ausgewählten Personen haben heute noch keine Verbindung zu dir. Entferne sie aus der Liste oder versuche es morgen erneut.',
   'story.studio.failure.refused': 'Veröffentlichung abgelehnt.',
+  'story.studio.failure.mediaExpired': 'Dieses Medium ist auf dem Server abgelaufen: Füge es erneut ein.',
   'story.studio.failure.unavailable': 'Der Server ist nicht verfügbar.',
   'story.studio.text.add': 'Text hinzufügen',
   'story.studio.object.text': 'Text {index}',

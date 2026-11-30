@@ -781,6 +781,7 @@ const pt = {
   'story.studio.failure.rateLimited': 'Demasiadas publicações de uma vez — tente novamente daqui a pouco.',
   'story.studio.failure.onlyUnlinked': 'Muitas das pessoas escolhidas ainda não têm nenhum vínculo com você hoje. Remova-as da lista ou tente novamente amanhã.',
   'story.studio.failure.refused': 'Publicação recusada.',
+  'story.studio.failure.mediaExpired': 'Este conteúdo expirou no servidor: coloque-o novamente.',
   'story.studio.failure.unavailable': 'O servidor está indisponível.',
   'story.studio.text.add': 'Adicionar texto',
   'story.studio.object.text': 'Texto {index}',

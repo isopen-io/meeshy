@@ -777,6 +777,7 @@ const en = {
   'story.studio.failure.rateLimited': 'Too many posts at once — try again in a moment.',
   'story.studio.failure.onlyUnlinked': 'Too many of the people you chose have no connection with you yet today. Remove them from the list, or try again tomorrow.',
   'story.studio.failure.refused': 'Publication rejected.',
+  'story.studio.failure.mediaExpired': 'This media expired on the server: place it again.',
   'story.studio.failure.unavailable': 'The server is unavailable.',
   'story.studio.text.add': 'Add text',
   'story.studio.object.text': 'Text {index}',
