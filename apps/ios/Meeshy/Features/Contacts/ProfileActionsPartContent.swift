@@ -212,6 +212,7 @@ private struct ProfilePhoneSection: View {
             if circle.offersMotion {
                 MotionDetailSection(userId: request.userId)
             }
+            BloodDistanceDetailSection(userId: request.userId, name: request.displayName)
             if let board = ProfileLiveBoard.resolve(
                 level: circle.toolGateLevel, place: nil,
                 battery: circle.offersBattery ? ProfileLiveSourceRules.battery(battery, now: now) : nil,

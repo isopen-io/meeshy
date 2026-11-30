@@ -378,6 +378,7 @@ struct ConversationHeaderTagsRow: View {
                 LocalTimeHeaderLine(peer: peer)
                 SleepHeaderLine(userId: peer.userId)
                 MotionHeaderLine(userId: peer.userId)
+                BloodDistanceHeaderLine(userId: peer.userId, name: peer.name)
             }
         }
     }

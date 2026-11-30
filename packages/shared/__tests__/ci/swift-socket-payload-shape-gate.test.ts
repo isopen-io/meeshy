@@ -237,7 +237,8 @@ describe('la FORME des charges socket — ce qu\'iOS EXIGE, ce que le contrat D�
     // 40 le 2026-11-30 : LocalTimeUpdated et LocalTimeCleared (#18739), décodeurs TOLÉRANTS (annonce inconnue tue).
     // 42 le 2026-11-30 : SleepUpdated et SleepCleared (#18740), décodeurs TOLÉRANTS (annonce inconnue tue).
     // 44 le 2026-11-30 : MotionUpdated et MotionCleared (#18742), décodeurs TOLÉRANTS (mode inconnu : état retiré).
-    expect(manual.length, `types à init(from:) manuel : ${manual.join(', ')}`).toBe(44);
+    // 46 le 2026-11-30 : BloodDistanceUpdated et BloodDistanceCleared (#18752), décodeurs TOLÉRANTS (palier inconnu : état retiré).
+    expect(manual.length, `types à init(from:) manuel : ${manual.join(', ')}`).toBe(46);
   });
   /**
    * Le SECOND niveau (#18116). Trois événements de commentaire y rendent la MÊME divergence —

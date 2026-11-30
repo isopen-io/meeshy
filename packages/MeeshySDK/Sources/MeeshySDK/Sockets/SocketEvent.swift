@@ -18,6 +18,8 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case batteryPull = "battery:pull"
     case batteryPullRequested = "battery:pull-requested"
     case batteryReport = "battery:report"
+    case bloodDistanceCleared = "blood-distance:cleared"
+    case bloodDistanceUpdated = "blood-distance:updated"
     case bringRing = "bring:ring"
     case bringStopped = "bring:stopped"
     case callAlreadyAnswered = "call:already-answered"

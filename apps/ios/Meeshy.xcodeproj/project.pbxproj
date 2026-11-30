@@ -4992,6 +4992,12 @@
 		786E06E0DDB294955E38656A /* MotionDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC63AEF68B322F101CD6BE4E /* MotionDisplayTests.swift */; };
 		6A69BBFADEE98C40EA75D385 /* MotionSettingsViewModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D630B2D529FA5DA1CB0F1 /* MotionSettingsViewModelsTests.swift */; };
 		3EA9A3A4BE138852DE41B1F2 /* MockMotionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF6971CC57BD27DAD55717BE /* MockMotionService.swift */; };
+		F8526EB82452CD8A043B3C2B /* BloodDistanceCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40E0D8AED50305BA483A62C6 /* BloodDistanceCenter.swift */; };
+		890ECB46AC8E574938D262CC /* BloodDistanceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CE86CBDA9B5BCDDF3624439 /* BloodDistanceViews.swift */; };
+		EEADD089B0E5A74C91A2CF72 /* BloodDistanceWording.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA60E10263CA72B9CA2C10D7 /* BloodDistanceWording.swift */; };
+		876B6DE7C39891488749143B /* BloodDistanceCenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2806D179E46AECAF70232D7A /* BloodDistanceCenterTests.swift */; };
+		906F3FE04755843F3938F818 /* BloodDistanceDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0D40451D09578309F9652F7 /* BloodDistanceDisplayTests.swift */; };
+		5D5CE10216C9A3D05BFC9878 /* MockBloodDistanceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 012EF16FDD1A8C21993CDC9A /* MockBloodDistanceService.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -9985,6 +9991,12 @@
 		DC63AEF68B322F101CD6BE4E /* MotionDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionDisplayTests.swift; sourceTree = "<group>"; };
 		F00D630B2D529FA5DA1CB0F1 /* MotionSettingsViewModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionSettingsViewModelsTests.swift; sourceTree = "<group>"; };
 		CF6971CC57BD27DAD55717BE /* MockMotionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockMotionService.swift; sourceTree = "<group>"; };
+		40E0D8AED50305BA483A62C6 /* BloodDistanceCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BloodDistanceCenter.swift; sourceTree = "<group>"; };
+		6CE86CBDA9B5BCDDF3624439 /* BloodDistanceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BloodDistanceViews.swift; sourceTree = "<group>"; };
+		DA60E10263CA72B9CA2C10D7 /* BloodDistanceWording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BloodDistanceWording.swift; sourceTree = "<group>"; };
+		2806D179E46AECAF70232D7A /* BloodDistanceCenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BloodDistanceCenterTests.swift; sourceTree = "<group>"; };
+		E0D40451D09578309F9652F7 /* BloodDistanceDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BloodDistanceDisplayTests.swift; sourceTree = "<group>"; };
+		012EF16FDD1A8C21993CDC9A /* MockBloodDistanceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockBloodDistanceService.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11747,6 +11759,7 @@
 				19023DF38BE17F796BC564DB /* MockLocalTimeService.swift */,
 				BC78ECBB74E7F6309FC9AE7B /* MockSleepService.swift */,
 				CF6971CC57BD27DAD55717BE /* MockMotionService.swift */,
+				012EF16FDD1A8C21993CDC9A /* MockBloodDistanceService.swift */,
 				B9F1E9485A4F581B21B3DCCA /* MockPhoneReachabilityService.swift */,
 				CE87654142A6243C964F8E3A /* MockPostService.swift */,
 				AF27ED03C1648E86B0B43593 /* MockPostServiceRequirementParityTests.swift */,
@@ -11859,6 +11872,7 @@
 				30910B240D8F7E50E719C012 /* LocalTime */,
 				945857E0DCED3D6DE1BDA1AF /* Sleep */,
 				B39A2F17860737FBA9E14A13 /* Motion */,
+				BF06346742222DAC0A492730 /* BloodDistance */,
 				82F74759DB9CAC59E9070185 /* PhoneReachability */,
 				2C653A88DAB5C8FDC4D0DEA4 /* Profile */,
 				4C83CEAC9354B068009FB5D1 /* River */,
@@ -16007,6 +16021,7 @@
 				380D67D117C8EA27F737CCE7 /* LocalTime */,
 				6AD6A011E723746FA912CF53 /* Sleep */,
 				D54F981CCD45E2B0C1F4DFAF /* Motion */,
+				FC301AB069A29AE927E60EC4 /* BloodDistance */,
 				E32A2DCF57E2A10322302A42 /* PhoneReachability */,
 				BEA1187ADB72D2EF448ADBC6 /* Profile */,
 				94A04AF22BCD0C125F728C9F /* River */,
@@ -16503,6 +16518,25 @@
 				DD522D6610A96D144901360D /* LocalTimeDisplayAndSettingsTests.swift */,
 			);
 			path = LocalTime;
+			sourceTree = "<group>";
+		};
+		FC301AB069A29AE927E60EC4 /* BloodDistance */ = {
+			isa = PBXGroup;
+			children = (
+				40E0D8AED50305BA483A62C6 /* BloodDistanceCenter.swift */,
+				6CE86CBDA9B5BCDDF3624439 /* BloodDistanceViews.swift */,
+				DA60E10263CA72B9CA2C10D7 /* BloodDistanceWording.swift */,
+			);
+			path = BloodDistance;
+			sourceTree = "<group>";
+		};
+		BF06346742222DAC0A492730 /* BloodDistance */ = {
+			isa = PBXGroup;
+			children = (
+				2806D179E46AECAF70232D7A /* BloodDistanceCenterTests.swift */,
+				E0D40451D09578309F9652F7 /* BloodDistanceDisplayTests.swift */,
+			);
+			path = BloodDistance;
 			sourceTree = "<group>";
 		};
 		D54F981CCD45E2B0C1F4DFAF /* Motion */ = {
@@ -19763,6 +19797,9 @@
 				226BAEC45C7BD4738E142E42 /* SleepWording.swift in Sources */,
 				581905D2527B02CF4034253B /* CallDrivingWarning.swift in Sources */,
 				1CB31BF23DBF3C4DAE5EB1D3 /* MotionCenter.swift in Sources */,
+				F8526EB82452CD8A043B3C2B /* BloodDistanceCenter.swift in Sources */,
+				890ECB46AC8E574938D262CC /* BloodDistanceViews.swift in Sources */,
+				EEADD089B0E5A74C91A2CF72 /* BloodDistanceWording.swift in Sources */,
 				375B3655662E6FAEC1AA73F3 /* MotionReporter.swift in Sources */,
 				DB404CE971F2256160755B01 /* MotionSettingsSections.swift in Sources */,
 				7CD92224499F2ABB7843003E /* MotionSharingStore.swift in Sources */,
@@ -21899,6 +21936,9 @@
 				FAEAE2F7FDCA8A83ABA5EBE4 /* MockSleepService.swift in Sources */,
 				E32C8EBBF48521DD6935D953 /* CallDrivingWarningTests.swift in Sources */,
 				C023F193AE3C7FB9A7061670 /* MotionCenterTests.swift in Sources */,
+				876B6DE7C39891488749143B /* BloodDistanceCenterTests.swift in Sources */,
+				906F3FE04755843F3938F818 /* BloodDistanceDisplayTests.swift in Sources */,
+				5D5CE10216C9A3D05BFC9878 /* MockBloodDistanceService.swift in Sources */,
 				786E06E0DDB294955E38656A /* MotionDisplayTests.swift in Sources */,
 				6A69BBFADEE98C40EA75D385 /* MotionSettingsViewModelsTests.swift in Sources */,
 				3EA9A3A4BE138852DE41B1F2 /* MockMotionService.swift in Sources */,

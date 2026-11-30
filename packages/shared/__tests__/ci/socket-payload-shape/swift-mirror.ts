@@ -98,7 +98,8 @@ export const MINIMUM_SWIFT_ROUTES = 120;
 // 177 le 2026-11-30 : `local-time:updated` et `local-time:cleared` (#18739), iOS lit l'heure locale d'un Ami.
 // 179 le 2026-11-30 : `sleep:updated` et `sleep:cleared` (#18740), iOS lit le sommeil déduit d'un Proche.
 // 181 le 2026-11-30 : `motion:updated` et `motion:cleared` (#18742), iOS lit le mode de déplacement d'un Sang.
-export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 181;
+// 183 le 2026-11-30 : `blood-distance:updated` et `blood-distance:cleared` (#18752), iOS lit la distance d'un Sang.
+export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 183;
 
 export type SwiftProperty = {
   /** La clé du FIL : le `CodingKeys` s'il existe, sinon le nom Swift. */

@@ -72,6 +72,7 @@ import me.meeshy.ui.component.sleep.SleepPersonSection
 import me.meeshy.ui.component.sleep.SleepPersonSurface
 import me.meeshy.ui.component.motion.MotionPersonSection
 import me.meeshy.ui.component.motion.MotionPersonSurface
+import me.meeshy.ui.component.blooddistance.BloodDistancePersonLine
 import me.meeshy.ui.profile.ProfileFullscreenImage
 import me.meeshy.ui.profile.ProfileFullscreenImageViewer
 import me.meeshy.ui.theme.MeeshyMotion
@@ -261,6 +262,8 @@ internal fun ProfileSheetLoadedContent(
                                 name = header.displayName,
                                 surface = MotionPersonSurface.PROFILE,
                             )
+                            // Sa distance (#18752) : « à 3,2 km », rien sans état ou une fois expiré.
+                            BloodDistancePersonLine(userId = profile.id, name = header.displayName)
                         }
                         AnimatedContent(
                             targetState = tabs.selected,

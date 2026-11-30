@@ -65,6 +65,10 @@ extension ConversationInfoSheet {
                 MotionDetailSection(userId: peer)
                     .padding(.horizontal, MeeshySpacing.xl)
                     .padding(.top, MeeshySpacing.sm)
+                // Sa distance (#18752) : « à 3,2 km », seulement quand nos deux positions se partagent ; rien sinon.
+                BloodDistanceDetailSection(userId: peer, name: conversation.displayName)
+                    .padding(.horizontal, MeeshySpacing.xl)
+                    .padding(.top, MeeshySpacing.sm)
             }
 
             Text(String(format: String(localized: "conversation.info.created-on", defaultValue: "Créé le %@", bundle: .main), conversation.createdAt.formatted(.dateTime.day().month().year())))

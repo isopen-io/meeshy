@@ -22,6 +22,7 @@ struct OverlayHost: ViewModifier {
                 LocalTimeCenter.start()
                 SleepCenter.start()
                 MotionCenter.start()
+                BloodDistanceCenter.start()
                 FallDetectionCenter.start()
             }
             .sheet(isPresented: $isCrashSheetPresented) {

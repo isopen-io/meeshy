@@ -31,6 +31,7 @@ enum MessageSocketRoutes {
             localTime(manager),
             sleep(manager),
             motion(manager),
+            bloodDistance(manager),
             fall(manager),
             sharedLocation(manager),
             conversations(manager),
