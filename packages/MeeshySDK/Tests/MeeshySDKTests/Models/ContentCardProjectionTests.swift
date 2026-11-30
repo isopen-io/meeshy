@@ -127,6 +127,30 @@ struct ContentCardProjectionTests {
         #expect(!bare.isBookmarkedByMe)
     }
 
+    @Test func init_likedByMe_isTheReadersOwn_andAbsentMeansNotLiked() throws {
+        #expect(try card(#""type":"POST","content":"x","isLikedByMe":true"#).isLikedByMe)
+        #expect(!(try card(#""type":"POST","content":"x""#).isLikedByMe))
+    }
+
+    @Test func init_viewedByMe_isSeen_notSeen_orUnknownWhenTheGatewaySaysNothing() throws {
+        #expect(try card(#""type":"POST","content":"x","isViewedByMe":true"#).isViewedByMe == true)
+        #expect(try card(#""type":"POST","content":"x","isViewedByMe":false"#).isViewedByMe == false)
+        #expect(try card(#""type":"POST","content":"x""#).isViewedByMe == nil)
+    }
+
+    @Test func init_ownerId_isTheLinkedPostsAuthor() throws {
+        #expect(try card(#""type":"POST","content":"x""#).ownerId == "6ada27bf28983c39d9838be9")
+    }
+
+    // MARK: - Graine du visuel sans média
+
+    @Test func init_imagerSeed_isDrawnFromThePostId_neverFromItsText() throws {
+        let one = try card(#""type":"POST","content":"Un texte""#)
+        let other = try card(#""type":"POST","content":"Un tout autre texte""#)
+        #expect(one.imagerSeed == PublicationVisualSeed(publicationId: "66f0c0ffee0000000000c0de"))
+        #expect(other.imagerSeed == one.imagerSeed)
+    }
+
     // MARK: - Republication
 
     @Test func init_bareRepost_showsTheOriginal_withTheLinkedPostsCounters() throws {
@@ -138,6 +162,8 @@ struct ContentCardProjectionTests {
         #expect(repost.media?.kind == .video)
         #expect(repost.media?.aspectRatio == ContentCard.portraitAspectRatio)
         #expect(repost.stats.views == 3)
+        #expect(repost.ownerId == "6ada27bf28983c39d9838be9")
+        #expect(repost.imagerSeed == PublicationVisualSeed(publicationId: "66f0c0ffee0000000000beef"))
     }
 
     @Test func init_quoteWithItsOwnText_showsItsOwnText() throws {
