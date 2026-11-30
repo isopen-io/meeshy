@@ -204,6 +204,18 @@ class CallAnalyticsTest {
         assertThat(fieldsOf(analytics)["codec"]).isEqualTo("x".repeat(50))
     }
 
+    @Test
+    fun `a surrogate pair straddling the fiftieth unit is dropped whole, never left as a lone high half`() {
+        assertThat(CallAnalytics.boundedCodec("a".repeat(49) + "\uD83D\uDE00")).isEqualTo("a".repeat(49))
+    }
+
+    @Test
+    fun `a surrogate pair ending exactly on the fiftieth unit is kept`() {
+        val codec = "a".repeat(48) + "\uD83D\uDE00"
+
+        assertThat(CallAnalytics.boundedCodec(codec)).isEqualTo(codec)
+    }
+
     // --- endReason wire tokens ---------------------------------------------------
 
     @Test

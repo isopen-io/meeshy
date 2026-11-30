@@ -56,6 +56,13 @@ describe('le rapport de fin d’appel `call:analytics` (#8047)', () => {
     expect(analyticsPayload(withCodec(withCodec(createTelemetry(0), 'VP8'), null), { ...context, now: 1 }).codec).toBe('VP8');
   });
 
+  test('la borne du codec ne coupe jamais une paire de substitution : à cheval sur la 50e unité, la paire part entière (#21091)', () => {
+    const codecOf = (codec: string) => analyticsPayload(withCodec(createTelemetry(0), codec), { ...context, now: 1 }).codec;
+    expect(codecOf(`${'a'.repeat(49)}😀`)).toBe('a'.repeat(49));
+    expect(codecOf(`${'a'.repeat(48)}😀`)).toBe(`${'a'.repeat(48)}😀`);
+    expect(codecOf('x'.repeat(80))).toBe('x'.repeat(50));
+  });
+
   test('les sous-titres comptent quand ils ont été LUS, pas codés en dur ; le web n’a ni effet ni filtre', () => {
     expect(analyticsPayload(createTelemetry(0), { ...context, now: 1 }).transcriptionUsed).toBe(false);
     const payload = analyticsPayload(markCaptions(createTelemetry(0)), { ...context, now: 1 });
