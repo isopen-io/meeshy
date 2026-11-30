@@ -17,7 +17,6 @@ import { conversationStatsService } from '../../services/ConversationStatsServic
 import type { Message } from '@meeshy/shared/types/index';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { UnifiedAuthRequest } from '../../middleware/auth';
-import { messageValidationHook } from '../../middleware/rate-limiter';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { editedMessageResponseSchema, patchedMessageResponseSchema } from './messages-advanced-shared';
 import { reconcileEditedMentions } from '../../services/messaging/messageMentions';
@@ -148,8 +147,7 @@ export function registerEditMessagePutRoute(
         500: errorResponseSchema
       }
     },
-    preValidation: [requiredAuth],
-    preHandler: [messageValidationHook]
+    preValidation: [requiredAuth]
   }, async (request, reply) => {
     try {
       const bodyResult = EditMessageBodySchema.safeParse(request.body);
@@ -643,8 +641,7 @@ export function registerEditMessagePatchRoute(
         500: errorResponseSchema
       }
     },
-    preValidation: [requiredAuth],
-    preHandler: [messageValidationHook]
+    preValidation: [requiredAuth]
   }, async (request, reply) => {
     try {
       const { messageId } = request.params;
