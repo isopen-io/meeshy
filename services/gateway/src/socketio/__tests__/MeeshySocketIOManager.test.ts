@@ -2479,21 +2479,59 @@ describe('MeeshySocketIOManager', () => {
     // -----------------------------------------------------------------------
 
     // #13298 — l'AMI bloqueur n'est plus ADRESSÉ (`acceptedFriendIds`) ; `.except()` reste.
-    it("n'adresse plus un AMI qui a bloqué le sujet, et exclut toujours son socket", async () => {
+    it("n'adresse plus un AMI qui a bloqué le sujet, et exclut toujours sa ROOM", async () => {
       stubSubject();
       stubPresenceRelations({ friendIds: ['user-blocker', 'user-friend'], blockerIds: ['user-blocker'] });
+      // La carte reste peuplée : c'est ce qui rend le témoin sensible au retour
+      // à une exclusion par `socket.id` (#21081). Le manager ne la lit plus
+      // pour composer son exclusion.
       (manager as any).userSockets.set('user-blocker', new Set(['sock-blocker']));
 
       await (manager as any)._broadcastUserStatus('user-subject', true, false);
 
       expect(rec.rooms()).not.toContain(ROOMS.user('user-blocker'));
       expect(rec.rooms()).toContain(ROOMS.user('user-friend'));
-      expect(rec.emissions.every((e) => e.excluded.includes('sock-blocker'))).toBe(true);
+      // #21081 — la ROOM PERSONNELLE du bloqueur, que chaque nœud résout chez
+      // lui, et non un `socket.id` que seul CE processus connaît.
+      expect(rec.emissions.every((e) => e.excluded.includes(ROOMS.user('user-blocker')))).toBe(true);
+      expect(rec.emissions.some((e) => e.excluded.includes('sock-blocker'))).toBe(false);
     });
 
-    it("n'appelle pas except() quand aucun bloqueur n'a de socket vivant", async () => {
+    /**
+     * #21081 — le témoin qui a changé de PROPRIÉTÉ, et il faut le dire.
+     *
+     * Il s'appelait « n'appelle pas except() quand aucun bloqueur n'a de socket
+     * vivant » et attestait une optimisation de la carte de PROCESSUS :
+     * l'intersection `bloqués ∩ connectés-ici` se faisait en mémoire, donc un
+     * bloqueur hors ligne ne coûtait rien.
+     *
+     * Cette intersection était précisément le défaut : elle ne pouvait pas voir
+     * un bloqueur connecté AILLEURS. L'exclusion porte donc désormais sur
+     * l'IDENTITÉ, sans condition de connexion — et c'est sans conséquence sur
+     * la remise, **une room sans socket n'excluant personne**, ce que le
+     * commentaire de production affirmait déjà de son côté (« un id en relation
+     * de blocage qui n'a aucun socket vivant n'apporte rien à `.except()` »).
+     *
+     * Ce qu'elle coûte, et qu'il serait malhonnête de taire : la charge publiée
+     * par le redis-adapter porte un nom de room par compte en relation de
+     * blocage avec le sujet, qu'il soit connecté ou non — |blockedUserIds|, une
+     * quantité que le sujet contrôle et qui vaut 0 pour la quasi-totalité des
+     * comptes, au lieu de |bloqués ∩ connectés sur ce nœud|.
+     */
+    it("nomme la room du bloqueur même HORS LIGNE — l'exclusion est une identité, plus une connexion", async () => {
       stubSubject();
       stubPresenceRelations({ friendIds: ['user-friend'], blockerIds: ['user-offline-blocker'] });
+
+      await (manager as any)._broadcastUserStatus('user-subject', true, false);
+
+      expect(rec.emissions.every((e) => e.excluded.includes(ROOMS.user('user-offline-blocker')))).toBe(true);
+    });
+
+    it("n'exclut RIEN quand le sujet n'a aucune relation de blocage", async () => {
+      // Le contrôle du témoin ci-dessus : sans lui, « la room du bloqueur est
+      // nommée » serait aussi vrai d'un code qui exclut tout le monde.
+      stubSubject();
+      stubPresenceRelations({ friendIds: ['user-friend'] });
 
       await (manager as any)._broadcastUserStatus('user-subject', true, false);
 

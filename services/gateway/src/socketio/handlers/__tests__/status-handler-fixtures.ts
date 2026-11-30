@@ -6,8 +6,10 @@
  */
 import { jest } from '@jest/globals';
 import type { Socket } from 'socket.io';
+import { ROOMS } from '@meeshy/shared/types/socketio-events';
 
 import { StatusHandler } from '../StatusHandler';
+import type { ConversationRoomIO } from '../../conversationRoomOccupants';
 
 export const CONV_ID = '507f1f77bcf86cd799439011';
 export const USER_ID = '507f1f77bcf86cd799439012';
@@ -51,6 +53,28 @@ export function makeSocket(overrides: Record<string, any> = {}): Socket {
     emit: jest.fn(),
     ...overrides,
   } as unknown as Socket;
+}
+
+/**
+ * L'`io` que l'audience de frappe interroge (#21081) : une room de conversation
+ * occupée par les clés passées.
+ *
+ * Chaque socket y porte sa room PERSONNELLE, parce que c'est là que l'audience
+ * lit l'identité d'un occupant — `admitPersonalRooms` (#20817) refusant toute
+ * socket qui n'a pas pu rejoindre la sienne. Un double qui l'omettrait
+ * rendrait `'unproven'`, donc tairait la frappe.
+ */
+export function makeRoomIo(occupantKeys: readonly string[]): ConversationRoomIO {
+  const sockets = occupantKeys.map((key) => ({
+    id: `socket-of-${key}`,
+    rooms: new Set([`socket-of-${key}`, ROOMS.user(key), ROOMS.conversation(CONV_ID)]),
+  }));
+  return { in: () => ({ fetchSockets: async () => sockets }) };
+}
+
+/** Un `io` dont la lecture de room TOMBE — le chemin fail-closed du verdict. */
+export function makeBrokenRoomIo(error = new Error('fetchSockets failed')): ConversationRoomIO {
+  return { in: () => ({ fetchSockets: async () => { throw error; } }) };
 }
 
 export function makeStatusService() {
@@ -114,8 +138,15 @@ export function makeHandler({
   connectedUsers = makeConnectedUsers(),
   socketToUser = new Map([[SOCKET_ID, USER_ID]]),
   userSockets = new Map<string, Set<string>>(),
-} = {}) {
+  io,
+}: Record<string, any> = {}) {
   return new StatusHandler({
+    // La TOPOLOGIE par défaut de ces fabriques : UN nœud, et tout connecté
+    // occupe la room — ce qui garde aux suites d'avant #21081 le sens qu'elles
+    // avaient, où « connecté » et « dans la room » se confondaient. Une suite
+    // qui veut la distinction (un occupant d'un AUTRE nœud, absent des cartes
+    // de processus) passe son propre `io`.
+    io: io ?? makeRoomIo([...connectedUsers.keys()]),
     prisma,
     statusService: statusService as any,
     privacyPreferencesService: privacyPreferencesService as any,
