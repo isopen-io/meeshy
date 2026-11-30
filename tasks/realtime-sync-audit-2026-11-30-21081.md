@@ -403,6 +403,22 @@ les contenait toutes les cinq.
 > — a besoin d'un quatrième tas quand c'est la COMMANDE qui est fausse, et
 > celui-là ne se trie pas, il se relance.
 
+### Le tri des rouges du tronc, sous la config du DÉPÔT
+
+Deux rouges, tous deux triés avec leur discriminant — aucun n'est à ce lot.
+
+| suite | tas | discriminant |
+|---|---|---|
+| `unit/services/UploadProcessor.heif-conversion` | **ENVIRONNEMENT** | `command -v heif-convert` ⇒ ABSENT (comme `avifenc` et `jpegtran` ; seul `ffmpeg` est là). C'est l'un des six que le `CLAUDE.md` racine documente |
+| `tsc-never-loaded-tests-ratchet` | **CONTENTION** | **VERT joué seul** (2 témoins, plafond de 76 tenu). Dans le tronc, c'est son PREMIER témoin qui tombe — « la commande voit bien un corpus substantiel » — sur `Received: 0` : son `tsc` enfant, qui demande un tas de 8 Go, est mort sans rien produire |
+
+Le second mérite d'être dit pour lui-même : **le cliquet a rendu une mesure
+FAUSSE (zéro erreur) et son propre garde-fou l'a attrapée plutôt que de
+verdir.** C'est exactement ce que le cycle précédent avait consigné de lui, et
+c'est la forme qu'on veut d'un instrument : *une commande cassée rendrait zéro
+erreur et passerait au vert*, donc le cliquet borne sa propre mesure par un
+plancher de bruit attendu.
+
 **Tout rejoué sur l'arbre FUSIONNÉ** (doctrine #18654) : `origin/dev` à
 `41a090c11` est fusionnée dans la branche, sans conflit — aucun des 20 fichiers
 qu'elle apporte n'est touché par ce lot. Branche partie de `origin/dev` à
