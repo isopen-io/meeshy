@@ -342,10 +342,14 @@ P2025 → NotFoundError
 
 ## Rate Limiting
 - Global: 300 req/min per IP
-- Mentions: max 50 per message, 5/min per recipient
+- Mentions (#21033 — mesuré, l'annonce précédente « max 50 per message, 5/min per recipient » était vraie sur les chiffres et muette sur l'essentiel) :
+  - **50 par message, comptés en PERSONNES distinctes, et la règle TRONQUE — elle ne refuse jamais un envoi.** `MAX_MENTIONS_PER_MESSAGE` (`validation/mention-list.ts`) s'applique au point où les deux sources de la liste convergent (`computeValidatedMentions`, `services/messaging/messageMentions.ts`), donc pour l'extraction depuis le contenu comme pour la liste explicite du compositeur, et sur les DEUX transports. La liste explicite est DÉDOUBLONNÉE avant la troncature (#17073) : le plafond compte des personnes, pas des occurrences, et `[victime ×50]` ne consomme pas cinquante créneaux.
+  - **5 par minute et par PAIRE (expéditeur → destinataire), sur la NOTIFICATION, jamais sur le message.** `consumeMentionBudget` (`services/notifications/NotificationService.ts`) ; au-delà, la ligne `Mention` et le surlignage restent, seule la notification n'est pas créée. Un seul site CONSOMME (#17073 : le prédicat qui mutait était interrogé deux fois, donc le budget réel était 2) ; `mentionBudgetAllows` est la question PURE que les éventails posent en filtre. Les trois familles de mention le partagent — message, publication, commentaire.
+  - La fenêtre vit **en MÉMOIRE DE PROCESSUS** (`recentMentions`), donc le plafond est par INSTANCE de passerelle, pas par grappe : dette mesurée en livrant #21033, suivie par #21078.
+  - **Il n'y a PAS de refus en amont sur un compte textuel de `@mot`** — `validateMentionCount` / `messageValidationHook` l'opposaient à trois routes REST, et le retrait (#21033) dit pourquoi à la place qu'ils occupaient : ils comptaient une propriété du TEXTE (une adresse e-mail comprise) pour décider d'une règle sur des PERSONNES, et refusaient là où la loi tronque.
 - Contact identifiers (#8104): `POST /users/me/contacts/match`, `POST /users/me/contacts/sync` and `PUT`/`PATCH /directory/contacts` share ONE bucket per account counted in submitted IDENTIFIERS (phones + emails + usernames), not requests — 20 000/hour and 50 000/day (`utils/contact-identifier-budget.ts`). A 5 000-contact book at 3 identifiers each passes in 2 000-contact batches; a repeated sweep gets `429 CONTACT_IDENTIFIER_BUDGET_EXCEEDED`
 - Discoverability (#8104): `hideProfileFromSearch` is honoured by EVERY identifier → account resolution (contacts match/sync/directory read, `/users/email/:email`, `/users/phone/:phone`, `/users/search`, `/directory/people`, mention directory) through ONE law, `services/profile-discoverability.ts` — hidden unless self or accepted friend, fail-closed
-- Community additions without consent (#19812): `POST /communities/:id/invite` and `POST /communities/:id/members` share ONE budget (`utils/community-addition-budget.ts`) — 30/hour and 100/day per ACTOR (debited before `isAddableUser`, so probing non-addable accounts costs), 10/day per ADDED person across all actors (debited only for a write, never when the actor is already refused); `429 COMMUNITY_ADDITION_BUDGET_EXCEEDED` + `Retry-After`
+- Community additions without consent (#19812): `POST /communities/:id/invite` and `POST /communities/:id/members` share ONE budget (`utils/community-addition-budget.ts`) — 30/hour and 100/day per ACTOR (debited before `isAddableUser`, so probing non-addable accounts costs), 10/day per ADDED person across all actors (debited only for a write, never when the actor is already refused), of which at most 3/day from the SAME actor (#20464 — an add/remove cycle cannot drain a person's bucket); `429 COMMUNITY_ADDITION_BUDGET_EXCEEDED` + `Retry-After`. Creating a salon in a community (`POST /conversations` with `communityId`) spends the same buckets, at the number of ENTRANTS (#20464); so do attaching a conversation to a PRIVATE community and switching a community to private, which admits its salon occupants (#20694 — the platform team's admin switch is dispensed: admin rank + written reason + audit log); in the creator's switch, an occupant whose own bucket is full no longer refuses the whole switch: they don't enter, aren't notified, leave the salons like a non-addable account, and the creator doesn't pay for them — `spendCommunityEntrantsSparingSaturated`, #20705 — while attaching stays all-or-nothing); adding ONE person to a salon of a private community (`POST /conversations/:id/participants`, `POST /conversations/:id/invite`) spends them too (#20703 — a batch answers `throttled` per refused person, the legacy `userId` form a 429), and so does ringing someone into a call of such a salon (`call:invite-participant`, #20740 — same buckets, reached through the server posed by `setCommunityAdmissionBudgetHost` at Socket.IO mount; refused ⇒ ack `RATE_LIMITED` + `retryAfter`, #20795; a refused invitation toward a blocked, deactivated or banned person in such a salon costs one unit too, unless the inviter may admit nobody; the `legacy-guest` of a single call enters nothing and pays nothing). An accepted debit whose write does not happen (ban race, vanished row, write that throws) is GIVEN BACK (`spendCommunitySalonAdmissionUndoable` + `givenBackOnFailure`); an attempt toward a non-addable account is not, and a debit Redis did not count (outage ⇒ `consume` null, fail-open) is never given back (#20795). Joining by link is dispensed (voluntary); unbanning pays only when it brings the person BACK into the community, and a refusal lifts the ban without restoring membership (`decisions/2026-11-28-l-entree-par-lien-ne-paie-pas-le-budget-des-ajouts-le-debannissement-si-20740.md`)
 - Status updates: throttled to once per 5 seconds
 - No per-account cap on message sending: `registerMessageRateLimiter` (20/min) had no production caller and was removed by #4687 — the global 300 req/min limiter is the only guard on `POST /messages`
 
@@ -480,6 +484,37 @@ Reference: `docs/superpowers/specs/2026-03-17-architecture-bible-design.md` Patt
 ### Auth User Cache
 Auth middleware Prisma query should be cached in Redis (5min TTL).
 Invalidate on: profile update, role change, language change.
+
+### Un cache invalidable a TROIS états, et le troisième n'existe que si on le nomme
+
+Chaud, froid, **en vol**. Sans carte de lectures en vol, un cache mémoire qui lit
+la base sur un miss porte deux défauts, et le second annule sa raison d'être :
+
+- K appels concurrents pour la MÊME clé paient K allers-retours (*stampede*) —
+  invisible aux témoins de valeur, chacun rendant la bonne réponse ;
+- **une invalidation ne peut pas gagner contre une lecture déjà partie.** La
+  purge vide le cache ; la lecture d'AVANT y remet sa valeur périmée APRÈS, pour
+  tout le TTL. C'est exactement le symptôme qu'un cache invalidable existe pour
+  supprimer.
+
+> La question n'est pas « la purge atteint-elle toutes les copies ? » — une
+> question d'INVENTAIRE — mais **« que fait la purge d'une lecture PARTIE AVANT
+> elle ? »**, une question d'ORDRE, qu'aucun inventaire ne rend.
+
+Référence : `services/preferences/privacy-cache.ts` (#21008) — carte de promesses
+par clé, bornée et SANS TTL (l'entrée se retire dans les deux issues, synchronement
+dans le premier gestionnaire attaché à la lecture ; une expiration créerait un état
+« en vol mais expiré » indiscernable d'une entrée NEUVE), retrait comparant
+l'IDENTITÉ de la promesse, et un compteur d'invalidations capturé au départ qui
+décide du RANGEMENT — jamais de ce qui est rendu à l'appelant. Décision :
+`decisions/2026-11-29-le-cache-des-preferences-dedouble-ses-lectures-en-vol-21008.md`.
+
+**Et une défense posée chez un APPELANT ne protège que cet appelant.** Le drain de
+reconnexion sérialisait ses K lectures derrière une lecture jetée (#20978) ; la
+déduplication dans l'unité partagée couvre TOUS les sites d'appel du cache, et
+l'atténuation est partie avec le lot. Le compte n'est pas écrit ici — le lot
+l'avait estimé à sept et mesuré à plus de vingt ; il se relève par
+`grep -rn 'loadPrivacyPreferencesCached(' src | grep -v __tests__`.
 
 ### ConversationId Cache
 `normalizeConversationId` MUST cache identifier→ObjectId mapping in memory (immutable data).

@@ -333,11 +333,34 @@ describe('Attachments — la vidéo : lecteur réel avec URL, repli D-42 sans fi
     expect(html).toContain('>0:12<');
   });
 
-  test('SANS fichier (fileUrl vide) : repli D-42 lisible — glyphe, nom, taille en dernier recours', () => {
+  /**
+   * La taille passe par `formatPreviewFileSize` depuis #20935 — le formateur
+   * canonique inter-clients, qui ÉCHELONNE o/Ko/Mo/Go par langue — et pour 0
+   * octet il rend « 0 o », jamais « 0 Ko » (`bytes < 1024` ⇒ unité `b`).
+   *
+   * **Cette attente était restée sur la forme d'AVANT**, et c'est le motif que
+   * la directive #18654 décrit : #20938 a mis à jour SON témoin
+   * (`video-tile.test.tsx`, l'axe Mo) et pas cette suite SŒUR, qui assert la
+   * même unité sur le même composant depuis une autre porte. Les deux gates du
+   * lot étaient verts ; la suite complète du web, non.
+   *
+   * > **Un lot qui change une UNITÉ doit chercher ses attentes par la CHAÎNE
+   * > qu'il cesse de produire** (`0 Ko`), pas seulement par le composant qu'il
+   * > touche : la chaîne vit là où personne ne pense à regarder.
+   *
+   * ⚠️ **Ce témoin constate l'unité, il n'ENDOSSE pas le « 0 ».** Le DOCUMENT,
+   * dans ce même fichier, garde `attachment.fileSize > 0 ? … : null` et ne
+   * rend donc RIEN pour une taille inconnue — c'est la règle #10748, « un
+   * document de taille inconnue ne s'annonce pas "0 Ko", comme sur iOS ». Le
+   * repli VIDÉO, lui, annonce « 0 o ». La divergence est ANTÉRIEURE à #20935
+   * (le code d'avant rendait « 0 Ko ») : ce lot-là a changé l'unité, pas la
+   * garde. Elle est suivie par **#20972**, et ne se tranche pas dans un témoin.
+   */
+  test('SANS fichier (fileUrl vide) : repli D-42 lisible — glyphe, nom, taille ÉCHELONNÉE en dernier recours', () => {
     const html = renderOne(videoWithoutUrl, { languages: ['fr'] });
     expect(html).toContain('data-video-fallback');
     expect(html).toContain('>Vidéo<');
-    expect(html).toContain('>0 Ko<');
+    expect(html).toContain('>0 o<');
     expect(html).not.toContain('<video');
   });
 

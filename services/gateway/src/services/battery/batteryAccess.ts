@@ -19,11 +19,11 @@ import {
 } from '@meeshy/shared/types/battery';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import { resolveEmitterConsent } from '@meeshy/shared/utils/relation-emitter-consent';
-import { comptesAuMoins } from '../friendship';
+import { comptesAuMoins, liensStockesAuMoins } from '../friendship';
 import { pairAccessAmong, type PairAccessDb, type PairAccessSubject } from '../relations/pairAccess';
 import { bloodBundleAcceptedOf, relationPairConsentFor, type PairStoredConsent, type StoredConsentFeature } from '../relations/relationConsent';
 import { relationBloodLocked } from '@meeshy/shared/utils/relation-emitter-consent';
-import { teamPeerCandidates } from '../relations/teamPeers';
+import { teamAccountIds, teamPeerCandidates } from '../relations/teamPeers';
 import { isUsableAccount, ACCOUNT_STATE_SELECT } from '../relations/usableAccount';
 
 export type BatteryDb = PairAccessDb & Pick<PrismaClient, 'relationFeatureSetting'>;
@@ -154,4 +154,61 @@ export async function batteryCandidatesOf(prisma: BatteryDb, subjectId: string):
     teamPeerCandidates(prisma, subjectId),
   ]);
   return [...new Set([...linked.map((link) => link.id), ...team])].filter((id) => id !== subjectId);
+}
+
+/**
+ * Les émetteurs qui ont pu SERVIR `readerId` : ses Proches et ses Sangs, et tout compte qui porte un
+ * rôle de l'équipe — même quand `readerId` n'en est plus un, ou que son compte est parti : c'est
+ * justement ce qu'il a perdu qui retire ses collègues de `batteryCandidatesOf` (#20840). Le volet
+ * lecteur d'un `reconcile*OfAccount` part de cet ensemble, jamais des seuls candidats. Les deux moitiés
+ * se lisent en ENTIER, jamais par une fenêtre (#20866 pour l'équipe, #20923 pour les liens) : un émetteur
+ * non énuméré garderait le compte parti dans son registre « servie à ».
+ */
+export async function formerEmittersOf(prisma: FormerEmittersDb, readerId: string): Promise<readonly string[]> {
+  const [linked, team] = await Promise.all([liensStockesAuMoins(prisma, readerId, 'CLOSE'), teamAccountIds(prisma)]);
+  return [...new Set([...linked, ...team])].filter((id) => id !== readerId);
+}
+
+/** Ce que {@link formerEmittersOf} lit : les liens et l'équipe. */
+export type FormerEmittersDb = Parameters<typeof liensStockesAuMoins>[0] & Parameters<typeof teamAccountIds>[0];
+
+/** La lecture de {@link formerEmittersOf} qu'une sortie de compte remet à ses cinq relais. */
+export type FormerEmitters = () => Promise<readonly string[]>;
+
+/**
+ * {@link formerEmittersOf} lue UNE fois pour toute une sortie (#20973) : les cinq relais la partagent au lieu de
+ * relire chacun les liens paginés et l'équipe. Une lecture qui ÉCHOUE n'est pas gardée : le relais suivant relit.
+ */
+export function sharedFormerEmitters(prisma: FormerEmittersDb, readerId: string): FormerEmitters {
+  let pending: Promise<readonly string[]> | null = null;
+  return () => {
+    if (pending) return pending;
+    const reading = formerEmittersOf(prisma, readerId);
+    pending = reading;
+    reading.catch(() => {
+      if (pending === reading) pending = null;
+    });
+    return reading;
+  };
+}
+
+/** Le relais lit ses émetteurs dans la lecture partagée qu'on lui remet, sinon il les lit lui-même. */
+export const formerEmittersFor = (prisma: FormerEmittersDb, readerId: string, shared: FormerEmitters | undefined): Promise<readonly string[]> =>
+  shared ? shared() : formerEmittersOf(prisma, readerId);
+
+/**
+ * Le volet lecteur d'une réconciliation, un émetteur après l'autre : un émetteur dont le verrou reste
+ * pris (ou dont l'écriture lève) n'interrompt pas les suivants. La PREMIÈRE erreur est relevée à la
+ * fin, pour que l'appelant sache que tout n'est pas soldé (#20840, audit).
+ */
+export async function settleEach<T>(items: readonly T[], run: (item: T) => Promise<void>): Promise<void> {
+  const failures: unknown[] = [];
+  for (const item of items) {
+    try {
+      await run(item);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
 }

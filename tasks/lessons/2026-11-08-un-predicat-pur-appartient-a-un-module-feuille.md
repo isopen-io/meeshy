@@ -57,3 +57,49 @@ nomme le défaut mesuré, pas un goût d'architecture.
    PROCHAINE dans ce fichier ;
 4. devant un rouge sur une suite qui ne parle pas de ton sujet, chercher
    d'abord ce que son harnais REMPLACE — pas ce que ton code touche.
+
+### Second exemplaire, et il élargit la règle : un TYPE de contrat (2026-11-29, #20825)
+
+Même famille, trigger différent — et le second est plus discret que le premier,
+parce que ce qu'on déplace n'est pas une fonction métier mais un **type**.
+
+#20825 a déclaré un verdict de comptage (« j'ai mesuré » / « je n'ai pas
+mesuré ») dans `services/unreadCountsCore.ts`, le module où le défaut vivait :
+l'endroit évident, là encore. Ce module tire le graphe du comptage — visibilité
+des avis de capture, masquage personnel, journalisation enrichie, et les
+échéances de lecture éphémère qui en dépendent.
+
+Une dizaine de sites LISENT ce verdict, dont
+`services/notifications/conversationUnreadBadge.ts`, qui pose exprès un import
+**PARESSEUX** de `MessageReadStatusService`, avec sa raison écrite sur place :
+« un producteur de notification n'a aucune raison de charger ce graphe avant
+d'en avoir besoin ». Un `import { isUnreadCountKnown } from '../unreadCountsCore'`
+posé en tête de ce fichier a annulé cette précaution.
+
+**Mesuré : 39 suites ont cessé de se charger**, sur
+`TypeError: Cannot read properties of undefined (reading 'child')` dans
+`routes/conversations/ephemeralReaderDeadlines.ts` — **à cinq modules du lot**,
+dans des suites qui ne parlent pas de non-lu. Exactement le symptôme décrit
+plus haut, d'un cran plus loin.
+
+Ce que cet exemplaire AJOUTE à la règle :
+
+- **Elle ne vaut pas que d'un prédicat : elle vaut de tout ce qu'une autre
+  couche doit IMPORTER.** Un type de contrat lu par dix sites est le cas le plus
+  exposé, puisque sa raison d'être est d'être importé partout.
+- **La distinction qui décide est `import type` ou non.** Un `import type` pur
+  s'efface à la compilation et ne coûte RIEN ; une constante ou une fonction,
+  si — et un discriminant (`isXKnown`, `xComputed`) est une fonction. C'est
+  pourquoi un verdict se déclare en module feuille et se ré-exporte depuis son
+  producteur : les deux adresses marchent, une seule coûte.
+- **La question à poser avant d'ajouter un export destiné à d'autres couches** :
+  *ce fichier, que tire-t-il derrière lui ?* — et non *où ce symbole a-t-il
+  l'air d'appartenir ?*.
+
+Et le corollaire de harnais du premier exemplaire s'est vérifié une fois de
+plus, dans l'autre sens : les quatre doubles de `MessageReadStatusService`
+rendaient `new Map()` VIDE là où le vrai service rend une entrée par clé
+demandée. Invisible tant que l'appelant lisait `?? 0` — le zéro était
+**fabriqué par le double**, et trois témoins de pastille passaient pour cette
+raison. **Un double partiel ne se signale qu'au moment où le contrat devient
+plus PRÉCIS**, pas seulement quand le module grandit.

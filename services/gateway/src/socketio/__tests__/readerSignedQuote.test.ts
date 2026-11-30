@@ -83,7 +83,7 @@ describe('readerSignedTargets — une réponse TEXTE qui cite une pièce scellé
       conversationId: CONVERSATION, message: ORDINARY_COLUMNS, attachments: [], signer: SIGNER, now: NOW,
       quoted: quotedRow([piece(SEALED_FILE, SEALED_THUMB)]),
     });
-    expect(targets?.map((t) => t.participantId)).toEqual([READER]);
+    expect(targets?.targets.map((t) => t.participantId)).toEqual([READER]);
   });
 
   it('garde la diffusion de room, sans requête, pour une citation ordinaire, supprimée ou masquée', async () => {

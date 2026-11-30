@@ -31,6 +31,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-11-21 | Un commentaire d'un auteur bloqué n'arrive plus en direct et ne se traduit ni ne se like (passerelle) | #20237 | #20216 | fusionnée dans dev (`17c7f207a`) |
 | 2026-11-21 | L'intendant d'une communauté met son lien d'entrée en pause, et le lien en pause ne fait plus entrer (passerelle) | voir réveil du 2026-11-21 17:38 | #19661 (première moitié) | voir réveil du 2026-11-21 17:38 |
 | 2026-11-21 | L'intendant d'une communauté met son lien d'entrée en pause depuis la fiche du lien (web) ; « mes communautés » sert l'état (passerelle) | voir réveil du 2026-11-21 23:38 | #20255 (moitié web) | voir réveil du 2026-11-21 23:38 |
+| 2026-11-28 | Une invitation dans un appel refusée par le budget dit « réessayez dans un instant » (iOS, Android) | voir réveil du 2026-11-28 11:37 | #20802 | voir réveil du 2026-11-28 11:37 |
+| 2026-11-28 | Une personne au quota d'ajouts plein ne bloque plus la bascule d'une communauté en privée (passerelle) | voir réveil du 2026-11-28 19:37 | #20705 | voir réveil du 2026-11-28 19:37 |
+| 2026-11-28 | Désactiver une communauté publique referme ses salons : ses occupants y entrent en silence, les autres sortent (passerelle) | voir réveil du 2026-11-28 21:37 | #16739 | voir réveil du 2026-11-28 21:37 |
+| 2026-11-28 | Une sortie de salon perdue se rattrape, et une entrée concurrente d'un retrait ne survit pas (passerelle) | voir réveil du 2026-11-28 23:37 | #16711 | voir réveil du 2026-11-28 23:37 |
+| 2026-11-29 | Une entrée dans un salon privé qui échoue à mi-course ne laisse ni occupant, ni usage de lien, ni annonce en double (passerelle) | voir réveil du 2026-11-29 05:37 | #20900 | voir réveil du 2026-11-29 05:37 |
+| 2026-11-30 | Une entrée refusée dans un salon de communauté dit la vraie raison (course ou panne), et les salons d'une communauté se lisent par index (passerelle) | voir réveil du 2026-11-30 01:37 | #20930 | voir réveil du 2026-11-30 01:37 |
 
 ## 2026-11-07 — lot 1
 
@@ -931,3 +937,322 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Témoins : `__tests__/unit/routes/communities/addition-budget-19812.test.ts` (10 ; rouge prouvé : 5 échecs 200 ≠ 429 avant le branchement, puis 1 sur la casse avant la normalisation).
 - Clients : aucun changement requis (un 429 tombe dans le chemin d'erreur existant des trois clients) ; les phrases localisées du refus sont un suivi client, pas ouvert ce run.
 - Prochain lot recommandé : #20464 (même milestone), puis #19813.
+
+## 2026-11-27 — réveil 13:02 UTC
+
+- Début du run : aucune PR de la routine ouverte ; #19812 fusionnée (`8861451f1`) ; le réveil du 2026-11-26 01:37 s'est interrompu sans rien pousser. Aucune branche vivante sur `core-lifecycle.ts` ni `community-addition-budget.ts`.
+- Lot : #20464 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »).
+- Passerelle : `POST /conversations` avec `communityId` paie le budget de #19812 (`services/conversations/communitySalonAdmissionBudget.ts`) — l'acteur au nombre d'ENTRANTS invités (un membre déjà actif et l'appelant qui revient ne coûtent rien), puis chaque entrant sur son seau ; une tentative vers un compte non ajoutable se paie (`attempted` porté par le refus `not-addable` du plan) ; un refus d'autorisation (403) ne débite rien. Au-delà : 429 `COMMUNITY_ADDITION_BUDGET_EXCEEDED` + `Retry-After` avant toute écriture (ni salon, ni ligne de membre) ; 429 déclaré au schéma.
+- Sous-plafond par paire (acteur, cible) : 3/jour, débité AVANT le seau de la cible et sans le toucher quand il refuse — un ajout/retrait répété par un même administrateur n'épuise plus le quota de sa cible. Vaut pour les trois chemins.
+- Redis en panne : fail-open, comme les autres budgets (témoin `consume → null`).
+- Témoins : `__tests__/unit/routes/conversations/community-salon-addition-budget-20464.test.ts` (8 ; rouge prouvé : 5 échecs avant le branchement), `addition-budget-19812.test.ts` (+1 ; rouge prouvé sous la mutation qui retire le sous-plafond).
+- Gates locaux : `tsc --noEmit` passerelle exit 0 ; suites `routes/`, `services/conversations`, `utils` : 17 965 verts, 1 rouge hors lot (`tus-handler-heif-conversion`, rouge AUSSI sur `dev` sans le lot : décodeur HEIC du conteneur) ; le budget de taille des routes (#4284) a rougi sur `core-lifecycle.ts` (1008 lignes), ramené à 998 dans le lot.
+- Revue adversariale (bloquante, corrigée dans le lot) : (1) un geste refusé débitait le seau des cibles placées AVANT le refus — glisser une cible saturée derrière une victime entamait la victime sans l'ajouter ; tout débit de cible refusé est désormais rendu (`RateLimiter.release`) et un refus rend les débits déjà pris. (2) Un salon refusé débitait l'acteur de tout son poids (250 personnes = porte fermée 24 h) : un geste refusé ne coûte plus qu'UNE unité. (3) Le témoin « refus d'autorisation ne débite rien » ne pouvait pas tomber : il finit désormais par un geste au plafond. Témoins (1) et (2) rouges prouvés sur le code d'avant. Relecture du correctif : constats fermés ; écart résiduel (un geste refusé par une CIBLE gardait le poids entier sur l'acteur) corrigé aussi, témoin rouge prouvé.
+- Suivi #20694 (même milestone) : rattacher un salon à une communauté privée et passer une communauté en privée font entrer tous les occupants sans débit ; entrées une par une (`memberAdmission`, débannissement, partage, lien, appel) ; budget non rendu si la création échoue plus loin.
+- Prochain lot recommandé : #20694, puis #19813.
+
+## 2026-11-27 — réveil 13:01 UTC
+
+- Le run du 2026-11-25 05:37 a été coupé avant toute écriture : rien à reprendre.
+- Début du run : aucune PR de la routine ouverte. #20464 (prochain lot recommandé) déjà réservé par deux branches vivantes poussées à 13:03 et 13:04 (`claude/communautes-budget-salon`, `claude/communautes-salon-budget`) : cédé. #19811 et #19813 sont des `décision-produit` qui attendent le porteur.
+- Lot : #16879 — les publications d'une communauté se lisent dans son détail sur Android (miroir de #16878 iOS et #6379 web).
+- `:core:network` : `PostApi.getCommunityFeed` lit l'adresse canonique `GET /social/posts?scope=community&communityId=` (#4346), jamais l'alias déprécié. `:sdk-core` : `PostRepository.getCommunityPostsPage` (page + curseur) ; `UserPostsCacheRepository.cachedCommunity` / `persistCommunity` sous `profile_posts:community:{id}`, donc atteints par `patchEverywhere` / `removeEverywhere` (même préfixe). `:core:model` : `CommunityAccess.canReadPosts` (membre, ou communauté publique) — l'onglet ne demande pas ce que la passerelle refuserait.
+- `:feature:feed` : `CommunityPostsViewModel` (cache d'abord, copie périmée revalidée en silence, squelette sur cache vide seulement, échec dit seulement sans copie, « Réessayer », défilement infini, suppression / j'aime / commentaires en direct, gestes du fil par `ListedPostActions`) et `rememberCommunityPostsItems` (éléments versés dans le défilement unique du détail, carte du fil). Phrases adoptées du catalogue iOS (`community.posts.empty.title`, `.failed.title`, `.loading`, `common.retry`), manifeste `feed.d/publications-de-communaute-16879.json`, sept langues générées.
+- `:feature:community` : `CommunityDetailNavigation.postsItems`, injecté par `:app` (`CommunityDestinations`), la feature restant isolée de celle du fil ; sans slot ou sans droit de lecture, l'onglet garde son état vide.
+- Témoins : `sdk-core` `CommunityPostsPageTest` (4), `UserPostsCacheRepositoryTest` (+2) ; `feature/feed` `CommunityPostsViewModelTest` (9) ; `core/model` `CommunityAccessTest` (+1). `./meeshy.sh jvm-check` ne tourne pas en conteneur (le proxy refuse `build-artifacts.signal.org`) : preuve par `android.yml` sur la PR. `./meeshy.sh i18n` : 7 fichiers écrits.
+- Revue adversariale : non lancée — lot client seul, aucune route ni garde touchée (le contrôle d'accès est celui de `chargerCommunity`).
+- Reste (suivis) : une publication créée dans la communauté n'arrive pas en direct (`post:created` non suivi par l'onglet) ; l'action « Créer une publication » de l'état vide iOS n'a pas de miroir.
+
+## 2026-11-27 — réveil 13:00 UTC
+
+- Début du run : aucune PR de la routine ouverte ; le réveil du 2026-11-24 a été coupé avant toute écriture. #20464 (le lot recommandé) a été réservé à 13:03 par une autre session de la même routine (`claude/communautes-budget-salon`) : cédé (« celui qui n'a rien écrit cède »). #19813 et #19811 attendent une décision produit.
+- Lot : #16740 (même milestone) — passer en privée une grande communauté fait sortir ses exclus en LOT.
+- Passerelle : `exitCommunitySalonsOf` (`services/conversations/communitySalonExit.ts`) — les salons se lisent UNE fois pour tous les exclus, leurs lignes `Participant` par tranches de 500 (`SALON_EXIT_BATCH`), une écriture groupée par tranche, la succession du créateur par salon ; annonces en arrière-plan inchangées. `exitCommunitySalons` (un départ : `…/leave`, retrait d'un membre) en est le cas à un élément. `exitSalonOutsiders` l'appelle une fois. Une tranche ou une écriture perdue n'empêche pas les autres (ni les créateurs de la même tranche) de sortir ; ne rejette jamais.
+- `admitSalonOccupants` lit les occupants par pages de 1 000 (`SALON_OCCUPANT_PAGE`, curseur sur `id`) et épelle `PARTICIPATION_VIVANTE` dans son `where` : il quitte `MEASURED_NOT_INSTRUCTED` du cliquet d'audience (88 → 87 entrées, prose réalignée).
+- Mesure structurelle : pour N exclus, ~3N requêtes avant la réponse de `PUT /communities/:id` → 1 + 2·⌈N/500⌉ (10 000 exclus : ~30 000 → 41). Le p95 sur une vraie communauté de 10 000 occupants n'est PAS mesuré (aucune base ici) : suivi #20685.
+- Témoins : `community-salon-exit.test.ts` (+6), `community-salon-adoption.test.ts` (+1, 4 attentes réécrites : une passe au lieu d'une par exclu). Rouge prouvé : 9 + 1 échecs avant le code.
+- Revue adversariale : non bloquante ; corrigé dans le lot — une écriture groupée en échec emportait les créateurs de sa tranche. Restent (faibles) : un avis « X a quitté » possiblement doublé sur un départ concurrent ; les annonces relisent l'effectif par départ (hors réponse HTTP).
+- Fusion : PR #20695 fusionnée dans `dev` le 2026-11-27 à 22:45 UTC (`3752440f2`), branche à jour de `dev` `7e0ba3f7c` ; CI manuelle verte sur `66e6d91` (run 46065351920). En chemin : l'inventaire de la garde de forme Swift gardait `user:preferences-updated`, réparé par #16858 (« Tests · shared » rouge, retiré) ; #20694 a touché `communitySalonAdoption.ts` pendant le lot (fusion propre, un témoin venu de `dev` adapté à la sortie groupée) ; deux pannes de runner hors lot (Chromium absent pour Playwright, Maven Central en 429 pour l'APK), relancées. #16740 fermée ; le p95 reste à #20685.
+
+## 2026-11-27 — réveil 13:01 UTC (bis, en parallèle du précédent)
+
+- Le réveil du 2026-11-25 s'est arrêté sur une erreur d'API avant d'écrire quoi que ce soit (aucune branche, aucune PR).
+- Début du run : aucune PR de la routine ouverte. #20464 est pris par deux branches poussées à 13:03 et 13:04 (`claude/communautes-budget-salon`, `claude/communautes-salon-budget`) : cédé. #19811 et #19813 sont `décision-produit` : non pris.
+- Lot : #16858 (jumelle de la partie communauté de #18120) — iOS jetait la portée COMMUNAUTÉ de `user:preferences-updated` (charge sans `conversationId` ni `category`, tombée dans le décodeur catégorie où `category` est requis ⇒ `decode DROP`).
+- SDK : `CommunityPreferencesUpdatedEvent` + `CommunityPreferencesChannel` (`Sockets/CommunityPreferencesChannel.swift`, hors de `MessageSocketManager` comme `CommunityUpdateChannel`) ; la route discrimine conversation → communauté → catégorie. Option « nom d'événement neuf » écartée : elle demande un double envoi côté passerelle pour les anciens clients, alors que discriminer sur `communityId` ne touche ni le fil ni la passerelle.
+- Témoin : `SocketInboundRouteTableTests.test_userPreferencesUpdated_communityScope_reachesTheCommunityPreferencesChannel` (charge réelle PUT et DELETE ; ni la portée catégorie ni la portée conversation ne reçoivent la trame, la catégorie n'atteint pas le canal communauté). iOS ne compile pas en conteneur : preuve par `sdk-tests.yml` / `ios.yml` sur la PR.
+- Gardes locales : `check_house_rules` (42 tenues), `check_cohesion_budget`, `check_test_registration`, accent verts.
+- Reste : iOS n'a encore AUCUN consommateur des préférences de communauté (pas de lecture de `/user-preferences/communities`) — le canal est prêt pour lui. Les deux pièges `author` requis d'`APIPost` / `APIPostComment` (#18120) restent ouverts.
+
+## 2026-11-27 — réveil 13:01 UTC (bis)
+
+- Début du run : aucune PR de la routine ouverte ; #19812 fusionnée (`8861451f1`). Lot prévu #20464 CÉDÉ : une autre session a poussé `claude/communautes-budget-salon` à 13:03, avant mon premier push (« celui qui n'a rien écrit cède »). #19813 est une `décision-produit` : non prise.
+- Lot : #20657 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), moitié web — le suivi client noté par #19812.
+- Défaut : un 429 `COMMUNITY_ADDITION_BUDGET_EXCEEDED` tombait dans `failed` (`community-invite.ts`, `verdictOf`) : la feuille « Inviter » disait « L'invitation a échoué. Réessayez. » et relisait les membres alors que rien n'était écrit.
+- Web : verdict `throttled` (429 AVEC le code du budget seulement ; le 429 du plafond global par IP reste une panne) : la ligne optimiste repart, le compteur redescend, rien n'est relu. `InviteOutcome.throttled` ; `inviteStatusOf` dit « Trop d'ajouts pour l'instant. Réessayez plus tard. » (seule, ou après le nombre d'entrées), et l'emporte sur une panne voisine. Clé `community.invite.throttled`, sept langues. La phrase ne dit pas qui est saturé.
+- Témoins : `lib/api/community-invite.test.ts` (+2, 6 attendus étendus), `lib/communities/invite-status.test.ts` (6, neuf ; rouge prouvé : 9 échecs avant l'implémentation).
+- Gates locaux : `bun test src/lib/communities/ src/lib/api/community src/routes/community` 244 verts ; `src/lib/i18n src/lib/interface` 311 verts ; `tsc --noEmit` vert.
+- Revue adversariale : non lancée — lot client seul, aucune route ni garde touchée.
+- Reste, suivi #20664 : iOS et Android disent le même refus, même clé.
+- PR #20666 en brouillon (CI des PR gelée), `ci.yml` lancé en `workflow_dispatch` sur la tête.
+
+## 2026-11-27 — réveil 13:38 UTC
+
+- Début du run : #20681 (#20464) fusionnée dans `dev` (`0dc913924`) ; #20682 (publications Android) ouverte et poussée il y a moins d'une minute par une autre session : cédée. Aucune branche vivante sur `routes/communities/core.ts`, `settings.ts` ni `communitySalonAdoption.ts`.
+- Lot : #20694, les deux chemins EN MASSE (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »).
+- Passerelle : `POST /communities/:id/conversations/:conversationId` vers une communauté PRIVÉE paie `spendCommunitySalonAdmission` avant toute écriture (entrants invités ; un membre déjà actif ne coûte rien ; une tentative vers un compte non ajoutable se paie) ; vers une communauté publique, personne n'entre, rien n'est débité. `PUT /communities/:id` qui passe en privée appelle `admitSalonOccupantsUnderBudget` : le créateur paie le nombre d'ENTRANTS (ni l'ancien membre qui ne revient pas, ni le compte non ajoutable qui sort) ; refusé, ni membre ni bascule. 429 `COMMUNITY_ADDITION_BUDGET_EXCEEDED` déclaré aux deux schémas. Prix partagé : `spendCommunityEntrants` (`services/conversations/communitySalonAdmissionBudget.ts`).
+- Décision : la bascule par l'équipe (`PATCH /admin/communities/:id`) est dispensée (rang d'administration, motif, journal d'audit).
+- Revue adversariale : corrigé dans le lot — la seconde passe de `closeSalonsAfterSwitch` faisait entrer sans débit les ajouts au salon lancés PENDANT la bascule (rejouable par aller-retour public/privé) ; elle paie désormais le même budget, et un retardataire refusé sort des salons (témoins `community-salon-adoption.test.ts` +2 et `private-switch-…` +1, rouges prouvés : 3 échecs avant). Suivis : #20704 (`décision-produit` : au-delà de 30 entrants, la bascule et le rattachement sont refusés pour toujours sous un `Retry-After` qui promet l'inverse), #20705 (une cible saturée bloque tout le geste groupé), et deux écarts commentés sur #20703 (tentative non ajoutable non payée à la bascule ; rattachement refusé qui coûte N unités).
+- Témoins : `attach-salon-addition-budget-20694.test.ts` (5 ; rouge prouvé : 3 échecs avant le branchement), `private-switch-addition-budget-20694.test.ts` (5 ; rouge prouvé : 2 échecs avant, et 1 sous la mutation qui fait payer aussi l'ancien membre et le compte non ajoutable).
+- Gates locaux : `tsc --noEmit` passerelle exit 0 ; `src/__tests__/*.test.ts` 79 suites vertes ; `routes/communities`, `routes/conversations`, `routes/admin`, `security`, `services/conversations` : 292 suites, 4 231 tests verts.
+- Suivi #20703 (même milestone) : les entrées une par une (salon, débannissement, partage, lien, appel), le budget non rendu quand `POST /conversations` n'écrit rien.
+- Prochain lot recommandé : #20703, puis #19813.
+
+## 2026-11-27 — réveil 21:37 UTC
+
+- Début du run : #20706 (#20694) fusionnée (`70f0234bf`) ; #20695 et #20682 ouvertes, leurs `ci.yml` en file depuis ~1 h (16 runs en attente sur le dépôt) : non touchées, rien à y faire tant que la CI ne rend pas de verdict.
+- Lot : #20703, les entrées UNE PAR UNE (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »).
+- Passerelle : `admitConversationMember` (`services/conversations/memberAdmission.ts`) reçoit un port `communityBudget` et paie `spendCommunitySalonAdmission` AVANT d'écrire quand le salon appartient à une communauté privée (une tentative vers un compte non ajoutable se paie ; un refus d'autorisation et un membre déjà actif ne coûtent rien). Verdict neuf `throttled` : la forme historique `userId` rend 429 `COMMUNITY_ADDITION_BUDGET_EXCEEDED` + `Retry-After` ; le lot `userIds[]` rend `throttled` pour la personne refusée sans emporter les autres, et `Retry-After` (le plus long du lot) en en-tête — le délai ne voyage pas par personne. `POST /conversations/:id/invite` (`sharing-invite.ts`) paie le même prix. 429 déclaré aux deux schémas.
+- L'invitation dans un appel passe `communityBudget: null` (ses seaux vivent sur le serveur Fastify, que le transport socket ne tient pas) : suivi #20740.
+- Gates locaux : `tsc --noEmit` passerelle exit 0 ; `routes/conversations`, `services/conversations`, `socketio/__tests__`, `src/__tests__/*.test.ts`, `routes/__tests__` : 318 suites, 3 867 tests verts.
+- Témoins : `__tests__/unit/routes/conversations/salon-entry-addition-budget-20703.test.ts` (17, les deux portes ; rouge prouvé : 9 échecs 200 ≠ 429 avant l'implémentation).
+- Revue adversariale (non bloquante) : corrigé dans le lot — un identifiant SANS compte sortait en 404 avant le débit quand un compte désactivé ou bloquant le payait : la différence de débit disait si le compte existait (oracle). Il paie désormais la même unité, sur les deux portes (témoin +2, rouge prouvé). Suivis dans #20740 (même milestone) : invitation dans un appel, débannissement, entrée par lien (à décider), budget non rendu quand l'écriture n'a pas lieu après le débit. Fuite résiduelle connue et partagée avec `POST /communities/:id/invite` : un `throttled` isolé dans un lot laisse deviner qu'une cible est saturée.
+- Prochain lot recommandé : #20740, puis #19813 (décision produit).
+
+## 2026-11-27 — réveil 23:38 UTC
+
+- Début du run : trois PR de la routine attendent une CI en file (19 runs en attente dans le dépôt) : #20741 (#20703, `ci.yml` 46081470662 sans job depuis 23:14), #20682 (Android, `android.yml` vert, `ci.yml` 46078184876 en file), #20743 (journal seul, aucune CI lancée). Rien à y faire de plus ; #20740 touche les chemins de #20741 : non pris.
+- Lot : #20664 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), iOS et Android — suite client de #20657 (web).
+- Défaut trouvé en plus du critère : les deux transports REJOUAIENT le 429 du budget (iOS `APIRetryPolicy`, Android `RetryDecision`), jusqu'à trois fois après un `Retry-After` plafonné à 30 s — l'auteur attendait jusqu'à une minute pour un refus certain. Et iOS ne disait RIEN d'une invitation refusée (journal seul).
+- SDK iOS : `CommunityAdditionBudget` (code + `isThrottled`) ; `APIRetryPolicy.neverReplayed429Codes` ; le 429 qui porte ce code est levé `MeeshyError.rejected(APIRejection(429, code:))` sur les deux chemins (`APIFailureVerdict`, `stringRequest`), au lieu de `.server(429, "Trop de requetes")`. MeeshyUI : `CommunityInviteNotice` (`.throttled` / `.failed`), ligne sous la recherche de la feuille « Inviter », annoncée à VoiceOver (`AdaptiveAccessibility.announce`, iOS 16 compris). Clés `community.invite.throttled` et `community.invite.failed`, sept langues, mêmes mots que le web.
+- Android : `CommunityAdditionBudget` (`:core:model`) dans `RetryDecision.NEVER_REPLAYED_429_CODES` ; `CommunityInviteEffect.Throttled` → toast `community_invite_throttled` (adoptée du catalogue iOS, manifeste `community.d/invitation-au-dela-du-budget-20664.json`). Un 429 sans le code reste `Failed`. La personne reste invitable, rien n'est relu.
+- Témoins : `APIRequestPipelineTests` (+2), `CommunityAdditionBudgetTests` (3, neuf), `CommunityInviteViewModelTests` iOS (+3, +1 attente) ; `RetryDecisionTest` (+1), `CommunityAdditionBudgetTest` (1, neuf), `CommunityInviteViewModelTest` Android (+2). iOS et Android ne compilent pas en conteneur (`jvm-check` refusé par le proxy sur `build-artifacts.signal.org`) : preuve par la CI de la PR.
+- Gardes locales : `check_house_rules` (42 tenues), `check_cohesion_budget`, `check_test_registration`, accent verts ; `./meeshy.sh i18n --check` vert.
+- Revue adversariale : non lancée — lot client seul, aucune route ni garde serveur touchée ; le transport ne rejoue plus un refus qu'il rejouait, ce qui ne peut que réduire les débits.
+
+## 2026-11-28 — réveil 05:37 UTC
+
+- Début du run : #20741 (#20703) et #20743 (journal) fusionnées dans `dev` (`4904876194`, `92950be45`). #20744 (#20664) seule PR ouverte de la routine, inactive depuis 03:12 : reprise. Aucun nouveau lot ouvert tant qu'elle attend.
+- #20744 : `dev` (`92950be45`) fusionnée dans la branche ; seul conflit, ce journal, résolu à la main en gardant les deux entrées. Les changements de `dev` depuis la tête prouvée `7395c2b20` sont disjoints des fichiers du lot (passerelle appels/salons, stories iOS).
+- Preuve sur `7395c2b20` : `ci.yml` 46101680199, `android.yml` 46101684010, `sdk-tests.yml` 46101686163 verts ; `ios.yml` 46101682003 (voir l'issue #20664 pour le verdict final).
+- Prochain lot recommandé : #20740, puis #19813 (décision produit).
+
+## 2026-11-28 — réveil 07:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#20744 fusionnée à 05:55, `7a954d6d8`). Aucune branche vivante sur `call-invite-events.ts`, `memberAdmission.ts`, `sharing-invite.ts` ni `core-lifecycle.ts`.
+- Lot : #20740 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »).
+- Passerelle : l'invitation dans un appel (`call:invite-participant`) paie le budget des ajouts : `setCommunityAdmissionBudgetHost(fastify)` au montage de Socket.IO, `hostedCommunityAdmissionBudget()` lu par `callInviteDependencies` (injectable). Mêmes seaux que les routes (même serveur, même Redis). Refus ⇒ ack `RATE_LIMITED` (code déjà au contrat), sur les deux chemins (groupe et bascule).
+- Un débit accepté pour une écriture qui n'a pas lieu SE REND : `spendCommunitySalonAdmissionUndoable` / `spendCommunityAdditionOfTargetsUndoable` / `givenBackOnFailure`, branchés sur la course de bannissement (`commitParticipantRejoin` → `banned` / `vanished`) et l'exception de création, aux deux portes une par une (`admitConversationMember`, `POST …/invite`), et sur `conversation.create` qui lève (`POST /conversations`). Une tentative vers un compte non ajoutable ne se rend jamais.
+- Décision écrite (`services/gateway/decisions/2026-11-28-l-entree-par-lien-ne-paie-pas-le-budget-des-ajouts-le-debannissement-si-20740.md`) : l'entrée par lien, volontaire, ne paie pas ; le débannissement paie quand il fait RENTRER dans la communauté (refusé : bannissement levé, appartenance non rendue).
+- Témoins : `salon-entry-addition-budget-20703.test.ts` (+4, les deux portes), `community-salon-addition-budget-20464.test.ts` (+1), `call-invite-community-budget-20740.test.ts` (7, neuf), `call-invite-events.test.ts` (+2). Rouges prouvés sur l'arbre sans le code : 4, 1 et 3 échecs.
+- Gates locaux : `tsc --noEmit` passerelle exit 0 ; conversations, communautés, socketio : 403 suites, 4 900 tests verts.
+- Revue adversariale (non bloquante), corrigé dans le lot : (1) le débannissement faisait RENTRER sans débit dans une communauté qu'on avait quittée — il paie désormais, et un refus lève le bannissement sans rendre l'appartenance (témoins `community-salon-return-doors.test.ts` +4, rouge prouvé : 2 échecs) ; (2) `POST /conversations` en tête-à-tête rouvert / 409 E2EE / blocage gardait le débit — rendu (témoin `community-salon-addition-budget-20464.test.ts` +2, rouge prouvé sur le rouvert) ; un rejoin qui lève hors P2025 rend aussi son débit ; `rendre()` est idempotent (témoin, rouge prouvé) ; un témoin de source garde le montage de l'hôte, et l'appel journalise quand il manque.
+- Suivi #20795 (même milestone) : sonde gratuite par `PERMISSION_DENIED` à l'appel, `retryAfter` absent de l'accusé, rendu après une panne Redis, invité `legacy-guest`, lecture client de `RATE_LIMITED`.
+
+## 2026-11-28 — réveil 09:37 UTC
+
+- Début du run : #20796 (#20740) fusionnée dans `dev` (`98dd6cd22`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `callInvitation.ts`, `call-invite-events.ts` ni `community-addition-budget.ts`.
+- Lot : #20795 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »).
+- Passerelle : `authorizeCallInvitation` fait payer à l'inviteur (une unité, `communityBudget` injecté par `callInviteDependencies`) un refus vers une personne bloquée avec un présent, désactivée ou bannie du salon d'une communauté PRIVÉE, sous la loi des routes : refus d'autorisation (`invite-forbidden`), membre déjà actif, salon fermé aux nouveaux membres et ancien membre `guest-only` ne coûtent rien ; seau de l'acteur épuisé ⇒ `RATE_LIMITED` + `retryAfter`.
+- Contrat : `CallControlAck` porte `retryAfter?` (secondes) ; `refused(code, retryAfter)` ; l'admission rend `{ outcome: 'throttled', retryAfter }` (la forme nue reste lue).
+- Budget : un débit que Redis n'a pas compté (`consume` ⇒ `null`) ne se rend plus, fenêtre par fenêtre (`prendre` / `rendreSur`, `spendCommunityAdditionByActorUndoable`) ; `refundCommunityAdditionByActor`, sans appelant, retiré.
+- Décision écrite : `decisions/2026-11-28-l-invite-d-un-seul-appel-ne-paie-pas-le-budget-des-ajouts-20795.md` (le `legacy-guest` n'entre nulle part et ne paie pas) ; la décision #20740 rejoint la carte `decisions.md`.
+- Témoins : `callInvitation.test.ts` (+11), `call-invite-events.test.ts` (+3), `community-addition-budget-redis-outage-20795.test.ts` (4, neuf). Rouges prouvés : 9 échecs avant le code, puis 3 sous la mutation des correctifs d'audit.
+- Revue adversariale (non bloquante), corrigé dans le lot : un ancien membre `guest-only` bloqué payait alors que la décision dit qu'il ne paie rien ; le cas « membre actif » n'avait pas de témoin ; salon fermé aux nouveaux membres ; témoin de panne partielle (une fenêtre comptée, l'autre non) ; avertissement quand aucun hôte de budget n'est posé à l'autorisation. Reste écrit dans la décision : l'oracle sur le blocage est taxé, pas fermé (seau de la cible plein).
+- Suivi #20802 (même milestone) : iOS et Android disent « réessayez plus tard » pour une invitation refusée en `RATE_LIMITED` et lisent `retryAfter` (le web dit déjà la phrase ; aucun client ne lit `retryAfter`).
+
+## 2026-11-28 — réveil 11:37 UTC
+
+- Début du run : #20803 (#20795) fusionnée dans `dev` (`a5727568d`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `CallControlsController`, `CallControlsViews`, `CallInviteBoard`, `CallAddPeopleCapability` ni `CallControlsSocket` (le dernier lot d'appels, #20798, est fusionné).
+- Lot : #20802 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), iOS et Android.
+- SDK iOS : `CallControlRefusal.retryAfter` (secondes, optionnel, `init(code:retryAfter: = nil)` garde les appelants) lu de l'accusé (`SocketAckRefusal.retryAfter`). App : `CallControlsCopy.notice(.inviteFailed(code: "RATE_LIMITED"))` dit `call.invite.rateLimited`, les mots du web (`callControls.error.rateLimited`), sept langues ; tout autre code garde « Impossible d'inviter cette personne ».
+- Android : `CallControlRefusal(code, retryAfter)` lu par `controlRefusal()` ; `CallInviteNotice.Throttled`, posé par `CallInviteBoard.refused(userId, code)` quand le code est `RATE_LIMITED` ; `CallAddPeopleCapability` passe le code ; chaîne `call_invite_rate_limited` adoptée du catalogue iOS (manifeste `calls.d/calls-invite-rate-limited-20802.json`, générateur `--check` vert).
+- Aucun chemin ne rejoue l'invitation : les deux transports émettent une fois par geste ; les témoins le vérifient (une émission, un appel).
+- Témoins : `CallControlsSocketTests` (+2), `CallControlsControllerTests` (+2) ; `CallControlsSocketTest` (+2), `CallInviteBoardTest` (+1), `CallInviteControllerTest` (+1). iOS et Android ne compilent pas en conteneur (`jvm-check` : Maven Central rend 429 sur `libsignal-client`) : preuve par la CI.
+- Gardes locales iOS : `check_house_rules`, `check_cohesion_budget`, `check_test_registration`, accent verts.
+- Revue adversariale : non lancée — lot client seul, aucune route, garde ni contrat serveur touché.
+- Prochain lot recommandé : #19813 reste une décision produit ; reprendre le backlog (#14227 appartenances lues par index, ou le doublon `isActive` + `deletedAt`).
+
+## 2026-11-28 — réveil 15:37 UTC
+
+- Début du run : #20807 (#20802) fusionnée dans `dev` (`5f6c608d0`) ; aucune PR de la routine ouverte ; #14227 déjà fermée. La seule PR vivante sur les appels (#20831) touche `CallStats`, pas les contrôles d'invitation.
+- Lot : #20821 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), iOS et Android.
+- iOS : `CallControlsNotice.inviteFailed(code:name:)` porte le nom de l'invité ; `CallControlsCopy.inviteRefusal` dit, code par code, la phrase du web (`call-control-text.ts`) : `NOT_A_CONTACT` et `ALREADY_IN_CALL` nomment l'invité, `MAX_PARTICIPANTS_REACHED`, `PERMISSION_DENIED`, `CALL_NOT_ACTIVE`, `RATE_LIMITED` ont leur phrase ; tout autre code garde « Impossible d’inviter cette personne ». Cinq clés `call.invite.*` en sept langues, reprises mot pour mot du catalogue web.
+- Android : `CallInviteNotice.NotContact(name)`, `AlreadyInCall(name)`, `CallFull`, `Denied`, `NotActive`, posés par `CallInviteBoard.refused` (le nom est lu sur l'invitation qui sonnait ; sans elle, un refus nommé retombe sur `Failed`). Chaînes adoptées du catalogue iOS (manifeste `calls.d/calls-invite-refusals-20821.json`, générateur `--check` vert).
+- Témoins : `CallControlsControllerTests` (+2, 2 mis à jour), `CallInviteBoardTest` (+2), `CallInviteControllerTest` (+1). iOS et Android ne compilent pas en conteneur (`jvm-check` : `build-artifacts.signal.org` refusé par le proxy) : preuve par la CI.
+- Gardes locales : `check_house_rules`, `check_cohesion_budget`, `check_test_registration`, accent, budget de fichiers Android, tests du générateur i18n verts.
+- Revue adversariale : non lancée — lot client seul, aucune route, garde ni contrat serveur touché.
+
+## 2026-11-28 — réveil 19:37 UTC
+
+- Début du run : #20839 (#20821) fusionnée dans `dev` (`cc9b2ce1b`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `communitySalonAdoption.ts`, `communitySalonAdmissionBudget.ts` ni `routes/communities/settings.ts`.
+- Constat en passant : #19799 (« compte vivant » sans aucun compte) est corrigée sur `dev` (`USABLE_ACCOUNT_WHERE`, `services/relations/usableAccount.ts`) mais reste ouverte — pas le lot de cette routine, non touchée.
+- Lot : #20705 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `spendCommunityEntrantsSparingSaturated` (`services/conversations/communitySalonAdmissionBudget.ts`) : la bascule du créateur débite l'acteur puis chaque cible SÉPARÉMENT ; une cible au seau plein est rendue dans `saturated` au lieu de refuser le geste, et le créateur ne la paie pas (un geste dont toutes les cibles sont saturées coûte une unité). Le seau de l'acteur refuse encore tout.
+- `admitSalonOccupantsUnderBudget` : une cible saturée n'entre pas, n'est pas annoncée (`community_added`), et rejoint les `outsiders` qui sortent des salons après la bascule — sur les DEUX passes. `spendCommunityEntrants`, sans plus d’appelant, retiré.
+- Décision prise sur la piste de l'issue : sortir des salons plutôt que bloquer 24 h la communauté entière. Coût assumé : un harceleur qui sature le seau de X (dix ajouts, donc dix bannières chez X) au moment où le créateur bascule fait sortir X des salons — X peut être réinvité le lendemain.
+- Le rattachement reste en tout-ou-rien, comme pour un compte non ajoutable : suivi #20854 (décision sur les deux cas ensemble).
+- Témoins : `private-switch-addition-budget-20694.test.ts` (+4, rouges prouvés : 4 échecs), `community-salon-adoption.test.ts` (+1, rouge prouvé).
+- Revue adversariale : un BLOQUANT corrigé dans le lot — un débit de cible accepté n'était jamais rendu quand l'écriture levait (préexistant, mais aggravé : trois 500 rejoués remplissaient la paire créateur/occupant, et le quatrième essai faisait SORTIR des salons ceux qui devaient entrer). Le verdict porte désormais `rendre()`, appelé si `applyCommunityAdmission` lève (témoin, rouge prouvé). Corrigé aussi : un occupant saturé à la première passe puis admis à la seconde n'est plus sorti (témoin, rouge prouvé) ; « toutes saturées coûte exactement une unité » a son témoin (tombe sous `unpaid = saturated.length` et sous un rendu ×5).
+- Restent ouverts, signalés par l'audit : l'expulsion d'un occupant saturé est un griefing DÉPLACÉ (de la communauté vers une personne) et laisse un oracle faible au créateur (« X a quitté » d'un compte actif) ; la seconde passe repaie les saturés (une unité). Écrits dans le commentaire de #20705 pour décision du porteur.
+
+## 2026-11-28 — réveil 21:37 UTC
+
+- Début du run : #20858 (#20705) fusionnée dans `dev` (`0c2fc6dff`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `communitySalonAdoption.ts` ni `routes/admin/communities-oversight.ts`.
+- Lot : #16739, première moitié (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `isBecomingGuarded` (`services/conversations/communitySalonAdoption.ts`) : une communauté publique VIVANTE qui devient privée OU désactivée referme ses salons (`communityGuardsItsSalons`) ; déjà gardée, ou rouverte, rien. `PATCH /admin/communities/:id` l'emploie à la place de `isBecomingPrivate` (que garde la bascule du créateur, qui ne désactive pas).
+- Décision prise sur la lecture fail-closed de l'issue : la désactivation applique la loi de #16723 (les occupants inscrits entrent sous l'autorité du créateur avant l'écriture, les anciens membres et les comptes non ajoutables sortent après) plutôt que de cesser de garder les salons d'une désactivée — ce qui rouvrirait par lien ceux d'une privée éteinte. L'entrée est SILENCIEUSE (`quiet`) : ni `community_added` ni `community:member-joined` pour une communauté qui s'éteint. Une admission en panne n'écrit pas la désactivation (500, rejouable). Sans budget d'ajouts, comme la bascule de l'équipe (#20694).
+- Seconde moitié détachée : #20872 (invités sans compte des salons, décision produit, recommandation B).
+- Témoins : `community-salon-adoption.test.ts` (+7), `communities-private-switch-routes.test.ts` (+7, « désactiver seulement : ni entrée ni sortie » remplacé), `admin-communities.test.ts` (la réponse du MODERATOR ne relit les salons que par leurs identifiants). Rouges prouvés : 12 échecs avant le code ; sous mutation, 2 (silence du service) et 1 (silence de la route).
+- Gates locales : jest `src/__tests__/unit/routes`, `src/__tests__/unit/services`, `src/__tests__/security`, `src/routes`, `src/services` verts hors les suites HEIF/AVIF/EXIF (binaires `heif-convert` / `avifenc` absents du conteneur, connu) ; `tsc --noEmit` 0.
+- Revue adversariale avant la PR : deux BLOQUANTS corrigés dans le lot — (1) un MODERATOR, qui peut désactiver (spec 2026-10-04 § 4), déclenchait l'adoption hors budget que #20694 réserve au rang d'administration : il désactive désormais sans faire entrer ni sortir personne (témoin, rouge prouvé) ; (2) régression : « rendre privée une désactivée » et « réactiver et rendre privée » n'appliquaient plus la loi (une désactivée était tenue pour déjà gardée, alors que ses portes ne font sortir personne) — `isBecomingGuarded` les couvre (témoins). Corrigé aussi : l'audience de `community:deleted` se lit AVANT l'adoption (un ajouté silencieux n'apprend pas la fin d'une communauté qu'il ignorait ; témoin, rouge prouvé).
+- Ouvert pour décision : #20874 (une adhésion silencieuse survit à la réactivation sans être annoncée ; fenêtre de panne entre l'admission et l'écriture ; désactivation par un MODERATOR). E6 (deux désactivations concurrentes) rejoint #16696.
+- Prochain lot recommandé : #20874 si le porteur tranche, sinon #16696 (une ligne par paire) ou #16711.
+
+## 2026-11-28 — réveil 23:37 UTC
+
+- Début du run : #20875 (#16739) fusionnée dans `dev` (`4b08245a4`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `communitySalonExit.ts`, `memberAdmission.ts`, `sharing-invite.ts` ni `link-admission.ts` (les PR ouvertes touchent la lecture, les cercles, le jeu).
+- Lot : #16711 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- Rattrapage : `reconcileCommunitySalons` (`services/conversations/communitySalonReconciliation.ts`) relit par pages de 500 les ANCIENS membres d'une communauté PRIVÉE, vivante ou désactivée (ligne inactive, aucune active — la ligne active fait foi, #16696 —, hors créateur) et rejoue pour eux `exitCommunitySalonsOf`, qui ne touche que des lignes encore actives : idempotent. `reconcilePrivateCommunitySalons` le fait par fournées tournantes de 50 communautés ; le balayage horaire d'`ExpiredShareLinksCleanupService` l'appelle (option `resolveSalonExitHandler`, posée dans `server.ts` sans y ajouter de ligne), un curseur qui ne bouge pas sur panne.
+- Décisions : un occupant qui n'a JAMAIS été membre n'est pas touché (c'est la bascule en privée, #16723) ; une communauté PUBLIQUE désactivée non plus (#16739 : la désactivation décide seule, un MODERATOR ne fait sortir personne).
+- Entrée revérifiée : `confirmSalonEntry` (`services/conversations/salonEntryConfirmation.ts`) relit l'appartenance APRÈS l'écriture de la ligne `Participant` sur les trois portes — `admitConversationMember` (ajout, invitation d'appel), `POST …/invite` (nouveau 403 `COMMUNITY_MEMBERS_ONLY`), jonction par lien (`joinAsRegistered`, 403 `COMMUNITY_MEMBERS_ONLY` déjà connu des clients). Démentie, la ligne se referme avant toute annonce ; relecture qui lève = démenti (fail-closed). Sautée pour le créateur et quand l'admission écrit l'entrant elle-même.
+- Témoins : `community-salon-reconciliation.test.ts` (12, neuf), `salon-entry-confirmation.test.ts` (8, neuf), `ExpiredShareLinksCleanupService.salon-reconciliation.test.ts` (2, neuf, rouges prouvés sous mutation), `community-salon-doors.test.ts` (+4, trois rouges prouvés en retirant le branchement), doubles `communityMember.findFirst` ajoutés (`salon-entry-addition-budget-20703.test.ts`).
+
+- Revue adversariale avant la PR : deux BLOQUANTS corrigés dans le lot — (1) le premier passage en production rectifiait des données durables sans feu vert : le rattrapage tourne désormais en mode `count` par défaut (il mesure et journalise `lingering`, n'écrit rien) et n'écrit qu'avec `COMMUNITY_SALON_RECONCILIATION=apply` (décision #20889, porteur) ; (2) une personne réinvitée pendant la passe pouvait ressortir : la sortie relit l'appartenance par tranche APRÈS la lecture des lignes à fermer (`stillDeparting`, témoins, rouges prouvés).
+- Suivis : #20889 (activer `apply`, décision produit), #20890 (les trois autres portes de retour, index `Conversation.communityId`, codes de refus, usage de lien rendu, annonce en double).
+- Gates locales : jest `src/__tests__/unit/routes`, `src/routes`, `src/__tests__/unit/services`, `src/services`, `src/__tests__/security`, `src/socketio`, `src/__tests__/*.test.ts` verts hors HEIF/AVIF/EXIF (binaires absents du conteneur, connu) ; cliquet `tsc-never-loaded` 76/76 ; `tsc --noEmit` 0.
+- Prochain lot recommandé : #20890, ou #20889 si le porteur tranche ; #16696 attend une mesure de staging.
+
+## 2026-11-29 — réveil 03:37 UTC
+
+- Début du run : #20891 (#16711) fusionnée dans `dev` (`60e5d37e8`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `participant-ban-core.ts`, `restore-for-me.ts` ni le pont `ensureParticipantFromMember` de `MessagingService`.
+- Lot : #20890, première moitié — les trois portes de retour restantes revérifient l'appartenance après écriture.
+- `planSalonReturn` (`services/conversations/communityMembershipSync.ts`) rend la communauté et le verdict d'un retour, que la porte remet à `confirmSalonEntry` APRÈS l'écriture ; `mayReturnToSalon`, sans plus d'appelant, retiré.
+- Débannir : un démenti referme la ligne et rend le geste comme un refus de la communauté (bannissement levé, salon non rendu, ni annonce d'arrivée ni rejointe de room). Restaurer : démenti ⇒ 403 `COMMUNITY_MEMBERS_ONLY`, ligne refermée. Pont hérité : démenti ⇒ aucune participation, aucun envoi.
+- Témoins : `community-salon-return-doors.test.ts` (+5), `MessagingService.legacyMemberCommunityLaw.test.ts` (+1 ; son double `communityMember.findFirst` rend désormais l'appartenance réelle). Rouges prouvés avant le code : 3 échecs.
+- Gates locales : `tsc --noEmit` 0 ; cliquet `tsc-never-loaded` vert après typage du double ; jest `src/__tests__/unit/routes`, `src/routes/conversations`, `src/services`, `src/__tests__/unit/services`, `src/__tests__/security`, `src/socketio` verts hors HEIF/AVIF/EXIF (binaires absents du conteneur, connu).
+- Seconde moitié détachée : #20900 (admission qui lève après écriture, index `Conversation.communityId`, codes de refus, usage de lien rendu, annonce en double).
+- Revue adversariale avant la PR : un BLOQUANT corrigé dans le lot — renommer l'écriture du débannissement (`unban.data`) la faisait sortir des deux inventaires de réactivation (`participant-reactivation-writers-sweep`, `…-rejoins-room-sweep`) ; le nom est rendu, le résultat après relecture s'appelle `served`. Corrigé aussi : sur démenti, la ligne retourne à son état d'AVANT (`withdrawTo` : `deletedForMe` d'origine pour restaurer, donc encore restaurable après réadmission ; `leftAt` du bannissement pour débannir) ; témoins de la rejointe de room et de `membershipRestored: false` sur l'événement, du créateur, d'une relecture qui lève (rouges prouvés sous mutation : 2).
+- Non bloquants rattachés à #20900 : relecture en panne non réessayable, fenêtre `conversation:join` avant la fermeture, doc-comment du rattrapage, bascule en privée entre verdict et écriture.
+- Prochain lot recommandé : #20900, ou #20889 / #20874 / #20872 si le porteur tranche.
+
+## 2026-11-29 — réveil 05:37 UTC
+
+- Début du run : #20901 (#20890) fusionnée dans `dev` (`7d230caa7`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `salonEntryConfirmation.ts`, `memberAdmission.ts`, `sharing-invite.ts`, `link-admission.ts`, `participant-ban-core.ts` ni `communitySalonExit.ts` (les PR ouvertes touchent les cercles, le jeu, les liens de partage côté audiences).
+- Lot : #20900 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `writeSalonAdmission` / `admitAndConfirmSalonEntry` (`services/conversations/salonEntryConfirmation.ts`) : une adhésion à la communauté qui lève APRÈS l'écriture de la ligne `Participant` la referme (état d'avant sur la porte de retour) et remonte ; une étape suivante qui lève, l'adhésion écrite (relue), laisse l'entrée debout ; le créateur entre toujours. Branché sur l'ajout, l'invitation, la jonction par lien et le débannissement, sous `givenBackOnFailure` (le débit du budget se rend).
+- Jonction par lien : l'adhésion d'un inscrit s'écrit désormais AVANT la room et le message d'arrivée (elle venait après tout). `releaseLinkUse` (`link-admission-claim.ts`) rend la place d'une jonction démentie ou en panne.
+- Sortie des salons : `writtenPlainExits` n'annonce que les lignes que CETTE sortie a fermées (relecture à sa date quand le `count` est court) ; un départ concurrent ne produit plus un second « X a quitté ».
+- Témoins : `salon-entry-confirmation.test.ts` (+6), `community-salon-doors.test.ts` (+5), `community-salon-return-doors.test.ts` (+2), `community-salon-exit.test.ts` (+3). Rouges prouvés en revertant chaque porte seule (1, 1, 2 et 2 échecs).
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/routes`, `src/__tests__/unit/services`, `src/__tests__/security`, `src/services`, `src/socketio`, `src/routes`, `src/__tests__/integration`, `src/__tests__/*.test.ts` verts hors HEIF/AVIF/EXIF (binaires absents du conteneur, connu) ; budgets de taille verts (`link-admission.ts` 997 lignes).
+- Revue adversariale avant la PR : non bloquante. Corrigé dans le lot : un débannissement dont l'adhésion lève ne répond plus 500 sur un ban déjà levé et non rejouable — la panne se rend comme un refus de la communauté (ban levé, salon non rendu, débit rendu, `membershipRestored: false` diffusé ; témoins, rouges prouvés) ; le double de la relecture de sortie honore désormais `isActive` et `leftAt`.
+- Détachés : #20930 (index `Conversation.communityId`, codes de refus course / panne), #20933 (un rejoin démenti perd `deletedForMe` d'avant, place de lien non rendue sur les autres refus après réservation, double panne adhésion + fermeture).
+- Prochain lot recommandé : #20933 (même famille, sécurité), puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+
+## 2026-11-29 — réveil 07:37 UTC
+
+- Début du run : #20934 (#20900) fusionnée dans `dev` (`0b928d381`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `conversationEntryAdmission.ts`, `salonEntryConfirmation.ts`, `memberAdmission.ts`, `sharing-invite.ts` ni `link-admission.ts` (les PR ouvertes touchent les cercles, le jeu, les liens côté audiences).
+- Lot : #20933 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `resolveConversationEntry` rend, sur `rejoin`, `departure: { leftAt, deletedForMe }` de la ligne choisie ; les trois portes (ajout, invitation, lien) le passent en `withdrawTo` : une réintégration démentie (retrait de la communauté, adhésion qui lève) remet la ligne à son état d'avant — un « supprimé pour moi » reste dans la corbeille et restaurable.
+- Course inverse (audit) : quand la sortie de la communauté a déjà refermé la ligne rallumée, `withdrawSalonEntry` repose la corbeille (`restoreTrash`, `deletedForMe` seul, sur une ligne inactive que personne n'y a remise).
+- `joinAsRegistered` sort dans `routes/conversations/link-admission-registered.ts` (`link-admission.ts` était à 997 lignes, il en a 849) ; tout ce qui suit `claimLinkUse` et n'aboutit pas à une entrée rend la place : ban tombé dans la fenêtre, ligne disparue, profil ou création qui lève, démenti.
+- Six gardes d'inventaire repointées sur le nouveau fichier (même loi `admitLinkEntry(`, décision dans `link-admission.ts`) : `member-activation-doors-sweep`, `membership-admission-sites`, `member-arrival-door-sweep`, `participant-reactivation-writers-sweep`, `participant-reactivation-rejoins-room-sweep`, et la garde de sécurité #6091 `link-admission-media-rights-source-guard` (lit désormais le bloc de permissions de l'inscrit là où il vit).
+- Témoins : `conversationEntryAdmission.test.ts` (+3), `community-salon-doors.test.ts` (+11), `salon-entry-confirmation.test.ts` (+3). Rouges prouvés : 12 échecs avant le code ; la corbeille reposée, 1 sous mutation.
+- Détachés : #20950 (double panne adhésion + fermeture ; plus N3/N4 de l'audit en commentaire), #20951 (l'état d'avant ne rend pas le rang, les droits ni la borne d'historique écrasés par la porte démentie).
+- Prochain lot recommandé : #20951 (même famille), puis #20950 et #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 11:37 UTC
+
+- Début du run : #20954 (#20933) ouverte, seul rouge du dispatch précédent `Tests · web` étranger (#20961), soldé sur `dev` par #20964.
+- `dev` (`2ace2ff44`) fusionnée dans la branche sans conflit (aucun fichier commun) ; client Prisma régénéré, `shared` reconstruit ; `tsc --noEmit` 0 ; 177 suites touchées vertes (2 405 témoins), cliquet `tsc-never-loaded` compris.
+- #20954 fusionnée dans `dev` à 13 h 12 UTC (`fd44f5b9f`) après le dispatch `ci.yml` vert sur `1c42444b0` ; #20933 fermée avec sa preuve.
+
+## 2026-11-29 — réveil 13:37 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `conversationEntryAdmission.ts` ni `salonEntryConfirmation.ts` (les PR ouvertes touchent les audiences, les appels Android, le jeu).
+- Lot : #20951 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `resolveConversationEntry` rend, sur `rejoin`, un instantané de toutes les colonnes que les trois portes réécrivent (`REJOIN_DEPARTURE_COLUMNS` : départ, corbeille, borne d'historique, demande, lien, avatar, type, nom, rang, langue, droits) ; `withdrawSalonEntry` le rend entier sur un démenti ; dans la course où la sortie de la communauté a déjà refermé la ligne, `restoreBefore` repose les colonnes (`leftAt` garde la date de la sortie) puis la corbeille.
+- Décisions : les colonnes requises ne sont rendues que lues (jamais `null`) ; les huit droits sont rendus explicites (un droit absent ⇒ `false`, sans quoi le composite reprenait son `@default`) ; `canViewHistory` absent se fige du côté fermé (sans lien `true`, par un lien `false`).
+- Témoins : `conversationEntryAdmission.test.ts` (+5, dont un qui relève les clés écrites dans le SOURCE des trois portes), `community-salon-doors.test.ts` (les démentis de réintégration vérifient chaque colonne d'avant), `salon-entry-confirmation.test.ts` (+2). Rouges prouvés : 11 avant le code, puis 3 sous mutation.
+- Cliquet `member-activation-doors-sweep` : l'écriture de `restoreBefore` porte `isActive: false` explicite (la ligne est déjà inactive), sans quoi le recensement la comptait activante.
+- Revue adversariale : non bloquante. Corrigé dans le lot : droits partiels, témoin des portes qui ne pouvait pas tomber, témoin de la décision `canViewHistory`. Détaché : #20993 (lien lu au moment de l'instantané, course de `restoreBefore`, `guestShareLinkId`, `shareLinkId` d'un passage précédent).
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/services`, `src/__tests__/unit/routes/conversations`, `src/services/conversations`, `src/routes/conversations`, `src/__tests__/security`, sweeps de réactivation et `tsc-never-loaded` verts hors HEIF (binaires absents du conteneur, connu).
+- Prochain lot recommandé : #20993, puis #20950 et #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 15:37 UTC
+
+- #20994 (#20951) fusionnée dans `dev` à 17 h 20 UTC (`0ba3239a8`) : `dev` a bougé deux fois pendant les dispatchs (26 commits, aucun fichier commun) ; fusionnée dans la branche, `tsc` et 241 suites rejoués sur l'arbre fusionné, preuve commentée sur la PR. #20951 fermée avec sa preuve.
+
+## 2026-11-29 — réveil 17:37 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `conversationEntryAdmission.ts`, `salonEntryConfirmation.ts`, `memberAdmission.ts`, `sharing-invite.ts` ni `link-admission*.ts` (les PR ouvertes touchent les mentions, les cercles, le temps réel, le non-lu, le jeu).
+- Lot : #20993 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `resolveConversationEntry` : `canViewHistory` absent d'une ligne héritée entrée par lien lit `allowViewHistory` du lien d'arrivée (`departedLinkGrant`, via `guestShareLinkId` — colonne puis copie embarquée — et `linkGrantsHistory`) au lieu de se figer fermé ; lien introuvable ou identifiant malformé ⇒ fermé.
+- `restoreBefore` (`salonEntryConfirmation.ts`) : l'état d'avant ne se repose que sur une ligne qui porte encore l'empreinte de la porte démentie (`wrote` : type, rang, langue, lien) ; la corbeille se repose AVANT les colonnes. Sortie → porte B → sortie n'est plus écrasé. Deux passages de même empreinte (deux ajouts) ne se distinguent pas : assumé, écrit sur place.
+- L'ajout et l'invitation réintègrent avec `shareLinkId: null` (`REJOIN_WITHOUT_LINK`) : la ligne ne compte plus parmi les arrivées d'un lien d'un passage précédent.
+- Témoins : `conversationEntryAdmission.test.ts` (+5), `salon-entry-confirmation.test.ts` (+5, dont trois sur une ligne en mémoire qui ÉVALUE le `where`), `community-salon-doors.test.ts` (+5). Rouges prouvés : 10 avant le code, 3 avant les correctifs d'audit.
+- Revue adversariale : un BLOQUANT corrigé dans le lot — la corbeille se reposait après les colonnes, donc sous une empreinte que la première écriture venait d'effacer (la conversation sortait de « supprimé pour moi ») ; témoin réécrit contre une ligne qui évalue le `where`. Corrigé aussi : `displayName` retiré de l'empreinte (un renommage réécrit les lignes inactives), identifiant de lien malformé lu introuvable plutôt qu'en 500.
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/services`, `src/__tests__/unit/routes`, `src/services/conversations`, `src/routes/conversations`, `src/__tests__/security`, `src/__tests__/unit/*.test.ts`, `tsc-never-loaded` : 1 919 suites vertes, seule `UploadProcessor.heif-conversion` rouge (binaire `heif-convert` absent du conteneur, connu).
+- Prochain lot recommandé : #20950, puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 19:37 UTC
+
+- Début du run : #21024 (#20993) fusionnée dans `dev` (`216331252`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `salonEntryConfirmation.ts`, `communitySalonReconciliation.ts` ni `ExpiredShareLinksCleanupService.ts` (les PR ouvertes touchent le jeu, le non-lu, Android).
+- Lot : #20950 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule. Option B de l'issue : la fermeture manquée devient rejouable, sans toucher la population du rattrapage (A attend le porteur, #20889).
+- `withdrawSalonEntry` (`salonEntryConfirmation.ts`) se scinde : `closeSalonEntry` (la fermeture, qui rejette) et l'inscription au registre des fermetures manquées quand elle lève (`salonWithdrawalBacklog.ts` : hachage Redis `salon-withdrawal:pending`, un champ par ligne `Participant`, repli mémoire borné du processus ; ne garde que les identifiants, la date, l'état d'avant et l'empreinte de quatre colonnes — ni nom, ni présence).
+- `replayMissedSalonWithdrawals` (`salonWithdrawalReplay.ts`) rejoue chaque entrée au balayage horaire, avant le rattrapage des anciens membres et quel que soit `COMMUNITY_SALON_RECONCILIATION` : devenu membre ou créateur ⇒ soldée sans fermeture ; relecture ou fermeture en panne ⇒ gardée ; sinon la même fermeture (même `leftAt`, même état d'avant, dates relues).
+- Témoins : `salon-withdrawal-replay.test.ts` (12, sur une base en mémoire qui évalue le `where`), `ExpiredShareLinksCleanupService.salon-reconciliation.test.ts` (+2). Rouges prouvés : 7 échecs sans l'inscription, 1 sans la relecture de l'appartenance.
+- Revue adversariale avant la PR : BLOQUANTE, corrigée dans le lot. Le rejeu relit désormais la garde entière (`stillRefused` : salon toujours dans la même communauté, toujours gardée, ni créateur ni membre), ferme seulement le passage inscrit avec son état d'avant (un autre passage actif se ferme à la date du rejeu, sans rien reposer ; une ligne déjà fermée n'est jamais réécrite), puis met fin à l'appartenance vivante (`endConversationMembership`). Le registre ne garde plus le nom, l'avatar ni l'identifiant d'un tiers, expire à sept jours, se solde seulement sur la valeur lue, et une passe à la fois tient la main (`SET NX EX`). Rouges prouvés sous cinq mutations (garde, fin d'appartenance, nom, passage, solde).
+- Détaché : #21034 (retrait de la conversation côté client, course relecture → fermeture, famine, cache des autres instances, persistance Redis).
+- Prochain lot recommandé : #21034, puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 21:37 UTC
+
+- Début du run : #21035 (#20950) ouverte, dispatch `ci.yml` 46304533045 vert sur `f21ae0875`.
+- `dev` (`1fbae722f`, 20 commits : mentions, réactions, non-lu) fusionnée dans la branche sans conflit (aucun fichier commun) ; client Prisma régénéré, `shared` reconstruit ; `tsc --noEmit` 0 ; 117 suites touchées vertes (1 369 témoins), `tsc-never-loaded` compris.
+- #21035 fusionnée dans `dev` (`d1cbe6592`), #20950 fermée avec sa preuve. Branche distante non supprimée (proxy).
+- Lot suivant dans le même réveil : #21034 (même milestone), passerelle seule.
+- `salonWithdrawalReplay.ts` : quand le rejeu referme, `conversation:participant-left` part vers `user:<personne>` SEULE (identifiants, `displayName` vide, `leftAt` écrit), après la fin d'appartenance ; aucun avis « X a quitté ».
+- Course relecture → fermeture : la garde se relit APRÈS la fermeture (`settleAfterClosure`, trois issues `reopened` / `still-closed` / `rewritten`). Devenue membre ou créatrice entre-temps, la ligne se rouvre dans l'état lu juste avant, seulement si elle porte encore la date écrite et n'est pas bannie (`unsetOrNull(bannedAt)`). Rallumée ou refermée par quelqu'un d'autre : ni annonce ni fin d'appartenance. Le solde du registre suit la décision.
+- La fermeture exige dans son `where` chaque valeur scalaire lue juste avant (`unchangedSince`) : une écriture concurrente fait rater la fermeture du passage plutôt que d'être annulée par la réouverture ; une colonne requise lue nulle n'est jamais réécrite à null ; la date écrite est toujours une date (un `withdrawTo` sans `leftAt` écrit la date de la porte démentie).
+- Cliquet `member-activation-doors-sweep` : la réouverture est inventoriée (exemptée, raison écrite : date et bannissement dans le `where`).
+- Mesure du point 5 : dans le dépôt, Redis de production et de staging en `--appendonly yes` sur volume nommé ; la production porte `volatile-lru`, qui peut évincer le hachage (il a une expiration). Hôte non vérifiable depuis le conteneur. Détaché avec la famine et le cache des autres instances : #21054.
+- Témoins : `salon-withdrawal-replay-client-race.test.ts` (8, base en mémoire qui évalue le `where`), double de `salon-withdrawal-replay.test.ts` complété (`participant.findFirst`). Rouges prouvés : 2 avant le code, 1 sous mutation du bannissement, 4 témoins d'audit sur le code d'avant l'audit.
+- Revue adversariale : BLOQUANTE (un membre réadmis dans la fenêtre était annoncé parti et sorti des rooms), corrigée dans le lot avec les points 2, 3 et 5 ; restent notés dans #21054 : arrêt du processus entre fermeture et solde, salon passé dans une autre communauté privée (la réouverture rend l'état d'avant le rejeu, comme avant le lot).
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/services/conversations`, `src/services/conversations`, `ExpiredShareLinksCleanupService*`, `tsc-never-loaded`, `server-emit-door-sweep`, `src/__tests__/unit/routes/conversations`, `src/__tests__/security` : 167 suites, 1 750 témoins verts.
+- Prochain lot recommandé : #21054, puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 23:37 UTC
+
+- Début du run : #21057 (#21034) fusionnée dans `dev` (`566cf1fa8`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `salonWithdrawalBacklog.ts` ni `salonWithdrawalReplay.ts`.
+- Lot : #21054 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- Éviction : le hachage `salon-withdrawal:pending` ne porte plus d'expiration (la production tourne Redis en `volatile-lru`, qui n'évince que les clés à expiration) ; `persist` à chaque inscription et à chaque passe qui le trouve non vide ; la rétention de sept jours se tient entrée par entrée et l'abandon s'écrit en erreur. Hôte non mesuré (injoignable) : une politique `allkeys-*` rouvrirait le trou, c'est écrit dans la décision.
+- Famine : `salon-withdrawal:attempts` compte les passes qui GARDENT une entrée (seulement l'entrée lue, remis à zéro par une nouvelle inscription, effacé au solde, orphelins retirés à la lecture) ; erreur à chaque passe au-delà de 24 ; le lot se compose les moins tentées d'abord.
+- Inter-instances : décision écrite de ne rien ajouter (une seule instance de passerelle ; même borne de 30 s que toutes les portes qui referment une ligne ; à faire pour le cache ENTIER le jour du passage à plusieurs instances). Décision : `services/gateway/decisions/2026-11-29-le-registre-des-fermetures-de-salon-manquees-n-expire-pas-21054.md`.
+- Témoins : `salon-withdrawal-backlog-durability.test.ts` (13). Rouges prouvés : 8 avant le code, 1 sous mutation du tri, 2 sous retour de l'expiration, 3 sous mutation des correctifs d'audit.
+- Revue adversariale : non bloquante ; corrigés dans le lot les quatre constats faibles (compteur orphelin, tentative héritée par une réinscription, hachage hérité gardant son expiration jusqu'à la prochaine inscription, compteur mémoire non retiré à l'éviction de la part mémoire).
+- Gates locales : `tsc --noEmit` 0 ; 174 suites (balayages, cliquets, gardes, décisions, conversations, rejeu), 1 605 témoins verts.
+- Prochain lot recommandé : #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-30 — réveil 01:37 UTC
+
+- Début du run : #21077 (#21054) ouverte, dispatch `ci.yml` 46327092132 en cours sur `81c0297f7` ; `dev` n'avait touché aucun de ses fichiers. Il est passé au vert à 02:04 UTC et une session parallèle l'a fusionnée dans `dev` (`e9190e167`) et a fermé #21054 avec sa preuve, quelques secondes avant ce run.
+- Lot suivant dans le même réveil : #20930 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule ; aucune branche vivante sur ces chemins (#21066 touche `schema.prisma`, un autre modèle).
+- `checkSalonEntry` (`salonEntryConfirmation.ts`) rend `confirmed | withdrawn | unverifiable` ; les deux derniers referment la ligne pareillement (fail-closed). `confirmSalonEntry` reste la projection booléenne (envoi depuis l'ancienne collection, débannissement : aucune cause à dire). `admitAndConfirmSalonEntry` devient `admitAndCheckSalonEntry`.
+- Codes : course sur `POST /conversations/:id/participants` (forme `userId`) ⇒ 403 `COMMUNITY_MEMBERS_ONLY` (au lieu de `COMMUNITY_INVITE_FORBIDDEN`, l'appelant étant admin) ; forme en lot ⇒ `not-community-member` / `unavailable` par personne ; relecture en panne ⇒ 503 `COMMUNITY_MEMBERSHIP_UNVERIFIABLE` sur l'ajout, l'invitation, la jonction par lien (usage rendu) et `restore-for-me`. 503 déclaré dans les cinq schémas de réponse.
+- `Conversation @@index([communityId], map: "Conversation_communityId_idx")` et `packages/shared/prisma/migrations/2026-11-30-conversation-community-id-index.mongodb.js` (idempotente, DRY_RUN, mesure `explain` avant/après écrite dans l'en-tête). **Non jouée** : staging d'abord ; production avec le feu vert du porteur, après `db.Conversation.getIndexes()`.
+- Témoins : `salon-entry-confirmation.test.ts` (+5), `community-salon-doors.test.ts` (+4, un réécrit), `community-salon-return-doors.test.ts` (+1), `conversation-community-id-index-migration.test.ts` (5). Rouges prouvés : 11 avant le code.
+- Revue adversariale : non bloquante. Corrigés dans le lot : 503 non déclaré (les SDK iOS et Android rejouent un 503 trois fois ; sans danger, chaque rejeu repart du verdict — écrit sur place), limite « `unverifiable` ne garantit pas une ligne fermée si la fermeture lève » écrite, témoin en lot renforcé. Détaché : #21089 (la porte d'appel dit encore « refus » sur une panne).
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/routes`, `src/__tests__/security`, `src/routes/__tests__`, `src/__tests__/unit/services/conversations`, `src/services/conversations`, `src/routes/conversations`, `src/__tests__/route-manifest`, `tsc-never-loaded` : 1 114 suites, 16 293 témoins verts.
+- Prochain lot recommandé : #21089 (petit), puis le doublon `isActive` + `deletedAt` de `Community` / `CommunityMember` ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-30 — réveil 03:37 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `call-invite-events.ts` ni `call-control-law.ts` (les PR ouvertes touchent le verrou de batterie, le bandeau du jeu, les réactions, les défis).
+- Lot : #21089 (détaché de #20930), tranche verticale passerelle + iOS + web + Android.
+- `CALL_CONTROL_ERROR_CODES` gagne `SERVICE_UNAVAILABLE` (« rien n'est refusé, réessayer ») ; `call:invite-participant` rend ce code quand l'admission répond `unavailable` (relecture d'appartenance en panne), sur l'entrée directe comme après la bascule vers un groupe (`admissionRefusal`). `not-community-member` et tout autre outcome restent `PERMISSION_DENIED`. Toujours fail-closed : personne ne sonne, rien n'est noté.
+- Rétrocompatibilité : les trois clients lisent le code comme une chaîne et retombent sur leur phrase générique devant un code inconnu (web `decodeControlAck` ⇒ `INTERNAL_ERROR`, iOS `default`, Android `else`) ; un ancien client affiche donc « Impossible d'inviter cette personne » au lieu de « Vous n'avez pas ce droit ». Aucun SDK ne rejoue un accusé socket de lui-même.
+- Clients : web `callControls.error.unavailable` (7 catalogues), iOS `call.invite.unavailable` (xcstrings, 7 langues), Android `CallInviteNotice.Unverifiable` + `call_invite_unavailable` adopté depuis la clé iOS (manifeste `calls-invite-unavailable-21089.json`, régénéré par `xcstrings_to_android.py`).
+- Témoins : `call-invite-events.test.ts` (+3 ; rouges prouvés : 2 avant le code), `call-control-text.test.ts` (+1, rouge prouvé), `CallControlsControllerTests.swift` (7 phrases distinctes), `CallInviteBoardTest.kt` (+1).
+- Revue adversariale non lancée : le lot ne change aucune garde (même refus, autre mot).

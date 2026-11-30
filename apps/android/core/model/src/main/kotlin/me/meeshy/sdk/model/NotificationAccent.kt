@@ -35,7 +35,7 @@ public fun notificationTypeAccentHex(type: String): String = when (type) {
     // Friend graph & conversation lifecycle → teal.
     "friend_request", "FRIEND_REQUEST", "contact_request",
     "friend_accepted", "FRIEND_ACCEPTED", "contact_accepted", "STATUS_UPDATE",
-    "contact_joined", "contact_recently_active",
+    "contact_joined", "contact_recently_active", "blood_proximity",
     "added_to_conversation", "new_conversation", "new_conversation_direct",
     "new_conversation_group", "removed_from_conversation",
     -> "4ECDC4"
@@ -51,7 +51,7 @@ public fun notificationTypeAccentHex(type: String): String = when (type) {
     // distinct de la famille communauté : un badge ne ressemble plus à une invitation.
     "achievement_unlocked", "ACHIEVEMENT_UNLOCKED", "streak_milestone", "badge_earned", "level_up",
     "game_duo_invited", "game_duo_accepted", "game_league_result", "game_season_step",
-    "game_mission_window",
+    "game_mission_window", "game_flame_evening",
     -> "FBBF24"
 
     // Calls → pink.
@@ -103,7 +103,7 @@ public fun notificationTypeGlyph(type: String): NotificationGlyph = when (type) 
     "friend_accepted", "contact_accepted", "FRIEND_ACCEPTED", "game_duo_invited", "game_duo_accepted" ->
         NotificationGlyph.FRIENDS
     "contact_joined" -> NotificationGlyph.CONTACT_JOINED
-    "contact_recently_active" -> NotificationGlyph.CONTACT_ACTIVE
+    "contact_recently_active", "blood_proximity" -> NotificationGlyph.CONTACT_ACTIVE
     "community_invite", "GROUP_INVITE" -> NotificationGlyph.GROUP
     "community_joined", "member_joined", "GROUP_JOINED" -> NotificationGlyph.MEMBER_JOINED
     "community_left", "member_left", "GROUP_LEFT", "removed_from_conversation", "member_removed" ->
@@ -119,7 +119,7 @@ public fun notificationTypeGlyph(type: String): NotificationGlyph = when (type) 
     "friend_new_mood" -> NotificationGlyph.MOOD
     "achievement_unlocked", "ACHIEVEMENT_UNLOCKED", "game_league_result" -> NotificationGlyph.TROPHY
     "badge_earned" -> NotificationGlyph.MEDAL
-    "streak_milestone" -> NotificationGlyph.STREAK
+    "streak_milestone", "game_flame_evening" -> NotificationGlyph.STREAK
     "level_up", "member_promoted" -> NotificationGlyph.STAR
     "game_season_step" -> NotificationGlyph.GAME_SEASON
     "game_mission_window" -> NotificationGlyph.GAME_TIMER

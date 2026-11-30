@@ -71,9 +71,13 @@ const PUSH_ROUTE_PATTERNS = {
   progressionLigue: '/me/progression/ligue',
   progressionSaison: '/me/progression/saison',
   progressionCarnet: '/me/progression/carnet',
+  sharedLocations: '/positions',
   settings: '/settings',
   notifications: '/notifications',
 };
+
+/** JUMEAU de `src/lib/shared-locations/map-person.ts` (#20540). */
+const MAP_PERSON_PARAM = 'person';
 
 /** JUMEAUX de `src/lib/discover/view.ts`. */
 const DISCOVER_TAB_PARAM = 'onglet';
@@ -94,6 +98,8 @@ const EPHEMERAL_ONLY_TYPES = [
 const MOOD_TYPES = ['friend_new_mood'];
 const REQUEST_TYPES = ['friend_request', 'contact_request'];
 const PROFILE_TYPES = ['contact_joined', 'contact_recently_active', 'device_battery', 'device_unreachable', 'inactivity_alert', 'safety_alert', 'safety_alert_cleared'];
+/** JUMEAU de `MAP_TYPES` (#20540) : « un Sang s'approche » ouvre sa carte. */
+const MAP_TYPES = ['blood_proximity'];
 /** JUMEAU de `MISSED_CALL_TYPES` (#9177) : repli d'un appel manqué sans `conversationId`. */
 const MISSED_CALL_TYPES = ['missed_call', 'CALL_MISSED', 'call_declined'];
 const PROGRESSION_TYPES = [
@@ -116,6 +122,8 @@ const GAME_SEASON_TYPES = ['game_season_step'];
 /** JUMEAU de `GAME_PHOTO_TYPES` (#10175) : le résumé des moments à immortaliser ouvre le carnet. */
 const GAME_PHOTO_TYPES = ['game_photo_moment'];
 const GAME_MISSION_TYPES = ['game_mission_window'];
+/** JUMEAU de `GAME_FLAME_TYPES` (#20612) : le rappel du soir ouvre la fiche de la Flamme. */
+const GAME_FLAME_TYPES = ['game_flame_evening'];
 const SECURITY_TYPES = [
   'security_alert',
   'login_new_device',
@@ -141,6 +149,7 @@ const TAP_FIELDS = [
   'friendRequestId',
   'communityId',
   'senderUsername',
+  'userId',
   'route',
 ];
 
@@ -339,6 +348,13 @@ function resolvePushTarget(data) {
   const type = texte(data.type);
   if (texte(data.friendRequestId) !== '' || REQUEST_TYPES.indexOf(type) >= 0) return demandes();
 
+  const personne = texte(data.userId);
+  if (MAP_TYPES.indexOf(type) >= 0 && personne !== '') {
+    const search = {};
+    search[MAP_PERSON_PARAM] = personne;
+    return { route: 'sharedLocations', params: {}, search };
+  }
+
   const pseudo = texte(data.senderUsername);
   if (PROFILE_TYPES.indexOf(type) >= 0 && pseudo !== '') return { route: 'userProfile', params: { username: pseudo }, search: {} };
   if (MISSED_CALL_TYPES.indexOf(type) >= 0 && pseudo !== '') return { route: 'userProfile', params: { username: pseudo }, search: {} };
@@ -347,6 +363,7 @@ function resolvePushTarget(data) {
   if (GAME_SEASON_TYPES.indexOf(type) >= 0) return { route: 'progressionSaison', params: {}, search: {} };
   if (GAME_PHOTO_TYPES.indexOf(type) >= 0) return { route: 'progressionCarnet', params: {}, search: {} };
   if (GAME_MISSION_TYPES.indexOf(type) >= 0) return { route: 'progression', params: {}, search: { section: 'missions' } };
+  if (GAME_FLAME_TYPES.indexOf(type) >= 0) return { route: 'progression', params: {}, search: { section: 'flame' } };
   if (PROGRESSION_TYPES.indexOf(type) >= 0 && Object.prototype.hasOwnProperty.call(PROGRESSION_TYPE_SECTIONS, type)) {
     return { route: 'progression', params: {}, search: { section: PROGRESSION_TYPE_SECTIONS[type] } };
   }
@@ -1098,6 +1115,8 @@ self.meeshyPushTarget = {
   PUSH_ROUTE_PATTERNS: PUSH_ROUTE_PATTERNS,
   DISCOVER_TAB_PARAM: DISCOVER_TAB_PARAM,
   REQUEST_FILTER_PARAM: REQUEST_FILTER_PARAM,
+  MAP_PERSON_PARAM: MAP_PERSON_PARAM,
+  MAP_TYPES: MAP_TYPES,
   EPHEMERAL_ENTITIES: EPHEMERAL_ENTITIES,
   EPHEMERAL_ONLY_TYPES: EPHEMERAL_ONLY_TYPES,
   MOOD_TYPES: MOOD_TYPES,

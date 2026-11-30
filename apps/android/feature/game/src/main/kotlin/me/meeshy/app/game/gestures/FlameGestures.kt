@@ -35,9 +35,21 @@ import androidx.compose.ui.text.font.FontWeight
  * Deux rêves complets la rallument aussi, sans payer (#20455) : tant que le bloc sert `effortRelight`, le panneau dit
  * combien en manquent et jusqu'à quand (#20474) — même quand une nouvelle Flamme a repris, puisque c'est en jouant
  * qu'on les réalise — et ne dit plus qu'elle ne peut plus être rallumée.
+ *
+ * Une Flamme vivante se met en VEILLE (#17372, #20511) : deux gestes, la durée puis l'annonce ([FlamePauseGestures]).
+ *
+ * Au premier jour d'une Flamme, elle propose un OBJECTIF (#17379, #20523) d'un seul toucher ([FlameGoalGestures]).
  */
 @Composable
-internal fun FlamePanel(game: GameBlock, gestures: GameGesturesUiState, onBuyFreeze: () -> Unit, onRelight: () -> Unit) {
+internal fun FlamePanel(
+    game: GameBlock,
+    gestures: GameGesturesUiState,
+    onBuyFreeze: () -> Unit,
+    onRelight: () -> Unit,
+    onPause: (Int) -> Unit = {},
+    onChooseGoal: (Int) -> Unit = {},
+    onCloseGoalSign: (Int) -> Unit = {},
+) {
     val flame = game.flame
     val held = game.treasury.held.toLong()
     val freezeSpend = GameSpend.preview(held, flame.freezePrice.toLong())
@@ -45,6 +57,7 @@ internal fun FlamePanel(game: GameBlock, gestures: GameGesturesUiState, onBuyFre
     val isOut = flame.status == FlameStatus.Out
     GameCard(title = stringResource(R.string.game_flame_panel_title)) {
         GameNote(stringResource(R.string.game_flame_panel_bonus, count(GameFlameLaw.BONUS_PERCENT_PER_DAY), count(GameFlameLaw.BONUS_PERCENT_MAX)))
+        FlameGoalGestures(game, gestures, onChooseGoal, onCloseGoalSign)
         Text(
             stringResource(R.string.game_flame_panel_freezes, count(flame.freezes), count(flame.maxFreezes)),
             style = MaterialTheme.typography.bodyLarge,
@@ -63,6 +76,7 @@ internal fun FlamePanel(game: GameBlock, gestures: GameGesturesUiState, onBuyFre
             )
         }
         GameErrorLine(gestureMessage(gestures.failures[GameGesture.Freeze]))
+        FlamePauseGestures(game, gestures, onPause)
         flame.effortRelight?.let { effort ->
             Text(
                 gameString(GameCopyLaws.effortRelight(effort)),

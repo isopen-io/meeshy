@@ -192,6 +192,9 @@ public fun GameFlame.replacing(
     status: FlameStatus? = null,
     canRelight: Boolean? = null,
     effortRelight: Put<GameEffortRelight?>? = null,
+    pause: Put<GameFlamePause?>? = null,
+    goal: Put<GameServedFlameGoal?>? = null,
+    nextPauseFrom: Put<String?>? = null,
 ): GameFlame = GameFlame(
     days = days ?: this.days,
     form = if (form != null) form.value else this.form,
@@ -204,6 +207,9 @@ public fun GameFlame.replacing(
     canRelight = canRelight ?: this.canRelight,
     freezeGifted = freezeGifted,
     effortRelight = if (effortRelight != null) effortRelight.value else this.effortRelight,
+    pause = if (pause != null) pause.value else this.pause,
+    goal = if (goal != null) goal.value else this.goal,
+    nextPauseFrom = if (nextPauseFrom != null) nextPauseFrom.value else this.nextPauseFrom,
 )
 
 public fun GameBoosts.replacing(tailwind: Double? = null): GameBoosts =
@@ -241,6 +247,7 @@ public fun GameBlock.replacing(
     prestige = if (wave2 != null) wave2.prestige else prestige,
     visibility = if (wave2 != null) wave2.visibility else visibility,
     achievementRarities = if (wave2 != null) wave2.achievementRarities else achievementRarities,
+    photo = photo,
 )
 
 public fun ApiEngagementProgress.Meesh.replacing(

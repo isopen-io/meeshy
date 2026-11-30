@@ -461,9 +461,13 @@ struct ProgressionConceptGestures: View {
                 }
                 GameFlamePanelView(
                     game: game, online: viewModel.isOnline, buyingFreeze: viewModel.pending.freeze,
-                    relighting: viewModel.pending.relight, errors: viewModel.gameErrors,
+                    relighting: viewModel.pending.relight, pausing: viewModel.pending.pause, errors: viewModel.gameErrors,
                     onBuyFreeze: { Task { await viewModel.buyFreeze() } },
-                    onRelight: { Task { await viewModel.relight() } }
+                    onRelight: { Task { await viewModel.relight() } },
+                    onPause: { days in Task { await viewModel.pauseFlame(days: days) } },
+                    choosingGoal: viewModel.pending.goal,
+                    onChooseGoal: { target in Task { await viewModel.chooseFlameGoal(target: target) } },
+                    onCloseGoalSign: { target in viewModel.closeFlameGoalSign(target: target) }
                 )
             } else {
                 ProgressionFlammeHero(progress: progress, isDark: isDark)

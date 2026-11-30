@@ -136,6 +136,29 @@ export const ECRITURES_OPAQUES: Readonly<Record<string, string>> = {
     'DÉCLARATION de la fonction, que l’opener apparie comme un appel, et son',
     '`update` au `data` en raccourci. Aucune des deux ne porte de valeur.',
   ].join(' '),
+  // #20951 — une réintégration DÉMENTIE rend la ligne à son état d'avant, sa
+  // `language` comprise : la valeur est celle que la ligne PORTAIT, lue par
+  // `resolveConversationEntry` (`REJOIN_DEPARTURE_COLUMNS`) avant que la porte
+  // ne la réécrive. Ce n'est pas un producteur : aucune langue n'y est
+  // composée, une valeur déjà écrite y est remise. Gelé en `non-resolue` pour
+  // la même raison que le commit de rentrée — « n'écrit pas la colonne » serait
+  // faux.
+  'services/conversations/salonEntryConfirmation.ts': [
+    '`restoreBefore` répand l’INSTANTANÉ d’avant la porte (`withdrawTo`, lu par',
+    '`resolveConversationEntry` sous `REJOIN_DEPARTURE_COLUMNS`) sur la ligne',
+    'refermée par une sortie concurrente : sa `language` est la valeur que la',
+    'ligne portait déjà, aucune langue n’y est composée.',
+  ].join(' '),
+  // #21034 — le rejeu d'une fermeture de salon manquée écrit l'état d'avant
+  // inscrit au registre (`withdrawTo`, la même valeur que `restoreBefore`) et,
+  // quand la garde relue ne s'applique plus, rouvre la ligne dans l'état LU
+  // juste avant la fermeture. Aucune langue n'y est composée.
+  'services/conversations/salonWithdrawalReplay.ts': [
+    'la fermeture rejouée répand l’INSTANTANÉ d’avant la porte démentie (`withdrawTo`,',
+    'inscrit au registre des fermetures manquées), et la réouverture répand les',
+    'colonnes LUES sur la ligne juste avant la fermeture : sa `language` est une',
+    'valeur que la ligne portait déjà, aucune langue n’y est composée.',
+  ].join(' '),
   'routes/conversations/participant-ban-core.ts': [
     '`data: ban.data` / `data: unban.data` — une transition d’état composée par',
     '`conversationBanState.ts`, à deux sauts. Ses deux littéraux ne portent que',

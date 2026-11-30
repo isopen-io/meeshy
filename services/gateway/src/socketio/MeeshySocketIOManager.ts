@@ -51,25 +51,23 @@ import { emitMessageNewBestEffort } from './messageNewEmission';
 import { emitMessageNewByLanguage } from './messageNewByLanguage';
 import { readerSignedPlanBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
-import { flooredAudience, targetWithout } from './flooredAudience';
+import { flooredAudience, flooredMessageContext, flooredTarget } from './flooredAudience';
 import { emitAttachmentUpdated } from './emitAttachmentUpdated';
 import { buildTranslationEvent } from './buildTranslationEvent';
 import { deliverTextTranslation, type TextTranslationReady } from './deliverTextTranslation';
 import { validateSocketEvent, isValidationFailure } from '../middleware/validation.js';
 import { SocketTranslationRequestSchema } from '../validation/socket-event-schemas.js';
 import { enqueueOfflineReactionEvent, type ReactionOfflineQueueParams } from './reactionOfflineQueue';
+import { wireCallEvents } from './callEventsWiring';
 import { enqueueForOfflineParticipants, type OfflineParticipantQueueParams } from './offlineParticipantQueue';
 import { loadSealedQuoteAudience, sealedQuoteVariant } from './quotedEphemeralAudience';
 import { emitUnreadCountsToRecipients } from './emitUnreadCountsToRecipients';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
 import { stripClientMessageId } from './utils/message-ack-shaping.js';
 import type { ReachabilityView } from './offlineParticipantQueue.js';
-import {
-  emitToConversationParticipants,
-  type ParticipantRoomTarget,
-} from './emitToConversationParticipants';
+import { emitDrainDeliveryReceipts } from './drainDeliveryReceipt.js';
 import { presenceStatusEmissions, TEAM_COLLEAGUES_WHERE } from './presence-audience';
-import { USABLE_ACCOUNT_WHERE } from '../services/relations/usableAccount';
+import { ACCOUNT_STATE_SELECT, USABLE_ACCOUNT_WHERE, isUsableAccount } from '../services/relations/usableAccount';
 import { ReactionService } from '../services/ReactionService.js';
 import { CommentReactionService } from '../services/CommentReactionService';
 import { PostReactionService } from '../services/PostReactionService';
@@ -113,13 +111,14 @@ import { socketIoCorsOrigin } from '../config/cors-origins';
 import { BoundedTtlCache } from '../utils/bounded-cache';
 import type { ZmqAgentClient } from '../services/zmq-agent/ZmqAgentClient';
 import { handleAgentResponse, type AgentResponsePayload } from './agent-response-bridge';
-import { MentionService, resolveUsernamesToIds, withoutPendingMessageRequests } from '../services/MentionService';
+import { MentionService, resolveUsernamesToIds } from '../services/MentionService';
+import { emitMentionCreated } from './emitMentionCreated';
 import { RedisDeliveryQueue } from '../services/RedisDeliveryQueue';
 import { emitConversationPreviewUpdate } from './emitConversationPreviewUpdate';
 import { linkMessageEmissions, type SocketEmission } from './linkMessageEmissions';
 import { emitServerEvent, safeBroadcast } from './serverEmit';
 import { broadcastReactionMutation } from './broadcastReactionMutation';
-import { announcesMessageArrival } from './queuedMessageArrival';
+import { reactionUpdateEventBestEffort } from './reactionUpdateEventBestEffort.js';
 import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
 import type { QueuedPayloadFor } from './queuedEventContract';
 import type { MessageMutationQueueParams } from './broadcastMessageMutation';
@@ -1009,186 +1008,28 @@ export class MeeshySocketIOManager {
   }
 
   /**
-   * After draining queued messages to a reconnecting user, mark those
-   * messages as "received" on their behalf and broadcast `read-status:updated`
-   * to the conversation rooms so senders see the delivery checkmark advance.
-   *
-   * Respects the reader's `showReadReceipts` privacy preference — on the
-   * BROADCAST only. The delivery cursor is advanced either way, exactly as the
-   * REST doors do (`mark-as-received`, `delivery-receipt`) and as
-   * `broadcastReadStatus` documents.
-   * Batches the participant lookup across all affected conversations in a
-   * single Prisma query to minimise round-trips on the reconnect path.
-   *
-   * `readerKey` porte la CLÉ DE FILE, pas un `User.id` : c'est `userId` pour un
-   * inscrit et `Participant.id` pour un invité de lien partagé — la convention
-   * exacte qu'`enqueueForOfflineParticipants` applique en enfilant
-   * (`p.userId ?? p.id`), et que `authorizeDrainedEntries` lit déjà sous les deux
-   * colonnes. Le paramètre porte ce nom-là parce que le supposer utilisateur
-   * est PRÉCISÉMENT ce qui a fait sauter l'accusé pour la moitié anonyme.
+   * Couture vers `emitDrainDeliveryReceipts` (`socketio/drainDeliveryReceipt.ts`),
+   * où ce chemin a déménagé (#20978) : il devait recevoir la diffusion par
+   * message, et ce fichier est hors budget de taille — « on extrait d'abord, on
+   * ajoute ensuite » (directive 2026-09-02). La méthode SURVIT parce qu'elle est
+   * la surface que le drain appelle et que les témoins doublent par ce nom ; tout
+   * ce qu'elle portait — le cadrage des arrivées, le gel par message, l'audience,
+   * la délégation à `broadcastReadStatus` — est documenté sur le module.
    */
   private async _emitDeliveryForDrainedMessages(
     readerKey: string,
     pending: QueuedMessagePayload[],
     isAnonymous: boolean
   ): Promise<void> {
-    // Delivery receipts only make sense for entries that announce a message
-    // ARRIVING — a mutation entry (edit, delete, reaction, pin, attachment
-    // enrichment, translation) replays its own event (see `drainedEventName`)
-    // but was never awaiting a "delivered" checkmark in the first place.
-    //
-    // Le prédicat est NOMMÉ et vit avec le vocabulaire (`queuedMessageArrival`)
-    // plutôt qu'écrit ici en égalité littérale : la forme `=== 'new'` disait
-    // moins que le commentaire au-dessus d'elle, et `link-message` — une
-    // création, rejouée sous `message:new` comme la nominale — est tombée dans
-    // l'écart. Cf. la doc du module pour ce que ça coûtait à l'auteur.
-    const arrivals = pending.filter((entry) => announcesMessageArrival(entry.eventType));
-    if (arrivals.length === 0) return;
-
-    // Check privacy preference first — single cheap cached call.
-    //
-    // Les préférences se lisent sous la MÊME clé que la file, avec la nature du
-    // lecteur — même idiome qu'`autoDeliverToOnlineRecipients`. Déclarer
-    // inscrit un lecteur sans compte enverrait un `Participant.id` à
-    // `fetchManyFromDatabase` comme s'il s'agissait d'un `User.id` : une
-    // requête payée pour rien, dont le résultat vide serait mis en cache sous
-    // un id qui n'est pas un utilisateur, et dont l'absence de
-    // `showReadReceipts` re-supprimerait l'accusé juste en dessous.
-    // `getPreferencesForUsers` sert les anonymes par les défauts, sans base.
-    const prefMap = await this.privacyPreferencesService.getPreferencesForUsers([
-      { id: readerKey, isAnonymous },
-    ]);
-    // La préférence tait la DIFFUSION, elle n'annule pas l'ENREGISTREMENT — même
-    // contrat que les trois portes REST et que `broadcastReadStatus`, dont la
-    // doc porte la règle. Sortir ici, comme ce chemin le faisait, faisait
-    // dépendre l'ÉTAT du transport : la livraison du même message laissait une
-    // trace par REST et aucune par le drain de reconnexion. `showReadReceipts`
-    // étant RÉVERSIBLE et le gate réel étant à la lecture
-    // (`_loadReadReceiptOptOuts`), l'arriéré ressortait « jamais livré » dès la
-    // réactivation, faisant régresser les coches de l'expéditeur.
-    const mayBroadcastReceipt = prefMap.get(readerKey)?.showReadReceipts === true;
-
-    // Group by conversationId, keeping the last (newest) messageId per conv
-    // so we call markMessagesAsReceived once per conversation.
-    //
-    // #18614 — et la LISTE de ce qui est parti, à côté du plus récent. Les deux
-    // disent deux choses : le dernier id avance le CURSEUR (monotone, par
-    // conversation), la liste borne le GEL par message. Ne garder que le
-    // premier laissait `freezeMessageStatus` résoudre une PLAGE `createdAt`,
-    // c'est-à-dire estampiller `deliveredAt` sur tout message créé depuis le
-    // curseur précédent — y compris ceux que ce drain vient de REFUSER, et ceux
-    // que le plafond de 500 de la file a évincés sans qu'ils soient jamais
-    // drainés. L'écriture est write-once : rien ne la défait.
-    //
-    // `arrivals` est déjà le bon ensemble : il descend de `delivered`, qui ne
-    // retient que ce qui est RÉELLEMENT parti, et il est cadré par
-    // `announcesMessageArrival` — une mutation rejouée n'attendait aucune coche.
-    const convLatest = new Map<string, string>();
-    const convDelivered = new Map<string, string[]>();
-    for (const entry of arrivals) {
-      // `messageId` sort d'un `JSON.parse(…) as QueuedMessagePayload` NON
-      // validé, sur des octets vieux de 48 h — et rien ne le garde sur ce
-      // chemin, à la différence de `conversationId`
-      // (`isAddressableConversationId`). Une entrée sans id ferait partir
-      // `id: { in: [undefined, …] }` à Prisma, dont la levée est avalée par le
-      // `catch` de `freezeMessageStatus` qui rend 0 : **plus aucun gel pour
-      // tout le lot**, y compris les entrées saines.
-      //
-      // C'est l'isolation que `parseRawEntries` PROMET (« so one corrupt entry
-      // can never poison a whole drain/peek ») reprise d'une main et rendue de
-      // l'autre, une couche plus haut — le défaut que le drain documente déjà
-      // sur son tri d'adressabilité. L'id non conforme ne prive que LUI-MÊME
-      // de son gel.
-      if (typeof entry.messageId !== 'string' || entry.messageId.length === 0) continue;
-      // La garde est en TÊTE de boucle, avant `convLatest` : posée après, une
-      // entrée corrompue arrivée en DERNIER devenait le « plus récent » id de
-      // sa conversation, `latestMessageId` sortait `undefined`, et le `return`
-      // qui suit privait d'accusé TOUTES les entrées saines du lot. L'ordre
-      // n'est pas cosmétique — mesuré par le témoin de ce fichier.
-      convLatest.set(entry.conversationId, entry.messageId);
-      const named = convDelivered.get(entry.conversationId) ?? [];
-      named.push(entry.messageId);
-      convDelivered.set(entry.conversationId, named);
-    }
-
-    // Batch-resolve ALL active participants for the affected conversations in a
-    // single query. We need two things from it: (a) the reconnecting reader's own
-    // participant row per conversation (to mark received), and (b) every
-    // participant's userId, so the receipt fans out to each sender's user room —
-    // a sender who left the conversation view (socket dropped `conversation:<id>`
-    // but stays in `user:<id>`) must still see their checkmark advance.
-    const participantRows = await this.prisma.participant.findMany({
-      where: { conversationId: { in: [...convLatest.keys()] }, ...PARTICIPATION_VIVANTE },
-      select: { id: true, userId: true, conversationId: true },
-    });
-
-    // conversationId → the reconnecting reader's OWN row (drives markReceived
-    // and the actor identity of the payload).
-    //
-    // La colonne interrogée suit la nature du lecteur, et le branchement reste
-    // STRICT dans les deux sens : un `row.id === readerKey || row.userId ===
-    // readerKey` adopterait, pour un inscrit, la ligne d'un participant SANS
-    // COMPTE dont l'id coïncide — accusant réception au nom d'un tiers.
-    const ownParticipant = new Map<string, ParticipantRoomTarget>();
-    // conversationId → every participant, room-addressable (drives the fanout).
-    // Accountless rows are KEPT: `emitToConversationParticipants` names their
-    // room after `Participant.id`. Filtering on `userId` here left an anonymous
-    // sender stuck on a single "sent" tick forever, since the receipt for the
-    // message they sent never reached the only room they are in.
-    const convParticipants = new Map<string, ParticipantRoomTarget[]>();
-    for (const row of participantRows) {
-      const isOwnRow = isAnonymous ? row.id === readerKey : row.userId === readerKey;
-      if (isOwnRow) ownParticipant.set(row.conversationId, { id: row.id, userId: row.userId });
-      const list = convParticipants.get(row.conversationId) ?? [];
-      list.push({ id: row.id, userId: row.userId });
-      convParticipants.set(row.conversationId, list);
-    }
-
-    await Promise.allSettled(
-      [...ownParticipant].map(async ([conversationId, own]) => {
-        const latestMessageId = convLatest.get(conversationId);
-        if (!latestMessageId) return;
-
-        await this.readStatusService.markMessagesAsReceived(own.id, conversationId, latestMessageId, {
-          messageIds: convDelivered.get(conversationId) ?? [],
-        });
-        if (!mayBroadcastReceipt) return;
-
-        const summary = await this.readStatusService.getLatestMessageSummary(conversationId);
-        const drainPayload = {
-          conversationId,
-          participantId: own.id,
-          // `User.id` de l'ACTEUR, `null` s'il n'en a pas — ce que le type
-          // énonce (`ReadStatusUpdatedEventData.userId: string | null`), ce que
-          // les décodeurs acceptent déjà (iOS `String?`, Android `String? =
-          // null`) et ce que le jumeau en ligne émet déjà (`firstAcker.userId`).
-          // Y mettre `readerKey` remplirait le champ d'un `Participant.id` qu'un
-          // consommateur comparant à sa propre identité pour synchroniser son
-          // curseur lirait comme un `User.id` — la seule forme qui puisse
-          // mentir. Pour un inscrit, `own.userId` VAUT `readerKey` : c'est par
-          // lui que la ligne a été reconnue.
-          userId: own.userId,
-          type: 'received' as const,
-          updatedAt: new Date(),
-          summary,
-        };
-        // Chain the conversation room + each participant's user room, deduped so
-        // Socket.IO delivers the event at most once per socket. Same unit as the
-        // four sibling emitters of this same event — `autoDeliverToOnlineRecipients`,
-        // `broadcastReadStatus` (l'unité partagée des trois portes REST) — so
-        // authors never get stuck on a single "sent" tick after navigating away.
-        // The copy this replaces filtered on `userId` one step earlier than the
-        // others, at the `Map` it built rather than at the emit, which is why the
-        // sweep that unified the verbatim copies never saw it.
-        const rooms = emitToConversationParticipants({
-          io: this.io,
-          conversationId,
-          participants: convParticipants.get(conversationId) ?? [],
-          event: SERVER_EVENTS.READ_STATUS_UPDATED,
-          payload: drainPayload,
-        });
-        logger.debug('drain delivery receipt emitted', { readerKey, isAnonymous, conversationId, latestMessageId, rooms });
-      })
+    await emitDrainDeliveryReceipts(
+      {
+        io: this.io,
+        prisma: this.prisma,
+        readStatusService: this.readStatusService,
+        privacyPreferencesService: this.privacyPreferencesService,
+        bridgeService: this.bridgeService,
+      },
+      { readerKey, pending, isAnonymous }
     );
   }
 
@@ -1713,7 +1554,34 @@ export class MeeshySocketIOManager {
       // `getUnreadCountsForUser` résout DÉJÀ les deux identités en interne
       // (`OR: [{ id: userId }, { userId }]`) — c'est la lecture de participants
       // au-dessus qui ne connaissait qu'une colonne.
-      const unreadCounts = await this.readStatusService.getUnreadCountsForUser(readerKey, conversationIds);
+      // La MESURE, pas la projection (#20825). Deux chemins de
+      // `getUnreadCountsForUser` fail-open vers des zéros : le `catch` d'une
+      // conversation, et l'absence de toute ligne de participation — anomalie
+      // ici, puisqu'on vient de les lire une requête plus haut. Servir ces
+      // zéros effacerait le pont de TOUTES les conversations du lecteur à
+      // CHAQUE reconnexion, l'incident exact que les cycles 62-63 ont fermé —
+      // et numériquement le pire des quatre émetteurs.
+      const measured = await this.readStatusService.measureUnreadCountsForUser(readerKey, conversationIds);
+      // Le verdict est PAR CONVERSATION, et il se consomme ici PAR
+      // CONVERSATION : les prouvées partent, les autres se taisent. Un verdict
+      // global aurait tu l'instantané ENTIER pour une seule tombée — or le
+      // COMPTEUR n'est pas borné (toutes les conversations du lecteur, 118
+      // mesurées en production le 2026-08-26) et cet instantané est le SEUL
+      // signal qui remet les pastilles d'aplomb : « une sur 118 ⇒ silence
+      // total » rend muet un réveil sur dix à un pour mille d'échec par
+      // requête, et ces échecs sont corrélés à la cause de la reconnexion.
+      if (measured.unproven.size > 0) {
+        logger.warn('unread snapshot partly unproven — those conversations stay silent', {
+          readerKey,
+          isAnonymous,
+          unproven: measured.unproven.size,
+          of: conversationIds.length,
+        });
+      }
+      const unreadCounts = new Map(
+        [...measured.counts].filter(([conversationId]) => !measured.unproven.has(conversationId))
+      );
+      if (unreadCounts.size === 0) return;
 
       // Le pont ✦ voyage sur CE même événement (G-123). Il manquait ici, et
       // l'omission n'était pas neutre : les deux clients recopient
@@ -1988,18 +1856,12 @@ export class MeeshySocketIOManager {
       // #13935, #13934 — le talkie et l'écoute partagée, tronquée lecteur par lecteur.
       listenCircleLive(socket, { prisma: this.prisma, io: this.io, socketToUser: this.socketToUser, connectedUsers: this.connectedUsers });
 
-      this.callEventsHandler.setupCallEvents(
-        socket,
-        this.io,
-        (socketId: string) => this.socketToUser.get(socketId),
-        (socketId: string) => {
-          const userId = this.socketToUser.get(socketId);
-          if (!userId) return undefined;
-          const user = this.connectedUsers.get(userId);
-          if (!user) return undefined;
-          return { id: user.id, isAnonymous: user.isAnonymous };
-        }
-      );
+      // #20982 — le câblage par socket vit dans `callEventsWiring.ts` : ce lot
+      // devait passer une dépendance de plus à `setupCallEvents`, et ce fichier
+      // est hors budget — « on extrait d'abord, on ajoute ensuite ». Les douze
+      // lignes du bloc d'arguments sont rendues au dépôt, et l'entrée gelée du
+      // cliquet descend d'autant.
+      wireCallEvents({ callEvents: this.callEventsHandler, io: this.io, socketToUser: this.socketToUser, connectedUsers: this.connectedUsers, reactionMutations: this }, socket);
 
       socket.on(CLIENT_EVENTS.FEED_SUBSCRIBE, async (callback?: (response: SocketIOResponse) => void) => {
         try {
@@ -2485,17 +2347,9 @@ export class MeeshySocketIOManager {
 
       logger.debug(`transcription:ready msg=${data.messageId} attach=${data.attachmentId} lang=${data.transcription.language} segments=${data.transcription.segments?.length ?? 0}`);
 
-      // Récupérer la conversation du message pour broadcast
-      let conversationId: string | null = null;
-      try {
-        const msg = await this.prisma.message.findUnique({
-          where: { id: data.messageId },
-          select: { conversationId: true }
-        });
-        conversationId = msg?.conversationId || null;
-      } catch (error) {
-        logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour transcription:`, error);
-      }
+      // La conversation ET la protection du porteur, en une lecture (#20857).
+      const { conversationId, protection } = await flooredMessageContext(this.prisma, data.messageId, (error) =>
+        logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour transcription:`, error));
 
       if (!conversationId) {
         logger.warn(`⚠️ [SocketIOManager] Aucune conversation trouvée pour le message ${data.messageId}`);
@@ -2523,10 +2377,12 @@ export class MeeshySocketIOManager {
       // qui a le droit de LIRE ce message. `_broadcastAttachmentUpdated`, sept
       // lignes plus bas, applique déjà cette loi (#17025) ; ce canal-ci partait
       // nu à toute la room, donc une milliseconde AVANT elle.
-      const audience = await flooredAudience(this.prisma, normalizedId, data.messageId, (error) =>
-        logger.error('transcription:ready readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
+      const audience = await flooredAudience(
+        this.prisma, normalizedId, data.messageId,
+        (error) => logger.error('transcription:ready readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
+        { protection },
       );
-      const target = audience.kind === 'unknown' ? null : targetWithout(this.io.to(roomName), audience.exceptRooms);
+      const target = flooredTarget((rooms) => this.io.to(rooms), audience);
       if (target) {
         target.emit(SERVER_EVENTS.TRANSCRIPTION_READY, transcriptionData);
         logger.info('transcription:ready broadcast', { messageId: data.messageId, attachmentId: data.attachmentId, conversationId: normalizedId, lang: data.transcription.language });
@@ -2614,17 +2470,9 @@ export class MeeshySocketIOManager {
     try {
       logger.debug(`${logPrefix} audio-translation:ready msg=${data.messageId} attach=${data.attachmentId} lang=${data.language} segments=${data.translatedAudio?.segments?.length ?? 0}`);
 
-      // Récupérer la conversation du message pour broadcast
-      let conversationId: string | null = null;
-      try {
-        const msg = await this.prisma.message.findUnique({
-          where: { id: data.messageId },
-          select: { conversationId: true }
-        });
-        conversationId = msg?.conversationId || null;
-      } catch (error) {
-        logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour traduction:`, error);
-      }
+      // La conversation ET la protection du porteur, en une lecture (#20857).
+      const { conversationId, protection } = await flooredMessageContext(this.prisma, data.messageId, (error) =>
+        logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour traduction:`, error));
 
       if (!conversationId) {
         logger.warn(`⚠️ [SocketIOManager] Aucune conversation trouvée pour le message ${data.messageId}`);
@@ -2691,10 +2539,12 @@ export class MeeshySocketIOManager {
       // #18623 — la jumelle de `transcription:ready` : la charge porte le TEXTE
       // traduit, ses `segments`, ET l'URL de la piste TTS. Même loi, même
       // arbitrage.
-      const audience = await flooredAudience(this.prisma, normalizedId, data.messageId, (error) =>
-        logger.error('audio-translation readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
+      const audience = await flooredAudience(
+        this.prisma, normalizedId, data.messageId,
+        (error) => logger.error('audio-translation readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
+        { protection },
       );
-      const target = audience.kind === 'unknown' ? null : targetWithout(this.io.to(roomName), audience.exceptRooms);
+      const target = flooredTarget((rooms) => this.io.to(rooms), audience);
       if (target) {
         emitServerEvent(target, eventConstant, translationData);
         logger.info('audio-translation:ready broadcast', { messageId: data.messageId, attachmentId: data.attachmentId, conversationId: normalizedId, lang: data.language });
@@ -2945,16 +2795,16 @@ export class MeeshySocketIOManager {
           firstName: true,
           lastName: true,
           lastActiveAt: true,
-          deactivatedAt: true,
+          ...ACCOUNT_STATE_SELECT,
           role: true,
           birthDate: true
         }
       });
       if (!user) return;
-      // Un compte DÉSACTIVÉ n'a de présence pour personne : la loi partagée
-      // rend HIDDEN sur `targetIsDeactivated` AVANT le privilège, donc ni les
-      // amis, ni les ADMIN, ni ses autres appareils ne reçoivent la transition.
-      if (user.deactivatedAt) return;
+      // Un compte INUTILISABLE (désactivé, ou suppression demandée sans
+      // `deactivatedAt`, #20804) n'a de présence pour personne : la loi rend
+      // HIDDEN AVANT le privilège — ni amis, ni ADMIN, ni ses autres appareils.
+      if (!isUsableAccount(user)) return;
 
       // La relation de blocage est lue UNE fois (#13350) : elle retire les
       // bloqués de l'audience AMIS et, plus bas, leurs sockets par `.except()`.
@@ -3252,28 +3102,27 @@ export class MeeshySocketIOManager {
         );
       }
 
-      // 2b. Emit mention:created to each mentioned user's personal room.
-      // validatedMentions is persisted as String[] of usernames (schema.prisma), NOT objects —
-      // resolve them to User.ids before emitting. The self-mention guard compares against
-      // resolvedSenderId (the sender's User.id); message.senderId is a Participant.id and would
-      // never match a resolved User.id. Resolution is wrapped so a lookup failure never blocks
-      // the message broadcast (parity with MessageHandler._resolveMentionUserIds on the socket path).
+      // 2b. `mention:created` aux nommés d'un ENVOI, par l'unité PARTAGÉE
+      // (#20970) : jumeau du bloc de `MessageHandler.broadcastNewMessage`, et
+      // aucune des deux copies n'interrogeait la porte des LIENS — un inscrit
+      // au lien ÉCHU recevait le texte d'un message neuf qui le nomme, quand
+      // `GET …/messages` lui répond `403 SHARE_LINK_EXPIRED`.
+      // `resolvedSenderId` sert les DEUX champs comme avant (`Participant.id`
+      // en repli, que l'auto-mention ne peut égaler) ; le reste vit dans l'unité.
       const mentionUsernames = (message.validatedMentions ?? []) as unknown as string[];
       if (mentionUsernames.length > 0) {
         try {
-          const mentionedUserIds = await withoutPendingMessageRequests(this.prisma, normalizedId, await resolveUsernamesToIds(this.prisma, mentionUsernames));
-          for (const targetUserId of mentionedUserIds) {
-            if (targetUserId && targetUserId !== resolvedSenderId) {
-              this.io.to(ROOMS.user(targetUserId)).emit(SERVER_EVENTS.MENTION_CREATED, {
-                messageId: message.id,
-                conversationId: normalizedId,
-                senderId: resolvedSenderId,
-                mentionedUserId: targetUserId,
-                content: message.content,
-                timestamp: new Date().toISOString(),
-              });
-            }
-          }
+          await emitMentionCreated({
+            io: this.io,
+            prisma: this.prisma,
+            newlyMentionedUserIds: await resolveUsernamesToIds(this.prisma, mentionUsernames),
+            messageId: message.id,
+            conversationId: normalizedId,
+            editorUserId: resolvedSenderId ?? null,
+            content: message.content,
+            timestamp: new Date(),
+            onError: (error) => logger.warn(`⚠️ [MENTION] mention:created fanout (send) failed: ${error}`),
+          });
         } catch (error) {
           logger.warn(`⚠️ [MENTION] Failed to resolve mention usernames for broadcast (mentions skipped): ${error}`);
         }
@@ -3642,14 +3491,13 @@ export class MeeshySocketIOManager {
         return;
       }
 
-      const updateEvent = await reactionService.createUpdateEvent(
-        reaction.targetMessageId,
-        reaction.emoji,
-        'add',
-        participant.id,
-        reaction.conversationId,
-        reaction.asUserId
-      );
+      // #21086 — `reactionUpdateEventBestEffort` : une agrégation illisible OMET son
+      // champ au lieu d'emporter les trois audiences. Clés groupées : fichier HORS BUDGET.
+      const updateEvent = await reactionUpdateEventBestEffort({
+        reactions: reactionService, messageId: reaction.targetMessageId, emoji: reaction.emoji,
+        action: 'add', participantId: participant.id, conversationId: reaction.conversationId,
+        userId: reaction.asUserId, onError: (error) => logger.warn('[AGENT] reaction aggregation read failed', { conversationId: reaction.conversationId, error }),
+      });
 
       const message = await this.prisma.message.findUnique({
         where: { id: reaction.targetMessageId },

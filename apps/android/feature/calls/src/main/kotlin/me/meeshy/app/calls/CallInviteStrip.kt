@@ -150,6 +150,13 @@ internal fun CallInviteAvatar(invite: CallPendingInvite, presence: PresenceState
 internal fun CallInviteNoticePill(notice: CallInviteNotice, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val text = when (notice) {
         CallInviteNotice.Failed -> stringResource(R.string.call_invite_failed)
+        CallInviteNotice.Throttled -> stringResource(R.string.call_invite_rate_limited)
+        CallInviteNotice.Unverifiable -> stringResource(R.string.call_invite_unavailable)
+        is CallInviteNotice.NotContact -> stringResource(R.string.call_invite_not_contact, notice.name)
+        is CallInviteNotice.AlreadyInCall -> stringResource(R.string.call_invite_already_in, notice.name)
+        CallInviteNotice.CallFull -> stringResource(R.string.call_invite_full)
+        CallInviteNotice.Denied -> stringResource(R.string.call_invite_denied)
+        CallInviteNotice.NotActive -> stringResource(R.string.call_invite_not_active)
         is CallInviteNotice.Declined -> stringResource(R.string.call_invite_declined, notice.name)
         is CallInviteNotice.Unanswered -> stringResource(R.string.call_invite_unanswered, notice.name)
     }

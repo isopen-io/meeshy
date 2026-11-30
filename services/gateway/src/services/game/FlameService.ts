@@ -16,7 +16,15 @@
  *  - `buyFreeze` : 1 Meesh, 2 en réserve au plus ;
  *  - `relight` : 3 Meeshes, dans les 48 h, une fois par mois ;
  *  - `relightByEffort` : deux rêves complets dans la même fenêtre rallument
- *    la Flamme sans payer (#20455), sans consommer le rallumage payé du mois.
+ *    la Flamme sans payer (#20455), sans consommer le rallumage payé du mois ;
+ *  - `pause` : une veille annoncée de 1 à 7 jours, une fois par trimestre
+ *    (#17372). Les jours en veille ne sont ni gagnés ni manqués : `flameFactsOf`
+ *    sert un dernier jour actif AVANCÉ d'autant (`restedLastActiveDay`), que
+ *    tous les lecteurs de l'état reçoivent sans rien changer ; le geste du jour
+ *    termine la veille la veille du geste ;
+ *  - `chooseGoal` : l'objectif de Flamme choisi (#20520, #17379) — 7, 14 ou 30
+ *    jours au premier jour, la marche suivante une fois atteint. Le geste qui
+ *    casse la Flamme le marque, le rallumage (payé ou par l'effort) le rend.
  *
  * Les deux dépenses passent par `MeeshSpend` : ligne `spend` + effet dans une
  * même transaction, idempotentes par `requestId`.
@@ -35,6 +43,17 @@ import {
   type FlameOutcome,
 } from '@meeshy/shared/utils/game/flame';
 import { canRelightByEffort, relightByEffort, servedEffortRelight, wholeDreamDays } from '@meeshy/shared/utils/game/flame-effort';
+import { canPauseFlame, flamePauseOf, pauseEndedBy, restedLastActiveDay, type FlamePause } from '@meeshy/shared/utils/game/flame-pause';
+import { addDays } from '@meeshy/shared/utils/game/day-prng';
+import {
+  canChooseFlameGoal,
+  chooseFlameGoal,
+  flameGoalAfterGesture,
+  flameGoalAfterRelight,
+  servedFlameGoal,
+  type FlameGoal,
+  type ServedFlameGoal,
+} from '@meeshy/shared/utils/game/flame-goal';
 import { FULL_DREAM_ACTS } from '@meeshy/shared/utils/game/missions';
 import { civilDayKey } from '../engagement/civilDay';
 import { GameRefusal } from './GameRefusal';
@@ -52,6 +71,11 @@ export const FLAME_USER_SELECT = {
   flameFreezeGiftDay: true,
   brokenStreakDays: true,
   brokenStreakLastDay: true,
+  flamePauseFrom: true,
+  flamePauseUntil: true,
+  flameGoalTarget: true,
+  flameGoalChosenAtStreak: true,
+  flameGoalBrokenOn: true,
 } as const;
 
 /** Ce que Prisma relit d'un compte : tout peut être ABSENT sur un compte antérieur. */
@@ -65,13 +89,28 @@ export type FlameUserRow = {
   readonly flameFreezeGiftDay?: string | null;
   readonly brokenStreakDays?: number | null;
   readonly brokenStreakLastDay?: string | null;
+  readonly flamePauseFrom?: string | null;
+  readonly flamePauseUntil?: string | null;
+  readonly flameGoalTarget?: number | null;
+  readonly flameGoalChosenAtStreak?: number | null;
+  readonly flameGoalBrokenOn?: string | null;
 };
 
 export type FlameFacts = {
   readonly today: string;
   readonly streak: number;
   readonly longest: number;
+  /**
+   * Le dernier jour actif tel que la Flamme le VOIT aujourd'hui : celui du dernier geste, avancé des jours en veille
+   * jusqu'à aujourd'hui inclus (#17372). C'est lui que lisent `flameStatus` et tous les lecteurs de l'état.
+   */
   readonly lastActiveDay: string | null;
+  /** Le jour du dernier geste, tel qu'écrit : ce que le geste du jour et un rallumage comparent à aujourd'hui. */
+  readonly lastGestureDay: string | null;
+  /** La dernière veille annoncée, `null` sans veille. */
+  readonly pause: FlamePause | null;
+  /** L'objectif de Flamme retenu (#20520), `null` sans objectif. */
+  readonly goal: FlameGoal | null;
   readonly freezes: number;
   readonly lastRelightDay: string | null;
   /** Le jour où la première Veilleuse a été offerte (#20169). */
@@ -83,12 +122,25 @@ export type FlameFacts = {
 const count = (value: number | null | undefined): number =>
   typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
 
+/** L'objectif retenu sur le compte : `null` sans cible, ou devant un compte antérieur. */
+export function flameGoalOf(row: FlameUserRow): FlameGoal | null {
+  const target = count(row.flameGoalTarget);
+  if (target === 0) return null;
+  return { target, chosenAtStreak: count(row.flameGoalChosenAtStreak), brokenOn: row.flameGoalBrokenOn ?? null };
+}
+
 export function flameFactsOf(row: FlameUserRow, now: Date): FlameFacts {
+  const today = dayKeyOf(now, row.timezone);
+  const lastGestureDay = row.lastStreakDate ? civilDayKey(row.lastStreakDate) : null;
+  const pause = flamePauseOf(row);
   return {
-    today: dayKeyOf(now, row.timezone),
+    today,
     streak: count(row.currentStreakDays),
     longest: count(row.longestStreakDays),
-    lastActiveDay: row.lastStreakDate ? civilDayKey(row.lastStreakDate) : null,
+    lastActiveDay: restedLastActiveDay({ lastActiveDay: lastGestureDay, through: today, pause }),
+    lastGestureDay,
+    pause,
+    goal: flameGoalOf(row),
     freezes: count(row.flameFreezes),
     lastRelightDay: row.lastRelightDay ?? null,
     freezeGiftDay: row.flameFreezeGiftDay ?? null,
@@ -133,8 +185,11 @@ export type StreakPlan = {
 
 /** La transition de série du geste du jour, appliquée à l'état courant. */
 export function planStreak(facts: FlameFacts): StreakPlan {
+  // Le jour du geste n'est jamais en veille — le geste la termine : la veille ne compte que jusqu'à hier.
+  const lastActiveDay = restedLastActiveDay({ lastActiveDay: facts.lastGestureDay, through: addDays(facts.today, -1), pause: facts.pause });
+  const ended = pauseEndedBy(facts.pause, facts.today);
   const transition = advanceFlame({
-    lastActiveDay: facts.lastActiveDay,
+    lastActiveDay,
     today: facts.today,
     streak: facts.streak,
     freezes: facts.freezes,
@@ -150,6 +205,7 @@ export function planStreak(facts: FlameFacts): StreakPlan {
     };
   }
   const longest = Math.max(facts.longest, transition.streak);
+  const goal = flameGoalAfterGesture({ goal: facts.goal, outcome: transition.outcome, today: facts.today });
   const gift = firstFreezeGift({ previousLongest: facts.longest, streak: transition.streak, freezes: transition.freezes });
   return {
     outcome: transition.outcome,
@@ -163,8 +219,10 @@ export function planStreak(facts: FlameFacts): StreakPlan {
       lastStreakDate: markerOfDayKey(facts.today),
       ...(transition.freezesUsed > 0 || gift.gifted ? { flameFreezes: gift.freezes } : {}),
       ...(gift.gifted ? { flameFreezeGiftDay: facts.today } : {}),
-      ...(transition.outcome === 'broken' && transition.lostStreak > 0 && facts.lastActiveDay !== null
-        ? { brokenStreakDays: transition.lostStreak, brokenStreakLastDay: facts.lastActiveDay }
+      ...(ended === null ? {} : { flamePauseUntil: ended.until }),
+      ...(goal === facts.goal ? {} : { flameGoalBrokenOn: goal?.brokenOn ?? null }),
+      ...(transition.outcome === 'broken' && transition.lostStreak > 0 && lastActiveDay !== null
+        ? { brokenStreakDays: transition.lostStreak, brokenStreakLastDay: lastActiveDay }
         : {}),
     },
   };
@@ -193,10 +251,41 @@ const brokenStreakUnchanged = (row: FlameUserRow): Prisma.UserWhereInput[] => [
     : { OR: [{ brokenStreakLastDay: null }, { brokenStreakLastDay: { isSet: false } }] },
 ];
 
+const flamePauseUnchanged = (row: FlameUserRow): Prisma.UserWhereInput[] => [
+  typeof row.flamePauseFrom === 'string'
+    ? { flamePauseFrom: row.flamePauseFrom }
+    : { OR: [{ flamePauseFrom: null }, { flamePauseFrom: { isSet: false } }] },
+  typeof row.flamePauseUntil === 'string'
+    ? { flamePauseUntil: row.flamePauseUntil }
+    : { OR: [{ flamePauseUntil: null }, { flamePauseUntil: { isSet: false } }] },
+];
+
+const flameGoalUnchanged = (row: FlameUserRow): Prisma.UserWhereInput[] => [
+  typeof row.flameGoalTarget === 'number'
+    ? { flameGoalTarget: row.flameGoalTarget }
+    : { OR: [{ flameGoalTarget: null }, { flameGoalTarget: { isSet: false } }] },
+  typeof row.flameGoalChosenAtStreak === 'number'
+    ? { flameGoalChosenAtStreak: row.flameGoalChosenAtStreak }
+    : { OR: [{ flameGoalChosenAtStreak: null }, { flameGoalChosenAtStreak: { isSet: false } }] },
+  typeof row.flameGoalBrokenOn === 'string'
+    ? { flameGoalBrokenOn: row.flameGoalBrokenOn }
+    : { OR: [{ flameGoalBrokenOn: null }, { flameGoalBrokenOn: { isSet: false } }] },
+];
+
+/** Ce que le rallumage écrit de l'objectif : rien sans objectif, sinon l'objectif rendu (#20520). */
+const relitGoalData = (goal: FlameGoal | null): Prisma.UserUpdateManyMutationInput =>
+  goal === null ? {} : { flameGoalBrokenOn: flameGoalAfterRelight(goal)?.brokenOn ?? null };
+
+/** La hauteur de la Flamme telle que le bloc la sert : 0 quand elle est éteinte. */
+export function servedFlameDays(facts: FlameFacts): number {
+  const status = flameStatus({ lastActiveDay: facts.lastActiveDay, today: facts.today, streak: facts.streak, freezes: facts.freezes });
+  return status === 'out' ? 0 : facts.streak;
+}
+
 /**
  * La Flamme telle qu'on l'a LUE : la condition d'une écriture comparer-et-écrire.
- * Chaque écrivain de la série (geste du jour, gel acheté ou offert, rallumage)
- * change au moins un champ optionnel gardé ici. Les deux compteurs requis
+ * Chaque écrivain de la série (geste du jour, gel acheté ou offert, rallumage,
+ * veille annoncée) change au moins un champ optionnel gardé ici. Les deux compteurs requis
  * (`currentStreakDays`, `longestStreakDays`) ne se gardent que présents : Prisma
  * n'offre pas `isSet` sur un champ requis, et leurs écrivains changent toujours
  * `lastStreakDate` ou `lastRelightDay` avec eux.
@@ -207,6 +296,8 @@ export function flameUnchanged(row: FlameUserRow): Prisma.UserWhereInput[] {
     flameFreezesUnchanged(row.flameFreezes),
     lastRelightDayUnchanged(row.lastRelightDay),
     ...brokenStreakUnchanged(row),
+    ...flamePauseUnchanged(row),
+    ...flameGoalUnchanged(row),
     ...(typeof row.currentStreakDays === 'number' ? [{ currentStreakDays: row.currentStreakDays }] : []),
     ...(typeof row.longestStreakDays === 'number' ? [{ longestStreakDays: row.longestStreakDays }] : []),
   ];
@@ -241,6 +332,8 @@ export type FreezeResult =
 export type RelightResult =
   | { readonly status: 'relit' | 'already-relit'; readonly streak: number; readonly balance: number };
 export type EffortRelightResult = { readonly streak: number } | null;
+export type FlamePauseResult = { readonly status: 'paused' | 'already-paused'; readonly pause: FlamePause };
+export type FlameGoalResult = { readonly status: 'chosen' | 'already-chosen'; readonly goal: ServedFlameGoal };
 
 type EffortDb = Pick<PrismaClient, 'user' | 'dailyMission'>;
 
@@ -287,7 +380,7 @@ export async function writeEffortRelight(db: EffortDb, userId: string, now: Date
       brokenLastDay: broken.lastActiveDay,
       streakBeforeBreak: broken.streak,
       today: facts.today,
-      lastActiveDay: facts.lastActiveDay,
+      lastActiveDay: facts.lastGestureDay,
       currentStreak: facts.streak,
     });
     const longest = Math.max(facts.longest, restored.streak);
@@ -299,6 +392,7 @@ export async function writeEffortRelight(db: EffortDb, userId: string, now: Date
         lastStreakDate: markerOfDayKey(restored.lastActiveDay),
         brokenStreakDays: null,
         brokenStreakLastDay: null,
+        ...relitGoalData(facts.goal),
       },
     });
     if (written.count === 1) return { streak: restored.streak, previousLongest: facts.longest, longest };
@@ -385,7 +479,7 @@ export class FlameService {
         // Déjà agi aujourd'hui après la rupture : le geste du jour s'ajoute à
         // la série rendue, comme il l'aurait fait sans la rupture.
         const replay =
-          facts.lastActiveDay === facts.today
+          facts.lastGestureDay === facts.today
             ? advanceFlame({ lastActiveDay: restored.lastActiveDay, today: facts.today, streak: restored.streak, freezes: facts.freezes })
             : null;
         const streak = replay?.streak ?? restored.streak;
@@ -400,6 +494,7 @@ export class FlameService {
             lastRelightDay: facts.today,
             brokenStreakDays: null,
             brokenStreakLastDay: null,
+            ...relitGoalData(facts.goal),
           },
         });
         return { streak, previousLongest: facts.longest, longest };
@@ -415,6 +510,62 @@ export class FlameService {
     }
     const row = await this.userRow(this.prisma, userId);
     return { status: 'already-relit', streak: count(row.currentStreakDays), balance: outcome.balance };
+  }
+
+  /**
+   * Annonce une veille de `days` jours à partir de demain (#17372). Idempotente par son CONTENU : la même veille
+   * annoncée le même jour rend `already-paused`, sans seconde écriture — le `requestId` ne porte pas d'effet à
+   * rejouer, puisque rien n'est payé. L'écriture est conditionnelle à la Flamme lue : un geste ou un rallumage
+   * concurrent fait reprendre la décision.
+   */
+  async pause({ userId, days, now = new Date() }: WriteInput & { readonly days: number }): Promise<FlamePauseResult> {
+    for (let attempt = 0; attempt < STREAK_WRITE_ATTEMPTS; attempt += 1) {
+      const row = await this.userRow(this.prisma, userId);
+      const facts = flameFactsOf(row, now);
+      const asked: FlamePause = { from: addDays(facts.today, 1), until: addDays(facts.today, days) };
+      if (facts.pause !== null && facts.pause.from === asked.from && facts.pause.until === asked.until) {
+        return { status: 'already-paused', pause: asked };
+      }
+      const status = flameStatus({ lastActiveDay: facts.lastActiveDay, today: facts.today, streak: facts.streak, freezes: facts.freezes });
+      const verdict = canPauseFlame({ today: facts.today, days, status, pause: facts.pause });
+      if (verdict.allowed === false) throw new GameRefusal('FLAME_PAUSE_NOT_ALLOWED', { reason: verdict.reason });
+      const written = await this.prisma.user.updateMany({
+        where: { id: userId, AND: flameUnchanged(row) },
+        data: { flamePauseFrom: verdict.pause.from, flamePauseUntil: verdict.pause.until },
+      });
+      if (written.count === 1) return { status: 'paused', pause: verdict.pause };
+    }
+    throw new Error('flame pause contention');
+  }
+
+  /**
+   * Choisit l'objectif de Flamme (#20520) : une marche que la loi propose aujourd'hui, lue sur la Flamme SERVIE.
+   * Idempotent par son CONTENU, comme la veille : le même objectif, choisi à la même hauteur, rend `already-chosen`.
+   * L'écriture est conditionnelle à la Flamme lue : un geste ou un rallumage concurrent fait reprendre la décision.
+   */
+  async chooseGoal({ userId, target, now = new Date() }: WriteInput & { readonly target: number }): Promise<FlameGoalResult> {
+    for (let attempt = 0; attempt < STREAK_WRITE_ATTEMPTS; attempt += 1) {
+      const row = await this.userRow(this.prisma, userId);
+      const facts = flameFactsOf(row, now);
+      const streak = servedFlameDays(facts);
+      const asked = chooseFlameGoal({ streak, target });
+      const held = facts.goal;
+      if (held !== null && held.brokenOn === null && held.target === asked.target && held.chosenAtStreak === asked.chosenAtStreak) {
+        return { status: 'already-chosen', goal: this.served(held, streak) };
+      }
+      const verdict = canChooseFlameGoal({ goal: facts.goal, streak, target });
+      if (verdict.allowed === false) throw new GameRefusal('FLAME_GOAL_NOT_ALLOWED', { reason: verdict.reason });
+      const written = await this.prisma.user.updateMany({
+        where: { id: userId, AND: flameUnchanged(row) },
+        data: { flameGoalTarget: asked.target, flameGoalChosenAtStreak: asked.chosenAtStreak, flameGoalBrokenOn: null },
+      });
+      if (written.count === 1) return { status: 'chosen', goal: this.served(asked, streak) };
+    }
+    throw new Error('flame goal contention');
+  }
+
+  private served(goal: FlameGoal, streak: number): ServedFlameGoal {
+    return servedFlameGoal({ goal, streak }) ?? { offer: [], current: null };
   }
 
   /** Deux rêves complets dans les 48 h rallument la Flamme, sans payer (#20455). `null` tant que ce n'est pas gagné. */

@@ -103,7 +103,22 @@ function monde(options: {
       },
     );
   const traductionsEmises = () => emit.mock.calls.filter(([event]) => event === SERVER_EVENTS.MESSAGE_TRANSLATION).length;
-  return { to, emit, enfile, livrer, traductionsEmises, stats };
+  /**
+   * La room du FIL fait-elle partie de l'adresse servie ?
+   *
+   * #20846 — la branche de room adresse `conversation:<id>` **suivi des rooms
+   * personnelles** des participants vivants, pour atteindre le lecteur revenu
+   * sur la liste. Les trois témoins de ce fichier qui assertaient l'ÉGALITÉ à
+   * `ROOMS.conversation(CONV)` gelaient donc ce défaut : ils disaient « la room
+   * entière est servie » et mesuraient « RIEN D'AUTRE n'est servi », ce que la
+   * loi `{kind:'room'}` n'a jamais affirmé. La propriété qu'ils veulent est
+   * l'APPARTENANCE, et elle tombe toujours si la branche nominale cesse de
+   * servir le fil.
+   */
+  const sertLaRoomDuFil = () =>
+    to.mock.calls.some(([rooms]) =>
+      Array.isArray(rooms) ? rooms.includes(ROOMS.conversation(CONV)) : rooms === ROOMS.conversation(CONV));
+  return { to, emit, enfile, livrer, traductionsEmises, sertLaRoomDuFil, stats };
 }
 
 describe('la traduction d’un message ne part qu’à ceux qui peuvent le lire', () => {
@@ -112,7 +127,7 @@ describe('la traduction d’un message ne part qu’à ceux qui peuvent le lire'
 
     await m.livrer();
 
-    expect(m.to).toHaveBeenCalledWith(ROOMS.conversation(CONV));
+    expect(m.sertLaRoomDuFil()).toBe(true);
     expect(m.enfile[0]?.excludedQueueKeys).toBeUndefined();
   });
 
@@ -121,7 +136,7 @@ describe('la traduction d’un message ne part qu’à ceux qui peuvent le lire'
 
     await m.livrer();
 
-    expect(m.to).not.toHaveBeenCalledWith(ROOMS.conversation(CONV));
+    expect(m.sertLaRoomDuFil()).toBe(false);
     expect(m.to).toHaveBeenCalledWith([ROOMS.user('u-hote')]);
     expect(m.traductionsEmises()).toBe(1);
     expect([...(m.enfile[0]?.excludedQueueKeys ?? [])]).toEqual(['p-invite']);
@@ -132,7 +147,7 @@ describe('la traduction d’un message ne part qu’à ceux qui peuvent le lire'
 
     await m.livrer();
 
-    expect(m.to).toHaveBeenCalledWith(ROOMS.conversation(CONV));
+    expect(m.sertLaRoomDuFil()).toBe(true);
   });
 
   it('un octroi d’historique POSTÉRIEUR au message borne aussi', async () => {
@@ -260,7 +275,13 @@ describe('#20222 — la traduction ne compte que les clients qu’elle a VRAIMEN
 
     await m.livrer();
 
-    expect(m.to).toHaveBeenCalledWith(ROOM_CONV);
+    expect(m.sertLaRoomDuFil()).toBe(true);
+    // Les quatre sockets du fil, et elles seules : les rooms personnelles que
+    // #20846 ajoute à l'adresse sont VIDES dans ce monde, et le compteur ne
+    // compte que des sockets DISTINCTES — la même socket présente dans le fil
+    // et dans sa room personnelle ne vaut qu'une remise (Socket.IO dédoublonne
+    // par émission). Le témoin de non-doublon vit dans
+    // `deliverTextTranslation.roomAudience-20846.test.ts`.
     expect(m.stats.translations_sent).toBe(4);
   });
 

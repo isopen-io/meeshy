@@ -82,9 +82,17 @@ describe('flooredAudience — qui sort de la room', () => {
 
     const audience = await flooredAudience(prismaOf([hote, tot]), CONV, MSG);
 
-    // Non-régression : la loi rend `{kind:'room'}` et la diffusion reste celle
-    // d'avant le lot.
-    expect(audience).toEqual({ kind: 'ok', exceptRooms: [] });
+    // Non-régression : la loi rend `{kind:'room'}`, donc PERSONNE n'est tu par
+    // le plancher.
+    //
+    // #20857 — ce témoin assertait l'ÉGALITÉ de l'objet ENTIER, et il est tombé
+    // à l'ajout de la moitié `rooms`. Une égalité d'objet gèle la FORME d'un
+    // retour en croyant garder une propriété : ce qu'il veut dire est « aucune
+    // exclusion », et c'est ce qu'il dit maintenant. La moitié `rooms` a ses
+    // propres témoins (`flooredAudience.admitted-20857.test.ts`).
+    expect(audience.kind).toBe('ok');
+    if (audience.kind !== 'ok') return;
+    expect([...audience.exceptRooms]).toEqual([]);
   });
 
   it("rend 'unknown' quand la loi est illisible", async () => {

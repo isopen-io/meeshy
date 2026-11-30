@@ -58,6 +58,23 @@ const mockPrisma: any = {
     findMany: jest.fn(),
     update: jest.fn()
   },
+  // Les DEUX tables du masquage personnel (#20873). Elles manquaient, et le
+  // défaut ne se voyait pas : `readPersonalHistoryHiding*` levait un
+  // `TypeError`, la porte de courtoisie l'avalait, et le compteur certifiait
+  // le compte NON FILTRÉ qui en sortait. Un double de Prisma se confronte au
+  // SCHÉMA, pas au besoin du témoin.
+  userConversationPreferences: {
+    findFirst: jest.fn(),
+    findMany: jest.fn()
+  },
+  userMessageDeletion: {
+    findMany: jest.fn()
+  },
+  // `userPreference` et `userPreferences` ne sont des modèles NI L'UN NI
+  // L'AUTRE (`packages/shared/prisma/schema.prisma` n'en porte aucun) : deux
+  // des quinze délégués fantômes relevés dans les doubles du gateway, suivis
+  // par leur propre issue. Laissés ici parce que d'autres témoins du fichier
+  // les posent ; les retirer est le lot de cette issue, pas de celui-ci.
   userPreference: {
     findMany: jest.fn()
   },
@@ -149,6 +166,9 @@ describe('MessageReadStatusService', () => {
     // n'en connaît qu'un ne peut pas voir lequel des deux la porte consulte.
     mockPrisma.userPreference.findMany.mockResolvedValue([]);
     mockPrisma.userPreferences.findMany.mockResolvedValue([]);
+    mockPrisma.userConversationPreferences.findFirst.mockResolvedValue(null);
+    mockPrisma.userConversationPreferences.findMany.mockResolvedValue([]);
+    mockPrisma.userMessageDeletion.findMany.mockResolvedValue([]);
 
     // Create service instance with mock Prisma
     service = new MessageReadStatusService(mockPrisma as any);
@@ -421,8 +441,16 @@ describe('MessageReadStatusService', () => {
       const result = await service.getUnreadCountsForConversations([testParticipantId], conversationIds);
 
       expect(result).toBeInstanceOf(Map);
-      // Outer catch returns empty Map (size 0) when participant batch fails
-      expect(result.size).toBe(0);
+      // Le `catch` rend bien ce que ce témoin s'appelle — une carte de ZÉROS
+      // aux clés demandées (#20873). Il assertait `size === 0`, c'est-à-dire
+      // l'inverse de son propre nom : la carte VIDE était composée DANS le
+      // `try`, donc perdue au `catch`, et `unreadCountsUnproven` en dérivait
+      // `{ complete: false, unproven: ∅ }` — « quelque chose est faux, mais
+      // rien n'est faux », l'invariant que `MeasuredUnreadCounts` déclare.
+      // L'instantané de reconnexion filtrant sur `unproven`, il ne se taisait
+      // que par l'accident d'une carte sans clés.
+      expect(result.size).toBe(conversationIds.length);
+      expect([...result.values()]).toEqual(conversationIds.map(() => 0));
     });
   });
 

@@ -118,14 +118,14 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
         case .engagement:
             return [
                 .achievementUnlocked, .legacyAchievementUnlocked, .streakMilestone, .levelUp, .badgeEarned,
-                .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow
+                .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow, .gameFlameEvening
             ]
         case .contacts:
             return [
                 .friendRequest, .contactRequest, .legacyFriendRequest,
                 .friendAccepted, .contactAccepted, .legacyFriendAccepted,
                 .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceUnreachable,
-                .inactivityAlert, .legacyStatusUpdate
+                .inactivityAlert, .bloodProximity, .legacyStatusUpdate
             ]
         case .groups:
             return [

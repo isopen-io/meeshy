@@ -48,6 +48,7 @@ const it = {
   'callControls.error.alreadyIn': '{name} è già nella chiamata',
   'callControls.error.full': 'La chiamata è al completo',
   'callControls.error.rateLimited': 'Troppi tentativi: riprova tra un attimo',
+  'callControls.error.unavailable': 'Verifica non riuscita: riprova tra un attimo',
   'callControls.error.denied': 'Non hai questo diritto in questa chiamata',
   'callControls.error.notActive': 'La chiamata non è più attiva',
   'callControls.error.gone': '{name} non è più nella chiamata',

@@ -17,7 +17,6 @@ import { conversationStatsService } from '../../services/ConversationStatsServic
 import type { Message } from '@meeshy/shared/types/index';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { UnifiedAuthRequest } from '../../middleware/auth';
-import { messageValidationHook } from '../../middleware/rate-limiter';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { editedMessageResponseSchema, patchedMessageResponseSchema } from './messages-advanced-shared';
 import { reconcileEditedMentions } from '../../services/messaging/messageMentions';
@@ -148,8 +147,7 @@ export function registerEditMessagePutRoute(
         500: errorResponseSchema
       }
     },
-    preValidation: [requiredAuth],
-    preHandler: [messageValidationHook]
+    preValidation: [requiredAuth]
   }, async (request, reply) => {
     try {
       const bodyResult = EditMessageBodySchema.safeParse(request.body);
@@ -431,11 +429,12 @@ export function registerEditMessagePutRoute(
       // PRÉCÈDE la diffusion, et une audience lue après coup ne garde pas ce
       // qui est déjà parti. Le coût est une lecture de plus par édition, sur un
       // chemin qui n'est pas chaud ; le cas nominal ne rend rien.
-      emitMentionCreated({
+      await emitMentionCreated({
         readership: await messageReadership(prisma, conversationId, messageId, (err) =>
           logger.error('Edit - edit readership unresolvable, mention withheld', err as Error),
         ),
         io: socketIOHandler?.getManager()?.getIO(),
+        prisma,
         newlyMentionedUserIds: editedMentions.newlyMentionedUserIds,
         messageId,
         conversationId,
@@ -642,8 +641,7 @@ export function registerEditMessagePatchRoute(
         500: errorResponseSchema
       }
     },
-    preValidation: [requiredAuth],
-    preHandler: [messageValidationHook]
+    preValidation: [requiredAuth]
   }, async (request, reply) => {
     try {
       const { messageId } = request.params;
@@ -856,11 +854,12 @@ export function registerEditMessagePatchRoute(
       // PRÉCÈDE la diffusion, et une audience lue après coup ne garde pas ce
       // qui est déjà parti. Le coût est une lecture de plus par édition, sur un
       // chemin qui n'est pas chaud ; le cas nominal ne rend rien.
-      emitMentionCreated({
+      await emitMentionCreated({
         readership: await messageReadership(prisma, message.conversationId, messageId, (err) =>
           logger.error('Patch edit - edit readership unresolvable, mention withheld', err as Error),
         ),
         io: socketIOHandler?.getManager()?.getIO(),
+        prisma,
         newlyMentionedUserIds: editedMentions.newlyMentionedUserIds,
         messageId,
         conversationId: message.conversationId,

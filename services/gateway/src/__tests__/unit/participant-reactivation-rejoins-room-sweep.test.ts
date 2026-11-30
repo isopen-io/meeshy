@@ -67,10 +67,19 @@ const REJOIN_DELEGATE: Readonly<Record<string, string>> = {
   // ici, sans quoi « ce fichier n'appelle pas » et « quelqu'un appelle pour
   // lui » seraient indistinguables.
   'routes/conversations/restore-for-me.ts': 'routes/conversations/utils/rejoin-restored-membership.ts',
+  // #20933 — l'écriture de l'inscrit par lien est sortie de `link-admission.ts`, qui lui remet
+  // l'admission dans la room (`admitArrivalToRoom`, appelée avant le message d'arrivée, #18384).
+  'routes/conversations/link-admission-registered.ts': 'routes/conversations/link-admission.ts',
 };
 
 /** VIDE, et à défendre : voir l'en-tête. */
-const SANS_REJOIN: ReadonlyArray<{ readonly file: string; readonly raison: string }> = [];
+const SANS_REJOIN: ReadonlyArray<{ readonly file: string; readonly raison: string }> = [
+  {
+    file: 'services/conversations/salonWithdrawalReplay.ts',
+    raison:
+      "#21034 — la réouverture DÉFAIT, quelques millisecondes après, la fermeture que le même rejeu vient d'écrire : la fin d'appartenance (`endConversationMembership`) ne vient qu'APRÈS cette décision et n'est pas appelée quand la ligne est rouverte, donc les sockets n'ont jamais quitté la room et il n'y a rien à rebrancher.",
+  },
+];
 
 const reactivatingFiles = (): string[] => scanReactivatingFiles(SRC);
 

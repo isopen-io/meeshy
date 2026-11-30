@@ -143,7 +143,9 @@ public extension UserNotificationPreferences {
             return receivesDeviceBattery
         case .deviceUnreachable:
             return receivesDeviceUnreachable
-        case .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow:
+        case .bloodProximity:
+            return receivesBloodProximity
+        case .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow, .gameFlameEvening:
             return gameEnabled
         case .newConversation, .newConversationDirect, .newConversationGroup,
              .addedToConversation, .removedFromConversation:

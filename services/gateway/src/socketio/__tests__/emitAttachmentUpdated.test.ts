@@ -1,4 +1,19 @@
 import { describe, it, expect, jest } from '@jest/globals';
+/**
+ * **Le discriminant est `historyVisibleFrom`, et PAS `joinedAt` (#20906).**
+ *
+ * La lecture d'AUDIENCE projette désormais `joinedAt` — la loi des liens en a
+ * besoin pour juger une révocation différée — si bien que le marqueur d'avant
+ * reconnaissait la lecture qu'il devait compter, et ces témoins annonçaient
+ * « zéro lecture d'audience » alors qu'elle avait bien eu lieu. Deuxième
+ * occurrence en deux lots : un double qui ROUTE ou FILTRE sur une projection
+ * parie que personne d'autre ne la demandera, et le pari se perd dans le sens
+ * qui inquiète le moins.
+ *
+ * `historyVisibleFrom` n'appartient qu'au plancher d'historique
+ * (`HISTORY_FLOOR_PARTICIPANT_SELECT`), et aucune lecture d'audience ne le
+ * demande : c'est vérifiable, pas supposé.
+ */
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { emitAttachmentUpdated } from '../emitAttachmentUpdated';
 
@@ -175,7 +190,7 @@ describe('emitAttachmentUpdated — the live audience', () => {
     // dont le `select` ne porte pas les colonnes de plancher).
     const { emitted, deps } = makeDeps(THREE, [], {
       findMany: jest.fn(async (args: any) => {
-        if (!args?.select?.joinedAt) throw new Error('mongo down');
+        if (!args?.select?.historyVisibleFrom) throw new Error('mongo down');
         return [];
       }),
     });
@@ -256,7 +271,9 @@ describe('emitAttachmentUpdated — the offline audience', () => {
     // ouvre ses propres lectures (#18613), et les compter ensemble ferait de ce
     // témoin un compteur de requêtes au lieu d'une garde contre la seconde
     // lecture de la MÊME liste pour alimenter la file.
-    const audience = (findMany as any).mock.calls.filter(([args]: [any]) => !args?.select?.joinedAt);
+    const audience = (findMany as any).mock.calls.filter(
+      ([args]: [any]) => !args?.select?.historyVisibleFrom,
+    );
     expect(audience).toHaveLength(1);
   });
 

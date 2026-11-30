@@ -114,6 +114,7 @@ struct ProgressionView: View {
                     viewModel: viewModel,
                     guide: viewModel.guide,
                     photos: viewModel.photos,
+                    invitations: GamePhotoInvitations.shared,
                     progress: progress,
                     onOpenConcept: { router.push(.progressionConcept($0)) },
                     onOpenConversations: { router.popToRoot() },

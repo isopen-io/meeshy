@@ -97,6 +97,18 @@ const LOCATION_SHARE_ENDED_FLOORS: Readonly<Record<PushRoutingClient, string | n
   ios: null, 'android-native': null, 'android-shell': null, web: null,
 };
 
+/**
+ * `game_flame_evening` (#20612) : le rappel du soir ouvre la fiche de la Flamme. La coque et le navigateur le routent
+ * (`GAME_FLAME_TYPES` dans `target.ts` et `sw-push.js`) depuis la première version de `@meeshy/web` construite après
+ * leur arrivée, au plus tôt la 2.32.2. iOS l'ouvre sur la fiche de la Flamme, à ses gestes, depuis la 1.1.9 (#20614),
+ * la version dont le train était ouvert quand il a appris le type. L'Android natif l'ouvre au même endroit depuis la
+ * 3.1.1 (#20615) : la 3.1.0 est publiée sur Play sans le type. Sans appareil capable, le job ne l'annonce pas : un
+ * rappel du soir qui n'atteint que la cloche ne prend pas un des deux créneaux du jour.
+ */
+const GAME_FLAME_EVENING_FLOORS: Readonly<Record<PushRoutingClient, string | null>> = {
+  ios: '1.1.9', 'android-native': '3.1.1', 'android-shell': '2.32.2', web: '2.32.2',
+};
+
 export const PUSH_TYPE_ROUTING_FLOORS: PushTypeRoutingFloors = new Map([
   ['game_photo_moment', { ios: null, 'android-native': null, 'android-shell': '2.23.0', web: '2.23.0' }],
   ['bring_stopped', BRING_STOPPED_FLOORS],
@@ -104,6 +116,7 @@ export const PUSH_TYPE_ROUTING_FLOORS: PushTypeRoutingFloors = new Map([
   ['battery_pull', BATTERY_PULL_FLOORS],
   ['e2ee_device_verification', E2EE_DEVICE_VERIFICATION_FLOORS],
   ['location_share_ended', LOCATION_SHARE_ENDED_FLOORS],
+  ['game_flame_evening', GAME_FLAME_EVENING_FLOORS],
 ]);
 
 const ANDROID_NATIVE_BUNDLE = /^me\.meeshy\.(app|android)(\.|$)/;
@@ -135,6 +148,21 @@ export function tokenRoutesPushType(
   const version = readableVersion(token.appVersion);
   if (floor === null || version === null) return false;
   return compareAppVersions(version, floor) >= 0;
+}
+
+/**
+ * #19091 — l'application native rend ELLE-MÊME toute notification depuis `data` (`MeeshyFcmService` → pipeline), et
+ * c'est là que le verrou PIN scelle une conversation verrouillée. Un bloc `notification` y est rendu par le SYSTÈME app
+ * fermée, hors du pipeline, donc en clair : vers elle, le fil FCM est data-only. Le plancher est la 3.1.0, première
+ * native qui déclare `appVersion` + `bundleId` ; une coque 2.x restée sous `me.meeshy.app`, une version illisible et
+ * tout autre client gardent le bloc `notification`, le seul qu'ils savent afficher (rétrocompatibilité, #9223).
+ */
+export const ANDROID_NATIVE_DATA_ONLY_FLOOR = '3.1.0';
+
+export function tokenRendersPushFromData(token: RoutableToken): boolean {
+  if (pushRoutingClientOf(token) !== 'android-native') return false;
+  const version = readableVersion(token.appVersion);
+  return version !== null && compareAppVersions(version, ANDROID_NATIVE_DATA_ONLY_FLOOR) >= 0;
 }
 
 /** Les jetons qu'une notification ordinaire atteint au chokepoint : jamais `voip` (`NotificationService.createNotification`). */

@@ -1,9 +1,22 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import type { PairAccessDb } from '../relations/pairAccess';
+import type { BloodProximityRetraction } from './bloodProximityRetraction';
 
 export type BloodLocationDb = PairAccessDb &
   Pick<PrismaClient, 'bloodLocationPoint' | 'bloodLocationConsultation' | 'relationFeatureSetting'>;
+
+/** Une alerte à porter : à qui, l'autre Sang, et le PALIER de distance de l'alerte socket — jamais la mesure brute. */
+export type BloodProximityNotice = {
+  readonly recipientId: string;
+  readonly otherId: string;
+  readonly distanceMeters: number;
+};
+
+/** `admits` relit la paire juste avant l'écriture (#20689) : `false` ⇒ rien ne s'écrit. */
+export type BloodProximityNoticeOptions = {
+  readonly admits?: () => Promise<boolean>;
+};
 
 export type BloodLocationDeps = {
   readonly prisma: BloodLocationDb;
@@ -25,6 +38,18 @@ export type BloodLocationDeps = {
    * LÈVE, et aucune paire n'est évaluée.
    */
   readonly countProximityEvaluations: (key: string, by: number, ttlSeconds: number) => Promise<number>;
+  /**
+   * Porte la notification `blood_proximity` (#20540) vers `recipientId` : persistée et poussée,
+   * pour une app fermée. Appelée là où `location:blood-proximity` part, sous ses gardes et sa
+   * cadence déjà prise. Absente, rien ne part ; un échec n'arrête jamais l'alerte.
+   */
+  readonly notifyProximity?: (notice: BloodProximityNotice, options?: BloodProximityNoticeOptions) => Promise<unknown>;
+  /**
+   * Retire les notifications `blood_proximity` d'une portée (#20542) : l'effacement de l'historique
+   * les emporte avec les points. REQUISE et stricte — une dépendance absente laisserait l'effacement
+   * répondre « fait » sur une copie restée en base, et une panne LÈVE : l'effacement échoue.
+   */
+  readonly retractProximityNotices: (scope: BloodProximityRetraction) => Promise<number>;
   /** Journalise un échec sans charge ; jamais d'effet sur le geste. */
   readonly report?: (error: unknown) => void;
 };

@@ -176,6 +176,13 @@ describe('le fantôme — indétectable', () => {
     expect(fantome).toEqual({ kind: 'ok', items: [] });
   });
 
+  it('un fantôme ciblé se pose même vers un Sang désactivé : il le retrouvera à son retour (#20679)', async () => {
+    const w = bloodWorldAvecConsentements({
+      users: [MOI, SANG, AUTRE_SANG, PROCHE, AMI].map((id) => ({ id, birthDate: ADULT_BIRTH, ...(id === MOI ? { isActive: false, deactivatedAt: new Date('2026-11-01T00:00:00.000Z') } : {}) })),
+    });
+    await expect(updateBloodLocationSettings(w.deps, SANG, { ghost: true, userId: MOI })).resolves.toEqual({ ok: true });
+  });
+
   it('ciblé : un seul lecteur est masqué, et la période reste cachée même après la levée', async () => {
     process.env.SECRETS_AT_REST_KEY = KEY;
     const w = bloodWorldAvecConsentements({});
@@ -272,6 +279,24 @@ describe('effacer — chacun efface le sien', () => {
 
     await expect(eraseBloodLocationHistory(w.deps, MOI)).resolves.toEqual({ erased: 1 });
     expect(w.points.rows.map((r) => r.ownerId)).toEqual([SANG]);
+  });
+
+  it('efface aussi les alertes « un Sang s’approche » qui le nomment chez son Sang, et celles qu’il a reçues (#20542)', async () => {
+    const alerte = (id: string, userId: string, actorId: string) => ({ id, userId, type: 'blood_proximity', actor: { id: actorId }, expiresAt: new Date(T0 + HEURE) });
+    const w = bloodWorldAvecConsentements({
+      notifications: [alerte('moi-chez-sang', SANG, MOI), alerte('sang-chez-moi', MOI, SANG), alerte('autre-chez-sang', SANG, AUTRE_SANG)],
+    });
+
+    await eraseBloodLocationHistory(w.deps, MOI);
+
+    expect(w.notifications.rows().map((r) => r.id)).toEqual(['autre-chez-sang']);
+  });
+
+  it('une purge des alertes qui échoue fait échouer l’effacement : il ne répond jamais « fait » sur une copie restée', async () => {
+    const w = bloodWorldAvecConsentements();
+    const deps = { ...w.deps, retractProximityNotices: async () => { throw new Error('mongo injoignable'); } };
+
+    await expect(eraseBloodLocationHistory(deps, MOI)).rejects.toThrow('mongo injoignable');
   });
 });
 

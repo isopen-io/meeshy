@@ -19,6 +19,7 @@ import type {
   InactivityAlertNotificationMetadata,
   LocationShareStartedNotificationMetadata,
   LocationShareRequestedNotificationMetadata,
+  BloodProximityNotificationMetadata,
 } from './notification-circle-metadata.js';
 export type {
   ContactRecentlyActiveNotificationMetadata,
@@ -29,6 +30,7 @@ export type {
   InactivityAlertNotificationMetadata,
   LocationShareStartedNotificationMetadata,
   LocationShareRequestedNotificationMetadata,
+  BloodProximityNotificationMetadata,
 } from './notification-circle-metadata.js';
 
 // =====================================================
@@ -94,6 +96,8 @@ export enum NotificationTypeEnum {
   LOCATION_SHARE_STARTED = 'location_share_started',
   /** Un destinataire me demande de prolonger ou de refaire mon partage de position (#19204). */
   LOCATION_SHARE_REQUESTED = 'location_share_requested',
+  /** Un Sang s'approche (#20540) : son nom et une distance arrondie, jamais une coordonnée ; le toucher ouvre sa carte. */
+  BLOOD_PROXIMITY = 'blood_proximity',
 
   // ===== INTERACTION EVENTS =====
   USER_MENTIONED = 'user_mentioned',
@@ -219,6 +223,8 @@ export enum NotificationTypeEnum {
   GAME_MISSION_WINDOW = 'game_mission_window',
   /** Des étapes du jeu franchies app fermée peuvent rejoindre le carnet : une notification groupée, dans le plafond (#10175). */
   GAME_PHOTO_MOMENT = 'game_photo_moment',
+  /** Le rappel du soir : une Flamme de trois jours ou plus sans geste du jour, entre 18 h et 21 h locales, dans le plafond (#20612). */
+  GAME_FLAME_EVENING = 'game_flame_evening',
 
   // ===== PAYMENT/SUBSCRIPTION =====
   SUBSCRIPTION_EXPIRING = 'subscription_expiring',
@@ -741,6 +747,7 @@ export type NotificationMetadata =
   | InactivityAlertNotificationMetadata
   | LocationShareStartedNotificationMetadata
   | LocationShareRequestedNotificationMetadata
+  | BloodProximityNotificationMetadata
   | ContentRemovedNotificationMetadata
   | GameDuoNotificationMetadata
   | GameLeagueResultNotificationMetadata

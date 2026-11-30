@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import MeeshySDK
 import MeeshyUI
 
@@ -27,6 +28,7 @@ struct RootEnvironmentLayer: ViewModifier {
         content
             .modifier(MeeshyRouterInjection(router: router))
             .modifier(PublishesSceneNavigation(router: router, role: .main))
+            .modifier(PersonMapCover(router: router)) // La carte d'une personne, ouverte par une notification (#20540).
             .environmentObject(storyViewModel)
             .environmentObject(statusViewModel)
             .meeshyConversationList(conversationViewModel)
@@ -259,7 +261,10 @@ struct RootChromeLayer: ViewModifier {
                 playerBannerHosted: PlayerBannerPlacement.hosts(
                     routeIsDeep: router.isDeepRoute, reelsAreOpen: reelsPresenter.launch != nil,
                     peekIsOpen: peekPresence.isOpen),
-                onPlayerBannerTap: { router.openGame(at: .progressionConcept($0.concept)) }
+                onPlayerBannerTap: { router.openGame(at: .progressionConcept($0.concept)) },
+                storyViewerOpen: storyViewerCoordinator.pendingRequest != nil,
+                storyComposerOpening: storyViewModel.$showStoryComposer.eraseToAnyPublisher(),
+                onPhotoInvitationSettings: { router.openGame(at: .gamePage(.settings)) }
             ))
             .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: showFeed)
             .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: showMenu)
