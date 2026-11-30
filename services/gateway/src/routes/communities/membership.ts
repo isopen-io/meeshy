@@ -41,6 +41,7 @@ import type { CommunityEngagementOptions } from './types';
 import { JoinCommunitySchema } from './join-body';
 import { clickGeo } from '../tracking-links/click-geo';
 import { admitCommunityMember, requestCommunityEntry } from './admission';
+import { memberDeparture, memberReturn } from '../../services/community-activity-pair';
 
 const logger = enhancedLogger.child({ module: 'CommunityMembershipRoutes' });
 
@@ -377,7 +378,7 @@ export async function registerMembershipRoutes(
       const leftAt = new Date();
       await fastify.prisma.communityMember.update({
         where: { id: activeMembership.id },
-        data: { isActive: false, leftAt }
+        data: memberDeparture(leftAt)
       });
 
       // #16704 — n'être plus membre d'une communauté qui garde ses salons,
@@ -537,7 +538,7 @@ export async function registerMembershipRoutes(
       const member = existingMember
         ? await fastify.prisma.communityMember.update({
             where: { id: existingMember.id },
-            data: { isActive: true, leftAt: null, joinedAt: new Date(), role: CommunityRole.MEMBER as string, joinedVia: 'invited', joinCountry: null },
+            data: { ...memberReturn(), joinedAt: new Date(), role: CommunityRole.MEMBER as string, joinedVia: 'invited', joinCountry: null },
             include: {
               user: {
                 select: {
