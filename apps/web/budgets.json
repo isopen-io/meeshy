@@ -741,11 +741,11 @@
       }
     },
     "post_gestures": {
-      "pattern": "^assets/use-post-gesture-[A-Za-z0-9_-]{7}\\.js$",
+      "pattern": "^assets/(use-post-gesture|feed-post-menu)-[A-Za-z0-9_-]{7}\\.js$",
       "kb": {
         "value": 6,
         "status": "CIBLE -- REMESUREE PAR #6898, NON ARBITREE",
-        "source": "REMESURE le 2026-09-17 par #6898 : 4,05 Ko gzip -9 a la premiere forme, 4,31 apres revue-correction, AU-DESSUS du plafond de 4 -- ce chunk PARTAGE par le Flux, le detail et les Reels porte aussi ce que les trois importent en commun : `glyphs-feed.ts` (qui gagne `speaker-slash`) et `lib/feed/card-model.ts` (qui appelle desormais `parseCanvasDocument`, `lib/canvas/document.ts`, pour CHAQUE carte) -- aucun geste n'a grossi, c'est le modele de carte partage qui porte la lecture du document de scenes. Plafond porte a 6 (4,05 arrondi au Ko SUPERIEUR (5) + 1 Ko de marge, meme discipline) plutot que de resserrer a 5 : la marge absorbe la meme instabilite de decoupage au prochain lot qui touche le Flux."
+        "source": "RENOMME PAR ROLLDOWN le 2026-11-30 (#21167, `0bb1536fbb`) : la feuille de detail d une publication en conversation (`components/publication-detail-sheet.tsx`, chargee a la demande par `publication-detail-sheet-lazy.tsx`) devient un NOUVEL importeur des gestes et du menu des cartes, et Rolldown nomme desormais ce MEME morceau partage d apres `components/feed-post-menu.tsx` au lieu de `lib/view/use-post-gesture.ts`. Le lazy() n est PAS casse : le morceau reste hors de la premiere peinture (seulement dans la table de prechargement des routes), et son contenu est le meme -- mesure, `bun run build` puis zlib -9, sur `0bb1536fbb^` `use-post-gesture-<hash>.js` 6 035 o, sur `0bb1536fbb` `feed-post-menu-<hash>.js` 6 013 o, sur `19e7354663` 6 013 o (5,87 Ko, sous le plafond de 6). Le motif accepte donc les DEUX noms que Rolldown peut donner a ce morceau ; s ils coexistent un jour, ils se somment, ce qui reste la mesure des gestes partages. HISTORIQUE -- REMESURE le 2026-09-17 par #6898 : 4,05 Ko gzip -9 a la premiere forme, 4,31 apres revue-correction, AU-DESSUS du plafond de 4 -- ce chunk PARTAGE par le Flux, le detail et les Reels porte aussi ce que les trois importent en commun : `glyphs-feed.ts` (qui gagne `speaker-slash`) et `lib/feed/card-model.ts` (qui appelle desormais `parseCanvasDocument`, `lib/canvas/document.ts`, pour CHAQUE carte) -- aucun geste n'a grossi, c'est le modele de carte partage qui porte la lecture du document de scenes. Plafond porte a 6 (4,05 arrondi au Ko SUPERIEUR (5) + 1 Ko de marge, meme discipline) plutot que de resserrer a 5 : la marge absorbe la meme instabilite de decoupage au prochain lot qui touche le Flux."
       }
     },
     "notifications": {

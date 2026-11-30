@@ -27,7 +27,7 @@ import {
   clearFailedLoginAttempts,
   lockIsVisibleTo
 } from './LoginAttemptService';
-import { ActivationRequiresEmailProofError, AgeBelowMinimumError, PasswordNotSetError, UserLockedError } from '../errors/custom-errors';
+import { ActivationRequiresEmailProofError, PasswordNotSetError, SessionOpeningRefusedError, UserLockedError } from '../errors/custom-errors';
 import type { GlobalMembershipSocketManager } from './conversations/ensureGlobalConversationMembership';
 import { servedUserPermissions } from './admin/served-permissions';
 import {
@@ -348,11 +348,7 @@ export class AuthService {
       if (error instanceof PasswordNotSetError || error instanceof ActivationRequiresEmailProofError) {
         throw error;
       }
-      // #9927 — le refus de l'âge minimal (levé par `createSession`, porte de
-      // toutes les connexions) est une décision, pas une panne.
-      if (error instanceof AgeBelowMinimumError) {
-        throw error;
-      }
+      if (error instanceof SessionOpeningRefusedError) throw error;
       logger.error('[AUTH_SERVICE] ❌ Erreur dans authenticate', error);
       if (error instanceof Error) {
         logger.error(`[AUTH_SERVICE] Détails`, error.message);
@@ -527,7 +523,7 @@ export class AuthService {
       };
 
     } catch (error) {
-      if (error instanceof AgeBelowMinimumError) throw error;
+      if (error instanceof SessionOpeningRefusedError) throw error;
       logger.error('[AUTH_SERVICE] ❌ Erreur dans completeAuthWith2FA', error);
       return { success: false, error: 'Erreur lors de la vérification 2FA' };
     }

@@ -120,6 +120,7 @@ final class PlayerBannerStore: ObservableObject {
     private var lastFetch: Date?
     private var lastSettingsRead: Date?
     private var fetching = false
+    private var missionsChangedInFlight = false
     /// « Jeu masqué » : ni lecture du réseau ni nouvelle lecture du cache tant que le jeu est masqué.
     private var suspended = false
     private var subscriptions = Set<AnyCancellable>()
@@ -235,11 +236,14 @@ final class PlayerBannerStore: ObservableObject {
         guard !fetching, !suspended, lingering else { return }
         if !force, let lastFetch, now().timeIntervalSince(lastFetch) < minimumInterval { return }
         fetching = true
-        defer { fetching = false }
         lastFetch = now()
-        if await accountHidesTheGame() { return }
-        guard let game = await source.fetch() else { return }
-        adopt(game)
+        if await accountHidesTheGame() {
+            fetching = false
+            return
+        }
+        if let game = await source.fetch() { adopt(game) }
+        fetching = false
+        if missionsChangedInFlight { await missionsAdvanced() }
     }
 
     /// « Jeu masqué » servi par le compte : la bannière part et le magasin se tait. Une lecture en panne ne
@@ -251,6 +255,21 @@ final class PlayerBannerStore: ObservableObject {
         suspended = true
         banner = nil
         return true
+    }
+
+    func missionsAdvanced() async {
+        guard !suspended, !openingOffering else { return }
+        guard !fetching else {
+            missionsChangedInFlight = true
+            return
+        }
+        fetching = true
+        defer { fetching = false }
+        repeat {
+            missionsChangedInFlight = false
+            lastFetch = now()
+            if let game = await source.fetch() { adopt(game) }
+        } while missionsChangedInFlight && !suspended
     }
 
     /// `game:updated` (#10900) : l'état du jeu changé ailleurs arrive sans requête ; un état plus ancien est ignoré.
@@ -274,6 +293,11 @@ final class PlayerBannerStore: ObservableObject {
     }
 
     private var subscribed = false
+    private var missionsReread: Task<Void, Never>?
+
+    private func rereadMissions() {
+        missionsReread = Task { [weak self] in await self?.missionsAdvanced() }
+    }
 
     private func subscribeOnce() {
         guard !subscribed else { return }
@@ -297,6 +321,10 @@ final class PlayerBannerStore: ObservableObject {
             .compactMap { $0.object as? GameUpdatedEvent }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] event in self?.adoptServed(event) }
+            .store(in: &subscriptions)
+        NotificationCenter.default.publisher(for: .gameMissionsUpdated)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.rereadMissions() }
             .store(in: &subscriptions)
         NotificationCenter.default.publisher(for: .playerBannerRecallRequested)
             .receive(on: DispatchQueue.main)

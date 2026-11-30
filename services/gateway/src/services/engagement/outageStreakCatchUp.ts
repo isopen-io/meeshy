@@ -5,6 +5,15 @@ import { civilDayKey } from './civilDay';
 
 export type SeriesPoint = { readonly days: number; readonly lastDay: string };
 
+const insideOutage = (day: string, neutral: readonly NeutralDayRange[]): boolean =>
+  neutral.some((range) => range.from < day && day < range.until);
+
+const resumesAcross = (lastDay: string, restart: string, neutral: readonly NeutralDayRange[]): boolean => {
+  if (dayDiff(lastDay, restart) < 2 || insideOutage(restart, neutral)) return false;
+  const eve = addDays(restart, -1);
+  return restedDay({ day: lastDay, through: eve, ranges: neutral }) === eve;
+};
+
 export function restoredAcrossOutage(params: {
   readonly before: SeriesPoint;
   readonly after: SeriesPoint;
@@ -13,9 +22,10 @@ export function restoredAcrossOutage(params: {
   const { before, after, neutral } = params;
   if (!(before.days > 0 && after.days > 0) || !isDayKey(before.lastDay) || !isDayKey(after.lastDay)) return null;
   const restart = addDays(after.lastDay, -(after.days - 1));
-  if (dayDiff(before.lastDay, restart) < 2) return null;
-  const eve = addDays(restart, -1);
-  return restedDay({ day: before.lastDay, through: eve, ranges: neutral }) === eve ? before.days + after.days : null;
+  if (!resumesAcross(before.lastDay, restart, neutral)) return null;
+  const restartIfRestored = addDays(restart, before.days);
+  const alreadyRestored = dayDiff(restartIfRestored, after.lastDay) >= 0 && resumesAcross(before.lastDay, restartIfRestored, neutral);
+  return alreadyRestored ? null : before.days + after.days;
 }
 
 export type BackupRow = { readonly userId: string; readonly key: string; readonly days: number; readonly lastDay: string };

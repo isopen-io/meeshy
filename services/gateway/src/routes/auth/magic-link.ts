@@ -1,5 +1,5 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
-import { AgeBelowMinimumError } from '../../errors/custom-errors';
+import { AgeBelowMinimumError, SessionOpeningRefusedError } from '../../errors/custom-errors';
 import jwt from 'jsonwebtoken';
 import {
   userSchema,
@@ -405,6 +405,8 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       response: {
         200: verifyEmailResponseSchema,
         400: errorResponseSchema,
+        403: { description: 'Account below the minimum age — code AGE_BELOW_MINIMUM', ...errorResponseSchema },
+        409: { description: 'Session limit reached: every session of the account is connected — code SESSION_LIMIT_REACHED', ...errorResponseSchema },
         429: {
           description: 'Too many verification attempts',
           ...errorResponseSchema,
@@ -508,7 +510,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       });
 
     } catch (error) {
-      if (error instanceof AgeBelowMinimumError) throw error;
+      if (error instanceof SessionOpeningRefusedError) return sendError(reply, error.statusCode, error.message, { code: error.code });
       logger.error('[AUTH] ❌ Erreur lors de la vérification email', error);
       return sendInternalError(reply, 'Erreur lors de la vérification');
     }

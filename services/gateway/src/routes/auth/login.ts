@@ -20,7 +20,7 @@ import {
   createAuthGlobalRateLimiter,
   createTwoFactorLoginRateLimiter
 } from '../../utils/rate-limiter.js';
-import { ActivationRequiresEmailProofError, AgeBelowMinimumError, PasswordNotSetError, UserLockedError } from '../../errors/custom-errors.js';
+import { ActivationRequiresEmailProofError, PasswordNotSetError, SessionOpeningRefusedError, UserLockedError } from '../../errors/custom-errors.js';
 import {
   AuthRouteContext,
   TwoFactorRequestBody,
@@ -170,6 +170,8 @@ export function registerLoginRoutes(context: AuthRouteContext) {
           ...errorResponseSchema
         },
         401: errorResponseSchema,
+        403: { description: 'Account below the minimum age — code AGE_BELOW_MINIMUM', ...errorResponseSchema },
+        409: { description: 'Session limit reached: every session of the account is connected — code SESSION_LIMIT_REACHED', ...errorResponseSchema },
         429: {
           description: 'Too many login attempts',
           ...errorResponseSchema,
@@ -317,10 +319,7 @@ export function registerLoginRoutes(context: AuthRouteContext) {
       if (error instanceof PasswordNotSetError) {
         throw error;
       }
-      // #9927 — 403 AGE_BELOW_MINIMUM, rendu par le gestionnaire global.
-      if (error instanceof AgeBelowMinimumError) {
-        throw error;
-      }
+      if (error instanceof SessionOpeningRefusedError) return sendError(reply, error.statusCode, error.message, { code: error.code });
       logger.error('Erreur serveur lors de la connexion', error as Error);
       return sendInternalError(reply, 'Erreur lors de la connexion');
     }
@@ -363,7 +362,9 @@ export function registerLoginRoutes(context: AuthRouteContext) {
           }
         },
         400: errorResponseSchema,
-        401: errorResponseSchema
+        401: errorResponseSchema,
+        403: { description: 'Account below the minimum age — code AGE_BELOW_MINIMUM', ...errorResponseSchema },
+        409: { description: 'Session limit reached: every session of the account is connected — code SESSION_LIMIT_REACHED', ...errorResponseSchema },
       },
       security: []
     },
@@ -452,7 +453,7 @@ export function registerLoginRoutes(context: AuthRouteContext) {
       });
 
     } catch (error) {
-      if (error instanceof AgeBelowMinimumError) throw error;
+      if (error instanceof SessionOpeningRefusedError) return sendError(reply, error.statusCode, error.message, { code: error.code });
       logger.error('Erreur 2FA', error as Error);
       return sendInternalError(reply, 'Erreur lors de la vérification 2FA');
     }

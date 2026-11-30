@@ -15,7 +15,7 @@ import { NO_LEVEL_CAP, levelForUnlocks, levelFromScore } from '@meeshy/shared/ut
 import { sparksTailwindFactor } from '@meeshy/shared/utils/game/boosts';
 import { DUO_TEMPLATES } from '@meeshy/shared/utils/game/duo';
 import { LEVEL_STEPS } from '@meeshy/shared/utils/game/level-steps';
-import { MISSION_TEMPLATES } from '@meeshy/shared/utils/game/missions';
+import { MISSION_TEMPLATES, missionEquivalentSignalsOf } from '@meeshy/shared/utils/game/missions';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { GameAbuseGuard, quarterPoints, type MessageVerdict } from './GameAbuseGuard';
 import { DuoService } from './DuoService';
@@ -161,6 +161,7 @@ export class EngagementGameHooks {
     readonly record: number;
     readonly conversationId?: string;
   }): Promise<void> {
+    const options = { dayKey: params.dayKey, timezone: params.timezone, record: params.record };
     const signal = `axis:${params.operationKey}`;
     const conversationId = params.conversationId;
     if (conversationId !== undefined && GROUP_CHALLENGE_SIGNALS.has(signal)) {
@@ -168,8 +169,10 @@ export class EngagementGameHooks {
         this.groupChallenges.recordGesture({ userId: params.userId, conversationId, signal }),
       );
     }
-    if (!MISSION_AXIS_SIGNALS.has(signal)) return;
-    await this.onSignal(params.userId, signal, { dayKey: params.dayKey, timezone: params.timezone, record: params.record });
+    if (MISSION_AXIS_SIGNALS.has(signal)) await this.onSignal(params.userId, signal, options);
+    for (const equivalent of missionEquivalentSignalsOf(params.operationKey).filter((s) => MISSION_AXIS_SIGNALS.has(s))) {
+      await this.isolated('mission progress', () => this.missions.onSignal(params.userId, equivalent, options));
+    }
   }
 
   /**
