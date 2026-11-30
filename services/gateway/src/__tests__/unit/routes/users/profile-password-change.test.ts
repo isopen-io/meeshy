@@ -59,6 +59,8 @@ jest.mock('../../../../socketio/disconnectSession', () => ({
 }));
 
 import { updateUserPassword } from '../../../../routes/users/profile-credentials';
+import { SEASONED_SID, seasonedSessions } from './seasoned-caller-session';
+
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const mockUser = { id: USER_ID, password: '$2b$12$hashedpassword' };
@@ -78,12 +80,13 @@ async function buildApp(opts: {
   } = opts;
 
   const app = Fastify({ logger: false });
-  app.decorate('prisma', prisma);
+  app.decorate('prisma', { userSession: seasonedSessions(USER_ID), ...prisma });
   app.decorate('authenticate', async (req: FastifyRequest) => {
     (req as any).authContext = {
       isAuthenticated: true,
       userId: USER_ID,
       registeredUser: { id: USER_ID, role: 'USER', username: 'alice' },
+      sessionId: SEASONED_SID,
     };
     (req as any).user = { userId: USER_ID };
   });
@@ -102,6 +105,7 @@ async function buildApp(opts: {
 async function buildUnauthenticatedApp(): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   app.decorate('prisma', {
+    userSession: seasonedSessions(USER_ID),
     user: {
       findUnique: jest.fn<any>().mockResolvedValue(mockUser),
       update: jest.fn<any>().mockResolvedValue(mockUser),

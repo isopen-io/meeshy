@@ -25,6 +25,13 @@ import { authUserCacheKey } from '../../middleware/auth';
 import { getCacheStore } from '../../services/CacheStore';
 import { getUserSessions, invalidateAllSessions } from '../../services/SessionService';
 import { currentSessionOf } from '../../services/auth/current-session';
+import {
+  blockedUntil,
+  loadCallerSession,
+  sendCallerSessionRequired,
+  sendDeviceTooRecent,
+} from '../../services/auth/device-seniority-gate';
+import { deviceTooRecentResponseSchema } from '@meeshy/shared/types/device-seniority';
 import { disconnectSession } from '../../socketio/disconnectSession';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { sendSuccess, sendError, sendInternalError, sendNotFound, sendUnauthorized, sendBadRequest } from '../../utils/response';
@@ -73,6 +80,7 @@ export async function updateUserPassword(fastify: FastifyInstance) {
         },
         400: { description: 'Validation error or incorrect current password', ...validationErrorResponseSchema },
         401: errorResponseSchema,
+        403: deviceTooRecentResponseSchema,
         404: errorResponseSchema,
         500: errorResponseSchema
       }
@@ -119,6 +127,14 @@ export async function updateUserPassword(fastify: FastifyInstance) {
       const premierMotDePasse = user.password === null || user.password === undefined;
 
       if (!premierMotDePasse) {
+        // #21181 — un appareil de moins de 48 h ne CHANGE pas le mot de passe.
+        // Vérifié avant le mot de passe actuel : l'appareil neuf n'obtient pas
+        // non plus d'oracle pour le deviner. Poser le premier n'attend pas.
+        const caller = await loadCallerSession(fastify.prisma.userSession, { userId, sessionId: currentSessionOf(request).sessionId });
+        if (!caller) return sendCallerSessionRequired(reply);
+        const bloque = blockedUntil(caller, 'change_password', new Date());
+        if (bloque) return sendDeviceTooRecent(reply, 'change_password', bloque);
+
         const isPasswordValid = await verifyPassword(body.currentPassword ?? '', user.password);
 
         if (!isPasswordValid) {
