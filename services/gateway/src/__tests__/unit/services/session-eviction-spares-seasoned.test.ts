@@ -61,6 +61,21 @@ describe('sessionsToEvict — la limite de sessions épargne les appareils ancie
     expect(evicted.map((s) => s.id)).toEqual(['s-1']);
   });
 
+  it("ne ferme pas la session récente du titulaire (50 h) au profit de connexions plus neuves", () => {
+    const owner = session('owner', 50, 30);
+    const attacker = Array.from({ length: 11 }, (_, i) => session(`attacker-${i}`, 1, 6));
+
+    const evicted = sessionsToEvict({
+      sessions: byActivity([owner, ...attacker]),
+      keepSessionId: 'attacker-10',
+      max: 10,
+      now: NOW,
+    });
+
+    expect(evicted.map((s) => s.id)).not.toContain('owner');
+    expect(evicted).toHaveLength(2);
+  });
+
   it('ne ferme rien sous la limite', () => {
     const all = [session('a', 400, 5), session('b', 1, 1)];
 

@@ -155,7 +155,7 @@ export function registerUserSessionRoutes(fastify: FastifyInstance, deps: Deps):
   const refuseOwnSessions = async (request: FastifyRequest, reply: FastifyReply) => {
     const actorId = (request as UnifiedAuthRequest).authContext?.registeredUser?.id;
     const { userId } = request.params as { userId?: string };
-    if (!actorId || actorId !== userId) return;
+    if (!actorId || !userId || actorId.toLowerCase() !== userId.toLowerCase()) return;
     return sendError(reply, 403, 'Close your own sessions from your account settings', {
       code: 'SELF_SESSIONS_USE_ACCOUNT',
     });
