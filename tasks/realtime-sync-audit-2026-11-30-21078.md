@@ -324,6 +324,26 @@ sur un Redis partagé (la fenêtre TOCTOU entre la question et le débit, et la
 course `INCR`/`PEXPIRE`, sont déduites en lisant), et la suite complète de la
 passerelle — il en a joué ~340 suites / ~5 900 témoins.
 
+## Le tri des rouges de la suite complète, et pourquoi il a fallu le refaire
+
+Deux passages de la suite ENTIÈRE ont rendu **des ensembles de rouges
+différents** sur un arbre quasi identique — 11 d'abord, 14 ensuite. C'est le
+signe à lire : un ensemble qui varie ne décrit pas le dépôt, il décrit la
+machine. Le tri final, chaque ligne vérifiée :
+
+| famille | nombre | verdict |
+|---|---|---|
+| `heif-convert` / `avifenc` / `jpegtran` absents du conteneur | 6 | ENVIRONNEMENT, documenté au `CLAUDE.md` racine |
+| `tsc-never-loaded-tests-ratchet` | 1 | ENVIRONNEMENT — **tué par l'OOM** (exit 137) : il demande un tas de 8 Go. Son propre garde-fou (« une commande cassée rendrait zéro erreur et passerait au vert ») a bien attrapé sa mesure vide plutôt que de verdir |
+| `claude-md-paths-exist-guard` | 1 | **À MOI**, et réparé : la quatrième famille de réaction était citée `fanout/activity-relay.ts`, un chemin relatif au dossier des notifications, là où le cliquet résout depuis `src/` |
+| `conversation-list-participant-decor`, `relation-settings-withdraw`, `EmailService`, `tus-handler-renditions`, `tus-handler-transcription`, `sibling-channels-history-floor` | 6 | CONTENTION — **les six passent, jouées seules** (114 témoins verts). `tus-handler-renditions` met 7 s seule contre un dépassement à 20 s sous charge : un agent d'audit lançait jest en parallèle |
+
+> **Un rouge de suite complète se trie en trois tas, pas en deux** : ce que le
+> lot casse, ce que l'environnement ne fournit pas, et ce que la CHARGE fabrique.
+> Le troisième tas se reconnaît à une seule chose — il ne se reproduit pas sur
+> une machine au repos — et le confondre avec le premier envoie corriger du code
+> sain, tandis que le confondre avec le second laisse passer un vrai défaut.
+
 ## Preuve
 
 | garde | verdict |
