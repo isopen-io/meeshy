@@ -22,6 +22,7 @@ import {
 } from '@meeshy/shared/types/game';
 import { fakeGameDb, seedUser, USER, OTHER, type FakeGameDb } from '../../../../services/game/__tests__/fakeGameDb';
 import { meGameRoutes } from '../../../../routes/me/game';
+import { neutralDaysIn, restedDay } from '@meeshy/shared/utils/neutral-days';
 
 jest.mock('../../../../utils/logger', () => ({ logError: jest.fn() }));
 jest.mock('../../../../utils/logger-enhanced', () => ({
@@ -131,11 +132,18 @@ describe('POST /me/game/flame/freezes', () => {
   });
 });
 
+const utcDayKeyAgo = (days: number): string => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+const gestureSeenDaysAgo = (days: number): string => {
+  const seen = utcDayKeyAgo(days);
+  const candidates = Array.from({ length: 30 }, (_, back) => utcDayKeyAgo(days + back));
+  return candidates.find((day) => restedDay({ day, through: utcDayKeyAgo(0), ranges: neutralDaysIn('UTC') }) === seen) ?? seen;
+};
+
 describe('POST /me/game/flame/relight', () => {
   it('rallume une Flamme éteinte depuis moins de 48 h', async () => {
     const db = fakeGameDb();
-    const gap = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
-    seedUser(db, { currentStreakDays: 9, longestStreakDays: 9, lastStreakDate: new Date(Date.UTC(gap.getUTCFullYear(), gap.getUTCMonth(), gap.getUTCDate())) });
+    seedUser(db, { currentStreakDays: 9, longestStreakDays: 9, lastStreakDate: new Date(`${gestureSeenDaysAgo(3)}T00:00:00Z`) });
     grant(db, 4);
     const app = await buildApp(db);
 

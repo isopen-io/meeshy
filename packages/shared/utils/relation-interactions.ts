@@ -30,6 +30,7 @@
 import type { RelationLevel } from '../types/relation.js';
 import type { RelationThresholds } from './relation-levels.js';
 import { addUtcDays, isoWeekStart, utcDayKey } from './iso-week.js';
+import { overlapsNeutralWindow } from './neutral-days.js';
 
 export const PAIR_INTERACTION_NATURES = [
   'message',
@@ -151,8 +152,9 @@ const WEEK_DAYS = 7;
 
 /**
  * Les semaines actives d'affilée qui se terminent à la semaine courante (ou à la
- * précédente quand la courante n'est pas encore active). `notBefore` écarte toute
- * semaine qui ne tient pas ENTIÈRE après lui.
+ * précédente quand la courante n'est pas encore active). Une semaine qui touche une
+ * coupure de production (#21187) compte si elle est active et se saute sinon.
+ * `notBefore` écarte toute semaine qui ne tient pas ENTIÈRE après lui.
  */
 export function activeWeekStreak(input: {
   readonly days: readonly PairDay[];
@@ -162,11 +164,13 @@ export function activeWeekStreak(input: {
   const weeks = weeksOf(input.days, input.now);
   const floor = input.notBefore ? input.notBefore.getTime() : Number.NEGATIVE_INFINITY;
   const current = isoWeekStart(input.now);
-  const firstWeek = isActive(weeks.get(current.getTime())) ? current : addUtcDays(current, -WEEK_DAYS);
+  const skippable = (week: Date): boolean =>
+    week.getTime() === current.getTime() || overlapsNeutralWindow(week, addUtcDays(week, WEEK_DAYS));
 
   let streak = 0;
-  for (let cursor = firstWeek; cursor.getTime() >= floor && isActive(weeks.get(cursor.getTime())); cursor = addUtcDays(cursor, -WEEK_DAYS)) {
-    streak += 1;
+  for (let cursor = current; cursor.getTime() >= floor; cursor = addUtcDays(cursor, -WEEK_DAYS)) {
+    if (isActive(weeks.get(cursor.getTime()))) streak += 1;
+    else if (!skippable(cursor)) break;
   }
   return streak;
 }
