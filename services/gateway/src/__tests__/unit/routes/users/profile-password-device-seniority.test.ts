@@ -23,12 +23,12 @@ jest.mock('../../../../utils/password-hash', () => ({
   hashPassword: jest.fn(async () => 'hashed_new_password'),
 }));
 
-const mockInvalidateAllSessions = jest.fn(async () => 1);
+const mockInvalidateAllSessions = jest.fn(async (_userId: string, _keep: unknown, _reason: string) => 1);
 const mockInvalidateSession = jest.fn(async () => true);
 const mockGetUserSessions = jest.fn(async (): Promise<unknown[]> => []);
 jest.mock('../../../../services/SessionService', () => ({
   getUserSessions: (...args: unknown[]) => mockGetUserSessions(...(args as [])),
-  invalidateAllSessions: (...args: unknown[]) => mockInvalidateAllSessions(...(args as [])),
+  invalidateAllSessions: (...args: unknown[]) => mockInvalidateAllSessions(...(args as [string, unknown, string])),
   invalidateSession: (...args: unknown[]) => mockInvalidateSession(...(args as [])),
 }));
 
