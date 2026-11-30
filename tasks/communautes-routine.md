@@ -1274,3 +1274,9 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 
 - Début du run : #21109 (#21104) fusionnée dans `dev` (`4baa4e848`) par la session parallèle de 05:37 ; aucune PR de la routine ouverte. #21110 attend #21108 (staging) et #21107 (décision) : lot suivant pris ailleurs.
 - Lot : #19379 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu ») — les communautés en commun portent leur nombre de membres. Aucune branche vivante sur `services/relations/inCommon.ts` ni `routes/users/in-common.ts`.
+- `commonCommunities` (`services/relations/inCommon.ts`) sert `memberCount` : l'effectif ACTIF, lu par un seul `communityMember.groupBy` sur l'index `[communityId, isActive, joinedAt]`, limité aux communautés de la PAGE (jamais un `_count` relationnel sur les mille lignes du balayage) ; communauté sans ligne active comptée ⇒ 0. Aucune lecture sur une partie verrouillée. Schéma de réponse : `memberCount` déclaré.
+- Clients : iOS lit déjà le champ facultatif (`UserInCommon.swift`, `ProfileInCommonParts.swift`) ; web et Android ne consomment pas encore `in-common` (#19343, #19414, ouvertes) — rien à changer de leur côté, un ancien client ignore le champ.
+- Témoins : `in-common.test.ts` (+4, un témoin réécrit). Rouges prouvés : 4 avant le code, 2 sous mutation (filtre `isActive` retiré).
+- Revue adversariale non lancée : le lot ne touche aucune garde (la partie reste derrière le même verdict, et le lecteur est membre de chaque communauté comptée).
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/routes/users`, `src/__tests__/security`, `src/__tests__/route-manifest`, `src/routes/__tests__`, `src/__tests__/unit/services/relations`, `tsc-never-loaded` : 169 suites, 1 600 témoins verts.
+- Prochain lot recommandé : #19343 (web : la fiche d'un autre montre ce que nous avons en commun) ou #21108 sur staging ; #21110 attend #21108 et #21107 ; #20889 / #20874 / #20872 attendent le porteur.
