@@ -35,6 +35,13 @@ data class ContentCard(
     val sceneCarrierId: String? = null,
     /** Les scènes prêtes pour le player, une par page, posées par le service ([ContentCardScene]) ; `null` sans scène. */
     val scene: ContentCardScene? = null,
+    /** L'auteur du contenu LIÉ (le républicateur d'une republication nue) : ses vues ouvrent ses spectateurs (#21165). */
+    val ownerId: String? = null,
+    /**
+     * La graine du visuel Imager d'une face sans média, tirée de l'identifiant du contenu MONTRÉ — l'original d'une
+     * republication nue —, jamais de son texte (#21165, #21166).
+     */
+    val imagerSeed: PublicationVisualSeed = PublicationVisualSeed.of(postId),
 ) {
     /** Le bloc visuel est une image, un diaporama ou une scène : la pastille du genre se pose dessus. */
     val hasPicture: Boolean get() = visual !is ContentCardVisual.None && visual !is ContentCardVisual.Sound
@@ -51,13 +58,17 @@ data class ContentCard(
 /** L'auteur : son nom affiché, sinon `@pseudo`. */
 data class ContentCardAuthor(val id: String?, val name: String, val avatarUrl: String?)
 
-/** Les compteurs : les vues pour tout lecteur, et les favoris (le seul compteur d'enregistrements). */
+/** Les compteurs : les vues pour tout lecteur, et les favoris (le seul compteur d'enregistrements), avec l'état du lecteur. */
 data class ContentCardStats(
     val views: Int,
     val likes: Int,
     val comments: Int,
     val bookmarks: Int,
     val isBookmarkedByMe: Boolean,
+    /** Le j'aime du lecteur sur le contenu LIÉ, cerné d'un liseré à l'accent sur la face (#21165) ; absent = faux. */
+    val isLikedByMe: Boolean = false,
+    /** Vu, pas vu, ou `null` quand la passerelle ne dit rien — aucun liseré, aucune affirmation (#21165). */
+    val isViewedByMe: Boolean? = null,
 )
 
 /**
@@ -126,10 +137,14 @@ object ContentCardProjection {
                 comments = post.commentCount.counted(),
                 bookmarks = post.bookmarkCount.counted(),
                 isBookmarkedByMe = post.isBookmarkedByMe == true,
+                isLikedByMe = post.isLikedByMe == true,
+                isViewedByMe = post.isViewedByMe,
             ),
             createdAtIso = original.dateOr(post),
             visual = ContentCardVisualRule.of(pages, sound, scenes),
             sceneCarrierId = if (scenes.isEmpty()) null else original?.id ?: post.id,
+            ownerId = post.author?.id,
+            imagerSeed = PublicationVisualSeed.of(original?.id ?: post.id),
         )
     }
 
