@@ -17,6 +17,7 @@ jest.mock('../../../../services/CacheStore', () => {
   return {
     getCacheStore: () => ({
       get: async (key: string) => cache.get(key) ?? null,
+      getStrict: async (key: string) => cache.get(key) ?? null,
       set: async (key: string, value: string) => { cache.set(key, value); },
       setnx: async (key: string, value: string) => (cache.has(key) ? false : (cache.set(key, value), true)),
       del: async (key: string) => { cache.delete(key); },
