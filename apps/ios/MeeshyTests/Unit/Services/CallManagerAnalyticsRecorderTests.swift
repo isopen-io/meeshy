@@ -440,6 +440,16 @@ final class CallManagerAnalyticsRecorderTests: XCTestCase {
         XCTAssertEqual(payload["codec"] as? String, codec)
     }
 
+    func test_payload_longCodecWithPairEndingOnTheFiftiethUnit_keepsThePairAndCutsAfter() {
+        var recorder = CallAnalyticsRecorder()
+        let pair = String(repeating: "a", count: 48) + "\u{1F600}"
+        recorder.recordCodec(pair + "b")
+
+        let payload = recorder.payload(uptime: 0, context: Self.makeContext())
+
+        XCTAssertEqual(payload["codec"] as? String, pair)
+    }
+
     // MARK: - #20862 — le codec du bilan est le dernier NON NUL de l'appel, comme le web `withCodec`
 
     func test_recordCodec_knownThenReadingWithoutCodec_keepsTheKnownCodec() {

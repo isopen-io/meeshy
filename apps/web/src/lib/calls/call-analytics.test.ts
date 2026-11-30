@@ -63,6 +63,13 @@ describe('le rapport de fin d’appel `call:analytics` (#8047)', () => {
     expect(codecOf('x'.repeat(80))).toBe('x'.repeat(50));
   });
 
+  test('la borne coupe une chaîne longue sans toucher une paire qui finit pile sur la 50e unité, sur toute la plage des moitiés hautes (#21091)', () => {
+    const codecOf = (codec: string) => analyticsPayload(withCodec(createTelemetry(0), codec), { ...context, now: 1 }).codec;
+    expect(codecOf(`${'a'.repeat(48)}😀b`)).toBe(`${'a'.repeat(48)}😀`);
+    expect(codecOf(`${'a'.repeat(49)}\u{10000}`)).toBe('a'.repeat(49));
+    expect(codecOf(`${'a'.repeat(49)}\u{10FFFF}`)).toBe('a'.repeat(49));
+  });
+
   test('les sous-titres comptent quand ils ont été LUS, pas codés en dur ; le web n’a ni effet ni filtre', () => {
     expect(analyticsPayload(createTelemetry(0), { ...context, now: 1 }).transcriptionUsed).toBe(false);
     const payload = analyticsPayload(markCaptions(createTelemetry(0)), { ...context, now: 1 });
