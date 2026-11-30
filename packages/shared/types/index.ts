@@ -72,6 +72,10 @@ export * from './message-star.js';
 // Export des types unifiés Phase 5 - Attachments
 export * from './attachment.js';
 export * from './upload-limits.js';
+
+// ===== ORIGINE D'UN CONTENU, NATURE D'UN AUDIO, PLAFONDS DE CAPTURE (#21177, #21184) =====
+export * from './content-origin.js';
+export * from './capture-limits.js';
 // V2: Remplacé par attachment-audio.js qui utilise JSON intégré dans MessageAttachment
 // export * from './attachment-transcription.js';
 

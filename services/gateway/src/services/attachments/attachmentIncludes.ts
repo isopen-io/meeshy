@@ -134,6 +134,9 @@ export const attachmentMediaSelect = Prisma.validator<Prisma.MessageAttachmentSe
   // #11327 — la lens qui a produit le média : le média reçu affiche « Lens par X »
   // (`GET /lens/credits`). En clair, E2EE compris (décision #11251).
   lensSlug: true,
+  // #21177, #21184 — l'origine de la pièce et la nature d'un audio, en clair comme `lensSlug`.
+  origin: true,
+  audioKind: true,
   // BUG2 A' — réactions par-image (agrégées au mapping en reactionSummary + currentUserReactions)
   reactions: { select: { emoji: true, participantId: true } },
 });
@@ -307,6 +310,9 @@ export const attachmentServiceRowSelect = Prisma.validator<Prisma.MessageAttachm
   isForwarded: true,
   capturedInApp: true,
   lensSlug: true,
+  // #21177, #21184 — l'origine de la pièce et la nature d'un audio, en clair comme `lensSlug`.
+  origin: true,
+  audioKind: true,
   isViewOnce: true,
   viewOnceCount: true,
   isBlurred: true,

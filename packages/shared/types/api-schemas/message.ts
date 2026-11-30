@@ -139,6 +139,12 @@ export const messageSchema = {
       enum: ['user', 'system', 'ads', 'app', 'agent', 'authority'],
       description: 'Source/origin of the message'
     },
+    // #21177 — how the TEXT was born; null = unknown (history, old client) ⇒ no marker.
+    origin: {
+      type: 'string',
+      nullable: true,
+      description: 'captured | typed | pasted | imported | forwarded ; null = unknown'
+    },
     metadata: {
       type: 'object',
       nullable: true,

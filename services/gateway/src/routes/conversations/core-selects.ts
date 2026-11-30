@@ -137,6 +137,7 @@ export const conversationLastMessagePreviewSelect = {
   encryptedContent: true,
   encryptionMetadata: true,
   messageSource: true,
+  origin: true,
   forwardedFromId: true,
   // Prisme Linguistique de l'aperçu. Les deux champs vivent dans le
   // MÊME document Mongo que le message (`translations` est une

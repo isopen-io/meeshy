@@ -159,7 +159,7 @@ describe('attachments/attachmentIncludes — canonical shared selects', () => {
       });
     });
 
-    it('selects exactly 34 documented fields — guards against silent omission', () => {
+    it('selects exactly 36 documented fields — guards against silent omission', () => {
       const expectedKeys = [
         'id',
         'messageId',
@@ -194,10 +194,12 @@ describe('attachments/attachmentIncludes — canonical shared selects', () => {
         'translations',
         'capturedInApp',
         'lensSlug',
+        'origin',
+        'audioKind',
         'reactions',
       ];
       expect(Object.keys(attachmentMediaSelect).sort()).toEqual(expectedKeys.sort());
-      expect(Object.keys(attachmentMediaSelect)).toHaveLength(34);
+      expect(Object.keys(attachmentMediaSelect)).toHaveLength(36);
     });
   });
 

@@ -57,6 +57,7 @@ import {
   uploadLimitPolicyFromEnv,
   uploadSizeRefusal,
 } from '../../services/attachments/upload-admission';
+import { declaredProvenanceFields } from '../../services/attachments/declaredProvenance.js';
 
 const logger = enhancedLogger.child({ module: 'TusHandler' });
 
@@ -772,7 +773,14 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
             // capture », et une garde de confidentialité qu'une coercition
             // ouvre ne garde rien.
             // @see packages/shared/utils/forward-to-publication.ts
-            capturedInApp: upload.metadata?.capturedinapp === 'true',
+            // #21177, #21184 — `origin` et `audiokind` en chaînes ; l'origine
+            // déclarée prime sur l'ancien booléen, une valeur invalide est ignorée.
+            ...declaredProvenanceFields({
+              declaredOrigin: upload.metadata?.origin,
+              legacyCapturedInApp: upload.metadata?.capturedinapp === 'true',
+              declaredAudioKind: upload.metadata?.audiokind,
+              attachmentType,
+            }),
             ...description,
             ...lensAttribution,
             ...(clientTranscription ? { metadata: { transcription: clientTranscription } } : {}),

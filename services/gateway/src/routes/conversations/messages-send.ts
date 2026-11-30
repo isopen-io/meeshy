@@ -42,6 +42,7 @@ import {
 import { MENTIONED_USER_IDS_SHAPE } from '../../validation/mention-list.js';
 import { EPHEMERAL_DURATION_SHAPE } from '../../validation/ephemeral-duration.js';
 import { FORWARDED_ATTACHMENT_IDS_SHAPE } from '../../validation/forwarded-attachments.js';
+import { SEND_ORIGIN_SHAPE } from '../../validation/send-provenance.js';
 import { isForwardRefusalCode } from '@meeshy/shared/types/forward-refusal';
 import { admitAttachmentReply } from '../../services/messaging/attachmentReplySnapshot';
 import { admitMessageAttachments } from '../../services/messaging/attachmentSendAdmission';
@@ -96,6 +97,7 @@ export const SendMessageBodySchema = z.object({
   forwardedFromId: z.string().optional(),
   forwardedFromConversationId: z.string().optional(),
   ...FORWARDED_ATTACHMENT_IDS_SHAPE,
+  ...SEND_ORIGIN_SHAPE,
   // Diffusion à plusieurs destinataires (PAS un transfert) : copie SERVEUR
   // des pièces jointes du message désigné vers celui-ci, mêmes fichiers,
   // sans `forwardedFromId` ni marque de transfert sur les copies. Voir
@@ -184,6 +186,7 @@ export function registerSendMessageRoute(
           },
           storyReplyToId: { type: 'string', description: 'ID of story being replied to' },
           forwardedFromId: { type: 'string', description: 'ID of original forwarded message' },
+          origin: { description: 'Comment le texte est né (#21177) : captured | typed | pasted | imported. Une valeur inconnue est ignorée, jamais refusée ; forwarded n’est écrit que par la passerelle.' },
           forwardedFromConversationId: { type: 'string', description: 'ID of source conversation for cross-conversation forwarding' },
           forwardedAttachmentIds: {
             type: 'array',
@@ -306,7 +309,8 @@ export function registerSendMessageRoute(
         maxViewOnceCount,
         mentionedUserIds,
         location,
-        sticker
+        sticker,
+        origin
       } = bodyResult.data as SendMessageBody;
 
       // Resolve identifier (e.g. "meeshy") → ObjectId, same as GET route
@@ -450,6 +454,8 @@ export function registerSendMessageRoute(
         // `MessageProcessor.saveMessage`.
         location,
         sticker,
+        // #21177 — l'origine DÉCLARÉE, jugée à l'écriture (`resolveMessageOrigin`).
+        origin,
         // L'instantané ADMIS, jamais ce que le client a envoyé : `kind` est
         // celui du MIME relu en base. `MessageProcessor.saveMessage` le range
         // sous `metadata.attachmentReplyTo` par le site unique de composition

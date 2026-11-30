@@ -1171,6 +1171,14 @@ model Message {
   messageType                 String    @default("text")
   /// Message origin: user, system, ads, app, agent, authority
   messageSource               String    @default("user")
+  /// #21177 — comment le TEXTE est né : captured | typed | pasted | imported |
+  /// forwarded. Déclaré par le client à l'envoi (`forwarded` jamais : seule la
+  /// passerelle l'écrit quand elle admet un transfert). `null` = inconnu
+  /// (historique ou ancien client) ⇒ aucun marqueur. Chaîne et non enum, comme
+  /// `messageSource` : une valeur future ne casse pas la lecture. EN CLAIR,
+  /// E2EE compris, comme `lensSlug`.
+  /// @see packages/shared/types/content-origin.ts
+  origin                      String?
   /// Structured, type-specific payload for non-plain messages. For call-summary
   /// system messages (messageSource = "system") this carries the call facts the
   /// client needs to render a rich, actionable bubble (direction, media type,
@@ -1485,6 +1493,17 @@ model MessageAttachment {
   /// confirmation.
   /// @see packages/shared/utils/forward-to-publication.ts
   capturedInApp             Boolean @default(false)
+
+  /// #21177 — origine de la pièce : captured | typed | pasted | imported |
+  /// forwarded ; `null` = inconnu ⇒ aucun marqueur. `capturedInApp` reste
+  /// écrit et servi (anciens clients) : il vaut vrai exactement quand l'origine
+  /// est `captured` (`capturedInAppOf`).
+  /// @see packages/shared/types/content-origin.ts
+  origin                    String?
+  /// #21184 — nature d'un audio : voice | file | talkie | voicemail, déclarée
+  /// par le client, jamais déduite du nom de fichier par la passerelle.
+  /// `null` ⇒ repli client actuel (devinette par le nom).
+  audioKind                 String?
 
   /// L'identifiant de la lens qui a produit ce média (#11327, S26), DÉCLARÉ par
   /// le client à l'envoi et retenu seulement s'il nomme une lens PUBLIÉE que

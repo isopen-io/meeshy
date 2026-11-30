@@ -193,7 +193,7 @@ describe('ce qui voyage AVEC une pièce porte aussi son rendu H.264 (#11261)', (
 
   it('la suppression efface le rendu, le transfert le recopie', () => {
     expect(derivedFileCandidates({ renditions })).toEqual(['2026/10/u/clip_h264.mp4']);
-    const copy = copiedAttachmentFields({ fileName: 'c.mov', originalName: 'c.mov', mimeType: 'video/quicktime', fileSize: 1, filePath: '2026/10/u/clip.mov', fileUrl: '2026/10/u/clip.mov', renditions } as never);
+    const copy = copiedAttachmentFields({ fileName: 'c.mov', originalName: 'c.mov', mimeType: 'video/quicktime', fileSize: 1, filePath: '2026/10/u/clip.mov', fileUrl: '2026/10/u/clip.mov', renditions } as never, 'broadcast');
     expect(copy.renditions).toEqual(renditions);
   });
 
