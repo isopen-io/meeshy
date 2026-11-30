@@ -46,7 +46,7 @@ Ces trois features ne s'ouvrent à un Proche que parce que je le choisis pour ce
 | --- | --- | --- | --- | --- |
 | VIE-03 (#21116) | P1 | Trajet suivi, avec alerte d'écart ou de retard | Mon trajet jusqu'à l'arrivée, puis « bien arrivé·e » ; une alerte si je dévie de plus de 500 m pendant 3 min, reste immobile 10 min ou ai plus de 15 min de retard | « Tout va bien ? » d'abord, 3 min. Le talkie s'ouvre en un geste pendant le trajet. Itinéraire calculé sur l'appareil, rien de gardé après l'arrivée |
 | VIE-04 (#21117) | P1 | Minuteur de sécurité | Rien avant l'échéance. Après une échéance manquée : l'alerte, ma batterie, ma dernière position si un partage la leur ouvre, et la note que j'ai laissée | Rappels à 15 et 5 min. L'échéance est tenue par le serveur, pour qu'un téléphone volé ou éteint ne l'empêche pas de partir |
-| VIE-07 (#21120) | P2 | « Je vais bien » en un geste | « Jacques va bien », 24 h, avec l'heure ; une liste « Dans la zone » de qui a répondu | Proposé quand un événement grave touche ma zone. La source des événements est la décision #21122 ; en attendant, seul le geste manuel existe |
+| VIE-07 (#21120) | P2 | « Je vais bien » en un geste | « Jacques va bien », 24 h, avec l'heure ; une liste « Dans la zone » de qui a répondu | Proposé quand un événement grave touche ma zone. Source tranchée le 2026-11-30 (#21122) : flux publics gratuits (GDACS, USGS, alertes nationales au format CAP) pour les catastrophes naturelles, et publication par un ADMIN depuis l'admin pour le reste ; conditions d'usage des flux revues par `conformite-juridique` |
 
 ## Ce qu'on ne propose pas
 
@@ -60,4 +60,4 @@ Ces trois features ne s'ouvrent à un Proche que parce que je le choisis pour ce
 1. VIE-02 puis VIE-01, qui ont besoin du SOS de base (#14148) : sans accusé ni escalade, un SOS discret peut rester sans réponse.
 2. VIE-04 et VIE-03, qui reposent sur la vérification d'inactivité (livrée) et le partage temporaire (#14109).
 3. VIE-05, petit et réutilisant la batterie.
-4. VIE-06 (attend Critical Alerts, #17477), VIE-08 (attend le mode de déplacement, #18742) et VIE-07 (attend #21122 pour sa partie proposée).
+4. VIE-06 (attend Critical Alerts, #17477), VIE-08 (attend le mode de déplacement, #18742) et VIE-07 (le geste manuel d'abord, puis les flux publics et la publication par un ADMIN).
