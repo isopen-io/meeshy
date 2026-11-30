@@ -167,3 +167,17 @@ jest.mock('@signalapp/libsignal-client', () => {
     SignedPreKeyRecord: MockSignedPreKeyRecord,
   };
 });
+
+// #21078 — les deux budgets de notification par PAIRE (mention, réaction) sont
+// passés de champs d'INSTANCE de `NotificationService` à une ressource de
+// PROCESSUS, portée par Redis en production. Ils ne repartent donc plus à zéro
+// quand un témoin reconstruit le service, et une suite qui notifie la même paire
+// plus de cinq fois voyait ses témoins suivants refusés par le témoin précédent.
+//
+// Le réarmement vit ICI, et pas dans chaque fichier : c'est une propriété du
+// HARNAIS, pas de chaque suite. Douze suites avaient d'abord reçu la ligne chez
+// elles — douze occasions de l'oublier pour la treizième, et un fichier déjà
+// hors budget de taille que trois lignes faisaient grossir.
+beforeEach(() => {
+  require('./src/services/notifications/pair-notification-budget').resetPairNotificationBudgets();
+});

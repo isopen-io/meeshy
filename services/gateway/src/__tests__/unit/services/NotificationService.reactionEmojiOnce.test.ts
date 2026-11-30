@@ -2,6 +2,8 @@ import { NotificationService } from '../../../services/notifications/Notificatio
 import { NOTIFICATION_LANGUAGES } from '@meeshy/shared/utils/notification-strings';
 import { textSynthesis } from '../../../services/notifications/content-synthesis';
 
+
+
 /**
  * #9049 — une réaction se lit « a réagi 🔥 à votre message : « … » » : l'émoji
  * UNE fois, et le nom de l'acteur jamais dans le corps quand le titre le porte.
