@@ -759,6 +759,16 @@ jobs:
           cd apps/web
           node scripts/check-vitrine-chrome.mjs
 
+      # LA LANDING (#21170, planche vitrine § 4) : sur téléphone, le héros se lit
+      # promesse → boutiques → aperçu → lien /world ; sur grand écran, deux
+      # colonnes ; le halo s'arrête au héros et les étapes commencent par le QR,
+      # en clair et en sombre — sur les landings prérendues du même `dist`.
+      - name: Gate landing de la vitrine
+        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-landing-hero.mjs
+
       # LES ADRESSES ÉMISES SONT SERVIES (#7312) : il part de ce que l'app iOS,
       # le SDK, la passerelle et le web ÉMETTENT vers meeshy.me, et non des
       # pages déjà servies — `/help`, `/faq`, `/download` et `/reel/<id>` sont

@@ -113,9 +113,9 @@ const fr: LandingCopy = {
   previewYourself: 'Vous',
   howTitle: 'Trois gestes, et vous êtes dans la conversation',
   steps: [
-    { title: 'Votre nom', text: "Un prénom ou un pseudo. Pas d'inscription, pas d'e-mail." },
-    { title: 'Votre langue', text: 'Celle de votre appareil est proposée. Tout arrive dans cette langue.' },
-    { title: "World Wide s'ouvre", text: 'Écrivez, envoyez un vocal ou un texte. Chacun le reçoit dans sa langue.' },
+    { title: 'Flashez ou ouvrez le lien', text: 'meeshy.me/world, depuis votre téléphone.' },
+    { title: 'Votre nom, votre langue', text: 'Celle de votre appareil est proposée. Tout arrive dans cette langue.' },
+    { title: 'Écrivez', text: 'Un message, un vocal : chacun le reçoit dans sa langue.' },
   ],
   worldTitle: 'World Wide, la conversation de la planète',
   worldText:
@@ -182,9 +182,9 @@ const en: LandingCopy = {
   previewYourself: 'You',
   howTitle: 'Three steps and you are in the conversation',
   steps: [
-    { title: 'Your name', text: 'A first name or a nickname. No sign-up, no e-mail.' },
-    { title: 'Your language', text: "Your device's language is suggested. Everything arrives in that language." },
-    { title: 'World Wide opens', text: 'Write, send a voice note or a text file. Everyone gets it in their language.' },
+    { title: 'Scan or open the link', text: 'meeshy.me/world, from your phone.' },
+    { title: 'Your name, your language', text: "Your device's language is suggested. Everything arrives in that language." },
+    { title: 'Write', text: 'A message, a voice note: everyone gets it in their language.' },
   ],
   worldTitle: "World Wide, the planet's conversation",
   worldText:
@@ -251,9 +251,9 @@ const es: LandingCopy = {
   previewYourself: 'Tú',
   howTitle: 'Tres pasos y ya estás en la conversación',
   steps: [
-    { title: 'Tu nombre', text: 'Un nombre o un apodo. Sin registro, sin correo.' },
-    { title: 'Tu idioma', text: 'Te proponemos el de tu dispositivo. Todo llega en ese idioma.' },
-    { title: 'World Wide se abre', text: 'Escribe, envía una nota de voz o un texto. Cada uno lo recibe en su idioma.' },
+    { title: 'Escanea o abre el enlace', text: 'meeshy.me/world, desde tu teléfono.' },
+    { title: 'Tu nombre, tu idioma', text: 'Te proponemos el de tu dispositivo. Todo llega en ese idioma.' },
+    { title: 'Escribe', text: 'Un mensaje, una nota de voz: cada uno lo recibe en su idioma.' },
   ],
   worldTitle: 'World Wide, la conversación del planeta',
   worldText:
@@ -320,9 +320,9 @@ const pt: LandingCopy = {
   previewYourself: 'Você',
   howTitle: 'Três passos e você está na conversa',
   steps: [
-    { title: 'Seu nome', text: 'Um nome ou apelido. Sem cadastro, sem e-mail.' },
-    { title: 'Seu idioma', text: 'O do seu aparelho é sugerido. Tudo chega nesse idioma.' },
-    { title: 'O World Wide se abre', text: 'Escreva, envie um áudio ou um texto. Cada um recebe na sua língua.' },
+    { title: 'Escaneie ou abra o link', text: 'meeshy.me/world, no seu celular.' },
+    { title: 'Seu nome, seu idioma', text: 'O do seu aparelho é sugerido. Tudo chega nesse idioma.' },
+    { title: 'Escreva', text: 'Uma mensagem, um áudio: cada um recebe na sua língua.' },
   ],
   worldTitle: 'World Wide, a conversa do planeta',
   worldText:
@@ -389,9 +389,9 @@ const de: LandingCopy = {
   previewYourself: 'Du',
   howTitle: 'Drei Schritte, und du bist in der Unterhaltung',
   steps: [
-    { title: 'Dein Name', text: 'Ein Vorname oder Spitzname. Keine Registrierung, keine E-Mail.' },
-    { title: 'Deine Sprache', text: 'Die deines Geräts wird vorgeschlagen. Alles kommt in dieser Sprache an.' },
-    { title: 'World Wide öffnet sich', text: 'Schreib, schick eine Sprachnachricht oder einen Text. Jeder erhält sie in seiner Sprache.' },
+    { title: 'Scannen oder Link öffnen', text: 'meeshy.me/world, auf deinem Handy.' },
+    { title: 'Dein Name, deine Sprache', text: 'Die deines Geräts wird vorgeschlagen. Alles kommt in dieser Sprache an.' },
+    { title: 'Schreib los', text: 'Eine Nachricht, eine Sprachnachricht: Jeder erhält sie in seiner Sprache.' },
   ],
   worldTitle: 'World Wide, die Unterhaltung des Planeten',
   worldText:
@@ -458,9 +458,9 @@ const it: LandingCopy = {
   previewYourself: 'Tu',
   howTitle: 'Tre gesti e sei nella conversazione',
   steps: [
-    { title: 'Il tuo nome', text: 'Un nome o un soprannome. Nessuna registrazione, nessuna e-mail.' },
-    { title: 'La tua lingua', text: 'Ti proponiamo quella del tuo dispositivo. Tutto arriva in quella lingua.' },
-    { title: 'World Wide si apre', text: 'Scrivi, invia un vocale o un testo. Ognuno lo riceve nella sua lingua.' },
+    { title: 'Inquadra o apri il link', text: 'meeshy.me/world, dal tuo telefono.' },
+    { title: 'Il tuo nome, la tua lingua', text: 'Ti proponiamo quella del tuo dispositivo. Tutto arriva in quella lingua.' },
+    { title: 'Scrivi', text: 'Un messaggio, un vocale: ognuno lo riceve nella sua lingua.' },
   ],
   worldTitle: 'World Wide, la conversazione del pianeta',
   worldText:
@@ -527,9 +527,9 @@ const ar: LandingCopy = {
   previewYourself: 'أنت',
   howTitle: 'ثلاث خطوات وتكون في المحادثة',
   steps: [
-    { title: 'اسمك', text: 'اسم أو لقب. لا تسجيل ولا بريد إلكتروني.' },
-    { title: 'لغتك', text: 'نقترح لغة جهازك. كل شيء يصلك بهذه اللغة.' },
-    { title: 'تُفتح World Wide', text: 'اكتب، أرسل رسالة صوتية أو ملفًا نصيًا. يتلقاها كلٌّ بلغته.' },
+    { title: 'امسح الرمز أو افتح الرابط', text: 'meeshy.me/world من هاتفك.' },
+    { title: 'اسمك ولغتك', text: 'نقترح لغة جهازك. كل شيء يصلك بهذه اللغة.' },
+    { title: 'اكتب', text: 'رسالة أو رسالة صوتية: يتلقاها كلٌّ بلغته.' },
   ],
   worldTitle: 'World Wide، محادثة الكوكب',
   worldText:
