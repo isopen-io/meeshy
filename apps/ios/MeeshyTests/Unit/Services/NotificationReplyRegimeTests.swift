@@ -330,7 +330,7 @@ final class NotificationReplyRegimeTests: XCTestCase {
             .appendingPathComponent("awaiting-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("awaiting-regime.json")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        let item = OfflineQueueItem(conversationId: "conv1", content: Self.secret, replyToId: "msg1")
+        let item = OfflineQueueItem(conversationId: "conv1", content: Self.secret, clientMessageId: ClientMessageId.generate(), replyToId: "msg1")
         NotificationRepliesAwaitingRegime(fileURL: url).add(NotificationReplyAwaitingRegime(item, senderId: "user1"))
 
         let relaunched = NotificationRepliesAwaitingRegime(fileURL: url)
@@ -374,7 +374,7 @@ final class NotificationReplyRegimeTests: XCTestCase {
 
     private static func fiche(_ content: String = secret) -> NotificationReplyAwaitingRegime {
         NotificationReplyAwaitingRegime(
-            OfflineQueueItem(conversationId: "conv1", content: content, replyToId: "msg1"), senderId: "user1"
+            OfflineQueueItem(conversationId: "conv1", content: content, clientMessageId: ClientMessageId.generate(), replyToId: "msg1"), senderId: "user1"
         )
     }
 

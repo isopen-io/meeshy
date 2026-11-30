@@ -20,9 +20,9 @@ struct ThreadView: View {
     @State private var isLoading = false
     @State private var isSending = false
     @State private var sendError: String?
-    /// La composition rendue au composeur après un échec : le nouvel appui
-    /// renvoie le MÊME message, sous la même clé (#6915).
-    @State private var retainedReplyKey: ComposedMessageKey?
+    /// La composition de la réponse : après un échec qui rend le texte au
+    /// composeur, le nouvel appui renvoie le MÊME message, sous la même clé (#6915).
+    @State private var replyComposition = ComposedMessageSubmitter()
 
     private var accentColor: String {
         parentMessage.senderColor ?? MeeshyColors.brandPrimaryHex
@@ -325,27 +325,29 @@ struct ThreadView: View {
         isSending = true
         sendError = nil
 
-        let composed = ComposedMessageKey.resolve(for: text, retained: retainedReplyKey)
-        retainedReplyKey = nil
-        let clientMessageId = composed.clientMessageId
         let sealed = replyDispatcher.requiresSeal()
-        if !sealed { replies.append(optimisticReply(text: text, clientMessageId: clientMessageId)) }
 
         Task {
+            var posed: String?
             do {
-                switch try await replyDispatcher.dispatch(text: text, clientMessageId: clientMessageId) {
-                case .sent:
+                let outcome = try await replyDispatcher.submit(text, composition: replyComposition) { clientMessageId in
+                    posed = clientMessageId
+                    if !sealed { replies.append(optimisticReply(text: text, clientMessageId: clientMessageId)) }
+                }
+                switch outcome {
+                case .sent?:
                     isSending = false
                     await loadReplies()
-                case .queued:
+                case .queued?:
                     isSending = false
-                case .refused(let reason):
+                case .refused(let reason)?:
                     sendError = reason
                     isSending = false
+                case nil:
+                    break
                 }
             } catch {
-                replies.removeAll { $0.id == clientMessageId }
-                retainedReplyKey = composed
+                replies.removeAll { $0.id == posed }
                 replyText = savedText
                 sendError = error.localizedDescription
                 isSending = false

@@ -157,7 +157,8 @@ final class LiveShareDispatcher: ShareDispatching {
         guard !destination.isEncrypted else { return .failed(reason: Self.encryptedDestinationRefusal) }
         let body = SendMessageRequest(content: text, forwardedFromId: forwardedFromId,
                                       ephemeralDuration: protection.ephemeralDurationSeconds,
-                                      isBlurred: protection.isBlurred ? true : nil)
+                                      isBlurred: protection.isBlurred ? true : nil,
+                                      clientMessageId: ClientMessageId.generate())
         return await post(body, to: destination.id, offlineContent: text, protection: protection)
     }
 
@@ -202,7 +203,7 @@ final class LiveShareDispatcher: ShareDispatching {
         let files = incoming.media.compactMap(\.fileURL)
         guard files.count == incoming.media.count, !files.isEmpty else { return .failed(reason: Self.genericFailure) }
         let content = request.subject.composedText(caption: request.caption)
-        let clientMessageId = "cid_\(UUID().uuidString.lowercased())"
+        let clientMessageId = ClientMessageId.generate()
         do {
             if let origin = incomingOriginClientMessageId {
                 try await queue.enqueue(OfflineQueueItem(

@@ -25,3 +25,35 @@ public struct ComposedMessageKey: Equatable, Sendable {
         return ComposedMessageKey(text: text, clientMessageId: mint())
     }
 }
+
+/// L'envoi d'un texte composé, appui après appui (#6915).
+///
+/// Un appui pendant l'envoi ne compose rien. Un échec retient la composition :
+/// le réappui sur le même texte la renvoie sous sa clé, que le serveur
+/// reconnaît s'il avait déjà reçu la première copie. Un envoi abouti la libère :
+/// le même texte retapé ensuite est un second message.
+@MainActor
+public final class ComposedMessageSubmitter {
+    public private(set) var isInFlight = false
+    private var retained: ComposedMessageKey?
+
+    public init() {}
+
+    /// `nil` quand un envoi est déjà en vol ; l'erreur de `deliver` remonte.
+    public func submit<Delivered>(
+        _ text: String,
+        deliver: (String) async throws -> Delivered
+    ) async throws -> Delivered? {
+        guard !isInFlight else { return nil }
+        let composed = ComposedMessageKey.resolve(for: text, retained: retained)
+        retained = nil
+        isInFlight = true
+        defer { isInFlight = false }
+        do {
+            return try await deliver(composed.clientMessageId)
+        } catch {
+            retained = composed
+            throw error
+        }
+    }
+}

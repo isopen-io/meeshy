@@ -6,9 +6,10 @@ public struct SendMessageRequest: Encodable, Sendable {
     /// (spec §6.2 — `services/gateway/src/socketio/handlers/MessageHandler.ts`
     /// `_sendResponse()` echoes it back in the ACK, and the gateway uses it for
     /// the unique-index dedup that prevents duplicate inserts on retry). The
-    /// stored property is non-optional so the value is always serialized; the
-    /// initializer accepts an optional argument for source compatibility and
-    /// auto-generates a fresh `cid_*` when nil.
+    /// stored property is non-optional so the value is always serialized.
+    /// **The initializer requires it** (#6915): a key belongs to the message's
+    /// COMPOSITION, so a request built to re-send a message carries the key the
+    /// message was composed with, never a fresh one minted on the way out.
     public let clientMessageId: String
     public let content: String?
     public let originalLanguage: String?
@@ -85,8 +86,8 @@ public struct SendMessageRequest: Encodable, Sendable {
     public var envelopes: [E2EEOutgoingEnvelope]?
     public var unapprovedOwnDevices: [UInt32]?
 
-    public init(content: String?, originalLanguage: String? = nil, replyToId: String? = nil, storyReplyToId: String? = nil, forwardedFromId: String? = nil, forwardedFromConversationId: String? = nil, attachmentIds: [String]? = nil, expiresAt: Date? = nil, ephemeralDuration: Int? = nil, isViewOnce: Bool? = nil, maxViewOnceCount: Int? = nil, isBlurred: Bool? = nil, effectFlags: UInt32? = nil, isEncrypted: Bool? = nil, encryptionMode: String? = nil, clientMessageId: String? = nil, location: SharedPlace? = nil, copyAttachmentsFromMessageId: String? = nil, sticker: MessageSticker? = nil, attachmentReplyTo: QuotedAttachmentSend? = nil, forwardedAttachmentIds: [String]? = nil) {
-        self.clientMessageId = clientMessageId ?? ClientMessageId.generate()
+    public init(content: String?, originalLanguage: String? = nil, replyToId: String? = nil, storyReplyToId: String? = nil, forwardedFromId: String? = nil, forwardedFromConversationId: String? = nil, attachmentIds: [String]? = nil, expiresAt: Date? = nil, ephemeralDuration: Int? = nil, isViewOnce: Bool? = nil, maxViewOnceCount: Int? = nil, isBlurred: Bool? = nil, effectFlags: UInt32? = nil, isEncrypted: Bool? = nil, encryptionMode: String? = nil, clientMessageId: String, location: SharedPlace? = nil, copyAttachmentsFromMessageId: String? = nil, sticker: MessageSticker? = nil, attachmentReplyTo: QuotedAttachmentSend? = nil, forwardedAttachmentIds: [String]? = nil) {
+        self.clientMessageId = clientMessageId
         self.content = content; self.originalLanguage = originalLanguage
         self.replyToId = replyToId; self.storyReplyToId = storyReplyToId; self.forwardedFromId = forwardedFromId
         self.forwardedFromConversationId = forwardedFromConversationId; self.attachmentIds = attachmentIds

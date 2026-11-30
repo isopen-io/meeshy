@@ -32,16 +32,22 @@ final class ClientMessageIdMintSitesGuardTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/ConversationView+AttachmentHandlers.swift": 1,
         // Un transfert : une clé par destination, mémorisée par `dedupKey`.
         "apps/ios/Meeshy/Features/Main/Services/MessageForwardService.swift": 1,
-        // Une réponse à une humeur, scellée : un appel = une réponse composée.
-        "apps/ios/Meeshy/Features/Main/Services/MoodSpotlight/MoodReplySender.swift": 1,
+        // Une réponse à une humeur, scellée ou en clair : un appel = une réponse composée.
+        "apps/ios/Meeshy/Features/Main/Services/MoodSpotlight/MoodReplySender.swift": 2,
+        // La réponse tapée sous une notification : un geste = une ligne de file.
+        "apps/ios/Meeshy/Features/Main/Services/NotificationActionHandler+Reply.swift": 1,
+        // La réponse rapide d'un appel refusé : un refus = une ligne de file.
+        "apps/ios/Meeshy/Features/Call/Services/CallDeclineMessenger.swift": 1,
+        // Un partage : un texte posté par destination, et le message qui porte les fichiers relayés.
+        "apps/ios/Meeshy/Features/Share/ShareDispatcher.swift": 2,
+        // L'extension de partage ne lie pas le SDK : une cible choisie = une clé.
+        "apps/ios/MeeshyShareExtension/ShareSender.swift": 1,
+        // La fabrique elle-même.
+        "packages/MeeshySDK/Sources/MeeshySDK/Utils/ClientMessageId.swift": 1,
         // La copie d'un vocal talkie : une clé par copie produite.
         "apps/ios/Meeshy/Features/Talkie/TalkieVoiceCopy.swift": 1,
         // La clé d'un texte composé, réutilisée tant que le texte ne change pas.
         "packages/MeeshySDK/Sources/MeeshySDK/Utils/ComposedMessageKey.swift": 1,
-        // Une requête construite sans clé est une composition directe ; le rejeu passe la sienne.
-        "packages/MeeshySDK/Sources/MeeshySDK/Models/SendMessageRequest.swift": 1,
-        // L'initialiseur qui CRÉE une ligne de file ; la réhydratation exige la clé persistée.
-        "packages/MeeshySDK/Sources/MeeshySDK/Persistence/OfflineQueueItem.swift": 1,
         // Une réaction (pas un message) mise en file une fois, coalescée ensuite.
         "packages/MeeshySDK/Sources/MeeshySDK/Persistence/OfflineQueue+Mutations.swift": 1,
     ]
@@ -64,7 +70,9 @@ final class ClientMessageIdMintSitesGuardTests: XCTestCase {
         "packages/MeeshySDK/Sources",
     ]
 
-    private static let mintPattern = #"ClientMessageId\.generate\b"#
+    /// La fabrique, ou sa forme écrite en ligne : une clé fabriquée à la main
+    /// échappait à l'inventaire.
+    private static let mintPattern = #"ClientMessageId\.generate\b|"cid_\\\(UUID\(\)"#
 
     func test_seulsLesSitesDeCompositionFabriquentUneCle() throws {
         let counts = try mintCounts()
@@ -102,18 +110,27 @@ final class ClientMessageIdMintSitesGuardTests: XCTestCase {
 
     /// La réponse du fil rendait son texte au composeur après un échec, et le
     /// nouvel appui fabriquait une clé neuve : la copie que le serveur avait
-    /// peut-être déjà reçue devenait un doublon.
-    func test_laReponseDuFilRenvoieLaCleDeSaComposition() throws {
+    /// peut-être déjà reçue devenait un doublon. Le COMPORTEMENT est tenu par
+    /// `ThreadReplySubmissionTests` (app) et `ComposedMessageSubmitterTests` ;
+    /// ce cliquet tient que la vue passe bien par ce chemin.
+    func test_laReponseDuFilPasseParSaComposition() throws {
         let source = try String(
             contentsOf: repoRoot().appendingPathComponent("apps/ios/Meeshy/Features/Main/Views/ThreadView.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(source.contains("ComposedMessageKey.resolve(for: text, retained: retainedReplyKey)"),
-                      "la clé de la réponse se résout depuis la composition retenue")
-        XCTAssertTrue(source.contains("retainedReplyKey = composed"),
-                      "un échec retient la clé avec le texte rendu au composeur")
-        XCTAssertTrue(source.contains("guard !isSending"),
-                      "une ré-invocation pendant l'envoi ne compose pas un second message")
+        XCTAssertTrue(source.contains("replyDispatcher.submit(text, composition: replyComposition)"),
+                      "la réponse part par la composition retenue")
+        XCTAssertFalse(source.contains("replyDispatcher.dispatch("),
+                       "la vue n'émet pas à côté de sa composition")
+    }
+
+    /// Le salut de l'onboarding : « Réessayer » renvoyait sous une clé neuve.
+    func test_leSalutDeLOnboardingPasseParSaComposition() throws {
+        let source = try String(
+            contentsOf: repoRoot().appendingPathComponent("apps/ios/Meeshy/Features/Onboarding/OnboardingViewModel.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(source.contains("greetingComposition.submit(text)"), "le salut part par sa composition")
     }
 
     func test_leDetecteurReconnaitLesFormesDuDepot() {
@@ -121,12 +138,14 @@ final class ClientMessageIdMintSitesGuardTests: XCTestCase {
             "let cid = clientMessageId ?? ClientMessageId.generate()",
             "let tempId = ClientMessageId.generate()",
             "newClientMessageId: @escaping () -> String = ClientMessageId.generate,",
+            #"let clientMessageId = "cid_\(UUID().uuidString.lowercased())""#,
         ]
         let ignored = [
             "// let cid = ClientMessageId.generate()",
             "/// `ClientMessageId.generate()` au moment de la composition",
             "* ClientMessageId.generate()",
             "ClientMessageId.isValid(cid)",
+            #"optimistic: subject.id.hasPrefix("cid_"),"#,
         ]
         recognised.forEach { XCTAssertTrue(Self.mints($0), $0) }
         ignored.forEach { XCTAssertFalse(Self.mints($0), $0) }
