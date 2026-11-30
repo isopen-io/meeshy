@@ -2718,3 +2718,11 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Reste de #21064 : point 1 (migrations des index et `explain` sur le staging, mesure à 5 000 liens), qui ne se
   prouve pas en conteneur.
 - Prochain lot : reprise du jalon 2.
+
+## 2026-11-30 — réveil de 05 h 13 UTC : #21098 menée à la fusion
+
+- Reprise : #21098 ouverte, CI verte sur f5b13fd26 mais en retard de trois fusions sur `dev` (défi de groupe,
+  appel en panne, réaction). `dev` (c5b450ec6) fusionnée sans conflit ; gates rejoués sur l'arbre fusionné : `tsc`
+  passerelle 0, 126 suites (CacheStore, batterie, relations, sorties de compte, défi de groupe), 1 706/1 706,
+  dette `any` 484 = référence, catalogue TS 269 = référence.
+- Prochain lot : reprise du jalon 2 (ou #21097), #21064 point 1 reste au staging.
