@@ -28,7 +28,7 @@ import { registerPollRoutes } from '../../../routes/conversations/polls';
 
 type Emitted = { room: string; event: string; payload: unknown };
 
-function buildApp(options: { readonly encryptionMode?: string | null; readonly sendFails?: boolean } = {}) {
+function buildApp(options: { readonly encryptionMode?: string | null; readonly sendFails?: boolean; readonly replayOf?: string } = {}) {
   const store = memoryPollPrisma();
   const members: Record<string, string> = { [ALICE_USER]: ALICE, [BOB_USER]: BOB };
   const prisma = {
@@ -52,7 +52,9 @@ function buildApp(options: { readonly encryptionMode?: string | null; readonly s
   const handleMessage = jest.fn(async (request: Record<string, unknown>) =>
     options.sendFails
       ? { success: false, error: 'refused', code: 'WRITE_NOT_PERMITTED' }
-      : { success: true, data: { id: MESSAGE_ID, conversationId: CONVERSATION_ID, messageType: request.messageType, content: request.content } },
+      : options.replayOf
+        ? { success: true, data: { id: MESSAGE_ID, conversationId: CONVERSATION_ID, messageType: options.replayOf, content: 'déjà envoyé', isDuplicate: true } }
+        : { success: true, data: { id: MESSAGE_ID, conversationId: CONVERSATION_ID, messageType: request.messageType, content: request.content } },
   );
   const emitted: Emitted[] = [];
   const pollsAtBroadcast: number[] = [];
@@ -139,6 +141,16 @@ describe('POST /conversations/:id/polls', () => {
     expect(handleMessage).not.toHaveBeenCalled();
     expect(prisma.message.update).not.toHaveBeenCalled();
     expect(store.polls).toHaveLength(0);
+  });
+
+  it("ne greffe pas de sondage sur un message ordinaire rejoué sous la même clé d'idempotence", async () => {
+    const { app, store, socketIOHandler } = track(buildApp({ replayOf: 'text' }));
+    const res = await create(app, { ...QUESTION, clientMessageId: 'cmid-deja-pris' });
+    await flush();
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe('CLIENT_MESSAGE_ID_TAKEN');
+    expect(store.polls).toHaveLength(0);
+    expect(socketIOHandler.broadcastMessage).not.toHaveBeenCalled();
   });
 
   it("ne crée pas de sondage quand l'envoi du message est refusé", async () => {

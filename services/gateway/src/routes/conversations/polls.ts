@@ -59,6 +59,7 @@ import {
   sendUnauthorized,
 } from '../../utils/response';
 import { logger } from './messages-shared';
+import { CLIENT_MESSAGE_ID_TAKEN } from '../../services/messaging/clientMessageIdOwnership';
 
 export type PollSocketHandler = {
   broadcastMessage(message: never, conversationId: string): Promise<unknown>;
@@ -207,6 +208,9 @@ export function registerPollRoutes(
       );
       if (!sent.success || !sent.data) return sendMessageRefusal(reply, { error: sent.error, code: sent.code });
       const message = sent.data;
+      if ((message as { messageType?: string }).messageType !== 'poll') {
+        return sendConflict(reply, 'clientMessageId already used by a message that is not a poll', { code: CLIENT_MESSAGE_ID_TAKEN });
+      }
       const pollDeps = deps();
       const existing = await loadPoll(pollDeps.prisma, { conversationId: admitted.conversationId, messageId: message.id });
       const poll = existing ?? (await createPollOrWithdrawMessage(pollDeps, admitted, message.id, body.data));
