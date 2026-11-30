@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
+import { sitemapXml } from '../../scripts/lib/sitemap';
 import { landingOgImagePath, OG_IMAGE_SIZE } from './landing-document';
 import { LANDING_LANGUAGES, LANDING_SUBPATH_PATTERN, ROOT_LANDING_LANGUAGE, landingFiles, landingPath } from './landing-languages';
 
@@ -10,13 +11,13 @@ import { LANDING_LANGUAGES, LANDING_SUBPATH_PATTERN, ROOT_LANDING_LANGUAGE, land
  * importer la liste des langues, confrontés ici à elle.
  */
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
-const SITEMAP = read('../../public/sitemap.xml');
+const ORIGIN = 'https://meeshy.me';
+const SITEMAP = sitemapXml(ORIGIN);
 const ROBOTS = read('../../public/robots.txt');
 const NGINX = read('../../nginx.conf');
 const VITE = read('../../vite.config.ts') + read('../../vite/pwa.ts');
-const ORIGIN = 'https://meeshy.me';
 
-describe('sitemap.xml', () => {
+describe('sitemap.xml (généré au build, scripts/lib/sitemap.ts)', () => {
   test('chaque landing y figure, avec ses sept alternates et x-default', () => {
     const urls = [...SITEMAP.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((m) => m[1] ?? '');
     for (const language of LANDING_LANGUAGES) {
