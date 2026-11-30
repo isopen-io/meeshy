@@ -16,6 +16,7 @@ export * from './badge-tiers.js';
 export * from './badge-guide.js';
 export * from './league.js';
 export * from './duo.js';
+export * from './group-challenge.js';
 export * from './season.js';
 export * from './season-schedule.js';
 export * from './season-app-events.js';
