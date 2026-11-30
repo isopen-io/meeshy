@@ -121,7 +121,7 @@ class CallAnalyticsController @Inject constructor(
     /** Le résumé relisible après un redémarrage : écrit à chaque fin, même sans identifiant minté. */
     private fun persistSummary(host: CallSessionHost, reason: CallEndReason) {
         val summary = CallPersistedQualitySummary.of(
-            stats = lastSample?.toPersistedStats(),
+            stats = lastSample?.toPersistedStats(lastKnownCodec = analytics?.codec),
             callId = host.callId,
             durationSeconds = host.elapsedSeconds,
             remoteUser = host.config.peerName,

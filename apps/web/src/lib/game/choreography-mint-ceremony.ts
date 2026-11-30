@@ -65,6 +65,16 @@ type Seconds = { readonly from: number; readonly to: number };
 const NEVER: Seconds = { from: Infinity, to: Infinity };
 const sec = (value: MintCeremonySpan | null): Seconds => (value === null ? NEVER : { from: value.fromMs / 1000, to: value.toMs / 1000 });
 
+const GLORY_IN = 0.2;
+const GLORY_OUT = 0.25;
+const GLORY_RISE = 0.6;
+
+/** La gloire se lit (#19861) : un fondu d'entrée, pleine tout le temps de la loi, un fondu de sortie ; elle monte une fois, puis ne bouge plus. */
+const gloryOf = (glory: Seconds, t: number): { readonly opacity: number; readonly rise: number } => ({
+  opacity: seg(t, glory.from, glory.from + GLORY_IN) * (1 - seg(t, glory.to - GLORY_OUT, glory.to)),
+  rise: eIO(seg(t, glory.from, glory.from + GLORY_RISE)),
+});
+
 /** Le générateur de la maquette (mulberry32) : la même pièce tisse toujours le même cercle. */
 const rng = (seed: number): (() => number) => {
   let state = seed | 0;
@@ -366,6 +376,7 @@ const strikePower = (plan: MintCeremonyPlan, index: number): number => (index ==
 function reducedFrame(plan: MintCeremonyPlan, t: number): CeremonyFrame {
   const open = sec(plan.phases.open);
   const reveal = sec(plan.phases.reveal);
+  const glory = sec(plan.phases.glory);
   const appear = seg(t, reveal.from, reveal.to);
   const actor = (home: { readonly x: number; readonly y: number }): ActorFrame => ({ x: home.x, y: home.y + 18, rotate: 0, scale: 1, pose: appear > 0 ? 'party' : 'rest' });
   return {
@@ -386,7 +397,7 @@ function reducedFrame(plan: MintCeremonyPlan, t: number): CeremonyFrame {
     sign: 0,
     say: seg(t, reveal.to, reveal.to + 0.3),
     shadow: { opacity: 0, scale: 1 },
-    glory: { opacity: 0, rise: 0 },
+    glory: { opacity: seg(t, glory.from, reveal.to) * (1 - seg(t, glory.to - 0.26, glory.to)), rise: 0 },
   };
 }
 
@@ -540,7 +551,6 @@ const impactsOf = ({ plan, t, strikes }: Moment): Pick<CeremonyFrame, 'flash' | 
 /** Les rayons et le signe des aïeux (or, prisme), la phrase de Mee, l'Ombre du refus, la gloire qui monte. */
 const voicesOf = ({ plan, t, p, lastImpact, exitFade }: Moment): Pick<CeremonyFrame, 'rays' | 'sign' | 'say' | 'shadow' | 'glory'> => {
   const refusal = plan.refusal;
-  const g = seg(t, p.glory.from, p.glory.to);
   return {
     rays: plan.grand ? { opacity: 0.95 * seg(t, lastImpact, lastImpact + 0.5) * exitFade, rotate: t * 16, scale: lerp(0.5, 1, seg(t, lastImpact, lastImpact + 0.8)) } : { opacity: 0, rotate: 0, scale: 1 },
     sign: seg(t, p.ancestors.from, p.ancestors.to) * exitFade,
@@ -552,7 +562,7 @@ const voicesOf = ({ plan, t, p, lastImpact, exitFade }: Moment): Pick<CeremonyFr
             opacity: 0.95 * seg(t, refusal.shadowIn.fromMs / 1000, refusal.shadowIn.fromMs / 1000 + 0.3) * (1 - seg(t, refusal.shadowOut.fromMs / 1000, refusal.shadowOut.toMs / 1000)),
             scale: lerp(0.3, 1.25, eOut(seg(t, refusal.shadowIn.fromMs / 1000, refusal.shadowIn.toMs / 1000))),
           },
-    glory: { opacity: g > 0 && g < 1 ? Math.sin(Math.PI * g) : 0, rise: eIO(g) },
+    glory: gloryOf(p.glory, t),
   };
 };
 

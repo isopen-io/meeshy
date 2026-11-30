@@ -19,6 +19,7 @@ const lazyCache: NowPlayingRelayDeps['cache'] = {
   get: (key) => getCacheStore().get(key),
   set: (key, value, ttlSeconds) => getCacheStore().set(key, value, ttlSeconds),
   del: (key) => getCacheStore().del(key),
+  setnx: (key, value, ttlSeconds) => getCacheStore().setnx(key, value, ttlSeconds),
 };
 
 export function nowPlayingRelayDepsOf(params: { readonly prisma: PrismaClient; readonly io: NowPlayingIo | undefined }): NowPlayingRelayDeps {

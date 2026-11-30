@@ -100,6 +100,7 @@ function prismaProfil() {
   return {
     profileAddress: { findMany: async () => [] }, communityMember: { findMany: async () => [] },
     user: {
+      findMany: jest.fn(async (args?: any) => (args?.where?.id?.in ?? []).map((id: string) => ({ id, isActive: true, deletedAt: null, deactivatedAt: null }))),
       // La question du blocage (`where.blockedUserIds`) n'a pas de ligne.
       findFirst: jest.fn<any>(async (args?: any) => (args?.where?.blockedUserIds ? null : {
         id: CIBLE,

@@ -22,9 +22,12 @@
 import { NotificationService } from '../../../../services/notifications/NotificationService';
 
 jest.mock('../../../../utils/logger-enhanced', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../../../../utils/logger-enhanced'),
   notificationLogger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() },
   securityLogger: { logViolation: jest.fn() },
 }));
+
+
 
 const ACTOR_ID = '507f1f77bcf86cd799439011';
 const RECIPIENT_ID = '507f1f77bcf86cd799439012';

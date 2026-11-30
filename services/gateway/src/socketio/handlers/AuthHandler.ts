@@ -1,6 +1,9 @@
 import type { MeeshySocket as Socket } from '../typed-socket';
 import { joinE2EEDeviceRoom } from '../../services/e2ee/device-room';
 import { joinUserConversations, joinConversationRoomsWithRetry } from './join-user-conversations';
+import { admitPersonalRooms } from './join-personal-rooms';
+// #20826 — une socket porte UNE identité : loi, arbitrage et ordre d'appel dans le module.
+import { admitSocketIdentity } from './socket-identity-binding';
 import { PrismaClient, CallEndReason } from '@meeshy/shared/prisma/client';
 import { StatusService } from '../../services/StatusService';
 import { MaintenanceService } from '../../services/MaintenanceService';
@@ -10,7 +13,7 @@ import { hashSessionToken } from '../../utils/session-token';
 import { SOCKET_SESSION_ID } from '../disconnectSession';
 import { extractJWTToken, extractSessionToken, type SocketUser } from '../utils/socket-helpers';
 import { recordSocketReachability, liveSocketsOf, withCombinedReachability } from '../socketReachability';
-import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import jwt from 'jsonwebtoken';
 import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketAuthenticateSchema } from '../../validation/socket-event-schemas.js';
@@ -268,6 +271,8 @@ export class AuthHandler {
     const decoded = jwt.verify(token, jwtSecret) as Pick<SessionBoundTokenPayload, 'userId' | 'exp' | 'sid'>;
     const userId = decoded.userId;
 
+    if (!admitSocketIdentity(socket, this.socketToUser, userId)) return;
+
     if (refuseSocketBelowAppVersionFloor(socket)) return;
 
     // #10493 — la loi du REST (#10328) : la session NOMMÉE par le jeton doit
@@ -390,16 +395,19 @@ export class AuthHandler {
     // arrive in the gap between registration and these awaited room joins
     // completing, be skipped from the offline queue (recipient looks
     // online), and never reach the room broadcast either — permanently lost.
-    try {
-      if (user.id && typeof user.id === 'string') {
-        await Promise.allSettled([
-          socket.join(ROOMS.user(user.id)),
-          socket.join(ROOMS.feed(user.id)),
-        ]);
-      }
-    } catch (error) {
-      logger.error('failed to join personal rooms (JWT auth)', { userId: user.id, error });
-    }
+    //
+    // #20817 — ces deux rooms étaient jointes sous un `try/catch` autour de
+    // `Promise.allSettled`, qui **ne rejette jamais** : l'issue d'un `join`
+    // refusé était jetée, le `catch` ne pouvait pas se déclencher, son
+    // `logger.error` ne sortait jamais, et la socket était inscrite sans sa
+    // room d'exclusion.
+    //
+    // Le verdict se LIT désormais room par room, les deux rooms ont des sorts
+    // OPPOSÉS, et la doctrine entière vit chez `admitPersonalRooms`
+    // (`join-personal-rooms.ts`) — le module qui décide est celui qui refuse.
+    // Les deux portes de ce fichier posaient la même question ; elles ne
+    // portent plus la réponse en double.
+    if (!(await admitPersonalRooms(socket, { personalRoomKey: user.id, withFeedRoom: true }))) return;
 
     // La cartographie SESSION → SOCKET (#4213).
     //
@@ -570,11 +578,14 @@ export class AuthHandler {
       return;
     }
 
+    if (!admitSocketIdentity(socket, this.socketToUser, participant.id)) return;
+
     // #10437 — la garde commune du lien échu, AVANT toute room : c'est cette
     // porte (et non `_joinUserConversations`) qui joint la room d'un invité, à
     // la connexion comme à chaque reconnexion. Un lien illisible lève, et
     // `handleTokenAuthentication` coupe le socket SANS code (fail-closed).
     // #10470 — et la révocation DIFFÉRÉE d'un gros lien fermé.
+
     const linkGate = await loadGuestShareLinkGate(this.prisma, participant);
     const linkExpiresAt = linkGate.expiresAt;
     const end = guestAccessEnd({
@@ -616,13 +627,15 @@ export class AuthHandler {
     // any other personal broadcast that falls back to `participant.id`) never
     // reached anonymous participants — their unread badge stayed stale until a
     // manual REST refetch.
-    try {
-      if (socketUser.id && typeof socketUser.id === 'string') {
-        await socket.join(ROOMS.user(socketUser.id));
-      }
-    } catch (error) {
-      logger.error('failed to join personal room for anonymous user', { anonymousId: socketUser.id, error });
-    }
+    //
+    // #20817 — le `try/catch` d'ici attrapait bien le rejet d'un `join` SIMPLE
+    // (`allSettled` n'y est pas), et inscrivait la socket quand même : la
+    // trace sortait, la fuite d'`except` restait. L'admission se décide donc
+    // pareil aux deux portes — la room `user:` est la clé d'exclusion d'un
+    // invité comme d'un inscrit. Pas de room de fil : un invité de lien ne lit
+    // aucun fil social, et le verdict le DIT (`'not-requested'`) plutôt que de
+    // le faire passer pour joint.
+    if (!(await admitPersonalRooms(socket, { personalRoomKey: socketUser.id, withFeedRoom: false }))) return;
 
     // Même réessai borné que la porte inscrite (`_joinUserConversations`), et
     // pour la même raison — mais l'enjeu est ici plus grand, pas plus petit.
@@ -932,17 +945,25 @@ export class AuthHandler {
 
   // Engine-level pong (Socket.IO ping/pong, every ~25s on EVERY client
   // platform — `pingInterval: 25000`). C'est le SEUL chemin de rafraichissement
-  // de presence sur lequel on puisse compter pour tous les clients : Android
-  // n'a jamais emis de heartbeat applicatif, et sans ce chemin un
-  // connecte-passif tomberait au-dela de la garde anti-stale de 5 min de la
-  // regle de presence 1/3/5 — affiche hors ligne alors que sa socket est vivante.
+  // de presence sur lequel on puisse compter pour TOUS les clients, le WEB
+  // compris : sans lui, un connecte-passif tomberait au-dela de la garde
+  // anti-stale de 5 min de la regle de presence 1/3/5 — affiche hors ligne
+  // alors que sa socket est vivante.
   // Throttled 60s inside StatusService: at most one DB write + broadcast/min.
   //
-  // `CLIENT_EVENTS.HEARTBEAT` ci-dessus ne subsiste que pour iOS (30s, AVEC
-  // `clientTime`), qui s'en sert pour le RTT rendu dans `heartbeat:ack`. Le web
-  // en emettait un a 90s, NU : aucun `latencyHintMs` calculable, aucun ecouteur
-  // pour l'ack, et un `noteHeartbeat` que ce pong-ci avait deja appele 3,6x plus
-  // souvent. Il a ete retire (cycle 78) ; la presence web ne tient plus qu'ici.
+  // `CLIENT_EVENTS.HEARTBEAT` ci-dessus a DEUX emetteurs, pas un (#20791) :
+  // `MessageSocketManager.swift` (`safeEmit("heartbeat", ["clientTime": …])`,
+  // 30s) et `SocketManager.kt` (`socket.emit(EVENT_HEARTBEAT, …)`, avec son
+  // ecoute de `heartbeat:ack`). Les deux passent `clientTime`, donc les deux
+  // obtiennent le RTT rendu dans l'ack. Ce commentaire affirmait le contraire
+  // — « Android n'a jamais emis de heartbeat applicatif » et « ne subsiste que
+  // pour iOS » — et c'etait MESURE FAUX : un balayage du contrat montant l'a
+  // releve en inventoriant `heartbeat` comme un canal sans emetteur, ce qu'il
+  // n'est pas. Le web, lui, en emettait un a 90s, NU : aucun `latencyHintMs`
+  // calculable, aucun ecouteur pour l'ack, et un `noteHeartbeat` que ce pong-ci
+  // avait deja appele 3,6x plus souvent. Il a ete retire (cycle 78) ; la
+  // presence web ne tient plus qu'ici — ce qui reste vrai, et c'est la seule
+  // moitie de la phrase d'origine qui l'etait.
   handleEnginePong(socket: Socket): void {
     const userIdOrToken = this.socketToUser.get(socket.id);
     if (!userIdOrToken) return;

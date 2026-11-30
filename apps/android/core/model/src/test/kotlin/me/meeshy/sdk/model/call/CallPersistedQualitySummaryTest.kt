@@ -42,4 +42,44 @@ class CallPersistedQualitySummaryTest {
         assertThat(stats.bandwidth).isEqualTo(0L)
         assertThat(stats.bytesReceived).isEqualTo(0L)
     }
+
+    @Test
+    fun `the persisted stats carry the codec of the last reading`() {
+        val sample = CallQualitySample(rttMs = 30.0, packetLoss = 0.0, codec = "opus")
+
+        assertThat(sample.toPersistedStats(lastKnownCodec = "H264").codec).isEqualTo("opus")
+    }
+
+    @Test
+    fun `a last reading without a codec keeps the last codec the call resolved`() {
+        val sample = CallQualitySample(rttMs = 30.0, packetLoss = 0.0)
+
+        assertThat(sample.toPersistedStats(lastKnownCodec = "opus").codec).isEqualTo("opus")
+    }
+
+    @Test
+    fun `no codec anywhere persists none rather than an invented one`() {
+        val sample = CallQualitySample(rttMs = 30.0, packetLoss = 0.0)
+
+        assertThat(sample.toPersistedStats().codec).isNull()
+    }
+
+    @Test
+    fun `an overlong codec persists cut at the wire limit, like the analytics the gateway receives`() {
+        val sample = CallQualitySample(rttMs = 30.0, packetLoss = 0.0, codec = "x".repeat(80))
+        val wire = CallAnalytics(startedAtMs = 0).plusSample(sample)
+            .fields(durationSeconds = 60, isVideo = false, endReason = CallEndReason.Local, deviceModel = "Pixel 8")["codec"]
+
+        val persisted = sample.toPersistedStats().codec
+
+        assertThat(persisted).isEqualTo("x".repeat(50))
+        assertThat(persisted).isEqualTo(wire)
+    }
+
+    @Test
+    fun `an overlong last known codec persists cut at the wire limit too`() {
+        val sample = CallQualitySample(rttMs = 30.0, packetLoss = 0.0)
+
+        assertThat(sample.toPersistedStats(lastKnownCodec = "y".repeat(80)).codec).isEqualTo("y".repeat(50))
+    }
 }

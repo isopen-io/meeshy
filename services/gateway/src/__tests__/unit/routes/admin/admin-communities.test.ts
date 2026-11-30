@@ -279,7 +279,10 @@ describe('le rang d’administration — ce que MODERATOR ne reçoit pas', () =>
 
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.body).data.conversations).toEqual([]);
-    expect(prisma.conversation.findMany).not.toHaveBeenCalled();
+    // #16739 — désactiver relit les SALONS pour en garder les occupants (leurs seuls
+    // identifiants) ; aucune lecture n'y demande un titre ou une fiche à servir.
+    const selects = (prisma.conversation.findMany as jest.Mock).mock.calls.map((c: any) => c[0]?.select);
+    expect(selects.every((select: unknown) => JSON.stringify(select) === JSON.stringify({ id: true }))).toBe(true);
     await app.close();
   });
 

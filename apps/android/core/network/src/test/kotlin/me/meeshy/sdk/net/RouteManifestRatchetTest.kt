@@ -152,8 +152,10 @@ class RouteManifestRatchetTest {
          * d'entrée et entrées d'une communauté, réglages du fantôme et du Sang — servies avant leurs écrans Android.
          * 155 : moins les trois routes des demandes d'entrée d'une communauté (liste, accepter, refuser), que porte
          * `CommunityApi` (#20078 : les intendants lisent et tranchent les demandes sur Android).
+         * 157 : plus les deux routes du défi de groupe de la semaine (#21062, lecture et choix), servies avant leur écran
+         * Android ; #21074 les portera.
          */
-        const val TO_PORT_CEILING = 155
+        const val TO_PORT_CEILING = 157
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

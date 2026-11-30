@@ -296,3 +296,51 @@ describe('loadMessages — « ma réaction » juste dès le chargement, lue sur 
     expect(calls).toHaveLength(1);
   });
 });
+
+/**
+ * #20991 — la charge DÉGRADÉE : `aggregation` absente veut dire « le serveur
+ * n'a pas pu compter », pas « il n'y en a plus ».
+ *
+ * La réaction est écrite en base ; l'agrégation est une LECTURE de plus, qui
+ * peut tomber après le commit. L'événement part quand même, pour que l'entrée
+ * de file hors ligne ne se perde pas avec elle. Cette garde-ci était le
+ * décodeur le plus STRICT des trois clients — iOS et Android déclarent déjà le
+ * champ optionnel — donc la charge dégradée était rejetée ENTIÈRE sur le web.
+ */
+describe('#20991 — une charge sans agrégation', () => {
+  test('passe la garde : l’absence du champ n’est pas une malformation', () => {
+    expect(isMessageReactionUpdate(event({ aggregation: undefined }))).toBe(true);
+  });
+
+  test('une agrégation PRÉSENTE mais malformée reste refusée', () => {
+    expect(isMessageReactionUpdate(event({ aggregation: null }))).toBe(false);
+    expect(isMessageReactionUpdate(event({ aggregation: { emoji: '🔥', count: -1, participantIds: [] } }))).toBe(false);
+    expect(isMessageReactionUpdate(event({ aggregation: { emoji: '😀', count: 2, participantIds: [] } }))).toBe(false);
+  });
+
+  test('le compte en cache est LAISSÉ TEL QUEL — poser zéro effacerait sur un accroc de lecture', () => {
+    const client = seeded([localMessage({ id: 'm-1', conversationId: 'c-a', reactionSummary: { '🔥': 4 } })]);
+
+    apply(client, event({ aggregation: undefined }));
+
+    expect(rowOf(client)?.reactionSummary).toEqual({ '🔥': 4 });
+  });
+
+  test('« ma réaction » bascule quand même : elle ne dépend que de `userId` et d’`action`', () => {
+    const client = seeded([localMessage({ id: 'm-1', conversationId: 'c-a' })]);
+
+    apply(client, event({ aggregation: undefined, userId: VIEWER, participantId: 'p-viewer' }));
+
+    expect(mineOf('m-1')).toContain('🔥');
+  });
+
+  test('le retrait de MA réaction par un autre appareil s’applique sans agrégation', () => {
+    reactionStore.setState({ mine: { 'm-1': ['🔥'] } });
+    const client = seeded([localMessage({ id: 'm-1', conversationId: 'c-a', reactionSummary: { '🔥': 1 } })]);
+
+    apply(client, event({ aggregation: undefined, action: 'remove', userId: VIEWER, participantId: 'p-viewer' }));
+
+    expect(mineOf('m-1')).not.toContain('🔥');
+    expect(rowOf(client)?.reactionSummary).toEqual({ '🔥': 1 });
+  });
+});

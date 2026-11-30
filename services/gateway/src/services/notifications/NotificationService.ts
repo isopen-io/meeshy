@@ -144,7 +144,7 @@ import {
   createLoginNewDeviceNotification,
 } from './builders/account-security';
 import { sliceCodePoints } from '@meeshy/shared/utils/text-truncate';
-import { guardedInterval } from '../../utils/guarded-timer';
+import { consumePairNotificationBudget, pairNotificationBudgetAllows } from './pair-notification-budget';
 import { refusesActorContent } from './blocked-actor-content';
 import { blockerContentMatch } from './blockerContentMatch';
 import { isSecurityEmailType } from './security-types';
@@ -167,17 +167,12 @@ type ReproducedNotificationPush = {
 };
 
 export class NotificationService {
-  // Anti-spam: tracking des mentions récentes par paire (sender:recipient)
-  private recentMentions: Map<string, number[]> = new Map();
-  private readonly MAX_MENTIONS_PER_MINUTE = 5;
-  private readonly MENTION_WINDOW_MS = 60000; // 1 minute
-  private readonly MAX_MENTION_MAP_ENTRIES = 10_000;
-
-  // Anti-spam: tracking des réactions récentes par paire (sender:recipient)
-  private recentReactions: Map<string, number[]> = new Map();
-  private readonly MAX_REACTIONS_PER_MINUTE = 5;
-  private readonly REACTION_WINDOW_MS = 60000; // 1 minute
-  private readonly MAX_REACTION_MAP_ENTRIES = 10_000;
+  // Anti-spam : les deux budgets par paire (expéditeur → destinataire) vivent
+  // dans `pair-notification-budget.ts`, porté par Redis (#21078). Ils étaient
+  // deux `Map` d'INSTANCE : « 5 par minute » valait donc 5·N avec N
+  // passerelles, se remettait à zéro à chaque redémarrage, et son éviction par
+  // ordre d'INSERTION libérait le seau d'un tiers. Aucun champ ne les
+  // remplace ici — un plafond de grappe n'est pas un état d'objet.
 
   private pushService?: PushNotificationService;
   private emailService?: EmailService;
@@ -189,11 +184,6 @@ export class NotificationService {
   ) {
     // A2 — allocation des `_seq` per-user pour les events user-scoped.
     this.sequenceService = new SequenceService(prisma);
-    // Nettoyer les entrées de rate limit périmées toutes les 2 minutes
-    const mentionsCleanup = guardedInterval({ name: 'mention-dedup-cleanup', everyMs: 120_000, logger: notificationLogger, run: () => this.cleanupOldMentions() });
-    mentionsCleanup.unref?.();
-    const reactionsCleanup = guardedInterval({ name: 'reaction-dedup-cleanup', everyMs: 120_000, logger: notificationLogger, run: () => this.cleanupOldReactions() });
-    reactionsCleanup.unref?.();
   }
 
   // ==============================================
@@ -1773,7 +1763,7 @@ export class NotificationService {
   }): Promise<Notification | null> {
     // Anti-spam : le budget de la paire, CONSOMMÉ ici et nulle part ailleurs
     // (#17073). Le filtre du lot ne fait que poser la question.
-    if (!this.consumeMentionBudget(params.mentionerUserId, params.mentionedUserId)) {
+    if (!(await this.consumeMentionBudget(params.mentionerUserId, params.mentionedUserId))) {
       notificationLogger.info('Mention notification blocked (rate limit)', {
         senderId: params.mentionerUserId,
         mentionedUserId: params.mentionedUserId,
@@ -1910,17 +1900,25 @@ export class NotificationService {
     // mentionedUserId])` ; c'est la NOTIFICATION qui ne l'était pas. Ce site
     // est celui qui notifie : c'est ici que « ne pas notifier deux fois » est
     // une propriété, et non une espérance sur ses appelants.
-    const eligibleUserIds = [...new Set(mentionedUserIds)].filter(userId => {
-      if (userId === commonData.senderId) return false;
-      if (!memberIds.includes(userId)) return false;
-      if (!this.mentionBudgetAllows(commonData.senderId, userId)) {
-        notificationLogger.info('Batch mention blocked (rate limit)', {
-          senderId: commonData.senderId,
-          recipientId: userId,
-        });
-        return false;
-      }
-      return true;
+    //
+    // La QUESTION de budget est devenue asynchrone avec le portage dans Redis
+    // (#21078), donc elle ne peut plus vivre dans un `.filter()` synchrone. Les
+    // deux critères qui n'interrogent RIEN restent devant : on ne pose au seau
+    // que les paires qui ont encore une chance, et chacune n'est demandée
+    // qu'une fois (l'ensemble est déjà dédoublonné).
+    const candidats = [...new Set(mentionedUserIds)].filter(
+      userId => userId !== commonData.senderId && memberIds.includes(userId)
+    );
+    const verdicts = await Promise.all(
+      candidats.map(userId => this.mentionBudgetAllows(commonData.senderId, userId))
+    );
+    const eligibleUserIds = candidats.filter((userId, rang) => {
+      if (verdicts[rang]) return true;
+      notificationLogger.info('Batch mention blocked (rate limit)', {
+        senderId: commonData.senderId,
+        recipientId: userId,
+      });
+      return false;
     });
 
     if (eligibleUserIds.length === 0) return 0;
@@ -1987,7 +1985,7 @@ export class NotificationService {
     }
 
     // Anti-spam: throttle reaction notifications per sender→recipient pair
-    if (!this.shouldCreateReactionNotification(params.reactorUserId, params.messageAuthorId)) {
+    if (!(await this.shouldCreateReactionNotification(params.reactorUserId, params.messageAuthorId))) {
       return null;
     }
 
@@ -2759,47 +2757,13 @@ export class NotificationService {
    * La CONSOMMATION vit donc au site qui CRÉE, une fois, et la QUESTION est
    * pure.
    */
-  private mentionBudgetAllows(senderId: string, recipientId: string): boolean {
-    return this.recentMentionsWithin(`${senderId}:${recipientId}`).length < this.MAX_MENTIONS_PER_MINUTE;
+  private mentionBudgetAllows(senderId: string, recipientId: string): Promise<boolean> {
+    return pairNotificationBudgetAllows('mention', senderId, recipientId);
   }
 
   /** Consomme un jeton si le budget le permet. Le SEUL site qui écrit. */
-  private consumeMentionBudget(senderId: string, recipientId: string): boolean {
-    const key = `${senderId}:${recipientId}`;
-    const recentTimestamps = this.recentMentionsWithin(key);
-    if (recentTimestamps.length >= this.MAX_MENTIONS_PER_MINUTE) return false;
-
-    recentTimestamps.push(Date.now());
-    this.recentMentions.set(key, recentTimestamps);
-    if (this.recentMentions.size > this.MAX_MENTION_MAP_ENTRIES) {
-      const firstKey = this.recentMentions.keys().next().value!;
-      this.recentMentions.delete(firstKey);
-    }
-    return true;
-  }
-
-  /** Les horodatages encore dans la fenêtre — une COPIE, jamais la liste rangée. */
-  private recentMentionsWithin(key: string): number[] {
-    const cutoff = Date.now() - this.MENTION_WINDOW_MS;
-    return (this.recentMentions.get(key) || []).filter(ts => ts > cutoff);
-  }
-
-  /**
-   * Nettoie les entrées périmées de la map recentMentions.
-   * Appelé automatiquement toutes les 2 minutes via setInterval.
-   */
-  private cleanupOldMentions(): void {
-    const now = Date.now();
-    const cutoff = now - this.MENTION_WINDOW_MS;
-
-    for (const [key, timestamps] of this.recentMentions.entries()) {
-      const recent = timestamps.filter(ts => ts > cutoff);
-      if (recent.length === 0) {
-        this.recentMentions.delete(key);
-      } else {
-        this.recentMentions.set(key, recent);
-      }
-    }
+  private consumeMentionBudget(senderId: string, recipientId: string): Promise<boolean> {
+    return consumePairNotificationBudget('mention', senderId, recipientId);
   }
 
   /**
@@ -2807,43 +2771,8 @@ export class NotificationService {
    * Maximum MAX_REACTIONS_PER_MINUTE réactions par minute par paire.
    * La réaction elle-même est toujours autorisée — seule la notification est throttlée.
    */
-  private shouldCreateReactionNotification(senderId: string, recipientId: string): boolean {
-    const key = `${senderId}:${recipientId}`;
-    const now = Date.now();
-    const cutoff = now - this.REACTION_WINDOW_MS;
-
-    const timestamps = this.recentReactions.get(key) ?? [];
-    const recentTimestamps = timestamps.filter(ts => ts > cutoff);
-
-    if (recentTimestamps.length >= this.MAX_REACTIONS_PER_MINUTE) {
-      return false;
-    }
-
-    recentTimestamps.push(now);
-    this.recentReactions.set(key, recentTimestamps);
-    if (this.recentReactions.size > this.MAX_REACTION_MAP_ENTRIES) {
-      const firstKey = this.recentReactions.keys().next().value!;
-      this.recentReactions.delete(firstKey);
-    }
-    return true;
-  }
-
-  /**
-   * Nettoie les entrées périmées de la map recentReactions.
-   * Appelé automatiquement toutes les 2 minutes via setInterval.
-   */
-  private cleanupOldReactions(): void {
-    const now = Date.now();
-    const cutoff = now - this.REACTION_WINDOW_MS;
-
-    for (const [key, timestamps] of this.recentReactions.entries()) {
-      const recent = timestamps.filter(ts => ts > cutoff);
-      if (recent.length === 0) {
-        this.recentReactions.delete(key);
-      } else {
-        this.recentReactions.set(key, recent);
-      }
-    }
+  private shouldCreateReactionNotification(senderId: string, recipientId: string): Promise<boolean> {
+    return consumePairNotificationBudget('reaction', senderId, recipientId);
   }
 
   /**

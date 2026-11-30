@@ -57,6 +57,7 @@ function fakePrisma(overrides: Record<string, any> = {}) {
       [model, { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) }])),
     conversationShareLink: shareLinkTable([]),
     notification: {
+      findRaw: jest.fn<any>().mockResolvedValue([]),
       findMany: jest.fn<any>().mockResolvedValue([]),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },
@@ -598,6 +599,14 @@ describe('anonymizeUserIdentity', () => {
     expect(where).toEqual({ id: USER_ID, username: { not: `compte-supprime-${USER_ID}` } });
     expect(data.username).toBe(`compte-supprime-${USER_ID}`);
     expect(data.email).toBe(`compte-supprime-${USER_ID}@deleted.meeshy.invalid`);
+  });
+
+  it('vide les jours d’activité des trente premiers jours, donnée d’usage du compte (#20620)', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data.signupActiveDays).toEqual([]);
   });
 
   it('clears the identity/contact/avatar fields', async () => {

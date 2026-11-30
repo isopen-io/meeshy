@@ -308,7 +308,7 @@ function makeMockReadStatusService() {
   return {
     markMessagesAsReceived: jest.fn(async () => undefined),
     getLatestMessageSummary: jest.fn(async () => ({ totalMembers: 2, deliveredCount: 1, readCount: 0 })),
-    getUnreadCountsForParticipants: jest.fn(async () => new Map<string, number>()),
+    measureUnreadCountsForParticipants: jest.fn(async () => ({ counts: new Map<string, number>(), complete: true })),
   };
 }
 

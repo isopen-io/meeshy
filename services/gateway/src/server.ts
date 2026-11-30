@@ -293,7 +293,11 @@ class MeeshyServer {
 
     // Initialiser les background jobs (cleanup, digest, etc.)
     const emailService = new EmailService();
-    this.backgroundJobs = new BackgroundJobsManager(this.prisma, emailService, this.deliveryQueue);
+    // #19538 — l'io est relu à chaque passe : le rattrapage des Connaissances
+    // démarre avec les jobs, Socket.IO peut encore être en train de monter.
+    this.backgroundJobs = new BackgroundJobsManager(this.prisma, emailService, this.deliveryQueue, {
+      resolveIO: () => this.socketIOHandler.getManager()?.getIO(),
+    });
 
     // Rattrapage des jetons de recherche (#4159), en arrière-plan : une route
     // de recherche adossée à un index vide ne trouve personne, et le
@@ -345,11 +349,11 @@ class MeeshyServer {
     // Cron de révocation des liens de partage échus (#4195, suite de #4194).
     // `expiresAt` n'est le geste de personne : sans ce balayage, un invité
     // entré avant l'échéance gardait sa socket dans la room de conversation
-    // indéfiniment après elle. `resolveIO`/`resolveManager` sont PARESSEUX
-    // pour la même raison que ci-dessus.
+    // indéfiniment après elle. Résolveurs PARESSEUX, même raison ; #16711 : sorties de salon rattrapées.
     this.expiredShareLinksCleanup = new ExpiredShareLinksCleanupService(this.prisma, {
       resolveIO: () => this.socketIOHandler.getManager()?.getIO(),
       resolveManager: () => this.socketIOHandler.getManager(),
+      resolveSalonExitHandler: () => this.socketIOHandler,
     });
     // SOTA audit Pilier 4 — outbox-based ghost media file cleanup. Reaps
     // any orphaned files left behind by partial uploads or crashed

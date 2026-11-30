@@ -2,14 +2,46 @@ import { describe, it, expect, jest } from '@jest/globals';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { broadcastReactionMutation, type ReactionMutationPayload } from '../broadcastReactionMutation';
 
-type Emitted = { room: string; event: string; payload: any };
+type Emitted = { room: string | string[]; event: string; payload: any };
+
+/**
+ * #20989 — les participants VIVANTS, pour que l'audience soit CALCULABLE.
+ *
+ * Ce harnais ne passait AUCUN `prisma` (le champ est requis du transport, et
+ * `ts-jest` musèle le `TS2345` qui le dirait) : la lecture d'audience tombait
+ * donc toujours, et les deux témoins ci-dessous épinglaient la room de
+ * conversation seule en PASSANT POUR LA MAUVAISE RAISON — un double incapable
+ * de produire une audience, pas une propriété du transport.
+ */
+const AUDIENCE = [
+  { id: 'participant-A', userId: 'user-A' },
+  { id: 'participant-B', userId: 'user-B' },
+  { id: 'participant-sans-compte', userId: null },
+];
+
+const makeAudiencePrisma = () => ({
+  participant: { findMany: jest.fn(async (_args: unknown) => AUDIENCE) },
+  // La remontée de liste (`emitConversationActivityUpdate`) partage ce double :
+  // sans conversation, elle rend la main sans rien pousser.
+  conversation: { findUnique: jest.fn(async (_args: unknown) => null) },
+  reaction: { findUnique: jest.fn(async (_args: unknown) => null) },
+  callSession: { findUnique: jest.fn(async (_args: unknown) => null) },
+  conversationShareLink: { findMany: jest.fn(async (_args: unknown) => []) },
+  message: { findUnique: jest.fn(async (_args: unknown) => null) },
+  userMessageDeletion: { findMany: jest.fn(async (_args: unknown) => []) },
+  userConversationPreferences: { findMany: jest.fn(async (_args: unknown) => []) },
+});
+
+/** L'adresse d'une émission, normalisée : `to` accepte `string | string[]`. */
+const roomsOf = (emitted: Emitted | undefined): readonly string[] =>
+  emitted === undefined ? [] : Array.isArray(emitted.room) ? emitted.room : [emitted.room];
 
 function makeManager(sink: Emitted[], overrides: Partial<{ getIO: any; enqueue: any }> = {}) {
   const enqueue = overrides.enqueue ?? jest.fn(async (_params: any) => {});
   const getIO =
     overrides.getIO ??
     (() => ({
-      to: (room: string) => ({
+      to: (room: string | string[]) => ({
         emit: (event: string, payload: unknown) => {
           sink.push({ room, event, payload });
         },
@@ -54,6 +86,8 @@ const base = {
   actorParticipantId: 'participant-A',
   messageId: 'msg-1',
   emoji: '👍',
+  prisma: makeAudiencePrisma() as never,
+  updatedByUserId: 'user-A',
 };
 
 describe('broadcastReactionMutation', () => {
@@ -69,11 +103,19 @@ describe('broadcastReactionMutation', () => {
       payload,
     });
 
-    expect(emitted).toContainEqual({
-      room: 'conversation:conv-1',
-      event: SERVER_EVENTS.REACTION_ADDED,
-      payload,
-    });
+    // #20989 — la room de conversation ET les rooms personnelles, en UNE
+    // émission. Ce qui se garde est la propriété : la première ne se perd
+    // jamais, les secondes s'y ajoutent — c'est par elles qu'un pair CONNECTÉ
+    // ayant fermé le fil est atteint, lui que la file saute précisément parce
+    // qu'il est connecté. Un participant sans compte est adressé par son
+    // `Participant.id`.
+    const added = emitted.find((e) => e.event === SERVER_EVENTS.REACTION_ADDED);
+    expect(added?.payload).toEqual(payload);
+    expect(roomsOf(added)).toEqual(
+      expect.arrayContaining(['conversation:conv-1', 'user:user-A', 'user:user-B', 'user:participant-sans-compte']),
+    );
+    // UNE seule émission : Socket.IO ne dédoublonne par socket que par émission.
+    expect(emitted.filter((e) => e.event === SERVER_EVENTS.REACTION_ADDED)).toHaveLength(1);
     expect(enqueue).toHaveBeenCalledWith({
       conversationId: 'conv-1',
       actorParticipantId: 'participant-A',
@@ -96,11 +138,9 @@ describe('broadcastReactionMutation', () => {
       payload,
     });
 
-    expect(emitted).toContainEqual({
-      room: 'conversation:conv-1',
-      event: SERVER_EVENTS.REACTION_REMOVED,
-      payload,
-    });
+    const removed = emitted.find((e) => e.event === SERVER_EVENTS.REACTION_REMOVED);
+    expect(removed?.payload).toEqual(payload);
+    expect(roomsOf(removed)).toEqual(expect.arrayContaining(['conversation:conv-1', 'user:user-A']));
     expect(enqueue).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: 'reaction-removed', emoji: '👍' }),
     );

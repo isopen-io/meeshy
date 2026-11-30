@@ -138,6 +138,8 @@ jest.mock('../../../utils/blocking', () => ({
 jest.mock('../../../services/MessageReadStatusService', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
     getUnreadCount: (...args: any[]) => mockGetUnreadCount(...args),
+    // #20825 — la diffusion lit la MESURE, la route la projection : même valeur.
+    measureUnreadCount: async (...a: any[]) => ({ count: await mockGetUnreadCount(...a), complete: true }),
     markMessagesAsRead: (...args: any[]) => mockMarkMessagesAsRead(...args),
     markMessagesAsReceived: (...args: any[]) => mockMarkMessagesAsReceived(...args),
     getLatestMessageSummary: (...args: any[]) => mockGetLatestMessageSummary(...args),
@@ -175,7 +177,6 @@ jest.mock('../../../services/ConversationStatsService', () => ({
   conversationStatsService: { getOrCompute: jest.fn().mockResolvedValue([]) },
 }));
 jest.mock('../../../middleware/rate-limiter', () => ({
-  messageValidationHook: jest.fn(),
 }));
 jest.mock('../../../config/message-limits', () => ({
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 10000, MAX_MENTIONS: 50 },

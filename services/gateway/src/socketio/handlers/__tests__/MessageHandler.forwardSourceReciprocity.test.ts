@@ -198,7 +198,7 @@ function makeDeps({ optedOut = [], participantsFail = false }: Options) {
     agentClient: null,
     attachmentService: { getAttachment: jest.fn(), getAttachmentsByIds: jest.fn<any>().mockResolvedValue([]) } as any,
     readStatusService: {
-      getUnreadCountsForParticipants: jest.fn<any>().mockResolvedValue(new Map()),
+      measureUnreadCountsForParticipants: jest.fn<any>().mockResolvedValue({ counts: new Map(), complete: true }),
       markMessagesAsReceived: jest.fn<any>().mockResolvedValue(undefined),
       getLatestMessageSummary: jest.fn<any>().mockResolvedValue(null),
     } as any,

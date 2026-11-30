@@ -115,6 +115,12 @@ jest.mock('../../../services/ConversationMessageStatsService', () => ({
 
 import { MessageHandler, type MessageHandlerDependencies } from '../MessageHandler';
 
+// #20873 — le verdict se construit par ses FABRIQUES, jamais à la main :
+// elles seules tiennent `unproven`, que l'éventail LIT pour taire un
+// destinataire sans taire les autres. Un double qui écrit l'objet décrit un
+// collaborateur que la production ne peut pas produire.
+import { unreadCountsMeasured } from '../../../services/unreadVerdict';
+
 // ── Constants ──────────────────────────────────────────────────────────────
 
 const VALID_MSG_ID = 'a1b2c3d4e5f6a1b2c3d4e5f6';
@@ -220,7 +226,10 @@ function makeAttachmentService() {
 
 function makeReadStatusService() {
   return {
-    getUnreadCountsForParticipants: jest.fn() as jest.Mock<any>,
+    // `jest.fn()` nu rend `undefined` : le fan-out le lit comme une mesure
+    // absente et LÈVE, ce que son `catch` englobant absorbe. Les témoins qui
+    // attendent une pastille posent leur propre mesure.
+    measureUnreadCountsForParticipants: jest.fn(async () => (unreadCountsMeasured(new Map()))) as jest.Mock<any>,
     markMessagesAsReceived: jest.fn() as jest.Mock<any>,
     getLatestMessageSummary: jest.fn() as jest.Mock<any>,
   };
@@ -873,7 +882,7 @@ describe('MessageHandler — handleMessageDelete', () => {
   // prochain refetch complet, alors que le message qu'elle compte a disparu de
   // la conversation sous les yeux du lecteur.
   //
-  // Le décompte lui-même est déjà juste : `getUnreadCountsForParticipants`
+  // Le décompte lui-même est déjà juste : `measureUnreadCountsForParticipants`
   // filtre `deletedAt: null`. Il ne manquait que de le redemander.
   it('repousse le badge de non-lus aux destinataires après une suppression', async () => {
     setupSuccessfulDelete();
@@ -882,8 +891,8 @@ describe('MessageHandler — handleMessageDelete', () => {
       { id: PARTICIPANT_ID, userId: USER_ID, joinedAt: new Date('2024-01-01') },
       { id: 'part-recipient', userId: recipientUserId, joinedAt: new Date('2024-01-01') },
     ]);
-    (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(
-      new Map([['part-recipient', 2]])
+    (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(
+      unreadCountsMeasured(new Map([['part-recipient', 2]]))
     );
 
     await handler.handleMessageDelete(socket, { messageId: VALID_MSG_ID }, callback);
@@ -904,7 +913,7 @@ describe('MessageHandler — handleMessageDelete', () => {
       { id: PARTICIPANT_ID, userId: USER_ID, joinedAt: null },
       { id: 'part-recipient', userId: 'user-recipient-0011223344556677', joinedAt: null },
     ]);
-    (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockRejectedValue(
+    (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockRejectedValue(
       new Error('read cursor store down')
     );
 

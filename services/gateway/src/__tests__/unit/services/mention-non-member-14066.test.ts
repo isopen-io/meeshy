@@ -85,10 +85,21 @@ function fakePrisma(world: { readonly type: string; readonly memberships: readon
           ? { userId: found.userId, isActive: found.isActive, bannedAt: found.bannedAt ?? null, conversationId: CONVERSATION }
           : null;
       }),
-      findMany: jest.fn(async ({ where }: { where?: ParticipationWhere & { userId?: { not?: string } } }) =>
+      findMany: jest.fn(async ({ where }: { where?: ParticipationWhere & { userId?: string | { not?: string } } }) =>
         world.memberships
           .filter(keeps(where))
-          .filter((m) => where?.userId?.not === undefined || m.userId !== where.userId.not)
+          // **L'ÉGALITÉ sur `userId`, pas seulement sa négation.** Ce double
+          // n'honorait que `{ not: … }` — la seule forme que le trombinoscope
+          // emploie — donc toute lecture qui NOMME un lecteur recevait la ligne
+          // de quelqu'un d'AUTRE. #21037 a ajouté une telle lecture (la porte
+          // d'admission, `where: { conversationId, userId: <appelant>, … }`) et
+          // les sept témoins de CE fichier, qui portent précisément le refus
+          // d'un non-membre, se sont mis à voir la ligne du membre et à passer
+          // pour une raison étrangère. Un double qui ignore une forme de `where`
+          // ne rend pas un verdict faux de temps en temps : il rend le verdict
+          // de QUELQU'UN D'AUTRE.
+          .filter((m) => typeof where?.userId !== 'string' || m.userId === where.userId)
+          .filter((m) => typeof where?.userId === 'string' || where?.userId?.not === undefined || m.userId !== where.userId.not)
           .flatMap((m) => (m.userId ? [{ userId: m.userId, user: profileOf(m.userId) }] : []))
       ),
     },

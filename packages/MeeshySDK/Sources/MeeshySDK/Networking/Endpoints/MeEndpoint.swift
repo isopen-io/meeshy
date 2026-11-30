@@ -41,6 +41,8 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case gameFlamePause
     case gameFlameRelight
     case gameFramesAtmosphere
+    case gameGroupChallengesByConversationId(conversationId: String)
+    case gameGroupChallengesByConversationIdChoose(conversationId: String)
     case gameGuideSeen
     case gameLeagueConsent
     case gameLeagueFriends
@@ -126,6 +128,8 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .gameFlamePause: return "/api/v1/me/game/flame/pause"
         case .gameFlameRelight: return "/api/v1/me/game/flame/relight"
         case .gameFramesAtmosphere: return "/api/v1/me/game/frames/atmosphere"
+        case .gameGroupChallengesByConversationId(let conversationId): return "/api/v1/me/game/group-challenges/\(conversationId)"
+        case .gameGroupChallengesByConversationIdChoose(let conversationId): return "/api/v1/me/game/group-challenges/\(conversationId)/choose"
         case .gameGuideSeen: return "/api/v1/me/game/guide/seen"
         case .gameLeagueConsent: return "/api/v1/me/game/league/consent"
         case .gameLeagueFriends: return "/api/v1/me/game/league/friends"
