@@ -17,6 +17,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import type { RedisDeliveryQueue } from '../../services/RedisDeliveryQueue';
 import { enqueueOfflineReactionEvent, type ReactionEventType } from '../reactionOfflineQueue';
+import { reactionUpdateEventBestEffort } from '../reactionUpdateEventBestEffort';
 import { reactionAudienceTarget } from '../reactionAudience';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control.js';
 import { emitServerEvent } from '../serverEmit';
@@ -486,7 +487,12 @@ export class ReactionHandler {
   }
 
   /**
-   * L'agrégation, ou RIEN — et « rien » est un état DÉCLARÉ du contrat
+   * L'agrégation, ou RIEN — une PROJECTION de la loi PARTAGÉE
+   * (`socketio/reactionUpdateEventBestEffort.ts`, #21086), qui en porte le
+   * raisonnement et la liste des cinq émetteurs. Ce qui reste ici est ce que ce
+   * transport-ci apporte : son journal et sa conversation déjà résolue.
+   *
+   * « Rien » est un état DÉCLARÉ du contrat
    * (`ReactionUpdateEvent.aggregation`, #21061).
    *
    * C'est la seule lecture qui subsiste entre la réaction commise et ses deux
@@ -515,24 +521,21 @@ export class ReactionHandler {
     conversationId: string,
     userId: string
   ): Promise<ReactionUpdateEventData> {
-    try {
-      return await this.reactionService.createUpdateEvent(
-        messageId,
-        emoji,
-        action,
-        participantId,
-        conversationId,
-        userId
-      );
-    } catch (error: unknown) {
-      logger.error('reaction aggregation read failed — serving the event without it', {
+    return reactionUpdateEventBestEffort({
+      reactions: this.reactionService,
+      messageId,
+      emoji,
+      action,
+      participantId,
+      conversationId,
+      userId,
+      onError: (error) => logger.error('reaction aggregation read failed — serving the event without it', {
         error,
         messageId,
         conversationId,
         action,
-      });
-      return { messageId, conversationId, participantId, userId, emoji, action, timestamp: new Date() };
-    }
+      }),
+    });
   }
 
 
