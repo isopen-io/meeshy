@@ -286,3 +286,31 @@ describe('L’image se garde, et se dit gardable une minute', () => {
     expect(reponse.headers.etag).toBeUndefined();
   });
 });
+
+describe('Une image déjà composée ne ressort jamais après le changement de loi', () => {
+  const basculees: Array<[string, Record<string, unknown>]> = [
+    ['privée', { visibility: 'PRIVATE' }],
+    ['amis', { visibility: 'FRIENDS' }],
+    ['supprimée', { deletedAt: new Date('2026-11-01') }],
+    ['story expirée', { type: 'STORY', expiresAt: new Date('2020-01-01') }],
+    ['auteur désactivé', { author: { ...auteur, deactivatedAt: new Date('2026-11-01') } }],
+    ['auteur supprimé', { author: { ...auteur, deletedAt: new Date('2026-11-01') } }],
+    ['republication d’un original réservé aux amis', { content: null, repostOfId: '66f0c0ffee0000000000bbbb', repostOf: { ...contenu({ id: '66f0c0ffee0000000000bbbb', visibility: 'FRIENDS' }) } }]
+  ];
+  it.each(basculees)('%s : 404 même avec l’ancien ETag, aucun octet du stockage relu', async (_nom, bascule) => {
+    const partage = memoire();
+    const a = await monter({ store: partage.store });
+    const premiere = await demander(a.app, `/posts/${POST_ID}/og.png?l=fr`);
+    await a.app.close();
+    expect(premiere.statusCode).toBe(200);
+    expect(partage.objets.size).toBe(1);
+    const b = await monter({ store: partage.store, ligne: contenu(bascule) as Ligne });
+    const apres = await demander(b.app, `/posts/${POST_ID}/og.png?l=fr`, { 'if-none-match': premiere.headers.etag as string });
+    const apresCarre = await demander(b.app, `/posts/${POST_ID}/og.png?f=square`);
+    await b.app.close();
+    expect(apres.statusCode).toBe(404);
+    expect(apres.headers.etag).toBeUndefined();
+    expect(apresCarre.statusCode).toBe(404);
+    expect(b.compose).not.toHaveBeenCalled();
+  });
+});

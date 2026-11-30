@@ -16,7 +16,9 @@ import { RequestContext } from './GeoIPService';
 import { adoptionDeadlineOf, openingExpiry } from './auth/session-adoption';
 import { retireDevicesAfterSessionEnd, type SessionEndScope } from './e2ee/device-retirement';
 import { retirePushTokensAfterSessionEnd } from './pushTokenSessions';
-import { sessionsToEvict } from './auth/session-eviction';
+import { planSessionLimit, type ConnectedSessions } from './auth/session-eviction';
+import { SessionLimitReachedError } from '../errors/custom-errors';
+import { disconnectSession, type DisconnectSessionIO } from '../socketio/disconnectSession';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
 const logger = enhancedLogger.child({ module: 'SessionService' });
@@ -29,6 +31,16 @@ const MAX_SESSIONS_PER_USER = parseInt(process.env.MAX_SESSIONS_PER_USER || '10'
 
 // Module-level prisma reference (initialized via initSessionService)
 let prisma: PrismaClient;
+
+type SessionConnectionsReader = (userId: string) => Promise<ConnectedSessions>;
+
+let readSessionConnections: SessionConnectionsReader | null = null;
+let evictedSessionsIO: DisconnectSessionIO | null = null;
+
+export function setSessionConnectionsReader(reader: SessionConnectionsReader | null, io: DisconnectSessionIO | null = null): void {
+  readSessionConnections = reader;
+  evictedSessionsIO = io;
+}
 
 /**
  * MongoDB filter for active sessions (invalidatedAt is null or field doesn't exist)
@@ -645,28 +657,39 @@ export async function extendSessionExpiry(token: string, days?: number): Promise
 // JWT à sa session par le claim `sid` (`services/auth/session-jwt.ts`,
 // #4213/#4264) plutôt que par un `refreshToken` séparé.
 
-/**
- * Enforce maximum sessions per user
- */
-async function enforceSessionLimit(userId: string, keepSessionId: string): Promise<void> {
+async function enforceSessionLimit(userId: string, newcomerId: string): Promise<void> {
   const db = getPrisma();
   const sessions = await db.userSession.findMany({
     where: {
       userId,
       isValid: true,
+      expiresAt: { gt: new Date() },
       ...ACTIVE_SESSION_FILTER,
     },
     orderBy: { lastActivityAt: 'asc' },
   });
+  if (sessions.length <= MAX_SESSIONS_PER_USER) return;
 
-  const sessionsToRemove = sessionsToEvict({
-    sessions,
-    keepSessionId,
-    max: MAX_SESSIONS_PER_USER,
-    now: new Date(),
-  });
-  for (const session of sessionsToRemove) {
-    await invalidateSession(session.id, 'session_limit_exceeded');
+  const connected: ConnectedSessions = readSessionConnections ? await readSessionConnections(userId) : { kind: 'unknown' };
+  const plan = planSessionLimit({ sessions, newcomerId, connected, max: MAX_SESSIONS_PER_USER });
+  if (plan.kind === 'refuse') {
+    await db.userSession.deleteMany({ where: { id: newcomerId } });
+    logger.warn('session refused: every session of the account is connected or unknown', { userId, sessions: sessions.length });
+    throw new SessionLimitReachedError(MAX_SESSIONS_PER_USER);
+  }
+  if (plan.kind === 'evict') {
+    await Promise.all(
+      plan.sessions.map(async (session) => {
+        await invalidateSession(session.id, 'session_limit_exceeded');
+        void disconnectSession({
+          io: evictedSessionsIO,
+          userId,
+          sessionId: session.id,
+          reason: 'user_revoke',
+          onError: (error) => logger.warn('evicted session socket not cut; its next reconnection will be refused', { error }),
+        }).catch((error) => logger.warn('disconnectSession rejected unexpectedly for an evicted session', { error }));
+      }),
+    );
   }
 }
 
