@@ -253,7 +253,11 @@ describe('#16695 — POST /conversations/:id/participants', () => {
     const panne = await ajouter({ lignes: [membre(ACTOR), membre(BOB)], relectureEnPanne: [BOB] }, { userIds: [BOB] });
     expect(course.single.statusCode).toBe(200);
     expect(course.single.json().data.results).toEqual([expect.objectContaining({ userId: BOB, outcome: 'not-community-member' })]);
+    expect(ligneRefermee(course.prisma, 'p-bob')).toBe(true);
+    expect(panne.single.statusCode).toBe(200);
     expect(panne.single.json().data.results).toEqual([expect.objectContaining({ userId: BOB, outcome: 'unavailable' })]);
+    expect(ligneRefermee(panne.prisma, 'p-bob')).toBe(true);
+    expect(panne.prisma.message.create).not.toHaveBeenCalled();
   });
 
   it('#20900 — l’adhésion à la communauté lève après l’écriture : la ligne se referme, rien ne s’annonce', async () => {

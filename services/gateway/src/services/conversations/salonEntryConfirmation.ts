@@ -97,7 +97,16 @@ async function stillMember(
  */
 export type SalonEntryCheck = 'confirmed' | 'withdrawn' | 'unverifiable';
 
-/** Ce qu'une porte répond à `unverifiable` : 503, la personne réessaie (#20930). */
+/**
+ * Ce qu'une porte répond à `unverifiable` : 503, la personne réessaie (#20930).
+ * Les SDK iOS et Android rejouent un 503 d'eux-mêmes (trois fois, recul
+ * exponentiel) : c'est sans danger, chaque rejeu repart du verdict — la ligne
+ * est déjà refermée, rien n'a été annoncé, l'usage d'un lien est rendu.
+ *
+ * `withdrawn` comme `unverifiable` ne GARANTISSENT pas une ligne fermée : si
+ * la fermeture elle-même lève, elle s'inscrit au registre des fermetures
+ * manquées (#20950) et la ligne reste active jusqu'au balayage horaire.
+ */
 export const SALON_ENTRY_UNVERIFIABLE = {
   status: 503,
   code: 'COMMUNITY_MEMBERSHIP_UNVERIFIABLE',

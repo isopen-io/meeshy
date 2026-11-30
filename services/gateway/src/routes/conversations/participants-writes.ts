@@ -327,7 +327,9 @@ export function registerParticipantWriteRoutes(
         404: errorResponseSchema,
         410: errorResponseSchema,
         429: errorResponseSchema,
-        500: errorResponseSchema
+        500: errorResponseSchema,
+        // #20930 — la relecture de l'appartenance à la communauté a levé : réessayer.
+        503: errorResponseSchema
       }
     },
     preValidation: [requiredAuth]
