@@ -59,6 +59,7 @@ const communitySchema = {
     name: { type: 'string' },
     avatar: { type: 'string', nullable: true },
     isPrivate: { type: 'boolean' },
+    memberCount: { type: 'number', description: 'Active members of the community (#19379)' },
   },
 } as const;
 
