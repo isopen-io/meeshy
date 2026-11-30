@@ -73,7 +73,9 @@ function FramedRowView({ row }: { row: FramedRow }) {
 /**
  * MEE DANS LA PAGE (#9034) — le sticker en image (`mee-views.ts` dit
  * pourquoi un fichier), animé par son propre SVG, aucun script. Le dessin
- * est décoratif (`alt` vide) : la légende porte le sens.
+ * est décoratif (`alt` vide) : la légende porte le sens. Seule la scène de
+ * tête part avec la page ; celles des sections attendent l'approche du
+ * lecteur (`loading="lazy"`), leurs `width`/`height` gardant la place.
  */
 function MeeFigure({ view, size, lead }: { view: MeeView; size: number; lead?: boolean }) {
   return (
@@ -88,7 +90,14 @@ function MeeFigure({ view, size, lead }: { view: MeeView; size: number; lead?: b
         backgroundColor: lead === true ? 'color-mix(in srgb, var(--color-ios-brand) 8%, transparent)' : 'var(--color-ios-card)',
       }}
     >
-      <img src={meeViewSrc(view)} width={size} height={size} alt="" style={{ flex: 'none' }} />
+      <img
+        src={meeViewSrc(view)}
+        width={size}
+        height={size}
+        alt=""
+        loading={lead === true ? undefined : 'lazy'}
+        style={{ flex: 'none' }}
+      />
       <figcaption className={lead === true ? 'font-medium' : undefined}>{view.caption}</figcaption>
     </figure>
   );
