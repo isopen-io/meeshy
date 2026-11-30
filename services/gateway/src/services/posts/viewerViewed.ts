@@ -47,3 +47,38 @@ export async function loadViewerViewed(
     return {};
   }
 }
+
+/**
+ * « Je l'ai vue » sur une PAGE de publications (#21166) — la jumelle de
+ * `loadViewerViewed` pour les listes (fil, réels, auteur, hashtag, recherche,
+ * communauté), lue par `withViewerPostState` en UNE requête groupée sur les
+ * lignes `PostView` du LECTEUR, jamais une par publication.
+ *
+ * Rend l'ensemble des publications vues, ou `null` quand la lecture a échoué :
+ * la page se sert alors sans la clé (« inconnu »), jamais à faux.
+ */
+export async function loadViewerViewedForPage(
+  prisma: Pick<PrismaClient, 'postView'>,
+  viewerUserId: string,
+  postIds: readonly string[],
+): Promise<ReadonlySet<string> | null> {
+  try {
+    const views = await prisma.postView.findMany({
+      where: { userId: viewerUserId, postId: { in: [...postIds] } },
+      select: { postId: true },
+    });
+    return new Set(views.map((view) => view.postId));
+  } catch (error) {
+    log.warn('isViewedByMe not resolved for the page — served as unknown', {
+      pageSize: postIds.length,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
+
+/** Le champ tel qu'il part sur une liste : absent quand la lecture n'a pas conclu. */
+export const servedViewerViewed = (
+  viewed: ReadonlySet<string> | null,
+  postId: string,
+): { readonly isViewedByMe?: boolean } => (viewed ? { isViewedByMe: viewed.has(postId) } : {});
