@@ -278,6 +278,8 @@ export type SiteFooterProps = {
   readonly languageLinks?: boolean;
   /** Les pages qui ne se proposent pas ici (la page courante, déjà dite par le titre). */
   readonly omit?: readonly SitePage[];
+  /** Sur `/account/deletion`, « Supprimer mon compte » ne se propose pas à elle-même (planche vitrine § 3). */
+  readonly omitDeletion?: boolean;
   /** Le rare, rangé derrière un « Plus » : les pages nommées ne sont plus au repos, elles restent atteignables (épure #17584, règle 6). */
   readonly more?: { readonly pages: readonly SitePage[]; readonly label: string };
   readonly children?: ReactNode;
@@ -298,11 +300,15 @@ export function SiteFooter({
   siteHref = (path) => path,
   languageLinks = true,
   omit = [],
+  omitDeletion = false,
   more,
   children,
 }: SiteFooterProps) {
   const rest = FOOTER_PAGES.filter((name) => !omit.includes(name) && more !== undefined && more.pages.includes(name));
-  const shown = (entry: FooterEntry): boolean => entry.kind !== 'page' || (!omit.includes(entry.page) && !rest.includes(entry.page));
+  const shown = (entry: FooterEntry): boolean => {
+    if (entry.kind === 'deletion') return !omitDeletion;
+    return entry.kind !== 'page' || (!omit.includes(entry.page) && !rest.includes(entry.page));
+  };
   const link = (entry: FooterEntry): ReactNode => {
     if (entry.kind === 'world') return <a href={onLanding ? '#world' : siteHref(`${landingPath(language)}#world`)}>{copy.navWorld}</a>;
     if (entry.kind === 'deletion') return <a href="/account/deletion">{copy.deleteAccount}</a>;
