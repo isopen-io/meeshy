@@ -10,7 +10,13 @@
  * quel que soit le receveur (`fastify.prisma`, `prisma`, `tx`), et refuse une clé de la paire posée en littéral dans
  * ce que l'appel ÉCRIT (`data`, et `create` / `update` d'un `upsert`) — un `where` qui LIT `isActive` reste permis,
  * et les arguments d'une fonction nommée (`communityActivity({ isActive, at })`) ne sont pas une écriture : c'est
- * la valeur RENDUE qui s'écrit. Un `.map(...)` est traversé, lui : son rappel compose les lignes écrites.
+ * la valeur RENDUE qui s'écrit. Un `.map(...)` est traversé, lui : son rappel compose les lignes écrites. Une
+ * écriture IMBRIQUÉE (`user.update({ data: { communityMemberships: … } })`, `community.create({ data: { members: … } })`)
+ * est jugée sur le modèle de sa RELATION ; un `data` qui n'est pas un littéral est refusé sur ces deux modèles, sauf
+ * inventaire raisonné (`NON_LITERAL_DATA`).
+ *
+ * Portée : `services/gateway/src`. Mesuré au lot (revue adversariale) : `services/agent` et `scripts/` n'écrivent
+ * pas la paire. Un receveur aliasé (`const m = prisma.communityMember`) ou indexé (`prisma[model]`) n'est pas vu.
  *
  * @jest-environment node
  */
@@ -28,52 +34,84 @@ const PAIR_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
   communityMember: new Set(['isActive', 'leftAt']),
   community: new Set(['isActive', 'deletedAt']),
 };
+const RELATION_MODEL: Readonly<Record<string, string>> = {
+  members: 'communityMember',
+  communityMemberships: 'communityMember',
+  createdCommunities: 'community',
+  community: 'community',
+};
 const WRITTEN_ARGUMENTS = new Set(['data', 'create', 'update']);
+const NON_LITERAL = '(data non littéral)';
+
+/**
+ * Un `data` qui n'est pas un littéral (variable, paramètre) ne se lit pas : le balayage le refuse sur ces deux
+ * modèles, sauf ici, avec la raison qui dit pourquoi aucune clé de la paire ne peut y être.
+ */
+const NON_LITERAL_DATA: Readonly<Record<string, string>> = {
+  'routes/communities/settings.ts':
+    'PUT /communities/:id compose `updateData` champ par champ depuis le corps validé (nom, description, avatar, bannière, isPrivate, requiresJoinApproval, puis identifiant) — aucune clé de la paire',
+};
 
 type Finding = { readonly file: string; readonly model: string; readonly key: string; readonly line: number };
 
 const propertyName = (node: ts.ObjectLiteralElementLike): string | undefined =>
   node.name && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) ? node.name.text : undefined;
 
-const literalKeysUnder = (node: ts.Node): readonly { readonly key: string; readonly at: ts.Node }[] => {
-  const own = ts.isObjectLiteralExpression(node)
-    ? node.properties.flatMap((p) => {
-        const key = propertyName(p);
-        return key && (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) ? [{ key, at: p as ts.Node }] : [];
-      })
-    : [];
-  const nested: { key: string; at: ts.Node }[] = [];
-  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) return own;
+type Key = { readonly key: string; readonly model: string; readonly at: ts.Node };
+
+const literalKeysUnder = (node: ts.Node, model: string): readonly Key[] => {
+  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) return [];
+  if (ts.isObjectLiteralExpression(node)) {
+    return node.properties.flatMap((p): readonly Key[] => {
+      const key = propertyName(p);
+      if (!key || !(ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p))) {
+        return ts.isSpreadAssignment(p) ? literalKeysUnder(p.expression, model) : [];
+      }
+      const own: Key = { key, model, at: p };
+      return ts.isPropertyAssignment(p) ? [own, ...literalKeysUnder(p.initializer, RELATION_MODEL[key] ?? model)] : [own];
+    });
+  }
+  const nested: Key[] = [];
   ts.forEachChild(node, (child) => {
-    nested.push(...literalKeysUnder(child));
+    nested.push(...literalKeysUnder(child, model));
   });
-  return [...own, ...nested];
+  return nested;
 };
+
+const isReadableData = (node: ts.Expression): boolean =>
+  ts.isObjectLiteralExpression(node) ||
+  ts.isArrayLiteralExpression(node) ||
+  (ts.isCallExpression(node) && (ts.isIdentifier(node.expression) || ts.isPropertyAccessExpression(node.expression)));
 
 const scanSource = (file: string, text: string): { readonly writes: number; readonly findings: readonly Finding[] } => {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   let writes = 0;
   const findings: Finding[] = [];
+  const lineOf = (at: ts.Node) => source.getLineAndCharacterOfPosition(at.getStart()).line + 1;
   const visit = (node: ts.Node): void => {
     if (
       ts.isCallExpression(node) &&
       ts.isPropertyAccessExpression(node.expression) &&
       WRITE_METHODS.has(node.expression.name.text) &&
-      ts.isPropertyAccessExpression(node.expression.expression) &&
-      node.expression.expression.name.text in PAIR_KEYS
+      ts.isPropertyAccessExpression(node.expression.expression)
     ) {
       const model = node.expression.expression.name.text;
-      const keys = PAIR_KEYS[model];
-      writes += 1;
+      const paired = model in PAIR_KEYS;
+      if (paired) writes += 1;
       const argument = node.arguments[0];
       if (argument && ts.isObjectLiteralExpression(argument)) {
         argument.properties
-          .filter((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && WRITTEN_ARGUMENTS.has(propertyName(p) ?? ''))
-          .flatMap((p) => literalKeysUnder(p.initializer))
-          .filter(({ key }) => keys.has(key))
-          .forEach(({ key, at }) =>
-            findings.push({ file, model, key, line: source.getLineAndCharacterOfPosition(at.getStart()).line + 1 }),
-          );
+          .filter((p) => WRITTEN_ARGUMENTS.has(propertyName(p) ?? ''))
+          .forEach((p) => {
+            const value = ts.isPropertyAssignment(p) ? p.initializer : undefined;
+            if (paired && (!value || !isReadableData(value)) && !(file in NON_LITERAL_DATA)) {
+              findings.push({ file, model, key: NON_LITERAL, line: lineOf(p) });
+            }
+            if (!value) return;
+            literalKeysUnder(value, model)
+              .filter(({ key, model: owner }) => PAIR_KEYS[owner]?.has(key))
+              .forEach(({ key, model: owner, at }) => findings.push({ file, model: owner, key, line: lineOf(at) }));
+          });
       }
     }
     ts.forEachChild(node, visit);
@@ -109,6 +147,20 @@ describe('la paire isActive + date ne s’écrit que par sa source unique (#2110
       'community.deletedAt',
       'communityMember.isActive',
       'communityMember.leftAt',
+    ]);
+  });
+
+  it('il attribue une écriture IMBRIQUÉE au modèle de la relation, et refuse un `data` qu’il ne peut pas lire', () => {
+    const forged = `
+      await prisma.user.update({ where: { id }, data: { communityMemberships: { updateMany: { where: {}, data: { leftAt: at } } } } });
+      await prisma.community.create({ data: { name, members: { create: { userId, isActive: true } } } });
+      await prisma.communityMember.update({ where: { id }, data: payload });
+      await prisma.post.update({ where: { id }, data: { deletedAt: at } });
+    `;
+    expect(scanSource('forged.ts', forged).findings.map(({ model, key }) => `${model}.${key}`)).toEqual([
+      'communityMember.leftAt',
+      'communityMember.isActive',
+      'communityMember.(data non littéral)',
     ]);
   });
 

@@ -112,26 +112,48 @@ describe('2026-11-30-community-activity-pair-coherence.mongodb.js', () => {
   it('APPLY=1 répare la date sur ce que dit isActive, sans jamais réécrire isActive', () => {
     const database = fakeDatabase(seed());
 
+    const before = Date.now();
     const printed = run(database, { APPLY: '1' });
+    const after = Date.now();
 
-    expect(byId(database, 'CommunityMember', 'm-parti-sans-date')).toEqual({ _id: 'm-parti-sans-date', isActive: false, joinedAt: JOINED, leftAt: JOINED });
-    expect(byId(database, 'CommunityMember', 'm-parti-date-nulle')?.leftAt).toEqual(JOINED);
+    const datedAt = (id: string) => (byId(database, 'CommunityMember', id)?.leftAt as Date | undefined)?.getTime() ?? NaN;
+    ['m-parti-sans-date', 'm-parti-date-nulle', 'm-parti-sans-entree'].forEach((id) => {
+      expect(datedAt(id)).toBeGreaterThanOrEqual(before);
+      expect(datedAt(id)).toBeLessThanOrEqual(after);
+      expect(byId(database, 'CommunityMember', id)?.isActive).toBe(false);
+    });
     expect(byId(database, 'CommunityMember', 'm-actif-date')).toEqual({ _id: 'm-actif-date', isActive: true, joinedAt: JOINED, leftAt: null });
     expect(byId(database, 'Community', 'c-inactive-sans-date')).toEqual({ _id: 'c-inactive-sans-date', isActive: false, updatedAt: UPDATED, deletedAt: UPDATED });
-    expect(byId(database, 'Community', 'c-active-datee')).toEqual({ _id: 'c-active-datee', isActive: true, updatedAt: UPDATED, deletedAt: null });
     expect(printed).toContain('Restant à réparer après application : 0 (attendu : 0)');
   });
 
-  it('ne touche ni les lignes saines, ni une ligne sans isActive, ni un départ sans date d’entrée', () => {
+  it('un départ sans date reçoit une borne HAUTE, jamais sa date d’entrée : aucune fausse preuve « pas entré depuis »', () => {
+    const database = fakeDatabase(seed());
+
+    run(database, { APPLY: '1' });
+
+    expect((byId(database, 'CommunityMember', 'm-parti-sans-date')?.leftAt as Date).getTime()).toBeGreaterThan(JOINED.getTime());
+  });
+
+  it('une communauté active ET datée est comptée, jamais réparée : effacer sa date la rendrait visible sur les profils', () => {
     const database = fakeDatabase(seed());
 
     const printed = run(database, { APPLY: '1' });
 
+    expect(byId(database, 'Community', 'c-active-datee')).toEqual(seed().Community[2]);
+    expect(printed).toContain('Community — communauté active avec une date de suppression : 1 (c-active-datee)');
+    expect(printed).toContain('  comptées, jamais réparées (décision à prendre) : 1');
+  });
+
+  it('ne touche ni les lignes saines, ni une ligne sans isActive', () => {
+    const database = fakeDatabase(seed());
+
+    run(database, { APPLY: '1' });
+
     expect(byId(database, 'CommunityMember', 'm-sain-parti')).toEqual(seed().CommunityMember[1]);
     expect(byId(database, 'CommunityMember', 'm-sain-actif')).toEqual(seed().CommunityMember[0]);
     expect(byId(database, 'CommunityMember', 'm-indecis')).toEqual(seed().CommunityMember[6]);
-    expect(byId(database, 'CommunityMember', 'm-parti-sans-entree')).toEqual({ _id: 'm-parti-sans-entree', isActive: false });
-    expect(printed).toContain('  sans date à poser, laissées telles quelles : 1');
+    expect(byId(database, 'Community', 'c-saine')).toEqual(seed().Community[0]);
   });
 
   it('une ligne réécrite entre la lecture et la réparation n’est pas touchée : le filtre se répète à l’écriture', () => {
