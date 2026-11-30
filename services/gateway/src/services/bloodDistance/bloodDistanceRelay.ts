@@ -22,7 +22,7 @@ import { BLOOD_DISTANCE_CONFIG, type BloodDistanceSnapshot, type BloodDistanceSt
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { sameServedDistance } from '@meeshy/shared/utils/blood-distance';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { noteMapConsultations } from '../bloodLocation/bloodLocationMap';
+import { bloodPositionOpenTo, noteMapConsultations } from '../bloodLocation/bloodLocationMap';
 import type { BloodLocationDeps } from '../bloodLocation/bloodLocationTypes';
 import { bloodDistanceFormerPeersOf, bloodDistancePeersOf, judgeBloodDistancePair } from './bloodDistanceAccess';
 import { readBloodDistance, storeBloodDistance, withBloodDistanceLock, type BloodDistanceCache } from './bloodDistanceStore';
@@ -60,8 +60,12 @@ function worthSending(served: BloodDistanceState | undefined, next: BloodDistanc
 type Settled = {
   /** Ce que chacun des deux tient désormais. */
   readonly holds: Readonly<Record<string, BloodDistanceState | null>>;
-  /** Les lecteurs qui viennent de recevoir une distance qu'ils n'avaient pas : `[lecteur, autre]`. */
-  readonly opened: readonly (readonly [string, string])[];
+  /**
+   * Les lecteurs à qui une distance vient de PARTIR (émise, ou rendue par le rattrapage) : `[lecteur, autre]`.
+   * Pas seulement à l'ouverture : suivie en continu, elle laisse une ligne par fenêtre au journal de l'autre,
+   * comme la carte consultée en continu (audit #18752).
+   */
+  readonly delivered: readonly (readonly [string, string])[];
 };
 
 /**
@@ -77,11 +81,10 @@ async function settlePair(deps: BloodDistanceDeps, a: string, b: string, quietFo
       const other = reader === a ? b : a;
       const served = stored?.served[reader];
       const state = next[reader] ?? null;
-      if (state === null) return { reader, other, keep: null, send: served ? 'cleared' as const : null, opened: false };
-      const fresh = !served || Date.parse(served.expiresAt) <= now;
-      if (reader === quietFor) return { reader, other, keep: state, send: null, opened: fresh };
+      if (state === null) return { reader, other, keep: null, send: served ? 'cleared' as const : null, delivered: false };
+      if (reader === quietFor) return { reader, other, keep: state, send: null, delivered: true };
       const send = worthSending(served, state, now);
-      return { reader, other, keep: send ? state : served ?? state, send: send ? 'updated' as const : null, opened: fresh };
+      return { reader, other, keep: send ? state : served ?? state, send: send ? 'updated' as const : null, delivered: send };
     });
     const served = Object.fromEntries(decided.flatMap((d) => (d.keep === null ? [] : [[d.reader, d.keep] as const])));
     if (stored !== null || Object.keys(served).length > 0) await storeBloodDistance(deps.cache, a, b, { served }, now);
@@ -91,14 +94,14 @@ async function settlePair(deps: BloodDistanceDeps, a: string, b: string, quietFo
     });
     return {
       holds: Object.fromEntries(decided.map((d) => [d.reader, d.keep])),
-      opened: decided.filter((d) => d.opened).map((d) => [d.reader, d.other] as const),
+      delivered: decided.filter((d) => d.delivered).map((d) => [d.reader, d.other] as const),
     };
   });
 }
 
-/** Note au journal de l'autre chaque distance qui vient de s'ouvrir. Best-effort. */
-async function noteOpened(deps: BloodDistanceDeps, opened: readonly (readonly [string, string])[]): Promise<void> {
-  for (const [reader, other] of opened) {
+/** Note au journal de l'autre chaque distance qui vient de partir — au plus une ligne par fenêtre. Best-effort. */
+async function noteDelivered(deps: BloodDistanceDeps, delivered: readonly (readonly [string, string])[]): Promise<void> {
+  for (const [reader, other] of delivered) {
     try {
       await noteMapConsultations(deps.location, [other], reader);
     } catch (error) {
@@ -111,7 +114,7 @@ async function noteOpened(deps: BloodDistanceDeps, opened: readonly (readonly [s
 async function settleQuietly(deps: BloodDistanceDeps, a: string, b: string, quietFor?: string): Promise<Settled | null> {
   try {
     const settled = await settlePair(deps, a, b, quietFor);
-    await noteOpened(deps, settled.opened);
+    await noteDelivered(deps, settled.delivered);
     return settled;
   } catch (error) {
     deps.location.report?.(error);
@@ -155,12 +158,21 @@ export async function refreshBloodDistancesAfterMove(deps: BloodDistanceDeps, us
   }
 }
 
-/** Ce que `readerId` voit, à la connexion (`GET /relations/distances`) : chaque paire jugée sous son verrou. */
+/**
+ * Ce que `readerId` voit, à la connexion (`GET /relations/distances`) : chaque paire jugée sous son verrou.
+ * Seules se jugent les paires dont la position de l'autre m'est ouverte (la porte de la carte, en UNE lecture
+ * groupée) et celles que le registre tient encore : aucun point d'un Sang qui m'est fermé n'est lu — la durée
+ * de l'appel ne dit pas s'il a rangé une position dans l'heure, et un appel ne coûte pas un jugement par Sang.
+ */
 export async function bloodDistanceSnapshotFor(deps: BloodDistanceDeps, readerId: string): Promise<BloodDistanceSnapshot> {
   if (!deps.location.enabledFor(readerId)) return { items: [] };
   const peers = await bloodDistancePeersOf(deps.location, readerId);
+  const [open, held] = await Promise.all([
+    bloodPositionOpenTo(deps.location, readerId, peers),
+    Promise.all(peers.map((id) => readBloodDistance(deps.cache, readerId, id).then((stored) => stored !== null, () => true))),
+  ]);
   const items: BloodDistanceState[] = [];
-  for (const otherId of peers) {
+  for (const otherId of peers.filter((id, index) => open.has(id) || held[index])) {
     const state = (await settleQuietly(deps, readerId, otherId, readerId))?.holds[readerId] ?? null;
     if (state !== null) items.push(state);
   }
