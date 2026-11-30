@@ -119,6 +119,16 @@ describe('RedisCacheStore.getStrict — une lecture qui ne peut pas répondre L�
     await store.close();
   });
 
+  it('Redis et la mémoire portent chacun une valeur : celle de Redis l\'emporte', async () => {
+    const store = makeRedisStore();
+    mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('redis down'));
+    await store.setnx('battery:lock:x', 'copie-locale', 10);
+
+    mockRedisInstance.get.mockResolvedValueOnce('jeton-redis');
+    await expect(store.getStrict('battery:lock:x')).resolves.toBe('jeton-redis');
+    await store.close();
+  });
+
   it('Redis répond : `getStrict` rend sa valeur', async () => {
     const store = makeRedisStore();
     mockRedisInstance.get.mockResolvedValueOnce('jeton');

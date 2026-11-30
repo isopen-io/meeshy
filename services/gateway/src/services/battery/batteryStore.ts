@@ -14,6 +14,7 @@
 import { BATTERY_CONFIG, BATTERY_PHASES, type BatteryPhase } from '@meeshy/shared/types/battery';
 import type { BatteryEpisodeState, BatteryReading } from '@meeshy/shared/utils/battery-episode';
 import type { CacheStore } from '../CacheStore';
+import { enhancedLogger } from '../../utils/logger-enhanced';
 import { openSecret, sealSecret } from '../../utils/secret-at-rest';
 
 /** Le cache partagé, plus un ENSEMBLE (SADD / SREM / SMEMBERS) pour les émetteurs surveillés. */
@@ -137,6 +138,7 @@ export async function watchedBatteryEmitters(cache: BatteryCache): Promise<reado
 
 /** Un pas d'épisode tient le verrou au plus ce délai : un processus mort ne le garde pas. */
 export const BATTERY_LOCK_SECONDS = 10;
+const lockLogger = enhancedLogger.child({ module: 'batteryLock' });
 const LOCK_ATTEMPTS = 40;
 const LOCK_PAUSE_MS = 25;
 
@@ -149,7 +151,8 @@ const LOCK_PAUSE_MS = 25;
 export async function batteryLockHeld(cache: BatteryCache, emitterId: string): Promise<boolean> {
   try {
     return (await cache.getStrict(lockKey(emitterId))) !== null;
-  } catch {
+  } catch (error) {
+    lockLogger.warn('battery lock unreadable, treated as held', { error: error instanceof Error ? error.message : String(error) });
     return true;
   }
 }

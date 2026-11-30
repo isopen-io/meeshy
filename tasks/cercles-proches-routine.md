@@ -2696,3 +2696,25 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   `refreshPhoneReachabilityAudience` qui lit l'audience avant son verrou).
 - Prochain lot : #21064 (le volet code : reprise d'injoignabilité sous verrou, `get` de verrou fail-closed), puis
   reprise du jalon 2.
+
+## 2026-11-30 — réveil de 03 h 13 UTC : un verrou de batterie illisible vaut « pris » (#21064, volet code)
+
+- Reprise : #21065 (#21019) fusionnée (84b9b519b), #21019 fermée ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `services/gateway/src/services/battery/` ni `CacheStore.ts`.
+- Lot : #21064 point 2, passerelle. `CacheStore.getStrict` rend la valeur gardée en mémoire pendant une panne,
+  sinon celle de Redis, et LÈVE quand Redis est configuré et ne répond pas (là où `get` répond « absent ») ;
+  `batteryLockHeld` lit par lui et répond « pris » sur une lecture qui lève : le volet lecteur d'une sortie passe
+  sous le verrou (une attente) au lieu de sauter un émetteur qui range peut-être le compte parti.
+- Audit adversarial : un bloquant sur le premier jet, corrigé dans le lot. B1 — disjoncteur Redis OUVERT, son
+  repli rend `null` sans lever : `getStrict` répondait « absent » et le verrou « libre » pendant 20 s après trois
+  échecs de n'importe quelle fonctionnalité. `getStrict` lève désormais quand le disjoncteur n'a rien demandé à
+  Redis (témoin sous le VRAI disjoncteur). Aussi : Redis d'abord, la mémoire en repli (une copie locale périmée
+  ne masque plus la valeur de Redis), la lecture illisible est journalisée. Suivi ouvert : #21097 (pendant une
+  vraie panne, ni le verrou ni le registre ne sont partagés entre processus ; `BatteryBusyError` dans le volet
+  lecteur ne demande pas de rejeu).
+- Gates : `accountExitOneEnumeration.test.ts` 7/7 (le nouveau témoin tombe sur le code d'avant et sous la
+  mutation « illisible vaut libre ») ; `getStrict` 5/5 + 1 sous le vrai disjoncteur (tombe sans la garde
+  « rien demandé ») ; 268 suites qui touchent `CacheStore` ou la batterie, 4 677/4 677 ; `tsc` passerelle 0.
+- Reste de #21064 : point 1 (migrations des index et `explain` sur le staging, mesure à 5 000 liens), qui ne se
+  prouve pas en conteneur.
+- Prochain lot : reprise du jalon 2.
