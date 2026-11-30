@@ -803,6 +803,10 @@
           "status": "adopted"
         },
         {
+          "androidName": "phone_number_hint_use_this_phone",
+          "status": "android-only"
+        },
+        {
           "catalog": "app",
           "iosKey": "time.short.days",
           "androidName": "time_relative_days",
