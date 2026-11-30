@@ -46,6 +46,7 @@ import { NotificationService } from '../../../../services/notifications/Notifica
 import {
   setPairNotificationBudgetRedis,
   resetPairNotificationBudgets,
+  consumePairNotificationBudget,
 } from '../../../../services/notifications/pair-notification-budget';
 import { FakeRedisCounter } from '../../../helpers/fake-redis-counter';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -160,7 +161,21 @@ describe('le budget d’une paire est celui de la GRAPPE (#21078)', () => {
     // chaque paire aurait déjà deux jetons et la troisième mention tomberait.
     await service.createMentionNotificationsBatch([TARGET, 'target-2'], commonData as never, [TARGET, 'target-2']);
 
-    expect(redis.compte(`notif:pair:mention:${SENDER}:${TARGET}`)).toBe(1);
+    expect(redis.compte(`notif:pair:mention:${SENDER.length}:${SENDER}:${TARGET}`)).toBe(1);
+  });
+
+  it('deux paires dont les identifiants se recollent ne partagent PAS un seau', async () => {
+    // `('a:b','c')` et `('a','b:c')` donnaient la même clé `a:b:c` : la
+    // première paire épuisait le budget de la seconde. Piège armé — aucun
+    // appelant de production ne fabrique un tel identifiant — fermé quand même.
+    const service = buildService();
+    for (let i = 0; i < 5; i += 1) {
+      expect(await consumePairNotificationBudget('mention', 'a:b', 'c')).toBe(true);
+    }
+    expect(await consumePairNotificationBudget('mention', 'a:b', 'c')).toBe(false);
+
+    expect(await consumePairNotificationBudget('mention', 'a', 'b:c')).toBe(true);
+    void service;
   });
 
   afterEach(() => {

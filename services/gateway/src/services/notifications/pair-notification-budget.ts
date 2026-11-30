@@ -138,8 +138,24 @@ function seau(family: PairNotificationFamily): RateLimiter {
   return cree;
 }
 
+/**
+ * La clé d'une paire, et pourquoi elle porte une LONGUEUR.
+ *
+ * `${senderId}:${recipientId}` est AMBIGU dès qu'un identifiant contient le
+ * séparateur : `('a:b', 'c')` et `('a', 'b:c')` rendent la même clé `a:b:c`,
+ * donc deux paires DISTINCTES partagent un seau — l'une peut épuiser le budget
+ * de l'autre, et c'est une porte, pas une collision théorique.
+ *
+ * Aucun appelant de production n'en fabrique aujourd'hui : les deux membres sont
+ * des `ObjectId` hexadécimaux (`User.id`, ou `Participant.id` pour un invité de
+ * lien). C'est donc un PIÈGE ARMÉ, pas une panne — et le dépôt ne les laisse pas
+ * en place au motif que personne n'a encore marché dessus (règle du cycle 84).
+ *
+ * Préfixer la longueur du premier membre rend la découpe unique quel que soit
+ * son contenu, pour deux lignes et aucun coût.
+ */
 function cleDePaire(senderId: string, recipientId: string): string {
-  return `${senderId}:${recipientId}`;
+  return `${senderId.length}:${senderId}:${recipientId}`;
 }
 
 /**
