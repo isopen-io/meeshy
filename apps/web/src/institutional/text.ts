@@ -29,3 +29,23 @@ export const sectionText = (section: Section): string => [section.title, ...sect
 
 export const pageText = (page: ContentPage): string =>
   [page.title, page.hero ?? '', ...page.sections.map(sectionText)].join(' ');
+
+/**
+ * L'ANCRE D'UNE SECTION (#21170) — son titre sans accents ni ponctuation :
+ * `/privacy#age-et-mineurs` se lit, se partage et survit à un changement de
+ * mise en page. Le sommaire et la section la lisent ici, jamais chacun la sienne.
+ */
+export const sectionId = (title: string): string =>
+  title
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+/** 220 mots par minute, la vitesse de lecture courante d'un texte suivi. */
+const WORDS_PER_MINUTE = 220;
+
+/** La durée de lecture annoncée sous le titre, comptée sur ce que la page DIT, à la minute supérieure. */
+export const readingMinutes = (page: ContentPage): number =>
+  Math.max(1, Math.ceil(pageText(page).split(/\s+/).filter(Boolean).length / WORDS_PER_MINUTE));

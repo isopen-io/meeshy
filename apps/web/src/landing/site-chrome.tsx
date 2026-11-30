@@ -256,6 +256,15 @@ const FOOTER_GROUPS = [
   { heading: 'footerLegal', entries: [page('privacy'), page('terms'), page('child-safety'), { kind: 'deletion' }] },
 ] as const satisfies ReadonlyArray<{ readonly heading: keyof LandingCopy; readonly entries: readonly FooterEntry[] }>;
 
+/** Le groupe du pied qui range une page — le premier pas du fil d'Ariane des pages statiques (#21170). */
+export const footerGroupOf = (copy: LandingCopy, name: SitePage): string | undefined => {
+  const group = FOOTER_GROUPS.find((candidate) => candidate.entries.some((entry) => entry.kind === 'page' && entry.page === name));
+  return group === undefined ? undefined : copy[group.heading];
+};
+
+/** Le nom d'une page du site, tel que le pied et le fil d'Ariane le disent. */
+export const sitePageLabel = (copy: LandingCopy, name: SitePage): string => (name === 'help' ? copy.helpCenter : copy[name]);
+
 export type SiteFooterProps = {
   readonly language: LandingLanguage;
   readonly copy: LandingCopy;
@@ -297,7 +306,7 @@ export function SiteFooter({
   const link = (entry: FooterEntry): ReactNode => {
     if (entry.kind === 'world') return <a href={onLanding ? '#world' : siteHref(`${landingPath(language)}#world`)}>{copy.navWorld}</a>;
     if (entry.kind === 'deletion') return <a href="/account/deletion">{copy.deleteAccount}</a>;
-    return <a href={pageHref(entry.page)}>{entry.page === 'help' ? copy.helpCenter : copy[entry.page]}</a>;
+    return <a href={pageHref(entry.page)}>{sitePageLabel(copy, entry.page)}</a>;
   };
   const groups = FOOTER_GROUPS.map((group) => ({ heading: copy[group.heading], entries: group.entries.filter(shown) })).filter((group) => group.entries.length > 0);
   return (

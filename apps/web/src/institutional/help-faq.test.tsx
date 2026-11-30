@@ -138,7 +138,7 @@ describe('le contenu des deux pages est RÉEL', () => {
 
   test('les deux traversent le rendu partagé et en ressortent avec leur contenu', () => {
     for (const page of [PAGE_HELP, PAGE_FAQ]) {
-      const html = render(<InstitutionalPage page={page} version="2.0.10" />);
+      const html = render(<InstitutionalPage page={page} route={page === PAGE_HELP ? 'help' : 'faq'} version="2.0.10" />);
       // `react-dom/server` échappe les entités comme le préchauffage : on
       // cherche donc chaque titre tel qu'il SORT, pas tel qu'il est écrit.
       const served = (text: string): string => text.replace(/&/g, '&amp;').replace(/'/g, '&#x27;');

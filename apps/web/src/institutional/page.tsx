@@ -1,8 +1,9 @@
 import { LANDING_COPY } from '../landing/landing-copy';
-import { SiteFooter, SiteHeader } from '../landing/site-chrome';
+import { SiteFooter, SiteHeader, footerGroupOf, sitePageLabel, type SitePage } from '../landing/site-chrome';
 import { BrandSignature } from './brand-signature';
 import { LanguageMenu } from './language-menu';
 import { meeViewSrc } from './mee-views';
+import { readingMinutes, sectionId } from './text';
 import type { Block, Card, FramedRow, ContentPage, MeeView, Section } from './type';
 
 /**
@@ -166,7 +167,7 @@ function RenderedBlock({ block }: { block: Block }) {
 
 function RenderedSection({ section }: { section: Section }) {
   return (
-    <section className="mt-8 md:mt-12">
+    <section id={sectionId(section.title)} className="inst-section mt-8 md:mt-12">
       <h2 className="text-thread leading-snug font-bold md:text-[1.625rem]" style={{ color: 'var(--color-ios-ink)' }}>
         {section.title}
       </h2>
@@ -179,13 +180,73 @@ function RenderedSection({ section }: { section: Section }) {
   );
 }
 
-export function InstitutionalPage({ page, version }: { page: ContentPage; version: string }) {
+/** Un sommaire n'a de sens qu'au-delà de trois sections ; au-delà de six, le téléphone le replie (planche vitrine § 5). */
+const TOC_MIN_SECTIONS = 4;
+const TOC_OPEN_MAX = 6;
+const TOC_LABEL = 'Sur cette page';
+
+function TocLinks({ sections }: { sections: readonly Section[] }) {
+  return (
+    <ol>
+      {sections.map((section) => (
+        <li key={section.title}>
+          <a href={`#${sectionId(section.title)}`}>{section.title}</a>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * LE FIL D'ARIANE — le groupe du pied qui range la page, puis la page. Le
+ * groupe n'est pas une page : il se dit sans lien. Le séparateur est dessiné
+ * par la feuille, hors de l'arbre d'accessibilité.
+ */
+function Breadcrumb({ route }: { route: SitePage }) {
+  const group = footerGroupOf(COPY, route);
+  return (
+    <nav className="inst-crumb" aria-label="Fil d’Ariane">
+      <ol>
+        {group === undefined ? null : <li>{group}</li>}
+        <li>
+          <a href={`/${route}`} aria-current="page">
+            {sitePageLabel(COPY, route)}
+          </a>
+        </li>
+      </ol>
+    </nav>
+  );
+}
+
+/**
+ * LA CARTE D'AIDE — la rangée de suite, dans une carte : le premier lien est
+ * l'appel principal, les autres restent discrets. Une page ne pousse pas cinq
+ * boutons pleins à égalité.
+ */
+function HelpCard({ run }: { run: ContentPage['run'] }) {
+  return (
+    <section className="inst-help" aria-labelledby="inst-help-title">
+      <h2 id="inst-help-title">{run.title}</h2>
+      {run.hero ? <p>{run.hero}</p> : null}
+      <div className="inst-actions">
+        {run.links.map((link, i) => (
+          <a key={link.href} href={link.href} className={`ld-btn ld-btn--${i === 0 ? 'primary' : 'ghost'}`}>
+            {link.label}
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function InstitutionalPage({ page, route, version }: { page: ContentPage; route: SitePage; version: string }) {
+  const toc = page.sections.length >= TOC_MIN_SECTIONS;
   return (
     /* L'encre PLEINE sur tout le corps — charte règle 18 : « l'encre du contenu
        est --color-text ; le gris est réservé à ce qu'on peut ne pas lire ». La
        première version posait l'encre SECONDAIRE ici, ce qui faisait lire une
-       politique de confidentialité entière en couleur d'accompagnement. Seules
-       la mention de date et le pied prennent l'encre atténuée. */
+       politique de confidentialité entière en couleur d'accompagnement. Seuls
+       le fil d'Ariane, la date et le pied prennent l'encre atténuée. */
     <div className="flex min-h-dvh flex-col" style={{ backgroundColor: 'var(--color-ios-surface)', color: 'var(--color-ios-ink)' }}>
       <a href="#contenu" className="skip-link">
         Aller au contenu
@@ -194,45 +255,48 @@ export function InstitutionalPage({ page, version }: { page: ContentPage; versio
       <SiteHeader language="fr" copy={COPY} onLanding={false} languageControl={<LanguageMenu language="fr" copy={COPY} />} />
 
       {/* La colonne de lecture : 44 rem au plus (≈ 70 signes par ligne), des
-          marges qui s'élargissent avec l'écran — jamais un texte collé au bord. */}
-      <main id="contenu" className="mx-auto w-full max-w-[44rem] grow px-5 pt-6 pb-16 text-body leading-relaxed sm:px-8 md:pt-12">
-        <h1 className="text-screen leading-tight font-bold md:text-[2.75rem]" style={{ color: 'var(--color-ios-ink)' }}>
-          {page.title}
-        </h1>
-        {page.hero ? <p className="mt-3 text-secondary">{page.hero}</p> : null}
-        {page.mention ? (
-          <p className="mt-2 text-caption" style={{ color: 'var(--color-ios-ink-3)' }}>
-            {page.mention}
-          </p>
+          marges qui s'élargissent avec l'écran — jamais un texte collé au bord.
+          En bureau, le sommaire se colle à sa gauche (planche vitrine § 5). */}
+      <main id="contenu" className={toc ? 'inst-main inst-main--toc grow text-body leading-relaxed' : 'inst-main grow text-body leading-relaxed'}>
+        {toc ? (
+          <aside className="inst-toc-side">
+            <nav aria-label={TOC_LABEL}>
+              <h2>{TOC_LABEL}</h2>
+              <TocLinks sections={page.sections} />
+            </nav>
+          </aside>
         ) : null}
-        {page.mee ? (
-          <div className="mt-6">
-            <MeeFigure view={page.mee} size={132} lead />
+        <div className="inst-column">
+          <div className="inst-doc-head">
+            <Breadcrumb route={route} />
+            <h1 className="inst-h1">{page.title}</h1>
+            <p className="inst-meta">
+              {page.mention ? <span>{page.mention}</span> : null}
+              <span>{readingMinutes(page)} min de lecture</span>
+            </p>
+            {page.hero ? <p className="text-secondary">{page.hero}</p> : null}
+            {page.mee ? (
+              <div className="mt-3">
+                <MeeFigure view={page.mee} size={132} lead />
+              </div>
+            ) : null}
           </div>
-        ) : null}
 
-        {page.sections.map((section) => (
-          <RenderedSection key={section.title} section={section} />
-        ))}
+          {toc ? (
+            <nav className="inst-toc-phone" aria-label={TOC_LABEL}>
+              <details className="inst-toc" open={page.sections.length <= TOC_OPEN_MAX}>
+                <summary>{TOC_LABEL}</summary>
+                <TocLinks sections={page.sections} />
+              </details>
+            </nav>
+          ) : null}
 
-        <section className="mt-10 rounded-hero p-5" style={{ backgroundColor: 'var(--color-ios-card)' }}>
-          <h2 className="text-thread font-bold" style={{ color: 'var(--color-ios-ink)' }}>
-            {page.run.title}
-          </h2>
-          {page.run.hero ? <p className="mt-2">{page.run.hero}</p> : null}
-          <div className="mt-4 flex flex-wrap gap-3">
-            {page.run.links.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-                style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 52 }}
-              >
-                {link.label}
-              </a>
-            ))}
-          </div>
-        </section>
+          {page.sections.map((section) => (
+            <RenderedSection key={section.title} section={section} />
+          ))}
+
+          <HelpCard run={page.run} />
+        </div>
       </main>
 
       <SiteFooter language="fr" copy={COPY} onLanding={false} languageLinks={false}>

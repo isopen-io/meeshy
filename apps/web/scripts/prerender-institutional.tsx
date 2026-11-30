@@ -36,9 +36,11 @@ import budgets from '../budgets.json';
 import { InstitutionalPage } from '../src/institutional/page';
 import { INSTITUTIONAL_PAGES } from '../src/institutional/pages';
 import type { ContentPage } from '../src/institutional/type';
+import type { SitePage } from '../src/landing/site-chrome';
 import { meeViewFiles } from '../src/institutional/mee-views';
 import { INLINE_SCHEME_BOOTSTRAP } from '../src/lib/inline-scheme-bootstrap.js';
 import { loadInterfaceCatalog } from '../src/lib/i18n-catalog';
+import { pruneUnusedCustomProperties } from './lib/prune-custom-properties.mjs';
 import { resolveDistDir } from './lib/resolve-dist-dir.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -117,14 +119,16 @@ const escape = (s: string): string =>
 /** Un texte tel que `react-dom/server` l'écrit dans le corps — l'apostrophe y devient `&#x27;`. */
 const served = (s: string): string => escape(s).replace(/'/g, '&#x27;');
 
-function document(route: string, page: ContentPage, sheet: string): string {
-  const body = renderToStaticMarkup(<InstitutionalPage page={page} version={VERSION} />);
+function document(route: SitePage, page: ContentPage, sheet: string): string {
+  const body = renderToStaticMarkup(<InstitutionalPage page={page} route={route} version={VERSION} />);
   const url = `${ORIGIN}/${route}`;
   /* « À propos de Meeshy · Meeshy » : le suffixe de marque ne s'ajoute qu'aux
      titres qui ne la portent pas déjà. Un onglet qui bégaie le nom du produit
      est le premier signe qu'un gabarit a été appliqué sans être lu. */
   const title = page.title.includes('Meeshy') ? page.title : `${page.title} · Meeshy`;
-  return `<!doctype html>
+  /* La table des jetons arrive entière dans la feuille inlinée ; seules les
+     propriétés que le document LIT voyagent, comme sur la landing (#21170). */
+  return pruneUnusedCustomProperties(`<!doctype html>
 <html lang="fr" class="dark">
 <head>
 <meta charset="utf-8">
@@ -156,7 +160,7 @@ function document(route: string, page: ContentPage, sheet: string): string {
 </head>
 <body>${body}</body>
 </html>
-`;
+`);
 }
 
 /**

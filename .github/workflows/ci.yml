@@ -769,6 +769,16 @@ jobs:
           cd apps/web
           node scripts/check-landing-hero.mjs
 
+      # LES PAGES LONGUES (#21170, planche vitrine § 5) : sommaire replié sur
+      # téléphone au-delà de six sections et collé à gauche en bureau, une
+      # entrée amène sa section sous l'en-tête collant, titre de 30 à 44 px,
+      # en clair et en sombre — sur les pages prérendues du même `dist`.
+      - name: Gate pages longues de la vitrine
+        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-long-page.mjs
+
       # LES ADRESSES ÉMISES SONT SERVIES (#7312) : il part de ce que l'app iOS,
       # le SDK, la passerelle et le web ÉMETTENT vers meeshy.me, et non des
       # pages déjà servies — `/help`, `/faq`, `/download` et `/reel/<id>` sont
