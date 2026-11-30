@@ -2,6 +2,9 @@ import { useEffect, useRef } from 'react';
 
 import type { TogetherPlayback } from '@meeshy/shared/types/together';
 
+import { muteDuringInterruptions } from '@/lib/view/interruption-mute';
+import { mediaCoordinator, type MediaCoordinator } from '@/lib/view/media-coordinator';
+
 import { localGestureEffect, playbackCorrection, servedPositionMs, type LocalGesture } from './together-sync';
 
 /**
@@ -13,6 +16,7 @@ import { localGestureEffect, playbackCorrection, servedPositionMs, type LocalGes
  *   (`localGestureEffect`) ; sinon il réaligne seulement ce lecteur.
  * - Ce que l'application provoque elle-même (saut, lecture, pause) n'est jamais
  *   relu comme un geste : une fenêtre courte le tient à l'écart.
+ * - La voix d'un talkie la TAIT sans l'arrêter (#18822) : une pause partirait chez l'autre.
  */
 
 const SELF_INFLICTED_MS = 400;
@@ -24,12 +28,14 @@ export function useTogetherSync({
   clockOffsetMs,
   now,
   onSync,
+  coordinator = mediaCoordinator,
 }: {
   readonly element: HTMLMediaElement | null;
   readonly playback: TogetherPlayback;
   readonly clockOffsetMs: number;
   readonly now: () => number;
   readonly onSync: (state: { readonly playing: boolean; readonly positionMs: number }) => void;
+  readonly coordinator?: MediaCoordinator;
 }): void {
   const latest = useRef({ playback, clockOffsetMs, now, onSync });
   latest.current = { playback, clockOffsetMs, now, onSync };
@@ -50,6 +56,8 @@ export function useTogetherSync({
     if (shared.playing && media.paused) void media.play().catch(() => undefined);
     if (!shared.playing && !media.paused) media.pause();
   };
+
+  useEffect(() => (element === null ? undefined : muteDuringInterruptions(element, coordinator)), [element, coordinator]);
 
   useEffect(() => {
     if (element !== null) align(element, { seekOnly: false });
