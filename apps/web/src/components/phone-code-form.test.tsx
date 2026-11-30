@@ -66,6 +66,14 @@ describe('le numéro et le code SMS se valident par Entrée (#21151)', () => {
     expect(buttonNamed(host, 'Envoyer le code')?.type).toBe('submit');
   });
 
+  test('le système propose mon numéro complet, indicatif compris (#21160)', async () => {
+    const { deps } = recorder();
+    const host = await mountAtPhoneStep(deps);
+    const input = host.querySelector<HTMLInputElement>('#activation-phone');
+    expect(input?.getAttribute('type')).toBe('tel');
+    expect(input?.getAttribute('autocomplete')).toBe('tel');
+  });
+
   test('Entrée dans un numéro rempli demande le code une seule fois', async () => {
     const { calls, deps } = recorder();
     await mountAtCodeStep(deps);

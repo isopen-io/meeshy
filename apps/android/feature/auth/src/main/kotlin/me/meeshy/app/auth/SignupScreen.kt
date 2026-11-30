@@ -83,6 +83,7 @@ import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.formColumnWidth
+import me.meeshy.ui.component.input.PhoneNumberHintChip
 
 internal const val SIGNUP_EMAIL_TAG: String = "signup.email"
 internal const val SIGNUP_PRIMARY_TAG: String = "signup.primary"
@@ -271,6 +272,9 @@ private fun SignupPhoneSection(state: SignupUiState, viewModel: SignupViewModel)
         errorText = phoneErrorText(state),
         enabled = !state.isLocked,
     )
+    if (!state.isLocked && state.form.phoneDigits.isEmpty()) {
+        PhoneNumberHintChip(onNumber = viewModel::onPhoneEntryChange)
+    }
     if (showCountryPicker) {
         CountryPickerSheet(
             countries = countries,
