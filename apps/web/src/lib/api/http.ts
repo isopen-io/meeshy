@@ -196,6 +196,10 @@ export type HttpRequest = {
   /** Transmis à `fetch` : la requête survit au déchargement de la page
    * (`pagehide`), pour un dernier appel qu'on n'attendra pas (#10474). */
   readonly keepalive?: boolean;
+  /** Transmis à `fetch` : `'low'` pour un envoi de fond (télémétrie) qui ne
+   * doit pas disputer le réseau aux requêtes que l'utilisateur attend
+   * (#21151). Un navigateur qui ne la connaît pas l'ignore. */
+  readonly priority?: RequestPriority;
 };
 
 export type HttpTransportOptions = {
@@ -433,6 +437,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
         headers,
         ...(signal !== undefined ? { signal } : {}),
         ...(req.keepalive === true ? { keepalive: true } : {}),
+        ...(req.priority !== undefined ? { priority: req.priority } : {}),
         ...(req.body !== undefined ? { body: formBody ?? JSON.stringify(req.body) } : {}),
       });
     } catch (error) {

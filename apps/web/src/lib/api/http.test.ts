@@ -63,6 +63,17 @@ describe('createHttpTransport — keepalive (#10474)', () => {
   });
 });
 
+describe('createHttpTransport — priorité réseau (#21151)', () => {
+  test('`priority` demandée ⇒ transmise à fetch ; une requête d’interface n’en porte aucune', async () => {
+    const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: {} } });
+    const transport = createHttpTransport({ base: '', fetchImpl: impl });
+    await transport.request({ method: 'POST', path: '/api/v1/social/events', priority: 'low' });
+    await transport.request({ method: 'GET', path: '/api/v1/conversations' });
+    expect(calls.map((call) => call.init.priority)).toEqual(['low', undefined]);
+    expect('priority' in (calls[1]?.init ?? {})).toBe(false);
+  });
+});
+
 describe('createHttpTransport — les deux régimes d’identité (APIClient.swift:480-483)', () => {
   test('crédential enregistré ⇒ Authorization Bearer, PAS de X-Session-Token', async () => {
     const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: {} } });
