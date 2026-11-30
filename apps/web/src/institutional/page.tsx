@@ -1,6 +1,8 @@
 import { LANDING_COPY } from '../landing/landing-copy';
 import { SiteFooter, SiteHeader, footerGroupOf, sitePageLabel, type SitePage } from '../landing/site-chrome';
 import { BrandSignature } from './brand-signature';
+import { ContactCards } from './contact-cards';
+import { QuestionPanels, ThemeChips, isQuestionPage, isQuestionSection } from './faq-panels';
 import { LanguageMenu } from './language-menu';
 import { meeViewSrc } from './mee-views';
 import { readingMinutes, sectionId } from './text';
@@ -111,7 +113,7 @@ function MeeFigure({ view, size, lead }: { view: MeeView; size: number; lead?: b
  * qu'il n'est pas rendu. Un `default` qui rendrait `null` transformerait cette
  * erreur de compilation en un bloc SILENCIEUSEMENT absent de la page.
  */
-function RenderedBlock({ block }: { block: Block }) {
+function RenderedBlock({ block, lead }: { block: Block; lead: boolean }) {
   switch (block.kind) {
     case 'paragraphes':
       return (
@@ -123,6 +125,8 @@ function RenderedBlock({ block }: { block: Block }) {
       );
     case 'list':
       return <Chips items={block.items} />;
+    case 'questions':
+      return <QuestionPanels items={block.items} openFirst={lead} />;
     case 'cartes':
       return (
         <ul className="grid gap-3 sm:grid-cols-2">
@@ -165,15 +169,25 @@ function RenderedBlock({ block }: { block: Block }) {
   }
 }
 
-function RenderedSection({ section }: { section: Section }) {
+/**
+ * Un thème de questions s'annonce par un surtitre (planche vitrine § 6) : ce
+ * sont les questions qu'on lit, le thème ne fait que les ranger. `lead`
+ * désigne la section qui tient ouverte la première question de la page.
+ */
+function RenderedSection({ section, lead }: { section: Section; lead: boolean }) {
+  const theme = isQuestionSection(section);
   return (
-    <section id={sectionId(section.title)} className="inst-section mt-8 md:mt-12">
-      <h2 className="text-thread leading-snug font-bold md:text-[1.625rem]" style={{ color: 'var(--color-ios-ink)' }}>
-        {section.title}
-      </h2>
-      <div className="mt-3 space-y-3">
+    <section id={sectionId(section.title)} className={theme ? 'inst-section inst-section--theme' : 'inst-section mt-8 md:mt-12'}>
+      {theme ? (
+        <h2 className="inst-theme-title">{section.title}</h2>
+      ) : (
+        <h2 className="text-thread leading-snug font-bold md:text-[1.625rem]" style={{ color: 'var(--color-ios-ink)' }}>
+          {section.title}
+        </h2>
+      )}
+      <div className={theme ? 'inst-theme-body' : 'mt-3 space-y-3'}>
         {section.blocks.map((block, i) => (
-          <RenderedBlock key={i} block={block} />
+          <RenderedBlock key={i} block={block} lead={lead && i === section.blocks.findIndex((b) => b.kind === 'questions')} />
         ))}
       </div>
     </section>
@@ -184,6 +198,8 @@ function RenderedSection({ section }: { section: Section }) {
 const TOC_MIN_SECTIONS = 4;
 const TOC_OPEN_MAX = 6;
 const TOC_LABEL = 'Sur cette page';
+/** Une page de questions se parcourt par thèmes : puces sur téléphone, sommaire « Thèmes » en bureau (planche vitrine § 6). */
+const THEMES_LABEL = 'Thèmes';
 
 function TocLinks({ sections }: { sections: readonly Section[] }) {
   return (
@@ -240,7 +256,11 @@ function HelpCard({ run }: { run: ContentPage['run'] }) {
 }
 
 export function InstitutionalPage({ page, route, version }: { page: ContentPage; route: SitePage; version: string }) {
-  const toc = page.sections.length >= TOC_MIN_SECTIONS;
+  const themed = isQuestionPage(page);
+  const tocSections = themed ? page.sections.filter(isQuestionSection) : page.sections;
+  const toc = tocSections.length >= TOC_MIN_SECTIONS;
+  const tocLabel = themed ? THEMES_LABEL : TOC_LABEL;
+  const leadSection = page.sections.findIndex(isQuestionSection);
   return (
     /* L'encre PLEINE sur tout le corps — charte règle 18 : « l'encre du contenu
        est --color-text ; le gris est réservé à ce qu'on peut ne pas lire ». La
@@ -260,9 +280,9 @@ export function InstitutionalPage({ page, route, version }: { page: ContentPage;
       <main id="contenu" className={toc ? 'inst-main inst-main--toc grow text-body leading-relaxed' : 'inst-main grow text-body leading-relaxed'}>
         {toc ? (
           <aside className="inst-toc-side">
-            <nav aria-label={TOC_LABEL}>
-              <h2>{TOC_LABEL}</h2>
-              <TocLinks sections={page.sections} />
+            <nav aria-label={tocLabel}>
+              <h2>{tocLabel}</h2>
+              <TocLinks sections={tocSections} />
             </nav>
           </aside>
         ) : null}
@@ -282,7 +302,14 @@ export function InstitutionalPage({ page, route, version }: { page: ContentPage;
             ) : null}
           </div>
 
-          {toc ? (
+          {page.contact ? <ContactCards cards={page.contact} /> : null}
+
+          {toc && themed ? (
+            <div className="inst-toc-phone">
+              <ThemeChips sections={tocSections} label={tocLabel} />
+            </div>
+          ) : null}
+          {toc && !themed ? (
             <nav className="inst-toc-phone" aria-label={TOC_LABEL}>
               <details className="inst-toc" open={page.sections.length <= TOC_OPEN_MAX}>
                 <summary>{TOC_LABEL}</summary>
@@ -291,8 +318,8 @@ export function InstitutionalPage({ page, route, version }: { page: ContentPage;
             </nav>
           ) : null}
 
-          {page.sections.map((section) => (
-            <RenderedSection key={section.title} section={section} />
+          {page.sections.map((section, i) => (
+            <RenderedSection key={section.title} section={section} lead={i === leadSection} />
           ))}
 
           <HelpCard run={page.run} />

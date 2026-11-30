@@ -36,8 +36,20 @@ export type MeeView = {
   readonly caption: string;
 };
 
+/**
+ * UNE QUESTION ET SA RÉPONSE (#21170, planche vitrine § 6) — rendue en volet
+ * `<details>` : la question est le résumé, la réponse ce qu'il déplie. La FAQ
+ * les écrivait en cartes, ce qui posait la question en titre de carte et
+ * dépliait les vingt-quatre réponses à la fois sur un téléphone.
+ */
+export type Question = {
+  readonly question: string;
+  readonly answer: string;
+};
+
 export type Block =
   | { readonly kind: 'paragraphes'; readonly body: readonly string[] }
+  | { readonly kind: 'questions'; readonly items: readonly Question[] }
   | { readonly kind: 'list'; readonly items: readonly string[] }
   | { readonly kind: 'cartes'; readonly cards: readonly Card[] }
   | { readonly kind: 'accent'; readonly body: string }
@@ -67,6 +79,18 @@ export type FollowUpRow = {
   readonly links: readonly LinkBlock[];
 };
 
+/**
+ * UNE CARTE DE CONTACT (planche vitrine § 7) — un moyen de nous joindre, qui
+ * agit d'un toucher : son `action` est un lien (`mailto:`, une page), ses
+ * `rows` une adresse qui se lit. Le pictogramme est décoratif.
+ */
+export type ContactCard = {
+  readonly icon: 'write' | 'help' | 'address';
+  readonly title: string;
+  readonly rows?: readonly string[];
+  readonly action?: LinkBlock;
+};
+
 export type ContentPage = {
   readonly title: string;
   /**
@@ -80,6 +104,8 @@ export type ContentPage = {
   readonly description: string;
   /** Mee, ou Meo, qui accueille le lecteur sous le titre (#9034). */
   readonly mee?: MeeView;
+  /** Les moyens de nous joindre, sous le titre — `/contact` seule les porte. */
+  readonly contact?: readonly ContactCard[];
   readonly sections: readonly Section[];
   readonly run: FollowUpRow;
 };

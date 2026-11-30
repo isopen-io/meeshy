@@ -217,8 +217,10 @@
   font-size: 13px;
   color: var(--v-ink-2);
 }
+/* Une mention passe à la ligne entière avant de se couper ; seule une mention
+ * plus large que l'écran (la disponibilité du contact) se coupe en elle-même. */
 .inst-meta span {
-  white-space: nowrap;
+  min-width: 0;
 }
 /* Le point ne sépare que deux mentions sur la même ligne : sur un téléphone
  * étroit, la durée passe dessous, sans point orphelin en tête de ligne. */
@@ -309,6 +311,168 @@
   gap: 10px;
 }
 
+/* LA FAQ EN VOLETS (#21170, planche vitrine § 6) — un thème s'annonce par un
+ * surtitre, chaque question est un `<details>` : le navigateur l'ouvre sans
+ * script, la recherche dans la page trouve le texte replié. */
+.inst-section--theme {
+  margin-top: 18px;
+}
+.inst-theme-title {
+  margin: 18px 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--v-ink-2);
+}
+.inst-qa-list {
+  display: grid;
+  gap: 8px;
+}
+.inst-qa {
+  border: 0.5px solid var(--v-edge);
+  border-radius: 16px;
+  background: var(--v-card);
+}
+.inst-qa > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 16px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--v-ink);
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.inst-qa > summary::-webkit-details-marker {
+  display: none;
+}
+/* Le chevron est dessiné, hors de l'arbre d'accessibilité : bas replié,
+ * haut ouvert. */
+.inst-qa > summary::after {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-inline-end: 2px solid var(--v-ink-2);
+  border-bottom: 2px solid var(--v-ink-2);
+  transform: rotate(45deg) translate(-2px, -2px);
+  transition: transform 200ms ease;
+}
+.inst-qa[open] > summary::after {
+  transform: rotate(-135deg) translate(-2px, -2px);
+}
+/* L'ancre d'une question est sa réponse : la marge garde la QUESTION, posée
+ * juste au-dessus, sous l'en-tête collant. */
+.inst-qa-answer {
+  padding: 0 16px 16px;
+  scroll-margin-top: calc(76px + 72px + env(safe-area-inset-top));
+}
+.inst-qa-answer p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--v-ink);
+}
+
+/* LES THÈMES SUR TÉLÉPHONE — des puces qui sont des ancres ; la rangée défile
+ * de côté en elle-même. La pastille dessinée fait 36 px, la cible 44. */
+.inst-chips ul {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.inst-chips ul::-webkit-scrollbar {
+  display: none;
+}
+.inst-chip {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--v-tap);
+  padding-inline: 12px;
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--v-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+.inst-chip::before {
+  content: '';
+  position: absolute;
+  inset: 4px 0;
+  z-index: -1;
+  border-radius: var(--v-radius-chip);
+  background: var(--v-fill);
+}
+
+/* LE CONTACT (#21170, planche vitrine § 7) — trois cartes empilées sur
+ * téléphone, l'e-mail en tête ; trois colonnes dès que la place les tient. */
+.inst-contact {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.inst-contact-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 16px;
+  border: 0.5px solid var(--v-edge);
+  border-radius: 20px;
+  background: var(--v-card);
+}
+.inst-contact-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--v-brand) 16%, transparent);
+  color: var(--v-brand-ink);
+}
+.inst-contact-card h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--v-ink);
+}
+.inst-contact-card address {
+  display: grid;
+  font-size: 15px;
+  font-style: normal;
+  color: var(--v-ink);
+}
+.inst-contact-card .ld-btn {
+  width: 100%;
+  box-sizing: border-box;
+  padding-inline: 12px;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 720px) {
+  .inst-contact {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .inst-contact-card .ld-btn {
+    width: auto;
+    justify-self: start;
+  }
+}
+
 /* LE BUREAU — la colonne de lecture garde ses 44 rem ; le sommaire se colle
  * à sa gauche, et la section en cours s'y marque là où le navigateur sait la
  * suivre (`scroll-target-group`) — une amélioration, jamais une condition. */
@@ -370,7 +534,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .inst-toc > summary::after {
+  .inst-toc > summary::after,
+  .inst-qa > summary::after {
     transition: none;
   }
 }

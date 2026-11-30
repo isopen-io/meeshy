@@ -14,6 +14,8 @@ export const blockText = (block: Block): string => {
       return block.body.join(' ');
     case 'list':
       return block.items.join(' ');
+    case 'questions':
+      return block.items.map((item) => `${item.question} ${item.answer}`).join(' ');
     case 'accent':
       return block.body;
     case 'encadre':
@@ -27,8 +29,11 @@ export const blockText = (block: Block): string => {
 
 export const sectionText = (section: Section): string => [section.title, ...section.blocks.map(blockText)].join(' ');
 
+const contactText = (page: ContentPage): readonly string[] =>
+  (page.contact ?? []).map((card) => [card.title, ...(card.rows ?? []), card.action?.label ?? ''].join(' '));
+
 export const pageText = (page: ContentPage): string =>
-  [page.title, page.hero ?? '', ...page.sections.map(sectionText)].join(' ');
+  [page.title, page.hero ?? '', ...contactText(page), ...page.sections.map(sectionText)].join(' ');
 
 /**
  * L'ANCRE D'UNE SECTION (#21170) — son titre sans accents ni ponctuation :

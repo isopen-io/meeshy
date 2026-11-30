@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup as render } from 'react-dom/server';
 
@@ -8,9 +9,12 @@ import {
 } from '../../scripts/lib/institutional-routes.mjs';
 import { ROUTES } from '../routes/route-table';
 import { resolveRouteAccess } from '../lib/session-guard';
+import { PAGE_CONTACT } from './contact';
 import { PAGE_FAQ } from './faq';
+import { questionItems } from './faq-panels';
 import { PAGE_HELP } from './help';
 import { InstitutionalPage } from './page';
+import { pageText, sectionId } from './text';
 
 /**
  * « CENTRE D'AIDE » ET « FAQ » — LES DEUX ADRESSES DU BINAIRE DÉJÀ DISTRIBUÉ
@@ -154,5 +158,110 @@ describe('le contenu des deux pages est RÉEL', () => {
     // arrivé depuis l'app : elles n'ont pas de menu.
     expect(PAGE_HELP.run.links.map((l) => l.href)).toContain('/faq');
     expect(PAGE_FAQ.run.links.map((l) => l.href)).toContain('/help');
+  });
+});
+
+/**
+ * L'AIDE SE LIT SUR TÉLÉPHONE (#21170, planche vitrine § 6 et § 7) — la FAQ
+ * en volets `<details>` groupés par thème, une ancre par question ; le
+ * contact en trois cartes qui agissent d'un toucher.
+ */
+const faqHtml = (): string => render(<InstitutionalPage page={PAGE_FAQ} route="faq" version="2.0.10" />);
+const contactHtml = (): string => render(<InstitutionalPage page={PAGE_CONTACT} route="contact" version="2.0.10" />);
+const served = (text: string): string => text.replace(/&/g, '&amp;').replace(/'/g, '&#x27;').replace(/"/g, '&quot;');
+
+describe('/faq — une question est un volet, et chaque volet a son ancre', () => {
+  test('les vingt-quatre questions gardent leur texte mot pour mot', () => {
+    const pairs = questionItems(PAGE_FAQ).map((item) => [item.question, item.answer]);
+    expect(pairs.length).toBe(24);
+    expect(createHash('sha256').update(JSON.stringify(pairs)).digest('hex').slice(0, 16)).toBe('6d8c1986d49d7dd7');
+  });
+
+  test('chaque question est un <details> dont le résumé est la question', () => {
+    const html = faqHtml();
+    const panels = html.match(/<details class="inst-qa"/g) ?? [];
+    expect(panels.length).toBe(24);
+    for (const item of questionItems(PAGE_FAQ)) {
+      expect(html).toContain(`<summary>${served(item.question)}</summary>`);
+    }
+  });
+
+  test('la première question est ouverte, les autres repliées, et aucune n’est exclusive', () => {
+    const html = faqHtml();
+    const opened = html.match(/<details class="inst-qa" open=""/g) ?? [];
+    expect(opened.length).toBe(1);
+    expect(html.indexOf('<details class="inst-qa" open=""')).toBe(html.indexOf('<details class="inst-qa"'));
+    expect(html).not.toMatch(/<details class="inst-qa"[^>]*name=/);
+  });
+
+  test('chaque réponse porte l’ancre de sa question, unique sur la page et distincte des thèmes', () => {
+    const html = faqHtml();
+    const ids = questionItems(PAGE_FAQ).map((item) => sectionId(item.question));
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(html).toContain(`<div class="inst-qa-answer" id="${id}">`);
+    const themes = PAGE_FAQ.sections.map((section) => sectionId(section.title));
+    expect(ids.filter((id) => themes.includes(id))).toEqual([]);
+    expect(html).toContain('id="qui-traduit-mes-messages"');
+  });
+
+  test('les thèmes se parcourent par puces sur téléphone et par sommaire « Thèmes » en bureau, jamais par un sommaire replié', () => {
+    const html = faqHtml();
+    expect(html).toContain('aria-label="Thèmes"');
+    expect(html).not.toContain('Sur cette page');
+    const chips = html.match(/<a class="inst-chip" href="#[^"]+"/g) ?? [];
+    const themed = PAGE_FAQ.sections.filter((section) => section.blocks.some((block) => block.kind === 'questions'));
+    expect(chips.length).toBe(themed.length);
+    for (const section of themed) expect(html).toContain(`<a class="inst-chip" href="#${sectionId(section.title)}"`);
+  });
+
+  test('un thème annonce ses questions par un titre de section, jamais un titre dans le résumé', () => {
+    const html = faqHtml();
+    expect(html).toContain('<h2 class="inst-theme-title">La traduction</h2>');
+    expect(html).not.toMatch(/<summary>[^<]*<h[1-6]/);
+  });
+
+  test('/help garde le gabarit des pages longues : aucune question n’y est inventée', () => {
+    expect(questionItems(PAGE_HELP)).toEqual([]);
+    const html = render(<InstitutionalPage page={PAGE_HELP} route="help" version="2.0.10" />);
+    expect(html).toContain('Sur cette page');
+    expect(html).not.toContain('class="inst-qa"');
+  });
+});
+
+describe('/contact — trois cartes qui agissent d’un toucher', () => {
+  test('écrire, lire l’aide, trouver l’adresse : trois cartes, l’e-mail en tête', () => {
+    const html = contactHtml();
+    const cards = html.match(/<li class="inst-contact-card"/g) ?? [];
+    expect(cards.length).toBe(3);
+    const write = html.indexOf('<h2>Nous écrire</h2>');
+    const help = html.indexOf('<h2>Aide et FAQ</h2>');
+    expect(write).toBeGreaterThan(-1);
+    expect(write).toBeLessThan(help);
+    expect(help).toBeLessThan(html.indexOf('<address>'));
+  });
+
+  test('l’e-mail s’ouvre d’un toucher, en appel principal, et l’aide en appel discret', () => {
+    const html = contactHtml();
+    expect(html).toContain('<a class="ld-btn ld-btn--primary" href="mailto:contact@meeshy.me">contact@meeshy.me</a>');
+    expect(html).toContain('<a class="ld-btn ld-btn--ghost" href="/help">');
+  });
+
+  test('l’adresse et la disponibilité sont celles d’avant, mot pour mot', () => {
+    const html = contactHtml();
+    for (const row of ['Meeshy Inc.', 'Bâtiment A, 3ème étage', '12 Rue de la Paix', '75002 Paris, France']) {
+      expect(html).toContain(served(row));
+    }
+    expect(html).toContain('Du lundi au vendredi, 9h00 - 18h00 (heure de Paris)');
+    expect(pageText(PAGE_CONTACT)).toContain('contact@meeshy.me');
+  });
+
+  test('« Comment nous rejoindre » a quitté la page (décision porteur du 2026-11-30)', () => {
+    const html = contactHtml();
+    for (const gone of ['Comment nous rejoindre', 'Roissybus', 'RER A', 'Parking Bourse']) expect(html).not.toContain(gone);
+  });
+
+  test('les titres sont en casse française', () => {
+    expect(contactHtml()).not.toContain('Notre Adresse');
+    expect(PAGE_CONTACT.run.title).toBe('Liens utiles');
   });
 });

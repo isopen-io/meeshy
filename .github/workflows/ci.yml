@@ -779,6 +779,16 @@ jobs:
           cd apps/web
           node scripts/check-long-page.mjs
 
+      # L'AIDE ET LE CONTACT (#21170, planche vitrine § 6 et § 7) : la FAQ en
+      # volets <details> qui s'ouvrent sans script, une ancre de question ouvre
+      # son volet sous l'en-tête collant, les thèmes en puces sur téléphone et
+      # en sommaire en bureau, le contact en trois cartes — clair et sombre.
+      - name: Gate aide et contact de la vitrine
+        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-help-pages.mjs
+
       # LES ADRESSES ÉMISES SONT SERVIES (#7312) : il part de ce que l'app iOS,
       # le SDK, la passerelle et le web ÉMETTENT vers meeshy.me, et non des
       # pages déjà servies — `/help`, `/faq`, `/download` et `/reel/<id>` sont
