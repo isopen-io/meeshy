@@ -37,6 +37,7 @@ import me.meeshy.ui.component.localtime.LocalTimeHeadline
 import me.meeshy.ui.component.phonecall.PhoneCallIndicator
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityIndicator
 import me.meeshy.ui.component.sleep.SleepHeadline
+import me.meeshy.ui.component.motion.MotionHeadline
 import me.meeshy.ui.component.talkie.TalkieHeaderLive
 import me.meeshy.ui.component.talkie.TalkieHeaderLiveBar
 import me.meeshy.ui.component.reading.ReadingModeChip
@@ -206,6 +207,8 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                             LocalTimeHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
                             // Son sommeil (#18740) : « Dort depuis 23:40 », discret ; rien sans état.
                             SleepHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
+                            // Son mode de déplacement (#18742) : « En voiture depuis 12 min » ; rien sans état ou expiré.
+                            MotionHeadline(userId = batteryPeer, name = header.peerDisplayName ?: title)
                         }
                     },
                     avatar = { headerAvatar(AvatarContext.ConversationHeaderExpanded) },

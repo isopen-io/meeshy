@@ -51,6 +51,8 @@ import me.meeshy.ui.component.circles.summaryText
 import me.meeshy.ui.component.circles.tint
 import me.meeshy.ui.component.sleep.SleepPersonSection
 import me.meeshy.ui.component.sleep.SleepPersonSurface
+import me.meeshy.ui.component.motion.MotionPersonSection
+import me.meeshy.ui.component.motion.MotionPersonSurface
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
@@ -188,6 +190,12 @@ internal fun CircleLinkSheet(
                 userId = link.userId,
                 name = name,
                 surface = SleepPersonSurface.PERSON_FICHE,
+            )
+            // Son mode de déplacement (#18742) : son état, et « Partager mon mode de déplacement avec X » au Sang, jamais pré-coché.
+            MotionPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = MotionPersonSurface.PERSON_FICHE,
             )
             Spacer(Modifier.heightIn(min = 16.dp))
         }

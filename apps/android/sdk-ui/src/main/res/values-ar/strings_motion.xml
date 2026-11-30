@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le mode de déplacement (#18742, TEL-06) et « peut-être au volant » (#18754, ACT-02) : android-only tant que les clés motion.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="motion_walking_for">سيرًا على الأقدام منذ %1$s</string>
+    <string name="motion_cycling_for">على دراجة منذ %1$s</string>
+    <string name="motion_automotive_for">في سيارة منذ %1$s</string>
+    <string name="motion_transit_for">في النقل العام منذ %1$s</string>
+    <string name="motion_stationary_for">بلا حركة منذ %1$s</string>
+    <string name="motion_stationary_since_clock">بلا حركة منذ %1$s</string>
+    <string name="motion_duration_minutes">%1$d د</string>
+    <string name="motion_duration_hours">%1$d س %2$d د</string>
+    <string name="motion_a11y">%1$s: %2$s</string>
+    <string name="motion_share_person">مشاركة طريقة تنقّلي مع %1$s</string>
+    <string name="motion_share_person_scope">سيرًا، على دراجة، في سيارة، في النقل العام أو بلا حركة، ومنذ متى.</string>
+    <string name="motion_share_person_off">متوقفة للجميع في ملفك الشخصي.</string>
+    <string name="motion_share_failed">تعذّر الحفظ. حاول مجددًا.</string>
+    <string name="motion_global_title">مشاركة طريقة تنقّلي</string>
+    <string name="motion_global_what">سيرًا، على دراجة، في سيارة، في النقل العام أو بلا حركة، ومنذ متى.</string>
+    <string name="motion_global_source">يقرؤها الهاتف. لا يُشارك مكانك أبدًا.</string>
+    <string name="motion_global_who">فقط لأفراد دمك الذين تفتحها لهم، واحدًا تلو الآخر.</string>
+    <string name="motion_global_withdraw">أوقفها هنا: تتوقف المشاركة فورًا، للجميع.</string>
+    <string name="motion_global_unavailable">لا يستطيع هذا الهاتف قراءة طريقة تنقّلك بعد: لا يُشارك منه شيء.</string>
+    <string name="motion_call_warning_title">%1$s: ربما خلف المقود الآن</string>
+    <string name="motion_call_warning_body">يشير الهاتف إلى رحلة بالسيارة، دون معرفة من خلف المقود.</string>
+    <string name="motion_call_anyway">الاتصال على أي حال</string>
+    <string name="motion_call_cancel">إلغاء</string>
+</resources>

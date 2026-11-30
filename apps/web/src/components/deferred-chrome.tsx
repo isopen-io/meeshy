@@ -12,6 +12,7 @@ import { PhoneCallMount } from './phone-call-mount';
 import { PhoneReachabilityMount } from './phone-reachability-mount';
 import { PublicationImageHost } from './publication-image-host';
 import { SleepMount } from './sleep-mount';
+import { MotionMount } from './motion-mount';
 import { SceneExportTray } from './scene-export-tray';
 import { SharedLocationSharingMount } from './shared-location-sharing-mount';
 import { TalkieMount } from './talkie-mount';
@@ -27,7 +28,7 @@ import { TogetherMount } from './together-mount';
  * (`together-mount.tsx`, #17055), et mon partage de position qui reprend au chargement (`shared-location-sharing-mount.tsx`, #18345),
  * et le guet qui rappelle le bandeau du joueur quand un acte, l'Offrande ou la Flamme change (`use-banner-recall.ts`, #17366),
  * et la batterie de mes Proches et de mes Sangs (`battery-mount.tsx`, #14147), et leur téléphone injoignable
- * (`phone-reachability-mount.tsx`, #18737), et l'alerte d'inactivité de mes Sangs (`inactivity-mount.tsx`, #18738), et « en appel » (`phone-call-mount.tsx`, #18753), et la chute détectée (`fall-mount.tsx`, #18748), et l'heure locale de mes Amis, la mienne rapportée (`local-time-mount.tsx`, #18739), et le sommeil déduit de mes Proches (`sleep-mount.tsx`, #18740).
+ * (`phone-reachability-mount.tsx`, #18737), et l'alerte d'inactivité de mes Sangs (`inactivity-mount.tsx`, #18738), et « en appel » (`phone-call-mount.tsx`, #18753), et la chute détectée (`fall-mount.tsx`, #18748), et l'heure locale de mes Amis, la mienne rapportée (`local-time-mount.tsx`, #18739), et le sommeil déduit de mes Proches (`sleep-mount.tsx`, #18740), et le mode de déplacement de mes Sangs (`motion-mount.tsx`, #18742).
  * L'entrée n'en connaît qu'un nom.
  */
 /** Le guet du rappel emporte les lois du Jeu : son chunk se charge à part, et la coquille ne porte même pas son nom. */
@@ -51,6 +52,7 @@ export function DeferredChrome({ routeKey, signedIn }: { readonly routeKey: stri
       <PhoneCallMount signedIn={signedIn} />
       <LocalTimeMount signedIn={signedIn} />
       <SleepMount signedIn={signedIn} />
+      <MotionMount signedIn={signedIn} />
       <FallMount signedIn={signedIn} />
       <Suspense fallback={null}>
         <BannerRecallMount signedIn={signedIn} />

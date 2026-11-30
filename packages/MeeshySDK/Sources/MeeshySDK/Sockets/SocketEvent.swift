@@ -172,6 +172,8 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case messageTranslationShared = "message:translation-shared"
     case messageUnpinned = "message:unpinned"
     case messageViewOncePurged = "message:view-once-purged"
+    case motionCleared = "motion:cleared"
+    case motionUpdated = "motion:updated"
     case notificationCounts = "notification:counts"
     case notificationDeleted = "notification:deleted"
     case notificationDeletedBulk = "notification:deleted-bulk"

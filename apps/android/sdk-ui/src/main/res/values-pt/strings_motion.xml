@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le mode de déplacement (#18742, TEL-06) et « peut-être au volant » (#18754, ACT-02) : android-only tant que les clés motion.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="motion_walking_for">A pé há %1$s</string>
+    <string name="motion_cycling_for">De bicicleta há %1$s</string>
+    <string name="motion_automotive_for">De carro há %1$s</string>
+    <string name="motion_transit_for">De transporte público há %1$s</string>
+    <string name="motion_stationary_for">Sem movimento há %1$s</string>
+    <string name="motion_stationary_since_clock">Sem movimento desde %1$s</string>
+    <string name="motion_duration_minutes">%1$d min</string>
+    <string name="motion_duration_hours">%1$d h %2$d min</string>
+    <string name="motion_a11y">%1$s: %2$s</string>
+    <string name="motion_share_person">Compartilhar meu modo de deslocamento com %1$s</string>
+    <string name="motion_share_person_scope">A pé, de bicicleta, de carro, de transporte público ou sem movimento, e desde quando.</string>
+    <string name="motion_share_person_off">Desativado para todos no seu perfil.</string>
+    <string name="motion_share_failed">Não foi possível salvar. Tente de novo.</string>
+    <string name="motion_global_title">Compartilhar meu modo de deslocamento</string>
+    <string name="motion_global_what">A pé, de bicicleta, de carro, de transporte público ou sem movimento, e desde quando.</string>
+    <string name="motion_global_source">Lido pelo telefone. Nunca onde você está.</string>
+    <string name="motion_global_who">Só para as pessoas do seu Sangue a quem você abrir, uma por uma.</string>
+    <string name="motion_global_withdraw">Desative aqui: o compartilhamento para na hora, para todos.</string>
+    <string name="motion_global_unavailable">Este telefone ainda não consegue ler seu modo de deslocamento: nada é compartilhado.</string>
+    <string name="motion_call_warning_title">%1$s pode estar dirigindo</string>
+    <string name="motion_call_warning_body">O telefone indica um trajeto de carro, sem saber quem está ao volante.</string>
+    <string name="motion_call_anyway">Ligar mesmo assim</string>
+    <string name="motion_call_cancel">Cancelar</string>
+</resources>

@@ -63,6 +63,9 @@ import me.meeshy.sdk.localtime.LocalTimeStore
 import me.meeshy.sdk.sleep.SleepReporting
 import me.meeshy.sdk.sleep.SleepSettingsGateway
 import me.meeshy.sdk.sleep.SleepStore
+import me.meeshy.sdk.motion.MotionActivitySource
+import me.meeshy.sdk.motion.MotionSettingsGateway
+import me.meeshy.sdk.motion.MotionStore
 import me.meeshy.sdk.phonecall.PhoneCallSettingsGateway
 import me.meeshy.sdk.phonecall.PhoneCallStore
 import me.meeshy.sdk.phonereachability.PhoneReachabilityConsentLedger
@@ -92,6 +95,9 @@ import me.meeshy.ui.component.localtime.LocalLocalTimeStore
 import me.meeshy.ui.component.sleep.LocalSleepReporting
 import me.meeshy.ui.component.sleep.LocalSleepSettings
 import me.meeshy.ui.component.sleep.LocalSleepStore
+import me.meeshy.ui.component.motion.LocalMotionActivitySource
+import me.meeshy.ui.component.motion.LocalMotionSettings
+import me.meeshy.ui.component.motion.LocalMotionStore
 import me.meeshy.ui.component.phonecall.LocalPhoneCallSettings
 import me.meeshy.ui.component.phonecall.LocalPhoneCallStore
 import me.meeshy.ui.component.phonereachability.LocalPhoneReachabilityConsentLedger
@@ -185,6 +191,16 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var sleepReporting: SleepReporting
+
+    /** Le mode de déplacement des Sangs (#18742) : [LocalMotionStore] le fournit à l'en-tête d'un direct, aux fiches, au profil. */
+    @Inject
+    lateinit var motionStore: MotionStore
+
+    @Inject
+    lateinit var motionSettings: MotionSettingsGateway
+
+    @Inject
+    lateinit var motionActivitySource: MotionActivitySource
 
     /** La chute détectée des Sangs (#18748) : [LocalFallStore] la fournit à l'en-tête, aux fiches, au profil. */
     @Inject
@@ -332,6 +348,9 @@ class MainActivity : ComponentActivity() {
                         LocalSleepStore provides sleepStore,
                         LocalSleepSettings provides sleepSettings,
                         LocalSleepReporting provides sleepReporting,
+                        LocalMotionStore provides motionStore,
+                        LocalMotionSettings provides motionSettings,
+                        LocalMotionActivitySource provides motionActivitySource,
                         LocalFallStore provides fallStore,
                         LocalFallSettings provides fallSettings,
                         LocalConversationViewers provides conversationViewing.viewers,

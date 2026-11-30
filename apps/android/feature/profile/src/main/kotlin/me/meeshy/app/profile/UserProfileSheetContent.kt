@@ -70,6 +70,8 @@ import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSurface
 import me.meeshy.ui.component.sleep.SleepPersonSection
 import me.meeshy.ui.component.sleep.SleepPersonSurface
+import me.meeshy.ui.component.motion.MotionPersonSection
+import me.meeshy.ui.component.motion.MotionPersonSurface
 import me.meeshy.ui.profile.ProfileFullscreenImage
 import me.meeshy.ui.profile.ProfileFullscreenImageViewer
 import me.meeshy.ui.theme.MeeshyMotion
@@ -252,6 +254,12 @@ internal fun ProfileSheetLoadedContent(
                                 userId = profile.id,
                                 name = header.displayName,
                                 surface = SleepPersonSurface.PROFILE,
+                            )
+                            // Son mode de déplacement (#18742) : son état, et le partage au Sang, jamais pré-coché.
+                            MotionPersonSection(
+                                userId = profile.id,
+                                name = header.displayName,
+                                surface = MotionPersonSurface.PROFILE,
                             )
                         }
                         AnimatedContent(

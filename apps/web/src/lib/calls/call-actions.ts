@@ -1,3 +1,6 @@
+import { appQueryClient } from '@/lib/api/query-client';
+import { holdIfMaybeDriving } from '@/lib/motion/maybe-driving';
+
 import { callsAvailable } from './calls-availability';
 import { primeTones } from './call-tones';
 import type { CallFeedbackIssue, CallFeedbackRating } from './call-feedback';
@@ -30,7 +33,14 @@ const run = (fn: (engine: CallEngine) => unknown): void => {
 /* Aucune porte d'appel n'est montée là où les appels sont coupés ; une porte
    oubliée ne compose pas pour autant (`calls-availability.ts`). */
 export const callActions = {
-  start: (request: StartCallRequest): void => (callsAvailable() ? run((engine) => engine.start(request)) : undefined),
+  /* « Peut-être au volant » (#18754, ACT-02) : un pair servi `automotive` retient l'appel le temps d'un
+     avertissement (`maybe-driving-layer.tsx`) ; toutes les portes d'appel passent ici. */
+  start: (request: StartCallRequest): void => {
+    if (!callsAvailable() || holdIfMaybeDriving({ request, client: appQueryClient, now: Date.now() })) return;
+    run((engine) => engine.start(request));
+  },
+  /** « Appeler quand même » : l'appel retenu part, dans le geste, sans second avertissement. */
+  startAnyway: (request: StartCallRequest): void => (callsAvailable() ? run((engine) => engine.start(request)) : undefined),
   join: (request: JoinCallRequest): void => (callsAvailable() ? run((engine) => engine.join(request)) : undefined),
   accept: (options?: AcceptOptions): void => run((engine) => engine.accept(options)),
   decline: (): void => run((engine) => engine.decline()),

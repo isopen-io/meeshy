@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le mode de déplacement (#18742, TEL-06) et « peut-être au volant » (#18754, ACT-02) : android-only tant que les clés motion.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="motion_walking_for">A piedi da %1$s</string>
+    <string name="motion_cycling_for">In bici da %1$s</string>
+    <string name="motion_automotive_for">In auto da %1$s</string>
+    <string name="motion_transit_for">Sui mezzi pubblici da %1$s</string>
+    <string name="motion_stationary_for">Senza movimento da %1$s</string>
+    <string name="motion_stationary_since_clock">Senza movimento da %1$s</string>
+    <string name="motion_duration_minutes">%1$d min</string>
+    <string name="motion_duration_hours">%1$d h %2$d min</string>
+    <string name="motion_a11y">%1$s: %2$s</string>
+    <string name="motion_share_person">Condividi il mio spostamento con %1$s</string>
+    <string name="motion_share_person_scope">A piedi, in bici, in auto, sui mezzi pubblici o senza movimento, e da quando.</string>
+    <string name="motion_share_person_off">Disattivato per tutti nel tuo profilo.</string>
+    <string name="motion_share_failed">Impossibile salvare. Riprova.</string>
+    <string name="motion_global_title">Condividi il mio spostamento</string>
+    <string name="motion_global_what">A piedi, in bici, in auto, sui mezzi pubblici o senza movimento, e da quando.</string>
+    <string name="motion_global_source">Letto dal telefono. Mai dove sei.</string>
+    <string name="motion_global_who">Solo alle persone del tuo Sangue a cui lo apri, una alla volta.</string>
+    <string name="motion_global_withdraw">Disattivalo qui: la condivisione si ferma subito, per tutti.</string>
+    <string name="motion_global_unavailable">Questo telefono non sa ancora leggere lo spostamento: non condivide nulla.</string>
+    <string name="motion_call_warning_title">%1$s potrebbe essere alla guida</string>
+    <string name="motion_call_warning_body">Il telefono indica un tragitto in auto, senza sapere chi è alla guida.</string>
+    <string name="motion_call_anyway">Chiama comunque</string>
+    <string name="motion_call_cancel">Annulla</string>
+</resources>

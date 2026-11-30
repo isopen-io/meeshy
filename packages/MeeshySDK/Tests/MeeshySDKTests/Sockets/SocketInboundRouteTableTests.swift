@@ -46,6 +46,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "message:countdown-started", "message:deleted", "message:edited", "message:expired", "message:hidden-for-me",
         "message:new", "message:pending-delivered", "message:pinned", "message:restored-for-me", "message:starred",
         "message:translation", "message:translation-shared", "message:unpinned", "message:view-once-purged",
+        "motion:cleared", "motion:updated",
         "notification:counts", "notification:deleted", "notification:deleted-bulk", "notification:new",
         "notification:read", "notification:read-bulk", "now-playing:changed", "now-playing:cleared",
         "participant:rights-updated", "participant:role-updated",

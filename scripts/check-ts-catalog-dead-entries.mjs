@@ -101,6 +101,10 @@ const KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE = new Set([
   // `GET /api/v1/relations/:userId/battery` — l'état d'UN Proche, lu par la fiche iOS (`RelationsEndpoint.byUserIdBattery`,
   // #14147) ; le web tient l'état de tous par l'instantané (`relations.battery`) et la socket, sans relecture unitaire.
   'relations.byUserIdBattery',
+  // `POST /api/v1/me/device/motion` — le mode de déplacement ne part que d'un TÉLÉPHONE (#18742) : le SDK iOS
+  // (`MeEndpoint.deviceMotion`, CoreMotion) et Android le lisent ; le web REÇOIT et n'émet aucun relevé (aucune API
+  // de navigateur ne lit l'activité de façon fiable).
+  'me.deviceMotion',
 ]);
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';

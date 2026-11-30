@@ -205,7 +205,7 @@
       "firstScreen": 47
     },
     "me": {
-      "total": 179,
+      "total": 229,
       "firstScreen": 69
     },
     "me-bookmarks": {
@@ -396,11 +396,11 @@
         "firstScreen": 69
       },
       "a": {
-        "total": 179,
+        "total": 229,
         "firstScreen": 69
       },
-      "motif": "L’avant-épure ne portait aucun accord explicite : le texte d’un consentement (quoi, à qui, comment le retirer) doit se lire en entier avant l’interrupteur, jamais derrière un (i)",
-      "issue": 18740
+      "motif": "L’avant-épure ne portait aucun accord explicite : le texte d’un consentement (quoi, à qui, comment le retirer) doit se lire en entier avant l’interrupteur, jamais derrière un (i) ; le mode de déplacement (#18742, +50) dit de même quoi, à qui et comment l’arrêter avant sa coupure globale",
+      "issue": 18742
     }
   }
 }

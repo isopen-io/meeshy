@@ -49,6 +49,10 @@ object SocketEventNames {
     const val SLEEP_UPDATED = "sleep:updated"
     const val SLEEP_CLEARED = "sleep:cleared"
 
+    // mode de déplacement (#18742, TEL-06) : serveur -> client, `user:<lecteur>` ; aucun événement montant (POST /me/device/motion)
+    const val MOTION_UPDATED = "motion:updated"
+    const val MOTION_CLEARED = "motion:cleared"
+
     // connection health
     const val HEARTBEAT_ACK = "heartbeat:ack"
 
@@ -355,6 +359,8 @@ object SocketEventNames {
         LOCAL_TIME_CLEARED,
         SLEEP_UPDATED,
         SLEEP_CLEARED,
+        MOTION_UPDATED,
+        MOTION_CLEARED,
         AUDIO_TRANSCRIPTION_READY,
         AUDIO_TRANSLATION_READY,
         AUTH_SESSION_REVOKED,

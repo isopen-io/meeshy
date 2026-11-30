@@ -107,6 +107,13 @@ public enum class RelationFeature(
      * Hors du verrou du Sang : on peut toujours cacher sa nuit à UN Sang.
      */
     DEVICE_SLEEP("device.sleep", RelationLevel.CLOSE, requiresConsent = true),
+
+    /**
+     * Le mode de déplacement (#18742, TEL-06) : au Sang seulement, sous un accord STOCKÉ par personne — aucun défaut actif,
+     * pas de verrou du Sang (hors pacte), aucune garde légale. « Peut-être au volant » (ACT-02, #18754) en est une
+     * présentation côté client, pas une feature.
+     */
+    DEVICE_MOTION("device.motion", RelationLevel.BLOOD, requiresConsent = true),
     ACQUAINTANCE_AUTO("acquaintance.auto", RelationLevel.PUBLIC, isDirected = true, isClosedToTeam = true),
     ;
 

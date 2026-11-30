@@ -47,6 +47,8 @@ import me.meeshy.ui.component.rememberConversationHere
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.sleep.SleepPersonSection
 import me.meeshy.ui.component.sleep.SleepPersonSurface
+import me.meeshy.ui.component.motion.MotionPersonSection
+import me.meeshy.ui.component.motion.MotionPersonSurface
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshySpacing
@@ -180,6 +182,13 @@ internal fun ConversationInfoSheet(
                         userId = peer,
                         name = title,
                         surface = SleepPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son mode de déplacement (#18742) : « À pied depuis 10 min », rien sans état ou une fois expiré.
+                    MotionPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = MotionPersonSurface.CONVERSATION_INFO,
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
                     )
                     // Son heure locale (#18739) : « Heure locale · 3:10 (UTC+9) », seulement quand nos heures diffèrent.

@@ -66,6 +66,8 @@ const ConversationInactivitySection = lazy(() => import('./inactivity-panel').th
 const ConversationPhoneCallSection = lazy(() => import('./phone-call-panel').then((m) => ({ default: m.ConversationPhoneCallSection })));
 const ConversationLocalTimeSection = lazy(() => import('./local-time-panel').then((m) => ({ default: m.ConversationLocalTimeSection })));
 const ConversationSleepSection = lazy(() => import('./sleep-panel').then((m) => ({ default: m.ConversationSleepSection })));
+/** LE MODE DE DÉPLACEMENT DE L'AUTRE (#18742) — dans un direct avec un Sang : l'état servi, jamais où, et « Partager mon mode de déplacement ». */
+const ConversationMotionSection = lazy(() => import('./motion-panel').then((m) => ({ default: m.ConversationMotionSection })));
 
 /**
  * **LES DÉTAILS D'UNE CONVERSATION** (#7829) — premier incrément de
@@ -303,6 +305,7 @@ export function ConversationDetailsSheet({
             <ConversationPhoneCallSection userId={batteryPeerId} name={title} language={language} deps={deps} />
             <ConversationLocalTimeSection userId={batteryPeerId} language={language} />
             <ConversationSleepSection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationMotionSection userId={batteryPeerId} name={title} language={language} deps={deps} />
             <ConversationPhoneReachabilitySection userId={batteryPeerId} language={language} />
             <ConversationBatterySection userId={batteryPeerId} name={title} language={language} deps={deps} />
           </Suspense>

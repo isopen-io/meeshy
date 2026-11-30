@@ -75,6 +75,7 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     case healthFall = "health.fall"
     case deviceLocalTime = "device.localTime"
     case deviceSleep = "device.sleep"
+    case deviceMotion = "device.motion"
     case acquaintanceAuto = "acquaintance.auto"
 
     /// `isRelationFeature` : une feature qu'un serveur plus récent ajoute n'est
@@ -95,7 +96,7 @@ public enum RelationFeature: String, CaseIterable, Sendable {
              .deviceUnreachable, .deviceSleep: return .close
         case .relayMyCommentsElsewhere, .audienceBlood, .listeningTitle,
              .locationLive, .locationHistory, .locationProximity, .deviceBatteryPull,
-             .safetyInactivity, .deviceCall, .healthFall: return .blood
+             .safetyInactivity, .deviceCall, .healthFall, .deviceMotion: return .blood
         case .dmDirect, .dmReadReceipts, .dmTyping, .presenceDnd, .audienceAcquaintances: return .acquaintance
         case .acquaintanceAuto, .dmRequest, .callRing: return .public
         case .viewsIdentity: return .community
@@ -109,7 +110,7 @@ public enum RelationFeature: String, CaseIterable, Sendable {
         case .bring, .talkie, .listeningCategory, .listeningTitle,
              .locationLive, .locationTemporary, .locationHistory, .locationProximity,
              .deviceBattery, .deviceBatteryPull, .deviceUnreachable, .safetyInactivity, .deviceCall, .healthFall,
-             .deviceSleep: return true
+             .deviceSleep, .deviceMotion: return true
         default: return false
         }
     }
@@ -127,8 +128,9 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     /// (`RELATION_LEVEL_DEFAULT_ON`, #20361) : chaque palier arrive avec ses fonctions actives,
     /// sans confirmation (la batterie dès Proche), réglables sous le Sang. `nil` = seul un accord
     /// stocké ouvre — c'est le cas du sommeil déduit (`device.sleep`, #18740), au Proche comme au Sang, derrière son
-    /// accord global (la garde légale que seul le serveur juge). Le serveur résout ; le miroir sert à ne pas proposer ce
-    /// qu'il refusera.
+    /// accord global (la garde légale que seul le serveur juge) — et du mode de déplacement (`device.motion`, #18742),
+    /// ouvert à un Sang à la fois, jamais par défaut ni verrouillé. Le serveur résout ; le miroir sert à ne pas proposer
+    /// ce qu'il refusera.
     public var emitterConsentDefaultLevel: RelationLevel? {
         switch self {
         case .listeningCategory, .deviceBattery, .deviceUnreachable: return .close

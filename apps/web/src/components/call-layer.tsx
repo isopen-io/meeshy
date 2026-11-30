@@ -9,6 +9,7 @@ import { useCallPresentation } from '@/lib/calls/use-call-presentation';
 import { callStore } from '@/lib/calls/call-store';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { maybeDrivingStore } from '@/lib/motion/maybe-driving-store';
 
 /**
  * **LA COUCHE D'APPEL** (#6382) — montée par la coquille sur TOUTES les
@@ -58,6 +59,10 @@ const CallRecordingLayer = lazy(() =>
 const CallBackPromptLayer = lazy(() =>
   Promise.all([import('./call-back-prompt-layer'), loadInterfaceCatalog(currentInterfaceLanguage())]).then(([module]) => module),
 );
+
+/* « Peut-être au volant » (#18754, ACT-02) : son chunk, chargé quand un appel attend l'avertissement — il charge
+   son catalogue lui-même, la coquille n'en paie qu'un `import()`. */
+const MaybeDrivingLayer = lazy(() => import('./maybe-driving-layer'));
 
 /**
  * **L'ÉTAGE DE L'APPEL** (#8727, jumelle de `CallWindowPresenter` iOS, #8725) —
@@ -122,12 +127,18 @@ export function CallLayer() {
   const rating = useStore(callStore, (state) => state.feedback !== null && state.call === null);
   const recording = useStore(callRecordingStore, (state) => state.view.kind !== 'idle' || state.notice !== null);
   const callingBack = useStore(callBackPromptStore, (state) => state.request !== null);
+  const maybeDriving = useStore(maybeDrivingStore, (state) => state.held !== null);
   const staged = active || recording || rating || hasCall;
   return (
     <>
       {callingBack ? (
         <Suspense fallback={null}>
           <CallBackPromptLayer />
+        </Suspense>
+      ) : null}
+      {maybeDriving ? (
+        <Suspense fallback={null}>
+          <MaybeDrivingLayer />
         </Suspense>
       ) : null}
       {staged ? (

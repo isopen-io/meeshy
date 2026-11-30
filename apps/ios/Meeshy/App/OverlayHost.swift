@@ -21,6 +21,7 @@ struct OverlayHost: ViewModifier {
                 PhoneCallCenter.start()
                 LocalTimeCenter.start()
                 SleepCenter.start()
+                MotionCenter.start()
                 FallDetectionCenter.start()
             }
             .sheet(isPresented: $isCrashSheetPresented) {

@@ -30,6 +30,7 @@ enum MessageSocketRoutes {
             phoneCall(manager),
             localTime(manager),
             sleep(manager),
+            motion(manager),
             fall(manager),
             sharedLocation(manager),
             conversations(manager),
