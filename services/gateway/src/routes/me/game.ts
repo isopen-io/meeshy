@@ -34,6 +34,7 @@ import { meGameArchiveRoutes } from './game-archive';
 import { meGameSeasonCalendarRoutes } from './game-season-calendar';
 import { meGameWave2Routes } from './game-wave2';
 import { meGamePhotoRoutes } from './game-photo';
+import { meGameGroupChallengeRoutes } from './game-group-challenge';
 import type { PackIndex } from '../../services/packs/PackIndex';
 
 export type GameRoutesOptions = {
@@ -217,6 +218,8 @@ export async function meGameRoutes(fastify: FastifyInstance, options: GameRoutes
   await fastify.register(meGameArchiveRoutes);
   // Les moments photo et l'atmosphère des cadres (#10162) : une table de routes à part, `GAME_PHOTO_ROUTES`.
   await fastify.register(meGamePhotoRoutes, options.packIndex ? { packIndex: options.packIndex } : {});
+  // Le défi de groupe de la semaine (#17380) : une table de routes à part, `GAME_GROUP_CHALLENGE_ROUTES`.
+  await fastify.register(meGameGroupChallengeRoutes);
   // Le calendrier des saisons servi (#10016) : la base, ou la constante.
   await fastify.register(meGameSeasonCalendarRoutes);
 }
