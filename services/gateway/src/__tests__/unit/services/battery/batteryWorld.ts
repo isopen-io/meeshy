@@ -10,6 +10,7 @@ export function batteryCacheInMemory() {
     entries,
     sets,
     get: (key: string) => Promise.resolve(entries.get(key)?.value ?? null),
+    getStrict: (key: string) => Promise.resolve(entries.get(key)?.value ?? null),
     set: (key: string, value: string, ttl?: number) => {
       entries.set(key, { value, ttl });
       return Promise.resolve();

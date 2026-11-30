@@ -145,8 +145,9 @@ final class CallControlsControllerTests: XCTestCase {
         XCTAssertEqual(said("CALL_NOT_ACTIVE"), String(localized: "call.invite.notActive", bundle: .main))
         XCTAssertTrue(said("NOT_A_CONTACT").contains("Léa"))
         XCTAssertTrue(said("ALREADY_IN_CALL").contains("Léa"))
-        let distinct = Set(["NOT_A_CONTACT", "ALREADY_IN_CALL", "MAX_PARTICIPANTS_REACHED", "PERMISSION_DENIED", "CALL_NOT_ACTIVE", "RATE_LIMITED"].map(said))
-        XCTAssertEqual(distinct.count, 6)
+        XCTAssertEqual(said("SERVICE_UNAVAILABLE"), String(localized: "call.invite.unavailable", bundle: .main))
+        let distinct = Set(["NOT_A_CONTACT", "ALREADY_IN_CALL", "MAX_PARTICIPANTS_REACHED", "PERMISSION_DENIED", "CALL_NOT_ACTIVE", "RATE_LIMITED", "SERVICE_UNAVAILABLE"].map(said))
+        XCTAssertEqual(distinct.count, 7)
         XCTAssertFalse(distinct.contains(generic))
     }
 
