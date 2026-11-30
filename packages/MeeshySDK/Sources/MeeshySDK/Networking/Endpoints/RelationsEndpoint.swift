@@ -28,6 +28,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case byUserIdPhoneReachabilitySettings(userId: String)
     case byUserIdRitual(userId: String)
     case byUserIdSettings(userId: String)
+    case byUserIdSleepSettings(userId: String)
     case config
     case falls
     case inactivity
@@ -38,6 +39,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case phoneCalls
     case phoneReachability
     case root
+    case sleep
     case summary
 
     public var path: String {
@@ -58,6 +60,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .byUserIdPhoneReachabilitySettings(let userId): return "/api/v1/relations/\(userId)/phone-reachability/settings"
         case .byUserIdRitual(let userId): return "/api/v1/relations/\(userId)/ritual"
         case .byUserIdSettings(let userId): return "/api/v1/relations/\(userId)/settings"
+        case .byUserIdSleepSettings(let userId): return "/api/v1/relations/\(userId)/sleep/settings"
         case .config: return "/api/v1/relations/config"
         case .falls: return "/api/v1/relations/falls"
         case .inactivity: return "/api/v1/relations/inactivity"
@@ -68,6 +71,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .phoneCalls: return "/api/v1/relations/phone-calls"
         case .phoneReachability: return "/api/v1/relations/phone-reachability"
         case .root: return "/api/v1/relations"
+        case .sleep: return "/api/v1/relations/sleep"
         case .summary: return "/api/v1/relations/summary"
         }
     }

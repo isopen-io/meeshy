@@ -130,6 +130,7 @@ describe('resolveRelationAccess — la matrice niveau -> feature', () => {
     ['device.call', 'BLOOD'],
     ['device.localTime', 'FRIEND'],
     ['health.fall', 'BLOOD'],
+    ['device.sleep', 'CLOSE'],
   ];
 
   it.each(EXPECTED_MINIMUM)('%s s\'ouvre exactement à partir de %s (consentement donné)', (feature, minimum) => {

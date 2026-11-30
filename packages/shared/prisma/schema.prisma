@@ -231,6 +231,13 @@ model User {
   fallAlertConsentedAt      DateTime?
   /// La version du texte d'accord lue (`FALL_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
   fallAlertConsentVersion   String?
+  /// Non nul = l'ACCORD EXPLICITE de montrer mon sommeil déduit (« dort », « réveillé·e depuis ») aux
+  /// personnes à qui je l'accorde, donné à cette date (#18740, TEL-04). Propre au sommeil — jamais celui de
+  /// la chute : son rythme peut révéler une donnée de santé (art. 9 par inférence). Nul = rien n'est
+  /// collecté ni servi. Optionnel, sans migration.
+  sleepSharingConsentedAt   DateTime?
+  /// La version du texte d'accord lue (`SLEEP_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
+  sleepSharingConsentVersion String?
   /// Pays appareil (Locale.current.region iOS) propage sur CHAQUE requete via
   /// X-Meeshy-Country, persiste par le middleware gateway deviceCountry.
   /// Signal continu (contrairement a registrationCountry, capture une seule
@@ -2375,6 +2382,12 @@ model RelationFeatureSetting {
   fallShared                 Boolean?
   /// Quand ce partage a été RETIRÉ (trace).
   fallWithdrawnAt            DateTime?
+  /// Partage du SOMMEIL DÉDUIT de `ownerId` à `otherId` (#18740), TRI-ÉTAT mais sans défaut actif : seul
+  /// `true` ouvre (au Proche comme au Sang, sous l'accord global `User.sleepSharingConsentedAt`) ; nul ou
+  /// `false` = refusé. Optionnel, sans migration.
+  sleepShared                Boolean?
+  /// Quand ce partage a été RETIRÉ (trace).
+  sleepWithdrawnAt           DateTime?
   /// Non nul = `ownerId` est en FANTÔME CIBLÉ pour `otherId` depuis cette date (#13937) : l'autre ne
   /// reçoit ni historique ni alerte de proximité, et rien ne lui dit pourquoi. Ce n'est pas un
   /// consentement : une ligne née d'un fantôme laisse ses quatre partages faux.

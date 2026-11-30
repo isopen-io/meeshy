@@ -39,8 +39,10 @@ describe('les défauts de chaque palier', () => {
 });
 
 describe('le verrou du Sang', () => {
-  it('porte toutes les fonctions à consentement sauf la position temporaire, et Ensemble', () => {
-    const expected = new Set([...RELATION_CONSENT_FEATURES].filter((feature) => feature !== 'location.temporary'));
+  it('porte toutes les fonctions à consentement sauf la position temporaire et le sommeil déduit, et Ensemble', () => {
+    // Le sommeil déduit (#18740) attend une décision du porteur avant tout verrou (analyse de conformité du 2026-11-30, § 4).
+    const unlocked = new Set(['location.temporary', 'device.sleep']);
+    const expected = new Set([...RELATION_CONSENT_FEATURES].filter((feature) => !unlocked.has(feature)));
     expected.add('together');
     expect(new Set(RELATION_BLOOD_LOCKED_FEATURES)).toEqual(expected);
   });

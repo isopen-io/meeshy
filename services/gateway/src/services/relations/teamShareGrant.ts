@@ -33,6 +33,7 @@ import { reconcilePhoneReachabilityOfAccount, type PhoneReachabilityRelayDeps } 
 import { reconcileInactivityOfAccount, type InactivityRelayDeps } from '../inactivityCheck/inactivityRelay';
 import { reconcilePhoneCallOfAccount, type PhoneCallRelayDeps } from '../phoneCall/phoneCallRelay';
 import { reconcileLocalTimeOfAccount, type LocalTimeRelayDeps } from '../localTime/localTimeRelay';
+import { reconcileSleepOfAccount, type SleepRelayDeps } from '../sleep/sleepRelay';
 import { reconcileFallOfAccount, type FallRelayDeps } from '../fallDetection/fallRelay';
 import { RITUAL_SHARE_FEATURE } from './relationConsent';
 import { ACCOUNT_STATE_SELECT, isUsableTeamAccount } from './usableAccount';
@@ -90,7 +91,7 @@ export type TeamShareRevocationDb = SharesBeyondLinkDb & Pick<PrismaClient, 'use
 
 export async function revokeTeamSharesOf(
   prisma: TeamShareRevocationDb,
-  params: { readonly userId: string; readonly now: Date; readonly nowPlaying?: NowPlayingRelayDeps; readonly battery?: BatteryRelayDeps; readonly phoneReachability?: PhoneReachabilityRelayDeps; readonly inactivity?: InactivityRelayDeps; readonly phoneCall?: PhoneCallRelayDeps; readonly fall?: FallRelayDeps; readonly localTime?: LocalTimeRelayDeps; readonly formerEmitters?: FormerEmitters },
+  params: { readonly userId: string; readonly now: Date; readonly nowPlaying?: NowPlayingRelayDeps; readonly battery?: BatteryRelayDeps; readonly phoneReachability?: PhoneReachabilityRelayDeps; readonly inactivity?: InactivityRelayDeps; readonly phoneCall?: PhoneCallRelayDeps; readonly fall?: FallRelayDeps; readonly localTime?: LocalTimeRelayDeps; readonly sleep?: SleepRelayDeps; readonly formerEmitters?: FormerEmitters },
 ): Promise<void> {
   const account = await prisma.user.findUnique({ where: { id: params.userId }, select: { role: true, ...ACCOUNT_STATE_SELECT } });
   if (isUsableTeamAccount(account)) return;
@@ -104,6 +105,7 @@ export async function revokeTeamSharesOf(
     params.phoneCall ? reconcilePhoneCallOfAccount(params.phoneCall, params.userId, shared) : Promise.resolve(),
     params.fall ? reconcileFallOfAccount(params.fall, params.userId, shared) : Promise.resolve(),
     params.localTime ? reconcileLocalTimeOfAccount(params.localTime, params.userId) : Promise.resolve(),
+    params.sleep ? reconcileSleepOfAccount(params.sleep, params.userId) : Promise.resolve(),
   ]);
   const failure = reconciled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   const nowPlaying = params.nowPlaying;

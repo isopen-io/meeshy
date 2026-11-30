@@ -51,6 +51,7 @@ export const RELATION_FEATURES = [
   'device.call',
   'health.fall',
   'device.localTime',
+  'device.sleep',
   'acquaintance.auto',
 ] as const;
 
@@ -95,6 +96,7 @@ export const RELATION_FEATURE_MIN_LEVEL: Readonly<Record<RelationFeature, Relati
   'device.call': 'BLOOD',
   'health.fall': 'BLOOD',
   'device.localTime': 'FRIEND',
+  'device.sleep': 'CLOSE',
   'acquaintance.auto': 'PUBLIC',
 };
 
@@ -169,6 +171,7 @@ export const RELATION_EMITTER_CONSENT_FEATURES: ReadonlySet<RelationFeature> = n
   'safety.inactivity',
   'device.call',
   'health.fall',
+  'device.sleep',
 ]);
 
 /**
@@ -180,6 +183,10 @@ export const RELATION_EMITTER_CONSENT_FEATURES: ReadonlySet<RelationFeature> = n
  * Sang). Une feature absente de cette table garde le sens historique : seul un accord stocké
  * l'ouvre (la position temporaire, un geste par partage). Résolution : `resolveEmitterConsent`
  * (`relation-emitter-consent.ts`).
+ *
+ * Le sommeil déduit (`device.sleep`, #18740) n'y figure PAS : son rythme peut révéler une donnée de
+ * santé (art. 9 par inférence, analyse de conformité du 2026-11-30) ; seul un accord stocké de la paire,
+ * sous l'accord GLOBAL propre de l'émetteur, l'ouvre — au Proche comme au Sang, en attendant le porteur.
  *
  * Écrite en LITTÉRAL : les miroirs Swift et Kotlin relisent cette table dans ce fichier.
  */
@@ -223,6 +230,10 @@ export const RELATION_BUNDLE_ONLY_FEATURES: ReadonlySet<RelationFeature> = new S
  * RGPD, donnée de santé) et la chute refusée sous 15 ans passent par `legallyBlocked`
  * (`resolveEmitterConsent`), jugé AVANT le verrou. La chute figure ici pour une seule raison :
  * entre Sangs qui ont l'accord de santé, elle ne se refuse plus à l'un d'eux.
+ *
+ * Le sommeil déduit (`device.sleep`, #18740) n'y figure PAS : interdire de cacher sa nuit à UN Sang
+ * sans les rétrograder tous est le scénario du contrôle coercitif ; le verrou attend une décision du
+ * porteur (analyse de conformité du 2026-11-30, § 4).
  */
 export const RELATION_BLOOD_LOCKED_FEATURES: ReadonlySet<RelationFeature> = new Set<RelationFeature>([
   'bring',
@@ -261,6 +272,7 @@ export const RELATION_CONSENT_FEATURES: ReadonlySet<RelationFeature> = new Set<R
   'safety.inactivity',
   'device.call',
   'health.fall',
+  'device.sleep',
 ]);
 
 /** Actions adressées à UNE AUTRE personne : elles n'ont aucun sens envers soi-même. */

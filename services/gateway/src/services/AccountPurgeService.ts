@@ -329,6 +329,9 @@ export async function anonymizeUserIdentity(
       // #18739 — le fuseau de l'appareil dit où vit la personne : il part avec le compte, et sa coupure aussi.
       deviceTimeZone: null,
       localTimeSharingDisabledAt: null,
+      // #18740 — l'accord au partage du sommeil part avec le compte : plus rien ne se range ensuite.
+      sleepSharingConsentedAt: null,
+      sleepSharingConsentVersion: null,
       // #19201 — la couleur d'accent de la vitrine se voit des autres : elle part avec le compte.
       profileAccentColor: null,
       // #19203 — le fantôme global de position est un réglage du compte : il part avec lui.

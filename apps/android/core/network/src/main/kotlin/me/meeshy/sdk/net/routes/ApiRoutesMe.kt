@@ -30,6 +30,8 @@ public object ApiRoutesMe {
     public const val DEVICE_CALL: String = "me/device/call"
     public const val DEVICE_CALL_SETTINGS: String = "me/device/call/settings"
     public const val DEVICE_REACHABILITY_SETTINGS: String = "me/device/reachability/settings"
+    public const val DEVICE_SLEEP: String = "me/device/sleep"
+    public const val DEVICE_SLEEP_SETTINGS: String = "me/device/sleep/settings"
     public const val DEVICE_TIME_ZONE: String = "me/device/time-zone"
     public const val DEVICE_TIME_ZONE_SETTINGS: String = "me/device/time-zone/settings"
     public const val ENGAGEMENT: String = "me/engagement"

@@ -873,6 +873,30 @@ export type {
   LocalTimeEmitterSettings,
 } from './local-time.js';
 export {
+  SLEEP_ANNOUNCEMENT_KINDS,
+  SLEEP_CONFIG,
+  SLEEP_CONSENT_MINIMUM_AGE,
+  SLEEP_CONSENT_VERSION,
+  SLEEP_SOURCES,
+  SLEEP_STATES,
+} from './sleep.js';
+export type {
+  SleepAnnouncement,
+  SleepAnnouncementKind,
+  SleepClearedEventData,
+  SleepConfig,
+  SleepConsentSettings,
+  SleepConsentUpdate,
+  SleepPersonSettings,
+  SleepReport,
+  SleepReportAck,
+  SleepSnapshot,
+  SleepSource,
+  SleepState,
+  SleepStateValue,
+  SleepUpdatedEventData,
+} from './sleep.js';
+export {
   FALL_CLEARED_REASONS,
   FALL_CONSENT_MINIMUM_AGE,
   FALL_CONSENT_VERSION,

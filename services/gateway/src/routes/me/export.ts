@@ -639,6 +639,9 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
               // #18748 — l'accord explicite aux alertes de chute, et la version du texte accepté.
               fallAlertConsentedAt: true,
               fallAlertConsentVersion: true,
+              // #18740 — l'accord explicite PROPRE au partage du sommeil, et la version du texte accepté.
+              sleepSharingConsentedAt: true,
+              sleepSharingConsentVersion: true,
               avatar: true,
               banner: true,
               systemLanguage: true,
