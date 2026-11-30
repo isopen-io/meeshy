@@ -8,7 +8,7 @@ import MeeshySDK
 /// inattendue ne doit pas relancer la ligne de la file. `post` est donc `nil`
 /// quand la charge ne se lit pas comme un `APIPost`, et l'écho du socket reste
 /// alors le seul réconciliateur, comme avant #13443.
-struct PublishedPostReply: Decodable {
+nonisolated struct PublishedPostReply: Decodable {
     let post: APIPost?
 
     init(from decoder: Decoder) throws {
@@ -30,7 +30,7 @@ struct PublishedPostReply: Decodable {
 /// Seul ce que le serveur annonce sur `post:created` y passe : une story et un
 /// statut partent sur `story:created` / `status:created`, et le fil les
 /// insérerait sinon comme des posts (`belongsToStoryTray`).
-enum PublicationConfirmation {
+nonisolated enum PublicationConfirmation {
 
     static func echo(of reply: PublishedPostReply, clientMutationId: String) -> SocketPostCreatedData? {
         guard let post = reply.post, !post.belongsToStoryTray else { return nil }
