@@ -13,6 +13,7 @@ import { registerRelationPhoneReachability } from './phone-reachability';
 import { registerRelationInactivity } from './inactivity';
 import { registerRelationPhoneCall } from './phone-call';
 import { registerRelationFall } from './fall';
+import { registerRelationLocalTime } from './local-time';
 
 /**
  * `/relations` — les CERCLES (#13933) : lire ses liens, baisser ou sortir, et le rituel du
@@ -29,6 +30,7 @@ export async function relationsRoutes(fastify: FastifyInstance): Promise<void> {
   registerRelationInactivity(fastify);
   registerRelationPhoneCall(fastify);
   registerRelationFall(fastify);
+  registerRelationLocalTime(fastify);
   registerRelationReads(fastify);
   registerRelationLower(fastify);
   registerRelationRitual(fastify);

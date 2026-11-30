@@ -28,6 +28,7 @@ import { forgetPhoneReachabilityOf, reconcilePhoneReachabilityOfAccount, type Ph
 import { reconcileInactivityOfAccount, type InactivityRelayDeps } from '../inactivityCheck/inactivityRelay';
 import { reconcilePhoneCallOfAccount, type PhoneCallRelayDeps } from '../phoneCall/phoneCallRelay';
 import { reconcileFallOfAccount, type FallRelayDeps } from '../fallDetection/fallRelay';
+import { reconcileLocalTimeOfAccount, type LocalTimeRelayDeps } from '../localTime/localTimeRelay';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 
 export type AccountExitDeps = {
@@ -37,6 +38,8 @@ export type AccountExitDeps = {
   readonly inactivity: InactivityRelayDeps;
   readonly phoneCall: PhoneCallRelayDeps;
   readonly fall: FallRelayDeps;
+  /** L'heure locale (#18739) ; absente, rien ne s'efface de ce côté. */
+  readonly localTime?: LocalTimeRelayDeps;
   readonly report: (error: unknown) => void;
 };
 
@@ -75,6 +78,8 @@ export async function prepareAccountExit(deps: AccountExitDeps, userId: string):
     await attempt(deps, () => reconcileInactivityOfAccount(deps.inactivity, userId, shared));
     await attempt(deps, () => reconcilePhoneCallOfAccount(deps.phoneCall, userId, shared));
     await attempt(deps, () => reconcileFallOfAccount(deps.fall, userId, shared));
+    const localTime = deps.localTime;
+    if (localTime) await attempt(deps, () => reconcileLocalTimeOfAccount(localTime, userId));
     if (!forget) return;
     await attempt(deps, () => forgetBatteryOf(deps.battery, userId));
     // Une réconciliation ratée garde le registre et la surveillance : le balayage soldera les lecteurs.
@@ -109,6 +114,7 @@ export function accountExitDepsOf(params: { readonly prisma: PrismaClient; reado
     inactivity: relays.inactivity,
     phoneCall: relays.phoneCall,
     fall: relays.fall,
+    localTime: relays.localTime,
     report: params.report,
   };
 }

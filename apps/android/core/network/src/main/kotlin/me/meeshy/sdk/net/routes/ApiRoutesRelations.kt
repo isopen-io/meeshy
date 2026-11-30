@@ -31,6 +31,7 @@ public object ApiRoutesRelations {
     public const val CONFIG: String = "relations/config"
     public const val FALLS: String = "relations/falls"
     public const val INACTIVITY: String = "relations/inactivity"
+    public const val LOCAL_TIMES: String = "relations/local-times"
     public const val LOCATIONS: String = "relations/locations"
     public const val LOCATIONS_MINE: String = "relations/locations/mine"
     public const val NOW_PLAYING: String = "relations/now-playing"

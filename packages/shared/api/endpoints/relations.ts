@@ -69,6 +69,9 @@ export const falls = '/api/v1/relations/falls';
 /** GET /api/v1/relations/inactivity */
 export const inactivity = '/api/v1/relations/inactivity';
 
+/** GET /api/v1/relations/local-times */
+export const localTimes = '/api/v1/relations/local-times';
+
 /** GET /api/v1/relations/locations */
 export const locations = '/api/v1/relations/locations';
 

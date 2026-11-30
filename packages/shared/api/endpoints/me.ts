@@ -66,6 +66,12 @@ export const deviceCallSettings = '/api/v1/me/device/call/settings';
 /** GET · PUT /api/v1/me/device/reachability/settings */
 export const deviceReachabilitySettings = '/api/v1/me/device/reachability/settings';
 
+/** PUT /api/v1/me/device/time-zone */
+export const deviceTimeZone = '/api/v1/me/device/time-zone';
+
+/** GET · PUT /api/v1/me/device/time-zone/settings */
+export const deviceTimeZoneSettings = '/api/v1/me/device/time-zone/settings';
+
 /** GET /api/v1/me/engagement */
 export const engagement = '/api/v1/me/engagement';
 

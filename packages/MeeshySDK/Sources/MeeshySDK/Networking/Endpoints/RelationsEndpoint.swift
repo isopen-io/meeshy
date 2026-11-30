@@ -31,6 +31,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case config
     case falls
     case inactivity
+    case localTimes
     case locations
     case locationsMine
     case nowPlaying
@@ -60,6 +61,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .config: return "/api/v1/relations/config"
         case .falls: return "/api/v1/relations/falls"
         case .inactivity: return "/api/v1/relations/inactivity"
+        case .localTimes: return "/api/v1/relations/local-times"
         case .locations: return "/api/v1/relations/locations"
         case .locationsMine: return "/api/v1/relations/locations/mine"
         case .nowPlaying: return "/api/v1/relations/now-playing"
