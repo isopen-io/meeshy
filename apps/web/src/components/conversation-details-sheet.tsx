@@ -12,12 +12,14 @@ import type { ConversationsDeps } from '@/lib/api/conversations';
 import { sessionStore } from '@/lib/api/session';
 import type { Conversation } from '@/lib/api/types';
 import { departureKindsOf, departureStore, type DepartureKind } from '@/lib/conversation-departure';
+import { useGamePrefs } from '@/lib/game/preferences';
 import { conversationStore, effectiveFlagsOf } from '@/lib/conversation-store';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { translateConversationManage } from '@/lib/i18n-conversation-manage-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { peerOf } from '@/lib/view/conversation';
 import { managementOf } from '@/lib/view/conversation-management';
+import { mayAskGroupChallenge } from '@/lib/view/group-challenge';
 import { rowConversationActions } from '@/lib/view/row-actions';
 import { shareConversationLink, type ConversationShareOutcome } from '@/lib/view/conversation-share-link';
 import type { PortailPartage } from '@/lib/view/invitation';
@@ -50,6 +52,10 @@ const ConversationStatsSection = lazy(() => import('./conversation-stats-section
  * explication ni son catalogue ne voyagent avec la feuille tant qu'elle n'est
  * pas montrée. Placée, comme la rangée de sécurité d'iOS, sous les actions.
  */
+/* LE DÉFI DU GROUPE (#21069) — chargé à la demande, pour un groupe seulement : un tête-à-tête n'en paie aucun octet. */
+const ConversationGroupChallengeSection = lazy(() =>
+  import('./conversation-group-challenge-section').then((m) => ({ default: m.ConversationGroupChallengeSection })),
+);
 const ConversationEncryptionSection = lazy(() => import('./conversation-encryption-section').then((m) => ({ default: m.ConversationEncryptionSection })));
 
 /**
@@ -179,6 +185,8 @@ export function ConversationDetailsSheet({
    */
   const signedIn = useStore(sessionStore, (state) => state.session.status === 'authenticated') || deps.source === 'fixtures';
   const canViewStats = signedIn;
+  const { hidden: gameHidden } = useGamePrefs();
+  const askGroupChallenge = mayAskGroupChallenge({ type: conversation.type, signedIn, gameHidden });
   const batteryPeer = peerOf(conversation, viewerId);
   const batteryPeerId = batteryPeer?.userId ?? batteryPeer?.user?.id ?? undefined;
   const createdOn = createdOnOf(conversation.createdAt, language);
@@ -312,6 +320,12 @@ export function ConversationDetailsSheet({
           {...(onJumpToMessage === undefined ? {} : { onJumpToMessage })}
           {...(canJumpTo === undefined ? {} : { canJumpTo })}
         />
+
+        {askGroupChallenge ? (
+          <Suspense fallback={null}>
+            <ConversationGroupChallengeSection conversationId={conversation.id} deps={deps} />
+          </Suspense>
+        ) : null}
 
         {canViewStats ? (
           <Suspense fallback={null}>

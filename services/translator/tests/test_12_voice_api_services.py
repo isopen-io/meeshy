@@ -17,6 +17,7 @@ import numpy as np
 # Ajouter le chemin src pour les imports
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+from service_token import service_client  # noqa: E402
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -764,7 +765,6 @@ class TestVoiceAPIRouter:
     @pytest.mark.asyncio
     async def test_health_endpoint(self, mock_services):
         """Test l'endpoint health"""
-        from fastapi.testclient import TestClient
         from fastapi import FastAPI
         from api.voice_api import create_voice_api_router
 
@@ -772,7 +772,7 @@ class TestVoiceAPIRouter:
         router = create_voice_api_router(**mock_services)
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/api/v1/health")
 
         assert response.status_code == 200
@@ -784,7 +784,6 @@ class TestVoiceAPIRouter:
     @pytest.mark.asyncio
     async def test_languages_endpoint(self, mock_services):
         """Test l'endpoint languages"""
-        from fastapi.testclient import TestClient
         from fastapi import FastAPI
         from api.voice_api import create_voice_api_router
 
@@ -792,7 +791,7 @@ class TestVoiceAPIRouter:
         router = create_voice_api_router(**mock_services)
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/api/v1/voice/languages")
 
         assert response.status_code == 200
