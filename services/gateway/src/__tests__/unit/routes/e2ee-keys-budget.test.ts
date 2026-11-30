@@ -59,6 +59,7 @@ async function appOver(store: FakeE2EEStore): Promise<FastifyInstance> {
     relay: createE2EEEnvelopeRelay({ prisma: store.prisma as never }),
     mayReadKeysOf: async () => true,
     closeSession: async () => true,
+    closeBlockedUntil: async () => null,
     keyBudget: createKeyReservationBudget(),
   });
   await app.ready();

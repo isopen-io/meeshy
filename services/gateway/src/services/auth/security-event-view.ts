@@ -81,6 +81,7 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
   ACCOUNT_UNLOCKED: 'system',
   SESSION_CLOSED_BY_TEAM: 'system',
   SESSIONS_CLOSED_BY_TEAM: 'system',
+  SELECTED_SESSIONS_CLOSED_BY_TEAM: 'system',
 };
 
 type ActorTrace = {

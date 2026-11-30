@@ -378,6 +378,7 @@ export class EngagementService {
         axisKey: operationKey,
         points,
         today,
+        timezone: inputs.timezone,
         previous: conversationRow,
       });
     }

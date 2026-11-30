@@ -126,12 +126,22 @@ const CARRIER_SELECT = {
   ephemeralDuration: true,
 } as const;
 
+/**
+ * L'image d'aperçu qu'une passerelle compose (#21169) ne se sert que par
+ * `GET /posts/:postId/og.png`, qui relit la loi de lecture anonyme à chaque
+ * requête : par chemin, une publication devenue privée, supprimée ou expirée
+ * resterait lisible à quiconque a gardé l'adresse.
+ */
+const COMPOSED_PREVIEW_PREFIX = 'og-images/';
+const isComposedPreviewKey = (storageKey: string): boolean =>
+  storageKey.replace(/^\/+/, '').startsWith(COMPOSED_PREVIEW_PREFIX);
+
 export async function resolveFileRouteVerdict(
   storageKey: string,
   prisma: FileRouteVerdictPrisma,
   now: Date
 ): Promise<FileRouteVerdict> {
-  if (isRefusedPostTrackKey(storageKey)) return { kind: 'gone' };
+  if (isRefusedPostTrackKey(storageKey) || isComposedPreviewKey(storageKey)) return { kind: 'gone' };
   const owners = await ownerRowsOf(storageKey, prisma);
   if (owners.length > 0) return verdictFor(owners, prisma, now);
   return TRANSLATED_TRACK.test(storageKey) ? { kind: 'gone' } : { kind: 'not-an-attachment' };

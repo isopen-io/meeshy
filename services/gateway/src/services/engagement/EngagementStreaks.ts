@@ -149,7 +149,7 @@ export class EngagementStreaks {
       ...(credit.conversationId !== undefined ? { conversationId: credit.conversationId } : {}),
     });
     if (act === null) return;
-    const advance = await this.acts.advance(credit.userId, act, credit.today);
+    const advance = await this.acts.advance(credit.userId, act, credit.today, credit.timezone);
     if (advance === null) return;
     const tiers = credit.scale.streaks?.acts[act] ?? [];
     for (const tier of crossedStreakTiers(tiers, advance.previousDays, advance.currentDays)) {

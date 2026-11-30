@@ -22,7 +22,7 @@ describe('la feuille de la landing ne déclare pas deux fois la même classe', (
     expect(topLevelRuleCount('.ld-qr')).toBe(1);
     expect(topLevelRuleCount('.ld-qr img')).toBe(1);
     const html = renderToStaticMarkup(<LandingPage language="fr" copy={LANDING_COPY.fr} />);
-    expect(html.match(/class="ld-qr"/g)?.length).toBe(2);
+    expect(html.match(/class="ld-qr"/g)?.length).toBe(1);
   });
 
   test('sur un écran tactile, le QR et sa consigne s’effacent devant le lien : on ne flashe pas son propre écran (#10811)', () => {
@@ -35,5 +35,20 @@ describe('la feuille de la landing ne déclare pas deux fois la même classe', (
     const html = renderToStaticMarkup(<LandingPage language="fr" copy={LANDING_COPY.fr} />);
     expect(html).toContain('class="ld-step-num"');
     expect(topLevelRuleCount('.ld-step-num')).toBe(1);
+  });
+
+  test('le halo est borné au héros : 520 px, plus jamais 900 (#21170, planche § 12)', () => {
+    const glow = /^\.ld-glow \{([\s\S]*?)\n\}/m.exec(css)?.[1] ?? '';
+    expect(glow).toContain('height: 520px;');
+  });
+
+  test('le titre du héros monte jusqu’à 60 px, pas au-delà (#21170, décision du 2026-11-30)', () => {
+    const title = /^\.ld-hero h1 \{([\s\S]*?)\n\}/m.exec(css)?.[1] ?? '';
+    expect(title).toMatch(/font-size: clamp\(2\.25rem, [^,]+, 3\.75rem\);/);
+  });
+
+  test('sur grand écran, le héros pose la promesse et le QR à gauche, les boutiques et l’aperçu à droite (#21170, planche § 4)', () => {
+    expect(css).toContain('"copy stores"');
+    expect(css).toContain('"entry preview"');
   });
 });

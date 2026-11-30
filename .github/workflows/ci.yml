@@ -749,6 +749,56 @@ jobs:
           cd apps/web
           node scripts/check-institutional.mjs
 
+      # LE CADRE DE LA VITRINE (#21170) : la barre tient sur une rangée, le menu
+      # `<details>` s'ouvre sans script et tient dans l'écran, le pied montre
+      # ses trois groupes et « Supprimer mon compte », en clair et en sombre —
+      # sur les documents prérendus du même `dist`.
+      - name: Gate cadre de la vitrine
+        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-vitrine-chrome.mjs
+
+      # LA LANDING (#21170, planche vitrine § 4) : sur téléphone, le héros se lit
+      # promesse → boutiques → aperçu → lien /world ; sur grand écran, deux
+      # colonnes ; le halo s'arrête au héros et les étapes commencent par le QR,
+      # en clair et en sombre — sur les landings prérendues du même `dist`.
+      - name: Gate landing de la vitrine
+        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-landing-hero.mjs
+
+      # LES PAGES LONGUES (#21170, planche vitrine § 5) : sommaire replié sur
+      # téléphone au-delà de six sections et collé à gauche en bureau, une
+      # entrée amène sa section sous l'en-tête collant, titre de 30 à 44 px,
+      # en clair et en sombre — sur les pages prérendues du même `dist`.
+      - name: Gate pages longues de la vitrine
+        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-long-page.mjs
+
+      # L'AIDE ET LE CONTACT (#21170, planche vitrine § 6 et § 7) : la FAQ en
+      # volets <details> qui s'ouvrent sans script, une ancre de question ouvre
+      # son volet sous l'en-tête collant, les thèmes en puces sur téléphone et
+      # en sommaire en bureau, le contact en trois cartes — clair et sombre.
+      - name: Gate aide et contact de la vitrine
+        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-help-pages.mjs
+
+      # LA PAGE DE SUPPRESSION DE COMPTE (#21170, planche vitrine § 8) : le guide
+      # statique de /account/deletion, celui que Google Play lit, sans glyphe
+      # d'alerte, sans défilement de côté, étapes puis bouton puis données sur
+      # téléphone, deux colonnes sans trou en bureau et retournées en arabe.
+      - name: Gate guide de suppression de compte
+        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-deletion-guide.mjs
+
       # LES ADRESSES ÉMISES SONT SERVIES (#7312) : il part de ce que l'app iOS,
       # le SDK, la passerelle et le web ÉMETTENT vers meeshy.me, et non des
       # pages déjà servies — `/help`, `/faq`, `/download` et `/reel/<id>` sont

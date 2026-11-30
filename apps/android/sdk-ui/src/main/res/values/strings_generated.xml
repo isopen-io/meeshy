@@ -193,14 +193,20 @@
     <string name="content_card_a11y_saves">%1$d saves</string>
     <string name="content_card_a11y_slide_position">Media %1$d of %2$d</string>
     <string name="content_card_a11y_story_by">Story by %1$s</string>
+    <string name="content_card_a11y_viewed_by_you">Seen</string>
     <plurals name="content_card_a11y_views">
         <item quantity="one">%1$d view</item>
         <item quantity="other">%1$d views</item>
     </plurals>
+    <string name="content_card_favorite">Favorite</string>
     <string name="content_card_kind_mood">Mood</string>
     <string name="content_card_kind_post">Post</string>
     <string name="content_card_kind_reel">Reel</string>
     <string name="content_card_kind_story">Story</string>
+    <string name="content_card_like">Like</string>
+    <string name="content_card_like_failure">Error liking post</string>
+    <string name="content_card_view_profile">View profile</string>
+    <string name="content_card_viewers">Views</string>
     <string name="content_failure_retry">Retry</string>
     <string name="content_failure_server_title">Meeshy couldn\'t load this content</string>
     <string name="content_failure_unavailable_title">This content is no longer available</string>

@@ -4,7 +4,7 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect, jest } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import Fastify, { FastifyReply, FastifyRequest } from 'fastify';
 import fastJsonStringify from 'fast-json-stringify';
 
@@ -61,6 +61,13 @@ function makePrisma(options: { rows?: ReturnType<typeof row>[]; participant?: un
 }
 
 describe('loadViewerEngagements — UNE lecture par page', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now: Date.UTC(2026, 8, 15, 12), doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'setTimeout', 'setInterval'] });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('lit toute la page en une requête groupée, et résout chaque ligne au jour du lecteur', async () => {
     const prisma = makePrisma({
       rows: [row('c-1'), row('c-2', { day: new Date(utcToday().getTime() - ONE_DAY) }), row('c-3', { day: new Date(utcToday().getTime() - 3 * ONE_DAY) })],

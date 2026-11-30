@@ -121,6 +121,14 @@ export const OPS_ONLY_ROUTES: readonly OpsOnlyRoute[] = [
   },
   {
     method: 'GET',
+    path: '/api/v1/posts/:postId/og.png',
+    reason:
+      "`services/gateway/src/routes/links/unfurl.ts` (#21169) — l'IMAGE que la page d'aperçu ci-dessus " +
+      "annonce en `og:image`, composée par la passerelle pour les ROBOTS d'aperçu : aucun écran d'app ne " +
+      "l'appelle, chaque client peint la face d'une publication lui-même depuis la graine (#21166).",
+  },
+  {
+    method: 'GET',
     path: '/api/v1/@:username',
     reason:
       "`services/gateway/src/routes/users/profile-short-address.ts` (#18862) — l'adresse courte " +

@@ -38,7 +38,7 @@
  * sont deux CONSOMMATEURS Tailwind distincts (`@theme` ne traverse pas un
  * `@import`, et `institutional.css` n'importe pas `app.css` — poids oblige,
  * voir le doc-comment en tête de fichier), qui doivent donc chacun DÉCLARER
- * les noms de rôle qu'ils emploient. Sans ce bloc, `text-body`, `text-screen`,
+ * les noms de rôle qu'ils emploient. Sans ce bloc, `text-body`,
  * `text-thread`, `text-brand`, `text-secondary` ne correspondaient à AUCUNE
  * classe émise ici : `check-utilities.mjs` ne l'a pas vu parce qu'il
  * CONCATÈNE les deux feuilles produites avant de comparer — une classe vivante
@@ -53,13 +53,12 @@
  * reste le nom de la couleur muette, `text-caption` porte le `font-size`. Les
  * quatre usages de `page.tsx` combinent les deux classes.
  *
- * Les TROIS rayons ci-dessous portent la même dette, trouvée en vérifiant la
- * feuille produite classe par classe (revue de #5606) : `rounded-card`,
- * `rounded-hero`, `rounded-chip` sont les rôles que `page.tsx` emploie déjà —
- * cartes, bloc « lancer la conversation », pilules de lien — et qui rendaient,
- * comme la typographie, à leurs valeurs par défaut (aucun rayon). */
+ * Le rayon ci-dessous porte la même dette, trouvée en vérifiant la feuille
+ * produite classe par classe (revue de #5606) : `rounded-card` est le rôle
+ * des cartes de `page.tsx`, qui rendait, comme la typographie, à sa valeur
+ * par défaut (aucun rayon). `text-screen` (30 px) a quitté ces pages : la
+ * charte l'interdit, le titre de page a son rôle `.inst-h1` (#21170). */
 @theme inline {
-  --text-screen: var(--text-3xl);
   --text-thread: var(--text-xl);
   --text-brand: var(--text-lg);
   --text-body: var(--text-md);
@@ -67,8 +66,6 @@
   --text-caption: var(--text-sm);
 
   --radius-card: var(--radius-lg);
-  --radius-hero: var(--radius-xl);
-  --radius-chip: var(--radius-pill);
 }
 
 @layer base {
@@ -116,4 +113,429 @@
   color: white;
   background-color: var(--ios-indigo-500);
   border-radius: var(--radius-pill);
+}
+
+/* LE SÉLECTEUR SANS SCRIPT des pages non traduites (`LanguageMenu`, #10071) —
+ * une divulgation de liens. Il vit ici et non dans `site-chrome.css` : seules
+ * ces pages le rendent, la landing n'en paie pas les octets (#21170). */
+.ld-language-menu {
+  position: relative;
+}
+.ld-language-menu > summary {
+  list-style: none;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--v-ink);
+}
+.ld-language-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.ld-language-menu ul {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  z-index: 6;
+  min-width: 11rem;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 14px;
+  background: var(--v-card);
+  border: 0.5px solid var(--v-edge);
+  box-shadow: var(--v-shadow);
+}
+.ld-language-menu li a {
+  display: flex;
+  align-items: center;
+  min-height: var(--v-tap);
+  padding-inline: 12px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.ld-language-menu li a:hover {
+  background: var(--v-fill);
+}
+
+/* LE GABARIT DES PAGES LONGUES (#21170, planche vitrine § 5) — fil d'Ariane,
+ * date et durée de lecture sous le titre, sommaire replié sous le titre sur
+ * téléphone et collé à gauche en bureau, carte d'aide finale. Les rôles de
+ * couleur sont ceux de `vitrine.css` : aucune couleur écrite ici. */
+.inst-main {
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: 0 max(20px, env(safe-area-inset-right)) 64px max(20px, env(safe-area-inset-left));
+  box-sizing: border-box;
+}
+.inst-column {
+  min-width: 0;
+}
+.inst-doc-head {
+  display: grid;
+  gap: 10px;
+  padding-block: 28px 8px;
+}
+.inst-crumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--v-ink-2);
+}
+/* Le séparateur est dessiné, hors de l'arbre d'accessibilité ; Safari 16 ne
+ * lit pas le texte alternatif de `content` et garde la première déclaration. */
+.inst-crumb li + li::before {
+  content: '›';
+  content: '›' / '';
+  margin-inline-end: 6px;
+}
+.inst-crumb a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--v-hairline);
+  text-underline-offset: 3px;
+}
+.inst-h1 {
+  margin: 0;
+  font-size: clamp(1.875rem, 1.25rem + 2vw, 2.75rem);
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--v-ink);
+  text-wrap: balance;
+}
+.inst-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--v-ink-2);
+}
+/* Une mention passe à la ligne entière avant de se couper ; seule une mention
+ * plus large que l'écran (la disponibilité du contact) se coupe en elle-même. */
+.inst-meta span {
+  min-width: 0;
+}
+/* Le point ne sépare que deux mentions sur la même ligne : sur un téléphone
+ * étroit, la durée passe dessous, sans point orphelin en tête de ligne. */
+@media (min-width: 481px) {
+  .inst-meta span + span::before {
+    content: '·';
+    content: '·' / '';
+    margin-inline-end: 8px;
+  }
+}
+
+/* LE SOMMAIRE DU TÉLÉPHONE — un `<details>` : le navigateur l'ouvre et le
+ * ferme sans script ; replié par défaut au-delà de six sections. */
+.inst-toc {
+  margin-block: 16px 8px;
+  border: 0.5px solid var(--v-edge);
+  border-radius: 16px;
+  background: var(--v-card);
+}
+.inst-toc > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding-inline: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.inst-toc > summary::-webkit-details-marker {
+  display: none;
+}
+.inst-toc > summary::after {
+  content: '▾';
+  content: '▾' / '';
+  color: var(--v-ink-3);
+  transition: rotate 180ms ease;
+}
+.inst-toc[open] > summary::after {
+  rotate: 180deg;
+}
+.inst-toc ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-block: 0 12px;
+  padding-inline: 36px 16px;
+  font-size: 15px;
+}
+.inst-toc li a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--v-tap);
+  color: var(--v-ink-2);
+}
+.inst-toc-side {
+  display: none;
+}
+.inst-section {
+  scroll-margin-top: calc(76px + env(safe-area-inset-top));
+}
+
+/* LA CARTE D'AIDE — la rangée de suite : une carte, un appel principal. */
+.inst-help {
+  display: grid;
+  gap: 12px;
+  margin-top: 40px;
+  padding: 18px;
+  border: 0.5px solid var(--v-edge);
+  border-radius: 20px;
+  background: var(--v-card);
+}
+.inst-help h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--v-ink);
+}
+.inst-help p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--v-ink-2);
+}
+.inst-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* LA FAQ EN VOLETS (#21170, planche vitrine § 6) — un thème s'annonce par un
+ * surtitre, chaque question est un `<details>` : le navigateur l'ouvre sans
+ * script, la recherche dans la page trouve le texte replié. */
+.inst-section--theme {
+  margin-top: 18px;
+}
+.inst-theme-title {
+  margin: 18px 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--v-ink-2);
+}
+.inst-qa-list {
+  display: grid;
+  gap: 8px;
+}
+.inst-qa {
+  border: 0.5px solid var(--v-edge);
+  border-radius: 16px;
+  background: var(--v-card);
+}
+.inst-qa > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 16px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--v-ink);
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.inst-qa > summary::-webkit-details-marker {
+  display: none;
+}
+/* Le chevron est dessiné, hors de l'arbre d'accessibilité : bas replié,
+ * haut ouvert. */
+.inst-qa > summary::after {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-inline-end: 2px solid var(--v-ink-2);
+  border-bottom: 2px solid var(--v-ink-2);
+  transform: rotate(45deg) translate(-2px, -2px);
+  transition: transform 200ms ease;
+}
+.inst-qa[open] > summary::after {
+  transform: rotate(-135deg) translate(-2px, -2px);
+}
+/* L'ancre d'une question est sa réponse : la marge garde la QUESTION, posée
+ * juste au-dessus, sous l'en-tête collant. */
+.inst-qa-answer {
+  padding: 0 16px 16px;
+  scroll-margin-top: calc(76px + 72px + env(safe-area-inset-top));
+}
+.inst-qa-answer p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--v-ink);
+}
+
+/* LES THÈMES SUR TÉLÉPHONE — des puces qui sont des ancres ; la rangée défile
+ * de côté en elle-même. La pastille dessinée fait 36 px, la cible 44. */
+.inst-chips ul {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.inst-chips ul::-webkit-scrollbar {
+  display: none;
+}
+.inst-chip {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--v-tap);
+  padding-inline: 12px;
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--v-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+.inst-chip::before {
+  content: '';
+  position: absolute;
+  inset: 4px 0;
+  z-index: -1;
+  border-radius: var(--v-radius-chip);
+  background: var(--v-fill);
+}
+
+/* LE CONTACT (#21170, planche vitrine § 7) — trois cartes empilées sur
+ * téléphone, l'e-mail en tête ; trois colonnes dès que la place les tient. */
+.inst-contact {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.inst-contact-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 16px;
+  border: 0.5px solid var(--v-edge);
+  border-radius: 20px;
+  background: var(--v-card);
+}
+.inst-contact-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--v-brand) 16%, transparent);
+  color: var(--v-brand-ink);
+}
+.inst-contact-card h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--v-ink);
+}
+.inst-contact-card address {
+  display: grid;
+  font-size: 15px;
+  font-style: normal;
+  color: var(--v-ink);
+}
+.inst-contact-card .ld-btn {
+  width: 100%;
+  box-sizing: border-box;
+  padding-inline: 12px;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 720px) {
+  .inst-contact {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .inst-contact-card .ld-btn {
+    width: auto;
+    justify-self: start;
+  }
+}
+
+/* LE BUREAU — la colonne de lecture garde ses 44 rem ; le sommaire se colle
+ * à sa gauche. Le surlignage de la section en cours (`scroll-target-group`,
+ * `:target-current`) est retiré (#21196) : le minifieur CSS embarqué dans
+ * rolldown ne reconnaît pas encore `:target-current` et fait échouer TOUTE
+ * la construction web — alors que la fonctionnalité est "Limited
+ * availability" (Chrome/Edge 140+ seulement) et exigeait de toute façon un
+ * repli JS testé (IntersectionObserver) sous la politique de navigateurs
+ * d'`apps/web`, jamais posée ici. Voir #21196 pour la réintroduction via ce
+ * repli. */
+@media (min-width: 1080px) {
+  .inst-main--toc {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 44rem);
+    gap: 56px;
+    justify-content: center;
+    max-width: calc(240px + 56px + 44rem + 80px);
+  }
+  .inst-main--toc .inst-toc-phone {
+    display: none;
+  }
+  .inst-toc-side {
+    display: block;
+    position: sticky;
+    top: calc(84px + env(safe-area-inset-top));
+    align-self: start;
+    max-height: calc(100dvh - 104px);
+    overflow-y: auto;
+    padding-top: 56px;
+    font-size: 14px;
+  }
+  .inst-toc-side h2 {
+    margin: 0 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--v-ink-2);
+  }
+  .inst-toc-side ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-inline-start: 1px solid var(--v-hairline);
+  }
+  .inst-toc-side a {
+    display: block;
+    margin-inline-start: -1px;
+    padding: 7px 14px;
+    border-inline-start: 2px solid transparent;
+    color: var(--v-ink-2);
+  }
+  .inst-toc-side a:hover {
+    color: var(--v-ink);
+  }
+  .inst-doc-head {
+    padding-block: 56px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inst-toc > summary::after,
+  .inst-qa > summary::after {
+    transition: none;
+  }
 }
