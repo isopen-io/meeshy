@@ -163,6 +163,13 @@ describe('une piste dérivée dont la pièce ne résout plus est refusée (#9588
     });
   });
 
+  it("refuse l'image d'aperçu composée d'une publication : elle ne se sert que par /posts/:postId/og.png, qui relit la loi de lecture anonyme (#21169)", async () => {
+    const prisma = prismaWith([], []);
+    const key = 'og-images/68f2a81417a557e8ce4ddfc1/3f9a0c2b-landscape.png';
+
+    expect(await resolveFileRouteVerdict(key, prisma, after(1_000))).toEqual({ kind: 'gone' });
+  });
+
   it('sert la piste d’une pièce ordinaire qui résout encore', async () => {
     const prisma = prismaWith([piece({})], [carrier({})]);
 
