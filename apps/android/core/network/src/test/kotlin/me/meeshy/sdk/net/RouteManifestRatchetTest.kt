@@ -154,8 +154,10 @@ class RouteManifestRatchetTest {
          * `CommunityApi` (#20078 : les intendants lisent et tranchent les demandes sur Android).
          * 157 : plus les deux routes du défi de groupe de la semaine (#21062, lecture et choix), servies avant leur écran
          * Android ; #21074 les portera.
+         * 155 : moins ces deux routes, que porte `GameApi` (#21074 : un groupe voit ses trois défis de la semaine et en
+         * choisit un en un geste, sur Android).
          */
-        const val TO_PORT_CEILING = 157
+        const val TO_PORT_CEILING = 155
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

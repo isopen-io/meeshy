@@ -433,9 +433,7 @@
     "PUT /api/v1/users/me/highlights/order",
     "GET /api/v1/communities/:id/entries/stats",
     "GET /api/v1/me/location/ghost",
-    "GET /api/v1/me/location/blood-settings",
-    "GET /api/v1/me/game/group-challenges/:conversationId",
-    "POST /api/v1/me/game/group-challenges/:conversationId/choose"
+    "GET /api/v1/me/location/blood-settings"
    ]
   },
   {
