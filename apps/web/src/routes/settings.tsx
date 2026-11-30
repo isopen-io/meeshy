@@ -28,6 +28,7 @@ import { href, navigate } from '@/routes/route-table';
 import { AccountSwitcherSheet, SwitchAccountButton } from '@/routes/settings-accounts';
 import { CircleNotifySection } from '@/routes/settings-circle-notify';
 import { PublisherPageSection } from '@/routes/settings-publisher-page';
+import { VoiceSection } from '@/routes/settings-voice';
 import {
   AboutSection,
   AccountSection,
@@ -285,6 +286,7 @@ function SettingsHome() {
               if (outcome.status !== 'saved') setNotice(translate(language, notices[outcome.status]));
             }}
           />
+          <VoiceSection language={language} enabled={sessionUser !== null && apiDeps.source !== 'fixtures'} online={online} onNotice={setNotice} />
           <DataSection language={language} deviceTranslation={deviceTranslation} />
           <PacksSection language={language} />
           <PublisherPageSection
