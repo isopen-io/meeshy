@@ -31,6 +31,7 @@ import me.meeshy.ui.haptics.MeeshyHaptics
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
+import me.meeshy.ui.component.input.PhoneNumberHintChip
 
 /** Section Téléphone : saisie, envoi du code SMS, code à 6 chiffres, vérification. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -46,21 +47,7 @@ internal fun SecurityPhoneSection(state: AccountContactUiState, viewModel: Accou
         )
         when {
             state.phoneSent -> PhoneCodeRow(state, viewModel, haptics)
-            state.isEditingPhone -> SecurityEditRow(
-                value = state.newPhone,
-                onValueChange = viewModel::onNewPhoneChange,
-                label = stringResource(R.string.account_contact_phone_new_label),
-                keyboardType = KeyboardType.Phone,
-                autofill = AutofillType.PhoneNumber,
-                canSubmit = state.canSubmitPhone,
-                isSubmitting = state.phoneLoading,
-                haptics = haptics,
-                onCancel = viewModel::cancelEditPhone,
-                onSubmit = viewModel::submitPhoneChange,
-                placeholder = stringResource(R.string.security_phone_placeholder),
-                submitLabel = stringResource(R.string.account_contact_phone_send_code),
-                fieldError = state.phoneRefusal?.let { phoneRefusalText(it) },
-            )
+            state.isEditingPhone -> SecurityEditPhoneRow(state, viewModel, haptics)
             else -> SecurityEditVerifyRow(
                 showVerify = !state.user?.phoneNumber.isNullOrBlank() && state.user?.phoneVerifiedAt == null,
                 haptics = haptics,
@@ -69,6 +56,31 @@ internal fun SecurityPhoneSection(state: AccountContactUiState, viewModel: Accou
             )
         }
         SecurityErrorText(state.phoneError?.messageRes())
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun SecurityEditPhoneRow(state: AccountContactUiState, viewModel: AccountContactViewModel, haptics: MeeshyHaptics) {
+    Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+        SecurityEditRow(
+            value = state.newPhone,
+            onValueChange = viewModel::onNewPhoneChange,
+            label = stringResource(R.string.account_contact_phone_new_label),
+            keyboardType = KeyboardType.Phone,
+            autofill = AutofillType.PhoneNumber,
+            canSubmit = state.canSubmitPhone,
+            isSubmitting = state.phoneLoading,
+            haptics = haptics,
+            onCancel = viewModel::cancelEditPhone,
+            onSubmit = viewModel::submitPhoneChange,
+            placeholder = stringResource(R.string.security_phone_placeholder),
+            submitLabel = stringResource(R.string.account_contact_phone_send_code),
+            fieldError = state.phoneRefusal?.let { phoneRefusalText(it) },
+        )
+        if (state.newPhone.isEmpty()) {
+            PhoneNumberHintChip(onNumber = viewModel::onNewPhoneChange)
+        }
     }
 }
 
