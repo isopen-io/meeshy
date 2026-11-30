@@ -167,18 +167,30 @@ export class ReactionHandler {
       // the outer catch (which would double-invoke the callback with failure).
       // #20991 — la conversation vient de la RÉSOLUTION, plus d'une seconde
       // lecture : une panne de lecture refuse maintenant l'opération AVANT
-      // l'écriture, au lieu de la perdre après l'ACK. Ce qui reste dans ce
-      // `try` est la seule lecture encore capable d'emporter la diffusion ET
-      // l'entrée de file : l'AGRÉGATION (`createUpdateEvent`), et elle n'est
-      // PAS remplaçable par une charge dégradée — le client POSE le compte
-      // qu'on lui sert (`withCount`, apps/web/src/lib/api/realtime-message-
-      // reactions.ts : « le compte se POSE, il ne s'additionne jamais »), donc
-      // un total fabriqué s'inscrirait durablement comme un MENSONGE,
-      // strictement pire que la non-livraison qu'il prétend éviter. On perd
-      // plutôt que d'écrire faux ; le pair se réconcilie au prochain
-      // reaction:sync.
+      // l'écriture, au lieu de la perdre après l'ACK.
+      //
+      // #21061 — et l'AGRÉGATION, la dernière lecture capable d'emporter la
+      // diffusion ET l'entrée de file, ne les emporte plus. #20991 avait
+      // tranché l'inverse, et sa raison était juste sur le cas qu'elle
+      // examinait : « le client POSE le compte qu'on lui sert (`withCount`),
+      // donc un total fabriqué s'inscrirait durablement comme un MENSONGE,
+      // strictement pire que la non-livraison qu'il prétend éviter ». **Rien
+      // n'est fabriqué ici.** Le champ `aggregation` est OMIS, et son absence
+      // est un état DÉCLARÉ du contrat : le lecteur applique un delta local et
+      // ne CALE rien. La prémisse de la décision — « il faudrait inventer un
+      // total » — est donc retirée, pas contredite : il existait un troisième
+      // terme entre « servir faux » et « ne rien servir ».
+      //
+      // Mesuré avant d'écrire, les trois lecteurs : iOS déclare
+      // `aggregation: ReactionAggregationEvent?` et ne cale rien sans elle
+      // (`ReactionLedger`), Android `aggregation: … ? = null` de même, et le
+      // web — qui était le seul à REFUSER la charge entière — laisse désormais
+      // le compte TEL QUEL quand le champ manque, donc `withCount` n'est même
+      // pas appelé. Ce que la non-livraison coûtait, elle, n'était pas
+      // réconciliable : un pair HORS LIGNE n'a que la file, et rien ne la
+      // rejoue.
       try {
-        const updateEvent = await reactionService.createUpdateEvent(
+        const updateEvent = await this._reactionUpdateEventBestEffort(
           validated.messageId,
           validated.emoji,
           'add',
@@ -301,11 +313,14 @@ export class ReactionHandler {
 
       // Wrapped in its own try/catch so a throw never reaches the outer catch
       // (which would double-invoke the callback with failure).
-      // #20991 — même forme qu'à l'ajout : la conversation vient de la
-      // résolution, et l'agrégation reste la seule lecture qui puisse emporter
-      // la diffusion et l'entrée de file (voir la note du chemin d'ajout).
+      // #20991 puis #21061 — même forme qu'à l'ajout, et pour la même raison :
+      // la conversation vient de la résolution, et l'agrégation n'emporte plus
+      // la diffusion ni l'entrée de file (voir la note du chemin d'ajout). Un
+      // lot qui n'aurait corrigé que l'ajout aurait laissé le RETRAIT d'une
+      // réaction se perdre pour les absents — la moitié du symptôme, sous la
+      // même forme.
       try {
-        const updateEvent = await reactionService.createUpdateEvent(
+        const updateEvent = await this._reactionUpdateEventBestEffort(
           validated.messageId,
           validated.emoji,
           'remove',
@@ -469,6 +484,57 @@ export class ReactionHandler {
     });
     return participant ? { participantId: participant.id, conversationId: msg.conversationId } : undefined;
   }
+
+  /**
+   * L'agrégation, ou RIEN — et « rien » est un état DÉCLARÉ du contrat
+   * (`ReactionUpdateEvent.aggregation`, #21061).
+   *
+   * C'est la seule lecture qui subsiste entre la réaction commise et ses deux
+   * sorties, depuis que #20991 a retiré la relecture de la conversation. Elle
+   * est désormais RÉCUPÉRABLE : une panne rend l'événement sans son agrégat, et
+   * les deux sorties partent quand même. L'asymétrie qui le justifie est celle
+   * que l'issue nomme — la diffusion est légitimement best-effort, les pairs en
+   * ligne se réconciliant au prochain `reaction:sync`, tandis que l'entrée de
+   * file est le SEUL canal d'un absent et que rien ne la rejoue.
+   *
+   * **Aucune agrégation de substitution n'est fabriquée, et c'est ce qui
+   * distingue ce lot de la décision qu'il instruit.** `{ count: 0 }` comme
+   * `participantIds: []` sont des AFFIRMATIONS, pas des silences, et la seconde
+   * DÉTRUIT : iOS cale le nombre de lignes d'un emoji sur l'agrégat servi
+   * (`ReactionLedger.calibrated`, dont le discriminant est
+   * `aggregate.participantIds.map(Set.init)`), si bien qu'une liste vide mais
+   * NON NULLE élague toutes les lignes attribuées à autrui. L'absence du champ
+   * est au contraire l'état que les deux clients natifs déclarent déjà, chacun
+   * avec son chemin de delta testé.
+   */
+  private async _reactionUpdateEventBestEffort(
+    messageId: string,
+    emoji: string,
+    action: 'add' | 'remove',
+    participantId: string,
+    conversationId: string,
+    userId: string
+  ): Promise<ReactionUpdateEventData> {
+    try {
+      return await this.reactionService.createUpdateEvent(
+        messageId,
+        emoji,
+        action,
+        participantId,
+        conversationId,
+        userId
+      );
+    } catch (error: unknown) {
+      logger.error('reaction aggregation read failed — serving the event without it', {
+        error,
+        messageId,
+        conversationId,
+        action,
+      });
+      return { messageId, conversationId, participantId, userId, emoji, action, timestamp: new Date() };
+    }
+  }
+
 
   /**
    * La ligne de LISTE apprend la dernière réaction (#7545), relue depuis la
