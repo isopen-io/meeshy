@@ -188,18 +188,3 @@ export function isLoginFromUnrecognisedDevice(
 
   return !previous.some(concorde);
 }
-
-/**
- * Les motifs par lesquels la passerelle RETIRE sa confiance à une session —
- * voir le doc-comment de `routes/auth/notify-new-device.ts`, qui les ré-exporte.
- * Ils vivent ici parce que deux lois les lisent : l'alerte « nouvelle
- * connexion » et l'ancienneté d'un appareil (`utils/device-seniority.ts`).
- */
-export const SESSION_REVOCATION_REASONS: ReadonlySet<string> = new Set([
-  'user_revoked',
-  'user_revoked_all',
-  'email_revoke_all',
-  'password_changed',
-  'admin_revoke',
-  'PASSWORD_RESET',
-]);

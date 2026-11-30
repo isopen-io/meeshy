@@ -1,5 +1,5 @@
 import { signRevokeAllLinkToken } from '../../services/auth/revoke-all-link-token';
-import { isLoginFromUnrecognisedDevice, SESSION_REVOCATION_REASONS, type SessionEvidence } from '../../utils/new-device';
+import { isLoginFromUnrecognisedDevice, type SessionEvidence } from '../../utils/new-device';
 import { parseUserAgent } from '../../services/GeoIPService';
 
 /**
@@ -33,7 +33,14 @@ import { parseUserAgent } from '../../services/GeoIPService';
  * `logout`, `expired`, `session_limit_exceeded` — ne retire aucune confiance à
  * l'appareil, et reste comptée.
  */
-export { SESSION_REVOCATION_REASONS };
+export const SESSION_REVOCATION_REASONS: ReadonlySet<string> = new Set([
+  'user_revoked',
+  'user_revoked_all',
+  'email_revoke_all',
+  'password_changed',
+  'admin_revoke',
+  'PASSWORD_RESET',
+]);
 
 const stillTrusted = (session: SessionRow): boolean =>
   session.isValid !== false || !SESSION_REVOCATION_REASONS.has(session.invalidatedReason ?? '');

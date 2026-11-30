@@ -110,7 +110,7 @@ beforeEach(() => {
 });
 
 describe('GET /sessions — l’ancienneté de l’appareil courant est servie', () => {
-  it('sert deviceFirstSeenAt, canChangePasswordAt (+48 h) et canRevokeOthersAt (+72 h)', async () => {
+  it('sert seniorityStartedAt, canChangePasswordAt (+48 h) et canRevokeOthersAt (+72 h)', async () => {
     const sessions = parc(10);
     const app = await buildApp(sessions);
     const res = await app.inject({ method: 'GET', url: '/sessions', headers: bearer(SID_NEUF) });
@@ -119,7 +119,7 @@ describe('GET /sessions — l’ancienneté de l’appareil courant est servie',
     expect(res.statusCode).toBe(200);
     const data = res.json().data;
     const first = sessions.byId(SID_NEUF).createdAt.getTime();
-    expect(new Date(data.deviceFirstSeenAt).getTime()).toBe(first);
+    expect(new Date(data.seniorityStartedAt).getTime()).toBe(first);
     expect(new Date(data.canChangePasswordAt).getTime()).toBe(first + 48 * HOUR);
     expect(new Date(data.canRevokeOthersAt).getTime()).toBe(first + 72 * HOUR);
     expect(data.sessions).toHaveLength(3);
@@ -153,7 +153,7 @@ describe('DELETE /sessions — tout fermer attend 72 h', () => {
     expect(sessions.byId(SID_AUTRUI).isValid).toBe(true);
   });
 
-  it('l’ancienneté vient de la première connexion du MÊME appareil, pas de la session courante', async () => {
+  it('une nouvelle connexion repart de zéro, même sur le téléphone habituel du titulaire', async () => {
     const sessions = createUserSessionStore([
       session(SID_NEUF, 2),
       session('507f1f77bcf86cd799439041', 200, { isValid: false, invalidatedReason: 'logout', invalidatedAt: hoursAgo(100) }),
@@ -163,15 +163,14 @@ describe('DELETE /sessions — tout fermer attend 72 h', () => {
     const res = await app.inject({ method: 'DELETE', url: '/sessions', headers: bearer(SID_NEUF) });
     await app.close();
 
-    expect(res.statusCode).toBe(200);
-    expect(sessions.byId(SID_ANCIEN).isValid).toBe(false);
+    expect(res.statusCode).toBe(403);
+    expect(sessions.byId(SID_ANCIEN).isValid).toBe(true);
   });
 
-  it('une empreinte qui revient après une révocation de sécurité repart de zéro', async () => {
+  it('recopier l’agent, le modèle et le pays d’un appareil ancien encore connecté n’en hérite pas l’ancienneté', async () => {
     const sessions = createUserSessionStore([
-      session(SID_NEUF, 2),
-      session('507f1f77bcf86cd799439041', 200, { isValid: false, invalidatedReason: 'user_revoked', invalidatedAt: hoursAgo(3) }),
-      session(SID_ANCIEN, 400, { userAgent: MAC_UA }),
+      session(SID_NEUF, 2, { deviceModel: 'iPhone 15 Pro' }),
+      session(SID_ANCIEN, 400, { deviceModel: 'iPhone 15 Pro' }),
     ]);
     const app = await buildApp(sessions);
     const res = await app.inject({ method: 'DELETE', url: '/sessions', headers: bearer(SID_NEUF) });
@@ -179,6 +178,35 @@ describe('DELETE /sessions — tout fermer attend 72 h', () => {
 
     expect(res.statusCode).toBe(403);
     expect(sessions.byId(SID_ANCIEN).isValid).toBe(true);
+  });
+
+  it('une révocation valable pour tout le compte remet à zéro même la session qui y a survécu', async () => {
+    const sessions = createUserSessionStore([
+      session(SID_NEUF, 400),
+      session('507f1f77bcf86cd799439041', 200, { userAgent: PIXEL_UA, isValid: false, invalidatedReason: 'password_changed', invalidatedAt: hoursAgo(3) }),
+      session(SID_RECENT, 2, { userAgent: MAC_UA }),
+    ]);
+    const app = await buildApp(sessions);
+    const res = await app.inject({ method: 'DELETE', url: '/sessions', headers: bearer(SID_NEUF) });
+    await app.close();
+
+    expect(res.statusCode).toBe(403);
+    expect(new Date(res.json().availableAt).getTime()).toBe(sessions.byId('507f1f77bcf86cd799439041').invalidatedAt!.getTime() + 72 * HOUR);
+    expect(sessions.byId(SID_RECENT).isValid).toBe(true);
+  });
+
+  it('la fermeture d’UNE session par son titulaire ne remet rien à zéro', async () => {
+    const sessions = createUserSessionStore([
+      session(SID_NEUF, 400),
+      session('507f1f77bcf86cd799439041', 200, { userAgent: PIXEL_UA, isValid: false, invalidatedReason: 'user_revoked', invalidatedAt: hoursAgo(3) }),
+      session(SID_RECENT, 2, { userAgent: MAC_UA }),
+    ]);
+    const app = await buildApp(sessions);
+    const res = await app.inject({ method: 'DELETE', url: '/sessions', headers: bearer(SID_NEUF) });
+    await app.close();
+
+    expect(res.statusCode).toBe(200);
+    expect(sessions.byId(SID_RECENT).isValid).toBe(false);
   });
 });
 
