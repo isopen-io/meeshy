@@ -5,8 +5,8 @@
       "firstScreen": 129
     },
     "account-deletion": {
-      "total": 276,
-      "firstScreen": 110
+      "total": 313,
+      "firstScreen": 125
     },
     "admin": {
       "total": 14,
@@ -497,14 +497,14 @@
     "account-deletion": {
       "de": {
         "total": 276,
-        "firstScreen": 100
-      },
-      "a": {
-        "total": 276,
         "firstScreen": 110
       },
-      "motif": "Le premier écran avait été capturé hors CI, plus bas que ce que la CI mesure ; le total ne bouge pas",
-      "issue": 18238
+      "a": {
+        "total": 313,
+        "firstScreen": 125
+      },
+      "motif": "La page de suppression entre dans le cadre de la vitrine (planche vitrine § 8) : l'en-tête de meeshy.me, le fil « Légal › Supprimer mon compte » et le pied en trois groupes sont des repères de navigation, pas un retour du bavardage ; le texte du guide ne change pas",
+      "issue": 21170
     },
     "child-safety": {
       "de": {

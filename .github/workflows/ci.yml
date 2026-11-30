@@ -789,6 +789,16 @@ jobs:
           cd apps/web
           node scripts/check-help-pages.mjs
 
+      # LA PAGE DE SUPPRESSION DE COMPTE (#21170, planche vitrine § 8) : le guide
+      # statique de /account/deletion, celui que Google Play lit, sans glyphe
+      # d'alerte, sans défilement de côté, étapes puis bouton puis données sur
+      # téléphone, deux colonnes sans trou en bureau et retournées en arabe.
+      - name: Gate guide de suppression de compte
+        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-deletion-guide.mjs
+
       # LES ADRESSES ÉMISES SONT SERVIES (#7312) : il part de ce que l'app iOS,
       # le SDK, la passerelle et le web ÉMETTENT vers meeshy.me, et non des
       # pages déjà servies — `/help`, `/faq`, `/download` et `/reel/<id>` sont
