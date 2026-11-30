@@ -60,7 +60,9 @@ export type SurfacePort = (width: number, height: number) => SpriteSurface | nul
  * La retouche du GPU (#9212, `skin-retouch-gl.ts`) : Teint naturel et Peau
  * lissée en une passe sur la zone du visage. Rend `false` là où elle ne peut
  * pas dessiner (aucun WebGL2, contexte perdu) : le lissage retombe alors sur
- * le flou dans l'ovale, comme iOS sans son noyau Metal.
+ * le flou dans l'ovale, comme iOS sans son noyau Metal. Sa `target.source`
+ * est le canevas DÉJÀ peint (fond flouté, filtre) : la zone qu'elle recopie
+ * n'y remet jamais la caméra brute.
  */
 export type SkinRetouchPort = (request: { readonly target: FaceTarget; readonly geometry: SkinMaskGeometry; readonly region: Box; readonly plan: SkinRetouchPlan }) => boolean;
 
@@ -206,7 +208,7 @@ function retouched(scene: Scene, effect: 'smoothing' | 'baby'): boolean {
   const geometry = skinMaskGeometry({ bounds: face, ...(left === undefined ? {} : { leftEye: { x: left.cx, y: left.cy } }), ...(right === undefined ? {} : { rightEye: { x: right.cx, y: right.cy } }) });
   const region = geometry.region(target.width, target.height);
   if (region.width <= 0 || region.height <= 0) return false;
-  return retouch({ target, geometry, region, plan });
+  return retouch({ target: { ...target, source: target.context.canvas }, geometry, region, plan });
 }
 
 const blurredOval: Draw = ({ target: { context, source, width, height }, face, sprites: cache }) => {

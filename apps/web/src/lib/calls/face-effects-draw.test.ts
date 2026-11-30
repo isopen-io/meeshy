@@ -347,6 +347,15 @@ describe('Teint naturel et Peau lissée (#9212)', () => {
     expect(main.calls).toEqual(['save', 'beginPath', 'ellipse', 'clip', 'drawImage', 'restore']);
   });
 
+  test('la retouche lit l’image DÉJÀ peinte (fond flouté, filtre), pas la caméra brute : rien ne repasse net autour du visage', () => {
+    const { seen, retouch } = spyRetouch(true);
+    const painted = {} as CanvasImageSource;
+    const main = recordingContext();
+    const context = new Proxy(main.context, { get: (inner, key) => (key === 'canvas' ? painted : Reflect.get(inner, key)) });
+    createFaceLayer(null, { retouch })(targetOf(context), effectsOf('smoothing'));
+    expect(seen[0]?.target.source).toBe(painted);
+  });
+
   test('un effet stylisé ne passe pas par la retouche', () => {
     const { seen, retouch } = spyRetouch(true);
     createFaceLayer(null, { retouch })(targetOf(recordingContext().context), effectsOf('toad'));
