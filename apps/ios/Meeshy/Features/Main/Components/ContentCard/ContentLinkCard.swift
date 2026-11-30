@@ -27,6 +27,8 @@ struct ContentLinkCard: View {
 
     @StateObject private var model: ContentLinkCardViewModel
     @Environment(\.openURL) private var openURL
+    @Environment(\.routerCommands) private var router
+    @State private var showsViewers = false
     /// Le Prisme du lecteur, lu une fois par carte : la scène peint ses textes
     /// dans la langue du lecteur, comme le fil (`ReaderPrism`).
     private let preferredLanguages: [String] = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
@@ -55,8 +57,18 @@ struct ContentLinkCard: View {
             ContentLinkCardSkeleton(isDark: isDark)
         case .card(let card):
             ContentLinkCardBody(card: card, accentColor: accentColor, isDark: isDark,
-                                preferredLanguages: preferredLanguages, onOpen: open)
+                                preferredLanguages: preferredLanguages,
+                                engagement: model.engagement ?? ContentLinkCardEngagement(card: card),
+                                viewsOpenViewers: ContentLinkCardViewModel.viewsOpenViewers(
+                                    card: card, viewerId: AuthManager.shared.currentUser?.id,
+                                    viewerRole: AuthManager.shared.currentUser?.role),
+                                onOpen: open,
+                                onOpenProfile: { router.openProfileSheet(.from(idOrUsername: card.author.id)) },
+                                onOpenViewers: { showsViewers = true },
+                                onToggleLike: { Task { await model.toggleLike() } },
+                                onToggleBookmark: { Task { await model.toggleBookmark() } })
                 .equatable()
+                .sheet(isPresented: $showsViewers) { viewers(of: card) }
         case .unavailable(let kind):
             ContentLinkCardUnavailable(kind: kind, isDark: isDark)
                 .equatable()
@@ -65,6 +77,22 @@ struct ContentLinkCard: View {
                 LinkPreviewCard(urlString: match.url, accentColor: accentColor, isDark: isDark)
             }
         }
+    }
+
+    private func viewers(of card: ContentCard) -> some View {
+        PublicationViewersSheet(
+            postId: card.postId,
+            viewCount: card.stats.views,
+            impressionCount: nil,
+            subject: card.kind == .story || card.kind == .status ? .story : .publication,
+            accentColor: Color(hex: accentColor),
+            moodEmoji: { _ in nil },
+            moodTapHandler: { _ in nil },
+            onOpenProfile: { viewer in
+                showsViewers = false
+                router.openProfileSheet(.from(idOrUsername: viewer.id))
+            }
+        )
     }
 
     private func open() {

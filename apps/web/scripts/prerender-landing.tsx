@@ -35,6 +35,7 @@ import { INTERFACE_LANGUAGE_KEY } from '../src/lib/inline-interface-language-boo
 import { INLINE_SCHEME_BOOTSTRAP } from '../src/lib/inline-scheme-bootstrap.js';
 import { minifyInlineScript } from './lib/minify-inline-script';
 import { resolveDistDir } from './lib/resolve-dist-dir.mjs';
+import { sitemapXml } from './lib/sitemap';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolveDistDir(HERE, process.argv);
@@ -155,6 +156,12 @@ for (const language of LANDING_LANGUAGES) {
   if (BUDGET_KB !== null && kb > BUDGET_KB) overBudget.push(`${landingPath(language)} : ${kb} Ko gzip, plafond ${BUDGET_KB} Ko`);
   console.log(`  ${landingPath(language).padEnd(4)} ${String(kb).padStart(6)} Ko gzip · 0 script externe · ${landingFiles(language).join(', ')}`);
 }
+
+/* LE SITEMAP (#12960) — composé depuis les listes uniques des landings et des
+   pages institutionnelles, servi par le `location /` de nginx. Plus de copie
+   manuelle dans `public/`. */
+writeFileSync(join(DIST, 'sitemap.xml'), sitemapXml(ORIGIN));
+console.log('  sitemap.xml · landings + pages institutionnelles');
 
 if (BUDGET_KB === null) console.log('  landing_page.kb : plafond à poser sur la mesure de livraison (budgets.json)\n');
 

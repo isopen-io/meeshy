@@ -18,6 +18,7 @@ import { triggerMediaCaptionTranslations, writeMediaCaption, type WrittenMediaCa
 import { triggerMediaAltTranslations, writeMediaAlt, type WrittenMediaAlt } from './posts/mediaAltWrites';
 import { creditEngagedReaderView } from './posts/postViewCredit';
 import { recordEngagementBatch, recordView, type EngagementSessionInput } from './posts/postReach';
+import { anonymousPostViewerState, loadViewerViewed } from './posts/viewerViewed';
 import { recordAnonymousView } from './posts/anonymousReach';
 import { qualifiesAsReel } from '@meeshy/shared/utils/reel-composition';
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
@@ -677,16 +678,7 @@ export class PostService {
     if (!visible && accessed.referenceAccess !== 'granted') return null;
 
     // Anonymous read: no viewer-specific state to resolve.
-    if (!viewerUserId) {
-      return {
-        ...accessed,
-        mentions,
-        currentUserReactions: [],
-        isLikedByMe: false,
-        isBookmarkedByMe: false,
-        isRepostedByMe: false,
-      };
-    }
+    if (!viewerUserId) return { ...accessed, mentions, ...anonymousPostViewerState() };
 
     // Personal-state enrichment, identical to PostFeedService so the post
     // detail hydrates the SAME flags as the feed and the reel viewer
@@ -715,7 +707,7 @@ export class PostService {
       ? (post.originalRepostOfId ?? post.repostOfId)
       : post.id;
 
-    const [userReactions, viewerBookmark, viewerRepostCount] = await Promise.all([
+    const [userReactions, viewerBookmark, viewerRepostCount, viewed] = await Promise.all([
       this.prisma.postReaction.findMany({
         where: { userId: viewerUserId, postId: reactionRootId },
         select: { postId: true, emoji: true },
@@ -729,6 +721,7 @@ export class PostService {
       this.prisma.post.count({
         where: { authorId: viewerUserId, repostOfId: post.id, deletedAt: NOT_DELETED },
       }),
+      loadViewerViewed(this.prisma, viewerUserId, post.id),
     ]);
     const currentUserReactions = userReactions.map((r) => r.emoji);
 
@@ -739,6 +732,7 @@ export class PostService {
       isLikedByMe: currentUserReactions.length > 0,
       isBookmarkedByMe: viewerBookmark !== null,
       isRepostedByMe: viewerRepostCount > 0,
+      ...viewed,
     };
   }
 

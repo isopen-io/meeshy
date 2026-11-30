@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { OPEN_ORIGINS } from '@meeshy/shared/types/content-reach';
 import { CONTENT_SURFACES } from '@meeshy/shared/types/content-surfaces';
 
-import { SWIPED_REEL, entryAttribution, openLinkSearch, openOriginOfSurface, viewFieldsOf, viewProvenanceOf } from './content-open';
+import { SWIPED_REEL, detailSheetSearchOf, entryAttribution, openLinkSearch, openOriginOfSurface, viewFieldsOf, viewProvenanceOf } from './content-open';
 
 /**
  * D'OÙ VIENT UNE VUE (#10483) — la loi PURE qui dit, à l'ouverture d'un écran
@@ -85,5 +85,24 @@ describe('entryAttribution — un lecteur qui enchaîne', () => {
     expect(of('r2')).toEqual({ provenance: 'listing', origin: 'reels' });
     expect(of('r3')).toEqual({ provenance: 'listing', origin: 'reels' });
     expect(of('r1')).toEqual({ provenance: 'listing', origin: 'feed' });
+  });
+});
+
+/**
+ * LA FEUILLE DE DÉTAIL N'A PAS D'ADRESSE (#21167) — ouverte au-dessus de la
+ * conversation, elle compte sa vue avec la provenance qu'aurait portée
+ * l'adresse que la carte désigne : la même loi, jamais une seconde.
+ */
+describe('detailSheetSearchOf — la provenance d’un détail ouvert en feuille', () => {
+  test('une adresse directe ⇒ le listing de la carte', () => {
+    const search = detailSheetSearchOf({ origin: 'link_preview', trackingToken: null });
+    expect(viewProvenanceOf(search, '', [OWN])).toEqual({ provenance: 'listing', origin: 'link_preview' });
+    expect(search.get('via')).toBeNull();
+  });
+
+  test('un lien suivi ⇒ tracking_link, et le jeton du partageur voyage comme par /l/<jeton>', () => {
+    const search = detailSheetSearchOf({ origin: 'link_preview', trackingToken: 'Ab3xYz' });
+    expect(viewProvenanceOf(search, '', [OWN])).toEqual({ provenance: 'tracking_link' });
+    expect(search.get('via')).toBe('Ab3xYz');
   });
 });

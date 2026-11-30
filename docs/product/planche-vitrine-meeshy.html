@@ -1,0 +1,1113 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Planche vitrine Meeshy</title>
+<meta name="description" content="Planche de design de la vitrine harmonisée de meeshy.me (#21170) : inventaire, coquille unique, maquettes mobile et bureau, avant → après, invariants à préserver, questions au porteur.">
+<style>
+/* ─────────────────────────────────────────────────────────────────────────
+   LES JETONS — dérivés de packages/design-tokens/ios.css (généré depuis
+   MeeshyColors.swift). La planche n'invente aucune couleur : elle dose les
+   rôles iOS, comme la vitrine cible devra le faire.
+   ───────────────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: light;
+  --indigo-50: #eef2ff; --indigo-100: #e0e7ff; --indigo-200: #c7d2fe; --indigo-300: #a5b4fc;
+  --indigo-400: #818cf8; --indigo-500: #6366f1; --indigo-600: #4f46e5; --indigo-700: #4338ca;
+  --indigo-900: #312e81; --indigo-950: #1e1b4b; --purple-500: #a855f7; --purple-600: #8b5cf6;
+  --on-brand: #ffffff;
+  --success: #34d399; --warning: #fbbf24; --error-strong: #ef4444;
+
+  /* Schéma CLAIR (ios.css :root.light) */
+  --surface: #ffffff;
+  --card: #f8f7ff;
+  --raised: var(--indigo-50);
+  --ink: #1e1b4b;
+  --ink-2: color-mix(in srgb, #4338ca 80%, transparent);
+  --ink-3: color-mix(in srgb, #4338ca 80%, transparent);
+  --edge: color-mix(in srgb, black 6%, transparent);
+  --hairline: color-mix(in srgb, black 10%, transparent);
+  --fill: color-mix(in srgb, var(--indigo-700) 8%, transparent);
+  --brand: var(--indigo-500);
+  --brand-ink: var(--indigo-600);
+  --error: #c81e1e;
+  --error-veil: color-mix(in srgb, #c81e1e 10%, transparent);
+  --glow: color-mix(in srgb, var(--indigo-500) 12%, transparent);
+  --shadow: 0 1px 2px rgb(30 27 75 / .06), 0 8px 24px rgb(30 27 75 / .08);
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --surface: #09090b; --card: #13111c; --raised: var(--indigo-950);
+    --ink: #eef2ff; --ink-2: #a5b4fc; --ink-3: color-mix(in srgb, #a5b4fc 70%, transparent);
+    --edge: color-mix(in srgb, white 6%, transparent);
+    --hairline: color-mix(in srgb, white 10%, transparent);
+    --fill: color-mix(in srgb, white 7%, transparent);
+    --brand-ink: var(--indigo-400);
+    --error: #f87171; --error-veil: color-mix(in srgb, #f87171 14%, transparent);
+    --glow: color-mix(in srgb, var(--indigo-500) 18%, transparent);
+    --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 12px 32px rgb(0 0 0 / .35);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #09090b; --card: #13111c; --raised: var(--indigo-950);
+  --ink: #eef2ff; --ink-2: #a5b4fc; --ink-3: color-mix(in srgb, #a5b4fc 70%, transparent);
+  --edge: color-mix(in srgb, white 6%, transparent);
+  --hairline: color-mix(in srgb, white 10%, transparent);
+  --fill: color-mix(in srgb, white 7%, transparent);
+  --brand-ink: var(--indigo-400);
+  --error: #f87171; --error-veil: color-mix(in srgb, #f87171 14%, transparent);
+  --glow: color-mix(in srgb, var(--indigo-500) 18%, transparent);
+  --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 12px 32px rgb(0 0 0 / .35);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; accent-color: var(--brand); }
+body {
+  margin: 0; background: var(--surface); color: var(--ink);
+  font: 17px/1.55 var(--font); overflow-x: clip;
+}
+a { color: var(--brand-ink); }
+:focus-visible { outline: 2px solid var(--indigo-400); outline-offset: 2px; border-radius: 6px; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--fill); padding: 1px 5px; border-radius: 6px; overflow-wrap: anywhere; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ───────────────────────── LA PLANCHE ELLE-MÊME ───────────────────────── */
+.pl { max-width: 1180px; margin: 0 auto; padding: 0 16px 96px; }
+.pl-top {
+  position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 1px solid var(--hairline);
+}
+.pl-top-row { max-width: 1180px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 12px; align-items: center; }
+.pl-top-row strong { font-size: 15px; }
+.pl-top-row .pl-spacer { flex: 1; }
+.pl-theme { display: inline-flex; border: 1px solid var(--hairline); border-radius: 999px; padding: 2px; }
+.pl-theme button { font: 600 13px/1 var(--font); color: var(--ink-2); background: none; border: 0; border-radius: 999px; padding: 0 12px; min-height: 32px; cursor: pointer; }
+.pl-theme button[aria-pressed="true"] { background: var(--brand); color: var(--on-brand); }
+
+.pl-hero { padding: 40px 0 24px; display: grid; gap: 14px; }
+.pl-kicker { font: 600 12px/1 var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--brand-ink); }
+.pl-hero h1 { font-size: clamp(30px, 6vw, 48px); letter-spacing: -0.02em; }
+.pl-hero p { color: var(--ink-2); max-width: 62ch; }
+.pl-badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.pl-badge { font: 600 13px/1 var(--font); padding: 7px 10px; border-radius: 999px; background: var(--fill); color: var(--ink); }
+.pl-badge--warn { background: color-mix(in srgb, var(--warning) 22%, transparent); }
+
+.pl-toc { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 14px 0 0; font-size: 15px; }
+.pl-toc a { text-decoration: none; }
+
+.pl-sec { padding-top: 56px; scroll-margin-top: 64px; }
+.pl-sec > h2 { font-size: clamp(24px, 4vw, 32px); letter-spacing: -0.01em; }
+.pl-sec > .pl-lede { margin-top: 8px; color: var(--ink-2); max-width: 70ch; }
+.pl-sub { margin-top: 32px; font-size: 20px; }
+.pl-note { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--card); border: 0.5px solid var(--edge); font-size: 15px; }
+.pl-note strong { color: var(--ink); }
+.pl-note--warn { border-inline-start: 3px solid var(--warning); }
+.pl-note--key { border-inline-start: 3px solid var(--brand); }
+
+.pl-table-wrap { margin-top: 16px; overflow-x: auto; border: 1px solid var(--hairline); border-radius: 16px; }
+table { border-collapse: collapse; width: 100%; min-width: 860px; font-size: 14px; line-height: 1.45; }
+th, td { text-align: start; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--hairline); }
+th { font-weight: 600; background: var(--card); position: sticky; top: 0; }
+tr:last-child td { border-bottom: 0; }
+td ul { margin: 0; padding-inline-start: 18px; }
+.ok { color: #10b981; font-weight: 600; }
+.ko { color: var(--error); font-weight: 600; }
+
+/* Échantillons */
+.pl-swatches { margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.sw { border-radius: 14px; overflow: hidden; border: 1px solid var(--hairline); font-size: 13px; }
+.sw i { display: block; height: 56px; }
+.sw div { padding: 8px 10px; }
+.sw b { display: block; font-size: 13px; }
+.sw span { color: var(--ink-2); }
+
+.pl-type { margin-top: 16px; display: grid; gap: 4px; border: 1px solid var(--hairline); border-radius: 16px; padding: 8px 16px; }
+.pl-type div { display: flex; gap: 16px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
+.pl-type div:last-child { border-bottom: 0; }
+.pl-type small { flex: none; width: 128px; color: var(--ink-2); font-size: 12px; }
+
+/* Rangées de maquettes */
+.pl-row { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.pl-fig { margin: 0; display: grid; gap: 8px; }
+.pl-fig figcaption { font-size: 13px; color: var(--ink-2); max-width: 340px; }
+
+/* ───────────────────────── LES CADRES ───────────────────────── */
+.phone {
+  width: min(340px, 100%); border-radius: 36px; padding: 10px; background: #1b1a22;
+  box-shadow: var(--shadow); border: 1px solid var(--hairline);
+}
+.phone-screen {
+  border-radius: 28px; overflow: hidden; height: 680px; overflow-y: auto; background: var(--surface);
+  scrollbar-width: thin; position: relative;
+}
+.phone-screen--short { height: 520px; }
+.browser { width: 100%; border-radius: 14px; border: 1px solid var(--hairline); box-shadow: var(--shadow); overflow: hidden; background: var(--surface); }
+.browser-bar { display: flex; gap: 6px; align-items: center; padding: 8px 12px; background: var(--card); border-bottom: 1px solid var(--hairline); }
+.browser-bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--hairline); }
+.browser-bar span { margin-inline-start: 10px; font-size: 12px; color: var(--ink-2); background: var(--surface); border-radius: 8px; padding: 4px 10px; flex: 1; max-width: 360px; }
+.browser-scroll { overflow-x: auto; max-height: 760px; overflow-y: auto; }
+.browser-inner { min-width: 1040px; }
+
+/* ───────────────────────── LA VITRINE CIBLE (préfixe v-) ───────────────────────── */
+.v { background: var(--surface); color: var(--ink); font-size: 17px; line-height: 1.55; position: relative; isolation: isolate; }
+.v a { text-decoration: none; }
+.v-glow { position: absolute; inset: 0 0 auto 0; height: 520px; z-index: -1; background: radial-gradient(60% 50% at 50% 0%, var(--glow), transparent 70%); }
+.v-wrap { padding-inline: 20px; }
+.browser .v-wrap { max-width: 1120px; margin: 0 auto; padding-inline: 40px; }
+
+/* En-tête */
+.v-head { position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, var(--surface) 84%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 0.5px solid var(--edge); }
+.v-bar { display: flex; align-items: center; gap: 10px; min-height: 60px; }
+.v-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font: 700 19px/1 var(--font-display); letter-spacing: -0.01em; min-height: 44px; }
+.v-logo { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, var(--indigo-500), var(--purple-500)); display: grid; place-items: center; color: #fff; font: 800 15px/1 var(--font-display); }
+.v-spacer { flex: 1; }
+.v-nav { display: flex; gap: 4px; font-size: 15px; font-weight: 500; }
+.v-nav a { color: var(--ink-2); padding: 0 12px; min-height: 44px; display: inline-flex; align-items: center; border-radius: 999px; }
+.v-nav a[aria-current="page"] { color: var(--ink); background: var(--fill); }
+.v-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; font: 600 15px/1 var(--font); border: 0; cursor: pointer; white-space: nowrap; }
+.v-btn--primary { background: var(--brand); color: var(--on-brand); }
+.v-btn--ghost { background: var(--fill); color: var(--ink); }
+.v-btn--danger { background: var(--error-veil); color: var(--error); }
+.v-btn--lg { min-height: 52px; padding: 0 24px; font-size: 16px; }
+.v-btn--block { width: 100%; }
+.v-btn--sm { min-height: 44px; padding: 0 14px; font-size: 14px; }
+.v-lang { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 999px; color: var(--ink-2); font: 500 14px/1 var(--font); border: 1px solid var(--hairline); }
+.v-menu { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; background: var(--fill); color: var(--ink); }
+.v-icon { width: 18px; height: 18px; flex: none; }
+
+/* Menu mobile ouvert (details sans script) */
+.v-sheet { margin: 0 12px 12px; padding: 8px; border-radius: 22px; background: var(--card); border: 0.5px solid var(--edge); box-shadow: var(--shadow); display: grid; gap: 2px; }
+.v-sheet a { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 14px; border-radius: 14px; color: var(--ink); font-weight: 500; }
+.v-sheet a:hover { background: var(--fill); }
+.v-sheet hr { border: 0; border-top: 0.5px solid var(--hairline); margin: 6px 8px; }
+.v-sheet .v-langs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px 8px; }
+.v-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--fill); color: var(--ink-2); font-size: 14px; }
+.v-chip[aria-current] { background: var(--brand); color: var(--on-brand); }
+
+/* Pied */
+.v-foot { margin-top: 48px; border-top: 0.5px solid var(--hairline); background: var(--card); padding: 32px 0 calc(24px + env(safe-area-inset-bottom)); font-size: 15px; }
+.v-foot-grid { display: grid; gap: 24px; grid-template-columns: 1fr 1fr; }
+.browser .v-foot-grid { grid-template-columns: 1.4fr repeat(3, 1fr); }
+.v-foot h4 { font: 600 12px/1 var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 10px; }
+.v-foot ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.v-foot li a { display: inline-flex; min-height: 36px; align-items: center; color: var(--ink-2); }
+.v-foot-about { grid-column: 1 / -1; display: grid; gap: 10px; }
+.browser .v-foot-about { grid-column: auto; }
+.v-foot-about p { color: var(--ink-2); font-size: 14px; max-width: 32ch; }
+.v-foot-langs { margin-top: 24px; padding-top: 16px; border-top: 0.5px solid var(--hairline); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.v-foot-legal { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--ink-3); font-size: 13px; }
+
+/* Héros et sections */
+.v-hero { padding: 36px 0 12px; display: grid; gap: 18px; }
+.browser .v-hero { grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; padding: 72px 0 40px; }
+.v-eyebrow { display: inline-flex; align-items: center; gap: 8px; font: 600 13px/1 var(--font); color: var(--ink-2); background: var(--fill); border-radius: 999px; padding: 8px 12px; width: fit-content; }
+.v-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 25%, transparent); }
+.v-display { font-size: 36px; letter-spacing: -0.025em; line-height: 1.08; font-weight: 800; }
+.browser .v-display { font-size: 60px; }
+.v-display span { display: block; background: linear-gradient(90deg, var(--indigo-500), var(--purple-500)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.v-lede { color: var(--ink-2); font-size: 18px; max-width: 46ch; }
+.v-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.v-stores { display: flex; gap: 10px; flex-wrap: wrap; }
+.v-store { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border-radius: 12px; background: #000; color: #fff; font: 600 14px/1.1 var(--font); border: 1px solid color-mix(in srgb, white 20%, transparent); }
+.v-store small { display: block; font-weight: 400; font-size: 10px; opacity: .8; }
+
+.v-card { background: var(--card); border: 0.5px solid var(--edge); border-radius: 20px; padding: 18px; }
+.v-preview { display: grid; gap: 12px; }
+.v-preview-head { display: flex; align-items: center; justify-content: space-between; }
+.v-preview-head b { font-size: 16px; }
+.v-preview-head small { display: block; color: var(--ink-2); font-size: 13px; font-weight: 400; }
+.v-bubble-row { display: flex; gap: 10px; align-items: flex-end; }
+.v-av { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; font: 700 12px/1 var(--font); color: #fff; }
+.v-bubble { background: color-mix(in srgb, var(--indigo-500) 16%, transparent); border: 0.5px solid color-mix(in srgb, var(--indigo-500) 26%, transparent); border-radius: 18px; padding: 8px 12px; font-size: 15px; max-width: 250px; }
+.v-bubble--me { margin-inline-start: auto; background: var(--brand); color: var(--on-brand); border: 0; }
+.v-bubble small { display: block; font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+.v-bubble--me small { color: color-mix(in srgb, white 75%, transparent); }
+.v-pill { display: inline-flex; gap: 4px; align-items: center; font: 600 11px/1 var(--font); padding: 3px 6px; border-radius: 999px; background: var(--fill); color: var(--ink-2); }
+
+.v-section { padding: 40px 0 8px; display: grid; gap: 16px; }
+.browser .v-section { padding: 72px 0 8px; }
+.v-h2 { font-size: 26px; letter-spacing: -0.015em; font-weight: 700; }
+.browser .v-h2 { font-size: 36px; }
+.v-steps { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; counter-reset: s; }
+.browser .v-steps { grid-template-columns: repeat(3, 1fr); }
+.v-steps li { counter-increment: s; }
+.v-steps li::before { content: counter(s); display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--brand); color: var(--on-brand); font: 700 15px/1 var(--font); margin-bottom: 12px; }
+.v-steps h3, .v-feat h3 { font-size: 18px; }
+.v-steps p, .v-feat p { color: var(--ink-2); font-size: 15px; margin-top: 4px; }
+.v-feats { display: grid; gap: 12px; grid-template-columns: 1fr; }
+.browser .v-feats { grid-template-columns: repeat(4, 1fr); }
+.v-feat-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 12px; background: color-mix(in srgb, var(--indigo-500) 16%, transparent); color: var(--brand-ink); }
+.v-world { display: grid; gap: 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--indigo-500) 22%, var(--card)), color-mix(in srgb, var(--purple-500) 18%, var(--card))); border-radius: 24px; padding: 22px; border: 0.5px solid var(--edge); }
+.browser .v-world { grid-template-columns: 1fr auto; align-items: center; padding: 36px; }
+.v-qr { width: 120px; height: 120px; border-radius: 16px; background:
+  conic-gradient(from 90deg at 2px 2px, #000 25%, transparent 0) 0 0 / 12px 12px, #fff; border: 8px solid #fff; }
+.v-qr-wrap { display: flex; gap: 14px; align-items: center; }
+.v-qr-wrap p { font-size: 14px; color: var(--ink-2); }
+
+/* Page de lecture (institutionnelles) */
+.v-doc-head { padding: 28px 0 8px; display: grid; gap: 10px; }
+.browser .v-doc-head { padding: 56px 0 16px; }
+.v-crumb { font-size: 13px; color: var(--ink-3); display: flex; gap: 6px; }
+.v-h1 { font-size: 30px; letter-spacing: -0.02em; font-weight: 800; }
+.browser .v-h1 { font-size: 44px; }
+.v-meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.v-mee { display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 20px; background: color-mix(in srgb, var(--indigo-500) 9%, transparent); font-size: 15px; }
+.v-mee i { width: 64px; height: 64px; flex: none; border-radius: 50%; background: radial-gradient(circle at 35% 35%, var(--indigo-300), var(--indigo-500) 60%, var(--purple-600)); box-shadow: inset 0 -6px 0 rgb(0 0 0 / .12); }
+.v-doc { display: grid; gap: 0; }
+.browser .v-doc { grid-template-columns: 240px minmax(0, 44rem); gap: 56px; justify-content: center; }
+.v-toc { margin: 16px 0 8px; border: 0.5px solid var(--edge); background: var(--card); border-radius: 16px; }
+.v-toc summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font-weight: 600; cursor: pointer; list-style: none; }
+.v-toc summary::-webkit-details-marker { display: none; }
+.v-toc ol { margin: 0; padding: 0 16px 12px 36px; display: grid; gap: 2px; font-size: 15px; }
+.v-toc li a { color: var(--ink-2); display: inline-flex; min-height: 36px; align-items: center; }
+.v-toc-side { position: sticky; top: 84px; align-self: start; padding-top: 8px; font-size: 14px; }
+.v-toc-side h4 { font: 600 12px/1 var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 10px; }
+.v-toc-side ol { list-style: none; margin: 0; padding: 0; border-inline-start: 1px solid var(--hairline); }
+.v-toc-side a { display: block; padding: 7px 14px; color: var(--ink-2); margin-inline-start: -1px; border-inline-start: 2px solid transparent; }
+.v-toc-side a[aria-current] { color: var(--ink); border-color: var(--brand); font-weight: 600; }
+.v-prose { display: grid; gap: 12px; }
+.v-prose h2 { font-size: 22px; font-weight: 700; margin-top: 28px; letter-spacing: -0.01em; }
+.v-prose h2:first-child { margin-top: 8px; }
+.v-prose p { color: var(--ink); }
+.v-grid2 { display: grid; gap: 10px; }
+.browser .v-grid2 { grid-template-columns: 1fr 1fr; }
+.v-mini { background: var(--card); border: 0.5px solid var(--edge); border-radius: 16px; padding: 14px; font-size: 15px; }
+.v-mini b { display: block; margin-bottom: 4px; }
+.v-callout { border-radius: 16px; padding: 14px 16px; background: color-mix(in srgb, var(--indigo-500) 10%, transparent); border-inline-start: 3px solid var(--brand); font-weight: 500; font-size: 16px; }
+.v-help { margin-top: 32px; display: grid; gap: 12px; background: var(--card); border: 0.5px solid var(--edge); border-radius: 20px; padding: 18px; }
+.v-help h3 { font-size: 18px; }
+.v-help p { color: var(--ink-2); font-size: 15px; }
+
+/* FAQ */
+.v-filters { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; scrollbar-width: none; }
+.v-acc { display: grid; gap: 8px; }
+.v-acc details { background: var(--card); border: 0.5px solid var(--edge); border-radius: 16px; }
+.v-acc summary { list-style: none; cursor: pointer; min-height: 56px; display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 16px; font-weight: 600; font-size: 16px; }
+.v-acc summary::-webkit-details-marker { display: none; }
+.v-acc summary::after { content: ""; width: 10px; height: 10px; flex: none; border-inline-end: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(45deg) translate(-2px, -2px); transition: transform .2s; }
+.v-acc details[open] summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.v-acc details > p { padding: 0 16px 16px; color: var(--ink); font-size: 15px; }
+.v-acc h3 { font: 600 12px/1 var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin: 18px 4px 4px; }
+@media (prefers-reduced-motion: reduce) { .v-acc summary::after { transition: none; } }
+
+/* Contact */
+.v-contact { display: grid; gap: 10px; }
+.browser .v-contact { grid-template-columns: repeat(3, 1fr); }
+.v-contact .v-card { display: grid; gap: 8px; }
+.v-contact .v-card p { color: var(--ink-2); font-size: 15px; }
+.v-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--indigo-500) 16%, transparent); color: var(--brand-ink); }
+
+/* Suppression */
+.v-stepper { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.v-stepper li { display: grid; grid-template-columns: 32px 1fr; gap: 12px; padding-bottom: 16px; position: relative; font-size: 15px; }
+.v-stepper li::before { content: attr(data-n); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--ink); font-weight: 700; font-size: 14px; }
+.v-stepper li[data-on]::before { background: var(--brand); color: var(--on-brand); }
+.v-stepper li:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: 15px; top: 36px; bottom: 4px; width: 2px; background: var(--hairline); }
+.v-stepper b { display: block; }
+.v-stepper span { color: var(--ink-2); }
+.v-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 15px; }
+.v-list li { display: grid; grid-template-columns: 20px 1fr; gap: 8px; }
+.v-list li::before { content: "✕"; color: var(--error); font-weight: 700; }
+.v-list--kept li::before { content: "•"; color: var(--ink-2); }
+.v-delay { display: flex; align-items: center; gap: 14px; }
+.v-delay b { font: 800 34px/1 var(--font-display); color: var(--brand-ink); }
+.v-field { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.v-input { min-height: 48px; border-radius: 14px; border: 1px solid var(--hairline); background: var(--surface); padding: 0 14px; display: flex; align-items: center; color: var(--ink-3); font-weight: 400; font-size: 16px; }
+.v-input--typed { color: var(--ink); }
+.v-state { display: grid; gap: 14px; justify-items: center; text-align: center; padding: 36px 0 8px; }
+.v-state-ico { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; }
+.v-state p { color: var(--ink-2); max-width: 34ch; font-size: 16px; }
+.v-mail { display: grid; gap: 4px; padding: 14px; border-radius: 16px; background: var(--card); border: 0.5px solid var(--edge); font-size: 14px; text-align: start; width: 100%; }
+.v-mail small { color: var(--ink-3); }
+
+/* WebView */
+.v-wv { min-height: 100%; display: grid; place-items: center; padding: 32px 24px; text-align: center; }
+.v-wv > div { display: grid; gap: 14px; justify-items: center; }
+.v-wv p { color: var(--ink-2); font-size: 16px; max-width: 30ch; }
+
+/* OG */
+.og { width: 100%; max-width: 600px; aspect-ratio: 1200 / 630; border-radius: 14px; overflow: hidden; position: relative; display: grid; align-content: space-between; padding: 6%; color: #fff;
+  background: radial-gradient(80% 90% at 100% 0%, color-mix(in srgb, var(--purple-500) 55%, transparent), transparent 60%), linear-gradient(135deg, #1e1b4b, #09090b 70%); border: 1px solid var(--hairline); }
+.og-top { display: flex; align-items: center; gap: 10px; font: 700 clamp(12px, 2.6vw, 18px)/1 var(--font-display); }
+.og h5 { font: 800 clamp(20px, 5.4vw, 38px)/1.08 var(--font-display); margin: 0; letter-spacing: -0.02em; max-width: 14ch; }
+.og p { font-size: clamp(11px, 2.2vw, 16px); opacity: .8; }
+.og .v-mee-og { position: absolute; inset-inline-end: 6%; bottom: 10%; width: 26%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 35%, var(--indigo-300), var(--indigo-500) 60%, var(--purple-600)); }
+
+/* Lisibilité tout petit écran */
+@media (max-width: 380px) { .v-display { font-size: 32px; } .phone { padding: 6px; border-radius: 30px; } }
+</style>
+</head>
+<body>
+
+<header class="pl-top">
+  <div class="pl-top-row">
+    <strong>Vitrine meeshy.me — planche</strong>
+    <span class="pl-spacer"></span>
+    <div class="pl-theme" role="group" aria-label="Schéma de couleurs de la planche">
+      <button type="button" data-set-theme="auto" aria-pressed="true">Auto</button>
+      <button type="button" data-set-theme="dark" aria-pressed="false">Sombre</button>
+      <button type="button" data-set-theme="light" aria-pressed="false">Clair</button>
+    </div>
+  </div>
+</header>
+
+<main class="pl">
+  <section class="pl-hero">
+    <span class="pl-kicker">Brouillon de design · #21170 · 2026-11-30</span>
+    <h1>Une seule vitrine pour meeshy.me</h1>
+    <p>La cible de toutes les pages statiques : une coquille unique (en-tête, navigation, pied avec les langues), la palette et la typographie du design system Meeshy, puis la maquette de chaque page en mobile et en bureau. Cette planche se valide <strong>avant</strong> la première ligne de code. Elle ne porte aucun état de tâche : l’état vit dans les issues.</p>
+    <div class="pl-badges">
+      <span class="pl-badge">Référence : apps/ios + ios.css</span>
+      <span class="pl-badge">Mobile d’abord</span>
+      <span class="pl-badge">Sombre et clair</span>
+      <span class="pl-badge pl-badge--warn">À valider par le porteur</span>
+    </div>
+    <nav class="pl-toc" aria-label="Sommaire de la planche">
+      <a href="#inventaire">1. Inventaire</a>
+      <a href="#fondations">2. Fondations</a>
+      <a href="#coquille">3. La coquille</a>
+      <a href="#landing">4. Landing</a>
+      <a href="#privacy">5. Page longue</a>
+      <a href="#faq">6. FAQ</a>
+      <a href="#contact">7. Contact</a>
+      <a href="#suppression">8. Suppression</a>
+      <a href="#webview">9. WebView</a>
+      <a href="#introuvable">10. 404</a>
+      <a href="#apercus">11. Aperçus</a>
+      <a href="#avant-apres">12. Avant → après</a>
+      <a href="#preserver">13. À préserver</a>
+      <a href="#questions">14. Questions</a>
+    </nav>
+  </section>
+
+  <!-- ═════════════════════════ 1. INVENTAIRE ═════════════════════════ -->
+  <section class="pl-sec" id="inventaire">
+    <h2>1. Ce qui est servi aujourd’hui</h2>
+    <p class="pl-lede">Relevé sur <code>dev</code> (e24bba51c3) le 2026-11-30, d’après le code : sources, rendu, langues, chrome et défauts d’harmonie. Six familles de pages, cinq façons de les produire.</p>
+
+    <div class="pl-note pl-note--warn"><strong>L’adresse déclarée à Google Play est <code>/account/deletion</code>, pas <code>/account/delete</code>.</strong> C’est elle que la fiche Play nomme (<code>apps/web/android/play/app-content.md</code>), que la passerelle met dans ses e-mails (<code>buildDeletionPageUrl</code>, <code>services/gateway/src/routes/me/delete-account.ts</code>) et qui a fait rejeter la fiche pendant la coupure du 22/11. <code>/account/delete</code> n’existe pas : nginx y sert la coquille en 200 (préfixe <code>account</code> dans <code>$meeshy_app_route</code>), puis l’application affiche « Cette adresse n’existe pas. »</div>
+
+    <div class="pl-table-wrap">
+      <table>
+        <thead>
+          <tr><th>Page</th><th>Adresses</th><th>Source → rendu</th><th>Langues</th><th>Chrome</th><th>État visuel</th><th>Défauts d’harmonie</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>Landing</b> ×7</td>
+            <td><code>/</code> (fr, x-default), <code>/en</code> <code>/es</code> <code>/pt</code> <code>/de</code> <code>/it</code> <code>/ar</code></td>
+            <td><code>src/landing/landing-page.tsx</code> + <code>landing-document.tsx</code> → prérendu <code>scripts/prerender-landing.tsx</code> (<code>landing.html</code>, <code>en.html</code>…), CSS écrit à la main <code>styles/landing.css</code> inliné, script <code>landingBoot</code> inliné ; nginx <code>location = /</code> et <code>^/(en|…|ar)</code></td>
+            <td>7, RTL arabe</td>
+            <td><code>SiteHeader</code> + <code>SiteFooter</code> (<code>site-chrome.tsx</code>)</td>
+            <td>Sombre par défaut, halo indigo de 900 px, héros <code>clamp(36–68px)</code>, aperçu World Wide en trois bulles, QR, badges des boutiques, 3 étapes, World Wide, 4 atouts</td>
+            <td><ul><li>sous 640 px la <code>nav</code> disparaît : la FAQ n’est plus atteignable depuis l’en-tête</li><li>l’en-tête passe sur deux rangées sur téléphone</li><li>pied en une seule rangée qui se replie : 9 pages, 7 langues et © mêlés</li><li>les étapes « Votre nom, votre langue » décrivent l’entrée sans compte, alors que la landing n’ouvre plus qu’un QR (#10784)</li></ul></td>
+          </tr>
+          <tr>
+            <td><b>Institutionnelles</b> ×8</td>
+            <td><code>/about</code> <code>/child-safety</code> <code>/contact</code> <code>/faq</code> <code>/help</code> <code>/partners</code> <code>/privacy</code> <code>/terms</code> (+ forme <code>/x/</code>)</td>
+            <td>données <code>src/institutional/*.ts</code> → <code>page.tsx</code> → prérendu <code>scripts/prerender-institutional.tsx</code> (<code>x.html</code> + <code>x/index.html</code>), liste unique <code>scripts/lib/institutional-routes.mjs</code>, Tailwind <code>institutional.css</code> + <code>tokens.css</code> hérité + styles en ligne ; précache SW</td>
+            <td>français seul (#10198 ouvert)</td>
+            <td>même en-tête ; <code>LanguageMenu</code> renvoie vers la landing de la langue ; pied sans langues, avec <code>BrandSignature</code></td>
+            <td>Colonne de 44 rem, h1 <code>text-screen</code> (30) → 44 px, Mee sous le titre, sections en cartes, bloc final « run » à boutons pleins</td>
+            <td><ul><li>deux systèmes de style (Tailwind + jetons hérités) à côté du CSS de la landing</li><li><code>text-screen</code> interdit par la charte (§ 3)</li><li>titres en Casse Anglaise (« Informations Collectées »)</li><li>aucun sommaire sur <code>/privacy</code> (406 lignes de contenu)</li><li>aucun <code>hreflang</code> ni JSON-LD ; une seule image d’aperçu (<code>invitation-v1.png</code>) pour les huit</li><li><code>sitemap.xml</code> oublie <code>faq</code>, <code>help</code>, <code>child-safety</code></li><li>FAQ rendue en cartes toutes ouvertes</li></ul></td>
+          </tr>
+          <tr>
+            <td><b>Suppression de compte</b></td>
+            <td><code>/account/deletion</code> (+ <code>?token=&amp;action=confirm|cancel|purge</code>)</td>
+            <td>écran de l’application <code>src/routes/account-deletion.tsx</code> + <code>account-deletion-guide.tsx</code>, servi par <code>location @app</code> (coquille + JS) ; actions → passerelle</td>
+            <td>7 (langue d’interface, catalogue dédié)</td>
+            <td><b>aucun</b> : colonne d’accès <code>AuthColumn</code> de 384 px</td>
+            <td>Glyphe d’avertissement indigo de 48 px, h1 <code>text-screen</code>, listes en encre secondaire, bouton « Se connecter pour supprimer mon compte », retour accueil</td>
+            <td><ul><li>sans en-tête ni pied : pas de lien vers Confidentialité ou Contact depuis la page qu’exige Google</li><li>page vide si le JavaScript ne charge pas (robots Play, lecteurs, réseau lent)</li><li>glyphe d’alerte sur une page d’information</li><li>contenu en encre secondaire (charte règle 18 : le contenu est en encre pleine)</li><li>non liée depuis le pied du site</li></ul></td>
+          </tr>
+          <tr>
+            <td><b>Télécharger</b></td>
+            <td><code>/download</code></td>
+            <td>écran de l’application <code>src/routes/download.tsx</code> (lien des SMS d’invitation, binaire publié)</td>
+            <td>7 (sélecteur qui change la page sur place)</td>
+            <td><code>SiteHeader</code> (sans « Télécharger ») + <code>SiteFooter</code></td>
+            <td>Halo <code>AuthAmbient</code>, deux colonnes iOS / Android, carrousels de captures, badges</td>
+            <td><ul><li>h1 <code>text-screen</code>, <code>text-lg</code> Tailwind (proscrits)</li><li>halo différent de celui de la landing</li></ul></td>
+          </tr>
+          <tr>
+            <td><b>WebView trop ancienne</b></td>
+            <td><code>public/webview-update.html</code> (fichier local de la coque)</td>
+            <td>HTML autonome, <code>server.errorPath</code> de <code>capacitor.config.ts</code> ; plancher <code>src/lib/shell/webview-floor.ts</code></td>
+            <td>7 (script en ligne, <code>navigator.language</code>)</td>
+            <td>aucun</td>
+            <td>Fond <code>#09090b</code>, titre 20 px, bouton indigo arrondi à 22 px</td>
+            <td><ul><li>couleurs écrites en dur, hors jetons</li><li>sombre seulement</li><li>aucun logo : l’utilisateur ne sait pas que c’est Meeshy qui parle</li><li>pile <code>system-ui</code> différente du reste</li></ul></td>
+          </tr>
+          <tr>
+            <td><b>Adresse inconnue</b></td>
+            <td>toute adresse hors table → 404 + coquille ; sous un préfixe d’app → 200 + écran</td>
+            <td><code>NotFound</code> (<code>src/routes/route-table.tsx:781</code>)</td>
+            <td>7</td>
+            <td>aucun</td>
+            <td>« Cette adresse n’existe pas. » + un bouton retour</td>
+            <td><ul><li>cul-de-sac : ni aide, ni recherche, ni logo</li></ul></td>
+          </tr>
+          <tr>
+            <td><b>Aperçus</b> (<code>shell-og</code>)</td>
+            <td>interne : <code>/shell-og/&lt;famille&gt;-&lt;langue&gt;.html</code>, servi aux robots d’aperçu</td>
+            <td><code>src/share-preview/*</code> → <code>scripts/prerender-share-previews.ts</code> ; images <code>public/og/landing-*-v1.png</code>, <code>invitation-v1.png</code></td>
+            <td>7</td>
+            <td>— (seulement le <code>&lt;head&gt;</code>)</td>
+            <td>Image 1200 × 630 de la landing ou image de marque générique</td>
+            <td><ul><li>les familles world, login, signup, conversation, invitation, link et les 8 institutionnelles partagent deux images : l’aperçu ne dit pas QUELLE page on partage</li></ul></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="pl-note">Il n’existe pas de page <code>/download</code> statique ni de page 404 statique : les deux sont des écrans de l’application. <code>robots.txt</code> ferme <code>/account</code> : la page de suppression n’est pas indexée, et ce n’est pas un défaut (Google Play la lit par son adresse, pas par une recherche).</p>
+  </section>
+
+  <!-- ═════════════════════════ 2. FONDATIONS ═════════════════════════ -->
+  <section class="pl-sec" id="fondations">
+    <h2>2. Les fondations : celles de l’app iOS</h2>
+    <p class="pl-lede">Aucune couleur n’est écrite dans la vitrine : chaque valeur vient de <code>packages/design-tokens/ios.css</code>. Une seule feuille de vitrine (<code>vitrine.css</code>, écrite à la main comme <code>landing.css</code>) remplace les trois systèmes actuels : CSS de landing, Tailwind des institutionnelles, styles en ligne.</p>
+
+    <h3 class="pl-sub">Palette (suit le schéma de la planche)</h3>
+    <div class="pl-swatches">
+      <div class="sw"><i style="background:var(--surface)"></i><div><b>Fond</b><span>--ios-surface</span></div></div>
+      <div class="sw"><i style="background:var(--card)"></i><div><b>Carte</b><span>--ios-surface-card</span></div></div>
+      <div class="sw"><i style="background:var(--ink)"></i><div><b>Encre</b><span>--ios-ink</span></div></div>
+      <div class="sw"><i style="background:var(--ink-2)"></i><div><b>Encre seconde</b><span>--ios-ink-2</span></div></div>
+      <div class="sw"><i style="background:var(--indigo-500)"></i><div><b>Marque (aplat)</b><span>--ios-indigo-500</span></div></div>
+      <div class="sw"><i style="background:var(--brand-ink)"></i><div><b>Lien</b><span>indigo-400 sombre · 600 clair</span></div></div>
+      <div class="sw"><i style="background:linear-gradient(90deg,var(--indigo-500),var(--purple-500))"></i><div><b>Accent du titre</b><span>indigo-500 → purple-500</span></div></div>
+      <div class="sw"><i style="background:var(--error)"></i><div><b>Destructif</b><span>--color-error, sur voile</span></div></div>
+    </div>
+
+    <h3 class="pl-sub">Typographie : pile native, aucune police chargée</h3>
+    <div class="pl-type">
+      <div><small>Héros landing<br>36 → 60 px · 800</small><span style="font:800 clamp(28px,5vw,48px)/1.05 var(--font-display);letter-spacing:-.025em">Parlez au monde entier.</span></div>
+      <div><small>Titre de page<br>30 → 44 px · 800</small><span style="font:800 30px/1.1 var(--font-display);letter-spacing:-.02em">Confidentialité</span></div>
+      <div><small>Section<br>22 → 26 px · 700</small><span style="font:700 22px/1.2 var(--font-display)">Ce que nous collectons</span></div>
+      <div><small>Corps<br>17 px · 1,55</small><span>Écrivez en français, on vous lit en japonais.</span></div>
+      <div><small>Secondaire<br>15 px</small><span style="font-size:15px;color:var(--ink-2)">Dernière mise à jour : 22 octobre 2026</span></div>
+      <div><small>Qualifiant<br>12 px · capitales</small><span style="font:600 12px/1 var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)">Légal</span></div>
+    </div>
+    <p class="pl-note">Le corps et les sections reprennent l’échelle de la charte (<code>text-body</code> 17, <code>text-thread</code> 22, <code>text-large-title</code> 28, <code>text-hero</code> 34). Au-delà de 34 px, seuls le héros de la landing et le titre de page en bureau montent, par <code>clamp()</code> : c’est la question n° 3. Les titres passent en casse française (« Ce que nous collectons », pas « Informations Collectées »).</p>
+
+    <h3 class="pl-sub">Primitives</h3>
+    <div class="pl-row" style="align-items:center">
+      <a class="v-btn v-btn--primary" href="#fondations">Mes conversations</a>
+      <a class="v-btn v-btn--ghost" href="#fondations">Télécharger</a>
+      <a class="v-btn v-btn--danger" href="#fondations">Supprimer mon compte</a>
+      <span class="v-lang"><svg class="v-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>Français</span>
+      <span class="v-chip">English</span>
+      <span class="v-chip" aria-current="true">Français</span>
+    </div>
+    <p class="pl-note">Capsules de 44 px minimum (52 px pour l’appel principal d’une page), rayon de carte 16–20, filet 0,5 px <code>--ios-edge</code>. Le destructif est un texte rouge sur voile rouge, jamais du blanc sur du rouge (charte § 3). Focus : anneau indigo-400 de 2 px.</p>
+  </section>
+
+  <!-- ═════════════════════════ 3. LA COQUILLE ═════════════════════════ -->
+  <section class="pl-sec" id="coquille">
+    <h2>3. La coquille unique</h2>
+    <p class="pl-lede">Un en-tête, un menu, un pied : les mêmes sur la landing, les huit pages institutionnelles, <code>/download</code>, la suppression de compte et la 404. Sans script : le menu mobile est un <code>&lt;details&gt;</code>, la langue est une liste de liens.</p>
+
+    <div class="pl-row">
+      <figure class="pl-fig">
+        <div class="phone"><div class="phone-screen phone-screen--short">
+          <div class="v">
+            <div class="v-head"><div class="v-wrap v-bar">
+              <a class="v-brand" href="#coquille"><span class="v-logo">M</span>Meeshy</a>
+              <span class="v-spacer"></span>
+              <a class="v-btn v-btn--primary v-btn--sm" href="#coquille">Mes conversations</a>
+              <span class="v-menu" aria-label="Menu"><svg class="v-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>
+            </div></div>
+            <div class="v-sheet" style="margin-top:12px">
+              <a href="#coquille">Comment ça marche <span aria-hidden="true">›</span></a>
+              <a href="#coquille">World Wide <span aria-hidden="true">›</span></a>
+              <a href="#coquille">Aide et FAQ <span aria-hidden="true">›</span></a>
+              <a href="#coquille">Télécharger l’app <span aria-hidden="true">›</span></a>
+              <hr>
+              <div class="v-langs">
+                <span class="v-chip" aria-current="true">Français</span><span class="v-chip">English</span><span class="v-chip">Español</span><span class="v-chip">Português</span><span class="v-chip">Deutsch</span><span class="v-chip">Italiano</span><span class="v-chip" lang="ar" dir="rtl">العربية</span>
+              </div>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>Mobile, menu ouvert. Une rangée : logo, « Mes conversations » (#12500), menu. La langue vit dans le menu et dans le pied, plus dans la barre.</figcaption>
+      </figure>
+
+      <figure class="pl-fig" style="flex:1;min-width:min(100%,560px)">
+        <div class="browser"><div class="browser-bar"><i></i><i></i><i></i><span>meeshy.me/privacy</span></div>
+          <div class="browser-scroll"><div class="browser-inner">
+            <div class="v">
+              <div class="v-head"><div class="v-wrap v-bar">
+                <a class="v-brand" href="#coquille"><span class="v-logo">M</span>Meeshy</a>
+                <nav class="v-nav" style="margin-inline-start:24px" aria-label="Navigation">
+                  <a href="#coquille">Comment ça marche</a><a href="#coquille">World Wide</a><a href="#coquille" aria-current="page">Aide</a>
+                </nav>
+                <span class="v-spacer"></span>
+                <span class="v-lang"><svg class="v-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>Français</span>
+                <a class="v-btn v-btn--ghost" href="#coquille">Télécharger</a>
+                <a class="v-btn v-btn--primary" href="#coquille">Mes conversations</a>
+              </div></div>
+              <footer class="v-foot" style="margin-top:0"><div class="v-wrap">
+                <div class="v-foot-grid">
+                  <div class="v-foot-about"><a class="v-brand" href="#coquille"><span class="v-logo">M</span>Meeshy</a><p>La messagerie où chacun lit dans sa langue. Gratuite.</p></div>
+                  <div><h4>Produit</h4><ul><li><a href="#coquille">World Wide</a></li><li><a href="#coquille">Télécharger l’app</a></li><li><a href="#coquille">Partenaires</a></li><li><a href="#coquille">À propos</a></li></ul></div>
+                  <div><h4>Aide</h4><ul><li><a href="#coquille">Centre d’aide</a></li><li><a href="#coquille">FAQ</a></li><li><a href="#coquille">Contact</a></li></ul></div>
+                  <div><h4>Légal</h4><ul><li><a href="#coquille">Confidentialité</a></li><li><a href="#coquille">Conditions d’utilisation</a></li><li><a href="#coquille">Sécurité des enfants</a></li><li><a href="#coquille">Supprimer mon compte</a></li></ul></div>
+                </div>
+                <div class="v-foot-langs"><span class="v-chip" aria-current="true">Français</span><span class="v-chip">English</span><span class="v-chip">Español</span><span class="v-chip">Português</span><span class="v-chip">Deutsch</span><span class="v-chip">Italiano</span><span class="v-chip" lang="ar" dir="rtl">العربية</span></div>
+                <div class="v-foot-legal"><span>© 2026 Meeshy</span><span>Version 2.0.x · build du jour</span></div>
+              </div></footer>
+            </div>
+          </div></div>
+        </div>
+        <figcaption>Bureau : en-tête sur une rangée (navigation, langue, Télécharger, Mes conversations) ; pied en trois groupes, les langues sur leur propre rangée, la signature de version (<code>BrandSignature</code>) en bas.</figcaption>
+      </figure>
+    </div>
+
+    <div class="pl-note pl-note--key"><strong>Règles de la coquille.</strong> La page courante est marquée (<code>aria-current</code>) et ne se propose pas à elle-même. « Supprimer mon compte » entre dans le groupe Légal : la page qu’exige Google se trouve depuis n’importe quelle page. Le sélecteur de langue d’une page non traduite mène à la même page dans l’autre langue dès que #10198 l’écrit ; d’ici là, il mène à la landing de la langue et le dit (« Cette page n’existe qu’en français »). En arabe, la coquille passe entièrement de droite à gauche (propriétés logiques uniquement).</div>
+  </section>
+
+  <!-- ═════════════════════════ 4. LANDING ═════════════════════════ -->
+  <section class="pl-sec" id="landing">
+    <h2>4. Landing</h2>
+    <p class="pl-lede">Même contenu, même QR vers <code>/world</code>, mêmes badges : la refonte touche la hiérarchie, pas le message. Le héros dit la promesse ; l’aperçu la montre ; les boutiques et le QR sont les deux seules actions au-dessus de la ligne de flottaison.</p>
+    <div class="pl-row">
+      <figure class="pl-fig">
+        <div class="phone"><div class="phone-screen">
+          <div class="v"><div class="v-glow"></div>
+            <div class="v-head"><div class="v-wrap v-bar">
+              <a class="v-brand" href="#landing"><span class="v-logo">M</span>Meeshy</a><span class="v-spacer"></span>
+              <a class="v-btn v-btn--primary v-btn--sm" href="#landing">Mes conversations</a>
+              <span class="v-menu" aria-label="Menu"><svg class="v-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>
+            </div></div>
+            <div class="v-wrap">
+              <div class="v-hero">
+                <span class="v-eyebrow"><span class="v-dot"></span>1 284 personnes dans World Wide</span>
+                <h1 class="v-display">Parlez au monde entier.<span>Chacun lit dans sa langue.</span></h1>
+                <p class="v-lede">Écrivez en français, on vous lit en japonais, en arabe ou en portugais. Meeshy traduit chaque message, chaque vocal, en direct.</p>
+                <div class="v-stores"><span class="v-store"> <span><small>Télécharger dans</small>l’App Store</span></span><span class="v-store">▶ <span><small>Disponible sur</small>Google Play</span></span></div>
+                <div class="v-card v-preview">
+                  <div class="v-preview-head"><b>World Wide<small>Traduit pour vous</small></b><span class="v-pill">JA → FR</span></div>
+                  <div class="v-bubble-row"><span class="v-av" style="background:#f97316">KT</span><div class="v-bubble">Bonjour à tous ! Quelqu’un ici apprend le japonais ?<small>Kenji · traduit du japonais</small></div></div>
+                  <div class="v-bubble-row"><span class="v-av" style="background:#10b981">LS</span><div class="v-bubble">▶ ▂▅▇▅▃▆▂ 0:12<small>Vocal traduit en français, avec sa voix</small></div></div>
+                  <div class="v-bubble-row"><div class="v-bubble v-bubble--me">Moi ! Je suis à Lyon, on fait un échange ?<small>Vous</small></div></div>
+                </div>
+                <p style="font-size:15px;color:var(--ink-2)">Sur téléphone : <a href="#landing">meeshy.me/world</a> ouvre World Wide sans compte.</p>
+              </div>
+              <div class="v-section"><h2 class="v-h2">Trois gestes, et vous êtes dans la conversation</h2>
+                <ol class="v-steps"><li class="v-card"><h3>Flashez ou ouvrez le lien</h3><p>meeshy.me/world, depuis votre téléphone.</p></li><li class="v-card"><h3>Votre nom, votre langue</h3><p>Celle de votre appareil est proposée.</p></li><li class="v-card"><h3>Écrivez</h3><p>Chacun reçoit votre message dans sa langue.</p></li></ol>
+              </div>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>Mobile : le QR s’efface (on ne flashe pas son propre écran) au profit du lien en clair ; les boutiques remontent sous la promesse.</figcaption>
+      </figure>
+
+      <figure class="pl-fig" style="flex:1;min-width:min(100%,560px)">
+        <div class="browser"><div class="browser-bar"><i></i><i></i><i></i><span>meeshy.me</span></div>
+          <div class="browser-scroll"><div class="browser-inner">
+            <div class="v"><div class="v-glow"></div>
+              <div class="v-head"><div class="v-wrap v-bar">
+                <a class="v-brand" href="#landing"><span class="v-logo">M</span>Meeshy</a>
+                <nav class="v-nav" style="margin-inline-start:24px" aria-label="Navigation"><a href="#landing">Comment ça marche</a><a href="#landing">World Wide</a><a href="#landing">Aide</a></nav>
+                <span class="v-spacer"></span><span class="v-lang">🌐 Français</span><a class="v-btn v-btn--ghost" href="#landing">Télécharger</a><a class="v-btn v-btn--primary" href="#landing">Mes conversations</a>
+              </div></div>
+              <div class="v-wrap">
+                <div class="v-hero">
+                  <div style="display:grid;gap:20px">
+                    <span class="v-eyebrow"><span class="v-dot"></span>1 284 personnes dans World Wide</span>
+                    <h1 class="v-display">Parlez au monde entier.<span>Chacun lit dans sa langue.</span></h1>
+                    <p class="v-lede">Écrivez en français, on vous lit en japonais, en arabe ou en portugais. Meeshy traduit chaque message, chaque vocal, en direct.</p>
+                    <div class="v-qr-wrap"><span class="v-qr" aria-hidden="true"></span><p><b style="color:var(--ink)">Flashez pour entrer dans World Wide</b><br>Sans compte, sans e-mail.<br>Le lien : <a href="#landing">meeshy.me/world</a></p></div>
+                  </div>
+                  <div style="display:grid;gap:16px">
+                    <div class="v-stores"><span class="v-store"> <span><small>Télécharger dans</small>l’App Store</span></span><span class="v-store">▶ <span><small>Disponible sur</small>Google Play</span></span></div>
+                    <div class="v-card v-preview">
+                      <div class="v-preview-head"><b>World Wide<small>Traduit pour vous</small></b><span class="v-pill">JA → FR</span></div>
+                      <div class="v-bubble-row"><span class="v-av" style="background:#f97316">KT</span><div class="v-bubble">Bonjour à tous ! Quelqu’un ici apprend le japonais ?<small>Kenji · traduit du japonais</small></div></div>
+                      <div class="v-bubble-row"><span class="v-av" style="background:#10b981">LS</span><div class="v-bubble">▶ ▂▅▇▅▃▆▂ 0:12<small>Vocal traduit en français, avec sa voix</small></div></div>
+                      <div class="v-bubble-row"><div class="v-bubble v-bubble--me">Moi ! Je suis à Lyon, on fait un échange ?<small>Vous</small></div></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="v-section"><h2 class="v-h2">Trois gestes, et vous êtes dans la conversation</h2>
+                  <ol class="v-steps"><li class="v-card"><h3>Flashez ou ouvrez le lien</h3><p>meeshy.me/world, depuis votre téléphone.</p></li><li class="v-card"><h3>Votre nom, votre langue</h3><p>Celle de votre appareil est proposée. Tout arrive dans cette langue.</p></li><li class="v-card"><h3>Écrivez</h3><p>Un message, un vocal : chacun le reçoit dans sa langue.</p></li></ol>
+                </div>
+                <div class="v-section"><div class="v-world"><div><h2 class="v-h2">World Wide, la conversation de la planète</h2><p class="v-lede" style="margin-top:10px">Une seule conversation, ouverte à tous, modérée par l’équipe Meeshy.</p></div><div class="v-actions"><a class="v-btn v-btn--primary v-btn--lg" href="#landing">Créer un compte</a></div></div></div>
+                <div class="v-section"><div class="v-feats">
+                  <div class="v-card v-feat"><div class="v-feat-ico">文</div><h3>Traduction automatique</h3><p>Messages, transcriptions, aperçus : tout dans votre langue, l’original à un geste.</p></div>
+                  <div class="v-card v-feat"><div class="v-feat-ico">◉</div><h3>Votre voix, dans leur langue</h3><p>Un vocal est transcrit, traduit puis relu avec une voix proche de la vôtre.</p></div>
+                  <div class="v-card v-feat"><div class="v-feat-ico">🔒</div><h3>Chiffrement de bout en bout</h3><p>À activer par conversation : la traduction se fait alors sur l’appareil.</p></div>
+                  <div class="v-card v-feat"><div class="v-feat-ico">▢</div><h3>Partout</h3><p>Navigateur, Android, iPhone : la même conversation.</p></div>
+                </div></div>
+              </div>
+              <footer class="v-foot"><div class="v-wrap"><div class="v-foot-grid">
+                <div class="v-foot-about"><a class="v-brand" href="#landing"><span class="v-logo">M</span>Meeshy</a><p>La messagerie où chacun lit dans sa langue. Gratuite.</p></div>
+                <div><h4>Produit</h4><ul><li><a href="#landing">World Wide</a></li><li><a href="#landing">Télécharger l’app</a></li><li><a href="#landing">Partenaires</a></li><li><a href="#landing">À propos</a></li></ul></div>
+                <div><h4>Aide</h4><ul><li><a href="#landing">Centre d’aide</a></li><li><a href="#landing">FAQ</a></li><li><a href="#landing">Contact</a></li></ul></div>
+                <div><h4>Légal</h4><ul><li><a href="#landing">Confidentialité</a></li><li><a href="#landing">Conditions d’utilisation</a></li><li><a href="#landing">Sécurité des enfants</a></li><li><a href="#landing">Supprimer mon compte</a></li></ul></div>
+              </div></div></footer>
+            </div>
+          </div></div>
+        </div>
+        <figcaption>Bureau : deux colonnes ; à gauche la promesse et le QR, à droite les boutiques puis l’aperçu. Les étapes ne racontent plus un formulaire qui n’existe plus sur la page : elles commencent par le QR.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ═════════════════════════ 5. PAGE LONGUE ═════════════════════════ -->
+  <section class="pl-sec" id="privacy">
+    <h2>5. Page institutionnelle longue : <code>/privacy</code></h2>
+    <p class="pl-lede">Le gabarit commun aux huit pages. Une page longue gagne un sommaire : replié sous le titre sur téléphone, collé à gauche en bureau, avec la section en cours surlignée (sans script, par ancres ; la mise en évidence au défilement est une amélioration facultative). Le bloc final « run » devient une carte d’aide unique : une adresse, un bouton.</p>
+    <div class="pl-row">
+      <figure class="pl-fig">
+        <div class="phone"><div class="phone-screen">
+          <div class="v">
+            <div class="v-head"><div class="v-wrap v-bar"><a class="v-brand" href="#privacy"><span class="v-logo">M</span>Meeshy</a><span class="v-spacer"></span><a class="v-btn v-btn--primary v-btn--sm" href="#privacy">Mes conversations</a><span class="v-menu" aria-label="Menu"><svg class="v-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></div></div>
+            <div class="v-wrap">
+              <div class="v-doc-head">
+                <span class="v-crumb">Légal › Confidentialité</span>
+                <h1 class="v-h1">Politique de confidentialité</h1>
+                <div class="v-meta"><span>Mise à jour le 22 octobre 2026</span><span>·</span><span>8 min de lecture</span></div>
+              </div>
+              <details class="v-toc" open><summary>Sur cette page <span aria-hidden="true">▾</span></summary>
+                <ol><li><a href="#privacy">Introduction</a></li><li><a href="#privacy">Ce que nous collectons</a></li><li><a href="#privacy">Ce que nous en faisons</a></li><li><a href="#privacy">Âge et mineurs</a></li><li><a href="#privacy">Votre carnet d’adresses</a></li><li><a href="#privacy">Protection de vos données</a></li><li><a href="#privacy">Partage</a></li><li><a href="#privacy">Vos droits</a></li></ol>
+              </details>
+              <div class="v-prose">
+                <h2>Ce que nous collectons</h2>
+                <p>Nous ne collectons que ce qui sert à faire fonctionner Meeshy.</p>
+                <div class="v-grid2">
+                  <div class="v-mini"><b>Profil</b>Nom, pseudo, photo, e-mail ou numéro.</div>
+                  <div class="v-mini"><b>Préférences linguistiques</b>Vos langues de lecture et d’écriture.</div>
+                  <div class="v-mini"><b>Données vocales</b>Vos vocaux, leur transcription, votre profil vocal si vous l’activez.</div>
+                </div>
+                <div class="v-callout">Avec le chiffrement de bout en bout, le serveur ne voit jamais le texte de vos messages.</div>
+              </div>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>Mobile : fil d’Ariane, date et durée de lecture sous le titre ; sommaire replié par défaut au-delà de six sections.</figcaption>
+      </figure>
+
+      <figure class="pl-fig" style="flex:1;min-width:min(100%,560px)">
+        <div class="browser"><div class="browser-bar"><i></i><i></i><i></i><span>meeshy.me/privacy</span></div>
+          <div class="browser-scroll"><div class="browser-inner">
+            <div class="v">
+              <div class="v-head"><div class="v-wrap v-bar"><a class="v-brand" href="#privacy"><span class="v-logo">M</span>Meeshy</a><nav class="v-nav" style="margin-inline-start:24px" aria-label="Navigation"><a href="#privacy">Comment ça marche</a><a href="#privacy">World Wide</a><a href="#privacy">Aide</a></nav><span class="v-spacer"></span><span class="v-lang">🌐 Français</span><a class="v-btn v-btn--ghost" href="#privacy">Télécharger</a><a class="v-btn v-btn--primary" href="#privacy">Mes conversations</a></div></div>
+              <div class="v-wrap">
+                <div class="v-doc">
+                  <aside class="v-toc-side"><h4>Sur cette page</h4><ol><li><a href="#privacy">Introduction</a></li><li><a href="#privacy" aria-current="true">Ce que nous collectons</a></li><li><a href="#privacy">Ce que nous en faisons</a></li><li><a href="#privacy">Âge et mineurs</a></li><li><a href="#privacy">Votre carnet d’adresses</a></li><li><a href="#privacy">Protection de vos données</a></li><li><a href="#privacy">Partage</a></li><li><a href="#privacy">Vos droits</a></li></ol></aside>
+                  <div>
+                    <div class="v-doc-head"><span class="v-crumb">Légal › Confidentialité</span><h1 class="v-h1">Politique de confidentialité</h1><div class="v-meta"><span>Mise à jour le 22 octobre 2026</span><span>·</span><span>8 min de lecture</span></div>
+                      <div class="v-mee" style="margin-top:12px"><i aria-hidden="true"></i><span>Mee vous explique, sans jargon, ce que Meeshy sait de vous et ce qu’il n’en fait pas.</span></div></div>
+                    <div class="v-prose">
+                      <h2>Ce que nous collectons</h2>
+                      <p>Nous ne collectons que ce qui sert à faire fonctionner Meeshy : vous écrire, vous traduire, vous protéger.</p>
+                      <div class="v-grid2">
+                        <div class="v-mini"><b>Profil</b>Nom, pseudo, photo, e-mail ou numéro de téléphone.</div>
+                        <div class="v-mini"><b>Préférences linguistiques</b>Vos langues de lecture et d’écriture.</div>
+                        <div class="v-mini"><b>Sécurité du compte</b>Mot de passe chiffré, sessions, double authentification.</div>
+                        <div class="v-mini"><b>Données vocales</b>Vos vocaux, leur transcription, votre profil vocal si vous l’activez.</div>
+                      </div>
+                      <div class="v-callout">Avec le chiffrement de bout en bout, le serveur ne voit jamais le texte de vos messages.</div>
+                      <h2>Ce que nous en faisons</h2>
+                      <p>Fournir le service, l’améliorer, répondre à vos questions, protéger votre compte contre les abus.</p>
+                      <div class="v-help"><h3>Une question sur vos données ?</h3><p>Écrivez à notre délégué : nous répondons sous 30 jours.</p><div class="v-actions"><a class="v-btn v-btn--primary" href="#privacy">privacy@meeshy.me</a><a class="v-btn v-btn--ghost" href="#privacy">Supprimer mon compte</a></div></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div></div>
+        </div>
+        <figcaption>Bureau : colonne de lecture de 44 rem (≈ 70 signes) inchangée, sommaire collant à gauche. Les huit pages partagent ce gabarit ; <code>/about</code> et <code>/partners</code> gardent leurs cartes et leurs Mee.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ═════════════════════════ 6. FAQ ═════════════════════════ -->
+  <section class="pl-sec" id="faq">
+    <h2>6. FAQ</h2>
+    <p class="pl-lede">Les questions deviennent des volets dépliables (<code>&lt;details&gt;</code>), groupés par thème, non exclusifs : on peut en ouvrir plusieurs pour comparer. La recherche dans la page (Ctrl F) trouve le texte replié ; chaque question a son ancre (<code>/faq#qui-traduit</code>), et ouvrir l’ancre ouvre le volet.</p>
+    <div class="pl-row">
+      <figure class="pl-fig">
+        <div class="phone"><div class="phone-screen">
+          <div class="v">
+            <div class="v-head"><div class="v-wrap v-bar"><a class="v-brand" href="#faq"><span class="v-logo">M</span>Meeshy</a><span class="v-spacer"></span><a class="v-btn v-btn--primary v-btn--sm" href="#faq">Mes conversations</a><span class="v-menu" aria-label="Menu"><svg class="v-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></div></div>
+            <div class="v-wrap">
+              <div class="v-doc-head"><span class="v-crumb">Aide › FAQ</span><h1 class="v-h1">Questions fréquentes</h1></div>
+              <div class="v-filters"><a class="v-chip" aria-current="true" href="#faq">Traduction</a><a class="v-chip" href="#faq">Langues</a><a class="v-chip" href="#faq">Vocaux</a><a class="v-chip" href="#faq">Compte</a><a class="v-chip" href="#faq">Confidentialité</a></div>
+              <div class="v-acc">
+                <h3>La traduction</h3>
+                <details open><summary>Dois-je activer la traduction ?</summary><p>Non. Tout arrive déjà dans votre langue ; l’original est à un geste.</p></details>
+                <details><summary>Qui traduit mes messages ?</summary><p>…</p></details>
+                <details><summary>La traduction est-elle parfaite ?</summary><p>…</p></details>
+                <details><summary>Puis-je voir le message original ?</summary><p>…</p></details>
+                <h3>Les langues</h3>
+                <details><summary>Combien de langues sont prises en charge ?</summary><p>…</p></details>
+                <details><summary>Puis-je lire dans une langue et écrire dans une autre ?</summary><p>…</p></details>
+              </div>
+              <div class="v-help"><h3>Pas trouvé ?</h3><p>Le centre d’aide détaille chaque geste, ou écrivez-nous.</p><div class="v-actions"><a class="v-btn v-btn--primary" href="#faq">Centre d’aide</a><a class="v-btn v-btn--ghost" href="#faq">Nous écrire</a></div></div>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>Les puces de thème sont des ancres, pas des filtres : aucun script, aucune question cachée.</figcaption>
+      </figure>
+      <figure class="pl-fig" style="flex:1;min-width:min(100%,480px)">
+        <div class="browser"><div class="browser-bar"><i></i><i></i><i></i><span>meeshy.me/faq</span></div>
+          <div class="browser-scroll"><div class="browser-inner"><div class="v"><div class="v-wrap">
+            <div class="v-doc"><aside class="v-toc-side"><h4>Thèmes</h4><ol><li><a href="#faq" aria-current="true">La traduction</a></li><li><a href="#faq">Les langues</a></li><li><a href="#faq">Les vocaux</a></li><li><a href="#faq">Le compte</a></li><li><a href="#faq">La confidentialité</a></li></ol></aside>
+              <div><div class="v-doc-head"><span class="v-crumb">Aide › FAQ</span><h1 class="v-h1">Questions fréquentes</h1></div>
+                <div class="v-acc"><h3>La traduction</h3>
+                  <details open><summary>Dois-je activer la traduction ?</summary><p>Non. Tout arrive déjà dans votre langue ; l’original est à un geste (appui long sur le message).</p></details>
+                  <details><summary>Qui traduit mes messages ?</summary><p>…</p></details>
+                  <details open><summary>Puis-je voir le message original ?</summary><p>Oui, toujours : touchez le badge de langue sous le message.</p></details>
+                </div></div></div>
+          </div></div></div></div>
+        </div>
+        <figcaption>Bureau : le sommaire des thèmes reprend celui de la page longue. Plusieurs volets ouverts à la fois.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ═════════════════════════ 7. CONTACT ═════════════════════════ -->
+  <section class="pl-sec" id="contact">
+    <h2>7. Contact</h2>
+    <p class="pl-lede">Trois cartes qui agissent d’un toucher : écrire (<code>mailto:</code>), lire l’aide, trouver l’adresse postale. La disponibilité est dite en une ligne.</p>
+    <div class="pl-row">
+      <figure class="pl-fig">
+        <div class="phone"><div class="phone-screen phone-screen--short">
+          <div class="v">
+            <div class="v-head"><div class="v-wrap v-bar"><a class="v-brand" href="#contact"><span class="v-logo">M</span>Meeshy</a><span class="v-spacer"></span><a class="v-btn v-btn--primary v-btn--sm" href="#contact">Mes conversations</a><span class="v-menu" aria-label="Menu"><svg class="v-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></div></div>
+            <div class="v-wrap">
+              <div class="v-doc-head"><span class="v-crumb">Aide › Contact</span><h1 class="v-h1">Contactez-nous</h1><p style="color:var(--ink-2)">Une réponse sous 48 h ouvrées, dans votre langue.</p></div>
+              <div class="v-contact">
+                <div class="v-card"><span class="v-ico">✉</span><b>Nous écrire</b><p>Une question, un problème, une idée.</p><a class="v-btn v-btn--primary v-btn--block" href="#contact">contact@meeshy.me</a></div>
+                <div class="v-card"><span class="v-ico">?</span><b>Aide et FAQ</b><p>La réponse est peut-être déjà là.</p><a class="v-btn v-btn--ghost v-btn--block" href="#contact">Ouvrir l’aide</a></div>
+                <div class="v-card"><span class="v-ico">⌂</span><b>Adresse</b><p>Adresse postale de l’éditeur.</p></div>
+              </div>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>Mobile : les cartes s’empilent, l’e-mail en tête.</figcaption>
+      </figure>
+      <figure class="pl-fig" style="flex:1;min-width:min(100%,480px)">
+        <div class="browser"><div class="browser-bar"><i></i><i></i><i></i><span>meeshy.me/contact</span></div>
+          <div class="browser-scroll"><div class="browser-inner"><div class="v"><div class="v-wrap">
+            <div class="v-doc-head"><span class="v-crumb">Aide › Contact</span><h1 class="v-h1">Contactez-nous</h1><p style="color:var(--ink-2)">Une réponse sous 48 h ouvrées, dans votre langue.</p></div>
+            <div class="v-contact">
+              <div class="v-card"><span class="v-ico">✉</span><b>Nous écrire</b><p>Une question, un problème, une idée.</p><a class="v-btn v-btn--primary" href="#contact">contact@meeshy.me</a></div>
+              <div class="v-card"><span class="v-ico">?</span><b>Aide et FAQ</b><p>La réponse est peut-être déjà là.</p><a class="v-btn v-btn--ghost" href="#contact">Ouvrir l’aide</a></div>
+              <div class="v-card"><span class="v-ico">⌂</span><b>Adresse</b><p>Adresse postale de l’éditeur.</p></div>
+            </div>
+          </div></div></div></div>
+        </div>
+        <figcaption>Bureau : trois colonnes. La section actuelle « Comment nous rejoindre » (train, métro, bus, Roissybus, voiture) est une question au porteur (n° 6).</figcaption>
+      </figure>
+    </div>
+    <p class="pl-note">Dans toutes les maquettes, les textes courts (compteur « 1 284 personnes », durée de lecture, résumés des cartes) <strong>illustrent la mise en page</strong> : la refonte reprend le contenu des sources existantes, sauf décision contraire.</p>
+    <p class="pl-note">Les délais de réponse (« 48 h ouvrées », « dans votre langue ») sont des <strong>exemples de mise en page</strong> : la page reprendra le contenu existant de <code>contact.ts</code> mot pour mot, sauf décision du porteur.</p>
+  </section>
+
+  <!-- ═════════════════════════ 8. SUPPRESSION ═════════════════════════ -->
+  <section class="pl-sec" id="suppression">
+    <h2>8. Suppression de compte : <code>/account/deletion</code> et son parcours</h2>
+    <p class="pl-lede">L’adresse ne change pas, ses paramètres non plus (<code>?token=&amp;action=confirm|cancel|purge</code>). Elle entre dans la coquille de la vitrine : en-tête, pied, liens vers Confidentialité et Contact. Le guide est une page d’information, il ne porte plus d’alerte ; seule l’action finale est en rouge. Cinq états, une seule mise en page.</p>
+
+    <div class="pl-row">
+      <figure class="pl-fig">
+        <div class="phone"><div class="phone-screen">
+          <div class="v">
+            <div class="v-head"><div class="v-wrap v-bar"><a class="v-brand" href="#suppression"><span class="v-logo">M</span>Meeshy</a><span class="v-spacer"></span><a class="v-btn v-btn--primary v-btn--sm" href="#suppression">Mes conversations</a><span class="v-menu" aria-label="Menu"><svg class="v-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></div></div>
+            <div class="v-wrap">
+              <div class="v-doc-head"><span class="v-crumb">Légal › Supprimer mon compte</span><h1 class="v-h1">Supprimer votre compte Meeshy</h1><p>Cette page concerne l’application Meeshy, sur Android, iOS et le web. Elle explique comment supprimer votre compte et ce que deviennent vos données.</p></div>
+              <h2 style="font-size:20px;margin:18px 0 12px">Comment faire</h2>
+              <ol class="v-stepper">
+                <li data-n="1" data-on><div><b>Connectez-vous</b><span>Ou, dans l’application : Réglages › Supprimer le compte.</span></div></li>
+                <li data-n="2"><div><b>Confirmez</b><span>Tapez la phrase de confirmation et votre mot de passe.</span></div></li>
+                <li data-n="3"><div><b>Ouvrez l’e-mail</b><span>Confirmez la suppression depuis le lien reçu.</span></div></li>
+                <li data-n="4"><div><b>C’est tout</b><span>Le compte est supprimé 30 jours plus tard.</span></div></li>
+              </ol>
+              <a class="v-btn v-btn--primary v-btn--lg v-btn--block" href="#suppression">Se connecter pour supprimer mon compte</a>
+              <div class="v-card" style="margin-top:20px"><h3 style="font-size:17px;margin-bottom:10px">Ce qui est supprimé</h3><ul class="v-list"><li>Votre profil : nom, pseudo, e-mail, téléphone, photo, biographie, date de naissance.</li><li>Votre mot de passe, vos sessions et vos clés de chiffrement.</li><li>Le texte de vos messages et leurs traductions, vos photos, vidéos et vocaux.</li><li>Profil vocal, carnet d’adresses, notifications, liens, progression de jeu, stickers.</li></ul></div>
+              <div class="v-card" style="margin-top:10px"><h3 style="font-size:17px;margin-bottom:10px">Ce qui est conservé</h3><ul class="v-list v-list--kept"><li>Chez les autres, vos messages restent à leur place, vides et marqués supprimés.</li><li>Le texte de vos publications et commentaires, sous « Compte supprimé ».</li><li>Vos packs de stickers publiés, sans votre nom.</li><li>Un identifiant anonyme et des statistiques qui ne vous identifient pas.</li></ul></div>
+              <div class="v-card v-delay" style="margin-top:10px"><b>30 j</b><span style="font-size:15px">après votre confirmation. D’ici là, le lien de l’e-mail annule tout.</span></div>
+              <div class="v-help"><h3>Vous ne pouvez plus vous connecter ?</h3><p>Écrivez-nous depuis l’adresse e-mail du compte. Réponse sous 30 jours.</p><a class="v-btn v-btn--ghost" href="#suppression">privacy@meeshy.me</a></div>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>① Le guide, déconnecté : c’est la page que Google Play lit. Le texte est celui du catalogue actuel (<code>catalog-account-deletion-guide-*.ts</code>), resserré en étapes ; il se relit avec l’agent <code>conformite-juridique</code>.</figcaption>
+      </figure>
+
+      <figure class="pl-fig">
+        <div class="phone"><div class="phone-screen phone-screen--short">
+          <div class="v">
+            <div class="v-head"><div class="v-wrap v-bar"><a class="v-brand" href="#suppression"><span class="v-logo">M</span>Meeshy</a><span class="v-spacer"></span><span class="v-menu" aria-label="Menu"><svg class="v-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></div></div>
+            <div class="v-wrap" style="display:grid;gap:14px">
+              <div class="v-doc-head"><span class="v-crumb">Supprimer mon compte › étape 2 sur 4</span><h1 class="v-h1" style="font-size:26px">Confirmez la demande</h1><p style="color:var(--ink-2);font-size:15px">Connecté en tant que <b style="color:var(--ink)">@amelie</b>.</p></div>
+              <label class="v-field">Tapez « SUPPRIMER MON COMPTE »<span class="v-input v-input--typed">SUPPRIMER MON COMPTE</span></label>
+              <label class="v-field">Mot de passe actuel<span class="v-input v-input--typed">••••••••••</span></label>
+              <a class="v-btn v-btn--danger v-btn--lg v-btn--block" href="#suppression">Demander la suppression</a>
+              <a class="v-btn v-btn--ghost v-btn--block" href="#suppression">Annuler</a>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>② Connecté, sans jeton : la demande (phrase + mot de passe, miroir de <code>DeleteAccountView.swift</code>). Après la connexion, <code>?next=</code> ramène ici.</figcaption>
+      </figure>
+
+      <figure class="pl-fig">
+        <div class="phone"><div class="phone-screen phone-screen--short">
+          <div class="v">
+            <div class="v-head"><div class="v-wrap v-bar"><a class="v-brand" href="#suppression"><span class="v-logo">M</span>Meeshy</a><span class="v-spacer"></span><span class="v-menu" aria-label="Menu"><svg class="v-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></div></div>
+            <div class="v-wrap v-state">
+              <span class="v-state-ico" style="background:color-mix(in srgb,var(--indigo-500) 16%,transparent);color:var(--brand-ink);font-size:28px">✉</span>
+              <h1 class="v-h1" style="font-size:26px">Vérifiez vos e-mails</h1>
+              <p>Nous avons écrit à a••••@exemple.fr. Ouvrez le lien pour confirmer : rien n’est supprimé tant que vous ne l’avez pas fait.</p>
+              <div class="v-mail"><small>De : Meeshy · Objet</small><b>Confirmez la suppression de votre compte</b></div>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>③ Demande envoyée : l’état qui manque aujourd’hui en tant que page à part entière (il suit la demande).</figcaption>
+      </figure>
+
+      <figure class="pl-fig">
+        <div class="phone"><div class="phone-screen phone-screen--short">
+          <div class="v">
+            <div class="v-head"><div class="v-wrap v-bar"><a class="v-brand" href="#suppression"><span class="v-logo">M</span>Meeshy</a><span class="v-spacer"></span><span class="v-menu" aria-label="Menu"><svg class="v-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></div></div>
+            <div class="v-wrap v-state">
+              <span class="v-state-ico" style="background:var(--error-veil);color:var(--error);font-size:28px">!</span>
+              <h1 class="v-h1" style="font-size:26px">Confirmer la suppression ?</h1>
+              <p>Votre compte sera supprimé dans 30 jours. Vous pourrez encore annuler avec le lien de l’e-mail.</p>
+              <a class="v-btn v-btn--danger v-btn--lg v-btn--block" href="#suppression">Confirmer la suppression</a>
+              <a class="v-btn v-btn--ghost v-btn--block" href="#suppression">Pas maintenant</a>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>④ Lien de l’e-mail (<code>action=confirm</code>) : la page DIT la conséquence, c’est le clic qui agit (#4183). Variantes <code>cancel</code> (ton marque) et <code>purge</code> (rouge) ; lien expiré ou invalide.</figcaption>
+      </figure>
+
+      <figure class="pl-fig">
+        <div class="phone"><div class="phone-screen phone-screen--short">
+          <div class="v">
+            <div class="v-head"><div class="v-wrap v-bar"><a class="v-brand" href="#suppression"><span class="v-logo">M</span>Meeshy</a><span class="v-spacer"></span><span class="v-menu" aria-label="Menu"><svg class="v-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></div></div>
+            <div class="v-wrap v-state">
+              <span class="v-state-ico" style="background:color-mix(in srgb,var(--success) 18%,transparent);color:#10b981;font-size:28px">✓</span>
+              <h1 class="v-h1" style="font-size:26px">C’est noté</h1>
+              <p>Votre compte sera supprimé le 30 décembre 2026. D’ici là, le lien d’annulation de l’e-mail reste valable.</p>
+              <a class="v-btn v-btn--ghost v-btn--block" href="#suppression">Retour à l’accueil</a>
+            </div>
+          </div>
+        </div></div>
+        <figcaption>⑤ Fait : confirmé (avec la date), annulé, ou purgé. Hors ligne : l’alerte se pose au-dessus du bouton, qui reste désactivé.</figcaption>
+      </figure>
+    </div>
+
+    <figure class="pl-fig" style="margin-top:24px">
+      <div class="browser"><div class="browser-bar"><i></i><i></i><i></i><span>meeshy.me/account/deletion</span></div>
+        <div class="browser-scroll"><div class="browser-inner"><div class="v">
+          <div class="v-head"><div class="v-wrap v-bar"><a class="v-brand" href="#suppression"><span class="v-logo">M</span>Meeshy</a><nav class="v-nav" style="margin-inline-start:24px" aria-label="Navigation"><a href="#suppression">Comment ça marche</a><a href="#suppression">World Wide</a><a href="#suppression">Aide</a></nav><span class="v-spacer"></span><span class="v-lang">🌐 Français</span><a class="v-btn v-btn--ghost" href="#suppression">Télécharger</a><a class="v-btn v-btn--primary" href="#suppression">Mes conversations</a></div></div>
+          <div class="v-wrap">
+            <div class="v-doc-head"><span class="v-crumb">Légal › Supprimer mon compte</span><h1 class="v-h1">Supprimer votre compte Meeshy</h1><p style="max-width:60ch">Cette page concerne l’application Meeshy, sur Android, iOS et le web. Elle explique comment supprimer votre compte et ce que deviennent vos données.</p></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:16px">
+              <div style="display:grid;gap:16px;align-content:start">
+                <h2 style="font-size:22px">Comment faire</h2>
+                <ol class="v-stepper"><li data-n="1" data-on><div><b>Connectez-vous</b><span>Ou, dans l’application : Réglages › Supprimer le compte.</span></div></li><li data-n="2"><div><b>Confirmez</b><span>Tapez la phrase de confirmation et votre mot de passe.</span></div></li><li data-n="3"><div><b>Ouvrez l’e-mail</b><span>Confirmez la suppression depuis le lien reçu.</span></div></li><li data-n="4"><div><b>C’est tout</b><span>Le compte est supprimé 30 jours plus tard.</span></div></li></ol>
+                <a class="v-btn v-btn--primary v-btn--lg" href="#suppression" style="width:fit-content">Se connecter pour supprimer mon compte</a>
+                <div class="v-card v-delay"><b>30 j</b><span style="font-size:15px">après votre confirmation. D’ici là, le lien de l’e-mail annule tout.</span></div>
+              </div>
+              <div style="display:grid;gap:12px;align-content:start">
+                <div class="v-card"><h3 style="font-size:17px;margin-bottom:10px">Ce qui est supprimé</h3><ul class="v-list"><li>Votre profil : nom, pseudo, e-mail, téléphone, photo, biographie, date de naissance.</li><li>Votre mot de passe, vos sessions et vos clés de chiffrement.</li><li>Le texte de vos messages et leurs traductions, vos photos, vidéos et vocaux.</li><li>Profil vocal, carnet d’adresses, notifications, liens, progression de jeu, stickers.</li></ul></div>
+                <div class="v-card"><h3 style="font-size:17px;margin-bottom:10px">Ce qui est conservé</h3><ul class="v-list v-list--kept"><li>Chez les autres, vos messages restent à leur place, vides et marqués supprimés.</li><li>Le texte de vos publications et commentaires, sous « Compte supprimé ».</li><li>Vos packs de stickers publiés, sans votre nom.</li><li>Un identifiant anonyme et des statistiques qui ne vous identifient pas.</li></ul></div>
+                <div class="v-help" style="margin-top:0"><h3>Vous ne pouvez plus vous connecter ?</h3><p>Écrivez-nous depuis l’adresse e-mail du compte. Réponse sous 30 jours.</p><a class="v-btn v-btn--ghost" href="#suppression" style="width:fit-content">privacy@meeshy.me</a></div>
+              </div>
+            </div>
+          </div>
+        </div></div></div>
+      </div>
+      <figcaption>Bureau : la démarche à gauche, les données à droite. Les états ② à ⑤ restent dans une colonne centrée de 28 rem (la géométrie des pages d’accès), sous la même coquille.</figcaption>
+    </figure>
+
+    <div class="pl-note pl-note--key"><strong>Recommandation de rendu (question n° 1).</strong> Prérendre le guide déconnecté en HTML statique, sans script, dans les sept langues, comme les institutionnelles, et le servir sur <code>/account/deletion</code> quand l’adresse n’a ni <code>token</code> ni session. La coquille de l’application garde les états ② à ⑤ : nginx sert le document statique, et son unique script d’amorçage (condensé dans la CSP) passe la main à l’application si un <code>?token=</code> est présent ou si la session existe. La page que Google lit ne dépend alors plus du paquet JavaScript. Une interruption de la production la rendrait toujours introuvable : c’est l’hébergement (Traefik, conteneur), pas la page, qui l’a cassée le 22/11.</div>
+  </section>
+
+  <!-- ═════════════════════════ 9. WEBVIEW ═════════════════════════ -->
+  <section class="pl-sec" id="webview">
+    <h2>9. <code>webview-update.html</code> (coque Android)</h2>
+    <p class="pl-lede">Page locale de la coque : elle s’ouvre quand rien d’autre ne peut s’ouvrir. Elle ne charge donc rien du réseau. Elle reçoit le logo (SVG inline), les jetons recopiés par le générateur (pas à la main), les deux schémas et le bouton capsule de 52 px. Les deux états et les sept langues ne changent pas.</p>
+    <div class="pl-row">
+      <figure class="pl-fig">
+        <div class="phone"><div class="phone-screen phone-screen--short"><div class="v v-wv" style="height:100%"><div>
+          <span class="v-logo" style="width:64px;height:64px;border-radius:18px;font-size:30px">M</span>
+          <h1 style="font-size:22px">Mettez à jour Android System WebView</h1>
+          <p>Meeshy s’affiche grâce à Android System WebView, et celle de cet appareil est trop ancienne. Mettez-la à jour depuis le Play Store, puis rouvrez Meeshy.</p>
+          <a class="v-btn v-btn--primary v-btn--lg" href="#webview">Ouvrir le Play Store</a>
+        </div></div></div></div>
+        <figcaption>État « mise à jour » (Chrome &lt; 111).</figcaption>
+      </figure>
+      <figure class="pl-fig">
+        <div class="phone"><div class="phone-screen phone-screen--short"><div class="v v-wv" style="height:100%"><div>
+          <span class="v-logo" style="width:64px;height:64px;border-radius:18px;font-size:30px">M</span>
+          <h1 style="font-size:22px">Meeshy n’a pas pu s’ouvrir</h1>
+          <p>Vérifiez votre connexion, puis réessayez.</p>
+          <a class="v-btn v-btn--primary v-btn--lg" href="#webview">Réessayer</a>
+        </div></div></div></div>
+        <figcaption>État « échec d’ouverture ». En arabe, la page passe de droite à gauche (déjà le cas).</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ═════════════════════════ 10. 404 ═════════════════════════ -->
+  <section class="pl-sec" id="introuvable">
+    <h2>10. Adresse introuvable</h2>
+    <p class="pl-lede">L’écran <code>NotFound</code> de l’application prend la coquille de la vitrine : un visiteur qui suit un vieux lien retrouve la marque, l’aide et l’accueil au lieu d’un cul-de-sac. Le statut HTTP reste celui de nginx (404 hors table, #10123).</p>
+    <div class="pl-row">
+      <figure class="pl-fig">
+        <div class="phone"><div class="phone-screen phone-screen--short"><div class="v">
+          <div class="v-head"><div class="v-wrap v-bar"><a class="v-brand" href="#introuvable"><span class="v-logo">M</span>Meeshy</a><span class="v-spacer"></span><a class="v-btn v-btn--primary v-btn--sm" href="#introuvable">Mes conversations</a><span class="v-menu" aria-label="Menu"><svg class="v-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span></div></div>
+          <div class="v-wrap v-state">
+            <div class="v-mee" style="background:none;padding:0"><i aria-hidden="true" style="width:96px;height:96px"></i></div>
+            <h1 class="v-h1" style="font-size:26px">Cette adresse n’existe pas.</h1>
+            <p>Le lien est peut-être ancien ou incomplet.</p>
+            <a class="v-btn v-btn--primary v-btn--block" href="#introuvable">Retour à l’accueil</a>
+            <a class="v-btn v-btn--ghost v-btn--block" href="#introuvable">Centre d’aide</a>
+          </div>
+        </div></div></div>
+        <figcaption>Mee perplexe (sticker existant), deux sorties.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ═════════════════════════ 11. APERÇUS ═════════════════════════ -->
+  <section class="pl-sec" id="apercus">
+    <h2>11. Images d’aperçu (Open Graph)</h2>
+    <p class="pl-lede">Un gabarit 1200 × 630 unique, généré au build (comme <code>generate-landing-og-images.py</code> le fait déjà pour les landings) : logo, titre de la page dans sa langue, Mee. Une image par page et par langue pour les institutionnelles et la suppression, une par famille pour les adresses de l’application (<code>shell-og</code>). La règle de sécurité ne change pas : une image écrite au build ne dit rien d’une conversation.</p>
+    <div class="pl-row">
+      <figure class="pl-fig" style="flex:1;min-width:min(100%,320px)">
+        <div class="og"><div class="og-top"><span class="v-logo">M</span>Meeshy</div><div><h5>Politique de confidentialité</h5><p>meeshy.me/privacy</p></div><span class="v-mee-og" aria-hidden="true"></span></div>
+        <figcaption>Institutionnelle : remplace <code>invitation-v1.png</code>, partagée aujourd’hui par les huit pages.</figcaption>
+      </figure>
+      <figure class="pl-fig" style="flex:1;min-width:min(100%,320px)">
+        <div class="og"><div class="og-top"><span class="v-logo">M</span>Meeshy</div><div><h5>Rejoignez la conversation</h5><p>Chacun lit dans sa langue</p></div><span class="v-mee-og" aria-hidden="true"></span></div>
+        <figcaption>Famille <code>invitation</code> / <code>conversation</code> : jamais de nom ni d’identifiant.</figcaption>
+      </figure>
+    </div>
+    <p class="pl-note">Les cartes et l’image d’aperçu des publications (#21165, #21169) ne sont pas de cette planche : ce gabarit leur prête seulement le logo et la typographie.</p>
+  </section>
+
+  <!-- ═════════════════════════ 12. AVANT → APRÈS ═════════════════════════ -->
+  <section class="pl-sec" id="avant-apres">
+    <h2>12. Avant → après, page par page</h2>
+    <div class="pl-table-wrap">
+      <table>
+        <thead><tr><th>Page</th><th>Avant</th><th>Après</th><th>Défauts corrigés</th></tr></thead>
+        <tbody>
+          <tr><td><b>Coquille</b></td>
+            <td>En-tête sur deux rangées sous 480 px, <code>nav</code> masquée sous 640 px ; pied en une rangée de 9 pages + 7 langues ; langue en liste native sur la landing, en menu de liens ailleurs</td>
+            <td>Une rangée partout ; menu <code>&lt;details&gt;</code> sur téléphone ; pied en trois groupes (Produit, Aide, Légal) + rangée des langues + signature</td>
+            <td><span class="ok">✓</span> FAQ et aide atteignables sur téléphone · <span class="ok">✓</span> « Supprimer mon compte » dans le pied · <span class="ok">✓</span> une feuille au lieu de trois</td></tr>
+          <tr><td><b>Landing</b></td>
+            <td>Étapes qui décrivent un formulaire disparu ; QR et badges dispersés ; halo fixe de 900 px</td>
+            <td>Étapes qui commencent par le QR ; boutiques sous la promesse ; halo borné au héros</td>
+            <td><span class="ok">✓</span> cohérence du récit avec #10784 · <span class="ok">✓</span> hiérarchie</td></tr>
+          <tr><td><b>Institutionnelles</b></td>
+            <td>Tailwind + jetons hérités + styles en ligne ; <code>text-screen</code> ; Casse Anglaise ; pas de sommaire ; bloc « run » à boutons pleins ; image d’aperçu générique ; FR seul</td>
+            <td>Gabarit unique de la vitrine ; échelle de la charte ; casse française ; sommaire ; carte d’aide unique ; image par page ; JSON-LD <code>WebPage</code>/<code>BreadcrumbList</code> ; 7 langues avec #10198</td>
+            <td><span class="ok">✓</span> charte § 3 · <span class="ok">✓</span> lecture des pages longues · <span class="ok">✓</span> partage · <span class="ok">✓</span> sitemap complet</td></tr>
+          <tr><td><b>FAQ</b></td>
+            <td>Cartes toutes ouvertes, aucune ancre par question</td>
+            <td>Volets <code>&lt;details&gt;</code> par thème, ancres, sommaire des thèmes</td>
+            <td><span class="ok">✓</span> balayage · <span class="ok">✓</span> lien direct vers une réponse · <span class="ok">✓</span> recherche dans la page</td></tr>
+          <tr><td><b>Contact</b></td>
+            <td>Encadré d’adresses, longue section de transports</td>
+            <td>Trois cartes actionnables ; transports selon la décision n° 6</td>
+            <td><span class="ok">✓</span> chemin nominal en un geste</td></tr>
+          <tr><td><b>Suppression</b></td>
+            <td>Écran d’application sans en-tête ni pied, 384 px, glyphe d’alerte, encre secondaire, dépend du JavaScript</td>
+            <td>Coquille de la vitrine, guide en étapes, données en deux cartes, délai mis en avant ; guide prérendu (si la question n° 1 est acceptée)</td>
+            <td><span class="ok">✓</span> liens Confidentialité / Contact · <span class="ok">✓</span> ton juste · <span class="ok">✓</span> charte règle 18 · <span class="ok">✓</span> lisible sans script</td></tr>
+          <tr><td><b>Télécharger</b></td>
+            <td><code>text-screen</code>, <code>text-lg</code>, halo <code>AuthAmbient</code></td>
+            <td>Titre de page de la vitrine, halo de la vitrine ; carrousels inchangés</td>
+            <td><span class="ok">✓</span> charte · <span class="ok">✓</span> une seule ambiance</td></tr>
+          <tr><td><b>WebView</b></td>
+            <td>Couleurs en dur, sombre seul, sans logo</td>
+            <td>Jetons générés, deux schémas, logo, capsule de 52 px</td>
+            <td><span class="ok">✓</span> source unique des couleurs · <span class="ok">✓</span> on sait que c’est Meeshy</td></tr>
+          <tr><td><b>404</b></td>
+            <td>Titre + un bouton, sans marque</td>
+            <td>Coquille + Mee + accueil + aide</td>
+            <td><span class="ok">✓</span> plus de cul-de-sac</td></tr>
+          <tr><td><b>Aperçus</b></td>
+            <td>Deux images pour tout le site</td>
+            <td>Gabarit unique, une image par page × langue et par famille</td>
+            <td><span class="ok">✓</span> l’aperçu dit quelle page on partage</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ═════════════════════════ 13. À PRÉSERVER ═════════════════════════ -->
+  <section class="pl-sec" id="preserver">
+    <h2>13. Ce que la refonte doit préserver</h2>
+    <div class="pl-table-wrap">
+      <table>
+        <thead><tr><th>Invariant</th><th>Où il vit</th><th>Ce qui le garde</th></tr></thead>
+        <tbody>
+          <tr><td><b><code>/account/deletion</code> répond 200 et explique la démarche à un visiteur déconnecté</b>, avec ses paramètres <code>token</code>/<code>action</code> ; jamais renommée, jamais redirigée vers une autre adresse</td><td>fiche Play (<code>apps/web/android/play/app-content.md</code>), <code>buildDeletionPageUrl</code> (passerelle), <code>route-table.tsx</code> <code>accountDeletion</code></td><td><code>account-deletion.test.tsx</code>, <code>account-deletion-get-is-inert.test.ts</code> ; à ajouter : un témoin qui lit le guide sans script</td></tr>
+          <tr><td><b>La CSP et ses condensats</b> : aucun script en ligne sans condensat, aucun condensat orphelin ; <code>style-src 'unsafe-inline'</code> autorise les feuilles inlinées, pas les scripts</td><td><code>apps/web/nginx.conf</code> (<code>$meeshy_csp</code>, <code>$meeshy_csp_script_hashes</code>), <code>scripts/lib/csp.mjs</code></td><td><code>check-csp-hashes.mjs</code> (après build), <code>check-csp.mjs</code> ; toute amorce ajoutée (menu, suppression) se condense avec <code>--write</code></td></tr>
+          <tr><td><b>Institutionnelles prérendues sans script applicatif</b>, servies hors ligne par le service worker à la seconde visite, dans les deux formes <code>/x</code> et <code>/x/</code></td><td><code>scripts/lib/institutional-routes.mjs</code> (source unique), <code>prerender-institutional.tsx</code>, <code>vite.config.ts</code> (<code>navigateFallbackDenylist</code>), <code>sw-institutional.js</code>, <code>nginx.conf</code> (<code>location ~ ^/(about|…)</code>)</td><td><code>check-institutional.mjs</code> (navigateur réel), <code>help-faq.test.tsx</code> (miroir nginx), <code>child-safety.test.tsx</code></td></tr>
+          <tr><td><b>Budgets de poids</b> : 15 Ko gzip par institutionnelle, 10 Ko par landing, feuille inlinée comprise</td><td><code>apps/web/budgets.json</code> (<code>institutional_page</code>, <code>landing_page</code>)</td><td>les deux prérendus échouent au-delà ; la feuille unique de vitrine se mesure contre eux</td></tr>
+          <tr><td><b>Indexation de la vitrine</b> : <code>title</code>, description, <code>canonical</code>, <code>og:*</code>, JSON-LD <code>Organization</code> + <code>WebApplication</code> dans le HTML servi</td><td><code>landingHead()</code>, <code>landingStructuredData()</code> (<code>landing-document.tsx</code>)</td><td><code>check-seo-vitrine.mjs</code> (job <code>quality</code>), à étendre aux institutionnelles (critère de fin de #21170)</td></tr>
+          <tr><td><b><code>hreflang</code> × 7 + <code>x-default</code>, <code>og:locale</code>, sitemap</b> ; landing française à la racine</td><td><code>landing-languages.ts</code>, <code>public/sitemap.xml</code>, miroir nginx des langues</td><td><code>landing-static.test.ts</code> ; #10198 porte les institutionnelles en 7 langues (adresses à décider : question n° 2)</td></tr>
+          <tr><td><b>Le QR et le lien <code>/world</code></b>, masqués quand l’entrée est fermée ; « Mes conversations » vers <code>/chats</code> pour tous ; aucune porte « Entrer sans compte »</td><td><code>landing-page.tsx</code>, <code>landingBoot</code></td><td><code>landing.test.tsx</code>, <code>site-header-download.test.tsx</code></td></tr>
+          <tr><td><b>Les adresses inscrites dans des binaires publiés</b> : <code>/download</code> (SMS d’invitation), <code>/faq</code> et <code>/help</code> (<code>SupportView.swift</code>), <code>/policy</code> (redirection)</td><td><code>route-table.tsx</code>, <code>nginx.conf</code></td><td><code>download.test.tsx</code>, <code>help-faq.test.tsx</code>, <code>nginx-app-routes.test.ts</code></td></tr>
+          <tr><td><b><code>webview-update.html</code> autonome</b> : aucune ressource réseau, chemin <code>server.errorPath</code> inchangé</td><td><code>capacitor.config.ts</code></td><td><code>check-capacitor-config.test.ts</code>, <code>capacitor.config.test.ts</code>, <code>csp.test.ts</code></td></tr>
+          <tr><td><b>Aperçus écrits au build</b>, qui ne peuvent rien dire d’une conversation ; servis aux seuls robots</td><td><code>share-preview.ts</code>, <code>location /shell-og/</code> (interne)</td><td><code>share-preview.test.ts</code></td></tr>
+          <tr><td><b>Le contenu juridique mot pour mot</b> : la mise en page change, le texte non, sauf relecture</td><td><code>src/institutional/privacy.ts</code>, <code>terms.ts</code>, <code>child-safety.ts</code></td><td><code>privacy.test.ts</code> ; agent <code>conformite-juridique</code> (ne remplace pas un avis signé)</td></tr>
+          <tr><td><b>Schéma avant la première peinture</b> (sombre par défaut, clair posé par l’amorce) et <code>theme-color</code> × 2</td><td><code>INLINE_SCHEME_BOOTSTRAP</code>, <code>landingDocument()</code></td><td><code>check-scheme-bootstrap.mjs</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ═════════════════════════ 14. QUESTIONS ═════════════════════════ -->
+  <section class="pl-sec" id="questions">
+    <h2>14. Questions au porteur</h2>
+    <ol style="display:grid;gap:12px;padding-inline-start:22px;max-width:80ch">
+      <li><b>Suppression de compte : prérendre le guide ?</b> Recommandé : guide déconnecté en HTML statique (7 langues), l’application reprenant la main sur <code>?token=</code> ou sur session. Alternative plus légère : garder l’écran de l’application et seulement l’habiller de la coquille.</li>
+      <li><b>Adresses des institutionnelles traduites (#10198)</b> : <code>/en/privacy</code> (préfixe de langue, comme les landings) ou <code>/privacy?lang=en</code> ? Le préfixe est recommandé pour <code>hreflang</code> et le sitemap.</li>
+      <li><b>Taille d’affichage</b> : la charte plafonne à 34 px (<code>text-hero</code>). La vitrine monte le héros à 60 px et le titre de page à 44 px en bureau. On l’accepte comme exception de la vitrine ?</li>
+      <li><b>Aide et FAQ</b> : deux pages aujourd’hui (<code>/help</code> et <code>/faq</code>, toutes deux citées par l’app iOS publiée). Les garder séparées sous un seul onglet « Aide » (proposé), ou fusionner le contenu dans <code>/help</code> et faire de <code>/faq</code> une ancre ?</li>
+      <li><b>Schéma par défaut</b> : la vitrine reste sombre par défaut (comme l’app), ou suit le système du visiteur dès sa première visite ?</li>
+      <li><b>Contact</b> : garder la section « Comment nous rejoindre » (train, métro, bus, Roissybus, voiture) ? Pour une application sans accueil physique, elle est proposée au retrait.</li>
+      <li><b>« Supprimer mon compte » dans le pied</b>, groupe Légal, sur toutes les pages : d’accord ?</li>
+      <li><b>Images d’aperçu par page</b> : une image par page et par langue (≈ 8 × 7 + familles) générée au build, ou une image par page en français seulement tant que #10198 n’a pas livré ?</li>
+    </ol>
+  </section>
+</main>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var buttons = document.querySelectorAll('[data-set-theme]');
+    function apply(value) {
+      if (value === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', value);
+      buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-set-theme') === value)); });
+      try { localStorage.setItem('planche-vitrine-theme', value); } catch (e) {}
+    }
+    var saved = 'auto';
+    try { saved = localStorage.getItem('planche-vitrine-theme') || 'auto'; } catch (e) {}
+    apply(saved);
+    buttons.forEach(function (b) { b.addEventListener('click', function () { apply(b.getAttribute('data-set-theme')); }); });
+  })();
+</script>
+</body>
+</html>

@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import type { FeedMedia, FeedPost } from '@/lib/api/feed-pages';
 import { attachmentSrc } from '@/lib/api/media-url';
 
+import { publicationVisualSeed } from '@meeshy/shared/utils/publication-visual-seed';
+
 import { CONTENT_CARD_MEDIA_MAX_HEIGHT, CONTENT_CARD_PORTRAIT_MAX_HEIGHT, contentCardModelOf } from './content-card';
 
 /**
@@ -52,6 +54,11 @@ describe('contentCardModelOf — l’en-tête : type, auteur, heure', () => {
     expect(model.author.name).toBe('@amani');
   });
 
+  test('le pseudo de l’auteur voyage : son avatar et son nom ouvrent son profil', () => {
+    expect(contentCardModelOf(post(), params).author.username).toBe('amani');
+    expect(contentCardModelOf(post({ author: { id: 'u-x', username: null, displayName: 'X' } }), params).author.username).toBeUndefined();
+  });
+
   test('un type inconnu de la passerelle : la porte suit l’adresse, la pastille dit « publication »', () => {
     expect(contentCardModelOf(post({ type: 'ARTICLE' }), { ...params, linkType: 'STORY' }).routeType).toBe('STORY');
     expect(contentCardModelOf(post({ type: 'ARTICLE' }), params).routeType).toBeNull();
@@ -65,7 +72,7 @@ describe('contentCardModelOf — le texte servi par le Prisme du lecteur', () =>
       post({ content: 'Buenos días a todos', originalLanguage: 'es', translations: { en: { text: 'Good morning everyone' } } }),
       { ...params, preferredLanguages: ['fr', 'en'] },
     );
-    expect(model.text).toEqual({ full: 'Good morning everyone', language: 'en', originalLanguage: 'es' });
+    expect(model.text).toEqual({ full: 'Good morning everyone', language: 'en', originalLanguage: 'es', original: 'Buenos días a todos' });
   });
 
   test('un texte vide n’a pas de texte', () => {
@@ -123,14 +130,33 @@ describe('contentCardModelOf — le bloc média', () => {
 });
 
 describe('contentCardModelOf — les compteurs et le favori du lecteur', () => {
-  test('vues, j’aime, commentaires, favoris ; un compteur absent vaut zéro', () => {
-    const model = contentCardModelOf(post({ viewCount: 1234, likeCount: 12, commentCount: null, bookmarkCount: 4 }), params);
-    expect(model.stats).toEqual({ views: 1234, likes: 12, comments: 0, favorites: 4 });
+  test('vues, j’aime, favoris — le compteur de commentaires a quitté la carte ; un compteur absent vaut zéro', () => {
+    const model = contentCardModelOf(post({ viewCount: 1234, likeCount: null, commentCount: 7, bookmarkCount: 4 }), params);
+    expect(model.stats).toEqual({ views: 1234, likes: 0, favorites: 4 });
     expect(model.bookmarked).toBe(false);
+    expect(model.liked).toBe(false);
+  });
+
+  test('le j’aime du lecteur se lit tel que la passerelle le sert', () => {
+    expect(contentCardModelOf(post({ isLikedByMe: true }), params).liked).toBe(true);
+  });
+
+  test('la vue du lecteur : vue, pas vue, ou inconnue quand la passerelle ne dit rien', () => {
+    expect(contentCardModelOf(post({ isViewedByMe: true }), params).viewed).toBe(true);
+    expect(contentCardModelOf(post({ isViewedByMe: false }), params).viewed).toBe(false);
+    expect(contentCardModelOf(post(), params).viewed).toBeNull();
   });
 
   test('le favori du lecteur se lit tel que la passerelle le sert', () => {
     expect(contentCardModelOf(post({ isBookmarkedByMe: true }), params).bookmarked).toBe(true);
+  });
+});
+
+describe('contentCardModelOf — la graine du visuel sans média', () => {
+  test('tirée de l’identifiant de la publication montrée, jamais de son texte', () => {
+    const model = contentCardModelOf(post({ content: 'Un autre texte' }), params);
+    expect(model.seed).toEqual(publicationVisualSeed({ id: POST_ID }));
+    expect(contentCardModelOf(post({ content: 'Encore autre chose' }), params).seed).toEqual(model.seed);
   });
 });
 
@@ -161,6 +187,8 @@ describe('contentCardModelOf — une republication nue montre l’original', () 
     expect(model.type).toBe('POST');
     expect(model.routeType).toBe('POST');
     expect(model.stats.views).toBe(30);
+    expect(model.ownerId).toBe('u-amani');
+    expect(model.seed).toEqual(publicationVisualSeed({ id: ORIGINAL_ID }));
   });
 
   test('une republication qui porte son propre texte reste elle-même', () => {
