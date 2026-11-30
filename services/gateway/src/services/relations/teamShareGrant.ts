@@ -81,6 +81,9 @@ export async function teamMayGrantShares(
  * Avec `phoneReachability`, l'injoignabilité du téléphone suit le même chemin (`phone:reachable`, #18737) ;
  * les deux réconciliations sont isolées : l'échec de l'une ne prive pas l'autre, et l'appel lève ensuite.
  * Une lecture qui échoue LÈVE : l'appelant journalise, et la loi continue de refuser.
+ * Après une sortie de compte, ces cinq réconciliations repassent DÉLIBÉRÉMENT (#21019, audit) : la sortie a pu
+ * se replier sous un verrou d'émetteur resté pris sans lever, ou croiser une reprise qui a lu l'audience avant
+ * son verrou ; la seconde passe, plus tard et verrou libéré, efface ce qui s'est rangé entre-temps.
  */
 export type TeamShareRevocationDb = SharesBeyondLinkDb & Pick<PrismaClient, 'user'>;
 

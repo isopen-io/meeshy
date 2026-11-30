@@ -7,7 +7,9 @@
  * - `refreshBatteryAudience` retire les notifications hors du verrou de l'émetteur ;
  * - un gain refusé, ou une perte émise sans réécrire le registre, sous un verrou pris se rejoue une
  *   fois, sous le verrou ;
- * - une loi illisible remet au registre chaque lecteur servi, épisode clos compris : le balayage tranche.
+ * - une loi illisible remet au registre chaque lecteur servi, épisode clos compris : le balayage tranche ;
+ * - la loi se relit SOUS le verrou du rattrapage : une sortie écrite entre la lecture et la prise ne
+ *   remet pas le compte parti au registre (#21019).
  *
  * @jest-environment node
  */
@@ -153,6 +155,39 @@ describe('un second jugement illisible deux fois ne remet au registre que ce que
     expect((await readBatteryRecord(m.cache, EMETTEUR))?.episode.phase).toBe('normal');
     expect(await servisDe(m)).toEqual([]);
     expect(await watchedBatteryEmitters(m.cache)).not.toContain(EMETTEUR.toLowerCase());
+  });
+});
+
+describe('le rattrapage relit la loi sous son verrou (#21019)', () => {
+  it('le Proche sort entre la lecture de la loi et la prise du verrou : il ne revient pas au registre, et son état et sa notification s\'effacent', async () => {
+    const m = monde({ procheAccorde: true, enConversation: false });
+    const panne = m.lecturesEnPanne();
+    const prendre = m.cache.setnx.bind(m.cache);
+    const avantLeVerrou: { sortie?: () => Promise<void> } = {};
+    m.cache.setnx = async (key: string, value: string, ttl?: number) => {
+      const sortie = key === `battery:lock:${EMETTEUR}` ? avantLeVerrou.sortie : undefined;
+      if (sortie) {
+        avantLeVerrou.sortie = undefined;
+        await sortie();
+      }
+      return prendre(key, value, ttl);
+    };
+    m.crochets.push = async () => {
+      panne.pannes = 2;
+      avantLeVerrou.sortie = async () => {
+        m.partir(PROCHE);
+        await reconcileBatteryOfAccount(m.battery, PROCHE);
+      };
+    };
+
+    await reportBattery(m.battery, { emitterId: EMETTEUR, sessionId: 's1', payload: RELEVE });
+
+    expect(avantLeVerrou.sortie).toBeUndefined();
+    expect(await servisDe(m)).toEqual([SANG]);
+    expect(evenementsDe(m.trace, PROCHE).at(-1)).toBe(SERVER_EVENTS.BATTERY_CLEARED);
+    expect(pushRetire(m.trace, PROCHE)).toBe(true);
+    expect(pushRetire(m.trace, SANG)).toBe(false);
+    expect(await watchedBatteryEmitters(m.cache)).toContain(EMETTEUR.toLowerCase());
   });
 });
 
