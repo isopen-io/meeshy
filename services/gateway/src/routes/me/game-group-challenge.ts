@@ -8,7 +8,8 @@
  *
  * L'utilisateur est celui de l'authentification. Un refus (non-membre ou conversation inconnue, pas un groupe, déjà
  * choisi, hors des défis proposés) est un 409 `GROUP_CHALLENGE_NOT_ALLOWED` avec sa `reason`. La réponse est sous
- * schéma STRICT : ni qui a choisi, ni quand.
+ * schéma STRICT : ni qui a choisi, ni quand. L'avancée du défi retenu (#21145) ne sert que des nombres : le total, ma
+ * part, la cible, fini ou non, et le signe.
  */
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -25,6 +26,20 @@ const offerSchema = {
   properties: { key: { type: 'string' }, partTarget: { type: 'integer' }, commonTarget: { type: 'integer' } },
 } as const;
 
+/** L'avancée du défi retenu (#21145) : des nombres et deux drapeaux, ni part d'autrui ni heure. */
+const progressSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['total', 'mine', 'commonTarget', 'done', 'sign'],
+  properties: {
+    total: { type: 'integer' },
+    mine: { type: 'integer' },
+    commonTarget: { type: 'integer' },
+    done: { type: 'boolean' },
+    sign: { type: 'boolean' },
+  },
+} as const;
+
 const weekResponse = {
   type: 'object',
   additionalProperties: false,
@@ -39,6 +54,7 @@ const weekResponse = {
         eligible: { type: 'boolean' },
         proposals: { type: 'array', items: offerSchema },
         chosen: { anyOf: [offerSchema, { type: 'null' }] },
+        progress: { anyOf: [progressSchema, { type: 'null' }] },
       },
     },
   },

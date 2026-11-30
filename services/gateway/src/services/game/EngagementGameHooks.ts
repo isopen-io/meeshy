@@ -25,6 +25,7 @@ import { SeasonService } from './SeasonService';
 import { TrophyService } from './TrophyService';
 import { MessageGameSignals, type MessageSignalInput } from './MessageGameSignals';
 import { MissionService, type SignalOptions } from './MissionService';
+import { GROUP_CHALLENGE_SIGNALS, GroupChallengeService } from './GroupChallengeService';
 import { GameWeekPointsRecorder } from './GameWeekPoints';
 import { GameSparksDayRecorder } from './GameSparksDay';
 import { FlameService, type StreakPlan } from './FlameService';
@@ -82,6 +83,9 @@ export class EngagementGameHooks {
 
   readonly flame: FlameService;
 
+  /** Le défi de groupe de la semaine (#21145) : il compte les gestes admis dans sa conversation. */
+  readonly groupChallenges: GroupChallengeService;
+
   private readonly signals: MessageGameSignals;
 
   private readonly photo: { readonly marks: () => PhotoMomentMarks; readonly on: () => boolean };
@@ -101,6 +105,7 @@ export class EngagementGameHooks {
     this.glory = new GloryService(prisma);
     this.trophies = new TrophyService(prisma);
     this.flame = new FlameService(prisma);
+    this.groupChallenges = new GroupChallengeService(prisma);
     this.missions = new MissionService(prisma, {
       creditPoints,
       glory: this.glory,
@@ -120,7 +125,11 @@ export class EngagementGameHooks {
     this.weekPoints = new GameWeekPointsRecorder(prisma);
     this.sparksDay = new GameSparksDayRecorder(prisma);
     // Un fait de jeu avance la mission du jour ET le duo de la semaine, chacun isolé.
-    this.signals = new MessageGameSignals(prisma, { missions: { onSignal: (userId, signal, options) => this.onSignal(userId, signal, options) }, creditPoints });
+    this.signals = new MessageGameSignals(prisma, {
+      missions: { onSignal: (userId, signal, options) => this.onSignal(userId, signal, options) },
+      creditPoints,
+      groupChallenges: this.groupChallenges,
+    });
   }
 
   /** Un signal observé : la mission qui l'attend, puis le duo — l'échec de l'un ne retient pas l'autre. */
@@ -140,15 +149,25 @@ export class EngagementGameHooks {
     return this.abuse.assessMessage({ ...params, conversationId: params.conversationId });
   }
 
-  /** Un geste vient d'être CRÉDITÉ sur un axe : les missions qui l'attendent avancent. */
+  /**
+   * Un geste vient d'être CRÉDITÉ sur un axe — donc admis par les gardes contre l'entre-soi : le défi de groupe de sa
+   * conversation (#21145), puis les missions qui l'attendent, avancent.
+   */
   async onCredited(params: {
     readonly userId: string;
     readonly operationKey: string;
     readonly dayKey: string;
     readonly timezone: string | null;
     readonly record: number;
+    readonly conversationId?: string;
   }): Promise<void> {
     const signal = `axis:${params.operationKey}`;
+    const conversationId = params.conversationId;
+    if (conversationId !== undefined && GROUP_CHALLENGE_SIGNALS.has(signal)) {
+      await this.isolated('group challenge gesture', () =>
+        this.groupChallenges.recordGesture({ userId: params.userId, conversationId, signal }),
+      );
+    }
     if (!MISSION_AXIS_SIGNALS.has(signal)) return;
     await this.onSignal(params.userId, signal, { dayKey: params.dayKey, timezone: params.timezone, record: params.record });
   }

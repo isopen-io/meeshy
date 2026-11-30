@@ -6794,6 +6794,18 @@ model GameGroupChallenge {
   @@unique([conversationId, weekKey])
 }
 
+/// La part d'un membre au défi de groupe de la semaine (#21145) : un nombre,
+/// plafonné par la loi, sans heure ni ordre — rien qui date ou classe un membre.
+/// Seul `mine` la lit pour son propre compte ; l'avancée servie n'en garde que la somme.
+model GameGroupChallengePart {
+  id          String @id @default(auto()) @map("_id") @db.ObjectId
+  challengeId String @db.ObjectId
+  userId      String @db.ObjectId
+  count       Int    @default(0)
+
+  @@unique([challengeId, userId])
+}
+
 /// La progression d'un compte dans une SAISON (#9386) : étoiles, étapes
 /// réclamées, Sceau, règlement. Hors argent : le Sceau s'achète en Meeshes.
 model GameSeason {
