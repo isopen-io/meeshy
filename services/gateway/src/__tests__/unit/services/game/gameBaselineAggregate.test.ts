@@ -254,7 +254,7 @@ describe('summarizeDailyGameCounters', () => {
 });
 
 describe('countAliveLongFlames', () => {
-  const now = at('2026-11-26T15:00:00Z');
+  const now = at('2026-10-27T15:00:00Z');
   const flame = (streak: number, lastDay: string, freezes = 0) => ({
     currentStreakDays: streak,
     lastStreakDate: at(`${lastDay}T00:00:00Z`),
@@ -264,7 +264,7 @@ describe('countAliveLongFlames', () => {
 
   it('compte une Flamme de sept jours ou plus allumée, à risque ou couverte par ses Veilleuses', () => {
     const alive = countAliveLongFlames({
-      rows: [flame(7, '2026-11-26'), flame(12, '2026-11-25'), flame(30, '2026-11-23', 2)],
+      rows: [flame(7, '2026-10-27'), flame(12, '2026-10-26'), flame(30, '2026-10-24', 2)],
       now,
       minDays: 7,
     });
@@ -274,7 +274,7 @@ describe('countAliveLongFlames', () => {
 
   it('ne compte ni une Flamme éteinte ni une Flamme de moins de sept jours', () => {
     const alive = countAliveLongFlames({
-      rows: [flame(20, '2026-11-20'), flame(6, '2026-11-26'), flame(9, '2026-11-23', 1)],
+      rows: [flame(20, '2026-10-21'), flame(6, '2026-10-27'), flame(9, '2026-10-24', 1)],
       now,
       minDays: 7,
     });

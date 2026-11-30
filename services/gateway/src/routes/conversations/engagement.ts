@@ -89,9 +89,10 @@ export const conversationDetailWithEngagementResponseSchema = {
 
 type EngagementReader = Pick<PrismaClient, 'conversationEngagement' | 'user'>;
 
-async function viewerToday(prisma: EngagementReader, userId: string): Promise<Date> {
+async function viewerToday(prisma: EngagementReader, userId: string): Promise<{ readonly today: Date; readonly timezone: string | null }> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { timezone: true } });
-  return civilDayInTimezone(new Date(), user?.timezone ?? null);
+  const timezone = user?.timezone ?? null;
+  return { today: civilDayInTimezone(new Date(), timezone), timezone };
 }
 
 /**
@@ -111,8 +112,8 @@ export async function loadViewerEngagements(
     select: { conversationId: true, ...CONVERSATION_ENGAGEMENT_SELECT },
   });
   if (rows.length === 0) return new Map();
-  const today = await viewerToday(prisma, userId);
-  return new Map(rows.map((row) => [row.conversationId, viewerSnapshot(row.conversationId, row, today)] as const));
+  const { today, timezone } = await viewerToday(prisma, userId);
+  return new Map(rows.map((row) => [row.conversationId, viewerSnapshot(row.conversationId, row, today, timezone)] as const));
 }
 
 /**
