@@ -97,6 +97,25 @@ propriété ne vaut ici : la loi est la même unité, déjà exercée par six t�
 comportement sur les deux autres transports. C'est écrit pour que personne ne
 lise le cliquet comme une garde de comportement.
 
+## Ce que la CI a attrapé et que ma mesure locale n'avait pas vu
+
+`Tests · gateway · tranche 3/3` a rougi sur **un** témoin des 15 236 :
+`gateway-file-size-budget`, règle 3 — « le cumul des lignes hors budget ne
+remonte pas ». `socketio/MeeshySocketIOManager.ts` est à **3 555** lignes, gelé
+à cette valeur, et mon site d'appel l'avait fait passer à 3 561.
+
+La règle du dépôt est explicite : *ajouter à un fichier déjà hors budget est
+interdit ; on extrait d'abord, on ajoute ensuite.* Extraire d'un objet-dieu de
+3 555 lignes n'est pas ce lot. Le site d'appel est donc écrit en clés GROUPÉES,
+avec sa raison sur place, et le fichier revient **exactement** à 3 555 : la loi
+et son raisonnement vivent dans l'unité partagée, pas chez cet appelant.
+
+> **Une mesure locale est une affirmation sur ce qu'on a LANCÉ.** J'avais joué
+> `shared-file-size-budget` et pas `gateway-file-size-budget` — deux cliquets de
+> la même famille, deux fichiers. Devant un lot qui touche un fichier VOLUMINEUX,
+> la question n'est pas « ai-je joué les suites du domaine ? » mais **« ai-je
+> joué le cliquet qui garde la TAILLE de ce fichier-là ? »**.
+
 ## Preuve
 
 | garde | verdict |

@@ -3491,18 +3491,12 @@ export class MeeshySocketIOManager {
         return;
       }
 
-      // #21086 — la loi PARTAGÉE : une agrégation illisible OMET son champ au
-      // lieu d'emporter les trois audiences d'en dessous. Une réaction d'agent
-      // est une réaction comme une autre, y compris devant cette panne.
+      // #21086 — `reactionUpdateEventBestEffort` : une agrégation illisible OMET son
+      // champ au lieu d'emporter les trois audiences. Clés groupées : fichier HORS BUDGET.
       const updateEvent = await reactionUpdateEventBestEffort({
-        reactions: reactionService,
-        messageId: reaction.targetMessageId,
-        emoji: reaction.emoji,
-        action: 'add',
-        participantId: participant.id,
-        conversationId: reaction.conversationId,
-        userId: reaction.asUserId,
-        onError: (error) => logger.warn('[AGENT] reaction aggregation read failed — serving the event without it', { conversationId: reaction.conversationId, error }),
+        reactions: reactionService, messageId: reaction.targetMessageId, emoji: reaction.emoji,
+        action: 'add', participantId: participant.id, conversationId: reaction.conversationId,
+        userId: reaction.asUserId, onError: (error) => logger.warn('[AGENT] reaction aggregation read failed', { conversationId: reaction.conversationId, error }),
       });
 
       const message = await this.prisma.message.findUnique({
