@@ -7,6 +7,7 @@ import {
   type ConversationEntryDecision,
 } from '../../services/conversations/conversationEntryAdmission';
 import { commitParticipantRejoin } from '../../services/conversations/rejoinParticipantWrite';
+import { SALON_ENTRY_UNVERIFIABLE, type SalonEntryCheck } from '../../services/conversations/salonEntryConfirmation';
 import { postJoinSystemMessage } from '../../services/conversations/joinSystemMessage';
 import { resolveEntryRights } from '../../services/participantRights';
 import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache';
@@ -38,6 +39,8 @@ export const COMMUNITY_MEMBERS_ONLY: LinkAdmissionRefusal = {
   message: 'Cette conversation est réservée aux membres de sa communauté',
 };
 
+const MEMBERSHIP_UNVERIFIABLE: LinkAdmissionRefusal = { granted: false, ...SALON_ENTRY_UNVERIFIABLE };
+
 const BANNED: LinkAdmissionRefusal = { granted: false, status: 403, code: 'BANNED', message: 'Vous avez été banni de cette conversation' };
 const VANISHED: LinkAdmissionRefusal = { granted: false, status: 409, code: 'LINK_EXHAUSTED', message: 'État de participation introuvable' };
 
@@ -57,8 +60,8 @@ export async function joinAsRegistered(
    * d'arrivée y passe, la file hors ligne ne le rattrapant pas.
    */
   admitToRoom: (() => Promise<void>) | undefined,
-  /** #16711 — l'appartenance revérifiée après l'écriture ; `false` referme la ligne. */
-  confirmEntry: (participantId: string, wrote: Readonly<Record<string, unknown>>) => Promise<boolean>
+  /** #16711 — l'appartenance revérifiée après l'écriture ; tout verdict autre que `confirmed` referme la ligne (#20930). */
+  confirmEntry: (participantId: string, wrote: Readonly<Record<string, unknown>>) => Promise<SalonEntryCheck>
 ): Promise<LinkJoinOutcome> {
   // « Déjà membre » ne consomme rien du lien : aucune place nouvelle n'est
   // prise, donc aucun incrément.
@@ -127,7 +130,7 @@ async function writeClaimedEntry(
   shareLink: ShareLinkWithConversation,
   userId: string,
   entry: ConversationEntryDecision,
-  confirmEntry: (participantId: string, wrote: Readonly<Record<string, unknown>>) => Promise<boolean>
+  confirmEntry: (participantId: string, wrote: Readonly<Record<string, unknown>>) => Promise<SalonEntryCheck>
 ): Promise<ClaimedEntry> {
   const joiningUserInfo = await prisma.user.findUnique({
     where: { id: userId },
@@ -185,6 +188,8 @@ async function writeClaimedEntry(
       },
     });
   }
-  if (!(await confirmEntry(participant.id, linkMemberFields))) return { kind: 'refused', refusal: COMMUNITY_MEMBERS_ONLY };
+  const check = await confirmEntry(participant.id, linkMemberFields);
+  if (check === 'withdrawn') return { kind: 'refused', refusal: COMMUNITY_MEMBERS_ONLY };
+  if (check === 'unverifiable') return { kind: 'refused', refusal: MEMBERSHIP_UNVERIFIABLE };
   return { kind: 'entered', participant, displayName: linkMemberFields.displayName, language: linkMemberFields.language };
 }

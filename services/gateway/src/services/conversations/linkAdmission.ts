@@ -142,6 +142,12 @@ export type LinkAdmissionRefusalCode =
    */
   | 'COMMUNITY_MEMBERS_ONLY'
   /**
+   * #20930 — la relecture de l'appartenance, après l'écriture de la ligne, a
+   * levé : la ligne s'est refermée (fail-closed), et la personne réessaie —
+   * ce n'est pas un refus.
+   */
+  | 'COMMUNITY_MEMBERSHIP_UNVERIFIABLE'
+  /**
    * #17117 — une conversation externe n'a qu'un membre Meeshy, et #16188 — un
    * tête-à-tête chiffré de bout en bout reste à deux : un lien qui y mènerait
    * (écrit avant la garde de création) n'y fait entrer personne.
@@ -150,7 +156,7 @@ export type LinkAdmissionRefusalCode =
 
 export interface LinkAdmissionRefusal {
   readonly granted: false;
-  readonly status: 410 | 409 | 403;
+  readonly status: 410 | 409 | 403 | 503;
   readonly code: LinkAdmissionRefusalCode;
   readonly message: string;
 }
