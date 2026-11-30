@@ -26,6 +26,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+from service_token import service_client  # noqa: E402
 
 from services.redis_service import AudioCacheService, RedisService
 from services.voice_clone.voice_clone_audio import VoiceCloneAudioProcessor
@@ -392,7 +393,6 @@ class TestMultiSpeakerFlow:
 
 def _voice_client(layout, monkeypatch, service):
     from fastapi import FastAPI
-    from fastapi.testclient import TestClient
 
     from api.voice_api import create_voice_api_router
 
@@ -401,7 +401,7 @@ def _voice_client(layout, monkeypatch, service):
     monkeypatch.setenv("AUDIO_OUTPUT_DIR", str(layout.parent.parent / "out"))
     app = FastAPI()
     app.include_router(create_voice_api_router(voice_clone_service=service))
-    return TestClient(app)
+    return service_client(app)
 
 
 def _voice_service(layout):
@@ -445,7 +445,6 @@ class TestVoiceApiFlows:
 
 def _audio_client(layout, monkeypatch, service, tts=None):
     from fastapi import FastAPI
-    from fastapi.testclient import TestClient
 
     from api.audio_api import create_audio_router
 
@@ -453,7 +452,7 @@ def _audio_client(layout, monkeypatch, service, tts=None):
     monkeypatch.setenv("OUTPUT_DIR", str(layout.parent.parent / "out"))
     app = FastAPI()
     app.include_router(create_audio_router(voice_clone_service=service, tts_service=tts or MagicMock()))
-    return TestClient(app)
+    return service_client(app)
 
 
 class TestAudioApiFlows:
@@ -483,7 +482,6 @@ class TestAudioApiFlows:
 class TestHttpTranslationEntryPoints:
     def test_voice_translate_with_a_traversing_token_is_refused(self, layout, monkeypatch):
         from fastapi import FastAPI
-        from fastapi.testclient import TestClient
 
         from api.voice_api import create_voice_api_router
 
@@ -493,7 +491,7 @@ class TestHttpTranslationEntryPoints:
         pipeline.submit_job = AsyncMock()
         app = FastAPI()
         app.include_router(create_voice_api_router(translation_pipeline=pipeline))
-        response = TestClient(app).post(
+        response = service_client(app).post(
             "/api/v1/voice/translate",
             files={"audio": ("a.wav", b"RIFF0000WAVE", "audio/wav")},
             data={"target_languages": "en"},
@@ -505,7 +503,6 @@ class TestHttpTranslationEntryPoints:
 
     def test_voice_message_with_a_hostile_user_id_is_refused(self, layout, monkeypatch):
         from fastapi import FastAPI
-        from fastapi.testclient import TestClient
 
         from api.audio_api import create_audio_router
 
@@ -515,7 +512,7 @@ class TestHttpTranslationEntryPoints:
         pipeline.process_audio_message = AsyncMock()
         app = FastAPI()
         app.include_router(create_audio_router(audio_pipeline=pipeline))
-        response = TestClient(app).post(
+        response = service_client(app).post(
             "/v1/voice-message",
             files={"audio": ("a.wav", b"RIFF0000WAVE", "audio/wav")},
             data={"user_id": "../../escape", "target_language": "en"},
