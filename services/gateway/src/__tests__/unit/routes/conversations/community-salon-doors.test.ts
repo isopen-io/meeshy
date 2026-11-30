@@ -52,7 +52,7 @@ const CREATEUR = '507f1f77bcf86cd7994390c0';
 
 type Ligne = { readonly userId: string; readonly role: string; readonly isActive: boolean };
 /** `retiresApresVerdict` (#16711) : retirés de la communauté entre le verdict d'entrée et la revérification. */
-type Monde = { readonly communityId?: string | null; readonly isPrivate?: boolean; readonly lignes: readonly Ligne[]; readonly retiresApresVerdict?: readonly string[]; readonly admissionLeve?: boolean; readonly ancienneLigne?: AncienneLigne; readonly rejointeEchoue?: 'banned' | 'vanished'; readonly creationLeve?: boolean; readonly profilLeve?: boolean; readonly sortieConcurrente?: boolean };
+type Monde = { readonly communityId?: string | null; readonly isPrivate?: boolean; readonly lignes: readonly Ligne[]; readonly retiresApresVerdict?: readonly string[]; readonly relectureEnPanne?: readonly string[]; readonly admissionLeve?: boolean; readonly ancienneLigne?: AncienneLigne; readonly rejointeEchoue?: 'banned' | 'vanished'; readonly creationLeve?: boolean; readonly profilLeve?: boolean; readonly sortieConcurrente?: boolean };
 /**
  * #20933 — Bob a déjà une ligne `Participant` inactive dans le salon (départ, peut-être « supprimé pour moi ») :
  * la porte la RÉINTÈGRE (`rejoin`). `rejointeEchoue` : l'écriture de la réintégration ne s'apparie plus
@@ -133,6 +133,7 @@ function communityDouble(monde: Monde) {
         .filter((l) => args.where.userId.in.includes(l.userId))
         .map((l) => ({ id: `cm-${l.userId}`, ...l }))),
       findFirst: jest.fn<any>(async (args: any) => {
+        if ((monde.relectureEnPanne ?? []).includes(args.where.userId)) throw new Error('communityMember.findFirst down');
         if ((monde.retiresApresVerdict ?? []).includes(args.where.userId)) return null;
         const ligne = monde.lignes.find((l) => l.userId === args.where.userId && l.isActive === args.where.isActive);
         return ligne ? { id: `cm-${ligne.userId}` } : null;
@@ -154,7 +155,7 @@ const bob = { id: BOB, username: 'bob', displayName: 'Bob', firstName: 'Bob', la
 
 // ─── POST /conversations/:id/participants ────────────────────────────────────
 
-async function ajouter(monde: Monde) {
+async function ajouter(monde: Monde, payload: Record<string, unknown> = { userId: BOB }) {
   const rows: any[] = [{ id: 'p-actor', conversationId: CONV_ID, userId: ACTOR, role: 'admin', isActive: true, bannedAt: null, type: 'user', displayName: 'Demo' }, ...(monde.ancienneLigne ? [ligneAncienne(monde.ancienneLigne)] : [])];
   const prisma: any = {
     ...communityDouble(monde),
@@ -196,7 +197,7 @@ async function ajouter(monde: Monde) {
   registerParticipantWriteRoutes(app as any, prisma, requiredAuth, { recordActivity: jest.fn<any>().mockResolvedValue(undefined) } as never);
   await app.ready();
   try {
-    const single = await app.inject({ method: 'POST', url: `/conversations/${CONV_ID}/participants`, payload: { userId: BOB } });
+    const single = await app.inject({ method: 'POST', url: `/conversations/${CONV_ID}/participants`, payload });
     return { single, prisma };
   } finally {
     await app.close();
@@ -231,12 +232,28 @@ describe('#16695 — POST /conversations/:id/participants', () => {
     expect(prisma.communityMember.updateMany).not.toHaveBeenCalled();
   });
 
-  it('#16711 — retiré de la communauté pendant l’ajout : la ligne écrite se referme, verdict community-forbidden', async () => {
+  it('#16711, #20930 — retiré de la communauté pendant l’ajout : la ligne se referme, et le refus dit COMMUNITY_MEMBERS_ONLY (l’appelant EST admin)', async () => {
     const { single, prisma } = await ajouter({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB] });
     expect(single.statusCode).toBe(403);
-    expect(single.json().code).toBe('COMMUNITY_INVITE_FORBIDDEN');
+    expect(single.json().code).toBe('COMMUNITY_MEMBERS_ONLY');
     expect(ligneRefermee(prisma, 'p-bob')).toBe(true);
     expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('#20930 — la relecture de l’appartenance est en panne : 503 (réessayer), la ligne se referme, rien ne s’annonce', async () => {
+    const { single, prisma } = await ajouter({ lignes: [membre(ACTOR), membre(BOB)], relectureEnPanne: [BOB] });
+    expect(single.statusCode).toBe(503);
+    expect(single.json().code).toBe('COMMUNITY_MEMBERSHIP_UNVERIFIABLE');
+    expect(ligneRefermee(prisma, 'p-bob')).toBe(true);
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('#20930 — la forme en lot dit, par personne, la course et la panne sans les confondre avec un refus d’inviter', async () => {
+    const course = await ajouter({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB] }, { userIds: [BOB] });
+    const panne = await ajouter({ lignes: [membre(ACTOR), membre(BOB)], relectureEnPanne: [BOB] }, { userIds: [BOB] });
+    expect(course.single.statusCode).toBe(200);
+    expect(course.single.json().data.results).toEqual([expect.objectContaining({ userId: BOB, outcome: 'not-community-member' })]);
+    expect(panne.single.json().data.results).toEqual([expect.objectContaining({ userId: BOB, outcome: 'unavailable' })]);
   });
 
   it('#20900 — l’adhésion à la communauté lève après l’écriture : la ligne se referme, rien ne s’annonce', async () => {
@@ -343,6 +360,14 @@ describe('#16695 — POST /conversations/:id/invite', () => {
     const { statut, corps, prisma } = await inviter({ lignes: [membre(ACTOR), membre(BOB)], retiresApresVerdict: [BOB] });
     expect(statut).toBe(403);
     expect(corps.code).toBe('COMMUNITY_MEMBERS_ONLY');
+    expect(ligneRefermee(prisma, 'p-bob')).toBe(true);
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('#20930 — la relecture de l’appartenance est en panne pendant l’invitation : 503, la ligne se referme, rien ne s’annonce', async () => {
+    const { statut, corps, prisma } = await inviter({ lignes: [membre(ACTOR), membre(BOB)], relectureEnPanne: [BOB] });
+    expect(statut).toBe(503);
+    expect(corps.code).toBe('COMMUNITY_MEMBERSHIP_UNVERIFIABLE');
     expect(ligneRefermee(prisma, 'p-bob')).toBe(true);
     expect(prisma.message.create).not.toHaveBeenCalled();
   });
@@ -489,6 +514,15 @@ describe('#16695 — jonction par lien', () => {
     expect(res.statusCode).toBe(403);
     expect(res.json().error).toBe('COMMUNITY_MEMBERS_ONLY');
     expect(ligneRefermee(prisma, 'participant-1')).toBe(true);
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('#20930 — la relecture de l’appartenance est en panne pendant la jonction : 503, la ligne se referme, l’usage est rendu', async () => {
+    const { res, prisma } = await rejoindreParLien({ lignes: [membre(ACTOR), membre(BOB)], relectureEnPanne: [BOB] }, 'registered');
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error).toBe('COMMUNITY_MEMBERSHIP_UNVERIFIABLE');
+    expect(ligneRefermee(prisma, 'participant-1')).toBe(true);
+    expect(usageRendu(prisma)).toBe(true);
     expect(prisma.message.create).not.toHaveBeenCalled();
   });
 
