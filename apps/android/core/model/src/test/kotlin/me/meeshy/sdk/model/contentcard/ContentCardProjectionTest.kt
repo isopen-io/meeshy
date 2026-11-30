@@ -184,6 +184,36 @@ class ContentCardProjectionTest {
         assertThat(card.media?.aspectRatio).isWithin(1e-4f).of(9f / 16f)
         assertThat(card.createdAtIso).isEqualTo("2026-11-01T08:00:00.000Z")
         assertThat(card.stats.views).isEqualTo(1234)
+        assertThat(card.ownerId).isEqualTo("u1")
+        assertThat(card.imagerSeed).isEqualTo(PublicationVisualSeed.of("o1"))
+    }
+
+    @Test
+    fun `the reader's like is their own, and an absent like reads not liked`() {
+        assertThat(card(post().copy(isLikedByMe = true)).stats.isLikedByMe).isTrue()
+        assertThat(card(post().copy(isLikedByMe = null)).stats.isLikedByMe).isFalse()
+    }
+
+    @Test
+    fun `the reader's view is seen, not seen, or unknown when the gateway says nothing`() {
+        assertThat(card(post().copy(isViewedByMe = true)).stats.isViewedByMe).isTrue()
+        assertThat(card(post().copy(isViewedByMe = false)).stats.isViewedByMe).isFalse()
+        assertThat(card(post().copy(isViewedByMe = null)).stats.isViewedByMe).isNull()
+    }
+
+    @Test
+    fun `the owner is the linked post's author, whose views open the viewers list`() {
+        assertThat(card(post()).ownerId).isEqualTo("u1")
+        assertThat(card(post().copy(author = null)).ownerId).isNull()
+    }
+
+    @Test
+    fun `the Imager seed is drawn from the post id, never from its text`() {
+        val one = card(post(content = "Un texte"))
+        val other = card(post(content = "Un tout autre texte"))
+
+        assertThat(one.imagerSeed).isEqualTo(PublicationVisualSeed.of("p1"))
+        assertThat(other.imagerSeed).isEqualTo(one.imagerSeed)
     }
 
     @Test

@@ -195,15 +195,21 @@
     <string name="content_card_a11y_saves">%1$d salvataggi</string>
     <string name="content_card_a11y_slide_position">Media %1$d di %2$d</string>
     <string name="content_card_a11y_story_by">Storia di %1$s</string>
+    <string name="content_card_a11y_viewed_by_you">Visto</string>
     <plurals name="content_card_a11y_views">
         <item quantity="one">%1$d visualizzazione</item>
         <item quantity="many">%1$d visualizzazioni</item>
         <item quantity="other">%1$d visualizzazioni</item>
     </plurals>
+    <string name="content_card_favorite">Preferito</string>
     <string name="content_card_kind_mood">Stato d\'animo</string>
     <string name="content_card_kind_post">Post</string>
     <string name="content_card_kind_reel">Reel</string>
     <string name="content_card_kind_story">Storia</string>
+    <string name="content_card_like">Mi piace</string>
+    <string name="content_card_like_failure">Errore nel mettere Mi piace</string>
+    <string name="content_card_view_profile">Vedi profilo</string>
+    <string name="content_card_viewers">Visualizzazioni</string>
     <string name="content_failure_retry">Riprova</string>
     <string name="content_failure_server_title">Meeshy non è riuscito a caricare questo contenuto</string>
     <string name="content_failure_unavailable_title">Questo contenuto non è più disponibile</string>

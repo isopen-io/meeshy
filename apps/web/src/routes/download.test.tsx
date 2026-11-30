@@ -130,7 +130,7 @@ describe('/download — ce que voit quelqu’un qui ne connaît pas Meeshy (#729
       <SiteHeader language="en" copy={LANDING_COPY.en} onLanding={false} languageControl={null} siteHref={(path) => siteHref(path, { shell: true })} />,
     );
     const hrefs = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1] ?? '');
-    expect(hrefs).toContain('https://meeshy.me/faq');
+    expect(hrefs).toContain('https://meeshy.me/help');
     expect(hrefs).toContain('https://meeshy.me/en#world');
     expect(hrefs).toContain('https://meeshy.me/en');
     expect(hrefs).toContain('/chats');
@@ -144,6 +144,16 @@ describe('/download — ce que voit quelqu’un qui ne connaît pas Meeshy (#729
     expect(html).toMatch(/<select[^>]*data-download-language/);
     expect(html).not.toContain('data-landing-language');
     expect(html).toMatch(/<option value="es"[^>]*selected/);
+  });
+
+  test('sur téléphone, le menu de l’en-tête change aussi la langue de LA PAGE, sur place, et le pied mène à World Wide par l’adresse du site (#21170)', () => {
+    const html = renderToStaticMarkup(<DownloadPage language="es" />);
+    const menu = /<details class="ld-menu">([\s\S]*?)<\/details>/.exec(html)?.[1] ?? '';
+    expect(menu).toMatch(/<select[^>]*data-download-language/);
+    expect(menu).not.toContain('hrefLang=');
+    const footer = html.slice(html.indexOf('<footer'));
+    expect(footer).toContain('href="/es#world"');
+    expect(footer).toContain('href="/account/deletion"');
   });
 
   test('en : la page parle anglais — le destinataire n’a pas choisi le français', () => {

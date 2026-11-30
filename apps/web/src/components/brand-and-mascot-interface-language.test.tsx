@@ -46,7 +46,7 @@ describe('le pied de marque des écrans d’accès', () => {
 
   test('les pages institutionnelles, documents français, gardent la phrase française', () => {
     document.documentElement.lang = 'en';
-    const html = renderToStaticMarkup(<InstitutionalPage page={PAGE_ABOUT} version="3.1.0" />);
+    const html = renderToStaticMarkup(<InstitutionalPage page={PAGE_ABOUT} route="about" version="3.1.0" />);
     expect(html).toContain(' — ouvre la plateforme services.ceo dans un nouvel onglet');
   });
 });

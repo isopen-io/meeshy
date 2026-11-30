@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.contentcard.ContentCard
 import me.meeshy.sdk.model.contentcard.ContentCardMedia
@@ -48,17 +46,19 @@ private const val DOT_ALPHA_IDLE = 0.45f
 private val DotSize = 6.dp
 
 /**
- * **Le bloc visuel de la carte** (#20233, iOS `ContentLinkCardVisual`) — ce que [ContentCard.visual] a élu, rendu par les
- * briques existantes : la vignette de la carte, le player de scène arrêté ([LocalContentCardScenePainter]). Le son seul
- * vit hors de la zone qui ouvre ([ContentLinkCardSound]) : son bouton joue, il n'ouvre pas.
+ * **La face de la carte** (#20233, #21165, iOS `ContentLinkCardVisual`) — ce que [ContentCard.visual] a élu, rendu par
+ * les briques existantes : la vignette de la carte, le player de scène arrêté ([LocalContentCardScenePainter]), et sans
+ * média le visuel Imager de la graine. Le son seul vit hors de la zone qui ouvre ([ContentLinkCardSound]) : son bouton
+ * joue, il n'ouvre pas.
  */
 @Composable
-internal fun ContentLinkCardPicture(card: ContentCard, pager: PagerState) {
+internal fun ContentLinkCardFace(card: ContentCard, pager: PagerState) {
     when (val visual = card.visual) {
-        is ContentCardVisual.Media -> MediaBlock(visual.media, card.type)
-        is ContentCardVisual.Scene -> SceneBlock(card, visual.index, showsKindPill = true)
+        is ContentCardVisual.Media -> MediaBlock(visual.media)
+        is ContentCardVisual.Scene -> SceneBlock(card, visual.index)
         is ContentCardVisual.Slideshow -> SlideshowBlock(card, visual.pages, pager)
-        ContentCardVisual.None, is ContentCardVisual.Sound -> Unit
+        ContentCardVisual.None -> ContentLinkCardImagerFace(card.imagerSeed, card.text, card.moodEmoji, ImagerFaceLayout.faceHeight)
+        is ContentCardVisual.Sound -> ContentLinkCardImagerFace(card.imagerSeed, card.text, card.moodEmoji, ImagerFaceLayout.soundFaceHeight)
     }
 }
 
@@ -77,9 +77,8 @@ private fun SlideshowBlock(card: ContentCard, pages: List<ContentCardPage>, page
                 is ContentCardPage.Scene -> ScenePicture(card, page.index, Modifier.fillMaxSize())
             }
         }
-        KindPill(card.type, overMedia = true, modifier = Modifier.align(Alignment.TopStart).padding(MeeshySpacing.sm))
-        ScrimPill("${pager.currentPage + 1}/${pages.size}", Modifier.align(Alignment.TopEnd).padding(MeeshySpacing.sm))
-        PageDots(pages.size, pager.currentPage, Modifier.align(Alignment.BottomCenter).padding(bottom = MeeshySpacing.sm))
+        ScrimPill("${pager.currentPage + 1}/${pages.size}", Modifier.align(Alignment.TopEnd).padding(top = FaceLayout.bandHeight, end = MeeshySpacing.sm))
+        PageDots(pages.size, pager.currentPage, Modifier.align(Alignment.BottomCenter).padding(bottom = FaceLayout.bandHeight))
     }
 }
 
@@ -106,12 +105,11 @@ private fun PageDots(count: Int, current: Int, modifier: Modifier) {
     }
 }
 
-/** La scène telle que l'auteur l'a composée, arrêtée ; la pastille du genre posée dessus. */
+/** La scène telle que l'auteur l'a composée, arrêtée. */
 @Composable
-private fun SceneBlock(card: ContentCard, index: Int, showsKindPill: Boolean) {
+private fun SceneBlock(card: ContentCard, index: Int) {
     Box(Modifier.fillMaxWidth().mediaFrame(PORTRAIT_ASPECT, PORTRAIT_MAX_HEIGHT_DP.dp)) {
         ScenePicture(card, index, Modifier.fillMaxSize())
-        if (showsKindPill) KindPill(card.type, overMedia = true, modifier = Modifier.align(Alignment.TopStart).padding(MeeshySpacing.sm))
     }
 }
 
@@ -133,16 +131,13 @@ private fun ScenePicture(card: ContentCard, index: Int, modifier: Modifier) {
     }
 }
 
-/** Le son seul d'un contenu — un vocal posté, le son de fond d'une humeur — dans le lecteur audio de l'application. */
+/**
+ * Le son seul d'un contenu — un vocal posté, le son de fond d'une humeur — dans le lecteur audio de l'application, posé
+ * au milieu du visuel : il joue sur place, sans ouvrir la carte (planche § 7.2).
+ */
 @Composable
-internal fun ContentLinkCardSound(sound: ContentCardVisual.Sound, type: PostType) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-        modifier = Modifier.fillMaxWidth().padding(start = MeeshySpacing.md, end = MeeshySpacing.md, top = MeeshySpacing.smPlus),
-    ) {
-        KindPill(type, overMedia = false)
-        LocalContentCardSoundPlayer.current?.invoke(sound, Modifier.fillMaxWidth())
-    }
+internal fun ContentLinkCardSound(sound: ContentCardVisual.Sound, modifier: Modifier = Modifier) {
+    LocalContentCardSoundPlayer.current?.invoke(sound, modifier.fillMaxWidth())
 }
 
 /** Ce qui se peint sur un cadre donné : une image, ou l'image de garde d'une vidéo avec le signe lecture et sa durée. */

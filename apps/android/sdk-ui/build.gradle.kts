@@ -71,6 +71,8 @@ dependencies {
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)
     implementation(libs.camerax.video)
+    // #21160 — Phone Number Hint : le système propose les numéros des SIM, sans permission
+    implementation(libs.play.services.auth)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
 

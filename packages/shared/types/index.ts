@@ -104,6 +104,7 @@ export * from './audio-effects-timeline.js';
 
 // Export des types posts/stories/statuts
 export * from './post.js';
+export * from './post-viewer-state.js';
 
 // **Le contrat de SCÈNE, atteignable par l'index comme tout le reste.**
 // Il était joignable uniquement par chemin profond

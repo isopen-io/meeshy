@@ -41,6 +41,7 @@ internal fun MessageLinkAttachment(
             target = contentTarget,
             cards = contentCards,
             onLongPress = onLongPress,
+            accent = fallbackAccent,
             fallback = preview,
         )
         else -> preview()

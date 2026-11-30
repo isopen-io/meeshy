@@ -82,3 +82,17 @@ export function openOriginOfSurface(surface: ContentSurface): OpenOrigin | null 
 export function openLinkSearch(origin: OpenOrigin | null): Readonly<Record<string, string>> {
   return origin === null ? {} : { [OPENED_FROM_PARAM]: origin };
 }
+
+/**
+ * **L'ADRESSE QU'AURAIT PORTÉE UN DÉTAIL OUVERT EN FEUILLE** (#21167) — la
+ * carte d'un contenu ouvre son détail au-dessus de la conversation, sans
+ * changer d'adresse. La feuille compte sa vue par `viewProvenanceOf`, sur la
+ * requête que la navigation aurait portée : `?from=<origine>` pour une adresse
+ * directe, `?via=<jeton>&from=tracking_link` pour un lien suivi — la forme
+ * même que `/l/<jeton>` pose (`sharedContentPath`).
+ */
+export function detailSheetSearchOf(entry: { readonly origin: OpenOrigin; readonly trackingToken: string | null }): URLSearchParams {
+  return entry.trackingToken === null
+    ? new URLSearchParams(openLinkSearch(entry.origin))
+    : new URLSearchParams({ via: entry.trackingToken, [OPENED_FROM_PARAM]: 'tracking_link' });
+}

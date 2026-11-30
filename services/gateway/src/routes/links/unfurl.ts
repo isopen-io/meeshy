@@ -16,6 +16,8 @@
  * `GET /posts/:postId/og` (#3673) déplie un CONTENU — post, réel, story,
  * humeur — par son adresse directe (`/post|reel|story|mood|feeds/post/<id>`) ;
  * le lien suivi d'un contenu en compose le même aperçu, à son adresse suivie.
+ * `GET /posts/:postId/og.png` (#21169) sert l'IMAGE que cette page annonce,
+ * composée par la passerelle et gardée (`services/linkUnfurl/ogImage/`).
  *
  * Pas de `sendSuccess` ici, et c'est le seul écart à la règle de réponse : un
  * robot d'aperçu lit du HTML, pas une enveloppe JSON.
@@ -24,6 +26,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { ifNoneMatchMatches } from '../../utils/etag';
+import { sendNotFound } from '../../utils/response';
 import { BoundedTtlCache } from '../../utils/bounded-cache';
 import { logWarn } from '../../utils/logger';
 import {
@@ -56,10 +60,18 @@ import {
 } from '../../services/linkUnfurl/person';
 import {
   composeContentUnfurl,
+  contentOgCard,
   isContentUnfurlId,
   loadContentUnfurlSource,
   type ContentUnfurlSource
 } from '../../services/linkUnfurl/content';
+import { unfurlLanguageOf } from '../../services/linkUnfurl/catalog';
+import { LINK_UNFURL_IMAGE } from '../../services/linkUnfurl/page';
+import { composeOgImage } from '../../services/linkUnfurl/ogImage/compose';
+import { createOgImageCache, ogCardVersion, type OgImageCache } from '../../services/linkUnfurl/ogImage/cache';
+import { storedMediaImageLoader } from '../../services/linkUnfurl/ogImage/storedImage';
+import type { OgFormat } from '../../services/linkUnfurl/ogImage/faces';
+import { processMediaObjectStores } from '../../services/storage/objects/mediaObjectStoreFactory';
 
 export const LINK_UNFURL_RATE_LIMIT_MAX = 60;
 export const LINK_UNFURL_CACHE_TTL_MS = 5 * 60_000;
@@ -113,11 +125,40 @@ export function publicAppOrigin(raw: string | undefined = process.env.FRONTEND_U
   }
 }
 
+/**
+ * L'image composée ne dit rien de plus que la page, sous la même loi, relue à chaque requête :
+ * même minute de cache partagé que la page (#20211), et une empreinte (`ETag`) qui nomme ce
+ * qu'elle montre.
+ */
+const OG_IMAGE_HEADERS = {
+  'cache-control': `public, max-age=${CONTENT_UNFURL_MAX_AGE_SECONDS}`,
+  'x-content-type-options': 'nosniff',
+  'x-robots-tag': 'noindex, nofollow'
+} as const;
+
+/** Le cache de l'image composée du processus : le stockage des médias, et le fichier désigné par sa clé. */
+export function processOgImageCache(): OgImageCache {
+  return createOgImageCache({
+    store: () => processMediaObjectStores().store,
+    compose: (card, format) => composeOgImage({ card, format, loadImage: storedMediaImageLoader() })
+  });
+}
+
 export function registerLinkUnfurlRoute(
   fastify: FastifyInstance,
-  deps: { readonly prisma: PrismaClient; readonly origin: string; readonly namedPersonCard?: boolean }
+  deps: {
+    readonly prisma: PrismaClient;
+    readonly origin: string;
+    readonly namedPersonCard?: boolean;
+    readonly ogImages?: () => OgImageCache;
+  }
 ): void {
   const { prisma, origin } = deps;
+  let ogImages: OgImageCache | undefined;
+  const ogImageCache = (): OgImageCache => {
+    ogImages ??= (deps.ogImages ?? processOgImageCache)();
+    return ogImages;
+  };
   const namedPersonCard = deps.namedPersonCard === true;
   const rows = new BoundedTtlCache<string, LinkUnfurlSource | null>({
     maxSize: LINK_UNFURL_CACHE_MAX,
@@ -431,6 +472,57 @@ export function registerLinkUnfurlRoute(
       .headers(CONTENT_RESPONSE_HEADERS)
       .type('text/html; charset=utf-8')
       .send(renderLinkUnfurlPage(unfurl));
+  });
+
+  /**
+   * `GET /posts/:postId/og.png` — l'image que la page d'aperçu d'un contenu annonce en
+   * `og:image` (#21169) : composée par la passerelle au premier robot, puis gardée. Même loi
+   * que la page, relue à chaque requête : un contenu inconnu, privé, supprimé ou retiré rend
+   * le MÊME 404, qui ne dit pas s'il a existé. Aucune vue n'est comptée.
+   */
+  fastify.get<{ Params: { postId: string }; Querystring: { l?: string; f?: OgFormat; v?: string } }>('/posts/:postId/og.png', {
+    schema: {
+      description: 'Image d’aperçu (PNG 1200 × 630, ou 1200 × 1200 avec `f=square`) d’un contenu qu’un lecteur sans compte peut lire, composée par la passerelle pour les robots d’aperçu des messageries (#21169) : la vignette d’une vidéo, l’image, le son ou le texte sur le visuel de sa graine, sous l’auteur et le type — jamais un compteur ni une date. `l` : la langue du texte servi. `v` : l’empreinte de ce que l’image montre, que la page pose pour renouveler les caches. 404 identique pour un contenu inconnu ou hors de portée.',
+      tags: ['posts'],
+      summary: 'Image d’aperçu d’un contenu pour les robots',
+      params: {
+        type: 'object',
+        required: ['postId'],
+        properties: { postId: { type: 'string' } }
+      },
+      querystring: {
+        type: 'object',
+        properties: {
+          l: { type: 'string', maxLength: 16 },
+          f: { type: 'string', enum: ['wide', 'square'] },
+          v: { type: 'string', maxLength: 64 }
+        }
+      },
+      response: {
+        200: { description: 'Les octets du PNG', type: 'string', format: 'binary' },
+        404: errorResponseSchema,
+        429: errorResponseSchema
+      }
+    },
+    config: { rateLimit: unfurlRateLimit('content-og-image') }
+  }, async (request, reply: FastifyReply) => {
+    const source = await readContent(request.params.postId);
+    const language = unfurlLanguageOf(request.query.l) ?? unfurlLanguageOf(source?.originalLanguage) ?? 'fr';
+    const card = contentOgCard({ source, language, now: new Date() });
+    if (source === null || card === null) return sendNotFound(reply, 'Preview image not found', { code: 'NOT_FOUND' });
+    const format: OgFormat = request.query.f === 'square' ? 'square' : 'wide';
+    const etag = `"${ogCardVersion(card)}-${format}"`;
+    reply.headers(OG_IMAGE_HEADERS).header('etag', etag);
+    if (ifNoneMatchMatches(request.headers['if-none-match'], etag)) return reply.code(304).send();
+    const png = await ogImageCache().get({ postId: source.id, card, format }).catch((error: unknown) => {
+      logWarn(fastify.log, 'Content preview image composition failed — redirecting to the brand image', error);
+      return null;
+    });
+    if (png === null) {
+      reply.removeHeader('etag');
+      return reply.header('cache-control', 'no-store').redirect(`${origin}${LINK_UNFURL_IMAGE.path}`, 302);
+    }
+    return reply.code(200).type('image/png').send(png);
   });
 }
 
