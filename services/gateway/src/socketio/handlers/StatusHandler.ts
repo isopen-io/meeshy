@@ -25,6 +25,29 @@ import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rat
 import { BoundedTtlCache } from '../../utils/bounded-cache.js';
 import { getBlockedUserIdsAmong } from '../../utils/blocking';
 import { pairAccessAmong } from '../../services/relations/pairAccess';
+import { scanActiveParticipants } from '../conversationAudienceRooms';
+
+/**
+ * #20990 — ce que la lecture de l'audience de frappe REND, y compris quand elle
+ * n'a rien prouvé.
+ *
+ * Un `string[]` ne savait dire que « voici les sockets à taire », et une
+ * lecture tombée s'y écrasait en `[]` — indiscernable de « personne n'est
+ * refusé », donc une DIFFUSION à des lecteurs que la loi refuse. Un type SOMME
+ * sépare les deux phrases, et le compilateur oblige chaque appelant à répondre
+ * à la seconde.
+ *
+ * L'arbitrage est fail-CLOSED aux DEUX polarités — `typing:start` comme
+ * `typing:stop` — et il est mesuré, pas supposé : retenir un `stop` laisserait
+ * une pastille « écrit… » fantôme, mais les TROIS clients la périment seuls au
+ * bout de 15 secondes (web `TYPING_SAFETY_TIMEOUT_MS`, iOS
+ * `typingSafetyTimeout`, Android `TYPING_SAFETY_TIMEOUT_MS`). Le pire cas d'un
+ * refus est donc BORNÉ à 15 s ; celui d'une fuite de frappe vers un lecteur que
+ * le cercle refuse ne l'est pas.
+ */
+type TypingAudienceVerdict =
+  | { readonly kind: 'broadcast'; readonly excludedSocketIds: readonly string[] }
+  | { readonly kind: 'withhold'; readonly cause: 'scan-incomplete' };
 import { guardedInterval } from '../../utils/guarded-timer.js';
 import { createEndToEndRegimeReader } from '../../services/e2ee/e2ee-signal-channel';
 
@@ -158,8 +181,13 @@ export class StatusHandler {
             }
             const room = ROOMS.conversation(conversationId);
             const typingEvent: TypingEvent = { userId, username, displayName, conversationId, isTyping: false };
-            const blockedSocketIds = await this._getBlockedSocketIdsInRoom(userId, conversationId);
-            broadcastFn(room, SERVER_EVENTS.TYPING_STOP, typingEvent, blockedSocketIds.length > 0 ? blockedSocketIds : undefined);
+            const verdict = await this._getBlockedSocketIdsInRoom(userId, conversationId);
+            if (verdict.kind === 'withhold') {
+              logger.warn('typing:stop withheld on disconnect — audience unproven', { userId, conversationId, cause: verdict.cause });
+              continue;
+            }
+            const blockedSocketIds = verdict.excludedSocketIds;
+            broadcastFn(room, SERVER_EVENTS.TYPING_STOP, typingEvent, blockedSocketIds.length > 0 ? [...blockedSocketIds] : undefined);
           } catch (error) {
             logger.error('typing:stop broadcast on disconnect failed', { error, socketId, conversationId });
           }
@@ -201,23 +229,60 @@ export class StatusHandler {
    * blocked: an anonymous typer keeps the blocking rule alone, an anonymous
    * viewer is never in this list.
    */
-  private async _getBlockedSocketIdsInRoom(userId: string, conversationId: string): Promise<string[]> {
-    const participants = await this.prisma.participant.findMany({
-      where: { conversationId, isActive: true, userId: { not: null } },
-      select: { userId: true }
-    });
+  private async _getBlockedSocketIdsInRoom(userId: string, conversationId: string): Promise<TypingAudienceVerdict> {
+    // #20990 — la lecture est bornée par les CONNEXIONS, pas par
+    // l'APPARTENANCE, et ce n'est pas une approximation : la ligne qui suivait
+    // l'ancienne lecture intersectait DÉJÀ avec `connectedUsers`
+    // (`.filter(id => this.connectedUsers.has(id))`). Demander directement cet
+    // ensemble rend le MÊME résultat — c'est la question posée à la base qui
+    // change, pas la réponse. Le typeur entre dans la borne parce que
+    // `typerIsRegistered` se lit sur SA ligne de participation (voir plus bas).
+    //
+    // La borne porte donc sur une quantité que la passerelle CONTRÔLE (ses
+    // connexions) au lieu d'une qu'elle ne contrôle pas (les membres) : dans le
+    // salon GLOBAL, une seule personne qui tape ne charge plus la table
+    // entière. Le compromis, dit honnêtement : sur une petite conversation et
+    // une passerelle très peuplée, le document de requête est plus GROS
+    // qu'avant — l'index sur `conversationId` filtre d'abord, donc c'est la
+    // taille de la requête qui monte, pas le coût d'exécution.
+    const boundedKeys = [...new Set([...this.connectedUsers.keys(), userId])];
+    const scan = await scanActiveParticipants<{ readonly userId: string | null }>(
+      this.prisma,
+      conversationId,
+      { userId: true },
+      { narrowing: [{ userId: { in: boundedKeys } }] },
+    );
+
+    // Une lecture INCOMPLÈTE ne dit pas « personne n'est refusé » : elle ne dit
+    // RIEN. Et cette liste est un REFUS, donc l'ignorer DIFFUSE la frappe à des
+    // lecteurs que la loi des cercles (#14107, MSG-05) et le blocage
+    // bidirectionnel refusent. Le verdict remonte à l'appelant plutôt que de
+    // s'écraser en tableau vide — un tableau court est indiscernable d'une
+    // absence de refus, et c'est exactement l'ambiguïté qui fait fuir.
+    if (!scan.complete) return { kind: 'withhold', cause: 'scan-incomplete' };
+
+    const participants = scan.rows;
     const onlineParticipantUserIds = participants
       .map(p => p.userId)
       .filter((id): id is string => !!id && id !== userId && this.connectedUsers.has(id));
-    if (onlineParticipantUserIds.length === 0) return [];
+    if (onlineParticipantUserIds.length === 0) return { kind: 'broadcast', excludedSocketIds: [] };
 
+    // Lu sur la LIGNE de participation, et non depuis `SocketUser.isAnonymous`,
+    // qui semblait répondre gratuitement : les deux divergent dès que le typeur
+    // manque à `connectedUsers`, et le repli y suppose soit un cercle là où il
+    // n'y en a pas, soit l'inverse. Une substitution « équivalente au cas
+    // nominal » n'est pas une équivalence. Le coût de la garder exacte est UN
+    // identifiant de plus dans la borne ci-dessus.
     const typerIsRegistered = participants.some((p) => p.userId === userId);
     const hiddenUserIds = typerIsRegistered
       ? await this._typingDeniedAmong(userId, onlineParticipantUserIds)
       : await getBlockedUserIdsAmong(this.prisma, userId, onlineParticipantUserIds);
-    if (hiddenUserIds.size === 0) return [];
+    if (hiddenUserIds.size === 0) return { kind: 'broadcast', excludedSocketIds: [] };
 
-    return [...hiddenUserIds].flatMap(id => [...(this.userSockets.get(id) ?? [])]);
+    return {
+      kind: 'broadcast',
+      excludedSocketIds: [...hiddenUserIds].flatMap(id => [...(this.userSockets.get(id) ?? [])]),
+    };
   }
 
   /** The members the law refuses `dm.typing` from `typerId` — blocking included. */
@@ -386,8 +451,13 @@ export class StatusHandler {
       }
 
       const room = ROOMS.conversation(normalizedId);
-      const blockedSocketIds = await this._getBlockedSocketIdsInRoom(userId, normalizedId);
-      const emitter = blockedSocketIds.length > 0 ? socket.to(room).except(blockedSocketIds) : socket.to(room);
+      const verdict = await this._getBlockedSocketIdsInRoom(userId, normalizedId);
+      if (verdict.kind === 'withhold') {
+        logger.warn('typing broadcast withheld — audience unproven', { userId, conversationId: normalizedId, cause: verdict.cause });
+        return;
+      }
+      const blockedSocketIds = verdict.excludedSocketIds;
+      const emitter = blockedSocketIds.length > 0 ? socket.to(room).except([...blockedSocketIds]) : socket.to(room);
       emitter.emit(SERVER_EVENTS.TYPING_START, typingEvent);
     } catch (error) {
       logger.error('typing:start failed', { error });
@@ -520,8 +590,13 @@ export class StatusHandler {
     );
     if (!anotherIsTyping) {
       const room = ROOMS.conversation(normalizedId);
-      const blockedSocketIds = await this._getBlockedSocketIdsInRoom(userId, normalizedId);
-      const emitter = blockedSocketIds.length > 0 ? socket.to(room).except(blockedSocketIds) : socket.to(room);
+      const verdict = await this._getBlockedSocketIdsInRoom(userId, normalizedId);
+      if (verdict.kind === 'withhold') {
+        logger.warn('typing broadcast withheld — audience unproven', { userId, conversationId: normalizedId, cause: verdict.cause });
+        return;
+      }
+      const blockedSocketIds = verdict.excludedSocketIds;
+      const emitter = blockedSocketIds.length > 0 ? socket.to(room).except([...blockedSocketIds]) : socket.to(room);
       emitter.emit(SERVER_EVENTS.TYPING_STOP, typingEvent);
     }
   }

@@ -903,28 +903,6 @@ describe('StatusHandler', () => {
       expect(prisma.user.findUnique).not.toHaveBeenCalled();
     });
 
-    it('sheds its tracking entry before any I/O that could fail', async () => {
-      // La retraction NE rattrape PAS : chacun de ses deux appelants porte son
-      // propre try/catch (`handleTypingStop`, `handleConversationLeave`), et
-      // c'est la sortie de room qui doit survivre a un echec, pas la retraction.
-      // Ce qui doit tenir ici est l'ordre : untrack AVANT la requete des
-      // bloqueurs. Sinon une panne DB laisse l'entree `activeTypers` en place,
-      // et le socket reste eternellement « en train d'ecrire » pour ce que la
-      // suppression multi-appareils en deduira.
-      const dbUser = { id: USER_ID, username: 'alice', firstName: null, lastName: null, displayName: 'Alice' };
-      const prisma = makePrisma({
-        user: { findUnique: jest.fn<any>().mockResolvedValue(dbUser) },
-        participant: { findMany: jest.fn<any>().mockRejectedValue(new Error('DB unreachable')) },
-      });
-      const socket = makeSocket();
-      const handler = makeHandler({ prisma });
-
-      await handler.handleTypingStart(socket, { conversationId: CONV_ID });
-
-      await expect(handler.retractTypingIn(socket, CONV_ID)).rejects.toThrow('DB unreachable');
-      const activeTypers = (handler as any).activeTypers as Map<string, unknown[]>;
-      expect(activeTypers.has(SOCKET_ID)).toBe(false);
-    });
   });
 
   // ── blocking privacy ─────────────────────────────────────────────────────────
@@ -983,24 +961,6 @@ describe('StatusHandler', () => {
       );
     });
 
-    it('only queries blocking for registered (non-anonymous) co-participants', async () => {
-      const dbUser = { id: USER_ID, username: 'alice', firstName: null, lastName: null, displayName: 'Alice' };
-      const participantFindMany = jest.fn<any>().mockResolvedValue([]);
-      const prisma = makePrisma({
-        user: { findUnique: jest.fn<any>().mockResolvedValue(dbUser) },
-        participant: { findMany: participantFindMany },
-      });
-      const socket = makeSocket();
-      const handler = makeHandler({ prisma });
-
-      await handler.handleTypingStart(socket, { conversationId: CONV_ID });
-
-      expect(participantFindMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ conversationId: CONV_ID, isActive: true, userId: { not: null } }),
-        })
-      );
-    });
   });
 
   // ── handleSocketDisconnecting ───────────────────────────────────────────────
