@@ -87,6 +87,17 @@ class TestServiceTokenGuard:
         assert response.status_code == 401
         assert response.json() == GENERIC_BODY
 
+    @pytest.mark.parametrize(
+        "near_miss",
+        [SERVICE_TOKEN[:-1], SERVICE_TOKEN.upper(), SERVICE_TOKEN[1:], f" {SERVICE_TOKEN}"],
+        ids=["prefix", "case", "suffix", "leading-space"],
+    )
+    def test_near_miss_token_is_refused(self, name, factory, method, path, monkeypatch, near_miss):
+        monkeypatch.setenv(TOKEN_ENV, SERVICE_TOKEN)
+        response = _client(factory).request(method, path, headers={"X-Service-Token": near_miss})
+        assert response.status_code == 401
+        assert response.json() == GENERIC_BODY
+
     def test_empty_presented_token_is_refused(self, name, factory, method, path, monkeypatch):
         monkeypatch.setenv(TOKEN_ENV, SERVICE_TOKEN)
         response = _client(factory).request(method, path, headers={"X-Service-Token": ""})
@@ -105,9 +116,10 @@ class TestServiceTokenGuard:
         assert response.status_code == 401
         assert response.json() == GENERIC_BODY
 
-    def test_unset_server_token_refuses_even_a_presented_token(self, name, factory, method, path, monkeypatch):
+    @pytest.mark.parametrize("presented", [SERVICE_TOKEN, "changeme", "default", "secret", "None", "null"])
+    def test_unset_server_token_refuses_even_a_presented_token(self, name, factory, method, path, monkeypatch, presented):
         monkeypatch.delenv(TOKEN_ENV, raising=False)
-        response = _client(factory).request(method, path, headers={"X-Service-Token": SERVICE_TOKEN})
+        response = _client(factory).request(method, path, headers={"X-Service-Token": presented})
         assert response.status_code == 401
         assert response.json() == GENERIC_BODY
 
