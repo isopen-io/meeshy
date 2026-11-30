@@ -3304,3 +3304,21 @@ socket jusqu'au client.
 
 0. Si la PR de #20996 n'est pas fusionnée : lire le run `sdk-tests.yml` 46290621385 (ou un plus récent sur la branche). S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #20996.
 1. **#21022** (petit), #20975 et #20976 (iOS ; #20975 touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 97 — 2026-11-29
+
+- **Base** : `origin/dev` @ `566cf1fa8`. La PR #21023 du cycle 96 (#20996) était fusionnée (`8243a7cae`). Aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-raoqh0`.
+- **Objectif** : **#21022**. La garde `Duration` refuse aussi une `extension Duration` / `extension DurationProtocol` écrite hors de `Duration+TimeInterval.swift`, où `components` se lit sans point.
+- **Livré** (tests iOS SDK seulement, un fichier : `DurationTimeIntervalTests.swift`) :
+  - `extensionsDeDuration(dans:)` et la garde `source_noDurationExtensionOutsideTheSource`, sur les 7 racines. Liste `extensionsAdmises` vide, avec sa garde de péremption. Contrôle positif : le balayage réel voit la source unique, qui reste exactement `public extension Duration {`.
+  - Le motif refuse aussi un préfixe qualifié (`ContinuousClock.Duration`, `Swift.DurationProtocol`) et une clause `where … Self == Duration` sur la même ligne. Il tolère `DurationFormatter` et `Duration.UnitsFormatStyle`.
+  - Réserves mineures de l'issue : `` d.`components` `` est refusé ; `receveurLu` remplace `contains("r.components")`, donc `property.components(` ne compte plus comme lecture.
+- **Tests** : rouge `eb34f2b69`, vert `f1da8d553`, correctif QA `1df848f58`. Pas de Swift ici : rejeu Python des motifs sur 5 040 fichiers (0 extension refusée, 0 lecture refusée, receveurs admis lus 3 et 1 fois) et sur tous les témoins (verts, rejoué par l'orchestrateur). Preuve Swift : `sdk-tests.yml` en `workflow_dispatch`, run 46324610142 sur `1df848f58`.
+- **QA** (`auditeur-adversarial`) : **favorable avec réserves**. 15 mutations, 13 tuées. Elle a trouvé et fermé un trou réel (alias d'horloge, `Self == Duration`). Réserves (alias local `typealias D = Duration`, `where` sur plusieurs lignes, survivant M15) : ouvertes en **#21075**.
+- **Limites** : aucune compilation locale ; le comportement ICU des motifs n'est prouvé que par la CI.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #21022 n'est pas fusionnée : lire le run `sdk-tests.yml` 46324610142 (ou un plus récent sur la branche). S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #21022.
+1. La série des gardes `Duration` est au rendement décroissant : ne prendre #21075 que s'il ne reste rien de plus utile. Préférer #20975 et #20976 (iOS ; #20975 touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.

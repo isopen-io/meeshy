@@ -58,7 +58,9 @@ struct DurationTimeIntervalTests {
         "apps/ios/Meeshy/Features/Call/Services/CallFrames/CallFrameRenderer+OrnamentPieces.swift": ["color"],
     ]
 
-    private static let motifComponents = #"([A-Za-z_][A-Za-z0-9_]*)?\.components(?![A-Za-z0-9_])(?!\s*\()"#
+    private static let motifComponents = #"([A-Za-z_][A-Za-z0-9_]*)?\.(?:components|`components`)(?![A-Za-z0-9_])(?!\s*\()"#
+
+    private static let motifExtensionDuration = #"(?<![A-Za-z0-9_])extension\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:Duration|DurationProtocol)(?![A-Za-z0-9_.])|(?<![A-Za-z0-9_])extension\s[^\{\n]*(?<![A-Za-z0-9_])where\s[^\{\n]*(?<![A-Za-z0-9_])Self\s*==\s*(?:Swift\.)?Duration(?![A-Za-z0-9_.])"#
 
     @Test("aucune lecture des components d'une Duration hors de la source unique, dans le SDK comme dans l'app")
     func source_noAttosecondsOutsideTheSource() throws {
@@ -86,7 +88,7 @@ struct DurationTimeIntervalTests {
             let lectures = try Self.lecturesDeComponents(dans: source, admis: [])
             #expect(!lectures.isEmpty, "\(chemin) n'a plus de lecture admise : la retirer de la liste")
             for receveur in receveurs {
-                #expect(source.contains("\(receveur).components"), "\(chemin) : \(receveur)")
+                #expect(try Self.receveurLu(receveur, dans: source), "\(chemin) : \(receveur)")
             }
         }
     }
@@ -127,6 +129,79 @@ struct DurationTimeIntervalTests {
         #expect(try Self.lecturesDeComponents(dans: "let a = d.componentsFoo", admis: []) == [])
     }
 
+    @Test("témoin — une lecture des components entre backticks est refusée")
+    func temoin_backtickedComponentsIsRefused() throws {
+        let lectures = try Self.lecturesDeComponents(dans: "let p = d.`components`", admis: [])
+        #expect(lectures == ["let p = d.`components`"])
+        #expect(try Self.lecturesDeComponents(dans: "let l = s.`components`(separatedBy: \",\")", admis: []) == [])
+    }
+
+    @Test("témoin — un receveur admis n'est lu que s'il lit la propriété, pas la méthode")
+    func temoin_admittedReceiverMustBeReadAsProperty() throws {
+        #expect(try Self.receveurLu("property", dans: "let a = property.components"))
+        #expect(try !Self.receveurLu("property", dans: "let a = property.components(separatedBy: \";\")"))
+        #expect(try !Self.receveurLu("property", dans: "let a = color.components"))
+    }
+
+    /// #21022 — dans une `extension Duration` ou `extension DurationProtocol`, `components`
+    /// se lit sans point : `let parts = components` échappe à la garde des lectures. Hors de
+    /// la source unique, aucune extension de ces deux types n'est admise sans être listée.
+    private static let extensionsAdmises: Set<String> = []
+
+    @Test("aucune extension de Duration ni de DurationProtocol hors de la source unique")
+    func source_noDurationExtensionOutsideTheSource() throws {
+        let fichiers = Self.racines.flatMap(Self.sourcesSwift(under:))
+        #expect(fichiers.count > 100, "la garde doit balayer les sources réelles")
+        let trouvees = try fichiers
+            .filter { $0.chemin != Self.sourceUnique && !Self.extensionsAdmises.contains($0.chemin) }
+            .flatMap { fichier in try Self.extensionsDeDuration(dans: fichier.source).map { "\(fichier.chemin): \($0)" } }
+        #expect(trouvees == [], "une Duration s'étend dans Duration+TimeInterval.swift")
+        let balayees = try fichiers.flatMap { fichier in try Self.extensionsDeDuration(dans: fichier.source).map { "\(fichier.chemin): \($0)" } }
+        #expect(balayees.contains("\(Self.sourceUnique): public extension Duration {"), "le balayage doit voir la source unique")
+        #expect(try Self.extensionsDeDuration(dans: Self.code(Self.sourceUnique)) == ["public extension Duration {"])
+    }
+
+    @Test("chaque fichier admis déclare encore une extension de Duration")
+    func source_admittedExtensionsStillExist() throws {
+        for chemin in Self.extensionsAdmises {
+            #expect(try !Self.extensionsDeDuration(dans: Self.code(chemin)).isEmpty, "\(chemin) : la retirer de la liste")
+        }
+    }
+
+    @Test("témoin — extension Duration, conformance et clause where sont refusées")
+    func temoin_durationExtensionsAreRefused() throws {
+        let source = "extension Duration {\npublic extension Duration: CustomStringConvertible {}\nextension DurationProtocol where Self == Duration {\n@available(iOS 16, *) extension  Swift.Duration{"
+        #expect(try Self.extensionsDeDuration(dans: source) == [
+            "extension Duration {",
+            "public extension Duration: CustomStringConvertible {}",
+            "extension DurationProtocol where Self == Duration {",
+            "@available(iOS 16, *) extension  Swift.Duration{",
+        ])
+    }
+
+    @Test("témoin — l'alias d'une horloge, DurationProtocol qualifié et la contrainte Self == Duration sont refusés")
+    func temoin_clockAliasAndSameTypeConstraintAreRefused() throws {
+        let source = "extension ContinuousClock.Duration {\nextension Swift.DurationProtocol {\nextension Comparable where Self == Duration {\nextension AdditiveArithmetic where Self == Swift.Duration {"
+        #expect(try Self.extensionsDeDuration(dans: source) == [
+            "extension ContinuousClock.Duration {",
+            "extension Swift.DurationProtocol {",
+            "extension Comparable where Self == Duration {",
+            "extension AdditiveArithmetic where Self == Swift.Duration {",
+        ])
+    }
+
+    @Test("témoin — une horloge contrainte sur Duration et un Self d'un autre type sont admis")
+    func temoin_otherSameTypeConstraintsAreAdmitted() throws {
+        let source = "extension Clock where Duration == Swift.Duration {\nextension Comparable where Self == DurationFormatter {\nextension Foo where Self == Duration.UnitsFormatStyle {"
+        #expect(try Self.extensionsDeDuration(dans: source) == [])
+    }
+
+    @Test("témoin — un autre type, un type imbriqué et un commentaire ne sont pas des extensions de Duration")
+    func temoin_otherExtensionsAreAdmitted() throws {
+        let source = "extension DurationFormatter {\nextension Duration.UnitsFormatStyle {\n// extension Duration {\n/// extension DurationProtocol {\nlet extensionDuration = 1"
+        #expect(try Self.extensionsDeDuration(dans: source) == [])
+    }
+
     @Test("les trois anciens sites appellent la source unique")
     func source_theThreeSitesCallTheSource() throws {
         let horloge = try Self.code("apps/ios/Meeshy/Features/Call/Services/CallCollaborators/CallLiveClock.swift")
@@ -165,6 +240,19 @@ struct DurationTimeIntervalTests {
                 let receveur = correspondance.range(at: 1)
                 return receveur.location == NSNotFound || !admis.contains(code.substring(with: receveur))
             }
+            .map { code.substring(with: code.lineRange(for: $0.range)).trimmingCharacters(in: .newlines) }
+    }
+
+    static func receveurLu(_ receveur: String, dans source: String) throws -> Bool {
+        try lecturesDeComponents(dans: source, admis: [receveur]).count
+            < lecturesDeComponents(dans: source, admis: []).count
+    }
+
+    static func extensionsDeDuration(dans source: String) throws -> [String] {
+        let code = codeLines(source).joined(separator: "\n") as NSString
+        let motif = try NSRegularExpression(pattern: motifExtensionDuration)
+        return motif
+            .matches(in: code as String, range: NSRange(location: 0, length: code.length))
             .map { code.substring(with: code.lineRange(for: $0.range)).trimmingCharacters(in: .newlines) }
     }
 
