@@ -1,5 +1,5 @@
 {
-  "_law": "La graine stable du visuel Imager d'une publication sans média (#21166) : hash = FNV-1a 32 bits non signé sur l'identifiant (base 0x811C9DC5, premier 0x01000193) ; palette = palettes[hash mod 14] ; orientation = story pour STORY et REEL, sinon orientations[floor(hash / 14) mod 3] ; motif = motifs[floor(hash / 42) mod 4]. Générés en exécutant la loi TS (utils/publication-visual-seed.ts), rejoués par le web, iOS et Android.",
+  "_law": "La graine stable du visuel Imager d'une publication sans média (#21166), loi de la planche docs/product/planche-carte-publication-en-conversation.html § 5 : h = FNV-1a 32 bits non signé sur les unités de code de l'identifiant (base 0x811C9DC5, premier 0x01000193) ; palette = palettes[h mod 14] ; typeface = typefaces[(h >>> 4) mod 8] ; tilt = tilts[(h >>> 8) mod 3] ; alignment = alignments[(h >>> 11) mod 2] ; motif = motifs[(h >>> 13) mod 5]. Aucun format. Générés en exécutant la loi TS (utils/publication-visual-seed.ts) ; rejoués par le web, iOS, Android et la passerelle. Les six premiers identifiants sont ceux de la planche.",
   "palettes": [
     "aurore",
     "minuit",
@@ -16,302 +16,252 @@
     "citron",
     "lavande"
   ],
-  "orientations": [
-    "portrait",
-    "square",
-    "landscape"
+  "typefaces": [
+    "rond",
+    "didone",
+    "plume",
+    "affiche",
+    "futur",
+    "machine",
+    "marqueur",
+    "systeme"
+  ],
+  "tilts": [
+    "none",
+    "left",
+    "right"
+  ],
+  "tiltDegrees": {
+    "none": 0,
+    "left": -3,
+    "right": 3
+  },
+  "alignments": [
+    "start",
+    "center"
   ],
   "motifs": [
-    "aplat",
-    "halo",
-    "diagonale",
-    "trame"
+    "silence",
+    "filet",
+    "guillemets",
+    "panneau",
+    "cadre"
   ],
   "vectors": [
     {
+      "id": "674b1f0e9c3a2d0012ab34cd",
+      "hash": 1077984826,
+      "seed": {
+        "palette": "lagon",
+        "paletteIndex": 2,
+        "typeface": "affiche",
+        "tilt": "none",
+        "alignment": "center",
+        "motif": "cadre"
+      }
+    },
+    {
+      "id": "674b20a17e5f8c0013cd56ef",
+      "hash": 1322955393,
+      "seed": {
+        "palette": "menthe",
+        "paletteIndex": 11,
+        "typeface": "rond",
+        "tilt": "none",
+        "alignment": "start",
+        "motif": "panneau"
+      }
+    },
+    {
+      "id": "674b2233aa01bc0014ef7890",
+      "hash": 4259682388,
+      "seed": {
+        "palette": "peche",
+        "paletteIndex": 10,
+        "typeface": "machine",
+        "tilt": "left",
+        "alignment": "center",
+        "motif": "silence"
+      }
+    },
+    {
+      "id": "674b23c45b62de00150a1b2c",
+      "hash": 4715833,
+      "seed": {
+        "palette": "braise",
+        "paletteIndex": 3,
+        "typeface": "affiche",
+        "tilt": "left",
+        "alignment": "start",
+        "motif": "silence"
+      }
+    },
+    {
+      "id": "674b2555c9d3f000162c3d4e",
+      "hash": 2850552156,
+      "seed": {
+        "palette": "foret",
+        "paletteIndex": 4,
+        "typeface": "machine",
+        "tilt": "left",
+        "alignment": "center",
+        "motif": "guillemets"
+      }
+    },
+    {
+      "id": "674b26e6e0a41200174e5f60",
+      "hash": 2932079938,
+      "seed": {
+        "palette": "foret",
+        "paletteIndex": 4,
+        "typeface": "futur",
+        "tilt": "left",
+        "alignment": "center",
+        "motif": "cadre"
+      }
+    },
+    {
       "id": "65a1b2c3d4e5f60000000000",
-      "type": "POST",
       "hash": 2698244462,
       "seed": {
         "palette": "foret",
         "paletteIndex": 4,
-        "orientation": "landscape",
-        "motif": "trame"
+        "typeface": "marqueur",
+        "tilt": "none",
+        "alignment": "start",
+        "motif": "silence"
       }
     },
     {
       "id": "65a1b2c3d4e5f60000000001",
-      "type": "STATUS",
       "hash": 2715022081,
       "seed": {
         "palette": "neige",
         "paletteIndex": 9,
-        "orientation": "landscape",
-        "motif": "diagonale"
+        "typeface": "rond",
+        "tilt": "none",
+        "alignment": "start",
+        "motif": "panneau"
       }
     },
     {
       "id": "65a1b2c3d4e5f60000000002",
-      "type": "STORY",
       "hash": 2664689224,
       "seed": {
         "palette": "manuscrit",
         "paletteIndex": 8,
-        "orientation": "story",
-        "motif": "halo"
+        "typeface": "futur",
+        "tilt": "left",
+        "alignment": "center",
+        "motif": "cadre"
       }
     },
     {
       "id": "65a1b2c3d4e5f60000000003",
-      "type": "REEL",
       "hash": 2681466843,
       "seed": {
         "palette": "lavande",
         "paletteIndex": 13,
-        "orientation": "story",
-        "motif": "aplat"
-      }
-    },
-    {
-      "id": "65a1b2c3d4e5f60000000004",
-      "type": "POST",
-      "hash": 2765354938,
-      "seed": {
-        "palette": "peche",
-        "paletteIndex": 10,
-        "orientation": "portrait",
-        "motif": "aplat"
+        "typeface": "machine",
+        "tilt": "none",
+        "alignment": "center",
+        "motif": "guillemets"
       }
     },
     {
       "id": "65a1b2c3d4e5f60000000005",
-      "type": "STATUS",
       "hash": 2782132557,
       "seed": {
         "palette": "minuit",
         "paletteIndex": 1,
-        "orientation": "square",
-        "motif": "trame"
+        "typeface": "futur",
+        "tilt": "left",
+        "alignment": "center",
+        "motif": "silence"
       }
     },
     {
       "id": "65a1b2c3d4e5f60000000006",
-      "type": "STORY",
       "hash": 2731799700,
       "seed": {
         "palette": "aurore",
         "paletteIndex": 0,
-        "orientation": "story",
-        "motif": "diagonale"
+        "typeface": "didone",
+        "tilt": "right",
+        "alignment": "start",
+        "motif": "filet"
       }
     },
     {
       "id": "65a1b2c3d4e5f60000000007",
-      "type": "REEL",
       "hash": 2748577319,
       "seed": {
         "palette": "velours",
         "paletteIndex": 5,
-        "orientation": "story",
-        "motif": "halo"
+        "typeface": "plume",
+        "tilt": "right",
+        "alignment": "start",
+        "motif": "cadre"
       }
     },
     {
       "id": "65a1b2c3d4e5f60000000008",
-      "type": "POST",
       "hash": 2564023510,
       "seed": {
         "palette": "ardoise",
         "paletteIndex": 6,
-        "orientation": "landscape",
-        "motif": "diagonale"
-      }
-    },
-    {
-      "id": "65a1b2c3d4e5f60000000009",
-      "type": "STATUS",
-      "hash": 2580801129,
-      "seed": {
-        "palette": "menthe",
-        "paletteIndex": 11,
-        "orientation": "landscape",
-        "motif": "halo"
+        "typeface": "machine",
+        "tilt": "none",
+        "alignment": "start",
+        "motif": "filet"
       }
     },
     {
       "id": "65a1b2c3d4e5f6000000000d",
-      "type": "STORY",
       "hash": 3570680650,
       "seed": {
         "palette": "citron",
         "paletteIndex": 12,
-        "orientation": "story",
-        "motif": "halo"
+        "typeface": "futur",
+        "tilt": "right",
+        "alignment": "start",
+        "motif": "cadre"
       }
     },
     {
-      "id": "65a1b2c3d4e5f6000000000e",
-      "type": "REEL",
-      "hash": 3587458269,
+      "id": "65a1b2c3d4e5f60000000010",
+      "hash": 2799057271,
       "seed": {
         "palette": "braise",
         "paletteIndex": 3,
-        "orientation": "story",
-        "motif": "halo"
-      }
-    },
-    {
-      "id": "65a1b2c3d4e5f6000000000f",
-      "type": "POST",
-      "hash": 3537125412,
-      "seed": {
-        "palette": "lagon",
-        "paletteIndex": 2,
-        "orientation": "landscape",
-        "motif": "trame"
+        "typeface": "systeme",
+        "tilt": "right",
+        "alignment": "center",
+        "motif": "filet"
       }
     },
     {
       "id": "65a1b2c3d4e5f60000000016",
-      "type": "STATUS",
       "hash": 2765502033,
       "seed": {
         "palette": "editorial",
         "paletteIndex": 7,
-        "orientation": "square",
-        "motif": "diagonale"
+        "typeface": "machine",
+        "tilt": "none",
+        "alignment": "start",
+        "motif": "silence"
       }
     },
     {
-      "id": "000000000000000000000000",
-      "type": "POST",
-      "hash": 1411047717,
+      "id": "é-non-ascii",
+      "hash": 16494624,
       "seed": {
-        "palette": "neige",
-        "paletteIndex": 9,
-        "orientation": "portrait",
-        "motif": "diagonale"
-      }
-    },
-    {
-      "id": "000000000000000000000000",
-      "type": "STATUS",
-      "hash": 1411047717,
-      "seed": {
-        "palette": "neige",
-        "paletteIndex": 9,
-        "orientation": "portrait",
-        "motif": "diagonale"
-      }
-    },
-    {
-      "id": "000000000000000000000000",
-      "type": "STORY",
-      "hash": 1411047717,
-      "seed": {
-        "palette": "neige",
-        "paletteIndex": 9,
-        "orientation": "story",
-        "motif": "diagonale"
-      }
-    },
-    {
-      "id": "000000000000000000000000",
-      "type": "REEL",
-      "hash": 1411047717,
-      "seed": {
-        "palette": "neige",
-        "paletteIndex": 9,
-        "orientation": "story",
-        "motif": "diagonale"
-      }
-    },
-    {
-      "id": "ffffffffffffffffffffffff",
-      "type": "POST",
-      "hash": 4129564581,
-      "seed": {
-        "palette": "neige",
-        "paletteIndex": 9,
-        "orientation": "portrait",
-        "motif": "diagonale"
-      }
-    },
-    {
-      "id": "ffffffffffffffffffffffff",
-      "type": "STATUS",
-      "hash": 4129564581,
-      "seed": {
-        "palette": "neige",
-        "paletteIndex": 9,
-        "orientation": "portrait",
-        "motif": "diagonale"
-      }
-    },
-    {
-      "id": "ffffffffffffffffffffffff",
-      "type": "STORY",
-      "hash": 4129564581,
-      "seed": {
-        "palette": "neige",
-        "paletteIndex": 9,
-        "orientation": "story",
-        "motif": "diagonale"
-      }
-    },
-    {
-      "id": "ffffffffffffffffffffffff",
-      "type": "REEL",
-      "hash": 4129564581,
-      "seed": {
-        "palette": "neige",
-        "paletteIndex": 9,
-        "orientation": "story",
-        "motif": "diagonale"
-      }
-    },
-    {
-      "id": "6744c7d0e2a1f3b5c9d8e7f6",
-      "type": "POST",
-      "hash": 1019386143,
-      "seed": {
-        "palette": "lavande",
-        "paletteIndex": 13,
-        "orientation": "square",
-        "motif": "diagonale"
-      }
-    },
-    {
-      "id": "6744c7d0e2a1f3b5c9d8e7f6",
-      "type": "STATUS",
-      "hash": 1019386143,
-      "seed": {
-        "palette": "lavande",
-        "paletteIndex": 13,
-        "orientation": "square",
-        "motif": "diagonale"
-      }
-    },
-    {
-      "id": "6744c7d0e2a1f3b5c9d8e7f6",
-      "type": "STORY",
-      "hash": 1019386143,
-      "seed": {
-        "palette": "lavande",
-        "paletteIndex": 13,
-        "orientation": "story",
-        "motif": "diagonale"
-      }
-    },
-    {
-      "id": "6744c7d0e2a1f3b5c9d8e7f6",
-      "type": "REEL",
-      "hash": 1019386143,
-      "seed": {
-        "palette": "lavande",
-        "paletteIndex": 13,
-        "orientation": "story",
-        "motif": "diagonale"
+        "palette": "ardoise",
+        "paletteIndex": 6,
+        "typeface": "plume",
+        "tilt": "left",
+        "alignment": "start",
+        "motif": "panneau"
       }
     }
   ]
