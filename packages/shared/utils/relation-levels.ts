@@ -50,6 +50,7 @@ export const RELATION_FEATURES = [
   'safety.inactivity',
   'device.call',
   'health.fall',
+  'device.localTime',
   'acquaintance.auto',
 ] as const;
 
@@ -93,6 +94,7 @@ export const RELATION_FEATURE_MIN_LEVEL: Readonly<Record<RelationFeature, Relati
   'safety.inactivity': 'BLOOD',
   'device.call': 'BLOOD',
   'health.fall': 'BLOOD',
+  'device.localTime': 'FRIEND',
   'acquaintance.auto': 'PUBLIC',
 };
 

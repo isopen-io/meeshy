@@ -860,6 +860,18 @@ export type {
   PhoneCallEmitterSettings,
   PhoneCallPersonSettings,
 } from './phone-call.js';
+export { LOCAL_TIME_ANNOUNCEMENT_KINDS } from './local-time.js';
+export type {
+  LocalTimeAnnouncement,
+  LocalTimeAnnouncementKind,
+  LocalTimeState,
+  LocalTimeUpdatedEventData,
+  LocalTimeClearedEventData,
+  LocalTimeSnapshot,
+  LocalTimeAck,
+  LocalTimeReport,
+  LocalTimeEmitterSettings,
+} from './local-time.js';
 export {
   FALL_CLEARED_REASONS,
   FALL_CONSENT_MINIMUM_AGE,

@@ -220,6 +220,12 @@ model User {
   /// Non nul = le compte a coupé le partage d'« EN APPEL » pour tous depuis cette date (#18753, ACT-01) :
   /// rien n'est rangé ni servi. Optionnel, sans migration.
   callSharingDisabledAt     DateTime?
+  /// Le fuseau IANA rapporté par l'APPAREIL (#18739, TEL-03), distinct de `timezone` (déduit de l'IP à
+  /// l'inscription). Seul celui-ci sert « Il est 3 h 10 chez Awa ». Optionnel, sans migration.
+  deviceTimeZone            String?
+  /// Non nul = le compte a coupé le partage de son HEURE LOCALE pour tous depuis cette date (#18739) :
+  /// aucun Ami, Proche ni Sang ne la reçoit. Optionnel, sans migration.
+  localTimeSharingDisabledAt DateTime?
   /// Non nul = l'ACCORD EXPLICITE de prévenir mes Sangs d'une chute détectée, donné à cette date (#18748,
   /// SAN-01, donnée de santé art. 9 RGPD). Nul = rien n'est collecté ni servi : jamais actif par défaut.
   fallAlertConsentedAt      DateTime?

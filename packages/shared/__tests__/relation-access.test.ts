@@ -128,6 +128,7 @@ describe('resolveRelationAccess — la matrice niveau -> feature', () => {
     ['device.unreachable', 'CLOSE'],
     ['safety.inactivity', 'BLOOD'],
     ['device.call', 'BLOOD'],
+    ['device.localTime', 'FRIEND'],
     ['health.fall', 'BLOOD'],
   ];
 

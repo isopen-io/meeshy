@@ -223,6 +223,7 @@ import type {
 import type { PhoneReachabilityChangedEventData, PhoneReachabilityClearedEventData } from '../phone-reachability.js';
 import type { InactivityAlertEventData, InactivityClearedEventData } from '../inactivity-check.js';
 import type { PhoneCallEndedEventData, PhoneCallStartedEventData } from '../phone-call.js';
+import type { LocalTimeClearedEventData, LocalTimeUpdatedEventData } from '../local-time.js';
 import type { FallClearedEventData, FallDetectedEventData } from '../fall-detection.js';
 import type { BloodMovedEventData, BloodProximityEventData } from '../blood-location.js';
 import type { ContactExchangeReceivedEventData } from '../contact-exchange.js';
@@ -451,6 +452,8 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.INACTIVITY_CLEARED]: (data: InactivityClearedEventData) => void;
   [SERVER_EVENTS.PHONE_CALL_STARTED]: (data: PhoneCallStartedEventData) => void;
   [SERVER_EVENTS.PHONE_CALL_ENDED]: (data: PhoneCallEndedEventData) => void;
+  [SERVER_EVENTS.LOCAL_TIME_UPDATED]: (data: LocalTimeUpdatedEventData) => void;
+  [SERVER_EVENTS.LOCAL_TIME_CLEARED]: (data: LocalTimeClearedEventData) => void;
   [SERVER_EVENTS.FALL_DETECTED]: (data: FallDetectedEventData) => void;
   [SERVER_EVENTS.FALL_CLEARED]: (data: FallClearedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_CHANGED]: (data: SharedLocationChangedEventData) => void;
