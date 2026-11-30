@@ -101,18 +101,6 @@ describe('PATCH /users/me/password — 48 h d’ancienneté', () => {
     expect(update).toHaveBeenCalled();
   });
 
-  it('une réinitialisation du mot de passe postérieure à la session remet le compteur à zéro', async () => {
-    const { app, update } = await buildApp([
-      sessionAged(400),
-      makeSession({ id: '507f1f77bcf86cd799439032', userId: USER_ID, sessionToken: 'x', createdAt: hoursAgo(300), isValid: false, invalidatedReason: 'PASSWORD_RESET', invalidatedAt: hoursAgo(10) }),
-    ]);
-    const res = await change(app);
-    await app.close();
-
-    expect(res.statusCode).toBe(403);
-    expect(update).not.toHaveBeenCalled();
-  });
-
   it('sans `sid`, la porte refuse (fail-closed)', async () => {
     const { app, update } = await buildApp([sessionAged(400)], { sid: null });
     const res = await change(app);

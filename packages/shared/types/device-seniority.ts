@@ -2,9 +2,8 @@
  * L'ANCIENNETÉ D'UN APPAREIL gouverne ce qu'il peut faire du compte (#21178,
  * #21181).
  *
- * Elle est celle de SA SESSION SERVEUR (création de la session nommée par le
- * `sid` du JWT), et ne remonte jamais avant la dernière révocation de sécurité
- * valable pour tout le compte. Un appareil neuf attend 48 h pour changer le mot
+ * Elle est celle de SA SESSION SERVEUR : la création de la session nommée par
+ * le `sid` du JWT. Une nouvelle connexion repart de zéro. Un appareil neuf attend 48 h pour changer le mot
  * de passe, et 72 h pour fermer toutes les autres sessions ou une session
  * ouverte avant la sienne. Un appareil ancien ferme toujours un appareil
  * récent : un voleur de mot de passe ne peut pas éjecter le titulaire.
@@ -54,7 +53,7 @@ export const deviceTooRecentResponseSchema = {
 } as const;
 
 export const deviceSeniorityDatesSchema = {
-  seniorityStartedAt: { type: 'string', format: 'date-time', description: 'Start of the calling device seniority: its session creation, or the latest account-wide security revocation if later (#21181)' },
+  seniorityStartedAt: { type: 'string', format: 'date-time', description: 'Start of the calling device seniority: the creation of its server session (#21181)' },
   canChangePasswordAt: { type: 'string', format: 'date-time', description: 'From when the calling device may change the password' },
   canRevokeOthersAt: { type: 'string', format: 'date-time', description: 'From when the calling device may close every other session, or one opened before its own' },
 } as const;

@@ -16,6 +16,7 @@ import { createUnifiedAuthMiddleware } from '../../../../middleware/auth';
 import { AuthService } from '../../../../services/AuthService';
 import { registerMagicLinkRoutes } from '../../../../routes/auth/magic-link';
 import { registerSessionSelectionRoutes } from '../../../../routes/auth/session-selection';
+import { updateUserPassword } from '../../../../routes/users/profile-credentials';
 import { SessionActivitySampler } from '../../../../services/auth/session-activity';
 import { hashSessionToken } from '../../../../utils/session-token';
 import { createUserSessionStore, makeSession, type StoredSession, type UserSessionStore } from './user-session-store';
@@ -99,6 +100,7 @@ async function buildApp(sessions: UserSessionStore, sockets: Array<{ data: Recor
   };
   registerMagicLinkRoutes(context as never);
   registerSessionSelectionRoutes(context as never);
+  await updateUserPassword(app);
   await app.ready();
   return app;
 }
@@ -180,25 +182,10 @@ describe('DELETE /sessions — tout fermer attend 72 h', () => {
     expect(sessions.byId(SID_ANCIEN).isValid).toBe(true);
   });
 
-  it('une révocation valable pour tout le compte remet à zéro même la session qui y a survécu', async () => {
+  it('une révocation d’une AUTRE session, même pour motif de sécurité, ne touche pas l’ancienneté de celle qui appelle', async () => {
     const sessions = createUserSessionStore([
       session(SID_NEUF, 400),
       session('507f1f77bcf86cd799439041', 200, { userAgent: PIXEL_UA, isValid: false, invalidatedReason: 'password_changed', invalidatedAt: hoursAgo(3) }),
-      session(SID_RECENT, 2, { userAgent: MAC_UA }),
-    ]);
-    const app = await buildApp(sessions);
-    const res = await app.inject({ method: 'DELETE', url: '/sessions', headers: bearer(SID_NEUF) });
-    await app.close();
-
-    expect(res.statusCode).toBe(403);
-    expect(new Date(res.json().availableAt).getTime()).toBe(sessions.byId('507f1f77bcf86cd799439041').invalidatedAt!.getTime() + 72 * HOUR);
-    expect(sessions.byId(SID_RECENT).isValid).toBe(true);
-  });
-
-  it('la fermeture d’UNE session par son titulaire ne remet rien à zéro', async () => {
-    const sessions = createUserSessionStore([
-      session(SID_NEUF, 400),
-      session('507f1f77bcf86cd799439041', 200, { userAgent: PIXEL_UA, isValid: false, invalidatedReason: 'user_revoked', invalidatedAt: hoursAgo(3) }),
       session(SID_RECENT, 2, { userAgent: MAC_UA }),
     ]);
     const app = await buildApp(sessions);
@@ -322,5 +309,45 @@ describe('DELETE /sessions/:sessionId — même règle, sinon on contourne le d�
 
     expect(res.statusCode).toBe(200);
     expect(sessions.byId(SID_RECENT).isValid).toBe(false);
+  });
+});
+
+describe('prise de contrôle — un attaquant de 50 h qui change le mot de passe n’éjecte pas le titulaire', () => {
+  const SID_VICTIME = SID_ANCIEN;
+  const SID_ATTAQUANT = SID_NEUF;
+  const SID_PLUS_RECENT = SID_RECENT;
+  const scene = () => createUserSessionStore([
+    session(SID_VICTIME, 100, { userAgent: MAC_UA }),
+    session(SID_ATTAQUANT, 50),
+    session(SID_PLUS_RECENT, 2, { userAgent: PIXEL_UA }),
+  ]);
+  const attaque = (app: FastifyInstance) => app.inject({
+    method: 'PATCH', url: '/users/me/password', headers: bearer(SID_ATTAQUANT), payload: { newPassword: 'Xk9$mQ2vLp8#nR4wZ' },
+  });
+
+  it('la session de la victime survit au changement, et FERME TOUT ensuite', async () => {
+    const sessions = scene();
+    const app = await buildApp(sessions);
+    expect((await attaque(app)).statusCode).toBe(200);
+    expect(sessions.byId(SID_VICTIME).isValid).toBe(true);
+    expect(sessions.byId(SID_PLUS_RECENT).isValid).toBe(false);
+
+    const riposte = await app.inject({ method: 'DELETE', url: '/sessions', headers: bearer(SID_VICTIME) });
+    await app.close();
+
+    expect(riposte.statusCode).toBe(200);
+    expect(sessions.byId(SID_ATTAQUANT).isValid).toBe(false);
+  });
+
+  it('la session de la victime ferme aussi l’attaquant par la sélection', async () => {
+    const sessions = scene();
+    const app = await buildApp(sessions);
+    expect((await attaque(app)).statusCode).toBe(200);
+
+    const riposte = await app.inject({ method: 'POST', url: '/sessions/revoke', headers: bearer(SID_VICTIME), payload: { sessionIds: [SID_ATTAQUANT] } });
+    await app.close();
+
+    expect(riposte.statusCode).toBe(200);
+    expect(sessions.byId(SID_ATTAQUANT).isValid).toBe(false);
   });
 });

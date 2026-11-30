@@ -14,25 +14,17 @@
  * connexion repart donc de zéro, même sur le téléphone habituel du titulaire,
  * qui dispose alors de « Demander à l'équipe » (#21182).
  *
- * ## Une révocation de sécurité valable pour TOUT le compte remet tout à zéro
+ * ## Aucune remise à zéro tirée d'autres sessions
  *
- * Changement ou réinitialisation du mot de passe, « fermer toutes les autres »,
- * lien « ce n'était pas moi » de l'e-mail, fermeture par l'équipe : ces gestes
- * retirent la confiance au compte entier. L'ancienneté de CHAQUE session, celle
- * qui a survécu au geste comprise, ne remonte jamais avant le dernier d'entre
- * eux. Une fermeture par l'équipe (`admin_revoke`) compte même quand elle ne
- * visait qu'une session : le motif ne distingue pas les deux, et dans le doute
- * on refuse de trop.
+ * Une révocation valable pour tout le compte TUE les autres sessions, et toute
+ * nouvelle connexion repart de zéro par construction : il n'y a rien à
+ * remettre à zéro. Seule la session qui appelle survit, et son ancienneté est
+ * légitime. Un plafond « dernière révocation du compte » a été essayé puis
+ * retiré : un attaquant de 50 h changeait le mot de passe, la session plus
+ * ancienne du titulaire survivait (règle des 72 h) puis se voyait remise à
+ * zéro, et le titulaire ne pouvait plus fermer l'attaquant.
  */
 import { DEVICE_SENIORITY_DELAYS_MS } from '@meeshy/shared/types/device-seniority';
-
-export const ACCOUNT_WIDE_REVOCATION_REASONS: readonly string[] = [
-  'user_revoked_all',
-  'email_revoke_all',
-  'password_changed',
-  'PASSWORD_RESET',
-  'admin_revoke',
-];
 
 export type DeviceSeniority = {
   readonly startedAt: Date;
@@ -40,17 +32,10 @@ export type DeviceSeniority = {
   readonly canRevokeOthersAt: Date;
 };
 
-export function deviceSeniority(params: {
-  readonly sessionCreatedAt: Date;
-  readonly accountRevocations: readonly Date[];
-}): DeviceSeniority {
-  const startedAt = params.accountRevocations.reduce(
-    (latest, at) => (at.getTime() > latest.getTime() ? at : latest),
-    params.sessionCreatedAt,
-  );
+export function deviceSeniority(sessionCreatedAt: Date): DeviceSeniority {
   return {
-    startedAt,
-    canChangePasswordAt: new Date(startedAt.getTime() + DEVICE_SENIORITY_DELAYS_MS.changePassword),
-    canRevokeOthersAt: new Date(startedAt.getTime() + DEVICE_SENIORITY_DELAYS_MS.revokeOthers),
+    startedAt: sessionCreatedAt,
+    canChangePasswordAt: new Date(sessionCreatedAt.getTime() + DEVICE_SENIORITY_DELAYS_MS.changePassword),
+    canRevokeOthersAt: new Date(sessionCreatedAt.getTime() + DEVICE_SENIORITY_DELAYS_MS.revokeOthers),
   };
 }

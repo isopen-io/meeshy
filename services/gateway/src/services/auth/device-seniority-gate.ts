@@ -1,7 +1,7 @@
 /**
  * La porte des délais d'un appareil neuf (#21181) : elle relit la session qui
- * appelle et les révocations de sécurité du compte postérieures à sa création,
- * puis rend l'ancienneté calculée par la loi pure `utils/device-seniority.ts`.
+ * appelle et rend l'ancienneté calculée par la loi pure
+ * `utils/device-seniority.ts` depuis sa création.
  * Le site UNIQUE où une route apprend si l'appareil courant peut changer le mot
  * de passe ou fermer d'autres sessions.
  *
@@ -14,23 +14,15 @@ import {
   type DeviceSeniorityAction,
   type DeviceSeniorityDates,
 } from '@meeshy/shared/types/device-seniority';
-import { ACCOUNT_WIDE_REVOCATION_REASONS, deviceSeniority, type DeviceSeniority } from '../../utils/device-seniority';
+import { deviceSeniority, type DeviceSeniority } from '../../utils/device-seniority';
 import { sendError, sendUnauthorized } from '../../utils/response';
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 
 /** Ce que la porte sait de la session qui appelle. */
 export type CallerSession = DeviceSeniority & { readonly sessionId: string; readonly sessionCreatedAt: Date };
 
-/**
- * Combien de révocations postérieures à la session on relit — elles sont
- * rares ; la plus récente seule compte, et la borne ne fait que limiter la
- * lecture.
- */
-const REVOCATIONS_MAX = 200;
-
 export type SeniorityReader = {
   findFirst(args: unknown): Promise<{ id: string; createdAt: Date } | null>;
-  findMany(args: unknown): Promise<Array<{ invalidatedAt: Date | null }>>;
 };
 
 export async function loadCallerSession(
@@ -43,24 +35,7 @@ export async function loadCallerSession(
     select: { id: true, createdAt: true },
   });
   if (!current || !(current.createdAt instanceof Date)) return null;
-  const revocations = await sessions.findMany({
-    where: {
-      userId: caller.userId,
-      invalidatedAt: { gt: current.createdAt },
-      OR: ACCOUNT_WIDE_REVOCATION_REASONS.map((reason) => ({ invalidatedReason: reason })),
-    },
-    select: { invalidatedAt: true },
-    orderBy: { invalidatedAt: 'desc' },
-    take: REVOCATIONS_MAX,
-  });
-  const accountRevocations = revocations
-    .map((row) => row.invalidatedAt)
-    .filter((at): at is Date => at instanceof Date);
-  return {
-    sessionId: current.id,
-    sessionCreatedAt: current.createdAt,
-    ...deviceSeniority({ sessionCreatedAt: current.createdAt, accountRevocations }),
-  };
+  return { sessionId: current.id, sessionCreatedAt: current.createdAt, ...deviceSeniority(current.createdAt) };
 }
 
 export const seniorityDates = (seniority: DeviceSeniority): DeviceSeniorityDates => ({
