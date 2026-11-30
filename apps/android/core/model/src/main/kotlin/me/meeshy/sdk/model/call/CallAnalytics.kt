@@ -175,8 +175,8 @@ data class CallAnalytics(
         /** `socketCallAnalyticsSchema` : `codec: z.string().max(50)`, compté en unités UTF-16 comme `String.take`. */
         private const val CODEC_WIRE_LIMIT: Int = 50
 
-        /** La seule borne d'un codec, sur le fil comme dans le résumé persisté (#20905). */
-        internal fun boundedCodec(codec: String): String = codec.take(CODEC_WIRE_LIMIT)
+        /** La seule borne d'un codec, sur le fil, dans le résumé persisté (#20905) et dans son magasin (#20959). */
+        fun boundedCodec(codec: String): String = codec.take(CODEC_WIRE_LIMIT)
 
         /** Le `endReason` d'un instantané pris pendant l'appel. */
         const val IN_PROGRESS_WIRE: String = "in_progress"
