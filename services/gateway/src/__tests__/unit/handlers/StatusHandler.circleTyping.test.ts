@@ -7,6 +7,7 @@
  * @jest-environment node
  */
 import { describe, it, expect, jest } from '@jest/globals';
+import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { StatusHandler, type StatusHandlerDependencies } from '../../../socketio/handlers/StatusHandler';
 import { ADULT_BIRTH, messagingWorld, type CircleLink } from '../../helpers/messaging-circle-world';
 
@@ -19,7 +20,24 @@ const SOCKET = 'socket-typer';
 
 const socketsOf: Record<string, string> = { [CONNAISSANCE]: 's-connaissance', [INCONNU]: 's-inconnu', [AMI_BLOQUEUR]: 's-bloqueur' };
 
-function setup(options: { anonymousTyper?: boolean; links?: readonly CircleLink[] } = {}) {
+/**
+ * L'`io` que l'audience interroge (#21081) : la room de conversation et ses
+ * occupants, chacun dans sa room PERSONNELLE.
+ *
+ * `absentsDesCartes` nomme les occupants qu'on laisse HORS de `connectedUsers`
+ * et de `userSockets` — c'est-à-dire connectés à un AUTRE nœud. C'est le seul
+ * réglage par lequel un témoin de ce fichier peut distinguer une audience lue
+ * sur la grappe d'une audience lue dans les cartes du processus.
+ */
+function makeRoomIo(occupantKeys: readonly string[]) {
+  const sockets = occupantKeys.map((key) => ({
+    id: socketsOf[key] ?? `s-distant-${key}`,
+    rooms: new Set([socketsOf[key] ?? `s-distant-${key}`, ROOMS.user(key), ROOMS.conversation(CONV)]),
+  }));
+  return { in: () => ({ fetchSockets: async () => sockets }) } as any;
+}
+
+function setup(options: { anonymousTyper?: boolean; links?: readonly CircleLink[]; absentsDesCartes?: readonly string[] } = {}) {
   const members = [TYPER, CONNAISSANCE, INCONNU, AMI_BLOQUEUR];
   const world = messagingWorld({
     links: options.links ?? [
@@ -60,13 +78,23 @@ function setup(options: { anonymousTyper?: boolean; links?: readonly CircleLink[
       },
     })),
   };
+  const absents = new Set(options.absentsDesCartes ?? []);
   const deps: StatusHandlerDependencies = {
+    io: makeRoomIo(members),
     prisma: prisma as never,
     statusService: { updateLastSeen: jest.fn() } as never,
     privacyPreferencesService: { shouldShowTypingIndicator: jest.fn(async () => true) } as never,
-    connectedUsers: new Map(members.map((id) => [id, { id, isAnonymous: id === TYPER && Boolean(options.anonymousTyper), language: 'fr' }])) as never,
+    connectedUsers: new Map(
+      members
+        .filter((id) => !absents.has(id))
+        .map((id) => [id, { id, isAnonymous: id === TYPER && Boolean(options.anonymousTyper), language: 'fr' }]),
+    ) as never,
     socketToUser: new Map([[SOCKET, TYPER]]),
-    userSockets: new Map(Object.entries(socketsOf).map(([id, s]) => [id, new Set([s])])),
+    userSockets: new Map(
+      Object.entries(socketsOf)
+        .filter(([id]) => !absents.has(id))
+        .map(([id, s]) => [id, new Set([s])]),
+    ),
   };
   return { handler: new StatusHandler(deps), socket, excepted, emitted };
 }
@@ -76,7 +104,7 @@ describe('typing:start — la frappe suit le cercle (#14107)', () => {
     const { handler, socket, excepted, emitted } = setup();
     await handler.handleTypingStart(socket as never, { conversationId: CONV });
     expect(emitted).toEqual(['typing:start']);
-    expect([...(excepted[0] ?? [])].sort()).toEqual(['s-bloqueur', 's-inconnu']);
+    expect([...(excepted[0] ?? [])].sort()).toEqual([ROOMS.user(AMI_BLOQUEUR), ROOMS.user(INCONNU)].sort());
   });
 
   it('personne n\'est exclu quand tous sont au moins Connaissance', async () => {
@@ -87,13 +115,54 @@ describe('typing:start — la frappe suit le cercle (#14107)', () => {
       ],
     });
     await handler.handleTypingStart(socket as never, { conversationId: CONV });
-    expect(excepted).toEqual([['s-bloqueur']]);
+    expect(excepted).toEqual([[ROOMS.user(AMI_BLOQUEUR)]]);
   });
 
   it('un invité de lien qui écrit garde la règle d\'avant : seul le blocage l\'exclut', async () => {
     const { handler, socket, excepted, emitted } = setup({ anonymousTyper: true });
     await handler.handleTypingStart(socket as never, { conversationId: CONV });
     expect(emitted).toEqual(['typing:start']);
-    expect(excepted).toEqual([['s-bloqueur']]);
+    expect(excepted).toEqual([[ROOMS.user(AMI_BLOQUEUR)]]);
+  });
+});
+
+/**
+ * #21081 — les deux propriétés que la loi doit tenir quand l'émission traverse
+ * les nœuds, et que les trois témoins ci-dessus NE PEUVENT PAS voir : leur
+ * topologie confond « connecté » et « dans la room », comme le faisait le code.
+ *
+ * Ces deux-là sont le miroir UNITAIRE de
+ * `StatusHandler.crossNodeTypingAudience-21081.test.ts`, qui le prouve contre
+ * un vrai Redis à deux instances. Ils existent parce que cette suite-là se
+ * SAUTE quand `redis-server` manque du PATH : une garde de contrôle d'accès ne
+ * peut pas dépendre d'un binaire que l'environnement peut ne pas fournir.
+ */
+describe('#21081 — la loi vaut pour un lecteur connecté à un AUTRE nœud', () => {
+  it('exclut le refusé que les cartes de PROCESSUS ne connaissent pas', async () => {
+    // Le bloqueur et l'inconnu occupent la room, et sont absents de
+    // `connectedUsers` comme de `userSockets` : exactement ce que voit un nœud
+    // dont ils ne sont pas les clients.
+    const { handler, socket, excepted, emitted } = setup({
+      absentsDesCartes: [INCONNU, AMI_BLOQUEUR],
+    });
+    await handler.handleTypingStart(socket as never, { conversationId: CONV });
+    expect(emitted).toEqual(['typing:start']);
+    expect([...(excepted[0] ?? [])].sort()).toEqual([ROOMS.user(AMI_BLOQUEUR), ROOMS.user(INCONNU)].sort());
+  });
+
+  it('n\'exclut QUE par room personnelle — aucun socket.id ne peut revenir dans la liste', async () => {
+    // La mutation que ce témoin attrape est le retour à `userSockets` : la
+    // carte y est PEUPLÉE pour les deux refusés, donc un code node-local
+    // rendrait leurs `socket.id` et ce témoin tomberait. `except` accepte les
+    // deux formes, donc le compilateur ne voit pas la différence — seul un
+    // témoin le peut.
+    const { handler, socket, excepted } = setup();
+    await handler.handleTypingStart(socket as never, { conversationId: CONV });
+    const ids = Object.values(socketsOf);
+    expect(excepted[0]?.length).toBeGreaterThan(0);
+    for (const room of excepted[0] ?? []) {
+      expect(room.startsWith(ROOMS.user(''))).toBe(true);
+      expect(ids).not.toContain(room);
+    }
   });
 });
