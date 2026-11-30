@@ -62,21 +62,56 @@ function admissionWritesEntrant(admission: CommunityAdmission, userId: string): 
   return [...admission.reactivations, ...admission.creations].some((entrant) => entrant.userId === userId);
 }
 
-async function stillMember(
+type MembershipReread = 'member' | 'absent' | 'unreadable';
+
+async function rereadMembership(
   prisma: Pick<PrismaClient, 'communityMember'>,
   entry: SalonEntryToConfirm & { readonly community: SalonCommunity },
-): Promise<boolean> {
+): Promise<MembershipReread> {
   try {
     const row = await prisma.communityMember.findFirst({
       where: { communityId: entry.community.communityId, userId: entry.userId, isActive: true },
       select: { id: true },
     });
-    return row !== null;
+    return row === null ? 'absent' : 'member';
   } catch (error) {
     logger.warn('salon entry membership unreadable, entry withdrawn', { conversationId: entry.conversationId, error });
-    return false;
+    return 'unreadable';
   }
 }
+
+async function stillMember(
+  prisma: Pick<PrismaClient, 'communityMember'>,
+  entry: SalonEntryToConfirm & { readonly community: SalonCommunity },
+): Promise<boolean> {
+  return (await rereadMembership(prisma, entry)) === 'member';
+}
+
+/**
+ * Le verdict d'une entrée revérifiée (#20930) : `confirmed` (l'entrée tient),
+ * `withdrawn` (la relecture PROUVE que la personne n'est plus membre — une
+ * course avec un retrait) et `unverifiable` (la relecture n'a rien prouvé :
+ * elle a levé). Les deux derniers referment la ligne pareillement
+ * (fail-closed) ; ils ne se disent pas pareil — le premier est un refus, le
+ * second une panne à réessayer.
+ */
+export type SalonEntryCheck = 'confirmed' | 'withdrawn' | 'unverifiable';
+
+/**
+ * Ce qu'une porte répond à `unverifiable` : 503, la personne réessaie (#20930).
+ * Les SDK iOS et Android rejouent un 503 d'eux-mêmes (trois fois, recul
+ * exponentiel) : c'est sans danger, chaque rejeu repart du verdict — la ligne
+ * est déjà refermée, rien n'a été annoncé, l'usage d'un lien est rendu.
+ *
+ * `withdrawn` comme `unverifiable` ne GARANTISSENT pas une ligne fermée : si
+ * la fermeture elle-même lève, elle s'inscrit au registre des fermetures
+ * manquées (#20950) et la ligne reste active jusqu'au balayage horaire.
+ */
+export const SALON_ENTRY_UNVERIFIABLE = {
+  status: 503,
+  code: 'COMMUNITY_MEMBERSHIP_UNVERIFIABLE',
+  message: 'L’appartenance à la communauté n’a pas pu être vérifiée — réessayez dans un instant',
+} as const;
 
 /**
  * L'ENTRÉE REVÉRIFIÉE AU MOMENT D'ÉCRIRE (#16711).
@@ -99,17 +134,26 @@ async function stillMember(
  * manquées, que le balayage horaire rejoue (#20950) — un entrant qui n'a jamais
  * été membre n'a pas de ligne de membre inactive à rattraper.
  */
+export async function checkSalonEntry(
+  prisma: Pick<PrismaClient, 'communityMember' | 'participant'>,
+  entry: SalonEntryToConfirm,
+): Promise<SalonEntryCheck> {
+  const { community } = entry;
+  if (!community) return 'confirmed';
+  if (entry.userId === community.createdBy) return 'confirmed';
+  if (admissionWritesEntrant(entry.admission, entry.userId)) return 'confirmed';
+  const reread = await rereadMembership(prisma, { ...entry, community });
+  if (reread === 'member') return 'confirmed';
+  await withdrawSalonEntry(prisma, entry);
+  return reread === 'absent' ? 'withdrawn' : 'unverifiable';
+}
+
+/** La projection booléenne de `checkSalonEntry`, pour les portes qui ne disent pas la cause. */
 export async function confirmSalonEntry(
   prisma: Pick<PrismaClient, 'communityMember' | 'participant'>,
   entry: SalonEntryToConfirm,
 ): Promise<boolean> {
-  const { community } = entry;
-  if (!community) return true;
-  if (entry.userId === community.createdBy) return true;
-  if (admissionWritesEntrant(entry.admission, entry.userId)) return true;
-  if (await stillMember(prisma, { ...entry, community })) return true;
-  await withdrawSalonEntry(prisma, entry);
-  return false;
+  return (await checkSalonEntry(prisma, entry)) === 'confirmed';
 }
 
 /**
@@ -150,16 +194,16 @@ export async function writeSalonAdmission(
 /**
  * L'ordre d'une porte d'ENTRÉE, en un appel : l'adhésion à la communauté
  * (`write`, appelée seulement quand une communauté garde le salon), puis la revérification. Rend
- * `false` sur un démenti ; rejette seulement quand l'adhésion a levé sans
+ * `withdrawn` sur un démenti, `unverifiable` sur une relecture en panne (#20930) ; rejette seulement quand l'adhésion a levé sans
  * faire entrer la personne, la ligne étant déjà refermée (#16711, #20900).
  */
-export async function admitAndConfirmSalonEntry(
+export async function admitAndCheckSalonEntry(
   prisma: Pick<PrismaClient, 'communityMember' | 'participant'>,
   entry: SalonEntryToConfirm,
   write: (community: SalonCommunity) => Promise<unknown>,
-): Promise<boolean> {
+): Promise<SalonEntryCheck> {
   await writeSalonAdmission(prisma, entry, write);
-  return confirmSalonEntry(prisma, entry);
+  return checkSalonEntry(prisma, entry);
 }
 
 async function withdrawSalonEntry(

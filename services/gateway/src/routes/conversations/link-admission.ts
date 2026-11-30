@@ -43,7 +43,7 @@ import {
   planSalonEntry,
 } from '../../services/conversations/communityMembershipSync';
 import { communityMemberAnnouncerOverIO } from '../../services/community-member-broadcast';
-import { admitAndConfirmSalonEntry } from '../../services/conversations/salonEntryConfirmation';
+import { admitAndCheckSalonEntry } from '../../services/conversations/salonEntryConfirmation';
 import { deferAfterResponse, type AfterResponse } from '../../utils/after-response';
 import {
   lookupArrivalCountry,
@@ -357,7 +357,7 @@ export async function performLinkJoin(params: LinkJoinParams): Promise<LinkJoinO
   const outcome = identity.kind === 'guest'
     ? await joinAsGuest(prisma, shareLink, profile, broadcast, params.requestUserAgent)
     : await joinAsRegistered(prisma, shareLink, identity.userId, verdict.entry, broadcast, admitArrivalToRoom(params, shareLink.conversationId, identity.userId),
-      (participantId, wrote) => admitAndConfirmSalonEntry(prisma, {
+      (participantId, wrote) => admitAndCheckSalonEntry(prisma, {
         community, admission: communityAdmission, userId: identity.userId, participantId, conversationId: shareLink.conversationId, now: new Date(),
         // #20933 — une réintégration démentie rend la ligne à son état d'avant.
         withdrawTo: verdict.entry.departure,
@@ -645,6 +645,8 @@ export function registerLinkAdmissionRoutes(
           },
           410: errorResponseSchema,
           500: errorResponseSchema,
+          // #20930 — la relecture de l'appartenance à la communauté a levé : réessayer.
+          503: errorResponseSchema,
         },
       },
       preValidation: [optionalAuth],
