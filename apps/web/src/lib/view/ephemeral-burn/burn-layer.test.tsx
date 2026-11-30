@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { EphemeralBurnLayer } from './layer';
+import { BURN_LAYER_OVERHANG, EphemeralBurnLayer } from './layer';
 import type { BurnEnv } from './runner';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -45,11 +45,20 @@ describe('EphemeralBurnLayer — le canvas posé sur la rangée qui brûle', () 
     expect(canvas?.getAttribute('aria-hidden')).toBe('true');
     expect(canvas?.classList.contains('ephemeral-burn-layer')).toBe(true);
     expect(canvas?.hidden).toBe(false);
-    expect(canvas?.style.left).toBe('-24px');
+    expect(canvas?.style.left).toBe('0px');
     expect(canvas?.style.top).toBe('-48px');
     mounter.unmountAll();
     expect(h.stats.disposed).toBe(1);
     expect(host.hasAttribute('data-burn-gpu')).toBe(false);
+  });
+
+  test('le canvas ne déborde la rangée que vers le HAUT : la rangée occupe toute la largeur du fil, et un débord latéral ouvrirait un défilement horizontal pendant la combustion', async () => {
+    const h = envOf({ gl: true });
+    const host = await mounter.mount(<EphemeralBurnLayer isMine createEnv={h.createEnv} />);
+    const canvas = host.querySelector('canvas');
+    expect(canvas?.style.left).toBe('0px');
+    expect(canvas?.style.right === '' || canvas?.style.right === '0px').toBe(true);
+    expect(BURN_LAYER_OVERHANG).toEqual({ left: 0, top: 48, right: 0, bottom: 0 });
   });
 
   test('sans WebGL2 : le canvas reste caché et la rangée garde le repli CSS', async () => {

@@ -11,9 +11,14 @@ import { browserBurnWindSource } from './wind';
 
 /**
  * LA COUCHE DE COMBUSTION D'UNE RANGÉE (#17941) — un `<canvas>` posé sur le
- * nœud de rangée en destruction (`thread-modes.tsx`), qui DÉBORDE la bulle de
- * 48 px en haut et 24 px sur les côtés pour que flammes et étincelles en
- * sortent sans toucher la mise en page.
+ * nœud de rangée en destruction (`thread-modes.tsx`), qui DÉBORDE la rangée de
+ * 48 px vers le HAUT pour que flammes et étincelles en sortent sans toucher la
+ * mise en page. Jamais sur les CÔTÉS : la rangée occupe déjà toute la largeur
+ * du fil, et un canvas qui la dépasserait agrandirait la largeur défilable du
+ * conteneur (`overflow-y: auto` rend l'axe x défilable) — un défilement
+ * horizontal ouvert le temps de la combustion. La bulle laisse la place aux
+ * flammes du côté intérieur ; le repli CSS (`inset: -32px 0 0`) tient la même
+ * borne.
  *
  * Quand WebGL2 peint, la rangée reçoit `data-burn-gpu` : la feuille cache son
  * contenu DOM et tait les pseudo-flammes du repli ; le repli de la hauteur
@@ -24,7 +29,8 @@ import { browserBurnWindSource } from './wind';
  * vivante du fil.
  */
 
-const OVERHANG: BurnOverhang = { left: 24, top: 48, right: 24, bottom: 0 };
+export const BURN_LAYER_OVERHANG: BurnOverhang = { left: 0, top: 48, right: 0, bottom: 0 };
+const OVERHANG = BURN_LAYER_OVERHANG;
 const MAX_PIXEL_RATIO = 2;
 
 type Props = {
@@ -108,7 +114,7 @@ export function EphemeralBurnLayer({ isMine, createEnv = browserEnv }: Props) {
       aria-hidden="true"
       className="ephemeral-burn-layer"
       hidden={!gpu}
-      style={{ position: 'absolute', left: `-${OVERHANG.left}px`, top: `-${OVERHANG.top}px`, pointerEvents: 'none' }}
+      style={{ position: 'absolute', left: `${-OVERHANG.left}px`, top: `${-OVERHANG.top}px`, pointerEvents: 'none' }}
     />
   );
 }
