@@ -56,6 +56,7 @@ class CallInviteBoardTest {
         assertThat(board.refused("bob", "MAX_PARTICIPANTS_REACHED").notice).isEqualTo(CallInviteNotice.CallFull)
         assertThat(board.refused("bob", "PERMISSION_DENIED").notice).isEqualTo(CallInviteNotice.Denied)
         assertThat(board.refused("bob", "CALL_NOT_ACTIVE").notice).isEqualTo(CallInviteNotice.NotActive)
+        assertThat(board.refused("bob", "SERVICE_UNAVAILABLE").notice).isEqualTo(CallInviteNotice.Unverifiable)
         assertThat(board.refused("bob", "NOT_A_CONTACT").ringingIds).isEmpty()
     }
 

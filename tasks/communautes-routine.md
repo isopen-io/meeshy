@@ -1246,3 +1246,13 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Revue adversariale : non bloquante. Corrigés dans le lot : 503 non déclaré (les SDK iOS et Android rejouent un 503 trois fois ; sans danger, chaque rejeu repart du verdict — écrit sur place), limite « `unverifiable` ne garantit pas une ligne fermée si la fermeture lève » écrite, témoin en lot renforcé. Détaché : #21089 (la porte d'appel dit encore « refus » sur une panne).
 - Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/routes`, `src/__tests__/security`, `src/routes/__tests__`, `src/__tests__/unit/services/conversations`, `src/services/conversations`, `src/routes/conversations`, `src/__tests__/route-manifest`, `tsc-never-loaded` : 1 114 suites, 16 293 témoins verts.
 - Prochain lot recommandé : #21089 (petit), puis le doublon `isActive` + `deletedAt` de `Community` / `CommunityMember` ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-30 — réveil 03:37 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `call-invite-events.ts` ni `call-control-law.ts` (les PR ouvertes touchent le verrou de batterie, le bandeau du jeu, les réactions, les défis).
+- Lot : #21089 (détaché de #20930), tranche verticale passerelle + iOS + web + Android.
+- `CALL_CONTROL_ERROR_CODES` gagne `SERVICE_UNAVAILABLE` (« rien n'est refusé, réessayer ») ; `call:invite-participant` rend ce code quand l'admission répond `unavailable` (relecture d'appartenance en panne), sur l'entrée directe comme après la bascule vers un groupe (`admissionRefusal`). `not-community-member` et tout autre outcome restent `PERMISSION_DENIED`. Toujours fail-closed : personne ne sonne, rien n'est noté.
+- Rétrocompatibilité : les trois clients lisent le code comme une chaîne et retombent sur leur phrase générique devant un code inconnu (web `decodeControlAck` ⇒ `INTERNAL_ERROR`, iOS `default`, Android `else`) ; un ancien client affiche donc « Impossible d'inviter cette personne » au lieu de « Vous n'avez pas ce droit ». Aucun SDK ne rejoue un accusé socket de lui-même.
+- Clients : web `callControls.error.unavailable` (7 catalogues), iOS `call.invite.unavailable` (xcstrings, 7 langues), Android `CallInviteNotice.Unverifiable` + `call_invite_unavailable` adopté depuis la clé iOS (manifeste `calls-invite-unavailable-21089.json`, régénéré par `xcstrings_to_android.py`).
+- Témoins : `call-invite-events.test.ts` (+3 ; rouges prouvés : 2 avant le code), `call-control-text.test.ts` (+1, rouge prouvé), `CallControlsControllerTests.swift` (7 phrases distinctes), `CallInviteBoardTest.kt` (+1).
+- Revue adversariale non lancée : le lot ne change aucune garde (même refus, autre mot).

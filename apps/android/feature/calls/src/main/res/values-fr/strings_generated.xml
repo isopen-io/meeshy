@@ -165,6 +165,7 @@
     <string name="call_invite_sheet_empty">Aucun ami à ajouter</string>
     <string name="call_invite_sheet_title">Ajouter à l’appel</string>
     <string name="call_invite_unanswered">%1$s n’a pas répondu</string>
+    <string name="call_invite_unavailable">La vérification n’a pas abouti : réessayez dans un instant</string>
     <string name="call_journal_cancel">Annuler</string>
     <string name="call_journal_clear_action">Effacer</string>
     <string name="call_journal_clear_all">Tout effacer</string>
