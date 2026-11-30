@@ -23,6 +23,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case byUserIdLevel(userId: String)
     case byUserIdLocationHistory(userId: String)
     case byUserIdLocationRequest(userId: String)
+    case byUserIdMotionSettings(userId: String)
     case byUserIdPhoneCallSettings(userId: String)
     case byUserIdPhoneReachability(userId: String)
     case byUserIdPhoneReachabilitySettings(userId: String)
@@ -35,6 +36,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case localTimes
     case locations
     case locationsMine
+    case motion
     case nowPlaying
     case phoneCalls
     case phoneReachability
@@ -55,6 +57,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .byUserIdLevel(let userId): return "/api/v1/relations/\(userId)/level"
         case .byUserIdLocationHistory(let userId): return "/api/v1/relations/\(userId)/location/history"
         case .byUserIdLocationRequest(let userId): return "/api/v1/relations/\(userId)/location/request"
+        case .byUserIdMotionSettings(let userId): return "/api/v1/relations/\(userId)/motion/settings"
         case .byUserIdPhoneCallSettings(let userId): return "/api/v1/relations/\(userId)/phone-call/settings"
         case .byUserIdPhoneReachability(let userId): return "/api/v1/relations/\(userId)/phone-reachability"
         case .byUserIdPhoneReachabilitySettings(let userId): return "/api/v1/relations/\(userId)/phone-reachability/settings"
@@ -67,6 +70,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .localTimes: return "/api/v1/relations/local-times"
         case .locations: return "/api/v1/relations/locations"
         case .locationsMine: return "/api/v1/relations/locations/mine"
+        case .motion: return "/api/v1/relations/motion"
         case .nowPlaying: return "/api/v1/relations/now-playing"
         case .phoneCalls: return "/api/v1/relations/phone-calls"
         case .phoneReachability: return "/api/v1/relations/phone-reachability"

@@ -18,7 +18,7 @@
 
 **Conséquences** : quatre colonnes optionnelles (deux sur `User`, deux sur `RelationFeatureSetting`), aucune migration. Les clients (web, iOS, Android) lisent les deux événements et les trois routes ; tant qu'ils ne le font pas, les gardes de socket orphelines le disent.
 
-## Après l'audit adversarial du 2026-11-30
+### Après l'audit adversarial du 2026-11-30
 
 - L'accord global se RELIT sous le verrou de l'émetteur avant de ranger : un rapport qui croise le retrait ne range rien.
 - Un accord devenu caduc sans retrait (texte changé, âge déclaré) efface l'état chez TOUT le registre « servi à », au premier rejeu comme au premier rapport refusé.

@@ -39,9 +39,10 @@ describe('les défauts de chaque palier', () => {
 });
 
 describe('le verrou du Sang', () => {
-  it('porte toutes les fonctions à consentement sauf la position temporaire et le sommeil déduit, et Ensemble', () => {
+  it('porte toutes les fonctions à consentement sauf la position temporaire, le sommeil déduit et le mode de déplacement, et Ensemble', () => {
     // Le sommeil déduit (#18740) attend une décision du porteur avant tout verrou (analyse de conformité du 2026-11-30, § 4).
-    const unlocked = new Set(['location.temporary', 'device.sleep']);
+    // Le mode de déplacement (#18742) aussi : son entrée au pacte changerait `BLOOD_BUNDLE_VERSION`.
+    const unlocked = new Set(['location.temporary', 'device.sleep', 'device.motion']);
     const expected = new Set([...RELATION_CONSENT_FEATURES].filter((feature) => !unlocked.has(feature)));
     expected.add('together');
     expect(new Set(RELATION_BLOOD_LOCKED_FEATURES)).toEqual(expected);

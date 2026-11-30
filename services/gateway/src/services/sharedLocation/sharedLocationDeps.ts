@@ -6,6 +6,7 @@
  * seulement journalisé (sans charge).
  */
 import { refreshInactivityServedAfter } from '../inactivityCheck/inactivityDeps';
+import { refreshMotionAfterVeil } from '../motion/motionDeps';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getCacheStore } from '../CacheStore';
 import { getPushNotificationService } from '../PushNotificationService';
@@ -157,5 +158,7 @@ export async function setLocationGhostAfter(params: RefreshParams, userId: strin
   const state = await setLocationGhost({ db: params.prisma, relay: sharedLocationRelayDepsOf(params), report: params.report }, userId, ghost);
   // #18738 — la dernière position servie dans une alerte d'inactivité suit le fantôme.
   await refreshInactivityServedAfter(params, userId);
+  // #18742 — le mode de déplacement suit le voile de la position.
+  await refreshMotionAfterVeil(params, userId);
   return state;
 }

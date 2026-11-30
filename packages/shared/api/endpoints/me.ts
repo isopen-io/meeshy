@@ -63,6 +63,12 @@ export const deviceCall = '/api/v1/me/device/call';
 /** GET · PUT /api/v1/me/device/call/settings */
 export const deviceCallSettings = '/api/v1/me/device/call/settings';
 
+/** POST /api/v1/me/device/motion */
+export const deviceMotion = '/api/v1/me/device/motion';
+
+/** GET · PUT /api/v1/me/device/motion/settings */
+export const deviceMotionSettings = '/api/v1/me/device/motion/settings';
+
 /** GET · PUT /api/v1/me/device/reachability/settings */
 export const deviceReachabilitySettings = '/api/v1/me/device/reachability/settings';
 

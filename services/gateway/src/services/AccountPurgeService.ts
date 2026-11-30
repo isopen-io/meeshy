@@ -332,6 +332,8 @@ export async function anonymizeUserIdentity(
       // #18740 — l'accord au partage du sommeil part avec le compte : plus rien ne se range ensuite.
       sleepSharingConsentedAt: null,
       sleepSharingConsentVersion: null,
+      // #18742 — la coupure du partage du mode de déplacement est un réglage du compte : elle part avec lui.
+      motionSharingDisabledAt: null,
       // #19201 — la couleur d'accent de la vitrine se voit des autres : elle part avec le compte.
       profileAccentColor: null,
       // #19203 — le fantôme global de position est un réglage du compte : il part avec lui.

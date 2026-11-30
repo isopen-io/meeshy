@@ -896,6 +896,19 @@ export type {
   SleepStateValue,
   SleepUpdatedEventData,
 } from './sleep.js';
+export { MOTION_CONFIG, MOTION_MODES } from './motion.js';
+export type {
+  MotionClearedEventData,
+  MotionConfig,
+  MotionEmitterSettings,
+  MotionMode,
+  MotionPersonSettings,
+  MotionReport,
+  MotionReportAck,
+  MotionSnapshot,
+  MotionState,
+  MotionUpdatedEventData,
+} from './motion.js';
 export {
   FALL_CLEARED_REASONS,
   FALL_CONSENT_MINIMUM_AGE,

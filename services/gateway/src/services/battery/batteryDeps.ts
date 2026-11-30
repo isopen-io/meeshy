@@ -32,6 +32,8 @@ import { refreshLocalTimeBetween } from '../localTime/localTimeRelay';
 import { localTimeRelayDepsOf } from '../localTime/localTimeDeps';
 import { refreshSleepBetween } from '../sleep/sleepRelay';
 import { sleepRelayDepsOf } from '../sleep/sleepDeps';
+import { refreshMotionBetween } from '../motion/motionRelay';
+import { motionRelayDepsOf } from '../motion/motionDeps';
 import { fallRelayDepsOf } from '../fallDetection/fallDeps';
 import { refreshFallBetween } from '../fallDetection/fallRelay';
 
@@ -189,7 +191,7 @@ export function batteryPullDepsOf(params: { readonly prisma: PrismaClient; reado
  * pour les gestes qui les rejouent ensemble (fin d'un rôle d'équipe, `revokeTeamSharesOf`).
  */
 export function deviceStateRelaysOf(params: { readonly prisma: PrismaClient; readonly io: ServerEmitIO | undefined }) {
-  return { battery: batteryRelayDepsOf(params), phoneReachability: phoneReachabilityRelayDepsOf(params), inactivity: inactivityRelayDepsOf(params), phoneCall: phoneCallRelayDepsOf(params), fall: fallRelayDepsOf(params), localTime: localTimeRelayDepsOf(params), sleep: sleepRelayDepsOf(params) };
+  return { battery: batteryRelayDepsOf(params), phoneReachability: phoneReachabilityRelayDepsOf(params), inactivity: inactivityRelayDepsOf(params), phoneCall: phoneCallRelayDepsOf(params), fall: fallRelayDepsOf(params), localTime: localTimeRelayDepsOf(params), sleep: sleepRelayDepsOf(params), motion: motionRelayDepsOf(params) };
 }
 
 type RefreshParams = { readonly prisma: PrismaClient; readonly io: ServerEmitIO | undefined; readonly report: (error: unknown) => void };
@@ -256,6 +258,11 @@ export async function refreshBatteryAfter(
   }
   try {
     await refreshSleepBetween(sleepRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
+  } catch (error) {
+    params.report(error);
+  }
+  try {
+    await refreshMotionBetween(motionRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
   } catch (error) {
     params.report(error);
   }

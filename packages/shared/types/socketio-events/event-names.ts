@@ -32,6 +32,7 @@ import { INACTIVITY_SERVER_EVENTS } from './inactivity-event-names.js';
 import { PHONE_CALL_SERVER_EVENTS } from './phone-call-event-names.js';
 import { LOCAL_TIME_SERVER_EVENTS } from './local-time-event-names.js';
 import { SLEEP_SERVER_EVENTS } from './sleep-event-names.js';
+import { MOTION_SERVER_EVENTS } from './motion-event-names.js';
 import { FALL_SERVER_EVENTS } from './fall-event-names.js';
 import { SHARED_LOCATION_CLIENT_EVENTS, SHARED_LOCATION_SERVER_EVENTS } from './shared-location-event-names.js';
 import { CONTACT_EXCHANGE_SERVER_EVENTS } from './contact-exchange-event-names.js';
@@ -206,6 +207,7 @@ export const SERVER_EVENTS = {
   ...PHONE_CALL_SERVER_EVENTS,
   ...LOCAL_TIME_SERVER_EVENTS,
   ...SLEEP_SERVER_EVENTS,
+  ...MOTION_SERVER_EVENTS,
   ...FALL_SERVER_EVENTS,
   ...SHARED_LOCATION_SERVER_EVENTS,
   ...CONTACT_EXCHANGE_SERVER_EVENTS,

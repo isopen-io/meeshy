@@ -238,6 +238,10 @@ model User {
   sleepSharingConsentedAt   DateTime?
   /// La version du texte d'accord lue (`SLEEP_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
   sleepSharingConsentVersion String?
+  /// Non nul = le compte a coupé le partage de son MODE DE DÉPLACEMENT (à pied, à vélo, en voiture, en
+  /// transport, immobile) pour tous depuis cette date (#18742, TEL-06) : rien n'est rangé ni servi, Sangs
+  /// compris — l'équivalent serveur de retirer l'autorisation Mouvement du système. Optionnel, sans migration.
+  motionSharingDisabledAt   DateTime?
   /// Pays appareil (Locale.current.region iOS) propage sur CHAQUE requete via
   /// X-Meeshy-Country, persiste par le middleware gateway deviceCountry.
   /// Signal continu (contrairement a registrationCountry, capture une seule
@@ -2388,6 +2392,12 @@ model RelationFeatureSetting {
   sleepShared                Boolean?
   /// Quand ce partage a été RETIRÉ (trace).
   sleepWithdrawnAt           DateTime?
+  /// Partage du MODE DE DÉPLACEMENT de `ownerId` à `otherId` (#18742), TRI-ÉTAT : nul = le défaut du niveau
+  /// effectif (accordé entre Sangs et dans l'équipe), `true` = accordé, `false` = refusé (réglable tant que
+  /// l'accord au palier n'est pas donné). Optionnel, sans migration.
+  motionShared               Boolean?
+  /// Quand ce partage a été RETIRÉ (trace).
+  motionWithdrawnAt          DateTime?
   /// Non nul = `ownerId` est en FANTÔME CIBLÉ pour `otherId` depuis cette date (#13937) : l'autre ne
   /// reçoit ni historique ni alerte de proximité, et rien ne lui dit pourquoi. Ce n'est pas un
   /// consentement : une ligne née d'un fantôme laisse ses quatre partages faux.

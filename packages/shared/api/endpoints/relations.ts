@@ -45,6 +45,9 @@ export const byUserIdLocationHistory = (userId: string): string => `/api/v1/rela
 /** POST /api/v1/relations/:userId/location/request */
 export const byUserIdLocationRequest = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/location/request`;
 
+/** GET · PUT /api/v1/relations/:userId/motion/settings */
+export const byUserIdMotionSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/motion/settings`;
+
 /** GET · PUT /api/v1/relations/:userId/phone-call/settings */
 export const byUserIdPhoneCallSettings = (userId: string): string => `/api/v1/relations/${encodeURIComponent(userId)}/phone-call/settings`;
 
@@ -80,6 +83,9 @@ export const locations = '/api/v1/relations/locations';
 
 /** GET /api/v1/relations/locations/mine */
 export const locationsMine = '/api/v1/relations/locations/mine';
+
+/** GET /api/v1/relations/motion */
+export const motion = '/api/v1/relations/motion';
 
 /** GET /api/v1/relations/now-playing */
 export const nowPlaying = '/api/v1/relations/now-playing';

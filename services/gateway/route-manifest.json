@@ -22,7 +22,7 @@
       "authenticated-only": "Authentifié (onRequest/preHandler référence fastify.authenticate) sans requirePermission/requireHierarchy/requireSovereign détecté, donc S2 ou S3. Les deux ne se distinguent pas mécaniquement : l'appartenance à la ressource (S3) peut être vérifiée à l'intérieur du corps du handler, invisible depuis le serveur assemblé."
     }
   },
-  "routeCount": 895,
+  "routeCount": 901,
   "routes": [
     {
       "method": "DELETE",
@@ -4227,6 +4227,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/me/device/motion/settings",
+      "module": "deviceMotionMeRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/me/device/reachability/settings",
       "module": "deviceReachabilityMeRoutes",
       "mountPrefix": "/api/v1/me",
@@ -5844,6 +5858,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/relations/:userId/motion/settings",
+      "module": "relationsRoutes",
+      "mountPrefix": "/api/v1/relations",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/relations/:userId/phone-call/settings",
       "module": "relationsRoutes",
       "mountPrefix": "/api/v1/relations",
@@ -5999,6 +6027,20 @@
     {
       "method": "GET",
       "path": "/api/v1/relations/locations/mine",
+      "module": "relationsRoutes",
+      "mountPrefix": "/api/v1/relations",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/relations/motion",
       "module": "relationsRoutes",
       "mountPrefix": "/api/v1/relations",
       "securityLevel": "inconnu",
@@ -10016,6 +10058,20 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/me/device/motion",
+      "module": "deviceMotionMeRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/me/device/sleep",
       "module": "deviceSleepMeRoutes",
       "mountPrefix": "/api/v1/me",
@@ -11986,6 +12042,20 @@
     },
     {
       "method": "PUT",
+      "path": "/api/v1/me/device/motion/settings",
+      "module": "deviceMotionMeRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "PUT",
       "path": "/api/v1/me/device/reachability/settings",
       "module": "deviceReachabilityMeRoutes",
       "mountPrefix": "/api/v1/me",
@@ -12491,6 +12561,20 @@
     {
       "method": "PUT",
       "path": "/api/v1/relations/:userId/inactivity/settings",
+      "module": "relationsRoutes",
+      "mountPrefix": "/api/v1/relations",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/relations/:userId/motion/settings",
       "module": "relationsRoutes",
       "mountPrefix": "/api/v1/relations",
       "securityLevel": "inconnu",

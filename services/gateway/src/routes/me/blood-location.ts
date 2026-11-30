@@ -9,6 +9,7 @@ import {
 } from '../../services/bloodLocation/bloodLocationService';
 import { bloodLocationDepsOf } from '../../services/bloodLocation/bloodLocationDeps';
 import { refreshInactivityServedAfter } from '../../services/inactivityCheck/inactivityDeps';
+import { refreshMotionAfterVeil } from '../../services/motion/motionDeps';
 import { relationIoOf } from '../../socketio/relationEvents';
 import { setLocationGhostAfter } from '../../services/sharedLocation/sharedLocationDeps';
 import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
@@ -94,6 +95,7 @@ export default async function bloodLocationMeRoutes(fastify: FastifyInstance): P
       const result = await updateBloodLocationSettings(depsOf(), request.user!.userId, { ...parsed.data, ...(parsed.data.userId ? { userId: parsed.data.userId.toLowerCase() } : {}) });
       if (!result.ok) return sendBadRequest(reply, 'Réglage refusé');
       await refreshInactivityServedAfter({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Inactivity not refreshed after location settings:', error) }, request.user!.userId);
+      await refreshMotionAfterVeil({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Motion not refreshed after location settings:', error) }, request.user!.userId);
       return sendSuccess(reply, result);
     } catch (error) {
       logError(fastify.log, 'Blood location settings error:', error);
