@@ -116,6 +116,28 @@ et son raisonnement vivent dans l'unité partagée, pas chez cet appelant.
 > la question n'est pas « ai-je joué les suites du domaine ? » mais **« ai-je
 > joué le cliquet qui garde la TAILLE de ce fichier-là ? »**.
 
+Et la même exécution portait un SECOND rouge, que la même lacune de mesure
+explique : `tsc-never-loaded-tests-ratchet` (gate A de #6160) est passé de 76 à
+**77** erreurs non muettes. L'unique coupable était dans mon témoin du chemin
+d'appel :
+
+```
+callReactionOnBubble.aggregationRecoverable-21086.test.ts(76,69):
+  error TS2493: Tuple type '[]' of length '0' has no element at index '0'.
+```
+
+`jest.fn(async () => undefined)` sans type d'ARGUMENT rend `mock.calls` au tuple
+VIDE, donc `calls[0]?.[0]` est une erreur de type. Le mock déclare désormais son
+argument, et le `as` qui masquait la question disparaît avec lui.
+
+> **Ce rouge-là ne pouvait tomber QUE là.** Depuis #10203, ts-jest ne typeche
+> plus les fichiers de test : une suite VERTE ne dit donc rien de ses types, et
+> ce cliquet est le seul gate qui les voie. Un lot qui ajoute un fichier de test
+> doit jouer `tsc -p tsconfig.test.json` — « la suite passe » n'est pas la même
+> affirmation que « le fichier typeche », et c'est précisément l'écart que
+> #10203 a creusé en échange de 300 secondes de CI.
+
+
 ## Preuve
 
 | garde | verdict |

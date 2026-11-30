@@ -43,7 +43,11 @@ const harness = (options: { readonly aggregationFails?: boolean } = {}) => {
       return { messageId: 'm-live', conversationId: CONV, participantId: 'p-bob', userId: 'u-bob', emoji: '👍', action: 'add' as const, aggregation: { emoji: '👍', count: 1, participantIds: ['p-bob'] }, timestamp: new Date() };
     }),
   };
-  const enqueueOfflineReactionMutation = jest.fn(async () => undefined);
+  // Le type d'ARGUMENT est déclaré : sans lui, `mock.calls` est le tuple VIDE
+  // et `calls[0]?.[0]` rend `TS2493` — une erreur que seul le cliquet
+  // `tsc-never-loaded-tests-ratchet` voit (ts-jest ne typeche plus les tests
+  // depuis #10203), et qui a fait rougir la CI de ce lot.
+  const enqueueOfflineReactionMutation = jest.fn<(params: { readonly payload?: Record<string, unknown> }) => Promise<void>>(async () => undefined);
   const reactionMutations = {
     getIO: () => ({
       to: (room: string | string[]) => ({
@@ -73,7 +77,7 @@ describe('#21086 — une agrégation illisible n’emporte plus l’emoji d’ap
     expect(added?.payload).toMatchObject({ messageId: 'm-live', conversationId: CONV, emoji: '👍', action: 'add' });
     expect('aggregation' in (added?.payload ?? {})).toBe(false);
     expect(h.enqueueOfflineReactionMutation).toHaveBeenCalled();
-    const queued = h.enqueueOfflineReactionMutation.mock.calls[0]?.[0] as { payload?: Record<string, unknown> } | undefined;
+    const queued = h.enqueueOfflineReactionMutation.mock.calls[0]?.[0];
     expect('aggregation' in (queued?.payload ?? {})).toBe(false);
   });
 
