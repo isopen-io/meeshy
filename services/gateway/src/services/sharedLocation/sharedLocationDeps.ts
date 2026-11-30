@@ -7,6 +7,7 @@
  */
 import { refreshInactivityServedAfter } from '../inactivityCheck/inactivityDeps';
 import { refreshMotionAfterVeil } from '../motion/motionDeps';
+import { refreshBloodDistancesAroundOf } from '../bloodDistance/bloodDistanceDeps';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getCacheStore } from '../CacheStore';
 import { getPushNotificationService } from '../PushNotificationService';
@@ -160,5 +161,7 @@ export async function setLocationGhostAfter(params: RefreshParams, userId: strin
   await refreshInactivityServedAfter(params, userId);
   // #18742 — le mode de déplacement suit le voile de la position.
   await refreshMotionAfterVeil(params, userId);
+  // #18752 — la distance d'un Sang suit le voile de la position, dans les deux sens.
+  await refreshBloodDistancesAroundOf(params, userId);
   return state;
 }

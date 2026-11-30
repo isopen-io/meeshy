@@ -31,6 +31,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case byUserIdSettings(userId: String)
     case byUserIdSleepSettings(userId: String)
     case config
+    case distances
     case falls
     case inactivity
     case localTimes
@@ -65,6 +66,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .byUserIdSettings(let userId): return "/api/v1/relations/\(userId)/settings"
         case .byUserIdSleepSettings(let userId): return "/api/v1/relations/\(userId)/sleep/settings"
         case .config: return "/api/v1/relations/config"
+        case .distances: return "/api/v1/relations/distances"
         case .falls: return "/api/v1/relations/falls"
         case .inactivity: return "/api/v1/relations/inactivity"
         case .localTimes: return "/api/v1/relations/local-times"

@@ -31,6 +31,7 @@ public object ApiRoutesRelations {
     public const val BY_USER_ID_SETTINGS: String = "relations/{userId}/settings"
     public const val BY_USER_ID_SLEEP_SETTINGS: String = "relations/{userId}/sleep/settings"
     public const val CONFIG: String = "relations/config"
+    public const val DISTANCES: String = "relations/distances"
     public const val FALLS: String = "relations/falls"
     public const val INACTIVITY: String = "relations/inactivity"
     public const val LOCAL_TIMES: String = "relations/local-times"

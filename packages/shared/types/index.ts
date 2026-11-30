@@ -909,6 +909,16 @@ export type {
   MotionState,
   MotionUpdatedEventData,
 } from './motion.js';
+export { BLOOD_DISTANCE_BUCKETS, BLOOD_DISTANCE_CONFIG } from './blood-distance.js';
+export type {
+  BloodDistanceBucket,
+  BloodDistanceClearedEventData,
+  BloodDistanceConfig,
+  BloodDistanceSnapshot,
+  BloodDistanceState,
+  BloodDistanceUpdatedEventData,
+  BloodDistanceValue,
+} from './blood-distance.js';
 export {
   FALL_CLEARED_REASONS,
   FALL_CONSENT_MINIMUM_AGE,

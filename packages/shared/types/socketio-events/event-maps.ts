@@ -226,6 +226,7 @@ import type { PhoneCallEndedEventData, PhoneCallStartedEventData } from '../phon
 import type { LocalTimeClearedEventData, LocalTimeUpdatedEventData } from '../local-time.js';
 import type { SleepClearedEventData, SleepUpdatedEventData } from '../sleep.js';
 import type { MotionClearedEventData, MotionUpdatedEventData } from '../motion.js';
+import type { BloodDistanceClearedEventData, BloodDistanceUpdatedEventData } from '../blood-distance.js';
 import type { FallClearedEventData, FallDetectedEventData } from '../fall-detection.js';
 import type { BloodMovedEventData, BloodProximityEventData } from '../blood-location.js';
 import type { ContactExchangeReceivedEventData } from '../contact-exchange.js';
@@ -460,6 +461,8 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.SLEEP_CLEARED]: (data: SleepClearedEventData) => void;
   [SERVER_EVENTS.MOTION_UPDATED]: (data: MotionUpdatedEventData) => void;
   [SERVER_EVENTS.MOTION_CLEARED]: (data: MotionClearedEventData) => void;
+  [SERVER_EVENTS.BLOOD_DISTANCE_UPDATED]: (data: BloodDistanceUpdatedEventData) => void;
+  [SERVER_EVENTS.BLOOD_DISTANCE_CLEARED]: (data: BloodDistanceClearedEventData) => void;
   [SERVER_EVENTS.FALL_DETECTED]: (data: FallDetectedEventData) => void;
   [SERVER_EVENTS.FALL_CLEARED]: (data: FallClearedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_CHANGED]: (data: SharedLocationChangedEventData) => void;

@@ -69,6 +69,9 @@ export const byUserIdSleepSettings = (userId: string): string => `/api/v1/relati
 /** GET /api/v1/relations/config */
 export const config = '/api/v1/relations/config';
 
+/** GET /api/v1/relations/distances */
+export const distances = '/api/v1/relations/distances';
+
 /** GET /api/v1/relations/falls */
 export const falls = '/api/v1/relations/falls';
 

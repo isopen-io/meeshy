@@ -31,6 +31,7 @@ import { reconcileFallOfAccount, type FallRelayDeps } from '../fallDetection/fal
 import { reconcileLocalTimeOfAccount, type LocalTimeRelayDeps } from '../localTime/localTimeRelay';
 import { reconcileSleepOfAccount, type SleepRelayDeps } from '../sleep/sleepRelay';
 import { reconcileMotionOfAccount, type MotionRelayDeps } from '../motion/motionRelay';
+import { reconcileBloodDistancesOfAccount, type BloodDistanceDeps } from '../bloodDistance/bloodDistanceRelay';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 
 export type AccountExitDeps = {
@@ -46,6 +47,8 @@ export type AccountExitDeps = {
   readonly sleep?: SleepRelayDeps;
   /** Le mode de déplacement (#18742) ; absent, rien ne s'efface de ce côté. */
   readonly motion?: MotionRelayDeps;
+  /** La distance d'un Sang (#18752) ; absente, rien ne s'efface de ce côté. */
+  readonly bloodDistance?: BloodDistanceDeps;
   readonly report: (error: unknown) => void;
 };
 
@@ -90,6 +93,8 @@ export async function prepareAccountExit(deps: AccountExitDeps, userId: string):
     if (sleep) await attempt(deps, () => reconcileSleepOfAccount(sleep, userId));
     const motion = deps.motion;
     if (motion) await attempt(deps, () => reconcileMotionOfAccount(motion, userId));
+    const bloodDistance = deps.bloodDistance;
+    if (bloodDistance) await attempt(deps, () => reconcileBloodDistancesOfAccount(bloodDistance, userId));
     if (!forget) return;
     await attempt(deps, () => forgetBatteryOf(deps.battery, userId));
     // Une réconciliation ratée garde le registre et la surveillance : le balayage soldera les lecteurs.
@@ -127,6 +132,7 @@ export function accountExitDepsOf(params: { readonly prisma: PrismaClient; reado
     localTime: relays.localTime,
     sleep: relays.sleep,
     motion: relays.motion,
+    bloodDistance: relays.bloodDistance,
     report: params.report,
   };
 }
