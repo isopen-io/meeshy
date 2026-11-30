@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.NumberFormat
+import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.conversationinfo.ConversationTypeKind
 import me.meeshy.sdk.model.game.GameGroupChallengeLaw
 import me.meeshy.sdk.model.game.GroupChallengeChoiceFailure
