@@ -67,15 +67,27 @@ export class FakeRedisCounter {
     };
   }
 
+  /**
+   * `GET` et `PTTL` — ce que `RateLimiter.peek` interroge, et ce que ce double
+   * n'implémentait pas d'abord. Sans eux, `peek` LEVAIT, donc rendait `null`,
+   * donc laissait tout passer : le témoin de « la question ne consomme pas »
+   * passait au vert parce que la question ne s'était pas POSÉE. Un double
+   * incomplet ne rend pas un témoin faux, il le rend VACUEUX.
+   */
+  async get(cle: string): Promise<string | null> {
+    const entree = this.vivante(cle);
+    return entree ? String(entree.valeur) : null;
+  }
+
+  async pttl(cle: string): Promise<number> {
+    return this.ttl(cle);
+  }
+
   async pexpire(cle: string, ms: number): Promise<number> {
     const entree = this.vivante(cle);
     if (!entree) return 0;
     entree.expireA = this.horloge() + ms;
     return 1;
-  }
-
-  async pttlOf(cle: string): Promise<number> {
-    return this.ttl(`ratelimit:${cle}`);
   }
 
   async exists(cle: string): Promise<number> {

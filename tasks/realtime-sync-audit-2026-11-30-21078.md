@@ -103,6 +103,34 @@ faite sur un seau exactement plein (`count === max`) aurait répondu « ça pass
 là où le débit refuse. Deux verdicts contradictoires sur le même état auraient
 rendu le filtre de l'éventail inopérant.
 
+### Ce que garder la question pure COÛTE, et pourquoi on le paie
+
+Il faut le dire, parce que le bilan a changé de signe avec le portage. En
+mémoire, la question était gratuite. Sur Redis, le filtre de l'éventail paie un
+aller-retour par candidat, et le créateur un second pour le débit :
+
+| cas | avant (mémoire) | après (Redis) |
+|---|---|---|
+| destinataire SOUS le plafond | 0 | **2** allers-retours (question + débit) |
+| destinataire AU plafond | 0 | 1 (question ; le créateur n'est pas appelé) |
+
+Le filtre n'est donc plus une économie dans le cas nominal — il le double. Ce
+qui le justifie quand même :
+
+1. **Le court-circuit qu'il garde n'est pas de même nature que son coût.**
+   `eligibleUserIds.length === 0` évite `loadMessagePrismSource`, une requête
+   PRISMA. Échanger un aller-retour Redis contre une requête Mongo évitée est
+   favorable, et c'est le cas qui se produit sous une attaque par volume —
+   exactement celui où le plafond sert.
+2. **C'est la propriété que #17073 a payée**, et le portage ne doit pas la
+   dépenser en passant : un prédicat qui répond « peut-on ? » ne doit pas
+   écrire, sans quoi le prochain appelant qui l'interroge transforme le coût
+   d'une question en réponse fausse.
+
+Les questions partent en parallèle (`Promise.all`) et non en file : ce sont des
+lectures d'une clé, pas les requêtes Prisma que `NOTIFICATION_FANOUT_CONCURRENCY`
+borne depuis #17081 — le réservoir reste sur la création, là où il a été mesuré.
+
 ### Redis absent ou en panne : fail-open
 
 `consume` et `peek` rendent `null`, le geste passe, et rien n'a été compté donc
@@ -141,12 +169,41 @@ et non à l'import, pour ne pas imposer cette chaîne à qui ne débite rien.
 > module importé, jamais le double fautif — `rate-limiter.ts:23` pour un défaut
 > qui vit dans le `jest.mock` du témoin.
 
+## Le double du lot était incomplet, et il rendait un témoin VACUEUX
+
+Trouvé en relisant le lot contre son propre diff, pas par un rouge.
+`FakeRedisCounter` implémentait les commandes de `increment` (`pipeline`,
+`incr`/`incrby`, `pttl`, `pexpire`) — **pas celles de `peek`** (`get`, `pttl`
+hors pipeline), que le lot venait d'ajouter. Conséquence :
+
+```
+peek → redis.get n'existe pas → LÈVE → consume/peek rendent null → fail-open
+```
+
+Les cinq témoins étaient VERTS, et le plafond l'était pour la bonne raison (le
+débit, lui, fonctionnait). Mais **le témoin « la question ne consomme pas »
+passait parce que la question ne se POSAIT pas** : le filtre laissait tout
+passer, et seul le créateur écrivait — exactement l'assertion attendue, obtenue
+par une panne.
+
+> **Un double incomplet ne rend pas un témoin faux, il le rend VACUEUX** — et le
+> repli FAIL-OPEN du module est précisément ce qui transforme sa lacune en vert.
+> Une garde qui échoue en laissant passer rend ses témoins complices de son
+> double : la question à poser à tout témoin posé sur une unité fail-open est
+> **« si le magasin n'était pas joignable du tout, ce témoin tomberait-il ? »**.
+
+Le double complété, la mutation qui NOMME la propriété la fait bien tomber : en
+remplaçant `peek` par `consume` dans la question, deux témoins rougissent — celui
+de la question pure, et celui du plafond, dont le budget réel retombe à 2. C'est
+l'arithmétique de #17073, reproduite.
+
 ## Preuve
 
 | garde | verdict |
 |---|---|
 | les cinq témoins du défaut, joués contre `origin/dev` | **ROUGES** les cinq (« Expected: 0, Received: 1 » — la sixième mention CRÉÉE par la seconde instance), verts après |
 | mutation de contrôle : retirer le cache de seau | resté VERT, et c'est juste — le partage vient de Redis, pas de l'objet ; la sensibilité du témoin porte bien sur le portage |
+| mutation : la question CONSOMME (`peek` → `consume`) | **2 témoins ROUGES** — la question pure, et le plafond retombé à 2 (l'arithmétique de #17073) |
 | les 113 suites de notification (`services/notifications`, `unit/services/notifications`, `NotificationService.*`, `notifications-{integration,performance,security}`, `SocialNotifications`) | 113 suites / 1 727 témoins verts |
 | `tsc --noEmit` passerelle | 0 erreur |
 
