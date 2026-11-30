@@ -81,6 +81,7 @@ import {
   makeConnectedUsers,
   makeHandler,
   makePrisma,
+  makeRoomIo,
   makeSocket,
 } from './status-handler-fixtures';
 
@@ -125,22 +126,31 @@ describe('#20990 — la lecture de l’audience de frappe est bornée par les CO
     });
   });
 
-  it('ne demande PAS les N membres quand seuls M sont connectés (M ≪ N)', async () => {
-    // Le témoin de cardinalité que l'issue demande. 500 membres, 3 connectés :
-    // la requête nomme 4 identifiants (les 3 connectés plus le frappeur), pas 500.
-    const { connectedUsers } = roomOf(500, 3);
+  it('ne demande PAS les N membres quand seuls M OCCUPENT la room (M ≪ N)', async () => {
+    // Le témoin de cardinalité que l'issue demande. 500 membres, 3 occupants :
+    // la requête nomme 4 identifiants (les 3 occupants plus le frappeur), pas 500.
+    //
+    // **#21081 a déplacé la BORNE sans toucher à la propriété que ce témoin
+    // garde.** Elle portait sur `connectedUsers` — les connexions de CE nœud —
+    // et porte sur les occupants de la ROOM, qui est la même quantité à
+    // l'échelle de la grappe. `connectedUsers` est donc laissée VOLONTAIREMENT
+    // peuplée de 50 comptes qui n'occupent PAS la room : la borne doit suivre
+    // la room, et un code qui lirait encore la carte de processus nommerait 51
+    // identifiants ici.
+    const occupants = ['member-0', 'member-1', 'member-2'];
+    const { connectedUsers } = roomOf(500, 50);
     const participantFindMany = jest.fn<any>().mockResolvedValue([]);
     const prisma = makePrisma({
       user: { findUnique: jest.fn<any>().mockResolvedValue(DB_USER) },
       participant: { findMany: participantFindMany },
     });
-    const handler = makeHandler({ prisma, connectedUsers });
+    const handler = makeHandler({ prisma, connectedUsers, io: makeRoomIo(occupants) });
 
     await handler.handleTypingStart(makeSocket(), { conversationId: CONV_ID });
 
     const asked = boundedKeysOf(participantFindMany.mock.calls[0]?.[0]);
     expect(asked).toBeDefined();
-    expect(asked!.length).toBe(connectedUsers.size + 1 - (connectedUsers.has(USER_ID) ? 1 : 0));
+    expect([...asked!].sort()).toEqual([...occupants, USER_ID].sort());
     expect(asked!.length).toBeLessThan(10);
   });
 
@@ -160,6 +170,9 @@ describe('#20990 — la lecture de l’audience de frappe est bornée par les CO
     const query = participantFindMany.mock.calls[0]?.[0];
     expect(query?.where).toEqual(expect.objectContaining({ conversationId: CONV_ID, isActive: true }));
     expect(query?.where?.bannedAt).toBeUndefined();
+    // Le frappeur reste dans la borne — sa PROPRE ligne décide de la loi — même
+    // quand il n'occupe pas la room (#21081 : la socket qui part). Depuis
+    // #21083 elle y est nommée sous les DEUX colonnes, d'où le dépouillement.
     expect(boundedKeysOf(query)).toEqual(expect.arrayContaining([USER_ID]));
   });
 

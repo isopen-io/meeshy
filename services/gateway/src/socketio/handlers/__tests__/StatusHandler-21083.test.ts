@@ -86,7 +86,7 @@ jest.mock('../../../utils/blocking', () => ({
   getBlockedUserIdsAmong: (...args: unknown[]) => mockGetBlockedUserIdsAmong(...args),
 }));
 
-import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import {
   CONV_ID,
   SOCKET_ID,
@@ -100,7 +100,6 @@ import {
 const DB_USER = { id: USER_ID, username: 'alice', firstName: null, lastName: null, displayName: 'Alice' };
 
 const VIEWER_ID = '507f1f77bcf86cd799439021';
-const VIEWER_SOCKET_ID = 'socket-viewer';
 const TYPER_PARTICIPANT_ID = '507f1f77bcf86cd799439031';
 const VIEWER_PARTICIPANT_ID = '507f1f77bcf86cd799439032';
 
@@ -111,14 +110,19 @@ const GUEST_TYPER_ROW = { id: TYPER_PARTICIPANT_ID, userId: null };
 /** Le lecteur en ligne, toujours présent : sans lui, aucune loi n'est interrogée. */
 const VIEWER_ROW = { id: VIEWER_PARTICIPANT_ID, userId: VIEWER_ID };
 
-/** Un lecteur connecté en plus du frappeur, avec sa socket — l'audience à garder. */
+/**
+ * Un lecteur qui OCCUPE la room en plus du frappeur — l'audience à garder.
+ *
+ * `makeHandler` dérive l'`io` par défaut des clés de `connectedUsers` (#21081),
+ * donc inscrire le lecteur ici suffit à le faire occuper la room ; l'exclusion,
+ * elle, nomme sa ROOM PERSONNELLE et non ses `socket.id`.
+ */
 function roomWithOnlineViewer(typerKey = USER_ID) {
   const connectedUsers = makeConnectedUsers(typerKey);
   connectedUsers.set(VIEWER_ID, {
-    id: VIEWER_ID, socketId: VIEWER_SOCKET_ID, isAnonymous: false, language: 'en', resolvedLanguages: ['en'],
+    id: VIEWER_ID, socketId: 'socket-viewer', isAnonymous: false, language: 'en', resolvedLanguages: ['en'],
   });
-  const userSockets = new Map([[VIEWER_ID, new Set([VIEWER_SOCKET_ID])]]);
-  return { connectedUsers, userSockets };
+  return { connectedUsers };
 }
 
 function prismaReturning(rows: ReadonlyArray<Record<string, unknown>>) {
@@ -152,8 +156,8 @@ beforeEach(() => {
 describe('#21083 — une ligne de participation ABSENTE ne vaut pas « invité de lien »', () => {
   it("applique la loi des CERCLES quand la ligne du frappeur n'est pas prouvée", async () => {
     // Le cas fautif à l'état pur : la lecture rend le lecteur, pas le frappeur.
-    const { connectedUsers, userSockets } = roomWithOnlineViewer();
-    const handler = makeHandler({ prisma: prismaReturning([VIEWER_ROW]), connectedUsers, userSockets });
+    const { connectedUsers } = roomWithOnlineViewer();
+    const handler = makeHandler({ prisma: prismaReturning([VIEWER_ROW]), connectedUsers });
 
     await handler.handleTypingStart(makeSocket(), { conversationId: CONV_ID });
 
@@ -170,13 +174,13 @@ describe('#21083 — une ligne de participation ABSENTE ne vaut pas « invité d
     // décision écrite (on ne refuse pas de reprendre ce que les pairs ont déjà
     // vu). La frappe part donc sous la loi que la ligne désigne — et la ligne
     // a disparu entre le `start` et le `stop`.
-    const { connectedUsers, userSockets } = roomWithOnlineViewer();
+    const { connectedUsers } = roomWithOnlineViewer();
     const findMany = jest.fn<any>().mockResolvedValue([TYPER_ROW, VIEWER_ROW]);
     const prisma = makePrisma({
       user: { findUnique: jest.fn<any>().mockResolvedValue(DB_USER) },
       participant: { findMany },
     });
-    const handler = makeHandler({ prisma, connectedUsers, userSockets });
+    const handler = makeHandler({ prisma, connectedUsers });
     const socket = makeSocket();
 
     await handler.handleTypingStart(socket, { conversationId: CONV_ID });
@@ -197,7 +201,7 @@ describe('#21083 — une ligne de participation ABSENTE ne vaut pas « invité d
 
     await handler.retractTypingIn(socket, CONV_ID);
 
-    expect(broadcast.except).toHaveBeenCalledWith([VIEWER_SOCKET_ID]);
+    expect(broadcast.except).toHaveBeenCalledWith([ROOMS.user(VIEWER_ID)]);
     expect(broadcast.emit).not.toHaveBeenCalled();
     expect(broadcast.except.mock.results[0].value.emit)
       .toHaveBeenCalledWith(SERVER_EVENTS.TYPING_STOP, expect.objectContaining({ userId: USER_ID }));
@@ -210,13 +214,13 @@ describe('#21083 — une ligne de participation ABSENTE ne vaut pas « invité d
     // la reconnaître. Les deux moitiés sont invisibles à tout témoin de valeur
     // (un double Prisma rend ce qu'on lui dit) : elles s'assertent sur la
     // REQUÊTE.
-    const { connectedUsers, userSockets } = roomWithOnlineViewer();
+    const { connectedUsers } = roomWithOnlineViewer();
     const findMany = jest.fn<any>().mockResolvedValue([VIEWER_ROW]);
     const prisma = makePrisma({
       user: { findUnique: jest.fn<any>().mockResolvedValue(DB_USER) },
       participant: { findMany },
     });
-    const handler = makeHandler({ prisma, connectedUsers, userSockets });
+    const handler = makeHandler({ prisma, connectedUsers });
 
     await handler.handleTypingStart(makeSocket(), { conversationId: CONV_ID });
 
@@ -235,7 +239,7 @@ describe('#21083 — une ligne de participation ABSENTE ne vaut pas « invité d
     // Le témoin de falsifiabilité : sans lui, « toujours les cercles »
     // passerait les trois précédents. Un invité de lien n'a pas de cercle, et
     // `pairAccessAmong` sur un `Participant.id` ne nommerait personne.
-    const { connectedUsers, userSockets } = roomWithOnlineViewer(TYPER_PARTICIPANT_ID);
+    const { connectedUsers } = roomWithOnlineViewer(TYPER_PARTICIPANT_ID);
     mockGetConnectedUser.mockReturnValue({
       user: { id: TYPER_PARTICIPANT_ID, isAnonymous: true, socketId: SOCKET_ID, language: 'fr', resolvedLanguages: [] },
       realUserId: TYPER_PARTICIPANT_ID,
@@ -249,7 +253,6 @@ describe('#21083 — une ligne de participation ABSENTE ne vaut pas « invité d
     const handler = makeHandler({
       prisma,
       connectedUsers,
-      userSockets,
       socketToUser: new Map([[SOCKET_ID, TYPER_PARTICIPANT_ID]]),
     });
 
@@ -260,9 +263,9 @@ describe('#21083 — une ligne de participation ABSENTE ne vaut pas « invité d
   });
 
   it('garde la loi des CERCLES pour un frappeur inscrit et vivant — le cas nominal', async () => {
-    const { connectedUsers, userSockets } = roomWithOnlineViewer();
+    const { connectedUsers } = roomWithOnlineViewer();
     const handler = makeHandler({
-      prisma: prismaReturning([TYPER_ROW, VIEWER_ROW]), connectedUsers, userSockets,
+      prisma: prismaReturning([TYPER_ROW, VIEWER_ROW]), connectedUsers,
     });
 
     await handler.handleTypingStart(makeSocket(), { conversationId: CONV_ID });

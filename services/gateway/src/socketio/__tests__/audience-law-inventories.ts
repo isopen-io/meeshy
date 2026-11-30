@@ -32,7 +32,7 @@ export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
     "sur-ensemble : resserrer ici retirerait un membre banni de l'exclusion, donc lui " +
     'servirait le contenu par la file hors ligne. Ses consommateurs sont ' +
     "`translationReaders.excludedQueueKeys` (#20050) et, depuis #20990, " +
-    '`StatusHandler._getBlockedSocketIdsInRoom` ; l\'audience du même appel, elle, ' +
+    '`StatusHandler._typingAudienceVerdict` ; l\'audience du même appel, elle, ' +
     "passe par `scanLiveParticipants`, qui ÉPELLE la loi. L'entrée vivait sur " +
     '`translationReaders.ts#1` jusqu\'à ce que la lecture manuscrite y soit remplacée par ' +
     'cet appel — une DÉCISION déménage avec le site qu\'elle motive, elle ne disparaît pas. ' +
@@ -41,8 +41,11 @@ export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
     "d'une diffusion de frappe, donc resserrer réduirait le refus ; et le même relevé " +
     'décide `typerIsRegistered`, donc laquelle des deux lois s\'applique — un frappeur ' +
     'actif-et-banni y basculerait de la loi des cercles vers la règle de blocage seule, ' +
-    'strictement plus faible. Le site ne BORNE pas moins pour autant : #20990 le rétrécit ' +
-    'aux seules CONNEXIONS, ce que la ligne suivante faisait déjà en mémoire.',
+    'strictement plus faible. Le site ne BORNE pas moins pour autant, et la borne a BOUGÉ ' +
+    'une fois de plus : #20990 l\'avait rétrécie aux CONNEXIONS DU NŒUD, ce que la ligne ' +
+    'suivante faisait déjà en mémoire ; #21081 la porte aux OCCUPANTS DE LA ROOM, la même ' +
+    'quantité à l\'échelle de la grappe et un sur-ensemble strictement plus petit — la ' +
+    'portée node-locale laissait un lecteur refusé connecté ailleurs hors de l\'exclusion.',
   'services/calls/callRingPolicy.ts#0':
     '`callRingPolicy` relève les membres d\'un tête-à-tête pour en DÉDUIRE le destinataire à tester, et ' +
     'REFUSER l\'appel quand il n\'accepte pas les inconnus (`CALLEE_REFUSES_NON_CONTACTS`). Un pair que le ' +

@@ -1,6 +1,6 @@
 ## Un verdict à TROIS états exige une LECTURE à trois réponses
 
-**2026-11-30 · #21083 · `services/gateway/src/socketio/handlers/StatusHandler.ts`**
+**2026-11-30 · #21083 · `StatusHandler._typingAudienceVerdict`**
 
 Le dépôt sait déjà qu'un verdict de garde a trois états et non deux — `live` /
 `gone` / `unknown` (`messageLiveness`), `complete: false` contre `[]`
@@ -27,15 +27,19 @@ bornée échangée contre une panne générale.
 > lecture inchangée n'ajoute pas d'information : il renomme l'ambiguïté, en lui
 > donnant l'apparence d'une décision.
 
-**Et la régression est invisible à tout témoin de valeur — c'est mesuré.** Sous
-la mutation qui retire l'élargissement de la lecture en gardant le verdict, le
-témoin du cas « invité de lien » reste VERT : un double Prisma rend les lignes
-qu'on lui dit de rendre, `id` compris, quel que soit le `select`. Le seul
-instrument qui voit le défaut est un témoin de PROJECTION, posé sur la REQUÊTE.
-C'est la règle du `CLAUDE.md` de la passerelle — « une lecture résolue se garde
-par DEUX témoins, un de PROJECTION et un de VALEUR, et aucun ne subsume
-l'autre » — rencontrée ici par l'autre bout : ce n'est pas la garde qui manquait
-au témoin de valeur, c'est la lecture qui lui était indifférente.
+**Et un témoin de valeur ne voit cette régression que si son double ÉVALUE le
+`where` — mesuré dans les deux harnais.** Sous la mutation « verdict enrichi,
+lecture inchangée », le témoin du cas « invité de lien » reste VERT devant un
+`jest.fn().mockResolvedValue(rows)` : le double rend les lignes qu'on lui dit,
+`id` compris, quelle que soit la clause. Devant le monde qui lit la clause
+(`messagingWorld` / `matchesMongoWhere`), il ROUGIT — sa ligne porte
+`userId: null`, donc aucune valeur du `in` ne la nomme.
+
+La règle du dépôt — « une lecture résolue se garde par DEUX témoins, un de
+PROJECTION et un de VALEUR, et aucun ne subsume l'autre » — gagne donc sa
+précision manquante : **un témoin de valeur n'atteste une clause que si son
+double la lit.** Le témoin de projection reste nécessaire là où le double ne
+juge rien, et le témoin de loi appartient au monde qui évalue.
 
 ### Les deux corollaires de harnais, trouvés dans le même lot
 
@@ -46,6 +50,14 @@ la loi des invités de lien, c'est-à-dire la branche qu'un frappeur inscrit ne
 doit jamais prendre. Verdict juste, scène fausse, et rien ne les confronte.
 Devant un témoin de loi, demander : *sous quel régime ma fabrique fait-elle
 tomber ce site, et est-ce celui de la scène que j'annonce ?*
+
+**Et une fabrique qui modélise un état du produit par l'ABSENCE d'une ligne
+affirme que cet état est indiscernable de l'ignorance.** Le quatrième témoin
+gelé NOMMAIT la confusion : « un invité de lien qui écrit garde la règle
+d'avant » modélisait l'invité en RETIRANT sa ligne de participation du monde.
+C'est une affirmation de MODÈLE, et elle se vérifie sur le schéma —
+`Participant.userId String?` dit qu'un invité de lien a bien une ligne. Fausse,
+elle garde le défaut sous le nom du cas légitime.
 
 **Extraire une loi dans une unité nommée peut coûter la visibilité qu'un
 instrument avait sur elle.** `caller-keyed-door-sweep` relève les prédicats

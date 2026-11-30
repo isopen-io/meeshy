@@ -1272,10 +1272,15 @@ Trois corollaires, tous mesurés dans ce lot :
   `Participant.id` : une fuite bornée échangée contre une panne générale.
   **La question n'est pas « mes trois cas sont-ils justes ? » mais « la lecture
   qui m'alimente peut-elle PRODUIRE mes trois cas ? »**, et elle se répond sur
-  le `where` et le `select`. La régression est INVISIBLE à tout témoin de valeur
-  (un double Prisma rend ce qu'on lui dit, `select` ou non) : seul un témoin de
-  PROJECTION la voit — § *Language Resolution*, troisième piège, rencontré par
-  l'autre bout. Et la polarité se rend STRUCTURELLE, jamais conditionnelle :
+  le `where` et le `select`. **Un témoin de VALEUR n'atteste une clause que si
+  son double la LIT** — mesuré dans les deux harnais : sous un
+  `jest.fn().mockResolvedValue(rows)` le cas « invité de lien » reste VERT même
+  si la clause ne peut pas nommer sa ligne ; devant le monde qui évalue le
+  `where` (`__tests__/helpers/messaging-circle-world.ts` +
+  `mongo-where.ts`) il ROUGIT. C'est la précision qui manquait à « une lecture
+  résolue se garde par DEUX témoins, un de PROJECTION et un de VALEUR » : le
+  premier est le seul instrument là où le double ne juge rien, et le témoin de
+  LOI appartient au monde qui évalue. Et la polarité se rend STRUCTURELLE, jamais conditionnelle :
   seul un invité PROUVÉ obtient la loi faible, toute autre réponse passe par les
   cercles. Détail :
   `tasks/lessons/2026-11-30-un-verdict-a-trois-etats-exige-une-lecture-a-trois-reponses.md`.

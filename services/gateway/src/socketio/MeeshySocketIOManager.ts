@@ -483,10 +483,6 @@ export class MeeshySocketIOManager {
       prisma: this.prisma,
       connectedUsers: this.connectedUsers,
       socketToUser: this.socketToUser,
-      // La liste d'exclusion d'un blocage (#16745) : un ensemble d'ids de
-      // comptes s'y traduit en ids de sockets, comme chez `StatusHandler` et
-      // `ConversationViewingHandler`, les deux autres signaux de ce salon.
-      userSockets: this.userSockets,
       normalizeConversationId: (id: string) => this.normalizeConversationId(id),
     });
 
@@ -561,6 +557,9 @@ export class MeeshySocketIOManager {
     });
 
     this.statusHandler = new StatusHandler({
+      // #21081 — l'audience de frappe se lit sur la GRAPPE, par les occupants
+      // de la room, et non dans les cartes de processus de ce nœud.
+      io: this.io,
       prisma: this.prisma,
       statusService: this.statusService,
       privacyPreferencesService: this.privacyPreferencesService,
@@ -575,7 +574,6 @@ export class MeeshySocketIOManager {
       privacyPreferencesService: this.privacyPreferencesService,
       connectedUsers: this.connectedUsers,
       socketToUser: this.socketToUser,
-      userSockets: this.userSockets,
     });
 
     // #18556 — « vu puis quitté » constaté par le serveur quand le client ne l'a pas dit.
@@ -2030,15 +2028,18 @@ export class MeeshySocketIOManager {
           const otherSocketIds = new Set([...allUserSockets].filter(sid => sid !== socket.id));
           void this.statusHandler.handleSocketDisconnecting(
             socket.id,
-            (room, event, data, exceptSocketIds) => {
+            (room, event, data, exceptRooms) => {
               // `broadcastFn` DÉCLARE son seul canal (`typing:stop`) et la charge
               // qui lui correspond : le couple arrive ici CORRÉLÉ, et part par la
               // porte sans qu'aucun cast ne le décorrèle. La version d'avant
               // portait `event as keyof ServerToClientEvents, data as any` sous
               // un commentaire qui AFFIRMAIT la même contrainte — une affirmation
               // que seul le type peut tenir (#18649).
-              const emitter = exceptSocketIds && exceptSocketIds.length > 0
-                ? this.io.to(room).except(exceptSocketIds)
+              // #21081 — `exceptRooms` porte des rooms personnelles, que chaque
+              // nœud résout chez lui : l'exclusion survit au redis-adapter, ce
+              // qu'une liste de `socket.id` de CE processus ne faisait pas.
+              const emitter = exceptRooms && exceptRooms.length > 0
+                ? this.io.to(room).except(exceptRooms)
                 : this.io.to(room);
               emitServerEvent(emitter, event, data);
             },
@@ -2727,8 +2728,9 @@ export class MeeshySocketIOManager {
    * concerné.
    *
    * Le blocage bidirectionnel reste appliqué à TOUTES les charges, y compris
-   * celle des administrateurs : `.except(socketIds)` — un socket.id est aussi
-   * une room Socket.IO. C'est un cran plus strict que
+   * celle des administrateurs : `.except(ROOMS.user(clé))` depuis #21081 — la
+   * room personnelle, que chaque nœud résout chez lui, là où un `socket.id`
+   * n'était connu que de CE processus. C'est un cran plus strict que
    * `PresenceVisibilityService.resolveForTargets`, qui rend FULL à un admin
    * bloqué ; sur un canal de DIFFUSION, la décision de l'utilisateur de couper
    * le lien l'emporte, et c'est le comportement qui existait déjà ici.
@@ -2835,27 +2837,23 @@ export class MeeshySocketIOManager {
 
       const displayName = user.displayName || `${user.firstName} ${user.lastName}`.trim() || user.username;
 
-      // PRIVACY: exclure les sockets des viewers en relation de blocage
-      // bidirectionnel avec ce user. Un socket.id est aussi une room Socket.IO
-      // (auto-join), donc .except(socketId) l'exclut du broadcast même s'il est
-      // par ailleurs membre de `rooms`.
+      // PRIVACY: exclure les viewers en relation de blocage bidirectionnel avec
+      // ce user, par leur ROOM PERSONNELLE. La relation est résolue SANS liste
+      // de candidats (la version d'avant passait `connectedUsers.keys()`, donc
+      // un `$in` dimensionné par le serveur entier).
       //
-      // La relation de blocage est résolue SANS liste de candidats. La version
-      // d'avant passait `connectedUsers.keys()` — toute la population connectée
-      // de la gateway — en candidats, si bien qu'une seule transition de
-      // présence portait un `$in` dimensionné par le serveur entier.
-      //
-      // Le résultat est le MÊME : un id en relation de blocage qui n'a aucun
-      // socket vivant n'apporte rien à `.except()`. `userSockets` est vidé à la
-      // déconnexion (`AuthHandler.handleDisconnection`), donc l'intersection se
-      // fait ici, en mémoire, au lieu d'en base.
-      const blockedSocketIds = [...blockedUserIds].flatMap(
-        id => [...(this.userSockets.get(id) ?? [])],
-      );
+      // **#21081 — c'était leurs `socket.id`, lus dans `userSockets`**, un état
+      // de PROCESSUS muet sur les sockets des autres nœuds, quand
+      // `emission.rooms` les traverse par le redis-adapter : un bloqueur
+      // connecté ailleurs recevait la présence. La room est équivalente pour
+      // la raison que ce commentaire donnait déjà — « un id qui n'a aucun
+      // socket vivant n'apporte rien à `.except()` », vrai d'une room vide — et
+      // chaque nœud la résout CHEZ LUI. Détail : `tasks/…-21081.md`.
+      const blockedRooms = [...blockedUserIds].map(id => ROOMS.user(id));
 
       for (const emission of emissions) {
-        const emitter = blockedSocketIds.length > 0
-          ? this.io.to(emission.rooms).except(blockedSocketIds)
+        const emitter = blockedRooms.length > 0
+          ? this.io.to(emission.rooms).except(blockedRooms)
           : this.io.to(emission.rooms);
         emitter.emit(SERVER_EVENTS.USER_STATUS, {
           userId: user.id,

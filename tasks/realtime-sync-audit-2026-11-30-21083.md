@@ -2,12 +2,15 @@
 
 **Date** : 2026-11-30 · **Branche** : `claude/exciting-planck-aifewp` · **Issue** : #21083
 
-Suite de la chaîne #20990 → #21033 → #21078 → #21086. `dev` à `66f5dd7ad`,
-branche partie de là et le contenant.
+Suite de la chaîne #20990 → #21033 → #21078 → #21086. Branche partie de `dev` à
+`66f5dd7ad` ; **`dev` a reçu #21081 pendant le lot** (`f664ef1da`), qui réécrit
+exactement cette fonction — la fusion a donc gardé ses corrections et le
+correctif est reposé dessus (voir § *Ce que la fusion de `dev` a changé*).
 
 ## Le défaut
 
-`StatusHandler._getBlockedSocketIdsInRoom` décide **laquelle des deux lois**
+`StatusHandler._typingAudienceVerdict` (`_getBlockedSocketIdsInRoom` avant
+#21081) décide **laquelle des deux lois**
 gouverne une frappe en cherchant la ligne de participation du frappeur dans la
 lecture d'audience :
 
@@ -69,18 +72,25 @@ Le correctif aurait transformé une fuite bornée en panne généralisée.
 > **« la lecture qui m'alimente peut-elle PRODUIRE mes trois cas ? »** — et elle
 > se répond sur le `where` et le `select`, jamais sur le code qui les lit.
 
-### Et cette régression est INVISIBLE à tout témoin de valeur — mesuré
+### Un témoin de valeur ne voit cette régression QUE si son double évalue le `where`
 
-Le témoin du cas « invité de lien » reste **VERT** sous la mutation qui retire
-l'élargissement de la lecture : un double Prisma rend les lignes qu'on lui dit
-de rendre, `id` compris, quel que soit le `select`. Le seul instrument qui voit
-le défaut est un témoin de **PROJECTION**, posé sur la REQUÊTE (`select` et
-clause de borne) — exactement la règle que le `CLAUDE.md` de la passerelle écrit
-sous § *Language Resolution*, troisième piège, et sous § *Toute porte qui sert
-les DROITS d'un participant* : « une lecture résolue se garde par DEUX témoins,
-un de PROJECTION et un de VALEUR, et aucun ne subsume l'autre ».
+Mesuré dans les deux harnais, et l'écart est la leçon :
 
-## Trois témoins existants gelaient la branche fautive
+| harnais | sous la mutation « verdict seul, lecture inchangée » |
+|---|---|
+| double `jest.fn().mockResolvedValue(rows)` (`StatusHandler-21083.test.ts`) | le témoin « invité de lien » reste **VERT** — le double rend les lignes qu'on lui dit, `id` compris, quel que soit le `select` et quelle que soit la clause |
+| monde qui ÉVALUE la clause (`messagingWorld` / `matchesMongoWhere`, `StatusHandler.circleTyping.test.ts`) | le témoin « invité de lien » **ROUGIT** : sa ligne porte `userId: null`, donc aucune valeur du `in` ne la nomme, donc elle n'est pas rendue |
+
+Les deux témoins restent nécessaires et aucun ne subsume l'autre : celui de
+PROJECTION dit ce que la requête DEMANDE (et il est le seul instrument là où le
+double ne juge rien), celui de VALEUR dit ce que la loi SERT. La règle du dépôt
+— « une lecture résolue se garde par DEUX témoins, un de PROJECTION et un de
+VALEUR » (§ *Language Resolution*, troisième piège ; § *Toute porte qui sert les
+DROITS d'un participant*) — gagne ici sa précision manquante : **un témoin de
+valeur n'atteste une clause que si son double la lit.** Et le dépôt a ce
+double ; c'est là que le témoin de la loi appartient.
+
+## QUATRE témoins existants gelaient la branche fautive
 
 `makeBlockedScenario` (`status-handler-fixtures.ts`) rendait la ligne du
 LECTEUR et **pas celle du frappeur**. Les trois témoins de confidentialité du
@@ -98,6 +108,29 @@ mutation (blocage retiré ⇒ les trois rougissent).
 > du défaut.** Son verdict est juste, sa scène ne l'est pas, et rien ne les
 > confronte. Devant un témoin de loi, demander : *sous QUEL régime ma fabrique
 > fait-elle tomber ce site, et est-ce celui de la scène que j'annonce ?*
+
+**Le quatrième est le plus explicite, et il NOMMAIT la confusion.**
+`StatusHandler.circleTyping.test.ts` § « un invité de lien qui écrit garde la
+règle d'avant » modélisait l'invité en **retirant sa ligne de participation du
+monde** (`.filter((id) => !(options.anonymousTyper && id === TYPER))`). Son nom
+disait « invité de lien » ; son monde n'en contenait aucun, seulement un
+frappeur sans ligne — c'est-à-dire exactement le cas `'unproven'` que ce lot
+arbitre à l'opposé. Le témoin attestait donc le défaut sous le nom du cas
+légitime.
+
+Sa scène porte désormais une ligne `{ id: TYPER, userId: null }`, la seule forme
+qui PROUVE l'absence de cercle, et un témoin frère y modélise la ligne
+INTROUVABLE. **Les deux ne peuvent être verts ensemble que si la borne nomme la
+ligne du frappeur sous les deux colonnes** — vérifié par mutation : lecture
+revenue à `{ userId: { in: … } }` ⇒ l'invité de lien rougit, l'introuvable reste
+vert.
+
+> **Une fabrique qui modélise un état du produit par l'ABSENCE d'une ligne
+> affirme que cet état est indiscernable de l'ignorance.** C'est une
+> affirmation de modèle, elle se vérifie sur le schéma — ici
+> `Participant.userId String?`, qui dit qu'un invité de lien a bien une ligne —
+> et quand elle est fausse, le témoin qui la porte garde le défaut sous le nom
+> du cas légitime.
 
 Deux corollaires de harnais tombés dans le même lot :
 
@@ -145,20 +178,42 @@ Deux corollaires de harnais tombés dans le même lot :
 | garde | verdict |
 |---|---|
 | les trois témoins du défaut (loi appliquée, `stop` d'un frappeur retiré, projection) | **ROUGES** avant (3 échecs sur 5), verts après |
-| la régression qu'un verdict seul aurait causée | mesurée : seule la projection la voit, les témoins de valeur restent verts |
+| la régression qu'un verdict seul aurait causée | mesurée : invisible au double muet, **ROUGE** dans le monde qui évalue la clause |
 | `makeBlockedScenario` — le blocage est bien le discriminant | **ROUGE** par mutation (blocage retiré ⇒ 3 témoins tombent) |
-| `src/socketio` + `src/__tests__/audience-law` | **230 suites / 3 421 témoins verts** |
-| cliquets `caller-keyed-door-sweep`, `audience-law-scope`, budgets de taille (gateway, gateway-test, shared), `jest-suite-count` | verts |
-| `tsc --noEmit` passerelle | 0 erreur |
+| `StatusHandler.circleTyping` — invité de lien PROUVÉ vs ligne INTROUVABLE | les deux verts ensemble ⇔ la borne nomme les deux colonnes (prouvé par mutation) |
+| `src/socketio` + `src/__tests__/unit/handlers` + `src/__tests__/audience-law` + les cliquets ci-dessous, **sur l'arbre FUSIONNÉ** | **257 suites / 3 837 témoins verts** |
+| cliquets `caller-keyed-door-sweep`, `audience-law-scope`, budgets de taille (gateway, gateway-test, shared), `jest-suite-count`, `journal-one-file-per-entry`, `lessons-numbering-single-key` | verts |
+| `tsc --noEmit` passerelle, sur l'arbre fusionné | 0 erreur |
 | `tsc-never-loaded-tests-ratchet` (gate A de #6160) | vert |
+
+## Ce que la fusion de `dev` a changé
+
+Au départ du lot, `21081` n'avait **qu'une occurrence** sous
+`services/gateway/src` — le suivi écrit dans l'en-tête de la fonction. #21127
+le décrivait comme livré : il décrivait une BRANCHE, pas `dev`. Elle a fusionné
+pendant le lot (`f664ef1da`), et la fusion a été faite en gardant ses
+corrections :
+
+| ce que #21081 a changé sur ce site | ce que le lot a reposé dessus |
+|---|---|
+| `_getBlockedSocketIdsInRoom` → `_typingAudienceVerdict` | le verdict à trois états, au même endroit |
+| l'énumération passe de `connectedUsers` aux OCCUPANTS de la room (`conversationRoomOccupantKeys`) | `boundedKeys` reste la borne ; la clause `{ id: userId }` s'y ajoute |
+| l'exclusion passe des `socket.id` aux ROOMS PERSONNELLES (`exceptRooms`) | le témoin du `stop` assert sur `ROOMS.user(VIEWER_ID)` |
+| `TypingAudienceVerdict.cause` gagne `'occupants-unproven'` | inchangé |
+
+Aucun fichier de `dev` n'a été remplacé par la version de la branche : les deux
+conflits de code ont été résolus en gardant la phrase de `dev` et en y
+réinstallant le dépouillement que la nouvelle forme de clause exige
+(`boundedKeysOf`, qui lit la borne à travers la disjonction).
 
 ## Ce qui reste
 
 - **#21084** — la fenêtre de course additive (un lecteur qui se connecte
   PENDANT l'`await`) n'est PAS fermée par ce lot : elle porte sur la liste des
-  LECTEURS, pas sur la ligne du frappeur, et sa réparation est celle de #21081
-  (une exclusion qui ne dépend d'aucun instantané de connectés).
-- **#21081 n'est pas dans l'arbre** (mesuré : la seule occurrence de `21081`
-  sous `services/gateway/src` est le suivi écrit dans l'en-tête de
-  `_getBlockedSocketIdsInRoom`). Le corps de #21127 le décrit comme livré ; il
-  décrit une branche, pas `dev`.
+  LECTEURS, pas sur la ligne du frappeur. #21081, désormais fusionné, retire
+  l'instantané de connectés de l'énumération, ce qui est la réparation que
+  l'issue nommait comme préférable — elle est donc à **remesurer**, pas à
+  supposer close.
+- **#21125, #21126, #21127** restent ouvertes et portent sur l'instrument de
+  #21081 (fenêtres de `fetchSockets`, `redis-server` absent de la CI, registres
+  encore par processus), pas sur la ligne du frappeur.
