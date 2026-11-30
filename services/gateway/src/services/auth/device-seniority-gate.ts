@@ -79,3 +79,25 @@ export function selectionBlockedUntil(
   );
   return touchesOlder ? blockedUntil(caller, 'revoke_others', now) : null;
 }
+
+/**
+ * Fermer la session d'UN autre appareil (retrait d'un appareil chiffré) : la
+ * même règle que la sélection. Fail-closed — sans session qui appelle lisible,
+ * la fermeture attend 72 h comme pour un appareil qui vient d'arriver ; une
+ * cible introuvable n'a rien à protéger.
+ */
+export async function closeBlockedUntil(
+  sessions: SeniorityReader,
+  params: { readonly userId: string; readonly callerSessionId: string; readonly targetSessionId: string },
+  now: Date,
+): Promise<Date | null> {
+  if (params.targetSessionId === params.callerSessionId) return null;
+  const caller = await loadCallerSession(sessions, { userId: params.userId, sessionId: params.callerSessionId });
+  if (!caller) return blockedUntil(deviceSeniority(now), 'revoke_others', now);
+  const target = await sessions.findFirst({
+    where: { id: params.targetSessionId, userId: params.userId },
+    select: { id: true, createdAt: true },
+  });
+  if (!target || !(target.createdAt instanceof Date)) return null;
+  return selectionBlockedUntil(caller, [target], now);
+}
