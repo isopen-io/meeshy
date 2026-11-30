@@ -123,10 +123,7 @@ jest.mock('../../../services/CacheStore', () => ({
 }));
 
 import { NotificationService } from '../../../services/notifications/NotificationService';
-import {
-  consumePairNotificationBudget,
-  resetPairNotificationBudgets,
-} from '../../../services/notifications/pair-notification-budget';
+import { consumePairNotificationBudget } from '../../../services/notifications/pair-notification-budget';
 import * as notificationsIndex from '../../../services/notifications/index';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isWithinDnd } from '@meeshy/shared/utils/notification-dnd';
@@ -735,10 +732,6 @@ describe('NotificationService — Uncovered Paths', () => {
   // budget à une paire saturée.
 
   describe('le budget d’une paire ne se libère pas par le trafic des autres (#21078)', () => {
-    beforeEach(() => {
-      resetPairNotificationBudgets();
-    });
-
     it('saturer une paire puis faire entrer 200 autres paires ne rouvre pas la première', async () => {
       const PAIRE = ['spammeur', 'victime'] as const;
 

@@ -38,10 +38,7 @@
  */
 
 import { NotificationService } from '../NotificationService';
-import {
-  consumePairNotificationBudget,
-  resetPairNotificationBudgets,
-} from '../pair-notification-budget';
+import { consumePairNotificationBudget } from '../pair-notification-budget';
 import { aliveAndUnblocked, userRelationRows } from '../../../__tests__/helpers/linked-to-everyone';
 
 const AUTHOR_ID = 'author-1';
@@ -109,11 +106,6 @@ const asClient = (prisma: PrismaDouble): ConstructorParameters<typeof Notificati
   prisma as unknown as ConstructorParameters<typeof NotificationService>[0];
 
 describe("les éventails passent par les méthodes de l'instance, résolues à l'appel (#7093)", () => {
-  // Le budget de paire est une ressource de PROCESSUS (#21078) : il se réarme
-  // explicitement, là où un champ d'instance repartait avec son objet.
-  beforeEach(() => {
-    resetPairNotificationBudgets();
-  });
   it("createFriendContentNotificationsBatch appelle le createNotification de l'instance, même remplacé après construction", async () => {
     const prisma = makePrisma();
     const service = new NotificationService(asClient(prisma));

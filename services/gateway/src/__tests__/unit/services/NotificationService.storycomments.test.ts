@@ -112,16 +112,6 @@ import { sharedFriendships } from '../../helpers/shared-friendships';
 import { aliveAndUnblocked, everyoneLinkedInThisBlock } from '../../helpers/linked-to-everyone';
 
 
-import { resetPairNotificationBudgets } from '../../../services/notifications/pair-notification-budget';
-
-// #21078 — les budgets de mention et de réaction par paire sont passés d'un
-// champ d'INSTANCE à une ressource de PROCESSUS (portée par Redis en
-// production). Ils ne repartent donc plus à zéro en reconstruisant le
-// service : ce réarmement explicite rend à chaque témoin du fichier les cinq
-// jetons de sa paire, que le témoin précédent aurait sinon dépensés.
-beforeEach(() => {
-  resetPairNotificationBudgets();
-});
 
 /** Entourage de l'AUTEUR réglé à « Ami » (#13929) ; les défauts : `notifs-cercles-13929.test.ts`. */
 const AUTHOR_ENTOURAGE_FRIEND = { notification: Object.fromEntries(CIRCLE_NOTIFY_KEYS.map((key) => [key, 'FRIEND'])) };

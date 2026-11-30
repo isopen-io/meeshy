@@ -25,16 +25,6 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 }));
 
 
-import { resetPairNotificationBudgets } from '../../../../services/notifications/pair-notification-budget';
-
-// #21078 — les budgets de mention et de réaction par paire sont passés d'un
-// champ d'INSTANCE à une ressource de PROCESSUS (portée par Redis en
-// production). Ils ne repartent donc plus à zéro en reconstruisant le
-// service : ce réarmement explicite rend à chaque témoin du fichier les cinq
-// jetons de sa paire, que le témoin précédent aurait sinon dépensés.
-beforeEach(() => {
-  resetPairNotificationBudgets();
-});
 
 const SENDER_ID = 'sender_id';
 const RECIPIENT_ID = 'recipient_id';

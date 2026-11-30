@@ -48,16 +48,6 @@ import { NotificationService } from '../../services/notifications/NotificationSe
 import { aliveAndUnblocked } from '../helpers/linked-to-everyone';
 
 
-import { resetPairNotificationBudgets } from '../../services/notifications/pair-notification-budget';
-
-// #21078 — les budgets de mention et de réaction par paire sont passés d'un
-// champ d'INSTANCE à une ressource de PROCESSUS (portée par Redis en
-// production). Ils ne repartent donc plus à zéro en reconstruisant le
-// service : ce réarmement explicite rend à chaque témoin du fichier les cinq
-// jetons de sa paire, que le témoin précédent aurait sinon dépensés.
-beforeEach(() => {
-  resetPairNotificationBudgets();
-});
 
 /** Le post que le bâtisseur RELIT pour servir son extrait (#8731) — vivant, sans traduction. */
 const liveExcerptSource = (content: string) => ({
