@@ -7,11 +7,12 @@ const arContentCard = {
   'content.card.hint': 'يفتح المحتوى',
   'content.card.of.post': 'منشور {author}',
   'content.card.of.story': 'قصة {author}',
-  'content.card.favorites.one': '{count} مفضلة',
-  'content.card.favorites.other': '{count} مفضلات',
-  'content.card.saved': 'محفوظ',
   'content.card.slideshow': 'عرض شرائح',
   'content.card.slideshow.page': 'الصفحة {index} من {count}',
+  'content.card.like': 'إعجاب',
+  'content.card.favorite': 'المفضلة',
+  'content.card.viewed': 'شاهدتَه',
+  'content.card.viewers': 'عرض من شاهده',
 } satisfies ContentCardCatalogSlice;
 
 export default arContentCard;

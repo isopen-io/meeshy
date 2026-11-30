@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
+import { useStore } from 'zustand/react';
 
 import type { ContentTrackingLink } from '@meeshy/shared/types/post';
 
 import { apiDeps } from '@/lib/api/deps';
+import { sessionStore } from '@/lib/api/session';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { contentLinksIn, type ContentLinkCandidates } from '@/lib/links/content-link';
 import { useReaderLanguages } from '@/lib/view/use-reader';
@@ -18,12 +20,14 @@ import { ContentLinkSlot } from './content-link-card';
  */
 export function ContentLinkCards({ candidates, excludePostId }: { readonly candidates: ContentLinkCandidates; readonly excludePostId?: string }) {
   const { languages } = useReaderLanguages();
+  const viewerId = useStore(sessionStore, (s) => (s.session.status === 'authenticated' ? s.session.user.id : null));
   return (
     <ContentLinkSlot
       candidates={candidates}
       deps={apiDeps}
       language={currentInterfaceLanguage()}
       readerLanguages={languages}
+      viewerId={viewerId}
       {...(excludePostId === undefined ? {} : { excludePostId })}
     />
   );
