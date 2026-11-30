@@ -69,6 +69,23 @@ async function conversing(deps: SleepRelayDeps, emitterId: string, readerIds: re
 }
 
 /**
+ * Sans accord courant (retiré, texte changé, âge déclaré sous le seuil), l'état n'a plus le droit d'exister :
+ * la clé disparaît et l'effacement part vers TOUT le registre — jamais vers qui n'a rien reçu. À appeler SOUS
+ * le verrou de l'émetteur.
+ */
+async function dropEverywhere(deps: SleepRelayDeps, emitterId: string): Promise<void> {
+  const stored = await readSleep(deps.cache, emitterId);
+  if (stored === null) return;
+  await clearSleep(deps.cache, emitterId);
+  stored.servedTo.forEach((id) => emitCleared(deps, id, emitterId));
+}
+
+const refuseWithoutConsent = async (deps: SleepRelayDeps, emitterId: string): Promise<'consent-required'> => {
+  await withSleepLock(deps.cache, emitterId, () => dropEverywhere(deps, emitterId));
+  return 'consent-required';
+};
+
+/**
  * Le RAPPORT de l'appareil. Refusé sans accord courant, sur un début périmé ou dans le futur, ou pour une
  * inférence qui ne vient pas du téléphone suivi. Rangé, il part vers l'audience autorisée — l'annonce du
  * réveil vers qui est en conversation, une fois par nuit — et s'efface chez qui n'y est plus.
@@ -80,10 +97,11 @@ export async function reportSleep(
   const at = nowIso(deps);
   const verdict = sleepReportVerdict(params.report.since, at);
   if (verdict !== 'accepted') return verdict;
-  if (!(await sleepConsentGiven(deps.prisma, params.userId, nowDate(deps)))) return 'consent-required';
+  if (!(await sleepConsentGiven(deps.prisma, params.userId, nowDate(deps)))) return refuseWithoutConsent(deps, params.userId);
   if (params.report.source === 'inferred' && !(await deps.isTrackedDevice({ userId: params.userId, sessionId: params.sessionId }))) return 'untracked';
   const audience = await sleepCandidatesOf(deps.prisma, params.userId);
   return withSleepLock(deps.cache, params.userId, async () => {
+    if (!(await sleepConsentGiven(deps.prisma, params.userId, nowDate(deps)))) return dropEverywhere(deps, params.userId).then(() => 'consent-required' as const);
     const previous = await readSleep(deps.cache, params.userId);
     const step = sleepStep(recordOf(previous), { ...params.report, at });
     if (step.kept) return 'unchanged';
@@ -117,18 +135,17 @@ async function rejudge(deps: SleepRelayDeps, emitterId: string, readerIds: reado
     if (stored === null) return;
     const state = servedSleep(emitterId, recordOf(stored), nowIso(deps));
     const consented = state !== null && (await sleepConsentGiven(deps.prisma, emitterId, nowDate(deps)));
+    if (!consented) return dropEverywhere(deps, emitterId);
     const scope = readerIds === 'registered' ? stored.servedTo : readerIds;
-    const allowed = consented ? await allowedAmong(deps, emitterId, scope) : new Set<string>();
+    const allowed = await allowedAmong(deps, emitterId, scope);
     const gone = stored.servedTo.filter((id) => scope.includes(id) && !allowed.has(id));
     const fresh = scope.filter((id) => allowed.has(id) && !stored.servedTo.includes(id));
-    if (!consented) {
-      await clearSleep(deps.cache, emitterId);
-    } else if (gone.length > 0 || fresh.length > 0) {
+    if (gone.length > 0 || fresh.length > 0) {
       const servedTo = [...stored.servedTo.filter((id) => !gone.includes(id)), ...fresh];
       await storeSleep(deps.cache, emitterId, { ...stored, servedTo }, deps.now());
     }
     gone.forEach((id) => emitCleared(deps, id, emitterId));
-    if (state !== null && consented) fresh.forEach((id) => emitUpdated(deps, id, state));
+    if (state !== null) fresh.forEach((id) => emitUpdated(deps, id, state));
   });
 }
 
@@ -166,16 +183,15 @@ export async function refreshSleepBetween(deps: SleepRelayDeps, params: { readon
 }
 
 /**
- * Le RETRAIT de l'accord global : sous le verrou, `write` efface l'accord, puis l'état disparaît et
- * s'efface chez tous ceux qui le voyaient. Un rapport qui suit est refusé.
+ * Le RETRAIT de l'accord global : `write` efface l'accord D'ABORD — un verrou resté pris ne retient jamais un
+ * retrait —, puis, sous le verrou, l'état disparaît et s'efface chez tous ceux qui le voyaient. Un rapport qui
+ * suit, ou qui l'a croisé, relit l'accord sous le verrou et est refusé.
  */
 export async function withdrawSleepConsent(deps: SleepRelayDeps, emitterId: string, write: () => Promise<void>): Promise<void> {
+  await write();
   await withSleepLock(deps.cache, emitterId, async () => {
-    const stored = await readSleep(deps.cache, emitterId);
-    await write();
-    await clearSleep(deps.cache, emitterId);
+    await dropEverywhere(deps, emitterId);
     await forgetWakeAnnouncement(deps.cache, emitterId);
-    (stored?.servedTo ?? []).forEach((id) => emitCleared(deps, id, emitterId));
   });
 }
 

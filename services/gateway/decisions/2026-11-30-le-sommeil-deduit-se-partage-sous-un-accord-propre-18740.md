@@ -17,3 +17,10 @@
 **En attente d'une décision du porteur** : l'issue demande « entre Sangs, active par défaut et désactivable ». L'analyse le déconseille avant un avis juridique (§ 4) : le défaut ouvert au Sang et le verrou du refus par personne attendent une décision du porteur. Tant qu'elle n'est pas prise, rien n'est ouvert par défaut.
 
 **Conséquences** : quatre colonnes optionnelles (deux sur `User`, deux sur `RelationFeatureSetting`), aucune migration. Les clients (web, iOS, Android) lisent les deux événements et les trois routes ; tant qu'ils ne le font pas, les gardes de socket orphelines le disent.
+
+## Après l'audit adversarial du 2026-11-30
+
+- L'accord global se RELIT sous le verrou de l'émetteur avant de ranger : un rapport qui croise le retrait ne range rien.
+- Un accord devenu caduc sans retrait (texte changé, âge déclaré) efface l'état chez TOUT le registre « servi à », au premier rejeu comme au premier rapport refusé.
+- Le retrait écrit l'accord nul AVANT de prendre le verrou : un verrou resté pris ne retient jamais un retrait.
+- L'accord PAR PERSONNE (`sleepShared`) s'éteint comme celui de la batterie quand le lien tombe sous Proche, à la fin d'un accord d'équipe et au départ d'un compte, mais pour une autre raison : pour une donnée peut-être art. 9, une remontée de lien, un rôle rendu ou une réactivation ne rallument rien sans un nouveau geste.

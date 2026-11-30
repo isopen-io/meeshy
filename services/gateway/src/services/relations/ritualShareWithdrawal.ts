@@ -130,6 +130,7 @@ export async function withdrawRitualSharesOfUser(
   const pairs = { OR: [{ ownerId: params.userId }, { otherId: params.userId }] };
   await prisma.relationFeatureSetting.updateMany({ where: pairs, data: { ...SHARES_OFF_DATA, ...BUNDLE_FORGOTTEN } });
   await prisma.relationFeatureSetting.updateMany({ where: { ...pairs, batteryShared: true }, data: { batteryShared: null } });
+  await prisma.relationFeatureSetting.updateMany({ where: { ...pairs, sleepShared: true }, data: { sleepShared: null } });
 }
 
 /**
@@ -150,6 +151,14 @@ export async function withdrawBatteryConsentBetween(
     prisma.relationFeatureSetting.updateMany({
       where: { ownerId: params.otherId, otherId: params.actorId, batteryShared: true },
       data: { batteryShared: null },
+    }),
+    prisma.relationFeatureSetting.updateMany({
+      where: { ownerId: params.actorId, otherId: params.otherId, sleepShared: true },
+      data: { sleepShared: null, sleepWithdrawnAt: params.at },
+    }),
+    prisma.relationFeatureSetting.updateMany({
+      where: { ownerId: params.otherId, otherId: params.actorId, sleepShared: true },
+      data: { sleepShared: null },
     }),
   ]);
 }
@@ -205,6 +214,7 @@ const SHARE_ROW_SELECT = {
   otherId: true,
   listeningCategoryShared: true,
   batteryShared: true,
+  sleepShared: true,
   ...Object.fromEntries(RELATION_RITUAL_SHARES.map((share) => [share, true])),
 } as const;
 
@@ -213,6 +223,7 @@ type ShareRow = {
   readonly otherId: string;
   readonly listeningCategoryShared: boolean | null;
   readonly batteryShared?: boolean | null;
+  readonly sleepShared?: boolean | null;
 } & Partial<RitualSharesRow>;
 
 const revocationOf = (row: ShareRow, level: RelationLevel, now: Date): Record<string, boolean | Date | null> => ({
@@ -222,6 +233,9 @@ const revocationOf = (row: ShareRow, level: RelationLevel, now: Date): Record<st
     : {}),
   ...(relationLevelIfAtLeast(level, 'CLOSE') === null && row.batteryShared === true
     ? { batteryShared: null, batteryWithdrawnAt: now }
+    : {}),
+  ...(relationLevelIfAtLeast(level, 'CLOSE') === null && row.sleepShared === true
+    ? { sleepShared: null, sleepWithdrawnAt: now }
     : {}),
 });
 
