@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 
 import { CONSENT_POLICY_VERSION_DEFAULT } from '@meeshy/shared/types/consents';
 
@@ -128,6 +128,28 @@ describe('performVoiceRightEdit — optimiste, retour arrière sur refus', () =>
       status: 'refused',
     });
     expect(cached(client)).toEqual([]);
+  });
+
+  test('deux bascules en vol : le refus de la première ne laisse pas l’écran contredire la passerelle', async () => {
+    const client = seeded([]);
+    const server: GrantedConsents = ['data-processing', 'voice-data', 'voice-profile'];
+    const observer = new QueryObserver(client, { queryKey: CONSENTS_QUERY_KEY, queryFn: async () => server, staleTime: Number.POSITIVE_INFINITY });
+    const stop = observer.subscribe(() => undefined);
+    const releases: Array<(value: ApiResult<unknown>) => void> = [];
+    const request = (_req: HttpRequest) => new Promise<ApiResult<unknown>>((resolve) => releases.push(resolve));
+    const transport = Object.assign(request as unknown as HttpTransport, { request });
+    const deps = { transport, queryClient: client, isOnline: () => true };
+    const first = performVoiceRightEdit({ right: 'voice-transcription', granted: true, deps });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const second = performVoiceRightEdit({ right: 'voice-translation', granted: true, deps });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    releases[0]?.({ ok: false, status: 500, error: 'boom' });
+    expect(await first).toEqual({ status: 'refused' });
+    releases[1]?.({ ok: true, data: { purpose: 'voice-profile', granted: true } });
+    expect(await second).toEqual({ status: 'saved' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    stop();
+    expect(cached(client)).toEqual([...server].sort());
   });
 
   test('hors ligne, rien ne part et rien ne change', async () => {

@@ -22,7 +22,9 @@ import type { HttpTransport } from './http';
  * que si toute sa lignée l'est** : c'est le verdict de la passerelle
  * (`ConsentValidationService`), et un retrait ne touche que sa propre colonne.
  * L'écriture est optimiste — la lignée s'ouvre avec le geste, comme la
- * passerelle la pose — et un refus rend l'état d'avant entier.
+ * passerelle la pose — et un refus rend l'état d'avant entier. Chaque écriture
+ * réglée relit `GET /me/consents` : deux bascules en vol se restaurent l'une
+ * l'autre, et seule la passerelle sait ce qui a été enregistré.
  */
 
 const VOICE_RIGHT_PURPOSE = {
@@ -105,6 +107,7 @@ export async function performVoiceRightEdit(params: {
     path: meEndpoints.consentsByPurpose(purpose),
     body: { granted, policyVersion: CONSENT_POLICY_VERSION_DEFAULT },
   });
+  void deps.queryClient.invalidateQueries({ queryKey: CONSENTS_QUERY_KEY });
   if (!result.ok) {
     restore();
     return result.code === AGE_REQUIRED || result.error === AGE_REQUIRED ? { status: 'age-required' } : { status: 'refused' };
