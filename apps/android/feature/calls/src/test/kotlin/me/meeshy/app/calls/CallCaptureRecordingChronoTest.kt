@@ -147,6 +147,26 @@ class CallCaptureRecordingChronoTest {
     }
 
     @Test
+    fun `the chrono does not tick before the next whole second`() {
+        var now = 5_400L
+        rule.setContent {
+            MeeshyTheme {
+                CallCaptureRecordingStop(startedAtMillis = 1L, elapsedMillis = { now }, onStop = {})
+            }
+        }
+        rule.onNodeWithContentDescription(spoken("0:05"), useUnmergedTree = true).assertExists()
+        now = 6_100L
+
+        rule.mainClock.advanceTimeBy(450)
+
+        rule.onNodeWithContentDescription(spoken("0:05"), useUnmergedTree = true).assertExists()
+
+        rule.mainClock.advanceTimeBy(200)
+
+        rule.onNodeWithContentDescription(spoken("0:06"), useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun `a new elapsed source is first read at the next tick, the loop never restarts`() {
         var swappedReads = 0
         var source by mutableStateOf<() -> Long>({ 5_000L })

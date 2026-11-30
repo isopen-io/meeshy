@@ -15,6 +15,7 @@ import {
   type ParticipantRightName,
 } from '../../services/participantRights';
 import { sendSuccess, sendBadRequest, sendForbidden, sendNotFound, sendInternalError, sendError } from '../../utils/response';
+import { SALON_ENTRY_UNVERIFIABLE } from '../../services/conversations/salonEntryConfirmation';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { MemberRole } from '@meeshy/shared/types/role-types';
 import { actorHasMinimumRole } from '@meeshy/shared/utils/conversation-authority';
@@ -294,7 +295,7 @@ export function registerParticipantWriteRoutes(
                       userId: { type: 'string' },
                       outcome: {
                         type: 'string',
-                        enum: ['new', 'rejoin', 'already-member', 'banned', 'not-found', 'community-forbidden', 'throttled'],
+                        enum: ['new', 'rejoin', 'already-member', 'banned', 'not-found', 'community-forbidden', 'not-community-member', 'unavailable', 'throttled'],
                         description: 'What happened to THIS identifier'
                       },
                       // Produit par `admitOneParticipant`, porté par
@@ -326,7 +327,9 @@ export function registerParticipantWriteRoutes(
         404: errorResponseSchema,
         410: errorResponseSchema,
         429: errorResponseSchema,
-        500: errorResponseSchema
+        500: errorResponseSchema,
+        // #20930 — la relecture de l'appartenance à la communauté a levé : réessayer.
+        503: errorResponseSchema
       }
     },
     preValidation: [requiredAuth]
@@ -424,6 +427,13 @@ export function registerParticipantWriteRoutes(
         if (seul.outcome === 'not-found') return sendNotFound(reply, 'User not found');
         if (seul.outcome === 'community-forbidden') {
           return sendForbidden(reply, 'Only admins and moderators can add people to a private community', { code: 'COMMUNITY_INVITE_FORBIDDEN' });
+        }
+        // #20930 — une course avec un retrait n'est pas un défaut de rang de l'appelant.
+        if (seul.outcome === 'not-community-member') {
+          return sendForbidden(reply, 'This user is no longer a member of the community', { code: 'COMMUNITY_MEMBERS_ONLY' });
+        }
+        if (seul.outcome === 'unavailable') {
+          return sendError(reply, SALON_ENTRY_UNVERIFIABLE.status, SALON_ENTRY_UNVERIFIABLE.message, { code: SALON_ENTRY_UNVERIFIABLE.code });
         }
         if (seul.outcome === 'banned') {
           return sendForbidden(reply, 'Cet utilisateur est banni de la conversation — levez le bannissement d\'abord');
