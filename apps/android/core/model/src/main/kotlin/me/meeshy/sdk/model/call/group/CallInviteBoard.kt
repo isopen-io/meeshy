@@ -27,6 +27,9 @@ sealed interface CallInviteNotice {
     /** La passerelle a refusé l'invitation au nom du budget des ajouts (`RATE_LIMITED`, #20802) : réessayer plus tard. */
     data object Throttled : CallInviteNotice
 
+    /** La passerelle n'a pas pu vérifier l'appartenance de l'invité (`SERVICE_UNAVAILABLE`, #21089) : réessayer, rien n'est refusé. */
+    data object Unverifiable : CallInviteNotice
+
     /** L'invité n'est pas un contact de l'appelant (`NOT_A_CONTACT`, #20821). */
     data class NotContact(val name: String) : CallInviteNotice
 
@@ -104,6 +107,7 @@ data class CallInviteBoard(
 
         private fun refusalNotice(code: String?, name: String?): CallInviteNotice = when (code) {
             "RATE_LIMITED" -> CallInviteNotice.Throttled
+            "SERVICE_UNAVAILABLE" -> CallInviteNotice.Unverifiable
             "NOT_A_CONTACT" -> name?.let(CallInviteNotice::NotContact) ?: CallInviteNotice.Failed
             "ALREADY_IN_CALL" -> name?.let(CallInviteNotice::AlreadyInCall) ?: CallInviteNotice.Failed
             "MAX_PARTICIPANTS_REACHED" -> CallInviteNotice.CallFull

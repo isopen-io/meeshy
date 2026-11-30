@@ -165,6 +165,7 @@
     <string name="call_invite_sheet_empty">No friends to add</string>
     <string name="call_invite_sheet_title">Add to the call</string>
     <string name="call_invite_unanswered">%1$s didn’t answer</string>
+    <string name="call_invite_unavailable">We couldn’t check right now: try again in a moment</string>
     <string name="call_journal_cancel">Cancel</string>
     <string name="call_journal_clear_action">Clear</string>
     <string name="call_journal_clear_all">Clear all</string>

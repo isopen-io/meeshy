@@ -224,6 +224,25 @@ describe('call:invite-participant — inviter, c’est faire entrer dans la conv
     expect(h.rings).toEqual([]);
   });
 
+  it('#21089 — relecture de l’appartenance en panne : l’accusé dit « réessayez » (SERVICE_UNAVAILABLE), personne ne sonne', async () => {
+    const h = harness({ route: 'admit-member', admitted: 'unavailable' });
+    expect(await h.invite({ callId: CALL, userId: DAVE })).toEqual({ success: false, code: 'SERVICE_UNAVAILABLE' });
+    expect(h.record).not.toHaveBeenCalled();
+    expect(h.rings).toEqual([]);
+  });
+
+  it('#21089 — après la bascule vers un groupe, une relecture en panne dit aussi « réessayez »', async () => {
+    const h = harness({ route: 'rebranch', rebranch: { kind: 'lost', conversationId: GROUP }, admitted: 'unavailable' });
+    expect(await h.invite({ callId: CALL, userId: DAVE })).toEqual({ success: false, code: 'SERVICE_UNAVAILABLE' });
+    expect(h.rings).toEqual([]);
+  });
+
+  it('#21089 — une personne qui n’est pas membre de la communauté reste un refus (PERMISSION_DENIED)', async () => {
+    const h = harness({ route: 'admit-member', admitted: 'not-community-member' });
+    expect(await h.invite({ callId: CALL, userId: DAVE })).toEqual({ success: false, code: 'PERMISSION_DENIED' });
+    expect(h.rings).toEqual([]);
+  });
+
   it('appel en tête-à-tête : il bascule vers le groupe, et la sonnerie porte le groupe', async () => {
     const h = harness({ route: 'rebranch' });
 
