@@ -3322,3 +3322,9 @@ socket jusqu'au client.
 
 0. Si la PR de #21022 n'est pas fusionnée : lire le run `sdk-tests.yml` 46324610142 (ou un plus récent sur la branche). S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #21022.
 1. La série des gardes `Duration` est au rendement décroissant : ne prendre #21075 que s'il ne reste rien de plus utile. Préférer #20975 et #20976 (iOS ; #20975 touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 98 — 2026-11-30 (en cours)
+
+- **Base** : `origin/dev` @ `0b0e5f0fa`. La PR #21076 du cycle 97 (#21022) est fusionnée (`f330499b5`). Aucune PR de la routine n'est ouverte.
+- **Branche** : `claude/determined-volta-jb6dwv`.
+- **Objectif** : **#20959** (le magasin du bilan d'appel Android borne le codec à l'écriture et à la lecture) et **#20976** (témoin « pas encore » du chrono du film Android).
