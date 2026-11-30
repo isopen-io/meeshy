@@ -2,6 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { callSummaryClientMessageId } from '@meeshy/shared/utils/call-summary';
 import type { ReactionService } from '../ReactionService';
 import { broadcastReactionMutation, type ReactionMutationManager } from '../../socketio/broadcastReactionMutation';
+import { reactionUpdateEventBestEffort } from '../../socketio/reactionUpdateEventBestEffort.js';
 import type { ActivityPrisma } from '../../socketio/emitConversationActivityUpdate';
 import { isEndToEndMode } from '../conversations/encryptionRegime';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
@@ -106,7 +107,21 @@ export async function reflectCallReactionOnBubble(
     });
   if (!added || added.unchanged) return false;
 
-  const event = await deps.reactions.createUpdateEvent(bubble.id, input.emoji, 'add', author.id, conversationId, input.userId);
+  // #21086 — la loi PARTAGÉE : une agrégation illisible OMET son champ au lieu
+  // d'emporter les trois audiences nommées juste en dessous. Ce site vit dans
+  // un `try` d'appel : sans elle, la panne de lecture faisait perdre l'emoji
+  // POUR TOUJOURS à qui était hors ligne, exactement ce que #20982 venait de
+  // réparer un cran plus bas.
+  const event = await reactionUpdateEventBestEffort({
+    reactions: deps.reactions,
+    messageId: bubble.id,
+    emoji: input.emoji,
+    action: 'add',
+    participantId: author.id,
+    conversationId,
+    userId: input.userId,
+    onError: (error) => logger.debug('call-reaction: aggregation read failed — serving the event without it', { callId: input.callId, error }),
+  });
   // #20982 — LES TROIS AUDIENCES, par la source unique des transports.
   //
   // Ce site n'en servait qu'une : l'émission à la room. Il n'appelait ni la file
