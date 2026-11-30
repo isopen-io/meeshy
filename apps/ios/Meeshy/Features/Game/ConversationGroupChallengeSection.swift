@@ -34,6 +34,8 @@ final class ConversationGroupChallengeModel: ObservableObject {
     /// La semaine lue par conversation, le temps de la session : rouvrir la fiche la peint sans attendre.
     private static var memory: [String: GroupChallengeWeek] = [:]
 
+    nonisolated deinit {}
+
     init(conversationId: String, service: GameGroupChallengeServiceProviding = GameService.shared) {
         self.conversationId = conversationId
         self.service = service
