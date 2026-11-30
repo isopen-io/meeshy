@@ -2840,23 +2840,17 @@ export class MeeshySocketIOManager {
       const displayName = user.displayName || `${user.firstName} ${user.lastName}`.trim() || user.username;
 
       // PRIVACY: exclure les viewers en relation de blocage bidirectionnel avec
-      // ce user, par leur ROOM PERSONNELLE.
+      // ce user, par leur ROOM PERSONNELLE. La relation est résolue SANS liste
+      // de candidats (la version d'avant passait `connectedUsers.keys()`, donc
+      // un `$in` dimensionné par le serveur entier).
       //
-      // La relation de blocage est résolue SANS liste de candidats. La version
-      // d'avant passait `connectedUsers.keys()` — toute la population connectée
-      // de la gateway — en candidats, si bien qu'une seule transition de
-      // présence portait un `$in` dimensionné par le serveur entier.
-      //
-      // **#21081 — l'exclusion portait leurs `socket.id`, lus dans
-      // `userSockets`.** Le raisonnement qui le justifiait est juste et dit
-      // lui-même pourquoi la room est équivalente : « un id en relation de
-      // blocage qui n'a aucun socket vivant n'apporte rien à `.except()` » —
-      // une room sans socket n'apporte rien non plus. Mais ce qu'il ne dit pas,
-      // c'est que `userSockets` est un état de PROCESSUS, muet sur les sockets
-      // des autres nœuds, alors que `emission.rooms` traverse les nœuds par le
-      // redis-adapter : un bloqueur connecté ailleurs recevait la présence.
-      // Une room est résolue PAR CHAQUE NŒUD, donc l'exclusion voyage avec la
-      // diffusion.
+      // **#21081 — c'était leurs `socket.id`, lus dans `userSockets`**, un état
+      // de PROCESSUS muet sur les sockets des autres nœuds, quand
+      // `emission.rooms` les traverse par le redis-adapter : un bloqueur
+      // connecté ailleurs recevait la présence. La room est équivalente pour
+      // la raison que ce commentaire donnait déjà — « un id qui n'a aucun
+      // socket vivant n'apporte rien à `.except()` », vrai d'une room vide — et
+      // chaque nœud la résout CHEZ LUI. Détail : `tasks/…-21081.md`.
       const blockedRooms = [...blockedUserIds].map(id => ROOMS.user(id));
 
       for (const emission of emissions) {

@@ -153,22 +153,18 @@
  * ─── CE QUE CET INVARIANT COUVRE, DEPUIS #21081 ─────────────────────────────
  *
  * **La grappe entière.** Il était LOCAL AU NŒUD, et #16800 l'écrivait ici
- * depuis sa pose : la liste d'exclusion se composait depuis `userSockets`, une
- * `Map` en mémoire par processus, alors que `io.to(room).emit(...)` traverse
- * les instances (l'adaptateur Redis est monté en production, `REDIS_URL` y
- * étant défini). Avec une SECONDE passerelle, un pair bloqué attaché au nœud B
- * aurait reçu une annonce émise depuis le nœud A — **une coordonnée GPS
- * vivante**, la plus sensible des quatre charges de cette famille.
+ * depuis sa pose : l'exclusion se composait depuis `userSockets`, une `Map` par
+ * processus, quand `io.to(room).emit(...)` traverse les instances. Avec une
+ * SECONDE passerelle, un pair bloqué attaché au nœud B aurait reçu une annonce
+ * du nœud A — **une coordonnée GPS vivante**, la plus sensible des quatre
+ * charges de cette famille. Le pronostic de cette note était juste, et c'est
+ * pourquoi la garde ne pouvait pas attendre : « elle s'armerait par une
+ * opération d'INFRASTRUCTURE, sans qu'un témoin rougisse ».
  *
- * Le pronostic de cette note était juste et il faut le dire : « la garde
- * s'armerait par une opération d'INFRASTRUCTURE, sans qu'un témoin rougisse ».
- * C'est exactement pourquoi elle ne pouvait pas attendre la seconde instance.
- *
- * L'exclusion se compose désormais de ROOMS PERSONNELLES (`_personalRoomsOf`),
- * que chaque nœud résout CHEZ LUI. **Et ce handler ne reçoit plus
- * `userSockets` du tout** : la carte n'avait d'autre usage que cette
- * exclusion, donc la retirer rend la régression structurellement impossible
- * plutôt que simplement interdite.
+ * Elle se compose de ROOMS PERSONNELLES (`_personalRoomsOf`), que chaque nœud
+ * résout CHEZ LUI, **et ce handler ne reçoit plus `userSockets` du tout** : la
+ * carte n'avait d'autre usage, donc la retirer rend la régression
+ * structurellement impossible plutôt qu'interdite.
  */
 
 import type { MeeshySocket as Socket } from '../typed-socket';
@@ -881,15 +877,7 @@ export class LocationHandler {
 
   /**
    * Les ROOMS PERSONNELLES des comptes à exclure — O(|bloqués|), comme chez les
-   * jumeaux.
-   *
-   * **#21081 — c'était leurs `socket.id`, lus dans `userSockets`.** Cette carte
-   * est un état de PROCESSUS (`socket-helpers.ts` : « un compte connecté à un
-   * autre nœud n'y a pas d'entrée ») et l'émission traverse les nœuds par le
-   * redis-adapter : un pair bloqué connecté ailleurs n'y avait aucune entrée,
-   * donc n'était pas exclu, et son nœud lui remettait **une coordonnée GPS
-   * vivante**. De la famille des quatre composeurs d'exclusion node-locaux du
-   * paquet, c'est celui dont la charge est la plus sensible.
+   * jumeaux. **#21081 — c'était leurs `socket.id` (voir l'en-tête).**
    *
    * La substitution ne change RIEN à un nœud unique : le doc-comment de
    * `getBlockRelatedUserIds` dit déjà qu'« un id de cet ensemble qui ne possède
