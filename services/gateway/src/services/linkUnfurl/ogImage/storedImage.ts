@@ -1,0 +1,72 @@
+/**
+ * LES OCTETS D'UNE IMAGE POUR L'APERÇU, ET SEULEMENT DU STOCKAGE (#21169).
+ *
+ * L'image d'aperçu d'une photo ou d'une vidéo se compose depuis le fichier que
+ * la ligne du média désigne — jamais depuis une adresse qu'on irait chercher au
+ * dehors : une colonne qui porte une adresse tierce n'a pas de clé, et rien ne
+ * part sur le réseau (pas de requête forgée par une donnée d'utilisateur).
+ *
+ * Un fichier SCELLÉ au repos ne sert pas : l'adresse nue d'un média ne le sert
+ * jamais (`routes/attachments/download.ts`), l'aperçu ne l'ouvre pas davantage.
+ * Absent, scellé, trop lourd ou seau muet : `null`, et l'image garde le fond de
+ * la graine.
+ */
+
+import path from 'node:path';
+import type { Readable } from 'node:stream';
+import { STORAGE_KEY_SHAPE } from '../../attachments/mediaUrlNormalization';
+import { isSafeStorageKey } from '../../storage/objects/MediaObjectStore';
+import {
+  atRestSealingOf,
+  isBucketUnavailable,
+  locateStoredBytes,
+  uploadRootOf,
+  type StoredBytesSource
+} from '../../../routes/attachments/storedBytes';
+import type { OgImageLoader } from './compose';
+
+/** Au-delà, l'image ne se décode pas pour un aperçu : la variante ≤ 1200 px est toujours bien plus légère. */
+export const OG_SOURCE_IMAGE_BYTES_MAX = 25_000_000;
+
+const STREAM_ROUTE = /^(?:https?:\/\/[^/]+)?\/api\/v1\/attachments\/file\/([^?#]+)$/i;
+
+/** La clé de stockage qu'une colonne de média désigne : une clé datée, ou l'adresse de flux de la passerelle. */
+export function storageKeyOfMediaUrl(value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? '';
+  if (STORAGE_KEY_SHAPE.test(trimmed)) return trimmed;
+  const encoded = STREAM_ROUTE.exec(trimmed)?.[1];
+  if (encoded === undefined) return null;
+  try {
+    const key = decodeURIComponent(encoded);
+    return isSafeStorageKey(key) ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readCapped(stream: Readable, max: number): Promise<Buffer | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of stream) {
+    const piece = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+    size += piece.length;
+    if (size > max) {
+      stream.destroy();
+      return null;
+    }
+    chunks.push(piece);
+  }
+  return Buffer.concat(chunks);
+}
+
+export function storedMediaImageLoader(source: StoredBytesSource = {}, max = OG_SOURCE_IMAGE_BYTES_MAX): OgImageLoader {
+  return async (ref) => {
+    if (!isSafeStorageKey(ref.key)) return null;
+    const filePath = path.join(uploadRootOf(source), ref.key);
+    if ((await atRestSealingOf(filePath, source)).kind === 'sealed') return null;
+    const stored = await locateStoredBytes(filePath, source);
+    if (stored === null || isBucketUnavailable(stored) || stored.size > max) return null;
+    const stream = await stored.open();
+    return stream === null ? null : readCapped(stream, max);
+  };
+}
