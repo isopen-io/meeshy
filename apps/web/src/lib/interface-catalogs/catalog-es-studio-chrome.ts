@@ -115,6 +115,7 @@ const esStudioChrome = {
   'story.studio.object.setBackground': 'Poner de fondo',
   'story.studio.object.replaceBackground': 'Reemplazar el fondo',
   'story.studio.background.menu.title': 'Fondo de la escena',
+  'story.studio.placement.photo': 'Colocar la foto en el marco — flechas para mover, + y − para ampliar',
   'story.studio.background.menu.edit': 'Editar el fondo',
   'story.studio.background.menu.retake': 'Volver a hacer una foto',
   'story.studio.background.menu.forward': 'Pasar a primer plano',

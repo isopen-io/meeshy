@@ -119,6 +119,7 @@ const frStudioChrome = {
   'story.studio.object.setBackground': 'Mettre en fond',
   'story.studio.object.replaceBackground': 'Remplacer le fond',
   'story.studio.background.menu.title': 'Fond de la scène',
+  'story.studio.placement.photo': 'Placer la photo dans le cadre — flèches pour déplacer, + et − pour agrandir',
   'story.studio.background.menu.edit': 'Modifier le fond',
   'story.studio.background.menu.retake': 'Reprendre une photo',
   'story.studio.background.menu.forward': 'Passer au premier plan',

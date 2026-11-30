@@ -1,10 +1,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import type { EntityImageFormat } from '@/lib/profile/entity-image-format';
 import type { StudioRetouchDeps } from '@/lib/stories/studio-retouch';
-import { flush, registerStudioBench } from '@/test-support/story-studio-bench';
+import { fakeRect, flush, registerStudioBench } from '@/test-support/story-studio-bench';
 
 import EntityImageRetouch from './entity-image-retouch';
 
@@ -40,10 +40,14 @@ const photo = (): File => new File([new Uint8Array([1, 2, 3])], 'moi.png', { typ
 /** Un canvas factice qui retient la taille demandée. */
 function recordingRender() {
   const sizes: (readonly [number, number])[] = [];
-  const draws: { count: number } = { count: 0 };
+  const draws: { count: number; last: readonly unknown[] } = { count: 0, last: [] };
   const paint = (key: string | symbol) => {
     if (key === 'measureText') return () => ({ width: 10 });
-    if (key === 'drawImage') return () => (draws.count += 1);
+    if (key === 'drawImage')
+      return (...args: unknown[]) => {
+        draws.count += 1;
+        draws.last = args;
+      };
     return () => undefined;
   };
   const render: StudioRetouchDeps = {
@@ -140,6 +144,120 @@ describe('la retouche d’une image d’identité ouvre le studio de la capture'
     act(() => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
+    expect(got.cancelled).toBe(true);
+    expect(got.done).toBeNull();
+  });
+});
+
+/**
+ * ON PLACE SA PHOTO DANS LE CADRE (#17266, jumelles iOS #17251 et Android
+ * #17257) — sous le rond ou le bandeau, le doigt glisse et pince, la souris
+ * glisse et tourne la molette, le clavier pousse aux flèches et agrandit à
+ * `+` / `−` ; « Terminé » peint la fenêtre placée, Annuler ne rend rien. La
+ * photo mesure 4 × 3 : sous le rond, elle montre 3 × 3 de sa source.
+ */
+describe('on place sa photo dans le cadre', () => {
+  const realImage = globalThis.Image;
+  beforeEach(() => {
+    class MeasuredImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readonly naturalWidth = 4;
+      readonly naturalHeight = 3;
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    globalThis.Image = MeasuredImage as unknown as typeof Image;
+  });
+  afterEach(() => {
+    globalThis.Image = realImage;
+  });
+
+  async function openPlaced(format: EntityImageFormat = 'avatar') {
+    const recorder = recordingRender();
+    const got = open(format, recorder.render);
+    await flush(() => document.querySelector('[data-entity-image-retouch] [data-story-stage-gestures]') !== null);
+    await flush();
+    stage()!.getBoundingClientRect = () => fakeRect({ top: 0, left: 0, width: 200, height: 200 / (format === 'avatar' ? 1 : 3) });
+    return { got, recorder, layer: document.querySelector<HTMLElement>('[data-story-stage-gestures]')! };
+  }
+
+  const finger = (target: Element, type: string, pointerId: number, clientX: number, clientY: number) =>
+    act(() => {
+      target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId, pointerType: 'touch', clientX, clientY }));
+    });
+
+  async function done(got: { done: File | null }) {
+    act(() => document.querySelector<HTMLButtonElement>('[data-story-retouch-done]')!.click());
+    await flush(() => got.done !== null);
+  }
+
+  /** La part de la source peinte : `[sx, sy, sw, sh]`. */
+  const sourceOf = (draws: { last: readonly unknown[] }) => draws.last.slice(1, 5) as [number, number, number, number];
+
+  test('glisser au doigt déplace la photo, et « Terminé » peint la fenêtre déplacée', async () => {
+    const { got, recorder, layer } = await openPlaced();
+    finger(layer, 'pointerdown', 1, 100, 100);
+    finger(layer, 'pointermove', 1, 110, 100);
+    finger(layer, 'pointermove', 1, 120, 100);
+    finger(layer, 'pointerup', 1, 120, 100);
+    await done(got);
+    const [sx, sy, sw, sh] = sourceOf(recorder.draws);
+    expect(sx).toBeCloseTo(0.2, 6);
+    expect(sy).toBeCloseTo(0, 6);
+    expect(sw).toBeCloseTo(3, 6);
+    expect(sh).toBeCloseTo(3, 6);
+  });
+
+  test('pincer à deux doigts agrandit la photo, le cadre restant couvert', async () => {
+    const { got, recorder, layer } = await openPlaced();
+    finger(layer, 'pointerdown', 1, 50, 100);
+    finger(layer, 'pointerdown', 2, 150, 100);
+    finger(layer, 'pointermove', 1, 25, 100);
+    finger(layer, 'pointermove', 2, 175, 100);
+    finger(layer, 'pointerup', 1, 25, 100);
+    finger(layer, 'pointerup', 2, 175, 100);
+    await done(got);
+    const [sx, sy, sw, sh] = sourceOf(recorder.draws);
+    expect(sw).toBeCloseTo(2, 6);
+    expect(sh).toBeCloseTo(2, 6);
+    expect(sx + sw / 2).toBeCloseTo(2, 6);
+    expect(sy + sh / 2).toBeCloseTo(1.5, 6);
+  });
+
+  test('la molette agrandit la photo', async () => {
+    const { got, recorder, layer } = await openPlaced();
+    act(() => {
+      layer.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 }));
+    });
+    await done(got);
+    const [, , sw] = sourceOf(recorder.draws);
+    expect(sw).toBeCloseTo(3 / Math.exp(0.2), 6);
+  });
+
+  test('les flèches du clavier déplacent la bannière 3:1', async () => {
+    const { got, recorder } = await openPlaced('banner');
+    const keys = document.querySelector<HTMLButtonElement>('[data-entity-image-placement]')!;
+    expect(keys.getAttribute('aria-label')).not.toBe('');
+    act(() => {
+      keys.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    await done(got);
+    expect(recorder.sizes).toEqual([[1500, 500]]);
+    const [sx, sy, sw, sh] = sourceOf(recorder.draws);
+    expect(sx).toBeCloseTo(0, 6);
+    expect(sw).toBeCloseTo(4, 6);
+    expect(sh).toBeCloseTo(4 / 3, 6);
+    expect(sy).toBeCloseTo((3 - 4 / 3) / 2 - 0.1 * (4 / 3), 6);
+  });
+
+  test('placer puis ✕ ne rend rien', async () => {
+    const { got, layer } = await openPlaced();
+    finger(layer, 'pointerdown', 1, 100, 100);
+    finger(layer, 'pointermove', 1, 140, 100);
+    finger(layer, 'pointerup', 1, 140, 100);
+    act(() => document.querySelector<HTMLButtonElement>('[data-story-retouch-cancel]')!.click());
     expect(got.cancelled).toBe(true);
     expect(got.done).toBeNull();
   });

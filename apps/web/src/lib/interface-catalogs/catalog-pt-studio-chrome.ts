@@ -115,6 +115,7 @@ const ptStudioChrome = {
   'story.studio.object.setBackground': 'Definir como fundo',
   'story.studio.object.replaceBackground': 'Substituir o fundo',
   'story.studio.background.menu.title': 'Fundo da cena',
+  'story.studio.placement.photo': 'Posicionar a foto no quadro — setas para mover, + e − para ampliar',
   'story.studio.background.menu.edit': 'Editar o fundo',
   'story.studio.background.menu.retake': 'Tirar outra foto',
   'story.studio.background.menu.forward': 'Trazer para a frente',

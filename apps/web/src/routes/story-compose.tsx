@@ -101,6 +101,7 @@ import { useStudioBackgroundSound } from '@/routes/use-studio-background-sound';
 import { useStudioCompositeHash } from '@/routes/use-studio-composite-hash';
 import { useStudioTextBox } from '@/routes/use-studio-text-box';
 import { RETOUCH_DRAFTS, useStudioRetouchFinish, type StudioRetouch } from '@/routes/use-studio-retouch';
+import { useEntityImagePlacement } from '@/routes/use-entity-image-placement';
 import { EDIT_DRAFTS, studioEditSaver, type StudioEdit } from '@/routes/use-studio-edit';
 import type { StudioSeededPiece } from '@/lib/stories/studio-retouch-finish';
 import { useStudioObjects } from '@/routes/use-studio-objects';
@@ -386,6 +387,7 @@ function StoryStudio({
   }, []);
   /** La page COURANTE, écrite par une plaque à la demande (#8518). */
   const editPage = useCallback<StudioPageEdit>((change, key) => edit((current) => withPage(current, current.currentPage, change), key), [edit]);
+  const placement = useEntityImagePlacement({ format: retouch?.format, page, editPage });
 
   useEffect(() => {
     if (viewerId !== null && !purgedRef.current) deps.drafts.set(viewerId, studioSnapshotOf(draft, language, kind));
@@ -936,6 +938,7 @@ function StoryStudio({
           stageRef={stageRef}
           capture={quick.capture}
           {...(retouch?.format !== undefined ? { format: retouch.format } : {})}
+          placement={placement}
           pageId={page.id}
           locked={publishing}
           preview={{ document: previewDocument, carrier: PREVIEW_CARRIER, preferredLanguages: reader.languages, onContentReady: remeasureText, onClock: setClock }}

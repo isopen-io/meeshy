@@ -115,6 +115,7 @@ const itStudioChrome = {
   'story.studio.object.setBackground': 'Imposta come sfondo',
   'story.studio.object.replaceBackground': 'Sostituisci lo sfondo',
   'story.studio.background.menu.title': 'Sfondo della scena',
+  'story.studio.placement.photo': 'Posiziona la foto nella cornice — frecce per spostare, + e − per ingrandire',
   'story.studio.background.menu.edit': 'Modifica lo sfondo',
   'story.studio.background.menu.retake': 'Scatta di nuovo',
   'story.studio.background.menu.forward': 'Porta in primo piano',

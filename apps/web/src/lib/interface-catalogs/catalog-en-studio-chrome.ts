@@ -115,6 +115,7 @@ const enStudioChrome = {
   'story.studio.object.setBackground': 'Set as background',
   'story.studio.object.replaceBackground': 'Replace background',
   'story.studio.background.menu.title': 'Scene background',
+  'story.studio.placement.photo': 'Place the photo in the frame — arrows to move, + and − to zoom',
   'story.studio.background.menu.edit': 'Edit background',
   'story.studio.background.menu.retake': 'Retake a photo',
   'story.studio.background.menu.forward': 'Bring to foreground',
