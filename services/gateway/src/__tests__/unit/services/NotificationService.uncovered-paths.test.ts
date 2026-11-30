@@ -107,6 +107,7 @@ jest.mock('../../../utils/logger', () => ({
 
 const mockChildLogger = { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn(), trace: jest.fn() };
 jest.mock('../../../utils/logger-enhanced', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../../../utils/logger-enhanced'),
   notificationLogger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() },
   securityLogger: {
     logViolation: jest.fn(),
@@ -122,6 +123,10 @@ jest.mock('../../../services/CacheStore', () => ({
 }));
 
 import { NotificationService } from '../../../services/notifications/NotificationService';
+import {
+  consumePairNotificationBudget,
+  resetPairNotificationBudgets,
+} from '../../../services/notifications/pair-notification-budget';
 import * as notificationsIndex from '../../../services/notifications/index';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isWithinDnd } from '@meeshy/shared/utils/notification-dnd';
@@ -703,60 +708,60 @@ describe('NotificationService — Uncovered Paths', () => {
   });
 
   // ==============================================
-  // cleanupOldMentions / cleanupOldReactions
+  // Le budget d'une paire — porté par la grappe depuis #21078
   // ==============================================
+  //
+  // Trois témoins vivaient ici, et ils interrogeaient les deux `Map` d'INSTANCE
+  // (`recentMentions`, `recentReactions`) à travers un `as any`. Ils sont partis
+  // avec elles (#21078), et il faut dire ce que le troisième faisait :
+  //
+  //   it('should evict oldest entry when MAX_MENTION_MAP_ENTRIES exceeded')
+  //     → expect(recentMentions.has(firstKey)).toBe(false)
+  //
+  // Il assertait que la carte supprime la **première clé INSÉRÉE**, en
+  // l'appelant « oldest ». Ce n'est pas la moins récente : une entrée insérée
+  // tôt et rafraîchie à l'instant était la première évincée. Autrement dit, le
+  // seau SATURÉ d'un expéditeur se libérait dès qu'il faisait entrer assez de
+  // paires nouvelles — le contournement nommé en 3. de #21078 — et ce témoin le
+  // gelait comme une propriété voulue, sous un nom qui décrivait autre chose
+  // que son assertion.
+  //
+  // > **Un témoin peut geler un défaut, et son NOM est ce qui le rend
+  // > invisible.** « oldest » se relit comme une politique d'ancienneté ; ce
+  // > qui était écrit sous le nom était un ordre d'insertion.
+  //
+  // Ce qui le remplace garde la propriété qui SURVIT au portage, et que la
+  // fenêtre Redis tient par construction : aucune autre paire ne rend son
+  // budget à une paire saturée.
 
-  describe('cleanupOldMentions', () => {
-    it('should remove stale mention timestamps', () => {
-      const recentMentions = (service as any).recentMentions as Map<string, number[]>;
-      const now = Date.now();
-      const WINDOW_MS = (service as any).MENTION_WINDOW_MS;
-      recentMentions.set('stale-pair', [now - WINDOW_MS - 1000]);
-      recentMentions.set('fresh-pair', [now - 1000]);
-      recentMentions.set('mixed-pair', [now - WINDOW_MS - 1000, now - 1000]);
-
-      (service as any).cleanupOldMentions();
-
-      expect(recentMentions.has('stale-pair')).toBe(false);
-      expect(recentMentions.has('fresh-pair')).toBe(true);
-      expect(recentMentions.get('mixed-pair')).toHaveLength(1);
+  describe('le budget d’une paire ne se libère pas par le trafic des autres (#21078)', () => {
+    beforeEach(() => {
+      resetPairNotificationBudgets();
     });
-  });
 
-  describe('cleanupOldReactions', () => {
-    it('should remove stale reaction timestamps', () => {
-      const recentReactions = (service as any).recentReactions as Map<string, number[]>;
-      const now = Date.now();
-      const WINDOW_MS = (service as any).REACTION_WINDOW_MS;
-      recentReactions.set('stale-pair', [now - WINDOW_MS - 1000]);
-      recentReactions.set('fresh-pair', [now]);
+    it('saturer une paire puis faire entrer 200 autres paires ne rouvre pas la première', async () => {
+      const PAIRE = ['spammeur', 'victime'] as const;
 
-      (service as any).cleanupOldReactions();
+      const cinq = await Promise.all(
+        Array.from({ length: 5 }, () => consumePairNotificationBudget('mention', ...PAIRE))
+      );
+      expect(cinq).toEqual([true, true, true, true, true]);
+      expect(await consumePairNotificationBudget('mention', ...PAIRE)).toBe(false);
 
-      expect(recentReactions.has('stale-pair')).toBe(false);
-      expect(recentReactions.has('fresh-pair')).toBe(true);
-    });
-  });
-
-  // ==============================================
-  // consumeMentionBudget — map overflow
-  // ==============================================
-
-  describe('consumeMentionBudget — map overflow eviction', () => {
-    it('should evict oldest entry when MAX_MENTION_MAP_ENTRIES exceeded', () => {
-      const recentMentions = (service as any).recentMentions as Map<string, number[]>;
-      const MAX_ENTRIES = (service as any).MAX_MENTION_MAP_ENTRIES as number;
-
-      for (let i = 0; i < MAX_ENTRIES; i++) {
-        recentMentions.set(`pair-${i}`, [Date.now()]);
+      for (let i = 0; i < 200; i += 1) {
+        await consumePairNotificationBudget('mention', 'spammeur', `tiers-${i}`);
       }
-      expect(recentMentions.size).toBe(MAX_ENTRIES);
 
-      const firstKey = recentMentions.keys().next().value;
-      (service as any).consumeMentionBudget('new-sender', 'new-recipient');
+      // L'ancienne carte aurait évincé l'entrée de `victime` — insérée la
+      // première — et rendu son budget au spammeur.
+      expect(await consumePairNotificationBudget('mention', ...PAIRE)).toBe(false);
+    });
 
-      expect(recentMentions.size).toBe(MAX_ENTRIES);
-      expect(recentMentions.has(firstKey)).toBe(false);
+    it('les deux familles ont des seaux distincts : saturer les mentions ne ferme pas les réactions', async () => {
+      for (let i = 0; i < 5; i += 1) await consumePairNotificationBudget('mention', 'a', 'b');
+      expect(await consumePairNotificationBudget('mention', 'a', 'b')).toBe(false);
+
+      expect(await consumePairNotificationBudget('reaction', 'a', 'b')).toBe(true);
     });
   });
 

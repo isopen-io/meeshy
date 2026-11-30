@@ -38,6 +38,10 @@
  */
 
 import { NotificationService } from '../NotificationService';
+import {
+  consumePairNotificationBudget,
+  resetPairNotificationBudgets,
+} from '../pair-notification-budget';
 import { aliveAndUnblocked, userRelationRows } from '../../../__tests__/helpers/linked-to-everyone';
 
 const AUTHOR_ID = 'author-1';
@@ -105,6 +109,11 @@ const asClient = (prisma: PrismaDouble): ConstructorParameters<typeof Notificati
   prisma as unknown as ConstructorParameters<typeof NotificationService>[0];
 
 describe("les éventails passent par les méthodes de l'instance, résolues à l'appel (#7093)", () => {
+  // Le budget de paire est une ressource de PROCESSUS (#21078) : il se réarme
+  // explicitement, là où un champ d'instance repartait avec son objet.
+  beforeEach(() => {
+    resetPairNotificationBudgets();
+  });
   it("createFriendContentNotificationsBatch appelle le createNotification de l'instance, même remplacé après construction", async () => {
     const prisma = makePrisma();
     const service = new NotificationService(asClient(prisma));
@@ -122,15 +131,18 @@ describe("les éventails passent par les méthodes de l'instance, résolues à l
     expect(prisma.notification.create).not.toHaveBeenCalled();
   });
 
-  it("createCommentMentionNotificationsBatch honore l'anti-spam de l'instance", async () => {
+  it("createCommentMentionNotificationsBatch honore l'anti-spam de la paire", async () => {
     const prisma = makePrisma();
     const service = new NotificationService(asClient(prisma));
     const spy = jest.spyOn(service, 'createNotification').mockResolvedValue(null);
 
-    (service as unknown as { recentMentions: Map<string, number[]> }).recentMentions.set(
-      'commenter:u1',
-      Array(5).fill(Date.now())
-    );
+    // Le budget d'une paire est celui de la GRAPPE depuis #21078 : il ne se
+    // sature plus en écrivant une `Map` d'instance par un `as any`, mais en
+    // dépensant ses cinq jetons par la loi elle-même. Le témoin y gagne — il
+    // n'affirme plus rien sur la forme du compteur, seulement sur la règle.
+    for (let i = 0; i < 5; i += 1) {
+      await consumePairNotificationBudget('mention', 'commenter', 'u1');
+    }
 
     // `PUBLIC` ⇒ `filterPostConsumers` rend ses candidats tels quels, sans
     // requête ; u1 et u2 sont des liens du commentateur (#14168) : l'audience

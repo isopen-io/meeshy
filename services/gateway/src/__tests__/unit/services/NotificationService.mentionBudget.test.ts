@@ -51,6 +51,14 @@ jest.mock('../../../utils/logger', () => require('../../helpers/notification-ser
 jest.mock('../../../utils/logger-enhanced', () => require('../../helpers/notification-service-doubles').makeLoggerEnhancedModule());
 
 import { NotificationService } from '../../../services/notifications/NotificationService';
+import { resetPairNotificationBudgets } from '../../../services/notifications/pair-notification-budget';
+
+// #21078 — les deux budgets par paire vivent désormais dans Redis, derrière une
+// ressource de PROCESSUS (`pair-notification-budget.ts`), là où ils étaient des
+// champs d'instance renouvelés avec l'objet. Un plafond de grappe ne se réarme
+// donc plus en reconstruisant le service : il se réarme EXPLICITEMENT, et c'est
+// ce que fait la ligne ajoutée au `beforeEach` ci-dessous. Sans elle, les cinq
+// jetons de la paire sont déjà dépensés au deuxième témoin du fichier.
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 
 const SENDER = 'sender-1';
@@ -82,6 +90,7 @@ describe('le budget de mention vaut 5 par minute et par paire (#17073)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    resetPairNotificationBudgets();
     harness = buildService();
   });
 

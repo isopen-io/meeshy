@@ -1,0 +1,172 @@
+/**
+ * Le budget de notification d'une PAIRE — cinq par minute, par expéditeur et
+ * par destinataire, porté par la GRAPPE (#21078).
+ *
+ * ## Ce que ce module remplace, et pourquoi
+ *
+ * Deux fenêtres vivaient dans des `Map` d'INSTANCE de `NotificationService` :
+ * `recentMentions` et sa jumelle `recentReactions`, douze lignes plus bas.
+ * Mesuré en livrant #21033, le coût par ordre de gravité :
+ *
+ * 1. **Le plafond était multiplié par le nombre d'instances.** Avec N
+ *    passerelles derrière l'équilibreur, une paire obtenait 5·N notifications
+ *    par minute — et rien dans le code ne disait N. Les deux autres budgets du
+ *    dépôt (`utils/contact-identifier-budget.ts`,
+ *    `utils/community-addition-budget.ts`) vivent dans Redis pour cette raison
+ *    exacte. Le défaut était même DOUBLE dans un seul processus : le repli
+ *    `getSharedNotificationService() ?? new NotificationService(prisma)`
+ *    (`notification-service-registry.ts`) donne un seau neuf à chacune des
+ *    instances de repli, et quatre sites de production l'empruntent.
+ * 2. **Un redémarrage remettait les compteurs à zéro** : un déploiement était
+ *    une fenêtre où le plafond n'existait pas.
+ * 3. **L'éviction libérait le seau d'un tiers.** Au-delà de
+ *    `MAX_MENTION_MAP_ENTRIES`, la carte supprimait la PREMIÈRE clé INSÉRÉE —
+ *    pas la moins récente — si bien qu'un expéditeur qui faisait entrer assez
+ *    de paires nouvelles évinçait sa propre entrée saturée. Ce troisième point
+ *    disparaît par CONSTRUCTION ici : une fenêtre Redis s'efface par sa durée
+ *    de vie, et aucune clé n'en chasse une autre.
+ *
+ * ## La QUESTION et le DÉBIT sont deux opérations, et c'est la propriété de #17073
+ *
+ * > **Un prédicat qui répond « peut-on ? » ne doit pas écrire.** Sa signature
+ * > ne dit rien de sa mutation, donc rien n'empêche un second appelant de
+ * > l'interroger — et le coût d'une question devient une réponse fausse.
+ *
+ * `consumePairNotificationBudget` est le SEUL site qui débite ;
+ * `pairNotificationBudgetAllows` est la question pure que l'éventail pose en
+ * filtre. Elle s'appuie sur `RateLimiter.peek`, qui ne touche ni le compte ni
+ * la durée de vie — un `increment` de coût nul n'en est pas un substitut : sur
+ * une clé absente, `INCRBY key 0` la CRÉE et lui fait poser une fenêtre.
+ *
+ * Les deux rendent le même verdict sur le même état, et c'est vérifié : la
+ * question lit `remaining`, jamais `retryAfter`, qui ne se pose qu'AU-DESSUS du
+ * plafond et répondrait « ça passe » sur un seau exactement plein.
+ *
+ * ## Redis absent ou en panne : FAIL-OPEN
+ *
+ * `consume` et `peek` rendent `null` quand le magasin n'a rien pu dire, et le
+ * geste PASSE. C'est l'arbitrage des deux autres budgets du dépôt : un débit
+ * est une borne d'ABUS, pas une garde d'autorisation — un silence de
+ * notification ne se rattrape pas, et l'enjeu n'est pas un secret. Les refus
+ * d'accès (sourdine, blocage, appartenance, protection du contenu) restent en
+ * amont et ne dépendent d'aucun seau.
+ *
+ * Sans hôte posé (tests unitaires, scripts), le repli est le magasin MÉMOIRE de
+ * `createCustomRateLimiter` — borné et partagé par le processus, donc par
+ * toutes les instances de `NotificationService`. `resetPairNotificationBudgets`
+ * est le seul moyen d'en repartir à zéro, et il existe pour les témoins : une
+ * ressource de processus a besoin d'un réarmement EXPLICITE là où un champ
+ * d'instance se renouvelait avec son objet.
+ */
+
+import type { Redis } from 'ioredis';
+import type { RateLimiter } from '../../utils/rate-limiter';
+
+/**
+ * Le limiteur est chargé au PREMIER débit, pas à l'import.
+ *
+ * `utils/rate-limiter` construit son journal AU CHARGEMENT
+ * (`enhancedLogger.child(…)`), et `NotificationService` est importé par une
+ * centaine de suites dont le double de `logger-enhanced` est PARTIEL — un
+ * import en tête de ce module faisait échouer 37 d'entre elles avant leur
+ * premier témoin, sur une pile qui nomme `rate-limiter.ts` et non le double
+ * fautif. C'est la forme loyale du piège que le `CLAUDE.md` du paquet décrit
+ * (« un double PARTIEL perd en silence tout ce que le module GAGNE ») : ici il
+ * ne cache rien, il casse bruyamment, et la bonne réponse est de ne pas
+ * imposer une chaîne d'import à qui ne débite rien.
+ *
+ * Accessoirement, c'est la même paresse que `contact-identifier-budget.ts` :
+ * un seau ne se construit qu'au premier appelant qui en a besoin.
+ */
+function fabrique(): typeof import('../../utils/rate-limiter').createCustomRateLimiter {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  return (require('../../utils/rate-limiter') as typeof import('../../utils/rate-limiter'))
+    .createCustomRateLimiter;
+}
+
+export const PAIR_NOTIFICATION_BUDGET = {
+  maxPerMinute: 5,
+  windowMs: 60_000,
+} as const;
+
+/**
+ * Les deux familles qui partagent la règle, chacune avec son SEAU — nommer la
+ * même paire et lui réagir sont deux gestes, et saturer l'un ne doit pas fermer
+ * l'autre.
+ */
+export type PairNotificationFamily = 'mention' | 'reaction';
+
+const PREFIXES: Readonly<Record<PairNotificationFamily, string>> = {
+  mention: 'notif:pair:mention',
+  reaction: 'notif:pair:reaction',
+};
+
+let hostRedis: Redis | null = null;
+let seaux: Partial<Record<PairNotificationFamily, RateLimiter>> = {};
+
+/**
+ * Le Redis dont les seaux portent le plafond de la grappe. Posé une fois au
+ * démarrage (`server.ts`) : c'est le MÊME client que les autres budgets, donc
+ * les mêmes clés pour toutes les passerelles.
+ *
+ * Poser un hôte JETTE les seaux déjà construits : un limiteur garde son magasin
+ * à vie, et le réutiliser contre un nouvel hôte compterait dans l'ancien.
+ */
+export function setPairNotificationBudgetRedis(redis: Redis | null): void {
+  hostRedis = redis;
+  seaux = {};
+}
+
+/** Repart de zéro — pour les témoins, et pour eux seuls. */
+export function resetPairNotificationBudgets(): void {
+  hostRedis = null;
+  seaux = {};
+}
+
+function seau(family: PairNotificationFamily): RateLimiter {
+  const existant = seaux[family];
+  if (existant) return existant;
+  const cree = fabrique()(
+    {
+      max: PAIR_NOTIFICATION_BUDGET.maxPerMinute,
+      windowMs: PAIR_NOTIFICATION_BUDGET.windowMs,
+      keyPrefix: PREFIXES[family],
+    },
+    hostRedis ?? undefined
+  );
+  seaux[family] = cree;
+  return cree;
+}
+
+function cleDePaire(senderId: string, recipientId: string): string {
+  return `${senderId}:${recipientId}`;
+}
+
+/**
+ * « Reste-t-il un jeton pour cette paire ? » — la question PURE, qui n'écrit
+ * rien. Un magasin muet répond « oui » (fail-open).
+ */
+export async function pairNotificationBudgetAllows(
+  family: PairNotificationFamily,
+  senderId: string,
+  recipientId: string
+): Promise<boolean> {
+  const info = await seau(family).peek(cleDePaire(senderId, recipientId));
+  if (!info) return true;
+  return info.remaining > 0;
+}
+
+/**
+ * Débite un jeton si le budget le permet — le SEUL site qui écrit. Un magasin
+ * muet laisse passer (fail-open), et n'a alors rien compté : il n'y a rien à
+ * rendre.
+ */
+export async function consumePairNotificationBudget(
+  family: PairNotificationFamily,
+  senderId: string,
+  recipientId: string
+): Promise<boolean> {
+  const info = await seau(family).consume(cleDePaire(senderId, recipientId), 1);
+  if (!info) return true;
+  return info.retryAfter === undefined;
+}

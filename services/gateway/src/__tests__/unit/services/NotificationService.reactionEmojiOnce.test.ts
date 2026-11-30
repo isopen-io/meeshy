@@ -2,6 +2,18 @@ import { NotificationService } from '../../../services/notifications/Notificatio
 import { NOTIFICATION_LANGUAGES } from '@meeshy/shared/utils/notification-strings';
 import { textSynthesis } from '../../../services/notifications/content-synthesis';
 
+
+import { resetPairNotificationBudgets } from '../../../services/notifications/pair-notification-budget';
+
+// #21078 — les budgets de mention et de réaction par paire sont passés d'un
+// champ d'INSTANCE à une ressource de PROCESSUS (portée par Redis en
+// production). Ils ne repartent donc plus à zéro en reconstruisant le
+// service : ce réarmement explicite rend à chaque témoin du fichier les cinq
+// jetons de sa paire, que le témoin précédent aurait sinon dépensés.
+beforeEach(() => {
+  resetPairNotificationBudgets();
+});
+
 /**
  * #9049 — une réaction se lit « a réagi 🔥 à votre message : « … » » : l'émoji
  * UNE fois, et le nom de l'acteur jamais dans le corps quand le titre le porte.

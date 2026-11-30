@@ -14,6 +14,7 @@ import { logger } from '../utils/logger';
 import { socketIOAdminRoutes } from './socketio-admin-routes';
 import { setEngagementEmitIOProvider } from '../services/engagement/engagement-emit-registry';
 import { setCommunityAdmissionBudgetHost } from '../services/conversations/communitySalonAdmissionBudget';
+import { setPairNotificationBudgetRedis } from '../services/notifications/pair-notification-budget';
 import { shareTogetherCuts } from '../services/together/togetherDeps';
 import { GameStateBroadcast, setGameStateBroadcast } from '../services/game/GameStateBroadcast';
 import { gravedGameRevision } from '../services/game/GameRevision';
@@ -64,6 +65,12 @@ export class MeeshySocketIOHandler {
     setEngagementEmitIOProvider(() => this.socketIOManager?.getIO());
     // L'invitation dans un appel paie les seaux des ajouts de CE serveur (#20740).
     setCommunityAdmissionBudgetHost(fastify);
+    // Les budgets de mention et de réaction par PAIRE sont ceux de la grappe,
+    // pas ceux d'un processus (#21078) : sans ce Redis, chaque passerelle
+    // rouvrirait son propre « 5 par minute ». Posé ici parce que
+    // `NotificationService` n'est pas servi par une route Fastify — même
+    // raison, et même endroit, que le seau des ajouts juste au-dessus.
+    setPairNotificationBudgetRedis(fastify.redis ?? null);
     // Les enveloppes libsignal partent vers la room de LEUR appareil (#3706).
     setE2EEEnvelopeIOProvider(() => this.socketIOManager?.getIO());
     // Une séance « ensemble » s'arrête dans le geste qui ferme sa porte, dès le démarrage (#17022).
