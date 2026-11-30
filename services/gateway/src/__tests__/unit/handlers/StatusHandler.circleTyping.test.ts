@@ -37,7 +37,7 @@ function makeRoomIo(occupantKeys: readonly string[]) {
   return { in: () => ({ fetchSockets: async () => sockets }) } as any;
 }
 
-function setup(options: { anonymousTyper?: boolean; links?: readonly CircleLink[]; absentsDesCartes?: readonly string[] } = {}) {
+function setup(options: { anonymousTyper?: boolean; sansLigneDuFrappeur?: boolean; links?: readonly CircleLink[]; absentsDesCartes?: readonly string[] } = {}) {
   const members = [TYPER, CONNAISSANCE, INCONNU, AMI_BLOQUEUR];
   const world = messagingWorld({
     links: options.links ?? [
@@ -51,9 +51,24 @@ function setup(options: { anonymousTyper?: boolean; links?: readonly CircleLink[
       displayName: id,
       blockedUserIds: id === AMI_BLOQUEUR ? [TYPER] : [],
     })),
+    // #21083 — un invité de lien a une LIGNE de participation, simplement sans
+    // compte (`Participant.userId` est `String?`). La modéliser en RETIRANT sa
+    // ligne confondait « pas de cercle, c'est prouvé » avec « on ne sait rien »,
+    // ce qui est exactement la conflation que ce lot ferme : le témoin
+    // ci-dessous passait alors par la branche fautive, et son nom disait
+    // « invité de lien » pendant que son monde n'en contenait aucun.
+    //
+    // `sansLigneDuFrappeur` reste réglable, et sert maintenant à modéliser le
+    // cas qui n'a PAS de nom dans le produit : la ligne qui cesse d'être active
+    // en cours de rafale.
     participants: members
-      .filter((id) => !(options.anonymousTyper && id === TYPER))
-      .map((id, index) => ({ id: `p${index}`, conversationId: CONV, userId: id, isActive: true })),
+      .filter((id) => !(options.sansLigneDuFrappeur && id === TYPER))
+      .map((id, index) => ({
+        id: options.anonymousTyper && id === TYPER ? TYPER : `p${index}`,
+        conversationId: CONV,
+        userId: options.anonymousTyper && id === TYPER ? null : id,
+        isActive: true,
+      })),
   });
   const prisma = {
     ...world.prisma,
@@ -119,10 +134,26 @@ describe('typing:start — la frappe suit le cercle (#14107)', () => {
   });
 
   it('un invité de lien qui écrit garde la règle d\'avant : seul le blocage l\'exclut', async () => {
+    // Sa ligne est PRÉSENTE et porte `userId: null` — la seule forme qui
+    // PROUVE l'absence de cercle. L'inconnu n'est donc pas exclu, et le
+    // bloqueur l'est.
     const { handler, socket, excepted, emitted } = setup({ anonymousTyper: true });
     await handler.handleTypingStart(socket as never, { conversationId: CONV });
     expect(emitted).toEqual(['typing:start']);
     expect(excepted).toEqual([[ROOMS.user(AMI_BLOQUEUR)]]);
+  });
+
+  it('#21083 — une ligne du frappeur INTROUVABLE retombe sur les CERCLES, jamais sur le blocage seul', async () => {
+    // Le cas fautif : un frappeur INSCRIT dont la participation cesse d'être
+    // active en cours de rafale. Son absence de la lecture valait « invité de
+    // lien, donc pas de cercle », strictement plus faible — l'inconnu recevait
+    // alors sa frappe. Le monde évalue le vrai `where` : si la borne ne nommait
+    // pas sa ligne sous les deux colonnes, ce témoin et le précédent ne
+    // pourraient pas être verts ensemble.
+    const { handler, socket, excepted, emitted } = setup({ sansLigneDuFrappeur: true });
+    await handler.handleTypingStart(socket as never, { conversationId: CONV });
+    expect(emitted).toEqual(['typing:start']);
+    expect([...(excepted[0] ?? [])].sort()).toEqual([ROOMS.user(AMI_BLOQUEUR), ROOMS.user(INCONNU)].sort());
   });
 });
 

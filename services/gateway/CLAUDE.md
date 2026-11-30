@@ -1258,6 +1258,33 @@ Trois corollaires, tous mesurés dans ce lot :
   réplicas rend `null` pour un message parfaitement vivant. Source unique :
   `NotificationService.messageLiveness`.
 
+- **Et un verdict à trois états exige une LECTURE à trois réponses (#21083).**
+  La forme est juste et ne suffit pas : `_getBlockedSocketIdsInRoom` décidait
+  laquelle des deux lois gouverne une frappe sur
+  `participants.some((p) => p.userId === userId)`, où « invité de lien, donc sans
+  cercle » et « on ne sait pas » s'écrasaient sur un même `false` — l'ignorance
+  héritant du régime le plus PERMISSIF. Mais la troisième réponse était
+  **inatteignable** : la borne nommait les lignes par
+  `{ userId: { in: boundedKeys } }` et `Participant.userId` est NUL pour un
+  invité, donc sa ligne ne pouvait pas revenir, et la projection ne ramenait pas
+  `id`. Poser le verdict enrichi sur cette lecture aurait classé TOUT invité de
+  lien en `unproven`, donc sous une loi qui ne nomme personne pour un
+  `Participant.id` : une fuite bornée échangée contre une panne générale.
+  **La question n'est pas « mes trois cas sont-ils justes ? » mais « la lecture
+  qui m'alimente peut-elle PRODUIRE mes trois cas ? »**, et elle se répond sur
+  le `where` et le `select`. **Un témoin de VALEUR n'atteste une clause que si
+  son double la LIT** — mesuré dans les deux harnais : sous un
+  `jest.fn().mockResolvedValue(rows)` le cas « invité de lien » reste VERT même
+  si la clause ne peut pas nommer sa ligne ; devant le monde qui évalue le
+  `where` (`__tests__/helpers/messaging-circle-world.ts` +
+  `mongo-where.ts`) il ROUGIT. C'est la précision qui manquait à « une lecture
+  résolue se garde par DEUX témoins, un de PROJECTION et un de VALEUR » : le
+  premier est le seul instrument là où le double ne juge rien, et le témoin de
+  LOI appartient au monde qui évalue. Et la polarité se rend STRUCTURELLE, jamais conditionnelle :
+  seul un invité PROUVÉ obtient la loi faible, toute autre réponse passe par les
+  cercles. Détail :
+  `tasks/lessons/2026-11-30-un-verdict-a-trois-etats-exige-une-lecture-a-trois-reponses.md`.
+
 - **Un doc-comment qui EXEMPTE une unité d'une règle que sa voisine applique se
   vérifie comme une affirmation.** Celui de `loadMessagePrismSource` disait « pour
   les éventails dont la lecture n'est PAS un gate d'éligibilité » : vrai du code,
