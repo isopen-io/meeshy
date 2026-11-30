@@ -1221,3 +1221,15 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Revue adversariale : BLOQUANTE (un membre réadmis dans la fenêtre était annoncé parti et sorti des rooms), corrigée dans le lot avec les points 2, 3 et 5 ; restent notés dans #21054 : arrêt du processus entre fermeture et solde, salon passé dans une autre communauté privée (la réouverture rend l'état d'avant le rejeu, comme avant le lot).
 - Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/services/conversations`, `src/services/conversations`, `ExpiredShareLinksCleanupService*`, `tsc-never-loaded`, `server-emit-door-sweep`, `src/__tests__/unit/routes/conversations`, `src/__tests__/security` : 167 suites, 1 750 témoins verts.
 - Prochain lot recommandé : #21054, puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 23:37 UTC
+
+- Début du run : #21057 (#21034) fusionnée dans `dev` (`566cf1fa8`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `salonWithdrawalBacklog.ts` ni `salonWithdrawalReplay.ts`.
+- Lot : #21054 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- Éviction : le hachage `salon-withdrawal:pending` ne porte plus d'expiration (la production tourne Redis en `volatile-lru`, qui n'évince que les clés à expiration) ; `persist` à chaque inscription et à chaque passe qui le trouve non vide ; la rétention de sept jours se tient entrée par entrée et l'abandon s'écrit en erreur. Hôte non mesuré (injoignable) : une politique `allkeys-*` rouvrirait le trou, c'est écrit dans la décision.
+- Famine : `salon-withdrawal:attempts` compte les passes qui GARDENT une entrée (seulement l'entrée lue, remis à zéro par une nouvelle inscription, effacé au solde, orphelins retirés à la lecture) ; erreur à chaque passe au-delà de 24 ; le lot se compose les moins tentées d'abord.
+- Inter-instances : décision écrite de ne rien ajouter (une seule instance de passerelle ; même borne de 30 s que toutes les portes qui referment une ligne ; à faire pour le cache ENTIER le jour du passage à plusieurs instances). Décision : `services/gateway/decisions/2026-11-29-le-registre-des-fermetures-de-salon-manquees-n-expire-pas-21054.md`.
+- Témoins : `salon-withdrawal-backlog-durability.test.ts` (13). Rouges prouvés : 8 avant le code, 1 sous mutation du tri, 2 sous retour de l'expiration, 3 sous mutation des correctifs d'audit.
+- Revue adversariale : non bloquante ; corrigés dans le lot les quatre constats faibles (compteur orphelin, tentative héritée par une réinscription, hachage hérité gardant son expiration jusqu'à la prochaine inscription, compteur mémoire non retiré à l'éviction de la part mémoire).
+- Gates locales : `tsc --noEmit` 0 ; 174 suites (balayages, cliquets, gardes, décisions, conversations, rejeu), 1 605 témoins verts.
+- Prochain lot recommandé : #20930 ; #20889 / #20874 / #20872 attendent le porteur.

@@ -4,7 +4,12 @@ import { endConversationMembership } from '../../socketio/endConversationMembers
 import { arrivalFingerprint } from './salonEntryConfirmation';
 import { loadSalonCommunity } from './communityMembershipSync';
 import type { SalonExitDeps } from './communitySalonExit';
-import { salonWithdrawalBacklog, type PendingSalonWithdrawal, type SalonWithdrawalBacklog } from './salonWithdrawalBacklog';
+import {
+  salonWithdrawalBacklog,
+  SALON_WITHDRAWAL_STARVING_PASSES,
+  type PendingSalonWithdrawal,
+  type SalonWithdrawalBacklog,
+} from './salonWithdrawalBacklog';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { emitServerEvent } from '../../socketio/serverEmit';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
@@ -255,6 +260,22 @@ async function endMembership(deps: SalonWithdrawalReplayDeps, missed: PendingSal
 }
 
 /**
+ * #21054 — une entrée gardée passe après passe (relecture ou fermeture en
+ * panne) se compte, et au-delà d'un jour de passes s'écrit en ERREUR à chaque
+ * passe : un occupant reste actif dans un salon où il n'a pas le droit d'être,
+ * et seul un humain peut lever ce qui bloque. Identifiants seulement.
+ */
+async function alertIfStarving(backlog: SalonWithdrawalBacklog, missed: PendingSalonWithdrawal): Promise<void> {
+  const attempts = await backlog.noteKept(missed);
+  if (attempts < SALON_WITHDRAWAL_STARVING_PASSES) return;
+  logger.error('missed salon withdrawal starving: kept pass after pass, occupant still active', {
+    participantId: missed.participantId,
+    conversationId: missed.conversationId,
+    attempts,
+  });
+}
+
+/**
  * #20950 — LE REJEU des fermetures d'entrée manquées.
  *
  * Chaque entrée est une décision prise des minutes ou des heures plus tôt : la
@@ -277,7 +298,9 @@ export async function replayMissedSalonWithdrawals(
     if (!(await backlog.claimPass(SALON_WITHDRAWAL_REPLAY_LOCK_SECONDS))) return counts;
     const pending = await backlog.pending(options.take ?? SALON_WITHDRAWAL_REPLAY_BATCH, options.now);
     for (const missed of pending) {
-      counts[await replayOne(deps, backlog, missed, options.now)] += 1;
+      const verdict = await replayOne(deps, backlog, missed, options.now);
+      if (verdict === 'kept') await alertIfStarving(backlog, missed);
+      counts[verdict] += 1;
     }
   } catch (error) {
     logger.error('missed salon withdrawals replay failed', { error });
