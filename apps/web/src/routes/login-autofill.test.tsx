@@ -82,8 +82,8 @@ describe('/login — le code de second facteur est borné à six chiffres', () =
     return code;
   }
 
-  test('maxlength vaut 6', () => {
-    expect(twoFactorScreen().getAttribute('maxlength')).toBe('6');
+  test('aucun maxlength : un code collé « 123 456 » garderait sinon « 123 45 » avant le tri des chiffres', () => {
+    expect(twoFactorScreen().hasAttribute('maxlength')).toBe(false);
   });
 
   test('« 1234567 » laisse « 123456 »', () => {

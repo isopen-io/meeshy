@@ -175,7 +175,6 @@ export function PhoneCodeForm({
             inputMode="numeric"
             autoComplete="one-time-code"
             enterKeyHint="done"
-            maxLength={6}
             autoFocus
             value={phoneCode}
             onInput={(e) => setPhoneCode(e.currentTarget.value.replace(/\D/g, '').slice(0, 6))}

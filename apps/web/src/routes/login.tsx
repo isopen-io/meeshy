@@ -397,7 +397,6 @@ export function LoginDoors({
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  maxLength={6}
                   aria-label={translate(language, 'login.twoFactor.code')}
                   value={twoFactorCode}
                   onInput={(e) => setTwoFactorCode(e.currentTarget.value.replace(/\D/g, '').slice(0, 6))}

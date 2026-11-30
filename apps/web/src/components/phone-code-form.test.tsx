@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -83,10 +84,22 @@ describe('le numéro et le code SMS se valident par Entrée (#21151)', () => {
     const host = await mountAtCodeStep(deps);
     const input = host.querySelector<HTMLInputElement>('#activation-phone-code');
     expect(input?.form).not.toBeNull();
-    expect(input?.maxLength).toBe(6);
+    expect(input?.hasAttribute('maxlength')).toBe(false);
     expect(input?.getAttribute('enterkeyhint')).toBe('done');
     expect(input?.getAttribute('autocomplete')).toBe('one-time-code');
     expect(buttonNamed(host, 'Valider')?.type).toBe('submit');
+  });
+
+  test('un code collé « 654 321 » garde ses six chiffres', async () => {
+    const { deps } = recorder();
+    const host = await mountAtCodeStep(deps);
+    const input = host.querySelector<HTMLInputElement>('#activation-phone-code');
+    if (input === null) throw new Error('champ du code absent');
+    act(() => {
+      input.value = '654 321';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(input.value).toBe('654321');
   });
 
   test('Entrée sur un code à 5 chiffres ne vérifie rien, à 6 chiffres vérifie une fois', async () => {
