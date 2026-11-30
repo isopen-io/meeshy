@@ -10,7 +10,7 @@ import { SERVER_EVENTS, type ConversationRestoredEventData } from '@meeshy/share
 import { broadcastToUser } from '../../utils/socket-broadcast';
 import { announceConversationLanguageChange } from '../../services/message-translation/conversationLanguageChanges';
 import { planSalonReturn } from '../../services/conversations/communityMembershipSync';
-import { confirmSalonEntry } from '../../services/conversations/salonEntryConfirmation';
+import { checkSalonEntry, SALON_ENTRY_UNVERIFIABLE } from '../../services/conversations/salonEntryConfirmation';
 import { rejoinRestoredMembership } from './utils/rejoin-restored-membership';
 import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission';
 
@@ -127,7 +127,12 @@ export async function restoreConversationForMe(
       // vient d'être réactivée.
       // #20890 — un retrait de la communauté commis entre le verdict et cette
       // écriture ne laisse pas la ligne rallumée : elle se referme, avant toute annonce.
-      if (!(await confirmSalonEntry(prisma, { ...salonReturn, userId, participantId: participant.id, conversationId, now: new Date(), withdrawTo: { deletedForMe: participant.deletedForMe } }))) return refuseNonMemberReturn(reply);
+      const check = await checkSalonEntry(prisma, { ...salonReturn, userId, participantId: participant.id, conversationId, now: new Date(), withdrawTo: { deletedForMe: participant.deletedForMe } });
+      if (check === 'withdrawn') return refuseNonMemberReturn(reply);
+      // #20930 — la relecture a levé : la ligne est rendue « supprimée pour moi », et on réessaie.
+      if (check === 'unverifiable') {
+        return sendError(reply, SALON_ENTRY_UNVERIFIABLE.status, SALON_ENTRY_UNVERIFIABLE.message, { code: SALON_ENTRY_UNVERIFIABLE.code });
+      }
       invalidateParticipantLookup(participant.id, conversationId);
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: participant.language, readerUserId: userId });
 

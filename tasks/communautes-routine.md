@@ -36,6 +36,7 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-11-28 | Désactiver une communauté publique referme ses salons : ses occupants y entrent en silence, les autres sortent (passerelle) | voir réveil du 2026-11-28 21:37 | #16739 | voir réveil du 2026-11-28 21:37 |
 | 2026-11-28 | Une sortie de salon perdue se rattrape, et une entrée concurrente d'un retrait ne survit pas (passerelle) | voir réveil du 2026-11-28 23:37 | #16711 | voir réveil du 2026-11-28 23:37 |
 | 2026-11-29 | Une entrée dans un salon privé qui échoue à mi-course ne laisse ni occupant, ni usage de lien, ni annonce en double (passerelle) | voir réveil du 2026-11-29 05:37 | #20900 | voir réveil du 2026-11-29 05:37 |
+| 2026-11-30 | Une entrée refusée dans un salon de communauté dit la vraie raison (course ou panne), et les salons d'une communauté se lisent par index (passerelle) | voir réveil du 2026-11-30 01:37 | #20930 | voir réveil du 2026-11-30 01:37 |
 
 ## 2026-11-07 — lot 1
 
@@ -1233,3 +1234,15 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Revue adversariale : non bloquante ; corrigés dans le lot les quatre constats faibles (compteur orphelin, tentative héritée par une réinscription, hachage hérité gardant son expiration jusqu'à la prochaine inscription, compteur mémoire non retiré à l'éviction de la part mémoire).
 - Gates locales : `tsc --noEmit` 0 ; 174 suites (balayages, cliquets, gardes, décisions, conversations, rejeu), 1 605 témoins verts.
 - Prochain lot recommandé : #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-30 — réveil 01:37 UTC
+
+- Début du run : #21077 (#21054) ouverte, dispatch `ci.yml` 46327092132 en cours sur `81c0297f7` ; `dev` n'avait touché aucun de ses fichiers. Il est passé au vert à 02:04 UTC et une session parallèle l'a fusionnée dans `dev` (`e9190e167`) et a fermé #21054 avec sa preuve, quelques secondes avant ce run.
+- Lot suivant dans le même réveil : #20930 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule ; aucune branche vivante sur ces chemins (#21066 touche `schema.prisma`, un autre modèle).
+- `checkSalonEntry` (`salonEntryConfirmation.ts`) rend `confirmed | withdrawn | unverifiable` ; les deux derniers referment la ligne pareillement (fail-closed). `confirmSalonEntry` reste la projection booléenne (envoi depuis l'ancienne collection, débannissement : aucune cause à dire). `admitAndConfirmSalonEntry` devient `admitAndCheckSalonEntry`.
+- Codes : course sur `POST /conversations/:id/participants` (forme `userId`) ⇒ 403 `COMMUNITY_MEMBERS_ONLY` (au lieu de `COMMUNITY_INVITE_FORBIDDEN`, l'appelant étant admin) ; forme en lot ⇒ `not-community-member` / `unavailable` par personne ; relecture en panne ⇒ 503 `COMMUNITY_MEMBERSHIP_UNVERIFIABLE` sur l'ajout, l'invitation, la jonction par lien (usage rendu) et `restore-for-me`. 503 déclaré dans les cinq schémas de réponse.
+- `Conversation @@index([communityId], map: "Conversation_communityId_idx")` et `packages/shared/prisma/migrations/2026-11-30-conversation-community-id-index.mongodb.js` (idempotente, DRY_RUN, mesure `explain` avant/après écrite dans l'en-tête). **Non jouée** : staging d'abord ; production avec le feu vert du porteur, après `db.Conversation.getIndexes()`.
+- Témoins : `salon-entry-confirmation.test.ts` (+5), `community-salon-doors.test.ts` (+4, un réécrit), `community-salon-return-doors.test.ts` (+1), `conversation-community-id-index-migration.test.ts` (5). Rouges prouvés : 11 avant le code.
+- Revue adversariale : non bloquante. Corrigés dans le lot : 503 non déclaré (les SDK iOS et Android rejouent un 503 trois fois ; sans danger, chaque rejeu repart du verdict — écrit sur place), limite « `unverifiable` ne garantit pas une ligne fermée si la fermeture lève » écrite, témoin en lot renforcé. Détaché : #21089 (la porte d'appel dit encore « refus » sur une panne).
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/routes`, `src/__tests__/security`, `src/routes/__tests__`, `src/__tests__/unit/services/conversations`, `src/services/conversations`, `src/routes/conversations`, `src/__tests__/route-manifest`, `tsc-never-loaded` : 1 114 suites, 16 293 témoins verts.
+- Prochain lot recommandé : #21089 (petit), puis le doublon `isActive` + `deletedAt` de `Community` / `CommunityMember` ; #20889 / #20874 / #20872 attendent le porteur.

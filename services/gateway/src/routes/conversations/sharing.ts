@@ -492,7 +492,9 @@ export function registerSharingRoutes(
         // `/links/:key/members` (#4167) le font déjà pour 410/409.
         409: errorResponseSchema,
         410: errorResponseSchema,
-        500: errorResponseSchema
+        500: errorResponseSchema,
+        // #20930 — la relecture de l'appartenance à la communauté a levé : réessayer.
+        503: errorResponseSchema
       }
     },
     // #4167/#4353 — désormais un ADAPTATEUR MINCE au sens exact où

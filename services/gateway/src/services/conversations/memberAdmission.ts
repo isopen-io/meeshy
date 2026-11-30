@@ -16,7 +16,7 @@ import type { NotificationService } from '../notifications/NotificationService';
 import { applyCommunityAdmission, planSalonEntry, type CommunityAdmission, type SalonCommunity } from './communityMembershipSync';
 import type { UndoableCommunityAddition } from '../../utils/community-addition-budget';
 import { givenBackOnFailure } from './communitySalonAdmissionBudget';
-import { admitAndConfirmSalonEntry } from './salonEntryConfirmation';
+import { admitAndCheckSalonEntry } from './salonEntryConfirmation';
 import { communityMemberAnnouncerOverIO } from '../community-member-broadcast';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 
@@ -31,8 +31,13 @@ export type ParticipantAdmissionVerdict = {
    * `community-forbidden` (#16695) : le salon appartient à une communauté
    * PRIVÉE dont la personne n'est pas membre, et l'appelant n'y fait entrer
    * personne (ni créateur, ni administrateur, ni modérateur de la communauté).
+   *
+   * `not-community-member` (#20930) : la personne a été retirée de la
+   * communauté entre le verdict et l'écriture — la ligne s'est refermée.
+   * `unavailable` (#20930) : la relecture de son appartenance a levé — la
+   * ligne s'est refermée aussi (fail-closed), mais rien n'est refusé : on réessaie.
    */
-  readonly outcome: 'new' | 'rejoin' | 'already-member' | 'banned' | 'not-found' | 'community-forbidden' | 'throttled';
+  readonly outcome: 'new' | 'rejoin' | 'already-member' | 'banned' | 'not-found' | 'community-forbidden' | 'not-community-member' | 'unavailable' | 'throttled';
   readonly participantId?: string;
   /** `throttled` (#20703) : le budget des ajouts sans accord est épuisé — dans combien de secondes réessayer. */
   readonly retryAfter?: number;
@@ -219,14 +224,15 @@ export async function admitConversationMember(
 
   // #16711 — retiré de la communauté pendant l'entrée : la ligne se referme, rien ne s'annonce.
   // #20900 — une adhésion qui lève referme la ligne aussi, et le débit se rend.
-  const confirmed = await givenBackOnFailure(spend, admitAndConfirmSalonEntry(prisma, {
+  const check = await givenBackOnFailure(spend, admitAndCheckSalonEntry(prisma, {
     community, admission: communityAdmission, userId, participantId: joinedParticipantId, conversationId, now: joinedAt,
     // #20933 — une réintégration démentie rend la ligne à son état d'avant.
     withdrawTo: entry.departure,
     // #20993 — et seulement sur une ligne qui porte encore ce que cet ajout a écrit.
     wrote: entry.outcome === 'rejoin' ? { ...addedMemberFields, ...REJOIN_WITHOUT_LINK } : addedMemberFields,
   }, (guard) => applyCommunityAdmission(prisma, guard.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, ports.io))));
-  if (!confirmed) return { userId, outcome: 'community-forbidden' };
+  if (check === 'withdrawn') return { userId, outcome: 'not-community-member' };
+  if (check === 'unverifiable') return { userId, outcome: 'unavailable' };
   announceConversationLanguageChange({ kind: 'arrival', conversationId, language: addedMemberFields.language, readerUserId: userId });
 
 

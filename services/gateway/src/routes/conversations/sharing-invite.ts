@@ -38,7 +38,7 @@ import {
   planSalonEntry,
 } from '../../services/conversations/communityMembershipSync';
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
-import { admitAndConfirmSalonEntry } from '../../services/conversations/salonEntryConfirmation';
+import { admitAndCheckSalonEntry, SALON_ENTRY_UNVERIFIABLE } from '../../services/conversations/salonEntryConfirmation';
 
 const logger = enhancedLogger.child({ module: 'ConversationInviteRoute' });
 
@@ -112,7 +112,9 @@ export function registerInviteRoute(
         403: errorResponseSchema,
         404: errorResponseSchema,
         429: errorResponseSchema,
-        500: errorResponseSchema
+        500: errorResponseSchema,
+        // #20930 — la relecture de l'appartenance à la communauté a levé : réessayer.
+        503: errorResponseSchema
       }
     },
     onRequest: [fastify.authenticate]
@@ -375,14 +377,18 @@ export function registerInviteRoute(
       }
       // #16711 — retirée de la communauté pendant l'invitation : la ligne se referme, rien ne s'annonce.
       // #20900 — une adhésion qui lève referme la ligne aussi, et le débit se rend.
-      const confirmed = await givenBackOnFailure(spend, admitAndConfirmSalonEntry(fastify.prisma, {
+      const check = await givenBackOnFailure(spend, admitAndCheckSalonEntry(fastify.prisma, {
         community, admission: communityAdmission, userId, participantId: newMember.id, conversationId, now: new Date(),
         // #20933 — une réintégration démentie rend la ligne à son état d'avant.
         withdrawTo: entry.departure,
         // #20993 — et seulement sur une ligne qui porte encore ce que cette invitation a écrit.
         wrote: entry.outcome === 'rejoin' ? { ...invitedMemberFields, ...REJOIN_WITHOUT_LINK } : invitedMemberFields,
       }, (guard) => applyCommunityAdmission(fastify.prisma, guard.communityId, communityAdmission, communityMemberAnnouncerFrom(fastify))));
-      if (!confirmed) return sendForbidden(reply, 'This user is no longer a member of the community', { code: 'COMMUNITY_MEMBERS_ONLY' });
+      if (check === 'withdrawn') return sendForbidden(reply, 'This user is no longer a member of the community', { code: 'COMMUNITY_MEMBERS_ONLY' });
+      // #20930 — la relecture a levé : la ligne s'est refermée, mais rien n'est refusé — on réessaie.
+      if (check === 'unverifiable') {
+        return sendError(reply, SALON_ENTRY_UNVERIFIABLE.status, SALON_ENTRY_UNVERIFIABLE.message, { code: SALON_ENTRY_UNVERIFIABLE.code });
+      }
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: invitedMemberFields.language, readerUserId: userId });
 
       // `social.conversation_invite` (#8959) — même crédit que
