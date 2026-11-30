@@ -77,7 +77,7 @@ public fun PhoneNumberHintChip(onNumber: (String) -> Unit, modifier: Modifier = 
 @Composable
 internal fun PhoneNumberHintChipContent(isAvailable: Boolean, onUse: () -> Unit, modifier: Modifier = Modifier) {
     if (!isAvailable) return
-    val title = stringResource(R.string.phone_number_hint_use_this_phone)
+    val title = stringResource(R.string.use_this_phone_number)
     MeeshyChipRow(
         chips = listOf(MeeshyChip(id = Unit, title = title, icon = MeeshyIcons.Smartphone, kind = MeeshyChipKind.Action)),
         selection = emptySet(),
