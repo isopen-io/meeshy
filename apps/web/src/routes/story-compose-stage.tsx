@@ -316,7 +316,9 @@ export function StudioStageGestures({
       clearTimeout(current.timer);
       current.timer = null;
     }
-    if (current !== null && current.hit === null && capture === null && placement !== undefined && !current.inField && !current.menu && Math.hypot(event.clientX - current.x, event.clientY - current.y) >= DRAG_THRESHOLD) {
+    // L'invite « écrire » couvre le centre de la carte : un doigt qui y GLISSE
+    // place la photo, seul un toucher sans glissé y écrit.
+    if (current !== null && current.hit?.kind !== 'object' && capture === null && placement !== undefined && !current.inField && !current.menu && Math.hypot(event.clientX - current.x, event.clientY - current.y) >= DRAG_THRESHOLD) {
       current.moved = true;
       placement.begin();
       placing.current = { from: [{ x: current.x, y: current.y }] };

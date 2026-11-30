@@ -252,6 +252,21 @@ describe('on place sa photo dans le cadre', () => {
     expect(sy).toBeCloseTo((3 - 4 / 3) / 2 - 0.1 * (4 / 3), 6);
   });
 
+  test('glisser depuis le centre, sous l’invite « écrire », déplace la photo sans ouvrir la saisie', async () => {
+    const { got, recorder, layer } = await openPlaced();
+    const invite = document.querySelector<HTMLTextAreaElement>('[data-story-text-input]')!;
+    invite.getBoundingClientRect = () => fakeRect({ top: 88, left: 15, width: 170, height: 24 });
+    finger(layer, 'pointerdown', 1, 100, 100);
+    finger(layer, 'pointermove', 1, 110, 100);
+    finger(layer, 'pointermove', 1, 120, 100);
+    finger(layer, 'pointerup', 1, 120, 100);
+    expect(document.activeElement).not.toBe(invite);
+    await done(got);
+    const [sx, , sw] = sourceOf(recorder.draws);
+    expect(sx).toBeCloseTo(0.2, 6);
+    expect(sw).toBeCloseTo(3, 6);
+  });
+
   test('placer puis ✕ ne rend rien', async () => {
     const { got, layer } = await openPlaced();
     finger(layer, 'pointerdown', 1, 100, 100);
