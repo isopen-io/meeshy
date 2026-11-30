@@ -220,6 +220,31 @@ qui n'expose que des constantes pures : « la bonne réponse n'est même pas
 > pas de relecture qui l'attrape, seulement un lot qui a besoin d'une clé de
 > plus.
 
+**Et le lot a commis l'erreur que sa propre leçon venait de nommer.** Le
+relevé des harnais à recâbler a été fait sur un motif de NOM DE FICHIER —
+`ConversationViewing*.test.ts`, `LocationHandler*.test.ts` — et il a manqué
+`src/socketio/__tests__/conversation-viewing-e2e.test.ts`, qui construit le même
+handler sous un autre nom. Le site n'a pas rougi en suite (ts-jest ne typeche
+plus les tests depuis #10203, et une clé en trop est inerte à l'exécution) : il
+est sorti du **cliquet de types** (#6160, gate A), passé de 76 à 77.
+
+> Deux heures après avoir écrit « une énumération se vérifie sur le MÉCANISME,
+> pas sur la famille par laquelle on les a trouvés », je l'ai énumérée par la
+> famille — et c'est un compilateur, pas une relecture, qui l'a dit. **Écrire
+> une règle ne l'applique pas au lot qui l'écrit** (le dépôt le note déjà à
+> propos de #20183) ; la relire contre son propre diff est une ÉTAPE, pas une
+> évidence. La commande juste était `grep -rn 'userSockets' src/`, sans
+> restriction de chemin, et elle rend aussi la bonne réponse pour ce qu'il faut
+> LAISSER (`CallEventsHandler`, qui lit déjà `io.in(ROOMS.user(id)).fetchSockets()`
+> — l'idiome que ce lot adopte, et un précédent de plus).
+
+Et c'est la seconde fois dans ce lot que le COMPILATEUR tient le rôle du
+relevé : il avait déjà dit que `userSockets` était devenu inutile chez deux
+handlers (`TS6133`). **Un lot qui retire une dépendance obtient gratuitement
+l'inventaire de ses usages**, à condition de jouer le gate qui le voit — pour la
+production `tsc -p tsconfig.json`, pour les tests `tsconfig.test.json`, et « la
+suite passe » n'est pas la même affirmation que « le fichier typeche ».
+
 **Le budget de taille, et ce qu'il a coûté de juste.** Trois fichiers sont passés
 hors budget sur mes seuls doc-comments : `LocationHandler.ts` (999 → 1000, le
 seuil), `MeeshySocketIOManager.ts` (3555 → 3561) et
@@ -248,11 +273,15 @@ entier et dédiée, dans `StatusHandler.circleTyping`.
 | mutation 1 — exclusion ramenée aux `socket.id` | **5 témoins ROUGES** (`circleTyping`) |
 | mutation 2 — énumération ramenée à `connectedUsers` | **1 témoin ROUGE**, le seul qui nomme l'autre nœud |
 | mutation 3 — une room non prouvée servie comme VIDE | **4 témoins ROUGES** sur les trois chemins, le contrôle restant vert |
-| `src/socketio` + `src/__tests__/unit/socketio` | **340 suites / 4 478 témoins verts** |
-| budgets de taille (prod + tests), `security`, `route-manifest`, `module-shadowing`, `detached-promise-catch-sweep`, `server-emit-door-sweep`, `audience-law`, `locationBlockExclusion`, `claude-md-paths-exist` | 59 suites / 475 témoins verts |
+| `src/socketio` + `src/__tests__/unit/socketio` + `src/__tests__/unit/handlers` | **358 suites / 4 825 témoins verts** |
+| budgets de taille (prod + tests), `security`, `route-manifest`, `module-shadowing`, `detached-promise-catch-sweep`, `server-emit-door-sweep`, `audience-law`, `locationBlockExclusion`, `claude-md-paths-exist`, `jest-suite-count` | 60 suites / 477 témoins verts |
 | `tsc --noEmit` passerelle | 0 erreur |
+| cliquet de types des tests (#6160, gate A) | **77 → 76**, le plafond tenu (l'excédent était à moi, voir ci-dessus) |
 
-Branche partie de `origin/dev` à `d89ee30bb` et le contenant.
+**Tout rejoué sur l'arbre FUSIONNÉ** (doctrine #18654) : `origin/dev` à
+`41a090c11` est fusionnée dans la branche, sans conflit — aucun des 20 fichiers
+qu'elle apporte n'est touché par ce lot. Branche partie de `origin/dev` à
+`d89ee30bb` et contenant `41a090c11`.
 
 ## Suivi
 
