@@ -224,6 +224,8 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
           originalLanguage: true,
           messageType: true,
           messageSource: true,
+          // #21177 — l'origine du texte : la bulle pré-remplie par la NSE porte son marqueur.
+          origin: true,
           isEdited: true,
           editedAt: true,
           thirdPartyEditorId: true,
