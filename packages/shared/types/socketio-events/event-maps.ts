@@ -224,6 +224,7 @@ import type { PhoneReachabilityChangedEventData, PhoneReachabilityClearedEventDa
 import type { InactivityAlertEventData, InactivityClearedEventData } from '../inactivity-check.js';
 import type { PhoneCallEndedEventData, PhoneCallStartedEventData } from '../phone-call.js';
 import type { FallClearedEventData, FallDetectedEventData } from '../fall-detection.js';
+import type { PollClosedEventData, PollVotedEventData } from '../poll.js';
 import type { BloodMovedEventData, BloodProximityEventData } from '../blood-location.js';
 import type { ContactExchangeReceivedEventData } from '../contact-exchange.js';
 import type {
@@ -453,6 +454,8 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.PHONE_CALL_ENDED]: (data: PhoneCallEndedEventData) => void;
   [SERVER_EVENTS.FALL_DETECTED]: (data: FallDetectedEventData) => void;
   [SERVER_EVENTS.FALL_CLEARED]: (data: FallClearedEventData) => void;
+  [SERVER_EVENTS.POLL_VOTED]: (data: PollVotedEventData) => void;
+  [SERVER_EVENTS.POLL_CLOSED]: (data: PollClosedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_CHANGED]: (data: SharedLocationChangedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_ENDED]: (data: SharedLocationEndedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_OWN_CHANGED]: (data: SharedLocationOwnChangedEventData) => void;

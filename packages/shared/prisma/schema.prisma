@@ -1995,6 +1995,54 @@ model Reaction {
   @@index([participantId, createdAt(sort: Desc)]) // User's reaction timeline
 }
 
+/// #12638 — une option de sondage : un rang stable (`o1` … `o10`) et son texte.
+type PollOption {
+  id   String
+  text String
+}
+
+/// #12638 — le SONDAGE porté par un message de type `poll` (sa question est le
+/// `content` du message). Écrit par la passerelle seule ; jamais dans une
+/// conversation chiffrée de bout en bout (`POLL_E2EE_UNSUPPORTED`).
+/// Index : `migrations/2026-11-27-poll-indexes.mongodb.js` (pas de `db push`, #9035).
+/// @see packages/shared/types/poll.ts
+model Poll {
+  id                   String       @id @default(auto()) @map("_id") @db.ObjectId
+  conversationId       String       @db.ObjectId
+  messageId            String       @unique @db.ObjectId
+  creatorParticipantId String       @db.ObjectId
+  question             String
+  options              PollOption[]
+  multipleChoice       Boolean      @default(false)
+  /// Un sondage anonyme ne nomme ses votants à personne, auteur compris.
+  anonymous            Boolean      @default(false)
+  closesAt             DateTime?
+  /// Fermé (échéance constatée ou geste de l'auteur) ; null = ouvert.
+  closedAt             DateTime?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  votes PollVote[]
+
+  @@index([conversationId])
+}
+
+/// #12638 — LE vote d'un membre : une ligne par (sondage, participant), ses
+/// options choisies dedans. Retirer son vote supprime la ligne.
+model PollVote {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  pollId        String   @db.ObjectId
+  participantId String   @db.ObjectId
+  optionIds     String[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  poll Poll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, participantId], name: "poll_vote_unique")
+  @@index([pollId])
+}
+
 /// Réaction emoji sur un commentaire de post par un utilisateur
 model CommentReaction {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId

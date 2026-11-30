@@ -29,6 +29,7 @@ import { registerMessageAfterReadRoutes } from './messages-after-read';
 import { registerMessageCaptureRoutes } from './messages-capture';
 import { registerSharedTranslationRoutes } from './shared-translations';
 import { registerMessageSearchRoute } from './messages-search';
+import { registerPollRoutes } from './polls';
 
 export { SendMessageBodySchema } from './messages-send';
 export { buildAfterWatermarkClause } from './messages-list-query';
@@ -118,4 +119,6 @@ export function registerMessagesRoutes(
   registerSharedTranslationRoutes(fastify, prisma, participantAuth);
 
   registerMessageSearchRoute(fastify, prisma, optionalAuth);
+
+  registerPollRoutes(fastify, prisma, participantAuth, getMessagingService, socketIOHandler);
 }
