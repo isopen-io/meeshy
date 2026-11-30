@@ -749,6 +749,16 @@ jobs:
           cd apps/web
           node scripts/check-institutional.mjs
 
+      # LE CADRE DE LA VITRINE (#21170) : la barre tient sur une rangée, le menu
+      # `<details>` s'ouvre sans script et tient dans l'écran, le pied montre
+      # ses trois groupes et « Supprimer mon compte », en clair et en sombre —
+      # sur les documents prérendus du même `dist`.
+      - name: Gate cadre de la vitrine
+        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-vitrine-chrome.mjs
+
       # LES ADRESSES ÉMISES SONT SERVIES (#7312) : il part de ce que l'app iOS,
       # le SDK, la passerelle et le web ÉMETTENT vers meeshy.me, et non des
       # pages déjà servies — `/help`, `/faq`, `/download` et `/reel/<id>` sont

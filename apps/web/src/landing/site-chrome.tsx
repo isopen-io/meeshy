@@ -31,10 +31,11 @@ import { LANDING_LANGUAGES, LANGUAGE_AUTONYMS, landingDirection, landingPath, ty
  * visiteur sans compte, et la connexion le ramène sur `/chats`.
  *
  * À côté, « Télécharger », vers `/download` (#16407, demande porteur du
- * 2026-11-05) : un bouton discret, HORS de la `nav` que la barre masque sous
- * 640 px — sur téléphone, il partage la seconde rangée avec « Mes
- * conversations ». `/download` est une route de l'application, servie sur place
- * partout, coque comprise : son adresse est le chemin, comme `/chats`.
+ * 2026-11-05) : un bouton discret, HORS de la `nav`. Sur téléphone (≤ 640 px),
+ * la navigation, la langue et « Télécharger » quittent la barre pour le menu
+ * `<details>` (#21170) : la barre tient sur une rangée. `/download` est une
+ * route de l'application, servie sur place partout, coque comprise : son
+ * adresse est le chemin, comme `/chats` et `/account/deletion`.
  */
 export const GlobeIcon = ({ size }: { readonly size: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
@@ -48,14 +49,71 @@ export type SiteHeaderProps = {
   readonly copy: LandingCopy;
   readonly onLanding: boolean;
   readonly languageControl: ReactNode;
-  /** L'adresse d'une page du site : le chemin sur le web, l'origine publique dans la coque (#12930), comme `SiteFooter.pageHref`. */
+  /** L'adresse d'une page du site : le chemin sur le web, l'origine publique dans la coque (#12930), comme `SiteFooter.siteHref`. */
   readonly siteHref?: (path: string) => string;
   /** Pas de lien vers la page où l'on est : `/download` ne se propose pas à elle-même « Télécharger » (épure #17584, règle 2). */
   readonly hideDownload?: boolean;
+  /** La page où l'on est : l'onglet « Aide » se marque sur `/help` comme sur `/faq` (#21170). */
+  readonly current?: SitePage;
+  /** Le choix de langue du MENU d'une page traduite sur place (`/download`) ; ailleurs, les sept liens vers les landings. */
+  readonly menuLanguageControl?: ReactNode;
 };
 
-export function SiteHeader({ language, copy, onLanding, languageControl, siteHref = (path) => path, hideDownload = false }: SiteHeaderProps) {
+const MenuIcon = () => (
+  <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </svg>
+);
+
+const currentPage = (current: boolean) => (current ? { 'aria-current': 'page' as const } : {});
+
+/**
+ * LES SEPT LANGUES EN LIENS (#10071, #21170) — chacune vers la landing de sa
+ * langue, nommée par son autonyme et marquée `hreflang`, sans script. Celle de
+ * la page est marquée : `page` sur la landing (le lien EST la page), `true`
+ * ailleurs (c'est la langue, pas la page).
+ */
+function LanguageChips({ language, onLanding, siteHref }: { readonly language: LandingLanguage; readonly onLanding: boolean; readonly siteHref: (path: string) => string }) {
+  return (
+    <>
+      {LANDING_LANGUAGES.map((code) => (
+        <a
+          key={code}
+          href={siteHref(landingPath(code))}
+          hrefLang={code}
+          lang={code}
+          className="ld-chip"
+          {...(landingDirection(code) === 'rtl' ? { dir: 'rtl' } : {})}
+          {...(code === language ? { 'aria-current': onLanding ? ('page' as const) : ('true' as const) } : {})}
+        >
+          {LANGUAGE_AUTONYMS[code]}
+        </a>
+      ))}
+    </>
+  );
+}
+
+/**
+ * L'EN-TÊTE TIENT SUR UNE RANGÉE (#21170, planche vitrine § 3). Sur grand
+ * écran : la marque, la navigation, la langue, « Télécharger », « Mes
+ * conversations ». Sur téléphone (≤ 640 px) : la marque, « Mes
+ * conversations » et le MENU — un `<details>` que le navigateur ouvre et
+ * ferme sans une ligne de script (les pages institutionnelles n'en chargent
+ * aucun, et le `popover` manque à Safari iOS 16). La navigation, « Télécharger »
+ * et la langue y passent ; la feuille se pose sous la barre.
+ */
+export function SiteHeader({
+  language,
+  copy,
+  onLanding,
+  languageControl,
+  siteHref = (path) => path,
+  hideDownload = false,
+  current,
+  menuLanguageControl,
+}: SiteHeaderProps) {
   const anchor = (id: string): string => (onLanding ? `#${id}` : siteHref(`${landingPath(language)}#${id}`));
+  const onHelp = current === 'help' || current === 'faq';
   return (
     <header className="ld-header">
       <div className="ld-wrap ld-bar">
@@ -66,10 +124,12 @@ export function SiteHeader({ language, copy, onLanding, languageControl, siteHre
         <nav className="ld-nav" aria-label={copy.navLabel}>
           <a href={anchor('comment')}>{copy.navHow}</a>
           <a href={anchor('world')}>{copy.navWorld}</a>
-          <a href={siteHref('/faq')}>{copy.navFaq}</a>
+          <a href={siteHref('/help')} {...currentPage(onHelp)}>
+            {copy.help}
+          </a>
         </nav>
         <span className="ld-spacer" />
-        {languageControl}
+        <span className="ld-bar-language">{languageControl}</span>
         {hideDownload ? null : (
           <a href="/download" className="ld-btn ld-btn--ghost" data-download>
             {copy.navDownload}
@@ -78,6 +138,33 @@ export function SiteHeader({ language, copy, onLanding, languageControl, siteHre
         <a href="/chats" className="ld-btn ld-btn--primary" data-my-conversations>
           {copy.myConversations}
         </a>
+        <details className="ld-menu">
+          <summary className="ld-menu-button">
+            <MenuIcon />
+            <span className="ld-sr">{copy.menuLabel}</span>
+          </summary>
+          <div className="ld-sheet">
+            <nav aria-label={copy.navLabel}>
+              <a href={anchor('comment')} className="ld-menu-link">
+                {copy.navHow}
+              </a>
+              <a href={anchor('world')} className="ld-menu-link">
+                {copy.navWorld}
+              </a>
+              <a href={siteHref('/help')} className="ld-menu-link" {...currentPage(onHelp)}>
+                {copy.menuHelp}
+              </a>
+              {hideDownload ? null : (
+                <a href="/download" className="ld-menu-link">
+                  {copy.download}
+                </a>
+              )}
+            </nav>
+            <div className="ld-sheet-languages" role="group" aria-label={copy.languageLabel}>
+              {menuLanguageControl ?? <LanguageChips language={language} onLanding={onLanding} siteHref={siteHref} />}
+            </div>
+          </div>
+        </details>
       </div>
     </header>
   );
@@ -149,48 +236,35 @@ export function LanguageSelect({ language, label, onSelect, purpose = 'page', de
   );
 }
 
-/**
- * LE SÉLECTEUR DES PAGES QUI NE SONT PAS TRADUITES (#10071) — les sept pages
- * institutionnelles, rédigées en français seulement.
- *
- * Il ne PRÉTEND pas traduire la page : chaque langue est un LIEN vers la
- * landing de cette langue, nommé par son autonyme et marqué `hreflang`, et il
- * fonctionne sans script (`<details>`), comme la page qui le porte. Choisir
- * « English » sur « Confidentialité » mène à meeshy.me/en, jamais à une
- * politique de confidentialité qui n'existe pas en anglais.
- */
-export function LanguageMenu({ language, copy }: { readonly language: LandingLanguage; readonly copy: LandingCopy }) {
-  return (
-    <details className="ld-language-menu">
-      <summary className="ld-language">
-        <GlobeIcon size={16} />
-        <span className="ld-sr">{copy.languageLabel}</span>
-        <span lang={language}>{LANGUAGE_AUTONYMS[language]}</span>
-      </summary>
-      <ul>
-        {LANDING_LANGUAGES.map((code) => (
-          <li key={code}>
-            <a href={landingPath(code)} hrefLang={code} lang={code}>
-              {LANGUAGE_AUTONYMS[code]}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
 const FOOTER_PAGES = ['about', 'help', 'faq', 'contact', 'partners', 'privacy', 'terms', 'child-safety', 'download'] as const;
 
 export type SitePage = (typeof FOOTER_PAGES)[number];
 
+/**
+ * UNE ENTRÉE DU PIED : une page du site (`SitePage`, que `pageHref` résout),
+ * l'ancre World Wide de la landing, ou la suppression de compte — une route
+ * de l'application, servie sur place partout, coque comprise, à l'adresse
+ * déclarée à Google Play (`/account/deletion`, jamais renommée).
+ */
+type FooterEntry = { readonly kind: 'page'; readonly page: SitePage } | { readonly kind: 'world' } | { readonly kind: 'deletion' };
+
+const page = (name: SitePage): FooterEntry => ({ kind: 'page', page: name });
+
+const FOOTER_GROUPS = [
+  { heading: 'footerProduct', entries: [{ kind: 'world' }, page('download'), page('partners'), page('about')] },
+  { heading: 'help', entries: [page('help'), page('faq'), page('contact')] },
+  { heading: 'footerLegal', entries: [page('privacy'), page('terms'), page('child-safety'), { kind: 'deletion' }] },
+] as const satisfies ReadonlyArray<{ readonly heading: keyof LandingCopy; readonly entries: readonly FooterEntry[] }>;
+
 export type SiteFooterProps = {
   readonly language: LandingLanguage;
   readonly copy: LandingCopy;
-  /** Sur la landing, le lien de sa propre langue est la page courante (`aria-current`) ; ailleurs, aucun ne l'est. */
+  /** Sur la landing, World Wide est une ancre de la page et le lien de sa propre langue est la page courante (`aria-current`). */
   readonly onLanding: boolean;
   /** L'adresse d'une page statique : `/<page>` sur le web, l'origine publique dans la coque. */
   readonly pageHref?: (page: SitePage) => string;
+  /** L'adresse d'un chemin du site hors des pages (la landing et ses ancres) : le chemin sur le web, l'origine publique dans la coque (#12930). */
+  readonly siteHref?: (path: string) => string;
   /** La rangée des landings par langue — absente là où l'en-tête change déjà la langue de la page. */
   readonly languageLinks?: boolean;
   /** Les pages qui ne se proposent pas ici (la page courante, déjà dite par le titre). */
@@ -200,44 +274,69 @@ export type SiteFooterProps = {
   readonly children?: ReactNode;
 };
 
-export function SiteFooter({ language, copy, onLanding, pageHref = (page) => `/${page}`, languageLinks = true, omit = [], more, children }: SiteFooterProps) {
-  const shown = FOOTER_PAGES.filter((page) => !omit.includes(page));
-  const rest = more === undefined ? [] : shown.filter((page) => more.pages.includes(page));
-  const direct = shown.filter((page) => !rest.includes(page));
+/**
+ * LE PIED EN TROIS GROUPES (#21170, planche vitrine § 3) — Produit, Aide,
+ * Légal, sous la marque et sa phrase ; puis la rangée des langues, puis le ©
+ * et la signature (`children`). « Supprimer mon compte » est au groupe Légal
+ * de chaque page : la page qu'exige Google se trouve depuis n'importe où.
+ * Une page omise ne se propose pas ; un groupe vidé disparaît.
+ */
+export function SiteFooter({
+  language,
+  copy,
+  onLanding,
+  pageHref = (name) => `/${name}`,
+  siteHref = (path) => path,
+  languageLinks = true,
+  omit = [],
+  more,
+  children,
+}: SiteFooterProps) {
+  const rest = FOOTER_PAGES.filter((name) => !omit.includes(name) && more !== undefined && more.pages.includes(name));
+  const shown = (entry: FooterEntry): boolean => entry.kind !== 'page' || (!omit.includes(entry.page) && !rest.includes(entry.page));
+  const link = (entry: FooterEntry): ReactNode => {
+    if (entry.kind === 'world') return <a href={onLanding ? '#world' : siteHref(`${landingPath(language)}#world`)}>{copy.navWorld}</a>;
+    if (entry.kind === 'deletion') return <a href="/account/deletion">{copy.deleteAccount}</a>;
+    return <a href={pageHref(entry.page)}>{entry.page === 'help' ? copy.helpCenter : copy[entry.page]}</a>;
+  };
+  const groups = FOOTER_GROUPS.map((group) => ({ heading: copy[group.heading], entries: group.entries.filter(shown) })).filter((group) => group.entries.length > 0);
   return (
     <footer className="ld-footer">
-      <div className="ld-wrap ld-footer-row">
-        <span className="ld-footer-name">Meeshy</span>
-        <nav aria-label={copy.footerLabel}>
-          {direct.map((page) => (
-            <a key={page} href={pageHref(page)}>
-              {copy[page]}
+      <div className="ld-wrap">
+        <div className="ld-footer-grid">
+          <div className="ld-footer-about">
+            <a href={siteHref(landingPath(language))} className="ld-brand">
+              <img src={BRAND_LOGO_PATH} alt="" width={30} height={30} loading="lazy" decoding="async" />
+              <span className="ld-footer-name">Meeshy</span>
             </a>
-          ))}
-          {more === undefined || rest.length === 0 ? null : (
-            <details className="ld-footer-more">
-              <summary>{more.label}</summary>
-              <span className="ld-footer-more-links">
-                {rest.map((page) => (
-                  <a key={page} href={pageHref(page)}>
-                    {copy[page]}
-                  </a>
-                ))}
-              </span>
-            </details>
-          )}
-        </nav>
-        <span className="ld-spacer" />
-        {languageLinks ? (
-          <nav aria-label={copy.languageLabel}>
-            {LANDING_LANGUAGES.map((code) => (
-              <a key={code} href={landingPath(code)} hrefLang={code} lang={code} {...(onLanding && code === language ? { 'aria-current': 'page' as const } : {})}>
-                {LANGUAGE_AUTONYMS[code]}
-              </a>
+            <p>{copy.footerTagline}</p>
+          </div>
+          <nav className="ld-footer-groups" aria-label={copy.footerLabel}>
+            {groups.map((group) => (
+              <div key={group.heading} className="ld-footer-group"><h2 className="ld-footer-heading">{group.heading}</h2><ul>{group.entries.map((entry) => (
+                <li key={entry.kind === 'page' ? entry.page : entry.kind}>{link(entry)}</li>
+              ))}</ul></div>
             ))}
           </nav>
+        </div>
+        {more === undefined || rest.length === 0 ? null : (
+          <details className="ld-footer-more">
+            <summary>{more.label}</summary>
+            <span className="ld-footer-more-links">
+              {rest.map((name) => (
+                <a key={name} href={pageHref(name)}>
+                  {name === 'help' ? copy.helpCenter : copy[name]}
+                </a>
+              ))}
+            </span>
+          </details>
+        )}
+        {languageLinks ? (
+          <nav className="ld-footer-langs" aria-label={copy.languageLabel}>
+            <LanguageChips language={language} onLanding={onLanding} siteHref={siteHref} />
+          </nav>
         ) : null}
-        <span>© Meeshy</span>
+        <p className="ld-footer-legal">© Meeshy</p>
       </div>
       {children}
     </footer>

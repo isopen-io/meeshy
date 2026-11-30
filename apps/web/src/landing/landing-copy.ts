@@ -17,7 +17,10 @@ export type LandingCopy = {
   readonly navLabel: string;
   readonly navHow: string;
   readonly navWorld: string;
-  readonly navFaq: string;
+  /** L'entrée « Aide » du menu mobile : elle mène au centre d'aide, qui mène à la FAQ (#21170). */
+  readonly menuHelp: string;
+  /** Le nom du bouton du menu mobile, lu par les lecteurs d'écran (#21170). */
+  readonly menuLabel: string;
   /** Le lien de l'en-tête vers `/download` (#16407) — court : il partage la rangée de « Mes conversations » sur téléphone. */
   readonly navDownload: string;
   readonly languageLabel: string;
@@ -48,6 +51,15 @@ export type LandingCopy = {
   readonly createAccount: string;
   readonly features: readonly [LandingStep, LandingStep, LandingStep, LandingStep];
   readonly footerLabel: string;
+  /** Les trois groupes du pied (#21170) : Produit, Aide (`help`), Légal. */
+  readonly footerProduct: string;
+  readonly footerLegal: string;
+  /** La phrase sous la marque, en tête du pied. */
+  readonly footerTagline: string;
+  /** Le lien du pied vers `/help`, distinct de l'onglet « Aide » qui nomme le groupe. */
+  readonly helpCenter: string;
+  /** Le lien du groupe Légal vers `/account/deletion`, l'adresse déclarée à Google Play (#21170). */
+  readonly deleteAccount: string;
   readonly help: string;
   readonly faq: string;
   readonly privacy: string;
@@ -78,7 +90,8 @@ const fr: LandingCopy = {
   navLabel: 'Navigation principale',
   navHow: 'Comment ça marche',
   navWorld: 'World Wide',
-  navFaq: 'FAQ',
+  menuHelp: 'Aide et FAQ',
+  menuLabel: 'Menu',
   navDownload: 'Télécharger',
   languageLabel: "Langue de l'interface",
   myConversations: 'Mes conversations',
@@ -115,6 +128,11 @@ const fr: LandingCopy = {
     { title: 'Partout', text: 'Navigateur, Android, iPhone : la même conversation.' },
   ],
   footerLabel: 'Pages légales et aide',
+  footerProduct: 'Produit',
+  footerLegal: 'Légal',
+  footerTagline: 'La messagerie où chacun lit dans sa langue. Gratuite.',
+  helpCenter: 'Centre d’aide',
+  deleteAccount: 'Supprimer mon compte',
   help: 'Aide',
   faq: 'FAQ',
   privacy: 'Confidentialité',
@@ -141,7 +159,8 @@ const en: LandingCopy = {
   navLabel: 'Main navigation',
   navHow: 'How it works',
   navWorld: 'World Wide',
-  navFaq: 'FAQ',
+  menuHelp: 'Help and FAQ',
+  menuLabel: 'Menu',
   navDownload: 'Download',
   languageLabel: 'Interface language',
   myConversations: 'My conversations',
@@ -178,6 +197,11 @@ const en: LandingCopy = {
     { title: 'Everywhere', text: 'Browser, Android, iPhone: the same conversation.' },
   ],
   footerLabel: 'Legal pages and help',
+  footerProduct: 'Product',
+  footerLegal: 'Legal',
+  footerTagline: 'The messenger where everyone reads in their own language. Free.',
+  helpCenter: 'Help Center',
+  deleteAccount: 'Delete my account',
   help: 'Help',
   faq: 'FAQ',
   privacy: 'Privacy',
@@ -204,7 +228,8 @@ const es: LandingCopy = {
   navLabel: 'Navegación principal',
   navHow: 'Cómo funciona',
   navWorld: 'World Wide',
-  navFaq: 'Preguntas frecuentes',
+  menuHelp: 'Ayuda y preguntas frecuentes',
+  menuLabel: 'Menú',
   navDownload: 'Descargar',
   languageLabel: 'Idioma de la interfaz',
   myConversations: 'Mis conversaciones',
@@ -241,6 +266,11 @@ const es: LandingCopy = {
     { title: 'En todas partes', text: 'Navegador, Android, iPhone: la misma conversación.' },
   ],
   footerLabel: 'Páginas legales y ayuda',
+  footerProduct: 'Producto',
+  footerLegal: 'Aviso legal',
+  footerTagline: 'La mensajería en la que cada uno lee en su idioma. Gratis.',
+  helpCenter: 'Centro de ayuda',
+  deleteAccount: 'Eliminar mi cuenta',
   help: 'Ayuda',
   faq: 'Preguntas frecuentes',
   privacy: 'Privacidad',
@@ -267,7 +297,8 @@ const pt: LandingCopy = {
   navLabel: 'Navegação principal',
   navHow: 'Como funciona',
   navWorld: 'World Wide',
-  navFaq: 'Perguntas frequentes',
+  menuHelp: 'Ajuda e perguntas frequentes',
+  menuLabel: 'Menu',
   navDownload: 'Baixar',
   languageLabel: 'Idioma da interface',
   myConversations: 'Minhas conversas',
@@ -304,6 +335,11 @@ const pt: LandingCopy = {
     { title: 'Em todo lugar', text: 'Navegador, Android, iPhone: a mesma conversa.' },
   ],
   footerLabel: 'Páginas legais e ajuda',
+  footerProduct: 'Produto',
+  footerLegal: 'Informações legais',
+  footerTagline: 'O mensageiro em que cada um lê no seu idioma. Grátis.',
+  helpCenter: 'Central de ajuda',
+  deleteAccount: 'Excluir minha conta',
   help: 'Ajuda',
   faq: 'Perguntas frequentes',
   privacy: 'Privacidade',
@@ -330,7 +366,8 @@ const de: LandingCopy = {
   navLabel: 'Hauptnavigation',
   navHow: "So funktioniert's",
   navWorld: 'World Wide',
-  navFaq: 'FAQ',
+  menuHelp: 'Hilfe und FAQ',
+  menuLabel: 'Menü',
   navDownload: 'Download',
   languageLabel: 'Sprache der Oberfläche',
   myConversations: 'Meine Unterhaltungen',
@@ -367,6 +404,11 @@ const de: LandingCopy = {
     { title: 'Überall', text: 'Browser, Android, iPhone: dieselbe Unterhaltung.' },
   ],
   footerLabel: 'Rechtliches und Hilfe',
+  footerProduct: 'Produkt',
+  footerLegal: 'Rechtliches',
+  footerTagline: 'Der Messenger, in dem jeder in seiner Sprache liest. Kostenlos.',
+  helpCenter: 'Hilfe-Center',
+  deleteAccount: 'Mein Konto löschen',
   help: 'Hilfe',
   faq: 'FAQ',
   privacy: 'Datenschutz',
@@ -393,7 +435,8 @@ const it: LandingCopy = {
   navLabel: 'Navigazione principale',
   navHow: 'Come funziona',
   navWorld: 'World Wide',
-  navFaq: 'FAQ',
+  menuHelp: 'Aiuto e FAQ',
+  menuLabel: 'Menu',
   navDownload: 'Scarica',
   languageLabel: "Lingua dell'interfaccia",
   myConversations: 'Le mie conversazioni',
@@ -430,6 +473,11 @@ const it: LandingCopy = {
     { title: 'Ovunque', text: 'Browser, Android, iPhone: la stessa conversazione.' },
   ],
   footerLabel: 'Pagine legali e aiuto',
+  footerProduct: 'Prodotto',
+  footerLegal: 'Note legali',
+  footerTagline: 'La messaggistica in cui ognuno legge nella propria lingua. Gratuita.',
+  helpCenter: 'Centro assistenza',
+  deleteAccount: 'Elimina il mio account',
   help: 'Aiuto',
   faq: 'FAQ',
   privacy: 'Privacy',
@@ -456,7 +504,8 @@ const ar: LandingCopy = {
   navLabel: 'التنقل الرئيسي',
   navHow: 'كيف يعمل',
   navWorld: 'World Wide',
-  navFaq: 'الأسئلة الشائعة',
+  menuHelp: 'المساعدة والأسئلة الشائعة',
+  menuLabel: 'القائمة',
   navDownload: 'تنزيل',
   languageLabel: 'لغة الواجهة',
   myConversations: 'محادثاتي',
@@ -493,6 +542,11 @@ const ar: LandingCopy = {
     { title: 'في كل مكان', text: 'المتصفح وأندرويد وآيفون: المحادثة نفسها.' },
   ],
   footerLabel: 'الصفحات القانونية والمساعدة',
+  footerProduct: 'المنتج',
+  footerLegal: 'قانوني',
+  footerTagline: 'المراسلة التي يقرأ فيها كل شخص بلغته. مجانية.',
+  helpCenter: 'مركز المساعدة',
+  deleteAccount: 'حذف حسابي',
   help: 'المساعدة',
   faq: 'الأسئلة الشائعة',
   privacy: 'الخصوصية',

@@ -1,6 +1,7 @@
 import { LANDING_COPY } from '../landing/landing-copy';
-import { LanguageMenu, SiteFooter, SiteHeader } from '../landing/site-chrome';
+import { SiteFooter, SiteHeader } from '../landing/site-chrome';
 import { BrandSignature } from './brand-signature';
+import { LanguageMenu } from './language-menu';
 import { meeViewSrc } from './mee-views';
 import type { Block, Card, FramedRow, ContentPage, MeeView, Section } from './type';
 

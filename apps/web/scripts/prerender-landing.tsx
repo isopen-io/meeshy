@@ -34,6 +34,7 @@ import { SESSION_STORAGE_KEY } from '../src/lib/api/session';
 import { INTERFACE_LANGUAGE_KEY } from '../src/lib/inline-interface-language-bootstrap.js';
 import { INLINE_SCHEME_BOOTSTRAP } from '../src/lib/inline-scheme-bootstrap.js';
 import { minifyInlineScript } from './lib/minify-inline-script';
+import { pruneUnusedCustomProperties } from './lib/prune-custom-properties.mjs';
 import { resolveDistDir } from './lib/resolve-dist-dir.mjs';
 import { sitemapXml } from './lib/sitemap';
 
@@ -131,15 +132,19 @@ const boot = {
 };
 
 for (const language of LANDING_LANGUAGES) {
-  const html = landingDocument({
-    language,
-    origin: ORIGIN,
-    sheet,
-    schemeScript: INLINE_SCHEME_BOOTSTRAP,
-    themeColors: colors,
-    boot,
-    bootScript: await minifyInlineScript(landingBootScript(landingBootConfig(language, boot))),
-  });
+  /* La table des jetons iOS arrive entière dans la feuille inlinée ; seules
+     les propriétés que le document LIT voyagent (#21170, `budgets.json`). */
+  const html = pruneUnusedCustomProperties(
+    landingDocument({
+      language,
+      origin: ORIGIN,
+      sheet,
+      schemeScript: INLINE_SCHEME_BOOTSTRAP,
+      themeColors: colors,
+      boot,
+      bootScript: await minifyInlineScript(landingBootScript(landingBootConfig(language, boot))),
+    }),
+  );
   const failures = check(language, html);
   if (failures.length > 0) {
     broken = true;

@@ -117,3 +117,44 @@
   background-color: var(--ios-indigo-500);
   border-radius: var(--radius-pill);
 }
+
+/* LE SÉLECTEUR SANS SCRIPT des pages non traduites (`LanguageMenu`, #10071) —
+ * une divulgation de liens. Il vit ici et non dans `site-chrome.css` : seules
+ * ces pages le rendent, la landing n'en paie pas les octets (#21170). */
+.ld-language-menu {
+  position: relative;
+}
+.ld-language-menu > summary {
+  list-style: none;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--v-ink);
+}
+.ld-language-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.ld-language-menu ul {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  z-index: 6;
+  min-width: 11rem;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 14px;
+  background: var(--v-card);
+  border: 0.5px solid var(--v-edge);
+  box-shadow: var(--v-shadow);
+}
+.ld-language-menu li a {
+  display: flex;
+  align-items: center;
+  min-height: var(--v-tap);
+  padding-inline: 12px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.ld-language-menu li a:hover {
+  background: var(--v-fill);
+}
