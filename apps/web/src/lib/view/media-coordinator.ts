@@ -29,38 +29,87 @@
  * (§ 7.2 de la spécification #5805, « aucun re-rendu des rangées VOISINES »).
  */
 export type MediaCoordinator = {
-  /** Prend l'exclusivité pour `id` ; appelle le `pause` PRÉCÉDEMMENT enregistré si un autre id était actif. */
-  readonly claim: (id: string, pause: () => void) => void;
+  /**
+   * Prend l'exclusivité pour `id` ; appelle le `pause` PRÉCÉDEMMENT enregistré si un autre id était actif. `resume`
+   * (facultatif) relance ce média à la fin d'une interruption (`interrupt`) : sans lui, il reste en pause.
+   */
+  readonly claim: (id: string, pause: () => void, resume?: () => void) => void;
   /** Relâche `id` — NO-OP si `id` n'est plus l'actif (déjà remplacé). */
   readonly release: (id: string) => void;
   readonly active: () => string | null;
   /** Notifié uniquement sur un CHANGEMENT de `active()`. Rend une fonction de désabonnement. */
   readonly subscribe: (listener: () => void) => () => void;
+  /**
+   * **La voix d'un talkie interrompt ce qu'on écoutait** (#18822, jumelle de `TalkieListeningHold` iOS, #18820) : le
+   * média actif se met en pause ; la fonction rendue termine l'interruption et le fait reprendre, sauf si un autre
+   * média a été lancé entre-temps. Les interruptions se cumulent : la reprise attend la fin de la dernière.
+   */
+  readonly interrupt: () => () => void;
+  readonly interrupted: () => boolean;
+  /** Notifié au début et à la fin d'une interruption (une séance « Ensemble » s'y tait sans s'arrêter). */
+  readonly subscribeInterruption: (listener: () => void) => () => void;
 };
 
 export function createMediaCoordinator(): MediaCoordinator {
   let activeId: string | null = null;
   let activePause: (() => void) | null = null;
+  let activeResume: (() => void) | null = null;
+  let holds = 0;
+  let suspendedResume: (() => void) | null = null;
   const listeners = new Set<() => void>();
+  const interruptionListeners = new Set<() => void>();
 
-  const setActive = (id: string | null, pause: (() => void) | null): void => {
+  const setActive = (id: string | null, pause: (() => void) | null, resume: (() => void) | null): void => {
     activeId = id;
     activePause = pause;
+    activeResume = resume;
     for (const listener of listeners) listener();
+  };
+  const notifyInterruption = (): void => {
+    for (const listener of interruptionListeners) listener();
   };
 
   return {
-    claim(id, pause) {
+    claim(id, pause, resume) {
       // Idempotent (§4.4 c) : un second `claim` du même id ne rappelle rien
       // et ne notifie personne — ce n'est pas un CHANGEMENT d'actif.
       if (id === activeId) return;
+      suspendedResume = null;
       const previousPause = activePause;
-      setActive(id, pause);
+      setActive(id, pause, resume ?? null);
       previousPause?.();
+    },
+    interrupt() {
+      holds += 1;
+      if (holds === 1) {
+        const pause = activePause;
+        suspendedResume = activeResume;
+        if (activeId !== null) setActive(null, null, null);
+        pause?.();
+        notifyInterruption();
+      }
+      let ended = false;
+      return () => {
+        if (ended) return;
+        ended = true;
+        holds -= 1;
+        if (holds > 0) return;
+        const resume = suspendedResume;
+        suspendedResume = null;
+        notifyInterruption();
+        resume?.();
+      };
+    },
+    interrupted: () => holds > 0,
+    subscribeInterruption(listener) {
+      interruptionListeners.add(listener);
+      return () => {
+        interruptionListeners.delete(listener);
+      };
     },
     release(id) {
       if (id !== activeId) return;
-      setActive(null, null);
+      setActive(null, null, null);
     },
     active: () => activeId,
     subscribe(listener) {
