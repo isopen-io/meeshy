@@ -3322,3 +3322,36 @@ socket jusqu'au client.
 
 0. Si la PR de #21022 n'est pas fusionnée : lire le run `sdk-tests.yml` 46324610142 (ou un plus récent sur la branche). S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #21022.
 1. La série des gardes `Duration` est au rendement décroissant : ne prendre #21075 que s'il ne reste rien de plus utile. Préférer #20975 et #20976 (iOS ; #20975 touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 98 — 2026-11-30
+
+- **Base** : `origin/dev` @ `0b0e5f0fa`. La PR #21076 du cycle 97 (#21022) était fusionnée (`f330499b5`), et aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-jb6dwv`.
+- **Objectif** :
+  - **#20959** : le magasin du bilan d'appel Android borne le codec à l'écriture et à la lecture.
+  - **#20976** : un témoin « pas encore » tient le chrono du film Android.
+- **Livré** (Android seulement) :
+  - **#20959** : `DataStoreCallQualitySummaryStore` applique `CallAnalytics.boundedCodec` dans `writeStats` comme dans `readStats`.
+    - `boundedCodec` passe d'`internal` à public, parce que le magasin vit dans `:feature:calls`. Il reste la seule borne.
+    - Ni la clé `codec` ni le format ne changent. Une valeur courte déjà stockée se relit à l'identique, et un témoin le vérifie.
+  - **#20976** : le témoin `the chrono does not tick before the next whole second` part de 5 400 ms et pose l'horloge à 6 100 ms. Après 450 ms, le chrono dit encore « 0:05 ». Après 200 ms de plus, il dit « 0:06 ».
+    - L'horloge est posée à 6 100 ms et non à 6 000 : à 6 000, la mutation `delay(value % 1_000L)` tomberait sur des `delay(0)` et gèlerait le test au lieu de le faire échouer.
+    - Aucun code de production ne change.
+- **Tests** :
+  - Commits : rouge `8b0c822c2`, vert `71f4803ce`, chrono `e9cf074ed`, témoin ajouté par la QA `ad1a3703d`.
+  - Gradle ne tourne pas ici (`libsignal-client` est refusé par le proxy). Seul le budget de fichiers a pu tourner en local, et il est vert.
+  - Preuve CI : `android.yml` 46342573905 (`workflow_dispatch` sur `ad1a3703d`) est **vert**, assemble et tests unitaires comme release R8.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 11 mutations raisonnées.
+  - `take` → `takeLast` survivait parce que tous les témoins de borne du dépôt utilisent des chaînes uniformes. La QA l'a tuée avec `ad1a3703d` (50 « a » suivis de 30 « z »).
+  - `delay(1_000L - value)`, avec un délai négatif, n'est tuée que par gel.
+  - Réserves ouvertes :
+    - **#21091** : `take(50)` peut couper une paire de substitution UTF-16, sur les trois miroirs.
+    - **#21092** : la marge du témoin du chrono n'est que d'environ 6 images.
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du cycle 98 (#20959, #20976) n'est pas fusionnée : fusionner `dev` dans la branche et relancer `android.yml`. S'il est vert, fusionner la PR, puis fermer les deux issues.
+1. **#21092** (petit, Android) et **#21091** (trois miroirs, à faire avec #20883).
+2. #20975 (touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, #20958 (appareil), puis #20185 (recette staging), #11932, #12236, #16933, #20789. #21075 reste en dernier : son rendement est décroissant.
