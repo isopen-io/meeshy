@@ -5,13 +5,21 @@
  * pour ses lecteurs.
  */
 
-/** Une prise de parole dure au plus 30 s, comme la copie vocale qui la double. */
-export const TALKIE_MAX_DURATION_MS = 30_000;
+/**
+ * Une prise de parole dure au plus 15 s, comme la copie vocale qui la double (#20579, 30 s auparavant).
+ * Servie dans l'accusé (`maxDurationMs`) : l'émetteur web, iOS et Android programme l'échéance de sa voix en direct sur
+ * `min(servi, sa constante)`, donc un client publié avant #20579 (constante de 30 s) s'arrête lui aussi à 15 s ; et la
+ * passerelle coupe à cette durée plus la marge du dernier fragment, quel que soit le client. Ce que l'accusé ne borne
+ * pas : la COPIE VOCALE d'un repli, qui n'a pas d'accusé ouvert — un Android publié avant #20579 l'enregistre jusqu'à
+ * sa constante locale de 30 s. Côté réception, les clients bornent une voix annoncée à 30 s (`incomingCeiling` iOS,
+ * `INCOMING_CEILING_MS` Android) : une passerelle encore à 30 s n'y est pas coupée à 15 s.
+ */
+export const TALKIE_MAX_DURATION_MS = 15_000;
 /** Un fragment de ~500 ms en AAC mono 64 kb/s pèse ~4 Ko : 16 Ko laissent de la marge sans ouvrir un tuyau. */
 export const TALKIE_MAX_CHUNK_BYTES = 16_384;
-/** Plafond d'une prise de parole entière : 30 s à 64 kb/s ≈ 240 Ko, doublés. */
+/** Plafond d'une prise de parole entière : gardé à la mesure de 30 s à 64 kb/s (≈ 240 Ko, doublés), large pour 15 s. */
 export const TALKIE_MAX_TOTAL_BYTES = 512_000;
-/** Plafond du NOMBRE de fragments d'une prise de parole : 30 s par fragments de 100 ms au plus court. */
+/** Plafond du NOMBRE de fragments d'une prise de parole : gardé à 30 s par fragments de 100 ms, large pour 15 s. */
 export const TALKIE_MAX_CHUNKS = 300;
 /**
  * Une voix SCELLÉE (#13949) ne porte, à l'ouverture, que l'IDENTIFIANT de la clé de sa prise de parole
@@ -77,6 +85,6 @@ export const TALKIE_ERROR_CODES = {
 } as const;
 export type TalkieErrorCode = (typeof TALKIE_ERROR_CODES)[keyof typeof TALKIE_ERROR_CODES];
 
-/** `sender` : bouton relâché · `limit` : 30 s ou plafond atteint · `cut` : coupée (blocage, réglage, déconnexion). */
+/** `sender` : bouton relâché · `limit` : 15 s ou plafond atteint · `cut` : coupée (blocage, réglage, déconnexion). */
 export const TALKIE_END_REASONS = ['sender', 'limit', 'cut'] as const;
 export type TalkieEndReason = (typeof TALKIE_END_REASONS)[number];
