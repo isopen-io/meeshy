@@ -180,5 +180,32 @@ describe('le volet lecteur de la batterie ne verrouille que les émetteurs qui s
     expect((await readBatteryRecord(m.cache as never, SERVANT))?.servedTo).toEqual([]);
     expect(m.vers(PARTANT)).toEqual([SERVER_EVENTS.BATTERY_CLEARED]);
   });
-});
 
+  it('un verrou ILLISIBLE vaut « pris » (#21064) : le lecteur qu\'un pas en cours range pendant ce temps est effacé', async () => {
+    const m = monde(3);
+    m.cache.entries.set(verrouDe(SERVANT), { value: 'un-pas-en-cours' });
+    await storeBatteryRecord(m.cache as never, SERVANT, servi([]));
+    const enCours = new Promise<void>((resolve) =>
+      setTimeout(() => {
+        void storeBatteryRecord(m.cache as never, SERVANT, servi([PARTANT])).then(() => {
+          m.cache.entries.delete(verrouDe(SERVANT));
+          resolve();
+        });
+      }, 60),
+    );
+    const lire = m.battery.cache.get;
+    const panne = (key: string) => key === verrouDe(SERVANT) && m.cache.entries.get(key)?.value === 'un-pas-en-cours';
+    const cache = {
+      ...m.battery.cache,
+      get: async (key: string) => (panne(key) ? null : lire(key)),
+      getStrict: async (key: string) => (panne(key) ? Promise.reject(new Error('redis down')) : lire(key)),
+    };
+
+    m.partir();
+    await reconcileBatteryOfAccount({ ...m.battery, cache }, PARTANT);
+    await enCours;
+
+    expect((await readBatteryRecord(m.cache as never, SERVANT))?.servedTo).toEqual([]);
+    expect(m.vers(PARTANT)).toEqual([SERVER_EVENTS.BATTERY_CLEARED]);
+  });
+});
