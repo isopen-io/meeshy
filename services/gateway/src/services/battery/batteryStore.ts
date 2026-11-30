@@ -14,10 +14,11 @@
 import { BATTERY_CONFIG, BATTERY_PHASES, type BatteryPhase } from '@meeshy/shared/types/battery';
 import type { BatteryEpisodeState, BatteryReading } from '@meeshy/shared/utils/battery-episode';
 import type { CacheStore } from '../CacheStore';
+import { enhancedLogger } from '../../utils/logger-enhanced';
 import { openSecret, sealSecret } from '../../utils/secret-at-rest';
 
 /** Le cache partagé, plus un ENSEMBLE (SADD / SREM / SMEMBERS) pour les émetteurs surveillés. */
-export type BatteryCache = Pick<CacheStore, 'get' | 'set' | 'del' | 'setnx'> & {
+export type BatteryCache = Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'del' | 'setnx'> & {
   readonly addMember: (key: string, member: string) => Promise<void>;
   readonly removeMember: (key: string, member: string) => Promise<void>;
   readonly members: (key: string) => Promise<readonly string[]>;
@@ -137,15 +138,23 @@ export async function watchedBatteryEmitters(cache: BatteryCache): Promise<reado
 
 /** Un pas d'épisode tient le verrou au plus ce délai : un processus mort ne le garde pas. */
 export const BATTERY_LOCK_SECONDS = 10;
+const lockLogger = enhancedLogger.child({ module: 'batteryLock' });
 const LOCK_ATTEMPTS = 40;
 const LOCK_PAUSE_MS = 25;
 
 /**
  * Le verrou de `emitterId` est-il pris À CET INSTANT (#20973) ? Une lecture seule, sans rien prendre : un volet
  * lecteur qui la fait AVANT de lire le registre sait qu'aucun pas jugé plus tôt n'a encore à y ranger quelqu'un.
+ * Une lecture qui ne répond pas vaut « pris » (#21064) : le volet passe alors sous le verrou, ce qui ne coûte
+ * qu'une attente, quand « libre » lui ferait sauter un émetteur qui range peut-être le compte parti.
  */
 export async function batteryLockHeld(cache: BatteryCache, emitterId: string): Promise<boolean> {
-  return (await cache.get(lockKey(emitterId))) !== null;
+  try {
+    return (await cache.getStrict(lockKey(emitterId))) !== null;
+  } catch (error) {
+    lockLogger.warn('battery lock unreadable, treated as held', { error: error instanceof Error ? error.message : String(error) });
+    return true;
+  }
 }
 
 export class BatteryBusyError extends Error {
