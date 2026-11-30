@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.call.CallEndReason
@@ -95,5 +96,45 @@ class CallQualitySummaryStoreTest {
 
         assertThat(stats.bandwidth).isEqualTo(900L)
         assertThat(stats.bytesReceived).isEqualTo(1_200L)
+    }
+
+    @Test
+    fun `a codec longer than the wire bound is written bounded`() = runTest(dispatcher) {
+        val prefs = dataStore()
+        val store = DataStoreCallQualitySummaryStore(prefs)
+
+        store.persist(CallPersistedQualitySummary.of(CallStats(codec = "x".repeat(80)), "c1", 10, "alice", CallEndReason.Local))
+
+        assertThat(prefs.data.first()[stringPreferencesKey("codec")]).isEqualTo("x".repeat(50))
+    }
+
+    @Test
+    fun `a codec longer than the wire bound stored by an earlier version is read back bounded`() = runTest(dispatcher) {
+        val prefs = dataStore()
+        prefs.edit {
+            it[stringPreferencesKey("end_reason")] = "remote"
+            it[longPreferencesKey("duration_seconds")] = 60L
+            it[intPreferencesKey("has_stats")] = 1
+            it[stringPreferencesKey("codec")] = "y".repeat(80)
+        }
+
+        val stats = DataStoreCallQualitySummaryStore(prefs).read()!!.stats!!
+
+        assertThat(stats.codec).isEqualTo("y".repeat(50))
+    }
+
+    @Test
+    fun `a short codec stored by an earlier version is read back unchanged`() = runTest(dispatcher) {
+        val prefs = dataStore()
+        prefs.edit {
+            it[stringPreferencesKey("end_reason")] = "remote"
+            it[longPreferencesKey("duration_seconds")] = 60L
+            it[intPreferencesKey("has_stats")] = 1
+            it[stringPreferencesKey("codec")] = "opus"
+        }
+
+        val stats = DataStoreCallQualitySummaryStore(prefs).read()!!.stats!!
+
+        assertThat(stats.codec).isEqualTo("opus")
     }
 }
