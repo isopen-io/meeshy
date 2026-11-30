@@ -21,6 +21,13 @@ réimplémenter une garde existante.
 > le câblage en `preHandler` (qui ne nomme pas la fonction gardée) ni la
 > troncature (qui ne s'appelle pas un plafond).
 
+Et la première affirmation ne vient pas d'une inattention : elle se trace sur
+trois documents. Le journal du cycle 112 (2026-08-23) a mesuré « aucun appelant »,
+et **c'était vrai à cette date** ; le journal du 2026-11-29 l'a recopiée sans
+mesure fraîche ; l'issue l'a recopiée de lui. Trois mois, deux recopies, et une
+mesure juste devenue un fait faux — sans qu'aucun des trois auteurs ne se trompe
+sur ce qu'il écrivait.
+
 Et le profit n'est pas seulement d'éviter l'erreur. **Refaire la mesure est ce
 qui a trouvé le vrai défaut**, à un cran de l'endroit indiqué : les deux sites
 qui citaient le plafond ne gardaient pas la même règle — l'un comptait des

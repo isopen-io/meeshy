@@ -17,6 +17,29 @@ refaisant que le vrai défaut est apparu.
 | « max 50 per message » annoncé mais non branché | **branché**, et ailleurs : `MAX_MENTIONS_PER_MESSAGE` (`validation/mention-list.ts`) appliqué par TRONCATURE au point de convergence des deux sources (`computeValidatedMentions`), donc sur les deux transports |
 | « 5/min per recipient — **introuvable** dans le code, sous aucune forme » | **existe** : `consumeMentionBudget` (`NotificationService.ts`), 5 par minute et par PAIRE, un seul site qui consomme depuis #17073, avec son fichier de témoins dédié |
 
+### La PROVENANCE de la première affirmation, et pourquoi elle ne vient pas d'une inattention
+
+Elle se trace sur trois documents du dépôt, et aucun des deux derniers n'a
+remesuré :
+
+| document | date | ce qu'il dit |
+|---|---|---|
+| `tasks/realtime-sync-audit-2026-08-23-cycle112.md:253` | 2026-08-23 | « `validateMentionCount` n'a **aucun appelant** … Code mort » — **et c'était vrai à cette date** : le lot l'avait mesuré pour décider de ne pas l'inclure |
+| `tasks/realtime-sync-audit-2026-11-29-20971-demande-en-attente.md:74` | 2026-11-29 | « n'ont **aucun appelant de production** », sans mesure fraîche citée |
+| #21033 | 2026-11-29 | le tableau de l'issue, recopié du précédent |
+
+Le câblage en `preHandler` n'est pas daté par ce dépôt — le clone de session est
+SUPERFICIEL (historique à partir du 2026-11-27), donc la seule chose honnête à
+dire est qu'il EXISTE aujourd'hui sur trois sites. Ce qui se prouve, en
+revanche, c'est la chaîne : une mesure juste de 2026-08-23 a traversé trois mois
+et deux documents sans être refaite, et elle est arrivée dans une issue sous la
+forme d'un fait.
+
+> C'est la leçon « un suivi hérité est une AFFIRMATION » (cycle 107, trois
+> cycles de recopie) appliquée au substrat le plus coûteux : **le corps d'une
+> issue**, c'est-à-dire le document qu'on ouvre précisément pour savoir quoi
+> faire. Et le mécanisme est le même : la recopie est gratuite, la mesure non.
+
 Rien n'était donc « annoncé et absent ». Ce qui était vrai, c'est qu'une
 annonce de deux lignes ne disait ni l'UNITÉ, ni le VERDICT, ni la PORTÉE des
 deux plafonds — et c'est exactement par là que le défaut passait.
