@@ -398,7 +398,7 @@ class MeeshyGlassPillTest {
         const val KIT = "apps/android/sdk-ui/src/main/kotlin/me/meeshy/ui/component/kit"
         val FILES = listOf(
             "MeeshyGlassPill.kt", "MeeshyGlassPillRecipe.kt", "MeeshyGlassPillFit.kt", "MeeshyGlassPillPresenceRule.kt",
-            "MeeshyGlassPillDock.kt", "MeeshyGlassPillStow.kt", "MeeshyGlassPillRow.kt",
+            "MeeshyGlassPillDock.kt", "MeeshyGlassPillStow.kt", "MeeshyGlassPillRow.kt", "MeeshyGlassPillScroll.kt",
         )
     }
 }

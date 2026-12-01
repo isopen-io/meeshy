@@ -35,6 +35,15 @@ public object MeeshyGlassPillFit {
         return content + (items - 1) * MeeshyGlassPillRecipe.gap + 2f * MeeshyGlassPillRecipe.inset
     }
 
+    /** La même loi sur la largeur MESURÉE de la rangée entière (0 : aucun bouton), pour une sonde qui ne compte pas ses enfants. */
+    public fun requiredWidth(rowWidth: Float, primaryWidth: Float?): Float {
+        val primary = primaryWidth?.let { if (it.isFinite()) maxOf(it, 0f) else 0f }
+        val hasRow = rowWidth > 0f
+        val items = (if (hasRow) 1 else 0) + if (primary == null) 0 else 1
+        if (items == 0) return 0f
+        return (if (hasRow) rowWidth else 0f) + (primary ?: 0f) + (items - 1) * MeeshyGlassPillRecipe.gap + 2f * MeeshyGlassPillRecipe.inset
+    }
+
     public fun resolve(availableWidth: Float, buttonCount: Int, primaryWidth: Float? = null): Result {
         val place = if (availableWidth.isFinite()) maxOf(availableWidth, 0f) else 0f
         MeeshyGlassPillRecipe.sizes.forEach { size ->
