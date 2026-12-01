@@ -43,8 +43,8 @@ describe('PUT /directory/blocks/:userId — les salles de publication se rejugen
   it('le Proche bloqué sort de la salle d’une publication réservée aux Proches de l’auteur', async () => {
     const store = pairInteractionStore({
       users: [
-        { id: AUTHOR, birthDate: ADULT, blockedUserIds: [] },
-        { id: READER, birthDate: ADULT, blockedUserIds: [] },
+        { id: AUTHOR, birthDate: ADULT, blockedUserIds: [], isActive: true },
+        { id: READER, birthDate: ADULT, blockedUserIds: [], isActive: true },
       ] as never,
       relations: [{
         id: 'aa0000000000000000000099', userLowId: AUTHOR, userHighId: READER, grantedByLow: 'CLOSE', grantedByHigh: 'CLOSE',
