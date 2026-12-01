@@ -31,6 +31,7 @@ import me.meeshy.sdk.model.composer.PendingAttachmentsOutcome
 import me.meeshy.sdk.model.composer.PendingAttachmentsReducer
 import me.meeshy.sdk.model.composer.PendingAttachmentsReduction
 import me.meeshy.sdk.model.composer.PendingAttachmentsState
+import me.meeshy.sdk.model.guest.GuestAttachmentAllowance
 
 /** Le plateau consommé par l'envoi : les pièces qui partent et leurs fichiers à supprimer ensuite. */
 class StagedBatch(val items: List<PendingAttachment>, val filesToDelete: List<String>)
@@ -123,7 +124,20 @@ class ComposerTrayController @Inject constructor(
             reportTooLarge(info.fileName)
             return null
         }
+        if (refusedForGuest(info.fileName, info.sizeBytes)) return null
         return placeholderFor(info).copy(origin = provenance.origin, audioKind = provenance.audioKind).takeIf(::admit)
+    }
+
+    /**
+     * La loi des familles d'un invité restreint (#13531, iOS `GuestAttachmentAllowance`) : toute entrée du composeur
+     * passe par le plateau — fichier, galerie, caméra, collage, glisser-déposer, vocal —, donc elle s'applique ICI, une
+     * fois, et la pièce refusée est nommée comme sur la feuille de l'invité. Un membre n'est jamais restreint.
+     */
+    private fun refusedForGuest(name: String?, byteCount: Long): Boolean {
+        val allowance = host?.uiState?.value?.guestAttachmentAllowance ?: return false
+        val refused = allowance.verdict(name.orEmpty(), byteCount) as? GuestAttachmentAllowance.Verdict.Refused ?: return false
+        announce(GuestAttachmentCopy.refusal(context, displayName(name), refused.reason, allowance.kinds.orEmpty()))
+        return true
     }
 
     private suspend fun prepareFrom(uri: Uri, placeholder: PendingAttachment, info: AttachmentSourceInfo) =
@@ -134,6 +148,7 @@ class ComposerTrayController @Inject constructor(
         val scope = host?.scope ?: return
         if (bytes.isEmpty()) return
         val mime = MimeTypeResolver.resolve(declaredMimeType, fileName.orEmpty())
+        if (refusedForGuest(fileName, bytes.size.toLong())) return
         val placeholder = placeholderFor(AttachmentSourceInfo(fileName, mime, bytes.size.toLong()))
         scope.launch {
             if (!admit(placeholder)) return@launch
@@ -232,6 +247,10 @@ class ComposerTrayController @Inject constructor(
             reduce { PendingAttachmentsReducer.remove(it, placeholder.id) }
             deleteFiles(listOfNotNull(file.localPath, file.thumbnail?.thumbnailPath))
             return reportTooLarge(name)
+        }
+        if (refusedForGuest(name, file.sizeBytes)) {
+            reduce { PendingAttachmentsReducer.remove(it, placeholder.id) }
+            return deleteFiles(listOfNotNull(file.localPath, file.thumbnail?.thumbnailPath))
         }
         val reduction = reduce { PendingAttachmentsReducer.update(it, placeholder.id) { item -> readyFrom(item, file) } }
         if (!reduction.applied) {

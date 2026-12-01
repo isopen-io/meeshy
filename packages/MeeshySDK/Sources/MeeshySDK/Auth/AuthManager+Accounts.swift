@@ -217,13 +217,13 @@ extension AuthManager {
         // extensions (NSE, Widget) ne re-lisent pas les credentials sortants.
         SessionSnapshotStore.wipe()
 
-        // D5.hygiene — capture the token BEFORE any wipe (the retry Task runs
-        // concurrently with `APIClient.shared.authToken = nil` below).
+        // D5.hygiene — token captured BEFORE any wipe; #18942 — closure recorded and lease taken BEFORE the hooks.
         let outgoingToken = APIClient.shared.authToken
         if endingIt {
+            let sessionEnd = outgoingToken.map { SessionEnd(of: self, leavingUserId: userId, token: $0) }
             await SessionEndingHooks.shared.runAll()
-            if let outgoingToken {
-                Task { await AuthServerLogout.endSession(of: self, leavingUserId: userId, token: outgoingToken) }
+            if let sessionEnd {
+                Task { await sessionEnd.run() }
             } else {
                 Logger.auth.warning("logout(): no authToken snapshot available — skipping server-side logout call")
             }
