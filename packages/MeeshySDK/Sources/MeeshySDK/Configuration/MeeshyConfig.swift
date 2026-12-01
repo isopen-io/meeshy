@@ -55,6 +55,14 @@ public final class MeeshyConfig: @unchecked Sendable {
             case .custom: return ""
             }
         }
+
+        /// L'environnement qui sert `origin` (#21244) : un environnement connu
+        /// par son origine exacte, sinon un serveur personnalisé qui la garde.
+        public static func resolving(origin: String) -> (environment: ServerEnvironment, customHost: String?) {
+            let known = allCases.first { $0 != .custom && $0.origin == origin }
+            guard let known else { return (.custom, origin) }
+            return (known, nil)
+        }
     }
 
     /// Full API base URL including version path (e.g. "https://gate.meeshy.me/api/v1")
@@ -285,6 +293,22 @@ public final class MeeshyConfig: @unchecked Sendable {
             origin = env.origin
         }
         apiBaseURL = origin + Self.defaultApiPath
+    }
+
+    /// Applique l'environnement qui sert `origin` (#21244) : celui d'un compte
+    /// qu'on reprend, AVANT que son cache ne soit lié et son jeton installé.
+    public func applyServerOrigin(_ origin: String) {
+        let resolved = ServerEnvironment.resolving(origin: origin)
+        applyEnvironment(resolved.environment, customHost: resolved.customHost)
+    }
+
+    /// Applique l'environnement où vit la session d'`account` et rend
+    /// l'origine d'avant (#21244). Sans compte, rien ne change.
+    @discardableResult
+    public func adoptEnvironment(of account: SavedAccount?) -> String {
+        let previous = persistedServerOrigin
+        if let origin = account?.serverOrigin { applyServerOrigin(origin) }
+        return previous
     }
 
     /// Restore the persisted environment on app launch

@@ -131,14 +131,20 @@ extension AuthManager {
         // neutre, `isSwitchingAccount`) laisse chaque observateur la voir.
         _ = await cancellableSleep(for: .milliseconds(150))
         guard !isAuthenticated else { return false }
+        // #21244 — l'environnement du compte qui revient est appliqué AVANT
+        // tout le reste : son cache est rangé sous cette origine, et son jeton
+        // ne part que vers le serveur qui l'a émis.
+        let previousOrigin = applyEnvironment(ofAccount: userId)
         // #8674 — le cache du compte qui revient est rendu AVANT que la session
         // ne s'ouvre : le premier écran le lit, jamais un cache vide.
         await CacheAccountBinder.shared.bind(accountKey(for: userId)).value
         // Une session s'est posée pendant la liaison du cache : c'est un REFUS,
-        // pas un trousseau vide. Elle reste ouverte, le cache lui revient.
+        // pas un trousseau vide. Elle reste ouverte, son environnement et son
+        // cache lui reviennent.
         if Self.refusesSessionReplacement(
             currentlyAuthenticated: isAuthenticated, currentActiveUserId: activeUserId, newUserId: userId
         ) {
+            MeeshyConfig.shared.applyServerOrigin(previousOrigin)
             await CacheAccountBinder.shared.bind(accountKey(for: activeUserId)).value
             return false
         }
@@ -150,6 +156,34 @@ extension AuthManager {
             return false
         }
         return true
+    }
+
+    // MARK: - L'environnement d'un compte (#21244)
+
+    /// Applique l'environnement de `userId` et rend l'origine d'avant.
+    @discardableResult
+    func applyEnvironment(ofAccount userId: String) -> String {
+        MeeshyConfig.shared.adoptEnvironment(of: savedAccounts.first { $0.id == userId })
+    }
+
+    // MARK: - Sept sessions gardées en production (#21244)
+
+    /// Le compte d'une session qui vient de s'ouvrir est enregistré dans SON
+    /// environnement ; une connexion de production au-delà de sept sessions
+    /// gardées ferme la moins récemment utilisée, son compte restant listé.
+    func recordOpenedSession(of user: MeeshyUser, origin: SessionOrigin, isTokenRotation: Bool) {
+        upsertSavedAccount(from: user, keepsSession: origin == .restored ? nil : takePendingKeepSignedIn())
+        guard origin != .restored, !isTokenRotation else { return }
+        let evicted = Set(KeptSessionLimit.evictions(among: savedAccounts, incomingId: user.id, isKept: { hasPreservedSession(for: $0) }))
+        let release = KeptSessionRelease(keychain: keychain)
+        for account in savedAccounts where evicted.contains(account.id) && account.id != activeUserId {
+            guard let token = release.release(account, currentOrigin: MeeshyConfig.shared.serverOrigin) else { continue }
+            AuthServerLogout.recordPendingClosure(userId: account.id, token: token, keychain: keychain)
+            Task { [weak self] in
+                guard let self else { return }
+                await AuthServerLogout.endSession(of: self, leavingUserId: account.id, token: token)
+            }
+        }
     }
 
     /// Attend la fin d'un changement de compte (#10463). `false` si la tâche
@@ -372,59 +406,21 @@ extension AuthManager {
     // MARK: - Saved accounts persistence
 
     func loadSavedAccounts() {
-        guard let json = keychain.load(forKey: savedAccountsUDKey, account: nil),
-              let data = json.data(using: .utf8) else {
-            savedAccounts = []
-            return
-        }
-
-        let accounts: [SavedAccount]
-        do {
-            accounts = try JSONDecoder().decode([SavedAccount].self, from: data)
-        } catch {
-            Logger.auth.error("Failed to decode saved accounts from keychain: \(error.localizedDescription, privacy: .public)")
-            savedAccounts = []
-            return
-        }
-        // D4 — sort with a stable secondary key (`id`): two accounts sharing
-        // `lastActiveAt` must not swap places from one cold start to the next.
-        savedAccounts = accounts.sorted { a, b in
-            if a.lastActiveAt != b.lastActiveAt {
-                return a.lastActiveAt > b.lastActiveAt
-            }
-            return a.id < b.id
-        }
+        savedAccounts = savedAccountsFormat.load(fallbackOrigin: MeeshyConfig.shared.persistedServerOrigin)
     }
 
     func persistSavedAccounts() {
-        do {
-            let data = try JSONEncoder().encode(savedAccounts)
-            guard let json = String(data: data, encoding: .utf8) else {
-                Logger.auth.error("Failed to convert saved accounts to UTF8 string")
-                return
-            }
-            try keychain.save(json, forKey: savedAccountsUDKey, account: nil)
-        } catch {
-            Logger.auth.error("Failed to persist saved accounts to keychain: \(error.localizedDescription, privacy: .public)")
-        }
+        savedAccountsFormat.save(savedAccounts)
+    }
+
+    private var savedAccountsFormat: SavedAccountsFormat {
+        SavedAccountsFormat(keychain: keychain, key: savedAccountsUDKey)
     }
 
     /// `keepsSession` absent garde le choix déjà fait — `true` pour un compte neuf.
     func upsertSavedAccount(from user: MeeshyUser, keepsSession: Bool? = nil) {
-        let known = savedAccounts.first { $0.id == user.id }
-        let account = SavedAccount(
-            id: user.id,
-            username: user.username,
-            displayName: user.displayName,
-            avatarURL: user.avatar,
-            lastActiveAt: Date(),
-            keepsSession: keepsSession ?? known?.keepsSession ?? true
-        )
-        if let idx = savedAccounts.firstIndex(where: { $0.id == user.id }) {
-            savedAccounts[idx] = account
-        } else {
-            savedAccounts.insert(account, at: 0)
-        }
+        savedAccounts = SavedAccountsFormat.upserting(
+            user, keepsSession: keepsSession, serverOrigin: MeeshyConfig.shared.persistedServerOrigin, into: savedAccounts)
         persistSavedAccounts()
     }
 
