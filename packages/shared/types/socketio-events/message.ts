@@ -382,6 +382,8 @@ export interface MessageSendData {
   readonly forwardedFromConversationId?: string;
   /** #9914 — les pièces de `forwardedFromId` à recopier, dans l’ordre ; absent : tout le lot. */
   readonly forwardedAttachmentIds?: readonly string[];
+  /** #21177 — origine DÉCLARÉE du texte ; une valeur inconnue est ignorée par la passerelle, jamais refusée. */
+  readonly origin?: unknown;
   /**
    * Diffusion à plusieurs destinataires (PAS un transfert) : la passerelle
    * copie CÔTÉ SERVEUR les pièces jointes du message désigné, si bien que
@@ -477,6 +479,8 @@ export interface MessageSendWithAttachmentsData {
   readonly forwardedFromConversationId?: string;
   /** #9914 — les pièces de `forwardedFromId` à recopier, dans l’ordre ; absent : tout le lot. */
   readonly forwardedAttachmentIds?: readonly string[];
+  /** #21177 — origine DÉCLARÉE du texte ; une valeur inconnue est ignorée par la passerelle, jamais refusée. */
+  readonly origin?: unknown;
   readonly isBlurred?: boolean;
   /** Voir `MessageSendData.expiresAt` — chemin HÉRITÉ, la durée fait foi. */
   readonly expiresAt?: string;

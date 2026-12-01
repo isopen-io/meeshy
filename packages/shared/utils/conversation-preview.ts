@@ -53,6 +53,8 @@ export type PreviewIcon =
   | 'call-audio'
   | 'call-video'
   | 'voice'
+  | 'talkie'
+  | 'voicemail'
   | 'audio'
   | 'video'
   | 'photo'
@@ -156,6 +158,11 @@ export type ConversationPreviewAttachment = Partial<
    * la phrase tapée, dessinée dans l'image (décision porteur 2026-09-23).
    */
   readonly alt?: string | null;
+  /**
+   * #21184 — la nature DÉCLARÉE d'un audio (`voice | file | talkie | voicemail`).
+   * Absente ou inconnue : la devinette par le nom de fichier d'avant.
+   */
+  readonly audioKind?: string | null;
 };
 
 /**
@@ -478,10 +485,12 @@ function servedText(message: ConversationPreviewMessage, input: ConversationPrev
     : { kind: 'text', text: message.content.trim(), language: null };
 }
 
-type AttachmentKind = 'voice' | 'audio' | 'video' | 'photo' | 'file';
+type AttachmentKind = 'voice' | 'talkie' | 'voicemail' | 'audio' | 'video' | 'photo' | 'file';
 
 const MANY_KEY: Readonly<Record<AttachmentKind, ConversationPreviewStringKey>> = {
   voice: 'attachment.voice.many',
+  talkie: 'attachment.talkie.many',
+  voicemail: 'attachment.voicemail.many',
   audio: 'attachment.audio.many',
   video: 'attachment.video.many',
   photo: 'attachment.photo.many',
@@ -490,11 +499,20 @@ const MANY_KEY: Readonly<Record<AttachmentKind, ConversationPreviewStringKey>> =
 
 const ONE_KEY: Readonly<Record<AttachmentKind, ConversationPreviewStringKey>> = {
   voice: 'attachment.voice',
+  talkie: 'attachment.talkie',
+  voicemail: 'attachment.voicemail',
   audio: 'attachment.audio',
   video: 'attachment.video',
   photo: 'attachment.photo',
   file: 'attachment.file',
 };
+
+const DECLARED_AUDIO_KIND: ReadonlyMap<string, AttachmentKind> = new Map([
+  ['voice', 'voice'],
+  ['file', 'audio'],
+  ['talkie', 'talkie'],
+  ['voicemail', 'voicemail'],
+]);
 
 const VOICE_NAME = /^(voice|vocal|audio|recording|record|enregistrement)[-_ .]/i;
 
@@ -504,6 +522,8 @@ function attachmentKindOf(attachment: ConversationPreviewAttachment | null, mess
   if (family === 'image') return 'photo';
   if (family === 'video') return 'video';
   if (family === 'audio') {
+    const declared = attachment?.audioKind ? DECLARED_AUDIO_KIND.get(attachment.audioKind) : undefined;
+    if (declared) return declared;
     const name = attachment?.originalName ?? '';
     return hasText(name) && !VOICE_NAME.test(name) ? 'audio' : 'voice';
   }
@@ -589,7 +609,7 @@ function contactCardBody(attachment: ConversationPreviewAttachment, text: Previe
 
 function detailsOf(kind: AttachmentKind, attachment: ConversationPreviewAttachment | null, language: string, str: Str): readonly PreviewSegment[] {
   if (!attachment) return [];
-  const timed = kind === 'voice' || kind === 'audio' || kind === 'video';
+  const timed = kind === 'voice' || kind === 'talkie' || kind === 'voicemail' || kind === 'audio' || kind === 'video';
   const sized = kind === 'photo' || kind === 'video';
   const duration = timed && positive(attachment.duration) ? [label(formatClock(Math.round(attachment.duration / 1000)))] : [];
   const dimensions = sized && positive(attachment.width) && positive(attachment.height)
@@ -722,6 +742,8 @@ export const PREVIEW_ICON_GLYPH: Readonly<Record<PreviewIcon, string>> = {
   'call-audio': '📞',
   'call-video': '📹',
   voice: '🎤',
+  talkie: '📻',
+  voicemail: '☎',
   audio: '🎵',
   video: '🎬',
   photo: '📷',

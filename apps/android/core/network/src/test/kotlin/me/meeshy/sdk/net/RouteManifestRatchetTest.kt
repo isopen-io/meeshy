@@ -154,8 +154,11 @@ class RouteManifestRatchetTest {
          * `CommunityApi` (#20078 : les intendants lisent et tranchent les demandes sur Android).
          * 157 : plus les deux routes du défi de groupe de la semaine (#21062, lecture et choix), servies avant leur écran
          * Android ; #21074 les portera.
+         * 158 : plus `POST /auth/sessions/revoke` (#21192 : fermer une sélection de ses sessions) — un vrai écran
+         * mobile à porter, pas un outil d'exploitation ; `POST /admin/users/:userId/sessions/revoke`, servie par le
+         * même lot, rejoint ops-only (console d'administration web).
          */
-        const val TO_PORT_CEILING = 157
+        const val TO_PORT_CEILING = 158
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

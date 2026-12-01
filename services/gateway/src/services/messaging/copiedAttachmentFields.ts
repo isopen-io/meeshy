@@ -1,3 +1,5 @@
+import { capturedInAppOf } from '@meeshy/shared/types/content-origin';
+
 /**
  * Les champs qu'une pièce jointe COPIÉE reprend de sa source — le site unique
  * du transfert (`MessageProcessor.copyForwardedAttachments`) et de la
@@ -19,6 +21,13 @@
  *   crédit « Lens par X » suit le média, transféré ou diffusé.
  * - `thumbHash` et `imageVariants` sont déjà dérivés de ces octets-là : les
  *   laisser condamnait la copie au téléchargement pleine taille.
+ *
+ * - ORIGINE (#21177, #21184) — selon le MODE de la copie. Un TRANSFERT écrit
+ *   `origin: 'forwarded'` et `capturedInApp: false` : le contenu n'est plus de
+ *   la main de celui qui l'envoie. Une DIFFUSION recopie l'origine de la source
+ *   telle quelle — c'est le contenu de l'auteur, et écrire `forwarded` serait
+ *   une marque de provenance que la diffusion s'interdit. La nature d'un audio
+ *   (`audioKind`) voyage dans les deux modes : un vocal transféré reste un vocal.
  *
  * Ce que l'appelant ajoute : `messageId`, `uploadedBy`, et les marques de
  * transfert — la diffusion n'en pose aucune.
@@ -70,12 +79,27 @@ export interface SourceAttachment {
   readonly effectFlags?: number;
   readonly processingState?: string | null;
   readonly lensSlug?: string | null;
+  readonly origin?: string | null;
+  readonly audioKind?: string | null;
+  readonly capturedInApp?: boolean | null;
 }
+
+/** `forward` : transfert (`forwardedFromId`) ; `broadcast` : diffusion, sans marque de provenance. */
+export type AttachmentCopyMode = 'forward' | 'broadcast';
+
+const copiedOriginFields = (att: SourceAttachment, mode: AttachmentCopyMode) => {
+  const origin = mode === 'forward' ? 'forwarded' : att.origin ?? null;
+  return {
+    capturedInApp: capturedInAppOf({ origin, legacyCapturedInApp: mode === 'broadcast' && att.capturedInApp === true }),
+    ...(origin ? { origin } : {}),
+    ...(att.audioKind ? { audioKind: att.audioKind } : {}),
+  };
+};
 
 /** Une colonne JSON garde le type de SA ligne : Prisma d'un côté, le double structurel de l'autre. */
 type Json<A, K extends keyof A> = NonNullable<A[K]> | undefined;
 
-export function copiedAttachmentFields<A extends SourceAttachment>(att: A) {
+export function copiedAttachmentFields<A extends SourceAttachment>(att: A, mode: AttachmentCopyMode) {
   return {
     fileName: att.fileName,
     originalName: att.originalName,
@@ -131,5 +155,6 @@ export function copiedAttachmentFields<A extends SourceAttachment>(att: A) {
     processingState: att.processingState ?? undefined,
     // #11327 — la lens qui a produit ces octets : son crédit voyage avec le média copié.
     lensSlug: att.lensSlug ?? undefined,
+    ...copiedOriginFields(att, mode),
   };
 }

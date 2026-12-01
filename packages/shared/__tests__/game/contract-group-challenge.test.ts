@@ -59,6 +59,16 @@ describe('la semaine du défi telle que la passerelle la sert', () => {
     expect(parsed).not.toHaveProperty('chosenAt');
   });
 
+  it('sert l’avancée du défi retenu sans nommer ni dater un membre (#21145), et se lit sans elle', () => {
+    const progress = { total: 4, mine: 3, commonTarget: 6, done: false, sign: false };
+    const parsed = groupChallengeWeekResponseSchema.parse(
+      week({ chosen: { key: 'group-voice', partTarget: 3, commonTarget: 6 }, progress: { ...progress, parts: { u1: 3 }, lastAt: '2026-11-30T08:00:00.000Z' } }),
+    );
+    expect(parsed.progress).toEqual(progress);
+    expect(groupChallengeWeekResponseSchema.parse(week({ progress: null })).progress).toBeNull();
+    expect(groupChallengeWeekResponseSchema.parse(week())).not.toHaveProperty('progress');
+  });
+
   it('le choix exige un requestId et une clé de défi', () => {
     expect(groupChallengeChooseRequestSchema.safeParse({ requestId: 'req-00001', templateKey: 'group-voice' }).success).toBe(true);
     expect(groupChallengeChooseRequestSchema.safeParse({ templateKey: 'group-voice' }).success).toBe(false);

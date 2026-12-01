@@ -139,6 +139,12 @@ export const messageSchema = {
       enum: ['user', 'system', 'ads', 'app', 'agent', 'authority'],
       description: 'Source/origin of the message'
     },
+    // #21177 — how the TEXT was born; null = unknown (history, old client) ⇒ no marker.
+    origin: {
+      type: 'string',
+      nullable: true,
+      description: 'captured | typed | pasted | imported | forwarded ; null = unknown'
+    },
     metadata: {
       type: 'object',
       nullable: true,
@@ -629,6 +635,7 @@ export const messageMinimalSchema = {
           bitrate: { type: 'number', nullable: true, description: 'Bitrate (audio/video)' },
           sampleRate: { type: 'number', nullable: true, description: 'Sample rate (audio)' },
           pageCount: { type: 'number', nullable: true, description: 'Page count (PDFs)' },
+          audioKind: { type: 'string', nullable: true, description: 'Nature d’un audio : voice | file | talkie | voicemail ; null si inconnue ou retenue (#21184)' },
           lineCount: { type: 'number', nullable: true, description: 'Line count (code/text)' },
           fileSize: { type: 'number', nullable: true, description: 'Taille en octets (#7545)' },
           thumbnailUrl: { type: 'string', nullable: true, description: 'Vignette (#7545)' },

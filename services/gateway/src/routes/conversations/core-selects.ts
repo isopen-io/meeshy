@@ -137,6 +137,7 @@ export const conversationLastMessagePreviewSelect = {
   encryptedContent: true,
   encryptionMetadata: true,
   messageSource: true,
+  origin: true,
   forwardedFromId: true,
   // Prisme Linguistique de l'aperçu. Les deux champs vivent dans le
   // MÊME document Mongo que le message (`translations` est une
@@ -186,6 +187,7 @@ export const conversationLastMessagePreviewSelect = {
       width: true,       // Image/Video width
       height: true,      // Image/Video height
       pageCount: true,   // Documents
+      audioKind: true,   // #21184 — nature d'un audio (talkie, messagerie)
       bitrate: true,     // Audio/Video bitrate
       sampleRate: true,  // Audio sample rate
       metadata: true,    // Additional metadata (effects, etc.)
