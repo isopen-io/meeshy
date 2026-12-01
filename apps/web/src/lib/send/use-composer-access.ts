@@ -5,7 +5,7 @@ import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
 
 import type { Conversation } from '@/lib/api/types';
 import type { SessionState } from '@/lib/api/session';
-import { forgetVoicemailIntent, voicemailIntentStore, voicemailTakeOf } from '@/lib/calls/voicemail-offer';
+import { forgetVoicemailIntent, voicemailIntentStore, voicemailTakeOf } from '@/lib/calls/call-actions';
 import { titleOf } from '@/lib/view/conversation';
 
 import { composerRefills, type ComposerRefill } from './composer-refill';

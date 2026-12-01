@@ -53,7 +53,7 @@ import { videoCodecProbe } from './call-codec-probe';
 import { createEnginePreview } from './engine-preview';
 import { loadDefaultEngineDeps } from './engine-defaults';
 import { baseCall, emptySession } from './engine-session';
-import { endedScreenMs, voicemailOfferOf } from './voicemail-offer';
+import { endedScreenMs, voicemailOfferOf } from './call-actions';
 import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps } from './peer-link';
 
 /**

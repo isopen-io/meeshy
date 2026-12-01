@@ -4,14 +4,12 @@ import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { FLOATING_GLYPHS } from '@/components/glyphs-floating';
 import { appQueryClient } from '@/lib/api/query-client';
-import { callActions } from '@/lib/calls/call-actions';
+import { callActions, requestVoicemail, voicemailOfferOf, type VoicemailOffer } from '@/lib/calls/call-actions';
 import type { ActiveCall } from '@/lib/calls/call-store';
 import { canRetry } from '@/lib/calls/call-view';
-import { requestVoicemail, voicemailOfferOf, type VoicemailOffer } from '@/lib/calls/voicemail-offer';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { plaintextWithheld } from '@/lib/send/served-regime';
-import { recordingSupported } from '@/lib/view/use-recorder';
 import { appSettingsOpener } from '@/lib/view/settings-recovery';
 import { href, navigate } from '@/routes/route-table';
 
@@ -24,8 +22,9 @@ import { href, navigate } from '@/routes/route-table';
  *
  * « Laisser un message » (#21180) : l'appelant d'un appel 1:1 resté sans
  * réponse l'a sous la main dix secondes. Il n'est offert que là où le fil peut
- * l'envoyer — un navigateur qui enregistre, une conversation en clair (le web
- * ne scelle pas, #12975) : jamais un bouton qui ne mène à rien.
+ * l'envoyer en clair — le web ne scelle pas (#12975) : une conversation
+ * chiffrée de bout en bout ne l'offre pas. Le fil s'ouvre et y lance le
+ * dictaphone ; un navigateur qui n'enregistre pas y garde la saisie.
  */
 export function CallEndedControls({ call, language }: { readonly call: ActiveCall; readonly language: InterfaceLanguage }) {
   const openAppSettings = appSettingsOpener();
@@ -53,7 +52,7 @@ export function CallEndedControls({ call, language }: { readonly call: ActiveCal
 
 function offeredVoicemail(call: ActiveCall): VoicemailOffer | null {
   const offer = voicemailOfferOf(call);
-  if (offer === null || !recordingSupported()) return null;
+  if (offer === null) return null;
   return plaintextWithheld(offer.conversationId, appQueryClient) ? null : offer;
 }
 
