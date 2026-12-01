@@ -35,8 +35,9 @@ data class SavedAccount(
     val keepsSession: Boolean = true,
     /**
      * #21245 — le serveur qui a émis la session de ce compte (iOS `serverOrigin`). Le reprendre applique d'abord cet
-     * environnement : son jeton ne part jamais ailleurs. Absente dans une entrée écrite avant : [SavedAccounts.adoptOrigins]
-     * lui donne l'environnement de l'appareil au moment de la migration, une fois pour toutes.
+     * environnement : son jeton ne part jamais ailleurs. `null` = origine INCONNUE : un compte enregistré avant la
+     * migration sur un appareil qui ne pointait pas un serveur Meeshy de première partie ([SavedAccounts.adoptOrigins]).
+     * Il reste listé, n'est pas compté parmi les sessions de production, et sa reprise demande le mot de passe.
      */
     val serverOrigin: String? = null,
 ) {
@@ -50,7 +51,7 @@ data class SavedAccount(
 
     /** Le cas nominal : la production ne se signale pas. */
     val isProduction: Boolean
-        get() = serverOrigin == null || ServerEnvironment.resolving(serverOrigin).environment == ServerEnvironment.PRODUCTION
+        get() = serverOrigin != null && ServerEnvironment.resolving(serverOrigin).environment == ServerEnvironment.PRODUCTION
 
     /** Ce que la rangée dit d'un compte HORS production : le nom de l'environnement, ou l'hôte d'un serveur personnalisé. */
     val environmentLabel: String?
@@ -131,10 +132,14 @@ object SavedAccounts {
 
     /**
      * #21245 — une entrée écrite avant que les comptes ne retiennent leur environnement reçoit [fallbackOrigin] (celui
-     * de l'appareil) ; [OriginMigration.rewritten] dit que la liste doit être réécrite, une fois pour toutes.
+     * de l'appareil) SEULEMENT s'il est un serveur Meeshy de première partie (production ou staging) : sinon son origine
+     * reste inconnue, et aucun de ses jetons ne partira vers un hôte personnalisé ou local. [OriginMigration.rewritten]
+     * dit qu'une origine a été adoptée et que la liste doit être réécrite.
      */
     fun adoptOrigins(accounts: List<SavedAccount>, fallbackOrigin: String): OriginMigration {
-        if (accounts.none { it.serverOrigin == null }) return OriginMigration(accounts, rewritten = false)
+        if (accounts.none { it.serverOrigin == null } || !ServerEnvironment.isFirstParty(fallbackOrigin)) {
+            return OriginMigration(accounts, rewritten = false)
+        }
         return OriginMigration(accounts.map { it.copy(serverOrigin = it.serverOrigin ?: fallbackOrigin) }, rewritten = true)
     }
 

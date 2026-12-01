@@ -100,6 +100,7 @@ class AccountSessions(
         return true
     }
 
+    /** Les sessions qui se reprennent sans mot de passe : gardées, et d'un serveur connu. */
     private fun keptSessions(accounts: List<SavedAccount>): Set<String> =
-        auth.accountsKeepingASession(accounts.filter { it.keepsSession }.map { it.id })
+        auth.accountsKeepingASession(accounts.filter { it.keepsSession && it.serverOrigin != null }.map { it.id })
 }

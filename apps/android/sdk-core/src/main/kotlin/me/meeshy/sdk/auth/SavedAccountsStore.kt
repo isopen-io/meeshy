@@ -81,9 +81,14 @@ class SharedPrefsSavedAccountsStore(
      */
     private fun load(fallbackOrigin: () -> String): List<SavedAccount> {
         val decoded = decode(prefs.getString(KEY_ITEMS, null))
-        if (decoded.none { it.serverOrigin == null }) return SavedAccounts.sorted(decoded)
+        if (prefs.getBoolean(KEY_ORIGINS_MIGRATED, false)) return SavedAccounts.sorted(decoded)
+        // Une fois pour toutes : un compte resté d'origine inconnue (repli hors première partie) ne reçoit pas plus
+        // tard l'environnement du moment, qui ne serait pas davantage le sien.
         val migrated = SavedAccounts.sorted(SavedAccounts.adoptOrigins(decoded, fallbackOrigin()).accounts)
-        prefs.edit().putString(KEY_ITEMS, json.encodeToString(SERIALIZER, migrated)).apply()
+        prefs.edit()
+            .putString(KEY_ITEMS, json.encodeToString(SERIALIZER, migrated))
+            .putBoolean(KEY_ORIGINS_MIGRATED, true)
+            .apply()
         return migrated
     }
 
@@ -93,6 +98,7 @@ class SharedPrefsSavedAccountsStore(
     private companion object {
         private const val FILE_NAME = "meeshy_saved_accounts"
         private const val KEY_ITEMS = "items"
+        private const val KEY_ORIGINS_MIGRATED = "origins_migrated"
         private val SERIALIZER = ListSerializer(SavedAccount.serializer())
     }
 }

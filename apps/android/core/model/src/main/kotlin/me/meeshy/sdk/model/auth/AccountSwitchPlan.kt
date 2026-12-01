@@ -23,8 +23,12 @@ sealed interface AccountSwitchPlan {
     }
 
     companion object {
+        /**
+         * Un compte d'origine INCONNUE (enregistré avant la migration, hors serveur de première partie) ne se reprend
+         * jamais sans mot de passe : la connexion s'ouvre sur le serveur en cours, aucun de ses jetons ne part.
+         */
         fun of(account: SavedAccount, keepsASession: Boolean, runningOrigin: String): AccountSwitchPlan {
-            val origin = account.serverOrigin?.trimEnd('/') ?: runningOrigin.trimEnd('/')
+            val origin = account.serverOrigin?.trimEnd('/') ?: return Password(runningOrigin.trimEnd('/'), changesServer = false)
             val changesServer = !SessionOriginGuard.mayReach(origin, runningOrigin)
             return if (keepsASession) Resume(origin, changesServer) else Password(origin, changesServer)
         }

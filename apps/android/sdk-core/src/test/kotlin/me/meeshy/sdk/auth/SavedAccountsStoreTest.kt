@@ -119,6 +119,16 @@ class SharedPrefsSavedAccountsStoreTest {
         assertThat(later.accounts.value.single().serverOrigin).isEqualTo(staging)
     }
 
+    @Test
+    fun an_account_saved_before_the_migration_on_a_custom_server_keeps_an_unknown_origin_for_good() {
+        val legacy = """[{"id":"a1","username":"a1","displayName":null,"avatarUrl":null,"lastActiveAtMillis":1}]"""
+        context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE).edit().putString(KEY_ITEMS, legacy).commit()
+
+        assertThat(SharedPrefsSavedAccountsStore(context, json) { "https://gate.exemple.org" }.accounts.value.single().serverOrigin).isNull()
+        val later = SharedPrefsSavedAccountsStore(context, json) { "https://gate.meeshy.me" }
+        assertThat(later.accounts.value.single().serverOrigin).isNull()
+    }
+
     private companion object {
         private const val FILE_NAME = "meeshy_saved_accounts"
         private const val KEY_ITEMS = "items"

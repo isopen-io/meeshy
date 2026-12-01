@@ -9,7 +9,7 @@ class KeptSessionLimitTest {
     private val prod = ServerEnvironment.PRODUCTION.origin
     private val staging = ServerEnvironment.STAGING.origin
 
-    private fun account(id: String, at: Long, origin: String = prod) =
+    private fun account(id: String, at: Long, origin: String? = prod) =
         SavedAccount(id = id, username = id, displayName = null, avatarUrl = null, lastActiveAtMillis = at, serverOrigin = origin)
 
     private fun sevenKeptProduction() = (1..7).map { account("p$it", at = it.toLong()) }
@@ -44,5 +44,11 @@ class KeptSessionLimitTest {
         val evicted = KeptSessionLimit.evictions(accounts, incomingId = "new", isKept = { it != "signedOut" })
         assertThat(evicted).containsExactly("p1")
         assertThat(evicted).doesNotContain("new")
+    }
+
+    @Test
+    fun `un compte d'origine inconnue n'entre pas dans le compte`() {
+        val accounts = sevenKeptProduction().drop(1) + account("unknown", at = 0L, origin = null) + account("new", at = 100L)
+        assertThat(KeptSessionLimit.evictions(accounts, incomingId = "new", isKept = { true })).isEmpty()
     }
 }

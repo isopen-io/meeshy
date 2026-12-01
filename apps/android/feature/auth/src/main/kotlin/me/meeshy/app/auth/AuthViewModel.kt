@@ -214,7 +214,7 @@ class AuthViewModel @Inject constructor(
     }
 
     private fun keptAccountIds(accounts: List<SavedAccount>): Set<String> =
-        authRepository.accountsKeepingASession(accounts.filter { it.keepsSession }.map { it.id })
+        authRepository.accountsKeepingASession(accounts.filter { it.keepsSession && it.serverOrigin != null }.map { it.id })
 
     private fun offersKeepSignedIn(accounts: List<SavedAccount>): Boolean =
         KeepSignedInPolicy.offers(accounts, activeId = null, accountsWithTokens = authRepository.accountsKeepingASession(accounts.map { it.id }))

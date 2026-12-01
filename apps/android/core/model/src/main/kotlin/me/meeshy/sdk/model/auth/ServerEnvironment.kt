@@ -57,6 +57,10 @@ enum class ServerEnvironment(val id: String) {
          * L'environnement qui sert [origin] (#21245, iOS `ServerEnvironment.resolving(origin:)`) : un environnement
          * connu par son origine exacte, sinon un serveur personnalisé qui la garde.
          */
+        /** Un serveur Meeshy de première partie : la production ou le staging, jamais un hôte personnalisé ou local. */
+        fun isFirstParty(origin: String): Boolean =
+            resolving(origin).environment.let { it == PRODUCTION || it == STAGING }
+
         fun resolving(origin: String): ResolvedOrigin {
             val normalized = origin.trimEnd('/')
             val known = entries.firstOrNull { it != CUSTOM && it.origin == normalized }

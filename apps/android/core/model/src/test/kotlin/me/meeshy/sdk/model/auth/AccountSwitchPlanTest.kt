@@ -9,7 +9,7 @@ class AccountSwitchPlanTest {
     private val prod = ServerEnvironment.PRODUCTION.origin
     private val staging = ServerEnvironment.STAGING.origin
 
-    private fun account(id: String, origin: String) =
+    private fun account(id: String, origin: String?) =
         SavedAccount(id = id, username = id, displayName = null, avatarUrl = null, lastActiveAtMillis = 1L, serverOrigin = origin)
 
     @Test
@@ -30,6 +30,12 @@ class AccountSwitchPlanTest {
         val plan = AccountSwitchPlan.of(account("s", staging), keepsASession = false, runningOrigin = prod)
         assertThat(plan).isEqualTo(AccountSwitchPlan.Password(origin = staging, changesServer = true))
         assertThat(plan.asksPassword).isTrue()
+    }
+
+    @Test
+    fun `un compte d'origine inconnue ne se reprend jamais sans mot de passe et ne change pas de serveur`() {
+        val plan = AccountSwitchPlan.of(account("u", null), keepsASession = true, runningOrigin = prod)
+        assertThat(plan).isEqualTo(AccountSwitchPlan.Password(origin = prod, changesServer = false))
     }
 
     @Test

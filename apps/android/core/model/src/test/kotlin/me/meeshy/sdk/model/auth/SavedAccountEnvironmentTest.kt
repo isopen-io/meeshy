@@ -31,6 +31,26 @@ class SavedAccountEnvironmentTest {
     }
 
     @Test
+    fun `un repli de production est adopte`() {
+        val migration = SavedAccounts.adoptOrigins(listOf(account("a", origin = null)), fallbackOrigin = ServerEnvironment.PRODUCTION.origin)
+        assertThat(migration.accounts.single().serverOrigin).isEqualTo(ServerEnvironment.PRODUCTION.origin)
+    }
+
+    @Test
+    fun `un repli personnalise ou local laisse l'origine inconnue`() {
+        listOf("https://gate.exemple.org", ServerEnvironment.LOCALHOST.origin).forEach { fallback ->
+            val migration = SavedAccounts.adoptOrigins(listOf(account("a", origin = null)), fallbackOrigin = fallback)
+            assertThat(migration.accounts.single().serverOrigin).isNull()
+        }
+    }
+
+    @Test
+    fun `un compte d'origine inconnue n'est pas de production et ne porte aucune puce`() {
+        assertThat(account("u", origin = null).isProduction).isFalse()
+        assertThat(account("u", origin = null).environmentLabel).isNull()
+    }
+
+    @Test
     fun `l'origine survit a un aller-retour JSON`() {
         val encoded = json.encodeToString(serializer, listOf(account("a", ServerEnvironment.STAGING.origin)))
         assertThat(json.decodeFromString(serializer, encoded).single().serverOrigin).isEqualTo(ServerEnvironment.STAGING.origin)

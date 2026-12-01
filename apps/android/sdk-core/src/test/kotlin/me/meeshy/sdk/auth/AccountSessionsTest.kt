@@ -61,7 +61,7 @@ class AccountSessionsTest {
         return AccountSessions(auth, device.accounts, device.environment, config) { 1_000L }
     }
 
-    private fun account(id: String, origin: String, at: Long = 1L, keeps: Boolean = true) =
+    private fun account(id: String, origin: String?, at: Long = 1L, keeps: Boolean = true) =
         SavedAccount(id = id, username = id, displayName = null, avatarUrl = null, lastActiveAtMillis = at, keepsSession = keeps, serverOrigin = origin)
 
     private fun Device.keep(account: SavedAccount) {
@@ -161,5 +161,25 @@ class AccountSessionsTest {
         runCurrent()
 
         assertThat((1..8).all { device.tokens.tokensOf("p$it") != null }).isTrue()
+    }
+
+    @Test
+    fun `un compte d'origine inconnue n'est pas repris, aucun jeton ne part et rien ne change`() = runTest {
+        val device = Device()
+        device.accounts.upsert(account("p1", prod))
+        device.open("p1")
+        val unknown = account("u", origin = null)
+        device.keep(unknown)
+
+        val sessions = process(device)
+
+        assertThat(sessions.plan(unknown).asksPassword).isTrue()
+        assertThat(sessions.resume(unknown)).isFalse()
+        runCurrent()
+        assertThat(device.tokens.userId).isEqualTo("p1")
+        assertThat(device.environment.selectedEnvironment).isEqualTo(ServerEnvironment.PRODUCTION)
+        assertThat(device.tokens.tokensOf("u")).isEqualTo(AccountTokens("jwt-u", "s-u"))
+        coVerify(exactly = 0) { device.api.logout(any(), any()) }
+        coVerify(exactly = 0) { device.api.refresh(any()) }
     }
 }

@@ -102,7 +102,7 @@ class AccountSwitcherViewModel @Inject constructor(
     private fun rowsOf(accounts: List<SavedAccount>): List<AccountSwitcherRow> {
         val active = authRepository.activeUserId
         val book = AccountSessionBook.of(accounts, active)
-        val kept = authRepository.accountsKeepingASession(accounts.filter { it.keepsSession }.map { it.id })
+        val kept = authRepository.accountsKeepingASession(accounts.filter { it.keepsSession && it.serverOrigin != null }.map { it.id })
         return accounts.map { AccountSwitcherRow(it, book.rowState(it.id, kept)) }
     }
 }
