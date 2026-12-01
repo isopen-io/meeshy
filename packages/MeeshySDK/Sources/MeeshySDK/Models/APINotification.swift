@@ -100,8 +100,8 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
         let conversationTitle = context?.conversationTitle ?? "la conversation"
 
         switch notificationType {
-        case .newMessage, .legacyNewMessage:
-            return "Message de \(actorName)"
+        case .newMessage, .legacyNewMessage: return "Message de \(actorName)"
+        case .voicemail: return Self.voicemailFallbackTitle(actorName: actorName)
         case .messageReply, .reply, .legacyStoryReply:
             return "Reponse de \(actorName)"
         case .messageReaction, .reaction, .legacyMessageReaction:
@@ -248,6 +248,10 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
         }
     }
 
+    private static func voicemailFallbackTitle(actorName: String) -> String {
+        String(format: String(localized: "notification.voicemail.fallbackTitle", defaultValue: "Message de %@ après un appel manqué", bundle: .main), actorName)
+    }
+
     // MARK: - Body content (below title)
 
     public var formattedBody: String? {
@@ -256,7 +260,7 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
             // La phrase SERVIE (#9049) — « a réagi ❤️ à votre message : « … » » —
             // à défaut l'extrait du message.
             return Self.firstNonEmpty(content, metadata?.messagePreview)
-        case .newMessage, .legacyNewMessage, .messageReply, .userMentioned, .mention, .legacyMention, .reply, .legacyStoryReply:
+        case .newMessage, .legacyNewMessage, .voicemail, .messageReply, .userMentioned, .mention, .legacyMention, .reply, .legacyStoryReply:
             // `content` already embeds attachment details (durée audio, taille,
             // dimensions) built server-side; fall back to the raw preview.
             return Self.firstNonEmpty(content, metadata?.messagePreview)

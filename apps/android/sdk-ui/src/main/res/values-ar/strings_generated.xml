@@ -313,6 +313,7 @@
     <string name="kit_field_clear">مسح</string>
     <string name="kit_field_count">%1$s من %2$s حرف</string>
     <string name="kit_field_limit_reached">تم بلوغ الحد الأقصى للأحرف</string>
+    <string name="kit_object_menu_dismiss">إغلاق القائمة</string>
     <string name="kit_progress_ring_busy">قيد التنفيذ</string>
     <string name="kit_progress_ring_countdown_continuous">مستمر</string>
     <string name="kit_progress_ring_countdown_hours">متبقٍ %1$d س %2$02d</string>

@@ -43,6 +43,10 @@ public protocol AuthServiceProviding: Sendable {
     /// `logoutThrowing(token:)`. Se joue AVANT la fermeture de la session : une
     /// fois close, son JWT serait refusé. Repli des doubles : rien.
     func unregisterPushDevice(deviceId: String, token: String) async throws
+    /// #21244 — les deux mêmes, envoyées au serveur `serverOrigin` qui a émis
+    /// `token`, quel que soit l'environnement courant quand elles partent.
+    func logoutThrowing(token: String, serverOrigin: String) async throws
+    func unregisterPushDevice(deviceId: String, token: String, serverOrigin: String) async throws
 }
 
 public extension AuthServiceProviding {
@@ -64,6 +68,15 @@ public extension AuthServiceProviding {
     }
 
     func unregisterPushDevice(deviceId: String, token: String) async throws {}
+
+    /// Repli des doubles : ils ne parlent à aucun serveur.
+    func logoutThrowing(token: String, serverOrigin: String) async throws {
+        try await logoutThrowing(token: token)
+    }
+
+    func unregisterPushDevice(deviceId: String, token: String, serverOrigin: String) async throws {
+        try await unregisterPushDevice(deviceId: deviceId, token: token)
+    }
 
     /// Repli des doubles qui ne l'implémentent pas : la vérification par code
     /// d'avant #8035, sans session.
@@ -411,12 +424,12 @@ public final class AuthService: AuthServiceProviding, PasswordResetProviding, @u
     /// qu'on quitte, dont la fermeture recevait un 401 faisait alors fermer
     /// côté serveur la session du compte actif. Un 401 est rendu tel quel.
     public func logoutThrowing(token: String) async throws {
+        try await logoutThrowing(token: token, serverOrigin: MeeshyConfig.shared.serverOrigin)
+    }
+
+    public func logoutThrowing(token: String, serverOrigin: String) async throws {
         let _: APIResponse<DiscardedResponseBody> = try await pinned.requestPinned(
-            AuthEndpoint.logout,
-            method: "POST",
-            body: nil,
-            headers: [:],
-            bearerToken: token
+            AuthEndpoint.logout, method: "POST", body: nil, headers: [:], bearerToken: token, serverOrigin: serverOrigin
         )
     }
 
@@ -425,6 +438,10 @@ public final class AuthService: AuthServiceProviding, PasswordResetProviding, @u
     /// l'installation, la VoIP comme l'APNs. Un `deviceId` vide est refusé AVANT
     /// d'écrire : un corps sans clé effacerait les jetons de TOUS les appareils.
     public func unregisterPushDevice(deviceId: String, token: String) async throws {
+        try await unregisterPushDevice(deviceId: deviceId, token: token, serverOrigin: MeeshyConfig.shared.serverOrigin)
+    }
+
+    public func unregisterPushDevice(deviceId: String, token: String, serverOrigin: String) async throws {
         guard !deviceId.isEmpty else {
             throw MeeshyError.server(statusCode: 400, message: "deviceId manquant")
         }
@@ -434,7 +451,8 @@ public final class AuthService: AuthServiceProviding, PasswordResetProviding, @u
             method: "DELETE",
             body: body,
             headers: [:],
-            bearerToken: token
+            bearerToken: token,
+            serverOrigin: serverOrigin
         )
     }
 }

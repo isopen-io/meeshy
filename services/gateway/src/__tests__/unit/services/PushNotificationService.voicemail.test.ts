@@ -1,7 +1,7 @@
 /**
  * #21180 — une messagerie d'appel manqué part en `voicemail` vers un appareil
  * qui la route, et se REPLIE en `new_message` vers tout autre : même
- * conversation, même message, même bannière. Aucun client publié ne la route.
+ * conversation, même message, même bannière. iOS la route depuis la 1.1.10 (#21239).
  *
  * @jest-environment node
  */
@@ -103,7 +103,7 @@ async function service() {
   return new PushNotificationService(mockPrisma as never);
 }
 
-const IOS = { id: 'ios', token: 'apns-tok', type: 'apns', platform: 'ios', bundleId: 'me.meeshy.app', apnsEnvironment: 'production', appVersion: '1.9.0' };
+const IOS = (appVersion: string) => ({ id: 'ios', token: 'apns-tok', type: 'apns', platform: 'ios', bundleId: 'me.meeshy.app', apnsEnvironment: 'production', appVersion });
 const ANDROID = { id: 'and', token: 'fcm-tok', type: 'fcm', platform: 'android', bundleId: 'me.meeshy.app', apnsEnvironment: null, appVersion: '1.0.0' };
 
 const voicemailPush = {
@@ -145,13 +145,23 @@ describe('PushNotificationService — la messagerie d’appel manqué (#21180)',
     expect(message.notification).toMatchObject({ title: 'Jean', body: 'Message après un appel manqué' });
   });
 
-  it('iOS : se replie en new_message dans la charge APNs', async () => {
+  it('iOS sous le plancher : se replie en new_message dans la charge APNs', async () => {
     const svc = await service();
-    mockPrisma.pushToken.findMany.mockResolvedValue([IOS]);
+    mockPrisma.pushToken.findMany.mockResolvedValue([IOS('1.1.9 (1994)')]);
 
     await svc.sendToUser(voicemailPush);
 
     const note = mockApnsSend.mock.calls[0][0] as Record<string, any>;
     expect(note.payload).toMatchObject({ type: 'new_message', conversationId: 'conv-1', messageId: 'msg-1' });
+  });
+
+  it('iOS au plancher : reçoit voicemail dans la charge APNs, mêmes conversation et message (#21239)', async () => {
+    const svc = await service();
+    mockPrisma.pushToken.findMany.mockResolvedValue([IOS('1.1.10 (2001)')]);
+
+    await svc.sendToUser(voicemailPush);
+
+    const note = mockApnsSend.mock.calls[0][0] as Record<string, any>;
+    expect(note.payload).toMatchObject({ type: 'voicemail', conversationId: 'conv-1', messageId: 'msg-1' });
   });
 });

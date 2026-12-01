@@ -65,6 +65,16 @@ class AccountSessions(
             }
     }
 
+    /**
+     * Une session ouverte HORS du formulaire de connexion — inscription, lien magique, preuve par e-mail, nouvelle
+     * connexion après une session fermée : son compte s'enregistre et compte dans les sessions gardées, comme une
+     * connexion. Une session d'invité n'enregistre rien.
+     */
+    fun recordActiveOpened() {
+        val user = auth.activeAccountUser ?: return
+        recordOpened(user, keepsSession = null, restored = false)
+    }
+
     /** Ce que toucher [account] demande : reprendre sa session, ou son mot de passe — toujours face à son serveur. */
     fun plan(account: SavedAccount): AccountSwitchPlan =
         AccountSwitchPlan.of(account, keepsASession = account.id in keptSessions(listOf(account)), runningOrigin = runningOrigin)
@@ -85,22 +95,44 @@ class AccountSessions(
 
     /**
      * Reprend la session gardée de [account] sans mot de passe : l'environnement du compte est appliqué AVANT que son
-     * jeton ne devienne actif. `false` quand il n'a pas de session gardée : rien n'a changé, ni compte ni environnement.
+     * jeton ne devienne actif. Sans session gardée, rien ne change ([AccountResume.UNCHANGED]). Si son réveil échoue
+     * une fois le compte actif quitté, l'environnement en cours revient et le compte quitté est réveillé
+     * ([AccountResume.RETURNED]) ; s'il n'a rien à réveiller, l'appareil reste sans compte ([AccountResume.SIGNED_OUT]).
      */
-    suspend fun resume(account: SavedAccount): Boolean {
-        val plan = plan(account) as? AccountSwitchPlan.Resume ?: return false
-        if (auth.activeUserId == account.id) return true
+    suspend fun resume(account: SavedAccount): AccountResume {
+        val plan = plan(account) as? AccountSwitchPlan.Resume ?: return AccountResume.UNCHANGED
+        val previous = auth.activeUserId
+        if (previous == account.id) return AccountResume.RESUMED
         leaveActive()
         environment.applyServerOrigin(plan.origin)
-        if (!auth.activateKeptSession(account.id)) {
-            environment.applyServerOrigin(runningOrigin)
-            return false
+        if (auth.activateKeptSession(account.id)) {
+            savedAccounts.upsert(account.copy(lastActiveAtMillis = nowMillis(), serverOrigin = plan.origin))
+            return AccountResume.RESUMED
         }
-        savedAccounts.upsert(account.copy(lastActiveAtMillis = nowMillis(), serverOrigin = plan.origin))
-        return true
+        environment.applyServerOrigin(runningOrigin)
+        return if (previous != null && auth.activateKeptSession(previous)) AccountResume.RETURNED else AccountResume.SIGNED_OUT
     }
 
     /** Les sessions qui se reprennent sans mot de passe : gardées, et d'un serveur connu. */
     private fun keptSessions(accounts: List<SavedAccount>): Set<String> =
         auth.accountsKeepingASession(accounts.filter { it.keepsSession && it.serverOrigin != null }.map { it.id })
+}
+
+/** Ce qu'a donné « reprendre la session gardée d'un compte » ([AccountSessions.resume]). */
+enum class AccountResume {
+    /** Le compte touché est actif, dans son environnement. */
+    RESUMED,
+
+    /** Son réveil a échoué : le compte quitté est de nouveau actif, dans l'environnement en cours. */
+    RETURNED,
+
+    /** Son réveil a échoué et le compte quitté n'avait aucune session à réveiller : la connexion se présente. */
+    SIGNED_OUT,
+
+    /** Rien n'a changé : le compte n'avait pas de session gardée. */
+    UNCHANGED,
+    ;
+
+    /** Les caches du compte quitté sont purgés : seul un nouveau processus rejoint proprement le compte actif. */
+    val relaunches: Boolean get() = this == RESUMED || this == RETURNED
 }

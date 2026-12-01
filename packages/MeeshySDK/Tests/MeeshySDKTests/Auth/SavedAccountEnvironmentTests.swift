@@ -41,6 +41,15 @@ final class SavedAccountEnvironmentTests: XCTestCase {
 
     // MARK: - Ce que la rangée dit
 
+    /// M1 — retirer un compte de staging pendant que l'appareil est en
+    /// production oublie SA base, pas celle d'un homonyme de production.
+    func test_cacheKey_isTheKeyOfTheAccountsOwnEnvironment() {
+        XCTAssertEqual(account(id: "sam", origin: Self.staging).cacheKey,
+                       MessageStoreAccountKey(userId: "sam", serverOrigin: Self.staging))
+        XCTAssertNotEqual(account(id: "sam", origin: Self.staging).cacheKey,
+                          MessageStoreAccountKey(userId: "sam", serverOrigin: Self.production))
+    }
+
     func test_productionAccount_saysNoEnvironment() {
         let prod = account(origin: Self.production)
 

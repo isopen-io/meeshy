@@ -66,6 +66,10 @@ class AuthRepository @Inject constructor(
     /** Un COMPTE est connecté (JWT) : une session d'invité de lien est [isAuthenticated] sans l'être (#13530). */
     val hasAccountSession: Boolean get() = tokenStore.jwt != null
 
+    /** L'utilisateur d'une session de COMPTE ouverte (jamais un invité) ; `null` sans session de compte. */
+    val activeAccountUser: MeeshyUser?
+        get() = sessionRepository.currentUser.value?.takeIf { hasAccountSession && it.id == activeUserId }
+
     /** Of [accountIds], those whose session sleeps on the device: only then is "stay signed in" offered. */
     fun accountsKeepingASession(accountIds: Collection<String>): Set<String> = tokenStore.accountsWithTokens(accountIds)
 

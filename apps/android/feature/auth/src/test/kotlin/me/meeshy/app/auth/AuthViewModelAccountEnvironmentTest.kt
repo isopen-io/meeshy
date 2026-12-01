@@ -16,6 +16,9 @@ import me.meeshy.sdk.auth.AuthRepository
 import me.meeshy.sdk.auth.InMemorySavedAccountsStore
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.AuthSession
+import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.auth.SessionOrigin
 import me.meeshy.sdk.model.auth.SavedAccount
 import me.meeshy.sdk.model.auth.ServerEnvironment
 import me.meeshy.sdk.net.AccountTokens
@@ -54,13 +57,14 @@ class AuthViewModelAccountEnvironmentTest {
         val api: AuthApi = mockk<AuthApi>(relaxed = true).also {
             coEvery { it.refresh(any()) } returns ApiResponse(success = false)
         }
+        val auth = AuthRepository(
+            api, tokens, SessionRepository(api, tokens),
+            object : SessionTeardown { override suspend fun wipe() = Unit }, SyncSeqTracker(),
+        )
     }
 
     private fun viewModel(device: Device, accounts: InMemorySavedAccountsStore): AuthViewModel {
-        val auth = AuthRepository(
-            device.api, device.tokens, SessionRepository(device.api, device.tokens),
-            object : SessionTeardown { override suspend fun wipe() = Unit }, SyncSeqTracker(),
-        )
+        val auth = device.auth
         val config = MeeshyConfig()
         return AuthViewModel(
             auth,
@@ -116,5 +120,22 @@ class AuthViewModelAccountEnvironmentTest {
         assertThat(vm.state.value.selectedAccount).isEqualTo(production)
         assertThat(vm.state.value.username).isEqualTo("talkieun")
         assertThat(vm.state.value.restartToApplyEnvironment).isFalse()
+    }
+
+    @Test
+    fun `un compte cree par inscription ou ouvert par lien magique entre dans la liste avec son environnement`() = runTest(dispatcher) {
+        val device = Device()
+        val accounts = InMemorySavedAccountsStore()
+        val vm = viewModel(device, accounts)
+        advanceUntilIdle()
+        device.auth.adoptSession(AuthSession(MeeshyUser(id = "n", username = "nouveau"), "jwt-n", "s-n"), SessionOrigin.REGISTRATION)
+
+        vm.onExternalSessionOpened()
+
+        val recorded = accounts.accounts.value.single()
+        assertThat(recorded.id).isEqualTo("n")
+        assertThat(recorded.username).isEqualTo("nouveau")
+        assertThat(recorded.serverOrigin).isEqualTo(ServerEnvironment.PRODUCTION.origin)
+        assertThat(vm.state.value.isAuthenticated).isTrue()
     }
 }
