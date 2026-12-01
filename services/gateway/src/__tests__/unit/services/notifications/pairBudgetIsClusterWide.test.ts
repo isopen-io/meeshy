@@ -68,6 +68,11 @@ function buildService() {
   const prisma = new PrismaClient() as never as Record<string, Record<string, jest.Mock>>;
   prisma.notificationPreference!.findUnique!.mockResolvedValue({ mentionEnabled: true, reactionEnabled: true });
   prisma.user!.findUnique!.mockResolvedValue({ username: 'sender', displayName: 'Sender', avatar: null });
+  // #19224 — createReactionNotification écarte désormais les comptes partis
+  // (withoutDepartedAccounts) ; sans ce mock, user.findMany rend `undefined`,
+  // la lecture lève, et la garde fail-closed retient TOUTE réaction, masquant
+  // le budget que ce test exerce (TARGET n'est parti dans aucun scénario ici).
+  prisma.user!.findMany!.mockResolvedValue([]);
   prisma.conversation!.findUnique!.mockResolvedValue({ id: 'conv-1', title: 'Groupe', type: 'group', avatar: null, participants: [] });
   prisma.notification!.create!.mockImplementation((args: never) =>
     Promise.resolve({ id: 'notif', ...(args as { data: object }).data, isRead: false, createdAt: new Date() }));
