@@ -964,3 +964,10 @@ comptent pas ; le compte reste enregistré. Un jeton ne part jamais vers un autr
 session d'un autre serveur n'appelle pas la passerelle, et une fermeture en attente (WorkManager) porte son origine et
 ne se rejoue que face à elle (`SessionOriginGuard`). Une entrée écrite avant reçoit l'environnement de l'appareil au
 premier chargement, et la liste est réécrite une fois.
+
+Toute session qui s'ouvre enregistre son compte et compte dans les sept, quel que soit son chemin : la connexion par
+mot de passe (et son second facteur) par `AuthViewModel.sessionOpened`, et tout ce qui s'ouvre hors du formulaire —
+inscription, lien magique, preuve par e-mail, nouvelle connexion après une session fermée — par
+`AuthViewModel.onExternalSessionOpened` → `AccountSessions.recordActiveOpened`, le point où ces chemins convergent.
+Une reprise dont le réveil échoue ne laisse pas l'appareil à moitié quitté (`AccountResume`) : le compte quitté est
+réveillé et l'app se relance sur lui, ou, s'il n'avait rien à réveiller, la connexion se présente, temps réel coupé.

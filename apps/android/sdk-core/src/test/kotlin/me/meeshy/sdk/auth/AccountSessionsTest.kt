@@ -8,14 +8,17 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.AuthSession
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.auth.AccountSwitchPlan
+import me.meeshy.sdk.model.auth.SessionOrigin
 import me.meeshy.sdk.model.auth.SavedAccount
 import me.meeshy.sdk.model.auth.ServerEnvironment
 import me.meeshy.sdk.net.AccountTokens
 import me.meeshy.sdk.net.InMemoryServerEnvironmentStore
 import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.net.MeeshyConfig
+import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.net.api.AuthApi
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.session.SessionTeardown
@@ -36,7 +39,13 @@ class AccountSessionsTest {
         val accounts: InMemorySavedAccountsStore = InMemorySavedAccountsStore(),
         val environment: InMemoryServerEnvironmentStore = InMemoryServerEnvironmentStore(),
         val api: AuthApi = mockk<AuthApi>().also { coEvery { it.logout(any(), any()) } returns ApiResponse(success = true) },
-    )
+        val unwakeable: Set<String> = emptySet(),
+    ) {
+        /** Le coffre de l'appareil ; un compte de [unwakeable] voit son réveil échouer (coffre illisible, course). */
+        val vault: TokenStore = object : TokenStore by tokens {
+            override fun activate(userId: String): Boolean = userId !in unwakeable && tokens.activate(userId)
+        }
+    }
 
     private object NoTeardown : SessionTeardown {
         override suspend fun wipe() = Unit
@@ -49,16 +58,18 @@ class AccountSessionsTest {
     }
 
     /** Le processus qui démarre sur l'environnement persisté, comme `NetworkModule.providesMeeshyConfig`. */
-    private fun TestScope.process(device: Device): AccountSessions {
+    private fun TestScope.process(device: Device): AccountSessions = running(device).second
+
+    private fun TestScope.running(device: Device): Pair<AuthRepository, AccountSessions> {
         val config = if (device.environment.selectedEnvironment == ServerEnvironment.STAGING) MeeshyConfig.STAGING else MeeshyConfig()
         val logout = ServerLogout(device.api, object : ServerLogoutScheduler {
             override fun schedule(jwt: String?, sessionToken: String?) = Unit
         }, Silent, backgroundScope)
         val auth = AuthRepository(
-            device.api, device.tokens, SessionRepository(device.api, device.tokens), NoTeardown, SyncSeqTracker(),
+            device.api, device.vault, SessionRepository(device.api, device.vault), NoTeardown, SyncSeqTracker(),
             serverLogout = logout,
         )
-        return AccountSessions(auth, device.accounts, device.environment, config) { 1_000L }
+        return auth to AccountSessions(auth, device.accounts, device.environment, config) { 1_000L }
     }
 
     private fun account(id: String, origin: String?, at: Long = 1L, keeps: Boolean = true) =
@@ -86,7 +97,7 @@ class AccountSessionsTest {
         val fromProduction = process(device)
         assertThat(fromProduction.plan(device.accounts.accounts.value.first { it.id == "s" }))
             .isEqualTo(AccountSwitchPlan.Resume(origin = staging, changesServer = true))
-        assertThat(fromProduction.resume(device.accounts.accounts.value.first { it.id == "s" })).isTrue()
+        assertThat(fromProduction.resume(device.accounts.accounts.value.first { it.id == "s" })).isEqualTo(AccountResume.RESUMED)
 
         assertThat(device.environment.selectedEnvironment).isEqualTo(ServerEnvironment.STAGING)
         assertThat(device.tokens.userId).isEqualTo("s")
@@ -94,7 +105,7 @@ class AccountSessionsTest {
         assertThat(device.tokens.tokensOf("p1")).isEqualTo(AccountTokens("jwt-p1", "s-p1"))
 
         val fromStaging = process(device)
-        assertThat(fromStaging.resume(device.accounts.accounts.value.first { it.id == "p2" })).isTrue()
+        assertThat(fromStaging.resume(device.accounts.accounts.value.first { it.id == "p2" })).isEqualTo(AccountResume.RESUMED)
 
         assertThat(device.environment.selectedEnvironment).isEqualTo(ServerEnvironment.PRODUCTION)
         assertThat(device.tokens.jwt).isEqualTo("jwt-p2")
@@ -113,7 +124,7 @@ class AccountSessionsTest {
         val sessions = process(device)
 
         assertThat(sessions.plan(stagingSignedOut).asksPassword).isTrue()
-        assertThat(sessions.resume(stagingSignedOut)).isFalse()
+        assertThat(sessions.resume(stagingSignedOut)).isEqualTo(AccountResume.UNCHANGED)
         assertThat(device.environment.selectedEnvironment).isEqualTo(ServerEnvironment.PRODUCTION)
         assertThat(device.tokens.userId).isEqualTo("p1")
     }
@@ -174,12 +185,72 @@ class AccountSessionsTest {
         val sessions = process(device)
 
         assertThat(sessions.plan(unknown).asksPassword).isTrue()
-        assertThat(sessions.resume(unknown)).isFalse()
+        assertThat(sessions.resume(unknown)).isEqualTo(AccountResume.UNCHANGED)
         runCurrent()
         assertThat(device.tokens.userId).isEqualTo("p1")
         assertThat(device.environment.selectedEnvironment).isEqualTo(ServerEnvironment.PRODUCTION)
         assertThat(device.tokens.tokensOf("u")).isEqualTo(AccountTokens("jwt-u", "s-u"))
         coVerify(exactly = 0) { device.api.logout(any(), any()) }
         coVerify(exactly = 0) { device.api.refresh(any()) }
+    }
+
+    @Test
+    fun `une session ouverte hors du formulaire, inscription ou lien magique, enregistre son compte et compte dans les sept`() = runTest {
+        val device = Device()
+        (1..7).forEach { device.keep(account("p$it", prod, at = it.toLong())) }
+        val (auth, sessions) = running(device)
+        auth.adoptSession(AuthSession(MeeshyUser(id = "inscrit", username = "inscrit"), "jwt-inscrit", "s-inscrit"), SessionOrigin.REGISTRATION)
+
+        sessions.recordActiveOpened()
+        runCurrent()
+
+        val inscrit = device.accounts.accounts.value.first { it.id == "inscrit" }
+        assertThat(inscrit.serverOrigin).isEqualTo(prod)
+        assertThat(inscrit.keepsSession).isTrue()
+        assertThat(device.tokens.tokensOf("p1")).isNull()
+        coVerify(exactly = 1) { device.api.logout("Bearer jwt-p1", "s-p1") }
+    }
+
+    @Test
+    fun `une session d'invite n'enregistre aucun compte`() = runTest {
+        val device = Device()
+        device.tokens.sessionToken = "s-invite"
+
+        process(device).recordActiveOpened()
+
+        assertThat(device.accounts.accounts.value).isEmpty()
+    }
+
+    @Test
+    fun `une reprise qui echoue rend la main au compte quitte, dans son environnement`() = runTest {
+        val device = Device(unwakeable = setOf("s"))
+        device.accounts.upsert(account("p1", prod, at = 3L))
+        device.open("p1")
+        device.keep(account("s", staging, at = 2L))
+
+        val outcome = process(device).resume(device.accounts.accounts.value.first { it.id == "s" })
+
+        assertThat(outcome).isEqualTo(AccountResume.RETURNED)
+        assertThat(outcome.relaunches).isTrue()
+        assertThat(device.tokens.userId).isEqualTo("p1")
+        assertThat(device.tokens.jwt).isEqualTo("jwt-p1")
+        assertThat(device.tokens.tokensOf("s")).isEqualTo(AccountTokens("jwt-s", "s-s"))
+        assertThat(device.environment.selectedEnvironment).isEqualTo(ServerEnvironment.PRODUCTION)
+    }
+
+    @Test
+    fun `une reprise qui echoue sans compte a reveiller presente la connexion`() = runTest {
+        val device = Device(unwakeable = setOf("s"))
+        device.accounts.upsert(account("p1", prod, at = 3L, keeps = false))
+        device.open("p1")
+        device.keep(account("s", staging, at = 2L))
+
+        val outcome = process(device).resume(device.accounts.accounts.value.first { it.id == "s" })
+        runCurrent()
+
+        assertThat(outcome).isEqualTo(AccountResume.SIGNED_OUT)
+        assertThat(outcome.relaunches).isFalse()
+        assertThat(device.tokens.isAuthenticated).isFalse()
+        assertThat(device.environment.selectedEnvironment).isEqualTo(ServerEnvironment.PRODUCTION)
     }
 }

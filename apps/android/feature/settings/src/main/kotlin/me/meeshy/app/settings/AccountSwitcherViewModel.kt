@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.auth.AccountResume
 import me.meeshy.sdk.auth.AccountSessions
 import me.meeshy.sdk.auth.AuthRepository
 import me.meeshy.sdk.auth.LoginHandoffs
@@ -78,13 +79,18 @@ class AccountSwitcherViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Reprise réussie, ou réveil manqué qui rend la main au compte quitté : l'app se relance sur le compte actif. Réveil
+     * manqué sans compte à réveiller : la connexion se présente. Sans session gardée, rien n'a bougé.
+     */
     private suspend fun resume(account: SavedAccount) {
-        if (!sessions.resume(account)) {
+        val outcome = sessions.resume(account)
+        if (outcome == AccountResume.UNCHANGED) {
             busy = false
             return
         }
         realtime.onAuthenticatedChanged(false)
-        _effects.send(AccountSwitcherEffect.Relaunch)
+        _effects.send(if (outcome.relaunches) AccountSwitcherEffect.Relaunch else AccountSwitcherEffect.OpenSignIn)
     }
 
     private suspend fun signInTo(account: SavedAccount) {

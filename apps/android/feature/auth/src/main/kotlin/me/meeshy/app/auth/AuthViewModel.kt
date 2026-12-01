@@ -250,12 +250,12 @@ class AuthViewModel @Inject constructor(
         if (_state.value.isSubmitting) return
         _state.update { it.copy(isSubmitting = true, errorMessage = null, errorRes = null) }
         viewModelScope.launch {
-            val resumed = sessions.resume(account)
+            val relaunches = sessions.resume(account).relaunches
             _state.update {
                 it.copy(
                     isSubmitting = false,
-                    restartToApplyEnvironment = resumed,
-                    errorRes = R.string.common_error_generic.takeUnless { resumed },
+                    restartToApplyEnvironment = relaunches,
+                    errorRes = R.string.common_error_generic.takeUnless { relaunches },
                 )
             }
         }
@@ -548,12 +548,13 @@ class AuthViewModel @Inject constructor(
     }
 
     /**
-     * Adopte une session ouverte HORS de ce VM — le magic link valide dans son
-     * propre ecran via AuthRepository. Meme post-traitement que [login] :
-     * sockets reveilles, compte memorise pour le picker, etat aligne.
+     * Adopte une session ouverte HORS de ce VM — inscription, lien magique, preuve par e-mail, nouvelle connexion
+     * après une session fermée. Même post-traitement que [login] : sockets réveillés, compte enregistré dans son
+     * environnement et compté dans les sessions gardées (#21245), état aligné.
      */
     fun onExternalSessionOpened() {
         abandonRestoration()
+        accountSessions?.recordActiveOpened()
         realtimeCoordinator.onAuthenticatedChanged(authRepository.isAuthenticated)
         _state.update { it.copy(isAuthenticated = authRepository.isAuthenticated, hasAccount = authRepository.hasAccountSession) }
     }
