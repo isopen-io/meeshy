@@ -1894,6 +1894,43 @@ describe('MessagingService', () => {
       // les compteurs image/audio ne monteraient jamais.
       expect(attachmentTokens).toEqual(['image', 'audio']);
     });
+
+    it('juge la messagerie déclarée sur l’envoi : un appel d’une autre conversation en fait un vocal ordinaire (#21180)', async () => {
+      const foreignCallId = '65a1b2c3d4e5f60718293a4b';
+      const declared = mockLinkedAttachments.map((att) =>
+        att.id === attachmentIds[1] ? { ...att, audioKind: 'voicemail', voicemailCallId: foreignCallId } : att
+      );
+      mockPrisma.messageAttachment.findMany = jest.fn().mockImplementation((args: any) => {
+        const where = args?.where ?? {};
+        if (where.messageId !== testMessageId) return Promise.resolve([]);
+        return Promise.resolve(declared.filter((att: { audioKind?: string | null }) => where.audioKind === undefined || att.audioKind === where.audioKind));
+      });
+      mockPrisma.callSession = {
+        findUnique: jest.fn().mockResolvedValue({
+          conversationId: '507f1f77bcf86cd7994390ff',
+          initiatorId: testUserId,
+          mode: 'p2p',
+          status: 'missed',
+          endReason: 'missed',
+          answeredAt: null,
+          startedAt: new Date(Date.now() - 60_000),
+          endedAt: new Date(Date.now() - 30_000),
+          voicemailMessageId: null,
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      };
+
+      await service.handleMessage(
+        { conversationId: testConversationId, content: '', attachmentIds } as MessageRequest,
+        testParticipantId
+      );
+
+      expect(mockPrisma.messageAttachment.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: [attachmentIds[1]] }, messageId: testMessageId },
+        data: { audioKind: 'voice', voicemailCallId: null },
+      });
+      expect(mockPrisma.callSession.updateMany).not.toHaveBeenCalled();
+    });
   });
 });
 
