@@ -41,13 +41,19 @@ extension MediaGroupUploadItem {
                 thumbHash: thumbnails[attachment.id]?.toThumbHash(),
                 transcription: transcriptions[attachment.id]?.tusUploadMetadata,
                 capturedInApp: attachment.capturedInApp,
-                provenance: UploadProvenance(
-                    origin: attachment.origin ?? (attachment.capturedInApp ? .captured : nil),
-                    audioKind: attachment.audioKind
-                ),
+                provenance: provenance(of: attachment),
                 fileName: chosenName(of: attachment, sentAs: fileURL)
             )
         }
+    }
+
+    /// Ce que la pièce déclare de sa naissance : son origine (une capture ancienne sans origine vaut
+    /// `captured`) et la nature de son audio, téléversées en ligne comme au rejeu de la file.
+    static func provenance(of attachment: MeeshyMessageAttachment) -> UploadProvenance {
+        UploadProvenance(
+            origin: attachment.origin ?? (attachment.capturedInApp ? .captured : nil),
+            audioKind: attachment.audioKind
+        )
     }
 
     /// Le nom d'origine ne voyage que s'il décrit les octets envoyés : le
