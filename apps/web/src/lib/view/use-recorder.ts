@@ -336,7 +336,7 @@ export function useRecorder(params?: {
     setState(RECORDER_IDLE_STATE);
     if (durationMs < MIN_SENDABLE_DURATION_MS) return null; // ARRÊTER ANNULE.
     const file = new File([blob], `Message vocal.${extensionFor(mimeType)}`, { type: mimeType });
-    return pendingAttachmentOf(file, { durationMs, origin: 'captured' });
+    return pendingAttachmentOf(file, { durationMs, origin: 'captured', audioKind: 'voice' });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `now`/`teardown` stables.
   }, [state.status]);
 
