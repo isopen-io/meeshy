@@ -62,12 +62,6 @@ jest.mock('../../../../services/PresenceVisibilityService', () => ({
 jest.mock('../../../../services/achievements/CerclesAchievements', () => ({
   CerclesAchievements: jest.fn().mockImplementation(() => ({ recordEvent: jest.fn<any>().mockResolvedValue(undefined) })),
 }));
-jest.mock('@meeshy/shared/types/api-schemas', () => ({
-  conversationSchema: { type: 'object' },
-  conversationParticipantSchema: { type: 'object' },
-  conversationResponseSchema: { type: 'object' },
-  errorResponseSchema: { type: 'object' },
-}));
 
 import { registerInviteRoute } from '../../../../routes/conversations/sharing-invite';
 import { registerParticipantWriteRoutes } from '../../../../routes/conversations/participants-writes';
