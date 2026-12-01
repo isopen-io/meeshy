@@ -57,6 +57,9 @@ public class MeeshyKeyboardDockState {
     internal val retained = mutableFloatStateOf(0f)
     internal val block = mutableFloatStateOf(0f)
     internal var held by mutableStateOf(false)
+
+    /** Vrai quand le dock vient de ranger lui-même le clavier pour ouvrir un panneau : ce rangement n'est pas celui du système. */
+    internal var expectsHide: Boolean = false
     internal var input: MeeshyKeyboardDockInput by mutableStateOf(MeeshyKeyboardDockInput.Keyboard)
     internal var isActive by mutableStateOf(false)
     internal var insets: MeeshyKeyboardInsets? by mutableStateOf(null)

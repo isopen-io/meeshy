@@ -502,11 +502,10 @@ class MeeshyKeyboardDockBehaviorTest {
     // region L'ajustement
 
     @Test
-    fun `OK en coche quand la rangee ne tient plus, son nom toujours dit, cinq outils tiennent sur 320`() {
+    fun `OK en coche quand la rangee ne tient plus, son nom toujours dit`() {
         val five = (0 until 5).map { MeeshyKeyboardDockItem("i$it", "Outil $it", MeeshyIcons.Check) }
-        val long = MeeshyKeyboardDockConfirm(title = "Terminer et publier", label = "Valider le texte", action = {})
 
-        show(width = 296) { Dock(items = five, confirmation = long) }
+        show(width = 262) { Dock(items = five) }
 
         compose.onNodeWithContentDescription("Valider le texte").assertExists()
         compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).assertCountEquals(0)
@@ -544,10 +543,11 @@ class MeeshyKeyboardDockBehaviorTest {
         show { Dock() }
         raise(291f)
 
+        val frame = compose.onNodeWithTag(FRAME).fetchSemanticsNode().boundsInRoot
         val bar = compose.onNodeWithContentDescription(BAR).fetchSemanticsNode().boundsInRoot
         assertThat(bar.height).isEqualTo(52f)
-        assertThat(bar.left).isEqualTo(8f)
-        assertThat(FRAME_HEIGHT - bar.bottom).isEqualTo(291f + 6f)
+        assertThat(bar.left - frame.left).isEqualTo(8f)
+        assertThat(frame.bottom - bar.bottom).isEqualTo(291f + 6f)
     }
 
     // endregion
@@ -564,14 +564,13 @@ class MeeshyKeyboardDockBehaviorTest {
                 panel = { Text("Panneau $inner") },
             )
         }
+        raise(291f)
         compose.onNodeWithContentDescription("Police et effet").performClick()
-        compose.waitForIdle()
+        lower()
         val opened = barPasses
 
         compose.runOnUiThread { inner = "b" }
         compose.waitForIdle()
-        raise(291f)
-        lower()
 
         assertThat(barPasses).isEqualTo(opened)
         compose.onNodeWithContentDescription("Couleur et contour").performClick()

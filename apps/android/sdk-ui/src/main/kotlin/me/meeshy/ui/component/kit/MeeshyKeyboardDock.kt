@@ -122,7 +122,7 @@ public fun MeeshyKeyboardDock(
         onKeyboardDismissed = onKeyboardDismissed,
         onPlaceChange = onPlaceChange,
     )
-    KeyboardOwnership(isPanel = resolution.showsPanel)
+    KeyboardOwnership(isPanel = resolution.showsPanel, state = state, insets = insets)
     HoldRelease(state)
     BackHandler(enabled = resolution.showsPanel) {
         MeeshyKeyboardDockRule.escaped(latestInput)?.let { latestOnInputChange(it) }
@@ -221,14 +221,20 @@ private class BandHolder {
  * rend. Jamais à la première composition (le champ n'a peut-être pas encore le focus de l'hôte).
  */
 @Composable
-private fun KeyboardOwnership(isPanel: Boolean) {
+private fun KeyboardOwnership(isPanel: Boolean, state: MeeshyKeyboardDockState, insets: MeeshyKeyboardInsets) {
     val controller = LocalSoftwareKeyboardController.current
+    val density = LocalDensity.current
     val composed = remember { BooleanArray(1) }
     LaunchedEffect(isPanel) {
         val isFirst = !composed[0]
         composed[0] = true
         if (isFirst && !isPanel) return@LaunchedEffect
-        if (isPanel) controller?.hide() else controller?.show()
+        if (isPanel) {
+            state.expectsHide = insets.target(density) > 0f
+            controller?.hide()
+        } else {
+            controller?.show()
+        }
     }
 }
 
@@ -282,9 +288,14 @@ private fun KeyboardWatcher(
             state.held = MeeshyKeyboardDockRule.holdsAfterPanel(state.held, reading.input, reading.bottom, reading.target)
             val isRaised = reading.target > 0f
             if (isRaised && !wasRaised && reading.input != MeeshyKeyboardDockInput.Keyboard) touched()
-            if (!isRaised && wasRaised && MeeshyKeyboardDockRule.reportsDismissal(reading.input)) {
-                state.held = false
-                dismissed()
+            if (isRaised) state.expectsHide = false
+            if (!isRaised && wasRaised) {
+                val hiddenByDock = state.expectsHide
+                state.expectsHide = false
+                if (!hiddenByDock && MeeshyKeyboardDockRule.reportsDismissal(reading.input)) {
+                    state.held = false
+                    dismissed()
+                }
             }
             wasRaised = isRaised
             placed?.let { publish ->
