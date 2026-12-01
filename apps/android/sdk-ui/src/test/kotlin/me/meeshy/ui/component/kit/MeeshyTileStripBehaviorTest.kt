@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -395,7 +396,24 @@ class MeeshyTileStripBehaviorTest {
         compose.waitForIdle()
 
         val recomposed = counts.filter { (id, count) -> count > (before[id] ?: 0) }.keys
-        assertThat(recomposed).containsExactly("Aucun", "Froid")
+        assertWithMessage("avant=$before après=$counts").that(recomposed).containsExactly("Aucun", "Froid")
+    }
+
+    @Test
+    fun `recomposer la bande a l'identique ne recompose aucune vignette`() {
+        val counts = mutableMapOf<String, Int>()
+        var tick by mutableStateOf(0)
+        show {
+            Box(Modifier.testTag("tick-$tick")) {
+                Strip(selection = "Aucun", preview = { tile, _ -> counts[tile.id] = (counts[tile.id] ?: 0) + 1 })
+            }
+        }
+        val before = counts.toMap()
+
+        tick++
+        compose.waitForIdle()
+
+        assertWithMessage("avant=$before après=$counts").that(counts).isEqualTo(before)
     }
 
     @Test
