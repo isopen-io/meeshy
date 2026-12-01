@@ -230,11 +230,11 @@ enum PostAvailabilityNotice {
         switch refusal {
         case .moderationHeld:
             return String(localized: "post.availability.moderation_held",
-                          defaultValue: "Cette publication a été mise hors ligne par la modération : son audience ne peut plus être élargie.",
+                          defaultValue: "Mise hors ligne par la modération : son audience ne peut plus être élargie.",
                           bundle: .main)
         case .repostAudienceBroader:
             return String(localized: "post.availability.repost_broader",
-                          defaultValue: "Une republication ne peut pas être visible par plus de monde que la publication d’origine.",
+                          defaultValue: "Une republication ne peut pas être vue par plus de monde que l’original.",
                           bundle: .main)
         case .sourceUnavailable:
             return String(localized: "post.availability.source_unavailable",

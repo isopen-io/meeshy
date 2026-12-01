@@ -226,7 +226,7 @@ struct SecurityEmailSection: View {
     /// sans quitter l'application (#4362).
     private var linkConfirmationRow: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xsPlus) {
-            Text(String(localized: "settings.security.email.paste_hint", defaultValue: "Copiez le lien de l'e-mail reçu sur la nouvelle adresse et collez-le ici pour terminer.", bundle: .main))
+            Text(String(localized: "settings.security.email.paste_hint", defaultValue: "Collez ici le lien reçu par e-mail à la nouvelle adresse pour terminer.", bundle: .main))
                 .font(.caption)
                 .foregroundStyle(theme.textMuted)
                 .fixedSize(horizontal: false, vertical: true)

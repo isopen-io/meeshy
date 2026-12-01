@@ -144797,7 +144797,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cette publication a été mise hors ligne par la modération : son audience ne peut plus être élargie."
+            "value": "Mise hors ligne par la modération : son audience ne peut plus être élargie."
           }
         },
         "it": {
@@ -144844,7 +144844,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une republication ne peut pas être visible par plus de monde que la publication d’origine."
+            "value": "Une republication ne peut pas être vue par plus de monde que l’original."
           }
         },
         "it": {
@@ -384118,7 +384118,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copiez le lien de l'e-mail reçu sur la nouvelle adresse et collez-le ici pour terminer."
+            "value": "Collez ici le lien reçu par e-mail à la nouvelle adresse pour terminer."
           }
         },
         "it": {
