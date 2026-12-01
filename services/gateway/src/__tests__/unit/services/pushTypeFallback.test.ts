@@ -21,19 +21,15 @@ const payload = {
 };
 
 const IOS = (appVersion: string | null) => ({ platform: 'ios', appVersion, bundleId: 'me.meeshy.app' });
-const ANDROID = { platform: 'android', appVersion: '9.9.9', bundleId: 'me.meeshy.app' };
 const WEB = { platform: 'web', appVersion: '9.9.9', bundleId: null };
 
 const floorsWithIos = (ios: string): PushTypeFallbacks =>
   new Map([['voicemail', { fallback: 'new_message', floors: { ios, 'android-native': null, 'android-shell': null, web: null } }]]);
 
 describe('pushPayloadForToken — voicemail', () => {
-  it('aucun client publié ne la route : tout appareil la reçoit en new_message, mêmes identifiants', () => {
-    expect(PUSH_TYPE_FALLBACKS.get('voicemail')).toEqual({
-      fallback: 'new_message',
-      floors: { ios: null, 'android-native': null, 'android-shell': null, web: null },
-    });
-    for (const token of [IOS('9.9.9'), ANDROID, WEB]) {
+  it('un client sans plancher la reçoit en new_message, mêmes identifiants', () => {
+    expect(PUSH_TYPE_FALLBACKS.get('voicemail')?.floors).toMatchObject({ ios: null, web: null });
+    for (const token of [IOS('9.9.9'), WEB]) {
       const served = pushPayloadForToken(token, payload);
       expect(served.data).toEqual({ ...payload.data, type: 'new_message' });
       expect(served.body).toBe(payload.body);

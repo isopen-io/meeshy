@@ -49,7 +49,9 @@ android {
         versionCode = (findProperty("meeshyBuildNumber") ?: "1").toString().toInt()
         // 3.x : la native succède sur la fiche aux 2.x de la coque, sans recouvrement de numéros. 3.1.0 : la version qui
         // arrête un Bring (#13936) — plancher Android de `bring_stopped` dans `services/gateway/src/services/push-type-routing.ts`.
-        versionName = "3.1.0"
+        // 3.1.1 : la première après la 3.1.0 publiée — plancher Android du rappel du soir (#20615) et de la messagerie
+        // d'appel manqué (`voicemail`, #21239) dans le même fichier.
+        versionName = "3.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // #14628 — le commit EXACT du build, servi par l'offre de source de l'écran Licences (AGPL-3.0 de libsignal).
         // GitHub Actions pose `GITHUB_SHA` ; un build local n'en a aucun et l'écran renvoie au dépôt.
