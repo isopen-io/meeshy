@@ -161,6 +161,27 @@ class MediaRepositoryTest {
     }
 
     @Test
+    fun upload_declaresEachPieceProvenanceUnderItsMetadataIndex_andNothingWhenItDeclaresNothing() = runTest {
+        val captured = slot<List<MultipartBody.Part>>()
+        coEvery { api.upload(capture(captured)) } returns
+            ApiResponse(success = true, data = MediaUploadResponse(attachments = emptyList()))
+
+        repository().upload(
+            listOf(item("voice.m4a")),
+            conversationId = "c-1",
+            provenance = me.meeshy.sdk.model.media.UploadProvenance(
+                me.meeshy.sdk.model.ContentOrigin.CAPTURED,
+                me.meeshy.sdk.model.AudioKind.VOICE,
+            ),
+        )
+
+        val metadata = captured.captured.last()
+        assertThat(metadata.headers?.get("Content-Disposition")).isEqualTo("form-data; name=\"metadata_0\"")
+        val value = okio.Buffer().also { metadata.body.writeTo(it) }.readUtf8()
+        assertThat(value).isEqualTo("""{"origin":"captured","audioKind":"voice","capturedInApp":true}""")
+    }
+
+    @Test
     fun upload_withoutAConversation_sendsOnlyTheFiles() = runTest {
         val captured = slot<List<MultipartBody.Part>>()
         coEvery { api.upload(capture(captured)) } returns

@@ -8,6 +8,7 @@ import {
 import { messageTypeForClientAttachments, type AttachmentMessageType } from '@meeshy/shared/utils/attachment-message-type';
 import { canonicalMediaMimeType } from '@meeshy/shared/utils/media-mime-type';
 import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
+import type { AudioKind, DeclarableOrigin } from '@meeshy/shared/types/content-origin';
 
 import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import type { Attachment } from '@/lib/api/types';
@@ -37,7 +38,11 @@ export type PendingAttachment = {
    * (`use-recorder.ts`) : c'est ce que `duration` (`Attachment`) porte sur le
    * dépôt. */
   readonly durationMs?: number;
+  readonly origin?: DeclarableOrigin;
+  readonly audioKind?: AudioKind;
 };
+
+export type PendingProvenance = Pick<PendingAttachment, 'origin' | 'audioKind'>;
 
 let counter = 0;
 
@@ -68,7 +73,7 @@ function typedAsItsMedia(file: File): File {
 
 export function pendingAttachmentOf(
   source: File,
-  opts?: { readonly durationMs?: number },
+  opts?: { readonly durationMs?: number } & PendingProvenance,
 ): PendingAttachment {
   counter += 1;
   const file = typedAsItsMedia(source);
@@ -79,6 +84,24 @@ export function pendingAttachmentOf(
     name: file.name,
     size: file.size,
     ...(opts?.durationMs === undefined ? {} : { durationMs: opts.durationMs }),
+    ...provenanceOf({ ...opts, audioKind: declaredAudioKindOf(file, opts) }),
+  };
+}
+
+const FILE_ORIGINS: ReadonlySet<DeclarableOrigin> = new Set(['imported', 'pasted']);
+
+function declaredAudioKindOf(file: File, provenance: PendingProvenance | undefined): AudioKind | undefined {
+  if (provenance?.audioKind !== undefined) return provenance.audioKind;
+  const fromFiles = provenance?.origin !== undefined && FILE_ORIGINS.has(provenance.origin);
+  return fromFiles && kindOfMimeType(file.type) === 'audio' ? 'file' : undefined;
+}
+
+function provenanceOf(
+  source: { readonly origin?: DeclarableOrigin | undefined; readonly audioKind?: AudioKind | undefined } | undefined,
+): PendingProvenance {
+  return {
+    ...(source?.origin === undefined ? {} : { origin: source.origin }),
+    ...(source?.audioKind === undefined ? {} : { audioKind: source.audioKind }),
   };
 }
 
@@ -150,6 +173,7 @@ export function acceptPendingFiles(params: {
   /** L'INVITÉ D'UN LIEN RESTREINT PAR FAMILLE (#10003) — ses familles priment
    * sur ses droits instantanés (#10029), et le refus nomme ce qui passe. */
   readonly guest?: { readonly kinds: readonly GuestAttachmentKind[]; readonly language: InterfaceLanguage };
+  readonly origin?: DeclarableOrigin;
 }): { readonly list: readonly PendingAttachment[]; readonly refusal?: string } {
   const guest = params.guest;
   if (guest !== undefined) {
@@ -182,7 +206,7 @@ export function acceptPendingFiles(params: {
   );
 
   const list = tri.retenus.reduce(
-    (acc, file) => addPendingAttachment(acc, pendingAttachmentOf(file)),
+    (acc, file) => addPendingAttachment(acc, pendingAttachmentOf(file, provenanceOf(params))),
     params.current,
   );
   if (list.length < params.current.length + tri.retenus.length) {
@@ -228,7 +252,7 @@ export function replacePendingAttachment(
   file: File,
 ): readonly PendingAttachment[] {
   if (!list.some((a) => a.localId === localId)) return list;
-  return list.map((a) => (a.localId === localId ? pendingAttachmentOf(file) : a));
+  return list.map((a) => (a.localId === localId ? pendingAttachmentOf(file, provenanceOf(a)) : a));
 }
 
 /**
@@ -272,5 +296,6 @@ export function attachmentPreviewOf(pending: PendingAttachment): Attachment {
     uploadedBy: '',
     createdAt: new Date().toISOString(),
     ...(pending.durationMs === undefined ? {} : { duration: pending.durationMs }),
+    ...provenanceOf(pending),
   };
 }

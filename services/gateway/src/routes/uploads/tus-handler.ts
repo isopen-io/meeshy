@@ -728,6 +728,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
           declaredOrigin: upload.metadata?.origin,
           legacyCapturedInApp: upload.metadata?.capturedinapp === 'true',
           declaredAudioKind: upload.metadata?.audiokind,
+          declaredVoicemailCallId: upload.metadata?.voicemailcallid,
           attachmentType,
         });
         const attachment = await prisma.messageAttachment.create({

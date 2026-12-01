@@ -113,6 +113,7 @@ type TypeDeNotification = `${NotificationTypeEnum}`;
 
 const TYPES_DE_CONVERSATION = new Set<string>([
   'new_message',
+  'voicemail',
   'message_reply',
   'user_mentioned',
   'message_reaction',

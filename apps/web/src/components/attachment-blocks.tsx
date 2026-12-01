@@ -22,7 +22,8 @@ import { waveformOf } from '@/lib/view/message';
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { handOffVideoPosition } from '@/lib/view/video-handoff';
 import { useCarriedPlayback } from '@/lib/view/audio-carry';
-import { PLAYBACK_SPEEDS, formatMediaTime, seekFraction, speedLabel } from '@/lib/view/media-transport';
+import { PLAYBACK_SPEEDS, seekFraction, speedLabel } from '@/lib/view/media-transport';
+import { audioPresentationOf, formatAudioTime } from '@/lib/view/audio-kind-presentation';
 import {
   karaokeSegments,
   KARAOKE_TONE_MS,
@@ -45,7 +46,7 @@ import { MEDIA_GLYPHS } from './glyphs-media';
 import { MaskedAttachment } from './masked-attachment';
 import { MediaGrid } from './media-grid';
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
-import { VoiceFileName, VoiceTranscribeZone } from './voice-bubble-parts';
+import { VoiceFileName, VoiceKindHeading, VoiceProgressBar, VoiceTranscribeZone } from './voice-bubble-parts';
 import { VeilRevealContext, revealedAttachment, useAttachmentMasked } from './view-once-opened';
 
 /**
@@ -242,6 +243,7 @@ function VoiceAttachment({
   const activeSegment = useKaraokeIndex(playingElement, segments, status === 'playing');
 
   const waves = waveformOf(attachment);
+  const presentation = audioPresentationOf(attachment);
   // `duration` voyage en MILLISECONDES sur la charge du dépôt ; un audio pas
   // encore servi (#15111) prend celle que l'élément lit sur ses octets locaux.
   const seconds = attachment.duration !== undefined ? Math.round(attachment.duration / 1000) : Math.round(duration);
@@ -335,6 +337,9 @@ function VoiceAttachment({
         {...loudness.attributes}
         {...(trackSrc === '' ? {} : { src: trackSrc })}
       />
+      {presentation.heading === null ? null : (
+        <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={attachment.originalName ?? ''} language={uiLanguage} />
+      )}
       <div className="flex items-center gap-2.5">
         <button
           type="button"
@@ -371,6 +376,7 @@ function VoiceAttachment({
           aria-valuemax={Math.max(1, Math.round(duration))}
           aria-valuenow={Math.round(position)}
           className="flex h-6 flex-1 cursor-pointer items-center gap-px"
+          {...(presentation.track === 'waveform' ? { 'data-voice-wave': '' } : {})}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             const r = e.currentTarget.getBoundingClientRect();
@@ -387,22 +393,26 @@ function VoiceAttachment({
             seek(Math.max(0, Math.min(duration, position + (e.key === 'ArrowRight' ? 5 : -5))));
           }}
         >
-          {waves.map((h, i) => (
-            <span
-              key={i}
-              className="flex-1 rounded-full"
-              style={{
-                height: `${Math.max(12, h * 4)}%`,
-                backgroundColor: 'currentColor',
-                opacity: i / waves.length < tintFraction ? 1 : 0.45,
-              }}
-            />
-          ))}
+          {presentation.track === 'progress' ? (
+            <VoiceProgressBar fraction={tintFraction} />
+          ) : (
+            waves.map((h, i) => (
+              <span
+                key={i}
+                className="flex-1 rounded-full"
+                style={{
+                  height: `${Math.max(12, h * 4)}%`,
+                  backgroundColor: 'currentColor',
+                  opacity: i / waves.length < tintFraction ? 1 : 0.45,
+                }}
+              />
+            ))
+          )}
         </span>
         {/* LE TEMPS QUI PASSE (#10625) — au repos la durée ; en lecture, et en
             pause après lecture, la position courante, comme `AudioPlayerView`. */}
         <span data-voice-time className="shrink-0 text-time tabular-nums">
-          {formatMediaTime(status === 'playing' || status === 'paused' ? position : seconds)}
+          {formatAudioTime(status === 'playing' || status === 'paused' ? position : seconds)}
         </span>
         {/* LA VITESSE (#6306) — un cycle, pas un menu : c'est le geste d'iOS
             (`cycleSpeed`), et un vocal se réécoute plus vite bien plus souvent
@@ -434,7 +444,7 @@ function VoiceAttachment({
         </button>
       </div>
 
-      <VoiceFileName originalName={attachment.originalName ?? ''} />
+      {presentation.heading === null ? <VoiceFileName label={presentation.fileName} originalName={attachment.originalName ?? ''} /> : null}
       {/* LES RÉACTIONS DE LA PISTE (#10745) — la pastille partagée, au coin bas-gauche de la carte, comme sur une photo (`FocalAttachmentBlock.reactionsBadge`, toutes natures). */}
       <AttachmentReactionBadge attachment={attachment} />
       {onDemand.canTranscribe ? (

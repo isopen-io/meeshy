@@ -103,6 +103,26 @@ class MediaUploadQueueTest {
     }
 
     @Test
+    fun `a chat piece keeps how it was born on its row, so a retry declares it too`() = runTest {
+        queue.enqueue(
+            item(),
+            conversationId = "c-1",
+            provenance = me.meeshy.sdk.model.media.UploadProvenance(me.meeshy.sdk.model.ContentOrigin.PASTED),
+        )
+
+        val row = outbox.deliverable(OutboxLanes.MEDIA).single()
+        val payload = Json.decodeFromString<MediaUploadPayload>(row.payload)
+        assertThat(payload.provenance.origin).isEqualTo(me.meeshy.sdk.model.ContentOrigin.PASTED)
+        assertThat(payload.audioKind).isNull()
+    }
+
+    @Test
+    fun `a row written before provenance existed reads as declaring nothing`() {
+        val payload = Json.decodeFromString<MediaUploadPayload>("""{"conversationId":"c-1"}""")
+        assertThat(payload.provenance).isEqualTo(me.meeshy.sdk.model.media.UploadProvenance.NONE)
+    }
+
+    @Test
     fun `a chat attachment names its destination conversation, and keeps the legacy upload path`() = runTest {
         queue.enqueue(item(), conversationId = "c-1")
 

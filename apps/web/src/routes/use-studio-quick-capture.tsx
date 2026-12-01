@@ -51,6 +51,7 @@ export function useStudioQuickCapture({
   onTake,
   engine: injected,
   armsOnOpen = false,
+  maxFilmMs,
 }: {
   readonly lang: InterfaceLanguage;
   readonly kind: PublicationKind;
@@ -62,6 +63,8 @@ export function useStudioQuickCapture({
   /** LA CAMÉRA DE LA BARRE (#9123) : le viseur s'ouvre ARMÉ, le geste de
    * l'auteur a déjà dit « prendre » — règle d'ORIGINE, distincte de #4851. */
   readonly armsOnOpen?: boolean;
+  /** Le plafond d'un film capturé pour le fil (#21184) — absent pour une story, un post ou un réel. */
+  readonly maxFilmMs?: number;
 }): {
   readonly capture: StudioSceneCapture | null;
   readonly cameraOpen: boolean;
@@ -161,6 +164,7 @@ export function useStudioQuickCapture({
           holdDrag={holdDrag}
           engine={engine}
           preopened={preopened}
+          maxFilmMs={maxFilmMs}
           onTake={(file) => {
             close();
             onTake(file);

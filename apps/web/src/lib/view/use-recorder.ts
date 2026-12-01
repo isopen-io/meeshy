@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { pendingAttachmentOf, type PendingAttachment } from '@/lib/send/attachments';
 import { speechRecorderOptionsOf } from '@/lib/media/recording-codec';
 
+import { useCaptureLimitWatch } from './capture-countdown';
 import { shellMicrophoneHold, type MicrophoneHold } from './shell-microphone';
 
 /**
@@ -162,6 +163,11 @@ export function recordingSupported(): boolean {
   );
 }
 
+export type RecordingLimit = {
+  readonly maxMs: number;
+  readonly onReached: (attachment: PendingAttachment) => void;
+};
+
 export function useRecorder(params?: {
   readonly engine?: RecorderEngine;
   readonly now?: () => number;
@@ -172,6 +178,7 @@ export function useRecorder(params?: {
   /** La coque tient le micro tant qu'on capte (#9238) — injectable, le
    * défaut ne fait rien hors de la coque Android. */
   readonly microphone?: MicrophoneHold;
+  readonly limit?: RecordingLimit;
 }): {
   readonly state: RecorderState;
   readonly start: () => void;
@@ -336,7 +343,7 @@ export function useRecorder(params?: {
     setState(RECORDER_IDLE_STATE);
     if (durationMs < MIN_SENDABLE_DURATION_MS) return null; // ARRÊTER ANNULE.
     const file = new File([blob], `Message vocal.${extensionFor(mimeType)}`, { type: mimeType });
-    return pendingAttachmentOf(file, { durationMs });
+    return pendingAttachmentOf(file, { durationMs, origin: 'captured', audioKind: 'voice' });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `now`/`teardown` stables.
   }, [state.status]);
 
@@ -345,6 +352,18 @@ export function useRecorder(params?: {
     activeRef.current = false;
     setState(RECORDER_IDLE_STATE);
   }, []);
+
+  const limit = params?.limit;
+  useCaptureLimitWatch({
+    active: state.status === 'recording',
+    elapsedMs: state.durationMs,
+    limitMs: limit?.maxMs,
+    onReached: () => {
+      void stop().then((attachment) => {
+        if (attachment !== null) limit?.onReached(attachment);
+      });
+    },
+  });
 
   return { state, start, cancel, stop, reset };
 }

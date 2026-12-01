@@ -89,6 +89,28 @@ class CaptureViewfinderContentTest {
     }
 
     @Test
+    fun `a capped take shows the seconds left in orange during its last ten seconds`() {
+        show(CaptureSessionState(stage = CaptureStage.RECORDING, maxVideoSec = 300.0), CaptureViewfinderDisplay(elapsedSec = { 292.0 }))
+        compose.onNodeWithText("4:52").assertIsDisplayed()
+        compose.onNodeWithText("8 s left").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a capped take before its last ten seconds and an uncapped take never count down`() {
+        show(CaptureSessionState(stage = CaptureStage.RECORDING, maxVideoSec = 300.0), CaptureViewfinderDisplay(elapsedSec = { 289.0 }))
+        compose.onNodeWithText("4:49").assertIsDisplayed()
+        compose.onNodeWithText("11 s left").assertDoesNotExist()
+        compose.onNodeWithText("s left", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the story camera films without a ceiling`() {
+        show(CaptureSessionState(stage = CaptureStage.RECORDING), CaptureViewfinderDisplay(elapsedSec = { 295.0 }))
+        compose.onNodeWithText("4:55").assertIsDisplayed()
+        compose.onNodeWithText("s left", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `an active flash shows its vertical intensity slider and its state in the label`() {
         show(CaptureSessionState(flash = CaptureFlashMode.ON, flashSlider = CaptureFlashSliderTimer().touch()))
         compose.onNodeWithContentDescription("Flash on").assertIsDisplayed()

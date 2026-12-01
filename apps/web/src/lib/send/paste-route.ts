@@ -1,3 +1,4 @@
+import type { DeclarableOrigin } from '@meeshy/shared/types/content-origin';
 import { MAX_MESSAGE_LENGTH } from '@meeshy/shared/utils/languages';
 
 /**
@@ -66,4 +67,14 @@ export function routePastedContent(input: {
   const kept = current.length - Math.max(0, selection.end - selection.start);
   if (kept + pasted.text.length <= (input.maxLength ?? MAX_MESSAGE_LENGTH)) return { kind: 'native' };
   return { kind: 'attach', files: [new File([pasted.text], pastedTextFileName(input.now), { type: 'text/plain;charset=utf-8' })] };
+}
+
+export type TextOrigin = Extract<DeclarableOrigin, 'typed' | 'pasted'>;
+
+export function textOriginAfterPaste(current: TextOrigin, route: PasteRoute, pastedText: string): TextOrigin {
+  return route.kind === 'native' && pastedText !== '' ? 'pasted' : current;
+}
+
+export function textOriginAfterEdit(current: TextOrigin, text: string): TextOrigin {
+  return text === '' ? 'typed' : current;
 }

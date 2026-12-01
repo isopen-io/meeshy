@@ -828,6 +828,7 @@ describe('PostReactionHandler', () => {
       expect(callback).toHaveBeenCalledWith({ success: true });
     });
 
+    // accessRevokedDuringJoin → PostReactionHandler.postRoomAccess.test.ts
     it('test_handleJoinPost_malformedPostId_callbackError', async () => {
       const socket = createMockSocket();
       const data = { postId: 'not-a-valid-id' };

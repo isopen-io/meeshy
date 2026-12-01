@@ -53,7 +53,8 @@ import { MessageLinkCards } from './message-link-cards';
 import { SystemNotice } from './system-notice';
 import { linkRenderingOf } from '@/lib/view/sender-links';
 import { callNoticeTarget } from '@/lib/calls/call-notice';
-import { Badges, Check, EditedMark, Quote, reactionEntries, RowQuote } from './message-blocks';
+import { Badges, Check, EditedMark, ExternalOriginMark, Quote, reactionEntries, RowQuote } from './message-blocks';
+import { carriesExternalOrigin } from '@/lib/view/content-origin';
 import { FailedSendBand } from './failed-send-band';
 
 const defaultNow = (): number => Date.now();
@@ -942,6 +943,11 @@ export const FocalRow = memo(function FocalRow({
                remplace en clair) sans avoir plus besoin de la condition. */
             aria-hidden
           >
+            {carriesExternalOrigin(message) ? (
+              <span style={{ color: 'var(--color-ios-ink-2)', opacity: META_TEXT_OPACITY }}>
+                <ExternalOriginMark language={currentInterfaceLanguage()} />
+              </span>
+            ) : null}
             <time
               className="text-time font-medium tabular-nums"
               /* `META_TEXT_OPACITY` et non un `0.55` en dur : la cote est
