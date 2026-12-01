@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 /**
@@ -81,9 +82,9 @@ internal fun MonitorTileScroll(
                 val current = latestGeometry.value
                 val pitchPx = with(density) { current.pitch.dp.toPx() }
                 val offsetDp = list.scrolledPx(pitchPx) / density.density
-                val viewportDp = list.layoutInfo.viewportSize.width / density.density
-                current.visibleRange(offsetDp, viewportDp)
-            }.collect { range -> if (tracker.reports(range)) latestRange.value?.invoke(range) }
+                val viewportPx = list.layoutInfo.viewportSize.width
+                viewportPx to current.visibleRange(offsetDp, viewportPx / density.density)
+            }.filter { (viewportPx, _) -> viewportPx > 0 }.collect { (_, range) -> if (tracker.reports(range)) latestRange.value?.invoke(range) }
         }
     }
     if (onScrollingChange != null) {
