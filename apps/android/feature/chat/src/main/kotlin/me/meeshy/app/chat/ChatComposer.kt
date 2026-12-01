@@ -494,6 +494,7 @@ internal fun ChatComposer(
                             sendVoiceWhenStaged = true
                         },
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus),
+                        limitSeconds = voice.limitSeconds,
                     )
                     closure != null -> ComposerClosureNotice(
                         closure = closure,
