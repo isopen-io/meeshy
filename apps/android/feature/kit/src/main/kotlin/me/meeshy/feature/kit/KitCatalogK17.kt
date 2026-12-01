@@ -200,7 +200,7 @@ private fun DockSample(stateId: String, hasField: Boolean) {
 private const val NEUTRAL_KEYBOARD_ALPHA = 0.6f
 
 /**
- * Le bloc d'hôte : la scène finit au-dessus du dock, de la réserve qu'il publie, lue en phase de mesure (aucune
+ * Le bloc d'hôte : la scène finit 14 au-dessus du dock (la réserve qu'il publie), lue en phase de mesure (aucune
  * recomposition pendant que le clavier glisse).
  */
 @Composable
@@ -215,7 +215,11 @@ private fun Host(stateId: String, hasField: Boolean, dockState: MeeshyKeyboardDo
                 val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
                 layout(placeable.width, constraints.maxHeight) { placeable.place(0, 0) }
             }
-            .padding(MeeshyKeyboardDockRecipe.edge.dp)
+            .padding(
+                start = MeeshyKeyboardDockRecipe.edge.dp,
+                top = MeeshyKeyboardDockRecipe.edge.dp,
+                end = MeeshyKeyboardDockRecipe.edge.dp,
+            )
             .background(MeeshyMediaChromeColors.ChromeFill, RoundedCornerShape(MeeshyRadius.xxl)),
         contentAlignment = Alignment.Center,
     ) {
