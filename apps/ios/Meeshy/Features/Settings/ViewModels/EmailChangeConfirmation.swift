@@ -12,7 +12,8 @@ import MeeshyUI
 /// courant porte alors la nouvelle adresse, sans geste de plus.
 @MainActor
 final class EmailChangeConfirmation: ObservableObject {
-    static let linkPath = "/settings/verify-email-change"
+    /// La PAGE web du lien, pas une route d'API : lue par segments, comme `DeepLinkParser`.
+    static let linkPathComponents = ["settings", "verify-email-change"]
     static let minimumTokenLength = 32
 
     @Published var pastedLink = ""
@@ -42,7 +43,7 @@ final class EmailChangeConfirmation: ObservableObject {
     static func token(from pasted: String) -> String? {
         let trimmed = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
         if let url = URL(string: trimmed), url.scheme != nil {
-            guard url.path.hasSuffix(linkPath) else { return nil }
+            guard url.pathComponents.filter({ $0 != "/" }).suffix(2).elementsEqual(linkPathComponents) else { return nil }
             return DeepLinkParser.linkSecret("token", in: url).flatMap(bareToken)
         }
         return bareToken(trimmed)

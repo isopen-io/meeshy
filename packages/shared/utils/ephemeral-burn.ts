@@ -32,7 +32,7 @@
  * Conception : `docs/superpowers/specs/2026-11-13-combustion-des-ephemeres-design.md`.
  */
 
-export { EPHEMERAL_BURN_FADE_MS, EPHEMERAL_BURN_FULL_MS, ephemeralBurnDurationMs } from './ephemeral-burn-duration';
+export { EPHEMERAL_BURN_FADE_MS, EPHEMERAL_BURN_FULL_MS, ephemeralBurnDurationMs } from './ephemeral-burn-duration.js';
 
 /** Sous cette valeur absolue, le geste n'en est pas un : le vent par défaut joue. */
 export const EPHEMERAL_BURN_WIND_DEAD_ZONE = 0.08;
