@@ -21,7 +21,13 @@
  *     du contenu, et aucune feuille dans la conversation ;
  *  7. **SUR UN TÉLÉPHONE ELLE PREND L'ÉCRAN, SUR UN ORDINATEUR C'EST UNE
  *     FENÊTRE** bornée (`Sheet`, `fullscreen`) — mesuré au rectangle ;
- *  8. **AUCUNE ERREUR DE PAGE**, dans les deux schémas.
+ *  8. **LA RANGÉE D'ACTION** (#21175, planche § 7.3) : « Copier le lien »
+ *     écrit l'adresse canonique du contenu et le dit, sans ouvrir ; toucher le
+ *     titre n'ouvre rien ;
+ *  9. **LES GESTES DE LA BULLE PASSENT D'ABORD** : un glissé commencé sur la
+ *     face n'ouvre pas la feuille, et un appui long y ouvre le menu du
+ *     message, jamais la feuille ;
+ * 10. **AUCUNE ERREUR DE PAGE**, dans les deux schémas.
  */
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -50,6 +56,7 @@ const CONVERSATION = 'c-carte-publication';
 const POST = '6650a1c0ffee0000000ca7d0';
 const CARD = '[data-message="cc-1"] article[data-content-card="card"]';
 const CARD_LINK = `${CARD} a[data-content-card-open]`;
+const MESSAGE_MENU = '[data-message-menu-rail]';
 const SHEET = `dialog[data-publication-detail="${POST}"]`;
 
 const capture = async (page, name) => {
@@ -72,6 +79,14 @@ const sheetGone = (page) =>
   );
 const focusOnCard = (page) => awaitCondition(page, (selector) => document.activeElement === document.querySelector(selector), CARD_LINK);
 const pathOf = (page) => new URL(page.url()).pathname;
+const faceCenter = async (page) => {
+  const box = await (await page.$(`${CARD} [data-content-card-face]`))?.boundingBox();
+  return box === null || box === undefined ? null : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+const noSheetAfter = async (page) => {
+  await page.waitForTimeout(400);
+  return (await page.$(SHEET)) === null;
+};
 
 /** Toucher la FACE : le lien étiré est dessous, les bandes posées dessus. */
 const tapFace = async (page) => {
@@ -90,6 +105,10 @@ try {
   ]) {
     const label = `${scheme === 'light' ? 'clair' : 'sombre'} ${width}×${height}`;
     const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: 'fr-FR' });
+    await context.addInitScript(() => {
+      window.__copied = [];
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => void window.__copied.push(text) } });
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
     const errors = [];
@@ -153,6 +172,34 @@ try {
     check(openedUrl.includes(`/post/${POST}`), `${label} : Cmd/Ctrl+clic ouvre l'adresse du contenu dans un nouvel onglet (${openedUrl})`);
     check((await page.$(`${SHEET}[open]`)) === null, `${label} : et n'ouvre aucune feuille dans la conversation`);
     await opened?.close();
+
+    // ------------------------------------------------ 8. la rangée d'action
+    await page.click(`${CARD} button[data-content-card-copy]`);
+    const copied = await awaitCondition(page, () => window.__copied.length > 0);
+    const written = await page.evaluate(() => window.__copied[0] ?? '');
+    check(copied && written.endsWith(`/post/${POST}`) && !written.includes('/l/'), `${label} : Copier le lien écrit l'adresse canonique du contenu (${written})`);
+    check(await awaitFact(page.locator(`${CARD} [data-content-card-notice]`, { hasText: 'Lien copié' })), `${label} : et le dit sur la carte`);
+    check(await noSheetAfter(page), `${label} : Copier le lien n'ouvre aucune feuille`);
+    await page.click(`${CARD} [data-content-card-title]`);
+    check(await noSheetAfter(page), `${label} : toucher le titre n'ouvre rien`);
+
+    // ------------------------------------------------ 9. les gestes de la bulle
+    const center = await faceCenter(page);
+    check(center !== null, `${label} : la face se mesure`);
+    if (center !== null) {
+      await page.mouse.move(center.x, center.y);
+      await page.mouse.down();
+      await page.mouse.move(center.x + 70, center.y + 2, { steps: 6 });
+      await page.mouse.up();
+      check(await noSheetAfter(page), `${label} : un glissé commencé sur la face n'ouvre pas la feuille`);
+      await page.mouse.move(center.x, center.y);
+      await page.mouse.down();
+      await page.waitForTimeout(600);
+      await page.mouse.up();
+      check(await awaitFact(page.locator(MESSAGE_MENU)), `${label} : un appui long sur la face ouvre le menu du message`);
+      check((await page.$(SHEET)) === null, `${label} : et jamais la feuille`);
+      await page.keyboard.press('Escape');
+    }
 
     check(errors.length === 0, `${label} : aucune erreur de page — ${JSON.stringify(errors)}`);
     await context.close();

@@ -4,7 +4,8 @@ import type { ContentCardCatalogSlice } from './catalog-fr-content-card';
 const enContentCard = {
   'content.card.loading': 'Loading the content',
   'content.card.unavailable': 'This content is no longer available',
-  'content.card.hint': 'Opens the content',
+  'content.card.copyLink': 'Copy link',
+  'content.card.open': 'Open',
   'content.card.of.post': 'Post by {author}',
   'content.card.of.story': 'Story by {author}',
   'content.card.slideshow': 'Slideshow',
