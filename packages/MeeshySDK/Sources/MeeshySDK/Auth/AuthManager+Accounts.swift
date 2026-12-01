@@ -177,11 +177,11 @@ extension AuthManager {
         let evicted = Set(KeptSessionLimit.evictions(among: savedAccounts, incomingId: user.id, isKept: { hasPreservedSession(for: $0) }))
         let release = KeptSessionRelease(keychain: keychain)
         for account in savedAccounts where evicted.contains(account.id) && account.id != activeUserId {
-            guard let token = release.release(account, currentOrigin: MeeshyConfig.shared.serverOrigin) else { continue }
-            AuthServerLogout.recordPendingClosure(userId: account.id, token: token, keychain: keychain)
+            guard let token = release.release(account) else { continue }
+            AuthServerLogout.recordPendingClosure(userId: account.id, token: token, serverOrigin: account.serverOrigin, keychain: keychain)
             Task { [weak self] in
                 guard let self else { return }
-                await AuthServerLogout.endSession(of: self, leavingUserId: account.id, token: token)
+                await AuthServerLogout.endSession(of: self, leavingUserId: account.id, token: token, serverOrigin: account.serverOrigin)
             }
         }
     }

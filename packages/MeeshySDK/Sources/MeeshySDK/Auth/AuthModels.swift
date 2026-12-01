@@ -775,6 +775,12 @@ public struct SavedAccount: Codable, Identifiable, Sendable {
         }
     }
 
+    /// La clé des données locales du compte, dans SON environnement (#21244) :
+    /// un compte de staging garde sa base même quand l'appareil est en production.
+    public var cacheKey: MessageStoreAccountKey? {
+        MessageStoreAccountKey(userId: id, serverOrigin: serverOrigin)
+    }
+
     public init(
         id: String,
         username: String,
