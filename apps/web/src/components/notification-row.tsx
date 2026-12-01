@@ -105,7 +105,7 @@ export function TargetLink({ target, onClick, ...rest }: SurfaceProps & { readon
   };
   switch (target.route) {
     case 'thread':
-      return <Link to="thread" params={target.params} {...surface} />;
+      return <Link to="thread" params={target.params} {...(target.search === undefined ? {} : { search: target.search })} {...surface} />;
     case 'story':
       /* `?from=notification` (#10483) — la vue de la story porte la provenance `notification`. */
       return <Link to="story" params={target.params} search={{ from: 'notification' }} {...surface} />;

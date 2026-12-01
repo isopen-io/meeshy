@@ -33,7 +33,7 @@ import { catchUpThreadMessage } from './realtime-thread-catch-up';
 /** Les notifications qui annoncent l'ARRIVÉE d'un message — jamais une
  * réaction ni une édition, qui nomment un message que le fil peut ne pas avoir
  * chargé sans qu'il manque quoi que ce soit (#9291). */
-const MESSAGE_ARRIVAL_NOTIFICATIONS: ReadonlySet<string> = new Set(['new_message', 'message_reply', 'user_mentioned', 'mention']);
+const MESSAGE_ARRIVAL_NOTIFICATIONS: ReadonlySet<string> = new Set(['new_message', 'voicemail', 'message_reply', 'user_mentioned', 'mention']);
 
 const SEEN_NOTIFICATIONS_CAP = 200;
 

@@ -109,7 +109,7 @@ export function inviteAppPath(raw: string): string | null {
 export const COMPOSE_PARAM = 'ecrire';
 
 /** Les notifications d'un MESSAGE auquel on répond — jumeau de `REPLYABLE_TYPES` (`contentActionPushFields.ts`). */
-const REPLYABLE_TYPES: ReadonlySet<string> = new Set(['new_message', 'message_reply', 'reply', 'user_mentioned', 'message_forwarded']);
+const REPLYABLE_TYPES: ReadonlySet<string> = new Set(['new_message', 'voicemail', 'message_reply', 'reply', 'user_mentioned', 'message_forwarded']);
 
 export type BannerAction =
   | { readonly kind: 'open-map'; readonly href: string }
