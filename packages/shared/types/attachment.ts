@@ -284,9 +284,8 @@ export interface Attachment {
    */
   readonly lensSlug?: string | null;
 
-  /** #21184 — nature d'un audio (`voice | file | talkie | voicemail`) ; absente = repli client. */
+  readonly origin?: string | null;
   readonly audioKind?: string | null;
-  /** #21180 — l'appel (`CallSession.id`) que suit une messagerie admise ; absent pour toute autre pièce. */
   readonly voicemailCallId?: string | null;
 
   // ===== VIEW-ONCE & BLUR =====

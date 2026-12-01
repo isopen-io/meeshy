@@ -20,6 +20,7 @@ import type { Draft } from '@/lib/send/perform-send';
 
 import type { LocalDelivery } from './message';
 import type { ReadableRedirect } from './withheld-send-run';
+import type { TextOrigin } from '@/lib/send/paste-route';
 
 /**
  * LE HOOK D'ENVOI (#5813, étape 7) — SANS RÈGLE : toute règle (débounce,
@@ -97,6 +98,7 @@ export function useSend(params: {
     /** LE STICKER DE LA BIBLIOTHÈQUE (#7938) — `null` (le défaut) ⇒ aucune
      * clé `sticker` sur le corps ; son image voyage en pièce jointe. */
     sticker?: MessageSticker | null,
+    origin?: TextOrigin | null,
   ) => void;
   readonly retry: (messageId: string) => void;
   /**
@@ -150,6 +152,7 @@ export function useSend(params: {
       protection: ComposeProtection = NO_PROTECTION,
       place: SharedPlace | null = null,
       sticker: MessageSticker | null = null,
+      origin: TextOrigin | null = null,
     ) => {
       const draft: Draft = {
         content: text,
@@ -166,6 +169,7 @@ export function useSend(params: {
         ...(Object.keys(protection).length === 0 ? {} : { protection }),
         ...(place === null ? {} : { place }),
         ...(sticker === null ? {} : { sticker }),
+        ...(origin === null ? {} : { origin }),
       };
       /* #13171 — vue chiffrée de bout en bout : rien ne naît ici. #20075 —
          `withheld-send-run` décide : le tête-à-tête lisible, ou le refus. */

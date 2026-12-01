@@ -34,13 +34,14 @@ public object TusCheckpointKey {
         thumbHash: String? = null,
         transcription: TusTranscription? = null,
         capturedInApp: Boolean = false,
+        provenance: UploadProvenance = UploadProvenance.NONE,
     ): String {
         val kind = context?.let { if (it in POST_MEDIA_CONTEXTS) "postMedia" else it.wire }
         val declared = listOf(
             thumbHash.orEmpty(),
             transcription?.let(TusMetadataBudget::transcriptionValue).orEmpty(),
-            if (capturedInApp) "inApp" else "",
-        )
+            if (capturedInApp || provenance.capturedInApp) "inApp" else "",
+        ) + listOfNotNull(provenance.declaredOrigin, provenance.audioKind?.wire)
         val fingerprint = declared.takeUnless { parts -> parts.all { it.isEmpty() } }?.let { parts ->
             MessageDigest.getInstance("SHA-256").digest(parts.joinToString("\u001F").toByteArray(Charsets.UTF_8))
                 .take(FINGERPRINT_BYTES).joinToString("") { "%02x".format(it) }

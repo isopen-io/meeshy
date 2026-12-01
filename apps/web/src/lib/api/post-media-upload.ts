@@ -1,4 +1,5 @@
 import * as uploadsEndpoints from '@meeshy/shared/api/endpoints/uploads';
+import type { AudioKind, DeclarableOrigin } from '@meeshy/shared/types/content-origin';
 
 import { anySignal, timeoutSignal } from './abort';
 import type { DataSource } from './config';
@@ -73,7 +74,10 @@ export type PostMediaUploadParams = PostMediaUploadDeps & {
  * SANS contexte de publication : la passerelle crée alors un
  * `MessageAttachment` (`tus-handler.ts`, branche hors `isPostMediaUploadContext`),
  * comme `TusUploadManager.swift` pour l'outbox iOS. */
-export type MessageAttachmentUploadParams = Omit<PostMediaUploadParams, 'uploadContext'>;
+export type MessageAttachmentUploadParams = Omit<PostMediaUploadParams, 'uploadContext'> & {
+  readonly origin?: DeclarableOrigin;
+  readonly audioKind?: AudioKind;
+};
 
 type TusParams = MessageAttachmentUploadParams & { readonly uploadContext?: PostMediaUploadContext };
 
@@ -182,6 +186,9 @@ async function createUpload(params: TusParams, credential: Credential): Promise<
     ['filetype', params.file.type !== '' ? params.file.type : 'application/octet-stream'],
     ...(params.uploadContext !== undefined ? [['uploadcontext', params.uploadContext] as const] : []),
     ...(params.thumbHash !== undefined ? [['thumbhash', params.thumbHash] as const] : []),
+    ...(params.origin !== undefined ? [['origin', params.origin] as const] : []),
+    ...(params.origin === 'captured' ? [['capturedinapp', 'true'] as const] : []),
+    ...(params.audioKind !== undefined ? [['audiokind', params.audioKind] as const] : []),
   ];
   const created = await exchange(
     `${params.base}${UPLOADS_PATH}`,
@@ -268,7 +275,8 @@ async function resumableUpload(params: TusParams, credential: Credential): Promi
   const store = params.checkpoints === undefined ? idbTusCheckpointStore() : params.checkpoints;
   /* Une pièce jointe et un média de publication du MÊME fichier ne se reprennent jamais l'un l'autre :
      la session TUS a créé une ligne de l'une OU de l'autre table. */
-  const fingerprint = tusFingerprint({ ...params, uploadContext: params.uploadContext ?? 'message' });
+  const declared = [params.origin, params.audioKind].filter((part) => part !== undefined);
+  const fingerprint = tusFingerprint({ ...params, uploadContext: [params.uploadContext ?? 'message', ...declared].join(':') });
   const release = store === null ? null : claimTusLease(fingerprint);
   const checkpoints = release === null ? null : store;
   try {

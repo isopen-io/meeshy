@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_summary_talkie">📻 ووكي توكي</string>
+    <string name="media_summary_voicemail">☎ رسالة بعد مكالمة فائتة</string>
+    <string name="media_summary_audio_file">♫ %1$s</string>
+    <string name="media_summary_audio_file_unnamed">♫ ملف صوتي</string>
+    <string name="audio_player_kind_file">ملف صوتي</string>
+    <string name="audio_player_kind_talkie">ووكي توكي · لم يُسمع مباشرة</string>
+    <string name="audio_player_kind_voicemail">رسالة بعد مكالمة فائتة</string>
+</resources>

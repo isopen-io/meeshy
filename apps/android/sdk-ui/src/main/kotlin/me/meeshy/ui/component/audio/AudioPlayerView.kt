@@ -22,15 +22,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.AudioPlayerChrome
 import me.meeshy.sdk.model.AudioPlayerChromePlan
 import me.meeshy.sdk.model.media.AudioAvailability
+import me.meeshy.sdk.model.media.AudioPresentation
+import me.meeshy.sdk.model.media.formatLongMediaDuration
 import me.meeshy.sdk.model.media.MediaPlayerContext
 import me.meeshy.sdk.model.media.PlaybackSpeed
 import me.meeshy.sdk.model.media.formatMediaDuration
@@ -65,6 +69,10 @@ public data class AudioPlayerState(
     val fileSizeBytes: Long = 0L,
     val samples: List<Float> = emptyList(),
     val hasError: Boolean = false,
+    /** Ce que l'audio est (#21179) : le vocal garde l'onde nue, les autres disent leur nature en tête. */
+    val presentation: AudioPresentation = AudioPresentation.VOICE,
+    /** Le nom d'un fichier audio, montré sous sa nature ; ignoré pour toute autre nature. */
+    val title: String? = null,
 ) {
     val display: AudioProgressDisplay
         get() = AudioProgressDisplay.of(liveFraction, liveElapsedSeconds, restingFraction, resumePositionSeconds, durationSeconds)
@@ -115,6 +123,7 @@ public fun AudioPlayerView(
     } else Modifier
     Column(modifier.then(card)) {
         topSlot?.invoke()
+        if (state.presentation.hasHeader) AudioKindHeader(state.presentation, state.title, compact, isDark, accent, plan.showsCardBackground)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -183,12 +192,69 @@ private fun PlayerBody(
             enabled = state.availability == AudioAvailability.Ready,
             onSeek = actions.onSeek,
             onScrubbingChange = actions.onScrubbingChange,
+            asBar = !state.presentation.showsWaveform,
         )
+        val clock: (Double?) -> String? = if (state.presentation.showsWaveform) ::formatMediaDuration else ::formatLongMediaDuration
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Timecode(formatMediaDuration(display.elapsedSeconds).orEmpty(), compact, if (isDark) 0.5f else 0.4f, isDark)
-            Timecode(formatMediaDuration(state.durationSeconds).orEmpty(), compact, if (isDark) 0.3f else 0.25f, isDark)
+            Timecode(clock(display.elapsedSeconds).orEmpty(), compact, if (isDark) 0.5f else 0.4f, isDark)
+            Timecode(clock(state.durationSeconds).orEmpty(), compact, if (isDark) 0.3f else 0.25f, isDark)
         }
         if (state.hasError) AudioPlayerErrorRow(actions.onRetry)
+    }
+}
+
+@Composable
+private fun AudioKindHeader(
+    presentation: AudioPresentation,
+    title: String?,
+    compact: Boolean,
+    isDark: Boolean,
+    accent: Color,
+    inCard: Boolean,
+) {
+    val label = stringResource(
+        when (presentation) {
+            AudioPresentation.FILE -> R.string.audio_player_kind_file
+            AudioPresentation.TALKIE -> R.string.audio_player_kind_talkie
+            AudioPresentation.VOICEMAIL, AudioPresentation.VOICE -> R.string.audio_player_kind_voicemail
+        },
+    )
+    val icon = when (presentation) {
+        AudioPresentation.FILE -> MeeshyIcons.MusicNote
+        AudioPresentation.TALKIE -> MeeshyIcons.Sensors
+        AudioPresentation.VOICEMAIL, AudioPresentation.VOICE -> MeeshyIcons.Call
+    }
+    val ink = if (isDark) Color.White else Color.Black
+    val name = title?.takeIf { presentation == AudioPresentation.FILE }
+    val side = if (!inCard) 0.dp else if (compact) 10.dp else 14.dp
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = side, end = side, top = if (inCard) 8.dp else 4.dp)
+            .semantics(mergeDescendants = true) { heading() },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(if (compact) 12.dp else 14.dp))
+            Text(
+                text = label,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = (if (compact) 11 else 12).sp.boundedScale(),
+                color = ink.copy(alpha = if (isDark) 0.7f else 0.6f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (name != null) {
+            Text(
+                text = name,
+                fontWeight = FontWeight.Medium,
+                fontSize = (if (compact) 13 else 14).sp.boundedScale(),
+                color = ink.copy(alpha = 0.9f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
