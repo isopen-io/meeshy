@@ -248,6 +248,13 @@ void import('@/lib/api/realtime');
  */
 setTimeout(() => void import('@/lib/api/account-deleted-retire').then(({ tidyDeviceAfterBoot }) => tidyDeviceAfterBoot()).catch(() => undefined), 4_000);
 
+/**
+ * LES SESSIONS GARDÉES (#21245, #21280) — les fermetures dues à la passerelle
+ * se rejouent (démarrage, retour du réseau), et toute session qui s'ouvre
+ * entre sous la limite de sept. Après la première peinture, comme le reste.
+ */
+setTimeout(() => void import('@/lib/api/kept-sessions-boot').then(({ startKeptSessions }) => startKeptSessions()).catch(() => undefined), 4_000);
+
 
 /**
  * UN LIEN MEESHY OUVERT PAR LE SYSTÈME MÈNE À SON ÉCRAN (#5819) — la coque
