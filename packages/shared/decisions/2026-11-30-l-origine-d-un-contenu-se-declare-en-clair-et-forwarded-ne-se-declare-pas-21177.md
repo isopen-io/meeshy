@@ -1,6 +1,6 @@
 ## 2026-11-30 : L'origine d'un contenu se déclare EN CLAIR, et `forwarded` ne se déclare pas (#21177, #21184)
 
-**Statut** : Accepté (cadrage du chantier origine et audios, planche `docs/product/planche-origine-et-audios.html`).
+**Statut** : Accepté (cadrage du chantier origine et audios, planche `docs/product/planche-origine-et-audios.html`). Le clair en conversation E2EE (puce « EN CLAIR » ci-dessous) a été tranché au cadrage, pas par le porteur : il reste en place comme DÉFAUT TRACÉ jusqu'à ce que le porteur le confirme ou le fasse passer dans l'enveloppe chiffrée (#21240, audit adversarial du 2026-12-01).
 
 **Contexte** : la planche montre un marqueur « ⇲ » sur le contenu externe (collé, importé, transféré) et rien sur le direct (capturé, tapé). Rien dans un fichier ni dans un texte ne dit comment il est né : seul le client le sait, au moment où il le produit. `MessageAttachment.capturedInApp` en portait déjà une moitié, sous forme de booléen.
 

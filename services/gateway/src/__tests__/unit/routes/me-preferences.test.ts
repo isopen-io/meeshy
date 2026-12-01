@@ -32,11 +32,8 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), info: jest.fn(), warn: jest.fn(), debug: jest.fn() }) },
 }));
 
-// #21177 bis — double PARTIEL de @meeshy/shared/types/socketio-events : il
-// perd en silence tout ce que le vrai module gagne (ROOMS.post, ajouté
-// depuis). On prolonge le vrai module plutôt que de le réécrire (CLAUDE.md
-// gateway § « Un double PARTIEL d'un module perd en silence tout ce que le
-// module GAGNE »).
+// #21177 bis — double PARTIEL : prolonge le vrai module (ROOMS.post) plutôt
+// que de le réécrire (CLAUDE.md gateway § « Un double PARTIEL … perd … »).
 jest.mock('@meeshy/shared/types/socketio-events', () => ({
   ...(jest.requireActual('@meeshy/shared/types/socketio-events') as object),
 }));

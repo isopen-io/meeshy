@@ -151,6 +151,51 @@ export function tokenRoutesPushType(
 }
 
 /**
+ * UN TYPE NEUF QUI EST UN MESSAGE SE REPLIE, IL NE SE TAIT PAS (#21180). La table des planchers ci-dessus retient un
+ * push qu'un ancien client n'ouvrirait pas ; celle-ci le RÉÉCRIT : un appareil qui ne route pas encore le type le reçoit
+ * sous le type de repli, avec la même conversation, le même message, le même titre et le même corps. Un plancher `null`
+ * dit « ce client ne route pas encore ce type » ; une version illisible se replie aussi.
+ *
+ * `voicemail` est un message laissé après un appel manqué. Mesuré le 2026-12-01 sur les quatre clients : la NSE iOS
+ * (`NotificationPayloadHelpers.messageArrivalTypes`, `NotificationService.swift`), le service worker web et la coque
+ * (`DELIVERY_RECEIPT_TYPES`, `REPLYABLE_TYPES` de `sw-push.js`) et l'Android natif (`PushTapDestination`) ne reconnaissent
+ * l'arrivée d'un message, son accusé de remise, sa bulle pré-enregistrée et sa réponse depuis la bannière que sous
+ * `new_message`. Aucun client publié ne route `voicemail` : tous les planchers sont `null`, et chaque lot client pose
+ * ici sa première version DANS la même PR.
+ */
+export type PushTypeFallback = {
+  readonly fallback: string;
+  readonly floors: Readonly<Record<PushRoutingClient, string | null>>;
+};
+
+export type PushTypeFallbacks = ReadonlyMap<string, PushTypeFallback>;
+
+export const PUSH_TYPE_FALLBACKS: PushTypeFallbacks = new Map([
+  ['voicemail', { fallback: 'new_message', floors: { ios: null, 'android-native': null, 'android-shell': null, web: null } }],
+]);
+
+/**
+ * Le type sous lequel une bannière DÉJÀ LIVRÉE se désigne pour être retirée (#21180). Un appareil qui ne route pas le
+ * type neuf l'a posée sous son repli (Android, la coque : sous l'index de la conversation) ; un appareil qui le route
+ * y voit le même arrivage de message. La révocation parle donc la langue du repli, que tous comprennent.
+ */
+export const bannerTypeOf = (type: string, fallbacks: PushTypeFallbacks = PUSH_TYPE_FALLBACKS): string =>
+  fallbacks.get(type)?.fallback ?? type;
+
+type TypedPayload = { readonly data?: Readonly<Record<string, string>> };
+
+export function pushPayloadForToken<P extends TypedPayload>(
+  token: RoutableToken,
+  payload: P,
+  fallbacks: PushTypeFallbacks = PUSH_TYPE_FALLBACKS,
+): P {
+  const type = payload.data?.type;
+  const rule = type === undefined ? undefined : fallbacks.get(type);
+  if (rule === undefined || tokenRoutesPushType(token, type, new Map([[type as string, rule.floors]]))) return payload;
+  return { ...payload, data: { ...payload.data, type: rule.fallback } };
+}
+
+/**
  * #19091 — l'application native rend ELLE-MÊME toute notification depuis `data` (`MeeshyFcmService` → pipeline), et
  * c'est là que le verrou PIN scelle une conversation verrouillée. Un bloc `notification` y est rendu par le SYSTÈME app
  * fermée, hors du pipeline, donc en clair : vers elle, le fil FCM est data-only. Le plancher est la 3.1.0, première

@@ -84,11 +84,21 @@ export function pendingAttachmentOf(
     name: file.name,
     size: file.size,
     ...(opts?.durationMs === undefined ? {} : { durationMs: opts.durationMs }),
-    ...provenanceOf(opts),
+    ...provenanceOf({ ...opts, audioKind: declaredAudioKindOf(file, opts) }),
   };
 }
 
-function provenanceOf(source: PendingProvenance | undefined): PendingProvenance {
+const FILE_ORIGINS: ReadonlySet<DeclarableOrigin> = new Set(['imported', 'pasted']);
+
+function declaredAudioKindOf(file: File, provenance: PendingProvenance | undefined): AudioKind | undefined {
+  if (provenance?.audioKind !== undefined) return provenance.audioKind;
+  const fromFiles = provenance?.origin !== undefined && FILE_ORIGINS.has(provenance.origin);
+  return fromFiles && kindOfMimeType(file.type) === 'audio' ? 'file' : undefined;
+}
+
+function provenanceOf(
+  source: { readonly origin?: DeclarableOrigin | undefined; readonly audioKind?: AudioKind | undefined } | undefined,
+): PendingProvenance {
   return {
     ...(source?.origin === undefined ? {} : { origin: source.origin }),
     ...(source?.audioKind === undefined ? {} : { audioKind: source.audioKind }),

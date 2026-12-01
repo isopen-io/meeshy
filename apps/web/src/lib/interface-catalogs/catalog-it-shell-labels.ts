@@ -123,6 +123,7 @@ const itShellLabels = {
   'composer.recording.inProgress': 'Registrazione in corso',
   'composer.recording.seconds': '{seconds} s',
   'composer.recording.minutes': '{minutes} min {seconds} s',
+  'composer.recording.remaining': 'ancora {seconds} s',
   'composer.pending.group': 'Allegati in attesa',
   'composer.notice.dismiss': 'Chiudi l’avviso',
   'composer.format.toolbar': 'Formattazione',

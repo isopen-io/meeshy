@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CAPTURED_VIDEO_MAX_MS } from '@meeshy/shared/types/capture-limits';
 import { STORY_LIMITS, storyTextLength } from '@meeshy/shared/utils/story-limits';
 import { playPattern } from '@/lib/view/haptics';
 import { useStore } from 'zustand';
@@ -800,6 +801,7 @@ function StoryStudio({
     kind,
     scene: { pageBlank: isStudioPageEmpty(page), toolOpen: tool !== null, timelineOpen, retouching: retouching && retouch.file !== null, locked: publishing },
     armsOnOpen: retouch !== undefined && retouch.file === null,
+    ...(retouching ? { maxFilmMs: CAPTURED_VIDEO_MAX_MS } : {}),
     onTake: (file) => {
       takenRef.current = file;
       place('visual', file);
