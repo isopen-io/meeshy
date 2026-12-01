@@ -21,7 +21,7 @@ Il ne fait pas :
 | Recette en valeurs | `MeeshyProgressRingRecipe.resolve(progress:diameter:sweeps:showsPercent:hasCenter:tone:reduceMotion:increasedContrast:)` (`MeeshyProgressRingRecipe.swift`) | `meeshyProgressRingRecipe(...)` (`meeshy-progress-ring-recipe.ts`) |
 | Valeur dite | `MeeshyProgressRingWords.spokenValue(percent:valueText:bundle:locale:)`, clé `kit.progress_ring.busy` (« En cours ») | idem |
 
-Android : non livré ici (lot Android séparé, `me.meeshy.ui.component.kit`).
+Android (lot K09 Android, relevé sur `claude/kit-k09-android`, #17626) : `MeeshyProgressRing(progress, label, modifier, valueText, diameter, tint, showsPercent, sweeps, scrim, increasedContrast, tone, center)` dans `me.meeshy.ui.component.kit` (`sdk-ui/.../kit/MeeshyProgressRing.kt`) ; teinte `MeeshyProgressRingTint { Ink, Solid(color), Gradient(colors) }` ; recette `MeeshyProgressRingRecipe.resolve(...)` (`MeeshyProgressRingRecipe.kt`) ; valeur dite `MeeshyProgressRingWords.spokenValue(percent, valueText, busyWord, locale)`, `ringDigits` via `MeeshyProgressRingWords.digitsText`, chaîne `R.string.kit_progress_ring_busy`. Le décompte : `MeeshyProgressRing(countdown: MeeshyProgressRingCountdown, label, …)`, miroir du mode décompte iOS (diamètre 34). `increasedContrast` est passé par l'hôte : Compose n'expose pas le réglage système de contraste.
 
 Paramètres opaques, mêmes défauts : `progress` (fraction 0…1, absente = indéterminé, hors bornes ramenée, non-nombre = 0) ; `label` (obligatoire, `nil` = décoratif, sort de l'arbre) ; `valueText` ; `diameter = 44` (bord extérieur, borné de 10 à 120) ; `tint = ink` ; `showsPercent = true` ; `sweeps = false` ; `scrim = false` ; `tone` (celui de l'hôte par défaut).
 

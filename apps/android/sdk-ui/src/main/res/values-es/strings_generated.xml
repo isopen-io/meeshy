@@ -305,6 +305,10 @@
     <string name="kit_field_count">%1$s caracteres de %2$s</string>
     <string name="kit_field_limit_reached">Límite de caracteres alcanzado</string>
     <string name="kit_progress_ring_busy">En curso</string>
+    <string name="kit_progress_ring_countdown_continuous">continuo</string>
+    <string name="kit_progress_ring_countdown_hours">quedan %1$d h %2$02d</string>
+    <string name="kit_progress_ring_countdown_minutes">quedan %1$d min</string>
+    <string name="kit_progress_ring_countdown_over">terminado</string>
     <string name="language_strip_more">Otros idiomas</string>
     <string name="lentille_mode_menu_selected">seleccionado</string>
     <string name="live_location_sharing_by">%1$s está compartiendo su ubicación</string>
