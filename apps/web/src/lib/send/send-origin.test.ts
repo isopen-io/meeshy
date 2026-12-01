@@ -65,6 +65,13 @@ describe('le brouillon sait s’il a été collé (#21177)', () => {
     expect(textOriginAfterEdit('pasted', '')).toBe('typed');
     expect(textOriginAfterEdit('pasted', 'Le train a 20 min de retard, ok')).toBe('pasted');
   });
+
+  test('un brouillon restauré, d’origine inconnue, le reste jusqu’à un collage ou à son vidage', () => {
+    expect(textOriginAfterEdit(undefined, 'reprise et suite')).toBeUndefined();
+    expect(textOriginAfterEdit(undefined, '')).toBe('typed');
+    expect(textOriginAfterPaste(undefined, { kind: 'native' }, 'collé')).toBe('pasted');
+    expect(textOriginAfterPaste(undefined, { kind: 'native' }, '')).toBeUndefined();
+  });
 });
 
 describe('chaque pièce déclare son origine (#21177)', () => {
