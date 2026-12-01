@@ -22,7 +22,10 @@ const BANNED = '507f1f77bcf86cd799439004';
 jest.mock('../../../utils/conversation-id-cache', () => ({
   resolveConversationId: async (_prisma: unknown, id: string) => (id === 'missing' ? null : '507f1f77bcf86cd799439077'),
 }));
-jest.mock('../../../utils/blocking', () => ({ isBlockedBetween: async () => false }));
+const blockedPairs = new Set<string>();
+jest.mock('../../../utils/blocking', () => ({
+  isBlockedBetween: async (_prisma: unknown, a: string, b: string) => blockedPairs.has([a, b].sort().join(':')),
+}));
 
 import { registerPollRoutes } from '../../../routes/conversations/polls';
 
@@ -36,6 +39,7 @@ function buildApp(options: {
   readonly replayedMessageWithdrawn?: boolean;
   readonly concurrentPollCreate?: boolean;
   readonly pollCreateFails?: boolean;
+  readonly directMembers?: readonly (string | null)[];
 } = {}) {
   const store = memoryPollPrisma();
   const conversationSelects: unknown[] = [];
@@ -51,9 +55,15 @@ function buildApp(options: {
       },
     },
     conversation: {
-      findUnique: async (args: { select?: unknown }) => {
+      findUnique: async (args: { select?: { participants?: { take?: number } } }) => {
         conversationSelects.push(args.select);
-        return { type: options.conversationType ?? 'group', encryptionMode: options.encryptionMode ?? null, participants: [] };
+        const members = (options.directMembers ?? []).map((userId) => ({ userId }));
+        const take = args.select?.participants?.take;
+        return {
+          type: options.conversationType ?? 'group',
+          encryptionMode: options.encryptionMode ?? null,
+          participants: take === undefined ? members : members.slice(0, take),
+        };
       },
     },
     message: {
@@ -217,12 +227,18 @@ describe('POST /conversations/:id/polls', () => {
     for (const select of conversationSelects) expect(select).not.toHaveProperty('participants');
   });
 
-  it("relit les deux membres vivants d'une conversation directe, pour le blocage", async () => {
-    const { app, conversationSelects } = track(buildApp({ conversationType: 'direct' }));
-    await create(app, QUESTION);
-    expect(conversationSelects).toContainEqual({
-      participants: expect.objectContaining({ select: { userId: true }, take: 2, where: expect.objectContaining({ isActive: true }) }),
-    });
+  it("refuse le sondage d'un bloqué en direct, même quand des lignes vivantes sans compte précèdent la contrepartie", async () => {
+    blockedPairs.add([ALICE_USER, BOB_USER].sort().join(':'));
+    try {
+      const { app, handleMessage, store } = track(buildApp({ conversationType: 'direct', directMembers: [null, ALICE_USER, null, BOB_USER] }));
+      const res = await create(app, QUESTION);
+      expect(res.statusCode).toBe(403);
+      expect(res.json().code).toBe('USER_BLOCKED');
+      expect(handleMessage).not.toHaveBeenCalled();
+      expect(store.polls).toHaveLength(0);
+    } finally {
+      blockedPairs.clear();
+    }
   });
 
   it("ne crée pas de sondage quand l'envoi du message est refusé", async () => {

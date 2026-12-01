@@ -110,9 +110,14 @@ type ConversationRegime = { readonly type: string; readonly encryptionMode: stri
 const isDirect = (type: string): boolean => type === 'direct' || type === 'dm';
 
 /**
- * Le régime, et les membres VIVANTS d'un tête-à-tête seulement : ils ne servent
- * qu'au blocage d'une conversation directe. Les relire partout chargeait
- * l'effectif entier du salon global à chaque geste de sondage.
+ * Le régime, et les membres d'un tête-à-tête seulement : ils ne servent qu'au
+ * blocage d'une conversation directe. Les relire partout chargeait l'effectif
+ * entier du salon global à chaque geste de sondage.
+ *
+ * Une liste de REFUS lit la loi la plus LARGE (`isActive` nu, comme
+ * `messages-send.ts`) et SANS borne : une ligne sans compte ou une ligne de trop
+ * rangée avant la contrepartie bloquée la ferait manquer, et le blocage
+ * tomberait en silence.
  */
 async function conversationRegime(prisma: PollPrismaClient, conversationId: string): Promise<ConversationRegime | null> {
   const conversation = await prisma.conversation.findUnique({
@@ -123,7 +128,7 @@ async function conversationRegime(prisma: PollPrismaClient, conversationId: stri
   const direct = isDirect(conversation.type)
     ? await prisma.conversation.findUnique({
         where: { id: conversationId },
-        select: { participants: { where: { ...PARTICIPATION_VIVANTE }, select: { userId: true }, take: 2 } },
+        select: { participants: { where: { isActive: true, userId: { not: null } }, select: { userId: true } } },
       })
     : null;
   return {
