@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import kotlin.math.max
 import kotlin.math.min
 
@@ -126,6 +128,13 @@ public object MeeshyObjectMenuDismissal {
 
     public fun anchorLost(isPresented: Boolean, hadAnchor: Boolean, hasAnchor: Boolean): Boolean =
         isPresented && hadAnchor && !hasAnchor
+
+    /**
+     * Échap ferme le menu OUVERT, au relâché de la touche (le site partagé `dismissOnEscape` fait de même) ; tout autre
+     * événement passe. Pendant iOS : `dismissOnEscape`, posé sur le menu.
+     */
+    public fun escapes(isPresented: Boolean, key: Key, type: KeyEventType): Boolean =
+        isPresented && key == Key.Escape && type == KeyEventType.KeyUp
 }
 
 /**

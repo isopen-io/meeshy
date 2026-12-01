@@ -30,8 +30,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -300,7 +298,7 @@ private fun MenuLayers(
             }
             .then(announced)
             .onPreviewKeyEvent { event ->
-                val isEscape = isActive && event.key == Key.Escape && event.type == KeyEventType.KeyUp
+                val isEscape = MeeshyObjectMenuDismissal.escapes(isPresented = isActive, key = event.key, type = event.type)
                 if (isEscape) onDismiss()
                 isEscape
             },
