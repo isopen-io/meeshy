@@ -21,7 +21,9 @@
  *  - **temps réel** (#16425) — une mission qui avance ou se termine, un coffre
  *    qui s'ouvre : `game:missions-updated` `{ dayKey }` part dans la room
  *    `user:<id>` du seul joueur, au mieux — une émission qui tombe ne coûte
- *    jamais le geste.
+ *    jamais le geste. Un geste qui aurait fait avancer « Pour toi » HORS de sa
+ *    plage y ajoute `personalOutsideWindow: true` (#21268), une fois par minute
+ *    au plus : le client dit « hors plage » au lieu de perdre le geste en silence.
  */
 
 import type { DailyMission, PrismaClient } from '@meeshy/shared/prisma/client';
@@ -61,6 +63,7 @@ import { meeshTotalsFromLedger } from '../meesh/MeeshService';
 import { starFragmentsOf } from './StarFragments';
 import { stampGameRevisionAfterWrite } from './GameRevision';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import type { GameMissionsUpdatedEventData } from '@meeshy/shared/types/game-sync';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 
@@ -76,6 +79,9 @@ export const GAME_BONUS_AXIS: EngagementAxisKey = 'content.text_message';
 
 /** Trois missions par jour : facile, moyenne, difficile (ou Or). */
 export const DAILY_MISSION_SLOTS = 3;
+/** Un avis « hors plage » au plus par minute et par compte (#21268) ; la mémoire de ces avis est bornée. */
+const OUTSIDE_WINDOW_SPACING_MS = 60_000;
+const OUTSIDE_WINDOW_MEMORY = 10_000;
 
 /** Le jour du retour (#20218) : le Rêve de ce jour et des deux suivants est allégé. */
 const WELCOME_BACK_USER_SELECT = { gameWelcomeBackDay: true } as const;
@@ -304,6 +310,9 @@ export class MissionService {
 
   private readonly chestOf: NonNullable<MissionServiceDeps['chest']>;
 
+  /** Le dernier « hors plage » annoncé, par compte (#21268) : au plus un par minute, dans ce processus. */
+  private readonly outsideWindowAnnounced = new Map<string, number>();
+
   constructor(
     private readonly prisma: PrismaClient,
     private readonly deps: MissionServiceDeps,
@@ -474,15 +483,30 @@ export class MissionService {
     }
     // La progression d'une mission est servie dans le bloc : la révision de l'état du jeu monte (#10912), après toutes
     // les écritures du geste.
-    if (!advanced) return;
+    if (!advanced) {
+      // Le geste aurait fait avancer « Pour toi », mais hors de sa plage : on le DIT au lieu de le perdre en silence (#21268).
+      const missedWindow = rows.some((r) => r.slot === PERSONAL_MISSION_SLOT && r.signal === signal && r.completedAt === null && !reachable(r));
+      if (missedWindow) this.announceOutsideWindow(userId, dayKey, now);
+      return;
+    }
     await stampGameRevisionAfterWrite(this.prisma, userId);
     this.announceMissions(userId, dayKey);
   }
 
+  /** Un geste hors de la plage de « Pour toi » : au plus un avis par minute et par compte, pour qu'une rafale ne fasse pas tout relire. */
+  private announceOutsideWindow(userId: string, dayKey: string, now: Date): void {
+    const last = this.outsideWindowAnnounced.get(userId);
+    if (last !== undefined && now.getTime() - last < OUTSIDE_WINDOW_SPACING_MS) return;
+    if (this.outsideWindowAnnounced.size >= OUTSIDE_WINDOW_MEMORY) this.outsideWindowAnnounced.clear();
+    this.outsideWindowAnnounced.set(userId, now.getTime());
+    this.announceMissions(userId, dayKey, { personalOutsideWindow: true });
+  }
+
   /** Les défis du jour du joueur ont bougé : ses appareils les relisent. Au mieux, ne lève jamais. */
-  private announceMissions(userId: string, dayKey: string): void {
+  private announceMissions(userId: string, dayKey: string, extra: Omit<GameMissionsUpdatedEventData, 'dayKey'> = {}): void {
     try {
-      this.deps.emitIO?.()?.to(ROOMS.user(userId)).emit(SERVER_EVENTS.GAME_MISSIONS_UPDATED, { dayKey });
+      const payload: GameMissionsUpdatedEventData = { dayKey, ...extra };
+      this.deps.emitIO?.()?.to(ROOMS.user(userId)).emit(SERVER_EVENTS.GAME_MISSIONS_UPDATED, payload);
     } catch (error) {
       log.warn('game:missions-updated not emitted', { userId, error: error instanceof Error ? error.message : String(error) });
     }
