@@ -388,8 +388,13 @@ class MeeshyTileStripBehaviorTest {
     @Test
     fun `changer la selection ne recompose que deux vignettes`() {
         val counts = mutableMapOf<String, Int>()
+        val seen = mutableMapOf<String, MeeshyTileState>()
+        val counting: @Composable (MeeshyTile<String>, MeeshyTileState) -> Unit = { tile, state ->
+            counts[tile.id] = (counts[tile.id] ?: 0) + 1
+            seen[tile.id] = state
+        }
         var selection by mutableStateOf<String?>("Aucun")
-        show { Strip(selection = selection, preview = { tile, _ -> counts[tile.id] = (counts[tile.id] ?: 0) + 1 }) }
+        show { Strip(selection = selection, preview = counting) }
         val before = counts.toMap()
 
         selection = "Froid"
@@ -402,10 +407,15 @@ class MeeshyTileStripBehaviorTest {
     @Test
     fun `recomposer la bande a l'identique ne recompose aucune vignette`() {
         val counts = mutableMapOf<String, Int>()
+        val seen = mutableMapOf<String, MeeshyTileState>()
+        val counting: @Composable (MeeshyTile<String>, MeeshyTileState) -> Unit = { tile, state ->
+            counts[tile.id] = (counts[tile.id] ?: 0) + 1
+            seen[tile.id] = state
+        }
         var tick by mutableStateOf(0)
         show {
             Box(Modifier.testTag("tick-$tick")) {
-                Strip(selection = "Aucun", preview = { tile, _ -> counts[tile.id] = (counts[tile.id] ?: 0) + 1 })
+                Strip(selection = "Aucun", preview = counting)
             }
         }
         val before = counts.toMap()
@@ -419,13 +429,19 @@ class MeeshyTileStripBehaviorTest {
     @Test
     fun `defiler ne recompose aucune vignette deja affichee`() {
         val counts = mutableMapOf<String, Int>()
+        val seen = mutableMapOf<String, MeeshyTileState>()
+        val counting: @Composable (MeeshyTile<String>, MeeshyTileState) -> Unit = { tile, state ->
+            counts[tile.id] = (counts[tile.id] ?: 0) + 1
+            seen[tile.id] = state
+        }
         show {
             Box(Modifier.width(200.dp)) {
-                Strip(tiles = manyLooks, selection = null, preview = { tile, _ -> counts[tile.id] = (counts[tile.id] ?: 0) + 1 })
+                Strip(tiles = manyLooks, selection = null, preview = counting)
             }
         }
         val before = counts.toMap()
         assertThat(before).isNotEmpty()
+        assertThat(seen.values.map { it.isSelected }).doesNotContain(true)
 
         compose.onNodeWithContentDescription("Looks").performTouchInput { swipeLeft() }
         compose.waitForIdle()
@@ -486,7 +502,7 @@ class MeeshyTileStripBehaviorTest {
     }
 
     @Test
-    fun `l'aperçu recoit l'etat de sa vignette`() {
+    fun `l'apercu recoit l'etat de sa vignette`() {
         val states = mutableMapOf<String, MeeshyTileState>()
         show { Strip(enabled = true, preview = { tile, state -> states[tile.id] = state }) }
 
