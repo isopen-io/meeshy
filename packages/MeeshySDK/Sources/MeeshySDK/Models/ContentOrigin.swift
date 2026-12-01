@@ -70,13 +70,14 @@ public struct UploadProvenance: Sendable, Hashable {
 }
 
 extension UploadProvenance: Codable {
-    private enum CodingKeys: String, CodingKey { case origin, audioKind }
+    private enum CodingKeys: String, CodingKey { case origin, audioKind, voicemailCallId }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             origin: ContentOrigin(wire: (try? c.decodeIfPresent(String.self, forKey: .origin)) ?? nil),
-            audioKind: AudioKind(wire: (try? c.decodeIfPresent(String.self, forKey: .audioKind)) ?? nil)
+            audioKind: AudioKind(wire: (try? c.decodeIfPresent(String.self, forKey: .audioKind)) ?? nil),
+            voicemailCallId: (try? c.decodeIfPresent(String.self, forKey: .voicemailCallId)) ?? nil
         )
     }
 
@@ -84,5 +85,6 @@ extension UploadProvenance: Codable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(origin?.rawValue, forKey: .origin)
         try c.encodeIfPresent(audioKind?.rawValue, forKey: .audioKind)
+        try c.encodeIfPresent(voicemailCallId, forKey: .voicemailCallId)
     }
 }

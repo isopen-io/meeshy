@@ -124,7 +124,7 @@ struct AttachmentGroupOutbox {
             replyToId: send.group.carriesReply ? replyToId : nil,
             protection: protection,
             originalNames: pairs.map { $0.name },
-                provenances: pairs.map { $0.provenance }
+            provenances: pairs.map { $0.provenance }
         ) else { return false }
         await relocator.relocate(tempId: send.tempId, attachments: send.locals, toStoredPaths: queued.localMediaPaths)
         return true

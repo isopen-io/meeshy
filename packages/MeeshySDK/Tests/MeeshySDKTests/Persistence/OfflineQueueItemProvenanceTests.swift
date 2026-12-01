@@ -68,6 +68,15 @@ final class OfflineQueueItemProvenanceTests: XCTestCase {
         XCTAssertEqual(decoded.mediaProvenance(at: 0), UploadProvenance(audioKind: .voice))
     }
 
+    func test_voicemail_keepsTheCallItFollows_acrossTheQueue() throws {
+        let item = row(provenances: [UploadProvenance(origin: .captured, audioKind: .voicemail, voicemailCallId: "call_42")])
+
+        let decoded = try decoder.decode(OfflineQueueItem.self, from: encoder.encode(item))
+
+        XCTAssertEqual(decoded.mediaProvenance(at: 0).voicemailCallId, "call_42",
+                       "une messagerie rejouée doit rester rattachée à son appel")
+    }
+
     func test_importedFile_declaresAudioOnlyForAnAudio() {
         XCTAssertEqual(UploadProvenance.imported(mimeType: "audio/mpeg"), UploadProvenance(origin: .imported, audioKind: .file))
         XCTAssertEqual(UploadProvenance.imported(mimeType: "AUDIO/MP4").audioKind, .file)
