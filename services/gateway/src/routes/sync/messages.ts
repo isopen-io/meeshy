@@ -124,6 +124,7 @@ export const syncMessageSelect = Prisma.validator<Prisma.MessageSelect>()({
   translations: true,
   messageType: true,
   messageSource: true,
+  origin: true,
   metadata: true,
   isEdited: true,
   editedAt: true,

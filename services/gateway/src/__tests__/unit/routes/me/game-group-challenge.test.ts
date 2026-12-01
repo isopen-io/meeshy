@@ -66,7 +66,8 @@ describe('GET /me/game/group-challenges/:conversationId', () => {
     expect(week.eligible).toBe(true);
     expect(week.proposals).toHaveLength(3);
     expect(week.chosen).toBeNull();
-    expect(Object.keys(res.json().data).sort()).toEqual(['chosen', 'eligible', 'proposals', 'weekKey']);
+    expect(Object.keys(res.json().data).sort()).toEqual(['chosen', 'eligible', 'progress', 'proposals', 'weekKey']);
+    expect(res.json().data.progress).toBeNull();
     await app.close();
   });
 
@@ -96,6 +97,33 @@ describe('GET /me/game/group-challenges/:conversationId', () => {
     expect((await get(anonymous)).statusCode).toBe(401);
     expect((await choose(anonymous, 'group-voice')).statusCode).toBe(401);
     await anonymous.close();
+  });
+});
+
+describe('l’avancée du défi retenu (#21145)', () => {
+  it('traverse le sérialiseur : des nombres et deux drapeaux, aucune part d’autrui', async () => {
+    const db = fakeGameDb();
+    seedGroup(db);
+    const app = await buildApp(db);
+    const [first] = groupChallengeWeekResponseSchema.parse((await get(app)).json().data).proposals;
+    await choose(app, first!.key);
+    const challengeId = db.gameGroupChallenge.rows[0]!.id as string;
+    db.gameGroupChallengePart.rows.push(
+      { id: 'part-1', challengeId, userId: USER, count: 1 },
+      { id: 'part-2', challengeId, userId: OTHER, count: first!.partTarget + 7 },
+    );
+
+    const res = await get(app);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.progress).toEqual({
+      total: 1 + first!.partTarget,
+      mine: 1,
+      commonTarget: first!.commonTarget,
+      done: false,
+      sign: false,
+    });
+    expect(res.body).not.toContain(OTHER);
+    await app.close();
   });
 });
 

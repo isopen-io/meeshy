@@ -111,6 +111,11 @@ export const messageAttachmentSchema = {
     // #11327 — the lens that produced this media, in clear even under E2EE (#11251);
     // clients resolve « Lens par X » through GET /lens/credits.
     lensSlug: { type: 'string', nullable: true, description: 'Slug of the partner lens that produced this media' },
+    // #21177 — how the piece was born; null = unknown (no marker). `capturedInApp`
+    // stays served and is true exactly when origin is `captured`.
+    origin: { type: 'string', nullable: true, description: 'captured | typed | pasted | imported | forwarded ; null = unknown' },
+    // #21184 — nature of an audio, declared by the client; null = client fallback.
+    audioKind: { type: 'string', nullable: true, description: 'voice | file | talkie | voicemail ; null = client fallback' },
 
     // View-once / Secret
     isViewOnce: { type: 'boolean', description: 'View-once attachment' },
