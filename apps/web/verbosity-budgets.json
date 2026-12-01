@@ -301,7 +301,7 @@
       "firstScreen": 27
     },
     "settings": {
-      "total": 352,
+      "total": 332,
       "firstScreen": 66
     },
     "settings-appareils-chiffres": {
@@ -640,14 +640,14 @@
     },
     "settings": {
       "de": {
-        "total": 352,
+        "total": 365,
         "firstScreen": 61
       },
       "a": {
-        "total": 352,
+        "total": 332,
         "firstScreen": 66
       },
-      "motif": "Les Réglages en deux strates (#18593, iso #18589) : « Supprimer le compte » quitte « Compte » pour le pied, seule et en dernier ; la place qu’elle libère en haut laisse monter au premier écran la légende de la Confidentialité voisine. Le total descend (les annexes se replient sous un pli, « Outils » quitte l’écran)",
+      "motif": "Les Réglages en deux strates (#18593, iso #18589) : « Supprimer le compte » quitte « Compte » pour le pied, seule et en dernier ; la place qu’elle libère en haut laisse monter au premier écran la légende de la Confidentialité voisine. Le total descend (les annexes se replient sous un pli, « Outils » quitte l’écran). Remesuré sur l’arbre fusionné avec dev, qui porte la rangée « Messagerie » (#21180) : 365 → 332 mots",
       "issue": 18593
     },
     "home": {
