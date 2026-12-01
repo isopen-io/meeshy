@@ -13,7 +13,7 @@ extension OutgoingMessage {
         context: SendAttemptContext,
         wireEffectFlags: UInt32?
     ) -> SendMessageRequest {
-        SendMessageRequest(
+        var request = SendMessageRequest(
             content: content,
             originalLanguage: context.language,
             replyToId: relation.replyToId,
@@ -33,6 +33,8 @@ extension OutgoingMessage {
             sticker: sticker,
             attachmentReplyTo: relation.attachmentReplyTo
         )
+        request.origin = declaredOrigin?.rawValue
+        return request
     }
 
     /// Le corps REST d'un envoi libsignal (#3707, spec § 4.3). Le texte, la
@@ -62,6 +64,7 @@ extension OutgoingMessage {
         request.maxViewOnceCount = context.intent.maxViewOnceCount
         request.isBlurred = context.intent.wireIsBlurred
         request.effectFlags = wireEffectFlags
+        request.origin = declaredOrigin?.rawValue
         return request
     }
 
@@ -81,7 +84,7 @@ extension OutgoingMessage {
         language: String?,
         intent: MessageProtectionIntent
     ) -> OfflineQueueItem {
-        OfflineQueueItem(
+        var item = OfflineQueueItem(
             conversationId: conversationId.rawValue,
             content: text,
             clientMessageId: clientMessageId.rawValue,
@@ -97,6 +100,8 @@ extension OutgoingMessage {
             attachmentReplyTo: relation.attachmentReplyTo?.attachmentId,
             protection: intent
         )
+        item.origin = declaredOrigin?.rawValue
+        return item
     }
 
     /// Le socket-first ne porte que du texte nu : ni chiffrement, ni pièces, ni

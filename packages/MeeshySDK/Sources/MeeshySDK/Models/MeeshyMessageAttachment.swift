@@ -170,6 +170,8 @@ public struct MeeshyMessageAttachment: Identifiable, Codable, Sendable {
     /// — l'absence ne peut pas valoir capture.
     /// @see `PublicationTargetRule.needsCaptureConfirmation`
     public var capturedInApp: Bool = false
+    public var origin: ContentOrigin?
+    public var audioKind: AudioKind?
     public var isViewOnce: Bool = false
     public var maxViewOnceCount: Int?
     public var viewOnceCount: Int = 0
@@ -323,13 +325,15 @@ public struct MeeshyMessageAttachment: Identifiable, Codable, Sendable {
                 watchedByAllAt: Date? = nil, viewedCount: Int? = nil,
                 downloadedCount: Int? = nil, consumedCount: Int? = nil,
                 currentUserConsumption: MeeshyMediaConsumption? = nil,
-                altLanguage: String? = nil, altTranslations: [String: String]? = nil) {
+                altLanguage: String? = nil, altTranslations: [String: String]? = nil,
+                origin: ContentOrigin? = nil, audioKind: AudioKind? = nil) {
         self.id = id; self.messageId = messageId; self.fileName = fileName; self.originalName = originalName
         self.mimeType = mimeType; self.fileSize = fileSize; self.filePath = filePath; self.fileUrl = fileUrl
         self.title = title; self.alt = alt; self.caption = caption
         self.altLanguage = altLanguage; self.altTranslations = altTranslations
         self.forwardedFromAttachmentId = forwardedFromAttachmentId; self.isForwarded = isForwarded
         self.capturedInApp = capturedInApp
+        self.origin = origin; self.audioKind = audioKind
         self.isViewOnce = isViewOnce; self.maxViewOnceCount = maxViewOnceCount
         self.viewOnceCount = viewOnceCount; self.isBlurred = isBlurred
         self.effectFlags = effectFlags
@@ -362,8 +366,8 @@ public struct MeeshyMessageAttachment: Identifiable, Codable, Sendable {
         MeeshyMessageAttachment(mimeType: "video/mp4", duration: durationMs, thumbnailColor: color)
     }
 
-    public static func audio(durationMs: Int, color: String = "9B59B6") -> MeeshyMessageAttachment {
-        MeeshyMessageAttachment(mimeType: "audio/mp4", duration: durationMs, channels: 2, thumbnailColor: color)
+    public static func audio(durationMs: Int, color: String = "9B59B6", origin: ContentOrigin? = nil) -> MeeshyMessageAttachment {
+        MeeshyMessageAttachment(mimeType: "audio/mp4", duration: durationMs, channels: 2, thumbnailColor: color, origin: origin)
     }
 
     public static func file(name: String, size: Int, color: String = "F8B500") -> MeeshyMessageAttachment {

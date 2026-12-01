@@ -67,7 +67,7 @@ extension ConversationView {
 
     /// Dépôt et collage suivent la MÊME loi que la feuille : un fichier hors
     /// des familles ouvertes ne rejoint pas le composeur, et le refus se dit.
-    func ingestRespectingGuestAllowance(_ items: [ComposerIngest]) {
+    func ingestRespectingGuestAllowance(_ items: [ComposerIngest], origin: ContentOrigin = .imported) {
         let screened = GuestAttachmentScreening.screenIngest(
             items,
             allowance: guestAttachmentAllowance,
@@ -88,7 +88,7 @@ extension ConversationView {
             )
         }
         guard !screened.kept.isEmpty else { return }
-        handleComposerIngest(screened.kept)
+        handleComposerIngest(screened.kept, origin: origin)
     }
 }
 
