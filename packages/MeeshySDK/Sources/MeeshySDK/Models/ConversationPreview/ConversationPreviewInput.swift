@@ -23,11 +23,14 @@ public struct ConversationPreviewAttachment: Sendable, Hashable, Decodable {
     /// Texte alternatif (`MessageAttachment.alt`). Pour un sticker de texte,
     /// c'est la phrase tapée, dessinée dans l'image.
     public let alt: String?
+    /// La nature DÉCLARÉE d'un audio (`voice`, `file`, `talkie`, `voicemail`, #21179) ; absente ou
+    /// inconnue, la devinette par le nom de fichier s'applique.
+    public let audioKind: String?
 
     public init(mimeType: String? = nil, originalName: String? = nil, fileSize: Double? = nil,
                 duration: Double? = nil, width: Double? = nil, height: Double? = nil,
                 pageCount: Double? = nil, isViewOnce: Bool? = nil, isBlurred: Bool? = nil,
-                effectFlags: Int? = nil, alt: String? = nil) {
+                effectFlags: Int? = nil, alt: String? = nil, audioKind: String? = nil) {
         self.mimeType = mimeType
         self.originalName = originalName
         self.fileSize = fileSize
@@ -39,6 +42,7 @@ public struct ConversationPreviewAttachment: Sendable, Hashable, Decodable {
         self.isBlurred = isBlurred
         self.effectFlags = effectFlags
         self.alt = alt
+        self.audioKind = audioKind
     }
 }
 

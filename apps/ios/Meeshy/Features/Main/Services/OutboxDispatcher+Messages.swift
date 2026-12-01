@@ -194,7 +194,7 @@ extension OutboxDispatcher {
                         let tusResult = try await uploader.uploadFile(
                             fileURL: URL(fileURLWithPath: absolutePath),
                             mimeType: "audio/mp4",
-                            credential: credential, fileName: item.originalMediaName(at: index)
+                            credential: credential, provenance: item.mediaProvenance(at: index), fileName: item.originalMediaName(at: index)
                         )
                         uploadedIds.append(tusResult.id)
                     } catch {
@@ -253,7 +253,7 @@ extension OutboxDispatcher {
                         let tusResult = try await MessageAttachmentUpload.uploadMessageAttachment(
                             with: uploader, fileURL: URL(fileURLWithPath: absolutePath),
                             mimeType: mime,
-                            credential: credential, fileName: item.originalMediaName(at: index)
+                            credential: credential, provenance: item.mediaProvenance(at: index), fileName: item.originalMediaName(at: index)
                         )
                         uploadedIds.append(tusResult.id)
                     } catch {

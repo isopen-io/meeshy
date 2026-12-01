@@ -366,8 +366,10 @@ public struct MeeshyMessageAttachment: Identifiable, Codable, Sendable {
         MeeshyMessageAttachment(mimeType: "video/mp4", duration: durationMs, thumbnailColor: color)
     }
 
-    public static func audio(durationMs: Int, color: String = "9B59B6", origin: ContentOrigin? = nil) -> MeeshyMessageAttachment {
-        MeeshyMessageAttachment(mimeType: "audio/mp4", duration: durationMs, channels: 2, thumbnailColor: color, origin: origin)
+    public static func audio(durationMs: Int, color: String = "9B59B6", origin: ContentOrigin? = nil,
+                             audioKind: AudioKind? = nil) -> MeeshyMessageAttachment {
+        MeeshyMessageAttachment(mimeType: "audio/mp4", duration: durationMs, channels: 2, thumbnailColor: color,
+                                origin: origin, audioKind: audioKind)
     }
 
     public static func file(name: String, size: Int, color: String = "F8B500") -> MeeshyMessageAttachment {
