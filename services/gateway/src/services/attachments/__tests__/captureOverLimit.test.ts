@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import { Registry } from 'prom-client';
-import { traceCaptureOverLimit, captureClientFacts, type CaptureOverLimitSink } from '../captureOverLimit';
+import { traceCaptureOverLimit, captureClientFacts, type CaptureOverLimitSink, type TracedPiece } from '../captureOverLimit';
 import { captureOverLimitMetrics } from '../../metrics/captureOverLimitMetrics';
 
 const ios = { platform: 'ios', appVersion: '2.4.1' };
@@ -22,11 +22,13 @@ const sinkSpy = () => {
 describe('traceCaptureOverLimit', () => {
   it('trace un vocal de 80 s déclaré voice, sans nom de fichier ni contenu', () => {
     const { sink, warn, count } = sinkSpy();
-    const traced = traceCaptureOverLimit(
-      { mimeType: 'audio/mp4', audioKind: 'voice', origin: 'captured', duration: 80_000, originalName: 'secret.m4a' },
-      ios,
-      sink,
-    );
+    // `originalName` n'existe pas sur `TracedPiece` — il PROUVE que
+    // `traceCaptureOverLimit` ne lit que les champs déclarés, jamais un
+    // nom de fichier qu'un appelant réel lui passerait à côté.
+    const piece: TracedPiece & { originalName: string } = {
+      mimeType: 'audio/mp4', audioKind: 'voice', origin: 'captured', duration: 80_000, originalName: 'secret.m4a',
+    };
+    const traced = traceCaptureOverLimit(piece, ios, sink);
     expect(traced).toBe(true);
     expect(warn).toHaveBeenCalledWith('capture_over_limit', {
       platform: 'ios', appVersion: '2.4.1', kind: 'voice', durationMs: 80_000, limitMs: 75_000,
