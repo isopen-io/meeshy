@@ -182,11 +182,8 @@ extension OutboxDispatcher {
     /// `POST /posts`, puis l'id serveur rendu aux cartes optimistes (#13443) sans attendre l'écho du socket.
     private func sendCreatePost(_ body: CreatePostBody, clientMutationId: String) async throws {
         let reply: APIResponse<PublishedPostReply> = try await APIClient.shared.requestWithHeaders(
-            PostsEndpoint.root,
-            method: "POST",
-            body: try JSONEncoder().encode(body),
-            queryItems: nil,
-            headers: ["X-Client-Mutation-Id": clientMutationId]
+            PostsEndpoint.root, method: "POST", body: try JSONEncoder().encode(body),
+            queryItems: nil, headers: ["X-Client-Mutation-Id": clientMutationId]
         )
         PublicationConfirmation.announce(reply.data, clientMutationId: clientMutationId, on: SocialSocketManager.shared.postCreated)
     }
