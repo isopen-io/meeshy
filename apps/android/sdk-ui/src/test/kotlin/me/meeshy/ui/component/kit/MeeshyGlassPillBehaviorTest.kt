@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -80,7 +79,8 @@ class MeeshyGlassPillBehaviorTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private var clockMillis by mutableIntStateOf(0)
+    /** L'horloge monotone du retrait suit l'horloge VIRTUELLE du témoin : la grâce du fondu se rejoue à l'identique. */
+    private val monotoneNanos: () -> Long = { compose.mainClock.currentTime * NANOS_PER_MILLI }
 
     private val tools = listOf("Photo", "Texte", "Son", "Sticker", "Plus")
 
@@ -96,7 +96,7 @@ class MeeshyGlassPillBehaviorTest {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides direction,
                     LocalReduceMotion provides reduceMotion,
-                    LocalMeeshyGlassPillClock provides { clockMillis * NANOS_PER_MILLI },
+                    LocalMeeshyGlassPillClock provides monotoneNanos,
                 ) {
                     Box(Modifier.width((place + 2 * OVERFLOW).dp).testTag(HOST), contentAlignment = Alignment.BottomCenter) { content() }
                 }
@@ -244,7 +244,7 @@ class MeeshyGlassPillBehaviorTest {
         }
         val full = compose.onNodeWithContentDescription("Etendue").getBoundsInRoot().height
 
-        presence = MeeshyGlassPillPresence.WithoutRow
+        compose.runOnUiThread { presence = MeeshyGlassPillPresence.WithoutRow }
         compose.waitForIdle()
 
         compose.onNode(hasText("Dessus")).assertIsDisplayed()
@@ -271,16 +271,15 @@ class MeeshyGlassPillBehaviorTest {
         compose.onNodeWithContentDescription("Photo").assertIsDisplayed()
 
         compose.mainClock.autoAdvance = false
-        presence = MeeshyGlassPillPresence.Stowed
-        compose.mainClock.advanceTimeByFrame()
+        compose.runOnUiThread { presence = MeeshyGlassPillPresence.Stowed }
+        compose.mainClock.advanceTimeBy(DURING_STOW)
         compose.onNodeWithContentDescription("Photo").assertDoesNotExist()
         compose.onNodeWithContentDescription("Pilule").assertDoesNotExist()
 
-        clockMillis = AFTER_REDUCED_STOW
-        compose.mainClock.advanceTimeBy(AFTER_REDUCED_STOW.toLong())
+        compose.mainClock.advanceTimeBy(AFTER_REDUCED_STOW)
         compose.onNodeWithContentDescription("Photo").assertDoesNotExist()
 
-        presence = MeeshyGlassPillPresence.Shown
+        compose.runOnUiThread { presence = MeeshyGlassPillPresence.Shown }
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Photo").assertIsDisplayed()
@@ -297,7 +296,7 @@ class MeeshyGlassPillBehaviorTest {
             MeeshyTheme(darkTheme = false) {
                 CompositionLocalProvider(
                     LocalReduceMotion provides true,
-                    LocalMeeshyGlassPillClock provides { clockMillis * NANOS_PER_MILLI },
+                    LocalMeeshyGlassPillClock provides monotoneNanos,
                 ) {
                     Box(Modifier.width((PLACE + 2 * OVERFLOW).dp).testTag(HOST), contentAlignment = Alignment.BottomCenter) {
                         MeeshyGlassPill(label = "Pilule", presence = presence, onRevive = { revived++ }) { Buttons(tools, it) }
@@ -309,8 +308,8 @@ class MeeshyGlassPillBehaviorTest {
         val inside = Offset(with(density) { (PLACE / 2f + OVERFLOW).dp.toPx() }, with(density) { 40.dp.toPx() })
 
         compose.mainClock.autoAdvance = false
-        presence = MeeshyGlassPillPresence.Stowed
-        compose.mainClock.advanceTimeByFrame()
+        compose.runOnUiThread { presence = MeeshyGlassPillPresence.Stowed }
+        compose.mainClock.advanceTimeBy(DURING_STOW)
         val host = compose.onNodeWithTag(HOST)
         val bottom = host.getBoundsInRoot().height
         val touchAt = Offset(inside.x, with(density) { (bottom - 40.dp).toPx() })
@@ -319,8 +318,7 @@ class MeeshyGlassPillBehaviorTest {
 
         assertThat(revived).isEqualTo(1)
 
-        clockMillis = AFTER_REDUCED_STOW
-        compose.mainClock.advanceTimeBy(AFTER_REDUCED_STOW.toLong())
+        compose.mainClock.advanceTimeBy(AFTER_REDUCED_STOW)
         host.performTouchInput { down(touchAt); up() }
         assertThat(revived).isEqualTo(1)
     }
@@ -342,11 +340,11 @@ class MeeshyGlassPillBehaviorTest {
         }
         val first = RowCounter.compositions
 
-        label = "Autre nom"
+        compose.runOnUiThread { label = "Autre nom" }
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
-        presence = MeeshyGlassPillPresence.Stowed
-        compose.mainClock.advanceTimeByFrame()
+        compose.runOnUiThread { presence = MeeshyGlassPillPresence.Stowed }
+        compose.mainClock.advanceTimeBy(DURING_STOW)
 
         assertThat(first).isAtLeast(1)
         assertThat(RowCounter.compositions).isEqualTo(first)
@@ -360,6 +358,7 @@ class MeeshyGlassPillBehaviorTest {
         const val WIDE_PLACE = 796
         const val OVERFLOW = 8
         const val NANOS_PER_MILLI = 1_000_000L
-        const val AFTER_REDUCED_STOW = 200
+        const val DURING_STOW = 50L
+        const val AFTER_REDUCED_STOW = 200L
     }
 }
