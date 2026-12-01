@@ -578,7 +578,14 @@ export class PostReactionHandler {
       // #9584 — une republication simple a désormais SON fil : ses
       // `comment:*` partent vers SA room, ses réactions vers celle de
       // l'original. Le lecteur rejoint les deux.
-      await Promise.all(postRoomsOf(target).map((room) => socket.join(room)));
+      const rooms = postRoomsOf(target);
+      await Promise.all(rooms.map((room) => socket.join(room)));
+      // #7416 — rejugé APRÈS l'entrée : un accès fermé entre le premier verdict et
+      // le `join` a manqué le scan d'éviction, qui ne voyait pas encore ce socket.
+      if (!(await resolveConsumptionTarget(this.prisma, validated.postId, userId))) {
+        await Promise.all(rooms.map((room) => socket.leave(room)));
+        return callback?.({ success: false, error: 'Post not found' });
+      }
       callback?.({ success: true });
     } catch (error: unknown) {
       this.logger.error('Failed to join post room', error, { postId: (data as { postId?: string }).postId });

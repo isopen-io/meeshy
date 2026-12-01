@@ -79,7 +79,7 @@ describe('member_joined nomme la conversation (#10299)', () => {
     prisma.notification.count.mockResolvedValue(0);
     prisma.user.findUnique.mockResolvedValue({ username: 'newbie', displayName: 'Newbie', avatar: null });
     prisma.user.findMany.mockImplementation(({ where }: any) =>
-      Promise.resolve((where.id.in as string[]).map((id) => ({ id, systemLanguage: LANGS[id] ?? 'fr' })))
+      Promise.resolve(where.OR?.some?.((clause: any) => clause.isActive === false) ? [] : (where.id.in as string[]).map((id) => ({ id, systemLanguage: LANGS[id] ?? 'fr' })))
     );
     prisma.conversation.findUnique.mockResolvedValue({ title: 'Les Amis', type: 'group' });
     prisma.participant.count.mockResolvedValue(12);

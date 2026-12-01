@@ -11,6 +11,8 @@ import {
   type AcquaintanceNotice,
 } from '../../../../services/relations/autoAcquaintance';
 import { pairInteractionStore } from '../../../helpers/pair-interaction-store';
+import { ROOMS } from '@meeshy/shared/types/socketio-events';
+import { setPostRoomAccessProvider } from '../../../../socketio/postRoomAccess';
 
 const LOW = '5f0000000000000000000001';
 const HIGH = '5f0000000000000000000002';
@@ -306,6 +308,41 @@ describe('evaluateAutoAcquaintance — ce que le retrait laisse derrière lui (c
 
     expect(outcome).toBe('cancelled');
     expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC' });
+  });
+
+  it('#7416 — une annulation pour blocage oublie aussi le cercle des DEUX personnes', async () => {
+    const { store } = setup({ relations: [autoRow()], users: [user(LOW, { blockedUserIds: [HIGH] }), user(HIGH)] });
+    const forgotten: string[][] = [];
+    const outcome = await evaluateAutoAcquaintance(
+      { prisma: store.prisma, now: () => NOW, forgetCircles: async (ids) => { forgotten.push([...ids]); } },
+      { userA: HIGH, userB: LOW },
+    );
+
+    expect(outcome).toBe('cancelled');
+    expect(forgotten).toEqual([[LOW, HIGH]]);
+  });
+
+  it('#7416 — par défaut, le retrait fait sortir chacun des salles de publication que la Connaissance lui ouvrait', async () => {
+    const POST = '5f0000000000000000000031';
+    const rooms = new Set([ROOMS.user(HIGH), ROOMS.post(POST)]);
+    const leave = jest.fn((room: string) => { rooms.delete(room); });
+    const socket = { rooms, leave };
+    const closed = {
+      id: POST, authorId: LOW, visibility: 'PRIVATE', visibilityUserIds: [], expiresAt: null, communityId: null,
+      type: 'POST', isQuote: false, repostOfId: null, originalRepostOfId: null, commentsDisabled: false,
+    };
+    setPostRoomAccessProvider(() => ({
+      io: { in: (room: string) => ({ fetchSockets: async () => (rooms.has(room) ? [socket] : []) }) },
+      prisma: { post: { findFirst: async () => closed } } as never,
+    }));
+    try {
+      const { store } = setup({ relations: [autoRow()], preferences: [choice(LOW, false)] });
+      expect(await evaluateAutoAcquaintance({ prisma: store.prisma, now: () => NOW }, { userA: HIGH, userB: LOW })).toBe('cancelled');
+      for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve));
+      expect(leave).toHaveBeenCalledWith(ROOMS.post(POST));
+    } finally {
+      setPostRoomAccessProvider(undefined);
+    }
   });
 
   it('N11 — une annulation pour blocage grave une cause « system », jamais « explicit »', async () => {
