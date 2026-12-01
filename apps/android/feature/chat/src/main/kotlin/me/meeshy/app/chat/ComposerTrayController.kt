@@ -127,7 +127,9 @@ class ComposerTrayController @Inject constructor(
         }
         if (refusedForGuest(info.fileName, info.sizeBytes)) return null
         val declared = provenance.withAudioKindFor(info.mimeType)
-        return placeholderFor(info).copy(origin = declared.origin, audioKind = declared.audioKind).takeIf(::admit)
+        return placeholderFor(info)
+            .copy(origin = declared.origin, audioKind = declared.audioKind, voicemailCallId = declared.declaredVoicemailCallId)
+            .takeIf(::admit)
     }
 
     /**
@@ -291,7 +293,13 @@ class ComposerTrayController @Inject constructor(
     /** Une retouche remplace la pièce sans changer comment elle est née. */
     private fun PendingAttachment.keepingProvenanceOf(id: String): PendingAttachment {
         val original = _state.value.items.firstOrNull { it.id == id }
-        return copy(id = id, origin = original?.origin, audioKind = original?.audioKind, capturedInApp = original?.capturedInApp == true)
+        return copy(
+            id = id,
+            origin = original?.origin,
+            audioKind = original?.audioKind,
+            voicemailCallId = original?.voicemailCallId,
+            capturedInApp = original?.capturedInApp == true,
+        )
     }
 
     private fun readyFrom(item: PendingAttachment, file: IngestedFile): PendingAttachment {

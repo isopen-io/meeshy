@@ -70,6 +70,7 @@ public object TusUploadMetadata {
             if (capturedInApp || provenance.capturedInApp) "capturedinapp ${encode("true")}" else null,
             provenance.declaredOrigin?.let { "origin ${encode(it)}" },
             provenance.audioKind?.let { "audiokind ${encode(it.wire)}" },
+            provenance.declaredVoicemailCallId?.let { "voicemailcallid ${encode(it)}" },
         ).joinToString(",")
 
     private fun encode(value: String): String = Base64.getEncoder().encodeToString(value.toByteArray())

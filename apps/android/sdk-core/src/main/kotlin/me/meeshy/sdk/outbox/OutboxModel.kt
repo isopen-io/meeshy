@@ -384,9 +384,11 @@ public data class MediaUploadPayload(
     val origin: String? = null,
     /** La nature d'un audio (#21179) ; absente pour toute autre pièce. */
     val audioKind: String? = null,
+    /** L'appel qu'une messagerie suit (#21180) ; absent pour toute autre pièce et toute ligne antérieure. */
+    val voicemailCallId: String? = null,
 ) {
     val provenance: UploadProvenance
-        get() = UploadProvenance(ContentOrigin.fromWire(origin), AudioKind.fromWire(audioKind))
+        get() = UploadProvenance(ContentOrigin.fromWire(origin), AudioKind.fromWire(audioKind), voicemailCallId)
 }
 
 /**

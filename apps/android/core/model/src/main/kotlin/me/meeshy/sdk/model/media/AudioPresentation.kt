@@ -35,6 +35,9 @@ object AudioCaptureProvenance {
     val VOICE: UploadProvenance = UploadProvenance(ContentOrigin.CAPTURED, AudioKind.VOICE)
     val TALKIE: UploadProvenance = UploadProvenance(ContentOrigin.CAPTURED, AudioKind.TALKIE)
     val VOICEMAIL: UploadProvenance = UploadProvenance(ContentOrigin.CAPTURED, AudioKind.VOICEMAIL)
+
+    /** Le message laissé après l'appel [callId] resté sans réponse (#21180) : une capture qui nomme son appel. */
+    fun voicemail(callId: String): UploadProvenance = VOICEMAIL.copy(voicemailCallId = callId)
 }
 
 /** Un audio sans nature dite : capturé dans l'app, c'est un vocal ; choisi, collé ou partagé, c'est un fichier. */

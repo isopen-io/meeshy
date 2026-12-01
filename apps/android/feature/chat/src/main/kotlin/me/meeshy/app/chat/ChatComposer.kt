@@ -97,6 +97,9 @@ internal fun ChatComposer(
     onPickUris: ((List<Uri>) -> Unit)? = null,
     editingOriginalText: String? = null,
     onStageVoiceFile: ((File) -> Unit)? = null,
+    /** #21180 — « Laisser un message » : le dictaphone s'ouvre de lui-même, une fois ; [onVoiceAutoStarted] le dit. */
+    voiceAutoStart: Boolean = false,
+    onVoiceAutoStarted: () -> Unit = {},
     onStageCapturedUris: (suspend (List<Uri>) -> Unit)? = null,
     selfAuthor: me.meeshy.sdk.model.composer.look.ComposerLookPerson? = null,
     secondaryColor: Color = MeeshyPalette.Indigo600,
@@ -159,6 +162,12 @@ internal fun ChatComposer(
     val openPhotos: () -> Unit = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
     PasteContentReceiverEffect(onPickPastedFile ?: onPickFile, onTextPasted)
     val voice = rememberComposerVoice(onStageVoiceFile, onPickFile, conversationTitle = conversationTitle)
+    val reportVoiceAutoStarted by rememberUpdatedState(onVoiceAutoStarted)
+    LaunchedEffect(voiceAutoStart) {
+        if (!voiceAutoStart) return@LaunchedEffect
+        reportVoiceAutoStarted()
+        if (!voice.isRecording) voice.request()
+    }
     me.meeshy.ui.component.permission.PermissionFlowHost(voice.permissions, accent = accentColor)
     var minimized by rememberSaveable { mutableStateOf(startsMinimized) }
     val reportMinimized by rememberUpdatedState(onMinimizedChange)

@@ -36,7 +36,7 @@ import me.meeshy.sdk.model.call.CallScreenMode
 import me.meeshy.sdk.model.call.CallScreenPanel
 import me.meeshy.sdk.model.call.CaptionsMode
 import me.meeshy.sdk.model.call.CallVerticalEdge
-import me.meeshy.sdk.model.call.CallStatusLabelLaw
+import me.meeshy.sdk.model.call.CallVoicemailOfferLaw
 import me.meeshy.sdk.model.call.IncomingCallAnswer
 import me.meeshy.sdk.model.call.group.GroupCallStageFocus
 import me.meeshy.ui.theme.hexColor
@@ -61,6 +61,8 @@ fun CallScreen(
     onOpenConversation: () -> Unit = onMinimize,
     /** Bouton « Répondre » de la notification : décrocher dès l'arrivée (gated permissions). */
     autoAnswer: Boolean = false,
+    /** #21180 — « Laisser un message » : la conversation de l'appel s'ouvre sur le dictaphone. */
+    onLeaveVoicemail: (conversationId: String) -> Unit = {},
     viewModel: CallViewModel = hiltViewModel(),
 ) {
     // L'écran voit un état à chrono GELÉ : un tic de 1 Hz ne le recompose pas. Le temps vivant
@@ -114,9 +116,13 @@ fun CallScreen(
     // manual close button on the ended view remains for an immediate back-out.
     // A RETRYABLE failure keeps the screen up: the user must have time to tap
     // « Réessayer » (parity web retry-on-failure) — auto-dismiss would yank it.
-    LaunchedEffect(state.isEnded, state.canRetry) {
-        if (state.isEnded && !state.canRetry) {
-            delay(CallStatusLabelLaw.ENDED_AUTO_DISMISS_MILLIS)
+    val endedOffer = rememberCallVoicemailOffer(state, viewModel, config)
+    val voicemailOffer = rememberShownVoicemailOffer(endedOffer)
+    val voicemailRelay: CallVoicemailViewModel = hiltViewModel()
+    LaunchedEffect(state.isEnded, state.canRetry, endedOffer) {
+        val settle = if (state.isEnded) CallVoicemailOfferLaw.endedPanelMillis(state.endReason, endedOffer) else null
+        if (settle != null) {
+            delay(settle)
             viewModel.dismiss()
             onClose()
         }
@@ -343,6 +349,14 @@ fun CallScreen(
                     onRetry = viewModel::retry,
                     onClose = close,
                     modifier = content,
+                    voicemailOffer = voicemailOffer,
+                    onLeaveVoicemail = {
+                        voicemailOffer?.let { offer ->
+                            voicemailRelay.leave(offer)
+                            viewModel.dismiss()
+                            onLeaveVoicemail(offer.conversationId)
+                        }
+                    },
                 )
                 else -> CallConnectingScreen(
                     state = state,
