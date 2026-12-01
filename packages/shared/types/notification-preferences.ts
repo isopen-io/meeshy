@@ -38,6 +38,8 @@ export interface NotificationPreference {
   readonly locationShareEnabled?: boolean;
   /** « Quand un Sang s'approche » (#20540) : `blood_proximity` — absent = reçu. */
   readonly bloodProximityEnabled?: boolean;
+  /** #21180 — la messagerie laissée après un appel manqué ; absent = reçue. */
+  readonly voicemailEnabled?: boolean;
   /** « Jeu » (#9490) — absent = reçu. */
   readonly gameEnabled?: boolean;
   /** « Moments à immortaliser » (#10175, D8) : le push d'une étape franchie app fermée — absent = reçu. */
@@ -144,6 +146,8 @@ export function isNotificationTypeEnabled(
       return prefs.newMessageEnabled;
     case 'missed_call':
       return prefs.missedCallEnabled;
+    case 'voicemail':
+      return prefs.voicemailEnabled !== false;
     case 'system':
     case 'security_alert':
       return prefs.systemEnabled;

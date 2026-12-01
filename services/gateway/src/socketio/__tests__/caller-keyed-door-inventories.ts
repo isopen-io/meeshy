@@ -273,6 +273,7 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['services/messaging/messageRequests.ts#clause:id: participantId', 'clause-par-cle-primaire'],
   ['services/messaging/storyReplyAdmission.ts#clause:conversationId: params.conversationId, userId: story.authorId, isActi...', 'clause-d-appartenance'],
   ['services/messaging/storyReplyAdmission.ts#clause:id: senderParticipantId', 'clause-par-cle-primaire'],
+  ['services/messaging/voicemailAdmission.ts#clause:id: input.senderParticipantId', 'clause-par-cle-primaire'],
   ['services/notifications/reactionNotify.ts#clause:id: message.senderId', 'clause-par-cle-primaire'],
   ['services/notifications/reactionNotify.ts#clause:id: params.reactorParticipantId [0]', 'clause-par-cle-primaire'],
   ['services/notifications/reactionNotify.ts#clause:id: params.reactorParticipantId [1]', 'clause-par-cle-primaire'],

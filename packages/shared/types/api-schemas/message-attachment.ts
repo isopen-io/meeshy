@@ -116,6 +116,8 @@ export const messageAttachmentSchema = {
     origin: { type: 'string', nullable: true, description: 'captured | typed | pasted | imported | forwarded ; null = unknown' },
     // #21184 — nature of an audio, declared by the client; null = client fallback.
     audioKind: { type: 'string', nullable: true, description: 'voice | file | talkie | voicemail ; null = client fallback' },
+    // #21180 — the call a voicemail follows, admitted when the piece joined its message.
+    voicemailCallId: { type: 'string', nullable: true, description: 'CallSession id a voicemail follows ; null for any other piece' },
 
     // View-once / Secret
     isViewOnce: { type: 'boolean', description: 'View-once attachment' },

@@ -32,6 +32,8 @@ export type SynthesisAttachment = {
   readonly originalName?: string | null;
   readonly pageCount?: number | null;
   readonly lineCount?: number | null;
+  /** #21180 — la nature DÉCLARÉE d'un audio : une messagerie se dit telle, jamais par son nom de fichier. */
+  readonly audioKind?: string | null;
 };
 
 const BODY_SEPARATOR = ' · ';
@@ -92,6 +94,7 @@ export function synthesisKindOf(attachment: SynthesisAttachment): SynthesisKind 
   if (mime === 'image/gif') return 'gif';
   if (mime.startsWith('image/')) return 'image';
   if (mime.startsWith('video/')) return 'video';
+  if (mime.startsWith('audio/') && attachment.audioKind === 'voicemail') return 'voicemail';
   if (mime.startsWith('audio/')) {
     return VOICE_NAME.test(attachment.fileName ?? '') || VOICE_NAME.test(attachment.originalName ?? '') ? 'voice' : 'audio';
   }

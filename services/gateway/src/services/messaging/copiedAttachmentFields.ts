@@ -28,6 +28,9 @@ import { capturedInAppOf } from '@meeshy/shared/types/content-origin';
  *   telle quelle — c'est le contenu de l'auteur, et écrire `forwarded` serait
  *   une marque de provenance que la diffusion s'interdit. La nature d'un audio
  *   (`audioKind`) voyage dans les deux modes : un vocal transféré reste un vocal.
+ *   Une messagerie (#21180) n'y voyage pas comme telle : elle suit UN appel
+ *   d'UNE conversation, sa copie redevient un vocal ordinaire et
+ *   `voicemailCallId` n'est jamais recopié.
  *
  * Ce que l'appelant ajoute : `messageId`, `uploadedBy`, et les marques de
  * transfert — la diffusion n'en pose aucune.
@@ -92,7 +95,7 @@ const copiedOriginFields = (att: SourceAttachment, mode: AttachmentCopyMode) => 
   return {
     capturedInApp: capturedInAppOf({ origin, legacyCapturedInApp: mode === 'broadcast' && att.capturedInApp === true }),
     ...(origin ? { origin } : {}),
-    ...(att.audioKind ? { audioKind: att.audioKind } : {}),
+    ...(att.audioKind ? { audioKind: att.audioKind === 'voicemail' ? 'voice' : att.audioKind } : {}),
   };
 };
 
