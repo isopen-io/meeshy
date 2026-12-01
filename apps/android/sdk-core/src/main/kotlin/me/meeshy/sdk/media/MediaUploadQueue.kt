@@ -4,6 +4,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import me.meeshy.sdk.model.media.TusUploadContext
+import me.meeshy.sdk.model.media.UploadProvenance
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.outbox.MediaUploadPayload
 import me.meeshy.sdk.outbox.OutboxIds
@@ -62,36 +63,44 @@ class MediaUploadQueue @Inject constructor(
      * the octets are being sealed, neither is kept and [AccountClosedException] is thrown — a media picked by A never
      * leaves as B, however long the write took.
      */
-    suspend fun enqueue(item: MediaUploadItem, context: TusUploadContext? = null, conversationId: String? = null, messageCid: String? = null): String =
-        OutboxIds.cmid().also { enqueueAs(it, item, context, conversationId, messageCid) }
+    suspend fun enqueue(
+        item: MediaUploadItem,
+        context: TusUploadContext? = null,
+        conversationId: String? = null,
+        messageCid: String? = null,
+        provenance: UploadProvenance = UploadProvenance.NONE,
+    ): String = OutboxIds.cmid().also { enqueueAs(it, item, context, conversationId, messageCid, provenance) }
 
     /**
      * [enqueue] under a [cmid] the caller already gave the media: the story composer names a media the moment it lands,
      * sends it in the background, and only hands it to the queue when that send fails or a publication must wait on it —
      * the placeholder already riding in the slide stays its dependency key.
      */
-    suspend fun enqueueAs(cmid: String, item: MediaUploadItem, context: TusUploadContext? = null, conversationId: String? = null, messageCid: String? = null) {
+    suspend fun enqueueAs(
+        cmid: String,
+        item: MediaUploadItem,
+        context: TusUploadContext? = null,
+        conversationId: String? = null,
+        messageCid: String? = null,
+        provenance: UploadProvenance = UploadProvenance.NONE,
+    ) {
         val ticket = blobStore.currentTicket()
         blobStore.put(cmid, item, ticket)
         try {
-            enqueueRow(cmid, context, conversationId, messageCid, ticket)
+            enqueueRow(cmid, MediaUploadPayload(context?.wire, conversationId, messageCid, provenance.declaredOrigin, provenance.audioKind?.wire), ticket)
         } catch (failure: Exception) {
             withContext(NonCancellable) { blobStore.remove(cmid) }
             throw failure
         }
     }
 
-    private suspend fun enqueueRow(cmid: String, context: TusUploadContext?, conversationId: String?, messageCid: String?, ticket: AccountTicket?) {
+    private suspend fun enqueueRow(cmid: String, payload: MediaUploadPayload, ticket: AccountTicket?) {
         outboxRepository.enqueue(
             OutboxMutation(
                 kind = OutboxKind.UPLOAD_MEDIA,
                 lane = OutboxLanes.MEDIA,
                 targetId = cmid,
-                payload = if (context == null && conversationId == null && messageCid == null) {
-                    ""
-                } else {
-                    MeeshyApi.json.encodeToString(MediaUploadPayload(context?.wire, conversationId, messageCid))
-                },
+                payload = if (payload == MediaUploadPayload()) "" else MeeshyApi.json.encodeToString(payload),
                 cmid = cmid,
             ),
             ticket,

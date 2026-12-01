@@ -10,6 +10,7 @@ import kotlinx.serialization.encodeToString
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.dao.MessageDao
 import me.meeshy.core.database.entity.OutboxEntity
+import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.media.MediaAdoption
@@ -105,6 +106,7 @@ internal class MessageSendCoordinator(
         clientMessageId: String? = null,
         attachmentReplyToId: String? = null,
         copyAttachmentsFromMessageId: String? = null,
+        origin: ContentOrigin? = null,
     ): String = enqueueOptimistic(
         conversationId = conversationId,
         content = content,
@@ -124,6 +126,7 @@ internal class MessageSendCoordinator(
         clientMessageId = clientMessageId,
         attachmentReplyToId = attachmentReplyToId,
         copyAttachmentsFromMessageId = copyAttachmentsFromMessageId,
+        origin = origin,
     ).cid
 
     /**
@@ -149,6 +152,7 @@ internal class MessageSendCoordinator(
         clientMessageId: String? = null,
         attachmentReplyToId: String? = null,
         copyAttachmentsFromMessageId: String? = null,
+        origin: ContentOrigin? = null,
     ): QueuedSend {
         require(clientMessageId == null || OutboxIds.isValidCid(clientMessageId)) { "clientMessageId must be a cid_ id" }
         val cid = clientMessageId ?: OutboxIds.cid()
@@ -186,6 +190,7 @@ internal class MessageSendCoordinator(
             sticker = sticker,
             forwardedFromId = forwardedFromId,
             forwardedFromConversationId = forwardedFromConversationId,
+            origin = (origin ?: ContentOrigin.FORWARDED.takeIf { !forwardedFromId.isNullOrBlank() })?.wire,
             metadata = SendTrace(
                 forwardedAttachmentIds = chosenPieces,
                 ephemeralDuration = wire.ephemeralDuration,
@@ -209,6 +214,7 @@ internal class MessageSendCoordinator(
             sticker = sticker,
             copyAttachmentsFromMessageId = copyAttachmentsFromMessageId,
             forwardedAttachmentIds = chosenPieces,
+            origin = origin,
         )
         // #7451 — la requête ne porte que la durée et le bit ; l'échéance locale reste sur la bulle d'affichage.
         val request = outgoing.wireRequest(
@@ -336,6 +342,7 @@ internal class MessageSendCoordinator(
             sticker = message.sticker,
             copyAttachmentsFromMessageId = trace.copyAttachmentsFromMessageId,
             forwardedAttachmentIds = trace.forwardedAttachmentIds,
+            origin = ContentOrigin.fromWire(message.origin),
         )
         val effects = message.effects.copy(ephemeralDuration = trace.ephemeralDuration)
         val context = SendAttemptContext(
@@ -419,6 +426,7 @@ internal class MessageSendCoordinator(
             sticker = message.sticker,
             copyAttachmentsFromMessageId = trace.copyAttachmentsFromMessageId,
             forwardedAttachmentIds = trace.forwardedAttachmentIds,
+            origin = ContentOrigin.fromWire(message.origin),
         )
         val effects = message.effects.copy(ephemeralDuration = trace.ephemeralDuration)
         val context = SendAttemptContext(

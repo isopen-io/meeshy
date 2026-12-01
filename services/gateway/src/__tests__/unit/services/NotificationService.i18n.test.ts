@@ -11,7 +11,7 @@ function makeService(users: Record<string, any>) {
       findFirst: async () => null,
       findUnique: async ({ where }: any) =>
         users[where.id] ? { ...users[where.id] } : null,
-      findMany: async ({ where }: any) =>
+      findMany: async ({ where }: any) => where.OR?.some?.((clause: any) => clause.isActive === false) ? [] :
         (where.id.in as string[])
           .map(id => (users[id] ? { id, ...users[id] } : null))
           .filter(Boolean),
@@ -93,7 +93,7 @@ function makeContentHarness(usersById: Record<string, any>) {
         id: where.id, username: 'u_' + where.id, displayName: 'User ' + where.id,
         avatar: null, ...(usersById[where.id] ?? {}),
       }),
-      findMany: async ({ where }: any) =>
+      findMany: async ({ where }: any) => where.OR?.some?.((clause: any) => clause.isActive === false) ? [] :
         (where.id.in as string[]).map(id => ({ id, ...(usersById[id] ?? {}) })),
     },
     conversation: { findUnique: async () => null },
