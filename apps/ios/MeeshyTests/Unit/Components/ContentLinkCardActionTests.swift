@@ -63,4 +63,12 @@ final class ContentLinkCardActionTests: XCTestCase {
         XCTAssertFalse(body.contains("Button(action: onOpen)"), "le corps texte de la carte ne navigue pas")
         XCTAssertTrue(body.contains("ContentLinkCardActionRow("))
     }
+
+    func test_copyLink_writesThePublicAddress_neverTheTrackedLinkThatOpens() throws {
+        let card = try AppSourceGuard.unit("Meeshy/Features/Main/Components/ContentCard/ContentLinkCard.swift")
+        let copy = try XCTUnwrap(card.components(separatedBy: "private func copyLink()").last)
+
+        XCTAssertTrue(copy.contains("model.publicURL(webOrigin:"))
+        XCTAssertFalse(copy.contains("destinationURL"))
+    }
 }
