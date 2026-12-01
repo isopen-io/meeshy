@@ -21,7 +21,7 @@ import {
   NOTIFICATION_REVOCATION_TTL_MS,
 } from './notifications/notificationRevocationPush';
 import { applyUserPreferences, isCallPushDataType } from './push-delivery-preferences';
-import { pushRoutingClientOf, tokenRendersPushFromData, tokenRoutesPushType } from './push-type-routing';
+import { pushPayloadForToken, pushRoutingClientOf, tokenRendersPushFromData, tokenRoutesPushType } from './push-type-routing';
 import { cleanupInactiveTokens as cleanupInactivePushTokens } from './push-token-cleanup';
 import { apnsThreadIdOf, loggableCollapseId } from './notifications/push-thread';
 import { isBadgeSyncPush } from './notifications/badgeSyncPush';
@@ -402,15 +402,17 @@ export class PushNotificationService {
       tokens.map(async (tokenRecord): Promise<PushResult> => {
         try {
           let result: PushResult;
+          // #21180 — un type neuf qui est un message se replie vers l'appareil qui ne le route pas encore.
+          const tokenPayload = pushPayloadForToken(tokenRecord, effectivePayload);
 
           if (tokenRecord.type === 'fcm') {
-            result = await this.sendViaFCM(tokenRecord, withRecipient(effectivePayload, userId));
+            result = await this.sendViaFCM(tokenRecord, withRecipient(tokenPayload, userId));
           } else if (tokenRecord.type === 'apns') {
-            result = await this.sendViaAPNS(tokenRecord, effectivePayload, false);
+            result = await this.sendViaAPNS(tokenRecord, tokenPayload, false);
           } else if (tokenRecord.type === 'voip') {
-            result = await this.sendViaAPNS(tokenRecord, effectivePayload, true);
+            result = await this.sendViaAPNS(tokenRecord, tokenPayload, true);
           } else if (tokenRecord.type === 'pushtotalk') {
-            result = await sendViaPushToTalk(this.apnsTransport('sendViaPushToTalk'), tokenRecord, effectivePayload);
+            result = await sendViaPushToTalk(this.apnsTransport('sendViaPushToTalk'), tokenRecord, tokenPayload);
           } else {
             result = { success: false, tokenId: tokenRecord.id, error: `Unknown token type: ${tokenRecord.type}` };
           }

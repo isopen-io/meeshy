@@ -136,6 +136,8 @@ export enum NotificationTypeEnum {
 
   // ===== CALL EVENTS =====
   MISSED_CALL = 'missed_call',
+  /** #21180 — un message laissé par l'appelant après un appel manqué ; réglage `voicemailEnabled`. */
+  VOICEMAIL = 'voicemail',
   INCOMING_CALL = 'incoming_call',
   CALL_ENDED = 'call_ended',
   CALL_DECLINED = 'call_declined',
