@@ -6,7 +6,7 @@ import MeeshyUI
 ///
 /// Figée : elle ne reçoit aucun toucher (le fond de la scène reste à l'auteur)
 /// et VoiceOver la lit d'un seul tenant. Même anatomie que la citation du fil
-/// (`FeedPostCard.repostView`) — auteur, moment, texte, premier média — pour
+/// (`FeedRepostQuoteCard`) — auteur, moment, texte, premier média — pour
 /// que l'auteur reconnaisse ce qu'il cite.
 struct ComposerQuotedPublicationCard: View {
     let quoted: ComposerQuotedPublication
