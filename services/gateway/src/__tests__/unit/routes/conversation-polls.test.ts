@@ -28,8 +28,17 @@ import { registerPollRoutes } from '../../../routes/conversations/polls';
 
 type Emitted = { room: string; event: string; payload: unknown };
 
-function buildApp(options: { readonly encryptionMode?: string | null; readonly sendFails?: boolean; readonly replayOf?: string } = {}) {
+function buildApp(options: {
+  readonly encryptionMode?: string | null;
+  readonly sendFails?: boolean;
+  readonly replayOf?: string;
+  readonly conversationType?: string;
+  readonly replayedMessageWithdrawn?: boolean;
+  readonly concurrentPollCreate?: boolean;
+  readonly pollCreateFails?: boolean;
+} = {}) {
   const store = memoryPollPrisma();
+  const conversationSelects: unknown[] = [];
   const members: Record<string, string> = { [ALICE_USER]: ALICE, [BOB_USER]: BOB };
   const prisma = {
     ...store.prisma,
@@ -42,11 +51,24 @@ function buildApp(options: { readonly encryptionMode?: string | null; readonly s
       },
     },
     conversation: {
-      findUnique: async () => ({ type: 'group', encryptionMode: options.encryptionMode ?? null, participants: [] }),
+      findUnique: async (args: { select?: unknown }) => {
+        conversationSelects.push(args.select);
+        return { type: options.conversationType ?? 'group', encryptionMode: options.encryptionMode ?? null, participants: [] };
+      },
     },
     message: {
       ...store.prisma.message,
+      findUnique: async () => ({ deletedAt: options.replayedMessageWithdrawn ? new Date('2026-11-30T10:00:00Z') : null }),
       update: jest.fn(async () => ({})),
+    },
+    poll: {
+      ...store.prisma.poll,
+      create: async (args: Parameters<typeof store.prisma.poll.create>[0]) => {
+        if (options.pollCreateFails) throw new Error('mongo blip');
+        if (!options.concurrentPollCreate) return store.prisma.poll.create(args);
+        await store.prisma.poll.create(args);
+        throw Object.assign(new Error('Unique constraint failed on Poll.messageId'), { code: 'P2002' });
+      },
     },
   };
   const handleMessage = jest.fn(async (request: Record<string, unknown>) =>
@@ -69,7 +91,7 @@ function buildApp(options: { readonly encryptionMode?: string | null; readonly s
     request.authContext = { isAuthenticated: true, isAnonymous: false, userId, type: 'user' };
   };
   registerPollRoutes(app, prisma as never, participantAuth as never, () => ({ handleMessage }) as never, socketIOHandler);
-  return { app, store, handleMessage, emitted, socketIOHandler, pollsAtBroadcast, prisma };
+  return { app, store, handleMessage, emitted, socketIOHandler, pollsAtBroadcast, prisma, conversationSelects };
 }
 
 const create = (app: FastifyInstance, body: Record<string, unknown>, user = ALICE_USER) =>
@@ -151,6 +173,56 @@ describe('POST /conversations/:id/polls', () => {
     expect(res.json().code).toBe('CLIENT_MESSAGE_ID_TAKEN');
     expect(store.polls).toHaveLength(0);
     expect(socketIOHandler.broadcastMessage).not.toHaveBeenCalled();
+  });
+
+  it("un rejeu de la clé d'un sondage RETIRÉ est refusé en 409 : aucun sondage greffé sur un message invisible", async () => {
+    const { app, store, socketIOHandler } = track(buildApp({ replayOf: 'poll', replayedMessageWithdrawn: true }));
+    const res = await create(app, { ...QUESTION, clientMessageId: 'cmid-retire' });
+    await flush();
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe('CLIENT_MESSAGE_ID_TAKEN');
+    expect(store.polls).toHaveLength(0);
+    expect(socketIOHandler.broadcastMessage).not.toHaveBeenCalled();
+  });
+
+  it("deux créations concurrentes du même sondage : la perdante rend celui de la gagnante et ne retire pas le message", async () => {
+    const { app, store, prisma } = track(buildApp({ concurrentPollCreate: true }));
+    const res = await create(app, { ...QUESTION, clientMessageId: 'cmid-double' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.poll.options.map((option: { id: string }) => option.id)).toEqual(['o1', 'o2']);
+    expect(store.polls).toHaveLength(1);
+    expect(prisma.message.update).not.toHaveBeenCalled();
+  });
+
+  it("un message rejoué (doublon) n'est jamais retiré quand la création de son sondage échoue", async () => {
+    const { app, prisma } = track(buildApp({ replayOf: 'poll', pollCreateFails: true }));
+    const res = await create(app, { ...QUESTION, clientMessageId: 'cmid-rejoue' });
+    expect(res.statusCode).toBe(500);
+    expect(prisma.message.update).not.toHaveBeenCalled();
+  });
+
+  it("un message neuf dont le sondage échoue est retiré avant toute diffusion", async () => {
+    const { app, prisma, socketIOHandler } = track(buildApp({ pollCreateFails: true }));
+    const res = await create(app, QUESTION);
+    await flush();
+    expect(res.statusCode).toBe(500);
+    expect(prisma.message.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ deletedAt: expect.any(Date) }) }));
+    expect(socketIOHandler.broadcastMessage).not.toHaveBeenCalled();
+  });
+
+  it("ne relit les membres que d'une conversation directe : un salon de groupe ne charge pas son effectif", async () => {
+    const { app, conversationSelects } = track(buildApp());
+    await create(app, QUESTION);
+    expect(conversationSelects.length).toBeGreaterThan(0);
+    for (const select of conversationSelects) expect(select).not.toHaveProperty('participants');
+  });
+
+  it("relit les deux membres vivants d'une conversation directe, pour le blocage", async () => {
+    const { app, conversationSelects } = track(buildApp({ conversationType: 'direct' }));
+    await create(app, QUESTION);
+    expect(conversationSelects).toContainEqual({
+      participants: expect.objectContaining({ select: { userId: true }, take: 2, where: expect.objectContaining({ isActive: true }) }),
+    });
   });
 
   it("ne crée pas de sondage quand l'envoi du message est refusé", async () => {

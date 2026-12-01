@@ -41,6 +41,7 @@ import {
   pollClosesAtIsPast,
   readPollResults,
   retractPollVote,
+  isUniqueConflict,
   type PollDeps,
   type PollOutcome,
 } from '../../services/polls/pollService';
@@ -106,22 +107,35 @@ async function activeParticipantId(prisma: PollPrismaClient, auth: UnifiedAuthCo
 
 type ConversationRegime = { readonly type: string; readonly encryptionMode: string | null; readonly memberUserIds: readonly string[] };
 
+const isDirect = (type: string): boolean => type === 'direct' || type === 'dm';
+
+/**
+ * Le régime, et les membres VIVANTS d'un tête-à-tête seulement : ils ne servent
+ * qu'au blocage d'une conversation directe. Les relire partout chargeait
+ * l'effectif entier du salon global à chaque geste de sondage.
+ */
 async function conversationRegime(prisma: PollPrismaClient, conversationId: string): Promise<ConversationRegime | null> {
   const conversation = await prisma.conversation.findUnique({
     where: { id: conversationId },
-    select: { type: true, encryptionMode: true, participants: { where: { ...PARTICIPATION_VIVANTE }, select: { userId: true } } },
+    select: { type: true, encryptionMode: true },
   });
   if (!conversation) return null;
+  const direct = isDirect(conversation.type)
+    ? await prisma.conversation.findUnique({
+        where: { id: conversationId },
+        select: { participants: { where: { ...PARTICIPATION_VIVANTE }, select: { userId: true }, take: 2 } },
+      })
+    : null;
   return {
     type: conversation.type,
     encryptionMode: conversation.encryptionMode ?? null,
-    memberUserIds: conversation.participants.map((participant) => participant.userId).filter((id): id is string => typeof id === 'string'),
+    memberUserIds: (direct?.participants ?? []).map((participant) => participant.userId).filter((id): id is string => typeof id === 'string'),
   };
 }
 
 /** Même règle que l'envoi d'un message : en direct, un blocage dans un sens ou dans l'autre ferme l'écriture. */
 async function directIsBlocked(prisma: PollPrismaClient, regime: ConversationRegime, userId: string | undefined): Promise<boolean> {
-  if (!userId || (regime.type !== 'direct' && regime.type !== 'dm')) return false;
+  if (!userId || !isDirect(regime.type)) return false;
   const others = regime.memberUserIds.filter((id) => id !== userId);
   const verdicts = await Promise.all(others.map((otherId) => isBlockedBetween(prisma as PrismaClient, userId, otherId)));
   return verdicts.some(Boolean);
@@ -211,10 +225,18 @@ export function registerPollRoutes(
       if ((message as { messageType?: string }).messageType !== 'poll') {
         return sendConflict(reply, 'clientMessageId already used by a message that is not a poll', { code: CLIENT_MESSAGE_ID_TAKEN });
       }
+      const isDuplicate = (message as { isDuplicate?: boolean }).isDuplicate === true;
       const pollDeps = deps();
       const existing = await loadPoll(pollDeps.prisma, { conversationId: admitted.conversationId, messageId: message.id });
-      const poll = existing ?? (await createPollOrWithdrawMessage(pollDeps, admitted, message.id, body.data));
-      if (!existing && socketIOHandler && !(message as { isDuplicate?: boolean }).isDuplicate) {
+      // Un sondage dont la création a échoué a vu son message RETIRÉ : rejouer
+      // sa clé y grefferait un sondage que personne ne voit, sous un 201.
+      if (!existing && isDuplicate && (await messageIsWithdrawn(message.id))) {
+        return sendConflict(reply, 'clientMessageId already used by a withdrawn poll', { code: CLIENT_MESSAGE_ID_TAKEN });
+      }
+      const created = existing ? null : await createPollOrWithdrawMessage(pollDeps, admitted, message.id, body.data, isDuplicate);
+      const poll = existing ?? created.poll;
+      const isNew = !existing && created.won;
+      if (isNew && socketIOHandler && !isDuplicate) {
         setImmediate(() => {
           socketIOHandler.broadcastMessage(message as never, admitted.conversationId).catch((error: unknown) => {
             logger.error('poll message broadcast failed', error);
@@ -224,7 +246,7 @@ export function registerPollRoutes(
       return sendSuccess(
         reply,
         { message, poll: pollResultsForViewer(poll, [], admitted.participantId) },
-        { statusCode: existing ? 200 : 201 },
+        { statusCode: isNew ? 201 : 200 },
       );
     } catch (error) {
       if (error instanceof PollClosesAtPastError) return sendClosesAtPast(reply);
@@ -233,19 +255,38 @@ export function registerPollRoutes(
     }
   });
 
-  /** Un message `poll` sans sondage ne reste pas dans le fil : il est retiré avant toute diffusion. */
+  async function messageIsWithdrawn(messageId: string): Promise<boolean> {
+    const row = await prisma.message.findUnique({ where: { id: messageId }, select: { deletedAt: true } });
+    return !row || row.deletedAt != null;
+  }
+
+  /**
+   * Un message `poll` NEUF sans sondage ne reste pas dans le fil : il est retiré
+   * avant toute diffusion. Deux exceptions, toutes deux un message que d'autres
+   * voient peut-être déjà : la requête concurrente a créé le sondage la
+   * première (P2002 sur `Poll.messageId` — on rend le sien), ou le message est
+   * un DOUBLON rendu par la clé d'idempotence (il n'est pas à cette requête).
+   */
   async function createPollOrWithdrawMessage(
     pollDeps: PollDeps,
     admitted: Admitted,
     messageId: string,
     request: Parameters<typeof createPoll>[1]['request'],
-  ): Promise<PollRecord> {
+    isDuplicate: boolean,
+  ): Promise<{ readonly poll: PollRecord; readonly won: boolean }> {
     try {
-      return await createPoll(pollDeps, { conversationId: admitted.conversationId, messageId, creatorParticipantId: admitted.participantId, request });
+      const poll = await createPoll(pollDeps, { conversationId: admitted.conversationId, messageId, creatorParticipantId: admitted.participantId, request });
+      return { poll, won: true };
     } catch (error) {
-      await prisma.message.update({ where: { id: messageId }, data: { deletedAt: new Date() } }).catch((withdrawError: unknown) => {
-        logger.error('poll message withdrawal failed', withdrawError);
-      });
+      if (isUniqueConflict(error)) {
+        const winner = await loadPoll(pollDeps.prisma, { conversationId: admitted.conversationId, messageId });
+        if (winner) return { poll: winner, won: false };
+      }
+      if (!isDuplicate) {
+        await prisma.message.update({ where: { id: messageId }, data: { deletedAt: new Date() } }).catch((withdrawError: unknown) => {
+          logger.error('poll message withdrawal failed', withdrawError);
+        });
+      }
       throw error;
     }
   }

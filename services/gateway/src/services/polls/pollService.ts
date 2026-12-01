@@ -193,7 +193,7 @@ async function announceVote(deps: PollDeps, poll: PollRecord, participantId: str
   return { ok: true, results: pollResultsForViewer(poll, votes, participantId) };
 }
 
-const isUniqueConflict = (error: unknown): boolean =>
+export const isUniqueConflict = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
 
 /**
