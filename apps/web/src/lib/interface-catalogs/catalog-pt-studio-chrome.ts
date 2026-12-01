@@ -94,6 +94,8 @@ const ptStudioChrome = {
   'story.studio.scene.empty.title': 'Esta é a sua cena',
   'story.studio.scene.empty.invite': 'Coloque um texto, um desenho, uma imagem ou um vídeo — e deixe do seu jeito.',
   'story.studio.camera.locked': 'Gravação travada',
+  'story.studio.camera.dropSegment': 'Remover o último segmento',
+  'story.studio.camera.validate': 'Pôr na cena',
   'story.studio.camera.hint.holding': 'Deslize até o cadeado para travar · para cima para dar zoom',
   'story.studio.camera.hint.locked': 'Mãos livres: deslize para cima ou para baixo para dar zoom',
   'story.studio.camera.flash.intensity': 'Intensidade do flash',
