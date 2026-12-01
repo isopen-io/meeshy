@@ -11,6 +11,7 @@ import type { PublicationKind } from '@/lib/stories/publication-kind';
 import { captureLock, flashFloorColor, flashSliderShown, zoomAfterDrag, type CameraZoomRange, type LayoutDirection } from '@/lib/stories/studio-capture-gestures';
 import { createBrowserCameraEngine, type CameraEngine, type CameraOpenResult } from '@/lib/stories/studio-camera-engine';
 import { cameraFlashPlan, quickCaptureArmedHold, quickCaptureArmedTap, quickCaptureRelease, type CameraFacing } from '@/lib/stories/studio-quick-capture';
+import { useCaptureLimitWatch, useElapsedWhile, type CaptureClock } from '@/lib/view/capture-countdown';
 import { appSettingsOpener } from '@/lib/view/settings-recovery';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { StudioCameraFlash } from '@/routes/story-compose-camera-flash';
@@ -118,6 +119,8 @@ export function StudioCamera({
   engine: injected,
   preopened,
   frames,
+  maxFilmMs,
+  clock,
   onTake,
   onClose,
 }: {
@@ -142,6 +145,10 @@ export function StudioCamera({
   readonly preopened?: () => Promise<CameraOpenResult> | null;
   /** Injectable pour les témoins : l'atelier, la toile et le développement des cadres. */
   readonly frames?: StudioCameraFramesDeps;
+  /** Le plafond d'un film capturé pour le fil (#21184) ; absent, le film n'a pas de durée maximale. */
+  readonly maxFilmMs?: number | undefined;
+  /** Injectable pour les témoins ; la production prend l'horloge du navigateur. */
+  readonly clock?: CaptureClock;
   readonly onTake: (file: File) => void;
   readonly onClose: () => void;
 }) {
@@ -447,6 +454,14 @@ export function StudioCamera({
   );
   useBackDismiss(close, { escape: true });
 
+  const filmElapsedMs = useElapsedWhile(recording !== null, clock);
+  const filmRemaining = useCaptureLimitWatch({
+    active: recording !== null,
+    elapsedMs: filmElapsedMs,
+    limitMs: maxFilmMs,
+    onReached: () => void stopRecording(),
+  });
+
   const tap = () => {
     if (recordingRef.current !== null) {
       void stopRecording();
@@ -654,6 +669,16 @@ export function StudioCamera({
               {recording === 'locked' ? <GlyphSvg glyph={GLYPHS.lock} size={14} /> : null}
               {translate(lang, recording === 'locked' ? 'story.studio.camera.locked' : 'story.studio.camera.recording')}
             </span>
+            {filmRemaining === null ? null : (
+              <span
+                data-story-camera-countdown
+                role="timer"
+                className="whitespace-nowrap rounded-full px-3 py-1 text-caption font-bold tabular-nums"
+                style={{ backgroundColor: 'var(--ios-warning)', color: '#111' }}
+              >
+                {translate(lang, 'composer.recording.remaining', { seconds: String(filmRemaining) })}
+              </span>
+            )}
             {zoomRangeRef.current.max > zoomRangeRef.current.min ? (
               <span data-story-camera-zoom={zoom.toFixed(1)} aria-hidden="true" dir="ltr" className="glass rounded-full px-2.5 py-1 text-caption font-bold tabular-nums" style={{ color: 'var(--color-ios-ink)' }}>
                 {`${zoom.toFixed(1)}×`}
