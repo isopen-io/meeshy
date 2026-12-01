@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -66,6 +68,27 @@ internal fun Modifier.railGroup(name: String, isSilent: Boolean): Modifier =
             contentDescription = name
             isTraversalGroup = true
         }
+    }
+
+/**
+ * Un emplacement `custom` d'un rail inerte (grisé, ou rangé en libellé) : son contenu appartient à l'hôte (Coller, une rangée à
+ * menu) et porterait ses propres gestes ; le rail les coupe, comme `allowsHitTesting(false)` d'iOS coupe tout le rail. Le
+ * toucher est consommé avant d'atteindre l'emplacement (aucune action, aucun menu), et l'emplacement n'est ni lu ni focalisé.
+ */
+internal fun Modifier.inertSlot(isInert: Boolean): Modifier =
+    if (!isInert) {
+        this
+    } else {
+        this
+            .clearAndSetSemantics { }
+            .focusProperties { canFocus = false }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                    }
+                }
+            }
     }
 
 // region Le rail court
@@ -135,7 +158,7 @@ private fun EdgeRailCompactCell(
                 .clearAndSetSemantics { },
         )
         is MeeshyEdgeRailEntry.Custom -> Box(
-            Modifier.size(MeeshyEdgeRailsRecipe.discSide.dp),
+            Modifier.size(MeeshyEdgeRailsRecipe.discSide.dp).inertSlot(isInert = !servesTouch),
             contentAlignment = Alignment.Center,
         ) { custom?.invoke(entry.id, MeeshyEdgeRailsPresentation.Compact) }
     }
@@ -261,22 +284,31 @@ internal fun EdgeRailLabeledBody(
     }
 }
 
+/**
+ * L'en-tête : les capitales sont un STYLE, jamais le texte lu. Le lecteur d'écran dit l'en-tête dans sa casse (« Sélection »,
+ * un titre), comme `textCase(.uppercase)` d'iOS ; seul le dessin passe en capitales.
+ */
 @Composable
 private fun EdgeRailHeader(header: String) {
-    Text(
-        text = header.uppercase(),
-        color = MeeshyMediaChromeColors.OnMedia.copy(alpha = MeeshyEdgeRailsRecipe.HEADER_OPACITY),
-        fontSize = MeeshyEdgeRailsRecipe.headerSize.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (MeeshyEdgeRailsRecipe.headerSize * MeeshyEdgeRailsRecipe.HEADER_TRACKING_EM).sp,
-        modifier = Modifier
-            .padding(
+    Box(
+        Modifier.clearAndSetSemantics {
+            contentDescription = header
+            heading()
+        },
+    ) {
+        Text(
+            text = header.uppercase(),
+            color = MeeshyMediaChromeColors.OnMedia.copy(alpha = MeeshyEdgeRailsRecipe.HEADER_OPACITY),
+            fontSize = MeeshyEdgeRailsRecipe.headerSize.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (MeeshyEdgeRailsRecipe.headerSize * MeeshyEdgeRailsRecipe.HEADER_TRACKING_EM).sp,
+            modifier = Modifier.padding(
                 top = MeeshyEdgeRailsRecipe.headerTop.dp,
                 start = MeeshyEdgeRailsRecipe.headerLeading.dp,
                 bottom = MeeshyEdgeRailsRecipe.headerBottom.dp,
-            )
-            .semantics { heading() },
-    )
+            ),
+        )
+    }
 }
 
 @Composable
@@ -295,7 +327,10 @@ private fun EdgeRailLabeledCell(
         )
         MeeshyEdgeRailEntry.Divider -> EdgeRailHairline(MeeshyEdgeRailsRecipe.LABELED_DIVIDER_OPACITY)
         is MeeshyEdgeRailEntry.Custom -> Box(
-            Modifier.fillMaxWidth().heightIn(min = MeeshyEdgeRailsRecipe.rowHeight.dp),
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = MeeshyEdgeRailsRecipe.rowHeight.dp)
+                .inertSlot(isInert = !servesTouch),
             contentAlignment = Alignment.CenterStart,
         ) { custom?.invoke(entry.id, MeeshyEdgeRailsPresentation.Labeled(width)) }
     }

@@ -1,8 +1,10 @@
 package me.meeshy.ui.component.kit
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -22,6 +26,7 @@ import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -135,10 +140,12 @@ class MeeshyEdgeRailsBehaviorTest {
     }
 
     @Test
-    fun `un rail libelle montre son en-tete en capitales, le mot de chaque rangee, et garde le nom de chaque rangee`() {
+    fun `un rail libelle lit son en-tete dans sa casse comme un titre, montre le mot de chaque rangee, et garde le nom de chaque rangee`() {
         show { MeeshyEdgeRails(leading = addRail(header = "Ajouter"), onAction = {}, presentation = MeeshyEdgeRailsPresentation.Labeled()) }
 
-        compose.onNodeWithText("AJOUTER", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Ajouter") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .assertIsDisplayed()
+        compose.onNodeWithText("AJOUTER").assertDoesNotExist()
         compose.onNodeWithText("Texte", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Ajouter un texte").assertIsDisplayed()
     }
@@ -425,6 +432,55 @@ class MeeshyEdgeRailsBehaviorTest {
         assertThat(seen.map { it.second }.toSet()).containsExactly(MeeshyEdgeRailsPresentation.Compact)
     }
 
+    @Test
+    fun `l'emplacement custom d'un rail sorti sert son propre toucher - court`() =
+        checkSlotTouch(MeeshyEdgeRailsPresentation.Compact, MeeshyEdgeRailsVisibility.Shown, expectsTap = true)
+
+    @Test
+    fun `l'emplacement custom d'un rail sorti sert son propre toucher - libelle`() =
+        checkSlotTouch(MeeshyEdgeRailsPresentation.Labeled(), MeeshyEdgeRailsVisibility.Shown, expectsTap = true)
+
+    @Test
+    fun `grise - l'emplacement custom d'un rail court ne sert aucun toucher`() =
+        checkSlotTouch(MeeshyEdgeRailsPresentation.Compact, MeeshyEdgeRailsVisibility.Dimmed, expectsTap = false)
+
+    @Test
+    fun `grise - l'emplacement custom d'un rail libelle ne sert aucun toucher`() =
+        checkSlotTouch(MeeshyEdgeRailsPresentation.Labeled(), MeeshyEdgeRailsVisibility.Dimmed, expectsTap = false)
+
+    @Test
+    fun `range en libelle - l'emplacement custom invisible ne sert aucun toucher`() =
+        checkSlotTouch(MeeshyEdgeRailsPresentation.Labeled(), MeeshyEdgeRailsVisibility.Hidden, expectsTap = false)
+
+    private fun checkSlotTouch(
+        presentation: MeeshyEdgeRailsPresentation,
+        visibility: MeeshyEdgeRailsVisibility,
+        expectsTap: Boolean,
+    ) {
+        val pastes = mutableListOf<String>()
+        val spec = MeeshyEdgeRailSpec(
+            name = "Avec coller",
+            entries = listOf(MeeshyEdgeRailEntry.Custom("paste"), MeeshyEdgeRailEntry.Item(railItem("text", "Ajouter un texte"))),
+        )
+        show {
+            MeeshyEdgeRails(
+                leading = spec,
+                onAction = {},
+                presentation = presentation,
+                visibility = visibility,
+                custom = { id, _ ->
+                    Box(Modifier.size(SLOT_SIDE.dp).clickable { pastes += id })
+                },
+            )
+        }
+
+        val slotY = if (presentation == MeeshyEdgeRailsPresentation.Compact) COMPACT_SLOT_Y else LABELED_SLOT_Y
+        compose.onNodeWithTag(HOST).performTouchInput { click(Offset(SLOT_X, slotY)) }
+        compose.waitForIdle()
+
+        if (expectsTap) assertThat(pastes).containsExactly("paste") else assertThat(pastes).isEmpty()
+    }
+
     // endregion
 
     // region Ce que le rail ne recompose pas
@@ -458,5 +514,13 @@ class MeeshyEdgeRailsBehaviorTest {
         const val FIRST_DISC_Y = 125f
         const val AFTER_SLIDE = 400L
         const val AFTER_REDUCED_SLIDE = 200L
+        const val SLOT_SIDE = 44
+
+        /** Bord 10 + marge du rail : le centre horizontal de l'emplacement de tête, court (10 + 5 + 22) comme libellé (10 + 10 + 22). */
+        const val SLOT_X = 38f
+
+        /** Deux entrées centrées dans 500 : court, 104 de haut (198 + 5 + 22) ; libellé, 112 de haut (194 + 10 + 22). */
+        const val COMPACT_SLOT_Y = 225f
+        const val LABELED_SLOT_Y = 226f
     }
 }
