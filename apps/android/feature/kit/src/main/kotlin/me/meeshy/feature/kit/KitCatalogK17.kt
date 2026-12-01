@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import me.meeshy.ui.component.kit.LocalMeeshyModeFixedPress
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassTone
@@ -41,10 +43,12 @@ import me.meeshy.ui.component.kit.MeeshyKeyboardDockConfirm
 import me.meeshy.ui.component.kit.MeeshyKeyboardDockInput
 import me.meeshy.ui.component.kit.MeeshyKeyboardDockItem
 import me.meeshy.ui.component.kit.MeeshyKeyboardDockRecipe
+import me.meeshy.ui.component.kit.MeeshyKeyboardDockState
 import me.meeshy.ui.component.kit.MeeshyKeyboardInsets
 import me.meeshy.ui.component.kit.MeeshyKitCatalogBackdrop
 import me.meeshy.ui.component.kit.MeeshyKitCatalogEntry
 import me.meeshy.ui.component.kit.MeeshyKitCatalogState
+import me.meeshy.ui.component.kit.rememberMeeshyKeyboardDockState
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyControlSize
 import me.meeshy.ui.theme.MeeshyFontSize
@@ -155,9 +159,10 @@ private fun DockSample(stateId: String, hasField: Boolean) {
     }
     val staticKeyboard = remember(stateId) { StaticKeyboard(if (stateId == STATE_NO_KEYBOARD) 0f else MeeshyKeyboardDockRecipe.FALLBACK_KEYBOARD_HEIGHT) }
     val keyboardHeight = MeeshyKeyboardDockRecipe.FALLBACK_KEYBOARD_HEIGHT.dp
+    val dockState = rememberMeeshyKeyboardDockState()
 
     Box(Modifier.size(width(stateId), SampleHeight)) {
-        Host(stateId = stateId, hasField = hasField, onEditing = { isEditing = it })
+        Host(stateId = stateId, hasField = hasField, dockState = dockState, onEditing = { isEditing = it })
         if (!isEditing && stateId != STATE_NO_KEYBOARD && input == MeeshyKeyboardDockInput.Keyboard) {
             Box(
                 Modifier
@@ -173,6 +178,7 @@ private fun DockSample(stateId: String, hasField: Boolean) {
             input = input,
             onInputChange = { input = it },
             confirm = confirm,
+            state = dockState,
             tone = if (stateId == STATE_LIGHT) MeeshyGlassTone.OnLight else MeeshyGlassTone.Deep,
             keyboard = if (isEditing) null else staticKeyboard,
             windowHeight = BoardWindowHeight,
@@ -193,13 +199,22 @@ private fun DockSample(stateId: String, hasField: Boolean) {
 
 private const val NEUTRAL_KEYBOARD_ALPHA = 0.6f
 
+/**
+ * Le bloc d'hôte : la scène finit au-dessus du dock, de la réserve qu'il publie, lue en phase de mesure (aucune
+ * recomposition pendant que le clavier glisse).
+ */
 @Composable
-private fun Host(stateId: String, hasField: Boolean, onEditing: (Boolean) -> Unit) {
+private fun Host(stateId: String, hasField: Boolean, dockState: MeeshyKeyboardDockState, onEditing: (Boolean) -> Unit) {
     var text by remember(stateId) { mutableStateOf("") }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(bottom = MeeshyKeyboardDockRecipe.barHeight.dp)
+            .layout { measurable, constraints ->
+                val reserve = (dockState.reserve(this) * density).roundToInt()
+                val height = (constraints.maxHeight - reserve).coerceAtLeast(0)
+                val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                layout(placeable.width, constraints.maxHeight) { placeable.place(0, 0) }
+            }
             .padding(MeeshyKeyboardDockRecipe.edge.dp)
             .background(MeeshyMediaChromeColors.ChromeFill, RoundedCornerShape(MeeshyRadius.xxl)),
         contentAlignment = Alignment.Center,

@@ -79,9 +79,10 @@ public class MeeshyKeyboardDockState {
     internal fun dockBottom(density: Density): Float = MeeshyKeyboardDockRule.dockBottom(space(density), safeBottom)
 
     /**
-     * **La place que l'hôte laisse au dock**, en dp : le dock de son bord haut au bas de la fenêtre, plus l'écart de scène ;
-     * 0 quand rien ne recouvre (clavier rangé ou matériel, dock inactif). À lire en phase de placement ou de dessin.
+     * **La place que l'hôte laisse au dock**, en dp : le dock de son bord haut au bas de la fenêtre, plus l'écart de scène.
+     * Sans clavier logiciel, elle couvre la barre posée au bas ; 0 quand le dock est inactif. À lire en phase de placement
+     * ou de dessin.
      */
     public fun reserve(density: Density): Float =
-        if (isActive) MeeshyKeyboardDockRule.reserve(MeeshyKeyboardDockRule.overlap(space(density), block.floatValue)) else 0f
+        if (isActive) MeeshyKeyboardDockRule.reserve(MeeshyKeyboardDockRule.overlap(space(density), block.floatValue, safeBottom)) else 0f
 }

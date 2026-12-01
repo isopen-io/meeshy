@@ -438,12 +438,12 @@ class MeeshyKeyboardDockBehaviorTest {
     }
 
     @Test
-    fun `l'hote lit la reserve dans l'etat, sans clavier elle vaut zero`() {
+    fun `l'hote lit la reserve dans l'etat, sans clavier elle couvre la barre posee au bas`() {
         val state = MeeshyKeyboardDockState()
         show { Dock(state = state) }
         val density = Density(1f)
 
-        assertThat(state.reserve(density)).isEqualTo(0f)
+        assertThat(state.reserve(density)).isEqualTo(12f + 52f + 14f)
 
         raise(291f)
 

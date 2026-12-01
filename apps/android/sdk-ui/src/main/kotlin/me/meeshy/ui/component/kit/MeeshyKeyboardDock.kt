@@ -245,6 +245,7 @@ private data class KeyboardReading(
     val bottom: Float,
     val target: Float,
     val block: Float,
+    val safeBottom: Float,
     val input: MeeshyKeyboardDockInput,
 )
 
@@ -269,7 +270,7 @@ private fun KeyboardWatcher(
         val gate = MeeshyKeyboardDockPlaceGate()
         var wasRaised = insets.target(density) > 0f
         snapshotFlow {
-            KeyboardReading(insets.bottom(density), insets.target(density), state.block.floatValue, state.input)
+            KeyboardReading(insets.bottom(density), insets.target(density), state.block.floatValue, state.safeBottom, state.input)
         }.collect { reading ->
             state.retained.floatValue = MeeshyKeyboardDockRule.retainedWhenSettled(
                 state.retained.floatValue, reading.bottom, reading.target, reading.input,
@@ -291,7 +292,7 @@ private fun KeyboardWatcher(
                     reading.input, reading.target, state.retained.floatValue, false, state.windowHeight.takeIf { it > 0f },
                 )
                 val place = MeeshyKeyboardDockRule.place(
-                    overlap = MeeshyKeyboardDockRule.overlap(space, reading.block),
+                    overlap = MeeshyKeyboardDockRule.overlap(space, reading.block, reading.safeBottom),
                     retained = state.retained.floatValue,
                     durationMs = MeeshyKeyboardDockRule.durationMs(null),
                 )

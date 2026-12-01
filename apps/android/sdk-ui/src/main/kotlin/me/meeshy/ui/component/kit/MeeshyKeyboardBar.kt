@@ -133,8 +133,8 @@ private fun Tool(
     onItem: (String) -> Unit,
     glyph: (@Composable (id: String, size: Dp) -> Unit)?,
 ) {
-    val activation = remember(item.opensPanel, isOpen) {
-        if (item.opensPanel) MeeshyGlassButtonActivation.Expanded(isOpen) else MeeshyGlassButtonActivation.None
+    val activation = remember(item.opensPanel, item.id, isOpen) {
+        MeeshyKeyboardDockRule.activation(item, openItem = if (isOpen) item.id else null)
     }
     val tap = { onItem(item.id) }
     val expandable = if (item.opensPanel && item.isEnabled) {

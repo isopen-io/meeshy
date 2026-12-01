@@ -318,8 +318,8 @@ class MeeshyKeyboardDockTest {
         val hardware = MeeshyKeyboardDockRule.keyboardSpace(MeeshyKeyboardDockInput.Keyboard, ime = 0f, retained = 0f, heldByPanel = false, windowHeight = 844f)
         assertThat(hardware).isEqualTo(0f)
         assertThat(MeeshyKeyboardDockRule.dockBottom(hardware, safeBottom = 34f)).isEqualTo(40f)
-        assertThat(MeeshyKeyboardDockRule.overlap(hardware, blockHeight = 52f)).isEqualTo(0f)
-        assertThat(MeeshyKeyboardDockRule.reserve(MeeshyKeyboardDockRule.overlap(hardware, 52f))).isEqualTo(0f)
+        assertThat(MeeshyKeyboardDockRule.overlap(hardware, blockHeight = 52f, safeBottom = 34f)).isEqualTo(40f + 52f)
+        assertThat(MeeshyKeyboardDockRule.reserve(MeeshyKeyboardDockRule.overlap(hardware, 52f, safeBottom = 34f))).isEqualTo(40f + 52f + 14f)
     }
 
     @Test
@@ -334,10 +334,26 @@ class MeeshyKeyboardDockTest {
     }
 
     @Test
-    fun `un clavier range par le systeme libere sa place, meme si un clavier a ete retenu`() {
+    fun `un clavier range par le systeme libere sa place, la reserve ne couvre plus que la barre posee au bas`() {
         val space = MeeshyKeyboardDockRule.keyboardSpace(MeeshyKeyboardDockInput.Keyboard, ime = 0f, retained = 291f, heldByPanel = false, windowHeight = 844f)
         assertThat(space).isEqualTo(0f)
-        assertThat(MeeshyKeyboardDockRule.reserve(MeeshyKeyboardDockRule.overlap(space, blockHeight = 52f))).isEqualTo(0f)
+        assertThat(MeeshyKeyboardDockRule.reserve(MeeshyKeyboardDockRule.overlap(space, blockHeight = 52f))).isEqualTo(12f + 52f + 14f)
+    }
+
+    @Test
+    fun `rien de mesure, rien ne recouvre`() {
+        assertThat(MeeshyKeyboardDockRule.overlap(space = 291f, blockHeight = 0f)).isEqualTo(0f)
+        assertThat(MeeshyKeyboardDockRule.reserve(MeeshyKeyboardDockRule.overlap(space = 0f, blockHeight = 0f))).isEqualTo(0f)
+    }
+
+    @Test
+    fun `un outil a panneau est annonce developpe quand il est ouvert, reduit sinon, une action simple ni l'un ni l'autre`() {
+        val font = item("font", "Police et effet")
+        val mention = item("mention", "Mentionner", opensPanel = false)
+        assertThat(MeeshyKeyboardDockRule.activation(font, openItem = "font")).isEqualTo(MeeshyGlassButtonActivation.Expanded(true))
+        assertThat(MeeshyKeyboardDockRule.activation(font, openItem = "color")).isEqualTo(MeeshyGlassButtonActivation.Expanded(false))
+        assertThat(MeeshyKeyboardDockRule.activation(font, openItem = null)).isEqualTo(MeeshyGlassButtonActivation.Expanded(false))
+        assertThat(MeeshyKeyboardDockRule.activation(mention, openItem = "mention")).isEqualTo(MeeshyGlassButtonActivation.None)
     }
 
     @Test

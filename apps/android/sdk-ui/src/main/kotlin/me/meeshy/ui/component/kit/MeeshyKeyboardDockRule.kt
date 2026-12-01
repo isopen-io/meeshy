@@ -108,6 +108,10 @@ public object MeeshyKeyboardDockRule {
         return items.firstOrNull { it.id == id }?.label
     }
 
+    /** Un outil à panneau est annoncé développé ou réduit ; une action simple ne l'est pas. */
+    public fun activation(item: MeeshyKeyboardDockItem, openItem: String?): MeeshyGlassButtonActivation =
+        if (item.opensPanel) MeeshyGlassButtonActivation.Expanded(item.id == openItem) else MeeshyGlassButtonActivation.None
+
     // endregion
 
     // region Le clavier
@@ -186,9 +190,14 @@ public object MeeshyKeyboardDockRule {
         else -> held
     }
 
-    /** Le recouvrement du dock : l'espace sous la barre, l'écart au clavier et le bloc (bande et barre). 0 sans espace. */
-    public fun overlap(space: Float, blockHeight: Float): Float =
-        if (space > 0f) space + MeeshyKeyboardDockRecipe.keyboardGap + blockHeight else 0f
+    /**
+     * Le recouvrement du dock, de son bord haut au bas de l'hôte : le bas de la barre ([dockBottom]) et le bloc (bande et
+     * barre). Sans clavier logiciel (clavier matériel, clavier rangé pendant que l'hôte écrit encore), la barre reste posée
+     * au bas de l'hôte et le recouvrement la couvre : la scène finit au-dessus d'elle, comme l'accessoire d'iOS sur un
+     * clavier matériel. 0 seulement quand rien n'est mesuré.
+     */
+    public fun overlap(space: Float, blockHeight: Float, safeBottom: Float = 0f): Float =
+        if (blockHeight > 0f) dockBottom(space, safeBottom) + blockHeight else 0f
 
     /** Le bas de la barre, à partir du bas de l'hôte : sur le clavier ou le panneau, ou posée au bas sans clavier. */
     public fun dockBottom(space: Float, safeBottom: Float): Float =
