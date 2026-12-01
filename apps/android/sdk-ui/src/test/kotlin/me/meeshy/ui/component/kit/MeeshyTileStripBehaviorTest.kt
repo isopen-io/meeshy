@@ -544,12 +544,13 @@ class MeeshyTileStripBehaviorTest {
                 Box(Modifier.width(200.dp)) { Strip(tiles = manyLooks, selection = selection) }
             }
         }
-        compose.mainClock.autoAdvance = false
+        val before = compose.mainClock.currentTime
 
         selection = "Aucun"
-        compose.mainClock.advanceTimeBy(MeeshyTileRecipe.REVEAL_MILLIS / 5L)
+        compose.waitForIdle()
 
         assertThat(isShown("Aucun")).isTrue()
+        assertThat(compose.mainClock.currentTime - before).isLessThan(MeeshyTileRecipe.REVEAL_MILLIS.toLong())
     }
 
     @Test
