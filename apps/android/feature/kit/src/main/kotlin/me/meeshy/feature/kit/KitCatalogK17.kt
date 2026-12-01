@@ -201,10 +201,7 @@ private fun Host(stateId: String, hasField: Boolean, onEditing: (Boolean) -> Uni
             .fillMaxSize()
             .padding(bottom = MeeshyKeyboardDockRecipe.barHeight.dp)
             .padding(MeeshyKeyboardDockRecipe.edge.dp)
-            .background(
-                if (stateId == STATE_LIGHT) MeeshyMediaChromeColors.OnMedia else MeeshyMediaChromeColors.ChromeFill,
-                RoundedCornerShape(MeeshyRadius.xxl),
-            ),
+            .background(MeeshyMediaChromeColors.ChromeFill, RoundedCornerShape(MeeshyRadius.xxl)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -248,15 +245,19 @@ private fun Band() {
     ) {
         DockSampleNames.BAND.forEach { name ->
             MeeshyGlass(shape = RoundedCornerShape(MeeshyRadius.pill), tone = MeeshyGlassTone.Deep) {
-                Text(
-                    text = name,
+                Box(
                     modifier = Modifier
                         .heightIn(min = MeeshyControlSize.tapTarget)
                         .padding(horizontal = MeeshySpacing.lg),
-                    color = MeeshyMediaChromeColors.OnMedia,
-                    fontSize = MeeshyFontSize.body,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = name,
+                        color = MeeshyMediaChromeColors.OnMedia,
+                        fontSize = MeeshyFontSize.body,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -166,15 +167,19 @@ private fun Tool(
     }
 }
 
-/** La largeur peinte du titre de « OK », à la taille de police bornée, en dp. */
+/**
+ * La largeur peinte du titre de « OK », à la taille de police bornée, en dp : mesurée dans le style que la capsule peint
+ * (la police du thème, 15 gras), jamais dans une police de repli plus étroite.
+ */
 @Composable
 private fun rememberTitleWidth(title: String): Float {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    return remember(title, measurer, density) {
+    val base = LocalTextStyle.current
+    return remember(title, measurer, density, base) {
         val widthPx = measurer.measure(
             text = title,
-            style = TextStyle(fontSize = MeeshyFontSize.body, fontWeight = FontWeight.Bold),
+            style = base.merge(TextStyle(fontSize = MeeshyFontSize.body, fontWeight = FontWeight.Bold)),
             maxLines = 1,
         ).size.width
         widthPx / density.density
