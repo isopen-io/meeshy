@@ -485,14 +485,17 @@
     <string name="forward_preview_video">Video</string>
     <string name="group_challenge_choose">„%1$s“ wählen</string>
     <string name="group_challenge_chosen">Die Herausforderung der Woche</string>
+    <string name="group_challenge_done">Herausforderung gemeinsam gemeistert!</string>
     <string name="group_challenge_intro">Wähle die Herausforderung, die die Gruppe diese Woche gemeinsam annimmt.</string>
     <string name="group_challenge_offline">Offline: Geh wieder online, um zu wählen.</string>
+    <string name="group_challenge_progress">Gemeinsam: %1$s von %2$s · Dein Anteil: %3$s von %4$s</string>
     <string name="group_challenge_refusal_already_chosen">Die Gruppe hat die Herausforderung dieser Woche schon gewählt.</string>
     <string name="group_challenge_refusal_generic">Die Wahl hat nicht geklappt. Versuch es gleich wieder.</string>
     <string name="group_challenge_refusal_not_a_group">Eine Herausforderung braucht mindestens drei Mitglieder.</string>
     <string name="group_challenge_refusal_not_member">Du gehörst nicht mehr zu dieser Gruppe.</string>
     <string name="group_challenge_refusal_not_offered">Diese Herausforderung wird diese Woche nicht mehr angeboten.</string>
     <string name="group_challenge_section">Herausforderung der Gruppe</string>
+    <string name="group_challenge_sign">Deine Ahnen grüßen deinen Anteil an der Herausforderung.</string>
     <string name="group_challenge_targets">Dein Anteil: %1$s · Gemeinsam: %2$s</string>
     <string name="group_challenge_template_group_messages">Geschriebene Nachrichten</string>
     <string name="group_challenge_template_group_prism">Nachrichten in einer anderen Sprache</string>

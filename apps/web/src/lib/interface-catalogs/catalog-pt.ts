@@ -33,6 +33,7 @@ import ptEphemeral from './catalog-pt-ephemeral';
 import ptWriteRestriction from './catalog-pt-write-restriction';
 import ptConversationCard from './catalog-pt-conversation-card';
 import ptContentCard from './catalog-pt-content-card';
+import ptContentOrigin from './catalog-pt-content-origin';
 import ptStoriesMine from './catalog-pt-stories-mine';
 import ptContactCard from './catalog-pt-contact-card';
 import ptQuote from './catalog-pt-quote';
@@ -1089,6 +1090,7 @@ const pt = {
   ...ptMessageCard,
   ...ptConversationCard,
   ...ptContentCard,
+  ...ptContentOrigin,
   ...ptStoriesMine,
   'settings.tools.sounds': 'Meus sons',
   'settings.packs.shop': 'Loja',

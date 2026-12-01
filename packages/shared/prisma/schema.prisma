@@ -1504,6 +1504,13 @@ model MessageAttachment {
   /// par le client, jamais déduite du nom de fichier par la passerelle.
   /// `null` ⇒ repli client actuel (devinette par le nom).
   audioKind                 String?
+  /// #21180 — l'appel (`CallSession.id`) que suit une messagerie : posé à
+  /// l'upload quand `audioKind = voicemail`, gardé à la liaison au message
+  /// seulement si `voicemailRefusal` admet le rattachement (sinon la pièce
+  /// redevient `voice` et ce champ s'efface). EN CLAIR, E2EE compris, comme
+  /// `lensSlug` : il ne dit rien du contenu. Jamais recopié par un transfert.
+  /// @see packages/shared/utils/voicemail.ts
+  voicemailCallId           String? @db.ObjectId
 
   /// L'identifiant de la lens qui a produit ce média (#11327, S26), DÉCLARÉ par
   /// le client à l'envoi et retenu seulement s'il nomme une lens PUBLIÉE que
@@ -3252,6 +3259,12 @@ model CallSession {
   /// Incrémenté atomiquement (`$inc`) par `services/calls/callReactions.ts` ;
   /// absent tant que personne n'a réagi.
   reactionCounts Json?
+
+  /// #21180 — le message qui porte LA messagerie laissée après cet appel, posé
+  /// une seule fois par une écriture conditionnelle (absent ⇒ posé) : deux
+  /// envois concurrents n'en rattachent qu'un. Absent tant qu'aucune n'est
+  /// laissée ; jamais servi aux clients.
+  voicemailMessageId String? @db.ObjectId
 
   /// Optimistic locking version. Incremented on every status transition.
   /// Pattern: where: { id, version: known }, data: { ..., version: { increment: 1 } }.

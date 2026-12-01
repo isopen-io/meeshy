@@ -123,6 +123,7 @@ const ptShellLabels = {
   'composer.recording.inProgress': 'Gravando',
   'composer.recording.seconds': '{seconds} s',
   'composer.recording.minutes': '{minutes} min {seconds} s',
+  'composer.recording.remaining': 'faltam {seconds} s',
   'composer.pending.group': 'Anexos pendentes',
   'composer.notice.dismiss': 'Fechar o aviso',
   'composer.format.toolbar': 'Formatação',

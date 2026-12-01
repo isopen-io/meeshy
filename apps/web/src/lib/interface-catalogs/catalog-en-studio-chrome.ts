@@ -94,6 +94,8 @@ const enStudioChrome = {
   'story.studio.scene.empty.title': 'This is your scene',
   'story.studio.scene.empty.invite': 'Drop in text, a drawing, a photo or a video — and make it yours.',
   'story.studio.camera.locked': 'Recording locked',
+  'story.studio.camera.dropSegment': 'Remove the last segment',
+  'story.studio.camera.validate': 'Place in the scene',
   'story.studio.camera.hint.holding': 'Slide to the lock to keep recording · up to zoom',
   'story.studio.camera.hint.locked': 'Hands-free — slide up or down to zoom',
   'story.studio.camera.flash.intensity': 'Flash intensity',

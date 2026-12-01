@@ -202,6 +202,41 @@ nonisolated enum NSEAttachmentPolicy {
         return content
     }
 
+    /// Le libellé d'une bannière reçue SANS compte actif (#18942), traduit au catalogue de l'extension.
+    static let signedOutBannerLocKey = "notification.new_notification"
+
+    /// Un compte est-il actif dans le groupe d'apps ? L'app y publie `meeshy_active_user_id` à chaque
+    /// connexion et l'efface à la déconnexion : son absence dit l'écran de connexion.
+    static func hasActiveAccount(_ activeUserId: String?) -> Bool {
+        guard let activeUserId else { return false }
+        return !activeUserId.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// **Ce que livre l'extension quand aucun compte n'est actif** (#18942, fail-closed).
+    ///
+    /// Une déconnexion hors ligne laisse les jetons push de l'appareil à la passerelle jusqu'au
+    /// rejeu de sa fermeture : la bannière ne dit alors que « Nouvelle notification ». Ni expéditeur,
+    /// ni conversation, ni texte, ni pièce jointe, ni action rapide, ni son ; et la charge ne garde
+    /// que l'id de la notification, pour que le compte qui se connectera ensuite n'hérite de rien.
+    static func signedOut(
+        _ content: UNMutableNotificationContent,
+        neutralBody: String
+    ) -> UNMutableNotificationContent {
+        content.title = ""
+        content.subtitle = ""
+        content.body = neutralBody
+        content.attachments = []
+        content.threadIdentifier = ""
+        content.categoryIdentifier = ""
+        content.targetContentIdentifier = nil
+        content.sound = nil
+        content.interruptionLevel = .passive
+        var sealed: [AnyHashable: Any] = ["notificationLocKey": signedOutBannerLocKey]
+        if let notificationId = content.userInfo["notificationId"] { sealed["notificationId"] = notificationId }
+        content.userInfo = sealed
+        return content
+    }
+
     /// La charge a-t-elle été scellée pour une conversation verrouillée ?
     static func isSealedForLockedConversation(_ userInfo: [AnyHashable: Any]) -> Bool {
         (userInfo["notificationLocKey"] as? String) == lockedConversationLocKey

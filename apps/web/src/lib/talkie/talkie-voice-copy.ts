@@ -90,7 +90,7 @@ export function createTalkieVoiceCopier({
     const conversationId = await destinationOf(deps, copy).catch(() => null);
     if (conversationId === null) return false;
     const file = talkieCopyFile(copy.frames, now());
-    const uploaded = await uploadAttachments({ ...deps, pending: [{ file, durationMs: Math.round(copy.durationMs) }] });
+    const uploaded = await uploadAttachments({ ...deps, pending: [{ file, durationMs: Math.round(copy.durationMs), origin: 'captured', audioKind: 'talkie' }] });
     if (uploadShortfall([file], uploaded) !== null || !uploaded.ok) return false;
     const sent = await sendMessage({
       ...deps,

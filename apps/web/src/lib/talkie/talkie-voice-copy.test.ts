@@ -89,6 +89,14 @@ describe('le copieur', () => {
     expect(g.sent()[0]?.body).toMatchObject({ messageType: 'audio', attachmentIds: ['att-0'], originalLanguage: 'fr' });
   });
 
+  test('la copie se déclare talkie, captée dans l’app (#21179)', async () => {
+    const g = gateway();
+    await g.copier(copyOf(NAMED));
+    const upload = g.requests.find((r) => r.path === '/api/v1/attachments/upload');
+    const metadata = JSON.parse(String((upload?.body as FormData).get('metadata_0')));
+    expect(metadata).toEqual({ duration: 4_200, origin: 'captured', capturedInApp: true, audioKind: 'talkie' });
+  });
+
   test('sans conversation nommée : la partagée la plus récente', async () => {
     const g = gateway({ shared: [conversation(RECENT, { listRankAt: '2026-11-12T10:00:00.000Z' }), conversation(OLDER)] });
     expect(await g.copier(copyOf(null))).toBe(true);

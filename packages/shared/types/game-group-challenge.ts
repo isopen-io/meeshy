@@ -83,6 +83,18 @@ export const groupChallengeChooseRequestSchema = writeRequest.extend({
 
 export const groupChallengeRefusalSchema = enumOf(GROUP_CHALLENGE_REFUSALS);
 
+/**
+ * La charge de `group-challenge:progressed` (#21222) : le défi de la semaine vient d'avancer dans cette conversation.
+ * Une invalidation pure, émise dans la room de la conversation : le client relit la semaine par
+ * `GAME_GROUP_CHALLENGE_ROUTES.week`, qui sert SA part. Ni identité, ni part, ni heure.
+ */
+export const groupChallengeProgressedEventSchema = z.object({
+  conversationId: z.string().min(1),
+  weekKey: dayKey,
+});
+
+export type GroupChallengeProgressedEventData = z.infer<typeof groupChallengeProgressedEventSchema>;
+
 export type GroupChallengeOffer = z.infer<typeof groupChallengeOfferSchema>;
 export type GroupChallengeProgressPayload = z.infer<typeof groupChallengeProgressSchema>;
 export type GroupChallengeWeekResponse = z.infer<typeof groupChallengeWeekResponseSchema>;

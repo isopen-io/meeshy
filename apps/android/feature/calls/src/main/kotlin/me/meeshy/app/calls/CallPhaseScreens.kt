@@ -205,7 +205,7 @@ internal fun CallConnectingScreen(
 /**
  * Le panneau de fin : avatar à 60 %, nom, motif parmi les six, durée finale PARLÉE par TalkBack,
  * et « Réessayer » en capsule verte libellée — seulement pour un échec transitoire ([CallUiState.canRetry]).
- * Sans réessai, l'hôte ferme le panneau de lui-même après 1,5 s.
+ * Sans réessai, l'hôte ferme le panneau de lui-même après 1,5 s ; avec l'offre « Laisser un message » (#21180), après 10 s.
  */
 @Composable
 internal fun CallEndedPanel(
@@ -214,6 +214,8 @@ internal fun CallEndedPanel(
     onRetry: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    voicemailOffer: me.meeshy.sdk.model.call.CallVoicemailOffer? = null,
+    onLeaveVoicemail: () -> Unit = {},
 ) {
     val resources = LocalContext.current.resources
     Column(
@@ -257,10 +259,11 @@ internal fun CallEndedPanel(
                 },
             )
         }
-        if (state.canRetry) {
-            CallRetryCapsule(onClick = onRetry)
+        if (voicemailOffer != null) CallVoicemailCapsule(onClick = onLeaveVoicemail)
+        if (state.canRetry) CallRetryCapsule(onClick = onRetry)
+        if (state.canRetry || voicemailOffer != null) {
             Text(
-                text = stringResource(R.string.call_action_close),
+                text = stringResource(if (voicemailOffer != null) R.string.call_action_hang_up else R.string.call_action_close),
                 style = MaterialTheme.typography.bodyMedium,
                 color = CallPalette.InkMuted,
                 modifier = Modifier

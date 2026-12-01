@@ -25,6 +25,7 @@ extension CallManager {
         // Audit P1-2 — bump the settle token so any pending 1.5s settle Task
         // bails out instead of clobbering the new call's identity fields.
         settleToken = nil
+        voicemailOffer = nil
         if case .ended = callState {
             callState = .idle
             currentCallId = nil
@@ -42,7 +43,7 @@ extension CallManager {
             isVideoSuspended = false
             isVideoSuspendedByCaptureInterruption = false
             isVideoSuspendedByHold = false
-            Logger.calls.info("Force-reset .ended → .idle to accept new call")
+            Logger.calls.info("Reset .ended → .idle (settle or new call)")
         }
     }
 

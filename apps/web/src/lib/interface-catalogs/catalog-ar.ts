@@ -33,6 +33,7 @@ import arEphemeral from './catalog-ar-ephemeral';
 import arWriteRestriction from './catalog-ar-write-restriction';
 import arConversationCard from './catalog-ar-conversation-card';
 import arContentCard from './catalog-ar-content-card';
+import arContentOrigin from './catalog-ar-content-origin';
 import arStoriesMine from './catalog-ar-stories-mine';
 import arContactCard from './catalog-ar-contact-card';
 import arQuote from './catalog-ar-quote';
@@ -1082,6 +1083,7 @@ const ar = {
   ...arMessageCard,
   ...arConversationCard,
   ...arContentCard,
+  ...arContentOrigin,
   ...arStoriesMine,
   'settings.tools.sounds': 'أصواتي',
   'settings.packs.shop': 'المتجر',

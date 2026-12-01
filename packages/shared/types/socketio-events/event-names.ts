@@ -179,6 +179,12 @@ export const SERVER_EVENTS = {
    * `user:<id>` du seul compte concerné. Le client relit ses défis du jour.
    */
   GAME_MISSIONS_UPDATED: 'game:missions-updated',
+  /**
+   * Le défi de groupe de la semaine a AVANCÉ dans une conversation (#21222) — `GroupChallengeProgressedEventData`
+   * (`types/game-group-challenge.ts`) : `{ conversationId, weekKey }`, invalidation pure, émise dans la room de la
+   * conversation. Ni nom, ni part, ni heure : le client relit la semaine par sa route.
+   */
+  GROUP_CHALLENGE_PROGRESSED: 'group-challenge:progressed',
   USER_STATUS: 'user:status',
   /**
    * Snapshot émis à l'authentification socket : liste des userIds actuellement

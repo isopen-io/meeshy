@@ -59,6 +59,7 @@ const preferencesOf = (overrides: Partial<AppPreferences> = {}): AppPreferences 
   contactActivityEnabled: true,
   bringEnabled: true,
   bloodProximityEnabled: true,
+  voicemailEnabled: true,
   togetherEnabled: true,
   talkieEnabled: true,
   gameEnabled: true,
@@ -616,6 +617,24 @@ describe('les notifications', () => {
       const label = host.querySelector('[data-setting="bloodProximityEnabled"]')?.getAttribute('aria-label') ?? '';
       expect(label).not.toContain('settings.');
       expect(label).not.toBe(BLOOD_NEAR);
+      expect(label).not.toBe('');
+    }
+  });
+
+  /* #21180 — la porte de la notification d'un message laissé après un appel manqué (défaut : reçue). */
+  const VOICEMAIL = 'Messagerie';
+
+  test('« Messagerie » se bascule et écrit SA clé, dans chaque langue du catalogue', async () => {
+    const host = dom(<NotificationsSection language="fr" view={ready({ voicemailEnabled: false })} disabled={false} onToggle={noop} onRetry={noop} />);
+    const toggle = switchNamed(host, VOICEMAIL);
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    expect(toggle?.getAttribute('data-setting')).toBe('voicemailEnabled');
+    for (const language of ['en', 'es', 'de', 'it', 'pt', 'ar'] as const) {
+      await loadInterfaceCatalog(language);
+      const other = dom(<NotificationsSection language={language} view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
+      const label = other.querySelector('[data-setting="voicemailEnabled"]')?.getAttribute('aria-label') ?? '';
+      expect(label).not.toContain('settings.');
+      expect(label).not.toBe(VOICEMAIL);
       expect(label).not.toBe('');
     }
   });

@@ -33,6 +33,7 @@ import itEphemeral from './catalog-it-ephemeral';
 import itWriteRestriction from './catalog-it-write-restriction';
 import itConversationCard from './catalog-it-conversation-card';
 import itContentCard from './catalog-it-content-card';
+import itContentOrigin from './catalog-it-content-origin';
 import itStoriesMine from './catalog-it-stories-mine';
 import itContactCard from './catalog-it-contact-card';
 import itQuote from './catalog-it-quote';
@@ -1085,6 +1086,7 @@ const it = {
   ...itMessageCard,
   ...itConversationCard,
   ...itContentCard,
+  ...itContentOrigin,
   ...itStoriesMine,
   'settings.tools.sounds': 'I miei suoni',
   'settings.packs.shop': 'Negozio',

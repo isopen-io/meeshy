@@ -18,6 +18,7 @@ import frEphemeral from './catalog-fr-ephemeral';
 import frWriteRestriction from './catalog-fr-write-restriction';
 import frConversationCard from './catalog-fr-conversation-card';
 import frContentCard from './catalog-fr-content-card';
+import frContentOrigin from './catalog-fr-content-origin';
 import frComposerAttach from './catalog-fr-composer-attach';
 import frThreadStates from './catalog-fr-thread-states';
 import frIdentity from './catalog-fr-identity';
@@ -1068,6 +1069,7 @@ const fr = {
   ...frMessageCard,
   ...frConversationCard,
   ...frContentCard,
+  ...frContentOrigin,
 
   /* LE MENU DU MESSAGE, SA BARRE DE SÉLECTION ET SA FEUILLE « PLUS… » (#7555).
      Ces libellés étaient EN DUR, en français, sur trois surfaces servies en

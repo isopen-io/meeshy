@@ -193,6 +193,8 @@ internal fun bubbleVoiceState(
         availability = BubbleVoiceProjection.availability(availability),
         fileSizeBytes = (audio.sizeBytes ?: 0).toLong().coerceAtLeast(0L),
         samples = samples,
+        presentation = audio.presentation,
+        title = audio.fileName,
     )
 }
 

@@ -131,6 +131,7 @@ const frShellLabels = {
   'composer.recording.inProgress': 'Enregistrement en cours',
   'composer.recording.seconds': '{seconds} s',
   'composer.recording.minutes': '{minutes} min {seconds} s',
+  'composer.recording.remaining': 'encore {seconds} s',
   'composer.pending.group': 'Pièces jointes en attente',
   'composer.notice.dismiss': 'Fermer l’avertissement',
   'composer.format.toolbar': 'Mise en forme',

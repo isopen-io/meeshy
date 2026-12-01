@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import me.meeshy.sdk.model.ComposerMode
+import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.sdk.model.media.MediaKindLabel.Kind
 import me.meeshy.sdk.model.media.MediaKindStrings
 import me.meeshy.sdk.model.media.spokenMediaDuration
@@ -34,6 +35,14 @@ public class ResourceMediaKindStrings(private val context: Context) : MediaKindS
     )
 
     override val voiceMessage: String get() = context.getString(R.string.media_voice_message)
+
+    override fun audioSummary(presentation: AudioPresentation, fileName: String?): String = when (presentation) {
+        AudioPresentation.VOICE -> summary(Kind.AUDIO)
+        AudioPresentation.TALKIE -> context.getString(R.string.media_summary_talkie)
+        AudioPresentation.VOICEMAIL -> context.getString(R.string.media_summary_voicemail)
+        AudioPresentation.FILE -> fileName?.let { context.getString(R.string.media_summary_audio_file, it) }
+            ?: context.getString(R.string.media_summary_audio_file_unnamed)
+    }
 
     override fun voiceRecording(formattedDuration: String): String =
         context.getString(R.string.media_voice_recording, formattedDuration)

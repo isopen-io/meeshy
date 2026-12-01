@@ -4,8 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,15 +46,21 @@ import me.meeshy.sdk.model.conversationinfo.ConversationTypeKind
 import me.meeshy.sdk.model.game.GameGroupChallengeLaw
 import me.meeshy.sdk.model.game.GroupChallengeChoiceFailure
 import me.meeshy.sdk.model.game.GroupChallengeOffer
+import me.meeshy.sdk.model.game.GroupChallengeProgressView
 import me.meeshy.sdk.model.game.GroupChallengeRefusal
 import me.meeshy.sdk.model.game.GroupChallengeView
 import me.meeshy.ui.theme.MeeshyFontSize
+import me.meeshy.ui.theme.MeeshyOpacity
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
  * La section « Défi du groupe » de la fiche Conversation (#21074, iso de `ConversationGroupChallengeSection` iOS),
  * montée sous les épinglés. Elle se tait hors d'un groupe, sous « Jeu masqué » et tant qu'aucune semaine n'est lue.
+ *
+ * L'AVANCÉE (#21212, iso d'iOS #21193) : sous le défi choisi, une barre commune (décorative, cachée à TalkBack) et UNE
+ * phrase qui dit le groupe et ma part — c'est elle que TalkBack lit. Fini, le défi se dit relevé ; le signe des aïeux
+ * ne paraît qu'à qui a contribué. Personne n'est nommé : la passerelle ne sert la part de personne d'autre.
  */
 @Composable
 internal fun ConversationGroupChallengeSection(
@@ -79,7 +88,9 @@ internal fun ConversationGroupChallengeContent(
     val haptics = LocalHapticFeedback.current
     when (val view = state.view) {
         GroupChallengeView.Hidden -> Unit
-        is GroupChallengeView.Chosen -> GroupChallengeFrame(state.feedback) { GroupChallengeChosenCard(view.offer, accentColor) }
+        is GroupChallengeView.Chosen -> GroupChallengeFrame(state.feedback) {
+            GroupChallengeChosenCard(view.offer, view.progress, accentColor)
+        }
         is GroupChallengeView.Choose -> GroupChallengeFrame(state.feedback) {
             Text(
                 text = stringResource(R.string.group_challenge_intro),
@@ -176,8 +187,12 @@ private fun GroupChallengeOfferButton(offer: GroupChallengeOffer, enabled: Boole
     }
 }
 
+/**
+ * Le défi retenu. Avec son avancée, il se nomme puis dit où en est le groupe ; sans (une passerelle qui ne la sert
+ * pas), il garde sa ligne de cibles.
+ */
 @Composable
-private fun GroupChallengeChosenCard(offer: GroupChallengeOffer, accentColor: Color) {
+private fun GroupChallengeChosenCard(offer: GroupChallengeOffer, progress: GroupChallengeProgressView?, accentColor: Color) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -193,7 +208,71 @@ private fun GroupChallengeChosenCard(offer: GroupChallengeOffer, accentColor: Co
             fontWeight = FontWeight.SemiBold,
             color = accentColor,
         )
-        GroupChallengeOfferLines(name = groupChallengeName(offer.key), targets = groupChallengeTargets(offer))
+        if (progress == null) {
+            GroupChallengeOfferLines(name = groupChallengeName(offer.key), targets = groupChallengeTargets(offer))
+        } else {
+            Text(
+                text = groupChallengeName(offer.key),
+                fontSize = MeeshyFontSize.label,
+                fontWeight = FontWeight.SemiBold,
+                color = MeeshyTheme.tokens.textPrimary,
+            )
+            GroupChallengeProgressLines(progress = progress, accentColor = accentColor)
+        }
+    }
+}
+
+/** La barre commune, puis la phrase du groupe et de ma part ; fini, le défi relevé, et le signe à qui a contribué. */
+@Composable
+private fun GroupChallengeProgressLines(progress: GroupChallengeProgressView, accentColor: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs)) {
+        GroupChallengeProgressBar(ratio = progress.ratio, accentColor = accentColor)
+        Text(
+            text = groupChallengeProgressText(progress),
+            fontSize = MeeshyFontSize.small,
+            color = MeeshyTheme.tokens.textMuted,
+            modifier = Modifier.testTag("conversation-group-challenge-progress"),
+        )
+        if (progress.done) {
+            Text(
+                text = stringResource(R.string.group_challenge_done),
+                fontSize = MeeshyFontSize.small,
+                fontWeight = FontWeight.SemiBold,
+                color = accentColor,
+                modifier = Modifier.testTag("conversation-group-challenge-done"),
+            )
+        }
+        if (progress.sign) {
+            Text(
+                text = stringResource(R.string.group_challenge_sign),
+                fontSize = MeeshyFontSize.small,
+                color = MeeshyTheme.tokens.textPrimary,
+                modifier = Modifier.testTag("conversation-group-challenge-sign"),
+            )
+        }
+    }
+}
+
+/** Décorative : la phrase dit déjà l'avancée. Aucune animation de largeur, la barre se pose à sa valeur. */
+@Composable
+private fun GroupChallengeProgressBar(ratio: Double, accentColor: Color) {
+    val shape = RoundedCornerShape(percent = 50)
+    Box(
+        modifier = Modifier
+            .padding(top = MeeshySpacing.xxs)
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(shape)
+            .background(MeeshyTheme.tokens.textPrimary.copy(alpha = MeeshyOpacity.faint))
+            .clearAndSetSemantics {},
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(ratio.coerceIn(0.0, 1.0).toFloat())
+                .clip(shape)
+                .background(accentColor),
+        )
     }
 }
 
@@ -213,6 +292,19 @@ private fun groupChallengeName(key: String): String = stringResource(
 private fun groupChallengeTargets(offer: GroupChallengeOffer): String {
     val format = NumberFormat.getIntegerInstance(LocalConfiguration.current.locales[0])
     return stringResource(R.string.group_challenge_targets, format.format(offer.partTarget), format.format(offer.commonTarget))
+}
+
+/** Une phrase, lue telle quelle par TalkBack : le groupe, puis ma part, chacun contre sa cible. */
+@Composable
+private fun groupChallengeProgressText(progress: GroupChallengeProgressView): String {
+    val format = NumberFormat.getIntegerInstance(LocalConfiguration.current.locales[0])
+    return stringResource(
+        R.string.group_challenge_progress,
+        format.format(progress.total),
+        format.format(progress.commonTarget),
+        format.format(progress.mine),
+        format.format(progress.partTarget),
+    )
 }
 
 @Composable

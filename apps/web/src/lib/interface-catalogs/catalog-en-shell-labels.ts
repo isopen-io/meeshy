@@ -123,6 +123,7 @@ const enShellLabels = {
   'composer.recording.inProgress': 'Recording',
   'composer.recording.seconds': '{seconds} s',
   'composer.recording.minutes': '{minutes} min {seconds} s',
+  'composer.recording.remaining': '{seconds} s left',
   'composer.pending.group': 'Pending attachments',
   'composer.notice.dismiss': 'Dismiss warning',
   'composer.format.toolbar': 'Formatting',

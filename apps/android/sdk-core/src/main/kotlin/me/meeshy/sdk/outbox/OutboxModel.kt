@@ -1,6 +1,9 @@
 package me.meeshy.sdk.outbox
 
 import me.meeshy.core.database.entity.OutboxEntity
+import me.meeshy.sdk.model.AudioKind
+import me.meeshy.sdk.model.ContentOrigin
+import me.meeshy.sdk.model.media.UploadProvenance
 import timber.log.Timber
 
 /** Mutation kinds the outbox can carry (ARCHITECTURE.md §5). */
@@ -377,7 +380,16 @@ public data class MediaUploadPayload(
     val uploadContext: String? = null,
     val conversationId: String? = null,
     val messageCid: String? = null,
-)
+    /** Ce que la pièce déclare de sa naissance (#21177) ; absent pour toute ligne antérieure. */
+    val origin: String? = null,
+    /** La nature d'un audio (#21179) ; absente pour toute autre pièce. */
+    val audioKind: String? = null,
+    /** L'appel qu'une messagerie suit (#21180) ; absent pour toute autre pièce et toute ligne antérieure. */
+    val voicemailCallId: String? = null,
+) {
+    val provenance: UploadProvenance
+        get() = UploadProvenance(ContentOrigin.fromWire(origin), AudioKind.fromWire(audioKind), voicemailCallId)
+}
 
 /**
  * Payload of a `CREATE_COMMENT` outbox row. The row's `targetId` is the post commented (a server id: the route

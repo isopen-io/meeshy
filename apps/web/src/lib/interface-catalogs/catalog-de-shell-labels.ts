@@ -123,6 +123,7 @@ const deShellLabels = {
   'composer.recording.inProgress': 'Aufnahme läuft',
   'composer.recording.seconds': '{seconds} s',
   'composer.recording.minutes': '{minutes} min {seconds} s',
+  'composer.recording.remaining': 'noch {seconds} s',
   'composer.pending.group': 'Ausstehende Anhänge',
   'composer.notice.dismiss': 'Hinweis schließen',
   'composer.format.toolbar': 'Formatierung',

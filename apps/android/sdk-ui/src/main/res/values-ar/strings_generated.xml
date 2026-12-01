@@ -314,6 +314,10 @@
     <string name="kit_field_count">%1$s من %2$s حرف</string>
     <string name="kit_field_limit_reached">تم بلوغ الحد الأقصى للأحرف</string>
     <string name="kit_progress_ring_busy">قيد التنفيذ</string>
+    <string name="kit_progress_ring_countdown_continuous">مستمر</string>
+    <string name="kit_progress_ring_countdown_hours">متبقٍ %1$d س %2$02d</string>
+    <string name="kit_progress_ring_countdown_minutes">متبقٍ %1$d دقيقة</string>
+    <string name="kit_progress_ring_countdown_over">انتهى</string>
     <string name="language_strip_more">لغات أخرى</string>
     <string name="lentille_mode_menu_selected">محدد</string>
     <string name="live_location_sharing_by">يشارك %1$s موقعه</string>

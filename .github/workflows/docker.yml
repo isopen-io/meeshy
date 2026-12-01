@@ -33,6 +33,11 @@ on:
       - 'packages/shared/**'
       - 'infrastructure/docker/**'
       - '.github/workflows/docker.yml'
+      # #11546 — l'image du gateway s'installe depuis ces lockfiles, figés : un
+      # lockfile changé seul (correctif d'une dépendance transitive) doit la
+      # reconstruire.
+      - 'bun.lock'
+      - 'pnpm-lock.yaml'
 
   workflow_dispatch:
     inputs:
@@ -229,7 +234,7 @@ jobs:
               echo "agent=true" >> $GITHUB_OUTPUT
             else
             echo "webapp=$([[ "$CHANGED" == *"apps/web/"* ]] || [[ "$CHANGED" == *"packages/design-tokens/"* ]] || [[ "$CHANGED" == *"packages/shared/"* ]] && echo true || echo false)" >> $GITHUB_OUTPUT
-            echo "gateway=$([[ "$CHANGED" == *"services/gateway/"* ]] || [[ "$CHANGED" == *"packages/shared/"* ]] && echo true || echo false)" >> $GITHUB_OUTPUT
+            echo "gateway=$([[ "$CHANGED" == *"services/gateway/"* ]] || [[ "$CHANGED" == *"packages/shared/"* ]] || grep -qxE 'bun\.lock|pnpm-lock\.yaml' <<< "$CHANGED" && echo true || echo false)" >> $GITHUB_OUTPUT
             echo "translator=$([[ "$CHANGED" == *"services/translator/"* ]] || [[ "$CHANGED" == *"packages/shared/"* ]] && echo true || echo false)" >> $GITHUB_OUTPUT
             echo "agent=$([[ "$CHANGED" == *"services/agent/"* ]] || [[ "$CHANGED" == *"packages/shared/"* ]] && echo true || echo false)" >> $GITHUB_OUTPUT
             fi

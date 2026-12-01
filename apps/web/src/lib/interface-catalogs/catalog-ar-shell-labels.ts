@@ -123,6 +123,7 @@ const arShellLabels = {
   'composer.recording.inProgress': 'جارٍ التسجيل',
   'composer.recording.seconds': '{seconds} ث',
   'composer.recording.minutes': '{minutes} د {seconds} ث',
+  'composer.recording.remaining': 'يتبقى {seconds} ث',
   'composer.pending.group': 'مرفقات في الانتظار',
   'composer.notice.dismiss': 'إغلاق التنبيه',
   'composer.format.toolbar': 'التنسيق',
