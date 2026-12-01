@@ -1,6 +1,7 @@
 package me.meeshy.ui.component.bubble
 
 import androidx.compose.runtime.Immutable
+import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.sdk.model.MeeshyMediaConsumption
 import me.meeshy.sdk.model.MessageTranscriptionSegment
 import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
@@ -175,6 +176,10 @@ public data class BubbleAudio(
     /** La langue de la transcription d'origine, puis celles des pistes traduites : les drapeaux du pied d'une pile. */
     val originalLanguage: String? = null,
     val translatedLanguages: List<String> = emptyList(),
+    /** Ce que l'audio est (#21179) : vocal, fichier, copie de talkie ou message après un appel manqué. */
+    val presentation: AudioPresentation = AudioPresentation.VOICE,
+    /** Le nom montré d'un fichier audio ; `null` pour toute autre nature, dont le nom n'est jamais montré. */
+    val fileName: String? = null,
 ) {
     /** La durée déclarée en millisecondes, 0 quand elle est inconnue. */
     val declaredDurationMs: Long get() = (durationSeconds ?: 0).coerceAtLeast(0) * 1000L

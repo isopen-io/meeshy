@@ -308,13 +308,12 @@ extension VoIPPushManager: PKPushRegistryDelegate {
         // VoIP token. So when the payload is malformed (stale push from the
         // leaked-push window, or unrelated data push misrouted here), report
         // a phantom call and immediately end it.
-        let payloadType = data["type"] as? String
-        let hasCallId = (data["callId"] as? String).map { !$0.isEmpty } ?? false
-        let isCallPayload = (payloadType == "call" || payloadType == "voip_call") && hasCallId
+        let activeUserId = MainActor.assumeIsolated { AuthManager.shared.persistedActiveUserId }
+        let decision = VoIPRingDecision.decide(payload: data, activeUserId: activeUserId)
 
-        guard isCallPayload else {
+        guard decision == .ring else {
             Self.reportPhantomCall(callId: nil)
-            logger.error("VoIP push without valid call payload — reporting phantom call (type=\(payloadType ?? "nil"))")
+            logger.error("VoIP push without valid call payload or account — reporting phantom call (\(decision.logLabel, privacy: .public), type=\(dbgType, privacy: .public))")
             completion()
             return
         }

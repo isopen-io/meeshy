@@ -103,6 +103,8 @@ public data class BubbleContent(
      * meaningful when [isForwarded] is true.
      */
     val forwardAttribution: ForwardAttribution = ForwardAttribution.Anonymous,
+    /** #21177 — le texte ou une pièce vient d'ailleurs (collé, importé, transféré) ; jamais sans origine connue. */
+    val isExternalOrigin: Boolean = false,
     val isStarred: Boolean = false,
     /** Le DERNIER message reçu du fil : lui seul porte le smiley d'ajout de réaction (iOS). */
     val isLastReceivedMessage: Boolean = false,

@@ -55,4 +55,5 @@ fun LastMessagePreviewLabels.withMediaKinds(strings: MediaKindStrings): LastMess
     voice = MediaKindLabel.summary(MediaKindLabel.Kind.AUDIO, strings),
     file = MediaKindLabel.summary(MediaKindLabel.Kind.FILE, strings),
     location = MediaKindLabel.summary(MediaKindLabel.Kind.LOCATION, strings),
+    mediaKinds = strings,
 )
