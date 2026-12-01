@@ -33,6 +33,12 @@ data class SavedAccount(
      * every account then kept its session, so absence means `true`.
      */
     val keepsSession: Boolean = true,
+    /**
+     * #21245 — le serveur qui a émis la session de ce compte (iOS `serverOrigin`). Le reprendre applique d'abord cet
+     * environnement : son jeton ne part jamais ailleurs. Absente dans une entrée écrite avant : [SavedAccounts.adoptOrigins]
+     * lui donne l'environnement de l'appareil au moment de la migration, une fois pour toutes.
+     */
+    val serverOrigin: String? = null,
 ) {
     /**
      * The name rendered on the picker row — iOS `shortName` (`displayName ??
@@ -41,7 +47,26 @@ data class SavedAccount(
      */
     val shortName: String
         get() = displayName?.takeIf { it.isNotBlank() } ?: username
+
+    /** Le cas nominal : la production ne se signale pas. */
+    val isProduction: Boolean
+        get() = serverOrigin == null || ServerEnvironment.resolving(serverOrigin).environment == ServerEnvironment.PRODUCTION
+
+    /** Ce que la rangée dit d'un compte HORS production : le nom de l'environnement, ou l'hôte d'un serveur personnalisé. */
+    val environmentLabel: String?
+        get() {
+            val origin = serverOrigin ?: return null
+            val resolved = ServerEnvironment.resolving(origin)
+            return when (resolved.environment) {
+                ServerEnvironment.PRODUCTION -> null
+                ServerEnvironment.CUSTOM -> runCatching { java.net.URI(origin).host }.getOrNull() ?: origin
+                else -> resolved.environment.label
+            }
+        }
 }
+
+/** Ce que la migration des origines rend : la liste, et si elle doit être réécrite (#21245). */
+data class OriginMigration(val accounts: List<SavedAccount>, val rewritten: Boolean)
 
 /**
  * Pure transforms over the remembered-account list — port of the saved-account
@@ -103,4 +128,40 @@ object SavedAccounts {
      */
     fun showPicker(accounts: List<SavedAccount>, showNormalLogin: Boolean): Boolean =
         accounts.isNotEmpty() && !showNormalLogin
+
+    /**
+     * #21245 — une entrée écrite avant que les comptes ne retiennent leur environnement reçoit [fallbackOrigin] (celui
+     * de l'appareil) ; [OriginMigration.rewritten] dit que la liste doit être réécrite, une fois pour toutes.
+     */
+    fun adoptOrigins(accounts: List<SavedAccount>, fallbackOrigin: String): OriginMigration {
+        if (accounts.none { it.serverOrigin == null }) return OriginMigration(accounts, rewritten = false)
+        return OriginMigration(accounts.map { it.copy(serverOrigin = it.serverOrigin ?: fallbackOrigin) }, rewritten = true)
+    }
+
+    /**
+     * La liste après l'ouverture d'une session (iOS `SavedAccountsFormat.upserting`) : son entrée devient la plus
+     * récente, dans [serverOrigin]. [keepsSession] absent garde le choix déjà fait — `true` pour un compte neuf.
+     */
+    fun opened(
+        accounts: List<SavedAccount>,
+        id: String,
+        username: String,
+        displayName: String?,
+        avatarUrl: String?,
+        nowMillis: Long,
+        keepsSession: Boolean?,
+        serverOrigin: String,
+    ): List<SavedAccount> {
+        val known = find(accounts, id)
+        val account = SavedAccount(
+            id = id,
+            username = username,
+            displayName = displayName,
+            avatarUrl = avatarUrl,
+            lastActiveAtMillis = nowMillis,
+            keepsSession = keepsSession ?: known?.keepsSession ?: true,
+            serverOrigin = serverOrigin,
+        )
+        return upsert(accounts, account)
+    }
 }

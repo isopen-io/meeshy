@@ -154,6 +154,7 @@ fun SettingsScreen(
                         onOpenDeleteAccount = onOpenDeleteAccount,
                         onOpenVoiceProfile = onOpenVoiceProfile,
                         signOutEnabled = !logoutPhase.blocksInteraction,
+                        onAccountLeft = onSignedOut,
                         onSignOut = {
                             haptics.heavy()
                             signOutViewModel.onEvent(SignOutEvent.Requested)
@@ -223,6 +224,7 @@ private fun SettingsHubSectionHost(
     onOpenDeleteAccount: () -> Unit,
     onOpenVoiceProfile: () -> Unit,
     signOutEnabled: Boolean,
+    onAccountLeft: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     val rows = section.rows
@@ -244,6 +246,9 @@ private fun SettingsHubSectionHost(
         SettingsHubSectionId.ABOUT -> SettingsAboutSection(
             rows, appVersion, onOpenAbout, onOpenTerms, onOpenPrivacyPolicy, onOpenLicenses, onOpenDiagnostics,
         )
-        SettingsHubSectionId.SIGN_OUT -> SettingsSignOutButton(enabled = signOutEnabled, onClick = onSignOut)
+        SettingsHubSectionId.SIGN_OUT -> Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
+            SettingsSwitchAccountButton(enabled = signOutEnabled, onAccountLeft = onAccountLeft)
+            SettingsSignOutButton(enabled = signOutEnabled, onClick = onSignOut)
+        }
     }
 }

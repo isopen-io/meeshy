@@ -14,6 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.feature.auth.R
 import me.meeshy.sdk.auth.AuthRepository
 import me.meeshy.sdk.auth.LoginHandoffs
+import me.meeshy.sdk.auth.AccountSessions
 import me.meeshy.sdk.auth.SavedAccountsStore
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.model.MeeshyUser
@@ -48,6 +49,8 @@ data class AuthUiState(
     /** Un compte (JWT) est connecté, pas seulement une session d'invité de lien : un lien de visiteur en attente ne se rejoue qu'alors. */
     val hasAccount: Boolean = false,
     val savedAccounts: List<SavedAccount> = emptyList(),
+    /** #21245 — les comptes dont la session est gardée : leur rangée dit « Connecté », les toucher n'ouvre aucune saisie. */
+    val keptAccountIds: Set<String> = emptySet(),
     val selectedAccount: SavedAccount? = null,
     val showNormalLogin: Boolean = false,
     val selectedEnvironment: ServerEnvironment = ServerEnvironment.PRODUCTION,
@@ -131,6 +134,8 @@ class AuthViewModel @Inject constructor(
     private val config: MeeshyConfig,
     private val serverEnvironmentStore: ServerEnvironmentStore,
     private val loginHandoffs: LoginHandoffs = LoginHandoffs(),
+    /** #21245 — les sessions des comptes, chacune dans son environnement ; absentes, la connexion garde son comportement d'avant. */
+    private val accountSessions: AccountSessions? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -165,7 +170,11 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             savedAccountsStore.accounts.collect { accounts ->
                 _state.update {
-                    it.copy(savedAccounts = accounts, offersKeepSignedIn = offersKeepSignedIn(accounts))
+                    it.copy(
+                        savedAccounts = accounts,
+                        keptAccountIds = keptAccountIds(accounts),
+                        offersKeepSignedIn = offersKeepSignedIn(accounts),
+                    )
                 }
             }
         }
@@ -200,9 +209,12 @@ class AuthViewModel @Inject constructor(
     }
 
     private suspend fun restoreBackedUpSession() {
-        withTimeoutOrNull(RESTORE_TIMEOUT_MILLIS) { authRepository.restoreBackedUpSession() }?.let(::sessionOpened)
+        withTimeoutOrNull(RESTORE_TIMEOUT_MILLIS) { authRepository.restoreBackedUpSession() }?.let { sessionOpened(it, restored = true) }
         _state.update { it.copy(isRestoringSession = false) }
     }
+
+    private fun keptAccountIds(accounts: List<SavedAccount>): Set<String> =
+        authRepository.accountsKeepingASession(accounts.filter { it.keepsSession }.map { it.id })
 
     private fun offersKeepSignedIn(accounts: List<SavedAccount>): Boolean =
         KeepSignedInPolicy.offers(accounts, activeId = null, accountsWithTokens = authRepository.accountsKeepingASession(accounts.map { it.id }))
@@ -220,8 +232,46 @@ class AuthViewModel @Inject constructor(
         _state.update { it.copy(password = value, errorMessage = null, errorRes = null) }
     }
 
-    /** A saved-account row was tapped — prefill its username, focus jumps to password. */
+    /**
+     * Un compte enregistré a été touché (iOS `LoginView.select` + `switchAccount`, #21245). Son environnement s'applique
+     * d'abord : une session gardée reprend sans mot de passe (l'app se relance sur son serveur) ; sinon la saisie du mot
+     * de passe s'ouvre, face au serveur de SON environnement — l'app se relance d'abord quand ce n'est pas celui en cours.
+     */
     fun selectAccount(account: SavedAccount) {
+        val sessions = accountSessions
+        if (sessions != null) {
+            if (!sessions.plan(account).asksPassword) return resumeKept(sessions, account)
+            if (sessions.adoptEnvironment(account)) return restartOnEnvironmentOf()
+        }
+        prefill(account)
+    }
+
+    private fun resumeKept(sessions: AccountSessions, account: SavedAccount) {
+        if (_state.value.isSubmitting) return
+        _state.update { it.copy(isSubmitting = true, errorMessage = null, errorRes = null) }
+        viewModelScope.launch {
+            val resumed = sessions.resume(account)
+            _state.update {
+                it.copy(
+                    isSubmitting = false,
+                    restartToApplyEnvironment = resumed,
+                    errorRes = R.string.common_error_generic.takeUnless { resumed },
+                )
+            }
+        }
+    }
+
+    private fun restartOnEnvironmentOf() {
+        _state.update {
+            it.copy(
+                selectedEnvironment = serverEnvironmentStore.selectedEnvironment,
+                customHostInput = serverEnvironmentStore.customHost,
+                restartToApplyEnvironment = true,
+            )
+        }
+    }
+
+    private fun prefill(account: SavedAccount) {
         _state.update {
             it.copy(
                 selectedAccount = account,
@@ -450,18 +500,24 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    private fun sessionOpened(user: MeeshyUser) {
+    private fun sessionOpened(user: MeeshyUser, restored: Boolean = false) {
         realtimeCoordinator.onAuthenticatedChanged(true)
-        savedAccountsStore.upsert(
-            SavedAccount(
-                id = user.id,
-                username = user.username,
-                displayName = user.displayName,
-                avatarUrl = user.avatar,
-                lastActiveAtMillis = cacheClock.nowMillis(),
-                keepsSession = _state.value.keepsNewSession,
-            ),
-        )
+        val sessions = accountSessions
+        if (sessions != null) {
+            sessions.recordOpened(user, keepsSession = _state.value.keepsNewSession, restored = restored)
+        } else {
+            savedAccountsStore.upsert(
+                SavedAccount(
+                    id = user.id,
+                    username = user.username,
+                    displayName = user.displayName,
+                    avatarUrl = user.avatar,
+                    lastActiveAtMillis = cacheClock.nowMillis(),
+                    keepsSession = _state.value.keepsNewSession,
+                    serverOrigin = config.serverOrigin,
+                ),
+            )
+        }
         _state.update {
             it.copy(
                 isSubmitting = false,
@@ -535,6 +591,7 @@ class AuthViewModel @Inject constructor(
         // logout should reset (SessionTeardown.wipe() doesn't touch either).
         _state.value = AuthUiState(
             savedAccounts = savedAccountsStore.accounts.value,
+            keptAccountIds = keptAccountIds(savedAccountsStore.accounts.value),
             selectedEnvironment = serverEnvironmentStore.selectedEnvironment,
             customHostInput = serverEnvironmentStore.customHost,
             showEnvironmentSelector = config.enableLogging,

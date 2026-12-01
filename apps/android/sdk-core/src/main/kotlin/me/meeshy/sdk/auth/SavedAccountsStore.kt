@@ -9,6 +9,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.auth.SavedAccount
 import me.meeshy.sdk.model.auth.SavedAccounts
+import me.meeshy.sdk.model.auth.ServerEnvironment
 
 /**
  * Persistent, observable store of remembered accounts — the Android building block
@@ -55,12 +56,13 @@ class InMemorySavedAccountsStore(
 class SharedPrefsSavedAccountsStore(
     context: Context,
     private val json: Json,
+    fallbackOrigin: () -> String = { ServerEnvironment.PRODUCTION.origin },
 ) : SavedAccountsStore {
 
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
-    private val _accounts = MutableStateFlow(SavedAccounts.sorted(decode(prefs.getString(KEY_ITEMS, null))))
+    private val _accounts = MutableStateFlow(load(fallbackOrigin))
     override val accounts: StateFlow<List<SavedAccount>> = _accounts.asStateFlow()
 
     override fun upsert(account: SavedAccount) = mutate { SavedAccounts.upsert(it, account) }
@@ -71,6 +73,18 @@ class SharedPrefsSavedAccountsStore(
         if (next == _accounts.value) return
         prefs.edit().putString(KEY_ITEMS, json.encodeToString(SERIALIZER, next)).apply()
         _accounts.value = next
+    }
+
+    /**
+     * #21245 — un compte enregistré avant que les comptes ne retiennent leur environnement reçoit celui de l'appareil,
+     * et la liste est réécrite une fois : un changement d'environnement plus tard ne le déplacera pas.
+     */
+    private fun load(fallbackOrigin: () -> String): List<SavedAccount> {
+        val decoded = decode(prefs.getString(KEY_ITEMS, null))
+        if (decoded.none { it.serverOrigin == null }) return SavedAccounts.sorted(decoded)
+        val migrated = SavedAccounts.sorted(SavedAccounts.adoptOrigins(decoded, fallbackOrigin()).accounts)
+        prefs.edit().putString(KEY_ITEMS, json.encodeToString(SERIALIZER, migrated)).apply()
+        return migrated
     }
 
     private fun decode(raw: String?): List<SavedAccount> =
