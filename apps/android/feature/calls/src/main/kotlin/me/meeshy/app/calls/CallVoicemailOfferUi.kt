@@ -1,0 +1,100 @@
+package me.meeshy.app.calls
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.delay
+import me.meeshy.feature.calls.R
+import me.meeshy.sdk.call.PendingVoicemailStore
+import me.meeshy.sdk.model.call.CallVoicemailOffer
+import me.meeshy.sdk.model.call.CallVoicemailOfferLaw
+import me.meeshy.sdk.model.call.EndedCallFacts
+import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshySpacing
+
+/** Le pont de l'écran de fin vers [PendingVoicemailStore] : la demande survit à l'écran et rejoint la conversation. */
+@HiltViewModel
+class CallVoicemailViewModel @Inject constructor(
+    private val store: PendingVoicemailStore,
+) : ViewModel() {
+    fun leave(offer: CallVoicemailOffer) = store.leave(offer)
+}
+
+/** L'offre « Laisser un message » de l'appel qui vient de finir (#21180) ; `null` quand la loi n'en propose pas. */
+@Composable
+internal fun rememberCallVoicemailOffer(state: CallUiState, viewModel: CallViewModel, config: CallConfig): CallVoicemailOffer? {
+    val call = viewModel.activeConfig.takeUnless { it == CallConfig.EMPTY } ?: config
+    val offer = remember(state.isEnded, state.endReason, state.durationLabel, viewModel.activeCallId) {
+        if (!state.isEnded) return@remember null
+        CallVoicemailOfferLaw.offer(
+            EndedCallFacts(
+                reason = state.endReason,
+                isOutgoing = call.isOutgoing,
+                isGroupCall = viewModel.isGroupCall,
+                wasConnected = state.durationLabel != null,
+                conversationId = call.conversationId,
+                callId = viewModel.activeCallId,
+            ),
+        )
+    }
+    return offer
+}
+
+/** L'offre telle que l'écran la montre : retirée après [CallVoicemailOfferLaw.OFFER_MILLIS], même si le panneau reste. */
+@Composable
+internal fun rememberShownVoicemailOffer(offer: CallVoicemailOffer?): CallVoicemailOffer? {
+    var shown by remember(offer) { mutableStateOf(offer != null) }
+    LaunchedEffect(offer) {
+        if (offer == null) return@LaunchedEffect
+        delay(CallVoicemailOfferLaw.OFFER_MILLIS)
+        shown = false
+    }
+    return offer?.takeIf { shown }
+}
+
+/** « 🎙 Laisser un message » : capsule libellée de 48 dp, lue comme un bouton par TalkBack. */
+@Composable
+internal fun CallVoicemailCapsule(onClick: () -> Unit) {
+    val label = stringResource(R.string.call_action_leave_voicemail)
+    Row(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(CircleShape)
+            .background(CallPalette.BrandDeep)
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+            .padding(horizontal = MeeshySpacing.xxl, vertical = MeeshySpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(MeeshyIcons.Mic, contentDescription = null, tint = CallPalette.Ink)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = CallPalette.Ink,
+        )
+    }
+}

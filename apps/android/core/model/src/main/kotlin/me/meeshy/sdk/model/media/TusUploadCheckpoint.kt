@@ -41,7 +41,7 @@ public object TusCheckpointKey {
             thumbHash.orEmpty(),
             transcription?.let(TusMetadataBudget::transcriptionValue).orEmpty(),
             if (capturedInApp || provenance.capturedInApp) "inApp" else "",
-        ) + listOfNotNull(provenance.declaredOrigin, provenance.audioKind?.wire)
+        ) + listOfNotNull(provenance.declaredOrigin, provenance.audioKind?.wire, provenance.declaredVoicemailCallId)
         val fingerprint = declared.takeUnless { parts -> parts.all { it.isEmpty() } }?.let { parts ->
             MessageDigest.getInstance("SHA-256").digest(parts.joinToString("\u001F").toByteArray(Charsets.UTF_8))
                 .take(FINGERPRINT_BYTES).joinToString("") { "%02x".format(it) }

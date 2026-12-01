@@ -359,6 +359,9 @@ internal class ChatHostActions(
     val onAudioLanguage: (String, String) -> Unit = { _, _ -> },
     /** Réagir, répondre et transférer depuis le plein écran d'un vocal (#16176). */
     val audioFullscreenReplies: me.meeshy.app.chat.audio.AudioFullscreenReplyController? = null,
+    /** #21180 — « Laisser un message » : le dictaphone s'ouvre de lui-même quand l'écran de fin d'appel l'a demandé. */
+    val voicemailAutoStart: StateFlow<Boolean>? = null,
+    val voicemailAutoStartConsumed: () -> Unit = {},
 )
 
 internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
@@ -417,7 +420,8 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     removePendingAttachment = { id -> controllers.find<ComposerTrayController>()?.remove(id) },
     stagePendingUris = { uris -> controllers.find<ComposerTrayController>()?.stageUris(uris) },
     stageFile = { file, mime ->
-        controllers.find<ComposerTrayController>()?.stageFile(file, mime, provenance = UploadProvenance(ContentOrigin.CAPTURED))
+        val provenance = controllers.find<VoicemailComposerController>()?.voiceProvenance() ?: UploadProvenance(ContentOrigin.CAPTURED)
+        controllers.find<ComposerTrayController>()?.stageFile(file, mime, provenance = provenance)
     },
     pickPastedFile = { file, name, mime ->
         controllers.find<ComposerTrayController>()?.stageFile(file, mime, name, UploadProvenance(ContentOrigin.PASTED))
@@ -487,6 +491,8 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     toggleStars = this::toggleStars,
     onAudioLanguage = this::selectAudioLanguage,
     audioFullscreenReplies = controllers.find<me.meeshy.app.chat.audio.AudioFullscreenReplyController>(),
+    voicemailAutoStart = controllers.find<VoicemailComposerController>()?.autoStart,
+    voicemailAutoStartConsumed = { controllers.find<VoicemailComposerController>()?.autoStartConsumed() },
 )
 
 /** Le rendu de l'éditeur audio est un m4a (AAC), comme la prise du micro. */

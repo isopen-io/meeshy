@@ -662,6 +662,7 @@ internal class ChatComposerController(
                 effectFlags = effects.flags,
                 origin = item.provenance.origin?.wire,
                 audioKind = item.provenance.audioKind?.wire,
+                voicemailCallId = item.provenance.declaredVoicemailCallId,
             )
         }
         tray.release(batch)
