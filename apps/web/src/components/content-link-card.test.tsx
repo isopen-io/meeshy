@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 
 import { accentOnMedia } from '@meeshy/shared/utils/accent-on-media';
 import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
-import type { ContentLinkTarget } from '@meeshy/shared/utils/content-link';
+import { contentWebUrl, type ContentLinkTarget } from '@meeshy/shared/utils/content-link';
 import { publicationVisualSeed } from '@meeshy/shared/utils/publication-visual-seed';
 import { PUBLICATION_VISUAL_PALETTE_COLORS } from '@meeshy/shared/utils/publication-visual-palettes';
 
@@ -16,6 +16,7 @@ import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { postQueryKey } from '@/lib/api/publication-detail';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { publicWebOrigin } from '@/lib/links/public-origin';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ContentLinkSlot } from './content-link-card';
@@ -114,6 +115,7 @@ const mount = async (params: {
   readonly excludePostId?: string;
   readonly viewerId?: string;
   readonly onBubbleClick?: () => void;
+  readonly bubble?: Readonly<Partial<Record<'onPointerDown' | 'onPointerMove' | 'onContextMenu', () => void>>>;
 }) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   params.seed?.(client);
@@ -133,7 +135,17 @@ const mount = async (params: {
     />
   );
   await act(async () => {
-    root.render(<QueryClientProvider client={client}>{params.onBubbleClick === undefined ? slot : <div onClick={params.onBubbleClick}>{slot}</div>}</QueryClientProvider>);
+    root.render(
+      <QueryClientProvider client={client}>
+        {params.onBubbleClick === undefined && params.bubble === undefined ? (
+          slot
+        ) : (
+          <div onClick={params.onBubbleClick} {...params.bubble}>
+            {slot}
+          </div>
+        )}
+      </QueryClientProvider>,
+    );
   });
   await settle();
   return { host, calls, client };
@@ -272,13 +284,17 @@ describe('la carte d’un contenu — ce qu’elle montre', () => {
 });
 
 describe('la carte d’un contenu — le geste et l’accessibilité', () => {
-  test('UN lien étiré, dans l’app, à la place du contenu : un réel ouvre le lecteur de réels ; l’auteur ouvre son profil', async () => {
+  test('« Ouvrir » et le média désignent le contenu à sa place : un réel ouvre le lecteur de réels ; l’auteur ouvre son profil', async () => {
     const { host } = await mount({ candidates: [direct()], seed: seedPost(reel()) });
     expect(host.querySelectorAll('a[data-content-card-open]')).toHaveLength(1);
     expect(cardOf(host)?.getAttribute('href')).toBe(`/reel/${POST_ID}?from=link_preview`);
-    expect(cardOf(host)?.children).toHaveLength(0);
+    const face = host.querySelector('a[data-content-card-face-open]');
+    expect(face?.getAttribute('href')).toBe(`/reel/${POST_ID}?from=link_preview`);
+    expect(face?.closest('[data-content-card-face]')).not.toBeNull();
+    expect(face?.getAttribute('tabindex')).toBe('-1');
+    expect(face?.getAttribute('aria-hidden')).toBe('true');
     expect(host.querySelector('a[data-content-card-profile]')?.getAttribute('href')).toBe('/u/amani');
-    expect(host.querySelectorAll('a')).toHaveLength(2);
+    expect(host.querySelectorAll('a')).toHaveLength(3);
   });
 
   test('le type SERVI choisit la porte ; une humeur ouvre sa page, un type inconnu le détail', async () => {
@@ -288,11 +304,12 @@ describe('la carte d’un contenu — le geste et l’accessibilité', () => {
     expect(cardOf(unknown.host)?.getAttribute('href')).toBe(`/feeds/post/${POST_ID}?from=link_preview`);
   });
 
-  test('UN élément prononcé : type, auteur, texte, vues ; l’indice dit ce que fait le geste ; j’aime et favori se disent sur leurs boutons', async () => {
+  test('la carte se prononce une fois : type, auteur, texte, vues ; Copier le lien et Ouvrir sont deux actions nommées ; j’aime et favori se disent sur leurs boutons', async () => {
     const { host } = await mount({ candidates: [direct()], seed: seedPost(reel()) });
-    const card = cardOf(host);
-    expect(card?.getAttribute('aria-label')).toBe('Reel by Amani Diallo. Good morning everyone. 1234 views');
-    expect(card?.getAttribute('aria-description')).toBe('Opens the content');
+    expect(host.querySelector('article[data-content-card="card"]')?.getAttribute('aria-label')).toBe('Reel by Amani Diallo. Good morning everyone. 1234 views');
+    expect(cardOf(host)?.getAttribute('aria-label')).toBe('Open');
+    expect(host.querySelector('button[data-content-card-copy]')?.getAttribute('aria-label')).toBe('Copy link');
+    expect(host.querySelector('[data-content-card-title]')?.closest('[aria-hidden="true"]')).not.toBeNull();
     const like = host.querySelector('button[data-content-card-stat="likes"]');
     expect(like?.getAttribute('aria-label')).toBe('Like, 12');
     expect(like?.getAttribute('aria-pressed')).toBe('false');
@@ -579,5 +596,150 @@ describe('la carte d’un contenu — la pastille de langue (Prisme)', () => {
   test('sans média, elle passe sur la face, dans la bande de l’auteur', async () => {
     const { host } = await mount({ candidates: [direct('POST')], seed: seedPost(reel({ type: 'POST', media: [] })) });
     expect(host.querySelector('[data-content-card-author] [data-prism-toggle]')).not.toBeNull();
+  });
+});
+
+/**
+ * **LA RANGÉE D'ACTION ET LES GESTES DE LA BULLE** (#21175) — le pied de carte
+ * porte le titre, le texte servi, « Copier le lien » et « Ouvrir » ; le média
+ * n'ouvre que sur un toucher franc, et tout le reste de la carte appartient à
+ * la bulle : balayage, appui long, clic.
+ */
+describe('la carte d’un contenu — la rangée d’action et les gestes de la bulle (#21175)', () => {
+  const detailSheet = () => document.querySelector<HTMLDialogElement>('dialog[data-publication-detail]');
+  const until = async (predicate: () => boolean) => {
+    for (let tour = 0; tour < 100 && !predicate(); tour += 1) await settle();
+  };
+  const faceOf = (host: HTMLElement) => host.querySelector<HTMLAnchorElement>('a[data-content-card-face-open]');
+  const pointer = (type: string, x: number, y: number) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'touch', isPrimary: true });
+  const clickAt = (x: number, y: number) => new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
+  const withMedia = () => seedPost(reel({ type: 'POST', media: [video()] }));
+  afterEach(() => {
+    detailSheet()?.close();
+  });
+
+  test('le pied de carte : le titre sur une ligne, le texte servi sous le Prisme, puis Copier le lien et Ouvrir', async () => {
+    const { host } = await mount({ candidates: [direct('POST')], seed: withMedia(), viewerId: 'u-kofi' });
+    const row = host.querySelector<HTMLElement>('[data-content-card-actions]');
+    expect(row?.querySelector('[data-content-card-title]')?.textContent).toBe('Post by Amani Diallo');
+    expect(row?.querySelector('[data-content-card-text]')?.textContent).toBe('Good morning everyone');
+    const controls = [...(row?.querySelectorAll<HTMLElement>('button[data-content-card-copy], a[data-content-card-open]') ?? [])];
+    expect(controls.map((control) => (control.hasAttribute('data-content-card-copy') ? 'copy' : 'open'))).toEqual(['copy', 'open']);
+  });
+
+  test('toucher le titre ou le texte n’ouvre rien : le clic reste à la bulle', async () => {
+    let bubble = 0;
+    const { host } = await mount({ candidates: [direct('POST')], seed: withMedia(), viewerId: 'u-kofi', onBubbleClick: () => (bubble += 1) });
+    await act(async () => {
+      host.querySelector('[data-content-card-text]')?.dispatchEvent(clickAt(10, 10));
+      host.querySelector('[data-content-card-title]')?.dispatchEvent(clickAt(10, 10));
+    });
+    await settle();
+    expect(detailSheet()).toBeNull();
+    expect(bubble).toBe(2);
+  });
+
+  test('Copier le lien écrit l’adresse publique canonique, même venue d’un lien suivi, et le dit sans ouvrir', async () => {
+    const written: string[] = [];
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void written.push(text) } });
+    try {
+      let bubble = 0;
+      const { host } = await mount({
+        candidates: [{ kind: 'tracked', token: 'Ab3xYz' }],
+        seed: seedPost(reel({ type: 'POST' })),
+        viewerId: 'u-kofi',
+        onBubbleClick: () => (bubble += 1),
+        replies: { [`GET ${RESOLVE_PATH}`]: { ok: true, data: { kind: 'tracking', isActive: true, targetType: 'POST', targetId: POST_ID } } },
+      });
+      await until(() => host.querySelector('button[data-content-card-copy]') !== null);
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('button[data-content-card-copy]')?.click();
+      });
+      await until(() => written.length > 0);
+      await settle();
+      expect(written).toEqual([contentWebUrl(publicWebOrigin(window.location.origin), 'POST', POST_ID)]);
+      expect(host.querySelector('[data-content-card-notice]')?.textContent).toBe('Link copied');
+      expect(detailSheet()).toBeNull();
+      expect(bubble).toBe(0);
+    } finally {
+      if (clipboard === undefined) Reflect.deleteProperty(navigator, 'clipboard');
+      else Object.defineProperty(navigator, 'clipboard', clipboard);
+    }
+  });
+
+  test('Ouvrir ouvre la feuille de détail', async () => {
+    const { host } = await mount({ candidates: [direct('POST')], seed: withMedia(), viewerId: 'u-kofi' });
+    await act(async () => {
+      cardOf(host)?.dispatchEvent(clickAt(0, 0));
+    });
+    await until(() => detailSheet() !== null);
+    expect(detailSheet()?.getAttribute('data-publication-detail')).toBe(POST_ID);
+  });
+
+  test('un toucher franc sur le média ouvre la feuille', async () => {
+    const { host } = await mount({ candidates: [direct('POST')], seed: withMedia(), viewerId: 'u-kofi' });
+    await act(async () => {
+      faceOf(host)?.dispatchEvent(pointer('pointerdown', 100, 100));
+      faceOf(host)?.dispatchEvent(pointer('pointerup', 103, 101));
+      faceOf(host)?.dispatchEvent(clickAt(103, 101));
+    });
+    await until(() => detailSheet() !== null);
+    expect(detailSheet()?.getAttribute('data-publication-detail')).toBe(POST_ID);
+  });
+
+  test('un balayage commencé sur le média n’ouvre rien, ni feuille ni adresse, et ses pointeurs atteignent la bulle', async () => {
+    const seen: string[] = [];
+    const address = window.location.href;
+    const { host } = await mount({
+      candidates: [direct('POST')],
+      seed: withMedia(),
+      viewerId: 'u-kofi',
+      bubble: { onPointerDown: () => seen.push('down'), onPointerMove: () => seen.push('move') },
+    });
+    const click = clickAt(170, 102);
+    await act(async () => {
+      faceOf(host)?.dispatchEvent(pointer('pointerdown', 100, 100));
+      faceOf(host)?.dispatchEvent(pointer('pointermove', 170, 102));
+      faceOf(host)?.dispatchEvent(pointer('pointerup', 170, 102));
+      faceOf(host)?.dispatchEvent(click);
+    });
+    await settle();
+    expect(seen).toEqual(['down', 'move']);
+    expect(click.defaultPrevented).toBe(true);
+    expect(detailSheet()).toBeNull();
+    expect(window.location.href).toBe(address);
+  });
+
+  test('l’appui long sur le média n’ouvre rien : il reste au menu du message', async () => {
+    const seen: string[] = [];
+    const { host } = await mount({
+      candidates: [direct('POST')],
+      seed: withMedia(),
+      viewerId: 'u-kofi',
+      bubble: { onPointerDown: () => seen.push('down'), onContextMenu: () => seen.push('menu') },
+    });
+    const clock = spyOn(Date, 'now');
+    try {
+      clock.mockReturnValue(10_000);
+      await act(async () => {
+        faceOf(host)?.dispatchEvent(pointer('pointerdown', 100, 100));
+      });
+      clock.mockReturnValue(10_500);
+      const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      const click = clickAt(100, 100);
+      await act(async () => {
+        faceOf(host)?.dispatchEvent(menu);
+        faceOf(host)?.dispatchEvent(pointer('pointerup', 100, 100));
+        faceOf(host)?.dispatchEvent(click);
+      });
+      expect(seen).toEqual(['down', 'menu']);
+      expect(menu.defaultPrevented).toBe(false);
+      expect(click.defaultPrevented).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+    await settle();
+    expect(detailSheet()).toBeNull();
   });
 });
