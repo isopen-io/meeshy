@@ -1,4 +1,3 @@
-import * as authEndpoints from '@meeshy/shared/api/endpoints/auth';
 
 import { commentDrafts } from '../comments/comment-draft';
 import { forgetPeersSeenWithDevice } from '../e2ee/peer-device-key';
@@ -11,6 +10,7 @@ import { createAccountSwitcher, createAccountVault, forgettingLocalData, purgeAc
 import { logout } from './auth';
 import { httpTransport } from './client';
 import { apiConfig } from './config';
+import { closeForeignSession } from './foreign-session-closure';
 import { createPendingSessionClosures } from './pending-session-closures';
 import { createProvenSessionGestures } from './proven-session';
 import { sessionStore } from './session';
@@ -76,12 +76,7 @@ export const sessionClosures = createPendingSessionClosures({
   storage: safeLocalStorage(),
   origin: apiConfig.base,
   now,
-  close: (session) =>
-    httpTransport.request<{ message: string }>({
-      method: 'POST',
-      path: authEndpoints.logout,
-      headers: { Authorization: `Bearer ${session.token}`, 'X-Session-Token': session.sessionToken },
-    }),
+  close: (session) => closeForeignSession(httpTransport, session),
 });
 
 export const accountSwitcher = createAccountSwitcher({
