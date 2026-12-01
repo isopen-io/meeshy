@@ -421,10 +421,16 @@ public struct AudioPlayerView: View {
                 slotDivider
             }
 
+            if let heading = kindPresentation.heading {
+                AudioKindHeading(heading: heading, accent: accent, isDark: isDark)
+                    .padding(.horizontal, chromePlan.showsCardBackground ? (context.isCompact ? 10 : 14) : 0)
+                    .padding(.top, chromePlan.showsCardBackground ? MeeshySpacing.sm : MeeshySpacing.xs)
+            }
+
             HStack(alignment: .center, spacing: context.isCompact ? 8 : 10) {
                 playButton
                 waveformProgress
-                if chromePlan.showsRightChips {
+                if chromePlan.showsRightChips || kindPresentation.forcesSpeed {
                     speedChip
                 }
                 contextActions
@@ -584,13 +590,6 @@ public struct AudioPlayerView: View {
 
     private var waveformProgress: some View {
         GeometryReader { geo in
-            let barCount = waveformBarCount
-            // Thin bars with a tight gap. The bar width is derived from the
-            // available width so the strip always fills edge-to-edge; the gap
-            // is a fraction of the slot so dense layouts don't collapse.
-            let slot = geo.size.width / CGFloat(barCount)
-            let barWidth = max(1.5, slot * 0.62)
-
             // Live playback (incl. a resumed position) drives the bars with the
             // full accent. At rest we fall back to the persisted consumption
             // fraction with an attenuated accent — discreet, per the Prisme.
@@ -599,19 +598,11 @@ public struct AudioPlayerView: View {
 
             // Les barres vivent dans la BANDE HAUTE du ruban ; la bande basse
             // est à la puce (#18526) : rien ne se recouvre pendant la lecture.
-            HStack(spacing: 0) {
-                ForEach(0..<barCount, id: \.self) { i in
-                    let fraction = (Double(i) + 0.5) / Double(barCount)
-                    let isPlayed = fraction <= shownProgress
-                    let h = waveformHeight(index: i, total: barCount)
-
-                    Capsule(style: .continuous)
-                        .fill(isPlayed ? playedColor : (isDark ? Color.white.opacity(0.20) : Color.black.opacity(0.12)))
-                        .frame(width: barWidth, height: h)
-                        .frame(width: slot, height: AudioWaveformStripLayout.barsHeight, alignment: .center)
-                }
+            if kindPresentation.track == .progressBar {
+                AudioFileProgressBar(width: geo.size.width, fraction: shownProgress, playedColor: playedColor, isDark: isDark)
+            } else {
+                waveformBars(width: geo.size.width, shownProgress: shownProgress, playedColor: playedColor)
             }
-            .frame(width: geo.size.width, height: AudioWaveformStripLayout.barsHeight, alignment: .center)
         }
         .frame(height: AudioWaveformStripLayout.stripHeight)
         .overlay(
@@ -652,6 +643,28 @@ public struct AudioPlayerView: View {
         // BANDE BASSE du ruban (#18526) : elle lit la MÊME progression que les
         // barres et n'en couvre aucune.
         .overlay(alignment: .bottomLeading) { waveformChips }
+    }
+
+    private func waveformBars(width: CGFloat, shownProgress: Double, playedColor: Color) -> some View {
+        let barCount = waveformBarCount
+        // Thin bars with a tight gap. The bar width is derived from the
+        // available width so the strip always fills edge-to-edge; the gap
+        // is a fraction of the slot so dense layouts don't collapse.
+        let slot = width / CGFloat(barCount)
+        let barWidth = max(1.5, slot * 0.62)
+        return HStack(spacing: 0) {
+            ForEach(0..<barCount, id: \.self) { i in
+                let fraction = (Double(i) + 0.5) / Double(barCount)
+                let isPlayed = fraction <= shownProgress
+                let h = waveformHeight(index: i, total: barCount)
+
+                Capsule(style: .continuous)
+                    .fill(isPlayed ? playedColor : (isDark ? Color.white.opacity(0.20) : Color.black.opacity(0.12)))
+                    .frame(width: barWidth, height: h)
+                    .frame(width: slot, height: AudioWaveformStripLayout.barsHeight, alignment: .center)
+            }
+        }
+        .frame(width: width, height: AudioWaveformStripLayout.barsHeight, alignment: .center)
     }
 
     // MARK: - Waveform Chips
@@ -745,7 +758,7 @@ public struct AudioPlayerView: View {
     }
 
     private func loadWaveformSamples() {
-        guard waveformAnalyzer.samples.isEmpty else { return }
+        guard waveformAnalyzer.samples.isEmpty, kindPresentation.track == .waveform else { return }
         // Decode at a higher resolution than we render so the perceived detail
         // stays crisp; `waveformHeight` down-maps bar index → sample index.
         let barCount = max(96, waveformBarCount)

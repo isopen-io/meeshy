@@ -59,7 +59,8 @@ extension ConversationView {
         }
         let durationMs = Int(audioRecorder.duration * 1000)
         let url = audioRecorder.stopRecording()
-        let audioAttachment = MessageAttachment.audio(durationMs: durationMs, color: accentColor, origin: .captured)
+        let audioAttachment = MessageAttachment.audio(durationMs: durationMs, color: accentColor, origin: .captured,
+                                                      audioKind: .voice)
         composerState.pendingMediaFiles[audioAttachment.id] = url
         composerState.pendingAttachments.append(audioAttachment)
         // Transcription SUR L'APPAREIL dès l'arrêt (#4948, D-AUDIO-01) : elle
@@ -323,7 +324,8 @@ extension ConversationView {
             mimeType: mimeType,
             fileSize: fileSize,
             fileUrl: tempURL.absoluteString,
-            thumbnailColor: MeeshyColors.infoHex, origin: origin
+            thumbnailColor: MeeshyColors.infoHex, origin: origin,
+            audioKind: AudioKind.declared(forPickedMimeType: mimeType)
         )
         composerState.pendingMediaFiles[attachmentId] = tempURL
         composerState.pendingAttachments.append(attachment)
