@@ -50,7 +50,7 @@ final class VoicemailSender: VoicemailSending {
         let provenance = UploadProvenance(origin: .captured, audioKind: .voicemail, voicemailCallId: offer.callId)
         do {
             let attachmentId = try await upload(recording, provenance)
-            try await post(offer.conversationId, SendMessageRequest(content: nil, attachmentIds: [attachmentId]))
+            try await post(offer.conversationId, SendMessageRequest(content: nil, attachmentIds: [attachmentId], clientMessageId: ClientMessageId.generate()))
             return .sent
         } catch {
             logger.error("voicemail not sent: \(error.localizedDescription, privacy: .public)")
