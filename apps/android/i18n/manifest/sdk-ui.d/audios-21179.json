@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "media_summary_talkie",
+          "status": "android-only"
+        },
+        {
+          "androidName": "media_summary_voicemail",
+          "status": "android-only"
+        },
+        {
+          "androidName": "media_summary_audio_file",
+          "status": "android-only"
+        },
+        {
+          "androidName": "media_summary_audio_file_unnamed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "audio_player_kind_file",
+          "status": "android-only"
+        },
+        {
+          "androidName": "audio_player_kind_talkie",
+          "status": "android-only"
+        },
+        {
+          "androidName": "audio_player_kind_voicemail",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

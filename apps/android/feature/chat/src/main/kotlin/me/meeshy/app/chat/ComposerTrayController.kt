@@ -23,6 +23,7 @@ import me.meeshy.sdk.composer.IngestedFile
 import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.MimeTypeResolver
 import me.meeshy.sdk.model.media.UploadProvenance
+import me.meeshy.sdk.model.media.withAudioKindFor
 import me.meeshy.sdk.model.composer.ComposerAttachmentLimits
 import me.meeshy.sdk.model.composer.PendingAttachment
 import me.meeshy.sdk.model.composer.PendingAttachmentPhase
@@ -125,7 +126,8 @@ class ComposerTrayController @Inject constructor(
             return null
         }
         if (refusedForGuest(info.fileName, info.sizeBytes)) return null
-        return placeholderFor(info).copy(origin = provenance.origin, audioKind = provenance.audioKind).takeIf(::admit)
+        val declared = provenance.withAudioKindFor(info.mimeType)
+        return placeholderFor(info).copy(origin = declared.origin, audioKind = declared.audioKind).takeIf(::admit)
     }
 
     /**
