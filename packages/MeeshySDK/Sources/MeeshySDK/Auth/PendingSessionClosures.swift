@@ -110,11 +110,18 @@ public enum PendingSessionClosureReplay {
         Task { await replayNow(manager: manager) }
         guard reconnection == nil else { return }
         reconnection = Task { @MainActor [weak manager] in
-            for await _ in network.isOfflinePublisher.filter({ !$0 }).values {
+            for await _ in networkReturns(of: network) {
                 guard let manager else { return }
                 await replayNow(manager: manager)
             }
         }
+    }
+
+    /// Chaque retour du réseau. Le filtre est appelé sur la file du `debounce`
+    /// (utilitaire) : il ne doit hériter d'AUCUNE isolation, sans quoi Swift 6
+    /// tue l'app au premier retour du réseau (plantages du 2026-12-01).
+    nonisolated static func networkReturns(of network: any NetworkMonitorProviding) -> AsyncPublisher<Publishers.Filter<AnyPublisher<Bool, Never>>> {
+        network.isOfflinePublisher.filter { @Sendable offline in !offline }.values
     }
 
     @MainActor
