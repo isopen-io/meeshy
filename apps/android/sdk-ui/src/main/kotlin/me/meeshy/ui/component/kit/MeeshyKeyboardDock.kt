@@ -94,9 +94,12 @@ public fun MeeshyKeyboardDock(
     val windowInsets = rememberWindowKeyboardInsets()
     val insets = keyboard ?: windowInsets
     val window = windowHeight ?: LocalConfiguration.current.screenHeightDp.dp
+    val density = LocalDensity.current
     SideEffect {
+        val opensPanel = resolution.showsPanel && state.input == MeeshyKeyboardDockInput.Keyboard
         state.isActive = resolution.showsBar
         state.input = resolution.input
+        if (opensPanel) state.expectsHide = insets.target(density) > 0f
         state.insets = insets
         state.windowHeight = window.value
         state.safeBottom = safeBottom.value
@@ -122,14 +125,13 @@ public fun MeeshyKeyboardDock(
         onKeyboardDismissed = onKeyboardDismissed,
         onPlaceChange = onPlaceChange,
     )
-    KeyboardOwnership(isPanel = resolution.showsPanel, state = state, insets = insets)
+    KeyboardOwnership(isPanel = resolution.showsPanel)
     HoldRelease(state)
     BackHandler(enabled = resolution.showsPanel) {
         MeeshyKeyboardDockRule.escaped(latestInput)?.let { latestOnInputChange(it) }
     }
 
     val announced = remember(resolution.input, items) { MeeshyKeyboardDockRule.announcement(resolution.input, items) }
-    val density = LocalDensity.current
     Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -221,20 +223,14 @@ private class BandHolder {
  * rend. Jamais à la première composition (le champ n'a peut-être pas encore le focus de l'hôte).
  */
 @Composable
-private fun KeyboardOwnership(isPanel: Boolean, state: MeeshyKeyboardDockState, insets: MeeshyKeyboardInsets) {
+private fun KeyboardOwnership(isPanel: Boolean) {
     val controller = LocalSoftwareKeyboardController.current
-    val density = LocalDensity.current
     val composed = remember { BooleanArray(1) }
     LaunchedEffect(isPanel) {
         val isFirst = !composed[0]
         composed[0] = true
         if (isFirst && !isPanel) return@LaunchedEffect
-        if (isPanel) {
-            state.expectsHide = insets.target(density) > 0f
-            controller?.hide()
-        } else {
-            controller?.show()
-        }
+        if (isPanel) controller?.hide() else controller?.show()
     }
 }
 

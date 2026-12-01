@@ -410,10 +410,12 @@ class MeeshyKeyboardDockBehaviorTest {
         raise(291f)
 
         compose.onNodeWithContentDescription("Police et effet").performClick()
+        compose.waitForIdle()
         lower()
         assertThat(dismissed).isEqualTo(0)
 
         compose.onNodeWithContentDescription("Police et effet").performClick()
+        compose.waitForIdle()
         raise(291f)
         lower()
         assertThat(dismissed).isEqualTo(1)
