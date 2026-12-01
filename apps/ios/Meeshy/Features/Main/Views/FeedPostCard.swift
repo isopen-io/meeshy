@@ -116,33 +116,6 @@ struct FeedPostCard: View {
         return me == post.authorId
     }
 
-    /// Compact preview descriptor for the media carried by a reposted POST/STATUS
-    /// (RF1). Holds the first media (rendered as a thumbnail) and the total count
-    /// (drives a "+N" badge).
-    struct RepostMediaPreview: Equatable {
-        let primary: FeedMedia
-        let count: Int
-        static func == (lhs: RepostMediaPreview, rhs: RepostMediaPreview) -> Bool {
-            lhs.primary.id == rhs.primary.id && lhs.count == rhs.count
-        }
-    }
-
-    /// Resolver for the reposted POST/STATUS quote-block media preview. Returns
-    /// `nil` when the repost carries no media — text-only reposts then keep their
-    /// byte-identical layout (the preview block is skipped). Otherwise the first
-    /// media + total count. Pure; unit-tested.
-    static func repostMediaPreviewModel(for repost: RepostContent) -> RepostMediaPreview? {
-        guard let primary = repost.media.first else { return nil }
-        return RepostMediaPreview(primary: primary, count: repost.media.count)
-    }
-
-    /// Tap target for the reposted quote block (incl. its media preview): ALWAYS
-    /// the original reposted post (`repost.id`), never the reposter's outer card
-    /// (`post.id`). Routed through the enclosing repost Button. Pure; unit-tested.
-    static func repostTapTargetId(for repost: RepostContent) -> String { repost.id }
-
-    static func repostBodyText(for repost: RepostContent) -> String { repost.displayContent }
-
     /// VoiceOver label for the tappable media preview. Distinguishes a video
     /// from an image (and falls back to a generic "media" wording for mixed or
     /// other types) and attributes it to the post author.
@@ -661,7 +634,7 @@ struct FeedPostCard: View {
 
                     // Reposted content (outside parent tap target so its own Button works)
                     if let repost = post.repost {
-                        repostView(repost)
+                        FeedRepostQuoteCard(repost: repost, onTapOriginal: onTapRepost, onTapPlace: { fullscreenPlace = $0 })
                     } else if post.isRepostSourceUnavailable {
                         RepostSourceUnavailableBlock(isDark: theme.mode.isDark)
                     }
@@ -824,96 +797,6 @@ struct FeedPostCard: View {
         MessageCardExportMenu.hasDefaultFormat ? PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator, quick: true) : nil
     }
 
-
-    // MARK: - Repost View
-    private func repostView(_ repost: RepostContent) -> some View {
-        Button {
-            HapticFeedback.light()
-            onTapRepost?(Self.repostTapTargetId(for: repost))
-        } label: {
-            VStack(alignment: .leading, spacing: MeeshySpacing.smPlus) {
-                HStack(spacing: MeeshySpacing.sm) {
-                    LivePresence { MeeshyAvatar(
-                        name: repost.author,
-                        context: .postComment,
-                        accentColor: repost.authorColor,
-                        avatarURL: repost.authorAvatarURL,
-                        presenceState: PresenceManager.shared.knownPresenceState(for: repost.authorId),
-                        ring: repost.authorRing
-                    ) }
-
-                    Text(repost.author)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundColor(theme.accentText(repost.authorColor))
-
-                    MetaSeparator()
-                        .foregroundStyle(theme.textMuted)
-
-                    Text(RelativeTimeFormatter.shortString(for: repost.timestamp))
-                        .font(.caption)
-                        .foregroundStyle(theme.textMuted)
-                }
-
-                // Original content — préfixé du mood emoji pour un STATUS
-                // reposté (sinon un mood republié n'afficherait qu'un corps vide).
-                HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.xsPlus) {
-                    if let mood = repost.moodEmoji, !mood.isEmpty {
-                        Text(mood)
-                            .font(.body)
-                            .accessibilityHidden(true)
-                    }
-                    Text(Self.repostBodyText(for: repost))
-                        .font(.footnote)
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(4)
-                }
-
-                // Reposted media (RF1) — a reposted POST/STATUS carrying images or
-                // video rendered text-only before this; show a compact thumbnail
-                // preview reusing the own-media building blocks. No AVPlayer: the
-                // surrounding Button routes the tap to the ORIGINAL reposted post.
-                if let mediaModel = Self.repostMediaPreviewModel(for: repost) {
-                    repostMediaPreview(mediaModel)
-                }
-
-                // Lieu du post SOURCE — le sticker (Button) gagne sur le Button
-                // englobant du quote block, donc le tap ouvre la carte et non
-                // l'original (même règle que le sticker de la card réel).
-                if let place = repost.location {
-                    FeedPostLocationSticker(place: place) {
-                        fullscreenPlace = BubbleFullscreenPlace(place: place)
-                    }
-                }
-
-                HStack(spacing: MeeshySpacing.md) {
-                    HStack(spacing: MeeshySpacing.xs) {
-                        Image(systemName: "heart.fill")
-                            .font(.caption2)
-                            .accessibilityHidden(true)
-                        Text("\(repost.likes)")
-                            .font(.caption.weight(.medium))
-                    }
-                    .foregroundColor(theme.accentText(repost.authorColor).opacity(0.7))
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(String(localized: "feed.post.repost.likes_count", defaultValue: "\(repost.likes) j'aime", bundle: .main))
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MeeshySpacing.md)
-            .padding(.vertical, MeeshySpacing.smPlus)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(theme.mode.isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.03))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                            .stroke(theme.accentText(repost.authorColor).opacity(0.2), lineWidth: 1)
-                    )
-            )
-        }
-        .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(String(localized: "feed.post.original.label", defaultValue: "Publication originale de \(repost.author)", bundle: .main))
-        .accessibilityHint(String(localized: "feed.post.original.hint", defaultValue: "Ouvre la publication originale", bundle: .main))
-    }
 
     // MARK: - Media Preview (FeedPostCard+Media.swift)
 

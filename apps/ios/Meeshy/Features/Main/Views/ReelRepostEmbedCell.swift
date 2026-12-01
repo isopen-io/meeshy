@@ -151,7 +151,7 @@ struct ReelRepostEmbedCell: View {
         }
     }
 
-    // MARK: - Reel card (full-width, content-height — mirrors repostView)
+    // MARK: - Reel card (full-width, content-height — mirrors FeedRepostQuoteCard)
 
     @ViewBuilder
     private func reelCard(_ repost: RepostContent) -> some View {
