@@ -168,6 +168,7 @@ extension ConversationSyncEngine {
     }
 
     private func handleViewOncePurged(_ event: ViewOncePurgedEvent) async {
+        await forgetOpenedViewOnce(conversationId: event.conversationId, messageId: event.messageId)
         await realtimeMessagePersistor?(.viewOnceOpened(messageId: event.messageId))
         _messagesDidChange.send(event.conversationId)
     }
@@ -344,10 +345,7 @@ extension ConversationSyncEngine {
         let callId = await cache.messages.load(for: event.conversationId).snapshot()?
             .first(where: { $0.id == event.messageId })?.callSummary?.callId
         let deletedAt = Date()
-        await cache.messages.upsertPatch(for: event.conversationId, itemId: event.messageId) { msg in
-            msg.deletedAt = deletedAt
-            msg.content = ""
-        }
+        await cache.eraseMessageContent(.tombstone(at: deletedAt), messageId: event.messageId, conversationId: event.conversationId)
         await dropFromMediaIndex(conversationId: event.conversationId, messageId: event.messageId)
         await realtimeMessagePersistor?(.deleted(messageId: event.messageId, deletedAt: deletedAt))
         if let callId {
@@ -386,10 +384,7 @@ extension ConversationSyncEngine {
     /// retiré). La mort se GRAVE au registre de réception (#7552).
     private func handleExpiredMessage(_ event: MessageExpiredEvent) async {
         let expiredAt = Date()
-        await cache.messages.upsertPatch(for: event.conversationId, itemId: event.messageId) { msg in
-            msg.deletedAt = expiredAt
-            msg.content = ""
-        }
+        await cache.eraseMessageContent(.tombstone(at: expiredAt), messageId: event.messageId, conversationId: event.conversationId)
         await dropFromMediaIndex(conversationId: event.conversationId, messageId: event.messageId)
         await realtimeMessagePersistor?(.expired(messageId: event.messageId, expiredAt: expiredAt))
         EphemeralReceiptLedger.shared.noteDestruction(of: event.messageId)

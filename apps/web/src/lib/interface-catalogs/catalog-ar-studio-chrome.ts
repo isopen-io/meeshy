@@ -94,6 +94,8 @@ const arStudioChrome = {
   'story.studio.scene.empty.title': 'هذا مشهدك',
   'story.studio.scene.empty.invite': 'أضِف نصًا أو رسمًا أو صورة أو فيديو، واجعله على طريقتك.',
   'story.studio.camera.locked': 'تم تثبيت التسجيل',
+  'story.studio.camera.dropSegment': 'إزالة المقطع الأخير',
+  'story.studio.camera.validate': 'وضعه في المشهد',
   'story.studio.camera.hint.holding': 'اسحب نحو القفل لتثبيت التسجيل · إلى الأعلى للتكبير',
   'story.studio.camera.hint.locked': 'بدون يدين — اسحب للأعلى أو للأسفل للتكبير',
   'story.studio.camera.flash.intensity': 'شدة الفلاش',

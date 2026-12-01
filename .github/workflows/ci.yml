@@ -201,6 +201,13 @@ jobs:
       - name: Préparer Node et les dépendances
         uses: ./.github/actions/preparer-js
 
+      # #11546 — l'image du gateway s'installe depuis les lockfiles, figés.
+      # L'installation ci-dessus n'est pas figée : si elle a réécrit un
+      # lockfile, il était en retard sur un manifeste, et la construction de
+      # l'image échouerait après la fusion, sur le premier lot gateway venu.
+      - name: Lockfiles à jour des manifestes
+        run: git diff --exit-code -- bun.lock pnpm-lock.yaml
+
       # Build shared package first (required for type-check)
       - name: Build shared package (bun)
         if: env.PACKAGE_MANAGER == 'bun'
@@ -630,6 +637,12 @@ jobs:
       # staging : jamais `cancel-in-progress: true` sur `docker.yml`.
       - name: Docker build never cancelled guard
         run: node scripts/check-docker-build-never-cancelled.mjs --self-test && node scripts/check-docker-build-never-cancelled.mjs
+
+      # #11546 — l'image du gateway s'installe depuis le lockfile de la racine,
+      # figé : jamais `--no-save` ni `--no-frozen-lockfile`, et le manifeste de
+      # chaque workspace est copié pour que le gel passe.
+      - name: Gateway Docker frozen lockfile guard
+        run: node scripts/check-gateway-docker-frozen-lockfile.mjs --self-test && node scripts/check-gateway-docker-frozen-lockfile.mjs
 
       # #9825, #10048 — un tag `sha-…` épinglé dans le `.env` de l'hôte de
       # staging faisait tirer et garder une image figée sous un déploiement
