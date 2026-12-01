@@ -22,8 +22,8 @@ class NotificationFilterCategoryTest {
 
     @Test
     fun knownTypes_holdsEveryPortediOSRawValue() {
-        // 93 : les 91 valeurs iOS du lot des types complets, plus `blood_proximity` (#20540) et `game_flame_evening` (#20615).
-        assertThat(NotificationTypeVocabulary.KNOWN_TYPES).hasSize(93)
+        // 94 : les 91 valeurs iOS du lot des types complets, plus `blood_proximity` (#20540), `game_flame_evening` (#20615) et `voicemail` (#21239).
+        assertThat(NotificationTypeVocabulary.KNOWN_TYPES).hasSize(94)
         assertThat(NotificationTypeVocabulary.KNOWN_TYPES).containsAtLeast(
             "new_message", "NEW_MESSAGE", "call", "member_role_changed",
             "AFFILIATE_SIGNUP", "voice_clone_ready", "friend_new_mood", "game_flame_evening",
@@ -119,7 +119,7 @@ class NotificationFilterCategoryTest {
 
     private val iosGolden: Map<NotificationFilterCategory, Set<String>> = mapOf(
         NotificationFilterCategory.MESSAGES to setOf(
-            "new_message", "NEW_MESSAGE", "message_reply", "reply",
+            "new_message", "NEW_MESSAGE", "message_reply", "reply", "voicemail",
             "message_edited", "message_deleted", "message_pinned", "message_forwarded",
         ),
         NotificationFilterCategory.REACTIONS to setOf(

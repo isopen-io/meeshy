@@ -27,7 +27,9 @@ public data class PushActionOffer(val reply: Boolean, val markRead: Boolean, val
 public object PushNotificationActions {
 
     /** JUMEAU de `REPLYABLE_TYPES` (`sw-push.js`, `NotificationBannerRules.TYPES`), plus la mention courte. */
-    private val MESSAGE_TYPES = setOf("new_message", "message_reply", "reply", "user_mentioned", "mention", "message_forwarded")
+    private val MESSAGE_TYPES = setOf(
+        "new_message", "message_reply", "reply", "user_mentioned", "mention", "message_forwarded", "voicemail",
+    )
 
     /** JUMEAU de `SHARE_LINK_KEY` (`NotificationBannerRules.KEY`) : un identifiant, jamais un chemin. */
     private val KEY = Regex("^[A-Za-z0-9_-]{1,100}$")

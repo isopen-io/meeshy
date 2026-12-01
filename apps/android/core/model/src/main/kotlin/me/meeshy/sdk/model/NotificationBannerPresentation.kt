@@ -117,7 +117,7 @@ public object NotificationBannerFraming {
 
     private val CONVERSATION_TYPES = setOf(
         "new_message", "message_reply", "reply", "user_mentioned", "mention",
-        "message_reaction", "reaction", "story_reply",
+        "message_reaction", "reaction", "story_reply", "voicemail",
     )
 
     private val RELATION_TYPES = setOf(

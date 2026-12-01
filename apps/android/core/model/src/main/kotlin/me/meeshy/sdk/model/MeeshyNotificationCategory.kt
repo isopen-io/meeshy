@@ -33,7 +33,7 @@ public enum class MeeshyNotificationCategory(public val wire: String?) {
                 ("MEESHY_LOCKED_CONVERSATION" to MESSAGE)
 
         private val MESSAGE_TYPES = setOf(
-            "new_message", "message_reply", "reply", "message_forwarded", "message_reaction", "reaction",
+            "new_message", "message_reply", "reply", "message_forwarded", "message_reaction", "reaction", "voicemail",
             "new_conversation", "new_conversation_direct", "new_conversation_group", "added_to_conversation",
         )
         private val MENTION_TYPES = setOf("mention", "user_mentioned", "MENTION")
