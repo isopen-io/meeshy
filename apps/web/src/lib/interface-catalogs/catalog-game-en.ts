@@ -288,6 +288,8 @@ const en = {
   'game.mission.personal.active': 'Ends in {remaining}',
   'game.mission.personal.completed': 'Fulfilled',
   'game.mission.personal.missed': 'Missed',
+  'game.mission.personal.window': 'From {start} to {end}',
+  'game.mission.personal.outside': 'Outside your window: this only counts between {start} and {end}.',
   'game.mission.reroll': 'Change · {price}',
   'game.mission.reroll.a11y': 'Change the act “{title}” for {price}',
   'game.chest.title': 'The Offering',

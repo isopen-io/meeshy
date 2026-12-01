@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_voicemail_left">Mensagem deixada</string>
+    <string name="chat_voicemail_left_after_call">Mensagem deixada após %1$s</string>
+</resources>

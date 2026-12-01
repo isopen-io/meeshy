@@ -72,7 +72,7 @@ enum QuotedReferenceFactory {
         ) {
             return contact
         }
-        return MediaKindLabel.summary(MediaKindLabel.kind(for: first.type))
+        return MediaKindLabel.summary(for: first)
     }
 
     /// Une photo tout juste envoyée n'a pas encore de vignette serveur : la citation montre le fichier lui-même.

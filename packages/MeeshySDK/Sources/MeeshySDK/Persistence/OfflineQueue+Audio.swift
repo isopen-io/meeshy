@@ -111,7 +111,7 @@ extension OfflineQueue {
         replyToId: String? = nil,
         forwardedFromId: String? = nil,
         forwardedFromConversationId: String? = nil,
-        protection: MessageProtectionIntent = .none, originalNames: [String?]? = nil
+        protection: MessageProtectionIntent = .none, originalNames: [String?]? = nil, provenances: [UploadProvenance]? = nil
     ) async throws -> EnqueueAudiosResult {
         guard let pool = outboxPool else { throw EnqueueAudioError.poolNotConfigured }
 
@@ -133,7 +133,7 @@ extension OfflineQueue {
             attachmentIds: nil,
             attachmentKinds: Array(repeating: AttachmentKind.audio.rawValue, count: sourceAudioURLs.count),
             localAudioPath: nil,
-            localAudioPaths: relativePaths, localMediaOriginalNames: originalNames,
+            localAudioPaths: relativePaths, localMediaOriginalNames: originalNames, mediaProvenances: provenances,
             protectionFlags: protection.persistedFlags,
             ephemeralDuration: protection.ephemeralDurationSeconds,
             createdAt: now
@@ -277,7 +277,7 @@ extension OfflineQueue {
         sticker: MessageSticker? = nil,
         deletesSourceFiles: Bool = true,
         createdAt: Date? = nil,
-        protection: MessageProtectionIntent = .none, originalNames: [String?]? = nil
+        protection: MessageProtectionIntent = .none, originalNames: [String?]? = nil, provenances: [UploadProvenance]? = nil
     ) async throws -> EnqueueMediaResult {
         guard let pool = outboxPool else { throw EnqueueMediaError.poolNotConfigured }
 
@@ -304,7 +304,7 @@ extension OfflineQueue {
             attachmentKinds: kinds,
             localAudioPath: nil,
             localAudioPaths: nil,
-            localMediaPaths: relativePaths, localMediaOriginalNames: originalNames,
+            localMediaPaths: relativePaths, localMediaOriginalNames: originalNames, mediaProvenances: provenances,
             sticker: sticker,
             copyAttachmentsFromClientMessageId: copyAttachmentsFromClientMessageId,
             protectionFlags: protection.persistedFlags,

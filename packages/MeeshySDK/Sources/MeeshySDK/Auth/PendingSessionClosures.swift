@@ -14,6 +14,14 @@ struct PendingSessionClosure: Codable, Equatable, Sendable {
     let token: String
     let deviceId: String?
     let recordedAt: Date
+    /// #21244 — le serveur qui a émis `token`. Une fermeture ne se rejoue que
+    /// face à lui : un compte de staging fermé hors ligne ne voit jamais son
+    /// jeton partir à la production. Absente (écrite avant), elle se rejoue.
+    var serverOrigin: String? = nil
+
+    func belongs(to origin: String) -> Bool {
+        serverOrigin.map { $0 == origin } ?? true
+    }
 
     enum Replay: Equatable, Sendable {
         /// Le jeton est celui de la session ouverte ici : la sortie n'a jamais abouti en local.
@@ -110,11 +118,18 @@ public enum PendingSessionClosureReplay {
         Task { await replayNow(manager: manager) }
         guard reconnection == nil else { return }
         reconnection = Task { @MainActor [weak manager] in
-            for await _ in network.isOfflinePublisher.filter({ !$0 }).values {
+            for await _ in networkReturns(of: network) {
                 guard let manager else { return }
                 await replayNow(manager: manager)
             }
         }
+    }
+
+    /// Chaque retour du réseau. Le filtre est appelé sur la file du `debounce`
+    /// (utilitaire) : il ne doit hériter d'AUCUNE isolation, sans quoi Swift 6
+    /// tue l'app au premier retour du réseau (plantages du 2026-12-01).
+    nonisolated static func networkReturns(of network: any NetworkMonitorProviding) -> AsyncPublisher<Publishers.Filter<AnyPublisher<Bool, Never>>> {
+        network.isOfflinePublisher.filter { @Sendable offline in !offline }.values
     }
 
     @MainActor
@@ -141,7 +156,8 @@ extension AuthServerLogout {
             userId: userId,
             token: token,
             deviceId: PushDeviceIdentity.current(keychain: keychain).deviceId,
-            recordedAt: Date()
+            recordedAt: Date(),
+            serverOrigin: MeeshyConfig.shared.serverOrigin
         ))
     }
 
@@ -163,10 +179,11 @@ extension AuthServerLogout {
         keychain: any KeychainStoring,
         currentSession: @escaping @MainActor @Sendable () -> (activeUserId: String?, authToken: String?),
         restoreRegistrations: @escaping @MainActor @Sendable () async -> Void,
+        currentOrigin: String = MeeshyConfig.shared.serverOrigin,
         delays: [TimeInterval] = defaultDelays
     ) async {
         let store = PendingSessionClosures(keychain: keychain)
-        for closure in store.all() {
+        for closure in store.all() where closure.belongs(to: currentOrigin) {
             _ = await closingExclusively(closure.token) {
                 let session = currentSession()
                 let settled: Bool

@@ -269,7 +269,8 @@ extension TalkieVoiceCopySender {
             copyAttachmentsFromClientMessageId: nil,
             deletesSourceFiles: true,
             createdAt: Date(),
-            originalNames: [name]
+            originalNames: [name],
+            provenances: [.talkieCopy]
         )
     }
 }
