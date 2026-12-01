@@ -288,7 +288,6 @@ private fun KeyboardWatcher(
             state.held = MeeshyKeyboardDockRule.holdsAfterPanel(state.held, reading.input, reading.bottom, reading.target)
             val isRaised = reading.target > 0f
             if (isRaised && !wasRaised && reading.input != MeeshyKeyboardDockInput.Keyboard) touched()
-            if (isRaised) state.expectsHide = false
             if (!isRaised && wasRaised) {
                 val hiddenByDock = state.expectsHide
                 state.expectsHide = false
