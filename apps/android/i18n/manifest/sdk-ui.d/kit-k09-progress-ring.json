@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        { "catalog": "ui", "iosKey": "kit.progress_ring.countdown.continuous", "androidName": "kit_progress_ring_countdown_continuous", "status": "adopted" },
+        { "catalog": "ui", "iosKey": "kit.progress_ring.countdown.over", "androidName": "kit_progress_ring_countdown_over", "status": "adopted" },
+        { "catalog": "ui", "iosKey": "kit.progress_ring.countdown.minutes", "androidName": "kit_progress_ring_countdown_minutes", "status": "adopted" },
+        { "catalog": "ui", "iosKey": "kit.progress_ring.countdown.hours", "androidName": "kit_progress_ring_countdown_hours", "status": "adopted" }
+      ]
+    }
+  }
+}

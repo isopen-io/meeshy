@@ -139,7 +139,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
             accentColor = accentColor,
             onSelect = actions.onMentionSelected,
         )
-        ChatComposer(
+        PasteAwareClipboardScope(onPaste = actions.notePastedText) { ChatComposer(
             draft = composerText.text,
             draftRevision = composerText.revision,
             focusTrigger = composerText.focusRequest,
@@ -197,10 +197,12 @@ private fun ChatComposerDock(host: ChatHostContext) {
             onCancelReply = actions.cancelReply,
             onRemoveClipboard = actions.removeClipboardContent,
             onPickFile = actions.pickFile,
+            onPickPastedFile = actions.pickPastedFile,
+            onTextPasted = actions.notePastedText,
             onSendSticker = actions.sendSticker,
             startsMinimized = actions.composerMinimized?.value ?: false,
             onMinimizedChange = actions.setComposerMinimized,
-        )
+        ) }
     }
     if (pickerOpen) {
         LocationPickerDialog(

@@ -123,6 +123,11 @@ function camera(overrides: {
 
 const closeButton = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-story-camera-close]');
 const shutter = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-story-camera-shutter]');
+/** Un film arrêté est un SEGMENT (#10312) : « Poser dans la scène » le rend à l'hôte. */
+async function placeTakes(host: ParentNode) {
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-story-camera-validate]')?.click());
+  await settle();
+}
 
 describe('StudioCamera — le (X) est toujours là', () => {
   test('ouverte, puis caméra indisponible : le (X) reste, nommé, et referme sans rien prendre', async () => {
@@ -192,7 +197,7 @@ describe('StudioCamera — la capture rapide', () => {
     expect(taken).toEqual([]);
   });
 
-  test('appui long : elle filme tant que l’appui dure, relâcher clôt et pose la vidéo', async () => {
+  test('appui long : elle filme tant que l’appui dure, relâcher clôt le segment, « Poser » pose la vidéo', async () => {
     const { engine, journal } = fakeEngine();
     const taken: File[] = [];
     const host = await mounter.mount(camera({ engine, intent: 'hold', holding: true, taken }));
@@ -201,6 +206,9 @@ describe('StudioCamera — la capture rapide', () => {
     expect(host.querySelector('[data-story-camera-recording]')).not.toBeNull();
     await mounter.rerender(host, camera({ engine, intent: 'hold', holding: false, taken }));
     await settle();
+    expect(journal.slice(3)).toEqual(['stop']);
+    expect(taken).toEqual([]);
+    await placeTakes(host);
     expect(journal.slice(3)).toEqual(['stop', 'release']);
     expect(taken.map((file) => file.type)).toEqual(['video/mp4']);
   });
@@ -267,6 +275,7 @@ describe('StudioCamera — la capture rapide', () => {
     expect(shutter(reelHost)?.getAttribute('aria-label')).toBe('Arrêter l’enregistrement');
     await act(async () => shutter(reelHost)?.click());
     await settle();
+    await placeTakes(reelHost);
     expect(films.map((file) => file.type)).toEqual(['video/mp4']);
   });
 });
@@ -332,7 +341,7 @@ describe('StudioCamera — le flash éclaire vraiment', () => {
 });
 
 describe('StudioCamera — le verrou du film (#8672)', () => {
-  test('l’appui long de la scène, glissé jusqu’au cadenas, verrouille : relâcher ne clôt pas, le stop pose la vidéo', async () => {
+  test('l’appui long de la scène, glissé jusqu’au cadenas, verrouille : relâcher ne clôt pas, le stop clôt le segment', async () => {
     const { engine, journal } = fakeEngine();
     const taken: File[] = [];
     const holdDrag: StudioHoldDrag = { current: null };
@@ -353,6 +362,7 @@ describe('StudioCamera — le verrou du film (#8672)', () => {
 
     await act(async () => shutter(host)?.click());
     await settle();
+    await placeTakes(host);
     expect(journal.slice(-2)).toEqual(['stop', 'release']);
     expect(taken.map((file) => file.type)).toEqual(['video/mp4']);
   });
@@ -498,7 +508,7 @@ describe('StudioCamera — le viseur armé, tenu, filme (#8849)', () => {
     target?.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 7, clientX: x, clientY: y }));
   const hold = () => new Promise((resolve) => setTimeout(resolve, 420));
 
-  test('tenir le viseur armé démarre la vidéo ; relâcher la clôt et la pose — aucune photo', async () => {
+  test('tenir le viseur armé démarre la vidéo ; relâcher clôt le segment, « Poser » le pose — aucune photo', async () => {
     const { engine, journal } = fakeEngine();
     const taken: File[] = [];
     const host = await mounter.mount(camera({ engine, intent: 'arm', taken }));
@@ -516,6 +526,7 @@ describe('StudioCamera — le viseur armé, tenu, filme (#8849)', () => {
       view(host)?.click();
     });
     await settle();
+    await placeTakes(host);
     expect(journal.slice(-2)).toEqual(['stop', 'release']);
     expect(journal.some((entry) => entry.startsWith('photo:'))).toBe(false);
     expect(taken.map((file) => file.type)).toEqual(['video/mp4']);

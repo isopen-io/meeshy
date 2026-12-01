@@ -23,9 +23,10 @@ enum AuthServerLogout {
     /// Délais avant chaque tentative : total ≈ 6 s d'horloge.
     static let defaultDelays: [TimeInterval] = [0, 1, 5]
 
-    /// L'attente maximale des POST d'enregistrement en vol avant le retrait :
-    /// au démarrage à froid, un POST en prend 9 à 14.
-    static let registrationsSettleLimit: Duration = .seconds(15)
+    /// L'attente maximale des POST d'enregistrement en vol avant le retrait.
+    /// Courte (#18942, N3) : l'app n'a qu'environ 30 s en arrière-plan, et une
+    /// sortie inachevée est rejouée depuis le trousseau au lancement suivant.
+    static let registrationsSettleLimit: Duration = .seconds(3)
 
     private enum Outcome {
         case done
@@ -55,25 +56,37 @@ enum AuthServerLogout {
     /// la session close, son JWT serait refusé. Un échec définitif du retrait
     /// ne retient pas la fermeture. Sans `unregisteringPushDevice` (une session
     /// refusée n'a jamais enregistré l'appareil), seule la session se ferme.
+    ///
+    /// Rend `true` quand la fermeture est ACQUISE — accusée par le serveur, ou
+    /// jeton refusé (401) — et `false` quand elle reste à rejouer (#18942).
+    @discardableResult
     static func run(
         token: String,
         using authService: AuthServiceProviding,
         unregisteringPushDevice device: PushDeviceRelease? = nil,
         delays: [TimeInterval] = defaultDelays
-    ) async {
+    ) async -> Bool {
         if let device {
-            guard await release(device, token: token, using: authService, delays: delays) else { return }
+            switch await release(device, token: token, using: authService, delays: delays) {
+            case .refused: return true
+            case .cancelled: return false
+            case .done, .exhausted, .abandoned: break
+            }
         }
         let closure = await attempt("Server logout", delays: delays, abandoningWhen: { false }) {
             try await authService.logoutThrowing(token: token)
         }
-        if case .exhausted = closure.outcome {
-            Logger.auth.error("Server logout exhausted retries — session may linger on gateway")
+        switch closure.outcome {
+        case .done, .refused: return true
+        case .exhausted:
+            Logger.auth.error("Server logout exhausted retries — kept for a replay")
+            return false
+        case .cancelled, .abandoned: return false
         }
     }
 
-    /// Retire les jetons de l'appareil. `false` : la session est déjà close (401)
-    /// ou la sortie annulée — il n'y a plus rien à fermer.
+    /// Retire les jetons de l'appareil. `.refused` : la session est déjà close
+    /// (401) ; `.cancelled` : la sortie est annulée — il n'y a plus rien à fermer.
     ///
     /// Avant chaque tentative, le retrait s'abandonne si le compte quitté a rouvert
     /// une session. Si une tentative est partie et qu'une session est rouverte au
@@ -83,7 +96,7 @@ enum AuthServerLogout {
         token: String,
         using authService: AuthServiceProviding,
         delays: [TimeInterval]
-    ) async -> Bool {
+    ) async -> Outcome {
         await device.settleRegistrations()
         let unregistration = await attempt(
             "Push device unregistration", delays: delays, abandoningWhen: device.sessionReopened
@@ -94,10 +107,7 @@ enum AuthServerLogout {
             Logger.auth.info("The leaving account reopened a session during the push device release — restoring its registrations")
             await device.restoreRegistrations()
         }
-        switch unregistration.outcome {
-        case .refused, .cancelled: return false
-        case .done, .exhausted, .abandoned: return true
-        }
+        return unregistration.outcome
     }
 
     /// Une NOUVELLE session du compte quitté est ouverte : le retrait sous l'ancien
@@ -146,7 +156,12 @@ enum AuthServerLogout {
                 }
             )
         }
-        await run(token: token, using: authService, unregisteringPushDevice: device, delays: delays)
+        let closed = await closingExclusively(token) {
+            if await run(token: token, using: authService, unregisteringPushDevice: device, delays: delays) {
+                PendingSessionClosures(keychain: keychain).clear(token: token)
+            }
+        }
+        if !closed { Logger.auth.info("Session end skipped: a replay is already closing this token") }
     }
 
     /// La sortie de session de `manager`, qui sait si le compte quitté a rouvert

@@ -14,6 +14,7 @@ import type { NotificationService } from '../services/notifications/Notification
 import type { PushNotificationService } from '../services/PushNotificationService';
 import { buildCallSilentPush } from '../services/call-push-mirroring';
 import { ringableCallees } from '../services/calls/callRingPolicy';
+import { withoutDepartedAccounts } from '../services/notifications/departedRecipients';
 import { logger } from '../utils/logger';
 
 export type MissedCallNotificationDeps = {
@@ -37,10 +38,11 @@ export async function sendMissedCallNotifications(
   }
 
   const unresponded = await deps.callService.getUnrespondedParticipants(callId);
-  const recipients = await ringableCallees(deps.prisma, {
+  // #19224 — un compte supprimé ou désactivé reste participant après la purge : il ne reçoit pas « appel manqué ».
+  const recipients = await withoutDepartedAccounts(deps.prisma, await ringableCallees(deps.prisma, {
     callerUserId: callSession.initiatorId,
     calleeUserIds: unresponded,
-  });
+  }));
 
   if (recipients.length === 0) {
     logger.info('📢 No unresponded participants for missed call notifications', { callId });
