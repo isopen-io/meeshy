@@ -280,7 +280,7 @@ nonisolated enum FeedCarouselLayout {
 /// Le visuel d'UN média de carte de fil : l'image (ou son dégradé de repli),
 /// surmontée du glyphe de lecture pour une vidéo, de l'onde pour un audio.
 ///
-/// Extrait de `FeedPostCard.galleryImageView` (#4096) pour que le carrousel et
+/// Extrait de l'ancien `FeedPostCard.galleryImageView` (#4096) pour que le carrousel et
 /// l'aperçu d'une republication rendent le même visuel sans le redécrire. La
 /// méthode d'origine subsiste comme mince délégation : ses appelants ne
 /// changent pas.

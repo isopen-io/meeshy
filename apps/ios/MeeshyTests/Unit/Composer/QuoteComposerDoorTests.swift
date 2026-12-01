@@ -139,7 +139,7 @@ final class QuoteComposerDoorTests: XCTestCase {
         let carte = publication(content: "", repost: apiRacine).resolved(preferredLanguages: ["fr", "en"])
 
         XCTAssertEqual(ComposerQuotedPublication(quoting: carte).text, "Bonjour")
-        XCTAssertEqual(FeedPostCard.repostBodyText(for: try XCTUnwrap(carte.repost)), "Bonjour")
+        XCTAssertEqual(FeedRepostQuoteCard.bodyText(for: try XCTUnwrap(carte.repost)), "Bonjour")
     }
 
     func test_laCitation_plafonneLAudience_aCelleDeLaSource() {
