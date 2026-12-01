@@ -253,3 +253,21 @@ extension GameService: GamePhotoRegistryProviding {
         return response.data
     }
 }
+
+// MARK: - Le défi de groupe de la semaine (#21073)
+//
+// Ici, et non à côté de son protocole : `api` est privé à ce fichier.
+extension GameService: GameGroupChallengeServiceProviding {
+    public func fetchGroupChallengeWeek(conversationId: String) async throws -> GroupChallengeWeek {
+        let response: APIResponse<GroupChallengeWeek> = try await api.request(
+            MeEndpoint.gameGroupChallengeWeek(conversationId: conversationId))
+        return response.data
+    }
+
+    public func chooseGroupChallenge(conversationId: String, templateKey: String, requestId: String) async throws -> GroupChallengeWeek {
+        let response: APIResponse<GroupChallengeWeek> = try await api.post(
+            MeEndpoint.gameGroupChallengeChoose(conversationId: conversationId),
+            body: GroupChallengeChooseRequest(requestId: requestId, templateKey: templateKey))
+        return response.data
+    }
+}
