@@ -1,3 +1,4 @@
+import { AUDIO_KINDS, isContentOrigin, type AudioKind } from '@meeshy/shared/types/content-origin';
 import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 
 import type { Attachment, Conversation, Message } from './types';
@@ -98,7 +99,18 @@ function dateFieldOf<K extends string>(key: K, value: Date | string | null | und
  * `sansNull` et rien d'autre.
  */
 export function decodeAttachment(raw: Attachment): Attachment {
-  return sansNull(raw);
+  return withServedProvenance(sansNull(raw));
+}
+
+const isAudioKind = (raw: unknown): raw is AudioKind => typeof raw === 'string' && (AUDIO_KINDS as readonly string[]).includes(raw);
+
+function withServedProvenance<T extends { readonly origin?: string | null; readonly audioKind?: string | null }>(value: T): T {
+  const { origin, audioKind, ...rest } = value;
+  return {
+    ...rest,
+    ...(isContentOrigin(origin) ? { origin } : {}),
+    ...(isAudioKind(audioKind) ? { audioKind } : {}),
+  } as T;
 }
 
 /**
@@ -233,7 +245,7 @@ export function decodeMessage(raw: Message): Message {
     // champs qui demandent une TRANSFORMATION (les dates, `sender`, `replyTo`,
     // `translations`) gardent leur traitement nominal ci-dessous : eux ne se
     // contentent pas d'être dénullifiés.
-    ...sansNull(rest),
+    ...withServedProvenance(sansNull(rest)),
     ...(sender === undefined ? {} : { sender }),
     translations: (raw.translations ?? []).map((t) => ({ ...t, createdAt: toDate(t.createdAt) })),
     ...(rawReplyTo === undefined || rawReplyTo === null ? {} : { replyTo: decodeMessage(rawReplyTo) }),

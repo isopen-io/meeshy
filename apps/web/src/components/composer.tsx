@@ -18,10 +18,11 @@ import {
   removePendingAttachment,
   replacePendingAttachment,
   type PendingAttachment,
+  type PendingProvenance,
 } from '@/lib/send/attachments';
 import { releasePreviewUrl } from '@/lib/send/attachment-preview-url';
 import { guestKindsAllowMime, type GuestAttachments } from '@/lib/send/guest-attachment-policy';
-import { pastedContentOf, routePastedContent } from '@/lib/send/paste-route';
+import { pastedContentOf, routePastedContent, textOriginAfterEdit, textOriginAfterPaste, type TextOrigin } from '@/lib/send/paste-route';
 import {
   contactCardFile,
   contactFromVCardFile,
@@ -164,6 +165,7 @@ export const Composer = memo(function Composer({
     /** LE STICKER DE LA BIBLIOTHÈQUE (#7938) — posé par le panneau
      * « Stickers » seul ; son image part en pièce jointe. */
     sticker?: MessageSticker | null;
+    origin?: TextOrigin;
   }) => void;
   /**
    * LA SORTIE DE FRAPPE (#5793) — appelée à CHAQUE changement du champ
@@ -482,6 +484,8 @@ export const Composer = memo(function Composer({
    */
   const draftNow = useRef<DraftNow>(EMPTY_DRAFT);
   draftNow.current = { text, pending, place: locator.place };
+  const textOrigin = useRef<TextOrigin>('typed');
+  textOrigin.current = textOriginAfterEdit(textOrigin.current, text);
 
   /**
    * L'EMPLACEMENT D'ENVOI N'ANIME QUE SES BASCULES (#7985) — le bouton
@@ -547,7 +551,7 @@ export const Composer = memo(function Composer({
     // `resetAfterSend`, qui vide le texte et donc changerait ce que
     // `compose.language` rendrait si on le relisait après.
     const language = compose.language;
-    onSend({ text: own, attachments, language, protection: effective, place });
+    onSend({ text: own, attachments, language, protection: effective, place, origin: textOrigin.current });
     compose.noteSent(); // Le choix cesse d'être ÉPINGLÉ, mais reste COLLANT (Q3).
     resetAfterSend({ keepFocus });
   };
@@ -561,7 +565,7 @@ export const Composer = memo(function Composer({
    * seconde pièce, jamais un remplacement silencieux. Ce qui est ÉCARTÉ (droit,
    * taille, nombre) est DIT (`acceptPendingFiles`, `send/attachments.ts`) :
    * un fichier qui disparaît sans un mot est le pire des deux mondes. */
-  const addFiles = (files: FileList | readonly File[] | null) => {
+  const addFiles = (files: FileList | readonly File[] | null, origin?: PendingProvenance['origin']) => {
     if (files === null || files.length === 0) return;
     /* `draftNow` et non `pending` : une carte de contact arrive APRÈS un
        sélecteur asynchrone, quand l'état capturé par ce rendu a pu vieillir. */
@@ -570,13 +574,14 @@ export const Composer = memo(function Composer({
       files: Array.from(files),
       ...(rights === undefined ? {} : { rights }),
       ...(guestAttachments === undefined ? {} : { guest: { kinds: guestAttachments.kinds, language: uiLanguage } }),
+      ...(origin === undefined ? {} : { origin }),
     });
     setFileRefusal(outcome.refusal ?? null);
     setPending(outcome.list);
     setPanelOpen(false);
   };
 
-  const fileHovering = useWindowFileDrop(addFiles);
+  const fileHovering = useWindowFileDrop((files) => addFiles(files, 'imported'));
 
   /**
    * LA TUILE « CONTACT » (#8242) — la fiche CHOISIE devient une carte
@@ -833,7 +838,7 @@ export const Composer = memo(function Composer({
                 onCancel={() => setCapturing(false)}
                 onDone={(file) => {
                   setCapturing(false);
-                  addFiles([file]);
+                  addFiles([file], 'captured');
                 }}
               />
             </Suspense>,
@@ -940,16 +945,18 @@ export const Composer = memo(function Composer({
                  `.txt` ; le reste est laissé au navigateur (`paste-route.ts`). */
               onPaste={(e) => {
                 const el = e.currentTarget;
+                const pasted = pastedContentOf(e.clipboardData);
                 const decision = routePastedContent({
-                  pasted: pastedContentOf(e.clipboardData),
+                  pasted,
                   current: el.value,
                   selection: { start: el.selectionStart, end: el.selectionEnd },
                   now: new Date(),
                   ...(maxLength === undefined ? {} : { maxLength }),
                 });
+                textOrigin.current = textOriginAfterPaste(textOrigin.current, decision, pasted.text);
                 if (decision.kind === 'native') return;
                 e.preventDefault();
-                addFiles(decision.files);
+                addFiles(decision.files, 'pasted');
               }}
               onClick={(e) => mention.syncCaret(e.currentTarget)}
               onKeyUp={(e) => {
@@ -1021,17 +1028,17 @@ export const Composer = memo(function Composer({
         <Suspense fallback={null}>
           <ComposerTray
             variant="panel"
-            onPickPhotos={addFiles}
+            onPickPhotos={(files) => addFiles(files, 'imported')}
             /* LA CAMÉRA REND DES FICHIERS, exactement comme la photothèque —
                `capture` ne change que la SOURCE, jamais ce qui revient : le
                même `addFiles` applique les mêmes droits, les mêmes bornes de
                taille et le même refus DIT (`acceptPendingFiles`). */
-            onPickCamera={addFiles}
+            onPickCamera={(files) => addFiles(files, 'imported')}
             onOpenCamera={() => {
               setPanelOpen(false);
               setCapturing(true);
             }}
-            onPickFile={addFiles}
+            onPickFile={(files) => addFiles(files, 'imported')}
             onRequestLocation={() => {
               setPanelOpen(false);
               locator.request();

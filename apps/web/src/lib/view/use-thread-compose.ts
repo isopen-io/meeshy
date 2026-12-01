@@ -16,6 +16,7 @@ import { useMessageEdit, type MessageEditState } from './use-message-edit';
 import type { ComposerDraftReport } from './use-draft';
 import { useReplyToPreview, type ReplyToPreview } from './use-reply-preview';
 import type { useSend } from './use-send';
+import type { TextOrigin } from '@/lib/send/paste-route';
 
 export type ThreadComposeSendInput = {
   readonly text: string;
@@ -24,6 +25,7 @@ export type ThreadComposeSendInput = {
   readonly protection: ComposeProtection;
   readonly place: SharedPlace | null;
   readonly sticker?: MessageSticker | null;
+  readonly origin?: TextOrigin;
 };
 
 export type ThreadComposeState = {
@@ -155,7 +157,7 @@ export function useThreadCompose(params: {
   const imposedProtection = useMemo(() => imposedReplyProtection(replyToMessage), [replyToMessage]);
 
   const onSend = useCallback(
-    ({ text, attachments, language, protection, place, sticker }: ThreadComposeSendInput) => {
+    ({ text, attachments, language, protection, place, sticker, origin }: ThreadComposeSendInput) => {
       /* LE MESSAGE CITÉ ENTIER, PAS SON SEUL IDENTIFIANT (revue-correction
          #5813, défaut majeur 6) — `replyToMessage` est déjà résolu ci-dessus
          pour la bande du composeur ; le réutiliser ici évite une seconde
@@ -169,7 +171,7 @@ export function useThreadCompose(params: {
          part dans un champ `location` DÉDIÉ du corps, que la passerelle
          valide seule (`parseSharedPlace`) avant de l'écrire dans
          `Message.metadata.location`. */
-      send(text, attachments, replyToMessage ?? null, language, protection, place, sticker ?? null);
+      send(text, attachments, replyToMessage ?? null, language, protection, place, sticker ?? null, origin ?? null);
       setReplyTarget(null);
     },
     [send, replyToMessage, setReplyTarget],

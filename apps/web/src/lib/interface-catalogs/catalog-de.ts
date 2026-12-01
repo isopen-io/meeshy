@@ -32,6 +32,7 @@ import deEphemeral from './catalog-de-ephemeral';
 import deWriteRestriction from './catalog-de-write-restriction';
 import deConversationCard from './catalog-de-conversation-card';
 import deContentCard from './catalog-de-content-card';
+import deContentOrigin from './catalog-de-content-origin';
 import deStoriesMine from './catalog-de-stories-mine';
 import deContactCard from './catalog-de-contact-card';
 import deQuote from './catalog-de-quote';
@@ -1084,6 +1085,7 @@ const de = {
   ...deMessageCard,
   ...deConversationCard,
   ...deContentCard,
+  ...deContentOrigin,
   ...deStoriesMine,
   'settings.tools.sounds': 'Meine Sounds',
   'settings.section.packs': 'Pakete und Downloads',

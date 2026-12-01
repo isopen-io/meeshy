@@ -67,7 +67,12 @@ async function sendBatch(params: {
   if (batch.kind === 'resumable') {
     const piece = pending[batch.index];
     if (piece === undefined) return { ok: false, failure: { ok: false, status: 0, error: 'Fichier introuvable' } };
-    const sent = await resumable({ file: piece.file, onProgress: (fraction) => publish(batch.index, fraction) });
+    const sent = await resumable({
+      file: piece.file,
+      ...(piece.origin === undefined ? {} : { origin: piece.origin }),
+      ...(piece.audioKind === undefined ? {} : { audioKind: piece.audioKind }),
+      onProgress: (fraction) => publish(batch.index, fraction),
+    });
     if (!sent.ok) return { ok: false, failure: sent };
     publish(batch.index, 1);
     return { ok: true, ids: [sent.data.attachmentId] };

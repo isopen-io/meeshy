@@ -5,6 +5,7 @@ import type { Delivery } from '@/lib/view/message';
 import { statusLabel } from '@/lib/view/message-status-label';
 import { useLongPress } from '@/lib/view/long-press';
 import { forwardLabelOf, type MessageBadge } from '@/lib/view/message-badges';
+import { EXTERNAL_ORIGIN_GLYPH } from '@/lib/view/content-origin';
 import { openReactorsSheet } from '@/lib/view/reactors-sheet-store';
 import { languageColor, flag, languageName } from '@/lib/languages';
 import { translate } from '@/lib/i18n-catalog';
@@ -654,6 +655,15 @@ const QUOTE_THUMBNAIL_PX = 36;
  * pose devant une carte de story qui n'en a pas (#7929). La peau « mine »
  * (blanc) n'existe que pour le fond indigo de la bulle.
  */
+export function ExternalOriginMark({ language }: { readonly language: InterfaceLanguage }) {
+  const label = translate(language, 'bubble.meta.externalOrigin');
+  return (
+    <span data-origin-mark="external" role="img" aria-label={label} title={label} className="inline-block text-time font-semibold rtl:-scale-x-100">
+      {EXTERNAL_ORIGIN_GLYPH}
+    </span>
+  );
+}
+
 export function QuoteRail({ isMine = false, className = '' }: { readonly isMine?: boolean; readonly className?: string }) {
   return (
     <span
