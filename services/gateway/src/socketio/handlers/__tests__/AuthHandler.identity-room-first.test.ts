@@ -8,9 +8,10 @@
  * recevrait les annonces d'un compte qui l'a bloquée. `Promise.allSettled`
  * avalait l'échec de cette jonction et la suite rejoignait quand même les
  * conversations. Fail-closed : la room d'identité se réessaie, et si elle
- * reste impossible, aucune room de conversation n'est rejointe — la socket le
- * DIT (`allConversationRoomsUnreachable` / `unreachableConversations`), si bien
- * que la file hors ligne garde ses messages.
+ * reste impossible, aucune room de conversation n'est rejointe. Depuis la
+ * fusion de #20817 (`admitPersonalRooms`), la socket est alors REFUSÉE et
+ * fermée avant toute inscription : elle n'entre pas dans `connectedUsers`, donc
+ * la file hors ligne la tient pour absente et garde ses messages.
  *
  * @jest-environment node
  */
@@ -114,7 +115,7 @@ describe('AuthHandler — la room d’identité précède les rooms de conversat
     await authenticateRegistered(join);
 
     expect(conversationJoins(join)).toEqual([]);
-    expect(connectedUsers.get(USER_ID)?.allConversationRoomsUnreachable).toBe(true);
+    expect(connectedUsers.has(USER_ID)).toBe(false);
   });
 
   it('reessaie_la_room_d_identite_avant_de_renoncer', async () => {
@@ -135,6 +136,6 @@ describe('AuthHandler — la room d’identité précède les rooms de conversat
     await authenticateGuest(join);
 
     expect(conversationJoins(join)).toEqual([]);
-    expect(connectedUsers.get('anon-123')?.unreachableConversations).toEqual(new Set(['conv-guest']));
+    expect(connectedUsers.has('anon-123')).toBe(false);
   });
 });

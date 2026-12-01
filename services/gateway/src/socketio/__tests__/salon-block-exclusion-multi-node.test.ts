@@ -43,7 +43,10 @@ const CAROL = '507f1f77bcf86cd7994390c3';
 const MEMBERS = [ALICE, BOB, CAROL];
 
 type BroadcastOptions = { rooms: Set<string>; except?: Set<string>; flags?: Record<string, unknown> };
-type BroadcastingAdapter = { broadcast(packet: Record<string, unknown>, opts: BroadcastOptions): void };
+type BroadcastingAdapter = {
+  broadcast(packet: Record<string, unknown>, opts: BroadcastOptions): void;
+  fetchSockets(opts: BroadcastOptions): Promise<unknown[]>;
+};
 type AdapterConstructor = new (nsp: Namespace) => BroadcastingAdapter;
 
 /**
@@ -51,6 +54,11 @@ type AdapterConstructor = new (nsp: Namespace) => BroadcastingAdapter;
  * nœud qui reçoit une publication reconstruit `rooms` et `except` en `Set` et
  * diffuse LOCALEMENT. Une id de socket d'un autre nœud n'y résout rien ; une
  * room, si.
+ *
+ * Et `fetchSockets` interroge la GRAPPE (#21081) : l'audience de la frappe se
+ * lit sur les occupants de la room, tous nœuds confondus. Un bus qui ne rendrait
+ * que les sockets locales ferait croire que le pair bloqué attaché à l'autre
+ * nœud n'occupe pas la room — ce que l'adaptateur Redis ne fait pas.
  */
 function linkedAdapters(): AdapterConstructor {
   const Base = new SocketIOServer().of('/').adapter.constructor as AdapterConstructor;
@@ -66,6 +74,11 @@ function linkedAdapters(): AdapterConstructor {
         const copy: BroadcastOptions = { rooms: new Set(opts.rooms), except: new Set(opts.except ?? []), flags: opts.flags };
         Base.prototype.broadcast.call(node, { ...packet }, copy);
       }
+    }
+
+    async fetchSockets(opts: BroadcastOptions): Promise<unknown[]> {
+      const perNode = await Promise.all([...nodes].map((node) => Base.prototype.fetchSockets.call(node, opts)));
+      return perNode.flat();
     }
   };
 }
