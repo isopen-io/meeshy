@@ -156,8 +156,11 @@ class RouteManifestRatchetTest {
          * Android ; #21074 les portera.
          * 155 : moins ces deux routes, que porte `GameApi` (#21074 : un groupe voit ses trois défis de la semaine et en
          * choisit un en un geste, sur Android).
+         * 156 : plus `POST /auth/sessions/revoke` (c7379890 : révoquer des sessions sous la règle des 72 h), servie par la
+         * passerelle et classée nulle part, ce qui rougissait « every manifest route is implemented » ; l'écran des
+         * sessions d'Android la portera. Sa jumelle d'administration rejoint la console (ops-only).
          */
-        const val TO_PORT_CEILING = 155
+        const val TO_PORT_CEILING = 156
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

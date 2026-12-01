@@ -163,6 +163,7 @@
     "GET /api/v1/admin/users/:userId/reports",
     "GET /api/v1/admin/users/:userId/security-events",
     "GET /api/v1/admin/users/:userId/sessions",
+    "POST /api/v1/admin/users/:userId/sessions/revoke",
     "GET /api/v1/admin/users/:userId/stats",
     "GET /api/v1/admin/users/:userId/voice-profile",
     "GET /api/v1/publishers/admin",
@@ -433,7 +434,8 @@
     "PUT /api/v1/users/me/highlights/order",
     "GET /api/v1/communities/:id/entries/stats",
     "GET /api/v1/me/location/ghost",
-    "GET /api/v1/me/location/blood-settings"
+    "GET /api/v1/me/location/blood-settings",
+    "POST /api/v1/auth/sessions/revoke"
    ]
   },
   {
