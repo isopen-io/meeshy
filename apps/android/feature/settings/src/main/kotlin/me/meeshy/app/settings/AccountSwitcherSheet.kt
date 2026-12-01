@@ -17,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +43,7 @@ import me.meeshy.feature.settings.R
 import me.meeshy.sdk.auth.relaunchOnPersistedServer
 import me.meeshy.sdk.model.auth.AccountRowState
 import me.meeshy.ui.component.auth.SavedAccountIdentity
+import me.meeshy.ui.component.presentation.MeeshyModalSheet
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -104,7 +104,7 @@ private fun AccountSwitcherSheet(
             }
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MeeshyModalSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .navigationBarsPadding()
