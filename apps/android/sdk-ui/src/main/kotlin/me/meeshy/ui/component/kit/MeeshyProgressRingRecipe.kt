@@ -1,12 +1,17 @@
 package me.meeshy.ui.component.kit
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import me.meeshy.ui.theme.MeeshyFontSize
+import me.meeshy.ui.theme.MeeshyMediaChromeColors
+import me.meeshy.ui.theme.MeeshyOpacity
 
 /** L'encre d'un anneau : celle du média, ou celle du thème quand l'hôte pose le ton `Theme`. */
 public enum class MeeshyProgressRingInk { OnMedia, ThemeInk }
@@ -45,16 +50,23 @@ public object MeeshyProgressRingRecipe {
     /** À partir de ce diamètre : le signe `%` et le chiffre grand. */
     public const val SIGN_MIN_DIAMETER_DP: Float = 40f
 
-    /** Tailles du chiffre (sp) : micro sous 40 dp, petit à partir de 40 dp. */
-    public const val MICRO_DIGIT_SP: Float = 9f
-    public const val SMALL_DIGIT_SP: Float = 12f
+    /**
+     * Tailles du chiffre : `MeeshyFontSize.micro` sous 40 dp, `MeeshyFontSize.small` à partir de 40 dp. Figées au diamètre
+     * (le composant les pose en dp), jamais agrandies par la taille de police du système : le chiffre se réduit, il ne
+     * déborde pas.
+     */
+    public val MICRO_DIGIT_SP: Float = MeeshyFontSize.micro.value
+    public val SMALL_DIGIT_SP: Float = MeeshyFontSize.small.value
 
-    /** La piste à 30 % de l'encre, 60 % sous « augmenter le contraste ». */
-    public const val TRACK_OPACITY: Float = 0.3f
+    /** La piste à 30 % de l'encre (`MeeshyOpacity.medium`), 60 % sous « augmenter le contraste ». */
+    public const val TRACK_OPACITY: Float = MeeshyOpacity.medium
     public const val TRACK_OPACITY_HIGH_CONTRAST: Float = 0.6f
 
     /** Le chiffre se réduit jusqu'à 60 % plutôt que déborder du cercle intérieur. */
     public const val DIGITS_MIN_SCALE: Float = 0.6f
+
+    /** Le contraste minimal de l'arc (objet graphique) contre son fond. */
+    public const val ARC_MIN_CONTRAST: Double = 3.0
 
     private const val MIN_STROKE_DP: Float = 3f
     private const val MAX_STROKE_DP: Float = 6f
@@ -109,6 +121,14 @@ public object MeeshyProgressRingRecipe {
 
     /** La fraction bornée : un non-nombre vaut 0, un dépassement est ramené. */
     public fun clampFraction(value: Float): Float = if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
+
+    /** Le contraste WCAG d'une encre posée sur le disque d'ombre, au pire cas : le disque au-dessus d'une image blanche. */
+    public fun scrimContrast(ink: Color): Double =
+        MeeshyKitColor.contrast(ink, MeeshyMediaChromeColors.Scrim.compositeOver(Color.White))
+
+    /** Le contraste WCAG le plus faible d'une encre sur des arrêts de couleur (0 sans arrêt). */
+    public fun worstContrast(ink: Color, stops: List<Color>): Double =
+        stops.minOfOrNull { MeeshyKitColor.contrast(ink, it) } ?: 0.0
 
     private fun boundedDiameter(diameter: Float): Float {
         val finite = if (diameter.isFinite()) diameter else MIN_DIAMETER_DP
@@ -205,24 +225,35 @@ public object MeeshyProgressRingWords {
     public fun percentText(percent: Int, locale: Locale = Locale.getDefault()): String =
         NumberFormat.getPercentInstance(locale).apply { maximumFractionDigits = 0 }.format(percent / 100.0)
 
-    /** Les formulations du décompte, déjà traduites par l'hôte (chaînes du catalogue). */
-    public fun countdownValue(countdown: MeeshyProgressRingCountdown, words: MeeshyProgressRingCountdownWords): String {
+    /**
+     * La valeur dite d'un décompte : « reste 42 min », « reste 7 h 05 », « en continu », « terminé ». Les formulations
+     * viennent du catalogue ([MeeshyProgressRingCountdownWords], chaînes brutes à `%1$d`) ; les nombres se forment
+     * dans la langue du lecteur.
+     */
+    public fun countdownValue(
+        countdown: MeeshyProgressRingCountdown,
+        words: MeeshyProgressRingCountdownWords,
+        locale: Locale = Locale.getDefault(),
+    ): String {
         val minutes = countdown.remainingMinutes ?: return words.continuous
         return when {
             minutes <= 0 -> words.over
-            minutes < MINUTES_PER_HOUR -> words.minutes(minutes)
-            else -> words.hours(minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
+            minutes < MINUTES_PER_HOUR -> String.format(locale, words.minutesFormat, minutes)
+            else -> String.format(locale, words.hoursFormat, minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
         }
     }
 
     private const val MINUTES_PER_HOUR: Int = 60
 }
 
-/** Les formulations du décompte : « en continu », « terminé », « reste 42 min », « reste 7 h 05 ». */
+/**
+ * Les formulations du décompte, telles que le catalogue les porte : deux phrases et deux FORMATS (« reste %1$d min »,
+ * « reste %1$d h %2$02d »). Des chaînes, jamais des fonctions : la recette reste pure et l'hôte les lit d'un trait.
+ */
 @Immutable
 public data class MeeshyProgressRingCountdownWords(
     val continuous: String,
     val over: String,
-    val minutes: (Int) -> String,
-    val hours: (Int, Int) -> String,
+    val minutesFormat: String,
+    val hoursFormat: String,
 )

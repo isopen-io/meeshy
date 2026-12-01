@@ -10,14 +10,18 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -26,7 +30,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -38,17 +44,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.util.Locale
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.theme.MeeshyControlSize
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyTheme
 
 /** La teinte de l'arc : l'encre du ton (par défaut), une couleur unie (un accent, le rouge de la prise) ou un dégradé. */
+@Immutable
 public sealed interface MeeshyProgressRingTint {
     public data object Ink : MeeshyProgressRingTint
+
+    @Immutable
     public data class Solid(val color: Color) : MeeshyProgressRingTint
+
+    /** Un dégradé angulaire qui part de midi, comme l'arc (miroir de l'`AngularGradient` tourné d'iOS). */
+    @Immutable
     public data class Gradient(val colors: List<Color>) : MeeshyProgressRingTint
 }
 
@@ -60,6 +72,12 @@ public sealed interface MeeshyProgressRingTint {
  * = décoratif, sort de l'arbre d'accessibilité), [valueText] remplace la valeur dite. Aucun geste : l'anneau ne se touche
  * pas. Sous « réduire les animations » l'arc saute à sa valeur et le balayage reste à midi. Jumeau iOS :
  * `MeeshyProgressRing`.
+ *
+ * [increasedContrast] est passé par l'hôte (écart imposé par la plateforme : Compose n'expose pas le réglage système
+ * « augmenter le contraste », qu'iOS lit dans l'environnement).
+ *
+ * Performance : l'arc et le balayage ne lisent leur animation qu'au DESSIN (aucune recomposition ni mise en page par
+ * image), le chiffre ne change qu'au pourcentage entier.
  */
 @Composable
 public fun MeeshyProgressRing(
@@ -67,7 +85,7 @@ public fun MeeshyProgressRing(
     label: String?,
     modifier: Modifier = Modifier,
     valueText: String? = null,
-    diameter: Dp = 44.dp,
+    diameter: Dp = MeeshyControlSize.tapTarget,
     tint: MeeshyProgressRingTint = MeeshyProgressRingTint.Ink,
     showsPercent: Boolean = true,
     sweeps: Boolean = false,
@@ -103,19 +121,25 @@ public fun MeeshyProgressRing(
                 ?: ProgressBarRangeInfo.Indeterminate
         }
     }
+    val ringSize = values.diameterDp.dp
+    val brush = remember(tint, ink) { arcBrush(tint, ink) }
     Box(
-        modifier = modifier.size(diameter).then(semantics),
+        modifier = modifier.size(ringSize).then(semantics),
         contentAlignment = Alignment.Center,
     ) {
-        if (scrim) {
-            Canvas(Modifier.size(diameter)) { drawCircle(MeeshyMediaChromeColors.Scrim) }
+        Canvas(Modifier.size(ringSize)) {
+            if (scrim) drawCircle(MeeshyMediaChromeColors.Scrim)
+            drawCircle(
+                color = trackColor(tint, ink).copy(alpha = values.trackOpacity),
+                radius = values.radiusDp.dp.toPx(),
+                style = Stroke(width = values.strokeDp.dp.toPx()),
+            )
         }
-        RingTrack(values = values, tint = tint, ink = ink)
         if (!values.isIndeterminate) {
-            AnimatedArc(values = values, tint = tint, ink = ink, reduceMotion = reduceMotion, diameter = diameter)
+            AnimatedArc(values = values, brush = brush, reduceMotion = reduceMotion)
         }
         if (values.sweeps) {
-            SweepArc(values = values, tint = tint, ink = ink, diameter = diameter)
+            SweepArc(values = values, brush = brush)
         }
         RingCenter(values = values, center = center, ink = ink, text = digitsText(values, locale))
     }
@@ -129,23 +153,26 @@ public fun MeeshyProgressRing(
     modifier: Modifier = Modifier,
     valueText: String? = null,
     tint: MeeshyProgressRingTint = MeeshyProgressRingTint.Ink,
+    increasedContrast: Boolean = false,
     tone: MeeshyGlassTone? = null,
     center: (@Composable () -> Unit)? = null,
 ) {
     val words = MeeshyProgressRingCountdownWords(
         continuous = stringResource(R.string.kit_progress_ring_countdown_continuous),
         over = stringResource(R.string.kit_progress_ring_countdown_over),
-        minutes = { stringResource(R.string.kit_progress_ring_countdown_minutes, it) },
-        hours = { hours, minutes -> stringResource(R.string.kit_progress_ring_countdown_hours, hours, minutes) },
+        minutesFormat = stringResource(R.string.kit_progress_ring_countdown_minutes),
+        hoursFormat = stringResource(R.string.kit_progress_ring_countdown_hours),
     )
+    val locale = LocalConfiguration.current.locales[0]
     MeeshyProgressRing(
         progress = countdown.fraction,
         label = label,
         modifier = modifier,
-        valueText = valueText ?: MeeshyProgressRingWords.countdownValue(countdown, words),
+        valueText = valueText ?: MeeshyProgressRingWords.countdownValue(countdown, words, locale),
         diameter = MeeshyProgressRingCountdown.DIAMETER_DP.dp,
         tint = tint,
         showsPercent = false,
+        increasedContrast = increasedContrast,
         tone = tone,
         center = center,
     )
@@ -170,24 +197,7 @@ private fun arcBrush(tint: MeeshyProgressRingTint, ink: Color): Brush = when (ti
 }
 
 @Composable
-private fun RingTrack(values: MeeshyProgressRingValues, tint: MeeshyProgressRingTint, ink: Color) {
-    Canvas(Modifier.size(values.diameterDp.dp)) {
-        drawCircle(
-            color = trackColor(tint, ink).copy(alpha = values.trackOpacity),
-            radius = values.radiusDp.dp.toPx(),
-            style = Stroke(width = values.strokeDp.dp.toPx()),
-        )
-    }
-}
-
-@Composable
-private fun AnimatedArc(
-    values: MeeshyProgressRingValues,
-    tint: MeeshyProgressRingTint,
-    ink: Color,
-    reduceMotion: Boolean,
-    diameter: Dp,
-) {
+private fun AnimatedArc(values: MeeshyProgressRingValues, brush: Brush, reduceMotion: Boolean) {
     val animated by animateFloatAsState(
         targetValue = values.arcFraction,
         animationSpec = if (reduceMotion) {
@@ -197,24 +207,24 @@ private fun AnimatedArc(
         },
         label = "progress-ring-arc",
     )
-    Canvas(Modifier.size(diameter)) {
-        drawArcSegment(fraction = animated, startDegrees = START_DEGREES, values = values, brush = arcBrush(tint, ink))
+    Canvas(Modifier.size(values.diameterDp.dp)) {
+        drawArcSegment(fraction = animated, turnDegrees = 0f, values = values, brush = brush)
     }
 }
 
 @Composable
-private fun SweepArc(values: MeeshyProgressRingValues, tint: MeeshyProgressRingTint, ink: Color, diameter: Dp) {
+private fun SweepArc(values: MeeshyProgressRingValues, brush: Brush) {
     if (values.spins) {
-        SpinningSweep(values = values, brush = arcBrush(tint, ink), diameter = diameter)
+        SpinningSweep(values = values, brush = brush)
     } else {
-        Canvas(Modifier.size(diameter)) {
-            drawArcSegment(MeeshyProgressRingRecipe.SWEEP_FRACTION, START_DEGREES, values, arcBrush(tint, ink))
+        Canvas(Modifier.size(values.diameterDp.dp)) {
+            drawArcSegment(MeeshyProgressRingRecipe.SWEEP_FRACTION, turnDegrees = 0f, values = values, brush = brush)
         }
     }
 }
 
 @Composable
-private fun SpinningSweep(values: MeeshyProgressRingValues, brush: Brush, diameter: Dp) {
+private fun SpinningSweep(values: MeeshyProgressRingValues, brush: Brush) {
     val turn by rememberInfiniteTransition(label = "progress-ring-sweep").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
@@ -223,29 +233,36 @@ private fun SpinningSweep(values: MeeshyProgressRingValues, brush: Brush, diamet
         ),
         label = "progress-ring-sweep-turn",
     )
-    Canvas(Modifier.size(diameter)) {
-        drawArcSegment(MeeshyProgressRingRecipe.SWEEP_FRACTION, START_DEGREES + turn * FULL_TURN_DEGREES, values, brush)
+    Canvas(Modifier.size(values.diameterDp.dp)) {
+        drawArcSegment(MeeshyProgressRingRecipe.SWEEP_FRACTION, turn * FULL_TURN_DEGREES, values, brush)
     }
 }
 
 @Composable
 private fun RingCenter(values: MeeshyProgressRingValues, center: (@Composable () -> Unit)?, ink: Color, text: String?) {
     if (center != null) {
-        Box(Modifier.size(values.innerDiameterDp.dp), contentAlignment = Alignment.Center) { center() }
+        Box(Modifier.size(values.innerDiameterDp.dp).clip(CircleShape), contentAlignment = Alignment.Center) { center() }
     } else if (text != null && values.digitSizeSp != null) {
         ScaledDigits(text = text, sizeSp = values.digitSizeSp, ink = ink, innerDiameterDp = values.innerDiameterDp)
     }
 }
 
+/**
+ * Le chiffre : gras, tabulaire, FIGÉ au diamètre (sa taille est posée en dp, donc la taille de police du système ne
+ * l'agrandit pas — miroir du `Font.system(size:)` d'iOS), réduit jusqu'à 60 % plutôt que déborder. La réduction ne se
+ * recalcule qu'au changement de LONGUEUR du texte : les chiffres tabulaires gardent une largeur stable d'une valeur à
+ * l'autre, l'avancée ne relance donc aucune mesure.
+ */
 @Composable
 private fun ScaledDigits(text: String, sizeSp: Float, ink: Color, innerDiameterDp: Float) {
-    var scale by remember(text) { mutableFloatStateOf(1f) }
+    var scale by remember(text.length, sizeSp, innerDiameterDp) { mutableFloatStateOf(1f) }
+    val fixedSize = with(LocalDensity.current) { (sizeSp * scale).dp.toSp() }
     Text(
         text = text,
-        modifier = Modifier.size(innerDiameterDp.dp),
+        modifier = Modifier.width(innerDiameterDp.dp),
         style = TextStyle(
             color = ink,
-            fontSize = (sizeSp * scale).sp,
+            fontSize = fixedSize,
             fontWeight = FontWeight.Bold,
             fontFeatureSettings = TABULAR_FIGURES,
             textAlign = TextAlign.Center,
@@ -263,23 +280,30 @@ private fun ScaledDigits(text: String, sizeSp: Float, ink: Color, innerDiameterD
 private fun digitsText(values: MeeshyProgressRingValues, locale: Locale): String? =
     values.digits?.let { MeeshyProgressRingWords.digitsText(it, values.showsSign, locale) }
 
+/**
+ * Un arc qui part de midi, sens horaire, jamais reflété en RTL. C'est le DESSIN entier qui tourne (de −90° plus le tour
+ * du balayage), pas seulement l'angle de départ : un dégradé angulaire part ainsi de midi et tourne avec l'arc, comme
+ * l'`AngularGradient` d'iOS sous sa `rotationEffect`.
+ */
 private fun DrawScope.drawArcSegment(
     fraction: Float,
-    startDegrees: Float,
+    turnDegrees: Float,
     values: MeeshyProgressRingValues,
     brush: Brush,
 ) {
     val radius = values.radiusDp.dp.toPx()
     val inset = Offset(size.width / 2f - radius, size.height / 2f - radius)
-    drawArc(
-        brush = brush,
-        startAngle = startDegrees,
-        sweepAngle = FULL_TURN_DEGREES * fraction,
-        useCenter = false,
-        topLeft = inset,
-        size = Size(radius * 2f, radius * 2f),
-        style = Stroke(width = values.strokeDp.dp.toPx(), cap = StrokeCap.Round),
-    )
+    rotate(degrees = START_DEGREES + turnDegrees) {
+        drawArc(
+            brush = brush,
+            startAngle = 0f,
+            sweepAngle = FULL_TURN_DEGREES * fraction,
+            useCenter = false,
+            topLeft = inset,
+            size = Size(radius * 2f, radius * 2f),
+            style = Stroke(width = values.strokeDp.dp.toPx(), cap = StrokeCap.Round),
+        )
+    }
 }
 
 private const val START_DEGREES: Float = -90f
