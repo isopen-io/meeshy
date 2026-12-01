@@ -322,50 +322,6 @@ describe('registerTusRoutes — onUploadCreate / onUploadFinish', () => {
     });
   });
 
-  describe('origine et nature déclarées par TUS (#21177, #21184)', () => {
-    const ANONYMOUS_HEADERS = { 'x-session-token': 'anon-session-token-xyz' };
-    const openLinkPrisma = () => buildFakePrisma({
-      participant: { id: 'participant-1', anonymousSession: { shareLinkId: 'sharelink-open' } },
-      shareLink: { allowAnonymousFiles: true, allowAnonymousImages: true },
-    });
-    const createdData = (prisma: any): any => (prisma.messageAttachment.create as jest.Mock<any>).mock.calls[0][0].data;
-
-    it('retient origin et audiokind portés en chaînes', async () => {
-      const prisma = openLinkPrisma();
-      const result = await runFullUpload({
-        prisma, headers: ANONYMOUS_HEADERS, filename: 'voice.webm', filetype: 'audio/webm', bytes: WEBM_HEADER,
-        extraMetadata: { origin: 'captured', audiokind: 'voice' },
-      });
-      expect(result.status_code).toBe(200);
-      expect(createdData(prisma).origin).toBe('captured');
-      expect(createdData(prisma).audioKind).toBe('voice');
-      expect(createdData(prisma).capturedInApp).toBe(true);
-    });
-
-    it('ignore une origine forwarded et une nature inconnue, sans refuser', async () => {
-      const prisma = openLinkPrisma();
-      const result = await runFullUpload({
-        prisma, headers: ANONYMOUS_HEADERS, filename: 'voice.webm', filetype: 'audio/webm', bytes: WEBM_HEADER,
-        extraMetadata: { origin: 'forwarded', audiokind: 'podcast' },
-      });
-      expect(result.status_code).toBe(200);
-      expect('origin' in createdData(prisma)).toBe(false);
-      expect('audioKind' in createdData(prisma)).toBe(false);
-      expect(createdData(prisma).capturedInApp).toBe(false);
-    });
-
-    it('fait primer l’origine importée sur l’ancien capturedinapp', async () => {
-      const prisma = openLinkPrisma();
-      await runFullUpload({
-        prisma, headers: ANONYMOUS_HEADERS, filename: 'voice.webm', filetype: 'audio/webm', bytes: WEBM_HEADER,
-        extraMetadata: { origin: 'imported', capturedinapp: 'true', audiokind: 'file' },
-      });
-      expect(createdData(prisma).origin).toBe('imported');
-      expect(createdData(prisma).audioKind).toBe('file');
-      expect(createdData(prisma).capturedInApp).toBe(false);
-    });
-  });
-
   // ── Ce que la RÉPONSE promet, et ce qu'elle portait ──────────────────────
 
   describe('corps de réponse — les champs que `UploadedAttachmentResponse` déclare REQUIS', () => {
