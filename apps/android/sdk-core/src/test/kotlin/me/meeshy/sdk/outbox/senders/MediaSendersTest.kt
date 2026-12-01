@@ -273,7 +273,7 @@ class MediaSendersTest {
         coEvery { mediaBlobStore.get("cmid-1", any()) } returns item
         val seen = mutableListOf<me.meeshy.sdk.model.media.MediaUploadProgress?>()
         coEvery { mediaRepository.upload(listOf(item), "c-1", any(), any()) } coAnswers {
-            val report = arg<(Long, Long) -> Unit>(2)
+            val report = arg<(Long, Long) -> Unit>(3)
             report(1L, 3L)
             seen += ledger.progress.value["cmid-1"]
             NetworkResult.Success(listOf(uploaded))
@@ -299,7 +299,7 @@ class MediaSendersTest {
     fun `a landed chat piece is known landed by the time its progress leaves the ledger, so its bubble never falls back`() = runTest {
         coEvery { mediaBlobStore.get("cmid-1", any()) } returns item
         coEvery { mediaRepository.upload(listOf(item), "c-1", any(), any()) } coAnswers {
-            arg<(Long, Long) -> Unit>(2)(3L, 3L)
+            arg<(Long, Long) -> Unit>(3)(3L, 3L)
             NetworkResult.Success(listOf(uploaded))
         }
         val acknowledged = UploadedAttachmentIds()
@@ -325,7 +325,7 @@ class MediaSendersTest {
         coEvery { mediaRepository.upload(listOf(item), "c-1", any(), any()) } coAnswers {
             attempt++
             if (attempt == 1) return@coAnswers NetworkResult.Failure(ApiError("offline"))
-            arg<(Long, Long) -> Unit>(2)(7L, 10L)
+            arg<(Long, Long) -> Unit>(3)(7L, 10L)
             seen += ledger.progress.value["cmid-1"]
             NetworkResult.Success(listOf(uploaded))
         }
