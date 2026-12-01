@@ -48,7 +48,7 @@ class CaptureVideoLimitTest {
 
     @Test
     fun `sans plafond, la camera d'une story filme comme avant`() {
-        val long = CaptureSessionState(armedAtMs = 0, segments = listOf(CaptureSegment("video-1", "/v1.mp4", 900.0)))
+        val long = CaptureSessionState(armedAtMs = 0, takeCounter = 1, segments = listOf(CaptureSegment("video-1", "/v1.mp4", 900.0)))
 
         val step = run(long, CaptureEvent.HoldBegan)
 
