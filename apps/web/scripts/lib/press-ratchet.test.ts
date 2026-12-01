@@ -45,7 +45,7 @@ const sourcesOfTree = () =>
  * retour, et la règle #18412 l'exige DANS l'image du bouton, pas sur un
  * sibling. Dette nommée, pas un oubli : #21200.
  */
-const PLAFOND = { mute: 901, durations: 17 } as const;
+const PLAFOND = { mute: 900, durations: 17 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
