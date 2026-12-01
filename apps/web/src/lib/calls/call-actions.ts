@@ -7,6 +7,23 @@ import type { DecodedPerson } from './call-decode';
 import type { AcceptOptions, CallEngine, JoinCallRequest, StartCallRequest } from './engine';
 
 /**
+ * LA MESSAGERIE D'APRÈS-APPEL (#21180) passe par CE module : le moteur, l'écran
+ * de fin et le fil la lisent ici, et `voicemail-offer.ts` voyage dans le même
+ * morceau que les actions, que tous trois chargent déjà — un module partagé de
+ * plus aurait mis un nom de plus dans les dépendances du module d'entrée
+ * (`budgets.json` › `first_paint`).
+ */
+export {
+  endedScreenMs,
+  forgetVoicemailIntent,
+  requestVoicemail,
+  voicemailIntentStore,
+  voicemailOfferOf,
+  voicemailTakeOf,
+  type VoicemailOffer,
+} from './voicemail-offer';
+
+/**
  * **CE QUE LES ÉCRANS APPELLENT** (#6382) — le fil, le journal et la bulle
  * d'appel importent CE module, jamais le moteur : `engine.ts` (WebRTC,
  * signalisation, sons) n'est chargé qu'au premier geste d'appel ou au premier

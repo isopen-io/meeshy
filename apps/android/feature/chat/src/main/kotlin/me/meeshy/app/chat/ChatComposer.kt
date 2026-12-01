@@ -89,10 +89,17 @@ internal fun ChatComposer(
     onCancelReply: () -> Unit,
     onRemoveClipboard: () -> Unit,
     onPickFile: (file: File, fileName: String, mimeType: String?) -> Unit,
+    /** #21177 — un fichier COLLÉ dans le champ ; `null` = [onPickFile]. */
+    onPickPastedFile: ((file: File, fileName: String, mimeType: String?) -> Unit)? = null,
+    /** #21177 — un texte collé dans le champ, pour que le brouillon se déclare `pasted`. */
+    onTextPasted: () -> Unit = {},
     hasPendingAttachments: Boolean = false,
     onPickUris: ((List<Uri>) -> Unit)? = null,
     editingOriginalText: String? = null,
     onStageVoiceFile: ((File) -> Unit)? = null,
+    /** #21180 — « Laisser un message » : le dictaphone s'ouvre de lui-même, une fois ; [onVoiceAutoStarted] le dit. */
+    voiceAutoStart: Boolean = false,
+    onVoiceAutoStarted: () -> Unit = {},
     onStageCapturedUris: (suspend (List<Uri>) -> Unit)? = null,
     selfAuthor: me.meeshy.sdk.model.composer.look.ComposerLookPerson? = null,
     secondaryColor: Color = MeeshyPalette.Indigo600,
@@ -153,8 +160,14 @@ internal fun ChatComposer(
         receivePicked,
     )
     val openPhotos: () -> Unit = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
-    PasteContentReceiverEffect(onPickFile)
+    PasteContentReceiverEffect(onPickPastedFile ?: onPickFile, onTextPasted)
     val voice = rememberComposerVoice(onStageVoiceFile, onPickFile, conversationTitle = conversationTitle)
+    val reportVoiceAutoStarted by rememberUpdatedState(onVoiceAutoStarted)
+    LaunchedEffect(voiceAutoStart) {
+        if (!voiceAutoStart) return@LaunchedEffect
+        reportVoiceAutoStarted()
+        if (!voice.isRecording) voice.request()
+    }
     me.meeshy.ui.component.permission.PermissionFlowHost(voice.permissions, accent = accentColor)
     var minimized by rememberSaveable { mutableStateOf(startsMinimized) }
     val reportMinimized by rememberUpdatedState(onMinimizedChange)
@@ -490,6 +503,7 @@ internal fun ChatComposer(
                             sendVoiceWhenStaged = true
                         },
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus),
+                        limitSeconds = voice.limitSeconds,
                     )
                     closure != null -> ComposerClosureNotice(
                         closure = closure,

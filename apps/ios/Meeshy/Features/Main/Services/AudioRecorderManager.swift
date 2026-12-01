@@ -254,6 +254,7 @@ final class AudioRecorderManager: ObservableObject, AudioRecordingProviding, Cal
         if let recorder, recorder.isRecording { duration = recorder.currentTime }
         recorder?.stop()
         isRecording = false
+        onMaxDurationReached = nil
 
         endRecordingSession()
 
@@ -268,6 +269,7 @@ final class AudioRecorderManager: ObservableObject, AudioRecordingProviding, Cal
         displayLink = nil
         recorder?.stop()
         isRecording = false
+        onMaxDurationReached = nil
 
         if let url = recordedFileURL {
             FileManager.default.removeItemLogging(at: url, context: "cancelled recording cleanup", logger: Logger.audioRecorder)

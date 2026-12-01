@@ -89,6 +89,8 @@ export interface UploadResult {
   origin?: string;
   /** #21184 — nature d'un audio retenue à l'upload ; absente = repli client. */
   audioKind?: string;
+  /** #21180 — l'appel que suit une messagerie, demandé à l'upload, jugé à la liaison. */
+  voicemailCallId?: string;
 }
 
 export interface EncryptedUploadResult extends UploadResult {
@@ -474,6 +476,7 @@ export class UploadProcessor {
           declaredOrigin: providedMetadata?.origin,
           legacyCapturedInApp: declaredCaptureInApp(providedMetadata),
           declaredAudioKind: providedMetadata?.audioKind,
+          declaredVoicemailCallId: providedMetadata?.voicemailCallId,
           attachmentType,
         }),
         // #11327 — la lens qui a produit ce média, retenue si publiée ET installée par l'expéditeur.
@@ -514,6 +517,7 @@ export class UploadProcessor {
       createdAt: attachment.createdAt,
       origin: attachment.origin ?? undefined,
       audioKind: attachment.audioKind ?? undefined,
+      voicemailCallId: attachment.voicemailCallId ?? undefined,
     };
   }
 
@@ -651,6 +655,7 @@ export class UploadProcessor {
           declaredOrigin: providedMetadata?.origin,
           legacyCapturedInApp: declaredCaptureInApp(providedMetadata),
           declaredAudioKind: providedMetadata?.audioKind,
+          declaredVoicemailCallId: providedMetadata?.voicemailCallId,
           attachmentType,
         }),
         // #11327 — EN CLAIR à côté d'une pièce chiffrée : métadonnée assumée par le porteur (#11251).
@@ -692,6 +697,7 @@ export class UploadProcessor {
       createdAt: attachment.createdAt,
       origin: attachment.origin ?? undefined,
       audioKind: attachment.audioKind ?? undefined,
+      voicemailCallId: attachment.voicemailCallId ?? undefined,
       encryptionMetadata: {
         encryptionKey: encryptionResult.metadata.encryptionKey,
         iv: encryptionResult.metadata.iv,

@@ -1,7 +1,7 @@
 /* GENERE par scripts/extract-glyphs.mjs depuis @phosphor-icons/core.
  * Ne pas editer a la main : relancer `node scripts/extract-glyphs.mjs`.
  * La liste des glyphes employes vit dans ce script, pas ici.
- * LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type et la ligne de statistiques, charge avec la bulle et la carte du fil, jamais dans le socle. */
+ * LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type, la ligne de statistiques et la rangee d'action (copier le lien, ouvrir — #21175), charge avec la bulle et la carte du fil, jamais dans le socle. */
 
 export const CONTENT_CARD_GLYPHS = {
   article: { viewBox: "0 0 256 256", body: "<path d=\"M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,160H40V56H216V200ZM184,96a8,8,0,0,1-8,8H80a8,8,0,0,1,0-16h96A8,8,0,0,1,184,96Zm0,32a8,8,0,0,1-8,8H80a8,8,0,0,1,0-16h96A8,8,0,0,1,184,128Zm0,32a8,8,0,0,1-8,8H80a8,8,0,0,1,0-16h96A8,8,0,0,1,184,160Z\"/>" },
@@ -10,4 +10,6 @@ export const CONTENT_CARD_GLYPHS = {
   eyeFill: { viewBox: "0 0 256 256", body: "<path d=\"M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,168a40,40,0,1,1,40-40A40,40,0,0,1,128,168Z\"/>" },
   heartFill: { viewBox: "0 0 256 256", body: "<path d=\"M240,102c0,70-103.79,126.66-108.21,129a8,8,0,0,1-7.58,0C119.79,228.66,16,172,16,102A62.07,62.07,0,0,1,78,40c20.65,0,38.73,8.88,50,23.89C139.27,48.88,157.35,40,178,40A62.07,62.07,0,0,1,240,102Z\"/>" },
   bookmarkFill: { viewBox: "0 0 256 256", body: "<path d=\"M184,32H72A16,16,0,0,0,56,48V224a8,8,0,0,0,12.24,6.78L128,193.43l59.77,37.35A8,8,0,0,0,200,224V48A16,16,0,0,0,184,32ZM132.23,177.22a8,8,0,0,0-8.48,0L72,209.57V180.43l56-35,56,35v29.14Z\"/>" },
+  copy: { viewBox: "0 0 256 256", body: "<path d=\"M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z\"/>" },
+  arrowSquareOut: { viewBox: "0 0 256 256", body: "<path d=\"M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z\"/>" },
 } as const;

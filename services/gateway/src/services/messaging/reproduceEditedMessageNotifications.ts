@@ -53,21 +53,22 @@ const log = enhancedLogger.child({ module: 'reproduceEditedMessageNotifications'
 /**
  * Ce que chaque type de notification a copié du message, et où.
  *
- * Les quatre types sont exactement ceux qui écrivent `context.messageId` (donc
- * la colonne) : `new_message`, `user_mentioned`, `message_reply` et
- * `message_reaction`. Les trois premiers font de l'extrait leur CORPS ; le
- * quatrième a pour corps une phrase qui ne dérive pas du message, et range sa
- * copie sous une troisième clé.
+ * Les cinq types sont exactement ceux qui écrivent `context.messageId` (donc
+ * la colonne) : `new_message`, `user_mentioned`, `message_reply`, `voicemail`
+ * (#21180, un `new_message` d'appel manqué) et `message_reaction`. Les quatre
+ * premiers font de l'extrait leur CORPS ; le dernier a pour corps une phrase qui
+ * ne dérive pas du message, et range sa copie sous une autre clé.
  */
 const PREVIEW_METADATA_KEY: Readonly<Record<string, string>> = {
   new_message: 'messagePreview',
   user_mentioned: 'messagePreview',
   message_reply: 'messagePreview',
+  voicemail: 'messagePreview',
   message_reaction: 'messageContent',
 };
 
 /** Les types dont `content` EST l'extrait (éventuellement suivi de badges). */
-const BODY_DERIVES_FROM_MESSAGE = new Set(['new_message', 'user_mentioned', 'message_reply']);
+const BODY_DERIVES_FROM_MESSAGE = new Set(['new_message', 'user_mentioned', 'message_reply', 'voicemail']);
 
 interface NotificationRow {
   readonly id: string;

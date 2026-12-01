@@ -9,10 +9,15 @@
  * liseré d'un état du lecteur est `--card-ring` (l'accent de la conversation,
  * assombri jusqu'à 3:1 contre le blanc par `accentOnMedia`).
  *
- * L'ÉTAGEMENT, sans contexte d'empilement sur la face : le lien étiré (1) sous
- * les voiles (2), qui laissent passer le pointeur, sous les commandes (3). Ce
- * qui se manipule dans la face (diaporama, lecteur du son) se pose au rang du
- * lien, après lui dans le document, donc au-dessus.
+ * L'ÉTAGEMENT, sans contexte d'empilement sur la face : le lien étiré sur le
+ * média (1) sous les voiles (2), qui laissent passer le pointeur, sous les
+ * commandes (3). Ce qui se manipule dans la face (diaporama, lecteur du son)
+ * se pose au rang du lien, après lui dans le document, donc au-dessus.
+ *
+ * LA RANGÉE D'ACTION (#21175, planche § 7.3) ferme la carte : le titre sur
+ * une ligne et le texte servi sur deux, puis « Copier le lien » et « Ouvrir »,
+ * deux cibles de 44 px à l'encre de la marque. Ses marges sont logiques : en
+ * arabe, les boutons passent à gauche.
  *
  * Aucune imbrication CSS ni `:has()` : Safari iOS 16.0 et la WebView de la
  * coque lisent cette feuille telle quelle.
@@ -243,12 +248,56 @@ button.content-card-stat:focus-visible {
   translate: -50% 0;
 }
 
+.content-card-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+  padding-block: 6px;
+  padding-inline: 12px 4px;
+}
+
+.content-card-summary {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 2px;
+}
+
+.content-card-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.content-card-action {
+  display: inline-grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--color-ios-brand);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.content-card-action:focus-visible {
+  outline: 2px solid var(--color-ios-brand);
+  outline-offset: -4px;
+}
+
 .content-card-caption {
   display: flex;
   min-width: 0;
   align-items: flex-start;
   gap: 6px;
-  padding: 9px 12px 11px;
   font-size: 14px;
   line-height: 1.35;
 }

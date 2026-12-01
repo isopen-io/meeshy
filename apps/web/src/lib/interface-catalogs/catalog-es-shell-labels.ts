@@ -123,6 +123,7 @@ const esShellLabels = {
   'composer.recording.inProgress': 'Grabando',
   'composer.recording.seconds': '{seconds} s',
   'composer.recording.minutes': '{minutes} min {seconds} s',
+  'composer.recording.remaining': 'quedan {seconds} s',
   'composer.pending.group': 'Adjuntos pendientes',
   'composer.notice.dismiss': 'Cerrar el aviso',
   'composer.format.toolbar': 'Formato',

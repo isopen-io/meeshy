@@ -19,6 +19,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.audio.MediaRecorderEngine
 import me.meeshy.sdk.model.PermissionNature
+import me.meeshy.sdk.model.media.CaptureLimitLaw
+import me.meeshy.sdk.model.media.CaptureLimitTick
+import me.meeshy.sdk.model.media.CaptureLimits
 import me.meeshy.sdk.model.ongoing.VoiceRecordingBackgroundLaw
 import me.meeshy.sdk.model.waveform.AudioRecordingSettings
 import me.meeshy.sdk.recording.AudioRecorderEntryPoint
@@ -39,6 +42,8 @@ internal class ComposerVoiceHandle(
     val finish: () -> Unit,
     /** La porte du micro : la feuille d'explication ou la carte « Accès au micro refusé », rendue par `PermissionFlowHost`. */
     val permissions: PermissionFlow,
+    /** Le plafond de la prise (#21184) : le compte à rebours s'affiche sur ses dix dernières secondes. */
+    val limitSeconds: Double = CaptureLimits.VOICE_RECORDING_MAX_SECONDS,
 )
 
 /**
@@ -125,9 +130,15 @@ internal fun rememberComposerVoice(
     LaunchedEffect(recording.isRecording) {
         while (recording.isRecording) {
             delay(100)
+            val before = recorder.session.elapsedSeconds
             recorder.tick(0.1)
             recording = recorder.session
             if (publishedTake.get()) recordingHost.updateTake(conversationTitle, recording.levels.takeLast(LEVEL_WINDOW))
+            when (CaptureLimitLaw.onTick(before, recording.elapsedSeconds, CaptureLimits.VOICE_RECORDING_MAX_SECONDS)) {
+                CaptureLimitTick.COUNTDOWN_ENTERED -> haptics.warning()
+                CaptureLimitTick.LIMIT_REACHED -> finishTake()
+                CaptureLimitTick.NONE -> Unit
+            }
         }
     }
     return ComposerVoiceHandle(

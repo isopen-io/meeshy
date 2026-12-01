@@ -115,6 +115,8 @@ export interface SocketAttachment extends AttachmentProtectionFlags {
   readonly origin: string | null;
   /** #21184 — nature d'un audio (`null` : repli client, la devinette par le nom). */
   readonly audioKind: string | null;
+  /** #21180 — l'appel que suit une messagerie admise (`null` : toute autre pièce). */
+  readonly voicemailCallId: string | null;
   readonly createdAt: Date | string;
   readonly transcription: unknown;
   readonly translations: unknown;
@@ -257,6 +259,7 @@ export function serializeAttachmentForSocket(
     lensSlug: typeof raw.lensSlug === 'string' ? raw.lensSlug : null,
     origin: typeof raw.origin === 'string' ? raw.origin : null,
     audioKind: typeof raw.audioKind === 'string' ? raw.audioKind : null,
+    voicemailCallId: typeof raw.voicemailCallId === 'string' ? raw.voicemailCallId : null,
     createdAt: raw.createdAt as Date | string,
     // Prisme Linguistique, SOUS LA LOI du contenu latéral (#19978). Les trois
     // champs partent ENSEMBLE ou pas du tout : `transcription` voyageait sans

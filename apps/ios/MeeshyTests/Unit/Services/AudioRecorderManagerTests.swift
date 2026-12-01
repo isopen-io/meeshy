@@ -188,6 +188,24 @@ final class AudioRecorderManagerTests: XCTestCase {
         XCTAssertEqual(reached, 0)
     }
 
+    /// #21184 — le rappel du plafond tient la vue de la conversation : la prise close, il se relâche, sinon
+    /// l'enregistreur gardait la conversation quittée en mémoire jusqu'au vocal suivant.
+    func test_stopAndCancel_releaseTheLimitCallback() {
+        final class Witness {}
+        for close in [{ (sut: AudioRecorderManager) in _ = sut.stopRecording() }, { $0.cancelRecording() }] {
+            let sut = makeSUT()
+            var witness: Witness? = Witness()
+            weak var released = witness
+            sut.configure(settings: .voiceMessage, onMaxDurationReached: { [witness] in _ = witness })
+            witness = nil
+            XCTAssertNotNil(released, "le rappel tient la vue tant que la prise est ouverte")
+
+            close(sut)
+
+            XCTAssertNil(released, "la prise close relâche le rappel du plafond")
+        }
+    }
+
     func test_stopForCall_whenIdle_keepsTheRecorderIdle() {
         let sut = makeSUT()
         sut.stopForCall()
