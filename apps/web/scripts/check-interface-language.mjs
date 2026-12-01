@@ -31,6 +31,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { awaitCondition } from './lib/await-fact.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 
@@ -242,7 +243,7 @@ async function measureScreens({ name, locale, stored, want }) {
     page.on('pageerror', (error) => errors.push(String(error)));
     await page.goto(`${BASE}${screen.path}`, { waitUntil: 'load' });
     await page.waitForSelector(screen.ready, { timeout: 10_000 });
-    await page.waitForTimeout(300);
+    await awaitCondition(page, (expected) => document.documentElement.dir === expected, want.dir);
     const dir = await page.evaluate(() => document.documentElement.dir);
     expect(dir === want.dir, `${tag} : <html dir="${want.dir}"> (obtenu "${dir}")`);
     await expectNoHorizontalScroll(page, screen.ready, tag);
@@ -265,7 +266,11 @@ async function measureCarousel(page, tag, want) {
   const onLeft = placement.arrow < placement.track;
   expect(onLeft === (want.dir === 'rtl'), `${tag} : la flèche « suivant » est à ${want.dir === 'rtl' ? 'gauche' : 'droite'} du carrousel`);
   await page.locator(`${card} [data-feed-carousel-arrow="forward"]`).click();
-  await page.waitForTimeout(900);
+  await awaitCondition(page, (selector) => {
+    const counter = document.querySelector(`${selector} [data-feed-media-counter]`)?.textContent?.replace(/\s+/g, '');
+    const track = document.querySelector(`${selector} [data-feed-scene-track]`);
+    return counter === '2/3' && track !== null && track.scrollLeft !== 0;
+  }, card);
   const after = await page.evaluate((selector) => ({
     counter: document.querySelector(`${selector} [data-feed-media-counter]`)?.textContent?.replace(/\s+/g, '') ?? null,
     scrollLeft: document.querySelector(`${selector} [data-feed-scene-track]`).scrollLeft,
