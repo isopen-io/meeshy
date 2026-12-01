@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -158,8 +159,7 @@ class MeeshyObjectMenuBehaviorTest {
     fun `le menu est nomme par son etiquette et chaque ligne est un bouton`() {
         show { Scene(open = true) }
 
-        assertThat(compose.onNodeWithTag(MeeshyObjectMenuTags.MENU).fetchSemanticsNode().parent?.config?.contains(SemanticsProperties.PaneTitle) ?: false)
-            .isTrue()
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Options du sticker")).assertExists()
         items.forEach { item ->
             val config = compose.onNodeWithTag(MeeshyObjectMenuTags.row(item.id)).fetchSemanticsNode().config
             assertThat(config[SemanticsProperties.Role]).isEqualTo(Role.Button)
@@ -260,7 +260,7 @@ class MeeshyObjectMenuBehaviorTest {
     // region Monte seulement ouvert
 
     @Test
-    fun `refermé, le menu se demonte apres sa sortie`() {
+    fun `referme, le menu se demonte apres sa sortie`() {
         var open by mutableStateOf(true)
         show { Scene(open = open) }
         compose.onNodeWithTag(MeeshyObjectMenuTags.MENU).assertIsDisplayed()
