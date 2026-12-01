@@ -290,6 +290,8 @@ const ar = {
   'game.mission.personal.active': 'تنتهي بعد {remaining}',
   'game.mission.personal.completed': 'تحقّق',
   'game.mission.personal.missed': 'فات',
+  'game.mission.personal.window': 'من {start} إلى {end}',
+  'game.mission.personal.outside': 'خارج نافذتك: لا يُحتسب هذا إلا بين {start} و{end}.',
   'game.mission.reroll': 'غيّر · {price}',
   'game.mission.reroll.a11y': 'بدّل الفصل «{title}» مقابل {price}',
   'game.chest.title': 'العطيّة',
