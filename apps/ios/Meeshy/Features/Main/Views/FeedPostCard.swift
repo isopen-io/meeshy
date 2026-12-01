@@ -944,11 +944,10 @@ extension FeedPostCard: Equatable {
             && lhs.post.mentions == rhs.post.mentions
             && lhs.post.translatedContent == rhs.post.translatedContent
             && lhs.post.repost?.translatedContent == rhs.post.repost?.translatedContent && lhs.post.repost?.id == rhs.post.repost?.id
-            && lhs.post.isRepostSourceUnavailable == rhs.post.isRepostSourceUnavailable
             && Self.translatableSignature(of: lhs.post) == Self.translatableSignature(of: rhs.post)
             && lhs.authorMoodEmoji == rhs.authorMoodEmoji
             && lhs.authorStoryRing == rhs.authorStoryRing
-            && lhs.post.authorRing == rhs.post.authorRing && lhs.post.commentsDisabled == rhs.post.commentsDisabled
+            && lhs.post.authorRing == rhs.post.authorRing && lhs.post.commentsDisabled == rhs.post.commentsDisabled && lhs.post.isRepostSourceUnavailable == rhs.post.isRepostSourceUnavailable
     }
 }
 

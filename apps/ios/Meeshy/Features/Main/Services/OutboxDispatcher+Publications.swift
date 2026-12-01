@@ -173,20 +173,21 @@ extension OutboxDispatcher {
         let dejaServi = false
         #endif
         if !dejaServi {
-            let reply: APIResponse<PublishedPostReply> = try await APIClient.shared.requestWithHeaders(
-                PostsEndpoint.root,
-                method: "POST",
-                body: try JSONEncoder().encode(body),
-                queryItems: nil,
-                headers: ["X-Client-Mutation-Id": payload.clientMutationId]
-            )
-            // #13443 — la carte optimiste reçoit son id serveur sans attendre l'écho du socket.
-            PublicationConfirmation.announce(
-                reply.data,
-                clientMutationId: payload.clientMutationId,
-                on: SocialSocketManager.shared.postCreated
-            )
+            try await sendCreatePost(body, clientMutationId: payload.clientMutationId)
         }
         PublicationMediaUploader.discardUploadedFiles(uploadedLocalPaths)
         logger.info("createPost dispatched cmid=\(payload.clientMutationId, privacy: .public)")
-    }}
+    }
+
+    /// `POST /posts`, puis l'id serveur rendu aux cartes optimistes (#13443) sans attendre l'écho du socket.
+    private func sendCreatePost(_ body: CreatePostBody, clientMutationId: String) async throws {
+        let reply: APIResponse<PublishedPostReply> = try await APIClient.shared.requestWithHeaders(
+            PostsEndpoint.root,
+            method: "POST",
+            body: try JSONEncoder().encode(body),
+            queryItems: nil,
+            headers: ["X-Client-Mutation-Id": clientMutationId]
+        )
+        PublicationConfirmation.announce(reply.data, clientMutationId: clientMutationId, on: SocialSocketManager.shared.postCreated)
+    }
+}
