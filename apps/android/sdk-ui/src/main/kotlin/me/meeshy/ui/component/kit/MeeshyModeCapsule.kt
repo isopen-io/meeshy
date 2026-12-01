@@ -72,6 +72,7 @@ private val CapsuleShape = RoundedCornerShape(percent = 50)
  *   le site unique de K02 ([MeeshyGlassButtonHaptic.None] quand l'hôte joue le sien).
  * - Occupée : la roue du système remplace le glyphe (ou le titre), la largeur est gardée, la valeur dite est « En cours ».
  * - Hauteur visible 44 dp, cible tactile 48 dp.
+ * - [accessibleName] : le nom dit quand il diffère du titre peint (le « OK » d'un dock dit « Valider le texte »).
  *
  * Pendant iOS : `MeeshyModeCapsule`.
  */
@@ -87,12 +88,13 @@ public fun MeeshyModeCapsule(
     enabled: Boolean = true,
     hint: String? = null,
     haptic: MeeshyGlassButtonHaptic = MeeshyGlassButtonHaptic.Light,
+    accessibleName: String? = null,
 ) {
     require(title.isNotEmpty()) { "MeeshyModeCapsule : le nom est obligatoire et non vide, même en coche" }
     val values = remember(title, icon, display, hint, enabled, busy, haptic) {
         MeeshyModeActionValues(title, icon, display, hint, enabled, busy, haptic)
     }
-    MeeshyModeCapsuleContent(values = values, kind = kind, onClick = onClick, modifier = modifier)
+    MeeshyModeCapsuleContent(values = values, kind = kind, onClick = onClick, modifier = modifier, accessibleName = accessibleName)
 }
 
 /** La capsule sur ses VALEURS : l'en-tête la monte ainsi, et ne la recompose pas à valeurs égales. */
@@ -102,6 +104,7 @@ internal fun MeeshyModeCapsuleContent(
     kind: MeeshyModeCapsuleKind,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    accessibleName: String? = null,
 ) {
     val fit = LocalMeeshyModeFit.current
     val fixedPress = LocalMeeshyModeFixedPress.current
@@ -138,7 +141,7 @@ internal fun MeeshyModeCapsuleContent(
             onClick = { values.perform(play) { latestClick() } },
         )
         .semantics(mergeDescendants = true) {
-            contentDescription = values.title
+            contentDescription = accessibleName ?: values.title
             if (busyWord != null) stateDescription = busyWord
         }
 
