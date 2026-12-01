@@ -218,7 +218,8 @@ final class LiveShareDispatcher: ShareDispatching {
                     conversationId: conversationId, content: content, clientMessageId: clientMessageId,
                     originalLanguage: nil, replyToId: nil, forwardedFromId: nil, forwardedFromConversationId: nil,
                     copyAttachmentsFromClientMessageId: nil, sticker: nil, deletesSourceFiles: false, createdAt: Date(),
-                    protection: .none, originalNames: incoming.media.map(\.originalName)
+                    protection: .none, originalNames: incoming.media.map(\.originalName),
+                    provenances: incoming.media.map { UploadProvenance.imported(mimeType: $0.mimeType) }
                 )
                 incomingOriginClientMessageId = clientMessageId
             }

@@ -21,6 +21,18 @@ nonisolated enum ConversationPreviewCatalog {
         ConversationPreviewStrings(language: language) { template($0) }
     }
 
+    /// Les natures d'un audio (#21179) : le vocal, le talkie et la messagerie, au singulier et au pluriel.
+    private static func audioTemplate(_ key: ConversationPreviewStringKey) -> String {
+        switch key {
+        case .attachmentTalkie: return String(localized: "attachment.talkie", bundle: .main)
+        case .attachmentTalkieMany: return String(localized: "attachment.talkie.many", bundle: .main)
+        case .attachmentVoicemail: return String(localized: "attachment.voicemail", bundle: .main)
+        case .attachmentVoicemailMany: return String(localized: "attachment.voicemail.many", bundle: .main)
+        case .attachmentVoiceMany: return String(localized: "attachment.voice.many", bundle: .main)
+        default: return String(localized: "attachment.voice", bundle: .main)
+        }
+    }
+
     static func template(_ key: ConversationPreviewStringKey) -> String {
         switch key {
         case .lineAuthor: return String(localized: "line.author", bundle: .main)
@@ -47,7 +59,8 @@ nonisolated enum ConversationPreviewCatalog {
         case .callCancelled: return String(localized: "call.cancelled", bundle: .main)
         case .callUnanswered: return String(localized: "call.unanswered", bundle: .main)
         case .callFailed: return String(localized: "call.failed", bundle: .main)
-        case .attachmentVoice: return String(localized: "attachment.voice", bundle: .main)
+        case .attachmentVoice, .attachmentVoiceMany, .attachmentTalkie, .attachmentTalkieMany,
+             .attachmentVoicemail, .attachmentVoicemailMany: return audioTemplate(key)
         case .attachmentAudio: return String(localized: "attachment.audio", bundle: .main)
         case .attachmentVideo: return String(localized: "attachment.video", bundle: .main)
         case .attachmentPhoto: return String(localized: "attachment.photo", bundle: .main)
@@ -55,7 +68,6 @@ nonisolated enum ConversationPreviewCatalog {
         case .attachmentContact: return String(localized: "attachment.contact", bundle: .main)
         case .attachmentLocation: return String(localized: "attachment.location", bundle: .main)
         case .attachmentSticker: return String(localized: "attachment.sticker", bundle: .main)
-        case .attachmentVoiceMany: return String(localized: "attachment.voice.many", bundle: .main)
         case .attachmentAudioMany: return String(localized: "attachment.audio.many", bundle: .main)
         case .attachmentVideoMany: return String(localized: "attachment.video.many", bundle: .main)
         case .attachmentPhotoMany: return String(localized: "attachment.photo.many", bundle: .main)
