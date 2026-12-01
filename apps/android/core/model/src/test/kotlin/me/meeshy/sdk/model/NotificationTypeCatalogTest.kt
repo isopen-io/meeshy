@@ -72,17 +72,18 @@ class NotificationTypeCatalogTest {
     }
 
     @Test
-    fun sections_callsCategoryPutsIncomingBeforeMissedAndHidesVoicemail() {
+    fun sections_callsCategoryPutsIncomingBeforeMissedThenTheAwakenedVoicemail() {
         val calls = NotificationTypeCatalog.sections(UserNotificationPreferences())
             .first { it.category == NotificationCategory.CALLS }
             .items.map { it.type }
 
-        // iOS orders callsEnabled ahead of missedCallEnabled, et a retiré « Messages vocaux ».
+        // iOS orders callsEnabled ahead of missedCallEnabled ; « Messagerie » se réveille avec #21180.
         assertThat(calls).containsExactly(
             NotificationType.INCOMING_CALL,
             NotificationType.MISSED_CALL,
+            NotificationType.VOICEMAIL,
         ).inOrder()
-        assertThat(NotificationTypeCatalog.hiddenTypes).containsExactly(NotificationType.VOICEMAIL)
+        assertThat(NotificationTypeCatalog.hiddenTypes).isEmpty()
     }
 
     @Test

@@ -305,6 +305,8 @@ const fr = {
   'game.mission.personal.active': 'Se termine dans {remaining}',
   'game.mission.personal.completed': 'Réalisé',
   'game.mission.personal.missed': 'Manqué',
+  'game.mission.personal.window': 'De {start} à {end}',
+  'game.mission.personal.outside': 'Hors plage : ce geste ne compte qu’entre {start} et {end}.',
   'game.mission.reroll': 'Changer · {price}',
   'game.mission.reroll.a11y': 'Changer l’acte « {title} » contre {price}',
   'game.chest.title': 'L’Offrande',

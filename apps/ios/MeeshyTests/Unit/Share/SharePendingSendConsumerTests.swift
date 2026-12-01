@@ -226,6 +226,25 @@ final class SharePendingSendConsumerTests: XCTestCase {
         XCTAssertEqual(mediaCalls.first?.originalNames, ["IMG_0111.jpg"])
     }
 
+    /// Un partage entrant est IMPORTÉ, et un audio partagé est un fichier (#21179) : la file garde cette
+    /// provenance, que le rejeu redéclare au téléversement.
+    func test_consumeAll_enqueuesEachSharedFileAsImported_andAnAudioAsAFile() async throws {
+        let dir = try makeDirectory()
+        let mediaRoot = try makeMediaRoot()
+        let song = SharePendingSendConsumer.PendingMedia(
+            relPath: "cid_abc/1.m4a", ext: "m4a", mime: "audio/mp4", bytes: 32, originalName: "Réunion.m4a")
+        try writeShare(media: [photo, song], conversationIds: ["conv1"], in: dir, mediaRoot: mediaRoot)
+        let queue = FakeOfflineMessageQueue()
+
+        await SharePendingSendConsumer(queue: queue, destinationGuard: .isolated())
+            .consumeAll(in: dir, mediaRoot: mediaRoot, now: fixtureNow)
+
+        let mediaCalls = await queue.enqueuedMediaCalls
+        XCTAssertEqual(mediaCalls.first?.provenances, [
+            UploadProvenance(origin: .imported), UploadProvenance(origin: .imported, audioKind: .file),
+        ])
+    }
+
     // MARK: - Ordre explicite « origine d'abord » (revue round 1, Important 1)
 
     /// `OutboxFlusher` trie par `ORDER BY createdAt ASC` SANS départage : un

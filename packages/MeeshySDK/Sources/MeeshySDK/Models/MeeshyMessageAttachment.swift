@@ -172,6 +172,9 @@ public struct MeeshyMessageAttachment: Identifiable, Codable, Sendable {
     public var capturedInApp: Bool = false
     public var origin: ContentOrigin?
     public var audioKind: AudioKind?
+    /// L'appel que suit une messagerie d'appel manqué (#21180), tel que la passerelle l'a servi. Gardé dans
+    /// `attachmentsJson` ; un blob écrit avant ce champ décode en `nil`.
+    public var voicemailCallId: String?
     public var isViewOnce: Bool = false
     public var maxViewOnceCount: Int?
     public var viewOnceCount: Int = 0
@@ -288,6 +291,11 @@ public struct MeeshyMessageAttachment: Identifiable, Codable, Sendable {
         }
     }
 
+    /// L'appel sous le résumé duquel le fil range cette pièce : seulement si elle est restée une messagerie.
+    public var followedCallId: String? {
+        audioKind == .voicemail ? AudioKind.callId(wire: voicemailCallId) : nil
+    }
+
     public var type: AttachmentType {
         if mimeType.starts(with: "image/") { return .image }
         if mimeType.starts(with: "video/") { return .video }
@@ -326,14 +334,14 @@ public struct MeeshyMessageAttachment: Identifiable, Codable, Sendable {
                 downloadedCount: Int? = nil, consumedCount: Int? = nil,
                 currentUserConsumption: MeeshyMediaConsumption? = nil,
                 altLanguage: String? = nil, altTranslations: [String: String]? = nil,
-                origin: ContentOrigin? = nil, audioKind: AudioKind? = nil) {
+                origin: ContentOrigin? = nil, audioKind: AudioKind? = nil, voicemailCallId: String? = nil) {
         self.id = id; self.messageId = messageId; self.fileName = fileName; self.originalName = originalName
         self.mimeType = mimeType; self.fileSize = fileSize; self.filePath = filePath; self.fileUrl = fileUrl
         self.title = title; self.alt = alt; self.caption = caption
         self.altLanguage = altLanguage; self.altTranslations = altTranslations
         self.forwardedFromAttachmentId = forwardedFromAttachmentId; self.isForwarded = isForwarded
         self.capturedInApp = capturedInApp
-        self.origin = origin; self.audioKind = audioKind
+        self.origin = origin; self.audioKind = audioKind; self.voicemailCallId = voicemailCallId
         self.isViewOnce = isViewOnce; self.maxViewOnceCount = maxViewOnceCount
         self.viewOnceCount = viewOnceCount; self.isBlurred = isBlurred
         self.effectFlags = effectFlags
@@ -366,8 +374,10 @@ public struct MeeshyMessageAttachment: Identifiable, Codable, Sendable {
         MeeshyMessageAttachment(mimeType: "video/mp4", duration: durationMs, thumbnailColor: color)
     }
 
-    public static func audio(durationMs: Int, color: String = "9B59B6", origin: ContentOrigin? = nil) -> MeeshyMessageAttachment {
-        MeeshyMessageAttachment(mimeType: "audio/mp4", duration: durationMs, channels: 2, thumbnailColor: color, origin: origin)
+    public static func audio(durationMs: Int, color: String = "9B59B6", origin: ContentOrigin? = nil,
+                             audioKind: AudioKind? = nil) -> MeeshyMessageAttachment {
+        MeeshyMessageAttachment(mimeType: "audio/mp4", duration: durationMs, channels: 2, thumbnailColor: color,
+                                origin: origin, audioKind: audioKind)
     }
 
     public static func file(name: String, size: Int, color: String = "F8B500") -> MeeshyMessageAttachment {

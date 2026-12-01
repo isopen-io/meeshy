@@ -479,7 +479,8 @@ struct ProgressionConceptGestures: View {
                     chestOpening: viewModel.pending.chest, errors: viewModel.gameErrors,
                     onReroll: { id in Task { await viewModel.reroll(missionId: id) } },
                     onClaim: { Task { await viewModel.claimChest() } },
-                    onPhotoMission: onPhotoMission
+                    onPhotoMission: onPhotoMission,
+                    personalOutsideAt: viewModel.personalOutsideAt
                 )
             }
         case .league:

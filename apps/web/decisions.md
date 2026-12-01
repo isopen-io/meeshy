@@ -6030,3 +6030,16 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Écarts assumés.** Les légendes de réel et de story ne portent pas de mini-carte (contrat § 5.3) ; la carte d'un portrait garde la largeur de la carte (280) et rogne la hauteur à 260 ; la carte ne compte pas d'impression.
 
 **Gardes.** `src/lib/links/content-link.test.ts`, `src/lib/feed/content-card.test.ts`, `src/lib/api/content-card.test.ts`, `src/components/content-link-card.test.tsx`, `src/components/bubble-content-card.test.tsx`, `src/lib/api/persisted-shapes.test.ts`, `src/lib/i18n-catalog.test.ts`.
+
+## D-239 — Sept sessions gardées en production, comptes illimités, et un compte retient l'origine de son API (2026-12-01, #21245, jumelle de #21244)
+
+**Contexte.** Directive porteur du 2026-12-01 : « Changer de compte » garde la session, « Se déconnecter » la ferme ; au plus sept sessions GARDÉES par appareil en production, la 8e connexion fermant la moins récemment utilisée, et des comptes enregistrés illimités. La distinction changer / déconnecter existait depuis D-142 (#8286) : `suspend` range les jetons, `signOutOfThisDevice` ferme la session et garde le compte listé. Il manquait la limite, et la question de l'environnement : iOS change d'environnement à l'exécution (#21244), le web le tient du domaine. Mesuré : le `localStorage` du coffre est celui de la PAGE (`meeshy.me` et `staging.meeshy.me` ont deux coffres), mais l'API est celle que sert la configuration (`apiConfig.base` : `/config.json` au démarrage du conteneur, `VITE_API_BASE`, ou l'hôte de la page) — une même page peut donc lire son coffre face à une autre passerelle.
+
+**Décision.**
+- **Un compte retient l'origine de l'API qui l'a ouvert** (`DeviceAccount.origin`). Le coffre ne liste, ne rend et ne compte que les comptes de l'origine servie ; ceux d'une autre restent sur le disque, intacts. Une entrée écrite avant ce lot appartient à l'origine qui la lit. Jamais un jeton ne part vers une autre origine : la fermeture d'une session évincée passe par le transport de l'origine servie, qui est la sienne par construction.
+- **Sept sessions gardées en production, l'active comprise** (`kept-session-limit.ts`, miroir de `KeptSessionLimit.swift`). La production se lit sur l'origine de l'API (`PRODUCTION_ORIGIN`), jamais sur le domaine de la page : le staging et une installation sur site ne sont pas comptés. Au-delà, la session gardée la moins récemment utilisée se ferme côté passerelle et quitte le coffre ; son compte reste listé, sa reprise demande le mot de passe.
+- **La limite se tient à chaque ouverture et à chaque bascule** : `accountSwitcher.admit` (connexion par mot de passe, lien d'un autre compte, ouverture du sélecteur) et, en filet, `switchTo` et `suspend` — une session ouverte hors de l'écran de connexion (inscription, lien magique) entre ainsi sous la limite dès qu'on la quitte ou qu'on ouvre la liste.
+
+**Écart assumé.** Le web ne bascule pas d'environnement : un compte d'une autre origine n'est pas montré avec une puce, il n'est pas montré du tout, puisque le choisir enverrait son mot de passe à une passerelle qui ne le connaît pas.
+
+**Gardes.** `src/lib/api/kept-sessions.test.ts`, `src/lib/api/accounts.test.ts`, `src/routes/login-accounts.test.tsx`, `src/routes/settings-accounts.test.tsx`.

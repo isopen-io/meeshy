@@ -38,7 +38,7 @@ nonisolated enum PeekReadLaw {
     /// arrivé dans une conversation (reçu, réponse, mention). Les autres
     /// s'ouvrent comme au toucher — il n'y a rien à « laisser non lu ».
     static let peekableTypes: Set<MeeshyNotificationType> = [
-        .newMessage, .legacyNewMessage, .messageReply, .reply, .userMentioned, .mention, .legacyMention
+        .newMessage, .legacyNewMessage, .voicemail, .messageReply, .reply, .userMentioned, .mention, .legacyMention
     ]
 
     /// La conversation que la bannière tirée ouvre en regard, ou `nil`.

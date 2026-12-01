@@ -13,7 +13,7 @@ struct SavedAccountsFormat {
     func load(fallbackOrigin: String) -> [SavedAccount] {
         guard let json = keychain.load(forKey: key, account: nil), let data = json.data(using: .utf8) else { return [] }
         let decoder = JSONDecoder()
-        decoder.userInfo[SavedAccount.fallbackServerOriginKey] = fallbackOrigin
+        decoder.userInfo[SavedAccount.fallbackServerOriginKey] = Self.migrationOrigin(current: fallbackOrigin)
         let accounts: [SavedAccount]
         do {
             accounts = try decoder.decode([SavedAccount].self, from: data)
@@ -62,6 +62,17 @@ struct SavedAccountsFormat {
         accounts.sorted { a, b in
             if a.lastActiveAt != b.lastActiveAt { return a.lastActiveAt > b.lastActiveAt }
             return a.id < b.id
+        }
+    }
+
+    /// L'origine prêtée à une entrée d'avant #21244, dont l'émetteur des jetons
+    /// est inconnu : l'environnement courant s'il est un serveur Meeshy, la
+    /// production sinon. Un jeton ancien ne part jamais vers un hôte tiers.
+    static func migrationOrigin(current: String) -> String {
+        let environment = MeeshyConfig.ServerEnvironment.resolving(origin: current).environment
+        switch environment {
+        case .production, .staging: return environment.origin
+        case .localhost, .custom: return MeeshyConfig.ServerEnvironment.production.origin
         }
     }
 

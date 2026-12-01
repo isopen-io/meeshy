@@ -9,6 +9,7 @@
  */
 export const DELIVERY_RECEIPT_TYPES: ReadonlySet<string> = new Set([
   'new_message',
+  'voicemail',
   'message_reply',
   'reply',
   'message_forwarded',

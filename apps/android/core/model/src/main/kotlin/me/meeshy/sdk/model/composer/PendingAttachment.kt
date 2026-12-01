@@ -54,6 +54,8 @@ data class PendingAttachment(
     val origin: ContentOrigin? = null,
     /** La nature d'un audio (#21179) ; `null` pour toute autre pièce. */
     val audioKind: AudioKind? = null,
+    /** L'appel qu'une messagerie suit (#21180) ; `null` pour toute autre pièce. */
+    val voicemailCallId: String? = null,
     val phase: PendingAttachmentPhase = PendingAttachmentPhase.Preparing,
 ) {
     val isReady: Boolean get() = phase is PendingAttachmentPhase.Ready
@@ -63,5 +65,5 @@ data class PendingAttachment(
 
     /** Ce que la pièce déclare au téléversement ; une capture vaut `captured` même posée par l'ancien drapeau. */
     val provenance: UploadProvenance
-        get() = UploadProvenance(origin ?: ContentOrigin.CAPTURED.takeIf { capturedInApp }, audioKind)
+        get() = UploadProvenance(origin ?: ContentOrigin.CAPTURED.takeIf { capturedInApp }, audioKind, voicemailCallId)
 }

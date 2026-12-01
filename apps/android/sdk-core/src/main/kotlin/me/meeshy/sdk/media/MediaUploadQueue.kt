@@ -87,7 +87,15 @@ class MediaUploadQueue @Inject constructor(
         val ticket = blobStore.currentTicket()
         blobStore.put(cmid, item, ticket)
         try {
-            enqueueRow(cmid, MediaUploadPayload(context?.wire, conversationId, messageCid, provenance.declaredOrigin, provenance.audioKind?.wire), ticket)
+            val payload = MediaUploadPayload(
+                context?.wire,
+                conversationId,
+                messageCid,
+                provenance.declaredOrigin,
+                provenance.audioKind?.wire,
+                provenance.declaredVoicemailCallId,
+            )
+            enqueueRow(cmid, payload, ticket)
         } catch (failure: Exception) {
             withContext(NonCancellable) { blobStore.remove(cmid) }
             throw failure

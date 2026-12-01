@@ -29,6 +29,15 @@ public enum AudioKind: String, Codable, Sendable, CaseIterable {
         guard let raw, let kind = AudioKind(rawValue: raw) else { return nil }
         self = kind
     }
+
+    public static func callId(wire raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
+
+    public static func declared(forPickedMimeType mimeType: String) -> AudioKind? {
+        mimeType.lowercased().hasPrefix("audio/") ? .file : nil
+    }
 }
 
 public struct UploadProvenance: Sendable, Hashable {
@@ -56,5 +65,31 @@ public struct UploadProvenance: Sendable, Hashable {
 
     var fingerprint: String {
         ([origin?.rawValue ?? "", audioKind?.rawValue ?? ""] + [voicemailCallId].compactMap { $0 }).joined(separator: "/")
+    }
+
+    public static func imported(mimeType: String) -> UploadProvenance {
+        UploadProvenance(origin: .imported, audioKind: AudioKind.declared(forPickedMimeType: mimeType))
+    }
+
+    public static let talkieCopy = UploadProvenance(origin: .captured, audioKind: .talkie)
+}
+
+extension UploadProvenance: Codable {
+    private enum CodingKeys: String, CodingKey { case origin, audioKind, voicemailCallId }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            origin: ContentOrigin(wire: (try? c.decodeIfPresent(String.self, forKey: .origin)) ?? nil),
+            audioKind: AudioKind(wire: (try? c.decodeIfPresent(String.self, forKey: .audioKind)) ?? nil),
+            voicemailCallId: (try? c.decodeIfPresent(String.self, forKey: .voicemailCallId)) ?? nil
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(origin?.rawValue, forKey: .origin)
+        try c.encodeIfPresent(audioKind?.rawValue, forKey: .audioKind)
+        try c.encodeIfPresent(voicemailCallId, forKey: .voicemailCallId)
     }
 }

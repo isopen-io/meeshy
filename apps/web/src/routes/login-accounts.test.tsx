@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { createAccountSwitcher, createAccountVault } from '@/lib/api/accounts';
 import type { LoginRequest, LoginResponseData } from '@/lib/api/auth';
 import type { ApiResult } from '@/lib/api/http';
+import { PRODUCTION_ORIGIN } from '@/lib/api/production-origin';
 import { sessionStore, type SessionStorage, type SessionUser } from '@/lib/api/session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { LoginDoors } from '@/routes/login';
@@ -205,5 +206,31 @@ describe('« Rester connecté sur cet appareil »', () => {
     });
 
     expect(accounts.vault.list().find((account) => account.user.id === 'b2')?.keepsSession).toBe(false);
+  });
+});
+
+describe('sept sessions gardées en production (#21245)', () => {
+  test('la 8e connexion ferme côté serveur la session gardée la moins récemment utilisée, son compte reste listé', () => {
+    const clock = { now: Date.now() };
+    const now = () => clock.now;
+    const ended: string[] = [];
+    const vault = createAccountVault({ storage: memoryStorage(), now, origin: PRODUCTION_ORIGIN });
+    const switcher = createAccountSwitcher({ vault, store: sessionStore, now, endServerSession: (session) => void ended.push(session.token) });
+    const accounts = { vault, switcher };
+    Array.from({ length: 7 }, (_, index) => {
+      clock.now += 1000;
+      withSuspended(accounts, { id: `u${index + 1}`, username: `user${index + 1}` }, `t${index + 1}`);
+    });
+    mount(accounts);
+
+    clock.now += 1000;
+    act(() => {
+      sessionStore.getState().establish({ user: bob, token: 'tB', sessionToken: 's-tB', expiresIn: 3600 });
+    });
+
+    expect(ended).toEqual(['t1']);
+    expect(vault.list()).toHaveLength(8);
+    expect(vault.hasPreservedSession('u1')).toBe(false);
+    expect(vault.hasPreservedSession('u2')).toBe(true);
   });
 });
