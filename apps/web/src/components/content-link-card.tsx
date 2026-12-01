@@ -30,11 +30,10 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { browserClickEnvironment, collectClickContext } from '@/lib/links/click-context';
 import { contentRouteOf, type ContentLinkCandidates } from '@/lib/links/content-link';
-import { copyLinkText } from '@/lib/links/link-copy';
 import { publicWebOrigin } from '@/lib/links/public-origin';
 import { isCleanTap, type TapPoint } from '@/lib/view/clean-tap';
+import { copyPlainText } from '@/lib/view/copy-text';
 import { impact } from '@/lib/view/haptics';
-import { portailDuNavigateur } from '@/lib/view/invitation';
 import { openLinkProps } from '@/lib/view/reading-telemetry';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useMinute } from '@/lib/view/use-minute';
@@ -367,7 +366,7 @@ function ContentCard({
 
   const onCopy = useCallback(() => {
     const url = contentWebUrl(publicWebOrigin(window.location.origin), model.type, postId);
-    void copyLinkText(url, portailDuNavigateur()).then((outcome) => {
+    void copyPlainText(url).then((outcome) => {
       if (outcome !== 'copied') {
         announce(translate(language, 'links.announce.copyFailed'), 'error');
         return;
@@ -475,10 +474,10 @@ function ContentCard({
             </div>
           ) : null}
         </div>
-        <button type="button" data-content-card-copy aria-label={translate(language, 'content.card.copyLink')} className="content-card-action" onClick={onCopy}>
+        <button type="button" data-content-card-copy aria-label={translate(language, 'content.card.copyLink')} className="content-card-action transition-transform active:scale-95 motion-reduce:transition-none" onClick={onCopy}>
           <GlyphSvg glyph={CONTENT_CARD_GLYPHS.copy} size={20} />
         </button>
-        <OpenLink model={model} token={token} onOpen={onOpen} aria-label={translate(language, 'content.card.open')} data-content-card-open="" className="content-card-action">
+        <OpenLink model={model} token={token} onOpen={onOpen} aria-label={translate(language, 'content.card.open')} data-content-card-open="" className="content-card-action transition-transform active:scale-95 motion-reduce:transition-none">
           <GlyphSvg glyph={CONTENT_CARD_GLYPHS.arrowSquareOut} size={20} />
         </OpenLink>
       </div>
