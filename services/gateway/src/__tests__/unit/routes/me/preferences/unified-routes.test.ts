@@ -34,15 +34,12 @@ jest.mock('../../../../../utils/logger-enhanced', () => ({
   },
 }));
 
+// #21177 bis : ROOMS n'exposait que `user` ici — un double PARTIEL qui perd en
+// silence tout ce que le vrai module gagne (ROOMS.post, ajouté depuis). On
+// prolonge le vrai module plutôt que de le réécrire (CLAUDE.md gateway § « Un
+// double PARTIEL d'un module perd en silence tout ce que le module GAGNE »).
 jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    USER_PREFERENCES_UPDATED: 'user:preferences-updated',
-    CATEGORY_CREATED: 'category:created',
-    CATEGORY_UPDATED: 'category:updated',
-    CATEGORY_DELETED: 'category:deleted',
-    CATEGORIES_REORDERED: 'categories:reordered',
-  },
-  ROOMS: { user: (id: string) => `user:${id}` },
+  ...(jest.requireActual('@meeshy/shared/types/socketio-events') as object),
 }));
 
 // Le cache serveur de confidentialité : on observe qu'il est PURGÉ, pas ce

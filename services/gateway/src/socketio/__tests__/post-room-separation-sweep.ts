@@ -151,6 +151,15 @@ export const POST_ROOM_SITES: readonly PostRoomSite[] = [
       'la modération et non pour le BLOCAGE. Suivi de l’éviction au blocage : #20458.',
   },
   {
+    file: 'socketio/postRoomAccess.ts',
+    kind: 'adhesion',
+    raison:
+      'Des `leave` : quand l’audience d’une publication change ou qu’un lien se rompt (#7416), ' +
+      'les sockets que le verdict d’ENTRÉE (`resolveConsumptionTarget`) refuse désormais sortent ' +
+      'de sa salle. Aucune émission, aucune charge : c’est la jumelle du retrait par la ' +
+      'modération, pour l’accès de LECTURE et non pour la séparation (#20458).',
+  },
+  {
     file: 'socketio/handlers/SocialEventsHandler.ts',
     kind: 'emission-gouvernee',
     raison:

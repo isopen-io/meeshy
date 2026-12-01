@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.chat.ConversationDraftStore
 import me.meeshy.sdk.composer.ComposerSendGate
+import me.meeshy.sdk.model.guest.GuestAttachmentKind
 import me.meeshy.sdk.composer.ComposerSendKind
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.conversation.LocalSendState
@@ -194,7 +195,7 @@ internal class ChatComposerController(
             current = value,
             nowMillis = clock.nowMillis(),
         )
-        if (detection is PasteDetection.Captured) {
+        if (detection is PasteDetection.Captured && state.value.guestAttachmentAllowance.allows(GuestAttachmentKind.TEXT)) {
             composerText.clear()
             state.update {
                 it.copy(

@@ -78,6 +78,7 @@ async function filming(maxFilmMs?: number) {
   const { engine, journal } = filmingEngine();
   const { clock, advanceTo } = manualClock();
   const taken: File[] = [];
+  const assembled: number[] = [];
   const host = await mounter.mount(
     <StudioCamera
       lang="fr"
@@ -88,6 +89,10 @@ async function filming(maxFilmMs?: number) {
       onFlash={() => undefined}
       engine={engine}
       clock={clock}
+      assemble={async (files) => {
+        assembled.push(files.length);
+        return new File(['mp4'], 'film.mp4', { type: 'video/mp4' });
+      }}
       {...(maxFilmMs === undefined ? {} : { maxFilmMs })}
       onTake={(file) => taken.push(file)}
       onClose={() => undefined}
@@ -96,7 +101,11 @@ async function filming(maxFilmMs?: number) {
   await settle();
   await act(async () => host.querySelector<HTMLButtonElement>('[data-story-camera-shutter]')?.click());
   await settle();
-  return { host, journal, taken, advanceTo };
+  const shutter = async () => {
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-story-camera-shutter]')?.click());
+    await settle();
+  };
+  return { host, journal, taken, assembled, advanceTo, shutter };
 }
 
 describe('la caméra du fil s’arrête seule à 5:00 (#21184)', () => {
@@ -116,6 +125,21 @@ describe('la caméra du fil s’arrête seule à 5:00 (#21184)', () => {
     expect(take.host.querySelector('[data-story-camera-countdown]')).toBeNull();
     await take.advanceTo(292_000);
     expect(take.host.querySelector('[data-story-camera-countdown]')?.textContent).toBe('encore 8 s');
+  });
+
+  test('les segments se cumulent : 3:20 puis 1:40 font 5:00, le second s’arrête seul et le film assemblé est rendu', async () => {
+    const take = await filming(CAPTURED_VIDEO_MAX_MS);
+    await take.advanceTo(200_000);
+    await take.shutter();
+    expect(take.taken).toEqual([]);
+    await take.shutter();
+    await take.advanceTo(200_000 + 92_000);
+    expect(take.host.querySelector('[data-story-camera-countdown]')?.textContent).toBe('encore 8 s');
+    await take.advanceTo(200_000 + 100_000);
+    await settle();
+    expect(take.journal).toEqual(['record', 'stop', 'record', 'stop']);
+    expect(take.assembled).toEqual([2]);
+    expect(take.taken.map((file) => file.name)).toEqual(['film.mp4']);
   });
 
   test('sans plafond (story, réel), le film ne s’arrête jamais seul', async () => {
