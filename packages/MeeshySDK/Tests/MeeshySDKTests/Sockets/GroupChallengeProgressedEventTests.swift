@@ -74,7 +74,7 @@ final class GroupChallengeLiveTests: XCTestCase {
         var received = 0
         let subscription = GroupChallengeLive.signals(
             conversationId: "c1", center: center, reconnect: reconnect.eraseToAnyPublisher()
-        ).sink { received += 1 }
+        ).sink { _ in received += 1 }
 
         center.post(name: .groupChallengeProgressed, object: event("c2"))
         center.post(name: .groupChallengeProgressed, object: "illisible")
@@ -90,7 +90,7 @@ final class GroupChallengeLiveTests: XCTestCase {
         var received = 0
         let subscription = GroupChallengeLive.signals(
             conversationId: "c1", center: NotificationCenter(), reconnect: reconnect.eraseToAnyPublisher()
-        ).sink { received += 1 }
+        ).sink { _ in received += 1 }
 
         reconnect.send(())
         reconnect.send(())

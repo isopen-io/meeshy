@@ -133,6 +133,7 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case friendRequestRejected = "friend-request:rejected"
     case gameMissionsUpdated = "game:missions-updated"
     case gameUpdated = "game:updated"
+    case groupChallengeProgressed = "group-challenge:progressed"
     case heartbeatAck = "heartbeat:ack"
     case inactivityAlert = "inactivity:alert"
     case inactivityCleared = "inactivity:cleared"

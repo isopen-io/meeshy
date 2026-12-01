@@ -256,13 +256,12 @@ const ASYMETRIES: readonly {
     events: ['location:blood-proximity'],
   },
   {
-    absents: ['android', 'ios'],
+    absents: ['android'],
     raison:
       "`group-challenge:progressed` — le défi de groupe de la semaine a avancé dans une conversation (#21222). "
       + "Invalidation pure (`{ conversationId, weekKey }`) émise dans la room de la conversation ; le web relit la "
-      + "semaine ouverte (`lib/api/game-state-live.ts`). iOS et Android n'ont pas encore de lecteur : leur section "
-      + "« Défi du groupe » arrive par #21218 et #21230, encore ouvertes, et l'écouteur se pose sur elle. Retard, "
-      + 'pas décision : suivi par #21256 (iOS) et #21257 (Android).',
+      + "semaine ouverte (`lib/api/game-state-live.ts`), iOS aussi (`GroupChallengeLive`, #21256). Android a sa "
+      + "section « Défi du groupe » (#21230) et l'écouteur se pose sur elle. Retard, pas décision : suivi par #21257.",
     events: ['group-challenge:progressed'],
   },
 ];
