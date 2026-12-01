@@ -133,7 +133,7 @@ struct ComposerObjectEditorPresenter {
             // l'éditeur mourrait à sa fermeture — le défaut que la légende a
             // payé avant #4890.
             mediaAltText: host.mediaAltBinding(for: objet.id),
-            // **La section par laquelle on ENTRE** (2026-09-05). Un jeton
+            // **La section par laquelle on ENTRE.** Un jeton
             // de l'inspecteur nomme un réglage précis ; l'écran s'ouvre
             // dessus au lieu de le faire rechercher. `nil` pour les autres
             // portes — appui long, création, plan 2D — qui ne désignent
