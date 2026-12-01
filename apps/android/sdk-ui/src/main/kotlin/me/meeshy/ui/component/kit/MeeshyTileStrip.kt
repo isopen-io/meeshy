@@ -294,11 +294,12 @@ private fun TileUnderlay(
 ) {
     val pitchPx = with(density) { base.pitch.dp.toPx() }
     val geometry = base.scrolled(to = list.scrolledPx(pitchPx) / density.density, viewport = list.layoutInfo.viewportSize.width / density.density)
+    val path = remember { Path() }
     Box(
         modifier = modifier.drawWithContent {
             val range = geometry.visibleRange
             if (range == null) return@drawWithContent
-            val path = Path()
+            path.reset()
             val reservePx = MeeshyTileMetrics.RESERVE.toPx()
             val radius = CornerRadius(MeeshyTileMetrics.RADIUS.toPx())
             range.forEach { index ->

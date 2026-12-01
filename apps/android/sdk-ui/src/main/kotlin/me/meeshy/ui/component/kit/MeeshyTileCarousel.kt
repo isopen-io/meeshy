@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -27,6 +28,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
@@ -162,9 +164,13 @@ internal fun <T> MeeshyTileCarousel(
                 range = 0f..lastIndex.toFloat(),
                 steps = (tiles.size - 2).coerceAtLeast(0),
             )
-            setProgress { target ->
-                select(target.roundToInt().coerceIn(0, lastIndex))
-                true
+            if (configuration.enabled) {
+                setProgress { target ->
+                    select(target.roundToInt().coerceIn(0, lastIndex))
+                    true
+                }
+            } else {
+                disabled()
             }
             if (gestures != null) customActions = gestureActions(gestures)
         },
@@ -199,13 +205,20 @@ internal fun <T> MeeshyTileCarousel(
                 }
             }
         }
-        val title = tiles.firstOrNull { it.id == selection }?.title?.takeIf { showsCurrentName && it.isNotEmpty() }
-        if (title != null) {
-            val ink = MeeshyTileRecipe.resolve(configuration.surface, MeeshyTileSelectionStyle.Ring, isSelected = false)
-                .toneColor(MeeshyTheme.tokens.textPrimary)
-            Text(text = title, color = ink, fontSize = MeeshyFontSize.footnote, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
+        if (showsCurrentName) CenteredName(tiles, centered, chosenIndex, configuration.surface)
     }
+}
+
+/**
+ * Le nom de la vignette AU CENTRE (la courante au repos), seul sous la piste, comme iOS : il suit ce que l'œil regarde
+ * pendant que la bande défile. Il lit le centre dans SA portée : seul ce texte se recompose quand le centre change.
+ */
+@Composable
+private fun <T> CenteredName(tiles: List<MeeshyTile<T>>, centered: State<Int?>, chosenIndex: Int?, surface: MeeshyTileSurface) {
+    val index = centered.value ?: chosenIndex ?: return
+    val title = tiles.getOrNull(index)?.title?.takeIf { it.isNotEmpty() } ?: return
+    val ink = MeeshyTileRecipe.resolve(surface, MeeshyTileSelectionStyle.Ring, isSelected = false).toneColor(MeeshyTheme.tokens.textPrimary)
+    Text(text = title, color = ink, fontSize = MeeshyFontSize.footnote, fontWeight = FontWeight.SemiBold, maxLines = 1)
 }
 
 /** La courante d'hier : le choix n'est suivi d'un défilement que s'il a CHANGÉ. */

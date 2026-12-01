@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -354,6 +357,38 @@ class MeeshyTileStripBehaviorTest {
     }
 
     @Test
+    fun `desactive, le carrousel est annonce et ne s'ajuste plus`() {
+        val chosen = mutableListOf<String>()
+        show { Strip(selection = "Vif", label = "Effets", layout = MeeshyTileStripLayout.Carousel(), enabled = false, onSelect = { chosen += it }) }
+
+        val node = compose.onNodeWithContentDescription("Effets")
+        node.assertIsNotEnabled()
+        assertThat(node.fetchSemanticsNode().config.getOrNull(SemanticsActions.SetProgress)).isNull()
+        assertThat(chosen).isEmpty()
+    }
+
+    @Test
+    fun `toucher une voisine du carrousel la choisit une fois et la centre`() {
+        val chosen = mutableListOf<String>()
+        var selection by mutableStateOf<String?>("Chaud")
+        show {
+            Strip(
+                selection = selection, label = "Effets", layout = MeeshyTileStripLayout.Carousel(),
+                onSelect = { chosen += it; selection = it },
+            )
+        }
+
+        compose.onNodeWithContentDescription("Effets").performTouchInput {
+            click(Offset(centerX + 58.dp.toPx(), 44.dp.toPx()))
+        }
+        compose.waitForIdle()
+
+        assertThat(chosen).containsExactly("Froid")
+        val config = compose.onNodeWithContentDescription("Effets").fetchSemanticsNode().config
+        assertThat(config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.current).isEqualTo(2f)
+    }
+
+    @Test
     fun `un carrousel ouvert sans courante ne choisit pas la premiere vignette`() {
         val chosen = mutableListOf<String>()
         show { Strip(selection = null, label = "Effets", layout = MeeshyTileStripLayout.Carousel(), onSelect = { chosen += it }) }
@@ -499,6 +534,22 @@ class MeeshyTileStripBehaviorTest {
 
         assertThat(isShown("Aucun")).isTrue()
         assertThat(isShown("Mat")).isFalse()
+    }
+
+    @Test
+    fun `sous reduire les animations, la courante est montree sans animation`() {
+        var selection by mutableStateOf<String?>("Mat")
+        show {
+            CompositionLocalProvider(LocalReduceMotion provides true) {
+                Box(Modifier.width(200.dp)) { Strip(tiles = manyLooks, selection = selection) }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+
+        selection = "Aucun"
+        compose.mainClock.advanceTimeBy(MeeshyTileRecipe.REVEAL_MILLIS / 5L)
+
+        assertThat(isShown("Aucun")).isTrue()
     }
 
     @Test
