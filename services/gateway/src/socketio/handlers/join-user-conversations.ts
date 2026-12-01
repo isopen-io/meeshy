@@ -22,26 +22,7 @@ const logger = enhancedLogger.child({ module: 'JoinUserConversations' });
  */
 export const JOIN_RETRY_ATTEMPTS = 2;
 
-const IDENTITY_ROOM_MISSING = 'identityRoomMissing';
-
-/**
- * Vrai quand CETTE socket a épuisé ses réessais sur sa room d'identité (#16796).
- * Toute porte qui ferait entrer une socket dans une room de conversation le lit
- * d'abord : `conversation:join`, l'admission de mi-session, l'authentification.
- */
-export function lacksIdentityRoom(socket: Pick<Socket, 'data'>): boolean {
-  const bag = socket.data as Record<string, unknown> | undefined;
-  return bag?.[IDENTITY_ROOM_MISSING] === true;
-}
-
-function noteIdentityRoom(socket: Socket, missing: boolean): void {
-  const bag = (socket.data ?? {}) as Record<string, unknown>;
-  bag[IDENTITY_ROOM_MISSING] = missing;
-  socket.data = bag;
-}
-
 export async function joinConversationRoomsWithRetry(socket: Socket, conversationIds: string[]): Promise<string[]> {
-  if (lacksIdentityRoom(socket)) return [...conversationIds];
   const maxAttempts = 1 + JOIN_RETRY_ATTEMPTS;
   let pending = conversationIds;
   for (let attempt = 1; attempt <= maxAttempts && pending.length > 0; attempt++) {
@@ -49,28 +30,6 @@ export async function joinConversationRoomsWithRetry(socket: Socket, conversatio
     pending = pending.filter((_, i) => results[i].status === 'rejected');
   }
   return pending;
-}
-
-/**
- * La room d'identité `ROOMS.user(id)`, avec le même réessai borné (#16796).
- *
- * C'est par elle que les signaux de salon excluent un pair bloqué (#16800) :
- * une socket assise dans une room de conversation sans sa room d'identité est
- * INEXCLUABLE. L'appelant ne rejoint donc ses conversations que si cette
- * jonction a réussi — `false` ⇒ fail-closed, aucune room de conversation.
- */
-export async function joinIdentityRoomWithRetry(socket: Socket, identityId: string): Promise<boolean> {
-  const maxAttempts = 1 + JOIN_RETRY_ATTEMPTS;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const [result] = await Promise.allSettled([socket.join(ROOMS.user(identityId))]);
-    if (result.status === 'fulfilled') {
-      noteIdentityRoom(socket, false);
-      return true;
-    }
-  }
-  noteIdentityRoom(socket, true);
-  logger.error('identity room join failed after retries — socket joins no conversation room (cannot be excluded)', { identityId });
-  return false;
 }
 
 /**
