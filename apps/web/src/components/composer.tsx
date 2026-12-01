@@ -1,6 +1,7 @@
 import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { VOICE_RECORDING_MAX_MS } from '@meeshy/shared/types/capture-limits';
 import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
 
 import { ComposerEphemeralRail, ComposerTopRow } from './composer-top-row';
@@ -237,7 +238,9 @@ export const Composer = memo(function Composer({
    * `null` quand il n'y en a pas. Le refus du MICRO, lui, vit dans l'état du
    * hook : les deux se rendent au MÊME endroit (`ComposerNotice`). */
   const [fileRefusal, setFileRefusal] = useState<string | null>(null);
-  const recorder = useRecorder();
+  const recorder = useRecorder({
+    limit: { maxMs: VOICE_RECORDING_MAX_MS, onReached: (attachment) => setPending((prev) => addPendingAttachment(prev, attachment)) },
+  });
   /** LA POSITION (#7280) — le hook possède l'état de la DEMANDE (refus,
    * recherche, panne) ET le lieu obtenu, exactement comme `useRecorder`
    * possède l'état du micro et le vocal qu'il rend. */
@@ -854,6 +857,7 @@ export const Composer = memo(function Composer({
             onCancelRecording={recorder.cancel}
             onStopToTray={stopRecordingToTray}
             onSendRecording={sendRecordingNow}
+            limitMs={VOICE_RECORDING_MAX_MS}
           />
         </Suspense>
       ) : (
