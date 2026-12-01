@@ -239,19 +239,26 @@ export type LoginFeedback = { readonly message: string };
  * (`typedErrorResponse`, « User Locked Error ») ou un jeton machine pour un
  * 429 (`RATE_LIMIT_EXCEEDED`, `rate-limiter.ts:307`), jamais une phrase
  * destinée à un lecteur.
+ *
+ * LES TEXTES SUIVENT LA LANGUE D'INTERFACE (101w) — l'écran de connexion est
+ * entièrement traduit (`login.*`), mais ce bandeau rendait sa prose en
+ * français brut : un lecteur anglophone, arabophone… lisait du français sur un
+ * échec de connexion. La `language` descend donc jusqu'ici, et chaque branche
+ * passe par `translate(language, 'login.error.*')` — le `code` d'assistance
+ * voyage en paramètre `{code}` du texte générique, jamais concaténé.
  */
-export function placeLoginFailure(failure: ApiFailure): LoginFeedback {
-  if (failure.status === 0) return { message: NETWORK_UNAVAILABLE_MESSAGE };
+export function placeLoginFailure(failure: ApiFailure, language: InterfaceLanguage): LoginFeedback {
+  if (failure.status === 0) return { message: translate(language, 'login.error.offline') };
   if (failure.code === 'USER_LOCKED' || failure.status === 423) {
-    return { message: 'Compte verrouillé — réessayez plus tard.' };
+    return { message: translate(language, 'login.error.locked') };
   }
   if (failure.status === 429) {
-    return { message: 'Trop de tentatives de connexion. Réessayez dans quelques minutes.' };
+    return { message: translate(language, 'login.error.rateLimited') };
   }
   if (failure.code === 'INVALID_CREDENTIALS' || failure.status === 401) {
-    return { message: 'Identifiants invalides.' };
+    return { message: translate(language, 'login.error.invalidCredentials') };
   }
-  return { message: `La connexion a échoué — réessayez dans un instant. (${failure.code ?? failure.status})` };
+  return { message: translate(language, 'login.error.generic', { code: String(failure.code ?? failure.status) }) };
 }
 
 // --- Mot de passe oublié (#5816, T5) ------------------------------------

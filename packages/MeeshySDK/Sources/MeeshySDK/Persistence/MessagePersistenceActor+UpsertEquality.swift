@@ -69,6 +69,7 @@ func upsertMutatedFieldsEqual(_ a: MessageRecord, _ b: MessageRecord) -> Bool {
         && a.senderRingJson == b.senderRingJson
         && a.editedById == b.editedById
         && a.servedClientMessageId == b.servedClientMessageId
+        && a.origin == b.origin
         && ephemeralClock
         && a.viewOnceOpenedAt == b.viewOnceOpenedAt
     return contentAndState && attachmentsAndReactions && encryptionAndDelivery

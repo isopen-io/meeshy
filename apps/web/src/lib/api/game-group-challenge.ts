@@ -16,11 +16,25 @@ import type { ApiResult } from './http';
 
 export type GroupChallengeOffer = { readonly key: string; readonly partTarget: number; readonly commonTarget: number };
 
+/**
+ * L'avancée du défi retenu (#21154, servie depuis #21145) : le total du groupe, MA part, la cible commune, fini ou
+ * non, et le signe d'un contributeur d'un défi fini. Ni part d'autrui, ni classement, ni heure.
+ */
+export type GroupChallengeProgress = {
+  readonly total: number;
+  readonly mine: number;
+  readonly commonTarget: number;
+  readonly done: boolean;
+  readonly sign: boolean;
+};
+
 export type GroupChallengeWeek = {
   readonly weekKey: string;
   readonly eligible: boolean;
   readonly proposals: readonly GroupChallengeOffer[];
   readonly chosen: GroupChallengeOffer | null;
+  /** `null` sans défi retenu, d'une passerelle d'avant #21145, ou illisible : l'avancée seule s'efface. */
+  readonly progress: GroupChallengeProgress | null;
 };
 
 const offerOf = (raw: unknown): GroupChallengeOffer | null =>
@@ -28,7 +42,12 @@ const offerOf = (raw: unknown): GroupChallengeOffer | null =>
     ? { key: raw['key'], partTarget: raw['partTarget'], commonTarget: raw['commonTarget'] }
     : null;
 
-/** Une proposition illisible est ÉCARTÉE ; une semaine sans clé, sans drapeau ou au choix illisible est illisible. */
+const progressOf = (raw: unknown): GroupChallengeProgress | null =>
+  isRec(raw) && isInt(raw['total']) && isInt(raw['mine']) && isInt(raw['commonTarget']) && isBool(raw['done']) && isBool(raw['sign'])
+    ? { total: raw['total'], mine: raw['mine'], commonTarget: raw['commonTarget'], done: raw['done'], sign: raw['sign'] }
+    : null;
+
+/** Une proposition illisible est ÉCARTÉE ; une avancée illisible est ABSENTE ; une semaine sans clé, sans drapeau ou au choix illisible est illisible. */
 export function decodeGroupChallengeWeek(raw: unknown): GroupChallengeWeek | null {
   if (!isRec(raw) || !isText(raw['weekKey']) || !isBool(raw['eligible'])) return null;
   const chosen = raw['chosen'] === null || raw['chosen'] === undefined ? null : offerOf(raw['chosen']);
@@ -39,7 +58,7 @@ export function decodeGroupChallengeWeek(raw: unknown): GroupChallengeWeek | nul
         return offer === null ? [] : [offer];
       })
     : [];
-  return { weekKey: raw['weekKey'], eligible: raw['eligible'], proposals, chosen };
+  return { weekKey: raw['weekKey'], eligible: raw['eligible'], proposals, chosen, progress: progressOf(raw['progress']) };
 }
 
 const unreadable = { ok: false, status: 502, error: 'La réponse du jeu est illisible — défi de groupe', code: 'MALFORMED_PAYLOAD' } as const;
@@ -51,7 +70,7 @@ const decoded = (result: ApiResult<unknown>): ApiResult<GroupChallengeWeek> => {
 };
 
 /** Le banc de recette : un groupe sans défi proposé, aucun réseau. */
-const FIXTURE_WEEK: GroupChallengeWeek = { weekKey: '1970-01-05', eligible: false, proposals: [], chosen: null };
+const FIXTURE_WEEK: GroupChallengeWeek = { weekKey: '1970-01-05', eligible: false, proposals: [], chosen: null, progress: null };
 
 export async function loadGroupChallengeWeek(
   params: ConversationsDeps & { readonly conversationId: string; readonly signal?: AbortSignal },

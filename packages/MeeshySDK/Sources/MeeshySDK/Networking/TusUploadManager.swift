@@ -13,6 +13,7 @@ private struct PendingTusUpload: Sendable {
     let thumbHash: String?
     let transcription: TusUploadTranscriptionMetadata?
     let capturedInApp: Bool
+    let provenance: UploadProvenance
     let fileName: String?
     let continuation: CheckedContinuation<TusUploadResult, Error>
 }
@@ -28,9 +29,11 @@ public actor TusUploadManager {
     /// pré-montée « story » sert un post des mêmes octets, une pièce de message jamais, et un vocal ne perd plus sa
     /// transcription dans une session ouverte sans elle. Sans contexte ni métadonnée, la clé reste l'empreinte seule.
     static func checkpointKey(digest: String, uploadContext: String?, thumbHash: String? = nil,
-                              transcription: TusUploadTranscriptionMetadata? = nil, capturedInApp: Bool = false) -> String {
+                              transcription: TusUploadTranscriptionMetadata? = nil, capturedInApp: Bool = false,
+                              provenance: UploadProvenance = .none) -> String {
         let kind = uploadContext.map { postMediaUploadContexts.contains($0) ? "postMedia" : $0 }
-        let metadata = [thumbHash ?? "", transcription?.uploadMetadataValue() ?? "", capturedInApp ? "inApp" : ""]
+        let metadata = [thumbHash ?? "", transcription?.uploadMetadataValue() ?? "", capturedInApp ? "inApp" : "",
+                        provenance.isEmpty ? "" : provenance.fingerprint]
         let fingerprint: String? = metadata.allSatisfy(\.isEmpty) ? nil
             : SHA256.hash(data: Data(metadata.joined(separator: "\u{1F}").utf8)).prefix(8)
                 .map { String(format: "%02x", $0) }.joined()
@@ -128,7 +131,7 @@ public actor TusUploadManager {
     /// `fileName` : le nom d'ORIGINE que le serveur garde (`originalName`,
     /// #11531), quand le fichier sur disque porte un nom technique
     /// (`pending-media/<cmid>/0.jpeg`). `nil` : le nom du fichier.
-    public func uploadFile(fileURL: URL, mimeType: String, credential: MeeshyRequestCredential, uploadContext: String? = nil, thumbHash: String? = nil, transcription: TusUploadTranscriptionMetadata? = nil, capturedInApp: Bool = false, fileName: String? = nil) async throws -> TusUploadResult {
+    public func uploadFile(fileURL: URL, mimeType: String, credential: MeeshyRequestCredential, uploadContext: String? = nil, thumbHash: String? = nil, transcription: TusUploadTranscriptionMetadata? = nil, capturedInApp: Bool = false, provenance: UploadProvenance = .none, fileName: String? = nil) async throws -> TusUploadResult {
         let fileId = UUID().uuidString
         let declaredName = fileName
         let fileName = Self.announcedName(declared: fileName, fileURL: fileURL)
@@ -153,7 +156,8 @@ public actor TusUploadManager {
                 queue.append(PendingTusUpload(
                     fileId: fileId, fileURL: fileURL, mimeType: mimeType, credential: credential,
                     uploadContext: uploadContext, thumbHash: thumbHash, transcription: transcription,
-                    capturedInApp: capturedInApp, fileName: declaredName, continuation: continuation
+                    capturedInApp: capturedInApp, provenance: provenance,
+                    fileName: declaredName, continuation: continuation
                 ))
                 processQueue()
             }
@@ -193,11 +197,12 @@ public actor TusUploadManager {
             let (fileId, fileURL, mimeType, credential) = (next.fileId, next.fileURL, next.mimeType, next.credential)
             let (uploadContext, thumbHash, transcription) = (next.uploadContext, next.thumbHash, next.transcription)
             let (capturedInApp, continuation, declaredName) = (next.capturedInApp, next.continuation, next.fileName)
+            let provenance = next.provenance
             activeCount += 1
             activeTasks[fileId] = Task {
                 do {
                     let result = try await withBackgroundTask(named: "tus-upload-\(fileURL.lastPathComponent)") {
-                        try await self.performTusUpload(fileURL: fileURL, mimeType: mimeType, credential: credential, uploadContext: uploadContext, thumbHash: thumbHash, transcription: transcription, capturedInApp: capturedInApp, progressFileId: fileId, fileName: declaredName)
+                        try await self.performTusUpload(fileURL: fileURL, mimeType: mimeType, credential: credential, uploadContext: uploadContext, thumbHash: thumbHash, transcription: transcription, capturedInApp: capturedInApp, provenance: provenance, progressFileId: fileId, fileName: declaredName)
                     }
                     // Local-first : copie le fichier qu'on vient d'uploader dans le
                     // cache média typé, sous la clé de rendu (`renderCacheKey`). L'auteur
@@ -296,7 +301,7 @@ public actor TusUploadManager {
     /// state machine directly — the same rationale as `sha256Hex` below:
     /// a pure-enough I/O sequence exercised without going through
     /// `uploadFile`'s queue/background-task ceremony.
-    func performTusUpload(fileURL: URL, mimeType: String, credential: MeeshyRequestCredential, uploadContext: String? = nil, thumbHash: String? = nil, transcription: TusUploadTranscriptionMetadata? = nil, capturedInApp: Bool = false, progressFileId: String? = nil, fileName declaredName: String? = nil) async throws -> TusUploadResult {
+    func performTusUpload(fileURL: URL, mimeType: String, credential: MeeshyRequestCredential, uploadContext: String? = nil, thumbHash: String? = nil, transcription: TusUploadTranscriptionMetadata? = nil, capturedInApp: Bool = false, provenance: UploadProvenance = .none, progressFileId: String? = nil, fileName declaredName: String? = nil) async throws -> TusUploadResult {
         var credential = credential
         let fileName = Self.announcedName(declared: declaredName, fileURL: fileURL)
         let attrs = try FileManager.default.attributesOfItem(atPath: fileURL.path)
@@ -311,7 +316,7 @@ public actor TusUploadManager {
         // retry after kill matches the previous session's checkpoint.
         let digest = try digestMemo.digest(of: fileURL, computing: Self.sha256Hex(of:))
         let scopedKey = Self.checkpointKey(digest: digest, uploadContext: uploadContext, thumbHash: thumbHash,
-                                           transcription: transcription, capturedInApp: capturedInApp)
+                                           transcription: transcription, capturedInApp: capturedInApp, provenance: provenance)
         // Un envoi des mêmes octets déjà en vol tient cette session : celui-ci ouvre la sienne, sous une clé
         // à lui (jamais reprise, purgée comme tout checkpoint périmé si l'envoi échoue).
         let leased = TusUploadLeases.shared.claim(scopedKey)
@@ -363,7 +368,7 @@ public actor TusUploadManager {
                 uploadContext: uploadContext,
                 thumbHash: thumbHash,
                 transcription: transcription,
-                capturedInApp: capturedInApp
+                capturedInApp: capturedInApp, provenance: provenance
             )
             guard let url = URL(string: location, relativeTo: baseURL) else {
                 throw URLError(.badURL)
@@ -555,7 +560,8 @@ public actor TusUploadManager {
         uploadContext: String?,
         thumbHash: String?,
         transcription: TusUploadTranscriptionMetadata?,
-        capturedInApp: Bool
+        capturedInApp: Bool,
+        provenance: UploadProvenance
     ) async throws -> String {
         let uploadURL = baseURL.appendingPathComponent("api/v1/uploads")
         var createReq = URLRequest(url: uploadURL)
@@ -567,7 +573,8 @@ public actor TusUploadManager {
 
         let metadataValue = Self.creationMetadata(
             fileName: fileName, mimeType: mimeType, uploadContext: uploadContext,
-            thumbHash: thumbHash, transcription: transcription, capturedInApp: capturedInApp
+            thumbHash: thumbHash, transcription: transcription, capturedInApp: capturedInApp,
+            provenance: provenance
         )
         createReq.setValue(metadataValue, forHTTPHeaderField: "Upload-Metadata")
 
@@ -604,9 +611,11 @@ public actor TusUploadManager {
         uploadContext: String?,
         thumbHash: String?,
         transcription: TusUploadTranscriptionMetadata?,
-        capturedInApp: Bool
+        capturedInApp: Bool,
+        provenance: UploadProvenance = .none
     ) -> String {
         let encode = { (value: String) in Data(value.utf8).base64EncodedString() }
+        let declared = provenance.tusMetadataPairs(encode: encode)
         let pairs: [String?] = [
             "filename \(encode(fileName))",
             "filetype \(encode(mimeType))",
@@ -615,7 +624,7 @@ public actor TusUploadManager {
             transcription?.uploadMetadataValue().map { "transcription \($0)" },
             capturedInApp ? "capturedinapp \(encode("true"))" : nil,
         ]
-        return pairs.compactMap { $0 }.joined(separator: ",")
+        return (pairs.compactMap { $0 } + declared).joined(separator: ",")
     }
 
     /// Issues a HEAD against the upload URL to discover the server-side

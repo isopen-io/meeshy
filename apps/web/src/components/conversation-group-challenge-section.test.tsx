@@ -150,7 +150,7 @@ describe('choisir en un geste', () => {
     await until(() => $('[data-group-challenge-offer="group-voice"]') !== null);
     click($('[data-group-challenge-offer="group-voice"]'));
     await until(() => $('[data-group-challenge-chosen]') !== null);
-    expect(text('[data-group-challenge-chosen]')).toBe('Le défi de la semaineMessages vocauxTa part : 3 · Ensemble : 9');
+    expect(text('[data-group-challenge-chosen]')).toBe('Le défi de la semaineMessages vocauxEnsemble : 0 sur 9 · Ta part : 0 sur 3');
     expect($$('[data-group-challenge-offer]').length).toBe(0);
     const sent = calls.find((c) => c.method === 'POST');
     expect((sent?.body as { templateKey: string }).templateKey).toBe('group-voice');
@@ -202,5 +202,47 @@ describe('choisir en un geste', () => {
     click($('[data-group-challenge-offer="group-voice"]'));
     await settle();
     expect(calls.filter((c) => c.method === 'POST').length).toBe(0);
+  });
+});
+
+describe('l’avancée du défi de la semaine (#21154)', () => {
+  const chosenWeek = (progress: Record<string, unknown> | null) => week({ chosen: offer('group-voice', 3, 9), progress });
+
+  test('le groupe et ma part se lisent en une phrase, sans nommer personne', async () => {
+    mount({ [WEEK]: served(chosenWeek({ total: 4, mine: 2, commonTarget: 9, done: false, sign: false })) });
+    await until(() => $('[data-group-challenge-progress]') !== null);
+    expect(text('[data-group-challenge-progress]')).toBe('Ensemble : 4 sur 9 · Ta part : 2 sur 3');
+    expect($('[data-group-challenge-bar]')?.getAttribute('aria-hidden')).toBe('true');
+    expect($('[data-group-challenge-bar] > span')?.style.width).toBe('44%');
+    expect($('[data-group-challenge-done]')).toBeNull();
+    expect($('[data-group-challenge-sign]')).toBeNull();
+  });
+
+  test('fini : le contributeur reçoit le signe', async () => {
+    mount({ [WEEK]: served(chosenWeek({ total: 9, mine: 3, commonTarget: 9, done: true, sign: true })) });
+    await until(() => $('[data-group-challenge-done]') !== null);
+    expect(text('[data-group-challenge-done]')).toBe('Défi relevé ensemble\u00a0!');
+    expect(text('[data-group-challenge-sign]')).toBe('Tes aïeux saluent ta part du défi.');
+  });
+
+  test('fini sans y avoir contribué : le défi relevé, rien de plus', async () => {
+    mount({ [WEEK]: served(chosenWeek({ total: 9, mine: 0, commonTarget: 9, done: true, sign: false })) });
+    await until(() => $('[data-group-challenge-done]') !== null);
+    expect($('[data-group-challenge-sign]')).toBeNull();
+  });
+
+  test('une passerelle d’avant l’avancée : le défi choisi et ses cibles, sans avancée', async () => {
+    mount({ [WEEK]: served(chosenWeek(null)) });
+    await until(() => $('[data-group-challenge-chosen]') !== null);
+    expect(text('[data-group-challenge-chosen]')).toBe('Le défi de la semaineMessages vocauxTa part : 3 · Ensemble : 9');
+    expect($('[data-group-challenge-progress]')).toBeNull();
+  });
+
+  test('le défi tout juste choisi montre une avancée à zéro avant la réponse', async () => {
+    mount({ [WEEK]: served(week()), [CHOOSE]: 'pending' });
+    await until(() => $('[data-group-challenge-offer="group-voice"]') !== null);
+    click($('[data-group-challenge-offer="group-voice"]'));
+    await until(() => $('[data-group-challenge-progress]') !== null);
+    expect(text('[data-group-challenge-progress]')).toBe('Ensemble : 0 sur 9 · Ta part : 0 sur 3');
   });
 });

@@ -426,6 +426,7 @@ nonisolated struct BubbleContent: Equatable {
     /// `var … = false` et non `let` : l'init memberwise sert encore les témoins
     /// qui ne la nomment pas.
     var editedByModerator: Bool = false
+    var isExternal: Bool = false
     let isEditSaving: Bool
     let hasEditHistory: Bool
     let reactions: [MeeshyReactionSummary]
@@ -547,6 +548,7 @@ nonisolated struct BubbleContent: Equatable {
             && lhs.forwardAttribution == rhs.forwardAttribution
             && lhs.editedAt == rhs.editedAt
             && lhs.editedByModerator == rhs.editedByModerator
+            && lhs.isExternal == rhs.isExternal
             && lhs.isEditSaving == rhs.isEditSaving
             && lhs.hasEditHistory == rhs.hasEditHistory
             && lhs.reactions.map(\.emoji) == rhs.reactions.map(\.emoji)
