@@ -71,7 +71,10 @@ internal data class MeeshyTileConfiguration(
     val enabled: Boolean,
     /** La cellule d'une grille : l'aperçu prend la largeur de sa colonne. */
     val fillsWidth: Boolean,
-)
+) {
+    /** Ce que la cellule occupe : la cible tactile de 48 dp tient DANS la bande, donc une vignette plus étroite occupe quand même 48. */
+    val footprintWidth: Dp get() = maxOf(tileWidth, MeeshyControlSize.minTouchTarget)
+}
 
 /**
  * L'aperçu de l'hôte, derrière une RÉFÉRENCE que les cellules ne comparent pas : l'hôte garde sa fermeture stable et signale

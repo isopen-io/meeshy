@@ -215,9 +215,9 @@ private fun <T> ScrollingTiles(
     val reduceMotion = LocalReduceMotion.current
     val isRightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     val padding = inset + MeeshyTileMetrics.RESERVE
-    val geometry = remember(configuration.tileWidth, configuration.tileHeight, padding, shown.size) {
+    val geometry = remember(configuration.footprintWidth, configuration.tileHeight, padding, shown.size) {
         MeeshyTileStripGeometry(
-            tileWidth = configuration.tileWidth.value,
+            tileWidth = configuration.footprintWidth.value,
             tileHeight = configuration.tileHeight.value,
             spacing = MeeshyTileMetrics.SPACING.value,
             inset = padding.value,
@@ -239,7 +239,7 @@ private fun <T> ScrollingTiles(
             reveal.isFirst = false
             val viewport = snapshotFlow { list.layoutInfo.viewportSize.width }.first { it > 0 }
             val pitchPx = with(density) { geometry.pitch.dp.toPx() }
-            val centre = with(density) { (padding + configuration.tileWidth / 2).toPx() } + index * pitchPx
+            val centre = with(density) { (padding + configuration.footprintWidth / 2).toPx() } + index * pitchPx
             val delta = centre - viewport / 2f - list.scrolledPx(pitchPx)
             if (isFirst || reduceMotion) list.scrollBy(delta) else list.animateScrollBy(delta, tween(durationMillis = MeeshyTileRecipe.REVEAL_MILLIS))
         }
@@ -247,7 +247,7 @@ private fun <T> ScrollingTiles(
 
     Box(Modifier.keepingFootprint(MeeshyTileMetrics.RESERVE)) {
         if (underlay != null) {
-            TileUnderlay(list, geometry, density, isRightToLeft, underlay, Modifier.matchParentSize())
+            TileUnderlay(list, geometry, configuration, density, isRightToLeft, underlay, Modifier.matchParentSize())
         }
         LazyRow(
             state = list,
@@ -286,6 +286,7 @@ private fun Modifier.keepingFootprint(reserve: Dp): Modifier = layout { measurab
 private fun TileUnderlay(
     list: LazyListState,
     base: MeeshyTileStripGeometry,
+    configuration: MeeshyTileConfiguration,
     density: Density,
     isRightToLeft: Boolean,
     underlay: @Composable (MeeshyTileStripGeometry) -> Unit,
@@ -302,8 +303,8 @@ private fun TileUnderlay(
             val radius = CornerRadius(MeeshyTileMetrics.RADIUS.toPx())
             range.forEach { index ->
                 val frame = geometry.viewportFrame(index)
-                val left = frame.x * density.density
-                val width = frame.width * density.density
+                val width = configuration.tileWidth.toPx()
+                val left = frame.x * density.density + (frame.width * density.density - width) / 2f
                 val x = if (isRightToLeft) size.width - left - width else left
                 path.addRoundRect(RoundRect(Rect(x, reservePx, x + width, reservePx + frame.height * density.density), radius))
             }

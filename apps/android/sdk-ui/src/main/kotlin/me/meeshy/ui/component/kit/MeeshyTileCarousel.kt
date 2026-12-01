@@ -73,7 +73,7 @@ internal fun <T> MeeshyTileCarousel(
     val latestTiles = rememberUpdatedState(tiles)
     val latestSelection = rememberUpdatedState(selection)
     val latestOnSelect = rememberUpdatedState(onSelect)
-    val pitchPx = with(density) { (configuration.tileWidth + MeeshyTileMetrics.SPACING).toPx() }
+    val pitchPx = with(density) { (configuration.footprintWidth + MeeshyTileMetrics.SPACING).toPx() }
     val latestPitch = rememberUpdatedState(pitchPx)
     val latestReduce = rememberUpdatedState(reduceMotion)
     val latestHaptic = rememberUpdatedState(haptic)
@@ -172,7 +172,7 @@ internal fun <T> MeeshyTileCarousel(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val side = ((maxWidth - configuration.tileWidth) / 2).coerceAtLeast(0.dp)
+            val side = ((maxWidth - configuration.footprintWidth) / 2).coerceAtLeast(0.dp)
             val trackHeight = maxOf(configuration.tileHeight + MeeshyTileMetrics.RESERVE * 2, MeeshyControlSize.tapTarget * 2)
             LazyRow(
                 state = list,
