@@ -151,7 +151,7 @@ describe('les éventails de conversation écartent les comptes supprimés ou dé
 describe('appel manqué : le compte mort ne reçoit pas de notification', () => {
   it('seul le vivant reçoit « appel manqué »', async () => {
     const { prisma } = worldWithDead([DEAD]);
-    const createMissedCallNotification = jest.fn(async () => null);
+    const createMissedCallNotification = jest.fn(async (_params: { recipientUserId: string }) => null);
     const deps = {
       prisma: {
         ...prisma,
