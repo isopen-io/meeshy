@@ -53,6 +53,7 @@ import { notificationLogger, securityLogger } from '../../utils/logger-enhanced'
 import { sanitizeNotificationInputs, persistedNotificationTitle } from './sanitizeInputs';
 import { SecuritySanitizer } from '../../utils/sanitize';
 import { truncateByCodePoints } from '../../utils/truncate-text';
+import { isReachableAccount } from './departedRecipients';
 import { filterMutedRecipients } from './mutedRecipients';
 import { conversationUnreadOf } from './conversationUnreadBadge';
 import { retractedNotificationOf, type RetractedNotification } from './retractedNotifications';
@@ -1976,6 +1977,11 @@ export class NotificationService {
     if (await this.isConversationMutedFor(params.messageAuthorId, params.conversationId, 'message_reaction')) {
       return null;
     }
+    // #19224 — l'auteur d'un message garde sa participation après la purge de son compte : il ne reçoit plus rien.
+    // Avant le throttle, comme le mute : un compte parti ne consomme pas le budget de la paire.
+    if (!(await isReachableAccount(this.prisma, params.messageAuthorId))) {
+      return null;
+    }
 
     // Anti-spam: throttle reaction notifications per sender→recipient pair
     if (!(await this.shouldCreateReactionNotification(params.reactorUserId, params.messageAuthorId))) {
@@ -3437,7 +3443,7 @@ export class NotificationService {
     const { badge: unreadBadge, conversationUnread } = await conversationUnreadOf(
       this.prisma, userId, typeof rowConversationId === 'string' ? rowConversationId : undefined);
 
-    const data = reproducedPushData(row, unreadBadge, conversationUnread);
+    const data = reproducedPushData({ row, showSenderName, unreadBadge, conversationUnread });
     const { conversationId, messageId } = data;
     const link = conversationId
       ? (messageId ? `/conversations/${conversationId}?messageId=${messageId}` : `/conversations/${conversationId}`)
@@ -3540,7 +3546,7 @@ export class NotificationService {
    * module ne rejette jamais.
    */
   private revokeDeliveredPushes(revoked: readonly RetractedNotification[], lane = BULK_DEVICE_LANE): void {
-    this.queueDeviceWork(() => sendNotificationRevocationPushes({ pushService: this.pushService, revoked }), lane);
+    this.queueDeviceWork(() => sendNotificationRevocationPushes({ pushService: this.pushService, revoked, bannerLedger: this.prisma }), lane);
   }
 
   /**
