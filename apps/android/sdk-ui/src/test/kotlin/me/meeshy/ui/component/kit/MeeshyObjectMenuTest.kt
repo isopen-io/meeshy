@@ -103,6 +103,24 @@ class MeeshyObjectMenuTest {
         }
     }
 
+    @Test
+    fun `quel que soit l'ordre recu, aucune ligne normale ne suit une ligne destructive`() {
+        val pool = listOf(
+            MeeshyObjectMenuItem(id = "a", title = "A"),
+            MeeshyObjectMenuItem(id = "x", title = "X", role = MeeshyObjectMenuRole.Destructive),
+            MeeshyObjectMenuItem(id = "b", title = "B"),
+            MeeshyObjectMenuItem(id = "y", title = "Y", role = MeeshyObjectMenuRole.Destructive),
+        )
+
+        permutations(pool).forEach { received ->
+            val roles = MeeshyObjectMenuOrder.resolve(received).map { it.role }
+            assertWithMessage(received.joinToString { it.id }).that(roles).hasSize(pool.size)
+            assertWithMessage(received.joinToString { it.id })
+                .that(roles.dropWhile { it == MeeshyObjectMenuRole.Normal }.all { it == MeeshyObjectMenuRole.Destructive })
+                .isTrue()
+        }
+    }
+
     // endregion
 
     // region La place
@@ -308,9 +326,34 @@ class MeeshyObjectMenuTest {
         assertThat(face).contains("MeeshyGlass(")
     }
 
+    @Test
+    fun `seules l'echelle et l'opacite s'animent - ni le flou, ni l'ombre, ni la hauteur, ni la mise en page`() {
+        k18Sources().forEach { file ->
+            val code = code(file)
+            listOf(
+                "animateContentSize", "AnimatedVisibility", "AnimatedContent", "updateTransition", "animateDpAsState",
+                "animateIntOffsetAsState", "animateOffsetAsState", "animateSizeAsState", "animateFloatAsState",
+                "shadowElevation", "renderEffect", "shadow(",
+            ).forEach { forbidden -> assertWithMessage("${file.name} $forbidden").that(code).doesNotContain(forbidden) }
+        }
+        val host = code(File(repositoryRoot(), "$KIT/MeeshyObjectMenuHost.kt"))
+        assertThat(host).contains("graphicsLayer {")
+        assertThat(host).contains("alpha = progress")
+        assertThat(host).contains("scaleX = grown")
+    }
+
     // endregion
 
     // region Aides
+
+    private fun <T> permutations(items: List<T>): List<List<T>> =
+        if (items.size <= 1) {
+            listOf(items)
+        } else {
+            items.indices.flatMap { index ->
+                permutations(items.filterIndexed { other, _ -> other != index }).map { rest -> listOf(items[index]) + rest }
+            }
+        }
 
     private fun contrast(ink: Color, on: Color): Double {
         val drawn = luminance(ink)
