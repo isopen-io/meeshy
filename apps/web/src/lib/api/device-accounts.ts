@@ -1,4 +1,3 @@
-import * as authEndpoints from '@meeshy/shared/api/endpoints/auth';
 
 import { commentDrafts } from '../comments/comment-draft';
 import { forgetPeersSeenWithDevice } from '../e2ee/peer-device-key';
@@ -10,6 +9,9 @@ import { forgetAccountCaches } from './account-caches';
 import { createAccountSwitcher, createAccountVault, forgettingLocalData, purgeAccountLocalData } from './accounts';
 import { logout } from './auth';
 import { httpTransport } from './client';
+import { apiConfig } from './config';
+import { closeForeignSession } from './foreign-session-closure';
+import { createPendingSessionClosures } from './pending-session-closures';
 import { createProvenSessionGestures } from './proven-session';
 import { sessionStore } from './session';
 
@@ -65,19 +67,23 @@ function retireAccountLocally(userId: string): void {
 
 export const accountVault = forgettingLocalData(createAccountVault({ storage: safeLocalStorage(), now }), retireAccountLocally);
 
+/**
+ * LES FERMETURES QUE L'APPAREIL DOIT À LA PASSERELLE (#21245, audit M2) —
+ * notées avec leur origine avant l'envoi, rejouées au retour du réseau et au
+ * démarrage (`kept-sessions-boot.ts`), jamais vers une autre origine.
+ */
+export const sessionClosures = createPendingSessionClosures({
+  storage: safeLocalStorage(),
+  origin: apiConfig.base,
+  now,
+  close: (session) => closeForeignSession(httpTransport, session),
+});
+
 export const accountSwitcher = createAccountSwitcher({
   vault: accountVault,
   store: sessionStore,
   now,
-  endServerSession: (session) => {
-    void httpTransport
-      .request<{ message: string }>({
-        method: 'POST',
-        path: authEndpoints.logout,
-        headers: { Authorization: `Bearer ${session.token}`, 'X-Session-Token': session.sessionToken },
-      })
-      .catch(() => undefined);
-  },
+  endServerSession: (session) => void sessionClosures.end(session),
 });
 
 /**

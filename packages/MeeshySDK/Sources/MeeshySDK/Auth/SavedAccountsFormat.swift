@@ -89,21 +89,19 @@ struct SavedAccountsFormat {
 
 /// La session GARDÉE d'un compte qui n'est pas actif, fermée par l'appareil
 /// (#21244) : ses jetons quittent le trousseau, son cache mis de côté est
-/// oublié. Rend le jeton à fermer côté passerelle SEULEMENT si elle est celle
-/// de l'environnement courant — un jeton ne part jamais vers un autre serveur.
+/// oublié. Rend le jeton à fermer côté passerelle, que la sortie envoie au
+/// serveur du compte (`account.serverOrigin`) et à aucun autre.
 @MainActor
 struct KeptSessionRelease {
     let keychain: any KeychainStoring
 
-    func release(_ account: SavedAccount, currentOrigin: String) -> String? {
+    func release(_ account: SavedAccount) -> String? {
         let userId = account.id
         let token = keychain.load(forKey: AuthStorageKeys.token(for: userId), account: nil)
         [AuthStorageKeys.token(for: userId), AuthStorageKeys.sessionToken(for: userId), AuthStorageKeys.user(for: userId),
          AuthStorageKeys.tokenDate(for: userId), AuthStorageKeys.pendingProfile(for: userId)]
             .forEach { keychain.delete(forKey: $0, account: nil) }
-        if let key = MessageStoreAccountKey(userId: userId, serverOrigin: account.serverOrigin) {
-            CacheAccountBinder.shared.forget(key)
-        }
-        return account.serverOrigin == currentOrigin ? token : nil
+        if let key = account.cacheKey { CacheAccountBinder.shared.forget(key) }
+        return token
     }
 }

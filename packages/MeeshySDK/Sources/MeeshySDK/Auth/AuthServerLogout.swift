@@ -64,17 +64,18 @@ enum AuthServerLogout {
         token: String,
         using authService: AuthServiceProviding,
         unregisteringPushDevice device: PushDeviceRelease? = nil,
+        serverOrigin: String = MeeshyConfig.shared.serverOrigin,
         delays: [TimeInterval] = defaultDelays
     ) async -> Bool {
         if let device {
-            switch await release(device, token: token, using: authService, delays: delays) {
+            switch await release(device, token: token, using: authService, serverOrigin: serverOrigin, delays: delays) {
             case .refused: return true
             case .cancelled: return false
             case .done, .exhausted, .abandoned: break
             }
         }
         let closure = await attempt("Server logout", delays: delays, abandoningWhen: { false }) {
-            try await authService.logoutThrowing(token: token)
+            try await authService.logoutThrowing(token: token, serverOrigin: serverOrigin)
         }
         switch closure.outcome {
         case .done, .refused: return true
@@ -95,13 +96,14 @@ enum AuthServerLogout {
         _ device: PushDeviceRelease,
         token: String,
         using authService: AuthServiceProviding,
+        serverOrigin: String,
         delays: [TimeInterval]
     ) async -> Outcome {
         await device.settleRegistrations()
         let unregistration = await attempt(
             "Push device unregistration", delays: delays, abandoningWhen: device.sessionReopened
         ) {
-            try await authService.unregisterPushDevice(deviceId: device.deviceId, token: token)
+            try await authService.unregisterPushDevice(deviceId: device.deviceId, token: token, serverOrigin: serverOrigin)
         }
         if unregistration.sent > 0, await device.sessionReopened() {
             Logger.auth.info("The leaving account reopened a session during the push device release — restoring its registrations")
@@ -138,6 +140,7 @@ enum AuthServerLogout {
         using authService: AuthServiceProviding,
         keychain: any KeychainStoring,
         sessionReopened: @escaping @MainActor @Sendable () -> Bool,
+        serverOrigin: String = MeeshyConfig.shared.serverOrigin,
         backgroundTasks: any BackgroundTaskProviding = UIApplicationBackgroundTaskProvider(),
         delays: [TimeInterval] = defaultDelays
     ) async {
@@ -157,7 +160,7 @@ enum AuthServerLogout {
             )
         }
         let closed = await closingExclusively(token) {
-            if await run(token: token, using: authService, unregisteringPushDevice: device, delays: delays) {
+            if await run(token: token, using: authService, unregisteringPushDevice: device, serverOrigin: serverOrigin, delays: delays) {
                 PendingSessionClosures(keychain: keychain).clear(token: token)
             }
         }
@@ -167,7 +170,7 @@ enum AuthServerLogout {
     /// La sortie de session de `manager`, qui sait si le compte quitté a rouvert
     /// une session pendant le retrait de ses jetons.
     @MainActor
-    static func endSession(of manager: AuthManager, leavingUserId: String, token: String) async {
+    static func endSession(of manager: AuthManager, leavingUserId: String, token: String, serverOrigin: String) async {
         await endSession(
             token: token,
             using: manager.authService,
@@ -179,7 +182,8 @@ enum AuthServerLogout {
                     leavingUserId: leavingUserId,
                     leavingToken: token
                 )
-            }
+            },
+            serverOrigin: serverOrigin
         )
     }
 
