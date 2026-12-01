@@ -302,7 +302,7 @@
     },
     "settings": {
       "total": 332,
-      "firstScreen": 66
+      "firstScreen": 70
     },
     "settings-appareils-chiffres": {
       "total": 71,
@@ -645,9 +645,9 @@
       },
       "a": {
         "total": 332,
-        "firstScreen": 66
+        "firstScreen": 70
       },
-      "motif": "Les Réglages en deux strates (#18593, iso #18589) : « Supprimer le compte » quitte « Compte » pour le pied, seule et en dernier ; la place qu’elle libère en haut laisse monter au premier écran la légende de la Confidentialité voisine. Le total descend (les annexes se replient sous un pli, « Outils » quitte l’écran). Remesuré sur l’arbre fusionné avec dev, qui porte la rangée « Messagerie » (#21180) : 365 → 332 mots",
+      "motif": "Les Réglages en deux strates (#18593, iso #18589) : « Supprimer le compte » quitte « Compte » pour le pied, seule et en dernier ; la place qu’elle libère en haut laisse monter au premier écran la légende de la Confidentialité voisine. Le total descend (les annexes se replient sous un pli, « Outils » quitte l’écran). Remesuré sur l’arbre fusionné avec dev, qui porte la rangée « Messagerie » (#21180) : 365 → 332 mots ; premier écran à 70 mots, mesuré par le Chromium de la CI (job « Web · gardes navigateur », tranche 2, run 46738836730), qui en loge quatre de plus que le poste (66)",
       "issue": 18593
     },
     "home": {
