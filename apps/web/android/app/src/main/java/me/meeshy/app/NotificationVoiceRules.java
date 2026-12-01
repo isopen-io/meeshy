@@ -39,7 +39,7 @@ final class NotificationVoiceRules {
 
     /** JUMEAU de `PushDeliveryReceipt.TYPES` restreint a ceux qui portent un message. */
     private static final List<String> TYPES = Arrays.asList(
-        "new_message", "message_reply", "reply", "message_forwarded", "user_mentioned"
+        "new_message", "voicemail", "message_reply", "reply", "message_forwarded", "user_mentioned"
     );
 
     private static final Pattern IPV4 = Pattern.compile("^\\d{1,3}(\\.\\d{1,3}){3}$");

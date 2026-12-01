@@ -137,6 +137,7 @@
     <string name="link_signin_title">Als %1$s anmelden?</string>
     <string name="link_switch_confirm">Dieses Konto öffnen</string>
     <string name="link_switch_title">Ein anderes Konto öffnen?</string>
+    <string name="login_account_row_signed_in">Angemeldet</string>
     <string name="login_button">Anmelden</string>
     <string name="login_forgot_password">Passwort vergessen?</string>
     <string name="login_keep_signed_in">Auf diesem Gerät angemeldet bleiben</string>

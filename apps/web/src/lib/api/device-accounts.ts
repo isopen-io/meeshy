@@ -89,7 +89,7 @@ export const provenSessions = createProvenSessionGestures({
   store: sessionStore,
   transport: httpTransport,
   suspend: () => accountSwitcher.suspend(),
-  noteActive: (user) => accountVault.noteActive(user),
+  noteActive: (user) => accountSwitcher.admit(user),
 });
 
 /**

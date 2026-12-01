@@ -946,3 +946,21 @@ La garde lit une arête hors commentaires, sous ses trois écritures (`project("
 `project(path = ":feature:x")`, `projects.feature.x`). Elle est un script et non un plugin `build-logic/` (que
 l'ADR-003 annonçait et que le dépôt n'a jamais porté) : elle tourne en secondes, sans SDK Android, donc aussi dans
 les conteneurs où Gradle ne démarre pas.
+
+## ADR-034 — Un compte retient son environnement ; le reprendre relance l'app sur son serveur (#21245, jumelle iOS #21244)
+
+Un compte enregistré porte `serverOrigin` (le serveur qui a émis sa session). Toucher un compte GARDÉ — au sélecteur de
+la connexion ou dans « Changer de compte » des réglages — applique d'abord son environnement, rend actifs ses jetons
+endormis (`TokenStore.activate`), puis relance le processus (`relaunchOnPersistedServer`) : sur Android le client
+réseau, le socket et les adresses des médias sont dérivés une fois par processus (`NetworkModule.providesMeeshyConfig`),
+donc seul un nouveau processus joint le serveur du compte. iOS change d'environnement à chaud ; Android relance, même
+sans changement de serveur, pour qu'aucun singleton ne porte l'état du compte quitté. Aucune saisie dans les deux cas.
+
+Quitter un compte gardé l'endort (`TokenStore.detach`) : ses jetons restent dans son espace du coffre, les caches sont
+purgés comme à la déconnexion. « Se déconnecter » ferme la session (reprise = mot de passe). Au plus
+`KeptSessionLimit.PRODUCTION` (7) sessions de production gardées : la 8e connexion ferme la moins récemment utilisée
+(jetons, entrée du coffre des comptes gardés, `POST /auth/logout`) ; le staging et les serveurs personnalisés ne
+comptent pas ; le compte reste enregistré. Un jeton ne part jamais vers un autre environnement : la fermeture d'une
+session d'un autre serveur n'appelle pas la passerelle, et une fermeture en attente (WorkManager) porte son origine et
+ne se rejoue que face à elle (`SessionOriginGuard`). Une entrée écrite avant reçoit l'environnement de l'appareil au
+premier chargement, et la liste est réécrite une fois.

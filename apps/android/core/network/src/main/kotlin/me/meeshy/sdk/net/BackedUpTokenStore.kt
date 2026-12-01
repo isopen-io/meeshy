@@ -48,6 +48,32 @@ class BackedUpTokenStore(
         }
     }
 
+    /** #21245 — le compte actif s'endort : sa sauvegarde de compte actif part, son entrée au coffre des comptes gardés reste. */
+    override fun detach() {
+        synchronized(lock) {
+            delegate.detach()
+            mirrored = null
+            refusedFor = null
+            backup.erase()
+        }
+    }
+
+    /** Le compte repris devient la session sauvegardée, comme une connexion. */
+    override fun activate(userId: String): Boolean {
+        var activated = false
+        write { activated = delegate.activate(userId) }
+        return activated
+    }
+
+    /** La session endormie fermée quitte aussi le coffre des comptes gardés : elle ne reviendrait pas à la réinstallation. */
+    override fun forgetDormant(userId: String) {
+        synchronized(lock) {
+            if (userId == delegate.userId) return
+            delegate.forgetDormant(userId)
+            shelf.erase(userId)
+        }
+    }
+
     private fun write(change: () -> Unit) {
         synchronized(lock) {
             change()

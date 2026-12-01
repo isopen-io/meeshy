@@ -21,19 +21,15 @@ const payload = {
 };
 
 const IOS = (appVersion: string | null) => ({ platform: 'ios', appVersion, bundleId: 'me.meeshy.app' });
-const ANDROID = { platform: 'android', appVersion: '9.9.9', bundleId: 'me.meeshy.app' };
 const WEB = { platform: 'web', appVersion: '9.9.9', bundleId: null };
 
 const floorsWithIos = (ios: string): PushTypeFallbacks =>
   new Map([['voicemail', { fallback: 'new_message', floors: { ios, 'android-native': null, 'android-shell': null, web: null } }]]);
 
 describe('pushPayloadForToken — voicemail', () => {
-  it('aucun client publié ne la route : tout appareil la reçoit en new_message, mêmes identifiants', () => {
-    expect(PUSH_TYPE_FALLBACKS.get('voicemail')).toEqual({
-      fallback: 'new_message',
-      floors: { ios: null, 'android-native': null, 'android-shell': null, web: null },
-    });
-    for (const token of [IOS('9.9.9'), ANDROID, WEB]) {
+  it('un client sans plancher la reçoit en new_message, mêmes identifiants', () => {
+    expect(PUSH_TYPE_FALLBACKS.get('voicemail')?.floors).toMatchObject({ ios: null });
+    for (const token of [IOS('9.9.9'), { ...WEB, appVersion: '2.32.1' }]) {
       const served = pushPayloadForToken(token, payload);
       expect(served.data).toEqual({ ...payload.data, type: 'new_message' });
       expect(served.body).toBe(payload.body);
@@ -57,5 +53,27 @@ describe('pushPayloadForToken — voicemail', () => {
     expect(pushPayloadForToken(IOS('1.0.0'), message)).toBe(message);
     const untyped: { title: string; body: string; data?: Readonly<Record<string, string>> } = { title: 't', body: 'b' };
     expect(pushPayloadForToken(IOS('1.0.0'), untyped)).toEqual(untyped);
+  });
+});
+
+describe('pushPayloadForToken — voicemail sur le web et la coque (#21239)', () => {
+  const SHELL = (appVersion: string | null) => ({ platform: 'android', appVersion, bundleId: 'me.meeshy.webapp' });
+  const BROWSER = (appVersion: string | null) => ({ platform: 'web', appVersion, bundleId: null });
+
+  it('le navigateur et la coque partagent leur plancher, la 2.32.2 de @meeshy/web', () => {
+    const floors = PUSH_TYPE_FALLBACKS.get('voicemail')?.floors;
+    expect(floors?.web).toBe('2.32.2');
+    expect(floors?.['android-shell']).toBe(floors?.web);
+  });
+
+  it('une coque ou un navigateur au plancher la reçoit telle quelle', () => {
+    expect(pushPayloadForToken(SHELL('2.32.2'), payload)).toBe(payload);
+    expect(pushPayloadForToken(BROWSER('2.33.0'), payload)).toBe(payload);
+  });
+
+  it('une coque ou un navigateur sous le plancher, ou sans version lisible, la reçoit repliée', () => {
+    for (const token of [SHELL('2.32.1'), SHELL(null), BROWSER('2.32.1'), BROWSER(null)]) {
+      expect(pushPayloadForToken(token, payload).data?.type).toBe('new_message');
+    }
   });
 });

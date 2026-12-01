@@ -60,6 +60,9 @@ class AuthRepository @Inject constructor(
 ) {
     val isAuthenticated: Boolean get() = tokenStore.isAuthenticated
 
+    /** Le compte dont la session est ouverte sur l'appareil ; `null` hors session. */
+    val activeUserId: String? get() = tokenStore.userId?.takeIf { it.isNotBlank() }
+
     /** Un COMPTE est connecté (JWT) : une session d'invité de lien est [isAuthenticated] sans l'être (#13530). */
     val hasAccountSession: Boolean get() = tokenStore.jwt != null
 
@@ -519,12 +522,38 @@ class AuthRepository @Inject constructor(
         purgeLocalSession(serverInvalidated = true)
     }
 
-    private suspend fun purgeLocalSession(serverInvalidated: Boolean = false) {
+    /**
+     * « Changer de compte » (#21245, iOS `suspendActiveSession`) : le compte actif est quitté SANS que sa session ne se
+     * ferme — ses jetons s'endorment dans son espace du coffre et se reprendront sans mot de passe
+     * ([activateKeptSession]). Les caches sont purgés comme à la déconnexion : le compte suivant n'hérite de rien. Un
+     * compte qui ne garde pas sa session ([keepsSession] faux) la perd en partant, comme une déconnexion.
+     */
+    suspend fun suspendActiveSession(keepsSession: Boolean) {
+        if (!keepsSession) return logout()
+        purgeLocalSession(keepTokens = true)
+    }
+
+    /** Rend [userId] actif sur la session qu'il garde ; `false` quand il n'en garde aucune (le mot de passe est requis). */
+    fun activateKeptSession(userId: String): Boolean = tokenStore.activate(userId)
+
+    /**
+     * Ferme la session GARDÉE d'un compte qui n'est pas actif (sept sessions de production au plus, #21245) : ses jetons
+     * quittent le coffre ; la passerelle n'est prévenue que si [reachesItsServer] — un jeton ne part jamais vers un autre
+     * environnement que celui qui l'a émis. Le compte reste enregistré.
+     */
+    fun closeKeptSession(userId: String, reachesItsServer: Boolean) {
+        if (userId == tokenStore.userId) return
+        val tokens = tokenStore.tokensOf(userId) ?: return
+        tokenStore.forgetDormant(userId)
+        if (reachesItsServer) serverLogout?.closeInBackground(tokens.jwt, tokens.sessionToken)
+    }
+
+    private suspend fun purgeLocalSession(serverInvalidated: Boolean = false, keepTokens: Boolean = false) {
         val leaving = tokenStore.userId?.takeIf { it.isNotBlank() } ?: sessionRepository.currentUserId
-        tokenStore.clear()
+        if (keepTokens) tokenStore.detach() else tokenStore.clear()
         sessionRepository.clear()
         // Le profil gardé dans le coffre survit à la purge des caches : seul le compte qui part l'efface (#14840).
-        leaving?.let { sessionRepository.forgetIdentity(it) }
+        if (!keepTokens) leaving?.let { sessionRepository.forgetIdentity(it) }
         // Un seul plan de fermeture (surfaces d'extension d'abord), comme iOS : jetons deja vides, donc widgets et
         // raccourcis se repeignent deconnectes.
         sessionClosing?.closeSession()

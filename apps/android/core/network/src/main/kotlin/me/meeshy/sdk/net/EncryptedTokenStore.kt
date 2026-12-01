@@ -66,6 +66,26 @@ class EncryptedTokenStore(
         vault.save(userId, tokens)
     }
 
+    /** #21245 — le compte actif s'endort : seul le pointeur part, ses jetons restent dans son espace. */
+    override fun detach() {
+        adoption.value
+        EncryptedAccountTokenVault.TOKEN_KEYS.forEach { store.remove(it) }
+        store.remove(KEY_USER_ID)
+    }
+
+    override fun activate(userId: String): Boolean {
+        adoption.value
+        if (vault.tokens(userId) == null) return false
+        EncryptedAccountTokenVault.TOKEN_KEYS.forEach { store.remove(it) }
+        store.put(KEY_USER_ID, userId)
+        return true
+    }
+
+    override fun forgetDormant(userId: String) {
+        if (userId == store.get(KEY_USER_ID)) return
+        vault.remove(userId)
+    }
+
     /** Signs the active account out: its tokens and the active pointer go; dormant accounts stay. */
     override fun clear() {
         store.get(KEY_USER_ID)?.let {

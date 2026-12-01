@@ -628,31 +628,62 @@ enum GameCopy {
         }
     }
 
-    /// La ligne du minuteur : « Il reste 1 h 23 min » pendant la plage, « Commence dans 12 min » avant, et pour la mission
-    /// personnelle la plage elle-même (« 14:00 – 16:00 ») une fois passée. `nil` quand rien n'est à dire.
+    /// La ligne du minuteur : « Il reste 1 h 23 min » pendant le jour, « Commence dans 12 min » avant la plage, et pour la
+    /// mission personnelle (`window` présent) « Se termine dans 1 h 23 min » pendant la plage, puis la plage elle-même
+    /// (« 14:00 – 16:00 ») une fois faite et passée — manquée, la ligne de la plage la dit déjà (#21268). `nil` quand
+    /// rien n'est à dire.
     static func missionTimerLine(_ phase: GameMissionClock.Phase?, window: GameMissionWindow?, locale: Locale = .current,
                                  calendar: Calendar = .current) -> String? {
         switch phase {
         case .running(let remaining):
             let left = calmDuration(remaining)
+            if window != nil { return personalEndsIn(left) }
             return String(localized: "game.mission.timer.remaining", defaultValue: "Il reste \(left)", bundle: .main)
         case .upcoming(let startsIn):
             let wait = calmDuration(startsIn)
             return String(localized: "game.mission.timer.starts", defaultValue: "Commence dans \(wait)", bundle: .main)
-        case .finished, .missed:
+        case .finished:
             guard let window, let start = window.start, let end = window.end else { return nil }
             return windowRange(start: start, end: end, locale: locale, calendar: calendar)
-        case .done, nil:
+        case .done, .missed, nil:
             return nil
         }
     }
 
+    /// « Se termine dans 1 h 23 min » : la plage de « Pour toi » court (#21268).
+    static func personalEndsIn(_ left: String) -> String {
+        String(localized: "game.mission.personal.active", defaultValue: "Se termine dans \(left)", bundle: .main)
+    }
+
+    /// « De 17:00 à 20:00 » : la plage de « Pour toi », à l'heure du lecteur (#21268). `nil` sur une plage illisible.
+    static func personalWindowLine(_ window: GameMissionWindow, locale: Locale = .current,
+                                   calendar: Calendar = .current) -> String? {
+        guard let start = window.start, let end = window.end else { return nil }
+        let from = clockTime(start, locale: locale, calendar: calendar)
+        let to = clockTime(end, locale: locale, calendar: calendar)
+        return String(localized: "game.mission.personal.window", defaultValue: "De \(from) à \(to)", bundle: .main)
+    }
+
+    /// « Hors plage : ce geste ne compte qu'entre 17:00 et 20:00. » — un geste arrivé hors de la plage (#21268).
+    static func personalOutsideLine(_ window: GameMissionWindow, locale: Locale = .current,
+                                    calendar: Calendar = .current) -> String? {
+        guard let start = window.start, let end = window.end else { return nil }
+        let from = clockTime(start, locale: locale, calendar: calendar)
+        let to = clockTime(end, locale: locale, calendar: calendar)
+        return String(
+            localized: "game.mission.personal.outside",
+            defaultValue: "Hors plage : ce geste ne compte qu’entre \(from) et \(to).",
+            bundle: .main
+        )
+    }
+
+    private static func clockTime(_ date: Date, locale: Locale, calendar: Calendar) -> String {
+        date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
+    }
+
     /// « 14:00 – 16:00 », écrit par la locale.
     static func windowRange(start: Date, end: Date, locale: Locale = .current, calendar: Calendar = .current) -> String {
-        func time(_ date: Date) -> String {
-            date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
-        }
-        return time(start) + " – " + time(end)
+        clockTime(start, locale: locale, calendar: calendar) + " – " + clockTime(end, locale: locale, calendar: calendar)
     }
 
     // MARK: - Les chiffres lus à voix haute

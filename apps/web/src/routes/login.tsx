@@ -231,7 +231,7 @@ export function LoginDoors({
    */
   useEffect(() => {
     if (session.status !== 'authenticated') return;
-    accounts.vault.noteActive(session.user, offersKeepSignedIn ? keepSignedIn : undefined);
+    accounts.switcher.admit(session.user, offersKeepSignedIn ? keepSignedIn : undefined);
     navigate(landingAfterSession(next, href('list')), true);
   }, [session.status, next]);
 

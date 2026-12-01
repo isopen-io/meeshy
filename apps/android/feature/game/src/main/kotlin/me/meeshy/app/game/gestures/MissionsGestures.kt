@@ -35,7 +35,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -67,6 +69,7 @@ import me.meeshy.sdk.model.game.GameMissionCardLaws
 import me.meeshy.sdk.model.game.GameMissionClock
 import me.meeshy.sdk.model.game.GameMissionLaws
 import me.meeshy.sdk.model.game.GameMissionTitles
+import me.meeshy.sdk.model.game.GamePersonalWindowNotice
 import me.meeshy.sdk.model.game.GameSpend
 import me.meeshy.sdk.model.game.MissionDifficulty
 import me.meeshy.sdk.model.game.MissionPhase
@@ -105,6 +108,7 @@ internal fun MissionsGestures(
     onReroll: (String) -> Unit,
     onClaim: () -> Unit,
     onPhotoMission: ((GameMission) -> Unit)? = null,
+    personalOutsideAt: Long? = null,
 ) {
     val missions = game.missions
     GameCard(title = stringResource(R.string.game_missions_title)) {
@@ -147,6 +151,7 @@ internal fun MissionsGestures(
                 affordable = rerollSpend.affordable,
                 onReroll = onReroll,
                 onPhoto = onPhotoMission,
+                outsideAt = personalOutsideAt,
             )
         }
         if (GameMissionCardLaws.rerollRowShown(missions, timezone, rerollSpend.affordable, now)) {
@@ -202,6 +207,7 @@ private fun MissionRow(
     affordable: Boolean,
     onReroll: (String) -> Unit,
     onPhoto: ((GameMission) -> Unit)? = null,
+    outsideAt: Long? = null,
 ) {
     val tokens = MeeshyTheme.tokens
     val reduce = LocalReduceMotion.current
@@ -251,11 +257,47 @@ private fun MissionRow(
             }
             if (personal && done && onPhoto != null) PhotoButton(title, onClick = { onPhoto(mission) })
         }
-        missionTimerLine(phase, window.takeIf { personal })?.let { line ->
+        val hours = if (personal && GamePersonalWindowNotice.windowShown(window, done)) windowClocks(window) else null
+        missionTimerLine(phase, window.takeIf { personal && hours == null })?.let { line ->
             Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs), verticalAlignment = Alignment.CenterVertically) {
                 Icon(MeeshyIcons.Timer, contentDescription = null, tint = tokens.textMuted, modifier = Modifier.size(TIMER_ICON))
                 Text(line, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = tokens.textMuted)
             }
+        }
+        hours?.let { (start, end) ->
+            Text(
+                stringResource(R.string.game_mission_personal_window, start, end),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = tokens.textMuted,
+            )
+            val outside by rememberOutsideNotice(outsideAt, phase)
+            if (outside) {
+                Text(
+                    stringResource(R.string.game_mission_personal_outside, start, end),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MeeshyPalette.Warning,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * L'avis « hors plage » (#21268) : montré dès que la passerelle le dit, avant ou après la plage, puis retiré de lui-même
+ * passé [GamePersonalWindowNotice.NOTICE_MILLIS] — l'horloge de la carte ne bat qu'à la minute.
+ */
+@Composable
+private fun rememberOutsideNotice(outsideAt: Long?, phase: MissionPhase?): State<Boolean> {
+    val outsideWindow = phase is MissionPhase.Upcoming || phase == MissionPhase.Missed
+    return produceState(false, outsideAt, outsideWindow) {
+        val now = System.currentTimeMillis()
+        value = GamePersonalWindowNotice.outsideShown(outsideAt, phase, now)
+        if (value) {
+            delay(GamePersonalWindowNotice.remainingMillis(outsideAt, now))
+            value = false
         }
     }
 }
@@ -286,12 +328,17 @@ private fun calmText(duration: CalmDuration): String = when (duration) {
 
 /** « 14:00 – 16:00 », écrit par la locale, dans le fuseau de l'appareil (celui de la montre que la personne lit). */
 @Composable
-private fun windowRange(window: MissionWindow?): String? {
-    val start = window?.startMillis ?: return null
+private fun windowRange(window: MissionWindow?): String? =
+    window?.let { windowClocks(it) }?.let { (start, end) -> "$start – $end" }
+
+/** Le début et la fin de la plage, écrits par la locale, dans le fuseau de l'appareil ; `null` sans plage lisible. */
+@Composable
+private fun windowClocks(window: MissionWindow): Pair<String, String>? {
+    val start = window.startMillis ?: return null
     val end = window.endMillis ?: return null
     val locale = currentLocale()
     val format = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).withZone(ZoneId.systemDefault())
-    return format.format(Instant.ofEpochMilli(start)) + " – " + format.format(Instant.ofEpochMilli(end))
+    return format.format(Instant.ofEpochMilli(start)) to format.format(Instant.ofEpochMilli(end))
 }
 
 /** La mission personnelle accomplie se photographie : sa carte grave le pseudo gratté. */

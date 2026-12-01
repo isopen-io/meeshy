@@ -18,6 +18,7 @@ import { shownLevelOf, sparksReading } from '@/lib/game/ladder';
 import type { EngagementWithGame } from '@/lib/api/engagement';
 import { appPhotoEnv } from '@/lib/game-photo/app-env';
 import { missionMoment, type PhotoMoment } from '@/lib/game-photo/moments';
+import { usePersonalOutsideWindowAt } from '@/lib/game/personal-outside-window-store';
 import { useGamePrefs } from '@/lib/game/preferences';
 import { useAtmosphereGate } from '@/lib/game/use-atmosphere-gate';
 import { suspendForGameCatalog } from '@/lib/i18n-game-catalog';
@@ -75,6 +76,8 @@ export type FicheHost = {
   readonly online: boolean;
   /** La fin de mission se photographie (#10816) : absent, la fiche ne le propose pas. */
   readonly onPhotoMission?: (mission: MissionPhotoRef) => void;
+  /** Le dernier geste arrivé hors de la plage de « Pour toi » (#21268), ou `null`. */
+  readonly personalOutsideAt?: number | null;
 };
 
 function FicheSection({ id, title, children }: { readonly id: string; readonly title: string; readonly children: ReactNode }) {
@@ -205,6 +208,7 @@ function gesturesOf(concept: ProgressionConcept, view: EngagementWithGame, host:
           onClaim={actions.claimChest}
           errors={{ reroll: actions.errors.reroll, chest: actions.errors.chest }}
           onPhotoMission={host.onPhotoMission}
+          personalOutsideAt={host.personalOutsideAt}
         />
       );
     case 'flame':
@@ -366,9 +370,10 @@ function FicheScreenBody({ concept, progress }: { readonly concept: ProgressionC
   /* Le moment est construit UNE fois au toucher : le déroulé de la photo en dépend, il ne se relance pas à chaque rendu. */
   const [taking, setTaking] = useState<PhotoMoment | null>(null);
   const atmosphere = useAtmosphereGate(progress.game);
+  const personalOutsideAt = usePersonalOutsideWindowAt();
   return (
     <>
-      <ConceptFiche concept={concept} progress={progress} host={{ actions, online, onPhotoMission: (mission) => setTaking(missionMoment(mission)) }} />
+      <ConceptFiche concept={concept} progress={progress} host={{ actions, online, personalOutsideAt, onPhotoMission: (mission) => setTaking(missionMoment(mission)) }} />
       {taking === null ? null : <GamePhotoFlow moment={taking} env={appPhotoEnv()} flameDays={progress.game?.flame.days ?? null} atmosphere={atmosphere} onClose={() => setTaking(null)} />}
     </>
   );
