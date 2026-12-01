@@ -22,7 +22,7 @@ import { TopBand } from './top-band';
  * ce témoin doit être le premier à le demander.
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, settle } = createActMounter();
+const { mount, unmountAll } = createActMounter();
 
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/' });
@@ -48,7 +48,13 @@ const voice = { ...attachmentDefaults, id: 'a-voice', messageId: 'm-voice', mime
 describe('un audio arrive pendant que le mini-lecteur se charge', () => {
   test('la bannière reste dans la pile (pas en sortie) tant que le mini-lecteur n’est pas prêt, puis elle sort', async () => {
     const host = await mount(<TopBand routeKey="list" signedIn />);
-    for (let attempt = 0; attempt < 20 && host.querySelector('[data-player-banner]') === null; attempt += 1) await settle();
+    // Le chunk de la bannière se charge à froid : on l'attend sur l'HORLOGE, pas sur un nombre de tours de microtâches,
+    // qu'un runner chargé épuise avant que l'import n'ait rendu (rouge intermittent en CI, run 46750242309).
+    for (let attempt = 0; attempt < 150 && host.querySelector('[data-player-banner]') === null; attempt += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
     expect(host.querySelector('[data-player-banner]')).not.toBeNull();
 
     act(() => carryAudio({ attachment: voice, trackUrl: 'https://cdn.meeshy.me/fr.wav', trackLanguage: 'fr', positionMs: 0, rate: 1, title: 'Kwame' }));
