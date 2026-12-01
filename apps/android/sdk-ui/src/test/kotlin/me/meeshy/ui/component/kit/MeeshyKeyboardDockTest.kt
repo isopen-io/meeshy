@@ -334,6 +334,23 @@ class MeeshyKeyboardDockTest {
     }
 
     @Test
+    fun `un clavier range par le systeme libere sa place, meme si un clavier a ete retenu`() {
+        val space = MeeshyKeyboardDockRule.keyboardSpace(MeeshyKeyboardDockInput.Keyboard, ime = 0f, retained = 291f, heldByPanel = false, windowHeight = 844f)
+        assertThat(space).isEqualTo(0f)
+        assertThat(MeeshyKeyboardDockRule.reserve(MeeshyKeyboardDockRule.overlap(space, blockHeight = 52f))).isEqualTo(0f)
+    }
+
+    @Test
+    fun `le dernier clavier ne se retient qu'une fois pose, jamais a mi-course`() {
+        val keyboard = MeeshyKeyboardDockInput.Keyboard
+        assertThat(MeeshyKeyboardDockRule.retainedWhenSettled(previous = 0f, ime = 180f, target = 291f, input = keyboard)).isEqualTo(0f)
+        assertThat(MeeshyKeyboardDockRule.retainedWhenSettled(previous = 0f, ime = 291f, target = 291f, input = keyboard)).isEqualTo(291f)
+        assertThat(MeeshyKeyboardDockRule.retainedWhenSettled(previous = 291f, ime = 0f, target = 0f, input = keyboard)).isEqualTo(291f)
+        assertThat(MeeshyKeyboardDockRule.retainedWhenSettled(previous = 291f, ime = 200f, target = 200f, input = MeeshyKeyboardDockInput.Panel("font")))
+            .isEqualTo(291f)
+    }
+
+    @Test
     fun `la reserve vaut le dock, de son bord haut au bas de la fenetre, plus l'ecart de scene`() {
         val overlap = MeeshyKeyboardDockRule.overlap(space = 291f, blockHeight = 52f)
         assertThat(overlap).isEqualTo(291f + 6f + 52f)

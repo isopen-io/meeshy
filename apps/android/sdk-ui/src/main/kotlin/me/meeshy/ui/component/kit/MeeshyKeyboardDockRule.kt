@@ -127,6 +127,13 @@ public object MeeshyKeyboardDockRule {
         return if (keyboard >= MeeshyKeyboardDockRecipe.MINIMUM_KEYBOARD_HEIGHT) keyboard else previous
     }
 
+    /**
+     * La hauteur retenue, lue sur le clavier du système : seulement une fois POSÉ ([ime] a rejoint [target]), jamais en
+     * route, pour que le panneau ne prenne pas la hauteur d'un clavier à mi-course.
+     */
+    public fun retainedWhenSettled(previous: Float, ime: Float, target: Float, input: MeeshyKeyboardDockInput): Float =
+        if (ime == target) retainedKeyboardHeight(previous, ime, 0f, input) else previous
+
     /** Le repli quand aucun clavier n'a été mesuré : 291, borné à 45 % de la fenêtre. */
     public fun fallbackHeight(windowHeight: Float?): Float {
         if (windowHeight == null || !(windowHeight > 0f)) return MeeshyKeyboardDockRecipe.FALLBACK_KEYBOARD_HEIGHT
