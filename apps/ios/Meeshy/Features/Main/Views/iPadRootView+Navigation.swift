@@ -369,7 +369,7 @@ extension iPadRootView {
 
     func navigateFromNotification(_ ctx: RootView.NotificationNavContext) {
         switch ctx.type {
-        case .newMessage, .legacyNewMessage, .messageReply, .reply, .legacyStoryReply,
+        case .newMessage, .legacyNewMessage, .voicemail, .messageReply, .reply, .legacyStoryReply,
              .messageReaction, .reaction, .legacyMessageReaction,
              .userMentioned, .mention, .legacyMention,
              .translationCompleted, .translationReady, .legacyTranslationReady, .transcriptionCompleted,

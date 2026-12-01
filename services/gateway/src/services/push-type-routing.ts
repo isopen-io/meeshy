@@ -169,6 +169,10 @@ export function tokenRoutesPushType(
  * `voicemail` dans `sw-push.js` et ses jumeaux de page et de coque, au plus tôt la 2.32.2 (`dev` porte la 2.32.1) : même
  * code, même plancher. Un navigateur ne déclare aucune version aujourd'hui (aucun chemin de `apps/web` n'inscrit de jeton
  * `web`), il reste donc replié ; la cloche et `notification:new`, servis à la page toujours à jour, portent `voicemail`.
+ *
+ * iOS l'ouvre depuis la 1.1.10 (#21239) : la NSE la compte parmi les arrivées de message (bulle pré-enregistrée, accusé
+ * de remise), la range sous `MEESHY_MESSAGE` (réponse depuis la bannière) et le toucher ouvre la conversation sur le
+ * vocal. La 1.1.9 est partie en revue (build 1994) sans le type : elle reçoit `new_message`.
  */
 export type PushTypeFallback = {
   readonly fallback: string;
@@ -178,7 +182,7 @@ export type PushTypeFallback = {
 export type PushTypeFallbacks = ReadonlyMap<string, PushTypeFallback>;
 
 export const PUSH_TYPE_FALLBACKS: PushTypeFallbacks = new Map([
-  ['voicemail', { fallback: 'new_message', floors: { ios: null, 'android-native': '3.1.1', 'android-shell': '2.32.2', web: '2.32.2' } }],
+  ['voicemail', { fallback: 'new_message', floors: { ios: '1.1.10', 'android-native': '3.1.1', 'android-shell': '2.32.2', web: '2.32.2' } }],
 ]);
 
 /**
