@@ -30,6 +30,7 @@ import me.meeshy.sdk.media.PendingMediaPreview
 import me.meeshy.sdk.media.PendingMediaPreviewing
 import me.meeshy.sdk.mention.MentionSearch
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.AudioKind
 import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.media.UploadProvenance
 import me.meeshy.sdk.model.MeeshyUser
@@ -55,7 +56,8 @@ class ChatComposerTrayTest {
     private class Ingestor : AttachmentIngesting {
         var gate: CompletableDeferred<Unit> = CompletableDeferred<Unit>().apply { complete(Unit) }
         var thumbnail: AttachmentThumbnail? = null
-        override suspend fun describe(uri: Uri) = AttachmentSourceInfo("x", "image/jpeg", 1L)
+        var describedMime = "image/jpeg"
+        override suspend fun describe(uri: Uri) = AttachmentSourceInfo("x", describedMime, 1L)
         var ingestsUris = false
         override suspend fun ingest(uri: Uri, id: String, info: AttachmentSourceInfo): IngestedFile? =
             IngestedFile("/work/$id", 1L, thumbnail).takeIf { ingestsUris }
@@ -484,5 +486,42 @@ class ChatComposerTrayTest {
 
         assertThat(provenances.single()).isEqualTo(UploadProvenance.NONE)
         assertThat(attachments.single().origin).isNull()
+    }
+
+    @Test
+    fun `a voice note recorded in the conversation leaves declared a captured voice`() = runTest {
+        val r = rig().also { it.ingestor.ingestsUris = true }
+        val file = java.io.File.createTempFile("voice", ".m4a")
+        r.tray.stageFile(file, "audio/mp4", provenance = UploadProvenance(ContentOrigin.CAPTURED))
+
+        val (attachments, provenances) = sentPieces(r)
+
+        assertThat(provenances.single()).isEqualTo(UploadProvenance(ContentOrigin.CAPTURED, AudioKind.VOICE))
+        assertThat(attachments.single().audioKind).isEqualTo("voice")
+    }
+
+    @Test
+    fun `an audio chosen from the files or a share leaves declared an imported file`() = runTest {
+        val r = rig().also {
+            it.ingestor.ingestsUris = true
+            it.ingestor.describedMime = "audio/mpeg"
+        }
+        r.tray.stageUris(listOf(Uri.parse("content://files/reunion.mp3")))
+
+        val (attachments, provenances) = sentPieces(r)
+
+        assertThat(provenances.single()).isEqualTo(UploadProvenance(ContentOrigin.IMPORTED, AudioKind.FILE))
+        assertThat(attachments.single().audioKind).isEqualTo("file")
+    }
+
+    @Test
+    fun `an audio staged without a known birth is a file and a picture never gets an audio kind`() = runTest {
+        val r = rig().also { it.ingestor.ingestsUris = true }
+        r.tray.stageFile(java.io.File.createTempFile("reunion", ".m4a"), "audio/mp4", "Réunion.m4a")
+        r.tray.stageFile(java.io.File.createTempFile("photo", ".jpg"), "image/jpeg", "photo.jpg")
+
+        val (attachments, _) = sentPieces(r)
+
+        assertThat(attachments.map { it.audioKind }).containsExactly("file", null)
     }
 }

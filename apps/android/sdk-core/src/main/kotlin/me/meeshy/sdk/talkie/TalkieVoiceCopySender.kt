@@ -23,6 +23,7 @@ import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.AttachmentMessageType
+import me.meeshy.sdk.model.media.AudioCaptureProvenance
 import me.meeshy.sdk.model.relation.TalkieCopyCandidate
 import me.meeshy.sdk.model.relation.TalkieCopyDestination
 import me.meeshy.sdk.model.relation.TalkieVoiceCopyName
@@ -123,7 +124,8 @@ class LiveTalkieCopyPorts @Inject constructor(
         val sender = session.currentUser.value ?: return false
         val item = MediaUploadItem.onDisk(file, name, MIME_TYPE, durationMs)
         val cmid = OutboxIds.derivedCmid("talkie-copy|$clientMessageId")
-        uploads.enqueueAs(cmid, item, conversationId = conversationId)
+        val provenance = AudioCaptureProvenance.TALKIE
+        uploads.enqueueAs(cmid, item, conversationId = conversationId, provenance = provenance)
         val attachment = ApiMessageAttachment(
             id = cmid,
             fileName = name,
@@ -131,6 +133,8 @@ class LiveTalkieCopyPorts @Inject constructor(
             mimeType = MIME_TYPE,
             fileSize = file.length().toInt(),
             duration = durationMs.toInt(),
+            origin = provenance.declaredOrigin,
+            audioKind = provenance.audioKind?.wire,
         )
         messages.sendOptimistic(
             conversationId = conversationId,
