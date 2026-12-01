@@ -175,6 +175,9 @@ async function sealedByObsolescence(deps: SystemNoticeDeps, message: unknown, co
   return id !== null && sealMessageIfConversationObsoleted(deps.prisma, { conversationId, messageId: id });
 }
 
+/** Un groupe a UN créateur ; la borne tient une donnée anormale sans lire l'effectif (#20020). */
+const CREATOR_READ_BOUND = 8;
+
 type NoticeAudience = { readonly kind: 'room' } | { readonly kind: 'named'; readonly recipients: readonly NoticeRecipient[] };
 
 /**
@@ -191,6 +194,7 @@ async function noticeAudience(prisma: SystemNoticeDeps['prisma'], conversationId
   const creators = await prisma.participant.findMany({
     where: { conversationId, role: 'creator', ...PARTICIPATION_VIVANTE },
     select: { id: true, userId: true },
+    take: CREATOR_READ_BOUND,
   });
   return creators.length === 0 ? { kind: 'room' } : { kind: 'named', recipients: creators };
 }
