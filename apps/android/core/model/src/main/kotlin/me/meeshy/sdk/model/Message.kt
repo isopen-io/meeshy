@@ -245,6 +245,9 @@ data class ApiMessage(
      * never groups with a neighbour — see `MessageGrouping` (feature/chat).
      */
     val messageSource: String? = null,
+    /** Comment le TEXTE est né (#21177) ; `null` = historique ou ancien client, aucun marqueur. Voir [ContentOrigin]. */
+    @Serializable(with = TolerantWireStringSerializer::class)
+    val origin: String? = null,
     val updatedAt: String? = null,
     /** Le message transféré : sa source, son expéditeur d'origine, ses pièces. */
     @Serializable(with = TolerantForwardedFromSerializer::class)

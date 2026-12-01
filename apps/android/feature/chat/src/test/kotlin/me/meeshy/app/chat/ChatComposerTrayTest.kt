@@ -30,6 +30,8 @@ import me.meeshy.sdk.media.PendingMediaPreview
 import me.meeshy.sdk.media.PendingMediaPreviewing
 import me.meeshy.sdk.mention.MentionSearch
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.ContentOrigin
+import me.meeshy.sdk.model.media.UploadProvenance
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
@@ -54,7 +56,9 @@ class ChatComposerTrayTest {
         var gate: CompletableDeferred<Unit> = CompletableDeferred<Unit>().apply { complete(Unit) }
         var thumbnail: AttachmentThumbnail? = null
         override suspend fun describe(uri: Uri) = AttachmentSourceInfo("x", "image/jpeg", 1L)
-        override suspend fun ingest(uri: Uri, id: String, info: AttachmentSourceInfo): IngestedFile? = null
+        var ingestsUris = false
+        override suspend fun ingest(uri: Uri, id: String, info: AttachmentSourceInfo): IngestedFile? =
+            IngestedFile("/work/$id", 1L, thumbnail).takeIf { ingestsUris }
         override suspend fun ingestBytes(bytes: ByteArray, id: String, fileName: String?, mimeType: String): IngestedFile? {
             gate.await()
             return IngestedFile("/work/$id", bytes.size.toLong(), thumbnail)
@@ -101,7 +105,7 @@ class ChatComposerTrayTest {
     private fun TestScope.rig(open: Boolean = true): Rig {
         val flow = MutableStateFlow(ChatUiState(conversationId = "c1"))
         val repo = mockk<MessageRepository>(relaxed = true)
-        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         val session = mockk<SessionRepository>()
         every { session.currentUser } returns MutableStateFlow(me)
         val socket = mockk<MessageSocketManager>()
@@ -109,7 +113,7 @@ class ChatComposerTrayTest {
         justRun { socket.emitTypingStop(any()) }
         val uploads = mockk<MediaUploadQueue>(relaxed = true)
         var count = 0
-        coEvery { uploads.enqueue(any(), any(), any()) } answers { "upload-${count++}" }
+        coEvery { uploads.enqueue(any(), any(), any(), provenance = any()) } answers { "upload-${count++}" }
         val ingestor = Ingestor().also { if (!open) it.gate = CompletableDeferred() }
         val tray = ComposerTrayController(RuntimeEnvironment.getApplication(), ingestor)
         val previews = Previews()
@@ -144,8 +148,8 @@ class ChatComposerTrayTest {
         r.tray.stageBytes(byteArrayOf(2), "b.jpg", "image/jpeg")
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { r.uploads.enqueue(any(), any(), any()) }
-        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { r.uploads.enqueue(any(), any(), any(), provenance = any()) }
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
         assertThat(r.tray.state.value.items).hasSize(2)
     }
 
@@ -161,7 +165,7 @@ class ChatComposerTrayTest {
         advanceUntilIdle()
 
         val items = mutableListOf<MediaUploadItem>()
-        coVerify(exactly = 2) { r.uploads.enqueue(capture(items), any(), any()) }
+        coVerify(exactly = 2) { r.uploads.enqueue(capture(items), any(), any(), provenance = any()) }
         assertThat(items.map { it.fileName }).containsExactly("a.jpg", "b.jpg").inOrder()
         val attachments = slot<List<ApiMessageAttachment>>()
         coVerify(exactly = 1) {
@@ -174,7 +178,7 @@ class ChatComposerTrayTest {
                 effects = any(),
                 messageType = "image",
                 attachmentUploadCmids = listOf("upload-0", "upload-1"),
-                attachments = capture(attachments),
+                attachments = capture(attachments), origin = any(),
             )
         }
         assertThat(attachments.captured.map { it.id }).containsExactly("upload-0", "upload-1").inOrder()
@@ -202,7 +206,7 @@ class ChatComposerTrayTest {
                 effects = any(),
                 messageType = "audio",
                 attachmentUploadCmids = any(),
-                attachments = capture(attachments),
+                attachments = capture(attachments), origin = any(),
             )
         }
         assertThat(attachments.captured.single().duration).isEqualTo(4_200)
@@ -229,7 +233,7 @@ class ChatComposerTrayTest {
                 effects = any(),
                 messageType = "image",
                 attachmentUploadCmids = any(),
-                attachments = capture(attachments),
+                attachments = capture(attachments), origin = any(),
             )
         }
         assertThat(attachments.captured.single().width).isEqualTo(1024)
@@ -255,7 +259,7 @@ class ChatComposerTrayTest {
                 effects = any(),
                 messageType = "file",
                 attachmentUploadCmids = listOf("upload-0"),
-                attachments = any(),
+                attachments = any(), origin = any(),
             )
         }
     }
@@ -280,7 +284,7 @@ class ChatComposerTrayTest {
                 effects = any(),
                 messageType = "file",
                 attachmentUploadCmids = any(),
-                attachments = any(),
+                attachments = any(), origin = any(),
             )
         }
     }
@@ -294,7 +298,7 @@ class ChatComposerTrayTest {
         r.composer.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { r.uploads.enqueue(any(), any(), any()) }
+        coVerify(exactly = 0) { r.uploads.enqueue(any(), any(), any(), provenance = any()) }
         assertThat(r.tray.state.value.items).hasSize(1)
 
         r.ingestor.gate.complete(Unit)
@@ -302,7 +306,7 @@ class ChatComposerTrayTest {
         r.composer.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { r.uploads.enqueue(any(), any(), any()) }
+        coVerify(exactly = 1) { r.uploads.enqueue(any(), any(), any(), provenance = any()) }
     }
 
     @Test
@@ -312,7 +316,7 @@ class ChatComposerTrayTest {
         r.composer.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
     }
 
     private fun Rig.sentAttachments(): List<ApiMessageAttachment> {
@@ -327,7 +331,7 @@ class ChatComposerTrayTest {
                 effects = any(),
                 messageType = any(),
                 attachmentUploadCmids = any(),
-                attachments = capture(attachments),
+                attachments = capture(attachments), origin = any(),
             )
         }
         return attachments.captured
@@ -418,5 +422,67 @@ class ChatComposerTrayTest {
         advanceUntilIdle()
 
         assertThat(r.sentAttachments().single().fileUrl).isNull()
+    }
+
+    private fun TestScope.sentPieces(r: Rig): Pair<List<ApiMessageAttachment>, List<UploadProvenance>> {
+        advanceUntilIdle()
+        r.composer.send()
+        advanceUntilIdle()
+        val provenances = mutableListOf<UploadProvenance>()
+        coVerify { r.uploads.enqueue(any(), any(), any(), provenance = capture(provenances)) }
+        val attachments = slot<List<ApiMessageAttachment>>()
+        coVerify {
+            r.repo.sendOptimistic(
+                conversationId = "c1", content = any(), originalLanguage = any(), sender = me, replyToId = any(),
+                effects = any(), messageType = any(), attachmentUploadCmids = any(), attachments = capture(attachments),
+                origin = any(),
+            )
+        }
+        return attachments.captured to provenances
+    }
+
+    @Test
+    fun `a piece chosen from the gallery, the files or a share leaves declared imported`() = runTest {
+        val r = rig().also { it.ingestor.ingestsUris = true }
+        r.tray.stageUris(listOf(Uri.parse("content://media/1")))
+
+        val (attachments, provenances) = sentPieces(r)
+
+        assertThat(provenances.single()).isEqualTo(UploadProvenance(ContentOrigin.IMPORTED))
+        assertThat(attachments.single().origin).isEqualTo("imported")
+    }
+
+    @Test
+    fun `a piece taken by the in-app camera leaves declared captured`() = runTest {
+        val r = rig().also { it.ingestor.ingestsUris = true }
+        r.tray.stageUrisAndWait(listOf(Uri.parse("content://camera/1")))
+
+        val (attachments, provenances) = sentPieces(r)
+
+        assertThat(provenances.single().capturedInApp).isTrue()
+        assertThat(attachments.single().origin).isEqualTo("captured")
+    }
+
+    @Test
+    fun `a file pasted into the field leaves declared pasted`() = runTest {
+        val r = rig().also { it.ingestor.ingestsUris = true }
+        val file = java.io.File.createTempFile("paste", ".png")
+        r.tray.stageFile(file, "image/png", "capture.png", UploadProvenance(ContentOrigin.PASTED))
+
+        val (attachments, provenances) = sentPieces(r)
+
+        assertThat(provenances.single().origin).isEqualTo(ContentOrigin.PASTED)
+        assertThat(attachments.single().origin).isEqualTo("pasted")
+    }
+
+    @Test
+    fun `a piece staged without a known birth declares nothing`() = runTest {
+        val r = rig()
+        r.tray.stageBytes(byteArrayOf(1), "a.jpg", "image/jpeg")
+
+        val (attachments, provenances) = sentPieces(r)
+
+        assertThat(provenances.single()).isEqualTo(UploadProvenance.NONE)
+        assertThat(attachments.single().origin).isNull()
     }
 }
