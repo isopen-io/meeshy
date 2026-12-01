@@ -48,13 +48,14 @@ private data class ElectionKey(val place: Int, val primary: Int, val buttons: An
  *
  * Les positions sont comptées depuis le DÉBUT ([MeeshyGlassPillRecipe.rowOffsets]) et posées par `placeRelative` : Compose
  * miroite lui-même la rangée en RTL, `primary` reste à la fin. Sans bouton ni action principale, la rangée a une taille
- * nulle : aucune bande vide (loi 13). Pendant iOS : `rowSection` et `MeeshyGlassPillRowLayout`.
+ * nulle : aucune bande vide (loi 13), et [onMeasuresEmpty] dit à la pilule que ses boutons n'ont rien émis. Pendant iOS : `rowSection` et `MeeshyGlassPillRowLayout`.
  */
 @Composable
 internal fun MeeshyGlassPillRow(
     buttons: (@Composable (MeeshyGlassButtonSize) -> Unit)?,
     primary: (@Composable () -> Unit)?,
     spreads: Boolean,
+    onMeasuresEmpty: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val election = remember { PillElection() }
@@ -110,6 +111,7 @@ internal fun MeeshyGlassPillRow(
         if (probed) settle.intValue = observed + 1
 
         val hasRow = rowPlaceables.any { it.width > 0 }
+        onMeasuresEmpty(buttons != null && !hasRow)
         val rowWidth = if (scrolls) rowPlaceables.sumOf { it.width } else rowPlaceables.sumOf { it.width } + gap * (rowPlaceables.size - 1).coerceAtLeast(0)
         val itemCount = (if (hasRow) 1 else 0) + (if (primaryPlaceable != null) 1 else 0)
         if (itemCount == 0) return@SubcomposeLayout layout(0, 0) { }

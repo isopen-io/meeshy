@@ -1,6 +1,7 @@
 package me.meeshy.ui.component.kit
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -165,10 +167,43 @@ class MeeshyGlassPillBehaviorTest {
     }
 
     @Test
-    fun `une rangee sans element et sans action principale ne porte aucune bande - seul le debord invisible reste`() {
+    fun `une rangee sans element et sans action principale ne porte rien - ni bande, ni nom lu, ni debord qui prend le toucher`() {
         show { MeeshyGlassPill(label = "Rangee vide") { } }
 
-        compose.onNodeWithContentDescription("Rangee vide").assertWidthIsEqualTo((2 * OVERFLOW).dp).assertHeightIsEqualTo((2 * OVERFLOW).dp)
+        compose.onNodeWithContentDescription("Rangee vide").assertDoesNotExist()
+        compose.onNodeWithTag(HOST).assertHeightIsEqualTo(0.dp)
+    }
+
+    // endregion
+
+    // region Le debord
+
+    @Test
+    fun `un toucher a moins de 8 du bord reste a la pilule et ne traverse pas vers la scene - plus loin, la scene le recoit`() {
+        var sceneTouches = 0
+        var density = Density(1f)
+        compose.mainClock.autoAdvance = true
+        compose.setContent {
+            density = LocalDensity.current
+            MeeshyTheme(darkTheme = false) {
+                Box(Modifier.width((PLACE + 2 * OVERFLOW).dp).testTag(HOST), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.matchParentSize().clickable { sceneTouches++ })
+                    MeeshyGlassPill(label = "Pilule") { Buttons(listOf("Un", "Deux", "Trois"), it) }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val pill = compose.onNodeWithContentDescription("Pilule").getBoundsInRoot()
+        val middle = with(density) { ((pill.top + pill.bottom) / 2).toPx() }
+        val inRing = Offset(with(density) { (pill.left + (OVERFLOW / 2).dp).toPx() }, middle)
+        val outside = Offset(with(density) { (pill.left - (OVERFLOW / 2).dp).toPx() }, middle)
+        val host = compose.onNodeWithTag(HOST)
+
+        host.performTouchInput { click(inRing) }
+        assertThat(sceneTouches).isEqualTo(0)
+
+        host.performTouchInput { click(outside) }
+        assertThat(sceneTouches).isEqualTo(1)
     }
 
     // endregion
@@ -255,6 +290,29 @@ class MeeshyGlassPillBehaviorTest {
         assertThat(compose.onNodeWithContentDescription("Etendue").getBoundsInRoot().height).isLessThan(full)
     }
 
+    @Test
+    fun `sans rangee - le dessus ne saute pas de la hauteur de la rangee, il suit le bord du verre qui se resserre`() {
+        var presence by mutableStateOf(MeeshyGlassPillPresence.Shown)
+        show(place = WIDE_PLACE) {
+            MeeshyGlassPill(label = "Etendue", presence = presence, above = { Text("Dessus") }) { Buttons(listOf("Un"), it) }
+        }
+        fun aboveFromPillBottom() = compose.onNodeWithTag(HOST).getBoundsInRoot().bottom - compose.onNode(hasText("Dessus")).getBoundsInRoot().top
+        val before = aboveFromPillBottom()
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { presence = MeeshyGlassPillPresence.WithoutRow }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeByFrame()
+        val firstFrame = aboveFromPillBottom()
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val settled = aboveFromPillBottom()
+
+        assertThat(firstFrame.value).isWithin(JUMP_TOLERANCE).of(before.value)
+        assertThat(settled).isLessThan(before)
+    }
+
     // endregion
 
     // region Le retrait
@@ -334,12 +392,13 @@ class MeeshyGlassPillBehaviorTest {
     // region Ce que la pilule ne recompose pas
 
     @Test
-    fun `la rangee ne se recompose pas quand l'hote change le nom ou range la pilule`() {
+    fun `la rangee ne se recompose pas quand l'hote change le nom, le ton ou range la pilule`() {
         var label by mutableStateOf("Pilule")
+        var tone by mutableStateOf(MeeshyGlassTone.OnLight)
         var presence by mutableStateOf(MeeshyGlassPillPresence.Shown)
         RowCounter.compositions = 0
         show(place = WIDE_PLACE, reduceMotion = true) {
-            MeeshyGlassPill(label = label, presence = presence, tone = MeeshyGlassTone.OnLight, above = { Text("Dessus") }) { size ->
+            MeeshyGlassPill(label = label, presence = presence, tone = tone, above = { Text("Dessus") }) { size ->
                 SideEffect { RowCounter.compositions++ }
                 Buttons(listOf("Un"), size)
             }
@@ -347,6 +406,8 @@ class MeeshyGlassPillBehaviorTest {
         val first = RowCounter.compositions
 
         compose.runOnUiThread { label = "Autre nom" }
+        compose.waitForIdle()
+        compose.runOnUiThread { tone = MeeshyGlassTone.Deep }
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread { presence = MeeshyGlassPillPresence.Stowed }
@@ -367,5 +428,6 @@ class MeeshyGlassPillBehaviorTest {
         const val NANOS_PER_MILLI = 1_000_000L
         const val DURING_STOW = 50L
         const val AFTER_REDUCED_STOW = 200L
+        const val JUMP_TOLERANCE = 4f
     }
 }
