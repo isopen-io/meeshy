@@ -69,7 +69,7 @@ function buildApp(options: {
     message: {
       ...store.prisma.message,
       findUnique: async () => ({ deletedAt: options.replayedMessageWithdrawn ? new Date('2026-11-30T10:00:00Z') : null }),
-      update: jest.fn(async () => ({})),
+      update: jest.fn(async (_args: unknown) => ({})),
     },
     poll: {
       ...store.prisma.poll,
@@ -81,7 +81,7 @@ function buildApp(options: {
       },
     },
   };
-  const handleMessage = jest.fn(async (request: Record<string, unknown>) =>
+  const handleMessage = jest.fn(async (request: Record<string, unknown>, _senderId?: string) =>
     options.sendFails
       ? { success: false, error: 'refused', code: 'WRITE_NOT_PERMITTED' }
       : options.replayOf
@@ -281,7 +281,7 @@ describe('PUT/DELETE /conversations/:id/messages/:messageId/poll/vote', () => {
     const built = track(buildApp());
     await create(built.app, QUESTION);
     const e2ee = track(buildApp({ encryptionMode: 'e2ee' }));
-    await e2ee.store.prisma.poll.create({ data: { ...(built.store.polls[0] as never) } });
+    await e2ee.store.prisma.poll.create({ data: { ...(built.store.polls[0] as object) } as never });
     const res = await vote(e2ee.app, ['o1']);
     expect(res.statusCode).toBe(409);
     expect(e2ee.store.votes).toHaveLength(0);

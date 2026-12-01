@@ -57,7 +57,7 @@ describe('enqueueForOfflineParticipants — une résolution par lecteur qui lèv
       conversationId: 'conv-1',
       eventType: 'link-message',
       messageId: 'msg-1',
-      payload: { message: { id: 'msg-1' } },
+      payload: { message: { id: 'msg-1', conversationId: 'conv-1', senderId: 'user-Z' } },
       resolvePayloadForReader: (queueKey: string) => {
         if (queueKey === 'user-B') throw new Error('signature tombée');
         return { message: { id: 'msg-1', pour: queueKey } };

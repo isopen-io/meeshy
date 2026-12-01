@@ -77,7 +77,7 @@ describe('PATCH /admin/users/:userId — rôle', () => {
 
   it('le rôle de plateforme écrit, la cible reçoit ses capacités recalculées (#16137)', async () => {
     const order: string[] = [];
-    const announce = jest.fn(async (change: { userId: string }) => { order.push(`announce:${change.userId}`); });
+    const announce = jest.fn(async (change: { userId: string; previousRole?: string; newRole?: string; updatedBy?: string }) => { order.push(`announce:${change.userId}`); });
     const { app, updateRole } = await monter(async () => undefined, 'MODERATOR', announce);
     updateRole.mockImplementation(async (_id, data) => { order.push('update'); return { ...cible, role: data.role }; });
     const response = await app.inject({ method: 'PATCH', url: '/admin/users/u1', payload: { role: 'ADMIN' } });

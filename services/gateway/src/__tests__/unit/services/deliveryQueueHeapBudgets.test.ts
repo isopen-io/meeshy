@@ -154,7 +154,7 @@ describe('#19946 — le repli de panne et le clair gardé ont chacun leur budget
       seal: async (queued) => {
         seals.count += 1;
         if (seals.count > 1) throw new Error('mongo down');
-        return { ...queued, sealedPayload: 'scelle' } as QueuedMessagePayload;
+        return { ...queued, sealedPayload: 'scelle' } as unknown as QueuedMessagePayload;
       },
       open: async (sealed) => ({ ...sealed, sealedPayload: undefined }),
     };
