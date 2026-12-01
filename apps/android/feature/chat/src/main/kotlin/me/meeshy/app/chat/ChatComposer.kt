@@ -89,6 +89,10 @@ internal fun ChatComposer(
     onCancelReply: () -> Unit,
     onRemoveClipboard: () -> Unit,
     onPickFile: (file: File, fileName: String, mimeType: String?) -> Unit,
+    /** #21177 — un fichier COLLÉ dans le champ ; `null` = [onPickFile]. */
+    onPickPastedFile: ((file: File, fileName: String, mimeType: String?) -> Unit)? = null,
+    /** #21177 — un texte collé dans le champ, pour que le brouillon se déclare `pasted`. */
+    onTextPasted: () -> Unit = {},
     hasPendingAttachments: Boolean = false,
     onPickUris: ((List<Uri>) -> Unit)? = null,
     editingOriginalText: String? = null,
@@ -153,7 +157,7 @@ internal fun ChatComposer(
         receivePicked,
     )
     val openPhotos: () -> Unit = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
-    PasteContentReceiverEffect(onPickFile)
+    PasteContentReceiverEffect(onPickPastedFile ?: onPickFile, onTextPasted)
     val voice = rememberComposerVoice(onStageVoiceFile, onPickFile, conversationTitle = conversationTitle)
     me.meeshy.ui.component.permission.PermissionFlowHost(voice.permissions, accent = accentColor)
     var minimized by rememberSaveable { mutableStateOf(startsMinimized) }
