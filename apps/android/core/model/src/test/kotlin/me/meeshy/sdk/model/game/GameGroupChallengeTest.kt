@@ -81,14 +81,14 @@ class GameGroupChallengeTest {
     }
 
     @Test
-    fun `le groupe n'a pas choisi, ses defis proposes ; il a choisi, ce defi, meme passe sous trois membres`() {
+    fun `le groupe n'a pas choisi, ses defis proposes et il a choisi, ce defi, meme passe sous trois membres`() {
         assertThat(GameGroupChallengeLaw.view(week())).isEqualTo(GroupChallengeView.Choose(listOf(messages, voice)))
         assertThat(GameGroupChallengeLaw.view(week(eligible = false, proposals = emptyList(), chosen = voice)))
             .isEqualTo(GroupChallengeView.Chosen(voice))
     }
 
     @Test
-    fun `le choix applique avant la reponse prend les cibles servies ; une cle hors des proposes ne change rien`() {
+    fun `le choix applique avant la reponse prend les cibles servies et une cle hors des proposes ne change rien`() {
         assertThat(GameGroupChallengeLaw.withChosen(week(), "group-voice").chosen).isEqualTo(voice)
         assertThat(GameGroupChallengeLaw.withChosen(week(), "group-unknown").chosen).isNull()
         assertThat(GameGroupChallengeLaw.withChosen(week(chosen = messages), "group-unknown").chosen).isEqualTo(messages)
@@ -105,7 +105,7 @@ class GameGroupChallengeTest {
     }
 
     @Test
-    fun `un refus du defi dit sa raison ; un autre echec n'en est pas un`() {
+    fun `un refus du defi dit sa raison et un autre echec n'en est pas un`() {
         fun body(code: String, reason: String) = """{"success":false,"error":"x","code":"$code","reason":"$reason"}"""
         assertThat(GroupChallengeChoiceFailure.of(409, body("GROUP_CHALLENGE_NOT_ALLOWED", "already-chosen")))
             .isEqualTo(GroupChallengeChoiceFailure.Refused(GroupChallengeRefusal.ALREADY_CHOSEN))
