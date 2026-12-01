@@ -1,9 +1,6 @@
 package me.meeshy.ui.component.kit
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,7 +38,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 
 /**
  * **La barre d'outils collée au clavier, et le panneau qui prend exactement sa place** (K17). Pendant qu'on écrit, une
@@ -192,30 +189,26 @@ private fun PanelSlot(
     }
 }
 
-/** La bande `above` : elle entre par le bas avec un fondu (250 ms), sort en 200 ms ; sans animation, un fondu de 150 ms. */
+/**
+ * La bande `above` : elle entre par le bas avec un fondu (250 ms), sort en 200 ms et garde son dernier contenu pendant la
+ * sortie. « Réduire les animations » : un fondu de 150 ms, sans translation, par `MeeshyAnimatedVisibility`.
+ */
 @Composable
 private fun Band(above: (@Composable () -> Unit)?) {
-    val reduceMotion = LocalReduceMotion.current
     val density = LocalDensity.current
-    val kept = remember { BandHolder() }
-    if (above != null) kept.content = above
-    val enterMs = MeeshyKeyboardDockRecipe.bandEnterMillis(reduceMotion)
-    val exitMs = MeeshyKeyboardDockRecipe.bandExitMillis(reduceMotion)
-    val travel = remember(density, reduceMotion) { (MeeshyKeyboardDockRecipe.bandTravel(reduceMotion) * density.density).roundToInt() }
-    val enter: EnterTransition =
-        if (travel == 0) fadeIn(tween(enterMs)) else fadeIn(tween(enterMs)) + slideInVertically(tween(enterMs)) { travel }
-    val exit: ExitTransition =
-        if (travel == 0) fadeOut(tween(exitMs)) else fadeOut(tween(exitMs)) + slideOutVertically(tween(exitMs)) { travel }
-    AnimatedVisibility(visible = above != null, enter = enter, exit = exit) {
+    val travel = remember(density) { (MeeshyKeyboardDockRecipe.BAND_TRAVEL * density.density).roundToInt() }
+    MeeshyAnimatedVisibility(
+        value = above,
+        enter = fadeIn(tween(MeeshyKeyboardDockRecipe.BAND_ENTER_MILLIS)) +
+            slideInVertically(tween(MeeshyKeyboardDockRecipe.BAND_ENTER_MILLIS)) { travel },
+        exit = fadeOut(tween(MeeshyKeyboardDockRecipe.BAND_EXIT_MILLIS)) +
+            slideOutVertically(tween(MeeshyKeyboardDockRecipe.BAND_EXIT_MILLIS)) { travel },
+    ) { band ->
         Column(Modifier.fillMaxWidth()) {
-            kept.content?.invoke()
+            band()
             Spacer(Modifier.height(MeeshyKeyboardDockRecipe.aboveGap.dp))
         }
     }
-}
-
-private class BandHolder {
-    var content: (@Composable () -> Unit)? = null
 }
 
 /**
