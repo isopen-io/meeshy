@@ -491,14 +491,17 @@
     <string name="forward_preview_video">Vidéo</string>
     <string name="group_challenge_choose">Choisir « %1$s »</string>
     <string name="group_challenge_chosen">Le défi de la semaine</string>
+    <string name="group_challenge_done">Défi relevé ensemble !</string>
     <string name="group_challenge_intro">Choisis le défi que le groupe relèvera ensemble cette semaine.</string>
     <string name="group_challenge_offline">Hors ligne : reviens en ligne pour choisir.</string>
+    <string name="group_challenge_progress">Ensemble : %1$s sur %2$s · Ta part : %3$s sur %4$s</string>
     <string name="group_challenge_refusal_already_chosen">Le groupe a déjà choisi son défi de la semaine.</string>
     <string name="group_challenge_refusal_generic">Le choix n’est pas passé. Réessaie.</string>
     <string name="group_challenge_refusal_not_a_group">Un défi se joue à trois membres au moins.</string>
     <string name="group_challenge_refusal_not_member">Tu ne fais plus partie de ce groupe.</string>
     <string name="group_challenge_refusal_not_offered">Ce défi n’est plus proposé cette semaine.</string>
     <string name="group_challenge_section">Défi du groupe</string>
+    <string name="group_challenge_sign">Tes aïeux saluent ta part du défi.</string>
     <string name="group_challenge_targets">Ta part : %1$s · Ensemble : %2$s</string>
     <string name="group_challenge_template_group_messages">Messages écrits</string>
     <string name="group_challenge_template_group_prism">Messages dans une autre langue</string>

@@ -1132,15 +1132,17 @@ emit({
  * de la feuille d'envoi (`article`, `film-strip`, `circle-dashed`), sa ligne de
  * statistiques des glyphes PLEINS, blancs sur le voile de la face (`eye-fill`,
  * `heart-fill`, `bookmark-fill`), que l'état du lecteur cerne d'un liseré à
- * l'accent (#21165) : le compteur de commentaires a quitté la carte. Un jeu à
+ * l'accent (#21165) : le compteur de commentaires a quitté la carte. Sa rangée
+ * d'action (#21175) copie le lien (`copy`) et ouvre le contenu
+ * (`arrow-square-out`), les tracés des liens et de l'administration. Un jeu à
  * part plutôt que les deux autres en entier, que le fil ne charge jamais.
  * `smiley`, `fill-play` et `link-simple` restent au SOCLE, où ils vivent déjà.
  */
 emit({
-  ids: ['article', 'film-strip', 'circle-dashed', 'eye-fill', 'heart-fill', 'bookmark-fill'],
+  ids: ['article', 'film-strip', 'circle-dashed', 'eye-fill', 'heart-fill', 'bookmark-fill', 'copy', 'arrow-square-out'],
   output: join(HERE, '../src/components/glyphs-content-card.ts'),
   constant: 'CONTENT_CARD_GLYPHS',
-  role: "LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type et la ligne de statistiques, charge avec la bulle et la carte du fil, jamais dans le socle.",
+  role: "LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type, la ligne de statistiques et la rangee d'action (copier le lien, ouvrir — #21175), charge avec la bulle et la carte du fil, jamais dans le socle.",
 });
 
 /**

@@ -18,9 +18,22 @@ import me.meeshy.sdk.model.conversationinfo.ConversationTypeKind
 public data class GroupChallengeOffer(val key: String, val partTarget: Int, val commonTarget: Int)
 
 /**
+ * L'avancée du défi retenu (#21212, iso de `GroupChallengeProgress` iOS #21193, servie depuis #21145) : le total du
+ * groupe, MA part, la cible commune, fini ou non, et le signe d'un contributeur d'un défi fini. Ni part d'autrui, ni
+ * classement, ni heure.
+ */
+public data class GroupChallengeProgress(
+    val total: Int,
+    val mine: Int,
+    val commonTarget: Int,
+    val done: Boolean,
+    val sign: Boolean,
+)
+
+/**
  * La semaine du défi d'une conversation de groupe. Une proposition illisible est ÉCARTÉE ; une semaine sans clé, sans
- * drapeau, ou dont le défi choisi est illisible, est illisible ([parse] rend `null`). Un champ ajouté par un serveur
- * plus récent (`progress`, #21153) est ignoré.
+ * drapeau, ou dont le défi choisi est illisible, est illisible ([parse] rend `null`). Une avancée illisible est
+ * ABSENTE : elle seule s'efface (une passerelle d'avant #21145 n'en sert pas).
  */
 public data class GroupChallengeWeek(
     val weekKey: String,
@@ -28,6 +41,8 @@ public data class GroupChallengeWeek(
     val eligible: Boolean,
     val proposals: List<GroupChallengeOffer>,
     val chosen: GroupChallengeOffer?,
+    /** `null` sans défi retenu, d'une passerelle d'avant #21145, ou illisible. */
+    val progress: GroupChallengeProgress? = null,
 ) {
     public companion object {
         public fun parse(text: String?): GroupChallengeWeek? = readGamePayload(text) { obj ->
@@ -36,8 +51,19 @@ public data class GroupChallengeWeek(
                 eligible = obj.reqBool("eligible"),
                 proposals = (obj["proposals"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::offerOrNull) },
                 chosen = obj.nullableObject("chosen")?.let { offerOrNull(it) ?: throw GameParseException("chosen") },
+                progress = (obj["progress"] as? JsonObject)?.let(::progressOrNull),
             )
         }
+
+        private fun progressOrNull(obj: JsonObject): GroupChallengeProgress? = runCatching {
+            GroupChallengeProgress(
+                total = obj.reqInt("total").also { if (it < 0) throw GameParseException("total") },
+                mine = obj.reqInt("mine").also { if (it < 0) throw GameParseException("mine") },
+                commonTarget = obj.reqInt("commonTarget").also { if (it < 0) throw GameParseException("commonTarget") },
+                done = obj.reqBool("done"),
+                sign = obj.reqBool("sign"),
+            )
+        }.getOrNull()
 
         private fun offerOrNull(obj: JsonObject): GroupChallengeOffer? = runCatching {
             GroupChallengeOffer(
@@ -99,13 +125,29 @@ public sealed interface GroupChallengeChoiceFailure {
 @Serializable
 public data class GroupChallengeChooseRequest(val requestId: String, val templateKey: String)
 
-/** Ce que la section « Défi du groupe » montre : rien, les défis proposés, ou celui que le groupe a choisi. */
+/** L'avancée telle qu'elle se montre sous le défi choisi : le groupe et MA part, chacun contre sa cible. */
+public data class GroupChallengeProgressView(
+    val total: Int,
+    val commonTarget: Int,
+    val mine: Int,
+    val partTarget: Int,
+    /** La part remplie de la barre commune, entre 0 et 1. */
+    val ratio: Double,
+    val done: Boolean,
+    /** Le signe d'un contributeur, et seulement d'un défi fini. */
+    val sign: Boolean,
+)
+
+/**
+ * Ce que la section « Défi du groupe » montre : rien, les défis proposés, ou celui que le groupe a choisi et son
+ * avancée (`null` d'une passerelle qui ne la sert pas : le défi garde alors sa ligne de cibles).
+ */
 public sealed interface GroupChallengeView {
     public data object Hidden : GroupChallengeView
 
     public data class Choose(val proposals: List<GroupChallengeOffer>) : GroupChallengeView
 
-    public data class Chosen(val offer: GroupChallengeOffer) : GroupChallengeView
+    public data class Chosen(val offer: GroupChallengeOffer, val progress: GroupChallengeProgressView? = null) : GroupChallengeView
 }
 
 /** La loi d'affichage, pure : le miroir de `GameGroupChallengeLaw` (iOS) et de `group-challenge.ts` (web). */
@@ -129,14 +171,45 @@ public object GameGroupChallengeLaw {
      */
     public fun view(week: GroupChallengeWeek?): GroupChallengeView {
         if (week == null) return GroupChallengeView.Hidden
-        week.chosen?.let { return GroupChallengeView.Chosen(it) }
+        week.chosen?.let { chosen ->
+            return GroupChallengeView.Chosen(chosen, week.progress?.let { progressView(it, partTarget = chosen.partTarget) })
+        }
         if (!week.eligible || week.proposals.isEmpty()) return GroupChallengeView.Hidden
         return GroupChallengeView.Choose(week.proposals)
     }
 
-    /** Le choix appliqué AVANT la réponse : le défi touché, avec les cibles que la semaine servie porte déjà. */
-    public fun withChosen(week: GroupChallengeWeek, templateKey: String): GroupChallengeWeek =
-        week.copy(chosen = week.proposals.firstOrNull { it.key == templateKey } ?: week.chosen)
+    /**
+     * L'avancée du défi retenu, telle qu'elle se montre. Personne n'est nommé : aucune part d'autrui n'est servie, donc
+     * aucune ne peut se montrer ; le signe ne paraît qu'à qui a contribué, et seulement d'un défi fini.
+     */
+    public fun progressView(progress: GroupChallengeProgress, partTarget: Int): GroupChallengeProgressView {
+        val ratio = when {
+            progress.commonTarget > 0 -> minOf(1.0, progress.total.toDouble() / progress.commonTarget.toDouble())
+            progress.done -> 1.0
+            else -> 0.0
+        }
+        return GroupChallengeProgressView(
+            total = progress.total,
+            commonTarget = progress.commonTarget,
+            mine = progress.mine,
+            partTarget = partTarget,
+            ratio = ratio,
+            done = progress.done,
+            sign = progress.done && progress.sign,
+        )
+    }
+
+    /**
+     * Le choix appliqué AVANT la réponse : le défi touché, avec les cibles que la semaine servie porte déjà, et une
+     * avancée à zéro — un geste ne compte qu'une fois le défi retenu. Une clé hors des proposés ne change rien.
+     */
+    public fun withChosen(week: GroupChallengeWeek, templateKey: String): GroupChallengeWeek {
+        val touched = week.proposals.firstOrNull { it.key == templateKey } ?: return week
+        return week.copy(
+            chosen = touched,
+            progress = GroupChallengeProgress(total = 0, mine = 0, commonTarget = touched.commonTarget, done = false, sign = false),
+        )
+    }
 
     /** La clé connue d'un défi, ou `null` pour un défi que ce client ne sait pas nommer. */
     public fun namedTemplate(key: String): String? = key.takeIf { it in NAMED_TEMPLATES }

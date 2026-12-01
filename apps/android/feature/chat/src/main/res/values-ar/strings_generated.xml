@@ -509,14 +509,17 @@
     <string name="forward_preview_video">فيديو</string>
     <string name="group_challenge_choose">اختيار «%1$s»</string>
     <string name="group_challenge_chosen">تحدي الأسبوع</string>
+    <string name="group_challenge_done">أنجزت المجموعة التحدي معًا!</string>
     <string name="group_challenge_intro">اختر التحدي الذي ستخوضه المجموعة معًا هذا الأسبوع.</string>
     <string name="group_challenge_offline">غير متصل: عد إلى الاتصال لتختار.</string>
+    <string name="group_challenge_progress">معًا: ⁦%1$s⁩ من ⁦%2$s⁩ · حصتك: ⁦%3$s⁩ من ⁦%4$s⁩</string>
     <string name="group_challenge_refusal_already_chosen">اختارت المجموعة تحدي هذا الأسبوع بالفعل.</string>
     <string name="group_challenge_refusal_generic">لم يتم الاختيار. حاول مجددًا.</string>
     <string name="group_challenge_refusal_not_a_group">يحتاج التحدي إلى ثلاثة أعضاء على الأقل.</string>
     <string name="group_challenge_refusal_not_member">لم تعد عضوًا في هذه المجموعة.</string>
     <string name="group_challenge_refusal_not_offered">لم يعد هذا التحدي مقترحًا هذا الأسبوع.</string>
     <string name="group_challenge_section">تحدي المجموعة</string>
+    <string name="group_challenge_sign">أجدادك يحيّون حصتك من التحدي.</string>
     <string name="group_challenge_targets">حصتك: %1$s · معًا: %2$s</string>
     <string name="group_challenge_template_group_messages">رسائل مكتوبة</string>
     <string name="group_challenge_template_group_prism">رسائل بلغة أخرى</string>

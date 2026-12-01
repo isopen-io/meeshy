@@ -14,6 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +59,12 @@ public interface ContentLinkCards {
 
     /** Les vues ouvrent les spectateurs sur MA publication quand la passerelle les sert ; sinon elles ne sont pas une commande. */
     public fun viewsOpenViewers(card: ContentCard): Boolean = false
+
+    /** L'adresse publique canonique du contenu, que « Copier le lien » écrit (#21175) ; `null` : le bouton n'est pas offert. */
+    public fun publicUrl(card: ContentCard): String? = null
+
+    /** Le lien vient d'être copié : le retour discret « Lien copié ». */
+    public fun linkCopied(card: ContentCard) {}
 }
 
 private val NoGestures: StateFlow<ContentLinkCardGestureMemory> = MutableStateFlow(ContentLinkCardGestureMemory.Empty)
@@ -112,6 +121,9 @@ private fun LiveContentLinkCard(
     var showsViewers by rememberSaveable(card.postId) { mutableStateOf(false) }
     val viewersSheet = LocalContentCardViewersSheet.current
     val opensViewers = viewersSheet != null && cards.viewsOpenViewers(card)
+    val clipboard = LocalClipboardManager.current
+    val haptics = rememberMeeshyHaptics()
+    val publicUrl = remember(card.postId, card.type, cards) { cards.publicUrl(card) }
     ContentLinkCardView(
         card = card,
         onOpen = { cards.open(card, target) },
@@ -123,6 +135,13 @@ private fun LiveContentLinkCard(
         onOpenViewers = if (opensViewers) ({ showsViewers = true }) else null,
         onToggleLike = { cards.toggleLike(card) },
         onToggleBookmark = { cards.toggleBookmark(card) },
+        onCopyLink = publicUrl?.let { url ->
+            {
+                clipboard.setText(AnnotatedString(url))
+                haptics.light()
+                cards.linkCopied(card)
+            }
+        },
     )
     if (showsViewers && viewersSheet != null) viewersSheet(card, accentHex) { showsViewers = false }
 }

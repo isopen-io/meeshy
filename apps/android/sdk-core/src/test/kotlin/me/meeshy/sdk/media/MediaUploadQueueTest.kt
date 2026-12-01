@@ -117,6 +117,21 @@ class MediaUploadQueueTest {
     }
 
     @Test
+    fun `a voicemail keeps the missed call it follows on its row, so a retry still declares it`() = runTest {
+        queue.enqueue(
+            item(),
+            conversationId = "c-1",
+            provenance = me.meeshy.sdk.model.media.AudioCaptureProvenance.voicemail("507f1f77bcf86cd799439011"),
+        )
+
+        val row = outbox.deliverable(OutboxLanes.MEDIA).single()
+        val payload = Json.decodeFromString<MediaUploadPayload>(row.payload)
+        assertThat(payload.voicemailCallId).isEqualTo("507f1f77bcf86cd799439011")
+        assertThat(payload.provenance.declaredVoicemailCallId).isEqualTo("507f1f77bcf86cd799439011")
+        assertThat(payload.provenance.audioKind).isEqualTo(me.meeshy.sdk.model.AudioKind.VOICEMAIL)
+    }
+
+    @Test
     fun `a row written before provenance existed reads as declaring nothing`() {
         val payload = Json.decodeFromString<MediaUploadPayload>("""{"conversationId":"c-1"}""")
         assertThat(payload.provenance).isEqualTo(me.meeshy.sdk.model.media.UploadProvenance.NONE)

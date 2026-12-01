@@ -92,6 +92,9 @@ data class ApiMessageAttachment(
     /** La nature d'un audio (#21179) ; `null` = repli du client. Voir [AudioKind]. */
     @Serializable(with = TolerantWireStringSerializer::class)
     val audioKind: String? = null,
+    /** L'appel manqué qu'une messagerie suit (#21180), servi seulement si la passerelle l'a admise ; `null` sinon. */
+    @Serializable(with = TolerantWireStringSerializer::class)
+    val voicemailCallId: String? = null,
 
     // ── Visuel ──
     /** D4 — variantes WebP réduites ; un élément malformé est écarté, les autres restent. */
