@@ -31,6 +31,17 @@ public data class GroupChallengeProgress(
 )
 
 /**
+ * `group-challenge:progressed` (#21222, Android #21257) — miroir de `GroupChallengeProgressedEventData`
+ * (`packages/shared/types/game-group-challenge.ts`) : le défi de la semaine vient d'avancer dans cette conversation.
+ * Une invalidation pure, émise dans la room de la conversation : ni nom, ni part, ni heure. La fiche ouverte relit sa
+ * semaine, qui sert MA part ; [target] est `null` pour une charge sans conversation, qui s'écarte.
+ */
+@Serializable
+public data class GroupChallengeProgressedEvent(val conversationId: String = "", val weekKey: String = "") {
+    val target: String? get() = conversationId.takeIf { it.isNotBlank() }
+}
+
+/**
  * La semaine du défi d'une conversation de groupe. Une proposition illisible est ÉCARTÉE ; une semaine sans clé, sans
  * drapeau, ou dont le défi choisi est illisible, est illisible ([parse] rend `null`). Une avancée illisible est
  * ABSENTE : elle seule s'efface (une passerelle d'avant #21145 n'en sert pas).

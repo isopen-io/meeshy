@@ -8,16 +8,24 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.game.GameDevicePrefsStore
 import me.meeshy.sdk.game.GameGroupChallengeServiceProviding
+import me.meeshy.sdk.game.GroupChallengeLiveProviding
 import me.meeshy.sdk.game.GroupChallengeOutcome
 import me.meeshy.sdk.model.conversationinfo.ConversationTypeKind
 import me.meeshy.sdk.model.game.GameGroupChallengeLaw
@@ -63,6 +71,10 @@ data class ConversationGroupChallengeState(
  * CACHE D'ABORD : une semaine déjà lue se peint tout de suite et se revalide en fond ; rien ne paraît tant qu'aucune
  * n'est lue. LE CHOIX EST OPTIMISTE : le défi touché paraît choisi avant la réponse ; un refus remet la semaine d'avant
  * et dit sa raison ; « déjà choisi » relit la semaine. Hors ligne, rien ne part.
+ *
+ * EN DIRECT (#21257, iso du web #21222) : la fiche ouverte relit sa semaine quand `group-challenge:progressed` annonce
+ * CETTE conversation, et à chaque reconnexion de la socket. Les annonces rapprochées se fondent en une relecture ; un
+ * choix en cours n'est pas écrasé, sa réponse porte déjà la semaine.
  */
 @HiltViewModel
 class ConversationGroupChallengeViewModel @Inject constructor(
@@ -71,6 +83,7 @@ class ConversationGroupChallengeViewModel @Inject constructor(
     private val session: SessionRepository,
     private val network: NetworkMonitor,
     private val memory: GroupChallengeWeekMemory,
+    private val live: GroupChallengeLiveProviding,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ConversationGroupChallengeState(online = network.isOnline.value))
@@ -138,8 +151,16 @@ class ConversationGroupChallengeViewModel @Inject constructor(
             return
         }
         _state.update { it.copy(asks = true, week = memory[key(userId, target.conversationId)]) }
-        load(userId, target.conversationId)
+        reads(target.conversationId).collect {
+            if (!_state.value.busy) load(userId, target.conversationId)
+        }
     }
+
+    /** La lecture d'ouverture, puis une par annonce de CETTE conversation ou par reconnexion, les rapprochées fondues. */
+    private fun reads(conversationId: String): Flow<Unit> = flow {
+        emit(Unit)
+        emitAll(merge(live.progressed.filter { it == conversationId }.map { }, live.reconnected))
+    }.conflate()
 
     private suspend fun load(userId: String, conversationId: String) {
         val outcome = service.fetchGroupChallengeWeek(conversationId)
