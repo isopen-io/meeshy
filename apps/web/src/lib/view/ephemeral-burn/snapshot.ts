@@ -52,6 +52,7 @@ const fillOf = (style: BubbleStyle): string | null => {
   return firstGradientColor(style.backgroundImage);
 };
 
+// harmony-exempt: peint sur un canvas hors du DOM, où aucune variable CSS ne se résout
 const MEDIA_FALLBACK = 'rgba(128, 128, 128, 0.6)';
 
 export function planBubblePaint(root: Element, measure: BubbleMeasure, options: { readonly skip?: Element } = {}): readonly PaintOp[] {

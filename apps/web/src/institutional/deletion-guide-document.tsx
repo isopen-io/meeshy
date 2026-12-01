@@ -33,6 +33,11 @@ export const accountDeletionDocumentFile = (language: LandingLanguage): string =
 export const accountDeletionPagePath = (language: LandingLanguage): string =>
   language === ROOT_LANDING_LANGUAGE ? ACCOUNT_DELETION_PATH : `${ACCOUNT_DELETION_PATH}?lang=${language}`;
 
+// harmony-exempt: la meta theme-color d'un document prérendu ne lit aucune variable CSS (fond sombre de la vitrine)
+const THEME_COLOR_DARK = '#09090b';
+// harmony-exempt: la meta theme-color d'un document prérendu ne lit aucune variable CSS (fond clair de la vitrine)
+const THEME_COLOR_LIGHT = '#ffffff';
+
 const escapeHtml = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -150,8 +155,8 @@ ${alternates.join('\n')}
 <meta property="og:image" content="${escapeHtml(image)}">
 <meta property="og:image:alt" content="${escapeHtml(input.ogImageAlt)}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="${THEME_COLOR_DARK}" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="${THEME_COLOR_LIGHT}" media="(prefers-color-scheme: light)">
 <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">
 <style>${input.sheet}</style>
 <script>${input.schemeScript}</script>

@@ -27,7 +27,7 @@ import { useSnapPager } from './use-snap-pager';
  */
 
 const SELECTED_RING = 'var(--color-ios-brand)';
-const CARD_FILL = 'var(--color-ios-fill, rgba(127,127,127,.14))';
+const CARD_FILL = 'var(--color-ios-fill)';
 const ON_MEDIA = 'color-mix(in srgb, var(--color-media-backdrop) 55%, transparent)';
 
 const cardStyle = (ratio: number, selected: boolean): CSSProperties => ({
