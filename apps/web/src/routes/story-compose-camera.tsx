@@ -695,7 +695,7 @@ export function StudioCamera({
                   aria-label={translate(lang, 'story.studio.camera.dropSegment')}
                   disabled={placing}
                   onClick={() => setTakes((current) => dropLastTake(current))}
-                  className={ROUND_GLASS}
+                  className={`${ROUND_GLASS} transition-transform active:scale-[0.98] motion-reduce:transition-none`}
                   style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
                 >
                   <GlyphSvg glyph={CALLS_GLYPHS.backspace} size={18} />
@@ -707,7 +707,7 @@ export function StudioCamera({
                   aria-busy={placing || undefined}
                   disabled={placing}
                   onClick={() => void place()}
-                  className="grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="grid size-11 place-items-center rounded-full transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
                   style={{ backgroundColor: 'var(--color-ios-brand)', color: '#fff', outlineColor: 'var(--color-ios-brand)', opacity: placing ? 0.6 : 1 }}
                 >
                   <GlyphSvg glyph={GLYPHS.check} size={18} />
