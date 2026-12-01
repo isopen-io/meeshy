@@ -110,7 +110,7 @@ function ProgressLines({
         style={{ backgroundColor: 'var(--color-ios-fill)' }}
       >
         <span
-          className="block h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none"
+          className="block h-full rounded-full"
           style={{ width: `${Math.round(progress.ratio * 100)}%`, backgroundColor: 'var(--accent)' }}
         />
       </div>
