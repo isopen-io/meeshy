@@ -123,7 +123,16 @@ export function admitPollChoice(
   return { ok: true, optionIds: known.filter((id) => wanted.has(id)) };
 }
 
-export function tallyPoll(poll: PollRecord, votes: readonly PollVoteRecord[]): PollResults {
+/**
+ * Une voix par membre, quoi que la base ait gardé : deux écritures simultanées peuvent laisser deux lignes
+ * tant que l'index unique `PollVote(pollId, participantId)` n'est pas posé — la dernière ligne gagne.
+ */
+function oneVotePerParticipant(rows: readonly PollVoteRecord[]): readonly PollVoteRecord[] {
+  return [...new Map(rows.map((row) => [row.participantId, row] as const)).values()];
+}
+
+export function tallyPoll(poll: PollRecord, rows: readonly PollVoteRecord[]): PollResults {
+  const votes = oneVotePerParticipant(rows);
   const options = poll.options.map((option) => {
     const voters = votes.filter((vote) => vote.optionIds.includes(option.id)).map((vote) => vote.participantId);
     return {
@@ -153,6 +162,6 @@ export function pollResultsForViewer(
   votes: readonly PollVoteRecord[],
   viewerParticipantId: string,
 ): PollViewerResults {
-  const mine = votes.find((vote) => vote.participantId === viewerParticipantId);
+  const mine = oneVotePerParticipant(votes).find((vote) => vote.participantId === viewerParticipantId);
   return { ...tallyPoll(poll, votes), myOptionIds: mine?.optionIds ?? [] };
 }
