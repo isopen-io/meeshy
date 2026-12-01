@@ -29,8 +29,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -47,6 +45,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
+ * Sous horloge suspendue, un état posé n'est vu qu'une fois la boucle principale vidée : chaque changement de présence est
+ * suivi de `waitForIdle()` AVANT d'avancer l'horloge.
+ *
  * Les emplacements de l'échantillon sont des fonctions de FICHIER, pas des membres de la classe : une lambda composable qui
  * ne capture rien n'est jamais recréée, donc la rangée ne se recompose pas quand l'hôte se recompose (c'est ce que le
  * témoin de recomposition mesure).
@@ -269,25 +270,21 @@ class MeeshyGlassPillBehaviorTest {
     @Test
     fun `rangee, elle n'est plus lue des le debut du retrait - et son contenu part au terme du fondu`() {
         var presence by mutableStateOf(MeeshyGlassPillPresence.Shown)
-        val seen = mutableListOf<String>()
-        show(reduceMotion = true) {
-            SideEffect { seen += "presence=$presence t=${compose.mainClock.currentTime}" }
-            MeeshyGlassPill(label = "Pilule", presence = presence) { Buttons(tools, it) }
-        }
+        show(reduceMotion = true) { MeeshyGlassPill(label = "Pilule", presence = presence) { Buttons(tools, it) } }
         compose.onNodeWithContentDescription("Photo").assertIsDisplayed()
 
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread { presence = MeeshyGlassPillPresence.Stowed }
+        compose.waitForIdle()
         compose.mainClock.advanceTimeBy(DURING_STOW)
-        runCatching { compose.onNodeWithContentDescription("Photo").assertDoesNotExist() }.onFailure {
-            throw AssertionError("DIAG seen=$seen now=${compose.mainClock.currentTime}\n" + compose.onRoot(useUnmergedTree = true).printToString(), it)
-        }
+        compose.onNodeWithContentDescription("Photo").assertDoesNotExist()
         compose.onNodeWithContentDescription("Pilule").assertDoesNotExist()
 
         compose.mainClock.advanceTimeBy(AFTER_REDUCED_STOW)
         compose.onNodeWithContentDescription("Photo").assertDoesNotExist()
 
         compose.runOnUiThread { presence = MeeshyGlassPillPresence.Shown }
+        compose.waitForIdle()
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Photo").assertIsDisplayed()
@@ -317,6 +314,7 @@ class MeeshyGlassPillBehaviorTest {
 
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread { presence = MeeshyGlassPillPresence.Stowed }
+        compose.waitForIdle()
         compose.mainClock.advanceTimeBy(DURING_STOW)
         val host = compose.onNodeWithTag(HOST)
         val bottom = host.getBoundsInRoot().height
@@ -352,6 +350,7 @@ class MeeshyGlassPillBehaviorTest {
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread { presence = MeeshyGlassPillPresence.Stowed }
+        compose.waitForIdle()
         compose.mainClock.advanceTimeBy(DURING_STOW)
 
         assertThat(first).isAtLeast(1)
