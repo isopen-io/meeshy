@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 
 /**
@@ -196,14 +197,13 @@ private fun PanelSlot(
 @Composable
 private fun Band(above: (@Composable () -> Unit)?) {
     val density = LocalDensity.current
-    val travel = remember(density) { (MeeshyKeyboardDockRecipe.BAND_TRAVEL * density.density).roundToInt() }
-    MeeshyAnimatedVisibility(
-        value = above,
-        enter = fadeIn(tween(MeeshyKeyboardDockRecipe.BAND_ENTER_MILLIS)) +
-            slideInVertically(tween(MeeshyKeyboardDockRecipe.BAND_ENTER_MILLIS)) { travel },
-        exit = fadeOut(tween(MeeshyKeyboardDockRecipe.BAND_EXIT_MILLIS)) +
-            slideOutVertically(tween(MeeshyKeyboardDockRecipe.BAND_EXIT_MILLIS)) { travel },
-    ) { band ->
+    val reduceMotion = LocalReduceMotion.current
+    val enterMs = MeeshyKeyboardDockRecipe.bandEnterMillis(reduceMotion)
+    val exitMs = MeeshyKeyboardDockRecipe.bandExitMillis(reduceMotion)
+    val travel = remember(density, reduceMotion) { (MeeshyKeyboardDockRecipe.bandTravel(reduceMotion) * density.density).roundToInt() }
+    val enter = if (travel == 0) fadeIn(tween(enterMs)) else fadeIn(tween(enterMs)) + slideInVertically(tween(enterMs)) { travel }
+    val exit = if (travel == 0) fadeOut(tween(exitMs)) else fadeOut(tween(exitMs)) + slideOutVertically(tween(exitMs)) { travel }
+    MeeshyAnimatedVisibility(value = above, enter = enter, exit = exit) { band ->
         Column(Modifier.fillMaxWidth()) {
             band()
             Spacer(Modifier.height(MeeshyKeyboardDockRecipe.aboveGap.dp))
