@@ -18,6 +18,7 @@ export function isNotificationTypeEnabledByPreference(
   switch (type) {
     case 'new_message':       return prefs.newMessageEnabled;
     case 'missed_call':       return prefs.missedCallEnabled;
+    case 'voicemail':         return prefs.voicemailEnabled ?? true;
     case 'system':            return prefs.systemEnabled;
     case 'user_mentioned':
     case 'mention':           return prefs.mentionEnabled;

@@ -312,6 +312,11 @@ describe('UpdateNotificationPreferencesSchema', () => {
     expect(result.newMessageEnabled).toBe(true);
     expect(result.memberJoinedEnabled).toBe(true);
   });
+
+  it('accepte le réglage « Messagerie » (voicemailEnabled, #21180)', () => {
+    const result = UpdateNotificationPreferencesSchema.parse({ voicemailEnabled: false });
+    expect(result.voicemailEnabled).toBe(false);
+  });
 });
 
 // ─── MarkAsReadParamSchema ────────────────────────────────────────────────────

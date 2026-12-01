@@ -103,7 +103,7 @@ describe('partialConversationBanners', () => {
     expect(command.aggregate).toBe('Notification');
     expect(command.pipeline[0].$match).toEqual({
       userId: { $in: [{ $oid: ALICE }, { $oid: BOB }] },
-      type: { $in: ['new_message', 'message_reply'] },
+      type: { $in: ['new_message', 'message_reply', 'voicemail'] },
       isRead: false,
       'delivery.pushSent': true,
       'context.conversationId': { $in: [GROUP, DIRECT] },

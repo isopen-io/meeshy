@@ -1,12 +1,19 @@
 import { notificationLogger } from '../../utils/logger-enhanced';
 import type { RetractedNotification } from './retractedNotifications';
+import { PUSH_TYPE_FALLBACKS } from '../push-type-routing';
+
+const INDEXED_BY_CONVERSATION: readonly string[] = ['new_message', 'message_reply'];
 
 /**
  * Les types dont la bannière Android est GROUPÉE sous l'index de sa
  * conversation : un arrivage de message remplace la précédente du fil. Miroir
- * de `ConversationIndexedNotifications` (`apps/android/.../NotificationRevocation.kt`).
+ * de `ConversationIndexedNotifications` (`apps/android/.../NotificationRevocation.kt`),
+ * plus les types neufs qu'un appareil reçoit sous l'un d'eux (`voicemail`, #21180).
  */
-export const CONVERSATION_BANNER_TYPES: readonly string[] = ['new_message', 'message_reply'];
+export const CONVERSATION_BANNER_TYPES: readonly string[] = [
+  ...INDEXED_BY_CONVERSATION,
+  ...[...PUSH_TYPE_FALLBACKS].filter(([, rule]) => INDEXED_BY_CONVERSATION.includes(rule.fallback)).map(([type]) => type),
+];
 
 /** userId → conversations où une bannière de message reste non lue après le retrait. */
 export type PartialConversationBanners = ReadonlyMap<string, ReadonlySet<string>>;
