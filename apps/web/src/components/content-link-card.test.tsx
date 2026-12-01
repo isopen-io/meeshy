@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { accentOnMedia } from '@meeshy/shared/utils/accent-on-media';
 import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
@@ -273,7 +273,7 @@ describe('la carte d’un contenu — ce qu’elle montre', () => {
   test('déjà vue : le compteur de vues porte le liseré, et la carte le dit', async () => {
     const { host } = await mount({ candidates: [direct()], seed: seedPost(reel({ isViewedByMe: true })) });
     expect(host.querySelector('[data-content-card-stat="views"]')?.hasAttribute('data-on')).toBe(true);
-    expect(cardOf(host)?.getAttribute('aria-label')).toBe('Reel by Amani Diallo. Good morning everyone. 1234 views, viewed by you');
+    expect(host.querySelector('article[data-content-card="card"]')?.getAttribute('aria-label')).toBe('Reel by Amani Diallo. Good morning everyone. 1234 views, viewed by you');
   });
 
   test('hors d’une conversation, le liseré prend l’accent de l’auteur, assombri jusqu’à 3:1 contre le blanc', async () => {
@@ -719,13 +719,14 @@ describe('la carte d’un contenu — la rangée d’action et les gestes de la 
       viewerId: 'u-kofi',
       bubble: { onPointerDown: () => seen.push('down'), onContextMenu: () => seen.push('menu') },
     });
-    const clock = spyOn(Date, 'now');
+    const realNow = Date.now;
+    const clock = { ms: 10_000 };
+    Date.now = () => clock.ms;
     try {
-      clock.mockReturnValue(10_000);
       await act(async () => {
         faceOf(host)?.dispatchEvent(pointer('pointerdown', 100, 100));
       });
-      clock.mockReturnValue(10_500);
+      clock.ms = 10_500;
       const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
       const click = clickAt(100, 100);
       await act(async () => {
@@ -737,7 +738,7 @@ describe('la carte d’un contenu — la rangée d’action et les gestes de la 
       expect(menu.defaultPrevented).toBe(false);
       expect(click.defaultPrevented).toBe(true);
     } finally {
-      clock.mockRestore();
+      Date.now = realNow;
     }
     await settle();
     expect(detailSheet()).toBeNull();
