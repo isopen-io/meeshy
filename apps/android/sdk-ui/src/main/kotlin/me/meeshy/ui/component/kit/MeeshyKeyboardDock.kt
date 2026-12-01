@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -252,7 +253,8 @@ private data class KeyboardReading(
 /**
  * Ce que le clavier annonce, lu hors de la composition : la hauteur retenue une fois posé, le clavier qui remonte de
  * lui-même (le champ touché : seul le FRONT montant compte, pour que le clavier qu'on range en ouvrant un panneau ne le
- * referme pas aussitôt), son rangement par le système, et la place publiée, une valeur par mouvement.
+ * referme pas aussitôt), son rangement par le système, et la place publiée, une valeur par mouvement. Quand le dock se
+ * retire (inactif, ou quitté), la place revient à 0 : l'hôte ne garde jamais une réserve que plus rien n'occupe.
  */
 @Composable
 private fun KeyboardWatcher(
@@ -266,8 +268,18 @@ private fun KeyboardWatcher(
     val touched by rememberUpdatedState(onFieldTouched)
     val dismissed by rememberUpdatedState(onKeyboardDismissed)
     val placed by rememberUpdatedState(onPlaceChange)
+    val gate = remember { MeeshyKeyboardDockPlaceGate() }
+    DisposableEffect(state) {
+        onDispose {
+            val rested = MeeshyKeyboardDockRule.place(
+                overlap = 0f,
+                retained = state.retained.floatValue,
+                durationMs = MeeshyKeyboardDockRule.durationMs(null),
+            )
+            placed?.let { publish -> gate.publish(rested)?.let(publish) }
+        }
+    }
     LaunchedEffect(insets, density) {
-        val gate = MeeshyKeyboardDockPlaceGate()
         var wasRaised = insets.target(density) > 0f
         snapshotFlow {
             KeyboardReading(insets.bottom(density), insets.target(density), state.block.floatValue, state.safeBottom, state.input)

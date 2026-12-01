@@ -438,6 +438,25 @@ class MeeshyKeyboardDockBehaviorTest {
     }
 
     @Test
+    fun `le dock qui se retire publie une place nulle, une seule fois`() {
+        val places = mutableListOf<MeeshyKeyboardDockPlace>()
+        var active by mutableStateOf(true)
+        show { Dock(isActive = active, onPlaceChange = { places += it }) }
+        raise(291f)
+        assertThat(places.last().reserve).isEqualTo(291f + 6f + 52f + 14f)
+
+        compose.runOnUiThread { active = false }
+        compose.waitForIdle()
+        val count = places.size
+        lower()
+
+        assertThat(places.last()).isEqualTo(
+            MeeshyKeyboardDockPlace(reserve = 0f, keyboard = 291f, durationMs = 250, isFloating = false),
+        )
+        assertThat(places).hasSize(count)
+    }
+
+    @Test
     fun `l'hote lit la reserve dans l'etat, sans clavier elle couvre la barre posee au bas`() {
         val state = MeeshyKeyboardDockState()
         show { Dock(state = state) }
