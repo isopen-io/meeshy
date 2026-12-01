@@ -7,8 +7,9 @@ import MeeshyUI
 /// de la carte, le player de scène arrêté (`MeeshyScenePlayer`, mode carte,
 /// en pause), le lecteur audio du kit (`AudioPlayerView`).
 ///
-/// Toucher l'image ou la scène ouvre le contenu ; glisser le diaporama change
-/// de page sans rien ouvrir ; le lecteur sonore garde son propre bouton.
+/// Un toucher franc sur l'image ou la scène ouvre le contenu, après les gestes
+/// de la bulle (#21175) ; glisser le diaporama change de page sans rien ouvrir ;
+/// le lecteur sonore garde son propre bouton.
 struct ContentLinkCardVisual: View, Equatable {
     let card: ContentCard
     let accentColor: String
@@ -31,8 +32,7 @@ struct ContentLinkCardVisual: View, Equatable {
             ContentLinkCardMedia(media: media, kind: card.kind, extraCount: 0, accentColor: accentColor, showsKindPill: false,
                                  bandInset: ContentLinkCardFaceLayout.bandHeight)
                 .equatable()
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onOpen)
+                .modifier(ContentLinkCardOpenTap(onOpen: onOpen))
                 .accessibilityHidden(true)
         case .slideshow(let pages):
             ContentLinkCardSlideshow(pages: pages, card: card, accentColor: accentColor,
@@ -44,8 +44,7 @@ struct ContentLinkCardVisual: View, Equatable {
             if let scene = card.scene {
                 ContentLinkCardScene(scene: scene, index: index, kind: card.kind, accentColor: accentColor,
                                      preferredLanguages: preferredLanguages, showsKindPill: false)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onOpen)
+                    .modifier(ContentLinkCardOpenTap(onOpen: onOpen))
                     .accessibilityHidden(true)
             }
         }
@@ -76,8 +75,7 @@ struct ContentLinkCardSlideshow: View {
         TabView(selection: $page) {
             ForEach(Array(pages.enumerated()), id: \.offset) { index, item in
                 pageView(item)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onOpen)
+                    .modifier(ContentLinkCardOpenTap(onOpen: onOpen))
                     .accessibilityHidden(true)
                     .tag(index)
             }
