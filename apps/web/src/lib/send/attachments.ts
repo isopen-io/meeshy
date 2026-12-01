@@ -40,9 +40,11 @@ export type PendingAttachment = {
   readonly durationMs?: number;
   readonly origin?: DeclarableOrigin;
   readonly audioKind?: AudioKind;
+  /** L'appel manqué que cette messagerie suit (#21180) — posé seulement avec `audioKind = voicemail`. */
+  readonly voicemailCallId?: string;
 };
 
-export type PendingProvenance = Pick<PendingAttachment, 'origin' | 'audioKind'>;
+export type PendingProvenance = Pick<PendingAttachment, 'origin' | 'audioKind' | 'voicemailCallId'>;
 
 let counter = 0;
 
@@ -97,11 +99,14 @@ function declaredAudioKindOf(file: File, provenance: PendingProvenance | undefin
 }
 
 function provenanceOf(
-  source: { readonly origin?: DeclarableOrigin | undefined; readonly audioKind?: AudioKind | undefined } | undefined,
+  source:
+    | { readonly origin?: DeclarableOrigin | undefined; readonly audioKind?: AudioKind | undefined; readonly voicemailCallId?: string | undefined }
+    | undefined,
 ): PendingProvenance {
   return {
     ...(source?.origin === undefined ? {} : { origin: source.origin }),
     ...(source?.audioKind === undefined ? {} : { audioKind: source.audioKind }),
+    ...(source?.audioKind !== 'voicemail' || source.voicemailCallId === undefined ? {} : { voicemailCallId: source.voicemailCallId }),
   };
 }
 

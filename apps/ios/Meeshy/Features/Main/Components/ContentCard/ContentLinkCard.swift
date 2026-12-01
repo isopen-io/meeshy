@@ -63,6 +63,7 @@ struct ContentLinkCard: View {
                                     card: card, viewerId: AuthManager.shared.currentUser?.id,
                                     viewerRole: AuthManager.shared.currentUser?.role),
                                 onOpen: open,
+                                onCopyLink: copyLink,
                                 onOpenProfile: { router.openProfileSheet(.from(idOrUsername: card.author.id)) },
                                 onOpenViewers: { showsViewers = true },
                                 onToggleLike: { Task { await model.toggleLike() } },
@@ -99,6 +100,13 @@ struct ContentLinkCard: View {
         guard let url = model.destinationURL(linkURL: match.url, webOrigin: MeeshyConfig.shared.webOrigin) else { return }
         HapticFeedback.light()
         openURL(url)
+    }
+
+    private func copyLink() {
+        guard let url = model.destinationURL(linkURL: match.url, webOrigin: MeeshyConfig.shared.webOrigin) else { return }
+        ContentLinkCardLinkCopier.copy(url)
+        HapticFeedback.success()
+        FeedbackToastManager.shared.showSuccess(ContentLinkCardActionCopy.copied)
     }
 }
 

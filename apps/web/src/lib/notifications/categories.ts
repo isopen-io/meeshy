@@ -131,7 +131,7 @@ const FAMILY_TYPES: Readonly<Record<FamilyCategory, readonly string[]>> = {
     'new_conversation_group',
     'removed_from_conversation',
   ],
-  calls: ['missed_call', 'call_declined', 'CALL_MISSED', 'incoming_call', 'call', 'call_ended', 'CALL_INCOMING'],
+  calls: ['missed_call', 'call_declined', 'CALL_MISSED', 'incoming_call', 'call', 'call_ended', 'CALL_INCOMING', 'voicemail'],
   translations: [
     'translation_completed',
     'translation_ready',
