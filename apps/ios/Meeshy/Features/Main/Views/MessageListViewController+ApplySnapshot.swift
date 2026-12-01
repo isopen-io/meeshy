@@ -76,11 +76,7 @@ extension MessageListViewController {
     func snapshotPrep() -> MessageListSnapshotPrep {
         let fingerprint = MessageListSnapshotPrep.Fingerprint(records: store.messages)
         if let memo = lastSnapshotPrep, memo.fingerprint == fingerprint { return memo }
-        let prep = MessageListSnapshotPrep(
-            reversedRecords: Array(store.messages.reversed()),
-            fingerprint: fingerprint,
-            calendar: .current
-        )
+        let prep = MessageListSnapshotPrep(records: store.messages, calendar: .current)
         lastSnapshotPrep = prep
         snapshotPrepBuildsForTesting += 1
         return prep
