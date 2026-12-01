@@ -68,7 +68,158 @@ class CallStatValueTest {
     fun `an aberrant available bitrate reads as unmeasured`() {
         assertThat(bitrateOf(Double.POSITIVE_INFINITY)).isEqualTo(0)
         assertThat(bitrateOf(Double.NaN)).isEqualTo(0)
-        assertThat(bitrateOf(3e9)).isEqualTo(Int.MAX_VALUE)
+        assertThat(bitrateOf(3e9)).isEqualTo(0)
+    }
+
+    // --- #20348 : l'estimation de débit a sa propre borne, comme sur iOS et le web ---
+
+    @Test
+    fun `an estimate beyond the plausibility bound is no estimate`() {
+        assertThat(CallStatValue.bitrateEstimate(2_147_483_648.0)).isEqualTo(0)
+        assertThat(bitrateOf(2_147_483_648.0)).isEqualTo(0)
+    }
+
+    @Test
+    fun `an estimate at the plausibility bound is kept`() {
+        assertThat(CallStatValue.MAX_BITRATE_ESTIMATE_BPS).isEqualTo(2_147_483_647)
+        assertThat(CallStatValue.bitrateEstimate(2_147_483_647.0)).isEqualTo(2_147_483_647)
+        assertThat(bitrateOf(2_147_483_647.0)).isEqualTo(2_147_483_647)
+    }
+
+    @Test
+    fun `a non finite, null or negative estimate is no estimate`() {
+        listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 0.0, -5.0).forEach {
+            assertThat(CallStatValue.bitrateEstimate(it)).isEqualTo(0)
+        }
+    }
+
+    // --- #20348 : sans RTT sur aucune paire, celui du pair (remote-inbound-rtp) ---
+
+    private fun remoteInbound(id: String, kind: String, rttSeconds: Double?) =
+        entry(id, "remote-inbound-rtp", kind, rttSeconds?.let { mapOf("roundTripTime" to it) } ?: emptyMap())
+
+    @Test
+    fun `without a pair rtt, the remote-inbound rtt is read in ms`() {
+        val stats = CallStats.reduce(listOf(electedPair(emptyMap()), remoteInbound("RA", "audio", 0.12)))
+        assertThat(stats.roundTripTimeMs).isWithin(1e-9).of(120.0)
+    }
+
+    @Test
+    fun `the pair rtt wins over the remote-inbound one`() {
+        val stats = CallStats.reduce(listOf(electedPair(mapOf("currentRoundTripTime" to 0.05)), remoteInbound("RA", "audio", 0.4)))
+        assertThat(stats.roundTripTimeMs).isWithin(1e-9).of(50.0)
+    }
+
+    @Test
+    fun `neither the pair nor the peer carries an rtt, it stays at zero`() {
+        val stats = CallStats.reduce(listOf(electedPair(emptyMap()), remoteInbound("RA", "audio", null)))
+        assertThat(stats.roundTripTimeMs).isEqualTo(0.0)
+    }
+
+    @Test
+    fun `the fallback reads the first remote-inbound of the stream order, whatever the report order`() {
+        val report = listOf(
+            electedPair(emptyMap()),
+            remoteInbound("RV", "video", 0.3),
+            remoteInbound("RB", "audio", 0.2),
+            remoteInbound("RA", "audio", 0.12),
+        )
+        listOf(report, report.reversed()).forEach {
+            assertThat(CallStats.reduce(it).roundTripTimeMs).isWithin(1e-9).of(120.0)
+        }
+    }
+
+    @Test
+    fun `a non finite or negative remote rtt is skipped for the next one`() {
+        listOf(Double.NaN, -1.0, Double.POSITIVE_INFINITY).forEach { aberrant ->
+            val stats = CallStats.reduce(
+                listOf(electedPair(emptyMap()), remoteInbound("RA", "audio", aberrant), remoteInbound("RB", "audio", 0.2)),
+            )
+            assertThat(stats.roundTripTimeMs).isWithin(1e-9).of(200.0)
+        }
+    }
+
+    @Test
+    fun `a remote rtt of zero is a measure and ends the fallback`() {
+        val stats = CallStats.reduce(
+            listOf(electedPair(emptyMap()), remoteInbound("RA", "audio", 0.0), remoteInbound("RB", "audio", 0.2)),
+        )
+        assertThat(stats.roundTripTimeMs).isEqualTo(0.0)
+    }
+
+    // --- #20797 : un RTT aberrant sur la paire élue cède au repli -------------
+
+    private fun otherPair(rttSeconds: Double) = CallStats.RawEntry(
+        id = "q",
+        type = "candidate-pair",
+        values = mapOf("currentRoundTripTime" to rttSeconds),
+        strings = mapOf("state" to "in-progress"),
+    )
+
+    @Test
+    fun `an elected pair rtt of NaN yields to the next pair carrying a valid one`() {
+        val stats = CallStats.reduce(
+            listOf(electedPair(mapOf("currentRoundTripTime" to Double.NaN)), otherPair(0.09), remoteInbound("RA", "audio", 0.4)),
+        )
+        assertThat(stats.roundTripTimeMs).isWithin(1e-9).of(90.0)
+    }
+
+    @Test
+    fun `a negative elected pair rtt with no other pair yields to the peer rtt`() {
+        val stats = CallStats.reduce(
+            listOf(electedPair(mapOf("currentRoundTripTime" to -0.05)), remoteInbound("RA", "audio", 0.12)),
+        )
+        assertThat(stats.roundTripTimeMs).isWithin(1e-9).of(120.0)
+    }
+
+    @Test
+    fun `an infinite elected pair rtt falls back`() {
+        val toPeer = CallStats.reduce(
+            listOf(electedPair(mapOf("currentRoundTripTime" to Double.POSITIVE_INFINITY)), remoteInbound("RA", "audio", 0.12)),
+        )
+        val toPair = CallStats.reduce(listOf(electedPair(mapOf("currentRoundTripTime" to Double.NEGATIVE_INFINITY)), otherPair(0.07)))
+        assertThat(toPeer.roundTripTimeMs).isWithin(1e-9).of(120.0)
+        assertThat(toPair.roundTripTimeMs).isWithin(1e-9).of(70.0)
+    }
+
+    @Test
+    fun `an aberrant next pair rtt is skipped for the peer rtt`() {
+        val stats = CallStats.reduce(
+            listOf(electedPair(mapOf("currentRoundTripTime" to Double.NaN)), otherPair(-1.0), remoteInbound("RA", "audio", 0.12)),
+        )
+        assertThat(stats.roundTripTimeMs).isWithin(1e-9).of(120.0)
+    }
+
+    @Test
+    fun `an elected pair rtt of zero is a measure and ends the fallback`() {
+        val stats = CallStats.reduce(
+            listOf(electedPair(mapOf("currentRoundTripTime" to 0.0)), otherPair(0.09), remoteInbound("RA", "audio", 0.4)),
+        )
+        assertThat(stats.roundTripTimeMs).isEqualTo(0.0)
+    }
+
+    @Test
+    fun `the fallback walks the whole election order past an aberrant first pair before the peer`() {
+        val strong = CallStats.RawEntry(
+            id = "r", type = "candidate-pair",
+            values = mapOf("priority" to 9.0, "currentRoundTripTime" to -1.0), strings = mapOf("state" to "in-progress"),
+        )
+        val weak = CallStats.RawEntry(
+            id = "s", type = "candidate-pair",
+            values = mapOf("priority" to 1.0, "currentRoundTripTime" to 0.05), strings = mapOf("state" to "in-progress"),
+        )
+        val stats = CallStats.reduce(
+            listOf(electedPair(mapOf("currentRoundTripTime" to Double.NaN)), weak, strong, remoteInbound("RA", "audio", 0.4)),
+        )
+        assertThat(stats.roundTripTimeMs).isWithin(1e-9).of(50.0)
+    }
+
+    @Test
+    fun `an elected pair rtt of minus zero is a zero measure and ends the fallback`() {
+        val stats = CallStats.reduce(
+            listOf(electedPair(mapOf("currentRoundTripTime" to -0.0)), otherPair(0.09), remoteInbound("RA", "audio", 0.4)),
+        )
+        assertThat(stats.roundTripTimeMs).isEqualTo(0.0)
     }
 
     // --- reduce : gigue -----------------------------------------------------

@@ -99,11 +99,17 @@ describe('AuthHandler — joignabilité par conversation (#16687)', () => {
 
   const marker = () => [...connectedUsers.values()][0]?.unreachableConversations;
 
+  /**
+   * Le double ne refuse que les rooms de CONVERSATION, et c'est le sujet du
+   * témoin. Il refusait TOUTE room jusqu'à #20817, qui a fait de la room
+   * `user:` une condition d'admission : un double aveugle ferait désormais
+   * REFUSER la socket, et ce témoin mesurerait le refus au lieu du marqueur
+   * qu'il nomme. Le troisième témoin de ce fichier filtrait déjà par room —
+   * c'est la forme juste, généralisée.
+   */
   it('porte_le_marqueur_quand_la_room_echoue_definitivement', async () => {
-    // Seule la room de CONVERSATION échoue : une room d'identité perdue relève
-    // d'une autre garde (#16796), qui ne rejoint alors aucune conversation.
     await registered(jest.fn<any>().mockImplementation(async (room: string) => {
-      if (room.startsWith('conversation:')) throw new Error('adapter down');
+      if (String(room).startsWith('conversation:')) throw new Error('adapter down');
     }));
 
     // Toujours inscrite — c'est ce qui porte la présence et le nettoyage.
@@ -201,7 +207,12 @@ describe('AuthHandler — joignabilité par conversation (#16687)', () => {
 
     await authHandler.handleTokenAuthentication(createMockSocket({
       handshake: { auth: { sessionToken: 'anon-session-123' } },
-      join: jest.fn<any>().mockRejectedValue(new Error('adapter down')),
+      // Même raison que ci-dessus (#20817) : seule la room de conversation
+      // échoue, sans quoi l'invité serait REFUSÉ et n'aurait aucun marqueur à
+      // porter.
+      join: jest.fn<any>().mockImplementation(async (room: string) => {
+        if (String(room).startsWith('conversation:')) throw new Error('adapter down');
+      }),
     }));
 
     expect(connectedUsers.has('anon-123')).toBe(true);

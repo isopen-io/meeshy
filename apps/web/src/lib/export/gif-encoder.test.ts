@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 
 import { GIF_PALETTE, encodeGif, lzwEncode, quantize } from './gif-encoder';
 
@@ -68,9 +69,9 @@ describe('l’encodeur GIF de « Imager »', () => {
     expect([...quantize(rgba, 2, 1)]).toEqual([251, 0]);
   });
 
-  test('un GIF89a animé, en boucle, fermé par son terminateur', () => {
+  test('un GIF89a animé, en boucle, fermé par son terminateur', async () => {
     const frame = { indices: new Uint8Array(4 * 3).fill(5), delayMs: 100 };
-    const gif = encodeGif(4, 3, [frame, frame]);
+    const gif = await encodeGif(4, 3, [frame, frame]);
     expect(String.fromCharCode(...gif.subarray(0, 6))).toBe('GIF89a');
     expect(gif[6]).toBe(4);
     expect(gif[8]).toBe(3);
@@ -79,4 +80,34 @@ describe('l’encodeur GIF de « Imager »', () => {
     const controls = [...gif].filter((byte, i) => byte === 0x21 && gif[i + 1] === 0xf9).length;
     expect(controls).toBe(2);
   });
+
+  test('rendre la main ne change aucun octet : l’empreinte est celle de l’encodeur d’avant', async () => {
+    const gif = await encodeGif(40, 30, fingerprintFrames(), { now: steppingClock(60), pause: () => Promise.resolve() });
+    expect(gif.length).toBe(4783);
+    expect(createHash('sha256').update(gif).digest('hex')).toBe('3a92df75f8fea9a52a0bb44dfb97fa7d8d8da612aeb6b3bbdb437d5218a95323');
+  });
+
+  test('passé le budget de 50 ms, l’encodeur rend la main après l’image', async () => {
+    let pauses = 0;
+    await encodeGif(40, 30, fingerprintFrames(), { now: steppingClock(60), pause: () => { pauses += 1; return Promise.resolve(); } });
+    expect(pauses).toBe(5);
+  });
+
+  test('tant que le budget tient, il encode d’une traite', async () => {
+    let pauses = 0;
+    await encodeGif(40, 30, fingerprintFrames(), { now: () => 0, pause: () => { pauses += 1; return Promise.resolve(); } });
+    expect(pauses).toBe(0);
+  });
 });
+
+function fingerprintFrames(): { readonly indices: Uint8Array; readonly delayMs: number }[] {
+  return Array.from({ length: 5 }, (_, f) => ({ indices: Uint8Array.from({ length: 40 * 30 }, (_, i) => (i * 7 + f * 13 + ((i * f) % 11)) % 252), delayMs: 100 }));
+}
+
+function steppingClock(stepMs: number): () => number {
+  let time = -stepMs;
+  return () => {
+    time += stepMs;
+    return time;
+  };
+}

@@ -44,6 +44,8 @@ import {
   type EngagementOperationKey,
 } from './engagement-operations.js';
 import { emptyActTiers, type EngagementStreakTier, type EngagementStreaks } from './engagement-act-streaks.js';
+import { isDayKey } from '../utils/game/day-prng.js';
+import { restedDay, type NeutralDayRange } from '../utils/neutral-days.js';
 import {
   ENGAGEMENT_SCALE_POINTS_CEILING,
   ENGAGEMENT_SCALE_TIER_POINTS_TOTAL_CEILING,
@@ -706,18 +708,23 @@ function daysBetween(a: string, b: string): number {
  * Ce qu'un client AFFICHE aujourd'hui depuis un instantané possiblement ancien :
  * `todayPoints` retombe à 0 dès que `day` n'est plus `today` ; la série tombe à 0
  * quand le dernier geste date d'avant-hier ou plus (hier, elle tient encore :
- * un geste aujourd'hui la prolongera).
+ * un geste aujourd'hui la prolongera). Les jours neutres d'une coupure
+ * (`neutral`, #21187) ne comptent pas : `day` rendu est le jour EFFECTIF, avancé
+ * d'autant, qu'un client qui ignore la coupure relit sans se tromper.
  */
 export function conversationEngagementForDay(
   snapshot: ConversationEngagementSnapshot,
   today: string,
+  neutral: readonly NeutralDayRange[] = [],
 ): ConversationEngagementSnapshot {
   if (snapshot.day === null) return { ...snapshot, todayPoints: 0, streakDays: 0 };
-  const gap = daysBetween(snapshot.day, today);
+  const readable = isDayKey(snapshot.day) && isDayKey(today);
+  const day = readable ? restedDay({ day: snapshot.day, through: today, ranges: neutral }) ?? snapshot.day : snapshot.day;
   return {
     ...snapshot,
-    todayPoints: gap === 0 ? snapshot.todayPoints : 0,
-    streakDays: gap <= 1 ? snapshot.streakDays : 0,
+    day,
+    todayPoints: daysBetween(snapshot.day, today) === 0 ? snapshot.todayPoints : 0,
+    streakDays: daysBetween(day, today) <= 1 ? snapshot.streakDays : 0,
   };
 }
 

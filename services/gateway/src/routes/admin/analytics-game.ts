@@ -10,7 +10,7 @@ import { sendSuccess, sendInternalError } from '../../utils/response';
 import { logError } from '../../utils/logger';
 import { getCacheStore } from '../../services/CacheStore';
 import { FLAME_USER_SELECT } from '../../services/game/FlameService';
-import { countAliveLongFlames, summarizeDailyGameCounters, summarizeRollingRetention } from '../../services/game/gameBaselineAggregate';
+import { classicMeasuredSince, countAliveLongFlames, summarizeDailyGameCounters, summarizeRollingRetention, type SignupActivityRow } from '../../services/game/gameBaselineAggregate';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CACHE_TTL_SECONDS = 600;
@@ -46,7 +46,7 @@ async function readGameBaseline(fastify: FastifyInstance, params: { readonly day
   const [signups, flames, offerings, ledger, gameHidden, notificationsOff, sparksDays] = await Promise.all([
     prisma.user.findMany({
       where: { createdAt: { gte: cohortStart } },
-      select: { createdAt: true, lastActiveAt: true },
+      select: { createdAt: true, lastActiveAt: true, signupActiveDays: true, analyticsConsentWithdrawnAt: true, deletedAt: true },
       orderBy: { createdAt: 'desc' },
       take: ROW_CAP,
     }),
@@ -76,14 +76,17 @@ async function readGameBaseline(fastify: FastifyInstance, params: { readonly day
     }),
   ]);
 
+  // #20620, #20636 — un compte opposé à l'analyse ou supprimé ne compte nulle part dans le retour, glissant ou classique.
+  const retentionRows: SignupActivityRow[] = signups
+    .filter((row) => !row.analyticsConsentWithdrawnAt && !row.deletedAt)
+    .map((row) => ({ createdAt: row.createdAt, lastActiveAt: row.lastActiveAt ?? row.createdAt, activeDays: row.signupActiveDays }));
+
   return {
     windowDays: params.days,
     cohortWeeks: GAME_BASELINE_COHORT_WEEKS,
     sampled: [signups, flames, offerings, ledger].some((rows) => rows.length >= ROW_CAP),
-    retention: summarizeRollingRetention({
-      rows: signups.map((row) => ({ createdAt: row.createdAt, lastActiveAt: row.lastActiveAt ?? row.createdAt })),
-      now,
-    }),
+    retention: summarizeRollingRetention({ rows: retentionRows, now }),
+    classicSince: classicMeasuredSince(retentionRows),
     daily: summarizeDailyGameCounters({
       offeringsOpenedAt: offerings.flatMap((row) => (row.chestClaimedAt ? [row.chestClaimedAt] : [])),
       ledger,
@@ -101,9 +104,10 @@ async function readGameBaseline(fastify: FastifyInstance, params: { readonly day
 
 /**
  * GET /api/v1/admin/analytics/game?days=14
- * Le point de départ du Jeu (#17363, #20617) : retour glissant à 1, 7 et 30 jours par semaine d'inscription,
+ * Le point de départ du Jeu (#17363, #20617) : retour glissant ET classique (#20620) à 1, 7 et 30 jours par semaine d'inscription,
  * Offrandes, Meeshes et étincelles gagnées par jour (#20619), Flammes de sept jours et plus, comptes en « Jeu masqué »
- * et sans notifications de jeu. Des agrégats : aucune ligne par compte ne quitte la passerelle. Fenêtre ≤ 30 jours, cache 10 min.
+ * et sans notifications de jeu. Des agrégats : aucune ligne par compte ne quitte la passerelle, et une cellule de moins de
+ * dix comptes observables est tue (#20636). Fenêtre ≤ 30 jours, cache 10 min.
  */
 export function registerGameBaselineRoute(fastify: FastifyInstance, guard: onRequestHookHandler): void {
   fastify.get('/game', {
@@ -111,7 +115,7 @@ export function registerGameBaselineRoute(fastify: FastifyInstance, guard: onReq
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const days = windowDaysOf((request.query as { days?: string }).days);
-      const cacheKey = `admin:analytics:game:v2:${days}`;
+      const cacheKey = `admin:analytics:game:v5:${days}`;
       const cached = await getCacheStore().get(cacheKey);
       if (cached) {
         return sendSuccess(reply, JSON.parse(cached));

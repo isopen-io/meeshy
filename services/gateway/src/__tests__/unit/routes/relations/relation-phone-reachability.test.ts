@@ -18,6 +18,7 @@ const sets = new Map<string, Set<string>>();
 jest.mock('../../../../services/CacheStore', () => ({
   getCacheStore: () => ({
     get: async (key: string) => cache.get(key) ?? null,
+    getStrict: async (key: string) => cache.get(key) ?? null,
     set: async (key: string, value: string) => { cache.set(key, value); },
     setnx: async (key: string, value: string) => {
       if (cache.has(key)) return false;
@@ -38,6 +39,7 @@ import { AUTRE, MOI, NOW, buildBringApp, lien, type BringAppOptions, type BringT
 
 const memoire = {
   get: async (key: string) => cache.get(key) ?? null,
+  getStrict: async (key: string) => cache.get(key) ?? null,
   set: async (key: string, value: string) => { cache.set(key, value); },
   del: async (key: string) => { cache.delete(key); },
   setnx: async () => true,

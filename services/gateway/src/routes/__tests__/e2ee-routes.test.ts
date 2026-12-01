@@ -19,7 +19,7 @@ const STRANGER = 'e5'.repeat(12);
 const SESSIONS: Record<string, string> = { alice: 'c3'.repeat(12), aliceAndroid: 'c7'.repeat(12), aliceWeb: 'c8'.repeat(12), bob: 'd4'.repeat(12), stranger: 'f6'.repeat(12) };
 const USERS: Record<string, string> = { alice: ALICE, aliceAndroid: ALICE, aliceWeb: ALICE, bob: BOB, stranger: STRANGER };
 
-async function buildApp(options: { sessionClosable?: () => boolean } = {}) {
+async function buildApp(options: { sessionClosable?: () => boolean; closeBlockedUntil?: () => Date | null } = {}) {
   const store = createFakeE2EEStore();
   const closedSessions: { userId: string; sessionId: string }[] = [];
   const app: FastifyInstance = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
@@ -39,6 +39,7 @@ async function buildApp(options: { sessionClosable?: () => boolean } = {}) {
       closedSessions.push(closed);
       return true;
     },
+    closeBlockedUntil: async () => options.closeBlockedUntil?.() ?? null,
   });
   await app.ready();
   return { app, store, closedSessions };
@@ -225,6 +226,21 @@ describe('routes /e2ee', () => {
 
     expect(res.json().data).toEqual({ deviceId: 1, retired: true, signedOut: true });
     expect(closedSessions).toEqual([{ userId: ALICE, sessionId: SESSIONS.alice }]);
+  });
+
+  it("#21181 — un appareil de moins de 72 h ne retire pas l'appareil d'une session plus ancienne : 403 DEVICE_TOO_RECENT, rien fermé ni révoqué", async () => {
+    const availableAt = new Date('2026-12-03T10:00:00Z');
+    const { app, store, closedSessions } = await buildApp({ closeBlockedUntil: () => availableAt });
+    await app.inject({ method: 'POST', url: '/e2ee/devices', headers: { 'x-test-user': 'alice' }, payload: enrollment(ALICE) });
+
+    const refused = await app.inject({ method: 'DELETE', url: '/e2ee/devices/1', headers: { 'x-test-user': 'aliceWeb' } });
+    const stillListed = await app.inject({ method: 'GET', url: '/e2ee/devices', headers: { 'x-test-user': 'alice' } });
+
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toMatchObject({ success: false, code: 'DEVICE_TOO_RECENT', action: 'revoke_others', availableAt: availableAt.toISOString() });
+    expect(closedSessions).toEqual([]);
+    expect(store.collections.E2EERevokedIdentity.rows).toHaveLength(0);
+    expect(stillListed.json().data.devices).toHaveLength(1);
   });
 
   it("retirer l'appareil de sa PROPRE session ne déconnecte pas celui qui retire", async () => {

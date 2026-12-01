@@ -164,7 +164,7 @@ const makeWorld = (encryptionMode: string | null, shape: SavedShape = SERVED_CLE
       getAttachmentsByIds: async (ids: readonly string[]) => ids.map((id) => ({ id, uploadedBy: USER_ID })),
     },
     readStatusService: {
-      getUnreadCountsForParticipants: async () => new Map(),
+      measureUnreadCountsForParticipants: async () => new Map(),
       markMessagesAsReceived: async () => undefined,
       getLatestMessageSummary: async () => null,
     },

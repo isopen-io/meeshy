@@ -11,8 +11,9 @@ private extension Logger {
 /// dans les tests.
 @MainActor
 protocol TalkieCapturing: AnyObject {
-    /// Ouvre le micro. `false` : refusé ou indisponible (appel en cours) — rien ne tourne.
-    func start(onFrame: @escaping @MainActor @Sendable (Data, TimeInterval) -> Void) async -> Bool
+    /// Ouvre le micro pour une voix adressée à `toUserId`, sous qui ses bandes vont au registre des voix (#20531).
+    /// `false` : refusé ou indisponible (appel en cours) — rien ne tourne.
+    func start(toUserId: String, onFrame: @escaping @MainActor @Sendable (Data, TimeInterval) -> Void) async -> Bool
     /// Arrête le micro ; rend la main une fois les dernières trames remises à `onFrame`.
     func stop() async
 }
@@ -72,6 +73,8 @@ final class TalkieSender: ObservableObject {
         var accepting = true
         var released = false
         var finishing = false
+        /// La voix sortante tient le registre pour cette prise de parole ; elle ne le rend qu'une fois.
+        var onStage = false
         var copying = false
         var copied: [Data] = []
         /// La conversation que la passerelle a nommée pour la copie (`TALKIE_FALLBACK_VOICE` + `conversationId`).
@@ -100,6 +103,9 @@ final class TalkieSender: ObservableObject {
     private let copier: TalkieVoiceCopying
     private let now: () -> Date
     private let schedule: TalkieDeadlineScheduler
+    /// La voix qui part s'y inscrit sous son destinataire, de l'appui à l'arrêt du micro (#20531) : une copie qui
+    /// attend encore le réseau ne tient plus le micro pour ouvert, et la voix reçue redevient audible.
+    private let stage: any TalkieVoiceStageProviding
     private var session: Session?
     /// Les voix réveillées closes, gardées jusqu'au verdict `joined` de la passerelle. Bornées : rien ne grossit.
     private var awaitingJoin: [(talkieId: String, toUserId: String, frames: [Data])] = []
@@ -117,13 +123,15 @@ final class TalkieSender: ObservableObject {
         copier: TalkieVoiceCopying? = nil,
         endedEvents: AnyPublisher<TalkieEnded, Never> = TalkieEvents.ended,
         now: @escaping () -> Date = { Date() },
-        schedule: @escaping TalkieDeadlineScheduler = TalkieSender.sleepingDeadline
+        schedule: @escaping TalkieDeadlineScheduler = TalkieSender.sleepingDeadline,
+        stage: any TalkieVoiceStageProviding = TalkieVoiceStage.shared
     ) {
         self.emitter = emitter
         self.capture = capture ?? TalkieMicCapture()
         self.copier = copier ?? TalkieVoiceCopySender()
         self.now = now
         self.schedule = schedule
+        self.stage = stage
         let lane = OrderedEventLane()
         endedEvents
             .relay(through: lane) { [weak self] ended in await self?.ended(ended.talkieId, reason: ended.reason, joined: ended.joined) }
@@ -167,6 +175,7 @@ final class TalkieSender: ObservableObject {
         let current = Session(toUserId: toUserId, pressedAt: now())
         session = current
         phase = .starting(toUserId: toUserId)
+        enterStage(current)
         let verdict = Task { () -> TalkieStartVerdict in
             let verdict = await self.emitter.start(toUserId: toUserId)
             current.latency.mark(.opened, at: self.now())
@@ -184,6 +193,7 @@ final class TalkieSender: ObservableObject {
         current.voiceMessage = true
         session = current
         phase = .recordingCopy(toUserId: toUserId)
+        enterStage(current)
         Task {
             await Task.yield()
             guard await self.openMic(current) else {
@@ -251,7 +261,7 @@ final class TalkieSender: ObservableObject {
     // MARK: - Interne
 
     private func openMic(_ current: Session) async -> Bool {
-        let ready = await capture.start { [weak self] data, duration in self?.frame(current, data, duration) }
+        let ready = await capture.start(toUserId: current.toUserId) { [weak self] data, duration in self?.frame(current, data, duration) }
         guard ready else { return false }
         current.latency.mark(.micReady, at: now())
         if current.finishing || current.released {
@@ -343,6 +353,18 @@ final class TalkieSender: ObservableObject {
             await capture.stop()
         }
         current.accepting = false
+        leaveStage(current)
+    }
+
+    private func enterStage(_ current: Session) {
+        stage.begin(userId: current.toUserId, direction: .outgoing, at: now())
+        current.onStage = true
+    }
+
+    private func leaveStage(_ current: Session) {
+        guard current.onStage else { return }
+        current.onStage = false
+        stage.end(userId: current.toUserId, direction: .outgoing)
     }
 
     /// Ferme une prise de parole OUVERTE : micro arrêté, reste vidé, `talkie:end` (sauf si le serveur l'a déjà close).
@@ -409,6 +431,7 @@ final class TalkieSender: ObservableObject {
     private func settle(_ current: Session, _ outcome: TalkieSendOutcome?) {
         current.cancelDeadline?()
         current.cancelDeadline = nil
+        leaveStage(current)
         if let opened = current.opened, opened.delivery == .waking, !current.copied.isEmpty {
             awaitingJoin = Array((awaitingJoin + [(opened.talkieId, current.toUserId, current.copied)]).suffix(Self.awaitingJoinCap))
             current.copied = []

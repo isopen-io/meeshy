@@ -15,7 +15,12 @@ const logger = enhancedLogger.child({ module: 'JoinUserConversations' });
  * le dépôt interdit d'ajouter à un fichier déjà hors budget — on extrait
  * d'abord, on ajoute ensuite.
  */
-const JOIN_RETRY_ATTEMPTS = 2;
+/**
+ * EXPORTÉE depuis #20817 : la porte des rooms PERSONNELLES réessaie sous la
+ * même borne, pour la même raison, et deux bornes jumelles divergeraient au
+ * premier lot qui touche l'une (`join-personal-rooms.ts`).
+ */
+export const JOIN_RETRY_ATTEMPTS = 2;
 
 const IDENTITY_ROOM_MISSING = 'identityRoomMissing';
 

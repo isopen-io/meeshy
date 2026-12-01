@@ -5,13 +5,33 @@
 import { describe, it, expect, jest } from '@jest/globals';
 
 import { ConversationViewingHandler, MAX_PENDING_OPENINGS } from '../ConversationViewingHandler';
-import { CLIENT_EVENTS, SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { CLIENT_EVENTS, ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
 const CONV = '507f1f77bcf86cd799439011';
 const OTHER_CONV = '507f1f77bcf86cd799439099';
 const ALICE = '507f1f77bcf86cd7994390a1';
 const BOB = '507f1f77bcf86cd7994390b2';
 const CAROL = '507f1f77bcf86cd7994390c3';
+/**
+ * #21081 — l'exclusion du regard NOMME des ROOMS PERSONNELLES, plus des
+ * `socket.id`.
+ *
+ * Elle se composait depuis `userSockets`, une carte de PROCESSUS, alors que la
+ * diffusion traverse les nœuds par le redis-adapter : un pair bloqué attaché à
+ * un AUTRE nœud n'y avait aucune entrée, donc n'était pas exclu, et son nœud
+ * lui remettait le regard. C'est la limite que #16800 écrivait en tête du
+ * handler depuis la pose du filtre, et elle est levée — la carte a quitté ses
+ * dépendances, ce qui rend la régression impossible et non seulement interdite.
+ *
+ * Exclure la room personnelle de l'ÉMETTEUR sort tous ses appareils, comme le
+ * faisait l'union de ses sockets : la propriété « sans le renvoyer à ses
+ * propres appareils » est inchangée. Les `s-alice` / `s-bob` qui subsistent
+ * dans ce fichier sont des SOCKET IDS, et le restent — ce sont les sockets que
+ * le harnais connecte, pas ce que l'exclusion nomme.
+ */
+const ROOM_ALICE = ROOMS.user(ALICE);
+const ROOM_BOB = ROOMS.user(BOB);
+const ROOM_CAROL = ROOMS.user(CAROL);
 
 type Emission = { room: string; except: readonly string[]; event: string; data: unknown };
 
@@ -138,7 +158,7 @@ describe('ConversationViewingHandler — ouvrir la conversation', () => {
     expect(startsFor(emissions)).toEqual([
       {
         room: `conversation:${CONV}`,
-        except: [ROOMS.user(ALICE)],
+        except: [ROOM_ALICE],
         event: SERVER_EVENTS.VIEWING_START,
         data: { userId: ALICE, conversationId: CONV },
       },
@@ -205,8 +225,8 @@ describe('ConversationViewingHandler — blocage', () => {
 
     await handler.handleStart(alice.socket, { conversationId: CONV });
 
-    expect(startsFor(emissions)[0].except).toEqual(expect.arrayContaining([ROOMS.user(ALICE), ROOMS.user(BOB)]));
-    expect(startsFor(emissions)[0].except).not.toContain(ROOMS.user(CAROL));
+    expect(startsFor(emissions)[0].except).toEqual(expect.arrayContaining([ROOM_ALICE, ROOM_BOB]));
+    expect(startsFor(emissions)[0].except).not.toContain(ROOM_CAROL);
   });
 
   it('ne révèle pas à l’arrivant un pair présent qui l’a bloqué', async () => {
@@ -237,7 +257,7 @@ describe('ConversationViewingHandler — quitter la conversation', () => {
     expect(stopsFor(emissions)).toEqual([
       {
         room: `conversation:${CONV}`,
-        except: [ROOMS.user(ALICE)],
+        except: [ROOM_ALICE],
         event: SERVER_EVENTS.VIEWING_STOP,
         data: { userId: ALICE, conversationId: CONV },
       },
@@ -498,7 +518,7 @@ describe('ConversationViewingHandler — regarder, écouter, agir (#9061)', () =
     expect(activitiesFor(emissions)).toEqual([
       {
         room: `conversation:${CONV}`,
-        except: [ROOMS.user(ALICE)],
+        except: [ROOM_ALICE],
         event: SERVER_EVENTS.VIEWING_ACTIVITY,
         data: { userId: ALICE, conversationId: CONV },
       },
@@ -544,7 +564,7 @@ describe('ConversationViewingHandler — regarder, écouter, agir (#9061)', () =
 
     await handler.handleActivity(alice.socket, { conversationId: CONV });
 
-    expect(activitiesFor(emissions).map(e => [...e.except].sort())).toEqual([[ROOMS.user(ALICE), ROOMS.user(BOB)]]);
+    expect(activitiesFor(emissions).map(e => [...e.except].sort())).toEqual([[ROOM_ALICE, ROOM_BOB].sort()]);
   });
 
   it('ignore une charge invalide', async () => {
@@ -648,7 +668,7 @@ describe('ConversationViewingHandler — fin d’appartenance (#16654)', () => {
     expect(stopsFor(emissions)).toEqual([
       {
         room: `conversation:${CONV}`,
-        except: [ROOMS.user(ALICE)],
+        except: [ROOM_ALICE],
         event: SERVER_EVENTS.VIEWING_STOP,
         data: { userId: ALICE, conversationId: CONV },
       },

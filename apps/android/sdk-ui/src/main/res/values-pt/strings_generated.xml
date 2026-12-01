@@ -195,15 +195,21 @@
     <string name="content_card_a11y_saves">%1$d salvamentos</string>
     <string name="content_card_a11y_slide_position">Mídia %1$d de %2$d</string>
     <string name="content_card_a11y_story_by">Story de %1$s</string>
+    <string name="content_card_a11y_viewed_by_you">Visto</string>
     <plurals name="content_card_a11y_views">
         <item quantity="one">%1$d visualização</item>
         <item quantity="many">%1$d visualizações</item>
         <item quantity="other">%1$d visualizações</item>
     </plurals>
+    <string name="content_card_favorite">Favorito</string>
     <string name="content_card_kind_mood">Humor</string>
     <string name="content_card_kind_post">Publicação</string>
     <string name="content_card_kind_reel">Reel</string>
     <string name="content_card_kind_story">Story</string>
+    <string name="content_card_like">Curtir</string>
+    <string name="content_card_like_failure">Erro ao curtir a publicação</string>
+    <string name="content_card_view_profile">Ver o perfil</string>
+    <string name="content_card_viewers">Visualizações</string>
     <string name="content_failure_retry">Tentar novamente</string>
     <string name="content_failure_server_title">O Meeshy não conseguiu carregar este conteúdo</string>
     <string name="content_failure_unavailable_title">Este conteúdo não está mais disponível</string>
@@ -560,7 +566,7 @@
     <string name="talkie_send_hold_hint">Toque duas vezes e segure, fale e depois solte.</string>
     <string name="talkie_send_leave_voice">Deixar uma mensagem de voz</string>
     <string name="talkie_send_leave_voice_a11y">Deixar uma mensagem de voz para %1$s</string>
-    <string name="talkie_send_limit">Trinta segundos no máximo: a fala parou.</string>
+    <string name="talkie_send_limit">%1$d segundos no máximo: sua voz foi enviada.</string>
     <string name="talkie_send_mic_denied">Permita o microfone para usar o walkie-talkie.</string>
     <string name="talkie_send_offline">Offline: o walkie-talkie não pôde ser enviado.</string>
     <string name="talkie_send_rate_limited">Falas demais: tente de novo em um instante.</string>

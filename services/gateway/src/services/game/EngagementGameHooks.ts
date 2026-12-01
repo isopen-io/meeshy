@@ -15,7 +15,7 @@ import { NO_LEVEL_CAP, levelForUnlocks, levelFromScore } from '@meeshy/shared/ut
 import { sparksTailwindFactor } from '@meeshy/shared/utils/game/boosts';
 import { DUO_TEMPLATES } from '@meeshy/shared/utils/game/duo';
 import { LEVEL_STEPS } from '@meeshy/shared/utils/game/level-steps';
-import { MISSION_TEMPLATES } from '@meeshy/shared/utils/game/missions';
+import { MISSION_TEMPLATES, missionEquivalentSignalsOf } from '@meeshy/shared/utils/game/missions';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { GameAbuseGuard, quarterPoints, type MessageVerdict } from './GameAbuseGuard';
 import { DuoService } from './DuoService';
@@ -148,9 +148,12 @@ export class EngagementGameHooks {
     readonly timezone: string | null;
     readonly record: number;
   }): Promise<void> {
+    const options = { dayKey: params.dayKey, timezone: params.timezone, record: params.record };
     const signal = `axis:${params.operationKey}`;
-    if (!MISSION_AXIS_SIGNALS.has(signal)) return;
-    await this.onSignal(params.userId, signal, { dayKey: params.dayKey, timezone: params.timezone, record: params.record });
+    if (MISSION_AXIS_SIGNALS.has(signal)) await this.onSignal(params.userId, signal, options);
+    for (const equivalent of missionEquivalentSignalsOf(params.operationKey).filter((s) => MISSION_AXIS_SIGNALS.has(s))) {
+      await this.isolated('mission progress', () => this.missions.onSignal(params.userId, equivalent, options));
+    }
   }
 
   /**

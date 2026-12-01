@@ -15,13 +15,20 @@
  * Tout vit en mémoire : aucune écriture en base, un registre borné par le
  * nombre de sockets connectés, vidé à `disconnecting`.
  *
- * ─── LE FILTRE EST GLOBAL, PAS LOCAL AU NŒUD (#16800) ───────────────────────
+ * ─── CE QUE CE FILTRE COUVRE, DEPUIS #21081 ─────────────────────────────────
  *
- * Comme chez ses deux jumeaux de salon, l'exclusion se compose par IDENTITÉ
- * (`identityExclusion` : la room `ROOMS.user(id)` du lecteur lui-même et de
- * chaque pair bloqué), que chaque instance résout chez elle quand l'adaptateur
- * Redis lui transporte l'ensemble `except`. Un pair bloqué attaché à un autre
- * nœud est exclu comme un voisin de processus.
+ * **La grappe entière.** Il était LOCAL AU NŒUD, et #16800 l'écrivait ici
+ * depuis sa pose : l'exclusion se composait depuis `userSockets`, une `Map` par
+ * processus, alors que la diffusion traverse les instances (l'adaptateur Redis
+ * est monté en production). Avec une seconde instance, un pair bloqué attaché à
+ * l'autre nœud aurait reçu les annonces émises ici.
+ *
+ * Elle se compose désormais de ROOMS PERSONNELLES (`ROOMS.user(clé)`), que le
+ * redis-adapter publie avec la diffusion et que chaque nœud résout CHEZ LUI.
+ * **Et ce handler ne reçoit plus `userSockets` du tout** : la carte n'avait
+ * d'autre usage que cette exclusion, donc la retirer rend la régression
+ * structurellement impossible plutôt que simplement interdite — ce qu'aucun
+ * cliquet ne peut offrir.
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -36,7 +43,6 @@ import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketViewingActivitySchema, SocketViewingSchema } from '../../validation/socket-event-schemas.js';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import { getBlockRelatedUserIds } from '../../utils/blocking';
-import { identityExclusion } from '../utils/identity-exclusion';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { setConversationViewingProbe } from '../conversationViewingProbe';
 
@@ -505,7 +511,14 @@ export class ConversationViewingHandler {
     payload: ViewingEvent,
     blockRelated: ReadonlySet<string>,
   ): void {
-    const excluded = identityExclusion([payload.userId, ...blockRelated]);
+    // #21081 — des ROOMS PERSONNELLES, et non les `socket.id` lus dans
+    // `userSockets` : cette carte est un état de PROCESSUS, donc muette sur les
+    // sockets des autres nœuds, alors que l'émission les traverse par le
+    // redis-adapter. Un pair bloqué connecté ailleurs recevait le regard.
+    // L'exclusion par room est résolue PAR CHAQUE NŒUD, et une room sans
+    // socket n'exclut rien — la substitution ne change donc rien à un nœud
+    // unique, et ferme la fuite au-delà.
+    const excluded = [payload.userId, ...blockRelated].map(id => ROOMS.user(id));
     try {
       this.io.to(ROOMS.conversation(payload.conversationId)).except(excluded).emit(event, payload);
     } catch (error) {

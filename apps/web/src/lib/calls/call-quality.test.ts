@@ -74,6 +74,21 @@ describe('la qualité d’un lien, lue dans getStats (#8047)', () => {
     expect(read.codec).toBe('VP8');
   });
 
+  test('le codec est le segment qui suit le premier « / », sinon aucun, comme iOS et Android (#20829)', () => {
+    const codecOf = (mimeType: string): string | null => readStats(report([{ type: 'inbound-rtp', kind: 'audio', codecId: 'c' }, { type: 'codec', id: 'c', mimeType }]), 0).codec;
+    expect(codecOf('audio/opus')).toBe('opus');
+    expect(codecOf('video/VP8')).toBe('VP8');
+    expect(codecOf('opus')).toBeNull();
+    expect(codecOf('audio/')).toBeNull();
+    expect(codecOf('audio//x')).toBeNull();
+    expect(codecOf('video/VP8/extra')).toBe('VP8');
+    expect(codecOf('')).toBeNull();
+    expect(codecOf('/opus')).toBe('opus');
+    expect(codecOf('audio/\u0301opus')).toBe('\u0301opus');
+    expect(codecOf('audio/opus/\u0301')).toBe('opus');
+    expect(codecOf('\u0600/opus')).toBe('opus');
+  });
+
   test('la perte et les débits sont des TAUX sur l’intervalle, jamais le cumul de l’appel', () => {
     const before = readStats(stats({ lost: 0, received: 1000, audioBytes: 40_000, videoBytes: 500_000 }), 0);
     const after = readStats(stats({ lost: 100, received: 1900, audioBytes: 44_000, videoBytes: 625_000 }), 2_000);
@@ -229,5 +244,94 @@ describe('la route est relayée dès qu’un des deux candidats de la paire élu
   test('aucun candidat résolu : la route est inconnue', () => {
     expect(pathOf([])).toBeNull();
     expect(pathOf([{ type: 'remote-candidate', id: 'autre', candidateType: 'relay' }])).toBeNull();
+  });
+});
+
+describe('une estimation hors bornes et un RTT absent de la paire se lisent comme sur iOS et Android (#20348)', () => {
+  const read = (entries: readonly Entry[]) => readStats(report(entries), 0);
+  const elected = (fields: Entry = {}): Entry => ({ type: 'candidate-pair', id: 'CP1', nominated: true, state: 'succeeded', ...fields });
+
+  test('une estimation au-delà de 2 147 483 647 b/s n’est pas une estimation', () => {
+    expect(read([elected({ availableOutgoingBitrate: 2_147_483_648 })]).availableOutgoingBitrate).toBeNull();
+  });
+
+  test('une estimation à 2 147 483 647 b/s est gardée', () => {
+    expect(read([elected({ availableOutgoingBitrate: 2_147_483_647 })]).availableOutgoingBitrate).toBe(2_147_483_647);
+  });
+
+  test('une estimation non finie, nulle ou négative n’est pas une estimation', () => {
+    [Number.NaN, Number.POSITIVE_INFINITY, 0, -5].forEach((value) => expect(read([elected({ availableOutgoingBitrate: value })]).availableOutgoingBitrate).toBeNull());
+  });
+
+  test('sans RTT sur aucune paire, le RTT du pair (remote-inbound-rtp) se lit en ms', () => {
+    expect(read([elected(), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: 0.12 }]).rtt).toBeCloseTo(120);
+  });
+
+  test('le RTT de la paire gagne sur celui du pair', () => {
+    expect(read([elected({ currentRoundTripTime: 0.05 }), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: 0.4 }]).rtt).toBeCloseTo(50);
+  });
+
+  test('ni la paire ni le pair ne le disent : le RTT reste à 0', () => {
+    expect(read([elected(), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio' }]).rtt).toBe(0);
+  });
+
+  test('le repli lit le premier remote-inbound-rtp de l’ordre des flux (audio d’abord, puis plus petit id), quel que soit l’ordre du relevé', () => {
+    const video = { type: 'remote-inbound-rtp', id: 'RV', kind: 'video', roundTripTime: 0.3 };
+    const audioB = { type: 'remote-inbound-rtp', id: 'RB', kind: 'audio', roundTripTime: 0.2 };
+    const audioA = { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: 0.12 };
+    expect(read([elected(), video, audioB, audioA]).rtt).toBeCloseTo(120);
+    expect(read([audioA, audioB, video, elected()]).rtt).toBeCloseTo(120);
+  });
+
+  test('un RTT du pair non fini ou négatif est sauté au profit du suivant', () => {
+    expect(read([elected(), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: Number.NaN }, { type: 'remote-inbound-rtp', id: 'RB', kind: 'audio', roundTripTime: 0.2 }]).rtt).toBeCloseTo(200);
+    expect(read([elected(), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: -1 }, { type: 'remote-inbound-rtp', id: 'RB', kind: 'audio', roundTripTime: 0.2 }]).rtt).toBeCloseTo(200);
+    expect(read([elected(), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: Number.POSITIVE_INFINITY }, { type: 'remote-inbound-rtp', id: 'RB', kind: 'audio', roundTripTime: 0.2 }]).rtt).toBeCloseTo(200);
+  });
+
+  test('un RTT du pair à 0 est une mesure : il arrête le repli, comme sur iOS et Android', () => {
+    expect(read([elected(), { type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime: 0 }, { type: 'remote-inbound-rtp', id: 'RB', kind: 'audio', roundTripTime: 0.2 }]).rtt).toBe(0);
+  });
+});
+
+describe('un RTT aberrant sur la paire élue cède au repli, comme sur iOS et Android (#20797)', () => {
+  const read = (entries: readonly Entry[]) => readStats(report(entries), 0);
+  const elected = (fields: Entry = {}): Entry => ({ type: 'candidate-pair', id: 'CP1', nominated: true, state: 'succeeded', ...fields });
+  const other = (fields: Entry = {}): Entry => ({ type: 'candidate-pair', id: 'CP2', state: 'in-progress', ...fields });
+  const peer = (roundTripTime: number): Entry => ({ type: 'remote-inbound-rtp', id: 'RA', kind: 'audio', roundTripTime });
+
+  test('une paire élue à NaN cède à la paire suivante qui porte une valeur valide', () => {
+    expect(read([elected({ currentRoundTripTime: Number.NaN }), other({ currentRoundTripTime: 0.09 }), peer(0.4)]).rtt).toBeCloseTo(90);
+  });
+
+  test('une paire élue négative, sans autre paire, cède au RTT du pair', () => {
+    expect(read([elected({ currentRoundTripTime: -0.05 }), peer(0.12)]).rtt).toBeCloseTo(120);
+  });
+
+  test('une paire élue infinie cède au repli', () => {
+    expect(read([elected({ currentRoundTripTime: Number.POSITIVE_INFINITY }), peer(0.12)]).rtt).toBeCloseTo(120);
+    expect(read([elected({ currentRoundTripTime: Number.NEGATIVE_INFINITY }), other({ currentRoundTripTime: 0.07 })]).rtt).toBeCloseTo(70);
+  });
+
+  test('une paire suivante aberrante est sautée aussi, au profit du RTT du pair', () => {
+    expect(read([elected({ currentRoundTripTime: Number.NaN }), other({ currentRoundTripTime: -1 }), peer(0.12)]).rtt).toBeCloseTo(120);
+  });
+
+  test('une paire élue à 0 est une mesure : le repli n’est pas consulté', () => {
+    expect(read([elected({ currentRoundTripTime: 0 }), other({ currentRoundTripTime: 0.09 }), peer(0.4)]).rtt).toBe(0);
+  });
+
+  test('une valeur non numérique sur la paire élue reste ignorée', () => {
+    expect(read([elected({ currentRoundTripTime: '0.05' }), peer(0.12)]).rtt).toBeCloseTo(120);
+  });
+
+  test('le repli parcourt TOUT electionOrder : une première paire aberrante cède à une paire valide plus loin, avant le pair', () => {
+    const strong: Entry = { type: 'candidate-pair', id: 'CP3', state: 'in-progress', priority: 9, currentRoundTripTime: -1 };
+    const weak: Entry = { type: 'candidate-pair', id: 'CP4', state: 'in-progress', priority: 1, currentRoundTripTime: 0.05 };
+    expect(read([elected({ currentRoundTripTime: Number.NaN }), weak, strong, peer(0.4)]).rtt).toBeCloseTo(50);
+  });
+
+  test('un -0 sur la paire élue est une mesure nulle : le repli n’est pas consulté', () => {
+    expect(read([elected({ currentRoundTripTime: -0 }), other({ currentRoundTripTime: 0.09 }), peer(0.4)]).rtt).toBe(0);
   });
 });

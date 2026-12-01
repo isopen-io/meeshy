@@ -273,6 +273,8 @@ export type FakeGameDb = {
   readonly gameSparksDay: Model;
   readonly gameDuo: Model;
   readonly gameDuoSlot: Model;
+  /** Le défi de groupe de la semaine (#21062) : un par conversation et par semaine. */
+  readonly gameGroupChallenge: Model;
   readonly gameSeason: Model;
   readonly gameTrophy: Model;
   readonly atlasStamp: Model;
@@ -324,6 +326,7 @@ export function fakeGameDb(): FakeGameDb {
     }),
   );
   const gameDuoSlot = flattenCompound(new Model({ uniques: [['userId', 'weekKey']] }));
+  const gameGroupChallenge = flattenCompound(new Model({ uniques: [['conversationId', 'weekKey']] }));
   const gameSeason = flattenCompound(
     new Model({ uniques: [['userId', 'number']], defaults: () => ({ stars: 0, claimedSteps: [] }), optional: ['sealOwnedAt', 'settledAt'] }),
   );
@@ -371,6 +374,7 @@ export function fakeGameDb(): FakeGameDb {
     gameSparksDay,
     gameDuo,
     gameDuoSlot,
+    gameGroupChallenge,
     gameSeason,
     gameTrophy,
     atlasStamp,

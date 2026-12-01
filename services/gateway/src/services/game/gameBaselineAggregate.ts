@@ -2,16 +2,18 @@
  * LE POINT DE DÉPART DU JEU (#17363, #20617) — le retour des comptes par semaine d'inscription, et ce que le Jeu
  * fait vivre chaque jour.
  *
- * Le retour est GLISSANT : un compte est « revenu au jour N » s'il a encore été actif N jours pleins, ou plus, après
- * son inscription. Il se lit de deux colonnes que chaque compte porte déjà (`createdAt`, `lastActiveAt`) : aucune
- * trace d'activité par jour n'est gardée pour le calculer. Un horizon ne s'observe que sur les comptes qui ont eu le
- * temps de l'atteindre ; sans compte observable, le taux est `null`, jamais zéro.
+ * Le retour GLISSANT : un compte est « revenu au jour N » s'il a encore été actif N jours pleins, ou plus, après son
+ * inscription — il se lit de `createdAt` et `lastActiveAt`. Le retour CLASSIQUE (#20620) : il a été actif CE jour-là,
+ * lu des jours gardés (`User.signupActiveDays`), sur les seuls comptes dont le jour de l'inscription est gardé. Un
+ * horizon ne s'observe que sur les comptes qui ont eu le temps de l'atteindre ; sans compte observable, le taux est
+ * `null`, jamais zéro. Sous dix comptes observables, la cellule est TUE (#20636) : ni taux, ni comptes revenus.
  *
  * Pur et total : aucune lecture, aucune levée. Les jours sont des jours UTC.
  */
 
 import { flameStatus } from '@meeshy/shared/utils/game/flame';
 import {
+  GAME_BASELINE_MIN_CELL_ACCOUNTS,
   RETENTION_HORIZON_DAYS,
   type GameDailyCounters,
   type RetentionCell,
@@ -25,6 +27,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export type SignupActivityRow = {
   readonly createdAt: Date;
   readonly lastActiveAt: Date;
+  /** `User.signupActiveDays` (#20620) : les rangs des jours actifs depuis l'inscription. Absent = rien de gardé. */
+  readonly activeDays?: readonly number[] | null;
 };
 
 /** Un document du seau quotidien des étincelles (#20619) : jour UTC, somme des gains, joueurs qui en ont gagné. */
@@ -64,26 +68,61 @@ export const signupWeekOf = (createdAt: Date): string => {
 
 const isReadable = (row: SignupActivityRow): boolean => isReadableDate(row.createdAt) && isReadableDate(row.lastActiveAt);
 
-const cellOf = (rows: readonly SignupActivityRow[], days: number, now: Date): RetentionCell => {
+const rateOf = (returned: number, eligible: number): number | null => (eligible === 0 ? null : Math.round((returned / eligible) * 100));
+
+type CellCount = { readonly eligible: number; readonly returned: number };
+
+const servedCell = ({ eligible, returned }: CellCount, minCellAccounts: number): RetentionCell =>
+  eligible > 0 && eligible < minCellAccounts
+    ? { eligible, returned: null, rate: null, suppressed: true }
+    : { eligible, returned, rate: rateOf(returned, eligible) };
+
+const rollingCount = (rows: readonly SignupActivityRow[], days: number, now: Date): CellCount => {
   const observable = rows.filter((row) => row.createdAt.getTime() + days * DAY_MS <= now.getTime());
   const returned = observable.filter((row) => row.lastActiveAt.getTime() - row.createdAt.getTime() >= days * DAY_MS).length;
-  return {
-    eligible: observable.length,
-    returned,
-    rate: observable.length === 0 ? null : Math.round((returned / observable.length) * 100),
-  };
+  return { eligible: observable.length, returned };
 };
 
-export function summarizeRollingRetention(params: { readonly rows: readonly SignupActivityRow[]; readonly now: Date }): RetentionCohort[] {
+const classicCount = (rows: readonly SignupActivityRow[], days: number, now: Date): CellCount => {
+  const observable = rows.filter((row) => row.activeDays?.includes(0) && row.createdAt.getTime() + (days + 1) * DAY_MS <= now.getTime());
+  const returned = observable.filter((row) => row.activeDays?.includes(days)).length;
+  return { eligible: observable.length, returned };
+};
+
+const byHorizon = (cell: (days: number) => RetentionCell): Record<RetentionHorizon, RetentionCell> =>
+  Object.fromEntries(HORIZONS.map((horizon) => [horizon, cell(RETENTION_HORIZON_DAYS[horizon])])) as Record<RetentionHorizon, RetentionCell>;
+
+/**
+ * `minCellAccounts` : le seuil sous lequel une cellule est tue. Il vaut `GAME_BASELINE_MIN_CELL_ACCOUNTS` sauf à le
+ * baisser EXPRÈS — le défaut protège, l'oubli ne fuit pas.
+ */
+export function summarizeRollingRetention(params: {
+  readonly rows: readonly SignupActivityRow[];
+  readonly now: Date;
+  readonly minCellAccounts?: number;
+}): RetentionCohort[] {
   const byWeek = groupBy(params.rows.filter(isReadable), (row) => signupWeekOf(row.createdAt));
+  const minCellAccounts = params.minCellAccounts ?? GAME_BASELINE_MIN_CELL_ACCOUNTS;
 
   return [...byWeek.entries()]
     .sort(([a], [b]) => (a < b ? 1 : -1))
     .map(([weekStart, rows]) => ({
       weekStart,
       accounts: rows.length,
-      ...(Object.fromEntries(HORIZONS.map((horizon) => [horizon, cellOf(rows, RETENTION_HORIZON_DAYS[horizon], params.now)])) as Record<RetentionHorizon, RetentionCell>),
+      ...byHorizon((days) => servedCell(rollingCount(rows, days, params.now), minCellAccounts)),
+      classic: byHorizon((days) => servedCell(classicCount(rows, days, params.now), minCellAccounts)),
     }));
+}
+
+/**
+ * La semaine où la mesure du retour classique a commencé (#20638) : la plus ancienne semaine d'inscription d'un compte
+ * dont le jour de l'inscription est gardé. `null` tant qu'aucun ne l'est.
+ */
+export function classicMeasuredSince(rows: readonly SignupActivityRow[]): string | null {
+  const earliest = rows
+    .filter((row) => isReadableDate(row.createdAt) && row.activeDays?.includes(0))
+    .reduce<number | null>((first, row) => (first === null || row.createdAt.getTime() < first ? row.createdAt.getTime() : first), null);
+  return earliest === null ? null : signupWeekOf(new Date(earliest));
 }
 
 const countOf = (value: number | undefined): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);

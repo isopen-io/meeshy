@@ -407,6 +407,7 @@ export default function SignupScreen({
                     autoComplete="email"
                     autoCapitalize="none"
                     autoCorrect="off"
+                    spellCheck={false}
                     value={form.email}
                     onInput={(e) => patch({ email: e.currentTarget.value })}
                     onFocus={() => setFocused('email')}

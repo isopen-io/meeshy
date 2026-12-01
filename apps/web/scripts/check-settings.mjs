@@ -10,10 +10,12 @@
  * schéma × gabarit (390 × 844, 320 × 568) :
  *
  *  1. l'écran d'attente a disparu ; les blocs d'iOS sont là, en deux strates
- *     (#18593 : la vie, puis le pli « Annexes », puis le pied) ; treize bascules
+ *     (#18593 : la vie, puis le pli « Annexes », puis le pied) ; quinze bascules
  *     (« Sauvegarder média » synchronisée en Confidentialité depuis #14641,
  *     « Recevoir des Bring » en Notifications depuis #16588, « Un de mes Sangs
- *     tout près » en Notifications depuis #20540), plus
+ *     tout près » en Notifications depuis #20540, « Recevoir les invitations
+ *     « ensemble » » en Notifications depuis #17990, « Recevoir le talkie » en
+ *     Notifications depuis #20700), plus
  *     celle de l'appareil (traduire sur cet appareil, #9898, réglage local) ;
  *     aucune entrée non portée n'est offerte — le legacy est décommissionné
  *     (#6702) — et aucun contrôle ne vise une autre origine : la suppression
@@ -194,7 +196,7 @@ try {
         return last?.getAttribute('href') ?? null;
       });
       check(footer === '/account/deletion', `${label} : la suppression du compte est la dernière rangée (${footer})`);
-      check((await page.$$('[role="switch"]:not([data-setting="deviceTranslation"])')).length === 13, `${label} : treize bascules que la passerelle obéit`);
+      check((await page.$$('[role="switch"]:not([data-setting="deviceTranslation"])')).length === 15, `${label} : quinze bascules que la passerelle obéit`);
       check(
         (await page.$$('section[aria-labelledby="settings-notifications"] [role="switch"][data-setting="bringEnabled"]')).length === 1,
         `${label} : « Recevoir des Bring » vit en Notifications, synchronisé par /me/preferences (#16588)`,

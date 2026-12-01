@@ -87,7 +87,6 @@ const itShellLabels = {
   'media.filmstrip.item': 'Contenuto {index} di {total}',
   'media.filmstrip.item.protected': 'Contenuto protetto {index} di {total}',
   'media.video.fallbackName': 'Video',
-  'media.size.kb': '{size} KB',
   'media.playback.failed': 'Riproduzione impossibile — Riprova',
   'media.download.ask': 'Scarica {name}, {size}',
   'media.download.askUnsized': 'Scarica {name}',

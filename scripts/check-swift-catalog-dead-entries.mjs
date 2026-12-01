@@ -569,6 +569,9 @@ const EXCLUDED_DIR_NAMES = new Set(['Tests', 'MeeshyTests', 'MeeshyUIDeviceTests
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // Le défi de groupe de la semaine (#21062, tranche 2 de #17380) : la passerelle sert avant le tour client iOS.
+  'MeEndpoint.gameGroupChallengesByConversationId': { issue: 21073, reason: 'GET /me/game/group-challenges/:conversationId — les trois défis de la semaine et celui que le groupe a choisi (iOS)' },
+  'MeEndpoint.gameGroupChallengesByConversationIdChoose': { issue: 21073, reason: 'POST /me/game/group-challenges/:conversationId/choose — choisir le défi de la semaine (iOS)' },
   // Les entrées d'un lien de communauté (#19429, besoin #19290) : la fiche iOS `Lien-Communaute` les lira.
   'CommunitiesEndpoint.byIdEntriesStats': { issue: 19429, reason: 'GET /communities/:id/entries/stats — « N entrées par ce lien », « N cette semaine », la série sur 30 jours' },
   // Routes déjà servies par cette branche (#19375, #19394, chantier #18857), dont l'énumération Swift n'avait pas été régénérée.
@@ -607,9 +610,15 @@ const PENDING_CLIENT_ENTRIES = {
   // le SDK et l'app iOS (§ 10, lots 3 et 4), portés par #18906.
   'E2EeEndpoint.devicesSelfVerifications': { issue: 18906, reason: 'POST|GET /e2ee/devices/self/verifications — déposer et relire les messages de comparaison, appelés par le SDK iOS de la confirmation par code' },
   'E2EeEndpoint.devicesSelfVerificationsAck': { issue: 18906, reason: 'POST /e2ee/devices/self/verifications/ack — accuser les messages de comparaison lus, même lot iOS' },
+  // Fermer une SÉLECTION de sessions (#21181, chapeau #21178) : la passerelle sert les deux routes avant le lot iOS
+  // (#21185) ; la sélection d'un membre côté équipe vit d'abord à la console web (#21183).
+  'AuthEndpoint.sessionsRevoke': { issue: 21185, reason: 'POST /auth/sessions/revoke — fermer les sessions cochées de son compte (iOS)' },
+  'AdminEndpoint.usersByUserIdSessionsRevoke': { issue: 21183, reason: 'POST /admin/users/:userId/sessions/revoke — « Fermer la sélection » sur les sessions d’un membre (console web d’abord)' },
 };
 
-const BASELINE_DEAD_ENTRIES = 326;
+// 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation
+// présentée, `GameService.acknowledgePhotoMomentsPresented`).
+const BASELINE_DEAD_ENTRIES = 325;
 
 const CATALOG_ENUM_RE = /public enum ([A-Za-z0-9_]+)\s*:\s*MeeshyEndpoint\b/;
 // Une déclaration de cas n'a jamais de point après `case` ; une branche de

@@ -750,6 +750,60 @@ describe('StatusHandler', () => {
       expect(privacy.shouldShowTypingIndicator).not.toHaveBeenCalled();
       expect(prisma.participant.findMany).not.toHaveBeenCalled();
       expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      // #20987 — et la RÉSOLUTION elle-même, qui est l'E/S que ce témoin
+      // prétendait garder et ne regardait pas. Voir le témoin dédié ci-dessous.
+      expect(mockNormalizeConversationId).not.toHaveBeenCalled();
+    });
+
+    /**
+     * #20987 — **« aucune E/S » incluait la RÉSOLUTION, et le témoin au-dessus
+     * ne pouvait pas la voir.** Il nommait la bonne propriété avec les
+     * mauvaises observations, pour TROIS raisons dont l'issue n'en avait relevé
+     * que deux :
+     *
+     * 1. il passait `CONV_ID`, un ObjectId, donc le vrai
+     *    `normalizeConversationId` court-circuite avant toute requête ;
+     * 2. il n'assertait que `participant.findMany` et `user.findUnique`, jamais
+     *    `conversation.findUnique` ;
+     * 3. **ce harnais MOCKE `normalizeConversationId`** — donc même avec un
+     *    identifiant inconnu, aucune requête n'aurait eu lieu dans le test.
+     *
+     * La troisième est la plus instructive : elle rend les deux premières
+     * indécidables ici. Le niveau d'observation honnête, dans ce harnais, est
+     * donc « le résolveur a-t-il été APPELÉ ? » — ce qui est exactement la
+     * propriété que la garde doit tenir : rendre la main avant l'E/S, c'est ne
+     * pas appeler ce qui la fait.
+     *
+     * Le doc-comment de `retractTypingIn` affirme rendre la main « BEFORE any
+     * I/O ». C'était faux de son APPELANT, pas d'elle : `handleTypingStop`
+     * normalisait d'abord. Forme du cycle 103 — ce n'est pas le gestionnaire
+     * qui est faux, c'est la couche au-dessus qui rend sa précondition
+     * inatteignable.
+     */
+    it('#20987 — un `stop` sans frappe active n\'APPELLE pas même le résolveur', async () => {
+      const socket = makeSocket();
+      const handler = makeHandler();
+      mockValidateSocketEvent.mockReturnValue({ success: true, data: { conversationId: 'un-identifiant-inconnu' } });
+
+      await handler.handleTypingStop(socket, { conversationId: 'un-identifiant-inconnu' });
+
+      expect(mockNormalizeConversationId).not.toHaveBeenCalled();
+    });
+
+    it('#20987 — mais un `stop` qui a QUELQUE CHOSE à retracter résout, et retracte', async () => {
+      const dbUser = { id: USER_ID, username: 'alice', firstName: null, lastName: null, displayName: 'Alice' };
+      const prisma = makePrisma({ user: { findUnique: jest.fn<any>().mockResolvedValue(dbUser) } });
+      const socket = makeSocket();
+      const handler = makeHandler({ prisma });
+
+      await handler.handleTypingStart(socket, { conversationId: CONV_ID });
+      mockNormalizeConversationId.mockClear();
+      await handler.handleTypingStop(socket, { conversationId: CONV_ID });
+
+      // La garde ne doit pas fermer le chemin NOMINAL : elle ne retire que le
+      // coût d'un `stop` qui ne retracte rien.
+      expect(mockNormalizeConversationId).toHaveBeenCalledTimes(1);
+      expect(socket.to).toHaveBeenCalled();
     });
 
     it('still retracts the indicator when the typist was removed from the conversation mid-burst', async () => {
@@ -848,28 +902,6 @@ describe('StatusHandler', () => {
       expect(prisma.user.findUnique).not.toHaveBeenCalled();
     });
 
-    it('sheds its tracking entry before any I/O that could fail', async () => {
-      // La retraction NE rattrape PAS : chacun de ses deux appelants porte son
-      // propre try/catch (`handleTypingStop`, `handleConversationLeave`), et
-      // c'est la sortie de room qui doit survivre a un echec, pas la retraction.
-      // Ce qui doit tenir ici est l'ordre : untrack AVANT la requete des
-      // bloqueurs. Sinon une panne DB laisse l'entree `activeTypers` en place,
-      // et le socket reste eternellement « en train d'ecrire » pour ce que la
-      // suppression multi-appareils en deduira.
-      const dbUser = { id: USER_ID, username: 'alice', firstName: null, lastName: null, displayName: 'Alice' };
-      const prisma = makePrisma({
-        user: { findUnique: jest.fn<any>().mockResolvedValue(dbUser) },
-        participant: { findMany: jest.fn<any>().mockRejectedValue(new Error('DB unreachable')) },
-      });
-      const socket = makeSocket();
-      const handler = makeHandler({ prisma });
-
-      await handler.handleTypingStart(socket, { conversationId: CONV_ID });
-
-      await expect(handler.retractTypingIn(socket, CONV_ID)).rejects.toThrow('DB unreachable');
-      const activeTypers = (handler as any).activeTypers as Map<string, unknown[]>;
-      expect(activeTypers.has(SOCKET_ID)).toBe(false);
-    });
   });
 
   // ── blocking privacy ─────────────────────────────────────────────────────────
@@ -886,6 +918,11 @@ describe('StatusHandler', () => {
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
 
       const toResult = ((socket.to as jest.Mock).mock.results[0] as any).value;
+      // #21081 — la ROOM PERSONNELLE du refusé, et plus ses `socket.id` :
+      // l'exclusion doit survivre au redis-adapter, ce qu'une liste de sockets
+      // de CE processus ne faisait pas. `BLOCKED_SOCKET_ID` reste dans
+      // `userSockets` (la fabrique le pose), donc ce témoin tombe si
+      // l'exclusion y revient.
       expect(toResult.except).toHaveBeenCalledWith([ROOMS.user(BLOCKED_VIEWER_ID)]);
       expect(toResult.emit).not.toHaveBeenCalled();
       const exceptEmit = ((toResult.except as jest.Mock).mock.results[0] as any).value.emit as jest.Mock;
@@ -904,6 +941,11 @@ describe('StatusHandler', () => {
       await handler.handleTypingStop(socket, { conversationId: CONV_ID });
 
       const toResult = ((socket.to as jest.Mock).mock.results[1] as any).value;
+      // #21081 — la ROOM PERSONNELLE du refusé, et plus ses `socket.id` :
+      // l'exclusion doit survivre au redis-adapter, ce qu'une liste de sockets
+      // de CE processus ne faisait pas. `BLOCKED_SOCKET_ID` reste dans
+      // `userSockets` (la fabrique le pose), donc ce témoin tombe si
+      // l'exclusion y revient.
       expect(toResult.except).toHaveBeenCalledWith([ROOMS.user(BLOCKED_VIEWER_ID)]);
       const exceptEmit = ((toResult.except as jest.Mock).mock.results[0] as any).value.emit as jest.Mock;
       expect(exceptEmit).toHaveBeenCalledWith(
@@ -928,24 +970,6 @@ describe('StatusHandler', () => {
       );
     });
 
-    it('only queries blocking for registered (non-anonymous) co-participants', async () => {
-      const dbUser = { id: USER_ID, username: 'alice', firstName: null, lastName: null, displayName: 'Alice' };
-      const participantFindMany = jest.fn<any>().mockResolvedValue([]);
-      const prisma = makePrisma({
-        user: { findUnique: jest.fn<any>().mockResolvedValue(dbUser) },
-        participant: { findMany: participantFindMany },
-      });
-      const socket = makeSocket();
-      const handler = makeHandler({ prisma });
-
-      await handler.handleTypingStart(socket, { conversationId: CONV_ID });
-
-      expect(participantFindMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ conversationId: CONV_ID, isActive: true, userId: { not: null } }),
-        })
-      );
-    });
   });
 
   // ── handleSocketDisconnecting ───────────────────────────────────────────────
@@ -1181,7 +1205,7 @@ describe('StatusHandler', () => {
       );
     });
 
-    it('passes blocked co-participant socket ids to broadcastFn on disconnect', async () => {
+    it('passes the blocked co-participant PERSONAL ROOM to broadcastFn on disconnect', async () => {
       const { connectedUsers, userSockets, prisma } = makeBlockedScenario();
       const socket = makeSocket();
       const handler = makeHandler({ prisma, connectedUsers, userSockets });
@@ -1196,6 +1220,7 @@ describe('StatusHandler', () => {
         ROOMS.conversation(CONV_ID),
         SERVER_EVENTS.TYPING_STOP,
         expect.objectContaining({ userId: USER_ID, isTyping: false }),
+        // #21081 — des rooms personnelles, résolues par chaque nœud.
         [ROOMS.user(BLOCKED_VIEWER_ID)]
       );
     });

@@ -76,6 +76,8 @@ const OVERRIDES = {
    */
   'heart-fill': join(CORE, 'fill/heart-fill.svg'),
   'bookmark-fill': join(CORE, 'fill/bookmark-fill.svg'),
+  /** `eye-fill` (#21165) — le compteur de vues de la carte d'un contenu, blanc et plein sur le voile, comme le cœur et le signet. */
+  'eye-fill': join(CORE, 'fill/eye-fill.svg'),
   /**
    * `coin-fill` (#6427) — la PIÈCE des Meeshes, PLEINE : à 18-20 px, à côté
    * d'un solde en gras, le contour de `coin` se perd, et c'est la silhouette
@@ -1130,13 +1132,14 @@ emit({
  * vers une publication, un réel, une story ou une humeur, posée sous le texte
  * d'une bulle ou d'une publication. Ses pastilles de TYPE reprennent les tracés
  * de la feuille d'envoi (`article`, `film-strip`, `circle-dashed`), sa ligne de
- * statistiques ceux de la carte du fil (`heart-fill`, `chat-circle`, `bookmark`,
- * `bookmark-fill`) : mêmes notions, mêmes icônes. Un jeu à part plutôt que les
- * deux autres en entier, que le fil ne charge jamais. `eye`, `smiley`,
- * `fill-play` et `link-simple` restent au SOCLE, où ils vivent déjà.
+ * statistiques des glyphes PLEINS, blancs sur le voile de la face (`eye-fill`,
+ * `heart-fill`, `bookmark-fill`), que l'état du lecteur cerne d'un liseré à
+ * l'accent (#21165) : le compteur de commentaires a quitté la carte. Un jeu à
+ * part plutôt que les deux autres en entier, que le fil ne charge jamais.
+ * `smiley`, `fill-play` et `link-simple` restent au SOCLE, où ils vivent déjà.
  */
 emit({
-  ids: ['article', 'film-strip', 'circle-dashed', 'heart-fill', 'chat-circle', 'bookmark', 'bookmark-fill'],
+  ids: ['article', 'film-strip', 'circle-dashed', 'eye-fill', 'heart-fill', 'bookmark-fill'],
   output: join(HERE, '../src/components/glyphs-content-card.ts'),
   constant: 'CONTENT_CARD_GLYPHS',
   role: "LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type et la ligne de statistiques, charge avec la bulle et la carte du fil, jamais dans le socle.",

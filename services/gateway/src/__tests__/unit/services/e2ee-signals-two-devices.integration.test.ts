@@ -114,6 +114,7 @@ describe('signaux chiffrés de bout en bout à deux appareils, libsignal réel (
       relay: createE2EEEnvelopeRelay({ prisma: store.prisma as never }),
       mayReadKeysOf: async () => true,
       closeSession: async () => true,
+      closeBlockedUntil: async () => null,
     });
     registerE2EESignalRoutes(app, { auth, signals: createE2EESignalRelay({ prisma: store.prisma as never, wake: wakeE2EEDevices(store.prisma as never), blockedBetween: async () => false }) });
     await app.ready();

@@ -21,6 +21,7 @@ function porte(options: { readonly isAnonymous?: boolean; readonly within?: bool
         get: async (key) => entries.get(key) ?? null,
         set: async (key, value) => { entries.set(key, value); },
         del: async (key) => { entries.delete(key); },
+        setnx: async (key, value) => { if (entries.has(key)) return false; entries.set(key, value); return true; },
       },
       io: undefined,
       now: () => Date.parse('2026-11-07T12:00:00.000Z'),

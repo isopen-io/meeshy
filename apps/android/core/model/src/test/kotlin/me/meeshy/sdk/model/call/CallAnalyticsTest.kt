@@ -164,6 +164,71 @@ class CallAnalyticsTest {
         assertThat(fields["networkTransitions"]).isEqualTo(0)
     }
 
+    // --- codec (#20862) : le dernier codec NON NUL de l'appel, comme le web `withCodec` ---------
+
+    private fun coded(codec: String?) = CallQualitySample(rttMs = 40.0, packetLoss = 0.0, codec = codec)
+
+    @Test
+    fun `a codec read earlier survives a later reading without codec`() {
+        val analytics = CallAnalytics(startedAtMs = 0).plusSample(coded("opus")).plusSample(coded(null))
+
+        assertThat(fieldsOf(analytics)["codec"]).isEqualTo("opus")
+    }
+
+    @Test
+    fun `a call whose readings never carried a codec reports unknown`() {
+        val analytics = CallAnalytics(startedAtMs = 0).plusSample(coded(null)).plusSample(coded(null))
+
+        assertThat(fieldsOf(analytics)["codec"]).isEqualTo("unknown")
+    }
+
+    @Test
+    fun `a codec that changes during the call reports the last one`() {
+        val analytics = CallAnalytics(startedAtMs = 0).plusSample(coded("VP8")).plusSample(coded("H264"))
+
+        assertThat(fieldsOf(analytics)["codec"]).isEqualTo("H264")
+    }
+
+    @Test
+    fun `the in-progress snapshot carries the codec too`() {
+        val analytics = CallAnalytics(startedAtMs = 0).plusSample(coded("opus")).plusSample(coded(null))
+
+        assertThat(analytics.inProgressFields(durationSeconds = 60, isVideo = false, deviceModel = "Pixel 8")["codec"])
+            .isEqualTo("opus")
+    }
+
+    @Test
+    fun `a codec longer than fifty units is cut to fifty, the gateway refuses the report otherwise`() {
+        val analytics = CallAnalytics(startedAtMs = 0).plusSample(coded("x".repeat(80)))
+
+        assertThat(fieldsOf(analytics)["codec"]).isEqualTo("x".repeat(50))
+    }
+
+    @Test
+    fun `a surrogate pair straddling the fiftieth unit is dropped whole, never left as a lone high half`() {
+        assertThat(CallAnalytics.boundedCodec("a".repeat(49) + "\uD83D\uDE00")).isEqualTo("a".repeat(49))
+    }
+
+    @Test
+    fun `a surrogate pair ending exactly on the fiftieth unit is kept`() {
+        val codec = "a".repeat(48) + "\uD83D\uDE00"
+
+        assertThat(CallAnalytics.boundedCodec(codec)).isEqualTo(codec)
+    }
+
+    @Test
+    fun `a long codec is cut after a surrogate pair that ends exactly on the fiftieth unit, the pair kept whole`() {
+        val pair = "a".repeat(48) + "\uD83D\uDE00"
+
+        assertThat(CallAnalytics.boundedCodec(pair + "b")).isEqualTo(pair)
+    }
+
+    @Test
+    fun `the whole high surrogate range is dropped whole when it straddles the fiftieth unit`() {
+        assertThat(CallAnalytics.boundedCodec("a".repeat(49) + "\uD800\uDC00")).isEqualTo("a".repeat(49))
+        assertThat(CallAnalytics.boundedCodec("a".repeat(49) + "\uDBFF\uDFFF")).isEqualTo("a".repeat(49))
+    }
+
     // --- endReason wire tokens ---------------------------------------------------
 
     @Test

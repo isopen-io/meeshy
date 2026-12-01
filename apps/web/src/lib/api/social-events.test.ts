@@ -152,6 +152,7 @@ describe('createSocialEventsRecorder — un compte, un visiteur', () => {
     expect(requests[0]?.path).toContain('/social/events');
     expect(requests[0]?.body).toEqual({ events: [impression(1), { type: 'view', postId: OID(1) }] });
     expect(requests[0]?.keepalive).toBe(true);
+    expect(requests[0]?.priority).toBe('low');
     expect(recorder.pending()).toBe(0);
   });
 

@@ -38,6 +38,8 @@ export type UnfurlCopy = {
   readonly contentPromise: string;
   readonly openContent: string;
   readonly mediaNature: Readonly<Record<UnfurlMediaNature, string>>;
+  /** Le mot court de la pastille de l’image d’aperçu (#21169) : « Réel », « Humeur ». */
+  readonly contentKind: Readonly<Record<UnfurlContentKind, string>>;
 };
 
 const NBSP = '\u00A0';
@@ -66,6 +68,7 @@ export const UNFURL_COPY: Readonly<Record<UnfurlLanguage, UnfurlCopy>> = {
     contentPromise: 'À voir sur Meeshy, dans ta langue.',
     openContent: 'Voir sur Meeshy',
     mediaNature: { image: 'Photo', video: 'Vidéo', audio: 'Audio' },
+    contentKind: { POST: 'Publication', REEL: 'Réel', STORY: 'Story', STATUS: 'Humeur' },
   },
   en: {
     locale: 'en_US',
@@ -90,6 +93,7 @@ export const UNFURL_COPY: Readonly<Record<UnfurlLanguage, UnfurlCopy>> = {
     contentPromise: 'See it on Meeshy, in your language.',
     openContent: 'View on Meeshy',
     mediaNature: { image: 'Photo', video: 'Video', audio: 'Audio' },
+    contentKind: { POST: 'Post', REEL: 'Reel', STORY: 'Story', STATUS: 'Mood' },
   },
   es: {
     locale: 'es_ES',
@@ -114,6 +118,7 @@ export const UNFURL_COPY: Readonly<Record<UnfurlLanguage, UnfurlCopy>> = {
     contentPromise: 'Míralo en Meeshy, en tu idioma.',
     openContent: 'Ver en Meeshy',
     mediaNature: { image: 'Foto', video: 'Vídeo', audio: 'Audio' },
+    contentKind: { POST: 'Publicación', REEL: 'Reel', STORY: 'Historia', STATUS: 'Estado' },
   },
   pt: {
     locale: 'pt_BR',
@@ -138,6 +143,7 @@ export const UNFURL_COPY: Readonly<Record<UnfurlLanguage, UnfurlCopy>> = {
     contentPromise: 'Veja no Meeshy, no seu idioma.',
     openContent: 'Ver no Meeshy',
     mediaNature: { image: 'Foto', video: 'Vídeo', audio: 'Áudio' },
+    contentKind: { POST: 'Publicação', REEL: 'Reel', STORY: 'Story', STATUS: 'Humor' },
   },
   de: {
     locale: 'de_DE',
@@ -162,6 +168,7 @@ export const UNFURL_COPY: Readonly<Record<UnfurlLanguage, UnfurlCopy>> = {
     contentPromise: 'Auf Meeshy ansehen, in deiner Sprache.',
     openContent: 'Auf Meeshy ansehen',
     mediaNature: { image: 'Foto', video: 'Video', audio: 'Audio' },
+    contentKind: { POST: 'Beitrag', REEL: 'Reel', STORY: 'Story', STATUS: 'Stimmung' },
   },
   it: {
     locale: 'it_IT',
@@ -186,6 +193,7 @@ export const UNFURL_COPY: Readonly<Record<UnfurlLanguage, UnfurlCopy>> = {
     contentPromise: 'Guardalo su Meeshy, nella tua lingua.',
     openContent: 'Vedi su Meeshy',
     mediaNature: { image: 'Foto', video: 'Video', audio: 'Audio' },
+    contentKind: { POST: 'Post', REEL: 'Reel', STORY: 'Storia', STATUS: 'Umore' },
   },
   ar: {
     locale: 'ar_AR',
@@ -210,6 +218,7 @@ export const UNFURL_COPY: Readonly<Record<UnfurlLanguage, UnfurlCopy>> = {
     contentPromise: 'شاهده على Meeshy بلغتك.',
     openContent: 'اعرض على Meeshy',
     mediaNature: { image: 'صورة', video: 'فيديو', audio: 'صوت' },
+    contentKind: { POST: 'منشور', REEL: 'ريل', STORY: 'قصة', STATUS: 'مزاج' },
   },
 };
 

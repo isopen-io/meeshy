@@ -1,12 +1,12 @@
 {
   "views": {
     "about": {
-      "total": 1223,
-      "firstScreen": 137
+      "total": 1283,
+      "firstScreen": 146
     },
     "account-deletion": {
-      "total": 276,
-      "firstScreen": 110
+      "total": 313,
+      "firstScreen": 125
     },
     "admin": {
       "total": 14,
@@ -121,7 +121,7 @@
       "firstScreen": 137
     },
     "child-safety": {
-      "total": 707,
+      "total": 751,
       "firstScreen": 156
     },
     "communities": {
@@ -145,12 +145,12 @@
       "firstScreen": 70
     },
     "download": {
-      "total": 74,
+      "total": 75,
       "firstScreen": 32
     },
     "faq": {
-      "total": 875,
-      "firstScreen": 107
+      "total": 905,
+      "firstScreen": 136
     },
     "feed": {
       "total": 468,
@@ -161,12 +161,12 @@
       "firstScreen": 31
     },
     "help": {
-      "total": 757,
-      "firstScreen": 111
+      "total": 799,
+      "firstScreen": 128
     },
     "home": {
-      "total": 294,
-      "firstScreen": 69
+      "total": 300,
+      "firstScreen": 78
     },
     "links": {
       "total": 86,
@@ -281,7 +281,7 @@
       "firstScreen": 65
     },
     "partners": {
-      "total": 283,
+      "total": 316,
       "firstScreen": 74
     },
     "post-post": {
@@ -289,8 +289,8 @@
       "firstScreen": 74
     },
     "privacy": {
-      "total": 1725,
-      "firstScreen": 76
+      "total": 1781,
+      "firstScreen": 98
     },
     "reels": {
       "total": 127,
@@ -341,8 +341,8 @@
       "firstScreen": 13
     },
     "terms": {
-      "total": 587,
-      "firstScreen": 97
+      "total": 630,
+      "firstScreen": 120
     },
     "welcome": {
       "total": 23,
@@ -401,6 +401,126 @@
       },
       "motif": "L’avant-épure ne portait ni « Mes cercles » (la structure sociale de Meeshy, ses cinq niveaux et ce qui attend ma réponse), ni « Mon activité », ni « Mes contenus » : la directive porteur du 2026-11-15 les pose sur ma fiche, où ils remplacent les statistiques à part, « Membre depuis » et l’onglet Activité (#18593, iso #18590)",
       "issue": 18593
+    },
+    "account-deletion": {
+      "de": {
+        "total": 276,
+        "firstScreen": 110
+      },
+      "a": {
+        "total": 313,
+        "firstScreen": 125
+      },
+      "motif": "La page de suppression entre dans le cadre de la vitrine (planche vitrine § 8) : l'en-tête de meeshy.me, le fil « Légal › Supprimer mon compte » et le pied en trois groupes sont des repères de navigation, pas un retour du bavardage ; le texte du guide ne change pas",
+      "issue": 21170
+    },
+    "home": {
+      "de": {
+        "total": 294,
+        "firstScreen": 69
+      },
+      "a": {
+        "total": 300,
+        "firstScreen": 78
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le lien « Supprimer mon compte » au pied de chaque page de la vitrine — ce lien du groupe Légal est un repère de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "about": {
+      "de": {
+        "total": 1223,
+        "firstScreen": 137
+      },
+      "a": {
+        "total": 1283,
+        "firstScreen": 146
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "child-safety": {
+      "de": {
+        "total": 707,
+        "firstScreen": 156
+      },
+      "a": {
+        "total": 751,
+        "firstScreen": 156
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "download": {
+      "de": {
+        "total": 74,
+        "firstScreen": 32
+      },
+      "a": {
+        "total": 75,
+        "firstScreen": 32
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le lien « Supprimer mon compte » au pied de chaque page de la vitrine — ce lien du groupe Légal est un repère de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "faq": {
+      "de": {
+        "total": 875,
+        "firstScreen": 107
+      },
+      "a": {
+        "total": 905,
+        "firstScreen": 136
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit des pages longues sur Aide et FAQ — le fil d'Ariane, le sommaire des thèmes et les volets de question sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "help": {
+      "de": {
+        "total": 757,
+        "firstScreen": 111
+      },
+      "a": {
+        "total": 799,
+        "firstScreen": 128
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit des pages longues sur Aide et FAQ — le fil d'Ariane, le sommaire des thèmes et les volets de question sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "partners": {
+      "de": {
+        "total": 283,
+        "firstScreen": 74
+      },
+      "a": {
+        "total": 316,
+        "firstScreen": 74
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "privacy": {
+      "de": {
+        "total": 1725,
+        "firstScreen": 76
+      },
+      "a": {
+        "total": 1781,
+        "firstScreen": 98
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "terms": {
+      "de": {
+        "total": 587,
+        "firstScreen": 97
+      },
+      "a": {
+        "total": 630,
+        "firstScreen": 120
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
     }
   }
 }

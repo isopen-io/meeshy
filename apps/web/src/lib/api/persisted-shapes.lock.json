@@ -2006,6 +2006,25 @@
       ]
      }
     },
+    "isViewedByMe": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "false"
+       },
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "true"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
     "likeCount": {
      "optional": true,
      "type": {

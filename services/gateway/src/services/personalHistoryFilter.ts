@@ -37,6 +37,44 @@
  * product. A lookup that throws degrades to `NO_PERSONAL_HIDING` (log + serve)
  * rather than failing the read — the opposite trade-off from an authorization
  * check, and deliberate.
+ *
+ * **But that posture belongs to the CALLER, and each axis ships THREE doors**
+ * (#20873). An empty map is indistinguishable from a reader who hides nothing,
+ * so a caller that must be able to say « I did not conclude » cannot take the
+ * courtesy door — and a caller that must keep SERVING cannot take the
+ * propagating one. The third door is the one most callers of this kind want:
+ *
+ * | the caller | the door | a failed lookup |
+ * |---|---|---|
+ * | SERVES a conversation, nothing to say about ignorance | `loadPersonalHistoryHiding*` | serve unfiltered, log — the courtesy above |
+ * | must be able to say « I did not conclude » | `readPersonalHistoryHiding*` | PROPAGATES |
+ * | must serve AND say it | `provenPersonalHistoryHiding*` | serves the same fallback, and says `proven: false` |
+ *
+ * The courtesy door is a PROJECTION of the third — the verdict thrown away —
+ * exactly as `computeUnreadCounts` projects `measureUnreadCounts`. There is
+ * one `catch` for the whole module, so the fallback cannot drift between the
+ * two phrases.
+ *
+ * Why the third door had to exist, and this is the measured part (#20873): the
+ * three unread axes took the COURTESY door, so a failed lookup produced a
+ * tally over-counted by everything the reader had removed from their own view
+ * — and `complete: true` certified it. Swapping them to the PROPAGATING door
+ * fixed the lie and broke something else: `unreadVerdict.ts` promises that the
+ * display fallback does not change for the REST readers and the list, and
+ * those throw the verdict away, so they would have gone from a slightly-high
+ * badge to a ZERO that nothing repairs IN THE INTERVAL (the web list runs at
+ * the default `staleTime: 30_000` with `refetchOnMount`/`refetchOnWindowFocus`
+ * by predicate — NOT `staleTime: Infinity`, which this comment claimed until
+ * #20939 measured it; the iOS app-icon badge, written to disk cache, does
+ * survive a restart). Both publics are served only by keeping the count and
+ * naming the ignorance beside it.
+ *
+ * Related but NOT the mechanism used here: `UnreadableHidingPosture`
+ * (`messaging/messageReadAccess.ts`) names the same choice as `'serve' |
+ * 'refuse'` for the single-reader READ-ACCESS law, where `readingLawOf`
+ * — private to that module — picks between the first two doors. The unread
+ * axes call these functions directly; a change to that posture type does NOT
+ * reach them.
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -167,6 +205,33 @@ export function applyPersonalHistoryHiding<W extends Record<string, unknown>>(
 export const exclusiveFloorMsFor = (hiding: PersonalHistoryHiding): number | null =>
   hiding.clearHistoryBefore === null ? null : hiding.clearHistoryBefore.getTime() - 1;
 
+/**
+ * Une lecture de masquage ET son verdict (#20873).
+ *
+ * `value` est le repli d'AFFICHAGE — le même que la porte de courtoisie sert,
+ * fabriqué au même endroit, pour qu'il ne puisse pas diverger entre les deux
+ * phrases. `proven: false` dit que ce repli n'est pas une mesure.
+ *
+ * La forme est celle que le dépôt emploie déjà pour une lecture dont
+ * l'incomplétude se dit par le verdict (`MeasuredUnreadCounts`,
+ * `LiveParticipantScan<Row>`).
+ */
+export interface ProvenHiding<T> {
+  readonly proven: boolean;
+  readonly value: T;
+}
+
+const hidingFallback = <T,>(label: string, fallback: T, context: Record<string, unknown>) =>
+  (error: unknown): ProvenHiding<T> => {
+    logger.warn(`[personalHistoryFilter] ${label}`, {
+      ...context,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return { proven: false, value: fallback };
+  };
+
+const proven = <T,>(value: T): ProvenHiding<T> => ({ proven: true, value });
+
 export interface LoadPersonalHistoryHidingParams {
   /** Anonymous callers own neither table — they are served unfiltered. */
   readonly userId: string | undefined | null;
@@ -208,20 +273,27 @@ export async function readPersonalHistoryHiding(
   return { clearHistoryBefore, hiddenMessageIds };
 }
 
+/**
+ * Serve AND say it: the courtesy fallback, plus the verdict that says it is one.
+ */
+export function provenPersonalHistoryHiding(
+  prisma: PrismaClient,
+  params: LoadPersonalHistoryHidingParams
+): Promise<ProvenHiding<PersonalHistoryHiding>> {
+  return readPersonalHistoryHiding(prisma, params).then(
+    proven,
+    hidingFallback('hiding lookup failed, serving unfiltered', NO_PERSONAL_HIDING, {
+      conversationId: params.conversationId,
+    })
+  );
+}
+
+/** The courtesy door: {@link provenPersonalHistoryHiding} with the verdict thrown away. */
 export async function loadPersonalHistoryHiding(
   prisma: PrismaClient,
   params: LoadPersonalHistoryHidingParams
 ): Promise<PersonalHistoryHiding> {
-  const { conversationId } = params;
-  try {
-    return await readPersonalHistoryHiding(prisma, params);
-  } catch (error) {
-    logger.warn('[personalHistoryFilter] hiding lookup failed, serving unfiltered', {
-      conversationId,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return NO_PERSONAL_HIDING;
-  }
+  return (await provenPersonalHistoryHiding(prisma, params)).value;
 }
 
 export interface LoadPersonalHistoryHidingByUserParams {
@@ -290,20 +362,26 @@ export async function readPersonalHistoryHidingByUser(
  * A conversation whose participants are ALL anonymous — the normal shape behind
  * a share link — issues no query at all.
  */
+export function provenPersonalHistoryHidingByUser(
+  prisma: PrismaClient,
+  params: LoadPersonalHistoryHidingByUserParams
+): Promise<ProvenHiding<Map<string, PersonalHistoryHiding>>> {
+  return readPersonalHistoryHidingByUser(prisma, params).then(
+    proven,
+    hidingFallback(
+      'per-user hiding lookup failed, serving unfiltered',
+      new Map<string, PersonalHistoryHiding>(),
+      { conversationId: params.conversationId }
+    )
+  );
+}
+
+/** The courtesy door: {@link provenPersonalHistoryHidingByUser} with the verdict thrown away. */
 export async function loadPersonalHistoryHidingByUser(
   prisma: PrismaClient,
   params: LoadPersonalHistoryHidingByUserParams
 ): Promise<Map<string, PersonalHistoryHiding>> {
-  const { conversationId } = params;
-  try {
-    return await readPersonalHistoryHidingByUser(prisma, params);
-  } catch (error) {
-    logger.warn('[personalHistoryFilter] per-user hiding lookup failed, serving unfiltered', {
-      conversationId,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return new Map();
-  }
+  return (await provenPersonalHistoryHidingByUser(prisma, params)).value;
 }
 
 export interface LoadPersonalHistoryHidingByConversationParams {
@@ -312,56 +390,81 @@ export interface LoadPersonalHistoryHidingByConversationParams {
 }
 
 /**
- * Batched sibling for the surfaces that read across many conversations at once
- * (conversation list preview, delta sync). Conversations that hide nothing are
- * absent from the map, so `map.get(id) ?? NO_PERSONAL_HIDING` is the read.
+ * The same batched lookup WITHOUT the courtesy posture: it propagates, like
+ * `readPersonalHistoryHiding` and `readPersonalHistoryHidingByUser`.
+ *
+ * A caller that must be able to say "I did not count" — the unread tally,
+ * whose verdict both clients read AUTHORITATIVELY (#20873) — cannot conclude
+ * "this reader hides nothing in any of these conversations" from a lookup that
+ * did not answer. The lookup being batched over every conversation asked for,
+ * a failure proves nothing about any single one of them.
  */
-export async function loadPersonalHistoryHidingByConversation(
+export async function readPersonalHistoryHidingByConversation(
   prisma: PrismaClient,
   { userId, conversationIds }: LoadPersonalHistoryHidingByConversationParams
 ): Promise<Map<string, PersonalHistoryHiding>> {
   const result = new Map<string, PersonalHistoryHiding>();
   if (!userId || conversationIds.length === 0) return result;
 
-  try {
-    const ids = [...conversationIds];
-    const [prefs, deletions] = await Promise.all([
-      prisma.userConversationPreferences.findMany({
-        where: { userId, conversationId: { in: ids }, clearHistoryBefore: { not: null } },
-        select: { conversationId: true, clearHistoryBefore: true },
-      }),
-      prisma.userMessageDeletion.findMany({
-        where: { userId, message: { conversationId: { in: ids } } },
-        select: { messageId: true, message: { select: { conversationId: true } } },
-      }),
-    ]);
+  const ids = [...conversationIds];
+  const [prefs, deletions] = await Promise.all([
+    prisma.userConversationPreferences.findMany({
+      where: { userId, conversationId: { in: ids }, clearHistoryBefore: { not: null } },
+      select: { conversationId: true, clearHistoryBefore: true },
+    }),
+    prisma.userMessageDeletion.findMany({
+      where: { userId, message: { conversationId: { in: ids } } },
+      select: { messageId: true, message: { select: { conversationId: true } } },
+    }),
+  ]);
 
-    const cutoffs = new Map<string, Date>();
-    for (const row of prefs) {
-      if (row.clearHistoryBefore) cutoffs.set(row.conversationId, row.clearHistoryBefore);
-    }
-
-    const hidden = new Map<string, string[]>();
-    for (const row of deletions) {
-      const conversationId = row.message?.conversationId;
-      if (!conversationId) continue;
-      const bucket = hidden.get(conversationId);
-      if (bucket) bucket.push(row.messageId);
-      else hidden.set(conversationId, [row.messageId]);
-    }
-
-    for (const conversationId of new Set([...cutoffs.keys(), ...hidden.keys()])) {
-      result.set(conversationId, {
-        clearHistoryBefore: cutoffs.get(conversationId) ?? null,
-        hiddenMessageIds: hidden.get(conversationId) ?? [],
-      });
-    }
-
-    return result;
-  } catch (error) {
-    logger.warn('[personalHistoryFilter] batched hiding lookup failed, serving unfiltered', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return new Map();
+  const cutoffs = new Map<string, Date>();
+  for (const row of prefs) {
+    if (row.clearHistoryBefore) cutoffs.set(row.conversationId, row.clearHistoryBefore);
   }
+
+  const hidden = new Map<string, string[]>();
+  for (const row of deletions) {
+    const conversationId = row.message?.conversationId;
+    if (!conversationId) continue;
+    const bucket = hidden.get(conversationId);
+    if (bucket) bucket.push(row.messageId);
+    else hidden.set(conversationId, [row.messageId]);
+  }
+
+  for (const conversationId of new Set([...cutoffs.keys(), ...hidden.keys()])) {
+    result.set(conversationId, {
+      clearHistoryBefore: cutoffs.get(conversationId) ?? null,
+      hiddenMessageIds: hidden.get(conversationId) ?? [],
+    });
+  }
+
+  return result;
+}
+
+/**
+ * Batched sibling for the surfaces that read across many conversations at once
+ * (conversation list preview, delta sync). Conversations that hide nothing are
+ * absent from the map, so `map.get(id) ?? NO_PERSONAL_HIDING` is the read.
+ */
+export function provenPersonalHistoryHidingByConversation(
+  prisma: PrismaClient,
+  params: LoadPersonalHistoryHidingByConversationParams
+): Promise<ProvenHiding<Map<string, PersonalHistoryHiding>>> {
+  return readPersonalHistoryHidingByConversation(prisma, params).then(
+    proven,
+    hidingFallback(
+      'batched hiding lookup failed, serving unfiltered',
+      new Map<string, PersonalHistoryHiding>(),
+      {}
+    )
+  );
+}
+
+/** The courtesy door: {@link provenPersonalHistoryHidingByConversation} with the verdict thrown away. */
+export async function loadPersonalHistoryHidingByConversation(
+  prisma: PrismaClient,
+  params: LoadPersonalHistoryHidingByConversationParams
+): Promise<Map<string, PersonalHistoryHiding>> {
+  return (await provenPersonalHistoryHidingByConversation(prisma, params)).value;
 }

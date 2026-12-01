@@ -4297,6 +4297,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/me/game/group-challenges/:conversationId",
+      "module": "meGameGroupChallengeRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/me/game/league/friends",
       "module": "meGameWave2Routes",
       "mountPrefix": "/api/v1/me",
@@ -5434,6 +5448,20 @@
     {
       "method": "GET",
       "path": "/api/v1/posts/:postId/og",
+      "module": "linksRoutes",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S0",
+        "S1"
+      ],
+      "securityBasisKey": "no-standard-auth-hook",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/posts/:postId/og.png",
       "module": "linksRoutes",
       "mountPrefix": "/api/v1",
       "securityLevel": "inconnu",
@@ -8352,6 +8380,20 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/admin/users/:userId/sessions/revoke",
+      "module": "userAdminRoutes",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S4",
+        "S5"
+      ],
+      "securityBasisKey": "permission-gated",
+      "hierarchyGated": true,
+      "adminPrefixed": true
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/admin/users/:userId/unlock",
       "module": "userAdminRoutes",
       "mountPrefix": "/api/v1",
@@ -9051,6 +9093,20 @@
         "S1"
       ],
       "securityBasisKey": "no-standard-auth-hook",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/sessions/revoke",
+      "module": "authRoutes",
+      "mountPrefix": "/api/v1/auth",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
       "hierarchyGated": false,
       "adminPrefixed": false
     },
@@ -10088,6 +10144,20 @@
       "method": "POST",
       "path": "/api/v1/me/game/flame/relight",
       "module": "meGameRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/game/group-challenges/:conversationId/choose",
+      "module": "meGameGroupChallengeRoutes",
       "mountPrefix": "/api/v1/me",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [

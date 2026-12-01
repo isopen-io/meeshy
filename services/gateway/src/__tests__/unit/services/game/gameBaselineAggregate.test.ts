@@ -1,5 +1,6 @@
 import { describe, it, expect } from '@jest/globals';
 import {
+  classicMeasuredSince,
   countAliveLongFlames,
   summarizeDailyGameCounters,
   summarizeRollingRetention,
@@ -27,6 +28,7 @@ describe('summarizeRollingRetention', () => {
 
   it('compte revenu au jour N un compte encore actif N jours pleins après son inscription', () => {
     const [cohort] = summarizeRollingRetention({
+      minCellAccounts: 1,
       rows: [account('2026-09-01T10:00:00Z', 0), account('2026-09-01T10:00:00Z', 1), account('2026-09-02T10:00:00Z', 8), account('2026-09-03T10:00:00Z', 40)],
       now,
     });
@@ -37,11 +39,17 @@ describe('summarizeRollingRetention', () => {
       day1: { eligible: 4, returned: 3, rate: 75 },
       day7: { eligible: 4, returned: 2, rate: 50 },
       day30: { eligible: 4, returned: 1, rate: 25 },
+      classic: {
+        day1: { eligible: 0, returned: 0, rate: null },
+        day7: { eligible: 0, returned: 0, rate: null },
+        day30: { eligible: 0, returned: 0, rate: null },
+      },
     });
   });
 
   it("n'observe pas un horizon que le compte n'a pas encore pu atteindre", () => {
     const [cohort] = summarizeRollingRetention({
+      minCellAccounts: 1,
       rows: [account('2026-11-09T00:30:00Z', 1), account('2026-11-10T06:00:00Z', 0)],
       now,
     });
@@ -53,6 +61,7 @@ describe('summarizeRollingRetention', () => {
 
   it('range les cohortes de la plus récente à la plus ancienne', () => {
     const cohorts = summarizeRollingRetention({
+      minCellAccounts: 1,
       rows: [account('2026-10-06T10:00:00Z', 2), account('2026-10-20T10:00:00Z', 2), account('2026-10-13T10:00:00Z', 2)],
       now,
     });
@@ -62,6 +71,7 @@ describe('summarizeRollingRetention', () => {
 
   it("ignore une date illisible, et compte non revenu un compte dont l'activité précède l'inscription", () => {
     const cohorts = summarizeRollingRetention({
+      minCellAccounts: 1,
       rows: [
         { createdAt: at('2026-10-06T10:00:00Z'), lastActiveAt: at('2026-10-01T10:00:00Z') },
         { createdAt: new Date(Number.NaN), lastActiveAt: at('2026-10-08T10:00:00Z') },
@@ -76,7 +86,108 @@ describe('summarizeRollingRetention', () => {
   });
 
   it('rend une liste vide sans compte', () => {
-    expect(summarizeRollingRetention({ rows: [], now })).toEqual([]);
+    expect(summarizeRollingRetention({ minCellAccounts: 1, rows: [], now })).toEqual([]);
+  });
+});
+
+describe('summarizeRollingRetention — le retour CLASSIQUE au jour N (#20620)', () => {
+  const now = at('2026-11-10T12:00:00Z');
+  const tracked = (createdAt: string, activeDays: readonly number[]): SignupActivityRow => ({
+    createdAt: at(createdAt),
+    lastActiveAt: new Date(at(createdAt).getTime() + Math.max(...activeDays) * DAY),
+    activeDays,
+  });
+
+  it('compte revenu au jour N un compte actif CE jour-là, pas seulement plus tard', () => {
+    const [cohort] = summarizeRollingRetention({
+      minCellAccounts: 1,
+      rows: [tracked('2026-09-01T10:00:00Z', [0, 1, 30]), tracked('2026-09-01T10:00:00Z', [0, 8]), tracked('2026-09-02T10:00:00Z', [0, 7])],
+      now,
+    });
+
+    expect(cohort?.classic).toEqual({
+      day1: { eligible: 3, returned: 1, rate: 33 },
+      day7: { eligible: 3, returned: 1, rate: 33 },
+      day30: { eligible: 3, returned: 1, rate: 33 },
+    });
+    expect(cohort?.day7).toEqual({ eligible: 3, returned: 3, rate: 100 });
+  });
+
+  it('n’observe le jour N qu’une fois ce jour entièrement passé', () => {
+    const [cohort] = summarizeRollingRetention({ minCellAccounts: 1, rows: [tracked('2026-11-09T06:00:00Z', [0])], now });
+
+    expect(cohort?.classic.day1).toEqual({ eligible: 0, returned: 0, rate: null });
+  });
+
+  it('écarte un compte dont le jour de l’inscription n’est pas gardé (inscrit avant la mesure)', () => {
+    const [cohort] = summarizeRollingRetention({
+      minCellAccounts: 1,
+      rows: [tracked('2026-10-06T10:00:00Z', [3, 7]), tracked('2026-10-06T10:00:00Z', [0, 7]), account('2026-10-06T10:00:00Z', 9)],
+      now,
+    });
+
+    expect(cohort?.accounts).toBe(3);
+    expect(cohort?.classic.day7).toEqual({ eligible: 1, returned: 1, rate: 100 });
+  });
+
+  it('lit un jour gardé deux fois comme un seul', () => {
+    const [cohort] = summarizeRollingRetention({ minCellAccounts: 1, rows: [tracked('2026-10-06T10:00:00Z', [0, 1, 1, 0])], now });
+
+    expect(cohort?.classic.day1).toEqual({ eligible: 1, returned: 1, rate: 100 });
+  });
+});
+
+describe('classicMeasuredSince — la semaine où la mesure du retour classique a commencé (#20638)', () => {
+  const tracked = (createdAt: string, activeDays: readonly number[] | null): SignupActivityRow => ({
+    createdAt: at(createdAt),
+    lastActiveAt: at(createdAt),
+    activeDays,
+  });
+
+  it('rend le lundi de la plus ancienne semaine dont un compte a son jour d’inscription gardé', () => {
+    expect(
+      classicMeasuredSince([
+        tracked('2026-11-25T10:00:00Z', [0]),
+        tracked('2026-11-12T10:00:00Z', [0, 1]),
+        tracked('2026-10-01T10:00:00Z', [3, 7]),
+        tracked('2026-09-01T10:00:00Z', null),
+      ]),
+    ).toBe('2026-11-09');
+  });
+
+  it('rend null tant qu’aucun compte n’a son jour d’inscription gardé', () => {
+    expect(classicMeasuredSince([tracked('2026-10-01T10:00:00Z', [3]), tracked('2026-09-01T10:00:00Z', null)])).toBeNull();
+    expect(classicMeasuredSince([])).toBeNull();
+  });
+
+  it('ignore une date illisible', () => {
+    expect(classicMeasuredSince([{ createdAt: new Date(Number.NaN), lastActiveAt: new Date(Number.NaN), activeDays: [0] }, tracked('2026-11-25T10:00:00Z', [0])])).toBe('2026-11-23');
+  });
+});
+
+describe('summarizeRollingRetention — la cellule tue sous dix comptes observables (#20636)', () => {
+  const now = at('2026-11-10T12:00:00Z');
+  const accounts = (count: number, activeDaysLater: number, activeDays?: readonly number[]): SignupActivityRow[] =>
+    Array.from({ length: count }, () => ({ ...account('2026-09-01T10:00:00Z', activeDaysLater), ...(activeDays ? { activeDays } : {}) }));
+
+  it('tait le taux et les comptes revenus d’une cellule de 1 à 9 comptes, glissant comme classique', () => {
+    const [cohort] = summarizeRollingRetention({ rows: accounts(3, 40, [0, 1, 7, 30]), now });
+
+    const tue = { eligible: 3, returned: null, rate: null, suppressed: true };
+    expect(cohort).toMatchObject({ accounts: 3, day1: tue, day7: tue, day30: tue });
+    expect(cohort?.classic).toEqual({ day1: tue, day7: tue, day30: tue });
+  });
+
+  it('sert le taux dès dix comptes observables', () => {
+    const [cohort] = summarizeRollingRetention({ rows: [...accounts(9, 40), ...accounts(1, 0)], now });
+
+    expect(cohort?.day7).toEqual({ eligible: 10, returned: 9, rate: 90 });
+  });
+
+  it('ne tait pas une cellule sans compte observable : rien n’y est à taire', () => {
+    const [cohort] = summarizeRollingRetention({ rows: accounts(3, 40), now });
+
+    expect(cohort?.classic.day1).toEqual({ eligible: 0, returned: 0, rate: null });
   });
 });
 
@@ -143,7 +254,7 @@ describe('summarizeDailyGameCounters', () => {
 });
 
 describe('countAliveLongFlames', () => {
-  const now = at('2026-11-26T15:00:00Z');
+  const now = at('2026-10-27T15:00:00Z');
   const flame = (streak: number, lastDay: string, freezes = 0) => ({
     currentStreakDays: streak,
     lastStreakDate: at(`${lastDay}T00:00:00Z`),
@@ -153,7 +264,7 @@ describe('countAliveLongFlames', () => {
 
   it('compte une Flamme de sept jours ou plus allumée, à risque ou couverte par ses Veilleuses', () => {
     const alive = countAliveLongFlames({
-      rows: [flame(7, '2026-11-26'), flame(12, '2026-11-25'), flame(30, '2026-11-23', 2)],
+      rows: [flame(7, '2026-10-27'), flame(12, '2026-10-26'), flame(30, '2026-10-24', 2)],
       now,
       minDays: 7,
     });
@@ -163,7 +274,7 @@ describe('countAliveLongFlames', () => {
 
   it('ne compte ni une Flamme éteinte ni une Flamme de moins de sept jours', () => {
     const alive = countAliveLongFlames({
-      rows: [flame(20, '2026-11-20'), flame(6, '2026-11-26'), flame(9, '2026-11-23', 1)],
+      rows: [flame(20, '2026-10-21'), flame(6, '2026-10-27'), flame(9, '2026-10-24', 1)],
       now,
       minDays: 7,
     });

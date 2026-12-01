@@ -29,12 +29,18 @@ import { useSnapPager } from './use-snap-pager';
  * (`BannerAudioPlayer`).
  *
  * Le diaporama et le son portent des contrôles : ils vivent HORS du lien de la
- * carte (un contrôle dans un lien est invalide). Une page du diaporama est
+ * carte (un contrôle dans un lien est invalide), posés au-dessus du lien étiré
+ * (`content-card-raised`, `content-card.css`). Une page du diaporama est
  * elle-même une porte du contenu (`renderOpen`) — un glissement fait défiler
  * la piste sans produire de clic, il n'ouvre donc rien.
+ *
+ * L'auteur, la pastille du type et les compteurs ne sont plus ici : ils se
+ * posent sur la face, au-dessus de tout bloc (`content-card-face-overlay.tsx`,
+ * #21165). Le ▶ d'une vidéo et sa durée se posent AU CENTRE, pour laisser la
+ * bande du bas aux compteurs.
  */
 
-const PLAY_DIAMETER = 40;
+const PLAY_PILL_HEIGHT = 40;
 const SCENE_RATIO = 9 / 16;
 
 export const ON_MEDIA_BACKDROP = `color-mix(in srgb, var(--color-media-backdrop) ${Math.round(DURATION_BADGE_OPACITY * 100)}%, transparent)`;
@@ -46,8 +52,6 @@ const boxStyle = (aspectRatio: number, maxHeight: number, accent: string): CSSPr
   maxHeight,
   backgroundColor: `color-mix(in srgb, ${accent} 35%, var(--color-ios-card))`,
 });
-
-export type TypeChipRender = (onMedia: boolean) => ReactNode;
 
 /**
  * LA FACE D'UN MÉDIA — la vignette recadrée en remplissage, sur l'aplat du
@@ -80,18 +84,13 @@ function MediaFace({ media }: { readonly media: ContentCardMedia }) {
       )}
       {media.kind === 'video' ? (
         <span data-content-card-play className="absolute inset-0 grid place-items-center">
-          <span className="grid place-items-center rounded-full text-on-media" style={{ width: PLAY_DIAMETER, height: PLAY_DIAMETER, backgroundColor: ON_MEDIA_BACKDROP }}>
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full ps-2.5 pe-3.5 font-mono text-mini font-semibold text-on-media tabular-nums"
+            style={{ height: PLAY_PILL_HEIGHT, backgroundColor: ON_MEDIA_BACKDROP }}
+          >
             <Glyph name="fillPlay" size={18} />
+            {media.durationMs === undefined ? null : <span data-content-card-duration>{videoDurationLabel(media.durationMs)}</span>}
           </span>
-        </span>
-      ) : null}
-      {media.kind === 'video' && media.durationMs !== undefined ? (
-        <span
-          data-content-card-duration
-          className="absolute bottom-2 end-2 rounded-full px-1.5 py-0.5 text-mini font-medium text-on-media tabular-nums"
-          style={{ backgroundColor: ON_MEDIA_BACKDROP }}
-        >
-          {videoDurationLabel(media.durationMs)}
         </span>
       ) : null}
     </span>
@@ -116,12 +115,11 @@ function SceneFace({ scene, index, readerLanguages, authorName }: { readonly sce
   );
 }
 
-/** Une image, ou l'image de garde d'une vidéo — dans le lien de la carte. */
-export function ContentCardMediaBlock({ media, accent, chip }: { readonly media: ContentCardMedia; readonly accent: string; readonly chip: TypeChipRender }) {
+/** Une image, ou l'image de garde d'une vidéo — sous le lien étiré de la carte. */
+export function ContentCardMediaBlock({ media, accent }: { readonly media: ContentCardMedia; readonly accent: string }) {
   return (
     <span data-content-card-media={media.kind} className="relative block overflow-hidden" style={boxStyle(media.aspectRatio, media.maxHeight, accent)}>
       <MediaFace media={media} />
-      <span className="absolute start-2 top-2">{chip(true)}</span>
     </span>
   );
 }
@@ -133,19 +131,16 @@ export function ContentCardSceneBlock({
   accent,
   readerLanguages,
   authorName,
-  chip,
 }: {
   readonly scene: ContentCardScene;
   readonly index: number;
   readonly accent: string;
   readonly readerLanguages: readonly string[];
   readonly authorName: string;
-  readonly chip: TypeChipRender;
 }) {
   return (
     <span data-content-card-scene className="relative block overflow-hidden" style={boxStyle(SCENE_RATIO, CONTENT_CARD_PORTRAIT_MAX_HEIGHT, accent)}>
       <SceneFace scene={scene} index={index} readerLanguages={readerLanguages} authorName={authorName} />
-      <span className="pointer-events-none absolute start-2 top-2">{chip(true)}</span>
     </span>
   );
 }
@@ -164,7 +159,6 @@ export function ContentCardSlideshow({
   readerLanguages,
   authorName,
   language,
-  chip,
   renderOpen,
 }: {
   readonly pages: readonly ContentCardPage[];
@@ -173,7 +167,6 @@ export function ContentCardSlideshow({
   readonly readerLanguages: readonly string[];
   readonly authorName: string;
   readonly language: InterfaceLanguage;
-  readonly chip: TypeChipRender;
   readonly renderOpen: (face: ReactNode) => ReactNode;
 }) {
   const count = pages.length;
@@ -185,7 +178,7 @@ export function ContentCardSlideshow({
     ? { previous: translate(language, 'feed.scene.carousel.previous'), next: translate(language, 'feed.scene.carousel.next') }
     : { previous: translate(language, 'feed.post.media.previous'), next: translate(language, 'feed.post.media.next') };
   return (
-    <div data-content-card-slideshow className="relative overflow-hidden" style={boxStyle(ratio, maxHeight, accent)}>
+    <div data-content-card-slideshow className="content-card-raised overflow-hidden" style={boxStyle(ratio, maxHeight, accent)}>
       <div
         ref={trackRef}
         data-content-card-track
@@ -215,13 +208,12 @@ export function ContentCardSlideshow({
           </div>
         ))}
       </div>
-      <span className="pointer-events-none absolute start-2 top-2">{chip(true)}</span>
       <FeedCarouselChrome page={current} count={count} labels={labels} onPrevious={() => scrollTo(current - 1)} onNext={() => scrollTo(current + 1)} />
     </div>
   );
 }
 
-/** Un son seul — le lecteur du vocal de la bannière, sans quitter la conversation : Lecture joue, elle n'ouvre rien. */
+/** Un son seul — le lecteur du vocal de la bannière, posé sur le visuel Imager de la face, sans quitter la conversation : Lecture joue, elle n'ouvre rien. */
 export function ContentCardSoundBlock({
   sound,
   postId,
@@ -234,7 +226,7 @@ export function ContentCardSoundBlock({
   readonly language: InterfaceLanguage;
 }) {
   return (
-    <div data-content-card-sound className="px-3 pt-3">
+    <div data-content-card-sound className="content-card-sound">
       <span className="block min-w-0">
         <BannerAudioPlayer
           audio={{ url: sound.url, durationMs: sound.durationSeconds === undefined ? null : sound.durationSeconds * 1000 }}

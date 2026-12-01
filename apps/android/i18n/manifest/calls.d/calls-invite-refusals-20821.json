@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:calls": {
+      "resDir": "feature/calls/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "call.invite.notContact",
+          "androidName": "call_invite_not_contact",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.invite.alreadyIn",
+          "androidName": "call_invite_already_in",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.invite.full",
+          "androidName": "call_invite_full",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.invite.denied",
+          "androidName": "call_invite_denied",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.invite.notActive",
+          "androidName": "call_invite_not_active",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

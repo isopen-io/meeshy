@@ -75,6 +75,8 @@ export type CommonCommunity = {
   readonly name: string;
   readonly avatar: string | null;
   readonly isPrivate: boolean;
+  /** L'effectif ACTIF (lignes `CommunityMember` actives), compté pour les seules communautés servies (#19379). */
+  readonly memberCount: number;
 };
 
 export type InCommonList<T> = { readonly total: number; readonly items: readonly T[] };
@@ -107,16 +109,35 @@ export async function commonCommunities(
     take: IN_COMMON_SCAN_LIMIT,
   });
   const living = rows.filter((row) => !row.deletedAt);
+  const page = living.slice(0, params.limit);
+  const counts = await activeMemberCounts(prisma, page.map((row) => row.id));
   return {
     total: living.length,
-    items: living.slice(0, params.limit).map((row) => ({
+    items: page.map((row) => ({
       id: row.id,
       identifier: row.identifier,
       name: row.name,
       avatar: row.avatar ?? null,
       isPrivate: row.isPrivate,
+      memberCount: counts.get(row.id) ?? 0,
     })),
   };
+}
+
+/**
+ * L'effectif actif de chaque communauté de la PAGE, en une lecture groupée sur
+ * l'index `[communityId, isActive, joinedAt]` (#19379) — jamais un `_count`
+ * relationnel sur les mille lignes du balayage, dont la page ne sert qu'une
+ * tranche. Une communauté sans ligne active comptée vaut 0.
+ */
+async function activeMemberCounts(prisma: InCommonDb, communityIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
+  if (communityIds.length === 0) return new Map();
+  const groups = await prisma.communityMember.groupBy({
+    by: ['communityId'],
+    where: { communityId: { in: [...communityIds] }, isActive: true },
+    _count: { _all: true },
+  });
+  return new Map(groups.map((group) => [group.communityId, group._count._all] as const));
 }
 
 export type CommonFriend = {

@@ -3,6 +3,7 @@ import { NOT_DELETED } from './softDelete';
 import { isEphemeralPostType } from './postVisibility';
 import { withAudienceListFor, type ServedAudienceList } from './audienceList';
 import { loadViewerPostPointsOrNone, servedViewerPoints, type ViewerPointsReader } from '../engagement/viewerPostPoints';
+import { loadViewerViewedForPage, servedViewerViewed } from './viewerViewed';
 
 /**
  * L'ÉTAT DU LECTEUR sur une page de publications — la SEULE fonction qui le
@@ -34,6 +35,11 @@ import { loadViewerPostPointsOrNone, servedViewerPoints, type ViewerPointsReader
  * la page porte des publications du lecteur. Sans lecteur, la clé est ABSENTE,
  * jamais à zéro ; elle l'est aussi quand le cumul ne se lit pas, sans faire
  * tomber la page.
+ *
+ * `isViewedByMe` (#21166) — le lecteur a-t-il déjà VU la publication affichée —
+ * se lit par UNE requête `PostView` groupée (`loadViewerViewedForPage`). Sans
+ * lecteur, il part à faux ; quand la lecture échoue, la clé est ABSENTE
+ * (« inconnu »), jamais à faux, et la page ne tombe pas.
  *
  * ## Ce qui part À CÔTÉ
  *
@@ -74,6 +80,8 @@ export type ViewerPostState = {
   readonly isRepostedByMe: boolean;
   /** Ce que la publication a rapporté au lecteur (#9569) — absent sans lecteur. */
   readonly viewerPoints?: number;
+  /** Le lecteur l'a déjà vue (#21166) — absent quand la lecture n'a pas conclu. */
+  readonly isViewedByMe?: boolean;
 };
 
 export type ViewerStateSubject = {
@@ -85,7 +93,7 @@ export type ViewerStateSubject = {
   readonly repostOf?: { readonly type?: string | null } | null;
 };
 
-type ViewerStatePrisma = Pick<PrismaClient, 'postReaction' | 'postBookmark' | 'post'> & ViewerPointsReader;
+type ViewerStatePrisma = Pick<PrismaClient, 'postReaction' | 'postBookmark' | 'post' | 'postView'> & ViewerPointsReader;
 
 /** `isLikedByMe` se lit sur les réactions du lecteur — la même règle pour toute publication servie. */
 export const likedFromReactions = (reactions: readonly string[]): boolean => reactions.length > 0;
@@ -98,6 +106,7 @@ const withoutViewer = <T extends ViewerStateSubject>(post: T): ViewerServedPost<
   currentUserReactions: [],
   isBookmarkedByMe: false,
   isRepostedByMe: false,
+  isViewedByMe: false,
 });
 
 function reactionTargetId(post: ViewerStateSubject): string {
@@ -116,7 +125,7 @@ export async function withViewerPostState<T extends ViewerStateSubject>(
   const postIds = posts.map((post) => post.id);
   const targetIds = [...new Set(posts.map(reactionTargetId))];
 
-  const [reactions, bookmarks, reposts, points] = await Promise.all([
+  const [reactions, bookmarks, reposts, points, viewed] = await Promise.all([
     prisma.postReaction.findMany({
       where: { userId: viewerUserId, postId: { in: targetIds } },
       select: { postId: true, emoji: true },
@@ -130,6 +139,7 @@ export async function withViewerPostState<T extends ViewerStateSubject>(
       select: { repostOfId: true },
     }),
     loadViewerPostPointsOrNone(prisma, viewerUserId, posts),
+    loadViewerViewedForPage(prisma, viewerUserId, postIds),
   ]);
 
   const emojisByTarget = reactions.reduce((byTarget, reaction) => {
@@ -148,6 +158,7 @@ export async function withViewerPostState<T extends ViewerStateSubject>(
       isBookmarkedByMe: bookmarkedIds.has(post.id),
       isRepostedByMe: repostedIds.has(post.id),
       ...servedViewerPoints(points, post.id),
+      ...servedViewerViewed(viewed, post.id),
     };
   });
 }

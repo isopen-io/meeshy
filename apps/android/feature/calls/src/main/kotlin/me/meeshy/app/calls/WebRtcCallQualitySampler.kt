@@ -67,6 +67,7 @@ class WebRtcCallQualitySampler internal constructor(
                     bytesReceived = stats.bytesReceived,
                     availableOutgoingBitrateBps = stats.availableOutgoingBitrateBps,
                     media = stats.media,
+                    codec = stats.codec,
                 ),
             )
         }

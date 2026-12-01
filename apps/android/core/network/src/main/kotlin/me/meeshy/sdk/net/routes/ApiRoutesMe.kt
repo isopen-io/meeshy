@@ -41,6 +41,8 @@ public object ApiRoutesMe {
     public const val GAME_FLAME_PAUSE: String = "me/game/flame/pause"
     public const val GAME_FLAME_RELIGHT: String = "me/game/flame/relight"
     public const val GAME_FRAMES_ATMOSPHERE: String = "me/game/frames/atmosphere"
+    public const val GAME_GROUP_CHALLENGES_BY_CONVERSATION_ID: String = "me/game/group-challenges/{conversationId}"
+    public const val GAME_GROUP_CHALLENGES_BY_CONVERSATION_ID_CHOOSE: String = "me/game/group-challenges/{conversationId}/choose"
     public const val GAME_GUIDE_SEEN: String = "me/game/guide/seen"
     public const val GAME_LEAGUE_CONSENT: String = "me/game/league/consent"
     public const val GAME_LEAGUE_FRIENDS: String = "me/game/league/friends"

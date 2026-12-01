@@ -20,7 +20,6 @@ import { MESSAGE_LIMITS } from '../../config/message-limits';
 import { MAX_ATTACHMENTS_PER_MESSAGE } from '@meeshy/shared/types/attachment';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { isBlockedBetween } from '../../utils/blocking';
-import { messageValidationHook } from '../../middleware/rate-limiter';
 import type {
   ConversationParams,
   SendMessageBody
@@ -271,8 +270,7 @@ export function registerSendMessageRoute(
         }
       }
     },
-    preValidation: [optionalAuth],
-    preHandler: [messageValidationHook]
+    preValidation: [optionalAuth]
   }, async (request, reply) => {
     try {
       const authRequest = request as UnifiedAuthRequest;

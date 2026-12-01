@@ -29,14 +29,20 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { logger } from '../utils/logger';
 import { sendForbidden } from '../utils/response';
 import type { HistoryReader } from './historyFloor';
+import { SHARE_LINK_ADMISSION_SELECT, shareLinkHasExpired as linkHasExpired } from './shareLinkAdmission';
 
-/** Ce qu'il faut d'une ligne `ConversationShareLink` pour trancher. `null` = introuvable. */
+/**
+ * L'ÉCHÉANCE, et elle seule — une des QUATRE morts d'un lien. Définie par la
+ * loi partagée (`shareLinkAdmission.ts`, #20896) et ré-exportée ici : ce module
+ * en est l'adresse historique, et ses vingt importateurs n'ont pas à le savoir.
+ *
+ * Un lecteur qui doit répondre « ce lien admet-il ENCORE ? » — et non « sa date
+ * est-elle passée ? » — appelle `shareLinkAdmissionEnd`, jamais celle-ci.
+ */
+export { shareLinkHasExpired } from './shareLinkAdmission';
+
+/** Ce qu'il faut d'une ligne `ConversationShareLink` pour trancher l'échéance. `null` = introuvable. */
 export type ShareLinkExpiry = { readonly expiresAt?: Date | string | null } | null | undefined;
-
-export function shareLinkHasExpired(link: ShareLinkExpiry, now: Date = new Date()): boolean {
-  if (!link?.expiresAt) return false;
-  return new Date(link.expiresAt).getTime() < now.getTime();
-}
 
 /**
  * La RÉPONSE d'une porte fermée — site unique, pour que le fil, la recherche,
@@ -82,7 +88,7 @@ export async function readerShareLinkHasExpired(
     where: { id: row.shareLinkId },
     select: { expiresAt: true },
   });
-  return shareLinkHasExpired(link, now);
+  return linkHasExpired(link, now);
 }
 
 /** Une participation telle que les lecteurs multi-conversations la chargent. */
@@ -117,7 +123,7 @@ export async function loadExpiredShareLinkConversationIds(
       where: { id: { in: [...new Set(linked.map((participation) => participation.shareLinkId))] } },
       select: { id: true, expiresAt: true },
     });
-    const expired = new Set(links.filter((link) => shareLinkHasExpired(link, now)).map((link) => link.id));
+    const expired = new Set(links.filter((link) => linkHasExpired(link, now)).map((link) => link.id));
     return new Set(linked.filter((participation) => expired.has(participation.shareLinkId)).map((p) => p.conversationId));
   } catch (error) {
     logger.warn('[share-link-gate] lookup failed, closing every conversation a link decides', {
@@ -180,7 +186,9 @@ export async function loadGuestShareLinkGate(
   if (!shareLinkId) return { expiresAt: null, revocationPendingAt: null, isActive: null, missing: false };
   const link = await prisma.conversationShareLink.findUnique({
     where: { id: shareLinkId },
-    select: { expiresAt: true, guestRevocationPendingAt: true, isActive: true },
+    // La projection de la LOI (#20896), jamais une liste locale : c'est l'écart
+    // entre deux projections qui a fait diverger les deux lecteurs du lien.
+    select: SHARE_LINK_ADMISSION_SELECT,
   });
   return {
     expiresAt: link?.expiresAt ? new Date(link.expiresAt) : null,
@@ -203,7 +211,7 @@ export async function guestShareLinkHasExpired(
   guest: GuestShareLinkRow,
   now: Date = new Date(),
 ): Promise<boolean> {
-  return shareLinkHasExpired({ expiresAt: await loadGuestShareLinkExpiry(prisma, guest) }, now);
+  return linkHasExpired({ expiresAt: await loadGuestShareLinkExpiry(prisma, guest) }, now);
 }
 
 /** La cause TYPÉE d'un refus de session invitée pour lien échu — traduite en 403 `SHARE_LINK_EXPIRED`. */

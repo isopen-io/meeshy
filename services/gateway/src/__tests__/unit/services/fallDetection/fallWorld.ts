@@ -126,6 +126,10 @@ export function monde(options: { readonly role?: string; readonly consenti?: boo
       if (row) row.fallShared = true;
       else settings.rows.push({ ownerId: PERSONNE, otherId, fallShared: true });
     },
+    supprimer: (userId: string) => {
+      const row = world.users.rows.find((r) => r.id === userId);
+      if (row) Object.assign(row, { isActive: false, deletedAt: new Date(now) });
+    },
     desactiver: (userId: string) => {
       const row = world.users.rows.find((r) => r.id === userId);
       if (row) row.deactivatedAt = new Date(now);

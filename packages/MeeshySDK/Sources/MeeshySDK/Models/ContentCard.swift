@@ -59,6 +59,15 @@ public struct ContentCard: Equatable, Sendable {
     public let extraMediaCount: Int
     public let stats: Stats
     public let isBookmarkedByMe: Bool
+    /// Le j'aime du lecteur sur le contenu LIÉ — la face le cerne d'un liseré à l'accent (#21165).
+    public let isLikedByMe: Bool
+    /// `nil` : la passerelle n'a pas dit si le lecteur l'a vu — aucun liseré, aucune affirmation (#21165).
+    public let isViewedByMe: Bool?
+    /// L'auteur du contenu LIÉ (le républicateur d'une republication nue) : ses vues ouvrent ses spectateurs.
+    public let ownerId: String
+    /// La graine du visuel Imager d'une face sans média, tirée de l'identifiant du contenu MONTRÉ,
+    /// jamais de son texte (#21165, #21166).
+    public let imagerSeed: PublicationVisualSeed
     /// Ce que le bloc visuel montre (#20211) : diaporama, image de garde, son,
     /// scène composée, ou rien.
     public let visual: Visual
@@ -90,6 +99,10 @@ public struct ContentCard: Equatable, Sendable {
         stats = Stats(views: post.viewCount ?? 0, likes: post.likeCount ?? 0,
                       comments: post.commentCount ?? 0, bookmarks: post.bookmarkCount ?? 0)
         isBookmarkedByMe = post.isBookmarkedByMe ?? false
+        isLikedByMe = post.isLikedByMe ?? false
+        isViewedByMe = post.isViewedByMe
+        ownerId = post.author.id
+        imagerSeed = PublicationVisualSeed(publicationId: shown.id)
         let portrait = shown.type == .reel || shown.type == .story
         let pages = shown.media.filter { $0.mediaType == .image || $0.mediaType == .video }
             .map { Media($0, portrait: portrait) }

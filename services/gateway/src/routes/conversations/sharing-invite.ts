@@ -9,6 +9,8 @@ import {
   conversationParticipantSchema,
   errorResponseSchema
 } from '@meeshy/shared/types/api-schemas';
+import { communityAdmissionBudgetOf } from '../../services/conversations/communitySalonAdmissionBudget';
+import { refuseCommunityAddition } from '../../utils/community-addition-budget';
 import { sendSuccess, sendBadRequest, sendUnauthorized, sendForbidden, sendNotFound, sendInternalError, sendError } from '../../utils/response';
 import { refuserCommeIntrouvable } from './utils/access-control';
 import { noticeActor } from '../../services/conversations/conversationNotice';
@@ -22,6 +24,7 @@ import { serializeConversationParticipant } from '@meeshy/shared/utils/participa
 import { getPresenceVisibilityService } from '../../services/PresenceVisibilityService';
 import { viewerFromRequest } from '../users/presence-gate';
 import { loadSalonCommunity } from '../../services/conversations/communityMembershipSync';
+import { SALON_ENTRY_UNVERIFIABLE } from '../../services/conversations/salonEntryConfirmation';
 
 const logger = enhancedLogger.child({ module: 'ConversationInviteRoute' });
 
@@ -54,6 +57,10 @@ const INVITE_REFUSALS: Partial<Record<ParticipantAdmissionVerdict['outcome'], (r
   'already-member': (reply) => sendBadRequest(reply, 'This user is already a member of the conversation'),
   'community-forbidden': (reply) =>
     sendForbidden(reply, 'Only admins and moderators can add people to a private community', { code: 'COMMUNITY_INVITE_FORBIDDEN' }),
+  'not-community-member': (reply) =>
+    sendForbidden(reply, 'This user is no longer a member of the community', { code: 'COMMUNITY_MEMBERS_ONLY' }),
+  unavailable: (reply) =>
+    sendError(reply, SALON_ENTRY_UNVERIFIABLE.status, SALON_ENTRY_UNVERIFIABLE.message, { code: SALON_ENTRY_UNVERIFIABLE.code }),
 };
 
 /**
@@ -134,7 +141,10 @@ export function registerInviteRoute(
         401: errorResponseSchema,
         403: errorResponseSchema,
         404: errorResponseSchema,
-        500: errorResponseSchema
+        429: errorResponseSchema,
+        500: errorResponseSchema,
+        // #20930 — la relecture de l'appartenance à la communauté a levé : réessayer.
+        503: errorResponseSchema
       }
     },
     onRequest: [fastify.authenticate]
@@ -264,10 +274,12 @@ export function registerInviteRoute(
           broadcastMessage: (message, room) => socketManager?.broadcastMessage(message as never, room) ?? Promise.resolve(),
           notificationService: fastify.notificationService,
           engagement,
+          communityBudget: communityAdmissionBudgetOf(fastify),
         },
         { conversationId, conversation, userId, currentUserId: inviterId, addedBy: noticeActor(inviterMember), community }
       );
 
+      if (verdict.outcome === 'throttled') return refuseCommunityAddition(reply, verdict.retryAfter ?? 0);
       const refusal = INVITE_REFUSALS[verdict.outcome];
       if (refusal) return refusal(reply);
 

@@ -15,14 +15,14 @@ import type { ContentPage } from './type';
  * exactement ce qu'une accroche doit dire, et la page en manquait une.
  */
 export const PAGE_TERMS: ContentPage = {
-  title: "Conditions d'Utilisation",
+  title: "Conditions d'utilisation",
   hero: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
   mention: 'Dernière mise à jour : 22 octobre 2026',
   description: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
   mee: { sticker: 'meo-ok', caption: 'Meo a tout lu. L’essentiel tient en quelques règles claires, juste en dessous.' },
   sections: [
     {
-      title: 'Acceptation des Conditions',
+      title: 'Acceptation des conditions',
       blocks: [
         {
           kind: 'paragraphes',
@@ -33,7 +33,7 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Description du Service',
+      title: 'Description du service',
       blocks: [
         {
           kind: 'paragraphes',
@@ -44,7 +44,7 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Compte Utilisateur',
+      title: 'Compte utilisateur',
       blocks: [
         {
           kind: 'paragraphes',
@@ -66,7 +66,7 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Âge Minimum',
+      title: 'Âge minimum',
       blocks: [
         {
           kind: 'paragraphes',
@@ -79,7 +79,7 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Utilisation Acceptable',
+      title: 'Utilisation acceptable',
       blocks: [
         { kind: 'paragraphes', body: ['Vous acceptez de ne pas utiliser Meeshy pour :'] },
         {
@@ -96,7 +96,7 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Contenu Utilisateur',
+      title: 'Contenu utilisateur',
       blocks: [
         {
           kind: 'paragraphes',
@@ -110,7 +110,7 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Limitation de Responsabilité',
+      title: 'Limitation de responsabilité',
       blocks: [
         {
           kind: 'paragraphes',
@@ -132,7 +132,7 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Modifications des Conditions',
+      title: 'Modifications des conditions',
       blocks: [
         {
           kind: 'paragraphes',
@@ -143,7 +143,7 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Droit Applicable',
+      title: 'Droit applicable',
       blocks: [
         {
           kind: 'paragraphes',
@@ -171,7 +171,7 @@ export const PAGE_TERMS: ContentPage = {
     },
   ],
   run: {
-    title: 'Liens Utiles',
+    title: 'Liens utiles',
     links: [
       { label: 'À propos', href: '/about' },
       { label: 'Contact', href: '/contact' },

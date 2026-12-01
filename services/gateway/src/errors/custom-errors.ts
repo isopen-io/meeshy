@@ -200,9 +200,21 @@ export class ActivationRequiresEmailProofError extends EmailNotVerifiedError {
  * (calculé, la porte se rouvre seule). 403, code `AGE_BELOW_MINIMUM` ; le
  * gestionnaire global le rend tel quel.
  */
-export class AgeBelowMinimumError extends BaseAppError {
+export class SessionOpeningRefusedError extends BaseAppError {}
+
+export class AgeBelowMinimumError extends SessionOpeningRefusedError {
   constructor() {
     super('Meeshy est réservé aux personnes de 13 ans et plus.', 403, 'AGE_BELOW_MINIMUM');
+  }
+}
+
+export class SessionLimitReachedError extends SessionOpeningRefusedError {
+  constructor(max: number) {
+    super(
+      `Votre compte est déjà ouvert sur ${max} appareils connectés. Fermez une session depuis un appareil connecté (Réglages › Sécurité › Sessions), puis réessayez.`,
+      409,
+      'SESSION_LIMIT_REACHED',
+    );
   }
 }
 

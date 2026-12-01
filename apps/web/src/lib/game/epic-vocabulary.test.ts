@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 import { loadGameCatalog } from '../i18n-game-catalog';
+import { loadGroupChallengeCatalog } from '../i18n-group-challenge-catalog';
 import { loadOnboardingCatalog } from '../i18n-onboarding-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from '../inline-interface-language-bootstrap.js';
 import type { InterfaceLanguage } from '../interface-language';
@@ -80,11 +81,12 @@ const vocabularies: readonly Vocabulary[] = readdirSync(SHARED_VOCABULARY)
 const engagementCatalog = async (language: InterfaceLanguage): Promise<Catalog> =>
   (await import(`../interface-catalogs/catalog-${language}-engagement.ts`)).default as Catalog;
 
-/** Les catalogues du jeu d'une langue, fusionnés : `game.*`, la pastille d'engagement, l'accueil. */
+/** Les catalogues du jeu d'une langue, fusionnés : `game.*`, la pastille d'engagement, l'accueil, le défi de groupe (#21069). */
 const gameCatalogsOf = async (language: InterfaceLanguage): Promise<Catalog> => ({
   ...(await loadGameCatalog(language)),
   ...(await engagementCatalog(language)),
   ...(await loadOnboardingCatalog(language)),
+  ...(await loadGroupChallengeCatalog(language)),
 });
 
 describe('le lexique partagé de l’épopée', () => {

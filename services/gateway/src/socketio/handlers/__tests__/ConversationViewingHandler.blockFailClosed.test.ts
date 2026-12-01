@@ -27,7 +27,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 
 import { ConversationViewingHandler } from '../ConversationViewingHandler';
-import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
 const CONV = '507f1f77bcf86cd799439011';
 const ALICE = '507f1f77bcf86cd7994390a1';

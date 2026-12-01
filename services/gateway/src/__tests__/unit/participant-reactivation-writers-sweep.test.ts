@@ -36,6 +36,13 @@ type Reactivation = { readonly file: string; readonly marker: string };
 
 const GUARDED: ReadonlyArray<Reactivation & { readonly guard: string }> = [
   {
+    // #21034 — le rejeu d'une fermeture de salon rouvre la ligne qu'il vient
+    // de refermer quand la garde, relue après, ne s'applique plus.
+    file: 'services/conversations/salonWithdrawalReplay.ts',
+    marker: 'isActive: true',
+    guard: "porte unsetOrNull(bannedAt) et la date que la fermeture vient d'écrire dans le where : ne rallume ni une ligne bannie dans la fenêtre, ni une ligne réécrite depuis",
+  },
+  {
     // Vivait dans `routes/user-deletions.ts` jusqu'à #16964, qui a extrait le
     // noyau du geste — ce fichier était au seuil de 1000 lignes.
     file: 'routes/conversations/restore-for-me.ts',
@@ -43,7 +50,8 @@ const GUARDED: ReadonlyArray<Reactivation & { readonly guard: string }> = [
     guard: 'refuse un banni (403 BANNED) et porte unsetOrNull(bannedAt) dans le where (#10436)',
   },
   {
-    file: 'routes/conversations/link-admission.ts',
+    // #20933 — l'écriture de l'inscrit par lien a quitté `link-admission.ts`, qui la décide toujours.
+    file: 'routes/conversations/link-admission-registered.ts',
     marker: 'REJOIN_PARTICIPANT_STATE',
     guard: "commitParticipantRejoin porte unsetOrNull(bannedAt) dans le where (#19688) ; resolveConversationEntry refuse déjà 'banned' en amont",
   },
@@ -67,7 +75,7 @@ const GUARDED: ReadonlyArray<Reactivation & { readonly guard: string }> = [
 const MARKERS = REACTIVATION_MARKERS;
 
 const ENTRY_DECIDER: Readonly<Record<string, string>> = {
-  'routes/conversations/link-admission.ts': 'services/conversations/linkAdmission.ts',
+  'routes/conversations/link-admission-registered.ts': 'services/conversations/linkAdmission.ts',
 };
 
 /**

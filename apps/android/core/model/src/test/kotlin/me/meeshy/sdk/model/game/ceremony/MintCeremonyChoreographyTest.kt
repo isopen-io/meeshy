@@ -35,4 +35,27 @@ class MintCeremonyChoreographyTest {
         assertThat(refused.sceneTime(end)).isLessThan(refused.span(MintCeremonyPhase.Emit)!!.fromMs / 1000.0)
         assertThat(refused.strikes).isEmpty()
     }
+
+    @Test
+    fun `la gloire reste pleinement lisible tout son temps et ne monte plus une fois montee`() {
+        val silver = plan(MeeshEdition.Silver)
+        val glory = silver.seconds(MintCeremonyPhase.Glory)
+        assertThat(glory.to - glory.from).isWithin(1e-9).of(GameMintCeremony.GLORY_READ_MS / 1000.0)
+        assertThat(MintCeremonyChoreography.frame(silver, glory.from).glory.opacity).isWithin(1e-9).of(0.0)
+        assertThat(MintCeremonyChoreography.frame(silver, glory.from + 0.25).glory.opacity).isWithin(1e-9).of(1.0)
+        assertThat(MintCeremonyChoreography.frame(silver, glory.to - 0.3).glory.opacity).isWithin(1e-9).of(1.0)
+        assertThat(MintCeremonyChoreography.frame(silver, glory.to).glory.opacity).isWithin(1e-9).of(0.0)
+        assertThat(MintCeremonyChoreography.frame(silver, glory.from + 0.7).glory.rise).isWithin(1e-9).of(1.0)
+    }
+
+    @Test
+    fun `reduire les animations montre la gloire avec la piece sans la faire monter jusqu a la fin`() {
+        val reduced = plan(MeeshEdition.Gold, MintCeremonyMode.Reduced, answeredAtMs = 900.0)
+        assertThat(MintCeremonyChoreography.frame(reduced, 0.5).glory.opacity).isWithin(1e-9).of(0.0)
+        val shown = MintCeremonyChoreography.frame(reduced, 1.3)
+        assertThat(shown.glory.opacity).isWithin(1e-9).of(1.0)
+        assertThat(shown.glory.opacity).isWithin(1e-9).of(shown.coin.opacity)
+        assertThat(shown.glory.rise).isWithin(1e-9).of(0.0)
+        assertThat(MintCeremonyChoreography.frame(reduced, reduced.endMs / 1000.0 - 0.3).glory.opacity).isWithin(1e-9).of(1.0)
+    }
 }

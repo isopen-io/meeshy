@@ -87,7 +87,6 @@ const ptShellLabels = {
   'media.filmstrip.item': 'Mídia {index} de {total}',
   'media.filmstrip.item.protected': 'Mídia protegida {index} de {total}',
   'media.video.fallbackName': 'Vídeo',
-  'media.size.kb': '{size} KB',
   'media.playback.failed': 'Não foi possível reproduzir — Tentar novamente',
   'media.download.ask': 'Baixar {name}, {size}',
   'media.download.askUnsized': 'Baixar {name}',

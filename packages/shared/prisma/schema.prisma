@@ -414,6 +414,13 @@ model User {
   /// `GameSparksDay` : il dit si un gain est le premier du jour, donc s'il compte un joueur de plus. Écrasé à chaque
   /// premier gain du jour, aucune histoire gardée. Absent = aucun gain depuis le déploiement.
   sparksEarnedDay String?
+  /// LES JOURS D'ACTIVITÉ DES TRENTE PREMIERS JOURS (#20620) — le rang (0 à 30) des jours pleins depuis `createdAt` où
+  /// le compte a été actif : 0 le jour de l'inscription. Sans contenu, sans heure, 31 valeurs au plus : il ne sert qu'au
+  /// retour CLASSIQUE au jour N que lit `GET /admin/analytics/game`. Écrit au premier passage du jour par
+  /// `SignupActiveDaysRecorder`, sauf pour un compte opposé à l'analyse (`analyticsConsentWithdrawnAt`) ; vidé quand le
+  /// compte a quatorze semaines (`purgeExpired`) et à l'anonymisation d'un compte supprimé ; rendu par `GET /me/export`.
+  /// Absent ou vide = rien de gardé (compte inscrit avant la mesure, opposé, ou plus de quatorze semaines).
+  signupActiveDays Int[]
   /// LA RÉVISION DE L'ÉTAT DU JEU (#10912) — horloge logique hybride PAR COMPTE, gravée avec l'état : chaque écriture du
   /// jeu (frappe, crédit, reprise, Prestige, dépense de Meesh, Gloire…) y pose `max(maintenant, révision lue + 1)` dans la
   /// même écriture, donc elle ne recule jamais, quelles que soient les horloges des passerelles. Les lectures servent
@@ -634,6 +641,7 @@ model User {
   @@index([deviceLocale])   // Prisme Linguistique: 4th-priority locale resolution
   @@index([lastActiveAt]) // Optimisation: utilisateurs actifs récemment 
   @@index([isActive, lastActiveAt]) // Optimisation: utilisateurs actifs triés
+  @@index([role, id], map: "User_role_id_idx") // Lectures de l'équipe (`teamPeers.ts`) : rôle filtré, page par _id (#20923)
   // `phoneNumber` était la SEULE colonne d'identifiant de contact sans index —
   // `username` et `email` sont `@unique`, donc indexées de fait. La recherche
   // « qui est derrière ce numéro » balayait donc la collection entière, et le
@@ -885,6 +893,7 @@ model Conversation {
   @@index([isActive]) // Optimisation: filtrer conversations actives
   @@index([lastMessageAt]) // Optimisation: trier par activité récente
   @@index([isActive, lastMessageAt]) // iter-4: tri post-filtre participants (isActive+lastMessageAt DESC)
+  @@index([communityId], map: "Conversation_communityId_idx") // #20930 : les salons d’une communauté (sortie, rattrapage) se lisent par index
   @@index([isActive, updatedAt]) // delta-sync: GET /conversations?updatedSince → where isActive AND updatedAt > since
   // delta-sync (tombstones) : `closedAt > since` est le SEUL des trois streams
   // de `utils/delta-tombstones.ts` qui ne parte pas d'un `userId` indexé — sans
@@ -2259,6 +2268,8 @@ model UserRelation {
 
   @@unique([userLowId, userHighId])
   @@index([userHighId])
+  @@index([userLowId, id], map: "UserRelation_userLowId_id_idx") // Liens d'un compte page par _id (`liensStockesAuMoins`, #20973)
+  @@index([userHighId, id], map: "UserRelation_userHighId_id_idx") // Idem, l'autre côté de la paire (#20973)
 }
 
 /// L'AGRÉGAT DES INTERACTIONS D'UNE PAIRE, par jour UTC (#13932, cercles de proximité).
@@ -2564,6 +2575,9 @@ model Notification {
   // Prisma ne sait pas déclarer un index sur un chemin de `Json` : migration
   // `2026-11-01-notification-post-link-indexes.mongodb.js` (#14254). Un
   // `prisma db push` les retirerait : il est interdit (#9035).
+  // L'alerte de proximité entre Sangs (`blood_proximity`) EXPIRE par un index
+  // TTL partiel sur `expiresAt`, posé hors schéma lui aussi :
+  // `2026-11-27-notification-blood-proximity-ttl.mongodb.js` (#20542).
 }
 
 /// Fonctionnalités et consentements utilisateur (1:1 avec User)
@@ -6810,6 +6824,22 @@ model GameDuoSlot {
 
   @@unique([userId, weekKey])
   @@index([duoId])
+}
+
+/// Le défi de groupe de la semaine (#17380) : UN par conversation et par semaine,
+/// tiré par la loi `@meeshy/shared/utils/game/group-challenge`. La cible est figée
+/// au choix. Rien n'y nomme ni ne date celui qui l'a choisi.
+model GameGroupChallenge {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  conversationId String   @db.ObjectId
+  weekKey        String
+  templateKey    String
+  signal         String
+  partTarget     Int
+  commonTarget   Int
+  createdAt      DateTime @default(now())
+
+  @@unique([conversationId, weekKey])
 }
 
 /// La progression d'un compte dans une SAISON (#9386) : étoiles, étapes

@@ -87,7 +87,6 @@ const esShellLabels = {
   'media.filmstrip.item': 'Contenido {index} de {total}',
   'media.filmstrip.item.protected': 'Contenido protegido {index} de {total}',
   'media.video.fallbackName': 'Vídeo',
-  'media.size.kb': '{size} KB',
   'media.playback.failed': 'No se puede reproducir — Reintentar',
   'media.download.ask': 'Descargar {name}, {size}',
   'media.download.askUnsized': 'Descargar {name}',

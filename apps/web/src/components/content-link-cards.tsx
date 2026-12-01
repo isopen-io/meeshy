@@ -6,6 +6,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { contentLinksIn, type ContentLinkCandidates } from '@/lib/links/content-link';
 import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useViewer } from '@/lib/view/use-viewer';
 
 import { ContentLinkSlot } from './content-link-card';
 
@@ -15,15 +16,23 @@ import { ContentLinkSlot } from './content-link-card';
  * texte sans lien de contenu ne monte rien et ne s'abonne à rien : le Prisme
  * n'est lu que par l'hôte intérieur, monté seulement quand un candidat existe
  * (motif `ConversationLinkCards`).
+ *
+ * Le lecteur est celui de `useViewer` (#21167), jamais le `sessionStore` nu :
+ * sous fixtures, seul `resolveViewer` synthétise un compte, et un invité de
+ * lien ou un visiteur (`isAnonymous`) n'ouvre ni la feuille de détail ni les
+ * spectateurs — il suit l'adresse du contenu.
  */
 export function ContentLinkCards({ candidates, excludePostId }: { readonly candidates: ContentLinkCandidates; readonly excludePostId?: string }) {
   const { languages } = useReaderLanguages();
+  const viewer = useViewer();
+  const viewerId = viewer.isAnonymous ? null : viewer.id;
   return (
     <ContentLinkSlot
       candidates={candidates}
       deps={apiDeps}
       language={currentInterfaceLanguage()}
       readerLanguages={languages}
+      viewerId={viewerId}
       {...(excludePostId === undefined ? {} : { excludePostId })}
     />
   );

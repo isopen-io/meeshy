@@ -87,7 +87,7 @@
  * ─── LE BLOCAGE : un FILTRE D'ANNONCE, et rien d'autre (#16745) ────────────
  *
  * Deux signaux du MÊME salon filtrent déjà le blocage bidirectionnel, et le
- * disent : la frappe (`StatusHandler._hiddenRoomsInConversation` — « typing is
+ * disent : la frappe (`StatusHandler._typingAudienceVerdict` — « typing is
  * a more sensitive, moment-to-moment signal than presence ») et le regard
  * (`ConversationViewingHandler` — « exclut les pairs bloqués dans les deux
  * sens »). Ce handler n'avait AUCUNE occurrence de `block` : ses quatre
@@ -150,15 +150,21 @@
  * `viewing:start`, l'instantané et `viewing:activity`, et les deux rétractations
  * partent sans exclusion.
  *
- * ─── L'INVARIANT EST GLOBAL, PAS LOCAL AU NŒUD (#16800) ─────────────────────
+ * ─── CE QUE CET INVARIANT COUVRE, DEPUIS #21081 ─────────────────────────────
  *
- * La liste d'exclusion se compose par IDENTITÉ (`identityExclusion` : la room
- * `ROOMS.user(id)` de chaque pair bloqué), jamais depuis une carte de sockets
- * du processus. L'adaptateur Redis transporte l'ensemble `except` jusqu'à
- * chaque instance, qui résout la room chez elle : un pair bloqué est exclu
- * quel que soit le nœud où ses appareils sont attachés. Le témoin est
- * `salon-block-exclusion-multi-node.test.ts`, deux serveurs réels sur un bus
- * d'adaptateurs.
+ * **La grappe entière.** Il était LOCAL AU NŒUD, et #16800 l'écrivait ici
+ * depuis sa pose : l'exclusion se composait depuis `userSockets`, une `Map` par
+ * processus, quand `io.to(room).emit(...)` traverse les instances. Avec une
+ * SECONDE passerelle, un pair bloqué attaché au nœud B aurait reçu une annonce
+ * du nœud A — **une coordonnée GPS vivante**, la plus sensible des quatre
+ * charges de cette famille. Le pronostic de cette note était juste, et c'est
+ * pourquoi la garde ne pouvait pas attendre : « elle s'armerait par une
+ * opération d'INFRASTRUCTURE, sans qu'un témoin rougisse ».
+ *
+ * Elle se compose de ROOMS PERSONNELLES (`_personalRoomsOf`), que chaque nœud
+ * résout CHEZ LUI, **et ce handler ne reçoit plus `userSockets` du tout** : la
+ * carte n'avait d'autre usage, donc la retirer rend la régression
+ * structurellement impossible plutôt qu'interdite.
  */
 
 import type { MeeshySocket as Socket } from '../typed-socket';
@@ -194,7 +200,6 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import { EngagementService } from '../../services/engagement/EngagementService';
 import { guardedTimeout } from '../../utils/guarded-timer.js';
-import { identityExclusion } from '../utils/identity-exclusion';
 import { registerProcessLiveLocationCutter, unregisterProcessLiveLocationCutter } from '../../services/liveLocation/liveLocationCut';
 
 const logger = enhancedLogger.child({ module: 'LocationHandler' });
@@ -997,6 +1002,20 @@ export class LocationHandler {
   }
 
   /**
+   * Les ROOMS PERSONNELLES des comptes à exclure — O(|bloqués|), comme chez les
+   * jumeaux. **#21081 — c'était leurs `socket.id` (voir l'en-tête).**
+   *
+   * La substitution ne change RIEN à un nœud unique : le doc-comment de
+   * `getBlockRelatedUserIds` dit déjà qu'« un id de cet ensemble qui ne possède
+   * aucune socket n'apporte rien », et c'est aussi vrai d'une room vide. Ce qui
+   * change est que chaque nœud résout la room CHEZ LUI.
+   */
+  private _personalRoomsOf(userIds: ReadonlySet<string>): string[] {
+    if (userIds.size === 0) return [];
+    return [...userIds].map(id => ROOMS.user(id));
+  }
+
+  /**
    * Le salon MOINS les pairs bloqués, depuis le socket du partageur — qui
    * s'exclut déjà lui-même.
    *
@@ -1006,13 +1025,14 @@ export class LocationHandler {
    * que les rétractations sont les seules émissions que ce handler fait depuis
    * le serveur plutôt que depuis le socket du partageur.
    *
-   * La forme conditionnelle est celle du voisin (`StatusHandler:385`) et elle
-   * n'est pas cosmétique : sans blocage — le cas de la quasi-totalité des
-   * partages — la chaîne d'émission est EXACTEMENT celle d'avant ce lot, donc
-   * aucune diffusion nominale ne change de forme.
+   * La forme conditionnelle est celle du voisin (`StatusHandler._typingAudienceVerdict`
+   * et ses deux sites d'émission) et elle n'est pas cosmétique : sans blocage —
+   * le cas de la quasi-totalité des partages — la chaîne d'émission est
+   * EXACTEMENT celle d'avant ce lot, donc aucune diffusion nominale ne change
+   * de forme.
    */
   private _fromSocketExcept(socket: Socket, room: string, hidden: ReadonlySet<string>) {
-    const excluded = identityExclusion(hidden);
+    const excluded = this._personalRoomsOf(hidden);
     return excluded.length > 0 ? socket.to(room).except(excluded) : socket.to(room);
   }
 

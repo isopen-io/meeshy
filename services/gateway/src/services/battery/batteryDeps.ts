@@ -18,7 +18,7 @@ import { SOCKET_SESSION_ID } from '../../socketio/disconnectSession';
 import { batteryContextReaderOf } from './batteryContext';
 import { batteryPusherOf } from './batteryPush';
 import type { BatteryPullDeps } from './batteryPull';
-import { captureBatteryAccess, refreshBatteryBetween, type BatteryPairAccess, type BatteryPushPair, type BatteryRelayDeps } from './batteryRelay';
+import { captureBatteryAccess, refreshBatteryBetween, refreshBatteryReaders, type BatteryPairAccess, type BatteryPushPair, type BatteryRelayDeps } from './batteryRelay';
 import type { BatteryCache } from './batteryStore';
 import { phoneReachabilityRelayDepsOf } from '../phoneReachability/phoneReachabilityDeps';
 import { sharedBatteryGrantsAmong } from '../sharedLocation/sharedLocationBattery';
@@ -43,6 +43,7 @@ const nativeSets = (): SetClient | null => {
 
 const lazyCache: BatteryCache = {
   get: (key) => getCacheStore().get(key),
+  getStrict: (key) => getCacheStore().getStrict(key),
   set: (key, value, ttlSeconds) => getCacheStore().set(key, value, ttlSeconds),
   del: (key) => getCacheStore().del(key),
   setnx: (key, value, ttlSeconds) => getCacheStore().setnx(key, value, ttlSeconds),
@@ -248,17 +249,9 @@ export async function refreshBatteryAfter(
 }
 
 /**
- * Le partage de position qui accorde ou retire sa batterie (#19204) rejoue, pour chacun des
- * lecteurs touchés, la batterie de la paire : `changed` vers qui gagne l'épisode en cours,
- * `cleared` vers qui le voyait et ne le voit plus. Un échec par lecteur est signalé et n'arrête pas les autres.
+ * Le partage de position qui accorde ou retire sa batterie (#19204) rejoue, pour les lecteurs
+ * touchés, la batterie de la paire — en une prise du verrou de l'émetteur (#21003, {@link refreshBatteryReaders}).
  */
 export async function refreshBatteryForReaders(params: RefreshParams, emitterId: string, readerIds: readonly string[]): Promise<void> {
-  const relay = batteryRelayDepsOf(params);
-  for (const readerId of readerIds) {
-    try {
-      await refreshBatteryBetween(relay, { userA: emitterId, userB: readerId });
-    } catch (error) {
-      params.report(error);
-    }
-  }
+  await refreshBatteryReaders(batteryRelayDepsOf(params), { emitterId, readerIds, report: params.report });
 }

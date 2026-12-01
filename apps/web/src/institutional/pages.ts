@@ -6,6 +6,7 @@ import { PAGE_HELP } from './help';
 import { PAGE_PARTNERS } from './partners';
 import { PAGE_PRIVACY } from './privacy';
 import { PAGE_TERMS } from './terms';
+import type { SitePage } from '../landing/site-chrome';
 import type { ContentPage } from './type';
 
 /**
@@ -18,7 +19,7 @@ import type { ContentPage } from './type';
  * service worker et à nginx sans document à servir. `child-safety.test.tsx`
  * confronte désormais les deux listes.
  */
-export const INSTITUTIONAL_PAGES: readonly { readonly route: string; readonly page: ContentPage }[] = [
+export const INSTITUTIONAL_PAGES: readonly { readonly route: SitePage; readonly page: ContentPage }[] = [
   { route: 'about', page: PAGE_ABOUT },
   { route: 'child-safety', page: PAGE_CHILD_SAFETY },
   { route: 'contact', page: PAGE_CONTACT },

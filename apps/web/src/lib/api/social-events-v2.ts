@@ -165,6 +165,7 @@ export function createSocialEventsV2Recorder(deps: SocialEventsV2Deps): SocialEv
         path: socialEndpoints.events,
         body: eventsBody(events, contextFor(), lane.identity.visitor),
         ...(options.keepalive === true ? { keepalive: true } : {}),
+        priority: 'low',
         ...('credential' in lane.identity ? { credential: lane.identity.credential } : {}),
         ...(lane.identity.headers === undefined ? {} : { headers: lane.identity.headers }),
       })

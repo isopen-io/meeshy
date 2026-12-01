@@ -23,6 +23,8 @@ import {
 } from '../../../../services/inactivityCheck/inactivityRelay';
 import { ADULT_BIRTH, messagingWorld, table, type CircleLink, type Row } from '../../../helpers/messaging-circle-world';
 import { batteryCacheInMemory } from '../battery/batteryWorld';
+import { prepareAccountExit } from '../../../../services/relations/accountExitLive';
+import { accountExitDepsAround } from '../relations/accountExitWorld';
 
 const PERSONNE = '6400000000000000000000e1';
 const SANG = '6400000000000000000000b1';
@@ -141,6 +143,10 @@ function monde(options: { readonly role?: string; readonly delai?: number | null
     couper: () => {
       const row = world.users.rows.find((r) => r.id === PERSONNE);
       if (row) row.inactivityCheckDisabledAt = new Date(now);
+    },
+    supprimer: (userId: string) => {
+      const row = world.users.rows.find((r) => r.id === userId);
+      if (row) Object.assign(row, { isActive: false, deletedAt: new Date(now) });
     },
     desactiver: (userId: string) => {
       const row = world.users.rows.find((r) => r.id === userId);
@@ -375,5 +381,30 @@ describe('le rattrapage et la perte d\'accès', () => {
     await reconcileInactivityOfAccount(m.deps, SANG);
     expect(m.vers(SANG).at(-1)?.event).toBe(SERVER_EVENTS.INACTIVITY_CLEARED);
     expect(m.retraits).toContainEqual({ emitterId: PERSONNE, readerId: SANG });
+  });
+});
+
+describe('quand la personne supprime son compte (#20832)', () => {
+  const partir = async (m: ReturnType<typeof monde>) => {
+    const finir = await prepareAccountExit(accountExitDepsAround(m.deps, { inactivity: m.deps }), PERSONNE);
+    m.supprimer(PERSONNE);
+    await finir({ forget: true });
+  };
+
+  it('le Sang alerté voit l\'alerte s\'effacer et sa notification retirée', async () => {
+    const m = monde();
+    await m.alerter();
+    expect(m.vers(SANG).at(-1)?.event).toBe(SERVER_EVENTS.INACTIVITY_ALERT);
+    await partir(m);
+    expect(m.vers(SANG).at(-1)?.event).toBe(SERVER_EVENTS.INACTIVITY_CLEARED);
+    expect(m.retraits).toContainEqual({ emitterId: PERSONNE, readerId: SANG });
+    expect((await inactivitySnapshotFor(m.deps, SANG)).items).toEqual([]);
+  });
+
+  it('un Sang qui avait refusé l\'alerte ne reçoit rien', async () => {
+    const m = monde();
+    await m.alerter();
+    await partir(m);
+    expect(m.vers(SANG_REFUSE)).toEqual([]);
   });
 });

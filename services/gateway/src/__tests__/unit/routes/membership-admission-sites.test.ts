@@ -46,7 +46,7 @@ const FAN_OUT = 'announceMembershipAdmission(';
  */
 const EXEMPT: ReadonlyArray<{ readonly file: string; readonly reason: string }> = [
   {
-    file: 'routes/conversations/link-admission.ts',
+    file: 'routes/conversations/link-admission-registered.ts',
     reason:
       "jointure PAR LIEN : l'arrivant est l'auteur du geste et reçoit la conversation dans la réponse "
       + "qu'il attend. Il n'est pas un tiers à prévenir — il annonce son arrivée aux autres "
