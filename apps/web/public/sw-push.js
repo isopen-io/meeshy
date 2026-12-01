@@ -102,6 +102,8 @@ const PROFILE_TYPES = ['contact_joined', 'contact_recently_active', 'device_batt
 const MAP_TYPES = ['blood_proximity'];
 /** JUMEAU de `MISSED_CALL_TYPES` (#9177) : repli d'un appel manqué sans `conversationId`. */
 const MISSED_CALL_TYPES = ['missed_call', 'CALL_MISSED', 'call_declined'];
+const ANCHORED_MESSAGE_TYPES = ['voicemail'];
+const THREAD_ANCHOR_PARAM = 'message';
 const PROGRESSION_TYPES = [
   'achievement_unlocked',
   'ACHIEVEMENT_UNLOCKED',
@@ -143,6 +145,7 @@ const TAP_FIELDS = [
   'notificationId',
   'type',
   'conversationId',
+  'messageId',
   'postId',
   'postType',
   'contentType',
@@ -201,7 +204,7 @@ const ACTOR_SUBJECT_KEY = 'acteurSujet';
  * restent dehors.
  */
 const DELIVERY_RECEIPT_TYPES = [
-  'new_message', 'message_reply', 'reply', 'message_forwarded', 'user_mentioned',
+  'new_message', 'voicemail', 'message_reply', 'reply', 'message_forwarded', 'user_mentioned',
   'new_conversation', 'new_conversation_direct', 'new_conversation_group',
   'added_to_conversation',
 ];
@@ -327,6 +330,13 @@ function demandes() {
   return { route: 'discover', params: {}, search };
 }
 
+function filDe(conversationId, data) {
+  const messageId = texte(data.messageId);
+  const search = {};
+  if (messageId !== '' && ANCHORED_MESSAGE_TYPES.indexOf(texte(data.type)) >= 0) search[THREAD_ANCHOR_PARAM] = messageId;
+  return { route: 'thread', params: { conversation: conversationId }, search };
+}
+
 /** JUMEAU de `resolveTarget()` + son repli de tap (`pushTapTarget()`). */
 function resolvePushTarget(data) {
   const postId = texte(data.postId);
@@ -339,7 +349,7 @@ function resolvePushTarget(data) {
   }
 
   const conversationId = texte(data.conversationId);
-  if (conversationId !== '') return { route: 'thread', params: { conversation: conversationId }, search: {} };
+  if (conversationId !== '') return filDe(conversationId, data);
 
   /* #18052 — « Ajouté à la communauté Y » ouvre la communauté. */
   const communityId = texte(data.communityId);
@@ -532,7 +542,7 @@ const REPLY_ACTION = 'reply';
 const COMPOSE_PARAM = 'ecrire';
 const MAPS_ORIGIN = 'https://maps.apple.com/';
 /** JUMEAU de `REPLYABLE_TYPES` (`src/lib/notifications/content-detail.ts`, `contentActionPushFields.ts`). */
-const REPLYABLE_TYPES = ['new_message', 'message_reply', 'reply', 'user_mentioned', 'message_forwarded'];
+const REPLYABLE_TYPES = ['new_message', 'voicemail', 'message_reply', 'reply', 'user_mentioned', 'message_forwarded'];
 const INVITE_FORMS = ['chat', 'join'];
 const SHARE_LINK_KEY = /^[A-Za-z0-9_-]{1,100}$/;
 
@@ -1123,6 +1133,7 @@ self.meeshyPushTarget = {
   REQUEST_TYPES: REQUEST_TYPES,
   PROFILE_TYPES: PROFILE_TYPES,
   MISSED_CALL_TYPES: MISSED_CALL_TYPES,
+  ANCHORED_MESSAGE_TYPES: ANCHORED_MESSAGE_TYPES,
   GAME_LEAGUE_TYPES: GAME_LEAGUE_TYPES,
   GAME_SEASON_TYPES: GAME_SEASON_TYPES,
   GAME_PHOTO_TYPES: GAME_PHOTO_TYPES,

@@ -20,7 +20,7 @@ const voicemail = (partial: Partial<NotificationRecord> = {}): NotificationRecor
   type: 'voicemail',
   title: 'Message de Awa après un appel manqué',
   content: 'Message après un appel manqué',
-  actor: { id: 'u-awa', username: 'awa', displayName: 'Awa' },
+  actor: { id: 'u-awa', username: 'awa', displayName: 'Awa', avatar: null },
   context: { conversationId: 'conv-1', messageId: 'msg-vm', conversationType: 'direct' },
   metadata: {},
   state: { isRead: false, createdAt: '2026-12-01T08:00:00.000Z' },

@@ -6,7 +6,7 @@ import { attachmentSrc } from '@/lib/api/media-url';
 import { answerWellnessCheck } from '@/lib/inactivity/wellness-answer';
 import { translateNotificationRow } from '@/lib/i18n-notification-row-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
-import { notificationAccent, notificationFamily } from '@/lib/notifications/categories';
+import { notificationAccent } from '@/lib/notifications/categories';
 import { bannerActions, bannerAudio } from '@/lib/notifications/content-detail';
 import { inAppBannerStore } from '@/lib/notifications/in-app-banner';
 import { BANNER_LIFETIME_MS, bannerPresentation, bannerSwipeOutcome, type BannerPresentation } from '@/lib/notifications/in-app-banner-view';
@@ -23,7 +23,7 @@ import { GlyphSvg } from './glyph';
 import { GLYPHS } from './glyphs';
 import { milestoneGlyph } from './milestone-glyph';
 import { preloadConversationPreview } from './conversation-preview-chunks';
-import { CategoryGlyphView } from './notification-category-glyph';
+import { NotificationTypeGlyphView, notificationBadgeKey } from './notification-category-glyph';
 import { CONTENT_GLYPHS, GameMedallion, MilestoneMedallion, TargetLink, type SurfaceProps } from './notification-row';
 
 /**
@@ -60,7 +60,7 @@ function Leading({ notification, banner, accent }: { readonly notification: Noti
     <span className="relative shrink-0" style={{ filter: 'drop-shadow(0 2px 4px var(--color-scrim-soft))' }}>
       <PeerAvatar presenceKey={notification.actor?.id} initials={initialsOf(notification.actor?.displayName ?? banner.headline)} color={accent} size={44} {...(avatar === null ? {} : { src: avatar })} />
       <span
-        data-banner-type-badge
+        data-banner-type-badge={notificationBadgeKey(notification.type)}
         aria-hidden="true"
         className="absolute grid place-items-center rounded-full text-ios-on-brand"
         style={{
@@ -72,7 +72,7 @@ function Leading({ notification, banner, accent }: { readonly notification: Noti
           boxShadow: '0 0 0 2px var(--color-ios-surface)',
         }}
       >
-        <CategoryGlyphView category={notificationFamily(notification.type)} size={10} />
+        <NotificationTypeGlyphView type={notification.type} size={10} />
       </span>
     </span>
   );
