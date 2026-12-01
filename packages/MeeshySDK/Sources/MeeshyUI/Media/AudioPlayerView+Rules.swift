@@ -153,7 +153,7 @@ nonisolated public struct AudioKindPresentation: Equatable, Sendable {
 }
 
 extension AudioKindPresentation.Heading {
-    var symbol: String {
+    nonisolated var symbol: String {
         switch self {
         case .talkie: return "antenna.radiowaves.left.and.right"
         case .voicemail: return "recordingtape"
@@ -173,7 +173,7 @@ extension AudioKindPresentation.Heading {
     }
 
     /// Le nom du fichier, pour un fichier audio seulement : un talkie ou une messagerie ne le montrent jamais.
-    var detail: String? {
+    nonisolated var detail: String? {
         guard case .file(let name) = self, !name.isEmpty else { return nil }
         return name
     }

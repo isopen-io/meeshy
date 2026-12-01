@@ -38,6 +38,7 @@ struct AudioKindPresentationTests {
     }
 
     @Test("chaque titre a son libellé et son glyphe, jamais une clé brute")
+    @MainActor
     func everyHeading_hasALabelAndASymbol() {
         for heading in [AudioKindPresentation.Heading.talkie, .voicemail, .file(name: "")] {
             #expect(!heading.title.isEmpty)
