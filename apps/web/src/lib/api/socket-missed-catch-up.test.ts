@@ -18,6 +18,7 @@ import { FRIENDS_QUERY_PREFIX } from './friends-keys';
 import { TWO_FACTOR_QUERY_KEY } from './account-security';
 import { attachmentStatusDetailsQueryKey } from './attachments';
 import { conversationMembersQueryKey } from './conversation-members';
+import { groupChallengeWeekQueryKey } from './game-group-challenge';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY } from './game-state-order';
 import {
   PACKS_QUERY_ROOT,
@@ -673,6 +674,7 @@ describe('#20438 — les familles écrites par un écouteur socket se rattrapent
     ['la fiche d’une communauté', [...COMMUNITIES_QUERY_ROOT, 'detail', 'k1'] as const],
     ['les membres d’une communauté', [...COMMUNITIES_QUERY_ROOT, 'members', 'k1'] as const],
     ['la progression du Jeu', ENGAGEMENT_PROGRESS_QUERY_KEY],
+    ['la semaine du défi d’un groupe', groupChallengeWeekQueryKey('c1')],
     ['ma bibliothèque de stickers', STICKERS_QUERY_KEY],
     ['la vitrine des packs', [...PACK_SHOP_QUERY_ROOT, 'all'] as const],
     ['l’étagère des packs de stickers', [...STICKER_PACKS_QUERY_ROOT, 'installed'] as const],
