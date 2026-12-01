@@ -84,6 +84,10 @@ struct SceneWindowAnchorView: UIViewRepresentable {
     final class AnchorView: UIView {
         var anchor: SceneInsetsAnchor?
 
+        // MeeshyUI compile sous isolation MainActor par défaut : la deinit synthétisée y est ISOLÉE et tue
+        // xctest au démontage (iOS 18.4+/26, Swift #85663). Garde : MeeshyUIDeinitSourceGuardTests + passe binaire.
+        nonisolated deinit {}
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
             anchor?.attach(to: window)
