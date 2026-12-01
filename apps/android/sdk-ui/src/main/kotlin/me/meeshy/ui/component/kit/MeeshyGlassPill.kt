@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidedValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -40,7 +42,7 @@ import me.meeshy.ui.theme.MeeshyMediaChromeColors
  * Elle ne porte aucun geste, ne joue aucune haptique, n'observe aucun magasin et ne lit pas le ton de l'hôte : seule la
  * surface de K01 le lit. Le verre est demandé UNE fois, pour la pilule et tout ce qu'elle porte ; les boutons posés dedans
  * sont emboîtés par K01 (jamais de verre sur du verre). Sans bouton, sans action principale ni dessus, elle ne rend rien :
- * jamais une bande vide.
+ * jamais une bande vide ; une rangée qui se mesure vide (aucun élément émis) ne porte ni nom, ni débord, ni toucher.
  *
  * Le verre suit la taille de son contenu par un morphisme de 250 ms (200 ms, sans ressort, sous « réduire les animations »),
  * ancré en bas, le contenu rogné à sa forme ; la première mesure ne joue rien. La pilule déborde de 8 dp, invisibles : un
@@ -65,16 +67,29 @@ public fun MeeshyGlassPill(
     val hasAbove = above != null
     val showsRow = presence.showsRow && (buttons != null || primary != null)
     val overflow = MeeshyGlassPillRecipe.OVERFLOW.dp
+    val rowIsEmpty = remember { mutableStateOf(false) }
+    val reportsRowEmpty = remember<(Boolean) -> Unit> { { empty -> if (rowIsEmpty.value != empty) rowIsEmpty.value = empty } }
+    val carries = MeeshyGlassPillRecipe.carriesGlass(
+        hasButtons = buttons != null,
+        hasPrimary = primary != null,
+        hasAbove = hasAbove,
+        showsRow = presence.showsRow,
+        rowMeasuresEmpty = rowIsEmpty.value,
+    )
 
     MeeshyGlassPillStow(presence = presence, onRevive = onRevive, modifier = modifier) {
         Box(
-            Modifier
-                .semantics {
-                    contentDescription = label
-                    isTraversalGroup = true
-                }
-                .padding(overflow)
-                .pointerInput(Unit) { },
+            if (carries) {
+                Modifier
+                    .semantics {
+                        contentDescription = label
+                        isTraversalGroup = true
+                    }
+                    .pointerInput(Unit) { }
+                    .padding(overflow)
+            } else {
+                Modifier.clearAndSetSemantics { }
+            },
         ) {
             CompositionLocalProvider(*tonePosed(tone)) {
                 MeeshyGlass(
@@ -90,6 +105,7 @@ public fun MeeshyGlassPill(
                         primary = primary,
                         above = above,
                         buttons = buttons,
+                        onRowMeasuresEmpty = reportsRowEmpty,
                     )
                 }
             }
@@ -121,6 +137,7 @@ private fun MeeshyGlassPillBody(
     primary: (@Composable () -> Unit)?,
     above: (@Composable () -> Unit)?,
     buttons: (@Composable (MeeshyGlassButtonSize) -> Unit)?,
+    onRowMeasuresEmpty: (Boolean) -> Unit,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val capped = when {
@@ -128,7 +145,7 @@ private fun MeeshyGlassPillBody(
         layout is MeeshyGlassPillLayout.Spread -> Modifier.widthIn(max = layout.maxWidth).fillMaxWidth()
         else -> Modifier
     }
-    MeeshyGlassPillMorphing(millis = MeeshyGlassPillRecipe.sizeMillis(reduceMotion)) {
+    MeeshyGlassPillMorphing(millis = MeeshyGlassPillRecipe.sizeMillis(reduceMotion), rowShown = showsRow) {
         Column(modifier = capped) {
             above?.invoke()
             if (showsDivider) PillDivider()
@@ -137,6 +154,7 @@ private fun MeeshyGlassPillBody(
                     buttons = buttons,
                     primary = primary,
                     spreads = layout.isSpread,
+                    onMeasuresEmpty = onRowMeasuresEmpty,
                     modifier = if (hasAbove || layout.isSpread) Modifier.fillMaxWidth() else Modifier,
                 )
             }

@@ -399,6 +399,7 @@ class MeeshyGlassPillTest {
         val FILES = listOf(
             "MeeshyGlassPill.kt", "MeeshyGlassPillRecipe.kt", "MeeshyGlassPillFit.kt", "MeeshyGlassPillPresenceRule.kt",
             "MeeshyGlassPillDock.kt", "MeeshyGlassPillStow.kt", "MeeshyGlassPillRow.kt", "MeeshyGlassPillScroll.kt",
+            "MeeshyGlassPillMorph.kt",
         )
     }
 }
