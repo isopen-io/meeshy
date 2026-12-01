@@ -29,6 +29,7 @@ import me.meeshy.sdk.mention.MentionSearch
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.sdk.model.ParticipantPermissions
 import me.meeshy.sdk.model.ConversationDraft
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffectFlags
@@ -564,6 +565,32 @@ class ChatComposerControllerTest {
         assertThat(state.isEndToEnd).isFalse()
         assertThat(state.composerAffordances.canSendText).isTrue()
         assertThat(state.viewerMayWrite).isTrue()
+    }
+
+    // --- guest families (#13531) ---------------------------------------------------------------
+
+    @Test
+    fun `a large paste of a guest whose link closes text files stays in the field instead of becoming a txt`() = runTest {
+        val guest = ParticipantPermissions.defaultUser.copy(allowedAttachmentKinds = listOf("audio"))
+        val r = rig(initial = ChatUiState(conversationId = "c1", composerPermissions = guest))
+        val pasted = "a".repeat(LargePasteDetector.MIN_TOTAL_LENGTH + 1)
+
+        r.controller.onDraftChange(pasted)
+
+        assertThat(r.state.clipboardContent).isNull()
+        assertThat(r.text.text).isEqualTo(pasted)
+    }
+
+    @Test
+    fun `a large paste of a guest whose link opens text files is still folded into a txt`() = runTest {
+        val guest = ParticipantPermissions.defaultUser.copy(allowedAttachmentKinds = listOf("text", "audio"))
+        val r = rig(initial = ChatUiState(conversationId = "c1", composerPermissions = guest))
+        val pasted = "a".repeat(LargePasteDetector.MIN_TOTAL_LENGTH + 1)
+
+        r.controller.onDraftChange(pasted)
+
+        assertThat(r.state.clipboardContent?.text).isEqualTo(pasted)
+        assertThat(r.text.text).isEmpty()
     }
 
     // --- sticker (#14334) -----------------------------------------------------------------------
