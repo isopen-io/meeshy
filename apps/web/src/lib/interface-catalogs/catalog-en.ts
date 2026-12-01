@@ -32,6 +32,7 @@ import enEphemeral from './catalog-en-ephemeral';
 import enWriteRestriction from './catalog-en-write-restriction';
 import enConversationCard from './catalog-en-conversation-card';
 import enContentCard from './catalog-en-content-card';
+import enContentOrigin from './catalog-en-content-origin';
 import enStoriesMine from './catalog-en-stories-mine';
 import enContactCard from './catalog-en-contact-card';
 import enQuote from './catalog-en-quote';
@@ -1084,6 +1085,7 @@ const en = {
   ...enMessageCard,
   ...enConversationCard,
   ...enContentCard,
+  ...enContentOrigin,
   ...enStoriesMine,
   'settings.tools.sounds': 'My sounds',
   'settings.section.packs': 'Packs and downloads',

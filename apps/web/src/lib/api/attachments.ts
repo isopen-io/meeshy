@@ -1,4 +1,5 @@
 import * as attachmentsEndpoints from '@meeshy/shared/api/endpoints/attachments';
+import type { AudioKind, DeclarableOrigin } from '@meeshy/shared/types/content-origin';
 
 import type { ConversationsDeps } from './conversations';
 import { uploadedAttachmentsOf } from './fixtures';
@@ -40,15 +41,25 @@ export type PendingUpload = {
    * plutôt que d'en fabriquer une troisième pour le même fichier. Sans
    * effet sur le port réel : `formDataOf` ne le sert jamais au fil. */
   readonly localId?: string;
+  readonly origin?: DeclarableOrigin;
+  readonly audioKind?: AudioKind;
 };
+
+function declaredMetadataOf(p: PendingUpload): Record<string, unknown> {
+  return {
+    ...(p.durationMs === undefined ? {} : { duration: p.durationMs }),
+    ...(p.origin === undefined ? {} : { origin: p.origin }),
+    ...(p.origin === 'captured' ? { capturedInApp: true } : {}),
+    ...(p.audioKind === undefined ? {} : { audioKind: p.audioKind }),
+  };
+}
 
 function formDataOf(pending: readonly PendingUpload[]): FormData {
   const form = new FormData();
   pending.forEach((p, index) => {
     form.append('files', p.file, p.file.name);
-    if (p.durationMs !== undefined) {
-      form.append(`metadata_${index}`, JSON.stringify({ duration: p.durationMs }));
-    }
+    const metadata = declaredMetadataOf(p);
+    if (Object.keys(metadata).length > 0) form.append(`metadata_${index}`, JSON.stringify(metadata));
   });
   return form;
 }

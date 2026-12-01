@@ -294,6 +294,7 @@ describe('useRecorder — stop()/cancel() et le seuil de 0,5 s (#5668)', () => {
 
     expect(box.result?.kind).toBe('audio');
     expect(box.result?.durationMs).toBe(2000);
+    expect(box.result?.origin).toBe('captured');
     expect(stateOf(el).status).toBe('idle');
   });
 

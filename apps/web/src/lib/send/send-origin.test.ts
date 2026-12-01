@@ -115,7 +115,7 @@ describe('chaque pièce déclare son origine (#21177)', () => {
         headers: { 'Upload-Offset': '3' },
       });
     }) as typeof fetch;
-    const base = { source: 'gateway', base: 'https://gate.example', credential: () => ({ kind: 'registered', token: 't' }), fetchImpl, checkpoints: null } as const;
+    const base = { source: 'gateway', base: 'https://gate.example', credential: () => ({ kind: 'registered', token: 't' }) as const, fetchImpl, checkpoints: null } as const;
     await uploadMessageAttachment({ ...base, file: file('film.mp4', 'video/mp4'), origin: 'captured' });
     await uploadMessageAttachment({ ...base, file: file('doc.pdf', 'application/pdf'), origin: 'pasted' });
     await uploadMessageAttachment({ ...base, file: file('vieux.pdf', 'application/pdf') });

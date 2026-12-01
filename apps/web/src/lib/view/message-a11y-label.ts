@@ -7,6 +7,7 @@ import { forwardAttributionOf, forwardLabelOf, systemRowLabel, systemRowOf } fro
 import { bodyKindOf, moodCitationOf, placeOf, storyCitationOf } from './message-body';
 import { statusLabel } from './message-status-label';
 import { endToEndSealed } from './end-to-end-sealed';
+import { carriesExternalOrigin } from './content-origin';
 import { time } from '@/lib/grouping';
 import { rendersContent, type ProtectionKind, type RevealPhase } from '@/lib/reading-mode/protection';
 import type { Attachment, Message } from '@/lib/api/types';
@@ -362,6 +363,7 @@ export function composeMessageLabel({
     }
   }
 
+  if (carriesExternalOrigin(message)) segments.push(lowerFirst(translate(language, 'bubble.meta.externalOrigin'), language));
   segments.push(time(message.createdAt));
 
   /* L'ACCUSÉ reprend le vocabulaire TRADUIT du pied de rangée (`statusLabel`,

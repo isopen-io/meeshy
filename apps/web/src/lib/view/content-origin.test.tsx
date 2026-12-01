@@ -43,6 +43,7 @@ const message = (partial: Record<string, unknown> = {}): Message =>
     isEncrypted: false,
     translations: [],
     createdAt: new Date('2026-11-30T14:06:00.000Z'),
+    timestamp: new Date('2026-11-30T14:06:00.000Z'),
     ...partial,
   }) as Message;
 
