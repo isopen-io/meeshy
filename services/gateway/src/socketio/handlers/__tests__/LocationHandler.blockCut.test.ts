@@ -355,4 +355,30 @@ describe('LocationHandler.cutPair — un blocage coupe le partage en cours, sans
     expect(excepts[excepts.length - 1]).toContain(ROOMS.user(BOB));
     expect(excepts.every(e => e.includes(ROOMS.user(BOB)))).toBe(true);
   });
+  it('une session INCONNUE (après redémarrage) dont les points partaient au pair lui retire aussi l\'épingle', async () => {
+    const world = makeWorld();
+    const alice = world.connect('s-alice', ALICE);
+    world.connect('s-bob', BOB);
+    world.connect('s-carol', CAROL);
+    await move(world, alice);
+    expect(updated(world.emissions)[0].except).toEqual([]);
+
+    await world.handler.cutPair({ userA: BOB, userB: ALICE });
+
+    const stops = stopped(world.emissions).map(e => [e.target, (e.data as { userId: string }).userId, (e.data as { conversationId: string }).conversationId]);
+    expect(stops).toEqual([['s-bob', ALICE, CONV_ID]]);
+  });
+
+  it('un identifiant en MAJUSCULES coupe quand même à l\'instant : exclusion et retrait visent la room réelle', async () => {
+    const world = makeWorld();
+    const alice = world.connect('s-alice', ALICE);
+    world.connect('s-bob', BOB);
+    await share(world, alice);
+
+    await world.handler.cutPair({ userA: ALICE, userB: BOB.toUpperCase() });
+    await move(world, alice);
+
+    expect(stopped(world.emissions).map(e => e.target)).toEqual(['s-bob']);
+    expect(updated(world.emissions)[0].except).toContain(ROOMS.user(BOB));
+  });
 });

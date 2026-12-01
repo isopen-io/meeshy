@@ -297,6 +297,10 @@ const userOfSessionKey = (key: string): string => {
   const separator = key.indexOf(':');
   return key.slice(separator + 1 + Number(key.slice(0, separator)) + 1);
 };
+const conversationOfSessionKey = (key: string): string => {
+  const separator = key.indexOf(':');
+  return key.slice(separator + 1, separator + 1 + Number(key.slice(0, separator)));
+};
 
 export class LocationHandler {
   private io: SocketIOServer;
@@ -815,18 +819,30 @@ export class LocationHandler {
    * position, et un partage déjà terminé n'en annonce pas un second.
    */
   async cutPair(pair: { readonly userA: string; readonly userB: string }): Promise<void> {
+    // Les rooms personnelles sont en minuscules : un pair rangé dans une autre
+    // casse ne serait ni exclu ni joint par le retrait.
+    const userA = pair.userA.toLowerCase();
+    const userB = pair.userB.toLowerCase();
     const peerOf = (userId: string): string | null => {
       const id = userId.toLowerCase();
-      if (id === pair.userA.toLowerCase()) return pair.userB;
-      return id === pair.userB.toLowerCase() ? pair.userA : null;
+      if (id === userA) return userB;
+      return id === userB ? userA : null;
     };
-    [[pair.userA, pair.userB], [pair.userB, pair.userA]].forEach(([userId, peer]) => {
-      const key = userId.toLowerCase();
-      this.recentCuts.set(key, new Set([...(this.recentCuts.get(key) ?? []), peer]));
+    [[userA, userB], [userB, userA]].forEach(([userId, peer]) => {
+      this.recentCuts.set(userId, new Set([...(this.recentCuts.get(userId) ?? []), peer]));
     });
-    [...this.unknownSessionVerdicts.keys()]
-      .filter(key => peerOf(userOfSessionKey(key)) !== null)
-      .forEach(key => this.unknownSessionVerdicts.delete(key));
+    // Une session INCONNUE (antérieure au redémarrage) dont les points partaient
+    // au pair lui a posé une épingle : elle se retire comme celle d'une session
+    // connue, avant que le verdict retenu ne s'efface.
+    const unknownPinned = [...this.unknownSessionVerdicts.keys()].flatMap(key => {
+      const userId = userOfSessionKey(key);
+      const peer = peerOf(userId);
+      if (peer === null) return [];
+      const verdict = this.unknownSessionVerdicts.get(key);
+      this.unknownSessionVerdicts.delete(key);
+      const reachedPeer = verdict !== undefined && verdict !== 'refused' && ![...verdict].some(id => id.toLowerCase() === peer);
+      return reachedPeer ? [{ pinned: { conversationId: conversationOfSessionKey(key), userId }, peer }] : [];
+    });
 
     const now = this.now();
     const cut = [...this.sessions].flatMap(([key, session]) => {
@@ -836,15 +852,16 @@ export class LocationHandler {
     cut.forEach(({ key, session, peer }) =>
       this.sessions.set(key, { ...session, blockRelated: new Set([...session.blockRelated, peer]) }));
 
-    const retractions = await Promise.allSettled(cut
-      .filter(({ session }) => now < session.expiresAt)
-      .map(({ session, peer }) => this._retractPinFrom(session, peer)));
+    const retractions = await Promise.allSettled([
+      ...cut.filter(({ session }) => now < session.expiresAt).map(({ session, peer }) => this._retractPinFrom(session, peer)),
+      ...unknownPinned.map(({ pinned, peer }) => this._retractPinFrom(pinned, peer)),
+    ]);
     retractions
       .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
       .forEach(result => logger.error('live location pin not retracted after block', { error: result.reason }));
   }
 
-  private async _retractPinFrom(session: LiveLocationSession, peerId: string): Promise<void> {
+  private async _retractPinFrom(session: Pick<LiveLocationSession, 'conversationId' | 'userId'>, peerId: string): Promise<void> {
     const room = ROOMS.conversation(session.conversationId);
     const eventData: LocationLiveStoppedEventData = {
       conversationId: session.conversationId,
