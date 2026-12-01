@@ -177,7 +177,7 @@ class MeeshyObjectMenuTest {
     }
 
     @Test
-    fun `une liste vide ferme le menu une fois ; une ancre pas encore posee n'est pas une ancre disparue`() {
+    fun `une liste vide ferme le menu une fois, et une ancre pas encore posee n'est pas une ancre disparue`() {
         assertThat(MeeshyObjectMenuDismissal.isEmpty(isPresented = true, rowCount = 0)).isTrue()
         assertThat(MeeshyObjectMenuDismissal.isEmpty(isPresented = true, rowCount = 1)).isFalse()
         assertThat(MeeshyObjectMenuDismissal.isEmpty(isPresented = false, rowCount = 0)).isFalse()

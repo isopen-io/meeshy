@@ -113,11 +113,12 @@ class MeeshyObjectMenuBehaviorTest {
         show { Scene(open = true) }
 
         val menu = compose.onNodeWithTag(MeeshyObjectMenuTags.MENU).getUnclippedBoundsInRoot()
-        val screenHeight = compose.onNodeWithTag(MeeshyObjectMenuTags.SCRIM).getUnclippedBoundsInRoot().height.value
+        val screen = compose.onNodeWithTag(MeeshyObjectMenuTags.SCRIM).getUnclippedBoundsInRoot()
+        val screenHeight = (screen.bottom - screen.top).value
 
         assertThat(menu.top.value).isAtLeast(0f)
         assertThat(menu.bottom.value).isAtMost(screenHeight)
-        assertThat(menu.width.value).isEqualTo(MeeshyObjectMenuRecipe.WIDTH)
+        assertThat((menu.right - menu.left).value).isEqualTo(MeeshyObjectMenuRecipe.WIDTH)
     }
 
     @Test
