@@ -89,6 +89,34 @@ nonisolated enum MediaKindLabel {
         }
     }
 
+    /// L'aperçu d'une pièce RÉELLE (#21179) : un audio dit ce qu'il EST, depuis sa nature déclarée — le vocal
+    /// reste « 🎙️ Message vocal », le talkie et la messagerie reprennent les libellés de la ligne de liste
+    /// (`attachment.talkie`, `attachment.voicemail`) sous leur glyphe, un fichier audio montre son nom. Sans
+    /// nature déclarée, l'aperçu de sa famille.
+    static func summary(for attachment: MessageAttachment,
+                        bundle: Bundle = .main,
+                        locale: Locale = .current) -> String {
+        guard attachment.type == .audio, let declared = attachment.audioKind else {
+            return summary(kind(for: attachment.type), bundle: bundle, locale: locale)
+        }
+        switch declared {
+        case .voice:
+            return summary(.audio, bundle: bundle, locale: locale)
+        case .talkie:
+            let label = String(localized: "attachment.talkie", defaultValue: "Talkie", bundle: bundle, locale: locale)
+            return "\(ConversationPreviewIcon.talkie.glyph) \(label)"
+        case .voicemail:
+            let label = String(localized: "attachment.voicemail", defaultValue: "Message après un appel manqué",
+                               bundle: bundle, locale: locale)
+            return "\(ConversationPreviewIcon.voicemail.glyph) \(label)"
+        case .file:
+            let label = attachment.originalName.isEmpty
+                ? String(localized: "attachment.audio", defaultValue: "Audio", bundle: bundle, locale: locale)
+                : attachment.originalName
+            return "\(ConversationPreviewIcon.audio.glyph) \(label)"
+        }
+    }
+
     // MARK: - Cas nommé : la puce d'un vocal fraîchement enregistré
 
     /// Titre d'un vocal REÇU, sans durée ni nom de fichier : la surface porte
