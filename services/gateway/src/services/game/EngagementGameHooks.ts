@@ -105,7 +105,7 @@ export class EngagementGameHooks {
     this.glory = new GloryService(prisma);
     this.trophies = new TrophyService(prisma);
     this.flame = new FlameService(prisma);
-    this.groupChallenges = new GroupChallengeService(prisma);
+    this.groupChallenges = new GroupChallengeService(prisma, deps.emitIO ? { emitIO: deps.emitIO } : {});
     this.missions = new MissionService(prisma, {
       creditPoints,
       glory: this.glory,
