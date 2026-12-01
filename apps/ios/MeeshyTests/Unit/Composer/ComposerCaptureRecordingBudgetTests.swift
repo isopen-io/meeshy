@@ -245,6 +245,7 @@ final class ComposerCaptureProgressDisplayTests: XCTestCase {
 
 /// **La caméra du fil se plafonne à 5 min et compte ses dix dernières secondes** (#21184) ;
 /// story, post et réel gardent leur barre sans compte à rebours.
+@MainActor
 final class ConversationCameraCaptureLimitTests: XCTestCase {
 
     private func frenchTable() throws -> (bundle: Bundle, locale: Locale) {
