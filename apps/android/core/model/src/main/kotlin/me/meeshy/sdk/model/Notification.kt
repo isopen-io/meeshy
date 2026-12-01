@@ -132,6 +132,8 @@ enum class MeeshyNotificationType(val wire: String) {
     @SerialName("message_deleted") MESSAGE_DELETED("message_deleted"),
     @SerialName("message_pinned") MESSAGE_PINNED("message_pinned"),
     @SerialName("message_forwarded") MESSAGE_FORWARDED("message_forwarded"),
+    /** #21239 : un message laissé par l'appelant après un appel manqué (#21180), rangé parmi les messages. */
+    @SerialName("voicemail") VOICEMAIL("voicemail"),
     @SerialName("new_conversation") NEW_CONVERSATION("new_conversation"),
     @SerialName("new_conversation_direct") NEW_CONVERSATION_DIRECT("new_conversation_direct"),
     @SerialName("new_conversation_group") NEW_CONVERSATION_GROUP("new_conversation_group"),

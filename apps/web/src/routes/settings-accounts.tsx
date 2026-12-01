@@ -60,10 +60,13 @@ export function AccountSwitcherSheet({
 }) {
   const [list, setList] = useState<readonly DeviceAccount[]>(() => accounts.vault.list());
 
+  /* Le compte actif est admis comme à sa connexion : une session ouverte
+     hors de l'écran de connexion (inscription, lien magique) entre ainsi
+     sous la limite des sessions gardées dès que la liste se montre (#21245). */
   useEffect(() => {
-    accounts.vault.noteActive(activeUser);
+    accounts.switcher.admit(activeUser);
     setList(accounts.vault.list());
-  }, [accounts.vault, activeUser.id]);
+  }, [accounts.vault, accounts.switcher, activeUser.id]);
 
   const choose = (account: DeviceAccount) => {
     if (accounts.switcher.switchTo(account.user.id) === 'switched') {

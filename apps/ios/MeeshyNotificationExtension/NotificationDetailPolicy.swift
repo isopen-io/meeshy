@@ -28,7 +28,7 @@ nonisolated enum NotificationDetailPolicy {
     /// RÉACTION porte le `messageId` du message réagi, pas un message qui
     /// arrive : « Ouvrir dans Plans » sous « a réagi 👍 » serait faux.
     private static let refinableTypes: Set<String> = [
-        "new_message", "message_reply", "reply", "message_forwarded",
+        "new_message", "voicemail", "message_reply", "reply", "message_forwarded",
     ]
 
     /// La catégorie finale : `MEESHY_LOCATION` / `MEESHY_CONTACT` /

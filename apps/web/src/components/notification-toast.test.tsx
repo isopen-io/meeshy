@@ -57,3 +57,25 @@ describe('la bannière in-app', () => {
     expect(html).toContain('href="/post/p1?from=notification"');
   });
 });
+
+describe('la bannière d’une messagerie d’appel manqué (#21239)', () => {
+  const voicemail = record({
+    type: 'voicemail',
+    title: 'Message de Grace après un appel manqué',
+    content: 'Message après un appel manqué',
+    context: { conversationId: 'c1', messageId: 'm-vm', conversationType: 'direct' },
+  });
+  const badgeOf = (html: string) => html.slice(html.indexOf('data-banner-type-badge'), html.indexOf('</span>', html.indexOf('data-banner-type-badge')));
+
+  test('sa pastille porte l’icône de la messagerie, celle d’un message ordinaire l’icône des messages', () => {
+    const vm = badgeOf(renderToStaticMarkup(<NotificationBanner notification={voicemail} onDismiss={noop} />));
+    const message = badgeOf(renderToStaticMarkup(<NotificationBanner notification={record({})} onDismiss={noop} />));
+    expect(vm).toContain('data-banner-type-badge="voicemail"');
+    expect(message).toContain('data-banner-type-badge="messages"');
+  });
+
+  test('elle ouvre la conversation sur le vocal', () => {
+    const html = renderToStaticMarkup(<NotificationBanner notification={voicemail} onDismiss={noop} />);
+    expect(html).toContain('href="/c/c1?message=m-vm"');
+  });
+});

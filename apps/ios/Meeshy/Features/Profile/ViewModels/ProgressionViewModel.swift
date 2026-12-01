@@ -57,6 +57,8 @@ final class ProgressionViewModel: ObservableObject {
     /// SOUS le détail resté ouvert : rien ne changeait là où l'on regardait, et
     /// l'on retouchait. Effacé au geste suivant.
     @Published private(set) var mintError: String?
+    /// Le dernier geste arrivé HORS de la plage de « Pour toi » (#21268), ou `nil` : la carte le dit une minute.
+    @Published private(set) var personalOutsideAt: Date?
 
     /**
      * L'identifiant d'IDEMPOTENCE, généré une fois par INTENTION de frappe et
@@ -77,6 +79,7 @@ final class ProgressionViewModel: ObservableObject {
     private var gameUpdates: AnyCancellable?
     /// `game:missions-updated` et le retour au premier plan (#16425) : les défis et les succès se relisent en silence.
     private var liveRefreshes: AnyCancellable?
+    private var outsideWindow: AnyCancellable?
     /// La relecture en direct EN VOL ; une rafale reçue pendant ce temps n'en relance qu'une, à son atterrissage.
     private var liveRead: Task<Void, Never>?
     private var liveReadQueued = false
@@ -144,7 +147,8 @@ final class ProgressionViewModel: ObservableObject {
         networkMonitor: any NetworkMonitorProviding = NetworkMonitor.shared,
         currentUserId: String = AuthManager.shared.currentUser?.id ?? "",
         notebook: GamePhotoNotebooking? = nil,
-        liveRefresh: AnyPublisher<Void, Never>? = nil
+        liveRefresh: AnyPublisher<Void, Never>? = nil,
+        personalOutsideWindow: AnyPublisher<Date?, Never>? = nil
     ) {
         self.service = service
         self.gameService = gameService
@@ -163,6 +167,9 @@ final class ProgressionViewModel: ObservableObject {
         self.liveRefreshes = (liveRefresh ?? GameLiveRefresh.triggers())
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.refreshLive() }
+        self.outsideWindow = (personalOutsideWindow ?? GamePersonalOutsideWindow.live())
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] at in self?.personalOutsideAt = at }
         if let known = Self.lastKnown[cacheKey] { _ = adopt(known) }
     }
 

@@ -838,8 +838,9 @@ final class MessageListViewController: UIViewController {
     /// Portée non-`private` pour rester directement testable (même patron
     /// que `fireOrDeferRecoveryInvalidation` de `MessageListLayout`).
     func messageIdsInGroup(endingAt lastLocalId: String) -> [String] {
-        guard let lastIndex = store.index(of: lastLocalId) else { return [lastLocalId] }
-        return MessageGroupRules.idsInGroup(endingAt: lastLocalId, lastIndex: lastIndex, messages: store.messages)
+        let window = MessageRowGrouping.displayedWindow(of: lastLocalId, prep: lastSnapshotPrep, store: store)
+        guard let lastIndex = window.index else { return [lastLocalId] }
+        return MessageGroupRules.idsInGroup(endingAt: lastLocalId, lastIndex: lastIndex, messages: window.records)
     }
 
     // MARK: - Snapshot

@@ -58,6 +58,7 @@ public object NotificationTypeToggle {
             ),
         ) { it.newMessageEnabled },
         ToggleGroup(setOf("message_reply", "reply")) { it.replyEnabled },
+        ToggleGroup(setOf("voicemail")) { it.voicemailEnabled },
         ToggleGroup(setOf("user_mentioned", "mention", "MENTION")) { it.mentionEnabled },
         ToggleGroup(setOf("message_reaction", "reaction", "MESSAGE_REACTION")) { it.reactionEnabled },
         ToggleGroup(setOf("post_like", "POST_LIKE")) { it.postLikeEnabled },

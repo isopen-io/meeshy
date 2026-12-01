@@ -38,7 +38,7 @@ function shellPushPlugin(): ShellPushPlugin {
 export function shellPushUrl(target: PushTapTarget): string {
   switch (target.route) {
     case 'thread':
-      return href('thread', target.params);
+      return href('thread', target.params, target.search);
     case 'story':
       return href('story', target.params);
     case 'post':
