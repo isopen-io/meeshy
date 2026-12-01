@@ -97,4 +97,5 @@
     <string name="shareLink_detail_uses">الاستخدامات</string>
     <string name="shareLink_detail_usesUnlimited">%1$d / غير محدود</string>
     <string name="share_links_copy_a11y">نسخ الرابط</string>
+    <string name="conversations_badge_locked">مقفل</string>
 </resources>
