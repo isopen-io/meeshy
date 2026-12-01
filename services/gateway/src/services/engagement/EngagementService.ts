@@ -389,6 +389,7 @@ export class EngagementService {
       dayKey: civilDayKey(today),
       timezone: inputs.timezone,
       record: Math.max(levelForUnlocks({ score: inputs.engagementScore, levelRecord: Math.max(inputs.levelRecord ?? 0, inputs.levelMaxLifetime ?? 0) || null }), inputs.levelRecord ?? 0),
+      ...(conversationId !== undefined ? { conversationId } : {}),
     });
     return true;
   }
