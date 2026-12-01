@@ -113,6 +113,9 @@ public object MeeshyEdgeRailsRecipe {
     public const val LANE_FOR_REGULAR: Float = 250f
     public const val LANE_FOR_NARROW: Float = 166f
 
+    /** À partir de cette échelle de police, le mot d'une rangée passe à deux lignes et la rangée grandit (loi existante : l'hôte revient au court). */
+    public const val ACCESSIBILITY_FONT_SCALE: Float = 1.5f
+
     /** La cible tactile : 48 dp sur Android, par débord du disque et de la rangée de 44 (jamais leur encombrement). */
     public val tapTarget: Float = MeeshyControlSize.minTouchTarget.value
 
@@ -151,6 +154,10 @@ public object MeeshyEdgeRailsRecipe {
     }
 
     public fun wordLines(width: MeeshyEdgeRailWidth): Int = if (width == MeeshyEdgeRailWidth.Tight) 2 else 1
+
+    /** Les lignes du mot à une échelle de police donnée : deux aux tailles d'accessibilité, sinon celles de la largeur. */
+    public fun wordLines(width: MeeshyEdgeRailWidth, fontScale: Float): Int =
+        if (fontScale >= ACCESSIBILITY_FONT_SCALE) 2 else wordLines(width)
 
     // endregion
 
