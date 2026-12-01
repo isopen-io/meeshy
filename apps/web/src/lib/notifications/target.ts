@@ -2,6 +2,7 @@ import type { RemovedContentType } from '@meeshy/shared/types/notification';
 
 import { DISCOVER_TAB_PARAM, REQUEST_FILTER_PARAM } from '@/lib/discover/view';
 import { MAP_PERSON_PARAM } from '@/lib/shared-locations/map-person';
+import { THREAD_ANCHOR_PARAM } from '@/lib/view/thread-anchor';
 
 import type { NotificationRecord } from './record';
 
@@ -48,7 +49,7 @@ import type { NotificationRecord } from './record';
  * dit avant la CI.
  */
 export type NotificationTarget =
-  | { readonly route: 'thread'; readonly params: { readonly conversation: string } }
+  | { readonly route: 'thread'; readonly params: { readonly conversation: string }; readonly search?: Readonly<Record<string, string>> }
   | { readonly route: 'story' | 'post' | 'mood'; readonly params: { readonly post: string } }
   | { readonly route: 'discover'; readonly search: Readonly<Record<string, string>> }
   | { readonly route: 'userProfile'; readonly params: { readonly username: string } }
@@ -79,6 +80,7 @@ export type PushTapTarget = NotificationTarget | { readonly route: 'notification
 export type NotificationTargetInput = {
   readonly type?: string | undefined;
   readonly conversationId?: string | undefined;
+  readonly messageId?: string | undefined;
   readonly postId?: string | undefined;
   readonly postType?: string | undefined;
   readonly contentType?: string | undefined;
@@ -166,6 +168,8 @@ const MAP_TYPES: ReadonlySet<string> = new Set(['blood_proximity']);
  * le cas nominal (membre, ou amitié avec DM) ouvre déjà le fil.
  */
 const MISSED_CALL_TYPES: ReadonlySet<string> = new Set(['missed_call', 'CALL_MISSED', 'call_declined']);
+
+const ANCHORED_MESSAGE_TYPES: ReadonlySet<string> = new Set(['voicemail']);
 
 const PROGRESSION_TYPES: ReadonlySet<string> = new Set([
   'achievement_unlocked',
@@ -265,6 +269,14 @@ function hinted(route: string): PushTapTarget | null {
   return { route: route as 'progression' | 'settings' };
 }
 
+function threadTarget(conversationId: string, input: NotificationTargetInput): NotificationTarget {
+  const messageId = present(input.messageId);
+  const anchored = messageId !== '' && ANCHORED_MESSAGE_TYPES.has(present(input.type));
+  return anchored
+    ? { route: 'thread', params: { conversation: conversationId }, search: { [THREAD_ANCHOR_PARAM]: messageId } }
+    : { route: 'thread', params: { conversation: conversationId } };
+}
+
 /**
  * **LE NOYAU, dans l'ordre des signaux du plus FORT au plus faible** : l'entité
  * que la notification porte, puis le type du JEU (plus précis que l'indice
@@ -278,7 +290,7 @@ export function resolveTarget(input: NotificationTargetInput): PushTapTarget | n
   if (postId !== '') return { route: socialSurface(input), params: { post: postId } };
 
   const conversationId = present(input.conversationId);
-  if (conversationId !== '') return { route: 'thread', params: { conversation: conversationId } };
+  if (conversationId !== '') return threadTarget(conversationId, input);
 
   const communityId = present(input.communityId);
   if (communityId !== '') return { route: 'community', params: { community: communityId } };
@@ -315,6 +327,7 @@ export function notificationTarget(notification: NotificationRecord): Notificati
   const resolved = resolveTarget({
     type: notification.type,
     conversationId: notification.context.conversationId,
+    messageId: notification.context.messageId,
     postId: notification.context.postId,
     postType: notification.metadata.postType,
     contentType: notification.metadata.contentType,

@@ -14,13 +14,14 @@ struct PendingSessionClosure: Codable, Equatable, Sendable {
     let token: String
     let deviceId: String?
     let recordedAt: Date
-    /// #21244 — le serveur qui a émis `token`. Une fermeture ne se rejoue que
-    /// face à lui : un compte de staging fermé hors ligne ne voit jamais son
-    /// jeton partir à la production. Absente (écrite avant), elle se rejoue.
+    /// #21244 — le serveur qui a émis `token`, le seul vers lequel la
+    /// fermeture part, quel que soit l'environnement courant au rejeu.
     var serverOrigin: String? = nil
 
-    func belongs(to origin: String) -> Bool {
-        serverOrigin.map { $0 == origin } ?? true
+    /// Une fermeture écrite avant #21244 n'a pas d'origine : la build qui l'a
+    /// écrite ne parlait qu'à la production, elle n'est rejouée que là.
+    var issuingOrigin: String {
+        serverOrigin ?? MeeshyConfig.ServerEnvironment.production.origin
     }
 
     enum Replay: Equatable, Sendable {
@@ -88,15 +89,20 @@ final class SessionEnd {
     private weak var manager: AuthManager?
     private let leavingUserId: String
     private let token: String
+    /// Capturée à la sortie : changer de compte applique l'environnement du
+    /// suivant pendant que celle-ci attend encore le serveur (#21244).
+    private let serverOrigin: String
     private let lease: BackgroundTaskLease
 
     init(of manager: AuthManager, leavingUserId: String, token: String, backgroundTasks: any BackgroundTaskProviding = UIApplicationBackgroundTaskProvider()) {
         self.manager = manager
         self.leavingUserId = leavingUserId
         self.token = token
+        self.serverOrigin = MeeshyConfig.shared.serverOrigin
         self.lease = BackgroundTaskLease(provider: backgroundTasks)
         lease.begin(named: "meeshy.session-end")
-        AuthServerLogout.recordPendingClosure(userId: leavingUserId, token: token, keychain: manager.keychain)
+        AuthServerLogout.recordPendingClosure(
+            userId: leavingUserId, token: token, serverOrigin: serverOrigin, keychain: manager.keychain)
     }
 
     nonisolated deinit {}
@@ -104,7 +110,7 @@ final class SessionEnd {
     func run() async {
         defer { lease.end() }
         guard let manager else { return }
-        await AuthServerLogout.endSession(of: manager, leavingUserId: leavingUserId, token: token)
+        await AuthServerLogout.endSession(of: manager, leavingUserId: leavingUserId, token: token, serverOrigin: serverOrigin)
     }
 }
 
@@ -127,7 +133,7 @@ public enum PendingSessionClosureReplay {
 
     /// Chaque retour du réseau. Le filtre est appelé sur la file du `debounce`
     /// (utilitaire) : il ne doit hériter d'AUCUNE isolation, sans quoi Swift 6
-    /// tue l'app au premier retour du réseau (plantages du 2026-12-01).
+    /// tue l'app au premier retour du réseau.
     nonisolated static func networkReturns(of network: any NetworkMonitorProviding) -> AsyncPublisher<Publishers.Filter<AnyPublisher<Bool, Never>>> {
         network.isOfflinePublisher.filter { @Sendable offline in !offline }.values
     }
@@ -151,13 +157,15 @@ extension AuthServerLogout {
     @MainActor private static var closingTokens: Set<String> = []
 
     @MainActor
-    static func recordPendingClosure(userId: String, token: String, keychain: any KeychainStoring) {
+    static func recordPendingClosure(
+        userId: String, token: String, serverOrigin: String = MeeshyConfig.shared.serverOrigin, keychain: any KeychainStoring
+    ) {
         PendingSessionClosures(keychain: keychain).record(PendingSessionClosure(
             userId: userId,
             token: token,
             deviceId: PushDeviceIdentity.current(keychain: keychain).deviceId,
             recordedAt: Date(),
-            serverOrigin: MeeshyConfig.shared.serverOrigin
+            serverOrigin: serverOrigin
         ))
     }
 
@@ -171,19 +179,20 @@ extension AuthServerLogout {
         return true
     }
 
-    /// Rejoue chaque fermeture en attente, et l'efface quand le serveur l'a accusée ou a
-    /// refusé son jeton. Hors ligne, elle reste pour le prochain retour du réseau.
+    /// Rejoue chaque fermeture en attente vers le serveur qui a émis son jeton (#21244), et
+    /// l'efface quand ce serveur l'a accusée ou a refusé son jeton. Hors ligne, elle reste
+    /// pour le prochain retour du réseau.
     @MainActor
     static func replayPending(
         using authService: AuthServiceProviding,
         keychain: any KeychainStoring,
         currentSession: @escaping @MainActor @Sendable () -> (activeUserId: String?, authToken: String?),
         restoreRegistrations: @escaping @MainActor @Sendable () async -> Void,
-        currentOrigin: String = MeeshyConfig.shared.serverOrigin,
         delays: [TimeInterval] = defaultDelays
     ) async {
         let store = PendingSessionClosures(keychain: keychain)
-        for closure in store.all() where closure.belongs(to: currentOrigin) {
+        for closure in store.all() {
+            let origin = closure.issuingOrigin
             _ = await closingExclusively(closure.token) {
                 let session = currentSession()
                 let settled: Bool
@@ -192,7 +201,7 @@ extension AuthServerLogout {
                     settled = true
                 case .closeOnly:
                     await restoreRegistrations()
-                    settled = await run(token: closure.token, using: authService, delays: delays)
+                    settled = await run(token: closure.token, using: authService, serverOrigin: origin, delays: delays)
                 case .closeAndRelease:
                     let device = closure.deviceId.map { deviceId in
                         PushDeviceRelease(
@@ -205,7 +214,9 @@ extension AuthServerLogout {
                             restoreRegistrations: restoreRegistrations
                         )
                     }
-                    settled = await run(token: closure.token, using: authService, unregisteringPushDevice: device, delays: delays)
+                    settled = await run(
+                        token: closure.token, using: authService, unregisteringPushDevice: device,
+                        serverOrigin: origin, delays: delays)
                 }
                 if settled { store.clear(token: closure.token) }
             }

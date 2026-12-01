@@ -160,8 +160,19 @@ export function tokenRoutesPushType(
  * (`NotificationPayloadHelpers.messageArrivalTypes`, `NotificationService.swift`), le service worker web et la coque
  * (`DELIVERY_RECEIPT_TYPES`, `REPLYABLE_TYPES` de `sw-push.js`) et l'Android natif (`PushTapDestination`) ne reconnaissent
  * l'arrivée d'un message, son accusé de remise, sa bulle pré-enregistrée et sa réponse depuis la bannière que sous
- * `new_message`. Aucun client publié ne route `voicemail` : tous les planchers sont `null`, et chaque lot client pose
- * ici sa première version DANS la même PR.
+ * `new_message`. Chaque lot client pose ici sa première version DANS la même PR ; un plancher `null` replie encore.
+ * L'Android natif l'ouvre depuis la 3.1.1 (#21239) : la cloche et le toast la rangent parmi les messages, le toucher
+ * ouvre la conversation sur le vocal, et l'accusé de remise, la réponse depuis la bannière et la révocation par
+ * conversation reconnaissent une bannière posée sous `voicemail`. La 3.1.0 est publiée sans le type.
+ *
+ * Le navigateur et la coque (#21239) la routent depuis la première `@meeshy/web` construite après l'arrivée de
+ * `voicemail` dans `sw-push.js` et ses jumeaux de page et de coque, au plus tôt la 2.32.2 (`dev` porte la 2.32.1) : même
+ * code, même plancher. Un navigateur ne déclare aucune version aujourd'hui (aucun chemin de `apps/web` n'inscrit de jeton
+ * `web`), il reste donc replié ; la cloche et `notification:new`, servis à la page toujours à jour, portent `voicemail`.
+ *
+ * iOS l'ouvre depuis la 1.1.10 (#21239) : la NSE la compte parmi les arrivées de message (bulle pré-enregistrée, accusé
+ * de remise), la range sous `MEESHY_MESSAGE` (réponse depuis la bannière) et le toucher ouvre la conversation sur le
+ * vocal. La 1.1.9 est partie en revue (build 1994) sans le type : elle reçoit `new_message`.
  */
 export type PushTypeFallback = {
   readonly fallback: string;
@@ -171,7 +182,7 @@ export type PushTypeFallback = {
 export type PushTypeFallbacks = ReadonlyMap<string, PushTypeFallback>;
 
 export const PUSH_TYPE_FALLBACKS: PushTypeFallbacks = new Map([
-  ['voicemail', { fallback: 'new_message', floors: { ios: null, 'android-native': null, 'android-shell': null, web: null } }],
+  ['voicemail', { fallback: 'new_message', floors: { ios: '1.1.10', 'android-native': '3.1.1', 'android-shell': '2.32.2', web: '2.32.2' } }],
 ]);
 
 /**

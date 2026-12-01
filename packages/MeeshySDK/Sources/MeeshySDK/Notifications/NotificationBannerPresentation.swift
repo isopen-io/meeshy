@@ -84,7 +84,7 @@ public extension SocketNotificationEvent {
 
     var bannerFraming: BannerFraming {
         switch notificationType {
-        case .newMessage, .legacyNewMessage,
+        case .newMessage, .legacyNewMessage, .voicemail,
              .messageReply, .reply, .legacyStoryReply,
              .userMentioned, .mention, .legacyMention,
              .messageReaction, .reaction, .legacyMessageReaction:

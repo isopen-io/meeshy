@@ -41,6 +41,15 @@ final class SavedAccountEnvironmentTests: XCTestCase {
 
     // MARK: - Ce que la rangée dit
 
+    /// M1 — retirer un compte de staging pendant que l'appareil est en
+    /// production oublie SA base, pas celle d'un homonyme de production.
+    func test_cacheKey_isTheKeyOfTheAccountsOwnEnvironment() {
+        XCTAssertEqual(account(id: "sam", origin: Self.staging).cacheKey,
+                       MessageStoreAccountKey(userId: "sam", serverOrigin: Self.staging))
+        XCTAssertNotEqual(account(id: "sam", origin: Self.staging).cacheKey,
+                          MessageStoreAccountKey(userId: "sam", serverOrigin: Self.production))
+    }
+
     func test_productionAccount_saysNoEnvironment() {
         let prod = account(origin: Self.production)
 
@@ -114,5 +123,30 @@ final class SavedAccountsFormatTests: XCTestCase {
                                     serverOrigin: MeeshyConfig.ServerEnvironment.staging.origin)]
 
         XCTAssertFalse(SavedAccountsFormat.lacksServerOrigin(try JSONEncoder().encode(current)))
+    }
+
+    // MARK: - L'origine prêtée à un compte d'avant #21244
+
+    func test_migrationOrigin_deviceOnProduction_isProduction() {
+        let production = MeeshyConfig.ServerEnvironment.production.origin
+
+        XCTAssertEqual(SavedAccountsFormat.migrationOrigin(current: production), production)
+    }
+
+    func test_migrationOrigin_deviceOnStaging_isStaging() {
+        let staging = MeeshyConfig.ServerEnvironment.staging.origin
+
+        XCTAssertEqual(SavedAccountsFormat.migrationOrigin(current: staging), staging)
+    }
+
+    func test_migrationOrigin_deviceOnCustomHost_isProductionSoNoTokenLeavesForThatHost() {
+        XCTAssertEqual(SavedAccountsFormat.migrationOrigin(current: "https://gate.example.com"),
+                       MeeshyConfig.ServerEnvironment.production.origin,
+                       "l'émetteur d'un jeton ancien est inconnu : il ne part jamais vers un hôte tiers")
+    }
+
+    func test_migrationOrigin_deviceOnLocalhost_isProduction() {
+        XCTAssertEqual(SavedAccountsFormat.migrationOrigin(current: MeeshyConfig.ServerEnvironment.localhost.origin),
+                       MeeshyConfig.ServerEnvironment.production.origin)
     }
 }

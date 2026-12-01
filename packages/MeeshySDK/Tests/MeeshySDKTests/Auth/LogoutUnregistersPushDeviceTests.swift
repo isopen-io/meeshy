@@ -354,41 +354,6 @@ final class PendingSessionClosureTests: XCTestCase {
         XCTAssertTrue(PendingSessionClosures(keychain: keychain).all().isEmpty)
     }
 
-    // MARK: - Un jeton ne part jamais vers un autre environnement (#21244)
-
-    @MainActor
-    func test_replayPending_closureOfAnotherEnvironment_sendsNothingAndKeepsIt() async {
-        let keychain = LogoutIdentityKeychain()
-        var closure = makeClosure()
-        closure.serverOrigin = "https://gate.staging.meeshy.me"
-        PendingSessionClosures(keychain: keychain).record(closure)
-        let service = RecordingLogoutService()
-
-        await AuthServerLogout.replayPending(
-            using: service, keychain: keychain, currentSession: { (nil, nil) }, restoreRegistrations: {},
-            currentOrigin: "https://gate.meeshy.me", delays: Self.noDelay)
-
-        XCTAssertEqual(service.events, [], "le jeton du staging ne part jamais à la production")
-        XCTAssertEqual(PendingSessionClosures(keychain: keychain).all().map(\.token), ["T-A1"],
-                       "la fermeture attend le retour de son environnement")
-    }
-
-    @MainActor
-    func test_replayPending_closureOfTheCurrentEnvironment_isReplayed() async {
-        let keychain = LogoutIdentityKeychain()
-        var closure = makeClosure()
-        closure.serverOrigin = "https://gate.staging.meeshy.me"
-        PendingSessionClosures(keychain: keychain).record(closure)
-        let service = RecordingLogoutService()
-
-        await AuthServerLogout.replayPending(
-            using: service, keychain: keychain, currentSession: { (nil, nil) }, restoreRegistrations: {},
-            currentOrigin: "https://gate.staging.meeshy.me", delays: Self.noDelay)
-
-        XCTAssertEqual(service.events, ["unregister:install-1:T-A1", "logout:T-A1"])
-        XCTAssertTrue(PendingSessionClosures(keychain: keychain).all().isEmpty)
-    }
-
     // MARK: - La sortie qui aboutit efface sa fermeture
 
     @MainActor

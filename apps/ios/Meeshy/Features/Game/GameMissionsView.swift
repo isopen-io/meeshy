@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import MeeshySDK
 import MeeshyUI
 
@@ -31,6 +32,8 @@ struct GameMissionsView: View {
     var haptics: GameHapticsProviding = GameHaptics.shared
     /// La fin de mission se photographie (#10816) : présent, une mission personnelle accomplie propose sa carte.
     var onPhotoMission: ((GameBlock.Mission) -> Void)?
+    /// Le dernier geste arrivé HORS de la plage de « Pour toi » (#21268) : la carte le dit une minute.
+    var personalOutsideAt: Date?
 
     private var theme: ThemeManager { ThemeManager.shared }
     private var missions: GameBlock.Missions { game.missions }
@@ -100,7 +103,8 @@ struct GameMissionsView: View {
                         online: online,
                         affordable: rerollSpend.affordable,
                         onReroll: onReroll,
-                        onPhoto: onPhotoMission
+                        onPhoto: onPhotoMission,
+                        outsideAt: personalOutsideAt
                     )
                 }
                 if rerollShown() {
@@ -136,7 +140,7 @@ extension GameBlock.Missions {
     var showsDoorOnly: Bool { !unlocked && items.isEmpty }
 }
 
-/// La plage d'une carte : celle de la mission personnelle (deux heures), ou la fin du jour de jeu pour les trois du jour.
+/// La plage d'une carte : celle de la mission personnelle (trois heures, #21268), ou la fin du jour de jeu pour les trois du jour.
 /// Sans fin lisible, la carte n'a pas de minuteur (#9539).
 struct GameMissionWindow: Equatable {
     let start: Date?
@@ -159,6 +163,8 @@ private struct GameMissionRow: View {
     let affordable: Bool
     let onReroll: (String) -> Void
     var onPhoto: ((GameBlock.Mission) -> Void)?
+    /// « Pour toi » : le dernier geste arrivé hors de la plage (#21268).
+    var outsideAt: Date?
 
     private var theme: ThemeManager { ThemeManager.shared }
     private var done: Bool { mission.isCompleted }
@@ -174,11 +180,51 @@ private struct GameMissionRow: View {
 
     var body: some View {
         TimelineView(.periodic(from: Date(), by: tick)) { context in
-            card(phase: window.phase(completed: done, now: context.date))
+            card(phase: window.phase(completed: done, now: context.date), now: context.date)
+        }
+        .adaptiveOnChange(of: outsideAt) { _, at in
+            announceOutside(at: at)
         }
     }
 
-    private func card(phase: GameMissionClock.Phase?) -> some View {
+    /// La plage se voit tant que la mission n'est pas faite (#21268) : « De 17:00 à 20:00 ».
+    private var windowLine: String? {
+        personal && !done ? GameCopy.personalWindowLine(window) : nil
+    }
+
+    /// Un geste arrivé hors de la plage le dit une minute, au lieu d'être perdu en silence (#21268).
+    private func outsideLine(phase: GameMissionClock.Phase?, now: Date) -> String? {
+        guard personal, GamePersonalOutsideWindow.noticeShown(at: outsideAt, phase: phase, now: now) else { return nil }
+        return GameCopy.personalOutsideLine(window)
+    }
+
+    /// L'avis est annoncé aux lecteurs d'écran, comme le `role="status"` du web.
+    private func announceOutside(at: Date?) {
+        let now = Date()
+        guard let line = outsideLine(phase: window.phase(completed: done, now: now), now: now), at != nil else { return }
+        UIAccessibility.post(notification: .announcement, argument: line)
+    }
+
+    /// « De 17:00 à 20:00 », puis, une minute après un geste hors plage, l'avis qui le dit (#21268).
+    @ViewBuilder
+    private func windowLines(phase: GameMissionClock.Phase?, now: Date) -> some View {
+        if let windowLine {
+            Text(windowLine)
+                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                .foregroundStyle(theme.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("game.mission.personal.window")
+        }
+        if let outside = outsideLine(phase: phase, now: now) {
+            Text(outside)
+                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                .foregroundStyle(MeeshyColors.warning)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("game.mission.personal.outside")
+        }
+    }
+
+    private func card(phase: GameMissionClock.Phase?, now: Date) -> some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
             // La mission SE TOUCHE (#9564) : elle rebondit et ouvre ses précisions. Son bouton « Changer » reste à part,
             // en dessous — un bouton dans un bouton ne répond à personne.
@@ -239,6 +285,7 @@ private struct GameMissionRow: View {
                 }
                 .accessibilityIdentifier("game.mission.timer")
             }
+            windowLines(phase: phase, now: now)
         }
         .padding(MeeshySpacing.md)
         .background(RoundedRectangle(cornerRadius: MeeshyRadius.sm).fill(theme.textMuted.opacity(0.1)))

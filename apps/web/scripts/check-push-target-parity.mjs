@@ -62,6 +62,7 @@ const TABLES = [
   'REQUEST_TYPES',
   'PROFILE_TYPES',
   'MAP_TYPES',
+  'ANCHORED_MESSAGE_TYPES',
   'PROGRESSION_TYPES',
   'GAME_LEAGUE_TYPES',
   'GAME_SEASON_TYPES',
@@ -149,6 +150,8 @@ const memeListe = (a, b) => a.length === b.length && a.every((valeur, index) => 
  */
 export const ADRESSES = [
   [{ notificationId: 'x', conversationId: 'abc' }, '/c/abc'],
+  [{ type: 'new_message', conversationId: 'abc', messageId: 'm1' }, '/c/abc'],
+  [{ type: 'voicemail', conversationId: 'abc', messageId: 'm1' }, '/c/abc?message=m1'],
   [{ postId: 'p1', postType: 'STORY' }, '/story/p1'],
   [{ postId: 'p1', postType: 'REEL' }, '/post/p1?from=notification'],
   [{ type: 'friend_new_mood', postId: 'st1', postType: 'STATUS' }, '/mood/st1'],
