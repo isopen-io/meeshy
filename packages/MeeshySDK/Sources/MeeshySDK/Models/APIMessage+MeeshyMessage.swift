@@ -109,7 +109,7 @@ extension APIMessage {
                 downloadedCount: apiAtt.downloadedCount, consumedCount: apiAtt.consumedCount,
                 currentUserConsumption: apiAtt.currentUserConsumption,
                 altLanguage: apiAtt.altLanguage,
-                altTranslations: apiAtt.altTranslations
+                altTranslations: apiAtt.altTranslations, origin: apiAtt.origin, audioKind: apiAtt.audioKind
             )
         }
 
@@ -264,7 +264,7 @@ extension APIMessage {
             captureNotice: captureNotice,
             arrivalsNotice: arrivalsNotice, encryptionSwitchNotice: encryptionSwitchNotice,
             sticker: sticker,
-            trackedLinkMap: trackedLinkMap
+            trackedLinkMap: trackedLinkMap, origin: origin
         )
     }
 }

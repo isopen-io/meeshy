@@ -110,6 +110,7 @@ extension ConversationView {
             style: .light,
             mode: .message,
             onIngest: { items in ingestRespectingGuestAllowance(items) },
+            pasteSink: ComposerPasteSink(ingest: { ingestRespectingGuestAllowance($0, origin: .pasted) }, textAccepted: { composerText.notePaste() }),
             accentColor: composerAccent,
             secondaryColor: composerSecondaryColor,
             forceHideAttachment: previewMode,

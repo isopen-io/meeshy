@@ -84,6 +84,7 @@ public struct SendMessageRequest: Encodable, Sendable {
     public var encryptionMetadata: E2EEWireMetadata?
     public var envelopes: [E2EEOutgoingEnvelope]?
     public var unapprovedOwnDevices: [UInt32]?
+    public var origin: String?
 
     public init(content: String?, originalLanguage: String? = nil, replyToId: String? = nil, storyReplyToId: String? = nil, forwardedFromId: String? = nil, forwardedFromConversationId: String? = nil, attachmentIds: [String]? = nil, expiresAt: Date? = nil, ephemeralDuration: Int? = nil, isViewOnce: Bool? = nil, maxViewOnceCount: Int? = nil, isBlurred: Bool? = nil, effectFlags: UInt32? = nil, isEncrypted: Bool? = nil, encryptionMode: String? = nil, clientMessageId: String? = nil, location: SharedPlace? = nil, copyAttachmentsFromMessageId: String? = nil, sticker: MessageSticker? = nil, attachmentReplyTo: QuotedAttachmentSend? = nil, forwardedAttachmentIds: [String]? = nil) {
         self.clientMessageId = clientMessageId ?? ClientMessageId.generate()

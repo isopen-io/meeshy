@@ -1,0 +1,55 @@
+import Foundation
+
+public enum ContentOrigin: String, Codable, Sendable, CaseIterable {
+    case captured, typed, pasted, imported, forwarded
+
+    public init?(wire raw: String?) {
+        guard let raw, let origin = ContentOrigin(rawValue: raw) else { return nil }
+        self = origin
+    }
+
+    public var isExternal: Bool {
+        switch self {
+        case .pasted, .imported, .forwarded: return true
+        case .captured, .typed: return false
+        }
+    }
+
+    public var declarable: ContentOrigin? { self == .forwarded ? nil : self }
+
+    public static func marksExternal(message: ContentOrigin?, attachments: [ContentOrigin?]) -> Bool {
+        ([message] + attachments).contains { $0?.isExternal == true }
+    }
+}
+
+public enum AudioKind: String, Codable, Sendable, CaseIterable {
+    case voice, file, talkie, voicemail
+
+    public init?(wire raw: String?) {
+        guard let raw, let kind = AudioKind(rawValue: raw) else { return nil }
+        self = kind
+    }
+}
+
+public struct UploadProvenance: Sendable, Hashable {
+    public let origin: ContentOrigin?
+    public let audioKind: AudioKind?
+
+    public init(origin: ContentOrigin? = nil, audioKind: AudioKind? = nil) {
+        self.origin = origin?.declarable
+        self.audioKind = audioKind
+    }
+
+    public static let none = UploadProvenance()
+
+    public var isEmpty: Bool { origin == nil && audioKind == nil }
+
+    func tusMetadataPairs(encode: (String) -> String) -> [String] {
+        [origin.map { "origin \(encode($0.rawValue))" }, audioKind.map { "audiokind \(encode($0.rawValue))" }]
+            .compactMap { $0 }
+    }
+
+    var fingerprint: String {
+        [origin?.rawValue ?? "", audioKind?.rawValue ?? ""].joined(separator: "/")
+    }
+}

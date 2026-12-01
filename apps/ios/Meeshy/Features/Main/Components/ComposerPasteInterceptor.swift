@@ -20,8 +20,9 @@ import os
 struct ComposerPasteInterceptor: UIViewRepresentable {
     let limit: Int
     let onIngest: ([ComposerIngest]) -> Void
+    var onTextPasted: () -> Void = {}
 
-    func makeCoordinator() -> Coordinator { Coordinator(limit: limit, onIngest: onIngest) }
+    func makeCoordinator() -> Coordinator { Coordinator(limit: limit, onIngest: onIngest, onTextPasted: onTextPasted) }
 
     func makeUIView(context: Context) -> ProbeView {
         let probe = ProbeView()
@@ -33,6 +34,7 @@ struct ComposerPasteInterceptor: UIViewRepresentable {
     func updateUIView(_ uiView: ProbeView, context: Context) {
         context.coordinator.limit = limit
         context.coordinator.onIngest = onIngest
+        context.coordinator.onTextPasted = onTextPasted
         uiView.coordinator = context.coordinator
     }
 
@@ -84,15 +86,17 @@ struct ComposerPasteInterceptor: UIViewRepresentable {
     final class Coordinator: NSObject, UITextPasteDelegate {
         var limit: Int
         var onIngest: ([ComposerIngest]) -> Void
+        var onTextPasted: () -> Void
         weak var textView: UITextView?
         private static let logger = MeeshyLog.logger(.composerPaste)
 
         /// Ce que le champ accepte EN PLUS du texte : ce qu'on joint.
         static let attachableTypes: [String] = [UTType.image, .movie, .audio, .fileURL, .data].map(\.identifier)
 
-        init(limit: Int, onIngest: @escaping ([ComposerIngest]) -> Void) {
+        init(limit: Int, onIngest: @escaping ([ComposerIngest]) -> Void, onTextPasted: @escaping () -> Void = {}) {
             self.limit = limit
             self.onIngest = onIngest
+            self.onTextPasted = onTextPasted
         }
 
         nonisolated deinit {}
@@ -135,6 +139,7 @@ struct ComposerPasteInterceptor: UIViewRepresentable {
             switch PastedContentRouter.decide(.text(pasted), currentLength: current, replacedLength: replaced, limit: limit) {
             case .insertText, .attachMedia:
                 item.setResult(string: pasted)
+                onTextPasted()
             case .attachText:
                 item.setNoResult()
                 do {
@@ -158,5 +163,16 @@ struct ComposerPasteInterceptor: UIViewRepresentable {
                 HapticFeedback.medium()
             }
         }
+    }
+}
+
+struct ComposerPasteSink {
+    let ingest: ([ComposerIngest]) -> Void
+    let textAccepted: () -> Void
+}
+
+nonisolated enum ComposerTextOriginLaw {
+    static func afterEdit(_ current: ContentOrigin, text: String) -> ContentOrigin {
+        text.isEmpty ? .typed : current
     }
 }

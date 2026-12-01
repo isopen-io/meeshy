@@ -137,7 +137,11 @@ describe('balayage : tout appelant du cadrage charge les quatre colonnes (#4642)
   });
 
   it("l'exemption de la SSOT PORTE quelque chose — retirée, le balayage la nomme", () => {
-    expect(Object.keys(EXEMPTIONS)).toEqual(['utils/recipient-language.ts', 'services/linkUnfurl/page.ts']);
+    expect(Object.keys(EXEMPTIONS)).toEqual([
+      'utils/recipient-language.ts',
+      'services/linkUnfurl/page.ts',
+      'services/auth/new-session-email.ts',
+    ]);
 
     const sansExemption = balayerAppelsDeCadrage(SRC, {}).filter(
       (appel) => appel.fichier === 'utils/recipient-language.ts',
@@ -165,6 +169,21 @@ describe("l'exemption de l'aperçu d'un lien PORTE quelque chose, et sa raison s
     const page = readFileSync(join(SRC, 'services/linkUnfurl/page.ts'), 'utf8');
     expect(page).toMatch(/creator:\s*\{\s*select:\s*\{[^}]*\.\.\.RECIPIENT_LANG_SELECT/);
     expect(page).toMatch(/select:\s*linkUnfurlSelect/);
+  });
+});
+
+describe("l'exemption de l'alerte de nouvelle session PORTE quelque chose, et sa raison se vérifie", () => {
+  it('retirée, le balayage nomme l’appel de `services/auth/new-session-email.ts` comme non remonté', () => {
+    const sansExemption = balayerAppelsDeCadrage(SRC, {}).filter(
+      (appel) => appel.fichier === 'services/auth/new-session-email.ts',
+    );
+    expect(sansExemption.length).toBeGreaterThan(0);
+    expect(sansExemption.every((appel) => appel.verdict === 'non-resolue')).toBe(true);
+  });
+
+  it('la requête étale bien les quatre colonnes, à côté de `email`/`username`', () => {
+    const fichier = readFileSync(join(SRC, 'services/auth/new-session-email.ts'), 'utf8');
+    expect(fichier).toMatch(/select:\s*\{\s*email:\s*true,\s*username:\s*true,\s*\.\.\.RECIPIENT_LANG_SELECT/);
   });
 });
 
