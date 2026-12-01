@@ -71,10 +71,10 @@ private object RowCounter {
  * boutons, la largeur, le retrait (grâce du fondu, rappel d'un toucher), et ce que la pilule ne recompose pas. Miroir des
  * témoins de comportement de `MeeshyGlassPillTests` (iOS). Les lois pures vivent dans `MeeshyGlassPillTest`.
  *
- * La pilule déborde de 8 dp invisibles (le toucher de bord) : la place du verre est la largeur donnée moins 16.
+ * L'écran de test fait 1000 dp à 1 px par dp : les largeurs de la planche (390, 820) tiennent. La pilule déborde de 8 dp invisibles (le toucher de bord) : la place du verre est la largeur donnée moins 16.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w1000dp-h800dp-mdpi")
 class MeeshyGlassPillBehaviorTest {
 
     @get:Rule
@@ -244,7 +244,7 @@ class MeeshyGlassPillBehaviorTest {
         }
         val full = compose.onNodeWithContentDescription("Etendue").getBoundsInRoot().height
 
-        compose.runOnIdle { presence = MeeshyGlassPillPresence.WithoutRow }
+        presence = MeeshyGlassPillPresence.WithoutRow
         compose.waitForIdle()
 
         compose.onNode(hasText("Dessus")).assertIsDisplayed()
@@ -271,16 +271,16 @@ class MeeshyGlassPillBehaviorTest {
         compose.onNodeWithContentDescription("Photo").assertIsDisplayed()
 
         compose.mainClock.autoAdvance = false
-        compose.runOnIdle { presence = MeeshyGlassPillPresence.Stowed }
+        presence = MeeshyGlassPillPresence.Stowed
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithContentDescription("Photo").assertDoesNotExist()
         compose.onNodeWithContentDescription("Pilule").assertDoesNotExist()
 
-        compose.runOnIdle { clockMillis = AFTER_REDUCED_STOW }
+        clockMillis = AFTER_REDUCED_STOW
         compose.mainClock.advanceTimeBy(AFTER_REDUCED_STOW.toLong())
         compose.onNodeWithContentDescription("Photo").assertDoesNotExist()
 
-        compose.runOnIdle { presence = MeeshyGlassPillPresence.Shown }
+        presence = MeeshyGlassPillPresence.Shown
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Photo").assertIsDisplayed()
@@ -309,7 +309,7 @@ class MeeshyGlassPillBehaviorTest {
         val inside = Offset(with(density) { (PLACE / 2f + OVERFLOW).dp.toPx() }, with(density) { 40.dp.toPx() })
 
         compose.mainClock.autoAdvance = false
-        compose.runOnIdle { presence = MeeshyGlassPillPresence.Stowed }
+        presence = MeeshyGlassPillPresence.Stowed
         compose.mainClock.advanceTimeByFrame()
         val host = compose.onNodeWithTag(HOST)
         val bottom = host.getBoundsInRoot().height
@@ -319,7 +319,7 @@ class MeeshyGlassPillBehaviorTest {
 
         assertThat(revived).isEqualTo(1)
 
-        compose.runOnIdle { clockMillis = AFTER_REDUCED_STOW }
+        clockMillis = AFTER_REDUCED_STOW
         compose.mainClock.advanceTimeBy(AFTER_REDUCED_STOW.toLong())
         host.performTouchInput { down(touchAt); up() }
         assertThat(revived).isEqualTo(1)
@@ -330,19 +330,23 @@ class MeeshyGlassPillBehaviorTest {
     // region Ce que la pilule ne recompose pas
 
     @Test
-    fun `la rangee ne se recompose pas quand le ton change`() {
-        var tone by mutableStateOf<MeeshyGlassTone?>(null)
+    fun `la rangee ne se recompose pas quand l'hote change le nom ou range la pilule`() {
+        var label by mutableStateOf("Pilule")
+        var presence by mutableStateOf(MeeshyGlassPillPresence.Shown)
         RowCounter.compositions = 0
-        show(place = WIDE_PLACE) {
-            MeeshyGlassPill(label = "Pilule", tone = tone, above = { Text("Dessus") }) { size ->
+        show(place = WIDE_PLACE, reduceMotion = true) {
+            MeeshyGlassPill(label = label, presence = presence, tone = MeeshyGlassTone.OnLight, above = { Text("Dessus") }) { size ->
                 SideEffect { RowCounter.compositions++ }
                 Buttons(listOf("Un"), size)
             }
         }
         val first = RowCounter.compositions
 
-        compose.runOnIdle { tone = MeeshyGlassTone.OnLight }
+        label = "Autre nom"
         compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        presence = MeeshyGlassPillPresence.Stowed
+        compose.mainClock.advanceTimeByFrame()
 
         assertThat(first).isAtLeast(1)
         assertThat(RowCounter.compositions).isEqualTo(first)

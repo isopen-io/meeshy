@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidedValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -74,7 +76,7 @@ public fun MeeshyGlassPill(
                 .padding(overflow)
                 .pointerInput(Unit) { },
         ) {
-            MeeshyModeToned(tone) {
+            CompositionLocalProvider(*tonePosed(tone)) {
                 MeeshyGlass(
                     shape = PillShape,
                     density = if (hasAbove) MeeshyGlassDensity.Dense else MeeshyGlassDensity.Regular,
@@ -94,6 +96,13 @@ public fun MeeshyGlassPill(
         }
     }
 }
+
+/**
+ * Le ton de l'hôte, quand il en donne un. Le même appel de `CompositionLocalProvider` pour les deux cas, donc la structure
+ * du contenu ne change jamais : poser un ton ne détruit ni la rangée, ni son élection, ni le morphisme.
+ */
+private fun tonePosed(tone: MeeshyGlassTone?): Array<ProvidedValue<*>> =
+    if (tone == null) emptyArray() else arrayOf<ProvidedValue<*>>(LocalMeeshyGlassTone provides tone)
 
 private val PillShape = RoundedCornerShape(MeeshyGlassPillRecipe.RADIUS.dp)
 

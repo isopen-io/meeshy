@@ -139,6 +139,7 @@ Catalogue : entrée K10 remplie sur les trois plateformes, mêmes identifiants d
     - le débord de 8 dp est un anneau invisible DANS l'encombrement de la pilule (Compose ne reçoit pas un toucher hors des bornes d'un parent) ; `MeeshyGlassPillDock` retranche ces 8 dp de ses marges, la pilule se voit à 12 des bords et à 28 du bas. Un hôte qui s'ancre lui-même (les appels, I1) fait la même soustraction ;
     - les tailles et les plafonds de `MeeshyGlassPillLayout.Spread` et de `expandedMaxWidth` sont des `Dp` ; la recette et les lois sont en dp (Float) ;
     - la grâce du retrait se mesure sur `System.nanoTime()` par `LocalMeeshyGlassPillClock` (interne, un témoin la remplace par son horloge virtuelle) ;
+    - le ton passé par `tone` est posé par un seul `CompositionLocalProvider` à structure fixe : passer de « aucun ton » à un ton ne détruit ni la rangée, ni son élection, ni le morphisme. Changer la VALEUR d'un ton posé refait la composition de ce que la pilule porte (le runtime l'impose à tout fournisseur) : un hôte qui change de ton à chaud le fait par K01, pas par la pilule ;
     - le dock lit la barre de navigation du système (`safeBottom` nul) ; un hôte déjà inséré passe `0.dp`. Il ne lit jamais le clavier.
     - `CallControlsPill`, `CallControlsGlass`, `CALL_PILL_RADIUS`, `CallChromeFade` et les lois `Call*` de `:core:model` ne sont pas rebranchés : c'est I1.
 
