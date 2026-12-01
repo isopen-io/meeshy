@@ -29,6 +29,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -267,13 +269,19 @@ class MeeshyGlassPillBehaviorTest {
     @Test
     fun `rangee, elle n'est plus lue des le debut du retrait - et son contenu part au terme du fondu`() {
         var presence by mutableStateOf(MeeshyGlassPillPresence.Shown)
-        show(reduceMotion = true) { MeeshyGlassPill(label = "Pilule", presence = presence) { Buttons(tools, it) } }
+        val seen = mutableListOf<String>()
+        show(reduceMotion = true) {
+            SideEffect { seen += "presence=$presence t=${compose.mainClock.currentTime}" }
+            MeeshyGlassPill(label = "Pilule", presence = presence) { Buttons(tools, it) }
+        }
         compose.onNodeWithContentDescription("Photo").assertIsDisplayed()
 
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread { presence = MeeshyGlassPillPresence.Stowed }
         compose.mainClock.advanceTimeBy(DURING_STOW)
-        compose.onNodeWithContentDescription("Photo").assertDoesNotExist()
+        runCatching { compose.onNodeWithContentDescription("Photo").assertDoesNotExist() }.onFailure {
+            throw AssertionError("DIAG seen=$seen now=${compose.mainClock.currentTime}\n" + compose.onRoot(useUnmergedTree = true).printToString(), it)
+        }
         compose.onNodeWithContentDescription("Pilule").assertDoesNotExist()
 
         compose.mainClock.advanceTimeBy(AFTER_REDUCED_STOW)
