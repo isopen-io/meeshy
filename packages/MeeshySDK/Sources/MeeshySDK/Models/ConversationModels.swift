@@ -439,7 +439,7 @@ extension APIConversation {
                 duration: apiAtt.duration,
                 imageVariants: apiAtt.imageVariants,
                 reactionSummary: apiAtt.reactionSummary,
-                currentUserReactions: apiAtt.currentUserReactions
+                currentUserReactions: apiAtt.currentUserReactions, origin: apiAtt.origin, audioKind: apiAtt.audioKind
             )
         }
         // Use the MAX of payload size and backend `_count` : a payload that

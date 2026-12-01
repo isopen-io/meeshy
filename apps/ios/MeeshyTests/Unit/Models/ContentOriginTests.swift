@@ -253,4 +253,29 @@ final class ContentOriginTests: XCTestCase {
         XCTAssertTrue(coordinator.contains("composerText.restore(draft.text)"))
         XCTAssertFalse(coordinator.contains("composerText.text = draft.text"))
     }
+
+    // MARK: - #21179 — chaque producteur déclare la nature de son audio
+
+    func test_uploadItem_voiceRecording_declaresACapturedVoice() {
+        let recorded = MessageAttachment.audio(durationMs: 12_000, origin: .captured, audioKind: .voice)
+
+        XCTAssertEqual(MediaGroupUploadItem.provenance(of: recorded), UploadProvenance(origin: .captured, audioKind: .voice))
+    }
+
+    func test_uploadItem_pickedAudioFile_declaresAnImportedFile() {
+        let picked = MessageAttachment(originalName: "Réunion.m4a", mimeType: "audio/mp4", origin: .imported,
+                                       audioKind: AudioKind.declared(forPickedMimeType: "audio/mp4"))
+
+        XCTAssertEqual(MediaGroupUploadItem.provenance(of: picked), UploadProvenance(origin: .imported, audioKind: .file))
+    }
+
+    func test_uploadItem_legacyCaptureWithoutOrigin_stillDeclaresCaptured() {
+        let legacy = MessageAttachment(mimeType: "image/jpeg", capturedInApp: true)
+
+        XCTAssertEqual(MediaGroupUploadItem.provenance(of: legacy), UploadProvenance(origin: .captured))
+    }
+
+    func test_talkieCopy_isACapturedTalkie() {
+        XCTAssertEqual(UploadProvenance.talkieCopy, UploadProvenance(origin: .captured, audioKind: .talkie))
+    }
 }

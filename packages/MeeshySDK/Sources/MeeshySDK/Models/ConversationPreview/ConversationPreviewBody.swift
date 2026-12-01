@@ -122,11 +122,13 @@ struct ConversationPreviewBody {
     }
 
     private enum AttachmentKind {
-        case voice, audio, video, photo, file
+        case voice, talkie, voicemail, audio, video, photo, file
 
         var icon: ConversationPreviewIcon {
             switch self {
             case .voice: return .voice
+            case .talkie: return .talkie
+            case .voicemail: return .voicemail
             case .audio: return .audio
             case .video: return .video
             case .photo: return .photo
@@ -137,6 +139,8 @@ struct ConversationPreviewBody {
         var one: ConversationPreviewStringKey {
             switch self {
             case .voice: return .attachmentVoice
+            case .talkie: return .attachmentTalkie
+            case .voicemail: return .attachmentVoicemail
             case .audio: return .attachmentAudio
             case .video: return .attachmentVideo
             case .photo: return .attachmentPhoto
@@ -147,10 +151,30 @@ struct ConversationPreviewBody {
         var many: ConversationPreviewStringKey {
             switch self {
             case .voice: return .attachmentVoiceMany
+            case .talkie: return .attachmentTalkieMany
+            case .voicemail: return .attachmentVoicemailMany
             case .audio: return .attachmentAudioMany
             case .video: return .attachmentVideoMany
             case .photo: return .attachmentPhotoMany
             case .file: return .attachmentFileMany
+            }
+        }
+
+        var isTimed: Bool {
+            switch self {
+            case .voice, .talkie, .voicemail, .audio, .video: return true
+            case .photo, .file: return false
+            }
+        }
+
+        /// La nature DÉCLARÉE d'un audio — miroir de `DECLARED_AUDIO_KIND` ; `nil` sur une valeur inconnue.
+        static func declared(_ audioKind: String?) -> AttachmentKind? {
+            switch audioKind {
+            case "voice": return .voice
+            case "file": return .audio
+            case "talkie": return .talkie
+            case "voicemail": return .voicemail
+            default: return nil
             }
         }
     }
@@ -188,6 +212,7 @@ struct ConversationPreviewBody {
         case "image": return .photo
         case "video": return .video
         case "audio":
+            if let declared = AttachmentKind.declared(attachment?.audioKind) { return declared }
             let name = attachment?.originalName ?? ""
             return ConversationPreviewComposer.hasText(name) && !isVoiceName(name) ? .audio : .voice
         default: return .file
@@ -289,7 +314,7 @@ struct ConversationPreviewBody {
         _ kind: AttachmentKind, _ attachment: ConversationPreviewAttachment?, _ strings: ConversationPreviewStrings
     ) -> [ConversationPreviewSegment] {
         guard let attachment else { return [] }
-        let timed = kind == .voice || kind == .audio || kind == .video
+        let timed = kind.isTimed
         let sized = kind == .photo || kind == .video
         var details: [ConversationPreviewSegment] = []
         if timed, let duration = positive(attachment.duration) {
