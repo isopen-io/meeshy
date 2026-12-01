@@ -50,7 +50,7 @@ class MeeshyTileStripTest {
 
     private fun geometryOf(row: JsonObject, count: Int = row.int("count")): MeeshyTileStripGeometry = MeeshyTileStripGeometry(
         tileWidth = row.float("tileWidth"),
-        tileHeight = row.float("tileHeight"),
+        tileHeight = row["tileHeight"]?.jsonPrimitive?.float ?: MeeshyTileMetrics.DEFAULT_HEIGHT.value,
         spacing = row.float("spacing"),
         inset = row.float("inset"),
         count = count,
