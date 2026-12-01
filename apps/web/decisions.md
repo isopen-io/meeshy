@@ -6043,3 +6043,10 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Écart assumé.** Le web ne bascule pas d'environnement : un compte d'une autre origine n'est pas montré avec une puce, il n'est pas montré du tout, puisque le choisir enverrait son mot de passe à une passerelle qui ne le connaît pas.
 
 **Gardes.** `src/lib/api/kept-sessions.test.ts`, `src/lib/api/accounts.test.ts`, `src/routes/login-accounts.test.tsx`, `src/routes/settings-accounts.test.tsx`.
+
+**Complément après l'audit adversarial (2026-12-01).**
+- **M2 — une session fermée par l'appareil l'est aussi par la passerelle, même hors ligne** (`pending-session-closures.ts`, miroir de `PendingSessionClosures.swift`). Les jetons d'une session évincée ou quittée sans « rester connecté » ont déjà quitté le coffre : la fermeture est NOTÉE (jeton et origine de l'API) avant l'envoi, soldée par un succès ou un 401 de cette origine, gardée sur un échec réseau ou une panne, et rejouée au démarrage et à chaque retour du réseau — seulement face à son origine. Une fermeture échue part sans être envoyée.
+- **F4 — la session ACTIVE retient aussi son origine** (`meeshy.session.origin`). Ouverte face à une autre passerelle, elle n'est pas restaurée : l'appareil demande une connexion, et son jeton n'est jamais envoyé. Elle reste sur le disque ; une entrée d'avant ce lot appartient à l'origine qui la lit.
+- **#21280 — la limite s'applique dès l'ouverture** : `admitOpenedSessions` (`session-admission.ts`) admet tout compte qui devient l'identité tenue — inscription et lien magique compris — et celui déjà ouvert au démarrage. Il n'écrit aucun jeton dans le coffre (D-142 tient). Les deux mécanismes s'amorcent après la première peinture (`kept-sessions-boot.ts`).
+
+**Gardes du complément.** `src/lib/api/pending-session-closures.test.ts`, `src/lib/api/session-origin.test.ts`, `src/lib/api/session-admission.test.ts`, `src/lib/api/session.test.ts`.

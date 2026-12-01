@@ -10,6 +10,8 @@ import { forgetAccountCaches } from './account-caches';
 import { createAccountSwitcher, createAccountVault, forgettingLocalData, purgeAccountLocalData } from './accounts';
 import { logout } from './auth';
 import { httpTransport } from './client';
+import { apiConfig } from './config';
+import { createPendingSessionClosures } from './pending-session-closures';
 import { createProvenSessionGestures } from './proven-session';
 import { sessionStore } from './session';
 
@@ -65,19 +67,28 @@ function retireAccountLocally(userId: string): void {
 
 export const accountVault = forgettingLocalData(createAccountVault({ storage: safeLocalStorage(), now }), retireAccountLocally);
 
+/**
+ * LES FERMETURES QUE L'APPAREIL DOIT À LA PASSERELLE (#21245, audit M2) —
+ * notées avec leur origine avant l'envoi, rejouées au retour du réseau et au
+ * démarrage (`kept-sessions-boot.ts`), jamais vers une autre origine.
+ */
+export const sessionClosures = createPendingSessionClosures({
+  storage: safeLocalStorage(),
+  origin: apiConfig.base,
+  now,
+  close: (session) =>
+    httpTransport.request<{ message: string }>({
+      method: 'POST',
+      path: authEndpoints.logout,
+      headers: { Authorization: `Bearer ${session.token}`, 'X-Session-Token': session.sessionToken },
+    }),
+});
+
 export const accountSwitcher = createAccountSwitcher({
   vault: accountVault,
   store: sessionStore,
   now,
-  endServerSession: (session) => {
-    void httpTransport
-      .request<{ message: string }>({
-        method: 'POST',
-        path: authEndpoints.logout,
-        headers: { Authorization: `Bearer ${session.token}`, 'X-Session-Token': session.sessionToken },
-      })
-      .catch(() => undefined);
-  },
+  endServerSession: (session) => void sessionClosures.end(session),
 });
 
 /**
