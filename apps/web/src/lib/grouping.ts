@@ -1,6 +1,7 @@
 import type { Message } from './api/types';
 import { currentInterfaceLanguage } from './interface-language';
 import { isSystemMessage } from './view/message-badges';
+import { voicemailsUnderTheirCall } from './view/voicemail-placement';
 
 /**
  * LE REGROUPEMENT DES MESSAGES — la meme loi que iOS
@@ -95,10 +96,11 @@ export type PlaceOptions = {
  * égales.
  */
 export function mergeTimeline(confirmed: readonly Message[], pending: readonly Message[]): readonly Message[] {
-  return [...confirmed, ...pending].sort((a, b) => {
+  const ordered = [...confirmed, ...pending].sort((a, b) => {
     const delta = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
     return delta !== 0 ? delta : a.id.localeCompare(b.id);
   });
+  return voicemailsUnderTheirCall(ordered);
 }
 
 export function place(messages: readonly Message[], options: PlaceOptions): readonly PlacedMessage[] {

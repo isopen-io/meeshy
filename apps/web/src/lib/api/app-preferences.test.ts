@@ -57,6 +57,7 @@ const expected: AppPreferences = {
   contactActivityEnabled: false,
   bringEnabled: true,
   bloodProximityEnabled: true,
+  voicemailEnabled: true,
   togetherEnabled: true,
   talkieEnabled: true,
   gameEnabled: false,

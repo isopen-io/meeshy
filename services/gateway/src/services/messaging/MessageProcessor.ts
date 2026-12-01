@@ -7,6 +7,7 @@ import * as path from 'path';
 import { composeMessageEffectFlags, ephemeralSendFields } from './ephemeralSendFields';
 import { copiedAttachmentFields } from './copiedAttachmentFields';
 import { originField, resolveMessageOrigin } from './messageOrigin';
+import { settleVoicemailAttachments } from './voicemailAdmission';
 import { resolveUploaderStamp } from '../attachments/uploaderIdentity';
 import { exitProtectedCopy } from './copyExitProtection';
 import type { ForwardImposition } from './forwardAdmission';
@@ -721,6 +722,8 @@ export class MessageProcessor {
         await discardMessageAfterLinkFailure(this.prisma, { messageId: message.id });
         throw error;
       }
+      await settleVoicemailAttachments(this.prisma, { messageId: message.id, conversationId: message.conversationId, senderParticipantId: message.senderId, now: new Date() })
+        .catch(err => logger.error('[MessageProcessor] voicemail settlement failed', err));
       // #13100 — scellés AVANT le départ de l'audio et avant `message:new`.
       // Son échec ne descend PAS avec eux et n'emporte pas l'audio, qui n'a
       // aucun rattrapage là où le scellement en a un.

@@ -219,6 +219,8 @@ final class CallManager: ObservableObject, Sendable {
     /// gestionnaire. La durée affichée se lit sous `CallDurationClock`.
     var callDuration: TimeInterval = 0
     @Published var currentCallId: String?
+    /// La messagerie offerte à la fin d'un appel 1:1 resté sans réponse (#21180) ; `nil` hors de cette offre.
+    @Published var voicemailOffer: VoicemailOffer?
     @Published var connectionQuality: PeerConnectionState = .new
     /// RTT+packet-loss quality level from stats samples; nil until first sample.
     @Published var liveVideoQualityLevel: VideoQualityLevel? = nil

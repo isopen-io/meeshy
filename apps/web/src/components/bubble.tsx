@@ -32,10 +32,12 @@ import { MessageLinkCards } from './message-link-cards';
 import { SystemNotice } from './system-notice';
 import { linkRenderingOf } from '@/lib/view/sender-links';
 import { callNoticeTarget } from '@/lib/calls/call-notice';
+import { carriesExternalOrigin } from '@/lib/view/content-origin';
 import {
   Badges,
   Check,
   EditedMark,
+  ExternalOriginMark,
   Flags,
   PrismPastille,
   Quote,
@@ -312,6 +314,7 @@ export function Bubble({
    */
   const badges = badgesOf(message);
   const isEdited = editedOf(badges);
+  const externalMark = carriesExternalOrigin(message) ? <ExternalOriginMark language={currentInterfaceLanguage()} /> : null;
   const storyCitation = storyCitationOf(message);
   const moodCitation = moodCitationOf(message);
   const sharedPlace = placeOf(message);
@@ -606,6 +609,7 @@ export function Bubble({
                    mesuré 1,3:1 (revue-correction #5936). */
                 style={{ color: 'var(--color-meta)' }}
               >
+                {externalMark}
                 <time
                   className="text-time font-medium tabular-nums"
                   dateTime={new Date(message.createdAt).toISOString()}
@@ -734,6 +738,7 @@ export function Bubble({
                     </>
                   ) : null}
                   <span className="flex-1" />
+                  {externalMark}
                   <time
                     className="text-time font-medium tabular-nums"
                     dateTime={new Date(message.createdAt).toISOString()}

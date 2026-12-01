@@ -515,6 +515,8 @@ const NOTIFICATION_TOGGLES = [
   /* « Recevoir le talkie » (#20700) — l'interrupteur GLOBAL que la passerelle lit avant
      d'ouvrir une prise de parole ; la coupure par personne reste sur la fiche. */
   { key: 'talkieEnabled', label: 'settings.notif.talkie', caption: 'settings.notif.talkie.info', icon: { set: 'socle', name: 'microphone' }, tint: 'var(--color-ios-brand)' },
+  /* « Messagerie » (#21180) — la porte de la notification d'un message laissé après un appel manqué. */
+  { key: 'voicemailEnabled', label: 'settings.notif.voicemail', caption: 'settings.notif.voicemail.info', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-success)' },
 ] as const satisfies readonly ToggleSpec[];
 
 type PreferenceSectionProps = {

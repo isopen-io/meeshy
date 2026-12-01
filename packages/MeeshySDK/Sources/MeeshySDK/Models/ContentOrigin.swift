@@ -34,10 +34,12 @@ public enum AudioKind: String, Codable, Sendable, CaseIterable {
 public struct UploadProvenance: Sendable, Hashable {
     public let origin: ContentOrigin?
     public let audioKind: AudioKind?
+    public let voicemailCallId: String?
 
-    public init(origin: ContentOrigin? = nil, audioKind: AudioKind? = nil) {
+    public init(origin: ContentOrigin? = nil, audioKind: AudioKind? = nil, voicemailCallId: String? = nil) {
         self.origin = origin?.declarable
         self.audioKind = audioKind
+        self.voicemailCallId = audioKind == .voicemail ? voicemailCallId : nil
     }
 
     public static let none = UploadProvenance()
@@ -45,11 +47,14 @@ public struct UploadProvenance: Sendable, Hashable {
     public var isEmpty: Bool { origin == nil && audioKind == nil }
 
     func tusMetadataPairs(encode: (String) -> String) -> [String] {
-        [origin.map { "origin \(encode($0.rawValue))" }, audioKind.map { "audiokind \(encode($0.rawValue))" }]
-            .compactMap { $0 }
+        [
+            origin.map { "origin \(encode($0.rawValue))" },
+            audioKind.map { "audiokind \(encode($0.rawValue))" },
+            voicemailCallId.map { "voicemailcallid \(encode($0))" },
+        ].compactMap { $0 }
     }
 
     var fingerprint: String {
-        [origin?.rawValue ?? "", audioKind?.rawValue ?? ""].joined(separator: "/")
+        ([origin?.rawValue ?? "", audioKind?.rawValue ?? ""] + [voicemailCallId].compactMap { $0 }).joined(separator: "/")
     }
 }

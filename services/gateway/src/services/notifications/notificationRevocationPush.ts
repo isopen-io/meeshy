@@ -1,5 +1,6 @@
 import { notificationLogger } from '../../utils/logger-enhanced';
 import type { RetractedNotification } from './retractedNotifications';
+import { bannerTypeOf } from '../push-type-routing';
 import {
   partialConversationBanners,
   type NotificationBannerLedger,
@@ -190,7 +191,7 @@ function groupByRecipient(revoked: readonly RetractedNotification[]): Map<string
       conversationIds: [...current.conversationIds, conversationId],
       // Le type QUALIFIE la conversation : hors d'elle il ne décide rien, et
       // l'omettre garde la charge loin du plafond APNs.
-      types: [...current.types, conversationId ? row.type ?? '' : ''],
+      types: [...current.types, conversationId && row.type ? bannerTypeOf(row.type) : ''],
     });
   }, new Map<string, RecipientBatch>());
 }
