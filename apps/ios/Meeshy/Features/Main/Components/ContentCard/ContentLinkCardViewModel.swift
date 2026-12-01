@@ -76,6 +76,11 @@ final class ContentLinkCardViewModel: ObservableObject {
         }
     }
 
+    func publicURL(webOrigin: String) -> URL? {
+        guard case .card(let card) = phase else { return nil }
+        return URL(string: ContentLinkTarget.webURL(origin: webOrigin, type: card.kind, postId: card.postId))
+    }
+
     // MARK: - Le j'aime et le favori (planche § 7.4)
 
     /// Photographie, application à l'image même, envoi ; un refus rend le j'aime

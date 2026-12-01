@@ -499,7 +499,7 @@ export const Composer = memo(function Composer({
    */
   const draftNow = useRef<DraftNow>(EMPTY_DRAFT);
   draftNow.current = { text, pending, place: locator.place };
-  const textOrigin = useRef<TextOrigin>('typed');
+  const textOrigin = useRef<TextOrigin | undefined>(draft?.text ? undefined : 'typed');
   textOrigin.current = textOriginAfterEdit(textOrigin.current, text);
 
   /**
@@ -566,7 +566,8 @@ export const Composer = memo(function Composer({
     // `resetAfterSend`, qui vide le texte et donc changerait ce que
     // `compose.language` rendrait si on le relisait après.
     const language = compose.language;
-    onSend({ text: own, attachments, language, protection: effective, place, origin: textOrigin.current });
+    const origin = textOrigin.current;
+    onSend({ text: own, attachments, language, protection: effective, place, ...(origin === undefined ? {} : { origin }) });
     compose.noteSent(); // Le choix cesse d'être ÉPINGLÉ, mais reste COLLANT (Q3).
     resetAfterSend({ keepFocus });
   };

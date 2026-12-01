@@ -35,7 +35,7 @@ final class ConversationComposerTextModel: ObservableObject {
     // Garde : MainActorDeinitSourceGuardTests / MeeshyUIDeinitSourceGuardTests.
     nonisolated deinit {}
     @Published var text: String = ""
-    private(set) var origin: ContentOrigin = .typed
+    private(set) var origin: ContentOrigin? = .typed
 
     /// Installé par la vue (onAppear) : reçoit le texte à persister —
     /// branché sur `persistDraft` côté ConversationView.
@@ -80,6 +80,11 @@ final class ConversationComposerTextModel: ObservableObject {
 
     func notePaste() {
         origin = .pasted
+    }
+
+    func restore(_ draft: String) {
+        text = draft
+        origin = draft.isEmpty ? .typed : nil
     }
 }
 

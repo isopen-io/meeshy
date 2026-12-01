@@ -71,10 +71,10 @@ export function routePastedContent(input: {
 
 export type TextOrigin = Extract<DeclarableOrigin, 'typed' | 'pasted'>;
 
-export function textOriginAfterPaste(current: TextOrigin, route: PasteRoute, pastedText: string): TextOrigin {
+export function textOriginAfterPaste(current: TextOrigin | undefined, route: PasteRoute, pastedText: string): TextOrigin | undefined {
   return route.kind === 'native' && pastedText !== '' ? 'pasted' : current;
 }
 
-export function textOriginAfterEdit(current: TextOrigin, text: string): TextOrigin {
+export function textOriginAfterEdit(current: TextOrigin | undefined, text: string): TextOrigin | undefined {
   return text === '' ? 'typed' : current;
 }

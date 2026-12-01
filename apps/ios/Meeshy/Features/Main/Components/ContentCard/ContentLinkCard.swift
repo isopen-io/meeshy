@@ -103,7 +103,7 @@ struct ContentLinkCard: View {
     }
 
     private func copyLink() {
-        guard let url = model.destinationURL(linkURL: match.url, webOrigin: MeeshyConfig.shared.webOrigin) else { return }
+        guard let url = model.publicURL(webOrigin: MeeshyConfig.shared.webOrigin) else { return }
         ContentLinkCardLinkCopier.copy(url)
         HapticFeedback.success()
         FeedbackToastManager.shared.showSuccess(ContentLinkCardActionCopy.copied)
