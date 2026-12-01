@@ -34,7 +34,7 @@ const fakePrisma = (world: World) => {
   return {
     prisma: {
       messageAttachment: {
-        findMany: jest.fn(async () => world.pieces ?? [{ id: 'att-1', voicemailCallId: CALL_ID }]),
+        findMany: jest.fn(async (_args: unknown) => world.pieces ?? [{ id: 'att-1', voicemailCallId: CALL_ID }]),
         updateMany,
       },
       participant: { findUnique: jest.fn(async () => (world.senderUserId === null ? null : { userId: world.senderUserId ?? 'caller' })) },

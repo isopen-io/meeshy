@@ -55,6 +55,7 @@ describe('pushPayloadForToken — voicemail', () => {
   it('laisse intact tout autre type', () => {
     const message = { ...payload, data: { ...payload.data, type: 'new_message' } };
     expect(pushPayloadForToken(IOS('1.0.0'), message)).toBe(message);
-    expect(pushPayloadForToken(IOS('1.0.0'), { title: 't', body: 'b' })).toEqual({ title: 't', body: 'b' });
+    const untyped: { title: string; body: string; data?: Readonly<Record<string, string>> } = { title: 't', body: 'b' };
+    expect(pushPayloadForToken(IOS('1.0.0'), untyped)).toEqual(untyped);
   });
 });
