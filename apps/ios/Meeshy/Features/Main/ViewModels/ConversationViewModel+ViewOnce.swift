@@ -96,6 +96,7 @@ extension ConversationViewModel {
         messageTranscriptions.removeValue(forKey: messageId)
         messageTranslatedAudios.removeValue(forKey: messageId)
         try? await messagePersistence.markViewOnceOpened(localId: messageId, origin: .authenticated)
+        await syncEngine.forgetOpenedViewOnce(conversationId: conversationId, messageId: messageId)
     }
 
     /// Pose la révélation de la visite sur des messages relus du magasin : une
