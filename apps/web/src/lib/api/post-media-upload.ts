@@ -77,6 +77,7 @@ export type PostMediaUploadParams = PostMediaUploadDeps & {
 export type MessageAttachmentUploadParams = Omit<PostMediaUploadParams, 'uploadContext'> & {
   readonly origin?: DeclarableOrigin;
   readonly audioKind?: AudioKind;
+  readonly voicemailCallId?: string;
 };
 
 type TusParams = MessageAttachmentUploadParams & { readonly uploadContext?: PostMediaUploadContext };
@@ -189,6 +190,7 @@ async function createUpload(params: TusParams, credential: Credential): Promise<
     ...(params.origin !== undefined ? [['origin', params.origin] as const] : []),
     ...(params.origin === 'captured' ? [['capturedinapp', 'true'] as const] : []),
     ...(params.audioKind !== undefined ? [['audiokind', params.audioKind] as const] : []),
+    ...(params.audioKind === 'voicemail' && params.voicemailCallId !== undefined ? [['voicemailcallid', params.voicemailCallId] as const] : []),
   ];
   const created = await exchange(
     `${params.base}${UPLOADS_PATH}`,
@@ -275,7 +277,7 @@ async function resumableUpload(params: TusParams, credential: Credential): Promi
   const store = params.checkpoints === undefined ? idbTusCheckpointStore() : params.checkpoints;
   /* Une pièce jointe et un média de publication du MÊME fichier ne se reprennent jamais l'un l'autre :
      la session TUS a créé une ligne de l'une OU de l'autre table. */
-  const declared = [params.origin, params.audioKind].filter((part) => part !== undefined);
+  const declared = [params.origin, params.audioKind, params.voicemailCallId].filter((part) => part !== undefined);
   const fingerprint = tusFingerprint({ ...params, uploadContext: [params.uploadContext ?? 'message', ...declared].join(':') });
   const release = store === null ? null : claimTusLease(fingerprint);
   const checkpoints = release === null ? null : store;

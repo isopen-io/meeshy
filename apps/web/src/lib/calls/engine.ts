@@ -53,6 +53,7 @@ import { videoCodecProbe } from './call-codec-probe';
 import { createEnginePreview } from './engine-preview';
 import { loadDefaultEngineDeps } from './engine-defaults';
 import { baseCall, emptySession } from './engine-session';
+import { endedScreenMs, voicemailOfferOf } from './call-actions';
 import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps } from './peer-link';
 
 /**
@@ -304,7 +305,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     deps.tones.stop();
     if (call.phase.kind === 'connected' || call.phase.kind === 'reconnecting') deps.tones.cue('ended');
     const elapsed = durationSec ?? (call.connectedAt === null ? null : Math.max(0, Math.round((deps.now() - call.connectedAt) / 1000)));
-    write({ ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false });
+    const ended: ActiveCall = { ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false };
+    write(ended);
     const feedback = feedbackPromptFor({ call, reason, durationSec: elapsed, troubled: session.troubled, random: (deps.random ?? Math.random)() });
     if (feedback !== null) store.setState({ feedback });
     session = { ...emptySession(), retry };
@@ -313,7 +315,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     endedTimer = deps.schedule(() => {
       endedTimer = null;
       if (read()?.phase.kind === 'ended') write(null);
-    }, retryable ? ENDED_RETRY_SCREEN_MS : ENDED_SCREEN_MS);
+    }, endedScreenMs({ voicemail: voicemailOfferOf(ended) !== null, retryable, retryMs: ENDED_RETRY_SCREEN_MS, plainMs: ENDED_SCREEN_MS }));
   };
 
   const startHeartbeat = (callId: string): void => {

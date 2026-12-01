@@ -48,6 +48,7 @@ const itCall = {
   'call.ended.permission': 'Consenti il microfono per chiamare',
   'call.retry': 'Riprova',
   'call.close': 'Chiudi',
+  'call.voicemail.leave': 'Lascia un messaggio',
   'call.openSettings': 'Impostazioni',
   'call.waiting.from': '{caller} ti sta chiamando',
   'call.waiting.answer': 'Rispondi',

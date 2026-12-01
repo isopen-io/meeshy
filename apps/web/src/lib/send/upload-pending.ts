@@ -71,6 +71,7 @@ async function sendBatch(params: {
       file: piece.file,
       ...(piece.origin === undefined ? {} : { origin: piece.origin }),
       ...(piece.audioKind === undefined ? {} : { audioKind: piece.audioKind }),
+      ...(piece.voicemailCallId === undefined ? {} : { voicemailCallId: piece.voicemailCallId }),
       onProgress: (fraction) => publish(batch.index, fraction),
     });
     if (!sent.ok) return { ok: false, failure: sent };
