@@ -42,6 +42,7 @@ import {
 import { composerChromeAccentStyle, composerIconTintStyle } from '@/lib/send/composer-accent';
 import type { ComposerDraft } from '@/lib/send/draft-store';
 import type { ComposerRefill } from '@/lib/send/composer-refill';
+import type { ComposerVoicemail } from '@/lib/send/use-composer-access';
 import type { StickyProtection } from '@/lib/send/protection-preference';
 import { NO_IMPOSED_PROTECTION, contaminatedComposeProtection, imposedLocksOf } from '@/lib/send/reply-contagion';
 import type { ImposedReplyProtection } from '@meeshy/shared/utils/reply-protection-contagion';
@@ -144,6 +145,7 @@ export const Composer = memo(function Composer({
   maxLength,
   guestAttachments,
   refill,
+  voicemail,
 }: {
   /** LE PRISME DU LECTEUR (#5828) — repli de la langue d'écriture quand
    * aucune détection ne tranche : `useComposeLanguage` lit `preferred[0]`,
@@ -204,6 +206,7 @@ export const Composer = memo(function Composer({
   guestAttachments?: GuestAttachments;
   /** Le brouillon d'un envoi qui n'est pas parti (#20075, #20197) — texte, pièces, lieu —, repris une fois, avant ce qu'on a tapé depuis. */
   refill?: ComposerRefill;
+  voicemail?: ComposerVoicemail;
   /**
    * LA GRAINE DU BROUILLON RESTAURÉ (#6175) — lue UNE fois au montage
    * (`useState` paresseux ci-dessous), jamais relue après : c'est l'hôte
@@ -401,6 +404,12 @@ export const Composer = memo(function Composer({
   const mayAttachHere = (mimeType: string): boolean =>
     guestAttachments === undefined ? mayAttach(rights, mimeType) : guestKindsAllowMime(guestAttachments.kinds, mimeType);
   const canRecord = recordingSupported() && mayAttachHere('audio/*');
+  useEffect(() => {
+    if (voicemail === undefined) return;
+    voicemail.consume();
+    if (canRecord) recorder.start({ voicemailCallId: voicemail.callId });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une demande de messagerie se prend UNE fois.
+  }, [voicemail]);
   /* LA MÊME QUESTION POSÉE À LA POSITION — un navigateur sans
      `navigator.geolocation` (contexte non sécurisé, moteur ancien) n'a
      AUCUNE porte à montrer. Le panneau, lui, existe toujours : la tuile

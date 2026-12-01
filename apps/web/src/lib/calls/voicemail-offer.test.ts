@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { ActiveCall, CallEndReason } from './call-store';
+import type { CallEndReason } from './call-store';
 import {
   VOICEMAIL_INTENT_TTL_MS,
   VOICEMAIL_OFFER_MS,
@@ -30,12 +30,16 @@ const endedCall = (overrides: Partial<OfferInput> = {}, reason: CallEndReason = 
 });
 
 describe('l’offre « Laisser un message » (#21180)', () => {
-  test.each(['missed', 'rejected', 'failed', 'connectionLost'] as const)('un appel sortant 1:1 resté sans réponse (%s) l’offre pour son appel', (reason) => {
-    expect(voicemailOfferOf(endedCall({}, reason))).toEqual({ callId: '65a0c0ffee0000000000abcd', conversationId: 'c-direct' });
+  test('un appel sortant 1:1 manqué, refusé, en échec ou perdu avant réponse l’offre pour son appel', () => {
+    for (const reason of ['missed', 'rejected', 'failed', 'connectionLost'] as const) {
+      expect(voicemailOfferOf(endedCall({}, reason))).toEqual({ callId: '65a0c0ffee0000000000abcd', conversationId: 'c-direct' });
+    }
   });
 
-  test.each(['local', 'remote', 'busy', 'permission', 'removed'] as const)('une fin %s ne l’offre pas', (reason) => {
-    expect(voicemailOfferOf(endedCall({}, reason))).toBeNull();
+  test('un appel raccroché, occupé, privé de micro ou retiré ne l’offre pas', () => {
+    for (const reason of ['local', 'remote', 'busy', 'permission', 'removed'] as const) {
+      expect(voicemailOfferOf(endedCall({}, reason))).toBeNull();
+    }
   });
 
   test('un appel décroché puis perdu ne l’offre pas', () => {
