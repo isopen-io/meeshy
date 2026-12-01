@@ -189,6 +189,7 @@ public protocol MessageSocketProviding: Sendable {
     /// Swift. Le shim de compatibilité source (sans `location`) vit dans
     /// l'extension « Protocol Default-Arg Convenience » ci-dessous.
     func sendViaSocketFallback(conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?, originalLanguage: String?, isEncrypted: Bool, clientMessageId: String, location: SharedPlace?, sticker: MessageSticker?) async -> MessageSocketManager.SendMessageAck?
+    func sendViaSocketFallback(conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?, originalLanguage: String?, isEncrypted: Bool, clientMessageId: String, location: SharedPlace?, sticker: MessageSticker?, origin: String?) async -> MessageSocketManager.SendMessageAck?
     func emitCallInitiate(conversationId: String, isVideo: Bool) async throws -> MessageSocketManager.CallInitiateAck
     func emitCallJoin(callId: String)
     func emitCallLeave(callId: String)
@@ -283,6 +284,18 @@ public extension MessageSocketProviding {
             isEncrypted: isEncrypted,
             clientMessageId: clientMessageId,
             sticker: nil
+        )
+    }
+
+    func sendViaSocketFallback(
+        conversationId: String, content: String?, attachmentIds: [String], replyToId: String?,
+        storyReplyToId: String?, originalLanguage: String?, isEncrypted: Bool, clientMessageId: String,
+        location: SharedPlace?, sticker: MessageSticker?, origin: String?
+    ) async -> MessageSocketManager.SendMessageAck? {
+        await sendViaSocketFallback(
+            conversationId: conversationId, content: content, attachmentIds: attachmentIds,
+            replyToId: replyToId, storyReplyToId: storyReplyToId, originalLanguage: originalLanguage,
+            isEncrypted: isEncrypted, clientMessageId: clientMessageId, location: location, sticker: sticker
         )
     }
 

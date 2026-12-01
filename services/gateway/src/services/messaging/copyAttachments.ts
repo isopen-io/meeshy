@@ -138,7 +138,7 @@ export async function copyAttachmentsFromMessage(
     sourceAttachments.map((att, rank) =>
       prisma.messageAttachment.create({
         data: {
-          ...copiedAttachmentFields(att),
+          ...copiedAttachmentFields(att, 'broadcast'),
           messageId: params.targetMessageId,
           rank,
           // #20113 / #20142 — l'EMPREINTE du déposant, ses deux champs ensemble.

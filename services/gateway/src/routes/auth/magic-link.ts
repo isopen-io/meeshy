@@ -36,6 +36,8 @@ import { mintPendingTwoFactorChallenge, provenChallengeAdoption } from '../../se
 import { validatePasswordStrength } from '../../utils/password-strength';
 import { createVerifyEmailIpRateLimiter, createVerifyEmailAddressRateLimiter } from '../../utils/rate-limiter.js';
 import { openSession } from './open-session';
+import { announceNewSession } from './announce-new-session';
+import { addressProofIsLogin } from '../../services/auth/new-session-email';
 import { GEOLOCATION_ATTRIBUTION, readClientSessionHeaders } from '@meeshy/shared/utils/client-session';
 import { recordSessionClientInfo } from '../../services/auth/session-client-info';
 import { currentSessionOf } from '../../services/auth/current-session';
@@ -496,6 +498,22 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
 
       const requestContext = await getRequestContext(request);
       const opened = await openSession(authService, user, requestContext, 'email_verification');
+
+      // #21220 — une preuve d'adresse qui ouvre une session est une connexion,
+      // et le titulaire en est prévenu, sauf quand elle achève une inscription
+      // (première preuve d'un compte de moins de 24 heures).
+      if (addressProofIsLogin({ alreadyVerified: result.alreadyVerified, accountCreatedAt: user.createdAt, now: new Date() })) {
+        announceNewSession(
+          { users: fastify.prisma?.user, email: fastify.emailService },
+          {
+            userId: user.id,
+            loginMethod: 'email_verification',
+            deviceInfo: requestContext.deviceInfo,
+            ipAddress: requestContext.ip,
+            geoData: requestContext.geoData,
+          }
+        );
+      }
 
       logger.info('[AUTH] ✅ Adresse prouvée — session ouverte');
 

@@ -140,6 +140,7 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
     public let protectionFlags: UInt32?
     public let ephemeralDuration: Int?
     public let createdAt: Date
+    public var origin: String?
 
     /// Le nom d'origine du fichier `index` de la ligne, s'il est connu.
     public func originalMediaName(at index: Int) -> String? {
@@ -291,6 +292,7 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
         case protectionFlags
         case ephemeralDuration
         case createdAt
+        case origin
     }
 
     public init(from decoder: Decoder) throws {
@@ -322,6 +324,7 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
         self.protectionFlags = try c.decodeIfPresent(UInt32.self, forKey: .protectionFlags)
         self.ephemeralDuration = try c.decodeIfPresent(Int.self, forKey: .ephemeralDuration)
         self.createdAt = try c.decode(Date.self, forKey: .createdAt)
+        self.origin = try c.decodeIfPresent(String.self, forKey: .origin)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -350,6 +353,7 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
         try c.encodeIfPresent(protectionFlags, forKey: .protectionFlags)
         try c.encodeIfPresent(ephemeralDuration, forKey: .ephemeralDuration)
         try c.encode(createdAt, forKey: .createdAt)
+        try c.encodeIfPresent(origin, forKey: .origin)
     }
 }
 

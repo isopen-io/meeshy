@@ -70,6 +70,7 @@ export const GAME_PURGED_MODELS = [
   'conversationEngagement',
   'engagementConversationCredit',
   'engagementSignatureCredit',
+  'gameGroupChallengePart',
 ] as const;
 
 /** Les modèles de jeu par compte qui ne se purgent PAS par `deleteMany({ userId })`, et la raison. */
@@ -220,6 +221,8 @@ export async function purgeGameData(prisma: PurgeDb, userId: string, deps: GameP
     prisma.conversationEngagement.deleteMany({ where }),
     prisma.engagementConversationCredit.deleteMany({ where }),
     prisma.engagementSignatureCredit.deleteMany({ where }),
+    // Sa part au défi de groupe (#21145) : le total du groupe baisse d'autant — un compte effacé ne laisse pas de trace.
+    prisma.gameGroupChallengePart.deleteMany({ where }),
   ]);
   const deleted = Object.fromEntries(GAME_PURGED_MODELS.map((model, index) => [model, counts[index]!.count]));
 

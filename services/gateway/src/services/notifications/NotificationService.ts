@@ -1255,8 +1255,11 @@ export class NotificationService {
         }
       }
 
-      // Send immediate email for high-priority notifications to offline users
-      if (this.emailService && params.priority === 'high') {
+      // Send immediate email for high-priority notifications to offline users.
+      // #21220 — `login_new_device` n'en envoie aucun : l'e-mail « Nouvelle
+      // connexion » part de la porte de connexion, à chaque session
+      // (`announceNewSession`), sous son propre seuil.
+      if (this.emailService && params.priority === 'high' && params.type !== 'login_new_device') {
         try {
           // Presence check MUST target the room every registered socket joins
           // (`ROOMS.user(id)` === `user:${id}`, cf. AuthHandler). The room named
@@ -1285,17 +1288,7 @@ export class NotificationService {
                 // servaient le repli à tout lecteur dont le rang 1 est vide —
                 // et servaient un `'pt-BR'` non normalisé aux autres.
                 const emailLang = recipientLanguage(user, 'fr');
-                if (params.type === 'login_new_device' && (params as any)._loginAlertData) {
-                  const alertData = (params as any)._loginAlertData;
-                  this.emailService.sendLoginAlertEmail({
-                    to: user.email,
-                    name: user.username || 'User',
-                    language: emailLang,
-                    ...alertData,
-                  }).catch(err => {
-                    notificationLogger.error('Login alert email failed', { error: err, userId: params.userId });
-                  });
-                } else if (isSecurityEmailType(params.type)) {
+                if (isSecurityEmailType(params.type)) {
                   this.emailService.sendSecurityAlertEmail({
                     to: user.email,
                     name: user.username || 'User',

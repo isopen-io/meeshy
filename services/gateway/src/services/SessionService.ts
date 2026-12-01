@@ -687,7 +687,7 @@ async function enforceSessionLimit(userId: string, newcomerId: string): Promise<
           sessionId: session.id,
           reason: 'user_revoke',
           onError: (error) => logger.warn('evicted session socket not cut; its next reconnection will be refused', { error }),
-        });
+        }).catch((error) => logger.warn('disconnectSession rejected unexpectedly for an evicted session', { error }));
       }),
     );
   }

@@ -36,6 +36,7 @@ public struct OutgoingMessage: Equatable, Sendable {
     public let reusedClientMessageId: MessageID?
     public let location: SharedPlace?
     public let sticker: MessageSticker?
+    public let origin: ContentOrigin?
 
     public init(
         conversationId: ConversationID,
@@ -46,7 +47,8 @@ public struct OutgoingMessage: Equatable, Sendable {
         originalLanguage: String? = nil,
         reusedClientMessageId: MessageID? = nil,
         location: SharedPlace? = nil,
-        sticker: MessageSticker? = nil
+        sticker: MessageSticker? = nil,
+        origin: ContentOrigin? = nil
     ) {
         self.conversationId = conversationId
         self.content = content
@@ -57,6 +59,11 @@ public struct OutgoingMessage: Equatable, Sendable {
         self.reusedClientMessageId = reusedClientMessageId
         self.location = location
         self.sticker = sticker
+        self.origin = origin
+    }
+
+    public var declaredOrigin: ContentOrigin? {
+        text.isEmpty ? nil : origin?.declarable
     }
 
     public var text: String {

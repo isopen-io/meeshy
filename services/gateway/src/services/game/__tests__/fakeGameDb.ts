@@ -275,6 +275,8 @@ export type FakeGameDb = {
   readonly gameDuoSlot: Model;
   /** Le défi de groupe de la semaine (#21062) : un par conversation et par semaine. */
   readonly gameGroupChallenge: Model;
+  /** La part de chaque membre au défi de la semaine (#21145) : un nombre, sans heure. */
+  readonly gameGroupChallengePart: Model;
   readonly gameSeason: Model;
   readonly gameTrophy: Model;
   readonly atlasStamp: Model;
@@ -327,6 +329,7 @@ export function fakeGameDb(): FakeGameDb {
   );
   const gameDuoSlot = flattenCompound(new Model({ uniques: [['userId', 'weekKey']] }));
   const gameGroupChallenge = flattenCompound(new Model({ uniques: [['conversationId', 'weekKey']] }));
+  const gameGroupChallengePart = flattenCompound(new Model({ uniques: [['challengeId', 'userId']] }));
   const gameSeason = flattenCompound(
     new Model({ uniques: [['userId', 'number']], defaults: () => ({ stars: 0, claimedSteps: [] }), optional: ['sealOwnedAt', 'settledAt'] }),
   );
@@ -375,6 +378,7 @@ export function fakeGameDb(): FakeGameDb {
     gameDuo,
     gameDuoSlot,
     gameGroupChallenge,
+    gameGroupChallengePart,
     gameSeason,
     gameTrophy,
     atlasStamp,

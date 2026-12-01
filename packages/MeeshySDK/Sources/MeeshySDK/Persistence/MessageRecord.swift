@@ -70,6 +70,7 @@ public struct MessageRecord: Codable, FetchableRecord, PersistableRecord, Sendab
     /// une ligne antérieure, remplie à la revalidation). Lu par la couche
     /// appareil d'un hybride pour rattacher son enveloppe à CE message.
     public var servedClientMessageId: String?
+    public var origin: String?
     public var deletedAt: Date?
 
     // Pin

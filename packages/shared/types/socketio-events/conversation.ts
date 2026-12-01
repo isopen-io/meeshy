@@ -192,6 +192,12 @@ export interface LastMessagePreviewAttachment {
   /** Pages d'un document (#7545) — `null` si inconnu. */
   readonly pageCount?: number | null;
   /**
+   * #21184 — nature DÉCLARÉE d'un audio (`voice | file | talkie | voicemail`) ;
+   * `null` quand inconnue (repli : la devinette par le nom) ou retenue sous
+   * protection, comme tout détail de la pièce.
+   */
+  readonly audioKind?: string | null;
+  /**
    * Texte alternatif (`MessageAttachment.alt`, #7594) — pour un sticker de
    * texte, la phrase tapée et dessinée dans l'image. `null` quand la pièce
    * n'en a pas, et TOUJOURS `null` quand le message ou la pièce est protégé

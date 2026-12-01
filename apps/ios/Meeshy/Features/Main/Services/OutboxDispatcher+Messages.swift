@@ -369,7 +369,7 @@ extension OutboxDispatcher {
         // et flamme-œil. Le rejeu la perdait : un envoi protégé mis en file
         // repartait en clair.
         let protection = item.replayProtection
-        return SendMessageRequest(
+        var request = SendMessageRequest(
             content: item.content,
             // La langue d'origine voyage comme dans les rejeux média, protégé
             // et socket : sans elle le serveur redevinait la langue du message.
@@ -402,6 +402,8 @@ extension OutboxDispatcher {
             // rejeu recopierait tout le lot que l'utilisateur avait écarté.
             forwardedAttachmentIds: item.forwardedAttachmentIds
         )
+        request.origin = item.origin
+        return request
     }
 
     /// Le corps REST d'un média PROTÉGÉ rejoué depuis la file — `nil` pour un
@@ -414,7 +416,7 @@ extension OutboxDispatcher {
     static func protectedMediaReplayRequest(for item: OfflineQueueItem, uploadedIds: [String]) -> SendMessageRequest? {
         let protection = item.replayProtection
         guard !protection.isEmpty else { return nil }
-        return SendMessageRequest(
+        var request = SendMessageRequest(
             content: item.content,
             originalLanguage: item.originalLanguage,
             replyToId: item.replyToId,
@@ -428,6 +430,8 @@ extension OutboxDispatcher {
             location: item.location,
             sticker: item.sticker
         )
+        request.origin = item.origin
+        return request
     }
 
     /// Envoie le message qui porte les pièces que la file vient de téléverser,
@@ -446,7 +450,8 @@ extension OutboxDispatcher {
             originalLanguage: item.originalLanguage,
             clientMessageId: item.clientMessageId,
             location: item.location,
-            sticker: item.sticker
+            sticker: item.sticker,
+            origin: item.origin
         )
         guard let ack else {
             throw NSError(

@@ -222,6 +222,8 @@ struct ConversationInfoSheet: View {
                     actionButtons
                     securityRow
                     pinnedPreview
+                    ConversationGroupChallengeSection(
+                        conversationId: conversation.id, conversationType: conversation.type, accentColor: accentColor)
 
                     Section {
                         tabContent

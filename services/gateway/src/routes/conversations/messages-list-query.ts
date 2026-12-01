@@ -263,6 +263,7 @@ export function buildMessageListSelect(options: {
         senderId: true,
         messageType: true,
         messageSource: true,
+        origin: true,
         // Structured per-type payload (call-summary facts for system messages)
         metadata: true,
 

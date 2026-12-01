@@ -12,6 +12,7 @@ nonisolated struct MediaGroupUploadItem: Sendable, Equatable {
     let thumbHash: String?
     let transcription: TusUploadTranscriptionMetadata?
     let capturedInApp: Bool
+    var provenance: UploadProvenance = .none
     /// Le nom choisi par l'auteur (`originalName`), jamais celui de la copie
     /// temporaire `file_<UUID>_…` que l'import fabrique (#11166). `nil` : le
     /// téléverseur prend le nom du fichier.
@@ -40,6 +41,10 @@ extension MediaGroupUploadItem {
                 thumbHash: thumbnails[attachment.id]?.toThumbHash(),
                 transcription: transcriptions[attachment.id]?.tusUploadMetadata,
                 capturedInApp: attachment.capturedInApp,
+                provenance: UploadProvenance(
+                    origin: attachment.origin ?? (attachment.capturedInApp ? .captured : nil),
+                    audioKind: attachment.audioKind
+                ),
                 fileName: chosenName(of: attachment, sentAs: fileURL)
             )
         }
@@ -95,7 +100,7 @@ struct TusMediaGroupUploader: MediaGroupUploading {
             try await MessageAttachmentUpload.uploadMessageAttachment(
                 with: uploader, fileURL: item.fileURL, mimeType: item.mimeType, credential: credential,
                 thumbHash: item.thumbHash, transcription: item.transcription,
-                capturedInApp: item.capturedInApp, fileName: item.fileName
+                capturedInApp: item.capturedInApp, provenance: item.provenance, fileName: item.fileName
             )
         }
 
@@ -103,7 +108,8 @@ struct TusMediaGroupUploader: MediaGroupUploading {
         for (item, result) in zip(items, results) {
             await seedCaches(for: item, result: result)
             attachments.append(PreparationTracking.promoted(
-                result.toMessageAttachment(uploadedBy: currentUserId), capturedInApp: item.capturedInApp))
+                result.toMessageAttachment(uploadedBy: currentUserId), capturedInApp: item.capturedInApp,
+                origin: item.provenance.origin, audioKind: item.provenance.audioKind))
             didPromote(item.attachmentId, result.id)
         }
         return UploadedMediaGroup(ids: results.map(\.id), attachments: attachments)
@@ -146,7 +152,7 @@ nonisolated enum MessageAttachmentUpload {
     static func uploadMessageAttachment(
         with uploader: TusUploadManager, fileURL: URL, mimeType: String, credential: MeeshyRequestCredential,
         thumbHash: String? = nil, transcription: TusUploadTranscriptionMetadata? = nil,
-        capturedInApp: Bool = false, fileName: String? = nil
+        capturedInApp: Bool = false, provenance: UploadProvenance = .none, fileName: String? = nil
     ) async throws -> TusUploadResult {
         let jpegFileName = fileName.map(Self.jpegFileName)
         return try await HEICUploadFallback.upload(
@@ -155,7 +161,7 @@ nonisolated enum MessageAttachmentUpload {
         ) { sentURL, sentMimeType in
             try await uploader.uploadFile(
                 fileURL: sentURL, mimeType: sentMimeType, credential: credential, thumbHash: thumbHash,
-                transcription: transcription, capturedInApp: capturedInApp,
+                transcription: transcription, capturedInApp: capturedInApp, provenance: provenance,
                 fileName: sentMimeType == mimeType ? fileName : jpegFileName
             )
         }

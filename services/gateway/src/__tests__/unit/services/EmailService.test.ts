@@ -1129,6 +1129,23 @@ describe('EmailService', () => {
 
       expect(result.success).toBe(true);
     });
+
+    it('#21220 — le modèle déclaré par l’appareil n’injecte aucun HTML dans l’alerte', async () => {
+      const { EmailService } = await getEmailServiceWithEnv({ BREVO_API_KEY: 'brevo-key' });
+      const service = new EmailService();
+      mockAxiosPost.mockReturnValueOnce(createSuccessResponse({ messageId: 'la-005' }));
+
+      await service.sendLoginAlertEmail({
+        ...baseData,
+        deviceName: '<a href="https://evil.example">Vérifiez</a>',
+        location: '<img src=x>',
+      });
+
+      const html = (mockAxiosPost.mock.calls[0]![1] as { htmlContent: string }).htmlContent;
+      expect(html).not.toContain('<a href="https://evil.example');
+      expect(html).not.toContain('<img src=x>');
+      expect(html).toContain('&lt;a href=&quot;https://evil.example&quot;&gt;');
+    });
   });
 
   // ==============================================

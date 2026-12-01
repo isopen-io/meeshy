@@ -99,6 +99,7 @@ describe('purgeGameData', () => {
       conversationEngagement: [{ id: 's', userId: USER, conversationId: 'c1', totalPoints: 12 }, { id: 's2', userId: USER, conversationId: 'c2', totalPoints: 3 }, { id: 's3', userId: OTHER, conversationId: 'c1', totalPoints: 9 }],
       engagementConversationCredit: [{ id: 't', userId: USER, axisKey: 'conversation.private', conversationId: 'c1' }, { id: 't2', userId: OTHER, axisKey: 'conversation.private', conversationId: 'c1' }],
       engagementSignatureCredit: [{ id: 'u', userId: USER, axisKey: 'conversation.private', signature: 'sig', conversationId: 'c1' }, { id: 'u2', userId: OTHER, axisKey: 'conversation.private', signature: 'sig', conversationId: 'c1' }],
+      gameGroupChallengePart: [{ id: 'v', challengeId: 'c1', userId: USER, count: 2 }, { id: 'v2', challengeId: 'c1', userId: OTHER, count: 3 }],
       gameDuo: [{ id: 'n', inviterId: USER, inviteeId: OTHER }, { id: 'n2', inviterId: OTHER, inviteeId: USER }, { id: 'n3', inviterId: OTHER, inviteeId: '68a0000000000000000000ff' }],
     })) (db as unknown as Record<string, { rows: unknown[] }>)[model]!.rows.push(...rows);
     return db;
@@ -118,6 +119,7 @@ describe('purgeGameData', () => {
     expect(db.gameDuo.rows.map((r) => r.id)).toEqual(['n3']);
     expect(db.gamePhotoMoment.rows.map((r) => r.id)).toEqual(['q2']);
     expect(db.engagementActStreak.rows.map((r) => r.id)).toEqual(['r2']);
+    expect(db.gameGroupChallengePart.rows.map((r) => r.id)).toEqual(['v2']);
   });
 
   it('retire ce que les posts ont rapporté au compte (#9569) — la trace de ses gestes post par post —, pas ce qu’ils ont rapporté aux autres', async () => {

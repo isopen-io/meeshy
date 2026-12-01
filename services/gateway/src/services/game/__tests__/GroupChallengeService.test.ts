@@ -86,7 +86,7 @@ describe('GroupChallengeService — la semaine du groupe', () => {
   it('deux membres ne font pas un groupe : rien n’est proposé', async () => {
     const { service } = world({ members: [USER, OTHER] });
     const week = await service.week({ userId: USER, conversationId: CONV, now: NOW });
-    expect(week).toEqual({ weekKey: '2026-11-30', eligible: false, proposals: [], chosen: null });
+    expect(week).toEqual({ weekKey: '2026-11-30', eligible: false, proposals: [], chosen: null, progress: null });
   });
 
   it('un tête-à-tête n’est pas un groupe, même à trois lignes', async () => {
