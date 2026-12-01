@@ -109,7 +109,7 @@ extension APIMessage {
                 downloadedCount: apiAtt.downloadedCount, consumedCount: apiAtt.consumedCount,
                 currentUserConsumption: apiAtt.currentUserConsumption,
                 altLanguage: apiAtt.altLanguage,
-                altTranslations: apiAtt.altTranslations, origin: apiAtt.origin, audioKind: apiAtt.audioKind
+                altTranslations: apiAtt.altTranslations, origin: apiAtt.origin, audioKind: apiAtt.audioKind, voicemailCallId: apiAtt.voicemailCallId
             )
         }
 

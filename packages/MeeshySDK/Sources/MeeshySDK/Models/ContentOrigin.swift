@@ -30,6 +30,11 @@ public enum AudioKind: String, Codable, Sendable, CaseIterable {
         self = kind
     }
 
+    public static func callId(wire raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
+
     public static func declared(forPickedMimeType mimeType: String) -> AudioKind? {
         mimeType.lowercased().hasPrefix("audio/") ? .file : nil
     }
