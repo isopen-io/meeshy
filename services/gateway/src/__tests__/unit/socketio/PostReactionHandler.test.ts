@@ -828,25 +828,7 @@ describe('PostReactionHandler', () => {
       expect(callback).toHaveBeenCalledWith({ success: true });
     });
 
-    it('test_handleJoinPost_accessRevokedDuringJoin_rejudgedAfterJoin_leavesRoom', async () => {
-      // #7416 — un verdict rendu AVANT l'écriture qui ferme l'accès, suivi d'un
-      // `join` APRÈS le scan d'éviction, laissait le socket dans la salle.
-      const socket = createMockSocket();
-      const data = { postId: POST_ID };
-      const callback = jest.fn();
-      const record = { id: POST_ID, authorId: ANOTHER_USER_ID, visibilityUserIds: [], isQuote: false, repostOfId: null, originalRepostOfId: null };
-
-      mockValidate.mockReturnValue({ success: true, data });
-      mockPrisma.post.findFirst
-        .mockResolvedValueOnce({ ...record, visibility: 'PUBLIC' })
-        .mockResolvedValue({ ...record, visibility: 'PRIVATE' });
-
-      await handler.handleJoinPost(socket as any, data, callback);
-
-      expect(socket.leave).toHaveBeenCalledWith(ROOMS.post(POST_ID));
-      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Post not found' });
-    });
-
+    // accessRevokedDuringJoin → PostReactionHandler.postRoomAccess.test.ts
     it('test_handleJoinPost_malformedPostId_callbackError', async () => {
       const socket = createMockSocket();
       const data = { postId: 'not-a-valid-id' };
