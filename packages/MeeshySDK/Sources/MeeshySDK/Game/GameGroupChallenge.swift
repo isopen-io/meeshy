@@ -36,24 +36,63 @@ public struct GroupChallengeOffer: Codable, Sendable, Equatable, Hashable {
     }
 }
 
+/// L'avancée du défi retenu (#21154, servie depuis #21145) : le total du groupe, MA part, la cible commune, fini ou
+/// non, et le signe d'un contributeur d'un défi fini. Ni part d'autrui, ni classement, ni heure.
+public struct GroupChallengeProgress: Codable, Sendable, Equatable, Hashable {
+    public let total: Int
+    public let mine: Int
+    public let commonTarget: Int
+    public let done: Bool
+    public let sign: Bool
+
+    public init(total: Int, mine: Int, commonTarget: Int, done: Bool, sign: Bool) {
+        self.total = total
+        self.mine = mine
+        self.commonTarget = commonTarget
+        self.done = done
+        self.sign = sign
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case total, mine, commonTarget, done, sign
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        total = try container.decode(Int.self, forKey: .total)
+        mine = try container.decode(Int.self, forKey: .mine)
+        commonTarget = try container.decode(Int.self, forKey: .commonTarget)
+        done = try container.decode(Bool.self, forKey: .done)
+        sign = try container.decode(Bool.self, forKey: .sign)
+        guard total >= 0, mine >= 0, commonTarget >= 0 else {
+            throw DecodingError.dataCorruptedError(forKey: .total, in: container, debugDescription: "avancée illisible")
+        }
+    }
+}
+
 /// La semaine du défi d'une conversation de groupe. Une proposition illisible est ÉCARTÉE ; une semaine sans clé,
-/// sans drapeau, ou dont le défi choisi est illisible, est illisible.
+/// sans drapeau, ou dont le défi choisi est illisible, est illisible. Une avancée illisible est ABSENTE : elle seule
+/// s'efface (une passerelle d'avant #21145 n'en sert pas).
 public struct GroupChallengeWeek: Codable, Sendable, Equatable {
     public let weekKey: String
     /// Un groupe d'au moins trois membres actifs : le seuil reste au serveur, le client ne le recompte pas.
     public let eligible: Bool
     public let proposals: [GroupChallengeOffer]
     public let chosen: GroupChallengeOffer?
+    /// `nil` sans défi retenu, d'une passerelle d'avant #21145, ou illisible.
+    public let progress: GroupChallengeProgress?
 
-    public init(weekKey: String, eligible: Bool, proposals: [GroupChallengeOffer], chosen: GroupChallengeOffer?) {
+    public init(weekKey: String, eligible: Bool, proposals: [GroupChallengeOffer], chosen: GroupChallengeOffer?,
+                progress: GroupChallengeProgress? = nil) {
         self.weekKey = weekKey
         self.eligible = eligible
         self.proposals = proposals
         self.chosen = chosen
+        self.progress = progress
     }
 
     private enum CodingKeys: String, CodingKey {
-        case weekKey, eligible, proposals, chosen
+        case weekKey, eligible, proposals, chosen, progress
     }
 
     private struct Lenient: Decodable {
@@ -70,6 +109,7 @@ public struct GroupChallengeWeek: Codable, Sendable, Equatable {
         chosen = try container.decodeIfPresent(GroupChallengeOffer.self, forKey: .chosen)
         let lenient: [Lenient] = (try? container.decodeIfPresent([Lenient].self, forKey: .proposals)) ?? []
         proposals = lenient.compactMap(\.offer)
+        progress = try? container.decodeIfPresent(GroupChallengeProgress.self, forKey: .progress)
     }
 }
 
@@ -111,11 +151,35 @@ public struct GroupChallengeChooseRequest: Encodable, Sendable, Equatable {
     }
 }
 
-/// Ce que la section « Défi du groupe » montre : rien, les défis proposés, ou celui que le groupe a choisi.
+/// L'avancée telle qu'elle se montre sous le défi choisi : le groupe et MA part, chacun contre sa cible.
+public struct GroupChallengeProgressView: Equatable, Sendable {
+    public let total: Int
+    public let commonTarget: Int
+    public let mine: Int
+    public let partTarget: Int
+    /// La part remplie de la barre commune, entre 0 et 1.
+    public let ratio: Double
+    public let done: Bool
+    /// Le signe d'un contributeur, et seulement d'un défi fini.
+    public let sign: Bool
+
+    public init(total: Int, commonTarget: Int, mine: Int, partTarget: Int, ratio: Double, done: Bool, sign: Bool) {
+        self.total = total
+        self.commonTarget = commonTarget
+        self.mine = mine
+        self.partTarget = partTarget
+        self.ratio = ratio
+        self.done = done
+        self.sign = sign
+    }
+}
+
+/// Ce que la section « Défi du groupe » montre : rien, les défis proposés, ou celui que le groupe a choisi et son
+/// avancée (`nil` d'une passerelle qui ne la sert pas : le défi garde alors sa ligne de cibles).
 public enum GroupChallengeView: Equatable, Sendable {
     case hidden
     case choose([GroupChallengeOffer])
-    case chosen(GroupChallengeOffer)
+    case chosen(GroupChallengeOffer, GroupChallengeProgressView?)
 }
 
 /// La loi d'affichage, pure : le miroir de `apps/web/src/lib/view/group-challenge.ts`.
@@ -135,18 +199,35 @@ public enum GameGroupChallengeLaw {
     /// semaine. Sinon ses défis proposés, s'il est éligible et qu'il y en a.
     public static func view(of week: GroupChallengeWeek?) -> GroupChallengeView {
         guard let week else { return .hidden }
-        if let chosen = week.chosen { return .chosen(chosen) }
+        if let chosen = week.chosen {
+            return .chosen(chosen, week.progress.map { progressView($0, partTarget: chosen.partTarget) })
+        }
         guard week.eligible, !week.proposals.isEmpty else { return .hidden }
         return .choose(week.proposals)
     }
 
-    /// Le choix appliqué AVANT la réponse : le défi touché, avec les cibles que la semaine servie porte déjà.
+    /// L'avancée du défi retenu, telle qu'elle se montre. Personne n'est nommé : aucune part d'autrui n'est servie,
+    /// donc aucune ne peut se montrer ; le signe ne paraît qu'à qui a contribué, et seulement d'un défi fini.
+    public static func progressView(_ progress: GroupChallengeProgress, partTarget: Int) -> GroupChallengeProgressView {
+        let ratio: Double = progress.commonTarget > 0
+            ? min(1, Double(progress.total) / Double(progress.commonTarget))
+            : (progress.done ? 1 : 0)
+        return GroupChallengeProgressView(
+            total: progress.total, commonTarget: progress.commonTarget, mine: progress.mine, partTarget: partTarget,
+            ratio: ratio, done: progress.done, sign: progress.done && progress.sign)
+    }
+
+    /// Le choix appliqué AVANT la réponse : le défi touché, avec les cibles que la semaine servie porte déjà, et une
+    /// avancée à zéro — un geste ne compte qu'une fois le défi retenu. Une clé hors des proposés ne change rien.
     public static func withChosen(_ week: GroupChallengeWeek, templateKey: String) -> GroupChallengeWeek {
-        GroupChallengeWeek(
+        guard let touched = week.proposals.first(where: { $0.key == templateKey }) else { return week }
+        return GroupChallengeWeek(
             weekKey: week.weekKey,
             eligible: week.eligible,
             proposals: week.proposals,
-            chosen: week.proposals.first { $0.key == templateKey } ?? week.chosen
+            chosen: touched,
+            progress: GroupChallengeProgress(
+                total: 0, mine: 0, commonTarget: touched.commonTarget, done: false, sign: false)
         )
     }
 

@@ -12,6 +12,10 @@ import MeeshyUI
 // CACHE D'ABORD : une semaine déjà lue dans la session se peint tout de suite et se revalide en fond ; rien ne paraît
 // tant qu'aucune semaine n'est lue — la section est secondaire, elle ne retient pas la fiche.
 //
+// L'AVANCÉE (#21193, iso du web #21154) : sous le défi choisi, une barre commune (décorative, cachée à VoiceOver) et
+// UNE phrase qui dit le groupe et ma part — c'est elle que VoiceOver lit. Fini, le défi se dit relevé ; le signe des
+// aïeux ne paraît qu'à qui a contribué. Personne n'est nommé : la passerelle ne sert la part de personne d'autre.
+//
 // LE CHOIX EST OPTIMISTE : le défi touché paraît choisi avant la réponse ; un refus remet la semaine d'avant et dit
 // sa raison ; « déjà choisi » relit la semaine, pour montrer le défi que le groupe a retenu. Hors ligne, rien ne
 // part, et la section le dit plutôt que de laisser un bouton qui ne ferait rien.
@@ -111,8 +115,8 @@ struct ConversationGroupChallengeSection: View {
         switch model.view {
         case .hidden:
             EmptyView()
-        case .chosen(let offer):
-            section { GroupChallengeChosenCard(offer: offer, accentColor: accentColor) }
+        case .chosen(let offer, let progress):
+            section { GroupChallengeChosenCard(offer: offer, progress: progress, accentColor: accentColor) }
         case .choose(let proposals):
             section {
                 Text(GroupChallengeCopy.intro)
@@ -208,8 +212,11 @@ private struct GroupChallengeOfferButton: View {
     }
 }
 
+/// Le défi retenu. Avec son avancée, il se nomme puis dit où en est le groupe ; sans (une passerelle qui ne la sert
+/// pas), il garde sa ligne de cibles.
 private struct GroupChallengeChosenCard: View {
     let offer: GroupChallengeOffer
+    let progress: GroupChallengeProgressView?
     let accentColor: String
 
     var body: some View {
@@ -217,7 +224,15 @@ private struct GroupChallengeChosenCard: View {
             Text(GroupChallengeCopy.chosen)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Color(hex: accentColor))
-            GroupChallengeOfferLines(offer: offer)
+            if let progress {
+                Text(GroupChallengeCopy.name(of: offer.key))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ThemeManager.shared.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                GroupChallengeProgressLines(progress: progress, accentColor: accentColor)
+            } else {
+                GroupChallengeOfferLines(offer: offer)
+            }
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.md)
@@ -227,6 +242,58 @@ private struct GroupChallengeChosenCard: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("conversation-group-challenge-chosen-\(offer.key)")
+    }
+}
+
+/// La barre commune, puis la phrase du groupe et de ma part ; fini, le défi relevé, et le signe à qui a contribué.
+private struct GroupChallengeProgressLines: View {
+    let progress: GroupChallengeProgressView
+    let accentColor: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+            GroupChallengeProgressBar(ratio: progress.ratio, accentColor: accentColor)
+                .accessibilityHidden(true)
+                .padding(.top, MeeshySpacing.xxs)
+            Text(GroupChallengeCopy.progress(progress))
+                .font(.caption)
+                .foregroundStyle(ThemeManager.shared.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("conversation-group-challenge-progress")
+            if progress.done {
+                Text(GroupChallengeCopy.done)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color(hex: accentColor))
+                    .accessibilityIdentifier("conversation-group-challenge-done")
+            }
+            if progress.sign {
+                Text(GroupChallengeCopy.sign)
+                    .font(.caption)
+                    .foregroundStyle(ThemeManager.shared.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("conversation-group-challenge-sign")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Décorative : la phrase dit déjà l'avancée. Aucune animation de largeur, la barre se pose à sa valeur.
+private struct GroupChallengeProgressBar: View {
+    let ratio: Double
+    let accentColor: String
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(ThemeManager.shared.textPrimary.opacity(MeeshyOpacity.faint))
+                Capsule()
+                    .fill(Color(hex: accentColor))
+                    .frame(width: proxy.size.width * min(max(ratio, 0), 1))
+            }
+        }
+        .frame(height: 6)
     }
 }
 
@@ -273,6 +340,24 @@ enum GroupChallengeCopy {
         let commonText = common.formatted()
         return String(localized: "game.group_challenge.targets",
                       defaultValue: "Ta part : \(partText) · Ensemble : \(commonText)", bundle: .main)
+    }
+
+    /// Une phrase, lue telle quelle par VoiceOver : le groupe, puis ma part, chacun contre sa cible.
+    static func progress(_ progress: GroupChallengeProgressView) -> String {
+        let total = progress.total.formatted()
+        let common = progress.commonTarget.formatted()
+        let mine = progress.mine.formatted()
+        let part = progress.partTarget.formatted()
+        return String(localized: "game.group_challenge.progress",
+                      defaultValue: "Ensemble : \(total) sur \(common) · Ta part : \(mine) sur \(part)", bundle: .main)
+    }
+
+    static var done: String {
+        String(localized: "game.group_challenge.done", defaultValue: "Défi relevé ensemble\u{00A0}!", bundle: .main)
+    }
+
+    static var sign: String {
+        String(localized: "game.group_challenge.sign", defaultValue: "Tes aïeux saluent ta part du défi.", bundle: .main)
     }
 
     static func choose(_ name: String) -> String {
