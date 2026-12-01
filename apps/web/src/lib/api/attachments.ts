@@ -43,6 +43,7 @@ export type PendingUpload = {
   readonly localId?: string;
   readonly origin?: DeclarableOrigin;
   readonly audioKind?: AudioKind;
+  readonly voicemailCallId?: string;
 };
 
 function declaredMetadataOf(p: PendingUpload): Record<string, unknown> {
@@ -51,6 +52,7 @@ function declaredMetadataOf(p: PendingUpload): Record<string, unknown> {
     ...(p.origin === undefined ? {} : { origin: p.origin }),
     ...(p.origin === 'captured' ? { capturedInApp: true } : {}),
     ...(p.audioKind === undefined ? {} : { audioKind: p.audioKind }),
+    ...(p.audioKind !== 'voicemail' || p.voicemailCallId === undefined ? {} : { voicemailCallId: p.voicemailCallId }),
   };
 }
 

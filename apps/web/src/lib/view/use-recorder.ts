@@ -168,6 +168,8 @@ export type RecordingLimit = {
   readonly onReached: (attachment: PendingAttachment) => void;
 };
 
+export type RecorderTake = { readonly voicemailCallId: string };
+
 export function useRecorder(params?: {
   readonly engine?: RecorderEngine;
   readonly now?: () => number;
@@ -181,7 +183,8 @@ export function useRecorder(params?: {
   readonly limit?: RecordingLimit;
 }): {
   readonly state: RecorderState;
-  readonly start: () => void;
+  /** `take.voicemailCallId` (#21180) : cette prise est la messagerie de cet appel manqué, la suivante redevient un vocal. */
+  readonly start: (take?: RecorderTake) => void;
   readonly cancel: () => void;
   /**
    * FERME la bande de refus (revue-correction #5668) — un état `refused` /
@@ -252,6 +255,7 @@ export function useRecorder(params?: {
    * démarrer — ni `MediaRecorder`, ni le service micro de la coque.
    */
   const attemptRef = useRef(0);
+  const takeRef = useRef<RecorderTake | null>(null);
 
   const stopMetering = useCallback(() => {
     cancelIntervalRef.current?.();
@@ -274,9 +278,10 @@ export function useRecorder(params?: {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- nettoyage de démontage seul, volontairement sans dépendance.
   }, []);
 
-  const start = useCallback(() => {
+  const start = useCallback((take?: RecorderTake) => {
     if (activeRef.current) return; // Défaut 6 : re-entrance gardée, jamais une seconde captation.
     activeRef.current = true;
+    takeRef.current = take ?? null;
     const attempt = ++attemptRef.current;
     setState({ status: 'requesting', durationMs: 0, levels: [] });
     void (async () => {
@@ -343,7 +348,9 @@ export function useRecorder(params?: {
     setState(RECORDER_IDLE_STATE);
     if (durationMs < MIN_SENDABLE_DURATION_MS) return null; // ARRÊTER ANNULE.
     const file = new File([blob], `Message vocal.${extensionFor(mimeType)}`, { type: mimeType });
-    return pendingAttachmentOf(file, { durationMs, origin: 'captured', audioKind: 'voice' });
+    const voicemailCallId = takeRef.current?.voicemailCallId;
+    takeRef.current = null;
+    return pendingAttachmentOf(file, { durationMs, origin: 'captured', ...(voicemailCallId === undefined ? { audioKind: 'voice' } : { audioKind: 'voicemail', voicemailCallId }) });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `now`/`teardown` stables.
   }, [state.status]);
 
