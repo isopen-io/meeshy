@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -110,9 +111,9 @@ private fun PressedFaces() {
     Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md), verticalAlignment = Alignment.Top) {
         MeeshyGlassButtonFace(icon = MeeshyIcons.TextFields, pressed = true)
         Column(Modifier.width(MeeshyEdgeRailWidth.Regular.dp.dp), verticalArrangement = Arrangement.spacedBy(MeeshyEdgeRailsRecipe.rowSpacing.dp)) {
-            MeeshyEdgeRailRowFace(item = text, pressed = true)
-            MeeshyEdgeRailRowFace(item = lit, pressed = true)
-            MeeshyEdgeRailRowFace(item = text, pressed = false)
+            MeeshyEdgeRailRowFace(item = text, modifier = Modifier.fillMaxWidth(), pressed = true)
+            MeeshyEdgeRailRowFace(item = lit, modifier = Modifier.fillMaxWidth(), pressed = true)
+            MeeshyEdgeRailRowFace(item = text, modifier = Modifier.fillMaxWidth(), pressed = false)
         }
     }
 }
