@@ -61,6 +61,7 @@ import {
 } from '../../utils/response';
 import { logger } from './messages-shared';
 import { CLIENT_MESSAGE_ID_TAKEN } from '../../services/messaging/clientMessageIdOwnership';
+import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 
 export type PollSocketHandler = {
   broadcastMessage(message: never, conversationId: string): Promise<unknown>;
@@ -178,7 +179,7 @@ export function registerPollRoutes(
   async function admit(request: FastifyRequest<ConversationParams>, reply: FastifyReply): Promise<Admitted | null> {
     const auth = (request as UnifiedAuthRequest).authContext;
     if (!auth?.isAuthenticated) {
-      sendUnauthorized(reply, 'Authentification requise');
+      sendUnauthorized(reply, 'Authentification requise', { code: AUTH_ERROR_CODES.UNAUTHORIZED });
       return null;
     }
     const conversationId = await resolveConversationId(prisma as PrismaClient, request.params.id);

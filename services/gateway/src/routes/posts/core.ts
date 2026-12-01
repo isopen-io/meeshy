@@ -611,9 +611,7 @@ export function registerCoreRoutes(
         return sendError(reply, 422, 'The composition does not qualify as a reel', { code: REEL_NOT_QUALIFIED });
       }
       if (error instanceof OnlyUnlinkedBudgetRefused) return refuseOnlyUnlinkedBudget(reply, error.verdict);
-      if (error instanceof MediaNotClaimedError) {
-        return sendBadRequest(reply, 'A requested media is gone - upload it again', { code: MEDIA_NOT_CLAIMED, details: { mediaIds: error.mediaIds } });
-      }
+      if (error instanceof MediaNotClaimedError) return sendBadRequest(reply, 'A requested media is gone - upload it again', { code: MEDIA_NOT_CLAIMED, details: { mediaIds: error.mediaIds } });
       // Le cmid a bien été appliqué, mais son résultat n'est plus relisible
       // (contenu supprimé, expiré, ou hors de la tranche ACL du lecteur) et
       // l'op DIVERGE — la rejouer recréerait une ligne que l'auteur a fait

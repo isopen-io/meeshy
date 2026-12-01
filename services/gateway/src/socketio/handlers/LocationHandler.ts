@@ -195,7 +195,7 @@ import {
   SocketLocationLiveStopSchema,
 } from '../../validation/socket-event-schemas.js';
 import { getBlockRelatedUserIds } from '../../utils/blocking';
-import { BoundedTtlCache } from '../../utils/bounded-cache';
+import { BLOCK_SET_REFRESH_MS, LiveLocationBlockCut, sessionKey, type UnknownSessionVerdict } from './liveLocationBlockCut';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import { EngagementService } from '../../services/engagement/EngagementService';
@@ -250,58 +250,6 @@ interface LiveLocationSession {
   readonly blockRelatedAt: number;
 }
 
-/**
- * Le pas de rafraîchissement de `blockRelated` sur le chemin chaud.
- *
- * Un partage vit jusqu'à huit heures (`durationMinutes` ≤ 480) : une lecture
- * faite au seul départ laisserait un blocage POSTÉRIEUR sans effet pendant tout
- * le reste — c'est-à-dire le symptôme même qu'on corrige, à un instant près.
- * Relire à chaque `live-update` est l'autre extrême : une position par seconde
- * et par partageur, sur le chemin que l'en-tête de `_readConversationGate`
- * protège explicitement.
- *
- * Une minute borne l'exposition sans mettre la base sur le trajet du GPS, et
- * une TENTATIVE échouée repousse l'horloge de la même façon : une base en
- * difficulté est interrogée une fois par minute, pas à chaque point.
- *
- * CE QUE CETTE MINUTE VAUT, EN POINTS, parce qu'une borne de temps ne dit pas
- * son coût : `LOCATION_LIVE_UPDATE` plafonne à **120 points par minute et par
- * compte** (`socket-rate-limiter.ts`, « ~2 GPS updates/sec »). Un blocage qui
- * tombe juste après un rafraîchissement laisse donc passer jusqu'à **120
- * positions successives** — une trajectoire, pas un instant. Le jumeau de la
- * frappe relit à CHAQUE `typing:start` ; ici ce serait 120 lectures par minute
- * et par partageur. La seule façon de fermer la fenêtre sans la payer est de
- * faire couper le partage par la ROUTE de blocage, comme `cutTalkiesOnBlock`
- * coupe le talkie : c'est `cutPair` (#16794). La passerelle est mono-instance,
- * donc cette coupure couvre tous les partages ; ce que la minute vaut encore à
- * la deuxième instance est écrit dans `services/liveLocation/liveLocationCut.ts`.
- */
-const BLOCK_SET_REFRESH_MS = 60_000;
-
-/**
- * Le verdict d'une session INCONNUE, retenu sous le même pas d'une minute que
- * l'ensemble de blocage d'une session connue (#16791) : `refused` = la règle 5
- * a dit non ; un ensemble = la règle 5 a admis ET le blocage est PROUVÉ. Une
- * lecture de blocage qui n'a rien prouvé n'est jamais retenue. Borné : une
- * entrée par (fil, partageur) actif après un redémarrage, et le pas l'évince.
- */
-type UnknownSessionVerdict = 'refused' | ReadonlySet<string>;
-const UNKNOWN_SESSION_VERDICT_MAX = 10_000;
-
-// Préfixée par la longueur plutôt que jointe par un séparateur : les deux
-// moitiés sont des identifiants opaques (ObjectId, ou jeton de session pour
-// un anonyme), et aucun caractère ne peut être déclaré absent des deux.
-const sessionKey = (conversationId: string, userId: string): string =>
-  `${conversationId.length}:${conversationId}:${userId}`;
-const userOfSessionKey = (key: string): string => {
-  const separator = key.indexOf(':');
-  return key.slice(separator + 1 + Number(key.slice(0, separator)) + 1);
-};
-const conversationOfSessionKey = (key: string): string => {
-  const separator = key.indexOf(':');
-  return key.slice(separator + 1, separator + 1 + Number(key.slice(0, separator)));
-};
-
 export class LocationHandler {
   private io: SocketIOServer;
   private prisma: PrismaClient;
@@ -329,16 +277,7 @@ export class LocationHandler {
    * plantée jusqu'à huit heures.
    */
   private readonly now: () => Date;
-  private readonly unknownSessionVerdicts: BoundedTtlCache<string, UnknownSessionVerdict>;
-  /**
-   * Les pairs coupés par `cutPair` depuis moins d'un pas (#16794), par compte.
-   * Une lecture de blocage PARTIE avant l'écriture du blocage et rendue après la
-   * coupure (départ, rafraîchissement, verdict d'une session inconnue) rendrait
-   * l'ensemble d'avant ; `_blockRelatedOf` y ajoute donc ces pairs. Passé le pas,
-   * toute lecture voit le blocage écrit, et un déblocage reste exclu au plus ce
-   * pas — l'audience ne s'élargit jamais sur un doute.
-   */
-  private readonly recentCuts: BoundedTtlCache<string, ReadonlySet<string>>;
+  private readonly blockCut: LiveLocationBlockCut<LiveLocationSession>;
 
   constructor(deps: LocationHandlerDependencies) {
     this.io = deps.io;
@@ -348,16 +287,7 @@ export class LocationHandler {
     this.normalizeConversationId = deps.normalizeConversationId;
     this.engagement = deps.engagement === undefined ? new EngagementService(deps.prisma) : deps.engagement;
     this.now = deps.now ?? (() => new Date());
-    this.unknownSessionVerdicts = new BoundedTtlCache({
-      maxSize: UNKNOWN_SESSION_VERDICT_MAX,
-      ttlMs: BLOCK_SET_REFRESH_MS,
-      now: () => this.now().getTime(),
-    });
-    this.recentCuts = new BoundedTtlCache({
-      maxSize: UNKNOWN_SESSION_VERDICT_MAX,
-      ttlMs: BLOCK_SET_REFRESH_MS,
-      now: () => this.now().getTime(),
-    });
+    this.blockCut = new LiveLocationBlockCut({ io: this.io, sessions: this.sessions, now: this.now, ttlMs: BLOCK_SET_REFRESH_MS });
     // La route de blocage coupe les partages de CE processus (#16794) : le registre se déclare lui-même.
     registerProcessLiveLocationCutter(this);
   }
@@ -802,76 +732,9 @@ export class LocationHandler {
     this._expireSessionNow(key, session, this.now());
   }
 
-  /**
-   * UN BLOCAGE ENTRE `userA` ET `userB` (#16794), appelé par la route de blocage
-   * comme `cutTalkiesOnBlock` coupe le talkie.
-   *
-   * L'exclusion du pair est posée SUR-LE-CHAMP dans chaque session de la paire,
-   * sans attendre le pas de `BLOCK_SET_REFRESH_MS` ni relire la base : le point
-   * suivant ne lui parvient plus. Le verdict retenu d'une session INCONNUE est
-   * oublié, donc relu au point suivant. Le partage continue pour les autres
-   * membres du fil.
-   *
-   * Chacun des deux reçoit ensuite le retrait de l'épingle de l'autre, sur ses
-   * seules sockets PRÉSENTES dans le fil (la room est l'autorisation, comme au
-   * rattrapage) : une socket du pair hors du fil n'apprend ni l'identifiant de
-   * la conversation ni l'existence du partage. Le retrait ne porte aucune
-   * position, et un partage déjà terminé n'en annonce pas un second.
-   */
-  async cutPair(pair: { readonly userA: string; readonly userB: string }): Promise<void> {
-    // Les rooms personnelles sont en minuscules : un pair rangé dans une autre
-    // casse ne serait ni exclu ni joint par le retrait.
-    const userA = pair.userA.toLowerCase();
-    const userB = pair.userB.toLowerCase();
-    const peerOf = (userId: string): string | null => {
-      const id = userId.toLowerCase();
-      if (id === userA) return userB;
-      return id === userB ? userA : null;
-    };
-    [[userA, userB], [userB, userA]].forEach(([userId, peer]) => {
-      this.recentCuts.set(userId, new Set([...(this.recentCuts.get(userId) ?? []), peer]));
-    });
-    // Une session INCONNUE (antérieure au redémarrage) dont les points partaient
-    // au pair lui a posé une épingle : elle se retire comme celle d'une session
-    // connue, avant que le verdict retenu ne s'efface.
-    const unknownPinned = [...this.unknownSessionVerdicts.keys()].flatMap(key => {
-      const userId = userOfSessionKey(key);
-      const peer = peerOf(userId);
-      if (peer === null) return [];
-      const verdict = this.unknownSessionVerdicts.get(key);
-      this.unknownSessionVerdicts.delete(key);
-      const reachedPeer = verdict !== undefined && verdict !== 'refused' && ![...verdict].some(id => id.toLowerCase() === peer);
-      return reachedPeer ? [{ pinned: { conversationId: conversationOfSessionKey(key), userId }, peer }] : [];
-    });
-
-    const now = this.now();
-    const cut = [...this.sessions].flatMap(([key, session]) => {
-      const peer = peerOf(session.userId);
-      return peer === null ? [] : [{ key, session, peer }];
-    });
-    cut.forEach(({ key, session, peer }) =>
-      this.sessions.set(key, { ...session, blockRelated: new Set([...session.blockRelated, peer]) }));
-
-    const retractions = await Promise.allSettled([
-      ...cut.filter(({ session }) => now < session.expiresAt).map(({ session, peer }) => this._retractPinFrom(session, peer)),
-      ...unknownPinned.map(({ pinned, peer }) => this._retractPinFrom(pinned, peer)),
-    ]);
-    retractions
-      .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
-      .forEach(result => logger.error('live location pin not retracted after block', { error: result.reason }));
-  }
-
-  private async _retractPinFrom(session: Pick<LiveLocationSession, 'conversationId' | 'userId'>, peerId: string): Promise<void> {
-    const room = ROOMS.conversation(session.conversationId);
-    const eventData: LocationLiveStoppedEventData = {
-      conversationId: session.conversationId,
-      userId: session.userId,
-      stoppedAt: this.now(),
-    };
-    const sockets = await this.io.in(ROOMS.user(peerId)).fetchSockets();
-    sockets
-      .filter(peerSocket => peerSocket.rooms.has(room))
-      .forEach(peerSocket => peerSocket.emit(SERVER_EVENTS.LOCATION_LIVE_STOPPED, eventData));
+  /** Un blocage entre deux comptes coupe leurs partages en cours (#16794) : `LiveLocationBlockCut.cutPair`. */
+  cutPair(pair: { readonly userA: string; readonly userB: string }): Promise<void> {
+    return this.blockCut.cutPair(pair);
   }
 
   /**
@@ -982,8 +845,7 @@ export class LocationHandler {
     if (context.isAnonymous) return new Set();
     try {
       const related = await getBlockRelatedUserIds(this.prisma, context.userId);
-      const cut = this.recentCuts.get(context.userId.toLowerCase());
-      return cut ? new Set([...related, ...cut]) : related;
+      return this.blockCut.withRecentCuts(context.userId, related);
     } catch (error: unknown) {
       logger.error('live location block lookup failed', { error, userId: context.userId });
       return null;
@@ -1006,7 +868,7 @@ export class LocationHandler {
     context: { userId: string; isAnonymous: boolean },
     now: Date
   ): Promise<UnknownSessionVerdict | null> {
-    const retained = this.unknownSessionVerdicts.get(key);
+    const retained = this.blockCut.unknownSessionVerdicts.get(key);
     if (retained !== undefined) return retained;
     const refused = await refusesMinorInConversation(this.prisma, {
       conversationId,
@@ -1014,7 +876,7 @@ export class LocationHandler {
       now,
     });
     const verdict = refused ? 'refused' : await this._blockRelatedOf(context);
-    if (verdict !== null) this.unknownSessionVerdicts.set(key, verdict);
+    if (verdict !== null) this.blockCut.unknownSessionVerdicts.set(key, verdict);
     return verdict;
   }
 

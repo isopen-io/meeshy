@@ -63,6 +63,8 @@ describe('garde O5 — la liste des fichiers qui touchent PostEngagement est fer
     expect(files).toEqual([
       // Export art. 15/20 : les lignes du demandeur (nominatives ou par empreinte).
       'routes/me/export-reading.ts',
+      // Inventaire de purge d'un compte (#4225) : NOMME la table et son verdict, n'en lit ni n'en écrit aucune ligne.
+      'services/accountPurgeInventory.ts',
       // Écriture des sessions et calcul des compteurs de portée (fusion, déduplication à 10 s).
       'services/posts/postReach.ts',
       // Retrait de l'analyse (art. 7(3)) : vide la trace des sessions du compte.

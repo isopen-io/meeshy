@@ -99,7 +99,7 @@ type Call = { readonly delegate: string; readonly method: string; readonly where
 function recordingPrisma() {
   const calls: Call[] = [];
   const answer = (method: string): unknown => {
-    if (method === 'findMany' || method === 'groupBy') return [];
+    if (method === 'findMany' || method === 'groupBy' || method === 'findRaw') return [];
     if (method === 'findUnique' || method === 'findFirst') return null;
     if (method === 'count') return 0;
     return { count: 0 };

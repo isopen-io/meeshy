@@ -137,3 +137,18 @@ export async function runSoundFilePurgeIfEnabled(
     ...(options.batchSize !== undefined ? { batchSize: options.batchSize } : {}),
   });
 }
+
+type PurgeLog = { info(message: string): void; error(message: string, error: unknown): void };
+
+/**
+ * Le passage du nettoyage journalier : un échec se journalise et laisse les
+ * autres étapes du nettoyage courir.
+ */
+export async function runDailySoundFilePurge(prisma: PrismaClient, log: PurgeLog): Promise<void> {
+  try {
+    const result = await runSoundFilePurgeIfEnabled({ prisma });
+    if (result) log.info(`🧹 [CLEANUP] Sons retirés : ${result.removed} fichier(s) purgé(s), ${result.failed} échec(s)`);
+  } catch (error) {
+    log.error('❌ [CLEANUP] Purge des fichiers de sons retirés échouée:', error);
+  }
+}

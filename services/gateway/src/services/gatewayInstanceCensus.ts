@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import type { CacheStore } from './CacheStore';
 import { enhancedLogger } from '../utils/logger-enhanced';
+import { guardedInterval } from '../utils/guarded-timer';
 
 const logger = enhancedLogger.child({ module: 'GatewayInstanceCensus' });
 
@@ -98,8 +99,9 @@ export class GatewayInstanceCensus implements SoleInstanceWitness {
   }
 
   start(): this {
-    void this.beat();
-    this.timer = setInterval(() => { void this.beat(); }, BEAT_EVERY_MS);
+    const beat = (): Promise<void> => this.beat();
+    beat().catch((error: unknown) => logger.warn('Gateway instance census first beat rejected', { error }));
+    this.timer = guardedInterval({ name: 'gateway-instance-census', run: beat, everyMs: BEAT_EVERY_MS, logger });
     this.timer.unref?.();
     return this;
   }
