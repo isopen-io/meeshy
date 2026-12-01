@@ -50,8 +50,11 @@ internal object ContentLinkRoute {
     fun of(card: ContentCard): String? {
         val author = card.author.id?.takeIf { it.isNotBlank() }
         if (card.type == PostType.STORY && author != null) return Routes.story(author, card.postId)
-        return (DeepLinkRouter.action(ContentLinkTarget.webUrl(DeepLinkRouter.WEB_ORIGIN, card.type, card.postId)) as? DeepLinkAction.Navigate)?.route
+        return (DeepLinkRouter.action(publicUrl(card)) as? DeepLinkAction.Navigate)?.route
     }
+
+    /** L'adresse publique canonique du contenu (`contentWebUrl`) : celle que « Copier le lien » écrit (#21175). */
+    fun publicUrl(card: ContentCard): String = ContentLinkTarget.webUrl(DeepLinkRouter.WEB_ORIGIN, card.type, card.postId)
 }
 
 /**
@@ -71,6 +74,7 @@ internal class AppContentLinkCards(
     private val posts: PostRepository? = null,
     private val viewer: () -> MeeshyUser? = { null },
     private val gestureMemory: ContentLinkCardGestures = ContentLinkCardGestures(),
+    private val onLinkCopied: () -> Unit = {},
 ) : ContentLinkCards {
     override fun initial(target: ContentLinkTarget): ContentLinkCardState = service.initial(target)
 
@@ -104,6 +108,10 @@ internal class AppContentLinkCards(
     }
 
     override fun viewsOpenViewers(card: ContentCard): Boolean = ContentCardViewersAccess.opens(card, viewer())
+
+    override fun publicUrl(card: ContentCard): String = ContentLinkRoute.publicUrl(card)
+
+    override fun linkCopied(card: ContentCard) = onLinkCopied()
 }
 
 /**
@@ -133,7 +141,9 @@ class ContentLinkCardsProvider @Inject constructor(
         val scope = rememberCoroutineScope()
         val context = LocalContext.current
         val cards = remember(service, appNavigator, scope) {
-            AppContentLinkCards(service, appNavigator, scope, posts, { session.currentUser.value }, gestures)
+            AppContentLinkCards(service, appNavigator, scope, posts, { session.currentUser.value }, gestures) {
+                toasts.show(context.getString(UiR.string.content_card_link_copied), FeedbackToastKind.SUCCESS)
+            }
         }
         LaunchedEffect(posts) {
             posts.gestureRefusals.collect { refusal ->
