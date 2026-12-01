@@ -164,6 +164,30 @@ final class AudioRecorderManagerTests: XCTestCase {
         XCTAssertTrue(source.contains(".sink { [weak self] _ in self?.meterOffScreen() }"))
     }
 
+    /// #21184 — le vocal du fil s'arrête à 75 s et rejoint le plateau, prêt à
+    /// envoyer, réécouter ou jeter ; le plafond se pose aussi au matériel, pour
+    /// qu'une prise suivie depuis l'îlot s'arrête à l'heure.
+    func test_conversationVoice_isCappedAndLandsInTheTray() throws {
+        let handlers = try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+AttachmentHandlers.swift")
+        XCTAssertTrue(handlers.contains(
+            "recorder.configure(settings: .voiceMessage, onMaxDurationReached: { _ = stopRecordingToAttachment() })"))
+        let manager = try AppSourceGuard.unit("Meeshy/Features/Main/Services/AudioRecorderManager.swift")
+        XCTAssertTrue(manager.contains("recorder.record(forDuration: limit)"), "le plafond tient en arrière-plan")
+        XCTAssertTrue(manager.contains("CaptureCountdown.of(elapsed: duration, limit: settings.maxDuration) != .reached"))
+        let composer = try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+Composer.swift")
+        XCTAssertTrue(composer.contains("recordingLimit: CaptureLimits.voiceRecordingMax"), "la barre montre le compte à rebours")
+    }
+
+    func test_configureWithoutCap_neverReachesALimit() {
+        let sut = makeSUT()
+        var reached = 0
+        sut.configure(settings: .standard, onMaxDurationReached: { reached += 1 })
+
+        sut.updateMetering()
+
+        XCTAssertEqual(reached, 0)
+    }
+
     func test_stopForCall_whenIdle_keepsTheRecorderIdle() {
         let sut = makeSUT()
         sut.stopForCall()
@@ -225,7 +249,7 @@ final class RecorderStartOutcomeTests: XCTestCase {
         let code = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
         XCTAssertFalse(code.contains("recorder?.record()"), "record() ne part plus du fil principal (#18489)")
         XCTAssertTrue(code.contains("Self.startQueue.async"), "le démarrage passe par la file dédiée")
-        XCTAssertTrue(code.contains("$0.prepareToRecord() && $0.record()"), "préparation et départ ensemble, hors du fil principal")
+        XCTAssertTrue(code.contains("$0.prepareToRecord() && Self.record($0, upTo: limit)"), "préparation et départ ensemble, hors du fil principal")
         XCTAssertTrue(code.contains("RecorderStartOutcome.resolve("), "le retour se juge par la loi de tentative")
     }
 }

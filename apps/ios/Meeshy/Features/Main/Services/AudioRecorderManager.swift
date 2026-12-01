@@ -53,12 +53,9 @@ final class AudioRecorderManager: ObservableObject, AudioRecordingProviding, Cal
         self.onMaxDurationReached = onMaxDurationReached
     }
 
-    /// Shim de conformité à `AudioRecordingProviding`.
-    ///
-    /// La surface étendue `configure(settings:onMaxDurationReached:)` survit
-    /// pour les appelants app qui branchent encore un callback, mais celui-ci
-    /// n'est plus jamais déclenché : l'enregistrement n'a plus de plafond de
-    /// durée.
+    /// Shim de conformité à `AudioRecordingProviding`. Le rappel de
+    /// `configure(settings:onMaxDurationReached:)` part quand la prise touche
+    /// le `maxDuration` de ses réglages (#21184) ; sans plafond, jamais.
     func configure(with settings: AudioRecordingSettings) {
         configure(settings: settings, onMaxDurationReached: nil)
     }
@@ -146,10 +143,18 @@ final class AudioRecorderManager: ObservableObject, AudioRecordingProviding, Cal
         recordedFileURL = url
         let attempt = startAttempt
         let handoff = TeardownBox(started)
+        let limit = settings.maxDuration
         Self.startQueue.async { [weak self] in
-            let running = handoff.read { $0.prepareToRecord() && $0.record() }
+            let running = handoff.read { $0.prepareToRecord() && Self.record($0, upTo: limit) }
             Task { @MainActor in self?.recorderDidStart(running, attempt: attempt, handoff: handoff) }
         }
+    }
+
+    /// Un plafond se pose au matériel (#21184) : la prise s'arrête à la limite
+    /// même en arrière-plan, quand plus aucun lien d'affichage ne la relève.
+    nonisolated private static func record(_ recorder: AVAudioRecorder, upTo limit: TimeInterval?) -> Bool {
+        guard let limit else { return recorder.record() }
+        return recorder.record(forDuration: limit)
     }
 
     /// Le fil qui démarre le matériel audio, jamais le principal (#18489).
@@ -302,9 +307,13 @@ final class AudioRecorderManager: ObservableObject, AudioRecordingProviding, Cal
     /// Relève durée et niveau. Appelé par le lien d'affichage à l'écran, et
     /// par l'îlot (`VoiceRecordingLiveActivityCoordinator`) en arrière-plan.
     func updateMetering() {
-        guard let recorder, recorder.isRecording else { return }
+        guard let recorder else { return }
+        guard recorder.isRecording else { return closeIfStoppedAtLimit() }
 
         duration = recorder.currentTime
+        guard CaptureCountdown.of(elapsed: duration, limit: settings.maxDuration) != .reached else {
+            return reachMaxDuration()
+        }
         recorder.updateMeters()
 
         let power = recorder.averagePower(forChannel: 0)
@@ -316,6 +325,19 @@ final class AudioRecorderManager: ObservableObject, AudioRecordingProviding, Cal
         }
 
         audioLevels = levelHistory
+    }
+
+    /// L'enregistreur s'est arrêté seul, son lien d'affichage encore posé : seul
+    /// `record(forDuration:)` le fait, la prise a touché son plafond.
+    private func closeIfStoppedAtLimit() {
+        guard isRecording, displayLink != nil, let limit = settings.maxDuration else { return }
+        duration = limit
+        reachMaxDuration()
+    }
+
+    /// Au plafond, la prise rejoint le plateau, prête à envoyer, réécouter ou jeter.
+    private func reachMaxDuration() {
+        onMaxDurationReached?()
     }
 
     private func normalizeLevel(_ power: Float) -> CGFloat {

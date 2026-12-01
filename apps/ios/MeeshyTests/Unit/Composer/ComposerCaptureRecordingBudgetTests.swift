@@ -242,3 +242,36 @@ final class ComposerCaptureProgressDisplayTests: XCTestCase {
         XCTAssertTrue(cadre.contains(".trim(from: 0, to:"), "le cadre de la miniature se remplit comme l'anneau")
     }
 }
+
+/// **La caméra du fil se plafonne à 5 min et compte ses dix dernières secondes** (#21184) ;
+/// story, post et réel gardent leur barre sans compte à rebours.
+final class ConversationCameraCaptureLimitTests: XCTestCase {
+
+    private func frenchTable() throws -> (bundle: Bundle, locale: Locale) {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj"))
+        return (try XCTUnwrap(Bundle(path: path)), Locale(identifier: "fr"))
+    }
+
+    func test_conversationCamera_isCappedAtFiveMinutes_andCountsDown() throws {
+        let couches = try ComposerCaptureTakesTests.code(
+            "Meeshy/Features/Main/Views/ConversationLayers/ConversationComposerLayers.swift")
+        XCTAssertTrue(couches.contains("ComposerViewfinder(recordingBudget: CaptureLimits.capturedVideoMax)"))
+        XCTAssertTrue(couches.contains(".environment(\\.captureCountsDown, true)"))
+        let barre = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerSceneCameraBar.swift")
+        XCTAssertTrue(barre.contains("countsDown && stage == .recording ? .of(elapsed: elapsed, limit: recordingBudget) : .free"),
+                      "sans la marque du fil, la barre ne compte pas à rebours")
+    }
+
+    func test_storyCamera_doesNotCountDown() throws {
+        let story = try ComposerCaptureTakesTests.code("Meeshy/Features/Stories/Views/StoryTrayActions.swift")
+        XCTAssertFalse(story.contains("captureCountsDown"))
+        XCTAssertEqual(ComposerCaptureRecordingBudget.maxDuration(for: .story), 60)
+        XCTAssertEqual(ComposerCaptureRecordingBudget.maxDuration(for: .reel), 90)
+    }
+
+    func test_remainingLabel_readsInTheCatalog() throws {
+        let (bundle, locale) = try frenchTable()
+        XCTAssertEqual(ComposerRecordingTimer.remainingLabel(8, bundle: bundle, locale: locale), "encore 8 s")
+        XCTAssertEqual(ComposerRecordingTimer.remainingSpoken(8, bundle: bundle, locale: locale), "encore 8 secondes")
+    }
+}

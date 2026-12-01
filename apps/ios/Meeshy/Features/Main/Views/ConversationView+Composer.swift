@@ -132,7 +132,7 @@ extension ConversationView {
             onCancelRecording: { audioRecorder.cancelRecording() },
             externalIsRecording: isRecording,
             externalRecordingDuration: recordingDuration,
-            externalAudioLevels: audioLevels,
+            externalAudioLevels: audioLevels, recordingLimit: CaptureLimits.voiceRecordingMax,
             externalHasContent: !composerState.pendingAttachments.isEmpty || isRecording || composerState.pendingPlace != nil,
             onPhotoLibrary: guestDoor(guestAttachmentAllowance.offersVisualMedia) { openPhotoLibraryPreselecting([]) },
             onCamera: guestDoor(guestAttachmentAllowance.offersVisualMedia) { composerState.showCamera = true },
