@@ -115,4 +115,29 @@ final class SavedAccountsFormatTests: XCTestCase {
 
         XCTAssertFalse(SavedAccountsFormat.lacksServerOrigin(try JSONEncoder().encode(current)))
     }
+
+    // MARK: - L'origine prêtée à un compte d'avant #21244
+
+    func test_migrationOrigin_deviceOnProduction_isProduction() {
+        let production = MeeshyConfig.ServerEnvironment.production.origin
+
+        XCTAssertEqual(SavedAccountsFormat.migrationOrigin(current: production), production)
+    }
+
+    func test_migrationOrigin_deviceOnStaging_isStaging() {
+        let staging = MeeshyConfig.ServerEnvironment.staging.origin
+
+        XCTAssertEqual(SavedAccountsFormat.migrationOrigin(current: staging), staging)
+    }
+
+    func test_migrationOrigin_deviceOnCustomHost_isProductionSoNoTokenLeavesForThatHost() {
+        XCTAssertEqual(SavedAccountsFormat.migrationOrigin(current: "https://gate.example.com"),
+                       MeeshyConfig.ServerEnvironment.production.origin,
+                       "l'émetteur d'un jeton ancien est inconnu : il ne part jamais vers un hôte tiers")
+    }
+
+    func test_migrationOrigin_deviceOnLocalhost_isProduction() {
+        XCTAssertEqual(SavedAccountsFormat.migrationOrigin(current: MeeshyConfig.ServerEnvironment.localhost.origin),
+                       MeeshyConfig.ServerEnvironment.production.origin)
+    }
 }
