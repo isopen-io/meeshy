@@ -231,6 +231,29 @@ final class ContentOriginTests: XCTestCase {
         XCTAssertEqual(model.origin, .typed)
     }
 
+    func test_composerTextModel_restoredDraft_declaresNoOrigin_untilAPasteOrAnEmptying() {
+        let model = ConversationComposerTextModel()
+
+        model.restore("collé hier, rouvert aujourd'hui")
+        XCTAssertNil(model.origin, "on ne sait plus s'il a été tapé ou collé : aucune origine, aucun marqueur")
+
+        model.text = "collé hier, rouvert aujourd'hui, et complété"
+        XCTAssertNil(model.origin)
+
+        model.notePaste()
+        XCTAssertEqual(model.origin, .pasted)
+
+        model.restore("")
+        XCTAssertEqual(model.origin, .typed)
+    }
+
+    func test_draftRestoration_goesThroughTheModelRestore() throws {
+        let coordinator = try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+DraftCoordinator.swift")
+
+        XCTAssertTrue(coordinator.contains("composerText.restore(draft.text)"))
+        XCTAssertFalse(coordinator.contains("composerText.text = draft.text"))
+    }
+
     // MARK: - #21179 — chaque producteur déclare la nature de son audio
 
     func test_uploadItem_voiceRecording_declaresACapturedVoice() {

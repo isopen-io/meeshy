@@ -137,6 +137,8 @@ export const attachmentMediaSelect = Prisma.validator<Prisma.MessageAttachmentSe
   // #21177, #21184 — l'origine de la pièce et la nature d'un audio, en clair comme `lensSlug`.
   origin: true,
   audioKind: true,
+  // #21180 — l'appel que suit une messagerie, admis à la liaison ; le client pose la pièce sous son résumé.
+  voicemailCallId: true,
   // BUG2 A' — réactions par-image (agrégées au mapping en reactionSummary + currentUserReactions)
   reactions: { select: { emoji: true, participantId: true } },
 });
@@ -313,6 +315,8 @@ export const attachmentServiceRowSelect = Prisma.validator<Prisma.MessageAttachm
   // #21177, #21184 — l'origine de la pièce et la nature d'un audio, en clair comme `lensSlug`.
   origin: true,
   audioKind: true,
+  // #21180 — l'appel que suit une messagerie, admis à la liaison ; le client pose la pièce sous son résumé.
+  voicemailCallId: true,
   isViewOnce: true,
   viewOnceCount: true,
   isBlurred: true,

@@ -130,7 +130,7 @@ class ContentLinkCardFaceOverlayTest {
         assertThat(events).containsExactly("viewers")
         val actions = compose.onNodeWithContentDescription("Post by Béa", substring = true)
             .fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
-        assertThat(actions.map { it.label }).containsExactly("View profile", "Views")
+        assertThat(actions.map { it.label }).containsExactly("View profile", "Views", "Open")
     }
 
     @Test
@@ -142,10 +142,10 @@ class ContentLinkCardFaceOverlayTest {
     }
 
     @Test
-    fun `a card has at most four TalkBack stops - the card, like and favorite`() {
+    fun `without a known address a card has four TalkBack stops - the card, like, favorite and open`() {
         show(card(photo), viewers = true)
 
-        assertThat(compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()).hasSize(3)
+        assertThat(compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()).hasSize(4)
     }
 
     @Test

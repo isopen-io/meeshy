@@ -1,12 +1,20 @@
 import { notificationLogger } from '../../utils/logger-enhanced';
+import { guardedTimeout } from '../../utils/guarded-timer';
 import type { RetractedNotification } from './retractedNotifications';
+import { PUSH_TYPE_FALLBACKS } from '../push-type-routing';
+
+const INDEXED_BY_CONVERSATION: readonly string[] = ['new_message', 'message_reply'];
 
 /**
  * Les types dont la bannière Android est GROUPÉE sous l'index de sa
  * conversation : un arrivage de message remplace la précédente du fil. Miroir
- * de `ConversationIndexedNotifications` (`apps/android/.../NotificationRevocation.kt`).
+ * de `ConversationIndexedNotifications` (`apps/android/.../NotificationRevocation.kt`),
+ * plus les types neufs qu'un appareil reçoit sous l'un d'eux (`voicemail`, #21180).
  */
-export const CONVERSATION_BANNER_TYPES: readonly string[] = ['new_message', 'message_reply'];
+export const CONVERSATION_BANNER_TYPES: readonly string[] = [
+  ...INDEXED_BY_CONVERSATION,
+  ...[...PUSH_TYPE_FALLBACKS].filter(([, rule]) => INDEXED_BY_CONVERSATION.includes(rule.fallback)).map(([type]) => type),
+];
 
 /** userId → conversations où une bannière de message reste non lue après le retrait. */
 export type PartialConversationBanners = ReadonlyMap<string, ReadonlySet<string>>;
@@ -81,10 +89,15 @@ function visibleNow(now: Date): Record<string, unknown> {
 function withinDeadline<T>(work: Promise<T>, fallback: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<T>((resolve) => {
-    timer = setTimeout(() => {
-      notificationLogger.warn('partial conversation banners lookup timed out — revocation falls back to conversation grain');
-      resolve(fallback);
-    }, PARTIAL_CONVERSATION_BANNERS_TIMEOUT_MS);
+    timer = guardedTimeout({
+      name: 'partial-conversation-banners-deadline',
+      afterMs: PARTIAL_CONVERSATION_BANNERS_TIMEOUT_MS,
+      logger: notificationLogger,
+      run: () => {
+        notificationLogger.warn('partial conversation banners lookup timed out — revocation falls back to conversation grain');
+        resolve(fallback);
+      },
+    });
   });
   return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
 }

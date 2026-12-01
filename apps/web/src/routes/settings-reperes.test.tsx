@@ -87,6 +87,7 @@ const preferences: AppPreferences = {
   contactActivityEnabled: true,
   bringEnabled: true,
   bloodProximityEnabled: true,
+  voicemailEnabled: true,
   togetherEnabled: true,
   talkieEnabled: true,
   gameEnabled: true,

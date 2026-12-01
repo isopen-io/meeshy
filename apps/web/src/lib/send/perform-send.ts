@@ -15,7 +15,7 @@ import { attachmentReplyOf } from './attachment-reply';
 import { plaintextWithheld } from './served-regime';
 import type { Message, Participant } from '@/lib/api/types';
 
-import { messageTypeOfPending, type PendingAttachment } from './attachments';
+import { messageTypeOfPending, type PendingAttachment, type PendingProvenance } from './attachments';
 import type { ComposeProtection } from './compose-protection';
 import { confirmedMessageOf, localMessageOf, type LocalMessage } from './local-message';
 import type { SharedPlace } from './shared-place';
@@ -24,6 +24,7 @@ import { entriesOf, type OutboxState } from './outbox-store';
 import type { SendProgressState } from './send-progress';
 import { uploadPending } from './upload-pending';
 import type { UploadBatchLimits } from './upload-batches';
+import type { TextOrigin } from './paste-route';
 
 /**
  * LE SITE UNIQUE DE LA RÈGLE (#5813, étape 5) — comment une écriture PART,
@@ -44,7 +45,7 @@ export type SendDeps = ConversationsDeps & {
   readonly transfer?: SendTransfer;
 };
 
-export type ResumableUploader = (params: {
+export type ResumableUploader = (params: PendingProvenance & {
   readonly file: File;
   readonly onProgress?: (fraction: number) => void;
 }) => Promise<ApiResult<{ readonly attachmentId: string }>>;
@@ -109,6 +110,7 @@ export type Draft = {
    * `bodyOf`. L'image elle-même voyage en pièce jointe ordinaire.
    */
   readonly sticker?: MessageSticker;
+  readonly origin?: TextOrigin;
 };
 
 /**
@@ -160,9 +162,12 @@ function bodyOf(message: LocalMessage, attachmentIds: readonly string[]): SendMe
        sans qu'aucune relecture d'entrée ne le rattrape. */
     ...(message.location === undefined ? {} : { location: message.location }),
     ...(message.sticker === undefined ? {} : { sticker: message.sticker }),
+    ...(isDeclaredTextOrigin(message.origin) ? { origin: message.origin } : {}),
     ...protectionBodyOf(message),
   };
 }
+
+const isDeclaredTextOrigin = (origin: unknown): origin is TextOrigin => origin === 'typed' || origin === 'pasted';
 
 /**
  * LE TYPE QU'ON A LE DROIT DE DÉCLARER, sans assertion (revue-correction
@@ -415,6 +420,7 @@ export async function performSend(params: {
     ...(draft.protection === undefined ? {} : { protection: draft.protection }),
     ...(draft.place === undefined ? {} : { place: draft.place }),
     ...(draft.sticker === undefined ? {} : { sticker: draft.sticker }),
+    ...(draft.origin === undefined ? {} : { origin: draft.origin }),
     now: new Date(nowMs),
   });
 

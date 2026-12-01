@@ -99,6 +99,24 @@
           "iosKey": "game.group_challenge.refusal.generic",
           "androidName": "group_challenge_refusal_generic",
           "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.progress",
+          "androidName": "group_challenge_progress",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.done",
+          "androidName": "group_challenge_done",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.sign",
+          "androidName": "group_challenge_sign",
+          "status": "adopted"
         }
       ]
     }

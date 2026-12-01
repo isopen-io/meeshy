@@ -100,10 +100,13 @@ internal const val DefaultCardAccentHex = "#6366F1"
  * ou sans média le visuel Imager tiré de la graine — avec l'auteur posé dessus en haut et les compteurs en bas, puis,
  * sous un média, la légende servie par le Prisme.
  *
- * Un toucher sur la face ou la légende ouvre le contenu ([onOpen]) ; l'avatar et le nom ouvrent le profil ; ♥ et 🔖 se
- * basculent ; 👁 n'ouvre les spectateurs que sur MA publication ([onOpenViewers] présent). L'appui long reste celui de
- * l'hôte ([onLongPress]). Quatre arrêts TalkBack au plus : la carte (une phrase, avec « Voir le profil », « Vues » et
- * les pages du diaporama en actions), ♥, 🔖, et le lecteur d'un son.
+ * Un toucher FRANC sur la face ouvre le contenu ([onOpen]) ; un glissé commencé sur elle part à la bulle, et l'appui
+ * long reste celui de l'hôte ([onLongPress]), le menu du message (#21175). Le pied porte la rangée d'action : le titre,
+ * le texte sous un média — qui ne navigue plus —, « Copier le lien » ([onCopyLink], quand l'adresse est connue) et
+ * « Ouvrir ». L'avatar et le nom ouvrent le profil ; ♥ et 🔖 se basculent ; 👁 n'ouvre les spectateurs que sur MA
+ * publication ([onOpenViewers] présent). Arrêts TalkBack : la carte (une phrase, avec « Voir le profil », « Vues »,
+ * « Copier le lien », « Ouvrir » et les pages du diaporama en actions), ♥, 🔖, le lecteur d'un son, et les deux boutons
+ * du pied.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -118,6 +121,7 @@ internal fun ContentLinkCardView(
     onOpenViewers: (() -> Unit)? = null,
     onToggleLike: () -> Unit = {},
     onToggleBookmark: () -> Unit = {},
+    onCopyLink: (() -> Unit)? = null,
 ) {
     val tokens = MeeshyTheme.tokens
     val pageCount = (card.visual as? ContentCardVisual.Slideshow)?.pages?.size ?: 0
@@ -131,6 +135,8 @@ internal fun ContentLinkCardView(
     val previousLabel = stringResource(R.string.feed_carousel_previous)
     val profileLabel = stringResource(R.string.content_card_view_profile)
     val viewersLabel = stringResource(R.string.content_card_viewers)
+    val copyLabel = stringResource(R.string.content_card_copy_link)
+    val openLabel = stringResource(R.string.content_card_open)
     val ring = remember(accentHex) { hexColor(AccentOnMedia.hex(accentHex), fallback = MeeshyPalette.White) }
     val turn: (Int) -> Boolean = { target ->
         scope.launch { pager.scrollToPage(target) }
@@ -154,6 +160,8 @@ internal fun ContentLinkCardView(
                     customActions = listOfNotNull(
                         CustomAccessibilityAction(profileLabel) { onOpenProfile(); true },
                         onOpenViewers?.let { open -> CustomAccessibilityAction(viewersLabel) { open(); true } },
+                        onCopyLink?.let { copy -> CustomAccessibilityAction(copyLabel) { copy(); true } },
+                        CustomAccessibilityAction(openLabel) { onOpen(); true },
                         CustomAccessibilityAction(nextLabel) { turn(current + 1) }.takeIf { pageCount > 1 && current < pageCount - 1 },
                         CustomAccessibilityAction(previousLabel) { turn(current - 1) }.takeIf { pageCount > 1 && current > 0 },
                     )
@@ -179,25 +187,8 @@ internal fun ContentLinkCardView(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
-        if (card.hasPicture && card.text.isNotEmpty()) Caption(card.text, tokens, opens)
+        ContentLinkCardActionRow(card, onOpen, onCopyLink)
     }
-}
-
-/** La légende servie par le Prisme, sous un média seulement : deux lignes au plus ; TalkBack l'a entendue dans la carte. */
-@Composable
-private fun Caption(text: String, tokens: MeeshyThemeTokens, opens: Modifier) {
-    Text(
-        text,
-        color = tokens.textPrimary,
-        fontSize = MeeshyFontSize.subhead,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clearAndSetSemantics {}
-            .then(opens)
-            .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus),
-    )
 }
 
 /** Le squelette, sur cache vide seulement : la forme de la carte, sans roue. */
@@ -343,15 +334,19 @@ private fun PlayGlyph(modifier: Modifier) {
     }
 }
 
+/** « {Genre} de {Auteur} » : le titre de la rangée d'action, et la tête de la phrase que TalkBack dit. */
+@Composable
+internal fun authorTitle(card: ContentCard): String = when (card.type) {
+    PostType.POST -> stringResource(R.string.content_card_a11y_post_by, card.author.name)
+    PostType.REEL -> stringResource(R.string.content_card_a11y_reel_by, card.author.name)
+    PostType.STORY -> stringResource(R.string.content_card_a11y_story_by, card.author.name)
+    PostType.STATUS -> stringResource(R.string.content_card_a11y_mood_by, card.author.name)
+}
+
 /** « {Genre} de {Auteur}. {texte}. {n} vues[, Vu] » — le libellé UNIQUE de la carte ; ♥ et 🔖 se disent sur leurs boutons. */
 @Composable
 private fun spokenLabel(card: ContentCard): String {
-    val byAuthor = when (card.type) {
-        PostType.POST -> stringResource(R.string.content_card_a11y_post_by, card.author.name)
-        PostType.REEL -> stringResource(R.string.content_card_a11y_reel_by, card.author.name)
-        PostType.STORY -> stringResource(R.string.content_card_a11y_story_by, card.author.name)
-        PostType.STATUS -> stringResource(R.string.content_card_a11y_mood_by, card.author.name)
-    }
+    val byAuthor = authorTitle(card)
     val text = listOfNotNull(card.moodEmoji, card.text.takeIf { it.isNotEmpty() }).joinToString(" ").takeIf { it.isNotEmpty() }
     val counts = listOfNotNull(
         pluralStringResource(R.plurals.content_card_a11y_views, card.stats.views, card.stats.views),

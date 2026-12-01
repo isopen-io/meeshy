@@ -80,6 +80,7 @@ function attachmentOf(attachment: ProtectedAttachment): ConversationPreviewAttac
     height: attachment.height ?? null,
     pageCount: attachment.pageCount ?? null,
     alt: attachment.alt ?? null,
+    ...(attachment.audioKind == null ? {} : { audioKind: attachment.audioKind }),
     ...(attachment.isViewOnce === undefined ? {} : { isViewOnce: attachment.isViewOnce }),
     ...(attachment.isBlurred === undefined ? {} : { isBlurred: attachment.isBlurred }),
     ...(attachment.effectFlags === undefined ? {} : { effectFlags: attachment.effectFlags }),

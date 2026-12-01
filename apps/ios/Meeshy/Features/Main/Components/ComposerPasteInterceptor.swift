@@ -172,7 +172,7 @@ struct ComposerPasteSink {
 }
 
 nonisolated enum ComposerTextOriginLaw {
-    static func afterEdit(_ current: ContentOrigin, text: String) -> ContentOrigin {
+    static func afterEdit(_ current: ContentOrigin?, text: String) -> ContentOrigin? {
         text.isEmpty ? .typed : current
     }
 }

@@ -199,6 +199,21 @@ final class ContentLinkCardViewModelTests: XCTestCase {
         XCTAssertEqual(url?.absoluteString, "https://meeshy.me/l/Ab3xYz", "le clic se compte, la cible se relit")
     }
 
+    func test_publicURL_trackedLink_isTheCanonicalAddress_neverTheTrackedLink() {
+        let (sut, _) = makeSUT(target: .tracked(token: "Ab3xYz"), cached: .fresh(.card(makeCard(type: "REEL")), age: 1))
+
+        let url = sut.publicURL(webOrigin: "https://meeshy.me/")
+
+        XCTAssertEqual(url?.absoluteString, "https://meeshy.me/reel/\(cardPostId)",
+                       "« Copier le lien » ne recopie jamais le lien suivi de l'expéditeur")
+    }
+
+    func test_publicURL_whileLoading_isNil() {
+        let (sut, _) = makeSUT()
+
+        XCTAssertNil(sut.publicURL(webOrigin: "https://meeshy.me"))
+    }
+
     func test_destinationURL_whileLoading_isNil() {
         let (sut, _) = makeSUT()
 

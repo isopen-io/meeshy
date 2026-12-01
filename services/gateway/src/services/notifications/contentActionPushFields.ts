@@ -24,6 +24,7 @@ const REPLYABLE_TYPES: ReadonlySet<string> = new Set([
   'reply',
   'user_mentioned',
   'message_forwarded',
+  'voicemail',
 ]);
 
 export type ContentActionPushInput = {

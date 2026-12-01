@@ -1,5 +1,8 @@
 package me.meeshy.app.chat
 
+import me.meeshy.sdk.model.composer.ComposerDraftOrigin
+import me.meeshy.sdk.model.ContentOrigin
+import me.meeshy.sdk.model.media.UploadProvenance
 import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import androidx.work.WorkManager
 import java.io.File
@@ -177,7 +180,7 @@ internal class ChatComposerController(
         val stored = draftStore.load(conversationId)
         lastPersistedDraft = stored?.takeIf { it.isWorthPersisting }
         val restored = DraftAutosave.restore(stored, composerText.text, state.value.isEditing) ?: return
-        composerText.replace(restored.text)
+        composerText.replace(restored.text, restored = true)
         state.update { current ->
             current.copy(
                 replyingToMessageId = restored.replyToId,
@@ -415,6 +418,7 @@ internal class ChatComposerController(
         // A manual pick is the source language; otherwise the text is identified at send, the
         // sender's own language as the fallback — never a partial detection of the typing (#12484).
         val manualLanguage = state.value.composerLanguage.manualOverride
+        val textOrigin = ComposerDraftOrigin.declared(composerText.state.origin, text)
         composerText.clear()
         mentions.reset()
         state.update {
@@ -455,13 +459,13 @@ internal class ChatComposerController(
                     )
                 }
                 if (batch != null) {
-                    if (clipboard != null) sendClipboardContent(text, clipboard, user, replyToId, effects)
+                    if (clipboard != null) sendClipboardContent(text, clipboard, user, replyToId, effects, textOrigin)
                     sendStagedBatch(
                         tray, batch, if (clipboard != null) "" else text, sentLanguage, user,
-                        if (clipboard != null) null else replyToId, effects,
+                        if (clipboard != null) null else replyToId, effects, textOrigin.takeIf { clipboard == null },
                     )
                 } else if (clipboard != null) {
-                    sendClipboardContent(text, clipboard, user, replyToId, effects)
+                    sendClipboardContent(text, clipboard, user, replyToId, effects, textOrigin)
                 } else if (endToEndPeer != null) {
                     endToEnd.sendText(conversationId, endToEndPeer, text, sentLanguage, user, replyToId, effects)
                 } else {
@@ -473,6 +477,7 @@ internal class ChatComposerController(
                         replyToId = replyToId,
                         effects = effects,
                         location = place.takeUnless { placeAlone },
+                        origin = textOrigin,
                     )
                 }
                 workManager.enqueue(OutboxFlushWorker.buildRequest())
@@ -491,7 +496,7 @@ internal class ChatComposerController(
      */
     private fun restoreEndToEndSend(text: String, replyToId: String?) {
         val restored = EndToEndSendRestoration.restoration(text, replyToId, composerText.text, state.value.replyingToMessageId)
-        restored.text?.let { composerText.replace(it) }
+        restored.text?.let { composerText.replace(it, restored = true) }
         restored.replyToId?.let { reply -> state.update { it.copy(replyingToMessageId = reply) } }
         _endToEndSendRefusals.update { it + 1 }
     }
@@ -510,6 +515,7 @@ internal class ChatComposerController(
         user: MeeshyUser,
         replyToId: String?,
         effects: MessageEffects,
+        textOrigin: ContentOrigin?,
     ) {
         val bytes = clipboard.text.toByteArray(Charsets.UTF_8)
         val uploadCmid = mediaUploadQueue.enqueue(
@@ -519,6 +525,7 @@ internal class ChatComposerController(
                 mimeType = CLIPBOARD_ATTACHMENT_MIME,
             ),
             conversationId = conversationId,
+            provenance = UploadProvenance(ContentOrigin.PASTED),
         )
         messageRepository.sendOptimistic(
             conversationId = conversationId,
@@ -540,8 +547,10 @@ internal class ChatComposerController(
                     originalName = CLIPBOARD_ATTACHMENT_NAME,
                     mimeType = CLIPBOARD_ATTACHMENT_MIME,
                     fileSize = bytes.size,
+                    origin = ContentOrigin.PASTED.wire,
                 ),
             ),
+            origin = textOrigin,
         )
     }
 
@@ -630,13 +639,14 @@ internal class ChatComposerController(
         user: MeeshyUser,
         replyToId: String?,
         effects: MessageEffects,
+        textOrigin: ContentOrigin?,
     ) {
         if (tray == null) return
         val uploaded = batch.items.mapNotNull { item ->
             val name = item.fileName?.trim()?.ifBlank { null } ?: DEFAULT_ATTACHMENT_NAME
             val mime = MimeTypeResolver.resolve(item.mimeType, name)
             val upload = tray.uploadItem(item, name, mime) ?: return@mapNotNull null
-            val cmid = mediaUploadQueue.enqueue(upload, conversationId = conversationId)
+            val cmid = mediaUploadQueue.enqueue(upload, conversationId = conversationId, provenance = item.provenance)
             pendingPreviews.keepSharp(cmid, upload, effects)
             cmid to ApiMessageAttachment(
                 id = cmid,
@@ -650,6 +660,9 @@ internal class ChatComposerController(
                 height = item.height,
                 duration = item.durationMs?.toInt(),
                 effectFlags = effects.flags,
+                origin = item.provenance.origin?.wire,
+                audioKind = item.provenance.audioKind?.wire,
+                voicemailCallId = item.provenance.declaredVoicemailCallId,
             )
         }
         tray.release(batch)
@@ -662,6 +675,7 @@ internal class ChatComposerController(
                 sender = user,
                 replyToId = replyToId,
                 effects = effects,
+                origin = textOrigin,
             )
             return
         }
@@ -676,6 +690,7 @@ internal class ChatComposerController(
             messageType = types.singleOrNull() ?: AttachmentMessageType.FILE,
             attachmentUploadCmids = uploaded.map { it.first },
             attachments = uploaded.map { it.second },
+            origin = textOrigin,
         )
     }
 
@@ -784,7 +799,7 @@ internal class ChatComposerController(
 
     /** Le brouillon change d'un bloc (édition ouverte ou quittée) : la langue repart de lui. */
     private fun replaceDraft(text: String) {
-        composerText.replace(text)
+        composerText.replace(text, restored = true)
         state.update { it.copy(composerLanguage = it.composerLanguage.onDraftReplaced(text)) }
     }
 
