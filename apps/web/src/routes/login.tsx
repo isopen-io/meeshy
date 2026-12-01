@@ -261,7 +261,7 @@ export function LoginDoors({
       return;
     }
     if (!result.ok) {
-      setErrorMessage(placeLoginFailure(result).message);
+      setErrorMessage(placeLoginFailure(result, language).message);
       return;
     }
     /* UN E-MAIL INCONNU DEVIENT UN COMPTE (#8034, contrat #8033) : la
@@ -293,7 +293,7 @@ export function LoginDoors({
       setAgeBlocked(true);
       return;
     }
-    if (!result.ok) setErrorMessage(placeLoginFailure(result).message);
+    if (!result.ok) setErrorMessage(placeLoginFailure(result, language).message);
   }
 
   function cancelTwoFactor() {
