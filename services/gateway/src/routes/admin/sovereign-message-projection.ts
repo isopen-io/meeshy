@@ -181,6 +181,7 @@ export const sovereignAttachmentSelect = {
   lensSlug: true,
   origin: true,
   audioKind: true,
+  voicemailCallId: true,
   createdAt: true,
   transcription: true,
   translations: true,
@@ -429,6 +430,7 @@ export function servedAttachment(piece: SovereignAttachmentRow, messageProtege: 
     // #21177, #21184 — provenance et nature, en clair comme `lensSlug`.
     origin: piece.origin ?? null,
     audioKind: piece.audioKind ?? null,
+    voicemailCallId: piece.voicemailCallId ?? null,
     createdAt: piece.createdAt,
     isViewOnce: piece.isViewOnce,
     isBlurred: piece.isBlurred,
@@ -591,6 +593,7 @@ export const sovereignAttachmentSchema = {
     lensSlug: { type: 'string', nullable: true },
     origin: { type: 'string', nullable: true },
     audioKind: { type: 'string', nullable: true },
+    voicemailCallId: { type: 'string', nullable: true },
     createdAt: { type: 'string', format: 'date-time', nullable: true },
     isViewOnce: { type: 'boolean', nullable: true },
     isBlurred: { type: 'boolean', nullable: true },

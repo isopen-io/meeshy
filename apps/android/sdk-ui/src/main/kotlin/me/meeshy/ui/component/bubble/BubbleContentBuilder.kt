@@ -1,5 +1,6 @@
 package me.meeshy.ui.component.bubble
 
+import me.meeshy.sdk.model.showsExternalOrigin
 import me.meeshy.sdk.model.reading.focal.FocalCallParticipants
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.EndToEndSeal
@@ -241,6 +242,7 @@ public object BubbleContentBuilder {
             expiresAtIso = if (isDeleted) null else message.expiresAt?.trim()?.ifBlank { null },
             pinnedAtIso = if (isDeleted) null else message.pinnedAt?.trim()?.ifBlank { null },
             isForwarded = !isDeleted && !message.forwardedFromId.isNullOrBlank(),
+            isExternalOrigin = !isDeleted && message.showsExternalOrigin,
             // Qui a le droit d'être nommé sous un transfert : trois issues (groupe, personne, personne)
             // décidées par `ForwardBadgePolicy` (iOS `ForwardReference` → `ForwardAttribution`). Un
             // tombeau supprimé ne nomme jamais sa source.

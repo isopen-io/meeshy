@@ -1,0 +1,78 @@
+/**
+ * #7416 — `post:join` rejuge l'accès APRÈS le `join` : un verdict rendu AVANT
+ * l'écriture qui ferme l'accès, suivi d'un join déclenché par cette même
+ * écriture, ne doit pas laisser le socket dans la salle.
+ *
+ * Extrait de `PostReactionHandler.test.ts` (dépassement de son budget de
+ * taille hérité) — même patron compact que `PostReactionHandler.throughRepost.test.ts`.
+ *
+ * @jest-environment node
+ */
+
+import { describe, it, expect, jest } from '@jest/globals';
+
+jest.mock('../../../services/PostReactionService', () => ({ PostReactionService: jest.fn() }));
+jest.mock('../../../services/notifications/NotificationService', () => ({ NotificationService: jest.fn() }));
+jest.mock('../../../validation/socket-event-schemas', () => ({
+  SocketPostReactionAddSchema: { safeParse: jest.fn() },
+  SocketPostReactionRemoveSchema: { safeParse: jest.fn() },
+  SocketPostRoomActionSchema: { safeParse: jest.fn() },
+  SocketPostReactionRequestSyncSchema: { safeParse: jest.fn() },
+}));
+jest.mock('../../../middleware/validation', () => ({
+  validateSocketEvent: jest.fn(),
+  isValidationFailure: jest.fn((r: { success: boolean }) => !r.success),
+}));
+jest.mock('../../../utils/logger-enhanced', () => ({
+  enhancedLogger: { child: jest.fn().mockReturnValue({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
+}));
+jest.mock('../../../utils/socket-rate-limiter', () => ({
+  SocketRateLimiter: jest.fn().mockImplementation(() => ({ checkLimit: jest.fn<any>().mockResolvedValue(true), destroy: jest.fn() })),
+  SOCKET_RATE_LIMITS: { MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' } },
+}));
+
+import { ROOMS } from '@meeshy/shared/types/socketio-events';
+import { PostReactionHandler } from '../../../socketio/handlers/PostReactionHandler';
+import { validateSocketEvent } from '../../../middleware/validation';
+
+const POST_ID = '507f1f77bcf86cd799439022';
+const USER_ID = '507f1f77bcf86cd799439033';
+const ANOTHER_USER_ID = '507f1f77bcf86cd799439044';
+const SOCKET_ID = 'socket-post-room-access';
+
+describe('post:join — rejugement après le join (#7416)', () => {
+  it('test_handleJoinPost_accessRevokedDuringJoin_rejudgedAfterJoin_leavesRoom', async () => {
+    // #7416 — un verdict rendu AVANT l'écriture qui ferme l'accès, suivi d'un
+    // `join` APRÈS le scan d'éviction, laissait le socket dans la salle.
+    (validateSocketEvent as jest.Mock).mockReturnValue({ success: true, data: { postId: POST_ID } });
+    const mockPrisma = {
+      post: { findFirst: jest.fn(), findUnique: jest.fn() },
+      postComment: { findFirst: jest.fn() },
+      userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+      friendRequest: { findFirst: jest.fn() },
+      communityMember: { findMany: jest.fn(), findFirst: jest.fn() },
+      participant: { findMany: jest.fn(), findFirst: jest.fn() },
+    } as any;
+    const record = { id: POST_ID, authorId: ANOTHER_USER_ID, visibilityUserIds: [], isQuote: false, repostOfId: null, originalRepostOfId: null };
+    mockPrisma.post.findFirst
+      .mockResolvedValueOnce({ ...record, visibility: 'PUBLIC' })
+      .mockResolvedValue({ ...record, visibility: 'PRIVATE' });
+
+    const handler = new PostReactionHandler({
+      io: { to: jest.fn().mockReturnValue({ emit: jest.fn() }) } as any,
+      prisma: mockPrisma,
+      notificationService: { createPostLikeNotification: jest.fn() } as any,
+      postReactionService: {} as any,
+      connectedUsers: new Map([[USER_ID, { id: USER_ID, socketId: SOCKET_ID, isAnonymous: false, language: 'fr', userId: USER_ID }]]) as any,
+      socketToUser: new Map([[SOCKET_ID, USER_ID]]),
+      socialEvents: { broadcastPostLiked: jest.fn(() => Promise.resolve()), broadcastPostUnliked: jest.fn(() => Promise.resolve()), activitySeparation: jest.fn(() => Promise.resolve([])) } as any,
+    });
+    const socket = { id: SOCKET_ID, emit: jest.fn(), join: jest.fn(), leave: jest.fn() };
+    const callback = jest.fn();
+
+    await handler.handleJoinPost(socket as any, { postId: POST_ID }, callback);
+
+    expect(socket.leave).toHaveBeenCalledWith(ROOMS.post(POST_ID));
+    expect(callback).toHaveBeenCalledWith({ success: false, error: 'Post not found' });
+  });
+});

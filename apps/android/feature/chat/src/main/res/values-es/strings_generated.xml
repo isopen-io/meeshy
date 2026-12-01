@@ -491,14 +491,17 @@
     <string name="forward_preview_video">Vídeo</string>
     <string name="group_challenge_choose">Elegir «%1$s»</string>
     <string name="group_challenge_chosen">El reto de la semana</string>
+    <string name="group_challenge_done">¡Reto cumplido juntos!</string>
     <string name="group_challenge_intro">Elige el reto que el grupo afrontará unido esta semana.</string>
     <string name="group_challenge_offline">Sin conexión: vuelve a conectarte para elegir.</string>
+    <string name="group_challenge_progress">Juntos: %1$s de %2$s · Tu parte: %3$s de %4$s</string>
     <string name="group_challenge_refusal_already_chosen">El grupo ya eligió el reto de esta semana.</string>
     <string name="group_challenge_refusal_generic">La elección no se completó. Inténtalo de nuevo.</string>
     <string name="group_challenge_refusal_not_a_group">Un reto necesita al menos tres miembros.</string>
     <string name="group_challenge_refusal_not_member">Ya no formas parte de este grupo.</string>
     <string name="group_challenge_refusal_not_offered">Este reto ya no se propone esta semana.</string>
     <string name="group_challenge_section">Reto del grupo</string>
+    <string name="group_challenge_sign">Tus ancestros saludan tu parte del reto.</string>
     <string name="group_challenge_targets">Tu parte: %1$s · Juntos: %2$s</string>
     <string name="group_challenge_template_group_messages">Mensajes escritos</string>
     <string name="group_challenge_template_group_prism">Mensajes en otro idioma</string>

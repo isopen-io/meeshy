@@ -52,13 +52,12 @@ jest.mock('@meeshy/shared/types/api-schemas', () => ({
   },
 }));
 
+// #21177 bis : ce double partiel n'exposait pas ROOMS du tout — un appelant
+// de production qui lit désormais ROOMS.user/.post plante dessus (CLAUDE.md
+// gateway § « Un double PARTIEL d'un module perd en silence tout ce que le
+// module GAGNE »). On prolonge le vrai module plutôt que de le réécrire.
 jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    CATEGORY_CREATED: 'category:created',
-    CATEGORY_UPDATED: 'category:updated',
-    CATEGORY_DELETED: 'category:deleted',
-    CATEGORIES_REORDERED: 'categories:reordered',
-  },
+  ...(jest.requireActual('@meeshy/shared/types/socketio-events') as object),
 }));
 
 jest.mock('../../../../../utils/withMutationLog', () => ({

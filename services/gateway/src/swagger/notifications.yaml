@@ -95,6 +95,7 @@ paths:
               - user_mentioned
               - message_reaction
               - missed_call
+              - voicemail
               - system
               - message_edited
             default: all
@@ -490,6 +491,7 @@ components:
             - user_mentioned
             - message_reaction
             - missed_call
+            - voicemail
             - system
             - message_edited
           example: 'new_message'
@@ -625,6 +627,11 @@ components:
           type: boolean
           default: true
           example: true
+        voicemailEnabled:
+          type: boolean
+          default: true
+          example: true
+          description: Message laissé après un appel manqué (#21180)
         systemEnabled:
           type: boolean
           default: true
@@ -682,6 +689,8 @@ components:
         reactionEnabled:
           type: boolean
         missedCallEnabled:
+          type: boolean
+        voicemailEnabled:
           type: boolean
         systemEnabled:
           type: boolean

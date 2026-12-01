@@ -1,8 +1,19 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 
 import { accentOnMedia } from '@meeshy/shared/utils/accent-on-media';
-import type { ContentKind, ContentPathTarget } from '@meeshy/shared/utils/content-link';
+import { contentWebUrl, type ContentKind, type ContentPathTarget } from '@meeshy/shared/utils/content-link';
 
 import {
   contentLinkTargetQueryOptions,
@@ -19,6 +30,9 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { browserClickEnvironment, collectClickContext } from '@/lib/links/click-context';
 import { contentRouteOf, type ContentLinkCandidates } from '@/lib/links/content-link';
+import { publicWebOrigin } from '@/lib/links/public-origin';
+import { isCleanTap, type TapPoint } from '@/lib/view/clean-tap';
+import { copyPlainText } from '@/lib/view/copy-text';
 import { impact } from '@/lib/view/haptics';
 import { openLinkProps } from '@/lib/view/reading-telemetry';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
@@ -31,6 +45,7 @@ import { ContentCardImagerFace } from './content-card-imager-face';
 import { ContentCardMediaBlock, ContentCardSceneBlock, ContentCardSlideshow, ContentCardSoundBlock } from './content-card-visual';
 import { GlyphSvg } from './glyph';
 import { GLYPHS } from './glyphs';
+import { CONTENT_CARD_GLYPHS } from './glyphs-content-card';
 import { PrismPastille } from './message-blocks';
 import { PublicationDetailSheetLazy } from './publication-detail-sheet-lazy';
 import { PublicationViewersSheetLazy } from './publication-viewers-sheet-lazy';
@@ -59,20 +74,28 @@ import '@/styles/content-card.css';
  * La légende traduite se pose sous un média ; une face sans média n'a rien
  * dessous.
  *
- * **UN LIEN ÉTIRÉ** sous toute la carte désigne le contenu à sa place (le
- * lecteur de réels, la visionneuse de story, la page de l'humeur, le détail),
- * avec `?from=link_preview` pour que la vue dise d'où elle vient — et, venue
- * d'un lien suivi, ce lien même (`/l/<jeton>`, comme iOS). Son nom prononce ce
- * que la carte peint.
+ * **DEUX LIENS DÉSIGNENT LE CONTENU À SA PLACE** (le lecteur de réels, la
+ * visionneuse de story, la page de l'humeur, le détail), avec
+ * `?from=link_preview` pour que la vue dise d'où elle vient — et, venue d'un
+ * lien suivi, ce lien même (`/l/<jeton>`, comme iOS) : un lien muet étiré sur
+ * le MÉDIA seul, et « Ouvrir », le lien nommé de la rangée d'action. La carte
+ * se prononce une fois, par son nom.
  *
- * **SON TOUCHER OUVRE LA FEUILLE DE DÉTAIL** (#21167, planche § 7.2) —
+ * **LEUR TOUCHER OUVRE LA FEUILLE DE DÉTAIL** (#21167, planche § 7.2) —
  * au-dessus de la conversation, comme iOS et Android, sans quitter son
  * adresse ; la vue garde la provenance du lien, et un lien suivi compte son
  * clic. Le lien reste pour ce que le navigateur sait faire seul (Cmd+clic,
  * clic molette, nouvel onglet), et pour un visiteur sans compte, qui suit
- * l'adresse comme avant. Les commandes se posent au-dessus,
- * en contrôles natifs distincts (jamais dans le lien). Un clic ne remonte pas
- * jusqu'aux gestes de la bulle ; l'appui long, lui, reste celui de la bulle.
+ * l'adresse comme avant. Les commandes se posent au-dessus, en contrôles
+ * natifs distincts (jamais dans le lien).
+ *
+ * **LES GESTES DE LA BULLE PASSENT D'ABORD** (#21175, planche § 7.3) — le
+ * média n'ouvre que sur un toucher FRANC (`clean-tap.ts`) : un balayage part
+ * à la bulle (répondre, transférer), un appui long ouvre le menu du message.
+ * Le titre et le texte ne naviguent pas, et leur clic remonte à la bulle ;
+ * seul le clic d'une COMMANDE de la carte s'arrête à elle. La rangée d'action
+ * porte « Copier le lien » (l'adresse publique canonique, jamais le lien
+ * suivi) et « Ouvrir ».
  *
  * **Un lien suivi** (`/l/<jeton>`) attend sa résolution sous un squelette ;
  * s'il ne désigne pas un contenu, le lien de contenu suivant du texte prend sa
@@ -101,8 +124,13 @@ const shell: CSSProperties = {
   overflow: 'hidden',
 };
 
-/** Un clic dans la carte ne remonte pas jusqu'aux gestes de la bulle (sélection, double appui). */
-const contained = (event: MouseEvent) => event.stopPropagation();
+const CARD_CONTROL = 'a, button, input, [role="slider"]';
+
+/** Le clic d'une commande de la carte ne remonte pas jusqu'aux gestes de la bulle (sélection, double appui) ; le reste de la carte est à la bulle. */
+const keepControlClicks = (event: MouseEvent<HTMLElement>) => {
+  const control = event.target instanceof Element ? event.target.closest(CARD_CONTROL) : null;
+  if (control !== null && event.currentTarget.contains(control)) event.stopPropagation();
+};
 
 /** « Réel de X », « Humeur de X » se disent déjà ailleurs : les mêmes clés. */
 const HEAD_OF: Readonly<Record<ContentKind, (language: InterfaceLanguage, author: string) => string>> = {
@@ -221,9 +249,13 @@ function ContentUnavailable({ type, language }: { readonly type: ContentKind | n
   );
 }
 
+/** Le titre de la carte : « Réel de X », ou le seul type quand l'auteur n'a pas de nom. */
+const headOf = (model: ContentCardModel, language: InterfaceLanguage): string =>
+  model.author.name === '' ? translate(language, TYPE_LABEL[model.type]) : HEAD_OF[model.type](language, model.author.name);
+
 /** Ce que la carte prononce : ce qu'elle peint, dans l'ordre où elle le peint ; le j'aime et le favori se disent sur leurs boutons. */
 function cardLabelOf(model: ContentCardModel, language: InterfaceLanguage): string {
-  const head = model.author.name === '' ? translate(language, TYPE_LABEL[model.type]) : HEAD_OF[model.type](language, model.author.name);
+  const head = headOf(model, language);
   const body = [model.moodEmoji, model.text?.full].filter((part): part is string => part !== undefined).join(' ');
   const views = translate(language, model.stats.views === 1 ? 'story.views.count.one' : 'story.views.count.other', { count: String(model.stats.views) });
   const figures = [views, ...(model.viewed === true ? [translate(language, 'content.card.viewed')] : [])].join(', ');
@@ -235,9 +267,10 @@ const hasMediaFace = (model: ContentCardModel): boolean => model.visual.kind ===
 
 /**
  * LA PORTE DU GESTE : le lien suivi tel quel (le clic se compte), sinon
- * l'adresse du contenu à sa place. La carte en pose une, étirée sous toute la
- * carte ; chaque page d'un diaporama en pose une autre, muette (le lien de la
- * carte la prononce déjà).
+ * l'adresse du contenu à sa place. La carte en pose une, muette, étirée sur le
+ * média, une autre nommée dans sa rangée d'action (« Ouvrir ») ; chaque page
+ * d'un diaporama en pose une, muette. Un toucher qui n'est pas FRANC (un
+ * balayage, un appui long) n'ouvre rien : il appartient à la bulle.
  */
 function OpenLink({
   model,
@@ -255,13 +288,23 @@ function OpenLink({
   readonly children?: ReactNode;
 } & Readonly<Record<string, unknown>>) {
   const open = openLinkProps(model.postId, 'link_preview');
+  const pressed = useRef<TapPoint | null>(null);
+  const onPointerDown = (event: ReactPointerEvent) => {
+    pressed.current = event.isPrimary ? { x: event.clientX, y: event.clientY, at: Date.now() } : pressed.current;
+  };
   const onClick = (event: MouseEvent) => {
+    const start = pressed.current;
+    pressed.current = null;
+    if (!isCleanTap(start, { x: event.clientX, y: event.clientY, at: Date.now() })) {
+      event.preventDefault();
+      return;
+    }
     open.onClick?.();
     if (onOpen === undefined) return;
     event.preventDefault();
     onOpen();
   };
-  const shared = { draggable: false, onClick, ...rest };
+  const shared = { draggable: false, onClick, onPointerDown, ...rest };
   return token === null ? (
     <Link to={contentRouteOf(model.routeType)} params={{ post: model.postId }} search={open.search} {...shared} className={className}>
       {children}
@@ -320,6 +363,18 @@ function ContentCard({
     viewerId === null
       ? undefined
       : () => detail.open({ postId, trackingToken: token, invoker: ref.current?.querySelector<HTMLElement>('[data-content-card-open]') ?? null });
+
+  const onCopy = useCallback(() => {
+    const url = contentWebUrl(publicWebOrigin(window.location.origin), model.type, postId);
+    void copyPlainText(url).then((outcome) => {
+      if (outcome !== 'copied') {
+        announce(translate(language, 'links.announce.copyFailed'), 'error');
+        return;
+      }
+      impact('light');
+      announce(translate(language, 'links.announce.copied'));
+    });
+  }, [model.type, postId, announce, language]);
 
   const onToggle = useCallback(
     (kind: PostToggleKind) => {
@@ -382,17 +437,16 @@ function ContentCard({
       </ContentCardImagerFace>
     );
   return (
-    <article ref={ref} data-content-card="card" data-content-type={model.type} className="content-card mt-1.5" onClick={contained}>
-      <OpenLink
-        model={model}
-        token={token}
-        onOpen={onOpen}
-        aria-label={cardLabelOf(model, language)}
-        aria-description={translate(language, 'content.card.hint')}
-        data-content-card-open=""
-        className="content-card-open"
-      />
+    <article
+      ref={ref}
+      data-content-card="card"
+      data-content-type={model.type}
+      aria-label={cardLabelOf(model, language)}
+      className="content-card mt-1.5"
+      onClick={keepControlClicks}
+    >
       <div className="content-card-face" data-content-card-face={visual.kind}>
+        <OpenLink model={model} token={token} onOpen={onOpen} tabIndex={-1} aria-hidden="true" data-content-card-face-open="" className="content-card-open" />
         {face}
         <span className="content-card-veil" data-edge="top" aria-hidden="true" />
         <span className="content-card-veil" data-edge="bottom" aria-hidden="true" />
@@ -406,14 +460,27 @@ function ContentCard({
           actions={{ onToggle, ...(viewerId !== null && model.ownerId === viewerId ? { onViewers: () => setViewersOpen(true) } : {}) }}
         />
       </div>
-      {mediaFace && shownText !== undefined ? (
-        <div className="content-card-caption">
-          {pastille}
-          <span data-content-card-text aria-hidden="true" className="content-card-caption-text" {...(shownText.lang === '' ? {} : { lang: shownText.lang })}>
-            {shownText.body}
+      <div className="content-card-actions" data-content-card-actions>
+        <div className="content-card-summary">
+          <span data-content-card-title aria-hidden="true" className="content-card-title">
+            {headOf(model, language)}
           </span>
+          {mediaFace && shownText !== undefined ? (
+            <div className="content-card-caption">
+              {pastille}
+              <span data-content-card-text aria-hidden="true" className="content-card-caption-text" {...(shownText.lang === '' ? {} : { lang: shownText.lang })}>
+                {shownText.body}
+              </span>
+            </div>
+          ) : null}
         </div>
-      ) : null}
+        <button type="button" data-content-card-copy aria-label={translate(language, 'content.card.copyLink')} className="content-card-action transition-transform active:scale-95 motion-reduce:transition-none" onClick={onCopy}>
+          <GlyphSvg glyph={CONTENT_CARD_GLYPHS.copy} size={20} />
+        </button>
+        <OpenLink model={model} token={token} onOpen={onOpen} aria-label={translate(language, 'content.card.open')} data-content-card-open="" className="content-card-action transition-transform active:scale-95 motion-reduce:transition-none">
+          <GlyphSvg glyph={CONTENT_CARD_GLYPHS.arrowSquareOut} size={20} />
+        </OpenLink>
+      </div>
       {detail.opened !== null ? <PublicationDetailSheetLazy opening={detail.opened} onClose={detail.close} /> : null}
       {viewersOpen ? <PublicationViewersSheetLazy postId={postId} viewCount={model.stats.views} subject="publication" onClose={() => setViewersOpen(false)} /> : null}
     </article>

@@ -1792,7 +1792,7 @@ describe('MessagingService', () => {
       mockPrisma.messageAttachment.findMany = jest.fn().mockImplementation((args: any) => {
         const where = args?.where ?? {};
         if (where.messageId === testMessageId) {
-          return Promise.resolve(mockLinkedAttachments);
+          return Promise.resolve(where.audioKind === undefined ? mockLinkedAttachments : []);
         }
         if (where.id?.in) {
           // processAudioAttachments path — return only the audio row,

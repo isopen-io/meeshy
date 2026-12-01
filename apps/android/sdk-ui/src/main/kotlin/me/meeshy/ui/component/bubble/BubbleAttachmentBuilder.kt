@@ -1,6 +1,7 @@
 package me.meeshy.ui.component.bubble
 
 import me.meeshy.sdk.lang.AttachmentTranscriptPrism
+import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
 import me.meeshy.sdk.model.ApiMessageAttachment
@@ -211,6 +212,7 @@ internal object BubbleAttachmentBuilder {
         val durationSeconds = translatedAudio?.durationMs?.let { it / 1000 }
             ?: attachment.duration?.let { it / 1000 }
             ?: attachment.transcription?.durationMs?.let { it / 1000 }
+        val presentation = AudioPresentation.of(attachment.audioKind)
         return BubbleAudio(
             attachmentId = attachment.id,
             url = playableUrl?.let { resolveMediaUrl(it, mediaBaseUrl) },
@@ -228,6 +230,8 @@ internal object BubbleAttachmentBuilder {
             translatedLanguages = attachment.translations.orEmpty()
                 .filter { (_, track) -> !track.url.isNullOrBlank() }
                 .keys.map { it.trim() }.filter { it.isNotEmpty() },
+            presentation = presentation,
+            fileName = attachment.originalName?.trim()?.takeIf { it.isNotEmpty() && presentation == AudioPresentation.FILE },
         )
     }
 

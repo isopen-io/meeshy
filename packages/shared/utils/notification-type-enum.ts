@@ -79,6 +79,7 @@ export const notificationTypeEnum = z.enum([
 
   // ===== CALL EVENTS =====
   'missed_call',          // Appel manqué
+  'voicemail',            // Message laissé après un appel manqué (#21180)
   'incoming_call',        // Appel entrant
   'call_ended',           // Appel terminé
   'call_declined',        // Appel refusé

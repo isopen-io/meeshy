@@ -98,7 +98,9 @@ export async function chooseGroupChallenge(
 }
 
 /** Une clé HORS de `['conversations', …]`, comme les statistiques : la liste ne la purge pas. */
-export const groupChallengeWeekQueryKey = (conversationId: string) => ['game-group-challenge', conversationId] as const;
+export const GROUP_CHALLENGE_QUERY_ROOT = ['game-group-challenge'] as const;
+
+export const groupChallengeWeekQueryKey = (conversationId: string) => [...GROUP_CHALLENGE_QUERY_ROOT, conversationId] as const;
 
 /** Un défi change au plus une fois par semaine : une minute avant de revalider suffit. */
 export const GROUP_CHALLENGE_STALE_TIME = 60_000;

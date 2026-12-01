@@ -19,6 +19,7 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.conversationinfo.ConversationTypeKind
 import me.meeshy.sdk.model.game.GroupChallengeChoiceFailure
 import me.meeshy.sdk.model.game.GroupChallengeOffer
+import me.meeshy.sdk.model.game.GroupChallengeProgressView
 import me.meeshy.sdk.model.game.GroupChallengeRefusal
 import me.meeshy.sdk.model.game.GroupChallengeView
 import me.meeshy.sdk.model.game.GroupChallengeWeek
@@ -152,7 +153,12 @@ class ConversationGroupChallengeViewModelTest {
 
         f.vm.choose("group-voice")
         runCurrent()
-        assertThat(f.vm.state.value.view).isEqualTo(GroupChallengeView.Chosen(voice))
+        assertThat(f.vm.state.value.view).isEqualTo(
+            GroupChallengeView.Chosen(
+                voice,
+                GroupChallengeProgressView(total = 0, commonTarget = 9, mine = 0, partTarget = 3, ratio = 0.0, done = false, sign = false),
+            ),
+        )
         assertThat(f.vm.state.value.busy).isTrue()
 
         answer.complete(GroupChallengeOutcome.Done(open.copy(proposals = emptyList(), chosen = voice)))

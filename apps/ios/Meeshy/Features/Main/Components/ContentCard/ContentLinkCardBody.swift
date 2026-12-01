@@ -20,6 +20,7 @@ struct ContentLinkCardBody: View, Equatable {
     var engagement: ContentLinkCardEngagement
     var viewsOpenViewers = false
     var onOpen: () -> Void = {}
+    var onCopyLink: () -> Void = {}
     var onOpenProfile: () -> Void = {}
     var onOpenViewers: () -> Void = {}
     var onToggleLike: () -> Void = {}
@@ -57,8 +58,10 @@ struct ContentLinkCardBody: View, Equatable {
                                              onToggleLike: onToggleLike, onToggleBookmark: onToggleBookmark)
                 }
             if hasMediaFace, let text = card.text {
-                ContentLinkCardCaption(text: text, isDark: isDark, onOpen: onOpen)
+                ContentLinkCardCaption(text: text, isDark: isDark)
             }
+            ContentLinkCardActionRow(title: ContentLinkCardCopy.kind(card.kind), isDark: isDark,
+                                     onCopyLink: onCopyLink, onOpen: onOpen)
         }
         .modifier(ContentLinkCardSurface(isDark: isDark))
         .accessibilityElement(children: .contain)
@@ -72,6 +75,7 @@ struct ContentLinkCardBody: View, Equatable {
                                   onOpen: onOpen, accessibilityPrefix: ContentLinkCardCopy.accessibilityLabel(for: card))
                 .equatable()
                 .accessibilityAction(named: Text(ContentLinkCardCopy.viewProfile), onOpenProfile)
+                .modifier(ContentLinkCardLinkActions(onCopyLink: onCopyLink, onOpen: onOpen))
         case .media, .scene:
             cardElement(ContentLinkCardVisual(card: card, accentColor: accentColor,
                                               preferredLanguages: preferredLanguages, onOpen: onOpen).equatable())
@@ -89,8 +93,7 @@ struct ContentLinkCardBody: View, Equatable {
     private func imagerFace(height: CGFloat) -> some View {
         ContentLinkCardImagerFace(seed: card.imagerSeed, text: card.text, emoji: card.moodEmoji, height: height)
             .equatable()
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onOpen)
+            .modifier(ContentLinkCardOpenTap(onOpen: onOpen))
     }
 
     /// La carte comme UN élément : sa phrase, l'ouverture de la feuille, et ses actions nommées.
@@ -102,6 +105,7 @@ struct ContentLinkCardBody: View, Equatable {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onOpen() }
             .accessibilityAction(named: Text(ContentLinkCardCopy.viewProfile), onOpenProfile)
+            .modifier(ContentLinkCardLinkActions(onCopyLink: onCopyLink, onOpen: onOpen))
             .modifier(ContentLinkCardViewersAction(isOffered: viewsOpenViewers, action: onOpenViewers))
             .accessibilityIdentifier("content-link-card")
     }
@@ -123,29 +127,24 @@ struct ContentLinkCardViewersAction: ViewModifier {
 
 // MARK: - Légende (sous un média seulement)
 
-/// La légende servie par le Prisme : deux lignes au plus. Toucher ouvre la feuille ;
-/// VoiceOver l'a déjà entendue dans la phrase de la carte.
+/// La légende servie par le Prisme : deux lignes au plus. Le corps texte ne navigue
+/// pas (#21175) ; VoiceOver l'a déjà entendue dans la phrase de la carte.
 struct ContentLinkCardCaption: View {
     let text: String
     let isDark: Bool
-    let onOpen: () -> Void
 
     var body: some View {
-        Button(action: onOpen) {
-            Text(text)
-                .font(MeeshyFont.relative(MeeshyFont.labelSize))
-                .foregroundStyle(isDark ? MeeshyColors.indigo100 : MeeshyColors.indigo950)
-                .lineLimit(2)
-                .truncationMode(.tail)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, MeeshySpacing.md)
-                .padding(.vertical, MeeshySpacing.smPlus)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHidden(true)
+        Text(text)
+            .font(MeeshyFont.relative(MeeshyFont.labelSize))
+            .foregroundStyle(isDark ? MeeshyColors.indigo100 : MeeshyColors.indigo950)
+            .lineLimit(2)
+            .truncationMode(.tail)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.vertical, MeeshySpacing.smPlus)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityHidden(true)
     }
 }
 

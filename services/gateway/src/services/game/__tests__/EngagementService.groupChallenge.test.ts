@@ -8,6 +8,8 @@
 
 import { describe, it, expect, jest, beforeAll, afterAll } from '@jest/globals';
 import { DEFAULT_ENGAGEMENT_SCALE } from '@meeshy/shared/types/engagement-scale';
+import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import type { ServerEmitIO } from '../../../socketio/serverEmit';
 import { EngagementService } from '../../engagement/EngagementService';
 import { fakeGameDb, seedUser, USER, OTHER, type FakeGameDb } from './fakeGameDb';
 
@@ -79,6 +81,23 @@ describe('EngagementService — le défi de groupe compte les gestes crédités'
     expect(await service(db).recordActivity(USER, 'content.text_message', { conversationId: CONV })).toBe(false);
 
     expect(db.gameGroupChallengePart.rows).toHaveLength(0);
+  });
+
+  it('le serveur temps réel du service atteint le défi : le groupe apprend son avancée (#21222)', async () => {
+    const db = group([USER, OTHER, THIRD]);
+    const emitted: { room: string; event: string; payload: unknown }[] = [];
+    const io = {
+      to: (room: string) => ({ emit: (event: string, payload: unknown) => emitted.push({ room, event, payload }) }),
+    } as unknown as ServerEmitIO;
+    const wired = new EngagementService(db.prisma, { scale: { current: async () => DEFAULT_ENGAGEMENT_SCALE }, emitIO: () => io });
+
+    await wired.recordActivity(USER, 'content.text_message', { conversationId: CONV });
+
+    expect(emitted).toContainEqual({
+      room: ROOMS.conversation(CONV),
+      event: SERVER_EVENTS.GROUP_CHALLENGE_PROGRESSED,
+      payload: { conversationId: CONV, weekKey: '2026-10-05' },
+    });
   });
 
   it('un geste hors de toute conversation n’avance aucun défi', async () => {
