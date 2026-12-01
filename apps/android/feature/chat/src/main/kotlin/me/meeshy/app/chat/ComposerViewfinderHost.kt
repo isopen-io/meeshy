@@ -11,6 +11,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.composer.capture.CameraResult
+import me.meeshy.sdk.model.media.CaptureLimits
 import me.meeshy.ui.component.capture.CaptureViewfinder
 
 /**
@@ -46,6 +47,7 @@ internal fun ComposerViewfinderHost(
             },
             allowsPhoto = canSendImages,
             allowsVideo = canSendVideos,
+            maxVideoSec = CaptureLimits.CAPTURED_VIDEO_MAX_SECONDS,
         )
     }
 }

@@ -1,4 +1,5 @@
 import { notificationLogger } from '../../utils/logger-enhanced';
+import { guardedTimeout } from '../../utils/guarded-timer';
 import type { RetractedNotification } from './retractedNotifications';
 
 /**
@@ -81,10 +82,15 @@ function visibleNow(now: Date): Record<string, unknown> {
 function withinDeadline<T>(work: Promise<T>, fallback: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<T>((resolve) => {
-    timer = setTimeout(() => {
-      notificationLogger.warn('partial conversation banners lookup timed out — revocation falls back to conversation grain');
-      resolve(fallback);
-    }, PARTIAL_CONVERSATION_BANNERS_TIMEOUT_MS);
+    timer = guardedTimeout({
+      name: 'partial-conversation-banners-deadline',
+      afterMs: PARTIAL_CONVERSATION_BANNERS_TIMEOUT_MS,
+      logger: notificationLogger,
+      run: () => {
+        notificationLogger.warn('partial conversation banners lookup timed out — revocation falls back to conversation grain');
+        resolve(fallback);
+      },
+    });
   });
   return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
 }

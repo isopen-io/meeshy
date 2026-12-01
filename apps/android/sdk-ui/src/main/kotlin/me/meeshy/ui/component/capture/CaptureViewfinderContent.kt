@@ -156,7 +156,7 @@ private fun BoxScope.TopRow(state: CaptureSessionState, display: CaptureViewfind
         Row(horizontalArrangement = Arrangement.spacedBy(CaptureTopRow.SPACING_DP.dp), verticalAlignment = Alignment.CenterVertically) {
             leading.forEach { item ->
                 if (item == CaptureTopRow.Item.CHRONO) {
-                    CaptureChronoChip(display.elapsedSec, CaptureTopRow.segmentCount(state.segments.size, state.stage == CaptureStage.RECORDING), state.stage == CaptureStage.RECORDING)
+                    CaptureChronoChip(display.elapsedSec, CaptureTopRow.segmentCount(state.segments.size, state.stage == CaptureStage.RECORDING), state.stage == CaptureStage.RECORDING, state.maxVideoSec)
                 } else {
                     CaptureTopItem(item, state.flash, actions)
                 }

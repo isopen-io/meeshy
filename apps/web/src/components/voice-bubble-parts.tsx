@@ -64,7 +64,7 @@ export function VoiceKindHeading({
 export function VoiceProgressBar({ fraction }: { readonly fraction: number }) {
   return (
     <span data-voice-progress className="relative block h-1 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'color-mix(in srgb, currentColor 20%, transparent)' }}>
-      <span className="absolute inset-y-0 left-0 block rounded-full rtl:left-auto rtl:right-0" style={{ width: `${Math.min(1, Math.max(0, fraction)) * 100}%`, backgroundColor: 'currentColor' }} />
+      <span className="absolute inset-y-0 start-0 block rounded-full" style={{ width: `${Math.min(1, Math.max(0, fraction)) * 100}%`, backgroundColor: 'currentColor' }} />
     </span>
   );
 }
