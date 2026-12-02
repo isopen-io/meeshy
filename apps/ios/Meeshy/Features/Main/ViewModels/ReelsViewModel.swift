@@ -509,8 +509,8 @@ final class ReelsViewModel: ObservableObject {
         }
     }
 
-    /// Records a share on `post` and mints a **deduplicated** tracking link —
-    /// aligned with the feed's `sharePost(_:generateLink:)`. Returns the absolute
+    /// Records a share on `post` and mints a **deduplicated** tracking link.
+    /// Returns the absolute
     /// `meeshy.me/l/<token>` short URL so the caller can present the system share
     /// sheet, or `nil` on failure (the caller falls back to the raw post URL).
     ///
