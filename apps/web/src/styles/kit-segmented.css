@@ -1,0 +1,115 @@
+/* LE CHOIX SEGMENTÉ (K03) — une piste, ses segments, une pastille qui glisse.
+   Aucun verre ici : le contrôle se pose dans un hôte opaque ou de verre dense.
+   Les géométries (`--kit-seg-*`) sont écrites par `meeshy-segmented.tsx` ; la
+   pastille ne s'anime que par `transform`. Mesures : fiche
+   docs/product/kit/K03-MeeshySegmented.md § 6. */
+@layer components {
+  .kit-seg {
+    --kit-seg-track: color-mix(in srgb, var(--ios-on-media) 10%, transparent);
+    --kit-seg-pill: var(--ios-on-media);
+    --kit-seg-ink: var(--ios-on-media);
+    --kit-seg-current-ink: var(--ios-indigo-950);
+    --kit-seg-press: var(--ios-media-fill);
+
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 44px;
+    padding: 4px;
+    border-radius: var(--ios-radius-xl);
+    background-color: var(--kit-seg-track);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .kit-seg[data-tone='theme'] {
+    --kit-seg-track: color-mix(in srgb, var(--ios-ink) 10%, transparent);
+    --kit-seg-pill: var(--ios-ink);
+    --kit-seg-ink: var(--ios-ink);
+    --kit-seg-current-ink: var(--ios-surface);
+    --kit-seg-press: color-mix(in srgb, var(--ios-ink) 10%, transparent);
+  }
+
+  .kit-seg[aria-disabled='true'] {
+    opacity: 0.4;
+  }
+
+  .kit-seg__pill {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    z-index: 0;
+    display: none;
+    inline-size: var(--kit-seg-w, 0px);
+    block-size: var(--kit-seg-h, 0px);
+    border-radius: var(--ios-radius-full);
+    background-color: var(--kit-seg-pill);
+    transform: translate3d(calc(var(--kit-seg-x, 0px) * var(--kit-seg-dir, 1)), var(--kit-seg-y, 0px), 0);
+    transition: transform 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    pointer-events: none;
+  }
+
+  .kit-seg[data-placed] > .kit-seg__pill {
+    display: block;
+  }
+
+  .kit-seg__face {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    flex: 1 1 0;
+    min-width: min-content;
+    min-block-size: 36px;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ios-radius-full);
+    background-color: transparent;
+    color: var(--kit-seg-ink);
+    font: inherit;
+    font-size: var(--ios-font-subhead);
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .kit-seg[data-placed] .kit-seg__face[aria-checked='true'],
+  .kit-seg[data-placed] .kit-seg__face[aria-selected='true'] {
+    color: var(--kit-seg-current-ink);
+  }
+
+  .kit-seg:not([data-placed]) .kit-seg__face[aria-checked='true'],
+  .kit-seg:not([data-placed]) .kit-seg__face[aria-selected='true'] {
+    background-color: var(--kit-seg-pill);
+    color: var(--kit-seg-current-ink);
+  }
+
+  .kit-seg__face:active:not([aria-checked='true']):not([aria-selected='true']),
+  .kit-seg__face[data-pressed]:not([aria-checked='true']):not([aria-selected='true']) {
+    background-color: var(--kit-seg-press);
+  }
+
+  @media (hover: hover) {
+    .kit-seg__face:hover:not([aria-checked='true']):not([aria-selected='true']):not(:disabled) {
+      background-color: var(--kit-seg-press);
+    }
+  }
+
+  .kit-seg__face:focus-visible {
+    outline: 2px solid var(--kit-seg-ink);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kit-seg__pill {
+      transition: none;
+    }
+  }
+}

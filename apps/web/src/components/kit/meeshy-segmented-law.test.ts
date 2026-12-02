@@ -44,19 +44,27 @@ const optionsOf = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ id: index, title: `Option ${index}` }));
 
 describe('MeeshySegmented law', () => {
-  test.each(vectors.renderable)('renders only for 2 to 4 options ($count)', ({ count, expected }) => {
-    expect(renderableOptions(optionsOf(count)).length > 0).toBe(expected);
+  vectors.renderable.forEach(({ count, expected }) => {
+    test(`renders only for 2 to 4 options (${count})`, () => {
+      expect(renderableOptions(optionsOf(count)).length > 0).toBe(expected);
+    });
   });
 
-  test.each(vectors.changes)('tap from $current to $target changes selection only when not current', ({ current, target, expected }) => {
-    expect(tapChangesSelection({ current, target, isEnabled: true })).toBe(expected);
+  vectors.changes.forEach(({ current, target, expected }) => {
+    test(`tap from ${current} to ${target} changes selection only when not current`, () => {
+      expect(tapChangesSelection({ current, target, isEnabled: true })).toBe(expected);
+    });
   });
 
-  test.each(vectors.keyboard)('$key from $index of $count (rtl $rtl) moves to $expected', ({ key, index, count, rtl, expected }) => {
-    expect(nextSegmentIndex({ key, index, count, rtl })).toBe(expected);
+  vectors.keyboard.forEach(({ key, index, count, rtl, expected }) => {
+    test(`${key} from ${index} of ${count} (rtl ${rtl}) moves to ${expected}`, () => {
+      expect(nextSegmentIndex({ key, index, count, rtl })).toBe(expected);
+    });
   });
 
-  test.each(vectors.partition)('partitions $widths into rows within $available', ({ widths, available, rows }) => {
-    expect(partitionSegments({ widths, available })).toEqual(rows);
+  vectors.partition.forEach(({ widths, available, rows }) => {
+    test(`partitions ${widths.join(',')} into rows within ${available}`, () => {
+      expect(partitionSegments({ widths, available })).toEqual(rows);
+    });
   });
 });
