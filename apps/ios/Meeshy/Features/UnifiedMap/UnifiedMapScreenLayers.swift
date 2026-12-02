@@ -129,10 +129,13 @@ struct UnifiedMapColumnRow: Identifiable, Equatable {
 }
 
 /// LA COLONNE LIBELLÉE (planche « Grand écran ») : quand la largeur le permet, le rail devient une colonne — avatar
-/// complet, nom, distance. Toucher une ligne choisit la personne. Des valeurs et une closure.
+/// complet, nom, distance. Toucher une ligne choisit la personne ; sans personne, elle le dit (#21397). Des valeurs et
+/// une closure.
 struct UnifiedMapPeopleColumn: View {
     let rows: [UnifiedMapColumnRow]
     let faces: [String: UnifiedMapPersonFace]
+    /// Ce que la colonne dit quand personne ne me partage sa position ; `nil` tant qu'on ne le sait pas.
+    let emptyText: String?
     let onPerson: (String) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -147,6 +150,13 @@ struct UnifiedMapPeopleColumn: View {
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
                     .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
                     .accessibilityAddTraits(.isHeader)
+                if rows.isEmpty, let emptyText {
+                    Text(emptyText)
+                        .font(MeeshyFont.relative(MeeshyFont.subheadSize))
+                        .foregroundStyle(MeeshyColors.textMuted(isDark: isDark))
+                        .padding(.vertical, MeeshySpacing.sm)
+                        .accessibilityIdentifier("unifiedMap.column.empty")
+                }
                 ForEach(rows) { row in
                     Button(action: { onPerson(row.id) }) { label(row) }
                         .buttonStyle(.plain)

@@ -10,7 +10,8 @@ nonisolated enum UnifiedMapNotice: Equatable, Sendable {
 
 /// LES ÉTATS DE LA CARTE UNIFIÉE (#21326, planche E1 à E4), hors de la vue. Hors ligne, UNE bannière le dit (les
 /// échecs qui en découlent ne s'y ajoutent pas) ; une couche en échec est nommée seule, l'autre reste ; le squelette
-/// du rail ne paraît que sur un cache vide ; « aucun ami localisé » ne se dit qu'après un relevé abouti.
+/// du rail ne paraît que sur un cache vide ; « aucun ami localisé » ne se dit qu'après un relevé abouti, ou sur un
+/// cache FRAIS qui ne sert personne (#21397) — un cache périmé se revalide d'abord, sans quoi l'état clignoterait.
 nonisolated struct UnifiedMapNotices: Equatable, Sendable {
     let banners: [UnifiedMapNotice]
     let showsRailSkeleton: Bool
@@ -25,13 +26,44 @@ nonisolated struct UnifiedMapNotices: Equatable, Sendable {
         return UnifiedMapNotices(
             banners: layers + (isLocationRefused ? [.locationRefused] : []),
             showsRailSkeleton: peopleState == .loading && railCount == 0,
-            showsEmptyFriends: peopleState == .loaded && railCount == 0
+            showsEmptyFriends: [LoadState.loaded, .cachedFresh].contains(peopleState) && railCount == 0
         )
     }
 
     private static func isError(_ state: LoadState) -> Bool {
         guard case .error = state else { return false }
         return true
+    }
+}
+
+/// LA COUCHE PUBLICATIONS VIDE (#21397) : côté publications, une carte sans rien dessus doit dire pourquoi — tous les
+/// types éteints (une puce les rallume), ou un cadre servi sans publication (déplacer ou dézoomer). Rien avant la
+/// réponse, rien sur un échec ou hors ligne : ceux-là ont leur bannière. Côté amis, la densité n'est qu'un décor.
+nonisolated enum UnifiedMapPublicationsEmptiness: Equatable, Sendable {
+    case everyKindOff
+    case nothingHere
+
+    static func resolve(focus: UnifiedMapFocus, state: LoadState, enabledKinds: Set<PublicationKind>,
+                        hasPublications: Bool) -> UnifiedMapPublicationsEmptiness? {
+        guard focus == .publications else { return nil }
+        if enabledKinds.isEmpty { return .everyKindOff }
+        guard [LoadState.loaded, .cachedFresh].contains(state), !hasPublications else { return nil }
+        return .nothingHere
+    }
+}
+
+/// LES SORTIES DE E1 (#21397, planche « Partage la tienne, ou redemande ») : partager la mienne avec qui vient de
+/// partager, et lui redemander ; quand personne n'a partagé récemment, mes cercles, où je choisis avec qui partager.
+/// Jamais un état vide sans bouton.
+nonisolated struct UnifiedMapEmptyFriendsExits<Action> {
+    let primary: Action
+    let secondary: Action?
+
+    static func resolve(shareMine: Action?, reask: Action?, circles: Action) -> UnifiedMapEmptyFriendsExits {
+        guard let first = shareMine ?? reask else {
+            return UnifiedMapEmptyFriendsExits(primary: circles, secondary: nil)
+        }
+        return UnifiedMapEmptyFriendsExits(primary: first, secondary: shareMine == nil ? circles : reask)
     }
 }
 
