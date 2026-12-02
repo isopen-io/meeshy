@@ -24,13 +24,23 @@ import { EmbeddedLinkText } from './embedded-link-text';
 export const MessageLinkCards = memo(function MessageLinkCards({
   text,
   trackingLinks,
+  messageId,
+  chosenLanguage,
 }: {
   readonly text: string;
   readonly trackingLinks?: readonly ContentTrackingLink[] | undefined;
+  /** Le message qui porte la carte : le flux ouvert depuis le fil y revient, sur lui (#21339). */
+  readonly messageId?: string | undefined;
+  /** La langue choisie sur le message par ses drapeaux : la description de la carte la suit (#21305). */
+  readonly chosenLanguage?: string | undefined;
 }) {
   const embed = useMemo(() => linkEmbedOf(text, { origins: pageOrigins(), isAppPath, trackingLinks }), [text, trackingLinks]);
   if (embed === null) return null;
-  return embed.kind === 'conversation' ? <ConversationCardsHost targets={embed.targets} /> : <ContentLinkCards candidates={embed.candidates} />;
+  return embed.kind === 'conversation' ? (
+    <ConversationCardsHost targets={embed.targets} />
+  ) : (
+    <ContentLinkCards candidates={embed.candidates} returnToMessage={messageId} chosenLanguage={chosenLanguage} />
+  );
 });
 
 const NO_CANDIDATES: ContentLinkCandidates = [];

@@ -22,7 +22,19 @@ import { ContentLinkSlot } from './content-link-card';
  * lien ou un visiteur (`isAnonymous`) n'ouvre ni la feuille de détail ni les
  * spectateurs — il suit l'adresse du contenu.
  */
-export function ContentLinkCards({ candidates, excludePostId }: { readonly candidates: ContentLinkCandidates; readonly excludePostId?: string }) {
+export function ContentLinkCards({
+  candidates,
+  excludePostId,
+  chosenLanguage,
+  returnToMessage,
+}: {
+  readonly candidates: ContentLinkCandidates;
+  readonly excludePostId?: string;
+  /** La langue choisie sur le message qui porte la carte (#21305). */
+  readonly chosenLanguage?: string | undefined;
+  /** Le message qui porte la carte, dans une conversation (#21339). */
+  readonly returnToMessage?: string | undefined;
+}) {
   const { languages } = useReaderLanguages();
   const viewer = useViewer();
   const viewerId = viewer.isAnonymous ? null : viewer.id;
@@ -33,6 +45,8 @@ export function ContentLinkCards({ candidates, excludePostId }: { readonly candi
       language={currentInterfaceLanguage()}
       readerLanguages={languages}
       viewerId={viewerId}
+      chosenLanguage={chosenLanguage}
+      returnToMessage={returnToMessage}
       {...(excludePostId === undefined ? {} : { excludePostId })}
     />
   );

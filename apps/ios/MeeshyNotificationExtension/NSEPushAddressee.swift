@@ -16,7 +16,7 @@ import Foundation
 ///
 /// Pur : les lectures du trousseau et de l'App Group sont passées en fermetures,
 /// appelées seulement quand le push vise un autre compte que l'actif.
-nonisolated enum NSEPushAddressee: Equatable {
+enum NSEPushAddressee: Equatable {
     case activeAccount
     case keptAccount(userId: String, serverOrigin: String)
     case unreachable
