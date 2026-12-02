@@ -49,9 +49,9 @@ const sourcesOfTree = () =>
  * voile à l'appui (`.content-card-press:active`), dans SON image — il couvre
  * la face. Au #21317, la barre d'onglets et le filtre de Découvrir partent
  * (deux boutons muets de moins), et chaque geste de la vue Amis et de la bande
- * des suggestions répond à l'appui.
+ * des suggestions répond à l'appui : 894 sur l'arbre fusionné avec dev (adfaa7e4).
  */
-const PLAFOND = { mute: 896, durations: 17 } as const;
+const PLAFOND = { mute: 894, durations: 17 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
