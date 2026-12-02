@@ -122,3 +122,16 @@ Choix retenus (mode autonome ; l'alternative entre parenthèses) :
 14. Grand écran : mêmes cibles, emplacements de l'en-tête et de Publier sous la scène. (Le rail « Sélection » comme zone de dépôt.)
 15. Second doigt : l'hôte annule, les cibles sortent. (Garder les cibles pendant le pincement.)
 16. Rang et décalage de la copie, départ à l'appui long, sortie de l'objet hors de la scène : hors de K25, à I5, en gardant les règles du code. (Les fixer ici.)
+
+## 10. Android (livré le 2026-12-02, #18341)
+Reproduit le composant iOS fusionné, dans `apps/android/sdk-ui/src/main/kotlin/me/meeshy/ui/component/kit/` : `MeeshyDragTargets.kt` (la vue et le disque), `MeeshyDragTargetsState.kt` (`rememberMeeshyDragTargetsState()`), `MeeshyDragTargetsRule.kt` (la loi pure), `MeeshyDragTargetsRecipe.kt`, `MeeshyDragTargetsModels.kt`, `MeeshyDragTargetsDragged.kt` (`Modifier.meeshyDragged`) ; entrée `KitCatalogK25.kt` ; témoins `MeeshyDragTargetsTest` (vecteurs, recette, source) et `MeeshyDragTargetsBehaviorTest` (rendu, accessibilité, toucher, RTL), `KitCatalogK25Test`. Mêmes vecteurs que iOS.
+- Unités. La loi compte en PIXELS et reçoit la densité (`centers(..., density)`, `hovered(..., density)`) : le doigt et les emplacements viennent de Compose (`positionInWindow`, `Rect` en px), les rayons de la recette restent en dp (37,5 et 43,5). `move(to: Offset)` reçoit le doigt en pixels de fenêtre.
+- Bords sûrs. `WindowInsets.systemBars` plus `displayCutout`, réduits de la distance entre la vue et le bord de la FENÊTRE (`MeeshyDragTargetsRule.overlap`) : un inset ne compte que ce que la vue recouvre, comme le `safeAreaInsets` d'iOS.
+- Verre. Android n'a pas de Liquid Glass : le repos est `MeeshyGlass` dense non interactif ; le chaud est le fond plein de K02 (`Active` blanc, `Destructive` rouge plein, jamais un verre teinté) posé sur UNE couche dont seule l'opacité s'anime, avec l'ombre de la surface K01 ; l'anneau se dessine derrière le disque. Sous « réduire la transparence », le verre de K01 est déjà plein.
+- Présence. Le nœud qui mesure n'est jamais mis à l'échelle : seul son contenu l'est (0,8 → 1 et fondu, 200 ms ; sortie 150 ms), pour que l'apparition ne déplace pas les centres mesurés. Hors glisser, et une fois la sortie finie, rien dans l'arbre.
+- Rappels. Liés par un `SideEffect` à chaque composition pendant un glisser (l'hôte qui recompose avec de nouvelles lambdas est relu), jamais hors glisser, rendus à `end` / `cancel` / démontage.
+- Haptique. `rememberMeeshyHaptics().medium()`, relevé par `rememberMeeshyDragTargetsState()` ; annonce de l'entrée par `AccessibilityAnnouncer` (TalkBack actif seulement).
+- Ressort. `MeeshyMotion.springFor(0.3, 0.7)` : le cliquet de « réduire les animations » interdit un ressort aux paramètres locaux.
+- Glyphes. `Icons.Filled.ContentCopy` et `Icons.Filled.Delete` par défaut (le jeu d'icônes de K02 sur Android).
+- Catalogue. `rememberMeeshyDragTargetsState(isActive, hovered)` ne sert qu'à poser un état figé (la planche, un témoin) ; le geste du catalogue appelle `begin` / `move` / `end` sur la scène.
+- Jumeaux (`ComposerSlideRail`, `ConversationDragDrop.sectionDropTarget`, `ComposerDropTarget`) : non touchés. Aucun écran n'est modifié ; I5 branche.
