@@ -2,6 +2,12 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { ServerEmitIO } from './serverEmit';
 
 import { blockedReaderKeys, type MessageReadership } from './editedAudience';
+import {
+  loadMentionRecipientRows,
+  withheldMentionRecipients,
+  type MentionRecipientLoadPrisma,
+  type MentionRecipientPrisma,
+} from '../services/messaging/mentionRecipients';
 /**
  * La surface Socket.IO minimale de cet éventail, structurale comme celle de
  * `emitConversationPreviewUpdate` : la fonction accepte aussi bien le `Server`
@@ -11,12 +17,62 @@ export type MentionEmitIO = ServerEmitIO;
 
 export interface MentionCreatedParams {
   io: MentionEmitIO | null | undefined;
+  /**
+   * **REQUIS, et c'est lui qui garde les QUATRE transports** (#20897).
+   *
+   * Deux gardes par destinataire manquaient à cet éventail, et elles
+   * manquaient différemment :
+   *
+   * - la **mort du lien d'entrée** (#20896) n'était interrogée par AUCUN
+   *   transport : un inscrit entré par un lien ÉCHU recevait le texte intégral
+   *   d'un message dès qu'une édition l'y nommait ;
+   * - la **demande de message en attente** (#14107, #17074) n'était appliquée
+   *   qu'au transport SOCKET, les trois routes REST d'édition passant les ids
+   *   NUS — dont `PUT /messages/:messageId`, que le dépôt nomme « la route que
+   *   le client iOS emploie réellement pour éditer ». La règle était formulée
+   *   deux fois et appliquée une, exactement ce que
+   *   `pendingMessageRequests.ts` raconte de son propre lot.
+   *
+   * La leçon du dépôt est écrite dans `editedAudience.ts` : « une règle qui
+   * doit être retapée à chaque site est une règle qu'un site finira par ne pas
+   * avoir ». D'où la loi POSÉE ICI, et un `prisma` que le TYPE exige : un
+   * cinquième transport qui l'oublie ne compile pas. C'est la distinction que
+   * `fileReaderAdmission` tient pour ses propres appelants — gardé par le type,
+   * ou gardé par un témoin — et ici elle tombe du bon côté : aucune liste de
+   * sites à tenir à jour.
+   */
+  prisma: MentionRecipientPrisma & MentionRecipientLoadPrisma;
+  /** L'horloge de la loi des liens. La production ne la passe pas. */
+  now?: Date;
   /** Les seuls destinataires : ceux que l'édition vient d'ajouter, en `User.id`. */
   newlyMentionedUserIds: readonly string[];
   messageId: string;
   conversationId: string;
-  /** L'AUTEUR de l'édition, en `User.id`. Sert aussi de garde d'auto-mention. */
-  editorUserId: string;
+  /**
+   * L'AUTEUR de l'écriture, en `User.id`. Sert de garde d'auto-mention.
+   *
+   * `null` pour un expéditeur ANONYME du chemin d'ENVOI : il n'a aucun
+   * `User.id`, donc il ne peut pas s'auto-mentionner et aucun nommé ne peut
+   * lui être égal. Les quatre transports d'ÉDITION ont toujours un auteur
+   * inscrit.
+   */
+  editorUserId: string | null;
+  /**
+   * Ce que la charge ANNONCE comme expéditeur — le `senderId` que
+   * `MentionCreatedEventData` exige. **Par défaut `editorUserId`**, ce qui est
+   * le cas des quatre transports d'ÉDITION.
+   *
+   * Les deux champs restent SÉPARÉS parce qu'ils répondent à deux questions —
+   * « qui ne doit pas recevoir » et « qui le client doit nommer » — et parce
+   * que le chemin d'ENVOI les sépare déjà : un expéditeur anonyme n'a pas de
+   * `User.id`, et les deux sites annoncent alors son `Participant.id`. Les
+   * confondre ferait comparer un `Participant.id` à des `User.id`, la
+   * confusion d'espaces d'identifiants que `messageMentions.ts` documente
+   * comme ayant déjà coûté une règle — et, dans l'autre sens, annoncer `null`
+   * à des clients qui lisent ce champ serait un changement de FIL que la
+   * rétrocompatibilité interdit.
+   */
+  announcedSenderId?: string;
   content: string;
   timestamp: Date;
   /**
@@ -64,8 +120,8 @@ export interface MentionCreatedParams {
  * `message:edited` ne fan qu'à `conversation:<id>` : quelqu'un qui n'est pas
  * dans le salon de la conversation — sur sa liste, sur un autre écran,
  * ailleurs dans l'app — n'apprend par RIEN qu'on vient de le nommer. C'est
- * `mention:created` qui porte cette nouvelle, et le chemin d'envoi l'émet déjà
- * (`broadcastNewMessage`).
+ * `mention:created` qui porte cette nouvelle, sur le chemin d'ÉDITION comme
+ * sur celui d'ENVOI.
  *
  * L'éventail vivait déplié dans le seul `MessageHandler.handleMessageEdit`.
  * Aucune des trois routes REST d'édition n'émettait rien : nommer quelqu'un en
@@ -74,6 +130,16 @@ export interface MentionCreatedParams {
  * direct. Un point d'appel unique, donc, plutôt que quatre blocs qu'un
  * cinquième transport aurait la même occasion de ne pas recopier.
  *
+ * **Les SIX transports y sont depuis #20970.** La version de #20897 disait que
+ * « le chemin d'envoi l'émet déjà (`broadcastNewMessage`) » : c'était faux au
+ * sens qui compte — le chemin d'envoi émettait son PROPRE bloc, à deux
+ * fichiers d'ici (`MessageHandler.broadcastNewMessage`,
+ * `MeeshySocketIOManager._broadcastNewMessage`), donc sans la porte des liens
+ * que cette unité venait de poser. Une prose juste par accident est une dette ;
+ * celle-là ne l'était même pas par accident, et la convergence l'a rendue vraie
+ * plutôt que de la réécrire. Le cliquet `mention-created-emission-sites-20970`
+ * interdit un septième bloc déplié.
+ *
  * La garde d'auto-mention vit ICI : l'auteur sait qu'il vient de se nommer, et
  * c'est une garde qu'un nouvel écrivain oublierait.
  *
@@ -81,7 +147,37 @@ export interface MentionCreatedParams {
  * part ; une socket fermée ne doit pas la transformer en 500, et l'échec d'un
  * destinataire ne doit pas priver les suivants de leur notification.
  */
-export function emitMentionCreated(params: MentionCreatedParams): void {
+/**
+ * La porte, rendue INCAPABLE de faire échouer l'édition qui l'appelle.
+ *
+ * `null` ⇒ on ne sait NI qui est retenu NI qui est admis, donc rien ne part :
+ * le même arbitrage que `readership.kind === 'unknown'`, pris sur la même
+ * charge. Les trois sources de ce `null` sont la lecture des participations
+ * (gardée dans `loadMentionRecipientRows`), la lecture des liens (gardée dans
+ * `withoutDeadShareLinks`) et l'imprévu.
+ */
+async function admissionOrSilence(
+  params: MentionCreatedParams,
+  conversationId: string,
+  candidates: readonly string[],
+  onError: ((error: unknown) => void) | undefined,
+): Promise<ReadonlySet<string> | null> {
+  try {
+    const rows = await loadMentionRecipientRows(params.prisma, conversationId, candidates, onError);
+    if (rows === null) return null;
+    return await withheldMentionRecipients(params.prisma, {
+      conversationId,
+      candidateUserIds: candidates,
+      rows,
+      ...(params.now ? { now: params.now } : {}),
+    });
+  } catch (error) {
+    onError?.(error);
+    return null;
+  }
+}
+
+export async function emitMentionCreated(params: MentionCreatedParams): Promise<void> {
   const { io, newlyMentionedUserIds, messageId, conversationId, editorUserId, content, timestamp, onError } = params;
   if (!io || newlyMentionedUserIds.length === 0) return;
   // `'unknown'` ⇒ on ne sait NI qui est bloqué, NI qui est autorisé. Rien ne
@@ -90,16 +186,60 @@ export function emitMentionCreated(params: MentionCreatedParams): void {
   if (params.readership?.kind === 'unknown') return;
   const blocked = params.readership ? blockedReaderKeys(params.readership) : undefined;
 
-  for (const mentionedUserId of newlyMentionedUserIds) {
-    if (mentionedUserId === editorUserId) continue;
-    // Le plancher d'historique : voir `readership`. Les clés sont des
-    // `userId ?? id`, donc comparables à un `User.id` mentionné.
-    if (blocked?.has(mentionedUserId)) continue;
+  // Les gardes qui ne coûtent RIEN d'abord : un éventail dont il ne reste
+  // personne ne doit pas payer de lecture. Le plancher d'historique est déjà
+  // résolu (`readership`), et l'auto-mention est une comparaison.
+  // `Boolean(mentionedUserId)` RESTITUE la garde de véracité que les deux blocs
+  // dépliés du chemin d'ENVOI portaient (`if (targetUserId && …)`) et que la
+  // convergence de #20970 avait laissée tomber. Inoffensive aujourd'hui — les
+  // deux résolveurs ne rendent que des `User.id` de base — mais une room
+  // `user:` composée sur un id vide est une adresse que personne n'habite, et
+  // la retirer en silence serait un écart de comportement non déclaré.
+  const candidates = newlyMentionedUserIds.filter(
+    (mentionedUserId) =>
+      Boolean(mentionedUserId) && mentionedUserId !== editorUserId && !blocked?.has(mentionedUserId),
+  );
+  if (candidates.length === 0) return;
+
+  // Ce que la charge annonce, résolu UNE fois : `announcedSenderId` quand
+  // l'appelant le dit, l'auteur sinon. **`null` des deux côtés ⇒ rien ne
+  // part** — un appelant qui ne sait NI qui écrit NI qui annoncer ne peut pas
+  // composer une charge que `MentionCreatedEventData` déclare complète, et
+  // fabriquer une chaîne vide livrerait aux trois clients un expéditeur qui
+  // n'existe pas. Le même arbitrage FERMÉ que les deux ignorances ci-dessus,
+  // sur la même charge.
+  const announcedSenderId = params.announcedSenderId ?? editorUserId;
+  // VIDE autant que `null` : la prose ci-dessus parle de « fabriquer une chaîne
+  // vide », et un `=== null` ne la gardait pas — l'audit adversarial de #20970 a
+  // mesuré qu'une chaîne vide passait sous un commentaire qui affirmait
+  // l'inverse. Un prédicat qui ne garde pas ce que sa prose annonce est la
+  // forme de défaut que ce dépôt paie le plus cher.
+  if (!announcedSenderId) return;
+
+  // La loi PARTAGÉE avec le puits de notification (`mentionRecipients.ts`), sur
+  // une lecture bornée aux seuls nommés. `null` ⇒ on ne sait NI qui est retenu
+  // NI qui est admis : rien ne part, le même arbitrage que `'unknown'`
+  // ci-dessus prend sur la même charge.
+  //
+  // **La porte est enrobée, et ce n'est pas une précaution de style.** Le
+  // contrat de cette unité est écrit plus bas — « best-effort, ne lève
+  // JAMAIS » — et il tenait gratuitement tant qu'elle était SYNCHRONE. Devenue
+  // `async` et attendue par ses quatre transports, une levée inattendue
+  // rejetterait la promesse DANS le `try` de l'appelant : l'édition, déjà
+  // commise en base, repartirait au client en « échec ». Les deux unités
+  // appelées gardent chacune leur lecture, donc ce `catch` ne couvre rien de
+  // connu — il couvre ce qu'on ne connaît pas, et il le fait du côté FERMÉ
+  // (rien n'est émis), comme les deux ignorances ci-dessus.
+  const withheld = await admissionOrSilence(params, conversationId, candidates, onError);
+  if (withheld === null) return;
+
+  for (const mentionedUserId of candidates) {
+    if (withheld.has(mentionedUserId)) continue;
     try {
       io.to(ROOMS.user(mentionedUserId)).emit(SERVER_EVENTS.MENTION_CREATED, {
         messageId,
         conversationId,
-        senderId: editorUserId,
+        senderId: announcedSenderId,
         mentionedUserId,
         content,
         timestamp: timestamp.toISOString(),

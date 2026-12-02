@@ -44,11 +44,17 @@ class ServerLogoutWorkerTest {
 
     private fun http(code: Int) = HttpException(Response.error<Unit>(code, "{}".toResponseBody()))
 
-    private fun run(api: AuthApi, pending: PendingServerLogoutTokens, id: String?, runAttempt: Int = 0): ListenableWorker.Result {
+    private fun run(
+        api: AuthApi,
+        pending: PendingServerLogoutTokens,
+        id: String?,
+        runAttempt: Int = 0,
+        config: me.meeshy.sdk.net.MeeshyConfig = me.meeshy.sdk.net.MeeshyConfig(),
+    ): ListenableWorker.Result {
         val serverLogout = ServerLogout(api, noHandover, Silent(), CoroutineScope(Job()))
         val factory = object : WorkerFactory() {
             override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters): ListenableWorker =
-                ServerLogoutWorker(appContext, workerParameters, serverLogout, pending)
+                ServerLogoutWorker(appContext, workerParameters, serverLogout, pending, config)
         }
         val worker = TestListenableWorkerBuilder<ServerLogoutWorker>(context)
             .setWorkerFactory(factory)
@@ -60,6 +66,22 @@ class ServerLogoutWorkerTest {
 
     private fun pendingWith(id: String = "u1"): PendingServerLogoutTokens =
         PendingServerLogoutTokens(InMemorySecureStore()).also { it.put(id, "jwt-a", "sess-a") }
+
+    @Test
+    fun `une fermeture faite face au staging ne part jamais vers la production et attend d'y revenir`() {
+        val api = mockk<AuthApi>()
+        coEvery { api.logout(any(), any()) } returns ApiResponse(success = true)
+        val pending = PendingServerLogoutTokens(InMemorySecureStore())
+            .also { it.put("u1", "jwt-s", "sess-s", origin = "https://gate.staging.meeshy.me") }
+
+        assertThat(run(api, pending, "u1")).isEqualTo(ListenableWorker.Result.success())
+        coVerify(exactly = 0) { api.logout(any(), any()) }
+        assertThat(pending.ids()).containsExactly("u1")
+
+        run(api, pending, "u1", config = me.meeshy.sdk.net.MeeshyConfig.STAGING)
+        coVerify(exactly = 1) { api.logout("Bearer jwt-s", "sess-s") }
+        assertThat(pending.ids()).isEmpty()
+    }
 
     @Test
     fun `la sortie DONE efface l'entree et ferme avec les jetons du coffre`() {

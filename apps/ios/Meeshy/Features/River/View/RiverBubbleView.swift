@@ -259,7 +259,7 @@ struct RiverBubbleView: View, Equatable {
 
     private var riverExpandableText: some View {
         BubbleExpandableText(
-            content: content.text,
+            content: content.linkEmbed?.displayed(content.text) ?? content.text,
             isMe: false,
             mentionDisplayNames: [:],
             highlightTerm: nil,
@@ -591,6 +591,11 @@ struct RiverBubbleView: View, Equatable {
             quotedReplyLine(reply)
             if let media = reply.media {
                 quotedMediaRow(media)
+            }
+            if let card = reply.contentCard {
+                QuotedContentLinkCard(match: card, accentColor: colorHex, isDark: isDark)
+                    .padding(.leading, FocalMetrics.Quote.railWidth + MeeshySpacing.sm)
+                    .padding(.top, MeeshySpacing.xs)
             }
         }
         .captureShield(reply.capturesBlocked)

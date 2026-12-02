@@ -4,7 +4,7 @@ import java.time.DateTimeException
 import java.time.Instant
 
 /**
- * La plage d'une carte d'acte (iOS `GameMissionWindow`) : celle de la mission personnelle (deux heures pleines), ou la
+ * La plage d'une carte d'acte (iOS `GameMissionWindow`) : celle de la mission personnelle (trois heures, #21268), ou la
  * fin du jour de jeu pour les trois du jour. Sans fin lisible, la carte n'a pas de minuteur (#9539).
  *
  * **Le fuseau est celui du COMPTE**, jamais celui de l'appareil : la passerelle découpe le jour de jeu à minuit de

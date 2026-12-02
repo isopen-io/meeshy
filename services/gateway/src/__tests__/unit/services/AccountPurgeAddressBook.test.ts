@@ -21,6 +21,7 @@ jest.mock('../../../utils/password-hash', () => ({
 }));
 
 import { purgeAccountIsolatedData } from '../../../services/AccountPurgeService';
+import { ACCOUNT_SCOPED_MODELS } from '../../../services/accountScopedErasure';
 import { GAME_PURGED_MODELS } from '../../../services/game/GamePurge';
 import { fakeFileStore, fakePackDb } from './pack-privacy.fakes';
 
@@ -47,6 +48,7 @@ function table(rows: Row[]) {
     findMany: jest.fn(async (args?: { where?: Record<string, unknown> }) =>
       state.rows.filter((row) => matches(row, args?.where))),
     updateMany: jest.fn(async () => ({ count: 0 })),
+    findRaw: jest.fn(async () => []),
     findUnique: jest.fn(async () => null),
     count: jest.fn(async () => 0),
     deleteMany: jest.fn(async (args?: { where?: Record<string, unknown> }) => {
@@ -88,12 +90,14 @@ function base() {
     bloodLocationPoint: table([]),
     bloodLocationConsultation: table([]),
     friendRequest: table([]),
+    friendSuggestion: table([]),
     // Les adresses d'amis d'un réseau tiers (#17117) : aucune conversation externe ouverte.
     externalConversationPeer: table([]),
     // Les adresses de fiche (#18863) : un compte qui n'en a publié aucune.
     profileAddress: table([]),
     storyHighlight: table([]),
     communityJoinRequest: table([]),
+    ...Object.fromEntries(ACCOUNT_SCOPED_MODELS.map((model) => [model, table([])])),
     trackingLink: table([]),
     trackingLinkClick: table([]),
     // Les visites du lien de profil (#19206) : aucune.

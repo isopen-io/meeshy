@@ -10,6 +10,11 @@ const enPublicEntry = {
   'welcome.signIn.hint': 'Opens the sign-in screen',
   'login.offline': 'Offline — signing in isn’t possible right now.',
   'login.title': 'Sign in',
+  'login.error.offline': 'No connection. Check your network and try again.',
+  'login.error.locked': 'Account locked — try again later.',
+  'login.error.rateLimited': 'Too many sign-in attempts. Try again in a few minutes.',
+  'login.error.invalidCredentials': 'Invalid credentials.',
+  'login.error.generic': 'Sign-in failed — try again in a moment. ({code})',
   'login.twoFactor.title': 'Two-factor authentication',
   'login.twoFactor.lead': 'Enter the code from your authenticator app.',
   'login.twoFactor.code': '6-digit code',
@@ -48,6 +53,7 @@ const enPublicEntry = {
   'magicLink.resend.label': 'Resend the link',
   'magicLink.cancel': 'Cancel',
   'magicLink.linkExpired': 'Link expired — request a new one',
+  'magicLink.expiresIn': 'The link expires in {time}',
 } satisfies Readonly<Record<keyof typeof frPublicEntry, string>>;
 
 export default enPublicEntry;

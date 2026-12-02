@@ -16,10 +16,12 @@ import { withMutationLog } from '../../utils/withMutationLog';
 import { getCacheStore } from '../../services/CacheStore';
 import { blockCacheKey } from '../../utils/block-cache';
 import { invalidateSeparationAround } from '../../socketio/separatedRooms';
+import { evictReadersFromPostRoomsTheyLost } from '../../socketio/postRoomAccess';
 import { cancelAutoAcquaintanceOnBlock } from '../../services/relations/autoAcquaintance';
 import { forgetBloodBundleBetween, withdrawRitualSharesBetween } from '../../services/relations/ritualShareWithdrawal';
 import { stopBringsAfterUserBlock } from '../bring';
 import { cutTalkiesOnBlock, talkieCutDepsOf } from '../../services/talkie/talkieCut';
+import { cutLiveLocationsOnBlock } from '../../services/liveLocation/liveLocationCut';
 import { createCustomRateLimiter } from '../../utils/rate-limiter.js';
 import { callerRateKey } from '../../utils/client-rate-key';
 import { sendWithETag } from '../../utils/etag';
@@ -162,6 +164,9 @@ export async function bloquer(
   // Le talkie (#13935) : une voix qui passe entre les deux est coupée, sans rien apprendre au bloqué.
   const couper = async () => cutTalkiesOnBlock(talkieCutDepsOf(), { blockerId: moi, blockedId: cibleId, scope: 'user' });
   couper().catch((error: unknown) => logError(fastify.log, '[BLOCKS] Talkie not cut after block', error));
+  // La position en direct (#16794) : le partage en cours entre les deux s'éteint pour la paire, épingles comprises.
+  const couperPosition = async () => cutLiveLocationsOnBlock({ blockerId: moi, blockedId: cibleId });
+  couperPosition().catch((error: unknown) => logError(fastify.log, '[BLOCKS] Live location not cut after block', error));
   // L'écoute partagée (#13934) : ce que chacun voyait de l'écoute de l'autre s'efface.
   refreshNowPlayingAfter(ecoute, { userA: moi, userB: cibleId, before: ecouteAvant })
     .catch((error: unknown) => logError(fastify.log, '[BLOCKS] Now-playing not refreshed after block', error));
@@ -175,6 +180,11 @@ export async function bloquer(
   const ensemble = { ...ecoute, report: (error: unknown) => logError(fastify.log, '[BLOCKS] Together not cut after block', error) };
   rejudgeTogetherAfter(ensemble, { userA: moi, userB: cibleId })
     .catch((error: unknown) => logError(fastify.log, '[BLOCKS] Together not cut after block', error));
+  // #7416 — les salles de publication se rejugent pour les deux : celles dont l'audience lit le
+  // lien (cercles) se ferment ; une publication PUBLIC reste ouverte, la séparation retient ses émissions.
+  const salles = (error: unknown) => logError(fastify.log, '[BLOCKS] Post rooms not re-evaluated after block', error);
+  evictReadersFromPostRoomsTheyLost({ io: fastify.socketIOHandler?.getManager?.()?.getIO(), prisma: fastify.prisma, report: salles }, [moi, cibleId])
+    .catch(salles);
   // #14924 — un blocage coupe le lien : les partages du rituel s'éteignent, rejoué même sur un blocage déjà posé.
   // Après les coupures et sans retenir la réponse : une panne ici ne rend pas 500 sur un blocage écrit, et le rejeu la solde.
   try {

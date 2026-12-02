@@ -29,8 +29,9 @@ val CallEndReason.wireValue: String
  * deliberately ABSENT — it is optional server-side and Android has no
  * answer→connected anchor yet; omitting beats sending a fake `-1` anchor.
  * Untracked-on-Android dimensions are reported as their honest zero values
- * (`networkTransitions: 0`, `codec: "unknown"`, no effects/filters/
- * transcription) rather than invented.
+ * (`networkTransitions: 0`, no effects/filters/transcription) rather than
+ * invented. `codec` is the last NON-null codec the call's readings resolved, or
+ * `"unknown"` when none did (#20862, the web `withCodec` and iOS `recordCodec`).
  */
 data class CallAnalytics(
     val startedAtMs: Long,
@@ -45,6 +46,8 @@ data class CallAnalytics(
     val qualitySampleCounts: Map<ConnectionQuality, Int> = emptyMap(),
     /** Gels, limitation, tampon de gigue, MOS et relais (#19895) : seulement ce qui a été lu. */
     val media: CallMediaTally = CallMediaTally(),
+    /** Le dernier codec NON NUL relevé (#20862) : une lecture sans codec n'efface pas celui d'avant. */
+    val codec: String? = null,
 ) {
     /** First media-up anchor; idempotent so a reconnect's re-entry never rewrites it. */
     fun connected(nowMs: Long): CallAnalytics =
@@ -70,6 +73,7 @@ data class CallAnalytics(
             maxPacketLoss = maxOf(maxPacketLoss, lossFraction),
             qualitySampleCounts = qualitySampleCounts + (tier to ((qualitySampleCounts[tier] ?: 0) + 1)),
             media = sample.media?.let { media.plus(it, sample.jitterMs) } ?: media,
+            codec = sample.codec ?: codec,
         )
     }
 
@@ -129,7 +133,7 @@ data class CallAnalytics(
         "averageRtt" to averageRttMs,
         "averagePacketLoss" to averagePacketLossPercent,
         "maxPacketLoss" to measured(maxPacketLoss * PERCENT),
-        "codec" to "unknown",
+        "codec" to boundedCodec(codec ?: UNKNOWN_CODEC),
         "effectsUsed" to emptyList<String>(),
         "filtersUsed" to false,
         "transcriptionUsed" to false,
@@ -164,6 +168,22 @@ data class CallAnalytics(
 
         /** Une mesure non finie ou négative compte pour 0 (la jumelle de `nonNegative`, web `call-analytics.ts`). */
         private fun measured(value: Double): Double = if (value.isFinite()) maxOf(value, 0.0) else 0.0
+
+        /** Le codec d'un appel dont aucune lecture n'en a résolu, comme iOS et le web. */
+        private const val UNKNOWN_CODEC: String = "unknown"
+
+        /** `socketCallAnalyticsSchema` : `codec: z.string().max(50)`, compté en unités UTF-16 comme `String.take`. */
+        private const val CODEC_WIRE_LIMIT: Int = 50
+
+        /**
+         * La seule borne d'un codec, sur le fil, dans le résumé persisté (#20905) et dans son magasin (#20959).
+         * Une paire de substitution à cheval sur la limite part entière : une moitié haute orpheline se relirait « ? » (#21091).
+         */
+        fun boundedCodec(codec: String): String {
+            if (codec.length <= CODEC_WIRE_LIMIT) return codec
+            val end = if (codec[CODEC_WIRE_LIMIT - 1].isHighSurrogate()) CODEC_WIRE_LIMIT - 1 else CODEC_WIRE_LIMIT
+            return codec.take(end)
+        }
 
         /** Le `endReason` d'un instantané pris pendant l'appel. */
         const val IN_PROGRESS_WIRE: String = "in_progress"

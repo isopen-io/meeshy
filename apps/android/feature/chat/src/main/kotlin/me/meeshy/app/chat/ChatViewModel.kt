@@ -158,7 +158,7 @@ class ChatViewModel @Inject constructor(
     )
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
-    private val composerTextHolder = ComposerTextHolder(initialDraft.orEmpty())
+    internal val composerTextHolder = ComposerTextHolder(initialDraft.orEmpty())
 
     /**
      * The composer's text, apart from [state]: typing moves only this flow, so the message

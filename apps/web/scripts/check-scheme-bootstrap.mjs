@@ -43,6 +43,21 @@ if (!html.includes(`<script>${INLINE_APP_SCHEME_BOOTSTRAP}</script>`)) {
   failures.push("le script d'amorçage du schéma est absent, tronqué ou altéré dans dist/index.html");
 }
 
+/*
+ * LE CANEVAS AVANT LA FEUILLE (#21151) : tant que la feuille externe bloquante
+ * n'est pas arrivée, seule la meta `color-scheme` dit au navigateur de peindre
+ * un fond sombre plutôt que blanc. Placée après le premier `<link
+ * rel="stylesheet">`, elle n'agirait qu'une fois l'éclair passé.
+ */
+const COLOR_SCHEME_META = /<meta name="color-scheme" content="dark light"\s*\/?>/;
+const schemeMeta = COLOR_SCHEME_META.exec(html);
+const firstStylesheet = /<link\b[^>]*\brel="stylesheet"/.exec(html);
+if (!schemeMeta) {
+  failures.push('la meta color-scheme "dark light" est absente : un système sombre peint un canevas blanc avant la feuille');
+} else if (firstStylesheet && firstStylesheet.index < schemeMeta.index) {
+  failures.push('la meta color-scheme suit la première feuille externe : elle arrive après l\'éclair blanc');
+}
+
 if (failures.length > 0) {
   console.error(`\ndist/index.html — ${failures.length} invariant(s) rompu(s) :`);
   for (const f of failures) console.error(`  · ${f}`);

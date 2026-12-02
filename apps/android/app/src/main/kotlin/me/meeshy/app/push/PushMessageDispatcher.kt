@@ -11,6 +11,9 @@ import me.meeshy.app.talkie.TalkieWakeHandler
 import me.meeshy.sdk.call.CallFreshnessChecker
 import me.meeshy.sdk.model.call.CallFreshness
 import me.meeshy.sdk.model.call.IncomingCallPushRoute
+import me.meeshy.sdk.auth.SavedAccountsStore
+import me.meeshy.sdk.model.auth.SavedAccounts
+import me.meeshy.sdk.model.push.OtherAccountBanner
 import me.meeshy.sdk.model.push.PushRecipient
 import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.session.SessionRepository
@@ -39,6 +42,9 @@ import javax.inject.Singleton
  *     clearing always removes the state ; app open, neither makes a banner ;
  * 10. anything else : the message pipeline ([MessageNotificationPresenter]).
  *
+ * A push naming ANOTHER account saved on the device (#21303) only becomes a banner addressed to it
+ * ([MessageNotificationPresenter.presentForAccount]) ; a push naming an unknown account is dropped.
+ *
  * Each stage is isolated (the async EventEmitter rule) : a rendering failure never deprives
  * the observers, an observer failure never deprives the others.
  */
@@ -58,14 +64,22 @@ class PushMessageDispatcher @Inject constructor(
     private val messagePresenter: MessageNotificationPresenter,
     private val freshness: CallFreshnessChecker,
     observers: Set<@JvmSuppressWildcards PushObserver>,
+    private val savedAccounts: SavedAccountsStore,
 ) {
     private val observers: List<PushObserver> =
         observers.sortedWith(compareBy<PushObserver> { it.order }.thenBy { it.javaClass.name })
 
     fun dispatch(push: IncomingPush, nowMillis: Long = System.currentTimeMillis()) {
-        if (recipientOf(push) == PushRecipient.FOREIGN) {
-            Timber.d("Push destine a un autre compte : ignore")
-            return
+        when (recipientOf(push)) {
+            PushRecipient.FOREIGN -> {
+                Timber.d("Push destine a un compte inconnu de l'appareil : ignore")
+                return
+            }
+            PushRecipient.OTHER_ACCOUNT -> {
+                presentForOtherAccount(push)
+                return
+            }
+            PushRecipient.SELF, PushRecipient.UNNAMED -> Unit
         }
         try {
             render(push, nowMillis)
@@ -94,7 +108,22 @@ class PushMessageDispatcher @Inject constructor(
      */
     private fun recipientOf(push: IncomingPush): PushRecipient {
         val signedIn = (tokenStore.userId ?: session.currentUserId).takeIf { tokenStore.isAuthenticated }
-        return PushRecipient.of(push.payload.recipientUserId, signedIn)
+        return PushRecipient.of(push.payload.recipientUserId, signedIn, savedAccounts.accounts.value.map { it.id })
+    }
+
+    /**
+     * #21303 : le push d'un AUTRE compte enregistré devient une bannière à son nom — rien d'autre. Ni sonnerie, ni retrait,
+     * ni observateur (pré-enregistrement, badge, présence…) : tout cela écrirait dans la session active.
+     */
+    private fun presentForOtherAccount(push: IncomingPush) {
+        val recipient = push.payload.recipientUserId ?: return
+        val account = SavedAccounts.find(savedAccounts.accounts.value, recipient) ?: return
+        if (!OtherAccountBanner.shows(push.data)) return
+        try {
+            messagePresenter.presentForAccount(push, BannerAddressee(account.id, account.shortName))
+        } catch (failure: Exception) {
+            Timber.e(failure, "Other-account push rendering failed")
+        }
     }
 
     private fun render(push: IncomingPush, nowMillis: Long) {

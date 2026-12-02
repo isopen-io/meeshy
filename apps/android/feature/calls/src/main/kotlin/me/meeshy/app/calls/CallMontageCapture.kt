@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -262,6 +263,7 @@ internal fun CallMontageCaptureLayer(
         state.recordingStartedAtMillis?.let { startedAt ->
             CallCaptureRecordingStop(
                 startedAtMillis = startedAt,
+                elapsedMillis = { controller.recordingElapsedMillis() ?: 0L },
                 onStop = { scope.launch { controller.stopRecording() } },
                 modifier = Modifier.align(Alignment.Center),
             )
@@ -340,15 +342,32 @@ private fun CaptureFlash(flashCount: Int, reduceMotion: Boolean) {
     )
 }
 
-/** Pendant le film : le chrono, puis le bouton stop (iOS `CallModeRecordingStop`). */
+/**
+ * La durée du film, relue chaque seconde pleine depuis [elapsedMillis] (l'horloge monotone du contrôleur, #20288) ; la
+ * dernière source reçue est celle qu'on lit, sans redémarrer le chrono.
+ */
 @Composable
-internal fun CallCaptureRecordingStop(startedAtMillis: Long, onStop: () -> Unit, modifier: Modifier = Modifier) {
-    val elapsed by produceState(0L, startedAtMillis) {
+internal fun rememberRecordingElapsed(startedAtMillis: Long, elapsedMillis: () -> Long): State<Long> {
+    val latest by rememberUpdatedState(elapsedMillis)
+    return produceState(0L, startedAtMillis) {
         while (true) {
-            value = System.currentTimeMillis() - startedAtMillis
+            value = latest()
             delay(1_000L - value % 1_000L)
         }
     }
+}
+
+/** Pendant le film : le chrono, puis le bouton stop (iOS `CallModeRecordingStop`). */
+@Composable
+internal fun CallCaptureRecordingStop(
+    startedAtMillis: Long,
+    elapsedMillis: () -> Long,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val elapsed by rememberRecordingElapsed(startedAtMillis, elapsedMillis)
+    val clock = CallModeGestureRule.clock(elapsed)
+    val spokenClock = stringResource(R.string.call_mode_recording_elapsed, clock)
     val stopLabel = stringResource(R.string.call_mode_record_stop)
     val stopHint = stringResource(R.string.call_mode_record_stop_hint)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
@@ -357,13 +376,13 @@ internal fun CallCaptureRecordingStop(startedAtMillis: Long, onStop: () -> Unit,
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.6f))
                 .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs)
-                .clearAndSetSemantics { },
+                .clearAndSetSemantics { contentDescription = spokenClock },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(CallPalette.Decline))
             Text(
-                CallModeGestureRule.clock(elapsed),
+                clock,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = CallPalette.Ink,

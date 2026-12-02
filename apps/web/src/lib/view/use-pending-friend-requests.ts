@@ -8,11 +8,12 @@ import { sessionStore } from '@/lib/api/session';
 
 /**
  * **LE COMPTE DES DEMANDES REÇUES** (#6321) — miroir de
- * `FriendshipCache.shared.pendingReceivedCount` que `RootView.menuBadgeCount`
- * pose sur le barreau « Découvrir » (`RootView.swift:1740-1745`).
+ * `FriendshipCache.shared.pendingReceivedCount`. La porte « Amis » des
+ * en-têtes le porte en pastille (`friends-door.tsx`, #21315) ; il a quitté
+ * l'échelle flottante avec le barreau « Découvrir ».
  *
  * Il lit le panier `received` de `friend-requests.ts` — la MÊME entrée de cache
- * que l'onglet « Demandes » et le compte du profil (D-62) : accepter ou refuser
+ * que la section « À répondre » de la vue Amis et le compte du profil (D-62) : accepter ou refuser
  * retire la ligne de ce panier au tap (`friend-actions.ts`), et la pastille
  * baisse dans la même image ; `friend-request:*` l'invalide (`socket.ts`).
  *
@@ -32,7 +33,7 @@ export function usePendingFriendRequestCount(): number {
       // vaut cinq minutes (#6974), et le reposer à 30 s par-dessus le rendait
       // MORT-NÉ. `query-core` ne fait voter personne : `Query.onFocus()`
       // refetche dès qu'UN SEUL observateur juge la donnée périmée. Cet
-      // observateur-ci étant monté sur NEUF routes (`floating-gate.ts`), sa
+      // observateur-ci étant monté sur chaque écran qui porte la porte « Amis », sa
       // surcharge suffisait à annuler la fenêtre pour tout le monde — et
       // l'entrée étant INFINIE, chaque focus rejouait TOUTES les pages
       // chargées, à cent lignes la page.

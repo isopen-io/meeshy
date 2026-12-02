@@ -57,8 +57,8 @@ describe('robots.txt — les robots d’aperçu déplient une invitation, rien d
       expect(allowed(bot, '/chat/mshy_abc')).toBe(true);
     });
 
-    test(`${bot} reste fermé au reste de l’application`, () => {
-      for (const path of ['/settings', '/conversations', '/api/v1/conversations', '/u/zoe', '/chat', '/links', '/feeds/post/abc']) {
+    test(`${bot} reste fermé aux écrans qui n’existent que connecté`, () => {
+      for (const path of ['/settings', '/conversations', '/api/v1/conversations', '/chat', '/links', '/admin', '/call/x']) {
         expect(allowed(bot, path)).toBe(false);
       }
       expect(allowed(bot, '/about')).toBe(true);
@@ -76,4 +76,32 @@ describe('robots.txt — les robots d’aperçu déplient une invitation, rien d
       for (const path of ['/chat/mshy_abc', '/chats', '/l/Ab3xYz']) expect(allowed(engine, path)).toBe(false);
     }
   });
+});
+
+/** #21168 — directive porteur 2026-11-30 : les CONTENUS publics s'indexent et se déplient, pour tous les robots. */
+const CONTENT_PATHS = [
+  '/post/64f0c0ffee0000000000abcd',
+  '/feeds/post/64f0c0ffee0000000000abcd',
+  '/p/64f0c0ffee0000000000abcd',
+  '/reel/64f0c0ffee0000000000abcd',
+  '/story/64f0c0ffee0000000000abcd',
+  '/s/64f0c0ffee0000000000abcd',
+  '/mood/64f0c0ffee0000000000abcd',
+  '/u/zoe',
+  '/hashtag/meeshy',
+];
+const EVERY_ROBOT = ['Googlebot', 'Bingbot', 'GPTBot', 'ClaudeBot', 'PerplexityBot', ...PREVIEW_BOTS];
+
+describe('robots.txt — les contenus publics sont ouverts à tous les robots (#21168)', () => {
+  for (const robot of EVERY_ROBOT) {
+    test(`${robot} peut demander une publication, un profil et un hashtag`, () => {
+      for (const path of CONTENT_PATHS) expect(allowed(robot, path)).toBe(true);
+    });
+
+    test(`${robot} reste hors des réglages, des conversations et de l’API`, () => {
+      for (const path of ['/settings', '/conversations', '/api/v1/posts', '/admin', '/notifications']) {
+        expect(allowed(robot, path)).toBe(false);
+      }
+    });
+  }
 });

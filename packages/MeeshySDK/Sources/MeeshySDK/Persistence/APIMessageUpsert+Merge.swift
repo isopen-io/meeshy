@@ -130,6 +130,7 @@ extension APIMessageUpsert {
         next.forwardedFromConversationId = api.forwardedFromConversationId ?? next.forwardedFromConversationId
         next.replyToId = api.replyToId ?? next.replyToId
         next.storyReplyToId = api.storyReplyToId ?? next.storyReplyToId
+        next.origin = api.origin?.rawValue ?? next.origin
         next.mentionedUsersJson = columns.mentionedUsersJson
         return next
     }
@@ -266,6 +267,7 @@ extension APIMessageUpsert {
         )
         record.editedById = api.editedById
         record.servedClientMessageId = api.clientMessageId
+        record.origin = api.origin?.rawValue
         if api.consumedByMe == true {
             record.sealAsOpenedViewOnce(at: Date())
         }

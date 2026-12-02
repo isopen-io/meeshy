@@ -245,7 +245,11 @@ public protocol OfflineMessageQueueing: Sendable {
         /// Le nom d'origine de chaque fichier, aligné par index (#11531) —
         /// sur l'EXIGENCE, pour la même raison : un partage repris doit
         /// arriver au serveur sous son nom, pas sous `0.jpeg`.
-        originalNames: [String?]?
+        originalNames: [String?]?,
+        /// La provenance de chaque fichier, alignée par index (#21179) — sur
+        /// l'EXIGENCE : un partage ou une copie de talkie rejoués doivent
+        /// redéclarer leur origine et la nature de leur audio.
+        provenances: [UploadProvenance]?
     ) async throws -> OfflineQueue.EnqueueMediaResult
 }
 

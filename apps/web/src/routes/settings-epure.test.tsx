@@ -6,7 +6,7 @@ import { loadDeviceTranslationCatalog } from '@/lib/i18n-device-translation-cata
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { DataSection, NotificationsSection, SettingsContent, type PreferencesView } from './settings-sections';
+import { MediaSection, NotificationsSection, SettingsContent, type PreferencesView } from './settings-sections';
 
 /**
  * L'ÉPURE DES RÉGLAGES (#17594, épure #17584) — ce qui est USUEL (permission de
@@ -42,6 +42,7 @@ const preferences: AppPreferences = {
   contactActivityEnabled: true,
   bringEnabled: true,
   bloodProximityEnabled: true,
+  voicemailEnabled: true,
   togetherEnabled: true,
   talkieEnabled: true,
   gameEnabled: true,
@@ -94,11 +95,11 @@ describe('les notifications', () => {
   });
 });
 
-describe('les données', () => {
+describe('les médias', () => {
   test('le téléchargement auto se nomme court, sa règle est derrière un (i)', async () => {
     const host = await mount(
       <SettingsContent>
-        <DataSection language="fr" deviceTranslation={{ enabled: false, ready: true, onToggle: noop }} />
+        <MediaSection language="fr" />
       </SettingsContent>,
     );
     expect(text(host)).toContain('Téléchargement auto');

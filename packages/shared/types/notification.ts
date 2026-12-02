@@ -136,6 +136,8 @@ export enum NotificationTypeEnum {
 
   // ===== CALL EVENTS =====
   MISSED_CALL = 'missed_call',
+  /** #21180 — un message laissé par l'appelant après un appel manqué ; réglage `voicemailEnabled`. */
+  VOICEMAIL = 'voicemail',
   INCOMING_CALL = 'incoming_call',
   CALL_ENDED = 'call_ended',
   CALL_DECLINED = 'call_declined',
@@ -662,7 +664,8 @@ export interface ContactJoinedNotificationMetadata extends BaseNotificationMetad
 }
 
 /** Le contenu qu'un retrait par la modération a visé (#11149). */
-export type RemovedContentType = 'message' | 'post' | 'reel' | 'story' | 'comment';
+/** `sound` : un son de la bibliothèque retiré par la modération (#9856). */
+export type RemovedContentType = 'message' | 'post' | 'reel' | 'story' | 'comment' | 'sound';
 
 /**
  * Metadata de `content_removed` (#11149) — adressée à l'AUTEUR seul. Le motif

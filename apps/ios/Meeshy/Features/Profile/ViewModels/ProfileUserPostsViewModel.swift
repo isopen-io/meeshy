@@ -517,9 +517,8 @@ final class ProfileUserPostsViewModel: ObservableObject {
             if let rollbackIdx = posts.firstIndex(where: { $0.id == postId }) {
                 posts[rollbackIdx] = snapshot
             }
-            if !DailyGestureLimitNotice.surface(error) {
-                FeedbackToastManager.shared.showError(String(localized: "feed.post.editError", defaultValue: "Erreur lors de la modification", bundle: .main))
-            }
+            FeedbackToastManager.shared.showError(PostAvailabilityNotice.message(
+                for: error, otherwise: String(localized: "feed.post.editError", defaultValue: "Erreur lors de la modification", bundle: .main)))
         }
     }
 

@@ -23,6 +23,9 @@ import {
   loadPersonalHistoryHiding,
   loadPersonalHistoryHidingByConversation,
   loadPersonalHistoryHidingByUser,
+  readPersonalHistoryHiding,
+  readPersonalHistoryHidingByConversation,
+  readPersonalHistoryHidingByUser,
   type PersonalHistoryHiding,
 } from '../../../services/personalHistoryFilter';
 
@@ -226,9 +229,20 @@ describe('loadPersonalHistoryHiding', () => {
       userMessageDeletion: { findMany: jest.fn(async (_args: unknown) => []) },
     };
 
+    // La COURTOISIE : servir non filtré est le bon arbitrage pour une surface
+    // qui SERT une conversation.
     await expect(
       loadPersonalHistoryHiding(prisma as never, { userId: USER_ID, conversationId: CONV_ID })
     ).resolves.toBe(NO_PERSONAL_HIDING);
+
+    // Et d'où vient cette réponse (#20873) : la porte PROPAGEANTE la refuse.
+    // Sans ce second volet, le témoin ci-dessus atteste une valeur sans
+    // distinguer « ce lecteur ne masque rien » de « la lecture n'a pas
+    // conclu » — c'est exactement l'indistinction dont trois compteurs de
+    // non-lus ont tiré un `complete: true`.
+    await expect(
+      readPersonalHistoryHiding(prisma as never, { userId: USER_ID, conversationId: CONV_ID })
+    ).rejects.toThrow('mongo down');
   });
 });
 
@@ -275,6 +289,22 @@ describe('loadPersonalHistoryHidingByConversation', () => {
 
     expect(map.size).toBe(0);
     expect(prisma.userConversationPreferences.findMany).not.toHaveBeenCalled();
+  });
+
+  it('degrades to an empty map on the courtesy door, and PROPAGATES on the other (#20873)', async () => {
+    // Cette variante était la seule des trois SANS témoin de chemin de levée :
+    // son `try/catch` vivait en ligne dans le corps, donc elle n'avait pas de
+    // jumelle propageante à interroger. Elle en a une.
+    const prisma = makePrisma({});
+    prisma.userMessageDeletion.findMany.mockRejectedValue(new Error('mongo down') as never);
+    const params = { userId: USER_ID, conversationIds: [CONV_ID] };
+
+    const map = await loadPersonalHistoryHidingByConversation(prisma as never, params);
+    expect(map.size).toBe(0);
+
+    await expect(
+      readPersonalHistoryHidingByConversation(prisma as never, params)
+    ).rejects.toThrow('mongo down');
   });
 });
 
@@ -354,7 +384,18 @@ describe('loadPersonalHistoryHidingByUser', () => {
       conversationId: CONV_ID,
     });
 
+    // Une carte VIDE se lit `?? NO_PERSONAL_HIDING` chez tous ses
+    // consommateurs, soit « personne ne masque rien ».
     expect(map.size).toBe(0);
+
+    // D'où elle vient (#20873). Un appelant dont le verdict est recopié
+    // AUTORITAIREMENT par les clients prend l'autre porte.
+    await expect(
+      readPersonalHistoryHidingByUser(prisma as never, {
+        userIds: [USER_ID],
+        conversationId: CONV_ID,
+      })
+    ).rejects.toThrow('mongo down');
   });
 });
 

@@ -34,7 +34,13 @@ public data class DeferredNavigation(
     val forcedReadingMode: ConversationReadingMode? = null,
     val engagementReveal: EngagementReveal? = null,
     val messageJump: MessageJumpTarget? = null,
+    /** Le post sur lequel le Feed doit s'ouvrir : la carte d'un contenu touchée dans une conversation (#21338). */
+    val feedFocusPostId: String? = null,
 ) {
+    public fun requestFeedFocus(postId: String): DeferredNavigation = copy(feedFocusPostId = postId.takeIf { it.isNotBlank() })
+
+    public fun consumeFeedFocus(): Pair<String?, DeferredNavigation> = feedFocusPostId to copy(feedFocusPostId = null)
+
     public fun requestSearch(): DeferredNavigation = copy(openSearch = true)
 
     public fun requestFeedComposer(): DeferredNavigation = copy(openFeedComposer = true)

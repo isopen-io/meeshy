@@ -8,7 +8,21 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import { emitMentionCreated } from '../../../socketio/emitMentionCreated';
 
+/**
+ * La porte des destinataires NOMMÉS (#20897) ne retient personne ici : aucune
+ * ligne de participation ne remonte, donc aucun lien ni aucune demande en
+ * attente ne décide — le régime de la portée `directory`, voulu et gelé par son
+ * propre témoin (`emitMentionCreated.recipients.test.ts`). Les attentes de ce
+ * fichier portent sur les gardes qui PRÉCÈDENT cette porte, et elles sont
+ * inchangées.
+ */
+const noParticipants = () => ({
+  participant: { findMany: jest.fn(async (_args: { where: unknown; select: unknown }) => [] as never[]) },
+  conversationShareLink: { findMany: jest.fn(async (_args: { where: unknown; select: unknown }) => [] as never[]) },
+});
+
 const CONTEXT = {
+  prisma: noParticipants(),
   messageId: 'msg-1',
   conversationId: 'conv-1',
   editorUserId: 'u-editor',
@@ -31,10 +45,10 @@ function makeIO() {
 }
 
 describe('emitMentionCreated', () => {
-  it('émet dans le salon PERSONNEL de chaque entrant', () => {
+  it('émet dans le salon PERSONNEL de chaque entrant', async () => {
     const { io, emitsTo } = makeIO();
 
-    emitMentionCreated({ io, newlyMentionedUserIds: ['u-bob', 'u-carol'], ...CONTEXT });
+    await emitMentionCreated({ io, newlyMentionedUserIds: ['u-bob', 'u-carol'], ...CONTEXT });
 
     expect(emitsTo('user:u-bob')).toEqual([[
       'mention:created',
@@ -51,29 +65,38 @@ describe('emitMentionCreated', () => {
   });
 
   // Se notifier soi-même est un bruit pur : l'auteur SAIT qu'il vient de se nommer.
-  it('saute l’auteur quand il se nomme lui-même', () => {
+  it('saute l’auteur quand il se nomme lui-même', async () => {
     const { io, emitsTo } = makeIO();
 
-    emitMentionCreated({ io, newlyMentionedUserIds: ['u-editor', 'u-bob'], ...CONTEXT });
+    await emitMentionCreated({ io, newlyMentionedUserIds: ['u-editor', 'u-bob'], ...CONTEXT });
 
     expect(emitsTo('user:u-editor')).toEqual([]);
     expect(emitsTo('user:u-bob')).toHaveLength(1);
   });
 
-  it('ne touche à rien sans entrant', () => {
+  it('ne touche à rien sans entrant', async () => {
     const { io } = makeIO();
 
-    emitMentionCreated({ io, newlyMentionedUserIds: [], ...CONTEXT });
+    await emitMentionCreated({ io, newlyMentionedUserIds: [], ...CONTEXT });
 
     expect(io.to).not.toHaveBeenCalled();
   });
 
-  it('ne lève pas sans couche Socket.IO', () => {
-    expect(() => emitMentionCreated({ io: null, newlyMentionedUserIds: ['u-bob'], ...CONTEXT })).not.toThrow();
+  it('ne lève pas sans couche Socket.IO', async () => {
+    // `not.toThrow()` sur une fonction ASYNC ne peut pas tomber — elle ne lève
+    // jamais de façon synchrone, et la promesse partirait non gardée. Le témoin
+    // interroge donc la PROMESSE, et vérifie en plus qu'aucune lecture n'a eu
+    // lieu : sans couche Socket.IO, l'éventail sort avant de payer quoi que ce
+    // soit.
+    const prisma = noParticipants();
+    await expect(
+      emitMentionCreated({ ...CONTEXT, prisma, io: null, newlyMentionedUserIds: ['u-bob'] }),
+    ).resolves.toBeUndefined();
+    expect(prisma.participant.findMany).not.toHaveBeenCalled();
   });
 
   // Un éventail en panne ne doit pas défaire une édition déjà commise.
-  it('signale une émission en échec sans lever, et continue vers les suivants', () => {
+  it('signale une émission en échec sans lever, et continue vers les suivants', async () => {
     const onError = jest.fn();
     const boom = new Error('socket closed');
     const emits: Record<string, jest.Mock<any>> = {};
@@ -86,9 +109,9 @@ describe('emitMentionCreated', () => {
       }),
     };
 
-    expect(() => emitMentionCreated({
+    await expect(emitMentionCreated({
       io, newlyMentionedUserIds: ['u-bob', 'u-carol'], ...CONTEXT, onError,
-    })).not.toThrow();
+    })).resolves.toBeUndefined();
 
     expect(onError).toHaveBeenCalledWith(boom);
     expect(emits['user:u-carol']).toHaveBeenCalled();
@@ -112,10 +135,10 @@ describe('emitMentionCreated', () => {
  * les trois états du verdict.
  */
 describe('emitMentionCreated — le plancher d’historique', () => {
-  it('n’émet RIEN vers un nommé que le plancher écarte', () => {
+  it('n’émet RIEN vers un nommé que le plancher écarte', async () => {
     const { io, emitsTo } = makeIO();
 
-    emitMentionCreated({
+    await emitMentionCreated({
       io,
       newlyMentionedUserIds: ['u-bob', 'u-carol'],
       ...CONTEXT,
@@ -127,10 +150,10 @@ describe('emitMentionCreated — le plancher d’historique', () => {
     expect(emitsTo('user:u-carol')).toHaveLength(1);
   });
 
-  it('sur `unknown`, rien ne part — l’ignorance ne vaut pas « personne n’est bloqué »', () => {
+  it('sur `unknown`, rien ne part — l’ignorance ne vaut pas « personne n’est bloqué »', async () => {
     const { io, emitsTo } = makeIO();
 
-    emitMentionCreated({
+    await emitMentionCreated({
       io,
       newlyMentionedUserIds: ['u-bob', 'u-carol'],
       ...CONTEXT,
@@ -141,10 +164,10 @@ describe('emitMentionCreated — le plancher d’historique', () => {
     expect(emitsTo('user:u-carol')).toEqual([]);
   });
 
-  it('sur `room`, tout le monde est servi — le verdict nominal ne restreint rien', () => {
+  it('sur `room`, tout le monde est servi — le verdict nominal ne restreint rien', async () => {
     const { io, emitsTo } = makeIO();
 
-    emitMentionCreated({
+    await emitMentionCreated({
       io,
       newlyMentionedUserIds: ['u-bob', 'u-carol'],
       ...CONTEXT,
@@ -161,10 +184,10 @@ describe('emitMentionCreated — le plancher d’historique', () => {
    * « rien ne part » ne distingue pas « écarté » de « cette fonction n'émet
    * plus ».
    */
-  it('sans verdict, le comportement d’origine est intact', () => {
+  it('sans verdict, le comportement d’origine est intact', async () => {
     const { io, emitsTo } = makeIO();
 
-    emitMentionCreated({ io, newlyMentionedUserIds: ['u-bob'], ...CONTEXT });
+    await emitMentionCreated({ io, newlyMentionedUserIds: ['u-bob'], ...CONTEXT });
 
     expect(emitsTo('user:u-bob')).toHaveLength(1);
   });

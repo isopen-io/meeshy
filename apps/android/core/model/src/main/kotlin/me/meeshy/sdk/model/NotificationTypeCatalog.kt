@@ -174,10 +174,10 @@ public object NotificationTypeCatalog {
     )
 
     /**
-     * Les types dont la ligne n'est pas montrée : iOS a retiré « Messages vocaux » (préférence
-     * orpheline, aucun type de notification ne la gouverne). Le champ reste au modèle.
+     * Les types dont la ligne n'est pas montrée. « Messagerie » s'est réveillée avec la messagerie d'appel manqué
+     * (#21180) : `voicemailEnabled` gouverne la notification `voicemail`, sa ligne suit « Appels manqués ».
      */
-    public val hiddenTypes: Set<NotificationType> = setOf(NotificationType.VOICEMAIL)
+    public val hiddenTypes: Set<NotificationType> = emptySet()
 
     /**
      * Les types de la passerelle qu'AUCUNE ligne ne règle : les signaux de sécurité de la vérification d'inactivité

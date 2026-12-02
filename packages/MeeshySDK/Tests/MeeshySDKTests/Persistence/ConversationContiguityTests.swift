@@ -152,7 +152,13 @@ final class ConversationContiguityTests: XCTestCase {
             MessageRecordFactory.make(localId: "a_temp", conversationId: "conv_a", createdAt: t1 + 600),
             MessageRecordFactory.make(localId: "b_temp", conversationId: "conv_b", createdAt: t1),
         ]
-        try queue.write { db in try rows.forEach { try $0.insert(db) } }
+        // #21232 — ce checkpoint précède `messages_origin` : la colonne `origin`
+        // n'existe pas encore sur la table à cet instant de la migration. Les
+        // lignes s'écrivent donc comme l'écrivait le schéma de CE checkpoint
+        // (#14369, `StoredSchemaInsertTests.insertAsOfStoredSchema`), jamais par
+        // l'INSERT auto-généré de GRDB, qui porte TOUTES les propriétés actuelles
+        // du struct — y compris celles qu'aucune migration n'a encore créées ici.
+        try queue.write { db in try rows.forEach { try $0.insertAsOfStoredSchema(db) } }
 
         try MessageDatabaseMigrations.runAll(on: queue)
 

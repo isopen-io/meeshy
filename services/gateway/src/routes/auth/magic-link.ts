@@ -1,5 +1,5 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
-import { AgeBelowMinimumError } from '../../errors/custom-errors';
+import { AgeBelowMinimumError, SessionOpeningRefusedError } from '../../errors/custom-errors';
 import jwt from 'jsonwebtoken';
 import {
   userSchema,
@@ -16,6 +16,7 @@ import { createUnifiedAuthMiddleware, findTrustedSession} from '../../middleware
 import { logWarn } from '../../utils/logger';
 import { AuthRouteContext, formatUserResponse, formatSessionResponse } from './types';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { redactEmailForLog, redactPhoneForLog } from '../../utils/log-redaction';
 import { sendSuccess, sendBadRequest, sendUnauthorized, sendNotFound, sendInternalError, sendError } from '../../utils/response';
 import { accountIsBelowMinimumAge } from '../../services/auth/minimum-age-gate';
 import { scheduleContactJoinedAnnouncement } from '../../services/notifications/contact-joined';
@@ -35,9 +36,20 @@ import { mintPendingTwoFactorChallenge, provenChallengeAdoption } from '../../se
 import { validatePasswordStrength } from '../../utils/password-strength';
 import { createVerifyEmailIpRateLimiter, createVerifyEmailAddressRateLimiter } from '../../utils/rate-limiter.js';
 import { openSession } from './open-session';
+import { announceNewSession } from './announce-new-session';
+import { addressProofIsLogin } from '../../services/auth/new-session-email';
 import { GEOLOCATION_ATTRIBUTION, readClientSessionHeaders } from '@meeshy/shared/utils/client-session';
 import { recordSessionClientInfo } from '../../services/auth/session-client-info';
 import { currentSessionOf } from '../../services/auth/current-session';
+import {
+  blockedUntil,
+  loadCallerSession,
+  selectionBlockedUntil,
+  sendCallerSessionRequired,
+  sendDeviceTooRecent,
+  seniorityDates,
+} from '../../services/auth/device-seniority-gate';
+import { deviceTooRecentResponseSchema } from '@meeshy/shared/types/device-seniority';
 import { countLegacyLinkLogin, getLegacyLinkLoginCounter, linkLoginConsent } from '../../services/auth/legacy-link-client';
 import { adoptProvenSession, provenSessionAdoption } from '../../services/auth/session-adoption';
 
@@ -396,6 +408,8 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       response: {
         200: verifyEmailResponseSchema,
         400: errorResponseSchema,
+        403: { description: 'Account below the minimum age — code AGE_BELOW_MINIMUM', ...errorResponseSchema },
+        409: { description: 'Session limit reached: every session of the account is connected — code SESSION_LIMIT_REACHED', ...errorResponseSchema },
         429: {
           description: 'Too many verification attempts',
           ...errorResponseSchema,
@@ -485,6 +499,22 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       const requestContext = await getRequestContext(request);
       const opened = await openSession(authService, user, requestContext, 'email_verification');
 
+      // #21220 — une preuve d'adresse qui ouvre une session est une connexion,
+      // et le titulaire en est prévenu, sauf quand elle achève une inscription
+      // (première preuve d'un compte de moins de 24 heures).
+      if (addressProofIsLogin({ alreadyVerified: result.alreadyVerified, accountCreatedAt: user.createdAt, now: new Date() })) {
+        announceNewSession(
+          { users: fastify.prisma?.user, email: fastify.emailService },
+          {
+            userId: user.id,
+            loginMethod: 'email_verification',
+            deviceInfo: requestContext.deviceInfo,
+            ipAddress: requestContext.ip,
+            geoData: requestContext.geoData,
+          }
+        );
+      }
+
       logger.info('[AUTH] ✅ Adresse prouvée — session ouverte');
 
       return sendSuccess(reply, {
@@ -499,7 +529,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       });
 
     } catch (error) {
-      if (error instanceof AgeBelowMinimumError) throw error;
+      if (error instanceof SessionOpeningRefusedError) return sendError(reply, error.statusCode, error.message, { code: error.code });
       logger.error('[AUTH] ❌ Erreur lors de la vérification email', error);
       return sendInternalError(reply, 'Erreur lors de la vérification');
     }
@@ -531,7 +561,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       const validatedData = validateSchema(AuthSchemas.resendVerification, request.body, 'resend-verification');
       const { email } = validatedData;
 
-      logger.info(`[AUTH] Demande de renvoi de vérification pour email=${email}`);
+      logger.info(`[AUTH] Demande de renvoi de vérification pour ${redactEmailForLog(email)}`);
 
       const result = await authService.resendVerificationEmail(email);
 
@@ -577,7 +607,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       const validatedData = validateSchema(AuthSchemas.sendPhoneCode, request.body, 'send-phone-code');
       const { phoneNumber } = validatedData;
 
-      logger.info(`[AUTH] Envoi code SMS pour phoneNumber=${phoneNumber}`);
+      logger.info(`[AUTH] Envoi code SMS pour ${redactPhoneForLog(phoneNumber)}`);
 
       const result = await authService.sendPhoneVerificationCode(phoneNumber);
 
@@ -622,7 +652,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       const validatedData = validateSchema(AuthSchemas.verifyPhone, request.body, 'verify-phone');
       const { phoneNumber, code } = validatedData;
 
-      logger.info(`[AUTH] Vérification téléphone phoneNumber=${phoneNumber}`);
+      logger.info(`[AUTH] Vérification téléphone ${redactPhoneForLog(phoneNumber)}`);
 
       const result = await authService.verifyPhone(phoneNumber, code);
 
@@ -667,9 +697,13 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       logger.info(`[AUTH] Récupération des sessions pour: ${userId}`);
 
       // #9606 — la courante se lit sur le `sid` du JWT (l'en-tête reste lu).
-      const sessions = await authService.getUserActiveSessions(userId, currentSessionOf(request));
+      const courante = currentSessionOf(request);
+      const sessions = await authService.getUserActiveSessions(userId, courante);
+      // #21181 — l'ancienneté de CET appareil, pour que le client anticipe ses délais.
+      const caller = await loadCallerSession(context.prisma.userSession, { userId, sessionId: courante.sessionId });
 
       return sendSuccess(reply, {
+        ...(caller ? seniorityDates(caller) : {}),
         sessions: sessions.map(session => ({
           id: session.id,
           deviceType: session.deviceType,
@@ -733,6 +767,8 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
             }
           }
         },
+        401: errorResponseSchema,
+        403: deviceTooRecentResponseSchema,
         404: {
           description: 'Session not found',
           ...errorResponseSchema
@@ -747,12 +783,20 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
 
       logger.info(`[AUTH] Révocation session:', sessionId, 'pour user userId=${userId}`);
 
-      const sessions = await authService.getUserActiveSessions(userId);
-      const sessionBelongsToUser = sessions.some(s => s.id === sessionId);
+      // #21181 — même règle que la sélection : sans elle, le délai de 72 h se
+      // contournerait en fermant les sessions une à une.
+      const caller = await loadCallerSession(context.prisma.userSession, { userId, sessionId: currentSessionOf(request).sessionId });
+      if (!caller) return sendCallerSessionRequired(reply);
 
-      if (!sessionBelongsToUser) {
+      const sessions = await authService.getUserActiveSessions(userId);
+      const target = sessions.find(s => s.id === sessionId);
+
+      if (!target) {
         return sendNotFound(reply, 'Session non trouvée');
       }
+
+      const refusee = selectionBlockedUntil(caller, [target], new Date());
+      if (refusee) return sendDeviceTooRecent(reply, 'revoke_others', refusee);
 
       const revoked = await authService.revokeSession(sessionId);
 
@@ -815,7 +859,9 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
               }
             }
           }
-        }
+        },
+        401: errorResponseSchema,
+        403: deviceTooRecentResponseSchema
       }
     },
     preValidation: [fastify.authenticate]
@@ -826,6 +872,12 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       // `x-session-token`, qu'aucun client inscrit n'envoie en REST : la
       // révocation des AUTRES révoquait aussi l'appareil qui la demandait.
       const courante = currentSessionOf(request);
+
+      // #21181 — un appareil de moins de 72 h ne ferme pas toutes les autres.
+      const caller = await loadCallerSession(context.prisma.userSession, { userId, sessionId: courante.sessionId });
+      if (!caller) return sendCallerSessionRequired(reply);
+      const bloquee = blockedUntil(caller, 'revoke_others', new Date());
+      if (bloquee) return sendDeviceTooRecent(reply, 'revoke_others', bloquee);
 
       logger.info(`Révocation de toutes les sessions pour userId=${userId} (sauf courante)`);
 

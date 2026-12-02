@@ -12,9 +12,11 @@ import type { conversationMembersQueryOptions } from './conversation-members';
 import type { conversationQuery, conversationsInfiniteOptions } from './conversations';
 import type { feedInfiniteOptions } from './feed';
 import type { friendRequestsQueryOptions } from './friend-requests';
+import type { friendSuggestionsQueryOptions } from './friend-suggestions';
 import type { hashtagInfiniteOptions } from './hashtag-posts';
 import type { messagesInfiniteOptions } from './messages';
 import type { notificationsInfiniteOptions } from './notifications';
+import type { pollQueryOptions } from './polls';
 import type { myProfileQueryOptions } from './profile';
 import type { commentsInfiniteOptions } from './publication-comments';
 import type { reelsInfiniteOptions } from './reels';
@@ -66,6 +68,7 @@ export type PersistedShapes = {
   readonly 'notifications/:category': CachedBy<typeof notificationsInfiniteOptions>;
   readonly 'calls/history': CachedBy<typeof callHistoryQueryOptions>;
   readonly 'friend-requests/:bucket': CachedBy<typeof friendRequestsQueryOptions>;
+  readonly 'friend-suggestions': CachedBy<typeof friendSuggestionsQueryOptions>;
   readonly 'feed': CachedBy<typeof feedInfiniteOptions>;
   readonly 'reels': CachedBy<typeof reelsInfiniteOptions>;
   readonly 'posts/:id/comments': CachedBy<typeof commentsInfiniteOptions>;
@@ -77,4 +80,6 @@ export type PersistedShapes = {
   readonly 'communities/:id/members': CachedBy<typeof communityMembersQueryOptions>;
   /** Ce qu'un lien suivi désigne (#19334) — un jeton ne change jamais de cible, sa résolution se garde. */
   readonly 'content-link-targets/:token': CachedBy<typeof contentLinkTargetQueryOptions>;
+  /** Le sondage d'un message (#12639) — ses décomptes et le choix du lecteur, montrés avant la relecture. */
+  readonly 'polls/:conversationId/:messageId': CachedBy<typeof pollQueryOptions>;
 };

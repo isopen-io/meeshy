@@ -55,7 +55,6 @@ const arUserProfile = {
   'userProfile.tab.posts': 'المنشورات',
   'userProfile.tab.conversations': 'المحادثات',
   'userProfile.tab.details': 'التفاصيل',
-  'userProfile.tab.activity': 'النشاط',
   'userProfile.vitrine.cap.presence': 'الحضور',
   'userProfile.vitrine.cap.presenceDetailed': 'الحضور المفصّل',
   'userProfile.vitrine.cap.game': 'المستوى والرتبة',

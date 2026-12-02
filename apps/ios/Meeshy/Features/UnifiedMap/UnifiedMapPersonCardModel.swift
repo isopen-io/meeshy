@@ -1,0 +1,166 @@
+import Combine
+import Foundation
+import MeeshySDK
+import MeeshyUI
+
+/// Ce qui se règle d'un mot sur la fiche (#21325). Les décisions encore ouvertes du porteur vivent ici.
+nonisolated enum UnifiedMapCardLaw {
+    /// Les actions posées sous le pouce ; ce qui est offert sans y figurer passe derrière ⋯ (proposition de la
+    /// planche, #21334).
+    static let visibleActions: [UnifiedMapPersonAction] = [.call, .write, .talkie, .bring]
+}
+
+/// Ce qui vit derrière ⋯, dans l'ordre du menu.
+nonisolated enum UnifiedMapCardOverflow: String, CaseIterable, Sendable {
+    case directions, shareMine, askExtend, history, pullBattery
+}
+
+/// Ce que l'hôte tient de SERVI sur une personne, en valeurs : la fiche ne lit aucun centre.
+struct UnifiedMapCardServed: Equatable {
+    var battery: BatteryReaderState? = nil
+    var listening: AvatarListening? = nil
+    /// Ma position part d'office vers elle (Sangs verrouillés) : « Partager la mienne » n'a pas lieu d'être.
+    var sharesMineByDefault = false
+    var canAskExtend = false
+    var hasAskedExtend = false
+}
+
+/// LA FICHE D'UNE PERSONNE SUR LA CARTE UNIFIÉE (#21325, vues A2 à A4). Elle ne dit que ce qui est servi, et jamais
+/// plus que ce que la loi d'accès (`RelationFeature.minimumLevel`) ouvre au cercle servi : ce qui est fermé est absent.
+struct UnifiedMapPersonCardModel: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let circle: RelationLevel?
+    let precision: SharedLocationPrecision
+    let place: String?
+    let updatedAt: Date
+    let deadline: Date
+    let distance: UnifiedMapDistance
+    let listening: AvatarListening?
+    let actions: [UnifiedMapPersonAction]
+    /// Offertes, mais hors de `UnifiedMapCardLaw.visibleActions` : derrière ⋯.
+    let moreActions: [UnifiedMapPersonAction]
+    let overflow: [UnifiedMapCardOverflow]
+    let hasAskedExtend: Bool
+    private let motion: SharedLocationMotion?
+    private let battery: BatteryReaderState?
+
+    static func make(pin: SharedLocationPin, place: String?, me: UnifiedMapPoint?, isOffline: Bool,
+                     served: UnifiedMapCardServed) -> UnifiedMapPersonCardModel {
+        let offered = UnifiedMapPersonActions.offered(circle: pin.circle, isOffline: isOffline, bringIsAvailable: true)
+        let parts = split(offered, visible: UnifiedMapCardLaw.visibleActions)
+        return UnifiedMapPersonCardModel(
+            id: pin.id, name: pin.name, circle: pin.circle, precision: pin.precision, place: place,
+            updatedAt: pin.updatedAt, deadline: pin.deadline,
+            distance: UnifiedMapDistance.resolve(
+                from: me, to: UnifiedMapPoint(latitude: pin.latitude, longitude: pin.longitude), precision: pin.precision),
+            listening: opens(.listeningCategory, for: pin.circle) ? served.listening : nil,
+            actions: parts.visible, moreActions: parts.more,
+            overflow: overflow(circle: pin.circle, isOffline: isOffline, served: served),
+            hasAskedExtend: served.hasAskedExtend,
+            motion: pin.motion,
+            battery: opens(.deviceBattery, for: pin.circle) ? served.battery : nil)
+    }
+
+    /// Les fiches de la rangée, dans l'ordre du rail ; une personne sans position servie n'a pas de fiche.
+    static func row(rail: [String], pins: [SharedLocationPin], place: (SharedLocationPin) -> String?,
+                    me: UnifiedMapPoint?, isOffline: Bool,
+                    served: (String) -> UnifiedMapCardServed) -> [UnifiedMapPersonCardModel] {
+        let byId = Dictionary(pins.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return rail.compactMap { id in
+            byId[id].map { make(pin: $0, place: place($0), me: me, isOffline: isOffline, served: served(id)) }
+        }
+    }
+
+    /// Ce qui se pose sous le pouce, et ce qui passe derrière ⋯, chacun dans l'ordre de l'offre.
+    static func split(_ offered: [UnifiedMapPersonAction],
+                      visible: [UnifiedMapPersonAction]) -> (visible: [UnifiedMapPersonAction], more: [UnifiedMapPersonAction]) {
+        (offered.filter(visible.contains), offered.filter { !visible.contains($0) })
+    }
+
+    /// Sans ma position, la distance devient une invitation à l'autoriser (vue E3).
+    var invitesMyPosition: Bool { distance == .unknown }
+
+    /// Le déplacement à montrer maintenant : servi, frais (cinq minutes) et dessiné (immobile ne se dit pas).
+    func shownMotion(now: Date) -> SharedLocationMotion? {
+        LocationMotionGlyph.drawn(SharedLocationMotion.shown(motion, updatedAt: updatedAt, now: now))
+    }
+
+    /// Le relevé de batterie à montrer maintenant : jamais au-delà de la durée de vie du contrat.
+    func shownBattery(now: Date) -> BatteryReaderState? {
+        battery.flatMap { $0.isExpired(at: now) ? nil : $0 }
+    }
+
+    private static func overflow(circle: RelationLevel?, isOffline: Bool,
+                                 served: UnifiedMapCardServed) -> [UnifiedMapCardOverflow] {
+        UnifiedMapCardOverflow.allCases.filter { item in
+            switch item {
+            case .directions: return true
+            case .shareMine: return !served.sharesMineByDefault
+            case .askExtend: return served.canAskExtend && !isOffline
+            case .history: return opens(.locationHistory, for: circle)
+            case .pullBattery: return opens(.deviceBatteryPull, for: circle) && !isOffline
+            }
+        }
+    }
+
+    private static func opens(_ feature: RelationFeature, for circle: RelationLevel?) -> Bool {
+        guard let circle else { return false }
+        return circle >= feature.minimumLevel
+    }
+}
+
+/// LES SIGNAUX SERVIS DES FICHES MONTÉES, EN VALEURS (#21325) : la batterie et l'écoute de chaque personne suivie,
+/// telles que leurs centres les servent. Une fiche qui sort du montage rend ses valeurs ; aucune cellule n'observe un
+/// singleton.
+@MainActor
+final class UnifiedMapPeopleSignals: ObservableObject {
+    @Published private(set) var batteries: [String: BatteryReaderState] = [:]
+    @Published private(set) var listenings: [String: AvatarListening] = [:]
+
+    private let battery: (String) -> AnyPublisher<BatteryReaderState?, Never>
+    private let listening: (String) -> AnyPublisher<AvatarListening?, Never>
+    private var followed: [String: Set<AnyCancellable>] = [:]
+
+    nonisolated deinit {}
+
+    init(battery: @escaping (String) -> AnyPublisher<BatteryReaderState?, Never>,
+         listening: @escaping (String) -> AnyPublisher<AvatarListening?, Never>) {
+        self.battery = battery
+        self.listening = listening
+    }
+
+    /// Les centres de l'app : le magasin des batteries servies, la source des écoutes servies.
+    static func live() -> UnifiedMapPeopleSignals {
+        UnifiedMapPeopleSignals(battery: { BatteryLiveState.stream(of: $0) },
+                                listening: { ListeningCenter.shared.source.band($0) })
+    }
+
+    func served(_ userId: String) -> UnifiedMapCardServed {
+        UnifiedMapCardServed(battery: batteries[userId], listening: listenings[userId])
+    }
+
+    /// Suit exactement ces personnes : les nouvelles s'abonnent, celles qui sortent rendent leurs valeurs.
+    func follow(_ userIds: Set<String>) {
+        followed.keys.filter { !userIds.contains($0) }.forEach(unfollow)
+        userIds.filter { followed[$0] == nil }.forEach(subscribe)
+    }
+
+    private func unfollow(_ userId: String) {
+        followed[userId] = nil
+        batteries[userId] = nil
+        listenings[userId] = nil
+    }
+
+    private func subscribe(_ userId: String) {
+        var bag = Set<AnyCancellable>()
+        followed[userId] = []
+        battery(userId)
+            .sink { [weak self] state in self?.batteries[userId] = state }
+            .store(in: &bag)
+        listening(userId)
+            .sink { [weak self] band in self?.listenings[userId] = band }
+            .store(in: &bag)
+        followed[userId] = bag
+    }
+}

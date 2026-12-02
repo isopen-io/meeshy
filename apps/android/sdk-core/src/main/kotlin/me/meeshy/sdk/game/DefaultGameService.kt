@@ -24,6 +24,8 @@ import me.meeshy.sdk.model.game.GameSettingsResponse
 import me.meeshy.sdk.model.game.GameWave2Parser
 import me.meeshy.sdk.model.game.GameWriteParser
 import me.meeshy.sdk.model.game.GameWriteRequest
+import me.meeshy.sdk.model.game.GroupChallengeChooseRequest
+import me.meeshy.sdk.model.game.GroupChallengeWeek
 import me.meeshy.sdk.model.game.GuideSeenRequest
 import me.meeshy.sdk.model.game.GuideSeenResponse
 import me.meeshy.sdk.model.game.LeagueConsentRequest
@@ -50,7 +52,8 @@ import retrofit2.Response
 
 /**
  * Le service du jeu : les cinq contrats ([GameServiceProviding], [GameWave2ServiceProviding],
- * [GameIntegrationServiceProviding], [GameArchiveServiceProviding], [GamePhotoRegistryServiceProviding]) sur [GameApi].
+ * [GameIntegrationServiceProviding], [GameArchiveServiceProviding], [GamePhotoRegistryServiceProviding]) et le défi de groupe
+ * ([GameGroupChallengeServiceProviding]) sur [GameApi].
  * Port de `GameService` (iOS).
  *
  * **Rien n'est mis en file.** Une coupure rend [GameServiceResult.Offline] et le geste ne part pas. **Un refus 409 se lit
@@ -66,7 +69,8 @@ class DefaultGameService @Inject constructor(
     GameWave2ServiceProviding,
     GameIntegrationServiceProviding,
     GameArchiveServiceProviding,
-    GamePhotoRegistryServiceProviding {
+    GamePhotoRegistryServiceProviding,
+    GameGroupChallengeServiceProviding {
 
     // --- Lot 1 : les cinq écritures (routes servies depuis le premier lot, jamais opt-in) ---
 
@@ -181,6 +185,45 @@ class DefaultGameService @Inject constructor(
         rawCall(GamePhotoRegistry::presented, optIn = true) {
             api.markPhotoMomentsPresented(PhotoMomentsRequest(requestId, stepIds))
         }
+
+    // --- Le défi de groupe de la semaine (#21074) ---
+
+    override suspend fun fetchGroupChallengeWeek(conversationId: String): GroupChallengeOutcome =
+        groupChallenge(conversationId) { api.groupChallengeWeek(conversationId) }
+
+    override suspend fun chooseGroupChallenge(
+        conversationId: String,
+        templateKey: String,
+        requestId: String,
+    ): GroupChallengeOutcome =
+        groupChallenge(conversationId) {
+            api.chooseGroupChallenge(conversationId, GroupChallengeChooseRequest(requestId, templateKey))
+        }
+
+    private suspend fun groupChallenge(
+        conversationId: String,
+        send: suspend () -> Response<ApiResponse<JsonElement>>,
+    ): GroupChallengeOutcome {
+        if (!GamePathSegments.isSafe(conversationId)) return GroupChallengeOutcome.Failed
+        return try {
+            val response = send()
+            if (response.isSuccessful) {
+                val envelope = response.body()
+                envelope?.data?.takeIf { envelope.success }
+                    ?.let { GroupChallengeWeek.parse(it.toString()) }
+                    ?.let { GroupChallengeOutcome.Done(it) }
+                    ?: GroupChallengeOutcome.Failed
+            } else {
+                GroupChallengeOutcome.ofFailure(response.code(), runCatching { response.errorBody()?.string() }.getOrNull())
+            }
+        } catch (e: HttpException) {
+            GroupChallengeOutcome.ofFailure(e.code(), runCatching { e.response()?.errorBody()?.string() }.getOrNull())
+        } catch (_: IOException) {
+            GroupChallengeOutcome.Offline
+        } catch (_: SerializationException) {
+            GroupChallengeOutcome.Failed
+        }
+    }
 
     // --- Plomberie ---
 

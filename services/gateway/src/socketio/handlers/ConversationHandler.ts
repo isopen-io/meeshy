@@ -25,7 +25,7 @@ export interface ConversationHandlerDependencies {
   prisma: PrismaClient;
   connectedUsers: Map<string, SocketUser>;
   socketToUser: Map<string, string>;
-  readStatusService: Pick<MessageReadStatusService, 'getUnreadCount' | 'getLatestMessageSummary'>;
+  readStatusService: Pick<MessageReadStatusService, 'measureUnreadCount' | 'getLatestMessageSummary'>;
   /**
    * Retracte la frappe que CE socket a diffusée dans la conversation qu'il
    * quitte — `StatusHandler.retractTypingIn` en pratique.
@@ -86,7 +86,7 @@ export class ConversationHandler {
   private prisma: PrismaClient;
   private connectedUsers: Map<string, SocketUser>;
   private socketToUser: Map<string, string>;
-  private readStatusService: Pick<MessageReadStatusService, 'getUnreadCount' | 'getLatestMessageSummary'>;
+  private readStatusService: Pick<MessageReadStatusService, 'measureUnreadCount' | 'getLatestMessageSummary'>;
   private retractTyping?: (socket: Socket, conversationId: string) => Promise<void>;
   private replayLiveLocations?: (socket: Socket, conversationId: string) => void | Promise<void>;
   private presenceViewer: (userId: string) => Promise<PresenceViewer>;
@@ -265,19 +265,34 @@ export class ConversationHandler {
         // `User.id` (contrat documenté dans MessageReadStatusService, qui nomme
         // le chemin anonyme comme le cas courant).
         try {
-          const unreadCount = await this.readStatusService.getUnreadCount(participationId, normalizedId);
-          // Pont ✦ : `null` EXPLICITE (cycle 63). On rejoint une conversation
-          // pour la LIRE — l'ouvrir CONSOMME le pont, et c'est un fait que ce
-          // handler connaît sans rien calculer. L'effacement est donc voulu
-          // ici, à la différence de l'instantané de reconnexion qui, lui,
-          // s'abstient. Depuis que l'absence du champ signifie « je n'ai pas
-          // calculé », ne rien dire aurait laissé le pont en place sur une
-          // conversation qu'on vient précisément d'ouvrir.
-          socket.emit(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED, {
-            conversationId: normalizedId,
-            unreadCount,
-            ...bridgeComputed(undefined),
-          });
+          // La MESURE, pas la projection (#20825). Ce site avait déjà la bonne
+          // posture pour une lecture qui LÈVE — son `catch` n'émet rien — et la
+          // mauvaise pour une lecture qui AVALE : `getUnreadCount` rend zéro sur
+          // un accroc base comme sur un participant non résoluble, et le zéro
+          // partait avec un `bridge: null`. L'effacement du pont est juste ici
+          // (ouvrir une conversation le CONSOMME) ; le compteur, lui, était un
+          // mensonge qui éteignait la pastille et la pastille d'icône d'app.
+          const measured = await this.readStatusService.measureUnreadCount(participationId, normalizedId);
+          // Le `warn` ne REMPLACE pas la suite du handler : la resynchronisation
+          // des accusés qui suit ce bloc n'a rien à voir avec la pastille, et un
+          // `return` ici la perdrait — la première rédaction de ce correctif le
+          // faisait.
+          if (!measured.complete) {
+            logger.warn('unread count unproven on join — badge withheld', { conversationId: normalizedId });
+          } else {
+            // Pont ✦ : `null` EXPLICITE (cycle 63). On rejoint une conversation
+            // pour la LIRE — l'ouvrir CONSOMME le pont, et c'est un fait que ce
+            // handler connaît sans rien calculer. L'effacement est donc voulu
+            // ici, à la différence de l'instantané de reconnexion qui, lui,
+            // s'abstient. Depuis que l'absence du champ signifie « je n'ai pas
+            // calculé », ne rien dire aurait laissé le pont en place sur une
+            // conversation qu'on vient précisément d'ouvrir.
+            socket.emit(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED, {
+              conversationId: normalizedId,
+              unreadCount: measured.count,
+              ...bridgeComputed(undefined),
+            });
+          }
         } catch (err) {
           logger.warn('unread count fetch failed on join (non-blocking)', { conversationId: normalizedId, error: err });
         }
@@ -352,6 +367,36 @@ export class ConversationHandler {
    *
    * Best-effort : le join a réussi, la room est rejointe. Un rattrapage qui
    * échoue ne doit pas le défaire.
+   *
+   * ## Pourquoi ce site N'APPELLE PAS `broadcastReadStatus` (#21006)
+   *
+   * Il est le seul émetteur de `read-status:updated` à rester hors de l'unité
+   * partagée, et c'est une DÉCISION, pas une dette — instruite sur les cinq
+   * questions que l'issue pose :
+   *
+   * 1. **Il n'écrit RIEN.** Aucun curseur avancé, aucun gel. La question « son
+   *    agrégat décrit-il ce que son écriture a figé ? » est donc *vide* ici, pas
+   *    répondue par l'affirmative : il n'y a pas de périmètre à décrire.
+   * 2. **Il ne lit aucune préférence, et il a raison.** Le payload nomme le
+   *    REJOIGNANT, qui n'a rien acquitté : ce n'est pas *son* accusé, c'est
+   *    l'état du fil qu'on lui rejoue. Le gate de l'unité porte sur la
+   *    préférence de l'ACTEUR ; l'appliquer ici tairait un rattrapage qui ne
+   *    publie rien de lui. Le retrait des opt-out des AUTRES vit déjà une couche
+   *    plus bas, dans `getLatestMessageSummary`.
+   * 3. **Son audience est UNE socket.** Il n'y a pas d'audience à lire, donc pas
+   *    de `PARTICIPATION_VIVANTE` à épeler ; l'appartenance du rejoignant est
+   *    prouvée par le contrôle du join, en amont.
+   * 4. Ses deux identités sont dérivées correctement (voir plus haut).
+   * 5. **Une conversion lui ferait perdre tout ce qui le rend juste.** L'unité
+   *    éventaille sur la room de conversation PLUS la room de chaque
+   *    participant : convertir ce site rejouerait un rattrapage **strictement
+   *    personnel** à toute la conversation, à chaque join de chaque membre, et
+   *    dirait aux autres que quelque chose a été acquitté quand rien ne l'a été.
+   *
+   * > **L'unité partagée est un ÉVENTAIL ; ce site est un ENVOI à un
+   * > destinataire.** Ce sont deux opérations, pas deux copies de la même — et
+   * > c'est la seule raison qui tienne : la ressemblance de la charge utile n'en
+   * > est pas une.
    */
   private async _resyncReadStatusToSocket(
     socket: Socket,

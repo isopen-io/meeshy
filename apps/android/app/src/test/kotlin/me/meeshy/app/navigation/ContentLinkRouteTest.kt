@@ -10,8 +10,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Le toucher d'une carte de contenu (#19331, #20233) ouvre le contenu DANS l'app, là où il vit : le post dans sa vue, la
- * story dans la visionneuse de son auteur, l'humeur en plein écran, le réel dans la vue des réels.
+ * Le toucher d'une carte de contenu ouvre son FLUX, jamais le détail (#21338, iOS `ContentCardFlow`) : le post dans le
+ * Feed positionné sur lui, la story dans le groupe de son auteur, l'humeur sur son écran, le réel dans le lecteur.
  */
 @RunWith(RobolectricTestRunner::class)
 class ContentLinkRouteTest {
@@ -24,20 +24,27 @@ class ContentLinkRouteTest {
         ContentLinkRoute.of(ContentCardProjection.of(ApiPost(id = id, type = type, author = author), prefs = null, linkType = null))
 
     @Test
-    fun `each genre opens where it lives`() {
-        assertThat(routeOf("POST")).isEqualTo(Routes.postDetail(id))
-        assertThat(routeOf("STORY")).isEqualTo(Routes.story(authorId, id))
-        assertThat(routeOf("STATUS")).isEqualTo(Routes.moodSpotlight(id))
-        assertThat(routeOf("REEL")).isEqualTo(Routes.reels(id))
+    fun `each genre opens its flow, never the detail`() {
+        assertThat(routeOf("POST")).isEqualTo(ContentLinkRoute.Opening(Routes.FEED, feedFocusPostId = id))
+        assertThat(routeOf("STORY")).isEqualTo(ContentLinkRoute.Opening(Routes.story(authorId, id)))
+        assertThat(routeOf("STATUS")).isEqualTo(ContentLinkRoute.Opening(Routes.moodSpotlight(id)))
+        assertThat(routeOf("REEL")).isEqualTo(ContentLinkRoute.Opening(Routes.reels(id)))
+        PostType.entries.forEach { type -> assertThat(routeOf(type.name).route).isNotEqualTo(Routes.postDetail(id)) }
     }
 
     @Test
-    fun `a story whose author is not served opens at its post, never nowhere`() {
-        assertThat(routeOf("STORY", author = null)).isEqualTo(Routes.postDetail(id))
+    fun `a story whose author is not served is placed in the feed, never nowhere`() {
+        assertThat(routeOf("STORY", author = null)).isEqualTo(ContentLinkRoute.Opening(Routes.FEED, feedFocusPostId = id))
     }
 
     @Test
-    fun `every genre has a route, none falls to the browser`() {
-        PostType.entries.forEach { type -> assertThat(routeOf(type.name)).isNotNull() }
+    fun `send carries the canonical public address of each genre, a story included`() {
+        fun urlOf(type: String) = ContentLinkRoute.publicUrl(ContentCardProjection.of(ApiPost(id = id, type = type, author = ApiAuthor(id = authorId, username = "amani")), prefs = null, linkType = null))
+
+        assertThat(urlOf("POST")).isEqualTo("https://meeshy.me/post/$id")
+        assertThat(urlOf("REEL")).isEqualTo("https://meeshy.me/reel/$id")
+        assertThat(urlOf("STORY")).isEqualTo("https://meeshy.me/story/$id")
+        assertThat(urlOf("STATUS")).isEqualTo("https://meeshy.me/mood/$id")
     }
+
 }

@@ -182,7 +182,7 @@ jest.mock('@meeshy/shared/types/video-call', () => ({
 }));
 
 jest.mock('@meeshy/shared/prisma/client', () => ({
-  PrismaClient: jest.fn(),
+  PrismaClient: jest.fn(), Prisma: { validator: () => <T>(value: T): T => value }, // #20982 — le NAMESPACE généré manquait à ce double (cf. le journal du lot)
   CallStatus: {
     initiated: 'initiated',
     ringing: 'ringing',

@@ -73,6 +73,8 @@ export interface SendMessageBody {
   // Sticker — même doctrine que `location` (#4823). Validé par
   // `parseMessageSticker` et écrit dans `metadata.sticker`.
   sticker?: unknown;
+  // #21177 — origine DÉCLARÉE du texte, jugée à l'écriture (`resolveMessageOrigin`).
+  origin?: unknown;
 }
 
 export interface MessagesQuery {

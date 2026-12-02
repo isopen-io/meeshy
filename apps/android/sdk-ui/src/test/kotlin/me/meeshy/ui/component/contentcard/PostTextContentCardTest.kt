@@ -1,6 +1,7 @@
 package me.meeshy.ui.component.contentcard
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import com.google.common.truth.Truth.assertThat
@@ -22,7 +23,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Le texte d'un post déplie son premier lien de contenu en carte (#19331, contrat § 5.2) — jamais le post lui-même, pas
- * sous une vidéo intégrée — et la carte se dit d'un tenant : genre, auteur, texte, vues, favoris, enregistré.
+ * sous une vidéo intégrée — et la carte se dit d'un tenant : genre, auteur, texte, vues ; le favori se dit sur sa bascule.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -84,10 +85,11 @@ class PostTextContentCardTest {
     }
 
     @Test
-    fun `the card says its views and its favorites, and that the reader saved it`() {
+    fun `the card says itself once, and leaves the favorite to its own toggle`() {
         show("https://meeshy.me/reel/$other", FakeCards(served(other, bookmarked = true)))
 
-        compose.onNodeWithContentDescription("Reel by Béa. Au marché. 12 views, 3 saves, Saved").assertExists()
+        compose.onNodeWithContentDescription("Reel by Béa. Au marché. 12 views").assertExists()
+        compose.onNodeWithContentDescription("Favorite").assertIsOn()
     }
 
     @Test

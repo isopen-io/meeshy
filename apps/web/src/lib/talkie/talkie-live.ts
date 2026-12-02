@@ -1,6 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
-import { TALKIE_CODECS, TALKIE_END_REASONS, type TalkieEndReason } from '@meeshy/shared/types/talkie-constants';
+import { TALKIE_CODECS, TALKIE_END_REASONS, TALKIE_INCOMING_CEILING_MS, type TalkieEndReason } from '@meeshy/shared/types/talkie-constants';
 import type { TalkieEndedEventData, TalkieIncomingEventData } from '@meeshy/shared/types/talkie';
 import { TALKIE_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/talkie-event-names';
 
@@ -19,7 +19,7 @@ import type { TalkieSink } from './talkie-player';
  * - `talkie:ended` ferme : `sender` / `limit` laissent finir ce qui est en file,
  *   `cut` (blocage, réglage, appel) fait taire SUR-LE-CHAMP.
  * - Sans `talkie:ended` (socket coupée), la prise de parole se ferme passé
- *   `maxDurationMs`, comptés à l'horloge de CET onglet depuis la réception —
+ *   `maxDurationMs`, borné à `TALKIE_INCOMING_CEILING_MS` comme sur iOS et Android, comptés à l'horloge de CET onglet depuis la réception —
  *   jamais à `startedAt`, qu'une horloge d'appareil décalée fausserait.
  * - Une prise de parole close ne se rouvre pas : sa trace est gardée, bornée.
  *
@@ -68,7 +68,7 @@ export function createTalkieStore({ now = Date.now }: { readonly now?: () => num
       set((state) => {
         if (closed.includes(incoming.talkieId) || state.active.some((entry) => entry.talkieId === incoming.talkieId)) return state;
         seqs.set(incoming.talkieId, -1);
-        const entry: LiveTalkie = { talkieId: incoming.talkieId, fromUserId: incoming.fromUserId, maxDurationMs: incoming.maxDurationMs, openedAt: now() };
+        const entry: LiveTalkie = { talkieId: incoming.talkieId, fromUserId: incoming.fromUserId, maxDurationMs: Math.min(incoming.maxDurationMs, TALKIE_INCOMING_CEILING_MS), openedAt: now() };
         return { active: [...state.active, entry] };
       }),
     close: (talkieId) =>

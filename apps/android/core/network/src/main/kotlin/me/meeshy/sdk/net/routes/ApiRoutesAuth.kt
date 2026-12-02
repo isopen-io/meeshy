@@ -47,6 +47,7 @@ public object ApiRoutesAuth {
     public const val SEND_PHONE_CODE: String = "auth/send-phone-code"
     public const val SESSIONS: String = "auth/sessions"
     public const val SESSIONS_BY_SESSION_ID: String = "auth/sessions/{sessionId}"
+    public const val SESSIONS_REVOKE: String = "auth/sessions/revoke"
     public const val VERIFICATION_STATUS: String = "auth/verification/status"
     public const val VERIFY_EMAIL: String = "auth/verify-email"
     public const val VERIFY_PHONE: String = "auth/verify-phone"

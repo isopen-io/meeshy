@@ -224,7 +224,7 @@ nonisolated enum NotificationPayloadHelpers {
     /// juste en dessous), qui se DÉRIVE de cet ensemble : une arrivée de
     /// message est toujours une remise (#7364 — `user_mentioned` y manquait).
     nonisolated static let messageArrivalTypes: Set<String> = [
-        "new_message", "message_reply", "reply", "message_forwarded", "user_mentioned"
+        "new_message", "voicemail", "message_reply", "reply", "message_forwarded", "user_mentioned"
     ]
 
     /// Ce push annonce-t-il l'ARRIVÉE du message qu'il nomme ?

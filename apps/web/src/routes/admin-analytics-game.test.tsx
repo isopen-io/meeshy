@@ -34,8 +34,8 @@ const baseline = (over: Record<string, unknown> = {}) => ({
     cohort({ weekStart: '2026-10-05', accounts: 25, day1: cellOf(25, 15, 60), day7: cellOf(25, 8, 32), day30: cellOf(25, 4, 16) }),
   ],
   daily: [
-    { day: '2026-11-25', offeringsOpened: 12, meeshesMinted: 30, meeshesSpent: 5 },
-    { day: '2026-11-26', offeringsOpened: 7, meeshesMinted: 0, meeshesSpent: 20 },
+    { day: '2026-11-25', offeringsOpened: 12, meeshesMinted: 30, meeshesSpent: 5, sparksEarned: 50, sparkEarners: 4 },
+    { day: '2026-11-26', offeringsOpened: 7, meeshesMinted: 0, meeshesSpent: 20, sparksEarned: 0, sparkEarners: 0 },
   ],
   longFlames: { minDays: 7, alive: 9 },
   guards: { gameHidden: 4, gameNotificationsOff: 11 },
@@ -86,8 +86,18 @@ describe('l’onglet Jeu — le retour à 1, 7 et 30 jours et les compteurs du J
     const host = await openTab(statsGateway({ [PATH]: { ok: true, data: baseline() } }).deps);
 
     const recent = rowsOf(host, 'data-admin-game-retention-table')[0] ?? [];
-    expect(recent[3]).toBe('—');
     expect(recent[4]).toBe('—');
+    expect(recent[6]).toBe('—');
+  });
+
+  test('une cellule de moins de dix comptes se dit « moins de 10 », jamais un taux ni « — » (#20636)', async () => {
+    const tue = { eligible: 3, returned: null, rate: null, suppressed: true };
+    const host = await openTab(statsGateway({ [PATH]: { ok: true, data: baseline({ retention: [cohort({ accounts: 3, day1: tue })] }) } }).deps);
+
+    const recent = rowsOf(host, 'data-admin-game-retention-table')[0] ?? [];
+    expect(recent[2]).toBe('moins de 10');
+    expect(recent[3]).toBe('—');
+    expect(host.querySelector('#game-retention')?.textContent ?? host.textContent).toContain('trop peu de comptes');
   });
 
   test('au lecteur d’écran, « — » se dit « aucune donnée », jamais « tiret » (#20628)', async () => {
@@ -120,8 +130,33 @@ describe('l’onglet Jeu — le retour à 1, 7 et 30 jours et les compteurs du J
     const table = rowsOf(host, 'data-admin-game-daily-table');
     expect(table).toHaveLength(2);
     expect(table[0]?.[0]).toContain('26');
-    expect(table[0]?.slice(1)).toEqual(['7', '0', '20']);
-    expect(table[1]?.slice(1)).toEqual(['12', '30', '5']);
+    expect(table[0]?.slice(1, 4)).toEqual(['7', '0', '20']);
+    expect(table[1]?.slice(1, 4)).toEqual(['12', '30', '5']);
+  });
+
+  test('chaque jour dit les étincelles gagnées, les joueurs qui en ont gagné et leur quotient par joueur actif (#20629)', async () => {
+    const host = await openTab(statsGateway({ [PATH]: { ok: true, data: baseline() } }).deps);
+
+    const headers = [...host.querySelectorAll('[data-admin-game-daily-table] th[scope="col"]')].map(seen);
+    expect(headers.slice(4)).toEqual(['Étincelles gagnées', 'Joueurs qui en ont gagné', 'Étincelles par joueur actif']);
+    const older = rowsOf(host, 'data-admin-game-daily-table')[1] ?? [];
+    expect(older.slice(4)).toEqual(['50', '4', '12,5']);
+  });
+
+  test('un jour sans joueur qui ait gagné une étincelle dit « — » pour le quotient, jamais « 0 » ni « NaN » (#20629)', async () => {
+    const host = await openTab(statsGateway({ [PATH]: { ok: true, data: baseline() } }).deps);
+
+    const recent = rowsOf(host, 'data-admin-game-daily-table')[0] ?? [];
+    expect(recent.slice(4)).toEqual(['0', '0', '—']);
+  });
+
+  test('une passerelle d’avant #20619, qui ne sert pas les étincelles, rend « — » dans les trois colonnes (#20629)', async () => {
+    const legacy = baseline({ daily: [{ day: '2026-11-26', offeringsOpened: 7, meeshesMinted: 0, meeshesSpent: 20 }] });
+    const host = await openTab(statsGateway({ [PATH]: { ok: true, data: legacy } }).deps);
+
+    const row = rowsOf(host, 'data-admin-game-daily-table')[0] ?? [];
+    expect(row.slice(1, 4)).toEqual(['7', '0', '20']);
+    expect(row.slice(4)).toEqual(['—', '—', '—']);
   });
 
   test('les Flammes longues encore vivantes, les comptes en « Jeu masqué » et sans notifications de jeu', async () => {
@@ -154,6 +189,70 @@ describe('l’onglet Jeu — le retour à 1, 7 et 30 jours et les compteurs du J
   });
 });
 
+describe('l’onglet Jeu — le retour classique au jour N à côté du glissant (#20638, #20620)', () => {
+  const classicOf = (day1: unknown, day7: unknown, day30: unknown) => ({ day1, day7, day30 });
+  const measured = (over: Record<string, unknown> = {}) =>
+    baseline({
+      classicSince: '2026-10-05',
+      retention: [
+        cohort({ classic: classicOf(cellOf(40, 10, 25), cellOf(0, 0, null), cellOf(0, 0, null)) }),
+        cohort({ weekStart: '2026-10-05', accounts: 25, day1: cellOf(25, 15, 60), day7: cellOf(25, 8, 32), day30: cellOf(25, 4, 16), classic: classicOf(cellOf(25, 11, 44), cellOf(25, 5, 20), cellOf(25, 2, 8)) }),
+      ],
+      ...over,
+    });
+
+  test('chaque horizon a deux colonnes côte à côte : « Après N jours » (glissant) puis « Le jour N » (classique)', async () => {
+    const host = await openTab(statsGateway({ [PATH]: { ok: true, data: measured() } }).deps);
+
+    const headers = [...host.querySelectorAll('[data-admin-game-retention-table] th[scope="col"]')].map(seen);
+    expect(headers.slice(2)).toEqual(['Après 1 jour', 'Le jour 1', 'Après 7 jours', 'Le jour 7', 'Après 30 jours', 'Le jour 30']);
+    const older = rowsOf(host, 'data-admin-game-retention-table')[1] ?? [];
+    expect(older.slice(2).map((cell) => cell.replace(/\s/g, ''))).toEqual(['60%', '44%', '32%', '20%', '16%', '8%']);
+  });
+
+  test('une ligne visible dit la différence entre les deux lectures', async () => {
+    const host = await openTab(statsGateway({ [PATH]: { ok: true, data: measured() } }).deps);
+
+    const line = host.querySelector('[data-admin-game-retention-difference]')?.textContent ?? '';
+    expect(line).toContain('Après N jours');
+    expect(line).toContain('Le jour N');
+    expect(host.querySelector('[data-admin-game-classic-pending]')).toBeNull();
+  });
+
+  test('une cellule classique de moins de dix comptes se dit « moins de 10 » (#20636)', async () => {
+    const tue = { eligible: 4, returned: null, rate: null, suppressed: true };
+    const data = measured({ retention: [cohort({ classic: classicOf(tue, cellOf(0, 0, null), cellOf(0, 0, null)) })] });
+    const host = await openTab(statsGateway({ [PATH]: { ok: true, data } }).deps);
+
+    expect(rowsOf(host, 'data-admin-game-retention-table')[0]?.[3]).toBe('moins de 10');
+  });
+
+  test('tant qu’aucun compte n’est observable, un état dit la semaine où la mesure a commencé', async () => {
+    const data = measured({ classicSince: '2026-11-23', retention: [cohort({ weekStart: '2026-11-23', classic: classicOf(cellOf(0, 0, null), cellOf(0, 0, null), cellOf(0, 0, null)) })] });
+    const host = await openTab(statsGateway({ [PATH]: { ok: true, data } }).deps);
+
+    const pending = host.querySelector('[data-admin-game-classic-pending]')?.textContent ?? '';
+    expect(pending).toContain('Mesure commencée la semaine du');
+    expect(pending).toContain('23');
+    expect(rowsOf(host, 'data-admin-game-retention-table')[0]?.[3]).toBe('—');
+  });
+
+  test('sans compte encore mesuré, l’état dit que la mesure commence au prochain inscrit', async () => {
+    const data = measured({ classicSince: null, retention: [cohort({ classic: classicOf(cellOf(0, 0, null), cellOf(0, 0, null), cellOf(0, 0, null)) })] });
+    const host = await openTab(statsGateway({ [PATH]: { ok: true, data } }).deps);
+
+    expect(host.querySelector('[data-admin-game-classic-pending]')?.textContent ?? '').toContain('prochain inscrit');
+  });
+
+  test('une passerelle d’avant #20620, sans retour classique, rend « — » dans ses colonnes et n’annonce aucune mesure', async () => {
+    const host = await openTab(statsGateway({ [PATH]: { ok: true, data: baseline() } }).deps);
+
+    const older = rowsOf(host, 'data-admin-game-retention-table')[1] ?? [];
+    expect([older[3], older[5], older[7]]).toEqual(['—', '—', '—']);
+    expect(host.querySelector('[data-admin-game-classic-pending]')).toBeNull();
+  });
+});
+
 describe('decodeGameBaseline', () => {
   test('refuse une réponse sans retour ni jours', () => {
     expect(decodeGameBaseline({ windowDays: 7 })).toBeNull();
@@ -170,7 +269,33 @@ describe('decodeGameBaseline', () => {
     );
     expect(decoded?.retention).toHaveLength(2);
     expect(decoded?.retention[1]?.day1.rate).toBeNull();
-    expect(decoded?.daily).toEqual([{ day: '2026-11-26', offeringsOpened: 2, meeshesMinted: 3, meeshesSpent: 4 }]);
+    expect(decoded?.daily).toEqual([{ day: '2026-11-26', offeringsOpened: 2, meeshesMinted: 3, meeshesSpent: 4, sparksEarned: null, sparkEarners: null }]);
+  });
+
+  test('les étincelles d’un jour se décodent ; un compteur illisible devient null (#20629)', () => {
+    const decoded = decodeGameBaseline(
+      baseline({ daily: [{ day: '2026-11-26', offeringsOpened: 2, meeshesMinted: 3, meeshesSpent: 4, sparksEarned: 9, sparkEarners: -1 }] }),
+    );
+    expect(decoded?.daily[0]?.sparksEarned).toBe(9);
+    expect(decoded?.daily[0]?.sparkEarners).toBeNull();
+  });
+
+  test('une cellule tue se décode tue ; un marqueur absent ou faux ne tait rien (#20636)', () => {
+    const decoded = decodeGameBaseline(
+      baseline({ retention: [cohort({ day1: { eligible: 3, returned: null, rate: null, suppressed: true }, day7: { ...cellOf(10, 1, 10), suppressed: 'oui' } })] }),
+    );
+    expect(decoded?.retention[0]?.day1).toEqual({ eligible: 3, returned: null, rate: null, suppressed: true });
+    expect(decoded?.retention[0]?.day7).toEqual({ eligible: 10, returned: 1, rate: 10, suppressed: false });
+  });
+
+  test('le retour classique et la semaine de début se décodent ; absents, ils restent null (#20638)', () => {
+    const decoded = decodeGameBaseline(baseline({ classicSince: '2026-11-09', retention: [cohort({ classic: { day1: cellOf(12, 3, 25), day7: 'x' } })] }));
+    expect(decoded?.classicSince).toBe('2026-11-09');
+    expect(decoded?.retention[0]?.classic?.day1).toEqual({ eligible: 12, returned: 3, rate: 25, suppressed: false });
+    expect(decoded?.retention[0]?.classic?.day7).toEqual({ eligible: null, returned: null, rate: null, suppressed: false });
+    const legacy = decodeGameBaseline(baseline({ classicSince: 'hier' }));
+    expect(legacy?.classicSince).toBeNull();
+    expect(legacy?.retention[0]?.classic).toBeNull();
   });
 
   test('des compteurs absents restent null — jamais un zéro fabriqué', () => {

@@ -37,6 +37,7 @@ import { disconnectSession } from '../socketio/disconnectSession';
 import { createRetiredDeviceSessionCloser } from '../services/e2ee/retired-device-session';
 import { deviceTrustRuntime } from '../services/e2ee/device-trust-runtime';
 import type { OwnDeviceAnnouncements } from '../services/e2ee/own-device-announcements';
+import { closeBlockedUntil, sendDeviceTooRecent } from '../services/auth/device-seniority-gate';
 
 const logger = enhancedLogger.child({ module: 'E2EERoutes' });
 
@@ -94,6 +95,12 @@ export type E2EERouteDeps = {
    */
   readonly closeSession: (session: { readonly userId: string; readonly sessionId: string }) => Promise<boolean>;
   /**
+   * #21181 — avant de fermer la session d'un AUTRE appareil : `null` si l'appelant
+   * le peut, sinon la date où il le pourra (règle des 72 h). Rien n'est fermé ni
+   * révoqué quand la porte refuse.
+   */
+  readonly closeBlockedUntil: (params: { readonly userId: string; readonly callerSessionId: string; readonly targetSessionId: string }) => Promise<Date | null>;
+  /**
    * Après un enrôlement : les sockets déjà ouvertes de la session rejoignent la room de
    * l'appareil, et une génération neuve (`created`) ou de retour (`returning`) s'annonce à
    * mes autres appareils (#19156).
@@ -102,6 +109,12 @@ export type E2EERouteDeps = {
     enrolled: Caller & { readonly deviceId: number; readonly registrationId: number; readonly created: boolean; readonly returning: boolean },
   ) => Promise<void>;
 };
+
+class DeviceTooRecentRefusal extends Error {
+  constructor(readonly availableAt: Date) {
+    super('device too recent to close an older session');
+  }
+}
 
 function callerOf(request: FastifyRequest): Caller | null {
   const context = (request as UnifiedAuthRequest).authContext;
@@ -191,13 +204,23 @@ function registerDeviceRoutes(fastify: FastifyInstance, deps: E2EERouteDeps): vo
     const deviceId = parsedOr400(reply, deviceIdParam.safeParse((request.params as { deviceId?: string }).deviceId));
     const query = deviceId === null ? null : parsedOr400(reply, retireQuery.safeParse(request.query ?? {}));
     if (deviceId === null || !query) return;
-    const { signedOut } = await deps.directory.retireDevice({
-      userId: caller.userId,
-      deviceId,
-      expectedRegistrationId: query.registrationId,
-      signOut: { callerSessionId: caller.sessionId, close: (sessionId) => deps.closeSession({ userId: caller.userId, sessionId }) },
-    });
-    return sendSuccess(reply, { deviceId, retired: true, signedOut });
+    const close = async (sessionId: string): Promise<boolean> => {
+      const until = await deps.closeBlockedUntil({ userId: caller.userId, callerSessionId: caller.sessionId, targetSessionId: sessionId });
+      if (until) throw new DeviceTooRecentRefusal(until);
+      return deps.closeSession({ userId: caller.userId, sessionId });
+    };
+    try {
+      const { signedOut } = await deps.directory.retireDevice({
+        userId: caller.userId,
+        deviceId,
+        expectedRegistrationId: query.registrationId,
+        signOut: { callerSessionId: caller.sessionId, close },
+      });
+      return sendSuccess(reply, { deviceId, retired: true, signedOut });
+    } catch (error) {
+      if (error instanceof DeviceTooRecentRefusal) return sendDeviceTooRecent(reply, 'revoke_others', error.availableAt);
+      throw error;
+    }
   }));
 
   fastify.get('/e2ee/devices/self/prekey-count', { preValidation }, guarded(async (_request, reply, caller) =>
@@ -277,6 +300,7 @@ export default async function e2eeRoutes(fastify: FastifyInstance): Promise<void
     mayReadKeysOf: (requester, target) => mayReadKeysOf(prisma, requester, target),
     keyBudget: createKeyReservationBudget(fastify.redis ?? undefined),
     onEnrolled: enrolmentHook({ io: currentE2EEIO, announcements: deviceTrustRuntime(prisma).announcements }),
+    closeBlockedUntil: (params) => closeBlockedUntil(prisma.userSession, params, new Date()),
     closeSession: createRetiredDeviceSessionCloser({
       invalidate: (sessionId) => invalidateSession(sessionId, 'user_revoked'),
       isLive: async ({ userId, sessionId }) =>

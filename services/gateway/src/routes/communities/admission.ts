@@ -25,6 +25,7 @@ import {
   JOIN_REQUEST_COOLDOWN_MS,
   liveJoinRequestWhere
 } from '../../services/community-join-request-lifecycle';
+import { memberReturn } from '../../services/community-activity-pair';
 
 const logger = enhancedLogger.child({ module: 'CommunityAdmission' });
 
@@ -76,7 +77,7 @@ export async function admitCommunityMember(
   const member = existing
     ? await fastify.prisma.communityMember.update({
         where: { id: existing.id },
-        data: { ...entry, isActive: true, leftAt: null, joinedAt: new Date() },
+        data: { ...entry, ...memberReturn(), joinedAt: new Date() },
         include: { user: { select: MEMBER_USER_SELECT } }
       })
     : await fastify.prisma.communityMember.create({

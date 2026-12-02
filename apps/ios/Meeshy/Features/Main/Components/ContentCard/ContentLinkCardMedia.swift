@@ -16,6 +16,9 @@ struct ContentLinkCardMedia: View, Equatable {
     var showsKindPill: Bool = true
     /// La hauteur commune des pages d'un diaporama.
     var fixedHeight: CGFloat? = nil
+    /// Sur la face d'une carte, les bandes d'auteur et de compteurs occupent le
+    /// haut et le bas : la durée se pose alors sous la bande du haut.
+    var bandInset: CGFloat = 0
 
     private var height: CGFloat {
         fixedHeight ?? ContentLinkCardLayout.mediaHeight(aspectRatio: media.aspectRatio)
@@ -41,10 +44,11 @@ struct ContentLinkCardMedia: View, Equatable {
                         .padding(MeeshySpacing.sm)
                 }
             }
-            .overlay(alignment: .bottomTrailing) {
+            .overlay(alignment: bandInset > 0 ? .topTrailing : .bottomTrailing) {
                 if media.kind == .video, let seconds = media.durationSeconds {
                     ContentLinkCardChip(label: MediaFormat.duration(seconds))
                         .padding(MeeshySpacing.sm)
+                        .padding(.top, bandInset)
                 }
             }
             .clipped()

@@ -1,5 +1,6 @@
 package me.meeshy.ui.component.contentcard
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
@@ -76,7 +78,7 @@ class ContentLinkCardVisualTest {
     private val painted = mutableListOf<String>()
 
     private val soundPlayer: ContentCardSoundPlayer = { sound, modifier ->
-        Text("▶ ${sound.attachmentId}", modifier = modifier.testTag("sound-play"))
+        Text("▶ ${sound.attachmentId}", modifier = modifier.testTag("sound-play").clickable { })
         Box(Modifier.size(1.dp))
         played += sound.attachmentId
     }
@@ -131,19 +133,19 @@ class ContentLinkCardVisualTest {
         compose.runOnIdle { next.action() }
         compose.waitForIdle()
 
-        assertThat(customActions("Media 2 of 2").map { it.label }).containsExactly("Previous media")
+        assertThat(customActions("Media 2 of 2").map { it.label }).containsExactly("View profile", "Send", "Previous media")
         assertThat(opened).isEqualTo(0)
     }
 
     @Test
-    fun `a sound alone plays by its own button, which never opens the card`() {
+    fun `a sound alone plays by its own button over the Imager face, which never opens the card`() {
         show(card(ContentCardVisual.Sound(attachmentId = "a1", url = "/f/a.mp3", durationSeconds = 31), type = PostType.STATUS))
 
         compose.onNodeWithTag("sound-play").assertExists().performClick()
 
         assertThat(played).contains("a1")
         assertThat(opened).isEqualTo(0)
-        compose.onNodeWithContentDescription("Mood by Béa", substring = true).performClick()
+        compose.onNodeWithContentDescription("Mood by Béa", substring = true).performTouchInput { click(Offset(left + 12f, top + 60f)) }
         assertThat(opened).isEqualTo(1)
     }
 

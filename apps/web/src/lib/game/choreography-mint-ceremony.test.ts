@@ -220,3 +220,31 @@ describe('réduire les animations', () => {
     expect(drawCeremonyParticles(recorder(), reduced, buildCeremonyParticles(reduced, 100), PALETTE, 0.3, 1)).toBe(0);
   });
 });
+
+describe('le pas vers le rang suivant se lit (#19861)', () => {
+  const seconds = (ms: number): number => ms / 1000;
+
+  test('la gloire reste pleinement lisible presque tout son temps, et ne bouge plus une fois montée', () => {
+    const plan = mintCeremonyPlan({ edition: 'silver', mode: 'normal' });
+    const glory = plan.phases.glory;
+    if (glory === null) throw new Error('phase glory absente');
+    const from = seconds(glory.fromMs);
+    const to = seconds(glory.toMs);
+    expect(frame(plan, from).glory.opacity).toBe(0);
+    expect(frame(plan, from + 0.25).glory.opacity).toBe(1);
+    expect(frame(plan, to - 0.3).glory.opacity).toBe(1);
+    expect(frame(plan, to).glory.opacity).toBe(0);
+    expect(frame(plan, from + 0.7).glory.rise).toBe(1);
+    expect(frame(plan, to - 0.3).glory.rise).toBe(1);
+  });
+
+  test('réduire les animations : la gloire paraît avec la pièce, sans monter, et reste jusqu’à la fin', () => {
+    const reduced = mintCeremonyPlan({ edition: 'gold', mode: 'reduced', answeredAtMs: 900 });
+    expect(frame(reduced, 0.5).glory.opacity).toBe(0);
+    const shown = frame(reduced, 1.3);
+    expect(shown.glory.opacity).toBe(1);
+    expect(shown.glory.opacity).toBe(shown.coin.opacity);
+    expect(shown.glory.rise).toBe(0);
+    expect(frame(reduced, seconds(reduced.endMs) - 0.3).glory.opacity).toBe(1);
+  });
+});

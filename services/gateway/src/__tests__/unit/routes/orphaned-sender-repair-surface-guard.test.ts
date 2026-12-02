@@ -140,6 +140,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   'conversations/messages-list-views.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-read-status.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-view-once.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'conversations/polls.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/receipts.ts': { kind: 'exempt', reads: 5, why: DOES_NOT_SELECT_SENDER },
   'conversations/shared-translations.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   // #20163 — la lecture a déménagé de `me/export.ts` vers `me/export-sections.ts` avec `exportMessages`, qui ouvre le sceau au repos ; `senderId` reste dans le `where`, jamais dans le `select`.
@@ -168,13 +169,28 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   'handlers/MessageHandler.ts': { kind: 'applies', reads: 4, applications: 2 },
   'emitConversationPreviewUpdate.ts': { kind: 'applies', reads: 1, applications: 1 },
 
-  'handlers/ReactionHandler.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  // #20991 — 3 → 1 : les DEUX relectures POST-ACK de `{ conversationId }` ont
+  // disparu, pas déménagé. La résolution du réacteur les faisait déjà toutes
+  // les deux pour borner sa recherche de participant, puis jetait la valeur ;
+  // elle la rend désormais, et les trois appelants (ajout, retrait, sync) la
+  // partagent. C'est le cas que le doc de ce cliquet ne nommait pas — un
+  // compte qui baisse parce qu'une lecture a été SUPPRIMÉE, et non parce
+  // qu'elle a changé de fichier.
+  'handlers/ReactionHandler.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // 7 → 6 (#9709) : la livraison d'une traduction texte est partie, entière,
   // dans `deliverTextTranslation.ts` (déclaré juste en dessous) — sa lecture
   // (`conversationId`, `senderId` scalaire, `createdAt`) a changé de fichier,
   // pas de nature.
   // #11381 — la lecture de `translation:request` est partie dans `messaging/atRestTranslationSource.ts`.
-  'MeeshySocketIOManager.ts': { kind: 'exempt', reads: 5, why: DOES_NOT_SELECT_SENDER },
+  // #20857 — 5 → 3 : les DEUX lectures des canaux frères (`transcription:ready`,
+  // `audio-translation:*`) ont déménagé vers `flooredAudience.ts`, qui les tient
+  // en UNE fonction partagée. Le cliquet l'a vu dans les deux sens, et c'est ce
+  // pour quoi il existe : une surface neuve non déclarée, et un compte devenu
+  // faux chez celle qui a perdu ses lectures.
+  'MeeshySocketIOManager.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  // La lecture extraite des deux canaux frères : `conversationId` plus les sept
+  // colonnes de protection du porteur, et RIEN de l'expéditeur.
+  'flooredAudience.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'deliverTextTranslation.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #16706 (cycle 143 bis) — la garde d'ADMISSION de la file hors ligne. Elle lit
   // `MESSAGE_LIVENESS_SELECT` seul (`deletedAt`, `expiresAt`, `viewOnceBurnedAt`)
@@ -315,6 +331,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // personne.
   'MessageReadStatusService.ts': { kind: 'exempt', reads: 11, why: DOES_NOT_SELECT_SENDER },
   'messaging/anonymizeDeletedAccountMessages.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #12638 — `loadPoll` sonde l'existence du message du sondage (`select: { id: true }`).
+  'polls/pollService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #19960 — « quelqu'un d'autre tient-il cette clé ? », la SEULE lecture du
   // dépôt qui apparie un `clientMessageId` sans expéditeur. Elle ne vit que
   // sur le chemin d'échec d'une violation d'unicité, et son `select` est
@@ -462,6 +480,11 @@ const SERVICE_SURFACES: Record<string, Classification> = {
       "toujours l'initiateur de l'appel EN COURS — une ligne fraîchement résolue, jamais relue " +
       'depuis le passé, donc jamais orpheline en pratique.',
   },
+
+  // #20709 — le rafraîchissement du résumé après un relevé tardif lit la bulle
+  // par `select: { id, metadata, updatedAt }` ; sa réécriture passe par
+  // `update` + `CALL_SUMMARY_MESSAGE_INCLUDE`, la même forme que `CallService`.
+  'calls/callSummaryLateRefresh.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
 
   // Le résolveur PARTAGÉ lui-même (#6516) : sa seule lecture est la
   // découverte de portée — `{ select: { conversationId: true } }`, jamais

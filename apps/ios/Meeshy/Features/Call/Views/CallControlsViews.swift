@@ -64,8 +64,8 @@ extension CallControlsCopy {
         switch notice {
         case .mutedBy(let name):
             return String(format: String(localized: "call.moderation.mutedBy", defaultValue: "%@ a coupé votre micro", bundle: .main), name)
-        case .inviteFailed:
-            return String(localized: "call.invite.failed", defaultValue: "Impossible d’inviter cette personne", bundle: .main)
+        case .inviteFailed(let code, let name):
+            return inviteRefusal(code: code, name: name)
         case .actionFailed:
             return String(localized: "call.moderation.failed", defaultValue: "Action impossible pour le moment", bundle: .main)
         case .removed(let name):
@@ -74,6 +74,30 @@ extension CallControlsCopy {
             return String(format: String(localized: "call.invite.declined", defaultValue: "%@ a refusé", bundle: .main), name)
         case .inviteUnanswered(let name):
             return String(format: String(localized: "call.invite.unanswered", defaultValue: "%@ n’a pas répondu", bundle: .main), name)
+        }
+    }
+
+    /// Le mot d'un refus d'invitation, code par code, comme le web
+    /// (`apps/web/src/lib/calls/call-control-text.ts`, #20821). Un code sans
+    /// phrase propre dit « Impossible d’inviter cette personne ».
+    private static func inviteRefusal(code: String, name: String) -> String {
+        switch code {
+        case "RATE_LIMITED":
+            return String(localized: "call.invite.rateLimited", defaultValue: "Trop de tentatives : réessayez dans un instant", bundle: .main)
+        case "SERVICE_UNAVAILABLE":
+            return String(localized: "call.invite.unavailable", defaultValue: "La vérification n’a pas abouti : réessayez dans un instant", bundle: .main)
+        case "NOT_A_CONTACT":
+            return String(format: String(localized: "call.invite.notContact", defaultValue: "%@ n’est pas dans vos contacts", bundle: .main), name)
+        case "ALREADY_IN_CALL":
+            return String(format: String(localized: "call.invite.alreadyIn", defaultValue: "%@ est déjà dans l’appel", bundle: .main), name)
+        case "MAX_PARTICIPANTS_REACHED":
+            return String(localized: "call.invite.full", defaultValue: "L’appel est complet", bundle: .main)
+        case "PERMISSION_DENIED":
+            return String(localized: "call.invite.denied", defaultValue: "Vous n’avez pas ce droit dans cet appel", bundle: .main)
+        case "CALL_NOT_ACTIVE":
+            return String(localized: "call.invite.notActive", defaultValue: "L’appel n’est plus actif", bundle: .main)
+        default:
+            return String(localized: "call.invite.failed", defaultValue: "Impossible d’inviter cette personne", bundle: .main)
         }
     }
 

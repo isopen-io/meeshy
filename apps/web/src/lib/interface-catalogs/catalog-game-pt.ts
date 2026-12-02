@@ -288,6 +288,8 @@ const pt = {
   'game.mission.personal.active': 'Termina em {remaining}',
   'game.mission.personal.completed': 'Realizado',
   'game.mission.personal.missed': 'Perdido',
+  'game.mission.personal.window': 'Das {start} às {end}',
+  'game.mission.personal.outside': 'Fora do seu horário: este gesto só conta entre as {start} e as {end}.',
   'game.mission.reroll': 'Trocar · {price}',
   'game.mission.reroll.a11y': 'Trocar o ato “{title}” por {price}',
   'game.chest.title': 'A Oferenda',

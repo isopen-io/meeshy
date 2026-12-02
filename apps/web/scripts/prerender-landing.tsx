@@ -34,7 +34,9 @@ import { SESSION_STORAGE_KEY } from '../src/lib/api/session';
 import { INTERFACE_LANGUAGE_KEY } from '../src/lib/inline-interface-language-bootstrap.js';
 import { INLINE_SCHEME_BOOTSTRAP } from '../src/lib/inline-scheme-bootstrap.js';
 import { minifyInlineScript } from './lib/minify-inline-script';
+import { pruneUnusedCustomProperties } from './lib/prune-custom-properties.mjs';
 import { resolveDistDir } from './lib/resolve-dist-dir.mjs';
+import { sitemapXml } from './lib/sitemap';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolveDistDir(HERE, process.argv);
@@ -130,15 +132,19 @@ const boot = {
 };
 
 for (const language of LANDING_LANGUAGES) {
-  const html = landingDocument({
-    language,
-    origin: ORIGIN,
-    sheet,
-    schemeScript: INLINE_SCHEME_BOOTSTRAP,
-    themeColors: colors,
-    boot,
-    bootScript: await minifyInlineScript(landingBootScript(landingBootConfig(language, boot))),
-  });
+  /* La table des jetons iOS arrive entière dans la feuille inlinée ; seules
+     les propriétés que le document LIT voyagent (#21170, `budgets.json`). */
+  const html = pruneUnusedCustomProperties(
+    landingDocument({
+      language,
+      origin: ORIGIN,
+      sheet,
+      schemeScript: INLINE_SCHEME_BOOTSTRAP,
+      themeColors: colors,
+      boot,
+      bootScript: await minifyInlineScript(landingBootScript(landingBootConfig(language, boot))),
+    }),
+  );
   const failures = check(language, html);
   if (failures.length > 0) {
     broken = true;
@@ -155,6 +161,12 @@ for (const language of LANDING_LANGUAGES) {
   if (BUDGET_KB !== null && kb > BUDGET_KB) overBudget.push(`${landingPath(language)} : ${kb} Ko gzip, plafond ${BUDGET_KB} Ko`);
   console.log(`  ${landingPath(language).padEnd(4)} ${String(kb).padStart(6)} Ko gzip · 0 script externe · ${landingFiles(language).join(', ')}`);
 }
+
+/* LE SITEMAP (#12960) — composé depuis les listes uniques des landings et des
+   pages institutionnelles, servi par le `location /` de nginx. Plus de copie
+   manuelle dans `public/`. */
+writeFileSync(join(DIST, 'sitemap.xml'), sitemapXml(ORIGIN));
+console.log('  sitemap.xml · landings + pages institutionnelles');
 
 if (BUDGET_KB === null) console.log('  landing_page.kb : plafond à poser sur la mesure de livraison (budgets.json)\n');
 

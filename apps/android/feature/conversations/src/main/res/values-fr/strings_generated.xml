@@ -32,7 +32,6 @@
     <string name="conversations_action_unlock">Déverrouiller</string>
     <string name="conversations_action_unmute">Réactiver le son</string>
     <string name="conversations_action_unpin">Désépingler</string>
-    <string name="conversations_badge_locked">verrouillé</string>
     <string name="conversations_create_share_link">Créer un lien de partage</string>
     <string name="conversations_delete_for_all_confirm_button">Supprimer pour tous</string>
     <string name="conversations_delete_for_all_confirm_title">Supprimer pour tous</string>

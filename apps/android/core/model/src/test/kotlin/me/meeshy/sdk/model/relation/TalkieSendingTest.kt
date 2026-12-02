@@ -19,10 +19,10 @@ class TalkieSendingTest {
     @Test
     fun `un accuse accepte ouvre la prise de parole avec ses bornes et son mode`() {
         val verdict = TalkieStartVerdict.read(
-            ack("""{"success":true,"data":{"talkieId":"t1","maxDurationMs":20000,"maxChunkBytes":8000,"delivery":"waking"}}"""),
+            ack("""{"success":true,"data":{"talkieId":"t1","maxDurationMs":12000,"maxChunkBytes":8000,"delivery":"waking"}}"""),
         )
         assertThat(verdict).isEqualTo(
-            TalkieStartVerdict.Opened(TalkieOpened("t1", 20_000, 8_000, TalkieDelivery.WAKING)),
+            TalkieStartVerdict.Opened(TalkieOpened("t1", 12_000, 8_000, TalkieDelivery.WAKING)),
         )
     }
 
@@ -34,6 +34,14 @@ class TalkieSendingTest {
         assertThat(verdict.opened.maxDurationMs).isEqualTo(TalkieContract.MAX_DURATION_MS)
         assertThat(verdict.opened.maxChunkBytes).isEqualTo(TalkieContract.MAX_CHUNK_BYTES)
         assertThat(verdict.opened.delivery).isEqualTo(TalkieDelivery.LIVE)
+    }
+
+    @Test
+    fun `un accuse a 30 s d'une passerelle anterieure est ramene aux 15 s que l'emetteur s'autorise`() {
+        val verdict = TalkieStartVerdict.read(
+            ack("""{"success":true,"data":{"talkieId":"t1","maxDurationMs":30000}}"""),
+        ) as TalkieStartVerdict.Opened
+        assertThat(verdict.opened.maxDurationMs).isEqualTo(15_000L)
     }
 
     @Test

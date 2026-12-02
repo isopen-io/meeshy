@@ -66,6 +66,16 @@ class WebRtcCallQualitySamplerTest {
     }
 
     @Test
+    fun `l'echantillon porte le codec resolu au rapport d'appel (#20862)`() = runTest {
+        sampler(CallStats(roundTripTimeMs = 30.0, codec = "opus")).samples.test {
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertThat(awaitItem().codec).isEqualTo("opus")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `le relais reçoit la lecture puis l'efface quand la collecte s'arrête`() = runTest {
         sampler(CallStats(roundTripTimeMs = 30.0, relayed = true)).samples.test {
             advanceTimeBy(5_000)

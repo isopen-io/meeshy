@@ -174,10 +174,13 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     act(() => {
       item.click();
     });
-    expect(sendSheetStore.getState().request).toBe(forward);
+    /* La vue d'envoi porte aussi « Enregistrer » quand la page l'offre (#21307). */
+    const sent = sendSheetStore.getState().request;
+    expect(sent).toMatchObject(forward);
+    expect(typeof sent?.save).toBe('function');
   });
 
-  test('« Imager » d’un média nu (#13881) : une entrée du menu « … », après Partager, qui lance la composition de l’hôte', async () => {
+  test('« Imager » d’un média nu (#13881) : une entrée du menu « … », après Envoyer, qui lance la composition de l’hôte', async () => {
     const items = photos(['a']);
     const share: SendSheetRequest = { intent: 'share', payload: { kind: 'media', url: '/uploads/a.jpg', mime: 'image/jpeg', name: 'a.jpg', preview: { kind: 'image', thumbUrl: '/uploads/a.jpg' } } };
     const imaged: string[] = [];
@@ -331,7 +334,7 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
   });
 });
 
-describe('MediaViewer — « Partager » ouvre la feuille d’envoi commune (#8884)', () => {
+describe('MediaViewer — « Envoyer » ouvre la feuille d’envoi commune (#8884, #21307)', () => {
   const REQUEST: SendSheetRequest = {
     intent: 'share',
     payload: { kind: 'attachment', conversationId: 'c-a', messageId: 'm-a', attachmentId: 'a', mime: 'image/jpeg', previewUrl: '/uploads/a.jpg', exit: { id: 'm-a', pieces: [{ id: 'a', mimeType: 'image/jpeg' }] } },
@@ -344,7 +347,7 @@ describe('MediaViewer — « Partager » ouvre la feuille d’envoi commune (#88
     });
   };
 
-  test('le bouton d’une publication s’appelle « Partager », sa place est le rail après Créer, en dernier comme sur iOS, et il remet la demande de l’hôte à la feuille', async () => {
+  test('le bouton d’une publication s’appelle « Envoyer » (#21307), sa place est le rail après Créer, en dernier comme sur iOS, et il remet la demande de l’hôte à la feuille', async () => {
     const items = photos(['a']);
     mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...SHARE, react: true, compose: true }, undefined, REQUEST) });
     await settle();
@@ -353,12 +356,12 @@ describe('MediaViewer — « Partager » ouvre la feuille d’envoi commune (#88
       'compose',
       'share',
     ]);
-    expect(dialog().querySelector('[data-viewer-action="share"]')?.getAttribute('aria-label')).toBe('Partager');
+    expect(dialog().querySelector('[data-viewer-action="share"]')?.getAttribute('aria-label')).toBe('Envoyer');
     press();
     expect(sendSheetStore.getState().request).toBe(REQUEST);
   });
 
-  test('un tap sur « Partager » ne bascule pas le plateau en plein cadre', async () => {
+  test('un tap sur « Envoyer » ne bascule pas le plateau en plein cadre', async () => {
     const items = photos(['a']);
     mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, SHARE, undefined, REQUEST) });
     await settle();

@@ -25,6 +25,15 @@ protocol ContentCardStoreProviding: AnyObject {
     func cached(_ target: ContentLinkTarget) -> CacheResult<ContentCardResolution>
     /// Relit la carte (le jeton d'abord, s'il le faut) et la met en mémoire.
     func refresh(_ target: ContentLinkTarget) async -> ContentCardResolution
+    /// Le j'aime et le favori qu'un geste du lecteur a posés sur ce post depuis
+    /// la dernière lecture (#21165) : toutes les cartes du même post les montrent.
+    func engagement(forPostId postId: String) -> ContentLinkCardEngagement?
+    func remember(_ engagement: ContentLinkCardEngagement, forPostId postId: String)
+}
+
+extension ContentCardStoreProviding {
+    func engagement(forPostId postId: String) -> ContentLinkCardEngagement? { nil }
+    func remember(_ engagement: ContentLinkCardEngagement, forPostId postId: String) {}
 }
 
 /// La mémoire des cartes de contenu : par lecteur, puis par post — fraîche une
@@ -65,6 +74,7 @@ final class ContentCardStore: ContentCardStoreProviding {
     private let now: @Sendable () -> Date
     private var entries: [String: Entry] = [:]
     private var tokens: [String: TokenVerdict] = [:]
+    private var engagements: [String: ContentLinkCardEngagement] = [:]
 
     init(
         posts: PostServiceProviding = PostService.shared,
@@ -158,6 +168,19 @@ final class ContentCardStore: ContentCardStoreProviding {
         ContentCard(post: post, preferredLanguages: languages.preferredLanguages, announcedKind: announced)
     }
 
+    // MARK: - Gestes du lecteur
+
+    func engagement(forPostId postId: String) -> ContentLinkCardEngagement? {
+        engagements[key(postId)]
+    }
+
+    func remember(_ engagement: ContentLinkCardEngagement, forPostId postId: String) {
+        engagements[key(postId)] = engagement
+        if engagements.count > Self.capacity, let evicted = engagements.keys.first(where: { $0 != key(postId) }) {
+            engagements.removeValue(forKey: evicted)
+        }
+    }
+
     // MARK: - Mémoire
 
     private func key(_ identifier: String) -> String {
@@ -166,6 +189,7 @@ final class ContentCardStore: ContentCardStoreProviding {
 
     private func store(_ resolution: ContentCardResolution, at key: String) -> ContentCardResolution {
         entries[key] = Entry(resolution: resolution, storedAt: now())
+        engagements.removeValue(forKey: key)
         if entries.count > Self.capacity, let oldest = entries.min(by: { $0.value.storedAt < $1.value.storedAt })?.key {
             entries.removeValue(forKey: oldest)
         }

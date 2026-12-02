@@ -36,7 +36,8 @@ export type NotificationBuilderDependencies = {
   /** Audience de CONSOMMATION d'un post — fail-closed : en panne, on REFUSE. */
   readonly canNotifyAboutPost: (postId: string, recipientId: string) => Promise<boolean>;
   /** Anti-spam par paire (émetteur → destinataire) sur les réactions. */
-  readonly shouldCreateReactionNotification: (senderId: string, recipientId: string) => boolean;
+  /** Débite un jeton du budget de réaction de la paire — asynchrone depuis #21078. */
+  readonly shouldCreateReactionNotification: (senderId: string, recipientId: string) => Promise<boolean>;
   /**
    * La troncature d'aperçu, empruntée à l'instance plutôt qu'importée de
    * `../notification-preview` : le défaut de 25 mots vit sur la projection que

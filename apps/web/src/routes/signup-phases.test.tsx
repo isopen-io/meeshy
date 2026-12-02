@@ -142,6 +142,13 @@ describe('phase 1 — le téléphone d’abord, en verre liquide', () => {
     expect(has(el, '[data-signup-card]')).toBe(false);
   });
 
+  test('le système propose mon numéro national, le pays étant choisi à côté (#21160)', () => {
+    const { el } = mount();
+    const input = el.querySelector('#signup-phone');
+    expect(input?.getAttribute('type')).toBe('tel');
+    expect(input?.getAttribute('autocomplete')).toBe('tel-national');
+  });
+
   test('ce que le numéro ouvre se lit d’emblée, sans (i) à ouvrir (#8842)', () => {
     const { el } = mount();
     const benefit = el.querySelector('#signup-phone-hint');

@@ -10,7 +10,10 @@ const ComposerAudioTrim = lazy(() => import('./composer-audio-trim'));
 import { Glyph, GlyphSvg } from './glyph';
 import { COMPOSER_GLYPHS } from './glyphs-composer';
 import { translate } from '@/lib/i18n-catalog';
+import { isHeifFamily } from '@/lib/media/heif';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { captureCountdownSeconds } from '@/lib/view/capture-countdown';
+import { floorMediaSeconds, formatMediaTime } from '@/lib/view/seek-track';
 import { previewUrlFor } from '@/lib/send/attachment-preview-url';
 import { pendingTileGlyph } from '@/lib/send/pending-tile-glyph';
 import { type PendingAttachment } from '@/lib/send/attachments';
@@ -52,6 +55,7 @@ export type ComposerTrayProps =
       readonly onCancelRecording: () => void;
       readonly onStopToTray: () => void;
       readonly onSendRecording: () => void;
+      readonly limitMs?: number;
     }
   | {
       readonly variant: 'above';
@@ -95,16 +99,18 @@ export type ComposerNotice = {
 const REDUCED_MOTION = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** `0:12` — miroir `formatDuration` (`+Recording.swift:405-407`) et
- * `Voice`/`message-blocks.tsx:346-348` (même écriture `m:ss`, pas `MM:SS`). */
+ * `Voice`/`message-blocks.tsx:346-348` (même écriture `m:ss`, pas `MM:SS`).
+ * Délègue au SOCLE `formatMediaTime` (#20606) : plancher (parité iOS) + garde
+ * non-fini, et l'œil ne diverge jamais de l'oreille à la demi-seconde. */
 function formatDuration(durationMs: number): string {
-  const seconds = Math.round(durationMs / 1000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  return formatMediaTime(durationMs / 1000);
 }
 
 /** `1 min 12 s` — ce que le lecteur d'écran PRONONCE, là où `0:12` se lit à
- * l'œil (miroir `LocalizedNumber.spokenDuration`, `+Recording.swift:209`). */
+ * l'œil (miroir `LocalizedNumber.spokenDuration`, `+Recording.swift:209`).
+ * Plancher par la MÊME loi que l'œil (`floorMediaSeconds`, #20606). */
 function spokenDuration(durationMs: number, language: InterfaceLanguage): string {
-  const seconds = Math.round(durationMs / 1000);
+  const seconds = floorMediaSeconds(durationMs / 1000);
   const minutes = Math.floor(seconds / 60);
   const rest = String(seconds % 60);
   return minutes === 0
@@ -123,7 +129,7 @@ function spokenDuration(durationMs: number, language: InterfaceLanguage): string
  * `MAX_LEVELS` (`use-recorder.ts`) reste à 15 côté ÉCHANTILLONNAGE — c'est
  * l'AFFICHAGE qui interpole, jamais l'échantillonnage qui grossit.
  */
-function Waveform({ levels }: { readonly levels: readonly number[] }) {
+function Waveform({ levels, ink }: { readonly levels: readonly number[]; readonly ink: string }) {
   const reduced = REDUCED_MOTION();
   const containerRef = useRef<HTMLSpanElement>(null);
   const [width, setWidth] = useState(0);
@@ -154,7 +160,7 @@ function Waveform({ levels }: { readonly levels: readonly number[] }) {
           className="w-[2.5px] shrink-0 rounded-full"
           style={{
             height: reduced ? 3 : Math.round(3 + 22 * level),
-            backgroundColor: 'var(--recording-ink)',
+            backgroundColor: ink,
           }}
         />
       ))}
@@ -190,16 +196,20 @@ function RecordingBar({
   onCancelRecording,
   onStopToTray,
   onSendRecording,
+  limitMs,
 }: {
   readonly recorderState: RecorderState;
   readonly onCancelRecording: () => void;
   readonly onStopToTray: () => void;
   readonly onSendRecording: () => void;
+  readonly limitMs?: number | undefined;
 }) {
   const reduced = REDUCED_MOTION();
   const canSend = recorderState.durationMs >= MIN_SENDABLE_DURATION_MS;
   const language = currentInterfaceLanguage();
   const holdOn = translate(language, 'composer.recording.holdOn');
+  const remaining = captureCountdownSeconds(recorderState.durationMs, limitMs);
+  const gaugeInk = remaining === null ? 'var(--recording-ink)' : 'var(--color-warning)';
   return (
     <div className="px-3 py-2.5">
       <div
@@ -220,7 +230,7 @@ function RecordingBar({
           <Glyph name="x" size={14} style={{ color: 'var(--ios-error-strong)' }} />
         </button>
 
-        <Waveform levels={recorderState.levels} />
+        <Waveform levels={recorderState.levels} ink={gaugeInk} />
 
         {/* LA DURÉE EST PRONONCÉE, pas seulement dessinée (revue-correction
             #5668) — un `aria-label` posé sur ce groupe REMPLAÇAIT son
@@ -228,17 +238,26 @@ function RecordingBar({
             JAMAIS le temps écoulé, la seule information que cette bande
             porte. iOS sert les deux (`accessibilityLabel` + `accessibilityValue`,
             `:206-209`). Ici : un libellé invisible, puis le temps LU. */}
-        <span role="timer" className="flex shrink-0 items-center gap-1.5 text-time tabular-nums">
+        <span
+          role="timer"
+          className="flex shrink-0 items-center gap-1.5 text-time tabular-nums"
+          {...(remaining === null ? {} : { 'data-recording-near-limit': '', style: { color: 'var(--color-warning)' } })}
+        >
           <span
             aria-hidden
             className={`size-1.5 rounded-full${reduced ? '' : ' animate-pulse'}`}
-            style={{ backgroundColor: 'var(--ios-error-strong)' }}
+            style={{ backgroundColor: remaining === null ? 'var(--ios-error-strong)' : 'var(--color-warning)' }}
           />
           <span className="sr-only">{`${translate(language, 'composer.recording.inProgress')}, `}</span>
           <time dateTime={`PT${Math.round(recorderState.durationMs / 1000)}S`}>
             <span aria-hidden>{formatDuration(recorderState.durationMs)}</span>
             <span className="sr-only">{spokenDuration(recorderState.durationMs, language)}</span>
           </time>
+          {remaining === null ? null : (
+            <span data-recording-countdown className="font-semibold">
+              {translate(language, 'composer.recording.remaining', { seconds: String(remaining) })}
+            </span>
+          )}
         </span>
 
         <button
@@ -305,8 +324,8 @@ function PreviewTile({
     [attachment.localId, attachment.file, attachment.kind],
   );
   /* W9 (#11315) — un HEIC que ce navigateur ne décode pas : l'aperçu lève
-     `error`. La vignette montre alors le glyphe d'image, et ne propose plus
-     « Éditer », que l'éditeur ne saurait pas ouvrir. */
+     `error`. La vignette montre alors le glyphe d'image, ne propose plus
+     « Éditer », que l'éditeur ne saurait pas ouvrir, et le dit (#12322). */
   const [undecodable, setUndecodable] = useState(false);
   const shownUrl = undecodable ? undefined : previewUrl;
   const mounting = progress !== undefined;
@@ -377,6 +396,14 @@ function PreviewTile({
         >
           {face}
         </button>
+      ) : undecodable && isHeifFamily(attachment.file) ? (
+        /* #12322 — la vignette DIT pourquoi « Éditer » manque : ce navigateur
+           ne décode pas ce HEIC, la photo part telle quelle et la passerelle
+           la sert en JPEG. Une autre image illisible ne se dit pas HEIC. */
+        <span data-pending-undecodable="" title={translate(language, 'composer.attachment.heifNotEditable')} className="block">
+          {face}
+          <span className="sr-only">{translate(language, 'composer.attachment.heifNotEditable')}</span>
+        </span>
       ) : (
         face
       )}
@@ -635,6 +662,7 @@ export default function ComposerTray(props: ComposerTrayProps) {
         onCancelRecording={props.onCancelRecording}
         onStopToTray={props.onStopToTray}
         onSendRecording={props.onSendRecording}
+        limitMs={props.limitMs}
       />
     );
   }

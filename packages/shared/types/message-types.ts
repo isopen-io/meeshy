@@ -139,6 +139,8 @@ export interface GatewayMessage {
   readonly originalLanguage: string;
   readonly messageType: MessageType;
   readonly messageSource?: 'user' | 'system' | 'ads' | 'app' | 'agent' | 'authority';
+  /** #21177 — comment le texte est né ; absent = inconnu (aucun marqueur). @see ./content-origin.ts */
+  readonly origin?: string;
 
   // ===== ÉDITION/SUPPRESSION =====
   readonly isEdited: boolean;

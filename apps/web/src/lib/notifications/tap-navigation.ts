@@ -24,6 +24,12 @@ export type TapNavigationEnvironment = {
   /** `navigator.serviceWorker` — ABSENT sur un navigateur qui n'en a pas, et dans la coque. */
   readonly container: { addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void } | undefined;
   readonly navigate: (url: string) => void;
+  /**
+   * Le tap d'un push qui NOMME son destinataire (#21304) : la page décide du
+   * compte (`push-tap-account.ts`) avant d'ouvrir l'adresse. Absent : l'adresse
+   * s'ouvre telle quelle.
+   */
+  readonly openForRecipient?: (recipientUserId: string, url: string) => void;
 };
 
 /**
@@ -38,12 +44,27 @@ export function notificationTapUrl(message: unknown): string | null {
   return url.startsWith('/') && !url.startsWith('//') ? url : null;
 }
 
+/**
+ * Le compte que vise le push touché (#21304) — `null` sans destinataire nommé
+ * (passerelle antérieure, ou valeur qui n'est pas un identifiant).
+ */
+export function notificationTapRecipient(message: unknown): string | null {
+  if (message === null || typeof message !== 'object') return null;
+  const { data } = message as { readonly data?: unknown };
+  if (data === null || typeof data !== 'object') return null;
+  const { recipientUserId } = data as { readonly recipientUserId?: unknown };
+  return typeof recipientUserId === 'string' && recipientUserId !== '' ? recipientUserId : null;
+}
+
 export function listenNotificationTaps(env: TapNavigationEnvironment): void {
   const container = env.container;
   if (container === undefined) return;
   container.addEventListener('message', (event) => {
     const url = notificationTapUrl(event.data);
-    if (url !== null) env.navigate(url);
+    if (url === null) return;
+    const recipient = notificationTapRecipient(event.data);
+    if (recipient !== null && env.openForRecipient !== undefined) env.openForRecipient(recipient, url);
+    else env.navigate(url);
   });
 }
 
@@ -55,5 +76,7 @@ export function listenNotificationTapsInBrowser(): void {
         ? (navigator.serviceWorker as unknown as TapNavigationEnvironment['container'])
         : undefined,
     navigate: openNotificationTarget,
+    openForRecipient: (recipientUserId, url) =>
+      void import('./push-tap-account-runtime').then(({ openPushTapInBrowser }) => openPushTapInBrowser({ recipientUserId, url })),
   });
 }

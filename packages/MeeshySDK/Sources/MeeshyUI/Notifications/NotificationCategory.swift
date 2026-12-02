@@ -95,7 +95,7 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
             return Set(MeeshyNotificationType.allCases)
         case .messages:
             return [
-                .newMessage, .legacyNewMessage, .messageReply, .reply,
+                .newMessage, .legacyNewMessage, .voicemail, .messageReply, .reply,
                 .messageEdited, .messageDeleted, .messagePinned, .messageForwarded
             ]
         case .reactions:

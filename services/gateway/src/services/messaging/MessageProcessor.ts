@@ -6,6 +6,8 @@
 import * as path from 'path';
 import { composeMessageEffectFlags, ephemeralSendFields } from './ephemeralSendFields';
 import { copiedAttachmentFields } from './copiedAttachmentFields';
+import { originField, resolveMessageOrigin } from './messageOrigin';
+import { settleVoicemailAttachments } from './voicemailAdmission';
 import { resolveUploaderStamp } from '../attachments/uploaderIdentity';
 import { exitProtectedCopy } from './copyExitProtection';
 import type { ForwardImposition } from './forwardAdmission';
@@ -294,6 +296,8 @@ export class MessageProcessor {
     location?: unknown;
     /** Sticker (#4823) — champ dédié, même doctrine. Validé par `parseMessageSticker`. */
     sticker?: unknown;
+    /** #21177 — origine DÉCLARÉE du texte, résolue par `resolveMessageOrigin`. */
+    origin?: unknown;
     /** Pièce NOMMÉE citée (#6164) — même doctrine : admise par `admitAttachmentReply`, forme gardée par `parseAttachmentReplyTo`. */
     attachmentReplyTo?: unknown;
     /** Envoi libsignal par appareil (#3706) : admis par `admitSendUnderRegime`, rangé avec sa ligne par `createMessageWithEnvelopes`. */
@@ -420,6 +424,7 @@ export class MessageProcessor {
       originalLanguage: endToEnd ? E2EE_ROW_ORIGINAL_LANGUAGE : data.originalLanguage,
       messageType: data.messageType || 'text',
       messageSource: data.messageSource || 'user',
+      ...originField(resolveMessageOrigin({ declared: data.origin, forwarded: Boolean(data.forwardedFromId), messageSource: data.messageSource, hasText: processedContent.trim().length > 0 || carriesCiphertext })),
       replyToId: data.replyToId,
       storyReplyToId: data.storyReplyToId || null,
       ...(Object.keys(messageMetadata).length > 0
@@ -717,6 +722,8 @@ export class MessageProcessor {
         await discardMessageAfterLinkFailure(this.prisma, { messageId: message.id });
         throw error;
       }
+      await settleVoicemailAttachments(this.prisma, { messageId: message.id, conversationId: message.conversationId, senderParticipantId: message.senderId, now: new Date() })
+        .catch(err => logger.error('[MessageProcessor] voicemail settlement failed', err));
       // #13100 — scellés AVANT le départ de l'audio et avant `message:new`.
       // Son échec ne descend PAS avec eux et n'emporte pas l'audio, qui n'a
       // aucun rattrapage là où le scellement en a un.
@@ -771,7 +778,7 @@ export class MessageProcessor {
         originalAttachments.map((att, rank) =>
           this.prisma.messageAttachment.create({
             data: {
-              ...copiedAttachmentFields(att),
+              ...copiedAttachmentFields(att, 'forward'),
               messageId: newMessageId, rank,
               forwardedFromAttachmentId: att.id,
               isForwarded: true,

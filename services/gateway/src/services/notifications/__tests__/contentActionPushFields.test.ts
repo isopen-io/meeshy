@@ -27,6 +27,18 @@ describe('contentActionPushFields — les libellés des actions que le service w
     ).resolves.toEqual({ contentActionLabel: 'Ouvrir la carte', replyActionLabel: 'Répondre' });
   });
 
+  it('une messagerie d’appel manqué offre « Répondre », comme tout message (#21180)', async () => {
+    await expect(
+      contentActionPushFields({
+        type: 'voicemail',
+        conversationId: 'conv-1',
+        detail: undefined,
+        detailTravels: true,
+        language: language('fr').resolve,
+      }),
+    ).resolves.toEqual({ replyActionLabel: 'Répondre' });
+  });
+
   it('une invitation offre « Join » à un lecteur anglophone', async () => {
     await expect(
       contentActionPushFields({

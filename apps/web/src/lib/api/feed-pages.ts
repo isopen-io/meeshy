@@ -240,6 +240,8 @@ export type FeedPost = {
   readonly shareCount?: number | null;
   readonly isLikedByMe?: boolean | null;
   readonly isBookmarkedByMe?: boolean | null;
+  /** LA VUE DU LECTEUR (#21166) — absente quand la passerelle n'a pas pu la lire : « inconnue », jamais « pas vue ». */
+  readonly isViewedByMe?: boolean | null;
   readonly isRepostedByMe?: boolean | null;
   /**
    * CE QUE CE POST A RAPPORTÉ AU LECTEUR (#9570, contrat #9569) — entier ≥ 0,

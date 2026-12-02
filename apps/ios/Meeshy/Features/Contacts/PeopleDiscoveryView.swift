@@ -2,141 +2,148 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **Découverte d'utilisateurs Meeshy** — the people-discovery hub.
+/// **La vue Amis** (#21317) — UNE liste, sans onglets.
 ///
-/// Hosts the three sticky sub-tabs that used to clutter the contact directory —
-/// Demandes / Decouvrir / Bloques — above their respective content. Splitting
-/// them out keeps the Contacts tab an exploitable annuaire (filtered by
-/// `ContactFilter`) while connection management and user discovery live here.
+/// Dans l'ordre, et chaque section absente quand elle est vide : « À répondre » (les demandes reçues),
+/// « Suggestions » (les personnes proposées aujourd'hui), « En attente » (les demandes envoyées). La
+/// recherche vit en tête : à deux caractères, ses résultats prennent la place des sections.
 ///
-/// Pushed full-screen from the floating menu ladder (`RootView`) and reachable
-/// via deep links (`Route.peopleDiscovery(DiscoveryTab)`). The sub-tab bar stays
-/// pinned while the active sub-tab scrolls; that scroll is forwarded up so the
-/// collapsing header reacts to it. Sub-tabs switch by tap; each sub-view owns
-/// its own scroll + cache-first load, and the view-models are held here so state
-/// survives sub-tab switches.
+/// La barre d'outils ouvre le carnet (contacts sur Meeshy, à inviter, invitation par e-mail) et, par son
+/// menu, les personnes bloquées.
+///
+/// Poussée par le bouton Amis des en-têtes Chats et Feed, et par les liens existants
+/// (`Route.peopleDiscovery(DiscoveryTab)`) : `.requests` et `.discover` mènent au haut de la liste,
+/// `.blocked` ouvre la feuille des personnes bloquées.
 struct PeopleDiscoveryView: View {
     private var theme: ThemeManager { ThemeManager.shared }
     @Environment(\.routerCommands) private var router
 
     @StateObject private var requestsVM = RequestsViewModel()
     @StateObject private var discoverVM = DiscoverViewModel()
-    @StateObject private var blockedVM = BlockedViewModel()
+    @StateObject private var suggestionsVM = FriendSuggestionsViewModel()
     @ObservedObject private var friendship: FriendshipCache
 
-    /// Offset de défilement relayé au header SANS invalider ce body :
-    /// `@State` retient la référence sans s'y abonner, et seul le
-    /// `ScrollOffsetReader` monté autour du header se re-rend à chaque tick.
-    /// Même montage que sa jumelle `ContactsHubView`, dans le même dossier.
-    /// L'ancien `CGFloat` d'état ré-exécutait ce body ENTIER — header, barre
-    /// de sous-onglets et onglet affiché — à la cadence de l'affichage (#6226).
+    /// Offset de défilement relayé au header SANS invalider ce body : seul le
+    /// `ScrollOffsetReader` monté autour du header se re-rend à chaque tick (#6226).
     @State private var scrollRelay = ScrollOffsetRelay()
-    @State private var subTab: DiscoveryTab
+    @State private var panel: FriendsPanel?
 
     init(initialTab: DiscoveryTab = .discover, friendship: FriendshipCache = .shared) {
-        _subTab = State(initialValue: initialTab)
+        _panel = State(initialValue: FriendsPanel(initialTab: initialTab))
         self.friendship = friendship
+    }
+
+    private var sections: FriendsSections {
+        FriendsSections.resolve(
+            received: requestsVM.receivedRequests,
+            sent: requestsVM.sentRequests,
+            suggestions: suggestionsVM.suggestions,
+            isHydrated: friendship.isHydrated,
+            status: friendship.status(for:)
+        )
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            // Seul ce reader se re-rend au fil du défilement — cette racine
-            // écrit `scrollRelay.offset` sans s'y abonner.
             ScrollOffsetReader(relay: scrollRelay) { offset in
                 CollapsibleHeader(
-                    title: String(localized: "discovery.title", defaultValue: "Découvrir", bundle: .main),
+                    title: String(localized: "friends.title", defaultValue: "Amis", bundle: .main),
                     scrollOffset: offset,
                     onBack: { router.pop() },
                     titleColor: theme.textPrimary,
                     backArrowColor: MeeshyColors.indigo500,
                     backgroundColor: theme.backgroundPrimary,
-                    // The sub-tab bar lives *inside* the header surface (accessory
-                    // slot) so it rides up with the collapsing header and the
-                    // content scrolls under it — same pattern as the Feed.
-                    accessory: { AnyView(subTabBar) }
+                    trailing: { FriendsToolbar(onOpen: { panel = $0 }) },
+                    accessory: { AnyView(searchField) }
                 )
             }
-
-            subContent
+            list
         }
         .background(theme.backgroundPrimary.ignoresSafeArea())
         .navigationBarHidden(true)
-        .adaptiveOnChange(of: subTab) { _, _ in
-            // Re-expand the header when switching sub-tabs (the freshly shown
-            // sub-tab only re-reports its offset once scrolled).
-            scrollRelay.offset = 0
-            HapticFeedback.light()
+        .task { await load(forceNetwork: false) }
+        .adaptiveOnChange(of: discoverVM.searchQuery) { _, _ in
+            Task { await discoverVM.performSearch() }
+        }
+        .adaptiveOnChange(of: friendship.pendingReceivedCount) { _, liveCount in
+            guard FriendsSections.shouldReloadReceived(livePendingCount: liveCount, shownCount: requestsVM.receivedRequests.count) else { return }
+            Task { await requestsVM.loadReceived(forceNetwork: true) }
+        }
+        .sheet(item: $panel) { panel in
+            FriendsPanelSheet(panel: panel, discoverViewModel: discoverVM)
         }
     }
 
-    // MARK: - Sub-tab Bar (fine underline tabs, integrated in the header)
-
-    private var subTabBar: some View {
-        HStack(spacing: 0) {
-            ForEach(DiscoveryTab.allCases, id: \.self) { tab in
-                subTabButton(tab)
-            }
-        }
-        .padding(.horizontal, MeeshySpacing.sm)
-        .overlay(alignment: .bottom) { Divider().opacity(MeeshyOpacity.medium) }
+    private var searchField: some View {
+        ContactsSearchField(
+            placeholder: String(localized: "contacts.discover.search-placeholder", defaultValue: "Rechercher un utilisateur Meeshy", bundle: .main),
+            query: $discoverVM.searchQuery
+        )
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.bottom, MeeshySpacing.sm)
+        .accessibilityIdentifier("friends.search")
     }
 
-    private func subTabButton(_ tab: DiscoveryTab) -> some View {
-        let isSelected = subTab == tab
-        let badge = subBadge(for: tab)
-        return HubTabButton(icon: tab.icon, title: tabTitle(tab), badge: badge, isSelected: isSelected, selection: subTab) {
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { subTab = tab }
+    private var list: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            ContactsScrollSentinel()
+            content
+                .padding(.top, MeeshySpacing.sm)
+                .padding(.bottom, MeeshySpacing.xl)
         }
-        .accessibilityLabel(tabTitle(tab))
-        .accessibilityValue(badge > 0 ? "\(badge)" : "")
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .reportsContactsScroll(active: true, onChange: { scrollRelay.offset = $0 })
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable { await load(forceNetwork: true) }
     }
-
-    /// Localized display name for a discovery sub-tab. The raw enum value stays
-    /// the stable French key used for `.tag`/Hashable/deep-link routing
-    /// (`Route.peopleDiscovery(DiscoveryTab)`); VoiceOver and the visible label
-    /// read this localized string instead. Mirrors `ContactsHubView.tabTitle`.
-    private func tabTitle(_ tab: DiscoveryTab) -> String {
-        switch tab {
-        case .discover:
-            return String(localized: "discovery.tab.discover", defaultValue: "Découvrir", bundle: .main)
-        case .requests:
-            return String(localized: "discovery.tab.requests", defaultValue: "Demandes", bundle: .main)
-        case .blocked:
-            return String(localized: "discovery.tab.blocked", defaultValue: "Bloqués", bundle: .main)
-        }
-    }
-
-    private func subBadge(for tab: DiscoveryTab) -> Int {
-        switch tab {
-        case .requests: return friendship.pendingReceivedCount
-        case .discover, .blocked: return 0
-        }
-    }
-
-    // MARK: - Sub-tab Content
 
     @ViewBuilder
-    private var subContent: some View {
-        switch subTab {
-        case .requests:
-            RequestsTab(
-                viewModel: requestsVM,
-                isActive: true,
-                onScrollOffsetChange: { scrollRelay.offset = $0 }
+    private var content: some View {
+        let sections = self.sections
+        if discoverVM.isQueryActive {
+            DiscoverTab(viewModel: discoverVM)
+        } else if !sections.isEmpty {
+            FriendsSectionList(
+                sections: sections,
+                requestsViewModel: requestsVM,
+                isDark: theme.mode.isDark,
+                onOpenProfile: openProfile,
+                onWrite: write(to:),
+                onDismiss: { suggestion in Task { await suggestionsVM.dismiss(userId: suggestion.id) } }
             )
-        case .discover:
-            DiscoverTab(
-                viewModel: discoverVM,
-                isActive: true,
-                onScrollOffsetChange: { scrollRelay.offset = $0 }
+        } else if requestsVM.loadState == .loading || suggestionsVM.loadState == .loading {
+            ContactsSkeletonList()
+        } else {
+            AdaptiveContentUnavailableView(
+                String(localized: "friends.empty.title", defaultValue: "Rien de nouveau pour l'instant", bundle: .main),
+                systemImage: "person.2"
             )
-        case .blocked:
-            BlockedTab(
-                viewModel: blockedVM,
-                isActive: true,
-                onScrollOffsetChange: { scrollRelay.offset = $0 }
-            )
+            .padding(.top, MeeshySpacing.xxxl)
+        }
+    }
+
+    // MARK: - Actions
+
+    private func load(forceNetwork: Bool) async {
+        async let received: Void = requestsVM.loadReceived(forceNetwork: forceNetwork)
+        async let sent: Void = requestsVM.loadSent(forceNetwork: forceNetwork)
+        async let suggested: Void = suggestionsVM.load(forceNetwork: forceNetwork)
+        _ = await (received, sent, suggested)
+    }
+
+    private func openProfile(_ suggestion: FriendSuggestion) {
+        router.openProfileSheet(ProfileSheetUser(
+            userId: suggestion.id,
+            username: suggestion.username,
+            displayName: suggestion.displayName,
+            avatarURL: suggestion.avatarUrl
+        ))
+    }
+
+    private func write(to suggestion: FriendSuggestion) {
+        Task {
+            guard let conversation = await suggestionsVM.startConversation(with: suggestion.id) else { return }
+            HapticFeedback.success()
+            router.navigateToConversation(conversation)
         }
     }
 }

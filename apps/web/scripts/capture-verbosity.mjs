@@ -14,8 +14,13 @@
  * `check-verbosity.mjs` confronte aux budgets.
  *
  * Un texte `sr-only` (la note d'un (i) replié) n'est pas compté : il n'est pas
- * VU. Une vue qui ne se peint pas en fixtures est rangée « non couverte », avec
- * sa raison — jamais omise.
+ * VU. Le contenu d'un volet `<details>` FERMÉ ne l'est pas non plus (#21170) :
+ * Chromium le range sous `content-visibility: hidden`, mais `getBoundingClientRect`
+ * lui calcule quand même une boîte — seul `checkVisibility()` dit qu'il n'est
+ * pas peint. Sans cette garde, la FAQ comptait ses vingt-quatre réponses
+ * repliées et le sommaire replié d'une page longue toutes ses entrées. Une vue
+ * qui ne se peint pas en fixtures est rangée « non couverte », avec sa raison —
+ * jamais omise.
  *
  * `--write-budgets` réécrit `verbosity-budgets.json` depuis le relevé : c'est
  * ainsi qu'on ABAISSE un budget après une épure. Les relèvements motivés
@@ -50,6 +55,7 @@ const countVisibleWords = (screenHeight) => {
     const box = element.getBoundingClientRect();
     const style = getComputedStyle(element);
     if (box.width < 2 || box.height < 2 || style.visibility === 'hidden' || style.opacity === '0') continue;
+    if (!element.checkVisibility()) continue;
     total += text.split(/\s+/).length;
     if (box.top >= screenHeight || box.bottom <= 0) continue;
     for (const word of node.textContent.matchAll(/\S+/g)) {

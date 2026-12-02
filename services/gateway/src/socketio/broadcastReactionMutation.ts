@@ -1,8 +1,9 @@
-import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { ReactionEventType, ReactionOfflineQueueParams } from './reactionOfflineQueue';
 import type { ReactionUpdateEventData } from '@meeshy/shared/types/socketio-events';
 import type { Anonymized, ServerEmitIO, ServerEmitTarget } from './serverEmit';
 import { emitConversationActivityUpdate, type ActivityPrisma } from './emitConversationActivityUpdate';
+import { reactionAudienceTarget } from './reactionAudience';
 
 /** Alias de la porte typée du contrat — voir `serverEmit.ts` (cycle 104). */
 export type ReactionEmitIO = ServerEmitIO;
@@ -119,7 +120,11 @@ export async function broadcastReactionMutation(params: {
   }).catch((error: unknown) => onError?.(error));
 
   try {
-    emitToConversationRoom(manager.getIO()?.to(ROOMS.conversation(conversationId)), eventType, payload);
+    // #20989 — la room de conversation PLUS les rooms personnelles (voir
+    // `reactionAudience.ts`). L'audience se lit AVANT l'émission, et une lecture
+    // tombée rend la room de conversation seule : élargir ne peut pas rétrécir.
+    const target = await reactionAudienceTarget(params.prisma, conversationId, { onError });
+    emitToConversationRoom(manager.getIO()?.to(target), eventType, payload);
   } catch (error) {
     onError?.(error);
   }

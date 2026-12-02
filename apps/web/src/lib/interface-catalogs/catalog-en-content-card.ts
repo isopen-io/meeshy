@@ -4,14 +4,16 @@ import type { ContentCardCatalogSlice } from './catalog-fr-content-card';
 const enContentCard = {
   'content.card.loading': 'Loading the content',
   'content.card.unavailable': 'This content is no longer available',
-  'content.card.hint': 'Opens the content',
+  'content.card.send': 'Send',
+  'content.card.open': 'Open',
   'content.card.of.post': 'Post by {author}',
   'content.card.of.story': 'Story by {author}',
-  'content.card.favorites.one': '{count} favorite',
-  'content.card.favorites.other': '{count} favorites',
-  'content.card.saved': 'saved',
   'content.card.slideshow': 'Slideshow',
   'content.card.slideshow.page': 'Page {index} of {count}',
+  'content.card.like': 'Like',
+  'content.card.favorite': 'Favorite',
+  'content.card.viewed': 'viewed by you',
+  'content.card.viewers': 'See who viewed it',
 } satisfies ContentCardCatalogSlice;
 
 export default enContentCard;

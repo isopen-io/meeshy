@@ -120,3 +120,61 @@ extension AudioPlayerView {
         MeeshyWaveBarsLaw.scrubFraction(locationX: Double(locationX), width: Double(width), isRightToLeft: false)
     }
 }
+
+/// Ce qu'un audio montre selon sa nature DÉCLARÉE (#21179, planche « Origine et audios » § 4). Un vocal (et un
+/// audio sans nature, le repli d'avant) garde sa forme d'onde nue ; un talkie et une messagerie la gardent sous
+/// un titre qui dit ce qu'ils sont, sans jamais le nom du fichier ; un fichier audio montre son nom, une barre
+/// de lecture au lieu de la forme d'onde, et toujours sa vitesse.
+nonisolated public struct AudioKindPresentation: Equatable, Sendable {
+    public enum Track: Equatable, Sendable { case waveform, progressBar }
+
+    public enum Heading: Equatable, Sendable {
+        case talkie
+        case voicemail
+        case file(name: String)
+    }
+
+    public let heading: Heading?
+    public let track: Track
+    public let forcesSpeed: Bool
+
+    public static func of(_ audioKind: AudioKind?, originalName: String) -> AudioKindPresentation {
+        switch audioKind {
+        case .file?:
+            return AudioKindPresentation(heading: .file(name: originalName), track: .progressBar, forcesSpeed: true)
+        case .talkie?:
+            return AudioKindPresentation(heading: .talkie, track: .waveform, forcesSpeed: false)
+        case .voicemail?:
+            return AudioKindPresentation(heading: .voicemail, track: .waveform, forcesSpeed: false)
+        case .voice?, nil:
+            return AudioKindPresentation(heading: nil, track: .waveform, forcesSpeed: false)
+        }
+    }
+}
+
+extension AudioKindPresentation.Heading {
+    nonisolated var symbol: String {
+        switch self {
+        case .talkie: return "antenna.radiowaves.left.and.right"
+        case .voicemail: return "recordingtape"
+        case .file: return "music.note"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .talkie:
+            return String(localized: "media.audio.kind.talkie", defaultValue: "Talkie · pas entendu en direct", bundle: .module)
+        case .voicemail:
+            return String(localized: "media.audio.kind.voicemail", defaultValue: "Message après un appel manqué", bundle: .module)
+        case .file:
+            return String(localized: "media.audio.kind.file", defaultValue: "Fichier audio", bundle: .module)
+        }
+    }
+
+    /// Le nom du fichier, pour un fichier audio seulement : un talkie ou une messagerie ne le montrent jamais.
+    nonisolated var detail: String? {
+        guard case .file(let name) = self, !name.isEmpty else { return nil }
+        return name
+    }
+}

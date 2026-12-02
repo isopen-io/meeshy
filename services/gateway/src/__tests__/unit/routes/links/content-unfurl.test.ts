@@ -27,6 +27,7 @@ const TOKEN = 'Rl9xYz';
 const GENERIQUE_FR = 'Meeshy — la messagerie qui traduit';
 const IMAGE_DE_MARQUE = `${ORIGIN}/og/invitation-v1.png`;
 const API = 'https://gate.meeshy.me';
+const imageComposee = (langue = 'fr', id = POST_ID) => new RegExp(`^${API}/api/v1/posts/${id}/og\\.png\\?l=${langue}&amp;v=[0-9a-f]{16}$`);
 
 type Media = {
   readonly mimeType?: string;
@@ -197,17 +198,17 @@ const metas = (html: string, cle: string): readonly string[] =>
   [...html.matchAll(new RegExp(`<meta (?:property|name)="${cle}" content="([^"]*)"`, 'g'))].map((m) => m[1] as string);
 
 describe('Un post public se déplie en carte : titre, texte, image', () => {
-  it('nomme le type et l’auteur, sert le texte et la plus grande variante d’image qu’un robot accepte', async () => {
+  it('nomme le type et l’auteur, sert le texte et l’image que la passerelle compose (#21169)', async () => {
     const { reponse, html } = await deplier();
     expect(reponse.statusCode).toBe(200);
     expect(reponse.headers['content-type']).toContain('text/html');
     expect(meta(html, 'og:title')).toBe('Publication de Amani Diallo');
     expect(meta(html, 'og:description')).toBe('Coucher de soleil sur la Petite Côte.');
     expect(meta(html, 'og:url')).toBe(`${ORIGIN}/post/${POST_ID}`);
-    expect(meta(html, 'og:image')).toBe(`${API}/api/v1/attachments/file/${encodeURIComponent('2026/11/66f0c0ffee0000000000aaaa/plage_1080w.webp')}`);
-    expect(meta(html, 'og:image:type')).toBe('image/webp');
-    expect(meta(html, 'og:image:width')).toBe('1080');
-    expect(meta(html, 'og:image:height')).toBe('1440');
+    expect(meta(html, 'og:image')).toMatch(imageComposee());
+    expect(meta(html, 'og:image:type')).toBe('image/png');
+    expect(meta(html, 'og:image:width')).toBe('1200');
+    expect(meta(html, 'og:image:height')).toBe('630');
     expect(meta(html, 'twitter:card')).toBe('summary_large_image');
     expect(meta(html, 'og:type')).toBe('article');
     expect(html).toContain(`href="${ORIGIN}/post/${POST_ID}?open=1"`);
@@ -221,29 +222,15 @@ describe('Un post public se déplie en carte : titre, texte, image', () => {
     expect(html).not.toContain('66f0c0ffee0000000000dddd');
   });
 
-  it('un original JPEG ou PNG léger part tel quel, avec ses dimensions : tous les robots le lisent', async () => {
-    const { html } = await deplier({ ligne: contenu({ media: [media({ fileSize: 480_000, width: 1600, height: 1200 })] }) });
-    expect(meta(html, 'og:image')).toBe(`${API}/api/v1/attachments/file/${encodeURIComponent('2026/11/66f0c0ffee0000000000aaaa/plage.jpg')}`);
-    expect(meta(html, 'og:image:type')).toBe('image/jpeg');
-    expect(meta(html, 'og:image:width')).toBe('1600');
-    expect(meta(html, 'og:image:height')).toBe('1200');
-  });
-
-  it('un original lourd, ou dans un format que tous ne lisent pas, cède à la variante', async () => {
-    const lourd = await deplier({ ligne: contenu({ media: [media({ fileSize: 4_200_000 })] }) });
-    expect(meta(lourd.html, 'og:image')).toContain('plage_1080w.webp');
-    const heic = await deplier({ ligne: contenu({ media: [media({ mimeType: 'image/heic', fileSize: 300_000 })] }) });
-    expect(meta(heic.html, 'og:image')).toContain('plage_1080w.webp');
-    const inconnu = await deplier({ ligne: contenu({ media: [media({ fileSize: null })] }) });
-    expect(meta(inconnu.html, 'og:image')).toContain('plage_1080w.webp');
-  });
-
-  it('sans variante, prend la vignette, puis l’original', async () => {
-    const sansVariante = await deplier({ ligne: contenu({ media: [media({ imageVariants: null })] }) });
-    expect(meta(sansVariante.html, 'og:image')).toBe(`${API}/api/v1/attachments/file/${encodeURIComponent('2026/11/66f0c0ffee0000000000aaaa/plage_thumb.jpg')}`);
-    const nu = await deplier({ ligne: contenu({ media: [media({ imageVariants: null, thumbnailUrl: null })] }) });
-    expect(meta(nu.html, 'og:image')).toBe(`${API}/api/v1/attachments/file/${encodeURIComponent('2026/11/66f0c0ffee0000000000aaaa/plage.jpg')}`);
-    expect(meta(nu.html, 'og:image:width')).toBeUndefined();
+  it('l’adresse de l’image change avec ce qu’elle montre, jamais sans : les caches des messageries se renouvellent', async () => {
+    const a = meta((await deplier()).html, 'og:image');
+    const b = meta((await deplier()).html, 'og:image');
+    const autreMedia = meta((await deplier({ ligne: contenu({ media: [media({ imageVariants: null })] }) })).html, 'og:image');
+    const texte = meta((await deplier({ ligne: contenu({ media: [] }) })).html, 'og:image');
+    const edite = meta((await deplier({ ligne: contenu({ media: [], content: 'Un autre texte.' }) })).html, 'og:image');
+    expect(a).toBe(b);
+    expect(autreMedia).not.toBe(a);
+    expect(edite).not.toBe(texte);
   });
 
   it('échappe le texte de l’auteur, sans retour à la ligne ni contrôle invisible', async () => {
@@ -294,9 +281,9 @@ describe('Une vidéo se montre par sa vignette, et se joue là où le robot le s
     videoCodec: 'h264',
   });
 
-  it('pose la vignette en image et la vidéo H.264 en og:video', async () => {
+  it('pose l’image composée sur sa vignette et la vidéo H.264 en og:video', async () => {
     const { html } = await deplier({ ligne: contenu({ type: 'REEL', media: [video] }) });
-    expect(meta(html, 'og:image')).toBe(`${API}/api/v1/attachments/file/${encodeURIComponent('2026/11/66f0c0ffee0000000000aaaa/danse_thumb.jpg')}`);
+    expect(meta(html, 'og:image')).toMatch(imageComposee());
     expect(meta(html, 'og:type')).toBe('video.other');
     expect(meta(html, 'og:video')).toBe(`${API}/api/v1/attachments/file/${encodeURIComponent('2026/11/66f0c0ffee0000000000aaaa/danse.mp4')}`);
     expect(meta(html, 'og:video:secure_url')).toBe(meta(html, 'og:video'));
@@ -312,9 +299,9 @@ describe('Une vidéo se montre par sa vignette, et se joue là où le robot le s
     expect(meta(html, 'og:video:width')).toBe('720');
   });
 
-  it('une vidéo HEVC sans rendu compatible garde sa vignette, sans og:video', async () => {
+  it('une vidéo HEVC sans rendu compatible garde son image, sans og:video', async () => {
     const { html } = await deplier({ ligne: contenu({ type: 'REEL', media: [{ ...video, videoCodec: 'hevc' }] }) });
-    expect(meta(html, 'og:image')).toContain('danse_thumb.jpg');
+    expect(meta(html, 'og:image')).toMatch(imageComposee());
     expect(meta(html, 'og:video')).toBeUndefined();
   });
 
@@ -324,17 +311,22 @@ describe('Une vidéo se montre par sa vignette, et se joue là où le robot le s
   });
 });
 
-describe('Sans média visuel, l’avatar de l’auteur, sinon l’image de marque', () => {
-  it('un texte seul prend l’avatar, en petite carte', async () => {
+describe('Sans média visuel, l’image composée sur le visuel de la graine — plus jamais l’avatar (#21169)', () => {
+  it('un texte seul prend l’image composée, en grande carte', async () => {
     const { html } = await deplier({ ligne: contenu({ media: [] }) });
-    expect(meta(html, 'og:image')).toBe('https://gate.meeshy.me/api/v1/attachments/file/2026%2F10%2Favatar.png');
-    expect(meta(html, 'twitter:card')).toBe('summary');
-    expect(meta(html, 'og:image:width')).toBeUndefined();
+    expect(meta(html, 'og:image')).toMatch(imageComposee());
+    expect(meta(html, 'twitter:card')).toBe('summary_large_image');
+    expect(html).not.toContain('avatar.png');
   });
 
-  it('sans avatar non plus, l’image de marque', async () => {
+  it('sans avatar non plus, la même image composée — l’image de marque reste au générique', async () => {
     const { html } = await deplier({ ligne: contenu({ media: [], author: auteur({ avatar: null }) }) });
-    expect(meta(html, 'og:image')).toBe(IMAGE_DE_MARQUE);
+    expect(meta(html, 'og:image')).toMatch(imageComposee());
+  });
+
+  it('dans la langue de la carte : l’image d’un robot anglais est demandée en anglais', async () => {
+    const { html } = await deplier({ ligne: contenu({ media: [] }) }, 'en-US,en;q=0.9');
+    expect(meta(html, 'og:image')).toMatch(imageComposee('en'));
   });
 
   it('un vocal se décrit sans montrer son fichier', async () => {
@@ -469,7 +461,7 @@ describe('Une republication publique d’un original public', () => {
     const { html } = await deplier({ ligne: contenu({ content: null, media: [], repostOfId: ORIGINAL_ID, repostOf: original }) });
     expect(meta(html, 'og:title')).toBe('Publication de Amani Diallo');
     expect(meta(html, 'og:description')).toBe('Le texte de l’original.');
-    expect(meta(html, 'og:image')).toContain('original_thumb.jpg');
+    expect(meta(html, 'og:image')).toMatch(imageComposee());
   });
 });
 

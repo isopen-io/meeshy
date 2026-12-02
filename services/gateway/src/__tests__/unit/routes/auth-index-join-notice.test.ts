@@ -35,6 +35,7 @@ jest.mock('../../../routes/auth/magic-link', () => ({ registerMagicLinkRoutes: j
 jest.mock('../../../routes/auth/phone-transfer', () => ({ registerPhoneTransferRoutes: jest.fn() }));
 jest.mock('../../../routes/auth/revoke-all-sessions', () => ({ registerRevokeAllSessionsRoute: jest.fn() }));
 jest.mock('../../../routes/auth/verification-status', () => ({ registerVerificationStatusRoute: jest.fn() }));
+jest.mock('../../../routes/auth/session-selection', () => ({ registerSessionSelectionRoutes: jest.fn() }));
 
 import { authRoutes } from '../../../routes/auth/index';
 

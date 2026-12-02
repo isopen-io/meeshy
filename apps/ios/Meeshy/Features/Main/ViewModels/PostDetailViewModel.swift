@@ -428,9 +428,8 @@ class PostDetailViewModel: ObservableObject {
             FeedbackToastManager.shared.showSuccess(String(localized: "post.detail.edit.success", defaultValue: "Post modifié"))
         } catch {
             self.post = snapshot
-            if !DailyGestureLimitNotice.surface(error) {
-                FeedbackToastManager.shared.showError(String(localized: "post.detail.edit.error", defaultValue: "Erreur lors de la modification"))
-            }
+            FeedbackToastManager.shared.showError(PostAvailabilityNotice.message(
+                for: error, otherwise: String(localized: "post.detail.edit.error", defaultValue: "Erreur lors de la modification")))
         }
     }
 
@@ -694,7 +693,7 @@ class PostDetailViewModel: ObservableObject {
                 self.applyCommentReactionAggregate(
                     commentId: event.commentId,
                     count: event.aggregation.count,
-                    reactorUserIds: event.aggregation.userIds,
+                    wireAction: event.action,
                     actorUserId: event.userId
                 )
             }
@@ -708,7 +707,7 @@ class PostDetailViewModel: ObservableObject {
                 self.applyCommentReactionAggregate(
                     commentId: event.commentId,
                     count: event.aggregation.count,
-                    reactorUserIds: event.aggregation.userIds,
+                    wireAction: event.action,
                     actorUserId: event.userId
                 )
             }

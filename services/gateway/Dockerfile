@@ -46,12 +46,17 @@ ENV PNPM_HOME="/pnpm" \
     BUN_INSTALL="/bun" \
     PATH="/pnpm:/bun/bin:$PATH"
 
-# ===== DEPS STAGE (with build tools) =====
-FROM base AS deps
+# ===== MANIFESTS STAGE (le graphe que le lockfile décrit) =====
+# L'image s'installe DEPUIS LE LOCKFILE DE LA RACINE, figé (#11546). Le gel ne
+# passe que si l'image porte exactement le graphe que `bun.lock` décrit : le
+# manifeste de la racine et celui de CHAQUE workspace — un manifeste seul
+# suffit, aucune source des autres applications n'entre. `--filter` borne
+# ensuite l'installation au gateway et à ce dont il dépend.
+# `scripts/check-gateway-docker-frozen-lockfile.mjs` (job `quality`) garde la
+# liste ci-dessous alignée sur les workspaces de la racine.
+FROM base AS manifests
 
 ARG PACKAGE_MANAGER=bun
-ARG PNPM_VERSION=9.15.0
-ARG BUN_VERSION=1.3.14
 
 # Build tools for native modules (bcrypt, sharp, zeromq)
 RUN apk add --no-cache \
@@ -64,23 +69,43 @@ RUN apk add --no-cache \
 
 WORKDIR /app
 
-# Copy package files (not lockfiles - they're for full monorepo workspace)
-COPY services/gateway/package.json ./
+COPY package.json bun.lock pnpm-lock.yaml ./
+COPY apps/web/package.json ./apps/web/
+COPY packages/design-tokens/package.json ./packages/design-tokens/
+COPY packages/shared/package.json ./packages/shared/
+COPY services/agent/package.json ./services/agent/
+COPY services/gateway/package.json ./services/gateway/
+COPY services/translator/package.json ./services/translator/
+
+# Les scripts de la RACINE (`prepare`, `postinstall` : turbo, hooks git) n'ont
+# rien à faire dans une image ; le lockfile ne les enregistre pas, les retirer
+# ne touche pas au gel. Les scripts des DÉPENDANCES (bcrypt, zeromq) tournent
+# comme avant. Le `pnpm-workspace.yaml` de l'image ne déclare que les
+# workspaces : celui du dépôt restreint les builds natifs (`onlyBuiltDependencies`)
+# et priverait l'image de bcrypt.
+RUN node -e "const fs = require('fs'); const p = JSON.parse(fs.readFileSync('package.json', 'utf8')); delete p.scripts; fs.writeFileSync('package.json', JSON.stringify(p, null, 2));" && \
+    printf 'packages:\n  - "apps/*"\n  - "services/*"\n  - "packages/*"\n' > pnpm-workspace.yaml
+
+COPY --from=bun-dist /usr/local/bin/bun /usr/local/bin/bun
+
+# ===== DEPS STAGE (with build tools) =====
+FROM manifests AS deps
+
+ARG PACKAGE_MANAGER=bun
+ARG PNPM_VERSION=9.15.0
+
 COPY packages/shared/ ./packages/shared/
 
-# Setup workspace config and install dependencies
-COPY --from=bun-dist /usr/local/bin/bun /usr/local/bin/bun
+# `--linker hoisted` / `node-linker=hoisted` : un `node_modules` à plat à la
+# racine, la forme que les étapes suivantes et l'image finale lisent.
 RUN if [ "$PACKAGE_MANAGER" = "bun" ]; then \
-      echo "=== Configuring bun workspace ===" && \
-      node -e "const fs = require('fs'); const p = JSON.parse(fs.readFileSync('package.json', 'utf8')); p.workspaces = ['packages/shared']; fs.writeFileSync('package.json', JSON.stringify(p, null, 2));" && \
-      printf 'packages:\n  - "packages/shared"\n' > pnpm-workspace.yaml && \
-      bun install --no-save; \
+      echo "=== Installing deps with bun (frozen lockfile) ===" && \
+      bun install --frozen-lockfile --filter @meeshy/gateway --linker hoisted; \
     else \
-      echo "=== Configuring pnpm workspace ===" && \
-      printf 'packages:\n  - "."\n  - "packages/shared"\n' > pnpm-workspace.yaml && \
+      echo "=== Installing deps with pnpm (frozen lockfile) ===" && \
       corepack enable pnpm && \
       corepack prepare pnpm@${PNPM_VERSION} --activate && \
-      pnpm install --no-frozen-lockfile && \
+      pnpm install --frozen-lockfile --filter '@meeshy/gateway...' --config.node-linker=hoisted && \
       pnpm store prune; \
     fi
 
@@ -101,13 +126,15 @@ RUN echo "=== Building shared package ===" && \
     fi
 
 # Copy gateway source code
-COPY services/gateway/src/ ./src/
-COPY services/gateway/tsconfig.json ./
-COPY services/gateway/docker-entrypoint.sh ./
+COPY services/gateway/src/ ./services/gateway/src/
+COPY services/gateway/tsconfig.json ./services/gateway/
+COPY services/gateway/docker-entrypoint.sh ./services/gateway/
+
+WORKDIR /app/services/gateway
 
 # Build gateway
 RUN echo "=== Generating Prisma client ===" && \
-    npx prisma generate --generator client --schema=./packages/shared/prisma/schema.prisma && \
+    npx prisma generate --generator client --schema=../../packages/shared/prisma/schema.prisma && \
     echo "=== Building TypeScript ===" && \
     if [ "$PACKAGE_MANAGER" = "bun" ]; then \
       bun run tsc; \
@@ -116,47 +143,38 @@ RUN echo "=== Generating Prisma client ===" && \
     fi && \
     echo "=== Copying Prisma client to dist ===" && \
     mkdir -p dist/packages/shared/prisma && \
-    cp -ar packages/shared/prisma/client dist/packages/shared/prisma/ && \
-    cp packages/shared/prisma/schema.prisma dist/packages/shared/prisma/ && \
+    cp -ar ../../packages/shared/prisma/client dist/packages/shared/prisma/ && \
+    cp ../../packages/shared/prisma/schema.prisma dist/packages/shared/prisma/ && \
     echo "=== Build completed ==="
 
 # ===== PROD-DEPS STAGE (production dependencies only) =====
-FROM base AS prod-deps
+FROM manifests AS prod-deps
 
 ARG PACKAGE_MANAGER=bun
 ARG PNPM_VERSION=9.15.0
-ARG BUN_VERSION=1.3.14
 
-# Build tools for native modules
-RUN apk add --no-cache \
-    python3 \
-    make \
-    g++ \
-    cmake \
-    bash \
-    curl
-
-WORKDIR /app
-
-# Copy package files (not lockfiles - they're for full monorepo workspace)
-COPY services/gateway/package.json ./
-COPY packages/shared/package.json ./packages/shared/
-
-# Setup workspace and install production dependencies only
-COPY --from=bun-dist /usr/local/bin/bun /usr/local/bin/bun
+# L'image finale ne prend que le `node_modules` de la RACINE : une dépendance
+# que l'installation aurait nichée sous `services/gateway/node_modules` (deux
+# versions incompatibles d'un même paquet) y manquerait, et une dépendance de
+# shared nichée sous `packages/shared/node_modules` arriverait par la copie du
+# builder, donc depuis l'installation de DÉVELOPPEMENT. La construction
+# échoue plutôt que de livrer une image à qui il manque un module.
 RUN if [ "$PACKAGE_MANAGER" = "bun" ]; then \
-      echo "=== Installing production deps with bun ===" && \
-      node -e "const fs = require('fs'); const p = JSON.parse(fs.readFileSync('package.json', 'utf8')); p.workspaces = ['packages/shared']; fs.writeFileSync('package.json', JSON.stringify(p, null, 2));" && \
-      printf 'packages:\n  - "packages/shared"\n' > pnpm-workspace.yaml && \
-      bun install --production --no-save; \
+      echo "=== Installing production deps with bun (frozen lockfile) ===" && \
+      bun install --frozen-lockfile --production --filter @meeshy/gateway --linker hoisted; \
     else \
-      echo "=== Installing production deps with pnpm ===" && \
-      printf 'packages:\n  - "."\n  - "packages/shared"\n' > pnpm-workspace.yaml && \
+      echo "=== Installing production deps with pnpm (frozen lockfile) ===" && \
       corepack enable pnpm && \
       corepack prepare pnpm@${PNPM_VERSION} --activate && \
-      pnpm install --no-frozen-lockfile --prod && \
+      pnpm install --frozen-lockfile --prod --filter '@meeshy/gateway...' --config.node-linker=hoisted && \
       pnpm store prune; \
-    fi
+    fi && \
+    for nested in services/gateway/node_modules packages/shared/node_modules; do \
+      if [ -n "$(ls -A "$nested" 2>/dev/null | grep -v '^\.bin$')" ]; then \
+        echo "$nested n'est pas vide : l'image finale prendrait ce module d'ailleurs que l'installation de production" && \
+        ls -A "$nested" && exit 1; \
+      fi; \
+    done
 
 # ===== RUNNER STAGE (minimal runtime - NO build tools) =====
 # Using Debian-slim instead of Alpine for glibc compatibility with @signalapp/libsignal-client
@@ -237,17 +255,17 @@ COPY --chown=gateway:nodejs services/gateway/assets/ ./assets/
 COPY --from=prod-deps --chown=gateway:nodejs /app/node_modules ./node_modules
 
 # Copy built artifacts from builder
-COPY --from=builder --chown=gateway:nodejs /app/dist ./dist
+COPY --from=builder --chown=gateway:nodejs /app/services/gateway/dist ./dist
 COPY --from=builder --chown=gateway:nodejs /app/packages/shared ./packages/shared
 
 # Fix @meeshy/shared symlink: Docker COPY resolves symlinks to copies,
 # so we need to recreate the symlink to point to the built packages/shared
 # which contains the generated Prisma client
-RUN rm -rf node_modules/@meeshy/shared && \
+RUN rm -rf node_modules/@meeshy/shared node_modules/@meeshy/gateway && \
     ln -s ../../packages/shared node_modules/@meeshy/shared
 
 # Copy entrypoint and set permissions
-COPY --from=builder --chown=gateway:nodejs /app/docker-entrypoint.sh ./
+COPY --from=builder --chown=gateway:nodejs /app/services/gateway/docker-entrypoint.sh ./
 RUN chmod +x /app/docker-entrypoint.sh || true
 
 # Copy package.json for runtime metadata

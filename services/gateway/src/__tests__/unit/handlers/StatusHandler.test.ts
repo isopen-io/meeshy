@@ -4,15 +4,18 @@
  * anonymous vs registered user paths, and cache invalidation.
  */
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    TYPING_START: 'typing:start',
-    TYPING_STOP: 'typing:stop',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-  },
-}));
+// #21081 — AUCUN double de `@meeshy/shared/types/socketio-events`, et c'est la
+// règle du dépôt pour un module qui n'expose que des CONSTANTES PURES
+// (`services/gateway/CLAUDE.md` : « la bonne réponse n'est même pas
+// `jest.requireActual` : c'est pas de double du tout »).
+//
+// Il y en avait un, PARTIEL : il déclarait `ROOMS.conversation` et pas
+// `ROOMS.user`. Tant que la production n'adressait les exclusions que par
+// `socket.id`, la perte ne se voyait pas ; le jour où l'audience a eu besoin de
+// la room PERSONNELLE, `ROOMS.user` a valu `undefined` et la suite ENTIÈRE a
+// cessé de se charger. Quatrième exemplaire du même patron dans ce paquet
+// (cycles 86, 91, 93, 104) : un double partiel ne se signale qu'au moment où le
+// module grandit, donc jamais avant.
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: {
@@ -125,6 +128,19 @@ function makeSocketToUser() {
   return map;
 }
 
+/**
+ * L'`io` de l'audience de frappe (#21081) : une room occupée par les clés
+ * passées, chacune dans sa room personnelle — c'est là que l'audience lit
+ * l'identité d'un occupant.
+ */
+function makeRoomIo(occupantKeys: readonly string[]) {
+  const sockets = occupantKeys.map((key) => ({
+    id: `socket-of-${key}`,
+    rooms: new Set([`socket-of-${key}`, `user:${key}`]),
+  }));
+  return { in: () => ({ fetchSockets: async () => sockets }) } as any;
+}
+
 function makeDeps(overrides: Partial<{
   prisma: ReturnType<typeof makePrisma>;
   statusService: ReturnType<typeof makeStatusService>;
@@ -132,11 +148,16 @@ function makeDeps(overrides: Partial<{
   connectedUsers: Map<string, unknown>;
   socketToUser: Map<string, string>;
 }> = {}): StatusHandlerDependencies {
+  const connectedUsers = (overrides.connectedUsers ?? makeConnectedUsers()) as any;
   return {
+    // #21081 — UN nœud, et tout connecté occupe la room : la topologie que ces
+    // témoins supposaient implicitement avant que l'audience ne cesse de se
+    // lire dans les cartes de processus.
+    io: makeRoomIo([...connectedUsers.keys()]),
     prisma: (overrides.prisma ?? makePrisma()) as any,
     statusService: overrides.statusService ?? makeStatusService(),
     privacyPreferencesService: overrides.privacyService ?? makePrivacyService(),
-    connectedUsers: (overrides.connectedUsers ?? makeConnectedUsers()) as any,
+    connectedUsers,
     socketToUser: overrides.socketToUser ?? makeSocketToUser(),
   };
 }

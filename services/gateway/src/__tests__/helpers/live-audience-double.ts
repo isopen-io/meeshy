@@ -26,13 +26,52 @@ const MODELLED_ARGS = new Set(['where', 'select', 'take']);
 
 export type ParticipantFindManyArgs = {
   readonly where?: MongoDocument;
-  readonly select?: Record<string, boolean>;
+  readonly select?: Record<string, unknown>;
   readonly take?: number;
 };
 
 export type LiveParticipantTableHooks = {
   /** Appelé AVANT la lecture. Un témoin y fait LEVER la requête. */
   readonly onRead?: (read: number) => void;
+  /**
+   * **`false` pour RENDRE LA LIGNE ENTIÈRE quoi que la production ait
+   * projeté** — l'ancien comportement, désormais une DEMANDE explicite (#20917).
+   *
+   * Le double APPLIQUE le `select` par défaut depuis #20917, relations
+   * imbriquées comprises. Avant, il en était AVEUGLE, et **un tel double ne
+   * peut, PAR CONSTRUCTION, pas voir une projection manquante** : il ne couvre
+   * pas mal cette classe de défaut, il la certifie absente sans la regarder.
+   * C'est ce qui a laissé trois lectures d'audience lire un lien de partage par
+   * un repli (`anonymousSession.shareLinkId`) que leur `select` ne demandait
+   * pas — repli jamais déclenché, invité sans compte vu « sans lien », donc
+   * admis même par un lien FERMÉ — pendant que leurs témoins restaient verts et
+   * que `tsc` restait muet (#20906).
+   *
+   * **Le renversement du défaut n'a fait tomber AUCUN témoin** : 216 suites,
+   * 3 336 témoins, mesurés sur `dev` à `c8928d567`. Le coût redouté — « lire ce
+   * qui tombe » — était nul, et c'est une mesure, pas une chance : aucun harnais
+   * n'assertait sur une colonne que son site de production ne demande pas.
+   *
+   * Passer `false` est donc une exception à JUSTIFIER sur place : un harnais qui
+   * en a besoin assert, par construction, sur une donnée que la production ne
+   * reçoit pas.
+   */
+  readonly projectRows?: boolean;
+};
+
+/** Ne garde de la ligne que ce que `select` demande, relations imbriquées comprises. */
+const project = (row: MongoDocument, select: Record<string, unknown> | undefined): MongoDocument => {
+  if (!select) return row;
+  const kept: Record<string, unknown> = {};
+  for (const [key, want] of Object.entries(select)) {
+    if (!(key in row) || want === false || want === undefined) continue;
+    const value = (row as Record<string, unknown>)[key];
+    const nested = typeof want === 'object' && want !== null ? (want as { select?: Record<string, unknown> }).select : undefined;
+    kept[key] = nested && value !== null && typeof value === 'object'
+      ? project(value as MongoDocument, nested)
+      : value;
+  }
+  return kept as MongoDocument;
 };
 
 export type LiveParticipantTable = {
@@ -62,7 +101,8 @@ export function liveParticipantTable(
     last = args;
     hooks?.onRead?.(reads);
 
-    return rows.filter((row) => matchesMongoWhere(row, args.where ?? {})).slice(0, args.take);
+    const matched = rows.filter((row) => matchesMongoWhere(row, args.where ?? {})).slice(0, args.take);
+    return hooks?.projectRows === false ? matched : matched.map((row) => project(row, args.select));
   };
 
   return { findMany, reads: () => reads, lastArgs: () => last };

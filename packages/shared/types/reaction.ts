@@ -93,8 +93,27 @@ export interface ReactionUpdateEvent {
    * cf. `ReactionBroadcastAggregation`. Un client dérive « ma réaction » de
    * `userId` (le User.id de l'acteur) confronté au sien, jamais d'un drapeau
    * porté par l'agrégat : celui-ci décrirait l'acteur, pas lui.
+   *
+   * **ABSENT veut dire « je n'ai pas pu compter », et c'est un état DÉCLARÉ**
+   * (#20991). La réaction est écrite en base ; l'agrégation, elle, est une
+   * LECTURE de plus, qui peut tomber après le commit. Avant ce lot, cette
+   * panne faisait sauter la diffusion ET l'entrée de file hors ligne — donc la
+   * réaction était perdue DÉFINITIVEMENT pour les absents, la file étant leur
+   * seul canal et rien ne la rejouant. L'événement part désormais sans ce
+   * champ, et le lecteur applique un delta local au lieu de caler son compte.
+   *
+   * **Ne JAMAIS poser une agrégation de substitution.** `{ count: 0 }` et
+   * `participantIds: []` ne sont pas des silences, ce sont des AFFIRMATIONS, et
+   * elles détruisent : iOS CALE le nombre de lignes d'un emoji sur l'agrégat
+   * servi (`ReactionLedger.calibrated`), si bien qu'une liste vide mais NON
+   * NULLE lui fait élaguer toutes les lignes attribuées à autrui. L'absence
+   * était déjà l'état que les deux clients natifs déclarent — iOS
+   * `aggregation: ReactionAggregationEvent?`, Android
+   * `aggregation: ReactionEventAggregation? = null`, chacun avec son chemin de
+   * delta testé ; c'est ce type-ci qui était le décodeur le plus STRICT du
+   * contrat, et le seul à vivre côté serveur.
    */
-  readonly aggregation: ReactionBroadcastAggregation;
+  readonly aggregation?: ReactionBroadcastAggregation;
   readonly timestamp: Date;
 }
 

@@ -408,6 +408,7 @@ struct LoginView: View {
     }
 
     private func select(_ account: SavedAccount) {
+        adoptEnvironment(of: account)
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
             selectedAccount = account
             username = account.username
@@ -782,6 +783,15 @@ struct LoginView: View {
                 .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .regular, design: .monospaced))
                 .foregroundStyle(theme.textMuted.opacity(0.5))
         }
+    }
+
+    /// #21244 — le mot de passe d'un compte part vers le serveur de SON
+    /// environnement, et le sélecteur le montre.
+    private func adoptEnvironment(of account: SavedAccount) {
+        MeeshyConfig.shared.applyServerOrigin(account.serverOrigin)
+        selectedEnv = MeeshyConfig.shared.selectedEnvironment
+        customHost = MeeshyConfig.shared.customHost
+        showCustomInput = selectedEnv == .custom
     }
 
     private func applyCustomHost() {

@@ -14,7 +14,8 @@ enum PreparationTracking {
         attachments: Binding<[MessageAttachment]>,
         mediaFiles: Binding<[String: URL]>,
         thumbnails: Binding<[String: UIImage]>,
-        capturedInApp: Bool = false
+        capturedInApp: Bool = false,
+        origin: ContentOrigin? = nil
     ) {
         // La place se réserve À LA SÉLECTION (#9776) : ce qui est déjà dans la
         // zone, prêt ou en préparation, précède cette pièce, quel que soit
@@ -28,7 +29,7 @@ enum PreparationTracking {
                 if let thumb = prep.thumbnail {
                     thumbnails.wrappedValue[prepared.attachment.id] = thumb
                 }
-                attachments.wrappedValue = placed(promoted(prepared.attachment, capturedInApp: capturedInApp),
+                attachments.wrappedValue = placed(promoted(prepared.attachment, capturedInApp: capturedInApp, origin: origin),
                                                   in: attachments.wrappedValue, selectedBefore: selectedBefore)
                 HapticFeedback.success()
             case .failure(.preparationFailed(let message)):
@@ -53,10 +54,12 @@ enum PreparationTracking {
 
     /// La pièce prête telle qu'elle rejoint le message : une capture le DIT,
     /// rien d'autre ne le déclare à sa place.
-    nonisolated static func promoted(_ attachment: MessageAttachment, capturedInApp: Bool) -> MessageAttachment {
-        guard capturedInApp else { return attachment }
+    nonisolated static func promoted(_ attachment: MessageAttachment, capturedInApp: Bool,
+                                     origin: ContentOrigin? = nil, audioKind: AudioKind? = nil) -> MessageAttachment {
         var declared = attachment
-        declared.capturedInApp = true
+        declared.origin = capturedInApp ? .captured : (origin?.declarable ?? attachment.origin)
+        declared.capturedInApp = capturedInApp || attachment.capturedInApp
+        declared.audioKind = audioKind ?? attachment.audioKind
         return declared
     }
 }

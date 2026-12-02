@@ -157,6 +157,19 @@ struct RootView: View {
         _onboardingPresence = ObservedObject(wrappedValue: onboardingPresence)
     }
 
+    /// Le fil, calque au-dessus de la pile. Montré sur une conversation (la
+    /// carte d'un post, #21306), il la laisse vivante dessous et s'y referme
+    /// par le bord (#21339).
+    private var feedLayer: some View {
+        RetainedFeedHost(isShown: showFeed) {
+            ThemedFeedOverlay()
+                .opacity(reelsCoverScreen ? 0 : 1)
+        }
+        .modifier(FeedEdgeReturn(isEnabled: ContentFlowReturn.feedReturnsByEdge(
+            feedIsShown: showFeed, routeIsEmpty: router.path.isEmpty)) { showFeed = false })
+        .zIndex(50)
+    }
+
     var body: some View {
         ZStack {
             // 1. Dynamic Background
@@ -198,11 +211,7 @@ struct RootView: View {
 
             // 3. Feed overlay — retenu une fois ouvert : le cacher ne le
             // détruit plus, il revient à sa place exacte (#16676).
-            RetainedFeedHost(isShown: showFeed) {
-                ThemedFeedOverlay()
-                    .opacity(reelsCoverScreen ? 0 : 1)
-            }
-            .zIndex(50)
+            feedLayer
 
             // 3b. Reels overlay — full-screen immersive pager. Born as a liquid
             // disc at the feed button's exact on-screen position, the wavy edge

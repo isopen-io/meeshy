@@ -59,13 +59,9 @@ import { CONVERSATION_METADATA_SELECT, serveConversationMetadata } from './conve
 import { registerConversationSettingsSovereignRoutes } from './conversation-settings-sovereign';
 import { logError, logWarn } from '../../utils/logger.js';
 import { replyIdentifierTaken } from '../../services/admin/admin-identifier-taken';
+import { replyEmailDomainRefused } from '../../services/auth/email-domain-guard';
 import { sendZodRefusal } from '../../utils/identity-name-floor';
-import { forgetTeamCircles } from '../../services/relations/relationCaches';
-import { revokeTeamSharesOf } from '../../services/relations/teamShareGrant';
-import { deviceStateRelaysOf } from '../../services/battery/batteryDeps';
-import { nowPlayingRelayDepsOf } from '../../services/nowPlaying/nowPlayingDeps';
-import { endSharedLocationAfter } from '../../services/sharedLocation/sharedLocationDeps';
-import { relationIoOf } from '../../socketio/relationEvents';
+import { userDepartureDepsOf } from './user-departure-deps';
 
 const userConversationSortSchema = z.object({
   sortBy: z.enum(['lastMessageAt', 'createdAt']).default('lastMessageAt'),
@@ -163,12 +159,7 @@ export async function userAdminRoutes(fastify: FastifyInstance): Promise<void> {
     // (#3876) quand `createUser` ajoute le compte au salon global.
     resolveSocketManager: () => fastify.socketIOHandler?.getManager(),
     notifyPasswordReset: passwordResetNotifier(emailService),
-    forgetTeamCircles: (userId) => forgetTeamCircles(fastify, userId),
-    revokeTeamShares: (userId) =>
-      revokeTeamSharesOf(fastify.prisma, { userId, now: new Date(), nowPlaying: nowPlayingRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) }),
-        ...deviceStateRelaysOf({ prisma: fastify.prisma, io: relationIoOf(fastify) }) }),
-    endSharedLocation: (userId) =>
-      endSharedLocationAfter({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logWarn(fastify.log, `[ADMIN] shared location not ended (userId=${userId})`, error) }, userId, { forget: false }),
+    ...userDepartureDepsOf(fastify),
   });
   const userAuditService = new UserAuditService(fastify.prisma);
   const banService = new BanService(fastify.prisma, userManagementService);
@@ -392,6 +383,7 @@ export async function userAdminRoutes(fastify: FastifyInstance): Promise<void> {
         return;
       }
       if (replyIdentifierTaken(reply, error)) return;
+      if (replyEmailDomainRefused(reply, error)) return;
 
       logError(fastify.log, 'Error creating user', error);
       sendInternalError(reply, 'Internal server error', { message: 'Failed to create user' });

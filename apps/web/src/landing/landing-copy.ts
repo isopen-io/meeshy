@@ -17,7 +17,10 @@ export type LandingCopy = {
   readonly navLabel: string;
   readonly navHow: string;
   readonly navWorld: string;
-  readonly navFaq: string;
+  /** L'entrée « Aide » du menu mobile : elle mène au centre d'aide, qui mène à la FAQ (#21170). */
+  readonly menuHelp: string;
+  /** Le nom du bouton du menu mobile, lu par les lecteurs d'écran (#21170). */
+  readonly menuLabel: string;
   /** Le lien de l'en-tête vers `/download` (#16407) — court : il partage la rangée de « Mes conversations » sur téléphone. */
   readonly navDownload: string;
   readonly languageLabel: string;
@@ -48,6 +51,15 @@ export type LandingCopy = {
   readonly createAccount: string;
   readonly features: readonly [LandingStep, LandingStep, LandingStep, LandingStep];
   readonly footerLabel: string;
+  /** Les trois groupes du pied (#21170) : Produit, Aide (`help`), Légal. */
+  readonly footerProduct: string;
+  readonly footerLegal: string;
+  /** La phrase sous la marque, en tête du pied. */
+  readonly footerTagline: string;
+  /** Le lien du pied vers `/help`, distinct de l'onglet « Aide » qui nomme le groupe. */
+  readonly helpCenter: string;
+  /** Le lien du groupe Légal vers `/account/deletion`, l'adresse déclarée à Google Play (#21170). */
+  readonly deleteAccount: string;
   readonly help: string;
   readonly faq: string;
   readonly privacy: string;
@@ -78,7 +90,8 @@ const fr: LandingCopy = {
   navLabel: 'Navigation principale',
   navHow: 'Comment ça marche',
   navWorld: 'World Wide',
-  navFaq: 'FAQ',
+  menuHelp: 'Aide et FAQ',
+  menuLabel: 'Menu',
   navDownload: 'Télécharger',
   languageLabel: "Langue de l'interface",
   myConversations: 'Mes conversations',
@@ -100,9 +113,9 @@ const fr: LandingCopy = {
   previewYourself: 'Vous',
   howTitle: 'Trois gestes, et vous êtes dans la conversation',
   steps: [
-    { title: 'Votre nom', text: "Un prénom ou un pseudo. Pas d'inscription, pas d'e-mail." },
-    { title: 'Votre langue', text: 'Celle de votre appareil est proposée. Tout arrive dans cette langue.' },
-    { title: "World Wide s'ouvre", text: 'Écrivez, envoyez un vocal ou un texte. Chacun le reçoit dans sa langue.' },
+    { title: 'Flashez ou ouvrez le lien', text: 'meeshy.me/world, depuis votre téléphone.' },
+    { title: 'Votre nom, votre langue', text: 'Celle de votre appareil est proposée. Tout arrive dans cette langue.' },
+    { title: 'Écrivez', text: 'Un message, un vocal : chacun le reçoit dans sa langue.' },
   ],
   worldTitle: 'World Wide, la conversation de la planète',
   worldText:
@@ -115,6 +128,11 @@ const fr: LandingCopy = {
     { title: 'Partout', text: 'Navigateur, Android, iPhone : la même conversation.' },
   ],
   footerLabel: 'Pages légales et aide',
+  footerProduct: 'Produit',
+  footerLegal: 'Légal',
+  footerTagline: 'La messagerie où chacun lit dans sa langue. Gratuite.',
+  helpCenter: 'Centre d’aide',
+  deleteAccount: 'Supprimer mon compte',
   help: 'Aide',
   faq: 'FAQ',
   privacy: 'Confidentialité',
@@ -141,7 +159,8 @@ const en: LandingCopy = {
   navLabel: 'Main navigation',
   navHow: 'How it works',
   navWorld: 'World Wide',
-  navFaq: 'FAQ',
+  menuHelp: 'Help and FAQ',
+  menuLabel: 'Menu',
   navDownload: 'Download',
   languageLabel: 'Interface language',
   myConversations: 'My conversations',
@@ -163,9 +182,9 @@ const en: LandingCopy = {
   previewYourself: 'You',
   howTitle: 'Three steps and you are in the conversation',
   steps: [
-    { title: 'Your name', text: 'A first name or a nickname. No sign-up, no e-mail.' },
-    { title: 'Your language', text: "Your device's language is suggested. Everything arrives in that language." },
-    { title: 'World Wide opens', text: 'Write, send a voice note or a text file. Everyone gets it in their language.' },
+    { title: 'Scan or open the link', text: 'meeshy.me/world, from your phone.' },
+    { title: 'Your name, your language', text: "Your device's language is suggested. Everything arrives in that language." },
+    { title: 'Write', text: 'A message, a voice note: everyone gets it in their language.' },
   ],
   worldTitle: "World Wide, the planet's conversation",
   worldText:
@@ -178,6 +197,11 @@ const en: LandingCopy = {
     { title: 'Everywhere', text: 'Browser, Android, iPhone: the same conversation.' },
   ],
   footerLabel: 'Legal pages and help',
+  footerProduct: 'Product',
+  footerLegal: 'Legal',
+  footerTagline: 'The messenger where everyone reads in their own language. Free.',
+  helpCenter: 'Help Center',
+  deleteAccount: 'Delete my account',
   help: 'Help',
   faq: 'FAQ',
   privacy: 'Privacy',
@@ -204,7 +228,8 @@ const es: LandingCopy = {
   navLabel: 'Navegación principal',
   navHow: 'Cómo funciona',
   navWorld: 'World Wide',
-  navFaq: 'Preguntas frecuentes',
+  menuHelp: 'Ayuda y preguntas frecuentes',
+  menuLabel: 'Menú',
   navDownload: 'Descargar',
   languageLabel: 'Idioma de la interfaz',
   myConversations: 'Mis conversaciones',
@@ -226,9 +251,9 @@ const es: LandingCopy = {
   previewYourself: 'Tú',
   howTitle: 'Tres pasos y ya estás en la conversación',
   steps: [
-    { title: 'Tu nombre', text: 'Un nombre o un apodo. Sin registro, sin correo.' },
-    { title: 'Tu idioma', text: 'Te proponemos el de tu dispositivo. Todo llega en ese idioma.' },
-    { title: 'World Wide se abre', text: 'Escribe, envía una nota de voz o un texto. Cada uno lo recibe en su idioma.' },
+    { title: 'Escanea o abre el enlace', text: 'meeshy.me/world, desde tu teléfono.' },
+    { title: 'Tu nombre, tu idioma', text: 'Te proponemos el de tu dispositivo. Todo llega en ese idioma.' },
+    { title: 'Escribe', text: 'Un mensaje, una nota de voz: cada uno lo recibe en su idioma.' },
   ],
   worldTitle: 'World Wide, la conversación del planeta',
   worldText:
@@ -241,6 +266,11 @@ const es: LandingCopy = {
     { title: 'En todas partes', text: 'Navegador, Android, iPhone: la misma conversación.' },
   ],
   footerLabel: 'Páginas legales y ayuda',
+  footerProduct: 'Producto',
+  footerLegal: 'Aviso legal',
+  footerTagline: 'La mensajería en la que cada uno lee en su idioma. Gratis.',
+  helpCenter: 'Centro de ayuda',
+  deleteAccount: 'Eliminar mi cuenta',
   help: 'Ayuda',
   faq: 'Preguntas frecuentes',
   privacy: 'Privacidad',
@@ -267,7 +297,8 @@ const pt: LandingCopy = {
   navLabel: 'Navegação principal',
   navHow: 'Como funciona',
   navWorld: 'World Wide',
-  navFaq: 'Perguntas frequentes',
+  menuHelp: 'Ajuda e perguntas frequentes',
+  menuLabel: 'Menu',
   navDownload: 'Baixar',
   languageLabel: 'Idioma da interface',
   myConversations: 'Minhas conversas',
@@ -289,9 +320,9 @@ const pt: LandingCopy = {
   previewYourself: 'Você',
   howTitle: 'Três passos e você está na conversa',
   steps: [
-    { title: 'Seu nome', text: 'Um nome ou apelido. Sem cadastro, sem e-mail.' },
-    { title: 'Seu idioma', text: 'O do seu aparelho é sugerido. Tudo chega nesse idioma.' },
-    { title: 'O World Wide se abre', text: 'Escreva, envie um áudio ou um texto. Cada um recebe na sua língua.' },
+    { title: 'Escaneie ou abra o link', text: 'meeshy.me/world, no seu celular.' },
+    { title: 'Seu nome, seu idioma', text: 'O do seu aparelho é sugerido. Tudo chega nesse idioma.' },
+    { title: 'Escreva', text: 'Uma mensagem, um áudio: cada um recebe na sua língua.' },
   ],
   worldTitle: 'World Wide, a conversa do planeta',
   worldText:
@@ -304,6 +335,11 @@ const pt: LandingCopy = {
     { title: 'Em todo lugar', text: 'Navegador, Android, iPhone: a mesma conversa.' },
   ],
   footerLabel: 'Páginas legais e ajuda',
+  footerProduct: 'Produto',
+  footerLegal: 'Informações legais',
+  footerTagline: 'O mensageiro em que cada um lê no seu idioma. Grátis.',
+  helpCenter: 'Central de ajuda',
+  deleteAccount: 'Excluir minha conta',
   help: 'Ajuda',
   faq: 'Perguntas frequentes',
   privacy: 'Privacidade',
@@ -330,7 +366,8 @@ const de: LandingCopy = {
   navLabel: 'Hauptnavigation',
   navHow: "So funktioniert's",
   navWorld: 'World Wide',
-  navFaq: 'FAQ',
+  menuHelp: 'Hilfe und FAQ',
+  menuLabel: 'Menü',
   navDownload: 'Download',
   languageLabel: 'Sprache der Oberfläche',
   myConversations: 'Meine Unterhaltungen',
@@ -352,9 +389,9 @@ const de: LandingCopy = {
   previewYourself: 'Du',
   howTitle: 'Drei Schritte, und du bist in der Unterhaltung',
   steps: [
-    { title: 'Dein Name', text: 'Ein Vorname oder Spitzname. Keine Registrierung, keine E-Mail.' },
-    { title: 'Deine Sprache', text: 'Die deines Geräts wird vorgeschlagen. Alles kommt in dieser Sprache an.' },
-    { title: 'World Wide öffnet sich', text: 'Schreib, schick eine Sprachnachricht oder einen Text. Jeder erhält sie in seiner Sprache.' },
+    { title: 'Scannen oder Link öffnen', text: 'meeshy.me/world, auf deinem Handy.' },
+    { title: 'Dein Name, deine Sprache', text: 'Die deines Geräts wird vorgeschlagen. Alles kommt in dieser Sprache an.' },
+    { title: 'Schreib los', text: 'Eine Nachricht, eine Sprachnachricht: Jeder erhält sie in seiner Sprache.' },
   ],
   worldTitle: 'World Wide, die Unterhaltung des Planeten',
   worldText:
@@ -367,6 +404,11 @@ const de: LandingCopy = {
     { title: 'Überall', text: 'Browser, Android, iPhone: dieselbe Unterhaltung.' },
   ],
   footerLabel: 'Rechtliches und Hilfe',
+  footerProduct: 'Produkt',
+  footerLegal: 'Rechtliches',
+  footerTagline: 'Der Messenger, in dem jeder in seiner Sprache liest. Kostenlos.',
+  helpCenter: 'Hilfe-Center',
+  deleteAccount: 'Mein Konto löschen',
   help: 'Hilfe',
   faq: 'FAQ',
   privacy: 'Datenschutz',
@@ -393,7 +435,8 @@ const it: LandingCopy = {
   navLabel: 'Navigazione principale',
   navHow: 'Come funziona',
   navWorld: 'World Wide',
-  navFaq: 'FAQ',
+  menuHelp: 'Aiuto e FAQ',
+  menuLabel: 'Menu',
   navDownload: 'Scarica',
   languageLabel: "Lingua dell'interfaccia",
   myConversations: 'Le mie conversazioni',
@@ -415,9 +458,9 @@ const it: LandingCopy = {
   previewYourself: 'Tu',
   howTitle: 'Tre gesti e sei nella conversazione',
   steps: [
-    { title: 'Il tuo nome', text: 'Un nome o un soprannome. Nessuna registrazione, nessuna e-mail.' },
-    { title: 'La tua lingua', text: 'Ti proponiamo quella del tuo dispositivo. Tutto arriva in quella lingua.' },
-    { title: 'World Wide si apre', text: 'Scrivi, invia un vocale o un testo. Ognuno lo riceve nella sua lingua.' },
+    { title: 'Inquadra o apri il link', text: 'meeshy.me/world, dal tuo telefono.' },
+    { title: 'Il tuo nome, la tua lingua', text: 'Ti proponiamo quella del tuo dispositivo. Tutto arriva in quella lingua.' },
+    { title: 'Scrivi', text: 'Un messaggio, un vocale: ognuno lo riceve nella sua lingua.' },
   ],
   worldTitle: 'World Wide, la conversazione del pianeta',
   worldText:
@@ -430,6 +473,11 @@ const it: LandingCopy = {
     { title: 'Ovunque', text: 'Browser, Android, iPhone: la stessa conversazione.' },
   ],
   footerLabel: 'Pagine legali e aiuto',
+  footerProduct: 'Prodotto',
+  footerLegal: 'Note legali',
+  footerTagline: 'La messaggistica in cui ognuno legge nella propria lingua. Gratuita.',
+  helpCenter: 'Centro assistenza',
+  deleteAccount: 'Elimina il mio account',
   help: 'Aiuto',
   faq: 'FAQ',
   privacy: 'Privacy',
@@ -456,7 +504,8 @@ const ar: LandingCopy = {
   navLabel: 'التنقل الرئيسي',
   navHow: 'كيف يعمل',
   navWorld: 'World Wide',
-  navFaq: 'الأسئلة الشائعة',
+  menuHelp: 'المساعدة والأسئلة الشائعة',
+  menuLabel: 'القائمة',
   navDownload: 'تنزيل',
   languageLabel: 'لغة الواجهة',
   myConversations: 'محادثاتي',
@@ -478,9 +527,9 @@ const ar: LandingCopy = {
   previewYourself: 'أنت',
   howTitle: 'ثلاث خطوات وتكون في المحادثة',
   steps: [
-    { title: 'اسمك', text: 'اسم أو لقب. لا تسجيل ولا بريد إلكتروني.' },
-    { title: 'لغتك', text: 'نقترح لغة جهازك. كل شيء يصلك بهذه اللغة.' },
-    { title: 'تُفتح World Wide', text: 'اكتب، أرسل رسالة صوتية أو ملفًا نصيًا. يتلقاها كلٌّ بلغته.' },
+    { title: 'امسح الرمز أو افتح الرابط', text: 'meeshy.me/world من هاتفك.' },
+    { title: 'اسمك ولغتك', text: 'نقترح لغة جهازك. كل شيء يصلك بهذه اللغة.' },
+    { title: 'اكتب', text: 'رسالة أو رسالة صوتية: يتلقاها كلٌّ بلغته.' },
   ],
   worldTitle: 'World Wide، محادثة الكوكب',
   worldText:
@@ -493,6 +542,11 @@ const ar: LandingCopy = {
     { title: 'في كل مكان', text: 'المتصفح وأندرويد وآيفون: المحادثة نفسها.' },
   ],
   footerLabel: 'الصفحات القانونية والمساعدة',
+  footerProduct: 'المنتج',
+  footerLegal: 'قانوني',
+  footerTagline: 'المراسلة التي يقرأ فيها كل شخص بلغته. مجانية.',
+  helpCenter: 'مركز المساعدة',
+  deleteAccount: 'حذف حسابي',
   help: 'المساعدة',
   faq: 'الأسئلة الشائعة',
   privacy: 'الخصوصية',
