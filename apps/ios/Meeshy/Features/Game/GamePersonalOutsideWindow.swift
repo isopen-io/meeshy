@@ -28,6 +28,8 @@ final class GamePersonalOutsideWindow: ObservableObject {
             .sink { [weak self] in self?.note() }
     }
 
+    nonisolated deinit {}
+
     /// Ce que le magasin de la session retient, pour un lecteur qui le reçoit par injection.
     static func live() -> AnyPublisher<Date?, Never> {
         shared.$lastAt.eraseToAnyPublisher()
