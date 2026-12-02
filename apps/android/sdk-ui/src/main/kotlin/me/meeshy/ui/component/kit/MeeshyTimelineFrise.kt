@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Constraints
@@ -157,6 +158,7 @@ public fun MeeshyTimelineFrise(
             .alpha(recipe.contentOpacity)
             .semantics {
                 contentDescription = names.frise
+                isTraversalGroup = true
                 if (canZoom) {
                     customActions = listOf(
                         CustomAccessibilityAction(names.zoomIn) { controller.zoom(MeeshyTimelineFriseCommand.ZoomIn); true },

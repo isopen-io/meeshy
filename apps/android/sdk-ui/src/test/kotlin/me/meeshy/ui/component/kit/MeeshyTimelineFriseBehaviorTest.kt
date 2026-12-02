@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
@@ -153,6 +156,8 @@ class MeeshyTimelineFriseBehaviorTest {
         show { Frise() }
 
         compose.onNodeWithContentDescription("Plan temps").assertExists()
+        val config = compose.onNodeWithContentDescription("Plan temps").fetchSemanticsNode().config
+        assertThat(config.getOrNull(SemanticsProperties.IsTraversalGroup)).isTrue()
     }
 
     @Test
@@ -248,6 +253,13 @@ class MeeshyTimelineFriseBehaviorTest {
         assertThat(commits).isEmpty()
     }
 
+    @Test
+    fun `desactivee, la regle est annoncee inerte`() {
+        show { Frise(enabled = false) }
+
+        compose.onNodeWithContentDescription("Tête de lecture").assertIsNotEnabled()
+    }
+
     // endregion
 
     // region Le doigt
@@ -316,6 +328,42 @@ class MeeshyTimelineFriseBehaviorTest {
         assertThat(part).isEqualTo(MeeshyTimelineFrisePart.Start)
         assertThat(range.endInclusive).isEqualTo(7.0)
         assertThat(range.start).isWithin(1e-6).of(7.0 - 0.3)
+    }
+
+    @Test
+    fun `la poignee de debut d'une piste au debut de la scene se saisit depuis le couloir, comme sur iOS`() {
+        val ouverture = MeeshyTimelineFriseTrack(id = "ouverture", name = "Ouverture", icon = MeeshyIcons.TextFields, range = 0.0..5.0)
+        show { Frise(tracks = listOf(ouverture), selectedId = "ouverture") }
+
+        compose.onNodeWithContentDescription("Ouverture").performTouchInput {
+            down(Offset(20f, 24f))
+            moveBy(Offset(45f, 0f))
+            up()
+        }
+        compose.waitForIdle()
+
+        val (id, range, part) = commits.single()
+        assertThat(id).isEqualTo("ouverture")
+        assertThat(part).isEqualTo(MeeshyTimelineFrisePart.Start)
+        assertThat(range.endInclusive).isEqualTo(5.0)
+        assertThat(range.start).isWithin(0.02).of(45.0 / 340 * 15)
+    }
+
+    @Test
+    fun `la frise qui disparait doigt pose n'ecrit rien et referme la paire`() {
+        var shown by mutableStateOf(true)
+        show { if (shown) Frise() }
+
+        compose.onNodeWithContentDescription("Texte").performTouchInput {
+            down(Offset(x(4.5), 24f))
+            moveBy(Offset(30f, 0f))
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { shown = false }
+        compose.waitForIdle()
+
+        assertThat(commits).isEmpty()
+        assertThat(editing).containsExactly(MeeshyTimelineFrisePart.Move to true, MeeshyTimelineFrisePart.Move to false).inOrder()
     }
 
     @Test

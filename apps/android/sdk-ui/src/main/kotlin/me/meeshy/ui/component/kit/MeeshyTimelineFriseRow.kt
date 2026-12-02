@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,7 +50,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -113,6 +111,19 @@ internal fun FriseRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(MeeshyTimelineFriseRecipe.ROW_HEIGHT)
+            .then(
+                if (model.isEnabled) {
+                    Modifier.friseRowTouch(
+                        target = touch::target,
+                        touch = touch,
+                        originPx = with(density) { MeeshyTimelineFriseRecipe.TIME_INSET.toPx() },
+                        dragThresholdPx = with(density) { MeeshyTimelineFriseRecipe.DRAG_THRESHOLD.toPx() },
+                        panThresholdPx = with(density) { MeeshyTimelineFriseRecipe.PAN_THRESHOLD.toPx() },
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .onKeyEvent { event -> friseCommand(event)?.let { controller.command(track, MeeshyTimelineFrisePart.Move, it); true } ?: false }
             .focusable(model.isEnabled)
             .onFocusChanged { state ->
@@ -147,15 +158,9 @@ internal fun FriseRow(
             val barHeight = MeeshyTimelineFriseRecipe.barHeight(track.height)
             val barHeightPx = with(density) { barHeight.toPx() }
             val rowHeightPx = with(density) { MeeshyTimelineFriseRecipe.ROW_HEIGHT.toPx() }
-            val view = model.viewport
-            val start = view.fraction(shownStart.value.toDouble()).toFloat() * widthPx
-            val end = view.fraction(shownEnd.value.toDouble()).toFloat() * widthPx
             val handleWidthPx = with(density) { MeeshyTimelineFriseRecipe.HANDLE_WIDTH.toPx() }
-            val barWidth = maxOf(handleWidthPx / 2, end - start)
-            val drawnStart = start.coerceIn(-BAR_OVERFLOW_PX, widthPx + BAR_OVERFLOW_PX)
-            val drawnWidth = maxOf(handleWidthPx / 2, end.coerceIn(-BAR_OVERFLOW_PX, widthPx + BAR_OVERFLOW_PX) - drawnStart)
-            touch.barStart = start
-            touch.barEnd = start + barWidth
+            val place = FriseBarPlace(model.viewport, widthPx, handleWidthPx / 2, shownStart, shownEnd)
+            touch.place = place
             val shape = RoundedCornerShape(MeeshyTimelineFriseRecipe.RADIUS)
 
             Box(
@@ -166,19 +171,7 @@ internal fun FriseRow(
                         clipRect(left = 0f, top = -halo, right = size.width, bottom = size.height + halo) {
                             this@drawWithContent.drawContent()
                         }
-                    }
-                    .then(
-                        if (model.isEnabled) {
-                            Modifier.friseRowTouch(
-                                target = touch::target,
-                                touch = touch,
-                                dragThresholdPx = with(density) { MeeshyTimelineFriseRecipe.DRAG_THRESHOLD.toPx() },
-                                panThresholdPx = with(density) { MeeshyTimelineFriseRecipe.PAN_THRESHOLD.toPx() },
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    },
             ) {
                 Box(
                     Modifier
@@ -191,6 +184,9 @@ internal fun FriseRow(
                     modifier = Modifier
                         .fillMaxSize()
                         .layout { measurable, constraints ->
+                            val drawnStart = place.start.coerceIn(-BAR_OVERFLOW_PX, widthPx + BAR_OVERFLOW_PX)
+                            val drawnEnd = place.end.coerceIn(-BAR_OVERFLOW_PX, widthPx + BAR_OVERFLOW_PX)
+                            val drawnWidth = maxOf(handleWidthPx / 2, drawnEnd - drawnStart)
                             val placeable = measurable.measure(
                                 Constraints.fixed(drawnWidth.roundToInt().coerceAtLeast(0), barHeightPx.roundToInt()),
                             )
@@ -210,7 +206,7 @@ internal fun FriseRow(
                 }
                 if (model.isSelected) FriseKeyframes(model, widthPx, rowHeightPx, shownStart)
                 if (model.isSelected && model.isAdjustable) {
-                    FriseHandles(model, controller, start, barWidth, barHeightPx, rowHeightPx)
+                    FriseHandles(model, controller, place, barHeightPx, rowHeightPx)
                 }
             }
         }
@@ -222,6 +218,24 @@ internal fun FriseRow(
  * pas une largeur sans borne, et ce qui est hors de la rangée est rogné de toute façon.
  */
 private const val BAR_OVERFLOW_PX = 4000f
+
+/**
+ * Où la barre se pose, en pixels de la rangée, LU aux phases de mise en page, de dessin et du doigt — jamais à la composition :
+ * la fenêtre qui se pose en 200 ms (l'hôte qui annule) replace la barre et ses poignées sans recomposer la rangée.
+ */
+internal class FriseBarPlace(
+    private val viewport: MeeshyTimelineFriseViewport,
+    private val widthPx: Float,
+    private val minimumWidthPx: Float,
+    private val shownStart: State<Float>,
+    private val shownEnd: State<Float>,
+) {
+    val start: Float get() = viewport.fraction(shownStart.value.toDouble()).toFloat() * widthPx
+
+    val end: Float get() = viewport.fraction(shownEnd.value.toDouble()).toFloat() * widthPx
+
+    val width: Float get() = maxOf(minimumWidthPx, end - start)
+}
 
 /** Le contenu de l'hôte : sa clé est la piste, pas la fenêtre en cours — la frise lui rend la MÊME fermeture tant qu'un geste dure. */
 @Composable
@@ -254,27 +268,25 @@ private fun FriseKeyframes(model: FriseRowModel, widthPx: Float, rowHeightPx: Fl
 private fun FriseHandles(
     model: FriseRowModel,
     controller: FriseController,
-    start: Float,
-    barWidth: Float,
+    place: FriseBarPlace,
     barHeightPx: Float,
     rowHeightPx: Float,
 ) {
     val density = LocalDensity.current
-    val zone = MeeshyTimelineFriseRule.handleZone(with(density) { barWidth.toDp().value })
-    val reach = MeeshyTimelineFriseRecipe.HANDLE_REACH
-    val insidePx = with(density) { zone.inside.dp.toPx() }
-    val outsidePx = with(density) { (zone.outside.dp + reach).toPx() }
+    val outsidePx = with(density) { (MeeshyTimelineFriseRule.HANDLE_OUTSIDE.dp + MeeshyTimelineFriseRecipe.HANDLE_REACH).toPx() }
     val handleWidthPx = with(density) { MeeshyTimelineFriseRecipe.HANDLE_WIDTH.toPx() }
+    val insidePx = { with(density) { MeeshyTimelineFriseRule.handleZone(place.width / density.density).inside.dp.toPx() } }
     val top = ((rowHeightPx - barHeightPx) / 2)
     listOf(MeeshyTimelineFrisePart.Start, MeeshyTimelineFrisePart.End).forEach { part ->
         val isStart = part == MeeshyTimelineFrisePart.Start
-        val left = if (isStart) start - outsidePx else start + barWidth - insidePx
-        val zoneWidth = insidePx + outsidePx
-        val shapeLeft = if (isStart) outsidePx else insidePx - handleWidthPx
         Box(
             Modifier
-                .offset { IntOffset(left.roundToInt(), 0) }
-                .size(width = with(density) { zoneWidth.toDp() }, height = MeeshyTimelineFriseRecipe.ROW_HEIGHT)
+                .layout { measurable, _ ->
+                    val inside = insidePx()
+                    val left = if (isStart) place.start - outsidePx else place.start + place.width - inside
+                    val placeable = measurable.measure(Constraints.fixed((inside + outsidePx).roundToInt(), rowHeightPx.roundToInt()))
+                    layout(placeable.width, placeable.height) { placeable.place(left.roundToInt(), 0) }
+                }
                 .semantics { testTag = if (isStart) MeeshyTimelineFriseTags.HANDLE_START else MeeshyTimelineFriseTags.HANDLE_END }
                 .onKeyEvent { event -> friseCommand(event)?.let { controller.command(model.track, part, it); true } ?: false }
                 .focusable(model.isEnabled)
@@ -284,6 +296,7 @@ private fun FriseHandles(
                 }
                 .drawBehind {
                     val ring = controller.showsFocus && controller.focus == FriseFocus.Handle(model.track.id, part)
+                    val shapeLeft = if (isStart) outsidePx else insidePx() - handleWidthPx
                     translate(0f, top) {
                         drawFriseHandle(model.recipe, shapeLeft, barHeightPx, ring, model.recipe.focusColor(model.themeInk))
                     }
@@ -318,10 +331,9 @@ private fun Modifier.friseRowSemantics(model: FriseRowModel, names: MeeshyTimeli
 /** Le doigt d'une rangée : élit la cible à la pose (poignée, barre ou fond) et rend ses gestes à la frise. */
 internal class FriseRowGesture(private val controller: FriseController) : FriseRowTouch {
     lateinit var model: FriseRowModel
+    lateinit var place: FriseBarPlace
     var widthPx: Float = 0f
     var density: Float = 1f
-    var barStart: Float = 0f
-    var barEnd: Float = 0f
 
     override val isPinching: Boolean get() = controller.isPinching
 
@@ -330,6 +342,8 @@ internal class FriseRowGesture(private val controller: FriseController) : FriseR
     private fun time(x: Float): Double = if (widthPx > 0f) model.viewport.time(x.toDouble() / widthPx) else model.viewport.start
 
     fun target(x: Float): FriseTouchTarget {
+        val barStart = place.start
+        val barEnd = barStart + place.width
         val zone = MeeshyTimelineFriseRule.handleZone((barEnd - barStart) / density)
         val inside = zone.inside * density
         val outside = (zone.outside + MeeshyTimelineFriseRecipe.HANDLE_REACH.value) * density

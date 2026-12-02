@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -67,6 +68,7 @@ internal fun FriseRuler(
     val labels: List<TextLayoutResult?> = remember(texts, style, density) {
         texts.map { text -> text?.let { measurer.measure(it, style, constraints = Constraints()) } }
     }
+    val isEnabled = controller.inputs.isEnabled
     val range = 0f..duration.toFloat()
     val steps = if (step > 0) maxOf(0, (duration / step).roundToInt() - 1) else 0
 
@@ -86,6 +88,7 @@ internal fun FriseRuler(
                     Modifier.semantics {
                         val current = playhead?.invoke() ?: controller.lastSought
                         contentDescription = names.playhead
+                        if (!isEnabled) disabled()
                         stateDescription = timeText(current, MeeshyTimelineFriseTimeStyle.Spoken)
                         progressBarRangeInfo = ProgressBarRangeInfo(current.toFloat().coerceIn(range), range, steps)
                         setProgress { target ->
@@ -98,7 +101,7 @@ internal fun FriseRuler(
                 },
             )
             .then(
-                if (canSeek && controller.inputs.isEnabled) {
+                if (canSeek && isEnabled) {
                     Modifier
                         .onKeyEvent { event -> friseCommand(event)?.let { controller.rulerCommand(it); true } ?: false }
                         .focusable()

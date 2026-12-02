@@ -11,7 +11,6 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -50,18 +49,21 @@ internal interface FriseRowTouch {
 
 /**
  * **Le doigt d'une rangée, en une seule boucle** : la cible est élue à la pose (poignée, barre ou fond), puis le geste décide.
+ * Il est posé sur TOUTE la rangée, couloir d'icône compris, et [originPx] est le début du lit : la poignée de début d'une barre
+ * posée au début de la scène se saisit hors de la barre, dans le couloir, comme sur iOS où sa cible déborde le lit.
  * Un glissé d'abord vertical est rendu à l'hôte (rien n'est pris, la plaque défile) ; un pincement l'emporte toujours, et le
  * doigt qui reste après lui n'est jamais un glissé ; la fin sans lâcher (annulation du système) n'écrit rien.
  */
 internal fun Modifier.friseRowTouch(
     target: (Float) -> FriseTouchTarget,
     touch: FriseRowTouch,
+    originPx: Float,
     dragThresholdPx: Float,
     panThresholdPx: Float,
-): Modifier = pointerInput(Unit) {
+): Modifier = pointerInput(originPx) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = true)
-        val aimed = target(down.position.x)
+        val aimed = target(down.position.x - originPx)
         val draggable = aimed is FriseTouchTarget.Part && aimed.isDraggable
         val threshold = if (draggable) dragThresholdPx else panThresholdPx
         var total = Offset.Zero
@@ -72,7 +74,7 @@ internal fun Modifier.friseRowTouch(
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 if (touch.isPinching || event.changes.count { it.pressed } > 1 || change.isConsumed) break
                 if (change.changedToUpIgnoreConsumed()) {
-                    if (mode == TouchMode.Undecided) touch.tap(tapTime(aimed, change))
+                    if (mode == TouchMode.Undecided) touch.tap(tapTime(aimed, change.position.x - originPx))
                     if (mode == TouchMode.Dragging) {
                         touch.dragEnded()
                         mode = TouchMode.Ignored
@@ -104,9 +106,9 @@ internal fun Modifier.friseRowTouch(
 
 private enum class TouchMode { Undecided, Dragging, Panning, Ignored }
 
-private fun tapTime(aimed: FriseTouchTarget, change: PointerInputChange): Double = when (aimed) {
-    is FriseTouchTarget.Part -> aimed.tapTime(change.position.x)
-    is FriseTouchTarget.Bed -> aimed.tapTime(change.position.x)
+private fun tapTime(aimed: FriseTouchTarget, x: Float): Double = when (aimed) {
+    is FriseTouchTarget.Part -> aimed.tapTime(x)
+    is FriseTouchTarget.Bed -> aimed.tapTime(x)
 }
 
 private fun decide(aimed: FriseTouchTarget, draggable: Boolean, total: Offset, canPan: Boolean): TouchMode = when {
