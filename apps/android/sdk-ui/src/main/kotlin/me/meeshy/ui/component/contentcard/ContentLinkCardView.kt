@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import me.meeshy.ui.theme.hexColor
 import me.meeshy.sdk.model.contentcard.AccentOnMedia
 import androidx.compose.ui.semantics.onClick
@@ -96,17 +97,17 @@ internal const val DefaultCardAccentHex = "#6366F1"
 
 /**
  * La carte d'un post, d'un réel, d'une story ou d'une humeur dans une bulle ou sous le texte d'un post (#21165, planche
- * `docs/product/planche-carte-publication-en-conversation.html` § 1 ; iOS `ContentLinkCardBody`) : la FACE — le média,
- * ou sans média le visuel Imager tiré de la graine — avec l'auteur posé dessus en haut et les compteurs en bas, puis,
- * sous un média, la légende servie par le Prisme.
+ * `docs/product/planche-carte-publication-en-conversation.html` § 1, revue par le porteur, #21338 ; iOS
+ * `ContentLinkCardBody`) : la FACE — le média, ou sans média le visuel Imager tiré de la graine — avec l'auteur posé
+ * dessus en haut et les compteurs en bas (👁 · ❤ · Envoyer · 🔖), puis, SEULEMENT si le contenu a un texte, la zone du
+ * bas qui porte ce texte. Aucune barre d'action, aucun type, aucun drapeau : la description se lit dans la langue que
+ * les drapeaux du MESSAGE ont choisie ([textLanguage]), sinon dans celle que le Prisme a servie.
  *
- * Un toucher FRANC sur la face ouvre le contenu ([onOpen]) ; un glissé commencé sur elle part à la bulle, et l'appui
- * long reste celui de l'hôte ([onLongPress]), le menu du message (#21175). Le pied porte la rangée d'action : le titre,
- * le texte sous un média — qui ne navigue plus —, « Copier le lien » ([onCopyLink], quand l'adresse est connue) et
- * « Ouvrir ». L'avatar et le nom ouvrent le profil ; ♥ et 🔖 se basculent ; 👁 n'ouvre les spectateurs que sur MA
- * publication ([onOpenViewers] présent). Arrêts TalkBack : la carte (une phrase, avec « Voir le profil », « Vues »,
- * « Copier le lien », « Ouvrir » et les pages du diaporama en actions), ♥, 🔖, le lecteur d'un son, et les deux boutons
- * du pied.
+ * Un toucher FRANC sur la face ouvre le FLUX du contenu ([onOpen]) ; un glissé commencé sur elle part à la bulle, et
+ * l'appui long reste celui de l'hôte ([onLongPress]), le menu du message (#21175). L'avatar et le nom ouvrent le
+ * profil ; ♥ et 🔖 se basculent ; Envoyer ouvre la vue d'envoi Meeshy ([onSend]) ; 👁 n'ouvre les spectateurs que sur
+ * MA publication ([onOpenViewers] présent). Arrêts TalkBack : la carte (une phrase, avec « Voir le profil », « Envoyer »,
+ * « Vues » et les pages du diaporama en actions), ♥, Envoyer, 🔖 et le lecteur d'un son.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -117,11 +118,12 @@ internal fun ContentLinkCardView(
     onLongPress: (() -> Unit)? = null,
     accentHex: String = DefaultCardAccentHex,
     engagement: ContentLinkCardEngagement = ContentLinkCardEngagement.of(card),
+    textLanguage: String? = null,
     onOpenProfile: () -> Unit = {},
     onOpenViewers: (() -> Unit)? = null,
     onToggleLike: () -> Unit = {},
     onToggleBookmark: () -> Unit = {},
-    onCopyLink: (() -> Unit)? = null,
+    onSend: () -> Unit = {},
 ) {
     val tokens = MeeshyTheme.tokens
     val pageCount = (card.visual as? ContentCardVisual.Slideshow)?.pages?.size ?: 0
@@ -129,14 +131,13 @@ internal fun ContentLinkCardView(
     val current = pager.currentPage
     val scope = rememberCoroutineScope()
     val position = if (pageCount > 1) stringResource(R.string.content_card_a11y_slide_position, current + 1, pageCount) else null
-    val spoken = listOfNotNull(spokenLabel(card), position).joinToString(". ")
+    val spoken = listOfNotNull(spokenLabel(card, textLanguage), position).joinToString(". ")
     val hint = stringResource(R.string.content_card_a11y_open)
     val nextLabel = stringResource(R.string.feed_carousel_next)
     val previousLabel = stringResource(R.string.feed_carousel_previous)
     val profileLabel = stringResource(R.string.content_card_view_profile)
     val viewersLabel = stringResource(R.string.content_card_viewers)
-    val copyLabel = stringResource(R.string.content_card_copy_link)
-    val openLabel = stringResource(R.string.content_card_open)
+    val sendLabel = stringResource(R.string.content_card_send)
     val ring = remember(accentHex) { hexColor(AccentOnMedia.hex(accentHex), fallback = MeeshyPalette.White) }
     val turn: (Int) -> Boolean = { target ->
         scope.launch { pager.scrollToPage(target) }
@@ -159,9 +160,8 @@ internal fun ContentLinkCardView(
                     onClick(label = hint) { onOpen(); true }
                     customActions = listOfNotNull(
                         CustomAccessibilityAction(profileLabel) { onOpenProfile(); true },
+                        CustomAccessibilityAction(sendLabel) { onSend(); true },
                         onOpenViewers?.let { open -> CustomAccessibilityAction(viewersLabel) { open(); true } },
-                        onCopyLink?.let { copy -> CustomAccessibilityAction(copyLabel) { copy(); true } },
-                        CustomAccessibilityAction(openLabel) { onOpen(); true },
                         CustomAccessibilityAction(nextLabel) { turn(current + 1) }.takeIf { pageCount > 1 && current < pageCount - 1 },
                         CustomAccessibilityAction(previousLabel) { turn(current - 1) }.takeIf { pageCount > 1 && current > 0 },
                     )
@@ -181,15 +181,43 @@ internal fun ContentLinkCardView(
                 ring = ring,
                 likeLabel = stringResource(R.string.content_card_like),
                 favoriteLabel = stringResource(R.string.content_card_favorite),
+                sendLabel = sendLabel,
                 onOpenViewers = onOpenViewers,
                 onToggleLike = onToggleLike,
+                onSend = onSend,
                 onToggleBookmark = onToggleBookmark,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
-        ContentLinkCardActionRow(card, onOpen, onCopyLink)
+        ContentLinkCardTextZone(card, textLanguage)
     }
 }
+
+/**
+ * **La zone du bas : le texte du contenu, et rien d'autre** (#21338, retour du porteur du 2026-12-02) — absente quand le
+ * contenu n'a pas de texte. Ni type, ni copier, ni ouvrir, ni drapeau : la langue se choisit sur les drapeaux du message.
+ * Le texte ne navigue pas : il se lit, et TalkBack le lit sous la carte quand on veut le relire seul.
+ */
+@Composable
+private fun ContentLinkCardTextZone(card: ContentCard, language: String?) {
+    val text = card.textIn(language).takeIf { it.isNotEmpty() } ?: return
+    val tokens = MeeshyTheme.tokens
+    Text(
+        text,
+        color = tokens.textPrimary,
+        fontSize = MeeshyFontSize.subhead,
+        maxLines = if (card.visual is ContentCardVisual.None) TextLinesWithoutMedia else TextLinesUnderMedia,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus)
+            .testTag(TextZoneTag),
+    )
+}
+
+internal const val TextZoneTag = "content-link-card-text"
+private const val TextLinesWithoutMedia = 6
+private const val TextLinesUnderMedia = 3
 
 /** Le squelette, sur cache vide seulement : la forme de la carte, sans roue. */
 @Composable
@@ -334,7 +362,7 @@ private fun PlayGlyph(modifier: Modifier) {
     }
 }
 
-/** « {Genre} de {Auteur} » : le titre de la rangée d'action, et la tête de la phrase que TalkBack dit. */
+/** « {Genre} de {Auteur} » : la tête de la phrase que TalkBack dit. */
 @Composable
 internal fun authorTitle(card: ContentCard): String = when (card.type) {
     PostType.POST -> stringResource(R.string.content_card_a11y_post_by, card.author.name)
@@ -345,9 +373,9 @@ internal fun authorTitle(card: ContentCard): String = when (card.type) {
 
 /** « {Genre} de {Auteur}. {texte}. {n} vues[, Vu] » — le libellé UNIQUE de la carte ; ♥ et 🔖 se disent sur leurs boutons. */
 @Composable
-private fun spokenLabel(card: ContentCard): String {
+private fun spokenLabel(card: ContentCard, language: String?): String {
     val byAuthor = authorTitle(card)
-    val text = listOfNotNull(card.moodEmoji, card.text.takeIf { it.isNotEmpty() }).joinToString(" ").takeIf { it.isNotEmpty() }
+    val text = listOfNotNull(card.moodEmoji, card.textIn(language).takeIf { it.isNotEmpty() }).joinToString(" ").takeIf { it.isNotEmpty() }
     val counts = listOfNotNull(
         pluralStringResource(R.plurals.content_card_a11y_views, card.stats.views, card.stats.views),
         stringResource(R.string.content_card_a11y_viewed_by_you).takeIf { card.stats.isViewedByMe == true },

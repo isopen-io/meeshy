@@ -1,0 +1,173 @@
+/* LE CHOIX SEGMENTÉ (K03) — une piste, ses segments, une pastille qui glisse.
+   Aucun verre ici : le contrôle se pose dans un hôte opaque ou de verre dense.
+   Les géométries (`--kit-seg-*`) sont écrites par `meeshy-segmented.tsx` ; la
+   pastille voyage en goutte par `transform` seul (ressort `morph` de K26, en
+   fondu sous mouvement réduit) et les pages glissent par `transform` et
+   `opacity`. Mesures : fiche
+   docs/product/kit/K03-MeeshySegmented.md § 6. */
+@layer components {
+  .kit-seg {
+    --kit-seg-track: color-mix(in srgb, var(--ios-on-media) 10%, transparent);
+    --kit-seg-pill: var(--ios-on-media);
+    --kit-seg-ink: var(--ios-on-media);
+    --kit-seg-current-ink: var(--ios-indigo-950);
+    --kit-seg-press: var(--ios-media-fill);
+
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 44px;
+    padding: 4px;
+    border-radius: var(--ios-radius-xl);
+    background-color: var(--kit-seg-track);
+    touch-action: pan-y pinch-zoom;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .kit-seg[data-tone='theme'] {
+    --kit-seg-track: color-mix(in srgb, var(--ios-ink) 10%, transparent);
+    --kit-seg-pill: var(--ios-ink);
+    --kit-seg-ink: var(--ios-ink);
+    --kit-seg-current-ink: var(--ios-surface);
+    --kit-seg-press: color-mix(in srgb, var(--ios-ink) 10%, transparent);
+  }
+
+  .kit-seg[aria-disabled='true'] {
+    opacity: 0.4;
+  }
+
+  .kit-seg__pill {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    z-index: 0;
+    display: none;
+    inline-size: var(--kit-seg-w, 0px);
+    block-size: var(--kit-seg-h, 0px);
+    border-radius: var(--ios-radius-full);
+    background-color: var(--kit-seg-pill);
+    transform: translate3d(calc(var(--kit-seg-x, 0px) * var(--kit-seg-dir, 1)), var(--kit-seg-y, 0px), 0);
+    transform-origin: var(--kit-seg-origin, left) center;
+    pointer-events: none;
+  }
+
+  .kit-seg[data-placed] > .kit-seg__pill {
+    display: block;
+  }
+
+  .kit-seg__face {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    flex: 1 1 0;
+    min-width: min-content;
+    min-block-size: 36px;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ios-radius-full);
+    background-color: transparent;
+    color: var(--kit-seg-ink);
+    font: inherit;
+    font-size: var(--ios-font-subhead);
+    font-weight: 700;
+    line-height: 1;
+    gap: var(--ios-space-xs);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .kit-seg[data-placed] .kit-seg__face[data-shown] {
+    color: var(--kit-seg-current-ink);
+  }
+
+  .kit-seg:not([data-placed]) .kit-seg__face[data-shown] {
+    background-color: var(--kit-seg-pill);
+    color: var(--kit-seg-current-ink);
+  }
+
+  .kit-seg__face:active:not([data-shown]),
+  .kit-seg__face[data-pressed]:not([data-shown]) {
+    background-color: var(--kit-seg-press);
+  }
+
+  @media (hover: hover) {
+    .kit-seg__face:hover:not([data-shown]):not(:disabled) {
+      background-color: var(--kit-seg-press);
+    }
+  }
+
+  .kit-seg__glyph {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .kit-seg__face:focus-visible {
+    outline: 2px solid var(--kit-seg-ink);
+    outline-offset: 2px;
+  }
+
+  .kit-seg-pages {
+    --kit-seg-pages-sign: 1;
+
+    display: grid;
+    overflow-x: clip;
+  }
+
+  .kit-seg-pages:dir(rtl) {
+    --kit-seg-pages-sign: -1;
+  }
+
+  .kit-seg-pages__page {
+    grid-area: 1 / 1;
+    align-self: start;
+    min-inline-size: 0;
+  }
+
+  .kit-seg-pages__page[data-travel='forward'] {
+    --kit-seg-page-shift: var(--kit-seg-pages-sign);
+  }
+
+  .kit-seg-pages__page[data-travel='backward'] {
+    --kit-seg-page-shift: calc(-1 * var(--kit-seg-pages-sign));
+  }
+
+  .kit-seg-pages__page[data-phase='enter'] {
+    animation: kit-seg-page-in var(--motion-morph-duration) var(--motion-morph) both;
+  }
+
+  .kit-seg-pages__page[data-phase='exit'] {
+    pointer-events: none;
+    animation: kit-seg-page-out var(--motion-morph-duration) var(--motion-morph) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kit-seg-pages__page[data-phase] {
+      --kit-seg-page-shift: 0;
+
+      animation-duration: var(--motion-reduced-duration);
+      animation-timing-function: var(--motion-reduced);
+    }
+  }
+}
+
+@keyframes kit-seg-page-in {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(var(--kit-seg-page-shift, 0) * 100%), 0, 0);
+  }
+}
+
+@keyframes kit-seg-page-out {
+  to {
+    opacity: 0;
+    transform: translate3d(calc(var(--kit-seg-page-shift, 0) * -100%), 0, 0);
+  }
+}

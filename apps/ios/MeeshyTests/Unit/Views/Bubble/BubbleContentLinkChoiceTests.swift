@@ -125,5 +125,31 @@ final class BubbleContentLinkChoiceTests: XCTestCase {
         XCTAssertEqual(resolved.displayRaw, "Regarde https://meeshy.me/post/\(Self.postId)",
                        "aucune carte ne remplace le lien d'un message lu par l'appareil seul")
     }
+
+    // MARK: - Les drapeaux du MESSAGE pilotent la langue de la carte (#21305, retour du 2026-12-02)
+
+    private func withCard(_ content: String, activeDisplayLangCode: String?) throws -> BubbleContent.Text {
+        try XCTUnwrap(BubbleContent(message: clear(content), translations: [], preferredTranslation: nil,
+                                    activeDisplayLangCode: activeDisplayLangCode,
+                                    currentUserId: "me", timeString: "10:00").text)
+    }
+
+    func test_contentLinkLanguage_withoutAChoiceOnTheMessage_leavesThePrismToTheCard() throws {
+        let resolved = try withCard("Regarde https://meeshy.me/post/\(Self.postId)", activeDisplayLangCode: nil)
+
+        XCTAssertNil(resolved.contentLinkLanguage)
+    }
+
+    func test_contentLinkLanguage_isTheLanguageChosenOnTheMessage() throws {
+        let resolved = try withCard("Regarde https://meeshy.me/post/\(Self.postId)", activeDisplayLangCode: "ES")
+
+        XCTAssertEqual(resolved.contentLinkLanguage, "es")
+    }
+
+    func test_contentLinkLanguage_withoutACard_isNil() throws {
+        let resolved = try withCard("Lis https://exemple.org/article", activeDisplayLangCode: "es")
+
+        XCTAssertNil(resolved.contentLinkLanguage)
+    }
 }
 

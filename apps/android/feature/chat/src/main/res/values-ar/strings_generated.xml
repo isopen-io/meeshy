@@ -685,7 +685,7 @@
     <string name="share_action_copy_link">نسخ الرابط</string>
     <string name="share_action_copy_text">نسخ النص</string>
     <string name="share_action_save">حفظ</string>
-    <string name="share_action_share_out">مشاركة خارج Meeshy</string>
+    <string name="share_action_share_out">مشاركة</string>
     <string name="share_blocked_title">هذه الرسالة لا تغادر Meeshy</string>
     <string name="share_blocked_unavailable">لم يعد هذا المحتوى متاحًا.</string>
     <string name="share_blocked_understood">حسنًا</string>

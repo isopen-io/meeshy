@@ -1141,6 +1141,7 @@ final class MessageExitOfferTests: XCTestCase {
         let coordinators: [String: Int] = [
             "Views/PostDetailView.swift": 1, "Views/ReelFeedCard.swift": 1,
             "Views/ReelsPlayerView.swift": 1, "Views/FeedPostCard.swift": 1,
+            "Components/ContentCard/ContentLinkCard.swift": 1,  // contenu d'une publication PARTAGÉE, pas de conversation
         ]
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
