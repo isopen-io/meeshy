@@ -36,7 +36,7 @@ beforeAll(async () => {
 
 describe('placeSignupFailure — le champ vise directement une saisie', () => {
   test('field:"email" ⇒ sous e-mail', () => {
-    const result = placeSignupFailure(failure({ status: 409, code: 'EMAIL_TAKEN', field: 'email' }));
+    const result = placeSignupFailure(failure({ status: 409, code: 'EMAIL_TAKEN', field: 'email' }), 'fr');
     expect(result.fieldErrors.email).toBeDefined();
     expect(result.bannerError).toBeNull();
   });
@@ -48,7 +48,7 @@ describe('placeSignupFailure — le champ vise directement une saisie', () => {
    * accuse un champ que l'utilisateur n'a pas touché.
    */
   test('field:"username" ⇒ sous le PSEUDO, qui a maintenant sa saisie', () => {
-    const result = placeSignupFailure(failure({ status: 400, code: 'VALIDATION_ERROR', field: 'username' }));
+    const result = placeSignupFailure(failure({ status: 400, code: 'VALIDATION_ERROR', field: 'username' }), 'fr');
     expect(result.fieldErrors.username).toBeDefined();
     expect(result.fieldErrors.displayName).toBeUndefined();
     expect(result.fieldErrors.email).toBeUndefined();
@@ -68,18 +68,19 @@ describe('placeSignupFailure — le champ vise directement une saisie', () => {
         field: 'username',
         suggestions: ['ada-l', 'ada-lovelace2', 'ada1815'],
       }),
+      'fr',
     );
     expect(result.fieldErrors.username).toBeDefined();
     expect(result.usernameSuggestions).toEqual(['ada-l', 'ada-lovelace2', 'ada1815']);
   });
 
   test('tout autre refus ne propose AUCUN pseudo', () => {
-    const result = placeSignupFailure(failure({ status: 400, code: 'VALIDATION_ERROR', field: 'email' }));
+    const result = placeSignupFailure(failure({ status: 400, code: 'VALIDATION_ERROR', field: 'email' }), 'fr');
     expect(result.usernameSuggestions).toEqual([]);
   });
 
   test('field:"phoneCountryCode" ⇒ sous téléphone (même saisie que phoneNumber)', () => {
-    const result = placeSignupFailure(failure({ status: 400, code: 'VALIDATION_ERROR', field: 'phoneCountryCode' }));
+    const result = placeSignupFailure(failure({ status: 400, code: 'VALIDATION_ERROR', field: 'phoneCountryCode' }), 'fr');
     expect(result.fieldErrors.phoneNumber).toBeDefined();
   });
 });
@@ -93,6 +94,7 @@ describe('placeSignupFailure — un refus de schéma sur le pseudo parle au lect
   test('VALIDATION_ERROR sur username ⇒ la règle du pseudo, jamais le texte Ajv', () => {
     const result = placeSignupFailure(
       failure({ status: 400, code: 'VALIDATION_ERROR', field: 'username', error: 'body/username must NOT have more than 16 characters' }),
+      'fr',
     );
     expect(result.fieldErrors.username).toBeDefined();
     expect(result.fieldErrors.username).not.toContain('must NOT');
@@ -103,25 +105,25 @@ describe('placeSignupFailure — un refus de schéma sur le pseudo parle au lect
 
 describe('placeSignupFailure — le CODE vise un champ quand la charge n’en nomme aucun', () => {
   test('EMAIL_TAKEN sans field ⇒ e-mail + showSignIn', () => {
-    const result = placeSignupFailure(failure({ status: 409, code: 'EMAIL_TAKEN' }));
+    const result = placeSignupFailure(failure({ status: 409, code: 'EMAIL_TAKEN' }), 'fr');
     expect(result.fieldErrors.email).toBeDefined();
     expect(result.showSignIn).toBe(true);
   });
 
   test('USERNAME_TAKEN sans field ⇒ nom affiché', () => {
-    const result = placeSignupFailure(failure({ status: 409, code: 'USERNAME_TAKEN' }));
+    const result = placeSignupFailure(failure({ status: 409, code: 'USERNAME_TAKEN' }), 'fr');
     expect(result.fieldErrors.displayName).toBeDefined();
   });
 
   test('PHONE_INVALID sans field ⇒ téléphone', () => {
-    const result = placeSignupFailure(failure({ status: 400, code: 'PHONE_INVALID' }));
+    const result = placeSignupFailure(failure({ status: 400, code: 'PHONE_INVALID' }), 'fr');
     expect(result.fieldErrors.phoneNumber).toBeDefined();
   });
 });
 
 describe('placeSignupFailure — code inconnu ⇒ bandeau générique + code adjoint, JAMAIS le texte serveur brut (#5325)', () => {
   test('code inconnu, sans field', () => {
-    const result = placeSignupFailure(failure({ status: 500, code: 'SOMETHING_WEIRD', error: 'body must have required property x' }));
+    const result = placeSignupFailure(failure({ status: 500, code: 'SOMETHING_WEIRD', error: 'body must have required property x' }), 'fr');
     expect(Object.keys(result.fieldErrors)).toHaveLength(0);
     expect(result.bannerError).not.toBeNull();
     expect(result.bannerError).not.toContain('body must have required property');
@@ -129,7 +131,7 @@ describe('placeSignupFailure — code inconnu ⇒ bandeau générique + code adj
   });
 
   test('sans code du tout ⇒ le STATUT HTTP sert de repère', () => {
-    const result = placeSignupFailure(failure({ status: 500, error: 'Internal Server Error' }));
+    const result = placeSignupFailure(failure({ status: 500, error: 'Internal Server Error' }), 'fr');
     expect(result.bannerError).toContain('500');
     expect(result.bannerError).not.toContain('Internal Server Error');
   });
@@ -137,7 +139,7 @@ describe('placeSignupFailure — code inconnu ⇒ bandeau générique + code adj
 
 describe('placeSignupFailure — hors ligne', () => {
   test('status:0 ⇒ bandeau hors-ligne, jamais un champ', () => {
-    const result = placeSignupFailure(failure({ status: 0, error: 'Failed to fetch' }));
+    const result = placeSignupFailure(failure({ status: 0, error: 'Failed to fetch' }), 'fr');
     expect(Object.keys(result.fieldErrors)).toHaveLength(0);
     expect(result.bannerError).not.toBeNull();
     expect(result.bannerError).not.toContain('Failed to fetch');
@@ -146,7 +148,7 @@ describe('placeSignupFailure — hors ligne', () => {
 
 describe('placeSignupFailure — 429, le VRAI délai, jamais le jeton machine (#5912)', () => {
   test('retryAfter:300 ⇒ « 5 minutes », jamais « instant » ni RATE_LIMIT_EXCEEDED', () => {
-    const result = placeSignupFailure(failure({ status: 429, code: 'RATE_LIMIT_EXCEEDED', error: 'RATE_LIMIT_EXCEEDED', retryAfter: 300 }));
+    const result = placeSignupFailure(failure({ status: 429, code: 'RATE_LIMIT_EXCEEDED', error: 'RATE_LIMIT_EXCEEDED', retryAfter: 300 }), 'fr');
     expect(result.bannerError).toContain('5 minutes');
     expect(result.bannerError).not.toContain('instant');
     expect(result.bannerError).not.toContain('RATE_LIMIT_EXCEEDED');
@@ -154,12 +156,12 @@ describe('placeSignupFailure — 429, le VRAI délai, jamais le jeton machine (#
   });
 
   test('retryAfter:45 (moins d’une minute, arrondi au-dessus) ⇒ « une minute »', () => {
-    const result = placeSignupFailure(failure({ status: 429, code: 'RATE_LIMIT_EXCEEDED', error: 'RATE_LIMIT_EXCEEDED', retryAfter: 45 }));
+    const result = placeSignupFailure(failure({ status: 429, code: 'RATE_LIMIT_EXCEEDED', error: 'RATE_LIMIT_EXCEEDED', retryAfter: 45 }), 'fr');
     expect(result.bannerError).toContain('une minute');
   });
 
   test('retryAfter ABSENT ⇒ repli sans délai inventé, toujours pas le jeton machine', () => {
-    const result = placeSignupFailure(failure({ status: 429, code: 'RATE_LIMIT_EXCEEDED', error: 'RATE_LIMIT_EXCEEDED' }));
+    const result = placeSignupFailure(failure({ status: 429, code: 'RATE_LIMIT_EXCEEDED', error: 'RATE_LIMIT_EXCEEDED' }), 'fr');
     expect(result.bannerError).not.toContain('RATE_LIMIT_EXCEEDED');
     expect(result.bannerError).not.toContain('instant');
   });
@@ -168,9 +170,59 @@ describe('placeSignupFailure — 429, le VRAI délai, jamais le jeton machine (#
 describe('placeSignupFailure — conflit de numéro (register.ts:301-331)', () => {
   test('⇒ message SOUS téléphone, jamais le bandeau', () => {
     const conflict: PhoneConflict = { kind: 'phone-conflict' };
-    const result = placeSignupFailure(conflict);
+    const result = placeSignupFailure(conflict, 'fr');
     expect(result.fieldErrors.phoneNumber).toBeDefined();
     expect(result.bannerError).toBeNull();
+  });
+});
+
+/**
+ * 102w — même défaut que la connexion en 101w, un écran plus loin : la prose
+ * d'échec de l'inscription (hors ligne, conflit de numéro, règle du pseudo,
+ * 429, refus générique) partait en français brut sur un écran par ailleurs
+ * entièrement traduit (`signup.*`). Ce témoin est DISCRIMINANT : il ne peut pas
+ * passer si un littéral français revenait, car il exige `en !== fr` ET l'égalité
+ * exacte au catalogue anglais.
+ */
+describe('placeSignupFailure — les textes suivent la langue d’interface (102w)', () => {
+  test('bandeaux : chaque texte diffère entre fr et en, et vaut le catalogue', () => {
+    const offline = failure({ status: 0, error: 'Failed to fetch' });
+    const rateLimited = failure({ status: 429, code: 'RATE_LIMIT_EXCEEDED', error: 'RATE_LIMIT_EXCEEDED', retryAfter: 300 });
+    const generic = failure({ status: 500, code: 'SOMETHING_WEIRD', error: 'body must have required property x' });
+
+    expect(placeSignupFailure(offline, 'en').bannerError).not.toBe(placeSignupFailure(offline, 'fr').bannerError);
+    expect(placeSignupFailure(offline, 'en').bannerError).toBe(translate('en', 'signup.error.offline'));
+
+    expect(placeSignupFailure(rateLimited, 'en').bannerError).not.toBe(placeSignupFailure(rateLimited, 'fr').bannerError);
+    expect(placeSignupFailure(rateLimited, 'en').bannerError).toBe(translate('en', 'signup.error.rateLimitedIn.other', { minutes: '5' }));
+
+    expect(placeSignupFailure(generic, 'en').bannerError).not.toBe(placeSignupFailure(generic, 'fr').bannerError);
+    expect(placeSignupFailure(generic, 'en').bannerError).toBe(translate('en', 'signup.error.generic', { code: 'SOMETHING_WEIRD' }));
+  });
+
+  test('429 sans retryAfter ⇒ le repli suit la langue, jamais un délai inventé', () => {
+    const f = failure({ status: 429, code: 'RATE_LIMIT_EXCEEDED', error: 'RATE_LIMIT_EXCEEDED' });
+    expect(placeSignupFailure(f, 'en').bannerError).not.toBe(placeSignupFailure(f, 'fr').bannerError);
+    expect(placeSignupFailure(f, 'en').bannerError).toBe(translate('en', 'signup.error.rateLimited'));
+  });
+
+  test('429 à une minute près ⇒ la variante singulière, suivant la langue', () => {
+    const f = failure({ status: 429, code: 'RATE_LIMIT_EXCEEDED', error: 'RATE_LIMIT_EXCEEDED', retryAfter: 45 });
+    expect(placeSignupFailure(f, 'en').bannerError).toBe(translate('en', 'signup.error.rateLimitedIn.one'));
+    expect(placeSignupFailure(f, 'fr').bannerError).toBe(translate('fr', 'signup.error.rateLimitedIn.one'));
+  });
+
+  test('champs : conflit de numéro et règle du pseudo suivent la langue, le {max} en paramètre', () => {
+    const conflict: PhoneConflict = { kind: 'phone-conflict' };
+    expect(placeSignupFailure(conflict, 'en').fieldErrors.phoneNumber).not.toBe(
+      placeSignupFailure(conflict, 'fr').fieldErrors.phoneNumber,
+    );
+    expect(placeSignupFailure(conflict, 'en').fieldErrors.phoneNumber).toBe(translate('en', 'signup.error.phoneConflict'));
+
+    const rule = failure({ status: 400, code: 'VALIDATION_ERROR', field: 'username', error: 'body/username must NOT have more than 16 characters' });
+    expect(placeSignupFailure(rule, 'en').fieldErrors.username).not.toBe(placeSignupFailure(rule, 'fr').fieldErrors.username);
+    expect(placeSignupFailure(rule, 'en').fieldErrors.username).not.toContain('must NOT');
+    expect(placeSignupFailure(rule, 'en').fieldErrors.username).toContain('16');
   });
 });
 
