@@ -122,20 +122,46 @@ final class ReelRailSendWiringGuardTests: XCTestCase {
 }
 
 /// Le bouton de la barre d'actions d'un post dit « Envoyer » et ouvre la
-/// feuille Meeshy ; « Partager » hors Meeshy reste dans ⋯ (porteur 2026-11-01).
+/// feuille Meeshy. Depuis #21306 (porteur 2026-12-02), « Partager » hors de
+/// Meeshy vit DANS la vue d'envoi, avec « Enregistrer » le média ; le ⋯ n'a
+/// plus de « Partager » de premier niveau : son entrée est « Envoyer » aussi.
 final class FeedPostSendWiringGuardTests: XCTestCase {
 
-    func test_thePostActionBar_sendsIntoMeeshy_andTheMenuStillSharesOut() throws {
+    func test_thePostActionBar_sendsIntoMeeshy_andTheMenuSendsToo() throws {
         let bar = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/FeedPostActionsBar.swift")
         XCTAssertTrue(bar.contains("\"feed.post.send\""))
         XCTAssertTrue(bar.contains("sent = SharedContentWrapper(subject: sendSubject)"))
-        XCTAssertTrue(bar.contains(".modifier(MeeshySendSheet(sent: $sent))"))
+        XCTAssertTrue(bar.contains(".modifier(MeeshySendSheet(sent: $sent, onSave: onSaveMedia))"),
+                      "La vue d'envoi de la barre porte « Enregistrer » le média du post (#21306).")
         XCTAssertFalse(bar.contains("onShare"), "La barre n'ouvre plus la feuille système.")
 
         let card = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/FeedPostCard.swift")
         XCTAssertTrue(card.contains("sendSubject: .publication(post)"))
         let header = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/FeedPostCard+Header.swift")
-        XCTAssertTrue(header.contains("onShare?(post.id)"), "« Partager » (feuille système) reste dans ⋯.")
+        XCTAssertTrue(header.contains("onShare?(post.id)"), "L'entrée « Envoyer » du ⋯ délègue à son hôte.")
+        XCTAssertTrue(header.contains("\"feed.post.send\""), "Le ⋯ dit « Envoyer ».")
+        XCTAssertFalse(header.contains("\"feed.post.share\""), "Plus de « Partager » de premier niveau dans le ⋯ (#21306).")
+    }
+
+    /// L'entrée « Envoyer » du ⋯ ment si son hôte présente la feuille SYSTÈME :
+    /// le mot et l'avion en papier promettent la vue d'envoi Meeshy, et le
+    /// toucher sortait de Meeshy sans passer par elle (profil, communauté,
+    /// hashtag, favoris, après #21306). Chaque hôte ouvre la vue d'envoi, où
+    /// « Partager » mène hors de Meeshy.
+    func test_everyPostCardHost_sendsItsMenuEntryIntoMeeshy_neverToTheSystemSheet() throws {
+        let hosts = [
+            "Meeshy/Features/Main/Views/RootViewComponents.swift",
+            "Meeshy/Features/Profile/Views/ProfileUserPostsList.swift",
+            "Meeshy/Features/Community/CommunityPostsTab.swift",
+            "Meeshy/Features/Main/Views/HashtagResultsView.swift",
+            "Meeshy/Features/Main/Views/BookmarksView.swift",
+        ]
+        for host in hosts {
+            let source = try MyStoriesSourceCorpus.text(of: host)
+            XCTAssertTrue(source.contains("FeedPostCard("), "\(host) ne monte plus la carte du fil : liste à revoir.")
+            XCTAssertTrue(source.contains("MeeshySendSheet(sent:"), "\(host) : « Envoyer » du ⋯ doit ouvrir la vue d'envoi Meeshy.")
+            XCTAssertFalse(source.contains("ShareSheet(activityItems:"), "\(host) : « Envoyer » du ⋯ ouvre la feuille système.")
+        }
     }
 }
 

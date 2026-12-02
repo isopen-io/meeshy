@@ -25,6 +25,9 @@ import me.meeshy.sdk.friend.ConnectionActionController
 import me.meeshy.sdk.friend.FriendRepository
 import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.friend.SuggestionsRepository
+import me.meeshy.sdk.model.friend.FriendSuggestion
+import me.meeshy.sdk.model.friend.FriendSuggestionReason
+import me.meeshy.sdk.model.friend.FriendSuggestionReasonWire
 import me.meeshy.sdk.model.EmailInvitationResponse
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.friend.BlockedUser
@@ -69,6 +72,9 @@ class DiscoverViewModelTest {
 
     private fun result(id: String, username: String = id, isOnline: Boolean? = null) =
         UserSearchResult(id = id, username = username, isOnline = isOnline)
+
+    private fun suggested(id: String, vararg reasons: FriendSuggestionReasonWire) =
+        FriendSuggestion(id = id, username = id, displayName = id, reasons = reasons.toList())
 
     private fun request(id: String, receiverId: String = "", senderId: String = "") =
         FriendRequest(id = id, status = "pending", senderId = senderId, receiverId = receiverId)
@@ -232,7 +238,7 @@ class DiscoverViewModelTest {
     @Test
     fun `loadSuggestions paints the fetched suggestions with connect actions`() = runTest {
         every { suggestionsRepository.suggestionsStream(any()) } returns
-            flowOf(CacheResult.Fresh(listOf(result("carol"), result("dan")), ageMillis = 0L))
+            flowOf(CacheResult.Fresh(listOf(suggested("carol"), suggested("dan")), ageMillis = 0L))
         val vm = viewModel()
 
         vm.loadSuggestions()
@@ -243,6 +249,42 @@ class DiscoverViewModelTest {
         assertThat(vm.state.value.isLoading).isFalse()
         assertThat(vm.state.value.isShowingSuggestions).isTrue()
         assertThat(vm.state.value.isSuggestionsEmpty).isFalse()
+    }
+
+    @Test
+    fun `a suggested row carries its strongest reason, a search result carries none`() = runTest {
+        every { suggestionsRepository.suggestionsStream(any()) } returns flowOf(
+            CacheResult.Fresh(
+                listOf(
+                    suggested(
+                        "carol",
+                        FriendSuggestionReasonWire(kind = "shared-language", languages = listOf("fr")),
+                        FriendSuggestionReasonWire(kind = "mutual-friends", count = 3),
+                    ),
+                ),
+                ageMillis = 0L,
+            ),
+        )
+        coEvery { userRepository.searchUsers("carol", any(), any()) } returns NetworkResult.Success(listOf(result("carol")))
+        val vm = viewModel()
+
+        vm.loadSuggestions()
+        assertThat(vm.state.value.rows.single().reason).isEqualTo(FriendSuggestionReason.MutualFriends(3))
+        assertThat(vm.state.value.rows.single().suggestion?.id).isEqualTo("carol")
+
+        vm.onQueryChanged("carol")
+        assertThat(vm.state.value.rows.single().reason).isNull()
+        assertThat(vm.state.value.rows.single().suggestion).isNull()
+    }
+
+    @Test
+    fun `dismissing a suggestion goes through the repository`() = runTest {
+        coEvery { suggestionsRepository.dismiss("carol") } returns NetworkResult.Success(Unit)
+        val vm = viewModel()
+
+        vm.dismissSuggestion("carol")
+
+        coVerify(exactly = 1) { suggestionsRepository.dismiss("carol") }
     }
 
     @Test
@@ -293,7 +335,7 @@ class DiscoverViewModelTest {
     @Test
     fun `a cross-screen friendship change re-derives the suggestion rows`() = runTest {
         every { suggestionsRepository.suggestionsStream(any()) } returns
-            flowOf(CacheResult.Fresh(listOf(result("alice")), ageMillis = 0L))
+            flowOf(CacheResult.Fresh(listOf(suggested("alice")), ageMillis = 0L))
         val cache = FriendshipCache()
         val vm = viewModel(cache = cache)
         vm.loadSuggestions()
@@ -339,7 +381,7 @@ class DiscoverViewModelTest {
                 onError(RuntimeException("down"))
             }
         } andThenAnswer {
-            flowOf(CacheResult.Fresh(listOf(result("carol")), ageMillis = 0L))
+            flowOf(CacheResult.Fresh(listOf(suggested("carol")), ageMillis = 0L))
         }
         val vm = viewModel()
         vm.loadSuggestions()

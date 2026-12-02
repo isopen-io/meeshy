@@ -277,7 +277,7 @@ final class EpureCerclesContactsTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(kit["profile.connection.context.received"]?["fr"]).contains("Acceptez"))
         XCTAssertTrue(try XCTUnwrap(kit["profile.connection.context.sent"]?["fr"]).contains("en attente"))
         let receivedRow = try code("apps/ios/Meeshy/Features/Contacts/RequestsTab.swift")
-        XCTAssertFalse(receivedRow.contains("contacts.requests.received.intent"), "le filtre « Reçues » le dit")
+        XCTAssertFalse(receivedRow.contains("contacts.requests.received.intent"), "la section « À répondre » le dit")
         let friends = try code("apps/ios/Meeshy/Features/Main/Views/FriendRequestListView.swift")
         XCTAssertFalse(friends.contains("contacts.requests.received.intent"))
     }
@@ -286,7 +286,7 @@ final class EpureCerclesContactsTests: XCTestCase {
 
     func test_emptyStates_readNoSubtitle() throws {
         let sources: [String: [String]] = [
-            "apps/ios/Meeshy/Features/Contacts/RequestsTab.swift": ["contacts.requests.empty.received\"", "contacts.requests.empty.sent\""],
+            "apps/ios/Meeshy/Features/Contacts/PeopleDiscoveryView.swift": ["friends.empty.title\""],
             "apps/ios/Meeshy/Features/Main/Views/FriendRequestListView.swift": ["friends.requests.empty.title"],
             "apps/ios/Meeshy/Features/Contacts/BlockedTab.swift": ["contacts.blocked.empty\""],
             "apps/ios/Meeshy/Features/Contacts/CallsTab.swift": ["calls.empty.title"],

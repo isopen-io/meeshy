@@ -850,7 +850,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
    * `friend-request:*` (#6321) — LES DEMANDES D'AMITIÉ SUIVENT LA PASSERELLE :
    * une demande reçue, annulée par son auteur, acceptée ou refusée par l'autre
    * partie invalide la famille `['friends']` — le panier des reçues que la
-   * pastille du barreau « Découvrir » compte, les envoyées, les contacts, les
+   * pastille de la porte « Amis » compte, les envoyées, les contacts, les
    * bloqués. Une invalidation plutôt qu'une écriture locale : la charge ne
    * porte que des identifiants (`FriendRequestNewEventData`), jamais la ligne
    * à peindre ni le nom de la personne.

@@ -182,7 +182,7 @@ internal fun DiscoverContent(
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.resultsSection(
+internal fun androidx.compose.foundation.lazy.LazyListScope.resultsSection(
     state: DiscoverUiState,
     onRetry: () -> Unit,
     onAdd: (String) -> Unit,
@@ -286,7 +286,7 @@ private fun InviteCard(
 }
 
 @Composable
-private fun EmailInviteCard(
+internal fun EmailInviteCard(
     emailText: String,
     isSending: Boolean,
     onEmailChanged: (String) -> Unit,
@@ -311,7 +311,7 @@ private fun EmailInviteCard(
 }
 
 @Composable
-private fun SmsInviteCard(phoneText: String, onPhoneChanged: (String) -> Unit, onSend: () -> Unit) {
+internal fun SmsInviteCard(phoneText: String, onPhoneChanged: (String) -> Unit, onSend: () -> Unit) {
     InviteCard(Icons.Filled.Sms, stringResource(R.string.contacts_discover_sms_title)) {
         InviteField(
             value = phoneText,
@@ -375,7 +375,7 @@ private fun InviteField(
 internal const val DISABLED_ALPHA = 0.4f
 
 /** Ouvre l'application SMS avec le texte littéral iOS ; `false` quand aucune ne répond (jamais de plantage). */
-private fun sendSmsInvite(context: Context, phoneNumber: String): Boolean =
+internal fun sendSmsInvite(context: Context, phoneNumber: String): Boolean =
     try {
         context.startActivity(
             Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phoneNumber"))

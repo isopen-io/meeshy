@@ -5,6 +5,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -13,12 +14,14 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.game.GameGroupChallengeServiceProviding
+import me.meeshy.sdk.game.GroupChallengeLiveProviding
 import me.meeshy.sdk.game.GroupChallengeOutcome
 import me.meeshy.sdk.game.InMemoryGameDevicePrefsStore
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.conversationinfo.ConversationTypeKind
 import me.meeshy.sdk.model.game.GroupChallengeChoiceFailure
 import me.meeshy.sdk.model.game.GroupChallengeOffer
+import me.meeshy.sdk.model.game.GroupChallengeProgress
 import me.meeshy.sdk.model.game.GroupChallengeProgressView
 import me.meeshy.sdk.model.game.GroupChallengeRefusal
 import me.meeshy.sdk.model.game.GroupChallengeView
@@ -61,11 +64,17 @@ class ConversationGroupChallengeViewModelTest {
         }
     }
 
+    private class FakeLive : GroupChallengeLiveProviding {
+        override val progressed = MutableSharedFlow<String>(extraBufferCapacity = 8)
+        override val reconnected = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    }
+
     private class Fixture(
         val vm: ConversationGroupChallengeViewModel,
         val service: FakeService,
         val network: InMemoryNetworkMonitor,
         val prefs: InMemoryGameDevicePrefsStore,
+        val live: FakeLive,
     )
 
     private fun fixture(
@@ -78,7 +87,8 @@ class ConversationGroupChallengeViewModelTest {
         every { session.currentUser } returns MutableStateFlow(user)
         val prefs = InMemoryGameDevicePrefsStore(GameDevicePrefs(hidden = hidden))
         val network = InMemoryNetworkMonitor()
-        return Fixture(ConversationGroupChallengeViewModel(service, prefs, session, network, memory), service, network, prefs)
+        val live = FakeLive()
+        return Fixture(ConversationGroupChallengeViewModel(service, prefs, session, network, memory, live), service, network, prefs, live)
     }
 
     @Test
@@ -133,7 +143,7 @@ class ConversationGroupChallengeViewModelTest {
         }
         val session = mockk<SessionRepository>(relaxed = true)
         every { session.currentUser } returns MutableStateFlow(MeeshyUser(id = "me", username = "me"))
-        val vm = ConversationGroupChallengeViewModel(slow, InMemoryGameDevicePrefsStore(), session, InMemoryNetworkMonitor(), memory)
+        val vm = ConversationGroupChallengeViewModel(slow, InMemoryGameDevicePrefsStore(), session, InMemoryNetworkMonitor(), memory, FakeLive())
 
         vm.start("c1", ConversationTypeKind.GROUP)
         runCurrent()
@@ -223,5 +233,86 @@ class ConversationGroupChallengeViewModelTest {
         assertThat(f.vm.state.value.online).isFalse()
         assertThat(f.service.chosen).isEmpty()
         assertThat(f.vm.state.value.view).isEqualTo(GroupChallengeView.Choose(listOf(messages, voice)))
+    }
+    private val chosenWeek = open.copy(
+        chosen = voice,
+        progress = GroupChallengeProgress(total = 4, mine = 1, commonTarget = 9, done = false, sign = false),
+    )
+
+    @Test
+    fun `l'avancee annoncee de cette conversation se relit dans la fiche ouverte`() = runTest(dispatcher) {
+        val f = fixture(service = FakeService(GroupChallengeOutcome.Done(chosenWeek)))
+        f.vm.start("c1", ConversationTypeKind.GROUP)
+        advanceUntilIdle()
+        val moved = chosenWeek.copy(progress = chosenWeek.progress!!.copy(total = 9, done = true))
+        f.service.week = GroupChallengeOutcome.Done(moved)
+
+        f.live.progressed.emit("c1")
+        advanceUntilIdle()
+
+        assertThat(f.service.fetches).isEqualTo(2)
+        assertThat(f.vm.state.value.week).isEqualTo(moved)
+    }
+
+    @Test
+    fun `l'avancee d'une autre conversation ne relit rien`() = runTest(dispatcher) {
+        val f = fixture()
+        f.vm.start("c1", ConversationTypeKind.GROUP)
+        advanceUntilIdle()
+
+        f.live.progressed.emit("c2")
+        advanceUntilIdle()
+
+        assertThat(f.service.fetches).isEqualTo(1)
+    }
+
+    @Test
+    fun `sous Jeu masque ou hors d'un groupe, une avancee annoncee ne relit rien`() = runTest(dispatcher) {
+        listOf(
+            fixture(hidden = true) to ConversationTypeKind.GROUP,
+            fixture() to ConversationTypeKind.DIRECT,
+        ).forEach { (f, kind) ->
+            f.vm.start("c1", kind)
+            advanceUntilIdle()
+
+            f.live.progressed.emit("c1")
+            f.live.reconnected.emit(Unit)
+            advanceUntilIdle()
+
+            assertThat(f.service.fetches).isEqualTo(0)
+        }
+    }
+
+    @Test
+    fun `une reconnexion rattrape l'avancee faite pendant la coupure`() = runTest(dispatcher) {
+        val f = fixture(service = FakeService(GroupChallengeOutcome.Done(chosenWeek)))
+        f.vm.start("c1", ConversationTypeKind.GROUP)
+        advanceUntilIdle()
+        val moved = chosenWeek.copy(progress = chosenWeek.progress!!.copy(total = 6))
+        f.service.week = GroupChallengeOutcome.Done(moved)
+
+        f.live.reconnected.emit(Unit)
+        advanceUntilIdle()
+
+        assertThat(f.vm.state.value.week).isEqualTo(moved)
+    }
+
+    @Test
+    fun `un choix en cours n'est pas ecrase par une avancee annoncee`() = runTest(dispatcher) {
+        val answer = CompletableDeferred<GroupChallengeOutcome>()
+        val f = fixture(service = FakeService(GroupChallengeOutcome.Done(open), choice = { answer.await() }))
+        f.vm.start("c1", ConversationTypeKind.GROUP)
+        advanceUntilIdle()
+        f.vm.choose("group-voice")
+        runCurrent()
+
+        f.live.progressed.emit("c1")
+        advanceUntilIdle()
+
+        assertThat(f.service.fetches).isEqualTo(1)
+        assertThat(f.vm.state.value.week?.chosen).isEqualTo(voice)
+        answer.complete(GroupChallengeOutcome.Done(chosenWeek))
+        advanceUntilIdle()
+        assertThat(f.vm.state.value.week).isEqualTo(chosenWeek)
     }
 }

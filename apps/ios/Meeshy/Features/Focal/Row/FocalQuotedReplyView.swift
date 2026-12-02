@@ -159,7 +159,8 @@ struct FocalQuotedReplyView: View, Equatable {
     private func quotedFlow() -> Text {
         let fallback = attachmentKind?.shortLabel
             ?? String(localized: "bubble.reply.media", defaultValue: "Médias", bundle: .main)
-        let brut = reference.previewText.isEmpty ? fallback : reference.previewText
+        let shown = QuotedReplyPresentation.displayedPreviewText(for: reference)
+        let brut = shown.isEmpty && quotedContentCard == nil ? fallback : shown
         let coupe = QuotedReplyPresentation.wordTruncated(
             brut,
             maxCharacters: QuotedReplyPresentation.previewCharacterBudget(
@@ -284,6 +285,12 @@ struct FocalQuotedReplyView: View, Equatable {
                 quotedThumbnail
                     .quotedExtraPieces(reference)
 
+                // Répondre à un message-carte montre la carte, la réponse
+                // dessous — la règle partagée des peaux.
+                if let card = quotedContentCard {
+                    QuotedContentLinkCard(match: card, accentColor: accentHex, isDark: isDark)
+                }
+
                 // « 1024×768 · 0:42 · 1,2 Mo ». La rangée plate est dense :
                 // la ligne n'apparaît que lorsqu'un fait existe, et jamais
                 // pour un média protégé.
@@ -352,6 +359,10 @@ struct FocalQuotedReplyView: View, Equatable {
     /// La face d'un média cité par un MESSAGE quand aucune vignette ne voyage
     /// — poster ou vocal (#8230). La règle partagée des deux peaux tranche la
     /// protection d'abord ; une story garde sa vignette, jamais une face.
+    private var quotedContentCard: ContentLinkMatch? {
+        reply.isStory ? nil : QuotedReplyPresentation.contentCard(for: reference)
+    }
+
     private var quotedMessageMediaFace: QuotedReplyPresentation.MediaFace? {
         guard thumbnailURL == nil, !reply.isStory else { return nil }
         return QuotedReplyPresentation.mediaFace(for: reference)

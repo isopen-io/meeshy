@@ -2235,6 +2235,33 @@ model FriendRequest {
   @@index([senderId, status, createdAt])
 }
 
+/// Le JOURNAL des suggestions d'amis du jour (#21314) : une ligne par personne
+/// proposée à `userId` un jour UTC donné. La première lecture du jour l'écrit,
+/// les suivantes le relisent : la sélection ne bouge pas de la journée. Il porte
+/// aussi le délai de retour (`FRIEND_SUGGESTION_COOLDOWN_DAYS`) : une personne
+/// proposée ou écartée n'est pas reproposée tant qu'une ligne récente existe.
+model FriendSuggestion {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  /// Le lecteur à qui la personne est proposée.
+  userId          String    @db.ObjectId
+  suggestedUserId String    @db.ObjectId
+  /// Jour UTC de la sélection, `AAAA-MM-JJ` (`friendSuggestionDay`).
+  day             String
+  /// Rang dans la sélection du jour, 0 = la première.
+  rank            Int
+  /// Ce qui reliait les deux personnes à la sélection (`FriendSuggestionReason[]`).
+  reasons         Json
+  /// Écartée par le lecteur ; `null` = toujours proposée.
+  dismissedAt     DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@unique([userId, suggestedUserId, day])
+  // La sélection du jour et la fenêtre du délai de retour : préfixe lecteur, borne sur le jour.
+  @@index([userId, day])
+  // La purge d'un compte efface aussi les lignes où il est la personne proposée.
+  @@index([suggestedUserId])
+}
+
 /// Un passage de niveau dans l'histoire d'un lien (`UserRelation.transitions`).
 ///
 /// Embarqué plutôt qu'une collection `UserRelationTransition` : l'historique

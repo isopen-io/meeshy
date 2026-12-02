@@ -2,12 +2,12 @@ package me.meeshy.sdk.friend
 
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.cache.CacheResult
-import me.meeshy.sdk.net.api.UserSearchResult
+import me.meeshy.sdk.model.friend.FriendSuggestion
 import org.junit.Test
 
 class DiscoverSuggestionsTest {
 
-    private fun user(id: String) = UserSearchResult(id = id, username = id)
+    private fun user(id: String) = FriendSuggestion(id = id, username = id)
 
     @Test
     fun `a cold empty cache is a loading skeleton`() {

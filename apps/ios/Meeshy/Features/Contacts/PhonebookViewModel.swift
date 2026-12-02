@@ -79,7 +79,7 @@ final class PhonebookViewModel: ObservableObject {
 
         var result = contacts
         switch activeFilter {
-        case .all: break
+        case .all: result = Self.meeshyFirst(result)
         case .meeshy: result = result.filter(\.isOnMeeshy)
         case .invitable: result = result.filter { !$0.isOnMeeshy }
         }
@@ -96,6 +96,11 @@ final class PhonebookViewModel: ObservableObject {
                 || contact.emails.contains { $0.contains(query) }
                 || contact.phoneNumbers.contains { $0.contains(query) }
         }
+    }
+
+    /// « Sur Meeshy » d'abord, « À inviter » ensuite (#21317) — l'ordre servi est gardé dans chaque groupe.
+    nonisolated static func meeshyFirst(_ contacts: [DirectoryContact]) -> [DirectoryContact] {
+        contacts.filter(\.isOnMeeshy) + contacts.filter { !$0.isOnMeeshy }
     }
 
     var isEmpty: Bool { contacts.isEmpty }

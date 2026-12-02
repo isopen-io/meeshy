@@ -41,24 +41,15 @@ enum PeopleTab: String, CaseIterable, Hashable {
     }
 }
 
-/// Sub-tabs of the **Découverte d'utilisateurs Meeshy** view (`PeopleDiscoveryView`).
+/// La section de la vue Amis (`PeopleDiscoveryView`) que désigne un lien (`Route.peopleDiscovery(DiscoveryTab)`).
 ///
-/// Moved out of the contact directory so the Contacts tab stays an exploitable
-/// annuaire. Reachable from the floating menu ladder and from deep links
-/// (`Route.peopleDiscovery(DiscoveryTab)`). Order is the on-screen order:
-/// Decouvrir (the search landing) first, then Demandes, then Bloques.
+/// La vue Amis n'a plus d'onglets (#21317) : ces valeurs ne survivent que pour les liens existants.
+/// `discover` et `requests` mènent au haut de la liste (« À répondre » y est la première section),
+/// `blocked` ouvre la feuille des personnes bloquées (`FriendsPanel`).
 enum DiscoveryTab: String, CaseIterable, Hashable {
     case discover = "Decouvrir"
     case requests = "Demandes"
     case blocked = "Bloques"
-
-    var icon: String {
-        switch self {
-        case .discover: return "magnifyingglass"
-        case .requests: return "person.badge.plus"
-        case .blocked: return "hand.raised.fill"
-        }
-    }
 }
 
 // MARK: - Filter Enums
@@ -94,6 +85,7 @@ enum ContactFilter: String, CaseIterable {
     }
 }
 
+/// Le sens d'une section de demandes de la vue Amis : reçues (« À répondre ») ou envoyées (« En attente »).
 enum RequestFilter: String, CaseIterable {
     case received = "Recues"
     case sent = "Envoyees"
@@ -286,7 +278,7 @@ struct ContactsSearchField: View {
 }
 
 /// La pastille de filtre de l'annuaire — trois onglets la dessinaient chacun
-/// (RequestsTab garde la sienne : paddings et compteur différents).
+/// (contacts, répertoire, affiliés).
 struct ContactsFilterChip: View {
     let title: String
     let isSelected: Bool

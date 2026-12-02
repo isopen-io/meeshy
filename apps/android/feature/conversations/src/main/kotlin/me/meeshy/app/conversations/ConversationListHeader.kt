@@ -5,8 +5,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.LockReset
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NoEncryption
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -19,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
+import me.meeshy.sdk.model.friend.FriendRequestsBadge
 import me.meeshy.ui.component.chrome.CollapsibleHeader
 import me.meeshy.ui.component.chrome.CollapsibleHeaderActionButton
 
@@ -37,6 +42,9 @@ internal fun ConversationListHeader(
     onNewConversation: () -> Unit,
     scrollOffsetDp: Float? = null,
     pinnedBand: (@Composable (reveal: Float) -> Unit)? = null,
+    pendingFriendRequests: Int = 0,
+    onOpenFriendsMap: () -> Unit = {},
+    onOpenFriends: () -> Unit = {},
 ) {
     CollapsibleHeader(
         title = stringResource(R.string.conversations_title),
@@ -68,6 +76,20 @@ internal fun ConversationListHeader(
                     onRemove = onRemoveMasterPin,
                     enabled = actionsVisible,
                 )
+                ConversationHeaderAction.FRIENDS_MAP -> CollapsibleHeaderActionButton(
+                    icon = Icons.Filled.Map,
+                    contentDescription = stringResource(R.string.conversations_header_friends_map),
+                    onClick = onOpenFriendsMap,
+                    enabled = actionsVisible,
+                    diameter = ACTION_DIAMETER,
+                    iconSize = ACTION_ICON,
+                    hapticOnClick = true,
+                )
+                ConversationHeaderAction.FRIENDS -> FriendsHeaderButton(
+                    pendingFriendRequests = pendingFriendRequests,
+                    onClick = onOpenFriends,
+                    enabled = actionsVisible,
+                )
                 ConversationHeaderAction.CREATE_SHARE_LINK -> CollapsibleHeaderActionButton(
                     icon = Icons.Filled.AddLink,
                     contentDescription = stringResource(R.string.conversations_create_share_link),
@@ -88,6 +110,28 @@ internal fun ConversationListHeader(
                 )
             }
         }
+    }
+}
+
+/** Le bouton Amis (#21316) : ouvre la vue Amis et porte la pastille des demandes reçues en attente. */
+@Composable
+internal fun FriendsHeaderButton(pendingFriendRequests: Int, onClick: () -> Unit, enabled: Boolean = true) {
+    val badge = FriendRequestsBadge.text(pendingFriendRequests)
+    val label = if (badge == null) {
+        stringResource(R.string.conversations_header_friends)
+    } else {
+        stringResource(R.string.conversations_header_friends_pending, pendingFriendRequests)
+    }
+    BadgedBox(badge = { if (badge != null) Badge { Text(badge) } }) {
+        CollapsibleHeaderActionButton(
+            icon = Icons.Filled.People,
+            contentDescription = label,
+            onClick = onClick,
+            enabled = enabled,
+            diameter = ACTION_DIAMETER,
+            iconSize = ACTION_ICON,
+            hapticOnClick = true,
+        )
     }
 }
 

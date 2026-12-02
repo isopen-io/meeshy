@@ -260,8 +260,23 @@ describe('MeeshyGlassPill — le retrait', () => {
     render(stowed('stowed'));
     const content = container.querySelector('[data-kit-pill-content]');
     expect(content?.hasAttribute('inert')).toBe(true);
-    expect(content?.getAttribute('aria-hidden')).toBe('true');
+    expect(pill(container).getAttribute('aria-hidden')).toBe('true');
     expect(pill(container).getAttribute('data-presence')).toBe('stowed');
+  });
+
+  test('rangée avec un dessus, le groupe nommé quitte lui aussi le lecteur d’écran, et y revient avec elle', () => {
+    const carried = (presence: MeeshyGlassPillPresence) => (
+      <MeeshyGlassPill label="Options du texte" presence={presence} above={<p>Couleur</p>}>
+        {tools(2)}
+      </MeeshyGlassPill>
+    );
+    const container = mount(carried('shown'));
+    expect(pill(container).getAttribute('role')).toBe('group');
+    expect(pill(container).hasAttribute('aria-hidden')).toBe(false);
+    render(carried('stowed'));
+    expect(pill(container).getAttribute('aria-hidden')).toBe('true');
+    render(carried('shown'));
+    expect(pill(container).hasAttribute('aria-hidden')).toBe(false);
   });
 
   test('un toucher pendant le retrait appelle onRevive une fois, sans prendre le toucher', () => {
@@ -396,6 +411,12 @@ describe('MeeshyGlassPill — le clavier', () => {
     act(() => buttons[1]?.focus());
     press(buttons[1] as HTMLElement, 'ArrowRight');
     expect(document.activeElement).toBe(buttons[0]);
+  });
+
+  test('une rangée qui arrive après la pose n’a, elle aussi, qu’un seul arrêt de tabulation', () => {
+    const container = mount(<MeeshyGlassPill label="Pilule" primary={primary} />);
+    render(<MeeshyGlassPill label="Pilule" primary={primary}>{tools(3)}</MeeshyGlassPill>);
+    expect(stops(container)).toEqual([0, -1, -1]);
   });
 
   test('un bouton retiré de la rangée rend l’arrêt de tabulation au premier restant', () => {
@@ -629,6 +650,49 @@ describe('le moteur du morphisme', () => {
     } finally {
       globalThis.ResizeObserver = realObserver;
     }
+  });
+});
+
+describe('le moteur du morphisme est prêt avant le premier dessus', () => {
+  type Idle = { readonly scheduled: (() => void)[]; readonly cancelled: number[] };
+
+  const freshPill = (tag: string): Promise<typeof import('./meeshy-glass-pill')> => import(`./meeshy-glass-pill?idle=${tag}`);
+
+  const withIdle = async (run: (idle: Idle) => Promise<void>): Promise<void> => {
+    const idle: Idle = { scheduled: [], cancelled: [] };
+    const host = window as unknown as { requestIdleCallback?: unknown; cancelIdleCallback?: unknown };
+    const saved = { request: host.requestIdleCallback, cancel: host.cancelIdleCallback };
+    host.requestIdleCallback = (callback: () => void): number => idle.scheduled.push(callback);
+    host.cancelIdleCallback = (id: number): void => void idle.cancelled.push(id);
+    try {
+      await run(idle);
+    } finally {
+      host.requestIdleCallback = saved.request;
+      host.cancelIdleCallback = saved.cancel;
+    }
+  };
+
+  test('une pilule sans dessus charge le moteur au repos du navigateur, une seule fois', async () => {
+    await withIdle(async (idle) => {
+      const fresh = await freshPill('load');
+      mount(<fresh.MeeshyGlassPill label="Pilule">{tools(3)}</fresh.MeeshyGlassPill>);
+      expect(idle.scheduled.length).toBe(1);
+      await act(async () => {
+        idle.scheduled[0]?.();
+        await fresh.loadMeeshyGlassPillMorph();
+      });
+      mount(<fresh.MeeshyGlassPill label="Pilule">{tools(2)}</fresh.MeeshyGlassPill>);
+      expect(idle.scheduled.length).toBe(1);
+    });
+  });
+
+  test('une pilule quittée avant le repos du navigateur ne laisse rien en attente', async () => {
+    await withIdle(async (idle) => {
+      const fresh = await freshPill('leave');
+      mount(<fresh.MeeshyGlassPill label="Pilule">{tools(3)}</fresh.MeeshyGlassPill>);
+      render(<div />);
+      expect(idle.cancelled).toEqual([1]);
+    });
   });
 });
 

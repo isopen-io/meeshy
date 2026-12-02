@@ -8,6 +8,7 @@ import enVerifyEmail from './catalog-en-verify-email';
 import enDevicePush from './catalog-en-device-push';
 import enPassword from './catalog-en-password';
 import enAccounts from './catalog-en-accounts';
+import enFriends from './catalog-en-friends';
 import enSettingsStrata from './catalog-en-settings-strata';
 import enCall from './catalog-en-call';
 import enRowActions from './catalog-en-row-actions';
@@ -227,6 +228,7 @@ const en = {
   ...enPassword,
   ...enDevicePush,
   ...enAccounts,
+  ...enFriends,
   ...enSettingsStrata,
   ...enCall,
   ...enRowActions,
@@ -265,7 +267,6 @@ const en = {
   'root.menu.links': 'My links',
   'root.menu.notifications': 'Notifications',
   'root.menu.calls': 'Calls',
-  'root.menu.discover': 'Discover',
   'root.menu.communities': 'Communities',
   'root.menu.settings': 'Settings',
   'root.menu.profile': 'Profile',
@@ -590,13 +591,8 @@ const en = {
   'calls.loading': 'Loading the call log',
   'calls.allLoaded': 'All calls from the last three months are loaded',
 
-  'discover.tabs': 'Discovery sections',
-  'discover.tab.discover': 'Discover',
-  'discover.tab.requests': 'Requests',
   'discover.tab.blocked': 'Blocked',
   'discover.tab.circles': 'Circles',
-  'discover.tab.requests.count.one': 'Requests, {count} received',
-  'discover.tab.requests.count.other': 'Requests, {count} received',
   'discover.invite.title': 'Invite by email',
   'discover.invite.placeholder': 'Email address',
   'discover.invite.send': 'Send',
@@ -620,12 +616,7 @@ const en = {
   'discover.connection.blocked': 'Blocked',
   'discover.connection.acceptLabel': 'Accept the request from {name}',
   'discover.connection.rejectLabel': 'Decline the request from {name}',
-  'discover.requests.filters': 'Filter requests',
-  'discover.requests.received': 'Received',
-  'discover.requests.sent': 'Sent',
   'discover.requests.cancel': 'Cancel',
-  'discover.requests.empty.received.title': 'No requests received',
-  'discover.requests.empty.sent.title': 'No requests sent',
   'discover.blocked.unblock': 'Unblock',
   'discover.blocked.unblockLabel': 'Unblock {name}',
   'discover.blocked.confirm.title': 'Unblock?',
@@ -653,8 +644,6 @@ const en = {
   'discover.announce.offline': 'Offline: nothing was sent.',
 
 
-  'a11y.floating.rung.discover.requests.one': 'Discover, {count} request received',
-  'a11y.floating.rung.discover.requests.other': 'Discover, {count} requests received',
   'a11y.floating.rung.game.chest-ready': 'My Legend, Offering ready',
   'a11y.floating.rung.game.flame-at-risk': 'My Legend, Flame in danger',
   'a11y.floating.rung.game.both': 'My Legend, Offering ready, Flame in danger',

@@ -44,6 +44,9 @@
   "friend-requests/:bucket": {
    "named": "@tanstack#InfiniteData<FriendRequestsPage, string | null>"
   },
+  "friend-suggestions": {
+   "ref": "__type"
+  },
   "hashtags/:tag": {
    "named": "@tanstack#InfiniteData<HashtagPage, number>"
   },

@@ -383,20 +383,20 @@ struct FeedView: View {
             VStack(spacing: 0) {
                 // Compact story trail that TAKES THE TITLE'S PLACE in the bar —
                 // reveals as the full-size trail scrolls up under it, so a
-                // scrolled feed shows the trail instead of « Meeshy Feed ».
+                // scrolled feed shows the trail instead of « Feed ».
                 // Seul ce reader se re-rend au fil du défilement — cette
                 // racine écrit `scrollRelay.offset` sans s'y abonner.
                 ScrollOffsetReader(relay: scrollRelay) { offset in
                     CollapsibleHeader(
-                        title: "Meeshy Feed",
+                        title: "Feed",
                         scrollOffset: offset,
                         showBackButton: false,
                         titleColor: theme.textPrimary,
                         backArrowColor: MeeshyColors.indigo500,
                         backgroundColor: theme.backgroundPrimary,
-                        // Deux lectures du même feed dans le slot trailing : les
-                        // Réels et « À proximité ». La carte des posts d'hier vit
-                        // désormais dans cette dernière (mode Discover, staff).
+                        // Le slot trailing : les Réels, la carte des publications
+                        // (l'ancienne « À proximité », où vit la carte des posts
+                        // d'hier — mode Discover, staff) et les Amis (#21316).
                         trailing: { feedHeaderActions },
                         titleAccessory: {
                             AnyView(
@@ -434,15 +434,16 @@ struct FeedView: View {
         }
     }
 
-    /// Actions du header, dans l'ordre de lecture : les Réels, puis « À
-    /// proximité ». Les deux ouvrent une autre LECTURE du même feed — elles
-    /// vont ensemble ; le chemin iPhone (`ThemedFeedOverlay.feedHeaderActions`)
-    /// porte la même paire. La carte des posts du feed (bouton `map`) a fusionné dans « À proximité » — mode
-    /// Discover, réservé au staff de la plateforme.
+    /// Actions du header, dans l'ordre de lecture : les Réels, la CARTE, puis les
+    /// Amis (#21316). Le chemin iPhone (`ThemedFeedOverlay.feedHeaderActions`)
+    /// porte le même trio. La carte est l'ancienne entrée « À proximité » : elle
+    /// ouvre la carte des publications, et la carte des posts du feed y vit
+    /// toujours (mode Discover, réservé au staff de la plateforme).
     private var feedHeaderActions: some View {
         HStack(spacing: MeeshySpacing.sm) {
             reelsButton
-            nearbyButton
+            mapButton
+            FriendsHeaderButton(chrome: .plain)
         }
         // La marge droite vient du header (`CollapsibleHeaderMetrics.trailingActionsInset`),
         // pas d'un padding local : posée ici, elle divergeait de celle de la
@@ -484,16 +485,14 @@ struct FeedView: View {
         .accessibilityIdentifier("feed.header.reels")
     }
 
-    /// Troisième entrée du header : la découverte par PROXIMITÉ. Distincte de
-    /// la carte des posts juste à sa gauche, et il faut le dire — celle-ci
-    /// montre les posts DU FEED qui portent un lieu, celle-là interroge le
-    /// serveur pour tout ce qui est découvrable AUTOUR, feed ou pas.
-    private var nearbyButton: some View {
+    /// LE bouton carte du header : la carte des publications par PROXIMITÉ. Elle
+    /// interroge le serveur pour tout ce qui est découvrable AUTOUR, feed ou pas.
+    private var mapButton: some View {
         Button {
             HapticFeedback.light()
             routerCommands.push(.nearbyDiscovery())
         } label: {
-            Image(systemName: "dot.radiowaves.left.and.right")
+            Image(systemName: "map.fill")
                 .font(.system(size: MeeshyIconSize.md, weight: .semibold))
                 .foregroundStyle(MeeshyColors.indigo500)
                 .frame(width: 36, height: 36)

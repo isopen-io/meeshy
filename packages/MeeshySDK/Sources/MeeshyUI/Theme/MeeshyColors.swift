@@ -151,6 +151,19 @@ public nonisolated struct MeeshyColors {
     public static let orange500Hex = "F97316"
     public static let amber500Hex = "F59E0B"
 
+    // MARK: - Teintes des publications sur la carte (#21324)
+
+    /// Post, réel, story : choisies hors du vert, de l'ambre et du rouge, qui disent déjà Ami, Proche et Sang.
+    public static let publicationPostHex = "6366F1"
+    public static let publicationReelHex = "EC4899"
+    public static let publicationStoryHex = "22D3EE"
+    /// Une zone sous l'effectif minimal : ni type ni compte, donc aucune teinte de type.
+    public static let publicationNeutralHex = "9CA3AF"
+
+    public static let publicationPost = Color(hex: publicationPostHex)
+    public static let publicationReel = Color(hex: publicationReelHex)
+    public static let publicationStory = Color(hex: publicationStoryHex)
+
     // MARK: - Teintes de tuile (#8877)
 
     public static let tileCoral = Color(hex: "FF6B6B")
