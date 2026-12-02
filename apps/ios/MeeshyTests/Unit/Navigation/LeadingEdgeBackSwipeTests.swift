@@ -5,6 +5,7 @@ import SwiftUI
 /// **Un flux ouvert depuis une conversation se referme par le bord de début**
 /// (#21339) : le geste suit le doigt, reste annulable jusqu'à 75 % de la
 /// largeur, et ne part que d'une lisière de 20 pt.
+@MainActor
 final class LeadingEdgeBackSwipeTests: XCTestCase {
 
     func test_offset_followsTheFingerTowardTheReadingBack_only() {
