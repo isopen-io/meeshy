@@ -88,17 +88,19 @@ export function MeeshyGlass({
 export function MeeshyGlassScope({
   tone,
   opaque,
+  nested,
   children,
 }: {
   readonly tone: MeeshyGlassTone;
   readonly opaque?: boolean;
+  readonly nested?: boolean;
   readonly children?: ReactNode;
 }) {
   const host = useContext(MeeshyGlassHostContext);
   const forced = opaque ?? host.opaque;
   return (
     <div data-glass-scope="" data-glass-tone={tone} className="glass-scope">
-      <MeeshyGlassHostContext.Provider value={hostOf({ tone, nested: host.nested, opaque: forced })}>{children}</MeeshyGlassHostContext.Provider>
+      <MeeshyGlassHostContext.Provider value={hostOf({ tone, nested: nested ?? host.nested, opaque: forced })}>{children}</MeeshyGlassHostContext.Provider>
     </div>
   );
 }
