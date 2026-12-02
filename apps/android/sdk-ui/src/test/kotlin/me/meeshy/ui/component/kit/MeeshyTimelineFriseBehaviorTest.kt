@@ -422,6 +422,23 @@ class MeeshyTimelineFriseBehaviorTest {
     }
 
     @Test
+    fun `tres zoomee, une barre plus large que la mise en page ne plante pas et se rogne`() {
+        val long = MeeshyTimelineFriseTrack(id = "long", name = "Long", icon = MeeshyIcons.Photo, range = 0.0..7200.0)
+        val frozen = MeeshyTimelineFriseFrozen(viewport = MeeshyTimelineFriseViewport(3600.0, 3.0))
+        compose.setContent {
+            MeeshyTheme(darkTheme = false) {
+                MeeshyTimelineFrise(
+                    names = names, tracks = listOf(long), duration = 7200.0, minimumSpan = 0.3, timeText = ::text,
+                    onSelect = { id, time -> selected += id to time }, modifier = Modifier.width(372.dp), frozen = frozen,
+                ) { Box(Modifier.fillMaxSize()) }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Long").assertExists()
+    }
+
+    @Test
     fun `l'accroche montre sa ligne et son etiquette, rien d'autre ne les montre`() {
         val hold = MeeshyTimelineFriseHold("texte", MeeshyTimelineFrisePart.Move, MeeshyTimelineFriseDrag(4.0..9.0, 9.0))
         show { Frise(frozen = MeeshyTimelineFriseFrozen(hold = hold)) }

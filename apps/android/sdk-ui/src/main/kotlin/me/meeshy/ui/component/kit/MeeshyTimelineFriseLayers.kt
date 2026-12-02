@@ -137,7 +137,7 @@ internal fun Modifier.friseBarChrome(recipe: MeeshyTimelineFriseRecipe, alpha: (
 /** Le halo : trois couronnes de plus en plus larges et pâles (aucun flou, aucun filtre). */
 private class HaloLayer(val reach: Float, val strength: Float)
 
-private val HALO_LAYERS = listOf(HaloLayer(0.17f, 0.9f), HaloLayer(0.5f, 0.45f), HaloLayer(0.83f, 0.2f))
+private val HALO_LAYERS = listOf(HaloLayer(0.17f, 0.6f), HaloLayer(0.5f, 0.3f), HaloLayer(0.83f, 0.12f))
 
 /** Une poignée : un trait blanc de 10 dans le bout de la barre, à liseré sombre ; l'anneau de focus ne se montre qu'au clavier. */
 internal fun DrawScope.drawFriseHandle(
@@ -182,7 +182,8 @@ internal fun DrawScope.drawFrisePlayhead(recipe: MeeshyTimelineFriseRecipe, x: F
     val halo = MeeshyTimelineFriseRecipe.PLAYHEAD_HALO_RADIUS.toPx()
     val start = Offset(x, top + cap / 2)
     val end = Offset(x, bottom)
-    drawLine(recipe.haloColor.copy(alpha = recipe.haloColor.alpha * 0.4f), start, end, strokeWidth = line + halo)
+    drawLine(recipe.haloColor.copy(alpha = recipe.haloColor.alpha * 0.2f), start, end, strokeWidth = line + halo)
+    drawLine(recipe.haloColor.copy(alpha = recipe.haloColor.alpha * 0.3f), start, end, strokeWidth = line + halo / 2)
     drawLine(recipe.edgeColor, start, end, strokeWidth = line + edge)
     drawLine(recipe.markColor, start, end, strokeWidth = line)
     drawFriseDiamond(recipe, Offset(x, top + cap / 2), cap, edge)

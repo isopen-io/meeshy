@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -252,8 +251,8 @@ private fun FriseTimeArea(
                 }
             }
         }
-        FriseSnapGuide(controller, recipe, themeInk, laneWidthPx = controller.laneWidthPx, reduceMotion = reduceMotion)
-        FrisePlayhead(controller, recipe, visible)
+        FriseSnapGuide(controller, recipe, themeInk, laneWidthPx = controller.laneWidthPx, reduceMotion = reduceMotion, modifier = Modifier.matchParentSize())
+        FrisePlayhead(controller, recipe, visible, Modifier.matchParentSize())
     }
 }
 
@@ -303,6 +302,7 @@ private fun FriseSnapGuide(
     themeInk: Color,
     laneWidthPx: Float,
     reduceMotion: Boolean,
+    modifier: Modifier,
 ) {
     val inputs = controller.inputs
     val visible = controller.visible
@@ -320,11 +320,11 @@ private fun FriseSnapGuide(
     val density = LocalDensity.current
     val inset = with(density) { MeeshyTimelineFriseRecipe.TIME_INSET.toPx() }
     val x = inset + visible.fraction(time).toFloat() * laneWidthPx
-    Canvas(Modifier.fillMaxSize().semantics { testTag = MeeshyTimelineFriseTags.SNAP_LINE }) { drawFriseSnapLine(recipe, themeInk, x, fade.value) }
+    Canvas(modifier.semantics { testTag = MeeshyTimelineFriseTags.SNAP_LINE }) { drawFriseSnapLine(recipe, themeInk, x, fade.value) }
     val text = inputs.timeText(time, MeeshyTimelineFriseTimeStyle.Snap)
     if (text.isNotEmpty()) {
         Box(
-            Modifier
+            modifier
                 .graphicsLayer { alpha = fade.value }
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(Constraints())
@@ -338,9 +338,14 @@ private fun FriseSnapGuide(
 
 /** La tête : seule couche à lire l'horloge, au dessin ; hors de la fenêtre visible, elle n'est pas dessinée. */
 @Composable
-private fun FrisePlayhead(controller: FriseController, recipe: MeeshyTimelineFriseRecipe, visible: MeeshyTimelineFriseViewport) {
+private fun FrisePlayhead(
+    controller: FriseController,
+    recipe: MeeshyTimelineFriseRecipe,
+    visible: MeeshyTimelineFriseViewport,
+    modifier: Modifier,
+) {
     val playhead = controller.inputs.playhead ?: return
-    Canvas(Modifier.fillMaxSize().semantics { testTag = MeeshyTimelineFriseTags.PLAYHEAD }) {
+    Canvas(modifier.semantics { testTag = MeeshyTimelineFriseTags.PLAYHEAD }) {
         val place = visible.fraction(playhead())
         if (place < 0.0 || place > 1.0) return@Canvas
         val top = (MeeshyTimelineFriseRecipe.RULER_HEIGHT - MeeshyTimelineFriseRecipe.RULER_DRAWN_HEIGHT).toPx() / 2 - MeeshyTimelineFriseRecipe.PLAYHEAD_OVERFLOW.toPx()

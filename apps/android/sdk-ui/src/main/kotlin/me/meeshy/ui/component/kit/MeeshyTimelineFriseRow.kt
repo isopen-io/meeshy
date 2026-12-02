@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -150,6 +152,8 @@ internal fun FriseRow(
             val end = view.fraction(shownEnd.value.toDouble()).toFloat() * widthPx
             val handleWidthPx = with(density) { MeeshyTimelineFriseRecipe.HANDLE_WIDTH.toPx() }
             val barWidth = maxOf(handleWidthPx / 2, end - start)
+            val drawnStart = start.coerceIn(-BAR_OVERFLOW_PX, widthPx + BAR_OVERFLOW_PX)
+            val drawnWidth = maxOf(handleWidthPx / 2, end.coerceIn(-BAR_OVERFLOW_PX, widthPx + BAR_OVERFLOW_PX) - drawnStart)
             touch.barStart = start
             touch.barEnd = start + barWidth
             val shape = RoundedCornerShape(MeeshyTimelineFriseRecipe.RADIUS)
@@ -185,12 +189,24 @@ internal fun FriseRow(
                 )
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(start.roundToInt(), ((rowHeightPx - barHeightPx) / 2).roundToInt()) }
-                        .size(width = with(density) { barWidth.toDp() }, height = barHeight)
-                        .graphicsLayer { alpha = dimming.value }
-                        .friseBarChrome(recipe) { selection.value },
+                        .fillMaxSize()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(
+                                Constraints.fixed(drawnWidth.roundToInt().coerceAtLeast(0), barHeightPx.roundToInt()),
+                            )
+                            layout(constraints.maxWidth, constraints.maxHeight) {
+                                placeable.place(drawnStart.roundToInt(), ((rowHeightPx - barHeightPx) / 2).roundToInt())
+                            }
+                        },
                 ) {
-                    Box(Modifier.fillMaxSize().clip(shape).clearAndSetSemantics {}) { FriseBarContent(track, content) }
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = dimming.value }
+                            .friseBarChrome(recipe) { selection.value },
+                    ) {
+                        Box(Modifier.fillMaxSize().clip(shape).clearAndSetSemantics {}) { FriseBarContent(track, content) }
+                    }
                 }
                 if (model.isSelected) FriseKeyframes(model, widthPx, rowHeightPx, shownStart)
                 if (model.isSelected && model.isAdjustable) {
@@ -200,6 +216,12 @@ internal fun FriseRow(
         }
     }
 }
+
+/**
+ * Ce que la barre garde de part et d'autre de la rangée quand le zoom la déborde : une contrainte de mise en page ne représente
+ * pas une largeur sans borne, et ce qui est hors de la rangée est rogné de toute façon.
+ */
+private const val BAR_OVERFLOW_PX = 4000f
 
 /** Le contenu de l'hôte : sa clé est la piste, pas la fenêtre en cours — la frise lui rend la MÊME fermeture tant qu'un geste dure. */
 @Composable
