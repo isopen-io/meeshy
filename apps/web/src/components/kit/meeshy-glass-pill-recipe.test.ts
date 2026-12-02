@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import {
   meeshyGlassPillBottomMargin,
   meeshyGlassPillCarriesGlass,
+  meeshyGlassPillEasing,
   meeshyGlassPillFit,
+  meeshyGlassPillMorph,
   meeshyGlassPillPlace,
   meeshyGlassPillPresenceRule,
   meeshyGlassPillRecipe,
@@ -189,5 +191,34 @@ describe('MeeshyGlassPillStep — les flèches de la rangée', () => {
   test('sans bouton ciblé, → va au premier et ← au dernier', () => {
     expect(meeshyGlassPillStep({ key: 'ArrowRight', index: -1, count: 3, rtl: false })).toBe(0);
     expect(meeshyGlassPillStep({ key: 'ArrowLeft', index: -1, count: 3, rtl: false })).toBe(2);
+  });
+});
+
+describe('MeeshyGlassPillMorph — le verre suit la taille de son contenu', () => {
+  const rest = { width: 172, height: 64 };
+  const grown = { width: 366, height: 200 };
+
+  test('le verre repart de son ancienne taille vue comme une échelle de la nouvelle', () => {
+    const plan = meeshyGlassPillMorph({ from: rest, to: grown, reduceMotion: false });
+    expect(plan).toEqual({ kind: 'scale', ms: 260, from: `scale(${172 / 366}, ${64 / 200})` });
+  });
+
+  test('le morphisme est interruptible : il repart d’une taille intermédiaire quelconque', () => {
+    const plan = meeshyGlassPillMorph({ from: { width: 250.5, height: 120 }, to: grown, reduceMotion: false });
+    expect(plan?.kind).toBe('scale');
+  });
+
+  test('la première mesure, un arrondi ou une taille absurde ne jouent rien', () => {
+    expect(meeshyGlassPillMorph({ from: rest, to: { width: 172.2, height: 64.3 }, reduceMotion: false })).toBeNull();
+    expect(meeshyGlassPillMorph({ from: { width: 0, height: 0 }, to: grown, reduceMotion: false })).toBeNull();
+    expect(meeshyGlassPillMorph({ from: rest, to: { width: Number.NaN, height: 10 }, reduceMotion: false })).toBeNull();
+  });
+
+  test('« réduire les animations » : un fondu de 200 ms, jamais d’échelle', () => {
+    expect(meeshyGlassPillMorph({ from: rest, to: grown, reduceMotion: true })).toEqual({ kind: 'fade', ms: 200 });
+  });
+
+  test('la courbe est celle de la planche', () => {
+    expect(meeshyGlassPillEasing()).toBe('cubic-bezier(0.2, 0.9, 0.3, 1)');
   });
 });

@@ -489,6 +489,27 @@ describe('MeeshyGlass', () => {
     expect(surface(container).getAttribute('data-glass-material')).toBe('opaque');
   });
 
+  test('le scope peut déclarer ses enfants emboîtés : aucune seconde matière, le ton gardé', () => {
+    const container = mount(
+      <MeeshyGlassScope tone="onLight" nested>
+        <MeeshyGlass>x</MeeshyGlass>
+      </MeeshyGlassScope>,
+    );
+    expect(surface(container).hasAttribute('data-glass-nested')).toBe(true);
+    expect(surface(container).getAttribute('data-glass-tone')).toBe('onLight');
+  });
+
+  test('un scope qui ne dit rien de l’emboîtement garde celui de son hôte', () => {
+    const container = mount(
+      <MeeshyGlassScope tone="deep" nested>
+        <MeeshyGlassScope tone="plain">
+          <MeeshyGlass>x</MeeshyGlass>
+        </MeeshyGlassScope>
+      </MeeshyGlassScope>,
+    );
+    expect(surface(container).hasAttribute('data-glass-nested')).toBe(true);
+  });
+
   test('le contenu garde son nom accessible, la surface n’ajoute ni rôle ni nom', () => {
     const container = mount(
       <MeeshyGlass as="button" aria-label="Fermer" interactive>
