@@ -9,13 +9,15 @@
  *  - filtrage expiresAt (contenu éphémère expiré exclu)
  *  - ordre par distance préservé après la relecture Prisma (le $in ne garantit rien)
  *  - forme de pagination (racine, pas sous meta)
- *  - forme du regroupement density ({cellLat, cellLng, count})
+ *  - forme du regroupement density ({cellLat, cellLng, count, byType?}) : compte par type
+ *    au seuil d'effectif, présence seule en dessous, blocages écartés, coupe bornée (#21321)
  *  - cellSizeKm calé sur un des tiers de grille
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
 import { registerNearbyRoutes } from '../nearby';
+import { conditionalGetOnSend } from '../../../utils/etag';
 
 function auth(userId = 'user-abc') {
   return async (request: unknown) => {
@@ -26,8 +28,9 @@ function auth(userId = 'user-abc') {
   };
 }
 
-async function buildApp(prisma: unknown, userId = 'user-abc') {
+async function buildApp(prisma: unknown, userId = 'user-abc', options: { conditionalGet?: boolean } = {}) {
   const app = Fastify();
+  if (options.conditionalGet) app.addHook('onSend', conditionalGetOnSend);
   // #16894 — les deux lectures du blocage (`getBlockRelatedUserIds`) : personne ici.
   const user = { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) };
   registerNearbyRoutes(app, { user, ...(prisma as object) } as unknown as import('@meeshy/shared/prisma/client').PrismaClient, auth(userId));
@@ -220,6 +223,20 @@ describe('GET /posts/nearby', () => {
   });
 });
 
+const DENSITY_URL = `/posts/nearby/density?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5&cellSizeKm=1`;
+
+async function densite(rows: unknown[], prisma: object = {}, options: { conditionalGet?: boolean } = {}) {
+  const runCommandRaw = jest.fn<(cmd: unknown) => Promise<unknown>>().mockResolvedValue({ cursor: { firstBatch: rows } });
+  const app = await buildApp({ $runCommandRaw: runCommandRaw, ...prisma }, 'user-abc', options);
+  return app.inject({ method: 'GET', url: DENSITY_URL });
+}
+
+async function densiteCommande(prisma: object = {}) {
+  const runCommandRaw = jest.fn<(cmd: unknown) => Promise<unknown>>().mockResolvedValue({ cursor: { firstBatch: [] } });
+  await (await buildApp({ $runCommandRaw: runCommandRaw, ...prisma })).inject({ method: 'GET', url: DENSITY_URL });
+  return { runCommandRaw };
+}
+
 describe('GET /posts/nearby/density', () => {
   it('test_nearbyDensity_rejectsOutOfBoundsParams_returns400', async () => {
     const runCommandRaw = jest.fn();
@@ -241,28 +258,159 @@ describe('GET /posts/nearby/density', () => {
 
   /**
    * Volontairement plus léger que /nearby : jamais de contenu complet, pas de
-   * second aller-retour Prisma.
+   * second aller-retour Prisma. #21321 : au seuil et au-dessus, la cellule
+   * porte son compte exact ET son compte par type.
    */
-  it('test_nearbyDensity_returnsGroupedCellShape_withoutFetchingFullPosts', async () => {
-    const runCommandRaw = jest.fn<(cmd: unknown) => Promise<unknown>>().mockResolvedValue({
-      cursor: {
-        firstBatch: [
-          { cellLat: 48.86, cellLng: 2.35, count: 12 },
-          { cellLat: 48.87, cellLng: 2.36, count: 3 },
-        ],
-      },
-    });
+  it('test_nearbyDensity_cellAtThreshold_servesExactCountAndByType_withoutFetchingFullPosts', async () => {
     const findMany = jest.fn();
-    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany } })).inject({
-      method: 'GET', url: `/posts/nearby/density?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5&cellSizeKm=1`,
-    });
+    const res = await densite([
+      { cellLat: 48.86, cellLng: 2.35, count: 12, post: 7, reel: 4, story: 1 },
+      { cellLat: 48.87, cellLng: 2.36, count: 3, post: 0, reel: 3, story: 0 },
+    ], { post: { findMany } });
 
     expect(res.statusCode).toBe(200);
     expect(res.json().data).toEqual([
-      { cellLat: 48.86, cellLng: 2.35, count: 12 },
-      { cellLat: 48.87, cellLng: 2.36, count: 3 },
+      { cellLat: 48.86, cellLng: 2.35, count: 12, byType: { POST: 7, REEL: 4, STORY: 1 } },
+      { cellLat: 48.87, cellLng: 2.36, count: 3, byType: { POST: 0, REEL: 3, STORY: 0 } },
     ]);
     expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it('test_nearbyDensity_cellBelowThreshold_servesNoTypeAndMaskedCount', async () => {
+    const res = await densite([{ cellLat: 48.86, cellLng: 2.35, count: 2, post: 0, reel: 2, story: 0 }]);
+
+    expect(res.json().data).toEqual([{ cellLat: 48.86, cellLng: 2.35, count: 1 }]);
+    expect(res.payload).not.toContain('byType');
+  });
+
+  /** Un STATUS ne fait franchir le seuil à personne : le seuil se juge sur ce qui se peint. */
+  it('test_nearbyDensity_statusPadding_doesNotLiftACellOverTheThreshold', async () => {
+    const res = await densite([
+      { cellLat: 48.86, cellLng: 2.35, count: 3, post: 0, reel: 1, story: 0 },
+      { cellLat: 48.87, cellLng: 2.36, count: 3, post: 0, reel: 0, story: 0 },
+    ]);
+
+    expect(res.json().data).toEqual([
+      { cellLat: 48.86, cellLng: 2.35, count: 1 },
+      { cellLat: 48.87, cellLng: 2.36, count: 1 },
+    ]);
+  });
+
+  /** L'ancien client iOS décode `count: Int` non optionnel : chaque cellule le porte, entier ≥ 1. */
+  it('test_nearbyDensity_legacyClient_everyCellKeepsNumericCellLatCellLngCount', async () => {
+    const res = await densite([
+      { cellLat: 48.86, cellLng: 2.35, count: 12, post: 12, reel: 0, story: 0 },
+      { cellLat: 48.87, cellLng: 2.36, count: 1, post: 1, reel: 0, story: 0 },
+      { cellLat: 48.88, cellLng: 2.37, count: 4 },
+    ]);
+
+    const cells = res.json().data as Array<Record<string, unknown>>;
+    expect(cells).toHaveLength(3);
+    cells.forEach((cell) => {
+      expect(typeof cell.cellLat).toBe('number');
+      expect(typeof cell.cellLng).toBe('number');
+      expect(Number.isInteger(cell.count)).toBe(true);
+      expect(cell.count as number).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  /** Le VRAI sérialiseur de la route : rien de non déclaré ne part à côté d'une cellule. */
+  it('test_nearbyDensity_undeclaredRowField_isStrippedByTheResponseSchema', async () => {
+    const res = await densite([{ cellLat: 48.86, cellLng: 2.35, count: 3, post: 3, reel: 0, story: 0, authorIds: ['x'] }]);
+
+    expect(res.json()).toEqual({
+      success: true,
+      data: [{ cellLat: 48.86, cellLng: 2.35, count: 3, byType: { POST: 3, REEL: 0, STORY: 0 } }],
+    });
+  });
+
+  it('test_nearbyDensity_groupsCountsPerPostType', async () => {
+    const { runCommandRaw } = await densiteCommande();
+
+    const cmd = runCommandRaw.mock.calls[0][0] as { pipeline: Array<Record<string, unknown>> };
+    const group = cmd.pipeline[1].$group as Record<string, unknown>;
+    expect(group.count).toEqual({ $sum: 1 });
+    expect(group.post).toEqual({ $sum: { $cond: [{ $eq: ['$type', 'POST'] }, 1, 0] } });
+    expect(group.reel).toEqual({ $sum: { $cond: [{ $eq: ['$type', 'REEL'] }, 1, 0] } });
+    expect(group.story).toEqual({ $sum: { $cond: [{ $eq: ['$type', 'STORY'] }, 1, 0] } });
+  });
+
+  /**
+   * Sans `batchSize`, le premier lot d'un `aggregate` Mongo s'arrête à 101 documents et
+   * la route ne lit que lui : la borne est donc posée DANS la commande, après un tri
+   * total (les zones denses d'abord, puis la grille) pour que la coupe et l'ETag soient
+   * les mêmes à données égales.
+   */
+  it('test_nearbyDensity_command_sortsDeterministicallyThenBoundsCellsAndBatch', async () => {
+    const { runCommandRaw } = await densiteCommande();
+
+    const cmd = runCommandRaw.mock.calls[0][0] as { pipeline: Array<Record<string, unknown>>; cursor: { batchSize?: number } };
+    const stages = cmd.pipeline.map((stage) => Object.keys(stage)[0]);
+    expect(stages).toEqual(['$geoNear', '$group', '$project', '$sort', '$limit']);
+    expect(Object.entries(cmd.pipeline[3].$sort as Record<string, number>)).toEqual([['count', -1], ['cellLat', 1], ['cellLng', 1]]);
+    expect(cmd.pipeline[4].$limit).toBe(2000);
+    expect(cmd.cursor.batchSize).toBe(2000);
+  });
+
+  it('test_nearbyDensity_readerWithBlockedAuthors_excludesThemInGeoNearQuery', async () => {
+    const bloque = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    const bloqueur = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+    const user = {
+      findUnique: jest.fn(async () => ({ blockedUserIds: [bloque, 'pas-un-objectid'] })),
+      findMany: jest.fn(async () => [{ id: bloqueur }]),
+    };
+    const { runCommandRaw } = await densiteCommande({ user });
+
+    const cmd = runCommandRaw.mock.calls[0][0] as { pipeline: Array<Record<string, unknown>> };
+    const query = (cmd.pipeline[0].$geoNear as { query: Record<string, { $nin: unknown[] }> }).query;
+    const attendu = [{ $oid: bloque }, { $oid: bloqueur }];
+    expect(query.authorId.$nin).toEqual(expect.arrayContaining(attendu));
+    expect(query.authorId.$nin).toHaveLength(2);
+    expect(query.snapshotAuthorId.$nin).toEqual(query.authorId.$nin);
+    expect(query.visibility).toBe('PUBLIC');
+  });
+
+  it('test_nearbyDensity_noBlockedAuthors_addsNoAuthorFilter', async () => {
+    const { runCommandRaw } = await densiteCommande();
+
+    const cmd = runCommandRaw.mock.calls[0][0] as { pipeline: Array<Record<string, unknown>> };
+    const query = (cmd.pipeline[0].$geoNear as { query: Record<string, unknown> }).query;
+    expect(Object.keys(query)).not.toContain('authorId');
+    expect(Object.keys(query)).not.toContain('snapshotAuthorId');
+  });
+
+  /** On ne sert pas une carte sans savoir ce qu'elle doit taire. */
+  it('test_nearbyDensity_blockLookupFails_returns500WithoutQuerying', async () => {
+    const user = { findUnique: jest.fn(async () => { throw new Error('annuaire indisponible'); }), findMany: jest.fn(async () => []) };
+    const runCommandRaw = jest.fn();
+    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, user })).inject({ method: 'GET', url: DENSITY_URL });
+
+    expect(res.statusCode).toBe(500);
+    expect(runCommandRaw).not.toHaveBeenCalled();
+  });
+
+  /**
+   * La carte dépend désormais du lecteur (ses blocages) : elle se REVALIDE à chaque
+   * lecture. `private` seul la laisserait au cache heuristique de l'appareil.
+   */
+  it('test_nearbyDensity_success_answersPrivateNoCacheWithAnETag', async () => {
+    const res = await densite([{ cellLat: 48.86, cellLng: 2.35, count: 3, post: 3 }], {}, { conditionalGet: true });
+
+    expect(res.headers['cache-control']).toBe('private, no-cache');
+    expect(res.headers.etag).toBeDefined();
+  });
+
+  /** `/posts/nearby` (la liste) ne reçoit AUCUN filtre d'auteur dans `$geoNear` : son filtre reste à la relecture. */
+  it('test_nearby_listGeoNearQuery_isUntouchedByTheDensityBlockFilter', async () => {
+    const user = { findUnique: jest.fn(async () => ({ blockedUserIds: ['aaaaaaaaaaaaaaaaaaaaaaaa'] })), findMany: jest.fn(async () => []) };
+    const runCommandRaw = jest.fn<(cmd: unknown) => Promise<unknown>>().mockResolvedValue({ cursor: { firstBatch: [] } });
+    await (await buildApp({ $runCommandRaw: runCommandRaw, user, post: { findMany: jest.fn() } })).inject({
+      method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5`,
+    });
+
+    const cmd = runCommandRaw.mock.calls[0][0] as { pipeline: Array<Record<string, unknown>> };
+    const query = (cmd.pipeline[0].$geoNear as { query: Record<string, unknown> }).query;
+    expect(Object.keys(query)).not.toContain('authorId');
   });
 
   it('test_nearbyDensity_queriesPublicVisibilityOnly_andExcludesExpired', async () => {
