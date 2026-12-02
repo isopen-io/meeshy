@@ -32,6 +32,16 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 // — `messaging/__tests__/anonymizeDeletedAccountMessages.test.ts` — jamais
 // ré-implémentée ici. Ce fichier-ci ne garde que la FRONTIÈRE : le balayage
 // l'appelle-t-il, avec le bon id, au bon moment ?
+// #20805 — la sortie du compte a sa frontière dans `MaintenanceService.account-exit.test.ts` ; ici elle délègue.
+jest.mock('../../../services/relations/accountExitLive', () => ({
+  accountExitDepsOf: () => ({}),
+  withAccountExit: async (_d: unknown, _u: string, steps: { write: () => Promise<unknown>; afterWrite?: () => Promise<void> }) => {
+    const written = await steps.write();
+    if (steps.afterWrite) await steps.afterWrite();
+    return written;
+  },
+}));
+
 jest.mock('../../../services/messaging/anonymizeDeletedAccountMessages', () => ({
   anonymizeMessagesOfDeletedAccount: jest.fn<any>().mockResolvedValue({ anonymized: 0 }),
 }));
@@ -71,6 +81,7 @@ jest.mock('../../../utils/password-hash', () => ({
 }));
 
 import { MaintenanceService } from '../../../services/MaintenanceService';
+import { ACCOUNT_SCOPED_MODELS } from '../../../services/accountScopedErasure';
 import { logger } from '../../../utils/logger';
 import { anonymizeMessagesOfDeletedAccount } from '../../../services/messaging/anonymizeDeletedAccountMessages';
 import { purgeMediaOfDeletedAccount } from '../../../services/purgeDeletedAccountMedia';
@@ -123,6 +134,9 @@ function makePrisma(overrides: {
     pairInteractionDay: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },
+    friendSuggestion: {
+      deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
+    },
     relationFeatureSetting: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },
@@ -138,6 +152,7 @@ function makePrisma(overrides: {
     communityJoinRequest: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },
+    ...Object.fromEntries(ACCOUNT_SCOPED_MODELS.map((model) => [model, { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) }])),
     friendRequest: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },

@@ -30,6 +30,8 @@ struct FeedView: View {
     // et que `ThemedFeedOverlay` côté iPhone). Injecté par `iPadRootView`.
     @EnvironmentObject private var storyViewerCoordinator: StoryViewerCoordinator
     @StateObject var viewModel = FeedViewModel()
+    /// Le post que le fil amène en haut (#21306), posé par `FeedFocusDoor`.
+    @State var feedScrollTarget: String?
     /// Source UNIQUE de « quel réel joue ». `@State` et NON `@StateObject` (#7010) :
     /// ce body n'en lit rien, et l'abonnement re-diffait tout `FeedView` au scroll.
     @State private var reelAutoplay = ReelFeedAutoplayCoordinator()
@@ -58,7 +60,7 @@ struct FeedView: View {
     /// Holds the freshly-minted `meeshy.me/l/<token>` URL when the user taps
     /// the share button on a post — the `.sheet` further down presents the
     /// system share UI as soon as this is non-nil and clears it on dismiss.
-    @State private var shareableLink: ShareableLink?
+    @State private var sentPost: SharedContentWrapper?
     @State private var editingPost: FeedPost?
     /// Réel dont les commentaires sont présentés en feuille depuis le feed. Le
     /// bouton « commentaire » d'une carte réel ouvre la `CommentsSheetView`
@@ -299,38 +301,18 @@ struct FeedView: View {
             } catch {
                 engagement.repostedIds.remove(postId)
                 engagement.repostDelta[postId, default: 0] -= 1
-                FeedbackToastManager.shared.showError(String(localized: "feed.repost.error", defaultValue: "Erreur lors du repost"))
+                FeedbackToastManager.shared.showError(PostAvailabilityNotice.message(for: error, otherwise: String(localized: "feed.repost.error", defaultValue: "Erreur lors du repost")))
             }
         }
     }
 
+    /// « Envoyer » (#21306) : le ⋯ d'un post ouvre la vue d'envoi Meeshy, d'où
+    /// l'on partage aussi hors de Meeshy (« Partager »), enregistre et copie.
     @MainActor
-    private func sharePostWithLink(postId: String) {
-        guard !engagement.shareInFlightIds.contains(postId) else { return }
-        engagement.shareInFlightIds.insert(postId)
-        Task {
-            defer {
-                Task { @MainActor in
-                    engagement.shareInFlightIds.remove(postId)
-                }
-            }
-            if let shortUrl = await viewModel.sharePost(postId, generateLink: true),
-               let url = URL(string: shortUrl) {
-                // Bump AFTER the confirmed REST success — `sharePost` only
-                // returns non-nil once the gateway actually recorded the
-                // share (and incremented `shareCount`). Bumping beforehand
-                // left the counter permanently inflated whenever the REST
-                // call failed, because the raw-URL fallback below almost
-                // always succeeds and the old "undo" branch never ran.
-                engagement.shareDelta[postId, default: 0] += 1
-                shareableLink = ShareableLink(url: url, fileSource: viewModel.posts.first(where: { $0.id == postId }).map(ShareFileSource.post))
-            } else if let raw = ShareableLink.fallback(forPostId: postId, fileSource: viewModel.posts.first(where: { $0.id == postId }).map(ShareFileSource.post)) {
-                // `sharePost` already surfaced an error toast; the gateway
-                // never recorded this share, so no counter bump — the user
-                // can still forward the raw (untracked) post link.
-                shareableLink = raw
-            }
-        }
+    private func sendPost(postId: String) {
+        guard let post = viewModel.posts.first(where: { $0.id == postId }) else { return }
+        HapticFeedback.light()
+        sentPost = SharedContentWrapper(subject: .publication(post))
     }
 
     /// Ce que les cartes du fil déclenchent chez l'hôte (l'état optimiste et les
@@ -340,7 +322,7 @@ struct FeedView: View {
             onHeart: { post in togglePostHeart(post: post) },
             onRepost: { postId in togglePostRepost(postId: postId) },
             onBookmark: { postId in togglePostBookmark(postId: postId) },
-            onShare: { postId in sharePostWithLink(postId: postId) },
+            onShare: { postId in sendPost(postId: postId) },
             onQuote: { postId in
                 quoteTargetPost = viewModel.posts.first(where: { $0.id == postId })
             },
@@ -401,20 +383,20 @@ struct FeedView: View {
             VStack(spacing: 0) {
                 // Compact story trail that TAKES THE TITLE'S PLACE in the bar —
                 // reveals as the full-size trail scrolls up under it, so a
-                // scrolled feed shows the trail instead of « Meeshy Feed ».
+                // scrolled feed shows the trail instead of « Feed ».
                 // Seul ce reader se re-rend au fil du défilement — cette
                 // racine écrit `scrollRelay.offset` sans s'y abonner.
                 ScrollOffsetReader(relay: scrollRelay) { offset in
                     CollapsibleHeader(
-                        title: "Meeshy Feed",
+                        title: "Feed",
                         scrollOffset: offset,
                         showBackButton: false,
                         titleColor: theme.textPrimary,
                         backArrowColor: MeeshyColors.indigo500,
                         backgroundColor: theme.backgroundPrimary,
-                        // Deux lectures du même feed dans le slot trailing : les
-                        // Réels et « À proximité ». La carte des posts d'hier vit
-                        // désormais dans cette dernière (mode Discover, staff).
+                        // Le slot trailing : les Réels, la carte des publications
+                        // (l'ancienne « À proximité », où vit la carte des posts
+                        // d'hier — mode Discover, staff) et les Amis (#21316).
                         trailing: { feedHeaderActions },
                         titleAccessory: {
                             AnyView(
@@ -447,17 +429,21 @@ struct FeedView: View {
             storyViewModel: storyViewModel, statusViewModel: statusViewModel,
             conversationListViewModel: conversationListViewModel
         ) }
+        .relayingMeeshyRouter(meeshyRouter) {
+            $0.modifier(FeedFocusDoor(router: $1, viewModel: viewModel, scrollTarget: $feedScrollTarget))
+        }
     }
 
-    /// Actions du header, dans l'ordre de lecture : les Réels, puis « À
-    /// proximité ». Les deux ouvrent une autre LECTURE du même feed — elles
-    /// vont ensemble ; le chemin iPhone (`ThemedFeedOverlay.feedHeaderActions`)
-    /// porte la même paire. La carte des posts du feed (bouton `map`) a fusionné dans « À proximité » — mode
-    /// Discover, réservé au staff de la plateforme.
+    /// Actions du header, dans l'ordre de lecture : les Réels, la CARTE, puis les
+    /// Amis (#21316). Le chemin iPhone (`ThemedFeedOverlay.feedHeaderActions`)
+    /// porte le même trio. La carte est l'ancienne entrée « À proximité » : elle
+    /// ouvre la carte des publications, et la carte des posts du feed y vit
+    /// toujours (mode Discover, réservé au staff de la plateforme).
     private var feedHeaderActions: some View {
         HStack(spacing: MeeshySpacing.sm) {
             reelsButton
-            nearbyButton
+            mapButton
+            FriendsHeaderButton(chrome: .plain)
         }
         // La marge droite vient du header (`CollapsibleHeaderMetrics.trailingActionsInset`),
         // pas d'un padding local : posée ici, elle divergeait de celle de la
@@ -499,16 +485,14 @@ struct FeedView: View {
         .accessibilityIdentifier("feed.header.reels")
     }
 
-    /// Troisième entrée du header : la découverte par PROXIMITÉ. Distincte de
-    /// la carte des posts juste à sa gauche, et il faut le dire — celle-ci
-    /// montre les posts DU FEED qui portent un lieu, celle-là interroge le
-    /// serveur pour tout ce qui est découvrable AUTOUR, feed ou pas.
-    private var nearbyButton: some View {
+    /// LE bouton carte du header : la carte des publications par PROXIMITÉ. Elle
+    /// interroge le serveur pour tout ce qui est découvrable AUTOUR, feed ou pas.
+    private var mapButton: some View {
         Button {
             HapticFeedback.light()
             routerCommands.push(.nearbyDiscovery())
         } label: {
-            Image(systemName: "dot.radiowaves.left.and.right")
+            Image(systemName: "map.fill")
                 .font(.system(size: MeeshyIconSize.md, weight: .semibold))
                 .foregroundStyle(MeeshyColors.indigo500)
                 .frame(width: 36, height: 36)
@@ -627,10 +611,8 @@ struct FeedView: View {
                         )
                     }
 
-                    // Cold-start skeleton list: only when no cached posts
-                    // AND a load is in flight. Mirrors the height of the
-                    // real cards so the surrounding layout never jumps
-                    // when the first batch arrives.
+                    // Cold-start skeleton list: only when no cached posts AND a load is in flight. Mirrors the
+                    // height of the real cards so the surrounding layout never jumps when the first batch arrives.
                     if SkeletonVisibilityResolver.shouldShowSkeleton(
                         isLoading: viewModel.isLoading,
                         hasCachedData: !viewModel.posts.isEmpty
@@ -650,7 +632,7 @@ struct FeedView: View {
                             authorMoodEmoji: statusViewModel.statusForUser(userId: post.authorId)?.moodEmoji,
                             actions: postRowActions
                         )
-                            .equatable()
+                            .equatable().id(post.id)
                             .onAppear {
                                 Task { await viewModel.loadMoreIfNeeded(currentPost: post) }
                                 viewModel.prefetchMediaForPost(post.id)
@@ -668,6 +650,7 @@ struct FeedView: View {
                 .padding(.top, MeeshySpacing.md)
                 .padding(.bottom, 100)
             }
+            .modifier(FeedScrollTarget(target: $feedScrollTarget, proxy: scrollProxy))
             .overlay(alignment: .top) {
                 // "New posts" banner
                 if viewModel.newPostsCount > 0 {
@@ -823,12 +806,7 @@ struct FeedView: View {
     // ancrage qui a permis de retirer l'overlay sans rien emporter.
     private func postActionPresentations(_ content: some View) -> some View {
         content
-            .sheet(item: $shareableLink) { link in
-                // System share sheet — paste/AirDrop/Messages/etc. all receive the
-                // `meeshy.me/l/<token>` URL so every external touchpoint funnels
-                // through the user's TrackingLink for attribution.
-                ShareSheet(activityItems: link.activityItems)
-            }
+            .modifier(MeeshySendSheet(sent: $sentPost))
             .sheet(item: $reelCommentsPost) { post in
                 // Même feuille de commentaires que les cartes post (`FeedPostCard`) —
                 // ouverte directement depuis le bouton commentaire d'un réel du feed.

@@ -45,6 +45,7 @@ import {
   markSessionTrusted,
   extendSessionExpiry,
   getSessionConfig,
+  setSessionConnectionsReader,
   SessionData,
   CreateSessionInput,
   MarkSessionTrustedContext
@@ -177,6 +178,7 @@ describe('SessionService', () => {
 
     // Initialize SessionService with mock prisma
     initSessionService(mockPrisma);
+    setSessionConnectionsReader(async () => ({ kind: 'known', ids: new Set<string>() }));
 
     // Setup default mock for randomBytes
     mockRandomBytes.mockReturnValue(Buffer.from(mockToken, 'hex'));
@@ -456,6 +458,7 @@ describe('SessionService', () => {
         where: {
           userId: mockUserId,
           isValid: true,
+          expiresAt: { gt: expect.any(Date) },
           OR: [
             { invalidatedAt: null },
             { invalidatedAt: { isSet: false } }
@@ -1417,6 +1420,7 @@ describe('SessionService', () => {
         where: {
           userId: mockUserId,
           isValid: true,
+          expiresAt: { gt: expect.any(Date) },
           OR: [
             { invalidatedAt: null },
             { invalidatedAt: { isSet: false } }

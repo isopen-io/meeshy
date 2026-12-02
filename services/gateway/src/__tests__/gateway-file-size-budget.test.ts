@@ -191,12 +191,36 @@ const MAX_LINES = 1000;
 const DETTE_HERITEE: Readonly<Record<string, number>> = {
   'services/notifications/NotificationService.ts': 3761,
   'socketio/CallEventsHandler.ts': 4341,
-  'socketio/MeeshySocketIOManager.ts': 3816,
+  // #20857 — 3816 → 3722, les 94 lignes de marge RENDUES au dépôt. Le lot a
+  // extrait vers `flooredAudience.ts` le bloc de lecture que ses deux canaux
+  // frères écrivaient à l'identique, si bien que le fichier est 12 lignes plus
+  // PETIT qu'avant — « on extrait d'abord, on ajoute ensuite ». Sans ce
+  // rabaissement, un correctif pouvait grossir de 94 lignes un fichier hors
+  // budget sans qu'aucun cliquet ne le voie.
+  //
+  // #20978 — 3722 → 3560. Même manœuvre, et c'est le cliquet qui l'a IMPOSÉE :
+  // le lot devait faire passer l'accusé de remise du drain par l'unité partagée
+  // de diffusion, donc écrire ici, et la règle 3 l'a refusé. L'accusé est parti
+  // dans `socketio/drainDeliveryReceipt.ts` (une responsabilité, un fichier) en
+  // laissant une couture de 25 lignes — le nom que le drain appelle et que les
+  // témoins doublent. Le fichier rend 162 lignes en livrant une feature.
+  //
+  // #20982 — 3560 → 3555, et ce nombre est la MESURE de l'arbre FUSIONNÉ, pas
+  // l'arithmétique des deux côtés. Les deux lots ont fait la même manœuvre en
+  // parallèle sur le même fichier : #20978 a sorti l'accusé de remise du drain,
+  // celui-ci a sorti vers `callEventsWiring.ts` le bloc d'arguments de
+  // `setupCallEvents` pour pouvoir lui passer une dépendance de plus (le
+  // transport des trois audiences d'une réaction). Ma branche portait 3717
+  // depuis 3722 ; `dev` portait 3560 ; l'arbre fusionné en rend 3555, parce que
+  // les deux extractions tiennent ensemble. Recopier l'un des deux chiffres
+  // aurait annulé l'autre lot au cliquet — un cliquet se repose sur ce qu'on
+  // MESURE, jamais sur ce qu'un côté du conflit affirme.
+  'socketio/MeeshySocketIOManager.ts': 3555,
   'services/message-translation/MessageTranslationService.ts': 3303,
   'services/MessageReadStatusService.ts': 3194,
   'services/CallService.ts': 3049,
   'services/PostService.ts': 2114,
-  'socketio/handlers/MessageHandler.ts': 2269,
+  'socketio/handlers/MessageHandler.ts': 2136,
   'server.ts': 1406,
   'services/PostFeedService.ts': 1199,
   'services/messaging/MessageProcessor.ts': 1110,

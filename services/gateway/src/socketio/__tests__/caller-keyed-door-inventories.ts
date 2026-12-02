@@ -90,6 +90,18 @@ export type FamilleDePorte =
 
 export const PORTES_DELIBEREMENT_LARGES: ReadonlyMap<string, string> = new Map([
   [
+    'routes/conversations/sharing-invite.ts#clause:id: verdict.participantId',
+    "Aucun APPELANT : `POST …/invite` relit, par sa clé primaire, la ligne que `admitConversationMember` VIENT d'écrire pour la personne ajoutée (#4557) — l'identifiant sort du verdict de l'admission, jamais de la requête. La lecture n'autorise rien : l'appartenance de l'inviteur, son rang et l'entrée de la cible sont jugés en amont, et elle ne sert qu'à composer la réponse par `serializeConversationParticipant`.",
+  ],
+  [
+    'services/conversations/salonWithdrawalReplay.ts#clause:id: participantId, isActive: true',
+    "Aucun APPELANT : le rejeu horaire d'une fermeture de salon manquée (#20950, #21034) lit, par sa clé primaire, la ligne qu'il va refermer — l'identifiant vient du registre de la passerelle, jamais d'une requête. La lecture n'autorise rien : elle prend l'état d'avant, que la fermeture exige ensuite dans son `where`. Un banni-mais-actif y est précisément ce qu'on referme ; resserrer le laisserait actif.",
+  ],
+  [
+    'services/conversations/salonWithdrawalReplay.ts#clause:id: missed.participantId, isActive: false, leftAt: closure.wrote.leftAt',
+    "Aucun APPELANT : le même rejeu relit la ligne qu'il VIENT de refermer pour savoir si quelqu'un l'a réécrite depuis (#21034). Elle ne sert ni n'autorise rien ; une lecture qui lève répond « toujours fermée », et c'est la fin d'appartenance qui suit (fail-closed). La réouverture, elle, porte `unsetOrNull(bannedAt)` dans son propre `where`.",
+  ],
+  [
     'routes/conversations/utils/target-participant.ts#clause:conversationId, userId: key',
     "La CIBLE d'un geste de gestion, pas l'appelant — largeur instruite SUR PLACE depuis #10465 : « bannir quelqu'un déjà parti est un geste légitime (c'est ce qui l'empêche de revenir par un lien), et c'est l'appelant qui décide ce qu'il exige de l'état ». Resserrer rendrait un banni INTROUVABLE, donc impossible à débannir : la loi appliquée ici retirerait le seul geste qui le répare.",
   ],
@@ -185,7 +197,7 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['routes/conversations/core-list.ts#prédicat:(p) => isAnonymousViewer ? p.id === userId : p.userId === userId', 'predicat-d-identite-en-code'],
   ['routes/conversations/delete-for-me.ts#clause:conversationId, userId, isActive: true', 'clause-d-appartenance'],
   ['routes/conversations/leave.ts#clause:conversationId: id, userId, isActive: true', 'clause-d-appartenance'],
-  ['routes/conversations/link-admission.ts#clause:id: entry.participantId', 'clause-par-cle-primaire'],
+  ['routes/conversations/link-admission-registered.ts#clause:id: entry.participantId', 'clause-par-cle-primaire'],
   ['routes/conversations/message-request.ts#clause:conversationId, userId, isActive: true', 'clause-d-appartenance'],
   ['routes/conversations/messages-advanced-edit.ts#clause:userId: userId, isActive: true', 'clause-par-utilisateur-sans-conversation'],
   ['routes/conversations/messages-list.ts#clause:id: authRequest.authContext.participantId', 'clause-par-cle-primaire'],
@@ -265,6 +277,7 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['services/messaging/messageRequests.ts#clause:id: participantId', 'clause-par-cle-primaire'],
   ['services/messaging/storyReplyAdmission.ts#clause:conversationId: params.conversationId, userId: story.authorId, isActi...', 'clause-d-appartenance'],
   ['services/messaging/storyReplyAdmission.ts#clause:id: senderParticipantId', 'clause-par-cle-primaire'],
+  ['services/messaging/voicemailAdmission.ts#clause:id: input.senderParticipantId', 'clause-par-cle-primaire'],
   ['services/notifications/reactionNotify.ts#clause:id: message.senderId', 'clause-par-cle-primaire'],
   ['services/notifications/reactionNotify.ts#clause:id: params.reactorParticipantId [0]', 'clause-par-cle-primaire'],
   ['services/notifications/reactionNotify.ts#clause:id: params.reactorParticipantId [1]', 'clause-par-cle-primaire'],
@@ -285,13 +298,42 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['socketio/handlers/LocationHandler.ts#clause:id: context.participantId, conversationId, isActive: true', 'clause-d-appartenance'],
   ['socketio/handlers/LocationHandler.ts#clause:userId: context.userId, conversationId, isActive: true', 'clause-d-appartenance'],
   ['socketio/handlers/StatusHandler.ts#clause:id: userId', 'clause-par-cle-primaire'],
-  ['socketio/handlers/StatusHandler.ts#prédicat:(p) => p.userId === userId', 'predicat-d-identite-en-code'],
   ['socketio/handlers/guestLinkWatch.ts#clause:id: guest.id', 'clause-par-cle-primaire'],
   ['socketio/utils/participant-resolver.ts#clause:id: anonymousParticipantId, conversationId', 'clause-d-appartenance'],
   ['socketio/utils/participant-resolver.ts#clause:userId, conversationId', 'clause-d-appartenance'],
 ] as ReadonlyArray<readonly [string, FamilleDePorte]>);
 
-/** Ce que le balayage PUBLIE faute de savoir le juger — jamais de silence (#20091). */
+/**
+ * Ce que le balayage PUBLIE faute de savoir le juger — jamais de silence (#20091).
+ *
+ * `StatusHandler.ts#prédicat/source-introuvable:0` y est entré avec #20990, et
+ * c'est un ÉCHANGE de visibilité qu'il faut dire au lieu de le laisser passer
+ * pour une perte : le prédicat `(p) => p.userId === userId` tournait sur une
+ * lecture `participant.findMany` ÉCRITE SUR PLACE, que ce balayage savait lire ;
+ * il tourne désormais sur le retour de `scanActiveParticipants`, le site unique
+ * de la borne — donc une source que ce balayage-ci ne sait plus suivre.
+ *
+ * Le site n'est pas devenu moins gardé, il a changé d'instrument : il a QUITTÉ
+ * l'inventaire des clauses nues de `audience-law-inventories.ts` (sa décision y
+ * a déménagé sur l'entrée `conversationAudienceRooms.ts#1`, dont il est le
+ * second consommateur) et il a GAGNÉ la borne, la sonde `cap + 1`, le journal de
+ * troncature et le verdict de complétude.
+ *
+ * **Un balayage qui perd un site de vue n'est pas la mesure de ce que ce site
+ * garde.** Apprendre à celui-ci à traverser un appel partagé lui ferait rendre
+ * des verts sur une intuition — ce que son propre doc-comment refuse. La
+ * publication est donc la réponse juste, et sa raison vit ici.
+ *
+ * **Il en porte DEUX depuis #21083, et le second n'est pas un site de plus :
+ * c'est le même, devenu une question à TROIS réponses.** Le prédicat unique
+ * (`p.userId === userId`) écrasait « invité de lien, donc sans cercle » et « on
+ * ne sait pas » sur un même `false`, et c'est l'ignorance qui héritait du
+ * régime le plus permissif. La loi s'écrit maintenant en deux interrogations —
+ * la colonne `userId`, puis la colonne `id` — dans `typerParticipationOf`, dont
+ * le paramètre garde le nom `participants` PRÉCISÉMENT pour que ce balayage
+ * continue de les voir : extraire une loi dans une unité nommée ne doit pas
+ * coûter la visibilité qu'on avait sur elle.
+ */
 export const PORTES_NON_JUGEABLES_GELEES: ReadonlyArray<string> = [
   'routes/conversations/participant-rights-core.ts#clause/where-illisible:0',
   'routes/conversations/participants-reads.ts#clause/where-illisible:0',
@@ -315,4 +357,6 @@ export const PORTES_NON_JUGEABLES_GELEES: ReadonlyArray<string> = [
   'services/messaging/messageReadAccess.ts#clause/where-illisible:0',
   'services/shareLinkReadGate.ts#clause/where-illisible:0',
   'socketio/CallEventsHandler.ts#prédicat/source-ambigue:0',
+  'socketio/handlers/StatusHandler.ts#prédicat/source-introuvable:0',
+  'socketio/handlers/StatusHandler.ts#prédicat/source-introuvable:1',
 ];

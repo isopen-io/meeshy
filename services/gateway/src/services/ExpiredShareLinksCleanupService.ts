@@ -5,6 +5,14 @@ import { runPendingGuestRevocation } from '../socketio/closeShareLinkRevokingGue
 import type { DepartedMemberEphemeralState } from '../socketio/endConversationMembership';
 import { guardedInterval } from '../utils/guarded-timer';
 import { closeLinksOfOrphanedSalons } from './conversations/orphanedSalonLinks';
+import { replayMissedSalonWithdrawals } from './conversations/salonWithdrawalReplay';
+import type { SalonExitDeps } from './conversations/communitySalonExit';
+import {
+  reconcilePrivateCommunitySalons,
+  salonReconciliationModeOf,
+  SALON_RECONCILIATION_COMMUNITIES,
+  type SalonReconciliationMode,
+} from './conversations/communitySalonReconciliation';
 
 const log = enhancedLogger.child({ module: 'ExpiredShareLinksCleanupService' });
 
@@ -116,6 +124,17 @@ export interface ExpiredShareLinksCleanupOptions {
    */
   resolveIO?: () => GuestSocketRegistry | null | undefined;
   resolveManager?: () => DepartedMemberEphemeralState | null | undefined;
+  /**
+   * #16711 — le gestionnaire Socket.IO des sorties de salon rattrapées, résolu
+   * à chaque passe pour la même raison. Absent : les lignes se referment, les
+   * sockets ne sont pas retirées des rooms.
+   */
+  resolveSalonExitHandler?: () => SalonExitDeps['socketIOHandler'];
+  /**
+   * #16711 — `count` par défaut : la passe mesure sans écrire. `apply` (feu
+   * vert du porteur, `COMMUNITY_SALON_RECONCILIATION=apply`) ferme les lignes.
+   */
+  salonReconciliationMode?: SalonReconciliationMode;
 }
 
 export const EXPIRED_SHARE_LINKS_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -125,10 +144,13 @@ export class ExpiredShareLinksCleanupService {
   private running = false;
   private pendingCursor: string | null = null;
   private missingCursor: string | null = null;
+  private salonReconciliationCursor: string | null = null;
   private readonly batchSize: number;
   private readonly now: () => Date;
   private readonly resolveIO: () => GuestSocketRegistry | null | undefined;
   private readonly resolveManager: () => DepartedMemberEphemeralState | null | undefined;
+  private readonly resolveSalonExitHandler: () => SalonExitDeps['socketIOHandler'];
+  private readonly salonReconciliationMode: SalonReconciliationMode;
 
   constructor(
     private prisma: PrismaClient,
@@ -138,6 +160,9 @@ export class ExpiredShareLinksCleanupService {
     this.now = options.now ?? (() => new Date());
     this.resolveIO = options.resolveIO ?? (() => null);
     this.resolveManager = options.resolveManager ?? (() => null);
+    this.resolveSalonExitHandler = options.resolveSalonExitHandler ?? (() => null);
+    this.salonReconciliationMode = options.salonReconciliationMode
+      ?? salonReconciliationModeOf(process.env.COMMUNITY_SALON_RECONCILIATION);
   }
 
   start(intervalMs: number = EXPIRED_SHARE_LINKS_SWEEP_INTERVAL_MS): void {
@@ -171,11 +196,36 @@ export class ExpiredShareLinksCleanupService {
       // a levé : ses liens sont marqués ici, puis révoqués par la reprise
       // ci-dessous, dans la même passe.
       await closeLinksOfOrphanedSalons(this.prisma, this.now());
+      // #20950 — les fermetures d'entrée de salon que la passerelle sait avoir
+      // ratées (adhésion ET fermeture en panne), rejouées avant le rattrapage.
+      await replayMissedSalonWithdrawals({ prisma: this.prisma, socketIOHandler: this.resolveSalonExitHandler() }, { now: this.now() });
+      await this.reconcileCommunitySalons();
       await this.resumePendingRevocations();
       await this.revokeGuestsOfMissingLinks();
       return swept;
     } finally {
       this.running = false;
+    }
+  }
+
+  /**
+   * #16711 — les sorties de salon PERDUES d'anciens membres de communautés
+   * privées, mesurées (`count`) ou rattrapées (`apply`) par fournées tournantes
+   * de communautés. Une panne laisse le curseur où il était : la passe
+   * suivante reprend la même fournée.
+   */
+  private async reconcileCommunitySalons(): Promise<void> {
+    try {
+      const pass = await reconcilePrivateCommunitySalons(
+        { prisma: this.prisma, socketIOHandler: this.resolveSalonExitHandler() },
+        { after: this.salonReconciliationCursor, take: SALON_RECONCILIATION_COMMUNITIES, now: this.now(), mode: this.salonReconciliationMode },
+      );
+      if (pass.lingering > 0) {
+        log.info('community salon reconciliation pass', { mode: this.salonReconciliationMode, lingering: pass.lingering, after: this.salonReconciliationCursor });
+      }
+      this.salonReconciliationCursor = pass.next;
+    } catch (err) {
+      log.warn('community salon reconciliation failed', { err });
     }
   }
 

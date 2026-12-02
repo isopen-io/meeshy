@@ -497,7 +497,10 @@ describe('PATCH /friend-requests/:id', () => {
     const appWithFR = await buildApp({
       authUserId: RECEIVER_ID,
       prismaOpts: { friendRequestFindFirst: DB_FRIEND_REQUEST, conversationFindFirst: null },
-      socketIOHandler: { getManager: jest.fn().mockReturnValue({ joinUserToConversationRoom }) },
+      // #7416 — forgetFriends (appelé après l'acceptation) relit aussi
+      // getManager().getIO() pour réévaluer les salles de publication ;
+      // sans elle, l'appel optionnel devient `undefined()` et lève.
+      socketIOHandler: { getManager: jest.fn().mockReturnValue({ joinUserToConversationRoom, getIO: jest.fn() }) },
     });
     const res = await appWithFR.inject({
       method: 'PATCH',

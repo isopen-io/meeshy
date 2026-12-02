@@ -16,9 +16,9 @@ import os
 
 import pytest
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
 from services.translation_pipeline_service import JobStatus, TranslationPipelineService
+from service_token import service_client
 
 OWNER_BEARER = "Bearer owner-token-AAAAAAAA"
 OWNER_ID = "user_AAAAAAAA"
@@ -44,7 +44,7 @@ def client(pipeline, tmp_path, monkeypatch):
 
     app = FastAPI()
     app.include_router(create_voice_api_router(translation_pipeline=pipeline))
-    return TestClient(app)
+    return service_client(app)
 
 
 @pytest.fixture

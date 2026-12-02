@@ -50,6 +50,11 @@ public class NotificationBannerRulesTest {
     }
 
     @Test
+    public void aVoicemailAfterAMissedCallOffersItToo() {
+        assertEquals("Répondre", NotificationBannerRules.replyOf(with("type", "voicemail")).label);
+    }
+
+    @Test
     public void otherNotificationsDoNot() {
         assertNull(NotificationBannerRules.replyOf(with("type", "post_like")));
         assertNull(NotificationBannerRules.replyOf(with("type", "call")));

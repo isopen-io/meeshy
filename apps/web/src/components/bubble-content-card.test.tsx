@@ -46,6 +46,7 @@ const SHARED: FeedPost = {
   createdAt: '2026-11-17T09:00:00.000Z',
   content: 'La danse du soir',
   originalLanguage: 'fr',
+  translations: { en: { text: 'The evening dance' } },
   author: { id: 'u-kofi', username: 'kofi', displayName: 'Kofi Mensah', avatar: null },
   viewCount: 40,
   bookmarkCount: 1,
@@ -88,9 +89,10 @@ const from = (content: string, sender: Participant = amina, overrides: Partial<M
 const placed = (msg: Message): PlacedMessage => ({ message: msg, head: true, tail: true, opensDay: null });
 
 const SKINS = {
-  bulle: (msg: Message) =>
+  bulle: (msg: Message, displayLanguage?: string) =>
     withCache(
       <Bubble
+        {...(displayLanguage === undefined ? {} : { displayLanguage })}
         place={placed(msg)}
         languages={['fr']}
         isGrouped={false}
@@ -100,9 +102,9 @@ const SKINS = {
         onPickLanguage={() => {}}
       />,
     ),
-  'rangée plate': (msg: Message) =>
+  'rangée plate': (msg: Message, displayLanguage?: string) =>
     withCache(
-      <FocalRow mode="focal" place={placed(msg)} languages={['fr']} viewerId={VIEWER_ID} ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} />,
+      <FocalRow {...(displayLanguage === undefined ? {} : { displayLanguage })} mode="focal" place={placed(msg)} languages={['fr']} viewerId={VIEWER_ID} ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} />,
     ),
 } as const;
 
@@ -113,6 +115,32 @@ for (const [skin, render] of Object.entries(SKINS)) {
       expect(html).toContain('data-content-card="card"');
       expect(html).toContain('Kofi Mensah');
       expect(html.indexOf('data-rich-text')).toBeLessThan(html.indexOf('data-content-card'));
+    });
+
+    test('la description de la carte suit la langue choisie sur le message par ses drapeaux, sinon le Prisme (#21305)', () => {
+      const cardText = (html: string) => /data-content-card-text[^>]*>([^<]*)</.exec(html)?.[1];
+      const text = `Regarde ça https://meeshy.me/reel/${POST_ID}`;
+      expect(cardText(render(from(text)))).toBe('La danse du soir');
+      expect(cardText(render(from(text), 'en'))).toBe('The evening dance');
+      expect(cardText(render(from(text), 'ja'))).toBe('La danse du soir');
+    });
+
+    test('la carte REMPLACE le lien (#21307) : l’adresse et son préfixe de partage quittent le texte lu, le texte autour reste', () => {
+      const html = render(from(`Test for reels\n🔗 Reel by Kofi Mensah: https://meeshy.me/reel/${POST_ID}`));
+      expect(html).toContain('data-content-card="card"');
+      expect(html).toContain('Test for reels');
+      expect(html).not.toContain(`meeshy.me/reel/${POST_ID}<`);
+      expect(html).not.toContain('Reel by Kofi Mensah:');
+    });
+
+    test('un partage nu n’est plus que sa carte : aucun texte ne reste à lire (#21307)', () => {
+      const html = render(from(`🔗 Reel by Kofi Mensah: https://meeshy.me/reel/${POST_ID}`));
+      expect(html).toContain('data-content-card="card"');
+      expect(html).not.toContain('data-rich-text');
+    });
+
+    test('sans carte (expéditeur sans compte), l’adresse reste dans le texte, intacte (#21307)', () => {
+      expect(render(from(`Regarde https://meeshy.me/reel/${POST_ID}`, anonymousGuest))).toContain(`https://meeshy.me/reel/${POST_ID}`);
     });
 
     test('la carte de conversation passe avant : une seule carte par message', () => {
@@ -144,6 +172,12 @@ describe('la carte d’un contenu sous le texte d’une publication', () => {
     const html = card(`Mon réel préféré : https://meeshy.me/reel/${POST_ID}`);
     expect(html).toContain('data-content-card="card"');
     expect(html.indexOf('data-feed-text')).toBeLessThan(html.indexOf('data-content-card'));
+  });
+
+  test('la carte remplace le lien dans le texte de la publication (#21307)', () => {
+    const html = card(`Mon réel préféré : https://meeshy.me/reel/${POST_ID}`);
+    expect(html).toContain('Mon réel préféré :');
+    expect(html).not.toContain(`https://meeshy.me/reel/${POST_ID}`);
   });
 
   test('jamais la carte de la publication elle-même', () => {

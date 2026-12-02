@@ -31,6 +31,7 @@ from enum import Enum
 
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+from service_token import service_client  # noqa: E402
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -75,10 +76,8 @@ except ImportError as e:
 # Import FastAPI test client - only if FastAPI is real
 if FASTAPI_AVAILABLE:
     from fastapi import FastAPI
-    from fastapi.testclient import TestClient
 else:
     FastAPI = None
-    TestClient = None
 
 
 # =========================================================================
@@ -312,7 +311,7 @@ def test_app(mock_unified_tts_service, mock_imports):
 @pytest.fixture
 def client(test_app):
     """Create a test client"""
-    return TestClient(test_app)
+    return service_client(test_app)
 
 
 # =========================================================================
@@ -526,7 +525,7 @@ class TestListModelsEndpoint:
 
             app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models")
 
         assert response.status_code == 200
@@ -547,7 +546,7 @@ class TestListModelsEndpoint:
         router = create_tts_models_router(unified_tts_service=None)
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models")
 
         assert response.status_code == 503
@@ -577,7 +576,7 @@ class TestCurrentModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/current")
 
         assert response.status_code == 200
@@ -598,7 +597,7 @@ class TestCurrentModelEndpoint:
         router = create_tts_models_router(unified_tts_service=None)
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/current")
 
         assert response.status_code == 503
@@ -627,7 +626,7 @@ class TestModelsStatusEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/status")
 
         assert response.status_code == 200
@@ -663,7 +662,7 @@ class TestSwitchModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.post(
             "/v1/tts/models/switch",
             json={"model": "chatterbox-turbo"}
@@ -691,7 +690,7 @@ class TestSwitchModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.post(
             "/v1/tts/models/switch",
             json={"model": "higgs-audio-v2", "acknowledge_license": False}
@@ -717,7 +716,7 @@ class TestSwitchModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.post(
             "/v1/tts/models/switch",
             json={"model": "higgs-audio-v2", "acknowledge_license": True}
@@ -746,7 +745,7 @@ class TestSwitchModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.post(
             "/v1/tts/models/switch",
             json={"model": "invalid-model"}
@@ -773,7 +772,7 @@ class TestSwitchModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.post(
             "/v1/tts/models/switch",
             json={"model": "chatterbox-turbo"}
@@ -800,7 +799,7 @@ class TestSwitchModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.post(
             "/v1/tts/models/switch",
             json={"model": "chatterbox-turbo"}
@@ -833,7 +832,7 @@ class TestDownloadModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.post("/v1/tts/models/chatterbox/download", json={})
 
         assert response.status_code == 200
@@ -870,7 +869,7 @@ class TestDownloadModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.post("/v1/tts/models/higgs-audio-v2/download", json={})
 
         assert response.status_code == 200
@@ -895,7 +894,7 @@ class TestDownloadModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.post("/v1/tts/models/invalid-model/download", json={})
 
         assert response.status_code == 404
@@ -928,7 +927,7 @@ class TestDownloadModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.post("/v1/tts/models/xtts-v2/download", json={})
 
         assert response.status_code == 400
@@ -963,7 +962,7 @@ class TestDownloadModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.post("/v1/tts/models/higgs-audio-v2/download", json={})
 
         assert response.status_code == 507
@@ -1000,7 +999,7 @@ class TestDownloadModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.post(
             "/v1/tts/models/xtts-v2/download",
             json={"background": False}
@@ -1041,7 +1040,7 @@ class TestDownloadModelEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.post(
             "/v1/tts/models/xtts-v2/download",
             json={"background": False}
@@ -1073,7 +1072,7 @@ class TestModelInfoEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/chatterbox/info")
 
         assert response.status_code == 200
@@ -1100,7 +1099,7 @@ class TestModelInfoEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/nonexistent/info")
 
         assert response.status_code == 404
@@ -1122,7 +1121,7 @@ class TestModelInfoEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
 
         # Test all models
         for model in MockTTSModel:
@@ -1155,7 +1154,7 @@ class TestLicenseInfoEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/chatterbox/license")
 
         assert response.status_code == 200
@@ -1181,7 +1180,7 @@ class TestLicenseInfoEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/higgs-audio-v2/license")
 
         assert response.status_code == 200
@@ -1208,7 +1207,7 @@ class TestLicenseInfoEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/xtts-v2/license")
 
         assert response.status_code == 200
@@ -1233,7 +1232,7 @@ class TestLicenseInfoEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/invalid/license")
 
         assert response.status_code == 404
@@ -1262,7 +1261,7 @@ class TestLanguagesEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/chatterbox/languages")
 
         assert response.status_code == 200
@@ -1290,7 +1289,7 @@ class TestLanguagesEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/invalid/languages")
 
         assert response.status_code == 404
@@ -1319,7 +1318,7 @@ class TestCompareModelsEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/compare")
 
         assert response.status_code == 200
@@ -1347,7 +1346,7 @@ class TestCompareModelsEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/compare?models=chatterbox,xtts-v2")
 
         assert response.status_code == 200
@@ -1372,7 +1371,7 @@ class TestCompareModelsEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/models/compare?models=chatterbox,invalid-model")
 
         assert response.status_code == 200
@@ -1406,7 +1405,7 @@ class TestStatsEndpoint:
 
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/stats")
 
         assert response.status_code == 200
@@ -1425,7 +1424,7 @@ class TestStatsEndpoint:
         router = create_tts_models_router(unified_tts_service=None)
         app.include_router(router)
 
-        client = TestClient(app)
+        client = service_client(app)
         response = client.get("/v1/tts/stats")
 
         assert response.status_code == 503
@@ -1453,7 +1452,7 @@ class TestAPIIntegration:
                 route.endpoint.__globals__['TTS_MODEL_INFO'] = MOCK_TTS_MODEL_INFO
 
         app.include_router(router)
-        client = TestClient(app)
+        client = service_client(app)
 
         # 1. List all models
         list_response = client.get("/v1/tts/models")

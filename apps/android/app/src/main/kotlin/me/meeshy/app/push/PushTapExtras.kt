@@ -13,7 +13,7 @@ object PushTapExtras {
     private val KEYS = listOf(
         "type", "conversationId", "messageId", "postId", "postType",
         "commentId", "parentCommentId", "senderId", "route", "notificationId", "recipientUserId",
-        "communityId",
+        "communityId", "userId",
     )
 
     fun put(intent: Intent, data: Map<String, String>) {
@@ -21,7 +21,11 @@ object PushTapExtras {
     }
 
     fun read(intent: Intent): Pair<PushPayload, String?> {
-        val present = KEYS.mapNotNull { key -> intent.getStringExtra(key)?.let { key to it } }.toMap()
+        val present = data(intent)
         return PushPayload.decode(present) to present["route"]
     }
+
+    /** Les clés du toucher présentes dans l'intent, telles quelles (#21303 : rejouées après une bascule de compte). */
+    fun data(intent: Intent): Map<String, String> =
+        KEYS.mapNotNull { key -> intent.getStringExtra(key)?.let { key to it } }.toMap()
 }

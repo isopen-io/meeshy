@@ -216,6 +216,8 @@ struct ProgressionConceptRow: View {
     /// Le pictogramme système de la ligne.
     let symbol: String
     let identifier: String
+    /// La pastille de la ligne et ce que VoiceOver en lit (`nil` ⇒ aucune), miroir de `data-progression-badge` du web.
+    var badge: String?
     let action: () -> Void
 
     private var theme: ThemeManager { ThemeManager.shared }
@@ -251,9 +253,19 @@ struct ProgressionConceptRow: View {
             .padding(.vertical, MeeshySpacing.sm)
             .frame(minHeight: MeeshyControlSize.tapTarget)
             .background(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous).fill(theme.backgroundSecondary))
+            .overlay(alignment: .topTrailing) {
+                if badge != nil {
+                    Circle()
+                        .fill(MeeshyColors.brandPrimary)
+                        .frame(width: 8, height: 8)
+                        .padding(MeeshySpacing.sm)
+                        .accessibilityHidden(true)
+                }
+            }
             .contentShape(Rectangle())
         }
         .accessibilityElement(children: .combine)
+        .accessibilityValue(badge ?? "")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(identifier)
     }

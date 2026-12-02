@@ -22,8 +22,9 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { batteryReaderInConversation } from '@meeshy/shared/utils/battery-episode';
 import { phoneReachabilityReaderChannel, phoneReachabilityStep, type PhoneReachabilityInput } from '@meeshy/shared/utils/phone-reachability';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { batteryCandidatesOf } from '../battery/batteryAccess';
+import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
+import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { phoneReachabilityAllowedAmong, type PhoneReachabilityDb } from './phoneReachabilityAccess';
 import {
   clearReachability,
@@ -152,10 +153,15 @@ const record = (previous: StoredReachability | null, state: Omit<StoredReachabil
   servedTo: servedTo ?? previous?.servedTo ?? [],
 });
 
-/** La coupure globale ferme aussi la COLLECTE : rien n'est rangé de ce que l'émetteur ne partage plus. */
+/**
+ * La COLLECTE est fermée par la coupure globale, ou quand le compte est inutilisable (#20833) : rien
+ * n'est rangé de ce qu'aucun lecteur ne pourrait recevoir.
+ */
 async function sharingDisabled(deps: PhoneReachabilityRelayDeps, emitterId: string): Promise<boolean> {
-  const row = (await deps.prisma.user.findUnique({ where: { id: emitterId }, select: { unreachableSharingDisabledAt: true } })) as { readonly unreachableSharingDisabledAt?: Date | null } | null;
-  return Boolean(row?.unreachableSharingDisabledAt);
+  const row = (await deps.prisma.user.findUnique({ where: { id: emitterId }, select: { unreachableSharingDisabledAt: true, ...ACCOUNT_STATE_SELECT } })) as
+    | (AccountState & { readonly unreachableSharingDisabledAt?: Date | null })
+    | null;
+  return !isUsableAccount(row) || Boolean(row.unreachableSharingDisabledAt);
 }
 
 async function stepAlive(deps: PhoneReachabilityRelayDeps, userId: string, input: Extract<PhoneReachabilityInput, { kind: 'alive' }>): Promise<void> {
@@ -404,24 +410,26 @@ export async function forgetPhoneReachabilityOf(deps: PhoneReachabilityRelayDeps
  * comme émetteur, qui voyait son état et ne le voit plus reçoit son effacement ; comme lecteur,
  * chaque émetteur qui le lui servait le lui retire.
  */
-export async function reconcilePhoneReachabilityOfAccount(deps: PhoneReachabilityRelayDeps, userId: string): Promise<void> {
-  const own = await readReachability(deps.cache, userId);
-  if (own && own.servedTo.length > 0) {
+export async function reconcilePhoneReachabilityOfAccount(deps: PhoneReachabilityRelayDeps, userId: string, options: { readonly formerEmitters?: FormerEmitters } = {}): Promise<void> {
+  const departed = await withReachabilityLock(deps.cache, userId, async () => {
+    const stored = await readReachability(deps.cache, userId);
+    if (!stored || stored.servedTo.length === 0) return [];
     const audience = await audienceOf(deps, userId);
-    const departed = own.servedTo.filter((id) => !audience.has(id));
-    departed.forEach((readerId) => emitReachable(deps, readerId, userId));
-    await retract(deps, departed.map((readerId) => ({ emitterId: userId, readerId })));
-    if (departed.length > 0) await adjustServed(deps, userId, { remove: departed });
-  }
-  const emitters = await batteryCandidatesOf(deps.prisma, userId);
+    const outside = stored.servedTo.filter((id) => !audience.has(id));
+    if (outside.length > 0) await storeReachability(deps.cache, userId, { ...stored, servedTo: stored.servedTo.filter((id) => audience.has(id)) });
+    return outside;
+  });
+  departed.forEach((readerId) => emitReachable(deps, readerId, userId));
+  await retract(deps, departed.map((readerId) => ({ emitterId: userId, readerId })));
+  const emitters = await formerEmittersFor(deps.prisma, userId, options.formerEmitters);
   if (emitters.length === 0) return;
   const allowed = await phoneReachabilityAllowedAmong(deps.prisma, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: new Date(deps.now()) });
   const lost = emitters.filter((emitterId) => !allowed.has(emitterId));
-  for (const emitterId of lost) {
+  await retract(deps, lost.map((emitterId) => ({ emitterId, readerId: userId })));
+  await settleEach(lost, async (emitterId) => {
     const stored = await readReachability(deps.cache, emitterId);
-    if (!stored?.servedTo.includes(userId)) continue;
+    if (!stored?.servedTo.includes(userId)) return;
     emitReachable(deps, userId, emitterId);
     await adjustServed(deps, emitterId, { remove: [userId] });
-  }
-  await retract(deps, lost.map((emitterId) => ({ emitterId, readerId: userId })));
+  });
 }

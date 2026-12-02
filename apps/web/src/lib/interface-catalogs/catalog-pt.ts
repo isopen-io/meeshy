@@ -8,6 +8,8 @@ import ptVerifyEmail from './catalog-pt-verify-email';
 import ptDevicePush from './catalog-pt-device-push';
 import ptPassword from './catalog-pt-password';
 import ptAccounts from './catalog-pt-accounts';
+import ptFriends from './catalog-pt-friends';
+import ptSettingsStrata from './catalog-pt-settings-strata';
 import ptCall from './catalog-pt-call';
 import ptRowActions from './catalog-pt-row-actions';
 import ptEngagement from './catalog-pt-engagement';
@@ -32,6 +34,7 @@ import ptEphemeral from './catalog-pt-ephemeral';
 import ptWriteRestriction from './catalog-pt-write-restriction';
 import ptConversationCard from './catalog-pt-conversation-card';
 import ptContentCard from './catalog-pt-content-card';
+import ptContentOrigin from './catalog-pt-content-origin';
 import ptStoriesMine from './catalog-pt-stories-mine';
 import ptContactCard from './catalog-pt-contact-card';
 import ptQuote from './catalog-pt-quote';
@@ -83,7 +86,7 @@ const pt = {
   'reels.offline.cold': 'Os reels serão carregados quando a conexão voltar.',
   'reels.action.like': 'Curtir',
   'reels.action.bookmark': 'Salvar',
-  'reels.action.share': 'Compartilhar',
+  'reels.action.share': 'Enviar',
   'reels.sound.on': 'Ativar o som',
   'reels.sound.off': 'Silenciar',
   'reels.play': 'Reproduzir o reel',
@@ -122,7 +125,7 @@ const pt = {
   'feed.post.action.comment': 'Comentar',
   'feed.post.action.repost': 'Republicar',
   'feed.post.action.bookmark': 'Salvar',
-  'feed.post.action.share': 'Compartilhar',
+  'feed.post.action.share': 'Enviar',
   'feed.post.media.video': 'Vídeo',
   'feed.post.media.audio': 'Áudio',
   'feed.post.media.previous': 'Mídia anterior',
@@ -229,6 +232,8 @@ const pt = {
   ...ptPassword,
   ...ptDevicePush,
   ...ptAccounts,
+  ...ptFriends,
+  ...ptSettingsStrata,
   ...ptCall,
   ...ptRowActions,
   ...ptEngagement,
@@ -266,7 +271,6 @@ const pt = {
   'root.menu.links': 'Meus links',
   'root.menu.notifications': 'Notificações',
   'root.menu.calls': 'Chamadas',
-  'root.menu.discover': 'Descobrir',
   'root.menu.communities': 'Comunidades',
   'root.menu.settings': 'Ajustes',
   'root.menu.profile': 'Perfil',
@@ -483,11 +487,9 @@ const pt = {
   'settings.notifications.title': 'Notificações',
   'settings.notif.sounds': 'Sons',
   'settings.notif.more_options': 'Mais opções',
-  'settings.section.data': 'Dados',
   'settings.media': 'Mídia',
   'settings.messages': 'Mensagens',
   'settings.export_data': 'Exportar meus dados',
-  'settings.section.tools': 'Ferramentas',
   'settings.tools.progression': 'Minha Lenda',
   'settings.tools.game': 'Jogo',
   'settings.section.about': 'Sobre',
@@ -593,13 +595,8 @@ const pt = {
   'calls.loading': 'Carregando o histórico de chamadas',
   'calls.allLoaded': 'Todas as chamadas dos últimos três meses foram carregadas',
 
-  'discover.tabs': 'Seções de descoberta',
-  'discover.tab.discover': 'Descobrir',
-  'discover.tab.requests': 'Pedidos',
   'discover.tab.blocked': 'Bloqueados',
   'discover.tab.circles': 'Círculos',
-  'discover.tab.requests.count.one': 'Pedidos, {count} recebido',
-  'discover.tab.requests.count.other': 'Pedidos, {count} recebidos',
   'discover.invite.title': 'Convidar por e-mail',
   'discover.invite.placeholder': 'Endereço de e-mail',
   'discover.invite.send': 'Enviar',
@@ -623,12 +620,7 @@ const pt = {
   'discover.connection.blocked': 'Bloqueado',
   'discover.connection.acceptLabel': 'Aceitar o pedido de {name}',
   'discover.connection.rejectLabel': 'Recusar o pedido de {name}',
-  'discover.requests.filters': 'Filtrar os pedidos',
-  'discover.requests.received': 'Recebidos',
-  'discover.requests.sent': 'Enviados',
   'discover.requests.cancel': 'Cancelar',
-  'discover.requests.empty.received.title': 'Nenhum pedido recebido',
-  'discover.requests.empty.sent.title': 'Nenhum pedido enviado',
   'discover.blocked.unblock': 'Desbloquear',
   'discover.blocked.unblockLabel': 'Desbloquear {name}',
   'discover.blocked.confirm.title': 'Desbloquear?',
@@ -656,8 +648,6 @@ const pt = {
   'discover.announce.offline': 'Sem conexão: nada foi enviado.',
 
 
-  'a11y.floating.rung.discover.requests.one': 'Descobrir, {count} pedido recebido',
-  'a11y.floating.rung.discover.requests.other': 'Descobrir, {count} pedidos recebidos',
   'a11y.floating.rung.game.chest-ready': 'Minha Lenda, Oferenda pronta',
   'a11y.floating.rung.game.flame-at-risk': 'Minha Lenda, Chama em perigo',
   'a11y.floating.rung.game.both': 'Minha Lenda, Oferenda pronta, Chama em perigo',
@@ -781,6 +771,7 @@ const pt = {
   'story.studio.failure.rateLimited': 'Demasiadas publicações de uma vez — tente novamente daqui a pouco.',
   'story.studio.failure.onlyUnlinked': 'Muitas das pessoas escolhidas ainda não têm nenhum vínculo com você hoje. Remova-as da lista ou tente novamente amanhã.',
   'story.studio.failure.refused': 'Publicação recusada.',
+  'story.studio.failure.mediaExpired': 'Este conteúdo expirou no servidor: coloque-o novamente.',
   'story.studio.failure.unavailable': 'O servidor está indisponível.',
   'story.studio.text.add': 'Adicionar texto',
   'story.studio.object.text': 'Texto {index}',
@@ -896,7 +887,7 @@ const pt = {
   'story.viewer.repost': 'Republicação',
   'story.viewer.repostOf': 'Republicado de @{handle}',
   'story.action.views': 'Visualizações',
-  'story.action.share': 'Partilhar',
+  'story.action.share': 'Enviar',
   'story.action.save': 'Guardar',
   'story.action.comments': 'Comentários',
   'story.action.translations': 'Traduções',
@@ -1088,9 +1079,9 @@ const pt = {
   ...ptMessageCard,
   ...ptConversationCard,
   ...ptContentCard,
+  ...ptContentOrigin,
   ...ptStoriesMine,
   'settings.tools.sounds': 'Meus sons',
-  'settings.section.packs': 'Pacotes e downloads',
   'settings.packs.shop': 'Loja',
   ...ptContactCard,
   ...ptQuote,

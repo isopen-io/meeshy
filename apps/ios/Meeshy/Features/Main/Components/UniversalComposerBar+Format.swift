@@ -35,10 +35,9 @@ extension UniversalComposerBar {
     /// **Ce qu'on colle part toujours** (#9037) : l'objet collé devient pièce
     /// jointe, un texte trop long un `.txt`. Seulement chez un hôte qui reçoit
     /// les pièces (`onIngest`) — sinon le collage reste celui du système.
-    @ViewBuilder
-    var composerPasteInterceptor: some View {
-        if let onIngest {
-            ComposerPasteInterceptor(limit: pasteLimit, onIngest: onIngest)
+    @ViewBuilder var composerPasteInterceptor: some View {
+        if let ingest = pasteSink?.ingest ?? onIngest {
+            ComposerPasteInterceptor(limit: pasteLimit, onIngest: ingest, onTextPasted: pasteSink?.textAccepted ?? {})
         }
     }
 

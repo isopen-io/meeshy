@@ -78,7 +78,7 @@ struct ConversationDraftCoordinator {
         }
         guard composerText.text.isEmpty, let draft = DraftStore.shared.load(for: viewModel.conversationId) else { return nil }
         var composerState = current
-        composerText.text = draft.text
+        composerText.restore(draft.text)
         // La citation du brouillon revient telle qu'on l'a laissée —
         // sans écraser une réponse à une story qui vient d'ouvrir la
         // conversation, et jamais une story hors du DM de son auteur (#7883).

@@ -1,4 +1,4 @@
-import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type {
   MessageDeletedEventData,
   MessageExpiredEventData,
@@ -26,6 +26,7 @@ import { offlineSignedPayload } from './offlineSignedPayload';
 import { queueSigningFields } from './editedOfflineSigning';
 import { stripClientMessageId } from './utils/message-ack-shaping';
 import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
+import { readershipAudienceRooms } from './readershipAudienceRooms';
 
 // Ce relais ne lit rien lui-même : il transmet le prisma de l'aperçu tel quel.
 // Le dériver plutôt que le redéclarer est ce qui empêche les deux listes de
@@ -430,7 +431,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
     params.eventType === 'edited'
       ? await messageReadership(params.prisma, conversationId, messageId, onError)
       : { kind: 'room' };
-  const blockedKeys = blockedReaderKeys(readership);
+  const readerBlocked = blockedReaderKeys(readership);
   // #9646 — un message protégé qui porte des pièces : par destinataire, chacun
   // sa variante (scellée ou non) et ses adresses signées.
   //
@@ -455,6 +456,25 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
         (error) => onError?.(error),
       )
     : null;
+  // L'audience ADMISE de l'édition, lue ICI et non au site d'émission : son
+  // COMPLÉMENT alimente `blockedKeys`, que la file hors ligne lit aussi (audit
+  // adversarial de #20855). Rétrécir la seule liste de rooms laissait l'invité
+  // au lien échu recevoir le texte par la room de conversation — toujours
+  // amorcée, et jointe sans regarder les liens — et l'attendre 48 h en file.
+  //
+  // Sa paresse est intacte : `readershipAudienceRooms` ne lit RIEN quand un plan
+  // par lecteur gouverne, et rien non plus quand l'événement n'est pas une
+  // édition.
+  const editedAudience = params.eventType === 'edited' && readership.kind !== 'unknown'
+    ? await readershipAudienceRooms({
+        prisma: params.prisma,
+        conversationId,
+        roomBranchServes: plan === null,
+        readerBlocked,
+        onError,
+      })
+    : null;
+  const blockedKeys = editedAudience?.blocked ?? readerBlocked;
   try {
     const io = manager.getIO();
     if (readership.kind === 'unknown') {
@@ -465,9 +485,22 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       // Les TROIS sorties de l'édition sont gardées par le MÊME site que le
       // transport socket (`editedAudience.ts`) : une règle retapée à chaque
       // site est une règle qu'un site finira par ne pas avoir.
+      //
+      // #20824 — la branche de ROOM adresse l'audience VIVANTE, pas la seule
+      // room de conversation. Le raisonnement qui tenait l'édition dehors
+      // (« ces charges ne portent que des ids, ce qui distingue l'édition,
+      // gardée par `readership` ») répondait à une question de SÉCURITÉ et
+      // jamais à celle de la COMPLÉTUDE : la portée étroite perdait le lecteur
+      // AUTORISÉ revenu sur sa liste, que la file hors ligne ne rattrape pas
+      // (elle saute les comptes connectés). Élargir ne fuit pas — `readership`
+      // exclut par NOM DE ROOM, donc la room personnelle d'un lecteur bloqué
+      // ou sous plancher sort de la même diffusion. La règle, sa raison et sa
+      // paresse vivent dans `readershipAudienceRooms`, partagé par les QUATRE, et
+      // son COMPLÉMENT est déjà dans `blockedKeys` (#20855).
       emitEditedToReaders({
         io,
         conversationId,
+        audienceRooms: editedAudience?.rooms ?? ROOMS.conversation(conversationId),
         payload: params.payload,
         plan,
         sealed,

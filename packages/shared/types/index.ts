@@ -57,6 +57,8 @@ export * from './content-surfaces.js';
 export * from './content-reach.js';
 export * from './social-events-v2.js';
 export * from './playback-qoe.js';
+// Le point de départ du Jeu servi à l'administration (#17363, #20617)
+export * from './game-baseline.js';
 
 // Sticker porté par un message (#4823) — descripteur dédié, hissé depuis `metadata.sticker`
 export * from './message-sticker.js';
@@ -70,6 +72,10 @@ export * from './message-star.js';
 // Export des types unifiés Phase 5 - Attachments
 export * from './attachment.js';
 export * from './upload-limits.js';
+
+// ===== ORIGINE D'UN CONTENU, NATURE D'UN AUDIO, PLAFONDS DE CAPTURE (#21177, #21184) =====
+export * from './content-origin.js';
+export * from './capture-limits.js';
 // V2: Remplacé par attachment-audio.js qui utilise JSON intégré dans MessageAttachment
 // export * from './attachment-transcription.js';
 
@@ -102,6 +108,7 @@ export * from './audio-effects-timeline.js';
 
 // Export des types posts/stories/statuts
 export * from './post.js';
+export * from './post-viewer-state.js';
 
 // **Le contrat de SCÈNE, atteignable par l'index comme tout le reste.**
 // Il était joignable uniquement par chemin profond
@@ -151,6 +158,7 @@ export * from './security.js';
 // Export des types Magic Link (authentification sans mot de passe)
 export * from './magic-link.js';
 export * from './account-activation.js';
+export * from './device-seniority.js';
 
 // Export des types Signal Protocol database (pre-key bundles, conversation keys)
 export * from './signal-database.js';
@@ -895,6 +903,7 @@ export type {
   PhoneReachabilityPersonSettingsUpdate,
 } from './phone-reachability.js';
 export * from './shared-location-constants.js';
+export * from './nearby-density.js';
 export * from './blood-location.js';
 export * from './contact-exchange.js';
 export type {

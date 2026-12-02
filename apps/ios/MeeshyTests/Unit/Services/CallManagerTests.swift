@@ -3415,9 +3415,9 @@ final class SettleTokenRaceGuardTests: XCTestCase {
             "has its state reset by the previous call's cleanup Task."
         )
         XCTAssertTrue(
-            body.contains("self.callState = .idle"),
-            "The deferred Task must set callState = .idle when the settle token still matches — " +
-            "this is the terminal cleanup that releases the last call's identity fields."
+            body.contains("self.resetEndedStateForNewCall()"),
+            "The deferred Task must return to .idle through resetEndedStateForNewCall when the settle token still " +
+            "matches — the one terminal cleanup that releases the last call's identity fields."
         )
     }
 }

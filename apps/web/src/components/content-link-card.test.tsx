@@ -3,9 +3,14 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { accentOnMedia } from '@meeshy/shared/utils/accent-on-media';
+import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
 import type { ContentLinkTarget } from '@meeshy/shared/utils/content-link';
+import { publicationVisualSeed } from '@meeshy/shared/utils/publication-visual-seed';
+import { PUBLICATION_VISUAL_PALETTE_COLORS } from '@meeshy/shared/utils/publication-visual-palettes';
 
 import { contentLinkTargetQueryKey } from '@/lib/api/content-card';
+import { closeSendSheet, sendSheetStore } from '@/lib/send/send-sheet-store';
 import { FEED_QUERY_KEY } from '@/lib/api/feed';
 import type { FeedInfiniteData, FeedMedia, FeedPost } from '@/lib/api/feed-pages';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
@@ -108,6 +113,11 @@ const mount = async (params: {
   readonly seed?: (client: QueryClient) => void;
   readonly readerLanguages?: readonly string[];
   readonly excludePostId?: string;
+  readonly viewerId?: string;
+  readonly chosenLanguage?: string;
+  readonly returnToMessage?: string;
+  readonly onBubbleClick?: () => void;
+  readonly bubble?: Readonly<Partial<Record<'onPointerDown' | 'onPointerMove' | 'onContextMenu', () => void>>>;
 }) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   params.seed?.(client);
@@ -116,16 +126,28 @@ const mount = async (params: {
   document.body.append(host);
   const root = createRoot(host);
   mounted.push({ root, host });
+  const slot = (
+    <ContentLinkSlot
+      candidates={params.candidates}
+      deps={deps}
+      language="en"
+      readerLanguages={params.readerLanguages ?? ['de', 'en']}
+      {...(params.excludePostId === undefined ? {} : { excludePostId: params.excludePostId })}
+      {...(params.viewerId === undefined ? {} : { viewerId: params.viewerId })}
+      {...(params.chosenLanguage === undefined ? {} : { chosenLanguage: params.chosenLanguage })}
+      {...(params.returnToMessage === undefined ? {} : { returnToMessage: params.returnToMessage })}
+    />
+  );
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
-        <ContentLinkSlot
-          candidates={params.candidates}
-          deps={deps}
-          language="en"
-          readerLanguages={params.readerLanguages ?? ['de', 'en']}
-          {...(params.excludePostId === undefined ? {} : { excludePostId: params.excludePostId })}
-        />
+        {params.onBubbleClick === undefined && params.bubble === undefined ? (
+          slot
+        ) : (
+          <div onClick={params.onBubbleClick} {...params.bubble}>
+            {slot}
+          </div>
+        )}
       </QueryClientProvider>,
     );
   });
@@ -212,31 +234,72 @@ describe('la carte d’un contenu — ce qu’elle montre', () => {
     expect(text?.getAttribute('lang')).toBe('en');
   });
 
-  test('vues et favoris toujours, j’aime et commentaires seulement s’il y en a ; le favori du lecteur est plein', async () => {
-    const { host } = await mount({ candidates: [direct()], seed: seedPost(reel()) });
-    expect(host.querySelector('[data-content-card-stat="views"]')?.textContent).toBe('1.2K');
-    expect(host.querySelector('[data-content-card-stat="likes"]')?.textContent).toBe('12');
-    expect(host.querySelector('[data-content-card-stat="comments"]')).toBeNull();
-    expect(host.querySelector('[data-content-card-stat="favorites"]')?.textContent).toBe('4');
-    expect(host.querySelector('[data-content-card-stat="favorites"]')?.getAttribute('data-saved')).toBe('true');
+  test('trois compteurs sur la face — vues, j’aime, favori — et plus de commentaires ; mon état se lit au liseré, jamais au chiffre', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: seedPost(reel({ commentCount: 9 })) });
+    const stat = (name: string) => host.querySelector<HTMLElement>(`[data-content-card-stat="${name}"]`);
+    expect(stat('views')?.textContent).toBe('1.2K');
+    expect(stat('likes')?.textContent).toBe('12');
+    expect(stat('comments')).toBeNull();
+    expect(stat('favorites')?.textContent).toBe('4');
+    expect(stat('favorites')?.hasAttribute('data-on')).toBe(true);
+    expect(stat('likes')?.hasAttribute('data-on')).toBe(false);
+    expect(stat('views')?.hasAttribute('data-on')).toBe(false);
+    expect(stat('views')?.closest('[data-band="stats"]')?.closest('[data-content-card-face]')).not.toBeNull();
   });
 
-  test('sans média, la pastille du type se pose avant le nom ; une humeur porte son émoji en grand', async () => {
+  test('l’auteur, l’heure et la pastille du type se posent sur la face, sous un voile ; la légende traduite sous le média', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: seedPost(reel({ media: [video()] })) });
+    const band = host.querySelector('[data-content-card-author]');
+    expect(band?.closest('[data-content-card-face]')).not.toBeNull();
+    expect(band?.textContent).toContain('Amani Diallo');
+    expect(band?.querySelector('[data-content-card-type]')?.textContent).toBe('Reel');
+    expect(host.querySelectorAll('[data-content-card-face] .content-card-veil')).toHaveLength(2);
+    const caption = host.querySelector('[data-content-card-text]');
+    expect(caption?.closest('[data-content-card-face]')).toBeNull();
+    expect(caption?.textContent).toBe('Good morning everyone');
+  });
+
+  test('sans média, la face est le visuel Imager tiré par la graine de l’identifiant, l’émoji s’y pose ; le texte va dans la zone du bas, une seule fois', async () => {
     const mood = reel({ type: 'STATUS', moodEmoji: '🌞', content: 'Grand soleil', translations: null, media: [], isBookmarkedByMe: false });
     const { host } = await mount({ candidates: [direct('STATUS')], seed: seedPost(mood) });
     expect(host.querySelector('[data-content-card-media]')).toBeNull();
-    const authorRow = host.querySelector('[data-content-card-author]');
-    expect(authorRow?.querySelector('[data-content-card-type]')?.textContent).toBe('Mood');
-    expect(host.querySelector('[data-content-card-mood]')?.textContent).toBe('🌞');
-    expect(host.querySelector('[data-content-card-stat="favorites"]')?.getAttribute('data-saved')).toBe('false');
+    const seed = publicationVisualSeed({ id: POST_ID });
+    const imager = host.querySelector<HTMLElement>('[data-content-card-imager]');
+    expect(imager?.getAttribute('data-content-card-imager')).toBe(PUBLICATION_VISUAL_PALETTE_COLORS[seed.paletteIndex]!.id);
+    expect(imager?.getAttribute('data-motif')).toBe(seed.motif);
+    expect(imager?.textContent).toContain('🌞');
+    expect(imager?.querySelector('[data-content-card-text]')).toBeNull();
+    expect(host.querySelectorAll('[data-content-card-text]')).toHaveLength(1);
+    expect(host.querySelector('[data-content-card-body] [data-content-card-text]')?.textContent).toBe('Grand soleil');
+    expect(host.querySelector('[data-content-card-author] [data-content-card-type]')?.textContent).toBe('Mood');
+    expect(host.querySelector('[data-content-card-stat="favorites"]')?.hasAttribute('data-on')).toBe(false);
+  });
+
+  test('déjà vue : le compteur de vues porte le liseré, et la carte le dit', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: seedPost(reel({ isViewedByMe: true })) });
+    expect(host.querySelector('[data-content-card-stat="views"]')?.hasAttribute('data-on')).toBe(true);
+    expect(host.querySelector('article[data-content-card="card"]')?.getAttribute('aria-label')).toBe('Reel by Amani Diallo. Good morning everyone. 1234 views, viewed by you');
+  });
+
+  test('hors d’une conversation, le liseré prend l’accent de l’auteur, assombri jusqu’à 3:1 contre le blanc', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: seedPost(reel()) });
+    const card = host.querySelector<HTMLElement>('[data-content-card="card"]');
+    expect(card?.style.getPropertyValue('--card-ring')).toBe(accentOnMedia(authorAccentColor('u-amani', 'Amani Diallo')));
   });
 });
 
 describe('la carte d’un contenu — le geste et l’accessibilité', () => {
-  test('UN lien, dans l’app, à la place du contenu : un réel ouvre le lecteur de réels', async () => {
+  test('un lien nommé, posé sur la face, désigne le contenu ; un visiteur suit son adresse ; l’auteur ouvre son profil', async () => {
     const { host } = await mount({ candidates: [direct()], seed: seedPost(reel()) });
-    expect(host.querySelectorAll('a')).toHaveLength(1);
-    expect(cardOf(host)?.getAttribute('href')).toBe(`/reel/${POST_ID}?from=link_preview`);
+    expect(host.querySelectorAll('a[data-content-card-open]')).toHaveLength(1);
+    const open = cardOf(host);
+    expect(open?.getAttribute('href')).toBe(`/reel/${POST_ID}?from=link_preview`);
+    expect(open?.closest('[data-content-card-face]')).not.toBeNull();
+    expect(open?.getAttribute('aria-label')).toBe('Open');
+    expect(open?.hasAttribute('tabindex')).toBe(false);
+    expect(open?.hasAttribute('aria-hidden')).toBe(false);
+    expect(host.querySelector('a[data-content-card-profile]')?.getAttribute('href')).toBe('/u/amani');
+    expect(host.querySelectorAll('a')).toHaveLength(2);
   });
 
   test('le type SERVI choisit la porte ; une humeur ouvre sa page, un type inconnu le détail', async () => {
@@ -246,12 +309,85 @@ describe('la carte d’un contenu — le geste et l’accessibilité', () => {
     expect(cardOf(unknown.host)?.getAttribute('href')).toBe(`/feeds/post/${POST_ID}?from=link_preview`);
   });
 
-  test('UN élément prononcé : type, auteur, texte, vues, favoris, et « enregistré » ; l’indice dit ce que fait le geste', async () => {
+  test('la carte se prononce une fois : type, auteur, texte, vues ; j’aime et favori se disent sur leurs boutons ; ni copier ni titre', async () => {
     const { host } = await mount({ candidates: [direct()], seed: seedPost(reel()) });
-    const card = cardOf(host);
-    expect(card?.getAttribute('aria-label')).toBe('Reel by Amani Diallo. Good morning everyone. 1234 views, 4 favorites, saved');
-    expect(card?.getAttribute('aria-description')).toBe('Opens the content');
-    expect(card?.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
+    expect(host.querySelector('article[data-content-card="card"]')?.getAttribute('aria-label')).toBe('Reel by Amani Diallo. Good morning everyone. 1234 views');
+    expect(host.querySelector('[data-content-card-copy]')).toBeNull();
+    expect(host.querySelector('[data-content-card-title]')).toBeNull();
+    const like = host.querySelector('button[data-content-card-stat="likes"]');
+    expect(like?.getAttribute('aria-label')).toBe('Like, 12');
+    expect(like?.getAttribute('aria-pressed')).toBe('false');
+    const favorite = host.querySelector('button[data-content-card-stat="favorites"]');
+    expect(favorite?.getAttribute('aria-label')).toBe('Favorite, 4');
+    expect(favorite?.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('[data-content-card-stat="views"]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(host.querySelector('[data-content-card-text]')?.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  test('les vues d’un autre ne sont pas une commande ; sur MA publication, elles ouvrent la liste des spectateurs', async () => {
+    const other = await mount({ candidates: [direct()], seed: seedPost(reel()), viewerId: 'u-kofi' });
+    expect(other.host.querySelector('button[data-content-card-stat="views"]')).toBeNull();
+    const mine = await mount({ candidates: [direct()], seed: seedPost(reel()), viewerId: 'u-amani' });
+    const views = mine.host.querySelector<HTMLButtonElement>('button[data-content-card-stat="views"]');
+    expect(views?.getAttribute('aria-label')).toBe('See who viewed it, 1234');
+  });
+});
+
+/**
+ * **TOUCHER LA CARTE OUVRE LE FLUX, JAMAIS LE DÉTAIL** (#21307, directive
+ * porteur du 2026-12-02) — une publication ouvre le Feed sur elle, un réel le
+ * lecteur de réels, une story le groupe de stories, une humeur sa page. Le
+ * lien reste un lien : Cmd+clic l'ouvre dans un onglet.
+ */
+describe('la carte d’un contenu — toucher ouvre le flux positionné (#21307)', () => {
+  const detailSheet = () => document.querySelector<HTMLDialogElement>('dialog[data-publication-detail]');
+  const click = (init: MouseEventInit = {}) => new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init });
+
+  test('une publication ouvre le Feed positionné sur elle, sans feuille de détail ni remontée à la bulle', async () => {
+    let bubble = 0;
+    const { host } = await mount({ candidates: [direct('POST')], seed: seedPost(reel({ type: 'POST' })), viewerId: 'u-kofi', onBubbleClick: () => (bubble += 1) });
+    expect(cardOf(host)?.getAttribute('href')).toBe(`/feed?from=link_preview&post=${POST_ID}`);
+    const event = click();
+    await act(async () => {
+      cardOf(host)?.dispatchEvent(event);
+    });
+    await settle();
+    expect(event.defaultPrevented).toBe(true);
+    expect(detailSheet()).toBeNull();
+    expect(bubble).toBe(0);
+  });
+
+  test('un réel ouvre les réels sur lui, une story son groupe, une humeur sa page', async () => {
+    const reelCard = await mount({ candidates: [direct('REEL')], seed: seedPost(reel()), viewerId: 'u-kofi' });
+    expect(cardOf(reelCard.host)?.getAttribute('href')).toBe(`/reel/${POST_ID}?from=link_preview`);
+    const story = await mount({ candidates: [direct('STORY')], seed: seedPost(reel({ type: 'STORY' })), viewerId: 'u-kofi' });
+    expect(cardOf(story.host)?.getAttribute('href')).toBe(`/story/${POST_ID}?from=link_preview`);
+    const mood = await mount({ candidates: [direct('STATUS')], seed: seedPost(reel({ type: 'STATUS' })), viewerId: 'u-kofi' });
+    expect(cardOf(mood.host)?.getAttribute('href')).toBe(`/mood/${POST_ID}?from=link_preview`);
+  });
+
+  test('Cmd+clic : le navigateur garde la main', async () => {
+    const { host } = await mount({ candidates: [direct('POST')], seed: seedPost(reel({ type: 'POST' })), viewerId: 'u-kofi' });
+    const event = click({ metaKey: true });
+    await act(async () => {
+      cardOf(host)?.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  test('venue d’un lien suivi : le flux s’ouvre, et le clic se compte comme par /l/<jeton>', async () => {
+    const { host, calls } = await mount({
+      candidates: [{ kind: 'tracked', token: 'Ab3xYz' }],
+      seed: seedPost(reel({ type: 'POST' })),
+      viewerId: 'u-kofi',
+      replies: { [`GET ${RESOLVE_PATH}`]: { ok: true, data: { kind: 'tracking', isActive: true, targetType: 'POST', targetId: POST_ID } } },
+    });
+    expect(cardOf(host)?.getAttribute('href')).toBe(`/feed?from=link_preview&post=${POST_ID}`);
+    await act(async () => {
+      cardOf(host)?.dispatchEvent(click());
+    });
+    await settle();
+    expect(calls().filter((req) => req.method === 'POST' && req.path === '/api/v1/tracking-links/Ab3xYz/click')).toHaveLength(1);
   });
 });
 
@@ -362,7 +498,8 @@ describe('la carte d’un contenu — le bloc visuel suit ce que le contenu est 
     const { host } = await mount({ candidates: [direct('STORY')], seed: seedPost(story) });
     const scene = host.querySelector('[data-content-card-scene] [data-feed-scene]');
     expect(scene).not.toBeNull();
-    expect(scene?.closest('a')?.getAttribute('href')).toBe(`/story/${POST_ID}?from=link_preview`);
+    expect(scene?.closest('[data-content-card-face]')).not.toBeNull();
+    expect(cardOf(host)?.getAttribute('href')).toBe(`/story/${POST_ID}?from=link_preview`);
     expect(scene?.querySelector('button')).toBeNull();
   });
 
@@ -371,5 +508,236 @@ describe('la carte d’un contenu — le bloc visuel suit ce que le contenu est 
     const { host } = await mount({ candidates: [direct('STORY')], seed: seedPost(story) });
     const pages = host.querySelectorAll('[data-content-card-slideshow] [data-content-card-page="scene"] [data-feed-scene]');
     expect(pages).toHaveLength(2);
+  });
+});
+
+describe('la carte d’un contenu — le j’aime et le favori, optimistes (#21165)', () => {
+  const LIKE_PATH = `/api/v1/posts/${POST_ID}/like`;
+  const BOOKMARK_PATH = `/api/v1/posts/${POST_ID}/bookmark`;
+
+  const press = async (host: HTMLElement, name: 'likes' | 'favorites') => {
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(`button[data-content-card-stat="${name}"]`)?.click();
+    });
+    await settle();
+  };
+
+  test('aimer : le liseré et +1 avant la réponse, un POST, et le clic ne remonte pas à la bulle', async () => {
+    const pendingPath = `/api/v1/posts/${NEXT_ID}/like`;
+    const bubbled: string[] = [];
+    const { host, calls } = await mount({
+      candidates: [direct('REEL', NEXT_ID)],
+      seed: seedPost(reel({ id: NEXT_ID })),
+      replies: { [`POST ${pendingPath}`]: 'pending' },
+      onBubbleClick: () => bubbled.push('bulle'),
+    });
+    await press(host, 'likes');
+    const like = host.querySelector('button[data-content-card-stat="likes"]');
+    expect(like?.getAttribute('aria-pressed')).toBe('true');
+    expect(like?.hasAttribute('data-on')).toBe(true);
+    expect(like?.textContent).toBe('13');
+    expect(calls().filter((call) => call.path === pendingPath).map((call) => call.method)).toEqual(['POST']);
+    expect(bubbled).toEqual([]);
+  });
+
+  test('un refus de la passerelle : retour à l’état d’avant, et l’échec s’annonce', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: seedPost(reel()), replies: { [`POST ${LIKE_PATH}`]: { ok: false, status: 403, error: 'forbidden' } } });
+    await press(host, 'likes');
+    const like = host.querySelector('button[data-content-card-stat="likes"]');
+    expect(like?.getAttribute('aria-pressed')).toBe('false');
+    expect(like?.textContent).toBe('12');
+    expect(host.querySelector('[data-content-card-notice]')?.textContent).toBe('Error liking post');
+  });
+
+  test('retirer un favori : le liseré s’éteint, −1, un DELETE ; la réponse fait foi', async () => {
+    const { host, calls, client } = await mount({
+      candidates: [direct()],
+      seed: seedPost(reel()),
+      replies: { [`DELETE ${BOOKMARK_PATH}`]: { ok: true, data: { bookmarked: false, bookmarkCount: 3 } } },
+    });
+    await press(host, 'favorites');
+    const favorite = host.querySelector('button[data-content-card-stat="favorites"]');
+    expect(favorite?.getAttribute('aria-pressed')).toBe('false');
+    expect(favorite?.textContent).toBe('3');
+    expect(calls().filter((call) => call.path === BOOKMARK_PATH).map((call) => call.method)).toEqual(['DELETE']);
+    expect(client.getQueryData<FeedPost>(postQueryKey(POST_ID))?.isBookmarkedByMe).toBe(false);
+  });
+});
+
+/**
+ * **LA CARTE N'A PAS DE DRAPEAUX À ELLE** (#21305, retour porteur sur la build
+ * 1994) — ceux du MESSAGE pilotent aussi sa description : la langue choisie
+ * sur le message si le contenu l'a, sinon le texte du Prisme du lecteur.
+ */
+describe('la carte d’un contenu — la description suit les drapeaux du message', () => {
+  const multilingual = () => seedPost(reel({ media: [video()], translations: { en: { text: 'Good morning everyone' }, es: { text: 'Hola a todos' } } }));
+  const text = (host: HTMLElement) => host.querySelector('[data-content-card-text]');
+
+  test('aucun drapeau dans la carte, ni sur la face ni dans la zone du bas', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: multilingual(), viewerId: 'u-kofi' });
+    expect(host.querySelector('[data-prism-toggle]')).toBeNull();
+    expect(host.querySelector('[data-content-card-body] button')).toBeNull();
+  });
+
+  test('sans choix sur le message : le texte du Prisme du lecteur', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: multilingual() });
+    expect(text(host)?.textContent).toBe('Good morning everyone');
+    expect(text(host)?.getAttribute('lang')).toBe('en');
+  });
+
+  test('une traduction choisie sur le message : la description dans cette langue', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: multilingual(), chosenLanguage: 'es' });
+    expect(text(host)?.textContent).toBe('Hola a todos');
+    expect(text(host)?.getAttribute('lang')).toBe('es');
+  });
+
+  test('la langue d’origine du contenu choisie sur le message : son original', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: multilingual(), chosenLanguage: 'FR' });
+    expect(text(host)?.textContent).toBe('Bonjour à tous');
+    expect(text(host)?.getAttribute('lang')).toBe('fr');
+  });
+
+  test('une langue que le contenu n’a pas : le texte du Prisme', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: multilingual(), chosenLanguage: 'ja' });
+    expect(text(host)?.textContent).toBe('Good morning everyone');
+    expect(text(host)?.getAttribute('lang')).toBe('en');
+  });
+});
+
+/**
+ * **LA ZONE DU BAS PORTE LE TEXTE, ET RIEN D'AUTRE ; ENVOYER EST DANS LES
+ * COMPTEURS** (#21307, précision porteur du 2026-12-02) — le texte servi par
+ * le Prisme (ou la langue choisie sur le message), sans drapeau ; sans texte, pas de zone ; jamais de
+ * type, de copier ni d'ouvrir. Le média n'ouvre que sur un toucher franc, et
+ * tout le reste de la carte appartient à la bulle.
+ */
+describe('la carte d’un contenu — la zone du bas, Envoyer et les gestes de la bulle (#21307)', () => {
+  const detailSheet = () => document.querySelector<HTMLDialogElement>('dialog[data-publication-detail]');
+  const faceOf = cardOf;
+  const pointer = (type: string, x: number, y: number) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'touch', isPrimary: true });
+  const clickAt = (x: number, y: number) => new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
+  const withMedia = () => seedPost(reel({ type: 'POST', media: [video()] }));
+  afterEach(() => {
+    closeSendSheet();
+  });
+
+  test('la zone du bas : le texte servi seul, ni drapeau, ni type, ni copier, ni ouvrir', async () => {
+    const { host } = await mount({ candidates: [direct('POST')], seed: withMedia(), viewerId: 'u-kofi' });
+    const body = host.querySelector<HTMLElement>('[data-content-card-body]');
+    expect(body?.querySelector('[data-content-card-text]')?.textContent).toBe('Good morning everyone');
+    expect(body?.querySelectorAll('a, button')).toHaveLength(0);
+    expect(body?.querySelector('[data-content-card-type]')).toBeNull();
+    expect(host.querySelector('[data-content-card-actions]')).toBeNull();
+    expect(host.querySelectorAll('[data-content-card-type]')).toHaveLength(1);
+  });
+
+  test('sans texte, aucune zone du bas', async () => {
+    const { host } = await mount({ candidates: [direct('REEL')], seed: seedPost(reel({ content: '', translations: null, media: [video()] })), viewerId: 'u-kofi' });
+    expect(host.querySelector('[data-content-card="card"]')).not.toBeNull();
+    expect(host.querySelector('[data-content-card-body]')).toBeNull();
+  });
+
+  test('Envoyer est dans la rangée des compteurs, juste avant le favori, et ouvre la vue d’envoi sans remonter à la bulle', async () => {
+    let bubble = 0;
+    const { host } = await mount({ candidates: [direct('REEL')], seed: seedPost(reel({ media: [video()] })), viewerId: 'u-kofi', onBubbleClick: () => (bubble += 1) });
+    const band = host.querySelector('[data-band="stats"]');
+    const order = [...(band?.querySelectorAll<HTMLElement>('[data-stat]') ?? [])].map((node) => node.getAttribute('data-stat'));
+    expect(order).toEqual(['views', 'likes', 'send', 'favorites']);
+    const send = host.querySelector<HTMLButtonElement>('button[data-content-card-send]');
+    expect(send?.getAttribute('aria-label')).toBe('Send');
+    await act(async () => {
+      send?.click();
+      await import('@/lib/view/publication-share');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const request = sendSheetStore.getState().request;
+    expect(request?.payload).toMatchObject({ kind: 'publication', postId: POST_ID, postType: 'REEL' });
+    expect(bubble).toBe(0);
+  });
+
+  test('un visiteur sans compte n’a pas d’Envoyer', async () => {
+    const { host } = await mount({ candidates: [direct('REEL')], seed: seedPost(reel()) });
+    expect(host.querySelector('[data-content-card-send]')).toBeNull();
+  });
+
+  test('toucher le texte n’ouvre rien : le clic reste à la bulle', async () => {
+    let bubble = 0;
+    const { host } = await mount({ candidates: [direct('POST')], seed: withMedia(), viewerId: 'u-kofi', onBubbleClick: () => (bubble += 1) });
+    await act(async () => {
+      host.querySelector('[data-content-card-text]')?.dispatchEvent(clickAt(10, 10));
+    });
+    await settle();
+    expect(detailSheet()).toBeNull();
+    expect(bubble).toBe(1);
+  });
+
+  test('un toucher franc sur le média ouvre le flux', async () => {
+    const { host } = await mount({ candidates: [direct('REEL')], seed: seedPost(reel({ media: [video()] })), viewerId: 'u-kofi' });
+    const tap = clickAt(103, 101);
+    await act(async () => {
+      faceOf(host)?.dispatchEvent(pointer('pointerdown', 100, 100));
+      faceOf(host)?.dispatchEvent(pointer('pointerup', 103, 101));
+      faceOf(host)?.dispatchEvent(tap);
+    });
+    await settle();
+    expect(tap.defaultPrevented).toBe(true);
+    expect(faceOf(host)?.getAttribute('href')).toBe(`/reel/${POST_ID}?from=link_preview`);
+    expect(detailSheet()).toBeNull();
+  });
+
+  test('un balayage commencé sur le média n’ouvre rien, ni feuille ni adresse, et ses pointeurs atteignent la bulle', async () => {
+    const seen: string[] = [];
+    const address = window.location.href;
+    const { host } = await mount({
+      candidates: [direct('POST')],
+      seed: withMedia(),
+      viewerId: 'u-kofi',
+      bubble: { onPointerDown: () => seen.push('down'), onPointerMove: () => seen.push('move') },
+    });
+    const click = clickAt(170, 102);
+    await act(async () => {
+      faceOf(host)?.dispatchEvent(pointer('pointerdown', 100, 100));
+      faceOf(host)?.dispatchEvent(pointer('pointermove', 170, 102));
+      faceOf(host)?.dispatchEvent(pointer('pointerup', 170, 102));
+      faceOf(host)?.dispatchEvent(click);
+    });
+    await settle();
+    expect(seen).toEqual(['down', 'move']);
+    expect(click.defaultPrevented).toBe(true);
+    expect(detailSheet()).toBeNull();
+    expect(window.location.href).toBe(address);
+  });
+
+  test('l’appui long sur le média n’ouvre rien : il reste au menu du message', async () => {
+    const seen: string[] = [];
+    const { host } = await mount({
+      candidates: [direct('POST')],
+      seed: withMedia(),
+      viewerId: 'u-kofi',
+      bubble: { onPointerDown: () => seen.push('down'), onContextMenu: () => seen.push('menu') },
+    });
+    const realNow = Date.now;
+    const clock = { ms: 10_000 };
+    Date.now = () => clock.ms;
+    try {
+      await act(async () => {
+        faceOf(host)?.dispatchEvent(pointer('pointerdown', 100, 100));
+      });
+      clock.ms = 10_500;
+      const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      const click = clickAt(100, 100);
+      await act(async () => {
+        faceOf(host)?.dispatchEvent(menu);
+        faceOf(host)?.dispatchEvent(pointer('pointerup', 100, 100));
+        faceOf(host)?.dispatchEvent(click);
+      });
+      expect(seen).toEqual(['down', 'menu']);
+      expect(menu.defaultPrevented).toBe(false);
+      expect(click.defaultPrevented).toBe(true);
+    } finally {
+      Date.now = realNow;
+    }
+    await settle();
+    expect(detailSheet()).toBeNull();
   });
 });

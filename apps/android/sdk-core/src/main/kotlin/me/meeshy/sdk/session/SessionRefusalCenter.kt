@@ -24,7 +24,9 @@ import timber.log.Timber
  * est DÉJÀ en attente de retrait ([SessionRefusalNotifier], posé avant la notification) ; s'il est la session active, la
  * socket est coupée puis l'appareil purgé (Room, jetons, brouillons : [AuthRepository.closeDeletedAccountSession]) et
  * l'écran « session fermée » se lève ; dans tous les cas le compte quitte le sélecteur ([SavedAccountsStore]) et le
- * coffre ([AccountShelf], [SessionBackup]). La mise en attente ne se lève qu'une fois le retrait fait.
+ * coffre ([AccountShelf], [SessionBackup]), et ce que les modules gardent sur l'appareil à son nom est effacé
+ * ([AccountDeviceDataEraser] : le dossier du jeu, comme iOS #10482). La mise en attente ne se lève qu'une fois le retrait
+ * fait.
  *
  * Hors ligne ou sur un 401 ordinaire, rien n'arrive ici : le réseau ne signale que les refus nommés.
  */
@@ -37,6 +39,7 @@ public class SessionRefusalCenter internal constructor(
     private val sessionBackup: SessionBackup,
     private val stopSocket: () -> Unit,
     private val closeSession: suspend () -> Unit,
+    private val deviceData: Set<AccountDeviceDataEraser> = emptySet(),
 ) {
     @Inject
     public constructor(
@@ -47,7 +50,11 @@ public class SessionRefusalCenter internal constructor(
         sessionBackup: SessionBackup,
         socket: SocketManager,
         authRepository: AuthRepository,
-    ) : this(notifier, tokenStore, savedAccounts, accountShelf, sessionBackup, socket::disconnect, authRepository::closeDeletedAccountSession)
+        deviceData: Set<@JvmSuppressWildcards AccountDeviceDataEraser>,
+    ) : this(
+        notifier, tokenStore, savedAccounts, accountShelf, sessionBackup,
+        socket::disconnect, authRepository::closeDeletedAccountSession, deviceData,
+    )
 
     private val _closed = MutableStateFlow(false)
 
@@ -78,7 +85,15 @@ public class SessionRefusalCenter internal constructor(
         savedAccounts.remove(accountId)
         accountShelf.erase(accountId)
         if (sessionBackup.read()?.userId == accountId) sessionBackup.erase()
+        eraseDeviceData(accountId)
         notifier.retirementDone(accountId)
+    }
+
+    private fun eraseDeviceData(accountId: String) {
+        deviceData.forEach { eraser ->
+            val erased = runCatching { eraser.erase(accountId) }.getOrDefault(false)
+            if (!erased) Timber.w("SessionRefusalCenter : donnees d'appareil du compte supprime non effacees")
+        }
     }
 
     /** « Se reconnecter » : l'écran « session fermée » se retire. */

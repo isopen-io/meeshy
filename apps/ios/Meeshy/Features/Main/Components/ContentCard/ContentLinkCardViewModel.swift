@@ -20,18 +20,25 @@ final class ContentLinkCardViewModel: ObservableObject {
         case fallback
     }
 
-    @Published private(set) var phase: Phase
+    @Published private(set) var phase: Phase {
+        didSet { refreshEngagement() }
+    }
+    /// Mon j'aime et mon favori, avec leurs chiffres — `nil` tant qu'aucune carte n'est montrée (#21165).
+    @Published private(set) var engagement: ContentLinkCardEngagement?
 
     let target: ContentLinkTarget
     /// Le contenu qui porte le lien : il ne se cite jamais lui-même.
     let excludedPostId: String?
     private let store: ContentCardStoreProviding
+    private let engaging: ContentLinkCardEngaging
     private var isFresh: Bool
 
-    init(target: ContentLinkTarget, store: ContentCardStoreProviding, excludedPostId: String? = nil) {
+    init(target: ContentLinkTarget, store: ContentCardStoreProviding, excludedPostId: String? = nil,
+         engaging: ContentLinkCardEngaging? = nil) {
         self.target = target
         self.store = store
         self.excludedPostId = excludedPostId
+        self.engaging = engaging ?? ContentLinkCardEngagementWriter()
         switch store.cached(target) {
         case .fresh(let resolution, _):
             phase = Self.phase(after: resolution, current: .loading, excluding: excludedPostId)
@@ -43,6 +50,7 @@ final class ContentLinkCardViewModel: ObservableObject {
             phase = .loading
             isFresh = false
         }
+        refreshEngagement()
     }
 
     /// Relit la carte, sauf si le cache est frais. Une carte affichée reste à
@@ -54,18 +62,87 @@ final class ContentLinkCardViewModel: ObservableObject {
         phase = Self.phase(after: resolution, current: phase, excluding: excludedPostId)
     }
 
-    /// Où le toucher mène, par le routeur des liens profonds : le lien suivi
-    /// tel quel (le clic se compte, la cible se relit), l'adresse canonique du
-    /// contenu sinon — un réel s'ouvre dans le lecteur de réels même quand le
-    /// lien était l'ancienne forme `/feeds/post/<id>`.
-    func destinationURL(linkURL: String, webOrigin: String) -> URL? {
+    /// Le flux que le toucher ouvre (#21306) — celui du type SERVI, jamais le
+    /// détail. `nil` tant qu'aucune carte n'est montrée.
+    var flow: ContentCardFlow? {
         guard case .card(let card) = phase else { return nil }
-        switch target {
-        case .tracked:
-            return URL(string: linkURL.trimmingCharacters(in: .whitespacesAndNewlines))
-        case .content:
-            return URL(string: ContentLinkTarget.webURL(origin: webOrigin, type: card.kind, postId: card.postId))
+        return ContentCardFlow.destination(kind: card.kind, postId: card.postId)
+    }
+
+    /// Le jeton d'un lien suivi : ouvrir la carte compte le clic, comme toucher le lien.
+    var trackedToken: String? {
+        guard case .card = phase, case .tracked(let token) = target else { return nil }
+        return token
+    }
+
+    /// Ce que « Envoyer » remet à la vue d'envoi Meeshy : la carte du contenu
+    /// servi, qui part avec le lien de l'utilisateur.
+    var sendSubject: ShareSubject? {
+        guard case .card(let card) = phase else { return nil }
+        switch card.kind {
+        case .story:
+            return .story(id: card.postId, authorName: card.author.name, authorId: card.ownerId,
+                          imageURL: card.media?.imageURL)
+        case .post, .reel, .status:
+            return .publication(id: card.postId, isReel: card.kind == .reel, authorName: card.author.name,
+                                authorId: card.ownerId, imageURL: card.media?.imageURL)
         }
+    }
+
+    /// La vue d'envoi propose « Enregistrer » quand le contenu porte une vidéo ou un son (#21306).
+    var carriesSavableMedia: Bool {
+        guard case .card(let card) = phase else { return false }
+        if case .sound = card.visual { return true }
+        return card.media?.kind == .video
+    }
+
+    // MARK: - Le j'aime et le favori (planche § 7.4)
+
+    /// Photographie, application à l'image même, envoi ; un refus rend le j'aime
+    /// d'avant sans défaire un favori posé entre-temps.
+    func toggleLike() async {
+        guard case .card(let card) = phase, let before = engagement else { return }
+        apply(before.togglingLike(), postId: card.postId)
+        guard let after = engagement else { return }
+        await engaging.like(postId: card.postId, liked: after.isLiked, likes: after.likes) { [weak self] in
+            guard let self, let current = self.engagement else { return }
+            self.apply(current.restoringLike(from: before), postId: card.postId)
+        }
+    }
+
+    func toggleBookmark() async {
+        guard case .card(let card) = phase, let before = engagement else { return }
+        apply(before.togglingBookmark(), postId: card.postId)
+        guard let after = engagement else { return }
+        await engaging.bookmark(postId: card.postId, bookmarked: after.isBookmarked) { [weak self] in
+            guard let self, let current = self.engagement else { return }
+            self.apply(current.restoringBookmark(from: before), postId: card.postId)
+        }
+    }
+
+    private func apply(_ next: ContentLinkCardEngagement, postId: String) {
+        store.remember(next, forPostId: postId)
+        if engagement != next { engagement = next }
+    }
+
+    /// La carte montrée dit l'état ; un geste fait sur une autre carte du même
+    /// post depuis la dernière lecture l'emporte, jusqu'à la réponse du serveur.
+    private func refreshEngagement() {
+        guard case .card(let card) = phase else {
+            if engagement != nil { engagement = nil }
+            return
+        }
+        let next = store.engagement(forPostId: card.postId) ?? ContentLinkCardEngagement(card: card)
+        if engagement != next { engagement = next }
+    }
+
+    /// Le compteur de vues n'est une commande que sur MA publication, et seulement
+    /// quand la passerelle me sert sa liste (`PublicationViewersAccess`) : sinon le
+    /// toucher tombe sur la carte et ouvre la feuille.
+    static func viewsOpenViewers(card: ContentCard, viewerId: String?, viewerRole: String?) -> Bool {
+        let isAuthor = viewerId.map { !$0.isEmpty && $0 == card.ownerId } ?? false
+        guard isAuthor || PublicationViewersAccess.isAdministrator(role: viewerRole) else { return false }
+        return PublicationViewersAccess.mayList(postType: card.kind.rawValue, isAuthor: isAuthor, viewerRole: viewerRole)
     }
 
     static func phase(after resolution: ContentCardResolution, current: Phase, excluding excludedPostId: String?) -> Phase {

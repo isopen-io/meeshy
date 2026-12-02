@@ -1,6 +1,18 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 
+import { accentOnMedia } from '@meeshy/shared/utils/accent-on-media';
 import type { ContentKind, ContentPathTarget } from '@meeshy/shared/utils/content-link';
 
 import {
@@ -10,27 +22,31 @@ import {
   contentTargetStateOf,
   type ContentCardDeps,
 } from '@/lib/api/content-card';
-import { contentCardModelOf, type ContentCardModel } from '@/lib/feed/content-card';
+import { performPostGesture } from '@/lib/api/feed-gestures';
+import { recordTrackingClick } from '@/lib/api/tracking-links';
+import { cardTextIn, contentCardModelOf, type ContentCardModel } from '@/lib/feed/content-card';
+import { FEED_FOCUS_PARAM } from '@/lib/feed/feed-focus';
+import type { PostToggleKind } from '@/lib/feed/interactions';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { browserClickEnvironment, collectClickContext } from '@/lib/links/click-context';
 import { contentRouteOf, type ContentLinkCandidates } from '@/lib/links/content-link';
-import { compactCount } from '@/lib/view/compact-count';
+import { isCleanTap, type TapPoint } from '@/lib/view/clean-tap';
+import { impact } from '@/lib/view/haptics';
+import { leaveThreadForContentFlow } from '@/lib/view/content-flow-return';
 import { openLinkProps } from '@/lib/view/reading-telemetry';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useMinute } from '@/lib/view/use-minute';
 import { Link } from '@/routes/route-table';
 
-import {
-  ContentCardMediaBlock,
-  ContentCardSceneBlock,
-  ContentCardSlideshow,
-  ContentCardSoundBlock,
-  ON_MEDIA_BACKDROP,
-} from './content-card-visual';
-import { GlyphSvg, type GlyphShape } from './glyph';
+import { ContentCardAuthorBand, ContentCardStatsBand, TYPE_GLYPH, TYPE_LABEL } from './content-card-face-overlay';
+import { ContentCardImagerFace } from './content-card-imager-face';
+import { ContentCardMediaBlock, ContentCardSceneBlock, ContentCardSlideshow, ContentCardSoundBlock } from './content-card-visual';
+import { GlyphSvg } from './glyph';
 import { GLYPHS } from './glyphs';
-import { CONTENT_CARD_GLYPHS } from './glyphs-content-card';
-import { PrismPastille } from './message-blocks';
-import { PeerAvatar } from './peer-avatar';
+import { PublicationViewersSheetLazy } from './publication-viewers-sheet-lazy';
+
+import '@/styles/content-card.css';
 
 /**
  * **LA CARTE VIVANTE D'UN LIEN MEESHY VERS UN CONTENU** (#19334, parapluie
@@ -44,14 +60,28 @@ import { PeerAvatar } from './peer-avatar';
  * le refus de la passerelle, et rien sur une panne — le lien du texte reste
  * alors le seul geste, comme avant cette carte.
  *
- * **UN SEUL ÉLÉMENT, UN LIEN** : la carte entière ouvre le contenu à sa place,
- * par le routeur de l'application (le lecteur de réels, la visionneuse de
- * story, la page de l'humeur, le détail), avec `?from=link_preview` pour que la
- * vue dise d'où elle vient — et, venue d'un lien suivi, par ce lien même
- * (`/l/<jeton>`, comme iOS) : le clic se compte et la page dit qui a partagé.
- * Son nom prononce ce que la carte peint ; son contenu est masqué au lecteur
- * d'écran pour ne pas le dire deux fois. Un clic ne remonte pas jusqu'aux
- * gestes de la bulle ; l'appui long, lui, reste celui de la bulle.
+ * **LA FACE ET SA SURIMPRESSION** (#21165, planche validée
+ * `docs/product/planche-carte-publication-en-conversation.html`) : la face
+ * est le média, ou, sans média, le visuel Imager que la graine de
+ * l'identifiant tire ; l'auteur et le type se posent dessus en haut, les
+ * compteurs en bas, sur deux voiles. Le j'aime et le favori sont des
+ * commandes OPTIMISTES, par le même port que le fil (`performPostGesture`).
+ *
+ * **CARTE ÉPURÉE** (#21307, parapluie #21305, directive porteur du
+ * 2026-12-02) — « Envoyer » se pose dans la rangée des compteurs, juste
+ * avant le favori, et ouvre la vue d'envoi de Meeshy, qui porte la copie, le
+ * partage hors Meeshy et l'enregistrement. Il n'y a plus de barre du bas :
+ * la zone sous la face ne porte que le TEXTE du contenu, servi par le Prisme,
+ * et sa pastille de langue ; un contenu sans texte n'a pas de zone. Rien ne
+ * s'y répète : ni type, ni titre, ni copier, ni ouvrir.
+ *
+ * **TOUCHER LA CARTE OUVRE LE FLUX, JAMAIS LE DÉTAIL** (`OpenLink`) — le
+ * Feed positionné sur la publication, les réels sur le réel, le groupe de
+ * stories, la page de l'humeur. Un seul lien nommé couvre la face ; le
+ * toucher n'est retenu que FRANC (`clean-tap.ts`) : un balayage part à la
+ * bulle (répondre, transférer), un appui long ouvre le menu du message. Le
+ * texte ne navigue pas, et son clic remonte à la bulle ; seul le clic d'une
+ * COMMANDE de la carte s'arrête à elle.
  *
  * **Un lien suivi** (`/l/<jeton>`) attend sa résolution sous un squelette ;
  * s'il ne désigne pas un contenu, le lien de contenu suivant du texte prend sa
@@ -61,12 +91,14 @@ import { PeerAvatar } from './peer-avatar';
 /** Largeur de la carte, en px CSS — bornée par la bulle qui la porte. */
 const CARD_WIDTH = 280;
 const CARD_RADIUS = 16;
-const AVATAR_SIDE = 20;
-const MOOD_EMOJI_SIZE = 28;
+/** La face d'une publication sans média (post texte, humeur) ; celle d'un son, plus basse. */
+const IMAGER_FACE_HEIGHT = 220;
+const SOUND_FACE_HEIGHT = 180;
+/** Le squelette devine la face attendue d'après l'adresse : un réel ou une story est un portrait. */
+const SKELETON_PORTRAIT_HEIGHT = 260;
+const SKELETON_HEIGHT = 160;
 
-const INK = 'var(--color-ios-ink)';
 const INK_2 = 'var(--color-ios-ink-2)';
-const INK_3 = 'var(--color-ios-ink-3)';
 
 const shell: CSSProperties = {
   width: CARD_WIDTH,
@@ -74,27 +106,16 @@ const shell: CSSProperties = {
   borderRadius: CARD_RADIUS,
   border: '1px solid var(--color-edge)',
   backgroundColor: 'var(--color-ios-card)',
-  color: INK,
+  color: 'var(--color-ios-ink)',
   overflow: 'hidden',
 };
 
-/** Un clic dans la carte ne remonte pas jusqu'aux gestes de la bulle (sélection, double appui). */
-const contained = (event: MouseEvent) => event.stopPropagation();
+const CARD_CONTROL = 'a, button, input, [role="slider"]';
 
-/** Mêmes mots que le reste de l'application pour les quatre types. */
-const TYPE_LABEL = {
-  POST: 'post.detail.title',
-  REEL: 'feed.post.reel.chip',
-  STORY: 'feed.post.repost.embed.story',
-  STATUS: 'message.mood.label',
-} as const satisfies Record<ContentKind, string>;
-
-/** Mêmes icônes : celles de la feuille d'envoi, et la face des humeurs. */
-const TYPE_GLYPH: Readonly<Record<ContentKind, GlyphShape>> = {
-  POST: CONTENT_CARD_GLYPHS.article,
-  REEL: CONTENT_CARD_GLYPHS.filmStrip,
-  STORY: CONTENT_CARD_GLYPHS.circleDashed,
-  STATUS: GLYPHS.smiley,
+/** Le clic d'une commande de la carte ne remonte pas jusqu'aux gestes de la bulle (sélection, double appui) ; le reste de la carte est à la bulle. */
+const keepControlClicks = (event: MouseEvent<HTMLElement>) => {
+  const control = event.target instanceof Element ? event.target.closest(CARD_CONTROL) : null;
+  if (control !== null && event.currentTarget.contains(control)) event.stopPropagation();
 };
 
 /** « Réel de X », « Humeur de X » se disent déjà ailleurs : les mêmes clés. */
@@ -114,6 +135,12 @@ export type ContentLinkSlotProps = {
   readonly readerLanguages: readonly string[];
   /** La publication qui porte le texte : elle ne se cite pas elle-même. */
   readonly excludePostId?: string;
+  /** Le lecteur connecté : sur SA publication, le compteur de vues ouvre la liste des spectateurs. */
+  readonly viewerId?: string | null;
+  /** La langue choisie sur le MESSAGE qui porte la carte, par ses drapeaux (#21305) : la description la suit. */
+  readonly chosenLanguage?: string | undefined;
+  /** Le message qui porte la carte : le flux ouvert depuis sa conversation y revient, sur lui (#21339). */
+  readonly returnToMessage?: string | undefined;
 };
 
 /** LA CARTE DU PREMIER LIEN DE CONTENU — un lien suivi qui ne désigne rien passe la main au suivant. */
@@ -129,7 +156,7 @@ function TrackedContentCard({ token, rest, ...props }: ContentLinkSlotProps & { 
   const state = contentTargetStateOf(query, props.excludePostId);
   switch (state.kind) {
     case 'loading':
-      return <ContentCardSkeleton language={props.language} />;
+      return <ContentCardSkeleton language={props.language} type={null} />;
     case 'failed':
       return null;
     case 'none':
@@ -146,6 +173,9 @@ function ContentPostCard({
   deps,
   language,
   readerLanguages,
+  viewerId,
+  chosenLanguage,
+  returnToMessage,
 }: ContentLinkSlotProps & { readonly target: ContentPathTarget; readonly token: string | null }) {
   const queryClient = useQueryClient();
   const query = useQuery(contentPostQueryOptions({ ...deps, postId: target.postId, queryClient }));
@@ -159,12 +189,28 @@ function ContentPostCard({
         : contentCardModelOf(post, { preferredLanguages: readerLanguages, now: new Date(minute * 60_000), linkType: target.type, language }),
     [post, readerLanguages, minute, target.type, language],
   );
-  if (state.kind === 'loading') return <ContentCardSkeleton language={language} />;
+  if (state.kind === 'loading') return <ContentCardSkeleton language={language} type={target.type} />;
   if (state.kind === 'unavailable') return <ContentUnavailable type={target.type} language={language} />;
-  return model === undefined ? null : <ContentCard model={model} token={token} language={language} readerLanguages={readerLanguages} />;
+  return model === undefined ? null : (
+    <ContentCard
+      model={model}
+      token={token}
+      language={language}
+      readerLanguages={readerLanguages}
+      deps={deps}
+      viewerId={viewerId ?? null}
+      chosenLanguage={chosenLanguage}
+      returnToMessage={returnToMessage}
+      onSend={
+        viewerId == null || post === undefined
+          ? undefined
+          : () => void import('@/lib/view/publication-share').then(({ openPublicationShare }) => openPublicationShare({ postId: target.postId, lookup: () => post }))
+      }
+    />
+  );
 }
 
-function ContentCardSkeleton({ language }: { readonly language: InterfaceLanguage }) {
+function ContentCardSkeleton({ language, type }: { readonly language: InterfaceLanguage; readonly type: ContentKind | null }) {
   const bar = (width: string): CSSProperties => ({
     height: 10,
     width,
@@ -180,7 +226,13 @@ function ContentCardSkeleton({ language }: { readonly language: InterfaceLanguag
       className="mt-1.5"
       style={shell}
     >
-      <div style={{ aspectRatio: String(16 / 9), backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)' }} />
+      <div
+        data-content-card-skeleton-face
+        style={{
+          height: type === 'REEL' || type === 'STORY' ? SKELETON_PORTRAIT_HEIGHT : SKELETON_HEIGHT,
+          backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)',
+        }}
+      />
       <div className="grid gap-2 p-3">
         <div style={bar('55%')} />
         <div style={bar('85%')} />
@@ -203,200 +255,241 @@ function ContentUnavailable({ type, language }: { readonly type: ContentKind | n
   );
 }
 
-const countLabel = (language: InterfaceLanguage, count: number, keys: { readonly one: 'story.views.count.one' | 'content.card.favorites.one'; readonly other: 'story.views.count.other' | 'content.card.favorites.other' }): string =>
-  translate(language, count === 1 ? keys.one : keys.other, { count: String(count) });
+/** Le titre de la carte : « Réel de X », ou le seul type quand l'auteur n'a pas de nom. */
+const headOf = (model: ContentCardModel, language: InterfaceLanguage): string =>
+  model.author.name === '' ? translate(language, TYPE_LABEL[model.type]) : HEAD_OF[model.type](language, model.author.name);
 
-/** Ce que la carte prononce : ce qu'elle peint, dans l'ordre où elle le peint. */
+/** Ce que la carte prononce : ce qu'elle peint, dans l'ordre où elle le peint ; le j'aime et le favori se disent sur leurs boutons. */
 function cardLabelOf(model: ContentCardModel, language: InterfaceLanguage): string {
-  const head = model.author.name === '' ? translate(language, TYPE_LABEL[model.type]) : HEAD_OF[model.type](language, model.author.name);
+  const head = headOf(model, language);
   const body = [model.moodEmoji, model.text?.full].filter((part): part is string => part !== undefined).join(' ');
-  const figures = [
-    countLabel(language, model.stats.views, { one: 'story.views.count.one', other: 'story.views.count.other' }),
-    countLabel(language, model.stats.favorites, { one: 'content.card.favorites.one', other: 'content.card.favorites.other' }),
-    ...(model.bookmarked ? [translate(language, 'content.card.saved')] : []),
-  ].join(', ');
+  const views = translate(language, model.stats.views === 1 ? 'story.views.count.one' : 'story.views.count.other', { count: String(model.stats.views) });
+  const figures = [views, ...(model.viewed === true ? [translate(language, 'content.card.viewed')] : [])].join(', ');
   return [head, body, figures].filter((part) => part !== '').join('. ');
 }
 
-/** Le bloc visuel porte-t-il une face (image, diaporama, scène) ? La pastille du type s'y pose ; sinon, avant le nom. */
-const hasFace = (model: ContentCardModel): boolean => model.visual.kind === 'media' || model.visual.kind === 'slideshow' || model.visual.kind === 'scene';
+/** La réponse d'appui de la face : un voile bref sous le doigt (`content-card.css`). */
+const OPEN_PRESS_CLASS = 'content-card-press';
+
+/** Les routes du flux qu'ouvre chaque type : le glissé du bord y reste armé tant qu'on y est (#21339). */
+const flowRoutesOf = (type: ContentCardModel['routeType']): readonly string[] =>
+  type === 'REEL' ? ['reel', 'reels'] : type === 'STORY' ? ['story'] : type === 'STATUS' ? ['mood'] : ['feed'];
+
+/** Le FLUX qui porte un réel, une story, une humeur — jamais leur page de détail. */
+const flowRouteOf = (type: ContentCardModel['routeType']) => (type === 'REEL' ? 'reel' : type === 'STORY' ? 'story' : 'mood');
 
 /**
- * LA PORTE DU GESTE : le lien suivi tel quel (le clic se compte), sinon
- * l'adresse du contenu à sa place. La carte en pose une ; chaque page d'un
- * diaporama en pose une autre, muette (le lien de la carte la prononce déjà).
+ * LA PORTE DU GESTE (#21307, directive porteur du 2026-12-02) — toucher la
+ * carte ouvre le FLUX du contenu, positionné sur lui, jamais son détail : une
+ * publication ouvre le Feed sur elle (`/feed?post=<id>`), un réel le lecteur
+ * de réels sur lui, une story le groupe de stories de son auteur, une humeur
+ * sa page. Un lien suivi compte son clic (`/l/<jeton>`, comme iOS). Un
+ * visiteur sans compte, qui n'a pas de flux, suit l'adresse du contenu comme
+ * avant. Un toucher qui n'est pas FRANC (un balayage, un appui long) n'ouvre
+ * rien : il appartient à la bulle.
  */
-function OpenLink({ model, token, className, children, ...rest }: { readonly model: ContentCardModel; readonly token: string | null; readonly className: string; readonly children: ReactNode } & Readonly<Record<string, unknown>>) {
+function OpenLink({
+  model,
+  token,
+  signedIn,
+  onTrackedOpen,
+  returnToMessage,
+  className,
+  children,
+  ...rest
+}: {
+  readonly model: ContentCardModel;
+  readonly token: string | null;
+  /** Un lecteur connecté a un flux où replacer le contenu ; un visiteur suit l'adresse. */
+  readonly signedIn: boolean;
+  /** Le message qui porte la carte, dans une conversation : le flux y reviendra (#21339). */
+  readonly returnToMessage: string | undefined;
+  /** Venue d'un lien suivi : le clic se compte, comme par `/l/<jeton>`. */
+  readonly onTrackedOpen: (token: string) => void;
+  readonly className: string;
+  readonly children?: ReactNode;
+} & Readonly<Record<string, unknown>>) {
   const open = openLinkProps(model.postId, 'link_preview');
-  const shared = { draggable: false, ...(open.onClick === undefined ? {} : { onClick: open.onClick }), ...rest };
-  return token === null ? (
-    <Link to={contentRouteOf(model.routeType)} params={{ post: model.postId }} search={open.search} {...shared} className={`transition-opacity active:opacity-90 ${className}`}>
-      {children}
-    </Link>
-  ) : (
-    <Link to="trackingLink" params={{ token }} {...shared} className={`transition-opacity active:opacity-90 ${className}`}>
+  const pressed = useRef<TapPoint | null>(null);
+  const onPointerDown = (event: ReactPointerEvent) => {
+    pressed.current = event.isPrimary ? { x: event.clientX, y: event.clientY, at: Date.now() } : pressed.current;
+  };
+  const onClick = (event: MouseEvent) => {
+    const start = pressed.current;
+    pressed.current = null;
+    if (!isCleanTap(start, { x: event.clientX, y: event.clientY, at: Date.now() })) {
+      event.preventDefault();
+      return;
+    }
+    open.onClick?.();
+    if (signedIn && token !== null) onTrackedOpen(token);
+    if (signedIn && returnToMessage !== undefined) leaveThreadForContentFlow({ messageId: returnToMessage, flowRoutes: flowRoutesOf(model.routeType) });
+  };
+  const shared = { draggable: false, onClick, onPointerDown, ...rest };
+  const post = { post: model.postId };
+  if (!signedIn && token !== null) {
+    return (
+      <Link to="trackingLink" params={{ token }} {...shared} className={`${className} ${OPEN_PRESS_CLASS}`}>
+        {children}
+      </Link>
+    );
+  }
+  if (!signedIn || model.routeType === 'REEL' || model.routeType === 'STORY' || model.routeType === 'STATUS') {
+    return (
+      <Link to={signedIn ? flowRouteOf(model.routeType) : contentRouteOf(model.routeType)} params={post} search={open.search} {...shared} className={`${className} ${OPEN_PRESS_CLASS}`}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <Link to="feed" search={{ ...open.search, [FEED_FOCUS_PARAM]: model.postId }} {...shared} className={`${className} ${OPEN_PRESS_CLASS}`}>
       {children}
     </Link>
   );
 }
 
-function ContentCard({ model, token, language, readerLanguages }: { readonly model: ContentCardModel; readonly token: string | null; readonly language: InterfaceLanguage; readonly readerLanguages: readonly string[] }) {
+const HEX = /^#?[0-9a-f]{6}$/i;
+
+/**
+ * LE LISERÉ DE MON ÉTAT (#21165) — l'accent de la CONVERSATION (`--accent`,
+ * posé sur l'écran du fil par `lib/accent.ts`), à défaut celui de l'auteur,
+ * assombri jusqu'à 3:1 contre le blanc (`accentOnMedia`). Écrit sur la carte
+ * hors de React : aucun rendu de plus.
+ */
+function useCardRing(ref: RefObject<HTMLElement | null>, fallback: string): void {
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null) return;
+    const conversation = getComputedStyle(element).getPropertyValue('--accent').trim();
+    element.style.setProperty('--card-ring', accentOnMedia(HEX.test(conversation) ? conversation : fallback));
+  }, [ref, fallback]);
+}
+
+function ContentCard({
+  model,
+  token,
+  language,
+  readerLanguages,
+  deps,
+  viewerId,
+  chosenLanguage,
+  returnToMessage,
+  onSend,
+}: {
+  readonly model: ContentCardModel;
+  readonly token: string | null;
+  readonly language: InterfaceLanguage;
+  readonly readerLanguages: readonly string[];
+  readonly deps: ContentCardDeps;
+  readonly viewerId: string | null;
+  readonly chosenLanguage: string | undefined;
+  readonly returnToMessage: string | undefined;
+  /** « Envoyer » : la vue d'envoi de Meeshy (#21307) ; absent pour un visiteur, qui n'a personne à qui envoyer. */
+  readonly onSend: (() => void) | undefined;
+}) {
+  const queryClient = useQueryClient();
+  const ref = useRef<HTMLElement | null>(null);
+  useCardRing(ref, model.author.accentColor);
+  const { text: notice, announce } = useLiveAnnouncer();
+  const [viewersOpen, setViewersOpen] = useState(false);
+  const { postId } = model;
+  const onTrackedOpen = useCallback(
+    (tracked: string) => void recordTrackingClick(deps, tracked, collectClickContext(browserClickEnvironment())),
+    [deps],
+  );
+
+  const onToggle = useCallback(
+    (kind: PostToggleKind) => {
+      impact('light');
+      void performPostGesture({ postId, kind, deps: { ...deps, queryClient } }).then((result) => {
+        if (!result.ok) announce(translate(language, result.message), 'error');
+        else if (result.notice !== undefined) announce(translate(language, result.notice));
+      });
+    },
+    [postId, deps, queryClient, announce, language],
+  );
+
   const accent = model.author.accentColor;
-  const chip = (onMedia: boolean) => <TypeChip type={model.type} language={language} onMedia={onMedia} />;
-  const { visual } = model;
+  const { visual, text } = model;
+  const signedIn = viewerId !== null;
+  const shownText = text === undefined ? undefined : cardTextIn(text, chosenLanguage);
   const page = (face: ReactNode) => (
-    <OpenLink model={model} token={token} tabIndex={-1} aria-hidden="true" data-content-card-page-open="" className="block size-full">
+    <OpenLink model={model} token={token} signedIn={signedIn} onTrackedOpen={onTrackedOpen} returnToMessage={returnToMessage} tabIndex={-1} aria-hidden="true" data-content-card-page-open="" className="block size-full">
       {face}
     </OpenLink>
   );
   const face =
     visual.kind === 'media' ? (
-      <ContentCardMediaBlock media={visual.media} accent={accent} chip={chip} />
+      <span aria-hidden="true" className="block">
+        <ContentCardMediaBlock media={visual.media} accent={accent} />
+      </span>
     ) : visual.kind === 'scene' && model.scene !== undefined ? (
-      <ContentCardSceneBlock scene={model.scene} index={visual.index} accent={accent} readerLanguages={readerLanguages} authorName={model.author.name} chip={chip} />
-    ) : null;
+      <span aria-hidden="true" className="block">
+        <ContentCardSceneBlock scene={model.scene} index={visual.index} accent={accent} readerLanguages={readerLanguages} authorName={model.author.name} />
+      </span>
+    ) : visual.kind === 'slideshow' ? (
+      <ContentCardSlideshow
+        pages={visual.pages}
+        scene={model.scene}
+        accent={accent}
+        readerLanguages={readerLanguages}
+        authorName={model.author.name}
+        language={language}
+        renderOpen={page}
+      />
+    ) : (
+      <ContentCardImagerFace seed={model.seed} {...(model.moodEmoji === undefined ? {} : { emoji: model.moodEmoji })} height={visual.kind === 'sound' ? SOUND_FACE_HEIGHT : IMAGER_FACE_HEIGHT}>
+        {visual.kind === 'sound' ? <ContentCardSoundBlock sound={visual.sound} postId={postId} accent={accent} language={language} /> : null}
+      </ContentCardImagerFace>
+    );
   return (
-    <div
+    <article
+      ref={ref}
       data-content-card="card"
       data-content-type={model.type}
-      className="mt-1.5"
-      style={{ ...shell, width: CARD_WIDTH }}
-      onClick={contained}
+      aria-label={cardLabelOf(model, language)}
+      className="content-card mt-1.5"
+      onClick={keepControlClicks}
     >
-      {visual.kind === 'slideshow' ? (
-        <ContentCardSlideshow
-          pages={visual.pages}
-          scene={model.scene}
-          accent={accent}
-          readerLanguages={readerLanguages}
-          authorName={model.author.name}
-          language={language}
-          chip={chip}
-          renderOpen={page}
+      <div className="content-card-face" data-content-card-face={visual.kind}>
+        <OpenLink
+          model={model}
+          token={token}
+          signedIn={signedIn}
+          onTrackedOpen={onTrackedOpen}
+          returnToMessage={returnToMessage}
+          aria-label={translate(language, 'content.card.open')}
+          data-content-card-open=""
+          className="content-card-open"
         />
-      ) : null}
-      {visual.kind === 'sound' ? <ContentCardSoundBlock sound={visual.sound} postId={model.postId} accent={accent} language={language} /> : null}
-      <OpenLink
-        model={model}
-        token={token}
-        aria-label={cardLabelOf(model, language)}
-        aria-description={translate(language, 'content.card.hint')}
-        data-content-card-open=""
-        className="block focus-visible:outline-2 focus-visible:-outline-offset-2"
-        style={{ display: 'block', width: '100%', outlineColor: 'var(--color-ios-brand)', borderRadius: CARD_RADIUS }}
-      >
-        <span aria-hidden="true" className="block">
-          {face}
-          <span className="grid gap-1.5 px-3 py-2.5">
-            <AuthorRow model={model} language={language} />
-            <TextRow model={model} language={language} />
-            <StatsRow model={model} language={language} />
+        {face}
+        <span className="content-card-veil" data-edge="top" aria-hidden="true" />
+        <span className="content-card-veil" data-edge="bottom" aria-hidden="true" />
+        <ContentCardAuthorBand model={model} language={language} />
+        <span role="status" data-content-card-notice className="content-card-notice">
+          {notice}
+        </span>
+        <ContentCardStatsBand
+          model={model}
+          language={language}
+          actions={{
+            onToggle,
+            ...(onSend === undefined ? {} : { onSend }),
+            ...(viewerId !== null && model.ownerId === viewerId ? { onViewers: () => setViewersOpen(true) } : {}),
+          }}
+        />
+      </div>
+      {/* LA ZONE DU BAS PORTE LE TEXTE, ET RIEN D'AUTRE (#21307, puis #21305 sur la build 1994) :
+          le texte dans la langue choisie sur le MESSAGE, sinon celui du Prisme ; aucun drapeau
+          (ceux du message pilotent la description) ; sans texte, pas de zone. */}
+      {shownText === undefined ? null : (
+        <div className="content-card-caption" data-content-card-body>
+          <span data-content-card-text aria-hidden="true" className="content-card-caption-text" {...(shownText.language === '' ? {} : { lang: shownText.language })}>
+            {shownText.body}
           </span>
-        </span>
-      </OpenLink>
-    </div>
-  );
-}
-
-function TypeChip({ type, language, onMedia }: { readonly type: ContentKind; readonly language: InterfaceLanguage; readonly onMedia: boolean }) {
-  return (
-    <span
-      data-content-card-type
-      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-check font-semibold ${onMedia ? 'text-on-media' : ''}`}
-      style={onMedia ? { backgroundColor: ON_MEDIA_BACKDROP } : { backgroundColor: 'var(--color-ios-surface)', color: INK_2 }}
-    >
-      <GlyphSvg glyph={TYPE_GLYPH[type]} size={12} />
-      {translate(language, TYPE_LABEL[type])}
-    </span>
-  );
-}
-
-function AuthorRow({ model, language }: { readonly model: ContentCardModel; readonly language: InterfaceLanguage }) {
-  const { author } = model;
-  return (
-    <span data-content-card-author className="flex min-w-0 items-center gap-1.5 text-mini">
-      {hasFace(model) ? null : <TypeChip type={model.type} language={language} onMedia={false} />}
-      <PeerAvatar
-        presenceKey={author.id}
-        ringRef={author.ring}
-        initials={author.initials}
-        color={author.accentColor}
-        size={AVATAR_SIDE}
-        name={author.name}
-        {...(author.avatarSrc === undefined ? {} : { src: author.avatarSrc })}
-      />
-      <span className="min-w-0 truncate font-semibold" style={{ color: INK }}>
-        {author.name}
-      </span>
-      {model.relativeTime === '' ? null : (
-        <span className="shrink-0" style={{ color: INK_3 }}>
-          · {model.relativeTime}
-        </span>
+        </div>
       )}
-    </span>
-  );
-}
-
-function TextRow({ model, language }: { readonly model: ContentCardModel; readonly language: InterfaceLanguage }) {
-  const { text, moodEmoji } = model;
-  if (text === undefined && moodEmoji === undefined) return null;
-  return (
-    <span className="flex min-w-0 items-start gap-1.5">
-      {moodEmoji === undefined ? null : (
-        <span data-content-card-mood className="shrink-0" style={{ fontSize: MOOD_EMOJI_SIZE, lineHeight: 1 }}>
-          {moodEmoji}
-        </span>
-      )}
-      {text === undefined ? null : (
-        <>
-          <span
-            data-content-card-text
-            {...(text.language === '' ? {} : { lang: text.language })}
-            className="min-w-0 flex-1 text-title"
-            style={{
-              color: INK,
-              display: '-webkit-box',
-              WebkitLineClamp: hasFace(model) ? 2 : 3,
-              WebkitBoxOrient: 'vertical',
-              overflow: 'hidden',
-              overflowWrap: 'anywhere',
-            }}
-          >
-            {text.full}
-          </span>
-          <PrismPastille servedLanguage={text.language} originalLanguage={text.originalLanguage} active={null} language={language} subject="post" />
-        </>
-      )}
-    </span>
-  );
-}
-
-function Stat({ name, glyph, value, language, saved }: { readonly name: string; readonly glyph: GlyphShape; readonly value: number; readonly language: InterfaceLanguage; readonly saved?: boolean }) {
-  return (
-    <span className="inline-flex items-center gap-1">
-      <GlyphSvg glyph={glyph} size={13} />
-      <span data-content-card-stat={name} {...(saved === undefined ? {} : { 'data-saved': String(saved) })} className="tabular-nums">
-        {compactCount(value, language)}
-      </span>
-    </span>
-  );
-}
-
-/** Vues et favoris toujours, j'aime et commentaires seulement s'il y en a — les icônes de la carte du fil. */
-function StatsRow({ model, language }: { readonly model: ContentCardModel; readonly language: InterfaceLanguage }) {
-  const { stats } = model;
-  return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-check font-medium" style={{ color: INK_3 }}>
-      <Stat name="views" glyph={GLYPHS.eye} value={stats.views} language={language} />
-      {stats.likes > 0 ? <Stat name="likes" glyph={CONTENT_CARD_GLYPHS.heartFill} value={stats.likes} language={language} /> : null}
-      {stats.comments > 0 ? <Stat name="comments" glyph={CONTENT_CARD_GLYPHS.chatCircle} value={stats.comments} language={language} /> : null}
-      <Stat
-        name="favorites"
-        glyph={model.bookmarked ? CONTENT_CARD_GLYPHS.bookmarkFill : CONTENT_CARD_GLYPHS.bookmark}
-        value={stats.favorites}
-        language={language}
-        saved={model.bookmarked}
-      />
-    </span>
+      {viewersOpen ? <PublicationViewersSheetLazy postId={postId} viewCount={model.stats.views} subject="publication" onClose={() => setViewersOpen(false)} /> : null}
+    </article>
   );
 }

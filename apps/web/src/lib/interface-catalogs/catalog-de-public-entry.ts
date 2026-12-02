@@ -10,6 +10,11 @@ const dePublicEntry = {
   'welcome.signIn.hint': 'Öffnet den Anmeldebildschirm',
   'login.offline': 'Offline – eine Anmeldung ist gerade nicht möglich.',
   'login.title': 'Anmelden',
+  'login.error.offline': 'Keine Verbindung. Prüfe dein Netzwerk und versuche es erneut.',
+  'login.error.locked': 'Konto gesperrt – versuche es später erneut.',
+  'login.error.rateLimited': 'Zu viele Anmeldeversuche. Versuche es in ein paar Minuten erneut.',
+  'login.error.invalidCredentials': 'Ungültige Anmeldedaten.',
+  'login.error.generic': 'Anmeldung fehlgeschlagen – versuche es gleich erneut. ({code})',
   'login.twoFactor.title': 'Zwei-Faktor-Authentifizierung',
   'login.twoFactor.lead': 'Gib den Code aus deiner Authentifizierungs-App ein.',
   'login.twoFactor.code': '6-stelliger Code',
@@ -48,6 +53,7 @@ const dePublicEntry = {
   'magicLink.resend.label': 'Link erneut senden',
   'magicLink.cancel': 'Abbrechen',
   'magicLink.linkExpired': 'Link abgelaufen – fordere einen neuen an',
+  'magicLink.expiresIn': 'Der Link läuft in {time} ab',
 } satisfies Readonly<Record<keyof typeof frPublicEntry, string>>;
 
 export default dePublicEntry;

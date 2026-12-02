@@ -17,6 +17,8 @@
  *  - **« Jeu masqué » ne notifie rien** : tout est compté, rien n'est montré. Une préférence
  *    `notification.gameEnabled` à `false` non plus — et elle se lit AVANT le plafond du jour,
  *    pour qu'un compte qui a coupé « Jeu » ne consomme pas un créneau qu'il ne verra jamais ;
+ *  - **l'annonce de la mission du jour dit la Flamme** dès deux jours (#20575, `missionWindowKey`) : la
+ *    hauteur SERVIE (`servedFlameDays`), jamais la colonne brute — une Flamme éteinte ne se dit pas ;
  *  - **le cadrage est dans la langue du destinataire** (`recipientLanguage` : la descente du
  *    Prisme, jamais `systemLanguage` seul) ;
  *  - **la charge ne dit que ce que le destinataire sait déjà de LUI** : un duo nomme l'AMI
@@ -36,8 +38,11 @@ import {
   countsAgainstGameDailyCap,
   gameLeagueResultKey,
   isGameLeagueExploit,
+  flameEveningReminderDue,
+  missionWindowKey,
   photoMomentNotificationKey,
 } from '@meeshy/shared/utils/game/notifications';
+import { flameStatus } from '@meeshy/shared/utils/game/flame';
 import { personalMissionActivity } from '@meeshy/shared/utils/game/personal-mission';
 import { personalMissionPhrase } from '@meeshy/shared/utils/game/personal-mission-copy';
 import { flamePauseOf, isFlamePausedOn } from '@meeshy/shared/utils/game/flame-pause';
@@ -48,8 +53,9 @@ import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-
 import { getCacheStore } from '../CacheStore';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
 import type { NotificationService } from '../notifications/NotificationService';
+import { FLAME_USER_SELECT, flameFactsOf, servedFlameDays, type FlameFacts } from './FlameService';
 import { GameProfileService } from './GameProfileService';
-import { dayKeyOf, effectiveZone } from './gameClock';
+import { dayKeyOf, effectiveZone, minuteOfDayInTimezone } from './gameClock';
 
 const log = enhancedLogger.child({ module: 'GameNotifier' });
 
@@ -90,6 +96,15 @@ export type GameNotificationEvent =
       readonly recipientId: string;
       readonly stepIds: readonly string[];
       readonly dayKey: string;
+    }
+  | {
+      /**
+       * Le rappel du soir (#17368, #20612) : une Flamme de trois jours ou plus n'a reçu aucun geste aujourd'hui.
+       * `dayKey` est le jour LOCAL du destinataire : une seule annonce par jour. Relu à l'envoi par la loi partagée.
+       */
+      readonly kind: 'flame-evening';
+      readonly recipientId: string;
+      readonly dayKey: string;
     };
 
 export type GameNotifyResult =
@@ -99,6 +114,7 @@ export type GameNotifyResult =
   | 'skipped:unknown-actor'
   | 'skipped:game-hidden'
   | 'skipped:flame-paused'
+  | 'skipped:not-due'
   | 'skipped:opted-out'
   | 'skipped:duplicate'
   | 'skipped:daily-cap'
@@ -132,9 +148,19 @@ type Plan = {
    * fois » se rend, et la prochaine fenêtre permise la reprend. Les autres notifications plafonnées se taisent.
    */
   readonly deferrable?: boolean;
-  /** Un RAPPEL (la plage du Rêve) : il se tait un jour où la Flamme est en veille (#17372). Résultats et gestes d'autrui partent. */
+  /** Un RAPPEL (la plage du Rêve, le soir de la Flamme) : il se tait un jour où la Flamme est en veille (#17372). Résultats et gestes d'autrui partent. */
   readonly reminder?: boolean;
-  readonly content: (lang: string, timezone: string | null) => string;
+  /**
+   * Relu à l'ENVOI, sur le compte tel qu'il est à cet instant : le rappel du soir se tait si le geste du jour a
+   * été fait entre le passage du job et l'envoi, ou si 21 h a sonné. Lu AVANT la clé « une seule fois » : un
+   * rappel qui n'était pas dû ne brûle pas son jour.
+   */
+  readonly due?: (facts: FlameFacts, minuteOfDay: number) => boolean;
+  /**
+   * `flameDays` : la hauteur de la Flamme telle que le bloc `game` la sert (0 éteinte), le jour du fuseau du
+   * destinataire. Seule l'annonce de la mission du jour la dit (#20575).
+   */
+  readonly content: (lang: string, timezone: string | null, flameDays: number) => string;
   readonly metadata: Record<string, unknown>;
   readonly actorId?: string;
 };
@@ -220,11 +246,12 @@ function planOf(event: GameNotificationEvent): Plan {
         collapseId: `game-mission-${event.dayKey}`,
         capped: countsAgainstGameDailyCap('game_mission_window'),
         reminder: true,
-        content: (lang, timezone) =>
-          notificationString(lang, 'game.missionWindow', {
+        content: (lang, timezone, flameDays) =>
+          notificationString(lang, missionWindowKey(flameDays), {
             mission: personalMissionPhrase(lang, personalMissionActivity(event.templateKey)),
             start: clockLabel(event.startsAt, lang, timezone),
             end: clockLabel(event.endsAt, lang, timezone),
+            count: flameDays,
           }),
         // La charge ne dit que la plage TIRÉE : jamais d'où elle vient (heures habituelles, usages).
         metadata: {
@@ -237,6 +264,19 @@ function planOf(event: GameNotificationEvent): Plan {
           startsAt: event.startsAt.toISOString(),
           endsAt: event.endsAt.toISOString(),
         },
+      };
+    case 'flame-evening':
+      return {
+        type: 'game_flame_evening',
+        priority: 'normal',
+        onceKey: `flame-evening:${event.dayKey}`,
+        // UN identifiant : le rappel d'un soir remplace celui de la veille resté sur l'écran.
+        collapseId: 'game-flame-evening',
+        capped: countsAgainstGameDailyCap('game_flame_evening'),
+        reminder: true,
+        due: (facts, minuteOfDay) => flameEveningReminderDue({ status: flameStatusOf(facts), days: servedFlameDays(facts), minuteOfDay }),
+        content: (lang, _timezone, flameDays) => text(lang, 'game.flameEvening', flameDays),
+        metadata: { action: 'view_details', route: ROUTE, gameSection: 'flame', dayKey: event.dayKey },
       };
     case 'photo-moment': {
       const count = new Set(event.stepIds).size;
@@ -255,6 +295,9 @@ function planOf(event: GameNotificationEvent): Plan {
     }
   }
 }
+
+const flameStatusOf = (facts: FlameFacts) =>
+  flameStatus({ lastActiveDay: facts.lastActiveDay, today: facts.today, streak: facts.streak, freezes: facts.freezes });
 
 const nonEmpty = (value: string | null | undefined): string | null => (value && value.trim() !== '' ? value.trim() : null);
 
@@ -286,7 +329,7 @@ export class GameNotifier {
 
     const recipient = await this.prisma.user.findUnique({
       where: { id: event.recipientId },
-      select: { isActive: true, deletedAt: true, timezone: true, flamePauseFrom: true, flamePauseUntil: true, ...RECIPIENT_LANG_SELECT },
+      select: { isActive: true, deletedAt: true, ...FLAME_USER_SELECT, ...RECIPIENT_LANG_SELECT },
     });
     if (!recipient || recipient.isActive === false || recipient.deletedAt != null) return 'skipped:unknown-recipient';
 
@@ -297,6 +340,8 @@ export class GameNotifier {
     if ((await this.profile.settings(event.recipientId)).gameHidden) return 'skipped:game-hidden';
     if (plan.reminder && isFlamePausedOn(flamePauseOf(recipient), dayKeyOf(now, recipient.timezone))) return 'skipped:flame-paused';
     if (await this.optedOut(event.recipientId)) return 'skipped:opted-out';
+    const facts = flameFactsOf(recipient, now);
+    if (plan.due && !plan.due(facts, minuteOfDayInTimezone(now, recipient.timezone))) return 'skipped:not-due';
 
     const throttle = this.deps.throttle ?? getCacheStore();
     const onceKey = `notif:game:once:${event.recipientId}:${plan.onceKey}`;
@@ -321,7 +366,7 @@ export class GameNotifier {
         type: plan.type,
         priority: plan.priority,
         lang,
-        content: plan.content(lang, recipient.timezone ?? null),
+        content: plan.content(lang, recipient.timezone ?? null, servedFlameDays(facts)),
         ...(actor ? { actor } : {}),
         context: {},
         metadata: plan.metadata as never,

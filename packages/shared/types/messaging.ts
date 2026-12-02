@@ -211,6 +211,14 @@ export interface MessageRequest {
    * appartenir au message cité, sans quoi l'envoi est REFUSÉ.
    */
   readonly attachmentReplyTo?: unknown;
+
+  /**
+   * #21177 — comment le texte est né (`captured | typed | pasted | imported`),
+   * DÉCLARÉ par le client. Non typé ici : une valeur inconnue est ignorée par
+   * la passerelle (`resolveMessageOrigin`), jamais refusée, et `forwarded`
+   * n'est écrit que par elle, pour un transfert admis.
+   */
+  readonly origin?: unknown;
 }
 
 // ===== RÉPONSE UNIFIÉE =====

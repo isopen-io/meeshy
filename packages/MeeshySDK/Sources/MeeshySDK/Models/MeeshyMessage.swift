@@ -137,6 +137,8 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
     /// rows predating the field decode to `[:]`.
     public var trackedLinkMap: [String: String] = [:]
 
+    public var origin: ContentOrigin?
+
     /// **Ce message est en train d'être DÉTRUIT, sous les yeux du lecteur**
     /// (#7467).
     ///
@@ -252,7 +254,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
                 encryptionSwitchNotice: EncryptionSwitchNoticeMetadata? = nil,
                 location: SharedPlace? = nil,
                 sticker: MessageSticker? = nil,
-                trackedLinkMap: [String: String] = [:]) {
+                trackedLinkMap: [String: String] = [:], origin: ContentOrigin? = nil) {
         self.id = id; self.clientMessageId = clientMessageId
         self.conversationId = conversationId; self.senderId = senderId
         self.content = content
@@ -282,7 +284,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         self.encryptionSwitchNotice = encryptionSwitchNotice
         self.location = location
         self.sticker = sticker
-        self.trackedLinkMap = trackedLinkMap
+        self.trackedLinkMap = trackedLinkMap; self.origin = origin
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -306,6 +308,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         case sticker
         case trackedLinkMap
         case contentOrigin
+        case origin
         // Legacy keys for migration from old cached data
         case isViewOnce, isBlurred
     }
@@ -378,7 +381,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         let cachedSticker: MessageSticker? = try? c.decodeIfPresent(MessageSticker.self, forKey: .sticker)
         sticker = cachedSticker?.ifWireWorthy
         // Backward-compatible: rows cached before this field decode to `[:]`.
-        trackedLinkMap = try c.decodeIfPresent([String: String].self, forKey: .trackedLinkMap) ?? [:]
+        (trackedLinkMap, origin) = (try c.decodeIfPresent([String: String].self, forKey: .trackedLinkMap) ?? [:], ContentOrigin(wire: (try? c.decodeIfPresent(String.self, forKey: .origin)) ?? nil))
         let cachedOrigin = (try? c.decodeIfPresent(MessageContentOrigin.self, forKey: .contentOrigin)) ?? .wire
         // Legacy migration: merge old isViewOnce/isBlurred bools into effects
         if let legacyViewOnce = try c.decodeIfPresent(Bool.self, forKey: .isViewOnce), legacyViewOnce {
@@ -449,6 +452,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         if !trackedLinkMap.isEmpty {
             try c.encode(trackedLinkMap, forKey: .trackedLinkMap)
         }
+        try c.encodeIfPresent(origin, forKey: .origin)
     }
 
     public var text: String { content }

@@ -181,7 +181,10 @@ final class FeedPostCardLikeWiringSourceGuardTests: XCTestCase {
     /// `ImagerWandButton` n'offre pas d'appui long).
     /// Leur absence retire le contrôle : elle ne peut pas le rendre inerte.
     /// `test_lesRappelsImager_retirentLeurControleEnLeurAbsence` le mesure.
-    private static let conditionalActions: Set<String> = ["onQuote", "onPin", "onEdit", "onImager", "onImagerQuick"]
+    /// `onSaveMedia` (#21306) : « Enregistrer » le média dans la vue d'envoi
+    /// n'est offert que si la carte en a un à enregistrer ;
+    /// `test_leRappelEnregistrerLeMedia_retireSonControleEnSonAbsence` le mesure.
+    private static let conditionalActions: Set<String> = ["onQuote", "onPin", "onEdit", "onImager", "onImagerQuick", "onSaveMedia"]
 
     /// Montages délibérément muets, chacun justifié par une MESURE.
     private static let deliberatelyUnwired: [String: Set<String>] = [:]
@@ -268,6 +271,29 @@ final class FeedPostCardLikeWiringSourceGuardTests: XCTestCase {
         XCTAssertTrue(block.contains("ImagerWandButton("), "la baguette doit vivre sous `if let onImager`")
         XCTAssertTrue(block.contains("quick: onImagerQuick"), "l'entrée rapide voyage par `quick`")
         XCTAssertTrue(wand.contains("if let quick {"), "l'entrée rapide de la baguette doit disparaître sans `quick`")
+    }
+
+    /// La preuve qui range `onSaveMedia` parmi les rappels CONDITIONNELS : la
+    /// barre le remet tel quel à sa vue d'envoi, qui le remet à l'écran
+    /// d'envoi, et l'écran ne range « Enregistrer » parmi ses outils que si
+    /// l'hôte l'a fourni. Absent, l'entrée disparaît ; elle n'est jamais inerte.
+    func test_leRappelEnregistrerLeMedia_retireSonControleEnSonAbsence() throws {
+        let features = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features")
+        func source(_ path: String) throws -> String {
+            AppSourceGuard.stripComments(try String(contentsOf: features.appendingPathComponent(path), encoding: .utf8))
+        }
+        let bar = try source("Main/Views/FeedPostActionsBar.swift")
+        let sendSheet = try source("Main/Views/MeeshySendSheet.swift")
+        let actions = try source("Share/ShareSheetView+Actions.swift")
+
+        XCTAssertTrue(bar.contains("MeeshySendSheet(sent: $sent, onSave: onSaveMedia)"),
+                      "la barre doit remettre `onSaveMedia` tel quel à sa vue d'envoi")
+        XCTAssertTrue(sendSheet.contains("onSave: onSave),"), "la vue d'envoi doit remettre `onSave` à l'écran d'envoi")
+        XCTAssertTrue(actions.contains("case .save: return actions.onSave != nil"),
+                      "« Enregistrer » doit disparaître de l'écran d'envoi sans `onSave`")
     }
 
     private static func optionalCallbacks(declaredBy type: String, in relativePath: String) throws -> Set<String> {

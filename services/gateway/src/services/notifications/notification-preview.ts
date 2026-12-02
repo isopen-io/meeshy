@@ -404,6 +404,8 @@ export type NotificationAttachmentSummary = {
   originalName?: string | null;
   pageCount?: number | null;
   lineCount?: number | null;
+  /** #21180 — la nature DÉCLARÉE d'un audio : une messagerie se décrit comme telle. */
+  audioKind?: string | null;
 };
 
 /**

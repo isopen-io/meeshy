@@ -54,6 +54,7 @@ export {
   MISSION_FACT_SIGNALS,
   MISSION_GOALS,
   MISSION_TEMPLATES,
+  missionEquivalentSignalsOf,
   type AxisMissionSignal,
   type MissionCapability,
   type MissionFactSignal,
@@ -261,17 +262,22 @@ export type MissionDrawInput = {
   readonly profile?: MissionProfile;
 };
 
-/** Une mission tirée sur ce gabarit, à cette difficulté, pour ce compte. */
+/**
+ * Une mission tirée sur ce gabarit, à cette difficulté, pour ce compte. `targetCap` (la mission personnelle, #21268) :
+ * l'objectif ne le dépasse pas — jamais sous le plancher du gabarit ; absent, le calibrage des missions du jour.
+ */
 export function drawnMissionOf(params: {
   readonly template: MissionTemplate;
   readonly difficulty: MissionDifficulty;
   readonly level: number;
   readonly flameDays: number;
   readonly profile?: MissionProfile;
+  readonly targetCap?: number;
 }): DrawnMission {
-  const { template, difficulty, flameDays, profile } = params;
+  const { template, difficulty, flameDays, profile, targetCap } = params;
   const level = clampLevel(params.level);
-  const target = missionTarget({ template, difficulty, level, ...(profile ? { profile } : {}) });
+  const calibrated = missionTarget({ template, difficulty, level, ...(profile ? { profile } : {}) });
+  const target = targetCap === undefined ? calibrated : Math.max(template.minTarget, Math.min(calibrated, Math.trunc(targetCap)));
   return {
     difficulty,
     templateKey: template.key,

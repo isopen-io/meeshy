@@ -12,6 +12,7 @@ import { withdrawRitualSharesOfUser } from '../relations/ritualShareWithdrawal';
 import { hashPassword } from '../../utils/password-hash';
 import { normalizeEmail } from '../../utils/normalize';
 import { AdminIdentifierTakenError, rethrowIdentifierTaken } from './admin-identifier-taken';
+import { assertEmailDomainAllowed } from '../auth/email-domain-guard';
 import { logger, logWarn } from '../../utils/logger';
 import { recipientLanguage } from '../../utils/recipient-language';
 import { searchTokensFor } from '../../utils/search-tokens';
@@ -22,6 +23,8 @@ import {
 } from '../conversations/ensureGlobalConversationMembership';
 import { revokePasswordResetTokensForEmailChange } from '../../utils/password-reset-revocation';
 import { cutTogetherWhere } from '../together/togetherDeps';
+import type { AccountExitFinish } from '../relations/accountExitLive';
+import { sharedFormerEmitters, type FormerEmitters } from '../battery/batteryAccess';
 
 type UserSortKey = NonNullable<UserFilters['sortBy']>;
 
@@ -91,15 +94,22 @@ export type UserManagementServiceDeps = {
   readonly forgetTeamCircles?: (userId: string) => Promise<void>;
   /**
    * Éteint les partages accordés hors rituel entre collègues de l'équipe quand le compte
-   * cesse d'en être (#16814) : rôle retiré, compte désactivé ou supprimé.
+   * cesse d'en être (#16814) : rôle retiré, compte désactivé ou supprimé. `formerEmitters` : la lecture des
+   * émetteurs possibles que la sortie du compte a déjà faite (#20973), pour ne pas la refaire.
    */
-  readonly revokeTeamShares?: (userId: string) => Promise<void>;
+  readonly revokeTeamShares?: (userId: string, options?: { readonly formerEmitters?: FormerEmitters }) => Promise<void>;
   /**
    * Éteint le partage de position d'un compte désactivé ou supprimé et prévient ceux qui le
    * voyaient (#16987) : sans lui, l'état scellé court jusqu'à son terme et les lecteurs
    * gardent un point qui ne bougera plus.
    */
   readonly endSharedLocation?: (userId: string) => Promise<void>;
+  /**
+   * Capture, AVANT l'écriture qui rend le compte inutilisable, qui voit son écoute ; la fonction
+   * rendue l'efface chez eux APRÈS, avec sa batterie (#20805). Sans elle, l'audience recalculée
+   * après l'écriture est vide et l'écoute reste affichée jusqu'à son expiration.
+   */
+  readonly prepareAccountExit?: (userId: string) => Promise<AccountExitFinish>;
 };
 
 /**
@@ -253,6 +263,7 @@ export class UserManagementService {
     // porte publique, sans que rien ne le signale. Le facteur vit désormais dans
     // `utils/password-hash`, et il n'y a plus de site où le retaper.
     const email = normalizeEmail(data.email);
+    assertEmailDomainAllowed(email);
     await this.assertEmailAvailable(email);
     await this.assertUsernameAvailable(data.username);
 
@@ -322,6 +333,7 @@ export class UserManagementService {
 
     const email = data.email === undefined ? undefined : normalizeEmail(data.email);
     const emailChanges = email !== undefined && await this.emailDiffersFromCurrent(userId, email);
+    if (email !== undefined && emailChanges) assertEmailDomainAllowed(email);
     const phoneChanges = data.phoneNumber !== undefined && await this.phoneDiffersFromCurrent(userId, data.phoneNumber);
     if (email !== undefined) await this.assertEmailAvailable(email, userId);
     if (data.username !== undefined) await this.assertUsernameAvailable(data.username, userId);
@@ -478,6 +490,10 @@ export class UserManagementService {
     data: UpdateStatusDTO
   ): Promise<FullUser> {
     if (data.isActive) await this.withdrawLeftoverRitualSharesBeforeReturn(userId);
+    const finishExit = data.isActive ? null : await this.prepareAccountExitBestEffort(userId);
+    // #20973 — une seule énumération des émetteurs possibles pour la sortie ET l'extinction qui la suit ; elle ne
+    // se lit qu'au premier appel, donc après l'écriture.
+    const formerEmitters = sharedFormerEmitters(this.prisma, userId);
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: {
@@ -492,11 +508,24 @@ export class UserManagementService {
       await this.withdrawRitualSharesBestEffort(userId, 'deactivation');
       await cutTogetherWhere({ userId });
       await this.endSharedLocationBestEffort(userId);
+      await finishExit?.({ forget: false, formerEmitters });
     }
     await this.forgetTeamCirclesBestEffort(userId);
-    if (!data.isActive) await this.revokeTeamSharesBestEffort(userId);
+    if (!data.isActive) await this.revokeTeamSharesBestEffort(userId, formerEmitters);
 
     return user as unknown as FullUser;
+  }
+
+  /** Best-effort, AVANT l'écriture : une capture qui échoue ne retient pas la désactivation (rien ne sera annoncé). */
+  private async prepareAccountExitBestEffort(userId: string): Promise<AccountExitFinish | null> {
+    const prepare = this.deps.prepareAccountExit;
+    if (!prepare) return null;
+    try {
+      return await prepare(userId);
+    } catch (error) {
+      logWarn(logger, `[UserManagement] Listening and battery audience was not captured before the departure of user ${userId}`, error);
+      return null;
+    }
   }
 
   /** Best-effort, après l'écriture : un partage qui ne s'éteint pas ne défait pas la désactivation. */
@@ -522,11 +551,11 @@ export class UserManagementService {
   }
 
   /** Best-effort, après l'écriture : la loi refuse déjà un compte sorti de l'équipe ; l'extinction empêche qu'un lien futur rallume l'accord. */
-  private async revokeTeamSharesBestEffort(userId: string): Promise<void> {
+  private async revokeTeamSharesBestEffort(userId: string, formerEmitters?: FormerEmitters): Promise<void> {
     const revoke = this.deps.revokeTeamShares;
     if (!revoke) return;
     try {
-      await revoke(userId);
+      await revoke(userId, formerEmitters ? { formerEmitters } : undefined);
     } catch (error) {
       logWarn(logger, `[UserManagement] Team shares were not revoked after a change of user ${userId}`, error);
     }
@@ -648,6 +677,8 @@ export class UserManagementService {
    */
   async deleteUser(userId: string, deletedBy: string): Promise<FullUser> {
     const now = new Date();
+    const finishExit = await this.prepareAccountExitBestEffort(userId);
+    const formerEmitters = sharedFormerEmitters(this.prisma, userId);
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: {
@@ -663,8 +694,9 @@ export class UserManagementService {
     await this.withdrawRitualSharesBestEffort(userId, 'deletion');
     await cutTogetherWhere({ userId });
     await this.endSharedLocationBestEffort(userId);
+    await finishExit?.({ forget: false, formerEmitters });
     await this.forgetTeamCirclesBestEffort(userId);
-    await this.revokeTeamSharesBestEffort(userId);
+    await this.revokeTeamSharesBestEffort(userId, formerEmitters);
 
     return user as unknown as FullUser;
   }

@@ -56,6 +56,7 @@ fun ConversationListScreen(
     onOpenSettings: () -> Unit = {},
     onOpenConversationSearch: (String) -> Unit = {},
     onOpenMessage: (conversationId: String, messageId: String) -> Unit = { conversationId, _ -> onConversationClick(conversationId) },
+    friends: ConversationListFriendsEntry = ConversationListFriendsEntry(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val messageSearch by viewModel.messageSearch.collectAsStateWithLifecycle()
@@ -141,6 +142,9 @@ fun ConversationListScreen(
                 onNewConversation = onNewConversation,
                 scrollOffsetDp = pinnedBand?.let { PinnedBandReveal.scrollOffsetDp(listState.firstVisibleItemIndex, with(density) { listState.firstVisibleItemScrollOffset.toDp().value }) },
                 pinnedBand = pinnedBand,
+                pendingFriendRequests = friends.pendingRequests,
+                onOpenFriendsMap = friends.onOpenMap,
+                onOpenFriends = friends.onOpenFriends,
             )
         },
         bottomBar = {
@@ -173,6 +177,8 @@ fun ConversationListScreen(
                 .padding(padding),
         ) {
             val content = ConversationListContent.of(state, messageSectionShown = messageSearch.showsSection)
+            val newcomer = NewcomerSuggestionBand.isEligible(state, content)
+            LaunchedEffect(newcomer) { if (newcomer) friends.onNewcomer() }
             // iOS : le rail puis les filtres sont les premières lignes de la liste, dans tous les états (#13664).
             Box(modifier = Modifier.weight(1f).nestedScroll(searchScrollConnection)) {
                 ConversationListBody(
@@ -189,6 +195,7 @@ fun ConversationListScreen(
                         focusManager.clearFocus()
                         onOpenMessage(hit.conversationId, hit.messageId)
                     },
+                    suggestionBand = if (newcomer) friends.suggestionBand else null,
                     header = {
                         ConversationListHead(
                             rail = header,

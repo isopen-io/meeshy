@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,7 @@ import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.avatar.AvatarContext
+import me.meeshy.sdk.model.friend.avatarRing
 import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.requestedLevel
@@ -46,23 +48,28 @@ import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.circles.tint
+import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.format.RelativeTimeLongText
 import me.meeshy.ui.format.rememberRelativeTimeLongStrings
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.theme.MeeshyRadius
+import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
 /** Cible tactile des deux boutons ronds d'une demande reçue. */
-internal val RequestActionSize = 44.dp
+internal val RequestActionSize = 48.dp
 
 private const val STATUS_ALPHA = 0.15f
 private const val NEUTRAL_ALPHA = 0.15f
 private const val OUTLINE_ALPHA = 0.4f
 
 /**
- * Une demande REÇUE (iso `RequestsTab.receivedRow`) : avatar, nom, @identifiant, message de la demande (2 lignes) ou
- * l'intention par défaut, ancienneté relative longue, et deux boutons ronds de 44 dp — croix neutre (refuser) puis
+ * Une demande REÇUE (iso `RequestsTab.receivedRow`), en ligne de verre teintée de la couleur de la personne : avatar
+ * dans le contour qu'elle a équipé, nom, @identifiant, message de la demande (2 lignes) ou
+ * l'intention par défaut, ancienneté relative longue, et deux boutons ronds de 48 dp — croix neutre (refuser) puis
  * coche verte en dégradé (accepter).
  */
 @Composable
@@ -186,18 +193,29 @@ private fun RequestRowFrame(
     actions: @Composable () -> Unit,
 ) {
     val age = requestAge(createdAt)
+    val accent = remember(userId, name) {
+        hexColor(DynamicColorGenerator.colorForName(userId.ifBlank { name }), MeeshyPalette.Indigo500)
+    }
+    val ring = remember(user) { user?.avatarRing }
+    MeeshyGlass(
+        modifier = modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
+        shape = RoundedCornerShape(MeeshyRadius.lg),
+        tint = accent,
+        tone = MeeshyGlassTone.Theme,
+    ) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = userId.isNotBlank(), onClick = onOpenProfile)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MeeshyAvatar(
             name = name,
             context = AvatarContext.UserListItem,
-            containerColor = hexColor(DynamicColorGenerator.colorForName(userId.ifBlank { name })),
+            containerColor = accent,
             imageUrl = user?.avatar,
+            decorRing = ring,
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -242,6 +260,7 @@ private fun RequestRowFrame(
         Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             actions()
         }
+    }
     }
 }
 

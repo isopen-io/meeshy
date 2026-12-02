@@ -554,3 +554,115 @@ final class MessageOverlayPreviewTouchTests: XCTestCase {
                       "l'aperçu se peint par la loi du soulèvement, jamais par un fondu nu")
     }
 }
+
+/// **En Bulles, tout aperçu d'appui long garde les proportions des pièces**
+/// (#8018, suivi de #8009). L'aperçu rendait, par un second chemin, la grille
+/// de la bulle : des cases à hauteur fixe où chaque image est rognée. Un
+/// témoin par chemin : une pièce seule suit son ratio (`BubbleSoloImageFrame`),
+/// plusieurs visuels passent au carrousel d'aperçu (#18824), dont chaque page
+/// tient ENTIÈRE dans la hauteur du pager — jamais la grille rognée.
+@MainActor
+final class BubblesLongPressPreviewAspectTests: XCTestCase {
+
+    private func photo(_ id: String, _ width: Int?, _ height: Int?) -> MessageAttachment {
+        MessageAttachment(id: id, messageId: "m1", fileName: "\(id).jpg", mimeType: "image/jpeg",
+                          fileUrl: "https://cdn/\(id).jpg", width: width, height: height)
+    }
+
+    private func video(_ id: String, _ width: Int, _ height: Int) -> MessageAttachment {
+        MessageAttachment(id: id, messageId: "m1", fileName: "\(id).mp4", mimeType: "video/mp4",
+                          fileUrl: "https://cdn/\(id).mp4", width: width, height: height)
+    }
+
+    private func voice() -> MessageAttachment {
+        MessageAttachment(id: "a1", messageId: "m1", fileName: "v.m4a", mimeType: "audio/mp4", fileUrl: "https://cdn/v.m4a")
+    }
+
+    private func document() -> MessageAttachment {
+        MessageAttachment(id: "d1", messageId: "m1", fileName: "c.pdf", mimeType: "application/pdf", fileUrl: "https://cdn/c.pdf")
+    }
+
+    private func message(_ attachments: [MessageAttachment], replyTo: String? = nil, blurred: Bool = false) -> Message {
+        var message = Message(id: "m1", conversationId: "c1", senderId: "u2", content: "",
+                              replyToId: replyTo, attachments: attachments, senderName: "Minjun")
+        message.isBlurred = blurred
+        return message
+    }
+
+    private var portrait: MessageAttachment { photo("p1", 1080, 1920) }
+    private var landscape: MessageAttachment { photo("p2", 1920, 1080) }
+    private var square: MessageAttachment { photo("p3", 1000, 1000) }
+
+    // MARK: - Les chemins de l'aperçu en Bulles
+
+    /// Grille de 2, de 3, de 5 et plus, visuels mêlés à un vocal ou à un
+    /// fichier (`.mixed`), réponse visuelle, message flouté (levé à l'aperçu,
+    /// #18856) : chacun de ces chemins rendait la grille rognée ; tous passent
+    /// au carrousel.
+    func test_everyMultiVisualPath_inBubbles_presentsTheCarousel_neverTheCroppedGrid() {
+        let paths: [(String, Message)] = [
+            ("grille de 2", message([portrait, landscape])),
+            ("grille de 3", message([portrait, landscape, square])),
+            ("grille de 5", message([portrait, landscape, square, photo("p4", 800, 600), photo("p5", 600, 800)])),
+            ("photo + vidéo", message([portrait, video("v1", 1920, 1080)])),
+            ("mixte vocal", message([portrait, landscape, voice()])),
+            ("mixte fichier", message([portrait, landscape, document()])),
+            ("réponse visuelle", message([portrait, landscape], replyTo: "m0")),
+            ("flouté", message([portrait, landscape], blurred: true))
+        ]
+        for (name, message) in paths {
+            let touch = MessageOverlayPreviewTouch.resolve(message: message, readingMode: .bubbles)
+            XCTAssertEqual(touch.kind, .bubble, name)
+            XCTAssertTrue(touch.scrollsCarousel, "\(name) : le carrousel d'aperçu, pas la grille rognée")
+        }
+    }
+
+    /// Une pièce SEULE (au besoin à côté d'un vocal ou d'un fichier) n'est pas
+    /// un carrousel : sa case suit son ratio.
+    func test_soloVisualPath_inBubbles_keepsItsRatio() {
+        for (name, message) in [("seule", message([portrait])), ("seule + vocal", message([landscape, voice()]))] {
+            XCTAssertFalse(MessageOverlayPreviewTouch.resolve(message: message, readingMode: .bubbles).scrollsCarousel, name)
+        }
+        for piece in [portrait, landscape, square] {
+            let frame = BubbleSoloImageFrame.size(width: piece.width, height: piece.height, maxWidth: 300)
+            XCTAssertEqual(frame.width / frame.height, OverlayPreviewMediaLayout.aspectRatio(of: piece), accuracy: 0.01, piece.id)
+        }
+    }
+
+    // MARK: - Chaque page du carrousel tient ENTIÈRE
+
+    func test_pagerHeight_holdsEveryPageWhole_atItsOwnRatio() {
+        let items = [portrait, landscape, square, video("v1", 1920, 1080)]
+        let width: CGFloat = 280
+        let height = BubbleCarouselView.pagerHeight(items: items, width: width)
+        for piece in items {
+            let ratio = OverlayPreviewMediaLayout.aspectRatio(of: piece)
+            XCTAssertLessThanOrEqual(width / ratio, height + 0.5, "\(piece.id) : la page tient sans rognage")
+        }
+        XCTAssertEqual(height, width * 1920 / 1080, accuracy: 0.5, "le portrait le plus haut fixe la hauteur")
+    }
+
+    func test_pagerHeight_withoutAnyPiece_fallsBackToTheSceneShape() {
+        XCTAssertEqual(BubbleCarouselView.pagerHeight(items: [], width: 200), 200 * SceneShape.aspect, accuracy: 0.5)
+    }
+
+    // MARK: - Câblage : l'aperçu prend le carrousel, le carrousel ajuste
+
+    func test_wiring_previewTakesTheCarousel_beforeTheGrid_andItsPagesFit() throws {
+        let bubble = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ThemedMessageBubble.swift"))
+        XCTAssertTrue(bubble.contains("showCarousel: previewShowsCarousel ? .constant(true) : $showCarousel"), "la bulle d'aperçu ouvre le carrousel")
+        XCTAssertTrue(bubble.contains("MessageOverlayPreviewTouch.presentsCarousel(message)"), "par la loi qui perce le masque")
+
+        let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout.swift"))
+        let carousel = try XCTUnwrap(layout.range(of: "if showCarousel {"))
+        let reply = try XCTUnwrap(layout.range(of: "content.visualHostsReply, let reply"))
+        let grid = try XCTUnwrap(layout.range(of: "visualMediaGrid\n"))
+        XCTAssertLessThan(carousel.lowerBound, reply.lowerBound, "le carrousel passe avant la réponse visuelle")
+        XCTAssertLessThan(carousel.lowerBound, grid.lowerBound, "le carrousel passe avant la grille")
+
+        let pager = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/Bubble/BubbleCarouselView.swift"))
+        XCTAssertTrue(pager.contains("Self.pagerHeight(items: items, width: containerWidth)"), "la hauteur du pager suit la loi testée")
+        XCTAssertTrue(pager.contains(".aspectRatio(contentMode: .fit)"), "une page d'image s'ajuste, elle n'est pas rognée")
+        XCTAssertFalse(pager.contains(".aspectRatio(contentMode: .fill)"), "aucune page ne se remplit en rognant")
+    }
+}

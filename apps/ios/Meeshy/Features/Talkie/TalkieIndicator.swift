@@ -39,13 +39,6 @@ struct TalkieIndicator: View {
     @StateObject private var offer: TalkieOfferModel
     @State private var withdrawn = false
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
-    @State private var pulsing = false
-
-    private var reduceMotion: Bool {
-        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
-    }
 
     init(speaker: TalkieSpeaker, isLive: Bool, sender: TalkieSender, holding: Binding<Bool>, onMute: @escaping () -> Void) {
         self.speaker = speaker
@@ -67,31 +60,34 @@ struct TalkieIndicator: View {
         return String(format: String(localized: "talkie.incoming.title", defaultValue: "%@ te parle", bundle: .main), name)
     }
 
+    /// La marge entre les boutons du bandeau et le bord de son verre.
+    static let verticalMargin = MeeshySpacing.xs
+
     private var actions: [TalkieBannerAction] {
         TalkieBannerLaw.actions(speakerIsLive: isLive, offered: offer.offered && !withdrawn)
     }
 
     var body: some View {
         HStack(spacing: MeeshySpacing.md) {
-            Image(systemName: "waveform")
-                .font(.headline)
-                .foregroundStyle(MeeshyColors.brandPrimary)
-                .opacity(pulsing ? 0.45 : 1)
-                .accessibilityHidden(true)
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
+                .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: MeeshySpacing.sm)
+                .modifier(TalkieBannerScrim(isDark: isDark))
+                .frame(maxWidth: .infinity)
+                .anchorPreference(key: TalkieRibbonRegionKey.self, value: .bounds) { $0 }
             if actions.contains(.mute) { muteButton }
             if actions.contains(.talk) {
                 TalkieBannerTalkButton(sender: sender, userId: speaker.fromUserId, name: name, holding: $holding)
             }
         }
         .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.vertical, MeeshySpacing.xs)
-        .background(RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous).fill(.ultraThinMaterial))
+        .padding(.vertical, Self.verticalMargin)
+        .backgroundPreferenceValue(TalkieRibbonRegionKey.self) { region in
+            GeometryReader { proxy in voiceBackground(ribbonEnd: region.map { proxy[$0].maxX }) }
+        }
         .padding(.horizontal, MeeshySpacing.lg)
         .accessibilityElement(children: .contain)
         .task(id: speaker.fromUserId) { await offer.load() }
@@ -107,22 +103,58 @@ struct TalkieIndicator: View {
         .onAppear {
             UIAccessibility.post(notification: .announcement, argument: title)
             if isLive { TalkieCuePlayer.incoming() }
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) { pulsing = true }
         }
+    }
+
+    /// Le fond du bandeau : le verre, et par-dessus, tant que la voix du pair sonne, son spectre du bord avant jusqu'à
+    /// la fin de la zone du nom (#20531) — l'espacement de la rangée le sépare de « Couper », il ne passe jamais sous
+    /// « Couper » ni sous le micro. Le nom se pose dessus ; le fond ne change jamais la taille du bandeau.
+    private func voiceBackground(ribbonEnd: CGFloat?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous)
+        return ZStack(alignment: .leading) {
+            shape.fill(.ultraThinMaterial)
+            if isLive, let ribbonEnd, ribbonEnd > 0 {
+                TalkieVoiceRibbon(userId: speaker.fromUserId, direction: .incoming)
+                    .frame(width: ribbonEnd)
+            }
+        }
+        .clipShape(shape)
     }
 
     private var muteButton: some View {
         Button(action: onMute) {
-            Text(String(localized: "talkie.incoming.mute", defaultValue: "Couper", bundle: .main))
-                .font(.subheadline.weight(.bold))
+            Image(systemName: "speaker.slash.fill")
+                .font(.body.weight(.semibold))
                 .foregroundStyle(MeeshyColors.brandPrimary)
                 .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel(String(
             format: String(localized: "talkie.incoming.muteNamed", defaultValue: "Couper la voix de %@", bundle: .main), name
         ))
+        .accessibilityInputLabels([String(localized: "talkie.incoming.mute", defaultValue: "Couper", bundle: .main)])
         .accessibilityIdentifier("talkie.incoming.mute")
+    }
+}
+
+/// Où finit la zone du nom dans la rangée du bandeau : le spectre s'arrête là.
+private struct TalkieRibbonRegionKey: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+
+/// Le voile qui garde un texte lisible sur le spectre du bandeau : une capsule du fond de l'app, derrière le texte seul.
+private struct TalkieBannerScrim: ViewModifier {
+    let isDark: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, MeeshySpacing.sm)
+            .padding(.vertical, MeeshySpacing.xxs)
+            .background(Capsule().fill(MeeshyColors.backgroundPrimary(isDark: isDark).opacity(MeeshyOpacity.heavy)))
     }
 }
 
@@ -133,21 +165,56 @@ private struct TalkieBannerTalkButton: View {
     let userId: String
     let name: String
     @Binding var holding: Bool
+    @StateObject private var voices: TalkieVoiceStageObserver
     @State private var unreachableLasting = false
+
+    init(sender: TalkieSender, userId: String, name: String, holding: Binding<Bool>) {
+        self.sender = sender
+        self.userId = userId
+        self.name = name
+        _holding = holding
+        _voices = StateObject(wrappedValue: TalkieVoiceStageObserver(userId: userId))
+    }
 
     private var live: Bool { holding || sender.isActive }
     private var delivery: TalkieDelivery { TalkieDelivery.of(lasting: unreachableLasting) }
 
+    /// Le symbole commun à la fiche et à l'en-tête (#20579) : « connexion » avant l'accusé, jamais l'onde du direct.
+    private var glyph: TalkieHoldGlyph {
+        TalkieHoldGlyph.resolve(phase: sender.phase, waking: sender.waking, aftermath: nil, delivery: delivery)
+    }
+
+    /// Le sort de ma réponse tant qu'elle part : le bandeau annonce un réveil ou un repli quand il commence.
+    private var liveDelivery: TalkieHeaderDelivery? {
+        sender.isActive ? TalkieHeaderDelivery.resolve(phase: sender.phase, waking: sender.waking) : nil
+    }
+
+    /// L'orbe CIRCULAIRE de ma voix qui part vers lui (#20531) ; la sienne vit dans le spectre du bandeau.
+    private var orbShows: Bool {
+        voices.voices.contains(TalkieVoiceKey(userId: userId, direction: .outgoing))
+    }
+
+    /// Bornée à la marge verticale du bandeau autour du micro : l'orbe reste dans le verre, à pleine voix comprise.
+    static let orb = TalkieVoiceHostLaw.holdOrb(buttonSize: MeeshyControlSize.tapTarget, room: TalkieIndicator.verticalMargin)
+
     var body: some View {
-        Image(systemName: live ? "waveform" : "mic.fill")
+        Image(systemName: glyph.symbol(rest: "mic.fill"))
             .font(.subheadline.weight(.bold))
             .foregroundStyle(live ? Color.white : MeeshyColors.brandPrimary)
             .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
-            .background(Capsule().fill(live ? MeeshyColors.brandPrimary : Color.clear))
+            .background {
+                Capsule()
+                    .fill(live ? MeeshyColors.brandPrimary : Color.clear)
+                    .overlay { TalkieHoldOrb(userId: userId, shows: orbShows, geometry: Self.orb, direction: .outgoing) }
+            }
             .overlay(Capsule().stroke(MeeshyColors.brandPrimary, lineWidth: 1.5))
             .contentShape(Capsule())
             .modifier(TalkieHoldModifier(sender: sender, userId: userId, pressed: $holding, delivery: delivery))
             .modifier(PhoneUnreachableLastingReader(userId: userId, lasting: $unreachableLasting))
+            .adaptiveOnChange(of: liveDelivery) { previous, current in
+                guard let notice = TalkieLiveNotice.on(previous: previous, current: current, delivery: delivery) else { return }
+                FeedbackToastManager.shared.show(notice.text(name: name), type: .info)
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(ProfileTalkieWording.holdA11y(name: name, delivery: delivery))
             .accessibilityHint(ProfileTalkieWording.holdHint)
@@ -156,8 +223,10 @@ private struct TalkieBannerTalkButton: View {
     }
 }
 
-/// Ce que le bandeau montre : la voix qui sonne, ou celle à qui l'on répond. Répondre prend la parole : la voix reçue se
-/// tait ici (sans quoi le micro la renverrait), et le bandeau reste jusqu'à ce que la réponse soit partie.
+/// Ce que le bandeau montre : la voix qui sonne, ou celle à qui l'on répond. Répondre prend la parole SANS couper la
+/// voix reçue (#20579) : avec des écouteurs on s'entend à deux, sur le haut-parleur elle se tait le temps que mon micro
+/// est ouvert (`TalkieMicSessionLaw`) ; son spectre continue dans le bandeau pendant que l'orbe de ma voix vit sur le
+/// micro, et le bandeau reste jusqu'à ce que la réponse soit partie.
 struct TalkieBannerRoot: View {
     @ObservedObject var center: TalkieCenter
     @ObservedObject var presenter: TalkieBannerPresenter
@@ -187,17 +256,12 @@ struct TalkieBannerRoot: View {
         .animation(.easeOut(duration: 0.2), value: TalkieBannerLaw.speaker(active: live, replyingTo: presenter.replyingTo)?.id)
         .onPreferenceChange(TalkieBannerFrameKey.self) { presenter.interactiveFrame = $0 }
         .adaptiveOnChange(of: holding) { _, pressed in
-            guard pressed else {
-                if !sender.isActive { presenter.replyingTo = nil }
-                return
-            }
-            guard let speaker = live else { return }
-            presenter.replyingTo = speaker
-            center.mute(speaker.talkieId)
+            presenter.replyingTo = TalkieBannerLaw.replyingTo(pressed: pressed, live: live, current: presenter.replyingTo,
+                                                              sending: sender.isActive)
         }
         .adaptiveOnChange(of: sender.isActive) { _, active in
-            guard !active, !holding else { return }
-            presenter.replyingTo = nil
+            presenter.replyingTo = TalkieBannerLaw.replyingTo(pressed: holding, live: live, current: presenter.replyingTo,
+                                                              sending: active)
         }
     }
 }

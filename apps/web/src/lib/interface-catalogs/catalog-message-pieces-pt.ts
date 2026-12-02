@@ -60,6 +60,7 @@ const pt = {
   'message.location.open': 'Abrir num mapa',
   'message.location.copy': 'Copiar endereço',
   'message.location.copied': 'Endereço copiado',
+  'message.poll.viewResults': 'Ver os resultados',
 } satisfies MessagePiecesCatalog;
 
 export default pt;

@@ -45,6 +45,21 @@
  * @jest-environment node
  */
 
+/**
+ * **Le discriminant est `historyVisibleFrom`, et PAS `joinedAt` (#20906).**
+ *
+ * La lecture d'AUDIENCE projette désormais `joinedAt` — la loi des liens en a
+ * besoin pour juger une révocation différée — si bien que le marqueur d'avant
+ * reconnaissait la lecture qu'il devait compter, et ces témoins annonçaient
+ * « zéro lecture d'audience » alors qu'elle avait bien eu lieu. Deuxième
+ * occurrence en deux lots : un double qui ROUTE ou FILTRE sur une projection
+ * parie que personne d'autre ne la demandera, et le pari se perd dans le sens
+ * qui inquiète le moins.
+ *
+ * `historyVisibleFrom` n'appartient qu'au plancher d'historique
+ * (`HISTORY_FLOOR_PARTICIPANT_SELECT`), et aucune lecture d'audience ne le
+ * demande : c'est vérifiable, pas supposé.
+ */
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
@@ -158,13 +173,13 @@ function monde(options: {
         // L'audience chaînée est la seule requête SANS clause de retard ni
         // projection de plancher : la compter permet de garder la propriété
         // « on ne requête pas deux fois pour la file ».
-        if (!JSON.stringify(args.where ?? {}).includes('joinedAt') && !args.select?.joinedAt) audienceReads += 1;
+        if (!JSON.stringify(args.where ?? {}).includes('joinedAt') && !args.select?.historyVisibleFrom) audienceReads += 1;
         return options.participants.filter((row) => matchesMongoWhere(row, args.where));
       }),
     },
     conversationShareLink: {
       findMany: jest.fn(async () => [
-        // `expiresAt` pour `withoutExpiredShareLinks`, `allowViewHistory` pour
+        // `expiresAt` pour `withoutDeadShareLinks`, `allowViewHistory` pour
         // le plancher : deux lectures de la même table, deux `select`.
         { id: 'lnk-ferme', allowViewHistory: false, expiresAt: null },
         { id: 'lnk-ouvert', allowViewHistory: true, expiresAt: null },

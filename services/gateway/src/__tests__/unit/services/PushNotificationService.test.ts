@@ -3176,7 +3176,7 @@ describe('PushNotificationService', () => {
       expect(sent.badge).toBeUndefined();
       expect(sent.mutableContent).toBeUndefined();
       expect(sent.contentAvailable).toBe(true);
-      expect(sent.payload).toEqual(revocationPayload.data);
+      expect(sent.payload).toEqual({ ...revocationPayload.data, recipientUserId: 'user-123' });
       // L'expiration à 60 s est celle d'une SONNERIE : une révocation doit
       // attendre un téléphone hors réseau aussi longtemps qu'APNs le permet.
       expect(sent.expiry).toBeUndefined();

@@ -1,0 +1,43 @@
+package me.meeshy.sdk.model.contentcard
+
+import me.meeshy.sdk.model.PostType
+
+/**
+ * **Toucher la carte ouvre le FLUX, jamais le détail** (#21338, parapluie #21305 ; iOS `ContentCardFlow`) : un contenu
+ * se relit là où il vit, entouré des autres.
+ */
+sealed interface ContentCardFlow {
+    /** Le Feed, positionné sur ce post. */
+    data class Feed(val postId: String) : ContentCardFlow
+
+    /** Le lecteur de réels, sur ce réel. */
+    data class Reels(val postId: String) : ContentCardFlow
+
+    /** Le groupe de stories de son auteur, sur cette story. */
+    data class Stories(val authorId: String, val postId: String) : ContentCardFlow
+
+    /** L'écran de l'humeur. */
+    data class Mood(val postId: String) : ContentCardFlow
+
+    companion object {
+        /** Une story dont l'auteur n'est pas servi n'a pas de groupe à ouvrir : elle se place dans le Feed. */
+        fun destination(type: PostType, postId: String, authorId: String?): ContentCardFlow = when (type) {
+            PostType.POST -> Feed(postId)
+            PostType.REEL -> Reels(postId)
+            PostType.STATUS -> Mood(postId)
+            PostType.STORY -> authorId?.takeIf { it.isNotBlank() }?.let { Stories(it, postId) } ?: Feed(postId)
+        }
+    }
+}
+
+/**
+ * **Le Feed positionné sur un post** (iOS `FeedFocus`) : le post visé prend place dans le fil s'il n'y est pas encore —
+ * en tête, là où le lecteur arrive —, sans jamais être doublé ni déplacer ceux qui y sont.
+ */
+object FeedFocus {
+    fun <T> placing(focused: T?, posts: List<T>, id: (T) -> String): List<T> {
+        focused ?: return posts
+        val focusedId = id(focused)
+        return if (posts.any { id(it) == focusedId }) posts else listOf(focused) + posts
+    }
+}

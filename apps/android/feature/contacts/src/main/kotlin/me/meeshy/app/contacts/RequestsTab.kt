@@ -203,7 +203,12 @@ private fun DirectionList(
                 .filter { it >= list.rows.lastIndex }
                 .collect { onLoadMore(direction) }
         }
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             items(list.rows, key = { "${direction.name}-${it.id}" }, contentType = { direction }) { request ->
                 if (direction == RequestsDirection.Received) {
                     ReceivedRequestRow(

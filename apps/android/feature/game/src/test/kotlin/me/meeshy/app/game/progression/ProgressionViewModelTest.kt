@@ -17,6 +17,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.engagement.EngagementProgressRepository
+import me.meeshy.sdk.game.GameMissionsUpdatedBinding
+import me.meeshy.sdk.model.game.GameMissionsUpdatedEvent
 import me.meeshy.sdk.model.game.GameUpdatedEvent
 import me.meeshy.sdk.model.game.engagement.ApiEngagementProgress
 import me.meeshy.sdk.socket.MessageSocketManager
@@ -39,6 +41,8 @@ class ProgressionViewModelTest {
 
     private val gameUpdates = MutableSharedFlow<GameUpdatedEvent>(extraBufferCapacity = 8)
 
+    private val missionUpdates = MutableSharedFlow<GameMissionsUpdatedEvent>(extraBufferCapacity = 8)
+
     private fun viewModel(source: Flow<CacheResult<ApiEngagementProgress>>, refresh: suspend () -> Unit = {}): ProgressionViewModel {
         val messages = mockk<MessageSocketManager>()
         every { messages.gameUpdated } returns gameUpdates
@@ -48,7 +52,9 @@ class ProgressionViewModelTest {
             source
         }
         coEvery { repository.refresh() } coAnswers { refresh() }
-        return ProgressionViewModel(repository, messages, defaultDispatcher = testDispatcher)
+        val missions = mockk<GameMissionsUpdatedBinding>()
+        every { missions.updated } returns missionUpdates
+        return ProgressionViewModel(repository, messages, missions, defaultDispatcher = testDispatcher)
     }
 
     private suspend fun ProgressionViewModel.settled(condition: (ProgressionUiState) -> Boolean) = state.first(condition)
@@ -123,6 +129,28 @@ class ProgressionViewModelTest {
 
         val state = vm.settled { reads == 1 }
         assertThat(state.isRefreshing).isFalse()
+    }
+
+    @Test
+    fun `un defi du jour qui avance se relit sans rouvrir l ecran`() = runTest {
+        var reads = 0
+        val vm = viewModel(shown(revision = 10)) { reads++ }
+        vm.settled { it.snapshot != null }
+
+        missionUpdates.emit(GameMissionsUpdatedEvent(dayKey = "2026-11-30"))
+
+        val state = vm.settled { reads == 1 }
+        assertThat(state.isRefreshing).isFalse()
+    }
+
+    @Test
+    fun `une relecture de defi qui echoue garde l instantane peint`() = runTest {
+        val vm = viewModel(shown(revision = 10)) { throw IOException("hors ligne") }
+        vm.settled { it.snapshot != null }
+
+        missionUpdates.emit(GameMissionsUpdatedEvent(dayKey = "2026-11-30"))
+
+        assertThat(vm.state.value.snapshot).isNotNull()
     }
 
     @Test

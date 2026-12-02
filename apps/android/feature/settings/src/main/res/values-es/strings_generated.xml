@@ -145,6 +145,9 @@
     <string name="pack_shop_owned">Adquirido</string>
     <string name="pack_shop_remove">Quitar</string>
     <string name="pack_shop_retry">Reintentar</string>
+    <string name="pack_shop_short_earn">Acuñar Meeshes</string>
+    <string name="pack_shop_short_many">Te faltan %1$s Meeshes</string>
+    <string name="pack_shop_short_one">Te falta 1 Meesh</string>
     <string name="privacy_analytics">Analítica</string>
     <string name="privacy_calls_non_contacts">Llamadas de no contactos</string>
     <string name="privacy_last_seen">Último inicio de sesión</string>
@@ -223,6 +226,9 @@
     <string name="sessions_timezone">Zona horaria: %1$s</string>
     <string name="sessions_unknown_device">Dispositivo desconocido</string>
     <string name="settings_about_meeshy">Meeshy</string>
+    <string name="settings_account_row_current">Cuenta actual</string>
+    <string name="settings_account_row_signed_in">Sesión iniciada</string>
+    <string name="settings_accounts_add">Añadir una cuenta</string>
     <string name="settings_active_sessions">Sesiones activas</string>
     <string name="settings_back">Atrás</string>
     <string name="settings_blocked_users">Usuarios bloqueados</string>
@@ -297,6 +303,8 @@
     <string name="settings_share_links">Enlaces para compartir</string>
     <string name="settings_starred_messages">Mensajes destacados</string>
     <string name="settings_storage">Almacenamiento</string>
+    <string name="settings_switch_account_message">Pasa de una cuenta a otra sin cerrar sesión.</string>
+    <string name="settings_switch_account_title">Cambiar de cuenta</string>
     <string name="settings_terms_of_service">Términos de servicio</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_theme_dark">Oscuro</string>

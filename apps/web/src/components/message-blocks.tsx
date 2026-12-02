@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 
 import type { Message } from '@/lib/api/types';
 import type { Delivery } from '@/lib/view/message';
 import { statusLabel } from '@/lib/view/message-status-label';
 import { useLongPress } from '@/lib/view/long-press';
 import { forwardLabelOf, type MessageBadge } from '@/lib/view/message-badges';
+import { EXTERNAL_ORIGIN_GLYPH } from '@/lib/view/content-origin';
 import { openReactorsSheet } from '@/lib/view/reactors-sheet-store';
 import { languageColor, flag, languageName } from '@/lib/languages';
 import { translate } from '@/lib/i18n-catalog';
@@ -15,6 +16,7 @@ import { shouldRevealSendingClock } from '@/lib/send/send-clock';
 import { quotedPreviewOf } from '@/lib/view/quoted-preview';
 import { useViewer } from '@/lib/view/use-viewer';
 import { quotedAudioOf } from '@/lib/view/quoted-audio';
+import { quotedContentCandidatesOf } from '@/lib/view/quoted-content-card';
 
 import { Glyph, GlyphSvg } from './glyph';
 import type { GlyphName } from './glyphs';
@@ -23,6 +25,12 @@ import { SendProgressMark } from './send-progress-pastille';
 import { QuoteFrame } from './quote-frame';
 import { QUOTE_GLYPH } from './quote-glyphs';
 import { QuoteAudioPreview, QuoteOpenZone, QuoteVideoStill } from './quote-media';
+import { EmbeddedLinkText } from './embedded-link-text';
+
+/* LA CARTE DU CONTENU CITÉ, à la demande : `message-blocks` est importé par des routes
+   (story, fil) qui ne citent jamais — la carte et son moteur de scène n'entrent pas
+   dans leurs dépendances (`caption-content-card.tsx` fait de même). */
+const ContentLinkCards = lazy(() => import('./content-link-cards').then((m) => ({ default: m.ContentLinkCards })));
 
 /**
  * LES BLOCS DE CONTENU D'UN MESSAGE — extraits de `bubble.tsx` (#5566, étape 0
@@ -654,6 +662,15 @@ const QUOTE_THUMBNAIL_PX = 36;
  * pose devant une carte de story qui n'en a pas (#7929). La peau « mine »
  * (blanc) n'existe que pour le fond indigo de la bulle.
  */
+export function ExternalOriginMark({ language }: { readonly language: InterfaceLanguage }) {
+  const label = translate(language, 'bubble.meta.externalOrigin');
+  return (
+    <span data-origin-mark="external" role="img" aria-label={label} title={label} className="inline-block text-time font-semibold rtl:-scale-x-100">
+      {EXTERNAL_ORIGIN_GLYPH}
+    </span>
+  );
+}
+
 export function QuoteRail({ isMine = false, className = '' }: { readonly isMine?: boolean; readonly className?: string }) {
   return (
     <span
@@ -759,7 +776,12 @@ export function Quote({
     media !== null && media.kind === 'audio' && media.openable !== null && played !== null
       ? { media: { ...media, openable: media.openable }, track: played }
       : null;
-  const lowerZone = (media !== null && media.frame !== null) || audio !== null;
+  /* LA CARTE DU CONTENU CITÉ — répondre à un message-carte montre la carte,
+     la réponse dessous, comme une image citée (miroir de
+     `QuotedReplyPresentation.contentCard(for:)`). */
+  const cardCandidates = quotedContentCandidatesOf(quote, preview);
+  const hasCard = cardCandidates.length > 0;
+  const lowerZone = (media !== null && media.frame !== null) || audio !== null || hasCard;
 
   return (
     <div
@@ -837,9 +859,13 @@ export function Quote({
                 style={{ color: ink }}
               />
             ) : null}
-            <span style={{ color: ink }} {...(preview.language === '' ? {} : { lang: preview.language })}>
-              {preview.text}
-            </span>
+            <EmbeddedLinkText candidates={cardCandidates} served={preview.text} trackingLinks={quote.trackingLinks}>
+              {(text) => (
+                <span style={{ color: ink }} {...(preview.language === '' ? {} : { lang: preview.language })}>
+                  {text}
+                </span>
+              )}
+            </EmbeddedLinkText>
             {media !== null && media.more > 0 && !hasThumb ? (
               <span data-quote-more={media.more} aria-hidden className="ms-1 font-semibold" style={{ color: ink }}>
                 +{media.more}
@@ -870,6 +896,13 @@ export function Quote({
               timebased={media.timebased}
             />
           </QuoteOpenZone>
+        ) : null}
+        {hasCard ? (
+          <span data-quote-content-card className="mt-1.5 mb-2 block w-full">
+            <Suspense fallback={null}>
+              <ContentLinkCards candidates={cardCandidates} returnToMessage={quote.id} />
+            </Suspense>
+          </span>
         ) : null}
         {audio !== null ? (
           <span className="mb-2 block">

@@ -54,7 +54,7 @@ extension MessageSocketManager {
     func buildAttachmentPayload(
         conversationId: String, content: String?, attachmentIds: [String],
         replyToId: String?, storyReplyToId: String? = nil, originalLanguage: String?, isEncrypted: Bool,
-        clientMessageId: String, location: SharedPlace? = nil, sticker: MessageSticker? = nil
+        clientMessageId: String, location: SharedPlace? = nil, sticker: MessageSticker? = nil, origin: String? = nil
     ) -> [String: Any] {
         var payload: [String: Any] = [
             "conversationId": conversationId,
@@ -68,6 +68,7 @@ extension MessageSocketManager {
         if let originalLanguage { payload["originalLanguage"] = originalLanguage }
         if let location { payload["location"] = MessageSocketManager.locationSocketPayload(location) }
         if let sticker { payload["sticker"] = MessageSocketManager.stickerSocketPayload(sticker) }
+        if let origin { payload["origin"] = origin }
         return payload
     }
 
@@ -108,10 +109,10 @@ extension MessageSocketManager {
         storyReplyToId: String? = nil,
         originalLanguage: String? = nil,
         isEncrypted: Bool = false,
-        clientMessageId: String? = nil,
+        clientMessageId: String,
         sticker: MessageSticker? = nil
     ) {
-        let cid = clientMessageId ?? ClientMessageId.generate()
+        let cid = clientMessageId
         let payload = buildAttachmentPayload(
             conversationId: conversationId, content: content, attachmentIds: attachmentIds,
             replyToId: replyToId, storyReplyToId: storyReplyToId, originalLanguage: originalLanguage, isEncrypted: isEncrypted,
@@ -134,16 +135,16 @@ extension MessageSocketManager {
         storyReplyToId: String? = nil,
         originalLanguage: String? = nil,
         isEncrypted: Bool = false,
-        clientMessageId: String? = nil,
+        clientMessageId: String,
         location: SharedPlace? = nil,
-        sticker: MessageSticker? = nil
+        sticker: MessageSticker? = nil, origin: String? = nil
     ) async -> SendMessageAck? {
         guard let socket else { return nil }
-        let cid = clientMessageId ?? ClientMessageId.generate()
+        let cid = clientMessageId
         let payload = buildAttachmentPayload(
             conversationId: conversationId, content: content, attachmentIds: attachmentIds,
             replyToId: replyToId, storyReplyToId: storyReplyToId, originalLanguage: originalLanguage, isEncrypted: isEncrypted,
-            clientMessageId: cid, location: location, sticker: sticker
+            clientMessageId: cid, location: location, sticker: sticker, origin: origin
         )
         // 10s (was 30s): the gateway acks as soon as the message row is
         // created — attachments were already uploaded separately, so a
@@ -189,12 +190,12 @@ extension MessageSocketManager {
         effectFlags: UInt32? = nil,
         isViewOnce: Bool? = nil,
         maxViewOnceCount: Int? = nil,
-        clientMessageId: String? = nil,
-        location: SharedPlace? = nil,
+        clientMessageId: String,
+        location: SharedPlace? = nil, origin: String? = nil,
         timeoutSeconds: Double = 10
     ) async -> SendMessageAck? {
         guard let socket else { return nil }
-        let cid = clientMessageId ?? ClientMessageId.generate()
+        let cid = clientMessageId
         var payload: [String: Any] = [
             "conversationId": conversationId,
             "content": content ?? "",
@@ -214,6 +215,7 @@ extension MessageSocketManager {
         // Lieu partagé — même clé `location` que le corps REST ; le handler
         // socket la valide via `parseSharedPlace` (MessageHandler.ts).
         if let location { payload["location"] = MessageSocketManager.locationSocketPayload(location) }
+        if let origin { payload["origin"] = origin }
         let ack = await socket.emitWithAck(
             .messageSend, payload,
             as: SendMessageAckBody.self, payloadAt: .data, timingOutAfter: timeoutSeconds
@@ -235,40 +237,30 @@ extension MessageSocketManager {
     /// sticker est toujours envoyé avec son PNG rendu, donc jamais par
     /// `message:send` nu.
     public func sendViaSocketFallback(
-        conversationId: String,
-        content: String?,
-        attachmentIds: [String],
-        replyToId: String?,
-        storyReplyToId: String?,
-        originalLanguage: String?,
-        isEncrypted: Bool,
-        clientMessageId: String,
-        location: SharedPlace? = nil,
-        sticker: MessageSticker? = nil
+        conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?,
+        originalLanguage: String?, isEncrypted: Bool, clientMessageId: String, location: SharedPlace? = nil, sticker: MessageSticker? = nil
+    ) async -> SendMessageAck? {
+        await sendViaSocketFallback(
+            conversationId: conversationId, content: content, attachmentIds: attachmentIds, replyToId: replyToId, storyReplyToId: storyReplyToId,
+            originalLanguage: originalLanguage, isEncrypted: isEncrypted, clientMessageId: clientMessageId, location: location, sticker: sticker, origin: nil
+        )
+    }
+
+    public func sendViaSocketFallback(
+        conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?,
+        originalLanguage: String?, isEncrypted: Bool, clientMessageId: String, location: SharedPlace?, sticker: MessageSticker?, origin: String?
     ) async -> SendMessageAck? {
         if attachmentIds.isEmpty {
             if isEncrypted { return nil }
             return await sendAsync(
-                conversationId: conversationId,
-                content: content,
-                originalLanguage: originalLanguage,
-                replyToId: replyToId,
-                storyReplyToId: storyReplyToId,
-                clientMessageId: clientMessageId,
-                location: location
+                conversationId: conversationId, content: content, originalLanguage: originalLanguage, replyToId: replyToId,
+                storyReplyToId: storyReplyToId, clientMessageId: clientMessageId, location: location, origin: origin
             )
         }
         return await sendWithAttachmentsAsync(
-            conversationId: conversationId,
-            content: content,
-            attachmentIds: attachmentIds,
-            replyToId: replyToId,
-            storyReplyToId: storyReplyToId,
-            originalLanguage: originalLanguage,
-            isEncrypted: isEncrypted,
-            clientMessageId: clientMessageId,
-            location: location,
-            sticker: sticker
+            conversationId: conversationId, content: content, attachmentIds: attachmentIds, replyToId: replyToId,
+            storyReplyToId: storyReplyToId, originalLanguage: originalLanguage, isEncrypted: isEncrypted,
+            clientMessageId: clientMessageId, location: location, sticker: sticker, origin: origin
         )
     }
 }

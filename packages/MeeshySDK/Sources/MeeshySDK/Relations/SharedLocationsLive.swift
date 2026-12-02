@@ -183,10 +183,13 @@ public final class SharedLocationsLive: ObservableObject {
     }
 
     /// Le rattrapage d'une emprise : à la connexion (toute la carte), puis à chaque emprise que la carte montre.
-    public func catchUp(within bounds: SharedLocationBounds?) async {
+    /// Rend `false` quand le serveur n'a pas répondu : rien n'a bougé, et la carte peut le dire (#21324).
+    @discardableResult
+    public func catchUp(within bounds: SharedLocationBounds?) async -> Bool {
         let mark = mark()
-        guard let served = try? await snapshot(bounds) else { return }
+        guard let served = try? await snapshot(bounds) else { return false }
         reconcile(served, mark: mark, within: bounds)
+        return true
     }
 
     // MARK: - Interne

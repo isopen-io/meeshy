@@ -206,6 +206,7 @@ public struct CountryPicker: View {
 
             // Phone number field
             TextField(String(localized: "auth.countryPicker.phoneNumber", defaultValue: "Numéro de téléphone", bundle: .module), text: $phoneNumber)
+                .textContentType(.telephoneNumber)
                 .keyboardType(.phonePad)
                 .padding(.horizontal, MeeshySpacing.lg)
                 .padding(.vertical, MeeshySpacing.mdPlus)

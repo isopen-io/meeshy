@@ -44,6 +44,9 @@
   "friend-requests/:bucket": {
    "named": "@tanstack#InfiniteData<FriendRequestsPage, string | null>"
   },
+  "friend-suggestions": {
+   "ref": "__type"
+  },
   "hashtags/:tag": {
    "named": "@tanstack#InfiniteData<HashtagPage, number>"
   },
@@ -52,6 +55,23 @@
   },
   "notifications/:category": {
    "named": "@tanstack#InfiniteData<NotificationsPage, NotificationsPageParam>"
+  },
+  "polls/:conversationId/:messageId": {
+   "union": [
+    {
+     "intersection": [
+      {
+       "ref": "__type"
+      },
+      {
+       "ref": "PollResults"
+      }
+     ]
+    },
+    {
+     "primitive": "null"
+    }
+   ]
   },
   "posts/:id/comments": {
    "named": "@tanstack#InfiniteData<CommentPage, CommentPageParam>"
@@ -603,6 +623,19 @@
      }
     },
     "reason": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "userId": {
      "optional": true,
      "type": {
       "union": [
@@ -1958,6 +1991,25 @@
      }
     },
     "isRepostedByMe": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "false"
+       },
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "true"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "isViewedByMe": {
      "optional": true,
      "type": {
       "union": [

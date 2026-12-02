@@ -143,6 +143,7 @@ public object ApiRoutesAdmin {
     public const val USERS_BY_USER_ID_SECURITY_EVENTS: String = "admin/users/{userId}/security-events"
     public const val USERS_BY_USER_ID_SESSIONS: String = "admin/users/{userId}/sessions"
     public const val USERS_BY_USER_ID_SESSIONS_BY_SESSION_ID: String = "admin/users/{userId}/sessions/{sessionId}"
+    public const val USERS_BY_USER_ID_SESSIONS_REVOKE: String = "admin/users/{userId}/sessions/revoke"
     public const val USERS_BY_USER_ID_STATS: String = "admin/users/{userId}/stats"
     public const val USERS_BY_USER_ID_STATUS: String = "admin/users/{userId}/status"
     public const val USERS_BY_USER_ID_UNLOCK: String = "admin/users/{userId}/unlock"

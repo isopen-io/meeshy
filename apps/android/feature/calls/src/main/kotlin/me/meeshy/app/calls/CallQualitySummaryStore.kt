@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import me.meeshy.sdk.model.call.CallAnalytics
 import me.meeshy.sdk.model.call.CallPersistedQualitySummary
 import me.meeshy.sdk.model.call.CallStatValue
 import me.meeshy.sdk.model.call.CallStats
@@ -84,7 +85,7 @@ class DataStoreCallQualitySummaryStore(
         prefs[INBOUND_PACKETS] = s.inboundPacketsReceived
         prefs[OUTBOUND_PACKETS] = s.outboundPacketsSent
         prefs[AVAILABLE_BITRATE] = s.availableOutgoingBitrateBps
-        s.codec?.let { prefs[CODEC] = it }
+        s.codec?.let { prefs[CODEC] = CallAnalytics.boundedCodec(it) }
     }
 
     private fun readStats(prefs: Preferences) = CallStats(
@@ -96,7 +97,7 @@ class DataStoreCallQualitySummaryStore(
         inboundPacketsReceived = prefs[INBOUND_PACKETS] ?: 0,
         outboundPacketsSent = prefs[OUTBOUND_PACKETS] ?: 0,
         availableOutgoingBitrateBps = prefs[AVAILABLE_BITRATE] ?: 0,
-        codec = prefs[CODEC],
+        codec = prefs[CODEC]?.let(CallAnalytics::boundedCodec),
     )
 
     private companion object {

@@ -28,9 +28,9 @@ import type {
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { inactivityCheckStep } from '@meeshy/shared/utils/inactivity-check';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { batteryCandidatesOf } from '../battery/batteryAccess';
+import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import { inactivityAllowedAmong, type InactivityDb } from './inactivityAccess';
-import { readInactivityDelay } from './inactivitySettings';
+import { readCollectedInactivityDelay, readInactivityDelay } from './inactivitySettings';
 import {
   clearInactivity,
   readInactivity,
@@ -155,7 +155,8 @@ async function fanOutResponded(deps: InactivityRelayDeps, emitterId: string, ann
 /**
  * Une ACTIVITÉ de la personne. Rend `false` quand elle ne compte pas : une session qui n'est pas le
  * téléphone suivi, sauf `anyDevice` (« Je vais bien » répondu depuis n'importe lequel de ses
- * appareils). LÈVE si l'état ne se range pas.
+ * appareils). Vérification coupée ou compte inutilisable (#20833) : rien n'est rangé, et une alerte
+ * en cours s'efface chez les Sangs qui la voyaient. LÈVE si l'état ne se range pas.
  */
 export async function noteInactivityActivity(
   deps: InactivityRelayDeps,
@@ -164,9 +165,10 @@ export async function noteInactivityActivity(
   if (params.anyDevice !== true && !(await deps.isTrackedDevice(params))) return false;
   const at = iso(deps);
   const outcome = await withInactivityLock(deps.cache, params.userId, async () => {
-    if ((await readInactivityDelay(deps.prisma, params.userId)) === null) {
+    if ((await readCollectedInactivityDelay(deps.prisma, params.userId)) === null) {
+      const stale = await readInactivity(deps.cache, params.userId);
       await dropWatch(deps, params.userId);
-      return null;
+      return { closed: alertedAtOf(stale) ? stale?.alertedTo ?? [] : [] };
     }
     const previous = await readInactivity(deps.cache, params.userId);
     const { state, announcement } = inactivityCheckStep(previous, { kind: 'activity', at });
@@ -175,6 +177,10 @@ export async function noteInactivityActivity(
     await watchInactivity(deps.cache, params.userId, true);
     return { wasAsked: previous !== null && previous.phase !== 'idle' && state.phase === 'idle', announcement, previous };
   });
+  if (outcome?.closed && outcome.closed.length > 0) {
+    outcome.closed.forEach((readerId) => emitCleared(deps, readerId, params.userId));
+    await retract(deps, outcome.closed.map((readerId) => ({ emitterId: params.userId, readerId })));
+  }
   if (outcome?.wasAsked) await deps.retractWellness(params.userId).catch(() => undefined);
   if (outcome?.announcement && outcome.previous) await fanOutResponded(deps, params.userId, outcome.announcement, outcome.previous);
   return true;
@@ -419,6 +425,21 @@ export async function refreshInactivityAudience(deps: InactivityRelayDeps, emitt
   await deps.retractWellness(emitterId).catch(() => undefined);
 }
 
+/**
+ * Les Sangs alertés hors de l'audience, retirés SOUS le verrou : le pas du balayage juge l'audience
+ * sous ce même verrou, et ne peut plus inscrire un lecteur derrière une lecture faite hors verrou (#20840).
+ */
+async function removeOutsideAudience(deps: InactivityRelayDeps, emitterId: string): Promise<readonly string[]> {
+  return withInactivityLock(deps.cache, emitterId, async () => {
+    const stored = await readInactivity(deps.cache, emitterId);
+    if (!stored || stored.alertedTo.length === 0) return [];
+    const audience = await audienceOf(deps, emitterId);
+    const removed = stored.alertedTo.filter((id) => !audience.has(id));
+    if (removed.length > 0) await storeInactivity(deps.cache, emitterId, { ...stored, alertedTo: stored.alertedTo.filter((id) => audience.has(id)) });
+    return alertedAtOf(stored) ? removed : [];
+  });
+}
+
 async function removeReader(deps: InactivityRelayDeps, emitterId: string, readerIds: readonly string[]): Promise<readonly string[]> {
   return withInactivityLock(deps.cache, emitterId, async () => {
     const stored = await readInactivity(deps.cache, emitterId);
@@ -434,20 +455,17 @@ async function removeReader(deps: InactivityRelayDeps, emitterId: string, reader
  * comme personne suivie, qui voyait son alerte et ne la voit plus reçoit l'effacement ; comme
  * lecteur, chaque alerte qu'on lui servait lui est retirée.
  */
-export async function reconcileInactivityOfAccount(deps: InactivityRelayDeps, userId: string): Promise<void> {
-  const own = await readInactivity(deps.cache, userId);
-  if (own && own.alertedTo.length > 0) {
-    const audience = await audienceOf(deps, userId);
-    const departed = await removeReader(deps, userId, own.alertedTo.filter((id) => !audience.has(id)));
-    departed.forEach((readerId) => emitCleared(deps, readerId, userId));
-    await retract(deps, departed.map((readerId) => ({ emitterId: userId, readerId })));
-  }
-  const emitters = await batteryCandidatesOf(deps.prisma, userId);
+export async function reconcileInactivityOfAccount(deps: InactivityRelayDeps, userId: string, options: { readonly formerEmitters?: FormerEmitters } = {}): Promise<void> {
+  const departed = await removeOutsideAudience(deps, userId);
+  departed.forEach((readerId) => emitCleared(deps, readerId, userId));
+  await retract(deps, departed.map((readerId) => ({ emitterId: userId, readerId })));
+  const emitters = await formerEmittersFor(deps.prisma, userId, options.formerEmitters);
   if (emitters.length === 0) return;
   const allowed = await inactivityAllowedAmong(deps.prisma, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: new Date(deps.now()) });
   const lost = emitters.filter((emitterId) => !allowed.has(emitterId));
-  for (const emitterId of lost) {
-    if ((await removeReader(deps, emitterId, [userId])).length > 0) emitCleared(deps, userId, emitterId);
-  }
   await retract(deps, lost.map((emitterId) => ({ emitterId, readerId: userId })));
+  await settleEach(lost, async (emitterId) => {
+    if (!(await readInactivity(deps.cache, emitterId))?.alertedTo.includes(userId)) return;
+    if ((await removeReader(deps, emitterId, [userId])).length > 0) emitCleared(deps, userId, emitterId);
+  });
 }

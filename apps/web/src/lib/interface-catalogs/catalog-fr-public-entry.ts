@@ -13,6 +13,11 @@ const frPublicEntry = {
   'welcome.signIn.hint': 'Ouvre l’écran de connexion',
   'login.offline': 'Hors ligne — la connexion n’est pas possible pour l’instant.',
   'login.title': 'Connexion',
+  'login.error.offline': 'Pas de connexion. Vérifiez votre réseau et réessayez.',
+  'login.error.locked': 'Compte verrouillé — réessayez plus tard.',
+  'login.error.rateLimited': 'Trop de tentatives de connexion. Réessayez dans quelques minutes.',
+  'login.error.invalidCredentials': 'Identifiants invalides.',
+  'login.error.generic': 'La connexion a échoué — réessayez dans un instant. ({code})',
   'login.twoFactor.title': 'Double authentification',
   'login.twoFactor.lead': 'Entrez le code de votre application d’authentification.',
   'login.twoFactor.code': 'Code à 6 chiffres',
@@ -51,6 +56,7 @@ const frPublicEntry = {
   'magicLink.resend.label': 'Renvoyer le lien',
   'magicLink.cancel': 'Annuler',
   'magicLink.linkExpired': 'Lien expiré, renvoyez-en un nouveau',
+  'magicLink.expiresIn': 'Le lien expire dans {time}',
 } as const;
 
 export default frPublicEntry;

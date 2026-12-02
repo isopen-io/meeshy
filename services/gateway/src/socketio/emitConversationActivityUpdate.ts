@@ -7,6 +7,8 @@ import { participantUserRoomTargets } from './emitToConversationParticipants';
 import { emitConversationUpdatedPerReader } from './conversationUpdatedPerReader';
 import { PREVIEW_PARTICIPANT_SELECT } from './emitConversationPreviewUpdate';
 import { loadHistoryFloorsForOrFail } from '../services/historyFloor';
+import { withoutDeadShareLinks } from '../services/attachments/fileReaderAdmission';
+import { maskVerdictOf, scanMessageMasking } from '../services/personalMessageMasking';
 import {
   LAST_REACTION_SELECT,
   resolveConversationLastReaction,
@@ -15,7 +17,16 @@ import {
 import { ACTIVE_CALL_SELECT, resolveActiveCall, type ActiveCallRow } from '../routes/conversations/utils/list-activity';
 import type { ServerEmitIO } from './serverEmit';
 
-export type ActivityPrisma = Pick<PrismaClient, 'conversation' | 'message' | 'reaction' | 'callSession' | 'participant' | 'conversationShareLink'>;
+// #20986 — `userMessageDeletion` et `userConversationPreferences` ont rejoint
+// cette projection avec la garde du masquage personnel, et l'élargir est
+// DÉLIBÉRÉ : c'est le compilateur qui fait la preuve qu'un appelant peut la
+// servir. Un `Pick` plus étroit laissait la garde indisponible en aval sans
+// qu'un seul témoin ne rougisse — la même mesure que celle écrite sur
+// `OfflineParticipantQueueDeps.prisma`.
+export type ActivityPrisma = Pick<
+  PrismaClient,
+  'conversation' | 'message' | 'reaction' | 'callSession' | 'participant' | 'conversationShareLink' | 'userMessageDeletion' | 'userConversationPreferences'
+>;
 
 export interface ConversationActivityUpdate {
   readonly conversationId: string;
@@ -91,10 +102,58 @@ export async function emitConversationActivityUpdate(
     // retient l'extrait de la réaction, jamais la remontée de la ligne.
     const listRankAt = sendsRank ? listRankFromColumns(conversation)?.toISOString() ?? null : undefined;
 
+    // #20980 — la porte des liens de partage, AVANT le plancher, et l'ordre
+    // porte le même sens que chez le jumeau (`emitConversationPreviewUpdate`) :
+    // l'admission dit s'il reste une PORTE, le plancher quelle FENÊTRE il y a
+    // derrière elle.
+    //
+    // Cette charge porte le TEXTE d'un message vers une room PERSONNELLE —
+    // `lastReaction.excerpt` est `truncateMessagePreview(message.content)`, avec
+    // sa langue d'origine et ses traductions — et cette lecture n'interrogeait
+    // que `PARTICIPATION_VIVANTE`. Le jumeau porte la loi depuis #20897 ; ce
+    // site ne la citait pas une seule fois, et on ne le trouvait pas en
+    // cherchant « qui sert un APERÇU de message ? » : il sert un extrait de
+    // RÉACTION, même charge, même room, autre mot (leçon 261).
+    //
+    // La porte retire le lecteur de TOUTE l'émission, pas seulement de son
+    // extrait — comme chez le jumeau, qui abandonne quand son audience admise
+    // est vide. Un lecteur dont le lien est mort n'est pas un lecteur de cette
+    // conversation : son rang de liste et l'appel en cours sont de l'activité du
+    // fil au même titre que l'extrait.
+    //
+    // Coût nul quand personne n'est entré par lien — la loi partagée ne lit
+    // alors aucun lien (témoin dédié) — et la projection est DÉJÀ la bonne :
+    // `PREVIEW_PARTICIPANT_SELECT` porte `shareLinkId`, `joinedAt` et
+    // `anonymousSession.shareLinkId` par `HISTORY_FLOOR_PARTICIPANT_SELECT`,
+    // donc une révocation en attente se compare ici à une date LUE et non à
+    // l'aveu qu'on ne l'a pas lue.
+    const admitted = await withoutDeadShareLinks(prisma, participants, new Date());
+    if (admitted.length === 0) return;
+
     const { floors, unreadable } = update.reaction
-      ? await loadHistoryFloorsForOrFail(prisma, participants)
+      ? await loadHistoryFloorsForOrFail(prisma, admitted)
       : { floors: [], unreadable: new Set<number>() };
-    const readerIndex = new Map(participants.map((p, index) => [p.id, index]));
+    const readerIndex = new Map(admitted.map((p, index) => [p.id, index]));
+
+    // #20986 — le MASQUAGE PERSONNEL du message réagi, deuxième loi par lecteur
+    // de cette émission et la seule qui manquait aux DEUX consommateurs de
+    // `resolveConversationLastReaction`.
+    //
+    // Après le plancher, parce qu'elle n'a de sens que pour les lecteurs encore
+    // admis — et sur le message RÉAGI, jamais sur le dernier du fil : l'extrait
+    // porte celui que la réaction désigne, qui peut être n'importe lequel.
+    //
+    // Coût nul hors réaction (aucune lecture), et deux lectures indexées qui ne
+    // rendent rien quand personne n'a rien masqué, soit l'écrasante majorité
+    // des diffusions.
+    const reacted = reactionRow as LastReactionRow | null;
+    const masking = update.reaction && reacted
+      ? await scanMessageMasking(prisma, {
+          conversationId,
+          message: reacted.message,
+          userIds: admitted.flatMap((p) => (p.userId ? [p.userId] : [])),
+        })
+      : { hiddenFor: new Set<string>(), complete: true };
     const activeCall: ConversationActiveCall | null = resolveActiveCall(callRow as ActiveCallRow | null);
     const updatedAt = new Date().toISOString();
 
@@ -103,18 +162,22 @@ export async function emitConversationActivityUpdate(
     // celui-ci ».
     emitConversationUpdatedPerReader(
       io,
-      participantUserRoomTargets(participants),
+      participantUserRoomTargets(admitted),
       (participant) => {
         const index = readerIndex.get(participant.id) ?? -1;
         const mayReadReaction = update.reaction === true && !unreadable.has(index);
         if (!mayReadReaction && !update.call && listRankAt === undefined) return null;
         const prefs = participant.user;
         const lastReaction = mayReadReaction
-          ? resolveConversationLastReaction(reactionRow as LastReactionRow | null, {
+          ? resolveConversationLastReaction(reacted, {
               viewerLanguages: prefs
                 ? resolveUserLanguagesOrdered(prefs, { deviceLocale: prefs.deviceLocale ?? undefined })
                 : [],
               historyFloor: floors[index] ?? null,
+              // Un lecteur sans compte n'a aucune ligne dans les deux tables de
+              // masquage : il ne masque rien, et c'est `visible`, jamais
+              // `unknown` — la sonde le dit, ce site ne le devine pas.
+              personalMask: maskVerdictOf(masking, participant.userId !== null && masking.hiddenFor.has(participant.userId)),
             })
           : undefined;
         return {

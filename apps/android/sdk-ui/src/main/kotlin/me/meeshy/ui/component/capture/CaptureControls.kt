@@ -58,6 +58,7 @@ import me.meeshy.sdk.model.composer.capture.CaptureFlashMode
 import me.meeshy.sdk.model.composer.capture.CaptureLockSeal
 import me.meeshy.sdk.model.composer.capture.CaptureZoomBarMorph
 import me.meeshy.sdk.model.composer.capture.CaptureTopRow
+import me.meeshy.sdk.model.media.CaptureLimitLaw
 import me.meeshy.ui.R
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -132,12 +133,18 @@ internal fun CaptureTopItem(
     }
 }
 
-/** La puce du chrono : point rouge, durée de la prise comprise, et « 3 – » quand des segments existent. */
+/**
+ * La puce du chrono : point rouge, durée de la prise comprise, et « 3 – » quand des segments existent. Une prise
+ * plafonnée ([limitSec], #21184) montre le temps restant en orange sur ses dix dernières secondes.
+ */
 @Composable
-internal fun CaptureChronoChip(elapsedSec: () -> Double, segmentCount: Int, recording: Boolean) {
-    val total = elapsedSec().toLong().coerceAtLeast(0)
+internal fun CaptureChronoChip(elapsedSec: () -> Double, segmentCount: Int, recording: Boolean, limitSec: Double? = null) {
+    val elapsed = elapsedSec()
+    val total = elapsed.toLong().coerceAtLeast(0)
     val text = "%d:%02d".format(total / 60, total % 60)
     val a11y = pluralStringResource(R.plurals.capture_segments, segmentCount, segmentCount)
+    val remaining = limitSec?.let { CaptureLimitLaw.remainingSeconds(elapsed, it) }
+    val remainingText = remaining?.let { stringResource(R.string.capture_limit_remaining, it) }
     Row(
         modifier = Modifier
             .height(MeeshyControlSize.minTouchTarget)
@@ -145,14 +152,22 @@ internal fun CaptureChronoChip(elapsedSec: () -> Double, segmentCount: Int, reco
             .background(Glass)
             .padding(horizontal = 12.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = "$text, $a11y"
+                contentDescription = listOfNotNull(text, remainingText, a11y).joinToString(", ")
                 stateDescription = a11y
             },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.size(9.dp).clip(CircleShape).background(if (recording) MeeshyPalette.Error else Color.White.copy(alpha = 0.6f)))
-        Text(text, color = ChromeWhite, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        val dot = when {
+            remainingText != null -> MeeshyPalette.Warning
+            recording -> MeeshyPalette.Error
+            else -> Color.White.copy(alpha = 0.6f)
+        }
+        Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
+        Text(text, color = if (remainingText != null) MeeshyPalette.Warning else ChromeWhite, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        if (remainingText != null) {
+            Text(remainingText, color = MeeshyPalette.Warning, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+        }
         if (segmentCount > 0) {
             Text(CaptureTopRow.segmentBadge(segmentCount), color = ChromeWhite.copy(alpha = 0.85f), fontSize = 13.sp)
         }

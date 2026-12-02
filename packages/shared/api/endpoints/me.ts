@@ -88,6 +88,9 @@ export const gameDuoInvite = '/api/v1/me/game/duo/invite';
 /** POST /api/v1/me/game/flame/freezes */
 export const gameFlameFreezes = '/api/v1/me/game/flame/freezes';
 
+/** POST /api/v1/me/game/flame/goal */
+export const gameFlameGoal = '/api/v1/me/game/flame/goal';
+
 /** POST /api/v1/me/game/flame/pause */
 export const gameFlamePause = '/api/v1/me/game/flame/pause';
 
@@ -96,6 +99,12 @@ export const gameFlameRelight = '/api/v1/me/game/flame/relight';
 
 /** PUT /api/v1/me/game/frames/atmosphere */
 export const gameFramesAtmosphere = '/api/v1/me/game/frames/atmosphere';
+
+/** GET /api/v1/me/game/group-challenges/:conversationId */
+export const gameGroupChallengesByConversationId = (conversationId: string): string => `/api/v1/me/game/group-challenges/${encodeURIComponent(conversationId)}`;
+
+/** POST /api/v1/me/game/group-challenges/:conversationId/choose */
+export const gameGroupChallengesByConversationIdChoose = (conversationId: string): string => `/api/v1/me/game/group-challenges/${encodeURIComponent(conversationId)}/choose`;
 
 /** POST /api/v1/me/game/guide/seen */
 export const gameGuideSeen = '/api/v1/me/game/guide/seen';

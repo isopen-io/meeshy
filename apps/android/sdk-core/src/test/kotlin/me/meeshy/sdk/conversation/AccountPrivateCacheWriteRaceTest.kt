@@ -14,11 +14,12 @@ import io.mockk.mockk
 import me.meeshy.sdk.friend.BlockedListRepository
 import me.meeshy.sdk.friend.FriendListRepository
 import me.meeshy.sdk.friend.FriendRequestListRepository
+import me.meeshy.sdk.friend.FriendRepository
 import me.meeshy.sdk.friend.RoomSuggestionsSource
+import me.meeshy.sdk.model.friend.FriendSuggestion
+import me.meeshy.sdk.model.friend.FriendSuggestionsPayload
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.friend.BlockedUser
-import me.meeshy.sdk.net.api.UserSearchResult
-import me.meeshy.sdk.user.UserRepository
 import me.meeshy.sdk.model.FriendRequestUser
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.UserStats
@@ -220,12 +221,14 @@ class AccountPrivateCacheWriteRaceTest {
 
     @Test
     fun `suggestions fetched for A and answered after A signed out are not kept for B`(): Unit = runBlocking {
-        val users: UserRepository = mockk()
-        coEvery { users.searchUsers("", 20, 0) } coAnswers {
+        val friends: FriendRepository = mockk()
+        coEvery { friends.suggestions() } coAnswers {
             signOutThenSignInAsB()
-            NetworkResult.Success(listOf(UserSearchResult(id = "suggere-a-A", username = "s")))
+            NetworkResult.Success(
+                FriendSuggestionsPayload(suggestions = listOf(FriendSuggestion(id = "suggere-a-A", username = "s"))),
+            )
         }
-        val source = RoomSuggestionsSource(db, db.suggestionDao(), db.syncMetaDao(), users, clock, fence)
+        val source = RoomSuggestionsSource(db, db.suggestionDao(), db.syncMetaDao(), friends, clock, fence)
 
         source.revalidate()
 

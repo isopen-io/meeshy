@@ -97,7 +97,7 @@ describe('ReelPage — un réel VIDÉO', () => {
     expect(html).toContain('data-reel-gesture="share"');
     expect(html).toContain('J’aime');
     expect(html).toContain('Enregistrer');
-    expect(html).toContain('Partager');
+    expect(html).toContain('aria-label="Envoyer"');
   });
 
   test('le son se commande depuis le rail et dit ce que le geste fera', () => {

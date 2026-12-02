@@ -237,6 +237,15 @@ export interface Post {
   readonly reactionCount?: number;
   readonly currentUserReactions?: readonly string[];
   readonly isLikedByMe?: boolean;
+  /** La publication est dans les favoris du LECTEUR (cf. `postViewerStateSchema`). */
+  readonly isBookmarkedByMe?: boolean;
+  /** Le LECTEUR l'a republiée (cf. `postViewerStateSchema`). */
+  readonly isRepostedByMe?: boolean;
+  /**
+   * Une vue du LECTEUR est enregistrée (#21166, cf. `postViewerStateSchema`).
+   * Absent = inconnu (ancienne passerelle, liste qui ne le calcule pas), jamais « pas vue ».
+   */
+  readonly isViewedByMe?: boolean;
   /**
    * Les points que CE post a rapportés au LECTEUR (#9569) : sa publication
    * s'il en est l'auteur, ses réactions, commentaires, republications, signets,

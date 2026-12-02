@@ -191,10 +191,9 @@ data class CachePolicy(
             maxItemCount = 200,
         )
 
-        // The empty-query "discover people" suggestions shift as the social graph
-        // does but not by the second; fresh for a minute so a return to the tab
-        // paints instantly, kept a few hours so a cold revisit still shows the last
-        // list while it revalidates. (No iOS twin.)
+        // The friend suggestions of the day (#21314): fresh for a minute so a return
+        // to the surface paints instantly, kept a few hours so a cold revisit still
+        // shows the last selection while it revalidates.
         val Suggestions = CachePolicy(
             freshForMillis = MINUTE,
             keepForMillis = 6 * HOUR,

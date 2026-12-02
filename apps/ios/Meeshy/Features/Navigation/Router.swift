@@ -11,8 +11,10 @@ enum Route: Hashable {
     case profile
     /// People hub. The associated value picks the tab it opens on — the
     /// floating menu ladder lands on `.calls` (call journal), deep links and
-    /// the iPad panel keep the directory default.
-    case contacts(PeopleTab = PeopleTab.contacts)
+    /// the iPad panel keep the directory default. `circle` : le niveau sur lequel
+    /// « Mes cercles » s'ouvre quand une pastille de ma fiche y mène (#18685) ;
+    /// `nil` = l'écran s'ouvre en haut, comme avant.
+    case contacts(PeopleTab = PeopleTab.contacts, circle: RelationLevel? = nil)
     case peopleDiscovery(DiscoveryTab = .discover)
     /// Découverte de publications par PROXIMITÉ —
     /// carte de densité, carte à pins, liste.
@@ -115,10 +117,10 @@ extension Route {
             return String(localized: "route.title.settings", defaultValue: "Paramètres", bundle: .main)
         case .profile:
             return String(localized: "route.title.profile", defaultValue: "Profil", bundle: .main)
-        case .contacts(let tab):
+        case .contacts(let tab, _):
             return tab.title
         case .peopleDiscovery:
-            return String(localized: "route.title.discover", defaultValue: "Découvrir", bundle: .main)
+            return String(localized: "friends.title", defaultValue: "Amis", bundle: .main)
         case .nearbyDiscovery:
             return String(localized: "route.title.nearby", defaultValue: "À proximité", bundle: .main)
         case .communityList:
@@ -250,6 +252,13 @@ final class Router: ObservableObject {
     @Published var participantProfileTarget: ParticipantProfileTarget? {
         didSet { if refusesProfiles, participantProfileTarget != nil { participantProfileTarget = nil } }
     }
+
+    /// La carte d'une personne présentée en plein écran (#20540). `nil` : aucune. Seul `presentPersonMap` la pose.
+    @Published var presentedPersonMap: PersonMapTarget?
+
+    /// La carte unifiée présentée en plein écran (#21326) : le bouton carte de Chats. `nil` : aucune. Seul
+    /// `presentUnifiedMap` la pose ; elle et la carte d'une personne ne se superposent jamais.
+    @Published var presentedUnifiedMap: UnifiedMapOpening?
 
     /// Le post dont le détail est présenté en feuille (#16676). `nil` : aucun.
     /// Seul `push(.postDetail)` le pose ; la racine iPhone le présente.
@@ -406,6 +415,17 @@ final class Router: ObservableObject {
         present(afterPresentedSurfacesLeave: { [weak self] in self?.deepLinkProfileUser = user })
     }
 
+    /// La carte d'une personne demandée par une notification — « Lina est tout près » (#20540) : elle monte une fois
+    /// la surface partie, jamais dessous.
+    func presentPersonMap(_ target: PersonMapTarget) {
+        present(afterPresentedSurfacesLeave: { [weak self] in self?.presentedPersonMap = target })
+    }
+
+    /// La carte unifiée demandée par-dessus une surface (#21326) : elle monte une fois la surface partie.
+    func presentUnifiedMap(_ opening: UnifiedMapOpening) {
+        present(afterPresentedSurfacesLeave: { [weak self] in self?.presentedUnifiedMap = opening })
+    }
+
     /// Le compte des départs en cours : chaque `clearPresentedSurfaces` qui a
     /// refermé quelque chose ouvre une fenêtre, que la feuille du post attend.
     /// Un lien profond referme d'ABORD puis pousse le post : sans ce compte, la
@@ -537,6 +557,18 @@ final class Router: ObservableObject {
         return true
     }
 
+    /// Le post sur lequel le Feed doit s'ouvrir (#21306) : la carte d'un post
+    /// touchée dans une conversation ouvre le fil POSITIONNÉ, jamais le détail.
+    /// Même patron que `pendingOpenFeedComposer` : levé ici, ramassé UNE fois
+    /// par le fil de la racine (`ThemedFeedOverlay` sur iPhone, `FeedView` sur iPad).
+    @Published var pendingFeedFocusPostId: String?
+
+    func consumePendingFeedFocus() -> String? {
+        guard let postId = pendingFeedFocusPostId else { return nil }
+        pendingFeedFocusPostId = nil
+        return postId
+    }
+
     /// I-075 — override ÉPHÉMÈRE, JAMAIS persistant, posé jadis par l'item
     /// « Focal (bêta) » du menu d'appui long de la liste (ex-drapeau caché `focalDevPreview`).
     /// Consommé + remis à `nil` par le site d'appel de
@@ -581,7 +613,10 @@ final class Router: ObservableObject {
             if participantProfileTarget != nil { participantProfileTarget = nil }
             let closesPost = presentedPost != nil
             closePresentedPost()
-            let closes = closedSurfaces || closesProfile || closesPost
+            let closesMap = presentedPersonMap != nil || presentedUnifiedMap != nil
+            if presentedPersonMap != nil { presentedPersonMap = nil }
+            if presentedUnifiedMap != nil { presentedUnifiedMap = nil }
+            let closes = closedSurfaces || closesProfile || closesPost || closesMap
             if closes { noteSurfacesLeaving() }
             open(closes)
         }

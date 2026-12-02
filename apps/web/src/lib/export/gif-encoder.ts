@@ -9,7 +9,13 @@
  * court, déterministe, et une carte d'export — des dégradés et un visuel — y
  * perd moins que ce qu'une palette adaptative coûterait en temps sur un
  * téléphone. Chargé à la demande, avec l'export animé.
+ *
+ * L'encodage rend la main au fil dès qu'il a tenu 50 ms (#21151) : 480 px ×
+ * dix images par seconde × la durée ne figent plus l'interface en une seule
+ * longue tâche. Les octets produits ne changent pas.
  */
+
+import { yieldToMain } from '@/lib/view/yield-to-main';
 
 const LEVELS_R = 6;
 const LEVELS_G = 7;
@@ -126,8 +132,23 @@ export function lzwEncode(indices: ArrayLike<number>, minCodeSize = 8): Uint8Arr
 
 export type GifFrame = { readonly indices: Uint8Array; readonly delayMs: number };
 
+export type GifEncodeScheduling = {
+  /** Rend la main au fil entre deux images. */
+  readonly pause?: () => Promise<void>;
+  /** L'horloge qui mesure le budget, en millisecondes. */
+  readonly now?: () => number;
+};
+
+const LONG_TASK_BUDGET_MS = 50;
+
 /** Un GIF89a animé, en boucle, de frames déjà ramenées à `GIF_PALETTE`. */
-export function encodeGif(width: number, height: number, frames: readonly GifFrame[]): Uint8Array<ArrayBuffer> {
+export async function encodeGif(
+  width: number,
+  height: number,
+  frames: readonly GifFrame[],
+  { pause = yieldToMain, now = () => performance.now() }: GifEncodeScheduling = {},
+): Promise<Uint8Array<ArrayBuffer>> {
+  let deadline = now() + LONG_TASK_BUDGET_MS;
   const sink = new ByteSink();
   sink.bytes([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
   sink.word(width);
@@ -154,6 +175,10 @@ export function encodeGif(width: number, height: number, frames: readonly GifFra
       sink.bytes(block);
     }
     sink.push(0x00);
+    if (now() >= deadline) {
+      await pause();
+      deadline = now() + LONG_TASK_BUDGET_MS;
+    }
   }
   sink.push(0x3b);
   return sink.toUint8Array();

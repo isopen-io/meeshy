@@ -53,6 +53,9 @@ function makeSocket() {
 function makeHandler(encryptionMode: string | null) {
   const updateLastSeen = jest.fn();
   const handler = new StatusHandler({
+    // #21081 — la room est VIDE ici : ces témoins portent sur le court-circuit
+    // E2EE, qui précède toute lecture d'audience.
+    io: { in: () => ({ fetchSockets: async () => [] }) },
     prisma: {
       conversation: { findUnique: jest.fn<any>().mockResolvedValue({ id: CONV_ID, identifier: 'dm', encryptionMode }) },
       participant: { findMany: jest.fn<any>().mockResolvedValue([]) },

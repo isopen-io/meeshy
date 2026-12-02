@@ -52,6 +52,7 @@ public fun AudioPlayerWaveform(
     onSeek: (Double) -> Unit,
     onScrubbingChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    asBar: Boolean = false,
 ) {
     val count = WaveformBarsLayout.barCount(isCompact)
     val heights = androidx.compose.runtime.remember(samples, count) { WaveformBarsLayout.heights(samples, count) }
@@ -109,6 +110,11 @@ public fun AudioPlayerWaveform(
                 }
             },
     ) {
+        if (asBar) {
+            val played = if (display.isLive) live else resting
+            drawProgressBar(display.fraction.toFloat(), rtl, unplayed, played, BAR_THICKNESS_DP.dp.toPx())
+            return@Canvas
+        }
         val slot = size.width / count
         val barWidth = WaveformBarsLayout.barWidthDp(slot / density) * density
         val centerY = size.height / 2f
@@ -130,3 +136,21 @@ public fun AudioPlayerWaveform(
         }
     }
 }
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawProgressBar(
+    fraction: Float,
+    rtl: Boolean,
+    track: Color,
+    played: Color,
+    thickness: Float,
+) {
+    val top = (size.height - thickness) / 2f
+    val radius = CornerRadius(thickness / 2f, thickness / 2f)
+    drawRoundRect(color = track, topLeft = Offset(0f, top), size = Size(size.width, thickness), cornerRadius = radius)
+    val width = size.width * fraction.coerceIn(0f, 1f)
+    if (width <= 0f) return
+    val left = if (rtl) size.width - width else 0f
+    drawRoundRect(color = played, topLeft = Offset(left, top), size = Size(width, thickness), cornerRadius = radius)
+}
+
+private const val BAR_THICKNESS_DP = 4

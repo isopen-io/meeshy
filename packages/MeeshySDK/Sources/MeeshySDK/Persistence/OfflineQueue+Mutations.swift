@@ -200,9 +200,8 @@ extension OfflineQueue {
                         log.error("Cannot merge edit — corrupt sendMessage payload, dropping edit: \(error.localizedDescription, privacy: .public)")
                         return
                     }
-                    let merged = OfflineQueueItem(
-                        id: item.id,
-                        clientMessageId: item.clientMessageId,
+                    var merged = OfflineQueueItem(
+                        id: item.id, clientMessageId: item.clientMessageId,
                         conversationId: item.conversationId,
                         content: payload.content,
                         originalLanguage: item.originalLanguage,
@@ -213,7 +212,7 @@ extension OfflineQueue {
                         attachmentKinds: item.attachmentKinds,
                         localAudioPath: item.localAudioPath,
                         localAudioPaths: item.localAudioPaths,
-                        localMediaPaths: item.localMediaPaths, localMediaOriginalNames: item.localMediaOriginalNames,
+                        localMediaPaths: item.localMediaPaths, localMediaOriginalNames: item.localMediaOriginalNames, mediaProvenances: item.mediaProvenances,
                         // L'édition ne porte que le texte : le lieu du send en
                         // attente est conservé, pas silencieusement perdu.
                         location: item.location,
@@ -225,6 +224,7 @@ extension OfflineQueue {
                         copyAttachmentsFromClientMessageId: item.copyAttachmentsFromClientMessageId,
                         protectionFlags: item.protectionFlags, ephemeralDuration: item.ephemeralDuration, createdAt: item.createdAt
                     )
+                    merged.origin = item.origin
                     let mergedPayload: Data
                     do {
                         mergedPayload = try enc.encode(merged)

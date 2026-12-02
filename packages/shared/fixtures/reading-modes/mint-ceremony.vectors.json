@@ -103,7 +103,7 @@
           },
           "glory": {
             "fromMs": 7040,
-            "toMs": 7890
+            "toMs": 9440
           }
         },
         "strikes": [
@@ -117,7 +117,7 @@
           }
         ],
         "refusal": null,
-        "endMs": 8040
+        "endMs": 9590
       }
     },
     {
@@ -222,7 +222,7 @@
           },
           "glory": {
             "fromMs": 9290,
-            "toMs": 10140
+            "toMs": 11690
           }
         },
         "strikes": [
@@ -252,7 +252,7 @@
           }
         ],
         "refusal": null,
-        "endMs": 10290
+        "endMs": 11840
       }
     },
     {
@@ -362,7 +362,7 @@
           },
           "glory": {
             "fromMs": 9340,
-            "toMs": 10190
+            "toMs": 11740
           }
         },
         "strikes": [
@@ -393,7 +393,7 @@
           }
         ],
         "refusal": null,
-        "endMs": 10340
+        "endMs": 11890
       }
     },
     {
@@ -499,7 +499,7 @@
           },
           "glory": {
             "fromMs": 8540,
-            "toMs": 9390
+            "toMs": 10940
           }
         },
         "strikes": [
@@ -513,7 +513,7 @@
           }
         ],
         "refusal": null,
-        "endMs": 9540
+        "endMs": 11090
       }
     },
     {
@@ -619,7 +619,7 @@
           },
           "glory": {
             "fromMs": 10790,
-            "toMs": 11640
+            "toMs": 13190
           }
         },
         "strikes": [
@@ -649,7 +649,7 @@
           }
         ],
         "refusal": null,
-        "endMs": 11790
+        "endMs": 13340
       }
     },
     {
@@ -760,7 +760,7 @@
           },
           "glory": {
             "fromMs": 10840,
-            "toMs": 11690
+            "toMs": 13240
           }
         },
         "strikes": [
@@ -791,7 +791,7 @@
           }
         ],
         "refusal": null,
-        "endMs": 11840
+        "endMs": 13390
       }
     },
     {
@@ -902,7 +902,7 @@
           },
           "glory": {
             "fromMs": 9340,
-            "toMs": 10190
+            "toMs": 11740
           }
         },
         "strikes": [
@@ -933,7 +933,7 @@
           }
         ],
         "refusal": null,
-        "endMs": 10340
+        "endMs": 11890
       }
     },
     {
@@ -1039,7 +1039,7 @@
           },
           "glory": {
             "fromMs": 7040,
-            "toMs": 7890
+            "toMs": 9440
           }
         },
         "strikes": [
@@ -1053,7 +1053,7 @@
           }
         ],
         "refusal": null,
-        "endMs": 8040
+        "endMs": 9590
       }
     },
     {
@@ -1363,10 +1363,13 @@
           "ancestors": null,
           "celebrate": {
             "fromMs": 260,
-            "toMs": 2600
+            "toMs": 2660
           },
           "flight": null,
-          "glory": null
+          "glory": {
+            "fromMs": 0,
+            "toMs": 2660
+          }
         },
         "strikes": [
           {
@@ -1379,7 +1382,7 @@
           }
         ],
         "refusal": null,
-        "endMs": 2600
+        "endMs": 2660
       }
     },
     {
@@ -1424,10 +1427,13 @@
           "ancestors": null,
           "celebrate": {
             "fromMs": 260,
-            "toMs": 2600
+            "toMs": 2660
           },
           "flight": null,
-          "glory": null
+          "glory": {
+            "fromMs": 0,
+            "toMs": 2660
+          }
         },
         "strikes": [
           {
@@ -1440,7 +1446,7 @@
           }
         ],
         "refusal": null,
-        "endMs": 2600
+        "endMs": 2660
       }
     },
     {
@@ -1485,10 +1491,13 @@
           "ancestors": null,
           "celebrate": {
             "fromMs": 260,
-            "toMs": 2600
+            "toMs": 2660
           },
           "flight": null,
-          "glory": null
+          "glory": {
+            "fromMs": 0,
+            "toMs": 2660
+          }
         },
         "strikes": [
           {
@@ -1502,7 +1511,7 @@
           }
         ],
         "refusal": null,
-        "endMs": 2600
+        "endMs": 2660
       }
     },
     {
@@ -1548,10 +1557,13 @@
           "ancestors": null,
           "celebrate": {
             "fromMs": 1160,
-            "toMs": 3500
+            "toMs": 3560
           },
           "flight": null,
-          "glory": null
+          "glory": {
+            "fromMs": 900,
+            "toMs": 3560
+          }
         },
         "strikes": [
           {
@@ -1564,7 +1576,7 @@
           }
         ],
         "refusal": null,
-        "endMs": 3500
+        "endMs": 3560
       }
     },
     {
@@ -1576,7 +1588,7 @@
         "atMs": 1200
       },
       "expected": {
-        "toMs": 10290
+        "toMs": 11840
       }
     },
     {
@@ -1588,7 +1600,7 @@
         "atMs": 9000
       },
       "expected": {
-        "toMs": 9000
+        "toMs": 9590
       }
     },
     {

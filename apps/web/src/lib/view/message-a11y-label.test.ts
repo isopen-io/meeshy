@@ -193,6 +193,64 @@ describe('composeMessageLabel — l’ordre iOS', () => {
   });
 });
 
+/**
+ * 95w (#20326) — les DEUX derniers segments à PLURIEL (`attachmentSegments`,
+ * `reactionsSegment`) descendent le catalogue. FR byte-identique ; un lecteur
+ * EN/AR entend les comptes et les réactions dans SA langue.
+ */
+describe('composeMessageLabel — comptes de pièces et réactions (95w, #20326)', () => {
+  const withMedia = (language: InterfaceLanguage, mimeTypes: readonly string[], reactions?: Record<string, number>) =>
+    composeMessageLabel({
+      language,
+      protection: 'standard',
+      message: message({
+        content: '',
+        attachments: mimeTypes.map((mimeType, index) => attachment({ id: `a${index}`, mimeType })),
+        ...(reactions ? { reactionSummary: reactions } : {}),
+      }),
+      isMine: false,
+      servedText: '',
+      delivery: 'sent',
+    });
+
+  test('FR byte-identique : « 2 images, 1 audio », « réactions : 👍 2 »', async () => {
+    await loadInterfaceCatalog('fr');
+    const label = withMedia('fr', ['image/jpeg', 'image/png', 'audio/mpeg'], { '👍': 2 });
+    expect(label).toBe('Bruno Bêta, 2 images, 1 audio, 09:02, réactions : 👍 2');
+  });
+
+  test('FR : fichier et contact au singulier/pluriel', async () => {
+    await loadInterfaceCatalog('fr');
+    expect(withMedia('fr', ['application/pdf'])).toContain('1 fichier');
+    expect(withMedia('fr', ['application/pdf', 'application/zip'])).toContain('2 fichiers');
+  });
+
+  test('EN : « 2 videos, 1 audio », jamais « vidéos » ; « reactions: 👍 2 »', async () => {
+    await loadInterfaceCatalog('en');
+    const label = withMedia('en', ['video/mp4', 'video/webm', 'audio/mpeg'], { '👍': 2 });
+    expect(label).toContain('2 videos');
+    expect(label).toContain('1 audio');
+    expect(label).toContain('reactions: 👍 2');
+    expect(label).not.toContain('vidéo');
+    expect(label).not.toContain('réactions');
+  });
+
+  test('EN : « 1 image », « 2 files », « 1 contact »', async () => {
+    await loadInterfaceCatalog('en');
+    expect(withMedia('en', ['image/jpeg'])).toContain('1 image');
+    expect(withMedia('en', ['application/pdf', 'application/zip'])).toContain('2 files');
+    expect(withMedia('en', ['application/pdf'])).not.toContain('1 fichier');
+  });
+
+  test('AR : « 1 صورة » (pas « 1 image ») ; réactions « التفاعلات: 👍 2 »', async () => {
+    await loadInterfaceCatalog('ar');
+    const label = withMedia('ar', ['image/jpeg'], { '👍': 2 });
+    expect(label).toContain('1 صورة');
+    expect(label).toContain('التفاعلات: 👍 2');
+    expect(label).not.toContain('réactions');
+  });
+});
+
 
 /**
  * LA PROTECTION GOUVERNE LE LIBELLÉ (revue #5774) — le défaut mesuré sur
@@ -368,7 +426,8 @@ describe('composeMessageLabel — la citation suit ce que la rangée PEINT (#709
  * .swift:125-128`).
  */
 describe('composeMessageLabel — « Sans compte »', () => {
-  test('un participant anonymous porte « Sans compte » AVANT son nom', () => {
+  test('un participant anonymous porte « Sans compte » AVANT son nom', async () => {
+    await loadInterfaceCatalog('fr');
     const label = composeMessageLabel({ language: 'fr', protection: 'standard',
       message: message({ sender: senderOf('Invité', 'anonymous') }),
       isMine: false,
@@ -377,6 +436,22 @@ describe('composeMessageLabel — « Sans compte »', () => {
     });
 
     expect(label).toBe('Sans compte, Invité, Bonjour, 09:02');
+  });
+
+  /* 94w (#20326) — le marqueur anonyme descend le catalogue : un lecteur EN
+     n'entend plus « Sans compte » en français, mais « Without an account »
+     (repris de `linkDetail.stats.anonymous`). */
+  test('en anglais : « Without an account », jamais « Sans compte »', async () => {
+    await loadInterfaceCatalog('en');
+    const label = composeMessageLabel({ language: 'en', protection: 'standard',
+      message: message({ sender: senderOf('Invité', 'anonymous') }),
+      isMine: false,
+      servedText: 'Bonjour',
+      delivery: 'sent',
+    });
+
+    expect(label).toContain('Without an account');
+    expect(label).not.toContain('Sans compte');
   });
 
   test('un participant `user` ordinaire ne porte JAMAIS « Sans compte »', () => {
@@ -463,7 +538,8 @@ describe('composeMessageLabel — les états du lot (#5936)', () => {
     expect(label).toBe('Emma a rejoint la conversation');
   });
 
-  test('sticker : un segment « sticker 🔥 » remplace le texte', () => {
+  test('sticker : un segment « sticker 🔥 » remplace le texte', async () => {
+    await loadInterfaceCatalog('fr');
     const label = composeMessageLabel({ language: 'fr',
       message: message({ content: '🔥', metadata: { sticker: { emoji: '🔥' } } }),
       isMine: false,
@@ -474,7 +550,23 @@ describe('composeMessageLabel — les états du lot (#5936)', () => {
     expect(label).toContain('sticker 🔥');
   });
 
-  test('lieu : « Position : Tour Eiffel » après les pièces jointes', () => {
+  /* 94w (#20326) — « sticker » descend le catalogue. Le mot ne diffère du
+     français qu'en arabe : un lecteur AR entend « ملصق », jamais « sticker ». */
+  test('en arabe : « ملصق 🔥 », jamais « sticker »', async () => {
+    await loadInterfaceCatalog('ar');
+    const label = composeMessageLabel({ language: 'ar',
+      message: message({ content: '🔥', metadata: { sticker: { emoji: '🔥' } } }),
+      isMine: false,
+      servedText: '🔥',
+      delivery: 'sent',
+      protection: 'standard',
+    });
+    expect(label).toContain('ملصق 🔥');
+    expect(label).not.toContain('sticker');
+  });
+
+  test('lieu : « Position : Tour Eiffel » après les pièces jointes', async () => {
+    await loadInterfaceCatalog('fr');
     const label = composeMessageLabel({ language: 'fr',
       message: message({
         content: '',
@@ -491,6 +583,46 @@ describe('composeMessageLabel — les états du lot (#5936)', () => {
     const positionIndex = label.indexOf('Position : Tour Eiffel');
     expect(attachmentsIndex).toBeGreaterThan(-1);
     expect(positionIndex).toBeGreaterThan(attachmentsIndex);
+  });
+
+  /* 94w (#20326) — le lieu descend le catalogue. Un lecteur EN entend
+     « shared location: Tour Eiffel » (étiquette iOS `a11y.message.location`),
+     jamais « Position ». */
+  test('en anglais : « shared location: Tour Eiffel », jamais « Position »', async () => {
+    await loadInterfaceCatalog('en');
+    const label = composeMessageLabel({ language: 'en',
+      message: message({
+        content: '',
+        messageType: 'location',
+        metadata: { location: { latitude: 48.8584, longitude: 2.2945, name: 'Tour Eiffel' } },
+      }),
+      isMine: false,
+      servedText: '',
+      delivery: 'sent',
+      protection: 'standard',
+    });
+    expect(label).toContain('shared location: Tour Eiffel');
+    expect(label).not.toContain('Position');
+  });
+
+  /* 94w — un lieu SANS nom servi rend le repli seul : FR « lieu partagé »,
+     EN « shared location » — jamais « Position :  » tronqué. */
+  test('lieu sans nom : repli « lieu partagé » (fr) / « shared location » (en)', async () => {
+    const locationNoName = () =>
+      message({
+        content: '',
+        messageType: 'location',
+        metadata: { location: { latitude: 48.8584, longitude: 2.2945 } },
+      });
+    await loadInterfaceCatalog('fr');
+    const fr = composeMessageLabel({ language: 'fr', message: locationNoName(),
+      isMine: false, servedText: '', delivery: 'sent', protection: 'standard' });
+    expect(fr).toContain('lieu partagé');
+    expect(fr).not.toContain('Position : ');
+    await loadInterfaceCatalog('en');
+    const en = composeMessageLabel({ language: 'en', message: locationNoName(),
+      isMine: false, servedText: '', delivery: 'sent', protection: 'standard' });
+    expect(en).toContain('shared location');
   });
 
   test('story citée : « réponse à sa story » remplace « réponse à X »', () => {

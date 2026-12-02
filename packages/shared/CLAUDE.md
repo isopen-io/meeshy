@@ -137,7 +137,8 @@ déclaration parasite comme celle-là est aussi ce qui empêche d'écrire un gar
 « tout `CLIENT_EVENTS` a un handler gateway » sans liste d'exemptions.
 
 **Ce garde existe depuis le 2026-11-14 (#18499)** : `socket-event-handler-gate`
-ferme la direction MONTANTE, que les cinq cliquets voisins laissaient ouverte —
+ferme le bout SERVEUR de la direction MONTANTE, que les cinq cliquets voisins
+laissaient ouvert —
 un nom de `CLIENT_EVENTS` sans `socket.on` est un canal que le contrat AFFIRME
 et que **Socket.IO laisse tomber sans lever la moindre erreur**. Il est à deux
 sens : une dette neuve rougit chez celui qui l'écrit, et un canal qui gagne son
@@ -147,6 +148,70 @@ noms de fil, et c'est celle que la passerelle importe — un nom ajouté à l'un
 pas à l'autre échappait à tous les cliquets. Le scan « la passerelle épelle-t-elle
 ce nom ? » est un site UNIQUE (`__tests__/ci/socket-payload-shape/gateway-event-names.ts`),
 partagé avec `socket-event-emitter-gate`.
+
+**Et le bout CLIENT de la même direction est fermé depuis le 2026-11-28 (#20791)** :
+`socket-event-client-emitter-gate` demande « quel `CLIENT_EVENTS` n'est ÉMIS par
+aucun client ? ». Une direction a deux bouts, comme la descendante — qui a les
+siens depuis #18342 — et cette phrase-ci a dit « la direction MONTANTE est
+fermée » pendant deux semaines alors qu'un seul des deux l'était.
+
+Le prix n'est pas le même aux deux bouts, et c'est le point : sans ÉCOUTEUR, un
+canal SE TAIT ; sans ÉMETTEUR, c'est l'inverse du silence — un `socket.on`
+vivant, sa validation Zod, son seau de débit, ses gardes et ses témoins,
+**maintenus pour un appelant qui n'existe pas**. Mesuré à l'ouverture : **dix
+canaux servis sans appelant**, dont les transports SOCKET de l'édition, de la
+suppression et des deux sens de la réaction d'un message (les clients passent par
+REST), les deux canaux montants du Signal Protocol, et l'authentification
+MANUELLE du socket. Aucun retrait n'est demandé — la rétrocompatibilité (#9223)
+l'interdit sans mesure de parc ; l'inventaire demande que la liste soit connue.
+
+**Deux pièges, tous deux payés en écrivant la garde :**
+
+- **Le relevé partagé `eventsNamedByClients` était AVEUGLE aux noms sans
+  deux-points** — fermé depuis le 2026-11-28 (#20808). Sa regex de littéral
+  exigeait la forme `entity:action`, et **QUATRE** noms déclarés ne la suivent
+  pas : `authenticate` et `heartbeat` côté `CLIENT_EVENTS`, `error` et
+  `authenticated` côté `SERVER_EVENTS` (ce dernier par `session-event-names.ts`,
+  une des cartes de domaine que `SERVER_EVENTS` répand). #20791 n'en nommait que
+  TROIS, et c'est la leçon 261 appliquée à l'inventaire d'un angle mort : sa
+  seconde affirmation — « ce sont LES noms » — n'avait pas été vérifiée.
+  Au premier jet, la garde a inventorié `heartbeat` comme un canal sans
+  émetteur : **il en a DEUX** (iOS `safeEmit("heartbeat", …)` à 30 s, Android
+  `socket.emit(EVENT_HEARTBEAT, …)` avec son écoute de l'ack). Un inventaire
+  porte une AFFIRMATION, et celle-là aurait été fausse pour la forme d'une regex.
+- **Un nom sans deux-points se cite en POSITION, jamais par la présence du mot**
+  (#20808). Le premier remède de #20791 balayait la SOUS-CHAÎNE (« ce nom
+  apparaît-il entre guillemets sous une racine cliente ? ») : il troquait un faux
+  NÉGATIF contre un faux POSITIF, et c'est le pire des deux dans un cliquet — vert
+  pour la mauvaise raison. Les quatre noms sont des mots ORDINAIRES que le
+  vocabulaire produit emploie déjà ailleurs : `glyph: 'heartbeat'` (icône d'admin
+  web), `StickerAnimation.HEARTBEAT("heartbeat")` (autocollants Android),
+  `tone: 'error'`, `response["error"]` (clé de dictionnaire iOS),
+  `session.status === 'authenticated'`, une colonne SQLite `"authenticated"`.
+  **Les deux émetteurs réels du battement pouvaient disparaître sans qu'aucune
+  garde bronche.** Le relevé vit donc dans le helper PARTAGÉ — les TROIS gardes
+  avaient le même angle mort — et ne crédite que deux formes mesurées : l'argument
+  d'un verbe de socket (`safeEmit("heartbeat", …)`, le verbe étant l'identifiant
+  entier ou son suffixe camelCase, jamais une sous-chaîne, sans quoi
+  `section('monitoring', …)` compterait) et la valeur d'une constante de nom
+  d'événement (`private const val EVENT_ERROR = "error"`).
+
+  > **Le deux-points n'est pas une convention de forme : c'est ce qui rend un
+  > littéral AUTO-IDENTIFIANT comme nom d'événement.**
+
+  La fausse ABSENCE que l'angle mort produisait était déjà VIVANTE chez le
+  voisin : `socket-event-platform-parity-gate` inventoriait `error` comme absent
+  d'Android — « surfaces que le WEB SEUL porte aujourd'hui » — quand
+  `SocketManager.kt:265` y branche `socket.on(EVENT_ERROR)`. Les deux chemins du
+  relevé manquaient le même site pour deux raisons : la constante est LOCALE au
+  fichier Kotlin, donc hors de la carte `SocketEventNames`, et sa valeur n'a pas
+  de deux-points.
+- **Et le doc-comment de la passerelle affirmait, lui, qu'« Android n'a jamais
+  émis de heartbeat applicatif » et que le canal « ne subsiste que pour iOS ».**
+  Les deux sont mesurés faux, et c'est en les confrontant au relevé qu'on l'a su.
+  C'est la leçon du cycle 94 : *un commentaire qui ÉNONCE une contrainte est une
+  affirmation, et se vérifie comme telle* — ici il décrivait le parc des clients,
+  ce que rien ne tenait à jour.
 
 **Et le septième cliquet garde ce que les six premiers ne peuvent pas voir**
 (`socket-seq-lockstep-gate`, #18602, 2026-11-15). Les six répondent « ce NOM

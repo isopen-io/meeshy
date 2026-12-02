@@ -40,7 +40,7 @@ extension ConversationView {
             }
             let ancien = composerState.pendingMediaFiles[id]
             // Retouchée, une prise reste une prise : personne ne l'a vue (#9775).
-            let captured = composerState.pendingAttachments[idx].capturedInApp
+            let (captured, origin) = (composerState.pendingAttachments[idx].capturedInApp, composerState.pendingAttachments[idx].origin)
             composerState.pendingThumbnails[id] = image
             composerState.pendingMediaFiles[id] = ecrit.url
             composerState.pendingAttachments[idx] = MessageAttachment(
@@ -49,7 +49,7 @@ extension ConversationView {
                 fileUrl: ecrit.url.absoluteString, capturedInApp: captured,
                 width: Int(image.size.width * image.scale),
                 height: Int(image.size.height * image.scale),
-                thumbnailColor: accentColor
+                thumbnailColor: accentColor, origin: origin
             )
             if let ancien, ancien != ecrit.url { try? FileManager.default.removeItem(at: ancien) }
         case .video(let url):

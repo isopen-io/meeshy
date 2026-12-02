@@ -37,6 +37,10 @@ on:
         description: 'versionCode imposé (optionnel) — au-dessus du plus haut code déjà publié sur la fiche'
         type: string
         default: ''
+      changes_not_sent_for_review:
+        description: 'Valider l’édition sans envoyer la revue (Play l’exige quand des changements de la fiche attendent la Console) — la revue part ensuite depuis la Console'
+        type: boolean
+        default: false
       source_ref:
         description: 'Ref à construire et publier (optionnel, défaut : le ref dispatché) — main en pratique, avec l’outillage du ref dispatché'
         type: string
@@ -183,6 +187,14 @@ jobs:
             -storepass "$MEESHY_ANDROID_STORE_PASSWORD" -alias "$MEESHY_ANDROID_KEY_ALIAS" \
             | grep 'SHA256' | tee -a "$GITHUB_STEP_SUMMARY" || true
 
+      # #13404 — aucun .aab ne part si R8 a effacé une signature Retrofit ou retiré un modèle @Serializable (#13400).
+      - name: R8 a gardé les signatures Retrofit et les modèles @Serializable
+        run: |
+          python3 scripts/r8/check_r8_release.py \
+            --artifact app/build/outputs/bundle/release/app-release.aab \
+            --usage app/build/outputs/mapping/release/usage.txt \
+            --mapping app/build/outputs/mapping/release/mapping.txt
+
       - name: Publier l'aab et le mapping
         uses: actions/upload-artifact@v7
         with:
@@ -203,6 +215,7 @@ jobs:
           track: ${{ inputs.track }}
           status: ${{ inputs.status }}
           userFraction: ${{ inputs.user_fraction }}
+          changesNotSentForReview: ${{ inputs.changes_not_sent_for_review }}
 
       - name: Nettoyer la clé et google-services.json
         if: always()

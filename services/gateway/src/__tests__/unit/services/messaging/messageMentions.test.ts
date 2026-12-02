@@ -17,9 +17,17 @@ const ACTIVE_SENDER = { userId: 'u-sender', isActive: true, conversationId: 'con
 function makePrisma(overrides: Record<string, any> = {}) {
   return {
     participant: {
-      findMany: jest.fn<any>().mockResolvedValue([
-        { userId: 'u-alice', displayName: 'Alice', user: { id: 'u-alice', username: 'alice', displayName: 'Alice' } },
-      ]),
+      // #20897 — `participant.findMany` sert DEUX lectures depuis ce lot : les
+      // participations, et les porteurs d'une DEMANDE EN ATTENTE
+      // (`messageRequestAt` dans le `where`, sans clause d'activité). Rendre les
+      // mêmes lignes aux deux ferait passer Alice pour une demande en attente,
+      // donc la retiendrait — un rouge qui n'a rien à voir avec ce que ces
+      // témoins mesurent.
+      findMany: jest.fn<any>(async (args: any) =>
+        'messageRequestAt' in (args?.where ?? {})
+          ? []
+          : [{ userId: 'u-alice', displayName: 'Alice', user: { id: 'u-alice', username: 'alice', displayName: 'Alice' } }],
+      ),
       findUnique: jest.fn<any>().mockResolvedValue(ACTIVE_SENDER),
     },
     user: { findMany: jest.fn<any>().mockResolvedValue([]) },
@@ -640,6 +648,18 @@ describe('reconcileEditedMentions', () => {
             { userId: 'u-sender', messageRequestAt: null },
           ],
         }),
+      },
+      // #20897 — la demande en attente ne se lit PLUS sur les participations
+      // déjà relues : elle a sa propre lecture, SANS clause d'activité, parce
+      // qu'une ligne `isActive: false` en porte une pour toujours (constat 1 de
+      // l'audit). Le double la sert donc ici, sur le `where` qui la distingue.
+      participant: {
+        findMany: jest.fn<any>(async (args: any) =>
+          'messageRequestAt' in (args?.where ?? {})
+            ? [{ userId: 'u-alice' }]
+            : [{ userId: 'u-alice', displayName: 'Alice', user: { id: 'u-alice', username: 'alice', displayName: 'Alice' } }],
+        ),
+        findUnique: jest.fn<any>().mockResolvedValue(ACTIVE_SENDER),
       },
     });
     const notificationService = makeNotifier();

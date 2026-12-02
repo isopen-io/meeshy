@@ -51,7 +51,7 @@ sealed class ChatListItem {
         override val key: String get() = "conversation-start"
     }
 
-    data class Message(val bubble: BubbleContent) : ChatListItem() {
+    data class Message(val bubble: BubbleContent, val leftAfterCall: String? = null) : ChatListItem() {
         override val contentType: String get() = "bubble"
         override val key: String get() = bubble.messageId
     }
@@ -93,12 +93,13 @@ fun buildChatListItems(
         )
     }
     var currentDay: LocalDate? = null
-    val unreadIndex = firstUnreadId?.let { id -> bubbles.indexOfFirst { it.messageId == id } } ?: -1
-    val windowUnreadCount = if (unreadIndex < 0) 0 else bubbles.subList(unreadIndex, bubbles.size).count { !it.isOutgoing }
+    val placed = VoicemailPlacement.underTheirCall(bubbles)
+    val unreadIndex = firstUnreadId?.let { id -> placed.indexOfFirst { it.bubble.messageId == id } } ?: -1
+    val windowUnreadCount = if (unreadIndex < 0) 0 else placed.subList(unreadIndex, placed.size).count { !it.bubble.isOutgoing }
     val unreadCount = serverUnreadCount?.takeIf { it > 0 } ?: windowUnreadCount
-    bubbles.forEach { bubble ->
+    placed.forEach { (bubble, leftAfterCall) ->
         val millis = isoToEpochMillis(bubble.createdAtIso)
-        if (millis > 0L) {
+        if (millis > 0L && leftAfterCall == null) {
             val day = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
             if (day != currentDay) {
                 currentDay = day
@@ -108,7 +109,7 @@ fun buildChatListItems(
         if (firstUnreadId != null && bubble.messageId == firstUnreadId) {
             items += ChatListItem.UnreadSeparator(unreadCount)
         }
-        items += ChatListItem.Message(bubble)
+        items += ChatListItem.Message(bubble, leftAfterCall)
     }
     return items
 }

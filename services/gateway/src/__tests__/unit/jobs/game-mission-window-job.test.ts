@@ -155,6 +155,26 @@ describe('l’annonce', () => {
   });
 });
 
+describe('le matin (#21268)', () => {
+  it('une plage de 6 h est tirée dès 5 h locales, avant son début, et annoncée à 6 h', async () => {
+    const { db, job, notify } = world();
+    for (let n = 1; n <= 60; n += 1) active(db, n, { timezone: 'UTC' });
+
+    const early = await job.runNow(new Date('2026-10-06T05:00:00Z'));
+    const sixAm = personalRows(db).filter((row) => (row.startsAt as Date).toISOString() === '2026-10-06T06:00:00.000Z');
+
+    expect(early?.drawn).toBe(60);
+    expect(sixAm.length).toBeGreaterThan(0);
+    expect(personalRows(db).every((row) => (row.startsAt as Date).getTime() > new Date('2026-10-06T05:00:00Z').getTime())).toBe(true);
+    expect(notify).not.toHaveBeenCalled();
+
+    const opened = await job.runNow(new Date('2026-10-06T06:00:00Z'));
+
+    expect(opened?.sent).toBe(sixAm.length);
+    expect(notify.mock.calls.map(([event]) => (event as { missionId: string }).missionId).sort()).toEqual(sixAm.map((row) => row.id).sort());
+  });
+});
+
 describe('une panne n’arrête pas l’autre étape', () => {
   it('un tirage qui lève n’empêche pas l’annonce, et le passage rend son rapport', async () => {
     const { db, personal, notify } = world();

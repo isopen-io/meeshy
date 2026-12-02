@@ -1,0 +1,260 @@
+import Combine
+import XCTest
+import MeeshySDK
+import MeeshyUI
+@testable import Meeshy
+
+/// La fiche d'une personne sur la carte unifiée (#21325, vues A2 à A4 et E2, E3) : ce qu'elle dit et ce qu'elle offre
+/// ne dépasse jamais ce qui est SERVI ni ce que la loi d'accès ouvre au cercle.
+@MainActor
+final class UnifiedMapPersonCardModelTests: XCTestCase {
+
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    private let me = UnifiedMapPoint(latitude: 48.85, longitude: 2.35)
+
+    private func pin(_ id: String = "awa", circle: RelationLevel?, precision: SharedLocationPrecision = .exact,
+                     latitude: Double = 48.86, motion: SharedLocationMotion? = nil) -> SharedLocationPin {
+        SharedLocationPin(id: id, latitude: latitude, longitude: 2.35, radiusMeters: 25, precision: precision,
+                          name: "Nom \(id)", initials: "N", presence: nil, deadline: t0.addingTimeInterval(3600),
+                          circle: circle, updatedAt: t0, motion: motion)
+    }
+
+    private func battery(_ level: Int = 34, measuredAt: Date? = nil) -> BatteryReaderState {
+        BatteryReaderState(userId: "awa", phase: .low, level: level, charging: false, lowPower: false,
+                           measuredAt: measuredAt ?? t0)
+    }
+
+    private let music = AvatarListening(glyph: "music.note", text: "Musique", spoken: "écoute de la musique")
+
+    private func card(_ pin: SharedLocationPin, me: UnifiedMapPoint? = UnifiedMapPoint(latitude: 48.85, longitude: 2.35),
+                      isOffline: Bool = false, served: UnifiedMapCardServed = UnifiedMapCardServed()) -> UnifiedMapPersonCardModel {
+        UnifiedMapPersonCardModel.make(pin: pin, place: "Bastille", me: me, isOffline: isOffline, served: served)
+    }
+
+    // MARK: - Ce qui est servi, sous la loi d'accès
+
+    func test_make_closeCircleWithServedBattery_showsBattery() {
+        let model = card(pin(circle: .close), served: UnifiedMapCardServed(battery: battery()))
+
+        XCTAssertEqual(model.shownBattery(now: t0)?.level, 34)
+    }
+
+    func test_make_closeCircleWithoutReading_showsNoBattery() {
+        let model = card(pin(circle: .close))
+
+        XCTAssertNil(model.shownBattery(now: t0), "un cercle qui ouvre la batterie n'en invente pas le relevé")
+    }
+
+    func test_make_friendCircleWithCachedSignals_showsNeitherBatteryNorListening() {
+        let model = card(pin(circle: .friend), served: UnifiedMapCardServed(battery: battery(), listening: music))
+
+        XCTAssertNil(model.shownBattery(now: t0))
+        XCTAssertNil(model.listening, "une écoute restée en cache ne se montre pas sous le cercle qui l'ouvre")
+    }
+
+    func test_make_unservedCircleWithCachedSignals_showsNothingOfThem() {
+        let model = card(pin(circle: nil), served: UnifiedMapCardServed(battery: battery(), listening: music))
+
+        XCTAssertNil(model.shownBattery(now: t0))
+        XCTAssertNil(model.listening)
+    }
+
+    func test_make_bloodCircleWithServedListening_showsItAsServed() {
+        let model = card(pin(circle: .blood), served: UnifiedMapCardServed(listening: music))
+
+        XCTAssertEqual(model.listening, music)
+    }
+
+    func test_shownBattery_expiredReading_isHidden() {
+        let old = battery(measuredAt: t0.addingTimeInterval(-BatteryContract.stateTtl - 60))
+        let model = card(pin(circle: .blood), served: UnifiedMapCardServed(battery: old))
+
+        XCTAssertNil(model.shownBattery(now: t0))
+    }
+
+    // MARK: - La distance
+
+    func test_make_exactShare_distanceIsExact() {
+        let model = card(pin(circle: .friend))
+
+        guard case .exact = model.distance else { return XCTFail("attendu exact, obtenu \(model.distance)") }
+    }
+
+    func test_make_neighborhoodPrecision_distanceIsApproximate() {
+        let model = card(pin(circle: .friend, precision: .neighborhood))
+
+        guard case .approximate = model.distance else { return XCTFail("attendu « à environ », obtenu \(model.distance)") }
+    }
+
+    func test_make_noOwnPosition_distanceUnknownAndInvitesMyPosition() {
+        let model = card(pin(circle: .friend), me: nil)
+
+        XCTAssertEqual(model.distance, .unknown)
+        XCTAssertTrue(model.invitesMyPosition)
+    }
+
+    // MARK: - Le déplacement
+
+    func test_shownMotion_freshFix_showsServedMotion() {
+        let model = card(pin(circle: .friend, motion: .walking))
+
+        XCTAssertEqual(model.shownMotion(now: t0.addingTimeInterval(60)), .walking)
+    }
+
+    func test_shownMotion_fixOlderThanFiveMinutes_hidesMotion() {
+        let model = card(pin(circle: .friend, motion: .walking))
+
+        XCTAssertNil(model.shownMotion(now: t0.addingTimeInterval(SharedLocationMotion.freshFor + 1)))
+    }
+
+    func test_shownMotion_stationary_isNotDrawn() {
+        let model = card(pin(circle: .friend, motion: .stationary))
+
+        XCTAssertNil(model.shownMotion(now: t0))
+    }
+
+    // MARK: - Les actions
+
+    func test_make_friendCircle_offersCallWriteBringWithoutTalkie() {
+        let model = card(pin(circle: .friend))
+
+        XCTAssertEqual(model.actions, [.call, .write, .bring])
+    }
+
+    func test_make_closeCircle_offersTheFourActions() {
+        let model = card(pin(circle: .close))
+
+        XCTAssertEqual(model.actions, [.call, .write, .talkie, .bring])
+    }
+
+    func test_make_unservedCircle_offersOnlyCallAndWrite() {
+        let model = card(pin(circle: nil))
+
+        XCTAssertEqual(model.actions, [.call, .write])
+    }
+
+    func test_make_offline_onlyWriteOffered() {
+        let model = card(pin(circle: .blood), isOffline: true)
+
+        XCTAssertEqual(model.actions, [.write])
+    }
+
+    func test_make_talkieOffer_matchesThePinLongHoldForEveryCircle() {
+        let circles: [RelationLevel?] = [nil] + RelationLevel.allCases.map { Optional($0) }
+
+        circles.forEach { circle in
+            XCTAssertEqual(card(pin(circle: circle)).actions.contains(.talkie), TalkieLongHold.offers(circle: circle),
+                           "fiche et épingle ouvrent le talkie au même cercle : \(String(describing: circle))")
+        }
+    }
+
+    func test_split_actionOutsideTheVisibleLaw_goesBehindMore() {
+        let split = UnifiedMapPersonCardModel.split([.call, .write, .talkie, .bring], visible: [.write, .talkie])
+
+        XCTAssertEqual(split.visible, [.write, .talkie])
+        XCTAssertEqual(split.more, [.call, .bring])
+    }
+
+    // MARK: - Derrière ⋯
+
+    func test_make_friendCircle_overflowHoldsDirectionsAndShareMine() {
+        let model = card(pin(circle: .friend))
+
+        XCTAssertEqual(model.overflow, [.directions, .shareMine])
+    }
+
+    func test_make_askExtendOffered_overflowHoldsIt() {
+        let model = card(pin(circle: .friend), served: UnifiedMapCardServed(canAskExtend: true))
+
+        XCTAssertEqual(model.overflow, [.directions, .shareMine, .askExtend])
+    }
+
+    func test_make_positionSharedByDefault_overflowHasNoShareMine() {
+        let model = card(pin(circle: .blood), served: UnifiedMapCardServed(sharesMineByDefault: true))
+
+        XCTAssertFalse(model.overflow.contains(.shareMine))
+    }
+
+    func test_make_bloodCircle_overflowHasHistory() {
+        XCTAssertTrue(card(pin(circle: .blood)).overflow.contains(.history))
+        XCTAssertFalse(card(pin(circle: .close)).overflow.contains(.history))
+    }
+
+    func test_make_bloodCircle_overflowOffersBatteryPull() {
+        XCTAssertTrue(card(pin(circle: .blood)).overflow.contains(.pullBattery),
+                      "la planche range « relever la batterie » derrière ⋯ pour un Sang")
+    }
+
+    func test_make_belowBlood_overflowHasNoBatteryPull() {
+        let circles: [RelationLevel?] = [nil, .friend, .close]
+
+        circles.forEach { circle in
+            XCTAssertFalse(card(pin(circle: circle)).overflow.contains(.pullBattery),
+                           "le relevé à la demande n'est ouvert qu'au Sang : \(String(describing: circle))")
+        }
+    }
+
+    func test_make_bloodCircleOffline_overflowDropsBatteryPull() {
+        let model = card(pin(circle: .blood), isOffline: true)
+
+        XCTAssertFalse(model.overflow.contains(.pullBattery), "une demande de relevé ne part pas hors ligne")
+        XCTAssertTrue(model.overflow.contains(.history))
+    }
+
+    func test_make_offline_overflowDropsAskExtend() {
+        let model = card(pin(circle: .friend), isOffline: true, served: UnifiedMapCardServed(canAskExtend: true))
+
+        XCTAssertFalse(model.overflow.contains(.askExtend))
+    }
+
+    // MARK: - La rangée
+
+    func test_row_followsRailOrderAndSkipsPeopleWithoutPin() {
+        let pins = [pin("a", circle: .friend), pin("b", circle: .close)]
+
+        let row = UnifiedMapPersonCardModel.row(rail: ["b", "ghost", "a"], pins: pins, place: { _ in nil }, me: me,
+                                                isOffline: false, served: { _ in UnifiedMapCardServed() })
+
+        XCTAssertEqual(row.map(\.id), ["b", "a"])
+    }
+
+    // MARK: - Les signaux servis, en valeurs
+
+    func test_signals_followedPerson_publishesServedBatteryAndListening() {
+        let batteries = CurrentValueSubject<BatteryReaderState?, Never>(battery())
+        let bands = CurrentValueSubject<AvatarListening?, Never>(music)
+        let sut = UnifiedMapPeopleSignals(battery: { _ in batteries.eraseToAnyPublisher() },
+                                          listening: { _ in bands.eraseToAnyPublisher() })
+
+        sut.follow(["awa"])
+
+        XCTAssertEqual(sut.served("awa").battery?.level, 34)
+        XCTAssertEqual(sut.served("awa").listening, music)
+    }
+
+    func test_signals_personNoLongerFollowed_dropsItsValues() {
+        let batteries = CurrentValueSubject<BatteryReaderState?, Never>(battery())
+        let sut = UnifiedMapPeopleSignals(battery: { _ in batteries.eraseToAnyPublisher() },
+                                          listening: { _ in Just<AvatarListening?>(nil).eraseToAnyPublisher() })
+        sut.follow(["awa"])
+
+        sut.follow(["leo"])
+
+        XCTAssertNil(sut.served("awa").battery, "seules les fiches montées gardent leurs valeurs")
+    }
+
+    func test_signals_sameSetFollowedTwice_subscribesOnce() {
+        var subscriptions = 0
+        let sut = UnifiedMapPeopleSignals(
+            battery: { _ in
+                subscriptions += 1
+                return Just<BatteryReaderState?>(nil).eraseToAnyPublisher()
+            },
+            listening: { _ in Just<AvatarListening?>(nil).eraseToAnyPublisher() })
+
+        sut.follow(["awa"])
+        sut.follow(["awa"])
+
+        XCTAssertEqual(subscriptions, 1)
+    }
+}

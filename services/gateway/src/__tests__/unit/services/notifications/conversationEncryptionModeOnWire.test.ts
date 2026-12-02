@@ -21,10 +21,13 @@ import { describe, it, expect, jest } from '@jest/globals';
 import { NotificationService } from '../../../../services/notifications/NotificationService';
 
 jest.mock('../../../../utils/logger-enhanced', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../../../../utils/logger-enhanced'),
   notificationLogger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() },
   securityLogger: { logViolation: jest.fn() },
   enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
 }));
+
+
 
 const CONV_ID = '507f1f77bcf86cd799439022';
 const MSG_ID = '507f1f77bcf86cd799439051';

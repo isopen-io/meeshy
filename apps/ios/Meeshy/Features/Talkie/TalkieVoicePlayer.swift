@@ -15,13 +15,21 @@ private extension Logger {
 ///
 /// - La sortie se prépare dès l'ANNONCE (`prepare`, #17094) : session et moteur sont prêts quand le premier fragment
 ///   arrive, au lieu de se lever devant lui. Rien n'enregistre : c'est la sortie seule.
-/// - Sur la sortie intégrée, la voix sort sur le HAUT-PARLEUR avec un gain ×2 ; avec des écouteurs, un casque ou des
-///   AirPods, ni redirection ni gain (#17087, `TalkieOutputPlan`). Un changement de sortie en pleine prise de parole
-///   réapplique la règle aussitôt.
+/// - Sur la sortie intégrée, la voix sort sur le HAUT-PARLEUR ; avec des écouteurs, un casque ou des AirPods, sans
+///   redirection (#17087, `TalkieOutputPlan`). Un changement de sortie en pleine prise de parole réapplique la règle.
+/// - Chaque fragment décodé passe par le gain de SA voix, au réglage de réception (−16 / −1 dBFS), avant d'être planifié
+///   (#20531, `TalkieVoiceProcessor`) : là où il est décodé, sur l'acteur principal, sans transformée de Fourier.
+///   L'analyse se fait pendant que la voix SONNE, par un tap posé sur le nœud de la voix : chaque tampon du tap est
+///   découpé en fenêtres de 1024 échantillons datées à l'horloge hôte, qui vont au registre sous l'expéditeur. Le tap date ce que le moteur REND : chaque fenêtre est reportée du retard de
+///   sortie de la route (latence + tampon d'entrée-sortie, relu à chaque changement de sortie), pour que la bulle
+///   suive ce qu'on ENTEND, Bluetooth compris.
 /// - Ce qu'on écoutait se tait pendant la voix, puis reprend (#18820, `TalkieListeningHold`) : les lecteurs Meeshy se
 ///   mettent en pause, la musique d'une autre app s'interrompt (session sans mélange, `InterruptingVoiceSessionLaw`) ;
 ///   la voix finie, la session se rend en prévenant les autres apps et les lecteurs Meeshy reprennent. Quand rien ne
 ///   joue, la session est `.soloAmbient` : le bouton silencieux reste respecté.
+/// - Pendant que mon micro est ouvert sur le haut-parleur ou l'écouteur de l'iPhone, les voix reçues se taisent — le
+///   micro les renverrait — et leur spectre continue ; elles se réentendent quand il se ferme (#20579,
+///   `TalkieMicSessionLaw.incomingAudible`). Avec des écouteurs, elles sonnent pendant qu'on parle.
 /// - Pendant un appel, rien ne sort : la passerelle coupe déjà (`cut`), et la session reste à l'appel.
 @MainActor
 final class TalkieVoicePlayer: TalkieSink {
@@ -38,46 +46,58 @@ final class TalkieVoicePlayer: TalkieSink {
         let node: AVAudioPlayerNode
         let decoder: TalkieAdtsStreamDecoder
         let format: AVAudioFormat
+        /// Le gain et l'analyseur de cette voix ; `nil` quand l'expéditeur n'a pas été annoncé.
+        let processor: TalkieVoiceProcessor?
+        let fromUserId: String?
         var pending = 0
+        /// Le tap d'analyse est posé sur le nœud : il se retire avant que le nœud ne se détache.
+        var tapped = false
         /// Rien de plus n'arrivera : la file finit de sonner, puis se libère.
         var released = false
     }
 
     private let engine = AVAudioEngine()
     private let voicesMixer = AVAudioMixerNode()
-    private let booster = AVAudioUnitEQ(numberOfBands: 0)
     private var voices: [String: Voice] = [:]
     /// Les prises de parole annoncées dont aucun fragment n'a encore sonné : elles tiennent la sortie prête.
     private var announced: Set<String> = []
+    /// L'expéditeur de chaque prise de parole annoncée, sous qui sa voix s'inscrit au registre.
+    private var senders: [String: String] = [:]
     private var observers: [NSObjectProtocol] = []
     private let isInCall: () -> Bool
-    /// Le niveau de la voix qui sort, que l'onde de l'en-tête lit en direct (#17310), mesuré sur le mixeur des voix.
-    private let meter: any TalkieLevelMetering
-    private var metering = false
+    private let stage: any TalkieVoiceStageProviding
+    private let stageSubscription = UUID()
+    /// Mon micro est ouvert : les voix reçues se taisent sur une sortie qu'il entend.
+    private var micOpen = false
 
-    nonisolated deinit {}
+    nonisolated deinit {
+        stage.unsubscribe(stageSubscription)
+    }
 
     /// Ce qu'on écoutait, mis en pause pendant la voix et rendu à sa fin (#18820).
     private let listening: TalkieListeningHold
 
     init(
         isInCall: @escaping () -> Bool = { CallManager.isCallActiveFlag },
-        meter: any TalkieLevelMetering = TalkieLevelMeter.incoming,
-        listening: TalkieListeningHold = TalkieListeningHold(session: TalkieCoordinatorVoiceSession(), listening: MeeshyListeningPause())
+        listening: TalkieListeningHold = TalkieListeningHold(session: TalkieCoordinatorVoiceSession(), listening: MeeshyListeningPause()),
+        stage: any TalkieVoiceStageProviding = TalkieVoiceStage.shared
     ) {
         self.isInCall = isInCall
-        self.meter = meter
         self.listening = listening
+        self.stage = stage
         engine.attach(voicesMixer)
-        engine.attach(booster)
-        engine.connect(voicesMixer, to: booster, format: nil)
-        engine.connect(booster, to: engine.mainMixerNode, format: nil)
+        engine.connect(voicesMixer, to: engine.mainMixerNode, format: nil)
+        stage.subscribe(stageSubscription) { [weak self] cast in
+            let open = TalkieMicSessionLaw.micOpen(cast.voices)
+            Task { @MainActor in self?.micChanged(open: open) }
+        }
     }
 
-    func prepare(_ talkieId: String) {
+    func prepare(_ talkieId: String, fromUserId: String) {
         guard !isInCall() else { return }
         if isIdle { prepareOutput() }
         announced.insert(talkieId)
+        senders[talkieId] = fromUserId
         _ = startEngineIfNeeded()
     }
 
@@ -89,8 +109,15 @@ final class TalkieVoicePlayer: TalkieSink {
         guard let buffer = decoder.pcm(data) else { return }
         let wasWarm = !isIdle && engine.isRunning
         if isIdle { prepareOutput() }
-        var voice = voices[talkieId] ?? attachVoice(format: buffer.format, decoder: decoder)
-        guard !voice.released, Self.mayPlay(buffer.format, on: voice.format), startEngineIfNeeded() else { return }
+        guard startEngineIfNeeded() else { return }
+        var voice = voices[talkieId] ?? attachVoice(format: buffer.format, decoder: decoder, fromUserId: senders[talkieId])
+        guard !voice.released, Self.mayPlay(buffer.format, on: voice.format) else { return }
+        if pristine, let fromUserId = voice.fromUserId {
+            stage.begin(userId: fromUserId, direction: .incoming, at: Date())
+            voice.processor?.updateOutputDelay(Self.outputDelay())
+            if let processor = voice.processor { voice.tapped = listen(to: voice.node, through: processor) }
+        }
+        voice.processor?.level(buffer)
         voice.pending += 1
         voices[talkieId] = voice
         announced.remove(talkieId)
@@ -108,6 +135,7 @@ final class TalkieVoicePlayer: TalkieSink {
 
     func silence(_ talkieId: String) {
         announced.remove(talkieId)
+        senders.removeValue(forKey: talkieId)
         if let voice = voices.removeValue(forKey: talkieId) { detach(voice) }
         releaseOutputIfIdle()
     }
@@ -115,6 +143,7 @@ final class TalkieVoicePlayer: TalkieSink {
     func release(_ talkieId: String) {
         guard var voice = voices[talkieId] else {
             announced.remove(talkieId)
+            senders.removeValue(forKey: talkieId)
             releaseOutputIfIdle()
             return
         }
@@ -125,11 +154,12 @@ final class TalkieVoicePlayer: TalkieSink {
 
     // MARK: - Voix
 
-    private func attachVoice(format: AVAudioFormat, decoder: TalkieAdtsStreamDecoder) -> Voice {
+    private func attachVoice(format: AVAudioFormat, decoder: TalkieAdtsStreamDecoder, fromUserId: String?) -> Voice {
         let node = AVAudioPlayerNode()
         engine.attach(node)
         engine.connect(node, to: voicesMixer, format: format)
-        return Voice(node: node, decoder: decoder, format: format)
+        let processor = fromUserId.map { TalkieVoiceProcessor(userId: $0, direction: .incoming, sampleRate: format.sampleRate, stage: stage) }
+        return Voice(node: node, decoder: decoder, format: format, processor: processor, fromUserId: fromUserId)
     }
 
     /// Un nœud ne joue que le format auquel il est relié : un fragment qui change de format en pleine prise de parole
@@ -148,6 +178,7 @@ final class TalkieVoicePlayer: TalkieSink {
     private var isIdle: Bool { voices.isEmpty && announced.isEmpty }
 
     private func drain(_ talkieId: String) {
+        senders.removeValue(forKey: talkieId)
         guard let voice = voices.removeValue(forKey: talkieId) else { return }
         detach(voice)
         releaseOutputIfIdle()
@@ -155,7 +186,24 @@ final class TalkieVoicePlayer: TalkieSink {
 
     private func detach(_ voice: Voice) {
         voice.node.stop()
+        if voice.tapped { voice.node.removeTap(onBus: 0) }
         engine.detach(voice.node)
+        if let fromUserId = voice.fromUserId { stage.end(userId: fromUserId, direction: .incoming) }
+    }
+
+    /// Le tap du nœud d'une voix : il voit le son tel qu'il sort, après le gain, et l'analyse sur le fil de rendu.
+    private func listen(to node: AVAudioPlayerNode, through processor: TalkieVoiceProcessor) -> Bool {
+        let format = node.outputFormat(forBus: 0)
+        guard AudioTapFormatReadiness.mayInstall(sampleRate: format.sampleRate, channelCount: format.channelCount) else { return false }
+        let firstBuffer = OSAllocatedUnfairLock(initialState: true)
+        let tap: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void = { buffer, when in
+            if firstBuffer.withLock({ first in defer { first = false }; return first }) {
+                Logger.talkiePlayer.info("talkie · réception · tap de la voix, premier tampon \(buffer.frameLength) trames à \(Int(buffer.format.sampleRate)) Hz")
+            }
+            processor.publish(buffer, at: TalkieVoiceStage.seconds(of: when))
+        }
+        node.installTap(onBus: 0, bufferSize: 1024, format: format, block: tap)
+        return true
     }
 
     // MARK: - Sortie
@@ -164,6 +212,18 @@ final class TalkieVoicePlayer: TalkieSink {
         listening.begin(systemSession: Self.systemActivatedSession)
         applyOutputPlan()
         observeOutputChanges()
+        applyDuplex()
+    }
+
+    private func micChanged(open: Bool) {
+        guard open != micOpen else { return }
+        micOpen = open
+        applyDuplex()
+    }
+
+    private func applyDuplex() {
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
+        voicesMixer.outputVolume = TalkieMicSessionLaw.incomingAudible(micOpen: micOpen, outputs: outputs) ? 1 : 0
     }
 
     private func applyOutputPlan() {
@@ -172,34 +232,12 @@ final class TalkieVoicePlayer: TalkieSink {
         if plan.routesToSpeaker, session.category == .playAndRecord {
             try? session.overrideOutputAudioPort(.speaker)
         }
-        booster.globalGain = plan.gainDecibels
     }
 
     private func startEngineIfNeeded() -> Bool {
         guard !engine.isRunning else { return true }
         engine.prepare()
-        guard (try? engine.start()) != nil else { return false }
-        startMetering()
-        return true
-    }
-
-    private func startMetering() {
-        let format = voicesMixer.outputFormat(forBus: 0)
-        guard !metering, AudioTapFormatReadiness.mayInstall(sampleRate: format.sampleRate, channelCount: format.channelCount) else { return }
-        metering = true
-        let meter = self.meter
-        let tap: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void = { buffer, _ in
-            guard let channel = buffer.floatChannelData?[0] else { return }
-            meter.push(rms: TalkieWaveLaw.rms(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength))))
-        }
-        voicesMixer.installTap(onBus: 0, bufferSize: 1024, format: format, block: tap)
-    }
-
-    private func stopMetering() {
-        meter.reset()
-        guard metering else { return }
-        metering = false
-        voicesMixer.removeTap(onBus: 0)
+        return (try? engine.start()) != nil
     }
 
     private func observeOutputChanges() {
@@ -217,12 +255,20 @@ final class TalkieVoicePlayer: TalkieSink {
     private func outputChanged() {
         guard !isIdle else { return }
         applyOutputPlan()
+        applyDuplex()
         _ = startEngineIfNeeded()
+        let delay = Self.outputDelay()
+        voices.values.forEach { $0.processor?.updateOutputDelay(delay) }
+    }
+
+    /// Le retard de sortie de la route courante (latence + tampon d'entrée-sortie), lu sur l'acteur principal.
+    private static func outputDelay() -> TimeInterval {
+        let session = AVAudioSession.sharedInstance()
+        return TalkieVoiceProcessor.outputDelay(outputLatency: session.outputLatency, ioBufferDuration: session.ioBufferDuration)
     }
 
     private func releaseOutputIfIdle() {
         guard isIdle, engine.isRunning || !observers.isEmpty else { return }
-        stopMetering()
         engine.stop()
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []

@@ -34,4 +34,19 @@ final class CountryPickerAccessibilityTests: XCTestCase {
         XCTAssertEqual(label, "Allemagne, +49")
         XCTAssertFalse(label.contains("DE"))
     }
+
+    /// #21160 — le champ du numéro (mot de passe oublié) fait proposer par le clavier le numéro de la fiche « Moi »,
+    /// comme l'inscription et la Sécurité : iOS ne laisse lire le numéro d'aucune SIM.
+    func test_phoneField_offersTheOwnNumberThroughTheKeyboard() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/MeeshyUI/Auth/Components/CountryPicker.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let field = try XCTUnwrap(source.range(of: "auth.countryPicker.phoneNumber"))
+        let tail = source[field.upperBound...].prefix(400)
+        XCTAssertTrue(tail.contains(".textContentType(.telephoneNumber)"))
+    }
 }

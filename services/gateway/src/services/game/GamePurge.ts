@@ -6,7 +6,15 @@
  * points de semaine, duos, saisons, trophées, Atlas et leurs colonnes de `User` —
  * et ce que chaque post a rapporté au compte (#9569) : une ligne par post, donc
  * la trace de ses gestes, de même nature que les quotas par cible — et le registre de ses moments
- * photo (#10162), comme les réglages photo de `GameProfile`.
+ * photo (#10162), comme les réglages photo de `GameProfile` — et ce que chaque
+ * conversation lui a rapporté (#9585) : `ConversationEngagement`, la jumelle par
+ * conversation du calque par post. Une conversation, elle, ne se détruit que VIDE
+ * (purge du monde refusée dès qu'elle porte un message, groupe d'appel jamais
+ * annoncé) : aucun crédit n'y a été écrit, ses lignes n'ont donc pas de sort à part.
+ * Ses deux gardes de crédit partent avec elle : `EngagementConversationCredit` (quelles
+ * conversations ont crédité quel axe) et `EngagementSignatureCredit` (l'empreinte des
+ * ensembles de membres avec qui il a écrit, que des identifiants connus suffisent à
+ * reconnaître).
  *
  * Ce que la purge garantit au-delà de l'effacement (intégrité référentielle) :
  *  - un duo OUVERT est terminé proprement avant d'être effacé : le partenaire qui
@@ -59,6 +67,10 @@ export const GAME_PURGED_MODELS = [
   'engagementPostPoints',
   'gamePhotoMoment',
   'engagementActStreak',
+  'conversationEngagement',
+  'engagementConversationCredit',
+  'engagementSignatureCredit',
+  'gameGroupChallengePart',
 ] as const;
 
 /** Les modèles de jeu par compte qui ne se purgent PAS par `deleteMany({ userId })`, et la raison. */
@@ -206,6 +218,11 @@ export async function purgeGameData(prisma: PurgeDb, userId: string, deps: GameP
     prisma.engagementPostPoints.deleteMany({ where }),
     prisma.gamePhotoMoment.deleteMany({ where }),
     prisma.engagementActStreak.deleteMany({ where }),
+    prisma.conversationEngagement.deleteMany({ where }),
+    prisma.engagementConversationCredit.deleteMany({ where }),
+    prisma.engagementSignatureCredit.deleteMany({ where }),
+    // Sa part au défi de groupe (#21145) : le total du groupe baisse d'autant — un compte effacé ne laisse pas de trace.
+    prisma.gameGroupChallengePart.deleteMany({ where }),
   ]);
   const deleted = Object.fromEntries(GAME_PURGED_MODELS.map((model, index) => [model, counts[index]!.count]));
 
@@ -235,6 +252,11 @@ export async function purgeGameData(prisma: PurgeDb, userId: string, deps: GameP
       lastRelightDay: null,
       brokenStreakDays: null,
       brokenStreakLastDay: null,
+      flamePauseFrom: null,
+      flamePauseUntil: null,
+      flameGoalTarget: null,
+      flameGoalChosenAtStreak: null,
+      flameGoalBrokenOn: null,
       gameWelcomeBackDay: null,
     },
   });

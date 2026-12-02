@@ -15,6 +15,7 @@
 
 import { addDays, dayDiff } from './day-prng.js';
 import type { FlameStatus } from './flame.js';
+import { restedDay, type NeutralDayRange } from '../neutral-days.js';
 
 export const FLAME_PAUSE_MIN_DAYS = 1;
 export const FLAME_PAUSE_MAX_DAYS = 7;
@@ -47,21 +48,23 @@ export const isFlamePausedOn = (pause: FlamePause | null, day: string): boolean 
 };
 
 /**
- * Le dernier jour actif tel que la Flamme le voit : le jour du dernier geste AVANCÉ des jours en veille qui le
- * suivent, jusqu'à `through` inclus. Pour lire l'état du jour, `through` est aujourd'hui (un jour en veille n'est pas
- * à risque) ; pour le geste du jour, c'est la veille (le jour du geste n'est jamais en veille : le geste la termine).
+ * Le dernier jour actif tel que la Flamme le voit : le jour du dernier geste AVANCÉ des jours en veille et des jours
+ * neutres d'une coupure (#21187) qui le suivent, chacun une fois, jusqu'à `through` inclus. Pour lire l'état du jour,
+ * `through` est aujourd'hui (un jour en veille n'est pas à risque) ; pour le geste du jour, c'est la veille (le jour
+ * du geste n'est jamais en veille : le geste la termine).
  */
 export function restedLastActiveDay(params: {
   readonly lastActiveDay: string | null;
   readonly through: string;
   readonly pause: FlamePause | null;
+  readonly neutral?: readonly NeutralDayRange[];
 }): string | null {
   const pause = lasting(params.pause);
-  if (params.lastActiveDay === null || pause === null) return params.lastActiveDay;
-  const firstRested = dayDiff(params.lastActiveDay, pause.from) > 0 ? pause.from : addDays(params.lastActiveDay, 1);
-  const lastRested = dayDiff(pause.until, params.through) >= 0 ? pause.until : params.through;
-  const rested = dayDiff(firstRested, lastRested) + 1;
-  return rested > 0 ? addDays(params.lastActiveDay, rested) : params.lastActiveDay;
+  return restedDay({
+    day: params.lastActiveDay,
+    through: params.through,
+    ranges: [...(pause === null ? [] : [pause]), ...(params.neutral ?? [])],
+  });
 }
 
 /**
@@ -97,4 +100,27 @@ export function pauseEndedBy(pause: FlamePause | null, today: string): FlamePaus
 export function servedFlamePause(pause: FlamePause | null, today: string): FlamePause | null {
   const kept = lasting(pause);
   return kept !== null && dayDiff(today, kept.until) >= 0 ? { from: kept.from, until: kept.until } : null;
+}
+
+/** Le premier jour du trimestre civil qui suit celui d'un jour. */
+const nextQuarterStart = (dayKey: string): string => {
+  const year = Number(dayKey.slice(0, 4));
+  const quarter = Math.floor((Number(dayKey.slice(5, 7)) - 1) / 3);
+  return quarter === 3 ? `${year + 1}-01-01` : `${year}-${String(quarter * 3 + 4).padStart(2, '0')}-01`;
+};
+
+/**
+ * Le trimestre déjà pris se dit AVANT le geste (#20517) : quand l'annonce n'est refusée que parce que la veille du
+ * trimestre a déjà eu lieu, le premier jour où une veille pourra commencer — le premier du trimestre suivant. `null`
+ * dès que l'annonce est ouverte, pendant une veille en cours ou à venir (elle se dit elle-même), et sans Flamme à
+ * garder. Le jour d'avant ce premier jour, l'annonce rouvre : la veille part toujours du lendemain.
+ */
+export function nextFlamePauseFrom(params: {
+  readonly today: string;
+  readonly status: FlameStatus;
+  readonly pause: FlamePause | null;
+}): string | null {
+  const decision = canPauseFlame({ today: params.today, days: FLAME_PAUSE_MIN_DAYS, status: params.status, pause: params.pause });
+  const previous = lasting(params.pause);
+  return !decision.allowed && decision.reason === 'quarterly-limit' && previous !== null ? nextQuarterStart(previous.from) : null;
 }

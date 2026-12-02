@@ -32,4 +32,29 @@ class PushRecipientTest {
     fun `un push d'une passerelle anterieure, sans destinataire, garde le comportement d'avant`() {
         assertThat(PushRecipient.of(recipientUserId = null, signedInUserId = "user-b")).isEqualTo(PushRecipient.UNNAMED)
     }
+
+    @Test
+    fun `un push qui nomme un autre compte enregistre sur l'appareil s'affiche pour ce compte`() {
+        val recipient = PushRecipient.of(recipientUserId = "user-a", signedInUserId = "user-b", savedAccountIds = setOf("user-a", "user-b"))
+
+        assertThat(recipient).isEqualTo(PushRecipient.OTHER_ACCOUNT)
+    }
+
+    @Test
+    fun `un push qui nomme un compte enregistre alors que personne n'est connecte s'affiche pour ce compte`() {
+        assertThat(PushRecipient.of(recipientUserId = "user-a", signedInUserId = null, savedAccountIds = setOf("user-a")))
+            .isEqualTo(PushRecipient.OTHER_ACCOUNT)
+    }
+
+    @Test
+    fun `un push qui nomme un compte inconnu de l'appareil reste etranger`() {
+        assertThat(PushRecipient.of(recipientUserId = "user-x", signedInUserId = "user-b", savedAccountIds = setOf("user-a", "user-b")))
+            .isEqualTo(PushRecipient.FOREIGN)
+    }
+
+    @Test
+    fun `le compte connecte reste le destinataire meme quand il figure parmi les comptes enregistres`() {
+        assertThat(PushRecipient.of(recipientUserId = "user-b", signedInUserId = "user-b", savedAccountIds = setOf("user-b")))
+            .isEqualTo(PushRecipient.SELF)
+    }
 }

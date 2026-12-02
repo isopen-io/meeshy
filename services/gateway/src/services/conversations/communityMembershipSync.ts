@@ -3,6 +3,7 @@ import type { CommunityMemberJoinVia } from '@meeshy/shared/types/socketio-event
 import type { CommunityMemberAnnounce, CommunityMemberChange } from '../community-member-broadcast';
 import { USABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
 import { closePendingJoinRequests } from '../community-join-request-lifecycle';
+import { memberReturn } from '../community-activity-pair';
 
 export type CommunityMembershipSyncPrisma = Pick<PrismaClient, 'communityMember' | 'user'>;
 
@@ -21,7 +22,9 @@ export type CommunityAdmission =
       readonly reactivations: ReadonlyArray<CommunityEntrant & { readonly id: string }>;
       readonly creations: ReadonlyArray<CommunityEntrant>;
     }
-  | { readonly kind: 'refused'; readonly reason: 'invite-forbidden' | 'not-addable' };
+  | { readonly kind: 'refused'; readonly reason: 'invite-forbidden' }
+  /** `attempted` : combien d'entrants la requête portait — une tentative refusée se paie (#20464). */
+  | { readonly kind: 'refused'; readonly reason: 'not-addable'; readonly attempted: number };
 
 export type CommunityAdmissionRequest = {
   readonly communityId: string;
@@ -118,7 +121,7 @@ export async function planCommunityAdmission(
     return { kind: 'refused', reason: 'invite-forbidden' };
   }
   if (!(await everyoneAddable(prisma, request.actorId, entering))) {
-    return { kind: 'refused', reason: 'not-addable' };
+    return { kind: 'refused', reason: 'not-addable', attempted: entering.length };
   }
 
   const actorEntering = request.admitActor === false || rowOf.get(request.actorId)?.isActive === true
@@ -159,7 +162,7 @@ export async function applyCommunityAdmission(
     if (batch.length === 0) continue;
     const { count } = await prisma.communityMember.updateMany({
       where: { id: { in: batch.map((r) => r.id) }, isActive: false },
-      data: { isActive: true, leftAt: null, role },
+      data: { ...memberReturn(), role },
     });
     if (count === batch.length) reactivated.push(...batch.map(({ userId, via }) => ({ userId, role, via })));
   }
@@ -255,17 +258,24 @@ export async function planSalonEntry(
   return planCommunityAdmission(prisma, request);
 }
 
+export type SalonReturnPlan = {
+  /** La communauté qui garde le salon, `null` quand rien ne le garde. */
+  readonly community: SalonCommunity | null;
+  readonly admission: CommunityAdmission;
+};
+
 /**
  * Revenir dans un salon d'une communauté privée, c'est y entrer (#16703) :
  * restaurer un « supprimé pour moi » n'est permis qu'à un membre actif de la
  * communauté ou à son créateur — la loi de `planSalonEntry`, l'entrant étant
- * son propre « appelant ».
+ * son propre « appelant ». Le plan rend aussi la communauté et le verdict,
+ * que la porte remet à `confirmSalonEntry` APRÈS avoir écrit (#20890).
  */
-export async function mayReturnToSalon(
+export async function planSalonReturn(
   prisma: SalonCommunityPrisma,
   salon: { readonly communityId: string | null | undefined; readonly userId: string },
-): Promise<boolean> {
+): Promise<SalonReturnPlan> {
   const community = await loadSalonCommunity(prisma, { communityId: salon.communityId, actorId: salon.userId });
-  const entry = await planSalonEntry(prisma, community, { kind: 'registered', userId: salon.userId });
-  return entry.kind === 'admitted';
+  const admission = await planSalonEntry(prisma, community, { kind: 'registered', userId: salon.userId });
+  return { community, admission };
 }

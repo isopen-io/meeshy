@@ -19,6 +19,7 @@
 import type { Notification } from '@meeshy/shared/types/notification';
 import { notificationString } from '@meeshy/shared/utils/notification-strings';
 import type { NotificationBuilderDependencies } from './dependencies';
+import { isReachableAccount } from '../departedRecipients';
 
 
 export async function createConversationInviteNotification(
@@ -33,6 +34,7 @@ export async function createConversationInviteNotification(
     conversationType: 'direct' | 'group' | 'public' | 'global' | 'broadcast' | string;
   }
 ): Promise<Notification | null> {
+  if (!(await isReachableAccount(deps.prisma, params.invitedUserId))) return null;
   const type = params.conversationType === 'direct' ? 'new_conversation_direct' : 'new_conversation_group';
 
   // Si on n'a pas les infos de l'inviteur, on les récupère
@@ -83,6 +85,7 @@ export async function createAddedToConversationNotification(
     conversationId: string;
   }
 ): Promise<Notification | null> {
+  if (!(await isReachableAccount(deps.prisma, params.recipientUserId))) return null;
   const actor = await deps.prisma.user.findUnique({
     where: { id: params.addedByUserId },
     select: { username: true, displayName: true, avatar: true },
@@ -130,6 +133,7 @@ export async function createRemovedFromConversationNotification(
     conversationId: string;
   }
 ): Promise<Notification | null> {
+  if (!(await isReachableAccount(deps.prisma, params.recipientUserId))) return null;
   const actor = await deps.prisma.user.findUnique({
     where: { id: params.removedByUserId },
     select: { username: true, displayName: true, avatar: true },
@@ -179,6 +183,7 @@ export async function createMemberRemovedNotification(
   if (await deps.isConversationMutedFor(params.recipientUserId, params.conversationId, 'member_removed')) {
     return null;
   }
+  if (!(await isReachableAccount(deps.prisma, params.recipientUserId))) return null;
 
   const actor = await deps.prisma.user.findUnique({
     where: { id: params.removedByUserId },
@@ -225,6 +230,7 @@ export async function createMemberRoleChangedNotification(
     previousRole: string;
   }
 ): Promise<Notification | null> {
+  if (!(await isReachableAccount(deps.prisma, params.recipientUserId))) return null;
   const actor = await deps.prisma.user.findUnique({
     where: { id: params.changedByUserId },
     select: { username: true, displayName: true, avatar: true },
@@ -281,6 +287,7 @@ export async function createMemberLeftNotification(
   if (await deps.isConversationMutedFor(params.recipientUserId, params.conversationId, 'member_left')) {
     return null;
   }
+  if (!(await isReachableAccount(deps.prisma, params.recipientUserId))) return null;
 
   const member = await deps.prisma.user.findUnique({
     where: { id: params.memberUserId },

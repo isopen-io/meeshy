@@ -201,6 +201,7 @@
     <string name="content_card_a11y_saves">%1$d عملية حفظ</string>
     <string name="content_card_a11y_slide_position">الوسائط %1$d من %2$d</string>
     <string name="content_card_a11y_story_by">قصة %1$s</string>
+    <string name="content_card_a11y_viewed_by_you">شوهد</string>
     <plurals name="content_card_a11y_views">
         <item quantity="zero">%1$d مشاهدات</item>
         <item quantity="one">%1$d مشاهدة</item>
@@ -209,10 +210,15 @@
         <item quantity="many">%1$d مشاهدات</item>
         <item quantity="other">%1$d مشاهدات</item>
     </plurals>
+    <string name="content_card_favorite">مفضّل</string>
     <string name="content_card_kind_mood">حالة مزاجية</string>
     <string name="content_card_kind_post">منشور</string>
     <string name="content_card_kind_reel">مقطع</string>
     <string name="content_card_kind_story">قصة</string>
+    <string name="content_card_like">إعجاب</string>
+    <string name="content_card_like_failure">تعذّر الإعجاب بالمنشور</string>
+    <string name="content_card_view_profile">عرض الملف الشخصي</string>
+    <string name="content_card_viewers">المشاهدات</string>
     <string name="content_failure_retry">إعادة المحاولة</string>
     <string name="content_failure_server_title">تعذّر على Meeshy تحميل هذا المحتوى</string>
     <string name="content_failure_unavailable_title">لم يعد هذا المحتوى متاحًا</string>
@@ -307,7 +313,12 @@
     <string name="kit_field_clear">مسح</string>
     <string name="kit_field_count">%1$s من %2$s حرف</string>
     <string name="kit_field_limit_reached">تم بلوغ الحد الأقصى للأحرف</string>
+    <string name="kit_object_menu_dismiss">إغلاق القائمة</string>
     <string name="kit_progress_ring_busy">قيد التنفيذ</string>
+    <string name="kit_progress_ring_countdown_continuous">مستمر</string>
+    <string name="kit_progress_ring_countdown_hours">متبقٍ %1$d س %2$02d</string>
+    <string name="kit_progress_ring_countdown_minutes">متبقٍ %1$d دقيقة</string>
+    <string name="kit_progress_ring_countdown_over">انتهى</string>
     <string name="language_strip_more">لغات أخرى</string>
     <string name="lentille_mode_menu_selected">محدد</string>
     <string name="live_location_sharing_by">يشارك %1$s موقعه</string>
@@ -578,7 +589,7 @@
     <string name="talkie_send_hold_hint">انقر مرتين مع الاستمرار، تحدّث، ثم ارفع إصبعك.</string>
     <string name="talkie_send_leave_voice">اترك رسالة صوتية</string>
     <string name="talkie_send_leave_voice_a11y">اترك رسالة صوتية لـ %1$s</string>
-    <string name="talkie_send_limit">ثلاثون ثانية كحد أقصى: توقفت المداخلة.</string>
+    <string name="talkie_send_limit">%1$d ثانية كحد أقصى: أُرسل صوتك.</string>
     <string name="talkie_send_mic_denied">اسمح باستخدام الميكروفون لاستعمال جهاز اللاسلكي.</string>
     <string name="talkie_send_offline">غير متصل: تعذّر إرسال جهاز اللاسلكي.</string>
     <string name="talkie_send_rate_limited">مداخلات كثيرة جدًا: أعد المحاولة بعد لحظة.</string>

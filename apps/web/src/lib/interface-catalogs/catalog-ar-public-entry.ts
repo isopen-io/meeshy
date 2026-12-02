@@ -10,6 +10,11 @@ const arPublicEntry = {
   'welcome.signIn.hint': 'يفتح شاشة تسجيل الدخول',
   'login.offline': 'غير متصل — لا يمكن تسجيل الدخول حاليًا.',
   'login.title': 'تسجيل الدخول',
+  'login.error.offline': 'لا يوجد اتصال. تحقّق من شبكتك وأعد المحاولة.',
+  'login.error.locked': 'الحساب مُقفَل — أعد المحاولة لاحقًا.',
+  'login.error.rateLimited': 'محاولات تسجيل دخول كثيرة جدًا. أعد المحاولة بعد بضع دقائق.',
+  'login.error.invalidCredentials': 'بيانات اعتماد غير صالحة.',
+  'login.error.generic': 'فشل تسجيل الدخول — أعد المحاولة بعد لحظة. ({code})',
   'login.twoFactor.title': 'المصادقة الثنائية',
   'login.twoFactor.lead': 'أدخل الرمز من تطبيق المصادقة لديك.',
   'login.twoFactor.code': 'رمز من 6 أرقام',
@@ -48,6 +53,7 @@ const arPublicEntry = {
   'magicLink.resend.label': 'إعادة إرسال الرابط',
   'magicLink.cancel': 'إلغاء',
   'magicLink.linkExpired': 'انتهت صلاحية الرابط، اطلب رابطًا جديدًا',
+  'magicLink.expiresIn': 'تنتهي صلاحية الرابط خلال {time}',
 } satisfies Readonly<Record<keyof typeof frPublicEntry, string>>;
 
 export default arPublicEntry;

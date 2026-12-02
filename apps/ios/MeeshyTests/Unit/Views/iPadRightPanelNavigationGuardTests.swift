@@ -153,7 +153,8 @@ final class iPadRightPanelNavigationGuardTests: XCTestCase {
         let cover = try source(of: "StoryViewerContainer.swift")
         XCTAssertTrue(cover.contains("targetCommentId: presented.targetCommentId"))
         XCTAssertTrue(cover.contains("targetParentCommentId: presented.targetParentCommentId"))
-        XCTAssertTrue(layer.contains("onOpenReel: { reel, reels in"), "un réel de profil s'ouvre dans le lecteur")
+        XCTAssertTrue(layer.contains("leavingHost: { router.deepLinkProfileUser = nil }"),
+                      "la liste du profil ouvre elle-même le réel dans le lecteur, au départ de la feuille que l'iPad lui remet (#18690)")
     }
 
     /// Parité iPhone : un seul hôte de toasts (MeeshyApp), les bandeaux d'attente montés, le titre de la fenêtre
@@ -242,7 +243,7 @@ final class iPadRightPanelNavigationGuardTests: XCTestCase {
                        (200 - 2 * ConversationPeekLayout.sideMargin) * ConversationPeekLayout.footprint,
                        "la carte tient dans un volet de 200 pt")
         XCTAssertTrue(header.contains("ViewThatFits(in: .horizontal) {"))
-        XCTAssertTrue(header.contains("headerActions(spacing: MeeshySpacing.xs)"))
+        XCTAssertTrue(header.contains("headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap)"))
     }
 
     func test_storyNotificationScreens_closeThePanelOnIPad() throws {

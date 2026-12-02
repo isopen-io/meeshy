@@ -1,8 +1,9 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { callSummaryClientMessageId } from '@meeshy/shared/utils/call-summary';
 import type { ReactionService } from '../ReactionService';
-import type { ServerEmitIO } from '../../socketio/serverEmit';
+import { broadcastReactionMutation, type ReactionMutationManager } from '../../socketio/broadcastReactionMutation';
+import { reactionUpdateEventBestEffort } from '../../socketio/reactionUpdateEventBestEffort.js';
+import type { ActivityPrisma } from '../../socketio/emitConversationActivityUpdate';
 import { isEndToEndMode } from '../conversations/encryptionRegime';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 import { participantKeyWhere } from '../../socketio/departed-member-participant-where';
@@ -22,9 +23,26 @@ import { logger } from '../../utils/logger';
  */
 
 export type CallReactionOnBubbleDeps = {
-  readonly prisma: Pick<PrismaClient, 'callSession' | 'message' | 'participant'>;
+  readonly prisma: ActivityPrisma & Pick<PrismaClient, 'callSession' | 'message' | 'participant'>;
   readonly reactions: Pick<ReactionService, 'addReaction' | 'createUpdateEvent'>;
-  readonly io: ServerEmitIO;
+  /**
+   * #20982 — LE TRANSPORT des trois audiences d'une réaction, et il est REQUIS.
+   *
+   * Ce champ remplace l'`io` nu que ce module portait, et le remplacement est le
+   * lot : `io` ne pouvait servir qu'UNE audience sur trois, et c'est exactement
+   * celle que ce site servait. Le manager satisfait ce port structurellement
+   * (`getIO` + `enqueueOfflineReactionMutation`), comme pour les quatre routes
+   * REST et le chemin d'agent — aucun site n'a à importer sa classe.
+   *
+   * Le CHAMP est requis — le compilateur nomme un site qui l'oublierait — et la
+   * VALEUR peut manquer : 44 suites montent `CallEventsHandler` sans manager, et
+   * le rendre requis jusqu'en bas coûte 260 erreurs TS2554 que le cliquet des
+   * tests jamais chargés refuse (la mesure est écrite sur `setupCallEvents`).
+   * Absent, `broadcastReactionMutation` rend la main sans rien diffuser : la
+   * réaction est écrite, aucune audience n'est servie — jamais une audience
+   * sur trois, qui est précisément l'état que ce lot corrige.
+   */
+  readonly reactionMutations: ReactionMutationManager | null | undefined;
 };
 
 /** `true` quand une réaction neuve a été posée et diffusée. */
@@ -89,7 +107,52 @@ export async function reflectCallReactionOnBubble(
     });
   if (!added || added.unchanged) return false;
 
-  const event = await deps.reactions.createUpdateEvent(bubble.id, input.emoji, 'add', author.id, conversationId, input.userId);
-  deps.io.to(ROOMS.conversation(conversationId)).emit(SERVER_EVENTS.REACTION_ADDED, event);
+  // #21086 — la loi PARTAGÉE : une agrégation illisible OMET son champ au lieu
+  // d'emporter les trois audiences nommées juste en dessous. Ce site vit dans
+  // un `try` d'appel : sans elle, la panne de lecture faisait perdre l'emoji
+  // POUR TOUJOURS à qui était hors ligne, exactement ce que #20982 venait de
+  // réparer un cran plus bas.
+  const event = await reactionUpdateEventBestEffort({
+    reactions: deps.reactions,
+    messageId: bubble.id,
+    emoji: input.emoji,
+    action: 'add',
+    participantId: author.id,
+    conversationId,
+    userId: input.userId,
+    onError: (error) => logger.debug('call-reaction: aggregation read failed — serving the event without it', { callId: input.callId, error }),
+  });
+  // #20982 — LES TROIS AUDIENCES, par la source unique des transports.
+  //
+  // Ce site n'en servait qu'une : l'émission à la room. Il n'appelait ni la file
+  // hors ligne ni la remontée de liste, et ses dépendances ne portaient même pas
+  // de file. Conséquences, toutes deux mesurées : l'emoji posé pendant l'appel
+  // était perdu POUR TOUJOURS pour qui était hors ligne à cet instant — rien ne
+  // le rejouait à la reconnexion, parce qu'une entrée ABSENTE n'est pas un
+  // report — et la conversation ne remontait dans aucune liste alors que son
+  // rang en base venait de bouger (`ReactionService.addReaction` écrit
+  // `lastReactionId`, `lastReactionAt` et `lastActivityAt`).
+  //
+  // Rien ne pouvait le voir : `unqueued-family-verdict-sweep` raisonne par
+  // FAMILLE d'événement, et `reaction:added` EST une famille enfilée. Un
+  // balayage par famille ne voit pas un SITE qui déserte sa famille — la
+  // propriété gardée (« cette famille est enfilée ») est vraie et n'implique pas
+  // celle qu'on croit lire (« chaque producteur de cette famille enfile »).
+  // L'inventaire par SITE qui l'attrape est posé par ce lot
+  // (`socketio/__tests__/reaction-emission-sites-ratchet-20982.test.ts`, qui
+  // gèle QUI nomme ces deux constantes) ; sa généralisation aux autres
+  // familles enfilées est #21012.
+  await broadcastReactionMutation({
+    manager: deps.reactionMutations,
+    conversationId,
+    actorParticipantId: author.id,
+    eventType: 'reaction-added',
+    messageId: bubble.id,
+    emoji: input.emoji,
+    payload: event,
+    prisma: deps.prisma,
+    updatedByUserId: input.userId,
+    onError: (error) => logger.debug('call-reaction: bubble broadcast failed', { callId: input.callId, error }),
+  });
   return true;
 }

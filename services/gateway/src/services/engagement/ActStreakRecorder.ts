@@ -16,6 +16,7 @@ import {
   type ActStreakView,
   type EngagementStreakAct,
 } from '@meeshy/shared/types/engagement-act-streaks';
+import { neutralDaysIn } from '@meeshy/shared/utils/neutral-days';
 
 type ActStreakClient = Pick<PrismaClient, 'engagementActStreak'>;
 
@@ -33,16 +34,23 @@ export class ActStreakRecorder {
 
   /**
    * Compte `today` (`YYYY-MM-DD`, jour civil du compte) dans la série de
-   * `act`. Rend l'avancée quand la série vient de gagner un jour, `null`
-   * quand ce jour était déjà compté.
+   * `act`, les jours neutres d'une coupure lus dans `timezone` (#21187). Rend
+   * l'avancée quand la série vient de gagner un jour, `null` quand ce jour
+   * était déjà compté.
    */
-  async advance(userId: string, act: EngagementStreakAct, today: string): Promise<ActStreakAdvance | null> {
+  async advance(
+    userId: string,
+    act: EngagementStreakAct,
+    today: string,
+    timezone: string | null = null,
+  ): Promise<ActStreakAdvance | null> {
+    const neutral = neutralDaysIn(timezone);
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
       const row = await this.prisma.engagementActStreak.findUnique({
         where: { userId_act: { userId, act } },
         select: { currentDays: true, longestDays: true, lastDay: true },
       });
-      const next = nextActStreak(row, today);
+      const next = nextActStreak(row, today, neutral);
       if (!next.advanced) return null;
       const data = { currentDays: next.currentDays, longestDays: next.longestDays, lastDay: next.lastDay };
       const written = row === null ? await this.create(userId, act, data) : await this.update(userId, act, row, data);

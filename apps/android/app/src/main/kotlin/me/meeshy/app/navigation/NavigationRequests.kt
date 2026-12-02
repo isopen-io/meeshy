@@ -27,6 +27,9 @@ class NavigationRequests @Inject constructor() {
 
     fun requestFeedComposer() = _state.update { it.requestFeedComposer() }
 
+    /** Le Feed s'ouvrira positionné sur [postId] : la carte d'un post touchée dans une conversation (#21338). */
+    fun requestFeedFocus(postId: String) = _state.update { it.requestFeedFocus(postId) }
+
     fun requestReply(context: ReplyContextRequest) = _state.update { it.requestReply(context) }
 
     fun requestMessage(messageId: String, conversationId: String?) =
@@ -42,6 +45,8 @@ class NavigationRequests @Inject constructor() {
     fun consumeSearch(): Boolean = take { it.consumeSearch() }
 
     fun consumeFeedComposer(): Boolean = take { it.consumeFeedComposer() }
+
+    fun consumeFeedFocus(): String? = take { it.consumeFeedFocus() }
 
     fun consumeEngagementReveal(): EngagementReveal? = take { it.consumeEngagementReveal() }
 

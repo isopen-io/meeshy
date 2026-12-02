@@ -8,6 +8,7 @@
 
 import { describe, it, expect, jest } from '@jest/globals';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { gameMissionsUpdatedEventSchema } from '@meeshy/shared/types/game-sync';
 import { MissionService } from '../MissionService';
 import { EngagementGameHooks } from '../EngagementGameHooks';
 import type { ServerEmitIO } from '../../../socketio/serverEmit';
@@ -143,6 +144,80 @@ describe('game:missions-updated (#16425)', () => {
 
     await expect(service.onSignal(USER, 'axis:content.text_message', { now: NOW })).resolves.toBeUndefined();
     expect(db.dailyMission.rows[0]?.progress).toBe(1);
+  });
+});
+
+describe('un geste hors de la plage de « Pour toi » le dit (#21268)', () => {
+  const personal = (db: FakeGameDb, over: Record<string, unknown> = {}) =>
+    insertMission(db, {
+      slot: 3,
+      templateKey: 'send-texts',
+      target: 3,
+      startsAt: new Date('2026-10-05T17:00:00Z'),
+      endsAt: new Date('2026-10-05T20:00:00Z'),
+      notifiedAt: null,
+      ...over,
+    });
+  const outside = { dayKey: DAY, personalOutsideWindow: true };
+
+  it('avant la plage : la mission n’avance pas, et l’événement dit « hors plage »', async () => {
+    const { io, emitted } = recordingIO();
+    const { db, service } = setup(() => io);
+    const row = personal(db);
+
+    await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
+
+    expect(row.progress).toBe(0);
+    expect(missionsUpdated(emitted)).toEqual([{ room: ROOMS.user(USER), event: 'game:missions-updated', payload: outside }]);
+  });
+
+  it('après la plage aussi', async () => {
+    const { io, emitted } = recordingIO();
+    const { db, service } = setup(() => io);
+    personal(db, { startsAt: new Date('2026-10-05T06:00:00Z'), endsAt: new Date('2026-10-05T09:00:00Z') });
+
+    await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
+
+    expect(missionsUpdated(emitted).map((e) => e.payload)).toEqual([outside]);
+  });
+
+  it('une fois par minute au plus : une rafale de gestes hors plage ne fait pas relire le bloc à chaque geste', async () => {
+    const { io, emitted } = recordingIO();
+    const { db, service } = setup(() => io);
+    personal(db);
+
+    await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
+    await service.onSignal(USER, 'axis:content.text_message', { now: new Date(NOW.getTime() + 30_000) });
+    await service.onSignal(USER, 'axis:content.text_message', { now: new Date(NOW.getTime() + 61_000) });
+
+    expect(missionsUpdated(emitted)).toHaveLength(2);
+  });
+
+  it('dans la plage : la mission avance, l’événement reste celui d’avant', async () => {
+    const { io, emitted } = recordingIO();
+    const { db, service } = setup(() => io);
+    const row = personal(db, { startsAt: new Date('2026-10-05T09:00:00Z'), endsAt: new Date('2026-10-05T12:00:00Z') });
+
+    await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
+
+    expect(row.progress).toBe(1);
+    expect(missionsUpdated(emitted).map((e) => e.payload)).toEqual([{ dayKey: DAY }]);
+  });
+
+  it('un geste d’un autre signal, ou une mission déjà faite, ne dit rien', async () => {
+    const { io, emitted } = recordingIO();
+    const { db, service } = setup(() => io);
+    personal(db, { signal: 'axis:tool.reaction' });
+    personal(db, { completedAt: new Date('2026-10-05T08:00:00Z'), progress: 3 });
+
+    await service.onSignal(USER, 'axis:content.text_message', { now: NOW });
+
+    expect(missionsUpdated(emitted)).toEqual([]);
+  });
+
+  it('la charge passe le schéma partagé, et un ancien lecteur n’y voit qu’un { dayKey }', () => {
+    expect(gameMissionsUpdatedEventSchema.parse(outside)).toEqual(outside);
+    expect(gameMissionsUpdatedEventSchema.parse({ dayKey: DAY })).toEqual({ dayKey: DAY });
   });
 });
 

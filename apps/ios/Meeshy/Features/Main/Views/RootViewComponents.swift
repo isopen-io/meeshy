@@ -88,9 +88,7 @@ struct ThemedFeedOverlay: View {
     @State private var postRepostedIds: Set<String> = []
     @State private var postRepostInFlightIds: Set<String> = []
     @State private var postRepostDelta: [String: Int] = [:]
-    @State private var postShareInFlightIds: Set<String> = []
-    @State private var postShareDelta: [String: Int] = [:]
-    @State private var shareableLink: ShareableLink?
+    @State private var sentPost: SharedContentWrapper?
     @State private var editingPost: FeedPost?
 
     private struct LikeRESTPayload: Decodable { let liked: Bool? }
@@ -241,49 +239,40 @@ struct ThemedFeedOverlay: View {
             } catch {
                 postRepostedIds.remove(postId)
                 postRepostDelta[postId, default: 0] -= 1
-                FeedbackToastManager.shared.showError(String(localized: "feed.repost.error", defaultValue: "Erreur lors du repost"))
+                FeedbackToastManager.shared.showError(PostAvailabilityNotice.message(for: error, otherwise: String(localized: "feed.repost.error", defaultValue: "Erreur lors du repost")))
             }
         }
     }
 
+    /// « Envoyer » (#21306) : le ⋯ d'un post ouvre la vue d'envoi Meeshy, d'où
+    /// l'on partage aussi hors de Meeshy (« Partager »), enregistre et copie.
     @MainActor
-    private func sharePostWithLink(postId: String) {
-        guard !postShareInFlightIds.contains(postId) else { return }
-        postShareInFlightIds.insert(postId)
-        postShareDelta[postId, default: 0] += 1
-        Task {
-            defer { Task { @MainActor in postShareInFlightIds.remove(postId) } }
-            if let shortUrl = await viewModel.sharePost(postId, generateLink: true),
-               let url = URL(string: shortUrl) {
-                shareableLink = ShareableLink(url: url, fileSource: viewModel.posts.first(where: { $0.id == postId }).map(ShareFileSource.post))
-            } else if let raw = ShareableLink.fallback(forPostId: postId, fileSource: viewModel.posts.first(where: { $0.id == postId }).map(ShareFileSource.post)) {
-                shareableLink = raw
-            } else {
-                postShareDelta[postId, default: 0] -= 1
-            }
-        }
+    private func sendPost(postId: String) {
+        guard let post = viewModel.posts.first(where: { $0.id == postId }) else { return }
+        HapticFeedback.light()
+        sentPost = SharedContentWrapper(subject: .publication(post))
     }
 
-    // MARK: - Feed header (mirror de « Meeshy Chats »)
+    // MARK: - Feed header (mirror de « Chats »)
 
     /// Header épinglé en haut du feed, même traitement visuel que le header
-    /// « Meeshy Chats » (`ConversationListHeaderOverlay`) : titre dégradé indigo +
-    /// actions glass à droite (Réels, puis carte).
+    /// « Chats » (`ConversationListHeaderOverlay`) : titre dégradé indigo +
+    /// actions glass à droite (Réels, carte, Amis).
     private func feedHeader(scrollOffset: CGFloat) -> some View {
         CollapsibleHeader(
-            title: "Meeshy Feed",
+            title: "Feed",
             scrollOffset: scrollOffset,
             showBackButton: false,
             titleColor: theme.textPrimary,
             backArrowColor: MeeshyColors.indigo500,
             backgroundColor: theme.backgroundPrimary,
             titleView: {
-                Text(verbatim: "Meeshy Feed")
+                Text(verbatim: "Feed")
                     .font(MeeshyFont.relative(MeeshyFont.displaySize, weight: .bold, design: .rounded))
                     .foregroundStyle(
                         LinearGradient(colors: [MeeshyColors.indigo500, MeeshyColors.indigo700], startPoint: .leading, endPoint: .trailing)
                     )
-                    // Même garde-fou que « Meeshy Chats » : rétrécir plutôt que
+                    // Même garde-fou que « Chats » : rétrécir plutôt que
                     // tronquer quand le volet (iPad) est étroit.
                     .lineLimit(1)
                     .minimumScaleFactor(0.55)
@@ -292,7 +281,7 @@ struct ThemedFeedOverlay: View {
             // Compact story trail that TAKES THE TITLE'S PLACE in the bar —
             // reveals as the full Story Tray scrolls up under the header, so a
             // scrolled feed shows the trail immediately left of these actions
-            // instead of a shrunken « Meeshy Feed ». Mirrors `FeedView` and the
+            // instead of a shrunken « Feed ». Mirrors `FeedView` and the
             // chats list.
             titleAccessory: {
                 AnyView(
@@ -309,16 +298,16 @@ struct ThemedFeedOverlay: View {
         .scrollMotionActive(offset: scrollOffset)
     }
 
-    /// Actions du header, dans l'ordre de lecture : les Réels, puis « À
-    /// proximité ». Les deux ouvrent une autre LECTURE du même feed — elles
-    /// vont ensemble ; le chemin iPad (`FeedView.feedHeaderActions`) porte la
-    /// même paire. La carte des posts du feed (bouton `map`) a
-    /// fusionné dans « À proximité » — mode Discover, réservé au
-    /// staff de la plateforme.
+    /// Actions du header, dans l'ordre de lecture : les Réels, la CARTE, puis les
+    /// Amis (#21316). Le chemin iPad (`FeedView.feedHeaderActions`) porte le même
+    /// trio. La carte est l'ancienne entrée « À proximité » : elle ouvre la carte
+    /// des publications, et la carte des posts du feed y vit toujours (mode
+    /// Discover, réservé au staff de la plateforme).
     private var feedHeaderActions: some View {
         HStack(spacing: MeeshySpacing.sm) {
             reelsButton
-            nearbyButton
+            mapButton
+            FriendsHeaderButton(chrome: .glass)
         }
         // Loi commune `ScrollMotion` : une vue en mouvement ne montre pas ses
         // boutons d'action. Même traitement que le chemin iPad (`FeedView`).
@@ -342,16 +331,16 @@ struct ThemedFeedOverlay: View {
         .accessibilityIdentifier("feed.header.reels")
     }
 
-    /// Troisième entrée du header, jumelle de celle du chemin iPad
-    /// (`FeedView.nearbyButton`) : la découverte par PROXIMITÉ. Elle
+    /// LE bouton carte du header, jumeau de celui du chemin iPad
+    /// (`FeedView.mapButton`) : la carte des publications par PROXIMITÉ. Elle
     /// n'interroge pas le feed mais le serveur — tout ce qui est découvrable
     /// autour, publié ou non dans le fil de cet utilisateur.
-    private var nearbyButton: some View {
+    private var mapButton: some View {
         Button {
             HapticFeedback.light()
             router.push(.nearbyDiscovery())
         } label: {
-            Image(systemName: "dot.radiowaves.left.and.right")
+            Image(systemName: "map.fill")
                 .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .semibold))
                 .foregroundStyle(MeeshyColors.indigo500)
                 .frame(width: MeeshyControlSize.large, height: MeeshyControlSize.large)
@@ -385,7 +374,7 @@ struct ThemedFeedOverlay: View {
             displayBookmarkCount: max(0, post.bookmarkCount + (postBookmarkDelta[post.id] ?? 0)),
             isReposted: postRepostedIds.contains(post.id),
             displayRepostCount: max(0, post.repostCount + (postRepostDelta[post.id] ?? 0)),
-            displayShareCount: max(0, post.shareCount + (postShareDelta[post.id] ?? 0)),
+            displayShareCount: post.shareCount,
             onTapMedia: {
                 // Handoff : le viewer prend la session via son propre usage de
                 // SharedAVPlayerManager ; on stoppe d'abord la lecture muette du
@@ -414,7 +403,7 @@ struct ThemedFeedOverlay: View {
                 quoteOriginalPost = viewModel.posts.first(where: { $0.id == postId })
             },
             onBookmark: { postId in togglePostBookmark(postId: postId) },
-            onShare: { postId in sharePostWithLink(postId: postId) },
+            onShare: { postId in sendPost(postId: postId) },
             onTapAuthor: { authorId in
                 NotificationCenter.default.post(
                     name: Notification.Name("openProfileSheet"),
@@ -460,10 +449,10 @@ struct ThemedFeedOverlay: View {
             isBookmarkInFlight: postBookmarkInFlightIds.contains(post.id),
             displayRepostCount: max(0, post.repostCount + (postRepostDelta[post.id] ?? 0)),
             displayBookmarkCount: max(0, post.bookmarkCount + (postBookmarkDelta[post.id] ?? 0)),
-            displayShareCount: max(0, post.shareCount + (postShareDelta[post.id] ?? 0)),
+            displayShareCount: post.shareCount,
             isReposted: postRepostedIds.contains(post.id),
             isRepostInFlight: postRepostInFlightIds.contains(post.id),
-            isShareInFlight: postShareInFlightIds.contains(post.id),
+            isShareInFlight: false,
             onLike: { _ in
                 togglePostHeart(post: post)
             },
@@ -474,7 +463,7 @@ struct ThemedFeedOverlay: View {
                 quoteOriginalPost = viewModel.posts.first(where: { $0.id == postId })
             },
             onShare: { postId in
-                sharePostWithLink(postId: postId)
+                sendPost(postId: postId)
             },
             onBookmark: { postId in
                 togglePostBookmark(postId: postId)
@@ -609,6 +598,7 @@ struct ThemedFeedOverlay: View {
                                 standardFeedPostCardView(for: post)
                             }
                         }
+                        .id(post.id)
                         .onAppear {
                             Task { await viewModel.loadMoreIfNeeded(currentPost: post) }
                             viewModel.prefetchMediaForPost(post.id)
@@ -636,9 +626,10 @@ struct ThemedFeedOverlay: View {
                     )
                 }
             }
+            .modifier(FeedFocusScroller(router: router, focus: focusFeed))
         }
         .overlay(alignment: .top) {
-            // Header « Meeshy Feed » épinglé : le `MeeshyRefreshableScroll`
+            // Header « Feed » épinglé : le `MeeshyRefreshableScroll`
             // réserve `CollapsibleHeaderMetrics.expandedHeight` en tête (topPadding)
             // pour que le contenu glisse dessous au scroll et que la trail compacte
             // se révèle dans le slot accessory.
@@ -743,11 +734,7 @@ struct ThemedFeedOverlay: View {
             }
         }
         .modifier(FeedRetentionHooks(relay: scrollRelay, onHidden: feedDidHide, onGone: feedDidDisappear, onHoldingHead: holdFeedHead))
-        .sheet(item: $shareableLink) { link in
-            // Same TrackingLink share sheet as FeedView — every external
-            // touchpoint funnels through `meeshy.me/l/<token>`.
-            ShareSheet(activityItems: link.activityItems)
-        }
+        .modifier(MeeshySendSheet(sent: $sentPost))
         // #6700 — une story ouvre le meuble, un post l'ancien éditeur.
         .postEditCover(item: $editingPost) { post, draft in
             await viewModel.updatePost(post.id, content: draft.content, language: draft.language, type: draft.type, removeMediaIds: draft.removeMediaIds.isEmpty ? nil : draft.removeMediaIds, location: draft.location, visibility: draft.visibility, visibilityUserIds: draft.visibilityUserIds, known: draft.known, storyEffects: draft.storyEffects, additions: draft.additions)
@@ -811,6 +798,18 @@ struct ThemedFeedOverlay: View {
 // MARK: - Composer placeholder
 
 extension ThemedFeedOverlay {
+    /// Le fil se place sur le post visé (#21306) : il y entre en tête s'il n'y
+    /// était pas, puis le défilement l'amène en haut de l'écran.
+    func focusFeed(on postId: String, proxy: ScrollViewProxy) async {
+        guard let post = await FeedFocusLoader.post(postId, among: viewModel.posts) else {
+            FeedbackToastManager.shared.showError(ContentLinkCardCopy.unavailable)
+            return
+        }
+        viewModel.posts = FeedFocus.placing(post, in: viewModel.posts)
+        await Task.yield()
+        withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(postId, anchor: .top) }
+    }
+
     /// La porte du composeur. Sortie de `body` pour qu'il reste lisible. Une
     /// publication en attente ne se signale que par l'horloge de sa carte
     /// (décision du porteur, #14879).

@@ -86,6 +86,8 @@ public data class BubbleContent(
     val replyToDeleted: Boolean = false,
     val replyToMediaKind: ReplyMediaKind = ReplyMediaKind.None,
     val replyToThumbnailUrl: String? = null,
+    /** Le contenu Meeshy que porte le message cité : la citation le montre en carte (`BubbleQuotedReply.contentLink`). */
+    val replyToContentLink: me.meeshy.sdk.model.deeplink.ContentLinkTarget? = null,
     val storyReply: BubbleStoryReply? = null,
     val isPending: Boolean = false,
     val clientMessageId: String? = null,
@@ -103,6 +105,8 @@ public data class BubbleContent(
      * meaningful when [isForwarded] is true.
      */
     val forwardAttribution: ForwardAttribution = ForwardAttribution.Anonymous,
+    /** #21177 — le texte ou une pièce vient d'ailleurs (collé, importé, transféré) ; jamais sans origine connue. */
+    val isExternalOrigin: Boolean = false,
     val isStarred: Boolean = false,
     /** Le DERNIER message reçu du fil : lui seul porte le smiley d'ajout de réaction (iOS). */
     val isLastReceivedMessage: Boolean = false,
@@ -214,6 +218,7 @@ public data class BubbleContent(
     val isViewOnceSealed: Boolean = false,
     /** Le résumé d'un appel (message système d'appel), décodé de `metadata` ; nul pour tout autre message. */
     val callSummary: CallSummaryMetadata? = null,
+    val followedCallId: String? = null,
     /**
      * #17441 — ce que dit la citation de cet avis (appel, arrivée, arrivées regroupées, départ annoncé), dans la langue
      * du lecteur et de son point de vue ([me.meeshy.sdk.model.QuotedNoticeText]) ; nul pour tout autre message.

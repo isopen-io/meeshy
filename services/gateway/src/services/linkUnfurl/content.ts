@@ -8,9 +8,10 @@
  * lien n'ouvre déjà à quiconque le tient. Tout le reste rend l'aperçu GÉNÉRIQUE de
  * Meeshy, le même pour tous, qui ne dit pas si le contenu existe.
  *
- * Ce qui part : le TYPE et l'AUTEUR (« Réel de Amani Diallo »), le TEXTE, l'IMAGE (le
- * média, la vignette d'une vidéo, sinon l'avatar de l'auteur, sinon l'image de marque)
- * et, pour une vidéo qu'un robot sait jouer, `og:video`. Jamais un compteur, une
+ * Ce qui part : le TYPE et l'AUTEUR (« Réel de Amani Diallo »), le TEXTE, l'IMAGE — celle
+ * que la passerelle COMPOSE pour toute publication (#21169, `ogImage/`) : la vignette d'une
+ * vidéo, l'image, le son ou le texte sur le visuel de sa graine — et, pour une vidéo qu'un
+ * robot sait jouer, `og:video`. Jamais un compteur, une
  * audience, un destinataire ni une coordonnée : le `select` ne les charge pas.
  *
  * Langue (Prisme, face du cadrage) : celle que le robot demande (`Accept-Language`),
@@ -34,23 +35,18 @@ import {
   composeLinkUnfurl,
   LINK_UNFURL_OPEN_QUERY,
   type LinkUnfurl,
-  type UnfurlImageMeta,
   type UnfurlVideo
 } from './page';
+import { OG_FRAMES, type OgCard, type OgFace, type OgImageRef } from './ogImage/faces';
+import { ogCardVersion } from './ogImage/cache';
+import { storageKeyOfMediaUrl } from './ogImage/storedImage';
 
 const NAME_MAX = 60;
 const TEXT_MAX = 200;
 const DEFAULT_LANGUAGE: UnfurlLanguage = 'fr';
 
-/** La plus grande largeur d'image qu'un robot d'aperçu télécharge sans la refuser. */
+/** La plus grande variante d'image que l'image d'aperçu décode : celle du cadre, jamais plus. */
 const IMAGE_WIDTH_MAX = 1200;
-
-/**
- * Un original JPEG ou PNG part tel quel jusqu'à ce poids : ce sont les seuls formats que
- * TOUS les robots lisent (WhatsApp lit mal le WebP, que sont nos variantes et vignettes).
- */
-const ORIGINAL_IMAGE_BYTES_MAX = 1_000_000;
-const UNIVERSAL_IMAGE_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png']);
 
 /** Les codecs qu'un lecteur de robot (Facebook, Telegram, Discord) sait jouer. */
 const PLAYABLE_VIDEO_CODECS: ReadonlySet<string> = new Set(['h264', 'avc', 'avc1']);
@@ -194,28 +190,6 @@ const renditionsOf = (raw: unknown): readonly Rendition[] =>
         Number.isFinite((entry as Rendition).width) && Number.isFinite((entry as Rendition).height))
     : [];
 
-type ServedImage = { readonly url: string; readonly meta: UnfurlImageMeta | null };
-
-/** Un original que tous les robots lisent, sinon la plus grande variante WebP acceptée, sinon la vignette, sinon l'original. */
-function imageOf(media: UnfurlMediaRow): ServedImage | null {
-  const mime = media.mimeType.toLowerCase();
-  const original = publicUrl(media.fileUrl);
-  const universal = UNIVERSAL_IMAGE_TYPES.has(mime) && media.fileSize !== null && media.fileSize <= ORIGINAL_IMAGE_BYTES_MAX;
-  if (universal && original !== null) {
-    const meta = media.width !== null && media.height !== null ? { type: mime, width: media.width, height: media.height } : null;
-    return { url: original, meta };
-  }
-  const variant = renditionsOf(media.imageVariants)
-    .filter((entry) => entry.width <= IMAGE_WIDTH_MAX && (entry.format ?? 'webp') === 'webp')
-    .reduce<Rendition | null>((best, entry) => (best === null || entry.width > best.width ? entry : best), null);
-  const variantUrl = publicUrl(variant?.url);
-  if (variant !== null && variantUrl !== null) {
-    return { url: variantUrl, meta: { type: 'image/webp', width: variant.width, height: variant.height } };
-  }
-  const fallback = publicUrl(media.thumbnailUrl) ?? original;
-  return fallback === null ? null : { url: fallback, meta: null };
-}
-
 /** Le fichier H.264 d'une vidéo : son rendu de compatibilité, sinon l'original s'il en est un. */
 function playableVideoOf(media: UnfurlMediaRow): UnfurlVideo | null {
   const rendition = renditionsOf(media.renditions).find((entry) => PLAYABLE_VIDEO_CODECS.has((entry.codec ?? '').toLowerCase()));
@@ -229,22 +203,10 @@ function playableVideoOf(media: UnfurlMediaRow): UnfurlVideo | null {
   return { url: fileUrl, type: 'video/mp4', width: media.width, height: media.height };
 }
 
-type ServedVisual = { readonly image: ServedImage; readonly video: UnfurlVideo | null };
-
-/** Le premier média qui se MONTRE : une image, ou la vignette d'une vidéo. Un son ne se montre pas. */
-function visualOf(media: readonly UnfurlMediaRow[]): ServedVisual | null {
-  for (const entry of media) {
-    const nature = natureOf(entry);
-    if (nature === 'image') {
-      const image = imageOf(entry);
-      if (image !== null) return { image, video: null };
-    }
-    if (nature === 'video') {
-      const poster = publicUrl(entry.thumbnailUrl);
-      if (poster !== null) return { image: { url: poster, meta: null }, video: playableVideoOf(entry) };
-    }
-  }
-  return null;
+/** La vidéo qu'un robot sait jouer, quand le premier média qui se MONTRE en est une (une image passe devant). */
+function playableVideoOfFirstVisual(media: readonly UnfurlMediaRow[]): UnfurlVideo | null {
+  const first = media.find((entry) => natureOf(entry) === 'image' || natureOf(entry) === 'video');
+  return first === undefined || natureOf(first) !== 'video' ? null : playableVideoOf(first);
 }
 
 /** « 🎬 Vidéo · 0:42 » : la description d'un média sans texte. */
@@ -317,17 +279,77 @@ export function composeContentUnfurl(params: {
     ogType: 'article'
   };
 
-  const visual = visualOf(media);
-  if (visual !== null) {
-    return {
-      ...card,
-      imageUrl: visual.image.url,
-      imageMeta: visual.image.meta,
-      card: 'summary_large_image',
-      ogType: visual.video === null ? 'article' : 'video.other',
-      video: visual.video
-    };
+  const ogCard = contentOgCard({ source, language: lang, now });
+  const video = playableVideoOfFirstVisual(media);
+  return {
+    ...card,
+    imageUrl: ogCard === null ? generic.imageUrl : contentOgImageUrl({ postId: source.id, language: lang, card: ogCard }),
+    imageMeta: ogCard === null ? undefined : { type: 'image/png', width: OG_FRAMES.wide.width, height: OG_FRAMES.wide.height },
+    imageAlt: ogCard === null ? generic.imageAlt : name,
+    card: 'summary_large_image',
+    ogType: video === null ? 'article' : 'video.other',
+    video
+  };
+}
+
+/** L'adresse de l'image composée (#21169) : la route de la passerelle, la langue du robot, l'empreinte de ce qu'elle montre. */
+export function contentOgImageUrl(params: { readonly postId: string; readonly language: UnfurlLanguage; readonly card: OgCard }): string {
+  const query = `${OG_IMAGE_LANGUAGE_QUERY}=${params.language}&v=${ogCardVersion(params.card)}`;
+  return publicMediaUrlFromEnv(`/api/v1/posts/${encodeURIComponent(params.postId)}/og.png?${query}`);
+}
+
+/** Le paramètre qui porte la langue du robot jusqu'à l'image : celui qui la télécharge n'envoie pas forcément la même. */
+export const OG_IMAGE_LANGUAGE_QUERY = 'l';
+
+/** Une image du stockage : la variante ≤ 1200 px, sinon la vignette, sinon l'original — par sa clé, jamais par une adresse. */
+function ogImageRefOf(entry: UnfurlMediaRow): OgImageRef | null {
+  const variant = renditionsOf(entry.imageVariants)
+    .filter((candidate) => candidate.width <= IMAGE_WIDTH_MAX && storageKeyOfMediaUrl(candidate.url) !== null)
+    .reduce<Rendition | null>((best, candidate) => (best === null || candidate.width > best.width ? candidate : best), null);
+  if (variant !== null) return { key: storageKeyOfMediaUrl(variant.url) as string, width: variant.width, height: variant.height };
+  const thumbnail = storageKeyOfMediaUrl(entry.thumbnailUrl);
+  if (thumbnail !== null) return { key: thumbnail, width: null, height: null };
+  const original = storageKeyOfMediaUrl(entry.fileUrl);
+  return original === null ? null : { key: original, width: entry.width, height: entry.height };
+}
+
+function ogFaceOf(media: readonly UnfurlMediaRow[], text: string | null): OgFace {
+  const first = media.find((entry) => natureOf(entry) !== null);
+  const nature = first === undefined ? null : natureOf(first);
+  const durationMs = first?.duration !== null && first?.duration !== undefined && first.duration > 0 ? first.duration : null;
+  if (first !== undefined && nature === 'video') {
+    const poster = storageKeyOfMediaUrl(first.thumbnailUrl);
+    return { kind: 'video', poster: poster === null ? null : { key: poster, width: null, height: null }, durationMs };
   }
-  const avatar = publicUrl(author.avatar);
-  return avatar === null ? { ...card, imageAlt: generic.imageAlt } : { ...card, imageUrl: avatar, imageMeta: null, card: 'summary' };
+  if (nature === 'audio') return { kind: 'audio', durationMs };
+  const images = media.filter((entry) => natureOf(entry) === 'image');
+  const image = images.length > 0 ? ogImageRefOf(images[0]) : null;
+  return image === null ? { kind: 'text', text } : { kind: 'image', image, count: images.length };
+}
+
+/**
+ * La carte que l'image d'aperçu dessine (#21169), sous la MÊME loi que la page : `null` pour
+ * tout contenu qu'un lecteur sans compte ne peut pas lire. Le texte descend la seule langue
+ * du robot ; la graine est celle du contenu MONTRÉ — l'original d'une republication nue.
+ */
+export function contentOgCard(params: {
+  readonly source: ContentUnfurlSource | null;
+  readonly language: UnfurlLanguage;
+  readonly now: Date;
+}): OgCard | null {
+  const { source, language, now } = params;
+  if (source === null || !isContentKind(source.type) || !isServableToAnonymous(source, now)) return null;
+  const author = source.author;
+  const username = cleanUserText(author?.username, NAME_MAX);
+  if (author === null || username === null) return null;
+  const ownText = cleanUserText(source.content, TEXT_MAX);
+  const showsOriginal = ownText === null && ownMedia(source.media).length === 0 && source.repostOf !== null && source.repostOfId !== null;
+  const readable: Readable = ownText === null && source.repostOf !== null ? source.repostOf : source;
+  const media = ownMedia(source.media).length > 0 || source.repostOf === null ? ownMedia(source.media) : ownMedia(source.repostOf.media);
+  return {
+    seedId: showsOriginal ? (source.repostOfId as string) : source.id,
+    authorName: cleanUserText(author.displayName, NAME_MAX) ?? `@${username}`,
+    kindLabel: UNFURL_COPY[language].contentKind[source.type],
+    face: ogFaceOf(media, servedText(readable, [language]))
+  };
 }

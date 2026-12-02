@@ -758,11 +758,52 @@ final class PlayerBannerTests: XCTestCase {
         XCTAssertFalse(sut.lingering, "un état plus ancien ne se rejoue pas")
     }
 
+    func test_missionsAdvanced_afterTheOpeningHasLeft_rereadsTheNetworkAndAdoptsTheServedGame() async {
+        let source = FakeSource()
+        source.cachedBlock = day(done: 1)
+        source.fetchedBlock = day(done: 2)
+        var now = Date(timeIntervalSince1970: 1_790_000_000)
+        let sut = await afterTheOpening(source, clock: { now })
+        now = now.addingTimeInterval(31)
+        sut.closeOpeningIfDue()
+        XCTAssertFalse(sut.lingering)
+
+        await sut.missionsAdvanced()
+
+        XCTAssertEqual(source.fetchCalls, 1, "un défi qui avance relit le jeu, même bandeau parti")
+        XCTAssertEqual(sut.banner, GamePlayerBanner.make(game: day(done: 2)))
+    }
+
+    func test_missionsAdvanced_insideTheThrottleWindow_stillRereadsTheNetwork() async {
+        let source = FakeSource()
+        source.fetchedBlock = day(done: 1)
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let sut = store(source, interval: 600, clock: { now })
+        await sut.revalidate()
+
+        await sut.missionsAdvanced()
+
+        XCTAssertEqual(source.fetchCalls, 2, "la cadence de la revalidation ne retient pas un défi qui a bougé")
+    }
+
+    func test_missionsAdvanced_whileTheGameIsHidden_asksNothing() async {
+        let source = FakeSource()
+        source.fetchedBlock = day(done: 1)
+        let sut = store(source)
+        sut.setSuspended(true)
+
+        await sut.missionsAdvanced()
+
+        XCTAssertEqual(source.fetchCalls, 0, "« Jeu masqué » : aucune requête")
+        XCTAssertNil(sut.banner)
+    }
+
     func test_theConversationListPull_asksTheBannerToComeBack() throws {
         let list = try source("Meeshy/Features/Main/ViewModels/ConversationListViewModel+Loading.swift")
         XCTAssertTrue(list.contains("post(name: .playerBannerRecallRequested"), "tirer la liste rappelle le bandeau")
         let host = try source("Meeshy/Features/Game/PlayerBannerHost.swift")
         XCTAssertTrue(host.contains("publisher(for: .playerBannerRecallRequested)"), "le magasin du bandeau l'entend")
         XCTAssertTrue(host.contains("publisher(for: .gameStateUpdated)"), "et suit l'état du jeu servi")
+        XCTAssertTrue(host.contains("publisher(for: .gameMissionsUpdated)"), "et relit le jeu quand un défi avance, partout dans l'app")
     }
 }

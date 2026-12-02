@@ -53,6 +53,7 @@ internal const val SharePublicationChipTestTag = "share-publication-chip"
 internal const val ShareToolChipTestTag = "share-tool-chip"
 internal const val ShareDurationChipTestTag = "share-duration-chip"
 internal const val ShareStudioChipTestTag = "share-studio-chip"
+internal const val ShareOutButtonTestTag = "share-out-button"
 
 /** Ce que la zone lit en plus de la loi : les puces cochées, l'envoi et la capture in-app. */
 internal data class ShareActionsZoneSnapshot(
@@ -101,7 +102,10 @@ internal fun ShareActionsZone(
                 else actions.onTogglePublication(target)
             }
         }
-        if (presentation.tools.isNotEmpty()) ToolsRow(presentation.tools, actions.onTool)
+        // « Partager » hors de Meeshy, plein et en tête (#21338, iOS #21306) : la seule porte vers la feuille du système.
+        if (ShareTool.SHARE_OUT in presentation.tools) ShareOutButton(accentColor) { actions.onTool(ShareTool.SHARE_OUT) }
+        val others = presentation.tools - ShareTool.SHARE_OUT
+        if (others.isNotEmpty()) ToolsRow(others, actions.onTool)
         presentation.withheld?.let { WithheldLine(it) }
     }
     pendingCapture?.let { target ->
@@ -169,6 +173,25 @@ private fun StudioChip(accent: Color, onClick: () -> Unit) {
     ) {
         Icon(MeeshyIcons.ComposeNew, null, tint = accent, modifier = Modifier.size(18.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, color = accent)
+    }
+}
+
+@Composable
+private fun ShareOutButton(accent: Color, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(accent)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = MeeshySpacing.lg)
+            .testTag(ShareOutButtonTestTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs, Alignment.CenterHorizontally),
+    ) {
+        Icon(MeeshyIcons.Share, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Text(stringResource(R.string.share_action_share), style = MaterialTheme.typography.labelLarge, color = Color.White)
     }
 }
 

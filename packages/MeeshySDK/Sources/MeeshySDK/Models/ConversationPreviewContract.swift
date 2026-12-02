@@ -256,6 +256,7 @@ struct LastMessagePreviewAttachment: Decodable, Sendable {
     let width: Int?
     let height: Int?
     let pageCount: Int?
+    let audioKind: String?
 
     var attachment: MeeshyMessageAttachment {
         MeeshyMessageAttachment(
@@ -267,7 +268,8 @@ struct LastMessagePreviewAttachment: Decodable, Sendable {
             height: height,
             thumbnailUrl: thumbnailUrl,
             duration: duration,
-            pageCount: pageCount
+            pageCount: pageCount,
+            audioKind: AudioKind(wire: audioKind)
         )
     }
 }
