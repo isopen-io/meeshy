@@ -528,3 +528,35 @@ export async function liensStockesAuMoins(
   };
   return [...new Set(await depuis(null, []))].filter((id) => id && id !== sujet);
 }
+
+/**
+ * Par compte, combien des `amis` donnés lui sont liés par une ligne `UserRelation`
+ * d'au moins `FRIEND` des DEUX côtés — les amis en commun des suggestions (#21314).
+ * UNE lecture bornée à `limit` lignes pour tout le lot. Seuls les liens STOCKÉS
+ * comptent : un ami d'avant les cercles, sans ligne, n'est pas compté (le compte
+ * sert à proposer, jamais à ouvrir un accès).
+ */
+export async function amisEnCommunParCompte(
+  prisma: Pick<PrismaClient, 'userRelation'>,
+  amis: ReadonlyArray<string>,
+  options: { readonly limit: number }
+): Promise<Map<string, number>> {
+  if (amis.length === 0) return new Map();
+  const lot = new Set(amis);
+  const lignes = await prisma.userRelation.findMany({
+    where: {
+      AND: [
+        { OR: [{ userLowId: { in: [...lot] } }, { userHighId: { in: [...lot] } }] },
+        { grantedByLow: { in: [...FRIEND_AND_ABOVE] } },
+        { grantedByHigh: { in: [...FRIEND_AND_ABOVE] } },
+      ],
+    },
+    select: { userLowId: true, userHighId: true },
+    take: options.limit,
+  });
+  const lies = lignes.flatMap((ligne) => [
+    ...(lot.has(ligne.userLowId) ? [ligne.userHighId] : []),
+    ...(lot.has(ligne.userHighId) ? [ligne.userLowId] : []),
+  ]);
+  return lies.reduce((parCompte, id) => parCompte.set(id, (parCompte.get(id) ?? 0) + 1), new Map<string, number>());
+}

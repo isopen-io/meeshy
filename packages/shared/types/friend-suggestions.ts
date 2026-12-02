@@ -24,6 +24,7 @@ export const FRIEND_SUGGESTION_REASON_KINDS = [
   'in-your-contacts',
   'has-you-in-contacts',
   'mutual-friends',
+  'in-a-friends-contacts',
   'shared-community',
   'shared-language',
 ] as const;
@@ -35,6 +36,7 @@ export const FriendSuggestionReasonSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('in-your-contacts') }).strict(),
   z.object({ kind: z.literal('has-you-in-contacts') }).strict(),
   z.object({ kind: z.literal('mutual-friends'), count: z.number().int().positive() }).strict(),
+  z.object({ kind: z.literal('in-a-friends-contacts'), count: z.number().int().positive() }).strict(),
   z
     .object({
       kind: z.literal('shared-community'),
@@ -98,4 +100,21 @@ export function friendSuggestionDay(now: Date): string {
 export function primarySuggestionReason(reasons: readonly FriendSuggestionReason[]): FriendSuggestionReason | null {
   const strength = (reason: FriendSuggestionReason) => FRIEND_SUGGESTION_REASON_KINDS.indexOf(reason.kind);
   return [...reasons].sort((left, right) => strength(left) - strength(right))[0] ?? null;
+}
+
+const AGE_CLASS_CROSSING_KINDS: ReadonlySet<FriendSuggestionReasonKind> = new Set([
+  'in-your-contacts',
+  'mutual-friends',
+  'in-a-friends-contacts',
+]);
+
+/**
+ * Une personne d'une AUTRE classe d'âge (adulte, mineur, âge inconnu) ne se
+ * propose que si un lien réel la relie au lecteur : elle est dans SON carnet,
+ * ils ont un ami commun, ou elle est dans le carnet d'un de ses amis. Ce que
+ * le candidat contrôle seul (avoir enregistré le numéro du lecteur), une
+ * communauté ou une langue partagée n'ouvrent pas ce croisement.
+ */
+export function mayCrossAgeClass(reasons: readonly FriendSuggestionReason[]): boolean {
+  return reasons.some((reason) => AGE_CLASS_CROSSING_KINDS.has(reason.kind));
 }

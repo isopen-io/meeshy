@@ -5,7 +5,10 @@ import {
   FriendSuggestionSchema,
   FriendSuggestionsResponseSchema,
   dailySuggestionQuota,
+  FRIEND_SUGGESTION_REASON_KINDS,
+  FriendSuggestionReasonSchema,
   friendSuggestionDay,
+  mayCrossAgeClass,
   primarySuggestionReason,
 } from '../friend-suggestions.js';
 
@@ -90,5 +93,43 @@ describe('primarySuggestionReason', () => {
 
   it('rend null sans raison', () => {
     expect(primarySuggestionReason([])).toBeNull();
+  });
+});
+
+describe('in-a-friends-contacts', () => {
+  it('se range juste après les amis communs dans l’ordre de force', () => {
+    const kinds = [...FRIEND_SUGGESTION_REASON_KINDS];
+    expect(kinds.indexOf('in-a-friends-contacts')).toBe(kinds.indexOf('mutual-friends') + 1);
+  });
+
+  it('porte le nombre d’amis dont le carnet contient la personne', () => {
+    expect(FriendSuggestionReasonSchema.safeParse({ kind: 'in-a-friends-contacts', count: 2 }).success).toBe(true);
+    expect(FriendSuggestionReasonSchema.safeParse({ kind: 'in-a-friends-contacts', count: 0 }).success).toBe(false);
+    expect(FriendSuggestionReasonSchema.safeParse({ kind: 'in-a-friends-contacts' }).success).toBe(false);
+  });
+});
+
+describe('mayCrossAgeClass', () => {
+  it.each([
+    [{ kind: 'in-your-contacts' }],
+    [{ kind: 'mutual-friends', count: 1 }],
+    [{ kind: 'in-a-friends-contacts', count: 1 }],
+  ] as const)('ouvre le croisement de classe d’âge sur un lien réel : %j', (reason) => {
+    expect(mayCrossAgeClass([{ kind: 'shared-language', languages: ['fr'] }, reason])).toBe(true);
+  });
+
+  it('ne l’ouvre pas sur ce que le candidat contrôle seul : son propre carnet', () => {
+    expect(mayCrossAgeClass([{ kind: 'has-you-in-contacts' }])).toBe(false);
+  });
+
+  it('ne l’ouvre ni sur une communauté, ni sur une langue, ni sans raison', () => {
+    expect(
+      mayCrossAgeClass([
+        { kind: 'has-you-in-contacts' },
+        { kind: 'shared-community', count: 3, communityName: 'Lisbonne' },
+        { kind: 'shared-language', languages: ['fr'] },
+      ]),
+    ).toBe(false);
+    expect(mayCrossAgeClass([])).toBe(false);
   });
 });
