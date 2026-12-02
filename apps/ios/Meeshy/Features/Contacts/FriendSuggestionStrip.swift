@@ -78,8 +78,8 @@ struct FriendSuggestionSeeAllCard: View {
             .padding(MeeshySpacing.md)
             .frame(width: FriendSuggestionCard.width)
             .frame(maxHeight: .infinity)
-            .background(FriendSuggestionCardSurface(isDark: isDark))
             .contentShape(Rectangle())
+            .modifier(FriendsGlass(tint: MeeshyColors.indigo500))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "friends.suggestions.see-all.a11y", defaultValue: "Voir toutes les suggestions d'amis", bundle: .main))

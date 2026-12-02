@@ -2,8 +2,9 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// Une personne proposée, dans la section « Suggestions » de la vue Amis (#21317) : sa raison la plus forte,
-/// « Écrire », « Ajouter » (qui devient « En attente », `ConnectionActionView`) et une croix pour l'écarter.
+/// Une personne proposée, dans la section « Suggestions » de la vue Amis (#21317) : une ligne de verre à sa
+/// teinte, sa photo sous son contour, sa raison la plus forte, ses langues et son pays (#21354), puis « Écrire »,
+/// « Ajouter » (qui devient « En attente », `ConnectionActionView`) et une croix pour l'écarter.
 /// Toucher l'identité ouvre le profil.
 struct FriendSuggestionRow: View, Equatable {
     private static let dismissSide: CGFloat = 28
@@ -21,29 +22,36 @@ struct FriendSuggestionRow: View, Equatable {
     private var reason: String? { FriendSuggestionReasonLabel.text(for: suggestion) }
 
     var body: some View {
-        HStack(spacing: MeeshySpacing.lg) {
-            identity
+        let dressing = FriendSuggestionDressing(suggestion: suggestion)
+        HStack(spacing: MeeshySpacing.md) {
+            identity(dressing)
             Spacer(minLength: MeeshySpacing.xs)
-            writeButton
+            writeButton(tint: Color(hex: dressing.accentColor))
             ConnectionActionView(
                 userId: suggestion.id,
                 userName: suggestion.name,
-                accentColor: MeeshyColors.indigo500,
+                accentColor: Color(hex: dressing.accentColor),
                 onError: { FeedbackToastManager.shared.showError($0) },
                 onSuccess: { FeedbackToastManager.shared.showSuccess($0) }
             )
             dismissButton
         }
-        .padding(.horizontal, MeeshySpacing.xl)
-        .padding(.vertical, MeeshySpacing.md)
+        .padding(MeeshySpacing.md)
+        .modifier(FriendsGlass(tint: Color(hex: dressing.accentColor)))
+        .padding(.horizontal, MeeshySpacing.lg)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("friends.suggestion.row.\(suggestion.id)")
     }
 
-    private var identity: some View {
+    private func identity(_ dressing: FriendSuggestionDressing) -> some View {
         Button(action: onOpen) {
             HStack(spacing: MeeshySpacing.mdPlus) {
-                FriendSuggestionAvatar(suggestion: suggestion, context: .userListItem, isDark: isDark)
+                FriendSuggestionAvatar(
+                    suggestion: suggestion,
+                    context: .userListItem,
+                    accentColor: dressing.accentColor,
+                    isDark: isDark
+                )
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     Text(suggestion.name)
                         .font(.subheadline.weight(.semibold))
@@ -53,22 +61,27 @@ struct FriendSuggestionRow: View, Equatable {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
                         .lineLimit(2)
+                    if dressing.hasChips {
+                        FriendSuggestionChips(dressing: dressing)
+                            .equatable()
+                            .padding(.top, MeeshySpacing.xxs)
+                    }
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(reason.map { "\(suggestion.name), \($0)" } ?? suggestion.name)
+        .accessibilityLabel(dressing.spokenSummary(name: suggestion.name, reason: reason))
         .accessibilityHint(String(localized: "bubble.avatar.viewProfile", defaultValue: "Voir le profil", bundle: .main))
     }
 
-    private var writeButton: some View {
+    private func writeButton(tint: Color) -> some View {
         Button(action: onWrite) {
             Image(systemName: "bubble.left.fill")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(MeeshyColors.indigo500)
+                .foregroundStyle(tint)
                 .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
-                .background(Circle().fill(MeeshyColors.indigo500.opacity(MeeshyOpacity.light)))
+                .background(Circle().fill(tint.opacity(MeeshyOpacity.light)))
                 .meeshyTapTarget()
                 .padding(-MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.small))
         }

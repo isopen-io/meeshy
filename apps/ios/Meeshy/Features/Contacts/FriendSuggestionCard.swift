@@ -4,18 +4,21 @@ import MeeshyUI
 
 // MARK: - L'avatar d'une personne proposée
 
-/// L'avatar d'une suggestion (#21315) — sans point de présence ni contour : le contrat n'en sert aucun (#21314).
+/// L'avatar d'une suggestion (#21315) : sa photo, à sa teinte, sous le contour qu'elle a équipé (#21354).
+/// Sans point de présence : le contrat n'en sert aucun (#21314).
 struct FriendSuggestionAvatar: View {
     let suggestion: FriendSuggestion
     let context: AvatarContext
+    let accentColor: String
     let isDark: Bool
 
     var body: some View {
         MeeshyAvatar(
             name: suggestion.name,
             context: context,
-            accentColor: DynamicColorGenerator.colorForName(suggestion.name),
+            accentColor: accentColor,
             avatarURL: suggestion.avatarUrl,
+            ring: suggestion.profileDecor.avatarRing,
             isDark: isDark
         )
         .accessibilityHidden(true)
@@ -24,11 +27,13 @@ struct FriendSuggestionAvatar: View {
 
 // MARK: - La carte d'une suggestion
 
-/// Une personne proposée, dans la bande de la liste de conversations (#21315) : avatar, nom, raison la plus forte,
-/// « Ajouter » (qui devient « En attente », `ConnectionActionView`) et une croix pour l'écarter.
+/// Une personne proposée, dans la bande de la liste de conversations (#21315) : une carte de verre à sa teinte,
+/// sa bannière en en-tête, sa photo sous son contour, son nom, sa raison la plus forte, ses langues et son pays
+/// (#21354), puis « Ajouter » (qui devient « En attente », `ConnectionActionView`) et une croix pour l'écarter.
 /// Toucher la carte ouvre le profil. `Equatable` sur ses valeurs : une carte ne se réévalue que si sa personne change.
 struct FriendSuggestionCard: View, Equatable {
-    static let width: CGFloat = 148
+    static let width: CGFloat = 164
+    private static let bannerHeight: CGFloat = 56
     private static let dismissSide: CGFloat = 24
 
     let suggestion: FriendSuggestion
@@ -43,29 +48,49 @@ struct FriendSuggestionCard: View, Equatable {
     private var reason: String? { FriendSuggestionReasonLabel.text(for: suggestion) }
 
     var body: some View {
+        let dressing = FriendSuggestionDressing(suggestion: suggestion)
         VStack(spacing: MeeshySpacing.sm) {
-            identity
+            identity(dressing)
             ConnectionActionView(
                 userId: suggestion.id,
                 userName: suggestion.name,
-                accentColor: MeeshyColors.indigo500,
+                accentColor: Color(hex: dressing.accentColor),
                 onError: { FeedbackToastManager.shared.showError($0) },
                 onSuccess: { FeedbackToastManager.shared.showSuccess($0) }
             )
+            .padding(.horizontal, MeeshySpacing.md)
         }
-        .padding(MeeshySpacing.md)
+        .padding(.bottom, MeeshySpacing.md)
         .frame(width: Self.width)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(FriendSuggestionCardSurface(isDark: isDark))
+        .background(alignment: .top) { banner(dressing) }
+        .modifier(FriendsGlass(tint: Color(hex: dressing.accentColor)))
         .overlay(alignment: .topTrailing) { dismissButton }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("friends.suggestion.card.\(suggestion.id)")
     }
 
-    private var identity: some View {
+    private func banner(_ dressing: FriendSuggestionDressing) -> some View {
+        FriendSuggestionBanner(
+            bannerUrl: suggestion.bannerUrl,
+            decor: suggestion.profileDecor,
+            accentColor: dressing.accentColor,
+            isDark: isDark,
+            height: Self.bannerHeight
+        )
+        .equatable()
+    }
+
+    private func identity(_ dressing: FriendSuggestionDressing) -> some View {
         Button(action: onOpen) {
             VStack(spacing: MeeshySpacing.xs) {
-                FriendSuggestionAvatar(suggestion: suggestion, context: .conversationList, isDark: isDark)
+                FriendSuggestionAvatar(
+                    suggestion: suggestion,
+                    context: .conversationList,
+                    accentColor: dressing.accentColor,
+                    isDark: isDark
+                )
+                .padding(.top, Self.bannerHeight - AvatarContext.conversationList.size / 2)
                 Text(suggestion.name)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
                     .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
@@ -77,42 +102,33 @@ struct FriendSuggestionCard: View, Equatable {
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity)
+                if dressing.hasChips {
+                    FriendSuggestionChips(dressing: dressing)
+                        .equatable()
+                }
             }
+            .padding(.horizontal, MeeshySpacing.md)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(reason.map { "\(suggestion.name), \($0)" } ?? suggestion.name)
+        .accessibilityLabel(dressing.spokenSummary(name: suggestion.name, reason: reason))
         .accessibilityHint(String(localized: "bubble.avatar.viewProfile", defaultValue: "Voir le profil", bundle: .main))
     }
 
+    /// La croix se pose sur la bannière : un disque sombre la garde lisible sur une photo claire.
     private var dismissButton: some View {
         Button(action: onDismiss) {
             Image(systemName: "xmark")
                 .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .bold))
-                .foregroundStyle(MeeshyColors.textMuted(isDark: isDark))
+                .foregroundStyle(Color.white)
                 .frame(width: Self.dismissSide, height: Self.dismissSide)
+                .background(Circle().fill(MeeshyColors.mediaChromeFill))
                 .meeshyTapTarget()
                 .padding(-MeeshyTapTarget.inset(forVisualSide: Self.dismissSide))
         }
         .buttonStyle(.plain)
         .padding(MeeshySpacing.xs)
         .accessibilityLabel(String(localized: "friends.suggestion.dismiss.a11y", defaultValue: "Écarter \(suggestion.name)", bundle: .main))
-    }
-}
-
-// MARK: - La surface d'une carte
-
-/// Le fond d'une carte de la bande : la surface secondaire et son liseré de verre, comme les tuiles d'accès rapide.
-struct FriendSuggestionCardSurface: View {
-    let isDark: Bool
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
-            .fill(MeeshyColors.backgroundSecondary(isDark: isDark))
-            .overlay(
-                RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
-                    .stroke(MeeshyColors.glassBorderGradient(isDark: isDark), lineWidth: 1)
-            )
     }
 }

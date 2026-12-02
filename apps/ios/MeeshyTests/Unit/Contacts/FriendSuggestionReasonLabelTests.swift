@@ -11,6 +11,14 @@ final class FriendSuggestionReasonLabelTests: XCTestCase {
         FriendSuggestion(id: "u1", username: "alice", displayName: "Alice", reasons: reasons)
     }
 
+    func test_text_closeCircleChainOutranksCommunityAndLanguage() {
+        let label = FriendSuggestionReasonLabel.text(for: suggestion([
+            .sharedLanguage(languages: ["fr"]), .sharedCommunity(count: 1, communityName: "Lisbonne"), .closeCircleChain
+        ]))
+
+        XCTAssertEqual(label, FriendSuggestionReasonLabel.text(for: .closeCircleChain))
+    }
+
     func test_text_noReadableReason_returnsNil() {
         XCTAssertNil(FriendSuggestionReasonLabel.text(for: suggestion([])))
     }
@@ -29,6 +37,7 @@ final class FriendSuggestionReasonLabelTests: XCTestCase {
             .hasYouInContacts,
             .mutualFriends(count: 3),
             .inAFriendsContacts(count: 3),
+            .closeCircleChain,
             .sharedCommunity(count: 3, communityName: nil),
             .sharedCommunity(count: 1, communityName: "Lisbonne"),
             .sharedLanguage(languages: ["pt"])

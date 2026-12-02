@@ -9,6 +9,8 @@ public enum FriendSuggestionReason: Codable, Sendable, Hashable {
     case hasYouInContacts
     case mutualFriends(count: Int)
     case inAFriendsContacts(count: Int)
+    /// Un Proche d'un Proche d'un Proche du lecteur : trois liens d'au moins Proche (#21354).
+    case closeCircleChain
     case sharedCommunity(count: Int, communityName: String?)
     case sharedLanguage(languages: [String])
 
@@ -19,8 +21,9 @@ public enum FriendSuggestionReason: Codable, Sendable, Hashable {
         case .hasYouInContacts: return 1
         case .mutualFriends: return 2
         case .inAFriendsContacts: return 3
-        case .sharedCommunity: return 4
-        case .sharedLanguage: return 5
+        case .closeCircleChain: return 4
+        case .sharedCommunity: return 5
+        case .sharedLanguage: return 6
         }
     }
 
@@ -31,6 +34,7 @@ public enum FriendSuggestionReason: Codable, Sendable, Hashable {
         case .hasYouInContacts: return "has-you-in-contacts"
         case .mutualFriends: return "mutual-friends"
         case .inAFriendsContacts: return "in-a-friends-contacts"
+        case .closeCircleChain: return "close-circle-chain"
         case .sharedCommunity: return "shared-community"
         case .sharedLanguage: return "shared-language"
         }
@@ -54,6 +58,8 @@ public enum FriendSuggestionReason: Codable, Sendable, Hashable {
             self = .mutualFriends(count: try container.decode(Int.self, forKey: .count))
         case "in-a-friends-contacts":
             self = .inAFriendsContacts(count: try container.decode(Int.self, forKey: .count))
+        case "close-circle-chain":
+            self = .closeCircleChain
         case "shared-community":
             self = .sharedCommunity(
                 count: try container.decode(Int.self, forKey: .count),
@@ -70,7 +76,7 @@ public enum FriendSuggestionReason: Codable, Sendable, Hashable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(kind, forKey: .kind)
         switch self {
-        case .inYourContacts, .hasYouInContacts:
+        case .inYourContacts, .hasYouInContacts, .closeCircleChain:
             break
         case .mutualFriends(let count), .inAFriendsContacts(let count):
             try container.encode(count, forKey: .count)
@@ -98,7 +104,8 @@ private struct LenientFriendSuggestionReason: Decodable {
 
 // MARK: - Suggestion
 
-/// Une personne proposée aujourd'hui. Aucune présence ne voyage avec elle (#21314).
+/// Une personne proposée aujourd'hui, avec de quoi dessiner sa carte : ce que sa fiche publique montre déjà
+/// (#21354). Aucune présence ne voyage avec elle (#21314).
 public struct FriendSuggestion: Codable, CacheIdentifiable, Identifiable, Sendable, Hashable {
     public let id: String
     public let username: String
@@ -106,23 +113,42 @@ public struct FriendSuggestion: Codable, CacheIdentifiable, Identifiable, Sendab
     public let avatarUrl: String?
     /// Les raisons LISIBLES par ce client, dans l'ordre servi.
     public let reasons: [FriendSuggestionReason]
+    /// Les langues déclarées de la personne, dans l'ordre servi. Ancien serveur ⇒ aucune.
+    public let languages: [String]
+    /// Le pays de la personne, servi SEULEMENT quand il diffère de celui du lecteur : non nul ⇒ le drapeau s'affiche.
+    public let countryCode: String?
+    public let bannerUrl: String?
+    /// La couleur d'accent choisie par la personne, en hexadécimal ; `nil` ⇒ la couleur calculée de son nom.
+    public let accentColor: String?
+    /// Le décor équipé, tel que la fiche publique le sert. Absent ou illisible ⇒ aucun décor.
+    public let profileDecor: ServedProfileDecor
 
     public init(
         id: String,
         username: String,
         displayName: String,
         avatarUrl: String? = nil,
-        reasons: [FriendSuggestionReason] = []
+        reasons: [FriendSuggestionReason] = [],
+        languages: [String] = [],
+        countryCode: String? = nil,
+        bannerUrl: String? = nil,
+        accentColor: String? = nil,
+        profileDecor: ServedProfileDecor = .empty
     ) {
         self.id = id
         self.username = username
         self.displayName = displayName
         self.avatarUrl = avatarUrl
         self.reasons = reasons
+        self.languages = languages
+        self.countryCode = countryCode
+        self.bannerUrl = bannerUrl
+        self.accentColor = accentColor
+        self.profileDecor = profileDecor
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, username, displayName, avatarUrl, reasons
+        case id, username, displayName, avatarUrl, reasons, languages, countryCode, bannerUrl, accentColor, profileDecor
     }
 
     public init(from decoder: Decoder) throws {
@@ -133,6 +159,17 @@ public struct FriendSuggestion: Codable, CacheIdentifiable, Identifiable, Sendab
         avatarUrl = try container.decodeIfPresent(String.self, forKey: .avatarUrl)
         let lenient = try container.decodeIfPresent([LenientFriendSuggestionReason].self, forKey: .reasons) ?? []
         reasons = lenient.compactMap(\.reason)
+        languages = (try? container.decodeIfPresent([String].self, forKey: .languages)) ?? []
+        countryCode = Self.readableText(in: container, forKey: .countryCode)
+        bannerUrl = Self.readableText(in: container, forKey: .bannerUrl)
+        accentColor = Self.readableText(in: container, forKey: .accentColor)
+        profileDecor = (try? container.decodeIfPresent(ServedProfileDecor.self, forKey: .profileDecor)) ?? .empty
+    }
+
+    /// Un champ d'habillage absent, nul, vide ou illisible ⇒ `nil` : il n'empêche jamais de lire la personne.
+    private static func readableText(in container: KeyedDecodingContainer<CodingKeys>, forKey key: CodingKeys) -> String? {
+        guard let text = try? container.decodeIfPresent(String.self, forKey: key), !text.isEmpty else { return nil }
+        return text
     }
 
     /// Le nom à afficher : le nom public, ou l'identifiant quand il est vide.

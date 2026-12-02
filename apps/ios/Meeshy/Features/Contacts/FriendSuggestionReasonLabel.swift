@@ -19,6 +19,8 @@ nonisolated enum FriendSuggestionReasonLabel {
             return String(localized: "friends.suggestion.reason.mutual-friends", defaultValue: "\(count) amis en commun", bundle: .main)
         case .inAFriendsContacts(let count):
             return String(localized: "friends.suggestion.reason.in-a-friends-contacts", defaultValue: "Dans les contacts de \(count) amis", bundle: .main)
+        case .closeCircleChain:
+            return String(localized: "friends.suggestion.reason.close-circle-chain", defaultValue: "Proche de tes proches", bundle: .main)
         case .sharedCommunity(let count, let communityName):
             return sharedCommunity(count: count, name: communityName)
         case .sharedLanguage(let languages):

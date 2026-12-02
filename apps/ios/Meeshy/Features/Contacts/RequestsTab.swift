@@ -5,7 +5,8 @@ import MeeshyUI
 
 /// Les lignes d'UNE section de demandes de la vue Amis (#21317) : « À répondre » (les demandes reçues,
 /// Accepter / Refuser) ou « En attente » (les demandes envoyées, la puce « En attente » et Annuler).
-/// La vue Amis porte le titre, le défilement et l'absence de la section ; ici, seulement les lignes.
+/// La vue Amis porte le titre, le défilement et l'absence de la section ; ici, seulement les lignes — chacune
+/// une ligne de verre à la teinte de la personne, sa photo sous son contour équipé (#21354).
 struct RequestsTab: View {
     @ObservedObject var viewModel: RequestsViewModel
     let section: RequestFilter
@@ -36,13 +37,13 @@ struct RequestsTab: View {
     private func receivedRow(_ request: FriendRequest, index: Int) -> some View {
         let sender = request.sender
         let name = sender?.name ?? String(localized: "common.unknown", defaultValue: "Inconnu", bundle: .main)
-        let color = DynamicColorGenerator.colorForName(name)
+        let accentColor = DynamicColorGenerator.colorForName(name)
 
         return HStack(spacing: MeeshySpacing.mdPlus) {
             MeeshyAvatar(
                 name: name,
                 context: .userListItem,
-                accentColor: color,
+                accentColor: accentColor,
                 avatarURL: sender?.avatar,
                 moodEmoji: statusViewModel.statusForUser(userId: request.senderId)?.moodEmoji,
                 ring: sender?.avatarRing,
@@ -75,43 +76,50 @@ struct RequestsTab: View {
 
             Spacer()
 
-            HStack(spacing: MeeshySpacing.sm) {
-                Button {
-                    Task { await viewModel.reject(requestId: request.id) }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(theme.textMuted)
-                        .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                        .background(Circle().fill(theme.textMuted.opacity(MeeshyOpacity.light)))
-                }
-                .accessibilityLabel(String(format: String(localized: "contacts.requests.reject-a11y", defaultValue: "Refuser la demande de %@", bundle: .main), name))
-
-                Button {
-                    Task { await viewModel.accept(requestId: request.id) }
-                } label: {
-                    Image(systemName: "checkmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                        .background(
-                            Circle().fill(
-                                LinearGradient(
-                                    colors: [MeeshyColors.success, MeeshyColors.success.opacity(MeeshyOpacity.heavy)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                        )
-                }
-                .accessibilityLabel(String(format: String(localized: "contacts.requests.accept-a11y", defaultValue: "Accepter la demande de %@", bundle: .main), name))
-            }
+            receivedActions(request, name: name)
         }
-        .padding(.horizontal, MeeshySpacing.xl)
-        .padding(.vertical, MeeshySpacing.md)
+        .padding(MeeshySpacing.md)
+        .modifier(FriendsGlass(tint: Color(hex: accentColor)))
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.vertical, MeeshySpacing.xs)
         .accessibilityElement(children: .combine)
         .transition(.opacity.combined(with: .move(edge: .trailing)))
         .animation(.easeOut(duration: 0.2).delay(Double(index) * 0.02), value: viewModel.receivedRequests.count)
+    }
+
+    /// Refuser, puis Accepter.
+    private func receivedActions(_ request: FriendRequest, name: String) -> some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            Button {
+                Task { await viewModel.reject(requestId: request.id) }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(theme.textMuted)
+                    .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                    .background(Circle().fill(theme.textMuted.opacity(MeeshyOpacity.light)))
+            }
+            .accessibilityLabel(String(format: String(localized: "contacts.requests.reject-a11y", defaultValue: "Refuser la demande de %@", bundle: .main), name))
+
+            Button {
+                Task { await viewModel.accept(requestId: request.id) }
+            } label: {
+                Image(systemName: "checkmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                    .background(
+                        Circle().fill(
+                            LinearGradient(
+                                colors: [MeeshyColors.success, MeeshyColors.success.opacity(MeeshyOpacity.heavy)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    )
+            }
+            .accessibilityLabel(String(format: String(localized: "contacts.requests.accept-a11y", defaultValue: "Accepter la demande de %@", bundle: .main), name))
+        }
     }
 
     // MARK: - Sent Row
@@ -119,13 +127,13 @@ struct RequestsTab: View {
     private func sentRow(_ request: FriendRequest, index: Int) -> some View {
         let receiver = request.receiver
         let name = receiver?.name ?? String(localized: "common.unknown", defaultValue: "Inconnu", bundle: .main)
-        let color = DynamicColorGenerator.colorForName(name)
+        let accentColor = DynamicColorGenerator.colorForName(name)
 
         return HStack(spacing: MeeshySpacing.mdPlus) {
             MeeshyAvatar(
                 name: name,
                 context: .userListItem,
-                accentColor: color,
+                accentColor: accentColor,
                 avatarURL: receiver?.avatar,
                 ring: receiver?.avatarRing
             )
@@ -174,8 +182,10 @@ struct RequestsTab: View {
             }
             .accessibilityLabel(String(format: String(localized: "contacts.requests.cancel-a11y", defaultValue: "Annuler la demande envoyée à %@", bundle: .main), name))
         }
-        .padding(.horizontal, MeeshySpacing.xl)
-        .padding(.vertical, MeeshySpacing.md)
+        .padding(MeeshySpacing.md)
+        .modifier(FriendsGlass(tint: Color(hex: accentColor)))
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.vertical, MeeshySpacing.xs)
         .accessibilityElement(children: .combine)
         .animation(.easeOut(duration: 0.2).delay(Double(index) * 0.02), value: viewModel.sentRequests.count)
     }
