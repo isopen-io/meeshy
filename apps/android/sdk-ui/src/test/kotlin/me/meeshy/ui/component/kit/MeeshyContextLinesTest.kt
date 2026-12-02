@@ -165,9 +165,10 @@ class MeeshyContextLinesTest {
     @Test
     fun `les vues n'ont ni couleur, ni rayon, ni mesure en dur`() {
         sources().filterKeys { it != LAWS }.forEach { (file, code) ->
-            listOf("Color(0x", "Color.White", "Color.Black", "RoundedCornerShape(", ".dp", ".sp").forEach {
+            listOf("Color(0x", "Color.White", "Color.Black", "RoundedCornerShape(").forEach {
                 assertWithMessage("$it dans $file").that(code.contains(it)).isFalse()
             }
+            assertWithMessage("mesure littérale dans $file").that(LITERAL_MEASURE.containsMatchIn(code)).isFalse()
         }
     }
 
@@ -246,6 +247,9 @@ class MeeshyContextLinesTest {
         const val KIT = "apps/android/sdk-ui/src/main/kotlin/me/meeshy/ui/component/kit"
         const val LAWS = "MeeshyContextLines.kt"
         val FILES = listOf(LAWS, "MeeshyContextLinesViews.kt", "MeeshyContextLinesRows.kt")
+
+        /** Un nombre suivi de `.dp` ou `.sp` : une mesure écrite à la main, jamais un jeton. */
+        val LITERAL_MEASURE = Regex("""\b\d+(\.\d+)?f?\.(dp|sp)\b""")
     }
 
     // endregion
