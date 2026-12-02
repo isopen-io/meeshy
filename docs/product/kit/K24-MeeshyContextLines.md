@@ -85,6 +85,17 @@ K24 promeut le plus complet et ne rebranche ni ne supprime rien dans ce lot. Jum
 
 Supprimés par les lots d'intégration I2, I4, I7, I10 (voir le registre).
 
+## 7 bis. Jumeaux (Android)
+
+La fiche ne disait rien d'Android ; ce lot la complète. Composant : `apps/android/sdk-ui/src/main/kotlin/me/meeshy/ui/component/kit/MeeshyContextLines.kt` (lois, recette) et `MeeshyContextLinesViews.kt` (vues : `MeeshyContextSoundLine`, `MeeshyContextReferenceLine`, `MeeshyContextReference`, `MeeshyContextChip`). Miroir fidèle de l'API iOS, sauf : `leading` est un paramètre `@Composable` nullable ; la puce dessine son chevron (pas de dépendance aux icônes étendues) ; l'échelle de texte est plafonnée à ×1,5 par `Density`.
+
+Jumeaux Android à promouvoir par les lots d'intégration (registre, `android_existant`) :
+- la ligne de son : `SoundTraceRow` ;
+- la ligne de références : `ComposerSceneReferenceFooter` ;
+- la puce : `AudiencePastille`.
+
+Aucun n'est rebranché ni supprimé par K24.
+
 ## 8. Témoins
 
 - Comportement : `MeeshyContextLinesTests` (lois, recette et vecteurs, cible par débord, contraste calculé, égalité des vues, gardes de source), `MeeshyKitCatalogEntryTests` (existant).

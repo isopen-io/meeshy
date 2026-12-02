@@ -43,7 +43,7 @@ class MeeshyContextLinesTest {
 
         assertThat(bars).hasSize(6)
         assertThat(bars.first()).isWithin(1e-6).of(MeeshyContextLinesRecipe.WAVE_FLOOR.toDouble())
-        assertThat(bars[1]).isWithin(1e-6).of(1.0)
+        assertThat(bars[2]).isWithin(1e-6).of(1.0)
     }
 
     @Test
