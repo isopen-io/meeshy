@@ -1,3 +1,4 @@
+import type { SendSheetRequest } from '@/lib/send/send-sheet-store';
 import type { StoryPlaybackStory } from '@/lib/stories/playback';
 
 /**
@@ -8,5 +9,5 @@ import type { StoryPlaybackStory } from '@/lib/stories/playback';
  * activation du geste, contrairement au partage du système (D-48) : l'`import()`
  * est sans risque ici.
  */
-export const openStorySendSheet = (story: StoryPlaybackStory): Promise<void> =>
-  import('@/lib/stories/send-request').then(({ openStorySend }) => openStorySend(story));
+export const openStorySendSheet = (story: StoryPlaybackStory, extras: Pick<SendSheetRequest, 'shareOut' | 'save'> = {}): Promise<void> =>
+  import('@/lib/stories/send-request').then(({ openStorySend }) => openStorySend(story, extras));

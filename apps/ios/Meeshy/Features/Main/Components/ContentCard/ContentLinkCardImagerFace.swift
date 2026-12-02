@@ -21,6 +21,9 @@ struct ContentLinkCardImagerFace: View, Equatable {
     nonisolated static let excerptLimit = 140
     static let faceHeight: CGFloat = 220
     static let soundFaceHeight: CGFloat = 180
+    /// La face d'un contenu dont le texte vit dans la zone du bas (#21306) :
+    /// assez haute pour l'en-tête et les compteurs, sans le texte.
+    static let textlessFaceHeight: CGFloat = 132
     private static let moodTextSize = 18.0
     private static let emojiSize: CGFloat = 54
 

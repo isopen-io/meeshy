@@ -6065,3 +6065,18 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Écart assumé.** Sans onglet ouvert, le web ne bascule pas : rien ne peut changer de compte avant que la page ne charge, et une adresse de bascule lisible par lien serait un changement de compte déclenché de l'extérieur. Le badge de l'icône suit encore le dernier push reçu. L'abonné #7306 devra réenregistrer le jeton à chaque bascule de compte.
 
 **Gardes.** `src/lib/notifications/sw-push-recipient.test.ts`, `src/lib/notifications/push-tap-account.test.ts`, `src/lib/notifications/tap-navigation.test.ts`, `src/lib/notifications/delivery-receipt-credential.test.ts` ; passerelle `services/gateway/src/__tests__/unit/services/push-recipient-fcm.test.ts`.
+
+## D-241 — La carte d'un contenu remplace son lien, n'a plus de barre du bas, s'envoie depuis ses compteurs et ouvre son flux ; tout « Partager » devient « Envoyer » (2026-12-02, #21307, parapluie #21305)
+
+**Contexte.** Directive porteur du 2026-12-02, sur une capture iOS : le lien s'affichait EN PLUS de la carte, la carte répétait sous le média son type et sa légende, une barre du bas portait copier et ouvrir, et ouvrir menait au détail. Deux précisions du porteur le même jour : la zone du bas porte le TEXTE du contenu et ses icônes de traduction, et rien s'il n'a pas de texte ; « Envoyer » = dans Meeshy, « Partager » = hors Meeshy, ce dernier vivant SEULEMENT dans la vue d'envoi.
+
+**Décision.**
+- **La carte remplace le lien, à l'affichage seulement** : `withoutEmbeddedLink` (`lib/links/embedded-link.ts`) retire du texte LU l'adresse que la carte représente, préfixe « 🔗 Réel de X : » compris ; `electEmbeddedLink` élit ce lien comme `ContentLinkSlot` élit sa carte (un lien suivi qui ne désigne rien passe la main, une panne rend l'adresse au texte), lu dans les MÊMES requêtes que la carte (`useEmbeddedLink`). Le texte stocké n'est jamais réécrit : un ancien client garde le lien. Bulle, rangée plate, publication du fil et légende de story.
+- **La carte n'a plus de barre du bas** : la zone sous la face ne porte que le texte servi par le Prisme et sa pastille ; sans texte, pas de zone. « Envoyer » se pose dans la rangée des compteurs, avant le favori, et ouvre la vue d'envoi (`openPublicationShare`).
+- **Toucher la carte ouvre le flux, jamais le détail** : le Feed positionné (`/feed?post=<id>`, `lib/feed/feed-focus.ts` : la publication en tête, cache des cartes d'abord), les réels, le groupe de stories, la page de l'humeur. Un visiteur sans compte suit l'adresse du contenu.
+- **Le composer montre la carte pendant la saisie** (`ComposerContentCard`) : champ d'une conversation et scène du studio.
+- **« Envoyer » partout** pour une publication, un réel, une story (libellés, menus ⋯, icône avion en papier). La vue d'envoi porte en tête « Partager » (feuille du système, repli copie), en bouton plein, puis « Enregistrer » quand l'entrée sait enregistrer le média (`SendSheetRequest.save`) et que la loi ne le retient pas, puis la copie.
+
+**La loi du partage suit.** `@meeshy/shared/utils/share-plan` offre désormais `save` sur une publication, un réel et une story, miroir de `SharePlanner.cardOffer` (#21306) ; la feuille ne pose « Enregistrer » que si la loi l'offre ET que l'entrée sait enregistrer le média, jamais quand la loi le retient (flamme, flou, vue unique).
+
+**Gardes.** `src/lib/links/embedded-link.test.ts`, `src/components/content-link-card.test.tsx`, `src/components/bubble-content-card.test.tsx`, `src/routes/story-chrome-content-card.test.tsx`, `src/components/composer-content-card.test.tsx`, `src/lib/feed/feed-focus.test.ts`, `src/components/send-sheet.test.tsx`.

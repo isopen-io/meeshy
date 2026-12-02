@@ -11,7 +11,7 @@
  */
 const fr = {
   'sendSheet.title.forward': 'Transférer',
-  'sendSheet.title.share': 'Partager',
+  'sendSheet.title.share': 'Envoyer',
   'sendSheet.title.sendTo': 'Envoyer à…',
   'sendSheet.cancel': 'Annuler',
   'sendSheet.caption.label': 'Message',
@@ -101,6 +101,7 @@ const fr = {
   'sendSheet.toast.sentMany': 'Envoyé à {count} destinataires',
   'sendSheet.toast.open': 'Ouvrir',
   'sendSheet.toast.failed': 'L’envoi n’est pas parti',
+  'sendSheet.action.save': 'Enregistrer',
   'sendSheet.action.copyText': 'Copier le texte',
   'sendSheet.textCopied': 'Texte copié',
   'sendSheet.piece.remove': 'Retirer {name}',

@@ -30,6 +30,8 @@ struct ReelShareSheets: ViewModifier {
     @Binding var outgoing: ShareableLink?
     @Binding var sent: SharedContentWrapper?
     let onClose: () -> Void
+    /// « Enregistrer » le réel depuis la vue d'envoi (#21306).
+    var onSave: (() -> Void)? = nil
     @Environment(\.routerCommands) private var router
 
     func body(content: Content) -> some View {
@@ -43,7 +45,7 @@ struct ReelShareSheets: ViewModifier {
                     actions: ShareSheetHostActions(onOpenConversation: { conversation in
                         onClose()
                         router.navigateToConversation(conversation)
-                    }),
+                    }, onSave: onSave),
                     onDismiss: { sent = nil }
                 )
                 .presentationDetents([.medium, .large])

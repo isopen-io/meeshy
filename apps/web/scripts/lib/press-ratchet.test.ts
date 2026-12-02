@@ -45,9 +45,11 @@ const sourcesOfTree = () =>
  * retour, et la règle #18412 l'exige DANS l'image du bouton, pas sur un
  * sibling. Dette nommée, pas un oubli : #21200. 898 sur l'arbre de la livraison
  * novembre-décembre fusionné avec dev (48baff04a3) : compte remesuré, le lot en
- * retire trois.
+ * retire trois. Soldée par #21307 (896) : le calque porte désormais son propre
+ * voile à l'appui (`.content-card-press:active`), dans SON image — il couvre
+ * la face.
  */
-const PLAFOND = { mute: 898, durations: 17 } as const;
+const PLAFOND = { mute: 896, durations: 17 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

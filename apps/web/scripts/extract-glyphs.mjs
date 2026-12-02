@@ -78,6 +78,8 @@ const OVERRIDES = {
   'bookmark-fill': join(CORE, 'fill/bookmark-fill.svg'),
   /** `eye-fill` (#21165) — le compteur de vues de la carte d'un contenu, blanc et plein sur le voile, comme le cœur et le signet. */
   'eye-fill': join(CORE, 'fill/eye-fill.svg'),
+  /** `paper-plane-tilt-fill` (#21307) — « Envoyer » dans la rangée des compteurs de la carte d'un contenu, plein comme ses voisins. */
+  'paper-plane-tilt-fill': join(CORE, 'fill/paper-plane-tilt-fill.svg'),
   /**
    * `coin-fill` (#6427) — la PIÈCE des Meeshes, PLEINE : à 18-20 px, à côté
    * d'un solde en gras, le contour de `coin` se perd, et c'est la silhouette
@@ -563,8 +565,13 @@ emit({
  *
  * `sparkle` (#9570) : le tres petit glyphe de POINTS qui precede « +99 » dans
  * la ligne de metadonnees d'une carte -- ce que le post a rapporte au lecteur.
+ *
+ * `paper-plane-tilt` (#21307) : « Envoyer », le seul geste de partage d'une
+ * publication, d'un reel et d'une story (directive porteur du 2026-12-02) --
+ * il ouvre la vue d'envoi de Meeshy, qui porte ensuite « Partager » hors
+ * Meeshy. `share-network` reste pour le COMPTE des partages.
  */
-const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note'];
+const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt'];
 
 emit({
   ids: FEED,
@@ -1121,10 +1128,10 @@ emit({
 });
 
 emit({
-  ids: ['arrow-clockwise', 'share-network', 'copy', 'circle-dashed', 'article', 'film-strip', 'video-camera', 'users-three'],
+  ids: ['arrow-clockwise', 'share-network', 'copy', 'circle-dashed', 'article', 'film-strip', 'video-camera', 'users-three', 'download-simple'],
   output: join(HERE, '../src/components/glyphs-send-sheet.ts'),
   constant: 'SEND_SHEET_GLYPHS',
-  role: "LE JEU DE LA FEUILLE D'ENVOI (#8884) : reessayer, plus d'options, copier le lien, les trois pastilles Publier (story, post, reel), la video et le groupe de l'apercu — charge avec la feuille a la demande, jamais dans le socle.",
+  role: "LE JEU DE LA FEUILLE D'ENVOI (#8884) : reessayer, partager hors Meeshy, enregistrer (#21307), copier le lien, les trois pastilles Publier (story, post, reel), la video et le groupe de l'apercu — charge avec la feuille a la demande, jamais dans le socle.",
 });
 
 /**
@@ -1141,10 +1148,10 @@ emit({
  * `smiley`, `fill-play` et `link-simple` restent au SOCLE, où ils vivent déjà.
  */
 emit({
-  ids: ['article', 'film-strip', 'circle-dashed', 'eye-fill', 'heart-fill', 'bookmark-fill', 'copy', 'arrow-square-out'],
+  ids: ['article', 'film-strip', 'circle-dashed', 'eye-fill', 'heart-fill', 'bookmark-fill', 'paper-plane-tilt-fill'],
   output: join(HERE, '../src/components/glyphs-content-card.ts'),
   constant: 'CONTENT_CARD_GLYPHS',
-  role: "LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type, la ligne de statistiques et la rangee d'action (copier le lien, ouvrir — #21175), charge avec la bulle et la carte du fil, jamais dans le socle.",
+  role: "LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type et la ligne de statistiques, Envoyer compris (#21307), charge avec la bulle et la carte du fil, jamais dans le socle.",
 });
 
 /**

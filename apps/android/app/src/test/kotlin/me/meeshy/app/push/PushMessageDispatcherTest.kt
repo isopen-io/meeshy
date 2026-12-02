@@ -5,6 +5,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import me.meeshy.sdk.model.call.CallStopPush
+import me.meeshy.sdk.auth.InMemorySavedAccountsStore
+import me.meeshy.sdk.model.auth.SavedAccount
 import me.meeshy.sdk.model.call.IncomingCallPush
 import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.session.SessionRepository
@@ -17,7 +19,11 @@ import org.junit.Test
  */
 class PushMessageDispatcherTest {
 
-    private class Fixture(observers: Set<PushObserver> = emptySet(), sessionUserId: String? = "me") {
+    private class Fixture(
+        observers: Set<PushObserver> = emptySet(),
+        sessionUserId: String? = "me",
+        saved: List<SavedAccount> = emptyList(),
+    ) {
         val session: SessionRepository = mockk { every { currentUserId } returns sessionUserId }
         val tokenStore = InMemoryTokenStore(jwt = "jwt").apply { userId = "me" }
         val callPresenter: IncomingCallNotificationPresenter = mockk(relaxed = true)
@@ -58,6 +64,7 @@ class PushMessageDispatcherTest {
             messagePresenter = messagePresenter,
             freshness = freshness,
             observers = observers,
+            savedAccounts = InMemorySavedAccountsStore(saved),
         )
     }
 
@@ -413,5 +420,54 @@ class PushMessageDispatcherTest {
 
         verify(exactly = 1) { fixture.messagePresenter.present(any()) }
         assertThat(log).containsExactly("prepersist")
+    }
+
+    private val ada = SavedAccount(id = "user-a", username = "ada", displayName = "Ada", avatarUrl = null, lastActiveAtMillis = 1L)
+
+    @Test
+    fun `#21303 le push d'un autre compte enregistre s'affiche, marque de son destinataire, et n'atteint aucun observateur`() {
+        val log = mutableListOf<String>()
+        val fixture = Fixture(setOf(RecordingObserver("prepersist", log)), saved = listOf(ada))
+
+        fixture.dispatcher.dispatch(push("type" to "new_message", "conversationId" to "c1", "body" to "Salut", "recipientUserId" to "user-a"))
+
+        verify(exactly = 1) {
+            fixture.messagePresenter.presentForAccount(match { it.payload.conversationId == "c1" }, BannerAddressee(accountId = "user-a", name = "Ada"))
+        }
+        verify(exactly = 0) { fixture.messagePresenter.present(any()) }
+        assertThat(log).isEmpty()
+    }
+
+    @Test
+    fun `#21303 un appel d'un autre compte enregistre ne sonne pas sous le compte actif`() {
+        val fixture = Fixture(saved = listOf(ada))
+
+        fixture.dispatcher.dispatch(
+            push("type" to "call", "callId" to "call-9", "callerUserId" to "caller-9", "conversationId" to "conv-1", "recipientUserId" to "user-a"),
+            nowMillis = 100,
+        )
+
+        verify(exactly = 0) { fixture.callPresenter.show(any()) }
+        verify(exactly = 0) { fixture.messagePresenter.presentForAccount(any(), any()) }
+    }
+
+    @Test
+    fun `#21303 une revocation d'un autre compte enregistre ne retire rien au compte actif`() {
+        val fixture = Fixture(saved = listOf(ada))
+
+        fixture.dispatcher.dispatch(push("type" to "notification_revoked", "notificationIds" to "n1", "recipientUserId" to "user-a"))
+
+        verify(exactly = 0) { fixture.revocationHandler.handle(any()) }
+        verify(exactly = 0) { fixture.messagePresenter.presentForAccount(any(), any()) }
+    }
+
+    @Test
+    fun `#21303 le push d'un compte que l'appareil ne connait pas reste ecarte`() {
+        val fixture = Fixture(saved = listOf(ada))
+
+        fixture.dispatcher.dispatch(push("type" to "new_message", "conversationId" to "c1", "body" to "Salut", "recipientUserId" to "user-x"))
+
+        verify(exactly = 0) { fixture.messagePresenter.present(any()) }
+        verify(exactly = 0) { fixture.messagePresenter.presentForAccount(any(), any()) }
     }
 }

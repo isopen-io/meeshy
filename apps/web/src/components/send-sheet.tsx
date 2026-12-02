@@ -301,12 +301,28 @@ export function SendSheet({
     );
   };
   const shareOut = (): void => {
+    if (request.shareOut !== undefined) {
+      request.shareOut();
+      frame.current?.dismiss();
+      return;
+    }
     if (host.share !== undefined) {
       void host.share(url === undefined ? {} : { url }).then(() => reportShared('native_sheet'), () => undefined);
       return;
     }
     if (url !== undefined) copy(url, 'sendSheet.linkCopied', 'copy_link');
   };
+
+  const saving = request.save;
+  const saveMedia =
+    saving === undefined
+      ? undefined
+      : (): void => {
+          void saving().then(
+            (notice) => setNotice(translate(language, notice)),
+            () => setNotice(translate(language, 'media.viewer.save_failed')),
+          );
+        };
 
   /* « MODIFIER DANS LE STUDIO » (#9286, D2) — l'action immédiate : la feuille se ferme, la légende suit. */
   const composeSeed = plan.actions.includes('studio') && request.intent === 'share' ? studioSeedOfShare(payload, caption) : null;
@@ -319,11 +335,14 @@ export function SendSheet({
 
   const actions = ((): readonly ActionButton[] => {
     const list: ActionButton[] = [];
+    /* « PARTAGER » EN TÊTE (#21307, directive porteur du 2026-12-02) : le seul
+       chemin hors Meeshy, plein et bien visible ; à côté, l'enregistrement et la copie. */
+    if (plan.actions.includes('share-out') && (url !== undefined || request.moreOptions !== undefined || request.shareOut !== undefined)) list.push({ id: 'share-out', label: say('sendSheet.moreOptions'), glyph: 'share', onPress: shareOut, prominent: true });
+    if (saveMedia !== undefined && plan.actions.includes('save')) list.push({ id: 'save', label: say('sendSheet.action.save'), glyph: 'save', onPress: saveMedia });
     if (composeSeed !== null) list.push({ id: 'studio', label: say('sendSheet.compose'), glyph: 'studio', onPress: compose });
     const text = copyableTextOf(payload, plan.kept);
     if (plan.actions.includes('copy-text') && text !== '' && host.copy !== undefined) list.push({ id: 'copy-text', label: say('sendSheet.action.copyText'), glyph: 'copy', onPress: () => copy(text, 'sendSheet.textCopied', null) });
     if (plan.actions.includes('copy-link') && url !== undefined && host.copy !== undefined) list.push({ id: 'copy-link', label: say('sendSheet.copyLink'), glyph: 'copy', onPress: () => copy(url, 'sendSheet.linkCopied', 'copy_link') });
-    if (plan.actions.includes('share-out') && (url !== undefined || request.moreOptions !== undefined)) list.push({ id: 'share-out', label: say('sendSheet.moreOptions'), glyph: 'share', onPress: shareOut });
     return list;
   })();
 

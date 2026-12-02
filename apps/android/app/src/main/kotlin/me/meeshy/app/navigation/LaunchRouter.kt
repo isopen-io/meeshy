@@ -37,7 +37,15 @@ data class LaunchExtras(
     val composerSeed: String? = null,
     /** Le raccourci d'application touché ([LaunchShortcut]) : « Publier un post » ouvre le composeur du fil. */
     val shortcut: String? = null,
-)
+) {
+    companion object {
+        /** Le toucher d'une bannière rejoué après la bascule de compte qu'il a demandée (#21303). */
+        fun fromTap(data: Map<String, String>): LaunchExtras {
+            val tap = PushPayload.decode(data)
+            return LaunchExtras(conversationId = tap.conversationId, tap = tap, routeHint = data["route"])
+        }
+    }
+}
 
 /** Les raccourcis d'application que le lanceur dépose dans l'intent de lancement. */
 object LaunchShortcut {

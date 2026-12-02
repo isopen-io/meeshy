@@ -91,7 +91,7 @@ struct ContentLinkCardAuthorBand: View {
 
 // MARK: - Bande des compteurs
 
-/// 👁 vues · ♥ j'aime · 🔖 favori, chacun dans une cible de 44 × 44. Mon état se lit
+/// 👁 vues · ♥ j'aime · Envoyer · 🔖 favori, chacun dans une cible de 44 × 44. Mon état se lit
 /// au LISERÉ à l'accent de la conversation autour du glyphe blanc (assombri à 3:1,
 /// `AccentOnMedia`) : il change la forme du glyphe, pas seulement sa couleur, et le
 /// chiffre ne prend aucune couleur. Plus de compteur de commentaires (décision du
@@ -104,6 +104,8 @@ struct ContentLinkCardStatsBand: View {
     /// Présent seulement sur MA publication dont la passerelle sert la liste.
     let onOpenViewers: (() -> Void)?
     let onToggleLike: () -> Void
+    /// « Envoyer » (#21306) : la vue d'envoi Meeshy du contenu, juste avant le favori.
+    let onSend: () -> Void
     let onToggleBookmark: () -> Void
 
     var body: some View {
@@ -113,6 +115,7 @@ struct ContentLinkCardStatsBand: View {
                                       label: ContentLinkCardCopy.like, identifier: "content-link-card-like",
                                       action: onToggleLike)
             Spacer(minLength: 0)
+            ContentLinkCardSendButton(identifier: "content-link-card-send", action: onSend)
             ContentLinkCardToggleStat(symbol: "bookmark.fill", count: engagement.bookmarks, isOn: engagement.isBookmarked,
                                       ring: ring, label: ContentLinkCardCopy.favorite,
                                       identifier: "content-link-card-bookmark", action: onToggleBookmark)
@@ -135,6 +138,32 @@ struct ContentLinkCardStatsBand: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+    }
+}
+
+/// « Envoyer » sur la face : l'avion blanc des autres « Envoyer » de l'app, sans
+/// chiffre — il ouvre la vue d'envoi Meeshy, d'où l'on partage aussi hors de
+/// Meeshy, enregistre et copie.
+struct ContentLinkCardSendButton: View {
+    let identifier: String
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            HapticFeedback.light()
+            action()
+        } label: {
+            Image(systemName: "paperplane.fill")
+                .font(MeeshyFont.relative(ContentLinkCardFaceLayout.statGlyphSide, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .shadow(color: Color.black.opacity(0.45), radius: 1, x: 0, y: 1)
+                .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ContentLinkCardCopy.send)
+        .accessibilityHint(ContentLinkCardCopy.sendHint)
+        .accessibilityIdentifier(identifier)
     }
 }
 
