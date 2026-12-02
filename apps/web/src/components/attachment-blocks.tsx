@@ -47,6 +47,7 @@ import { MaskedAttachment } from './masked-attachment';
 import { MediaGrid } from './media-grid';
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
 import { VoiceFileName, VoiceKindHeading, VoiceProgressBar, VoiceTranscribeZone } from './voice-bubble-parts';
+import { VoiceConsentNotice } from './voice-consent-notice';
 import { VeilRevealContext, revealedAttachment, useAttachmentMasked } from './view-once-opened';
 
 /**
@@ -680,6 +681,8 @@ export function Attachments({
           />
         ),
       )}
+      {/* LA NOTE SOUS MON VOCAL (#16419) — une par message, sous mes vocaux seulement. */}
+      {isMine && audio.length > 0 ? <VoiceConsentNotice language={currentInterfaceLanguage()} {...(deps !== undefined ? { deps } : {})} /> : null}
 
       {nonMedia.map((attachment, i) =>
         maskedAttachment(attachment) ? (

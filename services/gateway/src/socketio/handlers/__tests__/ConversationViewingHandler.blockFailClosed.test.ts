@@ -77,7 +77,6 @@ function makeWorld(blocks: Readonly<Record<string, readonly string[]>> = { [ALIC
 
   const connectedUsers = new Map<string, any>();
   const socketToUser = new Map<string, string>();
-  const userSockets = new Map<string, Set<string>>();
 
   const handler = new ConversationViewingHandler({
     io: io as any,
@@ -91,7 +90,6 @@ function makeWorld(blocks: Readonly<Record<string, readonly string[]>> = { [ALIC
   const connect = (userId: string, socketId: string, rooms: readonly string[] = [CONV]) => {
     connectedUsers.set(userId, { id: userId, socketId, isAnonymous: false, language: 'fr' });
     socketToUser.set(socketId, userId);
-    userSockets.set(userId, new Set([...(userSockets.get(userId) ?? []), socketId]));
     const direct: Array<{ event: string; data: unknown }> = [];
     const socket = {
       id: socketId,

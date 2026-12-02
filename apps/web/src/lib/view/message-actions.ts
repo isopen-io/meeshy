@@ -59,6 +59,7 @@ export type MessageActionId =
   | 'openInMaps'
   | 'copyAddress'
   | 'saveContact'
+  | 'viewResults'
   | 'edit'
   | 'copy'
   | 'forward'
@@ -93,6 +94,7 @@ export type MessageMenuGlyph =
   | 'arrowClockwise'
   | 'arrowSquareOut'
   | 'mapPin'
+  | 'chartBar'
   | 'pushPin'
   | 'prohibit'
   | 'lockSimple'
@@ -139,6 +141,7 @@ const PIECES_LABELS = {
   copyLink: 'message.link.copy',
   openInMaps: 'message.location.open',
   copyAddress: 'message.location.copy',
+  viewResults: 'message.poll.viewResults',
   pin: 'message.pin.action',
   unpin: 'message.unpin.action',
   delete: 'message.delete.action',
@@ -166,6 +169,7 @@ const GLYPHS: Readonly<Record<MessageActionId, MessageMenuGlyph>> = {
   openInMaps: 'mapPin',
   copyAddress: 'copy',
   saveContact: 'downloadSimple',
+  viewResults: 'chartBar',
   edit: 'pencilSimple',
   copy: 'copy',
   forward: 'arrowBendUpRight',
@@ -392,6 +396,8 @@ const SERVABLE: Readonly<Partial<Record<PolicyActionId, Servable>>> = {
   openInMaps: { id: 'openInMaps', offered: (ctx) => ctx.place != null && labels(ctx) },
   copyAddress: { id: 'copyAddress', offered: (ctx) => ctx.place != null && labels(ctx) && exportsOut(ctx) },
   saveContact: { id: 'saveContact', offered: exportsOut },
+  /* Le sondage (#12639) : ses résultats vivent chez le serveur — jamais d'un envoi encore local. */
+  viewResults: { id: 'viewResults', offered: (ctx) => labels(ctx) && ctx.actions?.content.flags.optimistic === false },
   edit: { id: 'edit', offered: (ctx) => ctx.canEdit === true && ctx.hasText && editsHere(ctx) },
   copy: { id: 'copy', offered: copyable },
   forward: { id: 'forward', offered: (ctx) => ctx.canForward },

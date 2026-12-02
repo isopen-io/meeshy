@@ -90,6 +90,10 @@ export type FamilleDePorte =
 
 export const PORTES_DELIBEREMENT_LARGES: ReadonlyMap<string, string> = new Map([
   [
+    'routes/conversations/sharing-invite.ts#clause:id: verdict.participantId',
+    "Aucun APPELANT : `POST …/invite` relit, par sa clé primaire, la ligne que `admitConversationMember` VIENT d'écrire pour la personne ajoutée (#4557) — l'identifiant sort du verdict de l'admission, jamais de la requête. La lecture n'autorise rien : l'appartenance de l'inviteur, son rang et l'entrée de la cible sont jugés en amont, et elle ne sert qu'à composer la réponse par `serializeConversationParticipant`.",
+  ],
+  [
     'services/conversations/salonWithdrawalReplay.ts#clause:id: participantId, isActive: true',
     "Aucun APPELANT : le rejeu horaire d'une fermeture de salon manquée (#20950, #21034) lit, par sa clé primaire, la ligne qu'il va refermer — l'identifiant vient du registre de la passerelle, jamais d'une requête. La lecture n'autorise rien : elle prend l'état d'avant, que la fermeture exige ensuite dans son `where`. Un banni-mais-actif y est précisément ce qu'on referme ; resserrer le laisserait actif.",
   ],

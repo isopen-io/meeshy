@@ -66,6 +66,7 @@ final class CallDeclineMessenger: CallDeclineMessengerProviding {
         let item = OfflineQueueItem(
             conversationId: plan.conversationId,
             content: plan.content,
+            clientMessageId: ClientMessageId.generate(),
             originalLanguage: plan.originalLanguage,
             replyToId: nil
         )
