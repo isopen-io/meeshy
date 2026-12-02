@@ -136,6 +136,8 @@ export function relativesMapAdmitsBlood(readerId: string, headers: Parameters<ty
  * dernier point de chaque Sang qui me l'a consenti (derrière le drapeau de la position du Sang et
  * le plancher de version des routes de cercles, jugé comme l'historique — sous le plancher, le
  * champ manque au lieu de refuser toute la carte) et les partages qui me visaient, terminés depuis moins d'un jour.
+ *
+ * `private, no-store` (#21322) : des positions ne survivent dans aucun cache, pas même celui de l'appareil.
  */
 export function registerRelationLocations(fastify: FastifyInstance): void {
   const reads = relationLimiter(fastify, 'rel:locations:u', 120);
@@ -170,6 +172,7 @@ export function registerRelationLocations(fastify: FastifyInstance): void {
         },
         { bbox, include: parseSharedLocationIncludes(query?.include) },
       );
+      reply.header('Cache-Control', 'private, no-store');
       return sendSuccess(reply, map);
     } catch (error) {
       logError(fastify.log, 'Shared locations snapshot error:', error);
