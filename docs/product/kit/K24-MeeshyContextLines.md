@@ -85,16 +85,20 @@ K24 promeut le plus complet et ne rebranche ni ne supprime rien dans ce lot. Jum
 
 Supprimés par les lots d'intégration I2, I4, I7, I10 (voir le registre).
 
-## 7 bis. Jumeaux (Android)
+## 7 bis. Android
 
-La fiche ne disait rien d'Android ; ce lot la complète. Composant : `apps/android/sdk-ui/src/main/kotlin/me/meeshy/ui/component/kit/MeeshyContextLines.kt` (lois, recette) et `MeeshyContextLinesViews.kt` (vues : `MeeshyContextSoundLine`, `MeeshyContextReferenceLine`, `MeeshyContextReference`, `MeeshyContextChip`). Miroir fidèle de l'API iOS, sauf : `leading` est un paramètre `@Composable` nullable ; la puce dessine son chevron (pas de dépendance aux icônes étendues) ; l'échelle de texte est plafonnée à ×1,5 par `Density`.
+Composant : `apps/android/sdk-ui/src/main/kotlin/me/meeshy/ui/component/kit/` — `MeeshyContextLines.kt` (énumérés, recette, onde, loi 13), `MeeshyContextLinesViews.kt` (encre, texte, geste, ligne de son) et `MeeshyContextLinesRows.kt` (`MeeshyContextReference`, ligne de références, puce). Mêmes noms, mêmes paramètres et mêmes défauts qu'iOS ; la recette lit les jetons (`MeeshyControlSize`, `MeeshySpacing`, `MeeshyFontSize`, `MeeshyIconSize`) et K02 (`DISABLED_OPACITY`, `LONG_PRESS_MILLIS`, jeu de 10 dp), jamais un chiffre de plus. Témoins : `MeeshyContextLinesTest` (recette et loi 13 lues dans les vecteurs, cible, gardes de source) et `MeeshyContextLinesBehaviorTest` (Robolectric : noms, rôles, valeur, toucher, appui long, désactivé, loi 13, disque) ; catalogue `KitCatalogK24.kt` (les onze états d'iOS) et `KitCatalogK24Test` ; instantanés `feature/kit/src/test/snapshots/MeeshyContextLines/`, enregistrés par `android.yml` (`record_snapshots`).
 
-Jumeaux Android à promouvoir par les lots d'intégration (registre, `android_existant`) :
-- la ligne de son : `SoundTraceRow` ;
-- la ligne de références : `ComposerSceneReferenceFooter` ;
-- la puce : `AudiencePastille`.
+Ce que la plateforme impose, et seulement cela :
+- `.disabled` d'iOS devient le paramètre `enabled` (Compose n'a pas d'environnement d'activation) ; `hint` devient l'étiquette du clic (`onClickLabel`), comme K02.
+- `leading` est un paramètre `@Composable` nullable (au lieu du second init) ; la note par défaut est `MeeshyIcons.MusicNote`, le chevron `MeeshyIcons.ChevronDown`, tourné d'un demi-tour quand `isExpanded` (200 ms, immédiat sous « réduire les animations »).
+- La cible de 48 dp vient de l'agrandissement de Compose (symétrique, et seulement là où aucun autre élément n'est touché : il ne vole jamais le contenu) ; la loi `hitRect` reste tenue par les vecteurs.
+- `ViewThatFits` devient une mesure intrinsèque (`SubcomposeLayout`) : le disque n'est composé que s'il sert. Le plafond Dynamic Type devient `boundedScale(1.5)`.
+- `updatesFrequently` ne pose aucune région vivante : TalkBack lit déjà le changement de valeur de l'élément focalisé, une région vivante annoncerait chaque seconde du chrono hors du focus.
+- `MeeshyContextReference` compare son action par identité (iOS : par présence). Compose mémorise déjà les fermetures de l'hôte ; une égalité aveugle à l'action sauterait une ligne dont la fermeture a changé de capture.
+- L'estompe de la ligne qui déborde est celle de K04 (`fadingEdges`, `rememberEdgeFades`, largeur `EDGE_FADE_DP` = 44) ; l'opacité d'appui s'anime dans la seule phase de dessin.
 
-Aucun n'est rebranché ni supprimé par K24.
+Jumeaux Android à promouvoir par les lots d'intégration (registre, `android_existant`) : `SoundTraceRow` (ligne de son), `ComposerSceneReferenceFooter` (ligne de références), `AudiencePastille` (puce). Aucun n'est rebranché ni supprimé par K24.
 
 ## 8. Témoins
 

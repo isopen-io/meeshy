@@ -1,21 +1,20 @@
 package me.meeshy.feature.kit
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
-import me.meeshy.ui.component.kit.MeeshyContextAlignment
 import me.meeshy.ui.component.kit.MeeshyContextChip
-import me.meeshy.ui.component.kit.MeeshyContextHaptic
-import me.meeshy.ui.component.kit.MeeshyContextReferenceItem
+import me.meeshy.ui.component.kit.MeeshyContextLinesRecipe
+import me.meeshy.ui.component.kit.MeeshyContextReference
 import me.meeshy.ui.component.kit.MeeshyContextReferenceLine
 import me.meeshy.ui.component.kit.MeeshyContextSoundLine
 import me.meeshy.ui.component.kit.MeeshyContextSurface
@@ -60,104 +59,94 @@ internal val entryK24: MeeshyKitCatalogEntry = MeeshyKitCatalogEntry(
     ),
 )
 
-/** Contenu de démonstration fixe, sans appel réseau ni type du composer (fiche K24 § 8). */
+/** Contenu de démonstration fixe, sans appel réseau ni type du composer (fiche K24 § 8). Miroir de `MeeshyContextLinesSample`. */
 private val sampleLevels: List<Float> = listOf(0.2f, 0.7f, 0.4f, 0.9f, 0.5f, 0.3f, 0.8f, 0.6f, 0.45f, 0.75f)
 
-private val sampleReferences: List<MeeshyContextReferenceItem> = listOf(
-    MeeshyContextReferenceItem(text = "#dakar", spokenLabel = "Hashtags : dakar", action = {}),
-    MeeshyContextReferenceItem(text = "Avec @karim", spokenLabel = "Avec karim", action = {}),
+private val sampleReferences: List<MeeshyContextReference> = listOf(
+    MeeshyContextReference(id = "h", text = "#dakar", spokenLabel = "Hashtags : dakar", action = {}),
+    MeeshyContextReference(id = "a", text = "Avec @karim", spokenLabel = "Avec karim", action = {}),
 )
+
+/** Une ligne pressée se montre à l'opacité de l'appui, comme iOS la pose dans son catalogue. */
+private fun pressedLine(isPressed: Boolean): Modifier =
+    if (isPressed) Modifier.alpha(MeeshyContextLinesRecipe.PRESSED_OPACITY) else Modifier
 
 /** L'échantillon d'un état K24 : le vrai composant, posé sur le fond de son état. */
 @Composable
 internal fun ContentK24(state: MeeshyKitCatalogState, isPressed: Boolean) {
+    val pressed: Boolean? = if (isPressed) true else null
     when (state.id) {
-        STATE_SON -> Column(modifier = Modifier.fillMaxWidth().padding(MeeshySpacing.sm)) {
-            MeeshyContextSoundLine(
-                label = "Son de fond, Afro Sunset, Awa, 15 secondes",
-                modifier = Modifier.padding(bottom = MeeshySpacing.sm),
-                title = "Afro Sunset · Awa",
-                levels = sampleLevels,
-                detail = "0:15",
-                systemImage = MeeshyIcons.MusicNote,
-                action = {},
-            )
-        }
-        STATE_SON_VOCAL -> MeeshyContextSoundLine(
-            label = "Message vocal, 12 secondes",
+        STATE_SON -> MeeshyContextSoundLine(
+            label = "Son de fond, Afro Sunset, Awa, 15 secondes",
+            modifier = pressedLine(isPressed),
+            title = "Afro Sunset · Awa",
             levels = sampleLevels,
-            detail = "0:12",
+            detail = "0:15",
+            action = {},
         )
-        STATE_REFERENCES -> MeeshyContextReferenceLine(label = "Références", references = sampleReferences)
+        STATE_SON_VOCAL -> MeeshyContextSoundLine(label = "Message vocal, 12 secondes", levels = sampleLevels, detail = "0:12")
+        STATE_REFERENCES -> MeeshyContextReferenceLine(label = "Références", references = sampleReferences, modifier = pressedLine(isPressed))
         STATE_REFERENCES_LIEU -> MeeshyContextReferenceLine(
             label = "Références",
             references = listOf(
-                MeeshyContextReferenceItem(text = "Plage de Ngor", spokenLabel = "Lieu : Plage de Ngor", systemImage = MeeshyIcons.Location),
-                MeeshyContextReferenceItem(text = "#dakar", spokenLabel = "Hashtags : dakar"),
+                MeeshyContextReference(id = "l", text = "Plage de Ngor", spokenLabel = "Lieu : Plage de Ngor", systemImage = MeeshyIcons.Location),
+                MeeshyContextReference(id = "h", text = "#dakar", spokenLabel = "Hashtags : dakar"),
             ),
         )
-        STATE_REFERENCES_DEBORD -> Column(modifier = Modifier.width(240.dp)) {
-            MeeshyContextReferenceLine(
-                label = "Références",
-                references = sampleReferences + MeeshyContextReferenceItem(
-                    text = "#ngor #soleil #vacances",
-                    spokenLabel = "Hashtags : ngor, soleil, vacances",
-                ),
-            )
-        }
-        STATE_PUCE -> MeeshyContextChip(
-            label = "Audience",
-            title = "Amis",
-            systemImage = MeeshyIcons.Groups,
-            tone = MeeshyGlassTone.Deep,
-            isPressed = if (isPressed) true else null,
-            action = {},
-        )
-        STATE_PUCE_CLAIRE -> MeeshyContextChip(
-            label = "Audience",
-            title = "Amis",
-            systemImage = MeeshyIcons.Groups,
-            tone = MeeshyGlassTone.OnLight,
-            isPressed = if (isPressed) true else null,
-            action = {},
-        )
-        STATE_PUCE_HORS_SCENE -> MeeshyContextChip(
-            label = "Audience",
-            title = "Amis",
-            systemImage = MeeshyIcons.Groups,
-            tone = MeeshyGlassTone.Plain,
-            isPressed = if (isPressed) true else null,
-            action = {},
+        STATE_REFERENCES_DEBORD -> MeeshyContextReferenceLine(
+            label = "Références",
+            references = sampleReferences + MeeshyContextReference(
+                id = "h3",
+                text = "#ngor #soleil #vacances",
+                spokenLabel = "Hashtags : ngor, soleil, vacances",
+            ),
+            modifier = Modifier.width(REFERENCES_OVERFLOW_WIDTH),
         )
         STATE_PUCE_CHRONO -> MeeshyContextChip(
             label = "Durée de la capture",
             title = "",
-            systemImage = null,
             detail = "0:04",
             tone = MeeshyGlassTone.Deep,
             updatesFrequently = true,
             leading = { Box(Modifier.size(MeeshyIconSize.xxs).background(MeeshyPalette.ErrorStrong, CircleShape)) },
         )
-        STATE_PUCE_DISQUE -> Row(modifier = Modifier.width(MeeshyControlSize.tapTarget)) {
+        STATE_PUCE_DISQUE -> Box(Modifier.width(MeeshyControlSize.tapTarget), contentAlignment = Alignment.Center) {
             MeeshyContextChip(
                 label = "Audience",
                 title = "Amis proches et famille",
-                systemImage = MeeshyIcons.Groups,
+                systemImage = MeeshyIcons.GroupsFilled,
                 tone = MeeshyGlassTone.Deep,
-                isPressed = if (isPressed) true else null,
+                isPressed = pressed,
                 action = {},
             )
         }
-        STATE_THEME -> Column(modifier = Modifier.padding(MeeshySpacing.sm)) {
+        STATE_THEME -> Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
             MeeshyContextSoundLine(
                 label = "Son de fond, Afro Sunset, Awa",
                 title = "Afro Sunset · Awa",
+                levels = emptyList(),
                 surface = MeeshyContextSurface.Theme,
                 action = {},
-                haptic = MeeshyContextHaptic.None,
             )
-            MeeshyContextChip(label = "Audience", title = "Amis", systemImage = MeeshyIcons.Groups, tone = MeeshyGlassTone.Theme, action = {})
-            MeeshyContextReferenceLine(label = "Références", references = sampleReferences, alignment = MeeshyContextAlignment.Leading)
+            MeeshyContextChip(label = "Audience", title = "Amis", systemImage = MeeshyIcons.GroupsFilled, tone = MeeshyGlassTone.Theme, action = {})
+            MeeshyContextReferenceLine(label = "Références", references = sampleReferences, surface = MeeshyContextSurface.Theme)
         }
+        else -> MeeshyContextChip(
+            label = "Audience",
+            title = "Amis",
+            systemImage = MeeshyIcons.GroupsFilled,
+            tone = chipTone(state.id),
+            isPressed = pressed,
+            action = {},
+        )
     }
+}
+
+/** La largeur où trois références débordent (iOS : `.frame(width: 240)`). */
+private val REFERENCES_OVERFLOW_WIDTH = 240.dp
+
+private fun chipTone(stateId: String): MeeshyGlassTone = when (stateId) {
+    STATE_PUCE_CLAIRE -> MeeshyGlassTone.OnLight
+    STATE_PUCE_HORS_SCENE -> MeeshyGlassTone.Plain
+    else -> MeeshyGlassTone.Deep
 }

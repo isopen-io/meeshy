@@ -3,122 +3,250 @@ package me.meeshy.ui.component.kit
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import me.meeshy.ui.theme.MeeshyControlSize
 import org.junit.Test
 
 /**
- * K24 — MeeshyContextLines, miroir de `MeeshyContextLinesTests` (iOS) : lois pures, recette et vecteurs. Les composables
- * se voient dans les instantanés ; ici, seul ce qui se décide sans écran.
+ * K24 — MeeshyContextLines lu comme des LOIS : la recette, l'onde, la loi 13, la cible par débord, puis les gardes de
+ * source (le verre par K01 seul, aucune couleur ni rayon en dur, aucun type du composer ni des appels). Les valeurs
+ * viennent du fichier de vecteurs qu'écrit iOS (`docs/product/kit/K24-MeeshyContextLines.vectors.json`). Miroir de
+ * `MeeshyContextLinesTests` (iOS) ; le rendu, les gestes et l'accessibilité vivent dans `MeeshyContextLinesBehaviorTest`.
  */
 class MeeshyContextLinesTest {
 
+    // region Recette et vecteurs
+
     @Test
-    fun `la recette porte les jetons de la planche`() {
-        assertThat(MeeshyContextLinesRecipe.BAR_COUNT).isEqualTo(18)
-        assertThat(MeeshyContextLinesRecipe.WAVE_FLOOR).isWithin(1e-6f).of(2f / 12f)
-        assertThat(MeeshyContextLinesRecipe.TEXT_OPACITY).isWithin(1e-6f).of(0.85f)
-        assertThat(MeeshyContextLinesRecipe.PRESSED_OPACITY).isWithin(1e-6f).of(0.7f)
-        assertThat(MeeshyContextLinesRecipe.HOVER_OPACITY).isWithin(1e-6f).of(0.85f)
-        assertThat(MeeshyContextLinesRecipe.FADE_WIDTH).isEqualTo(44.dp)
-        assertThat(MeeshyContextLinesRecipe.FADE_DURATION_MILLIS).isEqualTo(200)
-        assertThat(MeeshyContextLinesRecipe.MAX_TEXT_SCALE).isWithin(1e-6f).of(1.5f)
-        assertThat(MeeshyContextLinesRecipe.MIN_TARGET).isEqualTo(44.dp)
+    fun `la recette porte les valeurs des vecteurs`() {
+        val recipe = vectors().getValue("recette").jsonObject
+
+        assertThat(MeeshyContextLinesRecipe.BAR_COUNT).isEqualTo(recipe.int("barCount"))
+        assertThat(MeeshyContextLinesRecipe.WAVE_FLOOR.toDouble()).isWithin(1e-6).of(recipe.double("waveFloor"))
+        assertThat(MeeshyContextLinesRecipe.PRESSED_OPACITY.toDouble()).isWithin(1e-6).of(recipe.double("pressedOpacity"))
+        assertThat(MeeshyContextLinesRecipe.HOVER_OPACITY.toDouble()).isWithin(1e-6).of(recipe.double("hoverOpacity"))
+        assertThat(MeeshyContextLinesRecipe.LONG_PRESS_MILLIS).isEqualTo((recipe.double("longPressDelay") * 1000).toLong())
+        assertThat(MeeshyContextLinesRecipe.FADE_WIDTH.value.toDouble()).isWithin(1e-6).of(recipe.double("fadeWidth"))
+        assertThat(MeeshyContextLinesRecipe.MAX_TEXT_SCALE.toDouble()).isWithin(1e-6).of(recipe.double("maxTextScale"))
+        assertThat(MeeshyContextLinesRecipe.CHIP_HEIGHT.value.toDouble()).isWithin(1e-6).of(recipe.double("chipHeight"))
+        assertThat(MeeshyContextLinesRecipe.MIN_TARGET.value.toDouble()).isWithin(1e-6).of(recipe.double("minimumTarget"))
+        assertThat(MeeshyContextLinesRecipe.WAVE_BAR_WIDTH.value.toDouble()).isWithin(1e-6).of(recipe.double("waveBarWidth"))
+        assertThat(MeeshyContextLinesRecipe.WAVE_BAR_PITCH.value.toDouble()).isWithin(1e-6).of(recipe.double("waveBarPitch"))
+        assertThat(MeeshyContextLinesRecipe.WAVE_HEIGHT.value.toDouble()).isWithin(1e-6).of(recipe.double("waveHeight"))
+        assertThat(MeeshyContextLinesRecipe.TEXT_OPACITY.toDouble()).isWithin(1e-6).of(recipe.double("textOpacity"))
+        assertThat(MeeshyContextLinesRecipe.WAVE_OPACITY.toDouble()).isWithin(1e-6).of(recipe.double("waveOpacity"))
+        assertThat(MeeshyContextLinesRecipe.FADE_DURATION_MILLIS).isEqualTo((recipe.double("fadeDuration") * 1000).toInt())
     }
 
     @Test
-    fun `sans relevé il n'y a pas d'onde`() {
+    fun `les mesures viennent des jetons et de K02, jamais d'un chiffre de plus`() {
+        assertThat(MeeshyContextLinesRecipe.CHIP_HEIGHT).isEqualTo(MeeshyControlSize.regular)
+        assertThat(MeeshyContextLinesRecipe.MIN_TARGET).isEqualTo(MeeshyControlSize.tapTarget)
+        assertThat(MeeshyContextLinesRecipe.DISABLED_OPACITY).isEqualTo(MeeshyGlassButtonRecipe.DISABLED_OPACITY)
+        assertThat(MeeshyContextLinesRecipe.LONG_PRESS_MILLIS).isEqualTo(MeeshyGlassButtonRecipe.LONG_PRESS_MILLIS)
+        assertThat(MeeshyContextLinesRecipe.LONG_PRESS_SLOP_DP).isEqualTo(MeeshyGlassButtonRecipe.LONG_PRESS_MAX_MOVEMENT_DP)
+        assertThat(MeeshyContextLinesRecipe.FADE_WIDTH.value).isEqualTo(MeeshyChipRecipe.EDGE_FADE_DP)
+    }
+
+    @Test
+    fun `chaque vecteur de la loi 13 rend la valeur attendue`() {
+        val law = vectors().getValue("loi13").jsonObject
+        law.rows("soundLineHasContent").forEach { row ->
+            val levels = row["levels"]?.takeUnless { it is JsonNull }?.jsonArray?.map { number(it).toFloat() }
+            assertWithMessage("soundLineHasContent $row")
+                .that(MeeshyContextLinesRule.soundLineHasContent(row.string("title"), levels, row.stringOrNull("detail")))
+                .isEqualTo(row.bool("attendu"))
+        }
+        law.rows("visibleReferences").forEach { row ->
+            assertThat(MeeshyContextLinesRule.visibleReferences(row.strings("entree"))).isEqualTo(row.strings("attendu"))
+        }
+        law.rows("separatorCount").forEach { row ->
+            val visible = List(row.int("visible")) { "#$it" }
+            assertThat(MeeshyContextLinesRule.separatorCount(visible)).isEqualTo(row.int("attendu"))
+        }
+        law.rows("showsChevron").forEach { row ->
+            assertWithMessage("showsChevron $row")
+                .that(MeeshyContextLinesRule.showsChevron(row.bool("hasAction"), row["requested"]?.jsonPrimitive?.booleanOrNull))
+                .isEqualTo(row.bool("attendu"))
+        }
+        law.rows("firesHaptic").forEach { row ->
+            assertWithMessage("firesHaptic $row")
+                .that(MeeshyContextLinesRule.firesHaptic(row.bool("hasAction"), haptic(row.string("haptic"))))
+                .isEqualTo(row.bool("attendu"))
+        }
+        law.rows("showsChip").forEach { row ->
+            assertWithMessage("showsChip $row")
+                .that(MeeshyContextLinesRule.showsChip(row.string("title"), glyphPresent = row.stringOrNull("glyph") != null))
+                .isEqualTo(row.bool("attendu"))
+        }
+        law.rows("chipValue").forEach { row ->
+            assertThat(MeeshyContextLinesRule.chipValue(row.string("title"), row.stringOrNull("detail"))).isEqualTo(row.string("attendu"))
+        }
+        law.rows("chipDetailOpacity").forEach { row ->
+            assertThat(MeeshyContextLinesRule.chipDetailOpacity(tone(row.string("tone"))).toDouble()).isWithin(1e-6).of(row.double("attendu"))
+        }
+        law.rows("lineOpacity").forEach { row ->
+            assertThat(MeeshyContextLinesRule.lineOpacity(row.bool("isPressed"), row.bool("isHovered")).toDouble())
+                .isWithin(1e-6).of(row.double("attendu"))
+        }
+    }
+
+    @Test
+    fun `la cible deborde du seul cote oppose au contenu, des deux pour la puce - vecteurs`() {
+        vectors().getValue("cible").jsonArray.map { it.jsonObject }.forEach { row ->
+            val height = row.double("height").toFloat()
+            val hit = MeeshyContextLinesRule.hitRect(
+                rect = Rect(left = 0f, top = 0f, right = 100f, bottom = height),
+                edge = edge(row.string("edge")),
+                minimum = MeeshyContextLinesRecipe.MIN_TARGET.value,
+            )
+            val expected = row.getValue("attendu").jsonObject
+            assertWithMessage("cible $row").that(hit.top.toDouble()).isWithin(1e-3).of(expected.double("y"))
+            assertWithMessage("cible $row").that(hit.height.toDouble()).isWithin(1e-3).of(expected.double("height"))
+        }
+    }
+
+    // endregion
+
+    // region Onde et ajustement
+
+    @Test
+    fun `sans releve il n'y a pas d'onde, un releve vide donne l'onde de repli bornee`() {
         assertThat(MeeshyContextWaveRule.bars(levels = null, count = 18)).isEmpty()
+        val fallback = MeeshyContextWaveRule.bars(levels = emptyList(), count = 18)
+
+        assertThat(fallback).hasSize(18)
+        assertThat(fallback.all { it >= MeeshyContextLinesRecipe.WAVE_FLOOR && it <= 1.0 }).isTrue()
     }
 
     @Test
-    fun `un relevé vide donne l'onde de repli, bornée au plancher et à 1`() {
-        val bars = MeeshyContextWaveRule.bars(levels = emptyList(), count = 18)
-
-        assertThat(bars).hasSize(18)
-        assertThat(bars.all { it >= MeeshyContextLinesRecipe.WAVE_FLOOR && it <= 1.0 }).isTrue()
-    }
-
-    @Test
-    fun `un relevé est échantillonné à la largeur demandée et borné`() {
-        val bars = MeeshyContextWaveRule.bars(levels = listOf(0f, 2f, 0.5f), count = 6)
+    fun `un releve est echantillonne a la largeur demandee, borne au plancher et a 1, NaN au plancher`() {
+        val bars = MeeshyContextWaveRule.bars(levels = listOf(0f, 2f, Float.NaN), count = 6)
 
         assertThat(bars).hasSize(6)
         assertThat(bars.first()).isWithin(1e-6).of(MeeshyContextLinesRecipe.WAVE_FLOOR.toDouble())
         assertThat(bars[2]).isWithin(1e-6).of(1.0)
+        assertThat(bars.last()).isWithin(1e-6).of(MeeshyContextLinesRecipe.WAVE_FLOOR.toDouble())
     }
 
     @Test
-    fun `une ligne de son sans titre, sans onde et sans detail ne s'affiche pas`() {
-        assertThat(MeeshyContextLinesRule.soundLineHasContent(title = "  ", levels = null, detail = null)).isFalse()
-        assertThat(MeeshyContextLinesRule.soundLineHasContent(title = "Titre", levels = null, detail = null)).isTrue()
-    }
-
-    @Test
-    fun `les references vides ou blanches disparaissent et ne separent pas`() {
-        val visible = MeeshyContextLinesRule.visibleReferences(listOf(" ", "#paris", "", "Avec @ana"))
-
-        assertThat(visible).containsExactly("#paris", "Avec @ana").inOrder()
-        assertThat(MeeshyContextLinesRule.separatorCount(visible)).isEqualTo(1)
-        assertThat(MeeshyContextLinesRule.referenceLineHasContent(listOf(" "))).isFalse()
-    }
-
-    @Test
-    fun `un chevron n'existe qu'avec une action`() {
-        assertThat(MeeshyContextLinesRule.showsChevron(hasAction = false, requested = true)).isFalse()
-        assertThat(MeeshyContextLinesRule.showsChevron(hasAction = true, requested = null)).isTrue()
-        assertThat(MeeshyContextLinesRule.showsChevron(hasAction = true, requested = false)).isFalse()
-    }
-
-    @Test
-    fun `l'haptique ne part que pour une action et une valeur light`() {
-        assertThat(MeeshyContextLinesRule.firesHaptic(hasAction = true, haptic = MeeshyContextHaptic.Light)).isTrue()
-        assertThat(MeeshyContextLinesRule.firesHaptic(hasAction = true, haptic = MeeshyContextHaptic.None)).isFalse()
-        assertThat(MeeshyContextLinesRule.firesHaptic(hasAction = false, haptic = MeeshyContextHaptic.Light)).isFalse()
-    }
-
-    @Test
-    fun `la valeur dite de la puce porte le titre puis le detail, jamais le nom`() {
-        assertThat(MeeshyContextLinesRule.chipValue(title = "Amis", detail = "3 personnes")).isEqualTo("Amis, 3 personnes")
-        assertThat(MeeshyContextLinesRule.chipValue(title = "Amis", detail = " ")).isEqualTo("Amis")
-    }
-
-    @Test
-    fun `le detail de la puce en onLight prend l'encre pleine`() {
-        assertThat(MeeshyContextLinesRule.chipDetailOpacity(MeeshyGlassTone.OnLight)).isEqualTo(1f)
-        assertThat(MeeshyContextLinesRule.chipDetailOpacity(MeeshyGlassTone.Deep))
-            .isWithin(1e-6f).of(MeeshyContextLinesRecipe.TEXT_OPACITY)
-    }
-
-    @Test
-    fun `une ligne pressee passe a 70 pour cent, survolee a 85, sans echelle`() {
-        assertThat(MeeshyContextLinesRule.lineOpacity(isPressed = true, isHovered = true))
-            .isWithin(1e-6f).of(MeeshyContextLinesRecipe.PRESSED_OPACITY)
-        assertThat(MeeshyContextLinesRule.lineOpacity(isPressed = false, isHovered = true))
-            .isWithin(1e-6f).of(MeeshyContextLinesRecipe.HOVER_OPACITY)
-        assertThat(MeeshyContextLinesRule.lineOpacity(isPressed = false, isHovered = false)).isEqualTo(1f)
-    }
-
-    @Test
-    fun `pas d'estompe si tout tient`() {
+    fun `la puce ne garde que le disque quand le libelle ne tient pas, et pas d'estompe si tout tient`() {
+        assertThat(MeeshyContextChipFit.showsTitle(titleWidth = 80.dp, available = 100.dp)).isTrue()
+        assertThat(MeeshyContextChipFit.showsTitle(titleWidth = 120.dp, available = 100.dp)).isFalse()
         assertThat(MeeshyContextLinesRule.needsFade(contentWidth = 100.dp, available = 120.dp)).isFalse()
         assertThat(MeeshyContextLinesRule.needsFade(contentWidth = 130.dp, available = 120.dp)).isTrue()
     }
 
+    // endregion
+
+    // region Gardes de source
+
     @Test
-    fun `la puce ne garde que le disque quand le libelle ne tient pas`() {
-        assertThat(MeeshyContextChipFit.showsTitle(titleWidth = 80.dp, available = 100.dp)).isTrue()
-        assertThat(MeeshyContextChipFit.showsTitle(titleWidth = 120.dp, available = 100.dp)).isFalse()
+    fun `le verre passe par K01 et par lui seul, jamais par une recette dessinee a la main`() {
+        val code = sources().values.joinToString("\n")
+
+        assertThat(code).contains("MeeshyGlass(")
+        listOf("MeeshyGlassRecipe", "LiquidGlassRecipe", "BlurEffect", "Modifier.blur", ".blur(", "drawBehind").forEach {
+            assertWithMessage("$it dans K24").that(code.contains(it)).isFalse()
+        }
     }
 
     @Test
-    fun `la cible d'une ligne de son deborde vers le haut, celle des references vers le bas`() {
-        val rect = Rect(left = 0f, top = 100f, right = 200f, bottom = 112f)
-
-        val top = MeeshyContextLinesRule.hitRect(rect, MeeshyContextHitEdge.Top, minimum = 44f)
-        val bottom = MeeshyContextLinesRule.hitRect(rect, MeeshyContextHitEdge.Bottom, minimum = 44f)
-
-        assertThat(top.height).isWithin(1e-3f).of(44f)
-        assertThat(top.bottom).isWithin(1e-3f).of(112f)
-        assertThat(bottom.top).isWithin(1e-3f).of(100f)
-        assertThat(bottom.height).isWithin(1e-3f).of(44f)
+    fun `les vues n'ont ni couleur, ni rayon, ni mesure en dur`() {
+        sources().filterKeys { it != LAWS }.forEach { (file, code) ->
+            listOf("Color(0x", "Color.White", "Color.Black", "RoundedCornerShape(", ".dp", ".sp").forEach {
+                assertWithMessage("$it dans $file").that(code.contains(it)).isFalse()
+            }
+        }
     }
+
+    @Test
+    fun `le kit reste agnostique - aucun type du composer ni des appels, aucun magasin nomme`() {
+        sources().forEach { (file, code) ->
+            listOf("me.meeshy.feature", "Composer", "Call", "Store", "Repository", "ViewModel").forEach {
+                assertWithMessage("$it dans $file").that(code.contains(it)).isFalse()
+            }
+        }
+    }
+
+    @Test
+    fun `aucune region vivante - le chrono ne parle pas a chaque seconde hors du focus`() {
+        assertThat(sources().values.joinToString("\n").contains("liveRegion")).isFalse()
+    }
+
+    // endregion
+
+    // region Aides
+
+    private fun haptic(name: String): MeeshyContextHaptic = when (name) {
+        "light" -> MeeshyContextHaptic.Light
+        "none" -> MeeshyContextHaptic.None
+        else -> error("haptique inconnue : $name")
+    }
+
+    private fun tone(name: String): MeeshyGlassTone = when (name) {
+        "deep" -> MeeshyGlassTone.Deep
+        "onLight" -> MeeshyGlassTone.OnLight
+        "plain" -> MeeshyGlassTone.Plain
+        "theme" -> MeeshyGlassTone.Theme
+        else -> error("ton inconnu : $name")
+    }
+
+    private fun edge(name: String): MeeshyContextHitEdge = when (name) {
+        "top" -> MeeshyContextHitEdge.Top
+        "bottom" -> MeeshyContextHitEdge.Bottom
+        "vertical" -> MeeshyContextHitEdge.Vertical
+        else -> error("bord inconnu : $name")
+    }
+
+    private fun JsonObject.rows(key: String): List<JsonObject> = getValue(key).jsonArray.map { it.jsonObject }
+
+    private fun JsonObject.string(name: String): String = getValue(name).jsonPrimitive.content
+
+    private fun JsonObject.stringOrNull(name: String): String? = this[name]?.takeUnless { it is JsonNull }?.jsonPrimitive?.contentOrNull
+
+    private fun JsonObject.strings(name: String): List<String> = getValue(name).jsonArray.map { it.jsonPrimitive.content }
+
+    private fun JsonObject.bool(name: String): Boolean = getValue(name).jsonPrimitive.booleanOrNull!!
+
+    private fun JsonObject.int(name: String): Int = double(name).toInt()
+
+    private fun JsonObject.double(name: String): Double = number(getValue(name))
+
+    private fun number(element: JsonElement): Double = element.jsonPrimitive.doubleOrNull ?: error("nombre attendu : $element")
+
+    private fun sources(): Map<String, String> = FILES.associateWith { file ->
+        File(repositoryRoot(), "$KIT/$file").readLines()
+            .filterNot { it.trim().startsWith("//") || it.trim().startsWith("*") || it.trim().startsWith("/*") }
+            .joinToString("\n")
+    }
+
+    private fun repositoryRoot(): File {
+        val start = File("").absoluteFile
+        return generateSequence(start) { it.parentFile }
+            .firstOrNull { File(it, VECTORS).isFile }
+            ?: File(start, "../..").canonicalFile.also { check(File(it, VECTORS).isFile) { "dépôt introuvable depuis ${start.absolutePath}" } }
+    }
+
+    private fun vectors(): JsonObject = Json.parseToJsonElement(File(repositoryRoot(), VECTORS).readText()).jsonObject
+
+    private companion object {
+        const val VECTORS = "docs/product/kit/K24-MeeshyContextLines.vectors.json"
+        const val KIT = "apps/android/sdk-ui/src/main/kotlin/me/meeshy/ui/component/kit"
+        const val LAWS = "MeeshyContextLines.kt"
+        val FILES = listOf(LAWS, "MeeshyContextLinesViews.kt", "MeeshyContextLinesRows.kt")
+    }
+
+    // endregion
 }

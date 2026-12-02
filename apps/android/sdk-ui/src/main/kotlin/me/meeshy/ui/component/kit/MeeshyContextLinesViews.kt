@@ -1,189 +1,187 @@
 package me.meeshy.ui.component.kit
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContentColor
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
-import me.meeshy.ui.haptics.MeeshyHaptics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import kotlinx.coroutines.flow.collectLatest
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
-import me.meeshy.ui.theme.MeeshyFontSize
-import me.meeshy.ui.theme.MeeshyIconSize
-import kotlin.math.min
+import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyMediaChromeColors
+import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.ui.theme.boundedScale
 
-private val mediaInk: Color = Color.White
+// region L'encre, le texte, le geste : un seul site (fiche § 4 et § 6)
 
-/** Un toucher : un impact (K02, site unique) puis l'action, ou rien si l'hôte joue son propre retour. */
-private fun performContextTap(haptic: MeeshyContextHaptic, haptics: MeeshyHaptics, action: () -> Unit) {
-    MeeshyGlassButtonTrigger.perform(
-        isEnabled = true,
-        haptic = haptic.glassHaptic,
-        play = { played -> if (played == MeeshyGlassButtonHaptic.Light) haptics.light() },
-        action = action,
+/** Les deux encres d'une ligne : le texte (et son glyphe), puis l'onde et les séparateurs. Miroir de `textInk` / `waveInk`. */
+@Immutable
+internal data class MeeshyContextInks(val text: Color, val faint: Color)
+
+/** `tint` remplace l'encre ; sinon celle des médias (jetons de la planche) ou celle du thème. */
+@Composable
+internal fun meeshyContextInks(surface: MeeshyContextSurface, tint: Color?): MeeshyContextInks {
+    if (tint == null && surface == MeeshyContextSurface.Media) {
+        return MeeshyContextInks(text = MeeshyMediaChromeColors.OnMediaSecondary, faint = MeeshyMediaChromeColors.OnMediaMuted)
+    }
+    val base = tint ?: when (surface) {
+        MeeshyContextSurface.Media -> MeeshyMediaChromeColors.OnMedia
+        MeeshyContextSurface.Theme -> MeeshyTheme.tokens.textPrimary
+    }
+    return MeeshyContextInks(
+        text = base.copy(alpha = MeeshyContextLinesRecipe.TEXT_OPACITY),
+        faint = base.copy(alpha = MeeshyContextLinesRecipe.WAVE_OPACITY),
     )
 }
 
-/** Un chevron dessiné : pas de dépendance aux icônes étendues. */
+/** Le texte de K24 : demi-gras, chiffres à chasse fixe, échelle de police plafonnée à ×1,5 (fiche § 5). */
 @Composable
-private fun Chevron(tint: Color, modifier: Modifier) {
-    Canvas(modifier = modifier) {
-        val stroke = size.minDimension * 0.12f
-        val path = Path().apply {
-            moveTo(size.width * 0.2f, size.height * 0.35f)
-            lineTo(size.width * 0.5f, size.height * 0.65f)
-            lineTo(size.width * 0.8f, size.height * 0.35f)
-        }
-        drawPath(path = path, color = tint, style = Stroke(width = stroke, cap = StrokeCap.Round))
-    }
-}
+internal fun meeshyContextTextStyle(size: TextUnit): TextStyle = TextStyle(
+    fontSize = size.boundedScale(MeeshyContextLinesRecipe.MAX_TEXT_SCALE),
+    fontWeight = FontWeight.SemiBold,
+    fontFeatureSettings = "tnum",
+)
 
-/** L'encre d'un élément : `tint` la remplace, sinon l'encre de la surface. Miroir de `ink` (iOS). */
-private fun inkFor(surface: MeeshyContextSurface, tint: Color?, contentColor: Color): Color =
-    tint ?: when (surface) {
-        MeeshyContextSurface.Media -> mediaInk
-        MeeshyContextSurface.Theme -> contentColor
-    }
-
-/** Le texte ne grandit que jusqu'à ×1,5 : au-delà, la ligne reste dans sa place (fiche K24 § 5). */
-@Composable
-private fun CappedTextScale(content: @Composable () -> Unit) {
-    val density = LocalDensity.current
-    CompositionLocalProvider(
-        LocalDensity provides Density(density.density, min(density.fontScale, MeeshyContextLinesRecipe.MAX_TEXT_SCALE)),
-        content = content,
-    )
+/** Un toucher (ou un appui long) de K24 : désactivé, rien ; sinon le retour du site unique de K02, puis l'action. */
+private fun fireContextAction(
+    enabled: Boolean,
+    haptic: MeeshyContextHaptic,
+    play: (MeeshyGlassButtonHaptic) -> Unit,
+    action: () -> Unit,
+) {
+    MeeshyGlassButtonTrigger.perform(isEnabled = enabled, haptic = haptic.glassHaptic, play = play, action = action)
 }
 
 /**
- * La ligne de son : une note, « titre · auteur », une onde de 18 barres. Un seul élément pour le lecteur d'écran ; un
- * toucher rouvre sa feuille. Miroir de `MeeshyContextSoundLine` (iOS).
+ * Le geste d'un élément de K24 (fiche § 4) : le toucher part une fois, au relâcher ; l'aide [hint] est l'étiquette du
+ * clic ; l'appui long (s'il existe) avale le relâcher qui le suit et s'offre au lecteur d'écran sous [longPressLabel],
+ * sinon sous [label]. Sans action, l'élément n'est pas un bouton : seul l'appui long reste. Miroir de `MeeshyContextGesture`.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-public fun MeeshyContextSoundLine(
+internal fun meeshyContextGesture(
+    source: MutableInteractionSource,
     label: String,
-    modifier: Modifier = Modifier,
-    title: String = "",
-    levels: List<Float>? = null,
-    detail: String? = null,
-    systemImage: ImageVector? = null,
-    alignment: MeeshyContextAlignment = MeeshyContextAlignment.Center,
-    hint: String? = null,
-    action: (() -> Unit)? = null,
-    onLongPress: (() -> Unit)? = null,
-    longPressLabel: String? = null,
-    haptic: MeeshyContextHaptic = MeeshyContextHaptic.Light,
-    surface: MeeshyContextSurface = MeeshyContextSurface.Media,
-    tint: Color? = null,
-    leading: (@Composable () -> Unit)? = null,
-) {
-    assert(label.isNotEmpty()) { "MeeshyContextSoundLine : le nom accessible est obligatoire" }
-    if (!MeeshyContextLinesRule.soundLineHasContent(title, levels, detail)) return
+    hint: String?,
+    enabled: Boolean,
+    haptic: MeeshyContextHaptic,
+    longPressLabel: String?,
+    action: (() -> Unit)?,
+    onLongPress: (() -> Unit)?,
+): Modifier {
     val haptics = rememberMeeshyHaptics()
-    val contentColor = LocalContentColor.current
-    val ink = inkFor(surface, tint, contentColor)
-    val hasAction = action != null
-    val source = remember { MutableInteractionSource() }
-    val isPressed by source.collectIsPressedAsState()
-    val bars = MeeshyContextWaveRule.bars(levels, MeeshyContextLinesRecipe.BAR_COUNT)
-    val rowAlignment = if (alignment == MeeshyContextAlignment.Leading) Arrangement.Start else Arrangement.Center
-
-    CappedTextScale {
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .graphicsLayer { alpha = MeeshyContextLinesRule.lineOpacity(isPressed, isHovered = false) }
-                .semantics(mergeDescendants = true) {
-                    contentDescription = label
-                    if (hint != null) stateDescription = hint
+    val play: (MeeshyGlassButtonHaptic) -> Unit = remember(haptics) { { _ -> haptics.light() } }
+    val longPressName = MeeshyGlassButtonAccessibilityState.longPressActionName(longPressLabel, label)
+    return when {
+        action != null && onLongPress == null -> Modifier.clickable(
+            interactionSource = source,
+            indication = null,
+            enabled = enabled,
+            onClickLabel = hint,
+            role = Role.Button,
+            onClick = { fireContextAction(enabled, haptic, play, action) },
+        )
+        action != null && onLongPress != null -> Modifier.combinedClickable(
+            interactionSource = source,
+            indication = null,
+            enabled = enabled,
+            onClickLabel = hint,
+            role = Role.Button,
+            onLongClickLabel = longPressName,
+            onLongClick = { fireContextAction(enabled, haptic, play, onLongPress) },
+            onClick = { fireContextAction(enabled, haptic, play, action) },
+        )
+        onLongPress != null && enabled -> Modifier
+            .semantics {
+                onLongClick(label = longPressName) {
+                    fireContextAction(enabled, haptic, play, onLongPress)
+                    true
                 }
-                .then(
-                    if (hasAction) {
-                        Modifier.clickable(
-                            interactionSource = source,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = {
-                                performContextTap(haptic, haptics) { action?.invoke() }
-                            },
-                        )
-                    } else {
-                        Modifier
-                    },
-                )
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = rowAlignment,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (leading != null) {
-                leading()
-                Spacer(Modifier.width(6.dp))
-            } else if (systemImage != null) {
-                Icon(systemImage, contentDescription = null, tint = ink.copy(alpha = MeeshyContextLinesRecipe.TEXT_OPACITY), modifier = Modifier.size(MeeshyIconSize.sm))
-                Spacer(Modifier.width(6.dp))
             }
-            if (title.isNotBlank()) {
-                Text(
-                    text = if (detail != null) "$title · $detail" else title,
-                    style = TextStyle(fontSize = MeeshyFontSize.small, fontWeight = FontWeight.SemiBold),
-                    color = ink.copy(alpha = MeeshyContextLinesRecipe.TEXT_OPACITY),
-                    maxLines = 1,
-                )
+            .pointerInput(onLongPress, haptic) {
+                detectTapGestures(onLongPress = { fireContextAction(enabled, haptic, play, onLongPress) })
             }
-            if (levels != null) {
-                Spacer(Modifier.width(8.dp))
-                WaveForm(bars = bars, ink = ink.copy(alpha = MeeshyContextLinesRecipe.WAVE_OPACITY))
-            }
-        }
+        else -> Modifier
     }
 }
 
-/** L'onde : 18 barres dessinées en une passe, chacune bornée au plancher. */
+/**
+ * L'opacité d'une ligne : 70 % à l'appui, 85 % au survol, sans échelle, sur 200 ms (immédiat sous « réduire les
+ * animations »). Lue dans la seule phase de dessin : l'appui ne recompose rien.
+ */
 @Composable
-private fun WaveForm(bars: List<Double>, ink: Color) {
+internal fun rememberContextLineOpacity(source: InteractionSource): State<Float> {
+    val reduceMotion = LocalReduceMotion.current
+    val isPressed = source.collectIsPressedAsState()
+    val isHovered = source.collectIsHoveredAsState()
+    val opacity = remember { Animatable(1f) }
+    LaunchedEffect(isPressed, isHovered, reduceMotion) {
+        snapshotFlow { MeeshyContextLinesRule.lineOpacity(isPressed.value, isHovered.value) }.collectLatest { target ->
+            if (reduceMotion) {
+                opacity.snapTo(target)
+            } else {
+                opacity.animateTo(target, tween(durationMillis = MeeshyContextLinesRecipe.FADE_DURATION_MILLIS, easing = EaseOut))
+            }
+        }
+    }
+    return opacity.asState()
+}
+
+/** L'opacité d'un élément désactivé : celle de K02. */
+internal fun contextEnabledOpacity(enabled: Boolean): Float = if (enabled) 1f else MeeshyContextLinesRecipe.DISABLED_OPACITY
+
+/** Ce que l'élément porte en image : jamais lu (le nom de l'élément le dit). */
+@Composable
+internal fun ContextSilent(content: @Composable () -> Unit) {
+    Box(Modifier.clearAndSetSemantics { }, contentAlignment = Alignment.Center) { content() }
+}
+
+// endregion
+
+// region L'onde
+
+/** L'onde : 18 barres au pas de 4, calculées une fois par relevé et dessinées en une passe. Fixe, jamais animée. */
+@Composable
+private fun MeeshyContextWave(bars: List<Double>, ink: Color) {
     Canvas(
         modifier = Modifier.size(
             width = MeeshyContextLinesRecipe.WAVE_BAR_PITCH * MeeshyContextLinesRecipe.BAR_COUNT,
@@ -205,223 +203,94 @@ private fun WaveForm(bars: List<Double>, ink: Color) {
     }
 }
 
-/** Une référence de la ligne : un bouton de sa feuille, nommé par [spokenLabel]. Miroir de `MeeshyContextReference`. */
-@Composable
-public fun MeeshyContextReference(
-    text: String,
-    spokenLabel: String,
-    modifier: Modifier = Modifier,
-    systemImage: ImageVector? = null,
-    hint: String? = null,
-    action: (() -> Unit)? = null,
-    haptic: MeeshyContextHaptic = MeeshyContextHaptic.Light,
-    ink: Color = mediaInk,
-) {
-    val haptics = rememberMeeshyHaptics()
-    val source = remember { MutableInteractionSource() }
-    val isPressed by source.collectIsPressedAsState()
-    Row(
-        modifier = modifier
-            .graphicsLayer { alpha = MeeshyContextLinesRule.lineOpacity(isPressed, isHovered = false) }
-            .semantics(mergeDescendants = true) {
-                contentDescription = spokenLabel
-                if (hint != null) stateDescription = hint
-            }
-            .then(
-                if (action != null) {
-                    Modifier.clickable(
-                        interactionSource = source,
-                        indication = null,
-                        role = Role.Button,
-                        onClick = { performContextTap(haptic, haptics) { action() } },
-                    )
-                } else {
-                    Modifier
-                },
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (systemImage != null) {
-            Icon(systemImage, contentDescription = null, tint = ink.copy(alpha = MeeshyContextLinesRecipe.TEXT_OPACITY), modifier = Modifier.size(MeeshyIconSize.sm))
-            Spacer(Modifier.width(4.dp))
-        }
-        Text(
-            text = text,
-            style = TextStyle(fontSize = MeeshyFontSize.subhead, fontWeight = FontWeight.SemiBold),
-            color = ink.copy(alpha = MeeshyContextLinesRecipe.TEXT_OPACITY),
-            maxLines = 1,
-        )
-    }
-}
+// endregion
+
+// region Ligne de son
 
 /**
- * La ligne de références : une rangée de segments séparés par « · ». Quand elle déborde, elle défile et s'estompe à
- * droite ; sinon elle tient posée. Une ligne vide n'existe pas. Miroir de `MeeshyContextReferenceLine` (iOS).
+ * **La ligne de son** : note (ou [leading]), « titre · auteur », onde, durée. Un seul élément pour le lecteur d'écran,
+ * nommé [label], bouton s'il y a une [action] ; l'hôte la pose au-dessus du contenu. Le titre cède la largeur, la durée
+ * jamais. Absente sans titre, sans onde et sans durée (loi 13). Miroir de `MeeshyContextSoundLine` (iOS).
+ *
+ * - [levels] : `null`, pas d'onde ; vide, onde de repli ; sinon relevé linéaire 0…1.
+ * - [enabled] faux : ni action, ni haptique, opacité de K02 (iOS : `.disabled`).
+ * - La cible tactile tient 48 dp par l'agrandissement de Compose, jamais par la mise en page (fiche § 5).
  */
 @Composable
-public fun MeeshyContextReferenceLine(
+public fun MeeshyContextSoundLine(
     label: String,
-    references: List<MeeshyContextReferenceItem>,
     modifier: Modifier = Modifier,
-    alignment: MeeshyContextAlignment = MeeshyContextAlignment.Center,
-    haptic: MeeshyContextHaptic = MeeshyContextHaptic.Light,
-    ink: Color = mediaInk,
-) {
-    val visible = MeeshyContextLinesRule.visibleItems(references) { it.text }
-    if (visible.isEmpty()) return
-    val scroll = rememberScrollState()
-    val overflows = scroll.maxValue > 0
-    CappedTextScale {
-        Row(
-            modifier = modifier
-                .semantics(mergeDescendants = false) { contentDescription = label }
-                .fillMaxWidth()
-                .horizontalScroll(scroll)
-                .then(
-                    if (overflows) {
-                        Modifier
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        colors = listOf(Color.Black, Color.Transparent),
-                                        startX = size.width - MeeshyContextLinesRecipe.FADE_WIDTH.toPx(),
-                                        endX = size.width,
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            }
-                    } else {
-                        Modifier
-                    },
-                ),
-            horizontalArrangement = if (alignment == MeeshyContextAlignment.Leading) Arrangement.Start else Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            visible.forEachIndexed { index, item ->
-                if (index > 0) {
-                    Text(
-                        text = "·",
-                        color = ink.copy(alpha = MeeshyContextLinesRecipe.WAVE_OPACITY),
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                }
-                MeeshyContextReference(
-                    text = item.text,
-                    spokenLabel = item.spokenLabel,
-                    systemImage = item.systemImage,
-                    hint = item.hint,
-                    action = item.action,
-                    haptic = haptic,
-                    ink = ink,
-                )
-            }
-        }
-    }
-}
-
-/** Un élément de la ligne de références : le texte affiché, son nom parlé et son action. */
-public data class MeeshyContextReferenceItem(
-    val text: String,
-    val spokenLabel: String,
-    val systemImage: ImageVector? = null,
-    val hint: String? = null,
-    val action: (() -> Unit)? = null,
-)
-
-/**
- * La puce de verre : un glyphe, un libellé, un chevron. Son verre passe par K01 ([MeeshyGlass]) ; un libellé trop long
- * ne garde que son disque. Miroir de `MeeshyContextChip` (iOS).
- */
-@Composable
-public fun MeeshyContextChip(
-    label: String,
-    title: String,
-    systemImage: ImageVector?,
-    modifier: Modifier = Modifier,
+    title: String = "",
+    levels: List<Float>? = null,
     detail: String? = null,
-    showsChevron: Boolean? = null,
-    isExpanded: Boolean? = null,
-    tone: MeeshyGlassTone? = null,
-    glassTint: Color? = null,
+    systemImage: ImageVector = MeeshyIcons.MusicNote,
+    hint: String? = null,
+    alignment: MeeshyContextAlignment = MeeshyContextAlignment.Center,
+    surface: MeeshyContextSurface = MeeshyContextSurface.Media,
     tint: Color? = null,
-    updatesFrequently: Boolean = false,
-    isPressed: Boolean? = null,
     haptic: MeeshyContextHaptic = MeeshyContextHaptic.Light,
+    enabled: Boolean = true,
+    onLongPress: (() -> Unit)? = null,
+    longPressLabel: String? = null,
     action: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
 ) {
-    assert(label.isNotEmpty()) { "MeeshyContextChip : le nom accessible est obligatoire" }
-    if (!MeeshyContextLinesRule.showsChip(title, systemImage != null)) return
-    val haptics = rememberMeeshyHaptics()
+    assert(label.isNotEmpty()) { "MeeshyContextSoundLine : le nom accessible est obligatoire" }
+    val bars = remember(levels) { levels?.let { MeeshyContextWaveRule.bars(it, MeeshyContextLinesRecipe.BAR_COUNT) } }
+    if (!MeeshyContextLinesRule.soundLineHasContent(title, levels, detail)) return
+    val shownTitle = MeeshyContextLinesRule.visibleText(title)
+    val shownDetail = MeeshyContextLinesRule.visibleText(detail)
+    val inks = meeshyContextInks(surface, tint)
+    val style = meeshyContextTextStyle(MeeshyContextLinesRecipe.SOUND_TEXT_SIZE)
     val source = remember { MutableInteractionSource() }
-    val touched by source.collectIsPressedAsState()
-    val resolvedTone = tone ?: LocalMeeshyGlassTone.current
-    val ink = tint ?: LocalContentColor.current
-    val hasAction = action != null
-    val chevron = MeeshyContextLinesRule.showsChevron(hasAction, showsChevron)
-    val value = MeeshyContextLinesRule.chipValue(title, detail)
-    CappedTextScale {
-        MeeshyGlass(
-            modifier = modifier
-                .height(MeeshyContextLinesRecipe.CHIP_HEIGHT)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = label
-                    stateDescription = value
-                    if (isExpanded != null) selected = isExpanded
-                    if (updatesFrequently) liveRegion = LiveRegionMode.Polite
-                }
-                .then(
-                    if (hasAction) {
-                        Modifier.clickable(
-                            interactionSource = source,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = { performContextTap(haptic, haptics) { action?.invoke() } },
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
-            shape = RoundedCornerShape(percent = 50),
-            tone = resolvedTone,
-            tint = glassTint,
-            pressed = isPressed ?: touched,
-        ) {
+    val opacity = rememberContextLineOpacity(source)
+    val enabledOpacity = contextEnabledOpacity(enabled)
+    val gesture = meeshyContextGesture(source, label, hint, enabled, haptic, longPressLabel, action, onLongPress)
+
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = if (alignment == MeeshyContextAlignment.Center) Alignment.Center else Alignment.CenterStart,
+    ) {
+        LongPressConfiguration(isOn = onLongPress != null) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp),
+                modifier = Modifier
+                    .graphicsLayer { alpha = opacity.value * enabledOpacity }
+                    .then(gesture)
+                    .semantics(mergeDescendants = true) { contentDescription = label },
+                horizontalArrangement = Arrangement.spacedBy(MeeshyContextLinesRecipe.SOUND_GAP),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (leading != null) {
-                    leading()
-                    Spacer(Modifier.width(6.dp))
-                } else if (systemImage != null) {
-                    Icon(systemImage, contentDescription = null, tint = ink, modifier = Modifier.size(MeeshyIconSize.md))
-                    Spacer(Modifier.width(6.dp))
+                ContextSilent {
+                    if (leading != null) {
+                        leading()
+                    } else {
+                        Icon(systemImage, contentDescription = null, tint = inks.text, modifier = Modifier.size(MeeshyContextLinesRecipe.NOTE_SIZE))
+                    }
                 }
-                if (title.isNotBlank()) {
+                if (shownTitle != null) {
                     Text(
-                        text = title,
-                        style = TextStyle(fontSize = MeeshyFontSize.subhead, fontWeight = FontWeight.SemiBold),
-                        color = ink.copy(alpha = MeeshyContextLinesRecipe.TEXT_OPACITY),
+                        text = shownTitle,
+                        modifier = Modifier.weight(1f, fill = false).clearAndSetSemantics { },
+                        style = style,
+                        color = inks.text,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (detail != null && detail.isNotBlank()) {
-                    Spacer(Modifier.width(6.dp))
+                if (bars != null) ContextSilent { MeeshyContextWave(bars = bars, ink = inks.faint) }
+                if (shownDetail != null) {
                     Text(
-                        text = detail,
-                        style = TextStyle(fontSize = MeeshyFontSize.subhead),
-                        color = ink.copy(alpha = MeeshyContextLinesRule.chipDetailOpacity(resolvedTone)),
+                        text = shownDetail,
+                        modifier = Modifier.clearAndSetSemantics { },
+                        style = style,
+                        color = inks.text,
                         maxLines = 1,
+                        softWrap = false,
                     )
-                }
-                if (chevron) {
-                    Spacer(Modifier.width(6.dp))
-                    Chevron(tint = ink, modifier = Modifier.size(MeeshyIconSize.sm))
                 }
             }
         }
     }
 }
+
+// endregion

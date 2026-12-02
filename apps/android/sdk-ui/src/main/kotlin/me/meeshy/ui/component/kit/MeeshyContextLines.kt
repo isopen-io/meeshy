@@ -2,7 +2,12 @@ package me.meeshy.ui.component.kit
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import me.meeshy.ui.theme.MeeshyControlSize
+import me.meeshy.ui.theme.MeeshyFontSize
+import me.meeshy.ui.theme.MeeshyIconSize
+import me.meeshy.ui.theme.MeeshySpacing
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
@@ -18,10 +23,17 @@ public enum class MeeshyContextAlignment { Center, Leading }
 /** Le retour de toucher : [Light] joue le site unique de K02, [None] laisse l'hôte jouer le sien. */
 public enum class MeeshyContextHaptic { Light, None }
 
+/** Le retour joué par le site unique de K02 (`MeeshyGlassButtonTrigger`). Miroir de `glassHaptic` (iOS). */
+internal val MeeshyContextHaptic.glassHaptic: MeeshyGlassButtonHaptic
+    get() = when (this) {
+        MeeshyContextHaptic.Light -> MeeshyGlassButtonHaptic.Light
+        MeeshyContextHaptic.None -> MeeshyGlassButtonHaptic.None
+    }
+
 /** Le côté vers lequel la cible tactile déborde le dessin, jamais sur le contenu. */
 internal enum class MeeshyContextHitEdge { Top, Bottom, Vertical }
 
-/** Recette de K24 (fiche § 6) : nulle part ailleurs. Miroir de `MeeshyContextLinesRecipe` (iOS). */
+/** Recette de K24 (fiche § 6) : nulle part ailleurs. Miroir de `MeeshyContextLinesRecipe` (iOS), mêmes vecteurs. */
 public object MeeshyContextLinesRecipe {
     public const val BAR_COUNT: Int = 18
     public val WAVE_BAR_WIDTH: Dp = 2.dp
@@ -38,17 +50,30 @@ public object MeeshyContextLinesRecipe {
     public const val WAVE_OPACITY: Float = 0.7f
     public const val PRESSED_OPACITY: Float = 0.7f
     public const val HOVER_OPACITY: Float = 0.85f
-    public const val DISABLED_OPACITY: Float = 0.4f
+    public const val DISABLED_OPACITY: Float = MeeshyGlassButtonRecipe.DISABLED_OPACITY
     public const val MAX_TEXT_SCALE: Float = 1.5f
     public const val FADE_DURATION_MILLIS: Int = 200
-    public const val LONG_PRESS_MILLIS: Long = 500L
-    public const val LONG_PRESS_SLOP_DP: Float = 10f
-    public val FADE_WIDTH: Dp = 44.dp
-    public val MIN_TARGET: Dp = 44.dp
-    public val CHIP_HEIGHT: Dp = 36.dp
+    public const val LONG_PRESS_MILLIS: Long = MeeshyGlassButtonRecipe.LONG_PRESS_MILLIS
+    public const val LONG_PRESS_SLOP_DP: Float = MeeshyGlassButtonRecipe.LONG_PRESS_MAX_MOVEMENT_DP
+    public val FADE_WIDTH: Dp = MeeshyControlSize.tapTarget
+    public val MIN_TARGET: Dp = MeeshyControlSize.tapTarget
+    public val CHIP_HEIGHT: Dp = MeeshyControlSize.regular
     public val SOUND_LINE_OFFSET: Dp = 26.dp
-    public val REFERENCE_OFFSET: Dp = 8.dp
-    public val REFERENCE_OFFSET_UNDER_SHRUNK: Dp = 2.dp
+    public val REFERENCE_OFFSET: Dp = MeeshySpacing.sm
+    public val REFERENCE_OFFSET_UNDER_SHRUNK: Dp = MeeshySpacing.xxs
+    public val SOUND_TEXT_SIZE: TextUnit = MeeshyFontSize.small
+    public val NOTE_SIZE: Dp = MeeshyIconSize.sm
+    public val REFERENCE_TEXT_SIZE: TextUnit = MeeshyFontSize.subhead
+    public val CHIP_TEXT_SIZE: TextUnit = MeeshyFontSize.subhead
+    public val CHIP_GLYPH_SIZE: Dp = MeeshyIconSize.md
+    public val CHEVRON_SIZE: Dp = MeeshyIconSize.sm
+
+    /** L'écart entre les éléments de la ligne de son (planche : 8). */
+    public val SOUND_GAP: Dp = MeeshySpacing.sm
+
+    /** L'écart entre les éléments d'une référence et de la puce (planche : 6), et la marge de la puce (12). */
+    public val ITEM_GAP: Dp = MeeshySpacing.xsPlus
+    public val CHIP_PADDING: Dp = MeeshySpacing.md
 }
 
 /** Ce qui se décide sans écran : la forme de l'onde, bornée au plancher et à 1. */
