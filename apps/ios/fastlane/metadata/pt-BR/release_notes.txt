@@ -1,6 +1,7 @@
-Meeshy 1.1.9 — comunidades mais fáceis de cuidar, chamadas mais estáveis.
+Meeshy 1.2.0 — o conteúdo compartilhado vira cartão, e uma chamada sem resposta pode deixar recado.
 
-• Os administradores de uma comunidade podem pausar o link de entrada.
-• Chamadas mais estáveis e legendas ao vivo que aparecem antes.
-• O brilho das molduras do avatar some suavemente.
-• No jogo: a sua primeira Lamparina de presente e o começo do seu primeiro Sonho.
+• O link de um post, reel ou story aparece como cartão: envie com um toque, abra no feed e deslize da borda para voltar à conversa.
+• Ninguém atendeu? Deixe uma mensagem de voz logo depois da chamada.
+• Várias contas: uma notificação abre a conta certa, sem senha.
+• Conteúdo colado ou encaminhado leva um pequeno ícone ⇲.
+• No jogo: sua missão “Para você” do momento e três desafios de grupo para escolher toda semana.
