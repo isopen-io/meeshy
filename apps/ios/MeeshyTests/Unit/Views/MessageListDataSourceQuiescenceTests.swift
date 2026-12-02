@@ -160,8 +160,12 @@ final class MessageListDataSourceQuiescenceTests: XCTestCase {
         let garde = try XCTUnwrap(body.range(of: "guard rendersThread else { return }"))
         let prepa = try XCTUnwrap(body.range(of: "snapshotPrep()"))
         let etape = try Self.body(of: "func snapshotPrep(", in: unit)
-        XCTAssertNotNil(etape.range(of: "store.messages.reversed()"),
+        XCTAssertNotNil(etape.range(of: "MessageListSnapshotPrep(records: store.messages"),
                         "L'étape nommée porte la construction O(n) que la garde épargne.")
+        let construction = try Self.body(of: "init(records: [MessageRecord], calendar: Calendar)", in: Self.stripped(
+            "Meeshy/Features/Main/Views/MessageListSnapshotPrep.swift"))
+        XCTAssertNotNil(construction.range(of: ".reversed()"),
+                        "La préparation renverse la fenêtre : c'est elle, le coût O(n).")
 
         XCTAssertTrue(garde.lowerBound < prepa.lowerBound,
                       "La garde précède la construction, sinon on paye la prépa pour rien.")

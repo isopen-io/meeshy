@@ -597,6 +597,8 @@ export interface SocketIOMessage {
   readonly originalLanguage: string;
   readonly messageType: MessageType;
   readonly messageSource?: string;
+  /** #21177, #21295 — origine du texte servie par `buildMessageNewPayload` ; absente quand inconnue. Lue tolérante (`isContentOrigin`). */
+  readonly origin?: string;
   /**
    * Ne voyage QUE vers les appareils de l'expéditeur — `stripClientMessageId`
    * le retire de la charge utile des pairs juste avant l'émission.

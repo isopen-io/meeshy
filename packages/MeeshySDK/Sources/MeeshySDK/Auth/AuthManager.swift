@@ -322,6 +322,7 @@ public final class AuthManager: ObservableObject, AuthManaging {
     // MARK: - Remove Saved Account
 
     public func removeSavedAccount(userId: String) {
+        let removedKey = savedAccounts.first { $0.id == userId }?.cacheKey ?? accountKey(for: userId)
         keychain.delete(forKey: tokenKey(for: userId), account: nil)
         keychain.delete(forKey: sessionTokenKey(for: userId), account: nil)
         keychain.delete(forKey: userKey(for: userId), account: nil)
@@ -331,7 +332,7 @@ public final class AuthManager: ObservableObject, AuthManaging {
         // Retiré de l'appareil : son cache part, qu'il soit vivant ou
         // mis de côté.
         guard activeUserId == userId else {
-            if let key = accountKey(for: userId) { CacheAccountBinder.shared.forget(key) }
+            if let removedKey { CacheAccountBinder.shared.forget(removedKey) }
             return
         }
         CacheAccountBinder.shared.bind(nil)
