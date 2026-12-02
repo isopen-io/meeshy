@@ -226,8 +226,9 @@ internal class ChipRowGeometry<T> {
     }
 }
 
+/** Les estompes d'une rangée qui défile, au seuil de [MeeshyScrollEdges] : celles de K04, que K24 reprend sans les recopier. */
 @Composable
-private fun rememberEdgeFades(scroll: ScrollState, reduceMotion: Boolean): EdgeFades {
+internal fun rememberEdgeFades(scroll: ScrollState, reduceMotion: Boolean): EdgeFades {
     val fades = remember { EdgeFades(Animatable(0f), Animatable(0f)) }
     LaunchedEffect(scroll, reduceMotion) {
         val spec: AnimationSpec<Float> = if (reduceMotion) snap() else tween(durationMillis = MeeshyChipRecipe.EDGE_FADE_MILLIS)
