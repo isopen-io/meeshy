@@ -13,7 +13,6 @@ import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.friend.FriendSuggestionFace
 import me.meeshy.ui.accessibility.decorative
 import me.meeshy.ui.component.MeeshyAvatar
-import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.component.people.FriendSuggestionBanner
 import me.meeshy.ui.component.people.FriendSuggestionCountryFlag
 import me.meeshy.ui.component.people.FriendSuggestionLanguageBadges
@@ -63,6 +62,8 @@ import me.meeshy.ui.component.people.ConnectControl
 import me.meeshy.ui.component.people.PeopleListSkeleton
 import me.meeshy.ui.component.people.PeopleSearchField
 import me.meeshy.ui.component.people.friendSuggestionReasonText
+import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
@@ -290,10 +291,11 @@ private fun SuggestionRow(row: DiscoverRow, actions: FriendsTabActions, modifier
     val face = remember(row.suggestion) { row.suggestion?.face ?: FriendSuggestionFace() }
     val accent = remember(face, name) { friendSuggestionAccent(face, name) }
     val reason = row.reason?.let { friendSuggestionReasonText(it) }
-    MeeshyGlassSurface(
+    MeeshyGlass(
         modifier = modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
         shape = RoundedCornerShape(MeeshyRadius.lg),
         tint = accent,
+        tone = MeeshyGlassTone.Theme,
     ) {
         FriendSuggestionBanner(face = face, accent = accent, modifier = Modifier.matchParentSize().alpha(MeeshyOpacity.medium))
         Column(modifier = Modifier.fillMaxWidth().padding(start = MeeshySpacing.md, top = MeeshySpacing.xs, bottom = MeeshySpacing.xs)) {

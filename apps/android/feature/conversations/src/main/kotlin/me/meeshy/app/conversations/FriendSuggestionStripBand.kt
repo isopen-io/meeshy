@@ -41,13 +41,14 @@ import me.meeshy.sdk.model.friend.ConnectAction
 import me.meeshy.sdk.model.friend.FriendSuggestionStrip
 import me.meeshy.ui.accessibility.decorative
 import me.meeshy.ui.component.MeeshyAvatar
-import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.component.people.ConnectControl
 import me.meeshy.ui.component.people.FriendSuggestionBanner
 import me.meeshy.ui.component.people.FriendSuggestionCountryFlag
 import me.meeshy.ui.component.people.FriendSuggestionLanguageBadges
 import me.meeshy.ui.component.people.friendSuggestionAccent
 import me.meeshy.ui.component.people.friendSuggestionReasonText
+import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyIconSize
 import me.meeshy.ui.theme.MeeshyOpacity
@@ -127,11 +128,11 @@ private fun SuggestionCard(
     val accent = remember(face, name) { friendSuggestionAccent(face, name) }
     val reason = suggestion.primaryReason?.let { friendSuggestionReasonText(it) }
         ?: suggestion.username.takeIf { it.isNotBlank() }?.let { "@$it" }.orEmpty()
-    MeeshyGlassSurface(
+    MeeshyGlass(
         modifier = modifier.width(CARD_WIDTH).height(CARD_HEIGHT),
         shape = RoundedCornerShape(MeeshyRadius.lg),
         tint = accent,
-        liquid = true,
+        tone = MeeshyGlassTone.Theme,
     ) {
         Column(
             modifier = Modifier
@@ -213,11 +214,11 @@ private fun SuggestionCard(
 
 @Composable
 private fun SeeAllCard(onClick: () -> Unit) {
-    MeeshyGlassSurface(
+    MeeshyGlass(
         modifier = Modifier.width(CARD_WIDTH).height(CARD_HEIGHT),
         shape = RoundedCornerShape(MeeshyRadius.lg),
         tint = MeeshyPalette.Indigo500,
-        liquid = true,
+        tone = MeeshyGlassTone.Theme,
     ) {
         Column(
             modifier = Modifier
