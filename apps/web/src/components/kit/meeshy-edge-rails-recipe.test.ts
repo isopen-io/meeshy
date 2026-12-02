@@ -28,7 +28,7 @@ type Vectors = {
   readonly recipe: Record<string, number | Record<string, number>>;
   readonly compactLength: readonly { readonly count: number; readonly dividers: number; readonly length: number }[];
   readonly labeledLength: readonly { readonly count: number; readonly foot: number; readonly header: boolean; readonly length: number }[];
-  readonly labeledWidth: readonly { readonly lane: number; readonly width: MeeshyEdgeRailWidth }[];
+  readonly labeledWidth: readonly { readonly lane: number; readonly width: number }[];
   readonly slideOffset: readonly { readonly side: MeeshyEdgeRailSide; readonly rtl: boolean; readonly edge: number; readonly safe: number; readonly offset: number }[];
   readonly capacity: readonly { readonly height: number; readonly labeled: boolean; readonly fits: number }[];
   readonly scrolls: readonly { readonly length: number; readonly band: number; readonly scrolls: boolean }[];
@@ -66,7 +66,7 @@ describe('la recette des rails d’actions — les vecteurs de parité', () => {
   });
 
   test('la largeur est élue par le couloir libre : 210 dès 250, 150 dès 166, sinon 112', () => {
-    for (const row of vectors.labeledWidth) expect([row.lane, meeshyEdgeRailsLabeledWidth(row.lane)]).toEqual([row.lane, row.width]);
+    for (const row of vectors.labeledWidth) expect([row.lane, MEESHY_EDGE_RAILS_RECIPE.widths[meeshyEdgeRailsLabeledWidth(row.lane)]]).toEqual([row.lane, row.width]);
   });
 
   test('la translation d’un rail hors de l’écran va vers son bord, retournée en lecture de droite à gauche', () => {
