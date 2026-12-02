@@ -13,11 +13,17 @@ final class UnifiedMapStageTests: XCTestCase {
                                isLocationRefused: isLocationRefused, railCount: railCount)
     }
 
-    private func stage(mode: UnifiedMapPublicationMode = .density, selected: String? = nil, rail: [String] = ["awa", "lina"],
+    private func stage(mode: UnifiedMapPublicationMode = .density, focus: UnifiedMapFocus = .friends,
+                       selected: String? = nil, rail: [String] = ["awa", "lina"],
                        opening: UnifiedMapOpening = .people, people: LoadState = .loaded,
                        absentDismissed: Bool = false) -> UnifiedMapStage {
-        UnifiedMapStage.make(mode: mode, selectedPersonId: selected, rail: rail, opening: opening, peopleState: people,
-                             absentDismissed: absentDismissed)
+        UnifiedMapStage.make(mode: mode, focus: focus, selectedPersonId: selected, rail: rail, opening: opening,
+                             peopleState: people, absentDismissed: absentDismissed)
+    }
+
+    private func pin(_ id: String, _ name: String) -> SharedLocationPin {
+        SharedLocationPin(id: id, latitude: 48.85, longitude: 2.35, radiusMeters: 0, precision: .exact, name: name,
+                          initials: "", presence: nil, deadline: Date(), circle: .close)
     }
 
     // MARK: - Les états (E1 à E4)
@@ -101,8 +107,31 @@ final class UnifiedMapStageTests: XCTestCase {
         XCTAssertFalse(stage(selected: "zoe").showsCards)
     }
 
-    func test_stage_listMode_cardsYieldToTheList() {
-        XCTAssertFalse(stage(mode: .list, selected: "lina").showsCards)
+    /// Le mode liste se retient d'une ouverture à l'autre : une personne choisie (rail, épingle, notification) garde sa
+    /// fiche, sinon « Lina est tout près » ouvrirait une liste de zones.
+    func test_stage_listMode_personChosenOnFriendsFocus_showsHerCard_notTheList() {
+        let shown = stage(mode: .list, focus: .friends, selected: "lina")
+
+        XCTAssertTrue(shown.showsCards)
+        XCTAssertFalse(shown.showsZoneList)
+    }
+
+    func test_stage_listMode_publicationsFocus_listWinsOverTheCards() {
+        let shown = stage(mode: .list, focus: .publications, selected: "lina")
+
+        XCTAssertTrue(shown.showsZoneList)
+        XCTAssertFalse(shown.showsCards)
+    }
+
+    func test_stage_listMode_friendsFocusNoOneChosen_showsTheList() {
+        XCTAssertTrue(stage(mode: .list, focus: .friends, selected: nil).showsZoneList)
+    }
+
+    func test_stage_listMode_absentPersonOnFriendsFocus_saysSo_notTheList() {
+        let shown = stage(mode: .list, focus: .friends, opening: .person(userId: "zoe", displayName: "Zoé"))
+
+        XCTAssertEqual(shown.absentPersonId, "zoe")
+        XCTAssertFalse(shown.showsZoneList)
     }
 
     // MARK: - La personne attendue qui ne partage pas
@@ -157,5 +186,37 @@ final class UnifiedMapStageTests: XCTestCase {
 
     func test_viewers_some_countsThem() {
         XCTAssertEqual(UnifiedMapViewers.count(recipients: 3), 3)
+    }
+
+    // MARK: - La capsule ouvre le partage de CEUX QUI ME VOIENT
+
+    /// Une seule personne me voit : la feuille s'ouvre sur elle, donc « Arrêter » est à un geste, même si d'autres sont
+    /// sur la carte.
+    func test_viewerRecipients_singleViewer_isAloneEvenWithOthersOnTheMap() {
+        let recipients = UnifiedMapViewerRecipients.make(viewerIds: ["lina"], pins: [pin("awa", "Awa"), pin("lina", "Lina")],
+                                                         ended: [], someone: "Quelqu'un")
+
+        XCTAssertEqual(recipients.map(\.userId), ["lina"])
+        XCTAssertEqual(recipients.first?.name, "Lina")
+        XCTAssertEqual(recipients.first?.circle, .close)
+    }
+
+    /// Qui me voit sans me partager sa position n'a pas d'épingle : elle reste dans la feuille, nommée si on la connaît.
+    func test_viewerRecipients_viewerNotOnTheMap_isKept() {
+        let ended = SharedLocationEndedPin(id: "sofia", name: "Sofia", initials: "S", avatarURL: nil, circle: .friend,
+                                           endedAt: Date())
+
+        let recipients = UnifiedMapViewerRecipients.make(viewerIds: ["sofia", "zoe"], pins: [pin("awa", "Awa")],
+                                                         ended: [ended], someone: "Quelqu'un")
+
+        XCTAssertEqual(recipients.map(\.userId), ["sofia", "zoe"])
+        XCTAssertEqual(recipients.map(\.name), ["Sofia", "Quelqu'un"])
+    }
+
+    func test_viewerRecipients_noViewer_offersThePeopleOnTheMap() {
+        let recipients = UnifiedMapViewerRecipients.make(viewerIds: [], pins: [pin("awa", "Awa")], ended: [],
+                                                         someone: "Quelqu'un")
+
+        XCTAssertEqual(recipients.map(\.userId), ["awa"])
     }
 }

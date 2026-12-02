@@ -359,6 +359,17 @@ final class UnifiedMapViewModelTests: XCTestCase {
         XCTAssertEqual(makeRig(defaults: defaults).sut.publicationMode, .pins)
     }
 
+    /// Le bouton d'affichage est un toucher côté publications : sans lui, passer en liste depuis le côté amis avec une
+    /// personne choisie ne montrerait rien (sa fiche garde le bas de l'écran).
+    func test_cyclePublicationMode_fromFriendsFocus_movesFocusToPublications() {
+        let rig = makeRig(entry: .chats)
+        XCTAssertEqual(rig.sut.focus, .friends)
+
+        rig.sut.cyclePublicationMode()
+
+        XCTAssertEqual(rig.sut.focus, .publications)
+    }
+
     func test_init_unknownStoredValues_fallBackToPlanAndDensity() {
         let defaults = makeDefaults()
         defaults.set("hologramme", forKey: UnifiedMapDefaultsPreferences.styleKey)
