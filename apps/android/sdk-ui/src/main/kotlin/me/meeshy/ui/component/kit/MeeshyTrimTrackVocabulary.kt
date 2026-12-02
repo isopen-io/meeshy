@@ -8,11 +8,11 @@ import androidx.compose.runtime.Immutable
  */
 @Immutable
 public data class MeeshyTrimTrackNames(
-    val track: String,
-    val start: String,
-    val end: String,
-    val playhead: String,
-    val precisionHint: String,
+    public val track: String,
+    public val start: String,
+    public val end: String,
+    public val playhead: String,
+    public val precisionHint: String,
 )
 
 /** La partie de la piste qu'un geste ou une commande tient. `rawValue` est celui des vecteurs partagés. */
@@ -101,17 +101,17 @@ public enum class MeeshyTrimTrackCommand(public val rawValue: String) {
 
 /** Ce qu'un geste ou une commande demande, dans l'ordre : dire à l'hôte qu'on édite, poser la plage, poser la tête, jouer le tic. */
 public sealed interface MeeshyTrimTrackEffect {
-    public data class Editing(val part: MeeshyTrimTrackPart, val isEditing: Boolean) : MeeshyTrimTrackEffect
+    public data class Editing(public val part: MeeshyTrimTrackPart, public val isEditing: Boolean) : MeeshyTrimTrackEffect
 
-    public data class Range(val range: ClosedFloatingPointRange<Double>) : MeeshyTrimTrackEffect
+    public data class Range(public val range: ClosedFloatingPointRange<Double>) : MeeshyTrimTrackEffect
 
-    public data class Seek(val time: Double) : MeeshyTrimTrackEffect
+    public data class Seek(public val time: Double) : MeeshyTrimTrackEffect
 
-    public data class Haptic(val kind: MeeshyTrimTrackHapticKind) : MeeshyTrimTrackEffect
+    public data class Haptic(public val kind: MeeshyTrimTrackHapticKind) : MeeshyTrimTrackEffect
 }
 
 /** La plage et la tête ensemble : le résultat d'un ajustement. */
-public data class MeeshyTrimTrackPosition(val range: ClosedFloatingPointRange<Double>, val playhead: Double)
+public data class MeeshyTrimTrackPosition(public val range: ClosedFloatingPointRange<Double>, public val playhead: Double)
 
 /** Ce qu'un pas de glissé rend : les effets à jouer, et si la poignée est maintenant à une butée (pour ne tiquer qu'une fois par arrivée). */
-public data class MeeshyTrimTrackStep(val effects: List<MeeshyTrimTrackEffect>, val isAtStop: Boolean)
+public data class MeeshyTrimTrackStep(public val effects: List<MeeshyTrimTrackEffect>, public val isAtStop: Boolean)
