@@ -10,6 +10,7 @@ import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
 import type { LocalDelivery } from '@/lib/view/message';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
 import { prismFor, served } from '@/lib/api/prism';
+import type { ConsumeViewOnceHandler } from '@/lib/api/view-once';
 import { mediaCarrierOf } from '@/lib/view/media';
 import type { PlacedMessage } from '@/lib/grouping';
 import { endToEndSealed } from '@/lib/view/end-to-end-sealed';
@@ -25,17 +26,20 @@ import { AuthorAvatar } from './author-avatar';
 import { PersonName } from './person-name';
 import { Attachments } from './attachment-blocks';
 import { EmojiOnly, LocationCard, MoodQuote, StickerArtwork, StoryCitationCard } from './message-body-blocks';
+import { PollSlot } from './poll-slot';
 import { ProtectedContent, ProtectionNotice } from './protected-content';
 import { ProtectionChrome } from './protection-chrome';
 import { LongMessageText } from './long-message-text';
-import { ConversationLinkCards } from './conversation-link-cards';
+import { MessageEmbeddedLinkText, MessageLinkCards } from './message-link-cards';
 import { SystemNotice } from './system-notice';
 import { linkRenderingOf } from '@/lib/view/sender-links';
 import { callNoticeTarget } from '@/lib/calls/call-notice';
+import { carriesExternalOrigin } from '@/lib/view/content-origin';
 import {
   Badges,
   Check,
   EditedMark,
+  ExternalOriginMark,
   Flags,
   PrismPastille,
   Quote,
@@ -168,7 +172,7 @@ export function Bubble({
   /** L'échéance de CE lecteur, composée par l'hôte — voir `focal-row.tsx`, même contrat (#7454). */
   ephemeralDeadline: EphemeralDeadline;
   /** Consomme une vue unique (D-10, `lib/api/view-once.ts`). */
-  onConsumeViewOnce?: (messageId: string) => Promise<boolean>;
+  onConsumeViewOnce?: ConsumeViewOnceHandler;
   onEphemeralExpired?: (messageId: string) => void;
   /** Horloge injectable — jamais `Date.now()` lu directement. */
   now?: () => number;
@@ -312,6 +316,7 @@ export function Bubble({
    */
   const badges = badgesOf(message);
   const isEdited = editedOf(badges);
+  const externalMark = carriesExternalOrigin(message) ? <ExternalOriginMark language={currentInterfaceLanguage()} /> : null;
   const storyCitation = storyCitationOf(message);
   const moodCitation = moodCitationOf(message);
   const sharedPlace = placeOf(message);
@@ -440,22 +445,29 @@ export function Bubble({
             le paragraphe entier rendrait chaque mention focusable ET invisible
             (violation `aria-hidden-focus`, pire qu'un texte nu). Les liens
             restent atteignables, nommés et au clavier. */
-        <LongMessageText
-          messageId={threadRowKeyOf(message)}
-          text={rendered.text}
-          lang={rendered.language}
-          className="text-bubble leading-[1.35] whitespace-pre-wrap"
-          mentions={message.validatedMentions}
-          trackingLinks={message.trackingLinks}
-          links={links}
-          linkColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-brand)'}
-          toggleColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)'}
-          plainTextHidden
-        />
+        /* LA CARTE REMPLACE SON LIEN (#21307) — l'adresse qu'elle représente quitte le texte lu. */
+        <MessageEmbeddedLinkText original={message.content} served={rendered.text} trackingLinks={message.trackingLinks} enabled={links !== 'plain'}>
+          {(text) => (
+            <LongMessageText
+              messageId={threadRowKeyOf(message)}
+              text={text}
+              lang={rendered.language}
+              className="text-bubble leading-[1.35] whitespace-pre-wrap"
+              mentions={message.validatedMentions}
+              trackingLinks={message.trackingLinks}
+              links={links}
+              linkColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-brand)'}
+              toggleColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)'}
+              plainTextHidden
+            />
+          )}
+        </MessageEmbeddedLinkText>
       ) : null}
-      {/* La carte d'un lien de conversation (#8099), SOUS le texte comme iOS
-          (`BubbleLinkEmbed.swift`). */}
-      {bareBody || links === 'plain' ? null : <ConversationLinkCards text={message.content} trackingLinks={message.trackingLinks} />}
+      {/* La carte d'un lien — conversation (#8099) ou contenu (#19334) —, SOUS
+          le texte comme iOS (`BubbleLinkEmbed.swift`). */}
+      {bareBody || links === 'plain' ? null : <MessageLinkCards text={message.content} trackingLinks={message.trackingLinks} />}
+      {/* Le sondage (#12639) : ses options SOUS la question, qui est le texte du message. */}
+      <PollSlot message={message} question={rendered} />
     </>
   );
 
@@ -606,6 +618,7 @@ export function Bubble({
                    mesuré 1,3:1 (revue-correction #5936). */
                 style={{ color: 'var(--color-meta)' }}
               >
+                {externalMark}
                 <time
                   className="text-time font-medium tabular-nums"
                   dateTime={new Date(message.createdAt).toISOString()}
@@ -734,6 +747,7 @@ export function Bubble({
                     </>
                   ) : null}
                   <span className="flex-1" />
+                  {externalMark}
                   <time
                     className="text-time font-medium tabular-nums"
                     dateTime={new Date(message.createdAt).toISOString()}

@@ -16,6 +16,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { relationLevelIfAtLeast, type RelationLevel } from '@meeshy/shared/types/relation';
 import { niveauEffectif, type RelationLevelDb } from '../friendship';
+import { bloodProximityRetractorOf } from '../bloodLocation/bloodProximityRetraction';
 import {
   RELATION_RITUAL_SHARES,
   RELATION_RITUAL_SHARE_WITHDRAWN_AT,
@@ -39,32 +40,75 @@ export const ritualShareWithdrawalOf = (
         at === null ? [[share, false]] : [[share, false], [RELATION_RITUAL_SHARE_WITHDRAWN_AT[share], at]]),
   );
 
-async function withdrawOwnerShares(
+type OwnerWithdrawal = {
+  readonly ownerId: string;
+  readonly otherId: string;
+  readonly data: Record<string, boolean | Date>;
+  /** La proximité de ce sens est encore allumée : ses alertes chez l'autre sont à effacer. */
+  readonly cutsProximity: boolean;
+};
+
+async function ownerWithdrawal(
   prisma: Pick<PrismaClient, 'relationFeatureSetting'>,
   params: { readonly ownerId: string; readonly otherId: string; readonly at: Date | null },
-): Promise<void> {
+): Promise<OwnerWithdrawal> {
   const current = (await prisma.relationFeatureSetting.findUnique({
     where: { ownerId_otherId: { ownerId: params.ownerId, otherId: params.otherId } },
     select: SHARES_SELECT,
   })) as Partial<RitualSharesRow> | null;
-  const data = ritualShareWithdrawalOf(current, RELATION_RITUAL_SHARES, params.at);
-  if (Object.keys(data).length === 0) return;
-  await prisma.relationFeatureSetting.updateMany({ where: { ownerId: params.ownerId, otherId: params.otherId }, data });
+  return {
+    ownerId: params.ownerId,
+    otherId: params.otherId,
+    data: ritualShareWithdrawalOf(current, RELATION_RITUAL_SHARES, params.at),
+    cutsProximity: current?.proximityShared === true,
+  };
 }
+
+async function writeOwnerWithdrawal(prisma: Pick<PrismaClient, 'relationFeatureSetting'>, withdrawal: OwnerWithdrawal): Promise<void> {
+  if (Object.keys(withdrawal.data).length === 0) return;
+  await prisma.relationFeatureSetting.updateMany({ where: { ownerId: withdrawal.ownerId, otherId: withdrawal.otherId }, data: withdrawal.data });
+}
+
+export type RitualSharesWithdrawalDb = Pick<PrismaClient, 'relationFeatureSetting' | 'notification'>;
 
 /**
  * Le lien est tombé sous le Sang par le geste de `actorId` : les partages du rituel
  * s'éteignent dans les DEUX sens — datés chez l'acteur, sans date chez l'autre.
  * `at` nul : la chute n'est le geste de personne (course du rituel), aucun côté n'est daté.
+ *
+ * Un sens dont la proximité est encore allumée efface d'abord, chez l'autre, les alertes
+ * « un Sang s'approche » qu'il en tenait (#20542) : elles disaient où il se trouvait. L'effacement
+ * passe AVANT l'écriture, pour qu'un échec laisse la proximité allumée et que le rejeu le solde.
  */
 export async function withdrawRitualSharesBetween(
-  prisma: Pick<PrismaClient, 'relationFeatureSetting'>,
+  prisma: RitualSharesWithdrawalDb,
   params: { readonly actorId: string; readonly otherId: string; readonly at: Date | null },
 ): Promise<void> {
-  await Promise.all([
-    withdrawOwnerShares(prisma, { ownerId: params.actorId, otherId: params.otherId, at: params.at }),
-    withdrawOwnerShares(prisma, { ownerId: params.otherId, otherId: params.actorId, at: null }),
+  const withdrawals = await Promise.all([
+    ownerWithdrawal(prisma, { ownerId: params.actorId, otherId: params.otherId, at: params.at }),
+    ownerWithdrawal(prisma, { ownerId: params.otherId, otherId: params.actorId, at: null }),
   ]);
+  const retract = bloodProximityRetractorOf(prisma);
+  for (const withdrawal of withdrawals.filter((candidate) => candidate.cutsProximity)) {
+    await retract({ kind: 'at', ownerId: withdrawal.ownerId, readerId: withdrawal.otherId });
+  }
+  await Promise.all(withdrawals.map((withdrawal) => writeOwnerWithdrawal(prisma, withdrawal)));
+}
+
+const BUNDLE_FORGOTTEN = { bloodBundleAcceptedAt: null, bloodBundleVersion: null } as const;
+
+/**
+ * La baisse sous Sang EFFACE l'accord au palier des DEUX côtés (#20362, analyse de conformité
+ * #20364, C8) : remonter au Sang redemande l'accord, au rituel.
+ */
+export async function forgetBloodBundleBetween(
+  prisma: Pick<PrismaClient, 'relationFeatureSetting'>,
+  params: { readonly actorId: string; readonly otherId: string },
+): Promise<void> {
+  await prisma.relationFeatureSetting.updateMany({
+    where: { OR: [{ ownerId: params.actorId, otherId: params.otherId }, { ownerId: params.otherId, otherId: params.actorId }], bloodBundleAcceptedAt: { not: null } },
+    data: BUNDLE_FORGOTTEN,
+  });
 }
 
 const SHARES_OFF_DATA = Object.fromEntries(RELATION_RITUAL_SHARES.map((share) => [share, false])) as Record<RelationRitualShare, false>;
@@ -73,15 +117,41 @@ const SHARES_OFF_DATA = Object.fromEntries(RELATION_RITUAL_SHARES.map((share) =>
  * Un compte part (désactivation, suppression) : tout partage du rituel qu'il avait consenti
  * ou qu'on lui avait consenti s'éteint (#14924), sans date — ce n'est le geste de personne.
  * Aucune ligne n'est créée ; une réactivation ne rallume rien.
+ *
+ * Les alertes « un Sang s'approche » qui le nomment, chez chacun de ses Sangs, et celles de sa
+ * cloche s'effacent d'abord (#20688), dans le même ordre que `withdrawRitualSharesBetween` : un
+ * effacement en panne lève et laisse les partages allumés, que le retour du compte rejoue.
  */
 export async function withdrawRitualSharesOfUser(
-  prisma: Pick<PrismaClient, 'relationFeatureSetting'>,
+  prisma: RitualSharesWithdrawalDb,
   params: { readonly userId: string },
 ): Promise<void> {
-  await prisma.relationFeatureSetting.updateMany({
-    where: { OR: [{ ownerId: params.userId }, { otherId: params.userId }] },
-    data: SHARES_OFF_DATA,
-  });
+  await bloodProximityRetractorOf(prisma)({ kind: 'everywhere', ownerId: params.userId });
+  const pairs = { OR: [{ ownerId: params.userId }, { otherId: params.userId }] };
+  await prisma.relationFeatureSetting.updateMany({ where: pairs, data: { ...SHARES_OFF_DATA, ...BUNDLE_FORGOTTEN } });
+  await prisma.relationFeatureSetting.updateMany({ where: { ...pairs, batteryShared: true }, data: { batteryShared: null } });
+}
+
+/**
+ * L'accord de BATTERIE donné à un Proche (#14147) s'éteint quand le lien tombe sous Proche :
+ * la colonne tri-état revient au DÉFAUT du niveau (`null`), si bien qu'une remontée au Proche
+ * ne la rouvre pas sans un nouvel accord — et qu'un Sang retrouve le défaut que le porteur a
+ * voulu. Un refus (`false`) n'est pas touché. Daté chez l'acteur, sans date chez l'autre (RG-07).
+ */
+export async function withdrawBatteryConsentBetween(
+  prisma: Pick<PrismaClient, 'relationFeatureSetting'>,
+  params: { readonly actorId: string; readonly otherId: string; readonly at: Date },
+): Promise<void> {
+  await Promise.all([
+    prisma.relationFeatureSetting.updateMany({
+      where: { ownerId: params.actorId, otherId: params.otherId, batteryShared: true },
+      data: { batteryShared: null, batteryWithdrawnAt: params.at },
+    }),
+    prisma.relationFeatureSetting.updateMany({
+      where: { ownerId: params.otherId, otherId: params.actorId, batteryShared: true },
+      data: { batteryShared: null },
+    }),
+  ]);
 }
 
 /**
@@ -97,11 +167,11 @@ export async function withdrawListeningCategoryBetween(
   await Promise.all([
     prisma.relationFeatureSetting.updateMany({
       where: { ownerId: params.actorId, otherId: params.otherId, listeningCategoryShared: true },
-      data: { listeningCategoryShared: false, listeningCategoryWithdrawnAt: params.at },
+      data: { listeningCategoryShared: null, listeningCategoryWithdrawnAt: params.at },
     }),
     prisma.relationFeatureSetting.updateMany({
       where: { ownerId: params.otherId, otherId: params.actorId, listeningCategoryShared: true },
-      data: { listeningCategoryShared: false },
+      data: { listeningCategoryShared: null },
     }),
   ]);
 }
@@ -110,17 +180,19 @@ export async function withdrawListeningCategoryBetween(
  * Le lien vient de tomber, par le geste de `actorId`, au niveau effectif `level` — baisse
  * (`POST /relations/:userId/level`) ou rupture d'une demande acceptée : site UNIQUE de ce qui
  * ne tient plus. Sous le Sang, les partages du rituel s'éteignent ; sous Proche, la catégorie
- * d'écoute aussi. Rejouable sans condition : un retrait échoué se solde au rejeu.
+ * d'écoute et l'accord de batterie aussi. Rejouable sans condition : un retrait échoué se solde au rejeu.
  */
 export async function withdrawSharesAfterDrop(
-  prisma: Pick<PrismaClient, 'relationFeatureSetting'>,
+  prisma: RitualSharesWithdrawalDb,
   params: { readonly actorId: string; readonly otherId: string; readonly level: RelationLevel; readonly at: Date },
 ): Promise<void> {
   if (params.level === 'BLOOD') return;
   const pair = { actorId: params.actorId, otherId: params.otherId, at: params.at };
   await withdrawRitualSharesBetween(prisma, pair);
+  await forgetBloodBundleBetween(prisma, pair);
   if (params.level === 'CLOSE') return;
   await withdrawListeningCategoryBetween(prisma, pair);
+  await withdrawBatteryConsentBetween(prisma, pair);
 }
 
 /** Un sens dont l'accord d'écoute vient de s'éteindre : ce que le lecteur voyait avant, pour l'effacer chez lui. */
@@ -132,21 +204,30 @@ const SHARE_ROW_SELECT = {
   ownerId: true,
   otherId: true,
   listeningCategoryShared: true,
+  batteryShared: true,
   ...Object.fromEntries(RELATION_RITUAL_SHARES.map((share) => [share, true])),
 } as const;
 
-type ShareRow = { readonly ownerId: string; readonly otherId: string; readonly listeningCategoryShared: boolean | null } & Partial<RitualSharesRow>;
+type ShareRow = {
+  readonly ownerId: string;
+  readonly otherId: string;
+  readonly listeningCategoryShared: boolean | null;
+  readonly batteryShared?: boolean | null;
+} & Partial<RitualSharesRow>;
 
-const revocationOf = (row: ShareRow, level: RelationLevel, now: Date): Record<string, boolean | Date> => ({
+const revocationOf = (row: ShareRow, level: RelationLevel, now: Date): Record<string, boolean | Date | null> => ({
   ...(level === 'BLOOD' ? {} : ritualShareWithdrawalOf(row, RELATION_RITUAL_SHARES, now)),
   ...(relationLevelIfAtLeast(level, 'CLOSE') === null && row.listeningCategoryShared === true
     ? { listeningCategoryShared: false, listeningCategoryWithdrawnAt: now }
+    : {}),
+  ...(relationLevelIfAtLeast(level, 'CLOSE') === null && row.batteryShared === true
+    ? { batteryShared: null, batteryWithdrawnAt: now }
     : {}),
 });
 
 /**
  * Les partages de `userId`, dans les DEUX sens, que le LIEN réel n'ouvre pas (#16814) :
- * ceux du rituel hors Sang, la catégorie d'écoute sous Proche. Ils s'éteignent datés chez
+ * ceux du rituel hors Sang, la catégorie d'écoute et l'accord de batterie sous Proche. Ils s'éteignent datés chez
  * chaque émetteur — c'est la fin d'un accord donné hors rituel entre collègues de l'équipe,
  * que seul l'appelant (`revokeTeamSharesOf`) sait reconnaître. Aucune ligne n'est créée. Rend
  * les sens dont l'écoute s'est éteinte, pour que l'appelant l'efface chez le lecteur.

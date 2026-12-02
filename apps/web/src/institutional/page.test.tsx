@@ -22,7 +22,7 @@ import { InstitutionalPage } from './page';
  * compte » : l'entrée anonyme ne passe plus que par le QR de la landing (#10784).
  */
 describe('InstitutionalPage — l’en-tête et le pied de meeshy.me (#10071)', () => {
-  const html = render(<InstitutionalPage page={PAGE_ABOUT} version="3.1.0" />);
+  const html = render(<InstitutionalPage page={PAGE_ABOUT} route="about" version="3.1.0" />);
 
   test('l’en-tête est celui de la landing : la marque, la navigation, mes conversations, sans porte d’entrée anonyme (#10784, #12500)', () => {
     expect(html).toContain('class="ld-header"');
@@ -79,7 +79,7 @@ describe('InstitutionalPage — la vue de Mee', () => {
   });
 
   test('la vue est rendue dans la page, animée sans script, légendée', () => {
-    const html = render(<InstitutionalPage page={PAGE_CONTACT} version="3.1.0" />);
+    const html = render(<InstitutionalPage page={PAGE_CONTACT} route="contact" version="3.1.0" />);
     expect(html).toContain('data-mee-view="mee-lettre"');
     expect(html).toContain('src="/mee/mee-lettre.svg"');
     expect(html).toContain('Mee porte votre message');
@@ -87,9 +87,23 @@ describe('InstitutionalPage — la vue de Mee', () => {
   });
 
   test('« À propos » présente Mee et Meo, avec leur galerie', () => {
-    const html = render(<InstitutionalPage page={PAGE_ABOUT} version="3.1.0" />);
+    const html = render(<InstitutionalPage page={PAGE_ABOUT} route="about" version="3.1.0" />);
     expect(html).toContain('Mee et Meo, les mascottes de Meeshy');
     ['mee-coucou', 'duo-meo-bisou'].forEach((id) => expect(html).toContain(`data-mee-view="${id}"`));
+  });
+
+  test('la scène de tête se charge tout de suite, les scènes des sections seulement à l’approche', () => {
+    const html = render(<InstitutionalPage page={PAGE_ABOUT} route="about" version="3.1.0" />);
+    const img = (id: string) => html.match(new RegExp(`<img src="/mee/${id}\\.svg"[^>]*>`))?.[0] ?? '';
+    expect(img('duo-mee-calin')).toContain('width="132"');
+    expect(img('duo-mee-calin')).not.toContain('loading=');
+    expect(img('duo-mee-calin')).not.toContain('fetchpriority');
+    ['mee-coucou', 'duo-meo-bisou'].forEach((id) => {
+      expect(findMeeSticker(id)).toBeDefined();
+      expect(img(id)).toContain('loading="lazy"');
+      expect(img(id)).toContain('width="96"');
+      expect(img(id)).toContain('height="96"');
+    });
   });
 
   test('chaque vue devient un fichier SVG animé, une fois par sticker', () => {

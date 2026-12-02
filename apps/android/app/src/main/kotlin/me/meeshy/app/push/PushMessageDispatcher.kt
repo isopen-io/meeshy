@@ -2,11 +2,18 @@ package me.meeshy.app.push
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import me.meeshy.app.battery.BatteryPushHandler
 import me.meeshy.app.bring.BringPushHandler
+import me.meeshy.app.fall.FallPushHandler
+import me.meeshy.app.inactivity.InactivityPushHandler
+import me.meeshy.app.phonereachability.PhoneReachabilityPushHandler
 import me.meeshy.app.talkie.TalkieWakeHandler
 import me.meeshy.sdk.call.CallFreshnessChecker
 import me.meeshy.sdk.model.call.CallFreshness
 import me.meeshy.sdk.model.call.IncomingCallPushRoute
+import me.meeshy.sdk.auth.SavedAccountsStore
+import me.meeshy.sdk.model.auth.SavedAccounts
+import me.meeshy.sdk.model.push.OtherAccountBanner
 import me.meeshy.sdk.model.push.PushRecipient
 import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.session.SessionRepository
@@ -25,7 +32,18 @@ import javax.inject.Singleton
  *  4. a **Bring** ring or stop (`bring` / `bring_stopped`, #13936) ([BringPushHandler]) — before the message path,
  *     which would render it as an ordinary banner ;
  *  5. a **talkie wake** (`talkie_incoming`, #17144) ([TalkieWakeHandler]) — a foreground service, never a banner ;
- *  6. anything else : the message pipeline ([MessageNotificationPresenter]).
+ *  6. a **battery** push (`battery_pull`, `device_battery` app open — #14147) ([BatteryPushHandler]) — a silent reading,
+ *     or the SyncPill instead of the banner ;
+ *  7. a **phone reachability** push (`device_probe`, `device_unreachable` app open — #18737)
+ *     ([PhoneReachabilityPushHandler]) — a silent `POST /me/device/alive`, or the SyncPill instead of the banner ;
+ *  8. an **inactivity alert** (`inactivity_alert` app open — #18738) ([InactivityPushHandler]) — the SyncPill instead of
+ *     the banner ; `wellness_check` always reaches the pipeline, which adds « Je vais bien » ;
+ *  9. a **safety alert** (`safety_alert`, `safety_alert_cleared` — the fall detected, #18748) ([FallPushHandler]) — the
+ *     clearing always removes the state ; app open, neither makes a banner ;
+ * 10. anything else : the message pipeline ([MessageNotificationPresenter]).
+ *
+ * A push naming ANOTHER account saved on the device (#21303) only becomes a banner addressed to it
+ * ([MessageNotificationPresenter.presentForAccount]) ; a push naming an unknown account is dropped.
  *
  * Each stage is isolated (the async EventEmitter rule) : a rendering failure never deprives
  * the observers, an observer failure never deprives the others.
@@ -39,17 +57,29 @@ class PushMessageDispatcher @Inject constructor(
     private val revocationHandler: RevocationPushHandler,
     private val bringHandler: BringPushHandler,
     private val talkieHandler: TalkieWakeHandler,
+    private val batteryHandler: BatteryPushHandler,
+    private val phoneReachabilityHandler: PhoneReachabilityPushHandler,
+    private val inactivityHandler: InactivityPushHandler,
+    private val fallHandler: FallPushHandler,
     private val messagePresenter: MessageNotificationPresenter,
     private val freshness: CallFreshnessChecker,
     observers: Set<@JvmSuppressWildcards PushObserver>,
+    private val savedAccounts: SavedAccountsStore,
 ) {
     private val observers: List<PushObserver> =
         observers.sortedWith(compareBy<PushObserver> { it.order }.thenBy { it.javaClass.name })
 
     fun dispatch(push: IncomingPush, nowMillis: Long = System.currentTimeMillis()) {
-        if (recipientOf(push) == PushRecipient.FOREIGN) {
-            Timber.d("Push destine a un autre compte : ignore")
-            return
+        when (recipientOf(push)) {
+            PushRecipient.FOREIGN -> {
+                Timber.d("Push destine a un compte inconnu de l'appareil : ignore")
+                return
+            }
+            PushRecipient.OTHER_ACCOUNT -> {
+                presentForOtherAccount(push)
+                return
+            }
+            PushRecipient.SELF, PushRecipient.UNNAMED -> Unit
         }
         try {
             render(push, nowMillis)
@@ -78,7 +108,22 @@ class PushMessageDispatcher @Inject constructor(
      */
     private fun recipientOf(push: IncomingPush): PushRecipient {
         val signedIn = (tokenStore.userId ?: session.currentUserId).takeIf { tokenStore.isAuthenticated }
-        return PushRecipient.of(push.payload.recipientUserId, signedIn)
+        return PushRecipient.of(push.payload.recipientUserId, signedIn, savedAccounts.accounts.value.map { it.id })
+    }
+
+    /**
+     * #21303 : le push d'un AUTRE compte enregistré devient une bannière à son nom — rien d'autre. Ni sonnerie, ni retrait,
+     * ni observateur (pré-enregistrement, badge, présence…) : tout cela écrirait dans la session active.
+     */
+    private fun presentForOtherAccount(push: IncomingPush) {
+        val recipient = push.payload.recipientUserId ?: return
+        val account = SavedAccounts.find(savedAccounts.accounts.value, recipient) ?: return
+        if (!OtherAccountBanner.shows(push.data)) return
+        try {
+            messagePresenter.presentForAccount(push, BannerAddressee(account.id, account.shortName))
+        } catch (failure: Exception) {
+            Timber.e(failure, "Other-account push rendering failed")
+        }
     }
 
     private fun render(push: IncomingPush, nowMillis: Long) {
@@ -95,6 +140,10 @@ class PushMessageDispatcher @Inject constructor(
                 revocationHandler.handle(push.data) -> Unit
                 bringHandler.handle(push.data, nowMillis) -> Unit
                 talkieHandler.handle(push.data) -> Unit
+                batteryHandler.handle(push) -> Unit
+                phoneReachabilityHandler.handle(push) -> Unit
+                inactivityHandler.handle(push) -> Unit
+                fallHandler.handle(push) -> Unit
                 else -> messagePresenter.present(push)
             }
         }

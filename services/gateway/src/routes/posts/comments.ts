@@ -26,10 +26,10 @@ import { createSocialTranslateRateLimitConfig } from './socialRateLimit';
 import { withMutationLog, withMutationVerdict, MutationResultGone } from '../../utils/withMutationLog';
 import { MutationInFlight } from '../../services/MutationLogService';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
-import { hoistLocationOnto } from '../../services/location/sharedPlace';
-import { hoistStickerOnto } from '../../services/stickers/messageSticker';
 import { admitQuotedPostMedia } from '../../services/posts/quotedPostMediaSnapshot';
 import { serveCitedPostMedia } from '../../services/posts/citedPostMediaBackfill';
+import { hoistCommentCarriers } from './commentCarriers';
+import { commentAuthorSeparatedFrom } from '../../services/posts/separatedCommentAuthors';
 import {
   loadCommentPostAcl,
   canUserConsumeThread,
@@ -37,7 +37,6 @@ import {
   resolveInteractionTarget,
   resolveConsumptionTarget,
 } from '../../services/posts/postVisibility';
-import { servedPerson } from '../../services/appearance/authorProfileDecor';
 
 /**
  * Hisse `metadata.trackingLinks` ([{ url, token }]) en top-level sur le payload
@@ -52,24 +51,6 @@ function hoistCommentTrackingLinks<T extends Record<string, unknown>>(comment: T
     return { ...comment, trackingLinks: tl } as T;
   }
   return comment;
-}
-
-/**
- * Hisse `metadata.location` et `metadata.sticker` (#9080) en top-level
- * `location` / `sticker` sur un commentaire — appliqué à la liste (GET), aux
- * réponses (GET replies), à la création (POST) et à l'édition (PATCH), donc
- * aussi aux payloads socket qui en partent. Mêmes sources UNIQUES que les
- * messages (`hoistLocationOnto`, `hoistStickerOnto`) et que l'aperçu embarqué
- * dans un post (`hoistLocationDeep`) — pas de copie locale de la logique.
- */
-function hoistCommentCarriers<T extends Record<string, unknown>>(comment: T): T {
-  return withServedCommentAuthor(hoistStickerOnto(hoistLocationOnto(comment)));
-}
-
-/** #10945 — l'auteur part avec son contour résolu (`profileDecor`), jamais avec la colonne brute. */
-function withServedCommentAuthor<T extends Record<string, unknown>>(comment: T): T {
-  const author = comment.author as { equippedAvatarRing?: string | null } | null | undefined;
-  return author === null || author === undefined ? comment : { ...comment, author: servedPerson(author) };
 }
 
 /**
@@ -659,7 +640,11 @@ export function registerCommentRoutes(
       // Lecture-scope : même garde que le fil (un lecteur autorisé à VOIR le
       // fil peut en demander la traduction).
       const thread = await loadCommentPostAcl(prisma, commentId);
-      if (!thread || !(await canUserConsumeThread(prisma, thread, authContext.registeredUser.id))) {
+      if (
+        !thread ||
+        !(await canUserConsumeThread(prisma, thread, authContext.registeredUser.id)) ||
+        (await commentAuthorSeparatedFrom(prisma, thread, authContext.registeredUser.id))
+      ) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
 
@@ -695,9 +680,18 @@ export function registerCommentRoutes(
       // est une interaction. Le post est résolu depuis le commentaire, jamais
       // depuis le `:postId` du chemin.
       const thread = await loadCommentPostAcl(prisma, commentId);
-      if (!thread || !(await canUserInteractWithThread(prisma, thread, authContext.registeredUser.id))) {
+      if (
+        !thread ||
+        !(await canUserInteractWithThread(prisma, thread, authContext.registeredUser.id)) ||
+        (await commentAuthorSeparatedFrom(prisma, thread, authContext.registeredUser.id))
+      ) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
+
+      /* AVANT l'écriture (#20236) : charge ABSOLUE, donc fenêtre de réordonnancement RESSERRÉE — jamais fermée, et aucun ordre de livraison promis ; la relecture autoritative rattrape (décision du 2026-11-27, #20414). */
+      const separated = fastify.socialEvents
+        ? await fastify.socialEvents.commentActivitySeparation(authContext.registeredUser.id, thread.authorId)
+        : null;
 
       const result = await commentService.likeComment(commentId, authContext.registeredUser.id, emoji);
       if (!result) {
@@ -725,7 +719,7 @@ export function registerCommentRoutes(
             userId: authContext.registeredUser.id,
             emoji,
             likeCount: result.likeCount,
-          }, result.authorId);
+          }, result.authorId, separated);
         });
       }
 
@@ -798,6 +792,12 @@ export function registerCommentRoutes(
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
 
+      /* Comme à la pose (#20236) — et c'est CE chemin qui rend l'exclusion de
+         l'AUTEUR nécessaire : il n'a pas de porte `commentAuthorSeparatedFrom`. */
+      const separated = fastify.socialEvents
+        ? await fastify.socialEvents.commentActivitySeparation(authContext.registeredUser.id, thread.authorId)
+        : null;
+
       const result = await commentService.unlikeComment(commentId, authContext.registeredUser.id, emoji);
       if (!result) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
@@ -819,7 +819,7 @@ export function registerCommentRoutes(
             userId: authContext.registeredUser.id,
             emoji,
             likeCount: result.likeCount,
-          }, result.authorId);
+          }, result.authorId, separated);
         });
       }
 

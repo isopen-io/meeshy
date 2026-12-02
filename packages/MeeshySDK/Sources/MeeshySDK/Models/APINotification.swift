@@ -67,6 +67,23 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
         )
     }
 
+    /// Le repli des signaux d'état du téléphone : batterie (#14147), injoignable (#18737), « Tout va bien ? » et
+    /// l'alerte d'inactivité (#18738), et l'approche d'un Sang (#20540). Le titre servi par la passerelle prime toujours.
+    private func phoneStateFallbackTitle(actorName: String) -> String {
+        switch notificationType {
+        case .deviceBattery:
+            return String(format: String(localized: "notification.deviceBattery.fallbackTitle", defaultValue: "Batterie de %@", bundle: .main), actorName)
+        case .wellnessCheck:
+            return String(localized: "notification.wellnessCheck.fallbackTitle", defaultValue: "Tout va bien ?", bundle: .main)
+        case .inactivityAlert:
+            return String(format: String(localized: "notification.inactivityAlert.fallbackTitle", defaultValue: "%@ n'a pas répondu", bundle: .main), actorName)
+        case .bloodProximity:
+            return String(format: String(localized: "notification.bloodProximity.fallbackTitle", defaultValue: "%@ est tout près", bundle: .main), actorName)
+        default:
+            return String(format: String(localized: "notification.deviceUnreachable.fallbackTitle", defaultValue: "Téléphone de %@", bundle: .main), actorName)
+        }
+    }
+
     // MARK: - Formatted title for display
 
     public var formattedTitle: String {
@@ -83,8 +100,8 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
         let conversationTitle = context?.conversationTitle ?? "la conversation"
 
         switch notificationType {
-        case .newMessage, .legacyNewMessage:
-            return "Message de \(actorName)"
+        case .newMessage, .legacyNewMessage: return "Message de \(actorName)"
+        case .voicemail: return Self.voicemailFallbackTitle(actorName: actorName)
         case .messageReply, .reply, .legacyStoryReply:
             return "Reponse de \(actorName)"
         case .messageReaction, .reaction, .legacyMessageReaction:
@@ -100,14 +117,11 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
         case .contactJoined:
             return "\(actorName) a rejoint Meeshy"
         case .contactRecentlyActive:
-            return String(
-                format: String(
-                    localized: "notification.contactRecentlyActive.fallbackTitle",
-                    defaultValue: "%@ était sur Meeshy récemment",
-                    bundle: .main
-                ),
-                actorName
-            )
+            return String(format: String(localized: "notification.contactRecentlyActive.fallbackTitle", defaultValue: "%@ était sur Meeshy récemment", bundle: .main), actorName)
+        case .relationAcquaintance:
+            return String(format: String(localized: "notification.relationAcquaintance.fallbackTitle", defaultValue: "%@ est maintenant une Connaissance", bundle: .main), actorName)
+        case .deviceBattery, .deviceUnreachable, .wellnessCheck, .inactivityAlert, .bloodProximity:
+            return phoneStateFallbackTitle(actorName: actorName)
         case .gameDuoInvited:
             return String(
                 format: String(localized: "notification.game.duoInvited.fallbackTitle", defaultValue: "%@ t’invite à un duo", bundle: .main),
@@ -118,7 +132,7 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
                 format: String(localized: "notification.game.duoAccepted.fallbackTitle", defaultValue: "%@ a accepté ton duo", bundle: .main),
                 actorName
             )
-        case .gameLeagueResult, .gameSeasonStep, .gameMissionWindow:
+        case .gameLeagueResult, .gameSeasonStep, .gameMissionWindow, .gameFlameEvening:
             return notificationType.gameSurfaceTitle ?? ""
         case .newConversationDirect:
             // Direct DM: the conversation has no real title — surface the
@@ -152,22 +166,7 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
         case .incomingCall, .incomingCallAlert, .callEnded, .legacyCallIncoming:
             return "Appel de \(actorName)"
         case .postLike, .legacyPostLike, .storyReaction, .statusReaction, .commentLike:
-            if let content, !content.isEmpty {
-                return "\(actorName) \(content)"
-            }
-            let emoji = metadata?.emoji ?? metadata?.reactionEmoji
-            if notificationType != .commentLike, socialProseKind == "MOOD" {
-                return moodReactionFallbackTitle(actorName: actorName, emoji: emoji)
-            }
-            let typeLabel: String = {
-                if notificationType == .storyReaction || metadata?.postType == "STORY" { return "story" }
-                if notificationType == .commentLike { return "commentaire" }
-                return "publication"
-            }()
-            if let emoji {
-                return "\(actorName) a reagi \(emoji) a votre \(typeLabel)"
-            }
-            return "\(actorName) a aime votre \(typeLabel)"
+            return likeFallbackTitle(actorName: actorName)
         case .commentReaction:
             let emoji = metadata?.emoji ?? metadata?.reactionEmoji
             if let emoji {
@@ -194,6 +193,14 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
             return "\(actorName) a publie une nouvelle publication"
         case .friendNewMood:
             return "\(actorName) a partage une humeur"
+        case .friendContentReaction:
+            return String(format: String(localized: "notification.friendContent.reaction.fallbackTitle", defaultValue: "%@ a réagi à une publication", bundle: .main), actorName)
+        case .friendContentShare:
+            return String(format: String(localized: "notification.friendContent.share.fallbackTitle", defaultValue: "%@ a partagé une publication", bundle: .main), actorName)
+        case .friendContentRepost:
+            return String(format: String(localized: "notification.friendContent.repost.fallbackTitle", defaultValue: "%@ a republié une publication", bundle: .main), actorName)
+        case .friendContentQuote:
+            return String(format: String(localized: "notification.friendContent.quote.fallbackTitle", defaultValue: "%@ a cité une publication", bundle: .main), actorName)
         case .postRepost:
             return String(format: repostFallbackTitleFormat, actorName)
         case .translationCompleted, .translationReady, .legacyTranslationReady, .transcriptionCompleted:
@@ -241,6 +248,10 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
         }
     }
 
+    private static func voicemailFallbackTitle(actorName: String) -> String {
+        String(format: String(localized: "notification.voicemail.fallbackTitle", defaultValue: "Message de %@ après un appel manqué", bundle: .main), actorName)
+    }
+
     // MARK: - Body content (below title)
 
     public var formattedBody: String? {
@@ -249,7 +260,7 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
             // La phrase SERVIE (#9049) — « a réagi ❤️ à votre message : « … » » —
             // à défaut l'extrait du message.
             return Self.firstNonEmpty(content, metadata?.messagePreview)
-        case .newMessage, .legacyNewMessage, .messageReply, .userMentioned, .mention, .legacyMention, .reply, .legacyStoryReply:
+        case .newMessage, .legacyNewMessage, .voicemail, .messageReply, .userMentioned, .mention, .legacyMention, .reply, .legacyStoryReply:
             // `content` already embeds attachment details (durée audio, taille,
             // dimensions) built server-side; fall back to the raw preview.
             return Self.firstNonEmpty(content, metadata?.messagePreview)
@@ -261,7 +272,8 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
         // the entity. Media-only content (e.g. a photo story) shows no body text:
         // the thumbnail carries the visual and the context line already states
         // « Votre story · 📷 Photo », so a body fallback would just triplicate it.
-        case .postLike, .legacyPostLike, .storyReaction, .statusReaction, .postRepost:
+        case .postLike, .legacyPostLike, .storyReaction, .statusReaction, .postRepost,
+             .friendContentReaction, .friendContentShare, .friendContentRepost, .friendContentQuote:
             return metadata?.postPreview
         case .commentLike, .commentReaction:
             return metadata?.commentPreview
@@ -275,7 +287,7 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
         case .contentRemoved:
             return removalBody
         // Le jeu : la phrase est SERVIE, dans la langue du lecteur — il n'y a ni extrait ni aperçu à lui préférer.
-        case .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow:
+        case .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow, .gameFlameEvening:
             return Self.firstNonEmpty(content)
         default:
             return nil
@@ -294,7 +306,8 @@ public struct APINotification: Codable, Identifiable, Sendable, Equatable, Cache
         case .postComment, .legacyPostComment, .storyNewComment, .friendStoryComment, .storyThreadReply,
              .postLike, .legacyPostLike, .storyReaction, .statusReaction, .postRepost,
              .commentLike, .commentReaction, .commentReply,
-             .friendNewStory, .friendNewPost, .friendNewMood:
+             .friendNewStory, .friendNewPost, .friendNewMood,
+             .friendContentReaction, .friendContentShare, .friendContentRepost, .friendContentQuote:
             return decoratedSocialContext
         default:
             return (subtitle?.isEmpty == false) ? subtitle : nil
@@ -393,6 +406,27 @@ extension APINotification {
         case "MOOD": return String(localized: "notification.repost.fallbackTitle.mood", defaultValue: "%@ a republié votre humeur", bundle: .main)
         default: return String(localized: "notification.repost.fallbackTitle.post", defaultValue: "%@ a republié votre publication", bundle: .main)
         }
+    }
+
+    /// Le repli d'un « J'aime » ou d'une réaction posée sur un contenu : la phrase servie d'abord, puis
+    /// l'humeur, puis l'emoji sur la nature du contenu, sinon « a aimé ».
+    private func likeFallbackTitle(actorName: String) -> String {
+        if let content, !content.isEmpty {
+            return "\(actorName) \(content)"
+        }
+        let emoji = metadata?.emoji ?? metadata?.reactionEmoji
+        if notificationType != .commentLike, socialProseKind == "MOOD" {
+            return moodReactionFallbackTitle(actorName: actorName, emoji: emoji)
+        }
+        let typeLabel: String = {
+            if notificationType == .storyReaction || metadata?.postType == "STORY" { return "story" }
+            if notificationType == .commentLike { return "commentaire" }
+            return "publication"
+        }()
+        if let emoji {
+            return "\(actorName) a reagi \(emoji) a votre \(typeLabel)"
+        }
+        return "\(actorName) a aime votre \(typeLabel)"
     }
 
     /// #10526 — une réaction à un mood sans phrase servie dit « votre humeur »,

@@ -8,6 +8,7 @@ import ptVerifyEmail from './catalog-pt-verify-email';
 import ptDevicePush from './catalog-pt-device-push';
 import ptPassword from './catalog-pt-password';
 import ptAccounts from './catalog-pt-accounts';
+import ptSettingsStrata from './catalog-pt-settings-strata';
 import ptCall from './catalog-pt-call';
 import ptRowActions from './catalog-pt-row-actions';
 import ptEngagement from './catalog-pt-engagement';
@@ -31,6 +32,8 @@ import ptStudioChrome from './catalog-pt-studio-chrome';
 import ptEphemeral from './catalog-pt-ephemeral';
 import ptWriteRestriction from './catalog-pt-write-restriction';
 import ptConversationCard from './catalog-pt-conversation-card';
+import ptContentCard from './catalog-pt-content-card';
+import ptContentOrigin from './catalog-pt-content-origin';
 import ptStoriesMine from './catalog-pt-stories-mine';
 import ptContactCard from './catalog-pt-contact-card';
 import ptQuote from './catalog-pt-quote';
@@ -82,7 +85,7 @@ const pt = {
   'reels.offline.cold': 'Os reels serão carregados quando a conexão voltar.',
   'reels.action.like': 'Curtir',
   'reels.action.bookmark': 'Salvar',
-  'reels.action.share': 'Compartilhar',
+  'reels.action.share': 'Enviar',
   'reels.sound.on': 'Ativar o som',
   'reels.sound.off': 'Silenciar',
   'reels.play': 'Reproduzir o reel',
@@ -121,7 +124,7 @@ const pt = {
   'feed.post.action.comment': 'Comentar',
   'feed.post.action.repost': 'Republicar',
   'feed.post.action.bookmark': 'Salvar',
-  'feed.post.action.share': 'Compartilhar',
+  'feed.post.action.share': 'Enviar',
   'feed.post.media.video': 'Vídeo',
   'feed.post.media.audio': 'Áudio',
   'feed.post.media.previous': 'Mídia anterior',
@@ -228,6 +231,7 @@ const pt = {
   ...ptPassword,
   ...ptDevicePush,
   ...ptAccounts,
+  ...ptSettingsStrata,
   ...ptCall,
   ...ptRowActions,
   ...ptEngagement,
@@ -259,8 +263,6 @@ const pt = {
   'feed.like.error': 'Erro ao curtir a publicação',
   'post.bookmark.error': 'Não foi possível salvar',
   'feed.gesture.pending': 'Ação não confirmada — offline',
-  'feed.share.error': 'Erro ao compartilhar a publicação',
-  'feed.share.copied': 'Link copiado — é só colar.',
 
   'root.menu.feed': 'Feed',
   'root.menu.game': 'Minha Lenda',
@@ -421,7 +423,6 @@ const pt = {
   'profile.section.languages': 'IDIOMAS',
   'profile.language.intro': 'O conteúdo é traduzido para o primeiro destes idiomas que estiver disponível.',
   'profile.section.stats': 'ESTATÍSTICAS',
-  'profile.section.requests': 'SOLICITAÇÕES',
   'profile.section.member_since': 'MEMBRO DESDE',
   'profile.first_name': 'Nome',
   'profile.last_name': 'Sobrenome',
@@ -464,8 +465,9 @@ const pt = {
   'settings.delete_account': 'Excluir conta',
   'settings.privacy.title': 'Privacidade',
   'settings.privacy.online_status': 'Status online',
-  'settings.privacy.online_status.info':
-    'O ponto verde no seu avatar indica que você está ativo. Desativado, ninguém o vê — mas escrever em uma conversa continua revelando sua atividade.',
+  'settings.privacy.online_status.info': 'O ponto verde no seu avatar indica que você está ativo.',
+  'settings.privacy.online_status.question': 'O que acontece se eu desativar?',
+  'settings.privacy.online_status.more': 'Ninguém mais vê esse ponto. Mas escrever em uma conversa continua revelando sua atividade.',
   'settings.privacy.last_seen': 'Último acesso',
   'settings.privacy.read_receipts': 'Confirmações de leitura',
   'settings.privacy.read_receipts.info':
@@ -479,15 +481,14 @@ const pt = {
   'settings.interface_language': 'Idioma da interface',
   'settings.interface_language.automatic': 'Automático',
   'settings.content_languages': 'Idiomas de tradução',
+  'settings.content_languages.info': 'Todo o conteúdo é lido no seu idioma, traduzido automaticamente.',
   'settings.section.notifications': 'Notificações',
   'settings.notifications.title': 'Notificações',
   'settings.notif.sounds': 'Sons',
   'settings.notif.more_options': 'Mais opções',
-  'settings.section.data': 'Dados',
   'settings.media': 'Mídia',
   'settings.messages': 'Mensagens',
   'settings.export_data': 'Exportar meus dados',
-  'settings.section.tools': 'Ferramentas',
   'settings.tools.progression': 'Minha Lenda',
   'settings.tools.game': 'Jogo',
   'settings.section.about': 'Sobre',
@@ -561,7 +562,7 @@ const pt = {
   'community.create.privacy.question': 'Quem pode entrar?',
   'community.create.privacy.private.description': 'Somente membros convidados podem entrar',
   'community.create.privacy.public.description': 'Qualquer pessoa pode descobri-la e entrar',
-  'community.create.button': 'Criar a comunidade',
+  'community.create.button': 'Criar',
   'community.create.inprogress': 'Criando…',
   'community.create.error.name': 'Dê um nome com no máximo 100 caracteres.',
   'community.create.error.identifier': 'Somente letras, números, hifens e sublinhados, no máximo 50.',
@@ -781,6 +782,7 @@ const pt = {
   'story.studio.failure.rateLimited': 'Demasiadas publicações de uma vez — tente novamente daqui a pouco.',
   'story.studio.failure.onlyUnlinked': 'Muitas das pessoas escolhidas ainda não têm nenhum vínculo com você hoje. Remova-as da lista ou tente novamente amanhã.',
   'story.studio.failure.refused': 'Publicação recusada.',
+  'story.studio.failure.mediaExpired': 'Este conteúdo expirou no servidor: coloque-o novamente.',
   'story.studio.failure.unavailable': 'O servidor está indisponível.',
   'story.studio.text.add': 'Adicionar texto',
   'story.studio.object.text': 'Texto {index}',
@@ -896,7 +898,7 @@ const pt = {
   'story.viewer.repost': 'Republicação',
   'story.viewer.repostOf': 'Republicado de @{handle}',
   'story.action.views': 'Visualizações',
-  'story.action.share': 'Partilhar',
+  'story.action.share': 'Enviar',
   'story.action.save': 'Guardar',
   'story.action.comments': 'Comentários',
   'story.action.translations': 'Traduções',
@@ -1087,9 +1089,10 @@ const pt = {
   ...ptGallery,
   ...ptMessageCard,
   ...ptConversationCard,
+  ...ptContentCard,
+  ...ptContentOrigin,
   ...ptStoriesMine,
   'settings.tools.sounds': 'Meus sons',
-  'settings.section.packs': 'Pacotes e downloads',
   'settings.packs.shop': 'Loja',
   ...ptContactCard,
   ...ptQuote,

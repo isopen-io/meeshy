@@ -109,10 +109,31 @@ nonisolated struct BubbleContent: Equatable {
         /// direct), précalculée une fois par le builder. Non-nil → la bulle
         /// rend la carte de conversation (#8099) au lieu de l'aperçu OpenGraph.
         var conversationCardTarget: ConversationCardTarget? = nil
+        /// Pseudo de la fiche désignée par `firstLinkURL` (`meeshy.me/@pseudo`, `/u/pseudo`), précalculé une fois par
+        /// le builder (`PersonLink.handle`). Non-nil → la bulle rend la carte de profil du lecteur (#19519) au lieu de
+        /// l'aperçu OpenGraph.
+        var profileCardHandle: String? = nil
         /// L'auteur n'a pas de compte (#10286) : aucune adresse n'est un lien
         /// — ni aperçu, ni carte, ni lecteur, ni lien suivi —, le texte se
         /// rend tel qu'il a été écrit.
         var linksAreInert: Bool = false
+        /// Le premier lien de CONTENU Meeshy du texte (#19332) — un post, un
+        /// réel, une story ou une humeur —, précalculé une fois par le builder,
+        /// seulement quand ni une vidéo ni une conversation ne le précèdent.
+        /// Non-nil → la bulle rend la carte vivante du contenu.
+        var contentLink: ContentLinkMatch? = nil
+
+        /// Le texte AFFICHÉ (#21306) : la carte de contenu remplace son lien,
+        /// et la phrase « 🔗 Réel de X : » qui l'annonçait part avec lui. `raw`
+        /// reste le contenu du message, jamais réécrit.
+        var displayRaw: String { displayed(raw) }
+
+        /// Une autre version du même message (la traduction du panneau) perd
+        /// le même lien.
+        func displayed(_ text: String) -> String {
+            guard let url = contentLink?.url else { return text }
+            return ContentLinkDisplayText.hiding(url, in: text)
+        }
     }
 
     struct Translation: Equatable {
@@ -417,6 +438,7 @@ nonisolated struct BubbleContent: Equatable {
     /// `var … = false` et non `let` : l'init memberwise sert encore les témoins
     /// qui ne la nomment pas.
     var editedByModerator: Bool = false
+    var isExternal: Bool = false
     let isEditSaving: Bool
     let hasEditHistory: Bool
     let reactions: [MeeshyReactionSummary]
@@ -538,6 +560,7 @@ nonisolated struct BubbleContent: Equatable {
             && lhs.forwardAttribution == rhs.forwardAttribution
             && lhs.editedAt == rhs.editedAt
             && lhs.editedByModerator == rhs.editedByModerator
+            && lhs.isExternal == rhs.isExternal
             && lhs.isEditSaving == rhs.isEditSaving
             && lhs.hasEditHistory == rhs.hasEditHistory
             && lhs.reactions.map(\.emoji) == rhs.reactions.map(\.emoji)

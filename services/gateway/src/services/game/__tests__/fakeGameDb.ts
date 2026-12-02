@@ -261,14 +261,22 @@ export type FakeGameDb = {
   readonly participant: Model;
   readonly message: Model;
   readonly conversationEngagement: Model;
+  readonly engagementConversationCredit: Model;
+  readonly engagementSignatureCredit: Model;
   readonly engagementPostPoints: Model;
   readonly gameProfile: Model;
   readonly leaguePseudonym: Model;
   readonly leagueGroupWeek: Model;
   readonly leagueMembership: Model;
   readonly gameWeekPoints: Model;
+  /** Le seau quotidien des étincelles (#20619) : un document par jour UTC, aucun compte. */
+  readonly gameSparksDay: Model;
   readonly gameDuo: Model;
   readonly gameDuoSlot: Model;
+  /** Le défi de groupe de la semaine (#21062) : un par conversation et par semaine. */
+  readonly gameGroupChallenge: Model;
+  /** La part de chaque membre au défi de la semaine (#21145) : un nombre, sans heure. */
+  readonly gameGroupChallengePart: Model;
   readonly gameSeason: Model;
   readonly gameTrophy: Model;
   readonly atlasStamp: Model;
@@ -302,6 +310,8 @@ export function fakeGameDb(): FakeGameDb {
   const participant = new Model();
   const message = new Model();
   const conversationEngagement = flattenCompound(new Model({ uniques: [['userId', 'conversationId']] }));
+  const engagementConversationCredit = flattenCompound(new Model({ uniques: [['userId', 'axisKey', 'conversationId']] }));
+  const engagementSignatureCredit = flattenCompound(new Model({ uniques: [['userId', 'axisKey', 'signature']] }));
   const engagementPostPoints = flattenCompound(new Model({ uniques: [['userId', 'postId']] }));
   const gameProfile = flattenCompound(new Model({ uniques: [['userId']] }));
   const leaguePseudonym = flattenCompound(new Model({ uniques: [['userId'], ['pseudonymKey']] }));
@@ -310,6 +320,7 @@ export function fakeGameDb(): FakeGameDb {
     new Model({ uniques: [['userId', 'weekKey']], optional: ['finalRank', 'finalPoints', 'zone', 'cup', 'settledAt'] }),
   );
   const gameWeekPoints = flattenCompound(new Model({ uniques: [['userId', 'weekKey', 'dayKey']], defaults: () => ({ points: 0 }) }));
+  const gameSparksDay = flattenCompound(new Model({ uniques: [['day']], defaults: () => ({ sparks: 0, earners: 0 }) }));
   const gameDuo = flattenCompound(
     new Model({
       defaults: () => ({ inviterProgress: 0, inviteeProgress: 0 }),
@@ -317,6 +328,8 @@ export function fakeGameDb(): FakeGameDb {
     }),
   );
   const gameDuoSlot = flattenCompound(new Model({ uniques: [['userId', 'weekKey']] }));
+  const gameGroupChallenge = flattenCompound(new Model({ uniques: [['conversationId', 'weekKey']] }));
+  const gameGroupChallengePart = flattenCompound(new Model({ uniques: [['challengeId', 'userId']] }));
   const gameSeason = flattenCompound(
     new Model({ uniques: [['userId', 'number']], defaults: () => ({ stars: 0, claimedSteps: [] }), optional: ['sealOwnedAt', 'settledAt'] }),
   );
@@ -353,14 +366,19 @@ export function fakeGameDb(): FakeGameDb {
     participant,
     message,
     conversationEngagement,
+    engagementConversationCredit,
+    engagementSignatureCredit,
     engagementPostPoints,
     gameProfile,
     leaguePseudonym,
     leagueGroupWeek,
     leagueMembership,
     gameWeekPoints,
+    gameSparksDay,
     gameDuo,
     gameDuoSlot,
+    gameGroupChallenge,
+    gameGroupChallengePart,
     gameSeason,
     gameTrophy,
     atlasStamp,
@@ -428,6 +446,19 @@ export const USER = '68a000000000000000000001';
 export const OTHER = '68a000000000000000000002';
 
 /** Un compte tel qu'un test le pose — jamais plus que ce qu'il dit. */
+/**
+ * Le Rêve du jour d'un compte, entier et en attente d'un geste que le témoin ne fait pas (#17370 : sous le niveau
+ * 5, le premier Rêve d'un acte se tire au premier geste et paie sur son axe). Pour un témoin qui mesure un crédit
+ * de geste à l'exclusion de toute récompense d'acte.
+ */
+export const dreamAwaitingAnotherGesture = (db: FakeGameDb, userId: string = USER, dayKey: string = new Date().toISOString().slice(0, 10)): void => {
+  db.dailyMission.rows.push({
+    id: `dream-elsewhere-${userId}`, userId, dayKey, slot: 0, templateKey: 'send-voice', difficulty: 'easy',
+    signal: 'axis:content.audio_message', prism: false, target: 2, progress: 0, reward: 40, glory: 0, seen: [],
+    completedAt: null, paidPoints: null, rerolledAt: null,
+  });
+};
+
 export const seedUser = (db: FakeGameDb, fields: Record<string, unknown> = {}, id = USER): Row => {
   const row: Row = { id, timezone: 'UTC', createdAt: new Date('2026-01-01T00:00:00Z'), blockedUserIds: [], guideSeen: [], ...fields };
   db.user.rows.push(row);

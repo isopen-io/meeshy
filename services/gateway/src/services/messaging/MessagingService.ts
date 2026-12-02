@@ -5,9 +5,11 @@
 
 import { PrismaClient, Message } from '@meeshy/shared/prisma/client';
 import type { ParticipantPermissions, AnonymousRightsOverride } from '@meeshy/shared/prisma/client';
-import type {
-  MessageRequest,
-  MessageResponse
+import {
+  ErrorCode,
+  ErrorMessages,
+  type MessageRequest,
+  type MessageResponse
 } from '@meeshy/shared/types';
 import { MessageTranslationService } from '../message-translation/MessageTranslationService';
 import { MessageReadStatusService } from '../MessageReadStatusService';
@@ -49,6 +51,7 @@ import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { announceConversationLanguageChange } from '../message-translation/conversationLanguageChanges';
 import { withOrphanedSenderRepair } from './withOrphanedSenderRepair';
+import { ownReplayWhere, isClientMessageIdTakenError } from './clientMessageIdOwnership';
 import { announceSenderBacklogRead, type ReadBroadcastDepsProvider } from './senderBacklogRead';
 import { startedGroupAnnouncer, type StartedGroupAnnouncer } from '../conversations/announceStartedGroup';
 import { isE2eePlaintextRefusal } from './e2eePlaintextAdmission';
@@ -56,7 +59,11 @@ import { isServerAtRestCiphertextRefusal, isServerAtRestUnavailable } from './se
 import { isE2eeRelayRefusal } from '../e2ee/e2ee-relay-errors';
 import { persistableEncryption } from './e2eeRelayPayload';
 import { sealMessageIfConversationObsoleted } from '../conversations/obsoleteMessageSeal';
-import { mayReturnToSalon } from '../conversations/communityMembershipSync';
+import { planSalonReturn } from '../conversations/communityMembershipSync';
+import { confirmSalonEntry } from '../conversations/salonEntryConfirmation';
+import { legacyMemberRole } from './legacyMemberRole';
+import { newMemberRefusal } from '../conversations/newMemberAdmission';
+import { isRetryableMessageWrite, MESSAGE_SEND_RETRY_AFTER_SECONDS } from './retryableWrite';
 
 const logger = enhancedLogger.child({ module: 'MessagingService' });
 
@@ -209,7 +216,13 @@ export class MessagingService {
         const earlyHit = await performanceLogger.withTiming(
           'messaging.earlyDedupCheck',
           () => withOrphanedSenderRepair({ prisma: this.prisma, conversationIds: [conversationId] }, () => this.prisma.message.findFirst({
-            where: { conversationId, clientMessageId: request.clientMessageId },
+            // #19960 — le TRIO, jamais le couple : la clé appartient à son
+            // AUTEUR. L'index partiel garde `(conversationId,
+            // clientMessageId)`, donc un espace de noms PARTAGÉ ; apparier
+            // dessus rendait la ligne d'un AUTRE participant en `success:
+            // true` et jetait le message de l'appelant en silence. Loi :
+            // `clientMessageIdOwnership.ts`.
+            where: ownReplayWhere({ conversationId, clientMessageId: request.clientMessageId, senderId: participant.id }),
             // Fetch the sender relation so `createSuccessResponse` resolves
             // `senderId` to the User.id (clients compare it to their own
             // userId). Without it a sequential retry would return the raw
@@ -506,7 +519,11 @@ export class MessagingService {
           conversationId,
           senderId: participant!.id,
           mentionedUserIds: request.mentionedUserIds,
-          ...persistableEncryption(request.encryptedPayload),
+          // GW-12 (#18906) — la métadonnée gardée est une liste blanche ; le reste
+          // est retenu, et le journal n'en nomme que les clés.
+          ...persistableEncryption(request.encryptedPayload, {
+            onWithheld: ({ count, named }) => logger.warn('e2ee metadata keys withheld from the message row', { ...corr, conversationId, withheldCount: count, withheldNamed: named })
+          }),
           deviceLayerRelay: request.deviceLayer,
           clientMessageId: request.clientMessageId
         }),
@@ -532,7 +549,7 @@ export class MessagingService {
         // first attempt — and do it off the ACK path.
         const translations = (message as { translations?: unknown }).translations;
         if (this.isTranslationsEmpty(translations)) {
-          void this.queueTranslation(message, originalLanguage).catch((err) =>
+          void this.queueTranslation(message, message.originalLanguage).catch((err) =>
             logger.error('background re-translation failed', err as Error)
           );
         }
@@ -560,11 +577,14 @@ export class MessagingService {
 
       // 7. Effets de bord post-save — exécutés en arrière-plan, JAMAIS sur le
       //    chemin de l'ACK (cf. note ci-dessus).
+      // La langue PERSISTÉE, jamais la déclarée : en e2ee la ligne porte une
+      // constante, et les statistiques de langue ne doivent rien apprendre de
+      // plus (GW-12, #18906).
       this.runPostSaveSideEffects({
         message,
         conversationId,
         senderParticipantId: participant!.id,
-        originalLanguage
+        originalLanguage: message.originalLanguage
       });
 
       logger.info('perf:messaging.handleMessage', {
@@ -588,6 +608,21 @@ export class MessagingService {
       if (isServerAtRestCiphertextRefusal(error)) {
         logger.warn('client at-rest ciphertext refused', { ...corr });
         return this.createErrorResponse(error.message, error.code);
+      }
+      // #19960 — la clé d'idempotence est tenue par un AUTRE expéditeur :
+      // l'index partiel interdit la seconde ligne, et renvoyer sous la MÊME
+      // clé échouerait toujours. Le motif voyage nommé, jamais en 500 muet.
+      if (isClientMessageIdTakenError(error)) {
+        logger.warn('clientMessageId already held by another sender', { ...corr, conversationId: error.conversationId });
+        return this.createErrorResponse(error.message, error.code);
+      }
+      // Audit de #19080, E3 — une transaction non validée (P2034, P2028) n'est pas un refus : rejouable.
+      // #19786 — une clé de conversation qu'on n'a pas pu créer non plus : rien n'est écrit.
+      if (isRetryableMessageWrite(error)) {
+        logger.warn('message write not committed, retryable', { ...corr, prismaCode: (error as { code?: string }).code });
+        return this.createErrorResponse(
+          ErrorMessages[ErrorCode.MESSAGE_SEND_RETRYABLE].fr, ErrorCode.MESSAGE_SEND_RETRYABLE, MESSAGE_SEND_RETRY_AFTER_SECONDS
+        );
       }
       // #3706 — un envoi libsignal refusé (Sesame, appareil, ancien client) : son code et son écart voyagent.
       if (isE2eeRelayRefusal(error)) {
@@ -879,13 +914,18 @@ export class MessagingService {
 
       // #16724 — recréer une participation, c'est ENTRER dans le salon : un
       // salon d'une communauté privée (ou désactivée) n'accueille que son
-      // créateur et ses membres actifs (#16695, #16704).
+      // créateur et ses membres actifs (#16695, #16704). Et c'est faire
+      // entrer un NOUVEAU membre (#16188) : la loi d'entrée refuse un second
+      // membre dans une conversation externe et un troisième dans un
+      // tête-à-tête chiffré de bout en bout, dont Sesame ne connaît que la paire.
       const conversation = await this.prisma.conversation.findUnique({
         where: { id: conversationId },
-        select: { communityId: true }
+        select: { communityId: true, type: true, encryptionMode: true }
       });
       if (!conversation) return null;
-      if (!(await mayReturnToSalon(this.prisma, { communityId: conversation.communityId, userId }))) return null;
+      if (newMemberRefusal(conversation)) return null;
+      const salonReturn = await planSalonReturn(this.prisma, { communityId: conversation.communityId, userId });
+      if (salonReturn.admission.kind !== 'admitted') return null;
 
       // Check legacy ConversationMember collection via raw query
       const members = await (this.prisma as any).$runCommandRaw({
@@ -901,14 +941,6 @@ export class MessagingService {
       const memberDoc = members?.cursor?.firstBatch?.[0];
       if (!memberDoc) return null;
 
-      const roleMap: Record<string, string> = {
-        'CREATOR': 'admin',
-        'ADMIN': 'admin',
-        'MODERATOR': 'moderator',
-        'MEMBER': 'member',
-        'USER': 'member'
-      };
-
       const participant = await this.prisma.participant.create({
         data: {
           conversationId,
@@ -916,7 +948,7 @@ export class MessagingService {
           userId: user.id,
           displayName: user.displayName || `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.username,
           avatar: user.avatar,
-          role: roleMap[memberDoc.role] || 'member',
+          role: legacyMemberRole(memberDoc.role),
           language: recipientLanguage(user, 'fr'),
           // #6080 — le repli d'un droit ABSENT du document hérité est la table
           // du site unique, jamais `false`. Ces `permissions` alimentent
@@ -950,6 +982,8 @@ export class MessagingService {
         }
       });
 
+      // #20890 — un retrait commis entre le verdict et cette écriture referme la ligne recréée.
+      if (!(await confirmSalonEntry(this.prisma, { ...salonReturn, userId, participantId: participant.id, conversationId, now: new Date() }))) return null;
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: recipientLanguage(user, 'fr'), readerUserId: user.id });
       logger.info('Auto-created Participant', { conversationId });
       return participant;

@@ -105,9 +105,11 @@ const ptComposerAttach = {
   'composer.guest.refused.size': '“{name}” é grande demais: no máximo {max}.',
   'send.failure.guestKind': 'este arquivo não é aceito aqui',
   'send.failure.attachmentRight': 'você ainda não pode enviar este tipo de anexo nesta conversa',
+  'send.failure.attachmentExpired': 'o anexo já não estava disponível: tente de novo e ele será enviado outra vez',
   'send.failure.guestTooLarge': 'este arquivo é grande demais aqui (no máximo {max})',
   'send.failure.formatRefused': 'este formato de foto (HEIC) ainda não é aceito',
   'profile.image.formatRefused': 'Este formato de foto (HEIC) ainda não é aceito. Escolha uma foto JPEG ou PNG.',
+  'composer.attachment.heifNotEditable': 'Este navegador não consegue abrir esta foto HEIC para editá-la: ela será enviada como está.',
 } satisfies ComposerAttachCatalogSlice;
 
 export default ptComposerAttach;

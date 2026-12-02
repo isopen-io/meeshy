@@ -9,11 +9,16 @@ import type { EngagementWithGame } from '@/lib/api/engagement';
 import {
   afterChestOpening,
   afterFreeze,
+  afterGoalChosen,
   afterMint,
   afterMintUnlessServed,
+  afterPause,
   afterRelight,
   afterReroll,
   withChestReward,
+  withGoal,
+  withGuideSeen,
+  withPaused,
   withRelit,
   withRerolled,
 } from './game-optimistic';
@@ -186,6 +191,13 @@ describe('la Flamme', () => {
     expect(gameOf(after).treasury.held).toBe(5 - gameOf(out).flame.relightPrice);
   });
 
+  test('rallumer paie le raccourci : le rallumage par l’effort ne se dit plus (#20471)', () => {
+    const out = view({ streak: 9, lastActiveDay: '2026-10-03', broken: { streak: 9, lastActiveDay: '2026-10-03' }, freezes: 0, balance: 5, effortDreamDays: [] });
+    expect(gameOf(out).flame.effortRelight).toBeDefined();
+    expect('effortRelight' in gameOf(afterRelight(out)).flame).toBe(false);
+    expect('effortRelight' in gameOf(withRelit(out, 9, 2)).flame).toBe(false);
+  });
+
   test('la série servie fixe les jours, la forme et le bonus', () => {
     const out = view({ streak: 9, lastActiveDay: '2026-10-03', broken: { streak: 9, lastActiveDay: '2026-10-03' }, freezes: 0 });
     const after = withRelit(afterRelight(out), 9, 2);
@@ -193,5 +205,67 @@ describe('la Flamme', () => {
     expect(gameOf(after).flame.form).toBe('flamme');
     expect(gameOf(after).flame.bonusPercent).toBe(18);
     expect(gameOf(after).treasury.held).toBe(2);
+  });
+});
+
+describe('afterPause — la veille annoncée se voit tout de suite (#20509)', () => {
+  test('une Flamme allumée se met en veille dès demain, pour les jours choisis', () => {
+    const after = afterPause(view(), 3);
+    expect(gameOf(after).flame.pause).toEqual({ from: '2026-10-06', until: '2026-10-08' });
+    expect(gameOf(after).flame.status).toBe(gameOf(view()).flame.status);
+  });
+
+  test('une Flamme à risque garde son risque du jour : la veille commence demain', () => {
+    const atRisk = view({ lastActiveDay: '2026-10-04' });
+    expect(gameOf(atRisk).flame.status).toBe('at-risk');
+    expect(gameOf(afterPause(atRisk, 7)).flame).toMatchObject({ status: 'at-risk', pause: { from: '2026-10-06', until: '2026-10-12' } });
+  });
+
+  test('rien ne change sans Flamme, devant une Flamme éteinte, une veille déjà servie ou hors de 1 à 7 jours', () => {
+    const none = view({ streak: 0, lastActiveDay: null });
+    const out = view({ streak: 9, lastActiveDay: '2026-10-03', broken: { streak: 9, lastActiveDay: '2026-10-03' }, freezes: 0 });
+    const paused = view({ pause: { from: '2026-10-06', until: '2026-10-08' } });
+    expect(afterPause(none, 3)).toBe(none);
+    expect(afterPause(out, 3)).toBe(out);
+    expect(afterPause(paused, 5)).toBe(paused);
+    const lit = view();
+    expect(afterPause(lit, 0)).toBe(lit);
+    expect(afterPause(lit, 8)).toBe(lit);
+  });
+
+  test('la veille que la passerelle sert fait foi', () => {
+    const served = withPaused(afterPause(view(), 3), { from: '2026-10-06', until: '2026-10-07' });
+    expect(gameOf(served).flame.pause).toEqual({ from: '2026-10-06', until: '2026-10-07' });
+  });
+});
+
+describe('afterGoalChosen — l’objectif choisi se voit tout de suite (#20521)', () => {
+  test('au premier jour, l’objectif choisi part en cours, par la même loi que la passerelle', () => {
+    const after = afterGoalChosen(view({ streak: 1, goal: null }), 14);
+    expect(gameOf(after).flame.goal).toEqual({ offer: [], current: { target: 14, remaining: 13, reached: false, next: null } });
+  });
+
+  test('la marche suivante d’un objectif atteint se choisit aussi', () => {
+    const after = afterGoalChosen(view({ streak: 7, goal: { target: 7, chosenAtStreak: 1 } }), 14);
+    expect(gameOf(after).flame.goal?.current).toEqual({ target: 14, remaining: 7, reached: false, next: null });
+  });
+
+  test('rien ne change pour un objectif que la carte ne propose pas, ou sans objectif servi', () => {
+    const firstDay = view({ streak: 1, goal: null });
+    expect(afterGoalChosen(firstDay, 100)).toBe(firstDay);
+    const later = view({ goal: null });
+    expect(afterGoalChosen(later, 7)).toBe(later);
+    const before = view();
+    expect(afterGoalChosen(before, 7)).toBe(before);
+  });
+
+  test('l’objectif que la passerelle sert fait foi', () => {
+    const served = withGoal(afterGoalChosen(view({ streak: 1, goal: null }), 7), { offer: [], current: { target: 7, remaining: 6, reached: false, next: null } });
+    expect(gameOf(served).flame.goal).toEqual({ offer: [], current: { target: 7, remaining: 6, reached: false, next: null } });
+  });
+
+  test('le signe fermé entre aussitôt dans les moments vus, une seule fois', () => {
+    const once = withGuideSeen(view(), ['flame-goal-next-7']);
+    expect(gameOf(withGuideSeen(once, ['flame-goal-next-7'])).guideSeen).toEqual(['flame-goal-next-7']);
   });
 });

@@ -8,14 +8,27 @@ import MeeshyUI
 ///   Bring » (#13936, dès Ami), « Couper son talkie » (#16673, dès Proche) ;
 /// - un PARTAGE de mon activité, refusé par défaut, dont l'interrupteur allumé est un ACCORD : « Ce que j'écoute »
 ///   (#16803, dès Proche).
+/// - un ABONNEMENT à ce que fait la personne, en exception au cran par cercle : « Notifications de ses nouveautés »
+///   (#19433), qui n'existe que si le serveur le sert (#19434).
 nonisolated enum CirclePersonSwitch: Equatable, Sendable {
     case reception(RelationReceptionSetting)
     case share(RelationShareGrant)
+    case subscription(RelationSubscription)
 
     func isOn(in settings: RelationPersonSettings) -> Bool {
         switch self {
         case .reception(let setting): return settings.isBlocked(setting)
         case .share(let grant): return settings.isGranted(grant)
+        case .subscription(let subscription): return settings.isSubscribed(subscription) ?? false
+        }
+    }
+
+    /// Un abonnement, ou une préférence récente, absent de la réponse n'est pas servi : l'interrupteur n'existe pas.
+    func isServed(in settings: RelationPersonSettings) -> Bool {
+        switch self {
+        case .reception(let setting): return settings.isServed(setting)
+        case .share: return true
+        case .subscription(let subscription): return settings.isSubscribed(subscription) != nil
         }
     }
 }
@@ -33,10 +46,13 @@ final class CircleReceptionBlockViewModel: ObservableObject {
     let personSwitch: CirclePersonSwitch
 
     @Published private(set) var isOn = false
+    /// Le serveur a servi ce réglage ; faux tant qu'il n'a pas répondu, et pour un abonnement qu'il ne connaît pas.
+    @Published private(set) var isServed = false
     @Published private(set) var isSaving = false
     @Published var notice: String?
 
     private let service: BringProviding
+    private let locks: BloodLockProviding
     private let afterGrant: @MainActor () async -> String?
 
     nonisolated deinit {}
@@ -45,12 +61,14 @@ final class CircleReceptionBlockViewModel: ObservableObject {
         userId: String,
         personSwitch: CirclePersonSwitch,
         service: BringProviding,
-        afterGrant: @escaping @MainActor () async -> String? = { nil }
+        afterGrant: @escaping @MainActor () async -> String? = { nil },
+        locks: BloodLockProviding? = nil
     ) {
         self.userId = userId
         self.personSwitch = personSwitch
         self.service = service
         self.afterGrant = afterGrant
+        self.locks = locks ?? BloodLockHolder.center()
     }
 
     convenience init(userId: String, setting: RelationReceptionSetting, service: BringProviding) {
@@ -60,6 +78,8 @@ final class CircleReceptionBlockViewModel: ObservableObject {
     func load() async {
         guard let served = try? await service.personSettings(userId: userId) else { return }
         isOn = personSwitch.isOn(in: served)
+        isServed = personSwitch.isServed(in: served)
+        locks.record(served.bloodLock, for: userId)
     }
 
     /// Instantané -> local -> réseau -> retour arrière.
@@ -74,6 +94,13 @@ final class CircleReceptionBlockViewModel: ObservableObject {
             isOn = personSwitch.isOn(in: try await write(next))
         } catch {
             isOn = before
+            if RelationRefusal.from(error) == .bloodLocked {
+                // Le verrou tient côté serveur : l'écran le sait désormais et retire l'interrupteur, sans erreur brute.
+                locks.record(RelationBloodLock(lockedByLevel: true, ritualSharesLocked: nil), for: userId)
+                notice = BloodLockWording.lockedNotice
+                HapticFeedback.light()
+                return false
+            }
             notice = String(localized: "circles.notice.lowerFailed", defaultValue: "La modification n'a pas pu être enregistrée.", bundle: .main)
             HapticFeedback.error()
             return false
@@ -90,6 +117,8 @@ final class CircleReceptionBlockViewModel: ObservableObject {
             return try await service.setReceptionBlocked(setting, userId: userId, blocked: next)
         case .share(let grant):
             return try await service.setShareGranted(grant, userId: userId, granted: next)
+        case .subscription(let subscription):
+            return try await service.setSubscribed(subscription, userId: userId, subscribed: next)
         }
     }
 }

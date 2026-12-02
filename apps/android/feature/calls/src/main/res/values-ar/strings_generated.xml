@@ -153,12 +153,19 @@
     <string name="call_incoming_pre_answer_seen_and_heard">سيراك %1$s عند الرد</string>
     <string name="call_incoming_pre_answer_seen_muted">سيراك %1$s والميكروفون مكتوم</string>
     <string name="call_incoming_self_preview_label">كاميرتك، لا تُرسل قبل الرد</string>
+    <string name="call_invite_already_in">%1$s موجود بالفعل في المكالمة</string>
     <string name="call_invite_declined">رفض %1$s المكالمة</string>
+    <string name="call_invite_denied">ليس لديك هذا الحق في هذه المكالمة</string>
     <string name="call_invite_failed">تعذّرت دعوة هذا الشخص</string>
+    <string name="call_invite_full">المكالمة ممتلئة</string>
+    <string name="call_invite_not_active">لم تعد المكالمة نشطة</string>
+    <string name="call_invite_not_contact">%1$s ليس ضمن جهات اتصالك</string>
+    <string name="call_invite_rate_limited">محاولات كثيرة: أعد المحاولة بعد قليل</string>
     <string name="call_invite_ringing">يرنّ…</string>
     <string name="call_invite_sheet_empty">لا يوجد أصدقاء لإضافتهم</string>
     <string name="call_invite_sheet_title">إضافة إلى المكالمة</string>
     <string name="call_invite_unanswered">لم يرد %1$s</string>
+    <string name="call_invite_unavailable">تعذّر التحقق: أعد المحاولة بعد قليل</string>
     <string name="call_journal_cancel">إلغاء</string>
     <string name="call_journal_clear_action">مسح</string>
     <string name="call_journal_clear_all">مسح الكل</string>
@@ -269,7 +276,6 @@
     <string name="call_start_audio">مكالمة صوتية</string>
     <string name="call_start_video">مكالمة فيديو</string>
     <string name="call_starter_busy">هناك مكالمة جارية بالفعل</string>
-    <string name="call_status_connected">متصلون</string>
     <string name="call_status_connecting">جارٍ الاتصال…</string>
     <string name="call_status_incoming">مكالمة واردة…</string>
     <string name="call_status_ringing">يرن…</string>

@@ -281,10 +281,10 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     click(item);
     expect(calls).toEqual(['save']);
     expect(opens).toEqual([true, false]);
-    expect(el.querySelector('[role="menu"]')).toBeNull();
+    expect(el.querySelector('[role="menu"]:not([data-leaving])')).toBeNull();
   });
 
-  test('le menu « … » offre « Partager » (le fichier composé) et « Imager » à tout lecteur, entre Enregistrer et Retirer (#13881)', () => {
+  test('le menu « … » offre « Envoyer » (#21307) et « Imager » à tout lecteur, entre Enregistrer et Retirer (#13881)', () => {
     const calls: string[] = [];
     const el = mount(topBar({
       onSave: () => calls.push('save'),
@@ -296,7 +296,7 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     const keys = Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'));
     expect(keys).toEqual(['save', 'share', 'imager', 'remove']);
     const share = el.querySelector('[role="menuitem"][data-viewer-menu-item="share"]');
-    expect(share?.textContent).toContain('Partager');
+    expect(share?.textContent).toContain('Envoyer');
     click(share);
     click(el.querySelector('[data-story-options]'));
     const imager = el.querySelector('[role="menuitem"][data-viewer-menu-item="imager"]');

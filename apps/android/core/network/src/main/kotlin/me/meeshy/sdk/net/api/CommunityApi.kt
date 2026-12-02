@@ -2,14 +2,18 @@ package me.meeshy.sdk.net.api
 
 import kotlinx.serialization.Serializable
 import me.meeshy.sdk.model.ApiCommunity
+import me.meeshy.sdk.model.ApiCommunityJoinRequest
 import me.meeshy.sdk.model.ApiCommunityMember
 import me.meeshy.sdk.model.ApiCommunitySearchResult
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.CommunityJoinOutcome
+import me.meeshy.sdk.model.CommunityJoinRequestRejected
 import me.meeshy.sdk.model.CommunityMini
 import me.meeshy.sdk.model.CreateCommunityRequest
 import me.meeshy.sdk.model.IdentifierAvailability
 import me.meeshy.sdk.model.InviteMemberRequest
+import me.meeshy.sdk.model.JoinCommunityRequest
 import me.meeshy.sdk.model.UpdateCommunityRequest
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -31,6 +35,18 @@ data class AddCommunityMemberRequest(
 @Serializable
 data class UpdateCommunityMemberRoleRequest(
     val role: String,
+)
+
+/** Suspendre ou relancer le lien d'entrée d'une communauté (#19661) — corps de `PUT communities/{id}/join-link`. */
+@Serializable
+data class CommunityJoinLinkStateRequest(
+    val paused: Boolean,
+)
+
+/** L'état servi du lien d'entrée (#19661) : l'instant de la pause, nul quand le lien est actif. */
+@Serializable
+data class CommunityJoinLinkState(
+    val joinLinkPausedAt: String? = null,
 )
 
 interface CommunityApi {
@@ -93,8 +109,47 @@ interface CommunityApi {
         @Path("userId") userId: String,
     ): ApiResponse<Unit>
 
+    /** `acceptsPending` (#19870) : une communauté qui valide chaque entrée rend une demande (202), jamais un 409. */
     @POST("communities/{id}/join")
-    suspend fun join(@Path("id") communityId: String): ApiResponse<ApiCommunityMember>
+    suspend fun join(
+        @Path("id") communityId: String,
+        @Body body: JoinCommunityRequest = JoinCommunityRequest.AcceptsPending,
+    ): ApiResponse<CommunityJoinOutcome>
+
+    /**
+     * Les demandes d'entrée EN ATTENTE (#19878), les plus récentes d'abord, par pages continuées avec
+     * `pagination.nextCursor`. Intendants seuls : tout autre lecteur reçoit le 404 générique.
+     */
+    @GET("communities/{id}/join-requests")
+    suspend fun joinRequests(
+        @Path("id") communityId: String,
+        @Query("limit") limit: Int,
+        @Query("cursor") cursor: String? = null,
+    ): ApiResponse<List<ApiCommunityJoinRequest>>
+
+    /** Accepter : le demandeur entre, et la passerelle sert le membre entré. */
+    @POST("communities/{id}/join-requests/{requestId}/accept")
+    suspend fun acceptJoinRequest(
+        @Path("id") communityId: String,
+        @Path("requestId") requestId: String,
+    ): ApiResponse<ApiCommunityMember>
+
+    /** Refuser : personne n'entre, le demandeur seul l'apprend, sans le nom de qui a tranché. */
+    @POST("communities/{id}/join-requests/{requestId}/reject")
+    suspend fun rejectJoinRequest(
+        @Path("id") communityId: String,
+        @Path("requestId") requestId: String,
+    ): ApiResponse<CommunityJoinRequestRejected>
+
+    /**
+     * Suspendre ou relancer le lien d'entrée (#19661) : intendants seuls, tout autre lecteur reçoit le 404
+     * générique. Un lien en pause refuse l'entrée `via: "link"` (403 `COMMUNITY_LINK_PAUSED`). Écran : #20255.
+     */
+    @PUT("communities/{id}/join-link")
+    suspend fun setJoinLinkState(
+        @Path("id") communityId: String,
+        @Body body: CommunityJoinLinkStateRequest,
+    ): ApiResponse<CommunityJoinLinkState>
 
     @POST("communities/{id}/leave")
     suspend fun leave(@Path("id") communityId: String): ApiResponse<Unit>

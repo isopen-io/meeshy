@@ -12,6 +12,8 @@
  * - **Journal** : lisible du seul observé ; `excessive` quand un même observateur dépasse 20 lectures
  *   en 24 h. Au-delà, ses lectures ne s'ajoutent plus, elles datent sa dernière ligne ; et chaque
  *   observateur des 30 jours y figure, quel que soit le volume des autres.
+ * - **En direct** : `bloodMoved.ts`, à chaque point vraisemblable, un signal SANS coordonnée aux
+ *   comptes qui pourraient lire l'historique ; jamais bloquant (#19400).
  * - **Proximité** : `bloodProximity.ts`, déclenchée à l'enregistrement, jamais bloquante — et jamais
  *   pour un point arrivé à une vitesse impossible depuis le dernier point vraisemblable (rangé, marqué
  *   dans le scellé), ni pour un point sans ancre (premier point, ou premier après un effacement).
@@ -29,9 +31,13 @@ import {
   type BloodLocationSettingsPayload,
 } from '@meeshy/shared/types/blood-location';
 import { pairAccessAmong } from '../relations/pairAccess';
-import { relationConsentGrantedAmong } from '../relations/relationConsent';
+import { writeLocationGhost } from '../sharedLocation/locationGhost';
+import { pairConsentResolver, relationPairConsentBy } from '../relations/relationConsent';
 import { alertBloodProximity, isPlausibleMove } from './bloodProximity';
-import { openPoint, sealPoint } from './bloodLocationSeal';
+import { signalBloodMoved } from './bloodMoved';
+import { minorProtectedBetween } from '@meeshy/shared/utils/age';
+import { ownersHidingFrom, pointVeilOf } from './bloodLocationVeil';
+import { openPoint, pointVisibleTo, sealPoint } from './bloodLocationSeal';
 import type { BloodLocationDeps } from './bloodLocationTypes';
 
 export type { BloodLocationDeps } from './bloodLocationTypes';
@@ -40,16 +46,6 @@ const DAY_MS = 24 * 3_600_000;
 const HISTORY_MS = BLOOD_LOCATION_HISTORY_DAYS * DAY_MS;
 const JOURNAL_LIMIT = 200;
 
-/** Qui `ownerId` masque aujourd'hui par un fantôme ciblé. */
-async function ghostedBy(deps: BloodLocationDeps, ownerId: string): Promise<ReadonlySet<string>> {
-  const rows = await deps.prisma.relationFeatureSetting.findMany({ where: { ownerId, ghostAt: { not: null } }, select: { otherId: true } });
-  return new Set(rows.map((row) => row.otherId));
-}
-
-async function inGlobalGhost(deps: BloodLocationDeps, ownerId: string): Promise<boolean> {
-  const row = await deps.prisma.user.findUnique({ where: { id: ownerId }, select: { locationGhostAt: true } });
-  return row?.locationGhostAt != null;
-}
 
 const ANCHOR_SCAN = 50;
 
@@ -68,19 +64,24 @@ async function anchorOf(deps: BloodLocationDeps, ownerId: string): Promise<{ lat
 
 export async function recordBloodLocation(deps: BloodLocationDeps, ownerId: string, input: unknown): Promise<{ readonly recorded: boolean }> {
   const parsed = bloodLocationPayloadSchema.safeParse(input);
-  if (!parsed.success || (await inGlobalGhost(deps, ownerId))) return { recorded: false };
-  const [hidden, anchor] = await Promise.all([ghostedBy(deps, ownerId), anchorOf(deps, ownerId)]);
+  if (!parsed.success) return { recorded: false };
+  const [veil, anchor] = await Promise.all([pointVeilOf(deps.prisma, ownerId), anchorOf(deps, ownerId)]);
+  if (veil.everyone) return { recorded: false };
   const now = deps.now();
   const plausible = isPlausibleMove(anchor, parsed.data, now);
+  const recordedAt = new Date(now);
   await deps.prisma.bloodLocationPoint.create({
     data: {
       ownerId,
-      sealed: sealPoint(ownerId, { ...parsed.data, hiddenFrom: [...hidden], ...(plausible ? {} : { implausible: true as const }) }),
-      recordedAt: new Date(now),
+      sealed: sealPoint(ownerId, { ...parsed.data, hiddenFrom: [...veil.hidden], ...(veil.onlyTo === null ? {} : { visibleOnlyTo: [...veil.onlyTo] }), ...(plausible ? {} : { implausible: true as const }) }),
+      recordedAt,
       expiresAt: new Date(now + HISTORY_MS),
     },
   });
-  if (plausible && anchor) await alertBloodProximity(deps, ownerId, parsed.data, hidden).catch((error: unknown) => deps.report?.(error));
+  // Le signal et l'alerte relisent liens, consentements et coupures puis réservent par lecteur : ils
+  // partent APRÈS la réponse, jamais sur le chemin du point (chaque point paierait leur coût).
+  if (plausible) void signalBloodMoved(deps, ownerId, recordedAt, veil).catch((error: unknown) => deps.report?.(error));
+  if (plausible && anchor) void alertBloodProximity(deps, ownerId, parsed.data, veil).catch((error: unknown) => deps.report?.(error));
   return { recorded: true };
 }
 
@@ -107,20 +108,20 @@ async function pointsOf(deps: BloodLocationDeps, ownerId: string, viewerId: stri
   });
   return rows.flatMap((row) => {
     const point = openPoint(ownerId, row.sealed);
-    if (!point || point.hiddenFrom.includes(viewerId)) return [];
+    if (!point || !pointVisibleTo(point, viewerId)) return [];
     return [{ latitude: point.latitude, longitude: point.longitude, ...(point.accuracy === undefined ? {} : { accuracy: point.accuracy }), recordedAt: row.recordedAt.toISOString() }];
   });
 }
 
 async function viewerMayRead(deps: BloodLocationDeps, viewerId: string, ownerId: string): Promise<BloodLocationHistoryVerdict | null> {
-  const granted = await relationConsentGrantedAmong(deps.prisma, { ownerId, otherIds: [viewerId], feature: 'location.history' });
+  const stored = await relationPairConsentBy(deps.prisma, { ownerIds: [ownerId], otherId: viewerId, feature: 'location.history' });
   const verdicts = await pairAccessAmong(deps.prisma, {
     feature: 'location.history',
     subjectId: viewerId,
     otherIds: [ownerId],
     subjectIs: 'viewer',
     now: new Date(deps.now()),
-    consentOf: () => (granted.has(viewerId) ? 'granted' : 'refused'),
+    consentOf: pairConsentResolver('location.history', stored),
   });
   const verdict = verdicts.get(ownerId);
   if (verdict?.allowed === true) return null;
@@ -132,7 +133,7 @@ async function viewerMayRead(deps: BloodLocationDeps, viewerId: string, ownerId:
  * de l'observateur prend l'heure de cette lecture au lieu d'en ajouter une — un observateur qui lit
  * en boucle ne gonfle pas le journal (au plus seuil + 1 lignes par jour).
  */
-async function noteConsultation(deps: BloodLocationDeps, observedId: string, observerId: string): Promise<void> {
+export async function noteConsultation(deps: BloodLocationDeps, observedId: string, observerId: string): Promise<void> {
   const now = deps.now();
   const stamp = { consultedAt: new Date(now), expiresAt: new Date(now + HISTORY_MS) };
   const ofPair = { observedId, observerId };
@@ -156,12 +157,13 @@ export async function readBloodLocationHistory(
   if (refusal) return refusal;
   if (!deps.enabledFor(ownerId)) return { kind: 'ok', items: [] };
   await noteConsultation(deps, ownerId, viewerId);
-  const [global, targeted, items] = await Promise.all([inGlobalGhost(deps, ownerId), ghostedBy(deps, ownerId), pointsOf(deps, ownerId, viewerId, params)]);
-  return { kind: 'ok', items: global || targeted.has(viewerId) ? [] : items };
+  const [hiding, items] = await Promise.all([ownersHidingFrom(deps.prisma, viewerId, [ownerId]), pointsOf(deps, ownerId, viewerId, params)]);
+  return { kind: 'ok', items: hiding.has(ownerId) ? [] : items };
 }
 
 export async function eraseBloodLocationHistory(deps: BloodLocationDeps, ownerId: string): Promise<{ readonly erased: number }> {
   const { count } = await deps.prisma.bloodLocationPoint.deleteMany({ where: { ownerId } });
+  await deps.retractProximityNotices({ kind: 'everywhere', ownerId });
   return { erased: count };
 }
 
@@ -190,16 +192,18 @@ export async function listBloodLocationConsultations(deps: BloodLocationDeps, ob
   };
 }
 
-const clampRadius = (meters: number): number => Math.min(BLOOD_PROXIMITY_MAX_RADIUS_METERS, Math.max(BLOOD_PROXIMITY_MIN_RADIUS_METERS, meters));
+export const clampRadius = (meters: number): number => Math.min(BLOOD_PROXIMITY_MAX_RADIUS_METERS, Math.max(BLOOD_PROXIMITY_MIN_RADIUS_METERS, meters));
 
 /**
  * La loi ouvrirait-elle la position du Sang entre les deux, consentement mis à part ? Un réglage
  * pour un inconnu, un compte inexistant ou un Proche n'a pas lieu d'être : il ne crée aucune ligne.
+ * Le lien seul décide (`link-only`, #20679) : un fantôme ou un rayon posé vers un Sang parti
+ * l'attend à son retour, au lieu d'être refusé.
  */
 async function locationMayOpenWith(deps: BloodLocationDeps, ownerId: string, otherId: string): Promise<boolean> {
   const verdicts = await Promise.all(
     (['location.history', 'location.proximity'] as const).map((feature) =>
-      pairAccessAmong(deps.prisma, { feature, subjectId: ownerId, otherIds: [otherId], subjectIs: 'target', now: new Date(deps.now()), consentOf: () => 'granted' }),
+      pairAccessAmong(deps.prisma, { feature, subjectId: ownerId, otherIds: [otherId], subjectIs: 'target', now: new Date(deps.now()), consentOf: () => 'granted', accountState: 'link-only' }),
     ),
   );
   return verdicts.some((verdict) => verdict.get(otherId)?.allowed === true);
@@ -209,12 +213,18 @@ export async function updateBloodLocationSettings(deps: BloodLocationDeps, owner
   const at = new Date(deps.now());
   if (settings.userId === undefined) {
     if (settings.ghost === undefined) return { ok: false };
-    await deps.prisma.user.update({ where: { id: ownerId }, data: { locationGhostAt: settings.ghost ? at : null } });
+    await writeLocationGhost(deps.prisma, ownerId, settings.ghost, at);
     return { ok: true };
   }
   if (settings.userId === ownerId || !(await locationMayOpenWith(deps, ownerId, settings.userId))) return { ok: false };
+  const people = settings.ghost === true ? await deps.prisma.user.findMany({ where: { id: { in: [ownerId, settings.userId] } }, select: { id: true, birthDate: true } }) : [];
+  const birthOf = (id: string): Date | null => people.find((person) => person.id === id)?.birthDate ?? null;
+  // Le fantôme ciblé d'un mineur efface son accord au palier pour ce Sang quand sa protection s'applique
+  // (deux âges connus, écart de plus de 5 ans, C7) : il ne se lèvera pas à sa majorité.
+  const minorRevokes = settings.ghost === true && minorProtectedBetween({ emitterBirthDate: birthOf(ownerId), otherBirthDate: birthOf(settings.userId), now: at });
   const data = {
     ...(settings.ghost === undefined ? {} : { ghostAt: settings.ghost ? at : null }),
+    ...(minorRevokes ? { bloodBundleAcceptedAt: null, bloodBundleVersion: null } : {}),
     ...(settings.proximityRadiusMeters === undefined ? {} : { proximityRadiusMeters: clampRadius(settings.proximityRadiusMeters) }),
   };
   await deps.prisma.relationFeatureSetting.upsert({

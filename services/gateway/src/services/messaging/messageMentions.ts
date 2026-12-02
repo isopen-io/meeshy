@@ -3,8 +3,10 @@ import type { MentionParticipant } from '@meeshy/shared/utils/mention-parser';
 import { participationEstVivante } from '../../routes/conversations/utils/access-control';
 import { MAX_MENTIONS_PER_MESSAGE } from '../../validation/mention-list.js';
 import { protectedPreview } from '../notifications/notification-preview';
-import { editReadership, blockedEditKeys } from '../../socketio/editedAudience';
-import { pendingRequestUserIds } from './pendingMessageRequests';
+import { messageReadership, blockedReaderKeys } from '../../socketio/editedAudience';
+import { MENTION_RECIPIENT_SELECT, withheldMentionRecipients } from './mentionRecipients';
+import { departedAccountUserIds } from './departedAccounts';
+import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 
 /**
  * Le masque servi quand la relecture des drapeaux ne conclut pas — message
@@ -412,7 +414,26 @@ async function notifyNewlyMentioned(
         // existait déjà ; il ne manquait que la colonne — et une projection
         // trop étroite rend une loi impossible en aval sans qu'aucun témoin ne
         // rougisse.
-        select: { participants: { where: { isActive: true }, select: { userId: true, messageRequestAt: true } } },
+        // #20100 bis — la LOI, pas `isActive` nu, et c'est l'audit adversarial du
+        // premier jet qui l'a mesuré. Ce relevé ne sert PAS que des exclusions :
+        // il compose aussi le `memberIds` passé en 3e argument de
+        // `createMentionNotificationsBatch`, dont le filtre interne
+        // (`if (!memberIds.includes(userId)) return false`) est la porte
+        // d'ADMISSION du lot de mentions. Et rien ne borne en amont :
+        // `MentionService.validateMentionPermissions` épelle bien la loi — mais
+        // seulement en portées `interlocutor` et `members`. En portée
+        // `directory` (conversation `public`, `global`, `broadcast`) elle valide
+        // « tout compte existant », sans filtre d'appartenance, et le dit sur
+        // place. Un banni-mais-actif AJOUTÉ par une ÉDITION recevait donc une
+        // bannière portant le texte édité, sur sa room `user:<id>` — la seule
+        // qui lui reste.
+        // #20897 — `id` et la projection du lien d'entrée en plus, et c'est
+        // TOUT ce que la porte des liens coûte ici : la lecture existait déjà,
+        // il ne manquait que les colonnes. Même mouvement que `messageRequestAt`
+        // deux paragraphes plus haut, et même raison — une projection trop
+        // étroite rend une loi impossible en aval sans qu'aucun témoin ne
+        // rougisse.
+        select: { participants: { where: { ...PARTICIPATION_VIVANTE }, select: { ...MENTION_RECIPIENT_SELECT, user: { select: { isActive: true, deletedAt: true } } } } },
       }),
     ]);
     if (!sender || !conversation) return;
@@ -445,7 +466,7 @@ async function notifyNewlyMentioned(
     // Sur un message NEUF personne n'est sous plancher (son `createdAt` est
     // postérieur à tout plancher), donc la loi rend `{ kind: 'room' }` sans
     // restreindre : le chemin d'envoi ne paie qu'une requête qui ne rend rien.
-    const readership = await editReadership(prisma, message.conversationId, message.id, onError);
+    const readership = await messageReadership(prisma, message.conversationId, message.id, onError);
     // `'unknown'` ⇒ on ne sait NI qui est bloqué, NI qui est autorisé, et la
     // bannière est une sortie de CONTENU : elle se tait, comme `message:edited`
     // au même instant. Lire l'ensemble de clés au lieu du verdict rendait ici
@@ -453,7 +474,7 @@ async function notifyNewlyMentioned(
     // quand l'autre sortie se fermait — une ignorance collapsée en affirmation
     // (leçon `[]`-vs-`undefined`, cycle 116).
     if (readership.kind === 'unknown') return;
-    const blocked = blockedEditKeys(readership);
+    const blocked = blockedReaderKeys(readership);
 
     // #17074 — une DEMANDE de message en attente ne sonne PAS, et l'édition
     // était la porte par laquelle elle sonnait quand même. La garde est posée
@@ -474,9 +495,46 @@ async function notifyNewlyMentioned(
     // confidentialité qui dépend du câblage de l'appelant échoue en montrant
     // PLUS » — et parce que trois des quatre transports d'édition sont des
     // routes REST qui ne passent pas par le handler socket.
-    const pending = pendingRequestUserIds(conversation.participants);
+    // Les membres VIVANTS, une fois : la clause de la lecture les a déjà
+    // bornés, et les deux usages d'en dessous doivent voir le MÊME ensemble.
+    const memberUserIds = conversation.participants
+      .map((participant) => participant.userId)
+      .filter((userId): userId is string => userId !== null);
 
-    const admitted = newlyMentionedUserIds.filter((userId) => !blocked.has(userId) && !pending.has(userId));
+    // #20897 — la demande en attente ET la mort du lien d'entrée, par la loi
+    // que le puits SOCKET applique désormais aussi (`mentionRecipients.ts`).
+    // Elle remplace l'appel direct à `pendingRequestUserIds` : deux puits qui
+    // partagent un sous-prédicat ont l'air de partager la règle, et c'est
+    // précisément ce que le cycle 125 a mesuré de faux.
+    //
+    // Bornée aux seuls NOMMÉS, pour que la lecture des liens ne dépende pas de
+    // la taille du fil : la loi juge les mêmes lignes, en moins grand nombre.
+    const namedRows = conversation.participants.filter(
+      (participant) => participant.userId !== null && newlyMentionedUserIds.includes(participant.userId),
+    );
+    const withheld = await withheldMentionRecipients(prisma, {
+      conversationId: message.conversationId,
+      candidateUserIds: newlyMentionedUserIds,
+      rows: namedRows,
+    });
+
+    // #18910 — un compte supprimé ou désactivé reste membre après la purge : une édition ne le fait pas sonner.
+    const departed = departedAccountUserIds(conversation.participants);
+
+    // #20100 bis — l'APPARTENANCE VIVANTE est un critère d'admission ICI, et pas
+    // seulement chez l'appelé. `createMentionNotificationsBatch` refuse déjà ce
+    // qui n'est pas dans son 3e argument, donc le resserrement du `where`
+    // ci-dessus suffit à fermer la fuite ; mais compter sur le filtre du
+    // collaborateur, c'est la forme exacte de « une garde de confidentialité qui
+    // dépend du câblage de l'appelant » — deux paragraphes plus haut, sur cette
+    // même unité. Un banni-mais-actif validé en portée `directory` restait sinon
+    // dans la liste REMISE, et la seule chose qui l'arrêtait vivait chez
+    // quelqu'un d'autre.
+    const liveMembers = new Set(memberUserIds);
+
+    const admitted = newlyMentionedUserIds.filter(
+      (userId) => liveMembers.has(userId) && !blocked.has(userId) && !withheld.has(userId) && !departed.has(userId)
+    );
     if (admitted.length === 0) return;
 
     await notificationService.createMentionNotificationsBatch(
@@ -493,9 +551,7 @@ async function notifyNewlyMentioned(
         messageId: message.id,
         messageExpiresAt: message.expiresAt ?? null,
       },
-      conversation.participants
-        .map((participant) => participant.userId)
-        .filter((userId): userId is string => userId !== null)
+      memberUserIds
     );
   } catch (error) {
     onError?.(error);

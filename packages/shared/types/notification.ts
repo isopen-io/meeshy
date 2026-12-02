@@ -7,8 +7,31 @@
  */
 
 import type { PostType } from './post.js';
+import type { BaseNotificationMetadata } from './notification-base-metadata.js';
 import type { NotificationAttachmentWire } from './notification-attachment-wire.js';
 import type { NotificationContentDetail } from './notification-content-detail.js';
+import type {
+  ContactRecentlyActiveNotificationMetadata,
+  RelationAcquaintanceNotificationMetadata,
+  DeviceBatteryNotificationMetadata,
+  DeviceUnreachableNotificationMetadata,
+  WellnessCheckNotificationMetadata,
+  InactivityAlertNotificationMetadata,
+  LocationShareStartedNotificationMetadata,
+  LocationShareRequestedNotificationMetadata,
+  BloodProximityNotificationMetadata,
+} from './notification-circle-metadata.js';
+export type {
+  ContactRecentlyActiveNotificationMetadata,
+  RelationAcquaintanceNotificationMetadata,
+  DeviceBatteryNotificationMetadata,
+  DeviceUnreachableNotificationMetadata,
+  WellnessCheckNotificationMetadata,
+  InactivityAlertNotificationMetadata,
+  LocationShareStartedNotificationMetadata,
+  LocationShareRequestedNotificationMetadata,
+  BloodProximityNotificationMetadata,
+} from './notification-circle-metadata.js';
 
 // =====================================================
 // NOTIFICATION TYPES & ENUMS
@@ -61,6 +84,20 @@ export enum NotificationTypeEnum {
   CONTACT_RECENTLY_ACTIVE = 'contact_recently_active',
   /** La Connaissance est née toute seule : chacun a assez échangé avec l'autre (#13932). Discrète, jamais une demande. */
   RELATION_ACQUAINTANCE = 'relation_acquaintance',
+  /** La batterie d'un Proche ou d'un Sang l'empêchera bientôt de répondre (#14147) : le palier est dans les métadonnées. */
+  DEVICE_BATTERY = 'device_battery',
+  /** Le téléphone d'un Proche ou d'un Sang est injoignable, ou répond de nouveau (#18737). */
+  DEVICE_UNREACHABLE = 'device_unreachable',
+  /** « Tout va bien ? » — à soi, quand son téléphone est resté inactif au-delà du délai choisi (#18738). */
+  WELLNESS_CHECK = 'wellness_check',
+  /** Un Sang n'a pas répondu à « Tout va bien ? », ou vient de répondre (#18738). */
+  INACTIVITY_ALERT = 'inactivity_alert',
+  /** Un lien me partage sa position et a choisi de me prévenir (#19204) : un nom et une durée, jamais une position. */
+  LOCATION_SHARE_STARTED = 'location_share_started',
+  /** Un destinataire me demande de prolonger ou de refaire mon partage de position (#19204). */
+  LOCATION_SHARE_REQUESTED = 'location_share_requested',
+  /** Un Sang s'approche (#20540) : son nom et une distance arrondie, jamais une coordonnée ; le toucher ouvre sa carte. */
+  BLOOD_PROXIMITY = 'blood_proximity',
 
   // ===== INTERACTION EVENTS =====
   USER_MENTIONED = 'user_mentioned',
@@ -99,6 +136,8 @@ export enum NotificationTypeEnum {
 
   // ===== CALL EVENTS =====
   MISSED_CALL = 'missed_call',
+  /** #21180 — un message laissé par l'appelant après un appel manqué ; réglage `voicemailEnabled`. */
+  VOICEMAIL = 'voicemail',
   INCOMING_CALL = 'incoming_call',
   CALL_ENDED = 'call_ended',
   CALL_DECLINED = 'call_declined',
@@ -173,7 +212,7 @@ export enum NotificationTypeEnum {
   LEVEL_UP = 'level_up',
   BADGE_EARNED = 'badge_earned',
 
-  // ===== JEU MEESHY (#9490) — au plus une notification de jeu par jour, préférence `gameEnabled` =====
+  // ===== JEU MEESHY (#9490) — au plus deux notifications de jeu par jour hors exploit et action d’autrui (#17368), préférence `gameEnabled` =====
   /** Un ami t'invite à la mission en duo de la semaine. */
   GAME_DUO_INVITED = 'game_duo_invited',
   /** Ton ami a accepté la mission en duo. */
@@ -186,6 +225,8 @@ export enum NotificationTypeEnum {
   GAME_MISSION_WINDOW = 'game_mission_window',
   /** Des étapes du jeu franchies app fermée peuvent rejoindre le carnet : une notification groupée, dans le plafond (#10175). */
   GAME_PHOTO_MOMENT = 'game_photo_moment',
+  /** Le rappel du soir : une Flamme de trois jours ou plus sans geste du jour, entre 18 h et 21 h locales, dans le plafond (#20612). */
+  GAME_FLAME_EVENING = 'game_flame_evening',
 
   // ===== PAYMENT/SUBSCRIPTION =====
   SUBSCRIPTION_EXPIRING = 'subscription_expiring',
@@ -394,9 +435,7 @@ export interface NotificationDelivery {
 /**
  * Metadata de base commune à toutes les notifications
  */
-interface BaseNotificationMetadata {
-  readonly action?: 'view_message' | 'view_conversation' | 'view_post' | 'join_conversation' | 'accept_or_reject_contact' | 'view_profile' | 'open_call' | 'view_details' | 'view_community' | 'update_app' | 'none';
-}
+export type { BaseNotificationMetadata } from './notification-base-metadata.js';
 
 /**
  * Metadata pour new_message
@@ -624,31 +663,9 @@ export interface ContactJoinedNotificationMetadata extends BaseNotificationMetad
   readonly joinerCount: number;
 }
 
-/**
- * Metadata pour contact_recently_active (#8285) — « X était sur Meeshy
- * récemment ». `userId` est la personne revenue : le toucher ouvre son profil.
- * Aucune heure de connexion ne voyage — la notification dit « récemment »,
- * jamais « à 14 h 02 ».
- */
-export interface ContactRecentlyActiveNotificationMetadata extends BaseNotificationMetadata {
-  readonly action: 'view_profile';
-  readonly userId: string;
-}
-
-/**
- * Metadata pour relation_acquaintance (#13932) — la Connaissance née toute seule.
- * `userId` est l'AUTRE personne : le toucher ouvre son profil. Aucun compte
- * d'interactions ne voyage : la notification dit le résultat, pas la mesure.
- */
-export interface RelationAcquaintanceNotificationMetadata extends BaseNotificationMetadata {
-  readonly action: 'view_profile';
-  readonly userId: string;
-  readonly relationLevel: 'ACQUAINTANCE';
-  readonly origin: 'auto-acquaintance';
-}
-
 /** Le contenu qu'un retrait par la modération a visé (#11149). */
-export type RemovedContentType = 'message' | 'post' | 'reel' | 'story' | 'comment';
+/** `sound` : un son de la bibliothèque retiré par la modération (#9856). */
+export type RemovedContentType = 'message' | 'post' | 'reel' | 'story' | 'comment' | 'sound';
 
 /**
  * Metadata de `content_removed` (#11149) — adressée à l'AUTEUR seul. Le motif
@@ -727,6 +744,13 @@ export type NotificationMetadata =
   | ContactJoinedNotificationMetadata
   | ContactRecentlyActiveNotificationMetadata
   | RelationAcquaintanceNotificationMetadata
+  | DeviceBatteryNotificationMetadata
+  | DeviceUnreachableNotificationMetadata
+  | WellnessCheckNotificationMetadata
+  | InactivityAlertNotificationMetadata
+  | LocationShareStartedNotificationMetadata
+  | LocationShareRequestedNotificationMetadata
+  | BloodProximityNotificationMetadata
   | ContentRemovedNotificationMetadata
   | GameDuoNotificationMetadata
   | GameLeagueResultNotificationMetadata

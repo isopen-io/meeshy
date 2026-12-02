@@ -5,7 +5,6 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 const mockResolveConversationId = jest.fn<any>();
 const mockCanAccessConversation = jest.fn<any>();
 const mockTransformTranslationsToArray = jest.fn<any>().mockReturnValue([]);
-const mockMessageValidationHook = jest.fn<any>();
 
 const mockSendSuccess = jest.fn<any>((reply: any, data: any) => {
   reply._body = { success: true, data };
@@ -83,7 +82,6 @@ jest.mock('../../../utils/translation-transformer', () => ({
 }));
 
 jest.mock('../../../middleware/rate-limiter', () => ({
-  messageValidationHook: (...args: any[]) => mockMessageValidationHook(...args),
 }));
 
 jest.mock('../../../routes/conversations/utils/access-control', () => (jest.requireActual('../../helpers/acces-conversation-double') as any)
@@ -349,6 +347,8 @@ const makeTranslationService = (): any => ({
 });
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
+
+const READER_PART_ID = '507f1f77bcf86cd7994390b7';
 
 describe('registerMessagesAdvancedRoutes', () => {
   let prisma: ReturnType<typeof makePrisma>;
@@ -1268,7 +1268,16 @@ describe('registerMessagesAdvancedRoutes', () => {
       prisma.conversation.findUnique.mockResolvedValue({
         title: 'Test',
         type: 'group',
-        participants: [{ userId: USER_ID }],
+        // #20100 bis — alice est MEMBRE, et sans elle ce témoin attestait un
+        // appel qui ne notifiait PERSONNE : la liste ne portait que l'éditeur,
+        // donc le `memberIds` remis au lot de mentions excluait la seule
+        // personne mentionnée, et `createMentionNotificationsBatch` la filtrait
+        // en silence. Le témoin s'appelle « sends mention notifications » et
+        // n'assertait que l'APPEL — la forme exacte que le dépôt dénonce
+        // (« un témoin qui n'assert que l'appel couvre une route morte sans
+        // jamais rougir »). Rendu visible par la garde d'admission LOCALE de
+        // #20100 bis, qui court-circuite désormais un lot vide.
+        participants: [{ userId: USER_ID }, { userId: 'user-alice', bannedAt: null, isActive: true }],
       });
 
       const req = makeRequest({
@@ -1280,6 +1289,11 @@ describe('registerMessagesAdvancedRoutes', () => {
       await getEditHandler(fastify)(req, reply);
 
       expect(createBatchMock).toHaveBeenCalled();
+      // Et ce que l'appel REMET : alice est dans le lot ET dans l'ensemble qui
+      // l'autorise. Un appel seul n'est pas une notification.
+      const [mentioned, , memberIds] = createBatchMock.mock.calls[0] as [string[], unknown, string[]];
+      expect(mentioned).toContain('user-alice');
+      expect(memberIds).toContain('user-alice');
     });
 
     it('handles mention processing error gracefully', async () => {
@@ -2273,16 +2287,31 @@ describe('registerMessagesAdvancedRoutes', () => {
           createdAt: new Date(),
           statusEntries: [
             {
-              participantId: PART_ID,
+              participantId: READER_PART_ID,
               deliveredAt: new Date(),
               readAt: new Date(),
               participant: {
-                id: PART_ID,
+                id: READER_PART_ID,
                 userId: USER_ID,
                 displayName: 'Alice',
                 avatar: null,
                 type: 'user',
                 user: { username: 'alice' },
+              },
+            },
+            // #18556 — la ligne que l'AUTEUR porte sur son propre message (vue
+            // unique ouverte par lui, feu annoncé) n'est pas un accusé.
+            {
+              participantId: PART_ID,
+              deliveredAt: null,
+              readAt: null,
+              participant: {
+                id: PART_ID,
+                userId: 'author-user',
+                displayName: 'Auteur',
+                avatar: null,
+                type: 'user',
+                user: { username: 'auteur' },
               },
             },
           ],
@@ -2298,6 +2327,7 @@ describe('registerMessagesAdvancedRoutes', () => {
       expect(result.total).toBe(1);
       expect(result.statuses[0].messageId).toBe(MSG_ID);
       expect(result.statuses[0].senderId).toBe(PART_ID);
+      expect(result.statuses[0].entries.map((entry: { participantId: string }) => entry.participantId)).toEqual([READER_PART_ID]);
       expect(result.statuses[0].entries[0].user.username).toBe('alice');
     });
 

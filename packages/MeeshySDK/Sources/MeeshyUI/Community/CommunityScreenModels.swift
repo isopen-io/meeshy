@@ -25,10 +25,23 @@ public protocol CommunityDetailModeling: ObservableObject {
     var isAdmin: Bool { get }
     var isLoading: Bool { get }
     var loadFailure: CommunityLoadFailure? { get }
+    var requiresJoinApproval: Bool { get }
+    var joinRequestPending: Bool { get }
+    var joinRefusal: CommunityJoinRefusal? { get }
+    /// La demande du lecteur a été refusée (#19948) : « Demande refusée »
+    /// jusqu'à cette date, puis « Demander à rejoindre ». `nil` sinon.
+    var joinDeclinedUntil: Date? { get }
+    /// Le lecteur arrive par le lien de la communauté et un intendant l'a mis
+    /// en pause (#20332) : l'écran le dit avant le geste.
+    var linkArrivalPaused: Bool { get }
 
     func load() async
     func joinCommunity() async
     func leaveCommunity() async
+}
+
+extension CommunityDetailModeling {
+    public var linkArrivalPaused: Bool { false }
 }
 
 @MainActor
@@ -51,6 +64,27 @@ public protocol CommunityCreateModeling: ObservableObject {
     func createCommunity() async -> MeeshyCommunity?
 }
 
+/// Ce que la feuille « Inviter » dit après une invitation refusée (#20664,
+/// miroir de `inviteStatusOf` web) : le budget d'ajouts sans accord atteint
+/// (« réessayez plus tard », sans dire qui est saturé), ou une panne ordinaire.
+public enum CommunityInviteNotice: Equatable, Sendable {
+    case throttled
+    case failed
+
+    public var text: String {
+        switch self {
+        case .throttled:
+            String(localized: "community.invite.throttled", defaultValue: "Trop d’ajouts pour l’instant. Réessayez plus tard.", bundle: .module)
+        case .failed:
+            String(localized: "community.invite.failed", defaultValue: "L’invitation a échoué. Réessayez.", bundle: .module)
+        }
+    }
+
+    public static func of(_ error: Error) -> CommunityInviteNotice {
+        CommunityAdditionBudget.isThrottled(error) ? .throttled : .failed
+    }
+}
+
 @MainActor
 public protocol CommunityInviteModeling: ObservableObject {
     var searchText: String { get set }
@@ -59,6 +93,7 @@ public protocol CommunityInviteModeling: ObservableObject {
     var invitedUserIds: Set<String> { get }
     var recentlyInvited: [UserSearchResult] { get }
     var invitingUserId: String? { get }
+    var inviteNotice: CommunityInviteNotice? { get }
 
     func searchUsers() async
     func inviteUser(userId: String) async
@@ -78,6 +113,25 @@ public protocol CommunityMembersModeling: ObservableObject {
     func loadMore() async
     func updateRole(memberId: String, role: MemberRole) async
     func removeMember(userId: String) async
+
+    /// Les demandes d'entrée en attente (#19877) — vides pour tout lecteur
+    /// qui n'est ni administrateur, ni modérateur, ni créateur.
+    var joinRequests: [APICommunityJoinRequest] { get }
+    var hasMoreJoinRequests: Bool { get }
+    var decidingJoinRequestId: String? { get }
+    var joinRequestNotice: CommunityJoinRequestNotice? { get }
+
+    func loadMoreJoinRequests() async
+    func decide(_ request: APICommunityJoinRequest, _ decision: CommunityJoinRequestDecision) async
+}
+
+/// Ce que l'écran dit après un geste sur une demande d'entrée : la personne
+/// est entrée, la demande avait déjà été tranchée (par un autre intendant, un
+/// blocage, un compte fermé), ou la réponse a échoué et rien n'a changé.
+public enum CommunityJoinRequestNotice: Equatable, Sendable {
+    case accepted(name: String)
+    case gone
+    case failed
 }
 
 @MainActor

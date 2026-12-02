@@ -52,9 +52,11 @@ final class TalkieSenderTests: XCTestCase {
         var allow = true
         var stops = 0
         var onStart: (() -> Void)?
+        var targets: [String] = []
         private var onFrame: (@MainActor @Sendable (Data, TimeInterval) -> Void)?
 
-        func start(onFrame: @escaping @MainActor @Sendable (Data, TimeInterval) -> Void) async -> Bool {
+        func start(toUserId: String, onFrame: @escaping @MainActor @Sendable (Data, TimeInterval) -> Void) async -> Bool {
+            targets.append(toUserId)
             onStart?()
             guard allow else { return false }
             self.onFrame = onFrame
@@ -90,10 +92,21 @@ final class TalkieSenderTests: XCTestCase {
         let failed = PassthroughSubject<Void, Never>()
         var failures: AnyPublisher<Void, Never> { failed.eraseToAnyPublisher() }
 
+        /// Tient l'envoi de la copie sans réponse, comme un réseau lent : l'émetteur attend pendant.
+        var holdSend = false
+        private var sendWaiter: CheckedContinuation<Void, Never>?
+
         func send(_ frames: [Data], toUserId: String, conversationId: String?) async -> Bool {
             sent.append((frames, toUserId))
             conversations.append(conversationId)
+            if holdSend { await withCheckedContinuation { sendWaiter = $0 } }
             return succeeds
+        }
+
+        func letSendFinish() {
+            holdSend = false
+            sendWaiter?.resume()
+            sendWaiter = nil
         }
     }
 
@@ -111,6 +124,7 @@ final class TalkieSenderTests: XCTestCase {
         let deadline: FakeDeadline
         let ended: PassthroughSubject<TalkieEnded, Never>
         let copier: FakeCopier
+        let stage: TalkieVoiceStage
     }
 
     final class Clock: @unchecked Sendable {
@@ -118,6 +132,7 @@ final class TalkieSenderTests: XCTestCase {
     }
 
     private func makeRig(clock: Clock = Clock()) -> Rig {
+        let stage = TalkieVoiceStage()
         let emitter = FakeEmitter()
         let capture = FakeCapture()
         let deadline = FakeDeadline()
@@ -133,9 +148,10 @@ final class TalkieSenderTests: XCTestCase {
                 deadline.delays.append(delay)
                 deadline.run = run
                 return { deadline.cancelled += 1 }
-            }
+            },
+            stage: stage
         )
-        return Rig(sut: sut, emitter: emitter, capture: capture, deadline: deadline, ended: ended, copier: copier)
+        return Rig(sut: sut, emitter: emitter, capture: capture, deadline: deadline, ended: ended, copier: copier, stage: stage)
     }
 
     private func settle() async {
@@ -167,6 +183,35 @@ final class TalkieSenderTests: XCTestCase {
         XCTAssertEqual(rig.capture.stops, 1)
         XCTAssertEqual(rig.sut.phase, .idle)
         XCTAssertNil(rig.sut.notice)
+    }
+
+    /// La voix qui part s'inscrit au registre sous son destinataire dès l'appui, et en sort à la fin (#20531).
+    func test_press_beginsTheOutgoingVoice_andTheEndRemovesIt() async {
+        let clock = Clock()
+        let rig = makeRig(clock: clock)
+
+        rig.sut.press(toUserId: "bob")
+        await settle()
+        XCTAssertEqual(rig.stage.direction(for: "bob"), .outgoing)
+        XCTAssertEqual(rig.stage.startedAt(for: "bob"), clock.now)
+        XCTAssertEqual(rig.capture.targets, ["bob"])
+
+        rig.emitter.resolve(.opened(Self.opened))
+        await settle()
+        await rig.sut.release()
+
+        XCTAssertNil(rig.stage.direction(for: "bob"))
+    }
+
+    func test_aRefusedTalk_removesTheOutgoingVoice() async {
+        let rig = makeRig()
+        rig.sut.press(toUserId: "bob")
+        await settle()
+
+        rig.emitter.resolve(.refused(.notAllowed))
+        await settle()
+
+        XCTAssertNil(rig.stage.direction(for: "bob"))
     }
 
     /// #17094 : ouvrir le micro tient l'acteur principal ; `talkie:start` doit être déjà parti, sinon l'aller-retour
@@ -244,6 +289,51 @@ final class TalkieSenderTests: XCTestCase {
         XCTAssertTrue(rig.emitter.ends.isEmpty)
         XCTAssertEqual(rig.capture.stops, 1)
         XCTAssertEqual(rig.sut.phase, .idle)
+    }
+
+    /// Le micro arrêté, la voix sortante quitte le registre AVANT l'envoi de la copie : sinon le lecteur croit le micro
+    /// encore ouvert et garde muette la voix reçue sur le haut-parleur tout le temps que le réseau répond.
+    func test_finishCopy_whileTheCopyIsStillSending_theOutgoingVoiceHasLeftTheStage() async {
+        let rig = makeRig()
+        rig.copier.holdSend = true
+        rig.sut.press(toUserId: "bob")
+        await settle()
+        rig.capture.speak(frames: 3)
+        rig.emitter.resolve(.refused(.voice))
+        await settle()
+        XCTAssertEqual(rig.stage.direction(for: "bob"), .outgoing)
+
+        let releasing = Task { await rig.sut.release() }
+        await settle()
+
+        XCTAssertEqual(rig.copier.sent.count, 1)
+        XCTAssertEqual(rig.sut.phase, .recordingCopy(toUserId: "bob"))
+        XCTAssertNil(rig.stage.direction(for: "bob"))
+
+        rig.copier.letSendFinish()
+        await releasing.value
+
+        XCTAssertEqual(rig.sut.phase, .idle)
+        XCTAssertEqual(rig.sut.notice, .voice)
+    }
+
+    /// La voix sortante ne se rend qu'UNE fois par prise de parole : une autre tenue de la même voix (la bulle qui la
+    /// montre) survit à l'arrêt du micro comme à la fin de l'envoi.
+    func test_finishCopy_whenAnotherHolderKeepsTheVoice_releasesOnlyItsOwnHold() async {
+        let rig = makeRig()
+        rig.stage.begin(userId: "bob", direction: .outgoing, at: Date())
+        rig.sut.press(toUserId: "bob")
+        await settle()
+        rig.capture.speak(frames: 3)
+        rig.emitter.resolve(.refused(.voice))
+        await settle()
+
+        await rig.sut.release()
+
+        XCTAssertEqual(rig.sut.phase, .idle)
+        XCTAssertEqual(rig.stage.direction(for: "bob"), .outgoing)
+        rig.stage.end(userId: "bob", direction: .outgoing)
+        XCTAssertNil(rig.stage.direction(for: "bob"))
     }
 
     func test_aFallbackAfterRelease_sendsWhatWasCapturedAtOnce() async {
@@ -425,6 +515,58 @@ final class TalkieSenderTests: XCTestCase {
         XCTAssertEqual(rig.capture.stops, 1)
     }
 
+    /// #20579 — la coupure de la passerelle (15 s + marge) arrive APRÈS que le client s'est arrêté seul : la prise de
+    /// parole se clôt une fois, sur la limite — jamais un second bandeau, jamais une erreur.
+    func test_theServerCut_afterTheClientStoppedItself_settlesOnceOnTheLimit() async {
+        let rig = makeRig()
+        rig.sut.press(toUserId: "bob")
+        await settle()
+        rig.emitter.resolve(.opened(Self.opened))
+        await settle()
+
+        rig.deadline.run?()
+        await settle()
+        let settled = rig.sut.lastSettled
+        rig.ended.send(TalkieEnded(talkieId: Self.opened.talkieId, fromUserId: "me", toUserId: "bob", reason: .limit))
+        await settle()
+
+        XCTAssertEqual(rig.sut.lastSettled, settled)
+        XCTAssertEqual(settled?.outcome, .limit)
+        XCTAssertEqual(rig.emitter.ends, [Self.opened.talkieId])
+    }
+
+    /// #20579 — la coupure de la passerelle DEVANCE le client (réseau lent) : même issue, et la minuterie du client,
+    /// annulée, ne rouvre rien.
+    func test_theServerCut_beforeTheClientDeadline_settlesOnTheLimit_andCancelsTheDeadline() async {
+        let rig = makeRig()
+        rig.sut.press(toUserId: "bob")
+        await settle()
+        rig.emitter.resolve(.opened(Self.opened))
+        await settle()
+
+        rig.ended.send(TalkieEnded(talkieId: Self.opened.talkieId, fromUserId: "me", toUserId: "bob", reason: .limit))
+        await settle()
+
+        XCTAssertEqual(rig.sut.lastSettled?.outcome, .limit)
+        XCTAssertGreaterThanOrEqual(rig.deadline.cancelled, 1)
+        XCTAssertTrue(ProfileTalkieWording.isInformation(.limit))
+    }
+
+    /// #20579 — la voix que Bob m'envoie se termine pendant que je lui parle : la mienne continue.
+    func test_thePeersVoiceEnding_whileITalk_leavesMineOpen() async {
+        let rig = makeRig()
+        rig.sut.press(toUserId: "bob")
+        await settle()
+        rig.emitter.resolve(.opened(Self.opened))
+        await settle()
+
+        rig.ended.send(TalkieEnded(talkieId: "cccccccccccccccccccccccc", fromUserId: "bob", toUserId: "me", reason: .sender))
+        await settle()
+
+        XCTAssertEqual(rig.sut.phase, .talking(toUserId: "bob", talkieId: Self.opened.talkieId))
+        XCTAssertEqual(rig.capture.stops, 0)
+    }
+
     func test_theServedMaximumDuration_closesTheTalkByItself() async {
         let rig = makeRig()
         rig.sut.press(toUserId: "bob")
@@ -554,5 +696,61 @@ final class TalkieSenderTests: XCTestCase {
 
         XCTAssertEqual(rig.copier.sent.first?.frames.reduce(0) { $0 + $1.count }, frames * 10)
         XCTAssertEqual(rig.sut.notice, .voice)
+    }
+
+    // MARK: - #19732 : le décompte et l'issue de chaque prise de parole
+
+    func test_anOpenedTalk_publishesItsWindow_fromTheOpening_untilItCloses() async {
+        let clock = Clock()
+        let rig = makeRig(clock: clock)
+        rig.sut.press(toUserId: "bob")
+        await settle()
+        XCTAssertNil(rig.sut.talkWindow, "rien ne se décompte avant l'ouverture")
+
+        clock.now = clock.now.addingTimeInterval(0.4)
+        rig.emitter.resolve(.opened(Self.opened))
+        await settle()
+        XCTAssertEqual(rig.sut.talkWindow, TalkieTalkWindow(startedAt: clock.now, maxDuration: 30))
+
+        await rig.sut.release()
+        XCTAssertNil(rig.sut.talkWindow)
+    }
+
+    func test_aFallbackRecording_isCountedDownToo() async {
+        let clock = Clock()
+        let rig = makeRig(clock: clock)
+        rig.sut.press(toUserId: "bob")
+        await settle()
+        rig.emitter.resolve(.refused(.voice))
+        await settle()
+
+        XCTAssertEqual(rig.sut.talkWindow, TalkieTalkWindow(startedAt: clock.now, maxDuration: TalkieContract.maxDuration))
+    }
+
+    func test_everyClosedTalk_isSettledOnce_aReleasedVoiceAsSent() async {
+        let rig = makeRig()
+        rig.sut.press(toUserId: "bob")
+        await settle()
+        rig.emitter.resolve(.opened(Self.opened))
+        await settle()
+        await rig.sut.release()
+
+        let first = rig.sut.lastSettled
+        XCTAssertNotNil(first)
+        XCTAssertNil(first?.outcome, "une voix relâchée et partie n'a pas d'issue à dire : elle est envoyée")
+
+        rig.sut.press(toUserId: "bob")
+        await settle()
+        rig.emitter.resolve(.refused(.rateLimited))
+        await settle()
+        XCTAssertEqual(rig.sut.lastSettled?.outcome, .rateLimited)
+        XCTAssertNotEqual(rig.sut.lastSettled?.id, first?.id, "deux issues pareilles restent deux événements")
+    }
+
+    func test_anOfflinePress_isSettledToo() {
+        let rig = makeRig()
+        rig.emitter.isConnected = false
+        rig.sut.press(toUserId: "bob")
+        XCTAssertEqual(rig.sut.lastSettled?.outcome, .offline)
     }
 }

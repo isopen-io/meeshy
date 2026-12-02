@@ -29,10 +29,9 @@
 // (`@meeshy/shared/types/index`), donc `message.messageType || 'text'` la rend.
 // Une fois le sac de clés retiré, il ne restait AUCUN blocage : ni cast, ni
 // validateur au producteur.
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 import type { MeeshySocket, MeeshyIOServer } from '../typed-socket';
 import { clientDeclaredProtection } from './messageProtectionInput';
-import { forwardReferencesOf } from '../../validation/forwarded-attachments';
+import { sendProvenanceOf } from '../../validation/send-provenance';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getCacheStore } from '../../services/CacheStore';
 import { isBlockedBetween } from '../../utils/blocking';
@@ -45,13 +44,18 @@ import { StatusService } from '../../services/StatusService';
 import { NotificationService } from '../../services/notifications/NotificationService';
 import { MessageTranslationService } from '../../services/message-translation/MessageTranslationService';
 import { attachmentForwardPreviewSelect, attachmentSocketSelect, MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
+import { readershipAudienceRooms } from '../readershipAudienceRooms';
 import { serializeAttachmentForSocket, serializeMessageAttachmentsForSocket } from '../serializeAttachmentForSocket';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
 import { emitConversationPreviewUpdate } from '../emitConversationPreviewUpdate';
+import { emitMessageDeletedToAudience } from '../emitMessageDeletedToAudience';
 import { enqueueForOfflineParticipants } from '../offlineParticipantQueue';
+import { offlineSignedPayload } from '../offlineSignedPayload';
+import { offlineSignedEdit, queueSigningFields } from '../editedOfflineSigning';
 import { emitUnreadCountsToRecipients } from '../emitUnreadCountsToRecipients';
 import { ConversationBridgeService } from '../../services/ConversationBridgeService';
-import { emitToConversationParticipants, participantUserRoomTargets } from '../emitToConversationParticipants';
+import { participantUserRoomTargets } from '../emitToConversationParticipants';
+import { autoDeliverToOnlineRecipients } from '../autoDeliveryReceipt';
 import { fetchParticipantSuperset } from '../participant-superset';
 import { toIsoOrNull } from '../utils/lastMessagePreviewPrism';
 import { resolveLastMessagePreviewGroup } from '../utils/lastMessagePreviewGroup';
@@ -71,7 +75,7 @@ import { safeBroadcast } from '../serverEmit';
 import { emitMessageNewBestEffort } from '../messageNewEmission';
 import { emitMessageNewByLanguage } from '../messageNewByLanguage';
 import { readerSignedPlanBestEffort, readerSignedPlanForMessageIdBestEffort } from '../readerSignedDelivery';
-import { editReadership, blockedEditKeys, emitEditedToReaders } from '../editedAudience';
+import { messageReadership, blockedReaderKeys, emitEditedToReaders } from '../editedAudience';
 import { buildMessageAckData, buildMessageFailureAck, messageRefusalEvent, stripClientMessageId, type MessageAckSource } from '../utils/message-ack-shaping.js';
 import { messageTypeFromMimeTypes } from '../../services/messaging/attachmentMessageType.js';
 import { admitLoadedMessageAttachments } from '../../services/messaging/attachmentSendAdmission';
@@ -92,7 +96,7 @@ import { buildMessageEditedCore } from '../messageEditedPayload';
 import { ErrorCode, ErrorMessages } from '@meeshy/shared/types';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { conversationStatsService } from '../../services/ConversationStatsService';
-import { resolveMentionedUsers, resolveUsernamesToIds, withoutPendingMessageRequests } from '../../services/MentionService';
+import { resolveMentionedUsers, resolveUsernamesToIds } from '../../services/MentionService';
 import { reconcileEditedMentions, type MentionResolver } from '../../services/messaging/messageMentions';
 import { mergeTrackingLinksIntoMetadata, type LinkReconciler } from '../../services/messaging/messageLinks';
 import { editedLinksFor, editSealsAtRest } from '../../services/messaging/atRestEdit';
@@ -377,7 +381,7 @@ export class MessageHandler {
         replyToId: validated.replyToId,
         attachmentReplyTo: validated.attachmentReplyTo,
         storyReplyToId: validated.storyReplyToId,
-        ...forwardReferencesOf(validated),
+        ...sendProvenanceOf(validated),
         // Diffusion : les pièces jointes du message source sont copiées côté
         // serveur (`MessageProcessor.saveMessage` → `copyAttachments`). Franchir
         // la garde sans transmettre le champ laisserait la copie muette.
@@ -598,7 +602,7 @@ export class MessageHandler {
         replyToId: validated.replyToId,
         attachmentReplyTo: validated.attachmentReplyTo,
         storyReplyToId: validated.storyReplyToId,
-        ...forwardReferencesOf(validated),
+        ...sendProvenanceOf(validated),
         // Effets de protection déclarés par le client — parité avec
         // POST /messages, déclarés UNE fois (`messageProtectionInput.ts`) pour
         // les deux chemins socket. Sans cette propagation, une photo view-once
@@ -915,20 +919,20 @@ export class MessageHandler {
       // deux sorties qui portent le texte édité : la mention ci-dessous et
       // `message:edited` plus bas. Les résoudre séparément serait deux lectures
       // pour la même question, et surtout deux occasions de n'en garder qu'une.
-      const editReaders = await editReadership(this.prisma, message.conversationId, validated.messageId, (err) =>
+      const editReaders = await messageReadership(this.prisma, message.conversationId, validated.messageId, (err) =>
         handlerLogger.error('edit readership unresolvable — edit not delivered live nor queued', { messageId: validated.messageId, error: err }),
       );
-      const editBlocked = blockedEditKeys(editReaders);
+      const editReaderBlocked = blockedReaderKeys(editReaders);
 
-      // `mention:created` aux ENTRANTS, dans leur salon PERSONNEL : quelqu'un
-      // que l'édition vient de nommer n'est pas forcément dans
-      // ROOMS.conversation(id), et `message:edited` ne fan que là. Parité avec
-      // le chemin d'envoi (`broadcastNewMessage`), à ceci près qu'ici les
-      // `User.id` sont déjà résolus — inutile de repasser par les usernames.
-      emitMentionCreated({
+      // `mention:created` aux ENTRANTS — le POURQUOI vit dans le doc-comment de
+      // l'éventail, y compris la garde de la demande en attente qui ne
+      // s'enroule plus ici (#20897). Ce que ce site seul sait : les `User.id`
+      // sont déjà résolus, inutile de repasser par les usernames.
+      await emitMentionCreated({
         readership: editReaders,
         io: this.io,
-        newlyMentionedUserIds: await withoutPendingMessageRequests(this.prisma, message.conversationId, editedMentions.newlyMentionedUserIds),
+        prisma: this.prisma,
+        newlyMentionedUserIds: editedMentions.newlyMentionedUserIds,
         messageId: message.id,
         conversationId: message.conversationId,
         editorUserId: userId,
@@ -961,25 +965,31 @@ export class MessageHandler {
         attachments: message.attachments.map((att) => serializeAttachmentForSocket(att)),
       };
 
-      // #9646 — un message protégé : par destinataire, adresses signées. Et
-      // depuis le cycle 147, sous le PLANCHER D'HISTORIQUE : ce transport est le
-      // SECOND de l'édition, et la garde posée sur `broadcastMessageMutation` ne
-      // le couvrait pas — toute socket authentifiée pouvait donc servir le texte
-      // édité d'un message écrit avant l'arrivée d'un invité sans historique.
-      // Le site de la loi est UNIQUE (`editedAudience.ts`), partagé avec l'autre
-      // transport : une règle retapée à chaque site est une règle qu'un site
-      // finira par ne pas avoir.
-      // 5e site #17026 : l'édition est déjà PERSISTÉE ici, et le `catch` de fin
-      // de méthode rend en plus « échec » au client. Raison : `safeBroadcast`.
+      // Plan signé par destinataire, plancher d'historique, et enrobage
+      // best-effort : les trois raisons vivent à leur site, `editedAudience.ts`.
       const editPlan = await readerSignedPlanForMessageIdBestEffort(
         this.prisma,
         { conversationId: message.conversationId, messageId: validated.messageId, attachments: editedPayload.attachments },
         (error) => handlerLogger.error('reader-signed plan failed (socket edit) — no live per-reader delivery', { conversationId: message.conversationId, messageId: validated.messageId, error }),
       );
-      if (editReaders.kind !== 'unknown') {
+      // L'audience ADMISE rend AUSSI l'ensemble à taire, que la file lit (#20855).
+      const editAudience = editReaders.kind === 'unknown'
+        ? null
+        : await readershipAudienceRooms({
+            prisma: this.prisma,
+            conversationId: message.conversationId,
+            roomBranchServes: editPlan === null,
+            readerBlocked: editReaderBlocked,
+            onError: (error) => handlerLogger.error('live audience failed (socket edit) — room only', {
+              conversationId: message.conversationId, messageId: validated.messageId, error,
+            }),
+          });
+      const editBlocked = editAudience?.blocked ?? editReaderBlocked;
+      if (editAudience !== null) {
         safeBroadcast('message:edited', () => emitEditedToReaders({
           io: this.io,
           conversationId: message.conversationId,
+          audienceRooms: editAudience.rooms,
           payload: editedPayload,
           plan: editPlan,
           sealed: NO_SEALED_EDIT,
@@ -1009,11 +1019,11 @@ export class MessageHandler {
       // seul exclu. `userId` est l'éditeur, et c'est un `User.id` réel :
       // l'anonyme est refusé en tête de ce handler. Jumeau du même correctif
       // dans `handleMessageDelete`.
-      // La file est la TROISIÈME sortie de la même charge, et elle PERSISTE
-      // 48 h : sans cette exclusion, le texte d'un message hors du plancher d'un
-      // invité l'attendait dans Redis sous sa clé. Sur `'unknown'` rien n'entre
-      // — on ne sait NI qui est bloqué, NI qui est autorisé.
-      if (editReaders.kind !== 'unknown') {
+      // La file est la TROISIÈME sortie de la même charge — exclusion,
+      // `'unknown'`, et signature par lecteur : tout est à son site,
+      // `socketio/editedOfflineSigning.ts`.
+      const signedEdit = offlineSignedEdit({ plan: editPlan, payload: editedPayload });
+      if (editReaders.kind !== 'unknown' && signedEdit.kind !== 'withhold') {
         this._enqueueOfflineEventForParticipants({
           conversationId: message.conversationId,
           actorUserId: userId,
@@ -1022,6 +1032,7 @@ export class MessageHandler {
           payload: editedPayload,
           atRest: queuedEventSealsAtRest(message),
           ...(editBlocked.size > 0 ? { excludedQueueKeys: editBlocked } : {}),
+          ...queueSigningFields(signedEdit),
         }).catch((err) => handlerLogger.warn('offline enqueue (edit) failed', { error: err }));
       }
 
@@ -1169,21 +1180,26 @@ export class MessageHandler {
       });
       if (moderationReason !== null) await completeModeratedMessageRemoval({ prisma: this.prisma }, { actorUserId: userId, authorUserId: message.sender?.userId, messageId: message.id, conversationId: message.conversationId, reason: moderationReason });
 
-      const room = ROOMS.conversation(message.conversationId);
-      const deletedPayload = {
-        messageId: validated.messageId,
-        conversationId: message.conversationId,
-        deletedAt: deletedAt.toISOString(),
-      };
-      // 7e site #17026, trouvé par le CLIQUET. Raison : `safeBroadcast`.
-      safeBroadcast('message:deleted', () => this.io.to(room).emit(SERVER_EVENTS.MESSAGE_DELETED, deletedPayload),
-        (error) => handlerLogger.error('message:deleted live emission failed — offline replay unaffected', { messageId: validated.messageId, error }));
+      // Le fan-out vit dans `emitMessageDeletedToAudience` : audience vivante
+      // (#19943, #20007), charge d'ids, émission gardée. Ses raisons — la room
+      // personnelle comme seule adresse d'un `message:new` par lecteur, et le
+      // plafond qui TRONQUE en journalisant — vivent là-bas, avec la loi
+      // qu'elles décrivent. C'est la réponse que `dev` a donnée sur ce hunk
+      // (#20032 : rendre au budget les lignes qui ne parlent pas de CE fichier),
+      // poussée d'un cran.
+      const deletedPayload = await emitMessageDeletedToAudience({
+        io: this.io, prisma: this.prisma, conversationId: message.conversationId,
+        messageId: validated.messageId, deletedAt,
+        onAudienceError: (error) => handlerLogger.warn('message:deleted audience lookup failed — conversation room only', { messageId: validated.messageId, error }),
+        onEmitError: (error) => handlerLogger.error('message:deleted live emission failed — offline replay unaffected', { messageId: validated.messageId, error }),
+      });
 
       // Fan a conversation:updated preview refresh to list-screen participants
       // (in user:<id> but not conversation:<id>): deleting the latest message
-      // changes their row's preview, which MESSAGE_DELETED (conversation room
-      // only) never tells them. The latest non-deleted message is recomputed
-      // inside the helper, consistent with the lastMessageAt recompute above.
+      // changes their row's PREVIEW, which MESSAGE_DELETED tells no one — ce
+      // canal-ci dit qu'une bulle disparaît, pas ce que la ligne de liste
+      // devient. The latest non-deleted message is recomputed inside the
+      // helper, consistent with the lastMessageAt recompute above.
       await emitConversationPreviewUpdate(
         this.prisma, this.io, message.conversationId, userId,
         (err) => handlerLogger.warn('conversation preview fanout (delete) failed', { error: err })
@@ -1425,6 +1441,24 @@ export class MessageHandler {
       // ne connaît que la `room`. Le `messageId` ne vit qu'ici.
       const onLiveEmissionError = (error: unknown, audience: string) =>
         handlerLogger.error('message:new live emission failed — offline replay unaffected', { conversationId: normalizedId, messageId: message.id, audience, error });
+      // #18619 — le plan est HISSÉ hors de l'appel d'émission : les deux canaux
+      // de ce message en dépendent, et le laisser en argument faisait que seul
+      // le direct l'interrogeait. L'enfilement durable, lui, remettait l'adresse
+      // NUE d'une pièce liée au lecteur — y compris dans le cas exact où le
+      // direct décide délibérément de ne rien émettre.
+      const readerPlan = await readerSignedPlanBestEffort(
+        this.prisma,
+        { conversationId: normalizedId, message, attachments: peerPayload.attachments },
+        (error) => handlerLogger.error('reader-signed plan failed (socket send) — no live per-reader delivery', { conversationId: normalizedId, messageId: message.id, error }),
+      );
+      // La charge de CE lecteur avant signature : masquages de transfert et
+      // scellement d'une citation d'éphémère échu d'abord, signature ensuite.
+      // L'ordre inverse signerait ce que le lecteur n'a pas le droit de voir.
+      const offlineSigned = offlineSignedPayload({
+        plan: readerPlan,
+        base: (key) => (hiddenKeys.has(key) ? payloadForKey(key) : peerPayload) as Record<string, unknown>,
+        basePerReader: hiddenKeys.size > 0,
+      });
       emitMessageNewBestEffort({
         io: this.io,
         room,
@@ -1438,11 +1472,7 @@ export class MessageHandler {
         emitByLanguage: process.env.SOCKET_LANG_FILTER === 'true'
           ? (payload, exclusion) => this._emitMessageNewByLanguage(room, payload, exclusion, onLiveEmissionError)
           : null,
-        readerSigned: await readerSignedPlanBestEffort(
-          this.prisma,
-          { conversationId: normalizedId, message, attachments: peerPayload.attachments },
-          (error) => handlerLogger.error('reader-signed plan failed (socket send) — no live per-reader delivery', { conversationId: normalizedId, messageId: message.id, error }),
-        ),
+        readerSigned: readerPlan,
       }, onLiveEmissionError);
       handlerLogger.debug('message:new emitted', { conversationId: normalizedId, messageId: message.id, senderUserId: senderUserId ?? 'anon' });
 
@@ -1473,7 +1503,12 @@ export class MessageHandler {
       // SA requête, qui ne demande que `{id, userId}`. C'est précisément ce que
       // la requête SUPERSET tombée ci-dessus lui aurait interdit en lui passant
       // une liste VIDE.
-      await enqueueForOfflineParticipants(
+      // #18619 — `PLAN_UNAVAILABLE` gouverne les DEUX canaux. Ne pas savoir
+      // adresser une pièce peut-être protégée n'autorise pas à l'écrire en
+      // clair dans Redis pour 48 h : ce qu'on perd est une REMISE que la
+      // relecture du fil sert de toute façon, sous les mêmes lois et avec des
+      // adresses signées pour ce lecteur.
+      if (offlineSigned.kind !== 'withhold') await enqueueForOfflineParticipants(
         { deliveryQueue: this.deliveryQueue, prisma: this.prisma, connectedUsers: this.connectedUsers },
         {
           conversationId: normalizedId,
@@ -1490,38 +1525,39 @@ export class MessageHandler {
           // retrait quand c'est l'AUTEUR qui s'est retiré ; ceci ajoute le
           // retrait par LECTEUR, que seule la boucle par participant peut
           // faire.
-          ...(hiddenKeys.size > 0 ? { resolvePayloadForReader: payloadForKey } : {}),
+          // UN seul hook par lecteur : la décision a déjà composé le masquage
+          // et la signature, dans l'ordre qui les rend justes.
+          ...(offlineSigned.kind === 'per-reader' ? { resolvePayloadForReader: offlineSigned.resolve } : {}),
           participants: sharedParticipants,
         }
       );
 
-      // Emit `mention:created` to each mentioned user's PERSONAL room so an
-      // @mention reaches a recipient who is online but not currently inside
-      // ROOMS.conversation(id) — `message:new` only fans to the conversation
-      // room. Parity with the REST/ZMQ broadcast path
-      // (`MeeshySocketIOManager._broadcastNewMessage`); without it, @mentions
-      // sent over the PRIMARY WebSocket `message:send` transport were silently
-      // dropped for anyone not viewing the conversation. `validatedMentions` is
-      // persisted as String[] of usernames, so resolve to User.ids first. The
-      // self-mention guard compares against `senderUserId` (the sender's
-      // User.id; null for anonymous senders, which can't self-mention a
-      // registered user). `_resolveMentionUserIds` swallows lookup failures so a
-      // mention miss never blocks the message broadcast.
+      // `mention:created` aux nommés d'un ENVOI, par l'unité PARTAGÉE (#20970).
+      // Ce bloc était déplié ici et recopié dans
+      // `MeeshySocketIOManager._broadcastNewMessage`, et ni l'une ni l'autre
+      // copie n'interrogeait la porte des LIENS : un inscrit entré par un lien
+      // ÉCHU recevait le texte intégral d'un message neuf qui le nomme, quand
+      // `GET …/messages` lui répond `403 SHARE_LINK_EXPIRED`.
+      // `withoutPendingMessageRequests` part avec le bloc — elle vit dans
+      // l'unité depuis #20897. `readership` est ABSENT, le bon défaut sur un
+      // véritable envoi (le `createdAt` d'un message neuf est postérieur à tout
+      // plancher), et `announcedSenderId` garde le `senderId` que cette charge
+      // annonce depuis toujours — le `Participant.id` d'un expéditeur anonyme —
+      // là où `editorUserId`, la garde d'auto-mention, reste un `User.id`.
       const mentionUsernames = (message.validatedMentions as string[] | undefined) ?? [];
       if (mentionUsernames.length > 0) {
-        const mentionedUserIds = await withoutPendingMessageRequests(this.prisma, normalizedId, await this._resolveMentionUserIds(mentionUsernames));
-        for (const targetUserId of mentionedUserIds) {
-          if (targetUserId && targetUserId !== senderUserId) {
-            this.io.to(ROOMS.user(targetUserId)).emit(SERVER_EVENTS.MENTION_CREATED, {
-              messageId: message.id,
-              conversationId: normalizedId,
-              senderId: senderUserId ?? message.senderId,
-              mentionedUserId: targetUserId,
-              content: message.content,
-              timestamp: new Date().toISOString(),
-            });
-          }
-        }
+        await emitMentionCreated({
+          io: this.io,
+          prisma: this.prisma,
+          newlyMentionedUserIds: await this._resolveMentionUserIds(mentionUsernames),
+          messageId: message.id,
+          conversationId: normalizedId,
+          editorUserId: senderUserId ?? null,
+          announcedSenderId: senderUserId ?? message.senderId,
+          content: message.content,
+          timestamp: new Date(),
+          onError: (err) => handlerLogger.warn('mention:created fanout (send) failed', { conversationId: normalizedId, messageId: message.id, error: err }),
+        });
       }
 
       // Notify each participant's user room that the conversation has
@@ -1672,6 +1708,8 @@ export class MessageHandler {
     messageId: string;
     /** Les clés que le plancher d'historique écarte (`editedAudience.ts`). */
     excludedQueueKeys?: ReadonlySet<string>;
+    /** #19939 — la charge de ce lecteur, signée pour sa ligne `Participant` (`offlineParticipantQueue.ts`). */
+    resolvePayloadForReader?: (queueKey: string, participantId: string) => Record<string, unknown>;
   } & QueuedVariantFor<'edited' | 'deleted'>): Promise<void> {
     await enqueueForOfflineParticipants(
       { deliveryQueue: this.deliveryQueue, prisma: this.prisma, connectedUsers: this.connectedUsers },
@@ -1680,166 +1718,34 @@ export class MessageHandler {
   }
 
   /**
-   * Sender-exclusion predicate robust to which identity `senderId` carries.
-   * The WS `message:send` path forwards `MessagingService`'s response object
-   * whose `senderId` is normalised to the sender's `User.id` (clients compare
-   * against their own userId), whereas the REST/ZMQ path keeps `senderId` as
-   * the raw `Participant.id`. Participant ids and user ids never collide, so
-   * matching EITHER excludes the sender on both transports without ever
-   * dropping a legitimate recipient. Anonymous senders (no `userId`) keep the
-   * `Participant.id` representation and are matched by `p.id`.
-   */
-  private _isSender(
-    p: { id: string; userId: string | null },
-    senderId: string | null | undefined
-  ): boolean {
-    return !!senderId && (p.id === senderId || p.userId === senderId);
-  }
-
-  /**
-   * Clé sous laquelle `connectedUsers` indexe ce participant.
+   * La remise automatique aux destinataires EN LIGNE — une COUTURE de dix
+   * lignes sur `socketio/autoDeliveryReceipt.ts`, où la responsabilité vit
+   * depuis #21006.
    *
-   * `AuthHandler._registerUser` reçoit `user.id` pour un inscrit et
-   * `participant.id` pour un anonyme — la seule identité qu'un anonyme
-   * possède, n'ayant pas de ligne `User`. Une sonde de présence écrite
-   * `!!p.userId && connectedUsers.has(p.userId)` ne peut donc JAMAIS être
-   * vraie pour un anonyme : elle l'exclut par construction, pas par
-   * circonstance.
-   *
-   * Ce n'est pas neutre pour l'expéditeur : `getLatestMessageSummary` compte
-   * TOUT participant actif par `Participant.id` dans `totalMembers`. Un
-   * anonyme présent au dénominateur et inatteignable au numérateur rend
-   * « remis à tous » impossible pour la conversation entière — soit
-   * exactement la forme de toute conversation ouverte par lien de partage.
-   */
-  private _presenceKey(p: { id: string; userId: string | null }): string {
-    return p.userId ?? p.id;
-  }
-
-  /**
-   * Marque un message comme "delivered" pour chaque destinataire en ligne
-   * (ayant une socket active) — sans exception, la préférence
-   * `showReadReceipts` ne gouvernant que la DIFFUSION — puis émet, au nom d'un
-   * destinataire qui partage bien ses accusés, UN seul `read-status:updated` consolidé
-   * vers la conversation room et chaque user room afin que l'expéditeur
-   * voie passer son indicateur à "delivered" sans devoir attendre une
-   * action manuelle du destinataire.
-   *
-   * Public: source unique partagée par les TROIS transports d'envoi — le chemin
-   * WS `message:send` (ci-dessus, `broadcastNewMessage`), le chemin REST/ZMQ
+   * Publique, et elle doit le rester : c'est la source unique partagée par les
+   * TROIS transports d'envoi — le chemin WS `message:send`
+   * (`broadcastNewMessage`, ci-dessus), le chemin REST/ZMQ
    * (`MeeshySocketIOManager._broadcastNewMessage`, qui délègue ici) et les deux
-   * routes de lien de partage (via `broadcastLinkMessage`, qui passent par le
-   * relais public du manager). Toutes partagent le même `io`/`connectedUsers`
-   * et les mêmes services, donc le comportement est identique quel que soit le
-   * transport (parité receipt).
-   *
-   * Le paramètre est structural et minimal — les deux seuls champs lus — et non
-   * un `Message` Prisma : les routes de lien ne construisent pas d'entité
-   * complète, et demander ce dont on n'a pas besoin est précisément ce qui
-   * rendait cette unité inatteignable depuis une route. Même raison et même
-   * forme que `PostSaveMessage` (`services/messaging/messagePostSaveEffects.ts`).
+   * routes de lien de partage (via `broadcastLinkMessage`). Les trois partagent
+   * le même `io` et les mêmes services, donc le comportement est identique quel
+   * que soit le transport — c'est la parité d'accusé, et elle tient à ce que ce
+   * nom ne se dédouble pas.
    */
   async autoDeliverToOnlineRecipients(
     message: { id: string; senderId: string | null },
     conversationId: string
   ): Promise<void> {
-    const senderId = message.senderId;
-    if (!senderId) return;
-
-    const participants = await this.prisma.participant.findMany({
-      where: { conversationId, ...PARTICIPATION_VIVANTE },
-      select: { id: true, userId: true }
-    });
-
-    const onlineRecipients = participants.filter(
-      (p) => !this._isSender(p, senderId) && this.connectedUsers.has(this._presenceKey(p))
+    await autoDeliverToOnlineRecipients(
+      {
+        io: this.io,
+        prisma: this.prisma,
+        connectedUsers: this.connectedUsers,
+        readStatusService: this.readStatusService,
+        privacyPreferencesService: this.privacyPreferencesService
+      },
+      message,
+      conversationId
     );
-    handlerLogger.debug('auto-deliver', { conversationId, messageId: message.id, participants: participants.length, onlineRecipients: onlineRecipients.length });
-    if (onlineRecipients.length === 0) return;
-
-    // Les préférences se lisent sous la MÊME clé que la présence : un anonyme
-    // n'a pas d'id utilisateur à interroger, et `getPreferencesForUsers` le
-    // sert par les défauts dès que `isAnonymous` est vrai. Le déclarer inscrit
-    // enverrait un `Participant.id` à `fetchManyFromDatabase` comme s'il
-    // s'agissait d'un `User.id` — une requête payée pour rien, dont le résultat
-    // vide serait mis en cache sous un id qui n'est pas un utilisateur.
-    const preferences = await this.privacyPreferencesService.getPreferencesForUsers(
-      onlineRecipients.map((r) => ({ id: this._presenceKey(r), isAnonymous: !r.userId }))
-    );
-
-    // La préférence décide de la DIFFUSION, jamais de l'ENREGISTREMENT. C'est la
-    // règle que `broadcastReadStatus` porte en toutes lettres et que les trois
-    // portes REST appliquent (`mark-as-received`, `delivery-receipt`,
-    // `mark-read`) : « le curseur est avancé par l'appelant avant d'arriver
-    // ici ». Filtrer AVANT l'écriture faisait dépendre l'ÉTAT du transport — le
-    // même message, livré au même destinataire, laissait une trace par REST et
-    // aucune par socket.
-    //
-    // Ce que ça coûtait : `showReadReceipts` est un réglage RÉVERSIBLE, et le
-    // gate qui protège vraiment est à la LECTURE (`_loadReadReceiptOptOuts`
-    // filtre l'opt-out sur les cinq sites qui servent un statut). Le jour où ce
-    // destinataire ré-active la préférence, il cesse d'être filtré et son
-    // arriéré ressort « jamais livré » : les coches de l'expéditeur régressent
-    // de ✓✓ à ✓ sur tout l'historique reçu pendant l'opt-out, jusqu'à ce que le
-    // destinataire rouvre chaque conversation. Rien de tout cela n'arrive sur la
-    // moitié REST du même trafic.
-    const results = await Promise.allSettled(
-      onlineRecipients.map((r) =>
-        this.readStatusService.markMessagesAsReceived(r.id, conversationId, message.id)
-      )
-    );
-    results.forEach((result, index) => {
-      if (result.status === 'rejected') {
-        handlerLogger.warn('auto-deliver markAsReceived failed', {
-          participantId: onlineRecipients[index].id,
-          error: result.reason
-        });
-      }
-    });
-
-    // L'acteur NOMMÉ par l'accusé doit, lui, partager les siens : diffuser au nom
-    // d'un opt-out publierait précisément ce qu'il a demandé de taire. Le
-    // `summary` qui l'accompagne applique déjà le même retrait côté service.
-    const firstAckerIndex = results.findIndex(
-      (result, index) =>
-        result.status === 'fulfilled' &&
-        preferences.get(this._presenceKey(onlineRecipients[index]))?.showReadReceipts === true
-    );
-    if (firstAckerIndex === -1) {
-      handlerLogger.debug('auto-deliver receipt not broadcast', {
-        conversationId,
-        marked: results.filter((r) => r.status === 'fulfilled').length,
-        onlineRecipients: onlineRecipients.length
-      });
-      return;
-    }
-    const firstAcker = onlineRecipients[firstAckerIndex];
-
-    const summary = await this.readStatusService.getLatestMessageSummary(conversationId);
-
-    const payload = {
-      conversationId,
-      participantId: firstAcker.id,
-      userId: firstAcker.userId,
-      type: 'received' as const,
-      updatedAt: new Date(),
-      summary
-    };
-
-    // Même clé de présence que le filtre ci-dessus, par la même unité que les
-    // deux routes d'accusé de lecture : la boucle que ceci remplace sautait tout
-    // participant sans ligne `User`, donc l'anonyme qui vient d'acquitter
-    // n'apprenait pas lui-même que la remise avait eu lieu — et un anonyme parti
-    // sur la liste des conversations, sorti de `conversation:<id>`, ne recevait
-    // plus rien du tout.
-    const rooms = emitToConversationParticipants({
-      io: this.io,
-      conversationId,
-      participants,
-      event: SERVER_EVENTS.READ_STATUS_UPDATED,
-      payload
-    });
-    handlerLogger.debug('auto-deliver read-status:updated emitted', { conversationId, rooms, deliveredCount: summary.deliveredCount });
   }
 
   /**

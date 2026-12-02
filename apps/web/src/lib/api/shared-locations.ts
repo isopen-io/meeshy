@@ -1,6 +1,6 @@
 import * as relationsEndpoints from '@meeshy/shared/api/endpoints/relations';
-import { SHARED_LOCATION_DEFAULT_PRECISION, SHARED_LOCATION_PRECISIONS } from '@meeshy/shared/types/shared-location-constants';
-import type { SharedLocationChangedEventData } from '@meeshy/shared/types/shared-location';
+import { SHARED_LOCATION_CIRCLES, SHARED_LOCATION_DEFAULT_PRECISION, SHARED_LOCATION_PRECISIONS, type SharedLocationSource } from '@meeshy/shared/types/shared-location-constants';
+import type { SharedLocationChangedEventData, SharedLocationOwnRecipient, SharedLocationOwnSnapshot } from '@meeshy/shared/types/shared-location';
 
 import { bboxQuery, type GeoBbox } from '@/lib/map/slippy';
 
@@ -18,7 +18,9 @@ import type { ApiResult, HttpTransport } from './http';
  * Décodé à la main (le web n'embarque pas Zod sur ce chemin), TOLÉRANT et FERMÉ :
  * - une ligne illisible se saute, elle ne fait pas tomber les autres ;
  * - une précision inconnue se lit `city`, la plus floue — jamais plus fine ;
- * - seuls les sept champs servis traversent : rien n'est fabriqué, rien ne voyage à côté.
+ * - seuls les huit champs servis traversent : rien n'est fabriqué, rien ne voyage à côté ;
+ * - le cercle (#17013, #17966) ne traverse que s'il est connu : absent ou inconnu, le marqueur
+ *   reste neutre — jamais un cercle deviné.
  */
 
 export type SharedLocation = SharedLocationChangedEventData;
@@ -46,7 +48,8 @@ export function decodeSharedLocation(raw: unknown): SharedLocation | null {
   const expiresAt = instantOf(wire.expiresAt);
   if (userId === null || latitude === null || longitude === null || radiusMeters === null || updatedAt === null || expiresAt === null) return null;
   const precision = SHARED_LOCATION_PRECISIONS.find((candidate) => candidate === wire.precision) ?? SHARED_LOCATION_DEFAULT_PRECISION;
-  return { userId, latitude, longitude, precision, radiusMeters, updatedAt, expiresAt };
+  const circle = SHARED_LOCATION_CIRCLES.find((candidate) => candidate === wire.circle);
+  return { userId, latitude, longitude, precision, radiusMeters, ...(circle === undefined ? {} : { circle }), updatedAt, expiresAt };
 }
 
 export async function loadSharedLocations(deps: SharedLocationDeps & { readonly bbox: GeoBbox; readonly signal?: AbortSignal }): Promise<ApiResult<readonly SharedLocation[]>> {
@@ -59,6 +62,46 @@ export async function loadSharedLocations(deps: SharedLocationDeps & { readonly 
   if (!result.ok) return result;
   const items = objectOf(result.data)?.items;
   return { ok: true, data: Array.isArray(items) ? items.flatMap((row) => decodeSharedLocation(row) ?? []) : [] };
+}
+
+const OBJECT_ID = /^[a-f0-9]{24}$/i;
+
+const decodeOwnRecipient = (raw: unknown): SharedLocationOwnRecipient | null => {
+  const wire = objectOf(raw);
+  const userId = textOf(wire?.userId);
+  const expiresAt = instantOf(wire?.expiresAt);
+  if (wire === null || userId === null || !OBJECT_ID.test(userId) || expiresAt === null) return null;
+  const precision = SHARED_LOCATION_PRECISIONS.find((candidate) => candidate === wire.precision) ?? SHARED_LOCATION_DEFAULT_PRECISION;
+  return { userId: userId.toLowerCase(), precision, expiresAt };
+};
+
+/**
+ * MON partage, tel que la passerelle le sert (`GET /relations/locations/mine`, #18389). Une réponse
+ * sans liste lisible vaut `null` (« je ne sais pas ») : le centre garde alors la sienne, plutôt que de
+ * lire une panne comme « plus aucun partage ». Une ligne illisible se saute.
+ */
+export function decodeOwnSharedLocation(raw: unknown): SharedLocationOwnSnapshot | null {
+  const wire = objectOf(raw);
+  if (wire === null || !Array.isArray(wire.recipients)) return null;
+  const recipients = wire.recipients.flatMap((row) => decodeOwnRecipient(row) ?? []);
+  const own = { recipients, expiresAt: instantOf(wire.expiresAt), ...sourceOf(wire.source), ...(wire.acceptsExpectedStart === true ? { acceptsExpectedStart: true } : {}) };
+  return typeof wire.startedAt === 'string' ? { ...own, startedAt: wire.startedAt } : own;
+}
+
+/**
+ * D'où vient le point servi (#20126) : absente (passerelle d'avant, ou aucun partage), rien n'est dit ; une valeur
+ * inconnue se lit comme un point choisi — dans le doute, la position réelle ne remplace rien sans qu'on le demande.
+ */
+const sourceOf = (raw: unknown): { readonly source?: SharedLocationSource } => {
+  if (raw === undefined || raw === null) return {};
+  return { source: raw === 'device' ? 'device' : 'manual' };
+};
+
+/** `null` : hors ligne, refus, passerelle d'avant (404) ou données de démonstration — rien n'est conclu. */
+export async function loadOwnSharedLocation(deps: SharedLocationDeps): Promise<SharedLocationOwnSnapshot | null> {
+  if (__FIXTURES__ && deps.source === 'fixtures') return null;
+  const result = await deps.transport.request<unknown>({ method: 'GET', path: relationsEndpoints.locationsMine });
+  return result.ok ? decodeOwnSharedLocation(result.data) : null;
 }
 
 /**

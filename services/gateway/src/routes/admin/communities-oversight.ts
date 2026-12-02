@@ -59,8 +59,10 @@ import {
 } from '../../utils/response';
 import { ADMIN_PERSON_SELECT } from './oversight-people';
 import { NOT_DELETED } from '../../services/posts/softDelete';
-import { admitSalonOccupants, closeSalonsAfterSwitch, isBecomingPrivate } from '../../services/conversations/communitySalonAdoption';
+import { admitSalonOccupants, closeSalonsAfterSwitch, isBecomingGuarded } from '../../services/conversations/communitySalonAdoption';
 import { scheduleCommunityUpdatedBroadcastFrom } from '../../services/community-updated-broadcast';
+import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
+import { readCommunityDeletedAudience, scheduleCommunityDeletedBroadcastFrom } from '../../services/community-deleted-broadcast';
 import {
   booleen,
   chaine,
@@ -73,6 +75,7 @@ import {
   personneSchema,
   reponsesEnErreur,
 } from './oversight-schemas';
+import { communityActivity } from '../../services/community-activity-pair';
 
 const COMMUNITY_ROLES = ['admin', 'moderator', 'member'] as const;
 const STAFF_ROLES = ['admin', 'moderator'] as const;
@@ -127,6 +130,11 @@ async function loadFiche(prisma: PrismaClient, id: string, options: { readonly w
             lastMessageAt: true,
             _count: { select: conversationActiveMemberCountSelect },
           },
+          // #19835 — la supervision RESTE sur `lastMessageAt` (décision) : elle
+          // mesure le TRAFIC de messages d'une communauté, là où le rang
+          // (max(`lastMessageAt`, `lastActivityAt`), #9026) est la règle d'ORDRE
+          // de la liste d'un utilisateur. Une réaction ne fait pas d'un salon
+          // muet un salon actif pour qui le supervise.
           orderBy: [{ lastMessageAt: 'desc' }, { id: 'desc' }],
           take: CONVERSATION_LIMIT,
         })
@@ -381,26 +389,45 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
 
         // #16723 — même loi que la bascule du créateur : les occupants des
         // salons entrent sous son autorité avant, les autres sortent après.
-        const closesSalons = isBecomingPrivate({ before: current.isPrivate, requested: isPrivate });
+        // #20694 — sans le budget des ajouts : la bascule de l'équipe exige le
+        // rang d'administration, un motif et un journal d'audit (décision écrite).
+        // #16739 — désactiver une communauté PUBLIQUE referme aussi ses salons
+        // (une désactivée les garde comme une privée) : même loi, en silence —
+        // on n'annonce pas d'ajout à une communauté qui s'éteint. Faire entrer
+        // et sortir des personnes hors budget reste réservé au rang
+        // d'administration (la dispense de #20694) : un MODERATOR désactive
+        // (geste de modération, spec 2026-10-04 § 4) sans toucher aux salons.
+        const closesSalons = viewer.hasAdminRank && isBecomingGuarded(current, { isPrivate, isActive });
+        const deactivates = activeChanged && isActive === false;
+
+        // #19590 — qui perd la communauté se lit AVANT : désactivée, elle n'a plus
+        // d'audience ; et avant l'adoption, qui ne doit pas apprendre la fin d'une
+        // communauté dont on ne lui a jamais dit qu'il était membre.
+        const lostBy = deactivates ? await readCommunityDeletedAudience(fastify.prisma, communityId) : [];
+
+        const adoption = { communityId, createdBy: current.creator.id, ...(deactivates ? { quiet: true as const } : {}) };
         const outsiders = closesSalons
-          ? await admitSalonOccupants(fastify.prisma, { communityId, createdBy: current.creator.id })
+          ? await admitSalonOccupants(fastify.prisma, adoption, communityMemberAnnouncerFrom(fastify))
           : [];
 
         await fastify.prisma.community.update({
           where: { id: communityId },
           data: {
-            ...(activeChanged ? { isActive, deletedAt: isActive ? null : new Date() } : {}),
+            ...(activeChanged ? communityActivity({ isActive, at: new Date() }) : {}),
             ...(privacyChanged ? { isPrivate } : {}),
           },
         });
         if (closesSalons) {
           await closeSalonsAfterSwitch(
-            { prisma: fastify.prisma, socketIOHandler: fastify.socketIOHandler },
-            { communityId, createdBy: current.creator.id, outsiders, now: new Date() },
+            { prisma: fastify.prisma, socketIOHandler: fastify.socketIOHandler, announce: communityMemberAnnouncerFrom(fastify) },
+            { ...adoption, outsiders, now: new Date() },
           );
         }
         // #18435 — une désactivée n'annonce rien (le diffuseur ne lit que les actives).
         scheduleCommunityUpdatedBroadcastFrom(fastify, { communityId });
+        if (deactivates) {
+          scheduleCommunityDeletedBroadcastFrom(fastify, { communityId, reason: 'deactivated', audience: lostBy });
+        }
 
         await withAudit(request, {
           action: 'ADMIN_COMMUNITY_UPDATED',

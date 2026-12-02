@@ -32,6 +32,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.conversationinfo.ConversationInfoHero
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.battery.BatteryPersonSection
+import me.meeshy.ui.component.battery.BatteryPersonSurface
+import me.meeshy.ui.component.fall.FallPersonSection
+import me.meeshy.ui.component.fall.FallPersonSurface
+import me.meeshy.ui.component.inactivity.InactivityPersonSection
+import me.meeshy.ui.component.inactivity.InactivityPersonSurface
+import me.meeshy.ui.component.phonecall.PhoneCallPersonSection
+import me.meeshy.ui.component.phonecall.PhoneCallPersonSurface
+import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
+import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSurface
 import me.meeshy.ui.component.rememberConversationHere
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.icons.MeeshyIcons
@@ -126,9 +136,50 @@ internal fun ConversationInfoSheet(
                 headerActions()
                 Spacer(Modifier.size(MeeshySpacing.sm))
                 entries.forEach { entry -> ConversationInfoEntryRow(entry, accentColor) }
+                // La batterie du pair (#14147) : son état en épisode, et ce que je reçois de lui.
+                peerUserId?.let { peer ->
+                    BatteryPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = BatteryPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son téléphone injoignable (#18737) : depuis quand, et la cause probable.
+                    PhoneReachabilityPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = PhoneReachabilityPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Sa chute détectée (#18748) : l'heure, la batterie et la position seulement si servies.
+                    FallPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = FallPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son alerte d'inactivité (#18738) : depuis quand, la batterie et la position seulement si servies.
+                    InactivityPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = InactivityPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // En appel (#18753) : depuis quand, jamais avec qui.
+                    PhoneCallPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = PhoneCallPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                }
                 pinnedPreview?.let { preview ->
                     Spacer(Modifier.size(MeeshySpacing.sm))
                     ConversationInfoPinnedPreviewCard(preview, accentColor, onOpenPinned)
+                }
+                // Le défi du groupe de la semaine (#21074), sous les épinglés comme sur iOS : muet hors d'un groupe.
+                conversationId?.let { id ->
+                    ConversationGroupChallengeSection(conversationId = id, kind = hero?.kind, accentColor = accentColor)
                 }
                 Spacer(Modifier.size(MeeshySpacing.md))
             }

@@ -1,12 +1,12 @@
 {
   "views": {
     "about": {
-      "total": 1223,
-      "firstScreen": 129
+      "total": 1242,
+      "firstScreen": 108
     },
     "account-deletion": {
-      "total": 276,
-      "firstScreen": 110
+      "total": 313,
+      "firstScreen": 125
     },
     "admin": {
       "total": 14,
@@ -89,8 +89,8 @@
       "firstScreen": 14
     },
     "auth-magic-link": {
-      "total": 14,
-      "firstScreen": 14
+      "total": 26,
+      "firstScreen": 26
     },
     "auth-magic-link-validate": {
       "total": 26,
@@ -121,36 +121,36 @@
       "firstScreen": 100
     },
     "child-safety": {
-      "total": 707,
-      "firstScreen": 143
+      "total": 727,
+      "firstScreen": 135
     },
     "communities": {
-      "total": 38,
-      "firstScreen": 38
+      "total": 21,
+      "firstScreen": 21
     },
     "communities-new": {
-      "total": 17,
-      "firstScreen": 17
+      "total": 15,
+      "firstScreen": 15
     },
     "contact": {
       "total": 171,
       "firstScreen": 63
     },
     "conversations-new": {
-      "total": 70,
-      "firstScreen": 70
+      "total": 21,
+      "firstScreen": 21
     },
     "discover": {
       "total": 38,
       "firstScreen": 38
     },
     "download": {
-      "total": 54,
-      "firstScreen": 28
+      "total": 66,
+      "firstScreen": 29
     },
     "faq": {
-      "total": 875,
-      "firstScreen": 95
+      "total": 334,
+      "firstScreen": 91
     },
     "feed": {
       "total": 357,
@@ -161,16 +161,16 @@
       "firstScreen": 28
     },
     "help": {
-      "total": 757,
-      "firstScreen": 111
+      "total": 776,
+      "firstScreen": 100
     },
     "home": {
-      "total": 294,
-      "firstScreen": 69
+      "total": 300,
+      "firstScreen": 78
     },
     "links": {
-      "total": 38,
-      "firstScreen": 38
+      "total": 45,
+      "firstScreen": 45
     },
     "links-affiliate": {
       "total": 35,
@@ -185,32 +185,32 @@
       "firstScreen": 18
     },
     "links-share": {
-      "total": 61,
-      "firstScreen": 61
+      "total": 56,
+      "firstScreen": 56
     },
     "links-share-new": {
-      "total": 95,
+      "total": 84,
       "firstScreen": 51
     },
     "links-tracking": {
-      "total": 37,
-      "firstScreen": 37
+      "total": 55,
+      "firstScreen": 55
     },
     "links-tracking-new": {
       "total": 37,
       "firstScreen": 37
     },
     "login": {
-      "total": 37,
-      "firstScreen": 37
+      "total": 50,
+      "firstScreen": 48
     },
     "me": {
-      "total": 96,
-      "firstScreen": 37
+      "total": 164,
+      "firstScreen": 56
     },
     "me-bookmarks": {
-      "total": 97,
-      "firstScreen": 38
+      "total": 84,
+      "firstScreen": 35
     },
     "me-progression": {
       "total": 162,
@@ -281,7 +281,7 @@
       "firstScreen": 64
     },
     "partners": {
-      "total": 283,
+      "total": 316,
       "firstScreen": 74
     },
     "post-post": {
@@ -289,8 +289,8 @@
       "firstScreen": 70
     },
     "privacy": {
-      "total": 1725,
-      "firstScreen": 76
+      "total": 1743,
+      "firstScreen": 70
     },
     "reels": {
       "total": 127,
@@ -301,12 +301,12 @@
       "firstScreen": 27
     },
     "settings": {
-      "total": 293,
-      "firstScreen": 74
+      "total": 332,
+      "firstScreen": 70
     },
     "settings-appareils-chiffres": {
-      "total": 89,
-      "firstScreen": 89
+      "total": 71,
+      "firstScreen": 71
     },
     "settings-data-export": {
       "total": 5,
@@ -317,12 +317,12 @@
       "firstScreen": 16
     },
     "settings-packs": {
-      "total": 44,
-      "firstScreen": 44
+      "total": 36,
+      "firstScreen": 36
     },
     "settings-securite": {
-      "total": 32,
-      "firstScreen": 32
+      "total": 52,
+      "firstScreen": 52
     },
     "settings-verify-email-change": {
       "total": 20,
@@ -349,12 +349,12 @@
       "firstScreen": 13
     },
     "terms": {
-      "total": 587,
+      "total": 606,
       "firstScreen": 97
     },
     "welcome": {
-      "total": 23,
-      "firstScreen": 23
+      "total": 16,
+      "firstScreen": 16
     },
     "world": {
       "total": 25,
@@ -400,15 +400,15 @@
   "releves": {
     "links": {
       "de": {
-        "total": 39,
-        "firstScreen": 39
+        "total": 38,
+        "firstScreen": 38
       },
       "a": {
-        "total": 70,
-        "firstScreen": 70
+        "total": 45,
+        "firstScreen": 45
       },
-      "motif": "Chaque type de lien (partage, suivi, communautés, parrainage) redit sous son nom à quoi il sert",
-      "issue": 17641
+      "motif": "La face Liens de la planche du profil montre mon lien de profil en billet (« Mon lien de profil », son adresse), « Mes adresses » et le chiffre de chaque famille accordé à son nombre (« 3 arrivées ») : sept mots que l'écran doit porter, le reste reste derrière ses (i)",
+      "issue": 18880
     },
     "links-affiliate": {
       "de": {
@@ -460,15 +460,15 @@
     },
     "links-tracking": {
       "de": {
-        "total": 34,
-        "firstScreen": 34
-      },
-      "a": {
         "total": 37,
         "firstScreen": 37
       },
-      "motif": "Chaque lien de suivi montre sa date de création",
-      "issue": 17641
+      "a": {
+        "total": 55,
+        "firstScreen": 55
+      },
+      "motif": "Chaque lien de suivi montre son dernier clic sous sa date de création : de quoi reconnaître un lien qui sert encore",
+      "issue": 17584
     },
     "links-tracking-new": {
       "de": {
@@ -485,50 +485,50 @@
     "about": {
       "de": {
         "total": 1223,
-        "firstScreen": 126
-      },
-      "a": {
-        "total": 1223,
         "firstScreen": 129
       },
-      "motif": "Le premier écran avait été capturé hors CI, plus bas que ce que la CI mesure ; le total ne bouge pas",
-      "issue": 18238
+      "a": {
+        "total": 1283,
+        "firstScreen": 146
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
     },
     "account-deletion": {
       "de": {
         "total": 276,
-        "firstScreen": 100
-      },
-      "a": {
-        "total": 276,
         "firstScreen": 110
       },
-      "motif": "Le premier écran avait été capturé hors CI, plus bas que ce que la CI mesure ; le total ne bouge pas",
-      "issue": 18238
+      "a": {
+        "total": 313,
+        "firstScreen": 125
+      },
+      "motif": "La page de suppression entre dans le cadre de la vitrine (planche vitrine § 8) : l'en-tête de meeshy.me, le fil « Légal › Supprimer mon compte » et le pied en trois groupes sont des repères de navigation, pas un retour du bavardage ; le texte du guide ne change pas",
+      "issue": 21170
     },
     "child-safety": {
       "de": {
         "total": 707,
-        "firstScreen": 132
-      },
-      "a": {
-        "total": 707,
         "firstScreen": 143
       },
-      "motif": "Le premier écran avait été capturé hors CI, plus bas que ce que la CI mesure ; le total ne bouge pas",
-      "issue": 18238
+      "a": {
+        "total": 751,
+        "firstScreen": 152
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
     },
     "faq": {
       "de": {
         "total": 875,
-        "firstScreen": 91
-      },
-      "a": {
-        "total": 875,
         "firstScreen": 95
       },
-      "motif": "Le premier écran avait été capturé hors CI, plus bas que ce que la CI mesure ; le total ne bouge pas",
-      "issue": 18238
+      "a": {
+        "total": 905,
+        "firstScreen": 136
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit des pages longues sur Aide et FAQ — le fil d'Ariane, le sommaire des thèmes et les volets de question sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
     },
     "me-progression-atlas": {
       "de": {
@@ -589,6 +589,138 @@
       },
       "motif": "Le premier écran avait été capturé hors CI à 59 ; la CI en mesure 62 à total inchangé (141), toujours sous les 69 d'avant l'épure du jeu",
       "issue": 18238
+    },
+    "login": {
+      "de": {
+        "total": 37,
+        "firstScreen": 37
+      },
+      "a": {
+        "total": 50,
+        "firstScreen": 48
+      },
+      "motif": "L'écran se nomme (« Connexion ») et la phrase du lien e-mail dit, au repos, ce que « Recevoir le lien » déclenche",
+      "issue": 17584
+    },
+    "auth-magic-link": {
+      "de": {
+        "total": 14,
+        "firstScreen": 14
+      },
+      "a": {
+        "total": 26,
+        "firstScreen": 26
+      },
+      "motif": "Le panneau du lien e-mail dit au repos ce que « Recevoir le lien » déclenche ; le (i) ne garde que la durée du lien",
+      "issue": 17584
+    },
+    "settings-securite": {
+      "de": {
+        "total": 32,
+        "firstScreen": 32
+      },
+      "a": {
+        "total": 52,
+        "firstScreen": 52
+      },
+      "motif": "Le bloc « Chiffrement de bout en bout » dit ce qu'il est (choisi par conversation, irréversible) avant de mener aux appareils",
+      "issue": 17584
+    },
+    "me": {
+      "de": {
+        "total": 121,
+        "firstScreen": 37
+      },
+      "a": {
+        "total": 164,
+        "firstScreen": 56
+      },
+      "motif": "La fiche se lit en blocs, comme iOS (#18593, iso #18590) : sous mon nom, l’ancienneté en une ligne ; « Mes cercles » (cinq niveaux et leurs comptes, les demandes à répondre, « Inviter quelqu'un ») ouvre l’onglet Détails ; « Mon activité » (trois nombres et Ma Légende) et « Mes contenus » (favoris, publications enregistrées, mes sons) y entrent depuis les Réglages. Les statistiques à part, « Membre depuis » et l’onglet Activité disparaissent",
+      "issue": 18593
+    },
+    "settings": {
+      "de": {
+        "total": 365,
+        "firstScreen": 61
+      },
+      "a": {
+        "total": 332,
+        "firstScreen": 70
+      },
+      "motif": "Les Réglages en deux strates (#18593, iso #18589) : « Supprimer le compte » quitte « Compte » pour le pied, seule et en dernier ; la place qu’elle libère en haut laisse monter au premier écran la légende de la Confidentialité voisine. Le total descend (les annexes se replient sous un pli, « Outils » quitte l’écran). Remesuré sur l’arbre fusionné avec dev, qui porte la rangée « Messagerie » (#21180) : 365 → 332 mots ; premier écran à 70 mots, mesuré par le Chromium de la CI (job « Web · gardes navigateur », tranche 2, run 46738836730), qui en loge quatre de plus que le poste (66)",
+      "issue": 18593
+    },
+    "home": {
+      "de": {
+        "total": 294,
+        "firstScreen": 69
+      },
+      "a": {
+        "total": 300,
+        "firstScreen": 78
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le lien « Supprimer mon compte » au pied de chaque page de la vitrine — ce lien du groupe Légal est un repère de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "download": {
+      "de": {
+        "total": 54,
+        "firstScreen": 28
+      },
+      "a": {
+        "total": 75,
+        "firstScreen": 31
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le lien « Supprimer mon compte » au pied de chaque page de la vitrine — ce lien du groupe Légal est un repère de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "help": {
+      "de": {
+        "total": 757,
+        "firstScreen": 111
+      },
+      "a": {
+        "total": 799,
+        "firstScreen": 128
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit des pages longues sur Aide et FAQ — le fil d'Ariane, le sommaire des thèmes et les volets de question sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "partners": {
+      "de": {
+        "total": 283,
+        "firstScreen": 74
+      },
+      "a": {
+        "total": 316,
+        "firstScreen": 74
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "privacy": {
+      "de": {
+        "total": 1725,
+        "firstScreen": 76
+      },
+      "a": {
+        "total": 1781,
+        "firstScreen": 98
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "terms": {
+      "de": {
+        "total": 587,
+        "firstScreen": 97
+      },
+      "a": {
+        "total": 630,
+        "firstScreen": 120
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
     }
   }
 }

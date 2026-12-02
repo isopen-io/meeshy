@@ -11,11 +11,7 @@ import me.meeshy.sdk.model.call.CallState
 import org.junit.Test
 
 class CallChromeControllerTest {
-    private class Clock(var now: Long = 1_000L) : () -> Long {
-        override fun invoke(): Long = now
-    }
-
-    private fun controller(clock: Clock = Clock()) = CallChromeController(clock)
+    private fun controller() = CallChromeController()
 
     @Test
     fun `the chrome starts revealed`() {
@@ -97,17 +93,6 @@ class CallChromeControllerTest {
     }
 
     @Test
-    fun `during the fade the hidden chrome still answers and afterwards it does not`() {
-        val clock = Clock()
-        val chrome = controller(clock)
-        chrome.onSceneTap(true, false)
-        clock.now += 249
-        assertThat(chrome.acceptsTouches(isTapStage = true, isTouchExplorationOn = false)).isTrue()
-        clock.now += 1
-        assertThat(chrome.acceptsTouches(isTapStage = true, isTouchExplorationOn = false)).isFalse()
-    }
-
-    @Test
     fun `a touch received during the fade revives the chrome`() {
         val chrome = controller()
         chrome.onSceneTap(true, false)
@@ -166,6 +151,18 @@ class CallChromeControllerTest {
         assertThat(chrome.state.value.layer).isEqualTo(CallScreenLayer.MenuOverJournal)
         chrome.toggleMenu()
         assertThat(chrome.state.value.layer).isEqualTo(CallScreenLayer.Panel(CallScreenPanel.Journal))
+    }
+
+    @Test
+    fun `turning captions off closes the journal and leaves an open menu open (19670)`() {
+        val chrome = controller()
+        chrome.open(CallScreenPanel.Journal)
+        chrome.closeJournal()
+        assertThat(chrome.state.value.layer).isEqualTo(CallScreenLayer.Idle)
+        chrome.open(CallScreenPanel.Journal)
+        chrome.toggleMenu()
+        chrome.closeJournal()
+        assertThat(chrome.state.value.layer).isEqualTo(CallScreenLayer.Menu)
     }
 
     @Test

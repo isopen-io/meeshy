@@ -10,7 +10,7 @@ Endpoints:
 - Admin: metrics, queue, A/B testing, health
 """
 
-from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Query, Header, BackgroundTasks
+from fastapi import APIRouter, Depends, File, UploadFile, Form, HTTPException, Query, Header, BackgroundTasks
 from fastapi.responses import FileResponse, StreamingResponse, Response
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
@@ -23,6 +23,15 @@ import tempfile
 from pathlib import Path
 from datetime import datetime
 from enum import Enum
+
+from api.service_auth import require_service_token
+from utils.served_time import served_utc
+from utils.voice_cache_guard import (
+    INVALID_USER_ID_DETAIL,
+    VoiceCacheIdRejected,
+    guard_voice_cache_id,
+    voice_cache_user_dir,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -217,7 +226,7 @@ def create_voice_api_router(
         voice_analyzer: Service d'analyse vocale
         analytics_service: Service d'analytics
     """
-    router = APIRouter(prefix="/api/v1", tags=["Voice"])
+    router = APIRouter(prefix="/api/v1", tags=["Voice"], dependencies=[Depends(require_service_token)])
 
     # Répertoires
     UPLOAD_DIR = Path(os.getenv('UPLOAD_DIR', './uploads'))
@@ -229,8 +238,14 @@ def create_voice_api_router(
     def get_user_id(authorization: Optional[str] = None) -> str:
         if authorization and authorization.startswith("Bearer "):
             # Dans un vrai système, décoder le JWT
-            return "user_" + authorization[-8:]
+            return _admitted_user_id("user_" + authorization[-8:])
         return "anonymous_" + uuid.uuid4().hex[:8]
+
+    def _admitted_user_id(raw: str) -> str:
+        try:
+            return guard_voice_cache_id(raw)
+        except VoiceCacheIdRejected:
+            raise HTTPException(status_code=400, detail=INVALID_USER_ID_DETAIL) from None
 
     # ═══════════════════════════════════════════════════════════════════════
     # VOICE TRANSLATION
@@ -438,7 +453,7 @@ def create_voice_api_router(
                 status=job.status.value,
                 progress=job.progress,
                 current_step=job.current_step,
-                created_at=job.created_at.isoformat()
+                created_at=served_utc(job.created_at)
             )
 
         except Exception as e:
@@ -446,15 +461,20 @@ def create_voice_api_router(
                 temp_path.unlink()
             raise HTTPException(status_code=500, detail=str(e))
 
+    async def _owned_job(job_id: str, authorization: Optional[str]):
+        caller = get_user_id(authorization)
+        job = await translation_pipeline.get_job(job_id)
+        if not job or job.user_id != caller:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return job
+
     @router.get("/voice/job/{job_id}", response_model=JobResponse)
-    async def get_job_status(job_id: str):
+    async def get_job_status(job_id: str, authorization: Optional[str] = Header(None)):
         """Récupérer le status d'un job de traduction."""
         if not translation_pipeline:
             raise HTTPException(status_code=503, detail="Translation pipeline not available")
 
-        job = await translation_pipeline.get_job(job_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
+        job = await _owned_job(job_id, authorization)
 
         return JobResponse(
             id=job.id,
@@ -463,17 +483,18 @@ def create_voice_api_router(
             current_step=job.current_step,
             result=job.result,
             error=job.error,
-            created_at=job.created_at.isoformat(),
-            started_at=job.started_at.isoformat() if job.started_at else None,
-            completed_at=job.completed_at.isoformat() if job.completed_at else None
+            created_at=served_utc(job.created_at),
+            started_at=served_utc(job.started_at),
+            completed_at=served_utc(job.completed_at)
         )
 
     @router.delete("/voice/job/{job_id}")
-    async def cancel_job(job_id: str):
+    async def cancel_job(job_id: str, authorization: Optional[str] = Header(None)):
         """Annuler un job en attente."""
         if not translation_pipeline:
             raise HTTPException(status_code=503, detail="Translation pipeline not available")
 
+        await _owned_job(job_id, authorization)
         success = await translation_pipeline.cancel_job(job_id)
         if not success:
             raise HTTPException(status_code=400, detail="Job cannot be cancelled (already processing or completed)")
@@ -565,7 +586,10 @@ def create_voice_api_router(
 
         # Supprimer le répertoire du cache
         import shutil
-        user_dir = voice_clone_service.voice_cache_dir / user_id
+        try:
+            user_dir = voice_cache_user_dir(voice_clone_service.voice_cache_dir, user_id)
+        except VoiceCacheIdRejected:
+            raise HTTPException(status_code=400, detail=INVALID_USER_ID_DETAIL) from None
         if user_dir.exists():
             shutil.rmtree(user_dir)
 

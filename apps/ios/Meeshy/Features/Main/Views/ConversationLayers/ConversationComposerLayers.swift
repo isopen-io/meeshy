@@ -77,9 +77,10 @@ struct ConversationComposerPickers: ViewModifier {
                 onFileImport(result)
             }
             .conversationCover(isPresented: $composerState.showCamera) {
-                ComposerViewfinder { result in
+                ComposerViewfinder(recordingBudget: CaptureLimits.capturedVideoMax) { result in
                     onCapture(result)
                 }
+                .environment(\.captureCountsDown, true)
             }
             .sheet(isPresented: $composerState.showLocationPicker) {
                 LocationPickerView(accentColor: accentColor) { place in

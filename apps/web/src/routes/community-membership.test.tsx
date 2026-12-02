@@ -58,4 +58,46 @@ describe('CommunityMembershipAction', () => {
     expect(html).toContain('role="alert"');
     expect(html).toContain('only join by invitation');
   });
+
+  test('« Demander à rejoindre » quand chaque entrée est validée (#19868)', () => {
+    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="request" {...base} />);
+    expect(html).toContain('data-community-join');
+    expect(html).toContain('Demander à rejoindre');
+    expect(html).not.toContain(' disabled="');
+  });
+
+  test('« Demande envoyée » est un état, pas un bouton, et dit qui doit l’accepter (#19868)', () => {
+    const html = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="requested" {...base} />);
+    expect(html).toContain('data-community-join-requested');
+    expect(html).toContain('Demande envoyée');
+    expect(html).not.toContain('<button');
+    expect(html).toContain('role="status"');
+    expect(html).toContain('administrateur ou un modérateur');
+  });
+
+  test('un refus récent dit le délai, dans la langue du lecteur (#19868)', () => {
+    const html = renderToStaticMarkup(<CommunityMembershipAction language="en" action="request" {...base} failure="cooldown" />);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('7 days');
+  });
+
+  test('un lien en pause se dit comme tel, dans la langue du lecteur (#20330)', () => {
+    const fr = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="join" {...base} failure="linkPaused" />);
+    expect(fr).toContain('role="alert"');
+    expect(fr).toContain('Les arrivées par ce lien sont suspendues');
+    const en = renderToStaticMarkup(<CommunityMembershipAction language="en" action="join" {...base} failure="linkPaused" />);
+    expect(en).toContain('Joining through this link is paused');
+  });
+
+  test('« Demande refusée » est un ÉTAT annoncé, qui dit la date de la prochaine demande dans la langue (#19879)', () => {
+    const fr = renderToStaticMarkup(<CommunityMembershipAction language="fr" action="declined" retryAt="2026-11-26T12:00:00.000Z" {...base} />);
+    expect(fr).toContain('data-community-join-declined');
+    expect(fr).toContain('role="status"');
+    expect(fr).toContain('Demande refusée');
+    expect(fr).toContain('26 novembre');
+    expect(fr).not.toContain('<button');
+    const en = renderToStaticMarkup(<CommunityMembershipAction language="en" action="declined" retryAt="2026-11-26T12:00:00.000Z" {...base} />);
+    expect(en).toContain('Request declined');
+    expect(en).toContain('November 26');
+  });
 });

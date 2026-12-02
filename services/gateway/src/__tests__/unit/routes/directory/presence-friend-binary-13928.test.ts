@@ -31,6 +31,7 @@ const LECTEUR = '507f1f77bcf86cd799439099';
 const AMI = '507f1f77bcf86cd799439044';
 const PROCHE = '507f1f77bcf86cd799439055';
 const VU_A = new Date('2026-08-01T10:00:00Z');
+const ACTIF = { isActive: true, deletedAt: null, deactivatedAt: null };
 
 type Niveau = 'FRIEND' | 'CLOSE';
 type Servi = { userId: string; isOnline: boolean; lastActiveAt: string | null };
@@ -44,7 +45,7 @@ async function monter(enLigne: string[]): Promise<FastifyInstance> {
   const prisma = {
     user: {
       findMany: jest.fn<any>(async (args: any) =>
-        args?.where?.blockedUserIds ? [] : [{ id: AMI, lastActiveAt: VU_A }, { id: PROCHE, lastActiveAt: VU_A }]),
+        args?.where?.blockedUserIds ? [] : [{ id: AMI, lastActiveAt: VU_A, ...ACTIF }, { id: PROCHE, lastActiveAt: VU_A, ...ACTIF }]),
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })),
     },
     participant: { findMany: jest.fn<any>(async () => []) },

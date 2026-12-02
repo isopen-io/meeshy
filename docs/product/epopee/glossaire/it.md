@@ -78,7 +78,7 @@ Il tono: si dà del **tu**, si scrive per un ragazzo di 13 anni, un’idea per f
 - **I venti stati**: **Scintilla** (chiave `etincelle`, mai «Brace»), Barlume, **Chiarore** (chiave `lumiere`, mai «Luce»), Splendore, Raggio, Aurora, Cometa, Stella, Costellazione, Galassia, poi Nebulosa, Pulsar, Quasar, Supernova, Magnetar, Ammasso, Superammasso, Cosmo, Infinito, Singolarità.
 - **La prova** (fr. épreuve): ogni dieci livelli, da 10 a 100, gli antenati chiedono una prova (una Meesh, un sogno, una Fiamma, un rango). Finché non è superata, la luce aspetta.
 - **Il rango apre la luce**: la Supernova è il limite sotto Ambasciatore, Ambasciatore apre fino alla Singolarità, Oracolo toglie ogni limite.
-- **A**: anello «34» · Splendore; «Livello 34».
+- **A**: anello «34» · Splendore; «Livello 34». Letti ad alta voce, la fascia e l'anello dicono «La tua luce al livello 34» (#19892).
 - **B**: «La tua luce brilla come Splendore», poi in piccolo «livello 34 · 3 200 scintille fino al livello 35».
 - **Bandite**: «ancora N prima del livello X» → «N scintille fino al livello X»; «passo» (del livello) → «prova»; «record di livello» → «la tua luce più alta».
 
@@ -103,7 +103,7 @@ Il tono: si dà del **tu**, si scrive per un ragazzo di 13 anni, un’idea per f
 
 ### L’Eredità (`game.treasury.*`, `game.meesh.*`, `game.mint.*`)
 
-- **Che cos’è** (fr. l’Héritage): le monete custodite per la stirpe. **Coniare una Meesh fissa una parte della tua luce in una moneta numerata**: la tua luce, e quindi il tuo livello, scende di altrettanto; ciò che hai ricevuto resta ricevuto.
+- **Che cos’è** (fr. l’Héritage): le monete custodite per la stirpe. **Coniare una Meesh fissa una parte della tua luce in una moneta numerata**, custodita per sempre; il tuo livello segue la luce che ti resta, e **nessun testo presenta questa discesa come una perdita** (#17394); ciò che hai ricevuto resta ricevuto.
 - **Coniare** (fr. frapper), **il conio** (fr. la frappe), **fissare** (fr. figer).
 - **La scheda delle Meesh** si chiama «L’Eredità». Nel quaderno delle regole, la moneta si chiama «La Meesh».
 - **Le custodie** (fr. contenants, nomi invariati): Borsa (1), Scarsella (10), Scrigno (50), Forziere (100, rango Voce I), Tesoro (500, Poliglotta III), Riserva (1 000, Ambasciatore III). Il nome comune è **custodia**, mai «scrigno» (che è una custodia precisa).

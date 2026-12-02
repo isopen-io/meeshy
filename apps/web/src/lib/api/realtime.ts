@@ -1,3 +1,5 @@
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+
 import { bridgeCallEvents } from '@/lib/calls/call-socket-bridge';
 import { setCallEngineWake } from '@/lib/calls/call-transport';
 import { callsAvailable } from '@/lib/calls/calls-availability';
@@ -8,6 +10,7 @@ import { bridgeBannerRevocations } from '@/lib/notifications/banner-revocation';
 import { navigate } from '@/lib/router';
 import { href } from '@/routes/route-table';
 import { outboxStore } from '@/lib/send/outbox-store';
+import { bindQueuedSendsReplay } from '@/lib/send/queued-sends-replay';
 
 import { endRevokedSession } from './account-caches';
 import { retireDeletedAccountLater } from './account-deleted';
@@ -17,10 +20,14 @@ import { bindConversationViewing, viewingStore } from './conversation-viewing';
 import { bindConversationEngagement, engagementStore } from './conversation-engagement';
 import { bindPostEngagement } from './publication-engagement';
 import { bindProfileDecorSync } from '../profile-decor/equip';
+import { bindPackInstallationSync } from '../packs/installation-sync';
 import { bindStickerLibrarySync } from '../stickers/library-sync';
 import { bindGameStateSync } from './game-state-live';
-import { bindAppearanceLiveLazily } from './appearance-live';
+import { bindPreferencesLiveLazily } from './preferences-live';
+
+import { appRowGestures, replayAppRowGestures } from './app-row-gestures';
 import { bindCommunityLiveLazily } from './community-live-binding';
+import { bindOwnProfileLiveLazily } from './own-profile-live-binding';
 import { bindPresenceLive } from './presence-live';
 import { presenceStore } from './presence-store';
 import { apiDeps } from './deps';
@@ -34,6 +41,8 @@ import { setTypingEmitter } from './typing-emit';
 import { keepRealtimeConnection } from './realtime-identity';
 import { leaveThreadOfGoneConversation } from './realtime-conversation-gone';
 import { relaunchConversationList } from './realtime-thread-catch-up';
+import { appProfileActionDeps } from './profile-action-deps';
+import { followServedProfile } from './served-profile-session';
 import { sessionStore } from './session';
 import { createRealtimeConnection, type RealtimeConnection } from './socket';
 import { typingStore } from './typing-store';
@@ -111,7 +120,7 @@ function bridgeCalls(next: RealtimeConnection | null): void {
     unbridgeCalls = null;
     return;
   }
-  const unbridge = callsAvailable() ? bridgeCallEvents(next.socket) : () => undefined;
+  const unbridge = callsAvailable() ? bridgeCallEvents(next.socket, { queryClient: appQueryClient }) : () => undefined;
   /* `presence:app-state` (B8) : la passerelle choisit la sonnerie socket ou la poussée selon que l'onglet est visible.
      Un onglet réveillé d'un long sommeil rouvre sa connexion et relit la liste (#10573). */
   const unwatch =
@@ -128,14 +137,28 @@ function bridgeCalls(next: RealtimeConnection | null): void {
   const undecor = bindProfileDecorSync({ socket: next.socket, queryClient: appQueryClient });
   /* `sticker:library-updated` (#16515) : un sticker ajouté, remonté ou retiré sur un autre de mes appareils. */
   const unstickers = bindStickerLibrarySync({ socket: next.socket, queryClient: appQueryClient });
+  /* `pack:installation-updated` (#20354) : un pack acheté, GAGNÉ ou retiré sur un autre de mes appareils.
+     Un pack gagné n'a aucun geste local qui l'annonce — sans cet écouteur, le navigateur ne pouvait RIEN en savoir. */
+  const unpacks = bindPackInstallationSync({ socket: next.socket, queryClient: appQueryClient });
   /* `game:updated` (#10900) : une frappe ou un gain faits ailleurs mettent le Jeu à jour, jamais avec un état plus ancien. */
   const ungame = bindGameStateSync({ socket: next.socket, queryClient: appQueryClient });
-  /* `user:preferences-updated` (#10663) : le fond et l'accent changés ailleurs repeignent la liste sans fil ouvert. */
-  const unappearance = bindAppearanceLiveLazily({ socket: next.socket, queryClient: appQueryClient });
-  /* `community:updated` (#18435) : un renommage ou une bascule de confidentialité se voit chez chaque membre. */
-  const uncommunity = bindCommunityLiveLazily({ socket: next.socket, queryClient: appQueryClient });
+  /* `user:preferences-updated` (#10663, #18914) : le fond, l'accent, l'épingle, la sourdine, l'archive, le nom personnel,
+     la catégorie, le favori, l'historique vidé et les réglages d'application changés ailleurs, sans fil ouvert. */
+  const unpreferences = bindPreferencesLiveLazily({ socket: next.socket, queryClient: appQueryClient, conversations: conversationStore, gestures: appRowGestures });
+  /* Les gestes de rangée faits sans réseau (#18917) : leurs overrides se revoient dès l'ouverture, ils partent à chaque (ré)authentification. */
+  appRowGestures();
+  next.socket.on<unknown>(SERVER_EVENTS.AUTHENTICATED, replayAppRowGestures);
+  /* `profile:updated` (#18924) : mes langues, mon nom, ma photo et ma bannière changés sur un autre appareil, sans relire `GET /me`. */
+  const unprofile = bindOwnProfileLiveLazily({ socket: next.socket, queryClient: appQueryClient });
+  /* `community:updated` (#18435) et `community:member-*` (#18766) : un renommage, une entrée, un départ ou un rôle se voient chez chaque membre. */
+  const uncommunity = bindCommunityLiveLazily({ socket: next.socket, queryClient: appQueryClient, viewerId: currentViewerId });
   /* La présence vivante (#10571) : `user:status`, `presence:snapshot` et la frappe tiennent chaque pastille à jour. */
   const unpresence = bindPresenceLive({ socket: next.socket, store: presenceStore, viewerId: currentViewerId });
+  /* Les envois en file qui n'ont jamais atteint la passerelle (#20224) : un socket qui se rouvre SANS
+     changement de réseau (redémarrage de la passerelle) ne lève aucun `online`, et la file restait
+     bloquée jusqu'à un geste. Même signal que `replayAppRowGestures` ci-dessus ; iOS porte ce
+     déclencheur depuis `ConversationSocketHandler.triggerSyncIfNeeded`. */
+  const unqueuedSends = bindQueuedSendsReplay({ socket: next.socket });
   /* `notification:deleted` ferme aussi la bannière du service worker (#8752), comme la coque et iOS. */
   const unrevoke = bridgeBannerRevocations(next.socket);
   unbridgeCalls = () => {
@@ -146,10 +169,14 @@ function bridgeCalls(next: RealtimeConnection | null): void {
     unengagePosts();
     undecor();
     unstickers();
+    unpacks();
     ungame();
-    unappearance();
+    unpreferences();
+    next.socket.off<unknown>(SERVER_EVENTS.AUTHENTICATED, replayAppRowGestures);
+    unprofile();
     uncommunity();
     unpresence();
+    unqueuedSends();
     unrevoke();
   };
 }
@@ -170,6 +197,7 @@ const liveConnection = keepRealtimeConnection<RealtimeConnection>({
       outbox: outboxStore,
       viewerId: currentViewerId,
       onClearSession: endWithReason,
+      notificationsApi: apiDeps,
       onAccountDeleted: retireDeletedAccountLater,
       account,
       onGuestAccessEnded: (reason) => endGuestAccess({ reason, store: sessionStore, end: endRevokedSession, navigate }),
@@ -215,6 +243,7 @@ function syncConnection(): void {
           outbox: outboxStore,
           viewerId: currentViewerId,
           onClearSession: () => undefined,
+          notificationsApi: apiDeps,
         },
       );
       bridgeCalls(connection);
@@ -228,6 +257,11 @@ function syncConnection(): void {
 /* Les magasins en mémoire d'une identité (outbox, overrides de rangée,
    frappe) se vident dès qu'elle change (#8674, `identity-scoped-stores.ts`). */
 watchIdentityScopedStores({ session: sessionStore, outbox: outboxStore, conversations: conversationStore, typing: typingStore, engagement: engagementStore, endToEndRegime: endToEndRegimeLedger });
+/* LA SESSION SUIT LE PROFIL SERVI (#18914) — une langue, un nom ou une photo
+   changés sur un autre appareil arrivent par `GET /me`, relu à chaque
+   (re)connexion (`CATCH_UP_FAMILIES`), avec le même assemblage que
+   les gestes du profil. */
+followServedProfile(appProfileActionDeps());
 /* LE CLIENT SE DÉCLARE (#9611) — appris après la première peinture, publié
    pour le flux de connexion (`auth.ts`) ; la socket le relit elle-même. */
 void import('@/lib/net/client-session').then(({ publishClientDeclaration }) => publishClientDeclaration()).catch(() => undefined);

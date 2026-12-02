@@ -15,6 +15,7 @@ import me.meeshy.sdk.cache.KeyedJsonCache
 import me.meeshy.sdk.cache.KeyedJsonCacheSource
 import me.meeshy.sdk.cache.SystemCacheClock
 import me.meeshy.sdk.model.game.GameWriteParser
+import me.meeshy.sdk.model.game.GameBlock
 import me.meeshy.sdk.model.game.GameBlockParser
 import me.meeshy.sdk.model.game.GameRarityEntry
 import me.meeshy.sdk.model.game.engagement.ApiEngagementProgress
@@ -62,6 +63,22 @@ class EngagementProgressRepository(
      */
     suspend fun cachedRarities(): Map<String, GameRarityEntry>? =
         GameBlockParser.raritiesFromEngagement(cache.get(NAMESPACE, KEY, JsonElement.serializer())?.value)
+
+    /**
+     * La progression du DERNIER bloc connu, lue au disque seul — jamais au réseau : le guet de l'acte qui avance (#17367)
+     * y lit l'« avant » d'un envoi et l'« après » d'une relecture. `null` à froid, compte vidé ou charge illisible.
+     */
+    suspend fun cachedProgress(): ApiEngagementProgress? =
+        cache.get(NAMESPACE, KEY, JsonElement.serializer())?.value?.let(::read)
+
+    /**
+     * Le bloc `game` du DERNIER état connu, suivi au disque seul — jamais au réseau : le widget « Ma Flamme » (#20566) se
+     * repeint quand ce bloc change, et reçoit `null` dès que le compte est vidé (déconnexion).
+     */
+    fun observeCachedGame(): Flow<GameBlock?> =
+        cache.observe(NAMESPACE, KEY, JsonElement.serializer())
+            .map { document -> document?.value?.let(::read)?.game }
+            .flowOn(Dispatchers.Default)
 
     /** Force le réseau (tirer pour rafraîchir) et pose la charge au cache ; lève sur un échec, le cache reste. */
     suspend fun refresh() = source().revalidate()

@@ -24,6 +24,7 @@ import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.outbox.OutboxIds
 import me.meeshy.sdk.outbox.OutboxKind
@@ -59,6 +60,7 @@ internal class LibsignalEndToEndThread @Inject constructor(
         language: String?,
         sender: MeeshyUser,
         replyToId: String?,
+        effects: MessageEffects,
     ): String {
         val cid = OutboxIds.cid()
         val now = clock.nowMillis()
@@ -85,7 +87,9 @@ internal class LibsignalEndToEndThread @Inject constructor(
                 kind = OutboxKind.SEND_E2EE_MESSAGE,
                 lane = OutboxLanes.forMessage(conversationId),
                 targetId = conversationId,
-                payload = MeeshyApi.json.encodeToString(EndToEndSendPayload(conversationId, peerUserId, cid)),
+                payload = MeeshyApi.json.encodeToString(
+                    EndToEndSendPayload(conversationId, peerUserId, cid, effects.takeIf { it != MessageEffects() }),
+                ),
                 cmid = cid,
             ),
         )
@@ -110,9 +114,10 @@ internal class LibsignalEndToEndThread @Inject constructor(
     }
 
     /**
-     * Le clair de chaque message à sa place ; et le clair d'un message parti (échu, vue unique ouverte) quitte le coffre
-     * au passage — une ligne relue le dit même quand l'événement temps réel a manqué. Une pierre tombale n'efface rien ici
-     * (#14656) : la suppression CONFIRMÉE passe par la file durable ([PlaintextErasureLedger]).
+     * Le clair de chaque message à sa place, ou la raison pour laquelle il n'est pas là (#18983) ; et le clair d'un message
+     * parti (échu, vue unique ouverte) quitte le coffre au passage — une ligne relue le dit même quand l'événement temps
+     * réel a manqué. Une pierre tombale n'efface rien ici (#14656) : la suppression CONFIRMÉE passe par la file durable
+     * ([PlaintextErasureLedger]).
      */
     private suspend fun projected(userId: String, conversationId: String, messages: List<LocalMessage>): List<LocalMessage> {
         val now = clock.nowMillis()
@@ -121,7 +126,6 @@ internal class LibsignalEndToEndThread @Inject constructor(
         val keys = (candidates.flatMap { EndToEndPlaintextOverlay.keysOf(it.message, userId) } + gone).distinct()
         if (keys.isEmpty()) return messages
         val entries = runtime.plaintexts(userId, keys)
-        if (entries.isEmpty()) return messages
         entries.keys.filter { it in gone }.takeIf { it.isNotEmpty() }?.let { runtime.erase(userId, it) }
         return messages.map { local -> local.copy(message = EndToEndPlaintextOverlay.apply(local.message, entries, conversationId, userId)) }
     }

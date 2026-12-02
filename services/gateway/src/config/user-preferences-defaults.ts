@@ -131,6 +131,7 @@ export interface NotificationPreferencesDefaults {
   // Per-type preferences
   newMessageEnabled: boolean;
   missedCallEnabled: boolean;
+  voicemailEnabled: boolean;
   systemEnabled: boolean;
   conversationEnabled: boolean;
   replyEnabled: boolean;
@@ -154,6 +155,7 @@ export const NOTIFICATION_PREFERENCES_DEFAULTS: NotificationPreferencesDefaults 
   // Per-type preferences - all enabled by default
   newMessageEnabled: true,
   missedCallEnabled: true,
+  voicemailEnabled: true,
   systemEnabled: true,
   conversationEnabled: true,
   replyEnabled: true,

@@ -1,7 +1,10 @@
+import { hasPerReaderEphemeralDeadline } from '@meeshy/shared/utils/ephemeral-countdown';
 import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { loadPreviewReaderDeadlines } from './utils/previewReaderDeadlines';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { MESSAGE_ATTACHMENT_ORDER } from '../services/attachments/attachmentIncludes';
 import { emitConversationUpdatedPerReader } from './conversationUpdatedPerReader';
+import { withoutDeadShareLinks } from '../services/attachments/fileReaderAdmission';
 import { participantUserRoomTargets } from './emitToConversationParticipants';
 import {
   PREVIEW_MEDIA_ATTACHMENT_SELECT,
@@ -215,12 +218,18 @@ export interface PreviewUpdateScope {
  * Fan a `conversation:updated` preview refresh to every active
  * participant's personal user room after a message edit or delete.
  *
- * `MESSAGE_EDITED` / `MESSAGE_DELETED` are emitted only to the
- * conversation room. A participant sitting on the conversation-list
- * screen has joined `user:<id>` but has left `conversation:<id>`, so it
- * never learns that the last-message preview changed — its list row keeps
- * rendering the pre-edit text or the deleted message indefinitely (until a
- * manual reopen triggers a stale-while-revalidate refetch).
+ * `MESSAGE_EDITED` / `MESSAGE_DELETED` say that a BUBBLE changed; they never
+ * say what the list ROW becomes. Since #19943 a deletion does reach the
+ * personal rooms as well — so the participant sitting on the conversation-list
+ * screen now learns that the message is gone, and still not that its row's
+ * last-message preview changed: the preview is recomputed here and nowhere
+ * else. Without this fan-out its row keeps rendering the pre-edit text or the
+ * deleted message indefinitely (until a manual reopen triggers a
+ * stale-while-revalidate refetch).
+ *
+ * Les deux canaux ne se remplacent donc pas : l'un porte un FAIT sur un
+ * message, l'autre l'état RECALCULÉ de la ligne. Élargir l'audience du premier
+ * ne rend pas le second superflu.
  *
  * `broadcastNewMessage` already fans `CONVERSATION_UPDATED` to user rooms
  * on send for exactly this reason; this mirrors it for edit/delete so the
@@ -321,11 +330,35 @@ export async function emitConversationPreviewUpdate(
     // lequel, coûterait la question la plus large pour la réponse la plus
     // étroite. Vide ⇒ le lecteur nommé n'est plus participant actif : rien à
     // sonder, rien à émettre.
-    const targets = participants.filter(
+    const scoped = participants.filter(
       (p) =>
         (scope?.onlyForReaderUserId == null || p.userId === scope.onlyForReaderUserId) &&
         (scope?.onlyForReaderParticipantId == null || p.id === scope.onlyForReaderParticipantId),
     );
+    if (scoped.length === 0) return;
+
+    // #20897 — la PORTE avant la FENÊTRE. Cette charge porte le TEXTE du dernier
+    // message vers une room PERSONNELLE, et cette lecture-ci n'interrogeait que
+    // `PARTICIPATION_VIVANTE` : un porteur de lien MORT — échu, fermé, ligne
+    // disparue, révocation en attente — recevait l'aperçu d'après édition comme
+    // l'expéditeur. C'est la leçon 275 dans sa forme la plus proche : la chaîne
+    // gardée est partie, et l'objet VOISIN l'a emportée, écrit dans la même
+    // fonction quelques instructions sous les gardes que #20855 venait d'y poser.
+    //
+    // La loi est celle de #20896, appliquée par la porte que quatre autres sites
+    // partagent — jamais une copie — et elle est PRÉCISE ici : le `select` de
+    // l'aperçu porte déjà `shareLinkId`, `joinedAt` et le repli
+    // `anonymousSession.shareLinkId` (via `HISTORY_FLOOR_PARTICIPANT_SELECT`),
+    // donc une révocation en attente s'y compare à une date LUE, et non à
+    // l'aveu qu'on ne l'a pas lue.
+    //
+    // AVANT le plancher, et l'ordre porte un sens : l'admission dit si ce
+    // lecteur a encore une PORTE, le plancher quelle FENÊTRE il a derrière
+    // elle. C'est l'ordre d'`attachmentReadVerdict`, et il évite de payer une
+    // lecture de plancher par lecteur pour des lecteurs qu'on écarte ensuite.
+    // Coût nul quand personne n'est entré par lien : la loi partagée ne lit
+    // alors aucun lien (témoin dédié).
+    const targets = await withoutDeadShareLinks(prisma, scoped, new Date());
     if (targets.length === 0) return;
 
     // Le dernier message GLOBAL n'est pas le dernier message de tout le monde :
@@ -450,6 +483,15 @@ export async function emitConversationPreviewUpdate(
     // #18380 — un lecteur qui LÈVE ne coûte que ce lecteur. Les deux `continue`
     // deviennent un `null` rendu : le site unique les traite comme « rien à
     // envoyer à celui-ci », ce qu'ils ont toujours voulu dire.
+    const readerDeadlines = await loadPreviewReaderDeadlines(
+      prisma,
+      served.flatMap((p) => {
+        const own = ownMessageOf(p.id);
+        return own ? [{ participantId: p.id, message: own }] : [];
+      }),
+      onError,
+    );
+
     emitConversationUpdatedPerReader(
       io,
       participantUserRoomTargets(served),
@@ -466,9 +508,13 @@ export async function emitConversationPreviewUpdate(
         // personne n'a plus AUCUN message visible ici », ce qu'un repli sur
         // l'aperçu global rendrait exactement à l'envers.
         const own = ownMessageOf(participant.id);
+        // #18556 — échéances illisibles : l'aperçu d'un éphémère par lecteur
+        // ne part pas, sa ligne garde l'état que le REST lui a servi.
+        if (readerDeadlines === null && own !== null && hasPerReaderEphemeralDeadline(own)) return null;
         const group = resolveLastMessagePreviewGroup(participant, own, new Date(), {
           viewOnceConsumed: own !== null && consumed.has(viewOnceConsumptionKey({ messageId: own.id, participantId: participant.id })),
           quotedDeathAt: own ? quotedDeathFor(quotedDeaths.get(own.id), participant) : null,
+          servedExpiresAt: readerDeadlines?.get(participant.id) ?? null,
         });
         if (wantedLanguage != null && !carriesLanguage(group.lastMessageTranslations, wantedLanguage)) return null;
         return {

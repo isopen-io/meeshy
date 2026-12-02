@@ -101,9 +101,9 @@ struct NotificationSettingsView: View {
             notifToggle(icon: "phone.arrow.down.left", title: String(localized: "settings.notifications.missed_calls", defaultValue: "Appels manqués", bundle: .main), color: MeeshyColors.errorHex,
                         keyPath: \.missedCallEnabled)
 
-            // Toggle « Messages vocaux » retiré : préférence orpheline (aucun
-            // MeeshyNotificationType.voicemail, aucun case dans isTypeEnabled) —
-            // le champ voicemailEnabled reste au modèle pour un usage futur.
+            notifToggle(icon: "recordingtape", title: String(localized: "settings.notifications.voicemail", defaultValue: "Messagerie", bundle: .main), color: MeeshyColors.successHex,
+                        keyPath: \.voicemailEnabled)
+
             notifToggle(icon: "gear", title: String(localized: "settings.notifications.system", defaultValue: "Système", bundle: .main), color: MeeshyColors.infoHex,
                         keyPath: \.systemEnabled)
         }
@@ -141,6 +141,15 @@ struct NotificationSettingsView: View {
                     .padding(.horizontal, MeeshySpacing.sm)
                     .padding(.bottom, MeeshySpacing.sm + 2)
             }
+
+            notifToggle(icon: "location.circle.fill", title: String(localized: "settings.notifications.blood_proximity", defaultValue: "Quand un Sang s’approche", bundle: .main), color: MeeshyColors.successHex,
+                        keyPath: \.receivesBloodProximity)
+
+            notifToggle(icon: "battery.25", title: String(localized: "settings.notifications.device_battery", defaultValue: "Batterie de mes proches", bundle: .main), color: MeeshyColors.successHex,
+                        keyPath: \.receivesDeviceBattery)
+
+            notifToggle(icon: "iphone.slash", title: String(localized: "settings.notifications.device_unreachable", defaultValue: "Téléphone injoignable de mes Proches", bundle: .main), color: MeeshyColors.successHex,
+                        keyPath: \.receivesDeviceUnreachable)
 
             notifToggle(icon: "person.3.fill", title: String(localized: "settings.notifications.group_invites", defaultValue: "Invitations de groupe", bundle: .main), color: MeeshyColors.infoHex,
                         keyPath: \.groupInviteEnabled)

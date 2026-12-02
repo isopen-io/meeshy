@@ -15,6 +15,8 @@ data class BackedUpAccount(
     val username: String,
     val displayName: String? = null,
     val avatarUrl: String? = null,
+    /** #21245 — le serveur qui a émis cette session : revenue d'une réinstallation, elle ne part que vers lui. */
+    val serverOrigin: String? = null,
 ) {
     val userId: String get() = session.userId
 

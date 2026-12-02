@@ -178,7 +178,7 @@ struct CommentRowView: View, Equatable {
                 storyState: storyState,
                 moodEmoji: moodEmoji,
                 presenceState: presenceState,
-                ring: comment.authorRing,
+                ring: comment.authorRing, circleUserId: comment.authorId,
                 onViewProfile: { selectedProfileUser = .from(feedComment: comment) },
                 contextMenuItems: [
                     AvatarContextMenuItem(label: String(localized: "feed.comments.view_profile", defaultValue: "Voir le profil", bundle: .main), icon: "person.fill") {
@@ -308,12 +308,12 @@ struct CommentRowView: View, Equatable {
                                         Text("\(comment.replies)")
                                             .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
                                     }
-                                    Text(String(localized: "feed.comments.reply", defaultValue: "Répondre", bundle: .main))
-                                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
                                 }
                                 .foregroundColor(theme.textMuted)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                             }
-                            .frame(minHeight: 44)
+                            .accessibilityInputLabels([Text(String(localized: "feed.comments.reply", defaultValue: "Répondre", bundle: .main))])
                             .accessibilityLabel(String(localized: "a11y.comment.reply", defaultValue: "Répondre", bundle: .main))
                             .accessibilityValue(comment.replies > 0 ? PostStatAccessibility.repliesLabel(comment.replies) : "")
                             .accessibilityHint(String(format: String(localized: "a11y.comment.reply.hint", defaultValue: "Répondre à %@", bundle: .main), comment.author))
@@ -362,7 +362,7 @@ struct CommentRowView: View, Equatable {
             },
             alignment: .bottom
         )
-        .sheet(item: $selectedProfileUser) { user in
+        .profileCover(item: $selectedProfileUser) { user in
             UserProfileSheet(
                 user: user,
                 moodEmoji: moodEmojiResolver?(user.userId ?? ""),
@@ -370,8 +370,6 @@ struct CommentRowView: View, Equatable {
                 presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) },
                 postsContent: ProfilePostsOpener.postsContent { selectedProfileUser = nil }, dependencies: .live
             )
-            .presentationDetents([.large, .medium])
-            .presentationDragIndicator(.visible)
         }
         .fullScreenCover(item: $rowFullscreenPlace) { item in
             // Même surface plein écran que la bulle et la card feed :

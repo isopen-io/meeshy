@@ -141,7 +141,7 @@ function capStretches(stretches: readonly PlaybackStretch[]): readonly PlaybackS
 /**
  * Sous une seconde, reprendre et repartir de zéro sont indiscernables — et
  * « reprendre » coûte alors une surprise pour rien. MÊME règle de PRODUIT que
- * `resumePositionSeconds` (`apps/web/hooks/use-media-consumption-reporter.ts`,
+ * `resumePositionSeconds` (`legacy-web-final:apps/web/hooks/use-media-consumption-reporter.ts`,
  * exportée là-bas pour être éprouvée seule) et que la reprise iOS.
  */
 const MIN_RESUME_MS = 1_000;
@@ -259,6 +259,19 @@ function playRefusalOf(reason: unknown): 'interrupted' | 'refused' | 'broken' {
 }
 
 type Listeners = Readonly<Record<string, () => void>>;
+
+/**
+ * Prend l'exclusivité pour `element`, avec de quoi le faire REPRENDRE après une interruption (#18822, la voix d'un
+ * talkie) : la reprise reprend l'exclusivité, et un élément retiré de la page entre-temps ne rejoue pas dans le vide.
+ */
+export function claimExclusive({ coordinator, claimId, element }: { readonly coordinator: MediaCoordinator; readonly claimId: string; readonly element: HTMLMediaElement }): void {
+  const resume = (): void => {
+    if (!element.isConnected) return;
+    claimExclusive({ coordinator, claimId, element });
+    void element.play().catch(() => coordinator.release(claimId));
+  };
+  coordinator.claim(claimId, () => element.pause(), resume);
+}
 
 /**
  * UN LECTEUR, UNE CLÉ (#9575). La clé d'exclusivité désigne le LECTEUR, jamais
@@ -546,7 +559,7 @@ export function useMediaPlayback(params: {
       // FLOTTER, C'EST PRENDRE LA LECTURE (#9575) : la surface qui jouait la
       // même pièce dans la page se met en pause, comme devant tout autre média.
       const onEnterPictureInPicture = (): void => {
-        coordinator.claim(claimId, () => element.pause());
+        claimExclusive({ coordinator, claimId, element });
         setPictureInPicture('active');
       };
       const onLeavePictureInPicture = (): void => {
@@ -590,7 +603,7 @@ export function useMediaPlayback(params: {
     if (status === 'error') element.load();
 
     const attempt = (): void => {
-      coordinator.claim(claimId, () => element.pause());
+      claimExclusive({ coordinator, claimId, element });
       void element.play().catch((reason: unknown) => {
         const refusal = playRefusalOf(reason);
         if (refusal === 'interrupted') return;

@@ -185,6 +185,7 @@ jest.mock('../CallEventsHandler', () => ({
     mockCallEventsHandlerInstance = {
       setMessageBroadcaster: jest.fn(),
       setMessageUpdateBroadcaster: jest.fn(),
+      setMessageMeasuresBroadcaster: jest.fn(),
       setNotificationService: jest.fn(),
       setPushNotificationService: jest.fn(),
       setZmqClient: jest.fn(),
@@ -354,8 +355,8 @@ jest.mock('../../services/ReactionService.js', () => ({
 
 jest.mock('../../services/MessageReadStatusService.js', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
-    getUnreadCountsForParticipants: jest.fn().mockResolvedValue(new Map()),
-    getUnreadCountsForUser: jest.fn().mockResolvedValue(new Map()),
+    measureUnreadCountsForParticipants: jest.fn().mockResolvedValue(unreadCountsMeasured(new Map())),
+    measureUnreadCountsForUser: jest.fn().mockResolvedValue(unreadCountsMeasured(new Map())),
     markMessagesAsReceived: jest.fn().mockResolvedValue(undefined),
     getLatestMessageSummary: jest.fn().mockResolvedValue({
       totalMembers: 2, deliveredCount: 1, readCount: 0,
@@ -451,6 +452,9 @@ import { MeeshySocketIOManager } from '../MeeshySocketIOManager';
 import { SERVER_EVENTS, CLIENT_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { filterMessagePayloadForLanguages as filterMessagePayloadForLanguagesSpy } from '../utils/message-payload-filter';
 import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../routes/conversations/utils/last-message-preview';
+import { HISTORY_FLOOR_PARTICIPANT_SELECT } from '../../services/historyFloor';
+
+import { unreadCountsMeasured } from '../../services/unreadVerdict';
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -1167,7 +1171,7 @@ describe('MeeshySocketIOManager', () => {
         socket,
         expect.anything(),
         expect.any(Function),
-        expect.any(Function)
+        expect.any(Function), expect.objectContaining({ getIO: expect.any(Function), enqueueOfflineReactionMutation: expect.any(Function) })
       );
     });
   });
@@ -2233,6 +2237,9 @@ describe('MeeshySocketIOManager', () => {
         firstName: 'Alice',
         lastName: 'Smith',
         lastActiveAt: SEEN_AT,
+        isActive: true,
+        deletedAt: null,
+        deactivatedAt: null,
         ...over,
       });
     }
@@ -2406,7 +2413,17 @@ describe('MeeshySocketIOManager', () => {
       expect(prisma.friendRequest.findMany).not.toHaveBeenCalled();
     });
 
-    it("DEMANDE `deactivatedAt` à la base — un mock rend ce qu'on lui donne, Prisma rend ce qu'on lui demande", async () => {
+    it("n'émet RIEN pour un sujet dont la SUPPRESSION est demandée — `deactivatedAt` nul, compte inactif (#20804)", async () => {
+      stubSubject({ isActive: false, deletedAt: new Date('2026-11-27T00:00:00.000Z'), deactivatedAt: null });
+      stubPresenceRelations({ friendIds: ['user-friend'], adminIds: ['user-admin'] });
+
+      await (manager as any)._broadcastUserStatus('user-subject', true, false);
+
+      expect(rec.emissions).toEqual([]);
+      expect(prisma.friendRequest.findMany).not.toHaveBeenCalled();
+    });
+
+    it("DEMANDE l'état du compte à la base — un mock rend ce qu'on lui donne, Prisma rend ce qu'on lui demande", async () => {
       stubSubject();
       stubPresenceRelations({ adminIds: ['user-admin'] });
 
@@ -2415,7 +2432,7 @@ describe('MeeshySocketIOManager', () => {
       expect(prisma.user.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 'user-subject' },
-          select: expect.objectContaining({ deactivatedAt: true }),
+          select: expect.objectContaining({ isActive: true, deletedAt: true, deactivatedAt: true }),
         }),
       );
     });
@@ -2462,24 +2479,24 @@ describe('MeeshySocketIOManager', () => {
     // -----------------------------------------------------------------------
 
     // #13298 — l'AMI bloqueur n'est plus ADRESSÉ (`acceptedFriendIds`) ; `.except()` reste.
-    it("n'adresse plus un AMI qui a bloqué le sujet, et exclut toujours son socket", async () => {
+    it("n'adresse plus un AMI qui a bloqué le sujet, et exclut toujours sa ROOM (#21081)", async () => {
       stubSubject();
       stubPresenceRelations({ friendIds: ['user-blocker', 'user-friend'], blockerIds: ['user-blocker'] });
       (manager as any).userSockets.set('user-blocker', new Set(['sock-blocker']));
-
       await (manager as any)._broadcastUserStatus('user-subject', true, false);
-
       expect(rec.rooms()).not.toContain(ROOMS.user('user-blocker'));
       expect(rec.rooms()).toContain(ROOMS.user('user-friend'));
-      expect(rec.emissions.every((e) => e.excluded.includes('sock-blocker'))).toBe(true);
+      expect(rec.emissions.every((e) => e.excluded.includes(ROOMS.user('user-blocker')))).toBe(true);
     });
 
-    it("n'appelle pas except() quand aucun bloqueur n'a de socket vivant", async () => {
+    it("suit l'IDENTITÉ seule : room d'un bloqueur HORS LIGNE nommée, rien sans blocage (#21081)", async () => {
       stubSubject();
       stubPresenceRelations({ friendIds: ['user-friend'], blockerIds: ['user-offline-blocker'] });
-
       await (manager as any)._broadcastUserStatus('user-subject', true, false);
-
+      expect(rec.emissions.every((e) => e.excluded.includes(ROOMS.user('user-offline-blocker')))).toBe(true);
+      rec.emissions.length = 0;
+      stubPresenceRelations({ friendIds: ['user-friend'] });
+      await (manager as any)._broadcastUserStatus('user-subject', true, false);
       expect(rec.emissions.every((e) => e.excluded.length === 0)).toBe(true);
     });
 
@@ -3724,7 +3741,21 @@ describe('MeeshySocketIOManager', () => {
       expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, { id: 'msg-anon' });
     });
 
-    it('scopes the membership read to the drained conversations only', async () => {
+    /**
+     * La PROJECTION autant que la portée, et c'est le seul témoin qui puisse
+     * la voir : un double Prisma rend ce qu'on lui dit quel que soit le
+     * `select`, donc un témoin de VERDICT passe au vert sur une requête qui ne
+     * ramène pas les colonnes dont la règle a besoin.
+     *
+     * Depuis #18615 cette lecture sert DEUX gates d'autorisation —
+     * l'appartenance (`bannedAt`) et le PLANCHER D'HISTOIRE
+     * (`HISTORY_FLOOR_PARTICIPANT_SELECT`) — et c'est tout l'intérêt : le drain
+     * est le chemin de la tempête de reconnexions, et la seconde question ne
+     * coûte aucune requête de plus. Le `select` est donc assert en ÉGALITÉ
+     * contre la constante partagée, jamais recopié à la main : une liste
+     * retapée ici divergerait de la loi au premier champ qu'elle gagne.
+     */
+    it('scopes the membership read to the drained conversations only, and projects what BOTH authorization gates need', async () => {
       membership([{ conversationId: convId('a') }, { conversationId: convId('b') }]);
       manager.setDeliveryQueue(queueOf([
         { payload: { id: 'm1' }, conversationId: convId('a'), messageId: 'm1' },
@@ -3741,7 +3772,7 @@ describe('MeeshySocketIOManager', () => {
             isActive: true,
             conversationId: { in: [convId('a'), convId('b')] },
           }),
-          select: { conversationId: true, bannedAt: true },
+          select: { conversationId: true, bannedAt: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
         })
       );
     });
@@ -3820,19 +3851,25 @@ describe('MeeshySocketIOManager', () => {
     }
 
     function unreadCounts(counts: Record<string, number>) {
-      (manager as any).readStatusService.getUnreadCountsForUser = jest
+      (manager as any).readStatusService.measureUnreadCountsForUser = jest
         .fn()
-        .mockResolvedValue(new Map(Object.entries(counts)));
-      return (manager as any).readStatusService.getUnreadCountsForUser;
+        .mockResolvedValue({ counts: new Map(Object.entries(counts)), complete: true, unproven: new Set() });
+      return (manager as any).readStatusService.measureUnreadCountsForUser;
     }
 
     /** Comme le vrai service : ne répond QUE pour les conversations demandées. */
     function unreadCountsForRequestedIds(counts: Record<string, number>) {
-      (manager as any).readStatusService.getUnreadCountsForUser = jest.fn(
-        async (_reader: string, ids: string[]) =>
-          new Map(ids.filter((id) => id in counts).map((id) => [id, counts[id]]))
+      (manager as any).readStatusService.measureUnreadCountsForUser = jest.fn(
+        async (_reader: string, ids: string[]) => ({
+          counts: new Map(ids.filter((id) => id in counts).map((id) => [id, counts[id]])),
+          complete: true,
+          // #20825 — le verdict est PAR CONVERSATION, et l'instantané ne sert
+          // que les prouvées : un double sans cet ensemble ne décrit plus le
+          // vrai service.
+          unproven: new Set<string>(),
+        })
       );
-      return (manager as any).readStatusService.getUnreadCountsForUser;
+      return (manager as any).readStatusService.measureUnreadCountsForUser;
     }
 
     /**
@@ -3849,12 +3886,12 @@ describe('MeeshySocketIOManager', () => {
         { conversationId: 'conv-gone' },
       ]);
       prisma.conversation.findMany.mockResolvedValue([{ id: 'conv-live', lastMessageAt: null }]);
-      const getUnreadCounts = unreadCountsForRequestedIds({ 'conv-live': 2, 'conv-gone': 1 });
+      const measureUnreadCounts = unreadCountsForRequestedIds({ 'conv-live': 2, 'conv-gone': 1 });
       const socket = socketDouble();
 
       await (manager as any)._emitUnreadCountsSnapshot(socket, 'user-orphan', false);
 
-      expect(getUnreadCounts).toHaveBeenCalledWith('user-orphan', ['conv-live']);
+      expect(measureUnreadCounts).toHaveBeenCalledWith('user-orphan', ['conv-live']);
       expect(socket.emit).toHaveBeenCalledWith(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED, {
         conversationId: 'conv-live',
         unreadCount: 2,
@@ -3893,7 +3930,7 @@ describe('MeeshySocketIOManager', () => {
 
     // Le cœur du défaut. La clé de connexion d'un invité est un
     // `Participant.id` : la ligne se retrouve sous `id`, jamais sous `userId`.
-    // Même convention exacte que `_dropEndedMemberships`,
+    // Même convention exacte que `authorizeDrainedEntries`,
     // `_emitDeliveryForDrainedMessages` et l'instantané de présence d'à côté.
     it('resolves an anonymous reader by participant id, the key its connection carries', async () => {
       prisma.participant.findMany.mockResolvedValue([{ conversationId: 'conv-link' }]);
@@ -4328,7 +4365,7 @@ describe('MeeshySocketIOManager', () => {
       });
 
       // Un invité de lien partagé est adressé par son `Participant.id` — même
-      // clé de lecteur que `getUnreadCountsForUser`, que la file hors-ligne et
+      // clé de lecteur que `measureUnreadCountsForUser`, que la file hors-ligne et
       // que l'instantané de présence.
       it('builds bridges for an anonymous reader under its participant-id viewer key', async () => {
         prisma.participant.findMany.mockResolvedValue([{ conversationId: 'conv-link' }]);
@@ -4700,8 +4737,8 @@ describe('MeeshySocketIOManager', () => {
         if (args?.where?.blockedUserIds) return [];
         if (args?.where?.id?.in) {
           return [
-            { id: 'user-deactivated', deactivatedAt: seenAt },
-            { id: 'user-live', deactivatedAt: null },
+            { id: 'user-deactivated', isActive: false, deletedAt: null, deactivatedAt: seenAt },
+            { id: 'user-live', isActive: true, deletedAt: null, deactivatedAt: null },
           ];
         }
         return [];
@@ -4801,7 +4838,7 @@ describe('MeeshySocketIOManager', () => {
 
     // Zéro conversation active n'éteint pas la queue de méthode : la file
     // hors-ligne est indexée par LECTEUR, pas par appartenance courante, et
-    // `_dropEndedMemberships` écarte déjà en amont ce qui n'a plus lieu d'être
+    // `authorizeDrainedEntries` écarte déjà en amont ce qui n'a plus lieu d'être
     // rejoué. Un `return` posé dans la branche « pas de participant » couperait
     // le rejeu d'un lecteur dont la lecture de participants a simplement échoué
     // à rendre ses lignes.
@@ -7095,8 +7132,8 @@ describe('MeeshySocketIOManager', () => {
   describe('_emitDeliveryForDrainedMessages', () => {
     function makeReadStatusSvc() {
       return {
-        getUnreadCountsForParticipants: jest.fn().mockResolvedValue(new Map()),
-        getUnreadCountsForUser: jest.fn().mockResolvedValue(new Map()),
+        measureUnreadCountsForParticipants: jest.fn().mockResolvedValue({ counts: new Map(), complete: true }),
+        measureUnreadCountsForUser: jest.fn().mockResolvedValue(unreadCountsMeasured(new Map())),
         markMessagesAsReceived: jest.fn().mockResolvedValue(undefined),
         getLatestMessageSummary: jest.fn().mockResolvedValue({
           totalMembers: 2, deliveredCount: 1, readCount: 0,
@@ -7104,11 +7141,13 @@ describe('MeeshySocketIOManager', () => {
       };
     }
 
+    /** #20978 — les DEUX lectures de la même valeur ; cf. `socketio/drainDeliveryReceipt.ts`. */
     function makePrivacySvc(userId: string, showReadReceipts: boolean) {
       const prefMap = new Map([[userId, { showReadReceipts }]]);
       return {
-        getPreferences: jest.fn(),
+        getPreferences: jest.fn().mockResolvedValue({ showReadReceipts }),
         getPreferencesForUsers: jest.fn().mockResolvedValue(prefMap),
+        shouldShowReadReceipts: jest.fn().mockResolvedValue(showReadReceipts),
       };
     }
 
@@ -7128,7 +7167,7 @@ describe('MeeshySocketIOManager', () => {
 
       await (manager as any)._emitDeliveryForDrainedMessages(userId, pending, false);
 
-      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-priv', convId, 'msg-1');
+      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-priv', convId, 'msg-1', { messageIds: ['msg-1'] });
     });
 
     it('emits no receipt when showReadReceipts is false', async () => {
@@ -7183,7 +7222,7 @@ describe('MeeshySocketIOManager', () => {
      * qui vient de recevoir, et dont la réception fait avancer la coche de
      * l'auteur. La clé de file est alors son `Participant.id` — la convention
      * exacte qu'`enqueueForOfflineParticipants` applique en enfilant
-     * (`p.userId ?? p.id`) et que `_dropEndedMemberships` lit déjà.
+     * (`p.userId ?? p.id`) et que `authorizeDrainedEntries` lit déjà.
      */
     it('resolves an anonymous reader OWN row by participant id, not by userId', async () => {
       const participantId = 'part-anon-reader';
@@ -7206,7 +7245,7 @@ describe('MeeshySocketIOManager', () => {
       // `row.userId === key` ne matche AUCUNE ligne pour ce lecteur : sans le
       // branchement, la boucle sortait sur zéro conversation et personne
       // n'apprenait rien.
-      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith(participantId, convId, 'msg-anon');
+      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith(participantId, convId, 'msg-anon', { messageIds: ['msg-anon'] });
     });
 
     /**
@@ -7272,9 +7311,7 @@ describe('MeeshySocketIOManager', () => {
         true
       );
 
-      expect(privacySvc.getPreferencesForUsers).toHaveBeenCalledWith([
-        { id: participantId, isAnonymous: true },
-      ]);
+      expect(privacySvc.shouldShowReadReceipts).toHaveBeenCalledWith(participantId, true);
     });
 
     /**
@@ -7303,7 +7340,7 @@ describe('MeeshySocketIOManager', () => {
       );
 
       expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledTimes(1);
-      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-mine', convId, 'msg-c');
+      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-mine', convId, 'msg-c', { messageIds: ['msg-c'] });
     });
 
     it('marks received and emits READ_STATUS_UPDATED per conversation when showReadReceipts is true', async () => {
@@ -7328,8 +7365,8 @@ describe('MeeshySocketIOManager', () => {
       await (manager as any)._emitDeliveryForDrainedMessages(userId, pending, false);
 
       expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledTimes(2);
-      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-1', convId1, 'msg-a');
-      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-2', convId2, 'msg-b');
+      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-1', convId1, 'msg-a', { messageIds: ['msg-a'] });
+      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-2', convId2, 'msg-b', { messageIds: ['msg-b'] });
       expect(ioState.toEmit).toHaveBeenCalledWith(
         SERVER_EVENTS.READ_STATUS_UPDATED,
         expect.objectContaining({ conversationId: convId1, userId, type: 'received' })
@@ -7377,7 +7414,7 @@ describe('MeeshySocketIOManager', () => {
       await (manager as any)._emitDeliveryForDrainedMessages(userId, pending, false);
 
       // Receipt marked on the reconnecting recipient's participant row.
-      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-recipient', convId, 'msg-away');
+      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-recipient', convId, 'msg-away', { messageIds: ['msg-away'] });
       // The emit must target the conversation room AND both participants' user
       // rooms — otherwise the away sender never sees "delivered".
       expect(ioState.to).toHaveBeenCalledWith(`conversation:${convId}`);
@@ -7438,7 +7475,11 @@ describe('MeeshySocketIOManager', () => {
       await (manager as any)._emitDeliveryForDrainedMessages(userId, pending, false);
 
       expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledTimes(1);
-      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-dedup', convId, 'msg-latest');
+      // #18614 — le CURSEUR ne retient que le plus récent, la LISTE nomme les
+      // trois : ce sont deux questions, et ce témoin garde désormais les deux.
+      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-dedup', convId, 'msg-latest', {
+        messageIds: ['msg-old-1', 'msg-old-2', 'msg-latest'],
+      });
     });
 
     it('does not propagate when markMessagesAsReceived throws (Promise.allSettled)', async () => {
@@ -7520,7 +7561,7 @@ describe('MeeshySocketIOManager', () => {
 
       await (manager as any)._emitDeliveryForDrainedMessages(userId, pending, false);
 
-      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-link', convId, 'msg-from-guest');
+      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-link', convId, 'msg-from-guest', { messageIds: ['msg-from-guest'] });
       expect(ioState.toEmit).toHaveBeenCalledWith(
         SERVER_EVENTS.READ_STATUS_UPDATED,
         expect.objectContaining({ conversationId: convId, userId, type: 'received' })
@@ -7558,7 +7599,9 @@ describe('MeeshySocketIOManager', () => {
       await (manager as any)._emitDeliveryForDrainedMessages(userId, pending, false);
 
       expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledTimes(1);
-      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-mixed', convId, 'msg-link-later');
+      expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-mixed', convId, 'msg-link-later', {
+        messageIds: ['msg-nominal', 'msg-link-later'],
+      });
     });
 
     /**
@@ -7756,7 +7799,7 @@ describe('MeeshySocketIOManager', () => {
       prisma.participant.findMany.mockResolvedValue(participants);
       const { MessageReadStatusService } = jest.requireMock('../../services/MessageReadStatusService.js') as any;
       MessageReadStatusService.mockImplementationOnce(() => ({
-        getUnreadCountsForParticipants: jest.fn().mockResolvedValue(new Map([['part-id-fallback', 2]])),
+        measureUnreadCountsForParticipants: jest.fn().mockResolvedValue(unreadCountsMeasured(new Map([['part-id-fallback', 2]]))),
       }));
 
       const msg = makeMessage({

@@ -1,4 +1,4 @@
-import { servedDescription } from '../services/attachments/mediaSideContent';
+import { servedSideContent } from '../services/attachments/mediaSideContent';
 import {
   attachmentProtectionOf,
   type AttachmentProtectionField,
@@ -107,6 +107,16 @@ export interface SocketAttachment extends AttachmentProtectionFlags {
   readonly capturedInApp: boolean;
   /** #11327 — la lens qui a produit le média (`null` : aucune) ; le client en tire « Lens par X ». */
   readonly lensSlug: string | null;
+  /**
+   * #21177 — origine de la pièce (`null` : inconnue, aucun marqueur). Servie
+   * comme `lensSlug`, clé toujours présente : la garde d'inventaire exige que
+   * le sérialiseur serve tout champ que son select charge.
+   */
+  readonly origin: string | null;
+  /** #21184 — nature d'un audio (`null` : repli client, la devinette par le nom). */
+  readonly audioKind: string | null;
+  /** #21180 — l'appel que suit une messagerie admise (`null` : toute autre pièce). */
+  readonly voicemailCallId: string | null;
   readonly createdAt: Date | string;
   readonly transcription: unknown;
   readonly translations: unknown;
@@ -119,8 +129,29 @@ export interface SocketAttachment extends AttachmentProtectionFlags {
   readonly altTranslations: unknown;
   /** BUG2 A' — réactions par-image agrégées (emoji→count). */
   readonly reactionSummary: Readonly<Record<string, number>>;
-  /** BUG2 A' — emojis posés par le destinataire (vide si destinataire inconnu, ex broadcast). */
-  readonly currentUserReactions: readonly string[];
+  /**
+   * BUG2 A' — emojis posés par CE destinataire. **FACULTATIF, et son absence
+   * est la réponse** (#18622).
+   *
+   * Ce champ est le seul de cette forme à être PAR LECTEUR. Une diffusion n'en
+   * a pas de valeur à servir : elle part vers toute une room. Il valait `[]`
+   * dans ce cas, et `[]` ne dit pas « je n'ai pas calculé » — il dit « il n'y
+   * en a pas », ce que le client lit comme tel. Le web FUSIONNE
+   * (`realtime-apply.ts`, `{ ...cached, ...incoming }`) et ne préserve que
+   * `transcription` et `translations`, et seulement quand ils valent `null` :
+   * un `[]` servi EFFAÇAIT les réactions du lecteur sur sa propre pièce dès
+   * qu'un worker enrichissait le vocal.
+   *
+   * **La clé ABSENTE est la seule forme qui dit « cet événement ne parle pas de
+   * ça »**, et la seule qui survive à ce `spread`. Les trois clients la
+   * déclarent facultative (`[String]?`, `List<String>? = null`, `?? []`), et
+   * deux des trois tenaient déjà l'événement pour muet là-dessus — Android le
+   * PROTÈGE explicitement d'une diffusion, iOS ne le lit pas.
+   *
+   * La diffusion par destinataire ne le sauverait pas : les transports chaînés
+   * partagent UNE charge, par décision écrite chez eux.
+   */
+  readonly currentUserReactions?: readonly string[];
 
   // ===========================================================================
   // #7070 — les familles qu'`attachmentSocketSelect` charge en plus de la
@@ -160,7 +191,12 @@ export interface SocketAttachment extends AttachmentProtectionFlags {
 /**
  * BUG2 A' — agrège les rows `attachmentReactions` ({emoji, participantId}) en
  * `reactionSummary` (emoji→count) + `currentUserReactions` (emojis du participant
- * courant). `currentParticipantId` absent (broadcast) → currentUserReactions vide.
+ * courant). `currentParticipantId` absent → `currentUserReactions` vide.
+ *
+ * La forme reste TOTALE à dessein : l'agrégateur répond à une question (« qui a
+ * réagi, et moi ? »), et c'est le SÉRIALISEUR qui décide ce qui part sur le fil
+ * (#18622). Les confondre obligerait chaque appelant à retraduire « absent » en
+ * « vide ».
  */
 export function aggregateAttachmentReactions(
   rows: ReadonlyArray<{ emoji: string; participantId: string }> | null | undefined,
@@ -221,13 +257,20 @@ export function serializeAttachmentForSocket(
     // aurait requêté sans ce champ.
     capturedInApp: (raw.capturedInApp as boolean | null | undefined) ?? false,
     lensSlug: typeof raw.lensSlug === 'string' ? raw.lensSlug : null,
+    origin: typeof raw.origin === 'string' ? raw.origin : null,
+    audioKind: typeof raw.audioKind === 'string' ? raw.audioKind : null,
+    voicemailCallId: typeof raw.voicemailCallId === 'string' ? raw.voicemailCallId : null,
     createdAt: raw.createdAt as Date | string,
-    // Prisme Linguistique — null = pas encore enrichi, présent = serialize tel quel
-    transcription: raw.transcription ?? null,
-    translations: raw.translations ?? null,
-    ...servedDescription(raw as Parameters<typeof servedDescription>[0]),
+    // Prisme Linguistique, SOUS LA LOI du contenu latéral (#19978). Les trois
+    // champs partent ENSEMBLE ou pas du tout : `transcription` voyageait sans
+    // aucune garde juste à côté d'`alt`, qui en avait une, et les mots d'un
+    // vocal à vue unique arrivaient en clair sur le fil comme dans la file.
+    ...servedSideContent(raw as Parameters<typeof servedSideContent>[0]),
     reactionSummary,
-    currentUserReactions,
+    // La clé n'existe que si un lecteur était NOMMÉ — voir le champ. En
+    // diffusion elle est absente, pas vide : c'est ce qui la distingue d'une
+    // réponse, et ce qui la laisse traverser le `spread` du client.
+    ...(currentParticipantId ? { currentUserReactions } : {}),
     // #7070 — les défauts reflètent les colonnes `@default(...)` du schéma
     // (`false` / `0`), jamais `undefined` : un appelant qui a chargé
     // `attachmentSocketSelect` reçoit toujours une valeur exploitable, un

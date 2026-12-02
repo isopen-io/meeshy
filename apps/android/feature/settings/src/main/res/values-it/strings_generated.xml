@@ -145,6 +145,9 @@
     <string name="pack_shop_owned">Posseduto</string>
     <string name="pack_shop_remove">Rimuovi</string>
     <string name="pack_shop_retry">Riprova</string>
+    <string name="pack_shop_short_earn">Coniare Meeshes</string>
+    <string name="pack_shop_short_many">Ti mancano %1$s Meeshes</string>
+    <string name="pack_shop_short_one">Ti manca 1 Meesh</string>
     <string name="privacy_analytics">Analisi</string>
     <string name="privacy_calls_non_contacts">Chiamate da non contatti</string>
     <string name="privacy_last_seen">Ultimo accesso</string>
@@ -223,6 +226,9 @@
     <string name="sessions_timezone">Fuso orario: %1$s</string>
     <string name="sessions_unknown_device">Dispositivo sconosciuto</string>
     <string name="settings_about_meeshy">Meeshy</string>
+    <string name="settings_account_row_current">Account attuale</string>
+    <string name="settings_account_row_signed_in">Connesso</string>
+    <string name="settings_accounts_add">Aggiungi un account</string>
     <string name="settings_active_sessions">Sessioni attive</string>
     <string name="settings_back">Indietro</string>
     <string name="settings_blocked_users">Utenti bloccati</string>
@@ -297,6 +303,8 @@
     <string name="settings_share_links">Link di condivisione</string>
     <string name="settings_starred_messages">Messaggi preferiti</string>
     <string name="settings_storage">Archiviazione</string>
+    <string name="settings_switch_account_message">Passa da un account all’altro senza disconnetterti.</string>
+    <string name="settings_switch_account_title">Cambia account</string>
     <string name="settings_terms_of_service">Condizioni d\'uso</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_theme_dark">Scuro</string>

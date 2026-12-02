@@ -17,9 +17,17 @@ const ACTIVE_SENDER = { userId: 'u-sender', isActive: true, conversationId: 'con
 function makePrisma(overrides: Record<string, any> = {}) {
   return {
     participant: {
-      findMany: jest.fn<any>().mockResolvedValue([
-        { userId: 'u-alice', displayName: 'Alice', user: { id: 'u-alice', username: 'alice', displayName: 'Alice' } },
-      ]),
+      // #20897 — `participant.findMany` sert DEUX lectures depuis ce lot : les
+      // participations, et les porteurs d'une DEMANDE EN ATTENTE
+      // (`messageRequestAt` dans le `where`, sans clause d'activité). Rendre les
+      // mêmes lignes aux deux ferait passer Alice pour une demande en attente,
+      // donc la retiendrait — un rouge qui n'a rien à voir avec ce que ces
+      // témoins mesurent.
+      findMany: jest.fn<any>(async (args: any) =>
+        'messageRequestAt' in (args?.where ?? {})
+          ? []
+          : [{ userId: 'u-alice', displayName: 'Alice', user: { id: 'u-alice', username: 'alice', displayName: 'Alice' } }],
+      ),
       findUnique: jest.fn<any>().mockResolvedValue(ACTIVE_SENDER),
     },
     user: { findMany: jest.fn<any>().mockResolvedValue([]) },
@@ -641,6 +649,18 @@ describe('reconcileEditedMentions', () => {
           ],
         }),
       },
+      // #20897 — la demande en attente ne se lit PLUS sur les participations
+      // déjà relues : elle a sa propre lecture, SANS clause d'activité, parce
+      // qu'une ligne `isActive: false` en porte une pour toujours (constat 1 de
+      // l'audit). Le double la sert donc ici, sur le `where` qui la distingue.
+      participant: {
+        findMany: jest.fn<any>(async (args: any) =>
+          'messageRequestAt' in (args?.where ?? {})
+            ? [{ userId: 'u-alice' }]
+            : [{ userId: 'u-alice', displayName: 'Alice', user: { id: 'u-alice', username: 'alice', displayName: 'Alice' } }],
+        ),
+        findUnique: jest.fn<any>().mockResolvedValue(ACTIVE_SENDER),
+      },
     });
     const notificationService = makeNotifier();
 
@@ -653,6 +673,38 @@ describe('reconcileEditedMentions', () => {
     expect(result.reconciled).toBe(true);
     expect(result.newlyMentionedUserIds).toEqual(['u-alice']);
     expect(notificationService.createMentionNotificationsBatch).not.toHaveBeenCalled();
+  });
+
+  it("n'annonce pas une mention ajoutée par édition à un compte supprimé qui reste membre (#18910)", async () => {
+    const prisma = makeEditPrisma({
+      conversation: {
+        findUnique: jest.fn<any>().mockResolvedValue({
+          participants: [
+            { userId: 'u-alice', user: { isActive: false, deletedAt: new Date('2026-11-10T00:00:00Z') } },
+            { userId: 'u-sender', user: { isActive: true, deletedAt: null } },
+          ],
+        }),
+      },
+    });
+    const notificationService = makeNotifier();
+
+    await reconcileEditedMentions({
+      prisma, mentionService: makeMentionService(), notificationService,
+      message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
+    });
+
+    expect(notificationService.createMentionNotificationsBatch).not.toHaveBeenCalled();
+  });
+
+  it("la lecture des participants demande l'état du compte — sans lui, la garde ne peut pas tomber (#18910)", async () => {
+    const prisma = makeEditPrisma();
+    await reconcileEditedMentions({
+      prisma, mentionService: makeMentionService(), notificationService: makeNotifier(),
+      message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
+    });
+
+    const [args] = prisma.conversation.findUnique.mock.calls[0] as [{ select: { participants: { select: Record<string, unknown> } } }];
+    expect(args.select.participants.select.user).toEqual({ select: { isActive: true, deletedAt: true } });
   });
 
   it('la lecture des participants demande bien `messageRequestAt` — sans la colonne, la garde ne peut pas tomber', async () => {

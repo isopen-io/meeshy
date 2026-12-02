@@ -1,0 +1,371 @@
+/**
+ * LA CARTE D'UN CONTENU EN CONVERSATION (#21165) — la face (le média, ou le
+ * visuel Imager tiré par la graine) porte l'auteur en haut et les compteurs en
+ * bas, sur deux voiles. Planche validée par le porteur :
+ * `docs/product/planche-carte-publication-en-conversation.html` § 1, § 7.
+ *
+ * Aucune couleur n'est écrite ici : le voile est le fond média
+ * (`--color-media-backdrop`), l'encre de la face est `--color-on-media`, le
+ * liseré d'un état du lecteur est `--card-ring` (l'accent de la conversation,
+ * assombri jusqu'à 3:1 contre le blanc par `accentOnMedia`).
+ *
+ * L'ÉTAGEMENT, sans contexte d'empilement sur la face : le lien étiré sur le
+ * média (1) sous les voiles (2), qui laissent passer le pointeur, sous les
+ * commandes (3). Ce qui se manipule dans la face (diaporama, lecteur du son)
+ * se pose au rang du lien, après lui dans le document, donc au-dessus.
+ *
+ * LA RANGÉE D'ACTION (#21175, planche § 7.3) ferme la carte : le titre sur
+ * une ligne et le texte servi sur deux, puis « Copier le lien » et « Ouvrir »,
+ * deux cibles de 44 px à l'encre de la marque. Ses marges sont logiques : en
+ * arabe, les boutons passent à gauche.
+ *
+ * Aucune imbrication CSS ni `:has()` : Safari iOS 16.0 et la WebView de la
+ * coque lisent cette feuille telle quelle.
+ */
+
+.content-card {
+  position: relative;
+  isolation: isolate;
+  width: 280px;
+  max-width: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--color-edge);
+  background-color: var(--color-ios-card);
+  color: var(--color-ios-ink);
+}
+
+.content-card-open {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 16px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.content-card-press:active {
+  background-color: color-mix(in srgb, var(--color-ios-ink) 8%, transparent);
+}
+
+.content-card-open:focus-visible {
+  outline: 2px solid var(--color-ios-brand);
+  outline-offset: -2px;
+}
+
+.content-card-face {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  color: var(--color-on-media);
+}
+
+.content-card-veil {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.content-card-veil[data-edge='top'] {
+  top: 0;
+  height: 92px;
+  opacity: 0.6;
+  background: linear-gradient(to bottom, var(--color-media-backdrop) 44px, transparent 92px);
+}
+
+.content-card-veil[data-edge='bottom'] {
+  bottom: 0;
+  height: 100px;
+  opacity: 0.64;
+  background: linear-gradient(to top, var(--color-media-backdrop) 44px, transparent 100px);
+}
+
+.content-card-raised {
+  position: relative;
+  z-index: 1;
+}
+
+.content-card-band {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  pointer-events: none;
+}
+
+.content-card-band[data-band='author'] {
+  top: 0;
+  gap: 6px;
+  padding-inline: 10px;
+  font-size: 12.5px;
+  text-shadow: 0 1px 2px var(--color-media-backdrop);
+}
+
+.content-card-band[data-band='stats'] {
+  bottom: 0;
+  padding-inline: 2px;
+}
+
+.content-card-band a,
+.content-card-band button {
+  pointer-events: auto;
+}
+
+.content-card-spacer {
+  flex: 1 1 auto;
+}
+
+.content-card-author {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.content-card-author:focus-visible {
+  outline: 2px solid var(--color-on-media);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
+.content-card-author-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 650;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.content-card-when {
+  flex: none;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+
+.content-card-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+  text-shadow: none;
+  color: var(--color-on-media);
+  background-color: color-mix(in srgb, var(--color-media-backdrop) 45%, transparent);
+}
+
+.content-card-stat {
+  display: inline-flex;
+  min-width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--color-on-media);
+  font: 600 12.5px/1 var(--font-native, system-ui);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px var(--color-media-backdrop);
+  -webkit-tap-highlight-color: transparent;
+}
+
+button.content-card-stat {
+  cursor: pointer;
+}
+
+button.content-card-stat:focus-visible {
+  outline: 2px solid var(--color-on-media);
+  outline-offset: -4px;
+}
+
+.content-card-stat[data-stat='views']:not(button) {
+  pointer-events: none;
+}
+
+.content-card-stat svg {
+  width: 17px;
+  height: 17px;
+  overflow: visible;
+  filter: drop-shadow(0 1px 1.5px var(--color-media-backdrop));
+}
+
+.content-card-stat[data-on] svg path {
+  stroke: var(--card-ring);
+  stroke-width: 2.4px;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  vector-effect: non-scaling-stroke;
+}
+
+.content-card-glyph {
+  display: inline-grid;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .content-card-glyph[data-pulse] {
+    animation: content-card-pulse 180ms ease-out;
+  }
+}
+
+@keyframes content-card-pulse {
+  50% {
+    scale: 1.18;
+  }
+}
+
+.content-card-notice {
+  position: absolute;
+  inset-inline: 10px;
+  bottom: 50px;
+  z-index: 3;
+  pointer-events: none;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-on-media);
+}
+
+.content-card-notice:not(:empty) {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--color-media-backdrop) 70%, transparent);
+}
+
+.content-card [data-feed-media-counter] {
+  top: auto;
+  bottom: 50px;
+  inset-inline-end: auto;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.content-card-caption {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.content-card-caption-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.content-card-imager {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+}
+
+.content-card-imager-glow {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+}
+
+.content-card-imager-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 50px 22px;
+}
+
+.content-card-imager-block {
+  position: relative;
+  width: 100%;
+}
+
+.content-card-imager[data-align='center'] .content-card-imager-block {
+  text-align: center;
+}
+
+.content-card-imager-body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.content-card-imager-rule {
+  width: 46px;
+  height: 4px;
+  margin-bottom: 10px;
+  border-radius: 2px;
+}
+
+.content-card-imager[data-align='center'] .content-card-imager-rule {
+  margin-inline: auto;
+}
+
+.content-card-imager-quote {
+  position: absolute;
+  top: -34px;
+  left: -8px;
+  font-family: 'Prata', var(--font-native, serif);
+  font-size: 86px;
+  line-height: 1;
+  opacity: 0.3;
+}
+
+.content-card-imager[data-align='center'] .content-card-imager-quote {
+  left: 50%;
+  translate: -50% 0;
+}
+
+.content-card-imager-block[data-panel] {
+  padding: 14px;
+  border-radius: 14px;
+}
+
+.content-card-imager-frame {
+  position: absolute;
+  inset: 12px;
+  border: 1.5px solid;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.content-card-imager-emoji {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 54px;
+  line-height: 1;
+}
+
+.content-card-sound {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 10px;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.content-card-caption button {
+  position: relative;
+  z-index: 3;
+}

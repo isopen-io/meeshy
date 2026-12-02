@@ -17,8 +17,11 @@ import { conversationMessageStatsService } from './ConversationMessageStatsServi
 import type { SessionRevoker } from './admin/user-management.service';
 import { purgeAccountIsolatedData, anonymizeUserIdentity } from './AccountPurgeService';
 import { endSharedLocationAfter } from './sharedLocation/sharedLocationDeps';
+import { accountExitDepsOf, withAccountExit } from './relations/accountExitLive';
 import { purgeMediaOfDeletedAccount } from './purgeDeletedAccountMedia';
+import { runDailySoundFilePurge } from './posts/soundPurge';
 import { deactivateCommunityMembershipsOfDeletedAccount } from './deactivateDeletedAccountCommunityMemberships';
+import { communityMemberAnnouncerOverIO } from './community-member-broadcast';
 import { cleanupExpiredData as sweepExpiredData, type ShareLinkRevocationLive } from './cleanupExpiredData';
 import {
   RECIPIENT_LANG_SELECT,
@@ -431,7 +434,6 @@ export class MaintenanceService {
       logger.info('🧹 [DAILY CLEANUP] Démarrage du nettoyage journalier...');
 
       try {
-        // Nettoyer les attachments orphelins
         await this.cleanupOrphanedAttachments();
 
         // ... et son JUMEAU côté publication. Les deux tables portent la même
@@ -439,13 +441,14 @@ export class MaintenanceService {
         // seule des deux était moissonnée.
         await this.cleanupOrphanedPostMedia();
 
-        // Nettoyer les messages vides sans contenu ni attachement
         await this.cleanupEmptyMessages();
 
-        // Nettoyer les sessions et données expirées
         await this.cleanupExpiredData();
 
-        // Traiter les demandes de suppression de compte
+        // #9854 — fichier d'un son retiré sans plus aucun usage. Coupé tant que
+        // `SOUND_FILE_PURGE_ENABLED` n'est pas levé (staging d'abord).
+        await runDailySoundFilePurge(this.prisma, logger);
+
         await this.processAccountDeletionRequests();
 
         this.lastDailyCleanup = now;
@@ -472,6 +475,21 @@ export class MaintenanceService {
       // Trouver tous les attachments qui :
       // 1. Ne sont pas liés à un message (messageId null)
       // 2. Ont été créés il y a plus de 24 heures
+      //
+      // #19801 — CE QUE CETTE CLAUSE APPARIE, ET CE QU'ELLE N'APPARIE PAS.
+      // `{ messageId: null }` est une ÉGALITÉ sous MongoDB : elle exige la clé
+      // PRÉSENTE et nulle. Elle repose donc entièrement sur la discipline
+      // d'ÉCRITURE des créateurs, qui posent tous la clé — `UploadProcessor`
+      // (`messageId: messageId || null`) et `tus-handler` (branche MESSAGE,
+      // depuis #19801). Un futur créateur qui l'omettrait redeviendrait
+      // invisible ici, SANS erreur : ce balayage rendrait une liste vide et
+      // journaliserait qu'il n'a rien trouvé.
+      //
+      // Elle n'apparie pas l'ARRIÉRÉ laissé par `tus-handler` avant #19801 (clé
+      // absente), et c'est VOULU : `...unsetOrNull('messageId')` le ramasserait
+      // d'un coup, c'est-à-dire purgerait une population que personne n'a
+      // mesurée — ce que la directive porteur du 2026-10-03 interdit sans feu
+      // vert. Le sort de cet arriéré est une décision séparée (#19801).
       const orphanedAttachments = await this.prisma.messageAttachment.findMany({
         where: {
           messageId: null,
@@ -800,9 +818,12 @@ export class MaintenanceService {
    * départ volontaire et le retrait admin (#5760/#5799/#5800) —
    * `isActive: false` + `leftAt` — jamais un `deleteMany`, pour la même
    * raison qu'eux : l'historique de modération de la communauté survit.
+   * Le départ s'annonce aux membres restants par le serveur Socket.IO injecté
+   * (#18769) ; sans serveur, il n'y a aucune socket à prévenir.
    */
   private deactivateCommunityMembershipsOfExpiredAccount(userId: string): Promise<void> {
-    return this.bestEffortDeletionStep(userId, 'Community membership deactivation', () => deactivateCommunityMembershipsOfDeletedAccount(this.prisma, userId));
+    const announce = communityMemberAnnouncerOverIO(this.prisma, this.shareLinkRevocationLive?.resolveIO?.());
+    return this.bestEffortDeletionStep(userId, 'Community membership deactivation', () => deactivateCommunityMembershipsOfDeletedAccount(this.prisma, userId, announce));
   }
 
   /**
@@ -829,7 +850,7 @@ export class MaintenanceService {
         let expiredCount = 0;
         for (const req of expiredRequests) {
           try {
-            await this.prisma.$transaction([
+            await withAccountExit(accountExitDepsOf({ prisma: this.prisma, io: this.shareLinkRevocationLive?.resolveIO?.() ?? undefined, report: (error) => logger.warn(`[DELETION] listening/battery not cleared user=${req.userId}`, error) }), req.userId, { write: () => this.prisma.$transaction([
               this.prisma.accountDeletionRequest.update({
                 where: { id: req.id },
                 data: { status: 'GRACE_PERIOD_EXPIRED' }
@@ -838,9 +859,8 @@ export class MaintenanceService {
                 where: { id: req.userId },
                 data: { isActive: false, deletedAt: new Date() }
               })
-            ]);
+            ]), afterWrite: () => this.revokeSessionsOfDeletedAccount(req.userId), forget: true });
             expiredCount++;
-            await this.revokeSessionsOfDeletedAccount(req.userId);
             await this.purgeIsolatedDataOfExpiredAccount(req.userId);
             await this.purgeMessagesOfDeletedAccount(req.userId);
             await this.purgeMediaOfExpiredAccount(req.userId);

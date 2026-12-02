@@ -250,26 +250,6 @@ enum NSEDataSync {
         }
     }
 
-    /// Called by the main app (post-detail open + foreground resume) to consume
-    /// posts prefetched by the NSE. Returns the raw `APIPost` JSON blobs; the
-    /// caller decodes with the SDK and merges into the feed cache.
-    static func consumePendingPosts() -> [Data] {
-        guard let dir = pendingPostsDirectory() else { return [] }
-
-        let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else {
-            return []
-        }
-
-        var results: [Data] = []
-        for file in files where file.pathExtension == "json" {
-            guard let data = try? Data(contentsOf: file) else { continue }
-            results.append(data)
-            nseRemoveFile(file, context: "consumed staged post")
-        }
-        return results
-    }
-
     // MARK: - Trusted base URL resolution
     //
     // The NSE never trusts a URL coming from the push payload (see security
@@ -322,18 +302,45 @@ enum NSEDataSync {
     }()
 
     static func readAuthToken() -> String? {
-        // Read active user ID from shared UserDefaults
-        guard let defaults = UserDefaults(suiteName: appGroupId),
-              let userId = defaults.string(forKey: "meeshy_active_user_id") else {
-            return nil
-        }
+        guard let userId = activeUserId() else { return nil }
+        return readToken(forUserId: userId)
+    }
 
-        // Read token from Keychain (shared access group)
-        let key = "meeshy_token_\(userId)"
+    private static func activeUserId() -> String? {
+        UserDefaults(suiteName: appGroupId)?.string(forKey: "meeshy_active_user_id")
+    }
+
+    /// Le jeton d'un compte, actif ou gardé : l'app range chaque session sous
+    /// `meeshy_token_<id>` dans le trousseau partagé, que l'extension lit aussi.
+    static func readToken(forUserId userId: String) -> String? {
+        readSharedKeychain(account: "meeshy_token_\(userId)")
+    }
+
+    // MARK: - Le compte qu'un push vise (#21308)
+
+    /// Le compte au nom duquel l'extension agit pour ce push — son jeton, son
+    /// serveur, sa base — ou `nil` : personne, quand le push vise un compte dont
+    /// l'appareil ne garde pas la session.
+    static func pushOwner(for userInfo: [AnyHashable: Any]) -> NSEPushAddressee.Owner? {
+        let active = activeUserId()
+        return NSEPushAddressee.resolve(
+            userInfo: userInfo,
+            activeUserId: active,
+            savedAccountOrigin: { savedAccountOrigins()[$0] },
+            hasKeptSession: { readToken(forUserId: $0) != nil },
+            isTrustedOrigin: NSETrustedOrigin.isAllowed
+        ).owner(activeUserId: active, activeOrigin: resolveApiBaseURL())
+    }
+
+    private static func savedAccountOrigins() -> [String: String] {
+        NSEPushAddressee.savedAccountOrigins(fromKeychainJSON: readSharedKeychain(account: "meeshy_saved_accounts"))
+    }
+
+    private static func readSharedKeychain(account: String) -> String? {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "me.meeshy.app",
-            kSecAttrAccount as String: key,
+            kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
@@ -387,14 +394,12 @@ enum NSEDataSync {
     }()
 
     /// Fire-and-forget authenticated POST to the gateway via the background
-    /// session. `path` is appended to the resolved (allowlisted) API base URL.
-    /// The Bearer JWT is read from the shared Keychain — same trust model as
-    /// `syncMessage`, and the base URL is never taken from the push payload.
-    static func enqueueBackgroundPost(path: String, body: Data) {
-        guard let token = readAuthToken() else { return }
-
-        let apiBaseURL = resolveApiBaseURL()
-        guard let url = URL(string: "\(apiBaseURL)\(path)") else { return }
+    /// session, au nom de `owner` : SON jeton, vers SON serveur (#21308) — celui
+    /// qui a émis le jeton, jamais une origine venue de la charge push.
+    static func enqueueBackgroundPost(path: String, body: Data, as owner: NSEPushAddressee.Owner) {
+        guard NSETrustedOrigin.isAllowed(owner.serverOrigin),
+              let token = readToken(forUserId: owner.userId),
+              let url = URL(string: "\(owner.serverOrigin)\(path)") else { return }
 
         let request = NSEAPIRequest.make(url: url, token: token, method: "POST", timeout: 60)
 
@@ -410,7 +415,7 @@ enum NSEDataSync {
     /// and broadcasts `read-status:updated`, so the author's checkmark
     /// upgrades ✓ → ✓✓ without waiting for the recipient to open the app.
     /// The gateway still enforces the recipient's `showReadReceipts` setting.
-    static func postDeliveryReceipt(conversationId: String, messageId: String) {
+    static func postDeliveryReceipt(conversationId: String, messageId: String, as owner: NSEPushAddressee.Owner) {
         let cid = conversationId.addingPercentEncoding(
             withAllowedCharacters: .urlPathAllowed
         ) ?? conversationId
@@ -419,7 +424,8 @@ enum NSEDataSync {
         ) ?? messageId
         enqueueBackgroundPost(
             path: "/api/v1/conversations/\(cid)/messages/\(mid)/delivery-receipt",
-            body: Data("{}".utf8)
+            body: Data("{}".utf8),
+            as: owner
         )
     }
 

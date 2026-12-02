@@ -169,7 +169,8 @@ extension GameBlock.Missions {
             unlocked: unlocked,
             items: items ?? self.items,
             rerollAvailable: rerollAvailable ?? self.rerollAvailable,
-            personal: personal
+            personal: personal,
+            fullDreamIn: fullDreamIn
         )
     }
 }
@@ -177,7 +178,7 @@ extension GameBlock.Missions {
 extension GameBlock.Chest {
     func replacing(status: Status? = nil, reward: DailyChest?? = nil) -> GameBlock.Chest {
         GameBlock.Chest(status: status ?? self.status, odds: odds, reward: reward ?? self.reward,
-                        today: today)
+                        today: today, kept: kept)
     }
 }
 
@@ -188,7 +189,11 @@ extension GameBlock.Flame {
         bonusPercent: Int? = nil,
         freezes: Int? = nil,
         status: FlameStatus? = nil,
-        canRelight: Bool? = nil
+        canRelight: Bool? = nil,
+        effortRelight: GameEffortRelight?? = nil,
+        pause: GameFlamePause?? = nil,
+        goal: GameServedFlameGoal?? = nil,
+        nextPauseFrom: String?? = nil
     ) -> GameBlock.Flame {
         GameBlock.Flame(
             days: days ?? self.days,
@@ -199,7 +204,12 @@ extension GameBlock.Flame {
             freezePrice: freezePrice,
             relightPrice: relightPrice,
             status: status ?? self.status,
-            canRelight: canRelight ?? self.canRelight
+            canRelight: canRelight ?? self.canRelight,
+            freezeGifted: freezeGifted,
+            effortRelight: effortRelight ?? self.effortRelight,
+            pause: pause ?? self.pause,
+            goal: goal ?? self.goal,
+            nextPauseFrom: nextPauseFrom ?? self.nextPauseFrom
         )
     }
 }

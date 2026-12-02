@@ -38,6 +38,10 @@ describe('conversationDetailInclude (F1 participants cap + F8 strict select)', (
     const select = { ...participants.select };
     delete select.user;
     expect(Object.keys(select).sort()).toEqual([
+      // #20277 — la SURCHARGE de droits, pas un scalaire du wire : elle est lue
+      // pour que la ligne servie porte les droits RÉSOLUS, et elle est retirée
+      // avant le fil (`participantRowWithServedRights`).
+      'anonymousSession',
       'avatar',
       'displayName',
       'id',
@@ -52,6 +56,26 @@ describe('conversationDetailInclude (F1 participants cap + F8 strict select)', (
     ]);
   });
 
+  /**
+   * #20277 — l'instantané du join (`permissions`) NE SUFFIT PAS : la passerelle
+   * applique `anonymousSession.rights ?? permissions` (`resolveEntryRights`), et
+   * `PATCH …/participants/:id/rights` n'écrit QUE la surcharge. Sans cette
+   * projection, le détail sert un droit que le serveur refusera — et aucun
+   * témoin de VALEUR ne peut le voir : un double Prisma rend ce qu'on lui dit,
+   * quel que soit le `select`.
+   */
+  it('#20277 — projette la SURCHARGE de droits, et elle seule : rien du jeton ni du profil de l’invité', () => {
+    expect(participants.select.anonymousSession).toEqual({ select: { rights: true } });
+
+    const anonymousSelect = (participants.select.anonymousSession as { select: Record<string, unknown> }).select;
+    // Le retrait d'iter 35 (F8) tient : c'est le document EMBARQUÉ ENTIER qui
+    // reste dehors — le hash du jeton de session et l'identité de l'invité
+    // (`profile`) ne sont pas rehydratés pour 100 participants par ouverture.
+    for (const field of ['session', 'profile', 'shareLinkId']) {
+      expect(anonymousSelect[field]).toBeUndefined();
+    }
+  });
+
   it('#15717 — loads the ACCOUNT state (user.isActive) that composes accountClosed, and nothing else of the account lifecycle', () => {
     const userSelect = participants.select.user.select;
     expect(userSelect.isActive).toBe(true);
@@ -61,7 +85,10 @@ describe('conversationDetailInclude (F1 participants cap + F8 strict select)', (
   });
 
   it('never hydrates sensitive or dead participant fields (stripped from the wire anyway)', () => {
-    for (const field of ['sessionTokenHash', 'anonymousSession', 'shareLinkId', 'deletedForMe', 'leftAt', 'bannedAt', 'nickname', 'conversationId', 'language']) {
+    // `anonymousSession` a quitté cette liste avec #20277 : il est projeté, mais
+    // RÉDUIT à `rights` — le témoin voisin dit exactement ce qui entre et ce qui
+    // reste dehors.
+    for (const field of ['sessionTokenHash', 'shareLinkId', 'deletedForMe', 'leftAt', 'bannedAt', 'nickname', 'conversationId', 'language']) {
       expect(participants.select[field]).toBeUndefined();
     }
   });
@@ -103,12 +130,11 @@ describe('conversationUserPreferencesSelect (titre DM stable)', () => {
       'appearance',
       'categoryId',
       // Ajouté pour le masquage personnel de l'aperçu de ligne de liste
-      // (`resolveVisibleLastMessages`). Contrairement aux autres clés, il est
-      // lu SERVEUR-side uniquement : le wire ne le déclare pas, donc
-      // fast-json-stringify le strippe. Il est ici parce qu'il vit dans le
-      // MÊME document que les préférences déjà sélectionnées — le lire coûte
-      // zéro requête, alors qu'une lecture séparée en aurait coûté une par
-      // chargement de liste.
+      // (`resolveVisibleLastMessages`), longtemps lu SERVEUR-side seulement ;
+      // DÉCLARÉ et servi au lecteur depuis #18925. Il est ici parce qu'il vit
+      // dans le MÊME document que les préférences déjà sélectionnées — le lire
+      // coûte zéro requête, alors qu'une lecture séparée en aurait coûté une
+      // par chargement de liste.
       //
       // `deletedForUserAt` figurait ici pour la même raison, et n'y figure
       // plus : `95ca2becd2` l'a retiré du `select` en même temps que des deux
@@ -122,13 +148,19 @@ describe('conversationUserPreferencesSelect (titre DM stable)', () => {
       'isArchived',
       'isMuted',
       'isPinned',
+      // #18925 — diffusé par `user:preferences-updated`, servi par la ligne.
+      'mentionsOnly',
+      // #18925 — l'ordre manuel dans la catégorie : sans lui, un balayage riche
+      // effaçait l'ordre que `user:preferences-reordered` venait de poser.
+      'orderInCategory',
       'reaction',
       // G-123 — choix collant du mode de lecture (G-121), lu pour l'entrée
-      // d'orchestrateur du pont ✦ (workshop A6). SERVEUR-side uniquement,
-      // comme `clearHistoryBefore` : le wire ne le
-      // déclare pas, `fast-json-stringify` le strippe de la réponse.
+      // d'orchestrateur du pont ✦ (workshop A6). SERVEUR-side uniquement : le
+      // wire ne le déclare pas, `fast-json-stringify` le strippe de la réponse.
       'readingMode',
-      'tags'
+      'tags',
+      // #18925 — l'arbitre des diffusions (`incoming.version <= local -> drop`).
+      'version'
     ]);
   });
 });

@@ -219,6 +219,8 @@ final class CallManager: ObservableObject, Sendable {
     /// gestionnaire. La durée affichée se lit sous `CallDurationClock`.
     var callDuration: TimeInterval = 0
     @Published var currentCallId: String?
+    /// La messagerie offerte à la fin d'un appel 1:1 resté sans réponse (#21180) ; `nil` hors de cette offre.
+    @Published var voicemailOffer: VoicemailOffer?
     @Published var connectionQuality: PeerConnectionState = .new
     /// RTT+packet-loss quality level from stats samples; nil until first sample.
     @Published var liveVideoQualityLevel: VideoQualityLevel? = nil
@@ -274,7 +276,7 @@ final class CallManager: ObservableObject, Sendable {
     /// en mode bulle — `FloatingCallPillView.collapseToBubble()` — qui le
     /// repose déjà à `.circle` à chaque fois : pas de reset défensif
     /// redondant nécessaire ici.
-    @Published var bubbleSizeTier: CallBubbleSizeTier = .circle
+    @Published var bubbleSizeTier: CallBubbleSizeTier = .small
     @Published var hasLocalVideoTrack = false
     @Published var hasRemoteVideoTrack = false
     /// Pairs qui ont OUVERT leur panneau de sous-titres — un ensemble, pas un

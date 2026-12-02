@@ -173,6 +173,7 @@ public fun GameMissions.replacing(
     items = items ?: this.items,
     rerollAvailable = rerollAvailable ?: this.rerollAvailable,
     personal = personal,
+    fullDreamIn = fullDreamIn,
 )
 
 public fun GameChest.replacing(status: ChestStatus? = null, reward: Put<DailyChest?>? = null): GameChest = GameChest(
@@ -180,6 +181,7 @@ public fun GameChest.replacing(status: ChestStatus? = null, reward: Put<DailyChe
     odds = odds,
     reward = if (reward != null) reward.value else this.reward,
     today = today,
+    kept = kept,
 )
 
 public fun GameFlame.replacing(
@@ -189,6 +191,10 @@ public fun GameFlame.replacing(
     freezes: Int? = null,
     status: FlameStatus? = null,
     canRelight: Boolean? = null,
+    effortRelight: Put<GameEffortRelight?>? = null,
+    pause: Put<GameFlamePause?>? = null,
+    goal: Put<GameServedFlameGoal?>? = null,
+    nextPauseFrom: Put<String?>? = null,
 ): GameFlame = GameFlame(
     days = days ?: this.days,
     form = if (form != null) form.value else this.form,
@@ -199,6 +205,11 @@ public fun GameFlame.replacing(
     relightPrice = relightPrice,
     status = status ?: this.status,
     canRelight = canRelight ?: this.canRelight,
+    freezeGifted = freezeGifted,
+    effortRelight = if (effortRelight != null) effortRelight.value else this.effortRelight,
+    pause = if (pause != null) pause.value else this.pause,
+    goal = if (goal != null) goal.value else this.goal,
+    nextPauseFrom = if (nextPauseFrom != null) nextPauseFrom.value else this.nextPauseFrom,
 )
 
 public fun GameBoosts.replacing(tailwind: Double? = null): GameBoosts =
@@ -236,6 +247,7 @@ public fun GameBlock.replacing(
     prestige = if (wave2 != null) wave2.prestige else prestige,
     visibility = if (wave2 != null) wave2.visibility else visibility,
     achievementRarities = if (wave2 != null) wave2.achievementRarities else achievementRarities,
+    photo = photo,
 )
 
 public fun ApiEngagementProgress.Meesh.replacing(

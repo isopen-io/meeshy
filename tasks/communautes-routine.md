@@ -22,6 +22,21 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-11-13 | Le détail d'une communauté dit combien de membres sont en ligne, sans dire qui (passerelle, web, iOS) | voir réveil du 2026-11-13 | #18014 | voir réveil du 2026-11-13 |
 | 2026-11-14 | Une image de profil ou de communauté ne désigne qu'un hôte Meeshy (passerelle) | voir réveil 38 | #16809 | voir réveil 38 |
 | 2026-11-14 | Le détail Android d'une communauté dit « N en ligne », comme iOS et le web | voir réveil 40 | #18026 | voir réveil 40 |
+| 2026-11-14 | Sur Android, la notification « ajouté à la communauté » ouvre la communauté | voir réveil 43 | #18061 | voir réveil 43 |
+| 2026-11-15 | Sur Android, toucher la bannière in-app « ajouté à la communauté » ouvre la communauté | voir réveil du 2026-11-15 17:38 | #18670 | voir réveil du 2026-11-15 17:38 |
+| 2026-11-15 | Rejoindre, quitter ou changer de rôle dans une communauté se voit aussitôt chez ses membres (passerelle, web) | voir réveil du 2026-11-15 23:38 | #18766 | voir réveil du 2026-11-15 23:38 |
+| 2026-11-18 | Supprimer ou désactiver une communauté se voit aussitôt chez ses membres (passerelle, web) | voir réveil du 2026-11-18 05:38 | #19590 | voir réveil du 2026-11-18 05:38 |
+| 2026-11-21 | Un blocage retire aussi la source d'une republication et l'aperçu des commentaires de l'auteur séparé (passerelle) | voir réveil du 2026-11-21 11:38 | #16894 | voir réveil du 2026-11-21 11:38 |
+| 2026-11-21 | La liste complète des commentaires tait l'auteur bloqué (passerelle) | #20215 | #20205 | fusionnée dans dev |
+| 2026-11-21 | Un commentaire d'un auteur bloqué n'arrive plus en direct et ne se traduit ni ne se like (passerelle) | #20237 | #20216 | fusionnée dans dev (`17c7f207a`) |
+| 2026-11-21 | L'intendant d'une communauté met son lien d'entrée en pause, et le lien en pause ne fait plus entrer (passerelle) | voir réveil du 2026-11-21 17:38 | #19661 (première moitié) | voir réveil du 2026-11-21 17:38 |
+| 2026-11-21 | L'intendant d'une communauté met son lien d'entrée en pause depuis la fiche du lien (web) ; « mes communautés » sert l'état (passerelle) | voir réveil du 2026-11-21 23:38 | #20255 (moitié web) | voir réveil du 2026-11-21 23:38 |
+| 2026-11-28 | Une invitation dans un appel refusée par le budget dit « réessayez dans un instant » (iOS, Android) | voir réveil du 2026-11-28 11:37 | #20802 | voir réveil du 2026-11-28 11:37 |
+| 2026-11-28 | Une personne au quota d'ajouts plein ne bloque plus la bascule d'une communauté en privée (passerelle) | voir réveil du 2026-11-28 19:37 | #20705 | voir réveil du 2026-11-28 19:37 |
+| 2026-11-28 | Désactiver une communauté publique referme ses salons : ses occupants y entrent en silence, les autres sortent (passerelle) | voir réveil du 2026-11-28 21:37 | #16739 | voir réveil du 2026-11-28 21:37 |
+| 2026-11-28 | Une sortie de salon perdue se rattrape, et une entrée concurrente d'un retrait ne survit pas (passerelle) | voir réveil du 2026-11-28 23:37 | #16711 | voir réveil du 2026-11-28 23:37 |
+| 2026-11-29 | Une entrée dans un salon privé qui échoue à mi-course ne laisse ni occupant, ni usage de lien, ni annonce en double (passerelle) | voir réveil du 2026-11-29 05:37 | #20900 | voir réveil du 2026-11-29 05:37 |
+| 2026-11-30 | Une entrée refusée dans un salon de communauté dit la vraie raison (course ou panne), et les salons d'une communauté se lisent par index (passerelle) | voir réveil du 2026-11-30 01:37 | #20930 | voir réveil du 2026-11-30 01:37 |
 
 ## 2026-11-07 — lot 1
 
@@ -391,3 +406,878 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - CI de la tête `5039d5f4e` : tout vert sauf `Android (assemble + unit tests)`, rouge sur les 7 mêmes tests de `:feature:calls` que `dev` (#18490, ouverte), que la PR ne touche pas. `assembleDebug` vert ; `:core:model`, `:core:network` et `:feature:community` (dont `CommunityDecodingTest`) passés avant l'arrêt de Gradle sur `:feature:calls`.
 - `origin/dev` intégré sans conflit ; `xcstrings_to_android.py --check` vert sur la fusion.
 - Prochain lot recommandé : inchangé (#18061, puis #18439, puis le reste de #16857).
+
+## 2026-11-14 — réveil 42 (17:38 UTC)
+
+- Run consacré à fusionner #18479 (#18026, « N en ligne » sur Android) une fois `dev` déverrouillé : fusion `8078bfefd`. Non journalisé à ce réveil-là ; consigné ici.
+
+## 2026-11-14 — réveil 43 (19:38 UTC)
+
+- Début du run : aucune PR de la routine ouverte, `dev` déverrouillé.
+- Lot : #18061 (Android). `PushPayload.communityId` (la clé `communityId` de la carte ; `''` = absente) et `NotificationContext.communityId` ; `PushTapDestination.Community`, élue avant la conversation pour la famille communauté / membres d'iOS (`RootNotificationNavigator` : `community_invite`, `community_joined`/`left`, `member_*`, `added_to_conversation`, `new_conversation*`, `removed_from_conversation`) ; sans la clé, le chemin d'avant. Une seule table pour les deux portes : la ligne de la cloche (`NotificationDestination.Community` → `onOpenCommunity` → `CommunityRoutes.detail`) et le push (`PushTapExtras` transporte `communityId`, `LaunchRouter` ouvre `CommunityRoutes.detail`).
+- Hors lot : la bannière in-app (`NotificationBannerHost`) n'ouvre que conversation, publication ou jeu ; un toucher sur la bannière d'un ajout reste sans effet, comme avant.
+- Témoins : `PushTapDestinationTest` (+4), `PushPayloadTest` (+1), `NotificationDestinationResolverTest` (+3), `LaunchRouterTest` (+2), `PushTapIntentFactoryTest` (+1). Preuve : `android.yml` sur la PR (`jvm-check` ne tourne pas en conteneur, `libsignal-client` refusé par le proxy).
+- Prochain lot recommandé : #18439 (iOS et Android consomment `community:updated`), puis le reste de #16857 (membres, suppression) ; #16739, #16893, #16669 attendent une décision ; #14227 / #16696 demandent une session de staging.
+
+## 2026-11-15 — réveil 17:38 UTC
+
+- Début du run : #18682 (iOS consomme `community:updated`, #18439) est ouverte et a reçu une poussée à 17:32, donc vivante : cédée à sa session. #18568 (#18061) fusionnée.
+- Lot : #18670 (Android). `InAppBanner.communityId`, posé quand `NotificationDestinationResolver` (la table de la cloche et du push) élit `Community` ; l'ordre du toucher devient la fonction pure `InAppBanner.tapTarget()` (`BannerTapTarget.kt`) : jeu, communauté, conversation, publication. `NotificationBannerHost.onOpenCommunity` → `CommunityRoutes.detail` dans `MeeshyApp`. Un message qui nomme seulement une communauté ouvre toujours sa conversation.
+- Témoins : `BannerTapTargetTest` (5), `NotificationBannerViewModelTest` (+2). Preuve : `android.yml` sur la PR (Gradle ne joint pas `dl.google.com` en conteneur).
+- Prochain lot recommandé : le volet Android de #18439 une fois #18682 fusionnée, puis le reste de #16857 (membres, suppression) ; #16739, #16893, #16669 attendent une décision ; #14227 / #16696 demandent une session de staging.
+## 2026-11-14/15 — réveils 44 à 51 (rattrapage)
+
+- Runs consacrés à fusionner #18568 (#18061, la notification « ajouté à la communauté » ouvre la communauté sur Android) : `dev` verrouillé plusieurs heures, puis rouges Android étrangers ; fusion `17a816d67` une fois `dev` réparé. Suppression de branche refusée par le proxy (API 403). Suivi ouvert : #18670 (la bannière in-app Android n'ouvre pas la communauté).
+
+## 2026-11-15 — réveil 52 (15:38 UTC)
+
+- Début du run : aucune PR de la routine ouverte, `dev` déverrouillé.
+- Lot : #18439, volet iOS (la référence). `community:updated` est décodé par le SDK (`CommunityUpdatedEvent`, `Sockets/CommunityUpdateChannel.swift`, canal hors de `MessageSocketManager` comme `ConversationObsolescenceChannel`), routé (`SocketEvent.communityUpdated`, table des conversations) et servi par `MessageSocketProviding.communityUpdated`. Une seule règle d'application (`Models/CommunityUpdatedEvent+Apply.swift`) pour le modèle d'écran (`MeeshyCommunity.applying`) et la ligne persistée (`APICommunity.applying`) : autre communauté ⇒ rien, événement plus ancien que la copie ⇒ rien, rôle du lecteur, « N en ligne », emoji et nombre de canaux gardés, empreinte floue d'une image qui change oubliée. Appliqué sans relance réseau à `CacheCoordinator.communities` (toutes clés, `repaintEverywhere`), à `CommunityListViewModel` et à `CommunityDetailViewModel` (flux injecté, défaut `CommunityUpdateChannel.live`).
+- Témoins : SDK `CommunityUpdatedEventTests` (6, décodage clé par clé depuis la charge de l'émetteur), `SocketInboundRouteTableTests` (+1 route, relevé figé +1 nom), `CacheCoordinatorCommunityUpdatesTests` (2) ; app `CommunityListViewModelTests` (+3), `CommunityDetailViewModelTests` (+2). Preuve : CI iOS de la PR (pas de Swift en conteneur).
+- Gates locaux : shared `ios-socket-event-enum-parity`, `socket-event-name-gate`, `socket-payload-shape`, `socket-event-orphan-gate` verts ; cliquets maison iOS identiques à `dev` (ses rouges `fixed-font`/`kit-glass-*` et la suite non enregistrée `UserActivityCardsTests` sont étrangers).
+- Reste de #18439 : le volet Android (#18439 reste ouverte) ; la rangée Communautés de la liste des conversations relit le cache réécrit à son prochain chargement, sans rafraîchissement en direct.
+
+## 2026-11-15 — réveil 19:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; #18682 (iOS) et #18693 (#18670) fusionnées.
+- Lot : #18439, volet Android (le dernier). `CommunityUpdatedEvent` (`core/model`, miroir de `CommunityUpdatedEventData`) et la règle d'application `ApiCommunity.applying` / `List<ApiCommunity>.applying`, mêmes règles qu'iOS : autre communauté ⇒ rien, événement plus ancien que la copie ⇒ rien (date illisible ⇒ appliqué), membres, créateur, « N en ligne » et nombre de canaux gardés. `SocketEventNames.COMMUNITY_UPDATED`. `CommunityUpdateBinding` (`sdk-core/community`, `RealtimeBinding` en `@IntoSet`, modèle de `ConversationCreatedBinding`) installe la route sur le routeur série et applique chaque événement sous le compte auquel il est ARRIVÉ (`collectArrived`) à `CommunityCacheRepository.applyUpdate`, qui réécrit la fiche et la première page DÉJÀ tenues sans rajeunir l'instant de lecture : la liste et le détail, qui lisent ce cache, se ré-émettent sans relance réseau. Aucun ViewModel touché.
+- Cliquets partagés : `community:updated` sort de l'inventaire d'asymétrie de `socket-event-platform-parity-gate` (lu par les trois clients) ; `SWEPT_EVENTS_AT_LAST_MEASURE` 125 → 126 (la forme de la charge est désormais confrontée au miroir Kotlin). `packages/shared/__tests__/ci/` 24 fichiers, 204 tests verts.
+- Témoins : `CommunityUpdatedEventTest` (8), `CommunityCacheRepositoryTest` (+3), `CommunityUpdateBindingTest` (4). Preuve : `android.yml` sur la PR (`jvm-check` refusé en conteneur : `libsignal-client` 403).
+- Reste : les pages 2+ et la recherche de la liste Android ne sont pas réécrites (elles relisent au prochain chargement), comme la rangée Communautés de la liste des conversations iOS.
+- Prochain lot recommandé : le reste de #16857 (membres rejoint/parti/rôle, suppression) ; #16739, #16893, #16669 attendent une décision ; #14227 / #16696 demandent une session de staging.
+
+## 2026-11-15 — réveil 21:38 UTC
+
+- Début du run : #18718 (#18439, volet Android) ouverte, dernière poussée à 20:11, donc inactive : run consacré à la mener à la fusion.
+- État : fusionnable sans conflit avec `dev`, mais `dev` est verrouillé (`lock_branch` actif) : fusion impossible. Le second `android.yml` lancé à la main sur `472a2325b` (21:08) a été annulé à la main à 21:28 pendant les tests unitaires, après un `assembleDebug` vert, comme celui de 19:46. Pas de nouveau lancement : la preuve Android manque toujours.
+- Prochain lot recommandé : fusionner #18718 dès que `dev` est déverrouillé et qu'un `android.yml` va au bout ; ensuite le reste de #16857 (membres, suppression).
+
+## 2026-11-15 — réveil 23:38 UTC
+
+- Début du run : #18718 (#18439, volet Android) fusionnée ; aucune PR de la routine ouverte ; `dev` verrouillé (`lock_branch`).
+- Lot : #18766, seconde tranche de #16857 (l'effectif). Contrat : `community:member-joined` (`role`, `via: self|invited`), `community:member-left` (`reason: left|removed`), `community:member-role-updated`, chacun avec `memberCount` actif après l'écriture et `at` ISO ; la personne n'est nommée que par son identifiant. Passerelle : `services/community-member-broadcast.ts` (audience = membres actifs ∪ créateur ∪ personne concernée, communauté désactivée ⇒ rien, envoi qui lève isolé, après la réponse), branché sur les six gestes (`join`, `leave`, `invite`, `POST …/members` hors ligne déjà active, `PATCH …/role` avec le rôle ÉCRIT, `DELETE …/members/:userId`). Web : `community-member-live.ts`, monté par `bindCommunityLive` avec `viewerId` — `memberCount` recopié au détail et aux listes, rôle du lecteur suivi, liste des membres relue, lecteur sorti ⇒ détail et listes relus.
+- Témoins : passerelle `community-member-broadcast.test.ts` (6) et `communities-member-broadcast-wiring.test.ts` (11, dont 5 refus muets) ; web `community-member-live.test.ts` (7) + `community-live-binding.test.ts` adapté (quatre écoutes).
+- Gates locaux : gateway `tsc` 0 erreur, `src/__tests__/unit/routes` + services communauté + sweeps 892 suites vertes (le cliquet `tsc-never-loaded` vert seul, la passe groupée ayant été tuée par manque de mémoire) ; shared `__tests__/ci/` 24 fichiers / 204 tests ; web `tsc` 0, `bun test` 33 088 / 33 089 (le rouge `act-leak-guard` est étranger : rouge aussi sans le lot), `vite build` + `measure-weight` verts ; `check-communities.mjs` ne lance pas Chromium en conteneur (version Playwright).
+- Cliquet de parité : famille « effectif d'une communauté » ajoutée à `ASYMETRIES` (absents iOS #18767, Android #18768).
+- Hors lot : les entrées INDIRECTES (créer ou rejoindre un salon d'une communauté via `applyCommunityAdmission`, désactivation des appartenances d'un compte supprimé) n'émettent pas encore — suivi à ouvrir ; la suppression d'une communauté reste muette (reste de #16857).
+- Prochain lot recommandé : #18767 (iOS lit l'effectif), puis #18768 (Android), puis la suppression d'une communauté (#16857).
+
+## 2026-11-17 — réveil 15:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; #18770 (#18766) fusionnée le 2026-11-16. #18767 (iOS) cédé : la PR vivante #18954 (revue des caches iOS) écrit `CommunityDetailViewModel` et `CommunityListViewModel`.
+- Lot : #18768 (Android lit l'effectif). `core/model` : `CommunityMemberJoinedEvent` / `LeftEvent` / `RoleUpdatedEvent` (miroirs des trois charges), lus en `CommunityMemberChange` (geste, effectif, rôle tenu ou `null`) ; rôle inconnu, effectif négatif ou identifiant vide ⇒ écarté. Règles d'application : `ApiCommunity.applying(change, viewerId)` recopie `memberCount` et fait suivre la ligne de la personne dans `members` — c'est de là que `CommunityMembership` tire les droits d'écran du lecteur (entré ⇒ sa ligne, promu ⇒ son rôle, retiré ⇒ plus de ligne) ; un tiers qui entre n'est pas inventé. `applyingMember` réécrit la liste des membres tenue sur un départ ou un rôle.
+- `sdk-core` : `CommunityCacheRepository.applyMemberChange` (fiche, première page, membres ; une ENTRÉE fait relire la liste des membres tenue ; le lecteur qui entre ou sort relit sa liste ; sorti d'une communauté privée, il n'en garde ni membres ni channels). `CommunityMemberBinding` (`RealtimeBinding` en `@IntoSet`, modèle de `CommunityUpdateBinding`) installe les trois routes. Aucun ViewModel touché : détail, liste et membres lisent ce cache.
+- Cliquets partagés : Android sort de la famille « effectif d'une communauté » d'`ASYMETRIES` ; `SWEPT_EVENTS_AT_LAST_MEASURE` 131 → 134. `__tests__/ci/` 25 fichiers, 215 tests verts.
+- Gates locaux : `jvm-check -PjvmCheckModelOnly` (le mode complet bute sur `libsignal-client`, 403) : `CommunityMemberEventsTest` 12/12 et les suites `Community*` + `socket.*` de `core/model` vertes. `sdk-core` (Robolectric) ne se prouve que par `android.yml` : `CommunityMemberBindingTest` (4), `CommunityCacheRepositoryTest` (+6).
+- Prochain lot recommandé : #18767 (iOS lit l'effectif) dès que #18954 est fusionnée, puis la suppression d'une communauté (#16857).
+
+## 2026-11-17 — réveil 17:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; #19266 (#18768, Android) et #18954 fusionnées, ce qui débloque #18767.
+- Lot : #18767 (iOS lit l'effectif), le dernier client. SDK : `CommunityMemberJoinedEvent` / `LeftEvent` / `RoleUpdatedEvent` (miroirs des trois charges, `Sockets/CommunityMemberChannel.swift`), lus en `CommunityMemberChange` (communauté, personne, effectif, rôle TENU ou `nil`) ; identifiant vide, effectif négatif, rôle inconnu ou `creator` ⇒ écarté. Trois routes vers `CommunityMemberChannel`, servi par `MessageSocketProviding.communityMemberChanged`. Règles d'application (`Models/CommunityMemberChange+Apply.swift`) : `MeeshyCommunity.applying` recopie l'effectif ; `APICommunity.applying(_:readerId:)` recopie l'effectif et fait suivre `currentUserRole` au seul geste du lecteur. `CacheCoordinator` réécrit `communities` sous toutes ses clés.
+- App : `CommunityDetailViewModel` (tiers ⇒ effectif ; lecteur promu ⇒ droits ; lecteur sorti ⇒ droits, canaux et publications gardées retirés, « mes communautés » allégée, fiche relue ; entré d'ailleurs ⇒ fiche relue), `CommunityListViewModel` (effectif ; le lecteur entré sans ligne ou sorti avec une ⇒ liste relue), `CommunityMembersViewModel` (liste ouverte relue), `MyCommunities` (effectif ; lecteur sorti ⇒ retiré de la bande et du cache de partage ; entré ⇒ bande relue). Flux par `OrderedEventLane.relay` (la règle maison interdit `sink { Task }`).
+- Cliquets partagés : la famille « effectif d'une communauté » quitte `ASYMETRIES` (les trois clients lisent) ; `SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE` 162 → 165. `__tests__/ci/` 25 fichiers, 215 tests verts.
+- Témoins : SDK `CommunityMemberEventsTests` (9), `SocketInboundRouteTableTests` (+1, relevé figé +3 noms), `CacheCoordinatorCommunityMemberChangesTests` (2) ; app `CommunityDetailViewModelTests` (+5), `CommunityListViewModelTests` (+3), `MyCommunitiesTests` (+2), `CommunityMembersViewModelTests` (+3). Preuve : CI iOS de la PR (pas de Swift en conteneur). Gardes iOS locales : `check_house_rules.sh` (42 règles tenues), `check_cohesion_budget.sh`, `check_test_registration.sh`, accent-color verts.
+- Prochain lot recommandé : la suppression d'une communauté (reste de #16857) ; les entrées INDIRECTES (salon rejoint via `applyCommunityAdmission`, compte supprimé) n'émettent toujours pas.
+
+## 2026-11-17 — réveil 21:38 UTC
+
+- Début du run : #19297 (#18767, iOS lit l'effectif) ouverte, dernière poussée à 19:38, donc inactive : run consacré à la mener à la fusion.
+- État trouvé : CI de `70124379f` encore en file Mac depuis 19:38 (builds app et SDK non partis) ; seul rouge, la tranche 4 des gardes navigateur web (`media-16` lit `flow-end` pour `justify-end`, plus un 404 de script) — étrangère au lot (aucun fichier web touché) et suivie par #19370.
+- `dev` (60 commits) fusionnée dans la branche sans conflit. Rejoués sur l'arbre fusionné : shared `__tests__/ci/` 25 fichiers / 215 tests verts ; `check_house_rules.sh` 42 règles tenues, `check_cohesion_budget.sh` et `check_test_registration.sh` verts, `check-accent-color-hardcoding.mjs` conforme.
+- Les runs de l'ancienne tête sont annulés, ci.yml / ios.yml / ios-sdk relancés sur la nouvelle.
+- Prochain lot recommandé : fusionner #19297 dès que la CI iOS est verte (la tranche 4 web reste rouge tant que #19370 est ouverte : fusion à faire valider par Jacques), puis la suppression d'une communauté (#16857).
+
+## 2026-11-17 — réveil 23:38 UTC
+
+- Début du run : #19297 (#18767) ouverte, dernière poussée à 21:41, donc inactive : run consacré à la mener à la fusion.
+- État trouvé : la CI iOS SDK de `8521abb25` a enfin tourné et rendu un VRAI rouge du lot : `CommunityMemberEventsTests.swift:14` — `static let joinedPayload: [String: Any]` refusé par Swift 6 (« not concurrency-safe, non-Sendable »). Corrigé en propriété calculée. Deux tranches gateway encore en file d'attente depuis 21:41.
+- `dev` (50 commits) fusionnée dans la branche sans conflit. Rejoués sur l'arbre fusionné : shared `__tests__/ci/` 25 fichiers / 215 tests verts ; `check_house_rules.sh`, `check_cohesion_budget.sh`, `check_test_registration.sh`, `check-accent-color-hardcoding.mjs` verts.
+- Prochain lot recommandé : fusionner #19297 dès que la CI iOS SDK est verte sur la nouvelle tête, puis la suppression d'une communauté (#16857).
+## 2026-11-18 — réveil 05:38 UTC
+
+- Début du run : #19297 (#18767, iOS lit l'effectif) est ouverte et a reçu une poussée à 05:30 d'une autre session qui la mène (rouges `Verdict iOS SDK` étrangers) : cédée. Elle écrit `CommunityDetailViewModel` / `CommunityListViewModel`, donc le volet iOS de ce lot attend sa fusion.
+- Lot : #19590, dernière tranche de #16857 (la disparition). Contrat : `community:deleted` (`CommunityDeletedEventData` : `communityId`, `reason: deleted|deactivated`, `at` ISO) — ni membres, ni créateur, ni identité. Passerelle : `services/community-deleted-broadcast.ts` ; l'audience (membres actifs ∪ créateur) se lit AVANT l'écriture (`readCommunityDeletedAudience` : la suppression efface les appartenances ; une lecture qui échoue rend une audience vide, jamais un échec de la suppression), l'envoi part après la réponse, isolé par destinataire. Branché sur `DELETE /communities/:id` (`deleted`) et sur `PATCH /admin/communities/:id` avec `isActive: false` (`deactivated`) ; la réactivation reste annoncée par `community:updated`. Web : `lib/api/community-deleted-live.ts`, monté par `bindCommunityLive` — la communauté sort de chaque liste en cache ; le détail REGARDÉ se relit (404, l'état de refus déjà dessiné), tout ce que personne ne regarde (détail par id ou par identifiant, membres, salons, publications) est oublié.
+- Témoins : passerelle `community-deleted-broadcast.test.ts` (9), `community-deleted-emission.test.ts` (3, la suppression rouge sans branchement ; le faux Prisma efface vraiment les appartenances, une audience lue après serait vide), `admin-communities.test.ts` (+3, la désactivation rouge sans branchement) ; web `community-deleted-live.test.ts` (4), `community-live-binding.test.ts` (+1, cinq écoutes). Le cliquet `socket-event-orphan-gate` a rougi tant que le web ne citait pas l'événement.
+- Cliquet de parité : famille « disparition d'une communauté » ajoutée à `ASYMETRIES` (absents iOS #19591, Android #19592).
+- Gates locaux : passerelle `tsc --noEmit` vert (8 Go de tas ; il meurt faute de mémoire en parallèle d'autres gates), `unit/routes` + services communauté + balayages d'émission, de promesses détachées et `tsc-never-loaded` 929 suites / 14 233 tests verts ; shared vitest 437 fichiers / 10 602 tests verts ; web `tsc` vert, `bun test` 34 381 / 34 382 (le rouge `act-leak-guard` est étranger, comme aux runs précédents), `vite build` + `measure-weight` verts (première peinture 99,76 Ko, inchangée : le module est dans l'import paresseux de `community-live`).
+- Pas de revue adversariale : diffusion, vers les seuls membres actifs, d'un fait qu'ils découvriraient au prochain chargement ; ni permission ni migration.
+- #16857 : les trois tranches de son contrat sont livrées (identité, effectif, disparition) ; reste les entrées INDIRECTES qui n'émettent pas (salon d'une communauté via `applyCommunityAdmission`, compte supprimé), à ouvrir en issue avant de la fermer.
+- Prochain lot recommandé : #19592 (Android lit la disparition), puis #18767 / #19591 côté iOS quand #19297 est fusionnée ; #16739, #16893, #16669 attendent une décision ; #14227 / #16696 demandent une session de staging.
+
+## 2026-11-18 — réveil 07:38 UTC
+
+- Début du run : #19602 (#19590, la disparition) ouverte, dernière poussée à 06:02, donc inactive : run consacré à la mener à la fusion. #19297 (#18767, iOS) poussée à 07:10 par une autre session : cédée.
+- État : CI de `e858f87b1` en file depuis 06:03 (94 runs en attente sur le dépôt), cinq tâches jamais démarrées (`Tests · web`, Playwright 2 et 3, deux du traducteur), tout le reste vert. `dev` avait 54 commits d'avance : fusionné sans conflit.
+- Gates locaux sur l'arbre fusionné : shared `__tests__/ci/` 25 fichiers / 215 tests ; passerelle `tsc --noEmit` vert, suites communauté + admin + `tsc-never-loaded` 37 suites / 609 tests ; web `tsc` vert, `bun test src/lib/api/community` 114 / 114.
+
+## 2026-11-18 — réveil 09:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; #19297 (#18767, iOS lit l'effectif) et #19602 (#19590, disparition passerelle + web) fusionnées à 07:40.
+- Lot : #19592 (Android lit la disparition). `core/model` : `CommunityDeletedEvent` (miroir de `CommunityDeletedEventData` : `communityId`, `reason`, `at`), `disappearedId` (`null` si la charge ne désigne rien), `List<ApiCommunity>.withoutCommunity`. `SocketEventNames.COMMUNITY_DELETED`. `sdk-core` : `CommunityCacheRepository.applyDeleted` retire la ligne de la première page tenue sans réseau et oublie fiche, membres et channels ; le détail ouvert repart donc à froid, relit, et `CommunityDetailViewModel.onDetailFailure` dessine le refus (404) qu'il sait déjà dessiner — même règle que le web. `CommunityDeletedBinding` (`RealtimeBinding` en `@IntoSet`, modèle de `CommunityUpdateBinding`) ; charge sans communauté écartée sans couper le flux. Aucun ViewModel touché.
+- Cliquets partagés : Android sort de la famille « disparition d'une communauté » d'`ASYMETRIES` (reste iOS, #19591) ; `SWEPT_EVENTS_AT_LAST_MEASURE` 135 → 136. `__tests__/ci/` 25 fichiers, 215 tests verts.
+- Gates locaux : `jvm-check -PjvmCheckModelOnly` (compilation en processus, le démon Kotlin manquant de mémoire) : `CommunityDeletedEventTest` 4/4, les suites `Community*` et `socket.*` de `core/model` vertes. `sdk-core` (Robolectric) ne se prouve que par `android.yml` : `CommunityDeletedBindingTest` (4), `CommunityCacheRepositoryTest` (+3).
+- Prochain lot recommandé : #19591 (iOS lit la disparition, débloqué par la fusion de #19297), puis fermer #16857 après avoir ouvert l'issue des entrées INDIRECTES (salon via `applyCommunityAdmission`, compte supprimé).
+
+## 2026-11-18 — réveil 11:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; #19655 (#19592, Android lit la disparition) fusionnée. #19591 (iOS lit la disparition) cédé : #19665 et #19667, vivantes (poussées à 11:30), écrivent `ConversationListView+CommunitiesLoader.swift` et `CommunityListViewModelTests.swift`.
+- Lot : #19406 (une communauté grandit en silence), première moitié de #18769. `applyCommunityAdmission` (écrivain UNIQUE des admissions implicites) reçoit `CommunityMemberAnnounce` en paramètre REQUIS et annonce ce qu'il a ÉCRIT : `community:member-joined`, `via: self` (l'appelant qui revient admin) ou `invited`, rang écrit (une ligne réactivée repart `member`) ; un lot de réactivations qu'une course a déjà en partie fait ne s'annonce pas. Les plans portent désormais `userId` et `via` sur chaque entrée. `broadcastCommunityMemberChanges` relit communauté et effectif UNE fois pour tout le lot (un salon à cent participants n'en fait pas cent lectures). Deux fabriques : `communityMemberAnnouncerFrom(fastify)` (routes) et `communityMemberAnnouncerOverIO(prisma, io)` (`admitConversationMember`, débannissement, entrée par lien de salon). Sept appelants branchés (`core-lifecycle`, `participants-writes` via `memberAdmission`, `call-invite-events` idem, `link-admission`, `sharing-invite`, `participant-ban-core`, `communities/core`) + `admitSalonOccupants` / `closeSalonsAfterSwitch` (`settings`, `admin/communities-oversight`).
+- Cliquet : `src/__tests__/community-member-writer-sweep.test.ts` fige les six fichiers qui écrivent `CommunityMember` et leur émetteur ; seul muet nommé : la désactivation d'un compte supprimé (#18769, qui reste ouverte pour elle — `MeeshySocketIOManager` étant hors budget, l'injection d'une annonce dans `MaintenanceService` demande son propre lot).
+- Aucun client touché : web, iOS et Android lisent déjà `community:member-joined` (#18766, #18767, #18768).
+- Prochain lot recommandé : #19591 (iOS lit la disparition) dès que #19665 / #19667 sont fusionnées ; sinon la moitié « compte supprimé » de #18769.
+
+## 2026-11-18 — réveil 13:38 UTC
+
+- Début du run : #19678 (#19406, admissions implicites) ouverte, poussée à 13:12 : vivante, cédée. #19655 (#19592, Android) fusionnée.
+- Lot : #19591 (iOS lit la disparition), le dernier client. SDK : `CommunityDeletedEvent` (miroir de `CommunityDeletedEventData` : `communityId`, `reason`, `at` ; `disappearedId` nul si la charge ne désigne rien), `CommunityDeletedChannel` (publie l'identifiant, écarte une charge vide), route `community:deleted`, `MessageSocketProviding.communityDeleted`. `CacheCoordinator.applyCommunityDeletion` retire la communauté de TOUTES les clés de `communities` (`removeEverywhere`), sans réseau.
+- App : `CommunityDetailViewModel.applyDisappearance` — la fiche regardée passe aussitôt à l'état « indisponible » (`community` nul, `loadFailure = .refused`, plus aucun rôle ni geste de créateur), oublie canaux et publications gardées, quitte « mes communautés », puis se relit SANS indicateur (un compte qui la lit encore la retrouve). `CommunityListViewModel` retire la ligne sans relance ; `MyCommunities` la retire de la bande et du cache de partage.
+- Cliquets partagés : la famille « disparition d'une communauté » quitte `ASYMETRIES` (les trois clients lisent) ; `SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE` 166 → 167 (+1, `community:deleted`, après le correctif appels de dev).
+- Rouges ÉTRANGERS trouvés sur `dev` nu (`3bb5b20e8`), reproduits avant le lot : `swift-socket-payload-shape-gate` mesure 160 au lieu de 165 (cinq événements d'appel ne sont plus balayés : `call:invite-declined`, `call:invite-expired`, `call:muted-by-moderator`, `call:participant-invited`, `call:reaction-received`, après le lot appels `65738b005`) et `socket-event-platform-parity-gate` signale `call:conversation-changed` absent d'Android. Avec le lot : 161 (+1).
+- Témoins : SDK `CommunityDeletedEventTests` (5), `CacheCoordinatorCommunityDeletionsTests` (2), `SocketInboundRouteTableTests` (+1, relevé figé +1 nom) ; app `CommunityDetailViewModelTests` (+3), `CommunityListViewModelTests` (+2), `MyCommunitiesTests` (+1). Preuve : CI iOS de la PR. Gardes iOS locales : `check_house_rules.sh` (42 règles), `check_cohesion_budget.sh`, `check_test_registration.sh`, accent-color verts.
+- Prochain lot recommandé : ouvrir l'issue des entrées INDIRECTES restantes puis fermer #16857 ; #16739, #16893, #16669 attendent une décision ; #14227 / #16696 demandent une session de staging.
+
+## 2026-11-18 — réveil 15:38 UTC
+
+- Début du run : #19694 (#19591, iOS lit la disparition) poussée à 15:01, donc vivante : cédée. #19678 (#19406) inactive depuis 14:20 : run consacré à la mener à la fusion.
+- `dev` (11 commits, appels et miroirs Swift ; seul `packages/shared/types/call-rules.ts` côté partagé) fusionnée dans la branche sans conflit. Rejoués sur l'arbre fusionné : passerelle `tsc --noEmit` vert, `unit/routes` + `unit/services/conversations` + `services/conversations/__tests__` + balayage des écrivains + `tsc-never-loaded` 976 suites / 14 845 tests verts ; shared `__tests__/ci/` 25 fichiers / 216 tests verts.
+- Prochain lot recommandé : la moitié « compte supprimé » de #18769 ; #16739, #16893, #16669 attendent une décision ; #14227 / #16696 demandent une session de staging.
+
+## 2026-11-18 — réveil 17:38 UTC
+
+- Début du run : deux PR de la routine ouvertes, inactives depuis plus d'une heure (dernières poussées 16:26 et 16:31) : #19694 (#19591, iOS lit la disparition) et #19678 (#19406, admissions implicites). Run consacré à les mener à la fusion.
+- État trouvé : leur CI n'avait pas démarré (102 runs en file sur le dépôt), et `dev` avait reçu deux commits utiles aux deux branches : `725488896` (la deinit isolée au MainActor qui tuait xctest au démontage) et `2fcb40b94` (leçon jvm-check, garde `journal-one-file-per-entry-guard`).
+- `dev` (`2fcb40b94`) fusionnée dans les deux branches sans conflit. Rejoués sur les arbres fusionnés : shared `__tests__/ci/` 25 fichiers / 216 tests verts (les deux), gardes de leçons de la passerelle vertes ; pour #19694, `check_house_rules.sh`, `check_cohesion_budget.sh`, `check_test_registration.sh` et `check-accent-color-hardcoding.mjs` (410 = référence) verts.
+- Prochain lot recommandé : fusionner #19694 et #19678 dès que leur CI est verte sur ces têtes (la seconde fusionnée devra reprendre `dev` : les deux écrivent ce journal) ; puis fermer #16857.
+- 17:43 : #19678 fusionnée par Jacques (`ba1f209bf`), #19406 fermée. `dev` reprise dans #19694 (seul conflit : ce journal, les deux entrées gardées dans l'ordre des réveils).
+
+## 2026-11-18 — réveil 19:38 UTC
+
+- Début du run : CI du dépôt gelée par le porteur depuis 19:20 (tous les workflows désactivés) ; la session `v2-meeshy-88` fusionne seule vers `dev`. #19694 (#19591, iOS lit la disparition) seule PR ouverte de la routine, déclarée « prête » à 19:27 sur `dev` `ffb60040e`.
+- `dev` avait avancé (`c465db99c`, dont `packages/shared/types/voice-api.ts` et `api-schemas/message-attachment.ts`) : fusionnée dans la branche sans conflit. Rejoués sur l'arbre fusionné : shared `__tests__/ci/` 25 fichiers / 216 tests verts ; `check_house_rules.sh` (42 règles), `check_cohesion_budget.sh`, `check_test_registration.sh` (2 045 fichiers inscrits), `check-accent-color-hardcoding.mjs` (168 / 410 = références) verts. Branche redéclarée prête sur la PR.
+- Aucun nouveau lot ouvert : une seule PR de la routine à la fois, et rien ne se prouve tant que la CI est gelée.
+- Prochain lot recommandé : après la fusion de #19694, ouvrir l'issue des entrées INDIRECTES restantes et fermer #16857, puis la moitié « compte supprimé » de #18769.
+
+## 2026-11-18 — réveil 21:38 UTC
+
+- Début du run : #19694 (#19591, iOS lit la disparition) fusionnée à 21:28 par la file coordonnée ; aucune PR de la routine ouverte. CI de PR toujours gelée (`pull_request` « skipped »), la preuve passe par `workflow_dispatch`.
+- Lot : #18769, seconde moitié — un compte supprimé quitte ses communautés, et ça se voit. `deactivateCommunityMembershipsOfDeletedAccount` reçoit `CommunityMemberAnnounce` en paramètre REQUIS (même règle qu'`applyCommunityAdmission`), lit ses communautés actives AVANT l'écriture (après, il n'y en a plus), et annonce `community:member-left` (`reason: 'removed'`) dans chacune — rien si l'écriture lève, rien si une course l'a déjà faite (`count === 0`). `MaintenanceService` branche `communityMemberAnnouncerOverIO(prisma, resolveIO())` sur le serveur que le manager lui injecte déjà (`setShareLinkRevocationLive`) : aucune ligne ajoutée à `MeeshySocketIOManager`, hors budget.
+- Audience : celle de la loi partagée (membres actifs restants, créateur, et la room du compte lui-même, dont les sessions sont déjà révoquées à ce stade de la suppression). Charge : l'identifiant seul, déjà anonymisé en place par #5691.
+- Cliquet `community-member-writer-sweep` : plus aucun écrivain muet (l'entrée `silent #18769` devient `member-broadcast`).
+- Témoins : `deactivateDeletedAccountCommunityMemberships.test.ts` (+4), `MaintenanceService.test.ts` (+2, dont le branchement traversant le vrai annonceur jusqu'aux rooms `user:<id>`). Rouge prouvé : 6 échecs sans le correctif.
+- Gates locaux : passerelle `tsc --noEmit` vert ; 31 suites / 811 tests verts (MaintenanceService, écrivains, diffusion, promesses détachées). Rouge ÉTRANGER : `tsc-never-loaded-tests-ratchet` mesure 80 erreurs non muettes pour un plafond de 76 — identique sur `dev` nu (même liste avant / après le lot).
+- Aucun client touché : les trois lisent déjà `community:member-left`.
+- Prochain lot recommandé : fermer #16857 (ses trois tranches et ses entrées indirectes sont livrées) ; #16739, #16893, #16669 attendent une décision ; #14227 / #16696 demandent une session de staging.
+
+## 2026-11-19 — réveil 05:38 UTC
+
+- Début du run : #19763 (#18769, un compte supprimé quitte ses communautés) seule PR de la routine ouverte, dernière poussée à 01:38, donc inactive : run consacré à la mener à la fusion.
+- `dev` (`d88c406d7`, 14 commits : iOS, SDK, garde passerelle `participation-soft-state-equality-filter-guard`) fusionnée dans la branche sans conflit. Rejoués sur l'arbre fusionné : passerelle `tsc --noEmit` vert ; `MaintenanceService`, `deactivateDeletedAccountCommunityMemberships`, `community-member-writer-sweep`, `participation-soft-state-equality-filter-guard` et `tsc-never-loaded` verts.
+- Seul rouge : `gateway-test-file-size-budget` règle 3 (`calls-routes.test.ts : 2154 → 2175`), ÉTRANGER et identique sur `dev` nu ; avec la garde web `capability-guard` (`lib/calls/call-network-recovery.ts`), il est corrigé par #19772, vivante (poussée à 05:06 par une autre session) : cédée.
+- Pas de `workflow_dispatch` sur cette tête : son verdict serait rouge pour ces deux causes, et la branche devra reprendre `dev` après #19772.
+- Prochain lot recommandé : dès que #19772 est sur `dev`, reprendre `dev`, lancer `ci.yml` en `workflow_dispatch` et fusionner #19763 sur un verdict vert ; puis fermer #16857.
+
+## 2026-11-19 — réveil 07:38 UTC
+
+- Début du run : #19763 (#18769, compte supprimé) seule PR de la routine ouverte, inactive depuis 05:45 : run consacré à la mener à la fusion.
+- Blocage inchangé : les deux rouges ÉTRANGERS de son verdict (`capability-guard` qui vise `lib/calls/call-network-recovery.ts`, et `calls-routes.test.ts` à 2 175 lignes pour une référence de 2 154) sont toujours sur `dev` (`89bece81d`). #19772, qui corrige les deux, est ouverte et poussée à 06:44 par une autre session : vivante, cédée.
+- `dev` (`89bece81d`, 3 commits iOS / Android / web uiux, aucun chemin sous `services/` ni `packages/shared`) fusionnée dans la branche sans conflit ; les gardes passerelle du réveil précédent restent valables pour cet arbre. Pas de dispatch : son verdict ne serait rouge que de ces deux étrangers, et la file en compte déjà plusieurs.
+- Prochain lot recommandé : dès que #19772 est sur `dev`, la refusionner, dispatcher `ci.yml`, fusionner #19763, fermer #18769 puis #16857.
+
+## 2026-11-19 — réveil 09:38 UTC
+
+- Début du run : #19763 (#18769) fusionnée (`1ff276909`) ; aucune PR de la routine ouverte.
+- Lot : #19868 — demander à rejoindre une communauté qui valide chaque entrée dit « Demande envoyée » (passerelle + web), jamais un faux membre.
+- Constat : le web lisait le 409 `COMMUNITY_JOIN_PENDING` d'une communauté qui valide chaque entrée (#19429) comme « déjà membre » — « Quitter », compteur +1 et entrée dans « mes communautés » pour quelqu'un qui n'était pas entré. iOS affichait le message brut en anglais.
+- Passerelle : `GET /communities/:id` sert `currentUserJoinRequest` (`'pending' | null`, additif), la demande du LECTEUR seul, lue seulement pour un non-membre d'une communauté qui valide chaque entrée (`routes/communities/join-request-state.ts`) ; lecture qui lève ⇒ `null`.
+- Web : la jonction annonce `acceptsPending` ; « Demander à rejoindre », puis l'état « Demande envoyée » (un statut, pas un bouton) ; 403 `COMMUNITY_JOIN_COOLDOWN` dit le délai ; un 202 sur un cache périmé défait l'entrée optimiste ; `community:member-joined` sur soi efface la demande. Quatre clés en sept langues ; budget `interface_catalogs_community_membership` 7 → 8 Ko (7,11 Ko au `measure-weight`). Glyphe `clock` ajouté au jeu des communautés (`extract-glyphs.mjs`).
+- Témoins : passerelle `communities-core.test.ts` (+6, rouge prouvé : 5 échecs) ; web `community-membership.test.ts` (+8), `view.test.ts` (+3), `community-membership.test.tsx` (+3), `community-member-live.test.ts` (+1) — rouge prouvé (12 échecs).
+- Gates locaux : passerelle `tsc --noEmit` vert, 51 suites / 772 tests verts (communautés, `routes/__tests__`, `tsc-never-loaded`) ; shared `__tests__/ci/` 25 / 216 verts ; web `tsc --noEmit` vert, build vert, `measure-weight` vert, suite complète 34 700 verts, 1 rouge ÉTRANGER (`act-leak-guard.test.ts`, identique sur `dev` nu `cd0157b87`).
+- Auditeur adversarial : non bloquant ; deux états hérités relevés → #19872.
+- Suivis ouverts (milestone 284) : iOS #19869, Android #19870, intendants (liste, accepter, refuser, `community:join-requested`) #19871, clôture des demandes #19872.
+- Prochain lot recommandé : #19871 (web d'abord), sans quoi une demande envoyée n'a personne pour y répondre.
+
+## 2026-11-19 — réveil 11:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; #19868 fusionnée (`6f3155bf4`).
+- Lot : #19871 — les intendants d'une communauté voient, acceptent et refusent les demandes d'entrée (web d'abord).
+- Web : l'écran Membres ouvre, pour l'intendant SEUL (`isCommunityStewardOf` : administrateur, modérateur, créateur, lus dans ce que le détail sert), la section « Demandes en attente · N » (« + » quand d'autres pages restent) : avatar, nom, pays (code ISO rendu par `Intl.DisplayNames`), date ; « Accepter » et « Refuser », vrais boutons de 44 nommés pour le lecteur d'écran ; refuser est confirmé (sept jours avant une nouvelle demande). La liste n'est même pas demandée à un autre lecteur (la passerelle lui répondrait 404).
+- Optimiste (`community-join-request-actions.ts`) : la ligne part au geste, accepter fait monter `memberCount` aussitôt et le membre servi entre dans l'effectif ; un échec rend exactement le cache d'avant ; un 404 (déjà tranchée ailleurs, compte fermé, blocage) laisse la ligne partie, remet le compteur et relit liste, effectif et fiche. Hors ligne, rien ne part.
+- Temps réel : `community:join-requested` relit la liste de CETTE communauté (`community-join-request-live.ts`, branché dans `bindCommunityLive`) ; `community:member-joined` la relit aussi (une demande acceptée par un autre intendant s'efface).
+- Passerelle inchangée. Cliquets partagés : `community:join-requested` quitte `SANS_LECTEUR` (orphan gate) et entre dans l'asymétrie « web seul » (parity gate, iOS #19877, Android #19878) ; `check-ts-catalog-dead-entries.mjs` perd les trois entrées `join-requests` (269 = référence). Budget `interface_catalogs_community_membership` 8 → 9 Ko (8,16 Ko mesurés).
+- Gardes web ajustées : `press-ratchet` (réponse d’appui sur les trois boutons), `avatar-presence-guard` (exemption : un demandeur n’a pas de présence servie), `community-live-binding.test.ts` (sept événements écoutés). Suite web complète : 34 719 verts, 1 rouge ÉTRANGER (`act-leak-guard.test.ts`, rouge aussi sans le lot).
+- Témoins : `community-join-requests.test.ts` (13), `community-join-requests.test.tsx` (6), `community-live.test.ts` (+1), `community-member-live.test.ts` (+1) — rouge prouvé sur les deux branchements temps réel (2 échecs sans eux).
+- Suivis ouverts (milestone 284) : iOS #19877, Android #19878, refus notifié au demandeur #19879.
+
+## 2026-11-19 — réveil 13:38 UTC
+
+- Début du run : #19880 (#19871, intendants web) seule PR de la routine ouverte, dernière poussée à 11:55, donc inactive : run consacré à la mener à la fusion.
+- Verdict trouvé sur `4390a6065` : seconde tentative du `workflow_dispatch` de `ci.yml`, tous les travaux verts (les rouges de la première tentative étaient d'infrastructure : miroir apt de Playwright, tranche passerelle annulée).
+- `dev` (`fbfaa617b`, 20 fichiers : position partagée, rang de liste, carte iOS ; aucun chemin du lot) fusionnée dans la branche sans conflit. Rejoués sur l'arbre fusionné : shared `__tests__/ci/` 25 fichiers / 216 tests verts ; web `tsc --noEmit` vert, suites du lot (6 fichiers, 41 tests) vertes, `check-ts-catalog-dead-entries` 269 = référence.
+- 15:29 : `ci.yml` (`workflow_dispatch`) VERT sur `2d4149e7c`. `dev` ayant reçu 21 commits (appels web, position partagée, relations ; aucun chemin du lot), `dev` `07609bfa9` refusionnée sans conflit ; rejoués : shared `__tests__/ci/` 216 verts, web `tsc --noEmit` vert, suites communautés + appels (182 fichiers, 2 632 tests) vertes, catalogue 269 = référence.
+- Prochain lot recommandé : iOS #19877 (les intendants tranchent les demandes), puis #19869 / #19879.
+
+## 2026-11-19 — réveil 15:38 UTC
+
+- Début du run : #19880 (#19871, intendants web) ouverte, poussée à 15:31 par une autre session avec une CI dispatchée en file : vivante, cédée.
+- Lot : #19869 — iOS dit « Demander à rejoindre » puis « Demande envoyée » sur une communauté qui valide chaque entrée.
+- SDK : `CommunityService.join` annonce `acceptsPending` et rend `CommunityJoinOutcome` (`.joined(membre)` ou `.pending(requestId)`, la réponse 202 se distinguant d'une rangée de membre par `requestId`) ; `CommunityJoinRefusal.classify` lit 403 `COMMUNITY_JOIN_COOLDOWN` par son code ; `APICommunity` décode `requiresJoinApproval` et `currentUserJoinRequest` (servis depuis #19868).
+- App : `CommunityDetailViewModel` — « Demande envoyée » dès le toucher, défaite sur un échec ; une demande ne fait membre de rien, ne relit pas la fiche et n'entre pas dans « mes communautés » ; `community:member-joined` sur soi fait membre et efface la demande ; un cache qui croyait l'entrée directe lit la demande servie. La porte « Rejoindre » de la fiche de profil ne compte plus une demande comme une adhésion.
+- Écran : la demande envoyée est un statut (pas un bouton), avec « Un administrateur ou un modérateur doit l'accepter » ; le délai d'un refus récent se dit. Quatre clés au catalogue MeeshyUI en sept langues, reprises du web.
+- Témoins : SDK `CommunityServiceTests` (+5), app `CommunityDetailViewModelTests` (+8). Preuve : CI iOS de la PR. Gardes iOS locales : `check_house_rules.sh` (42 règles, après correction d'une police fixe), `check_cohesion_budget.sh`, `check_test_registration.sh` (2 056), `check-accent-color-hardcoding.mjs` (168 / 408 = références) verts.
+- Prochain lot recommandé : #19877 (intendants sur iOS).
+
+## 2026-11-19 — réveil 17:38 UTC
+
+- Début du run : #19903 (#19869, iOS « Demande envoyée ») ouverte, poussée à 16:55 par une autre session, ses `workflow_dispatch` en file : vivante, cédée.
+- Lot : #19872 (passerelle) — une demande d'entrée se clôt quand la personne entre par une autre porte, et n'attend jamais indéfiniment.
+- Constat : une demande `pending` survivait à une entrée par une autre porte (invitation, ajout, salon) — repartie, la personne relisait « Demande envoyée » et accepter la vieille demande la faisait revenir ; et une demande qu'aucun intendant ne voit (blocage, compte un temps inutilisable) attendait indéfiniment.
+- Passerelle : `services/community-join-request-lifecycle.ts`. `closePendingJoinRequests` (`accepted`, au nom de qui fait entrer, ne lève jamais) appelée par les quatre écrivains d'entrée (`admitCommunityMember`, `…/invite`, `…/members`, `applyCommunityAdmission`) ; `liveJoinRequestWhere` (trente jours, `JOIN_REQUEST_TTL_MS`) dans chaque lecture et bascule : détail du demandeur, liste et décisions des intendants, compteur de `community:join-requested`, déduplication de `requestCommunityEntry`, qui écrit `expired` sur la vieille avant d'en poser une nouvelle. Décision écrite (`services/gateway/decisions/2026-11-19-…-19872.md`) : l'expiration plutôt qu'un refus implicite au blocage, qui le révélerait.
+- Cliquet `community-member-writer-sweep` : chaque écrivain d'entrée doit appeler `closePendingJoinRequests`.
+- Témoins : `join-request-lifecycle-19872.test.ts` (15, rouge prouvé : 11 échecs sur un module vide) ; `communities-core` et `link-entries-19429` ajustés (le `where` porte `createdAt`).
+- Aucun client touché, aucun contrat d'API changé.
+- Auditeur adversarial : non bloquant. Corrigés dans le lot : une invitation qui fait entrer pendant que la demande s'écrit (la demande naît close, personne n'est relancé) ; une réactivation déjà faite par une course clôt quand même (tout le plan d'`applyCommunityAdmission`) ; témoin de l'ajout sur une ligne réactivée. Rouge prouvé (2 échecs sans les correctifs). Ouverte, préexistante : #19914 (accepter rouvre la demande si une panne survient après l'entrée). Rappel : pas d'index unique sur la paire `CommunityMember` (#16696).
+
+## 2026-11-19 — réveil 19:38 UTC
+
+- Début du run : #19903 (#19869, iOS « Demande envoyée ») ouverte et inactive depuis 16:56 ; une autre session y a fusionné `dev` à 19:39 et relancé ses vérifications : vivante, cédée.
+- Lot : #19914 (passerelle) — accepter une demande d'entrée ne la rouvre jamais quand la personne est déjà entrée.
+- Constat : `POST …/join-requests/:requestId/accept` remettait la demande en `pending` sur TOUTE exception d'`admitCommunityMember`, y compris une panne levée APRÈS l'écriture de l'appartenance (diffusion, engagement levant en synchrone) : membre active ET demande de nouveau tranchable, 500 pour l'intendant.
+- Passerelle : `admitCommunityMember` sépare l'ÉCRITURE de ses suites (`afterEntry` : succès « cercles », engagement, diffusion, clôture des demandes), chacune gardée seule et journalisée, jamais remontée — le correctif vaut aussi pour l'adhésion directe. Sur erreur, l'acceptation relit l'appartenance (`membershipAfterFailure`, trois états) : `entered` ⇒ succès et membre servi ; `absent` ⇒ la demande redevient tranchable ; `unknown` (la relecture lève) ⇒ 500 sans rouvrir, une ignorance ne rouvre rien.
+- Témoins : `join-request-accept-19914.test.ts` (8, rouge prouvé : 4 échecs avant le correctif, puis 2 sur la présence).
+- Auditeur adversarial : non bloquant. Corrigé dans le lot : la réponse de l'acceptation servait l'`isOnline` brut du nouveau membre à l'intendant (préexistant, et le chemin `entered` l'étendait) ; elle passe désormais par `gateCoMemberPresence`, comme l'ajout d'un membre (`deactivatedAt` lu, jamais servi). Ouverte : #19924 (une demande `accepted` sans membre, quand écriture et relecture ont échoué, n'est réparée par rien). Rappel : pas d'index unique sur la paire `CommunityMember` (#16696).
+- Gates locaux : passerelle `tsc --noEmit` vert ; suites communautés / demandes / admission / présence / balayages / `tsc-never-loaded` 169 fichiers, 2 258 tests verts ; balayages et cliquets (`sweep|ratchet|guard`) 135 / 136 fichiers verts, 1 rouge ÉTRANGER (`DoubleRatchet.test.ts`, 2 échecs identiques sans le lot).
+- Aucun client touché, aucun contrat d'API changé.
+- Prochain lot recommandé : iOS #19877 (intendants) une fois #19903 fusionnée, sinon #19879 (refus notifié, passerelle + web).
+
+## 2026-11-19 — réveil 21:38 UTC
+
+- Début du run : #19926 (#19914) et #19903 (#19869) ouvertes, leurs `workflow_dispatch` relancés à 21:20–21:36 par une autre session : vivantes, cédées.
+- Lot : #19879 — le demandeur apprend que sa demande d'entrée a été refusée, dans sa langue (passerelle + web).
+- Passerelle : `services/community-join-request-decided.ts`. Le refus (`…/reject`) annonce, après la réponse, `community:join-request-decided` `{ communityId, decision: 'rejected', retryAt, at }` sur la room du DEMANDEUR seul, et une notification `community_invite` (même famille et même préférence que « Ajouté à la communauté ») dans sa langue de cadrage (`recipientLanguage`) — jamais l'intendant nommé (ni acteur, ni identifiant). `decide` rend l'instant écrit ; `retryAt` = décision + `JOIN_REQUEST_COOLDOWN_MS`, désormais déclaré dans `community-join-request-lifecycle.ts` (site unique, `admission.ts` le reprend). `GET /communities/:id` sert `currentUserJoinRetryAt` (additif, ISO ou `null`), lu seulement pour un non-membre d'une communauté qui valide chaque entrée et sans demande en attente.
+- Choix : type de notification EXISTANT plutôt qu'un `community_join_rejected` neuf — les trois clients le rendent et l'ouvrent déjà (rétrocompatible), la préférence `groupInviteEnabled` le coupe.
+- Web : état « Demande refusée » + « Vous pourrez en refaire une à partir du {date} » (date `Intl` dans la langue), un statut, pas un bouton, jusqu'à `retryAt` ; puis « Demander à rejoindre ». L'événement patche le détail en cache sans relecture (`applyCommunityJoinRequestDecidedEvent`, branché dans `bindCommunityLive`). Deux clés en sept langues.
+- Cliquets partagés : `community:join-request-decided` entre dans l'asymétrie « web seul » (iOS #19948, Android #19949).
+- Témoins : passerelle `community-join-request-decided.test.ts` (8), `join-request-rejected-19879.test.ts` (6), `communities-core.test.ts` (+5) — rouges prouvés (4 échecs sans le détail, 2 sans le branchement de la route, 2 si l'annonce part vers l'intendant, 1 si l'acteur est posé). Web `community-join-request-decided.test.ts` (6), `view.test.ts` (+2), `community-membership.test.tsx` (+1), `community-live.test.ts` (+1) — rouges prouvés (3 échecs avant le code).
+- Auditeur adversarial : non bloquant. Corrigés dans le lot : titre de la notification = nom de la communauté (iOS retombait sur « Invitation à la conversation ») ; la date web dit aussi l'heure (le délai court jusqu'à l'heure du refus + 7 jours) ; le témoin « compte inutilisable » pose une vraie ligne supprimée (rouge prouvé en retirant `USABLE_ACCOUNT_WHERE`) ; la résolution du service de notification passe dans le travail différé. Restent, assumés : notification coupée par `groupInviteEnabled` (le détail dit quand même le refus) ; « Demande refusée » ne bascule qu'au prochain rendu quand la date passe écran ouvert.
+
+## 2026-11-19 — réveil 23:38 UTC
+
+- Début du run : #19950 (#19879, refus notifié) poussée à 23:25 et #19903 (#19869, iOS « Demande envoyée ») dont le `workflow_dispatch` iOS tourne (seconde tentative relancée vers 23:33) : vivantes, cédées.
+- Lot : #14227 — les appartenances de communauté se lisent par index, jamais par un parcours complet de la collection (une lenteur est un bug).
+- Constat : `CommunityMember` ne portait que `(communityId, isActive, joinedAt)`. Les lectures par personne (`{ userId, isActive }` : « mes communautés », accès d'un post COMMUNITY, co-appartenance, purge, export) parcouraient la collection entière ; les lectures de paire (`{ communityId, userId }` : contrôle d'accès de chaque route, invitation, adhésion, demandes d'entrée) parcouraient tout l'effectif de la communauté.
+- Schéma : `@@index([userId, isActive])` et `@@index([communityId, userId])`, non uniques (l'unicité de la paire reste #16696).
+- Migration : `packages/shared/prisma/migrations/2026-11-19-community-member-lookup-indexes.mongodb.js`, même forme que `2026-11-13-circle-pair-reverse-indexes` : index reconnu par sa clé, aucun index ni donnée touché, un index de même clé partiel ou épars signalé (sortie 2) jamais remplacé, `DRY_RUN=1`, idempotente, commande `explain` de vérification dans l'en-tête.
+- Témoin : `community-member-lookup-indexes-migration.test.ts` (9, exécute le fichier mongosh dans un contexte isolé et lit `schema.prisma`) — rouge prouvé : 9 échecs sans le lot.
+- Reste pour fermer #14227 : jouer la migration sur le staging et y relever le plan (IXSCAN) ; la production attend le feu vert du porteur, sauvegarde vérifiée d'abord. Le conteneur de la routine n'atteint pas l'hôte.
+
+## 2026-11-20 — réveil 01:38 UTC
+
+- Début du run : trois PR de la routine ouvertes. #19950 (#19879, refus notifié) poussée à 01:11 : vivante, cédée. #19951 (#14227, index) a son `workflow_dispatch` de `ci.yml` encore en file depuis 23:44 : rien à mener tant qu'il n'a pas de verdict. #19903 (#19869, iOS « Demande envoyée ») inactive depuis 19:39 avec `ci.yml`, `ios.yml` et `sdk-tests.yml` VERTS sur `495efb8b7` : run consacré à la mener à la fusion.
+- `dev` (`b66be57f7`, 46 commits : profil, jeu, talkie, position partagée iOS ; passerelle communautés #19914) fusionnée dans la branche sans conflit (le journal s'est fusionné seul). Aucun chemin iOS / SDK du lot touché par `dev`.
+- Rejoués sur l'arbre fusionné : `check_house_rules.sh` (42 règles tenues), `check_cohesion_budget.sh` (code 0), `check_test_registration.sh` (2 056 fichiers inscrits), `check-accent-color-hardcoding.mjs` (168 / 408 = références).
+
+## 2026-11-20 — réveil 05:38 UTC
+
+- Début du run : #19983 (doublon de `retained.json`) poussée à 05:37 par le run précédent, encore actif : cédée. #19951 (#14227, index des appartenances), #19950 (#19879) et #19903 (#19869) inactives depuis plus de deux heures ; le rouge étranger qui les bloquait (#19964) est corrigé sur `dev` (#19974, `fb8f5c167`).
+- Lot : mener #19951 à la fusion. `dev` (`b06982a21`) fusionnée dans la branche sans conflit. Rejoués sur l'arbre fusionné : passerelle `tsc --noEmit` vert ; témoin de migration + `tsc-never-loaded` (2 suites, 11 tests) verts ; les deux anciens rouges étrangers verts (shared `glory-frames-generated` 29/29, web `lottie/sources` 3/3).
+- `ci.yml` relancé en `workflow_dispatch` sur cette tête.
+
+## 2026-11-20 — réveil 07:38 UTC
+
+- Début du run : quatre PR de la routine ouvertes (#19951 index, #19950 refus notifié, #19903 iOS « Demande envoyée », #19983 doublon `retained.json`), inactives depuis 05:49, leurs `workflow_dispatch` toujours en file (92 travaux en attente sur le dépôt) : rien à y faire sans annuler leur verdict.
+- Lot : #19924 (passerelle) — une demande acceptée dont l'entrée n'a pas eu lieu redevient tranchable.
+- Passerelle : `reopenOrphanedAcceptances` (`services/community-join-request-lifecycle.ts`), appelée avant la première page de la liste des intendants et dans `viewerJoinRequestState` (détail du demandeur). Rouvre une acceptation sur PREUVE seulement : décision de plus de dix minutes (`ORPHAN_ACCEPTANCE_GRACE_MS`), demande vivante par son âge, aucune demande plus récente de la personne (en attente, refusée, expirée), aucune ligne d'appartenance de la paire ou seulement des lignes quittées AVANT la décision. Si la personne entre par une autre porte pendant la réparation, la demande rouverte se reclôt. Ne lève jamais.
+- Témoins : `join-request-orphan-19924.test.ts` (18 ; rouge prouvé : 13 échecs sans le module, puis 3 sur les correctifs d'audit) ; `join-request-lifecycle-19872` et `link-entries-19429` visent désormais l'appel de LISTE (la réparation lit avant).
+- Auditeur adversarial : bloquant corrigé dans le lot (une demande plus récente REFUSÉE était annulée par la réouverture de la vieille acceptation, contournant l'attente de sept jours) ; course lecture/écriture corrigée (reclôture). Suivis ouverts : #20002 (réouverture silencieuse pour les intendants), #20003 (coût et portée de la relecture à l'accès).
+- Gates locaux : passerelle `tsc --noEmit` vert ; communautés / demandes / `tsc-never-loaded` / balayage des écrivains 72 suites, 1 044 tests verts ; balayages et cliquets (`sweep|ratchet|detached`) 56 suites, 440 tests verts.
+- Aucun client touché, aucun contrat d'API changé.
+- Prochain lot recommandé : mener à la fusion #19951, #19950, #19903, #19983 dès que leurs vérifications rendent un verdict ; puis iOS #19877.
+## 2026-11-20 — réveil 09:37 UTC
+
+- Début du run : #19983 (doublon de `retained.json`) verte et inactive depuis 05:37 : fusionnée dans `dev` (`cab1ec1ae`). #19950 (#19879) et #20005 (#19924) attendent leur `workflow_dispatch` en file depuis 08:37 (n'y rien pousser) ; #19903 (#19869, iOS) poussée à 09:34 par une autre session : vivante, cédée.
+- Lot : Android #16602 + #19870 — le détail d'une communauté lit le rôle SERVI au lecteur et dit « Demande envoyée » sur une communauté qui valide chaque entrée.
+- Constat : `GET /communities/:id` ne sert plus `members[]` ; Android décidait membre / admin depuis cette liste, donc un membre non créateur voyait « Rejoindre » (409) et jamais « Quitter » — le défaut qu'iOS portait avant #16601. Et `CommunityApi.join` n'envoyait pas `acceptsPending` : une communauté qui valide chaque entrée répondait 409 `COMMUNITY_JOIN_PENDING`.
+- `:core:model` : `ApiCommunity` décode `currentUserRole`, `requiresJoinApproval`, `currentUserJoinRequest` ; `CommunityMembership.resolve` lit le rôle servi d'abord, la liste en repli (ancien serveur), le créateur vaut admin ; `CommunityAccess.of(api, me)` est le site unique du détail et des membres. `CommunityJoinOutcome` (`Joined` / `Pending`, `requestId` désigne la demande) et `CommunityJoinRefusal` (`COMMUNITY_JOIN_COOLDOWN`). `applying` (temps réel) suit aussi le rôle servi du lecteur et clôt sa demande à l'entrée.
+- Écran : « Demander à rejoindre », puis une tuile « Demande envoyée » qui n'est pas un bouton, et la ligne « Un administrateur ou un modérateur doit l'accepter. » ; le délai après refus se dit en rouge. Quatre chaînes × sept langues (`strings_join_request_19870.xml`), mêmes mots que les clés iOS de #19903.
+- Gotcha : le `Json` de Retrofit n'encode pas les valeurs par défaut — un `JoinCommunityRequest(acceptsPending = true)` déclaré avec défaut partait `{}`. Le témoin d'encodage l'a attrapé ; le champ n'a plus de défaut.
+- Gate local : `./apps/android/meeshy.sh jvm-check -PjvmCheckModelOnly` (le mode complet ne résout pas `libsignal-client`, hôte refusé par le proxy) — les suites `*Communit*` vertes. ViewModel, écran, réseau : prouvés par `android.yml`.
+
+## 2026-11-20 — réveil 11:38 UTC
+
+- Début du run : #20039 (manifeste Android de #19870) rendue inutile par `95ab23af5` (Jacques, sur `dev`, même classement des quatre chaînes) : fermée sans fusion, commentée. Aucune autre PR de la routine ouverte ; #19950, #20005, #19903, #20027 fusionnées dans la vague de 10:00.
+- Lot : iOS #19877 — les intendants d'une communauté tranchent les demandes d'entrée.
+- SDK : `APICommunityJoinRequest` (projection : nom, identifiant public, avatar, pays ISO à deux lettres, date ; une ligne illisible ou déjà tranchée est sautée), `CommunityJoinRequestPage` (curseur gardé seulement si `hasMore`), `CommunityService.joinRequests(communityId:cursor:limit:)` et `decideJoinRequest(…, .accept | .reject)`. `community:join-requested` routé vers `CommunityJoinRequestChannel`.
+- App : `CommunityMembersViewModel` lit QUI tranche dans le détail servi (`currentUserRole` ≥ modérateur, ou `createdBy`) — jamais dans une page de membres — et ne demande la liste qu'à un intendant (le 404 générique sinon). Geste optimiste : la ligne part au geste ; accepter fait entrer le membre servi ; un 404 (déjà tranchée, blocage, compte fermé) laisse la ligne partie et relit tout ; toute autre erreur rend la liste telle qu'elle était. `community:join-requested` et `community:member-*` relisent la liste.
+- MeeshyUI : `CommunityJoinRequestsSection` en tête de l'écran Membres (avatar sans pastille de présence, pays · « Demande du … », boutons ✓ / ✕ de 44 pt nommés pour VoiceOver, « Voir plus de demandes »), confirmation avant refus (« ne pourra pas redemander avant sept jours »), ligne d'état après le geste. Onze clés × sept langues, mêmes mots que le web.
+- Cliquets : `community:join-requested` sort de l'asymétrie « web seul » (reste Android #19878) ; `SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE` 173 → 174 ; les trois adresses `join-requests` quittent `PENDING_CLIENT_ENTRIES` du catalogue Swift.
+- Gates locaux : shared `__tests__/ci/` 25 fichiers, 216 tests verts ; iOS `check_house_rules.sh` (42 règles), `check_cohesion_budget.sh` (code 0), `check_test_registration.sh` (2 060 fichiers), `check-accent-color-hardcoding.mjs` (168 / 408), `check-swift-catalog-dead-entries.mjs` (326). Compilation et tests Swift : par `ios.yml` et `sdk-tests.yml` de la PR.
+
+## 2026-11-20 — réveil 13:00 UTC
+
+- Début du run : #20049 (iOS #19877, intendants) seule PR de la routine ouverte, inactive depuis 11:52 : run consacré à la mener à la fusion.
+- `ci.yml` rouge sur un témoin ÉTRANGER : `gateway-file-size-budget` (règle 3, `MessageHandler.ts` hors budget, venu de #20022 / #19939), corrigé sur `dev` par `a34b3344b`. `dev` fusionnée dans la branche sans conflit ; le témoin rejoué sur l'arbre fusionné : 5 / 5 verts.
+- Reste : `ios.yml` et `sdk-tests.yml` encore en file sur la tête précédente ; ils repartent sur la nouvelle tête.
+## 2026-11-20 — réveil 13:01 UTC
+
+- Début du run : une seule PR de la routine ouverte, #20049 (#19877, intendants iOS), poussée à 13:02 par une autre session : vivante, cédée. #19950, #20005, #19951, #19903, #20027 fusionnées dans `dev` dans la vague de 10:54.
+- Lot : #20002 — une demande d'entrée rouverte par la réparation (#19924) prévient les intendants comme une nouvelle demande.
+- Passerelle : `reopenOrphanedAcceptances` prend `onReopened` et l'appelle une fois par demande EFFECTIVEMENT rouverte (bascule écrite, count 1) et restée en attente — une demande reclose parce que la personne est entrée pendant la réparation ne s'annonce pas ; une annonce qui lève est journalisée, la réparation ne tombe pas. Les deux portes branchent `scheduleCommunityJoinRequestedFrom` : la liste des intendants (`entries.ts`) et le détail lu par le demandeur (`core.ts` → `viewerJoinRequestState`). La décision effacée est journalisée (`erased: [{ requestId, decidedBy }]`), jamais servie.
+- Témoins : `join-request-reopen-announced-20002.test.ts` (9 ; rouge prouvé : 4 échecs avant le code) ; `communities-core.test.ts` (+1, rouge prouvé en retirant le branchement du détail).
+- Gates locaux : passerelle `tsc --noEmit` vert ; communautés / demandes / balayages / cliquets / manifeste / `tsc-never-loaded` 134 suites, 1 558 tests verts.
+- Aucun client touché, aucun contrat d'API ni d'événement changé (`community:join-requested` existant, même charge).
+- Prochain lot recommandé : mener #20049 à la fusion si elle est abandonnée ; sinon #20003 (coût de la relecture à l'accès) ou iOS #19948 une fois #20049 fusionnée.
+## 2026-11-20 — réveil 13:03 UTC
+
+- Début du run : #20049 (#19877, intendants iOS) poussée à 13:02 par une autre session : vivante, cédée. Aucune autre PR de la routine ouverte.
+- Lot : #16786 (passerelle) — le nom et la description d'une communauté s'écrivent tels qu'écrits, sans entité HTML.
+- Constat mesuré sur le VRAI DOMPurify : une entrée sans `<` sort telle quelle ; une entrée avec `<` est SÉRIALISÉE (« Tom & Jerry <3 » ⇒ « Tom &amp; Jerry &lt;3 »). Sous Jest, `jest.setup.js` remplace DOMPurify par un double qui n'échappe rien : le défaut y était invisible.
+- Passerelle : `SecuritySanitizer.sanitizePlainText` (balises retirées comme `sanitizeText`, entités de la sérialisation défaites en une passe, seulement quand l'entrée contenait `<`) ; `utils/serialized-text.ts` est le site unique du décodage (`asWritten` des bannières de communauté le reprend). `POST /communities` et `PUT /communities/:id` l'emploient ; `sanitizeText` et ses autres appelants ne changent pas.
+- Témoin : `community-text-as-written-16786.test.ts` (13) — double FIDÈLE de DOMPurify confronté au vrai dans un processus Node séparé ; rouge prouvé : 11 échecs sans le correctif. Six suites communautés reçoivent `sanitizePlainText` dans leur double de `utils/sanitize`.
+- Gates locaux : passerelle `tsc --noEmit` vert ; suites `communit|sanitize|community-added|join-request` 77 fichiers, 1 301 tests verts ; balayages et cliquets (`sweep|ratchet|guard`) 136 fichiers, 1 145 tests verts.
+- Reste : les lignes écrites avant ce lot (#20063 : migration de staging ou décodage iOS / Android). #16786 reste ouverte jusque-là.
+- Prochain lot recommandé : #20063 (migration de staging, après l'auditeur), ou iOS #19877 si #20049 est fusionnée.
+
+## 2026-11-20 — réveil 13:04 UTC
+
+- Début du run : #20049 (iOS #19877, intendants) poussée à 13:02 et `claude/communautes-reouverture-annoncee` (#20002) à 13:04 : vivantes, cédées. Aucune autre PR de la routine ouverte.
+- Lot : Android #19949 — le demandeur lit « Demande refusée — nouvelle demande possible le … » sans relecture (miroir de #19879, passerelle + web).
+- `:core:model` : `ApiCommunity.currentUserJoinRetryAt` ; `CommunityJoinRequestDecidedEvent` (miroir de `CommunityJoinRequestDecidedEventData`, `refusedUntil` ne rend une date que pour `rejected` et une date lisible) ; `ApiCommunity.joinDeclinedUntil(now)` (date à venir seulement, jamais pour un membre ni une demande en attente — `membershipActionOf` du web) ; `ApiCommunity.applying(event)` : autre communauté, charge illisible ou lecteur déjà entré ⇒ rien.
+- `sdk-core` : `CommunityJoinRequestDecidedBinding` (modèle de `CommunityDeletedBinding`) → `CommunityCacheRepository.applyJoinRequestDecided`, qui réécrit la fiche DÉJÀ tenue sans rajeunir sa lecture. Écran : tuile « Demande refusée » (statut, pas un bouton) et la date en rouge (`ShareLinkDateFormat.dayAndTime`, grégorienne) ; `join()` n'envoie rien avant la date. Deux chaînes × sept langues (`strings_join_declined_19949.xml`), mêmes mots que le web.
+- Cliquets partagés : `community:join-request-decided` passe à « absent iOS seulement » (#19948) ; `SWEPT_EVENTS_AT_LAST_MEASURE` 144 → 145. `packages/shared/__tests__/ci/` 25 fichiers, 216 tests verts.
+- Gate local : `jvm-check -PjvmCheckModelOnly` — `CommunityJoinRequestDecidedEventTest` 9/9, `SocketEventNamesParityTest` 5/5, suites `*Community*` vertes. Témoin écrit avant le code, mais son rouge n'a pas été exécuté seul (le premier passage a eu lieu avec l'implémentation). Liaison, cache, ViewModel et écran : prouvés par `android.yml` sur la PR.
+- Prochain lot recommandé : iOS #19948 (même décision, dernière plateforme) une fois #20049 fusionnée ; puis Android #19878 (intendants).
+- 14:45 : `dev` a de nouveau avancé (Android #19949) et entrait en conflit sur le cliquet d'asymétrie : `community:join-requested` garde son groupe « absent Android » (ce lot), `community:join-request-decided` le sien « absent iOS » (#19949), et le groupe « web seul » ne les cite plus ni l'un ni l'autre.
+
+## 2026-11-20 — réveil 13:38 UTC
+
+- Début du run : quatre PR de la routine ouvertes et vivantes (#20049 iOS intendants, #20057 réouverture annoncée, #20064 texte tel qu'écrit, #20065 Android refus lu), toutes poussées entre 13:06 et 13:26, leurs `workflow_dispatch` en file : cédées.
+- #14516 et #12417 (doublons, Android « rôles, permissions, lien canonique ») : déjà livrés sur `dev` ; prouvés par `jvm-check -PjvmCheckModelOnly` (`CommunityPermissionsTest`, `CommunityDecodingTest`, `CommunityLinkTest`, `CommunityPresentationTest` : `BUILD SUCCESSFUL`) et fermés avec la preuve.
+- Lot : #19541 (passerelle) — les salons d'une communauté ne listent que ce que le membre peut ouvrir, avec leur vrai effectif.
+- Constat : `GET /communities/:id/conversations` servait les salons quittés, bannis, fermés et obsolètes (ni la participation ni la conversation n'étaient filtrées sur `isActive`, quand `GET /conversations` exige les deux) ; `memberCount` était la colonne morte `Conversation.memberCount` (0 partout, d'où « 0 membre » sur le web, effectif masqué sur Android) ; `_count.participants` comptait les partis ; `conversationCount` de la communauté comptait les salons fermés.
+- Passerelle : `where` = conversation active + participation active du lecteur (le total paginé lit le même `where`) ; participants affichés = les actifs ; `_count` par `conversationActiveMemberCountSelect` ; `memberCount` servi depuis ce `_count`. Même correctif sur la jumelle `POST /communities/:id/conversations/:conversationId`. `COMMUNITY_ACTIVE_COUNTS.Conversation` ne compte que les salons actifs (liste, détail, recherche).
+- Témoins : `communities/salons-actifs-19541.test.ts` (5, double Prisma qui FILTRE sur le `where` et COMPTE selon le `_count.select` reçus) et `communities-core.test.ts` (+1, la jumelle) — rouges prouvés (5 puis 1 échec avant le correctif).
+- Gates locaux : passerelle `tsc --noEmit` vert ; suites communautés 44 fichiers, 716 tests verts ; `tsc-never-loaded-tests-ratchet` 2/2 vert (relancé seul, le premier passage avait été tué faute de mémoire).
+- Aucun client touché, aucun contrat d'API changé (mêmes champs, valeurs justes) : web, iOS et Android lisent déjà `memberCount` en premier.
+
+## 2026-11-20 — réveil 15:38 UTC
+
+- Début du run : quatre PR de la routine (#20067 salons actifs, #20064 texte tel qu'écrit, #20057 réouverture annoncée, #20049 iOS intendants) poussées à 14:46–14:48, leurs `workflow_dispatch` en file (72 travaux en attente) : cédées.
+- Lot : Android #19878 — les intendants d'une communauté lisent et tranchent les demandes d'entrée (miroir du web #19871 et d'iOS #19877).
+- `:core:model` : `ApiCommunityJoinRequest` (projection : nom, avatar, pays ISO à deux lettres, date ; une ligne sans identifiant ou déjà tranchée est illisible), `CommunityJoinRequestedEvent`, `CommunityAccess.canDecideJoinRequests` (créateur, admin, modérateur, lu du rôle SERVI). `SocketEventNames.COMMUNITY_JOIN_REQUESTED`.
+- Réseau / `sdk-core` : `CommunityApi.joinRequests` / `acceptJoinRequest` / `rejectJoinRequest` ; `CommunityRepository.joinRequests` (curseur rendu seulement si `hasMore`) et `decideJoinRequest` ; `CommunityJoinRequestedBinding` (invalidation exposée en `SharedFlow`, modèle de `GameMissionsUpdatedBinding`).
+- Écran Membres : section « Demandes en attente » en tête, pour l'intendant seul ; optimiste (la ligne part au geste), un 404 dit « déjà traitée » et relit tout, toute autre erreur rend la liste exacte ; refus confirmé (« ne pourra pas redemander avant sept jours ») ; une décision à la fois ; boutons 48 dp nommés pour TalkBack ; avis en région vivante polie. Un demandeur entré par une autre porte quitte la liste, qui se relit. Dix chaînes × sept langues (`strings_join_requests_stewards_19878.xml`, fragment de manifeste `demandes-intendants-19878.json`, clés iOS de #20049).
+- Cliquets partagés : `community:join-requested` passe à « absent iOS seulement » (iOS #19877 l'en sortira) ; `SWEPT_EVENTS_AT_LAST_MEASURE` 145 → 146. `packages/shared/__tests__/ci/` 216/216 verts. Conflit attendu avec #20049 sur `socket-event-platform-parity-gate.test.ts` : le second fusionné retire l'entrée.
+- Gate local : `jvm-check -PjvmCheckModelOnly` — `CommunityJoinRequestTest` 6/6 (rouge prouvé : compilation en échec sans le modèle), `CommunityAccessTest` 11/11, `SocketEventNamesParityTest` 5/5. `xcstrings_to_android.py --check` vert. Réseau, dépôt, liaison, ViewModel et écran : prouvés par `android.yml` sur la PR.
+
+## 2026-11-20 — réveil 19:38 UTC
+
+- Début du run : aucune PR de la routine ouverte (#20079 fermée, remplacée par `ad6f3c887` sur `dev`), dernière branche `claude/communautes-*` poussée à 17:38 : rien de vivant.
+- Lot : iOS #19948 — le demandeur lit « Demande refusée — nouvelle demande possible le … » sans relecture, dernière plateforme après le web (#19879) et Android (#19949).
+- SDK : `APICommunity.currentUserJoinRetryAt` (additif) et `joinDeclinedUntil(now:)` (date lisible et À VENIR, jamais pour un membre ni une demande en attente) ; `CommunityJoinRequestDecidedEvent` (`refusedUntil` : refus seulement, date lisible) ; `SocketEvent.communityJoinRequestDecided` routé vers `CommunityJoinRequestChannel.decided`, qui écarte une charge illisible.
+- App : `CommunityDetailViewModel.joinDeclinedUntil` lu du détail servi et du direct (autre communauté, lecteur déjà entré ⇒ rien ; aucune relecture) ; `joinCommunity()` n'envoie rien avant la date ; une entrée par une autre porte efface le refus. MeeshyUI : tuile « Demande refusée » (statut, pas un bouton) et la date en rouge sous elle, relue à chaque rendu. Deux clés × sept langues, mêmes mots que le web.
+- Cliquets partagés : `community:join-request-decided` sort de l'asymétrie (les trois clients le lisent) ; `SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE` 174 → 175. `packages/shared/__tests__/ci/` 216/216 verts.
+- Gates iOS locaux : `check_house_rules.sh` (42 règles), `check_cohesion_budget.sh`, `check_test_registration.sh` (2 063 fichiers), `check-accent-color-hardcoding.mjs` (168 / 408), `check-swift-catalog-dead-entries.mjs` (326), `check_localization.py`. Compilation et tests Swift : par `ios.yml` et `sdk-tests.yml` de la PR.
+- 19:51 : `Gardes iOS (texte)` rouge sur le cliquet du texte natif — une clé en `.hint` compte comme libellé d'explication (budget `MeeshyUI/community` 28, relevé 29). La ligne de date n'explique rien, elle dit un état : clé renommée `community.join.declined.until` (le nom Android). Gotcha : `node scripts/check-verbosity-native.mjs` à lancer avant de pousser toute clé iOS.
+- 2026-11-21 03:55 : `ios.yml`, `sdk-tests.yml` et `ci.yml` verts sur `0ef27159f2` ; #20096 fusionnée dans `dev` (`02b8194cb`), #19948 fermée avec sa preuve.
+
+## 2026-11-21 — réveil 05:38 UTC
+
+- Début du run : aucune PR de la routine ouverte, dernière branche `claude/communautes-*` poussée à 00:18 : rien de vivant.
+- Lot : #20063 — les communautés nommées avant #16786 (« Tom &amp; Jerry &lt;3 ») se lisent telles qu'écrites sur les trois clients.
+- Choix : décodage à la LECTURE côté passerelle plutôt que la migration de l'issue ou un décodage iOS / Android. Une migration exige d'agir sur la base de staging (accès refusé depuis la session) ; un décodage client laissait les applications déjà installées afficher `&amp;`. Le décodage serveur répare les trois clients d'un coup, versions installées comprises, sans toucher aux données, et reste rétrocompatible (le web décode encore : une seconde passe sur un texte sans entité ne change rien).
+- Passerelle : `communityTextAsWritten` (`routes/communities/serialization.ts`, une passe de `unescapeSerializedText`) appliqué dans `flattenCommunityCounts` (liste, détail, création, réglages), la recherche, « mes communautés », le tableau de bord (`recentCommunities`) et la charge de `community:updated`. Les bannières (`asWritten`) le faisaient déjà.
+- Témoins : `legacy-text-served-20063.test.ts` (7, par le vrai sérialiseur ; rouge prouvé : 6 échecs avant le code) et `preferences-dashboard.test.ts` (+1, rouge prouvé). Deux témoins anciens suivis : la charge de `community:updated` attendait `Club &amp; amis` ; le double de `/communities/mine` ne portait pas la communauté que l'`include` garantit.
+- Reste : les noms d'une communauté dans les écrans d'administration web (qui décodent déjà) ; la ligne en base reste échappée jusqu'à une éventuelle migration, que plus rien n'exige.
+- 2026-11-21 06:34 : #20154 fusionnée dans `dev` (`5dfc40f09`) par le porteur ; #20063 et #16786 fermées avec leur preuve ; le `workflow_dispatch` de `ci.yml` (44872940315) est revenu vert sur `7f2787c82`.
+
+## 2026-11-21 — réveil 07:37 UTC
+
+- Début du run : aucune PR de la routine ouverte, aucune branche `claude/communautes-*` vivante.
+- #14227 (appartenances lues par index) fermée : son critère de fin était atteint depuis le 2026-11-20 (index posés en staging puis en production, IXSCAN relu).
+- Lot : #20003 — une acceptation vérifiée « entrée » n'est plus relue, et toutes les orphelines sont atteignables.
+- Schéma : `CommunityJoinRequest.entryVerifiedAt DateTime?` (additif, sans migration ; nul ou absent = à vérifier).
+- Passerelle : `sealVerifiedAcceptances` (`services/community-join-request-lifecycle.ts`, best-effort, ne touche qu'une acceptation encore acceptée et non scellée) ; la réparation ne lit plus que les non scellées (`OR` nul / `isSet: false`) et scelle ce qu'elle relit sans le rouvrir (entrée prouvée, demande remplacée) — une preuve d'entrée ne se défait pas ; `closePendingJoinRequests` scelle d'emblée ; la route d'acceptation scelle après l'entrée écrite (et sur le chemin « entrée écrite malgré l'erreur »), jamais quand l'entrée n'a pas eu lieu.
+- Témoins : `join-request-entry-verified-20003.test.ts` (12, magasin en mémoire qui applique filtres et écritures ; rouge prouvé : 9 échecs sans le code) ; deux anciens témoins suivis (le filtre du balayage, la donnée de clôture).
+- Gates locaux : passerelle `tsc --noEmit` vert ; suites communautés + `community-member-writer-sweep` + `tsc-never-loaded-tests-ratchet` : 45 fichiers, 691 tests verts.
+- Reste : la mesure sur staging (nombre de lectures par ouverture de la liste) ; aucun client touché.
+- 2026-11-21 09:47 : #20175 fusionnée dans `dev` (`38650cccc`) par le porteur ; #20003 fermée avec sa preuve ; suivi de mesure sur staging #20191.
+
+## 2026-11-21 — réveil 11:38 UTC
+
+- Début du run : aucune PR de la routine ouverte, aucune branche `claude/communautes-*` vivante.
+- Fermées avec leur preuve, déjà livrées sur `dev` : #16784 (la confirmation de suppression iOS et Android dit que les conversations restent, sept langues) et #16741 (entrer par la bascule en privée est annoncé au nouveau membre dans sa langue et part en `community:member-joined`).
+- Lot : #16894 (passerelle). Le lecteur porte ceux qu'un blocage sépare de lui (`WireReader.separatedUserIds`), lus UNE fois par requête par `readerSeparatedFrom` (`services/posts/separatedReader.ts`, même loi que le filtre de liste : `blockedIdsAroundViewer`) ; `withMentions` applique `withoutSeparatedCompanions` (`services/posts/separatedCompanions.ts`, pur) : la source d'une republication d'un auteur séparé part en `repostOf: null` (forme d'un original disparu, déjà rendue par les trois clients) et ses commentaires sortent de l'aperçu.
+- Portes branchées (dix, toutes de liste) : fil, stories, réels, profil, favoris, communauté, recherche globale, albums de stories, hashtag, à proximité. `buildFeedVisibilityFilter` / `viewerPostAudience` reçoivent la séparation déjà lue (aucune double lecture). Hashtag et à proximité n'écartaient PAS l'auteur bloqué de leur requête : ils l'écartent.
+- Hors lot, en suivi (#20204) : la fiche `GET /posts/:postId`, les réponses de like / unlike, les diffusions `WIRE_BROADCAST` et la découverte des statuts (qui n'écarte pas l'auteur bloqué). Raison : la fiche et le like passent par une quinzaine de harnais de route sans `user` dans leur double ; le lot les aurait réécrits sans rien prouver de plus.
+- Témoins : `services/posts/__tests__/separatedCompanions.test.ts` (7 ; rouge prouvé : 2 échecs sans la ligne de `withMentions`) et `__tests__/unit/services/posts-separated-companions-doors.test.ts` (4 portes ; rouge prouvé : 2 échecs sans le branchement). Quatre harnais suivis (hashtag ×2, à proximité, découverte, albums) : ils reçoivent les deux lectures du blocage.
+- Gates locaux : passerelle `tsc --noEmit` vert ; 319 suites, 4 472 tests verts (posts, fil, recherche, albums, communautés, sécurité, budgets de taille, `tsc-never-loaded-tests-ratchet`, `detached-promise-catch-sweep`).
+- Aucun client touché, aucun contrat changé (`repostOf` est déjà nullable, l'aperçu peut déjà compter moins de trois commentaires).
+- Revue adversariale avant la PR : non bloquante pour `dev`. Corrigés dans le lot : la COPIE d'une story ou d'un statut d'un auteur séparé (`snapshotAuthorId`, qui survit au détachement de la source) voyageait encore — écartée par la requête (`snapshotAuthorNotSeparated`, champ absent compris) et, quand elle est la source d'une republication, `repostOf: null` (colonne lue par `repostOfInclude`, jamais servie) ; la lecture du blocage remise dans le `Promise.all` de tête (fil, stories) ; `viewerUserId` rendu obligatoire pour « à proximité » ; le commentaire faux sur les diffusions (« chaque client relit par le REST » : le web fusionne la charge reçue) corrigé ; témoins profil et favoris (une seule lecture du blocage). Suivis ouverts : #20204 (fiche, like, diffusions, statuts), #20205 (liste complète des commentaires sans blocage), #20206 (son, et pagination de « à proximité » dans `$geoNear`).
+
+
+## 2026-11-21 — réveil 13:38 UTC
+
+- Début du run : #20207 (blocage, compagnons d'un post) ouverte depuis 12:18, `ci.yml` 44903236491 vert sur `9c3056b8a` ; `dev` avait avancé de 8 commits sans fichier commun : fusionnée dans `dev` (`6026f8bce`). #16894 commentée avec sa preuve, reste ouverte (#20204, #20205, #20206).
+- Lot : #20205 — la liste complète des commentaires d'un post et les réponses d'un commentaire écartent l'auteur qu'un blocage sépare du lecteur, dans les deux sens.
+- Passerelle : `services/posts/separatedCommentAuthors.ts` (`blockedIdsAroundViewer`, la loi des fils) ; `PostCommentService.getComments` pose `authorId notIn` DANS la requête (page pleine, `hasMore` juste) ; `getReplies` aussi, et ne sert rien sous le commentaire d'un auteur séparé. Échec fermé : une lecture des blocages qui lève fait échouer la liste.
+- Décision : `commentCount` / `replyCount` restent BRUTS (ils ne nomment personne ; un compte par lecteur coûterait une requête par commentaire). Écrite dans le module.
+- Témoins : `unit/services/posts/comments-separated-authors-20205.test.ts` (8, double Prisma qui applique `where`, `orderBy` et `take` ; rouge prouvé : 6 échecs avant le code). Le harnais `PostCommentService.test.ts` reçoit un double `user` sans blocage.
+- Aucun client touché, aucun contrat changé.
+- 2026-11-21 15:30 : #20215 fusionnée dans `dev` (`cdc828c61`) après `ci.yml` 44914073126 vert ; #20205 fermée avec sa preuve.
+
+## 2026-11-21 — réveil 15:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `SocialEventsHandler.ts` ni `routes/posts/comments.ts`.
+- Lot : #20216 (passerelle) — suite de #20205 côté temps réel et actions.
+- Diffusions : `SocialEventsHandler.commentEmitter` — `comment:added`, `comment:updated`, `comment:media-updated` et `comment:translation-updated` partent sur les mêmes rooms, moins `user:<id>` de chaque compte qu'un blocage sépare du COMMENTATEUR (deux sens, `getBlockRelatedUserIds`, relu à chaque émission, jamais mis en cache) ; une lecture des blocages qui échoue n'émet rien (le lecteur relit par le REST, qui sait quoi taire). `broadcastCommentTranslationUpdated` reçoit l'auteur du commentaire en 5e argument optionnel (`PostTranslationService` le lit dans la relecture qu'il faisait déjà).
+- Actions : `loadCommentPostAcl` porte l'auteur du commentaire (additif) ; `commentAuthorSeparatedFrom` (`services/posts/separatedCommentAuthors.ts`, fermé) refuse traduire et liker (REST : `404 COMMENT_NOT_FOUND`) et réagir par socket (« Comment not found »), comme un commentaire absent. Décision : retirer SA réaction reste permis (ne sert rien du commentaire, défait un geste d'avant le blocage).
+- Témoins : `socketio/handlers/__tests__/SocialEventsHandler.comment-separated-20216.test.ts` (13 ; rouge prouvé : 8 échecs avant le code), `__tests__/unit/routes/posts/comment-actions-separated-20216.test.ts` (8 ; rouge prouvé : 6 échecs), `CommentReactionHandler.test.ts` (+3 ; rouge prouvé : 2 échecs). Harnais suivi : `comments-like-delete.test.ts` reconnaît la tranche d'ACL à `select.post` (elle porte désormais `authorId`).
+- Revue adversariale avant la PR : un BLOQUANT corrigé dans le lot — la première version lisait `comment.authorId`, qu'AUCUN producteur ne sélectionne (l'auteur voyage sous `author.id`, `CREATED_COMMENT_SELECT`) : trois diffusions sur quatre partaient sans filtre, et le témoin était vert parce que sa fabrique posait `authorId`. `commentAuthorIdOf` lit `author.id` d'abord, et la fabrique du témoin a la forme sélectionnée (rouge prouvé : 10 échecs sur la version d'avant). Corrigés aussi : `media:caption-translation-updated` et `media:alt-translation-updated` d'un média de COMMENTAIRE passent par la même exclusion ; `comment:reaction-request-sync` (liste nominative des réactions) refuse le commentaire d'un auteur séparé.
+- Aucun client touché, aucun contrat changé (les clients ne voient qu'un événement de moins et le refus « absent » qu'ils traitent déjà).
+- 2026-11-21 17:11 : #20237 fusionnée dans `dev` (`17c7f207a`) par le porteur ; la preuve `ci.yml` 44922597058 était encore en file (runners saturés) au réveil suivant.
+
+## 2026-11-21 — réveil 17:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `routes/communities/`.
+- Lot : #19661, première moitié (passerelle), milestone « Chaque lien se règle, se met en pause et garde son histoire ». `Community.joinLinkPausedAt DateTime?` (nul ou absent = actif, sans migration), servi par `communitySchema` ; `PUT /communities/:id/join-link { paused }` (`routes/communities/join-link.ts`) réservé aux intendants d'une communauté ACTIVE (`isCommunitySteward` : créateur, admin, modérateur actifs), 404 générique pour tout autre lecteur, seul l'état part, une pause déjà posée garde son instant. `POST /communities/:id/join` `via: "link"` sur un lien en pause ⇒ 403 `COMMUNITY_LINK_PAUSED`, avant adhésion et demande.
+- Le détail et la liste servent `joinLinkPaused` à tout lecteur et l'INSTANT `joinLinkPausedAt` aux seuls intendants (`joinLinkStateFor`, `serialization.ts`).
+- Revue adversariale avant la PR : non bloquante. Corrigé dans le lot : l'instant de la pause était lisible par tout lecteur du détail. Écrit comme décision : une demande faite par le lien AVANT la pause reste acceptable (geste d'intendant). Mesuré : aucun client n'envoie encore `via: "link"` — le 403 n'est joignable qu'une fois les clients branchés (#20255), et l'interface devra dire « arrivées par le lien suspendues », jamais « plus personne n'entre ».
+- Décision : la pause ne ferme que la porte du LIEN ; une communauté publique reste joignable directement (`via: "self"`), une communauté privée reste sur invitation. Ce n'est donc pas une garde de confidentialité mais un réglage d'acquisition (le compte « entrées par ce lien » et l'annonce aux intendants ne grossissent plus).
+- Catalogues : `communities.byIdJoinLink` (TS) et `CommunitiesEndpoint.byIdJoinLink` (Swift) déclarés en attente de client, issue #20255 (rangée « Actif » de la fiche du lien et message de l'arrivant, web / iOS / Android).
+- Android : `CommunityApi.setJoinLinkState` (`PUT communities/{id}/join-link`) et ses deux modèles — le cliquet `RouteManifestRatchetTest` interdit d'agrandir la dette « à porter », donc toute route neuve se porte en Retrofit dans le lot ; témoin `CommunityJoinLinkEndpointTest` (verbe, chemin, corps, décodage). L'écran reste #20255.
+- Témoins : `__tests__/unit/routes/communities/join-link-pause-19661.test.ts` (23 ; rouge prouvé : module absent, puis 2 échecs sous chacune des mutations « garde du join retirée » et « instant servi à tous »).
+- Reste de #19661 : « Supprimer ce lien » (révoquer l'adresse sans toucher à la communauté). #19661 reste ouverte.
+
+- 2026-11-21 23:00 : #20259 fusionnée dans `dev` (`c57460f50`) après `ci.yml` 44952956576 vert ; Android vert sur `d30474025` ; les tranches de tests unitaires iOS du run 44947521614 étaient encore en file à la fusion (et au réveil suivant). Preuve commentée sur #19661, qui reste ouverte (« Supprimer ce lien »).
+
+## 2026-11-21 — réveil 23:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `routes/communities/membership.ts` ni sur les fiches de liens du web.
+- Lot : #20255, moitié web (milestone « Chaque lien se règle, se met en pause et garde son histoire »).
+- Passerelle : `GET /communities/mine` sert `joinLinkPaused` (booléen, additif) par `joinLinkStateFor` — la fiche du lien des trois clients lit CETTE liste, jamais le détail, et ne pouvait donc pas savoir l'état. L'instant de la pause n'y part pas (il reste au détail d'un intendant, #19661).
+- Web : `CommunityLink.joinLinkPaused: boolean | null` (`null` = passerelle plus ancienne, aucune bascule offerte) ; `lib/api/community-join-link.ts` porte `PUT communities.byIdJoinLink` et le geste optimiste avec retour arrière (la réponse fait foi, bascule contraire en vol ⇒ `busy`, hors ligne rien ne part). La fiche `/links/communities/$community` dit « Actif » / « Inactif » dans l'en-tête et porte « Désactiver » / « Activer » dans sa barre — même geste et mêmes mots que la fiche d'un lien de suivi, aucune clé de catalogue nouvelle. Entrée `communities.byIdJoinLink` retirée de `PENDING_CLIENT_ENTRIES` (269 = référence).
+- Décision : la rangée « Actif » de la planche est rendue comme la bascule des autres familles de liens du web (barre d'actions), pas comme un interrupteur isolé : même geste ⇒ même effet dans « Mes liens ».
+- Revue adversariale avant la PR : non bloquante (l'instant ne part pas, un simple membre n'obtient rien que le détail ne lui serve déjà). Corrigé dans le lot : un refus restaurait l'instantané de la liste ENTIÈRE et défaisait la bascule réussie d'une autre communauté entre-temps — seule la ligne refusée revient désormais (témoin dédié).
+- Gates locaux : passerelle `tsc --noEmit` vert, 831 tests verts (communautés, `routes/__tests__`, `module-shadowing`, `tsc-never-loaded-tests-ratchet`) ; web `tsc --noEmit` vert, 446 tests verts (liens, communautés, catalogue des familles) ; catalogue TS 269 = référence.
+- Reste de #20255 : iOS (`CommunityLinks*` lit `joinLinkPaused` de `/communities/mine`), Android, et le message de l'arrivant (`COMMUNITY_LINK_PAUSED`), qui ne devient joignable qu'une fois qu'un client envoie `via: "link"`. #20255 reste ouverte.
+
+- 2026-11-22 00:35 : #20289 fusionnée dans `dev` (`c6c397bae`) après `ci.yml` 44963486082 vert ; preuve commentée sur #20255, qui reste ouverte.
+
+## 2026-11-22 — réveil 01:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `Features/Links/` ni sur `CommunityLinkService.swift`.
+- Lot : #20255, moitié iOS (milestone « Chaque lien se règle, se met en pause et garde son histoire »).
+- SDK : `CommunityLink.joinLinkPaused: Bool?` (lu de `GET /communities/mine`, `nil` = passerelle plus ancienne ou cache écrit avant le champ, qui décode toujours), `APICommunity.joinLinkPaused` (détail), `CommunityLinkService.setJoinLinkPaused(communityId:paused:)` → `PUT CommunitiesEndpoint.byIdJoinLink`, rend l'état écrit par la passerelle (`joinLinkPausedAt != nil`). Entrée `CommunitiesEndpoint.byIdJoinLink` retirée de `PENDING_CLIENT_ENTRIES` Swift (326 = référence).
+- App : la fiche `CommunityLinkDetailView` porte la rangée « Actif » sous les gestes (`MeeshyToggleRow`, même rangée et même mot que la fiche d'un lien de partage) ; en pause, son sous-titre dit « Les arrivées par ce lien sont suspendues » (clé `communityLink.sheet.joinLinkPaused`, sept langues) — jamais « plus personne n'entre », une communauté publique restant joignable. Le billet dit « Inactif » d'un lien en pause. Geste optimiste avec retour arrière (`CommunityLinkDetailViewModel.setJoinLinkPaused`), la réponse fait foi, un second toucher en vol n'envoie rien ; le détail relu remplace l'état de la liste en cache (qui peut dater), sauf pendant une bascule. Aucune rangée sans état servi ni sans route.
+- Témoins : `CommunityLinkServiceTests` (+5, sur la charge telle que la passerelle la sert : `stubWire`), `CommunityLinkDetailTests` (+10). iOS ne compile pas en conteneur : preuve par `ios.yml` sur la PR.
+- Revue adversariale : non lancée — lot client seul, aucune garde ni route touchée (la route et sa garde fail-closed sont celles de #19661, revues alors).
+- Reste de #20255 : Android (rangée « Actif » de la fiche du lien) et le message de l'arrivant (`COMMUNITY_LINK_PAUSED`), joignable seulement quand un client enverra `via: "link"`. #20255 reste ouverte.
+
+- 2026-11-22 05:36 : #20296 fusionnée dans `dev` (`6e38e788f`) après `ios.yml` 44978137338, `sdk-tests.yml` 44978140417 et `ci.yml` 44978138934 verts sur `87e317946` ; preuve commentée sur #20255, qui reste ouverte.
+
+## 2026-11-22 — réveil 07:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `feature/conversations/.../links/` ni `sdk-core/.../link/`.
+- Lot : #20255, moitié Android (milestone « Chaque lien se règle, se met en pause et garde son histoire »).
+- Modèles : `CommunityMini.joinLinkPaused` et `CommunityLink.joinLinkPaused: Boolean?` (lu de `GET /communities/mine` ; `null` = passerelle plus ancienne, aucune bascule offerte). `CommunityLinkRepository.setJoinLinkPaused` porte `PUT communities/{id}/join-link` (déjà déclaré dans `CommunityApi` par #19661) et rend l'état écrit par la passerelle (`joinLinkPausedAt != null`).
+- App : `CommunityLinkDetailViewModel.joinLink` (`CommunityJoinLinkUi`) et `setJoinLinkActive` — optimiste, la réponse fait foi, un refus remet l'état d'avant et le signale (toast « L'action n'a pas abouti », retour haptique d'erreur), un second toucher en vol n'envoie rien ; une bascule réussie réécrit la seule ligne de la communauté dans `LinksCache`. La fiche porte la rangée « Actif » (`MeeshyToggleRow`) sous les gestes, avec « Les arrivées par ce lien sont suspendues » en pause ; la tuile de statut dit « Inactif » d'un lien en pause. Mêmes mots que l'iOS : `communityLink.sheet.joinLinkPaused` et `shareLink.detail.actionFailed` adoptés au manifeste i18n (sept langues générées).
+- Témoins : `sdk-core/.../link/CommunityLinkJoinLinkPauseTest.kt` (5), `feature/conversations/.../links/CommunityLinkDetailJoinLinkPauseTest.kt` (10). Android ne compile pas en conteneur : preuve par `android.yml` sur la PR.
+- Revue adversariale : non lancée — lot client seul, aucune garde ni route touchée.
+- Reste de #20255 : le message de l'arrivant (`COMMUNITY_LINK_PAUSED`), joignable seulement quand un client enverra `via: "link"`.
+
+- 2026-11-22 06:52 : #20318 fusionnée dans `dev` (`483222222`) après `android.yml` 44990623971 et `ci.yml` 44990625482 verts sur `f33235729` ; preuve commentée sur #20255.
+
+## 2026-11-22 — réveil 07:38 UTC (bis)
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `CommunityLinkModels.swift`, `CommunityLink.kt` ni `routes/community.tsx`.
+- Lot : #20330 — le lien partagé d'une communauté ouvre la communauté sur les trois plateformes (`/communities/<identifiant>?via=link`, au lieu de `/chat/<identifiant>` qui ne résout qu'un lien de conversation), et le web compte l'entrée par le lien et dit la pause.
+- Défaut trouvé : iOS (`CommunityLink.joinUrl`) et Android (`CommunityLink.canonicalJoinUrl`, `toCommunityLink`) partageaient `/chat/<identifiant>`, qui ne résout qu'un lien de CONVERSATION (`GET /anonymous/link/:identifier`, `ConversationShareLink` seul) : le lien d'une communauté partagé depuis un téléphone ouvrait « lien introuvable ». Le web partageait `/communities/<identifiant>`.
+- Les trois clients écrivent désormais `<origine>/communities/<identifiant>?via=link` (identifiant codé comme `encodeURIComponent`). Web : arrivé par `?via=link` (`arrivesThroughLink`), rejoindre envoie `via: 'link'` ; `decodeCommunity` lit `joinLinkPaused` ; `performJoinCommunity` rend `linkPaused` sur `403 COMMUNITY_LINK_PAUSED` (cache d'avant restauré) ; `membershipNoticeOf` dit la pause AVANT le geste quand le détail la sert ; clé `community.membership.error.linkPaused` en sept langues.
+- Témoins : web `lib/api/community-join-by-link.test.ts` (11 ; rouge prouvé : module absent), `routes/community-membership.test.tsx` (+1), `link-families.test.ts` (adresse) ; SDK `CommunityLinkServiceTests` (+2) ; app iOS `DeepLinkSingleParserTests` (+1, corpus +1) ; Android `CommunityLinkTest`, `LinkFormsTest`.
+- Gates locaux : web `tsc --noEmit` vert ; suite web 35 071 verts, 1 rouge hors lot (`src/test-support/act-leak-guard.test.ts`, qui lance un bun enfant : rouge sous bun 1.4.4 local, la CI tourne en 1.3.14) ; iOS `check_house_rules`, `check_cohesion_budget`, `check_test_registration`, accent et catalogue TS (269 = référence) verts.
+- Revue adversariale : non lancée — aucune route ni garde touchée (le refus et sa garde sont ceux de #19661, revus alors).
+- Reste, suivi #20332 : iOS et Android envoient `via: "link"` et disent la pause à l'arrivant ; un `CommunityLink` iOS en cache garde l'ancienne adresse jusqu'à la relecture réseau.
+
+- 2026-11-22 12:55 : #20331 fusionnée dans `dev` (`d8df8feca`) ; #20330 fermée avec sa preuve.
+
+## 2026-11-22 — réveil 13:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `Features/Community/` ni `DeepLinkRouter.swift`.
+- Lot : #20332, moitié iOS (milestone « Chaque lien se règle, se met en pause et garde son histoire »).
+- SDK : `JoinCommunityRequest(acceptsPending:viaLink:)` envoie `via: "link"` (absent sinon, la passerelle lisant alors une entrée directe) ; `CommunityServiceProviding.join(communityId:viaLink:)`, `join(communityId:)` restant une entrée directe ; `CommunityJoinRefusal.linkPaused` lit `403 COMMUNITY_LINK_PAUSED`. MeeshyUI : `CommunityDetailModeling.linkArrivalPaused` (défaut `false`) et la phrase `community.join.linkPaused` (sept langues, mêmes mots que le web) dans l'avis sous les gestes.
+- App : `DeepLink.community(id:viaLink:)` et `DeepLinkDestination.community(id:viaLink:)` lisent `?via=link` ; `Route.communityDetail(_:viaLink:)` porte l'arrivée jusqu'à `CommunityDetailViewModel(arrivesThroughLink:)` sur iPhone (pile) et iPad (panneau). Le détail lit `joinLinkPaused` : à qui arrive par le lien, la pause se dit avant le geste ; un refus `COMMUNITY_LINK_PAUSED` la dit aussi. Le bouton reste : une communauté publique reste joignable par sa fiche (même choix que le web).
+- Témoins : SDK `CommunityServiceTests` (+3), app `CommunityDetailViewModelTests` (+5), `DeepLinkSingleParserTests` (+1, 1 attendu mis à jour), `RouterContentLinkTests` (+1). iOS ne compile pas en conteneur : preuve par `ios.yml` et `sdk-tests.yml` sur la PR.
+- Gardes locales : `check_house_rules` (42 tenues), `check_cohesion_budget`, `check_test_registration`, accent verts.
+- Revue adversariale : non lancée — lot client seul, aucune route ni garde touchée (le refus et sa garde sont ceux de #19661).
+- Reste de #20332 : Android (même chose) ; le cache `CommunityLink` iOS écrit avant #20330 garde `/chat/` jusqu'à la relecture réseau (non mesuré utile à réécrire).
+
+- 2026-11-22 22:08 : #20399 fusionnée dans `dev` (`30dad97c7`) après `ios.yml` 45050635835 vert ; preuve commentée sur #20332, qui reste ouverte (Android).
+
+## 2026-11-22 — réveil 23:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `feature/community/`, `deeplink/` ni `CommunityDestinations.kt`.
+- Lot : #20332, moitié Android (milestone « Chaque lien se règle, se met en pause et garde son histoire »). Dernière partie de #20255.
+- Modèles (`:core:model`) : `DeepLinkDestination.Community(id, viaLink)` lit `?via=link` ; `JoinCommunityRequest.of(viaLink)` envoie `via: "link"` (absent sinon : défaut non encodé, la passerelle lit une entrée directe) ; `CommunityJoinRefusal.LINK_PAUSED` lit `403 COMMUNITY_LINK_PAUSED` ; `ApiCommunity.joinLinkPaused` (servi par le détail, `null` = passerelle plus ancienne).
+- SDK : `CommunityRepository.join(communityId, viaLink = false)`.
+- App : `CommunityRoutes.DETAIL` porte l'argument facultatif `?via={via}` (défaut nul, les adresses `community/<id>` existantes inchangées) ; `DeepLinkRouter` passe l'arrivée par le lien. `CommunityDetailViewModel` lit `via=link` : rejoindre envoie `via: "link"` ; `linkArrivalPaused` (arrivé par le lien ET pause servie ET non membre) dit la pause AVANT le geste, et un refus `COMMUNITY_LINK_PAUSED` la dit aussi (retour arrière de l'adhésion optimiste). L'avis sous les gestes dit « Les arrivées par ce lien sont suspendues. » — clé `community.join.linkPaused` adoptée du catalogue iOS (manifeste `community.d/arrivee-par-le-lien-20332.json`, sept langues générées). Le bouton reste : une communauté publique reste joignable par sa fiche (même choix que web et iOS).
+- Témoins : `CommunityServedRoleTest` (+3), `DeepLinkParserTest` (+3 assertions), `DeepLinkRouterTest` (+1 ligne), `CommunityRepositoryTest` (+1), `CommunityDetailViewModelTest` (+6). `./meeshy.sh jvm-check` ne tourne pas en conteneur (le proxy refuse `build-artifacts.signal.org`) : preuve par `android.yml` sur la PR. `./meeshy.sh i18n --check` vert.
+- Revue adversariale : non lancée — lot client seul, aucune route ni garde touchée (le refus et sa garde sont ceux de #19661).
+- Reste : rien de #20332 hors CI ; le cache `CommunityLink` iOS écrit avant #20330 garde `/chat/` jusqu'à la relecture réseau (non mesuré utile).
+
+- 2026-11-23 00:50 : #20452 fusionnée dans `dev` (`6b6e44f5a`) après `android.yml` 45084789970 et `ci.yml` 45084792489 verts ; #20332 et #20255 fermées avec leur preuve.
+
+## 2026-11-23 — réveil 01:38 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `routes/communities/`. #7816, #6380, #6451, #14227 déjà fermées : lot pris dans la priorité 2 suivante.
+- Lot : #19812 (milestone neuf « Personne n'est ajouté en masse à une communauté, ni à son insu », avec #19811 et #19813).
+- Passerelle : `utils/community-addition-budget.ts`, partagé par `POST /communities/:id/invite` et `POST /communities/:id/members` : 30/h et 100/j par ACTEUR (débité après les refus d'autorisation et AVANT `isAddableUser`, une tentative vers un compte non ajoutable comptant), 10/j par personne AJOUTÉE tous acteurs confondus (débité seulement pour un ajout qui va écrire, jamais quand l'acteur est déjà refusé ; clé = ObjectId en minuscules). Au-delà : 429 `COMMUNITY_ADDITION_BUDGET_EXCEEDED` + `Retry-After`, rien n'est écrit ni notifié ; 429 déclaré aux deux schémas.
+- Décision : la notification `community_invite` n'a pas de borne propre (une par ajout réussi). Redis en panne ⇒ fail-open, comme les autres budgets.
+- Revue adversariale : corrigé dans le lot — la clé de la cible n'était pas normalisée (changer la casse de l'ObjectId rouvrait un seau neuf). Suivi #20464 : l'entrée des participants d'un salon créé dans une communauté (jusqu'à 250 par requête) ne débite rien, et le cycle ajout/retrait peut remplir le seau d'une cible.
+- Témoins : `__tests__/unit/routes/communities/addition-budget-19812.test.ts` (10 ; rouge prouvé : 5 échecs 200 ≠ 429 avant le branchement, puis 1 sur la casse avant la normalisation).
+- Clients : aucun changement requis (un 429 tombe dans le chemin d'erreur existant des trois clients) ; les phrases localisées du refus sont un suivi client, pas ouvert ce run.
+- Prochain lot recommandé : #20464 (même milestone), puis #19813.
+
+## 2026-11-27 — réveil 13:02 UTC
+
+- Début du run : aucune PR de la routine ouverte ; #19812 fusionnée (`8861451f1`) ; le réveil du 2026-11-26 01:37 s'est interrompu sans rien pousser. Aucune branche vivante sur `core-lifecycle.ts` ni `community-addition-budget.ts`.
+- Lot : #20464 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »).
+- Passerelle : `POST /conversations` avec `communityId` paie le budget de #19812 (`services/conversations/communitySalonAdmissionBudget.ts`) — l'acteur au nombre d'ENTRANTS invités (un membre déjà actif et l'appelant qui revient ne coûtent rien), puis chaque entrant sur son seau ; une tentative vers un compte non ajoutable se paie (`attempted` porté par le refus `not-addable` du plan) ; un refus d'autorisation (403) ne débite rien. Au-delà : 429 `COMMUNITY_ADDITION_BUDGET_EXCEEDED` + `Retry-After` avant toute écriture (ni salon, ni ligne de membre) ; 429 déclaré au schéma.
+- Sous-plafond par paire (acteur, cible) : 3/jour, débité AVANT le seau de la cible et sans le toucher quand il refuse — un ajout/retrait répété par un même administrateur n'épuise plus le quota de sa cible. Vaut pour les trois chemins.
+- Redis en panne : fail-open, comme les autres budgets (témoin `consume → null`).
+- Témoins : `__tests__/unit/routes/conversations/community-salon-addition-budget-20464.test.ts` (8 ; rouge prouvé : 5 échecs avant le branchement), `addition-budget-19812.test.ts` (+1 ; rouge prouvé sous la mutation qui retire le sous-plafond).
+- Gates locaux : `tsc --noEmit` passerelle exit 0 ; suites `routes/`, `services/conversations`, `utils` : 17 965 verts, 1 rouge hors lot (`tus-handler-heif-conversion`, rouge AUSSI sur `dev` sans le lot : décodeur HEIC du conteneur) ; le budget de taille des routes (#4284) a rougi sur `core-lifecycle.ts` (1008 lignes), ramené à 998 dans le lot.
+- Revue adversariale (bloquante, corrigée dans le lot) : (1) un geste refusé débitait le seau des cibles placées AVANT le refus — glisser une cible saturée derrière une victime entamait la victime sans l'ajouter ; tout débit de cible refusé est désormais rendu (`RateLimiter.release`) et un refus rend les débits déjà pris. (2) Un salon refusé débitait l'acteur de tout son poids (250 personnes = porte fermée 24 h) : un geste refusé ne coûte plus qu'UNE unité. (3) Le témoin « refus d'autorisation ne débite rien » ne pouvait pas tomber : il finit désormais par un geste au plafond. Témoins (1) et (2) rouges prouvés sur le code d'avant. Relecture du correctif : constats fermés ; écart résiduel (un geste refusé par une CIBLE gardait le poids entier sur l'acteur) corrigé aussi, témoin rouge prouvé.
+- Suivi #20694 (même milestone) : rattacher un salon à une communauté privée et passer une communauté en privée font entrer tous les occupants sans débit ; entrées une par une (`memberAdmission`, débannissement, partage, lien, appel) ; budget non rendu si la création échoue plus loin.
+- Prochain lot recommandé : #20694, puis #19813.
+
+## 2026-11-27 — réveil 13:01 UTC
+
+- Le run du 2026-11-25 05:37 a été coupé avant toute écriture : rien à reprendre.
+- Début du run : aucune PR de la routine ouverte. #20464 (prochain lot recommandé) déjà réservé par deux branches vivantes poussées à 13:03 et 13:04 (`claude/communautes-budget-salon`, `claude/communautes-salon-budget`) : cédé. #19811 et #19813 sont des `décision-produit` qui attendent le porteur.
+- Lot : #16879 — les publications d'une communauté se lisent dans son détail sur Android (miroir de #16878 iOS et #6379 web).
+- `:core:network` : `PostApi.getCommunityFeed` lit l'adresse canonique `GET /social/posts?scope=community&communityId=` (#4346), jamais l'alias déprécié. `:sdk-core` : `PostRepository.getCommunityPostsPage` (page + curseur) ; `UserPostsCacheRepository.cachedCommunity` / `persistCommunity` sous `profile_posts:community:{id}`, donc atteints par `patchEverywhere` / `removeEverywhere` (même préfixe). `:core:model` : `CommunityAccess.canReadPosts` (membre, ou communauté publique) — l'onglet ne demande pas ce que la passerelle refuserait.
+- `:feature:feed` : `CommunityPostsViewModel` (cache d'abord, copie périmée revalidée en silence, squelette sur cache vide seulement, échec dit seulement sans copie, « Réessayer », défilement infini, suppression / j'aime / commentaires en direct, gestes du fil par `ListedPostActions`) et `rememberCommunityPostsItems` (éléments versés dans le défilement unique du détail, carte du fil). Phrases adoptées du catalogue iOS (`community.posts.empty.title`, `.failed.title`, `.loading`, `common.retry`), manifeste `feed.d/publications-de-communaute-16879.json`, sept langues générées.
+- `:feature:community` : `CommunityDetailNavigation.postsItems`, injecté par `:app` (`CommunityDestinations`), la feature restant isolée de celle du fil ; sans slot ou sans droit de lecture, l'onglet garde son état vide.
+- Témoins : `sdk-core` `CommunityPostsPageTest` (4), `UserPostsCacheRepositoryTest` (+2) ; `feature/feed` `CommunityPostsViewModelTest` (9) ; `core/model` `CommunityAccessTest` (+1). `./meeshy.sh jvm-check` ne tourne pas en conteneur (le proxy refuse `build-artifacts.signal.org`) : preuve par `android.yml` sur la PR. `./meeshy.sh i18n` : 7 fichiers écrits.
+- Revue adversariale : non lancée — lot client seul, aucune route ni garde touchée (le contrôle d'accès est celui de `chargerCommunity`).
+- Reste (suivis) : une publication créée dans la communauté n'arrive pas en direct (`post:created` non suivi par l'onglet) ; l'action « Créer une publication » de l'état vide iOS n'a pas de miroir.
+
+## 2026-11-27 — réveil 13:00 UTC
+
+- Début du run : aucune PR de la routine ouverte ; le réveil du 2026-11-24 a été coupé avant toute écriture. #20464 (le lot recommandé) a été réservé à 13:03 par une autre session de la même routine (`claude/communautes-budget-salon`) : cédé (« celui qui n'a rien écrit cède »). #19813 et #19811 attendent une décision produit.
+- Lot : #16740 (même milestone) — passer en privée une grande communauté fait sortir ses exclus en LOT.
+- Passerelle : `exitCommunitySalonsOf` (`services/conversations/communitySalonExit.ts`) — les salons se lisent UNE fois pour tous les exclus, leurs lignes `Participant` par tranches de 500 (`SALON_EXIT_BATCH`), une écriture groupée par tranche, la succession du créateur par salon ; annonces en arrière-plan inchangées. `exitCommunitySalons` (un départ : `…/leave`, retrait d'un membre) en est le cas à un élément. `exitSalonOutsiders` l'appelle une fois. Une tranche ou une écriture perdue n'empêche pas les autres (ni les créateurs de la même tranche) de sortir ; ne rejette jamais.
+- `admitSalonOccupants` lit les occupants par pages de 1 000 (`SALON_OCCUPANT_PAGE`, curseur sur `id`) et épelle `PARTICIPATION_VIVANTE` dans son `where` : il quitte `MEASURED_NOT_INSTRUCTED` du cliquet d'audience (88 → 87 entrées, prose réalignée).
+- Mesure structurelle : pour N exclus, ~3N requêtes avant la réponse de `PUT /communities/:id` → 1 + 2·⌈N/500⌉ (10 000 exclus : ~30 000 → 41). Le p95 sur une vraie communauté de 10 000 occupants n'est PAS mesuré (aucune base ici) : suivi #20685.
+- Témoins : `community-salon-exit.test.ts` (+6), `community-salon-adoption.test.ts` (+1, 4 attentes réécrites : une passe au lieu d'une par exclu). Rouge prouvé : 9 + 1 échecs avant le code.
+- Revue adversariale : non bloquante ; corrigé dans le lot — une écriture groupée en échec emportait les créateurs de sa tranche. Restent (faibles) : un avis « X a quitté » possiblement doublé sur un départ concurrent ; les annonces relisent l'effectif par départ (hors réponse HTTP).
+- Fusion : PR #20695 fusionnée dans `dev` le 2026-11-27 à 22:45 UTC (`3752440f2`), branche à jour de `dev` `7e0ba3f7c` ; CI manuelle verte sur `66e6d91` (run 46065351920). En chemin : l'inventaire de la garde de forme Swift gardait `user:preferences-updated`, réparé par #16858 (« Tests · shared » rouge, retiré) ; #20694 a touché `communitySalonAdoption.ts` pendant le lot (fusion propre, un témoin venu de `dev` adapté à la sortie groupée) ; deux pannes de runner hors lot (Chromium absent pour Playwright, Maven Central en 429 pour l'APK), relancées. #16740 fermée ; le p95 reste à #20685.
+
+## 2026-11-27 — réveil 13:01 UTC (bis, en parallèle du précédent)
+
+- Le réveil du 2026-11-25 s'est arrêté sur une erreur d'API avant d'écrire quoi que ce soit (aucune branche, aucune PR).
+- Début du run : aucune PR de la routine ouverte. #20464 est pris par deux branches poussées à 13:03 et 13:04 (`claude/communautes-budget-salon`, `claude/communautes-salon-budget`) : cédé. #19811 et #19813 sont `décision-produit` : non pris.
+- Lot : #16858 (jumelle de la partie communauté de #18120) — iOS jetait la portée COMMUNAUTÉ de `user:preferences-updated` (charge sans `conversationId` ni `category`, tombée dans le décodeur catégorie où `category` est requis ⇒ `decode DROP`).
+- SDK : `CommunityPreferencesUpdatedEvent` + `CommunityPreferencesChannel` (`Sockets/CommunityPreferencesChannel.swift`, hors de `MessageSocketManager` comme `CommunityUpdateChannel`) ; la route discrimine conversation → communauté → catégorie. Option « nom d'événement neuf » écartée : elle demande un double envoi côté passerelle pour les anciens clients, alors que discriminer sur `communityId` ne touche ni le fil ni la passerelle.
+- Témoin : `SocketInboundRouteTableTests.test_userPreferencesUpdated_communityScope_reachesTheCommunityPreferencesChannel` (charge réelle PUT et DELETE ; ni la portée catégorie ni la portée conversation ne reçoivent la trame, la catégorie n'atteint pas le canal communauté). iOS ne compile pas en conteneur : preuve par `sdk-tests.yml` / `ios.yml` sur la PR.
+- Gardes locales : `check_house_rules` (42 tenues), `check_cohesion_budget`, `check_test_registration`, accent verts.
+- Reste : iOS n'a encore AUCUN consommateur des préférences de communauté (pas de lecture de `/user-preferences/communities`) — le canal est prêt pour lui. Les deux pièges `author` requis d'`APIPost` / `APIPostComment` (#18120) restent ouverts.
+
+## 2026-11-27 — réveil 13:01 UTC (bis)
+
+- Début du run : aucune PR de la routine ouverte ; #19812 fusionnée (`8861451f1`). Lot prévu #20464 CÉDÉ : une autre session a poussé `claude/communautes-budget-salon` à 13:03, avant mon premier push (« celui qui n'a rien écrit cède »). #19813 est une `décision-produit` : non prise.
+- Lot : #20657 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), moitié web — le suivi client noté par #19812.
+- Défaut : un 429 `COMMUNITY_ADDITION_BUDGET_EXCEEDED` tombait dans `failed` (`community-invite.ts`, `verdictOf`) : la feuille « Inviter » disait « L'invitation a échoué. Réessayez. » et relisait les membres alors que rien n'était écrit.
+- Web : verdict `throttled` (429 AVEC le code du budget seulement ; le 429 du plafond global par IP reste une panne) : la ligne optimiste repart, le compteur redescend, rien n'est relu. `InviteOutcome.throttled` ; `inviteStatusOf` dit « Trop d'ajouts pour l'instant. Réessayez plus tard. » (seule, ou après le nombre d'entrées), et l'emporte sur une panne voisine. Clé `community.invite.throttled`, sept langues. La phrase ne dit pas qui est saturé.
+- Témoins : `lib/api/community-invite.test.ts` (+2, 6 attendus étendus), `lib/communities/invite-status.test.ts` (6, neuf ; rouge prouvé : 9 échecs avant l'implémentation).
+- Gates locaux : `bun test src/lib/communities/ src/lib/api/community src/routes/community` 244 verts ; `src/lib/i18n src/lib/interface` 311 verts ; `tsc --noEmit` vert.
+- Revue adversariale : non lancée — lot client seul, aucune route ni garde touchée.
+- Reste, suivi #20664 : iOS et Android disent le même refus, même clé.
+- PR #20666 en brouillon (CI des PR gelée), `ci.yml` lancé en `workflow_dispatch` sur la tête.
+
+## 2026-11-27 — réveil 13:38 UTC
+
+- Début du run : #20681 (#20464) fusionnée dans `dev` (`0dc913924`) ; #20682 (publications Android) ouverte et poussée il y a moins d'une minute par une autre session : cédée. Aucune branche vivante sur `routes/communities/core.ts`, `settings.ts` ni `communitySalonAdoption.ts`.
+- Lot : #20694, les deux chemins EN MASSE (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »).
+- Passerelle : `POST /communities/:id/conversations/:conversationId` vers une communauté PRIVÉE paie `spendCommunitySalonAdmission` avant toute écriture (entrants invités ; un membre déjà actif ne coûte rien ; une tentative vers un compte non ajoutable se paie) ; vers une communauté publique, personne n'entre, rien n'est débité. `PUT /communities/:id` qui passe en privée appelle `admitSalonOccupantsUnderBudget` : le créateur paie le nombre d'ENTRANTS (ni l'ancien membre qui ne revient pas, ni le compte non ajoutable qui sort) ; refusé, ni membre ni bascule. 429 `COMMUNITY_ADDITION_BUDGET_EXCEEDED` déclaré aux deux schémas. Prix partagé : `spendCommunityEntrants` (`services/conversations/communitySalonAdmissionBudget.ts`).
+- Décision : la bascule par l'équipe (`PATCH /admin/communities/:id`) est dispensée (rang d'administration, motif, journal d'audit).
+- Revue adversariale : corrigé dans le lot — la seconde passe de `closeSalonsAfterSwitch` faisait entrer sans débit les ajouts au salon lancés PENDANT la bascule (rejouable par aller-retour public/privé) ; elle paie désormais le même budget, et un retardataire refusé sort des salons (témoins `community-salon-adoption.test.ts` +2 et `private-switch-…` +1, rouges prouvés : 3 échecs avant). Suivis : #20704 (`décision-produit` : au-delà de 30 entrants, la bascule et le rattachement sont refusés pour toujours sous un `Retry-After` qui promet l'inverse), #20705 (une cible saturée bloque tout le geste groupé), et deux écarts commentés sur #20703 (tentative non ajoutable non payée à la bascule ; rattachement refusé qui coûte N unités).
+- Témoins : `attach-salon-addition-budget-20694.test.ts` (5 ; rouge prouvé : 3 échecs avant le branchement), `private-switch-addition-budget-20694.test.ts` (5 ; rouge prouvé : 2 échecs avant, et 1 sous la mutation qui fait payer aussi l'ancien membre et le compte non ajoutable).
+- Gates locaux : `tsc --noEmit` passerelle exit 0 ; `src/__tests__/*.test.ts` 79 suites vertes ; `routes/communities`, `routes/conversations`, `routes/admin`, `security`, `services/conversations` : 292 suites, 4 231 tests verts.
+- Suivi #20703 (même milestone) : les entrées une par une (salon, débannissement, partage, lien, appel), le budget non rendu quand `POST /conversations` n'écrit rien.
+- Prochain lot recommandé : #20703, puis #19813.
+
+## 2026-11-27 — réveil 21:37 UTC
+
+- Début du run : #20706 (#20694) fusionnée (`70f0234bf`) ; #20695 et #20682 ouvertes, leurs `ci.yml` en file depuis ~1 h (16 runs en attente sur le dépôt) : non touchées, rien à y faire tant que la CI ne rend pas de verdict.
+- Lot : #20703, les entrées UNE PAR UNE (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »).
+- Passerelle : `admitConversationMember` (`services/conversations/memberAdmission.ts`) reçoit un port `communityBudget` et paie `spendCommunitySalonAdmission` AVANT d'écrire quand le salon appartient à une communauté privée (une tentative vers un compte non ajoutable se paie ; un refus d'autorisation et un membre déjà actif ne coûtent rien). Verdict neuf `throttled` : la forme historique `userId` rend 429 `COMMUNITY_ADDITION_BUDGET_EXCEEDED` + `Retry-After` ; le lot `userIds[]` rend `throttled` pour la personne refusée sans emporter les autres, et `Retry-After` (le plus long du lot) en en-tête — le délai ne voyage pas par personne. `POST /conversations/:id/invite` (`sharing-invite.ts`) paie le même prix. 429 déclaré aux deux schémas.
+- L'invitation dans un appel passe `communityBudget: null` (ses seaux vivent sur le serveur Fastify, que le transport socket ne tient pas) : suivi #20740.
+- Gates locaux : `tsc --noEmit` passerelle exit 0 ; `routes/conversations`, `services/conversations`, `socketio/__tests__`, `src/__tests__/*.test.ts`, `routes/__tests__` : 318 suites, 3 867 tests verts.
+- Témoins : `__tests__/unit/routes/conversations/salon-entry-addition-budget-20703.test.ts` (17, les deux portes ; rouge prouvé : 9 échecs 200 ≠ 429 avant l'implémentation).
+- Revue adversariale (non bloquante) : corrigé dans le lot — un identifiant SANS compte sortait en 404 avant le débit quand un compte désactivé ou bloquant le payait : la différence de débit disait si le compte existait (oracle). Il paie désormais la même unité, sur les deux portes (témoin +2, rouge prouvé). Suivis dans #20740 (même milestone) : invitation dans un appel, débannissement, entrée par lien (à décider), budget non rendu quand l'écriture n'a pas lieu après le débit. Fuite résiduelle connue et partagée avec `POST /communities/:id/invite` : un `throttled` isolé dans un lot laisse deviner qu'une cible est saturée.
+- Prochain lot recommandé : #20740, puis #19813 (décision produit).
+
+## 2026-11-27 — réveil 23:38 UTC
+
+- Début du run : trois PR de la routine attendent une CI en file (19 runs en attente dans le dépôt) : #20741 (#20703, `ci.yml` 46081470662 sans job depuis 23:14), #20682 (Android, `android.yml` vert, `ci.yml` 46078184876 en file), #20743 (journal seul, aucune CI lancée). Rien à y faire de plus ; #20740 touche les chemins de #20741 : non pris.
+- Lot : #20664 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), iOS et Android — suite client de #20657 (web).
+- Défaut trouvé en plus du critère : les deux transports REJOUAIENT le 429 du budget (iOS `APIRetryPolicy`, Android `RetryDecision`), jusqu'à trois fois après un `Retry-After` plafonné à 30 s — l'auteur attendait jusqu'à une minute pour un refus certain. Et iOS ne disait RIEN d'une invitation refusée (journal seul).
+- SDK iOS : `CommunityAdditionBudget` (code + `isThrottled`) ; `APIRetryPolicy.neverReplayed429Codes` ; le 429 qui porte ce code est levé `MeeshyError.rejected(APIRejection(429, code:))` sur les deux chemins (`APIFailureVerdict`, `stringRequest`), au lieu de `.server(429, "Trop de requetes")`. MeeshyUI : `CommunityInviteNotice` (`.throttled` / `.failed`), ligne sous la recherche de la feuille « Inviter », annoncée à VoiceOver (`AdaptiveAccessibility.announce`, iOS 16 compris). Clés `community.invite.throttled` et `community.invite.failed`, sept langues, mêmes mots que le web.
+- Android : `CommunityAdditionBudget` (`:core:model`) dans `RetryDecision.NEVER_REPLAYED_429_CODES` ; `CommunityInviteEffect.Throttled` → toast `community_invite_throttled` (adoptée du catalogue iOS, manifeste `community.d/invitation-au-dela-du-budget-20664.json`). Un 429 sans le code reste `Failed`. La personne reste invitable, rien n'est relu.
+- Témoins : `APIRequestPipelineTests` (+2), `CommunityAdditionBudgetTests` (3, neuf), `CommunityInviteViewModelTests` iOS (+3, +1 attente) ; `RetryDecisionTest` (+1), `CommunityAdditionBudgetTest` (1, neuf), `CommunityInviteViewModelTest` Android (+2). iOS et Android ne compilent pas en conteneur (`jvm-check` refusé par le proxy sur `build-artifacts.signal.org`) : preuve par la CI de la PR.
+- Gardes locales : `check_house_rules` (42 tenues), `check_cohesion_budget`, `check_test_registration`, accent verts ; `./meeshy.sh i18n --check` vert.
+- Revue adversariale : non lancée — lot client seul, aucune route ni garde serveur touchée ; le transport ne rejoue plus un refus qu'il rejouait, ce qui ne peut que réduire les débits.
+
+## 2026-11-28 — réveil 05:37 UTC
+
+- Début du run : #20741 (#20703) et #20743 (journal) fusionnées dans `dev` (`4904876194`, `92950be45`). #20744 (#20664) seule PR ouverte de la routine, inactive depuis 03:12 : reprise. Aucun nouveau lot ouvert tant qu'elle attend.
+- #20744 : `dev` (`92950be45`) fusionnée dans la branche ; seul conflit, ce journal, résolu à la main en gardant les deux entrées. Les changements de `dev` depuis la tête prouvée `7395c2b20` sont disjoints des fichiers du lot (passerelle appels/salons, stories iOS).
+- Preuve sur `7395c2b20` : `ci.yml` 46101680199, `android.yml` 46101684010, `sdk-tests.yml` 46101686163 verts ; `ios.yml` 46101682003 (voir l'issue #20664 pour le verdict final).
+- Prochain lot recommandé : #20740, puis #19813 (décision produit).
+
+## 2026-11-28 — réveil 07:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#20744 fusionnée à 05:55, `7a954d6d8`). Aucune branche vivante sur `call-invite-events.ts`, `memberAdmission.ts`, `sharing-invite.ts` ni `core-lifecycle.ts`.
+- Lot : #20740 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »).
+- Passerelle : l'invitation dans un appel (`call:invite-participant`) paie le budget des ajouts : `setCommunityAdmissionBudgetHost(fastify)` au montage de Socket.IO, `hostedCommunityAdmissionBudget()` lu par `callInviteDependencies` (injectable). Mêmes seaux que les routes (même serveur, même Redis). Refus ⇒ ack `RATE_LIMITED` (code déjà au contrat), sur les deux chemins (groupe et bascule).
+- Un débit accepté pour une écriture qui n'a pas lieu SE REND : `spendCommunitySalonAdmissionUndoable` / `spendCommunityAdditionOfTargetsUndoable` / `givenBackOnFailure`, branchés sur la course de bannissement (`commitParticipantRejoin` → `banned` / `vanished`) et l'exception de création, aux deux portes une par une (`admitConversationMember`, `POST …/invite`), et sur `conversation.create` qui lève (`POST /conversations`). Une tentative vers un compte non ajoutable ne se rend jamais.
+- Décision écrite (`services/gateway/decisions/2026-11-28-l-entree-par-lien-ne-paie-pas-le-budget-des-ajouts-le-debannissement-si-20740.md`) : l'entrée par lien, volontaire, ne paie pas ; le débannissement paie quand il fait RENTRER dans la communauté (refusé : bannissement levé, appartenance non rendue).
+- Témoins : `salon-entry-addition-budget-20703.test.ts` (+4, les deux portes), `community-salon-addition-budget-20464.test.ts` (+1), `call-invite-community-budget-20740.test.ts` (7, neuf), `call-invite-events.test.ts` (+2). Rouges prouvés sur l'arbre sans le code : 4, 1 et 3 échecs.
+- Gates locaux : `tsc --noEmit` passerelle exit 0 ; conversations, communautés, socketio : 403 suites, 4 900 tests verts.
+- Revue adversariale (non bloquante), corrigé dans le lot : (1) le débannissement faisait RENTRER sans débit dans une communauté qu'on avait quittée — il paie désormais, et un refus lève le bannissement sans rendre l'appartenance (témoins `community-salon-return-doors.test.ts` +4, rouge prouvé : 2 échecs) ; (2) `POST /conversations` en tête-à-tête rouvert / 409 E2EE / blocage gardait le débit — rendu (témoin `community-salon-addition-budget-20464.test.ts` +2, rouge prouvé sur le rouvert) ; un rejoin qui lève hors P2025 rend aussi son débit ; `rendre()` est idempotent (témoin, rouge prouvé) ; un témoin de source garde le montage de l'hôte, et l'appel journalise quand il manque.
+- Suivi #20795 (même milestone) : sonde gratuite par `PERMISSION_DENIED` à l'appel, `retryAfter` absent de l'accusé, rendu après une panne Redis, invité `legacy-guest`, lecture client de `RATE_LIMITED`.
+
+## 2026-11-28 — réveil 09:37 UTC
+
+- Début du run : #20796 (#20740) fusionnée dans `dev` (`98dd6cd22`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `callInvitation.ts`, `call-invite-events.ts` ni `community-addition-budget.ts`.
+- Lot : #20795 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »).
+- Passerelle : `authorizeCallInvitation` fait payer à l'inviteur (une unité, `communityBudget` injecté par `callInviteDependencies`) un refus vers une personne bloquée avec un présent, désactivée ou bannie du salon d'une communauté PRIVÉE, sous la loi des routes : refus d'autorisation (`invite-forbidden`), membre déjà actif, salon fermé aux nouveaux membres et ancien membre `guest-only` ne coûtent rien ; seau de l'acteur épuisé ⇒ `RATE_LIMITED` + `retryAfter`.
+- Contrat : `CallControlAck` porte `retryAfter?` (secondes) ; `refused(code, retryAfter)` ; l'admission rend `{ outcome: 'throttled', retryAfter }` (la forme nue reste lue).
+- Budget : un débit que Redis n'a pas compté (`consume` ⇒ `null`) ne se rend plus, fenêtre par fenêtre (`prendre` / `rendreSur`, `spendCommunityAdditionByActorUndoable`) ; `refundCommunityAdditionByActor`, sans appelant, retiré.
+- Décision écrite : `decisions/2026-11-28-l-invite-d-un-seul-appel-ne-paie-pas-le-budget-des-ajouts-20795.md` (le `legacy-guest` n'entre nulle part et ne paie pas) ; la décision #20740 rejoint la carte `decisions.md`.
+- Témoins : `callInvitation.test.ts` (+11), `call-invite-events.test.ts` (+3), `community-addition-budget-redis-outage-20795.test.ts` (4, neuf). Rouges prouvés : 9 échecs avant le code, puis 3 sous la mutation des correctifs d'audit.
+- Revue adversariale (non bloquante), corrigé dans le lot : un ancien membre `guest-only` bloqué payait alors que la décision dit qu'il ne paie rien ; le cas « membre actif » n'avait pas de témoin ; salon fermé aux nouveaux membres ; témoin de panne partielle (une fenêtre comptée, l'autre non) ; avertissement quand aucun hôte de budget n'est posé à l'autorisation. Reste écrit dans la décision : l'oracle sur le blocage est taxé, pas fermé (seau de la cible plein).
+- Suivi #20802 (même milestone) : iOS et Android disent « réessayez plus tard » pour une invitation refusée en `RATE_LIMITED` et lisent `retryAfter` (le web dit déjà la phrase ; aucun client ne lit `retryAfter`).
+
+## 2026-11-28 — réveil 11:37 UTC
+
+- Début du run : #20803 (#20795) fusionnée dans `dev` (`a5727568d`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `CallControlsController`, `CallControlsViews`, `CallInviteBoard`, `CallAddPeopleCapability` ni `CallControlsSocket` (le dernier lot d'appels, #20798, est fusionné).
+- Lot : #20802 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), iOS et Android.
+- SDK iOS : `CallControlRefusal.retryAfter` (secondes, optionnel, `init(code:retryAfter: = nil)` garde les appelants) lu de l'accusé (`SocketAckRefusal.retryAfter`). App : `CallControlsCopy.notice(.inviteFailed(code: "RATE_LIMITED"))` dit `call.invite.rateLimited`, les mots du web (`callControls.error.rateLimited`), sept langues ; tout autre code garde « Impossible d'inviter cette personne ».
+- Android : `CallControlRefusal(code, retryAfter)` lu par `controlRefusal()` ; `CallInviteNotice.Throttled`, posé par `CallInviteBoard.refused(userId, code)` quand le code est `RATE_LIMITED` ; `CallAddPeopleCapability` passe le code ; chaîne `call_invite_rate_limited` adoptée du catalogue iOS (manifeste `calls.d/calls-invite-rate-limited-20802.json`, générateur `--check` vert).
+- Aucun chemin ne rejoue l'invitation : les deux transports émettent une fois par geste ; les témoins le vérifient (une émission, un appel).
+- Témoins : `CallControlsSocketTests` (+2), `CallControlsControllerTests` (+2) ; `CallControlsSocketTest` (+2), `CallInviteBoardTest` (+1), `CallInviteControllerTest` (+1). iOS et Android ne compilent pas en conteneur (`jvm-check` : Maven Central rend 429 sur `libsignal-client`) : preuve par la CI.
+- Gardes locales iOS : `check_house_rules`, `check_cohesion_budget`, `check_test_registration`, accent verts.
+- Revue adversariale : non lancée — lot client seul, aucune route, garde ni contrat serveur touché.
+- Prochain lot recommandé : #19813 reste une décision produit ; reprendre le backlog (#14227 appartenances lues par index, ou le doublon `isActive` + `deletedAt`).
+
+## 2026-11-28 — réveil 15:37 UTC
+
+- Début du run : #20807 (#20802) fusionnée dans `dev` (`5f6c608d0`) ; aucune PR de la routine ouverte ; #14227 déjà fermée. La seule PR vivante sur les appels (#20831) touche `CallStats`, pas les contrôles d'invitation.
+- Lot : #20821 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), iOS et Android.
+- iOS : `CallControlsNotice.inviteFailed(code:name:)` porte le nom de l'invité ; `CallControlsCopy.inviteRefusal` dit, code par code, la phrase du web (`call-control-text.ts`) : `NOT_A_CONTACT` et `ALREADY_IN_CALL` nomment l'invité, `MAX_PARTICIPANTS_REACHED`, `PERMISSION_DENIED`, `CALL_NOT_ACTIVE`, `RATE_LIMITED` ont leur phrase ; tout autre code garde « Impossible d’inviter cette personne ». Cinq clés `call.invite.*` en sept langues, reprises mot pour mot du catalogue web.
+- Android : `CallInviteNotice.NotContact(name)`, `AlreadyInCall(name)`, `CallFull`, `Denied`, `NotActive`, posés par `CallInviteBoard.refused` (le nom est lu sur l'invitation qui sonnait ; sans elle, un refus nommé retombe sur `Failed`). Chaînes adoptées du catalogue iOS (manifeste `calls.d/calls-invite-refusals-20821.json`, générateur `--check` vert).
+- Témoins : `CallControlsControllerTests` (+2, 2 mis à jour), `CallInviteBoardTest` (+2), `CallInviteControllerTest` (+1). iOS et Android ne compilent pas en conteneur (`jvm-check` : `build-artifacts.signal.org` refusé par le proxy) : preuve par la CI.
+- Gardes locales : `check_house_rules`, `check_cohesion_budget`, `check_test_registration`, accent, budget de fichiers Android, tests du générateur i18n verts.
+- Revue adversariale : non lancée — lot client seul, aucune route, garde ni contrat serveur touché.
+
+## 2026-11-28 — réveil 19:37 UTC
+
+- Début du run : #20839 (#20821) fusionnée dans `dev` (`cc9b2ce1b`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `communitySalonAdoption.ts`, `communitySalonAdmissionBudget.ts` ni `routes/communities/settings.ts`.
+- Constat en passant : #19799 (« compte vivant » sans aucun compte) est corrigée sur `dev` (`USABLE_ACCOUNT_WHERE`, `services/relations/usableAccount.ts`) mais reste ouverte — pas le lot de cette routine, non touchée.
+- Lot : #20705 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `spendCommunityEntrantsSparingSaturated` (`services/conversations/communitySalonAdmissionBudget.ts`) : la bascule du créateur débite l'acteur puis chaque cible SÉPARÉMENT ; une cible au seau plein est rendue dans `saturated` au lieu de refuser le geste, et le créateur ne la paie pas (un geste dont toutes les cibles sont saturées coûte une unité). Le seau de l'acteur refuse encore tout.
+- `admitSalonOccupantsUnderBudget` : une cible saturée n'entre pas, n'est pas annoncée (`community_added`), et rejoint les `outsiders` qui sortent des salons après la bascule — sur les DEUX passes. `spendCommunityEntrants`, sans plus d’appelant, retiré.
+- Décision prise sur la piste de l'issue : sortir des salons plutôt que bloquer 24 h la communauté entière. Coût assumé : un harceleur qui sature le seau de X (dix ajouts, donc dix bannières chez X) au moment où le créateur bascule fait sortir X des salons — X peut être réinvité le lendemain.
+- Le rattachement reste en tout-ou-rien, comme pour un compte non ajoutable : suivi #20854 (décision sur les deux cas ensemble).
+- Témoins : `private-switch-addition-budget-20694.test.ts` (+4, rouges prouvés : 4 échecs), `community-salon-adoption.test.ts` (+1, rouge prouvé).
+- Revue adversariale : un BLOQUANT corrigé dans le lot — un débit de cible accepté n'était jamais rendu quand l'écriture levait (préexistant, mais aggravé : trois 500 rejoués remplissaient la paire créateur/occupant, et le quatrième essai faisait SORTIR des salons ceux qui devaient entrer). Le verdict porte désormais `rendre()`, appelé si `applyCommunityAdmission` lève (témoin, rouge prouvé). Corrigé aussi : un occupant saturé à la première passe puis admis à la seconde n'est plus sorti (témoin, rouge prouvé) ; « toutes saturées coûte exactement une unité » a son témoin (tombe sous `unpaid = saturated.length` et sous un rendu ×5).
+- Restent ouverts, signalés par l'audit : l'expulsion d'un occupant saturé est un griefing DÉPLACÉ (de la communauté vers une personne) et laisse un oracle faible au créateur (« X a quitté » d'un compte actif) ; la seconde passe repaie les saturés (une unité). Écrits dans le commentaire de #20705 pour décision du porteur.
+
+## 2026-11-28 — réveil 21:37 UTC
+
+- Début du run : #20858 (#20705) fusionnée dans `dev` (`0c2fc6dff`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `communitySalonAdoption.ts` ni `routes/admin/communities-oversight.ts`.
+- Lot : #16739, première moitié (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `isBecomingGuarded` (`services/conversations/communitySalonAdoption.ts`) : une communauté publique VIVANTE qui devient privée OU désactivée referme ses salons (`communityGuardsItsSalons`) ; déjà gardée, ou rouverte, rien. `PATCH /admin/communities/:id` l'emploie à la place de `isBecomingPrivate` (que garde la bascule du créateur, qui ne désactive pas).
+- Décision prise sur la lecture fail-closed de l'issue : la désactivation applique la loi de #16723 (les occupants inscrits entrent sous l'autorité du créateur avant l'écriture, les anciens membres et les comptes non ajoutables sortent après) plutôt que de cesser de garder les salons d'une désactivée — ce qui rouvrirait par lien ceux d'une privée éteinte. L'entrée est SILENCIEUSE (`quiet`) : ni `community_added` ni `community:member-joined` pour une communauté qui s'éteint. Une admission en panne n'écrit pas la désactivation (500, rejouable). Sans budget d'ajouts, comme la bascule de l'équipe (#20694).
+- Seconde moitié détachée : #20872 (invités sans compte des salons, décision produit, recommandation B).
+- Témoins : `community-salon-adoption.test.ts` (+7), `communities-private-switch-routes.test.ts` (+7, « désactiver seulement : ni entrée ni sortie » remplacé), `admin-communities.test.ts` (la réponse du MODERATOR ne relit les salons que par leurs identifiants). Rouges prouvés : 12 échecs avant le code ; sous mutation, 2 (silence du service) et 1 (silence de la route).
+- Gates locales : jest `src/__tests__/unit/routes`, `src/__tests__/unit/services`, `src/__tests__/security`, `src/routes`, `src/services` verts hors les suites HEIF/AVIF/EXIF (binaires `heif-convert` / `avifenc` absents du conteneur, connu) ; `tsc --noEmit` 0.
+- Revue adversariale avant la PR : deux BLOQUANTS corrigés dans le lot — (1) un MODERATOR, qui peut désactiver (spec 2026-10-04 § 4), déclenchait l'adoption hors budget que #20694 réserve au rang d'administration : il désactive désormais sans faire entrer ni sortir personne (témoin, rouge prouvé) ; (2) régression : « rendre privée une désactivée » et « réactiver et rendre privée » n'appliquaient plus la loi (une désactivée était tenue pour déjà gardée, alors que ses portes ne font sortir personne) — `isBecomingGuarded` les couvre (témoins). Corrigé aussi : l'audience de `community:deleted` se lit AVANT l'adoption (un ajouté silencieux n'apprend pas la fin d'une communauté qu'il ignorait ; témoin, rouge prouvé).
+- Ouvert pour décision : #20874 (une adhésion silencieuse survit à la réactivation sans être annoncée ; fenêtre de panne entre l'admission et l'écriture ; désactivation par un MODERATOR). E6 (deux désactivations concurrentes) rejoint #16696.
+- Prochain lot recommandé : #20874 si le porteur tranche, sinon #16696 (une ligne par paire) ou #16711.
+
+## 2026-11-28 — réveil 23:37 UTC
+
+- Début du run : #20875 (#16739) fusionnée dans `dev` (`4b08245a4`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `communitySalonExit.ts`, `memberAdmission.ts`, `sharing-invite.ts` ni `link-admission.ts` (les PR ouvertes touchent la lecture, les cercles, le jeu).
+- Lot : #16711 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- Rattrapage : `reconcileCommunitySalons` (`services/conversations/communitySalonReconciliation.ts`) relit par pages de 500 les ANCIENS membres d'une communauté PRIVÉE, vivante ou désactivée (ligne inactive, aucune active — la ligne active fait foi, #16696 —, hors créateur) et rejoue pour eux `exitCommunitySalonsOf`, qui ne touche que des lignes encore actives : idempotent. `reconcilePrivateCommunitySalons` le fait par fournées tournantes de 50 communautés ; le balayage horaire d'`ExpiredShareLinksCleanupService` l'appelle (option `resolveSalonExitHandler`, posée dans `server.ts` sans y ajouter de ligne), un curseur qui ne bouge pas sur panne.
+- Décisions : un occupant qui n'a JAMAIS été membre n'est pas touché (c'est la bascule en privée, #16723) ; une communauté PUBLIQUE désactivée non plus (#16739 : la désactivation décide seule, un MODERATOR ne fait sortir personne).
+- Entrée revérifiée : `confirmSalonEntry` (`services/conversations/salonEntryConfirmation.ts`) relit l'appartenance APRÈS l'écriture de la ligne `Participant` sur les trois portes — `admitConversationMember` (ajout, invitation d'appel), `POST …/invite` (nouveau 403 `COMMUNITY_MEMBERS_ONLY`), jonction par lien (`joinAsRegistered`, 403 `COMMUNITY_MEMBERS_ONLY` déjà connu des clients). Démentie, la ligne se referme avant toute annonce ; relecture qui lève = démenti (fail-closed). Sautée pour le créateur et quand l'admission écrit l'entrant elle-même.
+- Témoins : `community-salon-reconciliation.test.ts` (12, neuf), `salon-entry-confirmation.test.ts` (8, neuf), `ExpiredShareLinksCleanupService.salon-reconciliation.test.ts` (2, neuf, rouges prouvés sous mutation), `community-salon-doors.test.ts` (+4, trois rouges prouvés en retirant le branchement), doubles `communityMember.findFirst` ajoutés (`salon-entry-addition-budget-20703.test.ts`).
+
+- Revue adversariale avant la PR : deux BLOQUANTS corrigés dans le lot — (1) le premier passage en production rectifiait des données durables sans feu vert : le rattrapage tourne désormais en mode `count` par défaut (il mesure et journalise `lingering`, n'écrit rien) et n'écrit qu'avec `COMMUNITY_SALON_RECONCILIATION=apply` (décision #20889, porteur) ; (2) une personne réinvitée pendant la passe pouvait ressortir : la sortie relit l'appartenance par tranche APRÈS la lecture des lignes à fermer (`stillDeparting`, témoins, rouges prouvés).
+- Suivis : #20889 (activer `apply`, décision produit), #20890 (les trois autres portes de retour, index `Conversation.communityId`, codes de refus, usage de lien rendu, annonce en double).
+- Gates locales : jest `src/__tests__/unit/routes`, `src/routes`, `src/__tests__/unit/services`, `src/services`, `src/__tests__/security`, `src/socketio`, `src/__tests__/*.test.ts` verts hors HEIF/AVIF/EXIF (binaires absents du conteneur, connu) ; cliquet `tsc-never-loaded` 76/76 ; `tsc --noEmit` 0.
+- Prochain lot recommandé : #20890, ou #20889 si le porteur tranche ; #16696 attend une mesure de staging.
+
+## 2026-11-29 — réveil 03:37 UTC
+
+- Début du run : #20891 (#16711) fusionnée dans `dev` (`60e5d37e8`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `participant-ban-core.ts`, `restore-for-me.ts` ni le pont `ensureParticipantFromMember` de `MessagingService`.
+- Lot : #20890, première moitié — les trois portes de retour restantes revérifient l'appartenance après écriture.
+- `planSalonReturn` (`services/conversations/communityMembershipSync.ts`) rend la communauté et le verdict d'un retour, que la porte remet à `confirmSalonEntry` APRÈS l'écriture ; `mayReturnToSalon`, sans plus d'appelant, retiré.
+- Débannir : un démenti referme la ligne et rend le geste comme un refus de la communauté (bannissement levé, salon non rendu, ni annonce d'arrivée ni rejointe de room). Restaurer : démenti ⇒ 403 `COMMUNITY_MEMBERS_ONLY`, ligne refermée. Pont hérité : démenti ⇒ aucune participation, aucun envoi.
+- Témoins : `community-salon-return-doors.test.ts` (+5), `MessagingService.legacyMemberCommunityLaw.test.ts` (+1 ; son double `communityMember.findFirst` rend désormais l'appartenance réelle). Rouges prouvés avant le code : 3 échecs.
+- Gates locales : `tsc --noEmit` 0 ; cliquet `tsc-never-loaded` vert après typage du double ; jest `src/__tests__/unit/routes`, `src/routes/conversations`, `src/services`, `src/__tests__/unit/services`, `src/__tests__/security`, `src/socketio` verts hors HEIF/AVIF/EXIF (binaires absents du conteneur, connu).
+- Seconde moitié détachée : #20900 (admission qui lève après écriture, index `Conversation.communityId`, codes de refus, usage de lien rendu, annonce en double).
+- Revue adversariale avant la PR : un BLOQUANT corrigé dans le lot — renommer l'écriture du débannissement (`unban.data`) la faisait sortir des deux inventaires de réactivation (`participant-reactivation-writers-sweep`, `…-rejoins-room-sweep`) ; le nom est rendu, le résultat après relecture s'appelle `served`. Corrigé aussi : sur démenti, la ligne retourne à son état d'AVANT (`withdrawTo` : `deletedForMe` d'origine pour restaurer, donc encore restaurable après réadmission ; `leftAt` du bannissement pour débannir) ; témoins de la rejointe de room et de `membershipRestored: false` sur l'événement, du créateur, d'une relecture qui lève (rouges prouvés sous mutation : 2).
+- Non bloquants rattachés à #20900 : relecture en panne non réessayable, fenêtre `conversation:join` avant la fermeture, doc-comment du rattrapage, bascule en privée entre verdict et écriture.
+- Prochain lot recommandé : #20900, ou #20889 / #20874 / #20872 si le porteur tranche.
+
+## 2026-11-29 — réveil 05:37 UTC
+
+- Début du run : #20901 (#20890) fusionnée dans `dev` (`7d230caa7`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `salonEntryConfirmation.ts`, `memberAdmission.ts`, `sharing-invite.ts`, `link-admission.ts`, `participant-ban-core.ts` ni `communitySalonExit.ts` (les PR ouvertes touchent les cercles, le jeu, les liens de partage côté audiences).
+- Lot : #20900 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `writeSalonAdmission` / `admitAndConfirmSalonEntry` (`services/conversations/salonEntryConfirmation.ts`) : une adhésion à la communauté qui lève APRÈS l'écriture de la ligne `Participant` la referme (état d'avant sur la porte de retour) et remonte ; une étape suivante qui lève, l'adhésion écrite (relue), laisse l'entrée debout ; le créateur entre toujours. Branché sur l'ajout, l'invitation, la jonction par lien et le débannissement, sous `givenBackOnFailure` (le débit du budget se rend).
+- Jonction par lien : l'adhésion d'un inscrit s'écrit désormais AVANT la room et le message d'arrivée (elle venait après tout). `releaseLinkUse` (`link-admission-claim.ts`) rend la place d'une jonction démentie ou en panne.
+- Sortie des salons : `writtenPlainExits` n'annonce que les lignes que CETTE sortie a fermées (relecture à sa date quand le `count` est court) ; un départ concurrent ne produit plus un second « X a quitté ».
+- Témoins : `salon-entry-confirmation.test.ts` (+6), `community-salon-doors.test.ts` (+5), `community-salon-return-doors.test.ts` (+2), `community-salon-exit.test.ts` (+3). Rouges prouvés en revertant chaque porte seule (1, 1, 2 et 2 échecs).
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/routes`, `src/__tests__/unit/services`, `src/__tests__/security`, `src/services`, `src/socketio`, `src/routes`, `src/__tests__/integration`, `src/__tests__/*.test.ts` verts hors HEIF/AVIF/EXIF (binaires absents du conteneur, connu) ; budgets de taille verts (`link-admission.ts` 997 lignes).
+- Revue adversariale avant la PR : non bloquante. Corrigé dans le lot : un débannissement dont l'adhésion lève ne répond plus 500 sur un ban déjà levé et non rejouable — la panne se rend comme un refus de la communauté (ban levé, salon non rendu, débit rendu, `membershipRestored: false` diffusé ; témoins, rouges prouvés) ; le double de la relecture de sortie honore désormais `isActive` et `leftAt`.
+- Détachés : #20930 (index `Conversation.communityId`, codes de refus course / panne), #20933 (un rejoin démenti perd `deletedForMe` d'avant, place de lien non rendue sur les autres refus après réservation, double panne adhésion + fermeture).
+- Prochain lot recommandé : #20933 (même famille, sécurité), puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+
+## 2026-11-29 — réveil 07:37 UTC
+
+- Début du run : #20934 (#20900) fusionnée dans `dev` (`0b928d381`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `conversationEntryAdmission.ts`, `salonEntryConfirmation.ts`, `memberAdmission.ts`, `sharing-invite.ts` ni `link-admission.ts` (les PR ouvertes touchent les cercles, le jeu, les liens côté audiences).
+- Lot : #20933 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `resolveConversationEntry` rend, sur `rejoin`, `departure: { leftAt, deletedForMe }` de la ligne choisie ; les trois portes (ajout, invitation, lien) le passent en `withdrawTo` : une réintégration démentie (retrait de la communauté, adhésion qui lève) remet la ligne à son état d'avant — un « supprimé pour moi » reste dans la corbeille et restaurable.
+- Course inverse (audit) : quand la sortie de la communauté a déjà refermé la ligne rallumée, `withdrawSalonEntry` repose la corbeille (`restoreTrash`, `deletedForMe` seul, sur une ligne inactive que personne n'y a remise).
+- `joinAsRegistered` sort dans `routes/conversations/link-admission-registered.ts` (`link-admission.ts` était à 997 lignes, il en a 849) ; tout ce qui suit `claimLinkUse` et n'aboutit pas à une entrée rend la place : ban tombé dans la fenêtre, ligne disparue, profil ou création qui lève, démenti.
+- Six gardes d'inventaire repointées sur le nouveau fichier (même loi `admitLinkEntry(`, décision dans `link-admission.ts`) : `member-activation-doors-sweep`, `membership-admission-sites`, `member-arrival-door-sweep`, `participant-reactivation-writers-sweep`, `participant-reactivation-rejoins-room-sweep`, et la garde de sécurité #6091 `link-admission-media-rights-source-guard` (lit désormais le bloc de permissions de l'inscrit là où il vit).
+- Témoins : `conversationEntryAdmission.test.ts` (+3), `community-salon-doors.test.ts` (+11), `salon-entry-confirmation.test.ts` (+3). Rouges prouvés : 12 échecs avant le code ; la corbeille reposée, 1 sous mutation.
+- Détachés : #20950 (double panne adhésion + fermeture ; plus N3/N4 de l'audit en commentaire), #20951 (l'état d'avant ne rend pas le rang, les droits ni la borne d'historique écrasés par la porte démentie).
+- Prochain lot recommandé : #20951 (même famille), puis #20950 et #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 11:37 UTC
+
+- Début du run : #20954 (#20933) ouverte, seul rouge du dispatch précédent `Tests · web` étranger (#20961), soldé sur `dev` par #20964.
+- `dev` (`2ace2ff44`) fusionnée dans la branche sans conflit (aucun fichier commun) ; client Prisma régénéré, `shared` reconstruit ; `tsc --noEmit` 0 ; 177 suites touchées vertes (2 405 témoins), cliquet `tsc-never-loaded` compris.
+- #20954 fusionnée dans `dev` à 13 h 12 UTC (`fd44f5b9f`) après le dispatch `ci.yml` vert sur `1c42444b0` ; #20933 fermée avec sa preuve.
+
+## 2026-11-29 — réveil 13:37 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `conversationEntryAdmission.ts` ni `salonEntryConfirmation.ts` (les PR ouvertes touchent les audiences, les appels Android, le jeu).
+- Lot : #20951 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `resolveConversationEntry` rend, sur `rejoin`, un instantané de toutes les colonnes que les trois portes réécrivent (`REJOIN_DEPARTURE_COLUMNS` : départ, corbeille, borne d'historique, demande, lien, avatar, type, nom, rang, langue, droits) ; `withdrawSalonEntry` le rend entier sur un démenti ; dans la course où la sortie de la communauté a déjà refermé la ligne, `restoreBefore` repose les colonnes (`leftAt` garde la date de la sortie) puis la corbeille.
+- Décisions : les colonnes requises ne sont rendues que lues (jamais `null`) ; les huit droits sont rendus explicites (un droit absent ⇒ `false`, sans quoi le composite reprenait son `@default`) ; `canViewHistory` absent se fige du côté fermé (sans lien `true`, par un lien `false`).
+- Témoins : `conversationEntryAdmission.test.ts` (+5, dont un qui relève les clés écrites dans le SOURCE des trois portes), `community-salon-doors.test.ts` (les démentis de réintégration vérifient chaque colonne d'avant), `salon-entry-confirmation.test.ts` (+2). Rouges prouvés : 11 avant le code, puis 3 sous mutation.
+- Cliquet `member-activation-doors-sweep` : l'écriture de `restoreBefore` porte `isActive: false` explicite (la ligne est déjà inactive), sans quoi le recensement la comptait activante.
+- Revue adversariale : non bloquante. Corrigé dans le lot : droits partiels, témoin des portes qui ne pouvait pas tomber, témoin de la décision `canViewHistory`. Détaché : #20993 (lien lu au moment de l'instantané, course de `restoreBefore`, `guestShareLinkId`, `shareLinkId` d'un passage précédent).
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/services`, `src/__tests__/unit/routes/conversations`, `src/services/conversations`, `src/routes/conversations`, `src/__tests__/security`, sweeps de réactivation et `tsc-never-loaded` verts hors HEIF (binaires absents du conteneur, connu).
+- Prochain lot recommandé : #20993, puis #20950 et #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 15:37 UTC
+
+- #20994 (#20951) fusionnée dans `dev` à 17 h 20 UTC (`0ba3239a8`) : `dev` a bougé deux fois pendant les dispatchs (26 commits, aucun fichier commun) ; fusionnée dans la branche, `tsc` et 241 suites rejoués sur l'arbre fusionné, preuve commentée sur la PR. #20951 fermée avec sa preuve.
+
+## 2026-11-29 — réveil 17:37 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `conversationEntryAdmission.ts`, `salonEntryConfirmation.ts`, `memberAdmission.ts`, `sharing-invite.ts` ni `link-admission*.ts` (les PR ouvertes touchent les mentions, les cercles, le temps réel, le non-lu, le jeu).
+- Lot : #20993 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- `resolveConversationEntry` : `canViewHistory` absent d'une ligne héritée entrée par lien lit `allowViewHistory` du lien d'arrivée (`departedLinkGrant`, via `guestShareLinkId` — colonne puis copie embarquée — et `linkGrantsHistory`) au lieu de se figer fermé ; lien introuvable ou identifiant malformé ⇒ fermé.
+- `restoreBefore` (`salonEntryConfirmation.ts`) : l'état d'avant ne se repose que sur une ligne qui porte encore l'empreinte de la porte démentie (`wrote` : type, rang, langue, lien) ; la corbeille se repose AVANT les colonnes. Sortie → porte B → sortie n'est plus écrasé. Deux passages de même empreinte (deux ajouts) ne se distinguent pas : assumé, écrit sur place.
+- L'ajout et l'invitation réintègrent avec `shareLinkId: null` (`REJOIN_WITHOUT_LINK`) : la ligne ne compte plus parmi les arrivées d'un lien d'un passage précédent.
+- Témoins : `conversationEntryAdmission.test.ts` (+5), `salon-entry-confirmation.test.ts` (+5, dont trois sur une ligne en mémoire qui ÉVALUE le `where`), `community-salon-doors.test.ts` (+5). Rouges prouvés : 10 avant le code, 3 avant les correctifs d'audit.
+- Revue adversariale : un BLOQUANT corrigé dans le lot — la corbeille se reposait après les colonnes, donc sous une empreinte que la première écriture venait d'effacer (la conversation sortait de « supprimé pour moi ») ; témoin réécrit contre une ligne qui évalue le `where`. Corrigé aussi : `displayName` retiré de l'empreinte (un renommage réécrit les lignes inactives), identifiant de lien malformé lu introuvable plutôt qu'en 500.
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/services`, `src/__tests__/unit/routes`, `src/services/conversations`, `src/routes/conversations`, `src/__tests__/security`, `src/__tests__/unit/*.test.ts`, `tsc-never-loaded` : 1 919 suites vertes, seule `UploadProcessor.heif-conversion` rouge (binaire `heif-convert` absent du conteneur, connu).
+- Prochain lot recommandé : #20950, puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 19:37 UTC
+
+- Début du run : #21024 (#20993) fusionnée dans `dev` (`216331252`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `salonEntryConfirmation.ts`, `communitySalonReconciliation.ts` ni `ExpiredShareLinksCleanupService.ts` (les PR ouvertes touchent le jeu, le non-lu, Android).
+- Lot : #20950 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule. Option B de l'issue : la fermeture manquée devient rejouable, sans toucher la population du rattrapage (A attend le porteur, #20889).
+- `withdrawSalonEntry` (`salonEntryConfirmation.ts`) se scinde : `closeSalonEntry` (la fermeture, qui rejette) et l'inscription au registre des fermetures manquées quand elle lève (`salonWithdrawalBacklog.ts` : hachage Redis `salon-withdrawal:pending`, un champ par ligne `Participant`, repli mémoire borné du processus ; ne garde que les identifiants, la date, l'état d'avant et l'empreinte de quatre colonnes — ni nom, ni présence).
+- `replayMissedSalonWithdrawals` (`salonWithdrawalReplay.ts`) rejoue chaque entrée au balayage horaire, avant le rattrapage des anciens membres et quel que soit `COMMUNITY_SALON_RECONCILIATION` : devenu membre ou créateur ⇒ soldée sans fermeture ; relecture ou fermeture en panne ⇒ gardée ; sinon la même fermeture (même `leftAt`, même état d'avant, dates relues).
+- Témoins : `salon-withdrawal-replay.test.ts` (12, sur une base en mémoire qui évalue le `where`), `ExpiredShareLinksCleanupService.salon-reconciliation.test.ts` (+2). Rouges prouvés : 7 échecs sans l'inscription, 1 sans la relecture de l'appartenance.
+- Revue adversariale avant la PR : BLOQUANTE, corrigée dans le lot. Le rejeu relit désormais la garde entière (`stillRefused` : salon toujours dans la même communauté, toujours gardée, ni créateur ni membre), ferme seulement le passage inscrit avec son état d'avant (un autre passage actif se ferme à la date du rejeu, sans rien reposer ; une ligne déjà fermée n'est jamais réécrite), puis met fin à l'appartenance vivante (`endConversationMembership`). Le registre ne garde plus le nom, l'avatar ni l'identifiant d'un tiers, expire à sept jours, se solde seulement sur la valeur lue, et une passe à la fois tient la main (`SET NX EX`). Rouges prouvés sous cinq mutations (garde, fin d'appartenance, nom, passage, solde).
+- Détaché : #21034 (retrait de la conversation côté client, course relecture → fermeture, famine, cache des autres instances, persistance Redis).
+- Prochain lot recommandé : #21034, puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 21:37 UTC
+
+- Début du run : #21035 (#20950) ouverte, dispatch `ci.yml` 46304533045 vert sur `f21ae0875`.
+- `dev` (`1fbae722f`, 20 commits : mentions, réactions, non-lu) fusionnée dans la branche sans conflit (aucun fichier commun) ; client Prisma régénéré, `shared` reconstruit ; `tsc --noEmit` 0 ; 117 suites touchées vertes (1 369 témoins), `tsc-never-loaded` compris.
+- #21035 fusionnée dans `dev` (`d1cbe6592`), #20950 fermée avec sa preuve. Branche distante non supprimée (proxy).
+- Lot suivant dans le même réveil : #21034 (même milestone), passerelle seule.
+- `salonWithdrawalReplay.ts` : quand le rejeu referme, `conversation:participant-left` part vers `user:<personne>` SEULE (identifiants, `displayName` vide, `leftAt` écrit), après la fin d'appartenance ; aucun avis « X a quitté ».
+- Course relecture → fermeture : la garde se relit APRÈS la fermeture (`settleAfterClosure`, trois issues `reopened` / `still-closed` / `rewritten`). Devenue membre ou créatrice entre-temps, la ligne se rouvre dans l'état lu juste avant, seulement si elle porte encore la date écrite et n'est pas bannie (`unsetOrNull(bannedAt)`). Rallumée ou refermée par quelqu'un d'autre : ni annonce ni fin d'appartenance. Le solde du registre suit la décision.
+- La fermeture exige dans son `where` chaque valeur scalaire lue juste avant (`unchangedSince`) : une écriture concurrente fait rater la fermeture du passage plutôt que d'être annulée par la réouverture ; une colonne requise lue nulle n'est jamais réécrite à null ; la date écrite est toujours une date (un `withdrawTo` sans `leftAt` écrit la date de la porte démentie).
+- Cliquet `member-activation-doors-sweep` : la réouverture est inventoriée (exemptée, raison écrite : date et bannissement dans le `where`).
+- Mesure du point 5 : dans le dépôt, Redis de production et de staging en `--appendonly yes` sur volume nommé ; la production porte `volatile-lru`, qui peut évincer le hachage (il a une expiration). Hôte non vérifiable depuis le conteneur. Détaché avec la famine et le cache des autres instances : #21054.
+- Témoins : `salon-withdrawal-replay-client-race.test.ts` (8, base en mémoire qui évalue le `where`), double de `salon-withdrawal-replay.test.ts` complété (`participant.findFirst`). Rouges prouvés : 2 avant le code, 1 sous mutation du bannissement, 4 témoins d'audit sur le code d'avant l'audit.
+- Revue adversariale : BLOQUANTE (un membre réadmis dans la fenêtre était annoncé parti et sorti des rooms), corrigée dans le lot avec les points 2, 3 et 5 ; restent notés dans #21054 : arrêt du processus entre fermeture et solde, salon passé dans une autre communauté privée (la réouverture rend l'état d'avant le rejeu, comme avant le lot).
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/services/conversations`, `src/services/conversations`, `ExpiredShareLinksCleanupService*`, `tsc-never-loaded`, `server-emit-door-sweep`, `src/__tests__/unit/routes/conversations`, `src/__tests__/security` : 167 suites, 1 750 témoins verts.
+- Prochain lot recommandé : #21054, puis #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-29 — réveil 23:37 UTC
+
+- Début du run : #21057 (#21034) fusionnée dans `dev` (`566cf1fa8`) ; aucune PR de la routine ouverte ; aucune branche vivante sur `salonWithdrawalBacklog.ts` ni `salonWithdrawalReplay.ts`.
+- Lot : #21054 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule.
+- Éviction : le hachage `salon-withdrawal:pending` ne porte plus d'expiration (la production tourne Redis en `volatile-lru`, qui n'évince que les clés à expiration) ; `persist` à chaque inscription et à chaque passe qui le trouve non vide ; la rétention de sept jours se tient entrée par entrée et l'abandon s'écrit en erreur. Hôte non mesuré (injoignable) : une politique `allkeys-*` rouvrirait le trou, c'est écrit dans la décision.
+- Famine : `salon-withdrawal:attempts` compte les passes qui GARDENT une entrée (seulement l'entrée lue, remis à zéro par une nouvelle inscription, effacé au solde, orphelins retirés à la lecture) ; erreur à chaque passe au-delà de 24 ; le lot se compose les moins tentées d'abord.
+- Inter-instances : décision écrite de ne rien ajouter (une seule instance de passerelle ; même borne de 30 s que toutes les portes qui referment une ligne ; à faire pour le cache ENTIER le jour du passage à plusieurs instances). Décision : `services/gateway/decisions/2026-11-29-le-registre-des-fermetures-de-salon-manquees-n-expire-pas-21054.md`.
+- Témoins : `salon-withdrawal-backlog-durability.test.ts` (13). Rouges prouvés : 8 avant le code, 1 sous mutation du tri, 2 sous retour de l'expiration, 3 sous mutation des correctifs d'audit.
+- Revue adversariale : non bloquante ; corrigés dans le lot les quatre constats faibles (compteur orphelin, tentative héritée par une réinscription, hachage hérité gardant son expiration jusqu'à la prochaine inscription, compteur mémoire non retiré à l'éviction de la part mémoire).
+- Gates locales : `tsc --noEmit` 0 ; 174 suites (balayages, cliquets, gardes, décisions, conversations, rejeu), 1 605 témoins verts.
+- Prochain lot recommandé : #20930 ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-30 — réveil 01:37 UTC
+
+- Début du run : #21077 (#21054) ouverte, dispatch `ci.yml` 46327092132 en cours sur `81c0297f7` ; `dev` n'avait touché aucun de ses fichiers. Il est passé au vert à 02:04 UTC et une session parallèle l'a fusionnée dans `dev` (`e9190e167`) et a fermé #21054 avec sa preuve, quelques secondes avant ce run.
+- Lot suivant dans le même réveil : #20930 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu »), passerelle seule ; aucune branche vivante sur ces chemins (#21066 touche `schema.prisma`, un autre modèle).
+- `checkSalonEntry` (`salonEntryConfirmation.ts`) rend `confirmed | withdrawn | unverifiable` ; les deux derniers referment la ligne pareillement (fail-closed). `confirmSalonEntry` reste la projection booléenne (envoi depuis l'ancienne collection, débannissement : aucune cause à dire). `admitAndConfirmSalonEntry` devient `admitAndCheckSalonEntry`.
+- Codes : course sur `POST /conversations/:id/participants` (forme `userId`) ⇒ 403 `COMMUNITY_MEMBERS_ONLY` (au lieu de `COMMUNITY_INVITE_FORBIDDEN`, l'appelant étant admin) ; forme en lot ⇒ `not-community-member` / `unavailable` par personne ; relecture en panne ⇒ 503 `COMMUNITY_MEMBERSHIP_UNVERIFIABLE` sur l'ajout, l'invitation, la jonction par lien (usage rendu) et `restore-for-me`. 503 déclaré dans les cinq schémas de réponse.
+- `Conversation @@index([communityId], map: "Conversation_communityId_idx")` et `packages/shared/prisma/migrations/2026-11-30-conversation-community-id-index.mongodb.js` (idempotente, DRY_RUN, mesure `explain` avant/après écrite dans l'en-tête). **Non jouée** : staging d'abord ; production avec le feu vert du porteur, après `db.Conversation.getIndexes()`.
+- Témoins : `salon-entry-confirmation.test.ts` (+5), `community-salon-doors.test.ts` (+4, un réécrit), `community-salon-return-doors.test.ts` (+1), `conversation-community-id-index-migration.test.ts` (5). Rouges prouvés : 11 avant le code.
+- Revue adversariale : non bloquante. Corrigés dans le lot : 503 non déclaré (les SDK iOS et Android rejouent un 503 trois fois ; sans danger, chaque rejeu repart du verdict — écrit sur place), limite « `unverifiable` ne garantit pas une ligne fermée si la fermeture lève » écrite, témoin en lot renforcé. Détaché : #21089 (la porte d'appel dit encore « refus » sur une panne).
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/routes`, `src/__tests__/security`, `src/routes/__tests__`, `src/__tests__/unit/services/conversations`, `src/services/conversations`, `src/routes/conversations`, `src/__tests__/route-manifest`, `tsc-never-loaded` : 1 114 suites, 16 293 témoins verts.
+- Prochain lot recommandé : #21089 (petit), puis le doublon `isActive` + `deletedAt` de `Community` / `CommunityMember` ; #20889 / #20874 / #20872 attendent le porteur.
+
+## 2026-11-30 — réveil 03:37 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `call-invite-events.ts` ni `call-control-law.ts` (les PR ouvertes touchent le verrou de batterie, le bandeau du jeu, les réactions, les défis).
+- Lot : #21089 (détaché de #20930), tranche verticale passerelle + iOS + web + Android.
+- `CALL_CONTROL_ERROR_CODES` gagne `SERVICE_UNAVAILABLE` (« rien n'est refusé, réessayer ») ; `call:invite-participant` rend ce code quand l'admission répond `unavailable` (relecture d'appartenance en panne), sur l'entrée directe comme après la bascule vers un groupe (`admissionRefusal`). `not-community-member` et tout autre outcome restent `PERMISSION_DENIED`. Toujours fail-closed : personne ne sonne, rien n'est noté.
+- Rétrocompatibilité : les trois clients lisent le code comme une chaîne et retombent sur leur phrase générique devant un code inconnu (web `decodeControlAck` ⇒ `INTERNAL_ERROR`, iOS `default`, Android `else`) ; un ancien client affiche donc « Impossible d'inviter cette personne » au lieu de « Vous n'avez pas ce droit ». Aucun SDK ne rejoue un accusé socket de lui-même.
+- Clients : web `callControls.error.unavailable` (7 catalogues), iOS `call.invite.unavailable` (xcstrings, 7 langues), Android `CallInviteNotice.Unverifiable` + `call_invite_unavailable` adopté depuis la clé iOS (manifeste `calls-invite-unavailable-21089.json`, régénéré par `xcstrings_to_android.py`).
+- Témoins : `call-invite-events.test.ts` (+3 ; rouges prouvés : 2 avant le code), `call-control-text.test.ts` (+1, rouge prouvé), `CallControlsControllerTests.swift` (7 phrases distinctes), `CallInviteBoardTest.kt` (+1).
+- Revue adversariale non lancée : le lot ne change aucune garde (même refus, autre mot).
+- Fin du run : #21099 fusionnée dans `dev` (`7a9cbc81f`) ; ci et android verts, iOS vert après un rejeu du shard 1 (plantage étranger `ConversationMediaGalleryStripScrollTests`). #21089 fermée avec sa preuve.
+
+## 2026-11-30 — réveil 05:37 UTC
+
+- Début du run : aucune PR de la routine ouverte ; aucune branche vivante sur `routes/communities/`, `communities-oversight.ts` ni `communityMembershipSync.ts` (les PR ouvertes touchent le jeu, les cercles, les réactions).
+- Lot : le doublon `isActive` + `deletedAt` / `leftAt` de `Community` / `CommunityMember` (règle « pas de booléen + horodatage »). Issue ouverte : #21104, milestone neuf « Une communauté et ses membres disent leur état par une seule date » (échéance 2026-12-14), plan en trois étapes (écritures disciplinées + migration de cohérence ; lectures sur la date ; retrait de la colonne). Ce lot = étape 1, passerelle seule.
+- Mesure : 205 occurrences de `isActive` liées aux communautés dans la passerelle hors tests, toutes les lectures décident sur lui ; les trois clients le lisent sur le fil (`communitySchema`, `communityMemberSchema`, `MeeshyCommunity.swift`, admin web) : il reste servi.
+- `services/community-activity-pair.ts` (`memberDeparture`, `memberReturn`, `communityActivity`) : seule source d'écriture de la paire ; les neuf sites y passent (`membership.ts` ×2, `members.ts` ×2, `admission.ts`, `communityMembershipSync.ts`, `deactivateDeletedAccountCommunityMemberships.ts`, `communities-oversight.ts`), sans changement de comportement.
+- Cliquet AST `community-activity-pair-write-sweep.test.ts` : toute clé de la paire posée en littéral dans `data` / `create` / `update` d'une écriture Prisma sur `communityMember` / `community` est rouge ; un `where` qui lit `isActive` et les arguments d'une fonction nommée sont permis, un `.map(...)` est traversé.
+- Migration `packages/shared/prisma/migrations/2026-11-30-community-activity-pair-coherence.mongodb.js` : à blanc par défaut, répare la DATE sur ce que dit `isActive` (jamais l'inverse : une réparation n'ouvre ni ne ferme un accès), bornes HAUTES pour une date perdue (heure du script pour un départ, `updatedAt` pour une désactivation), filtre répété à l'écriture, cite au plus vingt `_id` par cas, compte sans les toucher les lignes sans `isActive` et les communautés actives ET datées. **Non jouée** : #21108 (staging d'abord ; production avec le feu vert du porteur).
+- Revue adversariale : BLOQUANTE sur la migration, corrigée dans le lot. (1) Effacer `deletedAt` d'une communauté active la rendait visible sur les profils et les « communautés en commun » (`open-communities.ts`, `inCommon.ts` lisent les deux colonnes) : comptée, jamais réparée, décision #21107. (2) `leftAt: joinedAt` fabriquait une fausse preuve « pas entré depuis » pour `nobodyEnteredSince` : borne haute. Corrigé aussi : le cliquet juge une écriture imbriquée sur le modèle de sa relation et refuse un `data` non littéral (inventaire raisonné : `settings.ts`), retour arrière vérifié écrit dans l'en-tête. Restent dits sur place : receveur aliasé ou indexé non vu.
+- Témoins : `community-activity-pair.test.ts` (4), cliquet (5), migration (7, base en mémoire à sémantique Mongo brute). Rouges prouvés : module absent, les neuf sites signalés par le cliquet avant le passage, 2 mutations du script (écriture à blanc, filtre non répété), 3 témoins d'audit sur le script d'avant l'audit, inventaire `NON_LITERAL_DATA` retiré.
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/*.test.ts`, `src/__tests__/security`, `src/__tests__/unit/{migrations,routes,services}`, `src/routes`, `src/services` : seules les six suites HEIF / AVIF / jpegtran rouges (binaires absents du conteneur, connu).
+
+## 2026-11-30 — réveil 09:37 UTC
+
+- Début du run : #21109 (#21104) fusionnée dans `dev` (`4baa4e848`) par la session parallèle de 05:37 ; aucune PR de la routine ouverte. #21110 attend #21108 (staging) et #21107 (décision) : lot suivant pris ailleurs.
+- Lot : #19379 (milestone « Personne n'est ajouté en masse à une communauté, ni à son insu ») — les communautés en commun portent leur nombre de membres. Aucune branche vivante sur `services/relations/inCommon.ts` ni `routes/users/in-common.ts`.
+- `commonCommunities` (`services/relations/inCommon.ts`) sert `memberCount` : l'effectif ACTIF, lu par un seul `communityMember.groupBy` sur l'index `[communityId, isActive, joinedAt]`, limité aux communautés de la PAGE (jamais un `_count` relationnel sur les mille lignes du balayage) ; communauté sans ligne active comptée ⇒ 0. Aucune lecture sur une partie verrouillée. Schéma de réponse : `memberCount` déclaré.
+- Clients : iOS lit déjà le champ facultatif (`UserInCommon.swift`, `ProfileInCommonParts.swift`) ; web et Android ne consomment pas encore `in-common` (#19343, #19414, ouvertes) — rien à changer de leur côté, un ancien client ignore le champ.
+- Témoins : `in-common.test.ts` (+4, un témoin réécrit). Rouges prouvés : 4 avant le code, 2 sous mutation (filtre `isActive` retiré).
+- Revue adversariale non lancée : le lot ne touche aucune garde (la partie reste derrière le même verdict, et le lecteur est membre de chaque communauté comptée).
+- Gates locales : `tsc --noEmit` 0 ; jest `src/__tests__/unit/routes/users`, `src/__tests__/security`, `src/__tests__/route-manifest`, `src/routes/__tests__`, `src/__tests__/unit/services/relations`, `tsc-never-loaded` : 169 suites, 1 600 témoins verts.
+- Fin du run : dispatch `ci.yml` 46393692251 vert sur `48d5bcb86` (le job « Android coque » rejoué une fois : Maven Central avait rendu 429) ; `dev` (`f37e1a635`, aucun fichier commun) fusionnée dans la branche, `tsc` 0 et 110 suites touchées vertes sur l'arbre fusionné.
+- Prochain lot recommandé : #19343 (web : la fiche d'un autre montre ce que nous avons en commun) ou #21108 sur staging ; #21110 attend #21108 et #21107 ; #20889 / #20874 / #20872 attendent le porteur.

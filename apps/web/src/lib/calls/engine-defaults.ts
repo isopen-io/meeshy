@@ -1,4 +1,5 @@
 import { apiDeps } from '@/lib/api/deps';
+import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
@@ -8,23 +9,24 @@ import { safeLocalStorage } from '@/lib/storage';
 import { onConnectionChange } from '../device/capability-tier';
 
 import { fetchActiveCallId } from './active-call';
-import { deviceLabel } from './call-analytics';
+import { lazyCallReports } from './call-analytics-lazy';
 import type { CaptionsContext, CaptionsPort } from './call-captions-controller';
 import { callLensStore } from './call-lens-store';
 import { createCameraEffects } from './camera-effects';
+import { repairEndedCall } from './ended-call-repair';
 import { browserConnection, dataProfileOf, opusShapeFor, type DataProfile } from './call-data-profile';
 import { browserPreferenceStorage, preferredInputs, writeDevicePreference } from './call-devices';
 import { acquireCallMedia, acquireCamera, acquireChosenInput, acquireDisplay } from './call-media';
 import { createJournalRecorder, type JournalRecorder } from './call-network-journal-recorder';
 import { createCallJournalStore } from './call-network-journal-store';
 import { shapeOpusSdp } from './call-opus-sdp';
+import { shapeVideoSdp, videoShapeFor } from './call-video-sdp';
 import type { QualityLoop, QualityLoopDeps } from './call-quality-loop';
 import { callStore } from './call-store';
 import { playCue, primeTones, startTone, stopTone } from './call-tones';
 import { currentCallTransport } from './call-transport';
 import type { CallEngineDeps } from './engine';
 import { createPeerLink } from './peer-link';
-import { acquireRearCamera } from './rear-camera';
 import { selfZoomStore, sentZoom } from './self-zoom';
 import { browserColorSupport, videoEffectsStore } from './video-effects';
 
@@ -114,6 +116,13 @@ const cameraEffects = createCameraEffects({
   loadPipeline: () => import('./video-effects-pipeline').then((module) => (camera, settings) => module.createEffectsPipeline(camera, settings)),
 });
 
+/**
+ * Les rapports d'un appel (`call:analytics`, `call:quality-report`) sont un
+ * chunk à part (`budgets.json` › `call_analytics_report`, #19894), préchargé
+ * dès que le moteur se charge : s'il manque, l'appel continue sans eux.
+ */
+const reports = lazyCallReports(() => import('./call-analytics-report').then((module) => ({ analyticsPayload: module.browserAnalyticsPayload, qualityReport: module.qualityReport })));
+
 export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
   journalRecorder();
   return {
@@ -121,11 +130,11 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
     viewerId,
     fetchActiveCallId: (conversationId) => fetchActiveCallId(apiDeps, conversationId),
     acquireMedia: (options) => acquireCallMedia({ ...options, ...preferredInputs(), profile: currentProfile() }),
-    acquireCamera: (facing) => (facing === 'environment' ? acquireRearCamera({ profile: currentProfile() }) : acquireCamera({ facing, cameraId: preferredInputs().cameraId, profile: currentProfile() })),
-    acquireCameraDevice: (deviceId) => acquireChosenInput({ kind: 'camera', deviceId }),
+    acquireCamera: (facing) => (facing === 'environment' ? import('./rear-camera').then((module) => module.acquireRearCamera({ profile: currentProfile() })) : acquireCamera({ facing, cameraId: preferredInputs().cameraId, profile: currentProfile() })),
+    acquireCameraDevice: (deviceId) => acquireChosenInput({ kind: 'camera', deviceId, profile: currentProfile() }),
     rememberCamera: (deviceId) => void writeDevicePreference(browserPreferenceStorage(), 'camera', deviceId),
     acquireDisplay: () => acquireDisplay(),
-    createLink: (link) => createPeerLink({ ...link, shapeSdp: (sdp) => shapeOpusSdp(sdp, opusShapeFor(currentProfile())) }),
+    createLink: (link) => createPeerLink({ ...link, shapeSdp: (sdp) => shapeVideoSdp(shapeOpusSdp(sdp, opusShapeFor(currentProfile())), videoShapeFor(currentProfile())) }),
     cameraEffects,
     createStream: defaultCreateStream,
     now: Date.now,
@@ -138,7 +147,8 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
     createQualityLoop: lazyQualityLoop,
     watchNetwork: watchBrowserNetwork,
     platform: () => (__SHELL__ ? 'android-shell' : 'web'),
-    deviceModel: () => (typeof navigator === 'undefined' ? 'web' : deviceLabel(navigator.userAgent)),
+    reports,
     createCaptions: lazyCaptions,
+    onJoinRefusedEnded: (ended) => repairEndedCall(appQueryClient, ended),
   };
 }

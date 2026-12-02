@@ -85,16 +85,7 @@ import {
  * diverge ENCORE. Une entrée réparée fait rougir la garde jusqu'à ce qu'on la
  * retire — c'est ce qui distingue un inventaire d'un baseline.
  */
-const INVENTAIRE: ReadonlyMap<string, string> = new Map([
-  [
-    'user:preferences-updated',
-    "#18120 — l'aiguillage `.raw` n'implémente que la moitié de son discriminant : il teste " +
-      '`conversationId` et jamais `communityId`, donc la portée COMMUNAUTÉ tombe dans la branche ' +
-      "« sinon », qui décode `UserPreferencesUpdatedEvent` — dont `category` est requis et que cette " +
-      "portée ne porte pas. Épingler, masquer ou mettre en sourdine une communauté depuis un autre " +
-      'appareil ne se propage pas sur iOS.',
-  ],
-]);
+const INVENTAIRE: ReadonlyMap<string, string> = new Map();
 
 const swift = readSwift();
 const contract = readContractPayloads();
@@ -139,6 +130,13 @@ describe('la FORME des charges socket — ce qu\'iOS EXIGE, ce que le contrat D�
       ),
     ];
     expect(undeclared, `hors contrat : ${undeclared.join(', ')}`).toEqual([]);
+  });
+
+  it('lit les routes posées par un RELAIS générique, pas seulement `route(` et `.raw(` (#19650)', () => {
+    const relayed = named.filter((route) => route.file.endsWith('MessageSocketManager+CallControls.swift')).map((route) => route.event);
+    expect(relayed).toEqual(
+      expect.arrayContaining(['call:participant-invited', 'call:invite-declined', 'call:conversation-changed']),
+    );
   });
 
   it("confronte toujours autant d'événements du contrat qu'à la dernière mesure", () => {
@@ -233,7 +231,10 @@ describe('la FORME des charges socket — ce qu\'iOS EXIGE, ce que le contrat D�
     ].sort();
 
     expect(silentRaw).toEqual(['auth:session-revoked', 'auth:token-expired', 'heartbeat:ack', 'talkie:chunk']);
-    expect(manual.length, `types à init(from:) manuel : ${manual.join(', ')}`).toBe(26);
+    // 34 le 2026-11-18 : InactivityAlertRaised et InactivityAlertCleared (#18738), décodeurs TOLÉRANTS comme ceux du téléphone injoignable.
+    // 36 le 2026-11-19 : PhoneCallStarted et PhoneCallEnded (#18753), décodeurs TOLÉRANTS sur le modèle de l'inactivité.
+    // 38 le 2026-11-19 : FallDetected et FallCleared (#18748), décodeurs TOLÉRANTS (annonce et raison inconnues tues).
+    expect(manual.length, `types à init(from:) manuel : ${manual.join(', ')}`).toBe(38);
   });
   /**
    * Le SECOND niveau (#18116). Trois événements de commentaire y rendent la MÊME divergence —

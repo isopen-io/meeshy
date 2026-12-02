@@ -43,6 +43,9 @@ class NotificationTypeToggleTest {
         friendContentEnabled = false,
         contactActivityEnabled = false,
         gameEnabled = false,
+        deviceBatteryEnabled = false,
+        deviceUnreachableEnabled = false,
+        bloodProximityEnabled = false,
     )
 
     /**
@@ -274,6 +277,30 @@ class NotificationTypeToggleTest {
     }
 
     @Test
+    fun deviceBatteryFollowsItsOwnToggle() {
+        assertThat(NotificationTypeToggle.isEnabled("device_battery", allOn)).isTrue()
+        assertThat(NotificationTypeToggle.isEnabled("device_battery", allOn.copy(deviceBatteryEnabled = false))).isFalse()
+        assertThat(NotificationTypeToggle.isEnabled("device_battery", allOn.copy(contactActivityEnabled = false))).isTrue()
+    }
+
+    @Test
+    fun inactivitySignalsHaveNoToggleAndSurviveEveryToggleOff() {
+        listOf("wellness_check", "inactivity_alert").forEach { type ->
+            assertThat(NotificationTypeToggle.isEnabled(type, allOff)).isTrue()
+            assertThat(NotificationTypeToggle.isEnabled(type, allOn.copy(systemEnabled = false))).isTrue()
+            assertThat(NotificationTypeToggle.coveredTypes).contains(type)
+        }
+    }
+
+    @Test
+    fun deviceUnreachableFollowsItsOwnToggle() {
+        assertThat(NotificationTypeToggle.isEnabled("device_unreachable", allOn)).isTrue()
+        assertThat(NotificationTypeToggle.isEnabled("device_unreachable", allOn.copy(deviceUnreachableEnabled = false))).isFalse()
+        assertThat(NotificationTypeToggle.isEnabled("device_unreachable", allOn.copy(deviceBatteryEnabled = false))).isTrue()
+        assertThat(NotificationTypeToggle.isEnabled("device_battery", allOn.copy(deviceUnreachableEnabled = false))).isTrue()
+    }
+
+    @Test
     fun contactJoinedFollowsContactRequestAndRecentlyActiveFollowsContactActivity() {
         assertThat(NotificationTypeToggle.isEnabled("contact_joined", allOn.copy(contactRequestEnabled = false))).isFalse()
         assertThat(NotificationTypeToggle.isEnabled("contact_joined", allOn.copy(contactActivityEnabled = false))).isTrue()
@@ -288,6 +315,7 @@ class NotificationTypeToggleTest {
         val off = allOn.copy(gameEnabled = false)
         listOf(
             "game_duo_invited", "game_duo_accepted", "game_league_result", "game_season_step", "game_mission_window",
+            "game_flame_evening",
         ).forEach { assertThat(NotificationTypeToggle.isEnabled(it, off)).isFalse() }
         assertThat(NotificationTypeToggle.isEnabled("level_up", off)).isTrue()
         assertThat(NotificationTypeToggle.isEnabled("badge_earned", off)).isTrue()

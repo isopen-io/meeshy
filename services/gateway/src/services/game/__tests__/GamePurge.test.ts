@@ -42,7 +42,7 @@ function schemaModels(): SchemaModel[] {
 const MODELS = schemaModels();
 
 /** Les noms qui disent « jeu » même quand leur documentation ne cite pas d'issue. */
-const GAME_NAME = /^(Game|League|Atlas|Achievement|DailyMission|GloryLedger|MeeshLedger|EngagementQuota|EngagementPostPoints|AffiliateVisit)/;
+const GAME_NAME = /^(Game|League|Atlas|Achievement|DailyMission|GloryLedger|MeeshLedger|EngagementQuota|EngagementPostPoints|ConversationEngagement|EngagementConversationCredit|EngagementSignatureCredit|AffiliateVisit)/;
 
 /** Les modèles du schéma qui portent une ligne PAR COMPTE et se réclament du jeu (issues #9373 à #9392, ou nom de jeu). */
 const gameModelsInSchema = MODELS
@@ -77,7 +77,7 @@ describe('exhaustivité de la purge', () => {
 describe('purgeGameData', () => {
   const seed = () => {
     const db = fakeGameDb();
-    seedUser(db, { levelRecord: 40, prestige: 2, prestigeLevelRecords: [120, 100], flameFreezes: 1, guideSeen: ['a'], publicLeagueConsentAt: new Date(), publicLeagueConsentVersion: 'v1' });
+    seedUser(db, { levelRecord: 40, prestige: 2, prestigeLevelRecords: [120, 100], flameFreezes: 1, flameFreezeGiftDay: '2026-10-01', guideSeen: ['a'], publicLeagueConsentAt: new Date(), publicLeagueConsentVersion: 'v1' });
     seedUser(db, { levelRecord: 10 }, OTHER);
     for (const [model, rows] of Object.entries({
       dailyMission: [{ id: 'a', userId: USER }, { id: 'a2', userId: OTHER }],
@@ -96,6 +96,10 @@ describe('purgeGameData', () => {
       engagementPostPoints: [{ id: 'o', userId: USER, postId: 'p1', totalPoints: 4 }, { id: 'o2', userId: OTHER, postId: 'p1', totalPoints: 7 }],
       gamePhotoMoment: [{ id: 'q', userId: USER, stepId: 'start' }, { id: 'q2', userId: OTHER, stepId: 'start' }],
       engagementActStreak: [{ id: 'r', userId: USER, act: 'story' }, { id: 'r2', userId: OTHER, act: 'story' }],
+      conversationEngagement: [{ id: 's', userId: USER, conversationId: 'c1', totalPoints: 12 }, { id: 's2', userId: USER, conversationId: 'c2', totalPoints: 3 }, { id: 's3', userId: OTHER, conversationId: 'c1', totalPoints: 9 }],
+      engagementConversationCredit: [{ id: 't', userId: USER, axisKey: 'conversation.private', conversationId: 'c1' }, { id: 't2', userId: OTHER, axisKey: 'conversation.private', conversationId: 'c1' }],
+      engagementSignatureCredit: [{ id: 'u', userId: USER, axisKey: 'conversation.private', signature: 'sig', conversationId: 'c1' }, { id: 'u2', userId: OTHER, axisKey: 'conversation.private', signature: 'sig', conversationId: 'c1' }],
+      gameGroupChallengePart: [{ id: 'v', challengeId: 'c1', userId: USER, count: 2 }, { id: 'v2', challengeId: 'c1', userId: OTHER, count: 3 }],
       gameDuo: [{ id: 'n', inviterId: USER, inviteeId: OTHER }, { id: 'n2', inviterId: OTHER, inviteeId: USER }, { id: 'n3', inviterId: OTHER, inviteeId: '68a0000000000000000000ff' }],
     })) (db as unknown as Record<string, { rows: unknown[] }>)[model]!.rows.push(...rows);
     return db;
@@ -115,6 +119,7 @@ describe('purgeGameData', () => {
     expect(db.gameDuo.rows.map((r) => r.id)).toEqual(['n3']);
     expect(db.gamePhotoMoment.rows.map((r) => r.id)).toEqual(['q2']);
     expect(db.engagementActStreak.rows.map((r) => r.id)).toEqual(['r2']);
+    expect(db.gameGroupChallengePart.rows.map((r) => r.id)).toEqual(['v2']);
   });
 
   it('retire ce que les posts ont rapporté au compte (#9569) — la trace de ses gestes post par post —, pas ce qu’ils ont rapporté aux autres', async () => {
@@ -123,6 +128,24 @@ describe('purgeGameData', () => {
 
     expect(summary.deleted.engagementPostPoints).toBe(1);
     expect(db.engagementPostPoints.rows.map((r) => r.id)).toEqual(['o2']);
+  });
+
+  it('retire ce que ses conversations ont rapporté au compte (#9585), pas ce qu’elles ont rapporté aux autres', async () => {
+    const db = seed();
+    const summary = await purgeGameData(db.prisma, USER);
+
+    expect(summary.deleted.conversationEngagement).toBe(2);
+    expect(db.conversationEngagement.rows.map((r) => r.id)).toEqual(['s3']);
+  });
+
+  it('retire aussi la mémoire des conversations créditées et des ensembles de membres (#9585), pas celle des autres', async () => {
+    const db = seed();
+    const summary = await purgeGameData(db.prisma, USER);
+
+    expect(summary.deleted.engagementConversationCredit).toBe(1);
+    expect(summary.deleted.engagementSignatureCredit).toBe(1);
+    expect(db.engagementConversationCredit.rows.map((r) => r.id)).toEqual(['t2']);
+    expect(db.engagementSignatureCredit.rows.map((r) => r.id)).toEqual(['u2']);
   });
 
   it('dépersonnalise les dons faits aux autres (actorId), sans supprimer leur historique', async () => {
@@ -135,7 +158,7 @@ describe('purgeGameData', () => {
   it('efface les colonnes de jeu et le consentement de ligue du compte, pas ceux des autres', async () => {
     const db = seed();
     await purgeGameData(db.prisma, USER);
-    expect(db.user.rows.find((u) => u.id === USER)).toMatchObject({ publicLeagueConsentAt: null, publicLeagueConsentVersion: null, levelRecord: null, prestige: null, prestigeLevelRecords: [], flameFreezes: null, guideSeen: [] });
+    expect(db.user.rows.find((u) => u.id === USER)).toMatchObject({ publicLeagueConsentAt: null, publicLeagueConsentVersion: null, levelRecord: null, prestige: null, prestigeLevelRecords: [], flameFreezes: null, flameFreezeGiftDay: null, guideSeen: [] });
     expect(db.user.rows.find((u) => u.id === OTHER)!.levelRecord).toBe(10);
   });
 
@@ -294,6 +317,19 @@ describe('un compte qui a beaucoup joué n’est pas purgé à moitié (#9481)',
     expect(summary.leagueGroupsTouched).toBe(COUNT);
     expect(db.leagueMembership.rows.every((m) => m.userId === PARTNER)).toBe(true);
     expect(db.leagueGroupWeek.rows.every((g) => g.memberCount === 1)).toBe(true);
+  });
+});
+
+describe('le jour du retour (#20218)', () => {
+  it('la purge efface le jour du dernier retour du compte, pas celui des autres', async () => {
+    const db = fakeGameDb();
+    seedUser(db, { gameWelcomeBackDay: '2026-10-20' });
+    seedUser(db, { gameWelcomeBackDay: '2026-10-11' }, OTHER);
+
+    await purgeGameData(db.prisma, USER);
+
+    expect(db.user.rows.find((u) => u.id === USER)!.gameWelcomeBackDay).toBeNull();
+    expect(db.user.rows.find((u) => u.id === OTHER)!.gameWelcomeBackDay).toBe('2026-10-11');
   });
 });
 

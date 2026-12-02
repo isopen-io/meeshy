@@ -45,6 +45,7 @@ final class CallControlsControllerTests: XCTestCase {
     private final class MockHost: CallControlsHosting {
         var controlsCallId: String? = "call-1"
         var moderatorMutes = 0
+        var adoptedConversations: [CallConversationChangedEvent] = []
 
         func applyModeratorMute() { moderatorMutes += 1 }
         func participantName(for userId: String) -> String {
@@ -79,7 +80,8 @@ final class CallControlsControllerTests: XCTestCase {
             viewerId: { "u-me" },
             now: { clock.now },
             wait: { _ in },
-            events: Empty().eraseToAnyPublisher()
+            events: Empty().eraseToAnyPublisher(),
+            adoptConversation: { [weak host] in host?.adoptedConversations.append($0) }
         )
         sut.host = host
         return Env(sut: sut, socket: socket, remote: remote, host: host, clock: clock)
@@ -107,7 +109,55 @@ final class CallControlsControllerTests: XCTestCase {
         await env.sut.invite(lea)?.value
 
         XCTAssertTrue(env.sut.invites.isEmpty)
-        XCTAssertEqual(env.sut.notice, .inviteFailed(code: "MAX_PARTICIPANTS_REACHED"))
+        XCTAssertEqual(env.sut.notice, .inviteFailed(code: "MAX_PARTICIPANTS_REACHED", name: "Léa"))
+    }
+
+    // #20802 — un refus du budget des ajouts est certain : il se dit, il ne se rejoue pas.
+    func test_invite_rateLimited_saysTryLater_andIsNotReplayed() async {
+        let env = makeEnv()
+        env.socket.inviteError = CallControlRefusal(code: "RATE_LIMITED", retryAfter: 42)
+
+        await env.sut.invite(lea)?.value
+
+        XCTAssertTrue(env.sut.invites.isEmpty)
+        XCTAssertEqual(env.sut.notice, .inviteFailed(code: "RATE_LIMITED", name: "Léa"))
+        XCTAssertEqual(env.socket.invites.count, 1)
+    }
+
+    func test_inviteNotice_rateLimited_isNotTheGenericFailure() {
+        let throttled = CallControlsCopy.notice(.inviteFailed(code: "RATE_LIMITED", name: "Léa"))
+        let generic = CallControlsCopy.notice(.inviteFailed(code: "INTERNAL_ERROR", name: "Léa"))
+
+        XCTAssertNotEqual(throttled, generic)
+        XCTAssertEqual(throttled, String(localized: "call.invite.rateLimited", bundle: .main))
+        XCTAssertEqual(generic, String(localized: "call.invite.failed", bundle: .main))
+    }
+
+    // #20821 — chaque refus que le web distingue se dit avec la phrase du web.
+    func test_inviteNotice_eachRefusalTheWebNames_saysWhy() {
+        func said(_ code: String) -> String { CallControlsCopy.notice(.inviteFailed(code: code, name: "Léa")) }
+        let generic = said("INTERNAL_ERROR")
+
+        XCTAssertEqual(said("NOT_A_CONTACT"), String(format: String(localized: "call.invite.notContact", bundle: .main), "Léa"))
+        XCTAssertEqual(said("ALREADY_IN_CALL"), String(format: String(localized: "call.invite.alreadyIn", bundle: .main), "Léa"))
+        XCTAssertEqual(said("MAX_PARTICIPANTS_REACHED"), String(localized: "call.invite.full", bundle: .main))
+        XCTAssertEqual(said("PERMISSION_DENIED"), String(localized: "call.invite.denied", bundle: .main))
+        XCTAssertEqual(said("CALL_NOT_ACTIVE"), String(localized: "call.invite.notActive", bundle: .main))
+        XCTAssertTrue(said("NOT_A_CONTACT").contains("Léa"))
+        XCTAssertTrue(said("ALREADY_IN_CALL").contains("Léa"))
+        XCTAssertEqual(said("SERVICE_UNAVAILABLE"), String(localized: "call.invite.unavailable", bundle: .main))
+        let distinct = Set(["NOT_A_CONTACT", "ALREADY_IN_CALL", "MAX_PARTICIPANTS_REACHED", "PERMISSION_DENIED", "CALL_NOT_ACTIVE", "RATE_LIMITED", "SERVICE_UNAVAILABLE"].map(said))
+        XCTAssertEqual(distinct.count, 7)
+        XCTAssertFalse(distinct.contains(generic))
+    }
+
+    func test_invite_refusedNotAContact_namesTheInvitee() async {
+        let env = makeEnv()
+        env.socket.inviteError = CallControlRefusal(code: "NOT_A_CONTACT")
+
+        await env.sut.invite(CallInvitedUser(userId: "u-max", username: "max", displayName: nil, avatar: nil))?.value
+
+        XCTAssertEqual(env.sut.notice, .inviteFailed(code: "NOT_A_CONTACT", name: "max"))
     }
 
     func test_invite_twice_asksOnce() async {
@@ -116,6 +166,31 @@ final class CallControlsControllerTests: XCTestCase {
 
         XCTAssertNil(env.sut.invite(lea))
         XCTAssertEqual(env.socket.invites.count, 1)
+    }
+
+    // MARK: - #19650 — l'appel change de conversation
+
+    private func conversationChanged(callId: String) -> CallConversationChangedEvent {
+        CallConversationChangedEvent(
+            callId: callId, conversationId: "g-1", previousConversationId: "dm-1",
+            conversationTitle: "Trio", memberUserIds: ["u-me", "u-admin", "u-lea"], created: true
+        )
+    }
+
+    func test_conversationChanged_currentCall_isHandedToTheHost() {
+        let env = makeEnv()
+
+        env.sut.receive(.conversationChanged(conversationChanged(callId: "call-1")))
+
+        XCTAssertEqual(env.host.adoptedConversations.map(\.conversationId), ["g-1"])
+    }
+
+    func test_conversationChanged_otherCall_isIgnored() {
+        let env = makeEnv()
+
+        env.sut.receive(.conversationChanged(conversationChanged(callId: "call-9")))
+
+        XCTAssertTrue(env.host.adoptedConversations.isEmpty)
     }
 
     func test_participantInvited_byAnother_showsTheTileToEveryone() {

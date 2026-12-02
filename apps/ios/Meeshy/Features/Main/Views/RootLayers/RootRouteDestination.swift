@@ -56,8 +56,8 @@ struct RootRouteDestination: View {
         case .profile:
             ProfileView()
                 .navigationBarHidden(true)
-        case .contacts(let initialTab):
-            ContactsHubView(initialTab: initialTab)
+        case .contacts(let initialTab, let circle):
+            ContactsHubView(initialTab: initialTab, initialCircle: circle)
                 .navigationBarHidden(true)
         case .peopleDiscovery(let initialTab):
             PeopleDiscoveryView(initialTab: initialTab)
@@ -76,9 +76,9 @@ struct RootRouteDestination: View {
                 onDismiss: { router.pop() }
             )
             .navigationBarHidden(true)
-        case .communityDetail(let communityId):
+        case .communityDetail(let communityId, let viaLink):
             CommunityDetailView(
-                communityId: communityId,
+                communityId: communityId, arrivesThroughLink: viaLink,
                 onSelectConversation: { apiConversation in
                     let currentUserId = AuthManager.shared.currentUser?.id ?? ""
                     let conv = apiConversation.toConversation(currentUserId: currentUserId)
@@ -141,8 +141,7 @@ struct RootRouteDestination: View {
         case .userStats:
             UserStatsView()
                 .navigationBarHidden(true)
-        // L'ancien tableau de bord (#9564, amendement n° 4) ouvre la première page, une version durant.
-        case .progression, .progressionDashboard:
+        case .progression:
             ProgressionView()
                 .navigationBarHidden(true)
         case .progressionSection(let section):
@@ -163,20 +162,8 @@ struct RootRouteDestination: View {
         case .progressionConcept(let concept, let section):
             ProgressionConceptPage(concept: concept, section: section)
                 .navigationBarHidden(true)
-        case .links:
-            LinksHubView()
-        case .affiliate:
-            AffiliateView()
-                .navigationBarHidden(true)
-        case .trackingLinks:
-            TrackingLinksView()
-                .navigationBarHidden(true)
-        case .shareLinks:
-            ShareLinksView()
-                .navigationBarHidden(true)
-        case .communityLinks:
-            CommunityLinksView()
-                .navigationBarHidden(true)
+        case .links, .affiliate, .trackingLinks, .shareLinks, .communityLinks, .myAddresses:
+            LinksRouteDestination(route: route)
         case .dataExport:
             DataExportView()
                 .navigationBarHidden(true)

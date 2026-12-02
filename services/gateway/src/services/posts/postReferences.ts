@@ -15,7 +15,9 @@ import { postMentionInclude } from './postIncludes';
 import { withServedRepostCredits } from './repostCreditChips';
 import { withServedDerivedContent } from './storyContentComposition';
 import { negotiateWireStoryEffects, type WireReader } from './storyEffectsV3';
+import { withoutSeparatedCompanions } from './separatedCompanions';
 import { servedPerson } from '../appearance/authorProfileDecor';
+import { withServedPostMedia } from './servedPostMedia';
 
 export type { WireReader } from './storyEffectsV3';
 
@@ -152,14 +154,20 @@ export function withMentions<T extends { postMentions?: unknown; mentions?: unkn
   post: T,
   reader?: WireReader
 ): Omit<T, 'postMentions' | 'mentions'> & { mentions: PostReference[] } {
-  const { postMentions, mentions, ...rest } = post;
+  const { postMentions, mentions, ...rest } = withoutSeparatedCompanions(post, reader?.separatedUserIds, {
+    /* Une diffusion n'est pas une charge SERVIE : `emitPostToAudience` y
+       résout la séparation par lecteur, et il lui faut `snapshotAuthorId`
+       pour le faire (#20711). Lui c'est lui qui retire la colonne, sur chacune
+       de ses charges. */
+    keepsDecisionColumn: reader?.broadcast === true,
+  });
   const flat = postMentions === undefined && Array.isArray(mentions)
     ? { ...rest, mentions: mentions as PostReference[] }
     : { ...rest, mentions: toPostReferences(postMentions as never) };
   // #10524 — la puce de crédit se retire avant la négociation, sur le blob
   // tel qu'enregistré. #10523 — et d'abord du `content` qui en dérive, tant
   // que le blob dit encore quel texte était la puce.
-  const served = withServedAuthors(withServedRepostCredits(withServedDerivedContent(flat)));
+  const served = withServedPostMedia(withServedAuthors(withServedRepostCredits(withServedDerivedContent(flat))));
   return withNestedRepostMentions(negotiateWireStoryEffects(served, reader), reader);
 }
 

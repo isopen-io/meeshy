@@ -10,9 +10,17 @@ const deContactDiscovery = {
     'Deine Freunde und alle, die deine Nummer oder E-Mail haben, sehen „war kürzlich auf Meeshy“ – höchstens einmal alle 3 Stunden. Nie, wenn dein Online-Status verborgen ist.',
   'settings.notif.contact_activity': 'Rückkehr eines Kontakts',
   'settings.notif.contact_activity.info': 'Eine Benachrichtigung, wenn ein Kontakt zu Meeshy zurückkehrt.',
+  'settings.notif.blood_proximity': 'Jemand aus meinem Blut in der Nähe',
+  'settings.notif.blood_proximity.info': 'Eine Benachrichtigung, wenn jemand aus deinem Blut in die Nähe kommt, um euch beide auf der Karte zu sehen.',
   'settings.notif.bring': 'Brings empfangen',
   'settings.notif.bring.info':
     'Eine nahestehende Person kann dein Telefon bei einem extremen Notfall klingeln lassen, auch im Lautlosmodus. Aus: Niemand kann dich mehr klingeln lassen.',
+  'settings.notif.together': 'Einladungen „gemeinsam“ empfangen',
+  'settings.notif.together.info':
+    'Eine nahestehende Person kann dich einladen, gemeinsam zu schauen oder zu hören. Aus: Sie kann es nicht mehr.',
+  'settings.notif.talkie': 'Walkie-Talkie empfangen',
+  'settings.notif.talkie.info':
+    'Eine nahestehende Person kann live mit dir sprechen, ohne dass du abnimmst. Aus: Sie kann es nicht mehr.',
 } satisfies ContactDiscoveryCatalogSlice;
 
 export default deContactDiscovery;

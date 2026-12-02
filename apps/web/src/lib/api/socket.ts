@@ -14,13 +14,11 @@ import { endToEndRegimeLedger } from '@/lib/end-to-end-regime-ledger';
 import { noteGalleryReception } from '@/lib/gallery/auto-save-runtime';
 import type { SocketAuth, SocketClient, SocketFactory } from '@/lib/net/socket';
 import type { OutboxState } from '@/lib/send/outbox-store';
-import { offerInAppBanner } from '@/lib/notifications/in-app-banner';
-import { decodeRealtimeNotification } from '@/lib/notifications/record';
 
 import { deletedAccountOf, deletedAccountOfRevocation, ownDeletedAccount } from './account-deleted';
 import { attachmentStatusDetailsQueryKey } from './attachments';
 import { guestAccessEndOfSocketError, type GuestAccessEnd } from './guest-access-end';
-import { CONVERSATION_CATEGORIES_QUERY_KEY, CONVERSATIONS_QUERY_KEY } from './conversations';
+import { CONVERSATION_CATEGORIES_QUERY_KEY, CONVERSATIONS_QUERY_KEY, requestFullConversationRead } from './conversations';
 import { messagesQueryKey } from './messages';
 import { applyAttachmentDeleted, decodeAttachmentDeletedEvent } from './realtime-attachment-deleted';
 import { applyAttachmentReactionUpdate, isAttachmentReactionUpdate } from './realtime-attachment-reactions';
@@ -32,38 +30,36 @@ import {
   isMessageDeletedEvent,
   isMessageEditedEvent,
 } from './realtime-message-mutations';
-import { applyMessageHiddenForMe, isMessageHiddenForMeEvent } from './realtime-message-hidden';
-import { applyViewerMembershipEnded, viewerMembershipEndedOf } from './realtime-membership-ended';
-import { applyConversationGone, conversationGoneOf } from './realtime-conversation-gone';
+import { applyMessageHiddenForMe, applyMessageRestoredForMe, isMessageHiddenForMeEvent, isMessageRestoredForMeEvent } from './realtime-message-hidden';
+import { applyViewerMembershipEnded, applyViewerMembershipRestored, viewerMembershipEndedOf, viewerMembershipRestoredOf } from './realtime-membership';
+import { applyMemberCountChange, memberCountChangeOf, type MembershipChange } from './realtime-member-count';
+import { applyConversationGone, conversationGoneOf, viewerConversationOf } from './realtime-conversation-gone';
 import { applyMessagePinnedEvent, applyMessageUnpinnedEvent, isMessagePinnedEvent, isMessageUnpinnedEvent } from './realtime-message-pin';
 import { applyMessageReactionUpdate, isMessageReactionUpdate } from './realtime-message-reactions';
-import {
-  applyMediaAltTranslation,
-  applyMediaCaptionTranslation,
-  applyPostCreated,
-  applyPostDeleted,
-  applyPostReactionEvent,
-  applyPostTranslation,
-  applyPostUpdated,
-  applyServedBookmark,
-  applyServedLike,
-  applyServedRepost,
-  applyStoryChanged,
-} from './feed-realtime';
+/* LES DEUX CLÉS DU REJEU SOCIAL (#18641) — `feed-realtime.ts` (branché par
+   `realtime-social.ts`) tire déjà `./feed` et `./stories` : les nommer ici
+   n'ajoute AUCUN poids au chunk `realtime`, seulement la capacité de les
+   périmer. */
+import { FEED_QUERY_KEY } from './feed';
+import { STATUS_MOODS_QUERY_KEY, STORY_TRAY_QUERY_KEY } from './stories';
 import { FRIENDS_QUERY_PREFIX } from './friends-keys';
+import { CALL_HISTORY_QUERY_PREFIX, MY_PREFERENCES_QUERY_KEYS, MY_PROFILE_QUERY_KEY } from './me-keys';
+import { GROUP_CHALLENGE_QUERY_ROOT } from './game-group-challenge';
+import { ENGAGEMENT_PROGRESS_QUERY_KEY } from './game-state-order';
+import { PACK_CATCH_UP_ROOTS } from './pack-query-keys';
+import {
+  ATTACHMENT_STATUS_DETAILS_QUERY_ROOT,
+  COMMUNITIES_QUERY_ROOT,
+  CONVERSATION_MEMBERS_QUERY_ROOT,
+  STICKERS_QUERY_KEY,
+} from './realtime-catch-up-keys';
 import { profileRepaintOfUserUpdated, repaintProfile } from './my-portrait';
 import { PUBLIC_PROFILE_QUERY_PREFIX } from './public-profile';
-import { NOTIFICATION_COUNTS_QUERY_KEY, NOTIFICATION_LISTS_KEY } from './notifications';
+import { NOTIFICATION_COUNTS_QUERY_KEY, NOTIFICATION_LISTS_KEY, type NotificationsDeps } from './notifications';
 import { bindPublicationRoomTransport } from './publication-rooms';
-import {
-  applyNotificationCounts,
-  applyNotificationDeleted,
-  applyNotificationDeletedBulk,
-  applyNotificationNew,
-  applyNotificationRead,
-  applyNotificationReadBulk,
-  notificationIdOf,
-} from './notifications-realtime';
+import { createNotificationLiveHandlers } from './notifications-live';
+import { resyncAfterSeqGap } from './notifications-realtime';
+import { createSyncSeqTracker } from './sync-seq';
 import {
   applyConversationUnreadUpdated,
   applyConversationUpdated,
@@ -83,6 +79,8 @@ import {
   isSocketMessage,
 } from './realtime-apply';
 import { applyTranscriptionReady, isTranscriptionReady } from './realtime-transcription-ready';
+import { mediaProcessingFailures } from './media-processing-failures';
+import { applyAudioTranslationFailed, applyTranscriptionFailed, isMediaProcessingFailed } from './realtime-media-processing-failed';
 import {
   applyMessageCountdownStarted,
   applyMessageExpired,
@@ -90,8 +88,10 @@ import {
   isMessageExpiredEvent,
   noteEphemeralDelivery,
 } from './realtime-ephemeral';
-import { catchUpFirstAuthentication, catchUpThreadMessage, createUnknownRowCatchUp } from './realtime-thread-catch-up';
+import { catchUpFirstAuthentication, catchUpThreadMessage, createUnknownRowCatchUp, relaunchConversationList } from './realtime-thread-catch-up';
+import { participantRightsUpdatedListener } from './realtime-participant-rights';
 import { viewerRoleUpdatedListener } from './realtime-viewer-role';
+import { bindSocialRealtime } from './realtime-social';
 import { STARRED_MESSAGES_QUERY_ROOT, applyStarredEvent } from './starred-messages-cache';
 import { TYPING_SAFETY_TIMEOUT_MS, type TypingStoreApi } from './typing-store';
 
@@ -113,15 +113,197 @@ import { TYPING_SAFETY_TIMEOUT_MS, type TypingStoreApi } from './typing-store';
  * passerelle ne peut pas deviner ce qu'un écran montre.
  */
 
-/** Les notifications qui annoncent l'ARRIVÉE d'un message — jamais une
- * réaction ni une édition, qui nomment un message que le fil peut ne pas avoir
- * chargé sans qu'il manque quoi que ce soit (#9291). */
-const MESSAGE_ARRIVAL_NOTIFICATIONS: ReadonlySet<string> = new Set([
-  'new_message',
-  'message_reply',
-  'user_mentioned',
-  'mention',
-]);
+/**
+ * **LES FAMILLES PERSONNELLES QU'UNE SURDITÉ DU SOCKET PREND EN ENTIER**
+ * (#6288, #6321, #6974, #7378, #18573).
+ *
+ * Déclarées ICI, une fois, parce que les DEUX rattrapages d'`onAuthenticated`
+ * les doivent — la reconnexion comme la première connexion. Elles étaient
+ * épelées dans la seule branche de reconnexion, et trois lots de suite y ont
+ * ajouté la leur sans voir l'autre branche : c'est cette absence de liste, et
+ * non un arbitrage, qui a laissé la cloche mentir après chaque démarrage à
+ * froid (#18573).
+ *
+ * Chacune porte sa propre raison, et aucune n'est la racine de sa voisine :
+ *
+ * - **les LISTES de la cloche** (#6288) parce qu'aucun gestionnaire n'a vu les
+ *   lignes de l'intervalle. À la DIFFÉRENCE de `notifications-realtime.ts:92`
+ *   (`refetchType: 'none'`, qui a déjà écrit la ligne dans le cache), il faut
+ *   ici un vrai refetch : il n'y a rien d'écrit à réconcilier ;
+ * - **les COMPTES de la cloche** (#6974) parce que rien d'autre ne les
+ *   rafraîchit à cet instant — mesuré : leur unique lecteur
+ *   (`use-notification-counts.ts`) ne relit que sur FOCUS de fenêtre, et ni une
+ *   coupure du seul socket ni un démarrage à froid n'en produit un (le
+ *   navigateur n'a jamais cessé d'être « en ligne », et la fenêtre est déjà au
+ *   premier plan) ;
+ * - **les DEMANDES D'AMITIÉ** (#6321) parce qu'une demande reçue dans
+ *   l'intervalle n'a atteint aucun socket, et que la pastille du barreau
+ *   « Découvrir » la compterait trop tard ;
+ * - **les MESSAGES FAVORIS** (#7378) parce qu'un `message:starred` posé depuis
+ *   un AUTRE appareil dans l'intervalle n'a atteint aucun socket, et que
+ *   l'étoile du fil mentirait jusqu'à la prochaine relecture ;
+ * - **le PROFIL du lecteur** (#18914) parce qu'aucun événement n'atteint ses
+ *   propres sockets quand il change de langue, de nom ou de photo ailleurs :
+ *   la session suit `GET /me` (`served-profile-session.ts`), et cette relecture
+ *   est ce qui la ramène sans attendre ses trente minutes de fraîcheur.
+ *
+ * - **le FIL SOCIAL et le RAIL DES STORIES** (#18641) parce que les dix `post:*`
+ *   et les six `story:*` de cette connexion n'atteignent un socket qu'une fois
+ *   les salles de publication rejointes (`publicationRooms.rejoin()`, ci-dessous) ;
+ * - **les HUMEURS** (#18914) — le corpus `?scope=statuses` que le rail et les
+ *   pastilles d'avatar lisent — pour la même raison, et par la même salle ;
+ * - **les CATÉGORIES de conversation** (#18641) parce que les quatre `category:*`
+ *   voyagent dans la room PERSONNELLE, rejointe à l'authentification elle aussi.
+ *
+ * Les deux familles de la cloche sont NOMMÉES plutôt que leur racine
+ * `['notifications']` balayée : c'est refuser d'emporter la prochaine requête
+ * qu'on rangera sous cette racine sans l'avoir décidé — la garde
+ * `socket.test.ts` y tient une sentinelle. Même raison pour les deux `exact`
+ * ci-dessous : `['feed','new-count']` est un ENTIER qui partage la racine du
+ * fil (`feed-new-count.ts`), et `STATUS_MOODS_QUERY_KEY` partage `['stories']`
+ * avec le rail — TanStack comparant par PRÉFIXE, les nommer exactement est la
+ * règle #6974.
+ *
+ * Les CONVERSATIONS n'y figurent pas, et ce n'est pas un oubli : les deux
+ * branches n'en prennent pas la même portée. Une coupure invalide la racine
+ * entière (la liste, la case, la page du fil) ; la première connexion n'en
+ * prend que la liste et le fil VIVANT, parce que ni la case ni une fenêtre
+ * ancrée ne sont nourries par ce que l'intervalle a emporté (#7420). C'est la
+ * SEULE famille dont la portée diffère entre les deux branches, et c'est
+ * pourquoi elle reste écrite à la main dans `catchUpFirstAuthentication`.
+ *
+ * **ET LA LISTE ÉTAIT COMPLÈTE DE MOITIÉ** (#20438, cycle 221). Treize
+ * familles y figuraient quand le socket en ÉCRIT vingt-sept. Ce qui a tenu la
+ * lacune n'est pas un oubli mais un RAISONNEMENT, qui vivait dans
+ * `unqueuedFamilyVerdict.ts` et dans #20353 : « une relecture sert la vérité,
+ * à son `staleTime` près ». Mesuré, il ne tient pas —
+ * `refetchOnReconnect: true` (`query-client.ts`) est branché sur
+ * l'`onlineManager` de TanStack, qui écoute les transitions `online` /
+ * `offline` du NAVIGATEUR, et **rien dans `apps/web/src` ne le relie au
+ * socket**. Les coupures de socket les plus fréquentes n'ont aucune transition
+ * réseau : redémarrage de la passerelle, déploiement, expiration d'inactivité,
+ * coupure de proxy, ré-authentification — #20224 l'avait déjà mesuré pour la
+ * file d'envoi, sans en tirer la conséquence générale. Et une requête
+ * seulement PÉRIMÉE n'est pas relue : TanStack relit sur un DÉCLENCHEUR
+ * (montage, focus, reconnexion réseau, invalidation), jamais sur l'écoulement
+ * du `staleTime`.
+ *
+ * > **Pour une coupure de socket, ce rattrapage est le SEUL rattrapage du
+ * > web.** Un `staleTime` n'atténue que le démarrage à FROID (par
+ * > `refetchOnMount`) ; il n'atténue rien d'un écran OUVERT.
+ *
+ * Les familles entrées à ce lot sont commentées une à une dans la liste — le
+ * COMPTE ne s'écrit pas ici : il se lit dans la liste, et une mesure recopiée
+ * dans une prose dérive au premier ajout.
+ *
+ * **Des familles restent DEHORS avec leur raison, et c'est une décision, pas
+ * une lacune** : les états de proximité (`['relations', …]` — batterie, chutes,
+ * inactivité, appels, joignabilité) portent CHACUN son rattrapage, écrit sur
+ * place (« à chaque socket accrochée, `GET /relations/…` rattrape »), et les
+ * métriques d'exploitation sont SONDÉES. Le cliquet de ce lot
+ * (`socket-missed-catch-up.test.ts` § #20438) ne les exempte pas d'office : il
+ * exige que la raison soit déclarée, et il rougit sur une exemption dont la
+ * famille n'est plus écrite.
+ *
+ * **LE NOM EST LA MOITIÉ DU CORRECTIF** (#20336, cycle 217). Cette liste
+ * s'appelait `CATCH_UP_PERSONAL_FAMILIES`, un nom de SOUS-CATÉGORIE : #18641 et
+ * #18914 ont ajouté quatre familles de PUBLICATION à la seule branche de
+ * reconnexion, parce qu'une liste de familles « personnelles » n'avait pas de
+ * place pour elles. Le correctif structurel de #18573 — « déclarée une fois » —
+ * n'a donc pas tenu deux lots. Elle est nommée par la PROPRIÉTÉ qu'elle porte :
+ * ce que la fenêtre a emporté, quelle que soit la famille.
+ */
+type CatchUpFamily = {
+  readonly queryKey: readonly unknown[];
+  /**
+   * La famille est-elle prise EXACTEMENT, ou par son préfixe ?
+   *
+   * **REQUIS, jamais optionnel** : la portée est la moitié du contrat d'une
+   * famille, et un défaut implicite se lit comme un arbitrage qui n'a pas eu
+   * lieu. C'est la règle que le dépôt applique déjà aux schémas de réponse —
+   * « le silence n'est jamais la réponse » — et elle vaut ici pour la même
+   * raison : plusieurs de ces clés ont un VOISIN sous leur racine
+   * (`['feed','new-count']`, le rail des stories, et tout ce qui vit sous
+   * `['me']`), et une famille posée sans y penser balaierait le sien.
+   */
+  readonly exact: boolean;
+};
+
+const CATCH_UP_FAMILIES: readonly CatchUpFamily[] = [
+  { queryKey: NOTIFICATION_LISTS_KEY, exact: false },
+  { queryKey: NOTIFICATION_COUNTS_QUERY_KEY, exact: false },
+  { queryKey: FRIENDS_QUERY_PREFIX, exact: false },
+  { queryKey: STARRED_MESSAGES_QUERY_ROOT, exact: false },
+  { queryKey: MY_PROFILE_QUERY_KEY, exact: false },
+  { queryKey: FEED_QUERY_KEY, exact: true },
+  { queryKey: STORY_TRAY_QUERY_KEY, exact: false },
+  { queryKey: STATUS_MOODS_QUERY_KEY, exact: true },
+  { queryKey: CONVERSATION_CATEGORIES_QUERY_KEY, exact: false },
+  /* Les projections du document de réglages (#20349) — RÉPANDUES, jamais
+     nommées une à une : c'est le même ensemble que le gestionnaire de
+     `user:preferences-updated` itère, et le dupliquer ici le laisserait
+     diverger au premier réglage ajouté. `exact: true` est mesuré : ni
+     `['me','app-preferences']` ni `['me','circle-notify']` n'a de descendant,
+     donc rien ne justifie de balayer leur racine `['me']`, qui emporterait les
+     stickers, les packs et la progression du Jeu — chacun avec sa propre
+     portée ci-dessous. (Cette note a dit « le profil et le journal d'appels »
+     jusqu'à #20438 : le journal est `['calls','history']`, une AUTRE racine,
+     seulement DÉCLARÉE dans `me-keys.ts`.) */
+  ...MY_PREFERENCES_QUERY_KEYS.map((queryKey) => ({ queryKey, exact: true })),
+  /* LES FAMILLES QUE LE SOCKET ÉCRIT ET QUE RIEN NE RATTRAPAIT (#20438) —
+     relevées mécaniquement, puis gelées par le cliquet de ce lot. Chacune a un
+     écrivain branché sur CETTE connexion, et aucune racine qui la préfixe dans
+     les deux branches. */
+
+  /* LE TROMBINOSCOPE de la conversation ouverte — `conversation-members-live.ts`,
+     cinq événements (rang, départ, bannissement, arrivée, débannissement). C'est
+     une surface de MODÉRATION : la coupure y laisse un membre banni ou parti en
+     liste, et le geste qu'un administrateur pose dessus revient en refus que rien
+     n'explique. Hors de `['conversations', …]` par décision
+     (`conversation-members.ts`), donc hors du seul préfixe que la reconnexion
+     périme. */
+  { queryKey: CONVERSATION_MEMBERS_QUERY_ROOT, exact: false },
+  /* LA COMMUNAUTÉ — `community-live.ts` (`community:updated`) et
+     `community-member-live.ts` (entrée, départ, rang). Par PRÉFIXE : la liste, la
+     fiche, les membres et les demandes d'adhésion vivent sous cette racine, et
+     les quatre événements en touchent plusieurs à la fois. */
+  { queryKey: COMMUNITIES_QUERY_ROOT, exact: false },
+  /* LA PROGRESSION DU JEU — `game-state-live.ts` (`game:updated`,
+     `game:missions-updated`). `exact` : `['me','engagement']` n'a pas de
+     descendant, et sa racine `['me']` porte tout le reste de ce bloc. */
+  { queryKey: ENGAGEMENT_PROGRESS_QUERY_KEY, exact: true },
+  /* LE DÉFI DE GROUPE de la semaine — `game-state-live.ts`
+     (`group-challenge:progressed`, #21222). Par PRÉFIXE : une semaine par
+     conversation, et un geste fait pendant la coupure ne s'annonce plus. */
+  { queryKey: GROUP_CHALLENGE_QUERY_ROOT, exact: false },
+  /* MA BIBLIOTHÈQUE DE STICKERS — `library-sync.ts` APPLIQUE la charge au cache
+     au lieu de l'invalider, décision écrite sur place et juste : ce qu'on
+     applique est exactement ce qu'une coupure fait PERDRE, et les cinq minutes
+     de `STICKERS_STALE_TIME` ne relisent rien d'un écran déjà ouvert. */
+  { queryKey: STICKERS_QUERY_KEY, exact: true },
+  /* LES PACKS — `installation-sync.ts` (`pack:installation-updated`, #20354) :
+     un pack acheté ou GAGNÉ sur un autre appareil. QUATRE racines, dérivées de
+     `pack-query-keys.ts` : les stickers gardent leurs clés historiques, que
+     `['me','packs']` ne préfixe pas. Le SOLDE (`['me','packs','balance']`) entre
+     dans la portée par préfixe et c'est sans effet : sa requête est inerte
+     (`enabled: false`), donc rien ne part — `loadCatalogue` l'écrit à chaque
+     relecture de la vitrine. */
+  ...PACK_CATCH_UP_ROOTS.map((queryKey) => ({ queryKey, exact: false })),
+  /* LE PROFIL PUBLIC ouvert — écrit par ce module même (les quatre familles de
+     demande d'ami) et par `profile-decor/equip.ts`. Par préfixe : chaque profil
+     a son entrée sous cette racine, et seul celui qui est OBSERVÉ sera relu. */
+  { queryKey: PUBLIC_PROFILE_QUERY_PREFIX, exact: false },
+  /* LES DÉTAILS D'ÉTAT d'une pièce jointe (#7226) — écrits par ce module sur
+     `attachment-status:updated`. Par préfixe : une entrée par pièce. */
+  { queryKey: ATTACHMENT_STATUS_DETAILS_QUERY_ROOT, exact: false },
+  /* LE JOURNAL D'APPELS — `lib/calls/call-socket-bridge.ts` le périme quand un
+     appel finit. Un appel manqué PENDANT la coupure n'atteint aucun socket, et
+     c'est précisément l'entrée que le journal existe pour montrer. Par préfixe :
+     chaque filtre et chaque raffinement y a son entrée (`callHistoryQueryKey`).
+     Sa racine est `['calls']`, pas `['me']` — il est seulement DÉCLARÉ dans
+     `me-keys.ts`, ce qu'un témoin de portée avait pris pour l'inverse. */
+  { queryKey: CALL_HISTORY_QUERY_PREFIX, exact: false },
+];
 
 function isTypingEvent(payload: unknown): payload is TypingEvent {
   if (typeof payload !== 'object' || payload === null) return false;
@@ -130,16 +312,6 @@ function isTypingEvent(payload: unknown): payload is TypingEvent {
 }
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-
-/** `PostLikedEventData` / `PostUnlikedEventData` (`@meeshy/shared/types/post`),
- * réduits aux trois champs que le fil lit — validés, jamais crus sur parole. */
-type PostLikeEvent = { readonly postId: string; readonly userId: string; readonly likeCount: number };
-
-function isPostLikeEvent(payload: unknown): payload is PostLikeEvent {
-  if (typeof payload !== 'object' || payload === null) return false;
-  const p = payload as Record<string, unknown>;
-  return typeof p.postId === 'string' && typeof p.userId === 'string' && isFiniteNumber(p.likeCount);
-}
 
 /**
  * `message:pending-delivered` (#7223) — charge INLINE, aucun type exporté
@@ -156,20 +328,6 @@ function isPendingMessagesDeliveredEvent(payload: unknown): payload is PendingMe
     isFiniteNumber(p.count) &&
     Array.isArray(p.conversationIds) &&
     p.conversationIds.every((id) => typeof id === 'string')
-  );
-}
-
-/** `PostBookmarkedEventData` — PERSONNEL (émis aux seuls sockets de l'auteur
- * du geste), donc `bookmarked` décrit toujours le lecteur. */
-type PostBookmarkEvent = { readonly postId: string; readonly bookmarked: boolean; readonly bookmarkCount?: number };
-
-function isPostBookmarkEvent(payload: unknown): payload is PostBookmarkEvent {
-  if (typeof payload !== 'object' || payload === null) return false;
-  const p = payload as Record<string, unknown>;
-  return (
-    typeof p.postId === 'string' &&
-    typeof p.bookmarked === 'boolean' &&
-    (p.bookmarkCount === undefined || isFiniteNumber(p.bookmarkCount))
   );
 }
 
@@ -215,6 +373,8 @@ export type RealtimeDeps = {
   readonly onAccountDeleted?: (accountId: string) => void;
   /** `conversation:closed` / `conversation:obsoleted` (#14645) : le fil ouvert de cette conversation se referme. */
   readonly onConversationGone?: (conversationId: string) => void;
+  /** Le transport de la cloche : la notification arrivée sur le fil OUVERT se marque lue par lui (#18907). Absent : elle reste non lue. */
+  readonly notificationsApi?: NotificationsDeps;
   /** Le compte de la session qui a OUVERT la connexion — seul nommable (audit #10237) ; `null` pour un invité. */
   readonly account?: string | null;
   /** Horloge INJECTABLE (motif `perform-send.ts`) — jamais `Date.now()` lu
@@ -416,7 +576,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
    * NLLB et les pistes TTS d'une pièce jointe, qui arrivent par le même retard
    * de pipeline (`emitAttachmentUpdated.ts:77`, une émission par enrichissement).
    * L'inventaire des `socket.on` de ce module ne le portait pas — le legacy
-   * l'écoute (`apps/web/hooks/queries/use-socket-cache-sync.ts:1565`) — si bien
+   * l'écoute (`legacy-web-final:apps/web/hooks/queries/use-socket-cache-sync.ts:1565`) — si bien
    * qu'un vocal reçu restait MUET, sans transcription et sans drapeau de langue,
    * jusqu'à ce qu'on quitte et rouvre le fil.
    *
@@ -431,6 +591,26 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   const onTranscriptionReady = (payload: unknown): void => {
     if (!isTranscriptionReady(payload)) return;
     applyTranscriptionReady(deps.queryClient, payload);
+  };
+
+  /**
+   * `audio:transcription-failed` / `audio:translation-failed` (#18537) — L'AUTRE
+   * ISSUE DE LA MÊME DEMANDE.
+   *
+   * `onTranscriptionReady` ci-dessus porte la RÉUSSITE d'un travail mis en file.
+   * La PANNE voyage par ces deux noms, qu'iOS et Android lisent depuis toujours
+   * et que ce module ne portait pas : le lecteur attendait le plafond de SILENCE
+   * de 90 s (`ON_DEMAND_STALL_MS`) pour une panne que la passerelle avait dite
+   * en une seconde, puis rendait la main sans un mot.
+   */
+  const onTranscriptionFailed = (payload: unknown): void => {
+    if (!isMediaProcessingFailed(payload)) return;
+    applyTranscriptionFailed(mediaProcessingFailures, payload);
+  };
+
+  const onAudioTranslationFailed = (payload: unknown): void => {
+    if (!isMediaProcessingFailed(payload)) return;
+    applyAudioTranslationFailed(mediaProcessingFailures, payload);
   };
 
   /**
@@ -496,10 +676,43 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
     if (isMessageHiddenForMeEvent(payload)) applyMessageHiddenForMe(deps.queryClient, payload, deps.viewerId());
   };
 
-  /** `conversation:participant-left` / `-banned` qui nomment le lecteur (#11415) : il n'y est plus membre. Règle : `realtime-membership-ended.ts`. */
-  const onParticipantDeparture = (payload: unknown): void => {
-    const ended = viewerMembershipEndedOf(payload, deps.viewerId());
-    if (ended !== null) applyViewerMembershipEnded(deps.queryClient, ended);
+  /** L'effectif d'un groupe (#18914) : posé tel que servi, repli ±1 sur une passerelle antérieure. Règle : `realtime-member-count.ts`. */
+  const applyMembershipCount = (payload: unknown, change: MembershipChange): void => {
+    const counted = memberCountChangeOf(payload, change);
+    if (counted !== null) applyMemberCountChange(deps.queryClient, counted);
+  };
+
+  const onParticipantJoined = (payload: unknown): void => applyMembershipCount(payload, 'joined');
+
+  /** `conversation:participant-left` / `-banned` qui nomment le lecteur (#11415) : il n'y est plus membre. Règle : `realtime-membership.ts`. */
+  const onParticipantDeparture =
+    (change: Exclude<MembershipChange, 'joined'>) =>
+    (payload: unknown): void => {
+      const ended = viewerMembershipEndedOf(payload, deps.viewerId());
+      if (ended !== null) applyViewerMembershipEnded(deps.queryClient, ended);
+      applyMembershipCount(payload, change);
+    };
+  const onParticipantLeft = onParticipantDeparture('left');
+  const onParticipantBanned = onParticipantDeparture('banned');
+
+  /**
+   * `conversation:participant-unbanned` qui nomme le lecteur ET restaure son
+   * appartenance (#20227) : il y est de nouveau membre. Règle :
+   * `realtime-membership.ts`.
+   *
+   * La liste se relit EN ENTIER, comme `conversation:restored` : un
+   * débannissement n'écrit qu'un `participant.update`, donc
+   * `Conversation.updatedAt` ne bouge pas et le delta de liste ne peut PAS
+   * porter ce changement.
+   */
+  const onParticipantUnbanned = (payload: unknown): void => {
+    const restored = viewerMembershipRestoredOf(payload, deps.viewerId());
+    if (restored !== null) {
+      applyViewerMembershipRestored(deps.queryClient, restored);
+      requestFullConversationRead(deps.queryClient);
+      relaunchConversationList(deps.queryClient);
+    }
+    applyMembershipCount(payload, 'unbanned');
   };
 
   /** `conversation:closed` / `-obsoleted` (#14645) — ligne, détail et messages partent. Règle : `realtime-conversation-gone.ts`. */
@@ -508,6 +721,26 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
     if (id === null) return;
     deps.onConversationGone?.(id);
     applyConversationGone(deps.queryClient, id);
+  };
+
+  /** `conversation:deleted` (#18914) — supprimée POUR MOI sur un autre appareil : ligne, fiche et fil partent, le fil ouvert se referme. */
+  const onConversationDeletedForMe = (payload: unknown): void => {
+    const id = viewerConversationOf(payload, deps.viewerId());
+    if (id === null) return;
+    deps.onConversationGone?.(id);
+    applyConversationGone(deps.queryClient, id);
+  };
+
+  /** `conversation:restored` (#18914) — restaurée pour moi : la liste se relit EN ENTIER, `updatedAt` n'ayant pas bougé. */
+  const onConversationRestoredForMe = (payload: unknown): void => {
+    if (viewerConversationOf(payload, deps.viewerId()) === null) return;
+    requestFullConversationRead(deps.queryClient);
+    relaunchConversationList(deps.queryClient);
+  };
+
+  /** `message:restored-for-me` (#18914) — le fil de chaque conversation nommée se relit. Règle : `realtime-message-hidden.ts`. */
+  const onMessageRestoredForMe = (payload: unknown): void => {
+    if (isMessageRestoredForMeEvent(payload)) applyMessageRestoredForMe(deps.queryClient, payload, deps.viewerId());
   };
 
   /** `message:cited-post-withdrawn` (#7969) — la story citée est retirée : la carte passe « Story indisponible ». Règle : `realtime-cited-post.ts`. */
@@ -583,203 +816,6 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   };
 
   /**
-   * `comment:added` (#7151) — LA LISTE DES COMMENTAIRES SUIT LE FIL EN DIRECT.
-   *
-   * L'événement existait depuis toujours côté passerelle ; mesuré avant ce lot,
-   * `grep -rn "comment:added"` sur `src/` rendait VIDE. La règle vit dans
-   * `realtime-apply.ts` (idempotence, réconciliation de l'optimiste, garde de
-   * forme) : **cette ligne la BRANCHE**.
-   *
-   * Sans elle, le couple serait « écrit, testé, et jamais activé » — la forme
-   * exacte que #7142 vient de coûter au dépôt sur une autre surface. Un
-   * mécanisme dont la valeur n'atteint aucun lecteur n'a corrigé personne.
-   */
-  /**
-   * `comment:added` (#7151) — LA LISTE DES COMMENTAIRES SUIT LE FIL EN DIRECT.
-   *
-   * `import()`, JAMAIS statique — D-98 : « un écouteur temps réel n'IMPORTE pas
-   * le cache qu'il met à jour ». Mesuré : l'import statique portait le chunk
-   * `realtime` à 5,05 Ko pour un plafond de 5 ; garder la seule GARDE ici le
-   * laissait encore à 5,01. La règle ENTIÈRE — forme et application — vit donc
-   * avec le cache, et cette ligne ne fait que router.
-   */
-  const onCommentAdded = (payload: unknown): void => {
-    void import('./publication-comments').then(({ applyCommentAdded }) => {
-      applyCommentAdded(deps.queryClient, payload);
-    });
-  };
-
-  /**
-   * `comment:updated` / `comment:deleted` / `comment:liked` / `comment:unliked`
-   * (#7227, W8) — LE FIL DE COMMENTAIRES SUIT LA PASSERELLE EN DIRECT, même
-   * motif que `comment:added` juste au-dessus : la règle (garde de forme,
-   * réécriture pure sur `commentsQueryKey`) vit dans `publication-comments.ts`
-   * (D-40), ces lignes ne font que BRANCHER, par `import()` (D-98, chunk
-   * `realtime` plafonné à 5 Ko).
-   */
-  const onCommentUpdated = (payload: unknown): void => {
-    void import('./publication-comments').then(({ applyCommentUpdated }) => {
-      applyCommentUpdated(deps.queryClient, payload);
-    });
-  };
-
-  const onCommentDeleted = (payload: unknown): void => {
-    void import('./publication-comments').then(({ applyCommentDeleted }) => {
-      applyCommentDeleted(deps.queryClient, payload);
-    });
-  };
-
-  const onCommentLikeChanged =
-    (liked: boolean) =>
-    (payload: unknown): void => {
-      void import('./publication-comments').then(({ applyCommentLikeEvent }) => {
-        applyCommentLikeEvent(deps.queryClient, payload, deps.viewerId(), liked);
-      });
-    };
-  const onCommentLiked = onCommentLikeChanged(true);
-  const onCommentUnliked = onCommentLikeChanged(false);
-
-  /**
-   * `comment:translation-updated` (#7394) — LE PRISME SUIT LE PIPELINE EN
-   * DIRECT SUR UN COMMENTAIRE, jumeau de `post:translation-updated` (#7383).
-   * Il n'était écouté NULLE PART : un commentaire écrit hors de la langue du
-   * lecteur restait dans celle de son auteur jusqu'à la relecture du fil. La
-   * loi (garde de forme, fusion par langue, caisse du fil) vit avec le cache
-   * dans `publication-comments.ts` ; cette ligne ne fait que BRANCHER, par
-   * `import()` comme ses quatre voisines (D-98).
-   */
-  const onCommentTranslationUpdated = (payload: unknown): void => {
-    void import('./publication-comments').then(({ applyCommentTranslation }) => {
-      applyCommentTranslation(deps.queryClient, payload);
-    });
-  };
-
-  /**
-   * `story:reacted` / `story:unreacted` (#7227, W8) — LE RAIL SUIT LES
-   * RÉACTIONS EN DIRECT. La règle (compte ABSOLU, garde « jamais le cœur
-   * d'un autre ») vit dans `reaction-realtime.ts` — SÉPARÉ de
-   * `story-reactions.ts` (le port du GESTE, importé STATIQUEMENT par le
-   * lecteur, chunk `story_reader` déjà serré) — ; `import()`, même motif que
-   * `comment:added`.
-   */
-  const onStoryReactionChanged =
-    (plan: 'add' | 'remove') =>
-    (payload: unknown): void => {
-      void import('./reaction-realtime').then(({ applyStoryReactionEvent }) => {
-        applyStoryReactionEvent(deps.queryClient, payload, { viewerId: deps.viewerId(), plan });
-      });
-    };
-  const onStoryReacted = onStoryReactionChanged('add');
-  const onStoryUnreacted = onStoryReactionChanged('remove');
-
-  /**
-   * `story:*`/`status:updated` (#5652, #6080, #16541) — LE RAIL SUIT LE FIL EN DIRECT : une
-   * invalidation du plateau par famille, jamais une reconstruction locale du corpus
-   * (`groupStoriesByAuthor` reste le SEUL site qui regroupe, D-14) ; seul le
-   * réglage des commentaires se pose (`feed-realtime.ts#applyStoryChanged`).
-   */
-  const onStoryChanged = (payload?: unknown): void => {
-    applyStoryChanged(deps.queryClient, payload);
-  };
-  /* `story:viewed` (#7116, revue) — le plateau comme ci-dessus, ET le compte
-     des vues de l'auteur + sa feuille ouverte (`publication-views-realtime.ts`,
-     `import()` : D-98, motif `story:reacted`). */
-  const onStoryViewed = (payload: unknown): void => {
-    onStoryChanged();
-    void import('./publication-views-realtime').then(({ applyStoryViewedEvent }) => {
-      applyStoryViewedEvent(deps.queryClient, payload);
-    });
-  };
-
-  /**
-   * `post:liked` / `post:unliked` / `post:bookmarked` (#6278, D-47) — LE FIL
-   * SUIT LES GESTES EN DIRECT, par les DEUX mêmes fonctions pures que
-   * l'optimiste (`lib/feed/interactions.ts`). Le compte diffusé est ABSOLU et
-   * remplace l'estimation ; « aimé par moi » ne bascule que pour un geste du
-   * LECTEUR (un autre de ses appareils) — le « j'aime » d'un autre ne remplit
-   * jamais son cœur. Miroir `FeedView.swift:1331-1357`.
-   *
-   * **ET LES RÉELS, ET LA FICHE (#7227, W8)** — la MÊME carte, servie par un
-   * fil de Réels (`ReelsViewModel.swift:117-128` : SEULS les likes et la
-   * suppression y sont câblés, jamais `postCreated`/`postUpdated`) ou par
-   * `/post/$post`. Les caisses vivent au registre (`card-caches.ts`, #7341 :
-   * le hashtag, le profil et les enregistrées aussi), atteint par
-   * `feed-realtime.ts#applyServedLike`, site UNIQUE partagé avec
-   * `post:reaction-added`/`post:reaction-removed` : cet écouteur ne tient que
-   * le branchement (D-98), et deux boucles recopiées ne peuvent plus diverger
-   * d'une caisse.
-   */
-  const onPostLikeChanged =
-    (on: boolean) =>
-    (payload: unknown): void => {
-      if (!isPostLikeEvent(payload)) return;
-      applyServedLike(deps.queryClient, {
-        postId: payload.postId,
-        on,
-        byViewer: payload.userId === deps.viewerId(),
-        likeCount: payload.likeCount,
-      });
-    };
-  const onPostLiked = onPostLikeChanged(true);
-  const onPostUnliked = onPostLikeChanged(false);
-
-  /**
-   * `post:created` / `post:updated` / `post:deleted` (#7182) — LE FLUX APPREND
-   * CE QUI ARRIVE. Ces trois événements étaient MUETS ici pendant que leurs
-   * sept cousins (`post:liked`, `post:bookmarked`, les quatre `story:*`,
-   * `comment:added`) étaient écoutés : une publication d'un ami n'atteignait
-   * jamais le fil sans rechargement.
-   *
-   * Les lois vivent dans `feed-realtime.ts` — réconciliation par cmid,
-   * idempotence, insertion en tête, préservation de l'état du lecteur — et
-   * un écouteur ne tient QUE le branchement (D-98). L'import est STATIQUE et
-   * c'est MESURÉ : `feed-realtime.ts` ne tient aucune requête, et le rendre
-   * différé coûtait PLUS que le module lui-même (5,10 Ko contre 5,01 pour le
-   * chunk `realtime` — trois `import()` et leur table de dépendances).
-   */
-  const onPostCreated = (payload: unknown): void => {
-    applyPostCreated(deps.queryClient, payload);
-  };
-
-  const onPostUpdated = (payload: unknown): void => {
-    applyPostUpdated(deps.queryClient, payload);
-  };
-
-  const onPostDeleted = (payload: unknown): void => {
-    applyPostDeleted(deps.queryClient, payload);
-  };
-
-  /**
-   * `post:bookmarked` — **ET LES RÉELS, ET LA FICHE (#7227, W8)**. Cet écho
-   * n'écrivait que le Flux pendant que le geste LOCAL tenait plusieurs
-   * caisses (`feed-gestures.ts#performPostGesture`) et qu'iOS réconcilie son
-   * pager (`ReelsViewModel.swift:139-163`) : un favori posé depuis un AUTRE
-   * appareil n'atteignait ni le pager ni la fiche. Les caisses vivent au
-   * registre (`card-caches.ts`, #7341), atteint par
-   * `feed-realtime.ts#applyServedBookmark`, à côté de ses jumelles du cœur —
-   * cet écouteur ne tient que le branchement (D-98).
-   */
-  const onPostBookmarked = (payload: unknown): void => {
-    if (!isPostBookmarkEvent(payload)) return;
-    applyServedBookmark(deps.queryClient, {
-      postId: payload.postId,
-      on: payload.bookmarked,
-      bookmarkCount: payload.bookmarkCount,
-    });
-  };
-
-  /**
-   * `post:reposted` (#6278 c) — LE COMPTE DE L'ORIGINAL SUIT le repost d'un
-   * AUTRE lecteur ; le mien est déjà posé par l'optimiste. La loi (extraction
-   * de `repost.repostOf.repostCount`, garde de forme) vit dans
-   * `feed-realtime.ts#applyServedRepost` — cet écouteur ne tient que le
-   * branchement (D-98).
-   */
-  const onPostReposted = (payload: unknown): void => {
-    applyServedRepost(deps.queryClient, payload);
-  };
-
-  /**
    * `message:starred` (#7378) — LE FAVORI D'UN MESSAGE, posé ou retiré sur un
    * AUTRE appareil (ou l'écho de ce geste-ci). PERSONNEL : la passerelle
    * n'émet que vers `user:<id>`. La loi (l'étoile du fil, la ligne de l'écran
@@ -792,94 +828,23 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   };
 
   /**
-   * `post:reaction-added` / `post:reaction-removed` (#7227, W8) — GARDÉS au
-   * ❤️, miroir EXACT d'iOS (`FeedView.swift:1307-1325`). Le ❤️ sur un
-   * POST/REEL part en pratique par `post:liked`/`post:unliked`
-   * (`PostReactionHandler.ts:106-123`) ; les emojis NON-❤️ n'ont AUCUN champ
-   * côté `FeedPost` — la règle (garde + application, feed/reels/détail) vit
-   * dans `feed-realtime.ts`, importé STATIQUEMENT (D-98 mesure déjà le coût
-   * de ce module dans le chunk `realtime` pour `post:created/updated/deleted`,
-   * un `import()` de plus n'ajouterait rien).
-   */
-  const onPostReactionChanged = (payload: unknown): void => {
-    applyPostReactionEvent(deps.queryClient, payload, deps.viewerId());
-  };
-
-  /**
-   * `post:translation-updated` (#7383) et `media:caption-translation-updated`
-   * (#6280, #7382) — LE PRISME SUIT LE PIPELINE EN DIRECT, sur CHAQUE écran
-   * qui montre la carte. Le texte d'une publication n'était écouté NULLE PART
-   * (iOS l'écoute sur le Flux, la fiche, le profil et les stories), et la
-   * légende d'un média n'atteignait que le Flux (`updateFeed`, disparu) : sa
-   * charge porte pourtant `postId` depuis sa naissance — c'est la garde locale
-   * qui ne le lisait pas.
-   *
-   * **Et `media:alt-translation-updated` depuis #7392** — le TROISIÈME contenu
-   * d'un média, qui n'avait AUCUN auditeur sur aucun client alors que la
-   * passerelle le diffuse depuis #6737. C'est la chaîne qu'un lecteur d'écran
-   * PRONONCE : la laisser muette revenait à faire élire une traduction par le
-   * pipeline, la ranger, la pousser sur le fil — et n'en rien afficher.
-   *
-   * Les lois vivent dans `feed-realtime.ts` (validation, fusion par langue,
-   * registre des caisses) ; ces écouteurs ne tiennent que le branchement
-   * (D-98). TROIS contenus, trois cartes de traduction, jamais mélangées.
-   */
-  const onPostTranslationUpdated = (payload: unknown): void => {
-    applyPostTranslation(deps.queryClient, payload);
-  };
-
-  const onMediaCaptionTranslationUpdated = (payload: unknown): void => {
-    applyMediaCaptionTranslation(deps.queryClient, payload);
-  };
-
-  const onMediaAltTranslationUpdated = (payload: unknown): void => {
-    applyMediaAltTranslation(deps.queryClient, payload);
-  };
-
-  /**
    * `notification:*` (#6288) — LA CLOCHE SUIT LA PASSERELLE SANS RELIRE : les
-   * règles vivent dans `notifications-realtime.ts`, ces lignes les branchent.
-   *
-   * Le DÉDOUBLONNAGE de `notification:new` vit ICI, sur la connexion : une
-   * notification dont aucune liste n'est en cache (cloche jamais ouverte) ne
-   * peut pas être reconnue par le cache, et le compte l'avancerait à chaque
-   * rediffusion. La mémoire est BORNÉE — une session longue ne doit rien
-   * retenir d'autre que les derniers identifiants vus.
+   * règles vivent dans `notifications-realtime.ts`, le câblage de la connexion
+   * dans `notifications-live.ts` (le budget de ce fichier est plein).
    */
-  const seenNotifications = new Set<string>();
-  const SEEN_NOTIFICATIONS_CAP = 200;
+  const notificationLive = createNotificationLiveHandlers({ queryClient: deps.queryClient, now: deps.now, notificationsApi: deps.notificationsApi });
+  /* LE CURSEUR `_seq` DU SYNCENGINE (#18601) — observé AVANT la livraison, donc
+     il avance même si le décodage échoue ensuite et même si aucun écran
+     n'écoute. `notification:new` est le SEUL événement que la passerelle
+     estampille (mesuré : les deux sites d'`emitWithSeq` l'émettent), donc
+     l'observer est une observation COMPLÈTE — un curseur global observé
+     partiellement fabriquerait des trous là où rien n'est perdu. */
+  const syncSeqTracker = createSyncSeqTracker({ onGap: () => resyncAfterSeqGap(deps.queryClient) });
+  const seqStampedEvent = SERVER_EVENTS.NOTIFICATION_NEW;
   const onNotificationNew = (payload: unknown): void => {
-    const notification = decodeRealtimeNotification(payload);
-    if (notification === null || seenNotifications.has(notification.id)) return;
-    seenNotifications.add(notification.id);
-    if (seenNotifications.size > SEEN_NOTIFICATIONS_CAP) {
-      const oldest = seenNotifications.values().next().value;
-      if (oldest !== undefined) seenNotifications.delete(oldest);
-    }
-    applyNotificationNew(deps.queryClient, notification);
-    /* LA CLOCHE SONNE, LE FIL SUIT (#9291) — la notification d'un message
-       absent du fil ouvert le relit. */
-    const { conversationId, messageId } = notification.context;
-    if (MESSAGE_ARRIVAL_NOTIFICATIONS.has(notification.type) && conversationId !== undefined && messageId !== undefined) {
-      catchUpThreadMessage(deps.queryClient, { conversationId, messageId });
-    }
-    /* LA BANNIÈRE IN-APP (#8727) — seulement devant un onglet VISIBLE : un
-       onglet caché reçoit le push système, et une bannière posée pendant
-       l'absence surgirait, périmée, au retour. */
-    if (typeof document !== 'undefined' && !document.hidden) offerInAppBanner(notification, { pathname: window.location.pathname });
+    syncSeqTracker.observe(payload);
+    notificationLive.onNew(payload);
   };
-  const onNotificationRead = (payload: unknown): void => applyNotificationRead(deps.queryClient, payload);
-  const onNotificationReadBulk = (payload: unknown): void => applyNotificationReadBulk(deps.queryClient, payload);
-  /* Un id supprimé qui revient est une notification RÉÉCRITE (édition :
-     `notification:deleted` puis `notification:new`, même identité) — la
-     mémoire de dédoublonnage l'oublie pour la laisser reprendre sa place. */
-  const onNotificationDeleted = (payload: unknown): void => {
-    const id = notificationIdOf(payload);
-    if (id !== null) seenNotifications.delete(id);
-    applyNotificationDeleted(deps.queryClient, payload);
-  };
-  const onNotificationDeletedBulk = (payload: unknown): void => applyNotificationDeletedBulk(deps.queryClient, payload);
-  const onNotificationCounts = (payload: unknown): void => applyNotificationCounts(deps.queryClient, payload);
 
   /**
    * `friend-request:*` (#6321) — LES DEMANDES D'AMITIÉ SUIVENT LA PASSERELLE :
@@ -932,9 +897,12 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
    * `participants-writes.ts:420`) et le legacy l'écoutait déjà
    * (`presence.service.ts:150`) : ce câblage restaure une PARITÉ, il n'ouvre
    * pas un périmètre.
+   *
+   * La LISTE seule (`exact`, #18914) : la racine préfixe aussi la fiche et les
+   * pages du fil ouvert, qu'une conversation NEUVE ne change pas.
    */
   const onConversationNew = (): void => {
-    void deps.queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+    void deps.queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
   };
 
   /** Le MÊME geste qu'un 401 HTTP (§ doc-comment de `RealtimeDeps`) — les
@@ -969,10 +937,28 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
    * point de contrôle (`ConversationSyncEngine+Socket.swift:12-25`) ; ici, le
    * rejeu est une INVALIDATION TanStack — `GET /sync` est un lot séparé.
    *
-   * La PREMIÈRE authentification ne relit que la liste et le fil DÉJÀ servis
-   * (#10573) : le socket se branche après la première peinture, et ce qui est
-   * parti entre la lecture REST et l'entrée dans les rooms était perdu. Une
-   * requête encore en vol n'est jamais doublée (`catchUpFirstAuthentication`).
+   * La PREMIÈRE authentification prend la MÊME fenêtre, et donc les MÊMES
+   * familles (#18573) : le socket se branche après la première peinture, et ce
+   * qui est parti entre la lecture REST et l'entrée dans les rooms était perdu.
+   * Elle n'en relisait qu'une — la liste et le fil (#10573) — parce que la
+   * liste des familles n'existait nulle part : #6288, #6321 et #7378 ont chacun
+   * ajouté la sienne à la branche de RECONNEXION seule, et une liste qu'il faut
+   * retaper à chaque branche est une liste qu'une branche finira par ne pas
+   * avoir. Elle est déclarée une fois (`CATCH_UP_FAMILIES`), et la seule
+   * différence entre les deux branches reste le PRÉDICAT : une requête encore
+   * en vol n'est jamais doublée au démarrage à froid
+   * (`catchUpFirstAuthentication`), là où une coupure les relit toutes.
+   *
+   * **ET LA LISTE A ENCORE DIVERGÉ APRÈS CE CORRECTIF** (#20336, cycle 217) :
+   * #18641 et #18914 ont posé le fil, le rail, les humeurs et les catégories en
+   * ligne SOUS la boucle, donc dans la seule branche de reconnexion — la forme
+   * exacte que le paragraphe ci-dessus dénonce, rejouée deux lots après lui.
+   * Ces quatre familles sont entrées dans `CATCH_UP_FAMILIES`, qui a été
+   * renommée pour qu'une famille non « personnelle » y trouve sa place : c'est
+   * le nom, et non l'existence de la liste, qui avait laissé la porte ouverte.
+   * Il ne reste AUCUN `invalidateQueries` en ligne dans cette branche hors la
+   * racine des conversations — un cliquet de source le garde
+   * (`socket-missed-catch-up.test.ts`).
    *
    * SAUF LES SALLES DE PUBLICATION (#7395), rejointes à CHAQUE
    * authentification, la première comprise : un écran ouvert avant que la
@@ -985,7 +971,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
     publicationRooms.rejoin();
     if (!authenticatedOnce) {
       authenticatedOnce = true;
-      catchUpFirstAuthentication(deps.queryClient);
+      catchUpFirstAuthentication(deps.queryClient, CATCH_UP_FAMILIES);
       return;
     }
     /* UNE invalidation couvre les TROIS familles : TanStack compare les clés
@@ -994,34 +980,18 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
        `['conversations', id, 'messages']` (la page du fil). Seules les requêtes
        ACTIVES sont re-jouées — un fil fermé se contente d'être marqué périmé. */
     void deps.queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
-    /* LA CLOCHE AUSSI (#6288), PAR FAMILLE NOMMÉE (#6974) : une notification
-       émise pendant la coupure n'a jamais atteint ce socket, et
-       `notification:counts` ne se rejoue pas.
+    /* TOUTES les familles de `CATCH_UP_FAMILIES`, sans prédicat : la coupure
+       prouve que ce socket n'a rien vu de l'intervalle. Les raisons, famille
+       par famille, et les deux portées `exact`, sont écrites à la déclaration —
+       ici il n'y a plus qu'une boucle, pour qu'aucun lot ne puisse en ajouter
+       une à cette branche seule (#20336).
 
-       Les DEUX lignes, et chacune pour sa propre raison — c'est ce que la
-       racine `['notifications']` disait en une seule sans le dire :
-       - les LISTES parce qu'aucun gestionnaire n'a vu les lignes de
-         l'intervalle. À la DIFFÉRENCE de `notifications-realtime.ts:92`
-         (`refetchType: 'none'`, qui a déjà écrit la ligne dans le cache), il
-         faut ici un vrai refetch : il n'y a rien d'écrit à réconcilier ;
-       - les COMPTES parce que rien d'autre ne les rafraîchit à cet instant
-         (mesuré : leur unique lecteur, `use-notification-counts.ts`, ne relit
-         que sur focus de fenêtre, et une coupure du SEUL socket n'en produit
-         aucun — le navigateur n'a jamais cessé d'être « en ligne »).
-
-       Nommer les deux plutôt que balayer leur racine, c'est refuser d'emporter
-       la prochaine requête qu'on rangera sous `['notifications']` sans l'avoir
-       décidé — la garde `socket.test.ts` y tient une sentinelle. */
-    void deps.queryClient.invalidateQueries({ queryKey: NOTIFICATION_LISTS_KEY });
-    void deps.queryClient.invalidateQueries({ queryKey: NOTIFICATION_COUNTS_QUERY_KEY });
-    /* LES DEMANDES D'AMITIÉ AUSSI (#6321) : une demande reçue pendant la
-       coupure n'a jamais atteint ce socket, et la pastille du barreau
-       « Découvrir » la compterait trop tard. */
-    void deps.queryClient.invalidateQueries({ queryKey: FRIENDS_QUERY_PREFIX });
-    /* LES MESSAGES FAVORIS AUSSI (#7378) : un `message:starred` émis pendant
-       la coupure n'a jamais atteint ce socket, et l'étoile du fil mentirait
-       jusqu'à la prochaine relecture. L'ensemble ET la liste de l'écran. */
-    void deps.queryClient.invalidateQueries({ queryKey: STARRED_MESSAGES_QUERY_ROOT });
+       LE FIL DES RÉELS RESTE DEHORS, par décision : `card-caches.ts` le déclare
+       `frozen: true` (D-66) — son ordre est gelé, il ne se relit ni au focus ni
+       à la reconnexion. */
+    for (const { queryKey, exact } of CATCH_UP_FAMILIES) {
+      void deps.queryClient.invalidateQueries({ queryKey, exact });
+    }
   };
 
   /** `conversation:encryption-changed` — pour fermer, jamais pour rouvrir le clair (#12949). */
@@ -1030,6 +1000,10 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   };
 
   const onViewerRoleUpdated = viewerRoleUpdatedListener(deps.queryClient, deps.viewerId); /* #15987 — `realtime-viewer-role.ts` */
+  /* `participant:rights-updated` (#20228) — les droits servis recouvrent ceux de la ligne NOMMÉE du détail ; un droit absent n'affirme rien. Règle : `realtime-participant-rights.ts`. */
+  const onParticipantRightsUpdated = participantRightsUpdatedListener(deps.queryClient);
+  /* Les publications, les stories et leurs commentaires (#18914) — `realtime-social.ts`. */
+  const unbindSocial = bindSocialRealtime({ socket, queryClient: deps.queryClient, viewerId: deps.viewerId });
   socket.on<unknown>(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
   socket.on<unknown>(SERVER_EVENTS.MESSAGE_NEW, onMessageNew);
   socket.on<unknown>(SERVER_EVENTS.TYPING_START, onTypingStart);
@@ -1038,10 +1012,13 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   socket.on<unknown>(SERVER_EVENTS.CONVERSATION_UPDATED, onConversationUpdated);
   socket.on<unknown>(SERVER_EVENTS.CONVERSATION_ENCRYPTION_CHANGED, onEncryptionChanged);
   socket.on<unknown>(SERVER_EVENTS.PARTICIPANT_ROLE_UPDATED, onViewerRoleUpdated);
+  socket.on<unknown>(SERVER_EVENTS.PARTICIPANT_RIGHTS_UPDATED, onParticipantRightsUpdated);
   socket.on<unknown>(SERVER_EVENTS.CONVERSATION_NEW, onConversationNew);
   socket.on<unknown>(SERVER_EVENTS.MESSAGE_TRANSLATION, onMessageTranslation);
   socket.on<unknown>(SERVER_EVENTS.MESSAGE_ATTACHMENT_UPDATED, onAttachmentUpdated);
   socket.on<unknown>(SERVER_EVENTS.TRANSCRIPTION_READY, onTranscriptionReady);
+  socket.on<unknown>(SERVER_EVENTS.TRANSCRIPTION_FAILED, onTranscriptionFailed);
+  socket.on<unknown>(SERVER_EVENTS.AUDIO_TRANSLATION_FAILED, onAudioTranslationFailed);
   socket.on<unknown>(SERVER_EVENTS.ATTACHMENT_STATUS_UPDATED, onAttachmentStatusUpdated);
   socket.on<unknown>(SERVER_EVENTS.ATTACHMENT_REACTION_ADDED, onAttachmentReactionChanged);
   socket.on<unknown>(SERVER_EVENTS.ATTACHMENT_REACTION_REMOVED, onAttachmentReactionChanged);
@@ -1053,10 +1030,15 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   socket.on<unknown>(SERVER_EVENTS.MESSAGE_PINNED, onMessagePinned);
   socket.on<unknown>(SERVER_EVENTS.MESSAGE_UNPINNED, onMessageUnpinned);
   socket.on<unknown>(SERVER_EVENTS.MESSAGE_HIDDEN_FOR_ME, onMessageHiddenForMe);
-  socket.on<unknown>(SERVER_EVENTS.CONVERSATION_PARTICIPANT_LEFT, onParticipantDeparture);
-  socket.on<unknown>(SERVER_EVENTS.CONVERSATION_PARTICIPANT_BANNED, onParticipantDeparture);
+  socket.on<unknown>(SERVER_EVENTS.CONVERSATION_PARTICIPANT_JOINED, onParticipantJoined);
+  socket.on<unknown>(SERVER_EVENTS.CONVERSATION_PARTICIPANT_LEFT, onParticipantLeft);
+  socket.on<unknown>(SERVER_EVENTS.CONVERSATION_PARTICIPANT_BANNED, onParticipantBanned);
+  socket.on<unknown>(SERVER_EVENTS.CONVERSATION_PARTICIPANT_UNBANNED, onParticipantUnbanned);
   socket.on<unknown>(SERVER_EVENTS.CONVERSATION_CLOSED, onConversationGone);
   socket.on<unknown>(SERVER_EVENTS.CONVERSATION_OBSOLETED, onConversationGone);
+  socket.on<unknown>(SERVER_EVENTS.CONVERSATION_DELETED, onConversationDeletedForMe);
+  socket.on<unknown>(SERVER_EVENTS.CONVERSATION_RESTORED, onConversationRestoredForMe);
+  socket.on<unknown>(SERVER_EVENTS.MESSAGE_RESTORED_FOR_ME, onMessageRestoredForMe);
   socket.on<unknown>(SERVER_EVENTS.MESSAGE_CITED_POST_WITHDRAWN, onCitedPostWithdrawn);
   socket.on<unknown>(SERVER_EVENTS.READ_STATUS_UPDATED, onReadStatusUpdated);
   socket.on<unknown>(SERVER_EVENTS.MESSAGE_CONSUMED, onMessageConsumed);
@@ -1064,38 +1046,13 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   socket.on<unknown>(SERVER_EVENTS.MESSAGE_EXPIRED, onMessageExpired);
   socket.on<unknown>(SERVER_EVENTS.MESSAGE_COUNTDOWN_STARTED, onMessageCountdownStarted);
   socket.on<unknown>(SERVER_EVENTS.PENDING_MESSAGES_DELIVERED, onPendingMessagesDelivered);
-  socket.on<unknown>(SERVER_EVENTS.COMMENT_ADDED, onCommentAdded);
-  socket.on<unknown>(SERVER_EVENTS.COMMENT_UPDATED, onCommentUpdated);
-  socket.on<unknown>(SERVER_EVENTS.COMMENT_DELETED, onCommentDeleted);
-  socket.on<unknown>(SERVER_EVENTS.COMMENT_LIKED, onCommentLiked);
-  socket.on<unknown>(SERVER_EVENTS.COMMENT_UNLIKED, onCommentUnliked);
-  socket.on<unknown>(SERVER_EVENTS.COMMENT_TRANSLATION_UPDATED, onCommentTranslationUpdated);
-  socket.on<unknown>(SERVER_EVENTS.STORY_CREATED, onStoryChanged);
-  socket.on<unknown>(SERVER_EVENTS.STORY_UPDATED, onStoryChanged);
-  socket.on<unknown>(SERVER_EVENTS.STATUS_UPDATED, onStoryChanged);
-  socket.on<unknown>(SERVER_EVENTS.STORY_DELETED, onStoryChanged);
-  socket.on<unknown>(SERVER_EVENTS.STORY_VIEWED, onStoryViewed);
-  socket.on<unknown>(SERVER_EVENTS.STORY_REACTED, onStoryReacted);
-  socket.on<unknown>(SERVER_EVENTS.STORY_UNREACTED, onStoryUnreacted);
-  socket.on<unknown>(SERVER_EVENTS.POST_CREATED, onPostCreated);
-  socket.on<unknown>(SERVER_EVENTS.POST_UPDATED, onPostUpdated);
-  socket.on<unknown>(SERVER_EVENTS.POST_DELETED, onPostDeleted);
-  socket.on<unknown>(SERVER_EVENTS.POST_LIKED, onPostLiked);
-  socket.on<unknown>(SERVER_EVENTS.POST_UNLIKED, onPostUnliked);
-  socket.on<unknown>(SERVER_EVENTS.POST_BOOKMARKED, onPostBookmarked);
-  socket.on<unknown>(SERVER_EVENTS.POST_REPOSTED, onPostReposted);
   socket.on<unknown>(SERVER_EVENTS.MESSAGE_STARRED, onMessageStarred);
-  socket.on<unknown>(SERVER_EVENTS.POST_REACTION_ADDED, onPostReactionChanged);
-  socket.on<unknown>(SERVER_EVENTS.POST_REACTION_REMOVED, onPostReactionChanged);
-  socket.on<unknown>(SERVER_EVENTS.POST_TRANSLATION_UPDATED, onPostTranslationUpdated);
-  socket.on<unknown>(SERVER_EVENTS.MEDIA_CAPTION_TRANSLATION_UPDATED, onMediaCaptionTranslationUpdated);
-  socket.on<unknown>(SERVER_EVENTS.MEDIA_ALT_TRANSLATION_UPDATED, onMediaAltTranslationUpdated);
-  socket.on<unknown>(SERVER_EVENTS.NOTIFICATION_NEW, onNotificationNew);
-  socket.on<unknown>(SERVER_EVENTS.NOTIFICATION_READ, onNotificationRead);
-  socket.on<unknown>(SERVER_EVENTS.NOTIFICATION_READ_BULK, onNotificationReadBulk);
-  socket.on<unknown>(SERVER_EVENTS.NOTIFICATION_DELETED, onNotificationDeleted);
-  socket.on<unknown>(SERVER_EVENTS.NOTIFICATION_DELETED_BULK, onNotificationDeletedBulk);
-  socket.on<unknown>(SERVER_EVENTS.NOTIFICATION_COUNTS, onNotificationCounts);
+  socket.on<unknown>(seqStampedEvent, onNotificationNew);
+  socket.on<unknown>(SERVER_EVENTS.NOTIFICATION_READ, notificationLive.onRead);
+  socket.on<unknown>(SERVER_EVENTS.NOTIFICATION_READ_BULK, notificationLive.onReadBulk);
+  socket.on<unknown>(SERVER_EVENTS.NOTIFICATION_DELETED, notificationLive.onDeleted);
+  socket.on<unknown>(SERVER_EVENTS.NOTIFICATION_DELETED_BULK, notificationLive.onDeletedBulk);
+  socket.on<unknown>(SERVER_EVENTS.NOTIFICATION_COUNTS, notificationLive.onCounts);
   socket.on<unknown>(SERVER_EVENTS.FRIEND_REQUEST_NEW, onFriendshipChanged);
   socket.on<unknown>(SERVER_EVENTS.FRIEND_REQUEST_CANCELLED, onFriendshipChanged);
   socket.on<unknown>(SERVER_EVENTS.FRIEND_REQUEST_ACCEPTED, onFriendshipChanged);
@@ -1126,6 +1083,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
     },
     destroy: () => {
       publicationRooms.detach();
+      unbindSocial();
       unknownRows.dispose();
       for (const handle of typingTimers.values()) clearTimeoutFn(handle);
       typingTimers.clear();
@@ -1138,10 +1096,13 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
       socket.off<unknown>(SERVER_EVENTS.CONVERSATION_UPDATED, onConversationUpdated);
       socket.off<unknown>(SERVER_EVENTS.CONVERSATION_ENCRYPTION_CHANGED, onEncryptionChanged);
       socket.off<unknown>(SERVER_EVENTS.PARTICIPANT_ROLE_UPDATED, onViewerRoleUpdated);
+      socket.off<unknown>(SERVER_EVENTS.PARTICIPANT_RIGHTS_UPDATED, onParticipantRightsUpdated);
       socket.off<unknown>(SERVER_EVENTS.CONVERSATION_NEW, onConversationNew);
       socket.off<unknown>(SERVER_EVENTS.MESSAGE_TRANSLATION, onMessageTranslation);
       socket.off<unknown>(SERVER_EVENTS.MESSAGE_ATTACHMENT_UPDATED, onAttachmentUpdated);
       socket.off<unknown>(SERVER_EVENTS.TRANSCRIPTION_READY, onTranscriptionReady);
+      socket.off<unknown>(SERVER_EVENTS.TRANSCRIPTION_FAILED, onTranscriptionFailed);
+      socket.off<unknown>(SERVER_EVENTS.AUDIO_TRANSLATION_FAILED, onAudioTranslationFailed);
       socket.off<unknown>(SERVER_EVENTS.ATTACHMENT_STATUS_UPDATED, onAttachmentStatusUpdated);
       socket.off<unknown>(SERVER_EVENTS.ATTACHMENT_REACTION_ADDED, onAttachmentReactionChanged);
       socket.off<unknown>(SERVER_EVENTS.ATTACHMENT_REACTION_REMOVED, onAttachmentReactionChanged);
@@ -1153,10 +1114,15 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
       socket.off<unknown>(SERVER_EVENTS.MESSAGE_PINNED, onMessagePinned);
       socket.off<unknown>(SERVER_EVENTS.MESSAGE_UNPINNED, onMessageUnpinned);
       socket.off<unknown>(SERVER_EVENTS.MESSAGE_HIDDEN_FOR_ME, onMessageHiddenForMe);
-      socket.off<unknown>(SERVER_EVENTS.CONVERSATION_PARTICIPANT_LEFT, onParticipantDeparture);
-      socket.off<unknown>(SERVER_EVENTS.CONVERSATION_PARTICIPANT_BANNED, onParticipantDeparture);
+      socket.off<unknown>(SERVER_EVENTS.CONVERSATION_PARTICIPANT_JOINED, onParticipantJoined);
+      socket.off<unknown>(SERVER_EVENTS.CONVERSATION_PARTICIPANT_LEFT, onParticipantLeft);
+      socket.off<unknown>(SERVER_EVENTS.CONVERSATION_PARTICIPANT_BANNED, onParticipantBanned);
+      socket.off<unknown>(SERVER_EVENTS.CONVERSATION_PARTICIPANT_UNBANNED, onParticipantUnbanned);
       socket.off<unknown>(SERVER_EVENTS.CONVERSATION_CLOSED, onConversationGone);
       socket.off<unknown>(SERVER_EVENTS.CONVERSATION_OBSOLETED, onConversationGone);
+      socket.off<unknown>(SERVER_EVENTS.CONVERSATION_DELETED, onConversationDeletedForMe);
+      socket.off<unknown>(SERVER_EVENTS.CONVERSATION_RESTORED, onConversationRestoredForMe);
+      socket.off<unknown>(SERVER_EVENTS.MESSAGE_RESTORED_FOR_ME, onMessageRestoredForMe);
       socket.off<unknown>(SERVER_EVENTS.MESSAGE_CITED_POST_WITHDRAWN, onCitedPostWithdrawn);
       socket.off<unknown>(SERVER_EVENTS.READ_STATUS_UPDATED, onReadStatusUpdated);
       socket.off<unknown>(SERVER_EVENTS.MESSAGE_CONSUMED, onMessageConsumed);
@@ -1164,38 +1130,13 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
       socket.off<unknown>(SERVER_EVENTS.MESSAGE_EXPIRED, onMessageExpired);
       socket.off<unknown>(SERVER_EVENTS.MESSAGE_COUNTDOWN_STARTED, onMessageCountdownStarted);
       socket.off<unknown>(SERVER_EVENTS.PENDING_MESSAGES_DELIVERED, onPendingMessagesDelivered);
-      socket.off<unknown>(SERVER_EVENTS.COMMENT_ADDED, onCommentAdded);
-      socket.off<unknown>(SERVER_EVENTS.COMMENT_UPDATED, onCommentUpdated);
-      socket.off<unknown>(SERVER_EVENTS.COMMENT_DELETED, onCommentDeleted);
-      socket.off<unknown>(SERVER_EVENTS.COMMENT_LIKED, onCommentLiked);
-      socket.off<unknown>(SERVER_EVENTS.COMMENT_UNLIKED, onCommentUnliked);
-      socket.off<unknown>(SERVER_EVENTS.COMMENT_TRANSLATION_UPDATED, onCommentTranslationUpdated);
-      socket.off<unknown>(SERVER_EVENTS.POST_CREATED, onPostCreated);
-      socket.off<unknown>(SERVER_EVENTS.POST_UPDATED, onPostUpdated);
-      socket.off<unknown>(SERVER_EVENTS.POST_DELETED, onPostDeleted);
-      socket.off<unknown>(SERVER_EVENTS.STORY_CREATED, onStoryChanged);
-      socket.off<unknown>(SERVER_EVENTS.STORY_UPDATED, onStoryChanged);
-      socket.off<unknown>(SERVER_EVENTS.STATUS_UPDATED, onStoryChanged);
-      socket.off<unknown>(SERVER_EVENTS.STORY_DELETED, onStoryChanged);
-      socket.off<unknown>(SERVER_EVENTS.STORY_VIEWED, onStoryViewed);
-      socket.off<unknown>(SERVER_EVENTS.STORY_REACTED, onStoryReacted);
-      socket.off<unknown>(SERVER_EVENTS.STORY_UNREACTED, onStoryUnreacted);
-      socket.off<unknown>(SERVER_EVENTS.POST_LIKED, onPostLiked);
-      socket.off<unknown>(SERVER_EVENTS.POST_UNLIKED, onPostUnliked);
-      socket.off<unknown>(SERVER_EVENTS.POST_BOOKMARKED, onPostBookmarked);
-      socket.off<unknown>(SERVER_EVENTS.POST_REPOSTED, onPostReposted);
       socket.off<unknown>(SERVER_EVENTS.MESSAGE_STARRED, onMessageStarred);
-      socket.off<unknown>(SERVER_EVENTS.POST_REACTION_ADDED, onPostReactionChanged);
-      socket.off<unknown>(SERVER_EVENTS.POST_REACTION_REMOVED, onPostReactionChanged);
-      socket.off<unknown>(SERVER_EVENTS.POST_TRANSLATION_UPDATED, onPostTranslationUpdated);
-      socket.off<unknown>(SERVER_EVENTS.MEDIA_CAPTION_TRANSLATION_UPDATED, onMediaCaptionTranslationUpdated);
-      socket.off<unknown>(SERVER_EVENTS.MEDIA_ALT_TRANSLATION_UPDATED, onMediaAltTranslationUpdated);
-      socket.off<unknown>(SERVER_EVENTS.NOTIFICATION_NEW, onNotificationNew);
-      socket.off<unknown>(SERVER_EVENTS.NOTIFICATION_READ, onNotificationRead);
-      socket.off<unknown>(SERVER_EVENTS.NOTIFICATION_READ_BULK, onNotificationReadBulk);
-      socket.off<unknown>(SERVER_EVENTS.NOTIFICATION_DELETED, onNotificationDeleted);
-      socket.off<unknown>(SERVER_EVENTS.NOTIFICATION_DELETED_BULK, onNotificationDeletedBulk);
-      socket.off<unknown>(SERVER_EVENTS.NOTIFICATION_COUNTS, onNotificationCounts);
+      socket.off<unknown>(seqStampedEvent, onNotificationNew);
+      socket.off<unknown>(SERVER_EVENTS.NOTIFICATION_READ, notificationLive.onRead);
+      socket.off<unknown>(SERVER_EVENTS.NOTIFICATION_READ_BULK, notificationLive.onReadBulk);
+      socket.off<unknown>(SERVER_EVENTS.NOTIFICATION_DELETED, notificationLive.onDeleted);
+      socket.off<unknown>(SERVER_EVENTS.NOTIFICATION_DELETED_BULK, notificationLive.onDeletedBulk);
+      socket.off<unknown>(SERVER_EVENTS.NOTIFICATION_COUNTS, notificationLive.onCounts);
       socket.off<unknown>(SERVER_EVENTS.FRIEND_REQUEST_NEW, onFriendshipChanged);
       socket.off<unknown>(SERVER_EVENTS.FRIEND_REQUEST_CANCELLED, onFriendshipChanged);
       socket.off<unknown>(SERVER_EVENTS.FRIEND_REQUEST_ACCEPTED, onFriendshipChanged);

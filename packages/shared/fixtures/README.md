@@ -4,6 +4,18 @@ Domicile des vecteurs de test partagés (contrat Lentille/Focal, workshop `tasks
 Écrits par L0 (noyau TypeScript, LWS-0/1/2) — `packages/shared/`.
 Lus par les 3 plateformes : shared/web (Jest, import direct), iOS (XCTest, ressource de bundle copiée par XcodeGen), Android (JUnit, ressource symlinkée par Gradle).
 
+## `reading-modes/personal-mission.vectors.json` (#9539, #21268)
+
+- Le tirage de la mission personnelle « Pour toi » (`utils/game/personal-mission.ts`, `drawPersonalMission`) : `{ _label, input, expected }`, `input` étant l'entrée ENTIÈRE du tirage (compte, jour, niveau, Flamme, minute locale, histogramme des heures, usages, langues, signaux exclus, profil) et `expected` `{ mission, startMinute, endMinute }` ou `null`. Plage de 180 min, début à une heure pleine de 6–9 h, 11–14 h ou 17–20 h ; mission choisie APRÈS la plage, parmi les gabarits que l'habitude du compte tient dans ces trois heures. **Générés** en exécutant la loi TS (`UPDATE_PERSONAL_MISSION_VECTORS=1`), gardés par `__tests__/vectors/personal-mission.vectors.test.ts`. À rejouer par `GamePersonalMission.swift` (MeeshySDK) et `GamePersonalMission.kt` (`:core:model`), par chemin relatif.
+
+## `content-link/` (#19331)
+
+- `content-link.vectors.json` — la loi `contentLinkTarget` (`utils/content-link.ts`) : `{ _label, input, expected }`, `expected` étant `{ kind: 'content', postId, type }` (`type` : `POST`, `REEL`, `STORY`, `STATUS` ou `null` pour une forme ancienne), `{ kind: 'tracked', token }` ou `null`. Rejoués par le test TS, par le miroir Swift (`ContentLinkTarget`, MeeshySDK) et par le miroir Kotlin (`:core:model`) : un hôte, un chemin ou une forme d'identifiant ajouté à l'un se voit chez les deux autres.
+
+## `content-card-visual/` (#20211, #20233, #20234)
+
+- `content-card-visual.vectors.json` — ce que le bloc visuel de la carte d'un contenu partagé montre : `{ _label, post, expected }`, `post` étant le post SERVI (`GET /posts/:id`) et `expected` `{ kind: 'none' }`, `{ kind: 'media', mediaId, mediaKind }` (image, ou image de garde d'une vidéo), `{ kind: 'slideshow', pages: [{ mediaId, mediaKind } | { scene }] }`, `{ kind: 'sound', attachmentId, url, durationSeconds }` ou `{ kind: 'scene', index, carrierId }`. **Écrits à la main** d'après la règle iOS (`ContentCardVisual.swift`). Rejoués par iOS (`ContentCardVisualVectorTests`), Android (`ContentCardVisualVectorParityTest`, `:core:model`) et le web (`apps/web/src/lib/feed/content-card-visual.test.ts`), par chemin relatif.
+
 ## `long-message/` (#8147)
 
 - `excerpt.vectors.json` — la loi `longMessageExcerpt` (`utils/long-message.ts`) : `{ _label, input: { text }, expected: { truncated, excerpt } }`, générés en exécutant la loi TS. iOS les rejoue contre son miroir Swift.
@@ -36,3 +48,18 @@ Lus par les 3 plateformes : shared/web (Jest, import direct), iOS (XCTest, resso
 ## `author-ink.vectors.json` (#17879)
 
 - La règle de lisibilité de la couleur d'auteur (`utils/author-ink.ts`, `legibleTint`) : `ink` (l'encre de chaque schéma), `backgrounds` (les 8 fonds mesurés par schéma : surface, carte, trois arrêts du fil, trois arrêts sous la lueur), `aa` (4,5), `step` (0,04) et `vectors` = `{ scheme, tint, expected }` pour la palette entière × les deux schémas (**78 couples**). **Générés** en exécutant la loi TS sur les fonds du web (`apps/web/src/lib/view/author-ink.ts`). Rejoués par `__tests__/author-ink.test.ts` (et son contrôle de contraste indépendant), par le web (`author-ink.test.ts`, qui rougit si un fond bouge), puis par les miroirs iOS (`AuthorInkSharedVectorTests`, loi `AuthorInk`, #17865) et Android (`AuthorInkSharedVectorsTest` dans `:sdk-core`, loi `AuthorInk`, #17876), qui lisent ce fichier par chemin relatif : la loi TS ne peut pas bouger sans qu'un des trois miroirs rougisse.
+
+## `e2ee-content/` et `e2ee-signal/` (#18940)
+
+- Ce que libsignal chiffre dans une conversation `e2ee`, à l'octet près : le contenu d'un message (`E2EEContent` v1,
+  `content.vectors.json`), les signaux (`E2EESignal` v1, `../e2ee-signal/signal.vectors.json`) et le remplissage par espaces
+  (`padding.vectors.json`). Chaque cas donne l'objet, ses octets canoniques (base64 standard avec remplissage) et le clair
+  rempli ; des cas de VERDICT (version future, auteur absent ou partiel, JSON tronqué, conversation étrangère…) donnent
+  l'issue de l'ouverture. Les `canonicalJson` sont **écrits à la main** d'après ce que l'iPhone écrit
+  (`E2EEContent.swift`, `E2EESignal.swift`), jamais générés par la loi TS (`types/e2ee-content.ts`). Rejoués par
+  `__tests__/e2ee-content.test.ts` ; iOS et Android les rejouent par chemin relatif (mode d'emploi :
+  `e2ee-content/README.md`).
+
+## `e2ee-device-verification/` (#18906, #19153, #19181)
+
+- La confirmation d'un appareil par code court et le registre de confiance de mes appareils, dont chaque entrée est signée par son auteur : `sas-v1.vectors.json` (RFC 5869 A.1/A.3, codes et accusés, propriétés, négatifs, options en carré dont `carre-avec-rejet`), `sas-emoji-v1.json` (table des 64 emoji dérivée de Matrix, Apache-2.0, **modifiée par Meeshy**, texte de licence `LICENSE-sas-emoji.txt`), `trust-ledger-v1.cases.json` (encodage signé, 8 + 12 vecteurs de signature XEdDSA à signatures fixes, ordre total, 85 cas aux attendus **écrits à la main**, dont huit clairs BRUTS à analyser en JSON strict et neuf qui fixent aussi ce qu'un appareil TRANSMET et s'il peut ADMETTRE — ces attendus-là marqués « en revue », #19183) et `upstream/` (la table amont, copie conforme, pour régénérer sans réseau). **Générés** par `node scripts/generate-device-verification-vectors.mjs` (et ses modules `scripts/device-verification-vectors/`) avec `@signalapp/libsignal-client` ; `--check` compare à l'octet (témoin `__tests__/ci/device-verification-vectors-regenerate.test.ts`). Clés de TEST seulement. Rejoués par la référence TS, la passerelle, le SDK iOS, `:core:e2ee` Android et le web, par chemin relatif ; détail et statut de chaque partie dans le README du dossier. Spécification : `docs/superpowers/specs/2026-11-17-e2ee-ajout-appareil-par-code.md`.

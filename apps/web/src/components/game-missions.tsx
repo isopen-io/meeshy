@@ -6,12 +6,14 @@ import { spendPreview } from '@meeshy/shared/utils/game/spend';
 
 import { dailyMissionClock, endOfGameDay, type DailyMissionClock } from '@/lib/game/mission-clock';
 import { personalMissionClock } from '@/lib/game/personal-mission-clock';
+import { outsideWindowNoticeShown, personalWindowLabel } from '@/lib/game/personal-outside-window';
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { timerLabel } from '@/lib/view/game-copy-v2';
 
 import { Chest, useChoreography } from '@/components/game';
 import { Glyph } from '@/components/glyph';
 import { ProgressBar } from '@/components/progress-bar';
-import { difficultyName, formatCount, gameText, meeshCount, missionTitle, pointsLabel } from '@/lib/view/game-copy';
+import { difficultyName, formatCount, fullDreamLine, gameText, meeshCount, missionTitle, pointsLabel } from '@/lib/view/game-copy';
 import { chestRewardLines, starFragmentsLabel } from '@/lib/view/game-chest-copy';
 import { chestDetail, missionDetail } from '@/lib/view/game-detail';
 
@@ -58,6 +60,8 @@ export type GameMissionsProps = {
   readonly now?: Date | undefined;
   /** La fin de mission se photographie (#10816) : présent, une mission personnelle accomplie propose sa carte. */
   readonly onPhotoMission?: ((mission: MissionPhotoRef) => void) | undefined;
+  /** L'instant du dernier geste arrivé HORS de la plage de « Pour toi » (#21268), ou `null` : la carte le dit un moment. */
+  readonly personalOutsideAt?: number | null | undefined;
 };
 
 /** Ce que la photo d'une fin de mission retient d'elle : son identité, son modèle et sa cible (le titre s'en déduit). */
@@ -190,18 +194,25 @@ function useClockNow(fixed: Date | undefined, end: number): Date {
  * LA MISSION PERSONNELLE (#9539) — une mission de plus, avec sa plage. Le minuteur court jusqu'au début (à
  * venir) puis jusqu'à la FIN (en cours) ; passée la fin, la carte dit « Terminée » ou « Manquée », sans
  * décompte. Elle ne se change pas : le tirage est le sien, une fois par jour.
+ *
+ * La plage se voit (#21268) : « De 17:00 à 20:00 » tant que la mission n'est pas faite, et un geste arrivé hors de
+ * la plage le dit un moment (« Hors plage : ce geste ne compte qu'entre… ») au lieu d'être perdu en silence.
  */
 function PersonalMissionRow({
   mission,
   now,
   onPhoto,
+  outsideAt,
 }: {
   readonly mission: NonNullable<GameMissionsBlock['personal']>;
   readonly now: Date;
   readonly onPhoto?: ((mission: MissionPhotoRef) => void) | undefined;
+  readonly outsideAt: number | null;
 }) {
   const clock = personalMissionClock({ startsAt: mission.startsAt, endsAt: mission.endsAt, completedAt: mission.completedAt, now });
   const done = clock.phase === 'completed';
+  const hours = done ? null : personalWindowLabel({ startsAt: mission.startsAt, endsAt: mission.endsAt, language: currentInterfaceLanguage() });
+  const outside = hours !== null && outsideWindowNoticeShown({ at: outsideAt, phase: clock.phase, now });
   const title = missionTitle(mission.templateKey, mission.target);
   const status =
     clock.phase === 'completed' || clock.phase === 'missed'
@@ -238,6 +249,14 @@ function PersonalMissionRow({
         {gameText('game.fmt.fraction', { done: formatCount(Math.min(mission.progress, mission.target)), total: formatCount(mission.target) })}
         {' · '}
         <span style={{ color: GAME_INK, fontWeight: 700 }}>{gameText('game.fmt.signed', { value: pointsLabel(mission.reward) })}</span>
+      </p>
+      {hours === null ? null : (
+        <p data-game-personal-window="" className="text-caption font-semibold" style={{ color: GAME_INK_2 }}>
+          {gameText('game.mission.personal.window', hours)}
+        </p>
+      )}
+      <p data-game-personal-outside="" role="status" className="text-caption font-semibold" style={{ color: GAME_WARM }} hidden={!outside}>
+        {outside && hours !== null ? gameText('game.mission.personal.outside', hours) : null}
       </p>
     </li>
   );
@@ -357,10 +376,11 @@ function lastWindowEnd(missions: GameMissionsBlock): number {
 }
 
 export function GameMissions(props: GameMissionsProps) {
-  const { missions, chest, starFragments, held, level, prismHour, online, pendingRerollId, chestOpening, onReroll, onClaim, errors, onPhotoMission } = props;
-  const now = useClockNow(props.now, missions.unlocked ? lastWindowEnd(missions) : 0);
+  const { missions, chest, starFragments, held, level, prismHour, online, pendingRerollId, chestOpening, onReroll, onClaim, errors, onPhotoMission, personalOutsideAt } = props;
+  const now = useClockNow(props.now, missions.items.length > 0 ? lastWindowEnd(missions) : 0);
 
-  if (!missions.unlocked) {
+  /* Sous le niveau 5, le premier Rêve (#17370) se joue comme les autres ; seul un serveur antérieur le tait. */
+  if (!missions.unlocked && missions.items.length === 0) {
     return (
       <GameCard id="game-missions" labelledBy="game-missions-title">
         <h2 id="game-missions-title" className="text-body font-bold" style={{ color: GAME_INK }}>
@@ -378,7 +398,7 @@ export function GameMissions(props: GameMissionsProps) {
   /* Le serveur retire le changement faute de Meesh (`rerollAvailable`) : la ligne reste, pour dire combien il en manque. */
   const rows = missions.items.map((mission) => ({ mission, clock: dailyMissionClock({ dayKey: missions.dayKey, completed: mission.completedAt !== null, now }) }));
   const rerollable = rows.some(({ mission, clock: timer }) => mission.completedAt === null && (timer?.actionable ?? true));
-  const rerollShown = rerollable && (missions.rerollAvailable || !reroll.affordable);
+  const rerollShown = missions.unlocked && rerollable && (missions.rerollAvailable || !reroll.affordable);
   const done = { count: missions.items.filter((mission) => mission.completedAt !== null).length, total: missions.items.length };
 
   return (
@@ -396,6 +416,11 @@ export function GameMissions(props: GameMissionsProps) {
           {gameText('game.missions.prism_hour', { start: clock(prismHour.startMinute), end: clock(prismHour.endMinute) })}
         </p>
       )}
+      {missions.fullDreamIn === undefined ? null : (
+        <p data-game-first-dream="" className="text-caption" style={{ color: GAME_INK_2 }}>
+          {fullDreamLine(missions.fullDreamIn)}
+        </p>
+      )}
       <ul className="flex flex-col gap-2">
         {rows.map(({ mission, clock: timer }) => (
           <MissionRow
@@ -409,7 +434,7 @@ export function GameMissions(props: GameMissionsProps) {
             onReroll={onReroll}
           />
         ))}
-        {missions.personal == null ? null : <PersonalMissionRow mission={missions.personal} now={now} onPhoto={onPhotoMission} />}
+        {missions.personal == null ? null : <PersonalMissionRow mission={missions.personal} now={now} onPhoto={onPhotoMission} outsideAt={personalOutsideAt ?? null} />}
       </ul>
       {/* Le prix d'un changement, avant le geste (#9705) : une ligne pour la liste, pas une par mission. */}
       {rerollShown ? (

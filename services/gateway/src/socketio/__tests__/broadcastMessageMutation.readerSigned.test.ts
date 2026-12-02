@@ -100,7 +100,14 @@ describe('broadcastMessageMutation — message:edited d’un message protégé',
       payload: edited({ id: 'msg-1', content: 'corrigé', attachments: [piece] }),
     });
     const live = emitted.filter((e) => e.event === SERVER_EVENTS.MESSAGE_EDITED);
-    expect(live.map((e) => e.room)).toEqual(['conversation:conv-1']);
+    // #20824 — UNE émission, dont les ADRESSES sont la room de conversation
+    // suivie des rooms personnelles des participants vivants : un lecteur
+    // revenu sur la liste a quitté `conversation:…` et garde la sienne.
+    // L'assertion portait la room de conversation seule ; elle est rouverte
+    // SCIEMMENT, l'élargissement étant le lot.
+    expect(live.map((e) => e.room)).toEqual([
+      ['conversation:conv-1', `user:${A.userId}`, `user:${B.userId}`],
+    ]);
     expect(live[0]?.payload.attachments?.[0]?.fileUrl).toBe(KEY);
   });
 });

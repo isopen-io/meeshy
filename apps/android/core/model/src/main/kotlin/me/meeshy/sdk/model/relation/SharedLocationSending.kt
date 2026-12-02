@@ -84,12 +84,38 @@ public data class SharedLocationRecipient(
         copy(expiresInSeconds = expiresInSeconds?.coerceIn(1, SharedLocationContract.RECIPIENT_DEADLINE_MAX_SECONDS))
 }
 
-/** La charge de `location:share-start`. Démarrer de nouveau REMPLACE le partage : la liste est toujours entière. */
+/**
+ * La charge de `location:share-start`. Démarrer de nouveau REMPLACE le partage : la liste est toujours entière. Sans
+ * [fix], c'est une LISTE SEULE (#19284, #19287, iso `SharedLocationStartRequest(listOnly:)` du SDK iOS) : la passerelle
+ * reprend le point qu'elle garde, scellé, avec son heure, et la liste ne fait que retirer — l'appareil qui retire
+ * quelqu'un n'envoie jamais sa position.
+ */
 public class SharedLocationStartRequest private constructor(
     public val recipients: List<SharedLocationRecipient>,
     public val duration: SharedLocationShareDuration,
-    public val fix: SharedLocationFix,
+    public val fix: SharedLocationFix?,
+    /**
+     * La position réelle REMPLACE le point choisi à la main qu'un autre appareil montre (#20212) : la charge porte
+     * `source: 'device'`. Sans elle, la passerelle refuse un démarrage avec position devant un point choisi
+     * (`FIXED_POINT`) ; une passerelle d'avant #19557 ne sert jamais de point choisi, la clé ne part donc que pour le
+     * remplacer, et jamais sans position.
+     */
+    public val replacesChosenPoint: Boolean = false,
+    /**
+     * Le `startedAt` du partage que ce remplacement REMPLACE, tel que servi (#20249, iso `expectedStartedAt` du web) : si
+     * un autre démarrage a eu lieu depuis, ou un arrêt, la passerelle refuse (`STARTED_ELSEWHERE`) sans rien appliquer.
+     * Ne part qu'avec [replacesChosenPoint] et une position ; le centre ne le nomme que sur `acceptsExpectedStart`.
+     */
+    expectedStartedAt: String? = null,
 ) {
+    public val expectedStartedAt: String? = expectedStartedAt?.takeIf { fix != null && replacesChosenPoint }
+
+    /** La charge nomme le partage qu'elle remplace : un refus `INVALID` met alors la clé en cause, pas la liste. */
+    public val carriesExpectedStart: Boolean get() = expectedStartedAt != null
+
+    /** Une liste seule ne porte aucune position. */
+    public val isListOnly: Boolean get() = fix == null
+
     /** Au moins une personne part avec sa propre échéance. */
     public val carriesDeadlines: Boolean get() = recipients.any { it.expiresInSeconds != null }
 
@@ -98,13 +124,15 @@ public class SharedLocationStartRequest private constructor(
      * alors chacun à son échéance, comme avant.
      */
     public fun withoutDeadlines(): SharedLocationStartRequest =
-        SharedLocationStartRequest(recipients.map { it.copy(expiresInSeconds = null) }, duration, fix)
+        SharedLocationStartRequest(recipients.map { it.copy(expiresInSeconds = null) }, duration, fix, replacesChosenPoint, expectedStartedAt)
 
-    public fun wire(): Map<String, Any> = mapOf(
-        "recipients" to recipients.map { it.wire() },
-        "durationMinutes" to duration.minutes,
-        "position" to fix.wire(),
-    )
+    public fun wire(): Map<String, Any> = buildMap {
+        put("recipients", recipients.map { it.wire() })
+        put("durationMinutes", duration.minutes)
+        fix?.let { put("position", it.wire()) }
+        if (fix != null && replacesChosenPoint) put("source", "device")
+        expectedStartedAt?.let { put("expectedStartedAt", it) }
+    }
 
     public companion object {
         /** `SHARED_LOCATION_RECIPIENTS_MAX`. */
@@ -120,14 +148,35 @@ public class SharedLocationStartRequest private constructor(
             recipients: List<SharedLocationRecipient>,
             duration: SharedLocationShareDuration,
             fix: SharedLocationFix,
-        ): SharedLocationStartRequest? {
+            replacesChosenPoint: Boolean = false,
+            expectedStartedAt: String? = null,
+        ): SharedLocationStartRequest? =
+            ordered(recipients)?.let { SharedLocationStartRequest(it, duration, fix, replacesChosenPoint, expectedStartedAt) }
+
+        /** La liste seule (#19287) : un retrait ou une échéance, sans position. `null` : comme [of]. */
+        public fun listOnly(
+            recipients: List<SharedLocationRecipient>,
+            duration: SharedLocationShareDuration,
+        ): SharedLocationStartRequest? = ordered(recipients)?.let { SharedLocationStartRequest(it, duration, null) }
+
+        private fun ordered(recipients: List<SharedLocationRecipient>): List<SharedLocationRecipient>? {
             val valid = recipients.filter { objectId.matches(it.userId) }
             val latest = valid.associateBy { it.userId.lowercase() }
             val ordered = valid.map { it.userId.lowercase() }.distinct().map { latest.getValue(it).copy(userId = it).bounded() }
-            if (ordered.isEmpty() || ordered.size > MAX_RECIPIENTS) return null
-            return SharedLocationStartRequest(ordered, duration, fix)
+            return ordered.takeUnless { it.isEmpty() || it.size > MAX_RECIPIENTS }
         }
     }
+}
+
+/**
+ * L'instant tel que la passerelle l'écrit et le relit (`toISOString`, `z.string().datetime()`, #20249) : un `startedAt`
+ * servi sous une autre forme ne se nomme pas, il serait refusé en boucle.
+ */
+public object SharedLocationWireInstant {
+    private val shape = Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$")
+
+    public fun isWire(value: String?): Boolean =
+        value != null && shape.matches(value) && runCatching { Instant.parse(value) }.isSuccess
 }
 
 /** Ce que l'interface dit d'un envoi qui n'a pas abouti. */
@@ -145,6 +194,15 @@ public enum class SharedLocationSendOutcome {
      * centre garde « Arrêter » à portée tant que le doute n'est pas levé.
      */
     UNCONFIRMED,
+
+    /** Le partage montre un point choisi à la main ailleurs (#20212) : rien n'a été écrit, la position réelle ne l'a pas remplacé. */
+    FIXED_POINT,
+
+    /**
+     * Le partage que la réponse nommait (`expectedStartedAt`) n'est plus celui servi : un autre appareil a démarré, ou le
+     * partage s'est arrêté (#20249). Rien n'a été écrit.
+     */
+    STARTED_ELSEWHERE,
     FAILED;
 
     public companion object {
@@ -153,6 +211,8 @@ public enum class SharedLocationSendOutcome {
             "SHARED_LOCATION_NOT_SHARING" to NOT_SHARING,
             "SHARED_LOCATION_RATE_LIMITED" to RATE_LIMITED,
             "SHARED_LOCATION_UNAVAILABLE" to UNAVAILABLE,
+            "SHARED_LOCATION_FIXED_POINT" to FIXED_POINT,
+            "SHARED_LOCATION_STARTED_ELSEWHERE" to STARTED_ELSEWHERE,
             "NO_SOCKET" to OFFLINE,
         )
 
@@ -163,17 +223,21 @@ public enum class SharedLocationSendOutcome {
 
 /** Le verdict d'un démarrage ou d'une mise à jour : le terme servi, ou le refus. */
 public sealed interface SharedLocationStartVerdict {
-    public data class Started(val expiresAtMillis: Long) : SharedLocationStartVerdict
+    /** [startedAt] : le démarrage que la passerelle nomme (#18580), que la relecture de mon partage sert ensuite. */
+    public data class Started(val expiresAtMillis: Long, val startedAt: String? = null) : SharedLocationStartVerdict
 
     public data class Refused(val outcome: SharedLocationSendOutcome) : SharedLocationStartVerdict
 
     public companion object {
         /** L'accusé lu sur `data` (`SocketAckPayloadSource.DATA`). */
         public fun read(ack: SocketAck<JsonObject>): SharedLocationStartVerdict = when (ack) {
-            is SocketAck.Accepted -> ack.payload.expiresAtMillis()?.let(::Started) ?: Refused(SharedLocationSendOutcome.FAILED)
+            is SocketAck.Accepted -> ack.payload.expiresAtMillis()?.let { Started(it, ack.payload.startedAt()) }
+                ?: Refused(SharedLocationSendOutcome.FAILED)
             is SocketAck.Refused -> Refused(SharedLocationSendOutcome.ofRefusal(ack.refusal.code))
             SocketAck.Timeout -> Refused(SharedLocationSendOutcome.UNCONFIRMED)
         }
+
+        private fun JsonObject?.startedAt(): String? = (this?.get("startedAt") as? JsonPrimitive)?.takeIf { it.isString }?.content
 
         private fun JsonObject?.expiresAtMillis(): Long? {
             val raw = (this?.get("expiresAt") as? JsonPrimitive)?.contentOrNull ?: return null

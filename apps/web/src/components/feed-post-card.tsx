@@ -3,12 +3,15 @@ import { contentTapOf } from '@/lib/telemetry/content-taps';
 import { useContentScrollTelemetry } from '@/lib/telemetry/content-scroll';
 import type { ListingContext } from '@/lib/api/social-events-v2-types';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
-import { lazy, Suspense, useCallback, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react';
+import { contentLinksIn } from '@/lib/links/content-link';
+import { EmbeddedLinkText } from './embedded-link-text';
 
 import { PeerAvatar } from './peer-avatar';
 import { FeedActionsRow, type CommentHandler, type GestureHandler, type RepostHandler, type ShareHandler } from './feed-actions-row';
 import { ModelPostMenu, type PostMenuHost } from './feed-post-menu';
 import { FeedRepostEmbed } from './feed-repost-embed';
+import { PostContentLinkCard } from './content-link-cards';
 import { PersonName } from './person-name';
 import { FeedCarouselChrome, FeedCarouselDots } from './feed-carousel-chrome';
 import { FeedMediaMosaic } from './feed-media-mosaic';
@@ -254,57 +257,67 @@ function FeedPostText({
    * qu'on coupe, jamais la traduction pendant qu'on lit l'original.
    */
   const [showingOriginal, setShowingOriginal] = useState(false);
-  const lu = showingOriginal ? { full: text.original, language: text.originalLanguage } : { full: text.full, language: text.language };
-  const truncated = truncateWords(lu.full, FEED_TEXT_TRUNCATION_LIMIT);
-  const shown = !truncated.truncated || expanded ? lu.full : truncated.text;
+  /* LA CARTE REMPLACE SON LIEN (#21307) — l'adresse que la carte de dessous
+     représente quitte le texte lu ; le texte publié n'est pas réécrit. */
+  const candidates = useMemo(() => contentLinksIn(text.original, { trackingLinks: text.trackingLinks, excludePostId: postId }), [text.original, text.trackingLinks, postId]);
+  const read = showingOriginal ? { full: text.original, language: text.originalLanguage } : { full: text.full, language: text.language };
 
   return (
-    <div className="px-3">
-      <div className="flex items-start gap-1">
-        <RichText
-          data-feed-text
-          text={shown}
-          className="min-w-0 flex-1 whitespace-pre-wrap text-bubble"
-          {...(lu.language !== '' ? { lang: lu.language } : {})}
-          style={{ color: 'var(--color-ios-ink)' }}
-          hashtags
-          mentions={mentions}
-          trackingLinks={text.trackingLinks}
-        />
-        {/* LA PASTILLE SE GARDE ELLE-MÊME (`servedLanguage === originalLanguage`
-            ⇒ `null`) : une publication non traduite n'annonce rien, et aucune
-            condition n'est tenue en double ici. */}
-        <PrismPastille
-          servedLanguage={text.language}
-          originalLanguage={text.originalLanguage}
-          active={showingOriginal ? text.originalLanguage : null}
-          language={language}
-          subject="post"
-          onToggle={() => {
-            readingTelemetry.recordV2(interactionOf(postId, showingOriginal ? 'translation_toggle' : 'original_view'));
-            setShowingOriginal(!showingOriginal);
-          }}
-        />
-      </div>
-      {truncated.truncated ? (
-        <button
-          type="button"
-          onClick={() => {
-            if (!expanded) readingTelemetry.recordV2(interactionOf(postId, 'caption_expand'));
-            setExpanded(!expanded);
-          }}
-          /* CIBLE 44 (charte du chantier, et convention de TOUT le dépôt —
-             `attachment-blocks.tsx:264` pose le même 44 sur une bascule de
-             texte en ligne). La première forme reprenait les 24 pt d'iOS,
-             qui n'a pas la même loi de cible : 24 px est le PLANCHER de
-             WCAG 2.5.8, pas la règle d'ici (revue-correction #5893). */
-          className="pb-1.5 text-start text-check font-semibold"
-          style={{ color: 'var(--color-ios-brand)', minHeight: 44 }}
-        >
-          {translate(language, expanded ? 'feed.post.see_less' : 'feed.post.see_more')}
-        </button>
-      ) : null}
-    </div>
+    <EmbeddedLinkText candidates={candidates} served={read.full} trackingLinks={text.trackingLinks} excludePostId={postId}>
+      {(full) => {
+        const lu = { ...read, full };
+        const truncated = truncateWords(lu.full, FEED_TEXT_TRUNCATION_LIMIT);
+        const shown = !truncated.truncated || expanded ? lu.full : truncated.text;
+        return (
+          <div className="px-3">
+            <div className="flex items-start gap-1">
+              <RichText
+                data-feed-text
+                text={shown}
+                className="min-w-0 flex-1 whitespace-pre-wrap text-bubble"
+                {...(lu.language !== '' ? { lang: lu.language } : {})}
+                style={{ color: 'var(--color-ios-ink)' }}
+                hashtags
+                mentions={mentions}
+                trackingLinks={text.trackingLinks}
+              />
+              {/* LA PASTILLE SE GARDE ELLE-MÊME (`servedLanguage === originalLanguage`
+                  ⇒ `null`) : une publication non traduite n'annonce rien, et aucune
+                  condition n'est tenue en double ici. */}
+              <PrismPastille
+                servedLanguage={text.language}
+                originalLanguage={text.originalLanguage}
+                active={showingOriginal ? text.originalLanguage : null}
+                language={language}
+                subject="post"
+                onToggle={() => {
+                  readingTelemetry.recordV2(interactionOf(postId, showingOriginal ? 'translation_toggle' : 'original_view'));
+                  setShowingOriginal(!showingOriginal);
+                }}
+              />
+            </div>
+            {truncated.truncated ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!expanded) readingTelemetry.recordV2(interactionOf(postId, 'caption_expand'));
+                  setExpanded(!expanded);
+                }}
+                /* CIBLE 44 (charte du chantier, et convention de TOUT le dépôt —
+                   `attachment-blocks.tsx:264` pose le même 44 sur une bascule de
+                   texte en ligne). La première forme reprenait les 24 pt d'iOS,
+                   qui n'a pas la même loi de cible : 24 px est le PLANCHER de
+                   WCAG 2.5.8, pas la règle d'ici (revue-correction #5893). */
+                className="pb-1.5 text-start text-check font-semibold"
+                style={{ color: 'var(--color-ios-brand)', minHeight: 44 }}
+              >
+                {translate(language, expanded ? 'feed.post.see_less' : 'feed.post.see_more')}
+              </button>
+            ) : null}
+          </div>
+        );
+      }}
+    </EmbeddedLinkText>
   );
 }
 
@@ -671,6 +684,13 @@ export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerS
   const body = feedCardBody(model);
   const soleMedia = body.visual && model.scene === undefined && model.media.length === 1 ? model.media[0] : undefined;
   const bodyText = model.text !== undefined && soleMedia?.caption === model.text.full ? undefined : model.text;
+  /* LA CARTE DU PREMIER LIEN DE CONTENU DU TEXTE (#19334) — sous le texte, à la
+     place de la façade vidéo d'iOS ; sous le visuel quand le texte y est peint
+     en légende. L'ORIGINAL, jamais la traduction : une URL ne se traduit pas. */
+  const linkCard =
+    model.text === undefined ? null : (
+      <PostContentLinkCard className="px-3" postId={model.id} text={model.text.original} trackingLinks={model.text.trackingLinks} />
+    );
 
   return (
     <article
@@ -692,6 +712,7 @@ export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerS
           <FeedPostText postId={model.id} text={bodyText} mentions={model.validatedMentions} />
         </FeedPostOpenZone>
       ) : null}
+      {bodyText === undefined ? null : linkCard}
       {/* Un post à SCÈNES SANS média (cas réel, § 3 de la spécification) ne
           doit plus rester nu sous son texte (D-78) : `body.visual` porte donc
           sur `model.scene` autant que sur `model.media.length`. */}
@@ -706,6 +727,7 @@ export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerS
           />
         </div>
       ) : null}
+      {bodyText === undefined ? linkCard : null}
       {/* LA PUBLICATION CITÉE (#6278 c) — miroir `FeedPostCard.swift:822-910`,
           APRÈS le visuel (`:668-678`). Sa propre porte (`/post/<original>`)
           reste HORS de `FeedPostOpenZone` : deux `<a>` de destinations

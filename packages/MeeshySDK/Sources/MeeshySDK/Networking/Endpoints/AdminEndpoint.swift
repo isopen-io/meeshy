@@ -143,6 +143,7 @@ public enum AdminEndpoint: MeeshyEndpoint, Sendable {
     case usersByUserIdSecurityEvents(userId: String)
     case usersByUserIdSessions(userId: String)
     case usersByUserIdSessionsBySessionId(userId: String, sessionId: String)
+    case usersByUserIdSessionsRevoke(userId: String)
     case usersByUserIdStats(userId: String)
     case usersByUserIdStatus(userId: String)
     case usersByUserIdUnlock(userId: String)
@@ -287,6 +288,7 @@ public enum AdminEndpoint: MeeshyEndpoint, Sendable {
         case .usersByUserIdSecurityEvents(let userId): return "/api/v1/admin/users/\(userId)/security-events"
         case .usersByUserIdSessions(let userId): return "/api/v1/admin/users/\(userId)/sessions"
         case .usersByUserIdSessionsBySessionId(let userId, let sessionId): return "/api/v1/admin/users/\(userId)/sessions/\(sessionId)"
+        case .usersByUserIdSessionsRevoke(let userId): return "/api/v1/admin/users/\(userId)/sessions/revoke"
         case .usersByUserIdStats(let userId): return "/api/v1/admin/users/\(userId)/stats"
         case .usersByUserIdStatus(let userId): return "/api/v1/admin/users/\(userId)/status"
         case .usersByUserIdUnlock(let userId): return "/api/v1/admin/users/\(userId)/unlock"

@@ -40,7 +40,7 @@ final class ComposerLookStripFilterTests: XCTestCase {
     func test_kind_eruptionIsImageWide_theOthersNeedAFace() {
         XCTAssertEqual(ComposerLookStripFilterRule.kind(of: .effect(.volcano)), .imageEffect,
                        "l'Éruption gradue l'image et fait monter la lave sans lire de visage")
-        for effet in [CallFaceEffect.smoothing, .toad, .angel, .demon] {
+        for effet in [CallFaceEffect.smoothing, .toad, .angel, .demon, .baby] {
             XCTAssertEqual(ComposerLookStripFilterRule.kind(of: .effect(effet)), .faceEffect, "\(effet)")
         }
     }
@@ -58,6 +58,7 @@ final class ComposerLookStripFilterTests: XCTestCase {
         XCTAssertEqual(ComposerLookStripFilterRule.mood(of: .effect(.angel)), .feerique)
         XCTAssertEqual(ComposerLookStripFilterRule.mood(of: .effect(.demon)), .morbide)
         XCTAssertEqual(ComposerLookStripFilterRule.mood(of: .effect(.volcano)), .fantastique)
+        XCTAssertEqual(ComposerLookStripFilterRule.mood(of: .effect(.baby)), .jovial)
         XCTAssertNil(ComposerLookStripFilterRule.mood(of: .effect(.smoothing)), "lisser ne change pas l'ambiance")
         XCTAssertNil(ComposerLookStripFilterRule.mood(of: .filter(.film)))
         XCTAssertNil(ComposerLookStripFilterRule.mood(of: .untouched))
@@ -89,7 +90,7 @@ final class ComposerLookStripFilterTests: XCTestCase {
 
     func test_items_mood_intersectsWithTheType() {
         let jovialVisage = ComposerLookStripFilter(type: .faceEffects, mood: .jovial)
-        XCTAssertEqual(ComposerLookStripFilterRule.items(jovialVisage), [.effect(.none), .effect(.toad)])
+        XCTAssertEqual(ComposerLookStripFilterRule.items(jovialVisage), [.effect(.none), .effect(.toad), .effect(.baby)])
         let jovial = ComposerLookStripFilterRule.items(ComposerLookStripFilter(type: .all, mood: .jovial))
         XCTAssertEqual(jovial.first, .untouched)
         XCTAssertTrue(jovial.contains(.effect(.toad)))
@@ -158,12 +159,11 @@ final class ComposerLookStripFilterTests: XCTestCase {
         XCTAssertNil(ComposerLookStripFilterRule.followedIndex(in: [], look: courant, focus: nil))
     }
 
-    func test_focusOpening_pointsAtThatFamilysHalfOfTheLook() {
-        let courant = ComposerPhotoLook(filter: .film, frame: .montage(.classic(.noir)), effect: .angel)
-        XCTAssertEqual(ComposerLookStripFilterRule.focus(opening: .filters, look: courant), .filter(.film))
-        XCTAssertEqual(ComposerLookStripFilterRule.focus(opening: .effects, look: courant), .effect(.angel))
-        XCTAssertEqual(ComposerLookStripFilterRule.focus(opening: .frames, look: courant),
-                       .frame(.montage(.classic(.noir))))
+    func test_opening_withoutFocus_followsTheFirstChosenCell() {
+        let courant = ComposerPhotoLook(filter: .film, effect: .angel)
+        let tout = ComposerLookStripFilterRule.items(ComposerLookStripFilter())
+        let suivie = ComposerLookStripFilterRule.followedIndex(in: tout, look: courant, focus: nil)
+        XCTAssertEqual(suivie.map { tout[$0] }, .filter(.film), "« Effets » ouvre la bande sur le look en cours")
     }
 
     // MARK: - L'ouverture
@@ -208,7 +208,7 @@ final class ComposerLookStripFilterTests: XCTestCase {
                        "la bande de la prise, celle de la retouche et les puces lisent le même tri")
         XCTAssertEqual(ComposerEditScene.familyRow,
                        max(ComposerEditScene.bandHeight + 2 * ComposerTriggerOutline.outset,
-                           3 * MeeshyControlSize.tapTarget + 2 * MeeshySpacing.sm) + ComposerLookStripRule.chipsHeight)
+                           MeeshyControlSize.tapTarget) + ComposerLookStripRule.chipsHeight)
     }
 
     func test_chips_reuseTheCallFrameMoodChip() throws {

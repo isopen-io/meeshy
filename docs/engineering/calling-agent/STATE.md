@@ -1047,3 +1047,2368 @@ socket jusqu'au client.
 2. #17133 et #18535.
 3. #18371, #18154 et #18497.
 4. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 31 — 2026-11-14
+
+- **Base** : `origin/dev` @ `13484857`. Le lot du cycle 30 (#18436, PR #18572) y est fusionné.
+- **Branche** : `claude/determined-volta-vn6lrc`.
+- **Objectif** : #18571. Les handlers audio, transcription et voix du traducteur ne journalisent plus que le type d'une exception, et les erreurs qu'ils publient à la passerelle ne portent plus le message brut.
+- **Livré** (seul le traducteur change ; ni la passerelle, ni le routage, ni les types d'événements) :
+  - **Logs** : 19 sites des trois handlers passent à `type(e).__name__`, et les `traceback.print_exc()` disparaissent. Le site oublié par l'issue, le nettoyage du fichier temporaire de transcription, a été trouvé par la QA et suit la même règle.
+  - **Charges publiées** : le champ `error` devient un libellé fixe et non vide. `voice_api_error` porte « Voice API request failed », `voice_profile_error` « Voice profile request failed » avec `errorCode: 'INTERNAL_ERROR'` ajouté, `audio_process_error` « Audio processing failed » et `transcription_error` « Transcription failed ». Rien ne compare ce texte, ni dans la passerelle ni dans les clients. Le SDK iOS déclare `TranscriptionFailedEvent.error` non optionnel, et il reste satisfait. Avant ce lot, le message brut partait vers les logs de la passerelle, vers les réponses HTTP des routes voice et vers les sockets de conversation (`audio:transcription-failed`).
+  - **Base64 invalide** : le `ValueError` levé n'embarque plus le message de l'exception d'origine (`from e`).
+  - **Sites gardés** : `zmq_audio_handler.py` l.43, 66 et 83. Ce sont des `ImportError` au chargement du module, sans donnée de requête ; le diagnostic de démarrage a été voulu après l'incident du 2026-07-03.
+- **Tests** : `tests/test_handlers_exception_logging.py` (15). Le helper refuse aussi tout `exc_info` dans les logs.
+  - **Rouge** : `14 failed` avec les sources de `origin/dev`, que la QA a reproduit, puis `1 failed, 14 passed` pour le témoin du nettoyage.
+  - **Vert** : relancé par moi, `32 passed` sur ce fichier et les deux témoins de logs des cycles 27 et 30.
+  - **Suites voisines** : 30 fichiers `test_*{zmq,handler,voice,transcription}*` lancés fichier par fichier, avant et après. Les listes d'échecs sont identiques. Les échecs d'environnement préexistants sont `test_12` (5), `test_27` (1), `test_28_voice_api` (9 F et 43 E, `python-multipart` absent), `test_35` (3), et les 5 erreurs connues de `TestRealTranslatorIntegration`.
+  - **Mutations QA** : 22 sur 24 tuées. Le survivant équivalent est le message du `ValueError` base64, que le handler englobant ne ressort plus. Le survivant réel était `exc_info=True`, et le témoin le tue désormais.
+- **QA** : favorable avec réserves. Les deux réserves de fond sont corrigées dans le lot. Hors périmètre, deux issues ont été ouvertes :
+  - #18599 : une transcription demandée par `audioPath` seul lève `UnboundLocalError` sur `Path`, à cause d'imports locaux. La passerelle actuelle envoie toujours le binaire, donc le défaut est latent.
+  - #18600 : le balayage du reste du traducteur (341 sites dans 70 fichiers, à trier) et son cliquet. La règle doit réécrire le § « `except Exception` large » de `services/translator/CLAUDE.md`, qui fait encore du message brut le seul indice d'une erreur de programmation.
+- **Effet de bord assumé** : un appelant HTTP des routes voice reçoit désormais un libellé générique au lieu du message brut. Le diagnostic d'une panne passe par le type dans les logs du traducteur et par `errorCode`.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la reprendre.
+1. #17133 et #18535.
+2. #18599, puis #18600, à découper par répertoire.
+3. #18371, #18154 et #18497.
+4. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 32 — 2026-11-15
+
+- **Base** : `claude/determined-volta-vn6lrc` @ `76ab6cc8`, la tête de la PR #18603 (cycle 31), elle-même sur `origin/dev` @ `13484857`.
+  - **`dev` est verrouillée** (« Lock branch ») depuis le 2026-11-14 vers 23:10 UTC. Toute fusion rend `405 Cannot change this locked branch`. #18603 (cycle 31, #18571) et #18612 (cycle 31 bis, #18535) attendent, CI verte et QA favorable. Le porteur a été prévenu. Le lot de ce cycle touche le même fichier que #18603, d'où l'empilement.
+- **Branche** : `claude/determined-volta-73ayv3`.
+- **Objectif** : #18599. Une transcription demandée par simple chemin (`audioPath` seul) aboutit au lieu de lever `UnboundLocalError`.
+- **Livré** (seul le traducteur change ; ni le protocole ni les événements) : les trois `from pathlib import Path` locaux de `_handle_transcription_only_request` sont retirés. Ils faisaient de `Path` une variable locale de toute la fonction.
+- **Tests** : `tests/test_transcription_audio_path_mode.py` (3).
+  - **Les témoins** : le mode `audioPath` ; les modes `_audioBinary` et base64, avec le nettoyage du fichier temporaire. Ces deux modes n'avaient jusqu'ici aucun témoin de succès.
+  - **Rouge** : `1 failed, 2 passed` sur la base. Je l'ai relancé, et la QA l'a reproduit.
+  - **Vert** : `3 passed`, relancé par moi.
+  - **Suites voisines** : `59 passed` avant comme après (`test_handlers_exception_logging`, `test_06`, `test_transcription_guards`, `test_audio_at_rest_and_forget`).
+  - **Mutations QA** : 3 sur 3 tuées (import local dans le `finally`, imports locaux dans les blocs binaire et base64, `unlink` retiré).
+- **Environnement** : le conteneur n'a pas de pytest. Le venv monté par l'agent installe depuis pypi.org avec `uv pip install --no-config --index-url https://pypi.org/simple`, parce que la configuration du dépôt passe par `download.pytorch.org`, refusé par le proxy.
+- **QA** : favorable avec réserves, toutes deux de sécurité et préexistantes.
+  - #18628 : le traducteur lit des chemins fournis par ZMQ sans confinement, dans `transcription_only`, `audio_process` (legacy) et `voice_api`. Le lot remet en service une porte de plus de cette famille. Le mode n'a aucun appelant légitime : la passerelle envoie toujours le binaire.
+  - #18629 : le socket PULL est lié sur `0.0.0.0:5555` sans CURVE ni ZAP, et il est publié sur l'hôte en dev et en local.
+  - #18630 : `test_transcription_translation_only.py` ne collecte aucun test.
+
+### Cycle suivant : par où reprendre
+
+0. Si `dev` est toujours verrouillée : ne pas ouvrir d'autre lot empilé. Prévenir le porteur, ou attendre. Une fois le verrou levé, fusionner dans l'ordre #18603, #18612 (garder les sections 31, 31 bis et 32 de ce fichier), puis la PR de ce cycle, rebasée sur `dev`.
+1. #18628, avec la revue de l'agent `auditeur-adversarial`, puis #17133 et #18611.
+2. #18600, à découper par répertoire, puis #18630.
+3. #18629, avec l'agent `sre-infra`, puis #18371, #18154 et #18497.
+4. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+## Cycle 31 bis — 2026-11-15
+
+- **Base** : `origin/dev` @ `13484857`. **`dev` est verrouillé** (« Lock branch », `enforce_admins`) depuis environ 23:10 UTC le 2026-11-14. Le lot du cycle 31 (#18571, PR #18603, CI verte, QA favorable) n'a pas pu être fusionné : `405 Cannot change this locked branch`, essai refait à 02:35 UTC. Le porteur a été notifié.
+- **Branche** : `claude/determined-volta-vxp60o`. Aucun fichier commun avec #18603, sauf ce journal.
+- **Objectif** : #18535. Un rappel de rejet qui ne rend jamais la main n'empêche plus `ConnectionManager.stop()` de se terminer.
+- **Livré** (seul `zmq_pool/connection_manager.py` change ; ni le protocole ZMQ ni la passerelle) :
+  - `REJECTED_REPORT_SHUTDOWN_GRACE_S = 5.0` est copié dans `self.rejected_report_grace_s`.
+  - Dans `_report_through_cancellation`, l'échéance est fixée à la PREMIÈRE annulation, et une annulation suivante ne la repousse pas. À l'échéance, le report est annulé, une ligne est journalisée (`… abandoned at shutdown after {grace}s: {n} tasks`), puis `CancelledError` est relancée. Sans annulation, le comportement ne change pas.
+- **Tests** : `test_shutdown_report_bounded_after_cancel.py` (7) et `_qa.py` (2, ajoutés par la QA).
+  - Rouge sur la base : `5 failed, 2 passed`, puis `2 failed` pour le fichier QA.
+  - Vert : relancé par moi, `22 passed` avec les témoins de #17063 et #17132.
+  - Suites `test_shutdown_*` et `*zmq*` : `357 passed` avant (plus 5 rouges, les nouveaux témoins), `364 passed` après. Dans les deux cas, `6 skipped, 5 errors` connues (`TestRealTranslatorIntegration`).
+  - `-W error::RuntimeWarning` : `340 passed`.
+  - Mutations QA : 14 sur 14 tuées. Deux survivaient d'abord (`report.cancel()` retiré, total = premier lot) ; le fichier QA les tue.
+- **QA** : favorable avec réserves → #18611. `stop_workers()` → `reject_pending_at_shutdown()` et `_refuse_at_shutdown` appellent encore le rappel sans délai. Un rappel qui avale `CancelledError` laisse un report orphelin. Le commentaire sur les 10 s de `docker stop` est optimiste.
+- **Fusion** : ce journal est aussi modifié par #18603, qui ajoute la section du cycle 31. La seconde PR fusionnée aura un conflit à la fin du fichier : il faut garder les deux sections, la 31 avant la 31 bis.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier le verrou de `dev`. S'il est levé, fusionner #18603, puis la PR de ce cycle (conflit de journal, voir plus haut).
+1. #18611, puis #17133.
+2. #18599 et #18600, les suites de #18571.
+3. #18371, #18154 et #18497.
+4. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 34 — 2026-11-15
+
+- **Base** : `origin/dev` @ `d12608dc`, puis `c9de00ae` après la fusion de #18612. Le cycle 33 n'a fait qu'un relevé, avec `dev` verrouillée. Le verrou a été levé depuis : #18603 et #18631 (cycles 31 et 32) sont fusionnées, et ce cycle a fusionné #18612 (cycle 31 bis, #18535), dont la CI était verte sur la tête qui porte le code.
+- **Branche** : `claude/determined-volta-02t5it`.
+- **Objectif** : #18628. Le traducteur ne lit un chemin audio reçu par ZMQ que sous une racine autorisée.
+- **Livré** (seul le traducteur change ; ni le protocole ZMQ, ni la passerelle, ni les modes binaire et base64) :
+  - **Garde unique** `src/utils/audio_path_guard.py`. Il applique `resolve(strict=True)`, puis `is_relative_to` d'une racine, puis `is_file`. Il refuse aussi l'octet nul et les valeurs qui ne sont pas des chaînes. Un refus lève `AudioPathRejected`, qui ne porte qu'une raison fixe, et le garde rend la cible résolue.
+  - **Six sites gardés** : `transcription_only` (seulement en mode fichier direct), le repli legacy d'`AudioFetcherService`, et dans la Voice API translate, translate_async, analyze, compare (`audioPath_1` et `audioPath_2`), profile_create, profile_update, ainsi que `extract_audio_paths`.
+  - **Refus publié** : `errorCode: AUDIO_PATH_REJECTED` avec le libellé fixe « Audio path rejected ». Ni le chemin refusé ni le chemin accepté n'apparaissent dans les journaux.
+  - **Racines** : `TRANSLATOR_AUDIO_PATH_ROOTS` (séparateur `os.pathsep`). Chaque entrée est nettoyée par `strip`. Les entrées relatives sont ignorées, comme celles qui se résolvent en `/`. Les racines retenues sont journalisées une seule fois. Par défaut, la seule racine est `UPLOAD_PATH` (`/app/uploads`).
+  - **`/tmp` exclu des racines par défaut**, comme l'a demandé l'audit : le traducteur y garde, sous des noms prévisibles, l'audio en cours de traitement des autres utilisateurs.
+- **Rétrocompatibilité** : seule la Voice API reçoit un `audioPath` de la passerelle (`AudioTranslateService.ts`, `path.join(UPLOAD_PATH, filePath)`). Aucun compose ne monte `/app/uploads` dans le traducteur, donc cette voie échouait déjà en « introuvable ». Le garde ne casse rien de ce qui marchait. Les modes binaire et base64 ne passent pas par le garde.
+- **Tests** : `tests/test_audio_path_guard.py` (47), et `test_transcription_audio_path_mode.py`, adapté pour déclarer sa racine.
+  - **Rouge** : `11 failed, 28 passed` sur les sites, puis `8 failed, 39 passed` pour les corrections d'audit.
+  - **Vert** : relancé par moi, `72 passed` sur ces fichiers, `test_handlers_exception_logging` et `test_shutdown_report_bounded_after_cancel`.
+  - **Suites voisines** (`*voice*`, `*zmq*`, transcription, audio) : la liste des échecs est identique avant et après. Les 25 échecs et 48 erreurs connus viennent de l'environnement : `test_28`, `test_35`, `test_12` et l'intégration ZMQ réelle.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - F1 (`/tmp`), F3 (racines non validées) et F4 (chemin accepté journalisé) sont corrigées dans le lot.
+  - F5, une mutation « rend le chemin brut » qui survivait, est tuée par un témoin ajouté.
+  - 15 mutations sur 16 sont tuées dès le premier passage, la seizième l'est ensuite.
+  - Hors diff, trois issues sont ouvertes : #18666 (SSRF par `audioUrl`), #18667 (écriture de profil vocal pilotée par `user_id`), #18668 (`str(e)` dans le `except` générique de la Voice API).
+  - L'audit rappelle que le garde ne remplace pas l'authentification du canal (CURVE, #18629).
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la reprendre.
+1. #18667, puis #18666, avec l'agent `auditeur-adversarial`. Puis #18668.
+2. #18629, avec l'agent `sre-infra` : c'est la vraie fermeture de la surface ZMQ.
+3. #17133 et #18611, puis #18600 à découper par répertoire, puis #18630.
+4. #18371, #18154 et #18497.
+5. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 35 — 2026-11-15
+
+- **Base** : `origin/dev` @ `cfaea72f`. Le lot du cycle 34 (#18628, PR #18669) a été fusionné en ouverture de ce cycle (`f02e978b`), toutes les vérifications de fond étant vertes.
+- **Branche** : `claude/determined-volta-3frqmx`.
+- **Objectif** : #18667. Un profil vocal reçu par ZMQ ne s'écrit que sous le répertoire temporaire du traducteur, quel que soit son `user_id`.
+- **Livré** (seul `voice_profile_handler.py` change, de 761 à 824 lignes ; ni le protocole ZMQ, ni la passerelle, ni les champs de réponse) :
+  - **`user_id`** : à l'entrée de `handle_analyze` et de `handle_verify`, seule une `str` qui vérifie `fullmatch(r'[0-9a-fA-F]{24}')` (un ObjectId) est acceptée. Le refus intervient avant tout décodage ou écriture : `success: False`, `error: 'Invalid user_id'`, `user_id: ''`, et rien dans les logs. La passerelle envoie toujours `auth.registeredUser.id`.
+  - **Nom de fichier** : `profile_<uuid4>.<ext>` et `verify_<uuid4>.<ext>`. Aucune donnée de la requête n'y entre.
+  - **Extension** : elle est tirée d'une liste fermée, `ACCEPTED_AUDIO_FORMATS`, en minuscules. La liste reprend les formats de la passerelle (`wav, mp3, ogg, webm, m4a, flac`) et leurs alias MIME. Hors de la liste, la réponse est `'Unsupported audio format'`, sans écriture.
+  - **Garde** : le chemin résolu doit avoir pour parent `temp_dir` résolu. C'est une défense en profondeur.
+- **Tests** : `tests/test_voice_profile_handler_temp_path.py` (104 cas sur les deux sites, dont 24 ajoutés par la QA). Dans `test_15_voice_profile_handler.py`, 10 `user_123` passent à un ObjectId.
+  - **Rouge** : `24 failed, 34 passed`, puis `18 failed, 62 passed` pour la validation de l'ObjectId. La QA mesure `43 failed, 37 passed` sur le fichier final avec la base `cfaea72f`.
+  - **Vert** : je l'ai relancé, `139 passed` (temp_path, test_15, exception_logging).
+  - **Suites voisines** : `test_20` et `test_31` ont les mêmes 3 échecs connus avant et après (`test_audio_process_missing_fields`, deux `test_tts_result_*`).
+  - **Mutations QA** : 17 essayées. 15 sont tuées, dont les 2 qui survivaient (retrait des `isinstance`), que des témoins ajoutés tuent désormais. Une est équivalente.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - R1 → #18697. La passerelle envoie `voice_profile_analyze`, que le routeur ZMQ ne route pas : le flux du profil vocal ne fonctionne probablement pas. Le défaut est donc latent. Le jour où le routage sera réparé, cette garde deviendra la seule barrière tant que #18629 n'est pas livrée.
+  - R2 : déjà #18691. Les méthodes de `VoiceCloneService` appelées par le handler n'existent plus.
+  - R3, non suivie : la liste admet `caf`, `amr`, `3gp`, `aac`, `opus`, `mp4`, qu'aucun client ne produit. ffmpeg sonde le contenu de toute façon. À réduire si on touche de nouveau la liste.
+- **Ouvert pendant le cycle** :
+  - #18691 : le chemin mort de `VoiceCloneService`.
+  - #18692 : les messages d'exception bruts de ce handler.
+  - #18694 : le format multipart `blob` côté passerelle.
+  - #18695 : `voice_cache_dir / user_id` atteint par le pipeline audio ZMQ (`sender_id`), `voice_api` (`get_user_id`) et `audio_api`. C'est le plus grave.
+  - #18697 : le routage de `voice_profile_analyze`.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la reprendre.
+1. #18695, avec l'agent `auditeur-adversarial` : l'écriture dans le cache de modèles vocaux reste ouverte par trois flux, dont le pipeline audio ZMQ.
+2. #18666 (SSRF par `audioUrl`), puis #18668 et #18692.
+3. #18697, puis #18691. Avant d'écrire, mesurer sur le staging si le flux du profil vocal répond.
+4. #18629, avec l'agent `sre-infra`, puis #17133 et #18611, puis #18600.
+5. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 36 — 2026-11-15
+
+- **Base** : `origin/dev` @ `70c7bf29`. Le lot du cycle 35 (#18667) était déjà fusionné, et aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-8psi9c`.
+- **Objectif** : #18695. Le cache de modèles vocaux du traducteur ne crée de dossier, n'écrit de fichier et ne forme de clé Redis que depuis un identifiant validé, sous `voice_cache_dir`.
+- **Livré** (seul le traducteur change ; ni le protocole ZMQ, ni la passerelle, ni le format des clés pour un identifiant valide) :
+  - **Garde unique** `src/utils/voice_cache_guard.py` :
+    - `guard_voice_cache_id` impose `fullmatch(r'[A-Za-z0-9_-]{1,64}')` ;
+    - `voice_cache_user_dir` vérifie que le `resolve()` du dossier a pour parent la racine résolue, ce qui couvre les liens symboliques ;
+    - `VoiceCacheIdRejected` porte une raison fixe, jamais l'identifiant.
+  - **Sites gardés** :
+    - côté création : `get_or_create_voice_model` (avant la lecture du cache), `_create_voice_model`, `_improve_model` et le profil passerelle (`userId` et `profileId`) ;
+    - côté cache et fichiers : l'améliorateur, le nom de l'audio combiné, `load_cached_model`, les trois clés `voice:profile:*` ;
+    - côté pipeline : le multi-locuteur rend `{}` et retombe sur le mono-locuteur ;
+    - côté HTTP : `get_user_id` de la Voice API (10 routes), `DELETE /voice/profile`, et `/v1/tts`, `/v1/register-voice`, `/v1/voice-message` répondent 400 « Invalid user identifier ».
+  - **Défaut plus grave trouvé en chemin, corrigé** : `DELETE /voice/profile` avec `Bearer abc/../../x` effaçait par `rmtree` un dossier voisin du cache (rouge : 200 et dossier supprimé).
+- **Rétrocompatibilité** : la QA a vérifié que tous les identifiants réellement produits passent le garde :
+  - l'ObjectId de `senderId` ;
+  - les `vfp_`, `vp_` et `uuid.hex[:12]` de `profileId` ;
+  - les `s{n}` et `SPEAKER_00` de la diarisation ;
+  - les `temp_speaker_`+UUID.
+  
+  Aucun client n'appelle les routes HTTP vocales du traducteur, qui n'est pas exposé. Dans le pipeline, un refus saute le clonage sans faire tomber la traduction.
+- **Tests** : `tests/test_voice_cache_guard.py` (53) et `_qa.py` (36).
+  - **Rouge** sur la base : `46 failed, 4 passed`. Les 2 témoins HTTP ajoutés ensuite sont aussi rouges sur la base.
+  - **Vert** : `53 passed`, relancé par moi, puis `89 passed` avec le fichier QA.
+  - **Suites voisines** : la liste des échecs est identique avant et après. Un échec préexistant, `test_12::test_cache_behavior` (librosa absent). Les 41 suites importatrices donnent `10 failed, 42 errors` d'environnement, identiques avant et après.
+  - **Mutations QA** : 22 sur 24 tuées, dont les 2 qui survivaient d'abord (M10 DELETE, M18 `profileId`). Les deux survivantes sont redondantes entre elles, et leur retrait conjoint (M24) est tué.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - #18727 : `translation_stage` journalise le `senderId` brut avant le garde, ce qui permet de forger une ligne de journal. Il manque aussi une métrique des refus.
+  - #18728 : l'identité de la Voice API est faite des 8 derniers caractères de l'en-tête, et `/v1/tts` accepte le `voice_id` d'autrui. Ces surfaces sont internes et sans client.
+  - #18729 : des noms de fichiers temporaires sont faits d'identifiants ZMQ, et `translation_pipeline_service` n'a pas de repli mono-locuteur.
+  - Complément ajouté sur #18691 : `_load_cached_model` et `_save_model_to_cache` n'existent plus.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la reprendre.
+1. #18727, petit, puis #18666 (SSRF par `audioUrl`) avec l'agent `auditeur-adversarial`.
+2. #18668 et #18692, les messages d'exception bruts, puis #18729.
+3. #18697, puis #18691 (mesurer d'abord sur le staging si le flux du profil vocal répond), puis #18728.
+4. #18629, avec l'agent `sre-infra`, puis #17133, #18611 et #18600.
+5. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 37 — 2026-11-16
+
+- **Base** : `origin/dev` @ `ce1d2596`, puis `dev` @ `d2a1643f` fusionnée dans la branche avant la PR. Le lot du cycle 36 (#18695, PR #18730) était déjà fusionné.
+- **Branche** : `claude/determined-volta-ee6sna`.
+- **Objectif** : #18666. Le traducteur ne télécharge un `audioUrl` reçu par ZMQ que depuis un hôte autorisé.
+- **Mesure de rétrocompatibilité** : aucun producteur de la passerelle n'envoie un `audioUrl` non vide. `ZmqRequestSender.ts:244` pose `''` et écrase le `fileUrl` que posent `MessageProcessor.ts:878` et `MessageTranslationService.ts:2718`. Le refus par défaut ne retire donc rien.
+- **Livré** (seul le traducteur change ; ni le protocole ZMQ, ni la passerelle) :
+  - **Garde** `src/utils/audio_url_guard.py` :
+    - `admit_audio_url` accepte `https` seulement, sans identifiants, port absent ou 443. L'hôte doit figurer exactement dans `TRANSLATOR_AUDIO_URL_ALLOWED_HOSTS`, qui est **vide par défaut**, donc fail-closed. Une IP littérale doit être globale.
+    - Un hôte qu'aiohttp prendrait pour une adresse sans qu'`ipaddress` le lise comme telle (`2852039166`, `127.1`, `0177.0.0.1`) est refusé. Ce correctif vient de la QA.
+  - **`VerifiedAudioHostResolver`** : le connecteur aiohttp se connecte à l'adresse que le résolveur a vérifiée, ce qui supprime le DNS rebinding. Toutes les adresses résolues doivent être globales, y compris les IPv6 mappées vers de l'IPv4. Il n'y a pas de cache DNS, et `trust_env=False` fait que les proxys d'environnement sont ignorés.
+  - **`_download_from_url`** : `allow_redirects=False`, et un 3xx est refusé. Le plafond de taille tient, et un fichier partiel est effacé. Les journaux ne portent plus que la raison, l'hôte autorisé ou le type de l'exception, jamais l'URL. `zmq_audio_handler.py` journalise `url=yes/none`.
+  - **`tests/conftest.py`** : aiohttp n'est plus remplacé par un mock quand il est installé. Auparavant, la condition `'aiohttp' not in sys.modules` était toujours vraie.
+- **Tests** : `tests/test_audio_url_guard.py` (41) et `_qa.py` (36).
+  - **Rouge** sur la base : une erreur de collecte, puis `9 failed, 32 passed` avec le garde et l'ancien fetcher. La QA mesure `6 failed, 30 passed` avant son correctif.
+  - **Vert** : `77 passed`, relancé par moi. La QA obtient aussi `77 passed` sous Python 3.10.20 avec aiohttp 3.13.3, la version du `uv.lock`.
+  - **Suites voisines** :
+    - les 5 suites qui importent `audio_fetcher` donnent `68 passed` avant comme après ;
+    - les 24 suites qui importent aiohttp, la Voice API ou le pipeline donnent la même liste d'échecs avant et après, `59 failed, 434 passed, 18 skipped, 86 errors`, dus à l'environnement (`prometheus_client` absent).
+- **QA** (`auditeur-adversarial`) : favorable avec réserves, **après correctif**. Sans ce correctif, le verdict aurait été défavorable : sous aiohttp 3.13.3, `https://2852039166/` listé a atteint 169.254.169.254:443.
+  - #18772 : SSRF par `webhookUrl` (`translation_pipeline_service.py:787`), accessible à un utilisateur authentifié. **C'est le plus grave.**
+  - #18773 : NAT64, 6to4 et Teredo à refuser explicitement ; les refus tardifs de `0x7f.1` et des IDN ; un témoin de redirection avec le vrai client ; le test d'intégration mort `src/tests/integration/test_audio_fetcher.py`.
+  - #18774 : `original.audio_url` renvoie la requête à la passerelle telle quelle.
+  - Complément sur #18729 : `_generate_temp_filename` utilise l'`attachment_id` ZMQ.
+- **Non vérifié** : la suite complète du traducteur sous `uv sync`, faute de mémoire dans le conteneur, donc la CI fait foi ; la version de Python de l'image GPU.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la reprendre. Surveiller en particulier la CI du traducteur, à cause du changement de `conftest`.
+1. #18772, avec l'agent `auditeur-adversarial` : mesurer d'abord quels clients envoient une `webhookUrl`.
+2. #18727, qui est petit, puis #18773.
+3. #18668 et #18692, les messages d'exception bruts, puis #18729 et #18774.
+4. #18697, puis #18691 (mesurer d'abord sur le staging), puis #18728.
+5. #18629, avec l'agent `sre-infra`, puis #17133, #18611 et #18600.
+6. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 38 — 2026-11-17
+
+- **Base** : `origin/dev` @ `af3e0db4`. Le lot du cycle 37 (#18666, PR #18775) était déjà fusionné, et aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-lm94u0`.
+- **Objectif** : #18772. Le traducteur n'envoie le webhook de fin de traduction vocale que vers un hôte autorisé.
+- **Mesure de rétrocompatibilité** : aucun client (iOS, web, Android, MeeshySDK) n'envoie de `webhookUrl`. Seules les routes de la passerelle `routes/voice/translation.ts:334` et `routes/attachments/translation.ts:98` l'acceptent et la relaient.
+- **Livré** (seul le traducteur change ; ni le protocole ZMQ, ni la passerelle, ni le comportement de l'`audioUrl`) :
+  - **Garde** `utils/audio_url_guard.py` paramétré par une `UrlPolicy` :
+    - `AUDIO_URL_POLICY` est inchangée (même classe, mêmes messages, mêmes raisons) ;
+    - `WEBHOOK_URL_POLICY` lit `TRANSLATOR_WEBHOOK_ALLOWED_HOSTS`, **vide par défaut**, donc fail-closed ;
+    - les refus webhook lèvent `WebhookUrlRejected`, distincte de `AudioUrlRejected`, et les deux listes sont séparées dans les deux sens.
+  - **`services/job_webhook.py`** :
+    - `submit_job` ne garde qu'une URL admise ; une URL refusée devient `None`, sans échec de la soumission ;
+    - à l'envoi, l'URL est revérifiée, le connecteur passe par `VerifiedAudioHostResolver` sous la politique webhook, et l'envoi se fait avec `allow_redirects=False` et `trust_env=False` ;
+    - seul un 2xx compte comme délivré.
+  - **Journaux** : ils ne portent plus que `webhook=yes|none`, une raison fixe, un statut ou le type de l'exception.
+  - **Charge envoyée au tiers** : elle ne recopie plus `webhook_url`.
+  - **Traduction** : elle aboutit même si le webhook est refusé ou injoignable.
+- **Tests** : `tests/test_job_webhook_guard.py` (33) et `_qa.py` (30, ajoutés par la QA). `test_26` a été adapté : ses deux témoins postaient vers `http://`.
+  - **Rouge** : erreur de collecte, `ImportError: cannot import name 'job_webhook'`.
+  - **Vert** : relancé par moi, `178 passed` (nouveau garde, garde audio, test_26).
+  - **Suites voisines** (15 fichiers qui importent le pipeline ou la Voice API) : `1 failed, 547 passed` avant, `1 failed, 657 passed` après, avec le même échec préexistant `test_12::test_cache_behavior`.
+  - **Mutations QA** : 17 sur 18 tuées. La survivante, `use_dns_cache=True`, n'est pas exploitable : le cache ne contient que des résultats déjà vérifiés.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves, sans aucun contournement trouvé. Elle a testé, entre autres, IDN, point final, `%`-encodage, `\@`, `[::ffff:…]`, les plages de transition IPv6 et les ports 80 et 0443.
+  - #19253 : la passerelle accepte encore `webhookUrl` sans prévenir qu'il sera ignoré.
+  - #19254 : la charge du webhook porte encore le résultat (textes traduits) et `user_id`.
+  - #19255 : le webhook occupe le créneau du worker jusqu'à 30 s (dette antérieure).
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la reprendre.
+1. #19254, qui est petit, puis #19253 (passerelle) et #19255.
+2. #18727, puis #18773.
+3. #18668 et #18692, les messages d'exception bruts, puis #18729 et #18774.
+4. #18697, puis #18691 (mesurer d'abord sur le staging), puis #18728.
+5. #18629, avec l'agent `sre-infra`, puis #17133, #18611 et #18600.
+6. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 39 — 2026-11-17
+
+- **Base** : `origin/dev` @ `e6f09991`. Le lot du cycle 38 (#18772) était déjà fusionné, et aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-e6lw66`.
+- **Objectif** : #19254. Le webhook de traduction vocale ne porte que l'identifiant et l'état du job, jamais son contenu.
+- **Mesure de rétrocompatibilité** : aucun récepteur de ce webhook n'existe dans le dépôt, et aucun client n'envoie de `webhookUrl` (mesure du cycle 38). La forme reste compatible : `event`, `job.id`, `job.status` et `metadata` sont gardés, `job_id` est ajouté à la racine.
+- **Livré** (seul le traducteur change) :
+  - fonction pure `webhook_payload(job)` (`translation_pipeline_service.py`), qui rend `{event, job: {id, status}, job_id, metadata}` ;
+  - ne partent plus : `result` (textes traduits, transcription, audio), `user_id`, `error`, `error_code` et `target_languages` ;
+  - `to_dict()` est inchangé, et la route d'état garde la vue complète.
+- **Tests** : `tests/test_job_webhook_payload.py` (5 témoins).
+  - **Rouge** sur la base : `2 failed, 3 passed`.
+  - **Vert** : relancé par moi, `38 passed` avec le garde webhook.
+  - **Suites voisines** (garde webhook, `_qa`, test_26, garde audio) : `172 passed` avant, `177 passed` après.
+  - **Mutations QA** : remettre `result`, ou ajouter `user`/`err` à la racine, fait échouer 2 témoins.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves, toutes antérieures au lot.
+  - #19292 : l'identifiant de job porte `user_id[:8]`, qui part au webhook.
+  - #19293 : la route d'état du traducteur, `GET`/`DELETE /voice/job/{id}`, n'a aucune authentification (défense en profondeur ; réseau interne).
+  - #19294 : `callbackMetadata` n'est jamais transmise, donc `metadata` arrive toujours vide.
+  - #19295 : un job annulé est annoncé `translation_failed`.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la reprendre.
+1. #19292, qui est petit (vérifier d'abord que personne ne parse l'identifiant de job), puis #19293 avec l'agent `auditeur-adversarial`.
+2. #19253 (passerelle), #19294 et #19255.
+3. #18727, puis #18773.
+4. #18668 et #18692, les messages d'exception bruts, puis #18729 et #18774.
+5. #18697, puis #18691 (mesurer d'abord sur le staging), puis #18728.
+6. #18629, avec l'agent `sre-infra`, puis #17133, #18611 et #18600.
+7. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 40 — 2026-11-17
+
+- **Base** : `origin/dev` @ `56e4bf53`. La PR du cycle 39 (#19296, #19254) était encore ouverte, avec trois jobs en file d'attente depuis 19 h 45 UTC. La QA l'avait jugée favorable. L'auto-merge n'est pas autorisé sur le dépôt, donc la fusion se fait à la main une fois la CI verte.
+- **Branche** : `claude/determined-volta-ifsl8t`, partie de la tête de `claude/determined-volta-e6lw66` puis fusionnée avec `dev`. Elle est **empilée sur #19296**, parce que les deux lots touchent `translation_pipeline_service.py`.
+- **Objectif** : #19292. L'identifiant de job de traduction vocale est opaque.
+- **Mesure de rétrocompatibilité** : rien ne lit le format, ni dans la passerelle, ni dans `packages/shared`, ni dans les clients web, iOS et Android. Le `jobId` y est un `string` sans motif ni longueur maximale. Les deux formats font 37 caractères. Les jobs vivent en mémoire et se cherchent par clé exacte.
+- **Livré** (seul le traducteur change) :
+  - `_generate_job_id()` rend `mshy_` suivi de `uuid4().hex`, soit 122 bits aléatoires, sans horodatage ni `user_id[:8]` ;
+  - l'argument `user_id` est retiré, et `submit_job` est mis à jour ;
+  - le webhook, `to_dict()`, ZMQ et la passerelle sont inchangés.
+- **Tests** : 3 témoins dans `tests/test_job_webhook_payload.py`, dont un vrai `submit_job` avec un `user_id` au format ObjectId. Les anciens témoins de `test_26` et `test_12`, qui affirmaient la fuite, vérifient maintenant le motif `mshy_[0-9a-f]{32}`.
+  - **Rouge** : `3 failed, 5 passed`. Le premier échec montre `'6553a1b2'` dans `mshy_20261117203648_6553a1b2_a3467613`.
+  - **Vert** : le fichier des témoins, relancé par moi, donne `8 passed`. Avec les gardes webhook, `test_26` et `test_12` : `1 failed, 164 passed, 4 skipped`, contre `1 failed, 156 passed` avant. L'échec est le même des deux côtés, `test_12::test_cache_behavior`, déjà connu.
+  - **Mutations QA** : 3 sur 3 tuées (`user_id` remis dans l'id, ancienne forme horodatée, `user_id` dans la charge).
+- **QA** (`auditeur-adversarial`) : favorable avec réserves, toutes antérieures au lot.
+  - **R1, élevée** : IDOR sur l'état et l'annulation d'un job, **atteignable par la passerelle par tout utilisateur authentifié**. Le traducteur ignore le `userId` que la passerelle lui transmet. La preuve est commentée sur #19293. Ce lot en réduit l'exploitation, puisque l'id ne se devine plus, mais ne la ferme pas.
+  - **R2** : #19380. `operation_handlers` déballe le `bool` de `cancel_job`, donc l'annulation par la passerelle échoue toujours.
+  - **R3 et R5** : #19381. `_generate_output_filename`, du code mort, encode `user_id[:8]`, et deux identifiants de profil vocal dérivent de l'utilisateur.
+  - **R4** : les assertions `"user" not in job_id` ne pouvaient pas échouer. Je les ai remplacées par le motif.
+
+### Cycle suivant : par où reprendre
+
+0. Fusionner #19296 si elle ne l'est pas, puis la PR de ce cycle (son diff se réduit alors à #19292).
+1. **#19293 + #19380 ensemble**, avec l'agent `auditeur-adversarial` : propriétaire vérifié sur l'état et l'annulation, `user_id` retiré de la vue, et l'annulation qui fonctionne. C'est la priorité de sécurité.
+2. #19381, puis #19253 (passerelle), #19294, #19295 et #19255.
+3. #18727, puis #18773.
+4. #18668 et #18692, les messages d'exception bruts, puis #18729 et #18774.
+5. #18697, puis #18691 (mesurer d'abord sur le staging), puis #18728.
+6. #18629, avec l'agent `sre-infra`, puis #17133, #18611 et #18600.
+7. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 41 — 2026-11-17
+
+- **Base** : `origin/dev` @ `53de788b`. La PR du cycle 39 (#19296) était fusionnée ; celle du cycle 40 (#19382, #19292) restait ouverte, CI en file d'attente (95 runs en file sur le dépôt).
+- **Branche** : `claude/determined-volta-dstzf8`, **empilée sur #19382** (même fichier `operation_handlers` voisin de `translation_pipeline_service.py`).
+- **Objectif** : #19293 (voie ZMQ) et #19380. L'état et l'annulation d'un job vocal ne servent que son propriétaire, et l'annulation par la passerelle fonctionne.
+- **Mesure de rétrocompatibilité** : la passerelle pose déjà le `userId` du JWT dans `voice_job_status` / `voice_job_cancel` (`AudioTranslateService.ts:561-585`, seuls producteurs, appelés aussi par `AttachmentTranslateService`). Le schéma passerelle `translationJobSchema` ne laissait passer que `status`, `progress`, `result`, `error` : retirer `user_id` et `webhook_url` de la vue ne change rien pour les clients. L'annulation n'avait jamais fonctionné (déballage d'un `bool`).
+- **Livré** (seul le traducteur change) :
+  - `voice_api_handler` transmet `userId` ; `operation_handlers._owned_job` refuse userId absent/vide, job inconnu ou d'autrui par la MÊME réponse `NOT_FOUND` « Job not found » (aucun oracle) ;
+  - la vue servie est `to_dict()` sans `user_id` ni `webhook_url` ;
+  - l'annulation par le propriétaire rend `{success, message}` (forme attendue par la passerelle) ; un job non en attente rend `success: False` ;
+  - messages d'erreur fixes, le journal ne porte que le type de l'exception.
+- **Tests** : `tests/test_voice_job_owner.py`, 13 témoins (10 du spécialiste, 3 cas ajoutés par la QA), par `VoiceAPIHandler.handle_request` sur un vrai `TranslationPipelineService` et un vrai `submit_job`.
+  - **Rouge** : `10 failed` (dont `cannot unpack non-iterable bool object`).
+  - **Vert** : relancé par moi, `13 passed`.
+  - **Suites voisines** (test_12, 13, 26, 28, webhooks) : même échec unique avant et après, `test_12::test_cache_behavior` ; QA : `1 failed, 148 passed`.
+  - **Mutations QA** : 10 mutants, tous tués après ses deux témoins (M2 `None == None` et M9 message constant survivaient) ; M5 équivalent.
+  - Environnement : venv Python 3.11 dans le scratchpad (pytest, pytest-asyncio, aiohttp, fastapi, prometheus_client), `-o addopts=""` faute de pytest-cov.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves, toutes antérieures au lot.
+  - #19471 : les routes HTTP FastAPI `/voice/job/{id}` restent sans authentification (exposées en dev/local seulement). **#19293 reste donc ouverte** jusqu'à cette branche.
+  - #19472 : la passerelle retire `{success, message}` à l'annulation, rend 500 au lieu de 404, et son schéma ne mappe pas le snake_case du traducteur.
+  - #19473 : `job.error = str(e)` servi au propriétaire.
+  - Limite du modèle : le PULL ZMQ n'est pas authentifié (connu, #18628).
+
+### Cycle suivant : par où reprendre
+
+0. Fusionner #19382 puis la PR de ce cycle quand la CI est verte (l'auto-merge n'est pas autorisé). Fermer à la main #19254 (fusionnée par #19296), #19292 et #19380 avec leur preuve : `Closes` ne ferme pas sur `dev`.
+1. #19471 (fermera #19293), puis #19472 (passerelle) avec un test jest.
+2. #19473, #18668 et #18692 (messages d'exception bruts), puis #19381, #19253, #19294, #19295, #19255.
+3. #18727, #18773, #18729, #18774.
+4. #18697, puis #18691 (mesurer d'abord sur le staging), puis #18728.
+5. #18629, avec l'agent `sre-infra`, puis #17133, #18611 et #18600.
+6. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 42 — 2026-11-18
+
+- **Base** : `origin/dev` @ `5161f92c`. Les PR #19382 (#19292) et #19474 (#19293 voie ZMQ, #19380) ont été fusionnées pendant le démarrage du cycle. #19292, #19380 et #19254 sont fermées. Je n'ai pas pu activer l'auto-merge : il n'est pas autorisé sur le dépôt.
+- **Branche** : `claude/determined-volta-evedav`.
+- **Objectif** : #19471. Les routes HTTP `GET` et `DELETE /api/v1/voice/job/{id}` du traducteur ne servent et n'annulent un job que pour leur propriétaire.
+- **Mesure de rétrocompatibilité** : aucun appelant HTTP de ces routes dans le dépôt.
+  - Les clients iOS et Android appellent la route `/api/v1/voice/job/:jobId` de la **passerelle**, qui relaie par ZMQ (voie corrigée au cycle 41).
+  - La passerelle n'appelle `translator:8000` que pour la diffusion, `serverLanguage` et `MessageValidator`.
+  - En prod et en staging, le traducteur a `traefik.enable=false` et aucun `ports:` (constat sur le dépôt).
+- **Livré** (seul le traducteur change) :
+  - `_owned_job` dérive l'appelant avec le même `get_user_id` que `POST /voice/translate/async`. Si l'appelant n'est pas le propriétaire, le refus est le même `404 {"detail":"Job not found"}` que pour un job inconnu.
+  - `DELETE` vérifie le propriétaire **avant** `cancel_job`.
+  - Un job de la passerelle (`user_id` = ObjectId) n'est donc plus jamais lisible ni annulable en HTTP.
+- **Tests** : `tests/test_voice_job_http_owner.py` (12 témoins). Dans `test_28`, 5 témoins lisaient un job sans appelant ; ils envoient maintenant le bearer du propriétaire.
+  - **Rouge** : relancé par moi, `7 failed, 5 passed`.
+  - **Vert** : `12 passed`.
+  - **Suites voisines** (`test_28`, `test_voice_job_owner`, `test_13`) : `112 passed` avant et après, puis `124 passed` avec le nouveau fichier.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves pour ce durcissement, **mais le critère de fin de #19471 n'est pas rempli**. Elle reste donc ouverte.
+  - **Mutations** : 9 sur 10 tuées. La survivante, l'inversion de l'ordre `get_job`/`get_user_id`, est équivalente.
+  - **R1, élevée** : l'identité est déclarée, pas vérifiée. Quiconque connaît un `job_id` HTTP et le suffixe de 8 caractères du jeton de son auteur peut lire et annuler le job (#18728).
+  - **R2** : un soumetteur HTTP anonyme, ou dont le jeton a été rafraîchi, ne peut plus suivre son job. Cela plaide pour **retirer** `/voice/translate/async` et `/voice/job/*` après mesure des journaux d'accès sur le serveur.
+  - **R3, préexistante** : `error=job.error` sert le texte brut de l'exception au propriétaire (#18668, #18692).
+  - **Témoin d'infrastructure manquant** : #19520.
+- **Incident de méthode** : un commit d'étape, lancé pendant les mutations de la QA, a capturé un mutant (`3654628f`, « Job not yours », un oracle d'existence). Il est corrigé par le commit suivant, et l'arbre vérifié est identique à `e38fe665`. **Leçon** : ne jamais commiter pendant qu'une QA mute l'arbre.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la reprendre (l'auto-merge n'est pas autorisé : fusionner à la main quand la CI est verte).
+1. #19520, le témoin `ports:` du traducteur, qui est petit. Puis fermer #19471 par la branche « retrait », après avoir mesuré les journaux d'accès du traducteur sur le serveur avec `sre-infra`, ou par #18728.
+2. #19472 (passerelle) avec un test jest.
+3. #19473, #18668 et #18692 (messages d'exception bruts), puis #19381, #19253, #19294, #19295, #19255.
+4. #18727, #18773, #18729, #18774.
+5. #18697, puis #18691 (mesurer d'abord sur le staging), puis #18728.
+6. #18629, avec l'agent `sre-infra`, puis #17133, #18611 et #18600.
+7. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 43 — 2026-11-18
+
+- **Base** : `origin/dev` @ `765e011b`. La PR du cycle 42 (#19521, #19471) était verte sauf un job en file ; je l'ai mise à jour avec `dev` (la CI repart). Elle n'est pas fusionnée au moment d'écrire.
+- **Branche** : `claude/determined-volta-th0761`, **empilée sur #19521** (le journal `STATE.md` des deux cycles), puis fusionnée avec `dev` @ `0f5647e4`.
+- **Objectif** : #19472. Suivre ou annuler un job vocal par la passerelle rend la vraie réponse et le bon statut HTTP.
+- **Mesure de rétrocompatibilité** (aucun client modifié) :
+  - Android `VoiceApi.job` décode `VoiceJob(jobId, status, progress, currentStep, error, result)` en camelCase avec défauts : c'est exactement la forme désormais servie (avant, `jobId` et `currentStep` n'arrivaient jamais). `cancelJob` décode un `JsonElement` libre. Le dépôt de jobs Android traite tout 4xx comme définitif : un 404 arrête désormais le sondage qu'un 500 relançait.
+  - iOS : `VoiceEndpoint.jobByJobId` est déclaré, sans appelant. Web : aucun consommateur.
+  - Avant ce lot, l'annulation servait `data: {}` et un 200 même sans annulation.
+- **Livré** (passerelle seule) :
+  - `routes/voice/servedJob.ts` : `toServedJob` (vue snake_case du traducteur → camelCase déclaré, liste fermée, jamais `userId`, nulls omis), `toCancelOutcome` (annonce `cancelled` seulement sur `success: true`), `isTranslatorNotFound`.
+  - `DELETE` : 200 `{jobId, status: 'cancelled'}` ou 400 `JOB_NOT_CANCELLABLE` ; `NOT_FOUND` du traducteur ⇒ 404 (inconnu et d'autrui, même corps) ; le reste ⇒ 500. `errorResponse` passe par `sendError`.
+  - `userId` retiré de `translationJobSchema`.
+- **Tests** : `__tests__/unit/routes/voice/job-routes.test.ts`.
+  - **Rouge** : `7 failed, 2 passed`. **Vert** : `9 passed` (relancé par moi), puis `12 passed` avec les 3 témoins de la QA.
+  - Suites voice / AudioTranslate / AttachmentTranslate / cliquets de schéma : `35 suites, 692 passed` (QA). `tsc --noEmit` : 0.
+  - Doubles `cancelJob` réalignés sur la forme réelle `{success, message}` dans deux suites qui simulaient `{jobId, status}`.
+  - **Mutations QA** : 18 ; 12 tuées d'abord, 5 des 6 survivantes tuées par les témoins ajoutés ; M1 (`jobId` ignore `view.id`) quasi équivalente.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves, toutes antérieures au lot → #19595 (`result` perd ses null et ses `segments` au sérialiseur), #19596 (horodatages ISO naïfs), #19597 (type du service, annulation de pièce jointe, jumelle d'`errorResponse` dans `analysis.ts`, doubles fictifs). Le texte brut des exceptions reste couvert par #18668 / #18692 / #19473.
+
+### Cycle suivant : par où reprendre
+
+0. Fusionner #19521 puis la PR de ce cycle quand la CI est verte (auto-merge non autorisé : à la main), refusionner `dev` avant. Fermer #19472 à la main avec sa preuve si `Closes` ne la ferme pas.
+1. #19520, le témoin `ports:` du traducteur. Puis fermer #19471 (retrait des routes HTTP après mesure des journaux avec `sre-infra`, ou #18728).
+2. #19597 et #19595 (passerelle), #19596.
+3. #19473, #18668 et #18692 (messages d'exception bruts), puis #19381, #19253, #19294, #19295, #19255.
+4. #18727, #18773, #18729, #18774.
+5. #18697, puis #18691 (mesurer d'abord sur le staging), puis #18728.
+6. #18629, avec l'agent `sre-infra`, puis #17133, #18611 et #18600.
+7. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 44 — 2026-11-18
+
+- **Base** : `origin/dev` @ `14404376`. Les PR #19521 et #19598 des cycles 42 et 43 avaient été fusionnées le 2026-11-18 à 07:40. #19472 est fermée ; #19471 reste ouverte (retrait des routes HTTP ou #18728).
+- **Branche** : `claude/determined-volta-i6uufl`.
+- **Objectif** : deux issues, #19520 et #19595, toutes deux dans la passerelle, sur des fichiers disjoints.
+  - **#19520** : une garde échoue si le traducteur publie un port en staging ou en prod, s'il est routé par Traefik, ou s'il déclare un `network_mode`.
+  - **#19595** : le résultat d'un job vocal garde ses `null` et ses `segments`.
+- **Livré** :
+  - **Garde `__tests__/unit/config/translator-never-published.test.ts`.** Elle couvre toute composition déployante de `infrastructure/docker/compose/`, c'est-à-dire tout ce qui n'est ni `dev`, ni `local`, ni `local-https`. Elle reconnaît le service traducteur à son nom ou à son image. Elle refuse :
+    - un `ports:` non vide ;
+    - `traefik.enable=true` ou un routeur Traefik ;
+    - **tout** `network_mode` (`host`, `service:`, `container:`, variable, commentaire en fin de ligne) ;
+    - `<<:` et `extends:` ;
+    - un service traducteur attendu introuvable, et une composition sans bloc de service reconnu (pas de vert vide).
+  - **Schéma `routes/voice/types.ts`.**
+    - Il déclare les segments en liste fermée, en suivant `TranscriptionSegment`.
+    - `audioUrl`, `audioBase64`, `voiceProfile`, `profileId` et `confidence` sont nullables.
+    - `voiceTranslationItemSchema` est extrait. `translatedAudios` de `POST /voice/translate` reçoit `items: voiceTranslatedAudioSchema`, ce qui ferme une fuite antérieure : `audioPath` (chemin disque serveur) et les clés internes `audio_path` et `fallback` partaient à côté de `result`.
+- **Tests** :
+  - **Garde** : `33 passed`. Elle avait d'abord `22 passed` ; les réserves de la QA y ont ajouté des témoins, rouges à `11 failed, 22 passed`. Les mutations des vrais compose de prod et de staging sont toutes tuées (ports, Traefik, renommage, `network_mode: host # …`, `services: # …`, `Services:`).
+  - **#19595** : rouge `5 failed, 12 passed`, que j'ai relancé moi-même en remettant l'ancien `types.ts` ; vert `17 passed`. Les réserves de la QA ont ajouté les témoins de `translatedAudios`, de `confidence` et de nullabilité.
+  - **Gates finaux, relancés par moi** :
+    - `translator-never-published`, `routes/voice` et `security/response-schema` : `15 suites, 307 passed` ;
+    - `tsc --noEmit` : 0 erreur.
+- **Rétrocompatibilité** : aucun client ne lit ces champs.
+  - Android garde `result` en `JsonElement?` (avec `explicitNulls = false` et `coerceInputValues`), et `VoiceApi.translate` rend du `JsonElement` sans appelant.
+  - iOS déclare les routes sans les décoder.
+  - Le web n'a aucun consommateur.
+  - Un `""` ou un `{}` devient `null`.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves. Le premier passage a trouvé 6 mutants survivants dans le schéma, et le mutant `network_mode: host # …` survivait sur le vrai compose de prod. Il a aussi relevé le vert vide de `services: # …` et la fuite de `translatedAudios`. Tout a été corrigé dans ce cycle, sauf :
+  - #19647 : la même fuite d'`audioPath` sur `POST /voice/transcribe` et sur la traduction de pièce jointe ;
+  - #19648 : le traducteur rend `audio_url=""` sur le chemin texte seul, et le type partagé n'a pas de `| null`.
+  - **Non vérifié** : le compose réellement déployé sur le serveur, injoignable depuis le conteneur. C'est le second critère de #19520, qui reste donc ouverte.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la reprendre : fusion à la main quand la CI est verte.
+1. #19647, petite et de sécurité, puis #19648.
+2. #19520, second critère : constat sur le serveur avec `sre-infra` (`docker port meeshy-translator`, `docker inspect … NetworkMode`), dans la même séance que la mesure des journaux d'accès pour #19471.
+3. #19597, #19596, puis #19473, #18668 et #18692 (messages d'exception bruts), #19381, #19253, #19294, #19295, #19255.
+4. #18727, #18773, #18729, #18774 ; #18697, #18691, #18728 ; #18629, #17133, #18611, #18600.
+5. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 45 — 2026-11-18
+
+- **Base** : `origin/dev` @ `02c4bd697`. La PR du cycle 44 (#19649) était fusionnée. #19595 est fermée ; #19520 reste ouverte pour son second critère, le constat sur le serveur.
+- **Branche** : `claude/determined-volta-mmvigf`.
+- **Objectif** : #19647. `POST /voice/transcribe` et `POST /attachments/:id/transcribe` ne servent plus le chemin disque serveur (`audioPath`) des pistes traduites.
+- **Livré** (passerelle seule) :
+  - Les deux routes déclarent `translatedAudios: { type: 'array', items: voiceTranslatedAudioSchema }`. Le schéma du cycle 44 est réutilisé, pas dupliqué.
+  - La vue riche (`attachmentAudioRichView`) a dix clés : seule `audioPath` est retirée. Les clés internes `audio_path` et `fallback` ne passent plus non plus.
+- **Tests** :
+  - **Rouge** (`-t "chemin serveur"`, deux suites) : `2 failed, 67 skipped, 1 passed`. Le diff montrait `+ "audioPath": "/srv/meeshy/uploads/translated/…"`.
+  - **Vert** : `voice/translation` et `attachments/translation` donnent `70 passed`, relancé par moi.
+  - Suites voice et attachments : `46 suites, 771 passed`. Gardes `security/response-schema*` : `27 passed`. `tsc --noEmit` : 0.
+  - La QA a ajouté un témoin qui part du vrai producteur `attachmentAudioRichView`. Il est rouge sur la route d'avant le lot (`2 failed, 25 passed`) et vert après. Avec lui : `49 suites, 800 passed`.
+  - **Mutations QA** : ajouter `audioPath` au schéma, ou retirer `format`. Chacune fait tomber 3 tests.
+- **Rétrocompatibilité** : aucun client ne lit `translatedAudios` sur ces routes.
+  - iOS : `AttachmentService.requestTranscription` décode un `SimpleAPIResponse`, et `VoiceEndpoint.transcribe` n'a pas d'appelant.
+  - Android : `MediaApi.transcribe` décode un `JsonElement` ; `TranscribeOutcome` ne lit que `status` et `transcription`.
+  - Web : `attachment-processing.ts` ne lit que `data.transcription`.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - #19672 (**moyenne, sécurité**) : `messageAttachmentSchema` déclare `translations.<langue>.path` et `translatedAudios[].path`, et `cleanAttachmentsForApi` les recopie. Le chemin absolu (`/app/uploads/translated/…`) part donc avec toute liste de messages, sur une dizaine de routes.
+  - #19673 : `transcription.segments` n'a pas d'`items`. Dans la même issue, l'`attachment` de `/attachments/:id/transcribe` est tronqué à 6 champs.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la reprendre : fusion à la main quand la CI est verte.
+1. **#19672 d'abord** : même classe que #19647, surface large, sécurité. Vérifier qu'aucun client ne lit `path` avant de le retirer du schéma partagé, et regarder aussi le socket. Puis #19673, puis #19648.
+2. #19520, second critère : constat sur le serveur avec `sre-infra`, dans la même séance que la mesure des journaux d'accès pour #19471.
+3. #19597, #19596, puis #19473, #18668 et #18692 (messages d'exception bruts), #19381, #19253, #19294, #19295, #19255.
+4. #18727, #18773, #18729, #18774 ; #18697, #18691, #18728 ; #18629, #17133, #18611, #18600.
+5. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 46 — 2026-11-18
+
+- **Base** : `origin/dev` @ `6ccc8482b`, puis fusionnée avec `dev` @ `09fc63152`. La PR du cycle 45 (#19675) était encore ouverte : sa CI était annulée à chaque mise à jour depuis `dev`, puis bloquée en file. Le cliquet de poids (#19684) passe de nouveau sur `dev` (`measure-weight.mjs` EXIT=0, mesuré).
+- **Branche** : `claude/determined-volta-5jflwy`, **empilée sur #19675**, parce que les deux cycles écrivent dans le même journal.
+- **Objectif** : #19672. Aucune route ni aucun événement socket ne sert plus le chemin disque (`path`) des pistes traduites d'une pièce jointe de message.
+- **Livré** (passerelle et schéma partagé) :
+  - `messageAttachmentSchema` ne déclare plus `translations.<lang>.path` ni `translatedAudios[].path`. Toutes les routes qui le servent sont fermées par le sérialiseur.
+  - `servedAttachmentTranslations` (`services/attachments/`) est le seul endroit qui retire `path`. Son type de sortie ne déclare plus `path`, et un cliquet `tsc` le garantit. Il est appliqué :
+    - au socket (`serializeAttachmentForSocket` : `message:new`, `message:edited`, `attachment:updated`, `ready-listener`) ;
+    - à `cleanAttachmentsForApi` ;
+    - au fil de réponses (`GET /conversations/:id/threads/:messageId`, schéma `additionalProperties: true`) ;
+    - aux deux lectures d'administration (projection souveraine, `GET /admin/messages`).
+  - La persistance n'a pas changé : `path` reste en base.
+- **Rétrocompatibilité** : aucun client ne lit `path` sur une traduction de pièce jointe (vérifié par le spécialiste puis par la QA).
+  - iOS : `APIAttachmentTranslation`, `MessageTranslatedAudio`, `TranslatedAudioInfo`.
+  - Android : `ApiAttachmentTranslation`, `TranslatedAudioPayload`.
+  - Web : aucun accès.
+- **Tests** :
+  - Rouge du premier commit : `4 failed, 15 passed` ; vert : `19 passed`.
+  - B, C et D ont chacun un témoin, rouge puis vert, qui traverse la route par `app.inject`, ou qui appelle directement `cleanAttachmentsForApi`.
+  - Sur l'arbre fusionné avec `dev` et #19675, j'ai relancé moi-même les suites security, routes/voice, routes/attachments, threads, admin et serializeAttachmentForSocket : `94 suites, 1223 passed`. `tsc --noEmit` : 0.
+  - Échecs préexistants, sans lien avec ce lot : `call-live-frame-events` (plafond d'appel de 6 à 5) et 4 suites d'images (sharp/libvips du conteneur).
+- **QA** (`auditeur-adversarial`, deux passages) :
+  - Premier passage : défavorable pour fermer l'issue. Le fil de réponses, les deux routes d'administration et `audioPath` sur les transcriptions servaient encore le chemin. Le diff était sain par ailleurs.
+  - Second passage : **favorable à la fermeture**, à condition que #19675 soit fusionnée (elle ferme `audioPath`, ce que la QA a vérifié par la vraie route).
+  - Mutations B, C1, C2 et D : chacune fait tomber un test (`1 failed, 156 passed`).
+  - Réserves : #19702 (retirer `audioPath` à la source, dans les vues audio) ; formes non-carte de `translations` laissées telles quelles (aucun producteur connu) ; médias de post non examinés.
+
+### Cycle suivant : par où reprendre
+
+0. Si #19675 ou la PR de ce cycle ne sont pas fusionnées, les reprendre : fusion à la main quand la CI est verte, #19675 d'abord. Fermer #19647 et #19672 à la main avec leur preuve si `Closes` ne les ferme pas.
+1. #19702, petite ; puis #19673, puis #19648. Examiner aussi `PostMedia.translations` (même classe de fuite, hors appels : ouvrir une issue si la fuite existe).
+2. #19520, second critère : constat sur le serveur avec `sre-infra`, dans la même séance que la mesure des journaux d'accès pour #19471.
+3. #19597, #19596, puis #19473, #18668 et #18692 (messages d'exception bruts), #19381, #19253, #19294, #19295, #19255.
+4. #18727, #18773, #18729, #18774 ; #18697, #18691, #18728 ; #18629, #17133, #18611, #18600.
+5. Toujours : lire `call_caption_translation_seconds` et `translatorClient` sur le staging, et faire la recette fr↔en de #16613.
+
+## Cycle 47 — 2026-11-18
+
+- **Base** : `origin/dev` @ `2fcb40b94`, puis fusionnée avec `dev` @ `ba1f209bf`. La PR du cycle 46 (#19704, qui contient aussi le cycle 45) attendait sa CI, en file depuis 17:22 ; je n'y ai pas poussé, pour ne pas l'annuler.
+- **Branche** : `claude/determined-volta-mn4257`, partie de `dev`. Ses fichiers sont disjoints de ceux de #19704, sauf le journal.
+- **Objectif** : #19648 (une traduction vocale sans audio rend `audioUrl` null de bout en bout) et #19596 (horodatages d'un job vocal en ISO 8601 UTC avec `Z`).
+- **Livré** :
+  - **Traducteur.**
+    - `TranslatedAudioVersion.text_only_version` pose `audio_url=None` (`audio_path` reste `""` en interne).
+    - `VoiceMessageResponse.audio_url` devient `Optional`. Sans ce changement, `/voice-message` tombait en 500.
+    - `utils/served_time.py` : `served_utc()` est le site unique de formatage (forme `toISOString`, millisecondes, `Z`). Il sert `TranslationJob.to_dict()` et `/voice/job`.
+    - Les jobs sont créés en `datetime.now(timezone.utc)`. Le nettoyage normalise avant de comparer.
+  - **Passerelle.**
+    - `AudioTranslateService._saveTranslationResult` et la branche post/story de `MessageTranslationService` **omettent** `url` et `path` sans adresse, comme le chemin message depuis #16340. Avant, ils persistaient `url: ""`.
+    - La garde est en vérité : un ancien traducteur qui envoie `""` est traité comme `null`.
+  - **Partagé** : `voice-api.ts` déclare `| null` sur `audioUrl`, `audioBase64`, `voiceProfile` et `profileId`.
+- **Tests** :
+  - **Pytest** :
+    - `test_text_only…` : rouge `3 failed, 4 passed`, puis vert `7 passed` ;
+    - `test_voice_message_response…` : rouge `1 failed`, puis vert `2 passed` ;
+    - `test_job_timestamps…` : rouge `5 failed, 1 passed`, puis vert, et `7 passed` avec le témoin de la QA.
+  - **Jest** : `AudioTranslateService` et `MessageTranslationService.audio` sont rouges (`Received value: null`), puis verts.
+  - **Relancé par moi sur l'arbre fusionné avec `dev`** :
+    - passerelle : `3 suites, 91 passed`, `tsc --noEmit` à 0 ;
+    - traducteur : `83 passed` (lot et `test_28`, sous Python 3.13, alors que le projet déclare 3.10).
+  - Les échecs du traducteur sont identiques à ceux de `dev` (`18 failed, 37 errors` sur `test_23`, `test_job_webhook_guard`, `test_12`, `test_audio_pipeline_metrics`, `test_audio_url_guard`). Ils viennent de l'environnement local (QA, `git archive`).
+- **Rétrocompatibilité** (QA, en lisant chaque lecteur) :
+  - Ancienne passerelle face au nouveau traducteur : aucun lecteur n'appelle de méthode sur `audioUrl`. Les lecteurs de `translations[].url` tolèrent `null`, `""` ou l'absence.
+  - Aucune boucle de retraduction : la décision « déjà traduit » porte sur la clé de langue.
+  - iOS `url: String?`, Android `String? = null`, le web filtre `trim() !== ''`.
+  - Les jobs ne vivent qu'en mémoire : aucun `fromisoformat` ne relit `Z` (3.10).
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - Mutations : 5 tuées d'emblée. M4 et G3/G4 survivaient, et sont tuées par ses témoins (`01e798d67`). M5 est équivalente. Retirer le `| null` du type partagé n'est détecté par aucun test (simple typage, `strictNullChecks: false`).
+  - Réserves ouvertes en issues : #19734 (piste orpheline quand un texte seul suit une voix, antérieure au lot), #19735 (cache `audio_url` à `""`, témoin de la route `/voice-message`, type `PostAudioService`), #19736 (horodatages de santé et d'analyse).
+
+### Cycle suivant : par où reprendre
+
+0. Fusionner #19704 (cycles 45 et 46) puis la PR de ce cycle quand leur CI est verte (fusion à la main ; la CI des PR était en file depuis des heures). Le journal entre en conflit entre les deux : garder les deux sections, dans l'ordre 46 puis 47. Fermer à la main #19647, #19672, #19648 et #19596 avec leur preuve si `Closes` ne les ferme pas.
+1. #19734 (effacement, sécurité), puis #19702, #19673 et #19735.
+2. #19520, second critère : constat sur le serveur avec `sre-infra`, dans la même séance que la mesure des journaux d'accès pour #19471.
+3. #19597, #19736, puis #19473, #18668 et #18692 (messages d'exception bruts), #19381, #19253, #19294, #19295, #19255.
+4. #18727, #18773, #18729, #18774 ; #18697, #18691, #18728 ; #18629, #17133, #18611, #18600.
+5. **Recentrer la routine sur les appels eux-mêmes.** Les cycles 42 à 47 ont soldé la dette de la surface vocale de la passerelle. Le prochain lot sans P0 devrait viser la chaîne de traduction en direct (latence mesurée de `call_caption_translation_seconds` sur le staging, recette fr↔en de #16613).
+
+## Cycle 48 — 2026-11-18
+
+- **Base** : `origin/dev` @ `d6f1d3284`. #19704 (cycles 45-46) et #19737 (cycle 47) étaient fusionnées. #19647, #19672, #19648 et #19596 sont fermées.
+- **#19742** : fermée sans code. Le témoin `call-live-frame-events` lit déjà `CALL_MAX_PARTICIPANTS` depuis `e1da28c23` (lot #19688). Relancé sur `dev` : `17 passed`.
+- **Branche** : `claude/determined-volta-61m0c8`.
+- **Objectif** : #19734. Une traduction texte seule qui suit une piste vocale de la même langue garde la référence (`path`/`url`) de cette piste, pour que le fichier s'efface avec la pièce.
+- **Livré** (passerelle seule) :
+  - `AudioTranslateService._saveTranslationResult` (voix API) fusionne par `mergeTranslationEntries` au lieu de remplacer l'entrée de langue.
+  - `PostAudioService.handleAudioTranslationsReady` relit `postMedia.translations` puis fusionne, au lieu de remplacer toute la carte.
+  - `mergeTranslationEntries` devient générique (`NoInfer<T>`) : les entrées de post n'ont pas de `createdAt`. Son corps n'a pas changé.
+- **Tests** :
+  - **Rouge** : voix API `2 failed, 2 passed` ; post `2 failed, 2 passed`. Les deux cas verts dès le départ décrivent ce qui ne doit pas changer.
+  - **Vert**, relancé par moi : les 2 témoins et `message-translation` donnent `4 suites, 12 passed`. `tsc --noEmit` : 0.
+  - **QA** : 9 suites ciblées `118 passed`, voisines `172 suites, 3023 passed`. Les mutations M1 à M7 sont toutes tuées. La suite complète de la passerelle n'a pas été lancée.
+- **Rétrocompatibilité** : la forme servie ne change pas. `audioUrl: ""` (ancien traducteur) compte comme une absence sur les deux chemins.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - #19749 : la branche post/story est un chemin mort. Le traducteur ne renvoie pas `postId`/`postMediaId`, et le résultat retombe sur la voie message. La moitié post du lot garde donc un chemin qui ne s'exécute pas aujourd'hui.
+  - #19750 : les pistes traduites d'un `PostMedia` ne s'effacent jamais (`reclaimPostMediaBytes` ne lit pas `translations`), et `path` part brut dans les réponses de post.
+  - #19751 : la fusion tombe sur une entrée inscrite non objet, et une piste gardée garde des métadonnées fausses (`durationMs: 0`).
+
+### Cycle suivant : par où reprendre
+
+0. **PR #19753, ouverte et non fusionnée.** La CI est gelée par le porteur depuis le 2026-11-18 à 19:24 : les 25 workflows sont désactivés, et seule la session `v2-meeshy-88` fusionne vers `dev` (consigne sur #19704). Tant que le gel tient, il ne faut ni fusionner, ni lancer de `workflow_dispatch`. Il faut seulement fusionner `origin/dev` dans la branche, rejouer les gardes locales et le dire sur la PR. Après la fusion, vérifier #19734 et relancer les témoins `textOnlyKeepsTrack` sur `dev`.
+1. **#19750 et #19749 ensemble** (sécurité : effacement et fuite de `path` sur les posts), puis #19702, #19673, #19735 et #19751.
+2. #19520, second critère : constat sur le serveur avec `sre-infra`, dans la même séance que la mesure des journaux d'accès pour #19471.
+3. #19597, #19736, puis #19473, #18668 et #18692, #19381, #19253, #19294, #19295, #19255.
+4. #18727, #18773, #18729, #18774 ; #18697, #18691, #18728 ; #18629, #17133, #18611, #18600.
+5. **Recentrer sur les appels eux-mêmes** dès que la dette d'effacement est soldée : latence de `call_caption_translation_seconds` sur le staging, recette fr↔en de #16613.
+
+## Cycle 49 — 2026-11-19
+
+- **Base** : `origin/dev` @ `d88c406d7`. #19753 (cycle 48) est fusionnée, #19734 fermée. La CI de `dev` tourne de nouveau sur push ; celle des PR reste « skipped », la preuve passe par `workflow_dispatch`.
+- **Branche** : `claude/determined-volta-qasy8w`.
+- **Objectif** : #19750. Les pistes traduites d'un `PostMedia` s'effacent avec lui, et aucune réponse de post ne sert leur chemin disque (`translations.<lang>.path`).
+- **Livré** (passerelle seule) :
+  - **Effacement** : `POST_MEDIA_FILE_COLUMNS` et `PostMediaFileRow` portent `translations`. `reclaimMediaRowBytes` efface les `url` rendues par `translationTrackUrls` (`derivedAttachmentFiles.ts` : seulement une adresse de notre stockage, jamais une clé avec `..`, jamais `path`). La garde `Sound` s'applique. Tous les lecteurs répandent les colonnes : expiration des stories, édition, purge de compte, balayage, `DELETE` d'un média.
+  - **Sortie** : `servedPostMedia.ts` (`withServedPostMedia`, `withServedCarrierMedia`, `servedMediaRow`) réutilise `servedAttachmentTranslations` (#19672) sur `media[]`, `repostOf`, `comments[]` et `quotedMedia`. Appliqué à `withMentions` (tout le REST des posts), `emitPostToAudience` et `comment:*` (socket), `hoistCommentCarriers` (extrait de `comments.ts`, qui reste sous 1000 lignes), `serveCitedPostMedia` et `GET /admin/posts/:postId`.
+  - La persistance n'a pas changé : `path` reste en base.
+- **Tests** :
+  - Rouge : reclaim `2 failed, 14 passed` ; expiration des stories `1 failed, 15 passed` ; routes + socket `10 failed, 1 passed` ; fiche admin `1 failed, 4 passed` ; `quotedMedia` (réserve R1 de la QA) `5 failed, 8 passed`.
+  - Vert, relancé par moi : reclaim + routes + socket `3 suites, 27 passed`, puis après R1 `2 suites, 13 passed`.
+  - Spécialiste : `333 suites, 5384 passed` (posts, routes/posts, socketio, lot), `tsc --noEmit` à 0. Échec préexistant sans lien : `gateway-test-file-size-budget` (`calls-routes.test.ts` 2154 → 2175, déjà rouge sur `dev`).
+- **Rétrocompatibilité** : aucun client ne lit `path` (iOS `APIAttachmentTranslation`, Android `ApiAttachmentTranslation`, web : aucune lecture). Seule la clé `path` disparaît ; une carte d'une autre forme traverse inchangée.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves. Mutations M1 à M14 toutes tuées.
+  - R1 (`quotedMedia` fuyait) : corrigée dans le lot (`514e28764`).
+  - R2 : l'effacement ne libère encore aucun octet en production, car la voie post enregistre l'`audioUrl` du traducteur (`/outputs/…`) sans écrire de fichier passerelle. Rattachée à #19749.
+  - R3 : #19825 (ne viser que les clés sous `translated/`).
+  - Non couvert : `Sound.translations` n'a aucun écrivain aujourd'hui.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la reprendre (preuve par `workflow_dispatch` de `ci.yml` sur la branche, puis fusion).
+1. **#19749** (le résultat ZMQ atteint le post, et la piste s'écrit par `saveTranslatedTrack`) : sans lui, l'effacement de #19750 reste sans effet. Puis #19825.
+2. #19702, #19673, #19735, #19751.
+3. #19520 (second critère, avec `sre-infra`) et #19471.
+4. **Recentrer sur les appels** dès #19749 soldée : latence `call_caption_translation_seconds` sur le staging, recette fr↔en de #16613.
+
+## Cycle 49 bis — 2026-11-19 (session parallèle, PR #19772)
+
+- **Collision** : cette session et la session de la PR qui a fermé #19750 (`8a97db9b90`) ont livré le même lot en parallèle. La version de `dev` est gardée, parce qu'elle projette `path` à la sérialisation (`servedPostMedia.ts`) et non dans le client Prisma. Elle évite ainsi la réserve R2 de cette session : le miroir du seau et les relectures-réécritures restaient aveugles au `path`. Les deux commits de lot de cette session sont annulés (`git revert`) dans la PR, et #19769 et #19770 sont à requalifier, puisqu'elles visaient l'extension Prisma retirée.
+- **Ce que la PR #19772 apporte encore à `dev`** : quatre rouges de `dev` révélés par la preuve CI.
+  - **`Tests · web`** : la garde `capability-guard.test.ts` relevait `lib/calls/call-network-recovery.ts`, qui écoute `navigator.connection` pour relancer ICE. C'est une exception motivée.
+  - **Budget de taille** : `calls-routes.test.ts` passait de 2154 à 2175 lignes (#19778). La suite est scindée en join, retrait et harnais partagé, avec 93 témoins avant comme après. La dette est enregistrée en baisse, de 2154 à 1198.
+  - **`ci.yml`** : une reprise d'apt lance `dpkg --configure -a`. Jusqu'ici, le `timeout 300` laissait dpkg interrompu et toutes les reprises échouaient.
+  - **Cliquet #4649** : les suites scindées chargent les vrais schémas de réponse.
+- **Leçon** : deux sessions de la routine ont tourné en même temps sur le même lot. Le relevé du démarrage (§ 1.1) doit aussi lister les PR ouvertes ou fusionnées dans l'heure qui citent l'issue visée, et pas seulement les branches qui touchent les fichiers.
+## Cycle 50 — 2026-11-19
+
+- **Base** : `origin/dev` @ `96f5519cca`, puis fusionnée avec `dev` @ `0da8f615f3` (merge `c7088d4da3`). #19753 (cycle 48) est fusionnée. Le cycle 49 (#19772, effacement des pistes de post et retrait de `path`, branche `claude/determined-volta-98am8h`) avait une session vivante, qui avait poussé 15 min avant ce cycle : **je lui ai cédé la PR** et je n'ai touché aucun de ses fichiers.
+- **Branche** : `claude/determined-volta-32m83u`. PR **en brouillon**, non fusionnée (voir les conditions plus bas).
+- **Objectif** : #19749. Les traductions vocales d'un post ou d'une story arrivent jusqu'à `PostMedia.translations`.
+- **Livré** :
+  - **Traducteur** (`zmq_audio_handler.py`) : `audio_process_completed` et `transcription_ready` recopient `postId` et `postMediaId` quand la requête les porte. Pour un message, aucune clé n'est ajoutée.
+  - **Passerelle** :
+    - `ZmqMessageHandler` relaie les deux champs.
+    - Repli pour un ancien traducteur : quand aucune `MessageAttachment` ne porte l'id, la passerelle cherche un `PostMedia` (et passe par `comment.postId` pour un média de commentaire).
+    - La branche post est extraite dans `message-translation/postAudioResult.ts`. `MessageTranslationService.ts` passe de 3022 à 2984 lignes.
+    - La piste est persistée par `saveTranslatedTrack` sous `translated/post/<postMediaId>_<lang>.<ext>`, que la route de fichiers sert comme l'original d'un post (`not-an-attachment`). Le refus #9588 des pistes de message n'est pas touché.
+    - Rien ne s'écrit avant validation : ObjectId, existence du `PostMedia`, cohérence avec le `postId`, langue et extension dans des listes fermées.
+- **Tests** :
+  - **Pytest**, `test_post_audio_events_carry_post_reference.py` : rouge `2 failed, 2 passed`, puis vert `4 passed`.
+  - **Jest**, `postAudioResult.test.ts` :
+    - premier passage : rouge `3 failed, 2 passed`, puis vert ;
+    - après la QA : rouge `8 failed, 5 passed`, puis `13 passed`. Je l'ai relancé moi-même sur l'arbre fusionné : `13 passed`.
+  - Le témoin B1 demande la piste à la vraie `registerFileStreamRoute` : 200, les octets, et le même cache que l'original.
+  - Spécialiste, sur l'arbre fusionné : `80 suites` vertes, `1276 passed`, et 1 rouge sans lien avec le lot (`gateway-test-file-size-budget` sur `calls-routes.test.ts`, 2154 → 2175, un fichier identique à `dev`). `tsc` : 0.
+- **QA** (`auditeur-adversarial`, deux passages) :
+  - Premier passage : **défavorable** (B1, l'adresse rendait 404 ; R2, `postMediaId='../../evil'` écrivait hors de `UPLOAD_PATH`).
+  - Second passage : **favorable avec réserves**. Mutations N1, N2, N4 à N6 et N11 à N13 tuées ; N8, N9 et N10 survivent ; N3 et N7 sont équivalentes.
+
+### Conditions de fusion (à tenir au cycle 51, avant tout passage à « prête »)
+
+- **A (élevée, sécurité)** : la clé `translated/post/<postMediaId>_<lang>` se devine (l'id est servi, et un ObjectId est en partie prévisible). L'original est protégé par un UUID, et la route ne juge aucun propriétaire pour les fichiers de post. Correction : reprendre le secret de l'original (le nom de base de son fichier) ou un jeton aléatoire écrit en base. Cela règle aussi E (cache d'un an sur une clé réécrite en place).
+- **B** : fusionner #19772 AVANT ce lot. Sans #19772, `path` part brut chez les clients, et les pistes survivent à leur média.
+- **C** : avec `audio/mp4` (m4a) ou `audio/flac`, toute l'entrée est écartée, texte compris. Il faut associer `mp4` à `m4a` et dégrader en `textOnly` au lieu d'écarter l'entrée.
+- **D** : écrire des témoins pour N9 (transcription nommée incohérente), N8 (choix `||` contre `&&` dans `namesPostAudio`) et N10 (`mpeg` vers `mp3`).
+- Issues de suivi ouvertes : #19804 (verrou sur `PostMedia.translations`), #19805 (événements progressifs d'un post), #19806 (langue et extension non validées sur la voie message).
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier si #19772 est fusionnée. Sinon, la laisser à sa session si celle-ci a poussé depuis moins d'une heure ; sinon la reprendre (preuve par `workflow_dispatch` de `ci.yml`, car la CI des PR est en `skipped`).
+1. Sur la branche de ce cycle, corriger A, C et D (un spécialiste), passer la QA adversariale sur le diff, fusionner `origin/dev` (qui contiendra #19772), prouver la CI par `workflow_dispatch`, retirer le brouillon et fusionner. Fermer #19749 avec sa preuve.
+2. Puis #19702, #19673, #19735, #19751 et #19806.
+3. #19520, second critère : constat sur le serveur avec `sre-infra`, dans la même séance que la mesure des journaux d'accès pour #19471.
+4. **Recentrer sur les appels eux-mêmes** dès que la dette des pistes de post est soldée : latence de `call_caption_translation_seconds` sur le staging, recette fr↔en de #16613.
+
+## Cycle 51 — 2026-11-19
+
+- **Base** : `origin/dev` @ `d65d51c29`, puis `dev` @ `cd0157b87` fusionnée dans la branche. #19810 (cycle 50, #19749) a été fusionnée dans `dev` alors que ses conditions A, C et D étaient encore ouvertes. Elles sont reprises ici, sous l'issue #19841.
+- **Branche** : `claude/determined-volta-evhnjw`.
+- **Objectif** : #19841. La voix traduite d'un post privé ne se télécharge plus par une adresse devinable.
+- **Livré** (passerelle seule) :
+  - **Clé de piste** : `translated/post/<postMediaId>_<lang>_<jeton>.<ext>`, avec un jeton de 128 bits tiré à chaque écriture (`postTranslatedTrack.ts`). Une clé neuve par écriture : le cache d'un an ne fige plus une piste périmée.
+  - **Ancienne forme** : `resolveFileRouteVerdict` répond `gone` à toute clé sous `translated/post/` qui n'a pas la forme à jeton. Les routes nue et signée la servent comme un fichier absent (404).
+  - **Remplacement** : la piste remplacée de la même langue s'efface après l'écriture, à deux conditions : que la ligne relue ne la référence plus, et que la piste nouvelle ait été écrite. Les écritures d'un même média sont sérialisées dans le processus. Une écriture en base qui échoue efface les fichiers neufs.
+  - **Formats** : `mp4` devient `m4a`, `flac` est admis et servi en `audio/flac`. Un format hors liste ramène l'entrée au texte au lieu de l'écarter. Une langue en double n'écrit qu'une piste. Le jeton ne passe plus dans les journaux.
+- **Tests** :
+  - Rouge : `postAudioResult` `10 failed, 13 passed`. Après l'audit : `4 failed / 40` (course, orphelin, jeton journalisé, `flac`).
+  - Vert, relancé par moi sur l'arbre fusionné : `5 suites, 56 passed`. `tsc --noEmit` : 0.
+  - Spécialiste : 911 des 916 suites liées sont vertes. Les 5 rouges sont des suites d'images (sharp, HEIF, AVIF), rouges aussi sans le lot.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves. R1, R2, R4, R5 et R6 sont corrigées dans le lot, et tous les mutants qu'elles visaient sont tués.
+- **Limites** :
+  - **Course entre deux instances de passerelle** : pas de version sur `PostMedia`, donc une piste peut encore s'effacer pendant que l'autre instance l'inscrit. Rattachée à #19804.
+  - **R3** : je n'ai pas pu vérifier sur staging s'il reste des pistes à l'ancienne forme. Ces pistes rendent 404 jusqu'à leur retraduction, et la purge #19750 les efface toujours.
+  - **Événement audio à moitié nommé** : la recherche de repli l'accepte, mais `transcription_ready` le refuse.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, prouver sa CI par `workflow_dispatch` de `ci.yml`, puis la fusionner.
+1. #19804 (version ou compare-and-swap sur `PostMedia.translations`, vérifié contre un vrai Mongo), puis #19825 et #19806.
+2. **Recentrer sur les appels** : latence de `call_caption_translation_seconds` sur le staging, recette fr↔en de #16613.
+
+## Cycle 52 — 2026-11-19
+
+- **Base** : `origin/dev` @ `3bbd958d2`. #19857 (cycle 51, #19841) est fusionnée. Le travail recentre sur les appels eux-mêmes et sort de la dette des pistes de post.
+- **Branche** : `claude/determined-volta-vxgvmw`.
+- **Objectif** : #19876, la moitié web de #11932. Le web rapporte, dans `call:analytics`, les gels, la cause de limitation, le MOS et la route élue de chaque appel.
+- **Livré** :
+  - **MOS, une seule source TS** : `packages/shared/utils/call-mos.ts` (`estimateCallMos`), copie ligne à ligne de `CallMOS.swift`. Le témoin reprend les six cas de `CallMOSTests.swift`.
+  - **Lecture des stats** : `apps/web/src/lib/calls/call-analytics-stats.ts` lit chaque relevé de la boucle de qualité, sur le même `getStats` que `readStats` :
+    - inbound-rtp vidéo : gels, NACK, PLI ;
+    - inbound-rtp audio : tampon de gigue, échantillons masqués ;
+    - outbound-rtp vidéo : limitation ;
+    - paire élue, prise au transport puis à défaut à la paire nominée : seulement `candidateType`, et `relayProtocol` si `relay`. Ni adresse, ni ufrag, ni URL TURN.
+  - **Rapport** : `analyticsPayload` émet chaque champ seulement s'il est mesuré, jamais un 0 inventé.
+    - Rien n'appelle `getStats` au raccrochage : le rapport part du dernier relevé.
+    - Il garde le dernier relevé de chaque pair, combinés à la fin, pour qu'un pair parti ne soit pas perdu (QA R1).
+    - Le tampon de gigue ne compte que les flux qui portent le délai et un compte émis positif (QA R2).
+  - **Schéma** : `socketCallAnalyticsSchema` n'est pas modifié, et tous les champs restent optionnels.
+- **Tests** :
+  - Rouge, puis vert, à chaque étape. Le détail est dans les commits.
+  - `bun test src/lib/calls/` → `2439 pass / 0 fail`, et `tsc --noEmit` donne 0.
+  - `vitest run utils/call-mos` → `6 passed`.
+  - Relancé par moi : `call-analytics*` + `call-quality-loop`, `28 pass` après correction, et MOS `6 passed`.
+  - Suite web complète, chez le spécialiste : `34717 pass, 1 fail`. Le rouge, `act-leak-guard.test.ts`, est déjà rouge sans le lot.
+- **QA** : favorable avec réserves.
+  - R1 et R2 sont corrigées dans le lot.
+  - R3 n'est pas corrigée : `readStats`, pour le rtt, prend la paire nominée, et la lecture média prend la paire du transport. C'est mineur.
+  - Un témoin de stats hostiles (NaN, Infinity, chaînes, `null`) vérifie que le rapport passe toujours le schéma de la passerelle. Un payload invalide aurait perdu toute la télémétrie de l'appel.
+- **Limites** :
+  - **Écart avec iOS** : iOS émet certains compteurs à 0 quand une mesure manque, et n'émet pas `candidateType` ni `relayProtocol` (il n'émet que `relayed`). Écart consigné dans le commentaire de #11932.
+  - **Non vérifié ici** : les gardes navigateur `check-calls-*.mjs`, faute de Chromium joignable par ces scripts dans ce conteneur.
+  - **Non vérifié non plus** : un agrégat non nul sur staging après un appel web réel.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la prouver par `workflow_dispatch` de `ci.yml`, puis la fusionner.
+1. Sur staging, un appel web↔web ou web↔iOS, puis `GET /admin/analytics/calls` : `quality.reportingCalls` > 0. C'est le critère qui ferme #19876.
+2. Android, moitié restante de #11932 (même MOS, dont la source unique reste `CallMOS.swift` / `call-mos.ts`).
+3. #12236 (ancrage de la négociation de l'appelant sur la réponse, iOS et web), puis #16933 (export Prometheus du débordement de la voie rapide des sous-titres).
+
+## Cycle 53 — 2026-11-19
+
+- **Base** : `origin/dev` @ `ebb68519d`, puis `dev` @ `07609bfa9` fusionnée dans la branche (9 commits, aucun sur les chemins du lot).
+- **Branche** : `claude/determined-volta-5pzxw0`. **PR** : #19898.
+- **Objectif** : #19895, moitié Android de #11932. Android rapporte dans `call:analytics` les gels, la limitation, le MOS et le relais de chaque appel.
+- **Livré** (Android seul) :
+  - **MOS** : `core/model/.../call/CallMos.kt`, miroir de `CallMOS.swift` et de `call-mos.ts`, qui sont désormais trois copies d'une même formule. Le témoin reprend les six cas iOS.
+  - **Lecture des stats** : `CallStatsCollector` projette sept compteurs de plus et deux textes, `relayProtocol` et `qualityLimitationReason`. La projection reste en liste blanche : ni adresse, ni port, ni ufrag, ni URL.
+  - **Lecture média** : `CallMediaQuality.read` reprend `readMediaQuality` du web.
+    - Chaque somme ne compte que les flux qui portent la mesure. Une mesure absente vaut `null`, jamais 0.
+    - Le tampon de gigue ne lit que l'audio dont le compte émis est positif.
+    - Du candidat local de la paire élue, seul le type part, et `relayProtocol` seulement s'il est `relay`.
+  - **Repli sur la paire nominée** : libwebrtc rend `nominated` en booléen, maintenant lu comme 1/0. Ce repli n'avait jamais fonctionné ; `relayed` en profite aussi.
+  - **Ce que l'appel retient** : `CallMediaTally` garde le dernier relevé, la somme des gigues et le décompte des causes de limitation.
+    - Chaque champ ne part que s'il est mesuré et fini.
+    - Les compteurs sont bornés à 2^53−1, car zod 4 refuse au-delà, vérifié à l'exécution.
+    - La cause dominante l'emporte ; à égalité, l'ordre alphabétique tranche.
+    - Le MOS est calculé sur les moyennes de l'appel, perte convertie en pourcentage.
+  - **Rétrocompatibilité** : aucun champ existant n'a changé, et le schéma serveur non plus.
+- **Tests** :
+  - Ajoutés : `CallMosTest`, `CallMediaQualityTest` (9), `CallAnalyticsMediaTest` (9), plus un test sur l'échantillonneur et un sur le collecteur. Ils étaient rouges à la compilation avant le code.
+  - **Preuve** : `workflow_dispatch` d'`android.yml`, run 44546671378 sur `1c04ffae7`, **success**. `assembleDebug`, `testDebugUnitTest`, kit, Room et gardes sont tous verts.
+  - Gradle ne tourne pas dans le conteneur : le plugin AGP est introuvable hors ligne, et `build-artifacts.signal.org` répond 403.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - Le schéma, la vie privée et les appelants (aucun `distinctUntilChanged` touché) ont été vérifiés.
+  - Réserves 2 et 3 → #19899 : `averageRtt`, `averagePacketLoss` et `maxPacketLoss` ne sont pas bornés (préexistant, inatteignable aujourd'hui), et le RTT n'est pas lu sur la paire élue.
+- **Suivis ouverts** :
+  - #19896 : la perte est en fraction sur Android, en pourcentage sur iOS et le web.
+  - #19897 : le web ne borne pas les compteurs démesurés.
+  - #19899.
+- **Limites** :
+  - Je n'ai pas vérifié sur un appareil la présence de `freezeCount`, `qualityLimitationReason` et `relayProtocol` dans le libwebrtc embarqué.
+  - Il n'y a pas encore de recette staging web↔Android (`reportingCalls` > 0).
+
+### Cycle suivant : par où reprendre
+
+0. Si #19898 n'est pas fusionnée, la reprendre : fusionner `dev`, puis `workflow_dispatch` d'`android.yml`, puis fusionner.
+1. #19899 et #19896 (Android, petits), puis #19897 (web).
+2. Recette staging de #11932 (`GET /admin/analytics/calls`, `quality.reportingCalls` > 0) : c'est le critère qui ferme #11932.
+3. #12236 (ancrage de la négociation de l'appelant), puis #16933 (alerte sur le débordement de la voie rapide des sous-titres).
+
+## Cycle 54 — 2026-11-19
+
+- **Base** : `origin/dev` @ `1c183a31c`. #19898 (cycle 53) est fusionnée. La branche contient la tête de `dev`.
+- **Branche** : `claude/determined-volta-9cg0j1`.
+- **Objectif** : #19897. Un compteur WebRTC démesuré ne fait plus rejeter tout le rapport `call:analytics` du web.
+- **Livré** (`apps/web/src/lib/calls/call-analytics.ts`) :
+  - `count` omet un compteur non fini, négatif ou supérieur à `Number.MAX_SAFE_INTEGER` après arrondi. Sont concernés `freezeCount`, `concealedSamples`, `nackCount` et `pliCount` : zod 4 refuse un entier non sûr.
+  - `measure` omet `totalFreezesDuration` et `jitterBufferDelay` s'ils sont non finis ou négatifs. Cela couvre le débordement de somme de `combineMediaQuality` (1e308 + 1e308) et celui de `delay*1000/emitted`.
+  - Un payload valide reste identique, et le schéma serveur ne change pas.
+- **Tests** :
+  - Le témoin `call-analytics-hostile-stats.test.ts` reçoit `1e30`, `2^53`, une somme infinie et une division qui déborde. Il était rouge avant le correctif (`safeParse().success` à `false`), vert après.
+  - La borne incluse `MAX_SAFE_INTEGER` est bien émise.
+  - `bun test src/lib/calls/` : `2440 pass / 0 fail`. `tsc --noEmit` : 0.
+  - Relancé par moi : `bun test src/lib/calls/call-analytics`, `29 pass / 0 fail`.
+- **QA** : favorable avec réserves. Les réserves sont préexistantes et le diff ne les aggrave pas. Elles sont versées dans **#19911** :
+  - une perte de paquets négative (RFC 3550, paquets dupliqués, scénario réaliste) fait rejeter tout le rapport ;
+  - un RTT de `1e306` aussi ;
+  - `codec` n'est pas coupé à 50 caractères.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la reprendre : `workflow_dispatch` de `ci.yml`, puis la fusionner.
+1. **#19911** (web, réaliste : la perte négative perd toute la télémétrie de l'appel). Vérifier aussi iOS et Android.
+2. #19899 et #19896 (Android, petits).
+3. Recette staging de #11932 (`quality.reportingCalls` > 0), puis #12236, puis #16933.
+
+## Cycle 55 — 2026-11-19
+
+- **Base** : `origin/dev` @ `76169fde8`. #19912 (cycle 54) est fusionnée.
+- **Branche** : `claude/determined-volta-s7xm21`.
+- **Objectif** : #19911. Une perte négative, un RTT démesuré, une somme qui déborde ou un codec trop long ne font plus rejeter tout le rapport `call:analytics` du web.
+- **Livré** :
+  - **`call-quality.ts`** (`positive` = fini et > 0, sinon 0) :
+    - `readStats` : les sommes, le RTT et la gigue passent par `milliseconds`/`positive`. Un RTT de 1e306 ou négatif compte comme non mesuré, comme `numberOf`.
+    - `peerRate` : le delta est ≥ 0 dès le premier relevé (RFC 3550, doublons). Perte et débits sont finis et ≥ 0.
+  - **`call-analytics.ts`** : `averageRtt`, `averagePacketLoss` et `maxPacketLoss` sont neutralisés s'ils sont non finis ou négatifs. Le codec est coupé à 50 caractères.
+  - Pour des stats valides, les valeurs sont identiques. Le schéma serveur ne change pas.
+- **Tests** :
+  - `call-analytics-hostile-stats.test.ts` : 9 cas ajoutés, dont les témoins pour une perte négative au premier relevé et au suivant, un RTT de 1e306 ou négatif, un codec de 80 caractères, des sommes à `Number.MAX_VALUE` et deux flux à `packetsLost: 1e308`. Le `qualityReport` est validé contre `socketQualityReportSchema`.
+  - **Rouge avant** : la QA a remis le code de `dev` sous le nouveau témoin, avec 6 tests en échec. Le cas de débordement était rouge seul, avant son correctif.
+  - **Vert après** : `bun test src/lib/calls/` donne **2449 pass / 0 fail**. Les composants qualité et l'admin analytics passent aussi, 274 pass. `tsc --noEmit` donne 0.
+  - Relancé par moi : le témoin, 13 pass / 0 fail.
+- **QA** : favorable avec réserves. La seule réserve, NaN quand une somme déborde, est corrigée dans le même lot (`bedad6ffa`).
+- **Miroirs** :
+  - iOS : ouvert **#19933**. Il porte le RTT non borné, les moyennes non gardées, un `Int(Double)` qui peut planter et le codec non coupé.
+  - Android : complément posté sur **#19899**, pour le RTT et la gigue non bornés (`CallStats.kt:168,207`).
+- **Limites** : un lien qui ne rapporterait que des RTT aberrants paraîtrait sain sur cette mesure. C'est un choix assumé : une valeur absurde compte comme non mesurée.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée, la reprendre : fusionner `dev`, puis `workflow_dispatch` de `ci.yml`, puis la fusionner.
+1. **#19933** (iOS, le seul risque de plantage), puis #19899 et #19896 (Android).
+2. Recette staging de #11932 (`quality.reportingCalls` > 0), puis #12236, puis #16933.
+
+## Cycle 56 — 2026-11-20
+
+- **Base** : `origin/dev` @ `c0784d9c3`.
+- **Branche** : `claude/determined-volta-88j55a`. **PR** : #19952, fusionnée dans `dev` par le commit `4eca9175b`.
+- **Reprise du cycle 55** : #19934 (#19911, web) attendait des runners.
+  - Le run `ci.yml` 44619713699 sur `3aa20bafe` est vert (Verdict CI success).
+  - `dev` @ `b66be57f7` a ensuite été fusionné dans sa branche, puis tout a été rejoué par moi sur l'arbre fusionné :
+    - `bun test src/lib/calls/` : 0 fail ;
+    - `tsc` : 0 ;
+    - build ;
+    - `measure-weight` : sortie 0, `call_engine` à 16 Ko pour un plafond de 16 Ko.
+  - #19934 est fusionnée dans le même mouvement que ce journal.
+- **Objectif** : #19896 et #19899 (Android). Le rapport `call:analytics` porte la perte en pourcentage, ne contient jamais de valeur absurde, et lit le RTT sur la paire élue.
+- **Livré** :
+  - **`CallAnalytics.fields()`** :
+    - `averagePacketLoss` et `maxPacketLoss` sont en pourcentage, et restent en fraction en interne.
+    - Le MOS lit la perte une seule fois en pourcentage, et sa valeur ne change pas.
+    - Les valeurs sont neutralisées à l'entrée de `plusSample` : une valeur non finie ou négative vaut 0, et une perte au-delà de 1 vaut 1. Elles sont ensuite bornées à la sortie (`measured`).
+  - **`CallStats.reduce`** : le RTT et `availableOutgoingBitrate` sont lus sur `selectedCandidatePair` (transport, puis paire nominée). À défaut, l'ancien repli s'applique.
+  - **Rétrocompatibilité** : le serveur ne change pas. Les anciens builds Android émettent une fraction jusqu'à leur mise à jour, et le payload ne porte pas de version, donc il n'y a pas de renormalisation. La décision est dans #19896.
+- **Tests** :
+  - Les témoins `CallAnalyticsTest`, `CallAnalyticsHostileSampleTest` (6) et `CallStatsTest` (4) étaient rouges sur `dev`.
+  - **Preuve** : `workflow_dispatch` d'`android.yml`, run 44640749272 sur `20e5c0484`, **success**.
+  - Relancé par moi sur l'arbre fusionné avec `dev` `5c5983e75` (`dev` n'a touché aucun fichier Android) : `jvm-check -PjvmCheckModelOnly` `call.*`, 2242 tests, 0 échec.
+  - **Nouveau outil** : `./apps/android/meeshy.sh jvm-check -PjvmCheckModelOnly` compile `:core:model` dans le conteneur, sans `libsignal`. C'est la première fois qu'un test Kotlin tourne ici.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - Les mutants suivants sont tués : neutralisation d'entrée, `measured`, plafond, unité, dernière paire pour le RTT et le débit, double ×100.
+  - R1 (KDoc par version plutôt que par date, décision écrite dans l'issue) et R2 (témoin à deux échantillons, qui tue m9 et m10) sont corrigées.
+  - R4 (faible) part dans #19953.
+- **Limites** :
+  - Je n'ai pas vérifié sur appareil la présence de l'entrée `transport` dans le libwebrtc embarqué.
+  - L'agrégat admin `avgPacketLoss` est biaisé vers le bas pendant la transition des versions Android.
+  - Les champs `Status` du projet ne sont pas posés : GraphQL est refusé depuis ces sessions.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier que #19934 est bien dans `dev` et que #19911 est fermée.
+1. #19933, miroir iOS de #19911 : RTT non fini, `Int(Double)` qui peut planter, codec plus long que 50 caractères. Ce lot touche `Features/Call/Services`, à coordonner avec la routine iOS. La preuve se fait par `workflow_dispatch` d'`ios.yml`.
+2. #19953 (Android, petit).
+3. Recette staging de #11932 (`quality.reportingCalls` > 0), puis #12236, puis #16933.
+
+## Cycle 57 — 2026-11-20
+
+- **Base** : `origin/dev` @ `349742d45`. #19934 (#19911, web) est bien dans `dev` (`72b4b5ede`) et #19911 est fermée.
+- **Branche** : `claude/determined-volta-pm7x97`. **PR** : #19968 vers `dev`.
+- **Objectif** : #19933, miroir iOS de #19911. Une stat WebRTC aberrante ne fait plus planter l'app et ne fait plus refuser tout le `call:analytics` par la passerelle.
+- **Livré** :
+  - **`CallStatValue`** (`WebRTC/CallStats.swift`) :
+    - `measured` : une valeur non finie ou ≤ 0 vaut 0.
+    - `count` : une valeur non finie, négative ou au-delà de 2^53−1 vaut 0. C'est la sémantique du web, et zod 4 refuse tout entier au-delà de `MAX_SAFE_INTEGER`.
+    - `sum` : l'addition sature à 2^53−1.
+  - **`CallStats.reduce`** et **`CallMediaQuality.reduce`** n'ont plus aucun `Int(Double)` brut, alors qu'un NaN, l'infini ou une valeur hors de `Int` faisait planter.
+  - **`CallAnalyticsRecorder`** borne chaque relevé et chaque moyenne, et coupe le codec à 50 unités UTF-16.
+  - **`WebRTCService.intervalLossRatio`** n'est plus `private`, pour qu'un test l'atteigne, et il ne déborde plus.
+  - Pour des stats valides, rien ne change. Le serveur ne change pas.
+- **Tests** :
+  - 13 témoins dans `CallManagerAnalyticsRecorderTests`.
+  - **Rouge avant** : par raisonnement seulement, car le conteneur n'a ni Xcode ni `swift`. La QA a contre-vérifié chaque témoin.
+  - **Vert après** : `workflow_dispatch` d'`ios.yml` (suites d'appel ciblées), run 44663094577 sur `4db3545a1`.
+  - Gardes `house_rules`, `cohesion` et `test_registration` : 0.
+- **QA** : favorable avec réserves.
+  - R1 : plafonner à `Int.max` déplaçait le plantage vers `intervalLossRatio`, et la passerelle refusait le rapport. Corrigée dans `4db3545a1`.
+  - R2 : une horloge qui recule rend `qualitySeconds` négatif. Défaut antérieur au lot, versé dans **#19967**.
+- **Limites** : rien n'a tourné sur un appareil. `framesPerSecond` et `audioLevel` ne sont pas bornés, mais ils ne partent pas dans `call:analytics`.
+
+### Cycle suivant : par où reprendre
+
+0. Si #19968 n'est pas fusionnée, la reprendre :
+   - lire le run `ios.yml` (relancer un `workflow_dispatch` si besoin) ;
+   - fusionner `dev` dans la branche ;
+   - fusionner la PR.
+1. #19967 (iOS, petit ; vérifier aussi le web et Android), puis #19953 (Android).
+2. Recette staging de #11932 (`quality.reportingCalls` > 0), puis #12236, puis #16933.
+
+## Cycle 58 — 2026-11-20
+
+- **Base** : `origin/dev` @ `378653837`. #19968 (#19933, iOS) est fusionnée.
+- **Branche** : `claude/determined-volta-ar0goh`.
+- **Objectif** : #19967. Une horloge murale qui recule pendant un appel iOS ne fait plus sortir `qualityDistribution` de [0 ; 1], donc la passerelle ne rejette plus le `call:analytics`.
+- **Livré** :
+  - `CallAnalyticsRecorder.recordSample` : l'intervalle entre deux relevés passe par `CallStatValue.measured`. Un intervalle négatif ou non fini compte pour 0.
+  - `CallReliabilityPolicy.qualityDistribution` : chaque cumul est neutralisé avant la somme, en défense en profondeur. Un NaN ne fait plus retomber sur « 100 % excellent ».
+  - Pour des relevés normaux, les valeurs sont identiques et la forme du payload aussi. Le serveur ne change pas.
+- **Miroirs** : le web et Android calculent la distribution par nombre d'échantillons, sans horloge. Ils ne sont donc pas concernés par ce défaut.
+- **Tests** :
+  - 3 témoins dans `CallManagerAnalyticsRecorderTests` :
+    - recul seul ;
+    - recul après un intervalle positif (excellent = 2,5 sur `dev`) ;
+    - cumuls négatifs, NaN ou ±∞.
+  - Rouge avant : par calcul seulement, car le conteneur n'a pas Swift. La QA a recalculé chaque valeur de son côté.
+  - Vert après : `workflow_dispatch` d'`ios.yml`, run 44682140412 sur `552a32c50`.
+  - Gardes `house_rules`, `cohesion` et `test_registration` : 0.
+- **QA** : favorable avec réserves. Les réserves sont toutes antérieures au lot :
+  - (a) `CallLiveClock` peut produire une `durationSeconds` négative, ce qui fait rejeter TOUT le rapport (zod `nonnegative`) ;
+  - (b) `setupTimeMs` peut être négatif et se confondre avec la sentinelle -1.
+  - Les deux sont versées dans **#19984**.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée :
+   - lire le run `ios.yml` 44682140412 ;
+   - fusionner `dev` dans la branche ;
+   - fusionner la PR.
+1. **#19984** (iOS, perte de tout le rapport). Poser une horloge monotone et vérifier `setupTimeMs` sur Android. Puis #19953 (Android).
+2. Recette staging de #11932 (`quality.reportingCalls` > 0), puis #12236, puis #16933.
+
+## Cycle 59 — 2026-11-20
+
+- **Base** : `origin/dev` @ `352b47b00`. #19967 (cycle 58) est fusionnée et fermée.
+- **Branche** : `claude/determined-volta-xpw93s`.
+- **Objectif** : #19984. Une horloge murale qui recule ne rend plus de `durationSeconds` ni de `setupTimeMs` négatifs. La passerelle cesse donc de rejeter tout le `call:analytics`.
+- **Livré** :
+  - iOS :
+    - `CallReliabilityPolicy.callSetupMetrics` passe par `CallStatValue.count`. -1 signifie seulement qu'une ancre manque ; sinon la valeur est ≥ 0, et un NaN ne fait plus planter.
+    - `CallReliabilityPolicy.elapsedSeconds(since:now:)` (plancher 0) sert au chrono de `CallLiveClock`.
+    - `CallAnalyticsRecorder.payload` borne aussi `durationSeconds`.
+  - Android : `CallAnalytics.wireFields` plancher `setupTimeMs` (-1 si jamais connecté) et `durationSeconds` à 0.
+  - Le web bornait déjà ces deux champs. Les valeurs normales et la forme du payload ne changent pas, ni le serveur.
+- **Tests** :
+  - iOS : 5 témoins dans `CallManagerAnalyticsRecorderTests`, dont 3 rouges avant (-3000/-5000, -3600, et une fonction absente sur dev).
+  - Android : 2 témoins dans `CallAnalyticsTest`, rouges avant (-3000, -3).
+  - Le rouge est établi par calcul, recalculé par la QA de son côté.
+  - Gardes iOS `house_rules`, `cohesion`, `test_registration` et accent : 0.
+  - CI : `ios.yml` run 44704338560 (`only_testing=CallManagerAnalyticsRecorderTests`) et `android.yml` run 44704342952. Leur résultat est consigné dans la PR et dans l'issue.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - R1 : le câblage de `CallLiveClock` n'a pas de témoin.
+  - R2 : la cause racine est l'horloge murale. Le rapport redevient valide, pas juste.
+  - R1 et R2 sont versées dans **#20010** (horloge monotone sur iOS et Android).
+  - R3 : deux témoins font doublon avec `CallSetupMetricsTests`. C'est mineur.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée :
+   - lire les runs 44704338560 et 44704342952 ;
+   - fusionner `dev` dans la branche ;
+   - fusionner la PR.
+1. **#20010** (horloge monotone, iOS et Android ; à coordonner avec la routine iOS), puis #19953 (Android).
+2. Recette staging de #11932 (`quality.reportingCalls` > 0), puis #12236, puis #16933.
+
+## Cycle 60 — 2026-11-20
+
+- **Base** : `origin/dev` @ `fe201f6d2`. #20011 (#19984, cycle 59) est fusionnée et #19984 est fermée.
+- **Branche** : `claude/determined-volta-x3d318`.
+- **Objectif** : #20010. La durée d'un appel et ses délais de mise en place restent justes quand l'horloge murale saute, sur iOS et sur Android.
+- **Livré** :
+  - Android :
+    - `CallClock.elapsedMs()` a pour défaut `nowMs()`, ce qui garde les 17 faux de test intacts. En production, c'est `SystemClock.elapsedRealtime()`.
+    - `CallAnalyticsController` ancre le début et la première connexion sur cette horloge, donc `setupTimeMs` est monotone.
+    - `nowMs()` ne change pas : la notification en cours a besoin d'une date murale pour `setWhen`.
+    - La durée (`elapsedSeconds`, comptée par le ticker) ne dépendait pas de l'horloge murale.
+  - iOS :
+    - `CallLiveClock` reçoit une horloge monotone injectée, `ContinuousClock` en production. Contrairement à `systemUptime`, elle compte pendant la veille.
+    - Le chrono et `durationSeconds` lisent `elapsedDuration`, qui est ancrée à la première connexion à côté de `callStartDate = Date()`.
+    - `callInitiatedUptime`, `negotiationStartUptime` et `connectedUptime` remplacent les `Date` d'analytique.
+    - `callSetupMetrics` et `elapsedSeconds` prennent des instants monotones.
+    - `callStartDate` reste l'ancre d'affichage (sous-titres, Live Activity, historique).
+  - La forme du payload et le serveur ne changent pas.
+- **Tests** :
+  - Android : `CallAnalyticsSetupTimeTest`. L'horloge murale recule d'une heure et la monotone avance de 1500 ms ; le test attend `setupTimeMs` = 1500, alors que `dev` donne 0, ramené par le plancher.
+  - iOS : `CallLiveClockTests`, 4 tests de comportement et une garde de câblage. Les tests `callSetupMetrics` et du recorder sont passés aux instants monotones.
+  - Rouge avant : par calcul et par compilation (API absente), car le conteneur n'a ni Swift ni Gradle complet.
+  - Gardes iOS (`house_rules`, `cohesion`, `test_registration`, accent) : 0, rejouées par la QA.
+  - CI : `ios.yml` run 44756504006 (`only_testing` : suites d'appel) et `android.yml` run 44756511442. Leur résultat est dans la PR.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves, versées dans **#20069** :
+  - (moyenne) `qualityDistribution` iOS reste sur `lastQualityDate: Date` ;
+  - (faible) le câblage de la connexion n'est tenu que par une garde de texte.
+- **Limites** : rien n'a été vérifié sur appareil, ni la veille profonde ni un réglage manuel de l'heure en plein appel. `CallToastBus`, `CallReliabilityMonitor` et `CallCaptureViewModel` (Android) mesurent encore des délais sur l'horloge murale ; leur impact est faible (anti-doublon, watchdog).
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée :
+   - lire les runs 44756504006 et 44756511442, et relancer un `workflow_dispatch` s'ils ont été annulés ;
+   - fusionner `dev` dans la branche ;
+   - fusionner la PR.
+1. #20069 (iOS : répartition de qualité monotone, et témoin de comportement de l'ancrage), puis #19953 (Android).
+2. Recette staging de #11932 (`quality.reportingCalls` > 0), puis #12236, puis #16933.
+
+## Cycle 61 — 2026-11-20
+
+- **Base** : `origin/dev` @ `34ceac63e`, puis `903bba6bc` fusionnée dans la branche. #20070 (#20010, cycle 60) est fusionnée.
+- **Branche** : `claude/determined-volta-pdn1ri`. **PR** : #20090.
+- **Objectif** : #20069. La répartition de qualité iOS (`qualityDistribution`) se mesure sur l'horloge monotone, et l'ancrage à la connexion a un test de comportement.
+- **Livré** (iOS seulement) :
+  - `CallAnalyticsRecorder.recordSample(at: TimeInterval)` : `lastQualityUptime` remplace `lastQualityDate`. Le site d'appel (`CallManager+WebRTCDelegate`) passe `liveClock.monotonicNow`.
+  - `payload(uptime:)` replie la fenêtre ouverte sur la même horloge (`CallManager+Teardown`). `CallReliabilityPolicy.qualityDistribution` prend des instants monotones.
+  - `CallAnalyticsRecorder.anchorConnection(on:)` extrait l'ancrage. Elle est appelée par `resetCallClockIfNeeded`.
+  - Le payload, le serveur, le web et Android ne changent pas. Les valeurs ne changent pas non plus quand l'horloge ne saute pas.
+- **Tests** :
+  - 2 témoins dans `CallManagerAnalyticsRecorderTests`. Le premier attend 2 s, alors que dev donnait 3602 s. Le second attend 0,5/0,5, alors que dev donnait 0,00055/0,99945.
+  - 2 témoins d'ancrage dans `CallLiveClockTests`, avec une horloge monotone injectée.
+  - Rouge : par calcul et par compilation, l'API étant absente sur dev. Le conteneur n'a pas Swift.
+  - Vert : `workflow_dispatch` d'`ios.yml`, ciblé sur les suites d'appel. Le résultat est dans la PR.
+  - Gardes `house_rules`, `cohesion`, `test_registration` et accent : 0.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves, toutes faibles.
+  - R1 : l'assertion sur l'horloge murale des témoins ne pouvait pas tomber. Elle est retirée : ces témoins éprouvent la soustraction, et c'est le type `TimeInterval`, ajouté à la garde de texte, qui interdit `Date()`.
+  - R2 : le câblage du site `resetCallClockIfNeeded` reste tenu par la garde de texte, parce que `CallManager` a un init privé.
+  - R3 : `dev` est fusionnée dans la branche.
+- **Limites** : rien n'a été vérifié sur appareil. `at: Date().timeIntervalSince1970` compilerait encore ; seule la garde de texte le refuse.
+
+### Cycle suivant : par où reprendre
+
+0. Si #20090 n'est pas fusionnée :
+   - lire son run `ios.yml` ;
+   - fusionner `dev` dans la branche ;
+   - fusionner la PR.
+1. #19953 (Android).
+2. Recette staging de #11932 (`quality.reportingCalls` > 0), puis #12236, puis #16933.
+3. Dette d'horloge murale de faible impact, côté Android : `CallToastBus`, `CallReliabilityMonitor`, `CallCaptureViewModel` (cf. cycle 60). Ouvrir une issue si elle n'existe pas.
+
+## Cycle 62 — 2026-11-20
+
+- **Base** : `origin/dev` @ `9230cda94`. #20090 (#20069, cycle 61) est fusionnée.
+- **Branche** : `claude/determined-volta-ra7rtt`. **PR** : #20097.
+- **Objectif** : #19953. Sur Android, `CallStats.selectedCandidatePair` ne rend qu'une `candidate-pair`. Quand l'id du transport désigne autre chose, elle retombe sur la paire nominée, et `reduce`, `relayedRoute` et `CallMediaQuality` élisent la même paire.
+- **Livré** (Android, `core/model`) :
+  - `selectedCandidatePair` ne cherche l'id que parmi les `candidate-pair`.
+  - Le `takeIf` de `reduce` est retiré.
+  - La forme des données et le payload ne changent pas.
+- **Tests** : 4 témoins dans `CallLiveStatsLawsTest`. Avec un id qui désigne un candidat :
+  - sur dev, `reduce` donnait un RTT de 20 ms (la dernière paire) et `relayedRoute` rendait `null` ;
+  - désormais, le RTT vaut 300 ms (la paire nominée) et la route est relayée.
+
+  Le rouge est établi par raisonnement, faute de Gradle dans le conteneur. Le vert vient d'`android.yml`, run 44812921771 (`workflow_dispatch`).
+  - **Mise à jour** : le run 44812921771 a été annulé et remplacé par le run **44813228587** (`workflow_dispatch`, tête `19a4ce682`). Il est **vert** : graphe des modules, jetons, chaînes et routes générés, puis `assembleDebug` et `testDebugUnitTest`.
+  - Le contrôle local (`meeshy.sh jvm-check`) n'a pas pu tourner : le proxy refuse `build-artifacts.signal.org` (`libsignal-client`).
+- **QA** (`general-purpose`, sur le diff) : favorable avec réserves.
+  - R1 (traitée) : il manquait un témoin pour `CallMediaQuality`. L'assertion `media.candidateType == "relay"` a été ajoutée ; sur dev, elle rendait null.
+  - R2 : les témoins « id absent » et « vraie paire non nominée » protègent contre une régression. Ils passaient déjà sur dev. Seuls les deux témoins `L9` prouvent le correctif.
+  - R3 : le miroir iOS (`CallStats.swift:220-231`, `reduce` l.261) a le même défaut, et il lui manque en plus l'élection de #19899. Ouverte en **#20098**.
+- **Limites** : rien n'a été vérifié sur appareil. Le cas corrigé ne se produit pas avec libwebrtc tel qu'il est aujourd'hui.
+
+### Cycle suivant : par où reprendre
+
+0. Si #20097 n'est pas fusionnée : fusionner `dev` dans la branche, puis fusionner la PR (le run 44813228587 est vert).
+1. **#20098** : élection de la paire ICE sur iOS, à faire en parité avec Android. Coordonner avec la routine iOS ; le lot ne touche pas `Views/`.
+2. Recette staging de #11932 (`quality.reportingCalls` > 0), puis #12236, puis #16933.
+3. Dette d'horloge murale côté Android, d'impact faible : `CallToastBus`, `CallReliabilityMonitor`, `CallCaptureViewModel`. Ouvrir une issue si elle n'existe pas.
+
+## Cycle 63 — 2026-11-20
+
+- **Base** : `origin/dev` @ `dd00ea14d`. #20097 (#19953, cycle 62) est fusionnée.
+- **Branche** : `claude/determined-volta-3ip0d1`.
+- **Objectif** : #20098. Sur iOS, le RTT, le débit sortant disponible et la route d'un appel se lisent sur la même paire ICE élue, comme sur Android (#19899, #19953).
+- **Livré** (iOS seulement, `Features/Call/Services/WebRTC/CallStats.swift`) :
+  - `CallStats.selectedCandidatePair(in:)` ne rend qu'une `candidate-pair` : celle que désigne l'id du transport, sinon la paire nominée réussie, sinon `nil`.
+  - `relayedRoute` passe par elle. `byId` garde la dernière entrée en cas d'id dupliqué, comme Android.
+  - `reduce` lit le RTT et le débit sur la paire élue. Sans paire élue, ou si elle n'a pas le champ, la dernière `candidate-pair` qui le porte gagne, comme Android. `CallStatValue` assainit toujours les valeurs aberrantes.
+  - Rien ne change quand l'id du transport désigne une paire, ni quand il n'y a qu'une paire, ce qui est le cas de toutes les fixtures existantes.
+  - Ni `Views/`, ni le payload, ni Android, ni le web, ni le serveur ne changent.
+- **Tests** : 6 témoins dans `CallStatsRelayedRouteTests` (`CallQualityNetworkContextTests.swift`).
+  - 4 tombent sur dev :
+    - un id qui désigne un candidat donnait une route `nil` et un RTT de 400 ms, celui de la sonde ; on attend une route relayée et 50 ms ;
+    - un id absent donnait un RTT de 400 ms, on attend 50 ms ;
+    - une vraie paire non nominée donnait un RTT de 300 ms, on attend 80 ms ;
+    - une sonde listée en dernier donnait 400 ms et 100 kb/s, on attend 50 ms et 900 kb/s.
+  - Les 2 autres sont des non-régressions.
+  - Rouge : par raisonnement et par compilation (API absente sur dev). Le conteneur n'a pas Swift.
+  - Gardes `house_rules`, `cohesion`, `test_registration` et accent : 0, rejouées par la QA.
+  - CI : `ios.yml` run 44838398412 (`workflow_dispatch`, suites d'appel). Le résultat est dans la PR.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves, toutes faibles.
+  - R1 : le rouge du commit de test est d'abord un échec de compilation.
+  - R2 : l'élection dépend de l'ordre des entrées, qui suit le hachage d'un `Dictionary` sur iOS. Versée dans **#20121** (iOS et Android).
+  - R3 : le passage de `byId` à la dernière entrée n'a pas de témoin. Il est sans effet réel, puisqu'un dictionnaire source n'a jamais deux fois le même id.
+  - R4 : Android n'assainit pas un RTT NaN ou négatif. Le défaut est antérieur au lot ; versé dans **#20122**.
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée :
+   - lire le run 44838398412, et relancer un `workflow_dispatch` s'il a été annulé ;
+   - fusionner `dev` dans la branche ;
+   - fusionner la PR.
+1. **#20122** : assainir les valeurs aberrantes sur Android. Le lot est petit, Android seulement, prouvé par `android.yml`.
+2. **#20121** : rendre l'élection indépendante de l'ordre des entrées, sur iOS et Android.
+3. Recette staging de #11932 (`quality.reportingCalls` > 0), puis #12236, puis #16933.
+4. Dette d'horloge murale côté Android, d'impact faible : `CallToastBus`, `CallReliabilityMonitor`, `CallCaptureViewModel`. Ouvrir une issue si elle n'existe pas.
+
+## Cycle 64 — 2026-11-21
+
+- **Base** : `origin/dev` @ `feab8d070`. #20123 (#20098, cycle 63) est fusionnée.
+- **Branche** : `claude/determined-volta-3gsw8y`.
+- **Objectif** : #20122. Sur Android, un RTT, une gigue, un débit ou un compteur aberrants (NaN, ±infini, négatif) se lisent 0 dans `CallStats`, comme sur iOS (#19933), et les cumuls ne débordent plus.
+- **Livré** (Android, `core/model`) :
+  - `CallStatValue` (nouveau) : `measured` (fini et > 0, sinon 0), `count` et `sum` (cumul en Long, plafonné à `Int.MAX_VALUE`).
+  - **Écart voulu avec iOS** : `count` SATURE à `Int.MAX_VALUE` une valeur finie au-delà de la borne, au lieu de rendre 0. Sur Android, la borne est une limite de représentation (`Int` 32 bits), pas une borne de vraisemblance. Un flux vidéo franchit 2^31 octets en moins de 2 h, et rendre 0 aurait fait reculer les cumuls (réserve QA 1).
+  - `CallStats.reduce` : le RTT et la gigue passent par `measured`, le débit et les compteurs rtp par `count`, et chaque cumul par `sum`. Une gigue non finie ou négative est exclue de la moyenne, comme sur iOS.
+  - `intervalQualitySample` : le dénominateur du ratio de perte se calcule en Double, il ne déborde plus.
+  - Les valeurs normales, la forme de `CallStats` et le payload ne changent pas. `CallMediaQuality` garde son `measured` à `null` (#19895, autre loi).
+- **Tests** : `CallStatValueTest`, 13 témoins.
+  - Sur le `reduce` de dev, 8 tombent : un RTT NaN, -5 ou infini restait tel quel ; une gigue de -10 passait ; la moyenne de gigue valait NaN ; `packetsLost` négatif faisait baisser la somme ; une somme de 2e9 + 2e9 débordait à -294967296 ; le ratio de perte valait 0.0 au lieu de 0.5.
+  - 3 tombent sur la première correction : le témoin de monotonie de la QA (`bandwidth` passait de 2,14e9 à 4e7) et les deux `count(3e9)`.
+  - Vert local : `meeshy.sh jvm-check -PjvmCheckModelOnly --rerun-tasks` donne 19 257 tests, 0 échec. Rejoué par la QA.
+  - CI : `android.yml` en `workflow_dispatch` sur la tête `58864f209`. Le résultat est dans la PR.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - R1 (moyenne, traitée) : un compteur d'octets au-delà de 2^31 retombait à 0. Il sature désormais.
+  - R2 (faible) : `CallMediaQuality` garde un `measured` à part, voulu par #19895.
+- **Découvert** : **#20132**. Les compteurs d'octets Android sont des `Int` et plafonnent à environ 2,1 Go cumulés ; ils doivent passer en `Long`, borne 2^53 − 1.
+- **Outillage** : `./meeshy.sh jvm-check -PjvmCheckModelOnly --rerun-tasks` fait tourner `:core:model` dans le conteneur malgré le proxy (le mode normal bute sur libsignal). Sans `--rerun-tasks`, la tâche reste UP-TO-DATE.
+- **Limites** : rien n'a été vérifié sur appareil ni sur un vrai `getStats` libwebrtc.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée :
+   - lire son run `android.yml`, et relancer un `workflow_dispatch` s'il a été annulé ;
+   - fusionner `dev` dans la branche ;
+   - fusionner la PR.
+1. **#20132** : les compteurs d'octets en Long sur Android. Le lot est petit et se prouve en local avec `jvm-check -PjvmCheckModelOnly`, puis par `android.yml`.
+2. **#20121** : rendre l'élection ICE indépendante de l'ordre des entrées, sur iOS et Android.
+3. Recette staging de #11932 (`quality.reportingCalls` > 0), puis #12236, puis #16933.
+4. #20043 : la dette d'horloge murale côté Android.
+
+## Cycle 65 — 2026-11-21
+
+- **Base** : `origin/dev` @ `ed391159a`. #20133 (#20122, cycle 64) est fusionnée.
+- **Branche** : `claude/determined-volta-0fahcl`.
+- **Objectif** : #20132. Sur Android, les quatre compteurs d'octets d'un appel se comptent en `Long`, au-delà de 2 Go, avec la borne 2^53 − 1 d'iOS.
+- **Livré** (Android : `core/model` et `feature/calls`) :
+  - `CallStats` : `bandwidth`, `bytesReceived`, `inboundAudioBytes` et `inboundVideoBytes` sont des `Long`. Les compteurs de paquets et `availableOutgoingBitrateBps` restent des `Int` qui saturent (#20122).
+  - `CallStatValue` reçoit `MAX_SAFE_BYTES = 2^53 − 1`, `bytes(Double)`, `bytes(Long)`, `sumBytes` et `storedBytes`.
+    - Comme sur iOS, une lecture au-delà de la borne vaut 0 : c'est une borne de vraisemblance, environ neuf siècles à 2,5 Mb/s.
+    - La somme de plusieurs flux sature à la borne.
+  - `toPersistedStats` ne ramène plus les octets à un `Int`, et `WebRtcCallQualitySampler` n'a plus de conversions.
+  - **Rétrocompatibilité sur l'appareil** : `CallQualitySummaryStore` écrit sous de nouvelles clés `Long`, `bytes_sent_long` et `bytes_received_long`.
+    - Un résumé écrit avant la mise à jour se relit par les anciennes clés `Int`, `bandwidth` et `bytes_received` (`storedBytes`).
+    - Garder le même nom de clé en `Long` aurait levé une `ClassCastException`.
+    - En cas de retour arrière, le dernier résumé affiche 0 octet, sans crash.
+  - Le payload vers la passerelle ne change pas : `CallQuality.kt` portait déjà des `Long`.
+- **Tests** : `CallStatValueTest` passe à 21 témoins ; on en ajoute dans `CallPersistedQualitySummaryTest`, et dans `CallQualitySummaryStoreTest`, que seule la CI exécute (aller-retour à 3e9 et 5e9, relecture des anciennes clés).
+  - Rouge : 22 erreurs de compilation, l'API étant absente sur dev. Les champs `Int` comparés à des `Long` échouent aussi.
+  - Vert local : `jvm-check -PjvmCheckModelOnly --rerun-tasks` donne 19 267 tests, 0 échec. La QA l'a rejoué.
+  - CI : `android.yml` run 44872368258 (`workflow_dispatch`, sha `32b4c6b64`).
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - R1 : la CI doit être verte avant la fusion.
+  - R2 (moyenne, hors diff) : `CallSession.bytesSent` et `bytesReceived` sont des `Int?` dans Prisma, et `persistCallStats` avale l'erreur. Au-delà de 2^31, l'écriture risque d'échouer sans bruit, et la `networkQuality` du même `updateMany` avec elle. Versée dans **#20152**.
+  - R3 (faible) : après un retour arrière, le dernier résumé affiche 0 octet.
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée : lire le run 44872368258, fusionner `dev` dans la branche, puis fusionner la PR.
+1. **#20152** : la passerelle enregistre les octets au-delà de 2^31. Écrire d'abord le témoin contre une vraie base MongoDB ; changer le stockage seulement s'il rougit, de façon rétrocompatible.
+2. **#20121** : rendre l'élection ICE indépendante de l'ordre des entrées, sur iOS et Android.
+3. Recette staging de #11932 (`quality.reportingCalls` > 0), puis #12236, puis #16933.
+4. #20043 : la dette d'horloge murale côté Android.
+
+## Cycle 66 — 2026-11-21
+
+- **Base** : `origin/dev` @ `5b369794a`, puis `3dba240ce` (fusionné dans la branche). #20153 (#20132, cycle 65) est fusionnée.
+- **Branche** : `claude/determined-volta-r0c5cr`.
+- **Objectif** : #20152. La passerelle enregistre les octets d'un appel au-delà de 2^31, et `networkQuality` ne se perd plus avec eux.
+- **Livré** (passerelle et schéma partagé) :
+  - Schéma Prisma : on ajoute `CallSession.bytesSentTotal` et `bytesReceivedTotal` (`Float?`, exacts jusqu'à 2^53 − 1).
+    - Les `Int?` hérités gardent leur type et reçoivent la valeur saturée à 2^31 − 1.
+    - Pas de migration.
+  - `services/calls/callByteCounters.ts` (logique pure) :
+    - `boundByteCounter` borne une mesure à [0, 2^53 − 1] ; une mesure aberrante vaut `null`, jamais tronquée.
+    - `effectiveCallBytes` lit `max(Total, Int)` champ par champ, ce qui couvre une ancienne passerelle qui écrit après la nouvelle.
+    - `planCallByteWrite` fait un CAS sur les quatre champs bruts, un champ nul se comparant « nul OU absent » (`isSet: false`).
+  - `services/calls/callStatsPersistence.ts` : la qualité réseau a sa propre écriture, par `id`. Elle survit à une écriture d'octets rejetée, à une course perdue et à une lecture en échec.
+  - `CallService.persistCallStats` ne fait plus que déléguer (2869 → 2814 lignes). Sa copie de `clampNonNegativeInt` est retirée.
+  - Le résumé d'appel, `callHistory` et `callHistoryList` lisent les octets effectifs. La forme REST et socket ne change pas, et fast-json-stringify sert 3e9 intact sous `integer` (testé).
+- **Tests** : `callByteCounters.test.ts` (22 témoins), plus des ajouts au résumé, à l'historique et à la sérialisation.
+  - Rouge, sur l'historique et le résumé : 2 échecs sur 51, la valeur lue étant 2147483647 au lieu de 3e9.
+  - Rouge, sur R3 : 2 échecs sur 22 ; un total périmé masquait l'Int, et une mesure de 1,2 Go aurait écrasé 1,5 Go.
+  - Mutations : 9 échecs sans `isSet` et sans saturation ; 3 échecs sans l'écriture séparée de la qualité.
+  - Vert : les suites d'appel passent, 176 suites et 2083 tests. `tsc` est à 0 sur gateway et shared.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - R1 (moyenne) : rien n'a tourné contre une vraie MongoDB ; il n'y en a pas dans le conteneur. La sonde montre que le validateur Prisma 6.19 accepte un `Int` à 3e9 : l'échec redouté par l'issue n'est pas établi. En revanche, l'ancien `where { bytesSent: null }` ne trouvait sans doute jamais un champ ABSENT, et le premier rapport (octets ET qualité) ne s'écrivait pas. À vérifier : **#20185**.
+  - R2 (moyenne) : le résumé d'appel Android plafonne `bytesTotal` en `Int`, voir **#20184**.
+  - R3 (faible) : traitée.
+- **Limites** : rien n'a été vérifié sur MongoDB réelle ni sur appareil. #20152 reste ouverte jusqu'à la recette #20185.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée : fusionner `dev` dans la branche, relancer les suites d'appel, puis fusionner la PR.
+1. **#20185** : recette sur le staging. Elle ferme #20152 si elle passe. Si l'accès au staging manque, la laisser ouverte et passer au point 2.
+2. **#20184** : `bytesTotal` en Long sur Android. Le lot est petit, et se prouve avec `jvm-check -PjvmCheckModelOnly`, puis `android.yml`.
+3. **#20121** : rendre l'élection ICE indépendante de l'ordre des entrées.
+4. #11932, #12236, #16933, #20043.
+
+## Cycle 67 — 2026-11-21
+
+- **Base** : `origin/dev` @ `9f7a74ca9`. #20187 (#20152, cycle 66) est fusionnée.
+- **Branche** : `claude/determined-volta-h96meu`.
+- **Objectif** : #20184. Sur Android, le résumé d'appel affiche les données consommées au-delà de 2 Go (« 4 GB », plus « 2.1 GB »).
+- **#20185** (recette staging de #20152) : non jouée, ce conteneur n'a pas d'accès authentifié au staging. Elle reste ouverte.
+- **Livré** (Android, `core/model`, commit `e503cb822`) :
+  - `CallSummaryMetadata.bytesTotal` passe en `Long?` et `formatDataSize` prend un `Long`.
+  - Le décodage est borné : une valeur négative ou non finie vaut `null` ; au-delà de 2^53 − 1, la valeur sature à cette borne.
+  - Le rendu est identique à `formatCallDataSize` (web) et à iOS pour toute valeur réelle. Le payload ne change pas, et `CallSummaryMetadata` n'est persisté nulle part : il se reconstruit depuis `metadata`.
+- **Tests** : `CallSummaryDataSizeTest`, 6 témoins (4 Go mesuré et estimé, borne des 2 Go, 2^53 − 1, saturation à 1e19, négatif).
+  - Rouge : échec de compilation, `formatDataSize` attendait un `Int`.
+  - Vert local : `jvm-check -PjvmCheckModelOnly --rerun-tasks` donne 19 291 tests, 0 échec. La QA l'a rejoué (même chiffre).
+  - CI : `android.yml` en `workflow_dispatch` sur `e503cb822`. Le résultat est dans la PR.
+- **QA** (indépendante) : favorable. Nits, aucun introduit par le lot :
+  - Android accepte un nombre servi en chaîne (`doubleOrNull`), iOS et le web non.
+  - Une valeur fractionnaire ou `1e19` fait échouer tout le décodage du résumé sur iOS, alors qu'Android la tolère.
+  - Aucun témoin ne fige les cas chaîne, fractionnaire et 0.
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée : lire son run `android.yml`, fusionner `dev` dans la branche, puis fusionner la PR.
+1. **#20185** : recette sur le staging, si un accès existe.
+2. **#20121** : rendre l'élection ICE indépendante de l'ordre des entrées, sur iOS et Android.
+3. #11932, #12236, #16933, #20043.
+
+## Cycle 68 — 2026-11-21
+
+- **Base** : `origin/dev` @ `c9240b50c`. #20203 (#20184, cycle 67) est fusionnée.
+- **Branche** : `claude/determined-volta-2nmf8r`.
+- **#20185** (recette staging de #20152) : non jouée. Ce conteneur n'a toujours pas d'accès authentifié au staging.
+- **Objectif** : #20121. L'élection de la paire ICE, et le RTT, le débit sortant et la route relayée qu'on y lit, ne dépendent plus de l'ordre des entrées de `getStats`. Sur iOS, `report.statistics` est un `Dictionary`.
+- **Livré** (iOS `CallStats.swift`, Android `CallStats.kt` et `CallStatsCollector.kt`) : la même règle dans les deux miroirs.
+  1. Transport : celui de plus petit id dont `selectedCandidatePairId` nomme une `candidate-pair` existante.
+  2. Sinon : la paire `succeeded` et nominée de plus forte `priority`, puis de plus petit id. Une priorité NaN, négative ou absente vaut 0.
+  3. Une mesure absente de la paire élue se lit sur la première paire de ce même ordre qui la porte, et non plus sur la dernière rencontrée.
+  - `priority` est désormais projeté (iOS `RawEntry.numericKeys`, Android `NUMERIC_KEYS`).
+  - Avec un transport et une paire nominée, le résultat est identique à avant. Le payload ne change pas.
+- **Tests** : `CallStatsElectionOrderTest` (Android, 5 cas) et `CallStatsElectionOrderTests` (iOS, 5 cas plus la projection de `priority`). Chaque cas évalue le relevé dans ses rotations et dans les rotations de son inverse.
+  - Deux témoins figeaient le défaut (« la dernière paire gagne ») ; ils sont réécrits.
+  - Rouge Android : 5 échecs sur 5 sur le code de dev.
+  - Vert : `jvm-check -PjvmCheckModelOnly --rerun-tasks` donne 19 309 tests, 0 échec. La QA l'a rejoué.
+  - Mutations faites par la QA : sans le tri d'élection, 5 échecs ; sans le tri des transports, 1 échec.
+  - Gardes iOS (house rules, cohésion, inscription des tests, accent) : 0.
+  - CI : `ios.yml` run 44915977124 (suites ciblées) et `android.yml` run 44915980549, en `workflow_dispatch` sur `f46e8e080`.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - R1 (faible) : sur des ids de paire dupliqués, iOS garde la première entrée et Android la dernière. libwebrtc ne produit pas ce cas. Versée dans #20221.
+  - R2 (moyenne, procédurale) : le Swift n'a pas été compilé ici. `ios.yml` doit être vert avant la fusion.
+  - R3 (faible, théorique) : l'ordre des chaînes diffère entre Swift et Kotlin hors ASCII.
+- **Découvert** : **#20221**. Le codec affiché (`primaryCodecId`, premier `inbound-rtp`) et `qualityLimitationReason` (premier `outbound-rtp` vidéo) dépendent encore de l'ordre.
+- **Limites** : rien n'a été vérifié sur appareil. La présence réelle de `priority` dans libwebrtc 146 n'a pas été observée.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée : lire les runs `ios.yml` et `android.yml`, fusionner `dev` dans la branche, puis fusionner la PR.
+1. **#20221** : rendre indépendants de l'ordre le codec affiché et la limitation de qualité, et dédoublonner les ids de la même façon (R1).
+2. **#20185** : recette sur le staging, si un accès existe.
+3. #11932, #12236, #16933, #20043.
+
+## Cycle 69 — 2026-11-21
+
+- **Base** : `origin/dev` @ `0111884c9`. La PR #20225 (#20121, cycle 68) est fusionnée.
+- **Branche** : `claude/determined-volta-qmoitn`.
+- **#20185** (recette staging de #20152) : pas jouée, le conteneur n'a pas d'accès authentifié au staging.
+- **Objectif** : #20221. Le codec affiché et la cause de limitation ne dépendent plus de l'ordre de `getStats`.
+- **Livré** : iOS `CallStats.swift` et Android `CallStats.kt` / `CallMediaQuality.kt` appliquent la même règle.
+  - **Codec** : parmi les `inbound-rtp` qui portent un `codecId` non vide, on ordonne l'audio d'abord (`kind != "video"`), puis le plus petit id. On retient le premier dont le codec se résout ; aucun ⇒ nil. Avant, c'était le premier rencontré, même s'il ne se résolvait pas.
+  - **Limitation** : parmi les `outbound-rtp` vidéo dont la cause n'est pas vide, on garde la plus contraignante (bandwidth 3 > cpu 2 > other 1 > le reste 0). À égalité, le plus petit id l'emporte. iOS ignore désormais la chaîne vide, comme Android.
+  - Payload inchangé. Avec une seule entrée, le résultat est le même qu'avant (sauf une cause `""` sur iOS, qui vaut maintenant nil).
+- **Tests** : `CallStatsStreamOrderTest` (Android, 10 cas) et `CallStatsStreamOrderTests` (iOS, les mêmes 10 cas). Chaque cas est joué dans toutes les rotations du relevé et de son inverse. `CallStatsTest` figeait l'ancienne règle « le premier inbound gagne » : il est réécrit.
+  - Rouge Android : 7 échecs sur 10 sur le code de dev.
+  - Vert : `jvm-check -PjvmCheckModelOnly --rerun-tasks --tests 'me.meeshy.sdk.model.call.*'`, 2286 tests, 0 échec. La QA l'a rejoué.
+  - Mutations de la QA : sans les tris, 6 échecs ; sans le départage par id, 2 échecs.
+  - Gardes iOS (house rules, cohésion, inscription des tests, accent) : 0 violation.
+  - CI : `android.yml` run 44931579052, en `workflow_dispatch` sur `2dc59c470` : **vert** (assemble, tests unitaires, gardes). `ios.yml` run 44931575416 (suites ciblées `CallStatsStreamOrderTests,CallStatsElectionOrderTests,WebRTCTypesTests,CallManagerAnalyticsRecorderTests`) : ses gardes iOS sont vertes, mais à la clôture du cycle sa compilation attendait encore un runner macOS (en file depuis 18:39 UTC).
+- **PR** : #20258, ouverte. Elle n'est pas fusionnée tant qu'`ios.yml` n'est pas vert (réserve R1).
+- **QA** (indépendante) : favorable avec réserves.
+  - R1 (moyenne, procédurale) : le Swift n'a pas été compilé ici. `ios.yml` doit être vert avant la fusion.
+  - R2 (mineure) : le nom de `WebRTCTypesTests.test_reduce_codec_usesFirstInboundRTPCodecId` décrit encore l'ancienne règle. Versée dans #20257.
+  - R3 (mineure, antérieure au lot) : les analytics iOS comptent toute cause, y compris inconnue, alors qu'Android ne compte que les quatre causes connues. Versée dans #20257.
+  - R4 (information) : avec des ids dupliqués, le tri de Swift n'est pas garanti stable. Le W3C garantit l'unicité des ids.
+- **Découvert** : **#20256**. Le web suit sa propre règle, qui dépend de l'ordre. Pour le codec, il prend celui du premier flux SORTANT, vidéo d'abord. Il faut trancher entre codec émis et codec reçu.
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. **PR #20258** : lire le run `ios.yml` 44931575416. S'il est vert, fusionner `dev` dans la branche, puis fusionner la PR. S'il a été annulé ou a expiré, le relancer en `workflow_dispatch` avec les mêmes suites. S'il est rouge, corriger le Swift.
+1. **#20257** : petit lot iOS, sur les analytics et le nom du test.
+2. **#20256** : aligner le web. Proposition : le codec reçu, comme sur le mobile.
+3. **#20185** : la recette sur le staging, si un accès existe.
+4. #11932, #12236, #16933, #20043.
+
+## Cycle 70 — 2026-11-21
+
+- **Base** : `origin/dev` @ `11a5aa46b`, puis `25454555e`, fusionné dans la branche.
+- **Branche** : `claude/determined-volta-6tq2ks`.
+- **Lot du cycle 69 (#20258, #20221)** : la PR n'est pas fusionnée.
+  - Le run `ios.yml` 44931575416 attend un runner macOS depuis 18:39. Ses gardes iOS sont vertes, mais le Swift n'est pas compilé.
+  - `dev` a été fusionné dans sa branche (`fec5348a3`). Depuis la PR, aucun Swift n'a changé sur dev, donc le run sur `2dc59c47` reste la preuve valable.
+- **Objectif** : #20256. Le web lit `getStats` selon les règles d'iOS et d'Android, quel que soit l'ordre du relevé.
+- **Livré** (web, `apps/web/src/lib/calls/`) :
+  - `call-stats-election.ts` : un nouveau module pur, consommé par `readStats` et `readMediaQuality`. Il porte trois règles.
+    - **Codec affiché = codec REÇU.** On considère les `inbound-rtp` qui ont un `codecId`, l'audio d'abord (un `kind` absent compte comme audio), puis le plus petit id, et on garde le premier dont le codec se résout. Avant, le web prenait le codec ÉMIS, vidéo d'abord. Le champ `codec` de `call:analytics` a désormais le même sens sur les trois plateformes. Sa forme ne change pas (sous-type MIME, coupé à 50 caractères).
+      - **Repli** : quand rien de reçu ne se résout, on prend le codec ÉMIS, dans le même ordre. C'est le cas d'un pair muet ou d'un flux à sens unique. Le gate navigateur `check-calls-quality.mjs`, dont le pair de test ne fait que recevoir, a rougi sans ce repli : `call:analytics` partait avec `unknown`. Le mobile rend encore `nil` dans ce cas, voir **#20280**.
+    - **Limitation** : la cause la plus contraignante (bandwidth > cpu > other > le reste). À égalité, le plus petit id. Les rangs sont dans une `Map`, si bien qu'une clé du prototype vaut 0 (QA R1).
+    - **Paire ICE** : la règle de #20121 (le transport, sinon la paire nominée de plus forte priorité). Le RTT manquant se lit sur la paire suivante. Le web était le dernier miroir de cette règle.
+      - **Exception, le débit sortant estimé** : il ne se lit QUE sur la paire élue. Avec le repli de #20121, le gate `check-calls-effects-perf.mjs` rougissait par intermittence (« aucune tâche longue pendant les glissés du zoom »).
+        - Branche : 2 échecs sur 7 en local, 1 sur 2 en CI. `dev` : 0 sur 8. Sans le repli : 0 sur 6.
+        - Cause : l'estimation d'une paire sans trafic changeait le palier vidéo, et `setParameters` reconfigurait l'encodeur au milieu du geste.
+        - Le mobile garde ce repli : voir **#20284**.
+- **Tests** : `call-stats-order.test.ts`, 21 cas, chacun joué dans toutes les rotations du relevé et de son inverse.
+  - Rouge : 15 échecs sur 17 sur le code de dev ; 1 échec sur 1 pour R1.
+  - Réécrits : 3 tests figeaient le codec émis (`call-quality`, `call-quality-loop`, `call-analytics-hostile-stats`).
+  - Vert, sur l'arbre fusionné : `bun test src/lib/calls`, 2470 tests, 0 échec. `tsc` donne 0, le build donne 0. `check-calls-quality.mjs` passe en local (code de sortie 0, codec `opus`), `check-calls-effects-perf.mjs` aussi.
+  - Suite web complète : 34 979 réussis et 1 échec. Ce dernier, `act-leak-guard.test.ts`, échoue à l'identique sur `origin/dev` : c'est un problème d'environnement local (bun 1.4.4), pas un effet du lot.
+  - Mutations faites par la QA : M1 à M7 échouent toutes, de 1 à 5 échecs chacune.
+- **QA** (indépendante) : favorable avec réserves.
+  - R1 (clés du prototype) : corrigée.
+  - R2 (`dev` absent de la branche) : corrigée.
+  - Pour information :
+    - `subtype()` ne découpe pas le mime comme le mobile ;
+    - le web ne lit pas `mediaType` en repli de `kind` ;
+    - un appel vidéo web rapporte désormais `opus`, le codec audio passant d'abord, comme sur mobile.
+- **Découvert** : **#20273** (le web dit « direct » quand c'est le candidat DISTANT qui est relay), **#20280** (le mobile n'a pas de repli sur le codec émis), **#20284** (sur mobile, le débit estimé se lit sur une paire sans trafic).
+- **Limites** : la règle n'a pas été vérifiée dans un vrai navigateur pendant un appel. La parité du codec et de la limitation dépend de la fusion de #20258.
+
+### Cycle suivant : par où reprendre
+
+0. **#20258** : si le run `ios.yml` 44931575416 est vert, fusionner `dev` dans la branche puis fusionner la PR. S'il est encore en file, le relancer, ou le laisser courir.
+1. Si la PR de ce cycle (#20256) n'est pas fusionnée : fusionner `dev`, rejouer `bun test src/lib/calls`, puis fusionner.
+2. **#20257** : les analytics iOS ne comptent que les quatre causes connues. Le lot est petit, en Swift, et se prouve par `ios.yml`.
+3. **#20284** : le débit estimé sur mobile (fluidité), puis **#20280** et **#20273**.
+4. #20185 (recette staging), #11932, #12236, #16933, #20043.
+
+## Cycle 71 — 2026-11-21
+
+- **Base** : `origin/dev` @ `5f406e5ff6`, qui inclut #20275 (#20256, cycle 70). Cette fusion a été faite par la session du cycle 70, encore active ; elle pilote aussi #20258. Ce cycle lui cède les deux PR, qui écrivent les fichiers de statistiques.
+- **Branche** : `claude/determined-volta-2eq9xv`.
+- **Objectif** : #20043. Sur Android, la surveillance d'un appel mesure ses délais sur l'horloge monotone : un saut de l'heure murale (NTP, réglage manuel) ne relance plus l'ICE et ne coupe plus l'appel.
+- **Livré** (`apps/android/feature/calls`, commit `ae077ac597`) :
+  - `CallReliabilityMonitor` lit `CallClock.elapsedMs()`, soit `SystemClock.elapsedRealtime()` en production, pour le chien de garde de mise en relation et pour la détection « à moitié ouvert ».
+    - Leurs ancres (`connectingSinceMs`, `epochStartMs`) ne sont posées que par ces mêmes lectures, et `start()` recrée le chien de garde : les deux horloges ne se mélangent pas.
+  - `CallToastBus.admit` lit aussi l'horloge monotone. Un recul de l'heure murale taisait un même texte pendant une heure.
+  - `WebRtcCallQualitySampler` lit aussi l'horloge monotone pour `atMs`. Cette valeur ne sert qu'à l'écart qui donne le débit, et elle ne quitte pas l'appareil.
+  - Restent en heure murale : `CallOngoingController` (`setWhen`) et `CallCaptureController`, dont l'ancre est comparée à `System.currentTimeMillis()` par le chrono du montage (#20288).
+  - Aucun payload ni aucune valeur persistée ne change.
+- **Tests** :
+  - `CallReliabilityMonitorTest` : 4 témoins (sauts de +1 h et −1 h, en `Connecting` et en lien à moitié ouvert), avec un faux `JumpingWallClock`.
+  - `CallToastBusTest` : 2 témoins, et les deux tests existants avancent désormais les deux horloges ensemble.
+  - `WebRtcCallQualitySamplerTest` : 1 témoin, où le débit est de 8,0 kb/s malgré une heure murale qui saute à chaque lecture.
+  - Rouge, raisonné et contre-vérifié par la QA : 7 témoins sur 7 échouent sur le code de dev. Ils n'ont pas été exécutés localement, car le conteneur ne compile pas `feature/calls`.
+  - CI : `android.yml`, run 44963467115 (`workflow_dispatch`, sha `ae077ac597`).
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - R1 (moyenne, hors périmètre) : `CallChromeController` mesure encore `hiddenFor` sur l'heure murale. Après un recul de l'horloge, les commandes masquées captent les touchers pendant environ une heure. Versée dans **#20290**.
+  - R2 (faible) : le chrono du montage relève de #20288. L'écart affiché des sous-titres est versé dans #20290.
+  - R3 (faible) : rien n'oblige une future implémentation de production à surcharger `elapsedMs`.
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée : lire le run `android.yml` 44963467115, fusionner `dev` dans la branche, puis fusionner la PR.
+1. **#20258** : si la session du cycle 70 l'a laissée ouverte, la reprendre (run `ios.yml` sur la tête de branche).
+2. **#20290** : les commandes masquées et l'horloge murale, un petit lot Android de fiabilité.
+3. #20257, #20284, #20280, #20273, puis #20288.
+4. #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 72 — 2026-11-22
+
+- **Base** : `origin/dev` @ `753ec87e7`, qui contient #20258 (#20221) et #20291 (#20043) : les lots des cycles 69 à 71 sont tous fusionnés.
+- **Branche** : `claude/determined-volta-fmhcj4`.
+- **Objectif** : #20290. Sur Android, les commandes d'un appel masquées par un toucher mesurent leur fondu sur l'horloge monotone. Un recul de l'heure murale ne les laisse plus capter les touchers pendant une heure, et une avance ne coupe plus le fondu.
+- **Livré** (`apps/android/feature/calls`, commits `f3dda9bc3` puis `0c9b8083e`) :
+  - `CallChromeController` prend un `CallClock` (défaut `RealCallClock()`) au lieu de `() -> Long = System::currentTimeMillis`. `hiddenAtMillis` n'est posé et relu que par `elapsedMs()`, et aucun autre site ne le lit. Le seul site de production, `CallScreen.kt`, garde le défaut.
+  - **Sous-titres laissés en heure murale, à dessein.** L'échéance d'attente d'une traduction, `awaitingUntilMs = capturedAtMs + délai`, part de `capturedAtMs`. Ce champ est un instant mural posé par l'appareil de l'orateur et relayé par le socket (`CallTranslatedSegmentRef.capturedAtMs`). Le comparer au monotone local mélangerait deux horloges.
+  - La loi partagée `CallChromeVisibility.acceptsTouches` n'a pas changé : elle traite encore un `hiddenFor` négatif comme « dans le fondu », comme son miroir iOS.
+- **Tests** : `CallChromeControllerTest`, 2 témoins avec un faux `JumpingWallClock` (recul d'une heure suivi de 250 ms, avance d'une heure suivie de 249 ms).
+  - Rouge, raisonné : sur le commit `f3dda9bc3`, `hiddenFor` vaut −3 599 750 (accepté à tort) puis 3 600 249 (refusé à tort).
+  - CI : `android.yml`, run 44976960280 (`workflow_dispatch`, sha `0c9b8083e`).
+- **QA** (`auditeur-adversarial`, indépendante) : favorable avec réserves. Les témoins tombent puis passent pour la bonne raison, et la compilation relue à la main ne montre pas de problème.
+  - **R1 (moyenne, maintenabilité)** : `CallChromeController.acceptsTouches()` n'a **aucun appelant en production**. Le vrai gardien est `CallChromeFade` (`delay(fade)`, déjà monotone). Le défaut visé par #20290 n'était donc pas observable sur Android. Ce lot corrige la règle, mais pas un symptôme. La règle unique est l'objet de **#20299**.
+  - **R2 (faible à moyenne)** : les points d'attente des sous-titres comparent l'heure murale locale au `capturedAtMs` de l'orateur. Un décalage d'horloge entre les appareils suffit à les figer environ une heure ou à les supprimer, et le web a le même défaut. Versé dans **#20298**.
+  - **R3 (faible)** : le miroir iOS (`CallControlGlass.swift:161-168`) mesure le fondu sur `Date()`. Versé dans **#20300**.
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée : lire le run `android.yml` 44976960280, fusionner `dev` dans la branche, puis fusionner la PR.
+1. **#20298** : l'attente des sous-titres ancrée sur la réception locale, sur Android et le web. C'est le seul défaut visible trouvé ce cycle.
+2. **#20299** (règle unique du chrome Android), puis **#20300** (iOS, à coordonner avec la routine iOS).
+3. #20257, #20284, #20280, #20273, #20288.
+4. #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 73 — 2026-11-22
+
+- **Base** : `origin/dev` @ `31109499a`, puis la tête de dev fusionnée dans la branche (`72d8f060b`). Le lot du cycle 72 (#20301, #20290) est fusionné.
+- **Branche** : `claude/determined-volta-gy9sh5`.
+- **Objectif** : #20298. Les points d'attente d'un sous-titre d'appel tombent 8 s après sa réception locale, mesurée sur l'horloge monotone, quelle que soit l'horloge de l'orateur.
+- **Livré** :
+  - **Android** (`core/model`, `feature/calls`) :
+    - `CallJournalSegment.receivedAtElapsedMs` est un champ local, jamais sérialisé. Il est posé à un seul endroit, `CallCaptionsController.receive()` (relais socket et data channel), par `SystemClock.elapsedRealtime()`.
+    - `awaitingUntilMs` vaut cette réception plus `TIMEOUT_MS`, et `rememberSettlingClock` lit la même horloge.
+    - **Fusion** : une ligne déjà finale garde sa réception, donc un re-final ne prolonge pas l'attente. Une ligne partielle prend celle de l'entrant : l'attente part du FINAL, celui qui demande la traduction, comme sur le web (réserve R1 de la QA, corrigée dans le lot).
+    - **Sans réception**, aucune attente n'est affichée. L'étiquette « EN » reste.
+    - Le constructeur interne du contrôleur exige `elapsed` (réserve R3).
+  - **Web** :
+    - Constat : le web ancrait déjà l'échéance sur la réception, mais sur l'horloge murale.
+    - `CaptionsContext.elapsed` est câblé sur `performance.now()`, et `captionOrigin({ received })` part de cette horloge.
+    - `isAwaitingTranslation`, `captionFooterLine` et `useWaitingClock` la lisent aussi. `ctx.now()` ne sert plus qu'à `at`.
+  - `capturedAtMs` et `at` servent encore au tri et à l'heure affichée. Aucun payload ne change. Une ancienne passerelle sans `capturedAtMs` reste servie.
+- **Tests** :
+  - **Android `core/model`** : `CallCaptionTranslationWaitAnchorTest`, 7 cas : orateur en avance d'une heure, orateur en retard d'une heure, partiel puis final, re-final, réception manquante.
+    - Rouge : 6 échecs, puis 1 pour R1.
+    - Vert : `jvm-check -PjvmCheckModelOnly --tests 'me.meeshy.sdk.model.call.*'`, 2 293 tests.
+    - `feature/calls` n'a pas été compilé en local ; la preuve est le run `android.yml` 44991551537 (`workflow_dispatch`, sha `72d8f060b`).
+  - **Web** :
+    - Témoins : orateur ±1 h par le data channel et par la passerelle, horloge murale locale ±1 h pendant l'attente, répétition, message sans `at`, panneau avec `Date.now` décalé.
+    - Rouge : 13 échecs sur 68.
+    - Vert, rejoué par l'orchestrateur sur l'arbre fusionné : `bun test src/lib/calls src/components/call-captions-panel.test.tsx`, 2 516 tests, 0 échec. `tsc` donne 0. Le build donne 0 (agent web).
+  - **Mutations de la QA** : l'ancien ancrage sur Android donne 6 échecs, et la fusion inversée 1. Sur le web, le contrôleur sur `now()` donne 8 échecs, le panneau sur `Date.now()` 5, et `mergedOrigin` inversé 2.
+- **QA** (`auditeur-adversarial`, indépendante) : favorable avec réserves.
+  - R1 (moyenne) : corrigée.
+  - R3 (faible) : corrigée.
+  - R2 (faible) : le panneau web lit `performance.now()` en dur. Versée dans **#20320**.
+  - R4 : iOS a le même défaut. Versé dans **#20319**.
+- **Découvert** : **#20319**. Sur iOS, `CallTranscriptionSegmentFactory.swift:26,65` prend l'heure de l'orateur, et `CallCaptionLine.swift:148` en tire l'échéance. Le commentaire de `CallTranscriptionSegment.swift:26-29` est périmé.
+- **CI** :
+  - `android.yml` 44991551537 (sur `72d8f060b`) : **vert**.
+  - `ci.yml` 44991645673 : « Qualité TS » rouge, car `measure-weight` donnait `call_engine` à 16,02 Ko pour un plafond de 16. Corrigé dans `421f061a3` : l'horloge `elapsed` passe de `CaptionsContext` (fourni par le moteur) à `CaptionsDeps` (fourni par `call-captions-runtime`, chargé à la demande), et `call_engine` revient à 16 Ko.
+  - `ci.yml` 44993112988 (sur `421f061a3`) : **vert**.
+  - Puis `dev` @ `483222222` a été fusionné dans la branche (aucun fichier commun), et les tests d'appel web et `tsc` ont été rejoués : 2 516 tests, 0 échec.
+  - `call_engine` est exactement à son plafond, sans marge : le prochain octet du moteur devra sortir dans un chunk à la demande, ou le plafond devra être remesuré.
+- **Limites** : rien n'a été vérifié sur appareil ni dans un navigateur pendant un appel. Selon le navigateur, `performance.now()` peut ne pas avancer pendant une mise en veille.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR #20322 n'est pas fusionnée, fusionner `dev` dans la branche, puis la PR.
+1. **#20319** : le miroir iOS. Les modèles et la fabrique sont dans le périmètre. `CallCaptionsViews.swift` est à coordonner avec la routine iOS. La preuve est `ios.yml`.
+2. **#20299** (règle unique du chrome Android), **#20320** (web, petit lot), puis **#20300** (iOS).
+3. #20257, #20284, #20280, #20273, #20288.
+4. #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 74 — 2026-11-22
+
+- **Base** : `origin/dev` @ `8dff9d6d0`, qui contient #20322 (#20298, cycle 73). Puis la tête de `dev` @ `5338a58eb5` a été fusionnée dans la branche (`f2b47cf10d`), sans conflit.
+- **Branche** : `claude/determined-volta-brw6qb`.
+- **Objectif** : #20319. Sur iOS, les points d'attente d'un sous-titre d'appel tombent 8 s après sa réception locale, mesurée sur l'horloge monotone, quelle que soit l'horloge de l'orateur. C'est le miroir de #20298 (Android et web).
+- **Livré** (`apps/ios/Meeshy/Features/Call/`, commits `c37c10ff6`, `d73f4b399`, `600b830a4`) :
+  - `CallTranscriptionSegment.receivedAtMonotonic` est un champ local, jamais sérialisé ni persisté (`resetForCallEnd` recopie champ par champ).
+    - Il est posé à un seul endroit, `CallTranscriptionService.upsertRemoteSegment`, qui sert les deux transports (data channel et relais passerelle).
+    - L'horloge est `CallMonotonicClock.seconds()` (`ContinuousClock`, celle du chronomètre d'appel). Elle compte pendant le sommeil de l'appareil, contrairement à `systemUptime`. Elle est injectable (`monotonicNow:`).
+  - `CallCaptionLine.awaitingUntil` passe de `Date?` à `TimeInterval?` sur la même horloge. Sans réception, aucune attente n'est affichée, et l'étiquette « EN » reste.
+  - `CallTranscriptMergeRules` suit la parité avec Android et le web : une ligne partielle prend la réception de l'entrant, une ligne finale garde la sienne. Un re-final ou un partiel tardif ne prolonge donc pas l'attente.
+  - `CallCaptionsBand` (`Views/CallCaptionsViews.swift`) : seule la source d'horloge change, sur 4 lignes, sans aucune disposition. Le fichier appartient à la routine iOS, et aucune de ses branches n'était vivante.
+  - `capturedAt` sert encore au tri et à l'heure affichée. Aucun payload ni Codable ne change.
+- **Tests** :
+  - `CallCaptionLineTests` : orateur +1 h et −1 h, réception absente, garde de source de la bande.
+  - `CallTranscriptionServiceTests` : avec une horloge factice, réception estampillée sur les deux transports malgré une heure murale à ±1 h, partiel à 10 puis final à 25 (on retient 25), final à 40 puis re-final et partiel tardif (on garde 40), règles de fusion pures.
+  - `CallPillTextTests` et `CallScreenLayerTests` sont adaptés au nouveau type.
+  - Rouge, raisonné et contre-vérifié par mutations par la QA : la fusion inversée fait tomber les témoins de fusion, l'ancrage sur `capturedAt` fait tomber les témoins ±1 h. Rien n'est compilé en local (pas de Xcode).
+  - Gardes locales sur l'arbre fusionné : `house_rules` 42/42, `cohesion_budget` exit 0, `test_registration` 2 063 inscrits, couleur d'accent 168/408 conforme.
+  - CI : `ios.yml` run 45006189312 (`workflow_dispatch`, sha `f2b47cf10d`, suites `CallCaptionLineTests`, `CallTranscriptionServiceTests`, `CallPillTextTests`, `CallScreenLayerTests`, `CallTranscriptJournalTests`, `CallTranscriptionSegmentFactoryTests`, `CaptionsModeTests`). Les gardes de texte y sont vertes. Le premier run, 45004227851, a été annulé en file pour être rejoué sur l'arbre fusionné.
+- **QA** (`auditeur-adversarial`, indépendante) : favorable avec réserves.
+  - R1 (moyenne) : `dev` n'était pas fusionnée. C'est fait (`f2b47cf10d`).
+  - R2 (faible) : le délai de la bande n'a qu'une garde de texte. Versée dans **#20335**.
+  - R3 (faible) : les témoins ±1 h de `CallCaptionLineTests` sont en partie tautologiques. La vraie preuve est le témoin du service.
+- **Limites** : rien n'a été vérifié au simulateur ni sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée : lire le run `ios.yml` 45006189312. S'il est vert, fusionner `dev` dans la branche, puis la PR.
+1. **#20299** (règle unique du chrome Android), **#20320** (web, petit lot), **#20300** (iOS, fondu des commandes sur `Date()`), puis **#20335**.
+2. #20257, #20284, #20280, #20273, #20288.
+3. #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 75 — 2026-11-22
+
+- **Base** : `origin/dev` @ `229e8aaae`, qui contient #20347 (#20319, cycle 74).
+- **Branche** : `claude/determined-volta-4zd5ck`.
+- **Objectif** : #20284. Sur iOS et Android, `availableOutgoingBitrateBps` ne se lit que sur la paire ICE élue, comme le fait déjà le web (`readStats`, PR #20275).
+  - Pourquoi : une paire qui ne porte pas le trafic peut avoir une estimation faible ou périmée. Le palier vidéo s'y règle, et l'encodeur se reconfigure en plein geste.
+- **Livré** :
+  - Android, `CallStats.kt` (`a0ef53b5a`) : `availableOutgoingBitrateBps = elected?.values?.get("availableOutgoingBitrate")?.let(CallStatValue::count) ?: 0`.
+  - iOS, `CallStats.swift` (`52efefa37`) : même règle.
+  - Le RTT garde son repli `pairMeasure` sur les trois plateformes.
+  - 0 veut dire « pas d'estimation ». Partout, les consommateurs retombent alors sur l'heuristique RTT/pertes :
+    - adaptation iOS : `WebRTCService.swift:470`, garde `> 0` ;
+    - rapport `call:quality-report` : le champ est omis si la valeur est ≤ 0, et la passerelle le déclare `optional()` ;
+    - Android : `AdaptiveBitrateLaw` (valeur ≤ 0), plus la persistance locale.
+  - Aucun payload ne change.
+- **Tests** :
+  - Android (`:core:model`) : nouveaux témoins dans `CallStatsTest` et `CallStatsElectionOrderTest`. `CallStatValueTest` est adapté : sa fixture élit sa paire.
+  - iOS : nouveaux témoins dans `CallQualityNetworkContextTests` et `CallStatsElectionOrderTests`.
+    - Quatre tests qui reposaient sans le dire sur le repli élisent maintenant leur paire : `WebRTCTypesTests`, `CallManagerTests` et `CallManagerAnalyticsRecorderTests`.
+    - Deux tests qui affirmaient le repli attendent maintenant 0.
+  - Rouge : raisonné, et contre-vérifié par mutation par la QA. Avec l'ancien code, les témoins rendent 120 000, 900 000 ou 1 200 000 au lieu de 0. Rien n'a été compilé en local.
+  - Gardes iOS : `house_rules` 42/42, `cohesion_budget` exit 0, `test_registration` 2 063 fichiers inscrits.
+  - CI : `ios.yml` 45018330459 (suites ciblées) et `android.yml` 45018332941, tous deux en `workflow_dispatch` sur `52efefa37`.
+- **QA** (`auditeur-adversarial`, indépendante) : favorable avec réserves.
+  - R1 : sur Android, `AdaptiveBitrateLaw.effectiveLevel` n'a aucun appelant en production. L'encodeur ne lit que RTT et pertes, donc le correctif y sert le rapport et la persistance, pas la fluidité. Consigné dans **#13775**.
+  - R2 : deux témoins iOS sont de non-régression, pas rouges.
+  - R3 et R4 : deux écarts de miroir antérieurs au lot, l'estimation au-delà du plafond et le repli du RTT sur `remote-inbound-rtp`, ouverts dans **#20348**.
+- **Limites** : rien n'a été vérifié sur appareil. Juste après la connexion ICE, si libwebrtc n'a encore élu aucune paire, iOS adapte sur RTT et pertes au lieu de l'estimation.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée : lire les runs 45018330459 (iOS) et 45018332941 (Android). S'ils sont verts, fusionner `dev` dans la branche, puis la PR.
+1. **#20299** (règle unique du chrome Android), **#20320** (web, petit lot), **#20300** (iOS), **#20335**.
+2. #13775 (Android : l'échelle vidéo lit l'estimation, comme iOS), #20348, #20257, #20280, #20273, #20288.
+3. #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 76 — 2026-11-22
+
+- **Base** : `origin/dev` @ `0bd554436`, puis `13359bdd5e` fusionnée dans la branche (`e0bff96349`). Le lot du cycle 75 (#20350, #20284) est fusionné.
+- **Branche** : `claude/determined-volta-y2eylj`.
+- **Objectif** : deux petits écarts du web.
+  - **#20273** : la route d'un appel est relayée dès qu'un des deux candidats de la paire élue l'est, comme sur iOS et Android.
+  - **#20320** : le panneau des sous-titres lit l'horloge monotone du contrôleur, et non `performance.now()` en dur.
+- **Livré** (`apps/web/` seulement) :
+  - `call-quality.ts` :
+    - `routeOf` lit les candidats local ET distant de la paire élue, et ne garde que les `candidateType` présents (c'est le `compactMap` d'iOS et d'Android).
+    - La route vaut `relay` si l'un des deux est relay, `direct` si au moins un type est lu et aucun n'est relay, et `null` si aucun type n'est lu.
+    - `candidateType` et `relayProtocol` de `call:analytics` gardent leur sens : le candidat local. Aucun payload ne change, et `StatsRead.path` ne voyage dans aucun.
+  - `monotonicClock` (`call-captions.ts`) est maintenant la seule définition de l'horloge :
+    - `browserCaptionsDeps()` (`call-captions-runtime.ts`) la remet au contrôleur ;
+    - le panneau la lit par défaut, par sa prop `clock` ;
+    - le harnais expose sa fausse horloge (`elapsed`).
+- **Tests** :
+  - #20273 : 6 témoins dans `call-quality.test.ts`.
+    - Rouge : 2 échecs, puis 1 pour la réserve R2.
+    - Mutation de la QA (lecture du local seul) : 2 rouges.
+  - #20320 : dans `call-captions-panel.test.tsx`, le panneau est rendu depuis le harnais avec une fausse horloge, et les points tombent à l'échéance + 1 ms (rouge : 1 échec). Un second témoin vérifie `browserCaptionsDeps().elapsed === monotonicClock` (rouge : l'export manquait).
+    - Mutations : `performance.now()` remis dans le panneau donne 1 rouge ; `() => Date.now()` dans le runtime donne 1 rouge.
+  - Vert, rejoué par l'orchestrateur sur l'arbre fusionné : `bun test src/lib/calls src/components/call-captions-panel.test.tsx` donne 2 524 pass et 0 fail ; `tsc --noEmit` donne 0.
+  - `bun run build` donne 0, et `measure-weight` donne 0 (agents).
+  - Suite web complète : 35 139 pass et 1 fail, `act-leak-guard`. Ce rouge vient du poste : il échoue à l'identique sur `origin/dev` sous bun 1.4.4, alors que la CI tourne en 1.3.14.
+- **QA** (`auditeur-adversarial`, indépendante) : favorable avec réserves.
+  - R1 (moyenne) : la « même source » de l'horloge n'était verrouillée par aucun test. Corrigée dans le lot.
+  - R2 (faible) : un candidat sans type comptait comme direct. Corrigée dans le lot.
+  - R3 (faible) : `call_engine` est à 16 383 o pour un plafond de 16 384 o en gzip -9. Le lot n'y ajoute que 2 o, venus de la table d'import. Consignée sur **#19894**.
+  - R4 (faible) : le réveil du panneau tourne sur le vrai `setTimeout`, que le test ne pilote pas. Il prouve la lecture de l'horloge, pas le réveil.
+- **Limites** : rien n'a été vérifié dans un navigateur, avec un vrai `getStats` et un pair derrière TURN.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée : lire son `ci.yml`. S'il est vert, fusionner `dev` dans la branche, puis la PR.
+1. **#19894** avant tout lot qui touche le moteur web, à qui il reste 1 o de marge. Puis **#20299** (Android, règle unique du chrome), **#20300** (iOS) et **#20335**.
+2. #13775, #20348, #20257, #20280, #20288.
+3. #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 77 — 2026-11-22
+
+- **Base** : `origin/dev` @ `b35a94491`. Le lot du cycle 76 (#20412, #20273 + #20320) est fusionné.
+- **Branche** : `claude/determined-volta-h4pzaa`.
+- **Objectif** : **#19894**. Le chunk web `call_engine` retrouve au moins 1 Ko de marge sous son plafond de 16 Ko, sans que ce plafond soit relevé. Avant le lot, il ne lui restait plus de marge.
+- **Livré** (`apps/web/` seulement) :
+  - La composition des rapports quitte le moteur pour `call-analytics-report.ts`, un chunk à part chargé à la demande :
+    - le payload de `call:analytics` (qualité média, MOS, `combineMediaQuality`) ;
+    - `call:quality-report` ;
+    - `deviceLabel`.
+  - Ce chunk n'importe que des types du moteur.
+  - L'accumulateur (`createTelemetry`, `mark*`, `with*`) reste synchrone dans le moteur, donc aucun relevé ne se perd.
+  - `call-analytics-lazy.ts` précharge le chunk au chargement de `engine-defaults.ts`.
+    - Un rapport demandé avant l'arrivée du chunk part à son arrivée, avec la télémétrie et l'horodatage du moment de la demande.
+    - Un échec de chargement ne lève rien et ne laisse aucun rejet non géré : l'appel continue sans ce rapport, et la demande suivante retente le chargement.
+  - Dans `CallEngineDeps`, la dépendance `reports` remplace `deviceModel`. Aucun payload ni événement socket ne change.
+- **Mesures** (`measure-weight`, gzip -9) :
+
+  | Chunk | Avant | Après |
+  |---|---|---|
+  | `call_engine` | 16 385 o | **15 347 o** |
+  | `call_analytics_report` (nouveau) | — | 1 630 o |
+
+  - La marge de `call_engine` passe à 1 037 o.
+  - Le plafond de `call_analytics_report` est fixé à 3 Ko.
+  - La première peinture ne change pas : 24 requêtes avant et après, et `index` est identique une fois les empreintes de noms normalisées.
+- **Tests** :
+  - Nouveaux témoins : 5 dans `call-analytics-lazy.test.ts`, 3 dans `engine.test.ts` (chunk absent ou en retard : le raccroché aboutit, la qualité s'affiche).
+  - Rouge : module introuvable, puis une mutation sans `.catch` donne 3 rouges.
+  - `bun test src/lib/calls src/components/call-` : 3 448 pass, 0 fail. Rejoué par l'orchestrateur : `call-analytics-lazy` + `engine` donnent 101 pass, 0 fail, et `measure-weight` sort en 0.
+  - `tsc --noEmit` : 0. `check-calls-quality.mjs`, `check-calls-captions.mjs` et `check-calls.mjs` : ok.
+- **QA** (`auditeur-adversarial`, indépendante) : favorable avec réserves.
+  - Identité ancien/nouveau vérifiée par un test de propriété : 20 000 télémétries aléatoires (NaN, ±∞, ex aequo), 60 004 assertions.
+  - 6 mutations, toutes attrapées.
+  - Réserves faibles :
+    - une fenêtre d'ordre en microtâche, et un nouvel essai d'`import()` à chaque relevé après un échec : versées dans **#20426** ;
+    - la marge est juste au-dessus du 1 Ko visé.
+- **Limites** :
+  - Rien n'a été testé sous Safari ni Firefox, ni sur la coque Android.
+  - Si le chunk n'est pas encore arrivé au raccroché, un relevé de qualité différé part après `call:end`. La règle d'admission de `call:quality-report` dans ce cas n'a pas été lue : au pire, ce relevé est perdu.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée : lire son `ci.yml`. S'il est vert, fusionner `dev` dans la branche, puis la PR.
+1. **#20299** (Android, règle unique du chrome), **#20300** et **#20335** (iOS, à coordonner avec la routine iOS), **#20426**.
+2. Si la marge web doit grandir : `rear-camera.ts` peut se charger au retournement de la caméra (environ 0,9 Ko minifié).
+3. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 78 — 2026-11-22
+
+- **Base** : `origin/dev` @ `482c33e62`. Le lot du cycle 77 (#20427, #19894) est fusionné.
+- **Branche** : `claude/determined-volta-fzzfli`.
+- **Objectif** : **#20299**. Sur Android, une seule règle décide si le chrome masqué d'un appel capte encore un toucher.
+- **Livré** (`apps/android/` seulement) :
+  - `CallChromeFade` (`CallConnectedLayout.kt`) est le seul gardien, et il n'a pas changé : `delay(CallChromeStow.fadeMillis(reduceMotion))` retire le contenu de la composition, et `callReviveOnTouch` rallume le chrome pendant le fondu. C'est le choix d'iOS, où la grâce vit dans la vue (`CallControlGlass`).
+  - Retirés, faute d'appelant en production :
+    - `CallChromeController.acceptsTouches()` ;
+    - `CallChromeState.hiddenAtMillis` ;
+    - le paramètre `clock` du contrôleur ;
+    - `CallChromeVisibility.acceptsTouches` (core/model).
+  - Pourquoi : leur règle fixait 250 ms, alors que la vue suit `fadeMillis(reduceMotion)`. Les deux divergeaient sous « Réduire les animations ».
+  - `apps/android/docs/parite-ios/calls.md` est mis à jour.
+- **Tests** :
+  - `CallChromeFadeTouchTest` (Robolectric) monte le vrai `CallChromeFade` au-dessus d'une scène cliquable, avec 5 témoins :
+    - visible, le tap atteint le bouton ;
+    - pendant le fondu, le tap rallume le chrome et le bouton répond ;
+    - après le fondu, le bouton n'existe plus et le tap atteint la scène ;
+    - sans « Réduire les animations », le bouton est encore là à 210 ms ;
+    - avec « Réduire les animations », il a disparu à 210 ms.
+  - Ce sont des témoins de caractérisation : ils sont verts dès l'écriture, et leur rouge se raisonne par mutation (relu par la QA). Trois tests du contrôleur, qui visaient du code mort, sont retirés.
+  - Gardes locales : `check-file-budget.sh`, `check-feature-edges.sh` et `check-verbosity-native.mjs` sont OK. `jvm-check` n'a pas tourné, car le proxy refuse `build-artifacts.signal.org`.
+  - CI, en `workflow_dispatch` :
+    - `android.yml` 45068009140 sur `2fe9392c8a` : `assembleDebug` vert, mais 3 rouges dans le nouveau test. `stow()` écrivait sous `autoAdvance = false` sans `waitForIdle()`, donc le masquage n'était jamais pris par la composition.
+    - Le test est corrigé en `88236abf29` : écriture directe, puis `waitForIdle()`, et `revives` en `isAtLeast(1)`. Le code de production n'a pas changé.
+    - Le run 45071126006 a perdu son runner et a été annulé.
+    - **`android.yml` 45075498121 sur `88236abf29` est vert** (`assembleDebug` + `testDebugUnitTest`).
+- **QA** (`auditeur-adversarial`, indépendante) : favorable avec réserves.
+  - Deux risques de faux rouge dans le test :
+    - `revives == 1` si un `move` sans déplacement n'était pas filtré ;
+    - `stow()` sans `waitForIdle()`.
+  - Le doute ne peut produire qu'un rouge, jamais un faux vert. À corriger si la CI rougit.
+  - La grâce n'a plus de fonction pure nommée sur Android.
+  - Écart préexistant : iOS rallume au relâché, Android à l'appui.
+  - iOS mesure la grâce sur l'horloge murale : ouvert dans **#20436**.
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR #20437 n'est pas fusionnée : fusionner `dev` dans la branche, puis la PR. Son `android.yml` est vert.
+1. **#20426** (web, rapports différés), **#20300** et **#20335** (iOS, à coordonner avec la routine iOS), **#20436**.
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 79 — 2026-11-23
+
+- **Base** : `origin/dev` @ `9c8ca291b`, puis `c200b4eac` fusionnée dans la branche avant la PR. Le lot du cycle 78 (#20437, #20299) est fusionné.
+- **Branche** : `claude/determined-volta-kpkefw`.
+- **Objectif** : **#20426**. Les rapports d'appel différés du web partent dans l'ordre, et le chunk qui les compose n'est plus retenté à chaque relevé.
+- **Livré** (`apps/web/` seulement) :
+  - `lazyCallReports` (`call-analytics-lazy.ts`) tient une file FIFO explicite :
+    - à l'arrivée du module, la file se vide de façon synchrone, et ce qui s'y ajoute pendant la vidange part à la suite ;
+    - `ready` n'est posé qu'après la vidange, donc aucun rapport direct ne double la file ;
+    - un envoi qui lève n'arrête pas les suivants ;
+    - la file est libérée après le succès.
+  - Après un échec de chargement, aucun nouvel essai pendant 60 s, sur l'horloge monotone (`performance.now`, injectable). La première idée, 3 essais au total, a été écartée par la QA : l'instance est unique pour toute la page (`engine-defaults.ts`), donc trois échecs auraient privé de rapports tous les appels suivants de l'onglet.
+  - `rear-camera.ts` devient un chunk chargé au premier retournement vers l'arrière (`call_rear_camera`, plafond 2 Ko dans `budgets.json`). C'est ce qui rend la marge du moteur : la file seule coûtait 24 o et la faisait tomber à 1 015 o. Un chunk qui ne charge pas compte comme un échec de caméra : avis `camera-failed`, l'appel reste connecté.
+  - Aucun payload, événement socket ni API publique ne change.
+- **Mesures** (gzip -9) :
+
+  | Chunk | Avant | Après |
+  |---|---|---|
+  | `call_engine` | 15 347 o | **15 149 o** (marge 1 235 o) |
+  | `call_rear_camera` (nouveau) | — | 537 o |
+  | `call_analytics_report` | 1 630 o | 1 630 o |
+
+  - Première peinture inchangée : 24 requêtes.
+- **Tests** :
+  - `call-analytics-lazy.test.ts` : témoins d'ordre (microtâche et ré-entrance), délai d'une minute, nouvel essai puis succès tardif, file libérée (`WeakRef` + `Bun.gc`, stable sur 500 répétitions sous bun 1.3.14 et 1.4.4), envoi qui lève (ajouté par la QA).
+  - `engine-camera.test.ts` : chunk de caméra arrière introuvable, l'appel reste connecté. Vert dès l'écriture : il fixe un comportement existant.
+  - Rouge prouvé : 3 échecs sur le premier code, puis 3 sur le compteur de 3.
+  - Vert, rejoué par l'orchestrateur sur l'arbre fusionné : `bun test src/lib/calls src/components/call-` donne 3 454 pass et 0 fail ; `tsc` donne 0 ; `measure-weight` sort en 0.
+- **QA** (deux passes indépendantes) :
+  - Première passe : défavorable. Marge de 1 015 o, borne qui valait par page et non par appel, file retenue, mutation « sans `try` » qui survivait. Tout est corrigé.
+  - Seconde passe : favorable avec réserves, 9 mutations attrapées sur 9 (l'import statique de `rear-camera` remis n'est attrapé que par `measure-weight`, qui tourne en CI).
+  - R1 (horloge murale qui recule) : corrigée dans le lot.
+  - R2 : un chunk de caméra arrière absent relâche puis rouvre la caméra avant, d'où une brève coupure vidéo. C'était déjà le cas pour une caméra arrière absente.
+  - R3 : un navigateur peut garder en cache l'échec d'un `import()` jusqu'au rechargement, ce qui rend le nouvel essai vain sans danger.
+- **Investigation** : un `call:quality-report` reçu après `call:end` est ignoré sans bruit (`CallEventsHandler.ts:3560-3561`, `call-participants.ts:131`, `leftAt` posé par `CallService.ts:2244-2247`). Un relevé de qualité envoyé depuis la file après le raccroché est donc perdu côté serveur, comme avant ce lot. Ouvert dans **#20459**.
+- **Limites** :
+  - Les 9 `check-calls*.mjs` n'ont pas tourné : pas de Chromium headless dans le conteneur. Ils tournent en CI.
+  - Rien n'a été testé dans un vrai navigateur.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de ce cycle n'est pas fusionnée : lire son `ci.yml`. S'il est vert, fusionner `dev` dans la branche, puis la PR.
+1. **#20300** et **#20335** (iOS, à coordonner avec la routine iOS), **#20436**, **#20459**.
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 80 — 2026-11-27
+
+- **Base** : `origin/dev` @ `424ee1aef`. Aucune PR d'appel n'était ouverte : le lot du cycle 79 est fusionné.
+- **Branche** : `claude/determined-volta-4f5f06`.
+- **Objectif** : **#20459**. Un `call:quality-report` reçu juste après le raccroché est persisté au lieu d'être ignoré sans bruit.
+- **Livré** (`services/gateway/` seulement, commit `3069e9e8c`) :
+  - `call-participants.ts` : `resolveQualityReporter(deps, userId, callId, { now })` et `QUALITY_REPORT_GRACE_MS = 30_000`.
+    - Une ligne active prime.
+    - Sinon, la sortie la plus récente est retenue si elle date de 30 s au plus. On obtient alors `departed: true`.
+    - Une sortie datée du futur ou illisible, un non-participant, ou une erreur de `getCallSession` rendent `null` (fail-closed).
+  - `CallEventsHandler.ts`, handler QUALITY_REPORT seulement, avec un solde de -1 ligne :
+    - un relevé `departed` persiste ses stats ;
+    - il efface la série dégradée ;
+    - il n'émet jamais `QUALITY_ALERT`.
+  - Le heartbeat, les bascules et les autres usages de `resolveActiveCallParticipant` ne changent pas.
+  - Aucun payload, événement, schéma ni champ ne change.
+- **Tests** :
+  - 11 tests de la fonction pure, horloge injectée : bornes à 30 s exactement et à 30 s + 1 ms, futur, illisible, deux lignes, invité anonyme, échec.
+  - 6 tests du handler.
+  - 2 tests existants adaptés au changement voulu : `leftAt` passé à -31 s, et nouveau libellé du log.
+  - Rouge constaté : 15 échecs sur 18.
+  - Relancés par l'orchestrateur : 18 pass sur 18.
+  - QA : suites d'appel 180/180 (2 130 tests), `tsc` 0, et 7 mutations détectées sur 7.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves.
+  - `userId` vient de l'authentification du socket.
+  - `leftAt` n'est écrit que sur des lignes actives, donc aucune fenêtre ne se rouvre.
+  - Les octets ne font que grandir (CAS `planCallByteWrite`), donc aucun rejeu ne les fait régresser.
+  - R1 : la bulle de résumé, figée à `call:end`, ne reçoit pas le relevé tardif. Seul l'historique d'appels le reçoit. Ouvert dans **#20709**.
+  - R2 : `networkQuality` est à dernier-écrivain-gagnant. Rattaché à #20709.
+  - R3 : un décalage d'horloge entre instances de la passerelle peut rejeter un relevé (fail-closed).
+  - R4 : une course préexistante peut émettre une alerte quelques millisecondes après la fin. Le lot ne l'aggrave pas.
+- **Limites** :
+  - Personne n'a mesuré si les clients envoient leur dernier relevé dans les 30 s : à confirmer en recette staging.
+  - Rien n'a été testé contre un MongoDB réel.
+
+### Cycle suivant : par où reprendre
+
+0. **PR #20710 non fusionnée.** Le run `ci.yml` 46036890384 sur `9d8bac4dc` est vert sur tous les jobs du lot, y compris les trois tranches passerelle. Il garde deux rouges qui viennent de `dev` :
+   - `Tests · shared`, dans `swift-socket-payload-shape-gate.test.ts:90` : `user:preferences-updated` a été réparé par #16858 (`4347bbcb9`) mais reste listé dans l'inventaire ;
+   - `Tests · web`, sur `CommunityInviteSheet`, qui passe en local.
+
+   Quand `dev` repasse au vert : fusionner `dev` dans la branche, relancer `ci.yml` en `workflow_dispatch`, puis fusionner la PR.
+1. **#20709** (la bulle de résumé reçoit le relevé tardif), **#20300** et **#20335** (iOS, à coordonner avec la routine iOS), **#20436**.
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 81 — 2026-11-27
+
+- **Base** : `origin/dev` @ `eeef2d536`. La PR #20710 du cycle 80 (#20459) était ouverte, sa CI en file d'attente.
+- **Branche** : `claude/determined-volta-ia9zts`, **PR #20716, fusionnée** (`467263ce2`).
+- **Objectif** : **#20300** (doublon #20436). Sur iOS, la grâce du fondu des commandes d'appel se mesure sur l'horloge monotone.
+- **Coordination** :
+  - `apps/ios/tasks/routine-appels.md` n'a aucun point sur `CallControlGlass.swift` ;
+  - la routine iOS n'a fait aucun commit sous `Features/Call/Views/` depuis le 2026-11-24 ;
+  - aucune branche vivante n'écrit ce fichier.
+- **Livré** (`apps/ios/` seulement, 3 fichiers) :
+  - `CallChromeFadeGrace` (`Features/Call/Models/CallChromeInteraction.swift`) : l'instant de masquage, en secondes de `CallMonotonicClock`, et `acceptsTouches(isVisible:now:)`.
+  - `CallChromeVisibility.acceptsTouches` : un intervalle négatif ou NaN vaut un fondu achevé. Le pire cas est sans gravité : le toucher atteint la scène et rallume le chrome.
+  - `CallChromeVisibilityModifier` (`CallControlGlass.swift`) ne lit plus `Date()`. Durée du fondu, `.revive`, `hidden()` et animation sont inchangés.
+- **Tests** :
+  - 8 nouveaux tests dans `CallChromeInteractionTests` : recul d'horloge, bornes du fondu, absence de masquage, et une garde de texte (pas de `Date()`, `Date.now` ni `timeIntervalSince`).
+  - Le rouge n'a pas pu être constaté : pas de Swift dans le conteneur. Il se raisonne par mutation, et 4 mutations sont attrapées (QA).
+  - **`ios.yml` run 46044079660 sur `a565f6c92`** (qui contient `dev`) : build vert, **27/27** `CallChromeInteractionTests`.
+  - Gardes iOS (house rules, cohésion, inscription, couleurs) : ok sur l'arbre fusionné.
+- **QA** (indépendante) : favorable avec réserves.
+  - Pas de risque Swift 6 : isolation MainActor par défaut, et des précédents compilent déjà (`PlayerBannerHost.swift:396`, `CallCaptionsViews.swift:253`).
+  - Réserve : la garde de texte est une liste d'interdits.
+- **Suivi ouvert** : **#20715**. Le jumeau du kit SDK `MeeshyGlassPillStow` mesure encore son retrait sur `Date()`.
+- **PR #20710 (cycle 80)** :
+  - `dev` fusionnée dans la branche.
+  - Suites d'appel de la passerelle sur l'arbre fusionné : 56 suites et 783 tests verts, dont `tsc-never-loaded-tests-ratchet`.
+  - CI `ci.yml` 46036890384, sur `9d8bac4dc` : passerelle tranches 1, 2 et 3 vertes.
+  - Deux rouges, tous deux hors du lot :
+    - `Tests · shared` : `swift-socket-payload-shape-gate`, `user:preferences-updated` réparé par #16858 mais resté dans l'inventaire. Ce rouge est **aussi sur `dev`** (run 46027378749), et quatre PR ouvertes le corrigent (#20691, #20695, #20706, #20714).
+    - `Tests · web` : `CommunityInviteSheet`. Il n'est pas reproduit en local (3/3, trois fois, sur l'arbre fusionné), et le diff ne touche pas le web. Une relance des jobs rouges est demandée.
+- **Limites** : rien n'a été vérifié sur appareil. Les files de runners ont imposé plus d'une heure d'attente par run.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR #20710 n'est pas fusionnée : lire la relance de `Tests · web` sur le run 46036890384. Si elle est verte, ou si `dev` est revenue au vert entre-temps, fusionner `dev` dans la branche, puis la PR.
+1. **#20709** (la bulle de résumé reçoit le relevé tardif, après #20710), **#20715** (SDK), **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 82 — 2026-11-27
+
+- **Base** : `origin/dev` @ `467263ce2`. La PR #20710 du cycle 80 (#20459) était ouverte, bloquée par un rouge de `dev` (`Tests · shared`, `swift-socket-payload-shape-gate`).
+- **Branche** : `claude/determined-volta-gjaeas`, **PR #20727, fusionnée** (`a6d6fc9da1`).
+- **Objectif** : **#20715**. La pilule de verre du kit iOS mesure la grâce de son retrait sur l'horloge monotone. C'est le jumeau SDK du lot #20300.
+- **Coordination** : aucune branche vivante n'écrivait `MeeshyGlassPill*`.
+- **Livré** (`packages/MeeshySDK/` seulement, 3 fichiers, +69/−10) :
+  - `MeeshyGlassPillStow.swift` : `stowedAt` et `clock` deviennent des `ContinuousClock.Instant`. Plus aucun `Date()`. Durée, animations, `hidden()`, `onRevive`, hit-testing et accessibilité sont inchangés.
+  - `MeeshyGlassPillPresenceRule` : rangée, la pilule n'accepte un toucher que si `0 ≤ stowedFor < durée`. Un intervalle négatif ou NaN vaut donc un retrait achevé. Nouvelle fonction pure `stowedFor(since:now:)`, qui rend ∞ quand la pilule n'est pas rangée.
+  - Aucun appelant existant ne change de résultat. Le chrome d'appel de l'application avait déjà son garde `>= 0` (#20300). Les vecteurs K10 (`docs/product/kit/K10-MeeshyGlassPill.vectors.json`) ne sont lus que par iOS, et restent vrais.
+- **Tests** (Swift Testing, `MeeshyGlassPillTests`) :
+  - `presence_acceptsTouches_unreliableInterval` : négatif, ±∞, NaN et bornes, avec ou sans « réduire les animations ».
+  - `presence_stowedFor_monotonic` : `nil`, 0, +100 ms, +250 ms et −50 ms.
+  - `source_stowReadsTheMonotonicClock` : garde de texte.
+  - Garde existante renforcée.
+  - Le rouge se raisonne par mutation (7 mutations recensées). Le conteneur n'a pas de Swift.
+  - **`sdk-tests.yml` run 46065301468 sur `7e4cb886ac` : vert** (build, 6 tranches, 7 717 tests passés, 0 échec). Les témoins ne sont pas nommés dans la console, qui tourne en `-quiet`, et le proxy refuse l'artefact xcresult. Leur passage se déduit de la sélection de la tranche 6 et de son zéro échec.
+  - Gardes iOS sur les arbres fusionnés : house rules (42), cohésion, inscription (2 076) et couleurs, toutes ok.
+- **QA** (`auditeur-adversarial`) : favorable avec réserves. Les réserves sont la compilation, prouvée depuis par la CI, et une source double, ouverte dans **#20726**. Elle a vérifié la disponibilité sur iOS 16, l'isolation Swift 6 et l'inventaire des appelants.
+- **PR #20710 (cycle 80)** :
+  - `dev` (`7e0ba3f7c0`, qui contient le correctif #20691 de la garde shared) a été fusionnée dans la branche, ce qui donne `4e42d0f96f`.
+  - En local : les 3 suites du lot passent (36 tests sur 36), et `tsc` sort en 0.
+  - `ci.yml` run 46067733063 : encore en cours à l'échéance, sans aucun rouge. Les tranches passerelle 1 à 3, `shared`, web et Trivy sont vertes.
+- **Limites** : rien n'a été vérifié sur appareil. Les files de runners imposent toujours plus d'une heure par run.
+
+### Cycle suivant : par où reprendre
+
+0. **PR #20710** : lire le Verdict du run 46067733063. S'il est vert, fusionner `origin/dev` dans la branche (règle #18654 ; les commits récents ne touchent pas les fichiers d'appel), puis fusionner la PR. S'il est rouge, comparer avec la tête de `dev`.
+1. **#20709** (la bulle de résumé reçoit le relevé tardif, après #20710), **#20726** (une seule source de la grâce), **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933.
+
+## Cycle 83 — 2026-11-27 / 28
+
+- **Base** : `origin/dev` @ `a6d6fc9da`, puis `9611f7271` (fusion de #20710).
+- **PR #20710 (cycle 80, #20459) : fusionnée** dans `dev` (`9611f7271`). Tous les jobs du `ci.yml` 46067733063 étaient verts (seul « Verdict CI » attendait un runner). `dev` @`a6d6fc9da` a été fusionnée dans la branche sans conflit, puis 55 suites et 745 tests d'appel, `tsc-never-loaded-tests-ratchet` compris, et `tsc` à 0 ont été rejoués sur l'arbre fusionné. #20459 est fermée. La branche distante `claude/determined-volta-4f5f06` n'a pas pu être supprimée (le proxy refuse `DELETE refs`). Elle est contenue dans `dev`.
+- **Branche** : `claude/determined-volta-20709`.
+- **Objectif** : **#20709**. La bulle de résumé d'appel reçoit le relevé tardif, et la qualité d'un appel terminé suit une règle explicite.
+- **Livré** (`services/gateway/` seulement) :
+  - `services/calls/callSummaryLateRefresh.ts` (nouveau) : un relevé tardif (`departed`) qui change les mesures persistées réédite en place la bulle terminale (`{...metadata, bytesTotal, bytesEstimated, networkQuality}`, même jeu de clés) et part par le même `message:edited` que la bascule « en cours » → terminal.
+    - Rien si rien n'a changé.
+    - Écriture conditionnée par `updatedAt`, P2025 ⇒ renonce.
+    - Bulle effacée ou encore « call-live » non touchée.
+    - Regroupement par appel : au plus une édition en cours et un rattrapage.
+  - `services/calls/callSummaryFacts.ts` (nouveau) : projection lue par la pose et par le rafraîchissement, extraite de `CallService`.
+  - `callStatsPersistence.ts` : `persistCallStats` rend « a changé ». Deux règles nommées : `liveReportOverwritesQuality` (appel en cours : le dernier relevé fait foi, comme avant) et `endedCallReportOnlyDegradesQuality` (appel `ended`/`missed`/`rejected`/`failed` : un relevé ne peut que dégrader).
+  - `CallService.ts` −34 lignes, `CallEventsHandler.ts` −1 : câblage seul. Aucun payload ni événement nouveau.
+- **Tests** :
+  - Rouge prouvé (`dc88bfa16`, tests seuls) : 7 échecs sur 11.
+  - 4 suites neuves, dont celle de la QA (`callSummaryLateRefresh-qa.test.ts`).
+  - Sur l'arbre fusionné avec `9611f7271` : `[Cc]all|orphaned-sender-repair-surface-guard|gateway-file-size-budget|tsc-never-loaded-tests-ratchet` donne **188 suites et 2 201 tests verts**, et `tsc` sort en 0. L'orchestrateur a rejoué les 3 suites du lot : 19 sur 19.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**. Mutations : 9 attrapées par le lot, 4 survivantes tuées par les témoins QA (`db20ecccc`), 1 quasi équivalente.
+  - R6 corrigée : un `every` sur un tableau vide dans `CallService.summary.test.ts`.
+  - R1 à R4 ouvertes dans **#20747** :
+    - R1 : course pendant la pose du résumé ;
+    - R2 : lecture de la `CallSession` avant le `Message`, entre deux instances ;
+    - R3 : `withActivity` rejoué, bulle miroir non mise à jour ;
+    - R4 : scellé d'obsolescence non consulté.
+  - R5 (gonflement des octets, préexistant) reste borné par le limiteur.
+- **Limites** :
+  - Requêtes Prisma non exercées sur un vrai MongoDB (`update` avec `updatedAt` dans un `where` unique, `isSet: false`, `notIn`).
+  - Aucune recette staging. Rendu de la bulle éditée non vérifié sur les clients.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20709 n'est pas fusionnée : lire son `ci.yml` en `workflow_dispatch`. S'il est vert, fusionner `dev` dans la branche, puis la PR.
+1. **#20747** (R1 et R2 d'abord : ce sont elles qui rouvrent le critère de #20709), **#20726**, **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging, à étendre au relevé tardif), #11932, #12236, #16933.
+
+## Cycle 84 — 2026-11-28
+
+- **Base** : `origin/dev` @ `829707d07`. La PR #20749 du cycle 83 (#20709) était ouverte.
+- **PR #20749 (cycle 83, #20709) : fusionnée** (`1d56c70f6`).
+  - `ci.yml` 46086638764 sur `3f287416c` : succès, sur tous les jobs.
+  - `dev` @`829707d07` a été fusionnée dans la branche sans conflit (`62d12e989`). Les nouveaux commits de `dev` ne touchent que les posts et les relations.
+  - Rejoué sur l'arbre fusionné : `tsc` sort en 0, et on obtient 189 suites et 2 209 tests verts.
+  - #20709 est fermée.
+- **Branche** : `claude/determined-volta-20747`.
+- **Objectif** : **#20747**, les réserves R1 à R4 de la bulle de résumé tardive.
+- **Livré** (`services/gateway/` seulement) :
+  - **R1** : après une pose réussie et non scellée, `postCallSummary` relance le rafraîchisseur. Un relevé persisté pendant la pose n'est donc plus perdu.
+  - **R2** : `refreshEndedCallSummaryMeasures` lit les données dans cet ordre :
+    1. l'ancre de la `CallSession` (`conversationId`, `originConversationId`) ;
+    2. les bulles et leur `updatedAt` ;
+    3. les faits.
+
+    Si les faits relus portent une autre conversation que l'ancre, rien n'est fait. La garde est conservée parce que `callConversationRebranch` peut déplacer une session vivante.
+  - **CAS perdu** (réserve 1 de la QA) : une passe qui reçoit `P2025` se relance, au plus deux fois (`MAX_CONFLICT_RERUNS`). Avec un P2025 permanent, il y a 3 écritures tentées, puis on renonce sans diffuser.
+  - **R3** :
+    - un troisième diffuseur (`setMessageMeasuresBroadcaster`) émet le même `message:edited`, sans `announceConversationActivity`. Une édition de mesures ne remonte donc plus la conversation dans la liste.
+    - La bulle miroir de la conversation d'origine (#19650) reçoit les mêmes mesures, avec le même CAS, quand elle est terminale.
+    - La bascule « en cours » → terminal garde son annonce d'activité.
+  - **R4** : le scellé d'obsolescence (#14643) est consulté avant chaque rediffusion.
+  - `CallEventsHandler.ts` : solde de −2 lignes. Aucun payload, événement ni schéma ne change.
+- **Tests** :
+  - Rouge constaté : 10 échecs sur 37 (`1d4e63d4b`), puis 2 sur 26 pour la relance bornée (`e60000dcd`).
+  - Sur l'arbre fusionné avec `dev` @`c5d6abae4`, avec le motif `[Cc]all|MeeshySocketIOManager|message-new|orphaned-sender-repair-surface-guard|gateway-file-size-budget|gateway-test-file-size-budget|tsc-never-loaded-tests-ratchet` : **200 suites et 2 693 tests verts**, et `tsc` sort en 0. Résultat rejoué par l'orchestrateur.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 8 mutations : 6 attrapées par le lot, M2 (ordre des lectures) attrapée par le témoin QA (`67246cc5c`), et M7 (garde d'ancre) attrapée par le témoin ajouté ensuite.
+  - Réserves 1 (CAS perdu) et 3 (garde sans témoin) : corrigées dans le lot (`9345ae88f`).
+  - Réserve 4 (pas de relance sur une pose nulle, un diffuseur absent ou un réessai) : choix assumé, documenté dans `callSummaryLateRefresh.ts`. Le rattrapage repose alors sur le prochain relevé tardif.
+- **Limites** :
+  - Le CAS `update({ where: { id, updatedAt } })` n'a pas été exercé sur un vrai MongoDB. Deux écritures dans la même milliseconde le rendraient inopérant.
+  - Aucun essai sur plusieurs instances, ni en staging.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20747 n'est pas fusionnée : lire son `ci.yml` en `workflow_dispatch`. S'il est vert, fusionner `dev` dans la branche, puis la PR.
+1. **#20726** (une seule source de la grâce, iOS et SDK), **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging, à étendre à la bulle tardive et à son miroir), #11932, #12236, #16933.
+
+## Cycle 85 — 2026-11-28
+
+- **Base** : `origin/dev` @ `92950be45`. La PR #20774 du cycle 84 (#20747) était déjà fusionnée (`24baa401f`). L'issue restait ouverte : elle a été fermée, avec sa preuve en commentaire.
+- **Branche** : `claude/determined-volta-20726`, qui contient `dev` @`75125484c`.
+- **Objectif** : **#20726**. La grâce de retrait n'a plus qu'une source, et la conversion `Duration` → secondes non plus.
+- **Livré** (iOS + SDK + doc du kit, aucun fichier de `Features/Call/Views/`) :
+  - `MeeshyCore/Utils/Duration+TimeInterval.swift` (nouveau) : `Duration.timeInterval`, la seule lecture `secondes + attosecondes / 1e18`. Elle est appelée par `CallMonotonicClock.seconds`, `MeeshyGlassPillPresenceRule.stowedFor` et `ScrollMotionFromOffset` (le `seconds(_:)` privé de ce dernier est retiré).
+  - `CallChromeVisibility.acceptsTouches` délègue à la règle du kit, sans garde propre. L'ancien `hiddenFor >= 0` répétait `stowedFor >= 0`.
+  - Les vecteurs K10 ont deux lignes de plus, `stowed`, `-0.05` → `false` (avec et sans « réduire les animations »). La loi est écrite dans `K10-MeeshyGlassPill.md`.
+- **Tests** :
+  - `DurationTimeIntervalTests` (SDK) : la conversion (0, 1,5 s, négatif, 1 attoseconde, 1 ns), une garde « aucune lecture de `attoseconds` hors de la source » (≥ 100 fichiers balayés) et la garde des trois sites.
+  - `CallChromeInteractionTests` : −0,05 caché ⇒ refus, visible ⇒ accepté, et une garde de texte « pas de garde propre ».
+  - Le rouge est raisonné par mutation (pas de Swift dans le conteneur). Les gardes de texte tombaient sur l'arbre d'avant.
+  - Gardes iOS rejouées sur l'arbre fusionné : house rules (42), cohésion, inscription (2 076) et couleurs, toutes ok.
+  - CI en `workflow_dispatch` sur `0ddd69494f` : `sdk-tests.yml` 46113339007 et `ios.yml` 46113341558.
+- **QA** (indépendante) : **favorable avec réserves**.
+  - Équivalence vérifiée cas par cas.
+  - Le seul écart numérique est le délai de défilement, passé de `* 1e-18` à `/ 1e18`. Il bouge d'un ulp pour certaines durées (environ 1e-17 s), et le nouveau résultat est le bon arrondi.
+  - Réserves 1 et 3 ouvertes en **#20788** (une 4e conversion, `StoryTrayProjection`, et la garde à élargir) et **#20789** (la loi de grâce K10 sur Android et le web). La réserve 4 (`nonisolated` redondant dans MeeshyCore) est inoffensive.
+- **Limites** : la compilation n'est prouvée que par la CI. Rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20726 n'est pas fusionnée : lire les runs 46113339007 (SDK) et 46113341558 (iOS). S'ils sont verts, fusionner `dev` dans la branche, puis la PR.
+1. **#20335** (iOS, à coordonner avec la routine iOS), **#20788**.
+2. #13775, #20348, #20257, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933, #20789 (kit, hors appels).
+
+## Cycle 86 — 2026-11-28
+
+- **Base** : `origin/dev` @ `be1f816c9`. La PR #20790 du cycle 85 (#20726) est fusionnée et l'issue fermée.
+- **Branche** : `claude/determined-volta-lk211d`.
+- **Objectif** : **#20348**. iOS, Android et le web lisent pareil une estimation de débit hors bornes et un RTT absent de la paire élue.
+- **PR** : #20798, vers `dev`. `dev` @`be1f816c9` et ses suivants sont fusionnés dans la branche.
+- **Livré** :
+  - **Débit.** `bitrateEstimate` (web), `CallStatValue.bitrateEstimate` (iOS, Android) et la borne nommée de 2 147 483 647 b/s. Une estimation non finie, ≤ 0 ou au-delà de la borne vaut « pas d'estimation ».
+    - Avant, Android saturait la valeur, donc le palier EXCELLENT. iOS gardait tout jusqu'à 2^53.
+    - `count` ne change pas pour les paquets et les octets.
+  - **RTT.** On lit la paire élue, puis l'`electionOrder`, puis le `roundTripTime` du premier `remote-inbound-rtp` de `streamOrder` dont la valeur est finie et ≥ 0.
+    - iOS et Android rendaient 0 au lieu de faire ce repli.
+    - Le web prenait l'ordre du relevé.
+  - **Collecte.** `roundTripTime` est ajouté aux clés numériques collectées : `RawEntry.numericKeys` sur iOS, `CallStatsCollector.NUMERIC_KEYS` sur Android. Il y manquait des deux côtés.
+- **Tests** :
+  - Rouge : `7f95b9665`. Web : 3 échecs sur 34. Android `:core:model` : référence non résolue.
+  - Vert :
+    - web `src/lib/calls/` : 2 511 tests passés, 0 échec ;
+    - `tsc` web : sortie 0 ;
+    - Android `jvm-check -PjvmCheckModelOnly` : `CallStatValueTest` à 30 sur 30 ;
+    - gardes iOS : house rules (42), cohésion, inscription (2 077) et couleurs, toutes ok.
+  - L'orchestrateur a rejoué `call-quality.test.ts` : 35 sur 35.
+  - Swift et `:sdk-core` ne sont prouvés que par la CI : `ci.yml`, `ios.yml` et `android.yml` sont lancés en `workflow_dispatch`.
+- **QA** (indépendante) : **favorable avec réserves**.
+  - 11 mutations par plateforme. Deux survivaient : un RTT infini, et `>= 0` changé en `> 0`. Le témoin `951134810` les tue.
+  - Aucun consommateur ne supposait la saturation.
+  - Aucun seuil RTT ne déclenche de raccrochage ni de redémarrage ICE.
+  - Réserve 3 ouverte en **#20797** : une `currentRoundTripTime` aberrante sur la paire élue ne cède pas au repli. C'est cohérent sur les trois plateformes, et ça l'était déjà avant le lot.
+- **Limites** :
+  - Rien n'a été vérifié sur appareil.
+  - Effet visible : sans `currentRoundTripTime` sur les paires, iOS et Android lisent maintenant le RTT réel au lieu de 0. Le palier, l'encodage et la survie en audio seul le suivent.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR #20798 n'est pas fusionnée : lire les runs `ci.yml`, `ios.yml` et `android.yml` lancés en `workflow_dispatch` sur sa tête. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer #20348.
+1. **#20797** (même zone, petit), **#20257** (causes de limitation iOS), **#20788**, **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20280, #20288, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 87 — 2026-11-28
+
+- **Base** : `origin/dev` @ `4636b84ed3`. La PR #20798 du cycle 86 (#20348) est fusionnée et l'issue fermée.
+- **Branche** : `claude/determined-volta-wdoo4c`.
+- **Objectif** : **#20797**. Une mesure de paire non finie ou négative compte comme absente, sur les trois miroirs.
+- **Livré** (web, iOS, Android ; aucun fichier de `Features/Call/Views/`) :
+  - `pairMeasure` parcourt `[élue] + electionOrder` et rend la première `currentRoundTripTime` finie et ≥ 0. À défaut, c'est le RTT du pair, puis 0.
+  - Le prédicat est partagé avec `remoteRoundTripTime` : `validMeasure` sur le web, `isValidMeasure` sur iOS et Android.
+  - Un 0 (et -0) reste une mesure : il arrête le repli.
+  - Avant, une paire élue NaN, infinie ou négative était ramenée à 0, ce qui donnait le palier « excellent ».
+  - Aucun payload, événement ni champ persisté ne change.
+- **Tests** :
+  - Rouge : `38255ad297`. Web : 4 échecs sur 2 517. Android `CallStatValueTest` : 4 échecs sur 35.
+  - Vert :
+    - web `src/lib/calls/` : 2 519 sur 2 519 ;
+    - `tsc` web : sortie 0 ;
+    - Android `jvm-check -PjvmCheckModelOnly` : 19 586 tests, 0 échec ;
+    - gardes iOS : house rules (42), cohésion, inscription (2 077) et couleurs, toutes ok.
+  - L'orchestrateur a rejoué `call-quality.test.ts` (41 sur 41) et `src/lib/calls/` (2 519 sur 2 519).
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - Les trois miroirs ont été comparés ligne à ligne.
+  - Mutations : 6 par miroir. Une survivait sur le web et sur Android (« seule la première paire suivante est validée »). Elle est tuée par `4c9ec58712`, qui ajoute 2 témoins par miroir, dont -0.
+  - Le mutant `typeof` du web est équivalent.
+  - Réserves : Swift n'est prouvé que par `ios.yml`, et Android que par `android.yml`.
+- **Limites** :
+  - Rien n'a été vérifié sur appareil.
+  - La paire de repli peut être une paire de sondage portant une valeur ancienne. C'était déjà le cas quand le champ était absent.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20797 n'est pas fusionnée : lire les runs `ci.yml`, `ios.yml` et `android.yml` lancés en `workflow_dispatch` sur sa tête. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer #20797.
+1. **#20257** (causes de limitation iOS), **#20280** (codec émis quand rien n'est reçu), **#20788**, **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20288, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 88 — 2026-11-28
+
+- **Base** : `origin/dev` @ `36e875bac`.
+  - La PR #20810 du cycle 87 (#20797) était encore ouverte. Elle avait trois CI vertes en `workflow_dispatch` sur `34d8ace5c` (`ci.yml` 46142788907, `ios.yml` 46142783206, `android.yml` 46142786226), et sa tête `4128a58b4` contenait `dev` @`89dd86fc4`.
+  - `dev` n'avait touché aucun fichier d'appel depuis. Rejoué sur l'arbre fusionné : `bun test src/lib/calls/` passe 2 519 sur 2 519, et `tsc` sort en 0.
+  - La PR est fusionnée (`36e875bac`) et #20797 est fermée.
+- **Branche** : `claude/determined-volta-mvmlel`.
+- **Objectif** : **#20280** et **#20257**, dans une seule PR (même réducteur, même test de codec).
+- **Livré** :
+  - **Codec (#20280).** Quand aucun `inbound-rtp` ne résout son codec, iOS (`CallStats.reduce`) et Android (`CallStats.reduce`) prennent le premier `outbound-rtp` de `streamOrder` qui se résout, comme `receivedCodecMime` sur le web. Sinon, `nil`. Le site unique est `streamCodecMime` sur chaque plateforme.
+  - Le `codecId` des `outbound-rtp` était déjà collecté, sur iOS (`RawEntry(id:type:raw:)`) comme sur Android (`CallStatsCollector.rawEntries`).
+  - **Causes de limitation (#20257).** iOS ne compte plus que `bandwidth`, `cpu`, `none` et `other` (`CallAnalyticsRecorder.limitationReasons`), comme `LIMITATION_REASONS` sur Android. Une cause inconnue ne peut plus devenir la cause dominante.
+  - Le test `test_reduce_codec_usesFirstInboundRTPCodecId` devient `…usesTheFirstInboundRTPOfTheStreamOrder` (règle #20221).
+- **Tests** :
+  - Rouge `e6e123503`. Android : 2 échecs sur 14 (`opus` attendu, `null` obtenu ; `VP8` attendu, `null` obtenu). iOS : rouge raisonné, faute de compilateur Swift.
+  - Vert Android : `jvm-check -PjvmCheckModelOnly --tests 'me.meeshy.sdk.model.call.*'` passe 2 316 tests, 0 échec.
+  - Gardes iOS : inscription (2 078), house rules (42), cohésion et couleurs, toutes ok.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - Mutations Android : 7 au total, dont 6 tuées par le lot.
+  - La 7e, « le repli lit tout type sauf `inbound-rtp` », survivait. Elle compte en pratique, parce que les `remote-*-rtp` portent un `codecId`. Elle est tuée par `15f06150f`, qui ajoute un témoin Android et son miroir iOS.
+  - Sur iOS, par raisonnement : retirer `none` ou `other` survivait. C'est tué par `test_payload_noneOrOtherAlone_isTheDominantCause`.
+  - La passerelle accepte n'importe quel codec (`z.string().max(50)`) et n'importe quelle cause (`max(20)`, une cause inconnue est repliée sur `other`). Rien ne change dans la charge.
+  - Réserves :
+    1. `codec` peut maintenant être le codec ÉMIS, comme sur le web. Un lecteur de l'analytique ne doit pas le lire comme « reçu ».
+    2. Le découpage d'un mime mal formé diffère entre le web et le natif, depuis avant ce lot : ouvert en **#20829**.
+    3. Le témoin Android de `other` manque : ouvert en **#20830**.
+- **Limites** :
+  - Swift n'est prouvé que par `ios.yml`.
+  - Rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20280 et #20257 n'est pas fusionnée : lire les runs `ios.yml` et `android.yml` lancés en `workflow_dispatch` sur sa tête. S'ils sont verts, fusionner `dev` dans la branche, puis la PR.
+1. **#20830** (petit, Android), **#20829** (trois miroirs), **#20788**, **#20335** (iOS, à coordonner avec la routine iOS).
+2. #13775, #20288, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 89 — 2026-11-28
+
+- **Base** : `origin/dev` @ `8d4c79d8a`. La PR #20831 du cycle 88 (#20280, #20257) a été fusionnée pendant ce cycle (`178cb2eb9`), après que `ios.yml` 46159923401 est passé au vert et que `dev` a été fusionnée dans sa branche (`4140a20d4`, gardes iOS rejouées sur l'arbre fusionné).
+- **Branche** : `claude/determined-volta-l6lpqr`.
+- **Objectif** : **#20288**. Sur Android, le chrono d'un film de montage pendant l'appel ne saute plus quand l'heure murale change.
+- **Livré** (Android seulement) :
+  - L'ancre `recordingStartedAtMillis` et le chrono lisent la même horloge monotone, `CallClock.elapsedMs`, par `callCaptureClock(clock)`.
+  - La durée est une loi pure, `CallCaptureMachine.recordingElapsedMillis`, bornée à ≥ 0, et `null` hors film. Le composable `CallCaptureRecordingStop` la reçoit en paramètre et ne lit plus `System.currentTimeMillis()`.
+  - Les noms de fichiers en galerie (`stamp`) restent à l'heure murale. Rien de persisté ni d'envoyé ne change de sens.
+- **Tests** :
+  - Rouge : `0fa63212f`, une erreur de compilation (`recordingElapsedMillis` non résolu).
+  - Vert : `62b713553`. `CallCaptureMachineTest` passe 12 tests sur 12 avec `jvm-check -PjvmCheckModelOnly`.
+  - Le témoin `CallCaptureControllerTest` (heure murale −1 h, monotone +3 s, durée attendue 3 000 ms) n'est prouvé que par `android.yml`.
+- **QA** (indépendante) : **favorable avec réserves**.
+  - Mutations :
+    - M1, retirer `coerceAtLeast` : tuée, mesurée.
+    - M2, rendre 0 hors film : tuée, mesurée.
+    - M3 et M4, revenir à l'heure murale dans le contrôleur : tuées par raisonnement.
+    - M5, revenir à l'heure murale dans le composable : **survit**.
+  - Réserves ouvertes : **#20844** (témoin du câblage et `rememberUpdatedState`) et **#20843** (iOS garde le même défaut, dans `CallModeCarousel.swift`, à coordonner avec la routine iOS).
+- **Limites** : rien n'a été vérifié sur appareil. `:feature:calls` ne compile pas localement, il n'est prouvé que par `android.yml`.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR #20845 (#20288) n'est pas fusionnée : lire son run `android.yml` en `workflow_dispatch`. La tentative 1 de 46172114109 n'est tombée que sur `:feature:chat` `ContactCardAccountsUiTest` (`ComposeTimeoutException`), hors du lot et vert sur `dev`. Ensuite, fusionner `dev` dans la branche, puis la PR.
+1. **#20829** (mime mal formé, trois miroirs), **#20830** (témoin `other` sur Android), **#20844**, **#20788**.
+2. #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 90 — 2026-11-28
+
+- **Base** : `origin/dev` @ `f841d88d1`. La PR #20845 du cycle 89 (#20288) avait été fusionnée (`f841d88d1`), et #20288 était fermée.
+- **Branche** : `claude/determined-volta-i6gkph`.
+- **Objectif** : **#20829** et **#20830**. Le nom de codec se tire d'un `mimeType` par une seule règle sur les trois miroirs, et Android a un témoin pour chacune des causes de limitation `none` et `other`.
+- **Livré** :
+  - **La règle (#20829)** : le nom de codec est le segment qui suit le premier `/`, jusqu'au suivant. S'il est vide ou s'il n'y a pas de `/`, il n'y a pas de codec.
+  - Le site unique est `subtype` sur le web (`call-quality.ts`), `CallStats.codecName` sur Android et `CallStats.codecName(fromMime:)` sur iOS.
+  - Avant : iOS et Android rendaient le mime entier quand il n'avait pas de `/`, rendaient `"audio"` pour `"audio/"` et prenaient le dernier segment, et le web rendait `""` pour `"audio/"`.
+  - Sur le fil, un codec absent part en `"unknown"` sur les trois clients. Le schéma de la passerelle (`codec: z.string().max(50)`) ne change pas.
+  - **Le témoin (#20830)** : `CallAnalyticsMediaTest`, « none seul et other seul deviennent chacun la cause dominante ».
+- **Tests** :
+  - Rouge `0709cc55a`. Web : 2 519 réussis et 1 échec (`Received: ""` pour `audio/`). Android : `CallStatsTest`, 42 tests et 1 échec.
+  - Vert `a0b346aa9`. Web : `bun test src/lib/calls/` passe 2 520 sur 2 520 (rejoué par l'orchestrateur sur `call-quality.test.ts` : 44 sur 44). Android : `jvm-check -PjvmCheckModelOnly` sur `call.*` passe 2 325 tests, sans échec.
+  - Gardes iOS : house rules (42), cohésion, inscription (2 078) et couleurs, toutes ok.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 13 mutations mesurées sur le web et sur Android. Toutes sont tuées sauf W3 (retirer la garde `includes('/')` sur le web), qui est équivalente.
+  - La mutation « retirer `other` de `LIMITATION_REASONS` » est tuée par le nouveau témoin.
+  - Les trois miroirs sont identiques sur `""`, `"/"`, `"audio//x"`, `"/opus"`, `"video/VP8/extra"` et sur les espaces.
+  - Réserves ouvertes : **#20861** (iOS découpe en graphèmes, pas en scalaires ; sans effet sur les mimes ASCII) et **#20862** (le codec retenu pour le bilan d'appel diverge entre les miroirs ; Android envoie toujours `"unknown"`).
+- **Limites** : Swift n'est prouvé que par `ios.yml`, et rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20829 et #20830 n'est pas fusionnée : lire les runs `ios.yml` 46187779013 et `android.yml` 46187782163 sur `a0b346aa9`. S'ils sont verts, fusionner `dev` dans la branche, puis la PR.
+1. **#20862** (Android n'envoie jamais le codec réel), **#20844**, **#20861**, **#20788**.
+2. #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 91 — 2026-11-28
+
+- **Base** : `origin/dev` @ `4b08245a4`. La PR #20863 du cycle 90 (#20829, #20830) était fusionnée, et les deux issues étaient fermées.
+- **Branche** : `claude/determined-volta-l9oqzg`.
+- **Objectif** : **#20862**. Le codec du bilan d'appel (`call:analytics`) suit la même règle sur les trois miroirs : le dernier codec NON NUL relevé pendant l'appel, sinon `"unknown"`, coupé à 50 unités.
+- **Livré** (le web, référence, ne change pas) :
+  - **Android** : `CallQualitySample.codec` est porté par `WebRtcCallQualitySampler` ; `CallAnalytics.plusSample` garde le codec précédent si l'échantillon n'en a pas ; `wireFields` envoie `(codec ?: "unknown").take(50)` au lieu de la constante `"unknown"`.
+  - **iOS** : `CallAnalyticsRecorder.recordCodec(_:)` ignore `nil`, appelé à côté de `recordMedia` dans `didCollectStats`. Le payload lit le codec du recorder ; `CallAnalyticsContext` n'a plus de champ `codec`, et `lastKnownStats?.codec` n'est plus lu pour l'analytique. `resetAccumulators` l'oublie entre deux appels.
+  - Aucun schéma, événement ni champ du fil ne change (`codec: z.string().max(50)`, `call-schemas.ts:463`). La passerelle reçoit désormais de vrais codecs depuis Android.
+- **Tests** :
+  - Rouge `734b5f7dd` : Android échoue à la compilation (`No parameter with name 'codec'`), iOS aussi (`recordCodec` absent, raisonné).
+  - Vert `d2dab868e` : `jvm-check -PjvmCheckModelOnly --tests 'me.meeshy.sdk.model.call.*'` passe 2 330 tests, 0 échec (`CallAnalyticsTest` : 20, dont 5 nouveaux). Gardes iOS : house rules (42), cohésion, inscription (2 078), couleurs : toutes ok.
+  - `:feature:calls` (témoin du sampler) et XCTest ne sont prouvés que par `android.yml` 46203347306 et `ios.yml` 46203345694 (`workflow_dispatch` sur `d2dab868e`).
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**. 12 mutations : 7 Android mesurées et tuées, 1 Android et 3 iOS raisonnées et tuées ; **I4 survit** (retirer l'appel `recordCodec` du délégué iOS).
+  - Réserves ouvertes : **#20882** (témoin de comportement du relevé iOS), **#20883** (iOS ne relève pas pendant une reconnexion ; coupe par graphème), **#20884** (le résumé persisté Android perd le codec, antérieur au lot).
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20862 n'est pas fusionnée : lire les runs `ios.yml` 46203345694 et `android.yml` 46203347306. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer #20862.
+1. **#20884** (petit, Android), **#20882** (iOS), **#20844**, **#20861**, **#20788**.
+2. #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 92 — 2026-11-29
+
+- **Base** : `origin/dev` @ `24a17f99b`. La PR #20885 du cycle 91 (#20862) était fusionnée, et #20862 était fermée.
+- **Branche** : `claude/determined-volta-fzy9fu`, **PR #20904**.
+- **Objectif** : **#20884**. Sur Android, le résumé de qualité persisté à la fin d'un appel (`CallQualitySummaryStore`) porte le codec, avec la même règle que l'analytique (#20862).
+- **Livré** (Android seulement) :
+  - `CallQualitySample.toPersistedStats(lastKnownCodec)` prend le codec du dernier relevé, sinon le dernier codec non nul de l'appel, sinon `null`. `"unknown"` n'est jamais persisté.
+  - `CallAnalyticsController.persistSummary` passe `analytics?.codec`, qui est encore posé puisque `persistSummary` précède `analytics = null` dans `report`.
+  - Ni la clé, ni le type stocké, ni le fil ne changent.
+- **Tests** :
+  - Rouge `ce1993467` : `No parameter with name 'lastKnownCodec'`.
+  - Vert `ac63191e4` : `jvm-check -PjvmCheckModelOnly --tests 'me.meeshy.sdk.model.call.*'` passe 2 333 tests, 0 échec.
+  - Témoins `:feature:calls` (`CallAnalyticsSnapshotsTest`) : celui du câblage, plus deux ajoutés par la QA (`aa59911a6`) : aucun codec ni aucune statistique d'un appel précédent n'arrive dans le résumé du suivant. Ils ne sont prouvés que par `android.yml`.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 10 mutations : 5 mesurées et tuées ; 5 raisonnées, dont 2 survivaient (pas de remise à zéro de `analytics` ou de `lastSample` dans `begin()`) avant les deux témoins ajoutés.
+  - Réserve faible : le codec persisté n'est pas coupé à 50 caractères comme sur le fil, sans impact (valeur négociée localement par WebRTC).
+- **Limites** : `read()` du résumé n'a aucun lecteur en production. Le gain est latent, jusqu'à ce qu'un écran le relise. Rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR #20904 n'est pas fusionnée : lire son run `android.yml` en `workflow_dispatch` sur la tête de la branche. S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #20884.
+1. **#20882** (iOS), **#20844**, **#20861**, **#20788**.
+2. #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 93 — 2026-11-29
+
+- **Base** : `origin/dev` @ `7d230caa7`. La PR #20904 du cycle 92 (#20884) était fusionnée (`6411f6dc0`), et #20884 était fermée.
+- **Branche** : `claude/determined-volta-gcr9zp`.
+- **Objectif** : **#20882** (témoin de comportement du relevé du codec iOS) et **#20844** (témoin du chrono du film de montage Android, `rememberUpdatedState`).
+- **Livré** (tests surtout, un correctif Android sans effet visible) :
+  - **iOS (#20882)** : `CallManagerCodecRecordingTests` passe par le délégué réel `webRTCService(_:didCollectStats:…)`.
+    - En `.connected`, un relevé `opus` puis un relevé sans codec : le bilan dit `opus`.
+    - En `.reconnecting`, le bilan dit `unknown`.
+    - Le test restaure l'état du singleton et vide la file principale pour que la reprise des vocaux (`resumeAfterSystemCall`) tourne avant le test suivant.
+    - Aucun code de production touché. Le fichier est inscrit à la main au `project.pbxproj`.
+  - **Android (#20844)** : `rememberRecordingElapsed` porte la boucle du chrono et relit la dernière source par `rememberUpdatedState`. `CallCaptureRecordingChronoTest` (Robolectric) a 4 témoins :
+    1. la valeur affichée ;
+    2. le changement de source sans redémarrage ;
+    3. le câblage au vrai `CallCaptureController` ;
+    4. une garde de source qui refuse `currentTimeMillis`.
+- **Tests** : rien n'a pu être compilé ici (ni Xcode, ni AGP hors ligne). La preuve n'est que par `ios.yml` et `android.yml` en `workflow_dispatch`. Les gardes iOS sont vertes : house rules (42), cohésion, inscription (2 080), pbxproj, couleurs.
+- **QA** (`auditeur-adversarial`) : **favorable avec réserves**, 10 mutations raisonnées.
+  - iOS-1 à 3 et Android A-1 à A-4 sont tuées. A-5 n'est tuée que par la garde de texte. A-6 et A-7 survivent.
+  - La QA a corrigé un témoin Android probablement rouge sur le code juste (`waitForIdle` avant l'avance de l'horloge).
+  - La réserve 1 (effets de bord du singleton iOS) est soldée dans le lot. Les réserves 2 et 3 sont ouvertes en **#20928**.
+- **`dev` rouge sur Android, réparé dans le lot (#20936)** : depuis #20878, deux cliquets de `:sdk-ui` tombaient. `SheetExitRatchetTest` comptait 19 occurrences pour un plafond de 18, et `ReduceMotionRatchetTest` 104 pour 102. Le fichier en cause était `GamePhotoInvitationSlot.kt`. Il passe à `MeeshyAnimatedVisibility(value = banner)`, avec `meeshyEnter` / `meeshyExit` sous `LocalReduceMotion`. Aucun plafond n'est relevé.
+- **Preuves CI** (`workflow_dispatch`) :
+  - `android.yml` 46232617336, vert, sur `552348784`. Le run 46230895056, sur `9c34265df`, n'était tombé que sur ces deux cliquets : les 4 témoins du chrono y passaient déjà.
+  - `ios.yml` 46230897476, sur `9c34265df` : build vert et quatre tranches de tests vertes. La fusion de `dev` n'apporte aucun changement iOS.
+- **Limites** : rien n'a été vérifié sur appareil. Le test iOS pilote `CallManager.shared` dans un état actif (effets du `didSet`), ce qui est sans précédent dans la suite. S'il se montre instable, il faudra une couture qui évite le `didSet`.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR #20929 (#20882, #20844, #20936) n'est pas fusionnée : lire ses runs `ios.yml` et `android.yml` en `workflow_dispatch`. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer les deux issues.
+1. **#20905** (petit, Android), **#20928**, **#20861**, **#20788**.
+2. #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 94 — 2026-11-29
+
+- **Base** : `origin/dev` @ `1763a8204`. La PR #20929 du cycle 93 était fusionnée, et #20882 et #20844 étaient fermées.
+- **Branche** : `claude/determined-volta-j1a43h`.
+- **Objectif** : **#20928** et **#20905**.
+  - #20928 : le chrono du film de montage Android est lu par TalkBack, et son alignement à la seconde est tenu par un témoin.
+  - #20905 : le codec persisté est borné comme sur le fil.
+- **Livré** (Android seulement) :
+  - **#20928** : la rangée du chrono porte `contentDescription` « Enregistrement, m:ss » (nouvelle clé `call_mode_recording_elapsed`, `android-only`, dans les 7 langues). Avant, elle était muette (`clearAndSetSemantics { }`).
+  - Trois témoins Robolectric s'ajoutent à `CallCaptureRecordingChronoTest` :
+    1. « 0:01 » est lu depuis le vrai contrôleur ;
+    2. 5 400 ms plus 600 ms donnent « 0:06 », ce qui tue `delay(1_000L)` ;
+    3. une nouvelle source n'est lue qu'au tick suivant, ce qui tue l'ajout de clé à `produceState`.
+  - **#20905** : `CallAnalytics.boundedCodec` est la seule borne (50 unités), sur le fil comme dans `toPersistedStats`. Ni le fil ni la clé DataStore ne changent.
+- **Tests** :
+  - Rouge `601aeaf73` : 2 335 tests, 2 échecs. Vert `1b1e89e4a` : 2 335 tests, 0 échec (`jvm-check -PjvmCheckModelOnly --tests 'me.meeshy.sdk.model.call.*'`).
+  - Les témoins de `:feature:calls` ne sont prouvés que par `android.yml` (run 46244101093, `workflow_dispatch` sur `1b1e89e4a`).
+  - Gardes vertes : i18n `--check`, 219 tests i18n, budget de fichiers, arêtes de features.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 10 mutations, toutes tuées : 5 mesurées sur `core/model`, 5 raisonnées sur `:feature:calls`.
+  - Réserves ouvertes :
+    - **#20956** : iOS cache encore ce chrono à VoiceOver, à coordonner avec la routine iOS.
+    - **#20958** : recette TalkBack sur appareil, pour vérifier qu'il n'annonce pas la durée à chaque seconde.
+    - **#20959** : borne au magasin, pas seulement au producteur.
+- **Fusion** : la PR **#20960** est fusionnée après le run `android.yml` 46246599651, vert sur `2b4fd289a` (le run 46244101093 avait été interrompu par l'arrêt du runner). La PR **#20977** (branche `claude/determined-volta-mfkupp`), ouverte plus tard par une autre exécution de la routine sur les mêmes issues, fait doublon : elle est à fermer sans fusion.
+- **Limites** : rien n'a été vérifié sur appareil. Le verbosity-native `android:feature/calls` est à 549 libellés pour un budget de 519 : le dépassement existait avant le lot, qui en ajoute un.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20928 et #20905 n'est pas fusionnée : lire le run `android.yml` 46244101093 (ou un run plus récent sur la branche). S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer les deux issues.
+1. **#20959** (petit, Android), **#20861**, **#20788**, #20958 (appareil).
+2. #20956, #20883, #20843 et #20335 (iOS, à coordonner avec la routine iOS), #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 95 — 2026-11-29
+
+- **Base** : `origin/dev` @ `0865f0401`. La PR #20929 du cycle 93 était fusionnée. La PR #20977 du cycle 94 (#20905, #20928) était encore ouverte : son run `android.yml` 46258463171 n'était tombé que sur `:feature:kit` `KitCatalogSnapshotTest` (22 cas, `Failed to fetch maven artifact org.robolectric:android-all-instrumented`), une panne d'infrastructure hors du lot. `dev` a été fusionnée dans sa branche (`c8c32a4e0`, sans conflit) et `android.yml` relancé en `workflow_dispatch`.
+- **Branche** : `claude/determined-volta-9gj65b`.
+- **Objectif** : **#20861** (iOS cherche le `/` d'un mimeType parmi ses scalaires Unicode, comme le web et Android) et **#20788** (une `Duration` ne se lit en secondes que par `Duration.timeInterval`).
+- **Livré** :
+  - `CallStats.codecName(fromMime:)` parcourt `unicodeScalars` au lieu des graphèmes. Sur `"audio/\u{301}opus"`, `"\u{600}/opus"`, `"audio/\u{200D}opus"` et `"audio/opus/\u{301}"`, l'ancienne version divergeait du web et d'Android.
+  - `StoryTrayProjection.freshnessWindow` lit `expirySweepInterval.timeInterval`. La valeur reste 60 s.
+  - La garde `source_noAttosecondsOutsideTheSource` refuse aussi `.components.seconds` et `.components.attoseconds` hors de la source unique.
+  - Aucun fil, schéma ni fichier de `Features/Call/Views` n'est touché.
+- **Tests** :
+  - Rouge `dc82c46d5`. iOS, raisonné : le graphème `"/\u{301}"` n'est pas égal à `"/"`, donc la fonction rendait `nil`. La garde, simulée au `grep`, trouvait `StoryTrayProjection.swift:58`.
+  - Vert `90f896910`. Témoins de la QA : `bc56215d9`.
+  - Web : `bun test src/lib/calls/call-quality.test.ts`, 44 sur 44 et 112 `expect` (rejoué par l'orchestrateur).
+  - Gardes iOS : house rules (42), cohésion, inscription (2 080), couleurs (168 et 408) : toutes ok.
+  - Android ne tourne pas hors ligne (`libsignal-client`, 403 du proxy). Swift et Kotlin ne sont prouvés que par `ios.yml`, `sdk-tests.yml` et `android.yml`.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 21 entrées comparées sur les trois miroirs, 0 divergence.
+  - 12 mutations : W1 à W4 mesurées et tuées ; W5 et S2 (premier `/` par scalaire, nom par graphème) survivaient et sont tuées par `bc56215d9`.
+  - G2 et G3 (lecture des components en deux temps, ou sur deux lignes) survivent : ouvert en **#20996**.
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. La PR #20977 a été fermée sans fusion : elle faisait doublon avec la PR #20960 (même lot, #20905 et #20928), déjà fusionnée dans `dev` en `79f06f29f`. La branche `claude/determined-volta-mfkupp` est conservée, sans rien à reprendre.
+1. La PR #20997 (#20861, #20788) est fusionnée dans `dev` en `305ba083d`. Elle a été prouvée par `ios.yml` 46274574320, `sdk-tests.yml` 46274108544 et `android.yml` 46274577688. Les deux issues sont fermées.
+   - Avant de lancer un lot, relever les PR ouvertes de la routine sur les mêmes issues : deux exécutions ont livré #20905 et #20928 en double.
+   - #21011 (course de `AttachmentDownloadCenter.awaitEnd`, hors appels) peut rougir `android.yml` sans que le lot y soit pour quelque chose.
+2. **#20996**, #20975 et #20976 (iOS ; #20975 touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 96 — 2026-11-29
+
+- **Base** : `origin/dev` @ `3907da5ae`. Aucune PR de la routine n'était ouverte ; la PR #20997 du cycle 95 était fusionnée.
+- **Branche** : `claude/determined-volta-77fjzy`.
+- **Objectif** : **#20996**. La garde `source_noAttosecondsOutsideTheSource` refuse toute lecture de la propriété `.components` hors de `Duration+TimeInterval.swift`, y compris en deux temps (`let p = d.components`), par déstructuration ou sur deux lignes.
+- **Livré** (tests iOS seulement, un fichier : `DurationTimeIntervalTests.swift`) :
+  - `lecturesDeComponents(dans:admis:)` cherche `.components` non suivi de `(` et non prolongé par un identifiant, sur le code sans commentaires `//`.
+  - Les receveurs non-`Duration` sont admis fichier par fichier : `property` (`VCardParser.swift`), `color` (`CallFrameRenderer+OrnamentPieces.swift`). Un test exige que chaque entrée lise encore `.components`, pour que la liste ne se périme pas.
+  - Six témoins sur des chaînes littérales, dont la mutation « variable intermédiaire ».
+- **Tests** : rouge `e8e717be6`, vert `493c0ae1b`. Pas de Swift ici : l'expression a été rejouée en Python sur les 7 racines de la garde (5 040 fichiers, 0 lecture refusée, 4 lectures admises) et sur les six témoins. La preuve Swift est `sdk-tests.yml` en `workflow_dispatch` (run 46290621385).
+- **QA** (`auditeur-adversarial`) : **favorable avec réserves**. 11 mutations : 8 tuées, 3 survivent sans trou réel (` *` pour `\s*`, filtrage par ligne, liste admise globale). Réserve (a), une `extension Duration` ailleurs qui lit `components` sans point : ouverte en **#21022**.
+- **Limites** : aucune compilation locale.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #20996 n'est pas fusionnée : lire le run `sdk-tests.yml` 46290621385 (ou un plus récent sur la branche). S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #20996.
+1. **#21022** (petit), #20975 et #20976 (iOS ; #20975 touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 97 — 2026-11-29
+
+- **Base** : `origin/dev` @ `566cf1fa8`. La PR #21023 du cycle 96 (#20996) était fusionnée (`8243a7cae`). Aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-raoqh0`.
+- **Objectif** : **#21022**. La garde `Duration` refuse aussi une `extension Duration` / `extension DurationProtocol` écrite hors de `Duration+TimeInterval.swift`, où `components` se lit sans point.
+- **Livré** (tests iOS SDK seulement, un fichier : `DurationTimeIntervalTests.swift`) :
+  - `extensionsDeDuration(dans:)` et la garde `source_noDurationExtensionOutsideTheSource`, sur les 7 racines. Liste `extensionsAdmises` vide, avec sa garde de péremption. Contrôle positif : le balayage réel voit la source unique, qui reste exactement `public extension Duration {`.
+  - Le motif refuse aussi un préfixe qualifié (`ContinuousClock.Duration`, `Swift.DurationProtocol`) et une clause `where … Self == Duration` sur la même ligne. Il tolère `DurationFormatter` et `Duration.UnitsFormatStyle`.
+  - Réserves mineures de l'issue : `` d.`components` `` est refusé ; `receveurLu` remplace `contains("r.components")`, donc `property.components(` ne compte plus comme lecture.
+- **Tests** : rouge `eb34f2b69`, vert `f1da8d553`, correctif QA `1df848f58`. Pas de Swift ici : rejeu Python des motifs sur 5 040 fichiers (0 extension refusée, 0 lecture refusée, receveurs admis lus 3 et 1 fois) et sur tous les témoins (verts, rejoué par l'orchestrateur). Preuve Swift : `sdk-tests.yml` en `workflow_dispatch`, run 46324610142 sur `1df848f58`.
+- **QA** (`auditeur-adversarial`) : **favorable avec réserves**. 15 mutations, 13 tuées. Elle a trouvé et fermé un trou réel (alias d'horloge, `Self == Duration`). Réserves (alias local `typealias D = Duration`, `where` sur plusieurs lignes, survivant M15) : ouvertes en **#21075**.
+- **Limites** : aucune compilation locale ; le comportement ICU des motifs n'est prouvé que par la CI.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #21022 n'est pas fusionnée : lire le run `sdk-tests.yml` 46324610142 (ou un plus récent sur la branche). S'il est vert, fusionner `dev` dans la branche, puis la PR, et fermer #21022.
+1. La série des gardes `Duration` est au rendement décroissant : ne prendre #21075 que s'il ne reste rien de plus utile. Préférer #20975 et #20976 (iOS ; #20975 touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, puis #20185 (recette staging), #11932, #12236, #16933, #20789.
+
+## Cycle 98 — 2026-11-30
+
+- **Base** : `origin/dev` @ `0b0e5f0fa`. La PR #21076 du cycle 97 (#21022) était fusionnée (`f330499b5`), et aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-jb6dwv`.
+- **Objectif** :
+  - **#20959** : le magasin du bilan d'appel Android borne le codec à l'écriture et à la lecture.
+  - **#20976** : un témoin « pas encore » tient le chrono du film Android.
+- **Livré** (Android seulement) :
+  - **#20959** : `DataStoreCallQualitySummaryStore` applique `CallAnalytics.boundedCodec` dans `writeStats` comme dans `readStats`.
+    - `boundedCodec` passe d'`internal` à public, parce que le magasin vit dans `:feature:calls`. Il reste la seule borne.
+    - Ni la clé `codec` ni le format ne changent. Une valeur courte déjà stockée se relit à l'identique, et un témoin le vérifie.
+  - **#20976** : le témoin `the chrono does not tick before the next whole second` part de 5 400 ms et pose l'horloge à 6 100 ms. Après 450 ms, le chrono dit encore « 0:05 ». Après 200 ms de plus, il dit « 0:06 ».
+    - L'horloge est posée à 6 100 ms et non à 6 000 : à 6 000, la mutation `delay(value % 1_000L)` tomberait sur des `delay(0)` et gèlerait le test au lieu de le faire échouer.
+    - Aucun code de production ne change.
+- **Tests** :
+  - Commits : rouge `8b0c822c2`, vert `71f4803ce`, chrono `e9cf074ed`, témoin ajouté par la QA `ad1a3703d`.
+  - Gradle ne tourne pas ici (`libsignal-client` est refusé par le proxy). Seul le budget de fichiers a pu tourner en local, et il est vert.
+  - Preuve CI : `android.yml` 46342573905 (`workflow_dispatch` sur `ad1a3703d`) est **vert**, assemble et tests unitaires comme release R8.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 11 mutations raisonnées.
+  - `take` → `takeLast` survivait parce que tous les témoins de borne du dépôt utilisent des chaînes uniformes. La QA l'a tuée avec `ad1a3703d` (50 « a » suivis de 30 « z »).
+  - `delay(1_000L - value)`, avec un délai négatif, n'est tuée que par gel.
+  - Réserves ouvertes :
+    - **#21091** : `take(50)` peut couper une paire de substitution UTF-16, sur les trois miroirs.
+    - **#21092** : la marge du témoin du chrono n'est que d'environ 6 images.
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR du cycle 98 (#20959, #20976) n'est pas fusionnée : fusionner `dev` dans la branche et relancer `android.yml`. S'il est vert, fusionner la PR, puis fermer les deux issues.
+1. **#21092** (petit, Android) et **#21091** (trois miroirs, à faire avec #20883).
+2. #20975 (touche `Features/Call/Views`, à coordonner avec la routine iOS), #20883, #20843, #20335, #13775, #20958 (appareil), puis #20185 (recette staging), #11932, #12236, #16933, #20789. #21075 reste en dernier : son rendement est décroissant.
+
+## Cycle 99 — 2026-11-30
+
+- **Base** : `origin/dev` @ `c5b450ec6`, puis `d89ee30bb` fusionnée dans la branche. La PR #21095 du cycle 98 (#20959, #20976) était fusionnée (`e12cfaf7c`), et aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-tfojua`.
+- **Objectif** : **#21091**. La borne du codec d'appel rend au plus 50 unités UTF-16, la limite de `codec: z.string().max(50)`. Elle ne coupe jamais une paire de substitution, sur les trois miroirs.
+- **Livré** :
+  - Android : `CallAnalytics.boundedCodec` coupe à 49 quand la 50e unité est une moitié haute. Il reste la seule borne : il sert le fil, le résumé persisté et le magasin.
+  - Web : le `.slice(0, 50)` de `analyticsPayload` fait place à `boundedCodec`, qui applique la même règle.
+  - iOS : `clipped(_:utf16Limit:)` coupait déjà par graphème en comptant les unités UTF-16. Aucun code de production ne change ; seuls des témoins sont ajoutés.
+  - Une chaîne de 50 unités ou moins ressort identique, et l'ASCII long est toujours coupé à 50. Ni le fil ni le schéma ne changent.
+- **Tests** :
+  - Commits : rouge `e771fee45`, vert `f9db4b91f`, témoins ajoutés par la QA `1e2396859`.
+  - Web : `bun test src/lib/calls/` rendait 1 échec sur 2 521 au rouge. Au vert, 2 521 tests passent, puis 2 522 après les témoins de la QA. L'orchestrateur a rejoué `call-analytics.test.ts` sur l'arbre fusionné : 20 sur 20.
+  - Gardes iOS : inscription (2 080) et house rules (42) sont vertes.
+  - Ni Gradle ni Xcode ne tournent ici. La preuve d'Android et d'iOS est attendue des runs `android.yml` et `ios.yml` en `workflow_dispatch` sur la branche fusionnée.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**.
+  - 11 mutations mesurées sur le web. M6 (`isSurrogate` à la place de `isHighSurrogate`) et les bornes 0xD801 et 0xDBFE survivaient : le témoin « paire finissant sur la 50e unité » ne passait que par le court-circuit des chaînes de 50 unités ou moins. La QA les a tuées avec `1e2396859`, sur les trois miroirs.
+  - M4 et M5 survivent, mais elles sont équivalentes.
+  - Réserve : iOS coupe par grappe, alors qu'Android et le web coupent par point de code. Sur un drapeau ou une séquence ZWJ à cheval sur la limite, les trois miroirs ne rendent donc pas la même chaîne. Aucun codec réel n'est concerné. L'écart est consigné sur #20883, qui le nommait déjà.
+- **Limites** : rien n'a été vérifié sur appareil.
+
+### Cycle suivant : par où reprendre
+
+0. Si la PR de #21091 n'est pas fusionnée : lire les runs `android.yml` et `ios.yml` les plus récents sur `claude/determined-volta-tfojua`. S'ils sont verts, fusionner `dev` dans la branche, puis la PR, et fermer #21091.
+1. **#21092** (petit, Android), puis #20883 (fenêtre de relevé du codec sur iOS, et écart grappe ou point de code).
+2. #20975 (touche `Features/Call/Views`, à coordonner avec la routine iOS), #20843, #20335, #13775, #20958 (appareil), puis #20185 (recette staging), #11932, #12236, #16933, #20789. #21075 reste en dernier.
+
+## Cycle 100 — 2026-11-30
+
+- **Base** : `origin/dev` @ `66f5dd7ad`. La PR #21106 du cycle 99 (#21091) était fusionnée, et aucune PR de la routine n'était ouverte.
+- **Branche** : `claude/determined-volta-ww8w37`. **PR** : #21143, fusionnée dans `dev` (`8d428b4d5`).
+- **Choix** : #21092 et #20883 sont des suites de faible rendement. Le cycle a pris **#18728** (sécurité) : les routeurs HTTP vocal, audio et modèles TTS du traducteur n'avaient aucune authentification réelle. `get_user_id` fabriquait `"user_" + Authorization[-8:]`, et `/v1/tts` acceptait n'importe quel `voice_id`.
+- **Mesure** : aucun client du dépôt n'appelle ces routeurs. La passerelle n'appelle que `/translate`, `/translate/batch` et `/detect-language`.
+- **Livré** (traducteur seulement) :
+  - `src/api/service_auth.py::require_service_token`, posée au niveau des trois `APIRouter` (`dependencies=[…]`). Une route ajoutée ne peut donc pas l'oublier.
+  - Le jeton se présente dans `X-Service-Token`, comparé par `hmac.compare_digest` à `TRANSLATOR_SERVICE_TOKEN`, lu à chaque requête. Il ne passe jamais par `Authorization`, d'où `get_user_id` dériverait des identifiants.
+  - Fail-closed : variable absente ou vide, en-tête absent, vide ou faux ⇒ `401 {"detail":"Unauthorized"}`, identique dans tous les cas, sans journaliser la valeur. Aucune variable n'est posée en staging ni en production : ces routes y répondent toutes 401, ce qui est voulu à zéro usage.
+  - Inchangés : `/translate`, `/translate/batch`, `/detect-language`, `/health`, `/ready`, `/live`, `/metrics` et le ZMQ.
+- **Tests** :
+  - Commits : rouge `643a7ac66` (31 échecs, 4 succès), vert `7b6f81896` (35 succès), témoins de la QA `5c787a0c2` (62 succès).
+  - Sept suites existantes adaptées : seul le client de test change (`service_client`), aucune assertion.
+  - Suites voisines : 1 échec, 373 succès. L'échec (`test_12…::test_cache_behavior`, librosa absent) tombe à l'identique sur `origin/dev` nu.
+  - L'orchestrateur a rejoué `test_http_service_token.py` et `test_voice_job_http_owner.py` : 47 sur 47 avant la QA.
+  - CI : `ci.yml` en `workflow_dispatch`, run 46388520022. Les quatre jobs traducteur et tous les autres jobs ont réussi ; seul « Cadres de gloire · empiètement », qui ne lit pas le traducteur, tournait encore à la fusion.
+- **QA** (`auditeur-adversarial`, indépendante) : **favorable avec réserves**. 20 mutations, 18 tuées, 2 survivants équivalents (`not expected` retiré, `==` au lieu de `compare_digest`). Réserves ouvertes :
+  - **#21138** : `/debug/cache` et `/debug/clear-cache` sont ouverts. `/docs` et `/openapi.json` publient la carte des routes. `nginx/dev.conf` proxifie `/translate/` vers la racine du traducteur.
+  - **#21140** : l'identité `Authorization` des routes vocales n'est pas vérifiée. Tout détenteur du jeton parle au nom de n'importe qui. À retirer à zéro usage mesuré en production.
+  - **#21141** : aucune longueur minimale du jeton serveur, aucune normalisation des espaces.
+  - **#21142** : `/v1/audio/{filename}` masque `/v1/audio/stats`.
+- **Limites** : la branche distante n'a pas pu être supprimée (le proxy refuse l'écriture). Le déploiement réel et le comportement derrière uvicorn n'ont pas été vérifiés.
+
+### Cycle suivant : par où reprendre
+
+1. **#21138** (petit, sécurité, traducteur), puis #21141 et #21142.
+2. #21140 demande une mesure d'usage en production (journaux d'accès du port 8000) : la préparer pour le porteur, ne rien retirer avant.
+3. Puis la liste du cycle 99 : #21092, #20883, #20975 (à coordonner avec la routine iOS), #20843, #20335, #13775, #20958, #20185, #11932, #12236, #16933, #20789. #21075 reste en dernier.

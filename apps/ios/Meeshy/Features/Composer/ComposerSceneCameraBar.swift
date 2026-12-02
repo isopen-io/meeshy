@@ -91,6 +91,7 @@ struct ComposerSceneCameraBar: View {
     /// PLEIN dit déjà « ça enregistre ».
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.captureCountsDown) private var countsDown
 
     @AppStorage(ComposerCaptureGrid.storageKey) private var gridEnabled = false
     @AppStorage(ComposerCaptureSelfTimerDelay.storageKey) private var selfTimerDelay = 0
@@ -242,7 +243,7 @@ struct ComposerSceneCameraBar: View {
         }
     }
 
-    private static let barSpace = "composer.camera.bar"
+    nonisolated private static let barSpace = "composer.camera.bar"
 
     /// **Le flash.** Le toucher change son mode ; allumé, l'éclair joue DANS
     /// l'icône (#17463) et, caméra avant, la jauge paraît SOUS lui pour 2 s (#9566, #9753).
@@ -502,7 +503,7 @@ struct ComposerSceneCameraBar: View {
             GeometryReader { piste in
                 ForEach(Array(budgetSpans.enumerated()), id: \.offset) { _, part in
                     Capsule()
-                        .fill(part.live ? MeeshyColors.error : Color.white)
+                        .fill(part.live ? liveSpanColor : Color.white)
                         .frame(width: max(Self.minimumSpanWidth, piste.size.width * part.length - ecart),
                                height: piste.size.height)
                         .offset(x: piste.size.width * part.start)
@@ -515,6 +516,14 @@ struct ComposerSceneCameraBar: View {
     }
 
     private static let minimumSpanWidth: CGFloat = 4
+
+    /// Le compte à rebours de la caméra du fil (#21184) : sur les dix dernières
+    /// secondes du maximum, le temps restant paraît et la prise passe à l'orange.
+    private var countdown: CaptureCountdown {
+        countsDown && stage == .recording ? .of(elapsed: elapsed, limit: recordingBudget) : .free
+    }
+
+    private var liveSpanColor: Color { countdown.isClosing ? MeeshyColors.warning : MeeshyColors.error }
 
     private var elapsed: TimeInterval {
         ComposerCaptureSegments.elapsed(segments: segments, live: liveDuration, recording: stage == .recording)
@@ -541,6 +550,11 @@ struct ComposerSceneCameraBar: View {
             Text(ComposerCaptureTopRow.segmentBadge(compte))
                 .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .bold))
                 .foregroundStyle(.white.opacity(0.85))
+            if let remaining = countdown.remainingSeconds {
+                Text(ComposerRecordingTimer.remainingLabel(remaining))
+                    .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .bold, design: .monospaced))
+                    .foregroundStyle(MeeshyColors.warning)
+            }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
@@ -552,8 +566,30 @@ struct ComposerSceneCameraBar: View {
         // la minuterie EN MOTS — il lirait « 0:12 » comme une heure.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ComposerSceneCameraCopy.segmentCount(compte))
-        .accessibilityValue(MediaFormat.duration(elapsed, style: .spoken))
+        .accessibilityValue(chronoSpokenValue)
         .accessibilityAddTraits(.updatesFrequently)
+        .adaptiveOnChange(of: countdown.isClosing) { _, closing in
+            if closing { HapticFeedback.light() }
+        }
+    }
+
+    private var chronoSpokenValue: String {
+        let spoken = MediaFormat.duration(elapsed, style: .spoken)
+        guard let remaining = countdown.remainingSeconds else { return spoken }
+        return spoken + ", " + ComposerRecordingTimer.remainingSpoken(remaining)
+    }
+}
+
+/// La capture compte-t-elle à rebours avant son maximum ? Posé par la caméra du
+/// fil seulement (#21184) : story, post et réel gardent leur barre sans changement.
+private struct CaptureCountsDownKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var captureCountsDown: Bool {
+        get { self[CaptureCountsDownKey.self] }
+        set { self[CaptureCountsDownKey.self] = newValue }
     }
 }
 

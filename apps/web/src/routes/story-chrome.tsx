@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { lazy, Suspense, type CSSProperties, type ReactNode } from 'react';
 
 import type { ContentTrackingLink } from '@meeshy/shared/types/post';
 
@@ -109,7 +109,7 @@ export function StoryTopBar({
             onOpenChange={onOptionsOpenChange}
             items={[
               { key: 'save', label: translate(language, 'story.action.save'), glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />, onSelect: onSave },
-              { key: 'share', label: translate(language, 'story.action.share'), glyph: <GlyphSvg glyph={FEED_GLYPHS.shareNetwork} size={18} />, onSelect: onShare },
+              { key: 'share', label: translate(language, 'story.action.share'), glyph: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={18} />, onSelect: onShare },
               { key: 'imager', label: translate(language, 'media.viewer.imager'), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={18} />, onSelect: onImager },
               {
                 key: 'comments',
@@ -136,6 +136,7 @@ export function StoryBottomBar({
   rail,
   onReply,
   trackingLinks,
+  storyId,
 }: {
   readonly hidden: boolean;
   /** Appui long (#9072) : les contrôles cèdent, la légende reste et redescend — comme iOS. */
@@ -152,6 +153,8 @@ export function StoryBottomBar({
   readonly onReply?: (() => void) | undefined;
   /** La carte `{ url, token }` de la story (#9074) — elle couvre son corps ET chaque légende de média. */
   readonly trackingLinks?: readonly ContentTrackingLink[] | undefined;
+  /** La story lue : elle ne se cite pas elle-même par sa carte. */
+  readonly storyId?: string;
 }) {
   const hasCaption = showsCaption && (content !== null || mediaCaption !== null);
   return (
@@ -167,7 +170,7 @@ export function StoryBottomBar({
             caption: (
               <>
                 {content === null ? null : (
-                  <ViewerCaption text={content.text} trackingLinks={trackingLinks} className="text-body" style={CLAMPED_CAPTION} lang={content.language} />
+                  <StoryContentCaption caption={content} trackingLinks={trackingLinks} {...(storyId === undefined ? {} : { storyId })} />
                 )}
                 {/* Deux contenus, deux `lang=` : un lecteur d'écran qui prononcerait la seconde avec la voix de la première est le défaut du cycle 122 rendu audible. */}
                 {mediaCaption === null ? null : (
@@ -187,5 +190,31 @@ export function StoryBottomBar({
       {...(rail === null ? {} : { rail })}
       reply={{ label: translate(language, 'comments.placeholder'), onReply }}
     />
+  );
+}
+
+/**
+ * Le lien d'un contenu dans la légende devient sa carte (#21307) — chargée à
+ * la demande : seule une légende qui porte une adresse paie le module, et le
+ * lecteur de stories garde son plafond de première peinture.
+ */
+const StoryCaptionWithCard = lazy(() => import('@/components/caption-content-card'));
+const MAY_CARRY_LINK = /https?:\/\//i;
+
+function StoryContentCaption({
+  caption,
+  trackingLinks,
+  storyId,
+}: {
+  readonly caption: StoryCaption;
+  readonly trackingLinks: readonly ContentTrackingLink[] | undefined;
+  readonly storyId?: string;
+}) {
+  const plain = <ViewerCaption text={caption.text} trackingLinks={trackingLinks} className="text-body" style={CLAMPED_CAPTION} lang={caption.language} />;
+  if (!MAY_CARRY_LINK.test(caption.text)) return plain;
+  return (
+    <Suspense fallback={plain}>
+      <StoryCaptionWithCard caption={caption} trackingLinks={trackingLinks} style={CLAMPED_CAPTION} {...(storyId === undefined ? {} : { storyId })} />
+    </Suspense>
   );
 }

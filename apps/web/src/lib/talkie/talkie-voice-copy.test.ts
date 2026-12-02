@@ -4,7 +4,7 @@ import type { ConversationsDeps } from '@/lib/api/conversations';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import type { Conversation } from '@/lib/api/types';
 
-import { createTalkieVoiceCopier, pickTalkieCopyDestination, talkieCopyFileName } from './talkie-voice-copy';
+import { createTalkieVoiceCopier, pickTalkieCopyDestination, pickTalkieDirectDestination, talkieCopyFileName } from './talkie-voice-copy';
 
 /**
  * LA COPIE VOCALE PART LÀ OÙ IL FAUT (#16698, iso `TalkieCopyDestination` iOS, précision porteur #17141) — la
@@ -89,6 +89,14 @@ describe('le copieur', () => {
     expect(g.sent()[0]?.body).toMatchObject({ messageType: 'audio', attachmentIds: ['att-0'], originalLanguage: 'fr' });
   });
 
+  test('la copie se déclare talkie, captée dans l’app (#21179)', async () => {
+    const g = gateway();
+    await g.copier(copyOf(NAMED));
+    const upload = g.requests.find((r) => r.path === '/api/v1/attachments/upload');
+    const metadata = JSON.parse(String((upload?.body as FormData).get('metadata_0')));
+    expect(metadata).toEqual({ duration: 4_200, origin: 'captured', capturedInApp: true, audioKind: 'talkie' });
+  });
+
   test('sans conversation nommée : la partagée la plus récente', async () => {
     const g = gateway({ shared: [conversation(RECENT, { listRankAt: '2026-11-12T10:00:00.000Z' }), conversation(OLDER)] });
     expect(await g.copier(copyOf(null))).toBe(true);
@@ -124,5 +132,32 @@ describe('le copieur', () => {
     const g = gateway();
     expect(await g.copier({ ...copyOf(NAMED), frames: [] })).toBe(false);
     expect(g.requests).toEqual([]);
+  });
+});
+
+describe('le message vocal laissé à un téléphone injoignable (#20241)', () => {
+  test('seul un direct qui peut le porter est choisi', () => {
+    expect(
+      pickTalkieDirectDestination([
+        conversation(RECENT, { listRankAt: '2026-11-13T10:00:00.000Z' }),
+        conversation(SEALED, { type: 'direct', encryptionMode: 'e2ee', listRankAt: '2026-11-13T10:00:00.000Z' }),
+        conversation(DIRECT, { type: 'direct', listRankAt: '2026-10-01T10:00:00.000Z' }),
+      ]),
+    ).toBe(DIRECT);
+    expect(pickTalkieDirectDestination([conversation(RECENT)])).toBeNull();
+  });
+
+  test('le direct partagé reçoit le vocal, jamais le groupe plus récent', async () => {
+    const g = gateway({ shared: [conversation(RECENT, { listRankAt: '2026-11-13T10:00:00.000Z' }), conversation(DIRECT, { type: 'direct', listRankAt: '2026-10-01T10:00:00.000Z' })] });
+    expect(await g.copier({ ...copyOf(null), directOnly: true })).toBe(true);
+    expect(g.sent()[0]?.path).toBe(`/api/v1/conversations/${DIRECT}/messages`);
+  });
+
+  test('aucun direct partagé : il est ouvert EN CLAIR', async () => {
+    const g = gateway({ shared: [conversation(RECENT)] });
+    expect(await g.copier({ ...copyOf(null), directOnly: true })).toBe(true);
+    const created = g.requests.find((r) => r.method === 'POST' && r.path === '/api/v1/conversations');
+    expect(created?.body).toEqual({ type: 'direct', participantIds: [PROCHE], plaintext: true });
+    expect(g.sent()[0]?.path).toBe(`/api/v1/conversations/${DIRECT}/messages`);
   });
 });

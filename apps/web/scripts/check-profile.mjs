@@ -14,8 +14,9 @@
  * (390 × 844, 320 × 568) :
  *
  *  1. `/me` rend le profil — bannière, avatar, nom, @identifiant, identité,
- *     contact MASQUÉ, trois rangs du Prisme, quatre statistiques, progression,
- *     demandes, ancienneté — et plus l'écran d'attente ;
+ *     contact MASQUÉ, trois rangs du Prisme, l'ancienneté sous le nom, Mes
+ *     cercles et ses demandes, Mon activité (trois nombres, Ma Légende), Mes
+ *     contenus (#18593) — et plus l'écran d'attente ;
  *  2. AU REPOS, chaque contrôle et chaque texte visible retombe sur lui-même à
  *     son centre (`elementFromPoint`) — aucun disque flottant n'en vole un — et
  *     chaque contrôle fait au moins 44 de haut ; les contrôles plus bas se
@@ -64,7 +65,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
-import { contrastOf } from './lib/contrast.mjs';
+import { chipContrastOf, contrastOf } from './lib/contrast.mjs';
 import { reachAtRest, resumeExclusions } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
@@ -109,7 +110,10 @@ const textOf = (page, selector) => page.$eval(selector, (el) => (el.textContent 
  */
 const REACH = {
   controls: 'header a, header button, #contenu a, #contenu button',
-  texts: '#contenu h2, [data-profile-hero] p, #contenu section .text-body, #contenu section .text-caption',
+  /* L'ancienneté se lit sous le nom depuis #18593 : c'est un texte visible du
+     premier écran. Le statut d'envoi de la bannière (#17240) est `sr-only` : un
+     texte qu'on ENTEND, jamais qu'on voit, ne se mesure pas au doigt. */
+  texts: '#contenu h2, [data-profile-hero] p:not(.sr-only), [data-profile-membership], #contenu section .text-body, #contenu section .text-caption',
 };
 
 /**
@@ -148,10 +152,14 @@ const reachScrolled = async (page) => {
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        /* UNE PASTILLE DU KIT PORTE SA CIBLE DANS SON `::before`, élargi au plancher (`--target-min`) :
+           le cadre peint fait 36 px, la zone qu'un doigt touche en fait 44. C'est elle qui se mesure. */
+        const cible = el.classList.contains('kit-chip') ? Number.parseFloat(getComputedStyle(el, '::before').height) || 0 : 0;
         return {
           nom: el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 40),
           ok: hit !== null && (hit === el || el.contains(hit)),
-          hauteur: r.height,
+          par: hit === null || hit === el || el.contains(hit) ? null : `${hit.tagName.toLowerCase()}${hit.id === '' ? '' : `#${hit.id}`}.${String(hit.className).slice(0, 60)}`,
+          hauteur: Math.max(r.height, cible),
           href: el.getAttribute('href'),
           enProse: el.closest('[data-rich-text]') !== null,
         };
@@ -243,23 +251,27 @@ try {
       await page.waitForSelector('[data-profile-hero]');
       await page.waitForSelector('section[aria-labelledby="profile-identity"]');
       await page.waitForSelector('[data-stat="totalMessages"]');
+      await page.waitForSelector('[data-profile-circle]');
       await page.waitForTimeout(300);
       check((await textOf(page, '[data-profile-hero] p')) === 'Awa Diallo', `${label} : la bannière porte le nom (« ${await textOf(page, '[data-profile-hero] p')} »)`);
       check((await textOf(page, '[data-profile-hero] p:last-of-type')) === '@vous', `${label} : et l'@identifiant`);
       check((await page.$('text=Cet écran arrive bientôt.')) === null, `${label} : l'écran d'attente a disparu`);
       const sections = await page.$$eval('#contenu section h2', (els) => els.map((el) => (el.textContent ?? '').trim()));
+      /* LA FICHE EN BLOCS (#18593, iso `ProfileView` #18590) — dans l'ordre d'iOS, sous Détails ouvert d'abord. */
+      const fiche = ['MES CERCLES', 'IDENTITÉ', 'CONTACT', 'LANGUES', 'MON ACTIVITÉ', 'MES CONTENUS'];
       check(
-        ['STATISTIQUES', 'IDENTITÉ', 'CONTACT', 'LANGUES', 'MEMBRE DEPUIS'].every((title) => sections.includes(title)),
-        `${label} : les compteurs puis l'onglet Détails, ouvert d'abord (${JSON.stringify(sections)})`,
+        JSON.stringify(sections.filter((title) => fiche.includes(title))) === JSON.stringify(fiche),
+        `${label} : la fiche en blocs, dans l'ordre d'iOS (${JSON.stringify(sections)})`,
       );
-      /* LES ONGLETS (#6330) — Détails · Publications · Activité, Détails ouvert
-         d'abord, et le compte des demandes se lit SUR l'onglet qui les porte. */
+      check(!sections.includes('STATISTIQUES') && !sections.includes('MEMBRE DEPUIS'), `${label} : plus de statistiques à part ni de « Membre depuis »`);
+      check(((await textOf(page, '[data-profile-membership]')) ?? '').startsWith('Sur Meeshy depuis'), `${label} : l'ancienneté se lit en une ligne sous le nom`);
       const onglets = await page.$$eval('[role="tab"]', (els) => els.map((el) => `${el.getAttribute('data-profile-tab')}:${el.getAttribute('aria-selected')}`));
+      check(JSON.stringify(onglets) === JSON.stringify(['details:true', 'posts:false']), `${label} : deux onglets, Détails ouvert (${JSON.stringify(onglets)})`);
+      check((await page.$$('[data-profile-circle]')).length === 5, `${label} : Mes cercles porte cinq pastilles`);
       check(
-        JSON.stringify(onglets) === JSON.stringify(['details:true', 'posts:false', 'activity:false']),
-        `${label} : trois onglets, Détails ouvert (${JSON.stringify(onglets)})`,
+        ((await textOf(page, '[data-profile-circle-requests]')) ?? '').startsWith('3 '),
+        `${label} : les demandes à répondre se lisent dans Mes cercles (« ${await textOf(page, '[data-profile-circle-requests]')} »)`,
       );
-      check((await textOf(page, '[data-profile-tab-badge="activity"]')) === '3', `${label} : l'onglet Activité porte le compte des demandes`);
       const debordement = await page.evaluate(() => {
         const main = document.getElementById('contenu');
         return main === null ? null : main.scrollWidth - main.clientWidth;
@@ -271,27 +283,24 @@ try {
       check((await page.$$('[data-prism-rank]')).length === 3, `${label} : trois rangs du Prisme`);
       check((await textOf(page, '[data-stat="totalMessages"] strong')) === '1204', `${label} : les statistiques servies`);
       await capture(page, `profil-${scheme}-${width}x${height}`);
+      check((await page.getAttribute('[data-profile-progression]', 'href')) === '/me/progression', `${label} : Ma Légende ferme Mon activité et mène à /me/progression`);
+      check((await page.$$('[data-profile-saved]')).length === 3, `${label} : Mes contenus porte les favoris, les publications enregistrées et mes sons`);
       const ongletInks = {
         ongletActif: await contrastOf(page, '[role="tab"][aria-selected="true"] .whitespace-nowrap'),
         ongletRepos: await contrastOf(page, '[role="tab"][aria-selected="false"] .whitespace-nowrap'),
-        pastille: await contrastOf(page, '[data-profile-tab-badge="activity"]'),
+        demandes: await contrastOf(page, '[data-profile-circle-requests]'),
+        anciennete: await contrastOf(page, '[data-profile-membership]'),
+        cercle: await contrastOf(page, '[data-profile-circle] [data-circle-count]'),
       };
-      await page.click('[data-profile-tab="activity"]');
-      await page.waitForSelector('[data-profile-progression]');
-      check((await page.$('section[aria-labelledby="profile-identity"]')) === null, `${label} : Activité remplace Détails, rien ne s'empile`);
-      check((await page.getAttribute('[data-profile-progression]', 'href')) === '/me/progression', `${label} : la progression mène à /me/progression`);
-      check((await textOf(page, '[data-pending-requests]')) === '3', `${label} : les demandes d'amis portent leur compte`);
-      check(new URL(page.url()).searchParams.get('tab') === 'activity', `${label} : l'onglet ouvert s'inscrit dans l'adresse (${page.url()})`);
-      ongletInks.demandes = await contrastOf(page, '[data-pending-requests]');
       const ongletsFaibles = Object.entries(ongletInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
-      check(ongletsFaibles.length === 0, `${label} : les onglets et leur pastille tiennent AA — ${JSON.stringify(ongletInks)}`);
-      await capture(page, `profil-activite-${scheme}-${width}x${height}`);
+      check(ongletsFaibles.length === 0, `${label} : les onglets, les demandes et l'ancienneté tiennent AA — ${JSON.stringify(ongletInks)}`);
       await page.click('[data-profile-tab="posts"]');
       await page.waitForSelector('[data-profile-posts-empty]');
       check(true, `${label} : Publications se rend — son état vide se dit`);
       await page.click('[data-profile-tab="details"]');
       await page.waitForSelector('section[aria-labelledby="profile-identity"]');
       check(new URL(page.url()).searchParams.get('tab') === null, `${label} : revenir sur Détails nettoie l'adresse`);
+      await page.waitForSelector('[data-profile-circle]');
 
       // ------------------------------------------------ 2. atteignabilité
       const rest = await reachAtRest(page, REACH);
@@ -302,7 +311,10 @@ try {
       check(rest.controls.length >= 2, `${label} : le retour et « Modifier » mesurés au repos (${rest.controls.length}, ${resumeExclusions(rest)})`);
       check(blocked.length === 0, `${label} : aucun contrôle n'est volé à son centre au repos — ${JSON.stringify(blocked)}`);
       const stolen = rest.texts.filter((t) => !t.ok);
-      check(rest.texts.length >= 4, `${label} : au moins quatre textes visibles mesurés au repos (${rest.texts.length})`);
+      /* Depuis #18593 les compteurs ne s'intercalent plus entre la bannière et les onglets : au plus petit gabarit
+         (320 × 568), le premier écran porte le nom, l'@identifiant et l'ancienneté — les blocs commencent sous les
+         onglets et se mesurent amenés au milieu de l'écran (`reachScrolled`). */
+      check(rest.texts.length >= 3, `${label} : au moins trois textes visibles mesurés au repos (${rest.texts.length})`);
       check(stolen.length === 0, `${label} : aucun texte n'est volé à son centre au repos — ${JSON.stringify(stolen)}`);
       const small = rest.controls.filter((c) => c.hauteur < TAP_FLOOR);
       check(small.length === 0, `${label} : chaque contrôle fait au moins ${TAP_FLOOR} de haut — ${JSON.stringify(small)}`);
@@ -417,36 +429,38 @@ try {
 
       // ================================================ LE PROFIL PUBLIC DE QUELQU'UN (#7083)
       await context.setOffline(false);
-      await page.goto(`${BASE}/u/kwame-mensah`, { waitUntil: 'load' });
+      /* UN ANCIEN LIEN `?tab=details` (#18879) ouvre la face Actions, où la section Détails s'est rangée :
+         les liens déjà partagés et les notifications déjà envoyées mènent encore aux gestes. */
+      await page.goto(`${BASE}/u/kwame-mensah?tab=details`, { waitUntil: 'load' });
       await page.waitForSelector('[data-user-hero]');
       await page.waitForSelector('[data-profile-relation]');
+      check((await page.$('[data-profile-face="actions"]')) !== null, `${label} : /u/?tab=details — un ancien lien ouvre la face Actions`);
+      await page.goto(`${BASE}/u/kwame-mensah?face=actions`, { waitUntil: 'load' });
+      await page.waitForSelector('[data-profile-relation]');
 
-      // ------------------------------------------------ 9. l'identité, puis les onglets de `UserProfileSheet` (#6330)
+      // ------------------------------------------------ 9. l'identité, puis les trois faces (#18879)
       check((await textOf(page, '[data-user-hero] p')) === 'Kwame Mensah', `${label} : /u/ porte le nom (« ${await textOf(page, '[data-user-hero] p')} »)`);
       check((await textOf(page, '[data-user-hero] p:nth-of-type(2)')) === '@kwame-mensah', `${label} : /u/ porte l'@identifiant`);
       check((await page.$('[data-user-banner]')) !== null, `${label} : /u/ porte sa bannière`);
-      const publicTabs = await page.$$eval('[role="tab"]', (els) => els.map((el) => `${el.getAttribute('data-profile-tab')}:${el.getAttribute('aria-selected')}`));
+      const publicFaces = await page.$$eval('[data-profile-faces] [role="tab"]', (els) => els.map((el) => `${el.getAttribute('data-kit-chip')}:${el.getAttribute('aria-selected')}`));
       check(
-        JSON.stringify(publicTabs) === JSON.stringify(['details:true', 'conversations:false', 'posts:false']),
-        `${label} : /u/ — Détails · Conversations · Publications, Détails ouvert d'abord (${JSON.stringify(publicTabs)})`,
+        JSON.stringify(publicFaces) === JSON.stringify(['vitrine:false', 'liens:false', 'actions:true']),
+        `${label} : /u/ — Vitrine · Liens · Actions, la face de l'adresse ouverte (${JSON.stringify(publicFaces)})`,
+      );
+      check(
+        (await page.$eval('[role="tabpanel"][data-profile-face]', (el) => el.getAttribute('aria-label'))) === 'Actions',
+        `${label} : /u/ — le panneau ouvert porte le nom de sa face`,
       );
       const debordementPublic = await page.evaluate(() => {
         const main = document.getElementById('contenu');
         return main === null ? null : main.scrollWidth - main.clientWidth;
       });
-      check(debordementPublic === 0, `${label} : /u/ — la barre d'onglets n'élargit pas la colonne (débord ${debordementPublic} px)`);
+      check(debordementPublic === 0, `${label} : /u/ — le sélecteur de faces n'élargit pas la colonne (débord ${debordementPublic} px)`);
 
       const publicSections = await page.$$eval('#contenu section h2', (els) => els.map((el) => (el.textContent ?? '').trim()));
       check(
-        JSON.stringify(publicSections) === JSON.stringify(['CONNEXION', 'STATISTIQUES']),
-        `${label} : /u/ — Détails porte la connexion et les compteurs, d'un coup, sans bloc du jeu (#10092 : niveau et rang vivent sur la bannière) (${JSON.stringify(publicSections)})`,
-      );
-      /* LE DÉFAUT D'iOS QU'ON NE COPIE PAS : `servedUserStats` retire quatre
-         compteurs à un tiers ; iOS les décode en 0 et annonce « 0 Messages ». */
-      const statsText = (await textOf(page, '[data-profile-stats]')) ?? '';
-      check(
-        !statsText.includes('Messages') && !statsText.includes('Traductions'),
-        `${label} : un compteur ABSENT ne peint AUCUNE tuile — « ${statsText.slice(0, 90)} »`,
+        JSON.stringify(publicSections) === JSON.stringify(['CONNEXION']),
+        `${label} : /u/ — la face Actions porte la connexion, sans bloc du jeu (#10092 : niveau et rang vivent sur la bannière) (${JSON.stringify(publicSections)})`,
       );
       await capture(page, `profil-public-${scheme}-${width}x${height}`);
       const detailsRest = await reachAtRest(page, REACH);
@@ -461,9 +475,8 @@ try {
       const detailsInks = {
         nom: await contrastOf(page, '[data-user-hero] p'),
         identifiant: await contrastOf(page, '[data-user-hero] p:nth-of-type(2)'),
-        ongletActif: await contrastOf(page, '[role="tab"][aria-selected="true"] .whitespace-nowrap'),
-        ongletRepos: await contrastOf(page, '[role="tab"][aria-selected="false"] .whitespace-nowrap'),
-        valeurStat: await contrastOf(page, '[data-profile-stat="languagesUsed"] strong'),
+        faceActive: await chipContrastOf(page, '[data-profile-faces] [role="tab"][aria-selected="true"]'),
+        faceRepos: await chipContrastOf(page, '[data-profile-faces] [role="tab"][aria-selected="false"]'),
         ajouter: await contrastOf(page, '[data-profile-action="add"]'),
         /* « ÉCRIRE » entre à la revue de #7083 : 3,84 en clair à l'encre
            `--color-ios-brand`, le geste que l'audience de cet écran vient
@@ -473,10 +486,35 @@ try {
           if ((await page.$('[data-profile-action="block"]')) === null) await page.click('[data-profile-more]');
           return contrastOf(page, '[data-profile-action="block"]');
         })(),
-        membreDepuis: await contrastOf(page, '[data-profile-member-since]'),
       };
       const detailsFaibles = Object.entries(detailsInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
-      check(detailsFaibles.length === 0, `${label} : /u/ Détails — chaque texte tient AA — ${JSON.stringify(detailsInks)}`);
+      check(detailsFaibles.length === 0, `${label} : /u/ Actions — chaque texte tient AA — ${JSON.stringify(detailsInks)}`);
+
+      // ------------------------------------------------ 9 a. la Vitrine : les compteurs, puis les onglets de `UserProfileSheet` (#6330)
+      await page.click('[data-profile-faces] [data-kit-chip="vitrine"]');
+      await page.waitForSelector('[data-profile-face="vitrine"] [data-profile-stats]');
+      check(new URL(page.url()).searchParams.get('face') === null, `${label} : /u/ — revenir à la Vitrine nettoie l'adresse`);
+      const publicTabs = await page.$$eval('[role="tab"][data-profile-tab]', (els) => els.map((el) => `${el.getAttribute('data-profile-tab')}:${el.getAttribute('aria-selected')}`));
+      check(
+        JSON.stringify(publicTabs) === JSON.stringify(['conversations:false', 'posts:true']),
+        `${label} : /u/ Vitrine — Conversations · Publications, Publications ouvert d'abord (${JSON.stringify(publicTabs)})`,
+      );
+      /* LE DÉFAUT D'iOS QU'ON NE COPIE PAS : `servedUserStats` retire quatre
+         compteurs à un tiers ; iOS les décode en 0 et annonce « 0 Messages ». */
+      const statsText = (await textOf(page, '[data-profile-stats]')) ?? '';
+      check(
+        !statsText.includes('Messages') && !statsText.includes('Traductions'),
+        `${label} : un compteur ABSENT ne peint AUCUNE tuile — « ${statsText.slice(0, 90)} »`,
+      );
+      const vitrineInks = {
+        ongletActif: await contrastOf(page, '[role="tab"][data-profile-tab][aria-selected="true"] .whitespace-nowrap'),
+        ongletRepos: await contrastOf(page, '[role="tab"][data-profile-tab][aria-selected="false"] .whitespace-nowrap'),
+        valeurStat: await contrastOf(page, '[data-profile-stat="languagesUsed"] strong'),
+        membreDepuis: await contrastOf(page, '[data-profile-member-since]'),
+      };
+      const vitrineFaibles = Object.entries(vitrineInks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
+      check(vitrineFaibles.length === 0, `${label} : /u/ Vitrine — chaque texte tient AA — ${JSON.stringify(vitrineInks)}`);
+      await capture(page, `profil-public-vitrine-${scheme}-${width}x${height}`);
       await page.click('[data-profile-tab="conversations"]');
       check(new URL(page.url()).searchParams.get('tab') === 'conversations', `${label} : /u/ — l'onglet ouvert s'inscrit dans l'adresse`);
 
@@ -535,7 +573,7 @@ try {
          une tuile muette informe, un bouton sans effet mentirait (loi 4). */
       check(
         band.find((t) => t.cle === 'storiesCount')?.bouton === false && band.filter((t) => t.bouton).length === 2,
-        `${label} : « Stories » n'est PAS un bouton, « Postes » et « Réels » le sont`,
+        `${label} : « Stories » n'est PAS un bouton, « Publications » et « Réels » le sont`,
       );
 
       /* LA RÈGLE 1 DU PRISME, sur le prisme à UN échelon de ce contexte
@@ -677,9 +715,9 @@ try {
          INVERSE est joué dans la foulée : il prouve l'autre moitié de la loi,
          ET il rend la fixture à son état initial, sans quoi les trois
          combinaisons suivantes ouvriraient la fiche déjà « en attente ». */
-      await page.click('[data-profile-tab="details"]');
+      await page.click('[data-profile-faces] [data-kit-chip="actions"]');
       await page.waitForSelector('[data-profile-action="add"]');
-      check(new URL(page.url()).searchParams.get('tab') === null, `${label} : /u/ — revenir sur Détails nettoie l'adresse`);
+      check(new URL(page.url()).searchParams.get('face') === 'actions', `${label} : /u/ — la face ouverte s'inscrit dans l'adresse`);
       const relationTurned = async (selector) =>
         page.waitForFunction((s) => document.querySelector(s) !== null, selector, { timeout: 1000 }).then(() => true, () => false);
       await page.click('[data-profile-action="add"]');
@@ -728,7 +766,7 @@ try {
       await context.setOffline(false);
 
       // ------------------------------------------------ 16. « Écrire » mène à un fil
-      await page.goto(`${BASE}/u/kwame-mensah`, { waitUntil: 'load' });
+      await page.goto(`${BASE}/u/kwame-mensah?face=actions`, { waitUntil: 'load' });
       await page.waitForSelector('[data-profile-action="write"]');
       await page.click('[data-profile-action="write"]');
       await page.waitForFunction(() => window.location.pathname.startsWith('/c/'), undefined, { timeout: 3000 });
@@ -737,7 +775,7 @@ try {
 
       // ------------------------------------------------ 17. le refus ne répète RIEN
       await page.goto(`${BASE}/u/personne-qui-nexiste-pas`, { waitUntil: 'load' });
-      await page.waitForSelector('#contenu p');
+      await page.waitForSelector('[data-profile-failure="refused"] [data-kit-state-block]');
       await page.waitForTimeout(200);
       const refusal = (await textOf(page, '#contenu')) ?? '';
       check(refusal.includes('Ce profil n’est pas accessible'), `${label} : un profil refusé le dit — « ${refusal.slice(0, 60)} »`);

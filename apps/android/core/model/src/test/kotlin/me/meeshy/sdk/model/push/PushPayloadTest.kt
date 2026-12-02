@@ -54,6 +54,15 @@ class PushPayloadTest {
     }
 
     @Test
+    fun `une charge reproduite qui remplace sa propre identite est une correction`() {
+        assertThat(decode("notificationId" to "n1", "reproduced" to "true", "replacesNotificationId" to "n1").isCorrection).isTrue()
+        assertThat(decode("notificationId" to "n1", "reproduced" to "true", "replacesNotificationId" to "n0").isCorrection).isFalse()
+        assertThat(decode("notificationId" to "n1", "replacesNotificationId" to "n1").isCorrection).isFalse()
+        assertThat(decode("notificationId" to "n1", "reproduced" to "false", "replacesNotificationId" to "n1").isCorrection).isFalse()
+        assertThat(decode("notificationId" to "n1").isCorrection).isFalse()
+    }
+
+    @Test
     fun `les booleens recus en chaines sont decodes`() {
         assertThat(decode("isVideo" to "true").isVideo).isTrue()
         assertThat(decode("isVideo" to "TRUE").isVideo).isTrue()
@@ -134,5 +143,12 @@ class PushPayloadTest {
         assertThat(decode("conversationId" to "c1", "conversationEncryptionMode" to "hybrid").teachesEndToEndTo).isNull()
         assertThat(decode("conversationId" to "c1").teachesEndToEndTo).isNull()
         assertThat(decode("conversationEncryptionMode" to "e2ee").teachesEndToEndTo).isNull()
+    }
+
+    @Test
+    fun `la communaute que la carte nomme se lit, la chaine vide vaut absence`() {
+        assertThat(PushPayload.decode(mapOf("communityId" to "k1")).communityId).isEqualTo("k1")
+        assertThat(PushPayload.decode(mapOf("communityId" to "")).communityId).isNull()
+        assertThat(PushPayload.decode(emptyMap()).communityId).isNull()
     }
 }

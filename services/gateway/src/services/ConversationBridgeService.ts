@@ -37,7 +37,7 @@
  * Les clauses de filtre ne sont pas réécrites ici : ce sont celles de
  * `MessageReadStatusService.getUnreadCountsForUser` — `deletedAt: null`,
  * `senderId: { not: participant.id }`, plancher CHRONOLOGIQUE
- * (`lastReadMessageCreatedAt ?? lastReadAt ?? joinedAt`), puis
+ * (`readFloorOf(cursor) ?? joinedAt`, cf. `messaging/readFloor.ts`), puis
  * `applyPersonalHistoryHiding` pour `clearHistoryBefore` et les messages
  * effacés pour ce lecteur seul. Le pont et le badge lisent donc le MÊME
  * ensemble de messages, par construction : un pont qui nommerait un auteur
@@ -87,6 +87,7 @@
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { READ_FLOOR_SELECT, readFloorOf, type ReadFloorCursor } from './messaging/readFloor';
 import {
   buildBridgeData as buildSharedBridgeData,
   type BridgeAttachment,
@@ -201,10 +202,7 @@ export interface BuildBridgeDataParams {
    * même table) ; fourni ⇒ la requête interne n'est pas rejouée. Absent ⇒
    * comportement inchangé (la passe lit elle-même, comme avant R6-6).
    */
-  readonly cursorsByParticipant?: ReadonlyMap<
-    string,
-    { readonly lastReadAt: Date | null; readonly lastReadMessageCreatedAt: Date | null }
-  >;
+  readonly cursorsByParticipant?: ReadonlyMap<string, ReadFloorCursor>;
   /** Entrées d'orchestrateur par conversation (facultatif, cf. ci-dessus). */
   readonly orchestratorInputs?: ReadonlyMap<string, BridgeOrchestratorInput>;
   /** Plafond global de la fenêtre agrégée. Défaut : `DEFAULT_BRIDGE_WINDOW_LIMIT`. */
@@ -376,7 +374,7 @@ export class ConversationBridgeService {
             )
           : this.prisma.conversationReadCursor.findMany({
               where: { participantId: { in: participantIds } },
-              select: { participantId: true, lastReadAt: true, lastReadMessageCreatedAt: true },
+              select: { participantId: true, ...READ_FLOOR_SELECT },
             }),
         params.hidingByConversation
           ? Promise.resolve(params.hidingByConversation)
@@ -390,7 +388,7 @@ export class ConversationBridgeService {
       // lecture exacte `lastReadAt` vaut `now` et déclarerait lus les messages
       // sautés. Clause identique à `MessageReadStatusService`.
       const cursorFloorById = new Map<string, Date | null>(
-        cursors.map((c: any) => [c.participantId, c.lastReadMessageCreatedAt ?? c.lastReadAt ?? null])
+        cursors.map((c: any) => [c.participantId, readFloorOf(c)])
       );
       const lastReadAtById = new Map<string, Date | null>(
         cursors.map((c: any) => [c.participantId, c.lastReadAt ?? null])
@@ -572,12 +570,25 @@ export class ConversationBridgeService {
    * `clearHistoryBefore`, messages effacés pour lui seul, et l'exclusion de
    * ses PROPRES messages. Aucun de ces quatre ne s'exprime dans une clause
    * commune. Ils sont donc appliqués EN MÉMOIRE sur la fenêtre partagée,
-   * exactement comme `MessageReadStatusService.getUnreadCountsForParticipants`
+   * exactement comme `MessageReadStatusService.measureUnreadCountsForParticipants`
    * — le compteur qui accompagne ce pont — le fait déjà sur le même chemin,
    * avec les MÊMES aides (`exclusiveFloorMsFor` fond la coupure d'historique
    * dans le plancher de lecture, `hiddenMessageIds` reste un ensemble). Ce
    * n'est pas une réécriture des règles : c'est la même réduction, partagée,
-   * donc le pont et le badge ne peuvent pas diverger.
+   * donc le pont et le badge appliquent les mêmes coupes.
+   *
+   * ⚠️ **Mais ils ne partagent plus leur POSTURE D'ÉCHEC, et c'est une dette
+   * mesurée** (#20873, suivi #20934). Depuis #20873 le compteur lit le
+   * masquage par `provenPersonalHistoryHiding*` et DIT quand il n'a pas
+   * conclu ; ce service le lit encore par la porte de COURTOISIE
+   * (`loadPersonalHistoryHidingByUser`, plus bas), qui rend une carte vide
+   * indistinguable de « ce lecteur ne masque rien ». Les deux lectures étant
+   * INDÉPENDANTES, celle du compteur peut répondre pendant que celle du pont
+   * tombe : la fenêtre du pont est alors calculée sans la coupure d'historique
+   * ni les messages retirés pour soi, et `bridgeComputed` la fait ÉCRIRE par
+   * les deux clients. Ne pas lire la phrase ci-dessus comme une garantie de
+   * non-divergence : elle décrit les COUPES, pas ce qui arrive quand leur
+   * lecture ne conclut pas.
    *
    * La requête, elle, ne porte que ce qui est COMMUN — `conversationId`,
    * `deletedAt: null`, et le plus BAS des planchers. Elle ne filtre ni par
@@ -646,7 +657,7 @@ export class ConversationBridgeService {
       const [cursors, hidingByUser] = await Promise.all([
         this.prisma.conversationReadCursor.findMany({
           where: { participantId: { in: participantIds } },
-          select: { participantId: true, lastReadAt: true, lastReadMessageCreatedAt: true },
+          select: { participantId: true, ...READ_FLOOR_SELECT },
         }),
         loadPersonalHistoryHidingByUser(this.prisma, {
           userIds: resolved.map((p: any) => p.userId),
@@ -657,7 +668,7 @@ export class ConversationBridgeService {
       // Position CHRONOLOGIQUE du curseur, jamais l'horloge murale — clause
       // identique à `MessageReadStatusService` et à la passe sœur.
       const cursorFloorById = new Map<string, Date | null>(
-        cursors.map((c: any) => [c.participantId, c.lastReadMessageCreatedAt ?? c.lastReadAt ?? null])
+        cursors.map((c: any) => [c.participantId, readFloorOf(c)])
       );
       const lastReadAtById = new Map<string, Date | null>(
         cursors.map((c: any) => [c.participantId, c.lastReadAt ?? null])

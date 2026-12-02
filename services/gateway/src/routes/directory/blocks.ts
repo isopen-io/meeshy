@@ -2,9 +2,10 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { logError } from '../../utils/logger';
 import { captureNowPlayingBefore, refreshNowPlayingAfter } from '../../services/nowPlaying/nowPlayingDeps';
+import { captureBatteryBefore, refreshBatteryAfter } from '../../services/battery/batteryDeps';
 import { captureSharedLocationBefore, refreshSharedLocationAfter } from '../../services/sharedLocation/sharedLocationDeps';
 import { rejudgeTogetherAfter } from '../../services/together/togetherDeps';
-import { relationIoOf } from '../../socketio/relationEvents';
+import { emitBlockedByMe, relationIoOf } from '../../socketio/relationEvents';
 import {
   sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendInternalError,
 } from '../../utils/response.js';
@@ -14,10 +15,13 @@ import type { AuthenticatedRequest } from '../users/types';
 import { withMutationLog } from '../../utils/withMutationLog';
 import { getCacheStore } from '../../services/CacheStore';
 import { blockCacheKey } from '../../utils/block-cache';
+import { invalidateSeparationAround } from '../../socketio/separatedRooms';
+import { evictReadersFromPostRoomsTheyLost } from '../../socketio/postRoomAccess';
 import { cancelAutoAcquaintanceOnBlock } from '../../services/relations/autoAcquaintance';
-import { withdrawRitualSharesBetween } from '../../services/relations/ritualShareWithdrawal';
+import { forgetBloodBundleBetween, withdrawRitualSharesBetween } from '../../services/relations/ritualShareWithdrawal';
 import { stopBringsAfterUserBlock } from '../bring';
 import { cutTalkiesOnBlock, talkieCutDepsOf } from '../../services/talkie/talkieCut';
+import { cutLiveLocationsOnBlock } from '../../services/liveLocation/liveLocationCut';
 import { createCustomRateLimiter } from '../../utils/rate-limiter.js';
 import { callerRateKey } from '../../utils/client-rate-key';
 import { sendWithETag } from '../../utils/etag';
@@ -111,6 +115,9 @@ export async function bloquer(
   // #13934 — ce que chacun voit de l'écoute de l'autre, capturé AVANT : seul qui voyait reçoit l'effacement.
   const ecoute = { prisma: fastify.prisma, io: relationIoOf(fastify), report: (error: unknown) => logError(fastify.log, '[BLOCKS] Now playing not cleared after block', error) };
   const ecouteAvant = dejaBloque ? new Map() : await captureNowPlayingBefore(ecoute, { userA: moi, userB: cibleId });
+  // #14147 — de même pour la batterie.
+  const batterie = { ...ecoute, report: (error: unknown) => logError(fastify.log, '[BLOCKS] Battery not cleared after block', error) };
+  const batterieAvant = dejaBloque ? new Map() : await captureBatteryBefore(batterie, { userA: moi, userB: cibleId });
   // #16980 — de même pour la position partagée à l'autre.
   const position = { ...ecoute, report: (error: unknown) => logError(fastify.log, '[BLOCKS] Shared location not cleared after block', error) };
   const positionAvant = dejaBloque ? new Map() : await captureSharedLocationBefore(position, { userA: moi, userB: cibleId });
@@ -130,6 +137,13 @@ export async function bloquer(
           where: { id: moi },
           data: { blockedUserIds: { push: cibleId } },
         });
+        /* #20236 — la séparation que les diffusions de commentaire gardent en
+           cache vient de changer : sans ce rappel, le TEXTE d'un commentaire
+           continuerait d'arriver en direct chez qui vient de bloquer, pendant
+           toute la durée du TTL. C'est l'INVALIDATION qui tient la fraîcheur,
+           pas le TTL — et ce site est l'un des DEUX seuls écrivains de
+           `blockedUserIds` du dépôt (mesuré). */
+        invalidateSeparationAround([moi, cibleId]);
         return { id: cibleId };
       },
       onDuplicate: async () => ({ id: cibleId }),
@@ -150,9 +164,15 @@ export async function bloquer(
   // Le talkie (#13935) : une voix qui passe entre les deux est coupée, sans rien apprendre au bloqué.
   const couper = async () => cutTalkiesOnBlock(talkieCutDepsOf(), { blockerId: moi, blockedId: cibleId, scope: 'user' });
   couper().catch((error: unknown) => logError(fastify.log, '[BLOCKS] Talkie not cut after block', error));
+  // La position en direct (#16794) : le partage en cours entre les deux s'éteint pour la paire, épingles comprises.
+  const couperPosition = async () => cutLiveLocationsOnBlock({ blockerId: moi, blockedId: cibleId });
+  couperPosition().catch((error: unknown) => logError(fastify.log, '[BLOCKS] Live location not cut after block', error));
   // L'écoute partagée (#13934) : ce que chacun voyait de l'écoute de l'autre s'efface.
   refreshNowPlayingAfter(ecoute, { userA: moi, userB: cibleId, before: ecouteAvant })
     .catch((error: unknown) => logError(fastify.log, '[BLOCKS] Now-playing not refreshed after block', error));
+  // La batterie (#14147) : ce que chacun voyait de la batterie de l'autre s'efface.
+  refreshBatteryAfter(batterie, { userA: moi, userB: cibleId, before: batterieAvant })
+    .catch((error: unknown) => logError(fastify.log, '[BLOCKS] Battery not refreshed after block', error));
   // La position partagée (#16980) : ce que chacun voyait de la position de l'autre s'efface.
   refreshSharedLocationAfter(position, { userA: moi, userB: cibleId, before: positionAvant })
     .catch((error: unknown) => logError(fastify.log, '[BLOCKS] Shared location not refreshed after block', error));
@@ -160,13 +180,34 @@ export async function bloquer(
   const ensemble = { ...ecoute, report: (error: unknown) => logError(fastify.log, '[BLOCKS] Together not cut after block', error) };
   rejudgeTogetherAfter(ensemble, { userA: moi, userB: cibleId })
     .catch((error: unknown) => logError(fastify.log, '[BLOCKS] Together not cut after block', error));
+  // #7416 — les salles de publication se rejugent pour les deux : celles dont l'audience lit le
+  // lien (cercles) se ferment ; une publication PUBLIC reste ouverte, la séparation retient ses émissions.
+  const salles = (error: unknown) => logError(fastify.log, '[BLOCKS] Post rooms not re-evaluated after block', error);
+  evictReadersFromPostRoomsTheyLost({ io: fastify.socketIOHandler?.getManager?.()?.getIO(), prisma: fastify.prisma, report: salles }, [moi, cibleId])
+    .catch(salles);
   // #14924 — un blocage coupe le lien : les partages du rituel s'éteignent, rejoué même sur un blocage déjà posé.
   // Après les coupures et sans retenir la réponse : une panne ici ne rend pas 500 sur un blocage écrit, et le rejeu la solde.
   try {
     await withdrawRitualSharesBetween(fastify.prisma, { actorId: moi, otherId: cibleId, at: new Date() });
+    await forgetBloodBundleBetween(fastify.prisma, { actorId: moi, otherId: cibleId });
   } catch (error: unknown) {
     logError(fastify.log, '[BLOCKS] Ritual shares not withdrawn after block', error);
   }
+
+  // #18910 — les notifications de l'autre quittent les deux listes, rejoué même sur un blocage déjà posé.
+  // Côté bloqueur : tout, annoncé. Côté bloqué : le seul contenu du bloqueur, SANS rien lui annoncer
+  // (une disparition en direct lui apprendrait le blocage). Best-effort : une panne ne défait pas le blocage. Hors
+  // de la réponse : des années de notifications (50 lots de 1 000) ne retiennent pas le geste.
+  const notifications = fastify.notificationService;
+  if (notifications) {
+    Promise.all([
+      notifications.retractNotificationsFromActor(moi, cibleId),
+      notifications.retractNotificationsFromActor(cibleId, moi, 'actor-content'),
+    ]).catch((error: unknown) => logError(fastify.log, '[BLOCKS] Notifications not retracted after block', error));
+  }
+
+  // #19366 — mes autres appareils posent le blocage ; rejoué même sur un blocage déjà posé. Jamais au bloqué.
+  emitBlockedByMe(ecoute.io, { actorId: moi, otherId: cibleId, blocked: true, at: new Date() });
 
   // `dejaBloque` remonte pour que l'ALIAS puisse rendre son 409 historique
   // SANS relire la ligne : un pré-contrôle chez l'appelant ajouterait une
@@ -205,6 +246,9 @@ export async function debloquer(
         where: { id: moi },
         data: { blockedUserIds: { set: courant.blockedUserIds.filter((id) => id !== cibleId) } },
       });
+      /* Jumeau du site de pose (#20236) : le retrait rouvre une audience, et
+         une entrée chaude la garderait fermée. */
+      invalidateSeparationAround([moi, cibleId]);
       return { id: cibleId };
     },
     onDuplicate: async () => ({ id: cibleId }),
@@ -217,6 +261,8 @@ export async function debloquer(
   const position = { prisma: fastify.prisma, io: relationIoOf(fastify), report: (error: unknown) => logError(fastify.log, '[BLOCKS] Shared location not refreshed after unblock', error) };
   refreshSharedLocationAfter(position, { userA: moi, userB: cibleId })
     .catch((error: unknown) => logError(fastify.log, '[BLOCKS] Shared location not refreshed after unblock', error));
+  // #19366 — mes autres appareils retirent le blocage. Jamais au débloqué.
+  emitBlockedByMe(position.io, { actorId: moi, otherId: cibleId, blocked: false, at: new Date() });
 
   return { valeur: { message: 'User unblocked' } };
 }

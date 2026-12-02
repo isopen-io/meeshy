@@ -19,9 +19,23 @@ import type { Message } from './types';
  * du lecteur** (un autre de ses appareils) — même garde que `story:reacted`
  * (`reaction-realtime.ts`) et `post:liked`.
  *
+ * `aggregation` est OPTIONNELLE au contrat (#20991) : **absente, elle dit « le
+ * serveur n'a pas pu compter »**, pas « il n'y en a plus ». La réaction est
+ * écrite en base, mais l'agrégation est une LECTURE de plus, qui peut tomber
+ * après le commit — et l'événement part quand même, pour que l'entrée de file
+ * hors ligne ne se perde pas avec elle. Le lecteur applique alors « ma
+ * réaction » et LAISSE LE COMPTE TEL QUEL : la prochaine relecture tranchera.
+ *
+ * Jusqu'à ce lot, cette garde-ci était le décodeur le plus STRICT des trois
+ * clients — iOS déclare `aggregation?`, Android `aggregation: … ? = null`,
+ * chacun avec son chemin de delta — donc la charge dégradée était rejetée
+ * ENTIÈRE sur le web, « ma réaction » comprise.
+ *
  * Fail-closed, motif `realtime-attachment-reactions.ts` : fil fermé, message
  * inconnu, ou message qui se dit d'une AUTRE conversation que celle que la
- * charge nomme ⇒ rien ne change — ni le compte, ni « ma réaction ».
+ * charge nomme ⇒ rien ne change — ni le compte, ni « ma réaction ». Une
+ * agrégation PRÉSENTE mais malformée reste refusée : la garde est fail-closed
+ * sur la FORME, et seulement permissive sur l'ABSENCE.
  */
 export function isMessageReactionUpdate(payload: unknown): payload is ReactionUpdateEventData {
   if (typeof payload !== 'object' || payload === null) return false;
@@ -32,6 +46,7 @@ export function isMessageReactionUpdate(payload: unknown): payload is ReactionUp
   if (p.action !== 'add' && p.action !== 'remove') return false;
   if (p.userId !== undefined && typeof p.userId !== 'string') return false;
   const aggregation = p.aggregation;
+  if (aggregation === undefined) return true;
   if (typeof aggregation !== 'object' || aggregation === null) return false;
   const a = aggregation as Record<string, unknown>;
   return a.emoji === p.emoji && typeof a.count === 'number' && Number.isFinite(a.count) && a.count >= 0;
@@ -52,10 +67,20 @@ export function applyMessageReactionUpdate(
   const existing = findCachedThreadMessage(queryClient, data.conversationId, data.messageId);
   if (existing === undefined || existing.conversationId !== data.conversationId) return;
 
-  const next = withCount(existing, data.emoji, data.aggregation.count);
-  if (next !== existing) {
+  /* Posé SUR la rangée reçue, jamais sur un instantané — et même quand le
+     cache le porte déjà (l'écho de MA réaction) : une relecture en vol, partie
+     avant ce compte, le rejoue sur sa réponse (#18914). `withCount` rend la
+     rangée elle-même quand rien ne change : aucune référence ne bouge.
+
+     Rien n'est posé quand l'agrégation est ABSENTE (#20991) : le serveur n'a
+     pas pu compter, et poser `0` sur cette foi effacerait les réactions de
+     toute la conversation sur un accroc de lecture. « Ma réaction » est en
+     revanche posée plus bas — elle ne dépend que de `userId` et d'`action`,
+     que la charge dégradée porte toutes les deux. */
+  const aggregation = data.aggregation;
+  if (aggregation !== undefined) {
     patchThreadMessages(queryClient, data.conversationId, (messages) =>
-      messages.map((m) => (m.id === data.messageId ? next : m)),
+      messages.map((m) => (m.id === data.messageId ? withCount(m, data.emoji, aggregation.count) : m)),
     );
   }
 

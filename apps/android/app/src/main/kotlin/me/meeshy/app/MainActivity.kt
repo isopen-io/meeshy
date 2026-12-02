@@ -42,14 +42,32 @@ import me.meeshy.app.navigation.LaunchLinkAdoption
 import me.meeshy.app.navigation.VisitorContentPresenter
 import me.meeshy.app.navigation.VisitorLinkGate
 import me.meeshy.sdk.auth.AuthRepository
+import me.meeshy.sdk.auth.LoginHandoffs
+import me.meeshy.sdk.model.auth.LoginAccountIntent
+import me.meeshy.sdk.model.push.PushAccountRoute
 import me.meeshy.app.navigation.WarmDeepLink
 import me.meeshy.app.push.LaunchIntentProof
 import me.meeshy.app.push.MeeshyFcmService
+import me.meeshy.app.push.OtherAccountPushTap
+import me.meeshy.app.push.PendingTapAdoption
 import me.meeshy.app.push.PushTapConsumer
 import me.meeshy.app.push.PushTapExtras
 import me.meeshy.app.shortcuts.DynamicShortcutsPublisher
 import me.meeshy.app.theme.LanguageViewModel
 import me.meeshy.app.theme.ThemeViewModel
+import me.meeshy.sdk.battery.BatteryConsentLedger
+import me.meeshy.sdk.battery.BatterySettingsGateway
+import me.meeshy.sdk.battery.BatteryStore
+import me.meeshy.app.inactivity.WellnessTapAnswer
+import me.meeshy.sdk.fall.FallSettingsGateway
+import me.meeshy.sdk.fall.FallStore
+import me.meeshy.sdk.inactivity.InactivitySettingsGateway
+import me.meeshy.sdk.inactivity.InactivityStore
+import me.meeshy.sdk.phonecall.PhoneCallSettingsGateway
+import me.meeshy.sdk.phonecall.PhoneCallStore
+import me.meeshy.sdk.phonereachability.PhoneReachabilityConsentLedger
+import me.meeshy.sdk.phonereachability.PhoneReachabilitySettingsGateway
+import me.meeshy.sdk.phonereachability.PhoneReachabilityStore
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.SystemBarsAppearance
 import me.meeshy.sdk.model.call.CallLinkRequest
@@ -62,6 +80,18 @@ import me.meeshy.sdk.socket.PresenceStore
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.LocalConversationViewers
 import me.meeshy.ui.component.LocalPresenceStore
+import me.meeshy.ui.component.battery.LocalBatteryConsentLedger
+import me.meeshy.ui.component.battery.LocalBatterySettings
+import me.meeshy.ui.component.battery.LocalBatteryStore
+import me.meeshy.ui.component.fall.LocalFallSettings
+import me.meeshy.ui.component.fall.LocalFallStore
+import me.meeshy.ui.component.inactivity.LocalInactivitySettings
+import me.meeshy.ui.component.inactivity.LocalInactivityStore
+import me.meeshy.ui.component.phonecall.LocalPhoneCallSettings
+import me.meeshy.ui.component.phonecall.LocalPhoneCallStore
+import me.meeshy.ui.component.phonereachability.LocalPhoneReachabilityConsentLedger
+import me.meeshy.ui.component.phonereachability.LocalPhoneReachabilitySettings
+import me.meeshy.ui.component.phonereachability.LocalPhoneReachabilityStore
 import me.meeshy.ui.component.video.LocalVideoPictureInPicture
 import me.meeshy.ui.component.video.VideoPictureInPictureCoordinator
 import me.meeshy.ui.profile.LocalProfileGameSlot
@@ -100,6 +130,51 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var presenceStore: PresenceStore
 
+    /** La batterie des Proches (#14147) : [LocalBatteryStore] la fournit à l'en-tête et aux avatars. */
+    @Inject
+    lateinit var batteryStore: BatteryStore
+
+    @Inject
+    lateinit var batterySettings: BatterySettingsGateway
+
+    @Inject
+    lateinit var batteryConsent: BatteryConsentLedger
+
+    /** Le téléphone injoignable des Proches (#18737) : [LocalPhoneReachabilityStore] le fournit à l'en-tête, aux avatars, aux fiches. */
+    @Inject
+    lateinit var phoneReachabilityStore: PhoneReachabilityStore
+
+    @Inject
+    lateinit var phoneReachabilitySettings: PhoneReachabilitySettingsGateway
+
+    @Inject
+    lateinit var phoneReachabilityConsent: PhoneReachabilityConsentLedger
+
+    /** La vérification d'inactivité des Sangs (#18738) : [LocalInactivityStore] la fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var inactivityStore: InactivityStore
+
+    @Inject
+    lateinit var inactivitySettings: InactivitySettingsGateway
+
+    /** « En appel » des Sangs (#18753) : [LocalPhoneCallStore] le fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var phoneCallStore: PhoneCallStore
+
+    @Inject
+    lateinit var phoneCallSettings: PhoneCallSettingsGateway
+
+    /** La chute détectée des Sangs (#18748) : [LocalFallStore] la fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var fallStore: FallStore
+
+    @Inject
+    lateinit var fallSettings: FallSettingsGateway
+
+    /** Le toucher de « Tout va bien ? » répond « Je vais bien » (#18738). */
+    @Inject
+    lateinit var wellnessTapAnswer: WellnessTapAnswer
+
     /** Qui a l'écran de quelle conversation ouvert : [LocalConversationViewers] le fournit aux avatars. */
     @Inject
     lateinit var conversationViewing: ConversationViewingBinding
@@ -132,6 +207,13 @@ class MainActivity : ComponentActivity() {
     /** La suite d'un toucher de push : ouverture sur le bus, puis notification marquée lue. */
     @Inject
     lateinit var pushTapConsumer: PushTapConsumer
+
+    /** #21303 : le toucher de la bannière d'un autre compte enregistré passe sur ce compte avant d'ouvrir quoi que ce soit. */
+    @Inject
+    lateinit var otherAccountTap: OtherAccountPushTap
+
+    @Inject
+    lateinit var loginHandoffs: LoginHandoffs
 
     /** L'identifiant serveur de la notification dont le toucher a produit [launchRoute]. */
     private var pendingTapNotificationId: String? = null
@@ -186,7 +268,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         InboundIntentGate.admit(intent, launchProof::admits, composerSeedStore::holds)
         val restored = savedInstanceState != null
-        launchRoute = LaunchRouter.onCreateRoute(launchRouteOf(intent), restored)
+        launchRoute = LaunchRouter.onCreateRoute(launchRouteOf(intent, acts = !restored), restored)
+        if (!restored) adoptPendingAccountTap()
         if (!restored) divertVisitorLink(intent, atLaunch = true)
         LaunchLinkAdoption.adopt(intent, linkDispatcher, restored)?.let { if (warmDeepLink == null) warmDeepLink = it }
         // Restaurée, l'activité relit l'intent ORIGINAL : la demande d'appel a déjà été présentée, elle ne revient pas.
@@ -220,6 +303,18 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(
                         LocalMediaBaseUrl provides config.apiBaseUrl,
                         LocalPresenceStore provides presenceStore,
+                        LocalBatteryStore provides batteryStore,
+                        LocalBatterySettings provides batterySettings,
+                        LocalBatteryConsentLedger provides batteryConsent,
+                        LocalPhoneReachabilityStore provides phoneReachabilityStore,
+                        LocalPhoneReachabilitySettings provides phoneReachabilitySettings,
+                        LocalPhoneReachabilityConsentLedger provides phoneReachabilityConsent,
+                        LocalInactivityStore provides inactivityStore,
+                        LocalInactivitySettings provides inactivitySettings,
+                        LocalPhoneCallStore provides phoneCallStore,
+                        LocalPhoneCallSettings provides phoneCallSettings,
+                        LocalFallStore provides fallStore,
+                        LocalFallSettings provides fallSettings,
                         LocalConversationViewers provides conversationViewing.viewers,
                         // Le niveau et le rang d'un membre, posés sur sa bannière (iOS `ProfileSheetEnvironment`).
                         LocalProfileGameSlot provides gameSlot,
@@ -264,13 +359,39 @@ class MainActivity : ComponentActivity() {
      * secret dans l'adresse de l'intent : la route le recueille, et l'intent est VIDE de son adresse aussitot, pour
      * que ni une restauration de l'activite ni une relecture ne rejoue un jeton a usage unique.
      */
-    private fun launchRouteOf(intent: Intent): String? {
+    private fun launchRouteOf(intent: Intent, acts: Boolean = true): String? {
         val extras = intent.launchExtras()
+        val accountRoute = otherAccountTap.route(extras.tap.recipientUserId)
+        if (accountRoute != PushAccountRoute.Active) {
+            // La bannière d'un autre compte : jamais sa destination ici, jamais consommée par la session active.
+            if (acts && accountRoute.leavesActiveSession) {
+                val tap = PushTapExtras.data(intent)
+                lifecycleScope.launch { otherAccountTap.open(accountRoute, tap) }
+            }
+            return null
+        }
+        wellnessTapAnswer.onTap(extras.tap)
         val tapRoute = LaunchRouter.route(extras, sessionRepository.currentUserId)
         pendingTapNotificationId = extras.tap.notificationId.takeIf { tapRoute != null && extras.callId.isNullOrBlank() }
         val route = tapRoute ?: LaunchRouter.routeForDeepLink(intent.dataString)
         if (LaunchRouter.opensWithoutSession(route)) intent.data = null
         return route
+    }
+
+    /**
+     * #21303 — au démarrage qui suit une bascule demandée par une bannière : sa destination s'ouvre sous le compte repris
+     * (et s'y marque lue), ou la connexion se pré-remplit sur le compte nommé. Rien sous un autre compte.
+     */
+    private fun adoptPendingAccountTap() {
+        when (val adoption = otherAccountTap.adoptPending()) {
+            is PendingTapAdoption.Open -> if (launchRoute == null) {
+                val extras = LaunchExtras.fromTap(adoption.data)
+                launchRoute = LaunchRouter.route(extras, authRepository.activeUserId)
+                pendingTapNotificationId = extras.tap.notificationId.takeIf { launchRoute != null }
+            }
+            is PendingTapAdoption.SignIn -> loginHandoffs.account.hold(LoginAccountIntent.Account(adoption.accountId))
+            PendingTapAdoption.None -> Unit
+        }
     }
 
     /** Un lien d'appel est une demande a usage unique : l'intent est vide de son adresse des qu'elle est recueillie. */

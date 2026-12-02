@@ -127,6 +127,7 @@ public object MintCeremonyChoreography {
     private fun reducedFrame(plan: MintCeremonyPlan, t: Double): MintCeremonyFrame {
         val open = plan.seconds(MintCeremonyPhase.Open)
         val reveal = plan.seconds(MintCeremonyPhase.Reveal)
+        val glory = plan.seconds(MintCeremonyPhase.Glory)
         val end = plan.endMs / 1000.0
         val appear = E.seg(t, reveal.from, reveal.to)
         val leave = 1 - E.seg(t, end - 0.26, end)
@@ -150,7 +151,7 @@ public object MintCeremonyChoreography {
             sign = 0.0,
             say = E.seg(t, reveal.to, reveal.to + 0.3),
             shadow = MintCeremonyFrame.Shadow(0.0, 1.0),
-            glory = MintCeremonyFrame.Glory(0.0, 0.0),
+            glory = MintCeremonyFrame.Glory(E.seg(t, glory.from, reveal.to) * (1 - E.seg(t, glory.to - 0.26, glory.to)), 0.0),
         )
     }
 
@@ -341,9 +342,16 @@ public object MintCeremonyChoreography {
         )
     }
 
+    private const val GLORY_IN = 0.2
+    private const val GLORY_OUT = 0.25
+    private const val GLORY_RISE = 0.6
+
+    /** La gloire se lit : un fondu d'entrée, pleine tout le temps de la loi, un fondu de sortie ; elle monte une fois, puis ne bouge plus. */
     private fun gloryOf(m: MintCeremonyMoment): MintCeremonyFrame.Glory {
         val glory = m.p(MintCeremonyPhase.Glory)
-        val g = E.seg(m.t, glory.from, glory.to)
-        return MintCeremonyFrame.Glory(if (g > 0 && g < 1) sin(PI * g) else 0.0, E.easeInOut(g))
+        return MintCeremonyFrame.Glory(
+            E.seg(m.t, glory.from, glory.from + GLORY_IN) * (1 - E.seg(m.t, glory.to - GLORY_OUT, glory.to)),
+            E.easeInOut(E.seg(m.t, glory.from, glory.from + GLORY_RISE)),
+        )
     }
 }

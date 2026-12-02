@@ -12,6 +12,7 @@ import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { usePresence } from '@/lib/view/use-presence';
 import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
 import { prismFor, served } from '@/lib/api/prism';
+import type { ConsumeViewOnceHandler } from '@/lib/api/view-once';
 import { mediaCarrierOf } from '@/lib/view/media';
 import type { PlacedMessage } from '@/lib/grouping';
 import { endToEndSealed } from '@/lib/view/end-to-end-sealed';
@@ -46,14 +47,16 @@ import { FocalBottomLine } from './focal-bottom-line';
 import { GlyphSvg } from './glyph';
 import { THREAD_IDENTITY_GLYPHS } from './glyphs-thread-identity';
 import { EmojiOnly, LocationCard, MoodQuote, StickerArtwork, StoryCitationCard } from './message-body-blocks';
+import { PollSlot } from './poll-slot';
 import { ProtectedContent, ProtectionNotice } from './protected-content';
 import { ProtectionChrome } from './protection-chrome';
 import { LongMessageText } from './long-message-text';
-import { ConversationLinkCards } from './conversation-link-cards';
+import { MessageEmbeddedLinkText, MessageLinkCards } from './message-link-cards';
 import { SystemNotice } from './system-notice';
 import { linkRenderingOf } from '@/lib/view/sender-links';
 import { callNoticeTarget } from '@/lib/calls/call-notice';
-import { Badges, Check, EditedMark, Quote, reactionEntries, RowQuote } from './message-blocks';
+import { Badges, Check, EditedMark, ExternalOriginMark, Quote, reactionEntries, RowQuote } from './message-blocks';
+import { carriesExternalOrigin } from '@/lib/view/content-origin';
 import { FailedSendBand } from './failed-send-band';
 
 const defaultNow = (): number => Date.now();
@@ -89,7 +92,7 @@ const defaultNow = (): number => Date.now();
  * L'ÉLECTION (#5648) — Focal se distingue désormais de Script par l'ÉLECTION
  * d'une rangée au défilement soutenu (carte teintée, chip d'identité
  * agrandi, tampon de date), plus par la courbe continue qu'iOS a retirée
- * (`reading-mode/perspective.ts`, gelée). `elected` est la SEULE donnée que
+ * (retirée du web avec elle). `elected` est la SEULE donnée que
  * l'hôte fait traverser React à ce sujet (`reading-mode/scene.ts`) : quand
  * elle bascule, l'en-tête d'identité et la colonne méta s'effacent
  * (`FocalRow.swift:182, :269, :317-322`), la ligne basse ordinaire cède la
@@ -242,7 +245,7 @@ export const FocalRow = memo(function FocalRow({
    */
   ephemeralDeadline: EphemeralDeadline;
   /** Consomme une vue unique (D-10, `lib/api/view-once.ts`) ; `undefined` en environnement sans réseau. */
-  onConsumeViewOnce?: (messageId: string) => Promise<boolean>;
+  onConsumeViewOnce?: ConsumeViewOnceHandler;
   onEphemeralExpired?: (messageId: string) => void;
   /** Horloge injectable — jamais `Date.now()` lu directement (déterminisme des témoins). */
   now?: () => number;
@@ -604,19 +607,25 @@ export const FocalRow = memo(function FocalRow({
            DEUX côtés à la fois : soit le libellé porte le texte (et ce masque
            reste juste), soit le DOM le rend pour cet état — jamais les deux,
            jamais aucun. */
-        <LongMessageText
-          messageId={threadRowKeyOf(message)}
-          text={rendered.text}
-          lang={rendered.language}
-          className="text-bubble leading-[1.35] whitespace-pre-wrap"
-          style={{ color: 'var(--color-ios-ink)' }}
-          mentions={message.validatedMentions}
-          trackingLinks={message.trackingLinks}
-          links={links}
-          plainTextHidden
-        />
+        <MessageEmbeddedLinkText original={message.content} served={rendered.text} trackingLinks={message.trackingLinks} enabled={links !== 'plain'}>
+          {(text) => (
+            <LongMessageText
+              messageId={threadRowKeyOf(message)}
+              text={text}
+              lang={rendered.language}
+              className="text-bubble leading-[1.35] whitespace-pre-wrap"
+              style={{ color: 'var(--color-ios-ink)' }}
+              mentions={message.validatedMentions}
+              trackingLinks={message.trackingLinks}
+              links={links}
+              plainTextHidden
+            />
+          )}
+        </MessageEmbeddedLinkText>
       ) : null}
-      {links === 'plain' ? null : <ConversationLinkCards text={message.content} trackingLinks={message.trackingLinks} />}
+      {links === 'plain' ? null : <MessageLinkCards text={message.content} trackingLinks={message.trackingLinks} />}
+      {/* Le sondage (#12639) : ses options SOUS la question, qui est le texte du message. */}
+      <PollSlot message={message} question={rendered} />
     </>
   );
 
@@ -800,7 +809,11 @@ export const FocalRow = memo(function FocalRow({
             {isAnonymousSender ? (
               <GlyphSvg
                 glyph={THREAD_IDENTITY_GLYPHS.maskHappy}
-                title="Sans compte"
+                /* 94w (#20326) — l'info-bulle du fantôme descend le MÊME
+                   `message.anonymous.a11y` que le libellé de la rangée : l'œil
+                   (survol) et l'oreille disent le même mot, jamais « Sans
+                   compte » en dur pour un lecteur non francophone. */
+                title={translate(currentInterfaceLanguage(), 'message.anonymous.a11y')}
                 /* `text-title` — LA MÊME taille que le nom, pour que `0.8em`
                    soit bien `nameSize × 0.8` (iOS, `:130-131`). Sans elle,
                    l'`em` se résolvait sur la police HÉRITÉE du conteneur
@@ -928,16 +941,21 @@ export const FocalRow = memo(function FocalRow({
             /* `aria-hidden` INCONDITIONNEL (revue #5935, défauts majeurs
                1/4 — élargi depuis le seul cas `elected`). L'heure et
                l'accusé sont DÉJÀ dans `rowLabel` (`time(...)` et
-               `deliveryWord`, `message-a11y-label.ts`) : sur une rangée
+               `statusLabel`, `message-a11y-label.ts`) : sur une rangée
                ORDINAIRE, `<time>` n'était pas encore masqué et l'arbre AX
                réel le portait deux fois (`[time] → [StaticText] "11:43"`,
                frère non `ignored` de l'`article`). `Check` ne porte qu'un
-               `role="img"` déjà absorbé par le même libellé (`deliveryWord`)
+               `role="img"` déjà absorbé par le même libellé (`statusLabel`)
                — rien de focalisable ici, seulement du texte redondant. Sur
                la rangée ÉLUE, cela tient l'ancienne garde (`FocusStamp` la
                remplace en clair) sans avoir plus besoin de la condition. */
             aria-hidden
           >
+            {carriesExternalOrigin(message) ? (
+              <span style={{ color: 'var(--color-ios-ink-2)', opacity: META_TEXT_OPACITY }}>
+                <ExternalOriginMark language={currentInterfaceLanguage()} />
+              </span>
+            ) : null}
             <time
               className="text-time font-medium tabular-nums"
               /* `META_TEXT_OPACITY` et non un `0.55` en dur : la cote est

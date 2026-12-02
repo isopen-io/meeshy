@@ -33,9 +33,23 @@ const sourcesOfTree = () =>
  * commit : 1 105 balises, dont 1 019 sans réponse d'appui ; 21 durées
  * littérales dans 20 fichiers. Il ne descend que par un lot d'écran, et se
  * grave plus bas dans le même commit. 20 durées dans 19 fichiers depuis que
- * le disque du Bring laisse la feuille porter son fondu.
+ * le disque du Bring laisse la feuille porter son fondu. 1011 balises muettes
+ * depuis l'étape du code SMS, la rangée des teintes et la carte de la série
+ * (#18326), puis 938 depuis que toute la zone du kit répond à l'appui
+ * (`press-kit-navigation.test.ts`), 930 quand les couches temps réel des contacts répondent, puis 913 et 17 avec la carte de visite, les cercles et la fiche (#18320), 905 quand les boutons pleins de l'entrée répondent (#18322), puis 904 avec l’épure de l’administration (#18531), et 899 quand la bulle de l’appel réduit perd ses boutons (#19696).
+ * La carte de contenu en conversation (#21165) en a posé cinq de plus (904) :
+ * la bande d'auteur et les deux compteurs de `ContentCardFaceOverlay`
+ * répondent désormais (901), mais les deux `<Link>` de `OpenLink`
+ * (`content-link-card.tsx`) restent muets par construction — un calque
+ * invisible étiré sous toute la carte n'a aucune image propre où montrer un
+ * retour, et la règle #18412 l'exige DANS l'image du bouton, pas sur un
+ * sibling. Dette nommée, pas un oubli : #21200. 898 sur l'arbre de la livraison
+ * novembre-décembre fusionné avec dev (48baff04a3) : compte remesuré, le lot en
+ * retire trois. Soldée par #21307 (896) : le calque porte désormais son propre
+ * voile à l'appui (`.content-card-press:active`), dans SON image — il couvre
+ * la face.
  */
-const PLAFOND = { mute: 1017, durations: 20 } as const;
+const PLAFOND = { mute: 896, durations: 17 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

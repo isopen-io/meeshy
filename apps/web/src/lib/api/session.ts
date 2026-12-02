@@ -4,6 +4,7 @@ import type { User } from '@meeshy/shared/types/user';
 
 import { safeLocalStorage } from '../storage';
 
+import { apiConfig } from './config';
 import { claimLegacySession } from './legacy-session';
 
 /**
@@ -151,15 +152,19 @@ export type SessionState =
 
 /**
  * LES CHAMPS DE SOI QU'UNE ÉDITION DE PROFIL FAIT VOYAGER JUSQU'À LA SESSION
- * (#6289) — exactement ceux que `SessionUser` porte au-delà de l'identité, et
- * rien d'autre : la bio, la bannière et les contacts vivent dans le cache du
- * profil, jamais dans le `localStorage` de la session (règle 1 ci-dessus).
+ * (#6289) — exactement ceux que `SessionUser` porte au-delà de son identifiant,
+ * et rien d'autre : la bio, la bannière et les contacts vivent dans le cache du
+ * profil, jamais dans le `localStorage` de la session (règle 1 ci-dessus). Le
+ * pseudo y est depuis #18924 : changé sur un autre appareil, il arrive par
+ * `profile:updated` et par `GET /me` ; l'identité de la session reste l'`id`
+ * (`sessionIdentityKey`).
  *
  * `undefined` = champ non touché ; `null` = champ EFFACÉ (une langue régionale
  * retirée quitte le Prisme). `customDestinationLanguage` garde son `null`, que
  * la connexion sert déjà sous cette forme.
  */
 export type SessionProfileFields = {
+  readonly username?: string;
   readonly displayName?: string | null;
   readonly avatar?: string | null;
   readonly systemLanguage?: string;
@@ -264,7 +269,11 @@ export const GUEST_SESSION_HOURS = 24;
 
 /** Une entrée écrite AVANT #5561 ne porte pas `kind` : elle est un compte.
  * L'absence est donc la valeur par défaut, jamais une corruption. */
-type PersistedAccount = {
+/** L'ORIGINE DE L'API qui a ouvert la session (#21245, audit F4) — absente
+ * d'une entrée d'avant ce lot, qui appartient alors à l'origine qui la lit. */
+type PersistedOrigin = { readonly origin?: string };
+
+type PersistedAccount = PersistedOrigin & {
   readonly kind?: 'account';
   readonly token: string;
   readonly sessionToken: string;
@@ -272,7 +281,7 @@ type PersistedAccount = {
   readonly expiresAt: number;
 };
 
-type PersistedGuest = {
+type PersistedGuest = PersistedOrigin & {
   readonly kind: 'guest';
   readonly sessionToken: string;
   readonly guest: GuestIdentity;
@@ -371,6 +380,7 @@ function isPersistedSession(value: unknown): value is PersistedSession {
   const v = value as Record<string, unknown>;
   if (typeof v.sessionToken !== 'string') return false;
   if (typeof v.expiresAt !== 'number' || !Number.isFinite(v.expiresAt)) return false;
+  if (v.origin !== undefined && typeof v.origin !== 'string') return false;
   /* Un invité EXIGE un jeton non vide : c'est sa seule créance. Un compte, lui,
      peut en porter un vide — la reprise du legacy en écrit un quand le legacy
      n'en avait pas (`legacy-session.ts:148`), et son `token` suffit. */
@@ -405,6 +415,27 @@ function persist(storage: SessionStorage, session: PersistedSession): void {
     /* Stockage refusé : la session tient pour l'onglet, sans se souvenir
      * (même doctrine que `scheme.ts#setScheme`). */
   }
+}
+
+/**
+ * UNE SESSION TENUE NE RÉÉCRIT QUE SA PROPRE ENTRÉE (#18914, audit C3 ;
+ * #19132). Deux onglets partagent `meeshy.session`, et aucun ne suit l'autre :
+ * l'onglet d'Ada qui persistait une édition — ou la projection de `GET /me`,
+ * qui tourne en fond (`served-profile-session.ts`) — écrivait sa session
+ * par-dessus celle de Bob, ouverte dans l'autre onglet, et Bob rechargé se
+ * réveillait en Ada. Le même compte ne suffit pas non plus : Ada reconnectée
+ * dans un onglet persiste un jeton RÉCENT, que l'autre onglet, resté sur
+ * l'ancienne session, remplaçait par le sien — révoqué ou échu, il la
+ * déconnectait au rechargement. L'édition reste tenue en mémoire ; elle n'est
+ * persistée que si l'entrée persistée est la MÊME session : même jeton, même
+ * identifiant de session — et donc le même compte, qu'un jeton désigne. Absente,
+ * corrompue ou d'invité, l'entrée n'est pas réécrite : un autre onglet l'a
+ * fermée ou remplacée.
+ */
+function persistHeld(storage: SessionStorage, held: AuthenticatedSession, user: SessionUser): void {
+  const persisted = readPersisted(storage);
+  if (typeof persisted !== 'object' || persisted.kind === 'guest' || persisted.token !== held.token || persisted.sessionToken !== held.sessionToken) return;
+  persist(storage, { ...persisted, user, token: held.token, sessionToken: held.sessionToken, expiresAt: held.expiresAt });
 }
 
 function purge(storage: SessionStorage): void {
@@ -482,6 +513,8 @@ function adoptLegacySession(storage: SessionStorage, now: number): void {
 export type SessionStoreOptions = {
   readonly storage?: SessionStorage;
   readonly now?: () => number;
+  /** L'origine de l'API servie — `apiConfig.base` hors témoins (#21245). */
+  readonly origin?: string;
 };
 
 /** `undefined` garde la valeur tenue, `null` l'EFFACE — la clé disparaît
@@ -498,7 +531,7 @@ function withProfileFields(user: SessionUser, fields: SessionProfileFields): Ses
     fields.customDestinationLanguage === undefined ? user.customDestinationLanguage : fields.customDestinationLanguage;
   return {
     id: user.id,
-    username: user.username,
+    username: fields.username === undefined || fields.username === '' ? user.username : fields.username,
     ...(displayName === undefined ? {} : { displayName }),
     ...(avatar === undefined ? {} : { avatar }),
     ...(systemLanguage === undefined ? {} : { systemLanguage }),
@@ -511,19 +544,20 @@ function withProfileFields(user: SessionUser, fields: SessionProfileFields): Ses
 export function createSessionStore(options: SessionStoreOptions = {}): SessionStoreApi {
   const storage = options.storage ?? safeLocalStorage();
   const now = options.now ?? (() => Date.now());
+  const origin = options.origin ?? apiConfig.base;
 
   return createStore<SessionStoreState>((set, get) => ({
     session: { status: 'anonymous' },
     establish: ({ user, token, sessionToken, expiresIn }) => {
       const projected = pickSessionUser(user);
       const expiresAt = now() + expiresIn * 1000;
-      persist(storage, { user: projected, token, sessionToken, expiresAt });
+      persist(storage, { user: projected, token, sessionToken, expiresAt, origin });
       set({ session: { status: 'authenticated', user: projected, token, sessionToken, expiresAt } });
     },
     establishGuest: ({ sessionToken, guest }) => {
       const projected = pickGuest(guest);
       const expiresAt = now() + GUEST_SESSION_HOURS * 60 * 60 * 1000;
-      persist(storage, { kind: 'guest', sessionToken, guest: projected, expiresAt });
+      persist(storage, { kind: 'guest', sessionToken, guest: projected, expiresAt, origin });
       set({ session: { status: 'guest', sessionToken, guest: projected, expiresAt } });
     },
     beginTwoFactor: ({ user, twoFactorToken }) => {
@@ -533,14 +567,14 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
       const current = get().session;
       if (current.status !== 'authenticated') return;
       const user = pickSessionUser(withProfileFields(current.user, fields));
-      persist(storage, { user, token: current.token, sessionToken: current.sessionToken, expiresAt: current.expiresAt });
+      persistHeld(storage, current, user);
       set({ session: { ...current, user } });
     },
     noteEmailProven: () => {
       const current = get().session;
       if (current.status !== 'authenticated' || current.user.emailUnproven !== true) return;
       const { emailUnproven: _proven, ...user } = current.user;
-      persist(storage, { user, token: current.token, sessionToken: current.sessionToken, expiresAt: current.expiresAt });
+      persistHeld(storage, current, user);
       set({ session: { ...current, user } });
     },
     restoreSession: () => {
@@ -551,6 +585,11 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
         purge(storage);
         return;
       }
+      /* Ouverte face à une AUTRE passerelle (#21245, F4) : jamais présentée
+         ici — son jeton ne part pas vers un serveur qui ne l'a pas émis. Elle
+         reste sur le disque pour le jour où son origine revient ; d'ici là,
+         l'appareil demande une connexion. */
+      if ((persisted.origin ?? origin) !== origin) return;
       if (persisted.kind === 'guest') {
         set({
           session: {

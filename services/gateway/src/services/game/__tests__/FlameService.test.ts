@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
-import { FlameService, flameFactsOf, planStreak } from '../FlameService';
+import { FlameService, flameFactsOf, planStreak, writeStreak } from '../FlameService';
 import { GameRefusal } from '../GameRefusal';
 import { fakeGameDb, seedUser, USER, type FakeGameDb } from './fakeGameDb';
 
@@ -207,8 +207,398 @@ describe('planStreak — la transition de série appliquée au geste du jour', (
     expect(plan.data).not.toHaveProperty('flameFreezes');
   });
 
+  it('le 3e jour de la première Flamme : une Veilleuse est offerte, écrite avec la série (#17371)', () => {
+    const plan = planStreak(facts({ currentStreakDays: 2, longestStreakDays: 2 }));
+    expect(plan).toMatchObject({ outcome: 'continued', streak: 3, freezeGifted: true });
+    expect(plan.data).toMatchObject({ currentStreakDays: 3, flameFreezes: 1 });
+  });
+
+  it('le jour du cadeau s\'écrit avec lui, pour que les clients l\'annoncent ce jour-là (#20169)', () => {
+    const plan = planStreak(facts({ currentStreakDays: 2, longestStreakDays: 2 }));
+    expect(plan.data).toMatchObject({ flameFreezeGiftDay: '2026-10-05' });
+  });
+
+  it('sans cadeau, le jour du cadeau ne s\'écrit pas', () => {
+    expect(planStreak(facts({ currentStreakDays: 9 })).data).not.toHaveProperty('flameFreezeGiftDay');
+    expect(planStreak(facts({ currentStreakDays: 2, longestStreakDays: 9 })).data).not.toHaveProperty('flameFreezeGiftDay');
+  });
+
+  it('lit le jour du cadeau du compte, absent sur un compte antérieur', () => {
+    expect(facts({ flameFreezeGiftDay: '2026-09-30' }).freezeGiftDay).toBe('2026-09-30');
+    expect(facts({}).freezeGiftDay).toBeNull();
+  });
+
+  it('un jour couvert par un gel qui mène au 3e jour : le gel part, la Veilleuse offerte arrive', () => {
+    const plan = planStreak(
+      facts({ currentStreakDays: 2, longestStreakDays: 2, lastStreakDate: new Date('2026-10-03T00:00:00Z'), flameFreezes: 1 }),
+    );
+    expect(plan).toMatchObject({ outcome: 'protected', streak: 3, freezeGifted: true });
+    expect(plan.data).toMatchObject({ flameFreezes: 1 });
+  });
+
+  it('un joueur qui a déjà tenu trois jours ne reçoit plus de Veilleuse offerte en repassant par le 3e jour', () => {
+    const plan = planStreak(facts({ currentStreakDays: 2, longestStreakDays: 9 }));
+    expect(plan).toMatchObject({ streak: 3, freezeGifted: false });
+    expect(plan.data).not.toHaveProperty('flameFreezes');
+  });
+
   it('premier geste d’un compte sans série : la série démarre à 1', () => {
     const plan = planStreak(facts({ currentStreakDays: 0, lastStreakDate: null }));
     expect(plan).toMatchObject({ outcome: 'started', streak: 1 });
+  });
+});
+
+describe('writeStreak — la Veilleuse offerte arrive dans la réserve du compte (#17371)', () => {
+  it('le geste du 3e jour écrit la série ET la Veilleuse offerte', async () => {
+    const db = fakeGameDb();
+    seedUser(db, { currentStreakDays: 2, longestStreakDays: 2, lastStreakDate: new Date('2026-10-04T00:00:00Z'), timezone: 'UTC' });
+
+    const written = await writeStreak(db as never, USER, NOW);
+
+    expect(written?.plan).toMatchObject({ streak: 3, freezeGifted: true });
+    const row = await db.user.findUnique({ where: { id: USER } });
+    expect(row).toMatchObject({ currentStreakDays: 3, flameFreezes: 1, flameFreezeGiftDay: '2026-10-05' });
+  });
+
+  it('un compte antérieur au Jeu, sans champ de gel : la Veilleuse s\'écrit quand même', async () => {
+    const db = fakeGameDb();
+    seedUser(db, { currentStreakDays: 2, longestStreakDays: 2, lastStreakDate: new Date('2026-10-04T00:00:00Z') });
+
+    await writeStreak(db as never, USER, NOW);
+
+    expect(await db.user.findUnique({ where: { id: USER } })).toMatchObject({ flameFreezes: 1 });
+  });
+});
+
+describe('FlameService.relightByEffort — deux rêves complets rallument la Flamme sans payer (#20455)', () => {
+  const act = (db: FakeGameDb, dayKey: string, slot: number, done = true) =>
+    db.dailyMission.rows.push({
+      id: `act-${dayKey}-${slot}`, userId: USER, dayKey, slot, templateKey: 'send-voice', difficulty: 'easy',
+      signal: 'axis:content.audio_message', prism: false, target: 1, progress: done ? 1 : 0, reward: 40, glory: 0, seen: [],
+      completedAt: done ? new Date(`${dayKey}T10:00:00Z`) : null, paidPoints: done ? 40 : null, rerolledAt: null,
+    });
+  const wholeDream = (db: FakeGameDb, dayKey: string, done = true) => [0, 1, 2].forEach((slot) => act(db, dayKey, slot, done || slot < 2));
+  const replayedSinceBreak = (db: FakeGameDb, fields: Record<string, unknown> = {}) =>
+    seedUser(db, {
+      currentStreakDays: 2,
+      longestStreakDays: 12,
+      lastStreakDate: new Date('2026-10-05T00:00:00Z'),
+      brokenStreakDays: 12,
+      brokenStreakLastDay: '2026-10-02',
+      ...fields,
+    });
+
+  it('au second Rêve complet, la série perdue revient avec les jours rejoués, sans aucune Meesh', async () => {
+    const db = fakeGameDb();
+    replayedSinceBreak(db);
+    wholeDream(db, '2026-10-04');
+    wholeDream(db, '2026-10-05');
+
+    const relit = await new FlameService(db.prisma).relightByEffort(USER, NOW);
+
+    expect(relit).toEqual({ streak: 14 });
+    expect(db.user.rows[0]).toMatchObject({ currentStreakDays: 14, longestStreakDays: 14, brokenStreakDays: null, brokenStreakLastDay: null });
+    expect((db.user.rows[0]?.lastStreakDate as Date).toISOString()).toBe('2026-10-05T00:00:00.000Z');
+    expect(db.meeshLedger.rows).toHaveLength(0);
+  });
+
+  it('ne consomme pas le rallumage payé du mois', async () => {
+    const db = fakeGameDb();
+    replayedSinceBreak(db);
+    wholeDream(db, '2026-10-04');
+    wholeDream(db, '2026-10-05');
+
+    await new FlameService(db.prisma).relightByEffort(USER, NOW);
+
+    expect(db.user.rows[0]?.lastRelightDay).toBeUndefined();
+  });
+
+  it('hors de la fenêtre, ne relit aucun rêve passé (#20471)', async () => {
+    const db = fakeGameDb();
+    replayedSinceBreak(db, { brokenStreakLastDay: '2026-08-02' });
+    const findMany = jest.spyOn(db.prisma.dailyMission, 'findMany');
+
+    expect(await new FlameService(db.prisma).relightByEffort(USER, NOW)).toBeNull();
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it('un seul Rêve complet ne rallume rien', async () => {
+    const db = fakeGameDb();
+    replayedSinceBreak(db);
+    wholeDream(db, '2026-10-04');
+    wholeDream(db, '2026-10-05', false);
+
+    expect(await new FlameService(db.prisma).relightByEffort(USER, NOW)).toBeNull();
+    expect(db.user.rows[0]).toMatchObject({ currentStreakDays: 2, brokenStreakDays: 12 });
+  });
+
+  it('la mission personnelle ne compte pas comme un acte du Rêve', async () => {
+    const db = fakeGameDb();
+    replayedSinceBreak(db);
+    wholeDream(db, '2026-10-04');
+    act(db, '2026-10-05', 3);
+
+    expect(await new FlameService(db.prisma).relightByEffort(USER, NOW)).toBeNull();
+  });
+
+  it('les rêves d’avant la rupture ne comptent pas', async () => {
+    const db = fakeGameDb();
+    replayedSinceBreak(db);
+    wholeDream(db, '2026-10-01');
+    wholeDream(db, '2026-10-02');
+    wholeDream(db, '2026-10-05');
+
+    expect(await new FlameService(db.prisma).relightByEffort(USER, NOW)).toBeNull();
+  });
+
+  it('hors de la fenêtre de 48 h, deux rêves complets ne rallument plus', async () => {
+    const db = fakeGameDb();
+    replayedSinceBreak(db, { brokenStreakLastDay: '2026-10-01', currentStreakDays: 3 });
+    wholeDream(db, '2026-10-04');
+    wholeDream(db, '2026-10-05');
+
+    expect(await new FlameService(db.prisma).relightByEffort(USER, NOW)).toBeNull();
+    expect(db.user.rows[0]).toMatchObject({ currentStreakDays: 3, brokenStreakDays: 12 });
+  });
+
+  it('une Flamme qui brûle ne bouge pas', async () => {
+    const db = fakeGameDb();
+    seedUser(db, { currentStreakDays: 9, longestStreakDays: 9, lastStreakDate: new Date('2026-10-05T00:00:00Z') });
+    wholeDream(db, '2026-10-04');
+    wholeDream(db, '2026-10-05');
+
+    expect(await new FlameService(db.prisma).relightByEffort(USER, NOW)).toBeNull();
+    expect(db.user.rows[0]).toMatchObject({ currentStreakDays: 9 });
+  });
+
+  it('une fois rallumée, un nouvel acte ne la rallume pas deux fois', async () => {
+    const db = fakeGameDb();
+    replayedSinceBreak(db);
+    wholeDream(db, '2026-10-04');
+    wholeDream(db, '2026-10-05');
+    const service = new FlameService(db.prisma);
+
+    await service.relightByEffort(USER, NOW);
+    expect(await service.relightByEffort(USER, NOW)).toBeNull();
+    expect(db.user.rows[0]).toMatchObject({ currentStreakDays: 14 });
+  });
+});
+
+describe('FlameService.pause — la Flamme en veille (#17372, #20507)', () => {
+  const lit = (db: FakeGameDb, fields: Record<string, unknown> = {}) =>
+    seedUser(db, { currentStreakDays: 12, longestStreakDays: 12, lastStreakDate: new Date('2026-10-05T00:00:00Z'), timezone: 'UTC', ...fields });
+
+  it('annonce une veille à partir de demain, écrite sur le compte', async () => {
+    const db = fakeGameDb();
+    lit(db);
+
+    const result = await new FlameService(db.prisma).pause({ userId: USER, requestId: 'pause-0001', days: 7, now: NOW });
+
+    expect(result).toEqual({ status: 'paused', pause: { from: '2026-10-06', until: '2026-10-12' } });
+    expect(db.user.rows[0]).toMatchObject({ flamePauseFrom: '2026-10-06', flamePauseUntil: '2026-10-12', currentStreakDays: 12 });
+  });
+
+  it('rejouer la même annonce le même jour rend la veille déjà posée, sans seconde écriture', async () => {
+    const db = fakeGameDb();
+    lit(db);
+    const flame = new FlameService(db.prisma);
+    await flame.pause({ userId: USER, requestId: 'pause-0001', days: 3, now: NOW });
+
+    expect(await flame.pause({ userId: USER, requestId: 'pause-0001', days: 3, now: NOW })).toEqual({
+      status: 'already-paused',
+      pause: { from: '2026-10-06', until: '2026-10-08' },
+    });
+  });
+
+  it('refuse une autre durée pendant la veille posée, avec sa raison', async () => {
+    const db = fakeGameDb();
+    lit(db, { flamePauseFrom: '2026-10-06', flamePauseUntil: '2026-10-08' });
+
+    const refused = await refusal(() => new FlameService(db.prisma).pause({ userId: USER, requestId: 'pause-0002', days: 5, now: NOW }));
+
+    expect(refused.code).toBe('FLAME_PAUSE_NOT_ALLOWED');
+    expect(refused.details).toEqual({ reason: 'already-paused' });
+  });
+
+  it('refuse une seconde veille dans le trimestre', async () => {
+    const db = fakeGameDb();
+    lit(db, { flamePauseFrom: '2026-10-01', flamePauseUntil: '2026-10-03' });
+
+    const refused = await refusal(() => new FlameService(db.prisma).pause({ userId: USER, requestId: 'pause-0003', days: 2, now: NOW }));
+
+    expect(refused.details).toEqual({ reason: 'quarterly-limit' });
+  });
+
+  it('refuse une Flamme éteinte : il n’y a rien à garder', async () => {
+    const db = fakeGameDb();
+    lit(db, { lastStreakDate: new Date('2026-10-01T00:00:00Z') });
+
+    const refused = await refusal(() => new FlameService(db.prisma).pause({ userId: USER, requestId: 'pause-0004', days: 2, now: NOW }));
+
+    expect(refused.details).toEqual({ reason: 'no-flame' });
+    expect(db.user.rows[0]).not.toHaveProperty('flamePauseFrom');
+  });
+});
+
+describe('la Flamme attend pendant la veille', () => {
+  const resting = (now: Date, fields: Record<string, unknown> = {}) =>
+    flameFactsOf(
+      {
+        currentStreakDays: 12,
+        longestStreakDays: 12,
+        lastStreakDate: new Date('2026-10-05T00:00:00Z'),
+        timezone: 'UTC',
+        flamePauseFrom: '2026-10-06',
+        flamePauseUntil: '2026-10-12',
+        ...fields,
+      },
+      now,
+    );
+
+  it('les lecteurs de l’état voient une Flamme qui n’est ni à risque ni éteinte', () => {
+    expect(resting(new Date('2026-10-09T12:00:00Z'))).toMatchObject({ lastActiveDay: '2026-10-09', lastGestureDay: '2026-10-05' });
+    expect(resting(new Date('2026-10-13T12:00:00Z')).lastActiveDay).toBe('2026-10-12');
+  });
+
+  it('revenir pendant la veille : un jour de plus, la veille se termine la veille du geste', () => {
+    const plan = planStreak(resting(new Date('2026-10-09T12:00:00Z')));
+
+    expect(plan).toMatchObject({ outcome: 'continued', streak: 13 });
+    expect(plan.data).toMatchObject({ currentStreakDays: 13, flamePauseUntil: '2026-10-08' });
+    expect(plan.data).not.toHaveProperty('flameFreezes');
+  });
+
+  it('revenir le lendemain de la veille : la série continue, la veille reste entière', () => {
+    const plan = planStreak(resting(new Date('2026-10-13T12:00:00Z')));
+
+    expect(plan).toMatchObject({ outcome: 'continued', streak: 13 });
+    expect(plan.data).not.toHaveProperty('flamePauseUntil');
+  });
+
+  it('sans veille, la même absence éteint la Flamme', () => {
+    expect(planStreak(resting(new Date('2026-10-09T12:00:00Z'), { flamePauseFrom: null, flamePauseUntil: null })).outcome).toBe('broken');
+  });
+
+  it('le geste du jour, écrit, termine la veille', async () => {
+    const db = fakeGameDb();
+    seedUser(db, {
+      currentStreakDays: 12,
+      longestStreakDays: 12,
+      lastStreakDate: new Date('2026-10-05T00:00:00Z'),
+      timezone: 'UTC',
+      flamePauseFrom: '2026-10-06',
+      flamePauseUntil: '2026-10-12',
+    });
+
+    await writeStreak(db as never, USER, new Date('2026-10-09T12:00:00Z'));
+
+    expect(db.user.rows[0]).toMatchObject({ currentStreakDays: 13, flamePauseFrom: '2026-10-06', flamePauseUntil: '2026-10-08' });
+  });
+});
+
+describe('FlameService.chooseGoal — l’objectif de Flamme choisi (#20520, #17379)', () => {
+  const firstDay = (db: FakeGameDb, fields: Record<string, unknown> = {}) =>
+    seedUser(db, { currentStreakDays: 1, longestStreakDays: 1, lastStreakDate: new Date('2026-10-05T00:00:00Z'), timezone: 'UTC', ...fields });
+
+  it('au premier jour d’une Flamme, retient l’objectif choisi et le sert', async () => {
+    const db = fakeGameDb();
+    firstDay(db);
+
+    const result = await new FlameService(db.prisma).chooseGoal({ userId: USER, requestId: 'goal-0001', target: 14, now: NOW });
+
+    expect(result).toEqual({ status: 'chosen', goal: { offer: [], current: { target: 14, remaining: 13, reached: false, next: null } } });
+    expect(db.user.rows[0]).toMatchObject({ flameGoalTarget: 14, flameGoalChosenAtStreak: 1, flameGoalBrokenOn: null });
+  });
+
+  it('rejouer le même choix rend l’objectif déjà retenu, sans seconde écriture', async () => {
+    const db = fakeGameDb();
+    firstDay(db);
+    const flame = new FlameService(db.prisma);
+    await flame.chooseGoal({ userId: USER, requestId: 'goal-0001', target: 7, now: NOW });
+
+    expect(await flame.chooseGoal({ userId: USER, requestId: 'goal-0001', target: 7, now: NOW })).toMatchObject({ status: 'already-chosen' });
+  });
+
+  it('refuse un objectif qui ne se propose pas aujourd’hui, avec sa raison', async () => {
+    const db = fakeGameDb();
+    firstDay(db, { currentStreakDays: 3, longestStreakDays: 3 });
+
+    const refused = await refusal(() => new FlameService(db.prisma).chooseGoal({ userId: USER, requestId: 'goal-0002', target: 7, now: NOW }));
+
+    expect(refused.code).toBe('FLAME_GOAL_NOT_ALLOWED');
+    expect(refused.details).toEqual({ reason: 'not-offered' });
+    expect(db.user.rows[0]).not.toHaveProperty('flameGoalTarget');
+  });
+
+  it('refuse une Flamme éteinte', async () => {
+    const db = fakeGameDb();
+    firstDay(db, { currentStreakDays: 6, lastStreakDate: new Date('2026-10-01T00:00:00Z') });
+
+    const refused = await refusal(() => new FlameService(db.prisma).chooseGoal({ userId: USER, requestId: 'goal-0003', target: 7, now: NOW }));
+
+    expect(refused.details).toEqual({ reason: 'no-flame' });
+  });
+
+  it('l’objectif atteint propose la marche suivante, choisie à la hauteur du jour', async () => {
+    const db = fakeGameDb();
+    firstDay(db, { currentStreakDays: 14, longestStreakDays: 14, flameGoalTarget: 14, flameGoalChosenAtStreak: 1 });
+
+    const result = await new FlameService(db.prisma).chooseGoal({ userId: USER, requestId: 'goal-0004', target: 30, now: NOW });
+
+    expect(result.goal.current).toEqual({ target: 30, remaining: 16, reached: false, next: null });
+    expect(db.user.rows[0]).toMatchObject({ flameGoalTarget: 30, flameGoalChosenAtStreak: 14 });
+  });
+});
+
+describe('l’objectif de Flamme suit la Flamme (#20520)', () => {
+  it('se lit sur le compte, absent sur un compte antérieur', () => {
+    expect(flameFactsOf({ flameGoalTarget: 7, flameGoalChosenAtStreak: 1 }, NOW).goal).toEqual({ target: 7, chosenAtStreak: 1, brokenOn: null });
+    expect(flameFactsOf({}, NOW).goal).toBeNull();
+  });
+
+  it('le geste qui casse la Flamme marque l’objectif', () => {
+    const plan = planStreak(
+      flameFactsOf({ currentStreakDays: 5, longestStreakDays: 5, lastStreakDate: new Date('2026-10-01T00:00:00Z'), timezone: 'UTC', flameGoalTarget: 7, flameGoalChosenAtStreak: 1 }, NOW),
+    );
+
+    expect(plan.outcome).toBe('broken');
+    expect(plan.data).toMatchObject({ flameGoalBrokenOn: '2026-10-05' });
+  });
+
+  it('un geste qui continue la Flamme ne touche pas l’objectif', () => {
+    const plan = planStreak(
+      flameFactsOf({ currentStreakDays: 5, longestStreakDays: 5, lastStreakDate: new Date('2026-10-04T00:00:00Z'), timezone: 'UTC', flameGoalTarget: 7, flameGoalChosenAtStreak: 1 }, NOW),
+    );
+
+    expect(plan.data).not.toHaveProperty('flameGoalBrokenOn');
+  });
+
+  it('le rallumage payé rend l’objectif', async () => {
+    const db = fakeGameDb();
+    seedUser(db, {
+      currentStreakDays: 1,
+      longestStreakDays: 12,
+      lastStreakDate: new Date('2026-10-05T00:00:00Z'),
+      brokenStreakDays: 12,
+      brokenStreakLastDay: '2026-10-03',
+      flameGoalTarget: 30,
+      flameGoalChosenAtStreak: 3,
+      flameGoalBrokenOn: '2026-10-05',
+    });
+    grant(db, 4);
+
+    await new FlameService(db.prisma).relight({ userId: USER, requestId: 'rallume-goal', now: NOW });
+
+    expect(db.user.rows[0]).toMatchObject({ flameGoalTarget: 30, flameGoalBrokenOn: null });
+  });
+
+  it('le rallumage sans objectif n’en écrit aucun', async () => {
+    const db = fakeGameDb();
+    seedUser(db, { currentStreakDays: 12, longestStreakDays: 12, lastStreakDate: new Date('2026-10-02T00:00:00Z') });
+    grant(db, 4);
+
+    await new FlameService(db.prisma).relight({ userId: USER, requestId: 'rallume-nogoal', now: NOW });
+
+    expect(db.user.rows[0]).not.toHaveProperty('flameGoalBrokenOn');
   });
 });

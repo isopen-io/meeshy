@@ -94,7 +94,9 @@ function prismaDouble(options: {
   const jaiBloque = options.jaiBloque ?? [];
   const mOntBloque = options.mOntBloque ?? [];
   return {
+    profileAddress: { findMany: async () => [] }, communityMember: { findMany: async () => [] },
     user: {
+      findMany: jest.fn(async (args?: any) => (args?.where?.id?.in ?? []).map((id: string) => ({ id, isActive: true, deletedAt: null, deactivatedAt: null }))),
       findFirst: jest.fn<any>(async (args?: any) => {
         const where = args?.where ?? {};
         if (where.blockedUserIds) {

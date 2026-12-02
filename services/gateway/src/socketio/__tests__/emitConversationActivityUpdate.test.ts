@@ -64,6 +64,12 @@ const makePrisma = (overrides: PrismaOverrides = {}) => ({
   callSession: { findUnique: jest.fn(async () => overrides.call ?? null) },
   participant: { findMany: jest.fn(async () => participants) },
   conversationShareLink: { findMany: jest.fn(async () => []) },
+  // #20986 — les deux tables du masquage PERSONNEL du message réagi. Vides :
+  // aucun lecteur n'a retiré ce message de sa vue, donc l'extrait leur est
+  // servi. Un double qui ne les modélise pas rend `unknown`, et l'extrait se
+  // TAIT (fail-closed) — c'est la garde qui parle, pas une régression.
+  userMessageDeletion: { findMany: jest.fn(async () => [] as Array<{ userId: string }>) },
+  userConversationPreferences: { findMany: jest.fn(async () => [] as Array<{ userId: string }>) },
 });
 
 describe('emitConversationActivityUpdate — la dernière réaction (#7545)', () => {
@@ -110,7 +116,7 @@ describe('emitConversationActivityUpdate — la dernière réaction (#7545)', ()
 
   it('ne pose que des champs que le contrat déclare', async () => {
     const emitted: Emitted[] = [];
-    await emitConversationActivityUpdate(makePrisma({ activeCallId: 'k1', call: { id: 'k1', status: 'active', startedAt: new Date(), metadata: { type: 'audio' }, _count: { participants: 2 } } }) as never, makeIo(emitted) as never, {
+    await emitConversationActivityUpdate(makePrisma({ activeCallId: 'k1', call: { id: 'k1', status: 'active', startedAt: new Date(), metadata: { type: 'audio' }, participants: [{ id: 'cp-a' }, { id: 'cp-b' }] } }) as never, makeIo(emitted) as never, {
       conversationId: 'c1',
       updatedByUserId: 'u-alice',
       reaction: true,
@@ -179,7 +185,7 @@ describe('emitConversationActivityUpdate — le rang servi à TOUS les participa
 describe('emitConversationActivityUpdate — l’appel en cours (#7545)', () => {
   it('pousse activeCall quand un appel est vivant', async () => {
     const emitted: Emitted[] = [];
-    const call = { id: 'k1', status: 'ringing', startedAt: new Date('2026-09-23T11:59:00Z'), metadata: { type: 'video' }, _count: { participants: 1 } };
+    const call = { id: 'k1', status: 'ringing', startedAt: new Date('2026-09-23T11:59:00Z'), metadata: { type: 'video' }, participants: [{ id: 'cp-a' }] };
     await emitConversationActivityUpdate(makePrisma({ activeCallId: 'k1', call }) as never, makeIo(emitted) as never, {
       conversationId: 'c1',
       updatedByUserId: 'u-bob',

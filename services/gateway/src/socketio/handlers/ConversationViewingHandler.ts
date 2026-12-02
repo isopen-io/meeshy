@@ -15,14 +15,20 @@
  * Tout vit en mémoire : aucune écriture en base, un registre borné par le
  * nombre de sockets connectés, vidé à `disconnecting`.
  *
- * ─── CE QUE CE FILTRE NE COUVRE PAS (#16800) ────────────────────────────────
+ * ─── CE QUE CE FILTRE COUVRE, DEPUIS #21081 ─────────────────────────────────
  *
- * Il est LOCAL AU NŒUD, comme chez ses deux jumeaux de salon : `userSockets`
- * est une `Map` par processus, alors que la diffusion traverse les instances
- * (l'adaptateur Redis est monté en production). Avec une seconde instance, un
- * pair bloqué attaché à l'autre nœud recevrait les annonces émises ici. Une
- * seule instance tourne aujourd'hui ; la limite est dite parce qu'un invariant
- * annoncé plus fort qu'il n'est vaut moins que pas d'invariant.
+ * **La grappe entière.** Il était LOCAL AU NŒUD, et #16800 l'écrivait ici
+ * depuis sa pose : l'exclusion se composait depuis `userSockets`, une `Map` par
+ * processus, alors que la diffusion traverse les instances (l'adaptateur Redis
+ * est monté en production). Avec une seconde instance, un pair bloqué attaché à
+ * l'autre nœud aurait reçu les annonces émises ici.
+ *
+ * Elle se compose désormais de ROOMS PERSONNELLES (`ROOMS.user(clé)`), que le
+ * redis-adapter publie avec la diffusion et que chaque nœud résout CHEZ LUI.
+ * **Et ce handler ne reçoit plus `userSockets` du tout** : la carte n'avait
+ * d'autre usage que cette exclusion, donc la retirer rend la régression
+ * structurellement impossible plutôt que simplement interdite — ce qu'aucun
+ * cliquet ne peut offrir.
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -38,6 +44,7 @@ import { SocketViewingActivitySchema, SocketViewingSchema } from '../../validati
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import { getBlockRelatedUserIds } from '../../utils/blocking';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
+import { setConversationViewingProbe } from '../conversationViewingProbe';
 
 const logger = enhancedLogger.child({ module: 'ConversationViewingHandler' });
 
@@ -51,7 +58,6 @@ export interface ConversationViewingHandlerDependencies {
   privacyPreferencesService: Pick<PrivacyPreferencesService, 'shouldShowOnlineStatus'>;
   connectedUsers: Map<string, SocketUser>;
   socketToUser: Map<string, string>;
-  userSockets: Map<string, Set<string>>;
   /** Injectable pour les tests ; l'horloge murale en production (#16752). */
   now?: () => number;
 }
@@ -101,7 +107,6 @@ export class ConversationViewingHandler {
   private readonly privacyPreferencesService: ConversationViewingHandlerDependencies['privacyPreferencesService'];
   private readonly connectedUsers: Map<string, SocketUser>;
   private readonly socketToUser: Map<string, string>;
-  private readonly userSockets: Map<string, Set<string>>;
   private readonly now: () => number;
   private readonly bySocket = new Map<string, SocketViewing>();
   private readonly byConversation = new Map<string, Map<string, Set<string>>>();
@@ -130,8 +135,9 @@ export class ConversationViewingHandler {
     this.privacyPreferencesService = deps.privacyPreferencesService;
     this.connectedUsers = deps.connectedUsers;
     this.socketToUser = deps.socketToUser;
-    this.userSockets = deps.userSockets;
     this.now = deps.now ?? (() => Date.now());
+    // #14147 — la batterie des Proches demande « a-t-il la conversation ouverte ? ».
+    setConversationViewingProbe((userId, conversationId) => this.isHere(userId, conversationId));
   }
 
   /**
@@ -505,7 +511,14 @@ export class ConversationViewingHandler {
     payload: ViewingEvent,
     blockRelated: ReadonlySet<string>,
   ): void {
-    const excluded = [payload.userId, ...blockRelated].flatMap(id => [...(this.userSockets.get(id) ?? [])]);
+    // #21081 — des ROOMS PERSONNELLES, et non les `socket.id` lus dans
+    // `userSockets` : cette carte est un état de PROCESSUS, donc muette sur les
+    // sockets des autres nœuds, alors que l'émission les traverse par le
+    // redis-adapter. Un pair bloqué connecté ailleurs recevait le regard.
+    // L'exclusion par room est résolue PAR CHAQUE NŒUD, et une room sans
+    // socket n'exclut rien — la substitution ne change donc rien à un nœud
+    // unique, et ferme la fuite au-delà.
+    const excluded = [payload.userId, ...blockRelated].map(id => ROOMS.user(id));
     try {
       this.io.to(ROOMS.conversation(payload.conversationId)).except(excluded).emit(event, payload);
     } catch (error) {

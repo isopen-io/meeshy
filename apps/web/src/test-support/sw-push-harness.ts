@@ -3,6 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createFakeIndexedDB, type FakeIndexedDB } from '@/test-support/fake-indexed-db';
+import { CALL_INTENT_DB_NAME, CALL_INTENT_STORE_NAME } from '@/lib/calls/call-answer-confirmation';
+import { CALL_ANSWER_PARAM } from '@/lib/calls/call-answer-intent';
 import {
   DELIVERY_RECEIPT_DB_NAME,
   DELIVERY_RECEIPT_KEY,
@@ -19,7 +21,8 @@ import {
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const SOURCE = readFileSync(join(HERE, '../../public/sw-push.js'), 'utf8');
+/** `sw-push.js` et `sw-push-talkie.js` partagent la portée globale du worker, dans l'ordre de `SERVICE_WORKER_SCRIPTS`. */
+export const SOURCE = ['sw-push.js', 'sw-push-talkie.js'].map((name) => readFileSync(join(HERE, '../../public', name), 'utf8')).join('\n');
 
 /** Le CODE seul : un doc-comment qui NOMME un champ interdit le documente, il ne le lit pas. */
 export const CODE = SOURCE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -68,6 +71,8 @@ export type WorkerHarness = {
   readonly shown: ShownNotification[];
   readonly tray: TrayBanner[];
   readonly opened: string[];
+  /** Pour chaque `openWindow`, la confirmation d'appel présente À CET INSTANT pour le `?repondre=` de l'adresse (#19244). */
+  readonly intentsAtOpen: unknown[];
   readonly badges: number[];
   readonly clients: ClientStub[];
   /** Les accusés de remise partis — vide tant qu'aucun push éligible n'a de crédential. */
@@ -108,15 +113,19 @@ export function mount({
   already = [] as Record<string, unknown>[],
   credential,
   fetchFails = false,
+  indexedDBStalls = false,
 }: {
   readonly clients?: ClientStub[];
   readonly already?: Record<string, unknown>[];
   readonly credential?: DeliveryReceiptCredential;
   readonly fetchFails?: boolean;
+  /** Une IndexedDB qui ne répond jamais (profil chargé, appareil lent) : rien de ce qui l'attend n'aboutit. */
+  readonly indexedDBStalls?: boolean;
 } = {}): WorkerHarness {
   const listeners = new Map<string, Listener>();
   const shown: ShownNotification[] = [];
   const opened: string[] = [];
+  const intentsAtOpen: unknown[] = [];
   const badges: number[] = [];
   const deliveries: CapturedFetch[] = [];
   const idb: FakeIndexedDB = createFakeIndexedDB();
@@ -147,6 +156,8 @@ export function mount({
       matchAll: async () => clients,
       openWindow: async (url: string) => {
         opened.push(url);
+        const callId = new URL(url, 'https://meeshy.me').searchParams.get(CALL_ANSWER_PARAM);
+        intentsAtOpen.push(callId === null ? undefined : idb.peek(CALL_INTENT_DB_NAME, CALL_INTENT_STORE_NAME, callId));
         return null;
       },
     },
@@ -177,7 +188,7 @@ export function mount({
         badges.push(count);
       },
     },
-    indexedDB: idb,
+    indexedDB: indexedDBStalls ? { open: () => ({}) } : idb,
     fetch: async (url: string, init: Record<string, unknown>) => {
       deliveries.push({ url, init });
       if (fetchFails) throw new TypeError('Failed to fetch');
@@ -193,6 +204,7 @@ export function mount({
     shown,
     tray,
     opened,
+    intentsAtOpen,
     badges,
     clients,
     deliveries,

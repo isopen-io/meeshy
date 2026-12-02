@@ -47,17 +47,22 @@ import {
 } from '@meeshy/shared/utils/conversation-helpers';
 import { notificationString, buildNotificationDisplay } from '@meeshy/shared/utils/notification-strings';
 import { pushMediaFields } from './push-media-fields';
-import { contentRemovedPushFields, pickMetadataString } from './push-metadata-fields';
+import { metadataPushFields, pickMetadataString } from './push-metadata-fields';
 import { recipientLanguage } from '../../utils/recipient-language';
 import { notificationLogger, securityLogger } from '../../utils/logger-enhanced';
 import { sanitizeNotificationInputs, persistedNotificationTitle } from './sanitizeInputs';
 import { SecuritySanitizer } from '../../utils/sanitize';
 import { truncateByCodePoints } from '../../utils/truncate-text';
+import { isReachableAccount } from './departedRecipients';
 import { filterMutedRecipients } from './mutedRecipients';
-import { computeConversationUnreadBadge } from './conversationUnreadBadge';
+import { conversationUnreadOf } from './conversationUnreadBadge';
 import { retractedNotificationOf, type RetractedNotification } from './retractedNotifications';
+import { retractNotificationRows } from './retractNotificationRows';
+import { BadgeSyncDebouncer, pushedUnreadBanners, sendBadgeSyncToIos } from './readElsewhereSync';
+import { accountDeviceLane, BULK_DEVICE_LANE, DEVICE_LANE_MAX_PENDING, DeviceWorkLanes } from './deviceWorkLanes';
 import { sendNotificationRevocationPushes } from './notificationRevocationPush';
 import { actorSubjectReplacementPushField, pushReachedADevice, reproducedPushData, staleBannerOf } from './reproducedNotificationPush';
+import { reproducedPushAudience } from './reproducedPushAudience';
 import { visibleNotificationsWhere } from './visibleNotificationsWhere';
 import type { ServerEmitIOWithRooms } from '../../socketio/serverEmit';
 import { PushNotificationService } from '../PushNotificationService';
@@ -67,6 +72,7 @@ import { MESSAGE_ATTACHMENT_ORDER } from '../attachments/attachmentOrder';
 import { pushCategoryForNotificationType, buildPushHeader, dedupePushSubtitle, pushThreadFields } from './push-header';
 import { contentDetailCategory, contentDetailPushFields } from './content-detail';
 import { servedBannerBody } from './served-banner-body';
+import type { MessageNotificationParams } from './message-notification-params';
 import { reactedMessageSynthesis, reactionBody } from './reaction-body';
 import {
   messageLivenessOf,
@@ -86,7 +92,6 @@ import {
   type MessageLiveness,
   type PreviewPrismBasis,
   type NotificationBannerMedia,
-  type NotificationAttachmentSummary,
   type NotificationActorProfile,
   EMPTY_PRISM_SOURCE,
   UNKNOWN_BANNER_SOURCE,
@@ -140,8 +145,11 @@ import {
   createLoginNewDeviceNotification,
 } from './builders/account-security';
 import { sliceCodePoints } from '@meeshy/shared/utils/text-truncate';
-import { guardedInterval } from '../../utils/guarded-timer';
+import { consumePairNotificationBudget, pairNotificationBudgetAllows } from './pair-notification-budget';
 import { refusesActorContent } from './blocked-actor-content';
+import { blockerContentMatch } from './blockerContentMatch';
+import { isSecurityEmailType } from './security-types';
+import { bannerTextsWithoutActorName, pushActorOfRow, senderIdentityPushFields } from './senderIdentityPushFields';
 
 /** Budget APNs — au-delà, la charge est dégradée par étages (cf. `createNotification`). */
 const PUSHED_TRANSLATION_MAX_CHARS = 200;
@@ -159,56 +167,13 @@ type ReproducedNotificationPush = {
   readonly stale: RetractedNotification;
 };
 
-/**
- * Notification types whose offline email is a genuine account-security alert
- * (login, password, 2FA, lockout…). Used to (a) keep these in a separate
- * email-throttle bucket so a social email can never suppress a security alert,
- * and (b) route them to the security email template rather than the generic one.
- */
-const SECURITY_EMAIL_NOTIFICATION_TYPES = new Set<string>([
-  'login_new_device',
-  'login_suspicious',
-  'suspicious_activity',
-  'password_changed',
-  'two_factor_enabled',
-  'two_factor_disabled',
-  'account_locked',
-  'security_alert',
-]);
-
-const isSecurityEmailType = (type: string): boolean => SECURITY_EMAIL_NOTIFICATION_TYPES.has(type);
-
-/**
- * Le lot d'un retrait par chemin JSON. Très au-dessus du réel — une demande
- * d'amitié produit UNE notification, à sa création — et `singleBatch` en fait
- * une lecture close plutôt qu'un curseur laissé ouvert côté serveur.
- */
-const RETRACTION_BATCH_SIZE = 1000;
-
-/**
- * Le retour d'une commande Mongo `find` brute réduite à sa projection d'ids.
- *
- * `_id` arrive en Extended JSON (`{ $oid }`) et non en `string` : c'est la
- * différence entre la commande brute et un `findMany` Prisma, et la raison pour
- * laquelle le retrait relit puis supprime par ids typés plutôt que d'enchaîner
- * deux commandes brutes.
- */
-type RawNotificationIdBatch = {
-  cursor?: { firstBatch?: ReadonlyArray<{ _id: string | { $oid: string } }> };
-};
-
 export class NotificationService {
-  // Anti-spam: tracking des mentions récentes par paire (sender:recipient)
-  private recentMentions: Map<string, number[]> = new Map();
-  private readonly MAX_MENTIONS_PER_MINUTE = 5;
-  private readonly MENTION_WINDOW_MS = 60000; // 1 minute
-  private readonly MAX_MENTION_MAP_ENTRIES = 10_000;
-
-  // Anti-spam: tracking des réactions récentes par paire (sender:recipient)
-  private recentReactions: Map<string, number[]> = new Map();
-  private readonly MAX_REACTIONS_PER_MINUTE = 5;
-  private readonly REACTION_WINDOW_MS = 60000; // 1 minute
-  private readonly MAX_REACTION_MAP_ENTRIES = 10_000;
+  // Anti-spam : les deux budgets par paire (expéditeur → destinataire) vivent
+  // dans `pair-notification-budget.ts`, porté par Redis (#21078). Ils étaient
+  // deux `Map` d'INSTANCE : « 5 par minute » valait donc 5·N avec N
+  // passerelles, se remettait à zéro à chaque redémarrage, et son éviction par
+  // ordre d'INSERTION libérait le seau d'un tiers. Aucun champ ne les
+  // remplace ici — un plafond de grappe n'est pas un état d'objet.
 
   private pushService?: PushNotificationService;
   private emailService?: EmailService;
@@ -220,11 +185,6 @@ export class NotificationService {
   ) {
     // A2 — allocation des `_seq` per-user pour les events user-scoped.
     this.sequenceService = new SequenceService(prisma);
-    // Nettoyer les entrées de rate limit périmées toutes les 2 minutes
-    const mentionsCleanup = guardedInterval({ name: 'mention-dedup-cleanup', everyMs: 120_000, logger: notificationLogger, run: () => this.cleanupOldMentions() });
-    mentionsCleanup.unref?.();
-    const reactionsCleanup = guardedInterval({ name: 'reaction-dedup-cleanup', everyMs: 120_000, logger: notificationLogger, run: () => this.cleanupOldReactions() });
-    reactionsCleanup.unref?.();
   }
 
   // ==============================================
@@ -791,6 +751,10 @@ export class NotificationService {
     return true;
   }
 
+  private mutedConversationOf(userId: string, type: NotificationType): (conversationId: string) => Promise<boolean> {
+    return (conversationId) => this.isConversationMutedFor(userId, conversationId, type);
+  }
+
   /** Ce qu'un éventail batch emprunte à l'instance — fermé sur `this` à CHAQUE appel (jamais mis en cache : `fanout-delegation.test.ts`, #7093). */
   private fanoutDependencies(): FanoutDependencies {
     return {
@@ -836,7 +800,9 @@ export class NotificationService {
 
     // 2) Vérifier le mode Ne Pas Déranger — helper PARTAGÉ tz-aware (GW7),
     // même implémentation que PushNotificationService.isPushAllowed.
-    if (isWithinDnd(prefs)) {
+    // Une alerte de sécurité y échappe : le silence du téléphone est le
+    // travail de `isPushAllowed`, pas un effacement de ce qui s'est passé.
+    if (!isSecurityEmailType(type) && isWithinDnd(prefs)) {
       notificationLogger.info('Notification bloquée par DND', { userId, type });
       return false;
     }
@@ -1113,28 +1079,24 @@ export class NotificationService {
           // GW7 — préférences de confidentialité du banner : showPreview:false
           // remplace le corps par un libellé générique localisé (et supprime le
           // subtitle, porteur d'aperçus) ; showSenderName:false remplace le
-          // titre (nom de l'acteur) par un titre neutre.
-          const showPreview = notifPrefs?.showPreview ?? true;
-          const showSenderName = notifPrefs?.showSenderName ?? true;
+          // titre par un titre neutre et le nom de l'acteur, dans le corps
+          // comme dans le subtitle, par « Quelqu'un ».
+          const showPreview = notifPrefs ? notifPrefs.showPreview ?? true : false;
+          const showSenderName = notifPrefs ? notifPrefs.showSenderName ?? true : false;
           // Corps générique localisé dans la langue du DESTINATAIRE — résolue
           // paresseusement quand l'appelant ne l'a pas fournie (réponses,
           // réactions, mentions…), jamais un 'fr' codé en dur.
-          const pushBody = showPreview
-            ? truncateByCodePoints(params.content, 200)
-            : notificationString(await recipientLang(), 'push.private');
+          const banner = showPreview
+            ? await bannerTextsWithoutActorName({ body: params.content, subtitle: pushSubtitle, actor: params.actor, showSenderName, someone: async () => notificationString(await recipientLang(), 'someone') })
+            : null;
+          const pushBody = banner ? truncateByCodePoints(banner.body, 200) : notificationString(await recipientLang(), 'push.private');
 
           // F1/D-L1 (#7218) — badge d'icône = CONVERSATIONS non lues (hors
           // muettes), comme iOS/web-v2 ; `computeConversationUnreadBadge`.
           // La cloche (`notification:counts`) reste sur les notifications.
           // `data.unreadCount` alimente le miroir App Group de la NSE.
           // Best-effort : échec ⇒ push sans badge (comportement historique).
-          let unreadBadge: number | undefined;
-          try {
-            const count = await computeConversationUnreadBadge(this.prisma, params.userId);
-            if (typeof count === 'number') unreadBadge = count;
-          } catch {
-            unreadBadge = undefined;
-          }
+          const { badge: unreadBadge, conversationUnread } = await conversationUnreadOf(this.prisma, params.userId, params.context.conversationId);
 
           notificationLogger.debug('push (APNs/FCM) sending', { userId: params.userId, type: params.type, conversationId: params.context.conversationId ?? 'none' });
           // GW4 — native grouping + actionable banner set by the producer:
@@ -1157,9 +1119,9 @@ export class NotificationService {
               // MÊME phrase d'action que le subtitle — on garde le corps (seul
               // champ rendu par les trois plateformes) et on laisse tomber le
               // subtitle. Cf. `dedupePushSubtitle`.
-              ...(showPreview
+              ...(banner
                 ? (() => {
-                    const deduped = dedupePushSubtitle({ subtitle: pushSubtitle, body: pushBody });
+                    const deduped = dedupePushSubtitle({ subtitle: banner.subtitle, body: pushBody });
                     return deduped ? { subtitle: deduped } : {};
                   })()
                 : {}),
@@ -1177,6 +1139,8 @@ export class NotificationService {
                 // friend_request) restaient non lus à vie après un tap push.
                 notificationId: formatted.id,
                 ...(unreadBadge !== undefined ? { unreadCount: String(unreadBadge) } : {}),
+                // #18910 — le non-lu de CETTE conversation, que le registre Android indexe par conversation.
+                ...(conversationUnread !== undefined ? { conversationUnread: String(conversationUnread) } : {}),
                 type: params.type,
                 conversationId: params.context.conversationId || '',
                 conversationTitle: params.context.conversationTitle || '',
@@ -1213,10 +1177,7 @@ export class NotificationService {
                 postType: pickMetadataString(params.metadata, 'postType')
                   || pickMetadataString(params.metadata, 'contentType'),
                 senderId: params.actor?.id || '',
-                senderUsername: params.actor?.username || '',
-                senderDisplayName: params.actor?.displayName || '',
-                senderAvatar: params.actor?.avatar || '',
-                imageURL: params.actor?.avatar || '',
+                ...senderIdentityPushFields({ actor: params.actor, showSenderName }),
                 // Réactions : l'emoji compose le corps ; le push remplace la bannière
                 // du même acteur sur le même sujet (❤️ → 😂 n'en laisse qu'une).
                 ...actorSubjectReplacementPushField(params.type),
@@ -1238,7 +1199,7 @@ export class NotificationService {
                 // NSE que la bulle est éphémère sans qu'elle ait à le déduire.
                 ...ephemeralPushFields(params.context),
                 ...(await callBackPushFields({ type: params.type, metadata: params.metadata, language: recipientLang })),
-                ...contentRemovedPushFields({ type: params.type, metadata: params.metadata, showPreview }),
+                ...metadataPushFields({ type: params.type, metadata: params.metadata, showPreview }),
                 ...(await contentActionPushFields({ type: params.type, conversationId: params.context.conversationId, detail: params.context.contentDetail, detailTravels, language: recipientLang })),
                 // GW7 — showPreview:false : AUCUN champ porteur de contenu dans
                 // data. La NSE réécrit inconditionnellement le body depuis
@@ -1295,8 +1256,11 @@ export class NotificationService {
         }
       }
 
-      // Send immediate email for high-priority notifications to offline users
-      if (this.emailService && params.priority === 'high') {
+      // Send immediate email for high-priority notifications to offline users.
+      // #21220 — `login_new_device` n'en envoie aucun : l'e-mail « Nouvelle
+      // connexion » part de la porte de connexion, à chaque session
+      // (`announceNewSession`), sous son propre seuil.
+      if (this.emailService && params.priority === 'high' && params.type !== 'login_new_device') {
         try {
           // Presence check MUST target the room every registered socket joins
           // (`ROOMS.user(id)` === `user:${id}`, cf. AuthHandler). The room named
@@ -1325,17 +1289,7 @@ export class NotificationService {
                 // servaient le repli à tout lecteur dont le rang 1 est vide —
                 // et servaient un `'pt-BR'` non normalisé aux autres.
                 const emailLang = recipientLanguage(user, 'fr');
-                if (params.type === 'login_new_device' && (params as any)._loginAlertData) {
-                  const alertData = (params as any)._loginAlertData;
-                  this.emailService.sendLoginAlertEmail({
-                    to: user.email,
-                    name: user.username || 'User',
-                    language: emailLang,
-                    ...alertData,
-                  }).catch(err => {
-                    notificationLogger.error('Login alert email failed', { error: err, userId: params.userId });
-                  });
-                } else if (isSecurityEmailType(params.type)) {
+                if (isSecurityEmailType(params.type)) {
                   this.emailService.sendSecurityAlertEmail({
                     to: user.email,
                     name: user.username || 'User',
@@ -1464,54 +1418,7 @@ export class NotificationService {
   // NEW_MESSAGE
   // ==============================================
 
-  async createMessageNotification(params: {
-    recipientUserId: string;
-    senderId: string;
-    messageId: string;
-    conversationId: string;
-    messagePreview: string;
-    hasAttachments?: boolean;
-    attachmentCount?: number;
-    firstAttachmentType?: 'image' | 'video' | 'audio' | 'document' | 'text' | 'code';
-    firstAttachmentFilename?: string;
-    firstAttachmentFileSize?: number | null;
-    firstAttachmentDuration?: number | null;
-    firstAttachmentWidth?: number | null;
-    firstAttachmentHeight?: number | null;
-    /** Résumé léger de TOUS les attachments, dans l'ordre d'envoi. Le 1er est
-     *  affiché en média inline, les suivants sont agrégés en badges `+N` par
-     *  type dans le corps de la notification. */
-    attachments?: ReadonlyArray<NotificationAttachmentSummary>;
-    /** URL accessible publiquement pour le 1er attachment (image/audio/video).
-     *  L'extension iOS télécharge ce fichier et le rend en UNNotificationAttachment
-     *  natif (waveform pour audio, preview pour image, thumbnail pour video). */
-    firstAttachmentUrl?: string;
-    /** MIME type du 1er attachment, ex. `audio/m4a`, `image/jpeg`, `video/mp4`.
-     *  Utilisé par l'extension pour choisir le UTI typeHint correct. */
-    firstAttachmentMimeType?: string;
-    /** #14309 — `firstAttachmentUrl` désigne la VIGNETTE d'une image, pas le fichier. */
-    firstAttachmentIsThumbnail?: boolean;
-    /** #10641 — l'identité de la pièce jointe, pour rapporter une écoute faite depuis la notification. */
-    firstAttachmentId?: string;
-    /**
-     * Les pistes TRADUITES de la première pièce jointe, par langue — cycle 128.
-     * Élues par la langue du texte SERVI, cf. {@link servedAttachmentMedia}.
-     * Absentes (cas de l'écrasante majorité) : l'original est attaché.
-     */
-    attachmentTracks?: Readonly<Record<string, AttachmentTranslationTrack>>;
-    encryptedContent?: string;
-    notificationLocKey?: string;
-    /** #8857 — le détail du contenu, retenu par l'éventail dès que le média ne voyage pas. */
-    contentDetail?: NotificationContentDetail;
-    /**
-     * Ce que `messagePreview` EST, donc ce qui le traduit — cf.
-     * {@link PreviewPrismBasis}. Défaut : `message-content` (cas nominal).
-     * L'éventail, qui a COMPOSÉ l'aperçu, est le seul à savoir le dire.
-     */
-    previewBasis?: PreviewPrismBasis;
-    /** Identité d'acteur déjà résolue — cf. `NotificationActorProfile`. */
-    senderProfile?: NotificationActorProfile;
-  }): Promise<Notification | null> {
+  async createMessageNotification(params: MessageNotificationParams): Promise<Notification | null> {
     // Race-condition guard: between `MessageProcessor.handleMessage` and the
     // moment the notification actually fans out (sender lookup + conversation
     // lookup + push enqueue + socket emit) there can be hundreds of
@@ -1647,7 +1554,7 @@ export class NotificationService {
 
     return this.createNotification({
       userId: params.recipientUserId,
-      type: 'new_message',
+      type: params.notificationType ?? 'new_message',
       priority: 'normal',
       content,
       collapseId: `conv-${params.conversationId}`,
@@ -1803,7 +1710,7 @@ export class NotificationService {
   }): Promise<Notification | null> {
     // Anti-spam : le budget de la paire, CONSOMMÉ ici et nulle part ailleurs
     // (#17073). Le filtre du lot ne fait que poser la question.
-    if (!this.consumeMentionBudget(params.mentionerUserId, params.mentionedUserId)) {
+    if (!(await this.consumeMentionBudget(params.mentionerUserId, params.mentionedUserId))) {
       notificationLogger.info('Mention notification blocked (rate limit)', {
         senderId: params.mentionerUserId,
         mentionedUserId: params.mentionedUserId,
@@ -1940,17 +1847,25 @@ export class NotificationService {
     // mentionedUserId])` ; c'est la NOTIFICATION qui ne l'était pas. Ce site
     // est celui qui notifie : c'est ici que « ne pas notifier deux fois » est
     // une propriété, et non une espérance sur ses appelants.
-    const eligibleUserIds = [...new Set(mentionedUserIds)].filter(userId => {
-      if (userId === commonData.senderId) return false;
-      if (!memberIds.includes(userId)) return false;
-      if (!this.mentionBudgetAllows(commonData.senderId, userId)) {
-        notificationLogger.info('Batch mention blocked (rate limit)', {
-          senderId: commonData.senderId,
-          recipientId: userId,
-        });
-        return false;
-      }
-      return true;
+    //
+    // La QUESTION de budget est devenue asynchrone avec le portage dans Redis
+    // (#21078), donc elle ne peut plus vivre dans un `.filter()` synchrone. Les
+    // deux critères qui n'interrogent RIEN restent devant : on ne pose au seau
+    // que les paires qui ont encore une chance, et chacune n'est demandée
+    // qu'une fois (l'ensemble est déjà dédoublonné).
+    const candidats = [...new Set(mentionedUserIds)].filter(
+      userId => userId !== commonData.senderId && memberIds.includes(userId)
+    );
+    const verdicts = await Promise.all(
+      candidats.map(userId => this.mentionBudgetAllows(commonData.senderId, userId))
+    );
+    const eligibleUserIds = candidats.filter((userId, rang) => {
+      if (verdicts[rang]) return true;
+      notificationLogger.info('Batch mention blocked (rate limit)', {
+        senderId: commonData.senderId,
+        recipientId: userId,
+      });
+      return false;
     });
 
     if (eligibleUserIds.length === 0) return 0;
@@ -2015,9 +1930,14 @@ export class NotificationService {
     if (await this.isConversationMutedFor(params.messageAuthorId, params.conversationId, 'message_reaction')) {
       return null;
     }
+    // #19224 — l'auteur d'un message garde sa participation après la purge de son compte : il ne reçoit plus rien.
+    // Avant le throttle, comme le mute : un compte parti ne consomme pas le budget de la paire.
+    if (!(await isReachableAccount(this.prisma, params.messageAuthorId))) {
+      return null;
+    }
 
     // Anti-spam: throttle reaction notifications per sender→recipient pair
-    if (!this.shouldCreateReactionNotification(params.reactorUserId, params.messageAuthorId)) {
+    if (!(await this.shouldCreateReactionNotification(params.reactorUserId, params.messageAuthorId))) {
       return null;
     }
 
@@ -2789,47 +2709,13 @@ export class NotificationService {
    * La CONSOMMATION vit donc au site qui CRÉE, une fois, et la QUESTION est
    * pure.
    */
-  private mentionBudgetAllows(senderId: string, recipientId: string): boolean {
-    return this.recentMentionsWithin(`${senderId}:${recipientId}`).length < this.MAX_MENTIONS_PER_MINUTE;
+  private mentionBudgetAllows(senderId: string, recipientId: string): Promise<boolean> {
+    return pairNotificationBudgetAllows('mention', senderId, recipientId);
   }
 
   /** Consomme un jeton si le budget le permet. Le SEUL site qui écrit. */
-  private consumeMentionBudget(senderId: string, recipientId: string): boolean {
-    const key = `${senderId}:${recipientId}`;
-    const recentTimestamps = this.recentMentionsWithin(key);
-    if (recentTimestamps.length >= this.MAX_MENTIONS_PER_MINUTE) return false;
-
-    recentTimestamps.push(Date.now());
-    this.recentMentions.set(key, recentTimestamps);
-    if (this.recentMentions.size > this.MAX_MENTION_MAP_ENTRIES) {
-      const firstKey = this.recentMentions.keys().next().value!;
-      this.recentMentions.delete(firstKey);
-    }
-    return true;
-  }
-
-  /** Les horodatages encore dans la fenêtre — une COPIE, jamais la liste rangée. */
-  private recentMentionsWithin(key: string): number[] {
-    const cutoff = Date.now() - this.MENTION_WINDOW_MS;
-    return (this.recentMentions.get(key) || []).filter(ts => ts > cutoff);
-  }
-
-  /**
-   * Nettoie les entrées périmées de la map recentMentions.
-   * Appelé automatiquement toutes les 2 minutes via setInterval.
-   */
-  private cleanupOldMentions(): void {
-    const now = Date.now();
-    const cutoff = now - this.MENTION_WINDOW_MS;
-
-    for (const [key, timestamps] of this.recentMentions.entries()) {
-      const recent = timestamps.filter(ts => ts > cutoff);
-      if (recent.length === 0) {
-        this.recentMentions.delete(key);
-      } else {
-        this.recentMentions.set(key, recent);
-      }
-    }
+  private consumeMentionBudget(senderId: string, recipientId: string): Promise<boolean> {
+    return consumePairNotificationBudget('mention', senderId, recipientId);
   }
 
   /**
@@ -2837,43 +2723,8 @@ export class NotificationService {
    * Maximum MAX_REACTIONS_PER_MINUTE réactions par minute par paire.
    * La réaction elle-même est toujours autorisée — seule la notification est throttlée.
    */
-  private shouldCreateReactionNotification(senderId: string, recipientId: string): boolean {
-    const key = `${senderId}:${recipientId}`;
-    const now = Date.now();
-    const cutoff = now - this.REACTION_WINDOW_MS;
-
-    const timestamps = this.recentReactions.get(key) ?? [];
-    const recentTimestamps = timestamps.filter(ts => ts > cutoff);
-
-    if (recentTimestamps.length >= this.MAX_REACTIONS_PER_MINUTE) {
-      return false;
-    }
-
-    recentTimestamps.push(now);
-    this.recentReactions.set(key, recentTimestamps);
-    if (this.recentReactions.size > this.MAX_REACTION_MAP_ENTRIES) {
-      const firstKey = this.recentReactions.keys().next().value!;
-      this.recentReactions.delete(firstKey);
-    }
-    return true;
-  }
-
-  /**
-   * Nettoie les entrées périmées de la map recentReactions.
-   * Appelé automatiquement toutes les 2 minutes via setInterval.
-   */
-  private cleanupOldReactions(): void {
-    const now = Date.now();
-    const cutoff = now - this.REACTION_WINDOW_MS;
-
-    for (const [key, timestamps] of this.recentReactions.entries()) {
-      const recent = timestamps.filter(ts => ts > cutoff);
-      if (recent.length === 0) {
-        this.recentReactions.delete(key);
-      } else {
-        this.recentReactions.set(key, recent);
-      }
-    }
+  private shouldCreateReactionNotification(senderId: string, recipientId: string): Promise<boolean> {
+    return consumePairNotificationBudget('reaction', senderId, recipientId);
   }
 
   /**
@@ -3048,6 +2899,8 @@ export class NotificationService {
     }
 
     try {
+      const readAt = new Date().toISOString();
+      const banners = contextKey === 'conversationId' ? await pushedUnreadBanners(this.prisma, { userId, conversationId: contextValue }) : [];
       const result = await (this.prisma as unknown as {
         $runCommandRaw: (cmd: Record<string, unknown>) => Promise<{ nModified?: number }>;
       }).$runCommandRaw({
@@ -3058,7 +2911,7 @@ export class NotificationService {
             isRead: false,
             [`context.${contextKey}`]: contextValue,
           },
-          u: { $set: { isRead: true, readAt: { $date: new Date().toISOString() } } },
+          u: { $set: { isRead: true, readAt: { $date: readAt } } },
           multi: true,
         }],
       });
@@ -3072,6 +2925,7 @@ export class NotificationService {
         this.announceReadBulk(userId, { kind: 'context', contextKey, contextValue });
         // Rafraîchir les compteurs côté client (cloche + badge) en temps réel.
         this.emitCountsUpdate(userId).catch(() => {});
+        if (banners.length > 0) this.revokeDeliveredPushes(banners, accountDeviceLane(userId));
       }
 
       return count;
@@ -3084,6 +2938,18 @@ export class NotificationService {
       });
       return 0;
     }
+  }
+
+  private readonly badgeSync = new BadgeSyncDebouncer((userId) =>
+    this.queueDeviceWork(() => sendBadgeSyncToIos({ prisma: this.prisma, pushService: this.pushService, userId }), accountDeviceLane(userId)));
+
+  /**
+   * #18910 — une lecture ÉCRITE (`broadcastReadStatus`, après le curseur, que des notifications soient marquées ou
+   * non) remet la pastille de l'iPhone à son total, une fois par rafale. Les bannières lues d'Android, elles, sont
+   * révoquées par le marquage des notifications de la conversation.
+   */
+  noteReadCursorMoved(userId: string): void {
+    if (/^[0-9a-f]{24}$/i.test(userId)) this.badgeSync.schedule(userId);
   }
 
   /**
@@ -3162,53 +3028,47 @@ export class NotificationService {
    * produit UNE notification, à sa création).
    */
   async retractFriendRequestNotifications(userId: string, friendRequestId: string): Promise<number> {
-    if (!/^[0-9a-f]{24}$/i.test(userId)) {
-      return 0;
-    }
+    return retractNotificationRows({
+      prisma: this.prisma,
+      userId,
+      match: { 'context.friendRequestId': friendRequestId },
+      // `delivery.pushSent` : la révocation push ne réveille un appareil que
+      // là où un push est parti (cf. `retractedNotificationOf`).
+      projection: { _id: 1, 'delivery.pushSent': 1 },
+      announce: (retracted) => this.announceNotificationsRetracted(retracted),
+      failure: { message: 'Failed to retract friend request notifications', context: { friendRequestId } },
+    });
+  }
 
-    try {
-      const raw = await (this.prisma as unknown as {
-        $runCommandRaw: (cmd: Record<string, unknown>) => Promise<RawNotificationIdBatch>;
-      }).$runCommandRaw({
-        find: 'Notification',
-        filter: {
-          userId: { $oid: userId },
-          'context.friendRequestId': friendRequestId,
-        },
-        // `delivery.pushSent` : la révocation push ne réveille un appareil que
-        // là où un push est parti (cf. `retractedNotificationOf`).
-        projection: { _id: 1, 'delivery.pushSent': 1 },
-        singleBatch: true,
-        batchSize: RETRACTION_BATCH_SIZE,
-      });
-
-      const rows = (raw?.cursor?.firstBatch ?? []).map((row) => ({
-        id: typeof row._id === 'string' ? row._id : row._id.$oid,
-        delivery: (row as { delivery?: unknown }).delivery,
-      }));
-
-      if (rows.length === 0) {
-        return 0;
-      }
-
-      const ids = rows.map((row) => row.id);
-      await this.prisma.notification.deleteMany({ where: { id: { in: ids } } });
-
-      // L'annonce APRÈS l'écriture durable, et jamais l'inverse : les compteurs
-      // qu'elle recalcule doivent voir la base d'après le retrait.
-      await this.announceNotificationsRetracted(
-        rows.map((row) => retractedNotificationOf({ id: row.id, userId, delivery: row.delivery }))
-      );
-
-      return ids.length;
-    } catch (error) {
-      notificationLogger.error('Failed to retract friend request notifications', {
-        error,
-        userId,
-        friendRequestId,
-      });
-      return 0;
-    }
+  /**
+   * RETIRE les notifications qu'un acteur a produites chez `userId` — le geste
+   * d'un BLOCAGE (#18910), dans ses deux sens.
+   *
+   *  - `'all'` (côté bloqueur, acteur = la personne bloquée) : tous les types,
+   *    annoncés comme tout retrait (`notification:deleted` par ligne, compteurs,
+   *    révocation des bannières). Une demande d'ami « accepter » ou une réaction
+   *    d'une personne bloquée ne reste pas dans la cloche ni dans le compteur ;
+   *  - `'actor-content'` (côté bloqué, acteur = le bloqueur) : seulement les
+   *    types qui portent le CONTENU de l'acteur (`ACTOR_CONTENT_TYPES` : extrait,
+   *    vignette, avatar) — y compris ceux qu'un TIERS a fait voyager sur une
+   *    publication de l'acteur (#19220, `blockerContentMatch`) —, et SILENCIEUX :
+   *    aucune émission vers lui, une disparition en direct lui apprendrait le blocage.
+   */
+  async retractNotificationsFromActor(
+    userId: string,
+    actorId: string,
+    scope: 'all' | 'actor-content' = 'all'
+  ): Promise<number> {
+    return retractNotificationRows({
+      prisma: this.prisma,
+      userId,
+      match: scope === 'actor-content'
+        ? await blockerContentMatch(this.prisma, { userId, actorId })
+        : { 'actor.id': actorId },
+      projection: { _id: 1, type: 1, 'context.conversationId': 1, 'delivery.pushSent': 1 },
+      announce: scope === 'all' ? (retracted) => this.announceNotificationsRetracted(retracted) : undefined,
+      failure: { message: 'Failed to retract notifications from actor', context: { actorId, scope } },
+    });
   }
 
   /**
@@ -3460,7 +3320,9 @@ export class NotificationService {
         )
       );
 
-      replacements.push({ row, title, subtitle: socketPayload.subtitle, stale });
+      const audience = await reproducedPushAudience(row, this.mutedConversationOf(userId, row.type as NotificationType));
+      if (audience === 'replace') replacements.push({ row, title, subtitle: socketPayload.subtitle, stale });
+      if (audience === 'revoke') revoked.push(stale);
     }
 
     this.revokeDeliveredPushes(revoked);
@@ -3483,10 +3345,13 @@ export class NotificationService {
    * de CONTRÔLE part alors en repli, APRÈS lui — il n'a rien posé qu'elle
    * puisse effacer.
    *
-   * En SÉRIE, sur la file d'appareil, et jamais attendu par l'appelant :
-   * l'édition d'un post réécrit une audience entière par lots de 200, et le
-   * geste qui l'a demandée ne doit pas payer APNs. Un envoi qui lève n'emporte
-   * pas les suivants.
+   * Jamais attendu par l'appelant : l'édition d'un post réécrit une audience
+   * entière par lots de 200, et le geste qui l'a demandée ne doit pas payer
+   * APNs. La file `bulk` parcourt l'audience en série (pic d'un envoi) et
+   * confie chaque remplacement à la file du COMPTE destinataire, celle de sa
+   * révocation de lecture (#19211) : une lecture enfilée pendant l'envoi part
+   * APRÈS lui, et retire la bannière qu'il vient de poser. Un envoi qui lève
+   * n'emporte pas les suivants.
    */
   private async pushReproducedNotifications(
     replacements: readonly ReproducedNotificationPush[]
@@ -3494,49 +3359,57 @@ export class NotificationService {
     if (!this.pushService) return;
 
     for (const replacement of replacements) {
-      const delivered = await this.pushReproducedNotification(replacement).catch((error) => {
-        notificationLogger.warn('reproduced notification push failed — rewrite already durable', {
-          notificationId: replacement.row.id,
-          error: error instanceof Error ? error.message : String(error),
+      await this.deviceLanes.schedule(accountDeviceLane(replacement.row.userId as string), async () => {
+        const handled = await this.pushReproducedNotification(replacement).catch((error) => {
+          notificationLogger.warn('reproduced notification push failed — rewrite already durable', {
+            notificationId: replacement.row.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          return false;
         });
-        return false;
+        if (!handled) await sendNotificationRevocationPushes({ pushService: this.pushService, revoked: [replacement.stale] });
       });
-      if (!delivered) await sendNotificationRevocationPushes({ pushService: this.pushService, revoked: [replacement.stale] });
     }
   }
 
+  /** `true` quand la bannière d'avant est remplacée ou qu'il n'y en a pas ; `false` ⇒ la révoquer. */
   private async pushReproducedNotification(replacement: ReproducedNotificationPush): Promise<boolean> {
     const { row, title, subtitle } = replacement;
     const userId = row.userId as string;
 
     // GW7 — mêmes substitutions de confidentialité que le push de création :
     // `showPreview:false` remplace le corps par un libellé générique localisé,
-    // `showSenderName:false` neutralise le titre. Une bannière de remplacement
-    // qui les ignorerait rendrait en clair ce que la première avait masqué.
+    // `showSenderName:false` neutralise le titre et le nom de l'acteur dans le
+    // corps comme dans le subtitle (#19210). Une bannière de remplacement qui
+    // les ignorerait rendrait en clair ce que la première avait masqué.
     const prefs = await this.loadNotificationPrefs(userId);
-    const showPreview = prefs?.showPreview ?? true;
-    const showSenderName = prefs?.showSenderName ?? true;
-    const body = showPreview
-      ? truncateByCodePoints((row.content as string | null) ?? '', 200)
-      : notificationString(await this.resolveRecipientLang(userId), 'push.private');
+    const showPreview = prefs ? prefs.showPreview ?? true : false;
+    const showSenderName = prefs ? prefs.showSenderName ?? true : false;
+    const banner = showPreview
+      ? await bannerTextsWithoutActorName({ body: (row.content as string | null) ?? '', subtitle, actor: pushActorOfRow(row.actor), showSenderName, someone: async () => notificationString(await this.resolveRecipientLang(userId), 'someone') })
+      : null;
+    const body = banner ? truncateByCodePoints(banner.body, 200) : notificationString(await this.resolveRecipientLang(userId), 'push.private');
 
     // D-L1 (#7218) — même projection que le push de création (conversations
     // non lues, hors muettes) ; voir `computeConversationUnreadBadge`.
-    let unreadBadge: number | undefined;
-    try {
-      const count = await computeConversationUnreadBadge(this.prisma, userId);
-      if (typeof count === 'number') unreadBadge = count;
-    } catch {
-      unreadBadge = undefined;
-    }
+    const rowConversationId = (row.context as { conversationId?: unknown } | null)?.conversationId;
+    const { badge: unreadBadge, conversationUnread } = await conversationUnreadOf(
+      this.prisma, userId, typeof rowConversationId === 'string' ? rowConversationId : undefined);
 
-    const data = reproducedPushData(row, unreadBadge);
+    const data = reproducedPushData({ row, showSenderName, unreadBadge, conversationUnread });
     const { conversationId, messageId } = data;
     const link = conversationId
       ? (messageId ? `/conversations/${conversationId}?messageId=${messageId}` : `/conversations/${conversationId}`)
       : undefined;
 
     const category = pushCategoryForNotificationType(row.type as NotificationType);
+    // La ligne RELUE juste avant l'envoi (#19211) : lue, mise en sourdine ou
+    // retirée depuis l'annonce, elle ne re-sonne pas — la bannière d'avant est
+    // révoquée au lieu d'être remplacée.
+    const live = await this.prisma.notification.findUnique({ where: { id: row.id as string } });
+    if (!live) return false;
+    const liveAudience = await reproducedPushAudience(live, this.mutedConversationOf(userId, live.type as NotificationType));
+    if (liveAudience !== 'replace') return liveAudience === 'none';
     const results = await this.pushService!.sendToUser({
       userId,
       // Jamais `voip` : une notification ordinaire livrée à PushKit ferait
@@ -3544,7 +3417,7 @@ export class NotificationService {
       types: ['apns', 'fcm'],
       payload: {
         title: showSenderName ? title : 'Meeshy',
-        ...(showPreview && subtitle ? { subtitle } : {}),
+        ...(banner?.subtitle ? { subtitle: banner.subtitle } : {}),
         body,
         ...(link ? { link } : {}),
         // `data.replacesNotificationId` annule la bannière d'AVANT ; la
@@ -3593,8 +3466,8 @@ export class NotificationService {
   }
 
   /**
-   * La FILE d'appareil : tout ce que les hubs d'annonce envoient vers APNs/FCM
-   * y passe, dans l'ordre, un envoi à la fois.
+   * Les FILES d'appareil (`DeviceWorkLanes`, bornées) : ce que les hubs d'annonce envoient vers APNs/FCM y passe dans
+   * l'ordre, un envoi à la fois par file — une par compte pour une lecture, `bulk` pour les retraits de masse.
    *
    * Rien n'est attendu par l'appelant : le retrait ou la réécriture qui l'a
    * demandé est déjà durable, son appelant répond à un geste utilisateur
@@ -3607,16 +3480,16 @@ export class NotificationService {
    * quelle que soit la taille de l'audience » ; un `void` par lot rendait ce
    * plafond caduc dès que l'envoi était plus lent que le drainage.
    *
-   * La file tient DEUX invariants d'un coup : le pic reste à un envoi, et
+   * La file `bulk` tient DEUX invariants d'un coup : le pic reste à un envoi, et
    * l'ORDRE d'enfilement est l'ordre d'envoi — ce dont dépend la réécriture,
    * dont la révocation doit précéder le remplacement de la même bannière.
    */
-  private deviceQueue: Promise<void> = Promise.resolve();
+  private readonly deviceLanes = new DeviceWorkLanes({ maxPending: DEVICE_LANE_MAX_PENDING,
+    onDrop: (lane) => notificationLogger.warn('device push lane full — step dropped, banner left in place', { lane }),
+    onError: (lane, error) => notificationLogger.error('device push queue step failed', { lane, error }) });
 
-  private queueDeviceWork(work: () => Promise<void>): void {
-    this.deviceQueue = this.deviceQueue.then(work).catch((error) => {
-      notificationLogger.error('device push queue step failed', { error });
-    });
+  private queueDeviceWork(work: () => Promise<void>, lane = BULK_DEVICE_LANE): void {
+    this.deviceLanes.schedule(lane, work);
   }
 
   /**
@@ -3625,19 +3498,18 @@ export class NotificationService {
    * bannière de ceux qui ne le sont pas (`notificationRevocationPush`). Le
    * module ne rejette jamais.
    */
-  private revokeDeliveredPushes(revoked: readonly RetractedNotification[]): void {
-    this.queueDeviceWork(() =>
-      sendNotificationRevocationPushes({ pushService: this.pushService, revoked })
-    );
+  private revokeDeliveredPushes(revoked: readonly RetractedNotification[], lane = BULK_DEVICE_LANE): void {
+    this.queueDeviceWork(() => sendNotificationRevocationPushes({ pushService: this.pushService, revoked, bannerLedger: this.prisma }), lane);
   }
 
   /**
-   * Attend que la file d'appareil soit vide. Sert aux TESTS et à un arrêt
-   * propre : rien du chemin nominal ne l'appelle — c'est précisément l'intérêt
-   * de la file.
+   * Déclenche les synchronisations de pastille en attente, puis attend que la
+   * file d'appareil soit vide. Sert aux TESTS et à un arrêt propre : rien du
+   * chemin nominal ne l'appelle — c'est précisément l'intérêt de la file.
    */
   async flushPendingRevocations(): Promise<void> {
-    await this.deviceQueue;
+    this.badgeSync.flush();
+    await this.deviceLanes.drain();
   }
 
   // ==============================================

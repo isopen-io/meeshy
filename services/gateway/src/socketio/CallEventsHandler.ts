@@ -44,6 +44,7 @@ import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyA
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
 import { departedMemberParticipantWhere, participantKeyWhere } from './departed-member-participant-where';
 import { registerCallControlEvents } from './call-controls';
+import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
 import { callRosterFrom, prismaCallRecordingRepository } from '../services/calls/callRecordingRepository';
 import { prismaCallCaptureJournal, type CallCaptureJournal } from '../services/calls/callCaptureJournal';
@@ -57,6 +58,7 @@ import {
   resolveActiveCallParticipantId,
   resolvePreJoinDeclineParticipantId,
   resolveEverCallParticipantId,
+  resolveQualityReporter,
 } from './call-participants';
 import type { CallTranscriptionRelayDeps } from './call-transcription-relay';
 import { relayTranscriptionSegment } from './call-transcription-segment';
@@ -72,6 +74,7 @@ import { ringableCallees } from '../services/calls/callRingPolicy';
 import { isInvitedToCall } from '../services/calls/callInvitation';
 import { answeringLines, markCallParticipantsAnswered } from '../services/calls/callParticipantAnswered';
 import { withCallSummaryParticipantNames } from '../services/calls/callSummaryParticipantNames';
+import { createLateCallSummaryRefresher } from '../services/calls/callSummaryLateRefresh';
 import { sendMissedCallNotifications, sendNeverJoinedCancellationPushes } from './call-missed-notifications';
 import { createCallInvitationLifecycle, type CallInvitationLifecycle } from './call-invite-lifecycle';
 import { resolveParticipantAvatar } from '@meeshy/shared/utils/participant-helpers';
@@ -111,6 +114,7 @@ import type {
   CallMissedEvent,
   CallInitiateAck,
   CallJoinAck,
+  CallSignalAck,
   // CallEndReason imported as value from @meeshy/shared/prisma/client above
   // (the Prisma generated enum is both a value AND a type, so we don't
   // need the type-only re-export from video-call.ts which duplicates it).
@@ -157,6 +161,8 @@ export class CallEventsHandler {
    * Stays null in unit tests that don't exercise the live-message path.
    */
   private messageUpdateBroadcaster: ((message: unknown, conversationId: string) => Promise<void>) | null = null;
+  private messageMeasuresBroadcaster: ((message: unknown, conversationId: string) => Promise<void>) | null = null;
+  private readonly refreshLateCallSummary = createLateCallSummaryRefresher({ prisma: () => this.prisma, broadcastEdited: () => this.messageMeasuresBroadcaster, sealed: (message) => this.sealedByObsolescence(message) });
   private rateLimiter = getSocketRateLimiter();
 
   /**
@@ -1476,6 +1482,9 @@ export class CallEventsHandler {
     this.messageUpdateBroadcaster = broadcaster;
   }
 
+  /** #20747 — l'édition de MESURES d'un résumé (relevé tardif) : `message:edited` sans remonter la conversation. */
+  setMessageMeasuresBroadcaster(broadcaster: (message: unknown, conversationId: string) => Promise<void>): void { this.messageMeasuresBroadcaster = broadcaster; }
+
   /**
    * Public entry point for external terminal paths (currently
    * `CallCleanupService`'s GC tiers) that end a call without going through
@@ -1587,20 +1596,14 @@ export class CallEventsHandler {
       const result = await (attempt < MAX_ATTEMPTS
         ? this.callService.createCallSummaryMessage(callId)
         : this.callService.createCallSummaryMessage(callId, { participantsBestEffort: true }));
-      if (!result || (await this.sealedByObsolescence(result.message))) {
-        return;
-      }
-      // `created` → the summary is a brand-new message (message:new fanout);
-      // `updated` → the live "en cours" message was edited in-place to its
-      // terminal state (message:edited full-payload fanout).
-      const broadcaster = result.kind === 'updated'
-        ? this.messageUpdateBroadcaster
-        : this.messageBroadcaster;
-      if (!broadcaster) {
-        return;
-      }
+      if (!result || (await this.sealedByObsolescence(result.message))) return;
+      // `created` → brand-new message (message:new); `updated` → the live message edited in-place (message:edited).
+      const broadcaster = result.kind === 'updated' ? this.messageUpdateBroadcaster : this.messageBroadcaster;
+      if (!broadcaster) return;
       const [served] = await withCallSummaryParticipantNames(this.prisma, [result.message]);
       await broadcaster(served, result.message.conversationId);
+      // #20747 — a report persisted after the summary read its CallSession must still reach the bubble.
+      await this.refreshLateCallSummary(callId);
     } catch (error) {
       logger.error('[CallEventsHandler] Failed to post call summary message', {
         callId,
@@ -1665,7 +1668,25 @@ export class CallEventsHandler {
     socket: Socket,
     io: SocketIOServer,
     getUserId: (socketId: string) => string | undefined,
-    getUserInfo?: (socketId: string) => { id: string; isAnonymous: boolean } | undefined
+    getUserInfo?: (socketId: string) => { id: string; isAnonymous: boolean } | undefined,
+    /**
+     * #20982 — le transport des TROIS audiences d'une réaction d'appel (room,
+     * file hors ligne, remontée de liste), servi par `callEventsWiring.ts`.
+     *
+     * OPTIONNEL, et c'est une MESURE, pas un goût : requis, il rend
+     * **260 erreurs TS2554** sur les 44 suites qui montent ce gestionnaire avec
+     * trois ou quatre arguments, et le cliquet des tests jamais chargés
+     * (plafond 76) les refuse. Le dépôt préfère ailleurs un contrat requis —
+     * « un contrat optionnel ne se mesure pas, il se contente » — et la
+     * préférence tient tant que son prix tient ; ici il ne tient pas.
+     *
+     * La garde du compilateur n'est donc pas perdue, elle est DÉPLACÉE d'un
+     * cran : `CallControlDeps.reactionMutations` est un champ REQUIS, donc le
+     * site qui monte les contrôles d'appel ne peut pas l'oublier, et
+     * `broadcastReactionMutation` traite déjà un transport absent par un
+     * retour silencieux (la réaction reste écrite, rien n'est diffusé).
+     */
+    reactionMutations?: ReactionMutationManager
   ): void {
     // Audit P1-28 — Cache the userId at the moment we observe an authenticated
     // call event so the disconnect handler can still recover it even if the
@@ -2038,6 +2059,8 @@ export class CallEventsHandler {
             isVideo: data.type === 'video',
             calleeUserIds: memberUserIds,
             foregroundUserIds,
+            conversationType: initiatedEvent.conversationType ?? 'direct',
+            isGroup: (initiatedEvent.conversationType ?? 'direct') !== 'direct',
           });
         }
       } catch (error) {
@@ -2337,6 +2360,10 @@ export class CallEventsHandler {
           message,
           callId: data?.callId
         } as CallError);
+        // #19778 — CALL_ENDED prouve l'appel fini : la carte restée `call-live` se réécrit et se rediffuse (idempotent, sans effet si déjà terminale).
+        if (error instanceof CallAlreadyEndedError && data?.callId) {
+          this.callService.finalizeCallSummary(data.callId);
+        }
       }
       // Item F follow-up (chaos-2 re-test) — the join deliberately does NOT
       // clear the ringing timer anymore: the callee EARLY-joins while still
@@ -2595,11 +2622,15 @@ export class CallEventsHandler {
         // conversation before they can list / terminate its active calls.
         // Without this gate any authenticated user could iterate over guessed
         // conversation IDs and force-end every active call on the platform.
+        // #20310 — la participation doit être VIVANTE, pas seulement active.
+        // Une ligne active-et-bannie laissait un membre EXCLU énumérer et
+        // TERMINER tout appel en cours de la conversation. `userId` nommant
+        // une colonne (pas un `OR`), le spread de la loi est ici sans piège.
         const membership = await this.prisma.participant.findFirst({
           where: {
             conversationId: data.conversationId,
             userId,
-            isActive: true
+            ...PARTICIPATION_VIVANTE
           },
           select: { id: true }
         });
@@ -2782,15 +2813,39 @@ export class CallEventsHandler {
      * CVE-002: Added rate limiting (100 req/10s)
      * CVE-006: Added input validation
      */
-    socket.on(CALL_EVENTS.SIGNAL, async (data: CallSignalEvent, ack?: (response: { success: boolean }) => void) => {
+    socket.on(CALL_EVENTS.SIGNAL, async (data: CallSignalEvent, ack?: (response: CallSignalAck) => void) => {
+      /**
+       * Un refus de signal se dit DEUX FOIS, et par un SEUL site.
+       *
+       * `call:error` est le canal de diagnostic — diffusé, sans corrélation
+       * avec l'émission qui l'a causé. L'ACQUITTEMENT est le seul signal que
+       * l'appelant qui ATTEND puisse rattacher à son propre envoi, et
+       * `CallSdpSignaler` (iOS) attend : il rejoue l'offre et la réponse en
+       * backoff exponentiel tant que rien ne revient. SEPT sorties de ce
+       * handler ne disaient que la première moitié — la garde de débit et le
+       * `catch` compris — si bien qu'un refus DÉFINITIF se présentait au client
+       * comme une expiration, donc comme une panne de réseau à rejouer
+       * (#18632). Deux autres acquittaient un `{ success: false }` NU, sans le
+       * code qui dit s'il faut rejouer.
+       *
+       * Les deux moitiés vivent ici ENSEMBLE parce qu'une règle qu'il faut
+       * retaper à chaque sortie est une règle qu'une sortie finira par ne pas
+       * avoir : c'est exactement ce qui est arrivé, cinq fois de suite.
+       */
+      const refuse = (code: string, message: string, details?: CallError['details']): void => {
+        socket.emit(CALL_EVENTS.ERROR, {
+          code,
+          message,
+          ...(details ? { details } : {}),
+          callId: data?.callId
+        } as CallError);
+        ack?.({ success: false, error: { code, message } });
+      };
+
       try {
         const userId = getUserId(socket.id);
         if (!userId) {
-          socket.emit(CALL_EVENTS.ERROR, {
-            code: 'NOT_AUTHENTICATED',
-            message: 'User not authenticated',
-            callId: data?.callId
-          } as CallError);
+          refuse('NOT_AUTHENTICATED', 'User not authenticated');
           return;
         }
 
@@ -2804,7 +2859,15 @@ export class CallEventsHandler {
           this.rateLimiter,
           CALL_EVENTS.ERROR
         );
-        if (!rateLimitPassed) return;
+        // `checkSocketRateLimit` a DÉJÀ émis `call:error` : seul l'acquittement
+        // manque ici, et c'est lui que l'appelant attend.
+        if (!rateLimitPassed) {
+          ack?.({
+            success: false,
+            error: { code: CALL_ERROR_CODES.RATE_LIMIT_EXCEEDED, message: 'Rate limit exceeded' }
+          });
+          return;
+        }
 
         // CVE-001 & CVE-006: Validate signal data structure and size
         const validation = validateSocketEvent(socketSignalSchema, data);
@@ -2815,12 +2878,11 @@ export class CallEventsHandler {
             error: validationError,
             details: validationDetails ? { issues: validationDetails } : undefined
           });
-          socket.emit(CALL_EVENTS.ERROR, {
-            code: CALL_ERROR_CODES.INVALID_SIGNAL,
-            message: validationError,
-            details: validationDetails ? { issues: validationDetails } : undefined,
-            callId: data?.callId
-          } as CallError);
+          refuse(
+            CALL_ERROR_CODES.INVALID_SIGNAL,
+            validationError,
+            validationDetails ? { issues: validationDetails } : undefined
+          );
           return;
         }
 
@@ -2841,12 +2903,7 @@ export class CallEventsHandler {
             SOCKET_RATE_LIMITS.CALL_ICE_CANDIDATE
           );
           if (!iceAllowed) {
-            socket.emit(CALL_EVENTS.ERROR, {
-              code: CALL_ERROR_CODES.RATE_LIMIT_EXCEEDED,
-              message: 'Too many ICE candidates — slow down',
-              callId: data.callId
-            } as CallError);
-            ack?.({ success: false });
+            refuse(CALL_ERROR_CODES.RATE_LIMIT_EXCEEDED, 'Too many ICE candidates — slow down');
             return;
           }
         }
@@ -2883,11 +2940,7 @@ export class CallEventsHandler {
             userId,
             callId: data.callId
           });
-          socket.emit(CALL_EVENTS.ERROR, {
-            code: CALL_ERROR_CODES.NOT_A_PARTICIPANT,
-            message: 'You are not in this call',
-            callId: data.callId
-          } as CallError);
+          refuse(CALL_ERROR_CODES.NOT_A_PARTICIPANT, 'You are not in this call');
           return;
         }
 
@@ -2898,11 +2951,10 @@ export class CallEventsHandler {
             signalFrom: data.signal.from,
             callId: data.callId
           });
-          socket.emit(CALL_EVENTS.ERROR, {
-            code: CALL_ERROR_CODES.SIGNAL_SENDER_MISMATCH,
-            message: 'Signal sender does not match authenticated user',
-            callId: data.callId
-          } as CallError);
+          refuse(
+            CALL_ERROR_CODES.SIGNAL_SENDER_MISMATCH,
+            'Signal sender does not match authenticated user'
+          );
           return;
         }
 
@@ -2912,11 +2964,7 @@ export class CallEventsHandler {
             callId: data.callId,
             targetId: data.signal.to
           });
-          socket.emit(CALL_EVENTS.ERROR, {
-            code: CALL_ERROR_CODES.TARGET_NOT_FOUND,
-            message: 'Target participant not found in call',
-            callId: data.callId
-          } as CallError);
+          refuse(CALL_ERROR_CODES.TARGET_NOT_FOUND, 'Target participant not found in call');
           return;
         }
 
@@ -2990,12 +3038,7 @@ export class CallEventsHandler {
               });
             }
           }
-          socket.emit(CALL_EVENTS.ERROR, {
-            code: CALL_ERROR_CODES.TARGET_NOT_FOUND,
-            message: 'Target participant has no active connection',
-            callId: data.callId
-          } as CallError);
-          ack?.({ success: false });
+          refuse(CALL_ERROR_CODES.TARGET_NOT_FOUND, 'Target participant has no active connection');
           return;
         }
 
@@ -3136,11 +3179,7 @@ export class CallEventsHandler {
       } catch (error) {
         logger.error('❌ Socket: Error forwarding signal', error);
 
-        socket.emit(CALL_EVENTS.ERROR, {
-          code: 'SIGNAL_FAILED',
-          message: 'Failed to forward WebRTC signal',
-          callId: data?.callId
-        } as CallError);
+        refuse('SIGNAL_FAILED', 'Failed to forward WebRTC signal');
       }
     });
 
@@ -3534,29 +3573,24 @@ export class CallEventsHandler {
         const validation = validateSocketEvent(socketQualityReportSchema, data);
         if (!validation.success) return;
 
-        // Authorization — only an ACTIVE PARTICIPANT OF THIS CALL may write
-        // stats/quality data against it (not merely a member of its
-        // conversation — `resolveParticipantIdFromCall` only checked that,
-        // letting any other conversation member flood-write bogus
-        // bytesSent/bytesReceived/level onto someone else's active call).
-        const activeReporter = await this.resolveActiveCallParticipant(userId, data.callId);
-        if (!activeReporter) return;
-        const { participantId, userId: reporterUserId } = activeReporter;
+        // Authorization — an ACTIVE participant of THIS call, or one who left it
+        // within `QUALITY_REPORT_GRACE_MS` (#20459: last report after call:end),
+        // never a mere member of its conversation. A departed reporter never alerts.
+        const reporter = await resolveQualityReporter(this.participantResolverDependencies(), userId, data.callId);
+        if (!reporter) return;
+        const { participantId, userId: reporterUserId, departed } = reporter;
 
         // Check quality thresholds and emit alerts if needed
         const { stats } = data;
 
-        // Persist cumulative data usage + quality tier so the call-summary
-        // message can surface "data spent · network quality". Best-effort.
-        await this.callService.persistCallStats(data.callId, {
-          bytesSent: stats.bytesSent,
-          bytesReceived: stats.bytesReceived,
-          level: stats.level
+        const summaryMayBeStale = await this.callService.persistCallStats(data.callId, {
+          bytesSent: stats.bytesSent, bytesReceived: stats.bytesReceived, level: stats.level
         });
+        if (departed && summaryMayBeStale) await this.refreshLateCallSummary(data.callId);
 
         const isDegraded = stats.rtt > 300 || stats.packetLoss > 5;
         const streakKey = `${data.callId}:${participantId}`;
-        if (!isDegraded) {
+        if (departed || !isDegraded) {
           this.qualityDegradedStreaks.delete(streakKey);
         } else {
           const nowMs = Date.now();
@@ -3860,7 +3894,7 @@ export class CallEventsHandler {
     // `participantId` du client n'est jamais cru sur parole — y est écrite.
     registerCallClientReportEvents(this.clientReportDependencies(), socket, { getUserId, rememberAuth });
     registerCallRecordingEvents({ io, authority: this.callRecording, rateLimiter: this.rateLimiter, journal: this.captureJournal }, socket, getUserId);
-    registerCallControlEvents({ io, prisma: this.prisma, callService: this.callService, rateLimiter: this.rateLimiter, pushService: () => this.pushService, invitations: this.callInvitations }, socket, getUserId);
+    registerCallControlEvents({ io, prisma: this.prisma, callService: this.callService, rateLimiter: this.rateLimiter, pushService: () => this.pushService, invitations: this.callInvitations, broadcastMessage: () => this.messageBroadcaster, notificationService: () => this.notificationService, reactionMutations }, socket, getUserId);
 
     /**
      * Handle disconnect - auto-leave any active calls

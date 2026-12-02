@@ -84,7 +84,6 @@ final class ConcurrencyPrimitivesMigrationGuardTests: XCTestCase {
         "Main/Services/CrashDiagnosticsManager.swift",
         "Main/Services/ConversationAudioCoordinator.swift",
         "Main/Stores/MessageStore.swift",
-        "Main/Components/OverlayAudioPlayer.swift",
         "JoinFlow/JoinFlowViewModel.swift",
         "Settings/Views/PrivacySettingsView.swift",
     ].map { (path: $0, rules: [unsafeIsolation]) } + [
@@ -110,6 +109,8 @@ final class ConcurrencyPrimitivesMigrationGuardTests: XCTestCase {
         "Main/Views/PostDetailView.swift",
         "Main/Views/PostDetailView+CommentTarget.swift",
         "Main/Views/RootView.swift",
+        "Main/Views/RootView+Services.swift",
+        "Main/Views/RootView+Reels.swift",
         "Main/Views/iPadRootView+Navigation.swift",
         "Auth/Views/LoginView.swift",
         "Main/Components/StatusBubbleOverlay.swift",

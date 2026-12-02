@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import {
@@ -24,7 +24,9 @@ import { RevealPhaseChannel, useRevealPhasePublisher } from '@/lib/reading-mode/
 import { captureShield } from '@/lib/capture/capture-shield';
 import { useCaptureShield } from '@/lib/capture/use-capture-shield';
 import type { Attachment } from '@/lib/api/types';
-import { purgeViewOnceMedia, viewOnceMediaUrlsOf } from '@/lib/api/view-once';
+import { purgeViewOnceMedia, viewOnceMediaUrlsOf, type ConsumeViewOnceHandler } from '@/lib/api/view-once';
+import { layerMotion, LAYER_MOTION_MS } from '@/lib/view/dialog-exit';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -116,7 +118,7 @@ export function ProtectedContent({
    * appareils », qui ne sont pas ceux du lecteur.
    */
   readonly endToEnd?: boolean;
-  readonly onConsumeViewOnce?: ((messageId: string) => Promise<boolean>) | undefined;
+  readonly onConsumeViewOnce?: ConsumeViewOnceHandler | undefined;
   /**
    * LE MÉDIA D'UN MESSAGE PROTÉGÉ — ce que la grille et la visionneuse ont
    * besoin de savoir. Deux règles, par NATURE de protection :
@@ -227,7 +229,7 @@ export function ProtectedContent({
         media: (liveAttachments.current?.length ?? 0) > 0,
       };
       setPending(true);
-      const ok = onConsumeViewOnce ? await onConsumeViewOnce(messageId) : false;
+      const ok = onConsumeViewOnce ? await onConsumeViewOnce(messageId, 'open') : false;
       setPending(false);
       if (!ok) {
         setRevealError(true);
@@ -288,7 +290,7 @@ export function ProtectedContent({
     setViewing(null);
     if (!isViewOnce || closed === null) return;
     setPhase((current) => closeViewOnce(openViewOnce(current), { now: now(), immediate: true }));
-    void onConsumeViewOnce?.(messageId);
+    void onConsumeViewOnce?.(messageId, 'close');
     void purgeViewOnceMedia(closed.urls);
   }, [viewing, isViewOnce, now, onConsumeViewOnce, messageId]);
 
@@ -586,7 +588,7 @@ function VeilButton({
       type="button"
       data-protected="hidden"
       data-surface={surface}
-      className="protected-veil"
+      className="btn-press protected-veil"
       aria-label={translate(language, 'message.veiled')}
       aria-describedby={`${messageId}-reveal-hint`}
       aria-busy={pending || undefined}
@@ -731,7 +733,7 @@ export function ProtectionNotice({
   const ariaLabel = translate(language, LABELS[kind].aria);
   /* Le MÊME vocabulaire que l'oreille — `attachmentSegments` est le site
      unique, importé et jamais recopié (§ `PROTECTED_LABEL`). */
-  const constat = kind === 'withheld' ? attachmentSegments(attachments).join(', ') : '';
+  const constat = kind === 'withheld' ? attachmentSegments(attachments, language).join(', ') : '';
   const media =
     constat === '' ? null : (
       <span data-withheld-media className="not-italic opacity-80">
@@ -825,7 +827,7 @@ export function ViewOnceChip({
         data-protected="hidden"
         data-view-once-chip="sealed"
         data-glyph={glyph}
-        className={className}
+        className={`btn-press ${className}`}
         aria-label={aria}
         aria-busy={pending || undefined}
         onClick={(event) => {
@@ -919,7 +921,21 @@ function ViewOnceStage({ onClose, children }: { readonly onClose: () => void; re
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  useBackDismiss(onClose);
+  /* LA SORTIE EST GARDÉE AVANT `onClose` (#18327) : le voile et le média s'effacent en fondu, puis la
+     scène se ferme. Sous « Réduire les animations », tout de suite. Un second geste ne relance rien. */
+  const [leaving, setLeaving] = useState(false);
+  const leave = useCallback(() => {
+    if (prefersReducedMotion()) onCloseRef.current();
+    else setLeaving(true);
+  }, []);
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const timer = setTimeout(() => onCloseRef.current(), LAYER_MOTION_MS);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  useBackDismiss(leave, { active: !leaving });
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
 
   useLayoutEffect(() => {
     const root = document.getElementById('root');
@@ -929,7 +945,7 @@ function ViewOnceStage({ onClose, children }: { readonly onClose: () => void; re
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
-      onCloseRef.current();
+      leaveRef.current();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
@@ -946,13 +962,14 @@ function ViewOnceStage({ onClose, children }: { readonly onClose: () => void; re
       aria-label={translate(language, 'message.viewOnce.sealed.a11y')}
       data-view-once-stage=""
       className="view-once-stage"
+      {...layerMotion(leaving, { '--layer-shift': '0 0' } as CSSProperties)}
     >
       <button
         ref={closeRef}
         type="button"
-        className="view-once-stage-close"
+        className="btn-press view-once-stage-close"
         aria-label={translate(language, 'message.viewOnce.close')}
-        onClick={onClose}
+        onClick={leave}
       >
         <Glyph name="x" size={22} />
       </button>

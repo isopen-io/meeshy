@@ -26,9 +26,13 @@ import type { LevelStepFacts } from './level-steps.js';
 import { meeshPrice, previewMint } from './mint.js';
 import { levelSparksOf, previewSparksMint, type SparksFacts } from './sparks.js';
 import { levelOnTheWire, mintOnTheWire } from './level-wire.js';
-import { MISSIONS_MIN_LEVEL, MISSION_REROLL_PER_DAY, MISSION_REROLL_PRICE, isPrismDay } from './missions.js';
+import { MISSIONS_MIN_LEVEL, MISSION_REROLL_PER_DAY, MISSION_REROLL_PRICE, fullDreamIn, isPrismDay } from './missions.js';
 import { personalMissionState } from './personal-mission.js';
 import { treasuryReserveAccess, treasuryTier } from './treasury.js';
+import { isKeptOfferingDay } from './welcome-back.js';
+import { servedEffortRelight } from './flame-effort.js';
+import { nextFlamePauseFrom, servedFlamePause, type FlamePause } from './flame-pause.js';
+import { servedFlameGoal, type FlameGoal } from './flame-goal.js';
 import { buildGameBlockExtras, type GameBlockExtrasFacts } from './game-block-extras.js';
 import type { GameBlock, GameChestReward, GameMission } from '../../types/game.js';
 
@@ -108,7 +112,32 @@ export type GameBlockFacts = {
    */
   readonly broken: { readonly streak: number; readonly lastActiveDay: string } | null;
   readonly freezes: number;
+  /**
+   * Le jour où la première Veilleuse a été offerte (#20169), `null` s'il n'y en a pas. Absent : la passerelle ne le
+   * lit pas, et le bloc garde la forme d'avant.
+   */
+  readonly freezeGiftDay?: string | null;
+  /**
+   * Le jour du dernier retour (`User.gameWelcomeBackDay`, #20218) : ce jour-là, l'Offrande est gardée par les aïeux
+   * (#20266). Absent : le bloc ne sert pas `chest.kept`.
+   */
+  readonly welcomeBackDay?: string | null;
   readonly lastRelightDay: string | null;
+  /**
+   * La veille annoncée (#17372), `null` sans veille. Le dernier jour actif que la passerelle passe est DÉJÀ avancé des
+   * jours en veille (`restedLastActiveDay`) : le bloc ne fait que la dire. Absent : la forme d'avant.
+   */
+  readonly pause?: FlamePause | null;
+  /**
+   * L'objectif de Flamme retenu (#20520), `null` sans objectif. Absent : une passerelle qui ne le lit pas — le bloc
+   * n'en dit rien, pas même les choix du premier jour.
+   */
+  readonly goal?: FlameGoal | null;
+  /**
+   * Les journées de Rêve complet d'après la rupture (`wholeDreamDays`), que la passerelle lit quand une Flamme est
+   * éteinte (#20471). Absentes, le bloc ne dit rien du rallumage par l'effort.
+   */
+  readonly effortDreamDays?: readonly string[];
   readonly missions: readonly GameMissionRecord[];
   /** La mission personnelle du jour (#9539) : sa plage, et l'instant qui fixe son état. Absente : rien n'est servi. */
   readonly personalMission?: {
@@ -174,9 +203,28 @@ export function buildGameBlock(facts: GameBlockFacts): GameBlock {
     balance: facts.balance,
   });
 
+  const servedPause = servedFlamePause(facts.pause ?? null, flameToday);
+  // Le trimestre déjà pris se dit avant le geste, plutôt que par le refus de l'annonce (#20517).
+  const nextPauseFrom = facts.pause === undefined ? null : nextFlamePauseFrom({ today: flameToday, status, pause: facts.pause });
+  // L'objectif se lit sur la Flamme SERVIE : éteinte, elle vaut 0 jour, et l'objectif tombe (#20520).
+  const servedGoal = facts.goal === undefined ? null : servedFlameGoal({ goal: facts.goal, streak: days });
+
+  // Deux rêves complets rallument la Flamme sans payer (#20455) : le bloc dit combien en manquent, et jusqu'à quand.
+  const effortRelight =
+    facts.effortDreamDays === undefined
+      ? null
+      : servedEffortRelight({
+          brokenLastDay: facts.broken?.lastActiveDay ?? null,
+          streakBeforeBreak: facts.broken?.streak ?? 0,
+          today: flameToday,
+          dreamDays: facts.effortDreamDays,
+        });
+
   const unlocked = record >= MISSIONS_MIN_LEVEL;
   const allDone = facts.missions.length > 0 && facts.missions.every((m) => m.completedAt !== null);
-  const chestStatus = facts.chestClaimed ? 'claimed' : allDone ? 'ready' : 'locked';
+  // Le jour du retour, les aïeux ont gardé l'Offrande : prête dès que le Rêve est tiré (#20266).
+  const kept = facts.welcomeBackDay === undefined ? undefined : isKeptOfferingDay({ welcomeDay: facts.welcomeBackDay, today: facts.today });
+  const chestStatus = facts.chestClaimed ? 'claimed' : allDone || (kept === true && facts.missions.length > 0) ? 'ready' : 'locked';
 
   return {
     level,
@@ -221,6 +269,8 @@ export function buildGameBlock(facts: GameBlockFacts): GameBlock {
       prismDay: isPrismDay({ userId: facts.userId, dayKey: facts.today }),
       unlocked,
       items: [...facts.missions],
+      // Sous le niveau 5, le premier Rêve tient en un acte (#17370) : le joueur lit combien d'étincelles manquent avant le Rêve complet.
+      ...(unlocked ? {} : { fullDreamIn: fullDreamIn(level.score) }),
       ...(facts.personalMission == null
         ? {}
         : {
@@ -246,6 +296,7 @@ export function buildGameBlock(facts: GameBlockFacts): GameBlock {
       status: chestStatus,
       odds: { ...CHEST_ODDS },
       reward: chestStatus === 'claimed' ? facts.chestReward : null,
+      ...(kept === undefined ? {} : { kept }),
       // Le contenu CERTAIN et les primes possibles, dits avant l'ouverture (#10011) : l'effort des missions du
       // jour tirées, le cours de la prochaine Meesh du compte, figé au début du jour de jeu (#10219), et l'heure du jour
       // de jeu pour la précocité de la Gloire (#16414).
@@ -268,6 +319,11 @@ export function buildGameBlock(facts: GameBlockFacts): GameBlock {
       relightPrice: FLAME_RELIGHT_PRICE,
       status,
       canRelight: relight.allowed,
+      ...(facts.freezeGiftDay === undefined ? {} : { freezeGifted: facts.freezeGiftDay === flameToday }),
+      ...(effortRelight === null ? {} : { effortRelight }),
+      ...(servedPause === null ? {} : { pause: servedPause }),
+      ...(nextPauseFrom === null ? {} : { nextPauseFrom }),
+      ...(servedGoal === null ? {} : { goal: { ...servedGoal, offer: [...servedGoal.offer] } }),
     },
     boosts: {
       // Avec les étincelles, le Vent arrière souffle à 7 niveaux ou plus sous le record (#10896) ; sans, la loi d'hier.

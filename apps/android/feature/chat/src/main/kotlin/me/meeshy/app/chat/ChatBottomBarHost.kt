@@ -132,13 +132,15 @@ private fun ChatComposerDock(host: ChatHostContext) {
         actions.trayNotices.collect { notice -> Toast.makeText(context, notice, Toast.LENGTH_LONG).show() }
     }
     val editPending = rememberPendingRetouch(actions)
+    val voicemailAutoStart by (actions.voicemailAutoStart ?: NO_VOICEMAIL_AUTO_START).collectAsStateWithLifecycle()
     Column {
+        EndToEndPeerWithoutDeviceBannerHost(host.peerWithoutDevice, accentColor)
         MentionSuggestionStrip(
             mention = state.mention,
             accentColor = accentColor,
             onSelect = actions.onMentionSelected,
         )
-        ChatComposer(
+        PasteAwareClipboardScope(onPaste = actions.notePastedText) { ChatComposer(
             draft = composerText.text,
             draftRevision = composerText.revision,
             focusTrigger = composerText.focusRequest,
@@ -157,6 +159,8 @@ private fun ChatComposerDock(host: ChatHostContext) {
             replyBanner = replyBanner,
             editingOriginalText = editingOriginalText,
             onStageVoiceFile = { file -> actions.stageFile(file, "audio/mp4") },
+            voiceAutoStart = voicemailAutoStart,
+            onVoiceAutoStarted = actions.voicemailAutoStartConsumed,
             onStageCapturedUris = actions.stageCapturedUris,
             selfAuthor = actions.selfAuthor(),
             effects = state.pendingEffects,
@@ -196,10 +200,12 @@ private fun ChatComposerDock(host: ChatHostContext) {
             onCancelReply = actions.cancelReply,
             onRemoveClipboard = actions.removeClipboardContent,
             onPickFile = actions.pickFile,
+            onPickPastedFile = actions.pickPastedFile,
+            onTextPasted = actions.notePastedText,
             onSendSticker = actions.sendSticker,
             startsMinimized = actions.composerMinimized?.value ?: false,
             onMinimizedChange = actions.setComposerMinimized,
-        )
+        ) }
     }
     if (pickerOpen) {
         LocationPickerDialog(
@@ -210,3 +216,5 @@ private fun ChatComposerDock(host: ChatHostContext) {
         )
     }
 }
+
+private val NO_VOICEMAIL_AUTO_START: kotlinx.coroutines.flow.StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)

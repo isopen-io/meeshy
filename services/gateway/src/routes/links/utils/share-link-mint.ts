@@ -1,14 +1,11 @@
 import type { FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { MemberRole } from '@meeshy/shared/types/role-types';
-import {
-  conversationAdmitsNewMembers,
-  EXTERNAL_CONVERSATION_ERROR_CODES,
-  EXTERNAL_SINGLE_MEMBER_MESSAGE,
-} from '@meeshy/shared/types/external-conversation';
+import { newMemberRefusal } from '../../../services/conversations/newMemberAdmission';
 import { actorHasMinimumRole, actsWithCreatorRights, type ConversationActor } from '@meeshy/shared/utils/conversation-authority';
 import { isConversationClosed } from '../../../services/messaging/conversationWriteAdmission';
 import { resolveConversationId } from '../../../utils/conversation-id-cache';
+import { PARTICIPATION_VIVANTE } from '../../conversations/utils/access-control';
 import { SecuritySanitizer } from '../../../utils/sanitize';
 import { logError } from '../../../utils/logger';
 import { sendNotFound, sendForbidden, sendError } from '../../../utils/response';
@@ -195,10 +192,24 @@ export async function mintConversationShareLink(params: MintShareLinkParams): Pr
     const [conversation, membership] = await Promise.all([
       prisma.conversation.findUnique({
         where: { id: resolvedId },
-        select: { id: true, type: true, title: true, isActive: true, closedAt: true }
+        select: { id: true, type: true, encryptionMode: true, title: true, isActive: true, closedAt: true }
       }),
       prisma.participant.findFirst({
-        where: { conversationId: resolvedId, userId, isActive: true }
+        // #20183 — la PARTICIPATION VIVANTE, et c'est la porte la plus grave
+        // des six de son lot : les cinq autres sont des fuites de LECTURE,
+        // celle-ci est un CONTOURNEMENT du bannissement par procuration. Sous
+        // `isActive` nu, un membre actif-et-banni fabriquait encore une URL
+        // vers la conversation dont il est exclu — et ce lien, lui, n'a aucun
+        // passé : `resolveConversationEntry` refuse le banni, il n'a rien à
+        // refuser à l'inconnu qui l'emprunte. Un membre exclu pouvait donc
+        // faire entrer qui il veut, et publier la conversation à qui la
+        // demande, par les DEUX portes que ce module unifie (#4169).
+        //
+        // Dans la CLAUSE, pas en aval : c'est le seul endroit qu'un balayage de
+        // source sait lire (#20050), et la ligne rendue alimente ensuite la
+        // garde de RANG (`mayMintShareLink`) — un banni ne doit pas être « un
+        // membre dont on juge le rang », il doit être absent.
+        where: { conversationId: resolvedId, userId, ...PARTICIPATION_VIVANTE }
       })
     ]);
 
@@ -221,9 +232,11 @@ export async function mintConversationShareLink(params: MintShareLinkParams): Pr
       return null;
     }
 
-    // #17117 — une conversation externe n'a qu'un membre Meeshy : aucun lien n'y mène.
-    if (!conversationAdmitsNewMembers(conversation.type)) {
-      sendError(reply, 409, EXTERNAL_SINGLE_MEMBER_MESSAGE, { code: EXTERNAL_CONVERSATION_ERROR_CODES.SINGLE_MEMBER });
+    // #17117 — une conversation externe n'a qu'un membre Meeshy, et #16188 — un
+    // tête-à-tête chiffré de bout en bout reste à deux : aucun lien n'y mène.
+    const closedToNewMembers = newMemberRefusal(conversation);
+    if (closedToNewMembers) {
+      sendError(reply, 409, closedToNewMembers.message, { code: closedToNewMembers.code });
       return null;
     }
 
@@ -408,6 +421,15 @@ export async function mintConversationShareLink(params: MintShareLinkParams): Pr
   try {
     const admins = await prisma.participant.findMany({
       where: {
+        // AUDIENCE, pas une porte : « qui prévenir », jamais « qui a le droit ».
+        // Elle reste en `isActive` nu, et y spreader `...PARTICIPATION_VIVANTE`
+        // serait un BUG, pas un resserrement : cette clause porte DÉJÀ une clé
+        // `OR`, que le spread écraserait en silence — le seul piège
+        // d'`unsetOrNull` (`utils/prisma-unset.ts`), et il notifierait ici TOUS
+        // les membres actifs au lieu des seuls admins et créateurs. Un `where`
+        // qui a déjà son `OR` passe par `AND`. Conséquence assumée en
+        // attendant : un admin actif-et-banni reçoit encore cette notification
+        // (relevé par l'audit de #20183, consigné, hors périmètre).
         conversationId,
         isActive: true,
         OR: [{ role: 'admin' }, { role: 'creator' }],

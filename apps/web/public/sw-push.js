@@ -60,6 +60,7 @@
 
 /** JUMEAU des motifs de `src/routes/route-table.tsx`. */
 const PUSH_ROUTE_PATTERNS = {
+  list: '/chats',
   thread: '/c/$conversation',
   story: '/story/$post',
   mood: '/mood/$post',
@@ -71,9 +72,13 @@ const PUSH_ROUTE_PATTERNS = {
   progressionLigue: '/me/progression/ligue',
   progressionSaison: '/me/progression/saison',
   progressionCarnet: '/me/progression/carnet',
+  sharedLocations: '/positions',
   settings: '/settings',
   notifications: '/notifications',
 };
+
+/** JUMEAU de `src/lib/shared-locations/map-person.ts` (#20540). */
+const MAP_PERSON_PARAM = 'person';
 
 /** JUMEAUX de `src/lib/discover/view.ts`. */
 const DISCOVER_TAB_PARAM = 'onglet';
@@ -93,9 +98,13 @@ const EPHEMERAL_ONLY_TYPES = [
 /** JUMEAU de `MOOD_TYPES` (#10813) : la nouvelle humeur d'un contact a sa page. */
 const MOOD_TYPES = ['friend_new_mood'];
 const REQUEST_TYPES = ['friend_request', 'contact_request'];
-const PROFILE_TYPES = ['contact_joined', 'contact_recently_active'];
+const PROFILE_TYPES = ['contact_joined', 'contact_recently_active', 'device_battery', 'device_unreachable', 'inactivity_alert', 'safety_alert', 'safety_alert_cleared'];
+/** JUMEAU de `MAP_TYPES` (#20540) : « un Sang s'approche » ouvre sa carte. */
+const MAP_TYPES = ['blood_proximity'];
 /** JUMEAU de `MISSED_CALL_TYPES` (#9177) : repli d'un appel manqué sans `conversationId`. */
 const MISSED_CALL_TYPES = ['missed_call', 'CALL_MISSED', 'call_declined'];
+const ANCHORED_MESSAGE_TYPES = ['voicemail'];
+const THREAD_ANCHOR_PARAM = 'message';
 const PROGRESSION_TYPES = [
   'achievement_unlocked',
   'ACHIEVEMENT_UNLOCKED',
@@ -116,6 +125,8 @@ const GAME_SEASON_TYPES = ['game_season_step'];
 /** JUMEAU de `GAME_PHOTO_TYPES` (#10175) : le résumé des moments à immortaliser ouvre le carnet. */
 const GAME_PHOTO_TYPES = ['game_photo_moment'];
 const GAME_MISSION_TYPES = ['game_mission_window'];
+/** JUMEAU de `GAME_FLAME_TYPES` (#20612) : le rappel du soir ouvre la fiche de la Flamme. */
+const GAME_FLAME_TYPES = ['game_flame_evening'];
 const SECURITY_TYPES = [
   'security_alert',
   'login_new_device',
@@ -135,13 +146,16 @@ const TAP_FIELDS = [
   'notificationId',
   'type',
   'conversationId',
+  'messageId',
   'postId',
   'postType',
   'contentType',
   'friendRequestId',
   'communityId',
   'senderUsername',
+  'userId',
   'route',
+  'recipientUserId',
 ];
 
 /**
@@ -192,7 +206,7 @@ const ACTOR_SUBJECT_KEY = 'acteurSujet';
  * restent dehors.
  */
 const DELIVERY_RECEIPT_TYPES = [
-  'new_message', 'message_reply', 'reply', 'message_forwarded', 'user_mentioned',
+  'new_message', 'voicemail', 'message_reply', 'reply', 'message_forwarded', 'user_mentioned',
   'new_conversation', 'new_conversation_direct', 'new_conversation_group',
   'added_to_conversation',
 ];
@@ -209,50 +223,48 @@ const CREDENTIAL_DB_VERSION = 1;
 const CREDENTIAL_STORE_NAME = 'credential';
 const CREDENTIAL_KEY = 'current';
 
-/**
- * Lit le crédential posé par la page — `null` si absent, IndexedDB
- * indisponible (portée privée, navigateur ancien) ou en échec : un accusé
- * manqué se rattrape à la reconnexion, EXACTEMENT le comportement PRÉCÉDENT
- * (#7368 § Contexte) — jamais une erreur qui empêcherait la bannière.
- */
-function lireCredential() {
+/** Ouvre une base IndexedDB — `null` si indisponible, en échec ou sans le magasin : best-effort, jamais une erreur qui empêche la bannière. Le SEUL code d'ouverture du worker. */
+function ouvrirBase(nom, version, magasin) {
   return new Promise((resolve) => {
     if (typeof self.indexedDB === 'undefined') { resolve(null); return; }
     let requete;
     try {
-      requete = self.indexedDB.open(CREDENTIAL_DB_NAME, CREDENTIAL_DB_VERSION);
+      requete = self.indexedDB.open(nom, version);
     } catch {
       resolve(null);
       return;
     }
     requete.onupgradeneeded = () => {
       const db = requete.result;
-      if (!db.objectStoreNames.contains(CREDENTIAL_STORE_NAME)) db.createObjectStore(CREDENTIAL_STORE_NAME);
+      if (!db.objectStoreNames.contains(magasin)) db.createObjectStore(magasin);
     };
     requete.onerror = () => resolve(null);
     requete.onsuccess = () => {
       const db = requete.result;
-      if (!db.objectStoreNames.contains(CREDENTIAL_STORE_NAME)) {
-        db.close();
-        resolve(null);
-        return;
-      }
-      try {
-        const lecture = db.transaction(CREDENTIAL_STORE_NAME).objectStore(CREDENTIAL_STORE_NAME).get(CREDENTIAL_KEY);
-        lecture.onsuccess = () => {
-          db.close();
-          resolve(lecture.result || null);
-        };
-        lecture.onerror = () => {
-          db.close();
-          resolve(null);
-        };
-      } catch {
-        db.close();
-        resolve(null);
-      }
+      if (db.objectStoreNames.contains(magasin)) { resolve(db); return; }
+      db.close();
+      resolve(null);
     };
   });
+}
+
+/** Lit le crédential posé par la page — `null` si absent ou en échec : un accusé manqué se rattrape à la reconnexion (#7368). */
+function lireCredential() {
+  return ouvrirBase(CREDENTIAL_DB_NAME, CREDENTIAL_DB_VERSION, CREDENTIAL_STORE_NAME).then(
+    (db) =>
+      db === null
+        ? null
+        : new Promise((resolve) => {
+            try {
+              const lecture = db.transaction(CREDENTIAL_STORE_NAME).objectStore(CREDENTIAL_STORE_NAME).get(CREDENTIAL_KEY);
+              lecture.onsuccess = () => { db.close(); resolve(lecture.result || null); };
+              lecture.onerror = () => { db.close(); resolve(null); };
+            } catch {
+              db.close();
+              resolve(null);
+            }
+          }),
+  );
 }
 
 /** JUMEAU de `credentialHeaders()` (`src/lib/api/http.ts:215-219`) — les DEUX
@@ -263,6 +275,40 @@ function entetesCredential(credential) {
   if (credential.kind === 'registered') return { Authorization: 'Bearer ' + credential.token };
   if (credential.kind === 'anonymous') return { 'X-Session-Token': credential.sessionToken };
   return null;
+}
+
+/**
+ * LE COMPTE QUE VISE LE PUSH (#21304, jumelle web de #21300). La passerelle
+ * nomme le destinataire de tout push FCM (`recipientUserId`, #13567) ; la page
+ * pose, à côté du crédential, le compte qu'il représente (`userId`,
+ * `delivery-receipt-credential.ts`). Le push d'un AUTRE compte ne consomme
+ * rien sous celui-ci — ni accusé, ni télémétrie, ni réponse, ni refus — et
+ * son toucher n'ouvre jamais la conversation dans la session d'un autre. Un
+ * crédential sans compte (écrit avant ce lot, ou absent) n'agit pas pour un
+ * push qui nomme son destinataire ; un push SANS destinataire (passerelle
+ * antérieure) garde le comportement d'avant.
+ */
+const RECIPIENT_FIELD = 'recipientUserId';
+
+function destinataire(data) {
+  return texte(data[RECIPIENT_FIELD]);
+}
+
+function pourUnAutreCompte(data, stocke) {
+  const vise = destinataire(data);
+  if (vise === '') return false;
+  return stocke === null || texte(stocke.userId) !== vise;
+}
+
+/** Lit le crédential seulement quand le push nomme son destinataire : un push d'avant ce lot ne paie aucune lecture. */
+function viseUnAutreCompte(data) {
+  return destinataire(data) === '' ? Promise.resolve(false) : lireCredential().then((stocke) => pourUnAutreCompte(data, stocke));
+}
+
+/** Le destinataire voyage avec la notification que le worker compose lui-même (appel, talkie). */
+function avecDestinataire(data) {
+  const vise = destinataire(data);
+  return vise === '' ? {} : { [RECIPIENT_FIELD]: vise };
 }
 
 /**
@@ -281,7 +327,7 @@ async function accuserRemise(data) {
   if (conversationId === '' || messageId === '') return;
 
   const stocke = await lireCredential();
-  if (stocke === null) return;
+  if (stocke === null || pourUnAutreCompte(data, stocke)) return;
   const entetes = entetesCredential(stocke.credential);
   if (entetes === null) return;
   const base = texte(stocke.apiBase);
@@ -320,6 +366,13 @@ function demandes() {
   return { route: 'discover', params: {}, search };
 }
 
+function filDe(conversationId, data) {
+  const messageId = texte(data.messageId);
+  const search = {};
+  if (messageId !== '' && ANCHORED_MESSAGE_TYPES.indexOf(texte(data.type)) >= 0) search[THREAD_ANCHOR_PARAM] = messageId;
+  return { route: 'thread', params: { conversation: conversationId }, search };
+}
+
 /** JUMEAU de `resolveTarget()` + son repli de tap (`pushTapTarget()`). */
 function resolvePushTarget(data) {
   const postId = texte(data.postId);
@@ -332,7 +385,7 @@ function resolvePushTarget(data) {
   }
 
   const conversationId = texte(data.conversationId);
-  if (conversationId !== '') return { route: 'thread', params: { conversation: conversationId }, search: {} };
+  if (conversationId !== '') return filDe(conversationId, data);
 
   /* #18052 — « Ajouté à la communauté Y » ouvre la communauté. */
   const communityId = texte(data.communityId);
@@ -340,6 +393,13 @@ function resolvePushTarget(data) {
 
   const type = texte(data.type);
   if (texte(data.friendRequestId) !== '' || REQUEST_TYPES.indexOf(type) >= 0) return demandes();
+
+  const personne = texte(data.userId);
+  if (MAP_TYPES.indexOf(type) >= 0 && personne !== '') {
+    const search = {};
+    search[MAP_PERSON_PARAM] = personne;
+    return { route: 'sharedLocations', params: {}, search };
+  }
 
   const pseudo = texte(data.senderUsername);
   if (PROFILE_TYPES.indexOf(type) >= 0 && pseudo !== '') return { route: 'userProfile', params: { username: pseudo }, search: {} };
@@ -349,6 +409,7 @@ function resolvePushTarget(data) {
   if (GAME_SEASON_TYPES.indexOf(type) >= 0) return { route: 'progressionSaison', params: {}, search: {} };
   if (GAME_PHOTO_TYPES.indexOf(type) >= 0) return { route: 'progressionCarnet', params: {}, search: {} };
   if (GAME_MISSION_TYPES.indexOf(type) >= 0) return { route: 'progression', params: {}, search: { section: 'missions' } };
+  if (GAME_FLAME_TYPES.indexOf(type) >= 0) return { route: 'progression', params: {}, search: { section: 'flame' } };
   if (PROGRESSION_TYPES.indexOf(type) >= 0 && Object.prototype.hasOwnProperty.call(PROGRESSION_TYPE_SECTIONS, type)) {
     return { route: 'progression', params: {}, search: { section: PROGRESSION_TYPE_SECTIONS[type] } };
   }
@@ -517,9 +578,23 @@ const REPLY_ACTION = 'reply';
 const COMPOSE_PARAM = 'ecrire';
 const MAPS_ORIGIN = 'https://maps.apple.com/';
 /** JUMEAU de `REPLYABLE_TYPES` (`src/lib/notifications/content-detail.ts`, `contentActionPushFields.ts`). */
-const REPLYABLE_TYPES = ['new_message', 'message_reply', 'reply', 'user_mentioned', 'message_forwarded'];
+const REPLYABLE_TYPES = ['new_message', 'voicemail', 'message_reply', 'reply', 'user_mentioned', 'message_forwarded'];
 const INVITE_FORMS = ['chat', 'join'];
 const SHARE_LINK_KEY = /^[A-Za-z0-9_-]{1,100}$/;
+
+/** « TOUT VA BIEN ? » (#18738) : `wellness_check` reste affichée et porte « Je vais bien » ; l'action (sans ouvrir l'app) et le toucher
+ * répondent `POST /api/v1/me/wellness/ok` au nom du compte ENREGISTRÉ. JUMEAU de `answerWellnessCheck` (`src/lib/inactivity/wellness-answer.ts`). */
+const WELLNESS_PUSH_TYPE = 'wellness_check';
+const WELLNESS_OK_ACTION = 'wellness-ok';
+const WELLNESS_OK_LABELS = { fr: 'Je vais bien', en: 'I’m OK', es: 'Estoy bien', de: 'Mir geht es gut', it: 'Sto bene', pt: 'Estou bem', ar: 'أنا بخير' };
+const questionBienEtre = (data) => (texte(data.type) === WELLNESS_PUSH_TYPE ? { action: WELLNESS_OK_ACTION, title: WELLNESS_OK_LABELS[langueDuNavigateur()] } : null);
+async function repondreBienEtre(data, action) {
+  const stocke = await lireCredential();
+  const entetes = stocke !== null && stocke.credential && stocke.credential.kind === 'registered' ? entetesCredential(stocke.credential) : null;
+  const corps = { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, entetes), body: '{}', keepalive: true };
+  if (entetes !== null) await self.fetch(texte(stocke.apiBase) + '/api/v1/me/wellness/ok', corps).catch(() => undefined);
+  if (action !== WELLNESS_OK_ACTION) await ouvrir(data);
+}
 
 function coordonnee(valeur, borne) {
   const nombre = Number(texte(valeur));
@@ -585,12 +660,14 @@ function offreContenu(data) {
 function montrer(banniere, notification, data) {
   const offre = rappel(data);
   const contenu = offreContenu(data);
-  const actions = offre === null ? contenu.actions : [offre.action];
+  const question = questionBienEtre(data);
+  const actions = question !== null ? [question] : offre === null ? contenu.actions : [offre.action];
   const cle = acteurSujet(data);
   const tap = { ...donneesDuTap(data), ...(cle === '' ? {} : { [ACTOR_SUBJECT_KEY]: cle }) };
   return self.registration.showNotification(banniere.titre, {
     body: banniere.corps,
     ...livraison(notification, texte(data.notificationId)),
+    ...(question === null ? {} : { requireInteraction: true }),
     icon: BANNER_ICON,
     badge: BANNER_BADGE,
     ...(contenu.image === '' ? {} : { image: contenu.image }),
@@ -724,104 +801,6 @@ async function afficher(payload) {
 }
 
 /**
- * LE TALKIE D'URGENCE, ONGLET FERMÉ (#17141, #17144) — un Proche parle pendant
- * que personne ne regarde : la passerelle pousse `talkie_incoming` (titre et
- * corps localisés, `talkieId`, `fromUserId`, nom de l'émetteur, et parfois
- * l'audio `audioUrl`). La notification dit « X vous parle » ; la toucher ouvre
- * (ou focalise) l'app, qui rattrape la voix par `talkie:join`.
- *
- * C'est la SEULE notification de Meeshy qui porte une action de LECTURE
- * (directive porteur 2026-11-08) : « Écouter » ({@link TALKIE_LISTEN_ACTION})
- * fait jouer la voix par un onglet déjà ouvert SANS le mettre au premier plan
- * — un worker ne joue pas de son lui-même ; sans onglet, elle ouvre l'app sur
- * le talkie. Aucune autre notification ne la porte : `sw-push-talkie.test.ts`
- * en est le témoin. D-11 vaut ici aussi : un onglet visible l'entend déjà.
- */
-const TALKIE_PUSH_TYPE = 'talkie_incoming';
-const TALKIE_TAG_PREFIX = 'talkie:';
-const TALKIE_LISTEN_ACTION = 'talkie-listen';
-/** JUMEAUX de `TALKIE_PARAM` et `TALKIE_WAKE_MESSAGE` (`src/lib/talkie/talkie-wake-intent.ts`). */
-const TALKIE_PARAM = 'talkie';
-const TALKIE_WAKE_MESSAGE = 'TALKIE_WAKE';
-/** Le libellé d'« Écouter » quand la passerelle n'en sert pas : le worker ne charge aucun catalogue. */
-const TALKIE_LISTEN_LABELS = { fr: 'Écouter', en: 'Listen', es: 'Escuchar', de: 'Anhören', it: 'Ascolta', pt: 'Ouvir', ar: 'استماع' };
-const TALKIE_TALKS_LABELS = { fr: ' vous parle', en: ' is talking to you', es: ' te está hablando', de: ' spricht mit dir', it: ' ti sta parlando', pt: ' está falando com você', ar: ' يتحدث إليك' };
-
-function langueDuNavigateur() {
-  const langue = texte(self.navigator && self.navigator.language).slice(0, 2).toLowerCase();
-  return Object.prototype.hasOwnProperty.call(TALKIE_LISTEN_LABELS, langue) ? langue : 'en';
-}
-
-/**
- * L'audio porté par le push ne voyage que s'il vient de la PASSERELLE
- * configurée (`apiBase` posé par la page avec le crédential) : une autre
- * origine ferait jouer une fausse voix d'urgence et partir une requête
- * arbitraire. Sans passerelle connue, rien ne voyage (fail-closed).
- */
-function audioDuTalkie(valeur, apiBase) {
-  try {
-    const passerelle = new URL(texte(apiBase));
-    const audio = new URL(texte(valeur));
-    return audio.protocol === 'https:' && audio.origin === passerelle.origin ? audio.href : '';
-  } catch {
-    return '';
-  }
-}
-
-async function annoncerTalkie(data) {
-  const talkieId = texte(data.talkieId);
-  const nom = texte(data.fromName) || texte(data.senderName);
-  const langue = langueDuNavigateur();
-  const titre = texte(data.title) || (nom === '' ? '' : nom + TALKIE_TALKS_LABELS[langue]);
-  if (talkieId === '' || texte(data.fromUserId) === '' || titre === '') return;
-
-  const ouvertes = await fenetres();
-  if (ouvertes.some((client) => client.visibilityState === 'visible')) return;
-  const stocke = await lireCredential();
-
-  await self.registration.showNotification(titre, {
-    body: texte(data.body),
-    tag: TALKIE_TAG_PREFIX + talkieId,
-    renotify: true,
-    requireInteraction: true,
-    icon: BANNER_ICON,
-    badge: BANNER_BADGE,
-    actions: [{ action: TALKIE_LISTEN_ACTION, title: texte(data.listenLabel) || TALKIE_LISTEN_LABELS[langue] }],
-    data: { type: TALKIE_PUSH_TYPE, talkieId: talkieId, audioUrl: audioDuTalkie(voixDuTalkie(data), stocke && stocke.apiBase) },
-  });
-}
-
-/* Le push de SUIVI (`phase: 'ended'`, même étiquette : il remplace la
-   bannière) porte la voix gardée en pièce jointe, `attachmentUrl` ; le réveil
-   en direct, sa capacité `audioUrl`. Les deux passent la même garde d'origine. */
-function voixDuTalkie(data) {
-  if (data.phase === 'ended') return texte(data.attachmentUrl) || data.audioUrl;
-  return data.audioUrl;
-}
-
-async function ouvrirTalkie(data, action) {
-  const talkieId = texte(data.talkieId);
-  if (talkieId === '') return;
-  const ecouter = action === TALKIE_LISTEN_ACTION;
-  const audioUrl = ecouter ? texte(data.audioUrl) : '';
-  const ouvertes = await fenetres();
-  const client = ouvertes[0];
-  if (client === undefined) {
-    /* L'adresse d'un onglet neuf ne porte QUE la prise de parole : jamais
-       d'audio dans l'URL de la page (un lien forgé ferait jouer une fausse
-       voix). L'onglet rattrape par `talkie:join`. */
-    await self.clients.openWindow(PUSH_ROUTE_PATTERNS.notifications + '?' + TALKIE_PARAM + '=' + encodeURIComponent(talkieId));
-    return;
-  }
-  if (!ecouter) {
-    await Promise.resolve()
-      .then(() => client.focus())
-      .catch(() => undefined);
-  }
-  client.postMessage({ type: TALKIE_WAKE_MESSAGE, talkieId: talkieId, ...(audioUrl !== '' ? { audioUrl: audioUrl } : {}) });
-}
-
-/**
  * L'APPEL ENTRANT, ONGLET FERMÉ (#8043) — la sonnerie iOS (CallKit) et
  * Android (plein écran) a son équivalent web : une notification qui RESTE
  * (`requireInteraction`), avec Répondre et Refuser.
@@ -884,7 +863,7 @@ async function sonner(data) {
     icon: BANNER_ICON,
     badge: BANNER_BADGE,
     actions: actions,
-    data: { type: CALL_PUSH_TYPE, callId: callId, conversationId: conversationId },
+    data: { type: CALL_PUSH_TYPE, callId: callId, conversationId: conversationId, ...avecDestinataire(data) },
   });
 }
 
@@ -915,11 +894,39 @@ async function refuserAppel(callId) {
 }
 
 /**
- * Répondre ouvre le fil de l'appel et le fait DÉCROCHER : l'onglet ouvert
- * reçoit l'identifiant de l'appel, un onglet neuf le lit dans son adresse
- * (`?repondre=<id>`). Le toucher du corps ouvre seulement le fil, où
- * `call:check-active` rejoue la sonnerie à la connexion.
+ * LA CONFIRMATION D'UN ONGLET NEUF (#18907) — JUMEAU de `src/lib/calls/call-answer-confirmation.ts`
+ * (base, magasin, version) et de `ANSWER_INTENT_TTL_MS`. Une adresse `?repondre=` se compose à la main :
+ * seul ce worker a reçu le toucher, donc seul il pose `{ callId, until }` que la page consomme. Son écriture
+ * n'attend que CALL_INTENT_WAIT_MS avant `openWindow`, que Firefox ne permet qu'environ une seconde après le clic.
  */
+const CALL_INTENT_DB_NAME = 'meeshy-call-intent';
+const CALL_INTENT_DB_VERSION = 1;
+const CALL_INTENT_STORE_NAME = 'intents';
+const CALL_INTENT_TTL_MS = 70000;
+const CALL_INTENT_WAIT_MS = 250;
+
+/** Best-effort : sans IndexedDB l'appel sonne et attend un toucher — jamais un décrochage sans consentement. */
+function poserConfirmationAppel(callId) {
+  return ouvrirBase(CALL_INTENT_DB_NAME, CALL_INTENT_DB_VERSION, CALL_INTENT_STORE_NAME).then(
+    (db) =>
+      db === null
+        ? undefined
+        : new Promise((resolve) => {
+            const fin = () => { db.close(); resolve(); };
+            try {
+              const tx = db.transaction(CALL_INTENT_STORE_NAME, 'readwrite');
+              tx.objectStore(CALL_INTENT_STORE_NAME).put({ callId: callId, until: Date.now() + CALL_INTENT_TTL_MS }, callId);
+              tx.oncomplete = fin;
+              tx.onerror = fin;
+            } catch {
+              fin();
+            }
+          }),
+  );
+}
+
+/** Répondre ouvre le fil et le fait DÉCROCHER : un onglet ouvert reçoit l'identifiant dans le MESSAGE (voie de confiance),
+ * un onglet neuf le lit dans `?repondre=<id>` après la confirmation du worker. Le corps ouvre seulement le fil. */
 async function ouvrirAppel(data, action) {
   const callId = texte(data.callId);
   if (action === CALL_DECLINE_ACTION) {
@@ -931,8 +938,10 @@ async function ouvrirAppel(data, action) {
   const ouvertes = await fenetres();
   const client = ouvertes[0];
   if (client === undefined) {
+    const confirmation = repondre ? poserConfirmationAppel(callId) : Promise.resolve();
+    await Promise.race([confirmation, new Promise((fin) => setTimeout(fin, CALL_INTENT_WAIT_MS))]);
     await self.clients.openWindow(repondre ? fil + '?' + CALL_ANSWER_PARAM + '=' + encodeURIComponent(callId) : fil);
-    return;
+    return confirmation;
   }
   try {
     await client.focus();
@@ -1007,6 +1016,28 @@ async function agirSurContenu(data, action) {
   client.postMessage({ type: NOTIFICATION_CLICKED_MESSAGE, url: fil, data: data, compose: true });
 }
 
+/**
+ * LE TOUCHER D'UN AUTRE COMPTE (#21304). Un onglet ouvert reçoit l'adresse ET
+ * le destinataire, sans écrire ni décrocher : la page bascule vers le compte
+ * gardé, ou demande sa connexion (`push-tap-account.ts`), avant de l'ouvrir.
+ * Sans onglet, rien ne peut basculer avant le chargement : l'application
+ * s'ouvre sur la liste, jamais sur la conversation du destinataire.
+ */
+async function ouvrirPourUnAutreCompte(data) {
+  const ouvertes = await fenetres();
+  const client = ouvertes[0];
+  if (client === undefined) {
+    await self.clients.openWindow(PUSH_ROUTE_PATTERNS.list);
+    return;
+  }
+  try {
+    await client.focus();
+  } catch {
+    /* Voir `ouvrir()`. */
+  }
+  client.postMessage({ type: NOTIFICATION_CLICKED_MESSAGE, url: pushTargetUrl(data), data: data });
+}
+
 async function ouvrir(data, adresse) {
   const url = adresse === undefined ? pushTargetUrl(data) : adresse;
   const ouvertes = await fenetres();
@@ -1050,22 +1081,7 @@ function identifiantEvenement() {
 }
 
 function ouvrirTelemetrie() {
-  return new Promise((resolve) => {
-    if (typeof self.indexedDB === 'undefined') { resolve(null); return; }
-    let requete;
-    try {
-      requete = self.indexedDB.open(TELEMETRIE_DB_NAME, TELEMETRIE_DB_VERSION);
-    } catch {
-      resolve(null);
-      return;
-    }
-    requete.onupgradeneeded = () => {
-      const db = requete.result;
-      if (!db.objectStoreNames.contains(TELEMETRIE_STORE_NAME)) db.createObjectStore(TELEMETRIE_STORE_NAME);
-    };
-    requete.onerror = () => resolve(null);
-    requete.onsuccess = () => resolve(requete.result.objectStoreNames.contains(TELEMETRIE_STORE_NAME) ? requete.result : null);
-  });
+  return ouvrirBase(TELEMETRIE_DB_NAME, TELEMETRIE_DB_VERSION, TELEMETRIE_STORE_NAME);
 }
 
 function lireEtEcrire(db, transformer) {
@@ -1108,7 +1124,8 @@ function noterNotification(data, actions) {
   const evenements = actions.map((action) => evenementDeNotification(data, action)).filter((e) => e !== null);
   if (evenements.length === 0) return Promise.resolve();
   fileTelemetrie = fileTelemetrie
-    .then(() => ouvrirTelemetrie())
+    .then(() => viseUnAutreCompte(data))
+    .then((etranger) => (etranger ? null : ouvrirTelemetrie()))
     .then((db) => {
       if (db === null) return undefined;
       return lireEtEcrire(db, (avant) => avant.concat(evenements).slice(-TELEMETRIE_CAP)).then(() => db.close());
@@ -1137,22 +1154,27 @@ self.addEventListener('notificationclick', (evenement) => {
   evenement.notification.close();
   const data = objet(evenement.notification.data);
   const action = texte(evenement.action);
-  const ouverture = noterNotification(data, ['opened']);
   evenement.waitUntil(
-    Promise.all([
-      ouverture,
-      texte(data.type) === TALKIE_PUSH_TYPE
-        ? ouvrirTalkie(data, action)
-        : texte(data.type) === CALL_PUSH_TYPE
-        ? ouvrirAppel(data, action)
-        : action === CALL_BACK_ACTION
-          ? rappeler(data)
-          : action === OPEN_MAP_ACTION || action === JOIN_ACTION || (action === REPLY_ACTION && texte(data.conversationId) !== '')
-            ? agirSurContenu(data, action)
-            : ouvrir(data),
-    ]),
+    viseUnAutreCompte(data).then((etranger) => (etranger ? ouvrirPourUnAutreCompte(data) : agirAuToucher(data, action))),
   );
 });
+
+function agirAuToucher(data, action) {
+  return Promise.all([
+    noterNotification(data, ['opened']),
+    texte(data.type) === TALKIE_PUSH_TYPE
+      ? ouvrirTalkie(data, action)
+      : texte(data.type) === WELLNESS_PUSH_TYPE
+      ? repondreBienEtre(data, action)
+      : texte(data.type) === CALL_PUSH_TYPE
+      ? ouvrirAppel(data, action)
+      : action === CALL_BACK_ACTION
+        ? rappeler(data)
+        : action === OPEN_MAP_ACTION || action === JOIN_ACTION || (action === REPLY_ACTION && texte(data.conversationId) !== '')
+          ? agirSurContenu(data, action)
+          : ouvrir(data),
+  ]);
+}
 
 /**
  * CE QUE LE GATE INTERROGE. Un jumeau qu'on ne peut pas EXÉCUTER ne se garde
@@ -1165,12 +1187,15 @@ self.meeshyPushTarget = {
   PUSH_ROUTE_PATTERNS: PUSH_ROUTE_PATTERNS,
   DISCOVER_TAB_PARAM: DISCOVER_TAB_PARAM,
   REQUEST_FILTER_PARAM: REQUEST_FILTER_PARAM,
+  MAP_PERSON_PARAM: MAP_PERSON_PARAM,
+  MAP_TYPES: MAP_TYPES,
   EPHEMERAL_ENTITIES: EPHEMERAL_ENTITIES,
   EPHEMERAL_ONLY_TYPES: EPHEMERAL_ONLY_TYPES,
   MOOD_TYPES: MOOD_TYPES,
   REQUEST_TYPES: REQUEST_TYPES,
   PROFILE_TYPES: PROFILE_TYPES,
   MISSED_CALL_TYPES: MISSED_CALL_TYPES,
+  ANCHORED_MESSAGE_TYPES: ANCHORED_MESSAGE_TYPES,
   GAME_LEAGUE_TYPES: GAME_LEAGUE_TYPES,
   GAME_SEASON_TYPES: GAME_SEASON_TYPES,
   GAME_PHOTO_TYPES: GAME_PHOTO_TYPES,

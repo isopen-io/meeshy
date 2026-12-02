@@ -207,6 +207,38 @@ final class ProtectedContentTapTests: XCTestCase {
         return String(source[open...index])
     }
 
+    // MARK: - Un flou multi-images s'ouvre sur l'image TOUCHÉE (#8018)
+
+    /// Le voile d'un message flouté à trois images ouvrait le plein écran sur
+    /// la PREMIÈRE. Aucun toucher du voile n'ouvre plus de pièce : la bulle et
+    /// chacune de ses cases révèlent sur place.
+    func test_blurredThreeImageMessage_veilAndEveryCell_neverOpenTheFirstImage() {
+        let pieces = [photo(id: "p1"), photo(id: "p2"), photo(id: "p3")]
+        let grid = content(message(text: "", attachments: pieces, blurred: true))
+        XCTAssertEqual(grid.protectedTap(), .revealInPlace)
+        for piece in pieces {
+            XCTAssertEqual(grid.protectedTap(on: piece), .revealInPlace, piece.id)
+        }
+    }
+
+    /// Le voile levé, la case touchée suit le geste ordinaire : c'est ELLE qui
+    /// s'ouvre, en Bulles comme en Focal — jamais la première du message.
+    func test_revealedBlurredMessage_touchedCellOpensItself_bubblesAndFocal() {
+        let second = photo(id: "p2")
+        XCTAssertEqual(ProtectedContentTap.resolve(cell: second), .none, "Bulles : la case garde son geste ordinaire")
+        let secondBlurred = photo(id: "p2", isBlurred: true)
+        XCTAssertEqual(FocalMediaProtection.tap(on: secondBlurred, isRevealed: false, messageRevealed: true),
+                       .openFullscreen(reblurs: false), "Focal : la case que le message révèle s'ouvre elle-même")
+    }
+
+    func test_wiring_bubbleGridCell_opensTheTouchedPiece() throws {
+        let open = try body(of: "private func openFullscreen()",
+                            in: "Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift")
+        XCTAssertTrue(open.contains("fullscreenAttachment = attachment"), open)
+        XCTAssertTrue(open.contains("$0.id == attachment.id"), "le carrousel s'ouvre au rang de la case touchée : \(open)")
+        XCTAssertNil(open.range(of: #"Attachments(\.first[^I]|\[0\])"#, options: .regularExpression), "jamais la première pièce du message : \(open)")
+    }
+
     // MARK: - Vue unique
 
     func test_resolve_sealedViewOnceText_opensInPlace() {
@@ -517,6 +549,7 @@ final class CaptureShieldCoverageGuardTests: XCTestCase {
         ("Main/Views/MediaReplyComposerBar.swift", "Réponse en cours"),
         ("Main/Components/MediaHub/ConversationMediaHubView.swift", "Hub de médias"),
         ("Main/Views/ConversationView+ViewOnceExit.swift", "Plein écran d'un lieu"),
+        ("Main/Components/MessageOverlayMenu.swift", "Aperçu d'appui long"),
     ]
 
     private static let decisionFile = URL(fileURLWithPath: #filePath)

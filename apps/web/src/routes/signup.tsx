@@ -203,6 +203,7 @@ export default function SignupScreen({
   const [isShowingCountrySheet, setShowingCountrySheet] = useState(false);
   const [isShowingLanguageSheet, setShowingLanguageSheet] = useState(false);
   const referral = useSignupReferral(referralDeps);
+  const interfaceLanguage = useInterfaceLanguage();
 
   /** Le champ du numéro a été QUITTÉ avec une saisie, ou un envoi tenté :
    * son refus se dit désormais sous lui (#9343, `phoneRefusalShown`). */
@@ -293,13 +294,13 @@ export default function SignupScreen({
 
     if (!result.ok || isPhoneConflict(result.data)) setJustRegistered(false);
     if (!result.ok) {
-      const placed = placeSignupFailure(result);
+      const placed = placeSignupFailure(result, interfaceLanguage);
       setFeedback(placed);
       setTakenEmail(placed.showSignIn ? form.email : null);
       return;
     }
     if (isPhoneConflict(result.data)) {
-      setFeedback(placeSignupFailure({ kind: 'phone-conflict' }));
+      setFeedback(placeSignupFailure({ kind: 'phone-conflict' }, interfaceLanguage));
       return;
     }
     /* LE PARRAINAGE EST NOUÉ PAR LA CRÉATION DU COMPTE (#8058) : le code a
@@ -315,7 +316,6 @@ export default function SignupScreen({
     setVerification(awaitingCode(result.data, form.email.trim().toLowerCase()));
   }
 
-  const interfaceLanguage = useInterfaceLanguage();
   const isEmailTaken = feedback.showSignIn && takenEmail === form.email;
   const emailError = isEmailTaken
     ? translate(interfaceLanguage, 'signup.emailTaken.message')
@@ -407,6 +407,7 @@ export default function SignupScreen({
                     autoComplete="email"
                     autoCapitalize="none"
                     autoCorrect="off"
+                    spellCheck={false}
                     value={form.email}
                     onInput={(e) => patch({ email: e.currentTarget.value })}
                     onFocus={() => setFocused('email')}
@@ -464,7 +465,7 @@ export default function SignupScreen({
                 ) : null
               }
               extra={
-                isPasswordRevealed ? (
+                <RungReveal shown={isPasswordRevealed}>
                   <SignupPasswordBlock
                     language={interfaceLanguage}
                     password={form.password}
@@ -475,7 +476,7 @@ export default function SignupScreen({
                     isStrong={isPasswordStrong}
                     error={feedback.fieldErrors.password}
                   />
-                ) : null
+                </RungReveal>
               }
               canValidate={formReady}
               isValidating={isValidating}
@@ -543,7 +544,7 @@ export default function SignupScreen({
             data-signup-primary={primary.kind}
             disabled={primary.kind === 'signup' && (!primary.enabled || busy)}
             aria-busy={isSubmitting}
-            className="grid place-items-center rounded-field font-bold text-ios-on-brand transition-opacity"
+            className="btn-press grid place-items-center rounded-field font-bold text-ios-on-brand transition-opacity"
             style={{
               minHeight: 52,
               background: 'linear-gradient(90deg, var(--ios-indigo-500), var(--ios-indigo-700))',

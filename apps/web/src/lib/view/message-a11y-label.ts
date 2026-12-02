@@ -5,7 +5,9 @@ import { kindOf } from './message';
 import type { Delivery } from './message';
 import { forwardAttributionOf, forwardLabelOf, systemRowLabel, systemRowOf } from './message-badges';
 import { bodyKindOf, moodCitationOf, placeOf, storyCitationOf } from './message-body';
+import { statusLabel } from './message-status-label';
 import { endToEndSealed } from './end-to-end-sealed';
+import { carriesExternalOrigin } from './content-origin';
 import { time } from '@/lib/grouping';
 import { rendersContent, type ProtectionKind, type RevealPhase } from '@/lib/reading-mode/protection';
 import type { Attachment, Message } from '@/lib/api/types';
@@ -73,8 +75,23 @@ const PROTECTED_LABEL_KEY = {
   withheld: 'message.withheld',
 } as const satisfies Readonly<Record<Exclude<ProtectionKind, 'standard'> | 'withheld', InterfaceCatalogKey>>;
 
-const pluralize = (count: number, singular: string, plural: string): string =>
-  `${count} ${count === 1 ? singular : plural}`;
+/**
+ * LES COMPTES DE PIÈCES DESCENDENT LE CATALOGUE (95w, #20326) — `{count} <nom>`,
+ * modèle de pluriel `message.reaction.count.{one,other}` (Arabe binaire compris),
+ * FR byte-identique (« 1 image », « 2 vidéos »). Les noms viennent d'iOS
+ * (`a11y.message.{images,videos,audios}`) et du catalogue web existant pour
+ * fichier/contact (absents d'iOS : `composer.attach.file`, `newConversation.search`).
+ */
+const ATTACHMENT_KEYS = {
+  image: ['message.attachment.image.one', 'message.attachment.image.other'],
+  video: ['message.attachment.video.one', 'message.attachment.video.other'],
+  audio: ['message.attachment.audio.one', 'message.attachment.audio.other'],
+  file: ['message.attachment.file.one', 'message.attachment.file.other'],
+  contact: ['message.attachment.contact.one', 'message.attachment.contact.other'],
+} as const satisfies Readonly<Record<string, readonly [InterfaceCatalogKey, InterfaceCatalogKey]>>;
+
+const countSegment = (count: number, category: keyof typeof ATTACHMENT_KEYS, language: InterfaceLanguage): string =>
+  translate(language, ATTACHMENT_KEYS[category][count === 1 ? 0 : 1], { count: String(count) });
 
 /** Minuscule le PREMIER caractère seul — un nom de groupe transféré (« Salon »)
  * ne doit pas perdre sa majuscule au milieu de la phrase. La casse se plie à
@@ -93,45 +110,30 @@ const lowerFirst = (text: string, language: InterfaceLanguage): string =>
  * vocabulaire que l'oreille : « un second vocabulaire ferait dire deux choses
  * différentes à l'œil et à l'oreille pour un même état » (doc-comment de
  * `PROTECTED_LABEL`, quelques lignes plus haut). Il n'y a rien à dupliquer —
- * `kindOf` et `pluralize` vivent déjà ici.
+ * `kindOf` et `countSegment` (la descente du catalogue) vivent déjà ici.
  */
-export function attachmentSegments(attachments: readonly Attachment[] | undefined): readonly string[] {
+export function attachmentSegments(attachments: readonly Attachment[] | undefined, language: InterfaceLanguage): readonly string[] {
   if (attachments === undefined || attachments.length === 0) return [];
   const counts = { image: 0, video: 0, audio: 0, file: 0, contact: 0 };
   /* Une carte de visite est un CONTACT à l'oreille, jamais un fichier (#8122). */
   for (const attachment of attachments) counts[isContactCardAttachment(attachment) ? 'contact' : kindOf(attachment)] += 1;
 
   const segments: string[] = [];
-  if (counts.image > 0) segments.push(pluralize(counts.image, 'image', 'images'));
-  if (counts.video > 0) segments.push(pluralize(counts.video, 'vidéo', 'vidéos'));
-  if (counts.audio > 0) segments.push(pluralize(counts.audio, 'audio', 'audios'));
-  if (counts.file > 0) segments.push(pluralize(counts.file, 'fichier', 'fichiers'));
-  if (counts.contact > 0) segments.push(pluralize(counts.contact, 'contact', 'contacts'));
+  for (const category of ['image', 'video', 'audio', 'file', 'contact'] as const) {
+    if (counts[category] > 0) segments.push(countSegment(counts[category], category, language));
+  }
   return segments;
 }
 
-/** Le mot d'accusé, dans le vocabulaire déjà servi par le pied de rangée (`Check`, `message-blocks.tsx`). */
-function deliveryWord(delivery: Delivery | null): string | undefined {
-  switch (delivery) {
-    case 'pending':
-      return 'en cours d’envoi';
-    case 'sent':
-      return 'envoyé';
-    case 'delivered':
-      return 'distribué';
-    case 'read':
-      return 'lu';
-    case null:
-      return undefined;
-  }
-}
-
-/** Les réactions, dans l'ordre stable de `Object.entries` — même vocabulaire que `reactionEntries`. */
-function reactionsSegment(reactionSummary: Record<string, number> | undefined): string | undefined {
+/** Les réactions, dans l'ordre stable de `Object.entries` — même vocabulaire que
+ * `reactionEntries`. Le préfixe descend le catalogue (95w, #20326) ; la liste
+ * `emoji count` n'a pas de langue. */
+function reactionsSegment(reactionSummary: Record<string, number> | undefined, language: InterfaceLanguage): string | undefined {
   if (reactionSummary === undefined) return undefined;
   const entries = Object.entries(reactionSummary).filter(([, count]) => count > 0);
   if (entries.length === 0) return undefined;
-  return `réactions : ${entries.map(([emoji, count]) => `${emoji} ${count}`).join(', ')}`;
+  const list = entries.map(([emoji, count]) => `${emoji} ${count}`).join(', ');
+  return translate(language, 'message.reactions.a11y', { list });
 }
 
 export type MessageLabelInput = {
@@ -259,7 +261,10 @@ export function composeMessageLabel({
    * l'iconographie seule ne suffit plus à porter.
    */
   const isAnonymous = !isMine && message.sender?.type === 'anonymous';
-  if (isAnonymous) segments.push('Sans compte');
+  /* « SANS COMPTE » DESCEND LE CATALOGUE (94w, #20326) — FR byte-identique, les
+     six autres langues reprises de `linkDetail.stats.anonymous` (déjà traduit) :
+     un lecteur EN/ES/PT/DE/IT/AR n'entend plus « Sans compte » en français. */
+  if (isAnonymous) segments.push(translate(language, 'message.anonymous.a11y'));
 
   const author = message.sender?.displayName;
   if (!isMine && author !== undefined && author !== '') segments.push(author);
@@ -280,7 +285,7 @@ export function composeMessageLabel({
    * été retenu » s'annonçaient d'une seule phrase.
    */
   if (contentWithheld) {
-    segments.push(translate(language, PROTECTED_LABEL_KEY.withheld), ...attachmentSegments(message.attachments));
+    segments.push(translate(language, PROTECTED_LABEL_KEY.withheld), ...attachmentSegments(message.attachments, language));
   } else if (endToEndSealed(message)) {
     /* CHIFFRÉ DE BOUT EN BOUT (#12983) — l'oreille entend ce que l'œil lit,
        jamais le littéral `[Encrypted]` que la passerelle sert au web. */
@@ -314,8 +319,12 @@ export function composeMessageLabel({
         `${moodCitation.authorName !== '' ? moodCitation.authorName : translate(language, 'message.mood.label')}, ${moodCitation.emoji} ${moodCitation.text}`.trim(),
       );
     } else if (message.replyTo) {
-      const quotedAuthor = message.replyTo.sender?.displayName ?? 'expéditeur inconnu';
-      segments.push(`réponse à ${quotedAuthor}`);
+      /* « RÉPONSE À {auteur} » DESCEND LE CATALOGUE (93w, #20326) — l'auteur
+         inconnu reprend `quote.sender.unknown`, le MÊME vocabulaire que le
+         « sauter vers » du pied de citation (`message-blocks.tsx:744`), jamais
+         un « expéditeur inconnu » en dur en français. */
+      const quotedAuthor = message.replyTo.sender?.displayName ?? translate(language, 'quote.sender.unknown');
+      segments.push(translate(language, 'message.replyTo.a11y', { author: quotedAuthor }));
     }
 
     /**
@@ -326,30 +335,49 @@ export function composeMessageLabel({
      */
     const body = bodyKindOf(message);
     if (body.kind === 'sticker') {
-      segments.push(body.sticker.emoji !== undefined ? `sticker ${body.sticker.emoji}` : 'sticker');
+      /* « STICKER » DESCEND LE CATALOGUE (94w, #20326) — même mot en
+         fr/en/es/pt/it, « Sticker » en allemand (nom commun capitalisé),
+         « ملصق » en arabe ; l'emoji suit, jamais une langue en dur. */
+      const stickerWord = translate(language, 'message.sticker.a11y');
+      segments.push(body.sticker.emoji !== undefined ? `${stickerWord} ${body.sticker.emoji}` : stickerWord);
     } else if (body.kind === 'emoji-only') {
       segments.push(message.content);
     } else if (servedText !== '') {
       segments.push(plainTextOf(servedText));
     }
-    segments.push(...attachmentSegments(message.attachments));
+    segments.push(...attachmentSegments(message.attachments, language));
 
     /** Le LIEU (#5936, `a11y.message.location`) — APRÈS les pièces jointes,
-     * miroir `nonMediaAccessibilityParts` (`:152-158`). */
+     * miroir `nonMediaAccessibilityParts` (`:152-158`). DESCEND LE CATALOGUE
+     * (94w, #20326) : FR byte-identique (« Position : {place} », repli « lieu
+     * partagé »), les six autres langues reprises de l'étiquette iOS
+     * `a11y.message.location` déjà relue. Un lieu sans nom servi rend le repli
+     * seul, jamais « Position :  » tronqué d'un nom absent. */
     const place = placeOf(message);
-    if (place !== null) segments.push(`Position : ${place.name ?? 'lieu partagé'}`);
+    if (place !== null) {
+      segments.push(
+        place.name != null && place.name !== ''
+          ? translate(language, 'message.location.named.a11y', { place: place.name })
+          : translate(language, 'message.location.shared.a11y'),
+      );
+    }
   }
 
+  if (carriesExternalOrigin(message)) segments.push(lowerFirst(translate(language, 'bubble.meta.externalOrigin'), language));
   segments.push(time(message.createdAt));
 
-  if (isMine) {
-    const word = deliveryWord(delivery);
-    if (word !== undefined) segments.push(word);
-  }
+  /* L'ACCUSÉ reprend le vocabulaire TRADUIT du pied de rangée (`statusLabel`,
+     `message-status-label`), jamais une jumelle en dur : un lecteur d'écran
+     entend l'état d'envoi dans SA langue, le même mot que l'œil lit — et non
+     « lu »/« envoyé » en français, ni « distribué » là où le pied dit « remis ». */
+  if (isMine && delivery !== null) segments.push(statusLabel(delivery, language));
 
-  /* #11375 — la modification d'un modérateur se PRONONCE comme elle se voit. */
-  if (message.isEdited) segments.push(editedByThirdParty(message) ? translate(language, 'message.editedByModerator') : 'modifié');
-  if (message.pinnedAt !== undefined) segments.push('épinglé');
+  /* #11375 — la modification d'un modérateur se PRONONCE comme elle se voit.
+     « modifié »/« épinglé » descendent le catalogue (93w, #20326) : FR
+     byte-identique, les six autres langues portées de l'iOS déjà relu
+     (`a11y.message.edited` / `a11y.message.pinned`). */
+  if (message.isEdited) segments.push(editedByThirdParty(message) ? translate(language, 'message.editedByModerator') : translate(language, 'message.edited.a11y'));
+  if (message.pinnedAt !== undefined) segments.push(translate(language, 'message.pinned.a11y'));
   /**
    * « TRANSFÉRÉ » APRÈS « ÉPINGLÉ » (#5936, § 9 Q8 de la spécification) —
    * ÉCART ASSUMÉ avec iOS : `MessageAccessibilityLabelComposer.swift:82-90`
@@ -363,7 +391,7 @@ export function composeMessageLabel({
   /* LES EFFETS DÉCORATIFS ne se prononcent plus (#7596) : ils s'EXÉCUTENT à
      l'écran, et les énumérer au lecteur d'écran ferait d'une décoration une
      information — la même chose que le compteur que l'œil ne voit plus. */
-  const reactions = reactionsSegment(message.reactionSummary);
+  const reactions = reactionsSegment(message.reactionSummary, language);
   if (reactions !== undefined) segments.push(reactions);
 
   return segments.join(', ');

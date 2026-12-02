@@ -13,6 +13,7 @@
  * - AttachmentStatusEntry est conservé pour le suivi granulaire des médias (audio écouté, vidéo vue).
  */
 
+import { createHash } from 'crypto';
 import { PrismaClient } from "@meeshy/shared/prisma/client";
 import { MessageMediaConsumptionService, type MediaConsumptionServed } from './MessageMediaConsumptionService';
 // `withRetry` a suivi ses cinq appelants dans le module de consommation média
@@ -22,24 +23,40 @@ import { MessageMediaConsumptionService, type MediaConsumptionServed } from './M
 import { resolveParticipantAvatar } from '@meeshy/shared/utils/participant-helpers';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { unsetOrNull } from '../utils/prisma-unset';
-import { computeContiguousReadPrefix, computeRecipientCount, resolveReadAt, resolveReceivedAt } from '../utils/read-exactness';
+import { computeContiguousPrefix, computeRecipientCount, resolveCursorDeliveredAt, resolveReadAt, resolveReceivedAt } from '../utils/read-exactness';
 import { getExactReadTrackingCutover } from '../config/read-exactness-config';
 import { loadPrivacyPreferencesCached } from './preferences/privacy-cache';
 import {
   NO_PERSONAL_HIDING,
-  loadPersonalHistoryHidingByConversation,
-  loadPersonalHistoryHidingByUser,
+  provenPersonalHistoryHidingByConversation,
+  provenPersonalHistoryHidingByUser,
 } from './personalHistoryFilter';
 // Le calcul de non-lu, UNE fois (#7199) : `getUnreadCountsForParticipants` et
 // `getUnreadCountsForUser` en sont deux orchestrateurs autour du MÊME cœur —
 // voir le doc-comment du module.
-import { computeUnreadCounts, unreadFloorFor } from './unreadCountsCore';
-import { readUnreadCount } from './unreadCountOfParticipant';
+import { measureUnreadCounts, unreadFloorFor } from './unreadCountsCore';
+import { measureUnreadCount } from './unreadCountOfParticipant';
+import {
+  unreadCountsMeasured,
+  unreadCountsPartlyProven,
+  unreadCountsUnproven,
+  type MeasuredUnreadCount,
+  type MeasuredUnreadCounts,
+} from './unreadVerdict';
 import { withoutCaptureNotices } from './messaging/captureNoticeVisibility';
 import {
   freezeMessageStatus,
   type FreezeMessageStatusParams,
 } from './messaging/freezeMessageStatus';
+import { cascadeReadToDelivered } from './messaging/readDeliveryCascade';
+import {
+  DELIVERY_FLOOR_SELECT,
+  deliveryFloorOf,
+} from './messaging/deliveryFloor';
+import {
+  READ_FLOOR_SELECT,
+  readFloorOf,
+} from './messaging/readFloor';
 import {
   parsePlaybackTrace,
   traceCoverage,
@@ -59,9 +76,9 @@ import { guardedInterval } from '../utils/guarded-timer';
 const logger = enhancedLogger.child({ module: 'MessageReadStatusService' });
 
 /**
- * Borne du balayage cherchant jusqu'où le curseur de lecture peut avancer.
- * Protège d'un scan non maîtrisé sur une conversation très en retard : le
- * curseur rattrapera au passage suivant.
+ * Borne du balayage cherchant jusqu'où un curseur peut avancer — LECTURE et
+ * LIVRAISON (#18731). Protège d'un scan non maîtrisé sur une conversation très
+ * en retard : le curseur rattrapera au passage suivant.
  */
 const EXACT_CURSOR_SCAN_LIMIT = 500;
 
@@ -140,6 +157,50 @@ export function buildCursorFreshnessGuard(params: {
   };
 }
 
+/**
+ * Ce qu'un appelant de `markMessagesAsReceived` peut SAVOIR en plus du curseur
+ * (#18614).
+ *
+ * `messageIds` nomme les messages RÉELLEMENT remis, quand l'appelant en a la
+ * liste exacte. DEUX appelants sont dans ce cas :
+ *
+ *   • le **rejeu hors ligne**, qui refuse des entrées (émission qui lève,
+ *     plancher d'historique, message mort) et dont la file évince d'autres à
+ *     son plafond — ce qui est parti est un sous-ensemble STRICT de la fenêtre ;
+ *   • la porte **`delivered`** de `receipts.ts` (#20084), que la NSE iOS et le
+ *     service worker web appellent pour un destinataire **HORS LIGNE** qu'un
+ *     push vient de réveiller. APNs ne gardant qu'une notification par
+ *     appareil, un seul message est rapporté là où plusieurs ont été envoyés.
+ *
+ * Omettre la clé garde la FENÊTRE, qui est la sémantique juste des appelants
+ * **en ligne** : `receipts.ts` par sa porte `received` (toute la conversation
+ * en une passe), `messages-list.ts` (remise automatique à la lecture) et
+ * `autoDeliverToOnlineRecipients`. Chez eux, tout ce qui précède EST arrivé.
+ *
+ * ⚠️ Ce doc-comment rangeait `receipts.ts` **en bloc** parmi les appelants en
+ * ligne, et c'est ce qui a tenu le défaut de #20084 en vie : le fichier a DEUX
+ * portes, dont l'une sert la population exactement INVERSE. Un appelant ne se
+ * classe pas par son FICHIER mais par ce que sa porte sait de son lecteur —
+ * « tout ce qui précède est arrivé » est une affirmation sur le RÉSEAU du
+ * destinataire, jamais sur le module qui écrit.
+ */
+export type MarkReceivedScope = {
+  readonly messageIds?: readonly string[];
+};
+
+/**
+ * Le discriminant de PÉRIMÈTRE dans la clé de déduplication.
+ *
+ * `'window'` quand l'appelant ne nomme rien — le comportement d'origine, et
+ * celui des quatre appelants en ligne. Sinon le digest de la liste NOMMÉE :
+ * deux rejeux qui livrent des ensembles différents sous le même message le
+ * plus récent sont deux travaux distincts, et aucun ne doit avaler l'autre.
+ */
+function markReceivedScopeKey(options?: MarkReceivedScope): string {
+  if (!options?.messageIds) return 'window';
+  return `ids:${createHash('sha1').update([...options.messageIds].sort().join(',')).digest('hex').slice(0, 12)}`;
+}
+
 export class MessageReadStatusService {
   /**
    * Cache statique pour éviter les appels multiples à markMessagesAsReceived/Read
@@ -183,11 +244,24 @@ export class MessageReadStatusService {
    * Le non-lu d'UN participant dans UNE conversation — `readUnreadCount`
    * (`./unreadCountOfParticipant`), extrait de ce fichier hors budget (#9630).
    */
+  async measureUnreadCount(
+    participantIdOrUserId: string,
+    conversationId: string
+  ): Promise<MeasuredUnreadCount> {
+    return measureUnreadCount(this.prisma, participantIdOrUserId, conversationId);
+  }
+
+  /**
+   * La PROJECTION d'affichage — le nombre seul (#20825). Les lectures REST qui
+   * rendent un entier n'ont rien à dire d'une ignorance ; un émetteur de
+   * `conversation:unread-updated` en a tout à dire, et appelle
+   * `measureUnreadCount`.
+   */
   async getUnreadCount(
     participantIdOrUserId: string,
     conversationId: string
   ): Promise<number> {
-    return readUnreadCount(this.prisma, participantIdOrUserId, conversationId);
+    return (await this.measureUnreadCount(participantIdOrUserId, conversationId)).count;
   }
 
   /**
@@ -208,16 +282,27 @@ export class MessageReadStatusService {
    *
    * Personal hiding is loaded IN PARALLEL with the cursors (2 extra indexed queries,
    * zero extra latency, and none at all for a conversation whose participants are all
-   * anonymous — the normal shape behind a share link).
+   * anonymous — the normal shape behind a share link). It goes through the door that
+   * SERVES AND SAYS IT (#20873): the counts still travel, because this method's
+   * projection feeds REST readers that cannot be silent, and `unproven` names the
+   * participants whose badge is not a measure — so `conversation:unread-updated`,
+   * which both clients copy authoritatively, withholds theirs.
+   *
+   * **`unproven` names only the participants who OWN an account.** The lookup filters
+   * null `userId`s out before querying, so a participant without one has no row to
+   * read and `NO_PERSONAL_HIDING` is their TRUE hiding whether the query answered or
+   * not. Marking them would retract the badge of the whole share-link guest
+   * population — the one `CLAUDE.md` notes has no recourse on iOS/Android — over a
+   * read that never concerned them.
    *
    * Returns a Map<participantId, unreadCount>. Accepts pre-resolved participant rows
    * (id + userId + joinedAt) to avoid redundant participant lookups.
    */
-  async getUnreadCountsForParticipants(
+  async measureUnreadCountsForParticipants(
     participants: ReadonlyArray<{ id: string; userId?: string | null; joinedAt: Date | null }>,
     conversationId: string
-  ): Promise<Map<string, number>> {
-    if (participants.length === 0) return new Map();
+  ): Promise<MeasuredUnreadCounts> {
+    if (participants.length === 0) return unreadCountsMeasured(new Map());
 
     try {
       const participantIds = participants.map((p) => p.id);
@@ -228,33 +313,54 @@ export class MessageReadStatusService {
       const [cursors, hidingByUser] = await Promise.all([
         this.prisma.conversationReadCursor.findMany({
           where: { participantId: { in: participantIds }, conversationId },
-          select: { participantId: true, lastReadAt: true, lastReadMessageCreatedAt: true },
+          select: { participantId: true, ...READ_FLOOR_SELECT },
         }),
-        loadPersonalHistoryHidingByUser(this.prisma, {
+        provenPersonalHistoryHidingByUser(this.prisma, {
           userIds: participants.map((p) => p.userId),
           conversationId,
         }),
       ]);
-      // Position CHRONOLOGIQUE du curseur, pas l'horloge murale — voir
-      // getUnreadCount. En mode exact `lastReadAt = now` déclarerait lus les
-      // messages sautés ; `lastReadMessageCreatedAt` est le vrai plancher.
+      // Plancher = la loi, pas l'idiome (#19299). Il était retapé SIX fois en
+      // production, chaque fois avec le commentaire qui l'explique — et deux
+      // sites ne l'avaient pas : le dépôt SAVAIT, et les deux sites qui
+      // comptaient ne le savaient pas.
       const cursorMap = new Map(
-        cursors.map((c) => [c.participantId, c.lastReadMessageCreatedAt ?? c.lastReadAt])
+        cursors.map((c) => [c.participantId, readFloorOf(c)])
       );
 
       const floors = participants.map((p) =>
         unreadFloorFor(
           p,
           cursorMap.get(p.id) ?? null,
-          (p.userId ? hidingByUser.get(p.userId) : undefined) ?? NO_PERSONAL_HIDING
+          (p.userId ? hidingByUser.value.get(p.userId) : undefined) ?? NO_PERSONAL_HIDING
         )
       );
 
-      return await computeUnreadCounts(this.prisma, conversationId, floors);
+      const measured = await measureUnreadCounts(this.prisma, conversationId, floors);
+      if (hidingByUser.proven) return measured;
+      return unreadCountsPartlyProven(
+        measured.counts,
+        new Set([
+          ...measured.unproven,
+          ...participants.filter((p) => p.userId).map((p) => p.id),
+        ])
+      );
     } catch (error) {
       logger.error("[MessageReadStatus] Error batch-computing unread counts", error);
-      return new Map(participants.map((p) => [p.id, 0]));
+      return unreadCountsUnproven(new Map(participants.map((p) => [p.id, 0])));
     }
+  }
+
+  /**
+   * La PROJECTION d'affichage de `measureUnreadCountsForParticipants` (#20825).
+   * Une ligne, au site unique — et jamais pour un émetteur de
+   * `conversation:unread-updated`.
+   */
+  async getUnreadCountsForParticipants(
+    participants: ReadonlyArray<{ id: string; userId?: string | null; joinedAt: Date | null }>,
+    conversationId: string
+  ): Promise<Map<string, number>> {
+    return new Map((await this.measureUnreadCountsForParticipants(participants, conversationId)).counts);
   }
 
   /**
@@ -277,26 +383,71 @@ export class MessageReadStatusService {
    *
    * Returns 0 for any conversation in which the participant cannot be resolved.
    */
-  async getUnreadCountsForUser(
+  async measureUnreadCountsForUser(
     userId: string,
     conversationIds: string[]
-  ): Promise<Map<string, number>> {
-    if (conversationIds.length === 0) return new Map();
+  ): Promise<MeasuredUnreadCounts> {
+    if (conversationIds.length === 0) return unreadCountsMeasured(new Map());
+    // Le repli d'AFFICHAGE se compose AVANT le `try`, et c'est ce qui rend le
+    // `catch` capable de NOMMER ce qu'il n'a pas prouvé (#20873).
+    // `unreadCountsUnproven` dérive `unproven` des clés de la carte qu'on lui
+    // remet : sur une carte VIDE il rendait `{ complete: false, unproven: ∅ }`,
+    // et l'instantané de reconnexion filtre sur `unproven`, pas sur `complete`
+    // (`MeeshySocketIOManager`). Il ne se taisait donc que par l'accident d'une
+    // carte sans clés, et la liste REST lisait cette carte comme « zéro
+    // partout » — alors que l'axe frère sert, lui, des zéros AUX BONNES CLÉS.
+    const unreadCounts = new Map<string, number>();
+    conversationIds.forEach((id) => unreadCounts.set(id, 0));
     try {
-      const unreadCounts = new Map<string, number>();
-      conversationIds.forEach((id) => unreadCounts.set(id, 0));
-
       // 1. Batch participant lookup for this user across all conversations
-      const participants = await this.prisma.participant.findMany({
+      const participantRows = await this.prisma.participant.findMany({
         where: {
           conversationId: { in: conversationIds },
           isActive: true,
           OR: [{ id: userId }, { userId }],
         },
-        select: { id: true, userId: true, conversationId: true, joinedAt: true },
+        // #20983 — `bannedAt` est PROJETÉ. C'est la moitié de la garde qu'aucun
+        // témoin de VALEUR ne peut voir : un double Prisma rend ce qu'on lui dit
+        // quel que soit son `select`, donc le filtre ci-dessous resterait vert
+        // en étant MORT en production — la colonne absente valant `undefined`,
+        // soit « jamais banni », pour tout le monde. Un témoin de PROJECTION le
+        // garde.
+        select: { id: true, userId: true, conversationId: true, joinedAt: true, bannedAt: true },
       });
 
-      if (participants.length === 0) return unreadCounts;
+      // AUCUNE ligne de participation pour ce lecteur sur AUCUNE des
+      // conversations demandées. Le repli d'affichage reste une carte de zéros ;
+      // mais pour l'instantané de RECONNEXION, qui vient de lire ces mêmes
+      // participations une requête plus haut, c'est une ANOMALIE — et servir
+      // ses zéros effacerait les ponts de TOUTES ses conversations d'un coup,
+      // l'incident exact que les cycles 62-63 ont été écrits pour fermer
+      // (#20825).
+      if (participantRows.length === 0) return unreadCountsUnproven(unreadCounts);
+
+      // #20983 — `PARTICIPATION_VIVANTE` : active ET jamais bannie. Cette
+      // lecture n'en portait que la première moitié, et une ligne
+      // `isActive: true, bannedAt ≠ null` EXISTE en base (bannir un membre déjà
+      // inactif n'écrit que `bannedAt`, et la migration de reprise n'a été
+      // exécutée nulle part).
+      //
+      // **Filtrée en JS, et c'est obligatoire** : sous MongoDB un
+      // `bannedAt: null` n'apparie pas les documents où le champ est ABSENT,
+      // donc la clause dans le `where` exclurait les lignes historiques — tout
+      // le monde. `== null` dit exactement les deux formes de « pas banni »,
+      // colonne absente et colonne nulle, et rien d'autre. Même arbitrage que
+      // `drainAuthorization`, qui le documente.
+      //
+      // Le filtre vient APRÈS le refus d'anomalie ci-dessus, et l'ordre porte
+      // un sens : « aucune ligne du tout » est un défaut de données que #20825 a
+      // instruit, pas un bannissement. Les confondre ferait dire « je n'ai rien
+      // prouvé » à deux situations dont une seule est une panne.
+      //
+      // Une conversation dont le lecteur est banni n'a donc plus de ligne
+      // résolue, et tombe dans `unproven` par la boucle qui suit : l'instantané
+      // de reconnexion se TAIT pour elle, et la projection d'affichage sert son
+      // repli. Les deux consommateurs se comportent correctement, et la posture
+      // est la conservatrice — se taire, jamais affirmer un zéro.
+      const participants = participantRows.filter((row) => row.bannedAt == null);
 
       // 2. Batch cursor lookup for all resolved participants, alongside the
       // personal hiding of each conversation — neither depends on the other, and
@@ -311,18 +462,19 @@ export class MessageReadStatusService {
       const [cursors, hidingByConversation] = await Promise.all([
         this.prisma.conversationReadCursor.findMany({
           where: { participantId: { in: participantIds } },
-          select: { participantId: true, lastReadAt: true, lastReadMessageCreatedAt: true },
+          select: { participantId: true, ...READ_FLOOR_SELECT },
         }),
-        loadPersonalHistoryHidingByConversation(this.prisma, {
+        provenPersonalHistoryHidingByConversation(this.prisma, {
           userId: resolvedUserId,
           conversationIds: participants.map((p) => p.conversationId),
         }),
       ]);
-      // Position CHRONOLOGIQUE du curseur, pas l'horloge murale — voir
-      // getUnreadCount. En mode exact `lastReadAt = now` déclarerait lus les
-      // messages sautés ; `lastReadMessageCreatedAt` est le vrai plancher.
+      // Plancher = la loi, pas l'idiome (#19299). Il était retapé SIX fois en
+      // production, chaque fois avec le commentaire qui l'explique — et deux
+      // sites ne l'avaient pas : le dépôt SAVAIT, et les deux sites qui
+      // comptaient ne le savaient pas.
       const cursorMap = new Map(
-        cursors.map((c) => [c.participantId, c.lastReadMessageCreatedAt ?? c.lastReadAt])
+        cursors.map((c) => [c.participantId, readFloorOf(c)])
       );
 
       // 3. Un participant par conversation dans ce chemin (résolution ci-dessus,
@@ -337,27 +489,82 @@ export class MessageReadStatusService {
       }
 
       // 4. Une conversation = un appel au calcul partagé, tous en parallèle.
-      await Promise.all(
+      //
+      // Le verdict est CONJONCTIF : une seule conversation non prouvée rend
+      // l'instantané entier non prouvé. C'est volontairement grossier — le
+      // grain fin serait un verdict par conversation, et aucun des quatre
+      // émetteurs n'en a besoin pour se taire (#20825). Affiner reste possible
+      // sans toucher aux appelants : `complete` est un champ, pas une position.
+      //
+      // Le verdict est PAR CONVERSATION, pas global (#20825, audit
+      // adversarial) : cette lecture sert l'instantané de reconnexion, qui
+      // porte TOUTES les conversations du lecteur sans borne — 118 mesurées en
+      // production. Un verdict global aurait tu les 117 prouvées pour une
+      // tombée, au moment exact (déploiement, élection de réplica) où le taux
+      // d'échec monte ET où tout le monde se reconnecte.
+      const verdicts = await Promise.all(
         Array.from(byConversation.entries()).map(async ([conversationId, group]) => {
           const floors = group.map((p) =>
             unreadFloorFor(
               p,
               cursorMap.get(p.id) ?? null,
-              hidingByConversation.get(p.conversationId) ?? NO_PERSONAL_HIDING
+              hidingByConversation.value.get(p.conversationId) ?? NO_PERSONAL_HIDING
             )
           );
-          const counts = await computeUnreadCounts(this.prisma, conversationId, floors);
+          const measured = await measureUnreadCounts(this.prisma, conversationId, floors);
           for (const p of group) {
-            unreadCounts.set(conversationId, counts.get(p.id) ?? 0);
+            unreadCounts.set(conversationId, measured.counts.get(p.id) ?? 0);
           }
+          return { conversationId, complete: measured.complete };
         })
       );
 
-      return unreadCounts;
+      // Une conversation DEMANDÉE dont aucune ligne de participation n'a été
+      // résolue n'a contribué AUCUN verdict : la carte porte le zéro que le
+      // pré-remplissage y a mis, et rien ne l'a compté. Sans cette ligne, le
+      // verdict CERTIFIAIT ces zéros — et dans l'instantané un zéro certifié
+      // vaut `bridge: null`, donc l'effacement du pont d'une conversation
+      // jamais comptée. C'est la classe de mensonge exacte que ce lot ferme,
+      // blanchie par le lot lui-même (constat de l'audit adversarial).
+      const unproven = new Set<string>(
+        verdicts.filter((verdict) => !verdict.complete).map((verdict) => verdict.conversationId)
+      );
+      for (const conversationId of conversationIds) {
+        if (!byConversation.has(conversationId)) unproven.add(conversationId);
+      }
+
+      // Le masquage est lu en UNE passe pour toutes les conversations résolues :
+      // tombée, elle ne prouve rien d'aucune d'elles. Les comptes, eux, sont
+      // SERVIS — calculés sans la coupure, comme avant #20873 — parce que la
+      // projection de cette méthode alimente `GET /conversations`, qui jette le
+      // verdict et n'a aucun moyen de se taire (#20873).
+      if (!hidingByConversation.proven) {
+        for (const conversationId of byConversation.keys()) unproven.add(conversationId);
+      }
+
+      return unreadCountsPartlyProven(unreadCounts, unproven);
     } catch (error) {
       logger.error("[MessageReadStatus] Error getting unread counts for user", error);
-      return new Map();
+      // La carte VIDE était déjà un silence pour l'instantané de reconnexion
+      // (sa boucle n'itère sur rien) — mais c'en était un par accident, et la
+      // liste REST, elle, lisait cette carte vide comme « zéro partout ». Le
+      // verdict le dit maintenant (#20825), et il NOMME chaque conversation
+      // demandée (#20873) : un verdict qui dit « quelque chose est faux » sans
+      // dire quoi ne tait rien chez le seul consommateur qui lit `unproven`.
+      return unreadCountsUnproven(unreadCounts);
     }
+  }
+
+  /**
+   * La PROJECTION d'affichage de `measureUnreadCountsForUser` (#20825).
+   * Une ligne, au site unique — et jamais pour un émetteur de
+   * `conversation:unread-updated`.
+   */
+  async getUnreadCountsForUser(
+    userId: string,
+    conversationIds: string[]
+  ): Promise<Map<string, number>> {
+    return new Map((await this.measureUnreadCountsForUser(userId, conversationIds)).counts);
   }
 
   /**
@@ -492,7 +699,8 @@ export class MessageReadStatusService {
   async markMessagesAsReceived(
     participantId: string,
     conversationId: string,
-    latestMessageId?: string
+    latestMessageId?: string,
+    options?: MarkReceivedScope
   ): Promise<number> {
     // Hoisted so the catch below can release the dedup key when the write
     // fails — a poisoned key would otherwise swallow every retry within the
@@ -520,7 +728,23 @@ export class MessageReadStatusService {
       // Keyed by the RESOLVED messageId so a genuinely newer message always
       // produces a distinct key and is never swallowed by the TTL gate — only
       // identical repeats (same message within the TTL) are deduped.
-      dedupKey = `${participantId}:${conversationId}:received:${messageId}`;
+      // #18614 (audit) — la clé porte aussi le PÉRIMÈTRE, et c'est le lot qui
+      // l'a rendu nécessaire. Avant lui, deux appels de même `messageId`
+      // faisaient le MÊME travail (toujours la fenêtre) : les confondre était
+      // sans conséquence. Depuis, le rejeu fige une LISTE et les quatre autres
+      // appelants figent une FENÊTRE — deux travaux DIFFÉRENTS sous la même
+      // clé.
+      //
+      // Et la séquence qui les met côte à côte est le chemin NOMINAL de
+      // reconnexion : le drain, puis `GET /conversations/:id/messages`, dont le
+      // fire-and-forget appelle cette méthode SANS id (`messages-list.ts`). Le
+      // service résout alors le même message le plus récent, donc la même clé,
+      // à quelques dizaines de millisecondes — et la fenêtre, plus LARGE, était
+      // avalée par la liste, plus ÉTROITE, qui l'avait précédée.
+      //
+      // Un digest, pas la liste : une clé de cache ne porte pas un identifiant
+      // par message livré.
+      dedupKey = `${participantId}:${conversationId}:received:${messageId}:${markReceivedScopeKey(options)}`;
       const dedupNow = Date.now();
       const lastCall = MessageReadStatusService.recentActionCache.get(dedupKey);
 
@@ -540,19 +764,101 @@ export class MessageReadStatusService {
 
       // Best-effort: only bounds the freeze window, never fails the cursor
       // advance below (which is now the sole source of truth for staleness).
-      let prevDeliveredAt: Date | null = null;
+      //
+      // #18731 (le BALAYAGE de contiguïté) puis #19261 (la FENÊTRE du gel) ont
+      // chacun remplacé ici l'horloge murale par la POSITION du curseur.
+      // `lastDeliveredAt` est posé à `now` par `_advanceCursor` : c'est l'heure
+      // à laquelle un accusé a été TRAITÉ, et toute borne posée dessus exclut
+      // par construction un trou situé SOUS elle.
+      //
+      // La descente et la PROJECTION d'où elle se résout vivent désormais
+      // ensemble (`messaging/deliveryFloor.ts`), et c'est le lot de la
+      // consolidation : la règle était retapée à trois endroits, dont un qui ne
+      // chargeait pas la colonne. Le type du paramètre EXIGE les deux colonnes,
+      // donc un site qui ne les charge pas ne compile plus.
+      let prevDeliveredPosition: Date | null = null;
       let cursorExists = false;
       try {
         const prevCursor = await this.prisma.conversationReadCursor.findUnique({
           where: {
             conversation_participant_cursor: { participantId, conversationId },
           },
-          select: { lastDeliveredAt: true },
+          select: DELIVERY_FLOOR_SELECT,
         });
-        prevDeliveredAt = prevCursor?.lastDeliveredAt ?? null;
+        prevDeliveredPosition = deliveryFloorOf(prevCursor);
         cursorExists = prevCursor != null;
       } catch {
-        prevDeliveredAt = null;
+        prevDeliveredPosition = null;
+      }
+
+      // ── LE PÉRIMÈTRE EXACT (#18731) ────────────────────────────────────────
+      //
+      // Quand l'appelant NOMME ce qu'il a remis — le rejeu hors ligne, et la
+      // porte `delivered` de `receipts.ts` depuis #20084 (NSE iOS / service
+      // worker, destinataire HORS LIGNE) — les deux écritures de cette méthode
+      // ne connaissent pas le même ensemble :
+      //
+      //   • `freezeMessageStatus({ messageIds })` grave l'ensemble EXACT ;
+      //   • `_advanceCursor({ messageId })` sautait jusqu'au plus RÉCENT de
+      //     l'accusé, SANS regarder si les messages franchis ont été livrés.
+      //
+      // Le curseur affirmait donc un préfixe qu'il n'avait pas vérifié, et le
+      // trou le plus fréquent — un message évincé au plafond de 500 de la file,
+      // donc INVISIBLE au drain — est ANTÉRIEUR au dernier livré : aucune
+      // BORNE ne peut l'exclure, seule la CONTIGUÏTÉ le peut.
+      //
+      // L'ordre s'inverse en conséquence, et c'est le cœur du lot : **le gel
+      // d'abord**, parce qu'il est l'écriture DURABLE et qu'il est l'autorité
+      // que la lecture consulte en premier (`resolveReceivedAt`) ; le curseur
+      // ensuite, en index rapide d'un préfixe PROUVÉ. L'ancien ordre faisait
+      // dépendre le gel du verdict de fraîcheur du curseur (`if (!advanced)
+      // return 0`) : un accusé que la garde écarte ne gravait RIEN, y compris
+      // les messages qu'il était le seul à nommer.
+      if (options?.messageIds) {
+        const frozenCount = await this.freezeMessageStatus({
+          participantId,
+          conversationId,
+          // INERTE aujourd'hui — `freezeMessageStatus` ignore `since` dès
+          // qu'une liste d'ids est nommée, la liste ÉTANT la borne, et #19261 a
+          // donc classé ce site « sans objet ». Il reçoit quand même la
+          // POSITION : une valeur fausse mais inexploitée est un piège armé,
+          // pas une économie (règle du cycle 84). Le jour où ce paramètre
+          // compterait en mode exact, l'horloge serait de retour sans qu'un
+          // témoin tombe.
+          since: prevDeliveredPosition,
+          at: now,
+          field: "deliveredAt",
+          messageIds: options.messageIds,
+        });
+
+        const target = await this._computeExactDeliveredCursorTarget({
+          participantId,
+          conversationId,
+          since: prevDeliveredPosition,
+        });
+
+        // Pas de cible ⇒ le curseur reste en place. C'est le verdict JUSTE du
+        // scénario de l'issue (le trou est en tête de fenêtre) : un curseur
+        // qui n'avance pas sert une réponse plus PAUVRE, jamais une réponse
+        // FAUSSE, et les entrées figées portent l'exactitude au-delà du trou.
+        // Il est monotone, donc rien de ce qu'il affirmait déjà n'est retiré.
+        if (target) {
+          await this._advanceCursor({
+            participantId,
+            conversationId,
+            messageId: target,
+            now,
+            idField: "lastDeliveredMessageId",
+            atField: "lastDeliveredAt",
+            resetUnreadCount: false,
+            cursorExists,
+          });
+        }
+
+        logger.info(
+          `[MessageReadStatus] Participant ${participantId} received update in conversation ${conversationId}`
+        );
+        return frozenCount;
       }
 
       // Out-of-order delivery receipt (e.g. two devices/retries racing): the
@@ -582,10 +888,42 @@ export class MessageReadStatusService {
       // RENVOYÉ par `freezeMessageStatus` — pas seulement attendu — est ce que
       // cette méthode rend à son tour : c'est la seule vraie mesure de ce qui a
       // été figé, là où `getUnreadCount` mesurait autre chose.
+      //
+      // #18614 — le PÉRIMÈTRE du gel. Ici, `freezeMessageStatus` résout une
+      // PLAGE (`createdAt > since`), c'est-à-dire TOUT message non supprimé de
+      // la conversation créé depuis le curseur précédent. C'est la sémantique
+      // juste des appelants qui disent « tout ce qui précède est arrivé » — un
+      // lecteur EN LIGNE, dans le fil — c'est-à-dire la porte `received` de
+      // `receipts.ts`, `messages-list.ts` et `autoDeliverToOnlineRecipients`.
+      // Le périmètre EXACT est rendu plus haut, où l'ordre gel-puis-curseur lui
+      // est propre.
+      //
+      // ⚠️ Cette note disait « ce bloc ne sert plus qu'eux depuis #18731 ».
+      // C'était FAUX jusqu'à #20084 : la porte `delivered` y tombait, parce
+      // qu'elle passait sa liste exacte en `latestMessageId` au lieu
+      // d'`options.messageIds`. Une affirmation de la forme « ce bloc ne sert
+      // plus que X » se vérifie contre les APPELANTS, jamais contre l'intention
+      // du lot qui l'a écrite.
+      //
+      // `undefined` vaut « je n'ai pas calculé » et garde la fenêtre ; une
+      // liste VIDE vaut « j'ai livré, et rien ». La distinction est celle de
+      // `bridgeComputed` / `bridgeNotComputed`, un étage plus bas : ne jamais
+      // laisser une IGNORANCE et une AFFIRMATION s'écrire pareil — c'est elle
+      // qui discrimine les deux blocs, et elle est portée par `if
+      // (options?.messageIds)`, jamais par une longueur.
       const frozenCount = await this.freezeMessageStatus({
         participantId,
         conversationId,
-        since: prevDeliveredAt,
+        // #19261 — la POSITION, pas l'horloge. La plage se compare à
+        // `createdAt` ; `lastDeliveredAt` est l'heure à laquelle un accusé a
+        // été TRAITÉ. L'invariant tient en mode fenêtre pur (la borne haute
+        // d'un ack devient la borne basse du suivant) et se ROMPT après un
+        // préfixe PARTIEL du périmètre exact, qui fige un sous-ensemble en
+        // poussant quand même l'horloge : la plage suivante partait alors
+        // APRÈS le trou et ne le gravait jamais. S'ancrer sur la position
+        // élargit la fenêtre, donc ne peut que graver PLUS — et le gel est
+        // write-once, donc ré-ouvrir un intervalle déjà gravé n'écrit rien.
+        since: prevDeliveredPosition,
         at: now,
         field: "deliveredAt",
       });
@@ -699,22 +1037,44 @@ export class MessageReadStatusService {
       // Lecture best-effort du front précédent : sert uniquement à borner la
       // fenêtre du gel. Une erreur ici ne doit pas faire échouer le marquage
       // (on retombe sur `null` = gel depuis l'origine, lui-même résilient).
-      let prevReadAt: Date | null = null;
-      let prevDeliveredAt: Date | null = null;
+      // #19299 — la POSITION du curseur de LECTURE, et ELLE SEULE : les trois
+      // consommateurs de cette borne comparent leur plage à `createdAt`.
+      // `lastReadAt` est posé à `now` par `_advanceCursor` même quand le
+      // curseur n'a franchi qu'un préfixe, si bien qu'une borne posée dessus
+      // exclut par construction tout trou situé SOUS elle — exactement le
+      // défaut que #18731 et #19261 ont retiré de la chaîne de LIVRAISON, et
+      // que la chaîne de LECTURE portait encore en double.
+      //
+      // L'arbitrage est instruit CHEZ la loi (`messaging/readFloor.ts`), parce
+      // qu'il ne se transpose pas de la livraison : « élargir est sûr » y vaut
+      // du gel write-once, et pour la lecture le dépôt écrit l'inverse du
+      // confort (`MarkReadBodySchema.caughtUpToMessageId`, la borne `until` de
+      // #16744). Les trois consommateurs répondent par trois raisons
+      // DIFFÉRENTES, et c'est ce qu'une transposition aurait manqué.
+      let prevReadPosition: Date | null = null;
+      // #19261 — la POSITION du curseur de livraison, et ELLE SEULE : la plage
+      // du gel se compare à `createdAt`. L'horloge n'est pas seulement
+      // interdite ici, elle n'est pas DISPONIBLE.
+      //
+      // Et c'est le site qui a motivé la consolidation : son `select` ne
+      // demandait PAS `lastDeliveredMessageCreatedAt` avant #19261, si bien
+      // qu'y changer la variable passée aurait été un no-op MUET. La projection
+      // voyage désormais AVEC la descente, et le compilateur la tient.
+      let prevDeliveredPosition: Date | null = null;
       let cursorExists = false;
       try {
         const prevCursor = await this.prisma.conversationReadCursor.findUnique({
           where: {
             conversation_participant_cursor: { participantId, conversationId },
           },
-          select: { lastReadAt: true, lastDeliveredAt: true },
+          select: { ...READ_FLOOR_SELECT, ...DELIVERY_FLOOR_SELECT },
         });
-        prevReadAt = prevCursor?.lastReadAt ?? null;
-        prevDeliveredAt = prevCursor?.lastDeliveredAt ?? null;
+        prevReadPosition = readFloorOf(prevCursor);
+        prevDeliveredPosition = deliveryFloorOf(prevCursor);
         cursorExists = prevCursor != null;
       } catch {
-        prevReadAt = null;
-        prevDeliveredAt = null;
+        prevReadPosition = null;
+        prevDeliveredPosition = null;
       }
 
       // Out-of-order read receipt (e.g. a second, staler device catching up
@@ -751,7 +1111,12 @@ export class MessageReadStatusService {
         frozenCount = await this.freezeMessageStatus({
           participantId,
           conversationId,
-          since: prevReadAt,
+          // INERTE aujourd'hui — `freezeMessageStatus` ignore `since` dès qu'une
+          // liste d'ids est nommée, la liste ÉTANT la borne. Il reçoit quand
+          // même la POSITION : une valeur fausse mais inexploitée est un piège
+          // armé, pas une économie (règle du cycle 84). Même traitement qu'au
+          // site EXACT de livraison, et pour la même raison.
+          since: prevReadPosition,
           at: now,
           field: "readAt",
           messageIds: exactMessageIds,
@@ -762,7 +1127,15 @@ export class MessageReadStatusService {
         const cursorTarget = await this._computeExactReadCursorTarget({
           participantId,
           conversationId,
-          since: prevReadAt,
+          // #19299 — ancré sur la POSITION. Ancré sur l'horloge, le balayage
+          // partait AU-DESSUS du trou : il ne voyait jamais un message
+          // ANTÉRIEUR laissé non lu, le comptait donc comme « rien à
+          // franchir », et laissait le curseur avancer par-dessus. La
+          // contiguïté est la seule propriété capable de voir un trou
+          // antérieur, et l'horloge la calculait sur une fenêtre qui exclut le
+          // trou par construction. Descendre l'ancre est strictement
+          // CONSERVATEUR : plus de candidats, et un trou BLOQUE l'avance.
+          since: prevReadPosition,
         });
 
         // `null` = le message suivant immédiatement le curseur n'a pas été vu.
@@ -866,7 +1239,15 @@ export class MessageReadStatusService {
         frozenCount = await this.freezeMessageStatus({
           participantId,
           conversationId,
-          since: prevReadAt,
+          // #19299 — la POSITION. Descendre le plancher de l'horloge à la
+          // position n'AJOUTE aucune affirmation : le compte de non-lus dérive
+          // du curseur par `createdAt > lastReadAt`, donc tout message vivant
+          // dans `(position, horloge]` était DÉJÀ compté lu par le badge. Le
+          // gel ne fait que rendre la vérité DURABLE par message conforme à ce
+          // que l'index affirmait déjà — et la borne HAUTE (`until`) ne bouge
+          // pas, si bien que rien au-dessus de la frontière RAPPORTÉE n'est
+          // jamais gravé.
+          since: prevReadPosition,
           at: now,
           field: "readAt",
           // Bornée sur la POSITION de la frontière rapportée. Le contrat
@@ -881,45 +1262,52 @@ export class MessageReadStatusService {
         });
       }
 
-      // Read implies delivered: a message can never be read without first having
-      // been delivered. When a recipient opens a conversation whose newest
-      // message was never marked received (they were offline when it arrived, so
-      // no delivery receipt / auto-deliver ran), advancing only the read cursor
-      // leaves the delivery frontier behind the read frontier — the sender then
-      // sees the "read" tick ahead of the "delivered" tick (readCount > deliveredCount),
-      // an impossible state. Also advance the delivery cursor and freeze
-      // deliveredAt/receivedAt for the same window. Both operations are idempotent
-      // (the cursor guard no-ops when delivery is already ahead; the freeze is
-      // write-once), so this is a cheap no-op on the healthy delivered-then-read path.
-      const deliveredAdvanced = await this._advanceCursor({
-        participantId,
-        conversationId,
-        messageId,
-        now,
-        // Le vrai `cursorExists`, pas un `true` codé en dur : en mode exact où le
-        // curseur de lecture n'a pas avancé (message suivant non lu) ET où aucun
-        // curseur n'existait, l'avance de lecture n'a rien créé — coder `true`
-        // fait alors interpréter le miss de l'`updateMany` comme « déjà en
-        // avance », donc SANS création : le curseur de livraison reste inexistant
-        // et le gel `deliveredAt` est sauté, laissant l'état impossible
-        // « lu > livré ». Le vrai flag crée le curseur de livraison quand il
-        // manque ; la course concurrente reste couverte par le catch P2002 de
-        // `_advanceCursor`. Sur le chemin sain (curseur déjà là), l'`updateMany`
-        // matche et le flag n'est jamais consulté.
-        cursorExists,
-        idField: "lastDeliveredMessageId",
-        atField: "lastDeliveredAt",
-        resetUnreadCount: false,
-      });
-      if (deliveredAdvanced) {
-        await this.freezeMessageStatus({
+      // « Lu » implique « remis », et la cascade se borne à la frontière de la
+      // lecture qu'elle suit (#20105). La règle, ses trois coûts et la raison
+      // pour laquelle la borne est une VALEUR transmise plutôt qu'une règle
+      // retapée vivent chez elle : `messaging/readDeliveryCascade.ts`.
+      await cascadeReadToDelivered(
+        {
+          freeze: (params) => this.freezeMessageStatus(params),
+          advanceDeliveryCursor: (deliveredMessageId) =>
+            this._advanceCursor({
+              participantId,
+              conversationId,
+              messageId: deliveredMessageId,
+              now,
+              // Le vrai `cursorExists`, jamais un `true` codé en dur : quand
+              // l'avance de lecture n'a rien créé, `true` ferait lire le miss de
+              // l'`updateMany` comme « déjà en avance », donc sans création — le
+              // curseur de livraison resterait inexistant, le gel sauté, et
+              // l'état impossible « lu > livré » en place. La course concurrente
+              // reste couverte par le catch P2002 d'`_advanceCursor`.
+              cursorExists,
+              idField: "lastDeliveredMessageId",
+              atField: "lastDeliveredAt",
+              resetUnreadCount: false,
+            }),
+          provenDeliveredPrefix: (since) =>
+            this._computeExactDeliveredCursorTarget({
+              participantId,
+              conversationId,
+              since,
+            }),
+        },
+        {
           participantId,
           conversationId,
-          since: prevDeliveredAt,
+          since: prevDeliveredPosition,
           at: now,
-          field: "deliveredAt",
-        });
-      }
+          // La frontière vient de la moitié LECTURE, telle qu'elle l'a résolue —
+          // `exactMessageIds` est la liste que son gel a honorée, `caughtUpAt`
+          // la borne haute du sien, et `caughtUpId ?? messageId` le message sur
+          // lequel son curseur s'est posé. Aucune des trois n'est recalculée
+          // ici : c'est tout l'objet du lot.
+          frontier: exactMessageIds
+            ? { kind: "exact", messageIds: exactMessageIds }
+            : { kind: "window", until: caughtUpAt, cursorTo: caughtUpId ?? messageId },
+        }
+      );
 
       logger.info(
         `[MessageReadStatus] Participant ${participantId} marked conversation ${conversationId} as read`
@@ -1126,13 +1514,99 @@ export class MessageReadStatusService {
         select: { messageId: true },
       });
 
-      return computeContiguousReadPrefix(
+      return computeContiguousPrefix(
         orderedIds,
         new Set(readEntries.map((e) => e.messageId))
       );
     } catch (error) {
       logger.error(
         `[MessageReadStatus] _computeExactReadCursorTarget failed for participant ${participantId} in conversation ${conversationId}:`,
+        error
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Jusqu'où le curseur de LIVRAISON peut avancer sans franchir un message que
+   * personne ne prouve avoir remis (#18731) — la jumelle exacte de
+   * `_computeExactReadCursorTarget`, et c'est la symétrie qui manquait.
+   *
+   * `_advanceCursor` sautait jusqu'au message le plus RÉCENT de l'accusé.
+   * Depuis #18614 le GEL, lui, est borné à ce que le drain a réellement émis :
+   * les deux écritures du même appel cessaient donc de parler du même
+   * ensemble, et c'est le curseur — l'approximation — qui l'emportait sur la
+   * lecture d'un message sans entrée figée (`resolveReceivedAt`).
+   *
+   * **Pourquoi le préfixe, et pas une borne.** Le trou le plus fréquent ne
+   * vient d'aucune panne : le `LTRIM` à 500 de `RedisDeliveryQueue` évince les
+   * arrivées les plus anciennes AVANT le drain, qui ne les voit jamais. Elles
+   * sont donc ANTÉRIEURES au dernier message livré, et aucune borne — horloge,
+   * position, bascule — ne les exclut. Seule la contiguïté le fait.
+   *
+   * **Ce qui PROUVE est l'entrée FIGÉE, jamais la liste rapportée.** Le
+   * balayage tourne APRÈS le gel, et interroge ce que la base porte :
+   *
+   * - une liste déclarée est un sous-ensemble strict du réel (un message remis
+   *   par un autre chemin — direct, `GET …/messages` — n'y figure pas, mais
+   *   porte son entrée) ;
+   * - un gel qui ÉCHOUE est best-effort et rend `0` sans jeter ; faire
+   *   confiance à la liste ferait alors avancer le curseur sur une preuve qui
+   *   n'a pas été écrite. Ici, il n'avance pas : fail-CLOSED sur l'index,
+   *   jamais sur la donnée durable.
+   *
+   * **Ce que coûte un trou qui ne se referme pas** : la fenêtre repart de la
+   * même position à chaque drain, bornée par `EXACT_CURSOR_SCAN_LIMIT`. Un
+   * curseur qui n'avance plus sert une réponse plus PAUVRE (les entrées figées
+   * répondent seules), jamais une réponse FAUSSE — et le chemin EN LIGNE, qui
+   * garde la fenêtre, le fait repartir dès que le lecteur revient dans le fil.
+   *
+   * Résilient : ne jette jamais. À défaut, le curseur reste en place.
+   */
+  private async _computeExactDeliveredCursorTarget(params: {
+    participantId: string;
+    conversationId: string;
+    since: Date | null;
+  }): Promise<string | null> {
+    const { participantId, conversationId, since } = params;
+    try {
+      const candidates = await this.prisma.message.findMany({
+        where: {
+          conversationId,
+          deletedAt: null,
+          // Un participant ne se remet pas ses propres messages à lui-même : les
+          // inclure poserait un trou PERMANENT à chaque message qu'il envoie.
+          senderId: { not: participantId },
+          ...(since ? { createdAt: { gt: since } } : {}),
+        },
+        orderBy: { createdAt: "asc" },
+        take: EXACT_CURSOR_SCAN_LIMIT,
+        select: { id: true },
+      });
+      if (candidates.length === 0) return null;
+
+      const orderedIds = candidates.map((m) => m.id);
+      const deliveredEntries = await this.prisma.messageStatusEntry.findMany({
+        where: {
+          messageId: { in: orderedIds },
+          participantId,
+          // `{ not: null }` rend `$ne: null`, qui écarte la colonne ABSENTE
+          // comme la colonne nulle — exactement ce qu'il faut ici. Une entrée
+          // créée par la moitié LECTURE du gel écrit `deliveredAt: null`
+          // explicitement ; une entrée héritée peut ne pas porter la colonne
+          // du tout. Les deux disent « pas de livraison prouvée ».
+          deliveredAt: { not: null },
+        },
+        select: { messageId: true },
+      });
+
+      return computeContiguousPrefix(
+        orderedIds,
+        new Set(deliveredEntries.map((e) => e.messageId))
+      );
+    } catch (error) {
+      logger.error(
+        `[MessageReadStatus] _computeExactDeliveredCursorTarget failed for participant ${participantId} in conversation ${conversationId}:`,
         error
       );
       return null;
@@ -1323,10 +1797,11 @@ export class MessageReadStatusService {
         const avatarURL = resolveParticipantAvatar(participant);
 
         const cursor = cursorByParticipant.get(participantId);
-        const cursorDelivered =
-          cursor?.lastDeliveredAt && cursor.lastDeliveredAt >= message.createdAt
-            ? cursor.lastDeliveredAt
-            : null;
+        const cursorDelivered = resolveCursorDeliveredAt({
+          cursorLastDeliveredAt: cursor?.lastDeliveredAt ?? null,
+          messageCreatedAt: message.createdAt,
+          cutover: getExactReadTrackingCutover(),
+        });
         const frozen = frozenByParticipant.get(participantId);
         const readAt = resolveReadAt({
           frozenReadAt: frozen?.readAt ?? null,
@@ -1655,10 +2130,11 @@ export class MessageReadStatusService {
 
         for (const participantId of evaluatedParticipantIds) {
           const cursor = cursorByParticipant.get(participantId);
-          const cursorDelivered =
-            cursor?.lastDeliveredAt && cursor.lastDeliveredAt >= msg.createdAt
-              ? cursor.lastDeliveredAt
-              : null;
+          const cursorDelivered = resolveCursorDeliveredAt({
+            cursorLastDeliveredAt: cursor?.lastDeliveredAt ?? null,
+            messageCreatedAt: msg.createdAt,
+            cutover: getExactReadTrackingCutover(),
+          });
           const frozen = frozenForMsg?.get(participantId);
           const readAt = resolveReadAt({
             frozenReadAt: frozen?.readAt ?? null,
@@ -1858,11 +2334,17 @@ export class MessageReadStatusService {
         if (!participant) continue; // orphan or inactive
 
         const cursor = cursorByParticipant.get(participantId);
-        const cursorDelivered =
-          cursor?.lastDeliveredAt && cursor.lastDeliveredAt >= message.createdAt
-            ? cursor.lastDeliveredAt
-            : null;
+        const cursorDelivered = resolveCursorDeliveredAt({
+          cursorLastDeliveredAt: cursor?.lastDeliveredAt ?? null,
+          messageCreatedAt: message.createdAt,
+          cutover: getExactReadTrackingCutover(),
+        });
         const frozen = frozenByParticipant.get(participantId);
+        // `deliveredAt` est SERVI tel quel, et gouverne le filtre « delivered »
+        // douze lignes plus bas : il voyage À CÔTÉ de `receivedAt` et porte le
+        // même repli, donc la même borne. Le corriger seul aurait laissé le
+        // panneau « Qui a vu » annoncer une date de remise que le compteur
+        // venait de retirer.
         const deliveredAt = frozen?.deliveredAt ?? cursorDelivered;
         const readAt = resolveReadAt({
           frozenReadAt: frozen?.readAt ?? null,
@@ -1939,6 +2421,21 @@ export class MessageReadStatusService {
     attachmentId: string,
     viewerUserId?: string
   ): Promise<string[]> {
+    // ── UNE LISTE QUI SOUSTRAIT DOIT ÊTRE LARGE (#20103) ────────────────────
+    //
+    // Aucun `where`, donc TOUS les participants — partis, retirés, désactivés,
+    // bannis — et aucune loi de participation jugée ensuite. C'est voulu, et la
+    // raison est dans l'USAGE : cette liste ne nomme pas une audience, elle sert
+    // à RETIRER des lignes du relevé d'accusés (ci-dessous, `optedOut`).
+    //
+    // La resserrer ferait donc l'inverse de ce qu'une garde doit faire : un
+    // membre banni qui avait coupé ses accusés sortirait de l'ensemble des
+    // opt-out, et son horodatage de lecture REPARAÎTRAIT dans le relevé. Ce qui
+    // protège ici, c'est l'étendue — exactement comme pour l'annuaire
+    // d'appareils que #20093 laisse large pour cette raison précise.
+    //
+    // (Ce qui borne la VISIBILITÉ du relevé est une autre porte, en amont :
+    // `getAttachmentStatusDetails` et son plancher d'historique.)
     const attachment = await this.prisma.messageAttachment.findUnique({
       where: { id: attachmentId },
       select: {
@@ -2322,10 +2819,11 @@ export class MessageReadStatusService {
       let readCount = 0;
       for (const participantId of evaluatedParticipantIds) {
         const cursor = cursorByParticipant.get(participantId);
-        const cursorDelivered =
-          cursor?.lastDeliveredAt && cursor.lastDeliveredAt >= latestMessage.createdAt
-            ? cursor.lastDeliveredAt
-            : null;
+        const cursorDelivered = resolveCursorDeliveredAt({
+          cursorLastDeliveredAt: cursor?.lastDeliveredAt ?? null,
+          messageCreatedAt: latestMessage.createdAt,
+          cutover: getExactReadTrackingCutover(),
+        });
         const frozen = frozenByParticipant.get(participantId);
         const readAt = resolveReadAt({
           frozenReadAt: frozen?.readAt ?? null,

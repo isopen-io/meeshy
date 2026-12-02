@@ -9,7 +9,14 @@
  * - Per-IP rate limiting (1000 req/min global)
  * - Redis-backed for distributed systems
  * - In-memory fallback when Redis unavailable
- * - Sliding window algorithm
+ * - **Fenêtre FIXE**, pas glissante : `increment` pose la durée de vie une
+ *   SEULE fois (au premier jeton, ou si la clé n'en avait pas), et ne la
+ *   repousse jamais — un débit refusé ne prolonge donc rien. Conséquence à
+ *   connaître : en consommant son quota à la FIN d'une fenêtre puis à nouveau
+ *   au DÉBUT de la suivante, un appelant obtient 2·`max` dans un intervalle
+ *   bien plus court que la fenêtre. Ce fichier annonçait « Sliding window
+ *   algorithm » depuis l'origine — faux des DEUX magasins, et une annonce
+ *   fausse sur une borne d'abus coûte plus qu'une annonce absente.
  * - X-RateLimit-* headers in responses
  *
  * @module rate-limiter
@@ -137,6 +144,21 @@ class MemoryStore {
     return { ...record };
   }
 
+  /**
+   * Le compte COURANT, sans rien débiter (#21078).
+   *
+   * `increment(key, …, 0)` n'en est pas un substitut : sur une clé absente,
+   * `INCRBY key 0` la CRÉE à zéro, et `RedisStore` lui pose alors une durée de
+   * vie — une question qui ouvre une fenêtre. Une entrée périmée vaut zéro,
+   * jamais le compte mort qu'elle porte encore.
+   */
+  async peek(key: string): Promise<{ count: number; resetAt: number }> {
+    const now = Date.now();
+    const existing = this.store.get(key);
+    if (existing && existing.resetAt > now) return { ...existing };
+    return { count: 0, resetAt: now };
+  }
+
   private cleanup() {
     const now = Date.now();
     for (const [key, value] of this.store.entries()) {
@@ -185,8 +207,16 @@ class RedisStore {
       throw new Error('Redis pipeline failed');
     }
 
-    const count = results[0]?.[1] as number;
-    const ttl = results[1]?.[1] as number;
+    // Audit du delta de #19080, D3 — un Redis joignable répond une erreur PAR
+    // COMMANDE (LOADING, READONLY, OOM) sans faire lever `exec()`. Un compte
+    // absent n'est pas « sous le plafond » : c'est une panne du magasin.
+    const replyError = results.find(([error]) => error)?.[0];
+    if (replyError) throw replyError;
+    const count = results[0]?.[1];
+    const ttl = results[1]?.[1];
+    if (typeof count !== 'number' || typeof ttl !== 'number') {
+      throw new Error('Redis pipeline returned no count');
+    }
 
     if (count === amount || ttl === -1) {
       await this.redis.pexpire(windowKey, windowMs);
@@ -195,6 +225,22 @@ class RedisStore {
     const resetAt = ttl > 0 ? now + ttl : now + windowMs;
 
     return { count, resetAt };
+  }
+
+  /**
+   * Le compte COURANT, sans rien débiter (#21078). Cf. `MemoryStore.peek` pour
+   * la raison de ne pas s'en remettre à un `increment` de coût nul.
+   *
+   * Une clé absente (`GET` nul) ou sans durée de vie vaut zéro : on ne rend
+   * jamais un compte qu'on ne saurait pas situer dans une fenêtre.
+   */
+  async peek(key: string): Promise<{ count: number; resetAt: number }> {
+    const now = Date.now();
+    const windowKey = `ratelimit:${key}`;
+    const [brut, ttl] = await Promise.all([this.redis.get(windowKey), this.redis.pttl(windowKey)]);
+    const count = brut === null || brut === undefined ? 0 : Number(brut);
+    if (!Number.isFinite(count) || ttl <= 0) return { count: 0, resetAt: now };
+    return { count, resetAt: now + ttl };
   }
 
   async reset(key: string): Promise<void> {
@@ -337,6 +383,34 @@ export class RateLimiter {
       return await this.getRateLimitInfo(key, Math.max(0, Math.floor(cost)));
     } catch (error) {
       logger.error('Rate limiter consume error', error as Error);
+      return null;
+    }
+  }
+
+  /**
+   * « Reste-t-il un jeton ? », sans en prendre un (#21078).
+   *
+   * Le discriminant est `remaining`, PAS `retryAfter` : ce dernier ne se pose
+   * qu'au-dessus du plafond (`count > max`), donc une lecture faite à
+   * `count === max` — le seau exactement plein — répondrait « ça passe » alors
+   * qu'un débit serait refusé. Une question et un débit doivent rendre le même
+   * verdict sur le même état, sinon le filtre qui précède un créateur ne filtre
+   * rien.
+   *
+   * Rend `null` quand le magasin n'a rien pu dire : l'appelant décide, et le
+   * dépôt décide FAIL-OPEN sur un débit (cf. `pair-notification-budget.ts`).
+   */
+  async peek(key: string): Promise<RateLimitInfo | null> {
+    if (rateLimitDisabled()) return null;
+    try {
+      const result = await this.store.peek(`${this.config.keyPrefix}:${key}`);
+      return {
+        limit: this.config.max,
+        remaining: Math.max(0, this.config.max - result.count),
+        reset: Math.ceil(result.resetAt / 1000),
+      };
+    } catch (error) {
+      logger.error('Rate limiter peek error', error as Error);
       return null;
     }
   }

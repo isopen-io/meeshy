@@ -4,6 +4,7 @@ import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 import { unwrap } from './client';
 import type { DataSource } from './config';
 import type { ApiResult, HttpTransport } from './http';
+import { APP_PREFERENCES_QUERY_KEY } from './me-keys';
 
 /**
  * **LE PORT DES RÉGLAGES D'USAGE** (#5563) — `GET`/`PATCH me.preferences`,
@@ -30,6 +31,17 @@ import type { ApiResult, HttpTransport } from './http';
  *    GLOBAL que `BringService.recipientPreferences` lit avant de faire sonner :
  *    coupé, chaque émetteur lit « Bring indisponible » ; absent côté serveur :
  *    reçus ;
+ *  - `notification.togetherEnabled` — « Recevoir les invitations « ensemble » »
+ *    (#17990), l'interrupteur GLOBAL que `guestReceivesInvitesFrom` (#17023)
+ *    lit avant qu'une invitation « regarder ensemble » parte ; absent côté
+ *    serveur : reçues ;
+ *  - `notification.talkieEnabled` — « Recevoir le talkie » (#20700),
+ *    l'interrupteur GLOBAL que `talkieGate` (#14407) lit avant d'ouvrir une
+ *    prise de parole ; absent côté serveur : reçu ;
+ *  - `notification.bloodProximityEnabled` — « Quand un de mes Sangs s'approche » (#20540), la porte du push
+ *    `blood_proximity` (`notifications/type-preference.ts`) ; absente côté serveur : reçue ;
+ *  - `notification.voicemailEnabled` — « Messagerie » (#21180), la porte de la notification `voicemail`
+ *    (message laissé après un appel manqué, `notifications/type-preference.ts`) ; absente côté serveur : reçue ;
  *  - `privacy.showOnlineStatus` / `showLastSeen` — `PresenceVisibilityService`
  *    et l'audience de `user:status` (`socketio/presence-audience.ts`) ;
  *  - `privacy.showReadReceipts` — `MessageReadStatusService`,
@@ -55,7 +67,7 @@ import type { ApiResult, HttpTransport } from './http';
  * Les vibrations (aucun lecteur serveur, aucun effet web) et le téléchargement
  * automatique des médias (#5563, issue dédiée) n'y sont PAS.
  *
- * **La lecture est une PROJECTION** : `?fields=` ne demande que ces seize
+ * **La lecture est une PROJECTION** : `?fields=` ne demande que ces vingt
  * valeurs, et le décodeur n'en laisse entrer aucune autre — le cache de
  * requêtes est persisté dans le `localStorage` (`query-client.ts`). Une valeur
  * de mauvais type rend la lecture ILLISIBLE plutôt qu'une valeur devinée : une
@@ -63,19 +75,23 @@ import type { ApiResult, HttpTransport } from './http';
  * lecteur qu'il est caché quand il ne l'est pas.
  */
 
-export const APP_PREFERENCES_QUERY_KEY = ['me', 'app-preferences'] as const;
+export { APP_PREFERENCES_QUERY_KEY };
 
 export type AppPreferencesDeps = { readonly source: DataSource; readonly transport: HttpTransport };
 
 const ThemeMode = z.enum(['light', 'dark', 'auto']);
 
 const Application = z.object({ theme: ThemeMode });
-/** `gameEnabled`, `gamePhotoEnabled` et `bringEnabled` sont OPTIONNELS à la lecture : un serveur qui ne les sert pas (avant #9490, #10175, #14407) veut dire « reçu ». */
+/** `gameEnabled`, `gamePhotoEnabled`, `bringEnabled`, `togetherEnabled`, `talkieEnabled`, `bloodProximityEnabled` et `voicemailEnabled` sont OPTIONNELS à la lecture : un serveur qui ne les sert pas (avant #9490, #10175, #14407, #17023, #20540, #21180) veut dire « reçu ». */
 const Notification = z.object({
   pushEnabled: z.boolean(),
   soundEnabled: z.boolean(),
   contactActivityEnabled: z.boolean(),
   bringEnabled: z.optional(z.boolean()),
+  togetherEnabled: z.optional(z.boolean()),
+  talkieEnabled: z.optional(z.boolean()),
+  bloodProximityEnabled: z.optional(z.boolean()),
+  voicemailEnabled: z.optional(z.boolean()),
   gameEnabled: z.optional(z.boolean()),
   gamePhotoEnabled: z.optional(z.boolean()),
 });
@@ -102,11 +118,15 @@ export type ThemeMode = z.infer<typeof ThemeMode>;
 
 export type AppPreferences = Readonly<
   z.infer<typeof Application> &
-    Omit<z.infer<typeof Notification>, 'gameEnabled' | 'gamePhotoEnabled' | 'bringEnabled'> &
+    Omit<z.infer<typeof Notification>, 'gameEnabled' | 'gamePhotoEnabled' | 'bringEnabled' | 'togetherEnabled' | 'talkieEnabled' | 'bloodProximityEnabled' | 'voicemailEnabled'> &
     Omit<z.infer<typeof Privacy>, 'saveMediaToGallery'> & {
       readonly gameEnabled: boolean;
       readonly gamePhotoEnabled: boolean;
       readonly bringEnabled: boolean;
+      readonly togetherEnabled: boolean;
+      readonly talkieEnabled: boolean;
+      readonly bloodProximityEnabled: boolean;
+      readonly voicemailEnabled: boolean;
       readonly saveMediaToGallery: boolean;
     }
 >;
@@ -122,6 +142,10 @@ export const APP_PREFERENCE_FIELDS = {
   soundEnabled: 'notification',
   contactActivityEnabled: 'notification',
   bringEnabled: 'notification',
+  togetherEnabled: 'notification',
+  talkieEnabled: 'notification',
+  bloodProximityEnabled: 'notification',
+  voicemailEnabled: 'notification',
   gameEnabled: 'notification',
   gamePhotoEnabled: 'notification',
   showOnlineStatus: 'privacy',
@@ -153,6 +177,10 @@ export function decodeAppPreferences(raw: unknown): AppPreferences | null {
     gameEnabled: parsed.data.notification.gameEnabled ?? true,
     gamePhotoEnabled: parsed.data.notification.gamePhotoEnabled ?? true,
     bringEnabled: parsed.data.notification.bringEnabled ?? true,
+    togetherEnabled: parsed.data.notification.togetherEnabled ?? true,
+    talkieEnabled: parsed.data.notification.talkieEnabled ?? true,
+    bloodProximityEnabled: parsed.data.notification.bloodProximityEnabled ?? true,
+    voicemailEnabled: parsed.data.notification.voicemailEnabled ?? true,
     saveMediaToGallery: parsed.data.privacy.saveMediaToGallery ?? false,
   };
 }
@@ -160,7 +188,7 @@ export function decodeAppPreferences(raw: unknown): AppPreferences | null {
 export function decodeServedPreferences(raw: unknown): PreferencesPatch | null {
   const parsed = Served.safeParse(raw);
   if (!parsed.success) return null;
-  const { gameEnabled, gamePhotoEnabled, bringEnabled, ...notification } = parsed.data.notification ?? {};
+  const { gameEnabled, gamePhotoEnabled, bringEnabled, togetherEnabled, talkieEnabled, bloodProximityEnabled, voicemailEnabled, ...notification } = parsed.data.notification ?? {};
   const { allowAnalytics, saveMediaToGallery, ...privacy } = parsed.data.privacy ?? {};
   return {
     ...parsed.data.application,
@@ -168,6 +196,10 @@ export function decodeServedPreferences(raw: unknown): PreferencesPatch | null {
     ...(gameEnabled === undefined ? {} : { gameEnabled }),
     ...(gamePhotoEnabled === undefined ? {} : { gamePhotoEnabled }),
     ...(bringEnabled === undefined ? {} : { bringEnabled }),
+    ...(togetherEnabled === undefined ? {} : { togetherEnabled }),
+    ...(talkieEnabled === undefined ? {} : { talkieEnabled }),
+    ...(bloodProximityEnabled === undefined ? {} : { bloodProximityEnabled }),
+    ...(voicemailEnabled === undefined ? {} : { voicemailEnabled }),
     ...privacy,
     ...(allowAnalytics === undefined ? {} : { allowAnalytics }),
     ...(saveMediaToGallery === undefined ? {} : { saveMediaToGallery }),
@@ -230,11 +262,10 @@ export async function patchAppPreferences(deps: AppPreferencesDeps, patch: Prefe
  * arrière sur échec, `:74` la valeur SERVIE) — un réglage changé ici n'attend
  * jamais une relecture pour s'afficher.
  *
- * Ce que la fenêtre coûte : aucun événement socket ne porte
- * `['me', 'app-preferences']` (vérifié sur `socket.ts`). Un réglage changé
- * depuis un AUTRE appareil met jusqu'à 30 min à arriver dans cet onglet — ce
- * qui est exactement la situation où le lecteur vient de le changer lui-même
- * ailleurs, et a déjà vu le résultat là-bas.
+ * Ce qui la rend sûre face à un AUTRE appareil : `user:preferences-updated
+ * { userId, category }`, que la passerelle émet pour chaque catégorie écrite,
+ * périme cette requête (`conversation-preferences-sync.ts`, #18914) — le
+ * réglage arrive à la relecture qui suit, sans attendre la fenêtre.
  */
 export const APP_PREFERENCES_STALE_TIME = 30 * 60_000;
 

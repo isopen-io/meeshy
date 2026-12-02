@@ -137,6 +137,7 @@ const makePrisma = (rows: readonly TokenRow[]) => ({
     update: jest.fn(async () => ({})),
   },
   userPreferences: { findUnique: jest.fn(async () => null) },
+  userSession: { findMany: jest.fn(async () => [{ id: 'live-session' }]) },
 });
 
 const servedTokenIds = async (rows: readonly TokenRow[], type: string | undefined): Promise<readonly string[]> => {
@@ -179,5 +180,56 @@ describe('PushNotificationService.sendToUser — le chokepoint applique la loi',
 
   it('aucun appareil capable ⇒ rien ne part, sans erreur', async () => {
     expect(await servedTokenIds([row('shell-old', shell('2.0.0')), row('iphone', iphone(null))], PHOTO)).toEqual([]);
+  });
+});
+
+describe('battery_pull (#14147) — le réveil de relevé ne part vers aucun client qui ne sait pas relever', () => {
+  it('aucun client publié ne le reçoit, quelle que soit sa version', () => {
+    for (const token of [iphone('99.0.0'), nativeAndroid('99.0.0'), shell('99.0.0'), browser('99.0.0')]) {
+      expect(tokenRoutesPushType(token, 'battery_pull')).toBe(false);
+    }
+  });
+
+  it('la notification device_battery, elle, n\'a pas de plancher : sa bannière dit tout', () => {
+    expect(tokenRoutesPushType(iphone(null), 'device_battery')).toBe(true);
+  });
+});
+
+describe('talkie_incoming (#17144) — l’Android natif 3.1.0 route le réveil vers TalkieWakeService', () => {
+  const playNative = (appVersion: string): RoutableToken => ({ platform: 'android', appVersion, bundleId: 'me.meeshy.app' });
+
+  it('la 3.1.0 publiée sur Play (me.meeshy.app) reçoit le réveil', () => {
+    expect(tokenRoutesPushType(playNative('3.1.0'), 'talkie_incoming')).toBe(true);
+  });
+
+  it('une native antérieure à 3.1.0 n’en ferait qu’une bannière vide : rien ne part', () => {
+    expect(tokenRoutesPushType(playNative('3.0.0'), 'talkie_incoming')).toBe(false);
+  });
+
+  it('la coque et le navigateur ne le routent toujours pas', () => {
+    expect(tokenRoutesPushType(shell('99.0.0'), 'talkie_incoming')).toBe(false);
+    expect(tokenRoutesPushType(browser('99.0.0'), 'talkie_incoming')).toBe(false);
+  });
+});
+
+describe('le rappel du soir de la Flamme (#20612)', () => {
+  const EVENING = 'game_flame_evening';
+
+  it('ne part que vers un client qui sait ouvrir la fiche de la Flamme : la coque et le navigateur dès la 2.32.2', () => {
+    expect(tokenRoutesPushType(browser('2.32.2'), EVENING)).toBe(true);
+    expect(tokenRoutesPushType(shell('2.33.0'), EVENING)).toBe(true);
+    expect(tokenRoutesPushType(browser('2.32.1'), EVENING)).toBe(false);
+  });
+
+  it('iOS l’ouvre sur la fiche de la Flamme depuis la 1.1.9 (#20614) : une version antérieure ne le reçoit pas', () => {
+    expect(tokenRoutesPushType(iphone('1.1.9'), EVENING)).toBe(true);
+    expect(tokenRoutesPushType(iphone('1.2.0'), EVENING)).toBe(true);
+    expect(tokenRoutesPushType(iphone('1.1.8'), EVENING)).toBe(false);
+  });
+
+  it('l’Android natif l’ouvre sur la fiche de la Flamme depuis la 3.1.1 (#20615) : la 3.1.0 publiée ne le reçoit pas', () => {
+    expect(tokenRoutesPushType(nativeAndroid('3.1.1'), EVENING)).toBe(true);
+    expect(tokenRoutesPushType(nativeAndroid('3.2.0'), EVENING)).toBe(true);
+    expect(tokenRoutesPushType(nativeAndroid('3.1.0'), EVENING)).toBe(false);
   });
 });

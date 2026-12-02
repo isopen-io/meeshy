@@ -10,6 +10,7 @@ import { MessageEditDock } from '@/components/message-edit-composer';
 import { SelectionToolbar } from '@/components/selection-toolbar';
 import { ConversationBackdrop } from '@/components/conversation-backdrop';
 import { ThreadHeader } from '@/components/thread-header';
+import { ActAdvanceOnSend } from '@/components/act-advance-pill-lazy';
 import { ConversationDetailsContext } from '@/components/avatar-menu';
 import { ConversationDetailsPortal } from '@/components/conversation-details-sheet-lazy';
 import { WorldParticipantCardHost } from '@/components/world-participant-card-host';
@@ -23,7 +24,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { useConversationsSnapshot, useSealedThread, useThreadData } from '@/lib/api/query';
 import { markCaughtUp } from '@/lib/api/receipts';
 import { clearConversationBanners } from '@/lib/notifications/conversation-banners';
-import { consumeViewOnceOptimistic } from '@/lib/api/view-once';
+import { consumeViewOnceOptimistic, type ConsumeViewOnceHandler } from '@/lib/api/view-once';
 import { sessionStore } from '@/lib/api/session';
 import { requestDeparture } from '@/lib/conversation-departure';
 import { useComposerAccess } from '@/lib/send/use-composer-access';
@@ -79,8 +80,9 @@ import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
 import { useNewerMessages } from '@/lib/view/use-newer-messages';
 import { useReadTracking } from '@/lib/view/use-read-tracking';
 import { AfterReadSeenContext, useAfterReadConsumption } from '@/lib/view/use-after-read-consumption';
+import { useViewOnceQueue } from '@/lib/view/use-view-once-queue';
 import { useEngagementRevalidation } from '@/lib/view/use-conversation-engagement';
-import { selfSenderOf } from '@/lib/view/self-sender';
+import { selfSenderOf, viewerParticipationOf } from '@/lib/view/self-sender';
 import { resumeThreadTarget, useUnreadBoundary } from '@/lib/view/unread-boundary';
 import { useThreadOpenScroll } from '@/lib/view/use-thread-open-scroll';
 import { threadAnchorOf } from '@/lib/view/thread-anchor';
@@ -176,14 +178,14 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   const storyRingOf = useAuthorStoryRings(viewer);
 
   /**
-   * LE `Participant` DU LECTEUR DANS cette conversation (#5813, étape 8) —
-   * calculé ICI, AVANT les retours anticipés (`useSend` en a besoin) : la
-   * charge que `sender` exige sur un message ENVOYÉ (avatar, présence…).
-   * `conversation` peut être `undefined` pendant `pending`/`refused`/`error`
-   * (F8) — le résultat est alors `undefined`, sans conséquence tant que le
-   * rendu final ne montre pas encore le fil réel.
+   * LE `Participant` DU LECTEUR (#5813, étape 8) — AVANT les retours anticipés,
+   * par la LOI des deux colonnes (`viewerParticipationOf`, #20264 : un `find`
+   * sur `userId` seul ne trouve JAMAIS la ligne d'un visiteur de lien, et le
+   * tiroir du composeur lisait cette absence « tout est autorisé »). Ce fil en
+   * prend les DROITS ; `selfSenderOf` en prend l'auteur d'un envoi en vol.
+   * `undefined` pendant `pending`/`refused`/`error` (F8), sans conséquence.
    */
-  const viewerParticipant = useMemo(() => conversation?.participants.find((p) => p.userId === viewer.id), [conversation, viewer.id]);
+  const viewerParticipant = useMemo(() => viewerParticipationOf({ participants: conversation?.participants, viewer }), [conversation, viewer]);
   /** L'auteur d'un envoi en vol : un invité y porte le nom qu'il a donné (#10120). */
   const selfSender = useMemo(() => selfSenderOf({ participants: conversation?.participants, viewer }), [conversation, viewer]);
   const composerAccess = useComposerAccess({ session, conversationId, conversation, viewerId: viewer.id, rights: viewerParticipant?.permissions });
@@ -207,11 +209,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    * dans `consumeViewOnceOptimistic` (`lib/api/view-once.ts`), qui écrit la
    * consommation au CACHE de requêtes avant tout réseau, la DIT au serveur
    * (`POST …/messages/:messageId/consume`) et la défait sur un refus
-   * permanent. `threadData.messages` (dérivé du MÊME cache par `select`)
-   * reflète l'écriture au rendu suivant, sans second état à tenir
-   * synchronisé ; cet écran n'en garde que la garde HORS LIGNE, la seule
-   * moitié qui soit à lui (`online`, D-16 — une révélation dont la
-   * confirmation ne peut pas partir ne s'accorde pas).
+   * permanent ; une panne la met en file (`useViewOnceQueue`, #8015), et la
+   * garde HORS LIGNE (D-16) y vit aussi : l'écran ne passe que `online`.
    */
   /**
    * LA DESTRUCTION D'UN ÉPHÉMÈRE, EN TROIS PHASES (#7468) — le crochet tient
@@ -221,12 +220,11 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    * plus que le consommer — il tenait `expiredIds` à la main jusqu'ici.
    */
   const { destroyingIds, expiredIds, noteExpired: onEphemeralExpired } = useEphemeralDestruction();
-  const consume = useCallback(
-    async (messageId: string): Promise<boolean> => {
-      if (!online) return false;
-      return consumeViewOnceOptimistic({ conversationId, messageId, deps: { ...apiDeps, queryClient } });
-    },
-    [online, queryClient, conversationId],
+  const viewOnceQueue = useViewOnceQueue({ conversationId, messages: threadData.messages, viewerId: viewer.id ?? undefined, queryClient });
+  const consume = useCallback<ConsumeViewOnceHandler>(
+    async (messageId, moment) =>
+      consumeViewOnceOptimistic({ conversationId, messageId, moment, online, deps: { ...apiDeps, queryClient, viewOnceQueue } }),
+    [online, queryClient, conversationId, viewOnceQueue],
   );
 
   /**
@@ -299,7 +297,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    * (`readerLocale`), qui décrit qui LIT, pas qui ÉCRIT.
    */
   const { pending, deliveryOf, startedAtOf, reasonOf, permanentOf, send, retry, discard } = useSend({
-    conversationId,
+    conversationId, conversation,
     viewerId: viewer.id ?? '',
     ...(selfSender === undefined ? {} : { sender: selfSender }),
     announce: announcer.announce,
@@ -383,8 +381,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
 
   /**
    * LA SCÈNE DU FIL (#5648) — l'ÉLECTION d'une rangée au défilement soutenu
-   * (Focal seul), plus par la courbe continue qu'iOS a retirée
-   * (`reading-mode/perspective.ts`, gelée) ; le RÉVÉLÉ (heure, coches) vit
+   * (Focal seul), plus par la courbe continue qu'iOS a retirée (et le web
+   * avec elle) ; le RÉVÉLÉ (heure, coches) vit
    * en Focal ET en Script — `useThreadScene` le monte donc dès que le mode
    * n'est PAS `bubbles` (« densité uniforme, zéro perspective » ne parle
    * que de l'ÉLECTION, jamais du révélé).
@@ -707,7 +705,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
       className={`thread-root relative ${preview === undefined ? 'h-app' : 'h-full'} overflow-hidden`}
       style={{ ...withAccent(accent), ...personalBubbleVars(conversation), ...chromeStyleVars(), ...insetVars, ...backdropStyleVars() } as CSSProperties}
     >
-      <ConversationBackdrop conversation={conversation} accent={accent} live={preview === undefined} />
+      <ConversationBackdrop conversation={conversation} accent={accent} />
       <ThreadHeader
         title={title}
         accent={accent}
@@ -755,6 +753,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
         (« la géométrie fait le travail », §1.5 de la spécification).
       */}
       <DayPill label={chrome.dayPillLabel} headerExpanded={expanded || preview !== undefined} />
+      {preview === undefined ? <ActAdvanceOnSend sent={flameReplay} /> : null}
       <main
           id={preview === undefined ? 'contenu' : undefined}
           ref={scroller}

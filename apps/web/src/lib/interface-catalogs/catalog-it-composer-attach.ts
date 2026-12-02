@@ -105,9 +105,11 @@ const itComposerAttach = {
   'composer.guest.refused.size': '«{name}» è troppo grande: al massimo {max}.',
   'send.failure.guestKind': 'questo file non è accettato qui',
   'send.failure.attachmentRight': 'non puoi ancora inviare questo tipo di allegato in questa conversazione',
+  'send.failure.attachmentExpired': 'l’allegato non era più disponibile: riprova, verrà inviato di nuovo',
   'send.failure.guestTooLarge': 'questo file è troppo grande qui (al massimo {max})',
   'send.failure.formatRefused': 'questo formato di foto (HEIC) non è ancora accettato',
   'profile.image.formatRefused': 'Questo formato di foto (HEIC) non è ancora accettato. Scegli una foto JPEG o PNG.',
+  'composer.attachment.heifNotEditable': 'Questo browser non riesce ad aprire questa foto HEIC per modificarla: verrà inviata così com’è.',
 } satisfies ComposerAttachCatalogSlice;
 
 export default itComposerAttach;

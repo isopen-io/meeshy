@@ -145,6 +145,9 @@
     <string name="pack_shop_owned">Im Besitz</string>
     <string name="pack_shop_remove">Entfernen</string>
     <string name="pack_shop_retry">Erneut versuchen</string>
+    <string name="pack_shop_short_earn">Meeshes prägen</string>
+    <string name="pack_shop_short_many">Dir fehlen %1$s Meeshes</string>
+    <string name="pack_shop_short_one">Dir fehlt 1 Meesh</string>
     <string name="privacy_analytics">Analytics</string>
     <string name="privacy_calls_non_contacts">Anrufe von Nicht-Kontakten</string>
     <string name="privacy_last_seen">Letzte Anmeldung</string>
@@ -223,6 +226,9 @@
     <string name="sessions_timezone">Zeitzone: %1$s</string>
     <string name="sessions_unknown_device">Unbekanntes Gerät</string>
     <string name="settings_about_meeshy">Meeshy</string>
+    <string name="settings_account_row_current">Aktuelles Konto</string>
+    <string name="settings_account_row_signed_in">Angemeldet</string>
+    <string name="settings_accounts_add">Konto hinzufügen</string>
     <string name="settings_active_sessions">Aktive Sitzungen</string>
     <string name="settings_back">Zurück</string>
     <string name="settings_blocked_users">Blockierte Benutzer</string>
@@ -297,6 +303,8 @@
     <string name="settings_share_links">Freigabelinks</string>
     <string name="settings_starred_messages">Markierte Nachrichten</string>
     <string name="settings_storage">Speicher</string>
+    <string name="settings_switch_account_message">Wechsle zwischen deinen Konten, ohne dich abzumelden.</string>
+    <string name="settings_switch_account_title">Konto wechseln</string>
     <string name="settings_terms_of_service">Nutzungsbedingungen</string>
     <string name="settings_theme">Design</string>
     <string name="settings_theme_dark">Dunkel</string>

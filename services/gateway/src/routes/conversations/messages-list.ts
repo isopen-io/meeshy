@@ -42,7 +42,7 @@ import type {
   MessagesQuery
 } from './types';
 import { sendBadRequest, sendInternalError } from '../../utils/response.js';
-import { sendWithETag } from '../../utils/etag';
+import { revalidateMessageWindow } from './messages-window-validator';
 import type { PaginationMeta } from '../../utils/pagination';
 import { getPresenceVisibilityService } from '../../services/PresenceVisibilityService';
 import { presenceMissingEntryPolicy, viewerFromRequest } from '../users/presence-gate';
@@ -89,6 +89,7 @@ import {
   withQuotedMessages,
 } from './ephemeralReaderDeadlines';
 import { loadViewOnceReaderStates, projectViewOnceForReader } from '../../services/messaging/viewOnceAudience';
+import { isLapsedForReader, projectEphemeralTombstonePage, type TombstoneRow } from './ephemeralTombstone';
 import {
   isServableThroughQuotes,
   loadInheritedEphemeralDeadlines,
@@ -647,12 +648,15 @@ export function registerMessagesListRoute(
       );
       if (ephemeralDeadlines.size > 0) {
         const servedAt = new Date();
+        // #18556 — une recherche trouve par le CONTENU : un éphémère échu pour
+        // ce lecteur n'y ressort pas, même en bulle vide.
         const served = messages.filter((message: { id: string }) =>
           isEphemeralServableToReader(
             message as Parameters<typeof isEphemeralServableToReader>[0],
             ephemeralDeadlines.get(message.id),
             servedAt
           )
+          && !(searchMode && isLapsedForReader(message as TombstoneRow, ephemeralDeadlines.get(message.id), null, servedAt))
         );
         if (served.length !== messages.length) {
           messages.length = 0;
@@ -774,6 +778,15 @@ export function registerMessagesListRoute(
         mappedMessages.forEach((m, index) => {
           mappedMessages[index] = projectViewOnceForReader(m, viewOnceStates.get(m.id));
         });
+      }
+
+      // #18556 — un message mort pour ce lecteur (son échéance d'éphémère, ou
+      // celle de ce qu'il cite), encore dans sa grâce, ne sert plus que sa
+      // bulle. APRÈS tous les enrichissements : ce qu'ils rattachent à la bulle
+      // (source d'un transfert, story citée) repartirait sinon avec elle.
+      if (ephemeralDeadlines.size > 0 || inheritedDeadlines.size > 0) {
+        const tombstoned = projectEphemeralTombstonePage(mappedMessages, messages, ephemeralDeadlines, inheritedDeadlines, new Date());
+        mappedMessages.splice(0, mappedMessages.length, ...tombstoned);
       }
 
       // #8630 — l'échéance servie d'une réponse est la plus proche de la
@@ -949,6 +962,10 @@ export function registerMessagesListRoute(
         }
       }
 
+      // T15 + #19049 — ETag + If-None-Match→304, validateur FORT sauf pour un client `live-receipts`
+      // (`messages-window-validator.ts`) ; il reflète le résultat filtré, tous modes de pagination compris.
+      const { conditional, validator } = revalidateMessageWindow(request, reply, responsePayload);
+
       timings.total = performance.now() - reqStart;
       const level = timings.total > 5000 ? 'warn' : 'info';
       logger[level](`⏱️ GET /conversations/${conversationId}/messages`, {
@@ -961,15 +978,13 @@ export function registerMessagesListRoute(
         offset,
         before: before || null,
         around: around || null,
-        timings: Object.fromEntries(Object.entries(timings).map(([k, v]) => [k, Math.round(v)]))
+        timings: Object.fromEntries(Object.entries(timings).map(([k, v]) => [k, Math.round(v)])),
+        // #19049 — la part de 304 parmi les revalidations, par régime de validateur.
+        conditional,
+        validator
       });
 
-      // T15 — ETag + If-None-Match→304: don't re-send an unchanged message
-      // page body. `sendWithETag` sets ETag + Cache-Control: private, no-cache
-      // and short-circuits with a body-less 304 on a match. The ETag reflects
-      // the filtered result, so it composes with the `after`/`before`/`around`
-      // delta-sync modes without special handling.
-      if (sendWithETag(request, reply, responsePayload)) return;
+      if (conditional === 'not-modified') return;
       reply.send(responsePayload);
 
     } catch (error) {

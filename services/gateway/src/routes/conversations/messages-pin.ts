@@ -48,6 +48,8 @@ import { AT_REST_MESSAGE_SELECT, revealAtRestRows } from '../../services/messagi
 import { gatewayKeyring } from '../../services/messaging/atRestTranslationSource';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 import { logger } from './messages-shared';
+import { apiPath } from '@meeshy/shared/api/prefix';
+import { depreciee, type AdresseDepreciee } from '../../utils/deprecation.js';
 import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
 import { EngagementService } from '../../services/engagement/EngagementService';
 import { announceConversationActivity } from '../../services/conversations/conversationActivity';
@@ -96,6 +98,16 @@ const admitPinGesture = (
     caller: authRequest.authContext,
     now: new Date(),
   });
+
+/**
+ * Alias de `GET /conversations/:id/messages?view=pinned` (#4340). Reste montée
+ * pour les binaires installés ; `ROUTES_SURVEILLEES` dira quand elle peut partir.
+ */
+const ANNONCE_EPINGLES: AdresseDepreciee = {
+  depuis: '2026-11-27',
+  successeur: (request) =>
+    `${apiPath('/conversations')}/${encodeURIComponent((request.params as { id: string }).id)}/messages?view=pinned`,
+};
 
 /**
  * Enregistre les routes d'épinglage : pin, unpin, liste des messages épinglés.
@@ -291,6 +303,9 @@ export function registerMessagePinRoutes(
         // commise, et sautait la mise en file au passage), et le `.catch` sur la
         // promesse détachée qu'exige la leçon 230.
         await broadcastMessageMutation({
+          // #19943 — nommer l'audience, pas relire l'aperçu : une épingle ne
+          // déplace pas la ligne de liste, et `AudiencePrisma` le dit.
+          prisma,
           manager: fastify.socketIOHandler.getManager(),
           conversationId,
           actorUserId: userId,
@@ -421,6 +436,7 @@ export function registerMessagePinRoutes(
         // Même site unique que le jumeau qui épingle, pour les mêmes deux
         // gardes — les deux sens du même geste ne se diffusent pas autrement.
         await broadcastMessageMutation({
+          prisma,
           manager: fastify.socketIOHandler.getManager(),
           conversationId,
           actorUserId: userId,
@@ -520,6 +536,7 @@ export function registerMessagePinRoutes(
         500: errorResponseSchema
       }
     },
+    onRequest: depreciee(ANNONCE_EPINGLES),
     preValidation: [requiredAuth]
   }, async (request, reply) => {
     try {
@@ -573,6 +590,8 @@ export function registerMessagePinRoutes(
           content: true,
           originalLanguage: true,
           messageType: true,
+          // #21294 — l'origine du texte, servie comme par la liste.
+          origin: true,
           editedAt: true,
           deletedAt: true,
           replyToId: true,
@@ -711,6 +730,7 @@ export function registerMessagePinRoutes(
           encryptionMode: message.encryptionMode ?? null,
           originalLanguage: message.originalLanguage,
           messageType: message.messageType,
+          origin: message.origin ?? null,
           isEdited: !!message.editedAt,
           editedAt: message.editedAt,
           deletedAt: message.deletedAt,

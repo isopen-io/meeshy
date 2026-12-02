@@ -1,4 +1,8 @@
-import { SHARED_LOCATION_CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/shared-location-event-names';
+import type { SharedLocationOwnSnapshot } from '@meeshy/shared/types/shared-location';
+import { SHARED_LOCATION_CLIENT_EVENTS, SHARED_LOCATION_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/shared-location-event-names';
+
+import { apiDeps } from '@/lib/api/deps';
+import { loadOwnSharedLocation } from '@/lib/api/shared-locations';
 
 import { sessionStore, type SessionStoreApi } from '@/lib/api/session';
 import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
@@ -7,7 +11,7 @@ import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
 
 import { readSharedLocationAck, sharedLocationFixOf, sharedLocationStopAccepted, type SharedLocationVerdict } from './shared-location-sending';
 import { sharedLocationWithdrawalsKey } from './shared-location-roster';
-import { createSharedLocationSharingCenter, type SharedLocationEmitter, type SharedLocationFixSource, type SharedLocationSharingCenter } from './shared-location-sharing';
+import { createSharedLocationSharingCenter, sharedLocationAcrossTabs, type SharedLocationEmitter, type SharedLocationFixSource, type SharedLocationSharingCenter } from './shared-location-sharing';
 
 /**
  * **LE CENTRE DE PARTAGE BRANCHÉ SUR LE NAVIGATEUR ET LA SOCKET VIVANTE** (#18345) —
@@ -98,15 +102,21 @@ const accountOf = (session: SessionStoreApi): string | null => {
 
 /**
  * Le centre du compte connecté : un autre compte repart d'une liste vide, et le centre du
- * compte quitté est abandonné. Chaque socket accrochée (connexion, reconnexion) solde les
- * échéances passées pendant que l'onglet dormait ou était hors ligne, et un autre onglet
- * du même compte qui change la liste (événement `storage`) la fait relire ici.
+ * compte quitté est abandonné. Chaque socket accrochée (connexion, reconnexion) recale
+ * d'abord la liste sur le partage que la passerelle sert, puis solde les échéances passées
+ * et rejoue les retraits en attente : un appareil revenu en ligne ne republie jamais une
+ * liste qu'un autre a changée entre-temps (#18389). `location:share-own-changed` (un autre
+ * appareil du compte a démarré ou arrêté) recale aussi. Un autre onglet du même compte qui
+ * change la liste (événement `storage`) la fait relire ici, et chaque opération attend que
+ * celles des autres onglets du compte soient finies (`navigator.locks`, #18431).
  */
 export function createSharedLocationSharingHolder({
   session,
   watch,
   fixes = browserSharedLocationFixSource(),
   storage = safeLocalStorage(),
+  served = () => loadOwnSharedLocation(apiDeps),
+  locks = globalThis.navigator?.locks,
   schedule = (delay, run) => {
     const id = setTimeout(run, delay);
     return () => clearTimeout(id);
@@ -116,6 +126,9 @@ export function createSharedLocationSharingHolder({
   readonly watch: WatchRealtime;
   readonly fixes?: SharedLocationFixSource;
   readonly storage?: SafeStorage;
+  readonly served?: () => Promise<SharedLocationOwnSnapshot | null>;
+  /** `navigator.locks` : les onglets du compte sérialisent leurs opérations (#18431). */
+  readonly locks?: unknown;
   readonly schedule?: (delayMs: number, run: () => void) => () => void;
 }) {
   let current: { readonly userId: string; readonly center: SharedLocationSharingCenter; readonly unwatch: () => void } | null = null;
@@ -136,6 +149,8 @@ export function createSharedLocationSharingHolder({
       schedule,
       owner: userId,
       currentAccount: () => accountOf(session),
+      served,
+      acrossTabs: sharedLocationAcrossTabs(locks, `${rosterKey(userId)}.lock`),
     });
     const key = rosterKey(userId);
     const onStorage = (event: StorageEvent): void => {
@@ -144,11 +159,14 @@ export function createSharedLocationSharingHolder({
     globalThis.addEventListener?.('storage', onStorage);
     const unwatchSocket = watch((live) => {
       socket = live;
-      const ready = (): void => void center.reconcile();
+      const ready = (): void => void center.sync().then(() => center.reconcile());
+      const changedElsewhere = (): void => void center.sync();
       live.on('connect', ready);
+      live.on(SHARED_LOCATION_SERVER_EVENTS.SHARED_LOCATION_OWN_CHANGED, changedElsewhere);
       if (live.connected) ready();
       return () => {
         live.off('connect', ready);
+        live.off(SHARED_LOCATION_SERVER_EVENTS.SHARED_LOCATION_OWN_CHANGED, changedElsewhere);
         if (socket === live) socket = null;
       };
     });

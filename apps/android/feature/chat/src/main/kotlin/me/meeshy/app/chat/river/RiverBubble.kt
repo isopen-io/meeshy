@@ -1,5 +1,6 @@
 package me.meeshy.app.chat.river
 
+import me.meeshy.ui.component.bubble.ExternalOriginMark
 import me.meeshy.sdk.model.ForwardAttribution
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -62,6 +63,7 @@ import me.meeshy.app.chat.rememberBubbleVoicePlayback
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.bubble.BubbleCallbacks
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.BubbleEndToEndSeal
 import me.meeshy.ui.component.river.RiverAttachmentBlock
 import me.meeshy.ui.component.river.RiverEmojiText
 import me.meeshy.ui.component.river.RiverQuotedMediaFace
@@ -216,13 +218,14 @@ private fun StickerBox(sticker: BubbleStickerSpec, content: RiverBubbleContent, 
 @Composable
 private fun spokenLabel(content: RiverBubbleContent): String {
     val body = when {
-        content.protection == RiverProtection.END_TO_END_SEALED -> stringResource(UiR.string.bubble_message_end_to_end)
+        content.protection == RiverProtection.END_TO_END_SEALED -> stringResource(BubbleEndToEndSeal.label(content.endToEndSeal))
         content.protection == RiverProtection.BURNED -> stringResource(UiR.string.bubble_burned_a11y)
         content.blurReveal != null -> ""
         else -> content.text
     }
     val reply = content.replyPreview?.let { stringResource(R.string.riviere_bubble_reply_to, it.authorDisplayName) }
-    return listOfNotNull(content.senderDisplayName, body.ifBlank { null }, content.timeString.ifBlank { null }, reply)
+    val external = if (content.isExternalOrigin) stringResource(UiR.string.bubble_origin_external) else null
+    return listOfNotNull(content.senderDisplayName, body.ifBlank { null }, external, content.timeString.ifBlank { null }, reply)
         .joinToString(", ")
 }
 
@@ -252,13 +255,14 @@ private fun MessageBox(content: RiverBubbleContent, contentWidth: Dp, laneColor:
         BubbleBody(content, laneColor)
         content.attachments?.let { source -> RiverAttachments(source, content, laneColor, actions) }
         if (content.timeString.isNotEmpty()) {
-            Text(
-                text = content.timeString,
-                color = metaTint(),
-                fontSize = FocalMetrics.Time.SIZE.toFloat().sp,
-                textAlign = TextAlign.End,
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
-            )
+            ) {
+                if (content.isExternalOrigin) ExternalOriginMark(metaTint())
+                Text(text = content.timeString, color = metaTint(), fontSize = FocalMetrics.Time.SIZE.toFloat().sp)
+            }
         }
     }
 }
@@ -358,7 +362,7 @@ private fun RiverAttachments(source: BubbleContent, content: RiverBubbleContent,
 @Composable
 private fun BubbleBody(content: RiverBubbleContent, laneColor: Color) {
     when (content.protection) {
-        RiverProtection.END_TO_END_SEALED -> MutedLine(stringResource(UiR.string.bubble_message_end_to_end))
+        RiverProtection.END_TO_END_SEALED -> MutedLine(stringResource(BubbleEndToEndSeal.label(content.endToEndSeal)))
         RiverProtection.BURNED -> MutedLine(stringResource(UiR.string.bubble_burned))
         RiverProtection.NONE -> {
             if (content.text.isBlank()) return

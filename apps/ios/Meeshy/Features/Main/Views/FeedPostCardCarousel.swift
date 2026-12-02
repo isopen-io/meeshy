@@ -116,7 +116,7 @@ struct FeedPostCardCarousel: View {
     @ViewBuilder
     private func slide(_ item: FeedMedia, at offset: Int) -> some View {
         ZStack(alignment: .bottomLeading) {
-            FeedMediaTile(media: item)
+            FeedMediaTile(media: item, animates: offset == index)
 
             // La légende de CE média, et d'aucun autre. Le dégradé n'existe que
             // sous elle : sans légende, rien ne s'assombrit — un voile permanent
@@ -280,27 +280,21 @@ nonisolated enum FeedCarouselLayout {
 /// Le visuel d'UN média de carte de fil : l'image (ou son dégradé de repli),
 /// surmontée du glyphe de lecture pour une vidéo, de l'onde pour un audio.
 ///
-/// Extrait de `FeedPostCard.galleryImageView` (#4096) pour que le carrousel et
+/// Extrait de l'ancien `FeedPostCard.galleryImageView` (#4096) pour que le carrousel et
 /// l'aperçu d'une republication rendent le même visuel sans le redécrire. La
 /// méthode d'origine subsiste comme mince délégation : ses appelants ne
 /// changent pas.
 struct FeedMediaTile: View {
     let media: FeedMedia
+    /// #4984 — la page visible d'un carrousel joue son GIF ; une vignette de
+    /// grille ou une page voisine reste figée.
+    var animates: Bool = false
 
     var body: some View {
         ZStack {
             let thumbUrl = media.thumbnailUrl ?? media.url ?? ""
             if !thumbUrl.isEmpty || media.thumbHash != nil {
-                ProgressiveCachedImage(
-                    thumbHash: media.thumbHash,
-                    thumbnailUrl: media.thumbnailUrl,
-                    fullUrl: media.url,
-                    autoLoad: true
-                ) {
-                    Color(hex: media.thumbnailColor)
-                        .shimmer()
-                }
-                .aspectRatio(contentMode: .fill)
+                FeedMediaImage(media: media, animates: animates)
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .clipped()
             } else {

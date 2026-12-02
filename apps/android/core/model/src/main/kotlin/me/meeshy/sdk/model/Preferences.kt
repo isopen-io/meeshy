@@ -267,8 +267,15 @@ data class UserNotificationPreferences(
     val friendContentEnabled: Boolean = true,
     // #8285 — « Quand un contact revient sur Meeshy » (`contact_recently_active`).
     val contactActivityEnabled: Boolean = true,
-    // #9490 — « Jeu » (`game_duo_invited`, `game_duo_accepted`, `game_league_result`, `game_season_step`).
+    // #9490 — « Jeu » (`game_duo_invited`, `game_duo_accepted`, `game_league_result`, `game_season_step`,
+    // `game_mission_window`, `game_flame_evening`).
     val gameEnabled: Boolean = true,
+    // #14147 — « La batterie de mes Proches et de mes Sangs » (`device_battery`).
+    val deviceBatteryEnabled: Boolean = true,
+    // #18737 — « Téléphone injoignable de mes Proches » (`device_unreachable`).
+    val deviceUnreachableEnabled: Boolean = true,
+    // #20540 — « Quand un Sang s'approche » (`blood_proximity`), absente = reçue.
+    val bloodProximityEnabled: Boolean = true,
     val dndEnabled: Boolean = false,
     val dndStartTime: String = "22:00",
     val dndEndTime: String = "08:00",

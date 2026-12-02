@@ -16,11 +16,16 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
 const exitCommunitySalons = jest.fn<any>(async () => ({ exitedConversationIds: [], announcements: Promise.resolve() }));
+const exitCommunitySalonsOf = jest.fn<any>(async () => ({ exitedConversationIds: [], announcements: Promise.resolve() }));
 jest.mock('../../../../services/conversations/communitySalonExit', () => {
   const actual = jest.requireActual<typeof import('../../../../services/conversations/communitySalonExit')>(
     '../../../../services/conversations/communitySalonExit',
   );
-  return { ...actual, exitCommunitySalons: (...args: unknown[]) => exitCommunitySalons(...args) };
+  return {
+    ...actual,
+    exitCommunitySalons: (...args: unknown[]) => exitCommunitySalons(...args),
+    exitCommunitySalonsOf: (...args: unknown[]) => exitCommunitySalonsOf(...args),
+  };
 });
 
 const scheduleCommunityAddedAnnouncement = jest.fn<any>();
@@ -36,8 +41,12 @@ import {
   admitSalonOccupants,
   closeSalonsAfterSwitch,
   exitSalonOutsiders,
+  isBecomingGuarded,
   isBecomingPrivate,
+  SALON_OCCUPANT_PAGE,
 } from '../../../../services/conversations/communitySalonAdoption';
+import { findManyIn } from '../../../helpers/mongo-where';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 
 const COMMUNITY = '507f1f77bcf86cd799439044';
 const CREATEUR = '507f1f77bcf86cd7994390c0';
@@ -87,10 +96,13 @@ function prismaDouble(monde: Monde = {}) {
     },
     participant: {
       findMany: jest.fn<any>(async (args: any) => occupations
+        .map((o, index) => ({ ...o, id: `p${index.toString(16).padStart(23, '0')}` }))
         .filter((o) => args.where.conversationId.in.includes(o.conversationId))
         .filter((o) => (o.isActive ?? true) === args.where.isActive)
         .filter((o) => (o.type ?? 'user') === args.where.type)
-        .map((o) => ({ userId: o.userId, isActive: o.isActive ?? true, bannedAt: o.bannedAt ?? null }))),
+        .filter((o) => args.cursor === undefined || o.id > args.cursor.id)
+        .slice(0, args.take ?? Number.MAX_SAFE_INTEGER)
+        .map((o) => ({ id: o.id, userId: o.userId, isActive: o.isActive ?? true, bannedAt: o.bannedAt ?? null }))),
     },
     communityMember: {
       findMany: jest.fn<any>(async (args: any) => membres
@@ -99,18 +111,27 @@ function prismaDouble(monde: Monde = {}) {
       createMany: jest.fn<any>(async (args: any) => ({ count: args.data.length })),
     },
     user: {
+      // La lecture « compte vivant » ÉVALUE son `where` contre des lignes à la
+      // forme NOMINALE de production : ni `deletedAt` ni `deactivatedAt`, qu'aucune
+      // création de compte n'écrit (#19799). Un double qui répond depuis son propre
+      // ensemble accepte une égalité nue qui, en base, n'apparie personne.
       findMany: jest.fn<any>(async (args: any) => {
-        if (args.where.isActive === true) {
-          return args.where.id.in.filter((id: string) => !morts.has(id)).map((id: string) => ({ id }));
+        if (args.where.blockedUserIds !== undefined) {
+          return args.where.id.in.filter((id: string) => bloquentCreateur.has(id)).map((id: string) => ({ id }));
         }
-        return args.where.id.in.filter((id: string) => bloquentCreateur.has(id)).map((id: string) => ({ id }));
+        const comptes = (args.where.id.in as string[]).map((id) => (
+          morts.has(id) ? { id, isActive: true, deactivatedAt: UN_PASSE } : { id, isActive: true }
+        ));
+        return findManyIn(comptes).findMany(args);
       }),
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: bloquesParCreateur })),
     },
   };
 }
 
+const UN_PASSE = new Date('2026-10-01T00:00:00.000Z');
 const NOW = new Date('2026-11-07T22:00:00.000Z');
+const NO_ANNOUNCE = (): void => undefined;
 const creations = (prisma: ReturnType<typeof prismaDouble>) =>
   prisma.communityMember.createMany.mock.calls.flatMap((c: any) => c[0].data);
 
@@ -135,7 +156,7 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
   it("un occupant inscrit qui n'est pas membre entre, en MEMBER, sans rien demander à personne", async () => {
     const prisma = prismaDouble({ occupations: [{ conversationId: SALON_A, userId: OCCUPANT }] });
 
-    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR });
+    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
 
     expect(exclus).toEqual([]);
     expect(creations(prisma)).toEqual([{ communityId: COMMUNITY, userId: OCCUPANT, role: 'member' }]);
@@ -147,7 +168,7 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
       membres: [{ id: 'cm-membre', userId: MEMBRE, isActive: true }],
     });
 
-    await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR });
+    await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
 
     expect(prisma.communityMember.createMany).not.toHaveBeenCalled();
     expect(prisma.communityMember.updateMany).not.toHaveBeenCalled();
@@ -160,7 +181,7 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
       membres: [{ id: 'cm-ancien', userId: ANCIEN, isActive: false }],
     });
 
-    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR });
+    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
 
     expect(exclus).toEqual([ANCIEN]);
     expect(prisma.communityMember.updateMany).not.toHaveBeenCalled();
@@ -176,7 +197,7 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
       ],
     });
 
-    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR });
+    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
 
     expect(exclus).toEqual([]);
     expect(prisma.communityMember.createMany).not.toHaveBeenCalled();
@@ -187,7 +208,7 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
       occupations: [{ conversationId: SALON_A, userId: OCCUPANT, bannedAt: new Date('2026-10-01T00:00:00.000Z') }],
     });
 
-    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR });
+    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
 
     expect(exclus).toEqual([]);
     expect(prisma.communityMember.createMany).not.toHaveBeenCalled();
@@ -196,7 +217,7 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
   it("le créateur n'est jamais réinscrit : il peut revenir dans ses salons sans ligne (#16703)", async () => {
     const prisma = prismaDouble({ occupations: [{ conversationId: SALON_A, userId: CREATEUR }] });
 
-    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR });
+    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
 
     expect(exclus).toEqual([]);
     expect(prisma.communityMember.createMany).not.toHaveBeenCalled();
@@ -210,7 +231,7 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
       ],
     });
 
-    await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR });
+    await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
 
     expect(creations(prisma)).toHaveLength(1);
   });
@@ -225,12 +246,12 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
       ],
     });
 
-    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR });
+    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
 
     expect(exclus).toEqual([]);
     expect(prisma.communityMember.createMany).not.toHaveBeenCalled();
     expect(prisma.participant.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { conversationId: { in: [SALON_A, SALON_B] }, isActive: true, type: 'user' },
+      where: { conversationId: { in: [SALON_A, SALON_B] }, type: 'user', ...PARTICIPATION_VIVANTE },
     }));
   });
 
@@ -248,7 +269,7 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
       bloquentCreateur: [AUSSI_BLOQUE],
     });
 
-    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR });
+    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
 
     expect([...exclus].sort()).toEqual([BLOQUE, MORT, AUSSI_BLOQUE].sort());
     expect(creations(prisma)).toEqual([{ communityId: COMMUNITY, userId: OCCUPANT, role: 'member' }]);
@@ -258,7 +279,7 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
     const prisma = prismaDouble();
     prisma.conversation.findMany.mockResolvedValueOnce([]);
 
-    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR });
+    const exclus = await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
 
     expect(exclus).toEqual([]);
     expect(prisma.participant.findMany).not.toHaveBeenCalled();
@@ -266,23 +287,23 @@ describe('admitSalonOccupants — les occupants des salons entrent dans la commu
 });
 
 describe('exitSalonOutsiders — ceux qui ne peuvent pas entrer sortent des salons', () => {
-  it('chaque exclu sort par la loi de #16704, à la même date', async () => {
+  it('tous les exclus sortent par la loi de #16704, en UNE passe, à la même date (#16740)', async () => {
     const deps = { prisma: {} as never, socketIOHandler: null };
 
     await exitSalonOutsiders(deps, { communityId: COMMUNITY, userIds: [BLOQUE, MORT], now: NOW });
 
-    expect(exitCommunitySalons).toHaveBeenCalledTimes(2);
-    expect(exitCommunitySalons).toHaveBeenCalledWith(deps, { communityId: COMMUNITY, userId: BLOQUE, now: NOW });
-    expect(exitCommunitySalons).toHaveBeenCalledWith(deps, { communityId: COMMUNITY, userId: MORT, now: NOW });
+    expect(exitCommunitySalonsOf).toHaveBeenCalledTimes(1);
+    expect(exitCommunitySalonsOf).toHaveBeenCalledWith(deps, { communityId: COMMUNITY, userIds: [BLOQUE, MORT], now: NOW });
+    expect(exitCommunitySalons).not.toHaveBeenCalled();
   });
 
   it('ne rejette jamais : la bascule est déjà écrite', async () => {
-    exitCommunitySalons.mockRejectedValueOnce(new Error('panne'));
+    exitCommunitySalonsOf.mockRejectedValueOnce(new Error('panne'));
     const deps = { prisma: {} as never, socketIOHandler: null };
 
     await expect(exitSalonOutsiders(deps, { communityId: COMMUNITY, userIds: [BLOQUE, MORT], now: NOW }))
       .resolves.toBeUndefined();
-    expect(exitCommunitySalons).toHaveBeenCalledTimes(2);
+    expect(exitCommunitySalonsOf).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -295,33 +316,100 @@ describe('closeSalonsAfterSwitch — la bascule écrite, rattraper puis faire so
       ],
       bloquesParCreateur: [BLOQUE],
     });
-    const deps = { prisma: prisma as never, socketIOHandler: null };
+    const deps = { prisma: prisma as never, socketIOHandler: null, announce: NO_ANNOUNCE };
 
     await closeSalonsAfterSwitch(deps, {
       communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [BLOQUE, MORT], now: NOW,
     });
 
     expect(creations(prisma)).toEqual([{ communityId: COMMUNITY, userId: OCCUPANT, role: 'member' }]);
-    expect(exitCommunitySalons.mock.calls.map((c: any) => c[1].userId).sort()).toEqual([BLOQUE, MORT].sort());
+    expect(exitCommunitySalonsOf).toHaveBeenCalledTimes(1);
+    expect([...exitCommunitySalonsOf.mock.calls[0][1].userIds].sort()).toEqual([BLOQUE, MORT].sort());
   });
 
   it('une seconde passe en panne ne rejette pas : les exclus de la première sortent quand même', async () => {
     const prisma = prismaDouble();
     prisma.conversation.findMany.mockRejectedValueOnce(new Error('panne'));
-    const deps = { prisma: prisma as never, socketIOHandler: null };
+    const deps = { prisma: prisma as never, socketIOHandler: null, announce: NO_ANNOUNCE };
 
     await expect(closeSalonsAfterSwitch(deps, {
       communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [MORT], now: NOW,
     })).resolves.toBeUndefined();
-    expect(exitCommunitySalons).toHaveBeenCalledWith(deps, { communityId: COMMUNITY, userId: MORT, now: NOW });
+    expect(exitCommunitySalonsOf).toHaveBeenCalledWith(deps, { communityId: COMMUNITY, userIds: [MORT], now: NOW });
   });
 
   it("personne à faire sortir : aucune sortie", async () => {
     const prisma = prismaDouble();
-    await closeSalonsAfterSwitch({ prisma: prisma as never, socketIOHandler: null }, {
+    await closeSalonsAfterSwitch({ prisma: prisma as never, socketIOHandler: null, announce: NO_ANNOUNCE }, {
       communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [], now: NOW,
     });
-    expect(exitCommunitySalons).not.toHaveBeenCalled();
+    expect(exitCommunitySalonsOf).not.toHaveBeenCalled();
+  });
+
+  // #20694 — la seconde passe paie le budget de la première : des ajouts au salon lancés
+  // pendant la bascule n'entrent pas en masse sans débit.
+  it('la seconde passe débite ses entrants au budget fourni', async () => {
+    const prisma = prismaDouble({ occupations: [{ conversationId: SALON_A, userId: OCCUPANT }] });
+    const spend = jest.fn<any>(async () => ({ allowed: true, retryAfter: 0 }));
+
+    await closeSalonsAfterSwitch({ prisma: prisma as never, socketIOHandler: null, announce: NO_ANNOUNCE }, {
+      communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [], now: NOW, spend,
+    });
+
+    expect(spend).toHaveBeenCalledWith([OCCUPANT]);
+    expect(creations(prisma)).toEqual([{ communityId: COMMUNITY, userId: OCCUPANT, role: 'member' }]);
+  });
+
+  it("le budget refuse la seconde passe : personne n'entre, et les retardataires SORTENT (la bascule est écrite)", async () => {
+    const prisma = prismaDouble({
+      occupations: [
+        { conversationId: SALON_A, userId: OCCUPANT },
+        { conversationId: SALON_B, userId: ANCIEN },
+      ],
+      membres: [{ id: 'm-ancien', userId: ANCIEN, isActive: false }],
+    });
+    const spend = jest.fn<any>(async () => ({ allowed: false, retryAfter: 60 }));
+
+    await closeSalonsAfterSwitch({ prisma: prisma as never, socketIOHandler: null, announce: NO_ANNOUNCE }, {
+      communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [], now: NOW, spend,
+    });
+
+    expect(prisma.communityMember.createMany).not.toHaveBeenCalled();
+    expect(scheduleCommunityAddedAnnouncement).not.toHaveBeenCalled();
+    expect(exitCommunitySalonsOf).toHaveBeenCalledTimes(1);
+    expect([...exitCommunitySalonsOf.mock.calls[0][1].userIds].sort()).toEqual([ANCIEN, OCCUPANT].sort());
+  });
+
+  // #20705 — une cible au quota plein n'arrête pas la seconde passe : elle n'entre pas et sort.
+  it("la seconde passe : une cible saturée n'entre pas, n'est pas prévenue, et sort ; les autres entrent", async () => {
+    const prisma = prismaDouble({
+      occupations: [
+        { conversationId: SALON_A, userId: OCCUPANT },
+        { conversationId: SALON_B, userId: ANCIEN },
+      ],
+    });
+    const spend = jest.fn<any>(async () => ({ allowed: true, retryAfter: 0, saturated: [ANCIEN] }));
+
+    await closeSalonsAfterSwitch({ prisma: prisma as never, socketIOHandler: null, announce: NO_ANNOUNCE }, {
+      communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [], now: NOW, spend,
+    });
+
+    expect(creations(prisma)).toEqual([{ communityId: COMMUNITY, userId: OCCUPANT, role: 'member' }]);
+    const annonces = (scheduleCommunityAddedAnnouncement as jest.Mock).mock.calls.flatMap((c: any) => c[1].recipientIds);
+    expect(annonces).toEqual([OCCUPANT]);
+    expect(exitCommunitySalonsOf.mock.calls[0][1].userIds).toEqual([ANCIEN]);
+  });
+
+  it("saturé à la première passe puis admis à la seconde (son seau s'est rouvert) : il reste dans les salons", async () => {
+    const prisma = prismaDouble({ occupations: [{ conversationId: SALON_A, userId: OCCUPANT }] });
+    const spend = jest.fn<any>(async () => ({ allowed: true, retryAfter: 0, saturated: [] }));
+
+    await closeSalonsAfterSwitch({ prisma: prisma as never, socketIOHandler: null, announce: NO_ANNOUNCE }, {
+      communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [OCCUPANT], now: NOW, spend,
+    });
+
+    expect(creations(prisma)).toEqual([{ communityId: COMMUNITY, userId: OCCUPANT, role: 'member' }]);
+    expect(exitCommunitySalonsOf).not.toHaveBeenCalled();
   });
 });
 
@@ -337,7 +425,7 @@ describe("admitSalonOccupants — qui entre l'apprend (#18052)", () => {
       morts: [MORT],
     });
 
-    await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR });
+    await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
 
     expect(scheduleCommunityAddedAnnouncement).toHaveBeenCalledTimes(1);
     expect(scheduleCommunityAddedAnnouncement).toHaveBeenCalledWith(prisma, {
@@ -355,7 +443,7 @@ describe("admitSalonOccupants — qui entre l'apprend (#18052)", () => {
       membres: [{ id: 'cm-ancien', userId: ANCIEN, isActive: false }],
     });
 
-    await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR });
+    await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
 
     expect(scheduleCommunityAddedAnnouncement).not.toHaveBeenCalled();
   });
@@ -364,7 +452,127 @@ describe("admitSalonOccupants — qui entre l'apprend (#18052)", () => {
     const prisma = prismaDouble({ occupations: [{ conversationId: SALON_A, userId: OCCUPANT }] });
     prisma.communityMember.createMany.mockRejectedValueOnce(new Error('panne'));
 
-    await expect(admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR })).rejects.toThrow('panne');
+    await expect(admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE)).rejects.toThrow('panne');
     expect(scheduleCommunityAddedAnnouncement).not.toHaveBeenCalled();
+  });
+});
+
+describe("admitSalonOccupants — l'entrée se voit chez les membres (#19406)", () => {
+  it("chaque occupant fait membre part en community:member-joined, « invited », rang member — jamais l'exclu", async () => {
+    const prisma = prismaDouble({
+      occupations: [
+        { conversationId: SALON_A, userId: OCCUPANT },
+        { conversationId: SALON_A, userId: BLOQUE },
+      ],
+      bloquesParCreateur: [BLOQUE],
+    });
+    const announced: unknown[] = [];
+
+    await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, (changes) => { announced.push(...changes); });
+
+    expect(announced).toEqual([{ kind: 'joined', communityId: COMMUNITY, userId: OCCUPANT, role: 'member', via: 'invited' }]);
+  });
+
+  it('la seconde passe de la bascule annonce aussi ceux qu\'elle rattrape', async () => {
+    const prisma = prismaDouble({ occupations: [{ conversationId: SALON_A, userId: OCCUPANT }] });
+    const announced: unknown[] = [];
+
+    await closeSalonsAfterSwitch(
+      { prisma: prisma as never, socketIOHandler: null, announce: (changes) => { announced.push(...changes); } },
+      { communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [], now: NOW },
+    );
+
+    expect(announced).toEqual([{ kind: 'joined', communityId: COMMUNITY, userId: OCCUPANT, role: 'member', via: 'invited' }]);
+  });
+});
+
+describe('admitSalonOccupants — les occupants se lisent par pages bornées (#16740)', () => {
+  it("au-delà d'une page, la lecture se poursuit par curseur, et chaque occupant est jugé une fois", async () => {
+    const total = SALON_OCCUPANT_PAGE * 2 + 3;
+    const userIds = Array.from({ length: total }, (_, i) => `a${i.toString(16).padStart(23, '0')}`);
+    const prisma = prismaDouble({
+      occupations: [
+        ...userIds.map((userId) => ({ conversationId: SALON_A, userId })),
+        { conversationId: SALON_B, userId: userIds[0] },
+      ],
+    });
+
+    await admitSalonOccupants(prisma as never, { communityId: COMMUNITY, createdBy: CREATEUR }, NO_ANNOUNCE);
+
+    const lectures = prisma.participant.findMany.mock.calls.map((c: any) => c[0]);
+    expect(lectures).toHaveLength(3);
+    expect(lectures.every((l: any) => l.take === SALON_OCCUPANT_PAGE)).toBe(true);
+    expect(lectures[0].cursor).toBeUndefined();
+    expect(lectures[1]).toMatchObject({ cursor: { id: expect.any(String) }, skip: 1 });
+    expect(creations(prisma).map((c: any) => c.userId).sort()).toEqual([...userIds].sort());
+  });
+});
+
+describe('isBecomingGuarded — quel changement referme les salons (#16739)', () => {
+  const publique = { isPrivate: false, isActive: true };
+  it('publique vivante → privée, oui', () => {
+    expect(isBecomingGuarded(publique, { isPrivate: true })).toBe(true);
+  });
+  it('publique vivante → désactivée, oui : une désactivée garde ses salons comme une privée', () => {
+    expect(isBecomingGuarded(publique, { isActive: false })).toBe(true);
+  });
+  it('une privée désactivée : rien, elle tenait la loi depuis sa bascule', () => {
+    expect(isBecomingGuarded({ isPrivate: true, isActive: true }, { isActive: false })).toBe(false);
+  });
+  it("une désactivée rendue privée : oui — ses portes n'ont jamais fait sortir qui était déjà là", () => {
+    expect(isBecomingGuarded({ isPrivate: false, isActive: false }, { isPrivate: true })).toBe(true);
+  });
+  it("réactivée ET rendue privée d'un même geste : oui", () => {
+    expect(isBecomingGuarded({ isPrivate: false, isActive: false }, { isActive: true, isPrivate: true })).toBe(true);
+  });
+  it('réactivée ou rendue publique, ou rien de demandé : rien', () => {
+    expect(isBecomingGuarded({ isPrivate: false, isActive: false }, { isActive: true })).toBe(false);
+    expect(isBecomingGuarded({ isPrivate: true, isActive: true }, { isPrivate: false })).toBe(false);
+    expect(isBecomingGuarded({ isPrivate: true, isActive: false }, { isActive: true })).toBe(false);
+    expect(isBecomingGuarded(publique, {})).toBe(false);
+  });
+});
+
+describe('une communauté désactivée fait entrer ses occupants EN SILENCE (#16739)', () => {
+  const monde = () => prismaDouble({
+    occupations: [
+      { conversationId: SALON_A, userId: OCCUPANT },
+      { conversationId: SALON_B, userId: ANCIEN },
+    ],
+    membres: [{ id: 'cm-ancien', userId: ANCIEN, isActive: false }],
+  });
+
+  it("l'occupant entre, l'ancien membre est rendu pour sortir, et personne n'est prévenu d'un ajout à une communauté éteinte", async () => {
+    const prisma = monde();
+    const announce = jest.fn();
+
+    const outsiders = await admitSalonOccupants(
+      prisma as never,
+      { communityId: COMMUNITY, createdBy: CREATEUR, quiet: true },
+      announce,
+    );
+
+    expect(creations(prisma).map((c: any) => c.userId)).toEqual([OCCUPANT]);
+    expect(outsiders).toEqual([ANCIEN]);
+    expect(scheduleCommunityAddedAnnouncement).not.toHaveBeenCalled();
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it('la seconde passe reste silencieuse elle aussi', async () => {
+    const prisma = monde();
+    const announce = jest.fn();
+    const exitDeps = { prisma: prisma as never, socketIOHandler: null as never, announce };
+
+    await closeSalonsAfterSwitch(exitDeps as never, {
+      communityId: COMMUNITY,
+      createdBy: CREATEUR,
+      quiet: true,
+      outsiders: [],
+      now: NOW,
+    });
+
+    expect(creations(prisma).map((c: any) => c.userId)).toEqual([OCCUPANT]);
+    expect(scheduleCommunityAddedAnnouncement).not.toHaveBeenCalled();
+    expect(announce).not.toHaveBeenCalled();
   });
 });

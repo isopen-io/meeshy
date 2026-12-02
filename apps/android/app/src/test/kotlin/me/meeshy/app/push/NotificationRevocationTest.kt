@@ -90,6 +90,16 @@ class NotificationRevocationTest {
     }
 
     @Test
+    fun `an ephemeral message has a banner of its own and a server revocation still reaches it`() {
+        val ephemeralIndex = MessageNotificationId.of(type = "new_message", conversationId = convA, notificationId = n1, ephemeral = true)
+
+        assertThat(ephemeralIndex).isEqualTo(n1.hashCode())
+        assertThat(ephemeralIndex).isNotEqualTo(convA.hashCode())
+        val revocation = NotificationRevocation(notificationIds = listOf(n1), conversationIds = listOf(convA), types = listOf("new_message"))
+        assertThat(revocation.notificationManagerIds()).contains(ephemeralIndex)
+    }
+
+    @Test
     fun `two social notifications never collide on the same index`() {
         val first = MessageNotificationId.of(type = "post_comment", conversationId = "", notificationId = n1)
         val second = MessageNotificationId.of(type = "post_comment", conversationId = "", notificationId = n2)
@@ -218,5 +228,19 @@ class NotificationRevocationTest {
         )
 
         assertThat(revocation?.systemRenderedTags()).containsExactly(n1)
+    }
+
+    @Test
+    fun `a banner posted under voicemail is indexed and revoked by its conversation like a message`() {
+        val revocation = NotificationRevocation(
+            notificationIds = listOf(n1),
+            conversationIds = listOf(convA),
+            types = listOf("voicemail"),
+        )
+
+        assertThat(MessageNotificationId.of("voicemail", convA, n1)).isEqualTo(MessageNotificationId.of("new_message", convA, n1))
+        assertThat(revocation.notificationManagerIds()).containsExactly(n1.hashCode(), convA.hashCode())
+        assertThat(revocation.systemRenderedTags()).containsExactly(n1, convA)
+        assertThat(ConversationBannerExtra.of("voicemail", convA)).isEqualTo(convA)
     }
 }

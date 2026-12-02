@@ -11,9 +11,12 @@ import {
   GUIDE_MOMENT_PRIORITY_ALL,
   chooseGuideMomentAny,
   guideMomentV2,
+  guideSeenKeyV2,
   type GuideEventV2,
 } from '../../utils/game/guide-v2.js';
+import { flameGoalNextSeenKey } from '../../utils/game/flame-goal.js';
 import { GUIDE_ACTIONS, GUIDE_MOMENT_KEYS, GUIDE_MOMENT_PRIORITY } from '../../utils/game/guide.js';
+import { FLAME_FREEZE_GIFT_SEEN_KEY } from '../../utils/game/flame.js';
 import { photoMomentId, photoMomentOfGuideEvent } from '../../utils/game/photo-moments.js';
 
 const events: readonly GuideEventV2[] = [
@@ -25,10 +28,13 @@ const events: readonly GuideEventV2[] = [
   { kind: 'trophy', trophyKey: 'trophy.prestige.1' },
   { kind: 'prestige', prestige: 1, gloryGained: 1000 },
   { kind: 'atlas-stamp', language: 'ja', stamped: 4, total: 89 },
+  { kind: 'flame-freeze-gift', freezes: 1 },
+  { kind: 'offering-kept', easedDays: 3 },
+  { kind: 'flame-goal-reached', target: 7, next: 14 },
 ];
 
 describe('les moments de la vague 2', () => {
-  it('couvrent les neuf moments de la conception, sans toucher aux douze premiers', () => {
+  it('couvrent les onze moments de la conception, sans toucher aux douze premiers', () => {
     expect([...GUIDE_MOMENT_KEYS_V2].sort()).toEqual(events.map((e) => e.kind).sort());
     expect(GUIDE_MOMENT_KEYS).toHaveLength(12);
     expect(GUIDE_MOMENT_KEYS_V2.some((key) => (GUIDE_MOMENT_KEYS as readonly string[]).includes(key))).toBe(false);
@@ -119,5 +125,108 @@ describe('les moments photo', () => {
     expect(photoMomentId({ kind: 'league-up', league: 'ambre', weekKey: '2026-10-12' })).toBe('league-up:2026-10-12:ambre');
     expect(photoMomentId({ kind: 'season', season: 2 })).toBe('season:2');
     expect(photoMomentId({ kind: 'prestige', number: 3 })).toBe('prestige:3');
+  });
+});
+
+describe('le moment « Une Veilleuse t\'est offerte » (#20169)', () => {
+  const gift: GuideEventV2 = { kind: 'flame-freeze-gift', freezes: 1 };
+
+  it('porte la clé « vue » que la passerelle garde, pour ne se dire qu\'une fois', () => {
+    expect(guideMomentV2(gift, []).key).toBe(FLAME_FREEZE_GIFT_SEEN_KEY);
+  });
+
+  it('fait parler Meo, gardienne de la Flamme, et mène à la Flamme', () => {
+    expect(guideMomentV2(gift, [])).toEqual({
+      key: 'flame-freeze-gift',
+      speaker: 'meo',
+      mood: 'cheer',
+      data: { freezes: 1 },
+      action: 'see-flame',
+      presentation: 'full',
+    });
+  });
+
+  it('passe après la Flamme à risque, avant une montée de ligue', () => {
+    const rank = (key: string): number => (GUIDE_MOMENT_PRIORITY_ALL as readonly string[]).indexOf(key);
+    expect(rank('flame-freeze-gift')).toBe(rank('flame-at-risk') + 1);
+    expect(rank('flame-freeze-gift')).toBeLessThan(rank('league-promoted'));
+    expect(chooseGuideMomentAny([{ kind: 'atlas-stamp', language: 'ja', stamped: 1, total: 89 }, gift], [])?.key).toBe('flame-freeze-gift');
+  });
+
+  it('ne se photographie pas', () => {
+    expect(photoMomentOfGuideEvent(gift)).toBeNull();
+  });
+});
+
+describe('le moment « Les aïeux t\'ont gardé ton Offrande » (#20327, #17373)', () => {
+  const kept: GuideEventV2 = { kind: 'offering-kept', easedDays: 3 };
+
+  it('fait parler Mee, qui accueille, et mène à la fiche du Rêve où l\'Offrande s\'ouvre', () => {
+    expect(guideMomentV2(kept, [])).toEqual({
+      key: 'offering-kept',
+      speaker: 'mee',
+      mood: 'cheer',
+      data: { easedDays: 3 },
+      action: 'see-missions',
+      presentation: 'full',
+    });
+    expect(guideMomentV2(kept, ['offering-kept']).presentation).toBe('short');
+  });
+
+  it('accueille avant de parler de la Flamme éteinte, et passe devant le retour de la vague 1', () => {
+    const rank = (key: string): number => (GUIDE_MOMENT_PRIORITY_ALL as readonly string[]).indexOf(key);
+    expect(rank('offering-kept')).toBe(rank('flame-out') - 1);
+    expect(rank('offering-kept')).toBeGreaterThan(rank('season-end'));
+    const opening = [{ kind: 'flame-out', lostDays: 0, relightPrice: 100, canRelight: true } as const, { kind: 'return-after-absence', daysAway: 9 } as const, kept];
+    expect(chooseGuideMomentAny(opening, [])?.key).toBe('offering-kept');
+    expect(chooseGuideMomentAny(opening, ['offering-kept', 'flame-out', 'return-after-absence'])?.key).toBe('offering-kept');
+  });
+
+  it('ne se photographie pas', () => {
+    expect(photoMomentOfGuideEvent(kept)).toBeNull();
+  });
+});
+
+describe('le moment « Tes aïeux saluent ta Flamme » (#20546, #20548)', () => {
+  const reached: GuideEventV2 = { kind: 'flame-goal-reached', target: 7, next: 14 };
+
+  it('fait parler Mee et Meo ensemble, fiers, et mène à la Flamme où la marche suivante se choisit', () => {
+    expect(guideMomentV2(reached, [])).toEqual({
+      key: 'flame-goal-reached',
+      speaker: 'duo',
+      mood: 'proud',
+      data: { target: 7, next: 14 },
+      action: 'see-flame',
+      presentation: 'full',
+    });
+  });
+
+  it('se dit « vu » par la clé de l\'objectif atteint, celle que la carte de la Flamme lit aussi', () => {
+    expect(guideSeenKeyV2(reached)).toBe(flameGoalNextSeenKey(7));
+    expect(guideSeenKeyV2({ kind: 'flame-goal-reached', target: 30, next: 100 })).toBe('flame-goal-next-30');
+    expect(guideMomentV2(reached, [flameGoalNextSeenKey(7)]).presentation).toBe('short');
+    expect(guideMomentV2(reached, ['flame-goal-reached']).presentation).toBe('full');
+  });
+
+  it('garde la clé de chaque autre moment : son genre', () => {
+    for (const event of events.filter((e) => e.kind !== 'flame-goal-reached')) expect(guideSeenKeyV2(event)).toBe(event.kind);
+    expect(guideSeenKeyV2({ kind: 'flame-at-risk', days: 3 })).toBe('flame-at-risk');
+  });
+
+  it('passe après la Veilleuse offerte, avant une montée de ligue', () => {
+    const rank = (key: string): number => (GUIDE_MOMENT_PRIORITY_ALL as readonly string[]).indexOf(key);
+    expect(rank('flame-goal-reached')).toBe(rank('flame-freeze-gift') + 1);
+    expect(rank('flame-goal-reached')).toBeLessThan(rank('league-promoted'));
+  });
+
+  it('un objectif déjà salué cède la place à un moment inédit, et se redit en court s\'il est seul', () => {
+    const stamp: GuideEventV2 = { kind: 'atlas-stamp', language: 'ja', stamped: 1, total: 89 };
+    expect(chooseGuideMomentAny([stamp, reached], [])?.key).toBe('flame-goal-reached');
+    expect(chooseGuideMomentAny([stamp, reached], [flameGoalNextSeenKey(7)])?.key).toBe('atlas-stamp');
+    expect(chooseGuideMomentAny([reached], [flameGoalNextSeenKey(7)])?.presentation).toBe('short');
+  });
+
+  it('ne se photographie pas : la Flamme a ses propres formes', () => {
+    expect(photoMomentOfGuideEvent(reached)).toBeNull();
   });
 });

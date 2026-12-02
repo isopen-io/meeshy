@@ -3,6 +3,8 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { InfoNoted, type InfoHint } from '@/components/info-hint';
+import { MeeshShortfall } from '@/components/meesh-shortfall';
 import { PackDetailsSheet } from '@/components/pack-details-sheet';
 import { ApiError } from '@/lib/api/client';
 import type { ApiResult } from '@/lib/api/http';
@@ -50,6 +52,8 @@ export type PackInspection<P extends ShopPack> = {
   toggle(pack: P): Promise<boolean>;
   busy(pack: P): boolean;
   actionOf(pack: P): PackAction;
+  /** Les Meeshes qui manquent pour l'acheter (#20527) ; `null` : rien ne manque, ou le solde est inconnu. */
+  shortfall(pack: P): number | null;
   readonly notice: string;
 };
 
@@ -89,6 +93,8 @@ export type PackShopAdapter<P extends ShopPack> = {
   unlock?(pack: P): string | null;
   /** `true` = le pack n'est pas encore débloqué : ni « Installer » ni « Acheter » ne s'offrent (le serveur refuserait). */
   locked?(pack: P): boolean;
+  /** Les Meeshes qui manquent pour acheter ce pack, au solde servi (#20527) ; `null` ou absent : rien ne manque, ou le solde est inconnu. */
+  shortfall?(pack: P): number | null;
   /**
    * Le geste qui REMPLACE « Retirer » sur un pack installé que le compte tient en place (l'atmosphère choisie, #10163 PP7) ;
    * `null` ou absent : le geste ordinaire.
@@ -122,6 +128,7 @@ export function PackShop<P extends ShopPack>({
   adapter,
   language,
   hint,
+  hintNote,
   empty,
   footer,
   focusSlug,
@@ -130,6 +137,8 @@ export function PackShop<P extends ShopPack>({
   readonly language: InterfaceLanguage;
   /** Ce qu'installer et retirer changent : la phrase d'orientation de la boutique, lue au repos (règle 7 de l'épure, #17594). */
   readonly hint?: string;
+  /** Le détail secondaire de cette phrase, derrière un (i) nommé par sa question (épure #17584). */
+  readonly hintNote?: InfoHint;
   /** Ce que dit une boutique sans pack — un ancien serveur compris. */
   readonly empty?: string;
   readonly footer?: ReactNode;
@@ -153,6 +162,7 @@ export function PackShop<P extends ShopPack>({
   });
 
   const unlockOf = (pack: P): string | null => adapter.unlock?.(pack) ?? null;
+  const shortOf = (pack: P): number | null => adapter.shortfall?.(pack) ?? null;
   const needsPurchase = (pack: P): boolean =>
     adapter.purchase !== undefined && (adapter.price?.(pack) ?? null) !== null && adapter.owned?.(pack) === false;
 
@@ -262,6 +272,7 @@ export function PackShop<P extends ShopPack>({
           toggle,
           busy: (pack) => flying.has(pack.slug),
           actionOf,
+          shortfall: (pack) => (actionOf(pack).kind === 'buy' ? shortOf(pack) : null),
           notice,
         };
   const openable = (pack: P): boolean => adapter.inspector !== undefined && adapter.inspectable?.(pack) === true;
@@ -270,9 +281,11 @@ export function PackShop<P extends ShopPack>({
   return (
     <div data-pack-shop={adapter.domain} className="flex flex-col gap-4">
       {hint === undefined ? null : (
-        <p data-shop-hint className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-          {hint}
-        </p>
+        <InfoNoted note={hintNote}>
+          <span data-shop-hint className="block text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+            {hint}
+          </span>
+        </InfoNoted>
       )}
       <p className="text-caption empty:hidden" role="status" aria-live="polite" style={{ color: kept ? 'var(--color-ios-ink-2)' : 'var(--ios-error)' }}>
         {notice}
@@ -313,6 +326,7 @@ export function PackShop<P extends ShopPack>({
             const price = adapter.price?.(pack) ?? null;
             const action = actionOf(pack);
             const toBuy = action.kind === 'buy';
+            const short = toBuy ? shortOf(pack) : null;
             return (
               <li
                 key={pack.slug}
@@ -355,6 +369,7 @@ export function PackShop<P extends ShopPack>({
                         {unlockOf(pack)}
                       </p>
                     )}
+                    {short === null ? null : <MeeshShortfall language={language} missing={short} />}
                     <p className="text-caption" style={{ color: 'var(--color-ios-ink-3)' }}>
                       {[...(adapter.rowMeta ?? adapter.meta)(pack), ...(price === null ? [] : [adapter.owned?.(pack) === false ? translateStickerPacks(language, 'packs.price', { price: String(price) }) : translateStickerPacks(language, 'packs.owned')])].join(' · ')}
                     </p>
@@ -414,6 +429,8 @@ export function PackShop<P extends ShopPack>({
           description={adapter.description(detailsPack)}
           facts={adapter.meta(detailsPack)}
           unlock={unlockOf(detailsPack)}
+          shortfall={actionOf(detailsPack).kind === 'buy' ? shortOf(detailsPack) : null}
+          language={language}
           action={actionOf(detailsPack)}
           busy={flying.has(detailsPack.slug)}
           pressed={detailsPack.installed}

@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import androidx.work.WorkManager
+import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -28,8 +29,12 @@ import me.meeshy.sdk.mention.MentionSearch
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.sdk.model.ContentOrigin
+import me.meeshy.sdk.model.ParticipantPermissions
 import me.meeshy.sdk.model.ConversationDraft
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.MessageEffectFlags
+import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.reaction.InMemoryRecentEmojiStore
 import me.meeshy.sdk.session.InMemoryAnonymousSessionStore
@@ -65,11 +70,12 @@ class ChatComposerControllerTest {
         user: MeeshyUser? = me,
         drafts: Map<String, ConversationDraft> = emptyMap(),
         identifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
+        endToEnd: EndToEndThreadAccess = EndToEndThreadAccess.None,
     ): Rig {
         val flow = MutableStateFlow(initial)
         val messages = MutableStateFlow(loaded)
         val repo = mockk<MessageRepository>(relaxed = true)
-        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         coEvery { repo.editOptimistic(any(), any()) } returns true
         val session = mockk<SessionRepository>()
         every { session.currentUser } returns MutableStateFlow(user)
@@ -79,7 +85,7 @@ class ChatComposerControllerTest {
         val workManager = mockk<WorkManager>(relaxed = true)
         val draftStore = InMemoryConversationDraftStore(drafts)
         val uploads = mockk<MediaUploadQueue>(relaxed = true)
-        coEvery { uploads.enqueue(any(), any(), any()) } returns "upload-cmid"
+        coEvery { uploads.enqueue(any(), any(), any(), provenance = any()) } returns "upload-cmid"
         val clock = object : CacheClock {
             override fun nowMillis(): Long = NOW
         }
@@ -102,6 +108,7 @@ class ChatComposerControllerTest {
             composerText = holder,
             recentEmojis = recents,
             languageIdentifier = identifier,
+            endToEnd = endToEnd,
         )
         return Rig(controller, flow, messages, repo, socket, workManager, draftStore, uploads, holder, recents)
     }
@@ -116,7 +123,7 @@ class ChatComposerControllerTest {
         r.controller.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "bonjour", any(), me, null) }
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "bonjour", any(), me, null, origin = any()) }
         assertThat(r.text.text).isEmpty()
         assertThat(r.text.revision).isEqualTo(1)
         assertThat(r.state.lastSelfSentAtMillis).isEqualTo(NOW)
@@ -131,7 +138,7 @@ class ChatComposerControllerTest {
         r.controller.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Hello there my dear friend", "en", me, null) }
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Hello there my dear friend", "en", me, null, origin = any()) }
     }
 
     @Test
@@ -142,7 +149,7 @@ class ChatComposerControllerTest {
         r.controller.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Hello there my dear friend", "fr", me, null) }
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Hello there my dear friend", "fr", me, null, origin = any()) }
     }
 
     @Test
@@ -154,7 +161,7 @@ class ChatComposerControllerTest {
         r.controller.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Hello there my dear friend", "es", me, null) }
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Hello there my dear friend", "es", me, null, origin = any()) }
     }
 
     @Test
@@ -168,8 +175,8 @@ class ChatComposerControllerTest {
         signedOut.controller.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { blank.repo.sendOptimistic(any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { signedOut.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { blank.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
+        coVerify(exactly = 0) { signedOut.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
         assertThat(signedOut.text.text).isEqualTo("hello")
     }
 
@@ -183,14 +190,37 @@ class ChatComposerControllerTest {
         r.controller.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
         assertThat(r.text.text).isEqualTo("too soon")
+    }
+
+    /** #18975 — un envoi chiffré qui n'a pas pu partir rend le texte et la réponse au composeur : rien de saisi n'est perdu. */
+    @Test
+    fun `an end to end send that fails gives the text and the reply back to the composer`() = runTest {
+        val e2ee = ChatUiState(
+            conversationId = "c1",
+            encryptionMode = "e2ee",
+            endToEndAvailable = true,
+            directPeerUserId = "64f0c0ffee0000000000bbbb",
+            replyingToMessageId = "m0",
+        )
+        val r = rig(initial = e2ee)
+        r.controller.onDraftChange("rendez-vous à 8 h")
+
+        r.controller.send()
+        advanceUntilIdle()
+
+        assertThat(r.text.text).isEqualTo("rendez-vous à 8 h")
+        assertThat(r.state.replyingToMessageId).isEqualTo("m0")
+        assertThat(r.state.errorMessage).isNull()
+        assertThat(r.controller.endToEndSendRefusals.value).isEqualTo(1)
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
     }
 
     @Test
     fun `a failing repository surfaces the error and the draft is already cleared`() = runTest {
         val r = rig()
-        coEvery { r.repo.sendOptimistic(any(), any(), any(), any(), any()) } throws RuntimeException("disk full")
+        coEvery { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } throws RuntimeException("disk full")
         r.controller.onDraftChange("hello")
 
         r.controller.send()
@@ -212,7 +242,7 @@ class ChatComposerControllerTest {
         r.controller.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "yes", any(), me, "m1") }
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "yes", any(), me, "m1", origin = any()) }
         assertThat(r.state.replyingToMessageId).isNull()
     }
 
@@ -250,7 +280,7 @@ class ChatComposerControllerTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) { r.repo.editOptimistic("m1", "fixed") }
-        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
         assertThat(r.state.editingMessageId).isNull()
         assertThat(r.text.text).isEmpty()
     }
@@ -334,7 +364,7 @@ class ChatComposerControllerTest {
         advanceUntilIdle()
 
         assertThat(pills.toSet()).containsExactly("fr")
-        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", text, "fr", me, null) }
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", text, "fr", me, null, origin = any()) }
     }
 
     @Test
@@ -346,7 +376,7 @@ class ChatComposerControllerTest {
         r.controller.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Recette offline Android", "es", me, null) }
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Recette offline Android", "es", me, null, origin = any()) }
     }
 
     @Test
@@ -413,6 +443,34 @@ class ChatComposerControllerTest {
     }
 
     @Test
+    fun `a pasted draft leaves declared pasted, and the next typed one typed`() = runTest {
+        val r = rig()
+        r.holder.pasted()
+        r.controller.onDraftChange("https://horaires.example/ligne-4")
+        r.controller.send()
+        advanceUntilIdle()
+        r.controller.onDraftChange("merci")
+        r.controller.send()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            r.repo.sendOptimistic("c1", "https://horaires.example/ligne-4", any(), me, null, origin = ContentOrigin.PASTED)
+        }
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "merci", any(), me, null, origin = ContentOrigin.TYPED) }
+    }
+
+    @Test
+    fun `a restored draft declares no origin`() = runTest {
+        val r = rig(drafts = mapOf("c1" to ConversationDraft(conversationId = "c1", text = "unsent")))
+        r.controller.restoreStoredDraft()
+
+        r.controller.send()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "unsent", any(), me, null, origin = null) }
+    }
+
+    @Test
     fun `the stored draft is restored into an idle composer`() = runTest {
         val r = rig(drafts = mapOf("c1" to ConversationDraft(conversationId = "c1", text = "unsent", replyToId = "m9")))
 
@@ -462,6 +520,41 @@ class ChatComposerControllerTest {
 
     // --- end-to-end encryption (#13110) --------------------------------------------------------
 
+    /** #20182 (2) — l'effet du geste (vue unique, éphémère, flou) part avec l'envoi chiffré, pour qu'une redirection le garde. */
+    @Test
+    fun `an end to end send carries the pending effect of the gesture`() = runTest {
+        val viewOnce = MessageEffects(flags = MessageEffectFlags.VIEW_ONCE, maxViewOnceCount = 1)
+        val carried = mutableListOf<MessageEffects>()
+        val endToEnd = object : EndToEndThreadAccess by EndToEndThreadAccess.None {
+            override suspend fun sendText(
+                conversationId: String,
+                peerUserId: String,
+                text: String,
+                language: String?,
+                sender: MeeshyUser,
+                replyToId: String?,
+                effects: MessageEffects,
+            ): String {
+                carried += effects
+                return "cid_1"
+            }
+        }
+        val e2ee = ChatUiState(
+            conversationId = "c1",
+            encryptionMode = "e2ee",
+            endToEndAvailable = true,
+            directPeerUserId = "64f0c0ffee0000000000bbbb",
+            pendingEffects = viewOnce,
+        )
+        val r = rig(initial = e2ee, endToEnd = endToEnd)
+        r.controller.onDraftChange("vu une fois")
+
+        r.controller.send()
+        advanceUntilIdle()
+
+        assertThat(carried).containsExactly(viewOnce)
+    }
+
     @Test
     fun `an end-to-end conversation sends no text — nothing leaves the device`() = runTest {
         val r = rig(initial = ChatUiState(conversationId = "c1", encryptionMode = "e2ee"))
@@ -470,7 +563,7 @@ class ChatComposerControllerTest {
         r.controller.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
         verify(exactly = 0) { r.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
     }
 
@@ -503,6 +596,32 @@ class ChatComposerControllerTest {
         assertThat(state.viewerMayWrite).isTrue()
     }
 
+    // --- guest families (#13531) ---------------------------------------------------------------
+
+    @Test
+    fun `a large paste of a guest whose link closes text files stays in the field instead of becoming a txt`() = runTest {
+        val guest = ParticipantPermissions.defaultUser.copy(allowedAttachmentKinds = listOf("audio"))
+        val r = rig(initial = ChatUiState(conversationId = "c1", composerPermissions = guest))
+        val pasted = "a".repeat(LargePasteDetector.MIN_TOTAL_LENGTH + 1)
+
+        r.controller.onDraftChange(pasted)
+
+        assertThat(r.state.clipboardContent).isNull()
+        assertThat(r.text.text).isEqualTo(pasted)
+    }
+
+    @Test
+    fun `a large paste of a guest whose link opens text files is still folded into a txt`() = runTest {
+        val guest = ParticipantPermissions.defaultUser.copy(allowedAttachmentKinds = listOf("text", "audio"))
+        val r = rig(initial = ChatUiState(conversationId = "c1", composerPermissions = guest))
+        val pasted = "a".repeat(LargePasteDetector.MIN_TOTAL_LENGTH + 1)
+
+        r.controller.onDraftChange(pasted)
+
+        assertThat(r.state.clipboardContent?.text).isEqualTo(pasted)
+        assertThat(r.text.text).isEmpty()
+    }
+
     // --- sticker (#14334) -----------------------------------------------------------------------
 
     private fun stickerFile(): java.io.File =
@@ -514,7 +633,7 @@ class ChatComposerControllerTest {
         val file = stickerFile()
         val sticker = MessageSticker(templateId = "mee.mee-coucou", emoji = "👋")
         val item = slot<MediaUploadItem>()
-        coEvery { r.uploads.enqueue(capture(item), any(), any()) } returns "upload-cmid"
+        coEvery { r.uploads.enqueue(capture(item), any(), any(), provenance = any()) } returns "upload-cmid"
         val attachments = slot<List<ApiMessageAttachment>>()
 
         r.controller.sendSticker(file, "image/png", sticker, 512, 512)
@@ -527,7 +646,7 @@ class ChatComposerControllerTest {
                 conversationId = "c1", content = "", originalLanguage = "fr", sender = me, replyToId = "r1",
                 storyReplyToId = any(), forwardedFromId = any(), forwardedFromConversationId = any(), effects = any(),
                 messageType = "image", attachmentUploadCmids = listOf("upload-cmid"), attachments = capture(attachments),
-                location = any(), forwardedAttachmentIds = any(), sticker = sticker,
+                location = any(), forwardedAttachmentIds = any(), sticker = sticker, origin = any(),
             )
         }
         val bubble = attachments.captured.single()
@@ -545,7 +664,7 @@ class ChatComposerControllerTest {
         r.controller.sendSticker(stickerFile(), "image/png", MessageSticker(emoji = "🔥"), 512, 512)
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { r.uploads.enqueue(any(), any(), any()) }
+        coVerify(exactly = 0) { r.uploads.enqueue(any(), any(), any(), provenance = any()) }
         verify(exactly = 0) { r.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
     }
 
@@ -562,7 +681,7 @@ class ChatComposerControllerTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) {
-            r.repo.sendOptimistic(conversationId = "c1", content = "", originalLanguage = any(), sender = me, location = tourEiffel)
+            r.repo.sendOptimistic(conversationId = "c1", content = "", originalLanguage = any(), sender = me, location = tourEiffel, origin = any())
         }
         assertThat(r.controller.pendingPlace.value).isNull()
     }
@@ -577,7 +696,7 @@ class ChatComposerControllerTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) {
-            r.repo.sendOptimistic(conversationId = "c1", content = "rendez-vous ici", originalLanguage = any(), sender = me, location = tourEiffel)
+            r.repo.sendOptimistic(conversationId = "c1", content = "rendez-vous ici", originalLanguage = any(), sender = me, location = tourEiffel, origin = any())
         }
     }
 
@@ -590,7 +709,7 @@ class ChatComposerControllerTest {
         r.controller.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
     }
 
     @Test
@@ -601,7 +720,7 @@ class ChatComposerControllerTest {
         r.controller.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
     }
 
     private companion object {

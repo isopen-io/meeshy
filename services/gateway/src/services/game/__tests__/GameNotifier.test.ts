@@ -1,6 +1,6 @@
 /**
- * LES NOTIFICATIONS DU JEU (#9490) — cinq types, au plus UNE par jour et par destinataire (le
- * jour de son fuseau) — hors les duos et la mission du jour (#9541, #9539) —, jamais pour un compte
+ * LES NOTIFICATIONS DU JEU (#9490) — six types, au plus DEUX par jour et par destinataire (le
+ * jour de son fuseau) — hors l'action d'un autre et les exploits (#17368) —, jamais pour un compte
  * « Jeu masqué » ni qui a coupé « Jeu », dans la
  * langue de cadrage du destinataire, sans jamais nommer un joueur de ligue ni dire une heure.
  *
@@ -149,41 +149,84 @@ describe('une étape de saison atteinte', () => {
   });
 });
 
-describe('au plus UNE notification de jeu par jour et par destinataire', () => {
-  it('la deuxième du même jour est écartée : un résultat de ligue et une étape de saison se partagent le créneau', async () => {
-    const { notifier, sent } = world();
-    expect(await notifier.notify(leagueResult(), NOW)).toBe('sent');
-    expect(await notifier.notify(step(), new Date(NOW.getTime() + 3_600_000))).toBe('skipped:daily-cap');
-    expect(await notifier.notify(step({ step: 13 }), new Date(NOW.getTime() + 7_200_000))).toBe('skipped:daily-cap');
-    expect(sent).toHaveLength(1);
-  });
+describe('au plus DEUX notifications de jeu par jour et par destinataire (décision porteur 2026-11-10, #17368)', () => {
+  const kept = leagueResult({ zone: 'safe' });
 
-  it('le lendemain, une nouvelle part', async () => {
+  it('la troisième du même jour est écartée : un maintien de ligue et deux étapes de saison se partagent les deux créneaux', async () => {
     const { notifier, sent } = world();
-    await notifier.notify(leagueResult(), NOW);
-    await notifier.notify(step(), new Date(NOW.getTime() + 86_400_000));
+    expect(await notifier.notify(kept, NOW)).toBe('sent');
+    expect(await notifier.notify(step(), new Date(NOW.getTime() + 3_600_000))).toBe('sent');
+    expect(await notifier.notify(step({ step: 13 }), new Date(NOW.getTime() + 7_200_000))).toBe('skipped:daily-cap');
     expect(sent).toHaveLength(2);
   });
 
+  it('le lendemain, deux nouvelles partent', async () => {
+    const { notifier, sent } = world();
+    await notifier.notify(kept, NOW);
+    await notifier.notify(step(), NOW);
+    expect(await notifier.notify(step({ step: 13 }), new Date(NOW.getTime() + 86_400_000))).toBe('sent');
+    expect(await notifier.notify(step({ step: 14 }), new Date(NOW.getTime() + 86_400_000))).toBe('sent');
+    expect(sent).toHaveLength(4);
+  });
+
   it('le jour est celui du FUSEAU du destinataire, pas celui du serveur', async () => {
-    // 23 h 30 UTC le 14 = 8 h 30 le 15 à Tokyo : à 20 minutes d'écart, deux jours pour lui.
-    const tokyo = world({ recipient: { timezone: 'Asia/Tokyo' } });
     const late = new Date('2026-10-14T14:50:00Z'); // 23 h 50 le 14 à Tokyo
     const early = new Date('2026-10-14T15:10:00Z'); // 0 h 10 le 15 à Tokyo
-    await tokyo.notifier.notify(leagueResult(), late);
-    expect(await tokyo.notifier.notify(step(), early)).toBe('sent');
+    const tokyo = world({ recipient: { timezone: 'Asia/Tokyo' } });
+    await tokyo.notifier.notify(kept, late);
+    await tokyo.notifier.notify(step(), late);
+    expect(await tokyo.notifier.notify(step({ step: 13 }), early)).toBe('sent');
 
     const utc = world({ recipient: { timezone: 'UTC' } });
-    await utc.notifier.notify(leagueResult(), late);
-    expect(await utc.notifier.notify(step(), early)).toBe('skipped:daily-cap');
+    await utc.notifier.notify(kept, late);
+    await utc.notifier.notify(step(), late);
+    expect(await utc.notifier.notify(step({ step: 13 }), early)).toBe('skipped:daily-cap');
   });
 
   it('deux destinataires ne se partagent pas le plafond', async () => {
     const { db, notifier, sent } = world();
     seedUser(db, { isActive: true, deletedAt: null, systemLanguage: 'fr' }, '68a000000000000000000009');
-    await notifier.notify(leagueResult(), NOW);
-    await notifier.notify(leagueResult({ recipientId: '68a000000000000000000009' }), NOW);
-    expect(sent.map((s) => s.userId)).toEqual([USER, '68a000000000000000000009']);
+    await notifier.notify(kept, NOW);
+    await notifier.notify(step(), NOW);
+    await notifier.notify(leagueResult({ zone: 'safe', recipientId: '68a000000000000000000009' }), NOW);
+    expect(sent.map((s) => s.userId)).toEqual([USER, USER, '68a000000000000000000009']);
+  });
+
+  it('un EXPLOIT de ligue (coupe ou montée) part même quand les deux créneaux sont pris, et n’en prend aucun', async () => {
+    const { notifier, sent, taken } = world();
+    expect(await notifier.notify(leagueResult({ zone: 'promotion' }), NOW)).toBe('sent');
+    expect([...taken.keys()].filter((key) => key.includes(':day:'))).toEqual([]);
+
+    await notifier.notify(step(), NOW);
+    await notifier.notify(step({ step: 13 }), NOW);
+    expect(await notifier.notify(leagueResult({ weekKey: '2026-10-12', zone: 'safe', cup: 'gold' }), NOW)).toBe('sent');
+    expect(sent.map((s) => s.type)).toEqual(['game_league_result', 'game_season_step', 'game_season_step', 'game_league_result']);
+  });
+
+  it('un maintien ou une descente de ligue n’est pas un exploit : il compte', async () => {
+    const { notifier } = world();
+    await notifier.notify(step(), NOW);
+    await notifier.notify(step({ step: 13 }), NOW);
+    expect(await notifier.notify(leagueResult({ zone: 'relegation' }), NOW)).toBe('skipped:daily-cap');
+  });
+
+  it('un refus rend le créneau qu’il avait pris, et seulement celui-là', async () => {
+    const db: FakeGameDb = fakeGameDb();
+    seedUser(db, { isActive: true, deletedAt: null, systemLanguage: 'en', timezone: 'UTC' }, USER);
+    const outcomes = ['create', 'decline', 'create', 'create'];
+    const taken = new Map<string, string>();
+    const throttle = {
+      setnx: async (key: string, value: string) => (taken.has(key) ? false : (taken.set(key, value), true)),
+      del: async (key: string) => void taken.delete(key),
+    };
+    const notifications = { createNotification: async () => (outcomes.shift() === 'decline' ? null : ({ id: 'n' } as never)) };
+    const notifier = new GameNotifier(db.prisma, { notifications: () => notifications as never, throttle });
+
+    expect(await notifier.notify(step({ step: 1 }), NOW)).toBe('sent');
+    expect(await notifier.notify(step({ step: 2 }), NOW)).toBe('skipped:declined');
+    expect(await notifier.notify(step({ step: 3 }), NOW)).toBe('sent');
+    expect(await notifier.notify(step({ step: 4 }), NOW)).toBe('skipped:daily-cap');
+    expect([...taken.keys()].filter((key) => key.includes(':day:'))).toHaveLength(2);
   });
 });
 
@@ -314,7 +357,7 @@ describe('le créneau du jour ne se brûle pas sur une notification qui n’a pa
 });
 
 
-describe('les duos SORTENT du plafond (décision porteur 2026-10-06, #9541)', () => {
+describe('les duos SORTENT du plafond : l’action d’un autre (#9541, #17368)', () => {
   it('une invitation et une acceptation de duo partent le même jour qu’un résultat de ligue', async () => {
     const { notifier, sent } = world();
     expect(await notifier.notify(leagueResult(), NOW)).toBe('sent');
@@ -325,11 +368,13 @@ describe('les duos SORTENT du plafond (décision porteur 2026-10-06, #9541)', ()
     expect(sent.map((s) => s.type)).toEqual(['game_league_result', 'game_duo_invited', 'game_duo_accepted']);
   });
 
-  it('un duo ne prend pas le créneau du jour : le résultat de ligue qui suit part', async () => {
+  it('un duo ne prend pas de créneau du jour, et part quand les deux sont pris', async () => {
     const { notifier, taken } = world();
     await notifier.notify(invited(), NOW);
     expect([...taken.keys()].filter((key) => key.includes(':day:'))).toEqual([]);
-    expect(await notifier.notify(leagueResult(), new Date(NOW.getTime() + 3_600_000))).toBe('sent');
+    await notifier.notify(step(), NOW);
+    await notifier.notify(step({ step: 13 }), NOW);
+    expect(await notifier.notify(invited({ duoId: 'duo-3' }), new Date(NOW.getTime() + 3_600_000))).toBe('sent');
   });
 
   it('reste annoncé UNE fois par duo, et muet pour « Jeu masqué » ou « Jeu » coupé', async () => {
@@ -393,16 +438,13 @@ describe('la mission personnelle du jour (#9539)', () => {
     for (const forbidden of ['activeHours', 'habit', 'histogram', 'usage']) expect(wire).not.toContain(forbidden);
   });
 
-  it('sort du plafond : elle part le même jour qu’un résultat de ligue, et ne prend pas le créneau', async () => {
+  it('compte dans les deux du jour : elle n’est ni un exploit ni l’action d’un autre (#17368)', async () => {
     const { notifier, sent, taken } = world();
-    expect(await notifier.notify(leagueResult(), NOW)).toBe('sent');
-    expect(await notifier.notify(windowEvent(), new Date(NOW.getTime() + 3_600_000))).toBe('sent');
-    expect(sent.map((s) => s.type)).toEqual(['game_league_result', 'game_mission_window']);
-
-    const free = world();
-    await free.notifier.notify(windowEvent(), NOW);
-    expect([...free.taken.keys()].filter((key) => key.includes(':day:'))).toEqual([]);
-    expect(taken.size).toBeGreaterThan(0);
+    expect(await notifier.notify(windowEvent(), NOW)).toBe('sent');
+    expect([...taken.keys()].filter((key) => key.includes(':day:'))).toHaveLength(1);
+    expect(await notifier.notify(leagueResult({ zone: 'safe' }), new Date(NOW.getTime() + 3_600_000))).toBe('sent');
+    expect(await notifier.notify(step(), new Date(NOW.getTime() + 7_200_000))).toBe('skipped:daily-cap');
+    expect(sent.map((s) => s.type)).toEqual(['game_mission_window', 'game_league_result']);
   });
 
   it('s’annonce UNE fois par mission', async () => {
@@ -423,8 +465,155 @@ describe('la mission personnelle du jour (#9539)', () => {
     expect(off.sent).toEqual([]);
   });
 
+  it('se tait un jour où la Flamme est en veille, sans prendre de créneau ; les résultats partent (#17372)', async () => {
+    const paused = world({ recipient: { flamePauseFrom: NOW.toISOString().slice(0, 10), flamePauseUntil: NOW.toISOString().slice(0, 10) } });
+    expect(await paused.notifier.notify(windowEvent(), NOW)).toBe('skipped:flame-paused');
+    expect([...paused.taken.keys()]).toEqual([]);
+    expect(await paused.notifier.notify(leagueResult({ zone: 'safe' }), NOW)).toBe('sent');
+    expect(paused.sent.map((s) => s.type)).toEqual(['game_league_result']);
+  });
+
+  it('repart le lendemain de la veille, et une veille vide ne tait rien', async () => {
+    const yesterday = new Date(NOW.getTime() - 86_400_000).toISOString().slice(0, 10);
+    const after = world({ recipient: { flamePauseFrom: yesterday, flamePauseUntil: yesterday } });
+    expect(await after.notifier.notify(windowEvent(), NOW)).toBe('sent');
+    const empty = world({ recipient: { flamePauseFrom: NOW.toISOString().slice(0, 10), flamePauseUntil: yesterday } });
+    expect(await empty.notifier.notify(windowEvent(), NOW)).toBe('sent');
+  });
+
   it('un refus du service (Ne pas déranger) est rendu tel quel', async () => {
     const { notifier } = world({ declines: true });
     expect(await notifier.notify(windowEvent(), NOW)).toBe('skipped:declined');
+  });
+
+  describe('dit la Flamme quand elle brûle (#20575)', () => {
+    const flame = (days: number, lastStreakDate: string) => ({
+      systemLanguage: 'fr',
+      timezone: 'Europe/Paris',
+      currentStreakDays: days,
+      longestStreakDays: days,
+      lastStreakDate: new Date(`${lastStreakDate}T00:00:00Z`),
+    });
+
+    it('une Flamme de douze jours, pas encore entretenue aujourd’hui : « Ta Flamme brûle depuis 12 jours »', async () => {
+      const { notifier, sent } = world({ recipient: flame(12, '2026-10-13') });
+      expect(await notifier.notify(windowEvent(), NOW)).toBe('sent');
+      expect(sent[0]!.content).toBe(
+        'Un acte rien que pour toi : envoyer des messages vocaux, entre 18:00 et 20:00. Ta Flamme brûle depuis 12 jours.',
+      );
+    });
+
+    it('déjà entretenue aujourd’hui, elle se dit aussi', async () => {
+      const { notifier, sent } = world({ recipient: flame(5, '2026-10-14') });
+      await notifier.notify(windowEvent(), NOW);
+      expect(sent[0]!.content).toContain('Ta Flamme brûle depuis 5 jours.');
+    });
+
+    it('éteinte (deux jours manqués sans Veilleuse), elle ne se dit pas : la hauteur servie est 0', async () => {
+      const { notifier, sent } = world({ recipient: flame(12, '2026-10-11') });
+      await notifier.notify(windowEvent(), NOW);
+      expect(sent[0]!.content).toBe('Un acte rien que pour toi : envoyer des messages vocaux, entre 18:00 et 20:00.');
+    });
+
+    it('d’un seul jour, elle ne se dit pas encore', async () => {
+      const { notifier, sent } = world({ recipient: flame(1, '2026-10-13') });
+      await notifier.notify(windowEvent(), NOW);
+      expect(sent[0]!.content).not.toContain('Flamme');
+    });
+
+    it('dans la langue de cadrage du destinataire', async () => {
+      const { notifier, sent } = world({ recipient: { ...flame(12, '2026-10-13'), systemLanguage: 'en' } });
+      await notifier.notify(windowEvent(), NOW);
+      expect(sent[0]!.content).toContain('12');
+      expect(sent[0]!.content).toContain('Flame');
+      expect(sent[0]!.lang).toBe('en');
+    });
+
+    it('les autres notifications du Jeu ne disent pas la Flamme', async () => {
+      const { notifier, sent } = world({ recipient: flame(12, '2026-10-13') });
+      await notifier.notify(leagueResult({ zone: 'safe' }), NOW);
+      expect(sent[0]!.content).toBe(notificationString('fr', 'game.leagueStayed'));
+    });
+  });
+});
+
+describe('le rappel du soir de la Flamme (#17368, #20612)', () => {
+  /** 19 h à Paris le 2026-10-14 (UTC+2). */
+  const EVENING = new Date('2026-10-14T17:00:00Z');
+  const evening = (dayKey = '2026-10-14'): GameNotificationEvent => ({ kind: 'flame-evening', recipientId: USER, dayKey });
+  const flame = (days: number, lastStreakDate: string, over: Record<string, unknown> = {}) => ({
+    systemLanguage: 'fr',
+    timezone: 'Europe/Paris',
+    currentStreakDays: days,
+    longestStreakDays: days,
+    lastStreakDate: new Date(`${lastStreakDate}T00:00:00Z`),
+    ...over,
+  });
+
+  it('dit la hauteur de la Flamme et mène à sa fiche, dans la langue de cadrage du destinataire', async () => {
+    const { notifier, sent } = world({ recipient: flame(12, '2026-10-13') });
+    expect(await notifier.notify(evening(), EVENING)).toBe('sent');
+    expect(sent[0]).toMatchObject({
+      type: 'game_flame_evening',
+      lang: 'fr',
+      content: 'Ta Flamme brûle depuis 12 jours. Un geste ce soir la garde allumée.',
+      metadata: { action: 'view_details', route: 'progression', gameSection: 'flame', dayKey: '2026-10-14' },
+      collapseId: 'game-flame-evening',
+    });
+  });
+
+  it('part une seule fois par jour local', async () => {
+    const { notifier, sent } = world({ recipient: flame(12, '2026-10-13') });
+    await notifier.notify(evening(), EVENING);
+    expect(await notifier.notify(evening(), new Date('2026-10-14T18:30:00Z'))).toBe('skipped:duplicate');
+    expect(sent).toHaveLength(1);
+  });
+
+  it('se tait quand le geste du jour a été fait entre-temps, sans brûler sa clé du jour', async () => {
+    const { notifier, sent, db } = world({ recipient: flame(12, '2026-10-14') });
+    expect(await notifier.notify(evening(), EVENING)).toBe('skipped:not-due');
+    db.user.rows.forEach((row) => Object.assign(row, { lastStreakDate: new Date('2026-10-13T00:00:00Z') }));
+    expect(await notifier.notify(evening(), new Date('2026-10-14T18:00:00Z'))).toBe('sent');
+    expect(sent).toHaveLength(1);
+  });
+
+  it('jamais après 21 h locales, ni avant 18 h', async () => {
+    const { notifier, sent } = world({ recipient: flame(12, '2026-10-13') });
+    expect(await notifier.notify(evening(), new Date('2026-10-14T19:00:00Z'))).toBe('skipped:not-due');
+    expect(await notifier.notify(evening(), new Date('2026-10-14T15:59:00Z'))).toBe('skipped:not-due');
+    expect(sent).toHaveLength(0);
+  });
+
+  it('se tait sous trois jours de Flamme, et pour une Flamme éteinte', async () => {
+    const short = world({ recipient: flame(2, '2026-10-13') });
+    expect(await short.notifier.notify(evening(), EVENING)).toBe('skipped:not-due');
+    const out = world({ recipient: flame(12, '2026-10-11') });
+    expect(await out.notifier.notify(evening(), EVENING)).toBe('skipped:not-due');
+  });
+
+  it('une Veilleuse qui couvre l’écart ne tait pas le rappel : la Flamme vit encore', async () => {
+    const { notifier } = world({ recipient: flame(12, '2026-10-12', { flameFreezes: 1 }) });
+    expect(await notifier.notify(evening(), EVENING)).toBe('sent');
+  });
+
+  it('compte dans les deux du jour : il se tait quand les deux créneaux sont pris', async () => {
+    const { notifier, sent } = world({ recipient: flame(12, '2026-10-13') });
+    await notifier.notify(leagueResult({ zone: 'safe' }), EVENING);
+    await notifier.notify(step(), EVENING);
+    expect(await notifier.notify(evening(), EVENING)).toBe('skipped:daily-cap');
+    expect(sent).toHaveLength(2);
+  });
+
+  it('se tait en veille, en « Jeu masqué » et quand « Jeu » est coupé', async () => {
+    const paused = world({ recipient: flame(12, '2026-10-13', { flamePauseFrom: '2026-10-14', flamePauseUntil: '2026-10-16' }) });
+    expect(await paused.notifier.notify(evening(), EVENING)).toBe('skipped:flame-paused');
+
+    const hidden = world({ recipient: flame(12, '2026-10-13') });
+    hidden.db.gameProfile.rows.push({ id: 'gp', userId: USER, gameHiddenAt: new Date() });
+    expect(await hidden.notifier.notify(evening(), EVENING)).toBe('skipped:game-hidden');
+
+    const optedOut = world({ recipient: flame(12, '2026-10-13') });
+    optedOut.db.userPreferences.rows.push({ id: 'p', userId: USER, notification: { gameEnabled: false } });
+    expect(await optedOut.notifier.notify(evening(), EVENING)).toBe('skipped:opted-out');
   });
 });

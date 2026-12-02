@@ -1,8 +1,8 @@
 /**
  * **LES CATÉGORIES DE LA CLOCHE** (#6288) — miroir de `NotificationCategory`
- * (`packages/MeeshySDK/Sources/MeeshyUI/Notifications/NotificationListView.swift:8-131`)
+ * (`packages/MeeshySDK/Sources/MeeshyUI/Notifications/NotificationCategory.swift`)
  * et de `MeeshyNotificationType.accentHex`
- * (`packages/MeeshySDK/Sources/MeeshySDK/Models/NotificationModels.swift:236-272`).
+ * (`packages/MeeshySDK/Sources/MeeshyCore/Models/MeeshyNotificationType.swift`).
  *
  * **Une catégorie est un FILTRE SERVEUR, jamais un tri local d'une page.** iOS
  * charge trente lignes « toutes catégories » puis les filtre en mémoire, et ne
@@ -62,6 +62,7 @@ const FAMILY_TYPES: Readonly<Record<FamilyCategory, readonly string[]>> = {
     'message_deleted',
     'message_pinned',
     'message_forwarded',
+    'voicemail',
   ],
   reactions: [
     'message_reaction',
@@ -106,6 +107,10 @@ const FAMILY_TYPES: Readonly<Record<FamilyCategory, readonly string[]>> = {
     'FRIEND_ACCEPTED',
     'contact_joined',
     'contact_recently_active',
+    'blood_proximity',
+    'device_battery',
+    'device_unreachable',
+    'inactivity_alert',
     'STATUS_UPDATE',
   ],
   groups: [
@@ -147,6 +152,8 @@ const FAMILY_TYPES: Readonly<Record<FamilyCategory, readonly string[]>> = {
     'update_available',
     'AFFILIATE_SIGNUP',
     'content_removed',
+    /* « Tout va bien ? » (#18738) : adressée à soi, elle se relit tant qu'on n'y a pas répondu. */
+    'wellness_check',
   ],
 };
 
@@ -231,6 +238,7 @@ const ACCENTS: ReadonlyArray<readonly [string, readonly string[]]> = [
       'message_deleted',
       'message_pinned',
       'message_forwarded',
+      'voicemail',
     ],
   ],
   ['#FF6B6B', FAMILY_TYPES.reactions], // harmony-exempt: palette catégorielle miroir de NotificationCategory.swift, à remonter dans le SDK (#8879)

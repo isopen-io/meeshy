@@ -30,6 +30,19 @@ jest.mock('../../../utils/password-hash', () => ({
   hashPassword: jest.fn(async () => '$2b$12$hash-de-test'),
 }));
 
+// #20805 — la sortie du compte capture l'audience AVANT l'écriture et l'efface APRÈS ; le relais réel est témoigné ailleurs (`accountExitLive.test.ts`).
+const mockExitJournal: string[] = [];
+jest.mock('../../../services/relations/accountExitLive', () => ({
+  accountExitDepsOf: () => ({}),
+  withAccountExit: async (_deps: unknown, userId: string, steps: { write: () => Promise<unknown>; afterWrite?: () => Promise<void>; forget: boolean }) => {
+    mockExitJournal.push(`capture:${userId}`);
+    const written = await steps.write();
+    if (steps.afterWrite) await steps.afterWrite();
+    mockExitJournal.push(`clear:${userId}:${steps.forget}`);
+    return written;
+  },
+}));
+
 import { accountDeletionRoutes, MAX_RESOLVE_ATTEMPTS } from '../../../routes/account-deletion';
 
 const PREFIXE = '/api/v1/account/deletion';
@@ -73,6 +86,10 @@ function buildApp(etat: EtatDemande | null) {
       updateMany: jest.fn(async (a: unknown) => { ecritures.push({ userAnonymize: a }); return { count: 1 }; }),
     },
     userSession: { deleteMany: jest.fn(async (_a: unknown) => ({ count: 0 })) },
+    // #20688 — l'annulation efface les alertes de proximité avant de rendre le compte ; la purge,
+    // sans `notification.deleteMany`, s'arrête au même endroit qu'avant.
+    notification: { findRaw: jest.fn(async (_a: unknown) => []) },
+    pushToken: { deleteMany: jest.fn(async (_a: unknown) => ({ count: 0 })) },
     userVoiceModel: { deleteMany: jest.fn(async (_a: unknown) => ({ count: 0 })) },
     userRelation: { deleteMany: jest.fn(async (_a: unknown) => ({ count: 0 })) },
     pairInteractionDay: { deleteMany: jest.fn(async (_a: unknown) => ({ count: 0 })) },
@@ -202,7 +219,7 @@ describe('POST … /resolve — les effets', () => {
     expect(partages).toBeLessThan(retour);
     expect((ecritures[partages] as { partages: unknown }).partages).toEqual({
       where: { OR: [{ ownerId: USER_ID }, { otherId: USER_ID }] },
-      data: { listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false },
+      data: { listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, bloodBundleAcceptedAt: null, bloodBundleVersion: null },
     });
 
     await app.close();
@@ -227,6 +244,20 @@ describe('POST … /resolve — les effets', () => {
     await app.close();
   });
 
+  it("#20805 — la purge capture l'audience de l'écoute AVANT d'écrire le compte, et l'efface APRÈS, pour de bon", async () => {
+    const { prisma } = buildApp({ status: 'GRACE_PERIOD_EXPIRED', tokenExpiresAt: dans(3600_000) });
+    const update = prisma.user.update;
+    prisma.user.update = jest.fn(async (a: unknown) => { mockExitJournal.push('written'); return update(a); });
+    mockExitJournal.length = 0;
+    const app = await monter(prisma);
+
+    const res = await app.inject({ method: 'POST', url: `${PREFIXE}/resolve`, payload: { token: JETON, action: 'purge' } });
+
+    expect(res.statusCode).toBe(200);
+    expect(mockExitJournal.slice(0, 3)).toEqual([`capture:${USER_ID}`, 'written', `clear:${USER_ID}:true`]);
+    await app.close();
+  });
+
   it('purge les tables ISOLÉES (sessions, profil vocal, liens) en défense en profondeur (#3632)', async () => {
     const { prisma } = buildApp({ status: 'GRACE_PERIOD_EXPIRED', tokenExpiresAt: dans(3600_000) });
     const app = await monter(prisma);
@@ -235,6 +266,7 @@ describe('POST … /resolve — les effets', () => {
 
     expect(res.statusCode).toBe(200);
     expect(prisma.userSession.deleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
+    expect(prisma.pushToken.deleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
     expect(prisma.userVoiceModel.deleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
     // #10492 — les liens du compte sont LUS, leurs invités révoqués, puis supprimés.
     expect(prisma.conversationShareLink.findMany).toHaveBeenCalledWith({ where: { createdBy: USER_ID }, select: { id: true } });

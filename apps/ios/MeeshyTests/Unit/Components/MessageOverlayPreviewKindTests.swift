@@ -152,6 +152,24 @@ final class RiverOverlayPreviewTests: XCTestCase {
         XCTAssertEqual(MessageOverlayCellPreview.displayedFace(bubble, river: nil, message: message), bubble)
     }
 
+    /// La bulle du couloir porte le voile du fil ; l'aperçu d'un message
+    /// flouté rend la bulle du fil, voile levé (#18856).
+    func test_displayedFace_blurredMessage_keepsTheUnveiledThreadBubble() {
+        var message = message()
+        message.isBlurred = true
+        let bubble = bubbleFace(for: message)
+        XCTAssertEqual(MessageOverlayCellPreview.displayedFace(bubble, river: face(), message: message), bubble)
+    }
+
+    func test_previewBubble_ofABlurredMessage_isUnveiled() {
+        var message = message()
+        message.isBlurred = true
+        let overlay = MessageOverlayMenu(
+            message: message, contactColor: "#6366F1",
+            messageBubbleFrame: .zero, isPresented: .constant(true))
+        XCTAssertFalse(overlay.previewBubble.message.holdsBlur)
+    }
+
     func test_displayedFace_riverFaceOfAnotherMessage_isIgnored() {
         let message = message(id: "m2")
         let bubble = bubbleFace(for: message)
@@ -357,6 +375,53 @@ final class MessageOverlayPreviewTouchTests: XCTestCase {
         XCTAssertFalse(touch.offersPlayback)
     }
 
+    // MARK: - Le carrousel défile au doigt (#18824)
+
+    func test_resolve_severalVisuals_scrollTheCarousel_inEveryReadingMode() {
+        for mode in ConversationReadingMode.allCases {
+            let touch = MessageOverlayPreviewTouch.resolve(
+                message: message([photo(id: "p1"), photo(id: "p2"), video()]), readingMode: mode)
+            XCTAssertTrue(touch.scrollsCarousel, "\(mode)")
+            XCTAssertTrue(touch.offersTouch, "\(mode)")
+            XCTAssertEqual(touch.touchZoneIds, ["v1", MessageOverlayPreviewTouch.carouselZoneId], "\(mode)")
+        }
+    }
+
+    func test_resolve_singlePhoto_staysAnImage() {
+        let touch = MessageOverlayPreviewTouch.resolve(message: message([photo()]), readingMode: .bubbles)
+        XCTAssertFalse(touch.scrollsCarousel)
+        XCTAssertFalse(touch.offersTouch, "une seule photo : tout part au glissement du cluster")
+    }
+
+    func test_resolve_photoAndVoice_isNoCarousel() {
+        let touch = MessageOverlayPreviewTouch.resolve(message: message([photo(), voice()]), readingMode: .bubbles)
+        XCTAssertFalse(touch.scrollsCarousel)
+        XCTAssertEqual(touch.touchZoneIds, ["a1"])
+    }
+
+    func test_resolve_protectedCarousel_staysInert() {
+        let photos = [photo(id: "p1"), photo(id: "p2")]
+        for protected in [message(photos, viewOnce: true),
+                          message(photos, encrypted: true), message(photos, expiresAt: Date().addingTimeInterval(-1))] {
+            let touch = MessageOverlayPreviewTouch.resolve(message: protected, readingMode: .bubbles)
+            XCTAssertFalse(touch.scrollsCarousel)
+            XCTAssertFalse(touch.offersTouch)
+        }
+    }
+
+    func test_holes_keepTheCarouselZone() {
+        let bounds = CGRect(x: 0, y: 0, width: 300, height: 400)
+        let carousel = CGRect(x: 0, y: 0, width: 260, height: 340)
+        let touch = MessageOverlayPreviewTouch.resolve(
+            message: message([photo(id: "p1"), photo(id: "p2")]), readingMode: .focal)
+
+        let holes = MessageOverlayPreviewTouch.holes(
+            zones: [(attachmentId: MessageOverlayPreviewTouch.carouselZoneId, frame: carousel)],
+            playable: touch.touchZoneIds, in: bounds)
+
+        XCTAssertEqual(holes, [carousel])
+    }
+
     // MARK: - Jamais lisible si le fil ne le lit pas
 
     func test_resolve_viewOnceMessage_offersNoPlayback() {
@@ -369,14 +434,20 @@ final class MessageOverlayPreviewTouchTests: XCTestCase {
         XCTAssertFalse(touch.offersPlayback)
     }
 
-    func test_resolve_blurredMessage_offersNoPlayback() {
+    func test_resolve_blurredMessage_offersPlayback() {
         let touch = MessageOverlayPreviewTouch.resolve(message: message([video()], blurred: true), readingMode: .focal)
-        XCTAssertFalse(touch.offersPlayback)
+        XCTAssertTrue(touch.offersPlayback, "l'appui long lit la vidéo d'un message flouté (#18856)")
     }
 
-    func test_resolve_blurredPiece_offersNoPlayback() {
+    func test_resolve_blurredPiece_offersPlayback() {
         let touch = MessageOverlayPreviewTouch.resolve(message: message([voice(isBlurred: true)]), readingMode: .bubbles)
-        XCTAssertFalse(touch.offersPlayback)
+        XCTAssertTrue(touch.offersPlayback)
+    }
+
+    func test_resolve_blurredCarousel_scrolls() {
+        let touch = MessageOverlayPreviewTouch.resolve(
+            message: message([photo(id: "p1"), photo(id: "p2")], blurred: true), readingMode: .bubbles)
+        XCTAssertTrue(touch.scrollsCarousel)
     }
 
     func test_resolve_sealedEncryptedMessage_offersNoPlayback() {
@@ -429,8 +500,8 @@ final class MessageOverlayPreviewTouchTests: XCTestCase {
         XCTAssertFalse(MessageOverlayPreviewTouch.mayPlayVoice(attachmentId: "a1", in: message([voice()], viewOnce: true)))
     }
 
-    func test_mayPlayVoice_blurredPiece_isFalse() {
-        XCTAssertFalse(MessageOverlayPreviewTouch.mayPlayVoice(attachmentId: "a1", in: message([voice(isBlurred: true)])))
+    func test_mayPlayVoice_blurredPiece_isTrue() {
+        XCTAssertTrue(MessageOverlayPreviewTouch.mayPlayVoice(attachmentId: "a1", in: message([voice(isBlurred: true)])))
     }
 
     func test_mayPlayVoice_video_isNotAVoice() {
@@ -457,5 +528,141 @@ final class MessageOverlayPreviewTouchTests: XCTestCase {
 
     func test_stopsOnClose_coordinatorIdle_doesNothing() {
         XCTAssertFalse(MessageOverlayPreviewTouch.stopsOnClose(previewPlayedAttachmentId: "a1", activeAttachmentId: nil))
+    }
+
+    // MARK: - La bulle se SOULÈVE de sa cellule, elle ne surgit pas en fondu
+
+    func test_previewOpacity_fromItsCell_isOpaqueBeforeTheEntrance() {
+        XCTAssertEqual(MessageOverlayMenu.previewOpacity(isVisible: false, hasSourceFrame: true, reduceMotion: false), 1,
+                       "la cellule se cache dès l'ouverture : la bulle doit déjà être là, posée sur elle, sinon le message clignote")
+    }
+
+    func test_previewOpacity_fromItsCell_staysOpaqueWhileItReturns() {
+        XCTAssertEqual(MessageOverlayMenu.previewOpacity(isVisible: true, hasSourceFrame: true, reduceMotion: false), 1)
+    }
+
+    func test_previewOpacity_withoutACell_orUnderReduceMotion_fades() {
+        XCTAssertEqual(MessageOverlayMenu.previewOpacity(isVisible: false, hasSourceFrame: false, reduceMotion: false), 0)
+        XCTAssertEqual(MessageOverlayMenu.previewOpacity(isVisible: false, hasSourceFrame: true, reduceMotion: true), 0,
+                       "sous Réduire les animations, tout est à sa place : seule l'opacité s'anime")
+        XCTAssertEqual(MessageOverlayMenu.previewOpacity(isVisible: true, hasSourceFrame: false, reduceMotion: true), 1)
+    }
+
+    func test_overlay_paintsThePreviewWithTheLiftOpacity() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/MessageOverlayMenu.swift"))
+        XCTAssertTrue(source.contains(".opacity(Self.previewOpacity(isVisible: isVisible, hasSourceFrame: hasSourceFrame, reduceMotion: reduceMotion))"),
+                      "l'aperçu se peint par la loi du soulèvement, jamais par un fondu nu")
+    }
+}
+
+/// **En Bulles, tout aperçu d'appui long garde les proportions des pièces**
+/// (#8018, suivi de #8009). L'aperçu rendait, par un second chemin, la grille
+/// de la bulle : des cases à hauteur fixe où chaque image est rognée. Un
+/// témoin par chemin : une pièce seule suit son ratio (`BubbleSoloImageFrame`),
+/// plusieurs visuels passent au carrousel d'aperçu (#18824), dont chaque page
+/// tient ENTIÈRE dans la hauteur du pager — jamais la grille rognée.
+@MainActor
+final class BubblesLongPressPreviewAspectTests: XCTestCase {
+
+    private func photo(_ id: String, _ width: Int?, _ height: Int?) -> MessageAttachment {
+        MessageAttachment(id: id, messageId: "m1", fileName: "\(id).jpg", mimeType: "image/jpeg",
+                          fileUrl: "https://cdn/\(id).jpg", width: width, height: height)
+    }
+
+    private func video(_ id: String, _ width: Int, _ height: Int) -> MessageAttachment {
+        MessageAttachment(id: id, messageId: "m1", fileName: "\(id).mp4", mimeType: "video/mp4",
+                          fileUrl: "https://cdn/\(id).mp4", width: width, height: height)
+    }
+
+    private func voice() -> MessageAttachment {
+        MessageAttachment(id: "a1", messageId: "m1", fileName: "v.m4a", mimeType: "audio/mp4", fileUrl: "https://cdn/v.m4a")
+    }
+
+    private func document() -> MessageAttachment {
+        MessageAttachment(id: "d1", messageId: "m1", fileName: "c.pdf", mimeType: "application/pdf", fileUrl: "https://cdn/c.pdf")
+    }
+
+    private func message(_ attachments: [MessageAttachment], replyTo: String? = nil, blurred: Bool = false) -> Message {
+        var message = Message(id: "m1", conversationId: "c1", senderId: "u2", content: "",
+                              replyToId: replyTo, attachments: attachments, senderName: "Minjun")
+        message.isBlurred = blurred
+        return message
+    }
+
+    private var portrait: MessageAttachment { photo("p1", 1080, 1920) }
+    private var landscape: MessageAttachment { photo("p2", 1920, 1080) }
+    private var square: MessageAttachment { photo("p3", 1000, 1000) }
+
+    // MARK: - Les chemins de l'aperçu en Bulles
+
+    /// Grille de 2, de 3, de 5 et plus, visuels mêlés à un vocal ou à un
+    /// fichier (`.mixed`), réponse visuelle, message flouté (levé à l'aperçu,
+    /// #18856) : chacun de ces chemins rendait la grille rognée ; tous passent
+    /// au carrousel.
+    func test_everyMultiVisualPath_inBubbles_presentsTheCarousel_neverTheCroppedGrid() {
+        let paths: [(String, Message)] = [
+            ("grille de 2", message([portrait, landscape])),
+            ("grille de 3", message([portrait, landscape, square])),
+            ("grille de 5", message([portrait, landscape, square, photo("p4", 800, 600), photo("p5", 600, 800)])),
+            ("photo + vidéo", message([portrait, video("v1", 1920, 1080)])),
+            ("mixte vocal", message([portrait, landscape, voice()])),
+            ("mixte fichier", message([portrait, landscape, document()])),
+            ("réponse visuelle", message([portrait, landscape], replyTo: "m0")),
+            ("flouté", message([portrait, landscape], blurred: true))
+        ]
+        for (name, message) in paths {
+            let touch = MessageOverlayPreviewTouch.resolve(message: message, readingMode: .bubbles)
+            XCTAssertEqual(touch.kind, .bubble, name)
+            XCTAssertTrue(touch.scrollsCarousel, "\(name) : le carrousel d'aperçu, pas la grille rognée")
+        }
+    }
+
+    /// Une pièce SEULE (au besoin à côté d'un vocal ou d'un fichier) n'est pas
+    /// un carrousel : sa case suit son ratio.
+    func test_soloVisualPath_inBubbles_keepsItsRatio() {
+        for (name, message) in [("seule", message([portrait])), ("seule + vocal", message([landscape, voice()]))] {
+            XCTAssertFalse(MessageOverlayPreviewTouch.resolve(message: message, readingMode: .bubbles).scrollsCarousel, name)
+        }
+        for piece in [portrait, landscape, square] {
+            let frame = BubbleSoloImageFrame.size(width: piece.width, height: piece.height, maxWidth: 300)
+            XCTAssertEqual(frame.width / frame.height, OverlayPreviewMediaLayout.aspectRatio(of: piece), accuracy: 0.01, piece.id)
+        }
+    }
+
+    // MARK: - Chaque page du carrousel tient ENTIÈRE
+
+    func test_pagerHeight_holdsEveryPageWhole_atItsOwnRatio() {
+        let items = [portrait, landscape, square, video("v1", 1920, 1080)]
+        let width: CGFloat = 280
+        let height = BubbleCarouselView.pagerHeight(items: items, width: width)
+        for piece in items {
+            let ratio = OverlayPreviewMediaLayout.aspectRatio(of: piece)
+            XCTAssertLessThanOrEqual(width / ratio, height + 0.5, "\(piece.id) : la page tient sans rognage")
+        }
+        XCTAssertEqual(height, width * 1920 / 1080, accuracy: 0.5, "le portrait le plus haut fixe la hauteur")
+    }
+
+    func test_pagerHeight_withoutAnyPiece_fallsBackToTheSceneShape() {
+        XCTAssertEqual(BubbleCarouselView.pagerHeight(items: [], width: 200), 200 * SceneShape.aspect, accuracy: 0.5)
+    }
+
+    // MARK: - Câblage : l'aperçu prend le carrousel, le carrousel ajuste
+
+    func test_wiring_previewTakesTheCarousel_beforeTheGrid_andItsPagesFit() throws {
+        let bubble = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ThemedMessageBubble.swift"))
+        XCTAssertTrue(bubble.contains("showCarousel: previewShowsCarousel ? .constant(true) : $showCarousel"), "la bulle d'aperçu ouvre le carrousel")
+        XCTAssertTrue(bubble.contains("MessageOverlayPreviewTouch.presentsCarousel(message)"), "par la loi qui perce le masque")
+
+        let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout.swift"))
+        let carousel = try XCTUnwrap(layout.range(of: "if showCarousel {"))
+        let reply = try XCTUnwrap(layout.range(of: "content.visualHostsReply, let reply"))
+        let grid = try XCTUnwrap(layout.range(of: "visualMediaGrid\n"))
+        XCTAssertLessThan(carousel.lowerBound, reply.lowerBound, "le carrousel passe avant la réponse visuelle")
+        XCTAssertLessThan(carousel.lowerBound, grid.lowerBound, "le carrousel passe avant la grille")
+
+        let pager = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/Bubble/BubbleCarouselView.swift"))
+        XCTAssertTrue(pager.contains("Self.pagerHeight(items: items, width: containerWidth)"), "la hauteur du pager suit la loi testée")
+        XCTAssertTrue(pager.contains(".aspectRatio(contentMode: .fit)"), "une page d'image s'ajuste, elle n'est pas rognée")
+        XCTAssertFalse(pager.contains(".aspectRatio(contentMode: .fill)"), "aucune page ne se remplit en rognant")
     }
 }

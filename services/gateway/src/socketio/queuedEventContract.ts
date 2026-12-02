@@ -49,6 +49,7 @@ export const DRAINED_EVENT = {
   'attachment-reaction-added': SERVER_EVENTS.ATTACHMENT_REACTION_ADDED,
   'attachment-reaction-removed': SERVER_EVENTS.ATTACHMENT_REACTION_REMOVED,
   'attachment-updated': SERVER_EVENTS.MESSAGE_ATTACHMENT_UPDATED,
+  'attachment-deleted': SERVER_EVENTS.ATTACHMENT_DELETED,
   translation: SERVER_EVENTS.MESSAGE_TRANSLATION,
   pinned: SERVER_EVENTS.MESSAGE_PINNED,
   unpinned: SERVER_EVENTS.MESSAGE_UNPINNED,
@@ -56,6 +57,8 @@ export const DRAINED_EVENT = {
   starred: SERVER_EVENTS.MESSAGE_STARRED,
   'hidden-for-me': SERVER_EVENTS.MESSAGE_HIDDEN_FOR_ME,
   'restored-for-me': SERVER_EVENTS.MESSAGE_RESTORED_FOR_ME,
+  consumed: SERVER_EVENTS.MESSAGE_CONSUMED,
+  'view-once-purged': SERVER_EVENTS.MESSAGE_VIEW_ONCE_PURGED,
 } as const satisfies Record<QueuedEventType, ServerEventName>;
 
 /**
@@ -156,7 +159,7 @@ export function isDeliverableQueuedPayload(payload: unknown): payload is Record<
  * l'AGRÈGE — un seul `conversationId: { in: [...] }` porte la totalité du lot —
  * pour deux requêtes qui décident du sort de tous :
  *
- * 1. `_dropEndedMemberships`, le gate d'AUTORISATION du rejeu ;
+ * 1. `authorizeDrainedEntries`, le gate d'AUTORISATION du rejeu ;
  * 2. la résolution des participants qui porte les accusés de remise.
  *
  * **Le plancher est la forme ObjectId, pas « une chaîne ».** Mesuré contre le
@@ -170,7 +173,7 @@ export function isDeliverableQueuedPayload(payload: unknown): payload is Record<
  * traduit un identifiant lisible en ObjectId).
  *
  * Ce que la garde vaut, et c'est le point : le `catch` de
- * `_dropEndedMemberships` échoue OUVERT **par décision** — « une absence de
+ * `authorizeDrainedEntries` échoue OUVERT **par décision** — « une absence de
  * réponse n'autorise rien à conclure », écrite pour une base indisponible. Il ne
  * peut pas distinguer « la base n'a pas répondu » de « nous ne lui avons jamais
  * posé de question valide », et la seconde rend le gate d'autorisation

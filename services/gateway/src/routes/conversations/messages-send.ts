@@ -20,7 +20,6 @@ import { MESSAGE_LIMITS } from '../../config/message-limits';
 import { MAX_ATTACHMENTS_PER_MESSAGE } from '@meeshy/shared/types/attachment';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { isBlockedBetween } from '../../utils/blocking';
-import { messageValidationHook } from '../../middleware/rate-limiter';
 import type {
   ConversationParams,
   SendMessageBody
@@ -30,6 +29,7 @@ import { refuserCommeIntrouvable } from './utils/access-control';
 import { z } from 'zod';
 import { CommonSchemas } from '@meeshy/shared/utils/validation';
 import { CLIENT_MESSAGE_ID_REGEX } from '@meeshy/shared/utils/client-message-id';
+import { CLIENT_MESSAGE_ID_TAKEN, CLIENT_MESSAGE_ID_TAKEN_MESSAGE } from '../../services/messaging/clientMessageIdOwnership';
 import {
   ENCRYPTION_ENVELOPE_SHAPE,
   noSilentDowngrade,
@@ -42,6 +42,7 @@ import {
 import { MENTIONED_USER_IDS_SHAPE } from '../../validation/mention-list.js';
 import { EPHEMERAL_DURATION_SHAPE } from '../../validation/ephemeral-duration.js';
 import { FORWARDED_ATTACHMENT_IDS_SHAPE } from '../../validation/forwarded-attachments.js';
+import { SEND_ORIGIN_SHAPE } from '../../validation/send-provenance.js';
 import { isForwardRefusalCode } from '@meeshy/shared/types/forward-refusal';
 import { admitAttachmentReply } from '../../services/messaging/attachmentReplySnapshot';
 import { admitMessageAttachments } from '../../services/messaging/attachmentSendAdmission';
@@ -96,6 +97,7 @@ export const SendMessageBodySchema = z.object({
   forwardedFromId: z.string().optional(),
   forwardedFromConversationId: z.string().optional(),
   ...FORWARDED_ATTACHMENT_IDS_SHAPE,
+  ...SEND_ORIGIN_SHAPE,
   // Diffusion à plusieurs destinataires (PAS un transfert) : copie SERVEUR
   // des pièces jointes du message désigné vers celui-ci, mêmes fichiers,
   // sans `forwardedFromId` ni marque de transfert sur les copies. Voir
@@ -184,6 +186,7 @@ export function registerSendMessageRoute(
           },
           storyReplyToId: { type: 'string', description: 'ID of story being replied to' },
           forwardedFromId: { type: 'string', description: 'ID of original forwarded message' },
+          origin: { description: 'Comment le texte est né (#21177) : captured | typed | pasted | imported. Une valeur inconnue est ignorée, jamais refusée ; forwarded n’est écrit que par la passerelle.' },
           forwardedFromConversationId: { type: 'string', description: 'ID of source conversation for cross-conversation forwarding' },
           forwardedAttachmentIds: {
             type: 'array',
@@ -242,7 +245,7 @@ export function registerSendMessageRoute(
         403: errorResponseSchema,
         404: errorResponseSchema,
         409: {
-          description: 'Envoi libsignal refusé (#3706) : E2EE_DEVICES_MISMATCH (Sesame) ou E2EE_REGIME_CHANGED',
+          description: 'Conflit : envoi libsignal refusé (#3706 — E2EE_DEVICES_MISMATCH / E2EE_REGIME_CHANGED), ou clientMessageId déjà pris dans la conversation par un autre expéditeur (#19960 — CLIENT_MESSAGE_ID_TAKEN : renvoyer sous une clé neuve)',
           ...errorResponseSchema,
           properties: {
             ...errorResponseSchema.properties,
@@ -259,11 +262,18 @@ export function registerSendMessageRoute(
             retryAfter: { type: 'number' },
           }
         },
-        500: errorResponseSchema
+        500: errorResponseSchema,
+        503: {
+          description: 'Rien n’est écrit : chiffrement au repos indisponible (SERVER_AT_REST_UNAVAILABLE, #11381), ou écriture non validée (MESSAGE_SEND_RETRYABLE : renvoyer au même clientMessageId après retryAfter secondes)',
+          ...errorResponseSchema,
+          properties: {
+            ...errorResponseSchema.properties,
+            retryAfter: { type: 'number' },
+          }
+        }
       }
     },
-    preValidation: [optionalAuth],
-    preHandler: [messageValidationHook]
+    preValidation: [optionalAuth]
   }, async (request, reply) => {
     try {
       const authRequest = request as UnifiedAuthRequest;
@@ -299,7 +309,8 @@ export function registerSendMessageRoute(
         maxViewOnceCount,
         mentionedUserIds,
         location,
-        sticker
+        sticker,
+        origin
       } = bodyResult.data as SendMessageBody;
 
       // Resolve identifier (e.g. "meeshy") → ObjectId, same as GET route
@@ -443,6 +454,8 @@ export function registerSendMessageRoute(
         // `MessageProcessor.saveMessage`.
         location,
         sticker,
+        // #21177 — l'origine DÉCLARÉE, jugée à l'écriture (`resolveMessageOrigin`).
+        origin,
         // L'instantané ADMIS, jamais ce que le client a envoyé : `kind` est
         // celui du MIME relu en base. `MessageProcessor.saveMessage` le range
         // sous `metadata.attachmentReplyTo` par le site unique de composition
@@ -511,6 +524,22 @@ export function registerSendMessageRoute(
         }
         if (result.code === SERVER_AT_REST_UNAVAILABLE) {
           return sendError(reply, 503, result.error || 'Chiffrement sur le serveur indisponible', { code: result.code });
+        }
+        // Audit de #19080, E3 — une écriture non validée (conflit, délai) se rejoue au même clientMessageId.
+        if (result.code === ErrorCode.MESSAGE_SEND_RETRYABLE) {
+          const retryAfter = result.retryAfter ?? 1;
+          reply.header('retry-after', String(retryAfter));
+          return sendError(reply, 503, result.error || ErrorMessages[ErrorCode.MESSAGE_SEND_RETRYABLE].fr, {
+            code: ErrorCode.MESSAGE_SEND_RETRYABLE,
+            details: { retryAfter }
+          });
+        }
+        // #19960 — la clé d'idempotence est tenue par un AUTRE expéditeur :
+        // `409`, pas `400`. La distinction porte : un `400` dit « ta requête
+        // est malformée », quand la requête est bien formée et que c'est la
+        // CLÉ qui doit changer avant tout renvoi.
+        if (result.code === CLIENT_MESSAGE_ID_TAKEN) {
+          return sendError(reply, 409, result.error || CLIENT_MESSAGE_ID_TAKEN_MESSAGE, { code: result.code });
         }
         if (isForwardRefusalCode(result.code) || result.code === E2EE_PLAINTEXT_REFUSED || result.code === SERVER_AT_REST_CIPHERTEXT_REFUSED) {
           return sendBadRequest(reply, result.error || 'Invalid message request', { code: result.code });

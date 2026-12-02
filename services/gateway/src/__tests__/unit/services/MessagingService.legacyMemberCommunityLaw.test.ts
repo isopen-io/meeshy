@@ -7,7 +7,7 @@
  * regarder la communauté qui héberge le salon. Un ancien membre d'une
  * communauté privée (parti, retiré) y retrouvait donc l'écriture et la
  * lecture que #16695 / #16704 lui retirent. Le pont n'entre désormais que
- * sous `mayReturnToSalon` : membre actif ou créateur d'une communauté privée
+ * sous `planSalonReturn` (puis `confirmSalonEntry` après écriture, #20890) : membre actif ou créateur d'une communauté privée
  * (ou désactivée) ; salon hors communauté ou communauté publique vivante,
  * inchangé ; une lecture qui échoue ne crée rien.
  *
@@ -108,6 +108,9 @@ type Scenario = {
   readonly communityId: string | null;
   readonly community?: CommunityRow | null;
   readonly communityLookupFails?: boolean;
+  /** Retiré de la communauté APRÈS le verdict : la relecture d'après écriture ne le trouve plus (#20890). */
+  readonly retiredAfterVerdict?: boolean;
+  readonly conversation?: { readonly type: string; readonly encryptionMode: string | null };
 };
 
 const legacyUser = () => ({
@@ -132,17 +135,27 @@ const communityFindFirst = (scenario: Scenario) => jest.fn(async ({ where }: { w
 const buildService = (scenario: Scenario) => {
   const prisma = {
     conversation: {
-      findUnique: jest.fn(async () => ({ id: CONVERSATION_ID, type: 'group', communityId: scenario.communityId })),
+      findUnique: jest.fn(async () => ({
+        id: CONVERSATION_ID, type: scenario.conversation?.type ?? 'group',
+        encryptionMode: scenario.conversation?.encryptionMode ?? null, communityId: scenario.communityId,
+      })),
       findFirst: jest.fn(async () => ({ id: CONVERSATION_ID, identifier: 'salon', type: 'group', communityId: scenario.communityId })),
       update: jest.fn(async () => ({ id: CONVERSATION_ID, lastMessageAt: new Date() })),
     },
     community: { findFirst: communityFindFirst(scenario) },
-    communityMember: { findMany: jest.fn(async () => []), findFirst: jest.fn(async () => null) },
+    communityMember: {
+      findMany: jest.fn(async () => []),
+      findFirst: jest.fn(async ({ where }: { where: { communityId: string; userId: string } }) => {
+        if (scenario.retiredAfterVerdict || !scenario.community || where.communityId !== scenario.communityId) return null;
+        return scenario.community.activeMemberIds.includes(where.userId) ? { id: 'cm-legacy' } : null;
+      }),
+    },
     participant: {
       findUnique: jest.fn(async () => null),
       findFirst: jest.fn(async () => null),
       findMany: jest.fn(async () => []),
       create: jest.fn(async () => createdParticipant()),
+      updateMany: jest.fn(async (_args: unknown) => ({ count: 1 })),
     },
     message: {
       create: jest.fn(async () => ({
@@ -246,6 +259,22 @@ describe('MessagingService — le pont ConversationMember hérité suit la loi d
     expect(response.success).toBe(true);
   });
 
+  it('#20890 — referme la participation recréée d’un membre retiré pendant le geste, et ne publie rien', async () => {
+    const { service, prisma } = buildService({
+      communityId: COMMUNITY_ID, community: privateCommunity({ activeMemberIds: [LEGACY_USER_ID] }), retiredAfterVerdict: true,
+    });
+
+    const response = await service.handleMessage(request, LEGACY_USER_ID);
+
+    expect(prisma.participant.create).toHaveBeenCalledTimes(1);
+    expect(prisma.participant.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'p-created', isActive: true },
+      data: expect.objectContaining({ isActive: false, leftAt: expect.any(Date) }),
+    }));
+    expect(response.success).toBe(false);
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
   it('recrée la participation du CRÉATEUR de la communauté privée, même sans ligne de membre', async () => {
     const { service, prisma } = buildService({
       communityId: COMMUNITY_ID, community: privateCommunity({ createdBy: LEGACY_USER_ID }),
@@ -275,6 +304,49 @@ describe('MessagingService — le pont ConversationMember hérité suit la loi d
 
     expect(prisma.participant.create).toHaveBeenCalledTimes(1);
     expect(prisma.community.findFirst).not.toHaveBeenCalled();
+    expect(response.success).toBe(true);
+  });
+});
+
+describe('MessagingService — le pont hérité suit aussi la loi d’entrée d’un nouveau membre (audit #19080, E1, #16188)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetParticipantLookupCache();
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ language: 'fr' }) }) as never;
+    mockHandleNewMessage.mockResolvedValue(undefined);
+    mockUpdateOnNewMessage.mockResolvedValue({ messageCount: 1, participantCount: 2 });
+    mockFindExistingTrackingLink.mockResolvedValue(null);
+    mockExtractMentions.mockReturnValue([]);
+    mockResolveUsernames.mockResolvedValue(new Map());
+    mockValidateMentionPermissions.mockResolvedValue({ isValid: true, validUserIds: [], invalidUsernames: [], errors: [] });
+    mockMarkMessagesAsRead.mockResolvedValue(undefined);
+    mockGetUnreadCount.mockResolvedValue(0);
+  });
+
+  it('ne recrée pas un troisième membre dans un tête-à-tête chiffré de bout en bout', async () => {
+    const { service, prisma } = buildService({ communityId: null, conversation: { type: 'direct', encryptionMode: 'e2ee' } });
+
+    const response = await service.handleMessage(request, LEGACY_USER_ID);
+
+    expect(prisma.participant.create).not.toHaveBeenCalled();
+    expect(response.success).toBe(false);
+  });
+
+  it('ne recrée aucun second membre dans une conversation externe', async () => {
+    const { service, prisma } = buildService({ communityId: null, conversation: { type: 'external', encryptionMode: null } });
+
+    const response = await service.handleMessage(request, LEGACY_USER_ID);
+
+    expect(prisma.participant.create).not.toHaveBeenCalled();
+    expect(response.success).toBe(false);
+  });
+
+  it('recrée la participation héritée d’un tête-à-tête en clair, comme avant (contrôle)', async () => {
+    const { service, prisma } = buildService({ communityId: null, conversation: { type: 'direct', encryptionMode: null } });
+
+    const response = await service.handleMessage(request, LEGACY_USER_ID);
+
+    expect(prisma.participant.create).toHaveBeenCalledTimes(1);
     expect(response.success).toBe(true);
   });
 });

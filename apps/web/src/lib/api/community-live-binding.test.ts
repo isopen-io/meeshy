@@ -26,7 +26,7 @@ const until = async (ready: () => boolean) => {
   expect(ready()).toBe(true);
 };
 
-describe('les communautés vivantes, montées avec la connexion (#18435)', () => {
+describe('les communautés vivantes, montées avec la connexion (#18435, #18766)', () => {
   test('un community:updated renomme le détail en cache sans écran de communauté ouvert', async () => {
     const queryClient = new QueryClient();
     const cached: CommunitySummary = {
@@ -36,7 +36,10 @@ describe('les communautés vivantes, montées avec la connexion (#18435)', () =>
     queryClient.setQueryData(communityQueryKey(CLUB), cached);
     const { socket, handlers } = fakeSocket();
     const off = bindCommunityLiveLazily({ socket, queryClient });
-    await until(() => handlers.size === 1);
+    await until(() => handlers.has('community:updated'));
+    expect([...handlers.keys()].sort()).toEqual(
+      ['community:deleted', 'community:join-request-decided', 'community:join-requested', 'community:member-joined', 'community:member-left', 'community:member-role-updated', 'community:updated'],
+    );
 
     handlers.get('community:updated')?.({
       communityId: CLUB, identifier: 'mshy_club', name: 'Nouveau', description: null, avatar: null, banner: null,
@@ -46,6 +49,22 @@ describe('les communautés vivantes, montées avec la connexion (#18435)', () =>
     expect(queryClient.getQueryData<CommunitySummary>(communityQueryKey(CLUB))?.name).toBe('Nouveau');
     off();
     expect(handlers.size).toBe(0);
+  });
+
+  test('un community:deleted retire la communauté du détail en cache (#19590)', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(communityQueryKey(CLUB), {
+      id: CLUB, identifier: 'mshy_club', name: 'Club', description: null, avatar: null, banner: null,
+      isPrivate: false, createdBy: 'u-creator', memberCount: 2, conversationCount: 1,
+    } satisfies CommunitySummary);
+    const { socket, handlers } = fakeSocket();
+    const off = bindCommunityLiveLazily({ socket, queryClient });
+    await until(() => handlers.has('community:deleted'));
+
+    handlers.get('community:deleted')?.({ communityId: CLUB, reason: 'deleted', at: '2026-11-18T06:00:00.000Z' });
+
+    expect(queryClient.getQueryData(communityQueryKey(CLUB))).toBeUndefined();
+    off();
   });
 
   test("un disposer appelé avant l'arrivée du module ne laisse aucun abonnement", async () => {

@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.game
 
 import me.meeshy.sdk.model.deeplink.GameLink
+import me.meeshy.sdk.model.game.guide.GameGuideCards
 import me.meeshy.sdk.model.game.guide.GuideActionV2
 import me.meeshy.sdk.model.game.pages.GamePage
 import me.meeshy.sdk.model.game.progression.ProgressionConcept
@@ -70,6 +71,7 @@ public object GameNavigationMap {
         "game_duo_invited", "game_duo_accepted", "game_league_result" -> GameRoute.Page(GamePage.League)
         "game_season_step" -> GameRoute.Page(GamePage.Season)
         "game_mission_window" -> GameRoute.Concept(ProgressionConcept.Missions, ConceptSection.Act)
+        "game_flame_evening" -> GameRoute.Concept(ProgressionConcept.Flame, ConceptSection.Act)
         "level_up" -> GameRoute.Concept(ProgressionConcept.Level)
         "streak_milestone" -> GameRoute.Concept(ProgressionConcept.Flame)
         "badge_earned" -> GameRoute.Concept(ProgressionConcept.Badges)
@@ -83,12 +85,6 @@ public object GameNavigationMap {
         is GameLink.LeagueWeek -> GameRoute.Page(GamePage.League, link.key?.let { GamePageFocus.LeagueWeek(it) })
     }
 
-    /** La fiche qu'un moment de la vague 2 du guide ouvre ; « voir le niveau » ouvre la fiche du Niveau. */
-    public fun guideConcept(action: GuideActionV2): ProgressionConcept = when (GameGuideTarget.page(action)) {
-        GamePage.League -> ProgressionConcept.League
-        GamePage.Season -> ProgressionConcept.Season
-        GamePage.Showcase -> ProgressionConcept.Showcase
-        GamePage.Atlas -> ProgressionConcept.Atlas
-        GamePage.Prestige, GamePage.Settings -> ProgressionConcept.Level
-    }
+    /** La fiche qu'un moment de la vague 2 du guide ouvre : celle de sa carte (`GameGuideCards.concept`). */
+    public fun guideConcept(action: GuideActionV2): ProgressionConcept = GameGuideCards.concept(action)
 }

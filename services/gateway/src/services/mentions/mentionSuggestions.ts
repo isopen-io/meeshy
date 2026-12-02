@@ -36,6 +36,7 @@ import { unsetOrNull } from '../../utils/prisma-unset';
 import { jetonRecherche } from '../../utils/search-tokens';
 import { mentionableScope, scopeIsClosed, type MentionableScope } from './mentionableScope';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { readerAdmittedToConversation } from '../conversations/conversationReaderAdmission';
 import { keepDiscoverable } from '../profile-discoverability';
 import { getBlockRelatedUserIds } from '../../utils/blocking';
 import { comptesLies, niveauxParmi, plusProchesDabord, type CompteLie } from '../friendship';
@@ -284,18 +285,25 @@ export class MentionSuggestionFinder {
     // L'appartenance est une participation VIVANTE (active ET non bannie). Les
     // deux lectures partent ensemble : « absente » et « non membre » coûtent la
     // même attente et rendent le même refus.
-    const [conversation, membership] = await Promise.all([
+    const [conversation, admitted] = await Promise.all([
       this.prisma.conversation.findUnique({
         where: { id: conversationId },
         select: { id: true, type: true }
       }),
-      this.prisma.participant.findFirst({
-        where: { conversationId, userId: currentUserId, ...PARTICIPATION_VIVANTE },
-        select: { id: true }
-      })
+      // #21037 — la porte des LIENS, que cette lecture n'interrogeait pas. La
+      // clause épelait bien la loi (le bannissement était jugé), mais un
+      // inscrit entré par un lien ÉCHU reste `isActive` et jamais banni : il
+      // obtenait donc la liste nominative ENTIÈRE de la conversation, là où
+      // #21029 venait de lui refuser les nommés d'UN seul message.
+      //
+      // Par l'UNITÉ PARTAGÉE, et pas trois lignes ici : trois sites de ce seul
+      // sous-système ont posé cette question le même jour, et les trois l'ont
+      // posée différemment. L'unité tient la lecture, les deux lois, et surtout
+      // la PORTÉE — qu'un paramètre requis rend impossible à oublier.
+      readerAdmittedToConversation(this.prisma, { conversationId, userId: currentUserId })
     ]);
     const scope = conversation ? mentionableScope(conversation.type) : null;
-    if (!scope || !membership) throw new Error(ACCESS_DENIED);
+    if (!scope || !admitted) throw new Error(ACCESS_DENIED);
     return scope;
   }
 

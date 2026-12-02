@@ -90,6 +90,11 @@ public final class NotificationToastManager: ObservableObject {
     var openConversationStack: [String] = []
     var openConversationCounts: [String: Int] = [:]
 
+    /// Les conversations à l'écran EN REGARD (#18721) : ouvertes par la
+    /// bannière tirée, elles ne consomment pas leurs notifications tant que
+    /// l'utilisateur n'a pas agi dedans (`onConversationReadingStarted`).
+    var peekingConversationIds: Set<String> = []
+
     /// Vrai tant qu'au moins un écran affiche cette conversation, dans
     /// n'importe quelle fenêtre.
     public func isConversationOpen(_ conversationId: String) -> Bool {
@@ -102,6 +107,7 @@ public final class NotificationToastManager: ObservableObject {
     func forgetOpenConversations() {
         openConversationStack.removeAll()
         openConversationCounts.removeAll()
+        peekingConversationIds.removeAll()
         activeConversationId = nil
         MessageSocketManager.shared.activeConversationId = nil
         MessageSocketManager.shared.openConversationIds = []
@@ -139,6 +145,27 @@ public final class NotificationToastManager: ObservableObject {
     /// refusé. Les vues montées doivent repeindre la ligne en non lue — le
     /// cache durable, lui, est rendu par `applyUnreadToCache`.
     public let notificationReadRolledBack = PassthroughSubject<String, Never>()
+
+    /// Une notification est entrée SANS BRUIT : arrivée déjà lue (lue ailleurs
+    /// avant son émission), ou RÉÉCRITE après une édition (`notification:deleted`
+    /// puis `notification:new`, même id). Elle ne sonne pas, ne compte pas et ne
+    /// passe pas par `newNotificationReceived` (bannières du jeu, révélations).
+    /// La ligne voyage avec le signal : la cloche montée, qui l'a retirée sur le
+    /// `deleted`, la range à sa date dans sa fenêtre, sans relire le serveur ni
+    /// jeter les pages déjà chargées (#19104).
+    public let notificationArrivedQuietly = PassthroughSubject<APINotification, Never>()
+
+    /// Une demande d'ami a été lue ailleurs (`read-bulk`, portée `context`, clé
+    /// `friendRequestId`) : la cloche montée repeint en lues TOUTES ses lignes de
+    /// cette demande, y compris celles des pages au-delà du cache, que des ids
+    /// relevés dans le cache ne nommeraient pas (#19104).
+    public let friendRequestNotificationsRead = PassthroughSubject<String, Never>()
+
+    /// Un autre appareil vient de PURGER les notifications lues
+    /// (`notification:deleted-bulk`, portée `read`). La cloche montée retire
+    /// TOUTES ses lignes lues, y compris celles des pages chargées au-delà du
+    /// cache, que `notificationWasDeleted` ne peut pas nommer (#19104).
+    public let readNotificationsPurged = PassthroughSubject<Void, Never>()
 
     /// Joueur d'haptique injecté par la cible app (le SDK core n'importe pas
     /// UIKit) — même pattern que `conversationPresentationProvider`. Appelé à l'apparition
@@ -223,6 +250,10 @@ public final class NotificationToastManager: ObservableObject {
     // Dedup set: évite d'afficher 2x la même notification (APN foreground + socket simultanés)
     var recentNotificationIds = Set<String>()
 
+    // Les suppressions récentes : un `notification:new` du même id dans la
+    // fenêtre est une RÉÉCRITURE, pas une arrivée (#19104).
+    var recentRevocations: [String: Date] = [:]
+
     // Coalescing du compteur non-lu : `refreshUnreadCount` a 8 appelants (boot app,
     // login, RootView, iPadRootView, NotificationListView…) qui se déclenchent quasi
     // simultanément au démarrage → ~11 `GET /notifications/unread-count` en rafale.
@@ -306,6 +337,7 @@ public final class NotificationToastManager: ObservableObject {
         activeConversationId = nil
         openConversationStack.removeAll()
         openConversationCounts.removeAll()
+        peekingConversationIds.removeAll()
         activePostId = nil
         conversationReadTasks.values.forEach { $0.cancel() }
         conversationReadTasks = [:]

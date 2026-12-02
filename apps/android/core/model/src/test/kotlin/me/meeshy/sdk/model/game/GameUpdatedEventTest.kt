@@ -39,4 +39,19 @@ class GameUpdatedEventTest {
         assertThat(shouldApplyGameState(incoming = null, applied = 100)).isTrue()
         assertThat(shouldApplyGameState(incoming = 1, applied = null)).isTrue()
     }
+
+    @Test fun `game missions-updated carries only the day to reread`() {
+        val event = json.decodeFromString<GameMissionsUpdatedEvent>("""{"dayKey":"2026-11-19","extra":1}""")
+
+        assertThat(event.dayKey).isEqualTo("2026-11-19")
+        assertThat(event.personalOutsideWindow).isFalse()
+    }
+
+    @Test fun `game missions-updated says when a gesture arrived outside the personal window`() {
+        val outside = json.decodeFromString<GameMissionsUpdatedEvent>("""{"dayKey":"2026-12-01","personalOutsideWindow":true}""")
+        val legacy = json.decodeFromString<GameMissionsUpdatedEvent>("""{"dayKey":"2026-12-01"}""")
+
+        assertThat(outside.personalOutsideWindow).isTrue()
+        assertThat(legacy.personalOutsideWindow).isFalse()
+    }
 }

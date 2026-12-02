@@ -94,6 +94,22 @@ final class RelationsServiceTests: XCTestCase {
         XCTAssertEqual(served.first?.precision, .city)
     }
 
+    func test_sharedLocationsSnapshot_readsWhoIsPausedByGhost_withoutAnyPosition() async throws {
+        let (service, api) = makeSUT()
+        api.stubWire("/relations/locations", json: """
+        {"success":true,"data":{"items":[
+          {"userId":"u1","latitude":48.85,"longitude":2.35,"precision":"city","radiusMeters":8000,
+           "updatedAt":"2026-11-13T10:00:00.000Z","expiresAt":"2026-11-13T11:00:00.000Z"},
+          {"userId":"kwame","paused":"ghost","circle":"BLOOD"}
+        ]}}
+        """)
+
+        let served = try await service.sharedLocationsSnapshot(within: nil)
+
+        XCTAssertEqual(served.items.map(\.userId), ["u1"])
+        XCTAssertEqual(served.ghosts, [SharedLocationGhost(userId: "kwame", circle: .blood)])
+    }
+
     func test_sharedLocations_withBounds_sendsTheBboxTheGatewayReads() async throws {
         let (service, api) = makeSUT()
         api.stubWire("/relations/locations", json: #"{"success":true,"data":{"items":[]}}"#)
@@ -102,6 +118,95 @@ final class RelationsServiceTests: XCTestCase {
         _ = try await service.sharedLocations(within: bounds)
 
         XCTAssertEqual(api.lastRequest?.queryItems, [URLQueryItem(name: "bbox", value: "2.0,48.0,3.0,49.0")])
+    }
+
+    func test_ownSharedLocation_readsWhoTheGatewayServesMyPositionTo_andSkipsUnreadablePeople() async throws {
+        let (service, api) = makeSUT()
+        api.stubWire("/relations/locations/mine", json: """
+        {"success":true,"data":{"recipients":[
+          {"userId":"aaaaaaaaaaaaaaaaaaaaaaaa","precision":"exact","expiresAt":"2026-11-15T11:00:00.000Z"},
+          {"userId":"bbbbbbbbbbbbbbbbbbbbbbbb","precision":"street","expiresAt":"2026-11-15T12:00:00.000Z"},
+          {"userId":"cccccccccccccccccccccccc","precision":"city","expiresAt":"demain"}
+        ],"expiresAt":"2026-11-15T12:00:00.000Z"}}
+        """)
+
+        let own = try await service.ownSharedLocation()
+
+        XCTAssertEqual(api.lastRequest?.endpoint, "/relations/locations/mine")
+        XCTAssertEqual(api.lastRequest?.method, "GET")
+        XCTAssertEqual(own.recipients.map(\.userId), ["aaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbb"])
+        XCTAssertEqual(own.recipients.map(\.precision), [.exact, .city])
+    }
+
+    func test_ownSharedLocation_nothingShared_isAnEmptyList() async throws {
+        let (service, api) = makeSUT()
+        api.stubWire("/relations/locations/mine", json: #"{"success":true,"data":{"recipients":[],"expiresAt":null}}"#)
+
+        let own = try await service.ownSharedLocation()
+
+        XCTAssertTrue(own.recipients.isEmpty)
+    }
+
+    /// Une réponse sans liste lisible est « je ne sais pas », jamais « plus rien n'est partagé » : l'appareil qui
+    /// l'adopterait perdrait ses « Arrêter » pendant que la passerelle sert encore sa position.
+    func test_ownSharedLocation_withoutAReadableList_fails() async {
+        for body in [#"{"success":true,"data":{}}"#, #"{"success":true,"data":{"recipients":"tous"}}"#] {
+            let (service, api) = makeSUT()
+            api.stubWire("/relations/locations/mine", json: body)
+
+            do {
+                _ = try await service.ownSharedLocation()
+                XCTFail("une liste illisible ne doit pas se lire comme vide : \(body)")
+            } catch {}
+        }
+    }
+
+    func test_ownSharedLocation_readsWhetherTheBatteryRidesAlong_absentIsUnknown() async throws {
+        let (service, api) = makeSUT()
+        api.stubWire("/relations/locations/mine", json: """
+        {"success":true,"data":{"recipients":[
+          {"userId":"aaaaaaaaaaaaaaaaaaaaaaaa","precision":"exact","expiresAt":"2026-11-15T11:00:00.000Z"}
+        ],"expiresAt":"2026-11-15T11:00:00.000Z","shareBattery":true}}
+        """)
+        let served = try await service.ownSharedLocation()
+        XCTAssertEqual(served.shareBattery, true)
+
+        let (legacy, legacyApi) = makeSUT()
+        legacyApi.stubWire("/relations/locations/mine", json: #"{"success":true,"data":{"recipients":[],"expiresAt":null}}"#)
+        let old = try await legacy.ownSharedLocation()
+        XCTAssertNil(old.shareBattery)
+    }
+
+    // MARK: - Demander à prolonger, redemander (#19204, #19476)
+
+    func test_requestSharedLocation_postsTheKindToTheEmitter_andCarriesNoPosition() async {
+        let (service, api) = makeSUT()
+        api.stubWire("/relations/u1/location/request", json: #"{"success":true,"data":{"requestedAt":"2026-11-17T10:00:00.000Z"}}"#)
+
+        let outcome = await service.requestSharedLocation(from: "u1", kind: .extend)
+
+        XCTAssertEqual(outcome, .sent)
+        XCTAssertEqual(api.lastRequest?.endpoint, "/relations/u1/location/request")
+        XCTAssertEqual(api.lastRequest?.method, "POST")
+        XCTAssertEqual(api.lastRequest?.bodyJSON?["kind"] as? String, "extend")
+        XCTAssertEqual(api.lastRequest?.bodyJSON?.count, 1)
+    }
+
+    func test_requestSharedLocation_readsEachRefusalAsWhatTheScreenSays() async {
+        let cases: [(Error, SharedLocationRequestOutcome)] = [
+            (MeeshyError.server(statusCode: 429, message: "trop tôt"), .tooSoon),
+            (MeeshyError.forbidden(reason: nil, body: nil), .closed),
+            (MeeshyError.server(statusCode: 404, message: "Route not found"), .notServed),
+            (MeeshyError.network(.noConnection), .offline),
+            (URLError(.notConnectedToInternet), .offline),
+            (MeeshyError.server(statusCode: 503, message: "indisponible"), .failed),
+        ]
+        for (error, expected) in cases {
+            let (service, api) = makeSUT()
+            api.stubError("/relations/u1/location/request", error: error)
+            let outcome = await service.requestSharedLocation(from: "u1", kind: .reask)
+            XCTAssertEqual(outcome, expected, "\(error)")
+        }
     }
 
     // MARK: - Baisser (#14910)

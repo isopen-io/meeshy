@@ -34,8 +34,8 @@ public final class APIClient: APIClientProviding, @unchecked Sendable {
             self.rejectionPolicy = MeeshyEndpointPolicy.rejectionPolicy(forLegacyPath: legacyPath)
         }
 
-        init(endpoint: any MeeshyEndpoint) {
-            self.urlString = endpoint.absoluteURLString
+        init(endpoint: any MeeshyEndpoint, apiBaseURL: String = MeeshyConfig.shared.apiBaseURL) {
+            self.urlString = endpoint.absoluteURLString(apiBaseURL: apiBaseURL)
             self.logLabel = endpoint.path
             self.authKind = endpoint.authKind
             self.retryPolicy = endpoint.retryPolicy
@@ -356,7 +356,22 @@ public final class APIClient: APIClientProviding, @unchecked Sendable {
         headers: [String: String],
         bearerToken: String
     ) async throws -> T {
-        let resolved = ResolvedEndpoint(endpoint: endpoint)
+        try await requestPinned(
+            endpoint, method: method, body: body, headers: headers, bearerToken: bearerToken,
+            serverOrigin: MeeshyConfig.shared.serverOrigin)
+    }
+
+    /// #21244 — l'URL se compose depuis `serverOrigin`, jamais depuis
+    /// l'environnement courant au moment de l'envoi.
+    public func requestPinned<T: Decodable>(
+        _ endpoint: any MeeshyEndpoint,
+        method: String,
+        body: Data?,
+        headers: [String: String],
+        bearerToken: String,
+        serverOrigin: String
+    ) async throws -> T {
+        let resolved = ResolvedEndpoint(endpoint: endpoint, apiBaseURL: MeeshyConfig.apiBaseURL(forOrigin: serverOrigin))
         guard !bearerToken.isEmpty,
               let components = URLComponents(string: resolved.urlString),
               !Self.containsEmptyPathSegment(components.path),
@@ -399,6 +414,9 @@ public final class APIClient: APIClientProviding, @unchecked Sendable {
                     throw MeeshyError.rejected(APIRejection(
                         statusCode: 429, code: limit.gesture.rawValue, message: message ?? "Limite du jour atteinte",
                         resetAt: limit.resetAt, limit: limit.limit))
+                }
+                if let code = APIRetryPolicy.neverReplayedCode(statusCode: 429, data: data) {
+                    throw MeeshyError.rejected(APIRejection(statusCode: 429, code: code, message: message ?? "Trop de requetes"))
                 }
                 throw MeeshyError.server(statusCode: 429, message: "Trop de requetes")
             default:

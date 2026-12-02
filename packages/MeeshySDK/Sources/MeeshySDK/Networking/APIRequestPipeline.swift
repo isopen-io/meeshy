@@ -78,13 +78,32 @@ enum APIRetryPolicy {
         attempt: Int,
         retryPolicy: MeeshyEndpointRetryPolicy,
         hasDailyLimit: Bool,
-        hasSlowMode: Bool
+        hasSlowMode: Bool,
+        isNeverReplayed: Bool = false
     ) -> Bool {
         retryPolicy == .standard
             && !hasDailyLimit
             && !hasSlowMode
+            && !isNeverReplayed
             && retryableStatusCodes.contains(statusCode)
             && attempt < maxAttempts
+    }
+
+    /// Les 429 qui se DISENT à l'auteur sans être rejoués, lus par leur code
+    /// machine : le budget d'ajouts sans accord d'une communauté (#19812, #20664).
+    /// Rejouer n'y gagnerait rien — le `Retry-After` se compte en minutes — et
+    /// ferait attendre l'auteur jusqu'à une minute avant de lui dire non.
+    static let neverReplayed429Codes: Set<String> = [CommunityAdditionBudget.refusalCode]
+
+    static func neverReplayedCode(statusCode: Int, data: Data) -> String? {
+        guard statusCode == 429,
+              let code = (try? JSONDecoder().decode(APIRejectionEnvelope.self, from: data))?.code,
+              neverReplayed429Codes.contains(code) else { return nil }
+        return code
+    }
+
+    static func isNeverReplayed(statusCode: Int, data: Data) -> Bool {
+        neverReplayedCode(statusCode: statusCode, data: data) != nil
     }
 
     static func delay(statusCode: Int, attempt: Int, retryAfter: String?) -> TimeInterval? {
@@ -135,7 +154,8 @@ enum APIFailureVerdict {
             return .thrown(.forbidden(reason: message, body: data))
         }
         return .thrown(throttledOrServerError(
-            statusCode: statusCode, message: message, dailyLimit: dailyLimit, slowMode: slowMode
+            statusCode: statusCode, message: message, dailyLimit: dailyLimit, slowMode: slowMode,
+            neverReplayedCode: APIRetryPolicy.neverReplayedCode(statusCode: statusCode, data: data)
         ))
     }
 
@@ -151,10 +171,14 @@ enum APIFailureVerdict {
     /// #3707 — le refus d'un envoi libsignal (409 Sesame et son écart, 403
     /// appareil non lié, 400 client périmé) garde son code sur TOUTE adresse :
     /// l'envoi doit savoir rechiffrer pour les bons appareils, jamais rejouer.
+    /// Le 409 d'une bascule de régime ou d'une création de direct refusée
+    /// (#20073) aussi : l'écran dit qui n'a pas d'appareil chiffrant.
     private static func endToEndRelayRefusal(statusCode: Int, data: Data, message: String?, decoder: JSONDecoder) -> APIRejection? {
         guard [400, 403, 409].contains(statusCode),
               let envelope = try? decoder.decode(APIRejectionEnvelope.self, from: data),
-              let code = envelope.code, E2EEErrorCode.relayRefusals.contains(code) else { return nil }
+              let code = envelope.code,
+              E2EEErrorCode.relayRefusals.contains(code) || (statusCode == 409 && E2EEErrorCode.regimeRefusals.contains(code))
+        else { return nil }
         return envelope.rejection(statusCode: statusCode, fallbackMessage: message ?? "Envoi chiffré refusé")
     }
 
@@ -176,7 +200,8 @@ enum APIFailureVerdict {
     }
 
     private static func throttledOrServerError(
-        statusCode: Int, message: String?, dailyLimit: DailyGestureLimit?, slowMode: NewcomerSlowMode?
+        statusCode: Int, message: String?, dailyLimit: DailyGestureLimit?, slowMode: NewcomerSlowMode?,
+        neverReplayedCode: String?
     ) -> MeeshyError {
         if let slowMode {
             return .rejected(slowMode.rejection(message: message))
@@ -185,6 +210,9 @@ enum APIFailureVerdict {
             return .rejected(APIRejection(
                 statusCode: 429, code: dailyLimit.gesture.rawValue, message: message ?? "Limite du jour atteinte",
                 resetAt: dailyLimit.resetAt, limit: dailyLimit.limit))
+        }
+        if let neverReplayedCode {
+            return .rejected(APIRejection(statusCode: 429, code: neverReplayedCode, message: message ?? "Trop de requetes"))
         }
         if statusCode == 429 {
             return .server(statusCode: 429, message: "Trop de requetes")

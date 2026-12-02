@@ -105,9 +105,11 @@ const arComposerAttach = {
   'composer.guest.refused.size': '«{name}» كبير جدًا: {max} كحد أقصى.',
   'send.failure.guestKind': 'هذا الملف غير مقبول هنا',
   'send.failure.attachmentRight': 'لا يمكنك بعد إرسال هذا النوع من المرفقات في هذه المحادثة',
+  'send.failure.attachmentExpired': 'لم يكن المرفق متوفرًا بعد الآن: أعد المحاولة وسيُرسَل من جديد',
   'send.failure.guestTooLarge': 'هذا الملف كبير جدًا هنا ({max} كحد أقصى)',
   'send.failure.formatRefused': 'تنسيق الصورة هذا (HEIC) غير مقبول بعد',
   'profile.image.formatRefused': 'تنسيق الصورة هذا (HEIC) غير مقبول بعد. اختر صورة JPEG أو PNG.',
+  'composer.attachment.heifNotEditable': 'لا يستطيع هذا المتصفح فتح صورة HEIC هذه لتعديلها: ستُرسل كما هي.',
 } satisfies ComposerAttachCatalogSlice;
 
 export default arComposerAttach;

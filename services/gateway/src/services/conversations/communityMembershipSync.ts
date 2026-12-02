@@ -1,16 +1,30 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { CommunityMemberJoinVia } from '@meeshy/shared/types/socketio-events';
+import type { CommunityMemberAnnounce, CommunityMemberChange } from '../community-member-broadcast';
+import { USABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
+import { closePendingJoinRequests } from '../community-join-request-lifecycle';
+import { memberReturn } from '../community-activity-pair';
 
 export type CommunityMembershipSyncPrisma = Pick<PrismaClient, 'communityMember' | 'user'>;
 
 type AdmittedRole = 'admin' | 'member';
 
+/** Une personne admise : son rang, et la porte par laquelle elle entre (elle-même, ou par celui qui l'ajoute). */
+export type CommunityEntrant = {
+  readonly userId: string;
+  readonly role: AdmittedRole;
+  readonly via: Extract<CommunityMemberJoinVia, 'self' | 'invited'>;
+};
+
 export type CommunityAdmission =
   | {
       readonly kind: 'admitted';
-      readonly reactivations: ReadonlyArray<{ readonly id: string; readonly role: AdmittedRole }>;
-      readonly creations: ReadonlyArray<{ readonly userId: string; readonly role: AdmittedRole }>;
+      readonly reactivations: ReadonlyArray<CommunityEntrant & { readonly id: string }>;
+      readonly creations: ReadonlyArray<CommunityEntrant>;
     }
-  | { readonly kind: 'refused'; readonly reason: 'invite-forbidden' | 'not-addable' };
+  | { readonly kind: 'refused'; readonly reason: 'invite-forbidden' }
+  /** `attempted` : combien d'entrants la requête portait — une tentative refusée se paie (#20464). */
+  | { readonly kind: 'refused'; readonly reason: 'not-addable'; readonly attempted: number };
 
 export type CommunityAdmissionRequest = {
   readonly communityId: string;
@@ -51,7 +65,7 @@ async function everyoneAddable(
   if (userIds.length === 0) return true;
   const ids = [...userIds];
   const living = await prisma.user.findMany({
-    where: { id: { in: ids }, isActive: true, deactivatedAt: null, deletedAt: null },
+    where: { id: { in: ids }, ...USABLE_ACCOUNT_WHERE },
     select: { id: true },
     take: ids.length,
   });
@@ -107,46 +121,63 @@ export async function planCommunityAdmission(
     return { kind: 'refused', reason: 'invite-forbidden' };
   }
   if (!(await everyoneAddable(prisma, request.actorId, entering))) {
-    return { kind: 'refused', reason: 'not-addable' };
+    return { kind: 'refused', reason: 'not-addable', attempted: entering.length };
   }
 
   const actorEntering = request.admitActor === false || rowOf.get(request.actorId)?.isActive === true
     ? []
     : [request.actorId];
-  const admissions = [
-    ...actorEntering.map((userId) => ({ userId, role: 'admin' as const })),
-    ...entering.map((userId) => ({ userId, role: 'member' as const })),
+  const admissions: readonly CommunityEntrant[] = [
+    ...actorEntering.map((userId) => ({ userId, role: 'admin' as const, via: 'self' as const })),
+    ...entering.map((userId) => ({ userId, role: 'member' as const, via: 'invited' as const })),
   ];
   return {
     kind: 'admitted',
-    reactivations: admissions.flatMap(({ userId, role }) => {
-      const row = rowOf.get(userId);
-      return row ? [{ id: row.id, role }] : [];
+    reactivations: admissions.flatMap((entrant) => {
+      const row = rowOf.get(entrant.userId);
+      return row ? [{ ...entrant, id: row.id }] : [];
     }),
     creations: admissions.filter(({ userId }) => !rowOf.has(userId)),
   };
 }
 
-/** Écrit un plan admis par `planCommunityAdmission`, après la création de la conversation. */
+/**
+ * Écrit un plan admis par `planCommunityAdmission`, après la création de la
+ * conversation, puis ANNONCE ce qui a été écrit (#19406) : chaque entrée part
+ * en `community:member-joined` vers la communauté, comme une entrée par ses
+ * propres routes. L'annonce nomme ce qui a été ÉCRIT : un lot de
+ * réactivations qu'une course a déjà en partie réactivé ne dit pas lesquelles
+ * il a touchées, et ne s'annonce pas — la course gagnante l'a fait.
+ */
 export async function applyCommunityAdmission(
-  prisma: Pick<PrismaClient, 'communityMember'>,
+  prisma: Pick<PrismaClient, 'communityMember' | 'communityJoinRequest'>,
   communityId: string,
   admission: Extract<CommunityAdmission, { kind: 'admitted' }>,
-): Promise<void> {
+  announce: CommunityMemberAnnounce,
+): Promise<readonly CommunityEntrant[]> {
   const roles: readonly AdmittedRole[] = ['admin', 'member'];
+  const reactivated: CommunityEntrant[] = [];
   for (const role of roles) {
-    const ids = admission.reactivations.filter((r) => r.role === role).map((r) => r.id);
-    if (ids.length === 0) continue;
-    await prisma.communityMember.updateMany({
-      where: { id: { in: ids }, isActive: false },
-      data: { isActive: true, leftAt: null, role },
+    const batch = admission.reactivations.filter((r) => r.role === role);
+    if (batch.length === 0) continue;
+    const { count } = await prisma.communityMember.updateMany({
+      where: { id: { in: batch.map((r) => r.id) }, isActive: false },
+      data: { ...memberReturn(), role },
     });
+    if (count === batch.length) reactivated.push(...batch.map(({ userId, via }) => ({ userId, role, via })));
   }
   if (admission.creations.length > 0) {
     await prisma.communityMember.createMany({
       data: admission.creations.map(({ userId, role }) => ({ communityId, userId, role })),
     });
   }
+  const written = [...reactivated, ...admission.creations];
+  announce(written.map((entrant): CommunityMemberChange => ({ kind: 'joined', communityId, ...entrant })));
+  // #19872 — entrer par un salon clôt une demande d'entrée restée en attente. Tout le plan :
+  // une réactivation qu'une course a déjà faite laisse la personne membre quand même.
+  const admitted = [...admission.reactivations, ...admission.creations].map((entrant) => entrant.userId);
+  await closePendingJoinRequests(prisma, { communityId, userIds: admitted, decidedBy: null });
+  return written;
 }
 
 /** La communauté PRIVÉE et vivante qui héberge un salon, vue depuis celui qui y fait entrer. */
@@ -227,17 +258,24 @@ export async function planSalonEntry(
   return planCommunityAdmission(prisma, request);
 }
 
+export type SalonReturnPlan = {
+  /** La communauté qui garde le salon, `null` quand rien ne le garde. */
+  readonly community: SalonCommunity | null;
+  readonly admission: CommunityAdmission;
+};
+
 /**
  * Revenir dans un salon d'une communauté privée, c'est y entrer (#16703) :
  * restaurer un « supprimé pour moi » n'est permis qu'à un membre actif de la
  * communauté ou à son créateur — la loi de `planSalonEntry`, l'entrant étant
- * son propre « appelant ».
+ * son propre « appelant ». Le plan rend aussi la communauté et le verdict,
+ * que la porte remet à `confirmSalonEntry` APRÈS avoir écrit (#20890).
  */
-export async function mayReturnToSalon(
+export async function planSalonReturn(
   prisma: SalonCommunityPrisma,
   salon: { readonly communityId: string | null | undefined; readonly userId: string },
-): Promise<boolean> {
+): Promise<SalonReturnPlan> {
   const community = await loadSalonCommunity(prisma, { communityId: salon.communityId, actorId: salon.userId });
-  const entry = await planSalonEntry(prisma, community, { kind: 'registered', userId: salon.userId });
-  return entry.kind === 'admitted';
+  const admission = await planSalonEntry(prisma, community, { kind: 'registered', userId: salon.userId });
+  return { community, admission };
 }

@@ -20,6 +20,15 @@ nonisolated enum ShareMessagePreview {
         return count > 1 ? "\(kind) · \(count)" : kind
     }
 
+    /// La capture de « Ce qui part » (#18831) : noire pour un contenu qui
+    /// disparaît ET pour un message flouté (par le message ou une pièce). Écrit
+    /// sur les seuls membres du SDK : ce fichier est aussi compilé dans
+    /// l'extension de partage, qui n'a pas `Message.exitOffer`.
+    static func shieldsCapture(_ message: Message) -> Bool {
+        message.contentExitLaw.capture.shieldsCapture()
+            || message.isBlurred || message.attachments.contains { $0.declaresBlur }
+    }
+
     static func kindLabel(_ attachment: MessageAttachment) -> String {
         switch attachment.kind {
         case .image: return String(localized: "forward.preview.image", defaultValue: "Photo", bundle: .meeshyShare)
@@ -88,6 +97,8 @@ struct ShareContentZone: View {
             return "\(ShareSheetCopy.contentZone) · \(ShareSheetCopy.pieceOf(index, pieces.count))"
         case .incoming(let incoming) where !incoming.media.isEmpty:
             return "\(ShareSheetCopy.contentZone) · \(incoming.media.count)"
+        case .card(let shareCard):
+            return ShareSheetCopy.cardZone(shareCard.kind)
         default:
             return ShareSheetCopy.contentZone
         }
@@ -107,7 +118,8 @@ struct ShareContentZone: View {
         case .link(let url):
             card(icon: "link", title: url.host ?? url.absoluteString, subtitle: url.absoluteString)
         case .card(let shareCard):
-            card(icon: Self.icon(for: shareCard.kind), title: shareCard.title, subtitle: shareCard.subtitle, imageURL: shareCard.imageURL)
+            card(icon: Self.icon(for: shareCard.kind), title: shareCard.title, subtitle: shareCard.subtitle,
+                 imageURL: shareCard.imageURL, detail: shareCard.detail)
         case .incoming(let incoming):
             ForEach(incoming.shortfalls, id: \.self) { shortfall in
                 Label(ShareSheetCopy.shortfall(shortfall), systemImage: Self.symbol(for: shortfall))
@@ -166,7 +178,7 @@ struct ShareContentZone: View {
                     .fill(Color(hex: accentColor))
                     .frame(width: 3, height: 32)
                 if let first = message.attachments.first, withdrawn == nil {
-                    thumbnail(first).captureShield(message.contentExitLaw.capture.shieldsCapture())
+                    thumbnail(first).captureShield(ShareMessagePreview.shieldsCapture(message))
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(message.senderName ?? "?")
@@ -177,7 +189,7 @@ struct ShareContentZone: View {
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
                         .foregroundStyle(theme.textMuted)
                         .lineLimit(2)
-                        .captureShield(message.contentExitLaw.capture.shieldsCapture())
+                        .captureShield(ShareMessagePreview.shieldsCapture(message))
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
@@ -213,7 +225,8 @@ struct ShareContentZone: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func card(icon: String, title: String, subtitle: String?, imageURL: String? = nil) -> some View {
+    private func card(icon: String, title: String, subtitle: String?, imageURL: String? = nil,
+                      detail: String? = nil) -> some View {
         HStack(spacing: MeeshySpacing.md) {
             if let imageURL {
                 ProgressiveCachedImage(thumbHash: nil, thumbnailUrl: imageURL, fullUrl: imageURL) {
@@ -240,6 +253,12 @@ struct ShareContentZone: View {
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
                         .foregroundStyle(theme.textMuted)
                         .lineLimit(1)
+                }
+                if let detail {
+                    Text(detail)
+                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(3)
                 }
             }
             Spacer(minLength: 0)

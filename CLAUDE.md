@@ -93,6 +93,15 @@ Corollaires :
 
 Cette doctrine réduit la FENÊTRE de collision (le seul facteur à forte dynamique — sessions actives et surface de travail ne baissent pas) ; elle ne prétend pas supprimer la collision. Les collisions d'**espace de noms partagé** (numéros de leçon, cliquets mesurés, registres générés) relèvent d'une règle différente : un identifiant qui ne s'alloue pas ne collisionne pas (#5102).
 
+### Avant de proposer une PR : fusionner `dev` dans sa branche, en gardant les corrections de `dev` (directive porteur 2026-11-15, #18654)
+
+**Une PR ne se propose que sur une branche qui CONTIENT la tête de `dev`.** Le 2026-11-15, quarante-cinq PR ouvertes sur des bases anciennes ont été fusionnées d'un coup : `dev` a mis une soirée à repasser au vert (fonction déclarée par deux PR, gardes de source ignorées, références de cliquets périmées, projet Xcode non régénéré, tests écrits pour la langue du poste).
+
+1. **Avant d'ouvrir la PR, et de nouveau avant de la fusionner** : `git fetch origin dev` puis fusionner `origin/dev` DANS la branche (jamais un rebase qui réécrit, jamais un `--ours` global). Là où les deux côtés ont touché le même endroit, **la correction déjà sur `dev` se garde** et le lot s'y adapte ; un fichier de `dev` ne se remplace jamais par la version entière de la branche.
+2. **Rejouer sur l'arbre FUSIONNÉ**, pas sur l'arbre d'avant : compilation, suites touchées, et les gardes de texte — sur iOS `check_house_rules.sh`, `check_cohesion_budget.sh`, `check_test_registration.sh`, `node scripts/check-accent-color-hardcoding.mjs` et le projet Xcode régénéré (`xcodegen generate`) ; sur le web la suite complète depuis `apps/web`, le build et les cliquets ; sur Android `assembleDebug` et les tests des modules touchés. Une référence de cliquet se remesure sur un export de l'arbre fusionné (`git archive`), jamais sur un arbre qui porte du travail non poussé.
+3. **Un test ne dépend ni de la langue ni du système du poste** : il lit son attendu dans le catalogue de la langue courante ou épingle la langue, et il passe sous le compilateur de la CI (Xcode 26) comme sous celui du poste.
+4. **L'issue du lot le dit** : son critère de fin porte « `dev` fusionnée dans la branche, ses corrections gardées, gardes rejouées sur l'arbre fusionné », et son commentaire de livraison donne le SHA de `dev` contenu. Une PR dont la branche ne contient pas la tête de `dev` ne se fusionne pas : on la met à jour d'abord.
+
 ## Roadmap — un produit très optimisé, hyper fluide, mûr sur treize dimensions (directive 2026-08-26)
 
 La roadmap (milestones + champ `Horizon` du projet ; analyse dans `docs/product/roadmap-produit-2026-08.md`) ne suit pas une liste de features : elle suit la réalisation d'un produit **TRÈS optimisé — sans aucune lenteur —, HYPER fluide, aéré, agréable visuellement ET fonctionnellement**. Chaque feature, existante ou à venir, est portée à MATURITÉ sur les treize dimensions ci-dessous. Une feature « qui marche » mais qui rame, à qui il manque un état, qu'on ne trouve pas ou qu'on n'ose pas modifier n'est pas livrée.
@@ -264,11 +273,90 @@ docs/              → Architecture & feature documentation
 ### Local Test Parity (bun)
 Reproduce CI coverage locally — the prerequisites below are what CI does automatically:
 ```bash
-bun install --ignore-scripts                                  # see note below before using plain `bun install`
+bun install --ignore-scripts --no-save                        # --no-save: see the bun.lock note below
 cd packages/shared && npx prisma generate --generator client  # else ~17 gateway suites fail (commentId/PostMediaSelect)
 cd packages/shared && bun run build                           # else SocialEventsHandler fails (CommentMediaUpdatedEventData missing from dist)
 cd services/gateway && bun run test:coverage                   # 740/740 suites green
 ```
+
+**`bun.lock` ne se committe que depuis le bun épinglé par la CI** (#20026). Un
+bun plus récent (1.4.x des conteneurs de session) réécrit `bun.lock` de
+`lockfileVersion` 1 en 3 sans changer une dépendance, et la CI comme les images
+Docker ne le relisent plus. D'où `--no-save` ci-dessus ; un `bun.lock` modifié
+que le hook de fin de session réclame de committer se restaure, il ne se pousse
+pas. `node scripts/check-bun-lockfile-parity.mjs` (job `quality`) le refuse, et
+exige le même `BUN_VERSION` dans tous les workflows et Dockerfiles ; monter bun
+se fait dans un lot dédié qui déclare le format écrit dans le script et
+committe le lockfile migré.
+
+**UN ARTEFACT PÉRIMÉ REND UN ROUGE QUI RESSEMBLE À UN DÉFAUT DU DÉPÔT**
+(#20315). Les trois commandes ci-dessus ne manquent jamais bruyamment : elles
+manquent sous la signature du code que quelqu'un d'autre vient de fusionner.
+Mesuré trois fois dans la nuit du 2026-11-21 au 22, sur un arbre à jour de
+`dev` — trois trace différentes, aucune ne disant « ton arbre n'est pas
+préparé » :
+
+| artefact périmé | ce que le rouge DIT | la commande qui l'efface |
+|---|---|---|
+| `packages/shared/dist` | `TypeError: communitiesEndpoints.byIdJoinLink is not a function` (5 rouges `apps/web`) | `cd packages/shared && bun run build` |
+| `packages/shared/dist` | `Clé du jeu « undefined » lue en « fr » avant que sa partie du catalogue soit chargée` (2 rouges `apps/web`) | idem |
+| client Prisma généré | `TS2353: 'joinLinkPausedAt' does not exist in type 'CommunityUpdateInput'` (`tsc` passerelle) | `cd packages/shared && npx prisma generate --generator client` |
+
+> **Un rouge local qui nomme le code d'un lot fraîchement fusionné se confronte
+> d'abord à l'ARBRE, pas au lot.** La CI construit `shared` et génère le client
+> elle-même, donc elle ne voit jamais ces trois-là : un rouge local que la CI
+> ne reproduit pas est un rouge d'arbre jusqu'à preuve du contraire.
+
+**Et la quatrième ligne n'est pas un ARTEFACT : c'est un BINAIRE SYSTÈME absent**
+(mesuré le 2026-11-28). **SIX suites** rendent **17 rouges** dans un conteneur
+de session, sur un arbre PARFAITEMENT à jour de `dev` et préparé selon les trois
+commandes ci-dessus — mesuré sur la suite ENTIÈRE du gateway le 2026-11-28 au
+soir (3 090 / 3 096 suites vertes, 45 964 / 45 982 témoins verts) :
+
+| suite | ce qui tombe |
+|---|---|
+| `services/gateway/src/__tests__/unit/services/UploadProcessor.heif-conversion.test.ts` | « la ligne désigne un JPEG lisible, l'original HEIC est gardé dans `renditions` » et son jumeau chiffré |
+| `services/gateway/src/routes/uploads/__tests__/tus-handler-heif-conversion.test.ts` | le même défaut sur le transport résumable |
+| `services/gateway/src/services/attachments/__tests__/ExifStrip.gain-map.test.ts` | la carte de gain d'un HEIC |
+| `services/gateway/src/services/attachments/__tests__/ExifStrip.orientation.test.ts` | l'orientation EXIF (`jpegtran`) |
+| `services/gateway/src/services/attachments/__tests__/avif-variants.test.ts` | les variantes AVIF (`avifenc`) |
+| `services/gateway/src/services/attachments/__tests__/heif-upload-conversion.test.ts` | la conversion HEIC à l'envoi |
+
+> **Ce compte a été écrit « trois suites, 4 rouges » le matin du 2026-11-28 et
+> remesuré SIX suites, 17 rouges le soir — sur un dépôt inchangé sur ce
+> point.** L'écart ne vient pas d'une régression : les trois premières ont été
+> trouvées en rejouant les suites que le lot du matin touchait, et les trois
+> autres n'ont paru qu'à la suite ENTIÈRE. **Un compte est une AFFIRMATION, et
+> sa PORTÉE en est une aussi** (§ cliquet des schémas de réponse) : « j'ai
+> mesuré 3 » et « il y en a 3 » sont deux phrases, et seule la seconde envoie
+> quelqu'un conclure que son arbre est sain. Le remède n'est pas un chiffre
+> plus gros, c'est de dire sur QUOI il a été compté — d'où la parenthèse
+> ci-dessus.
+
+Les trois premières sont dans la **voie de parité**
+(`node scripts/ci/voie-parite.mjs --liste gateway`), donc elles rougissent au
+premier job de la CI — celui qu'on regarde en premier.
+
+La cause est que la CI installe `ffmpeg`, `jpegtran`, `avifenc` et **`heif-convert`**
+(étape « Install ffmpeg, jpegtran, avifenc and heif-convert (gateway) ») et que les
+conteneurs de session n'ont que `ffmpeg`. **Le discriminant est une commande, pas
+une lecture de code** :
+
+```bash
+for b in heif-convert avifenc jpegtran ffmpeg; do printf '%-14s ' "$b"; command -v $b >/dev/null && echo présent || echo ABSENT; done
+```
+
+Ce rouge se distingue des trois autres par ce qu'il demande : **rien.** Il n'y a
+pas de commande qui l'efface, il n'y a qu'un fait à connaître — d'où sa place
+ici. La confirmation se fait en rejouant la suite sur `origin/dev` NU : si les
+mêmes témoins y tombent, aucun lot n'est en cause. C'est la mesure qui a été
+faite, et c'est la seule qui tranche.
+
+> **Un rouge reproductible sur `dev` nu n'accuse pas un lot — mais il n'accuse
+> pas forcément l'ARBRE non plus.** La règle d'au-dessus envoie vérifier les
+> artefacts ; quand ils sont tous à jour, la question suivante est
+> **« qu'est-ce que la CI INSTALLE que je n'ai pas ? »**, et elle se répond dans
+> le workflow, jamais dans le dépôt.
 
 **`bun install` échoue derrière un proxy sortant.** Le postinstall de `grpc-tools`
 télécharge un binaire préconstruit via une URL S3 que le proxy réécrit, et

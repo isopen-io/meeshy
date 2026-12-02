@@ -16,18 +16,19 @@
 ## Project Structure
 ```
 Meeshy/
-├── MeeshyApp.swift              → Entry point, auth flow, splash
-├── DesignSystem/
-│   ├── DesignSystem.swift       → View modifiers, effects, haptics
-│   └── Theme.swift              → ThemeManager, colors, gradients
+├── MeeshyApp.swift              → Entry point (+ `MeeshyApp+LaunchSequence`, `+Lifecycle`)
+├── App/                         → Root scene, session gate, overlay host, external entry
 ├── Features/Main/
 │   ├── Views/                   → Full-screen views
 │   ├── ViewModels/              → State management (MVVM)
 │   ├── Models/                  → Data models (API + local)
-│   ├── Navigation/              → Router, Route enum (NavigationStack)
+│   ├── Stores/                  → App-side stores
 │   ├── Services/                → Networking & business logic
 │   └── Components/              → Reusable UI components
+├── Features/Navigation/         → Router, Route enum (NavigationStack)
+├── Features/<Domaine>/          → Composer, Stories, Call, Profile, Settings, Lens…
 └── Assets.xcassets
+(Le thème — `ThemeManager`, `MeeshyColors` — vit dans le SDK : `MeeshyUI/Theme/`.)
 ```
 
 ## Build Commands
@@ -122,7 +123,7 @@ Based on [Swift.org API Design Guidelines](https://www.swift.org/documentation/a
 | Services | `{Function}Manager` | `AuthManager`, `PresenceManager` |
 | Models (API) | `API{Entity}` | `APIConversation` |
 | Models (local) | `{Entity}` | `Conversation` |
-| Components | PascalCase | `ChatBubble`, `MeeshyAvatar` |
+| Components | PascalCase | `MeeshyAvatar`, `EmojiReactionPicker` |
 | Protocols (what it is) | Nouns | `MessageProvider`, `AudioSource` |
 | Protocols (capability) | `-able`/`-ible`/`-ing` | `Sendable`, `Cacheable`, `ProgressReporting` |
 | Boolean properties | Reads as assertion | `isEmpty`, `isConnected`, `hasUnread` |
@@ -149,7 +150,7 @@ SocialSocketManager.shared  // Social/presence events
 PresenceManager.shared      // User online status
 ThemeManager.shared         // Dark/light mode
 AudioPlayerManager.shared   // Audio playback
-MediaCacheManager.shared    // Disk caching
+CacheCoordinator.shared     // Unified cache (GRDB + disk)
 
 // Reactive patterns
 @MainActor class ViewModel: ObservableObject {
@@ -174,7 +175,7 @@ MediaCacheManager.shared    // Disk caching
 La bulle de message est decomposee sous `Meeshy/Features/Main/Views/Bubble/`. Le god object historique a ete elimine — `ThemedMessageBubble.swift` est un orchestrateur fin (~265 lignes) qui :
 1. Construit un `BubbleContent` (value model immuable) depuis le `Message` + contexte de traduction.
 2. Dispatche sur `content.kind` (`.deleted` / `.viewOnceSealed` / `.viewOnceOpened` / `.standard`) vers `BubbleDeletedView`, `BubbleViewOnceSealedView` (la puce `(1) · …`, #7618/#7579), ou `BubbleStandardLayout`.
-3. Possede les `@StateObject` de cycle de vie (`BubbleEphemeralController`, `BubbleBlurRevealController`) et les `@State` de presentation (sheets, fullscreen) — passes aux sous-vues comme `@ObservedObject`/`@Binding`.
+3. Possede le `@StateObject` de cycle de vie `BubbleBlurRevealController` (l'expiration ephemere vit dans `ConversationViewModel+EphemeralExpiry`) et les `@State` de presentation (sheets, fullscreen) — passes aux sous-vues comme `@ObservedObject`/`@Binding`.
 
 `BubbleStandardLayout` est l'orchestrateur du chemin standard. Il lit `content.text`, `content.attachments`, `content.reply`, `content.translation`, `content.reactions` via des `if let`/`switch` qui early-exit. Une bulle "Salut" n'instancie que le texte + meta-row : pas de quoted-reply, pas de panneau de traduction, pas de grille visuelle.
 
@@ -456,9 +457,9 @@ final class SomeViewModelTests: XCTestCase {
 
 **Grand écran : deux rails LIBELLÉS autour de la scène** (L6, directive porteur du 2026-10-30). La bascule dépend de la PLACE LIBRE, jamais de la classe de taille ni du modèle : `ComposerSceneArrangement.resolve(width:height:previous:)` pose les rails quand, à côté d'une scène 9:16 pleine hauteur (Publier, 56 pt, et deux marges de 16 pt déduits), il reste deux rails de 112 pt et leurs marges (256 pt), avec 16 pt d'hystérésis ; le meuble la nourrit de la taille de sa racine, clavier ignoré, et la rejoue à la rotation, en Split View et en Stage Manager sans toucher à l'état ; aux tailles de texte d'accessibilité, repli en surimpression. Rail gauche (`ComposerLabeledRail`, loi `ComposerLabeledRailLayout`) : Fermer · Texte · Média · Sticker · Son · Dessin · Fond, puis les entrées de ⋯ qui tiennent, puis « ⋯ Plus » pour le reste (Animation et Tout effacer y restent toujours), l'outil ouvert surligné. Rail droit « SÉLECTION » (`ComposerSelectionRail`) : les actions de L5, vide sans sélection, ↶ ↷ au pied. Publier sous la scène, à sa largeur ou au moins 300 pt ; la rangée des diapos au-dessus d'elle ; feuilles, bandes, frise, réglages d'outil et barre de dessin sous la scène, dans sa colonne, jamais dessus ni sous un rail (`ComposerSceneRailsInsets.lowerFloors`). Les rails se taisent pendant la frappe et au viseur sans libérer leur place ; sous une feuille, ils restent parlants. Échap (`ComposerHardwareKeys`) ferme la feuille, puis le viseur, puis l'outil, puis la sélection, puis demande la fermeture ; Retour valide OK ; aucune `focusedValue` (#11239).
 
-**Partis** : le rail gauche, la colonne droite au repos, les pastilles de compte des portes, la barre haute et le champ de légende permanent (il ne paraît qu'en écrivant ou quand une légende existe). *(La photothèque d'ouverture n'est plus partie : #17269 l'a rétablie — un composer vierge arme la caméra derrière et ouvre la photothèque à mi-hauteur devant, `ComposerOpeningPlan`.)*
+**Partis** : le rail gauche, la colonne droite au repos, les pastilles de compte des portes, la barre haute et le champ de légende permanent (il ne paraît qu'en écrivant ou quand une légende existe). *(La photothèque d'ouverture n'est plus partie : #17269 l'a rétablie — un composer vierge arme la caméra derrière et ouvre la photothèque devant, dépliée en entier depuis #18709, `ComposerOpeningPlan`.)*
 
-**Le viseur porte sa colonne de scène sur son rail bas gauche, et la scène se pose PAR-DESSUS lui** (#17432, directives porteur du 2026-11-10, qui retournent « pas de rail au viseur » d'A8, #17109). Les rails de la SCÈNE cèdent toujours au viseur (`ComposerSceneCameraOverlay.yieldsToViewfinder(.rails)`), mais le rail bas gauche de la capture (`ComposerCaptureBottomRow`, `.bottomLeading`) porte **Galerie · Texte · Fond · Stickers** (noms simples, Galerie en premier, directive porteur du 2026-11-10) AVANT les familles de look (Filtres · Effets · Cadres), alignés avec elles et séparés d'un trait (`ComposerViewfinderColumn.separatesLooks`, vue A8 de `docs/product/composer-vue-finale.md`), par une loi pure (`ComposerViewfinderColumn.entries`, `ComposerViewfinderColumn.label`) ; chaque entrée réutilise l'action du composer (`handleRailDoor`, photothèque d'ouverture). **Le viseur reste vivant pendant tout le processus** (`ComposerViewfinderEntry.camera(after:)` : ouverte, fermée sans choix ou choix fait, la caméra est GARDÉE, sauf un élément CHOISI en Galerie). Galerie, Fond et Stickers ouvrent leur feuille PAR-DESSUS le viseur : la feuille ancrée se monte au-dessus de l'enveloppe de capture tant que le viseur se montre (`anchoredSheetRidesViewfinder`, `ComposerHostAnchoredSheetLayer(aboveViewfinder:)`), la photothèque est une feuille système. Texte, et le cadre d'un fond média, s'éditent SUR la scène : le viseur la leur cède, caméra armée (`ComposerViewfinderColumn.yieldsToScene(toolPresentsSheet:)`, `MeeshyComposerHost.viewfinderYieldsToScene`, lu par `ComposerCaptureSurfaceRule.showsViewfinder`), puis revient dès que l'outil se referme — la bande du cadre compte comme outil ouvert (`ComposerViewfinderColumn.entryToolIsOpen`), et armer la caméra reprend toujours la scène. Le fond choisi reste celui de la scène tant qu'aucune prise ne le remplace. Choisir en Galerie (comme dans la photothèque d'ouverture) passe par `closeOpeningLibraryForPick` : le viseur s'arrête et le composer de base revient. **L'aperçu EST le fond de la scène** (`ComposerViewfinderScene`) : calques aperçu → objets de la scène → chrome du viseur. Les objets posés se peignent sur un canvas SANS fond (`EmbeddedSceneCanvas(paintsSceneBackground: false)`), à la place de la carte, monté entre la nappe de gestes et le chrome (`ComposerCaptureChrome.sceneObjectsLayer`) ; ce canvas écrit la même slide, et ne garde que le doigt posé sur un objet (`passesThroughEmptyTouches`, loi `StoryCanvasTouchClaim`) : une zone vide garde toucher-photo, appui long-vidéo et zoom (`ComposerViewfinderScene.route`), un objet se sélectionne, se déplace, se pince, viseur armé seulement (ni tenue ni prise). Ils ne se montrent que si la prise sera le FOND (pas de fond média, ou « Reprendre une photo ») et jamais en retouche, plein écran ; la prise posée devient le média de fond (`isBackground`), sous eux, positions et rangs intacts. Aucune entrée en filmant, pendant une tenue ou en retouche ; des segments en attente retirent la Galerie, dont le choix couperait la caméra. La caméra de conversation n'a ni colonne ni scène (l'environnement `composerViewfinderSceneEntry` et `sceneObjects` ne sont posés que par le composer).
+**Le viseur porte sa colonne de scène sur son rail bas gauche, et la scène se pose PAR-DESSUS lui** (#17432, directives porteur du 2026-11-10, qui retournent « pas de rail au viseur » d'A8, #17109). Les rails de la SCÈNE cèdent toujours au viseur (`ComposerSceneCameraOverlay.yieldsToViewfinder(.rails)`), mais le rail bas gauche de la capture (`ComposerCaptureBottomRow`, `.bottomLeading`) porte **Galerie · Texte · Fond · Stickers · Son** (noms simples, Galerie en premier, directive porteur du 2026-11-10 ; « Son » ouvre la feuille des sons de la scène, #18654 ; son glyphe est celui de la retouche, `ComposerCaptureCopy.editToolSymbol(.sound)`, #18711) AVANT l'entrée de look, **une seule, « Effets »** (#18639, porteur 2026-11-15 : elle ouvre la bande mêlée que ses puces trient — Tout · Filtres · Cadres · Effets image · Effets visage · ambiances —, la retoucher la replie ; `ComposerLookStripRule.railFamily`, les familles ne sont plus qu'un détail de tri), chaque case nommée SOUS elle avant tout choix, la choisie en gras et deux points plus grand (`nameSize(chosen:)`), alignés avec elle et séparés d'un trait (`ComposerViewfinderColumn.separatesLooks`, vue A8 de `docs/product/composer-vue-finale.md`), par une loi pure (`ComposerViewfinderColumn.entries`, `ComposerViewfinderColumn.label`) ; chaque entrée réutilise l'action du composer (`handleRailDoor`, photothèque d'ouverture). **Le viseur reste vivant pendant tout le processus** (`ComposerViewfinderEntry.camera(after:)` : ouverte, fermée sans choix ou choix fait, la caméra est GARDÉE, sauf un élément CHOISI en Galerie). Galerie, Fond et Stickers ouvrent leur feuille PAR-DESSUS le viseur : la feuille ancrée se monte au-dessus de l'enveloppe de capture tant que le viseur se montre (`anchoredSheetRidesViewfinder`, `ComposerHostAnchoredSheetLayer(aboveViewfinder:)`), la photothèque est le sélecteur système DÉPLIÉ EN ENTIER, Annuler · Ajouter en tête à tout instant (`ComposerOpeningLibrarySheet`, #18709 : au cran moyen, l'en-tête du sélecteur en ligne disparaissait et un en-tête du composer posé dans la feuille était rendu en haut de l'écran, hors d'elle) ; le voile du viseur qui refermait la galerie à mi-hauteur reste en place (`ComposerViewfinderScene.route(…libraryOpen:)` → `.closeLibrary`, `libraryTouchCatcher`). **Le texte se saisit SUR le viseur vivant** (#18638, porteur 2026-11-15, qui retourne « le texte prend la scène ») : le clavier monte avec sa barre de style (`keyboardDock`), la saisie se pose sur l'aperçu par le canvas du viseur (`ComposerViewfinderSceneCanvas.Typing`, loi `ComposerViewfinderScene.typedTextId` : un seul canvas tient le clavier, la scène couverte se tait), le déclencheur, le rail et la phrase du geste se retirent pendant la frappe (`servesCaptureControls`), et un toucher à vide la termine sans rien prendre (`route(…typing:)` → `.endTyping`) ; sous un fond média, où les objets ne se montrent pas sur l'aperçu, le texte s'écrit encore sur la scène (`ComposerViewfinderColumn.typesOnViewfinder`). Le cadre d'un fond média s'édite SUR la scène : le viseur la lui cède, caméra armée (`ComposerViewfinderColumn.yieldsToScene(toolPresentsSheet:typesOnViewfinder:)`, `MeeshyComposerHost.viewfinderYieldsToScene`, lu par `ComposerCaptureSurfaceRule.showsViewfinder`), puis revient dès que l'outil se referme — la bande du cadre compte comme outil ouvert (`ComposerViewfinderColumn.entryToolIsOpen`), et armer la caméra reprend toujours la scène. Le fond choisi reste celui de la scène tant qu'aucune prise ne le remplace. Choisir dans la photothèque d'ouverture passe par `closeOpeningLibraryForPick` : le viseur s'arrête et le composer de base revient ; en Galerie au viseur, UNE image fait de même et devient le fond, PLUSIEURS se posent sur le viseur vivant en objets de premier plan, caméra armée (`ComposerOpeningPlan.libraryPick`, `ComposerViewfinderOverlay`, #18710). **L'aperçu EST le fond de la scène** (`ComposerViewfinderScene`) : calques aperçu → objets de la scène → chrome du viseur. Les objets posés se peignent sur un canvas SANS fond (`EmbeddedSceneCanvas(paintsSceneBackground: false)`), à la place de la carte, monté entre la nappe de gestes et le chrome (`ComposerCaptureChrome.sceneObjectsLayer`) ; ce canvas écrit la même slide, et ne garde que le doigt posé sur un objet (`passesThroughEmptyTouches`, loi `StoryCanvasTouchClaim`) : une zone vide garde toucher-photo, appui long-vidéo et zoom (`ComposerViewfinderScene.route`), un objet se sélectionne, se déplace, se pince, viseur armé seulement (ni tenue ni prise). Ils ne se montrent que si la prise sera le FOND (pas de fond média, ou « Reprendre une photo ») ; en retouche ils se voient sur la prise et s'y déplacent au doigt (#18712), sauf pendant le recadrage, qui pose la prise dans un cadre (`showsSceneObjects(cropFrames:)`, #18654) ; pendant le glisser d'un objet, la copie paraît en haut et la poubelle en bas — les cibles du kit (`MeeshyDragTargets`, K25, nourries par `StoryCanvasItemDrag` et `ComposerSceneDragDrop`) : y lâcher l'objet le duplique, l'original revenant à sa place, ou le retire ; VoiceOver garde Supprimer et Dupliquer en actions ; la prise posée devient le média de fond (`isBackground`), sous eux, positions et rangs intacts. **Après la prise, la retouche garde la colonne du viseur** (#18638, #18654, porteur 2026-11-15) : Galerie · Texte · Stickers · Son, un trait, Effets · Recadrer · Couper, en colonne en bas à gauche, SUR la prise (loi `ComposerRetouchRail.items`, `ComposerCaptureBottomRow.editRail`, `ComposerLookRail`) — sans « Fond », la prise est là ; Galerie, Stickers et Son passent par l'entrée de scène du viseur, la feuille se posant sur la prise (`ComposerViewfinderTyping.yieldsToScene` ne cède jamais la scène en retouche) ; le « Son » d'une prise qui en porte un règle son volume, sinon il pose un son sur la scène ; les images choisies en Galerie se posent PAR-DESSUS la prise en objets de premier plan, sans la remplacer (`ComposerOpeningPlan.libraryPick`, #18710) ; la colonne ne retient aucune hauteur (`ComposerEditScene.bottomReserve`) et les formats du recadrage commencent à sa droite (`railColumnWidth`), en puces de tri (`CallFrameMoodChip`) : chaque format s'applique à l'instant, retoucher Recadrer ou ouvrir un autre outil le referme en GARDANT le format (#18639) ; « Annuler », à la place de « Terminé » pendant le recadrage, rend le format et le cadrage d'avant l'outil et le range (`ComposerCropSnapshot`, `ComposerCropFlow.cancel`, `ComposerCropCancelButton`, #18654). Le bas n'a plus de voile gris (seule la rangée haute garde le sien sous un cadre, `ComposerCaptureChromeVeil`) ; le réglage d'ambiance a un fond plein et s'ouvre à droite de la colonne. Aucune entrée en filmant ni pendant une tenue ; des segments en attente retirent la Galerie, dont le choix couperait la caméra. La caméra de conversation n'a ni colonne ni scène (l'environnement `composerViewfinderSceneEntry` et `sceneObjects` ne sont posés que par le composer).
 
 **La prise est prête quand la SESSION l'est, et une interruption se traite** (#17433). L'état « prête » se dérive des faits de la session réelle — vœu de marche, marche, interruption et sa raison, bascule, connexion photo — par la loi `CameraCaptureAvailability` ; un toucher attend selon `CameraCaptureWait` (une session qui démarre, bascule ou se remet a six secondes, une session en régime trois, une session fermée zéro), jamais trois secondes comptées depuis le doigt quel que soit l'état. Un autre client audio qui prend le micro interrompt TOUTE la session (`audioDeviceInUseByAnotherClient`) : hors prise, le micro sort et la vidéo repart (`CameraInterruptionResponse`, `CameraModel.handleInterruption`). L'obturateur part sur la file de la session (la garde y est reposée devant `capturePhoto`), le traitement de la photo sur sa propre file, et `stop()` libère une photo en vol : une livraison tardive ne touche plus un viseur fermé.
 
@@ -684,8 +685,8 @@ Les quatre autres noms restent à écrire.
 > **`place`, et non `location`** (#4960) — et cette ligne a dit `location`
 > jusqu'au 2026-09-04, seule de tout le dépôt. Le contrat du fil dit `place`
 > (`ACTIVE_KINDS`, `packages/shared/types/canvas-v3.ts`), son miroir Swift dit
-> `place` (`ObjectKind`), la timeline dit `place` (`TimelineClipKind`) et
-> l'inspecteur aussi (`ClipSnapshot.Kind`). Un document qui GOUVERNE le
+> `place` (`ObjectKind`) et la timeline dit `place` (`TimelineClipKind`).
+> Un document qui GOUVERNE le
 > vocabulaire est le pire endroit où laisser le mot abandonné : il ne casse
 > aucune compilation, et il réintroduit la divergence chez le prochain qui
 > nomme quelque chose d'après lui.
@@ -889,13 +890,15 @@ matrice du Pattern I4 en nomme cinq (garde : `SkeletonColdStartGuardTests`) :
 | Messages | `SkeletonMessageBubble` | SDK — idem |
 | Feed | `SkeletonFeedList` (→ `SkeletonFeedPost`) | app — `Views/Skeletons/` |
 | Stories | `SkeletonStoryTrayRow` (→ `SkeletonStoryThumb`) | app — `Views/Skeletons/` |
-| Profil | `SkeletonProfileHeader` | app — `Views/Skeletons/` |
+| Profil | `ProfileVitrineSkeleton` (fait de `MeeshySkeleton`, K38) | app — `Views/Skeletons/` |
 
 Six autres écrans en ont un sans que la bible l'ait exigé : `ContactsSkeletonList`,
 `SkeletonLinkRow`/`SkeletonLinkList`, `LentilleSkeletonRow`, `NearbySkeletonRow`,
-`LivingSummarySkeleton`. Un squelette neuf se bâtit sur `SkeletonShape` +
-`skeletonShimmer()` (Reduce Motion géré par `ShimmerModifier`), et chaque rangée
-porte `.accessibilityElement(children: .ignore)` + un libellé de chargement.
+`LivingSummarySkeleton`. **Un squelette neuf se bâtit sur l'atome du kit
+`MeeshySkeleton` (K38, `MeeshyUI/Kit`)** — une liste sur `MeeshySkeletonColumn`,
+gardé par `MeeshySkeletonLaw` (cache vide seulement) — jamais sur `SkeletonShape` +
+`skeletonShimmer()`, qui ne servent plus que les squelettes hérités ; et chaque gabarit
+porte `.accessibilityElement(children: .ignore)` + un libellé de chargement (#19594).
 
 ### LoadState Enum
 Every data-loading ViewModel MUST expose `loadState: LoadState`:
@@ -1636,7 +1639,7 @@ Le SDK Swift est dans `packages/MeeshySDK/` avec son propre `CLAUDE.md` et `deci
 ### REGLE CRITIQUE : Models et elements SDK
 **Toute modification de models, types, structs, enums ou elements lies au SDK DOIT se faire dans `packages/MeeshySDK/`**, jamais directement dans `apps/ios/`. L'app iOS consomme le SDK comme dependance — elle ne doit pas redefinir ou dupliquer les types du SDK.
 
-- Models API (`APIConversation`, `APIMessage`, `APIReaction`, etc.) → `packages/MeeshySDK/Sources/MeeshySDK/Models/`
+- Models API (`APIConversation`, `APIMessage`, etc.) → `packages/MeeshySDK/Sources/MeeshySDK/Models/`
 - Models domain (`MeeshyConversation`, `MeeshyMessage`, etc.) → `packages/MeeshySDK/Sources/MeeshySDK/Models/`
 - Extensions de conversion (`.toConversation()`, `.toMessage()`) → `packages/MeeshySDK/Sources/MeeshySDK/Models/`
 - Networking (`APIClient`, `APIResponse`, etc.) → `packages/MeeshySDK/Sources/MeeshySDK/Networking/`
@@ -1647,7 +1650,7 @@ L'app iOS (`apps/ios/`) ne contient que :
 - Les Views/ecrans de l'app
 - Les models purement locaux a l'app (ex: `SearchResultItem`, etats UI)
 - La navigation, le theming, et la configuration app
-- **L'orchestration UX produit** : View wrappers qui cascadent cache → downloader → policy, Views qui encodent des décisions Meeshy ("quand auto-DL", "comment cascader fallbacks"). Exemples : `VideoAvailabilityResolver`, `AttachmentDownloader`, `VideoMediaView`. Ces composants APPELLENT les services SDK mais ENCODENT des règles produit — donc app, pas SDK.
+- **L'orchestration UX produit** : View wrappers qui cascadent cache → downloader → policy, Views qui encodent des décisions Meeshy ("quand auto-DL", "comment cascader fallbacks"). Exemples : `VideoAvailabilityResolver`, `AttachmentDownloader`. Ces composants APPELLENT les services SDK mais ENCODENT des règles produit — donc app, pas SDK.
 
 ### Corollaire : ne PAS mettre dans le SDK
 Avant de migrer un composant vers le SDK, appliquer le **test du grain** (cf. `packages/MeeshySDK/CLAUDE.md` § REGLE CRITIQUE — SDK Purity) :

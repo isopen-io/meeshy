@@ -15,7 +15,7 @@ import { NO_LEVEL_CAP, levelForUnlocks, levelFromScore } from '@meeshy/shared/ut
 import { sparksTailwindFactor } from '@meeshy/shared/utils/game/boosts';
 import { DUO_TEMPLATES } from '@meeshy/shared/utils/game/duo';
 import { LEVEL_STEPS } from '@meeshy/shared/utils/game/level-steps';
-import { MISSION_TEMPLATES } from '@meeshy/shared/utils/game/missions';
+import { MISSION_TEMPLATES, missionEquivalentSignalsOf } from '@meeshy/shared/utils/game/missions';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { GameAbuseGuard, quarterPoints, type MessageVerdict } from './GameAbuseGuard';
 import { DuoService } from './DuoService';
@@ -25,8 +25,10 @@ import { SeasonService } from './SeasonService';
 import { TrophyService } from './TrophyService';
 import { MessageGameSignals, type MessageSignalInput } from './MessageGameSignals';
 import { MissionService, type SignalOptions } from './MissionService';
+import { GROUP_CHALLENGE_SIGNALS, GroupChallengeService } from './GroupChallengeService';
 import { GameWeekPointsRecorder } from './GameWeekPoints';
-import type { StreakPlan } from './FlameService';
+import { GameSparksDayRecorder } from './GameSparksDay';
+import { FlameService, type StreakPlan } from './FlameService';
 import { getPhotoMomentMarks, type PhotoMomentMarks } from './PhotoMomentMarks';
 import { isGamePhotoPushOn } from './photoPushFlag';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
@@ -70,11 +72,19 @@ export class EngagementGameHooks {
 
   readonly weekPoints: GameWeekPointsRecorder;
 
+  /** Le seau quotidien des étincelles que lit l'administration (#20619). */
+  readonly sparksDay: GameSparksDayRecorder;
+
   readonly seasons: SeasonService;
 
   readonly duo: DuoService;
 
   readonly trophies: TrophyService;
+
+  readonly flame: FlameService;
+
+  /** Le défi de groupe de la semaine (#21145) : il compte les gestes admis dans sa conversation. */
+  readonly groupChallenges: GroupChallengeService;
 
   private readonly signals: MessageGameSignals;
 
@@ -94,10 +104,17 @@ export class EngagementGameHooks {
     this.photo = { marks: () => deps.photoMarks ?? getPhotoMomentMarks(), on: deps.photoPushOn ?? (() => isGamePhotoPushOn()) };
     this.glory = new GloryService(prisma);
     this.trophies = new TrophyService(prisma);
+    this.flame = new FlameService(prisma);
+    this.groupChallenges = new GroupChallengeService(prisma, deps.emitIO ? { emitIO: deps.emitIO } : {});
     this.missions = new MissionService(prisma, {
       creditPoints,
       glory: this.glory,
-      onMissionCompleted: (event) => this.seasons.addStars(event.userId, event.difficulty, event.now),
+      // Un acte payé : la saison en tire ses étoiles, et le second Rêve complet d'après une rupture rallume la
+      // Flamme (#20455). Chacun isolé : l'un qui échoue ne retient pas l'autre.
+      onMissionCompleted: async (event) => {
+        await this.isolated('season stars', () => this.seasons.addStars(event.userId, event.difficulty, event.now));
+        await this.isolated('flame effort relight', () => this.flame.relightByEffort(event.userId, event.now).then(() => undefined));
+      },
       ...(deps.emitIO ? { emitIO: deps.emitIO } : {}),
     });
     // Une notification de jeu par jour au plus (#9490) : UN notifieur pour la saison et le duo.
@@ -106,8 +123,13 @@ export class EngagementGameHooks {
     this.duo = new DuoService(prisma, { creditPoints, seasons: this.seasons, notifier });
     this.abuse = new GameAbuseGuard(prisma);
     this.weekPoints = new GameWeekPointsRecorder(prisma);
+    this.sparksDay = new GameSparksDayRecorder(prisma);
     // Un fait de jeu avance la mission du jour ET le duo de la semaine, chacun isolé.
-    this.signals = new MessageGameSignals(prisma, { missions: { onSignal: (userId, signal, options) => this.onSignal(userId, signal, options) }, creditPoints });
+    this.signals = new MessageGameSignals(prisma, {
+      missions: { onSignal: (userId, signal, options) => this.onSignal(userId, signal, options) },
+      creditPoints,
+      groupChallenges: this.groupChallenges,
+    });
   }
 
   /** Un signal observé : la mission qui l'attend, puis le duo — l'échec de l'un ne retient pas l'autre. */
@@ -127,26 +149,41 @@ export class EngagementGameHooks {
     return this.abuse.assessMessage({ ...params, conversationId: params.conversationId });
   }
 
-  /** Un geste vient d'être CRÉDITÉ sur un axe : les missions qui l'attendent avancent. */
+  /**
+   * Un geste vient d'être CRÉDITÉ sur un axe — donc admis par les gardes contre l'entre-soi : le défi de groupe de sa
+   * conversation (#21145), puis les missions qui l'attendent, avancent.
+   */
   async onCredited(params: {
     readonly userId: string;
     readonly operationKey: string;
     readonly dayKey: string;
     readonly timezone: string | null;
     readonly record: number;
+    readonly conversationId?: string;
   }): Promise<void> {
+    const options = { dayKey: params.dayKey, timezone: params.timezone, record: params.record };
     const signal = `axis:${params.operationKey}`;
-    if (!MISSION_AXIS_SIGNALS.has(signal)) return;
-    await this.onSignal(params.userId, signal, { dayKey: params.dayKey, timezone: params.timezone, record: params.record });
+    const conversationId = params.conversationId;
+    if (conversationId !== undefined && GROUP_CHALLENGE_SIGNALS.has(signal)) {
+      await this.isolated('group challenge gesture', () =>
+        this.groupChallenges.recordGesture({ userId: params.userId, conversationId, signal }),
+      );
+    }
+    if (MISSION_AXIS_SIGNALS.has(signal)) await this.onSignal(params.userId, signal, options);
+    for (const equivalent of missionEquivalentSignalsOf(params.operationKey).filter((s) => MISSION_AXIS_SIGNALS.has(s))) {
+      await this.isolated('mission progress', () => this.missions.onSignal(params.userId, equivalent, options));
+    }
   }
 
   /**
    * Des points viennent d'être GAGNÉS (#9384, #9385) : la semaine du compte
-   * monte d'autant — le total que les ligues classent. Un débit (la frappe) ne
-   * passe jamais ici ; une reprise passe par `onPointsTakenBack`.
+   * monte d'autant — le total que les ligues classent —, et le seau du jour que
+   * lit l'administration (#20619). Un débit (la frappe) ne passe jamais ici ; une
+   * reprise passe par `onPointsTakenBack`.
    */
   async onPointsGained(userId: string, points: number): Promise<void> {
     await this.isolated('week points', () => this.weekPoints.record(userId, points));
+    await this.isolated('sparks day', () => this.sparksDay.record(userId, points));
     await this.markPhotoMoment(userId);
   }
 

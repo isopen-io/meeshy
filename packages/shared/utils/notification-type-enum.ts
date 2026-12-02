@@ -63,6 +63,13 @@ export const notificationTypeEnum = z.enum([
   'contact_joined',       // Un contact du carnet a rejoint Meeshy (#8105)
   'contact_recently_active', // Un ami ou contact du carnet est revenu sur Meeshy (#8285)
   'relation_acquaintance', // La Connaissance est née toute seule entre deux personnes qui échangent (#13932)
+  'device_battery',       // La batterie d'un Proche ou d'un Sang l'empêchera bientôt de répondre (#14147)
+  'device_unreachable',   // Le téléphone d'un Proche ou d'un Sang est injoignable, ou répond de nouveau (#18737)
+  'wellness_check',       // « Tout va bien ? » : mon téléphone est resté inactif au-delà de mon délai (#18738)
+  'inactivity_alert',     // Un Sang n'a pas répondu à « Tout va bien ? », ou vient de répondre (#18738)
+  'location_share_started',   // Un lien me partage sa position et m'en prévient (#19204)
+  'location_share_requested', // Un destinataire demande de prolonger ou de refaire mon partage (#19204)
+  'blood_proximity',          // Un Sang s'approche : son nom et une distance arrondie, jamais une coordonnée (#20540)
 
   // ===== INTERACTION EVENTS =====
   'user_mentioned',       // Mentionné dans un message (@username)
@@ -72,6 +79,7 @@ export const notificationTypeEnum = z.enum([
 
   // ===== CALL EVENTS =====
   'missed_call',          // Appel manqué
+  'voicemail',            // Message laissé après un appel manqué (#21180)
   'incoming_call',        // Appel entrant
   'call_ended',           // Appel terminé
   'call_declined',        // Appel refusé
@@ -140,6 +148,7 @@ export const notificationTypeEnum = z.enum([
   'game_season_step',         // Étape de saison atteinte
   'game_mission_window',      // La mission personnelle du jour commence (plage horaire)
   'game_photo_moment',        // Des étapes franchies app fermée peuvent rejoindre le carnet (#10175)
+  'game_flame_evening',       // Le rappel du soir d'une Flamme de 3 jours ou plus sans geste du jour (#20612)
 
   // ===== PAYMENT/SUBSCRIPTION (future) =====
   'subscription_expiring',    // Abonnement expire bientôt

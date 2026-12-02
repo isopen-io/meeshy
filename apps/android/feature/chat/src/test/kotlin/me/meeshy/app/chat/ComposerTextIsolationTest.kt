@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.composer.ComposerDraftOrigin
 import org.junit.Test
 
 class ComposerTextIsolationTest {
@@ -31,10 +32,10 @@ class ComposerTextIsolationTest {
         assertThat(holder.state.revision).isEqualTo(0)
 
         holder.replace("from outside")
-        assertThat(holder.state).isEqualTo(ComposerTextState(text = "from outside", revision = 1))
+        assertThat(holder.state).isEqualTo(ComposerTextState(text = "from outside", revision = 1, origin = null))
 
         holder.clear()
-        assertThat(holder.state).isEqualTo(ComposerTextState(text = "", revision = 2))
+        assertThat(holder.state).isEqualTo(ComposerTextState(text = "", revision = 2, origin = ComposerDraftOrigin.EMPTY))
     }
 
     @Test

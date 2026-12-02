@@ -35,8 +35,22 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  await loadInterfaceCatalog('fr');
+  await Promise.all([loadInterfaceCatalog('fr'), loadInterfaceCatalog('en')]);
+  // `currentInterfaceLanguage()` lit `document.documentElement.lang` : on la fige
+  // à « fr » pour que le % servi soit déterministe (défaut = 'fr', mais explicite).
+  document.documentElement.lang = 'fr';
 });
+
+/**
+ * Le % VISIBLE suit la typographie de la langue d'interface, comme les neuf
+ * autres pourcentages du produit (barre de langues, qualité d'appel, jauge du
+ * kit, humeurs…) qui passent tous par `Intl.NumberFormat({ style: 'percent' })` :
+ * « 50 % » en français (espace fine insécable), « 50% » en anglais. Avant ce
+ * lot, cette feuille écrivait seule un `${n}%` brut — le dernier pourcentage
+ * produit non localisé. `aria-valuenow` reste l'ENTIER nu (contrat ARIA).
+ */
+const localizedPercent = (lang: string, pct: number): string =>
+  new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 }).format(pct / 100);
 
 afterAll(async () => {
   delete globals.IS_REACT_ACT_ENVIRONMENT;
@@ -330,8 +344,56 @@ describe('MessageReceiptsSheet — le pourcentage écouté / regardé (#7361, W8
     const host = await mountSheet({ conversationId: 'c-deploiement', messageId: 'm-x', attachments: [audio] });
 
     const card = host.querySelector('[data-message-receipts-attachment="att-test-6"]');
-    expect(card?.querySelector('[data-message-receipts-percent]')?.textContent).toBe(`${expected}%`);
+    expect(card?.querySelector('[data-message-receipts-percent]')?.textContent).toBe(localizedPercent('fr', expected));
     expect(card?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe(String(expected));
+  });
+
+  /**
+   * #20148 — **L'OUVERTURE REFAIT LA REQUÊTE**, et ce fait soutient un verdict
+   * de la passerelle.
+   *
+   * `UNQUEUED_FAMILY_VERDICT` (`services/gateway/src/socketio/unqueuedFamilyVerdict.ts`)
+   * déclare `attachment-status:updated` en `reload-serves-truth` — donc AUCUNE
+   * entrée de file hors ligne — et sa raison écrite est, pour moitié, ce
+   * fichier-ci : « le web n'enregistre rien de l'événement, il INVALIDE, et les
+   * deux requêtes de la feuille sont en `staleTime: 0` ; toute ouverture refait
+   * la requête ».
+   *
+   * Rien ne tenait ce fait. Une optimisation raisonnable — `staleTime: 30_000`
+   * sur une feuille qu'on rouvre souvent — rendrait ce verdict FAUX en silence
+   * et ramènerait le défaut de #20019 : un lecteur revenu voit une position
+   * périmée, sans erreur et sans trace.
+   *
+   * Le témoin mesure le COMPORTEMENT, pas la configuration : il sème une valeur
+   * périmée dans le cache, ouvre la feuille, et exige que ce qui s'affiche
+   * vienne du SERVEUR. Il tient donc le fait quelle que soit la mécanique qui
+   * le produit — `staleTime`, `refetchOnMount`, ou ce qui les remplacera.
+   */
+  test('ouvrir la feuille REFAIT la requête : une valeur périmée du cache est remplacée par celle du serveur (#20148)', async () => {
+    const rows = await servedRows();
+    const [first] = rows;
+    if (first === undefined) throw new Error('la fixture « att-test-6 » doit servir une ligne');
+    const served = Math.round(
+      positionFraction({
+        positionMs: first.lastPlayPositionMs ?? null,
+        complete: first.listenedComplete,
+        durationMs: 20_000,
+      }) * 100,
+    );
+    expect(served).not.toBe(50);
+
+    // Une position PÉRIMÉE, déjà en cache avant l'ouverture : c'est ce qu'un
+    // lecteur absent aurait sous les yeux si la feuille se contentait du cache.
+    appQueryClient.setQueryData(
+      attachmentStatusDetailsQueryKey('att-test-6'),
+      rows.map((row) => ({ ...row, lastPlayPositionMs: 10_000, listenedComplete: false })),
+    );
+
+    const host = await mountSheet({ conversationId: 'c-deploiement', messageId: 'm-x', attachments: [audio] });
+    await mounter.settle();
+
+    const card = host.querySelector('[data-message-receipts-attachment="att-test-6"]');
+    expect(card?.querySelector('[data-message-receipts-percent]')?.textContent).toBe(localizedPercent('fr', served));
   });
 
   test('une ligne REMPLACÉE dans le cache (refetch après `attachment-status:updated`) fait bouger le % et la barre sans rouvrir la feuille', async () => {
@@ -339,7 +401,7 @@ describe('MessageReceiptsSheet — le pourcentage écouté / regardé (#7361, W8
     const host = await mountSheet({ conversationId: 'c-deploiement', messageId: 'm-x', attachments: [audio] });
     const card = host.querySelector('[data-message-receipts-attachment="att-test-6"]');
     const before = card?.querySelector('[data-message-receipts-percent]')?.textContent;
-    expect(before).not.toBe('50%');
+    expect(before).not.toBe(localizedPercent('fr', 50));
 
     await act(async () => {
       appQueryClient.setQueryData(
@@ -349,8 +411,55 @@ describe('MessageReceiptsSheet — le pourcentage écouté / regardé (#7361, W8
     });
     await mounter.settle();
 
-    expect(card?.querySelector('[data-message-receipts-percent]')?.textContent).toBe('50%');
+    expect(card?.querySelector('[data-message-receipts-percent]')?.textContent).toBe(localizedPercent('fr', 50));
     const bar = card?.querySelector('[role="progressbar"] > div') as HTMLElement | null;
     expect(bar?.style.width).toBe('50%');
+  });
+
+  /**
+   * 100w — LE % SUIT LA TYPOGRAPHIE DE LA LANGUE D'INTERFACE. Avant ce lot, la
+   * feuille écrivait `{Math.round(fraction * 100)}%` : le DERNIER pourcentage
+   * produit du web non localisé, pendant que neuf autres surfaces
+   * (`language-share-bar`, `call-quality-detail`, `meeshy-meter`,
+   * `conversation-stats-section`, `fall-view`, `inactivity-view`,
+   * `split-handle`, `call-network-journal-panel`) passent toutes par
+   * `Intl.NumberFormat({ style: 'percent' })`. Parité iOS : le percent y est
+   * localisé partout (`.percent` FormatStyle, `LocalizedNumber.percent`).
+   *
+   * L'axe discriminant est la langue : en français « 50 % » porte une espace
+   * fine insécable (U+202F) que le `%` brut n'a pas ; en anglais « 50% » les
+   * deux formes coïncident — d'où le témoin EN de non-régression.
+   */
+  describe('le % suit la langue d’interface (100w)', () => {
+    async function mountPercent(lang: 'fr' | 'en'): Promise<{ readonly pct: number; readonly text: string }> {
+      const [row] = await servedRows();
+      if (row === undefined) throw new Error('la fixture « att-test-6 » doit servir une ligne');
+      const pct = Math.round(
+        positionFraction({ positionMs: row.lastPlayPositionMs, complete: row.listenedComplete, durationMs: 20_000 }) * 100,
+      );
+      document.documentElement.lang = lang;
+      const host = await mountSheet({ conversationId: 'c-deploiement', messageId: 'm-x', attachments: [audio] });
+      const text = host.querySelector('[data-message-receipts-percent]')?.textContent ?? '';
+      document.documentElement.lang = 'fr';
+      return { pct, text };
+    }
+
+    test('en français, le % porte l’espace fine insécable (jamais le `%` collé)', async () => {
+      const { pct, text } = await mountPercent('fr');
+      expect(pct).toBeGreaterThan(0);
+      expect(pct).toBeLessThan(100);
+      expect(text).toBe(localizedPercent('fr', pct));
+      // La forme française insère une espace (fine insécable selon l'ICU) que le
+      // `%` brut n'a pas — l'axe que l'ancien `${n}%` échouait, quel que soit le
+      // code-point exact de l'espace.
+      expect(text).not.toBe(`${pct}%`);
+      expect(text.replace(/\s/gu, '')).toBe(`${pct}%`);
+    });
+
+    test('en anglais, « N% » reste collé — aucune régression pour l’anglophone', async () => {
+      const { pct, text } = await mountPercent('en');
+      expect(text).toBe(`${pct}%`);
+      expect(text).toBe(localizedPercent('en', pct));
+    });
   });
 });

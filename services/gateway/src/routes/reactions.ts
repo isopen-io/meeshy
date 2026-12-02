@@ -25,9 +25,11 @@ import { ConflictError } from '../errors/custom-errors.js';
 import { CONVERSATION_CLOSED_EDIT_MESSAGE } from '../services/messaging/messageEditAdmission.js';
 import { notifyReactionAdded, notifyReactionRemoved } from '../services/notifications/reactionNotify.js';
 import { broadcastReactionMutation } from '../socketio/broadcastReactionMutation.js';
+import { reactionUpdateEventBestEffort } from '../socketio/reactionUpdateEventBestEffort.js';
 import { captureNoticeWithheldFrom } from '../services/messaging/captureNoticeVisibility.js';
 import { historyReaderFromAuthContext } from '../services/historyFloor.js';
 import { ADMITTED_FILE_READER_WHERE } from '../services/attachments/fileReaderAdmission.js';
+import { PARTICIPATION_VIVANTE } from './conversations/utils/access-control.js';
 import { EMOJI_MAX_LENGTH } from '@meeshy/shared/types/reaction';
 import { OBJECT_ID_PATTERN } from '@meeshy/shared/utils/object-id';
 import {
@@ -156,7 +158,7 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
         });
         if (msg) {
           const participant = await prisma.participant.findFirst({
-            where: { userId, conversationId: msg.conversationId, isActive: true },
+            where: { userId, conversationId: msg.conversationId, ...PARTICIPATION_VIVANTE },
             select: { id: true },
           });
           participantId = participant?.id;
@@ -193,15 +195,23 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
         select: { conversationId: true }
       });
 
-      // Créer l'événement de mise à jour
-      const updateEvent = await reactionService.createUpdateEvent(
+      // L'événement de mise à jour, par la loi PARTAGÉE (#21086) : une
+      // agrégation illisible OMET son champ et n'emporte plus rien — ni la
+      // diffusion, ni l'entrée de file, ni le STATUT. Sans elle, la lecture
+      // tombait dans le `catch` de cette route et rendait 500 pour une
+      // réaction DÉJÀ COMMISE ; le rejeu du client trouvait alors
+      // `addResult.unchanged` et répondait 200 AVANT toute diffusion, si bien
+      // que l'idempotence scellait la perte au lieu de la réparer.
+      const updateEvent = await reactionUpdateEventBestEffort({
+        reactions: reactionService,
         messageId,
         emoji,
-        'add',
+        action: 'add',
         participantId,
-        message?.conversationId ?? messageId,
-        userId
-      );
+        conversationId: message?.conversationId ?? messageId,
+        userId,
+        onError: (error) => logError(fastify.log, 'REST reaction aggregation read failed — serving the event without it', error),
+      });
 
       // Diffusion aux DEUX audiences (room live + file d'attente hors ligne)
       // via la source unique `broadcastReactionMutation`. Cette route est le
@@ -352,7 +362,7 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
         });
         if (msg) {
           const participant = await prisma.participant.findFirst({
-            where: { userId, conversationId: msg.conversationId, isActive: true },
+            where: { userId, conversationId: msg.conversationId, ...PARTICIPATION_VIVANTE },
             select: { id: true },
           });
           removeParticipantId = participant?.id;
@@ -384,15 +394,20 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
         select: { conversationId: true }
       });
 
-      // Créer l'événement de mise à jour
-      const updateEvent = await reactionService.createUpdateEvent(
+      // Même loi que la route d'ajout (#21086), et le même piège : sans elle,
+      // le rejeu d'un retrait trouvait `removed === false`, répondait « already
+      // absent » sans diffuser, et les pairs gardaient à l'écran une réaction
+      // qui n'existe plus.
+      const updateEvent = await reactionUpdateEventBestEffort({
+        reactions: reactionService,
         messageId,
-        decodedEmoji,
-        'remove',
-        removeParticipantId,
-        message?.conversationId ?? messageId,
-        userId
-      );
+        emoji: decodedEmoji,
+        action: 'remove',
+        participantId: removeParticipantId,
+        conversationId: message?.conversationId ?? messageId,
+        userId,
+        onError: (error) => logError(fastify.log, 'REST reaction removal aggregation read failed — serving the event without it', error),
+      });
 
       // Diffusion aux DEUX audiences — cf. la route d'ajout ci-dessus.
       if (socketIOHandler && message) {
@@ -508,12 +523,21 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
           conversation: {
             include: {
               // #16561 — la LECTURE n'admet que des participations ADMISES, comme
-              // les deux ÉCRITURES de ce fichier (`isActive: true`, l. 158 et 354).
+              // les deux ÉCRITURES de ce fichier.
+              //
+              // #19525 — cette note citait la graphie `isActive: true` de ces deux
+              // écritures, PAR NUMÉROS DE LIGNE, et c'était deux dérives à la fois :
+              // les numéros vieillissent, et la graphie citée était le DÉFAUT —
+              // elle se relisait comme la référence du fichier. Les trois portes de
+              // ce fichier épellent désormais `PARTICIPATION_VIVANTE`, dont
+              // `ADMITTED_FILE_READER_WHERE` est l'alias prouvé.
+              //
               // Elle décidait sur la liste NON filtrée : quitter, être retiré,
               // être banni et la suppression pour soi posent tous
               // `isActive: false` et GARDENT la ligne, si bien qu'un membre banni
               // gardait l'accès au trombinoscope des réactions — compte,
-              // `participantIds`, et le `displayName`/`avatar`/`userId` de chaque
+              // `participantIds`, et le `displayName`/`avatar`/`participantId`
+              // (plus le `userId` d'un réacteur inscrit, #19996) de chaque
               // réacteur — et apprenait que le message existe toujours.
               //
               // La loi est PARTAGÉE (actif ET jamais banni) et son doc-comment la
@@ -559,7 +583,7 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
       let currentParticipantId = authRequest.authContext.participantId;
       if (!currentParticipantId && !isAnonymous && userId) {
         const participant = await prisma.participant.findFirst({
-          where: { userId, conversationId: message.conversationId, isActive: true },
+          where: { userId, conversationId: message.conversationId, ...PARTICIPATION_VIVANTE },
           select: { id: true },
         });
         currentParticipantId = participant?.id;

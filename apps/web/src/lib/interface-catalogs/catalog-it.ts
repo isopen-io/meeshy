@@ -8,6 +8,7 @@ import itVerifyEmail from './catalog-it-verify-email';
 import itDevicePush from './catalog-it-device-push';
 import itPassword from './catalog-it-password';
 import itAccounts from './catalog-it-accounts';
+import itSettingsStrata from './catalog-it-settings-strata';
 import itCall from './catalog-it-call';
 import itRowActions from './catalog-it-row-actions';
 import itEngagement from './catalog-it-engagement';
@@ -31,6 +32,8 @@ import itStudioChrome from './catalog-it-studio-chrome';
 import itEphemeral from './catalog-it-ephemeral';
 import itWriteRestriction from './catalog-it-write-restriction';
 import itConversationCard from './catalog-it-conversation-card';
+import itContentCard from './catalog-it-content-card';
+import itContentOrigin from './catalog-it-content-origin';
 import itStoriesMine from './catalog-it-stories-mine';
 import itContactCard from './catalog-it-contact-card';
 import itQuote from './catalog-it-quote';
@@ -78,7 +81,7 @@ const it = {
   'reels.offline.cold': 'I reel si caricheranno al ritorno della connessione.',
   'reels.action.like': 'Mi piace',
   'reels.action.bookmark': 'Salva',
-  'reels.action.share': 'Condividi',
+  'reels.action.share': 'Invia',
   'reels.sound.on': 'Attiva l’audio',
   'reels.sound.off': 'Disattiva l’audio',
   'reels.play': 'Riproduci il reel',
@@ -117,7 +120,7 @@ const it = {
   'feed.post.action.comment': 'Commenta',
   'feed.post.action.repost': 'Ripubblica',
   'feed.post.action.bookmark': 'Salva',
-  'feed.post.action.share': 'Condividi',
+  'feed.post.action.share': 'Invia',
   'feed.post.media.video': 'Video',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Media precedente',
@@ -174,7 +177,7 @@ const it = {
   'bookmarks.offline.body': 'I tuoi post salvati compariranno alla riconnessione.',
   'bookmarks.allLoaded': 'Tutti i tuoi post salvati sono caricati',
   'bookmarks.filter.all': 'Tutto',
-  'bookmarks.filter.posts': 'Post',
+  'bookmarks.filter.posts': 'Pubblicazioni',
   'bookmarks.filter.reels': 'Reel',
   'bookmarks.filter.a11y': 'Filtra i post salvati',
   'settings.tools.bookmarks': 'Post salvati',
@@ -224,6 +227,7 @@ const it = {
   ...itPassword,
   ...itDevicePush,
   ...itAccounts,
+  ...itSettingsStrata,
   ...itCall,
   ...itRowActions,
   ...itEngagement,
@@ -255,8 +259,6 @@ const it = {
   'feed.like.error': 'Errore nel mettere Mi piace',
   'post.bookmark.error': 'Salvataggio non riuscito',
   'feed.gesture.pending': 'Azione non confermata — offline',
-  'feed.share.error': 'Errore nella condivisione del post',
-  'feed.share.copied': 'Link copiato — non resta che incollarlo.',
 
   'root.menu.feed': 'Feed',
   'root.menu.game': 'La mia Leggenda',
@@ -417,7 +419,6 @@ const it = {
   'profile.section.languages': 'LINGUE',
   'profile.language.intro': 'Il contenuto viene tradotto nella prima di queste lingue disponibile.',
   'profile.section.stats': 'STATISTICHE',
-  'profile.section.requests': 'RICHIESTE',
   'profile.section.member_since': 'MEMBRO DAL',
   'profile.first_name': 'Nome',
   'profile.last_name': 'Cognome',
@@ -460,8 +461,9 @@ const it = {
   'settings.delete_account': "Elimina l'account",
   'settings.privacy.title': 'Privacy',
   'settings.privacy.online_status': 'Stato online',
-  'settings.privacy.online_status.info':
-    'Il punto verde sul tuo avatar indica che sei attivo. Disattivato, nessuno lo vede, ma scrivere in una conversazione rivela comunque la tua presenza.',
+  'settings.privacy.online_status.info': 'Il punto verde sul tuo avatar indica che sei attivo.',
+  'settings.privacy.online_status.question': 'Cosa succede se lo disattivo?',
+  'settings.privacy.online_status.more': 'Nessuno vede più quel punto. Ma scrivere in una conversazione rivela comunque la tua presenza.',
   'settings.privacy.last_seen': 'Ultimo accesso',
   'settings.privacy.read_receipts': 'Conferme di lettura',
   'settings.privacy.read_receipts.info':
@@ -475,15 +477,14 @@ const it = {
   'settings.interface_language': "Lingua dell'interfaccia",
   'settings.interface_language.automatic': 'Automatico',
   'settings.content_languages': 'Lingue di traduzione',
+  'settings.content_languages.info': 'Tutti i contenuti si leggono nella tua lingua, tradotti automaticamente.',
   'settings.section.notifications': 'Notifiche',
   'settings.notifications.title': 'Notifiche',
   'settings.notif.sounds': 'Suoni',
   'settings.notif.more_options': 'Altre opzioni',
-  'settings.section.data': 'Dati',
   'settings.media': 'Contenuti multimediali',
   'settings.messages': 'Messaggi',
   'settings.export_data': 'Esporta i miei dati',
-  'settings.section.tools': 'Strumenti',
   'settings.tools.progression': 'La mia Leggenda',
   'settings.tools.game': 'Gioco',
   'settings.section.about': 'Informazioni',
@@ -557,7 +558,7 @@ const it = {
   'community.create.privacy.question': 'Chi può unirsi?',
   'community.create.privacy.private.description': 'Solo i membri invitati possono unirsi',
   'community.create.privacy.public.description': 'Chiunque può scoprirla e unirsi',
-  'community.create.button': 'Crea la community',
+  'community.create.button': 'Crea',
   'community.create.inprogress': 'Creazione…',
   'community.create.error.name': 'Dalle un nome di al massimo 100 caratteri.',
   'community.create.error.identifier': 'Solo lettere, cifre, trattini e trattini bassi, al massimo 50.',
@@ -777,6 +778,7 @@ const it = {
   'story.studio.failure.rateLimited': 'Troppe pubblicazioni in una volta — riprova tra un attimo.',
   'story.studio.failure.onlyUnlinked': 'Troppe persone scelte non hanno ancora alcun legame con te oggi. Rimuovile dall’elenco o riprova domani.',
   'story.studio.failure.refused': 'Pubblicazione rifiutata.',
+  'story.studio.failure.mediaExpired': 'Questo contenuto è scaduto sul server: inseriscilo di nuovo.',
   'story.studio.failure.unavailable': 'Il server non è disponibile.',
   'story.studio.text.add': 'Aggiungi testo',
   'story.studio.object.text': 'Testo {index}',
@@ -892,7 +894,7 @@ const it = {
   'story.viewer.repost': 'Ripubblicazione',
   'story.viewer.repostOf': 'Ripubblicato da @{handle}',
   'story.action.views': 'Visualizzazioni',
-  'story.action.share': 'Condividi',
+  'story.action.share': 'Invia',
   'story.action.save': 'Salva',
   'story.action.comments': 'Commenti',
   'story.action.translations': 'Traduzioni',
@@ -1083,9 +1085,10 @@ const it = {
   ...itGallery,
   ...itMessageCard,
   ...itConversationCard,
+  ...itContentCard,
+  ...itContentOrigin,
   ...itStoriesMine,
   'settings.tools.sounds': 'I miei suoni',
-  'settings.section.packs': 'Pacchetti e download',
   'settings.packs.shop': 'Negozio',
   ...itContactCard,
   ...itQuote,

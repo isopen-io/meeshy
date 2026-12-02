@@ -115,6 +115,10 @@ final class MockConversationSyncEngine: ConversationSyncEngineProviding, @unchec
         openCounts[conversationId, default: 0] += 1
         currentlyOpenConversationId = conversationId
     }
+    var forgetOpenedViewOnceCalls: [(conversationId: String, messageId: String)] = []
+    func forgetOpenedViewOnce(conversationId: String, messageId: String) async {
+        forgetOpenedViewOnceCalls.append((conversationId, messageId))
+    }
     func closeConversation(_ conversationId: String) {
         closeConversationCalls.append(conversationId)
         guard let count = openCounts[conversationId] else { return }

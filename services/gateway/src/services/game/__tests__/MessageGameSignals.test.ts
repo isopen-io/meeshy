@@ -396,3 +396,48 @@ describe('MessageGameSignals — les défis ne se farment pas (#9635, revue de s
   });
 });
 
+
+describe('MessageGameSignals — le défi de groupe de langue (#21145)', () => {
+  const withGroupChallenge = (awaited: string | null) => {
+    const base = setup();
+    const awaitedSignal = jest.fn<(conversationId: string, now?: Date) => Promise<string | null>>().mockResolvedValue(awaited);
+    const recordGesture = jest.fn<(params: { userId: string; conversationId: string; signal: string; now?: Date }) => Promise<void>>().mockResolvedValue(undefined);
+    const signals = new MessageGameSignals(base.db.prisma, {
+      missions: { onSignal: base.onSignal },
+      creditPoints: base.creditPoints,
+      detectLanguage: base.detect,
+      groupChallenges: { awaitedSignal, recordGesture },
+    });
+    return { ...base, signals, recordGesture };
+  };
+
+  it('un message dans une autre langue avance le défi de langue du groupe, même sans mission du jour', async () => {
+    const { signals, recordGesture } = withGroupChallenge('foreign-language-message');
+
+    await signals.record(reply({ replyToId: null, quotedAuthorUserId: null }));
+
+    expect(recordGesture).toHaveBeenCalledWith({ userId: USER, conversationId: CONV, signal: 'foreign-language-message', now: NOW });
+  });
+
+  it('un message dans sa propre langue, ou un autre défi retenu, n’avance rien', async () => {
+    const own = withGroupChallenge('foreign-language-message');
+    own.detect.mockResolvedValue('fr');
+    await own.signals.record(reply({ replyToId: null, quotedAuthorUserId: null }));
+    expect(own.recordGesture).not.toHaveBeenCalled();
+
+    const other = withGroupChallenge('axis:content.text_message');
+    await other.signals.record(reply({ replyToId: null, quotedAuthorUserId: null }));
+    expect(other.detect).not.toHaveBeenCalled();
+    expect(other.recordGesture).not.toHaveBeenCalled();
+  });
+
+  it('une conversation chiffrée de bout en bout ne lit jamais le clair pour le défi de groupe', async () => {
+    const { db, signals, recordGesture, detect } = withGroupChallenge('foreign-language-message');
+    db.conversation.rows.push({ id: CONV, encryptionMode: 'e2ee', encryptionEnabledAt: new Date('2026-10-01T00:00:00Z') });
+
+    await signals.record(reply({ replyToId: null, quotedAuthorUserId: null }));
+
+    expect(detect).not.toHaveBeenCalled();
+    expect(recordGesture).not.toHaveBeenCalled();
+  });
+});

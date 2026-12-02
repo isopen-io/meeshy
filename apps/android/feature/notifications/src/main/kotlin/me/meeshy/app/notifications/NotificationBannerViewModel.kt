@@ -37,6 +37,11 @@ data class InAppBanner(
     val conversationId: String?,
     val postId: String?,
     /**
+     * La communauté que la notification nomme quand la table de la cloche et du push l'élit (« ajouté à la
+     * communauté Y », #18670) : toucher la bannière ouvre son détail, comme la ligne et le push (#18061). `null` sinon.
+     */
+    val communityId: String? = null,
+    /**
      * `UserNotificationPreferences.showPreview` coupé (#4818) : [presentation] a déjà son
      * contenu masqué ([NotificationBannerPresentation.appliedPreviewSetting]), et ce drapeau
      * dit à [NotificationBannerHost] de peindre le libellé générique à la place — un `body`
@@ -50,6 +55,8 @@ data class InAppBanner(
      * `pendingEngagementReveal`). `null` pour tout autre contenu.
      */
     val game: ApiNotification? = null,
+    /** « Un Sang s'approche » (#20540) : la personne dont la carte s'ouvre au toucher. `null` pour tout autre contenu. */
+    val personMapUserId: String? = null,
 )
 
 /**
@@ -113,11 +120,22 @@ class NotificationBannerViewModel @Inject constructor(
      */
     private var dismissJob: Job? = null
 
+    /**
+     * La notification dont la bannière se prépare (lecture du nom local de la conversation), et si elle a été
+     * rappelée PENDANT cette lecture : la passerelle émet `notification:deleted` aussitôt qu'un message est
+     * rappelé, et une bannière posée après coup montrerait un contenu disparu pendant 4 s.
+     */
+    private var preparingId: String? = null
+    private var preparingRetracted = false
+
     init {
         viewModelScope.launch {
             messageSocketManager.notificationReceived.collect { notification ->
                 handle(notification)
             }
+        }
+        viewModelScope.launch {
+            messageSocketManager.notificationDeleted.collect { retracted -> onRetracted(retracted.notificationId) }
         }
     }
 
@@ -164,6 +182,11 @@ class NotificationBannerViewModel @Inject constructor(
         return tapped
     }
 
+    private fun onRetracted(notificationId: String) {
+        if (preparingId == notificationId) preparingRetracted = true
+        if (_banner.value?.notificationId == notificationId) dismiss()
+    }
+
     fun dismiss() {
         dismissJob?.cancel()
         dismissJob = null
@@ -183,11 +206,16 @@ class NotificationBannerViewModel @Inject constructor(
         val shown = (decision as? NotificationToastDecision.Show)?.notification ?: return
 
         val conversationId = shown.context?.conversationId
+        preparingId = shown.id
+        preparingRetracted = false
         val conversation = conversationId?.let { id ->
             // #5190 — a single bounded `WHERE id = :id` lookup instead of decoding
             // the ENTIRE cached conversation table just to find one row by id.
             runCatching { conversationRepository.conversationStream(id).first() }.getOrNull()
         }
+        val retractedMeanwhile = preparingRetracted
+        preparingId = null
+        if (retractedMeanwhile) return
 
         val groupName = ConversationBannerName.composed(
             customName = conversation?.preferences?.customName,
@@ -214,8 +242,10 @@ class NotificationBannerViewModel @Inject constructor(
             avatarUrl = avatar.url,
             conversationId = conversationId,
             postId = shown.context?.postId ?: shown.metadata?.postId,
+            communityId = (NotificationDestinationResolver.resolve(shown) as? NotificationDestination.Community)?.communityId,
             previewHidden = !prefs.showPreview,
             game = shown.takeIf { NotificationDestinationResolver.resolve(it) is NotificationDestination.Game },
+            personMapUserId = (NotificationDestinationResolver.resolve(shown) as? NotificationDestination.PersonMap)?.userId,
         )
         dismissJob = viewModelScope.launch {
             delay(VISIBLE_MS)

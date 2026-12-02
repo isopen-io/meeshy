@@ -91,6 +91,12 @@ public protocol MessageSocketProviding: Sendable {
     var participantUnbanned: PassthroughSubject<ParticipantUnbannedEvent, Never> { get }
     var conversationClosed: PassthroughSubject<ConversationClosedEvent, Never> { get }
     var conversationObsoleted: PassthroughSubject<ConversationObsoletedEvent, Never> { get }
+    /// `community:updated` (#18439) — l'identité d'une communauté, à jour chez ses membres.
+    var communityUpdated: PassthroughSubject<CommunityUpdatedEvent, Never> { get }
+    /// `community:member-*` (#18767) — l'effectif d'une communauté, à jour chez ses membres.
+    var communityMemberChanged: PassthroughSubject<CommunityMemberChange, Never> { get }
+    /// `community:deleted` (#19591) — l'identifiant d'une communauté supprimée ou désactivée.
+    var communityDeleted: PassthroughSubject<String, Never> { get }
     /// `conversation:deleted` — the conversation is gone server-side. Exposed on
     /// the protocol (not just the concrete manager) so the disk-cache writer can
     /// subscribe: routed only to the in-memory `ConversationStore`, a deletion
@@ -175,12 +181,15 @@ public protocol MessageSocketProviding: Sendable {
     /// `sendViaSocketFallback` : une valeur par défaut sur l'implémentation
     /// concrète ne satisfait pas une exigence de protocole. Le shim sans
     /// `sticker` vit dans l'extension « Protocol Default-Arg Convenience ».
-    func sendWithAttachments(conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?, originalLanguage: String?, isEncrypted: Bool, clientMessageId: String?, sticker: MessageSticker?)
+    /// `clientMessageId` est OBLIGATOIRE (#6915) : la clé s'attribue à la
+    /// composition, un chemin d'émission n'en fabrique jamais.
+    func sendWithAttachments(conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?, originalLanguage: String?, isEncrypted: Bool, clientMessageId: String, sticker: MessageSticker?)
     /// `location` fait partie de l'exigence : une valeur par défaut sur
     /// l'implémentation concrète ne satisfait PAS une exigence de protocole en
     /// Swift. Le shim de compatibilité source (sans `location`) vit dans
     /// l'extension « Protocol Default-Arg Convenience » ci-dessous.
     func sendViaSocketFallback(conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?, originalLanguage: String?, isEncrypted: Bool, clientMessageId: String, location: SharedPlace?, sticker: MessageSticker?) async -> MessageSocketManager.SendMessageAck?
+    func sendViaSocketFallback(conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?, originalLanguage: String?, isEncrypted: Bool, clientMessageId: String, location: SharedPlace?, sticker: MessageSticker?, origin: String?) async -> MessageSocketManager.SendMessageAck?
     func emitCallInitiate(conversationId: String, isVideo: Bool) async throws -> MessageSocketManager.CallInitiateAck
     func emitCallJoin(callId: String)
     func emitCallLeave(callId: String)
@@ -252,28 +261,6 @@ public extension MessageSocketProviding {
     func emitCallTranscriptionSegment(callId: String, segment: CallTranscriptionSegmentPayload) {}
     func emitCallTranscriptionActive(callId: String, active: Bool) {}
 
-    func sendWithAttachments(
-        conversationId: String,
-        content: String?,
-        attachmentIds: [String],
-        replyToId: String?,
-        storyReplyToId: String? = nil,
-        originalLanguage: String? = nil,
-        isEncrypted: Bool = false
-    ) {
-        sendWithAttachments(
-            conversationId: conversationId,
-            content: content,
-            attachmentIds: attachmentIds,
-            replyToId: replyToId,
-            storyReplyToId: storyReplyToId,
-            originalLanguage: originalLanguage,
-            isEncrypted: isEncrypted,
-            clientMessageId: nil,
-            sticker: nil
-        )
-    }
-
     /// Shim de compatibilité source pour les appelants antérieurs au sticker
     /// (#4823) : même signature qu'avant l'ajout de `sticker` à l'exigence de
     /// protocole, délègue avec `sticker: nil`.
@@ -285,7 +272,7 @@ public extension MessageSocketProviding {
         storyReplyToId: String?,
         originalLanguage: String?,
         isEncrypted: Bool,
-        clientMessageId: String?
+        clientMessageId: String
     ) {
         sendWithAttachments(
             conversationId: conversationId,
@@ -297,6 +284,18 @@ public extension MessageSocketProviding {
             isEncrypted: isEncrypted,
             clientMessageId: clientMessageId,
             sticker: nil
+        )
+    }
+
+    func sendViaSocketFallback(
+        conversationId: String, content: String?, attachmentIds: [String], replyToId: String?,
+        storyReplyToId: String?, originalLanguage: String?, isEncrypted: Bool, clientMessageId: String,
+        location: SharedPlace?, sticker: MessageSticker?, origin: String?
+    ) async -> MessageSocketManager.SendMessageAck? {
+        await sendViaSocketFallback(
+            conversationId: conversationId, content: content, attachmentIds: attachmentIds,
+            replyToId: replyToId, storyReplyToId: storyReplyToId, originalLanguage: originalLanguage,
+            isEncrypted: isEncrypted, clientMessageId: clientMessageId, location: location, sticker: sticker
         )
     }
 
@@ -361,5 +360,20 @@ extension MessageSocketProviding {
     /// de test le redéclare pour le piloter.
     public var conversationObsoleted: PassthroughSubject<ConversationObsoletedEvent, Never> {
         ConversationObsolescenceChannel.shared.obsoleted
+    }
+
+    /// `community:updated` (#18439) vit dans son canal pour la même raison.
+    public var communityUpdated: PassthroughSubject<CommunityUpdatedEvent, Never> {
+        CommunityUpdateChannel.shared.updated
+    }
+
+    /// `community:member-*` (#18767) vit dans son canal pour la même raison.
+    public var communityMemberChanged: PassthroughSubject<CommunityMemberChange, Never> {
+        CommunityMemberChannel.shared.changed
+    }
+
+    /// `community:deleted` (#19591) vit dans son canal pour la même raison.
+    public var communityDeleted: PassthroughSubject<String, Never> {
+        CommunityDeletedChannel.shared.deleted
     }
 }

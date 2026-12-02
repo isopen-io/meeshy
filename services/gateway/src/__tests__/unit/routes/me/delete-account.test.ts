@@ -56,6 +56,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
       update: jest.fn<any>().mockResolvedValue({ id: USER_ID }),
     },
     relationFeatureSetting: { updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    notification: { findRaw: jest.fn<any>().mockResolvedValue([]), deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     $transaction: jest.fn<any>().mockResolvedValue([]),
     ...overrides,
   } as any;
@@ -186,10 +187,14 @@ describe('DELETE /delete-account — a returning account keeps no ritual share (
     const { app } = await buildApp({ prisma });
     await app.inject({ method: 'DELETE', url: '/delete-account', payload: { confirmationPhrase: VALID_PHRASE } });
 
-    expect(order).toEqual(['shares', 'return']);
+    expect(order).toEqual(['shares', 'shares', 'return']);
     expect(prisma.relationFeatureSetting.updateMany).toHaveBeenCalledWith({
       where: { OR: [{ ownerId: USER_ID }, { otherId: USER_ID }] },
-      data: { listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false },
+      data: { listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, bloodBundleAcceptedAt: null, bloodBundleVersion: null },
+    });
+    expect(prisma.relationFeatureSetting.updateMany).toHaveBeenCalledWith({
+      where: { OR: [{ ownerId: USER_ID }, { otherId: USER_ID }], batteryShared: true },
+      data: { batteryShared: null },
     });
     await app.close();
   });

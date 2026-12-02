@@ -1,9 +1,11 @@
 import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { VOICE_RECORDING_MAX_MS } from '@meeshy/shared/types/capture-limits';
 import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
 
 import { ComposerEphemeralRail, ComposerTopRow } from './composer-top-row';
+import { ComposerContentCard } from './composer-content-card';
 import { ComposerReplyBand } from './composer-reply-band';
 import { QUICK_EMOJI_FRAME_WIDTH, QuickEmojiFrame } from './composer-quick-emoji';
 import { Glyph } from './glyph';
@@ -18,10 +20,11 @@ import {
   removePendingAttachment,
   replacePendingAttachment,
   type PendingAttachment,
+  type PendingProvenance,
 } from '@/lib/send/attachments';
 import { releasePreviewUrl } from '@/lib/send/attachment-preview-url';
 import { guestKindsAllowMime, type GuestAttachments } from '@/lib/send/guest-attachment-policy';
-import { pastedContentOf, routePastedContent } from '@/lib/send/paste-route';
+import { pastedContentOf, routePastedContent, textOriginAfterEdit, textOriginAfterPaste, type TextOrigin } from '@/lib/send/paste-route';
 import {
   contactCardFile,
   contactFromVCardFile,
@@ -39,6 +42,8 @@ import {
 } from '@/lib/send/compose-protection';
 import { composerChromeAccentStyle, composerIconTintStyle } from '@/lib/send/composer-accent';
 import type { ComposerDraft } from '@/lib/send/draft-store';
+import type { ComposerRefill } from '@/lib/send/composer-refill';
+import type { ComposerVoicemail } from '@/lib/send/use-composer-access';
 import type { StickyProtection } from '@/lib/send/protection-preference';
 import { NO_IMPOSED_PROTECTION, contaminatedComposeProtection, imposedLocksOf } from '@/lib/send/reply-contagion';
 import type { ImposedReplyProtection } from '@meeshy/shared/utils/reply-protection-contagion';
@@ -57,8 +62,10 @@ import { toggleEmphasis } from '@meeshy/shared/utils/text-format';
 import type { EmphasisStyle } from '@meeshy/shared/utils/text-segments';
 import { ComposerFormatBar, emphasisShortcutOf } from './composer-format-bar';
 import { useMentionField } from '@/lib/view/use-mention-field';
+import { enterKeyIntent } from '@/lib/view/ime-enter';
 import { useWindowFileDrop } from '@/lib/view/use-window-file-drop';
 import { ComposerDropVeil } from './composer-drop-veil';
+import { usePollComposer } from './composer-poll';
 
 /**
  * LE PANNEAU D'EFFETS, CHARGÉ À LA DEMANDE (#6175, panneau inline depuis
@@ -139,6 +146,8 @@ export const Composer = memo(function Composer({
   onDraftChange,
   maxLength,
   guestAttachments,
+  refill,
+  voicemail,
 }: {
   /** LE PRISME DU LECTEUR (#5828) — repli de la langue d'écriture quand
    * aucune détection ne tranche : `useComposeLanguage` lit `preferred[0]`,
@@ -161,6 +170,7 @@ export const Composer = memo(function Composer({
     /** LE STICKER DE LA BIBLIOTHÈQUE (#7938) — posé par le panneau
      * « Stickers » seul ; son image part en pièce jointe. */
     sticker?: MessageSticker | null;
+    origin?: TextOrigin;
   }) => void;
   /**
    * LA SORTIE DE FRAPPE (#5793) — appelée à CHAQUE changement du champ
@@ -196,6 +206,9 @@ export const Composer = memo(function Composer({
    * accepte ; `guestAttachmentKindsFor` (`lib/send/guest-attachment-policy.ts`)
    * les lit sur la session. Absent ⇒ les droits de `rights`, comme avant. */
   guestAttachments?: GuestAttachments;
+  /** Le brouillon d'un envoi qui n'est pas parti (#20075, #20197) — texte, pièces, lieu —, repris une fois, avant ce qu'on a tapé depuis. */
+  refill?: ComposerRefill;
+  voicemail?: ComposerVoicemail;
   /**
    * LA GRAINE DU BROUILLON RESTAURÉ (#6175) — lue UNE fois au montage
    * (`useState` paresseux ci-dessous), jamais relue après : c'est l'hôte
@@ -230,13 +243,17 @@ export const Composer = memo(function Composer({
    * `null` quand il n'y en a pas. Le refus du MICRO, lui, vit dans l'état du
    * hook : les deux se rendent au MÊME endroit (`ComposerNotice`). */
   const [fileRefusal, setFileRefusal] = useState<string | null>(null);
-  const recorder = useRecorder();
+  const recorder = useRecorder({
+    limit: { maxMs: VOICE_RECORDING_MAX_MS, onReached: (attachment) => setPending((prev) => addPendingAttachment(prev, attachment)) },
+  });
   /** LA POSITION (#7280) — le hook possède l'état de la DEMANDE (refus,
    * recherche, panne) ET le lieu obtenu, exactement comme `useRecorder`
    * possède l'état du micro et le vocal qu'il rend. */
   const locator = useLocationRequest();
   const [emojiSheetOpen, setEmojiSheetOpen] = useState(false);
   const [stickerSheetOpen, setStickerSheetOpen] = useState(false);
+  /* LE SONDAGE (#12639) — tuile et feuille servies par `composer-poll.tsx`, jamais sans un fil qui l'admet. */
+  const poll = usePollComposer({ onOpen: () => setPanelOpen(false) });
   const [capturing, setCapturing] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   /** LA MENTION (#7826, #7846) — le mécanisme PARTAGÉ par tous les champs
@@ -362,6 +379,17 @@ export const Composer = memo(function Composer({
    * composera dans une itération à venir (§1.2 point 6).
    */
   useEffect(() => {
+    if (refill === undefined) return;
+    refill.consume();
+    const next = refill.text === '' || text === '' ? refill.text + text : `${refill.text}\n${text}`;
+    setText(next);
+    compose.setText(next);
+    if (refill.attachments.length > 0) setPending((current) => [...refill.attachments, ...current]);
+    if (refill.place !== null && locator.place === null) locator.restore(refill.place);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- repris UNE fois par texte rendu, jamais à la frappe.
+  }, [refill]);
+
+  useEffect(() => {
     onDraftChange?.({ text, language: compose.language, protection });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `onDraftChange` est fourni par l'hôte, pas une dépendance de CE rapport (motif `onTextChange`/`onSend` du fichier).
   }, [text, compose.language, protection]);
@@ -380,6 +408,12 @@ export const Composer = memo(function Composer({
   const mayAttachHere = (mimeType: string): boolean =>
     guestAttachments === undefined ? mayAttach(rights, mimeType) : guestKindsAllowMime(guestAttachments.kinds, mimeType);
   const canRecord = recordingSupported() && mayAttachHere('audio/*');
+  useEffect(() => {
+    if (voicemail === undefined) return;
+    voicemail.consume();
+    if (canRecord) recorder.start({ voicemailCallId: voicemail.callId });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une demande de messagerie se prend UNE fois.
+  }, [voicemail]);
   /* LA MÊME QUESTION POSÉE À LA POSITION — un navigateur sans
      `navigator.geolocation` (contexte non sécurisé, moteur ancien) n'a
      AUCUNE porte à montrer. Le panneau, lui, existe toujours : la tuile
@@ -466,6 +500,8 @@ export const Composer = memo(function Composer({
    */
   const draftNow = useRef<DraftNow>(EMPTY_DRAFT);
   draftNow.current = { text, pending, place: locator.place };
+  const textOrigin = useRef<TextOrigin | undefined>(draft?.text ? undefined : 'typed');
+  textOrigin.current = textOriginAfterEdit(textOrigin.current, text);
 
   /**
    * L'EMPLACEMENT D'ENVOI N'ANIME QUE SES BASCULES (#7985) — le bouton
@@ -531,7 +567,8 @@ export const Composer = memo(function Composer({
     // `resetAfterSend`, qui vide le texte et donc changerait ce que
     // `compose.language` rendrait si on le relisait après.
     const language = compose.language;
-    onSend({ text: own, attachments, language, protection: effective, place });
+    const origin = textOrigin.current;
+    onSend({ text: own, attachments, language, protection: effective, place, ...(origin === undefined ? {} : { origin }) });
     compose.noteSent(); // Le choix cesse d'être ÉPINGLÉ, mais reste COLLANT (Q3).
     resetAfterSend({ keepFocus });
   };
@@ -545,7 +582,7 @@ export const Composer = memo(function Composer({
    * seconde pièce, jamais un remplacement silencieux. Ce qui est ÉCARTÉ (droit,
    * taille, nombre) est DIT (`acceptPendingFiles`, `send/attachments.ts`) :
    * un fichier qui disparaît sans un mot est le pire des deux mondes. */
-  const addFiles = (files: FileList | readonly File[] | null) => {
+  const addFiles = (files: FileList | readonly File[] | null, origin?: PendingProvenance['origin']) => {
     if (files === null || files.length === 0) return;
     /* `draftNow` et non `pending` : une carte de contact arrive APRÈS un
        sélecteur asynchrone, quand l'état capturé par ce rendu a pu vieillir. */
@@ -554,13 +591,14 @@ export const Composer = memo(function Composer({
       files: Array.from(files),
       ...(rights === undefined ? {} : { rights }),
       ...(guestAttachments === undefined ? {} : { guest: { kinds: guestAttachments.kinds, language: uiLanguage } }),
+      ...(origin === undefined ? {} : { origin }),
     });
     setFileRefusal(outcome.refusal ?? null);
     setPending(outcome.list);
     setPanelOpen(false);
   };
 
-  const fileHovering = useWindowFileDrop(addFiles);
+  const fileHovering = useWindowFileDrop((files) => addFiles(files, 'imported'));
 
   /**
    * LA TUILE « CONTACT » (#8242) — la fiche CHOISIE devient une carte
@@ -691,6 +729,7 @@ export const Composer = memo(function Composer({
       <MentionFieldPanel field={mention} language={uiLanguage} />
 
       {replyTo ? <ComposerReplyBand replyTo={replyTo} language={uiLanguage} onCancel={onCancelReply} /> : null}
+      <ComposerContentCard text={text} />
 
       {/* AU-DESSUS DE LA RANGÉE, sous la citation — la place qu'iOS donne à
           `customAttachmentsPreview` (`+Layout.swift:165-171`) : ce qui DÉCRIT
@@ -817,7 +856,7 @@ export const Composer = memo(function Composer({
                 onCancel={() => setCapturing(false)}
                 onDone={(file) => {
                   setCapturing(false);
-                  addFiles([file]);
+                  addFiles([file], 'captured');
                 }}
               />
             </Suspense>,
@@ -833,6 +872,7 @@ export const Composer = memo(function Composer({
             onCancelRecording={recorder.cancel}
             onStopToTray={stopRecordingToTray}
             onSendRecording={sendRecordingNow}
+            limitMs={VOICE_RECORDING_MAX_MS}
           />
         </Suspense>
       ) : (
@@ -924,16 +964,18 @@ export const Composer = memo(function Composer({
                  `.txt` ; le reste est laissé au navigateur (`paste-route.ts`). */
               onPaste={(e) => {
                 const el = e.currentTarget;
+                const pasted = pastedContentOf(e.clipboardData);
                 const decision = routePastedContent({
-                  pasted: pastedContentOf(e.clipboardData),
+                  pasted,
                   current: el.value,
                   selection: { start: el.selectionStart, end: el.selectionEnd },
                   now: new Date(),
                   ...(maxLength === undefined ? {} : { maxLength }),
                 });
+                textOrigin.current = textOriginAfterPaste(textOrigin.current, decision, pasted.text);
                 if (decision.kind === 'native') return;
                 e.preventDefault();
-                addFiles(decision.files);
+                addFiles(decision.files, 'pasted');
               }}
               onClick={(e) => mention.syncCaret(e.currentTarget)}
               onKeyUp={(e) => {
@@ -956,10 +998,10 @@ export const Composer = memo(function Composer({
                 }
                 // La touche Entree ENVOIE (`.submitLabel(.send)`) ; Maj+Entree
                 // insere une ligne.
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  sendDraft();
-                }
+                const enter = enterKeyIntent(e.nativeEvent, { multiline: true });
+                if (enter === 'none') return;
+                e.preventDefault();
+                if (enter === 'submit') sendDraft();
               }}
               placeholder={translate(uiLanguage, 'composer.field.placeholder')}
               aria-label={translate(uiLanguage, 'composer.field.label')}
@@ -1005,17 +1047,17 @@ export const Composer = memo(function Composer({
         <Suspense fallback={null}>
           <ComposerTray
             variant="panel"
-            onPickPhotos={addFiles}
+            onPickPhotos={(files) => addFiles(files, 'imported')}
             /* LA CAMÉRA REND DES FICHIERS, exactement comme la photothèque —
                `capture` ne change que la SOURCE, jamais ce qui revient : le
                même `addFiles` applique les mêmes droits, les mêmes bornes de
                taille et le même refus DIT (`acceptPendingFiles`). */
-            onPickCamera={addFiles}
+            onPickCamera={(files) => addFiles(files, 'imported')}
             onOpenCamera={() => {
               setPanelOpen(false);
               setCapturing(true);
             }}
-            onPickFile={addFiles}
+            onPickFile={(files) => addFiles(files, 'imported')}
             onRequestLocation={() => {
               setPanelOpen(false);
               locator.request();
@@ -1029,6 +1071,7 @@ export const Composer = memo(function Composer({
               setStickerSheetOpen(true);
             }}
             contact={contact}
+            {...(poll.tile === undefined ? {} : { poll: poll.tile })}
             onStartVoice={() => {
               setPanelOpen(false);
               recorder.start();
@@ -1040,6 +1083,7 @@ export const Composer = memo(function Composer({
           />
         </Suspense>
       ) : null}
+      {poll.sheet}
     </div>
   );
 });

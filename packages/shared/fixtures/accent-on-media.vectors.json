@@ -1,0 +1,119 @@
+{
+  "_law": "accentOnMedia(hex) (#21166) : #RRGGBB majuscule ; si contraste WCAG contre #FFFFFF >= minContrast, l'accent tel quel ; sinon le premier mix sRGB vers #000000 à t = i × step (i = 1…50, canaux arrondis) qui atteint minContrast. Entrée invalide => #000000. Générés depuis utils/accent-on-media.ts.",
+  "minContrast": 3,
+  "step": 0.02,
+  "vectors": [
+    {
+      "input": "#A78BFA",
+      "output": "#9D83EB"
+    },
+    {
+      "input": "#60A5FA",
+      "output": "#5695E1"
+    },
+    {
+      "input": "#5EEAD4",
+      "output": "#42A494"
+    },
+    {
+      "input": "#FB923C",
+      "output": "#D87E34"
+    },
+    {
+      "input": "#A3E635",
+      "output": "#72A125"
+    },
+    {
+      "input": "#F0ABFC",
+      "output": "#B682C0"
+    },
+    {
+      "input": "#E4E4E7",
+      "output": "#929294"
+    },
+    {
+      "input": "#1C1917",
+      "output": "#1C1917"
+    },
+    {
+      "input": "#EA580C",
+      "output": "#EA580C"
+    },
+    {
+      "input": "#6366F1",
+      "output": "#6366F1"
+    },
+    {
+      "input": "#E11D48",
+      "output": "#E11D48"
+    },
+    {
+      "input": "#10B981",
+      "output": "#0EA774"
+    },
+    {
+      "input": "#CA8A04",
+      "output": "#C68704"
+    },
+    {
+      "input": "#7C3AED",
+      "output": "#7C3AED"
+    },
+    {
+      "input": "#6366F1",
+      "output": "#6366F1"
+    },
+    {
+      "input": "#0D9488",
+      "output": "#0D9488"
+    },
+    {
+      "input": "#FACC15",
+      "output": "#AF8F0F"
+    },
+    {
+      "input": "#FDE047",
+      "output": "#A7942F"
+    },
+    {
+      "input": "#34D399",
+      "output": "#29A577"
+    },
+    {
+      "input": "#A3E635",
+      "output": "#72A125"
+    },
+    {
+      "input": "#22D3EE",
+      "output": "#1AA0B5"
+    },
+    {
+      "input": "#F472B6",
+      "output": "#E069A7"
+    },
+    {
+      "input": "#FB923C",
+      "output": "#D87E34"
+    },
+    {
+      "input": "#FFFFFF",
+      "output": "#949494"
+    },
+    {
+      "input": "#000000",
+      "output": "#000000"
+    },
+    {
+      "input": "#ef4444",
+      "output": "#EF4444"
+    },
+    {
+      "input": "8b5cf6",
+      "output": "#8B5CF6"
+    },
+    {
+      "input": "#3B82F6",
+      "output": "#3B82F6"
+    }
+  ]
+}

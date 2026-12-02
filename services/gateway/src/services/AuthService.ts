@@ -19,6 +19,7 @@ import {
   type CurrentSessionRef
 } from './SessionService';
 import { enhancedLogger } from '../utils/logger-enhanced';
+import { redactEmailForLog, redactIdentifierForLog, redactPhoneForLog } from '../utils/log-redaction';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../utils/recipient-language';
 import { resolveAutoTranslateEnabled } from '../utils/auto-translate-preference';
 import {
@@ -27,7 +28,7 @@ import {
   clearFailedLoginAttempts,
   lockIsVisibleTo
 } from './LoginAttemptService';
-import { ActivationRequiresEmailProofError, AgeBelowMinimumError, PasswordNotSetError, UserLockedError } from '../errors/custom-errors';
+import { ActivationRequiresEmailProofError, PasswordNotSetError, SessionOpeningRefusedError, UserLockedError } from '../errors/custom-errors';
 import type { GlobalMembershipSocketManager } from './conversations/ensureGlobalConversationMembership';
 import { servedUserPermissions } from './admin/served-permissions';
 import {
@@ -158,9 +159,9 @@ export class AuthService {
       // Normaliser le téléphone au format E.164 si c'est un numéro
       const normalizedPhone = normalizePhoneNumber(credentials.username);
 
-      logger.info(`[AUTH_SERVICE] Recherche utilisateur avec identifiant normalizedIdentifier=${normalizedIdentifier}`);
+      logger.info(`[AUTH_SERVICE] Recherche utilisateur avec identifiant=${redactIdentifierForLog(normalizedIdentifier)}`);
       if (normalizedPhone && normalizedPhone !== credentials.username) {
-        logger.info(`[AUTH_SERVICE] Téléphone normalisé normalizedPhone=${normalizedPhone}`);
+        logger.info(`[AUTH_SERVICE] Téléphone normalisé=${redactPhoneForLog(normalizedPhone)}`);
       }
 
       // Rechercher l'utilisateur par username, email ou téléphone
@@ -184,7 +185,7 @@ export class AuthService {
       });
 
       if (!user) {
-        logger.warn(`[AUTH_SERVICE] ❌ Aucun utilisateur trouvé pour normalizedIdentifier=${normalizedIdentifier}`);
+        logger.warn(`[AUTH_SERVICE] ❌ Aucun utilisateur trouvé pour identifiant=${redactIdentifierForLog(normalizedIdentifier)}`);
         return null;
       }
 
@@ -348,11 +349,7 @@ export class AuthService {
       if (error instanceof PasswordNotSetError || error instanceof ActivationRequiresEmailProofError) {
         throw error;
       }
-      // #9927 — le refus de l'âge minimal (levé par `createSession`, porte de
-      // toutes les connexions) est une décision, pas une panne.
-      if (error instanceof AgeBelowMinimumError) {
-        throw error;
-      }
+      if (error instanceof SessionOpeningRefusedError) throw error;
       logger.error('[AUTH_SERVICE] ❌ Erreur dans authenticate', error);
       if (error instanceof Error) {
         logger.error(`[AUTH_SERVICE] Détails`, error.message);
@@ -527,7 +524,7 @@ export class AuthService {
       };
 
     } catch (error) {
-      if (error instanceof AgeBelowMinimumError) throw error;
+      if (error instanceof SessionOpeningRefusedError) throw error;
       logger.error('[AUTH_SERVICE] ❌ Erreur dans completeAuthWith2FA', error);
       return { success: false, error: 'Erreur lors de la vérification 2FA' };
     }
@@ -754,7 +751,7 @@ export class AuthService {
         language: recipientLanguage(user, 'fr')
       });
 
-      logger.info(`[AUTH_SERVICE] ✅ Email de vérification renvoyé à user.email=${normalizedEmail}`);
+      logger.info(`[AUTH_SERVICE] ✅ Email de vérification renvoyé à ${redactEmailForLog(normalizedEmail)}`, { userId: user.id });
       return { success: true };
 
     } catch (error) {
@@ -868,6 +865,7 @@ export class AuthService {
       bio: user.bio,
       avatar: user.avatar,
       banner: user.banner,
+      profileAccentColor: user.profileAccentColor ?? null,
       role: user.role,
       permissions: this.getUserPermissions({
         ...user,

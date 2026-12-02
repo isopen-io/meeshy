@@ -18,6 +18,7 @@ import { shownLevelOf, sparksReading } from '@/lib/game/ladder';
 import type { EngagementWithGame } from '@/lib/api/engagement';
 import { appPhotoEnv } from '@/lib/game-photo/app-env';
 import { missionMoment, type PhotoMoment } from '@/lib/game-photo/moments';
+import { usePersonalOutsideWindowAt } from '@/lib/game/personal-outside-window-store';
 import { useGamePrefs } from '@/lib/game/preferences';
 import { useAtmosphereGate } from '@/lib/game/use-atmosphere-gate';
 import { suspendForGameCatalog } from '@/lib/i18n-game-catalog';
@@ -28,6 +29,7 @@ import { rulesLink } from '@/lib/game/rules-address';
 import { useOptionalRoute, useParams } from '@/lib/router';
 import { gameText } from '@/lib/view/game-copy';
 import { detailOfRef } from '@/lib/view/game-detail';
+import { flameGoalSignSeen } from '@/lib/view/flame-goal-copy';
 import { conceptView, ficheView, isProgressionConcept, shownConcepts, shownProgress, type ConceptView } from '@/lib/view/progression-concepts';
 import { useMinute } from '@/lib/view/use-minute';
 import { useGameActions, type GameActions } from '@/routes/progression-game-actions';
@@ -74,6 +76,8 @@ export type FicheHost = {
   readonly online: boolean;
   /** La fin de mission se photographie (#10816) : absent, la fiche ne le propose pas. */
   readonly onPhotoMission?: (mission: MissionPhotoRef) => void;
+  /** Le dernier geste arrivé hors de la plage de « Pour toi » (#21268), ou `null`. */
+  readonly personalOutsideAt?: number | null;
 };
 
 function FicheSection({ id, title, children }: { readonly id: string; readonly title: string; readonly children: ReactNode }) {
@@ -163,6 +167,7 @@ function pieceOf(concept: ProgressionConcept, view: EngagementWithGame, host: Fi
             error={actions.errors.mint}
             celebration={actions.celebration}
             strikeKey={actions.strikeKey}
+            glory={game.glory}
             onMint={actions.mint}
             />
           </>
@@ -203,6 +208,7 @@ function gesturesOf(concept: ProgressionConcept, view: EngagementWithGame, host:
           onClaim={actions.claimChest}
           errors={{ reroll: actions.errors.reroll, chest: actions.errors.chest }}
           onPhotoMission={host.onPhotoMission}
+          personalOutsideAt={host.personalOutsideAt}
         />
       );
     case 'flame':
@@ -213,9 +219,16 @@ function gesturesOf(concept: ProgressionConcept, view: EngagementWithGame, host:
           online={online}
           buyingFreeze={actions.pending.freeze}
           relighting={actions.pending.relight}
+          pausing={actions.pending.pause}
+          today={game.missions.dayKey}
           onBuyFreeze={actions.buyFreeze}
           onRelight={actions.relight}
-          errors={{ freeze: actions.errors.freeze, relight: actions.errors.relight }}
+          onPause={actions.pause}
+          choosingGoal={actions.pending.goal}
+          goalSignSeen={flameGoalSignSeen(game.flame.goal, game.guideSeen)}
+          onChooseGoal={actions.chooseGoal}
+          onCloseGoalSign={actions.closeGoalSign}
+          errors={{ freeze: actions.errors.freeze, relight: actions.errors.relight, pause: actions.errors.pause, goal: actions.errors.goal }}
         />
       );
     case 'succes':
@@ -357,9 +370,10 @@ function FicheScreenBody({ concept, progress }: { readonly concept: ProgressionC
   /* Le moment est construit UNE fois au toucher : le déroulé de la photo en dépend, il ne se relance pas à chaque rendu. */
   const [taking, setTaking] = useState<PhotoMoment | null>(null);
   const atmosphere = useAtmosphereGate(progress.game);
+  const personalOutsideAt = usePersonalOutsideWindowAt();
   return (
     <>
-      <ConceptFiche concept={concept} progress={progress} host={{ actions, online, onPhotoMission: (mission) => setTaking(missionMoment(mission)) }} />
+      <ConceptFiche concept={concept} progress={progress} host={{ actions, online, personalOutsideAt, onPhotoMission: (mission) => setTaking(missionMoment(mission)) }} />
       {taking === null ? null : <GamePhotoFlow moment={taking} env={appPhotoEnv()} flameDays={progress.game?.flame.days ?? null} atmosphere={atmosphere} onClose={() => setTaking(null)} />}
     </>
   );

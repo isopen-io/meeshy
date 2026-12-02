@@ -16,13 +16,21 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.connection.ConnectionStatusStore
+import me.meeshy.sdk.model.battery.BatteryPillAnnouncements
 import me.meeshy.sdk.model.connection.ConnectionPill
 import me.meeshy.sdk.model.connection.ConnectionPillState
+import me.meeshy.sdk.model.connection.SyncPillEntry
 import me.meeshy.sdk.model.connection.SyncPillReducer
+import me.meeshy.sdk.model.fall.FallPillAnnouncements
+import me.meeshy.sdk.model.inactivity.InactivityPillAnnouncements
+import me.meeshy.sdk.model.phonecall.PhoneCallPillAnnouncements
+import me.meeshy.sdk.model.phonereachability.PhoneReachabilityPillAnnouncements
 import me.meeshy.sdk.model.sync.OutboxNavigationSource
 import me.meeshy.sdk.model.sync.OutboxUiItem
 import me.meeshy.sdk.model.sync.OutboxUiProjection
@@ -56,8 +64,18 @@ class SyncPillViewModel @Inject constructor(
     private val connection: ConnectionStatusStore,
     private val queuePort: OfflineQueuePillProviding,
     private val typing: SyncPillTypingSource,
+    private val batterySource: SyncPillBatterySource = SyncPillBatterySource.None,
+    private val phoneSource: SyncPillPhoneReachabilitySource = SyncPillPhoneReachabilitySource.None,
+    private val inactivitySource: SyncPillInactivitySource = SyncPillInactivitySource.None,
+    private val phoneCallSource: SyncPillPhoneCallSource = SyncPillPhoneCallSource.None,
+    private val fallSource: SyncPillFallSource = SyncPillFallSource.None,
     private val clock: SyncPillClock,
 ) : ViewModel() {
+    private val battery = MutableStateFlow(BatteryPillAnnouncements())
+    private val phone = MutableStateFlow(PhoneReachabilityPillAnnouncements())
+    private val inactivity = MutableStateFlow(InactivityPillAnnouncements())
+    private val phoneCall = MutableStateFlow(PhoneCallPillAnnouncements())
+    private val fall = MutableStateFlow(FallPillAnnouncements())
     private val typers = MutableStateFlow<Map<String, Map<String, String>>>(emptyMap())
     private val typingExpiry = HashMap<String, Job>()
     private val effects = Channel<SyncPillEffect>(Channel.BUFFERED)
@@ -69,13 +87,19 @@ class SyncPillViewModel @Inject constructor(
         queueItems(),
         typers,
         typing.openConversationId,
-    ) { pill, items, typerState, open ->
-        val entries = SyncPillReducer.entries(items, SyncPillTypers.typers(typerState), open)
+        announcementEntries(),
+    ) { pill, items, typerState, open, announcements ->
+        val entries = SyncPillReducer.entries(items, SyncPillTypers.typers(typerState), open) + announcements
         SyncPillUiState(SyncPillPresenter.rows(pill, entries))
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncPillUiState())
 
     init {
         observeTyping()
+        observeBattery()
+        observePhoneReachability()
+        observeInactivity()
+        observePhoneCall()
+        observeFall()
     }
 
     fun onEvent(event: SyncPillUiEvent) {
@@ -133,6 +157,99 @@ class SyncPillViewModel @Inject constructor(
         }
         viewModelScope.launch {
             typing.sent.collect { (conversationId, userId) -> endTyping(conversationId, userId) }
+        }
+    }
+
+    /**
+     * Les annonces de batterie (#14147) défilent puis quittent la pastille à leur échéance ; une annonce déjà montrée ne
+     * revient jamais, seule une NOUVELLE annonce la rappelle.
+     */
+    private fun observeBattery() {
+        viewModelScope.launch {
+            batterySource.announcements.collect { item ->
+                battery.update { it.announce(item.id, item.userId, item.label, clock.nowMs()) }
+            }
+        }
+        viewModelScope.launch {
+            battery.map { it.nextExpiryMs() }.distinctUntilChanged().collectLatest { expiry ->
+                if (expiry == null) return@collectLatest
+                delay((expiry - clock.nowMs()).coerceAtLeast(1L))
+                battery.update { it.expire(clock.nowMs()) }
+            }
+        }
+    }
+
+    /**
+     * Les annonces passagères (batterie #14147, téléphone injoignable #18737, inactivité #18738, en appel #18753, chute
+     * détectée #18748), dans l'ordre de leurs sources — la chute en TÊTE : c'est la plus urgente.
+     */
+    private fun announcementEntries(): Flow<List<SyncPillEntry>> =
+        combine(combine(battery, phone, inactivity, phoneCall) { b, p, i, c -> b.entries() + p.entries() + i.entries() + c.entries() }, fall) { others, f ->
+            f.entries() + others
+        }.distinctUntilChanged()
+
+    /**
+     * Les annonces du téléphone injoignable (#18737) défilent puis quittent la pastille à leur échéance ; une annonce
+     * déjà montrée ne revient jamais, seule une NOUVELLE annonce la rappelle.
+     */
+    private fun observePhoneReachability() {
+        viewModelScope.launch {
+            phoneSource.announcements.collect { item ->
+                phone.update { it.announce(item.id, item.userId, item.label, clock.nowMs()) }
+            }
+        }
+        viewModelScope.launch {
+            phone.map { it.nextExpiryMs() }.distinctUntilChanged().collectLatest { expiry ->
+                if (expiry == null) return@collectLatest
+                delay((expiry - clock.nowMs()).coerceAtLeast(1L))
+                phone.update { it.expire(clock.nowMs()) }
+            }
+        }
+    }
+
+    /** Les annonces d'inactivité (#18738) : même règle — elles défilent, partent à leur échéance, et ne reviennent jamais. */
+    private fun observeInactivity() {
+        viewModelScope.launch {
+            inactivitySource.announcements.collect { item ->
+                inactivity.update { it.announce(item.id, item.userId, item.label, clock.nowMs()) }
+            }
+        }
+        viewModelScope.launch {
+            inactivity.map { it.nextExpiryMs() }.distinctUntilChanged().collectLatest { expiry ->
+                if (expiry == null) return@collectLatest
+                delay((expiry - clock.nowMs()).coerceAtLeast(1L))
+                inactivity.update { it.expire(clock.nowMs()) }
+            }
+        }
+    }
+
+    /** Les annonces « en appel » (#18753) : même règle — elles défilent, partent à leur échéance, et ne reviennent jamais. */
+    private fun observePhoneCall() {
+        viewModelScope.launch {
+            phoneCallSource.announcements.collect { item ->
+                phoneCall.update { it.announce(item.id, item.userId, item.label, clock.nowMs()) }
+            }
+        }
+        viewModelScope.launch {
+            phoneCall.map { it.nextExpiryMs() }.distinctUntilChanged().collectLatest { expiry ->
+                if (expiry == null) return@collectLatest
+                delay((expiry - clock.nowMs()).coerceAtLeast(1L))
+                phoneCall.update { it.expire(clock.nowMs()) }
+            }
+        }
+    }
+
+    /** Les annonces de chute (#18748) : même règle — elles défilent, partent à leur échéance, et ne reviennent jamais. */
+    private fun observeFall() {
+        viewModelScope.launch {
+            fallSource.announcements.collect { item -> fall.update { it.announce(item.id, item.userId, item.label, clock.nowMs()) } }
+        }
+        viewModelScope.launch {
+            fall.map { it.nextExpiryMs() }.distinctUntilChanged().collectLatest { expiry ->
+                if (expiry == null) return@collectLatest
+                delay((expiry - clock.nowMs()).coerceAtLeast(1L))
+                fall.update { it.expire(clock.nowMs()) }
+            }
         }
     }
 

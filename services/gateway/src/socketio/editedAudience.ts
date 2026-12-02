@@ -16,7 +16,14 @@ export type EditAudiencePrisma = Pick<PrismaClient, 'participant' | 'conversatio
 
 /**
  * **QUI a le droit de LIRE ce message** — la loi `translationReaders` (#9709),
- * appliquée au texte d'une ÉDITION, et le SITE UNIQUE qui la porte.
+ * et le SITE UNIQUE qui la porte.
+ *
+ * **Elle ne s'appelle plus `editReadership`, et le nom était faux avant de
+ * l'être (#18613).** Elle servait DÉJÀ deux familles quand elle portait ce
+ * nom — l'édition et la MENTION (`services/messaging/messageMentions.ts`) — et
+ * l'enrichissement d'une pièce jointe est la troisième. Un nom qui désigne un
+ * seul de ses appelants rend la loi invisible depuis les autres : le quatrième
+ * site qui aura besoin d'elle ne la cherchera pas sous « edit ».
  *
  * Elle existait déjà et gouvernait trois autres sorties : `message:translation`
  * (« un invité entré par un lien sans historique recevait donc le TEXTE traduit
@@ -39,6 +46,23 @@ export type EditAudiencePrisma = Pick<PrismaClient, 'participant' | 'conversatio
  * **Une règle qui doit être retapée à chaque site est une règle qu'un site
  * finira par ne pas avoir** : ce module est l'endroit où elle n'est écrite
  * qu'une fois.
+ *
+ * ─── Ce que le transport SOCKET apprend d'ici, et n'a plus à redire ──────────
+ *
+ * Son site d'appel portait ces trois raisons en commentaire ; elles valent de
+ * TOUS ses appelants, donc elles vivent ici (rapatriées le 2026-11-20, quand le
+ * merge de `dev` a poussé `MessageHandler.ts` hors de son budget de taille —
+ * deux branches chacune SOUS le plafond, et leur somme au-dessus) :
+ *
+ * - **#9646** — un message protégé se sert par destinataire, adresses signées ;
+ * - **cycle 147** — et sous le PLANCHER D'HISTORIQUE. Le transport socket est le
+ *   SECOND de l'édition, et la garde posée sur `broadcastMessageMutation` ne le
+ *   couvrait pas : toute socket authentifiée pouvait servir le texte édité d'un
+ *   message écrit avant l'arrivée d'un invité sans historique ;
+ * - **#17026, 5e site** — l'édition est déjà PERSISTÉE quand on émet, et le
+ *   `catch` de fin de méthode du handler rend en plus « échec » au client :
+ *   l'émission s'enrobe donc (`safeBroadcast`), faute de quoi une panne
+ *   d'adaptateur ferait échouer une édition qui a eu lieu.
  *
  * ─── DEUX lectures, et une seule a une valeur de repli ───────────────────────
  *
@@ -64,7 +88,7 @@ export type EditAudiencePrisma = Pick<PrismaClient, 'participant' | 'conversatio
  * perdue dont la base garde la vérité — mais le coût est réel, et l'appelant
  * reçoit l'erreur (`onError`) pour que la panne soit NOMMÉE là où il journalise.
  */
-export type EditReadership = TranslationReaders | { readonly kind: 'unknown' };
+export type MessageReadership = TranslationReaders | { readonly kind: 'unknown' };
 
 /**
  * Les clés de file que le plancher écarte — vide dès que la room entière peut
@@ -80,15 +104,15 @@ export type EditReadership = TranslationReaders | { readonly kind: 'unknown' };
  * fuite ; c'est un couplage qui rendrait la prochaine régression illisible, et
  * il est écrit ici pour qu'on ne le redécouvre pas comme un défaut.
  */
-export const blockedEditKeys = (readership: EditReadership): ReadonlySet<string> =>
+export const blockedReaderKeys = (readership: MessageReadership): ReadonlySet<string> =>
   readership.kind === 'readers' ? readership.excludedQueueKeys : EMPTY_KEYS;
 
-export async function editReadership(
+export async function messageReadership(
   prisma: EditAudiencePrisma,
   conversationId: string,
   messageId: string,
   onError?: (error: unknown) => void,
-): Promise<EditReadership> {
+): Promise<MessageReadership> {
   // DEUX gardes par lecture, et aucune ne subsume l'autre (§ Critical Gotchas) :
   // le `try/catch` garde l'APPEL — un double de prisma sans la méthode, un
   // `throw` synchrone — et c'est le cas qui est tombé pendant le lot ; `await`
@@ -158,14 +182,56 @@ export function emitEditedToReaders<P extends ServerEventPayload<typeof SERVER_E
    * fin de méthode emporterait l'enfilage durable qui SUIT cette émission.
    */
   readonly plan: PlanOutcome<EditedReaderPlan>;
+  /**
+   * **LES ADRESSES DE LA BRANCHE DE ROOM** — la room de conversation ET les
+   * rooms personnelles des lecteurs vivants (#20824).
+   *
+   * Composées par l'appelant (`conversationAudienceRooms`), parce que c'est lui
+   * qui tient le `prisma` qui les lit. La branche de room adressait
+   * `ROOMS.conversation(conversationId)` SEULE, et c'est ce qui perdait le
+   * lecteur revenu sur la LISTE : `message:new` part en régime par lecteur dès
+   * qu'une pièce est protégée, donc vers des rooms PERSONNELLES que leur
+   * titulaire GARDE en quittant le fil (`handleConversationLeave` fait
+   * `socket.leave`). Les quatre familles d'ids avaient reçu ce correctif
+   * (#18556, #19943, #20007) ; l'édition — celle qui porte le TEXTE — était
+   * restée dehors.
+   *
+   * **Élargir ne fuit pas, et ce n'est pas un pari** : les lecteurs bloqués et
+   * ceux que le plancher d'historique exclut sortent par `except(ROOMS.user(…))`
+   * ci-dessous, donc par NOM DE ROOM — leur room personnelle est retirée de la
+   * même diffusion. Et une lecture de `readership` qui ne conclut pas n'arrive
+   * jamais ici : l'appelant se tait avant.
+   *
+   * Une seule adresse ⇒ une chaîne ; plusieurs ⇒ le tableau ENTIER en UN
+   * `to()`, parce que Socket.IO ne dédoublonne que par émission.
+   */
+  readonly audienceRooms: string | readonly string[];
   readonly sealed: ReadonlyMap<string, Date>;
   readonly blocked: ReadonlySet<string>;
   /** La variante d'un lecteur dont la citation est échue (#8562). */
   readonly sealedVariant: (payload: P, key: string) => P;
   /** La variante servie quand la cible ne sait pas exclure : scellée pour TOUS. */
   readonly sealedForAll: (payload: P) => P;
+  /**
+   * La panne NOMMÉE chez l'appelant (#19977).
+   *
+   * Les sorties de cette unité sont enrobées ici, et c'est ce qui empêche une
+   * émission qui lève d'emporter l'enfilage durable de l'appelant. Mais
+   * enrober sans relayer **SUPPRIME un signal** : `broadcastMessageMutation`
+   * passe un `onError` que son propre `try` alimentait, et un témoin exigeait
+   * déjà qu'il soit appelé quand la room lève. Le relais n'est donc pas une
+   * commodité — c'est la moitié de la garde qui reste chez celui qui a le
+   * contexte, comme `serverEmit.ts` le prescrit (« un appelant qui a un
+   * contexte le passe »).
+   */
+  readonly onError?: (error: unknown, label: string) => void;
 }): void {
   const { io, conversationId, payload, plan, sealed, blocked } = params;
+  const audienceRooms = params.audienceRooms as string | string[];
+  const report = (error: unknown, label: string): void =>
+    params.onError
+      ? params.onError(error, label)
+      : logger.error('message:edited live emission failed — durable paths unaffected', { conversationId, label, error });
   if (!io) return;
   if (plan === PLAN_UNAVAILABLE) return;
 
@@ -178,27 +244,59 @@ export function emitEditedToReaders<P extends ServerEventPayload<typeof SERVER_E
       safeBroadcast(
         `message:edited (per reader ${target.room})`,
         () => io.to(target.room).emit(SERVER_EVENTS.MESSAGE_EDITED, plan.signFor(params.sealedVariant(payload, target.key), target.participantId)),
+        report,
       );
     }
     return;
   }
 
+  // Les branches de ROOM sont enrobées comme la boucle par lecteur l'est
+  // depuis #17026, et pour la MÊME raison portée un cran plus loin : une
+  // émission qui lève — ce que fait `io.to(…).emit` quand l'adaptateur ou
+  // l'encodeur est en défaut, le dépôt l'affirme dans `emitWithSeq` —
+  // remonterait chez l'appelant AU-DESSUS de son enfilage DURABLE, et la
+  // remise hors ligne est la seule voie par laquelle un absent apprend jamais
+  // l'édition (#19977).
+  //
+  // La garde vivait chez DEUX des trois appelants, en enrobage externe
+  // (`MessageHandler.ts`), donc pas chez le troisième — « une règle qui doit
+  // être retapée à chaque site est une règle qu'un site finira par ne pas
+  // avoir », ce que le doc-comment de ce module dit déjà de la LOI qu'il
+  // porte. Elle vit ici désormais, une fois, pour les trois.
   if (sealed.size === 0 && blocked.size === 0) {
-    io.to(ROOMS.conversation(conversationId)).emit(SERVER_EVENTS.MESSAGE_EDITED, payload);
+    safeBroadcast(
+      `message:edited (room ${conversationId})`,
+      () => io.to(audienceRooms).emit(SERVER_EVENTS.MESSAGE_EDITED, payload),
+      report,
+    );
     return;
   }
 
-  const room = io.to(ROOMS.conversation(conversationId));
+  const room = io.to(audienceRooms);
   if (!canExcept(room)) {
     if (blocked.size > 0) return;
-    room.emit(SERVER_EVENTS.MESSAGE_EDITED, params.sealedForAll(payload));
+    safeBroadcast(
+      `message:edited (room ${conversationId}, sealed for all)`,
+      () => room.emit(SERVER_EVENTS.MESSAGE_EDITED, params.sealedForAll(payload)),
+      report,
+    );
     return;
   }
-  room
-    .except([...sealed.keys(), ...blocked].map((key) => ROOMS.user(key)))
-    .emit(SERVER_EVENTS.MESSAGE_EDITED, payload);
+  safeBroadcast(
+    `message:edited (room ${conversationId}, except ${sealed.size + blocked.size})`,
+    () => room
+      .except([...sealed.keys(), ...blocked].map((key) => ROOMS.user(key)))
+      .emit(SERVER_EVENTS.MESSAGE_EDITED, payload),
+    report,
+  );
   for (const key of sealed.keys()) {
     if (blocked.has(key)) continue;
-    io.to(ROOMS.user(key)).emit(SERVER_EVENTS.MESSAGE_EDITED, params.sealedVariant(payload, key));
+    // Par CIBLE, même raison que la boucle du plan : une cible qui lève
+    // priverait toutes les suivantes de leur variante scellée.
+    safeBroadcast(
+      `message:edited (sealed quote ${key})`,
+      () => io.to(ROOMS.user(key)).emit(SERVER_EVENTS.MESSAGE_EDITED, params.sealedVariant(payload, key)),
+      report,
+    );
   }
 }

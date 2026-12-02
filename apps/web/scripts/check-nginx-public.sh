@@ -76,6 +76,35 @@ expect_status() {
 }
 expect_status /n-existe-pas-recette '404 text/html'
 expect_status /chats '200 text/html'
+
+# LA PAGE QUE GOOGLE PLAY DÉCLARE (#21170) — toujours 200 : le guide statique
+# sans jeton ni compte, dans la langue demandée ; la coquille pour le lien
+# d'un e-mail et pour le marqueur `app=1`. `/account/delete` s'y ramène.
+expect_guide() {
+  body=$(curl -s -H "Accept-Language: $3" "$base$1")
+  got=$(curl -s -o /dev/null -w '%{http_code}' -H "Accept-Language: $3" "$base$1")
+  case "$got $body" in
+    "200 "*"data-deletion-guide=\"$2\""*) echo "ok    $1 [$3] -> 200 guide $2" ;;
+    *) echo "FAUX  $1 [$3] -> $got, guide $2 attendu"; fail=1 ;;
+  esac
+}
+expect_shell() {
+  body=$(curl -s "$base$1")
+  got=$(curl -s -o /dev/null -w '%{http_code}' "$base$1")
+  case "$got $body" in
+    "200 "*"data-deletion-guide"*) echo "FAUX  $1 -> le guide statique au lieu de l'application"; fail=1 ;;
+    "200 "*) echo "ok    $1 -> 200 coquille" ;;
+    *) echo "FAUX  $1 -> $got (attendu 200 coquille)"; fail=1 ;;
+  esac
+}
+expect_guide /account/deletion fr ''
+expect_guide /account/deletion en 'en-US,en;q=0.9'
+expect_guide '/account/deletion?lang=ar' ar 'en-US'
+expect_shell '/account/deletion?action=confirm&via=email&token='
+expect_shell '/account/deletion?token=abc&action=cancel'
+expect_shell '/account/deletion?app=1'
+expect_redirect '/account/delete' 301 /account/deletion
+expect_type /account-deletion-boot.js application/javascript
 expect_status /c/64f0c0ffee0000000000abcd '200 text/html'
 expect_status /chat/mshy_world '200 text/html'
 expect_status /world '200 text/html'

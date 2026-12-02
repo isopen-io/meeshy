@@ -408,7 +408,7 @@ function reelActions({
     {
       action: 'share',
       label: translate(language, 'reels.action.share'),
-      glyph: railGlyph('shareNetwork'),
+      glyph: railGlyph('paperPlaneTilt'),
       count: model.stats.shareCount,
       onPress: () => onShare(model.id),
       probe: { 'data-reel-gesture': 'share' },

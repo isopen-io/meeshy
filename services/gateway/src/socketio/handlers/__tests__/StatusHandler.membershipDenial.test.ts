@@ -95,6 +95,9 @@ function makeHandler({
   socketToUser?: Map<string, string>;
 } = {}) {
   return new StatusHandler({
+    // #21081 — la room ne compte pas pour ces témoins : le refus
+    // d'appartenance tombe avant toute lecture d'audience.
+    io: { in: () => ({ fetchSockets: async () => [] }) },
     prisma,
     statusService: { updateLastSeen: jest.fn() } as any,
     privacyPreferencesService: { shouldShowTypingIndicator: jest.fn<any>().mockResolvedValue(true) } as any,

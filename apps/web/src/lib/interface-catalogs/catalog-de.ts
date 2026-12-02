@@ -8,6 +8,7 @@ import deVerifyEmail from './catalog-de-verify-email';
 import deDevicePush from './catalog-de-device-push';
 import dePassword from './catalog-de-password';
 import deAccounts from './catalog-de-accounts';
+import deSettingsStrata from './catalog-de-settings-strata';
 import deCall from './catalog-de-call';
 import deRowActions from './catalog-de-row-actions';
 import deEngagement from './catalog-de-engagement';
@@ -31,6 +32,8 @@ import deStudioChrome from './catalog-de-studio-chrome';
 import deEphemeral from './catalog-de-ephemeral';
 import deWriteRestriction from './catalog-de-write-restriction';
 import deConversationCard from './catalog-de-conversation-card';
+import deContentCard from './catalog-de-content-card';
+import deContentOrigin from './catalog-de-content-origin';
 import deStoriesMine from './catalog-de-stories-mine';
 import deContactCard from './catalog-de-contact-card';
 import deQuote from './catalog-de-quote';
@@ -78,7 +81,7 @@ const de = {
   'reels.offline.cold': 'Reels werden geladen, sobald du wieder online bist.',
   'reels.action.like': 'Gefällt mir',
   'reels.action.bookmark': 'Speichern',
-  'reels.action.share': 'Teilen',
+  'reels.action.share': 'Senden',
   'reels.sound.on': 'Ton einschalten',
   'reels.sound.off': 'Stummschalten',
   'reels.play': 'Reel abspielen',
@@ -117,7 +120,7 @@ const de = {
   'feed.post.action.comment': 'Kommentieren',
   'feed.post.action.repost': 'Erneut teilen',
   'feed.post.action.bookmark': 'Speichern',
-  'feed.post.action.share': 'Teilen',
+  'feed.post.action.share': 'Senden',
   'feed.post.media.video': 'Video',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Vorheriges Medium',
@@ -224,6 +227,7 @@ const de = {
   ...dePassword,
   ...deDevicePush,
   ...deAccounts,
+  ...deSettingsStrata,
   ...deCall,
   ...deRowActions,
   ...deEngagement,
@@ -255,8 +259,6 @@ const de = {
   'feed.like.error': 'Fehler beim Liken des Beitrags',
   'post.bookmark.error': 'Speichern fehlgeschlagen',
   'feed.gesture.pending': 'Aktion nicht bestätigt — offline',
-  'feed.share.error': 'Fehler beim Teilen des Beitrags',
-  'feed.share.copied': 'Link kopiert — einfach einfügen.',
 
   'root.menu.feed': 'Feed',
   'root.menu.game': 'Meine Legende',
@@ -417,7 +419,6 @@ const de = {
   'profile.section.languages': 'SPRACHEN',
   'profile.language.intro': 'Inhalte werden in die erste dieser Sprachen übersetzt, die verfügbar ist.',
   'profile.section.stats': 'STATISTIKEN',
-  'profile.section.requests': 'ANFRAGEN',
   'profile.section.member_since': 'MITGLIED SEIT',
   'profile.first_name': 'Vorname',
   'profile.last_name': 'Nachname',
@@ -460,8 +461,9 @@ const de = {
   'settings.delete_account': 'Konto löschen',
   'settings.privacy.title': 'Datenschutz',
   'settings.privacy.online_status': 'Online-Status',
-  'settings.privacy.online_status.info':
-    'Der grüne Punkt auf deinem Avatar zeigt, dass du aktiv bist. Deaktiviert sieht ihn niemand — wer aber in einer Unterhaltung schreibt, verrät seine Aktivität trotzdem.',
+  'settings.privacy.online_status.info': 'Der grüne Punkt auf deinem Avatar zeigt, dass du aktiv bist.',
+  'settings.privacy.online_status.question': 'Was passiert, wenn ich ihn ausschalte?',
+  'settings.privacy.online_status.more': 'Niemand sieht den Punkt mehr. Wer aber in einer Unterhaltung schreibt, verrät seine Aktivität trotzdem.',
   'settings.privacy.last_seen': 'Letzte Anmeldung',
   'settings.privacy.read_receipts': 'Lesebestätigungen',
   'settings.privacy.read_receipts.info':
@@ -475,15 +477,14 @@ const de = {
   'settings.interface_language': 'Sprache der Benutzeroberfläche',
   'settings.interface_language.automatic': 'Automatisch',
   'settings.content_languages': 'Übersetzungssprachen',
+  'settings.content_languages.info': 'Alle Inhalte liest du in deiner Sprache, automatisch übersetzt.',
   'settings.section.notifications': 'Mitteilungen',
   'settings.notifications.title': 'Mitteilungen',
   'settings.notif.sounds': 'Töne',
   'settings.notif.more_options': 'Weitere Optionen',
-  'settings.section.data': 'Daten',
   'settings.media': 'Medien',
   'settings.messages': 'Nachrichten',
   'settings.export_data': 'Meine Daten exportieren',
-  'settings.section.tools': 'Werkzeuge',
   'settings.tools.progression': 'Meine Legende',
   'settings.tools.game': 'Spiel',
   'settings.section.about': 'Über',
@@ -557,7 +558,7 @@ const de = {
   'community.create.privacy.question': 'Wer kann beitreten?',
   'community.create.privacy.private.description': 'Nur eingeladene Mitglieder können beitreten',
   'community.create.privacy.public.description': 'Alle können sie entdecken und beitreten',
-  'community.create.button': 'Community anlegen',
+  'community.create.button': 'Erstellen',
   'community.create.inprogress': 'Wird erstellt…',
   'community.create.error.name': 'Gib ihr einen Namen mit höchstens 100 Zeichen.',
   'community.create.error.identifier': 'Nur Buchstaben, Ziffern, Binde- und Unterstriche, höchstens 50.',
@@ -777,6 +778,7 @@ const de = {
   'story.studio.failure.rateLimited': 'Zu viele Beiträge auf einmal — versuche es gleich noch einmal.',
   'story.studio.failure.onlyUnlinked': 'Zu viele der ausgewählten Personen haben heute noch keine Verbindung zu dir. Entferne sie aus der Liste oder versuche es morgen erneut.',
   'story.studio.failure.refused': 'Veröffentlichung abgelehnt.',
+  'story.studio.failure.mediaExpired': 'Dieses Medium ist auf dem Server abgelaufen: Füge es erneut ein.',
   'story.studio.failure.unavailable': 'Der Server ist nicht verfügbar.',
   'story.studio.text.add': 'Text hinzufügen',
   'story.studio.object.text': 'Text {index}',
@@ -892,7 +894,7 @@ const de = {
   'story.viewer.repost': 'Repost',
   'story.viewer.repostOf': 'Repost von @{handle}',
   'story.action.views': 'Aufrufe',
-  'story.action.share': 'Teilen',
+  'story.action.share': 'Senden',
   'story.action.save': 'Speichern',
   'story.action.comments': 'Kommentare',
   'story.action.translations': 'Übersetzungen',
@@ -1083,9 +1085,10 @@ const de = {
   ...deGallery,
   ...deMessageCard,
   ...deConversationCard,
+  ...deContentCard,
+  ...deContentOrigin,
   ...deStoriesMine,
   'settings.tools.sounds': 'Meine Sounds',
-  'settings.section.packs': 'Pakete und Downloads',
   'settings.packs.shop': 'Shop',
   ...deContactCard,
   ...deQuote,

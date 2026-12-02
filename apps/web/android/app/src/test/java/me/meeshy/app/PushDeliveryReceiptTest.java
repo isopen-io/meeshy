@@ -66,6 +66,13 @@ public class PushDeliveryReceiptTest {
     }
 
     @Test
+    public void aVoicemailAfterAMissedCallIsAcknowledgedLikeAnyMessage() {
+        PushDeliveryReceipt receipt = PushDeliveryReceipt.of(push("voicemail", "c1", "m1"), "https://gate.meeshy.me");
+        assertNotNull(receipt);
+        assertEquals("{\"type\":\"delivered\",\"messageIds\":[\"m1\"]}", receipt.body);
+    }
+
+    @Test
     public void aReactionCarriesTheReactedMessageButIsNotADelivery() {
         assertNull(PushDeliveryReceipt.of(push("message_reaction", "c1", "m1"), "https://gate.meeshy.me"));
         assertNull(PushDeliveryReceipt.of(push("post_like", "c1", "m1"), "https://gate.meeshy.me"));

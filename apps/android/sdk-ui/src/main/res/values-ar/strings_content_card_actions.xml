@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="content_card_copy_link">نسخ الرابط</string>
+    <string name="content_card_open">فتح</string>
+    <string name="content_card_link_copied">تم نسخ الرابط</string>
+</resources>

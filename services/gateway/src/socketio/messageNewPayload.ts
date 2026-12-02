@@ -158,6 +158,8 @@ export function buildMessageNewPayload(
     originalLanguage: message.originalLanguage || 'fr',
     messageType: message.messageType || 'text',
     messageSource: message.messageSource || undefined,
+    // #21177 — l'origine du texte ; absente quand inconnue (aucun marqueur).
+    ...(message.origin ? { origin: message.origin } : {}),
     // Phase 4 §6.2 — voyage jusqu'aux appareils de l'EXPÉDITEUR, et à eux
     // seuls : `stripClientMessageId` le retire du payload des pairs juste avant
     // l'émission. Sans lui, une ligne optimiste ne peut être promue que par la

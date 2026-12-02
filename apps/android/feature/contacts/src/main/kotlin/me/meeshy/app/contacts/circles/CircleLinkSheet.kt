@@ -34,6 +34,16 @@ import me.meeshy.sdk.model.relation.RelationReceptionSetting
 import me.meeshy.sdk.model.relation.RelationsConfig
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.battery.BatteryPersonSection
+import me.meeshy.ui.component.battery.BatteryPersonSurface
+import me.meeshy.ui.component.fall.FallPersonSection
+import me.meeshy.ui.component.fall.FallPersonSurface
+import me.meeshy.ui.component.inactivity.InactivityPersonSection
+import me.meeshy.ui.component.inactivity.InactivityPersonSurface
+import me.meeshy.ui.component.phonecall.PhoneCallPersonSection
+import me.meeshy.ui.component.phonecall.PhoneCallPersonSurface
+import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
+import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSurface
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.circles.levelIcon
 import me.meeshy.ui.component.circles.levelTitle
@@ -141,6 +151,36 @@ internal fun CircleLinkSheet(
                     }
                 }
             }
+            // La batterie (#14147) : ce que je partage à cette personne, et son état quand elle est en épisode.
+            BatteryPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = BatteryPersonSurface.PERSON_FICHE,
+            )
+            // Le téléphone injoignable (#18737) : son état, et « Prévenir X si mon téléphone est injoignable ».
+            PhoneReachabilityPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = PhoneReachabilityPersonSurface.PERSON_FICHE,
+            )
+            // La chute détectée (#18748) : son épisode, et « Prévenir X si ma montre détecte une chute ».
+            FallPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = FallPersonSurface.PERSON_FICHE,
+            )
+            // La vérification d'inactivité (#18738) : son alerte, et « Prévenir X si je ne réponds pas ».
+            InactivityPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = InactivityPersonSurface.PERSON_FICHE,
+            )
+            // En appel (#18753) : son état, et « Montrer à X que je suis en appel ».
+            PhoneCallPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = PhoneCallPersonSurface.PERSON_FICHE,
+            )
             Spacer(Modifier.heightIn(min = 16.dp))
         }
     }
@@ -149,6 +189,7 @@ internal fun CircleLinkSheet(
 private fun CirclePersonSetting.titleRes(): Int = when (this) {
     CirclePersonSetting.BLOCK_BRING -> RelationReceptionSetting.BRING.titleRes()
     CirclePersonSetting.TALKIE -> RelationReceptionSetting.TALKIE.titleRes()
+    CirclePersonSetting.TOGETHER -> RelationReceptionSetting.TOGETHER.titleRes()
     CirclePersonSetting.LISTENING -> R.string.circles_settings_listening
     CirclePersonSetting.LIVE_LOCATION -> R.string.circles_settings_location
 }

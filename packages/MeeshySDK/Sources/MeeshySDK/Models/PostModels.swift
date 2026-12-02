@@ -294,6 +294,9 @@ public struct APIPost: Sendable {
     public let moodEmoji: String?
     public let audioUrl: String?
     public let audioDuration: Int?
+    /// La source IMMÉDIATE d'une republication. Servie même quand `repostOf`
+    /// vaut `null` (original privé, hors ligne ou supprimé — #10325).
+    public var repostOfId: String? = nil
     public let storyEffects: StoryEffects?
     public let translations: [String: APIPostTranslationEntry]?
     public let isLikedByMe: Bool?
@@ -342,7 +345,7 @@ extension APIPost: Decodable {
         case anonymousViewCount, anonymousImpressionCount
         case uniqueViewCount, anonymousUniqueViewCount
         case bookmarkCount, shareCount, reactionSummary, isPinned, isEdited
-        case media, comments, repostOf, originalRepostOfId, isQuote, moodEmoji
+        case media, comments, repostOf, repostOfId, originalRepostOfId, isQuote, moodEmoji
         case audioUrl, audioDuration, storyEffects, translations
         case isLikedByMe, isBookmarkedByMe, isRepostedByMe, isViewedByMe
         case currentUserReactions, mentions, referenceAccess, viaUsername
@@ -390,6 +393,7 @@ extension APIPost: Decodable {
         comments = try c.decodeIfPresent([APIPostComment].self, forKey: .comments)
         repostOf = try c.decodeIfPresent(APIRepostOf.self, forKey: .repostOf)
         originalRepostOfId = try c.decodeIfPresent(String.self, forKey: .originalRepostOfId)
+        repostOfId = try c.decodeIfPresent(String.self, forKey: .repostOfId)
         isQuote = try c.decodeIfPresent(Bool.self, forKey: .isQuote)
         moodEmoji = try c.decodeIfPresent(String.self, forKey: .moodEmoji)
         audioUrl = try c.decodeIfPresent(String.self, forKey: .audioUrl)
@@ -427,13 +431,16 @@ extension APIPost: Decodable {
         viewerPoints = (try? c.decodeIfPresent(Int.self, forKey: .viewerPoints)).flatMap { $0 >= 0 ? $0 : nil }
         rankingSource = (try? c.decodeIfPresent(String.self, forKey: .rankingSource)) ?? nil
         commentsDisabled = (try? c.decodeIfPresent(Bool.self, forKey: .commentsDisabled)) ?? nil
-        // Outbound-link tracking: prefer hoisted top-level `trackingLinks`
-        // (socket), else recover from the REST `metadata` envelope. Tolerant.
+        trackingLinks = Self.decodeTrackingLinks(c)
+    }
+
+    /// Outbound-link tracking: prefer hoisted top-level `trackingLinks`
+    /// (socket), else recover from the REST `metadata` envelope. Tolerant.
+    private static func decodeTrackingLinks(_ c: KeyedDecodingContainer<CodingKeys>) -> [TrackedLink]? {
         if let topLevel = try? c.decodeIfPresent([TrackedLink].self, forKey: .trackingLinks), !topLevel.isEmpty {
-            trackingLinks = topLevel
-        } else {
-            trackingLinks = (try? c.decodeIfPresent(PostMetadataEnvelope.self, forKey: .metadata))??.trackingLinks
+            return topLevel
         }
+        return (try? c.decodeIfPresent(PostMetadataEnvelope.self, forKey: .metadata))??.trackingLinks
     }
 }
 
@@ -537,7 +544,8 @@ extension APIPostMedia {
             captionTranslations: flatCaptionTranslations,
             transcription: transcription,
             translatedAudios: translatedAudios,
-            imageVariants: imageVariants
+            imageVariants: imageVariants,
+            mimeType: mimeType
         )
     }
 }
@@ -600,6 +608,7 @@ extension APIPost {
         feedPost.isLiked = isLikedByMe ?? false
         feedPost.isBookmarkedByMe = isBookmarkedByMe ?? false
         feedPost.isRepostedByMe = isRepostedByMe ?? false
+        feedPost.isRepostSourceUnavailable = repostOf == nil && !(repostOfId ?? "").isEmpty
         // Map the three remaining server-issued counters. The init signature
         // doesn't expose them (kept stable for legacy callers), so we set
         // them post-construction. Missing fields default to 0 — which is
@@ -704,7 +713,8 @@ extension APIRepostOf {
                 width: m.width, height: m.height,
                 duration: m.duration.map { $0 / 1000 },
                 fileName: m.originalName ?? m.fileName,
-                fileSize: m.fileSize.map { MediaFormat.bytes(Int64($0)) }
+                fileSize: m.fileSize.map { MediaFormat.bytes(Int64($0)) },
+                mimeType: m.mimeType
             )
         }
         let repostTranslations: [String: PostTranslation]? = translations?.mapValues { entry in

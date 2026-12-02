@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.call.group.GroupCallRoster
@@ -88,6 +89,7 @@ class CallViewModel @Inject constructor(
     private val ringGuard: CallRingGuarding = CallRingGuarding.Inert,
     private val hold: CallHolding = CallHolding.Inert,
     private val ringSilencer: CallRingSilencing = CallRingSilencing.Inert,
+    private val conversationBinding: CallConversationBinding = CallConversationBinding(),
 ) : ViewModel() {
 
     /** Appel établi, socket de signalisation tombée : la bannière « Signalisation interrompue » (le média tient). */
@@ -290,6 +292,9 @@ class CallViewModel @Inject constructor(
         }
         viewModelScope.launch {
             coordinator.groupMesh.map { it.roster }.distinctUntilChanged().collect(::onGroupRoster)
+        }
+        viewModelScope.launch {
+            conversationBinding.bound.filter { it.isRebranched }.collect { coordinator.moveToConversation(it.callId, it.conversationId) }
         }
     }
 
@@ -624,6 +629,9 @@ class CallViewModel @Inject constructor(
 
     /** Le serveur-id de l'appel en cours (vide avant que l'ACK ne le donne) : la clé par appel des surfaces. */
     val activeCallId: String get() = callId
+
+    /** L'appel en cours (ou qui vient de finir) est un appel de groupe : aucune messagerie ne s'y laisse (#21180). */
+    val isGroupCall: Boolean get() = coordinator.isGroupCall
     val localVideoTrack get() = coordinator.localVideoTrack
 
     /** Le zoom de MA caméra (objectifs, pincement) : lu par les feuilles, jamais par l'écran entier. */

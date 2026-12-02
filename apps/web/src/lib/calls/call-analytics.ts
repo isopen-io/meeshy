@@ -1,5 +1,6 @@
 import type { CallAnalyticsEvent, CallQualityDistribution, ConnectionQualityLevel, ConnectionQualityStats } from '@meeshy/shared/types/video-call';
 
+import type { MediaQuality } from './call-analytics-stats';
 import type { PeerQuality } from './call-quality';
 
 /**
@@ -15,6 +16,10 @@ import type { PeerQuality } from './call-quality';
  *
  * Mémoire bornée (un appel peut durer des heures) : des sommes et des
  * compteurs, jamais l'historique des échantillons.
+ *
+ * Ce module ne porte que l'ACCUMULATEUR, synchrone et résident du moteur ; la
+ * COMPOSITION des deux rapports vit dans `call-analytics-report.ts`, chargé à
+ * part (#19894).
  */
 
 export type Telemetry = {
@@ -31,16 +36,33 @@ export type Telemetry = {
   readonly codec: string | null;
   readonly captionsShown: boolean;
   readonly effects: readonly string[];
+  /**
+   * #19876 — le dernier relevé des compteurs cumulés de CHAQUE pair, par pair :
+   * un pair parti ou dont le dernier `getStats` a échoué garde le sien ; un lien
+   * reconstruit pour le même pair remplace son entrée. Borné par le nombre de pairs.
+   */
+  readonly peers: Readonly<Record<string, MediaQuality>>;
+  readonly mediaSamples: number;
+  readonly jitterSum: number;
+  readonly limitations: Readonly<Record<LimitationReason, number>>;
 };
+
+const LIMITATION_REASONS = ['bandwidth', 'cpu', 'none', 'other'] as const;
+type LimitationReason = (typeof LIMITATION_REASONS)[number];
+const isLimitationReason = (reason: string | null): reason is LimitationReason => LIMITATION_REASONS.some((known) => known === reason);
+const NO_LIMITATIONS: Readonly<Record<LimitationReason, number>> = { bandwidth: 0, cpu: 0, none: 0, other: 0 };
 
 export type TelemetrySample = { readonly level: ConnectionQualityLevel; readonly rtt: number; readonly packetLoss: number };
 
 export type AnalyticsContext = { readonly callId: string; readonly now: number; readonly isVideo: boolean; readonly endReason: string; readonly platform: string; readonly deviceModel: string };
 
+/** Ce que le moteur sait d'un appel qui finit : l'appareil, c'est le rapport qui le nomme (#19894). */
+export type EngineAnalyticsContext = Omit<AnalyticsContext, 'deviceModel'>;
+
 const NO_LEVELS: CallQualityDistribution = { excellent: 0, good: 0, fair: 0, poor: 0 };
 
 export function createTelemetry(startedAt: number): Telemetry {
-  return { startedAt, negotiatingAt: null, connectedAt: null, reconnections: 0, networkTransitions: 0, samples: 0, rttSum: 0, lossSum: 0, maxLoss: 0, levels: NO_LEVELS, codec: null, captionsShown: false, effects: [] };
+  return { startedAt, negotiatingAt: null, connectedAt: null, reconnections: 0, networkTransitions: 0, samples: 0, rttSum: 0, lossSum: 0, maxLoss: 0, levels: NO_LEVELS, codec: null, captionsShown: false, effects: [], peers: {}, mediaSamples: 0, jitterSum: 0, limitations: NO_LIMITATIONS };
 }
 
 /** Le décroché, ou l'arrivée du pair : ce qui sépare la sonnerie humaine de la négociation WebRTC. */
@@ -61,8 +83,6 @@ export function markEffects(telemetry: Telemetry, names: readonly string[]): Tel
   return added.length === 0 ? telemetry : { ...telemetry, effects: [...telemetry.effects, ...added] };
 }
 
-const isColorFilter = (name: string): boolean => name.startsWith('filter:') || name === 'brightness';
-
 export const withCodec = (telemetry: Telemetry, codec: string | null): Telemetry => (codec === null || codec === telemetry.codec ? telemetry : { ...telemetry, codec });
 
 export function withSample(telemetry: Telemetry, sample: TelemetrySample): Telemetry {
@@ -76,55 +96,18 @@ export function withSample(telemetry: Telemetry, sample: TelemetrySample): Telem
   };
 }
 
-const BROWSERS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/Edg\//, 'Edge'],
-  [/OPR\//, 'Opera'],
-  [/Firefox\/|FxiOS\//, 'Firefox'],
-  [/Chrome\/|CriOS\//, 'Chrome'],
-  [/Safari\//, 'Safari'],
-];
+const nonNegative = (value: number): number => (Number.isFinite(value) ? Math.max(value, 0) : 0);
 
-const SYSTEMS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/Android/, 'Android'],
-  [/iPhone|iPad|iPod/, 'iOS'],
-  [/CrOS/, 'ChromeOS'],
-  [/Mac OS X/, 'macOS'],
-  [/Windows/, 'Windows'],
-  [/Linux/, 'Linux'],
-];
-
-/** « Chrome · Android » : ce que `deviceModel` dit d'un navigateur, sans recopier l'agent entier (empreinte). */
-export function deviceLabel(userAgent: string): string {
-  const pick = (table: ReadonlyArray<readonly [RegExp, string]>): string | null => table.find(([pattern]) => pattern.test(userAgent))?.[1] ?? null;
-  const parts = [pick(BROWSERS), pick(SYSTEMS)].filter((part): part is string => part !== null);
-  return parts.length === 0 ? 'web' : parts.join(' · ');
-}
-
-const share = (count: number, total: number): number => (total === 0 ? 0 : count / total);
-
-export function analyticsPayload(telemetry: Telemetry, context: AnalyticsContext): CallAnalyticsEvent {
-  const { samples, levels, connectedAt } = telemetry;
-  const since = (from: number | null): number => (connectedAt === null || from === null ? -1 : Math.max(0, connectedAt - from));
-  return {
-    callId: context.callId,
-    setupTimeMs: since(telemetry.startedAt),
-    negotiationTimeMs: since(telemetry.negotiatingAt ?? telemetry.startedAt),
-    durationSeconds: connectedAt === null ? 0 : Math.max(0, Math.round((context.now - connectedAt) / 1000)),
-    reconnectionCount: telemetry.reconnections,
-    networkTransitions: telemetry.networkTransitions,
-    averageRtt: share(telemetry.rttSum, samples),
-    averagePacketLoss: share(telemetry.lossSum, samples),
-    maxPacketLoss: telemetry.maxLoss,
-    codec: telemetry.codec ?? 'unknown',
-    effectsUsed: telemetry.effects,
-    filtersUsed: telemetry.effects.some(isColorFilter),
-    transcriptionUsed: telemetry.captionsShown,
-    qualityDistribution: { excellent: share(levels.excellent, samples), good: share(levels.good, samples), fair: share(levels.fair, samples), poor: share(levels.poor, samples) },
-    platform: context.platform,
-    deviceModel: context.deviceModel.slice(0, 100),
-    isVideo: context.isVideo,
-    endReason: context.endReason,
-  };
+/**
+ * #19876 — un relevé média (`CallAnalyticsRecorder.recordMedia`, iOS) : les
+ * compteurs cumulés de chaque pair relevé remplacent les siens, la gigue s'ajoute pour le MOS,
+ * et chaque pair compte sa cause de limitation.
+ */
+export function withMedia(telemetry: Telemetry, peers: Readonly<Record<string, MediaQuality>>, jitterMs: number): Telemetry {
+  const read = Object.values(peers);
+  if (read.length === 0) return telemetry;
+  const limitations = read.map((peer) => peer.qualityLimitationReason).filter(isLimitationReason).reduce((counts, reason) => ({ ...counts, [reason]: counts[reason] + 1 }), telemetry.limitations);
+  return { ...telemetry, peers: { ...telemetry.peers, ...peers }, mediaSamples: telemetry.mediaSamples + 1, jitterSum: telemetry.jitterSum + nonNegative(jitterMs), limitations };
 }
 
 /** `CallQualityReportEvent` tel qu'il VOYAGE : l'horodatage part en ISO (`socketQualityReportSchema` refuse un nombre). */
@@ -133,18 +116,13 @@ export type QualityReportPayload = {
   readonly stats: Omit<ConnectionQualityStats, 'timestamp'> & { readonly timestamp: string };
 };
 
-export function qualityReport(callId: string, total: PeerQuality, at: number): QualityReportPayload {
-  return {
-    callId,
-    stats: {
-      level: total.level,
-      packetLoss: total.packetLoss,
-      rtt: Math.round(total.rtt),
-      jitter: total.jitter,
-      bitrate: { audio: total.audioKbps, video: total.videoKbps },
-      bytesSent: total.bytesSent,
-      bytesReceived: total.bytesReceived,
-      timestamp: new Date(at).toISOString(),
-    },
-  };
-}
+/**
+ * Les rapports d'un appel (#19894) : `call:analytics` au raccroché et
+ * `call:quality-report` à chaque relevé, composés par un chunk paresseux
+ * (`call-analytics-report.ts`). Chacun part par `send` quand il est prêt —
+ * jamais au prix de l'appel.
+ */
+export type CallReports = {
+  readonly final: (telemetry: Telemetry, context: EngineAnalyticsContext, send: (payload: CallAnalyticsEvent) => void) => void;
+  readonly quality: (callId: string, total: PeerQuality, at: number, send: (payload: QualityReportPayload) => void) => void;
+};

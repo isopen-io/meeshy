@@ -238,9 +238,14 @@ export interface ReadStatusUpdatedEventData {
 export interface MessageConsumedEventData {
   readonly messageId: string;
   readonly conversationId: string;
-  /** Identité de celui qui a ouvert (`User.id`, ou `Participant.id` d'un invité). */
+  /**
+   * Identité de celui qui a ouvert (`User.id`, ou `Participant.id` d'un invité)
+   * — servie à SES appareils seuls, pour qu'ils scellent sa bulle. Tout autre
+   * destinataire reçoit une chaîne VIDE (#18556) : une ouverture nominative est
+   * un accusé de lecture, et personne d'autre n'en a l'usage.
+   */
   readonly userId: string;
-  /** `Participant.id` de celui qui a ouvert — toujours présent, anonyme compris. */
+  /** `Participant.id` de celui qui a ouvert — présent pour l'ouvreur seul. */
   readonly participantId?: string;
   /** L'AUTEUR a ouvert son propre message : n'entre jamais dans l'audience. */
   readonly byAuthor?: boolean;
@@ -377,6 +382,8 @@ export interface MessageSendData {
   readonly forwardedFromConversationId?: string;
   /** #9914 — les pièces de `forwardedFromId` à recopier, dans l’ordre ; absent : tout le lot. */
   readonly forwardedAttachmentIds?: readonly string[];
+  /** #21177 — origine DÉCLARÉE du texte ; une valeur inconnue est ignorée par la passerelle, jamais refusée. */
+  readonly origin?: unknown;
   /**
    * Diffusion à plusieurs destinataires (PAS un transfert) : la passerelle
    * copie CÔTÉ SERVEUR les pièces jointes du message désigné, si bien que
@@ -472,6 +479,8 @@ export interface MessageSendWithAttachmentsData {
   readonly forwardedFromConversationId?: string;
   /** #9914 — les pièces de `forwardedFromId` à recopier, dans l’ordre ; absent : tout le lot. */
   readonly forwardedAttachmentIds?: readonly string[];
+  /** #21177 — origine DÉCLARÉE du texte ; une valeur inconnue est ignorée par la passerelle, jamais refusée. */
+  readonly origin?: unknown;
   readonly isBlurred?: boolean;
   /** Voir `MessageSendData.expiresAt` — chemin HÉRITÉ, la durée fait foi. */
   readonly expiresAt?: string;
@@ -588,6 +597,8 @@ export interface SocketIOMessage {
   readonly originalLanguage: string;
   readonly messageType: MessageType;
   readonly messageSource?: string;
+  /** #21177, #21295 — origine du texte servie par `buildMessageNewPayload` ; absente quand inconnue. Lue tolérante (`isContentOrigin`). */
+  readonly origin?: string;
   /**
    * Ne voyage QUE vers les appareils de l'expéditeur — `stripClientMessageId`
    * le retire de la charge utile des pairs juste avant l'émission.

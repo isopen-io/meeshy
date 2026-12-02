@@ -15,8 +15,18 @@
  * un compte n'évalue que {@link PROXIMITY_EVALUATIONS_PER_HOUR} paires par heure. Cadence et compteur
  * sont stricts : une panne n'évalue rien.
  *
+ * Un lecteur qui a coupé la position continue de l'autre (#19454, `bloodLocationMute`) ne reçoit plus
+ * l'alerte de cette paire ; l'autre la reçoit toujours, et rien ne lui dit la coupure. Une paire coupée
+ * dans les deux sens n'est même pas évaluée.
+ *
+ * Chaque alerte socket a son double poussé (#20540, `notifyProximity`) : même destinataire, même
+ * garde de silence, même cadence (prise une fois pour les deux canaux), et le MÊME palier de distance
+ * — jamais plus précis que l'alerte socket. Une app fermée l'apprend ainsi ; un échec de notification n'arrête rien.
+ *
  * Le consentement est relu en base à CHAQUE enregistrement (`relationConsent`), jamais en cache : un
- * retrait coupe l'alerte suivante. La loi d'accès (`location.proximity`, niveau, blocage, âge, équipe)
+ * retrait coupe l'alerte suivante. Et la paire est RELUE après la cadence (#20689) — un retrait, un
+ * effacement ou un fantôme posé pendant les attentes Redis coupe l'alerte EN VOL ; le notifieur la
+ * relit encore juste avant d'écrire, et une ligne écrite pendant un retrait est aussitôt retirée. La loi d'accès (`location.proximity`, niveau, blocage, âge, équipe)
  * est celle de `pairAccessAmong`, dans les deux sens.
  */
 import {
@@ -29,10 +39,12 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { RELATION_THRESHOLDS } from '@meeshy/shared/utils/relation-levels';
 import { comptesAuMoins } from '../friendship';
 import { pairAccessAmong } from '../relations/pairAccess';
-import { relationConsentGrantedAmong, relationConsentGrantedBy } from '../relations/relationConsent';
+import { pairConsentResolver, relationPairConsentAmong, relationPairConsentBy } from '../relations/relationConsent';
 import { teamPeerCandidates } from '../relations/teamPeers';
-import { openPoint } from './bloodLocationSeal';
-import type { BloodLocationDeps } from './bloodLocationTypes';
+import { bloodLocationMutedBy, bloodLocationMutedFor } from './bloodLocationMute';
+import { openPoint, pointVisibleTo } from './bloodLocationSeal';
+import { ownersHidingFrom, veilAllows, type PointVeil } from './bloodLocationVeil';
+import type { BloodLocationDeps, BloodProximityNotice } from './bloodLocationTypes';
 
 const CANDIDATE_LIMIT = 200;
 /** Au-delà (≈ 250 km/h), un déplacement depuis le point précédent est tenu pour inventé. */
@@ -74,6 +86,28 @@ export function isPlausibleMove(previous: (Point & { readonly at: number }) | nu
   return distanceMeters(previous, next) / seconds <= PROXIMITY_MAX_SPEED_MPS;
 }
 
+/**
+ * La notification poussée de chaque alerte (#20540), l'une après l'autre : best-effort, un échec
+ * n'arrête rien. Le notifieur relit la paire juste avant d'écrire (#20689) ; une ligne écrite
+ * pendant qu'un retrait passait est relue APRÈS et retirée chez son lecteur — une relecture qui
+ * lève vaut paire fermée — et son push, parti sans être attendu, est révoqué sans condition.
+ */
+async function notifyAll(deps: BloodLocationDeps, notices: readonly BloodProximityNotice[]): Promise<void> {
+  const notify = deps.notifyProximity;
+  if (!notify) return;
+  for (const notice of notices) {
+    try {
+      const admits = (): Promise<boolean> => noticeAdmitted(deps, notice);
+      const written = await notify(notice, { admits });
+      if (typeof written === 'string' && !(await admits().catch(() => false))) {
+        await deps.retractProximityNotices({ kind: 'at', ownerId: notice.otherId, readerId: notice.recipientId, writtenId: written });
+      }
+    } catch (error) {
+      deps.report?.(error);
+    }
+  }
+}
+
 async function claimed(deps: BloodLocationDeps, key: string, ttlSeconds: number): Promise<boolean> {
   try {
     return await deps.claimProximityCooldown(key, ttlSeconds);
@@ -84,14 +118,10 @@ async function claimed(deps: BloodLocationDeps, key: string, ttlSeconds: number)
 }
 
 /** Les candidats que `ownerId` n'a pas masqués, et qui ne l'ont pas masqué (fantôme global ou ciblé). */
-async function unhiddenCandidates(deps: BloodLocationDeps, ownerId: string, candidates: readonly string[], ghostedByOwner: ReadonlySet<string>): Promise<readonly string[]> {
-  const open = candidates.filter((id) => !ghostedByOwner.has(id));
+async function unhiddenCandidates(deps: BloodLocationDeps, ownerId: string, candidates: readonly string[], veil: PointVeil): Promise<readonly string[]> {
+  const open = candidates.filter((id) => veilAllows(veil, id));
   if (open.length === 0) return [];
-  const [targeted, global] = await Promise.all([
-    deps.prisma.relationFeatureSetting.findMany({ where: { ownerId: { in: [...open] }, otherId: ownerId, ghostAt: { not: null } }, select: { ownerId: true } }),
-    deps.prisma.user.findMany({ where: { id: { in: [...open] }, locationGhostAt: { not: null } }, select: { id: true } }),
-  ]);
-  const hidden = new Set<string>([...targeted.map((row) => row.ownerId), ...global.map((row) => row.id)]);
+  const hidden = await ownersHidingFrom(deps.prisma, ownerId, open);
   return open.filter((id) => !hidden.has(id));
 }
 
@@ -111,12 +141,12 @@ async function radiusByCandidate(deps: BloodLocationDeps, ownerId: string, candi
 async function mutuallyAllowed(deps: BloodLocationDeps, ownerId: string, candidates: readonly string[]): Promise<readonly string[]> {
   const feature = 'location.proximity';
   const [toThem, fromThem] = await Promise.all([
-    relationConsentGrantedAmong(deps.prisma, { ownerId, otherIds: candidates, feature }),
-    relationConsentGrantedBy(deps.prisma, { ownerIds: candidates, otherId: ownerId, feature }),
+    relationPairConsentAmong(deps.prisma, { ownerId, otherIds: candidates, feature }),
+    relationPairConsentBy(deps.prisma, { ownerIds: candidates, otherId: ownerId, feature }),
   ]);
   const [theySee, iSee] = await Promise.all([
-    pairAccessAmong(deps.prisma, { feature, subjectId: ownerId, otherIds: candidates, subjectIs: 'target', consentOf: (id) => (toThem.has(id) ? 'granted' : 'refused') }),
-    pairAccessAmong(deps.prisma, { feature, subjectId: ownerId, otherIds: candidates, subjectIs: 'viewer', consentOf: (id) => (fromThem.has(id) ? 'granted' : 'refused') }),
+    pairAccessAmong(deps.prisma, { feature, subjectId: ownerId, otherIds: candidates, subjectIs: 'target', consentOf: pairConsentResolver(feature, toThem) }),
+    pairAccessAmong(deps.prisma, { feature, subjectId: ownerId, otherIds: candidates, subjectIs: 'viewer', consentOf: pairConsentResolver(feature, fromThem) }),
   ]);
   return candidates.filter((id) => theySee.get(id)?.allowed === true && iSee.get(id)?.allowed === true);
 }
@@ -129,24 +159,60 @@ async function freshPositionOf(deps: BloodLocationDeps, otherId: string, ownerId
     select: { sealed: true },
   });
   const point = row ? openPoint(otherId, row.sealed) : null;
-  return point && !point.implausible && !point.hiddenFrom.includes(ownerId) ? point : null;
+  return point && !point.implausible && pointVisibleTo(point, ownerId) ? point : null;
 }
+
+/**
+ * La paire relue juste avant un canal (#20689) : drapeau, fantôme (global ou ciblé) dans les deux
+ * sens, consentement mutuel `location.proximity` sous la loi d'accès, et un point frais et visible
+ * de chacun — un effacement d'historique emporte le sien. Toute lecture qui lève : refusé.
+ */
+export async function bloodProximityPairOpen(deps: BloodLocationDeps, ownerId: string, otherId: string): Promise<boolean> {
+  if (!deps.enabledFor(ownerId) || !deps.enabledFor(otherId)) return false;
+  const [hiddenFromOwner, hiddenFromOther] = await Promise.all([
+    ownersHidingFrom(deps.prisma, ownerId, [otherId]),
+    ownersHidingFrom(deps.prisma, otherId, [ownerId]),
+  ]);
+  if (hiddenFromOwner.size > 0 || hiddenFromOther.size > 0) return false;
+  if ((await mutuallyAllowed(deps, ownerId, [otherId])).length === 0) return false;
+  const [ownerPoint, otherPoint] = await Promise.all([freshPositionOf(deps, ownerId, otherId), freshPositionOf(deps, otherId, ownerId)]);
+  return ownerPoint !== null && otherPoint !== null;
+}
+
+/** Une alerte vers `recipientId` : la paire ouverte, et le lecteur n'a pas coupé l'autre (#19454). */
+async function noticeAdmitted(deps: BloodLocationDeps, notice: BloodProximityNotice): Promise<boolean> {
+  if (!(await bloodProximityPairOpen(deps, notice.otherId, notice.recipientId))) return false;
+  const muted = await bloodLocationMutedBy(deps.prisma, notice.recipientId, [notice.otherId]);
+  return !muted.has(notice.otherId);
+}
+
+const pairOpenOrClosed = (deps: BloodLocationDeps, ownerId: string, otherId: string): Promise<boolean> =>
+  bloodProximityPairOpen(deps, ownerId, otherId).catch((error: unknown) => {
+    deps.report?.(error);
+    return false;
+  });
 
 /** Cherche les Sangs proches du nouveau point de `ownerId` et leur envoie l'alerte, une par paire toutes les 2 h. */
 export async function alertBloodProximity(
   deps: BloodLocationDeps,
   ownerId: string,
   position: { readonly latitude: number; readonly longitude: number },
-  ghostedByOwner: ReadonlySet<string>,
+  veil: PointVeil,
 ): Promise<void> {
   const [linked, team] = await Promise.all([
     comptesAuMoins(deps.prisma, ownerId, 'BLOOD', { limit: CANDIDATE_LIMIT }),
     teamPeerCandidates(deps.prisma, ownerId),
   ]);
   const candidates = [...new Set([...linked.map((account) => account.id), ...team])].filter((id) => id !== ownerId && deps.enabledFor(id));
-  const visible = await unhiddenCandidates(deps, ownerId, candidates, ghostedByOwner);
+  const visible = await unhiddenCandidates(deps, ownerId, candidates, veil);
   if (visible.length === 0) return;
-  const allowed = await mutuallyAllowed(deps, ownerId, visible);
+  const mutual = await mutuallyAllowed(deps, ownerId, visible);
+  if (mutual.length === 0) return;
+  const [mutedByOwner, mutedOwner] = await Promise.all([
+    bloodLocationMutedBy(deps.prisma, ownerId, mutual),
+    bloodLocationMutedFor(deps.prisma, ownerId, mutual),
+  ]);
+  const allowed = mutual.filter((id) => !(mutedByOwner.has(id) && mutedOwner.has(id)));
   if (allowed.length === 0) return;
   const radii = await radiusByCandidate(deps, ownerId, allowed);
   const evaluated: { readonly otherId: string; readonly other: Point }[] = [];
@@ -162,8 +228,17 @@ export async function alertBloodProximity(
     const meters = distanceMeters(position, other);
     if (meters > (radii.get(otherId) ?? BLOOD_PROXIMITY_DEFAULT_RADIUS_METERS)) continue;
     if (!(await claimed(deps, pairKeyOf(ownerId, otherId), RELATION_THRESHOLDS.proximity.cooldownHours * 3600))) continue;
+    if (!(await pairOpenOrClosed(deps, ownerId, otherId))) continue;
     const distance = stepOf(meters);
-    deps.io?.to(ROOMS.user(otherId)).emit(SERVER_EVENTS.BLOOD_PROXIMITY, { userId: ownerId, distanceMeters: distance });
-    deps.io?.to(ROOMS.user(ownerId)).emit(SERVER_EVENTS.BLOOD_PROXIMITY, { userId: otherId, distanceMeters: distance });
+    const notices: BloodProximityNotice[] = [];
+    if (!mutedOwner.has(otherId)) {
+      deps.io?.to(ROOMS.user(otherId)).emit(SERVER_EVENTS.BLOOD_PROXIMITY, { userId: ownerId, distanceMeters: distance });
+      notices.push({ recipientId: otherId, otherId: ownerId, distanceMeters: distance });
+    }
+    if (!mutedByOwner.has(otherId)) {
+      deps.io?.to(ROOMS.user(ownerId)).emit(SERVER_EVENTS.BLOOD_PROXIMITY, { userId: otherId, distanceMeters: distance });
+      notices.push({ recipientId: ownerId, otherId, distanceMeters: distance });
+    }
+    await notifyAll(deps, notices);
   }
 }

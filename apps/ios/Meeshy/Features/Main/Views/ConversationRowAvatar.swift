@@ -115,6 +115,8 @@ struct ConversationRowAvatar: View {
                 // LE CONTOUR DU PAIR (#10713, #10757) — l'avatar le pose dans son empreinte,
                 // l'anneau de story concentrique à l'intérieur (#10714).
                 ring: isDirect ? conversation.participantRing : nil,
+                // Le cercle du pair d'un direct (#20178) : sa pastille en bas à gauche, servie par mes liens.
+                circleUserId: listenedUserId,
                 enablePulse: style.enablePulse,
                 // Tap → story (si non lue) sinon ce que la loi décide (#15887) : le
                 //   profil du pair, sinon les détails — jamais rien. Le handler profil
@@ -130,6 +132,10 @@ struct ConversationRowAvatar: View {
             )
             // Ce qu'écoute le pair d'un direct (#16733), sur les DEUX rangs : le bandeau que le serveur a servi.
             .overlay { AvatarListeningOverlay(userId: listenedUserId, avatarSize: style.context.size) }
+            // La batterie du pair d'un direct (#14147) : l'icône d'état pendant un épisode, rien hors épisode.
+            .modifier(AvatarBatteryOverlay(userId: listenedUserId, avatarSize: style.context.size))
+            // Le téléphone injoignable du pair d'un direct (#18737) : le glyphe tant qu'il ne répond pas.
+            .modifier(AvatarPhoneReachabilityOverlay(userId: listenedUserId, avatarSize: style.context.size))
 
             if showLastSeenTooltip, let text = conversation.lastSeenLabel {
                 Text(text)

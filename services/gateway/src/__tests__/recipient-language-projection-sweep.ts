@@ -105,6 +105,12 @@ export const EXEMPTIONS: Readonly<Record<string, string>> = {
     'sort du fichier. Sa requête, `loadLinkUnfurlSource`, vit dans le même fichier et ' +
     'étale `...RECIPIENT_LANG_SELECT` sous `creator` — le témoin de cette exemption ' +
     'le relit dans la source.',
+  'services/auth/new-session-email.ts':
+    "la requête passe par une dépendance INJECTÉE (`deps.users.findUnique`, #21220), " +
+    'pour la testabilité — jamais par un `prisma.user` littéral, le seul motif que ' +
+    'ce balayage sait remonter. Son `select` étale bien `...RECIPIENT_LANG_SELECT` ' +
+    "(vérifié à l'œil, à côté de `email`/`username`) ; le témoin de cette exemption " +
+    'le relit dans la source.',
 };
 
 export type VerdictDeProjection = 'complete' | 'etroite' | 'non-resolue';

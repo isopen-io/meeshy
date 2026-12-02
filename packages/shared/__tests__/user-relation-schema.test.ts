@@ -21,9 +21,14 @@ describe('schéma — le lien entre deux personnes (#13926)', () => {
     expect(relation).toMatch(/grantedByHigh\s+String\s+@default\("PUBLIC"\)/);
   });
 
-  it('n’a qu’une ligne par paire non orientée et un seul index de plus (le côté high)', () => {
+  it('n’a qu’une ligne par paire non orientée, l’index du côté high, et les deux index de page par _id (#20973)', () => {
     const indexes = relation.split('\n').filter((l) => l.trim().startsWith('@@'));
-    expect(indexes.map((l) => l.trim())).toEqual(['@@unique([userLowId, userHighId])', '@@index([userHighId])']);
+    expect(indexes.map((l) => l.replace(/\/\/.*$/, '').trim())).toEqual([
+      '@@unique([userLowId, userHighId])',
+      '@@index([userHighId])',
+      '@@index([userLowId, id], map: "UserRelation_userLowId_id_idx")',
+      '@@index([userHighId, id], map: "UserRelation_userHighId_id_idx")',
+    ]);
   });
 
   it('embarque l’historique (date, de, vers) comme type composite, sans collection de plus', () => {
@@ -37,6 +42,12 @@ describe('schéma — le lien entre deux personnes (#13926)', () => {
 
   it('étend FriendRequest d’un niveau visé facultatif (null = FRIEND, l’ancien sens)', () => {
     expect(block('model', 'FriendRequest')).toMatch(/targetLevel\s+String\?/);
+  });
+
+  it('porte le partage de batterie TRI-ÉTAT par paire, sans migration (#14147)', () => {
+    const setting = block('model', 'RelationFeatureSetting');
+    expect(setting).toMatch(/^\s+batteryShared\s+Boolean\?\s*$/m);
+    expect(setting).toMatch(/^\s+batteryWithdrawnAt\s+DateTime\?\s*$/m);
   });
 
   it('déclare AtomLink, réservé à l’Atome, avec son unique', () => {

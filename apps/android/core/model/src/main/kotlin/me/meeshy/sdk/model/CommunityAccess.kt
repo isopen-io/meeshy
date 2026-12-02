@@ -23,11 +23,25 @@ data class CommunityAccess(
     val canInvite: Boolean
         get() = isMember && (!isPrivate || isAdmin || membership.role == MemberRole.MODERATOR)
     val canManageMembers: Boolean get() = isAdmin
+
+    /**
+     * Qui tranche une demande d'entrée (#19878) : le créateur, l'admin et le modérateur — la règle
+     * `isCommunitySteward` de la passerelle, lue dans le rôle SERVI. Tout autre lecteur recevrait le 404
+     * générique : la liste ne se demande donc qu'à lui.
+     */
+    val canDecideJoinRequests: Boolean
+        get() = isCreator || membership.role?.hasMinimumRole(MemberRole.MODERATOR) == true
     val canAddChannel: Boolean get() = isAdmin
     val canEditSettings: Boolean get() = isCreator
     val canLeave: Boolean get() = isMember && !isCreator
     val canJoin: Boolean get() = !isMember
     val canSeeMembers: Boolean get() = isMember || !isPrivate
+
+    /**
+     * Les publications d'une communauté privée sont réservées à ses membres (la passerelle refuse le reste,
+     * `chargerCommunity`) : l'onglet ne les demande donc qu'à qui peut les lire (#16879).
+     */
+    val canReadPosts: Boolean get() = isMember || !isPrivate
 
     /** Le menu « … » de l'en-tête : réglages pour le créateur, sortie pour un admin qui ne l'est pas. */
     val showsHeaderMenu: Boolean get() = isAdmin && (canEditSettings || canLeave)
@@ -48,7 +62,12 @@ data class CommunityAccess(
             isPrivate: Boolean,
             meId: String?,
             members: List<ApiCommunityMember>,
-        ): CommunityAccess = CommunityAccess(CommunityMembership.resolve(createdBy, meId, members), isPrivate)
+            servedRole: String? = null,
+        ): CommunityAccess = CommunityAccess(CommunityMembership.resolve(createdBy, meId, members, servedRole), isPrivate)
+
+        /** Les droits du lecteur sur une fiche servie : le rôle servi d'abord, la liste en repli. */
+        fun of(community: ApiCommunity, meId: String?): CommunityAccess =
+            resolve(community.createdBy, community.isPrivate, meId, community.members.orEmpty(), community.currentUserRole)
     }
 }
 

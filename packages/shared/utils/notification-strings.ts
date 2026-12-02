@@ -31,6 +31,7 @@ export const NOTIFICATION_STRING_KEYS = [
   'friend.story', 'friend.post', 'friend.reel', 'friend.mood', 'friend.subtitleNew',
   'call.missed', 'call.incoming.title', 'call.incoming.body', 'call.action.answer', 'call.action.decline', 'call.action.callBack',
   'call.recordingReady', 'call.recordingReady.video',
+  'voicemail.title',
   'bring.ring.title', 'bring.ring.titleHidden', 'bring.ring.body', 'bring.action.stop', 'bring.stopped.title',
   'talkie.incoming.title', 'talkie.incoming.titleHidden', 'talkie.incoming.body',
   'contact.request', 'contact.accepted',
@@ -38,28 +39,38 @@ export const NOTIFICATION_STRING_KEYS = [
   'contact.joinedAction', 'contact.joinedBody', 'contact.joinedMany', 'contact.joinedManyBody',
   'contact.recentlyActiveAction', 'contact.recentlyActiveBody',
   'contact.acquaintanceAction', 'contact.acquaintanceBody',
+  'battery.criticalAction', 'battery.probablyOffAction', 'battery.backOnAction', 'battery.chargingAction', 'battery.rechargedAction',
+  'battery.levelBody', 'battery.offBody',
+  'unreachable.action', 'unreachable.reachableAction', 'unreachable.sinceBody', 'unreachable.batteryBody', 'unreachable.reachableBody',
+  'inactivity.wellnessTitle', 'inactivity.wellnessBody', 'inactivity.alertAction', 'inactivity.alertBody', 'inactivity.respondedAction', 'inactivity.respondedBody',
+  'fall.alertTitle', 'fall.alertBody', 'fall.respondedTitle', 'fall.respondedBody',
+  'location.startedAction', 'location.startedBody', 'location.startedBodyMinutes', 'location.extendAction', 'location.reaskAction', 'location.requestBody',
+  'location.proximityAction', 'location.proximityBody',
   'game.duoInvitedAction', 'game.duoInvitedBody', 'game.duoAcceptedAction', 'game.duoAcceptedBody',
   'game.leaguePromoted', 'game.leagueStayed', 'game.leagueRelegated',
   'game.leagueCupGold', 'game.leagueCupSilver', 'game.leagueCupBronze',
-  'game.seasonStep', 'game.seasonDone', 'game.missionWindow',
+  'game.seasonStep', 'game.seasonDone', 'game.missionWindow', 'game.missionWindowFlame',
+  'game.flameEvening',
   'game.photoMoment', 'game.photoMoments',
   'repost',
   'invitation.group', 'invitation.direct',
   'group.added', 'group.newContact',
-  'community.added',
+  'community.added', 'community.joinRejected',
   'attachment.photo', 'attachment.video', 'attachment.audio', 'attachment.document', 'attachment.files',
   'attachment.contact',
   'content.location', 'content.sticker', 'content.invitation',
   'content.storyReply.yours', 'content.storyReply.other',
   'content.action.openMap', 'content.action.join', 'message.action.reply',
   'login.newDevice.title',
+  'e2ee.deviceVerification.title', 'e2ee.deviceVerification.body',
+  'e2ee.deviceVerification.groupedTitle', 'e2ee.deviceVerification.groupedBody',
   'push.private',
   'engagement.badgeEarned', 'engagement.streakMilestone', 'engagement.levelUp',
   'engagement.achievementUnlocked',
   'engagement.tierTitle', 'engagement.tierBody', 'engagement.badgeExploit', 'engagement.levelUpBody',
   'member.joinedAction', 'member.joinedConversationAction',
   'moderation.removedMessageIn', 'moderation.removedMessage', 'moderation.removedPost',
-  'moderation.removedReel', 'moderation.removedStory', 'moderation.removedComment', 'moderation.reason',
+  'moderation.removedReel', 'moderation.removedStory', 'moderation.removedComment', 'moderation.removedSound', 'moderation.reason',
   'moderation.madePrivatePost', 'moderation.madePrivateReel', 'moderation.madePrivateStory',
 ] as const;
 export type NotificationStringKey = typeof NOTIFICATION_STRING_KEYS[number];
@@ -103,7 +114,7 @@ export type NotificationStringParams = {
   readonly author?: string;
   readonly count?: number;
   readonly callIcon?: string;
-  /** `game.missionWindow` : l'activité de la mission et les deux bornes de sa plage, déjà localisées. */
+  /** `game.missionWindow` : l'activité de la mission et les deux bornes de sa plage, déjà localisées ; `game.missionWindowFlame` y ajoute `count`, la hauteur de la Flamme. */
   readonly mission?: string;
   readonly start?: string;
   readonly end?: string;
@@ -624,6 +635,11 @@ export function buildNotificationDisplay(
     // ── Un contact est revenu (#8285) : « Marie était sur Meeshy récemment » ──
     case 'contact_recently_active':
       return framed(notificationString(L, 'contact.recentlyActiveAction'), null);
+
+    // ── La messagerie d'appel manqué (#21180) : « Message de Jean après un appel manqué ».
+    //    Pas de fragment d'action : la bannière garde l'acteur en titre et la pièce au corps. ──
+    case 'voicemail':
+      return { title: notificationString(L, 'voicemail.title', { actor }), subtitle: null, action: null };
 
     // ── La Connaissance est née toute seule (#13932) : « Marie est maintenant une Connaissance » ──
     case 'relation_acquaintance':

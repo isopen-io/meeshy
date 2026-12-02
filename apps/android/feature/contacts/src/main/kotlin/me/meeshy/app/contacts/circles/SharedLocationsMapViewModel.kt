@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -58,8 +59,28 @@ class SharedLocationsMapViewModel internal constructor(
         }
     }
 
+    /**
+     * Quand le serveur a servi chaque position pour la dernière fois ; une personne absente : inconnue, la feuille n'affirme
+     * aucune fraîcheur. Un FLUX à part des épingles : une position reservie au même endroit ne change aucune épingle (la
+     * carte ne se redessine pas), mais elle rajeunit la fraîcheur que la feuille affiche.
+     */
+    val updatedAt: StateFlow<Map<String, Long>> = live.byUser
+        .map { byUser -> byUser.mapValues { it.value.updatedAtMillis } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, live.byUser.value.mapValues { it.value.updatedAtMillis })
+
     /** À l'apparition : le monde fait foi, une fin survenue carte fermée s'efface partout. */
     fun appeared() {
+        viewModelScope.launch { live.catchUp(null) }
+    }
+
+    /**
+     * Une fiche s'ouvre sur [userId] (#20242) : la fiche s'ouvre souvent avant que le magasin ne soit rattrapé (démarrage
+     * à froid, socket pas encore accrochée, rattrapage d'accrochage tombé en panne et jamais rejoué). Une personne ABSENTE
+     * du magasin déclenche donc un rattrapage du monde ; la lecture des épingles étant vivante, sa carte paraît dès qu'il
+     * arrive. Une personne tenue n'en déclenche aucun.
+     */
+    fun ensure(userId: String) {
+        if (live.byUser.value.containsKey(userId)) return
         viewModelScope.launch { live.catchUp(null) }
     }
 

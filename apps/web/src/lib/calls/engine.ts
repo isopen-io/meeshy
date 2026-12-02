@@ -15,15 +15,16 @@ import {
   decodeParticipantJoined,
   decodeParticipantLeft,
   decodeSessionMembers,
-  decodeSessionInitiator,
+  decodeSessionPlace,
   decodeSignal,
   mapServerEndReason,
   type DecodedInitiated,
   type DecodedPerson,
 } from './call-decode';
-import { analyticsPayload, createTelemetry, markCaptions, markConnected, markEffects, markNegotiating, markNetworkChange, markReconnecting, qualityReport, withCodec, withSample } from './call-analytics';
+import { createTelemetry, markCaptions, markConnected, markEffects, markNegotiating, markNetworkChange, markReconnecting, withCodec, withMedia, withSample, type CallReports } from './call-analytics';
 import { mediaFailureOf, stopStream, type Facing, type MediaFailure } from './call-media';
 import {
+  adoptJoinedSession,
   callStore,
   isCallLive,
   meshPhase,
@@ -47,9 +48,12 @@ import { listenCallEvents, type CallTransport } from './call-transport';
 import { callNoticeStore, callReactionStore, showNotice, type CallNoticeStoreApi, type CallReactionStoreApi } from './call-control-state';
 import { createEngineCamera } from './engine-camera';
 import { createEngineControls } from './engine-controls';
+import { createNetworkRecovery, watchBrowserNetworkPath } from './call-network-recovery';
+import { videoCodecProbe } from './call-codec-probe';
 import { createEnginePreview } from './engine-preview';
 import { loadDefaultEngineDeps } from './engine-defaults';
 import { baseCall, emptySession } from './engine-session';
+import { endedScreenMs, voicemailOfferOf } from './call-actions';
 import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps } from './peer-link';
 
 /**
@@ -131,8 +135,10 @@ export type CallEngineDeps = {
   readonly createQualityLoop: (deps: QualityLoopDeps) => QualityLoop;
   /** Chaque changement de réseau (`online`, le type de connexion) — rend le désabonnement. */
   readonly watchNetwork: (onChange: () => void) => () => void;
+  /** Le CHEMIN réseau qui change (#19776) — la socket est recyclée et ICE relancé ; le navigateur par défaut. */
+  readonly watchNetworkPath?: (onChange: () => void) => () => void;
   readonly platform: () => string;
-  readonly deviceModel: () => string;
+  readonly reports: CallReports;
   /** Le tirage de l'échantillon de la note d'après-appel (#8072) ; `Math.random` par défaut. */
   readonly random?: () => number;
   /** Les sous-titres d'un appel (#8048) — un chunk à part, chargé au premier besoin. */
@@ -141,6 +147,8 @@ export type CallEngineDeps = {
   readonly cameraEffects?: CameraEffectsPort;
   /** Ce que montrent les contrôles d'un appel (#8433, #8438, #8439) — les magasins de l'application par défaut. */
   readonly controlState?: { readonly reactions: CallReactionStoreApi; readonly notices: CallNoticeStoreApi };
+  /** Le serveur dit FINI l'appel qu'on rejoignait (join refusé CALL_ENDED, #19778) : ce qui l'offrait encore se répare. */
+  readonly onJoinRefusedEnded?: (ended: { readonly conversationId: string; readonly callId: string }) => void;
 };
 
 export type CallEngine = {
@@ -291,13 +299,14 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const call = read();
     if (call === null || call.phase.kind === 'ended') return;
     const retry = session.retry;
-    if (call.callId !== null) emit(CLIENT_EVENTS.CALL_ANALYTICS, analyticsPayload(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform(), deviceModel: deps.deviceModel() }));
+    if (call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
     stopTimers();
     teardownMedia();
     deps.tones.stop();
     if (call.phase.kind === 'connected' || call.phase.kind === 'reconnecting') deps.tones.cue('ended');
     const elapsed = durationSec ?? (call.connectedAt === null ? null : Math.max(0, Math.round((deps.now() - call.connectedAt) / 1000)));
-    write({ ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false });
+    const ended: ActiveCall = { ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false };
+    write(ended);
     const feedback = feedbackPromptFor({ call, reason, durationSec: elapsed, troubled: session.troubled, random: (deps.random ?? Math.random)() });
     if (feedback !== null) store.setState({ feedback });
     session = { ...emptySession(), retry };
@@ -306,7 +315,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     endedTimer = deps.schedule(() => {
       endedTimer = null;
       if (read()?.phase.kind === 'ended') write(null);
-    }, retryable ? ENDED_RETRY_SCREEN_MS : ENDED_SCREEN_MS);
+    }, endedScreenMs({ voicemail: voicemailOfferOf(ended) !== null, retryable, retryMs: ENDED_RETRY_SCREEN_MS, plainMs: ENDED_SCREEN_MS }));
   };
 
   const startHeartbeat = (callId: string): void => {
@@ -454,9 +463,16 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     session.loop = deps.createQualityLoop({
       links: () => [...session.links.entries()].map(([userId, link]) => [userId, link.connection()] as const),
       wantsVideo: () => (localStream?.getVideoTracks().length ?? 0) > 0,
+      sharingScreen: () => read()?.screenSharing === true,
       now: deps.now,
     });
-    session.unwatchNetwork = deps.watchNetwork(() => void (session.telemetry = markNetworkChange(session.telemetry)));
+    const unwatchTelemetry = deps.watchNetwork(() => void (session.telemetry = markNetworkChange(session.telemetry)));
+    const recover = createNetworkRecovery({ now: deps.now, reconnect: () => deps.transport()?.reconnect?.(), links: () => session.links.values() });
+    const unwatchPath = (deps.watchNetworkPath ?? watchBrowserNetworkPath)(recover);
+    session.unwatchNetwork = () => {
+      unwatchTelemetry();
+      unwatchPath();
+    };
     session.qualityTimer = deps.repeat(() => void sampleQuality(), QUALITY_INTERVAL_MS);
   };
 
@@ -467,13 +483,13 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     if (loop === null || callId === null) return;
     const tick = await loop.tick();
     if (tick === null || session.loop !== loop || read()?.callId !== callId) return;
-    const { total, stage, codec } = tick;
-    session.telemetry = withCodec(withSample(session.telemetry, total), codec);
+    const { total, stage, codec, media = {} } = tick;
+    session.telemetry = withMedia(withCodec(withSample(session.telemetry, total), codec), media, total.jitter);
     update((current) => ({ ...current, quality: { level: total.level, packetLoss: total.packetLoss, rtt: total.rtt, jitter: total.jitter, audioKbps: total.audioKbps, videoKbps: total.videoKbps, survival: stage } }));
     if (total.level === 'poor') session.troubled = true;
     if (deps.now() - session.lastQualityReport < QUALITY_REPORT_MS) return;
     session.lastQualityReport = deps.now();
-    emit(CLIENT_EVENTS.CALL_QUALITY_REPORT, qualityReport(callId, total, deps.now()));
+    deps.reports.quality(callId, total, deps.now(), (payload) => emit(CLIENT_EVENTS.CALL_QUALITY_REPORT, payload));
   };
 
   /** Le contrôleur des sous-titres de CET appel (#8048), construit au premier besoin : un segment, le bouton, un canal de données. */
@@ -546,14 +562,15 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
 
   const afterJoinAck = (ack: ReturnType<typeof decodeAck>): boolean => {
     if (!ack.ok) {
+      const refused = read();
+      if (ack.code === 'CALL_ENDED' && refused !== null && refused.callId !== null) deps.onJoinRefusedEnded?.({ conversationId: refused.conversationId, callId: refused.callId });
       if (ack.code === 'CALL_ENDED') finish(mapServerEndReason(ack.endReason ?? 'completed'));
       else finish('failed', ack.code);
       return false;
     }
     session.iceServers = decodeIceServers(ack.data.iceServers) ?? session.iceServers;
     for (const member of decodeSessionMembers(ack.data.callSession)) remember(member, member.participantId, member.flags);
-    const initiatorId = decodeSessionInitiator(ack.data.callSession);
-    if (initiatorId !== null) update((call) => ({ ...call, initiatorId }));
+    update((call) => adoptJoinedSession(call, decodeSessionPlace(ack.data.callSession)));
     return true;
   };
 
@@ -854,6 +871,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       case SERVER_EVENTS.CALL_RECORDING_STOPPED:
         onRecordingNote(event, payload);
         return;
+      case SERVER_EVENTS.CALL_CONVERSATION_CHANGED:
       case SERVER_EVENTS.CALL_PARTICIPANT_INVITED:
       case SERVER_EVENTS.CALL_INVITE_DECLINED:
       case SERVER_EVENTS.CALL_INVITE_EXPIRED:
@@ -1125,6 +1143,7 @@ let singleton: CallEngine | null = null;
 /** Le moteur du navigateur — construit une fois, au premier besoin. */
 export async function defaultCallEngine(): Promise<CallEngine> {
   if (singleton !== null) return singleton;
+  videoCodecProbe.prime();
   const deps = loadDefaultEngineDeps();
   const engine = createCallEngine({ ...deps, store: callStore });
   singleton = engine;

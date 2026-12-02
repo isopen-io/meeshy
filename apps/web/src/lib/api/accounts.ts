@@ -1,5 +1,7 @@
 import * as z from 'zod/mini';
 
+import { apiConfig } from './config';
+import { keptSessionEvictions } from './kept-session-limit';
 import { anonymousSessionsKey, heldAccountOf, type SessionStorage, type SessionStoreApi, type SessionUser } from './session';
 
 /**
@@ -13,6 +15,13 @@ import { anonymousSessionsKey, heldAccountOf, type SessionStorage, type SessionS
  * côté à l'autre — quitter un compte les RANGE (s'il est gardé), y revenir les
  * REPREND. Aucun abonnement au magasin : une session qui meurt (déconnexion,
  * 401) ne laisse donc aucun jeton derrière elle dans le coffre.
+ *
+ * UN COMPTE RETIENT L'ORIGINE DE SON API (#21245, miroir de #21244). Le
+ * `localStorage` est celui de la PAGE, l'API est celle que la configuration
+ * sert (`apiConfig.base`) : un même coffre peut donc être lu face à une autre
+ * passerelle. Il n'y montre que les comptes de cette origine-là, et ne rend
+ * jamais le jeton d'un compte ouvert ailleurs ; les autres restent sur le
+ * disque, intacts, pour le jour où leur origine revient.
  */
 
 export type PreservedSession = {
@@ -29,6 +38,8 @@ export type DeviceAccount = {
   readonly lastActiveAt: number;
   /** Les jetons RANGÉS — toujours `null` pour le compte actif. */
   readonly session: PreservedSession | null;
+  /** L'origine de l'API qui a ouvert ce compte — ses jetons ne partent que vers elle. */
+  readonly origin: string;
 };
 
 const STORAGE_KEY = 'meeshy.accounts';
@@ -48,6 +59,7 @@ const accountSchema = z.object({
   keepsSession: z.boolean(),
   lastActiveAt: z.number(),
   session: z.nullable(z.object({ token: z.string(), sessionToken: z.string(), expiresAt: z.number() })),
+  origin: z.optional(z.string()),
 });
 
 const vaultSchema = z.object({ accounts: z.array(accountSchema) });
@@ -66,12 +78,17 @@ function projectUser(user: z.infer<typeof userSchema>): SessionUser {
   };
 }
 
-function readAccounts(storage: SessionStorage): readonly DeviceAccount[] {
+/** TOUS les comptes du disque, quelle que soit leur origine. Une entrée écrite
+ * avant #21245 n'en porte pas : elle appartient à l'origine qui la lit, et la
+ * garde dès la prochaine écriture. */
+function readAccounts(storage: SessionStorage, fallbackOrigin: string): readonly DeviceAccount[] {
   try {
     const raw = storage.getItem(STORAGE_KEY);
     if (raw === null) return [];
     const parsed = vaultSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data.accounts.map((account) => ({ ...account, user: projectUser(account.user) })) : [];
+    return parsed.success
+      ? parsed.data.accounts.map((account) => ({ ...account, user: projectUser(account.user), origin: account.origin ?? fallbackOrigin }))
+      : [];
   } catch {
     return [];
   }
@@ -104,16 +121,27 @@ export type AccountVault = {
   forget(userId: string): void;
 };
 
-export function createAccountVault({ storage, now }: { readonly storage: SessionStorage; readonly now: () => number }): AccountVault {
+export function createAccountVault({
+  storage,
+  now,
+  origin = apiConfig.base,
+}: {
+  readonly storage: SessionStorage;
+  readonly now: () => number;
+  /** L'origine de l'API servie — `apiConfig.base` hors témoins. */
+  readonly origin?: string;
+}): AccountVault {
+  const readAll = () => readAccounts(storage, origin);
+  const here = () => readAll().filter((account) => account.origin === origin);
   const sorted = (accounts: readonly DeviceAccount[]) =>
     [...accounts].sort((a, b) => b.lastActiveAt - a.lastActiveAt || a.user.id.localeCompare(b.user.id));
 
   const update = (userId: string, change: (account: DeviceAccount) => DeviceAccount | null): void => {
-    const accounts = readAccounts(storage);
+    const accounts = readAll();
     writeAccounts(
       storage,
       accounts.flatMap((account) => {
-        if (account.user.id !== userId) return [account];
+        if (account.user.id !== userId || account.origin !== origin) return [account];
         const next = change(account);
         return next === null ? [] : [next];
       }),
@@ -123,26 +151,27 @@ export function createAccountVault({ storage, now }: { readonly storage: Session
   const live = (session: PreservedSession | null): session is PreservedSession => session !== null && session.expiresAt > now();
 
   return {
-    list: () => sorted(readAccounts(storage)),
+    list: () => sorted(here()),
     noteActive: (user, keepsSession) => {
-      const accounts = readAccounts(storage);
-      const known = accounts.find((account) => account.user.id === user.id);
+      const accounts = readAll();
+      const known = accounts.find((account) => account.user.id === user.id && account.origin === origin);
       const entry: DeviceAccount = {
         user: projectUser(user),
         keepsSession: keepsSession ?? known?.keepsSession ?? true,
         lastActiveAt: now(),
         session: null,
+        origin,
       };
-      writeAccounts(storage, [entry, ...accounts.filter((account) => account.user.id !== user.id)]);
+      writeAccounts(storage, [entry, ...accounts.filter((account) => account !== known)]);
     },
     refreshUser: (user) => update(user.id, (account) => ({ ...account, user: projectUser(user) })),
     stash: (userId, session) => update(userId, (account) => ({ ...account, session })),
     take: (userId) => {
-      const session = readAccounts(storage).find((account) => account.user.id === userId)?.session ?? null;
+      const session = here().find((account) => account.user.id === userId)?.session ?? null;
       update(userId, (account) => ({ ...account, session: null }));
       return live(session) ? session : null;
     },
-    hasPreservedSession: (userId) => live(readAccounts(storage).find((account) => account.user.id === userId)?.session ?? null),
+    hasPreservedSession: (userId) => live(here().find((account) => account.user.id === userId)?.session ?? null),
     forget: (userId) => update(userId, () => null),
   };
 }
@@ -166,6 +195,11 @@ export function forgettingLocalData(vault: AccountVault, cleanup: (userId: strin
 export type SwitchOutcome = 'switched' | 'needs-password';
 
 export type AccountSwitcher = {
+  /** Une session vient de s'OUVRIR (mot de passe, lien magique) : son compte
+   * entre dans la liste et, au-delà de sept sessions de production gardées, la
+   * moins récemment utilisée se ferme (#21245). `keepsSession` comme
+   * `AccountVault.noteActive`. */
+  admit(user: SessionUser, keepsSession?: boolean): void;
   /** Passe à un compte gardé, sans mot de passe — ou dit qu'il en faut un. */
   switchTo(userId: string): SwitchOutcome;
   /** Quitte le compte actif sans l'oublier : l'appareil revient à l'écran de
@@ -203,7 +237,27 @@ export function createAccountSwitcher({
     else endServerSession(held);
   };
 
+  /* SEPT SESSIONS GARDÉES EN PRODUCTION (#21245) — les sessions en trop se
+     ferment côté passerelle et quittent le coffre ; leurs comptes restent
+     listés. `list()` ne rend que les comptes de l'origine servie : un jeton
+     fermé ici part donc vers le serveur qui l'a émis, jamais vers un autre. */
+  const keepWithinLimit = (activeId: string | null): void => {
+    const accounts = vault.list();
+    keptSessionEvictions({
+      accounts: accounts.map((account) => ({ id: account.user.id, origin: account.origin, lastActiveAt: account.lastActiveAt })),
+      activeId,
+      isKept: (id) => vault.hasPreservedSession(id),
+    }).forEach((id) => {
+      const session = vault.take(id);
+      if (session !== null) endServerSession(session);
+    });
+  };
+
   return {
+    admit: (user, keepsSession) => {
+      vault.noteActive(user, keepsSession);
+      keepWithinLimit(user.id);
+    },
     switchTo: (userId) => {
       const target = vault.list().find((account) => account.user.id === userId);
       if (target === undefined || !vault.hasPreservedSession(userId)) {
@@ -220,11 +274,13 @@ export function createAccountSwitcher({
         expiresIn: (session.expiresAt - now()) / 1000,
       });
       vault.noteActive(target.user);
+      keepWithinLimit(target.user.id);
       return 'switched';
     },
     suspend: () => {
       leaveActive();
       store.getState().clearSession();
+      keepWithinLimit(null);
     },
     offersKeepSignedIn: () => {
       const current = store.getState().session;
@@ -258,6 +314,8 @@ export function purgeAccountLocalData({
     `meeshy.studio.audience.${userId}`,
     `meeshy.call-journal.${scope}`,
     anonymousSessionsKey(userId),
+    /* Ses gestes de rangée en attente (#18917) — `rowGesturesStorageKey`. */
+    `meeshy.row-gestures.${scope}`,
   ]);
   keys
     .filter((key) => exact.has(key) || prefixes.some((prefix) => key.startsWith(prefix)))

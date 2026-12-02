@@ -18,6 +18,29 @@ object SocketEventNames {
     const val AUTH_SESSION_REVOKED = "auth:session-revoked"
     const val AUTH_TOKEN_EXPIRED = "auth:token-expired"
 
+    // batterie des Proches (#14147) : relevé et demande (client -> serveur), état et réveil (serveur -> client, `user:<id>`)
+    const val BATTERY_CHANGED = "battery:changed"
+    const val BATTERY_CLEARED = "battery:cleared"
+    const val BATTERY_PULL = "battery:pull"
+    const val BATTERY_PULL_REQUESTED = "battery:pull-requested"
+    const val BATTERY_REPORT = "battery:report"
+
+    // téléphone injoignable (#18737, TEL-01) : serveur -> client, `user:<lecteur>` ; aucun événement montant
+    const val PHONE_UNREACHABLE = "phone:unreachable"
+    const val PHONE_REACHABLE = "phone:reachable"
+
+    // vérification d'inactivité (#18738, TEL-02) : serveur -> client, `user:<Sang>` ; aucun événement montant
+    const val INACTIVITY_ALERT = "inactivity:alert"
+    const val INACTIVITY_CLEARED = "inactivity:cleared"
+
+    // en appel (#18753, ACT-01) : serveur -> client, `user:<Sang>` ; aucun événement montant (POST /me/device/call)
+    const val PHONE_CALL_STARTED = "phone-call:started"
+    const val PHONE_CALL_ENDED = "phone-call:ended"
+
+    // chute détectée (#18748, SAN-01) : serveur -> client, `user:<Sang>` ; aucun événement montant (POST /me/health/fall, iPhone)
+    const val FALL_DETECTED = "fall:detected"
+    const val FALL_CLEARED = "fall:cleared"
+
     // connection health
     const val HEARTBEAT_ACK = "heartbeat:ack"
 
@@ -26,6 +49,9 @@ object SocketEventNames {
     const val CALL_ANALYTICS = "call:analytics"
     const val CALL_BACKGROUNDED = "call:backgrounded"
     const val CALL_CHECK_ACTIVE = "call:check-active"
+
+    /** Serveur → room de l'appel : l'appel vit désormais dans le groupe des présents (#19650). */
+    const val CALL_CONVERSATION_CHANGED = "call:conversation-changed"
     const val CALL_END = "call:end"
     const val CALL_ENDED = "call:ended"
     const val CALL_ERROR = "call:error"
@@ -97,6 +123,15 @@ object SocketEventNames {
     const val COMMENT_UNLIKED = "comment:unliked"
     const val COMMENT_UPDATED = "comment:updated"
 
+    // community
+    const val COMMUNITY_DELETED = "community:deleted"
+    const val COMMUNITY_JOIN_REQUEST_DECIDED = "community:join-request-decided"
+    const val COMMUNITY_JOIN_REQUESTED = "community:join-requested"
+    const val COMMUNITY_MEMBER_JOINED = "community:member-joined"
+    const val COMMUNITY_MEMBER_LEFT = "community:member-left"
+    const val COMMUNITY_MEMBER_ROLE_UPDATED = "community:member-role-updated"
+    const val COMMUNITY_UPDATED = "community:updated"
+
     // conversation
     const val CONVERSATION_CLOSED = "conversation:closed"
     const val CONVERSATION_DELETED = "conversation:deleted"
@@ -125,6 +160,9 @@ object SocketEventNames {
     // position partagée à des personnes (#14109, #16985) : serveur -> client, sur la room `user:<id>`, déjà tronquée
     const val LOCATION_SHARE_CHANGED = "location:share-changed"
     const val LOCATION_SHARE_ENDED = "location:share-ended"
+
+    // MON partage a changé sur la passerelle, ici ou sur un autre appareil du compte (#18389, #18578) : sans charge
+    const val LOCATION_SHARE_OWN_CHANGED = "location:share-own-changed"
 
     // MA position partagée à des personnes (#16985) : client -> serveur, chacun avec son accusé
     const val LOCATION_SHARE_START = "location:share-start"
@@ -183,6 +221,7 @@ object SocketEventNames {
     const val PRESENCE_SNAPSHOT = "presence:snapshot"
 
     // game
+    const val GAME_MISSIONS_UPDATED = "game:missions-updated"
     const val GAME_UPDATED = "game:updated"
 
     // pack
@@ -190,6 +229,9 @@ object SocketEventNames {
 
     // reaction
     const val PROFILE_DECOR_UPDATED = "profile:decor-updated"
+
+    /** #18924 — mon profil changé sur un autre de mes appareils, vers `user:<moi>` seulement. */
+    const val PROFILE_UPDATED = "profile:updated"
     const val REACTION_ADDED = "reaction:added"
     const val REACTION_REMOVED = "reaction:removed"
 
@@ -242,6 +284,7 @@ object SocketEventNames {
 
     // user
     const val USER_PREFERENCES_UPDATED = "user:preferences-updated"
+    const val USER_PREFERENCES_REORDERED = "user:preferences-reordered"
     const val USER_STATUS = "user:status"
     const val USER_UPDATED = "user:updated"
 
@@ -287,6 +330,19 @@ object SocketEventNames {
 
     /** Tous les noms du catalogue, dans l'ordre de déclaration. */
     val all: List<String> = listOf(
+        BATTERY_CHANGED,
+        BATTERY_CLEARED,
+        BATTERY_PULL,
+        BATTERY_PULL_REQUESTED,
+        BATTERY_REPORT,
+        PHONE_UNREACHABLE,
+        PHONE_REACHABLE,
+        INACTIVITY_ALERT,
+        INACTIVITY_CLEARED,
+        PHONE_CALL_STARTED,
+        PHONE_CALL_ENDED,
+        FALL_DETECTED,
+        FALL_CLEARED,
         AUDIO_TRANSCRIPTION_READY,
         AUDIO_TRANSLATION_READY,
         AUTH_SESSION_REVOKED,
@@ -296,6 +352,7 @@ object SocketEventNames {
         CALL_ANALYTICS,
         CALL_BACKGROUNDED,
         CALL_CHECK_ACTIVE,
+        CALL_CONVERSATION_CHANGED,
         CALL_END,
         CALL_ENDED,
         CALL_ERROR,
@@ -360,6 +417,13 @@ object SocketEventNames {
         COMMENT_TRANSLATION_UPDATED,
         COMMENT_UNLIKED,
         COMMENT_UPDATED,
+        COMMUNITY_DELETED,
+        COMMUNITY_JOIN_REQUEST_DECIDED,
+        COMMUNITY_JOIN_REQUESTED,
+        COMMUNITY_MEMBER_JOINED,
+        COMMUNITY_MEMBER_LEFT,
+        COMMUNITY_MEMBER_ROLE_UPDATED,
+        COMMUNITY_UPDATED,
         CONVERSATION_CLOSED,
         CONVERSATION_DELETED,
         CONVERSATION_ENCRYPTION_CHANGED,
@@ -375,6 +439,7 @@ object SocketEventNames {
         E2EE_ENVELOPE,
         ENGAGEMENT_CONVERSATION_UPDATED,
         ENGAGEMENT_POST_UPDATED,
+        GAME_MISSIONS_UPDATED,
         GAME_UPDATED,
         LOCATION_LIVE_START,
         LOCATION_LIVE_STARTED,
@@ -384,6 +449,7 @@ object SocketEventNames {
         LOCATION_LIVE_UPDATED,
         LOCATION_SHARE_CHANGED,
         LOCATION_SHARE_ENDED,
+        LOCATION_SHARE_OWN_CHANGED,
         LOCATION_SHARE_START,
         LOCATION_SHARE_STOP,
         LOCATION_SHARE_UPDATE,
@@ -428,6 +494,7 @@ object SocketEventNames {
         PRESENCE_APP_STATE,
         PRESENCE_SNAPSHOT,
         PROFILE_DECOR_UPDATED,
+        PROFILE_UPDATED,
         REACTION_ADDED,
         REACTION_REMOVED,
         FRIEND_REQUEST_CANCELLED,
@@ -460,6 +527,7 @@ object SocketEventNames {
         TYPING_START,
         TYPING_STOP,
         USER_PREFERENCES_UPDATED,
+        USER_PREFERENCES_REORDERED,
         USER_STATUS,
         USER_UPDATED,
         VIEWING_ACTIVITY,

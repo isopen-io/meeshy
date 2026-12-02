@@ -93,6 +93,26 @@ struct MessageListSnapshotPrep: Equatable {
     /// `localId` du message le plus ANCIEN de la fenêtre — moitié de
     /// l'empreinte de la rangée « Début de la conversation ».
     let oldestLocalId: String?
+    /// La fenêtre dans l'ordre AFFICHÉ (plus ancien d'abord) : l'ordre du store, à ceci près que la messagerie
+    /// d'un appel manqué suit le résumé de son appel (#21265). Le regroupement des bulles lit ses voisins ICI,
+    /// pour que la queue et la tête d'un groupe soient celles que l'œil voit.
+    let displayedRecords: [MessageRecord]
+    private let displayedIndexByLocalId: [String: Int]
+
+    /// La préparation d'une fenêtre dans l'ordre du STORE : la messagerie y est rangée sous son appel avant
+    /// le renversement, et l'empreinte reste celle de la composition du store.
+    init(records: [MessageRecord], calendar: Calendar) {
+        let displayed = VoicemailPlacement.underTheirCall(records)
+        self.init(
+            reversedRecords: Array(displayed.reversed()),
+            fingerprint: Fingerprint(records: records, calendar: calendar),
+            calendar: calendar
+        )
+    }
+
+    func displayedIndex(of localId: String) -> Int? {
+        displayedIndexByLocalId[localId]
+    }
 
     /// `reversedRecords` : la fenêtre DÉJÀ renversée (index 0 = le plus
     /// récent). `fingerprint` : celle des records dans l'ordre du store,
@@ -128,6 +148,11 @@ struct MessageListSnapshotPrep: Equatable {
         self.bodyItems = body
 
         self.oldestLocalId = reversedRecords.last?.localId
+        self.displayedRecords = reversedRecords.reversed()
+        self.displayedIndexByLocalId = Dictionary(
+            displayedRecords.enumerated().map { ($0.element.localId, $0.offset) },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     // MARK: - Ce qui NE se mémoïse pas : la version des lignes

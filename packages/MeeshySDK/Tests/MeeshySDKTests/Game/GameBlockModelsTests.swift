@@ -105,6 +105,84 @@ struct GameBlockModelsTests {
         #expect(GameBlock.parse(GameBlockFixture.withExtraKey) != nil)
     }
 
+    @Test("le jour où la première Veilleuse est offerte, la Flamme le dit ; un serveur antérieur ne le sert pas (#20252)")
+    func freezeGiftedIsReadAndTolerant() throws {
+        let gifted = GameBlockFixture.json.replacingOccurrences(of: "\"canRelight\":false}", with: "\"canRelight\":false,\"freezeGifted\":true}")
+        #expect(try #require(GameBlock.parse(Data(gifted.utf8))).flame.freezeGifted == true)
+        #expect(try #require(GameBlock.parse(GameBlockFixture.data)).flame.freezeGifted == nil)
+    }
+
+    private static func withEffort(_ effort: String) -> Data {
+        Data(GameBlockFixture.json.replacingOccurrences(
+            of: "\"canRelight\":false}", with: "\"canRelight\":false,\"effortRelight\":\(effort)}"
+        ).utf8)
+    }
+
+    @Test("le rallumage par l'effort se lit quand la passerelle le sert, et survit à l'aller-retour (#20473)")
+    func effortRelightIsRead() throws {
+        let served = #"{"lostDays":9,"dreamsDone":1,"dreamsNeeded":2,"closesOn":"2026-11-24","daysLeft":1}"#
+        let flame = try #require(GameBlock.parse(Self.withEffort(served))).flame
+        let expected = GameEffortRelight(lostDays: 9, dreamsDone: 1, dreamsNeeded: 2, closesOn: "2026-11-24", daysLeft: 1)
+        #expect(flame.effortRelight == expected)
+        #expect(flame.effortRelight?.dreamsMissing == 1)
+        let roundTrip = try JSONDecoder().decode(GameBlock.Flame.self, from: JSONEncoder().encode(flame))
+        #expect(roundTrip.effortRelight == expected)
+        #expect(roundTrip == flame)
+    }
+
+    @Test("un serveur antérieur ou un rallumage par l'effort illisible ne casse pas le bloc : rien ne se dit (#20473)",
+          arguments: [
+              #""oops""#,
+              #"{"lostDays":0,"dreamsDone":1,"dreamsNeeded":2,"closesOn":"2026-11-24","daysLeft":1}"#,
+              #"{"lostDays":9,"dreamsDone":-1,"dreamsNeeded":2,"closesOn":"2026-11-24","daysLeft":1}"#,
+              #"{"lostDays":9,"dreamsDone":1,"dreamsNeeded":0,"closesOn":"2026-11-24","daysLeft":1}"#,
+              #"{"lostDays":9,"dreamsDone":1,"dreamsNeeded":2,"closesOn":"demain","daysLeft":1}"#,
+              #"{"lostDays":9,"dreamsDone":1,"dreamsNeeded":2,"closesOn":"2026-11-24","daysLeft":-1}"#,
+              #"{"lostDays":9.5,"dreamsDone":1,"dreamsNeeded":2,"closesOn":"2026-11-24","daysLeft":1}"#,
+              #"{"dreamsDone":1,"dreamsNeeded":2,"closesOn":"2026-11-24","daysLeft":1}"#,
+          ])
+    func effortRelightIsTolerant(served: String) throws {
+        let block = try #require(GameBlock.parse(Self.withEffort(served)))
+        #expect(block.flame.effortRelight == nil)
+        #expect(block.flame.days == 4)
+        #expect(try #require(GameBlock.parse(GameBlockFixture.data)).flame.effortRelight == nil)
+    }
+
+    @Test("il manque toujours au moins un rêve complet à dire (#20473)")
+    func effortRelightAlwaysMissesAtLeastOneDream() {
+        #expect(GameEffortRelight(lostDays: 3, dreamsDone: 0, dreamsNeeded: 2, closesOn: "2026-11-24", daysLeft: 0).dreamsMissing == 2)
+        #expect(GameEffortRelight(lostDays: 3, dreamsDone: 2, dreamsNeeded: 2, closesOn: "2026-11-24", daysLeft: 0).dreamsMissing == 1)
+    }
+
+    @Test("la Veilleuse offerte s'annonce ce jour-là, une seule fois, et jamais devant un serveur antérieur (#20252)")
+    func freezeGiftIsAnnouncedOnce() {
+        #expect(GameFlame.freezeGiftSeenKey == "flame-freeze-gift")
+        #expect(GameFlame.announcesFreezeGift(freezeGifted: true, guideSeen: []))
+        #expect(!GameFlame.announcesFreezeGift(freezeGifted: true, guideSeen: ["flame-freeze-gift"]))
+        #expect(!GameFlame.announcesFreezeGift(freezeGifted: false, guideSeen: []))
+        #expect(!GameFlame.announcesFreezeGift(freezeGifted: nil, guideSeen: []))
+    }
+
+    @Test("l'Offrande gardée par les aïeux se lit quand la passerelle la sert ; un serveur antérieur ne la sert pas (#20403)")
+    func chestKeptIsReadAndTolerant() throws {
+        let kept = GameBlockFixture.json.replacingOccurrences(of: "\"reward\":null},\"flame\"", with: "\"reward\":null,\"kept\":true},\"flame\"")
+        let parsed = try #require(GameBlock.parse(Data(kept.utf8)))
+        #expect(parsed.chest.kept == true)
+        #expect(try #require(GameBlock.parse(GameBlockFixture.data)).chest.kept == nil)
+        let roundTrip = try JSONDecoder().decode(GameBlock.Chest.self, from: JSONEncoder().encode(parsed.chest))
+        #expect(roundTrip.kept == true)
+    }
+
+    @Test("l'Offrande gardée s'annonce tant qu'elle est prête, jamais ouverte ni devant un serveur antérieur (#20403)")
+    func keptOfferingIsAnnouncedWhileReady() {
+        #expect(GameWelcomeBack.easedDays == 3)
+        #expect(GameWelcomeBack.announcesKeptOffering(kept: true, status: .ready))
+        #expect(!GameWelcomeBack.announcesKeptOffering(kept: true, status: .claimed))
+        #expect(!GameWelcomeBack.announcesKeptOffering(kept: true, status: .locked))
+        #expect(!GameWelcomeBack.announcesKeptOffering(kept: false, status: .ready))
+        #expect(!GameWelcomeBack.announcesKeptOffering(kept: nil, status: .ready))
+    }
+
     @Test("un signal de mission inconnu reste une chaîne : l'écran ne casse pas")
     func unknownSignalSurvives() throws {
         let patched = GameBlockFixture.json.replacingOccurrences(of: "reply-distinct-conversations", with: "signal-du-futur")

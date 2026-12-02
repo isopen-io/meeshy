@@ -1,7 +1,10 @@
 import { Glyph } from './glyph';
 import { BrandMark } from './brand-mark';
 import { useInterfaceLanguage } from './public-header';
+import type { CSSProperties, ReactNode } from 'react';
+
 import { BRAND_CREDIT, BRAND_CREDIT_LINK, BRAND_SIGNATURE_MASK_PATH, brandCreditHint, brandVersionLine } from '@/lib/brand';
+import { layerMotion } from '@/lib/view/dialog-exit';
 
 /**
  * LE CHROME PARTAGÉ DES ÉCRANS D'AUTHENTIFICATION (#5816, E1) — extrait de
@@ -50,17 +53,12 @@ export function AuthTitle({ gradient }: { gradient: 'login' | 'brand' }) {
  * LE PIED DE MARQUE — mêmes constantes que `institutional/brand-signature.tsx`
  * (`brandVersionLine`, `BRAND_CREDIT`, `BRAND_SIGNATURE_MASK_PATH`, § `lib/brand.ts`,
  * et la version par `__APP_VERSION__`, le littéral que `vite.config.ts` LIT
- * dans `package.json` — jamais une chaîne recopiée),
- * un rendu LOCAL plutôt qu'une reprise du composant lui-même : ce fichier
- * compile son JSX vers `react/jsx-runtime` (le défaut de l'application),
- * `brand-signature.tsx` vers `preact/jsx-runtime` — sa pragma de tête, requise
- * par son second consommateur `preact-render-to-string`. Les deux ALIAS vers
- * le même module au runtime (D-2, `vite.config.ts`), mais portent des types de
- * retour distincts que TypeScript refuse de composer en JSX. Les VALEURS
- * restent la source unique ; seul le RENDU est dupliqué, par la frontière de
- * pragma, pas par choix.
+ * dans `package.json` — jamais une chaîne recopiée), mais un rendu LOCAL
+ * plutôt qu'une reprise de `BrandSignature`. Plus rien ne l'impose : les deux
+ * fichiers compilent désormais leur JSX vers le même runtime. Les VALEURS
+ * restent la source unique ; le RENDU dupliqué est une dette (#7633).
  *
- * ⚠ NE PAS ÉCRIRE LE NOM DE CETTE PRAGMA ICI, MÊME ENTRE GUILLEMETS (revue de
+ * ⚠ NE PAS ÉCRIRE LE NOM D'UNE PRAGMA DE RUNTIME JSX ICI, MÊME ENTRE GUILLEMETS (revue de
  * #5555, défaut 9). Le transpileur de bun cherche la directive dans TOUT
  * commentaire du fichier, pas seulement en tête : la mentionner dans cette
  * explication la rendait ACTIVE, avec pour valeur le reste de la ligne
@@ -141,7 +139,7 @@ export function AuthSubmitButton({
       type="submit"
       disabled={disabled || isSubmitting}
       aria-busy={isSubmitting}
-      className="grid w-full place-items-center rounded-field font-bold text-ios-on-brand transition-opacity"
+      className="btn-press grid w-full place-items-center rounded-field font-bold text-ios-on-brand transition-opacity"
       style={{
         minHeight: 52,
         background,
@@ -157,5 +155,15 @@ export function AuthSubmitButton({
         label
       )}
     </button>
+  );
+}
+
+/** Un refus d'accès entre en fondu en glissant depuis le haut, comme `.transition(.opacity.combined(with: .move(edge: .top)))`
+ * de `LoginView.swift` et `MagicLinkView.swift` (#18322). */
+export function AuthRefusal({ children, className = 'text-center text-caption' }: { readonly children: ReactNode; readonly className?: string }) {
+  return (
+    <p role="alert" className={className} {...layerMotion(false, { '--layer-shift': '0 -6px', color: 'var(--ios-error)' } as CSSProperties)}>
+      {children}
+    </p>
   );
 }

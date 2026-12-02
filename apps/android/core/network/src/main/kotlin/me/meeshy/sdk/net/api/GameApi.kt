@@ -4,6 +4,8 @@ import kotlinx.serialization.json.JsonElement
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.game.GamePrivacyRequest
 import me.meeshy.sdk.model.game.DuoInviteRequest
+import me.meeshy.sdk.model.game.FlameGoalRequest
+import me.meeshy.sdk.model.game.FlamePauseRequest
 import me.meeshy.sdk.model.game.GameWriteRequest
 import me.meeshy.sdk.model.game.GuideSeenRequest
 import me.meeshy.sdk.model.game.LeagueConsentRequest
@@ -11,6 +13,7 @@ import me.meeshy.sdk.model.game.LeaguePseudonymRequest
 import me.meeshy.sdk.model.game.ShowcaseOrderRequest
 import me.meeshy.sdk.model.game.ShowcaseVisibilityRequest
 import me.meeshy.sdk.model.game.FrameAtmosphereRequest
+import me.meeshy.sdk.model.game.GroupChallengeChooseRequest
 import me.meeshy.sdk.model.game.PhotoInvitationsRequest
 import me.meeshy.sdk.model.game.PhotoMomentsRequest
 import retrofit2.Response
@@ -96,6 +99,14 @@ interface GameApi {
     @POST("me/game/flame/relight")
     suspend fun relightFlame(@Body body: GameWriteRequest): ApiResponse<JsonElement>
 
+    /** Annonce une veille de la Flamme (#17372) : 1 à 7 jours à partir de demain, une fois par trimestre. */
+    @POST("me/game/flame/pause")
+    suspend fun pauseFlame(@Body body: FlamePauseRequest): ApiResponse<JsonElement>
+
+    /** Choisit l'objectif de Flamme (#20520) : 7, 14 ou 30 jours au premier jour, la marche suivante une fois atteint. */
+    @POST("me/game/flame/goal")
+    suspend fun chooseFlameGoal(@Body body: FlameGoalRequest): ApiResponse<JsonElement>
+
     /** Réclame la récompense d'une halte du Voyage. */
     @POST("me/game/season/steps/{step}/claim")
     suspend fun claimSeasonStep(@Path("step") step: Int, @Body body: GameWriteRequest): ApiResponse<JsonElement>
@@ -146,4 +157,15 @@ interface GameApi {
     /** Signale des étapes IMMORTALISÉES : leurs identifiants seuls, 64 au plus, idempotent. */
     @POST("me/game/photo-moments/kept")
     suspend fun markPhotoMomentsKept(@Body body: PhotoMomentsRequest): Response<ApiResponse<JsonElement>>
+
+    /** La semaine du défi d'un groupe (#21074) : proposés et choisi, sans nommer personne. */
+    @GET("me/game/group-challenges/{conversationId}")
+    suspend fun groupChallengeWeek(@Path("conversationId") conversationId: String): Response<ApiResponse<JsonElement>>
+
+    /** Choisir le défi de la semaine d'un groupe (#21074). Le refus 409 `GROUP_CHALLENGE_NOT_ALLOWED` se lit sur la [Response]. */
+    @POST("me/game/group-challenges/{conversationId}/choose")
+    suspend fun chooseGroupChallenge(
+        @Path("conversationId") conversationId: String,
+        @Body body: GroupChallengeChooseRequest,
+    ): Response<ApiResponse<JsonElement>>
 }

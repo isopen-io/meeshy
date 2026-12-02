@@ -22,12 +22,17 @@ import { participantAccountClosure } from '@meeshy/shared/utils/participant-help
 import { canViewExactMemberCount, presentMemberCount } from '@meeshy/shared/utils/member-visibility';
 import type { ConversationParams } from './types';
 import { conversationDetailWithEngagementResponseSchema, loadViewerEngagementsOrEmpty } from './engagement';
-import { conversationDetailInclude, conversationUserPreferencesSelect } from './core-selects';
+import {
+  conversationDetailInclude,
+  conversationUserPreferencesSelect,
+  type ConversationDetailParticipantRow,
+} from './core-selects';
 import { loadReadCursorBoundaries } from './read-cursor-projection';
 import { loadViewerBirthDate } from './viewerWriteRestriction';
 import { loadViewerCapabilities, obsoleteViewerOf } from '../../services/conversations/obsoleteCapability';
 import { servedMessageRequest, type ServedMessageRequest } from '../../services/messaging/messageRequests';
 import { memberCountServedToViewer, membersServedToViewer } from '../../services/guests/guestMemberVisibility';
+import { participantRowWithServedRights } from '../../services/participantRights';
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
 import { startupPackIndex } from '../../services/packs/PackIndex';
 import { viewerWriteRestrictionOf } from '@meeshy/shared/utils/global-minor-restriction';
@@ -434,6 +439,18 @@ export function registerConversationDetailRoute(
       // manuelle comparait un id de participant a la colonne `userId` et ne
       // matchait rien. Le compteur retombait silencieusement a 0 — et ce 0
       // ecrasait ensuite le badge que le socket venait de pousser juste.
+      // #20825 — ce site sert un zéro FABRIQUÉ sur un accroc base (la
+      // projection fail-open, PUIS le `catch` de cette route), dans l'amorce de
+      // fil que les trois clients montent à chaque ouverture ; son propre
+      // commentaire, juste au-dessus, décrit ce défaut au passé.
+      //
+      // **Omettre la clé a été ESSAYÉ et MESURÉ INEFFICACE** : `APIConversation
+      // .unreadCount` est `Int?` côté iOS, et `toConversation` la projette en
+      // `unreadCount ?? 0` (`ConversationModels.swift:487`) — l'absence rend
+      // donc exactement le zéro qu'on voulait éviter. Corriger ici EXIGE un
+      // changement de client, donc une décision de contrat : #20860. Le lot
+      // préfère un défaut nommé à une correction qui n'atteint aucun lecteur
+      // (cycle 122 : « qui AFFICHE ce qu'il élit ? »).
       let unreadCount = 0;
       // Le rôle du lecteur DANS cette conversation, pour l'effectif servi plus
       // bas. Il ne peut pas se lire dans `conversation.participants` : cette
@@ -536,8 +553,15 @@ export function registerConversationDetailRoute(
               const liveOnline = fastify.presenceChecker?.isOnline(m.userId ?? m.id);
               const vis = presenceFor(detailPresenceViewer, presenceVis, m.userId);
               const profileDecor = participantProfileDecor(startupPackIndex(), m.user);
+              /**
+               * #20277 — les droits servis sont ceux que la passerelle
+               * APPLIQUERA, jamais l'instantané du join. La loi est unique
+               * (`services/participantRights.ts`) ; ce site ne fait que
+               * l'appeler, et la fabrique retire au passage la source de la
+               * surcharge, qui n'a rien à faire sur le fil.
+               */
               return {
-                ...m,
+                ...participantRowWithServedRights<ConversationDetailParticipantRow>(m),
                 ...(profileDecor === undefined ? {} : { profileDecor }),
                 ...participantAccountClosure(m),
                 isOnline: vis.showOnline ? (liveOnline === undefined ? m.isOnline : liveOnline) : false,
@@ -562,9 +586,11 @@ export function registerConversationDetailRoute(
       const charge: Record<string, unknown> = { ...conversationData };
       if (gatedParticipants !== undefined) charge.participants = membersServedToViewer(gatedParticipants, authRequest.authContext);
       if (sertTitre) charge.title = displayTitle;
+      // `readingMode` ne sort pas d'ici (sa surface est `GET /user-preferences/conversations/:id`) ;
+      // `clearHistoryBefore` sort depuis #18925, comme sur la ligne de liste : même lecteur, même enveloppe.
       if (sertPreferences) {
         charge.userPreferences = ((rawPreferences ?? []) as ReadonlyArray<Record<string, unknown>>).map(
-          ({ clearHistoryBefore: _clear, readingMode: _mode, ...served }) => served
+          ({ readingMode: _mode, ...served }) => served
         );
       }
       if (sertEffectif) {

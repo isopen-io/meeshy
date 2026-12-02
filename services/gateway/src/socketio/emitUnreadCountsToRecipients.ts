@@ -3,6 +3,10 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { ConversationBridge } from '@meeshy/shared/types/conversation-bridge';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
 import type { ServerEmitIO } from './serverEmit';
+import type { MeasuredUnreadCounts } from '../services/unreadVerdict';
+import { enhancedLogger } from '../utils/logger-enhanced.js';
+
+const logger = enhancedLogger.child({ module: 'UnreadFanOut' });
 
 /**
  * A conversation participant, reduced to what the unread fan-out reads.
@@ -23,11 +27,23 @@ export interface UnreadRecipient {
  */
 export type UnreadCountEmitter = ServerEmitIO;
 
+/**
+ * Ce que ce fan-out demande au service de lecture : la mesure AVEC son verdict
+ * (#20825), jamais la projection d'affichage.
+ *
+ * `getUnreadCountsForParticipants` FAIL-OPEN vers une carte de zéros aux mêmes
+ * clés sur tout accroc base — un repli juste pour un écran, mortel ici : cet
+ * événement est le SEUL signal vivant qui bouge la pastille, et les deux
+ * clients le recopient autoritairement. Un `findMany` tombé une fois poussait
+ * donc « 0 non lu, aucun pont » à tout le monde, éteignait la pastille, et
+ * décrémentait jusqu'à la pastille d'icône d'app côté iOS. Demander la mesure
+ * rend ce repli IMPOSSIBLE à confondre avec un zéro compté.
+ */
 export interface UnreadCountReader {
-  getUnreadCountsForParticipants(
+  measureUnreadCountsForParticipants(
     participants: ReadonlyArray<{ id: string; userId?: string | null; joinedAt: Date | null }>,
     conversationId: string
-  ): Promise<Map<string, number>>;
+  ): Promise<MeasuredUnreadCounts>;
 }
 
 export interface UnreadParticipantSource {
@@ -78,7 +94,7 @@ const EMPTY_BRIDGES: ReadonlyMap<string, { bridge: ConversationBridge; lastReadA
  * `conversation:unread-updated` is the only live signal that moves a
  * recipient's unread pill. The count itself is derived from read cursors, so it
  * is always right at the next full refetch — but the web conversation list runs
- * on `staleTime: Infinity`, so without this push the pill keeps showing its
+ * on a 30 s `staleTime` (not `Infinity`, cf. #20981), so without this push the pill keeps showing its
  * previous value indefinitely while the conversation visibly jumps to the top
  * of the list with a new preview. The badge does not go stale: it lies.
  *
@@ -189,12 +205,36 @@ export async function emitUnreadCountsToRecipients(params: {
     // created, and the count service costs up to two queries.
     if (recipients.length === 0) return;
 
-    const counts = await readStatusService.getUnreadCountsForParticipants(recipients, conversationId);
+    const measured = await readStatusService.measureUnreadCountsForParticipants(recipients, conversationId);
+    // Ce qui n'est pas prouvé ⇒ on se TAIT (#20825). Pousser le repli de zéros
+    // affirmerait « j'ai calculé : tu n'as rien de non lu, et tu n'as aucun
+    // pont » sur la foi d'un incident, et l'effacement ne se répare pas tout
+    // seul dans l'intervalle (liste web à 30 s, cf. #20981). Le silence, lui,
+    // laisse chaque client sur son dernier état connu — faux d'un message,
+    // jamais faux de tous.
+    //
+    // Le silence est PAR DESTINATAIRE depuis #20873, et pas tout-ou-rien sur
+    // `complete` : la lecture du masquage personnel ne concerne que les
+    // porteurs de compte, donc la taire pour tout le monde retirerait sa
+    // pastille à toute la population des invités de lien de partage pour une
+    // lecture qui ne la regardait pas. `unproven` nomme QUI, et c'est la seule
+    // moitié du verdict qui décide ici — un émetteur qui lit le verdict sans
+    // lire son grain rend le grain inutile.
+    const served = recipients.filter((recipient) => !measured.unproven.has(recipient.id));
+    if (served.length < recipients.length) {
+      logger.warn('unread counts unproven — badge withheld rather than zeroed', {
+        conversationId,
+        recipients: recipients.length,
+        withheld: recipients.length - served.length,
+      });
+    }
+    if (served.length === 0) return;
+    const counts = measured.counts;
 
     // `viewerId` — l'identité par laquelle ce destinataire est ADRESSÉ : sa
     // room personnelle, et la clé des ponts. Le repli sur l'id de participant
     // est celui des invités de lien de partage (cf. en-tête).
-    const targets = recipients.map((recipient) => ({
+    const targets = served.map((recipient) => ({
       viewerId: recipient.userId ?? recipient.id,
       unreadCount: counts.get(recipient.id) ?? 0,
     }));

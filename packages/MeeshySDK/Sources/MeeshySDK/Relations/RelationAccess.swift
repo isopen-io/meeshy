@@ -67,6 +67,12 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     case locationTemporary = "location.temporary"
     case locationHistory = "location.history"
     case locationProximity = "location.proximity"
+    case deviceBattery = "device.battery"
+    case deviceBatteryPull = "device.battery.pull"
+    case deviceUnreachable = "device.unreachable"
+    case safetyInactivity = "safety.inactivity"
+    case deviceCall = "device.call"
+    case healthFall = "health.fall"
     case acquaintanceAuto = "acquaintance.auto"
 
     /// `isRelationFeature` : une feature qu'un serveur plus récent ajoute n'est
@@ -83,9 +89,11 @@ public enum RelationFeature: String, CaseIterable, Sendable {
         switch self {
         case .presenceOnline, .gameBasic, .bring, .locationTemporary: return .friend
         case .presenceDetailed, .gameSparksGlory, .notifyNewContent, .relayCommentersOnMyPosts,
-             .audienceClose, .listeningCategory, .talkie, .together: return .close
+             .audienceClose, .listeningCategory, .talkie, .together, .deviceBattery,
+             .deviceUnreachable: return .close
         case .relayMyCommentsElsewhere, .audienceBlood, .listeningTitle,
-             .locationLive, .locationHistory, .locationProximity: return .blood
+             .locationLive, .locationHistory, .locationProximity, .deviceBatteryPull,
+             .safetyInactivity, .deviceCall, .healthFall: return .blood
         case .dmDirect, .dmReadReceipts, .dmTyping, .presenceDnd, .audienceAcquaintances: return .acquaintance
         case .acquaintanceAuto, .dmRequest, .callRing: return .public
         case .viewsIdentity: return .community
@@ -97,7 +105,8 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     public var requiresConsent: Bool {
         switch self {
         case .bring, .talkie, .listeningCategory, .listeningTitle,
-             .locationLive, .locationTemporary, .locationHistory, .locationProximity: return true
+             .locationLive, .locationTemporary, .locationHistory, .locationProximity,
+             .deviceBattery, .deviceBatteryPull, .deviceUnreachable, .safetyInactivity, .deviceCall, .healthFall: return true
         default: return false
         }
     }
@@ -106,8 +115,21 @@ public enum RelationFeature: String, CaseIterable, Sendable {
     /// (`RELATION_DIRECTED_FEATURES`).
     public var isDirected: Bool {
         switch self {
-        case .bring, .talkie, .together, .acquaintanceAuto, .dmRequest, .callRing: return true
+        case .bring, .talkie, .together, .acquaintanceAuto, .dmRequest, .callRing, .deviceBatteryPull: return true
         default: return false
+        }
+    }
+
+    /// Le niveau à partir duquel le consentement de l'ÉMETTEUR est accordé PAR DÉFAUT
+    /// (`RELATION_LEVEL_DEFAULT_ON`, #20361) : chaque palier arrive avec ses fonctions actives,
+    /// sans confirmation (la batterie dès Proche), réglables sous le Sang. `nil` = seul un accord
+    /// stocké ouvre. Le serveur résout ; le miroir sert à ne pas proposer ce qu'il refusera.
+    public var emitterConsentDefaultLevel: RelationLevel? {
+        switch self {
+        case .listeningCategory, .deviceBattery, .deviceUnreachable: return .close
+        case .listeningTitle, .locationLive, .locationHistory, .locationProximity,
+             .deviceBatteryPull, .safetyInactivity, .deviceCall, .healthFall: return .blood
+        default: return nil
         }
     }
 

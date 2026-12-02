@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { AttachmentReactionUpdateEventData } from '@meeshy/shared/types/socketio-events/reaction';
 
+import { patchMediaHubMessages } from './media-hub-cache';
 import { findCachedThreadMessage, patchThreadMessages } from './messages';
 import type { Message } from './types';
 
@@ -69,19 +70,36 @@ export function applyAttachmentReactionUpdate(
   if (attachments === undefined || !attachments.some((a) => a.id === data.attachmentId)) return;
 
   const mineMoved = typeof data.userId === 'string' && data.userId === viewerId;
-  const next: Message = {
-    ...existing,
-    attachments: attachments.map((a) =>
-      a.id === data.attachmentId
-        ? {
-            ...a,
-            reactionSummary: { ...data.reactionSummary },
-            ...(mineMoved ? { currentUserReactions: nextMine(a.currentUserReactions, data.emoji, data.action) } : {}),
-          }
-        : a,
-    ),
-  };
-  patchThreadMessages(queryClient, data.conversationId, (messages) =>
-    messages.map((m) => (m.id === data.messageId ? next : m)),
-  );
+  /* Calculé SUR la rangée reçue, jamais sur un instantané : une relecture en
+     vol rejoue cette écriture sur sa réponse (#18914). */
+  const counted = (message: Message): Message =>
+    message.attachments === undefined
+      ? message
+      : {
+          ...message,
+          attachments: message.attachments.map((a) =>
+            a.id === data.attachmentId
+              ? {
+                  ...a,
+                  reactionSummary: { ...data.reactionSummary },
+                  ...(mineMoved ? { currentUserReactions: nextMine(a.currentUserReactions, data.emoji, data.action) } : {}),
+                }
+              : a,
+          ),
+        };
+  const onRow = (messages: readonly Message[]): readonly Message[] =>
+    messages.map((m) => (m.id === data.messageId ? counted(m) : m));
+
+  patchThreadMessages(queryClient, data.conversationId, onRow);
+  /**
+   * L'INDEX DES MÉDIAS AUSSI (#20303) — le geste LOCAL écrit les deux
+   * (`attachment-reaction.ts`, #8180 : « la visionneuse qui en est ouverte y
+   * relit sa page »), et cet applieur RÉCONCILIE ce geste avec le résumé
+   * absolu du serveur. N'écrire que le fil laissait la copie de l'index
+   * jamais réconciliée : la visionneuse ouverte depuis « Médias » initialise
+   * son ensemble « les miennes » sur `currentUserReactions`, si bien qu'une
+   * réaction posée sur un autre appareil n'y était pas rendue comme sienne —
+   * et la toucher planifiait un `add` au lieu d'un `remove`.
+   */
+  patchMediaHubMessages(queryClient, data.conversationId, onRow);
 }

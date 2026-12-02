@@ -8,6 +8,7 @@ import esVerifyEmail from './catalog-es-verify-email';
 import esDevicePush from './catalog-es-device-push';
 import esPassword from './catalog-es-password';
 import esAccounts from './catalog-es-accounts';
+import esSettingsStrata from './catalog-es-settings-strata';
 import esCall from './catalog-es-call';
 import esRowActions from './catalog-es-row-actions';
 import esEngagement from './catalog-es-engagement';
@@ -31,6 +32,8 @@ import esStudioChrome from './catalog-es-studio-chrome';
 import esEphemeral from './catalog-es-ephemeral';
 import esWriteRestriction from './catalog-es-write-restriction';
 import esConversationCard from './catalog-es-conversation-card';
+import esContentCard from './catalog-es-content-card';
+import esContentOrigin from './catalog-es-content-origin';
 import esStoriesMine from './catalog-es-stories-mine';
 import esContactCard from './catalog-es-contact-card';
 import esQuote from './catalog-es-quote';
@@ -78,7 +81,7 @@ const es = {
   'reels.offline.cold': 'Los reels se cargarán cuando vuelva la conexión.',
   'reels.action.like': 'Me gusta',
   'reels.action.bookmark': 'Guardar',
-  'reels.action.share': 'Compartir',
+  'reels.action.share': 'Enviar',
   'reels.sound.on': 'Activar el sonido',
   'reels.sound.off': 'Silenciar',
   'reels.play': 'Reproducir el reel',
@@ -117,7 +120,7 @@ const es = {
   'feed.post.action.comment': 'Comentar',
   'feed.post.action.repost': 'Republicar',
   'feed.post.action.bookmark': 'Guardar',
-  'feed.post.action.share': 'Compartir',
+  'feed.post.action.share': 'Enviar',
   'feed.post.media.video': 'Vídeo',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Media anterior',
@@ -224,6 +227,7 @@ const es = {
   ...esPassword,
   ...esDevicePush,
   ...esAccounts,
+  ...esSettingsStrata,
   ...esCall,
   ...esRowActions,
   ...esEngagement,
@@ -255,8 +259,6 @@ const es = {
   'feed.like.error': 'Error al dar me gusta',
   'post.bookmark.error': 'No se pudo guardar',
   'feed.gesture.pending': 'Acción no confirmada — sin conexión',
-  'feed.share.error': 'Error al compartir la publicación',
-  'feed.share.copied': 'Enlace copiado — ya solo queda pegarlo.',
 
   'root.menu.feed': 'Feed',
   'root.menu.game': 'Mi Leyenda',
@@ -417,7 +419,6 @@ const es = {
   'profile.section.languages': 'IDIOMAS',
   'profile.language.intro': 'El contenido se traduce al primero de estos idiomas que esté disponible.',
   'profile.section.stats': 'ESTADÍSTICAS',
-  'profile.section.requests': 'SOLICITUDES',
   'profile.section.member_since': 'MIEMBRO DESDE',
   'profile.first_name': 'Nombre',
   'profile.last_name': 'Apellido',
@@ -460,8 +461,9 @@ const es = {
   'settings.delete_account': 'Eliminar cuenta',
   'settings.privacy.title': 'Privacidad',
   'settings.privacy.online_status': 'Estado en línea',
-  'settings.privacy.online_status.info':
-    'El punto verde en tu avatar indica que estás activo. Desactivado, nadie lo ve, pero escribir en una conversación sigue delatando tu actividad.',
+  'settings.privacy.online_status.info': 'El punto verde en tu avatar indica que estás activo.',
+  'settings.privacy.online_status.question': '¿Qué pasa si lo desactivo?',
+  'settings.privacy.online_status.more': 'Nadie ve ya ese punto. Pero escribir en una conversación sigue delatando tu actividad.',
   'settings.privacy.last_seen': 'Último inicio de sesión',
   'settings.privacy.read_receipts': 'Confirmaciones de lectura',
   'settings.privacy.read_receipts.info':
@@ -475,15 +477,14 @@ const es = {
   'settings.interface_language': 'Idioma de la interfaz',
   'settings.interface_language.automatic': 'Automático',
   'settings.content_languages': 'Idiomas de traducción',
+  'settings.content_languages.info': 'Todo el contenido se lee en tu idioma, traducido automáticamente.',
   'settings.section.notifications': 'Notificaciones',
   'settings.notifications.title': 'Notificaciones',
   'settings.notif.sounds': 'Sonidos',
   'settings.notif.more_options': 'Más opciones',
-  'settings.section.data': 'Datos',
   'settings.media': 'Multimedia',
   'settings.messages': 'Mensajes',
   'settings.export_data': 'Exportar mis datos',
-  'settings.section.tools': 'Herramientas',
   'settings.tools.progression': 'Mi Leyenda',
   'settings.tools.game': 'Juego',
   'settings.section.about': 'Acerca de',
@@ -557,7 +558,7 @@ const es = {
   'community.create.privacy.question': '¿Quién puede unirse?',
   'community.create.privacy.private.description': 'Solo los miembros invitados pueden unirse',
   'community.create.privacy.public.description': 'Cualquiera puede descubrirla y unirse',
-  'community.create.button': 'Crear la comunidad',
+  'community.create.button': 'Crear',
   'community.create.inprogress': 'Creando…',
   'community.create.error.name': 'Ponle un nombre de 100 caracteres como máximo.',
   'community.create.error.identifier': 'Solo letras, números, guiones y guiones bajos, 50 como máximo.',
@@ -777,6 +778,7 @@ const es = {
   'story.studio.failure.rateLimited': 'Demasiadas publicaciones a la vez — inténtalo de nuevo en un momento.',
   'story.studio.failure.onlyUnlinked': 'Demasiadas personas elegidas aún no tienen ningún vínculo contigo hoy. Quítalas de la lista o inténtalo de nuevo mañana.',
   'story.studio.failure.refused': 'Publicación rechazada.',
+  'story.studio.failure.mediaExpired': 'Este medio caducó en el servidor: vuelve a colocarlo.',
   'story.studio.failure.unavailable': 'El servidor no está disponible.',
   'story.studio.text.add': 'Añadir texto',
   'story.studio.object.text': 'Texto {index}',
@@ -892,7 +894,7 @@ const es = {
   'story.viewer.repost': 'Republicación',
   'story.viewer.repostOf': 'Republicado de @{handle}',
   'story.action.views': 'Vistas',
-  'story.action.share': 'Compartir',
+  'story.action.share': 'Enviar',
   'story.action.save': 'Guardar',
   'story.action.comments': 'Comentarios',
   'story.action.translations': 'Traducciones',
@@ -1083,9 +1085,10 @@ const es = {
   ...esGallery,
   ...esMessageCard,
   ...esConversationCard,
+  ...esContentCard,
+  ...esContentOrigin,
   ...esStoriesMine,
   'settings.tools.sounds': 'Mis sonidos',
-  'settings.section.packs': 'Paquetes y descargas',
   'settings.packs.shop': 'Tienda',
   ...esContactCard,
   ...esQuote,

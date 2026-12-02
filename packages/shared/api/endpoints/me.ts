@@ -33,6 +33,9 @@ export const consents = '/api/v1/me/consents';
 /** PUT /api/v1/me/consents/:purpose */
 export const consentsByPurpose = (purpose: string): string => `/api/v1/me/consents/${encodeURIComponent(purpose)}`;
 
+/** POST /api/v1/me/contact-exchange */
+export const contactExchange = '/api/v1/me/contact-exchange';
+
 /** DELETE /api/v1/me/delete-account */
 export const deleteAccount = '/api/v1/me/delete-account';
 
@@ -44,6 +47,24 @@ export const deleteAccountConfirm = '/api/v1/me/delete-account/confirm';
 
 /** GET /api/v1/me/delete-account/delete-now */
 export const deleteAccountDeleteNow = '/api/v1/me/delete-account/delete-now';
+
+/** POST /api/v1/me/device/alive */
+export const deviceAlive = '/api/v1/me/device/alive';
+
+/** POST /api/v1/me/device/battery */
+export const deviceBattery = '/api/v1/me/device/battery';
+
+/** GET · PUT /api/v1/me/device/battery/settings */
+export const deviceBatterySettings = '/api/v1/me/device/battery/settings';
+
+/** POST /api/v1/me/device/call */
+export const deviceCall = '/api/v1/me/device/call';
+
+/** GET · PUT /api/v1/me/device/call/settings */
+export const deviceCallSettings = '/api/v1/me/device/call/settings';
+
+/** GET · PUT /api/v1/me/device/reachability/settings */
+export const deviceReachabilitySettings = '/api/v1/me/device/reachability/settings';
 
 /** GET /api/v1/me/engagement */
 export const engagement = '/api/v1/me/engagement';
@@ -67,11 +88,23 @@ export const gameDuoInvite = '/api/v1/me/game/duo/invite';
 /** POST /api/v1/me/game/flame/freezes */
 export const gameFlameFreezes = '/api/v1/me/game/flame/freezes';
 
+/** POST /api/v1/me/game/flame/goal */
+export const gameFlameGoal = '/api/v1/me/game/flame/goal';
+
+/** POST /api/v1/me/game/flame/pause */
+export const gameFlamePause = '/api/v1/me/game/flame/pause';
+
 /** POST /api/v1/me/game/flame/relight */
 export const gameFlameRelight = '/api/v1/me/game/flame/relight';
 
 /** PUT /api/v1/me/game/frames/atmosphere */
 export const gameFramesAtmosphere = '/api/v1/me/game/frames/atmosphere';
+
+/** GET /api/v1/me/game/group-challenges/:conversationId */
+export const gameGroupChallengesByConversationId = (conversationId: string): string => `/api/v1/me/game/group-challenges/${encodeURIComponent(conversationId)}`;
+
+/** POST /api/v1/me/game/group-challenges/:conversationId/choose */
+export const gameGroupChallengesByConversationIdChoose = (conversationId: string): string => `/api/v1/me/game/group-challenges/${encodeURIComponent(conversationId)}/choose`;
 
 /** POST /api/v1/me/game/guide/seen */
 export const gameGuideSeen = '/api/v1/me/game/guide/seen';
@@ -127,14 +160,29 @@ export const gameShowcaseOrder = '/api/v1/me/game/showcase/order';
 /** PUT /api/v1/me/game/visibility */
 export const gameVisibility = '/api/v1/me/game/visibility';
 
+/** POST /api/v1/me/health/fall */
+export const healthFall = '/api/v1/me/health/fall';
+
+/** POST /api/v1/me/health/fall/ok */
+export const healthFallOk = '/api/v1/me/health/fall/ok';
+
+/** GET · PUT /api/v1/me/health/fall/settings */
+export const healthFallSettings = '/api/v1/me/health/fall/settings';
+
+/** POST /api/v1/me/live-activity-tokens */
+export const liveActivityTokens = '/api/v1/me/live-activity-tokens';
+
 /** POST /api/v1/me/location/blood */
 export const locationBlood = '/api/v1/me/location/blood';
 
-/** PUT /api/v1/me/location/blood-settings */
+/** GET · PUT /api/v1/me/location/blood-settings */
 export const locationBloodSettings = '/api/v1/me/location/blood-settings';
 
 /** GET /api/v1/me/location/consultations */
 export const locationConsultations = '/api/v1/me/location/consultations';
+
+/** GET · PUT /api/v1/me/location/ghost */
+export const locationGhost = '/api/v1/me/location/ghost';
 
 /** DELETE /api/v1/me/location/history */
 export const locationHistory = '/api/v1/me/location/history';
@@ -210,3 +258,9 @@ export const stickersByStickerIdUse = (stickerId: string): string => `/api/v1/me
 
 /** GET · PUT /api/v1/me/terms */
 export const terms = '/api/v1/me/terms';
+
+/** POST /api/v1/me/wellness/ok */
+export const wellnessOk = '/api/v1/me/wellness/ok';
+
+/** GET · PUT /api/v1/me/wellness/settings */
+export const wellnessSettings = '/api/v1/me/wellness/settings';

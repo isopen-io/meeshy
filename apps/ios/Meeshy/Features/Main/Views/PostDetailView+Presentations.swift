@@ -14,7 +14,7 @@ extension PostDetailView {
                     PostTranslationSheet(post: post, onSelectLanguage: { selectDisplayLanguage($0, of: post) })
                 }
             }
-            .sheet(item: $selectedProfileUser) { user in
+            .profileCover(item: $selectedProfileUser) { user in
                 UserProfileSheet(
                     user: user,
                     moodEmoji: statusViewModel.statusForUser(userId: user.userId ?? "")?.moodEmoji,
@@ -24,19 +24,9 @@ extension PostDetailView {
                         AnyView(ProfileUserPostsList(userId: uid, onOpenPost: { post in
                             selectedProfileUser = nil
                             router.push(.postDetail(post.id, post))
-                        }, onOpenReel: { reel, reels in
-                            ProfilePostsOpener.openReel(reel, in: reels) { selectedProfileUser = nil }
-                        }))
+                        }, leavingHost: { selectedProfileUser = nil }))
                     }, dependencies: .live
                 )
-                .presentationDetents([.large, .medium])
-                .presentationDragIndicator(.visible)
-            }
-            .sheet(item: $shareableLink) { link in
-                // Same `meeshy.me/l/<token>` URL that "Copier le lien" copies —
-                // the gateway already recorded the share + minted the
-                // TrackingLink owned by the current user.
-                ShareSheet(activityItems: link.activityItems)
             }
             .postEditCover(post: displayPost, isPresented: $isEditing) { _, draft in
                 await viewModel.updatePost(content: draft.content, language: draft.language, type: draft.type, removeMediaIds: draft.removeMediaIds.isEmpty ? nil : draft.removeMediaIds, location: draft.location, visibility: draft.visibility, visibilityUserIds: draft.visibilityUserIds, known: draft.known, storyEffects: draft.storyEffects, additions: draft.additions)
@@ -75,6 +65,7 @@ extension PostDetailView {
             .commentMediaGallery(topLevel: viewModel.topLevelComments, replies: viewModel.repliesMap, post: displayPost)
             .audioFullscreenCover($audioFullscreen, accentColor: accentColor)
             .mediaSaveFlow(mediaSaveCoordinator)
+            .modifier(MeeshySendSheet(sent: $sentPost))
             .modifier(QuoteComposerCover(quoted: $quotedPost, host: quoteHost))
     }
 

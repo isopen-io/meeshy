@@ -294,7 +294,7 @@ final class EndToEndOffThreadReplyDiskTests: XCTestCase {
     }
 
     private func item(_ text: String) -> OfflineQueueItem {
-        OfflineQueueItem(conversationId: sealed, content: text, originalLanguage: "fr", replyToId: notified)
+        OfflineQueueItem(conversationId: sealed, content: text, clientMessageId: ClientMessageId.generate(), originalLanguage: "fr", replyToId: notified)
     }
 
     /// Au réveil en arrière-plan, la session libsignal s'ouvre dans la file du

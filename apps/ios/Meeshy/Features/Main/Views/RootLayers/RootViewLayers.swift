@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import MeeshySDK
 import MeeshyUI
 
@@ -20,12 +21,14 @@ struct RootEnvironmentLayer: ViewModifier {
     @ObservedObject var storyViewerCoordinator: StoryViewerCoordinator
     let storyZoomNamespace: Namespace.ID
     @Binding var notificationPreviewConversation: Conversation?
+    @Binding var notificationPreviewDetent: PresentationDetent
     let onOpenFullConversation: (Conversation) -> Void
 
     func body(content: Content) -> some View {
         content
             .modifier(MeeshyRouterInjection(router: router))
             .modifier(PublishesSceneNavigation(router: router, role: .main))
+            .modifier(PersonMapCover(router: router)) // La carte d'une personne, ouverte par une notification (#20540).
             .environmentObject(storyViewModel)
             .environmentObject(statusViewModel)
             .meeshyConversationList(conversationViewModel)
@@ -55,9 +58,10 @@ struct RootEnvironmentLayer: ViewModifier {
                     .environmentObject(statusViewModel)
                     .meeshyConversationList(conversationViewModel)
                     .environmentObject(storyViewerCoordinator)
-                    .presentationDetents([.large, .medium])
+                    .presentationDetents([.large, .medium], selection: $notificationPreviewDetent)
                     .presentationDragIndicator(.visible)
                     .closesForConversationOpening(.sheet)
+                    .onAppear { ConversationOpeningPaint.announce(.shown, for: conv.id) }
             }
             .modifier(PostDetailSheetHost(
                 router: router,
@@ -257,7 +261,10 @@ struct RootChromeLayer: ViewModifier {
                 playerBannerHosted: PlayerBannerPlacement.hosts(
                     routeIsDeep: router.isDeepRoute, reelsAreOpen: reelsPresenter.launch != nil,
                     peekIsOpen: peekPresence.isOpen),
-                onPlayerBannerTap: { router.openGame(at: .progressionConcept($0.concept)) }
+                onPlayerBannerTap: { router.openGame(at: .progressionConcept($0.concept)) },
+                storyViewerOpen: storyViewerCoordinator.pendingRequest != nil,
+                storyComposerOpening: storyViewModel.$showStoryComposer.eraseToAnyPublisher(),
+                onPhotoInvitationSettings: { router.openGame(at: .gamePage(.settings)) }
             ))
             .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: showFeed)
             .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: showMenu)
@@ -316,13 +323,13 @@ struct RootSheetsLayer: ViewModifier {
             #endif
             // La fiche d'un visiteur SANS COMPTE — son identité vit dans une
             // conversation, pas sur un profil.
-            .sheet(item: $router.participantProfileTarget) { target in
+            .profileCover(item: $router.participantProfileTarget) { target in
                 ParticipantProfileSheet(
                     conversationId: target.conversationId,
                     participantId: target.participantId
                 )
             }
-            .sheet(item: $router.deepLinkProfileUser) { user in
+            .profileCover(item: $router.deepLinkProfileUser) { user in
                 UserProfileSheet(
                     user: user,
                     moodEmoji: statusViewModel.statusForUser(userId: user.userId ?? "")?.moodEmoji,
@@ -331,14 +338,10 @@ struct RootSheetsLayer: ViewModifier {
                     postsContent: { uid in
                         AnyView(ProfileUserPostsList(userId: uid, onOpenPost: { post in
                             router.push(.postDetail(post.id, post)) // la fiche part d'abord (#16676)
-                        }, onOpenReel: { reel, reels in
-                            ProfilePostsOpener.openReel(reel, in: reels) { router.deepLinkProfileUser = nil }
-                        }))
+                        }, leavingHost: { router.deepLinkProfileUser = nil }))
                     },
                     onCall: dialFromProfile, dependencies: .live
                 )
-                .presentationDetents([.large, .medium])
-                .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $showSharePicker) {
                 if let shared = router.pendingShareContent {
@@ -377,12 +380,12 @@ struct RootSheetsLayer: ViewModifier {
                     setFeed(true)
                 }
             }
-            // Accès rapide « Publier un post » (liste de conversations): le flux se montre, et `ThemedFeedOverlay`
-            // consomme le drapeau en ouvrant son composeur.
+            // Accès rapide « Publier un post » (liste de conversations): le flux se montre, et `ThemedFeedOverlay` consomme le drapeau en ouvrant son composeur.
             .adaptiveOnChange(of: router.pendingOpenFeedComposer) { _, pending in
                 guard pending, !showFeed else { return }
                 setFeed(true)
             }
+            .adaptiveOnChange(of: router.pendingFeedFocusPostId) { _, postId in revealFeed(for: postId) }
             // `initial: true` covers the cold-launch race where a Universal
             // Link sets `pendingDeepLink` from AppDelegate.continue:userActivity:
             // BEFORE this view mounts. Without it, a plain `.onChange` only fires
@@ -422,5 +425,15 @@ struct RootSheetsLayer: ViewModifier {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             CallBackDialer.shared.dialFromProfile(request)
         }
+    }
+}
+
+extension RootSheetsLayer {
+    /// #21306 — la carte d'un post ouvre le Feed POSITIONNÉ : la pile se vide (le
+    /// fil ne se montre qu'à la racine), le fil se montre ; il se place lui-même.
+    func revealFeed(for postId: String?) {
+        guard postId != nil else { return }
+        if !router.path.isEmpty { router.popToRoot() }
+        if !showFeed { setFeed(true) }
     }
 }

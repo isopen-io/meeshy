@@ -19,7 +19,16 @@ public data class SharedLocationPin(
     val name: String?,
     val initials: String,
     val deadlineMillis: Long,
-)
+    val motion: SharedLocationMotion? = null,
+    val motionUntilMillis: Long = 0L,
+) {
+    /**
+     * Le mouvement à dessiner maintenant (#20665) : pas immobile, et frais de moins de cinq minutes. L'épingle ne garde
+     * que l'échéance d'un mouvement DESSINABLE, jamais l'heure de la position : une personne immobile resservie garde
+     * la même épingle (aucune recomposition), la fraîcheur se lit à part (`SharedLocationsMapViewModel.updatedAt`).
+     */
+    public fun drawnMotion(nowMillis: Long): SharedLocationMotion? = motion?.takeIf { nowMillis < motionUntilMillis }
+}
 
 /**
  * LA CARTE DES POSITIONS QU'ON ME PARTAGE, SUR ANDROID (#16985) — la projection PURE, iso `SharedLocationsMapViewModel.swift`
@@ -49,6 +58,9 @@ public object SharedLocationsMap {
                 name = name,
                 initials = name?.let(::initials) ?: "?",
                 deadlineMillis = entry.deadlineMillis,
+                motion = SharedLocationMotion.drawn(entry.motion),
+                motionUntilMillis = SharedLocationMotion.drawn(entry.motion)
+                    ?.let { entry.updatedAtMillis + SharedLocationMotion.FRESH_FOR_MILLIS } ?: 0L,
             )
         }.sortedWith(compareBy<SharedLocationPin>({ it.name == null }, { it.name?.lowercase() }, { it.userId }))
 
@@ -70,6 +82,24 @@ public object SharedLocationsMap {
         val north = SlippyMap.point(cx, (cy - heightPx / 2.0).coerceAtLeast(0.0), zoom, tileSize).latitude
         val south = SlippyMap.point(cx, (cy + heightPx / 2.0).coerceAtMost(size), zoom, tileSize).latitude
         return SharedLocationBounds.of(minLongitude = west, minLatitude = south, maxLongitude = east, maxLatitude = north)
+    }
+
+    /** Ma position ne cadre la carte que si son relevé a moins d'une heure (iso `LocationMapOwnPosition.lastKnown`). */
+    public const val OWN_FIX_MAX_AGE_MILLIS: Long = 3_600_000L
+
+    /** Ma dernière position, si elle est assez fraîche pour cadrer la carte ; `null` sinon. */
+    public fun ownIfFresh(point: GeoPoint, atMillis: Long, nowMillis: Long): GeoPoint? =
+        point.takeIf { nowMillis - atMillis < OWN_FIX_MAX_AGE_MILLIS }
+
+    /**
+     * Ce que la carte cadre : toutes les épingles sans personne ciblée ; sinon la personne ET moi (iOS `refocus` :
+     * `[target, mine]`), de sorte qu'un Sang qui s'approche se voie avec moi sur la même vue (#20540). Tant que la personne
+     * n'est pas servie, rien ne cadre : la carte attend son épingle au lieu de se figer sur moi seul.
+     */
+    public fun framed(pins: List<SharedLocationPin>, focusUserId: String?, own: GeoPoint?): List<GeoPoint> {
+        if (focusUserId == null) return pins.map { it.point }
+        val target = pins.filter { it.userId == focusUserId }.map { it.point }
+        return if (target.isEmpty()) emptyList() else target + listOfNotNull(own)
     }
 
     /** Le cadrage qui montre toutes les épingles, marge comprise, au zoom le plus proche ; `null` s'il n'y a rien. */

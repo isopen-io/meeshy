@@ -153,12 +153,19 @@
     <string name="call_incoming_pre_answer_seen_and_heard">%1$s verá você ao atender</string>
     <string name="call_incoming_pre_answer_seen_muted">%1$s verá você, microfone desligado</string>
     <string name="call_incoming_self_preview_label">Sua câmera, não enviada antes de atender</string>
+    <string name="call_invite_already_in">%1$s já está na chamada</string>
     <string name="call_invite_declined">%1$s recusou</string>
+    <string name="call_invite_denied">Você não tem esse direito nesta chamada</string>
     <string name="call_invite_failed">Não foi possível convidar esta pessoa</string>
+    <string name="call_invite_full">A chamada está cheia</string>
+    <string name="call_invite_not_active">A chamada não está mais ativa</string>
+    <string name="call_invite_not_contact">%1$s não está nos seus contatos</string>
+    <string name="call_invite_rate_limited">Tentativas demais: tente novamente em instantes</string>
     <string name="call_invite_ringing">Chamando…</string>
     <string name="call_invite_sheet_empty">Nenhum amigo para adicionar</string>
     <string name="call_invite_sheet_title">Adicionar à chamada</string>
     <string name="call_invite_unanswered">%1$s não atendeu</string>
+    <string name="call_invite_unavailable">Não foi possível verificar: tente novamente em instantes</string>
     <string name="call_journal_cancel">Cancelar</string>
     <string name="call_journal_clear_action">Apagar</string>
     <string name="call_journal_clear_all">Apagar tudo</string>
@@ -269,7 +276,6 @@
     <string name="call_start_audio">Chamada de áudio</string>
     <string name="call_start_video">Chamada de vídeo</string>
     <string name="call_starter_busy">Já há uma chamada em andamento</string>
-    <string name="call_status_connected">Conectados</string>
     <string name="call_status_connecting">Conectando…</string>
     <string name="call_status_incoming">Chamada recebida…</string>
     <string name="call_status_ringing">Chamando…</string>

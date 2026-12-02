@@ -25,7 +25,15 @@ import { RELATION_SERVER_EVENTS } from './relation-event-names.js';
 import { SESSION_SERVER_EVENTS } from './session-event-names.js';
 import { TALKIE_CLIENT_EVENTS, TALKIE_SERVER_EVENTS } from './talkie-event-names.js';
 import { NOW_PLAYING_CLIENT_EVENTS, NOW_PLAYING_SERVER_EVENTS } from './now-playing-event-names.js';
+import { BATTERY_CLIENT_EVENTS, BATTERY_SERVER_EVENTS } from './battery-event-names.js';
+import { LINK_ACTIVITY_SERVER_EVENTS } from './link-activity-event-names.js';
+import { PHONE_REACHABILITY_SERVER_EVENTS } from './phone-reachability-event-names.js';
+import { INACTIVITY_SERVER_EVENTS } from './inactivity-event-names.js';
+import { PHONE_CALL_SERVER_EVENTS } from './phone-call-event-names.js';
+import { FALL_SERVER_EVENTS } from './fall-event-names.js';
+import { POLL_SERVER_EVENTS } from './poll-event-names.js';
 import { SHARED_LOCATION_CLIENT_EVENTS, SHARED_LOCATION_SERVER_EVENTS } from './shared-location-event-names.js';
+import { CONTACT_EXCHANGE_SERVER_EVENTS } from './contact-exchange-event-names.js';
 import { TOGETHER_CLIENT_EVENTS, TOGETHER_SERVER_EVENTS } from './together-event-names.js';
 import { VIEWING_CLIENT_EVENTS, VIEWING_SERVER_EVENTS } from './viewing-event-names.js';
 
@@ -171,6 +179,12 @@ export const SERVER_EVENTS = {
    * `user:<id>` du seul compte concerné. Le client relit ses défis du jour.
    */
   GAME_MISSIONS_UPDATED: 'game:missions-updated',
+  /**
+   * Le défi de groupe de la semaine a AVANCÉ dans une conversation (#21222) — `GroupChallengeProgressedEventData`
+   * (`types/game-group-challenge.ts`) : `{ conversationId, weekKey }`, invalidation pure, émise dans la room de la
+   * conversation. Ni nom, ni part, ni heure : le client relit la semaine par sa route.
+   */
+  GROUP_CHALLENGE_PROGRESSED: 'group-challenge:progressed',
   USER_STATUS: 'user:status',
   /**
    * Snapshot émis à l'authentification socket : liste des userIds actuellement
@@ -190,7 +204,15 @@ export const SERVER_EVENTS = {
   ...RELATION_SERVER_EVENTS,
   ...TALKIE_SERVER_EVENTS,
   ...NOW_PLAYING_SERVER_EVENTS,
+  ...BATTERY_SERVER_EVENTS,
+  ...LINK_ACTIVITY_SERVER_EVENTS,
+  ...PHONE_REACHABILITY_SERVER_EVENTS,
+  ...INACTIVITY_SERVER_EVENTS,
+  ...PHONE_CALL_SERVER_EVENTS,
+  ...FALL_SERVER_EVENTS,
+  ...POLL_SERVER_EVENTS,
   ...SHARED_LOCATION_SERVER_EVENTS,
+  ...CONTACT_EXCHANGE_SERVER_EVENTS,
   ...TOGETHER_SERVER_EVENTS,
   ...E2EE_SERVER_EVENTS,
   ERROR: 'error',
@@ -293,6 +315,8 @@ export const SERVER_EVENTS = {
   ...CALL_RECORDING_SERVER_EVENTS,
   /** #8433 — une personne vient d'être invitée dans l'appel : diffusé aux participants. */
   CALL_PARTICIPANT_INVITED: 'call:participant-invited',
+  /** #19650 — l'appel a changé de conversation (groupe trouvé ou créé à la première invitation) : diffusé à la room de l'appel. */
+  CALL_CONVERSATION_CHANGED: 'call:conversation-changed',
   /** #8470 — la personne invitée a refusé : diffusé aux participants, sa puce « Sonne… » se résout. */
   CALL_INVITE_DECLINED: 'call:invite-declined',
   /** #8470 — la personne invitée n'a pas répondu dans la durée de la sonnerie d'un appel. */
@@ -394,6 +418,12 @@ export const SERVER_EVENTS = {
    * system notification, emitted in parallel.
    */
   FRIEND_REQUEST_REJECTED: 'friend-request:rejected',
+  /**
+   * Emitted to the RECEIVER's user-room when the message of a pending request
+   * has just been translated (#19361), after `FRIEND_REQUEST_NEW`. A signal
+   * with no content: the client re-reads the request through the route.
+   */
+  FRIEND_REQUEST_UPDATED: 'friend-request:updated',
   /**
    * A member was ADDED to the conversation (`POST /conversations/:id/participants`).
    * The symmetric counterpart of `CONVERSATION_PARTICIPANT_LEFT`, and the ONLY
@@ -620,6 +650,16 @@ export const SERVER_EVENTS = {
 
   // --- Communautés (#16857) : l'identité d'une communauté, à jour chez ses membres ---
   COMMUNITY_UPDATED: 'community:updated',
+  // L'effectif d'une communauté (#18766) : qui entre, qui sort, qui change de rôle
+  COMMUNITY_MEMBER_JOINED: 'community:member-joined',
+  COMMUNITY_MEMBER_LEFT: 'community:member-left',
+  COMMUNITY_MEMBER_ROLE_UPDATED: 'community:member-role-updated',
+  // La disparition d'une communauté (#19590) : supprimée par son créateur ou désactivée par l'équipe
+  COMMUNITY_DELETED: 'community:deleted',
+  // Une demande d'entrée dans une communauté qui valide chaque entrée (#19429), vers ses admins et modérateurs
+  COMMUNITY_JOIN_REQUESTED: 'community:join-requested',
+  // La décision sur SA demande d'entrée (#19879), vers le demandeur seul
+  COMMUNITY_JOIN_REQUEST_DECIDED: 'community:join-request-decided',
 
   // --- Packs (#10148) : l'installation d'un pack, synchronisée entre les appareils du compte ---
   PACK_INSTALLATION_UPDATED: 'pack:installation-updated',
@@ -627,11 +667,20 @@ export const SERVER_EVENTS = {
   // --- Décor de profil (#10632) : contour d'avatar et bannière équipés, synchronisés entre mes appareils ---
   PROFILE_DECOR_UPDATED: 'profile:decor-updated',
 
+  // --- Mon profil (#18924) : langues, nom, photo et bannière, synchronisés entre mes appareils ---
+  // Sur `user:<moi>` seulement — jamais vers les partenaires, qui ont `user:updated` et sa charge publique.
+  // `ProfileUpdatedEventData` (`types/own-profile-sync.ts`) : l'instantané de ces champs et son `updatedAt`.
+  PROFILE_UPDATED: 'profile:updated',
+
   // --- Mes stickers (#16515) : la bibliothèque de stickers du COMPTE, synchronisée entre mes appareils ---
   STICKER_LIBRARY_UPDATED: 'sticker:library-updated',
 
   // --- User Profile (realtime propagation to conversation partners) ---
   USER_UPDATED: 'user:updated',
+  // --- La fiche d'un autre a changé (#19384) : signal SANS contenu, le lecteur revalide sa fiche ---
+  // Ville, adresses et décor dépendent du cercle du lecteur : rien de la fiche ne voyage ici.
+  // Le client relit `GET /directory/people/:handle` avec `If-None-Match` (304 bon marché).
+  USER_PROFILE_CHANGED: 'user:profile-changed',
 
   // --- Conversation Categories ---
   CATEGORY_CREATED: 'category:created',
@@ -678,8 +727,21 @@ export const SERVER_EVENTS = {
  * `call:already-answered`, `call:screen-capture-alert`) dont la passerelle
  * avait entre-temps implémenté l'émission.
  *
- * Ce qui reste : le pipeline de traduction EN APPEL. Les trois noms sont
- * décodés côté clients et attendent le service qui les produira.
+ * Ce qui reste : le pipeline de traduction EN APPEL — et ce que la réservation
+ * dit d'eux est désormais MESURÉ, pas espéré (#20295). Aucun client ne cite ces
+ * trois noms : ni `apps/web`, ni `apps/ios` / `packages/MeeshySDK`, ni
+ * `apps/android`. Le lot qui posera le service devra donc écrire les LECTEURS
+ * dans le même train, sans quoi il livrera un émetteur que personne n'affiche
+ * (le défaut du cycle 122 : « qui AFFICHE ce que ce résolveur élit ? »).
+ *
+ * La phrase précédente — « les trois noms sont décodés côté clients » — était
+ * fausse, et l'inventaire de `socket-event-orphan-gate` les portait pendant ce
+ * temps sous « ni émis ni lu ». C'est la rechute exacte que ce doc-comment
+ * raconte deux paragraphes plus haut : réécrire la prose ne l'empêche pas de
+ * pourrir. La MESURE vit donc maintenant dans ce cliquet — § « un nom RÉSERVÉ
+ * est mesuré sans lecteur » —, qui tombe si l'un de ces noms trouve un lecteur
+ * ou sort de l'inventaire sans sortir d'ici. Ne pas réécrire ici ce que ce
+ * témoin compte.
  *
  * `message:countdown-started` y a figuré le temps d'UN lot : le lot web-v2
  * #7454 l'a déclaré et réservé pour que les trois clients n'écrivent pas le nom
@@ -718,6 +780,7 @@ export const CLIENT_EVENTS = {
   ...E2EE_CLIENT_EVENTS,
   ...TALKIE_CLIENT_EVENTS,
   ...NOW_PLAYING_CLIENT_EVENTS,
+  ...BATTERY_CLIENT_EVENTS,
   ...SHARED_LOCATION_CLIENT_EVENTS,
   ...TOGETHER_CLIENT_EVENTS,
   // `USER_STATUS: 'user:status'` a été retiré d'ici (cycle 60) : c'est un

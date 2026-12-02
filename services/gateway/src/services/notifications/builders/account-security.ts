@@ -23,8 +23,7 @@ import {
   recipientLanguage,
 } from '../../../utils/recipient-language';
 import type { NotificationBuilderDependencies } from './dependencies';
-import { formatInTimeZone, safeTimeZone } from '../../../utils/time-zone-format';
-import { revokeAllSessionsPageUrl } from '../../../utils/email-secret-link';
+import { formatInTimeZone } from '../../../utils/time-zone-format';
 
 
 export async function createPasswordChangedNotification(
@@ -99,49 +98,7 @@ export async function createLoginNewDeviceNotification(
   const deviceOS = device?.os
     ? (device.osVersion ? `${device.os} ${device.osVersion}` : device.os)
     : null;
-  const appOrBrowser = device?.browser
-    ? (device.browserVersion ? `${device.browser} ${device.browserVersion}` : device.browser)
-    : null;
   const location = geo?.location || [geo?.city, geo?.countryName].filter(Boolean).join(', ') || null;
-
-  const revokeAllUrl = params.revokeToken
-    ? revokeAllSessionsPageUrl(params.revokeToken)
-    : process.env.FRONTEND_URL || 'https://meeshy.me';
-
-  let previousDeviceName: string | null = null;
-  let previousLocation: string | null = null;
-  let previousLoginTime: Date | null = null;
-
-  try {
-    const { getUserSessions } = await import('../../SessionService');
-    const sessions = await getUserSessions(params.recipientUserId);
-    const previous = sessions.find(s => !s.isCurrentSession);
-    if (previous) {
-      previousDeviceName = [previous.browserName, previous.osName].filter(Boolean).join(' - ');
-      previousLocation = previous.location || null;
-      previousLoginTime = previous.lastActivityAt ? new Date(previous.lastActivityAt) : null;
-    }
-  } catch {
-    // Non-blocking — previous session is optional
-  }
-
-  const loginAlertData = {
-    deviceName,
-    deviceOS,
-    appOrBrowser,
-    location,
-    ip: params.ipAddress || null,
-    loginTime: new Date(),
-    timezone: safeTimeZone(geo?.timezone),
-    // #9609 — plus aucune coordonnée : l'e-mail n'affiche plus de carte
-    // chargée chez un tiers à partir d'un lieu tiré de l'adresse IP.
-    latitude: null,
-    longitude: null,
-    previousDeviceName,
-    previousLocation,
-    previousLoginTime,
-    revokeAllUrl,
-  };
 
   const user = await deps.prisma.user.findUnique({
     where: { id: params.recipientUserId },
@@ -186,6 +143,5 @@ export async function createLoginNewDeviceNotification(
       city: geo?.city || null,
       location,
     },
-    _loginAlertData: loginAlertData,
-  } as any);
+  });
 }

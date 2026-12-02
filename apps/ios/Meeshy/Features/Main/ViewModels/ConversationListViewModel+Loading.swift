@@ -310,15 +310,9 @@ extension ConversationListViewModel {
                 // That re-loop was visible as 3-4 consecutive
                 // `forcing exhausted` lines in the May 2026 device log
                 // even though the in-memory guard was working correctly.
-                let exhaustedSnapshot = conversations
-                Task {
-                    await CacheCoordinator.shared.conversations.saveCursor(
-                        nextCursor: nil,
-                        hasMore: false,
-                        for: "list"
-                    )
-                    await bestEffort("conversationListViewModelLoading.conversations.save", category: .cache) { try await CacheCoordinator.shared.conversations.save(exhaustedSnapshot, for: "list") }
-                }
+                // Même fusion que tout instantané de la liste (#18933) : le
+                // brut effaçait les lignes et les facettes du moteur.
+                persistLoadedPage()
                 return
             }
 
@@ -362,10 +356,9 @@ extension ConversationListViewModel {
     /// repeuplée par `forceRefresh()` lui-même ; les autres stores se
     /// rehydratent paresseusement à la prochaine lecture, cache-first.
     func pullToRefresh() async {
-        // Cancel any in-flight persist BEFORE we reset the cursor.
-        // Otherwise an orphaned `loadMore` save scheduled moments before
-        // the pull could re-write the old blob on disk after the fetch
-        // below replaces it.
+        NotificationCenter.default.post(name: .playerBannerRecallRequested, object: nil) // le bandeau revient (#17366)
+        // Cancel any in-flight persist BEFORE we reset the cursor. Otherwise an orphaned `loadMore` save scheduled
+        // moments before the pull could re-write the old blob on disk after the fetch below replaces it.
         cancelPendingPersist()
         nextCursor = nil
         hasMore = true

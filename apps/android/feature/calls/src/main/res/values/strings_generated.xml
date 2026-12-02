@@ -153,12 +153,19 @@
     <string name="call_incoming_pre_answer_seen_and_heard">%1$s will see you when you answer</string>
     <string name="call_incoming_pre_answer_seen_muted">%1$s will see you, microphone off</string>
     <string name="call_incoming_self_preview_label">Your camera, not sent until you answer</string>
+    <string name="call_invite_already_in">%1$s is already in the call</string>
     <string name="call_invite_declined">%1$s declined</string>
+    <string name="call_invite_denied">You don’t have this right in this call</string>
     <string name="call_invite_failed">Couldn’t invite this person</string>
+    <string name="call_invite_full">The call is full</string>
+    <string name="call_invite_not_active">The call is no longer active</string>
+    <string name="call_invite_not_contact">%1$s is not in your contacts</string>
+    <string name="call_invite_rate_limited">Too many attempts: try again in a moment</string>
     <string name="call_invite_ringing">Ringing…</string>
     <string name="call_invite_sheet_empty">No friends to add</string>
     <string name="call_invite_sheet_title">Add to the call</string>
     <string name="call_invite_unanswered">%1$s didn’t answer</string>
+    <string name="call_invite_unavailable">We couldn’t check right now: try again in a moment</string>
     <string name="call_journal_cancel">Cancel</string>
     <string name="call_journal_clear_action">Clear</string>
     <string name="call_journal_clear_all">Clear all</string>
@@ -269,7 +276,6 @@
     <string name="call_start_audio">Audio call</string>
     <string name="call_start_video">Video call</string>
     <string name="call_starter_busy">A call is already in progress</string>
-    <string name="call_status_connected">Connected</string>
     <string name="call_status_connecting">Connecting…</string>
     <string name="call_status_incoming">Incoming call…</string>
     <string name="call_status_ringing">Ringing…</string>

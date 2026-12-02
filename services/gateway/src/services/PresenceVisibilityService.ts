@@ -5,7 +5,7 @@ import type { GlobalUserRoleType } from '@meeshy/shared/types/role-types';
 import { resolvePresenceVisibility } from '@meeshy/shared/utils/presence-visibility';
 import type { PresenceVisibility } from '@meeshy/shared/utils/presence-visibility';
 import { declaredAgeClass, type DeclaredAgeClass } from '@meeshy/shared/utils/age';
-import { ACCOUNT_STATE_SELECT, lawRoleOf } from './relations/usableAccount';
+import { ACCOUNT_STATE_SELECT, isUsableAccount, lawRoleOf, type AccountState } from './relations/usableAccount';
 import { PrivacyPreferencesService } from './PrivacyPreferencesService';
 import { amisAcceptes, niveauEffectif, niveauxParmi } from './friendship';
 import { getBlockedUserIdsAmong, isBlockedBetween } from '../utils/blocking';
@@ -13,7 +13,7 @@ import { getBlockedUserIdsAmong, isBlockedBetween } from '../utils/blocking';
 export type PresenceViewer = { readonly userId: string; readonly role: GlobalUserRoleType } | null;
 export type PresenceTarget = { readonly id: string; readonly deactivatedAt?: Date | null };
 
-type TeamPerson = { readonly role: string | null; readonly age: DeclaredAgeClass };
+type AccountPerson = { readonly role: string | null; readonly age: DeclaredAgeClass; readonly usable: boolean };
 
 const HIDDEN: PresenceVisibility = { showOnline: false, showLastSeenTimestamp: false };
 const FULL: PresenceVisibility = { showOnline: true, showLastSeenTimestamp: true };
@@ -43,39 +43,46 @@ export class PresenceVisibilityService {
   ) {}
 
   /**
-   * Rôle et âge déclaré des deux côtés, lus ensemble pour un lecteur de l'équipe :
-   * un collègue mineur déclaré éteint le privilège (#16623).
+   * L'état du compte, le rôle et l'âge déclaré des personnes lues : la cible toujours,
+   * le lecteur aussi quand il est de l'équipe (un collègue mineur déclaré éteint le
+   * privilège, #16623). Un compte qui n'est plus utilisable (suppression demandée,
+   * désactivation, `isActive` faux) n'a de présence pour personne (#20804).
    */
-  private async teamPeople(ids: readonly string[]): Promise<ReadonlyMap<string, TeamPerson>> {
+  private async accountPeople(ids: readonly string[], team: boolean): Promise<ReadonlyMap<string, AccountPerson>> {
     const now = new Date();
-    const rows = await this.prisma.user.findMany({
+    const rows: ReadonlyArray<AccountState & { id: string; role?: string | null; birthDate?: Date | null }> = await this.prisma.user.findMany({
       where: { id: { in: [...ids] } },
-      select: { id: true, role: true, birthDate: true, ...ACCOUNT_STATE_SELECT },
+      select: team ? { id: true, role: true, birthDate: true, ...ACCOUNT_STATE_SELECT } : { id: true, ...ACCOUNT_STATE_SELECT },
     });
-    return new Map(rows.map((row) => [row.id, { role: lawRoleOf(row), age: declaredAgeClass(row.birthDate ?? null, now) }]));
+    return new Map(rows.map((row) => [row.id, {
+      role: lawRoleOf({ ...row, role: row.role ?? null }),
+      age: declaredAgeClass(row.birthDate ?? null, now),
+      usable: isUsableAccount(row),
+    }]));
   }
 
   async resolveForTarget(viewer: PresenceViewer, target: PresenceTarget): Promise<PresenceVisibility> {
-    if (target.deactivatedAt) return HIDDEN;
+    if (target.deactivatedAt || !viewer) return HIDDEN;
 
-    const isSelf = !!viewer && viewer.userId === target.id;
-    if (isSelf || (viewer && isGlobalAdmin(viewer.role))) return FULL;
-    if (!viewer) return HIDDEN;
+    const team = isPlatformTeam(viewer.role);
+    const people = await this.accountPeople(team ? [viewer.userId, target.id] : [target.id], team);
+    if (people.get(target.id)?.usable === false) return HIDDEN;
+
+    if (viewer.userId === target.id || isGlobalAdmin(viewer.role)) return FULL;
 
     if (await isBlockedBetween(this.prisma, viewer.userId, target.id)) return HIDDEN;
 
-    const [relationLevel, prefs, people] = await Promise.all([
+    const [relationLevel, prefs] = await Promise.all([
       niveauEffectif(this.prisma, viewer.userId, target.id),
       this.privacy.getPreferences(target.id),
-      isPlatformTeam(viewer.role) ? this.teamPeople([viewer.userId, target.id]) : new Map<string, TeamPerson>(),
     ]);
 
     return resolvePresenceVisibility({
       isSelf: false,
       viewerRole: viewer.role,
-      targetRole: people.get(target.id)?.role,
-      viewerMinor: people.get(viewer.userId)?.age,
-      targetMinor: people.get(target.id)?.age,
+      targetRole: team ? people.get(target.id)?.role : undefined,
+      viewerMinor: team ? people.get(viewer.userId)?.age : undefined,
+      targetMinor: team ? people.get(target.id)?.age : undefined,
       relationLevel,
       targetShowOnlineStatus: prefs.showOnlineStatus,
       targetShowLastSeen: prefs.showLastSeen,
@@ -108,9 +115,8 @@ export class PresenceVisibilityService {
     const ages = new Map(
       targetRows.map((r: { id: string; birthDate?: Date | null }) => [r.id, team ? declaredAgeClass(r.birthDate ?? null, now) : 'unknown'] as const),
     );
-    const deactivated = new Set(
-      targetRows.filter((r: { deactivatedAt: Date | null }) => r.deactivatedAt != null).map((r: { id: string }) => r.id),
-    );
+    const unusable = (r: AccountState): boolean => !isUsableAccount(r);
+    const deactivated = new Set(targetRows.filter(unusable).map((r) => r.id));
 
     // Deactivation is resolved "en amont" of the admin/self privilege bypass
     // (design §8 + the pure policy's `targetIsDeactivated → HIDDEN` guard, which
@@ -216,14 +222,17 @@ export class PresenceVisibilityService {
   }
 }
 
-let singleton: PresenceVisibilityService | null = null;
+let singleton: { readonly prisma: PrismaClient; readonly service: PresenceVisibilityService } | null = null;
 
 /**
- * Instance partagée pour les routes (cache de préférences mutualisé entre handlers).
+ * Instance partagée pour les routes (le cache de préférences, lui, est déjà
+ * mutualisé par `preferences/privacy-cache`). Elle répond pour le client QU'ON
+ * LUI PASSE : un appel avec un autre client reconstruit l'instance plutôt que de
+ * résoudre la présence sur une base qui n'est pas celle de l'appelant.
  */
 export function getPresenceVisibilityService(prisma: PrismaClient): PresenceVisibilityService {
-  if (!singleton) {
-    singleton = new PresenceVisibilityService(prisma, new PrivacyPreferencesService(prisma));
+  if (singleton?.prisma !== prisma) {
+    singleton = { prisma, service: new PresenceVisibilityService(prisma, new PrivacyPreferencesService(prisma)) };
   }
-  return singleton;
+  return singleton.service;
 }

@@ -2,7 +2,7 @@ import type { ContentPage } from './type';
 
 /**
  * « Politique de confidentialité » — le contenu de
- * `apps/web/locales/fr/privacy.json`, mot pour mot, dans l'ordre où la page
+ * `legacy-web-final:apps/web/locales/fr/privacy.json`, mot pour mot, dans l'ordre où la page
  * legacy le rend.
  *
  * `print` n'entre pas, pour la raison donnée dans `app/terms/contenu.ts` : un
@@ -20,7 +20,7 @@ import type { ContentPage } from './type';
  * robot n'est pas un doublon pour un lecteur.
  */
 export const PAGE_PRIVACY: ContentPage = {
-  title: 'Politique de Confidentialité',
+  title: 'Politique de confidentialité',
   mention: 'Dernière mise à jour : 22 octobre 2026',
   description: 'Chez Meeshy, nous prenons votre vie privée au sérieux. Cette politique explique comment nous collectons, utilisons et protégeons vos informations personnelles conformément au RGPD.',
   mee: { sticker: 'mee-rougit', caption: 'Mee se cache les yeux : vos conversations ne regardent que vous.' },
@@ -37,13 +37,13 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Informations Collectées',
+      title: 'Informations collectées',
       blocks: [
         {
           kind: 'cartes',
           cards: [
             {
-              title: 'Informations de Profil',
+              title: 'Informations de profil',
               items: [
                 "Nom, prénom et nom d'utilisateur",
                 'Adresse email',
@@ -53,7 +53,7 @@ export const PAGE_PRIVACY: ContentPage = {
               ],
             },
             {
-              title: 'Préférences Linguistiques',
+              title: 'Préférences linguistiques',
               items: [
                 'Langue système principale',
                 'Langues additionnelles (optionnel)',
@@ -61,7 +61,7 @@ export const PAGE_PRIVACY: ContentPage = {
               ],
             },
             {
-              title: 'Sécurité de Votre Compte',
+              title: 'Sécurité de votre compte',
               items: [
                 'Mot de passe chiffré de manière sécurisée',
                 'Double authentification (si activée)',
@@ -71,7 +71,7 @@ export const PAGE_PRIVACY: ContentPage = {
               ],
             },
             {
-              title: 'Informations Techniques',
+              title: 'Informations techniques',
               items: [
                 'Adresse IP lors des connexions',
                 'Localisation approximative (ville, pays)',
@@ -80,7 +80,7 @@ export const PAGE_PRIVACY: ContentPage = {
               ],
             },
             {
-              title: 'Données Vocales',
+              title: 'Données vocales',
               items: [
                 'Votre consentement pour utiliser les fonctionnalités vocales',
                 'Enregistrements audio (si vous utilisez les fonctions vocales)',
@@ -88,7 +88,7 @@ export const PAGE_PRIVACY: ContentPage = {
               ],
             },
             {
-              title: 'Messagerie et Traduction',
+              title: 'Messagerie et traduction',
               items: [
                 'Vos messages et leurs traductions',
                 'Langues utilisées dans vos conversations',
@@ -97,7 +97,7 @@ export const PAGE_PRIVACY: ContentPage = {
               ],
             },
             {
-              title: 'Vos Préférences',
+              title: 'Vos préférences',
               items: [
                 'Paramètres de confidentialité',
                 'Paramètres audio et vidéo',
@@ -119,7 +119,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Utilisation de Vos Données',
+      title: 'Utilisation de vos données',
       blocks: [
         {
           kind: 'cartes',
@@ -143,7 +143,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Âge et Mineurs',
+      title: 'Âge et mineurs',
       blocks: [
         {
           kind: 'paragraphes',
@@ -156,7 +156,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: "Votre Carnet d'Adresses",
+      title: "Votre carnet d'adresses",
       blocks: [
         {
           kind: 'paragraphes',
@@ -192,29 +192,29 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Protection de Vos Données',
+      title: 'Protection de vos données',
       blocks: [
         {
           kind: 'cartes',
           cards: [
             {
-              title: 'Chiffrement de Vos Conversations',
+              title: 'Chiffrement de vos conversations',
               body: 'Meeshy propose plusieurs niveaux de protection selon vos besoins : chiffrement de bout en bout (personne, même pas nous, ne peut lire vos messages), chiffrement serveur (vos messages sont protégés sur nos serveurs), ou conversations publiques. Toutes les communications sont sécurisées pendant leur transmission sur Internet.',
             },
             {
-              title: 'Utilisateurs Sans Compte',
+              title: 'Utilisateurs sans compte',
               body: 'Si vous utilisez Meeshy sans créer de compte, vos messages ne peuvent bénéficier que du chiffrement serveur. Pour une protection maximale, créez un compte et activez le chiffrement de bout en bout.',
             },
             {
-              title: 'Stockage Sécurisé',
+              title: 'Stockage sécurisé',
               body: 'Vos données sont stockées sur des serveurs sécurisés en Europe avec des sauvegardes régulières. Votre mot de passe est chiffré et ne peut jamais être lu en clair. Vos clés de chiffrement privées sont protégées.',
             },
             {
-              title: 'Traitement Interne',
+              title: 'Traitement interne',
               body: "Les traductions sont effectuées directement sur nos serveurs sécurisés. Aucune donnée n'est envoyée à des services tiers comme Google ou Microsoft pour la traduction. Nous contrôlons tout le processus.",
             },
             {
-              title: 'Journal de Sécurité',
+              title: 'Journal de sécurité',
               body: 'Nous conservons un historique de tous les événements de sécurité de votre compte : connexions, changements de mot de passe, activation de la double authentification. Vous pouvez consulter cet historique à tout moment dans vos paramètres.',
             },
           ],
@@ -222,7 +222,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Partage de Vos Données',
+      title: 'Partage de vos données',
       blocks: [
         {
           kind: 'paragraphes',
@@ -247,7 +247,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Nos Sous-traitants',
+      title: 'Nos sous-traitants',
       blocks: [
         {
           kind: 'paragraphes',
@@ -291,7 +291,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Vos Droits',
+      title: 'Vos droits',
       blocks: [
         { kind: 'paragraphes', body: ['Conformément au RGPD, vous avez les droits suivants :'] },
         {
@@ -313,7 +313,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Conservation de Vos Données',
+      title: 'Conservation de vos données',
       blocks: [
         {
           kind: 'paragraphes',
@@ -350,7 +350,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Transferts Internationaux',
+      title: 'Transferts internationaux',
       blocks: [
         {
           kind: 'paragraphes',
@@ -362,7 +362,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Mises à Jour',
+      title: 'Mises à jour',
       blocks: [
         {
           kind: 'paragraphes',
@@ -373,7 +373,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Nous Contacter',
+      title: 'Nous contacter',
       blocks: [
         {
           kind: 'paragraphes',
@@ -395,7 +395,7 @@ export const PAGE_PRIVACY: ContentPage = {
     },
   ],
   run: {
-    title: 'Liens Utiles',
+    title: 'Liens utiles',
     links: [
       { label: 'À propos', href: '/about' },
       { label: 'Contact', href: '/contact' },

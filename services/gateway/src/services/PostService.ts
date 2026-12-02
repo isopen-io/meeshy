@@ -7,9 +7,11 @@ import type { MobileTranscription } from '../routes/posts/types';
 import { repostCommunityId } from './posts/repostCommunity';
 import { PostAudioService } from './posts/PostAudioService';
 import { NOT_DELETED } from './posts/postIncludes';
+import { postWebUrl } from './posts/postWebUrl';
 import { STORY_VIEW_RESET } from './posts/postCounters';
 import { readPostViews, readViewerInteractions, type ViewerListRequest } from './posts/viewerEngagement';
 import { claimableMediaWhere, describeClaimShortfall } from './posts/mediaOwnership';
+import { requirePublishableMedia } from './posts/unpublishableMedia';
 import { claimPublicationMedia, publishableMedia } from './posts/siblingPublicationMedia';
 import { borrowedSoundReelEntries } from './posts/storyReelCompanion';
 import { applyMediaOrder } from './posts/mediaOrder';
@@ -17,6 +19,7 @@ import { triggerMediaCaptionTranslations, writeMediaCaption, type WrittenMediaCa
 import { triggerMediaAltTranslations, writeMediaAlt, type WrittenMediaAlt } from './posts/mediaAltWrites';
 import { creditEngagedReaderView } from './posts/postViewCredit';
 import { recordEngagementBatch, recordView, type EngagementSessionInput } from './posts/postReach';
+import { anonymousPostViewerState, loadViewerViewed } from './posts/viewerViewed';
 import { recordAnonymousView } from './posts/anonymousReach';
 import { qualifiesAsReel } from '@meeshy/shared/utils/reel-composition';
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
@@ -38,6 +41,7 @@ import { attachReferenceAccess } from './posts/referenceAccess';
 import { remapStoryEffectsMediaIds } from './posts/storyEffectsMediaRemap';
 import { withBackgroundMediaUrls } from './posts/storyBackgroundMediaUrl';
 import { storyEffectsWithoutCredits } from './posts/repostCreditChips';
+import { newPublicationStoryEffects } from './posts/removedBorrowedSounds';
 import { isContentDerivedFromTextObjects, storyTextObjectText } from './posts/storyContentComposition';
 import { storyTranslatableTexts } from './posts/storyEffectsV3';
 import { syncPostTrackingLinks } from './posts/publicationTrackingLinks';
@@ -226,11 +230,10 @@ export class PostService {
     let repostOfId: string | undefined;
     let originalRepostOfId: string | undefined;
 
-    // #10524 — aucune puce « Reposté de @auteur » ne s'enregistre : un client
-    // antérieur à la règle l'envoie encore. Appliqué AVANT toute lecture du
-    // canvas, donc aussi aux traductions, aux signaux et au réel.
+    // #10524 (aucune puce « Reposté de ») et #9853 (aucun son retiré dans un post neuf),
+    // AVANT toute lecture du canvas : traductions, signaux et réel compris.
     if (data.storyEffects !== undefined) {
-      data = { ...data, storyEffects: storyEffectsWithoutCredits(data.storyEffects) };
+      data = { ...data, storyEffects: await newPublicationStoryEffects(this.prisma, data.storyEffects, { repostOfId: data.repostOfId }) };
     }
 
     if (data.repostOfId) {
@@ -298,8 +301,8 @@ export class PostService {
     // `post.create`, avec la MÊME garde de propriété que le rattachement plus
     // bas, pour classifier exactement ce qui sera réellement attaché.
     // Médias que seul le canvas référence (#8012) — posts/canvasMediaClaims.ts.
-    // Jamais sur une republication : son canvas désigne les médias de la SOURCE.
-    if (!repostOfId) data = { ...data, mediaIds: withCanvasMedia(data.mediaIds, data.storyEffects) };
+    // Jamais sur une republication : son canvas désigne les médias de la SOURCE. Un média disparu refuse (#13422).
+    if (!repostOfId) data = { ...data, mediaIds: await requirePublishableMedia(this.prisma, withCanvasMedia(data.mediaIds, data.storyEffects), userId) };
     let effectiveType = data.type;
     if (data.type === PostType.REEL) {
       const claimableMedia = await publishableMedia(this.prisma, data.mediaIds ?? [], userId);
@@ -676,16 +679,7 @@ export class PostService {
     if (!visible && accessed.referenceAccess !== 'granted') return null;
 
     // Anonymous read: no viewer-specific state to resolve.
-    if (!viewerUserId) {
-      return {
-        ...accessed,
-        mentions,
-        currentUserReactions: [],
-        isLikedByMe: false,
-        isBookmarkedByMe: false,
-        isRepostedByMe: false,
-      };
-    }
+    if (!viewerUserId) return { ...accessed, mentions, ...anonymousPostViewerState() };
 
     // Personal-state enrichment, identical to PostFeedService so the post
     // detail hydrates the SAME flags as the feed and the reel viewer
@@ -714,7 +708,7 @@ export class PostService {
       ? (post.originalRepostOfId ?? post.repostOfId)
       : post.id;
 
-    const [userReactions, viewerBookmark, viewerRepostCount] = await Promise.all([
+    const [userReactions, viewerBookmark, viewerRepostCount, viewed] = await Promise.all([
       this.prisma.postReaction.findMany({
         where: { userId: viewerUserId, postId: reactionRootId },
         select: { postId: true, emoji: true },
@@ -728,6 +722,7 @@ export class PostService {
       this.prisma.post.count({
         where: { authorId: viewerUserId, repostOfId: post.id, deletedAt: NOT_DELETED },
       }),
+      loadViewerViewed(this.prisma, viewerUserId, post.id),
     ]);
     const currentUserReactions = userReactions.map((r) => r.emoji);
 
@@ -738,6 +733,7 @@ export class PostService {
       isLikedByMe: currentUserReactions.length > 0,
       isBookmarkedByMe: viewerBookmark !== null,
       isRepostedByMe: viewerRepostCount > 0,
+      ...viewed,
     };
   }
 
@@ -1524,9 +1520,7 @@ export class PostService {
     // TrackingTargetType) so the redirect page + DeepLinkRouter open the right
     // surface — never blindly "POST". Stories get their dedicated viewer URL.
     const targetType = ({ POST: 'POST', REEL: 'REEL', STORY: 'STORY', STATUS: 'STATUS' } as const)[post.type];
-    // Real v1 page per type: /post, /reel, /story, /mood (fallback /feeds/post).
-    const webPath = ({ POST: 'post', REEL: 'reel', STORY: 'story', STATUS: 'mood' } as const)[post.type] ?? 'feeds/post';
-    const originalUrl = `${baseUrl}/${webPath}/${postId}`;
+    const originalUrl = postWebUrl(baseUrl, post.type, postId);
 
     try {
       const created = await this.prisma.$transaction(async (tx) => {

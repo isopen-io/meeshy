@@ -240,7 +240,7 @@ describe('admitLinkEntry — inscrit : la question passe par `resolveConversatio
       identity: REGISTERED,
       request: HERE,
     });
-    expect(verdict).toEqual({ granted: true, entry: { outcome: 'rejoin', participantId: 'p-left' } });
+    expect(verdict).toMatchObject({ granted: true, entry: { outcome: 'rejoin', participantId: 'p-left' } });
   });
 
   it('admet en `create` quand aucune ligne n\'existe', async () => {

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:auth": {
+      "resDir": "feature/auth/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "accounts.row.signed_in",
+          "androidName": "login_account_row_signed_in",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

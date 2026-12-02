@@ -1,14 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { SharedLocationFix, SharedLocationStartPayload, SharedLocationVerdict } from './shared-location-sending';
-import {
-  createSharedLocationSharingCenter,
-  SHARED_LOCATION_RETRY_MS,
-  type SharedLocationEmitter,
-  type SharedLocationFixResult,
-  type SharedLocationFixSource,
-} from './shared-location-sharing';
-import { decodeSharedLocationRoster, EMPTY_ROSTER, encodeSharedLocationRoster, rosterOps } from './shared-location-roster';
+import { AMI, AUTRE, deferred, flush, HOUR, makeAcrossTabs, makeWorld, PARIS, STARTED, T0 } from '@/test-support/shared-location-sharing-world';
+
+import type { SharedLocationFix, SharedLocationVerdict } from './shared-location-sending';
+import type { SharedLocationFixResult } from './shared-location-sharing';
+import { SHARED_LOCATION_RETRY_MS } from './shared-location-sharing';
+import { EMPTY_ROSTER, encodeSharedLocationRoster, rosterOps } from './shared-location-roster';
 
 /**
  * **MON PARTAGE DE POSITION, SUR CET ONGLET** (#18345, iso `SharedLocationSharingCenter.swift`
@@ -17,119 +14,6 @@ import { decodeSharedLocationRoster, EMPTY_ROSTER, encodeSharedLocationRoster, r
  * relevé, retirer une personne ARRÊTE tout ; un accusé perdu garde « Arrêter » pour l'union ;
  * une échéance non soldée est rejouée.
  */
-
-const AMI = 'a'.repeat(24);
-const AUTRE = 'b'.repeat(24);
-const OWNER = 'c'.repeat(24);
-const T0 = Date.parse('2026-11-14T08:00:00.000Z');
-const HOUR = 3_600_000;
-const PARIS: SharedLocationFix = { latitude: 48.8566, longitude: 2.3522, accuracy: 12 };
-const STARTED: SharedLocationVerdict = { kind: 'started', expiresAt: T0 + HOUR };
-
-type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void };
-const deferred = <T,>(): Deferred<T> => {
-  let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-};
-
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 10; i += 1) await Promise.resolve();
-};
-
-function makeWorld({
-  fix = { kind: 'fix', fix: PARIS } as SharedLocationFixResult,
-  stored = null as string | null,
-  granted = true,
-  memory = new Map<string, string>(),
-}: { readonly fix?: SharedLocationFixResult; readonly stored?: string | null; readonly granted?: boolean; readonly memory?: Map<string, string> } = {}) {
-  const clock = { now: T0 };
-  const account = { current: OWNER as string | null };
-  const starts: SharedLocationStartPayload[] = [];
-  const updates: SharedLocationFix[] = [];
-  let stops = 0;
-  const startQueue: Array<() => Promise<SharedLocationVerdict>> = [];
-  const stopQueue: Array<() => Promise<boolean>> = [];
-  const updateQueue: Array<() => Promise<SharedLocationVerdict>> = [];
-  const emitter: SharedLocationEmitter = {
-    start: (payload) => {
-      starts.push(payload);
-      return (startQueue.shift() ?? (async () => STARTED))();
-    },
-    update: (next) => {
-      updates.push(next);
-      return (updateQueue.shift() ?? (async () => STARTED))();
-    },
-    stop: () => {
-      stops += 1;
-      return (stopQueue.shift() ?? (async () => true))();
-    },
-  };
-  const source = { result: fix, granted, prompts: 0, following: 0, listener: null as ((fix: SharedLocationFix) => void) | null };
-  const fixes: SharedLocationFixSource = {
-    isGranted: async () => source.granted,
-    currentFix: async () => {
-      source.prompts += 1;
-      return source.result;
-    },
-    follow: (onFix) => {
-      source.following += 1;
-      source.listener = onFix;
-      return () => {
-        source.following -= 1;
-        source.listener = null;
-      };
-    },
-  };
-  if (stored !== null) memory.set('roster', stored);
-  const timers: Array<{ at: number; run: () => void; cancelled: boolean }> = [];
-  const center = createSharedLocationSharingCenter({
-    emitter,
-    fixes,
-    storage: {
-      getItem: (key) => memory.get(key) ?? null,
-      setItem: (key, value) => void memory.set(key, value),
-      removeItem: (key) => void memory.delete(key),
-    },
-    storageKey: 'roster',
-    now: () => clock.now,
-    schedule: (delay, run) => {
-      const timer = { at: clock.now + delay, run, cancelled: false };
-      timers.push(timer);
-      return () => {
-        timer.cancelled = true;
-      };
-    },
-    owner: OWNER,
-    currentAccount: () => account.current,
-  });
-  const advance = async (ms: number): Promise<void> => {
-    clock.now += ms;
-    const due = timers.filter((t) => !t.cancelled && t.at <= clock.now);
-    due.forEach((t) => {
-      t.cancelled = true;
-      t.run();
-    });
-    await flush();
-  };
-  return {
-    center,
-    clock,
-    account,
-    starts,
-    updates,
-    stops: () => stops,
-    startQueue,
-    stopQueue,
-    updateQueue,
-    source,
-    memory,
-    stored: () => decodeSharedLocationRoster(memory.get('roster') ?? null, memory.get('roster.withdrawals') ?? null),
-    advance,
-  };
-}
 
 describe('partager', () => {
   test('partager avec un Ami publie la liste entière, suit la position et garde la liste', async () => {
@@ -225,7 +109,7 @@ describe('arrêter', () => {
   });
 
 
-  test('sans relevé (liste reprise d’un rechargement, permission retirée), retirer une personne arrête TOUT', async () => {
+  test('passerelle d’avant la liste seule, sans relevé (liste reprise d’un rechargement, permission retirée) : retirer une personne arrête TOUT', async () => {
     const roster = rosterOps.adding(rosterOps.adding(EMPTY_ROSTER, { userId: AMI, precision: 'city', durationMinutes: 60, now: T0 }), {
       userId: AUTRE,
       precision: 'city',
@@ -233,9 +117,10 @@ describe('arrêter', () => {
       now: T0,
     });
     const world = makeWorld({ stored: encodeSharedLocationRoster(roster), granted: false });
+    world.startQueue.push(async () => ({ kind: 'refused', outcome: 'invalid' }));
     await world.center.stopSharing(AMI);
     expect(world.source.prompts).toBe(0);
-    expect(world.starts).toHaveLength(0);
+    expect(world.starts).toEqual([{ recipients: [{ userId: AUTRE, precision: 'city' }], durationMinutes: 60 }]);
     expect(world.stops()).toBe(1);
     expect(world.center.entry(AUTRE)).toBeNull();
   });
@@ -515,19 +400,20 @@ describe('un « Arrêter » hors ligne part au retour du réseau (#18388, iso #1
     await world.center.share({ userId: AUTRE, precision: 'city', durationMinutes: 60 });
     world.startQueue.push(async () => ({ kind: 'refused', outcome: 'offline' }));
     await world.center.stopSharing(AMI);
-    world.startQueue.push(async () => ({ kind: 'refused', outcome: 'invalid' }));
+    world.startQueue.push(async () => ({ kind: 'refused', outcome: 'rate-limited' }));
     await world.center.reconcile();
     expect(world.stops()).toBe(1);
     expect(world.stored()).toEqual(EMPTY_ROSTER);
   });
 
-  test('une dernière position plus vieille qu’un battement n’est pas republiée comme fraîche : l’appareil est redemandé', async () => {
+  test('passerelle d’avant la liste seule : une dernière position plus vieille qu’un battement n’est pas republiée comme fraîche, l’appareil est redemandé', async () => {
     const world = makeWorld();
     await world.center.share({ userId: AMI, precision: 'city', durationMinutes: 60 });
     await world.center.share({ userId: AUTRE, precision: 'city', durationMinutes: 60 });
     world.clock.now += 5 * 60_000;
     const moved: SharedLocationFix = { latitude: 45.764, longitude: 4.8357 };
     world.source.result = { kind: 'fix', fix: moved };
+    world.startQueue.push(async () => ({ kind: 'refused', outcome: 'invalid' }));
     await world.center.stopSharing(AMI);
     expect(world.starts.at(-1)?.position).toEqual(moved);
   });
@@ -601,5 +487,74 @@ describe('un « Arrêter » hors ligne part au retour du réseau (#18388, iso #1
     expect(world.center.entry(AMI)?.precision).toBe('exact');
     expect(rosterOps.hasPendingWithdrawals(world.stored())).toBe(false);
     expect(world.source.following).toBe(1);
+  });
+
+  test('#18431 : un arrêt RÉUSSI dans un onglet n’est jamais défait par un démarrage en vol dans un autre', async () => {
+    const memory = new Map<string, string>();
+    const acrossTabs = makeAcrossTabs();
+    const tabB = makeWorld({ memory, acrossTabs });
+    await tabB.center.share({ userId: AMI, precision: 'city', durationMinutes: 60 });
+    const tabA = makeWorld({ memory, acrossTabs });
+    const pending = deferred<SharedLocationVerdict>();
+    tabB.startQueue.push(() => pending.promise);
+    const sharing = tabB.center.share({ userId: AUTRE, precision: 'city', durationMinutes: 60 });
+    await flush();
+    const stopping = tabA.center.stopSharing(AMI);
+    await flush();
+    pending.resolve(STARTED);
+    await sharing;
+    expect(await stopping).toBeNull();
+    expect(tabA.starts.at(-1)?.recipients).toEqual([{ userId: AUTRE, precision: 'city' }]);
+    tabB.center.refresh();
+    expect(tabB.center.entry(AMI)).toBeNull();
+    expect(rosterOps.entry(tabB.stored(), AMI)).toBeNull();
+    expect(tabB.center.entry(AUTRE)).not.toBeNull();
+  });
+
+  test('#18431 : une demande de permission restée ouverte dans un onglet ne retient pas l’« Arrêter » d’un autre', async () => {
+    const memory = new Map<string, string>();
+    const acrossTabs = makeAcrossTabs();
+    const tabA = makeWorld({ memory, acrossTabs });
+    await tabA.center.share({ userId: AMI, precision: 'city', durationMinutes: 60 });
+    const tabB = makeWorld({ memory, acrossTabs });
+    const prompt = deferred<SharedLocationFixResult>();
+    tabB.source.pending = prompt.promise;
+    const sharing = tabB.center.share({ userId: AUTRE, precision: 'city', durationMinutes: 60 });
+    await flush();
+    expect(await tabA.center.stopSharing(AMI)).toBeNull();
+    expect(tabA.stops()).toBe(1);
+    prompt.resolve({ kind: 'fix', fix: PARIS });
+    expect(await sharing).toBeNull();
+    expect(tabB.starts.at(-1)?.recipients).toEqual([{ userId: AUTRE, precision: 'city' }]);
+  });
+
+  test('#18431 audit : un « pas de partage » reçu en retard n’efface pas la liste qu’un autre onglet vient de démarrer', async () => {
+    const memory = new Map<string, string>();
+    const acrossTabs = makeAcrossTabs();
+    const tabB = makeWorld({ memory, acrossTabs });
+    await tabB.center.share({ userId: AMI, precision: 'city', durationMinutes: 60 });
+    const tabA = makeWorld({ memory, acrossTabs });
+    const late = deferred<SharedLocationVerdict>();
+    tabB.updateQueue.push(() => late.promise);
+    tabB.clock.now += 10 * 60_000;
+    tabB.source.listener?.({ latitude: 48.9, longitude: 2.4 });
+    await flush();
+    expect(tabB.updates).toHaveLength(1);
+    expect(await tabA.center.share({ userId: AUTRE, precision: 'city', durationMinutes: 60 })).toBeNull();
+    late.resolve({ kind: 'refused', outcome: 'not-sharing' });
+    await flush();
+    expect(rosterOps.entry(tabB.stored(), AUTRE)).not.toBeNull();
+    expect(tabB.center.entry(AUTRE)).not.toBeNull();
+  });
+
+  test('un « pas de partage » sans changement ailleurs vide toujours la liste', async () => {
+    const world = makeWorld({ acrossTabs: makeAcrossTabs() });
+    await world.center.share({ userId: AMI, precision: 'city', durationMinutes: 60 });
+    world.updateQueue.push(async () => ({ kind: 'refused', outcome: 'not-sharing' }));
+    world.clock.now += 10 * 60_000;
+    world.source.listener?.({ latitude: 48.9, longitude: 2.4 });
+    await flush();
+    expect(world.center.entry(AMI)).toBeNull();
+    expect(world.stored()).toEqual(EMPTY_ROSTER);
   });
 });

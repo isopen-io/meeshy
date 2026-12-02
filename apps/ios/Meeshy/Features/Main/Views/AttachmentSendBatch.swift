@@ -9,6 +9,7 @@ struct AttachmentSendIntent {
     let language: String
     let place: SharedPlace?
     let mediaFiles: [String: URL]
+    var textOrigin: ContentOrigin? = nil
 }
 
 struct AttachmentSendBatch {
@@ -25,6 +26,7 @@ struct AttachmentSendBatch {
     let language: String
     let currentUserId: String
     let guestAllowedKinds: [GuestAttachmentKind]?
+    var textOrigin: ContentOrigin? = nil
 
     /// La bulle texte est posée dès le tap : le texte seul, ou un lieu sans groupe texte.
     static func textTempId(

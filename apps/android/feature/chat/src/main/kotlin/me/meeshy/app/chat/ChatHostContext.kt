@@ -1,5 +1,7 @@
 package me.meeshy.app.chat
 
+import me.meeshy.sdk.model.ContentOrigin
+import me.meeshy.sdk.model.media.UploadProvenance
 import android.net.Uri
 import java.io.File
 import kotlinx.coroutines.flow.Flow
@@ -151,6 +153,8 @@ internal class ChatHostContext(
      * lu seulement quand l'aperçu de l'appui long s'ouvre. Recréé à chaque ouverture : tout repart replié.
      */
     val expandedLongMessages: MutableSet<String> = mutableSetOf(),
+    /** #20076 — le bandeau « ne peut pas recevoir de messages chiffrés » au-dessus du compositeur ; `null` sans contrôleur. */
+    val peerWithoutDevice: EndToEndPeerWithoutDeviceController? = null,
 )
 
 /** Ce que l'en-tête lit du [ChatEngagementController], sans connaître le contrôleur. */
@@ -204,6 +208,7 @@ internal fun rememberChatHostContext(
     listGate: ChatListUpdateGate? = null,
     viewerRole: String? = null,
     unreadAtOpening: Int? = null,
+    peerWithoutDevice: EndToEndPeerWithoutDeviceController? = null,
 ): ChatHostContext {
     val sheets = remember { ChatSheetVisibility() }
     // A plain map, not snapshot state: written from onGloballyPositioned without forcing
@@ -211,7 +216,7 @@ internal fun rememberChatHostContext(
     val bubbleFrames = remember { mutableMapOf<String, Rect>() }
     val chrome = remember(listGate) { ChatChromeState(listGate) }
     val expandedLongMessages = remember { mutableSetOf<String>() }
-    return ChatHostContext(state, composerText, pending, accentColor, actions, navigation, sheets, bubbleFrames, header, chrome, readingMode, pendingPlace, selection, engagement, downloadedFileIds, takeLandingMessageId, landing, composerClosure, capabilities, viewerRole, unreadAtOpening, expandedLongMessages)
+    return ChatHostContext(state, composerText, pending, accentColor, actions, navigation, sheets, bubbleFrames, header, chrome, readingMode, pendingPlace, selection, engagement, downloadedFileIds, takeLandingMessageId, landing, composerClosure, capabilities, viewerRole, unreadAtOpening, expandedLongMessages, peerWithoutDevice)
 }
 
 /** The ViewModel's user-intent entry points, as plain callbacks. */
@@ -322,6 +327,10 @@ internal class ChatHostActions(
     val onForwardDurationChange: (Int) -> Unit = {},
     val sendForward: () -> Unit = {},
     val stageFile: (File, String?) -> Unit = { _, _ -> },
+    /** #21177 — un fichier collé dans le champ rejoint le plateau en pièce `pasted`. */
+    val pickPastedFile: (File, String, String?) -> Unit = { file, _, _ -> file.delete() },
+    /** #21177 — un texte collé fait passer le brouillon à `pasted`. */
+    val notePastedText: () -> Unit = {},
     val stageCapturedUris: suspend (List<Uri>) -> Unit = {},
     /** Une pièce en attente retouchée (#12735) : elle est remplacée à sa place. */
     val replacePendingAttachment: (id: String, bytes: ByteArray, fileName: String?, mimeType: String?) -> Unit = { _, _, _, _ -> },
@@ -350,6 +359,9 @@ internal class ChatHostActions(
     val onAudioLanguage: (String, String) -> Unit = { _, _ -> },
     /** Réagir, répondre et transférer depuis le plein écran d'un vocal (#16176). */
     val audioFullscreenReplies: me.meeshy.app.chat.audio.AudioFullscreenReplyController? = null,
+    /** #21180 — « Laisser un message » : le dictaphone s'ouvre de lui-même quand l'écran de fin d'appel l'a demandé. */
+    val voicemailAutoStart: StateFlow<Boolean>? = null,
+    val voicemailAutoStartConsumed: () -> Unit = {},
 )
 
 internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
@@ -407,7 +419,14 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     sendSticker = this::sendSticker,
     removePendingAttachment = { id -> controllers.find<ComposerTrayController>()?.remove(id) },
     stagePendingUris = { uris -> controllers.find<ComposerTrayController>()?.stageUris(uris) },
-    stageFile = { file, mime -> controllers.find<ComposerTrayController>()?.stageFile(file, mime) },
+    stageFile = { file, mime ->
+        val provenance = controllers.find<VoicemailComposerController>()?.voiceProvenance() ?: UploadProvenance(ContentOrigin.CAPTURED)
+        controllers.find<ComposerTrayController>()?.stageFile(file, mime, provenance = provenance)
+    },
+    pickPastedFile = { file, name, mime ->
+        controllers.find<ComposerTrayController>()?.stageFile(file, mime, name, UploadProvenance(ContentOrigin.PASTED))
+    },
+    notePastedText = composerTextHolder::pasted,
     stageCapturedUris = { uris -> controllers.find<ComposerTrayController>()?.stageUrisAndWait(uris) },
     replacePendingAttachment = { id, bytes, name, mime -> controllers.find<ComposerTrayController>()?.replace(id, bytes, name, mime) },
     readPendingBytes = { item -> controllers.find<ComposerTrayController>()?.readBytes(item) },
@@ -472,6 +491,8 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     toggleStars = this::toggleStars,
     onAudioLanguage = this::selectAudioLanguage,
     audioFullscreenReplies = controllers.find<me.meeshy.app.chat.audio.AudioFullscreenReplyController>(),
+    voicemailAutoStart = controllers.find<VoicemailComposerController>()?.autoStart,
+    voicemailAutoStartConsumed = { controllers.find<VoicemailComposerController>()?.autoStartConsumed() },
 )
 
 /** Le rendu de l'éditeur audio est un m4a (AAC), comme la prise du micro. */

@@ -1173,3 +1173,1584 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   commit précédent, même code du lot).
 - Fusionnée dans `dev` (41ba0a2a5). #18467 et #18205 fermées.
 - Prochain lot recommandé : #18389 (multi-appareils), puis #18431, puis #18351 une fois tranchée.
+
+## 2026-11-14 — réveil de fin de soirée : un retrait fait sur un appareil vaut pour tous les appareils du compte (#18389)
+
+- Reprise : aucune PR cercles ouverte ; #18520 fusionnée. Aucune branche n'écrit `services/sharedLocation/` ni
+  `apps/web/src/lib/shared-locations/` : lot réservé avant toute écriture.
+- Constat : un retrait fait sur un appareil hors ligne ne PEUT pas atteindre la passerelle tant qu'aucun appareil qui le
+  connaît n'est en ligne ; ce qui se répare, c'est qu'un autre appareil ne le défasse pas (il republiait sa liste
+  périmée au prochain ajout) et qu'il l'apprenne dès que la passerelle le reçoit.
+- Lot : la passerelle fait foi. Après chaque démarrage ou arrêt accepté, `location:share-own-changed` (sans charge) part
+  vers tous les appareils du compte ; `GET /relations/locations/mine` rend la liste CHOISIE (personnes, précisions,
+  échéances ; ni position, ni verdict de cercle ou de blocage, `private, no-store`). Le web relit à chaque socket
+  accrochée (avant de rejouer ses retraits) et à chaque annonce, et adopte la liste servie (`rosterOps.withServed`) :
+  ses retraits en attente gagnent, l'échéance servie l'emporte. Une liste REÇUE d'un autre appareil ne fait jamais
+  partir la position d'ici (marque `<clé>.received` : ni suivi, ni rechargement, échéances soldées sans envoi).
+- Audit adversarial avant PR : un bloquant corrigé (l'appareil qui recevait la liste publiait sa propre position à la
+  première échéance ou au rechargement), une prolongation faite ailleurs n'est plus défaite, un ajout non confirmé que
+  le serveur ne sert pas sort de la liste (témoin). Assumés : un arrêt de compte côté serveur (suppression) ne s'annonce
+  pas ; un « Arrêter » fait sur un appareil qui n'a pas démarré envoie SA position une fois (#18580).
+- Suivis ouverts : iOS et Android (#18578), un seul appareil publie (#18580). #18389 reste ouverte jusqu'à #18578.
+
+## 2026-11-15 — réveil de 1 h : la PR #18581 menée à la fusion (#18389, serveur + web)
+
+- Reprise : la PR #18581 (un partage, plusieurs appareils) était ouverte ; le run consiste à la fusionner, pas à en
+  ouvrir une autre. Dernier commit de la session précédente à 23 h 51, aucune autre session ne l'écrivait.
+- Rouge de la PR : Android `:feature:game:testDebugUnitTest`, un seul témoin (`GameRulesScreenComposeTest` « toucher le
+  i de la frappe déplie le calcul », ligne 109). Étranger au lot (épure du jeu #17584) ; il n'apparaît que parce que la
+  session précédente a fait recompiler ces témoins. La PR #18595 reprend déjà `:feature:game` : on lui cède.
+- `origin/dev` fusionné à la main : aucun conflit.
+- Gates locaux après la fusion : gateway `jest` `sharedLocation` + handler + `routes/relations` 13 suites, 243 verts ;
+  `tsc` gateway vert ; web `bun test` du lot 90/90, `tsc --noEmit` vert.
+- Rouge du lot trouvé par la CI : `Tests · shared` (garde de parité des événements, #18342) comptait Android comme
+  lecteur de `location:share-own-changed` parce qu'un commentaire du cliquet des routes Android citait le nom de
+  l'événement. Commentaire reformulé : l'inventaire (Android et iOS en retard) redevient juste ; `vitest` shared
+  409 fichiers, 9 727 verts.
+- CI du dernier commit (`4b80a97a5`) : passerelle (3 tranches + couverture), shared, web, agent, builds (bun, SDK,
+  app) verts. Rouges étrangers : Android `:feature:game` (ci-dessus) et Playwright tranche 3 (une puce d'appel sous
+  44 pt en sombre 320×568, verte sur le commit précédent au même code web).
+- **Fusion BLOQUÉE** : `dev` est verrouillée (`lock_branch` activé, aucun commit sur `dev` depuis le 2026-11-14 à
+  23 h 08 UTC) ; la fusion rend `405 Cannot change this locked branch`. Le verrou ne se lève que par un administrateur :
+  la routine ne le contourne pas. La PR est prête à fusionner dès qu'il est levé.
+- Prochain lot recommandé : #18578 (iOS + Android se recalent sur la passerelle), puis #18580, puis #18431.
+
+## 2026-11-15 — réveil de 15 h : `dev` déverrouillée, la PR #18581 repart vers la fusion (#18389)
+
+- Reprise : `dev` n'est plus verrouillée (`lock_branch` désactivé, commits sur `dev` depuis 13 h UTC). La branche avait
+  déjà reçu `dev` à 13 h 37 UTC ; `dev` ayant encore avancé, `origin/dev` y est refusionné à la main : aucun conflit.
+- Gates locaux sur le résultat fusionné : gateway `jest` `sharedLocation` + handler + `relation-locations` 8 suites,
+  120 verts ; `tsc` gateway et web verts ; web `bun test` du lot 140/140 ; garde shared de parité des événements 5/5.
+- Rouge vu sur le commit précédent, étranger au lot : `Gardes iOS (texte)` — cliquet des couleurs `Color(hex:)` à 468
+  pour une référence de 466 ; la PR ne touche aucune couleur iOS (seul Swift : deux lignes de `RelationsEndpoint`).
+- Prochain lot recommandé : #18578 (iOS + Android se recalent sur la passerelle), puis #18580, puis #18431.
+
+## 2026-11-15 — réveil de 19 h : iOS se recale sur le partage que la passerelle sert (#18578, moitié iOS)
+
+- Reprise : la PR #18581 (#18389, serveur + web) a été fusionnée dans `dev` par le porteur ; aucune PR cercles ouverte.
+  Aucune branche vivante n'écrit `apps/ios/Meeshy/Features/SharedLocation/` ni le centre Android : lot réservé avant
+  toute écriture.
+- Lot : la moitié iOS de #18578 (iso `shared-location-sharing.ts` du web). SDK : `location:share-own-changed` routé
+  (`SharedLocationEvents.ownChanged`), `RelationsService.ownSharedLocation()` lit `GET /relations/locations/mine`
+  (`SharedLocationOwnSnapshot`). App : `SharedLocationRoster.withServed` (la liste servie fait foi, retraits en attente
+  d'ici gagnants), `SharedLocationSharingCenter.sync()` à chaque socket accrochée (avant la réconciliation) et à chaque
+  annonce ; une liste REÇUE d'un autre appareil (marque gardée par compte) ne suit pas la position, ne reprend pas au
+  lancement et solde ses échéances sans rien envoyer ; « Partager » fait de cet iPhone celui qui publie.
+- Gardes : `RelationsEndpoint.locationsMine` sort des entrées en attente du catalogue Swift ; la garde de parité des
+  événements ne compte plus iOS comme absent de `location:share-own-changed` (Android seul).
+- Ce qui reste de #18578 : Android (centre `SharedLocationSharingCenter.kt`, `ApiRoutesRelations.LOCATIONS_MINE`).
+- Audit adversarial avant PR : un bloquant corrigé (une réponse SANS liste lisible se lisait « plus rien n'est
+  partagé » : l'iPhone perdait ses « Arrêter » pendant que la passerelle servait encore sa position ; elle échoue
+  désormais, comme sur le web), un « Partager » refusé sur un appareil qui n'a fait que recevoir ne le fait plus
+  publier au lancement suivant (la marque ne tombe qu'à l'accusé). Les trois écarts communs aux trois clients (liste
+  périmée republiée avant la relecture, deux appareils qui publient, demande de permission sur un « Arrêter » iOS)
+  sont ouverts en #18714.
+- Prochain lot recommandé : la moitié Android de #18578, puis #18714, puis #18580.
+- CI : la garde de forme des charges Swift a rougi comme prévu (iOS confronte un événement de plus) ; cliquet relevé à
+  156, gardes `packages/shared/__tests__/ci` 24 fichiers, 204 verts. Les runs de branche (CI, iOS, iOS SDK) ont été
+  annulés, comme ceux de toutes les branches ce soir (CI sur `dev` seulement) ; iOS se prouvera sur `dev`.
+- `origin/dev` refusionné à la main sans conflit ; gardes iOS texte et shared vertes sur le résultat.
+- **Fusion BLOQUÉE** : `dev` est verrouillée (`lock_branch`), la fusion rend `405 Cannot change this locked branch`. La
+  PR #18715 est prête dès que le verrou est levé.
+
+## 2026-11-15 — réveil de 23 h : Android se recale sur le partage que la passerelle sert (#18578, moitié Android)
+
+- Reprise : la PR #18715 (moitié iOS) a été fusionnée par le porteur ; aucune PR cercles ouverte. `dev` est de nouveau
+  verrouillée (`lock_branch`). Aucune branche vivante n'écrit le centre de partage Android : lot réservé avant toute
+  écriture (`claude/cercles-18578-android`).
+- Lot : la moitié Android de #18578, iso iOS (#18715) et web (#18581). `:core:model` : `SharedLocationOwnSnapshotWire`
+  (personne illisible écartée, réponse sans liste lisible ⇒ `null`, « je ne sais pas »), `SharedLocationRoster.withServed`.
+  Réseau : `RelationsApi.ownSharedLocation` (`GET /relations/locations/mine`). Socket : `location:share-own-changed`
+  routé (`RelationSocketEventsManager.sharedLocationOwnChanged`). Centre : `sync()` à chaque socket accrochée (avant la
+  réconciliation) et à chaque annonce ; marque « reçue » gardée par compte (ni suivi, ni reprise au lancement, échéance
+  soldée sans envoi), levée seulement par un « Partager » accepté.
+- Gardes : cliquet des routes « à porter » 131 → 130 ; la garde de parité des événements ne compte plus Android absent
+  de `location:share-own-changed` (`vitest packages/shared/__tests__/ci` 24 fichiers, 204 verts) ; `jvm-check`
+  `*SharedLocation*` 57 verts.
+- Trouvé en chemin : `BatteryRosterSnapshotTest.kt` (lot batterie #14147) portait un « : » dans un nom de test ; la
+  compilation JVM des témoins de `:core:model` rompait sur `dev` (« Name contains illegal characters »). Corrigé dans
+  le lot (une virgule).
+- Audit adversarial avant PR : non bloquant. Corrigé dans le lot : la marque « reçue » s'écrit AVANT la liste reçue (un
+  processus tué entre les deux écritures se relançait en publiant), une relecture qui lève n'importe quelle exception
+  vaut « je ne sais pas » au lieu de tuer pour de bon le collecteur des reconnexions ; témoins ajoutés pour une relecture
+  en vol pendant un changement de compte et pour un « Arrêter » hors ligne qui gagne sur la liste servie. L'ordre
+  d'écriture est le même sur iOS : suivi ouvert.
+- Ce qui reste : #18714 (liste périmée republiée, deux appareils qui publient, permission iOS), #18580, #18431.
+  #18578 se ferme avec cette PR ; #18389 aussi (serveur, web, iOS et Android livrés).
+- PR #18762 ouverte vers `dev`. CI : la CI de PR est gelée (`skipped`) ; `android.yml` lancé à la main sur la branche a
+  été annulé par le porteur au bout d'une minute (« canceled by @jcnm »), `ci.yml` en cours. `dev` est verrouillée : la
+  routine ne relance rien et ne fusionne pas ; la PR attend le porteur. `:core:model` et les gardes shared sont prouvés en
+  local ; `sdk-core` et `:core:network` ne le seront que par `android.yml`.
+
+## 2026-11-17 — réveil de 16 h : les onglets d'un même compte sérialisent leur partage de position (#18431)
+
+- Reprise : la PR #18762 (moitié Android de #18578) a été fusionnée le 2026-11-16 ; aucune PR cercles ouverte, `dev`
+  déverrouillée. Aucune branche vivante n'écrit `apps/web/src/lib/shared-locations/` : lot réservé avant toute écriture
+  (`claude/cercles-18431-onglets`).
+- Lot : #18431, web seul. Chaque opération du centre de partage passe par un verrou Web Locks par compte
+  (`navigator.locks`, exclusif, `sharedLocationAcrossTabs`), avec repli sur le verrou de l'onglet sans Web Locks. Un
+  « Arrêter » attend l'accusé d'un démarrage d'un autre onglet, puis relit la liste avant de retirer la personne. Le
+  relevé de « Partager » (qui peut ouvrir la demande de permission du navigateur) se prend HORS du verrou du compte : une
+  demande laissée ouverte ne retient pas les « Arrêter » des autres onglets.
+- Audit adversarial avant PR : non bloquant. Corrigé dans le lot : un `not-sharing` reçu en retard sur une mise à jour
+  vidait la liste qu'un autre onglet venait de démarrer (défaut déjà sur `dev`) ; il ne vide plus que si la liste relue
+  sous le verrou du compte est celle d'avant l'envoi. Consignés sans correctif : un onglet dont l'écriture a échoué
+  (quota) ne relit rien sous le verrou (déjà sur `dev`) ; comportement de Web Locks dans un onglet gelé et dans la
+  WebView Capacitor non vérifié.
+- Gates locaux : `bun test src/lib/shared-locations/` 125 verts (témoins rouges d'abord) ; fichiers de test qui citent le
+  partage 222 verts ; `tsc --noEmit` web vert.
+- Prochain lot recommandé : #18714 (liste périmée, deux appareils qui publient, permission iOS), puis #18580 ; #18351
+  attend la décision du porteur.
+
+## 2026-11-17 — réveil de 17 h : un retrait republie la liste sans position (#19284 ⊂ #18580, passerelle + web)
+
+- Reprise : la PR #19264 (#18431) a été fusionnée par le porteur ; aucune PR cercles ouverte. Aucune branche vivante
+  n'écrit `services/sharedLocation/` ni `apps/web/src/lib/shared-locations/` : lot réservé avant toute écriture
+  (`claude/cercles-19284-liste-seule`).
+- Lot : #19284, la première tranche de #18580 (et du point 3 de #18714). `location:share-start` accepte une charge SANS
+  position (« liste seule ») : la passerelle reprend le point qu'elle garde, scellé, avec son heure et la maille de
+  chacun. Une liste seule ne fait que RETIRER : qui n'est plus servi est ignoré, la précision ne monte pas, le terme et
+  les échéances ne reculent pas, une liste vide vaut un arrêt ; après la prise du pointeur, elle se rejoue sur la session
+  remplacée relue (un retrait ou une position d'un autre appareil écrits pendant l'envoi ne sont ni défaits ni reculés).
+  Web : un retrait ou une échéance envoie la liste seule, sans relevé ; une passerelle d'avant (`INVALID`) fait repartir
+  l'envoi avec position ; « pas de partage » relit la passerelle avant de vider la liste.
+- Audit adversarial avant PR : BLOQUANT au premier passage (un `INVALID` « ajoute quelqu'un » renvoyait le web vers
+  l'envoi avec position, et la vérification n'était pas atomique avec la prise du pointeur). Corrigé dans le lot, avec
+  les points non bloquants (terme prolongé, précision relevée, « pas de partage » vidé à l'aveugle). Restent ouverts en
+  #19288 : une projection inchangée resservie, et une fenêtre étroite où une position peut reculer d'un pas.
+- Gates locaux : passerelle `sharedLocation/` + porte socket 122 verts (témoins rouges prouvés par mutation), `tsc` vert ;
+  web `src/lib/shared-locations/` 140 verts + suites qui citent le partage 117 verts, `tsc` vert ; gardes
+  `packages/shared/__tests__/ci` 215 verts sur l'arbre fusionné avec `dev`.
+- Ce qui reste : iOS et Android (#19287), #18714 (points 1 et 2), #19288, #18351 (décision du porteur).
+- Prochain lot recommandé : #19287 (iOS puis Android, prouvés par leur CI).
+
+## 2026-11-17 — réveil de 23 h : mener la PR #19289 (liste seule) à la fusion
+
+- Reprise : deux PR cercles ouvertes. #19354 (icône de cercle, #17013) avait un commit poussé quatre minutes plus tôt
+  par une autre session : je lui cède. #19289 n'avait plus bougé depuis 21 h 23 et sa CI attendait des runners.
+- `origin/dev` (95ffb1dcc) fusionné à la main sans conflit (seuls le traducteur et un état d'agent d'appel bougeaient).
+  Gates rejoués sur l'arbre fusionné : passerelle `sharedLocation/` + porte socket 122 verts ; web
+  `src/lib/shared-locations/` 140 verts.
+- Prochain lot recommandé : #19287 (iOS puis Android de la liste seule), puis #18714 points 1 et 2, puis #19288.
+
+## 2026-11-18 — réveil de 1 h : #19289 recalée sur dev, la liste seule garde le fantôme et la batterie
+
+- Reprise : deux PR cercles ouvertes, aucune n'avait bougé depuis 23 h 15. #19289 était en conflit avec `dev`
+  (`sharedLocationRelay.ts`, `shared-location.ts`) : `dev` venait d'apporter le fantôme global (#19203, `servableFrom`),
+  la batterie pendant le partage et « prévenir » (#19204, `shareBattery`, `notifyRecipients`).
+- Résolution à la main, les deux côtés gardés. Le contrat garde la position facultative ET les deux clés de #19204. La
+  liste seule reprend désormais de la session remplacée son seuil de sortie du fantôme (sans lui, une liste seule faite
+  après la sortie aurait servi le point pris EN fantôme : fuite trouvée à la fusion, témoin rouge prouvé) et sa
+  batterie, qu'elle peut retirer (`shareBattery: false`) mais jamais ajouter ; « prévenir » ne part pas sur une liste
+  seule (elle n'ajoute personne) ; la batterie est rejouée à partir de la session remplacée relue.
+- Gates sur l'arbre fusionné : passerelle `sharedLocation/` 187 verts (3 témoins neufs, 2 rouges sans le correctif),
+  porte socket + relations + fantôme + blocage 195 verts, `tsc` vert ; web `src/lib/shared-locations/` 140 verts,
+  `tsc` vert ; shared `types` 1 795 verts, gardes `__tests__/ci` 215 verts.
+- Audit adversarial de la résolution : non bloquant, un défaut moyen corrigé dans le lot. Une liste seule d'un autre
+  appareil prise ENTRE la lecture et la retenue de la sortie du fantôme recopiait une session sans seuil, et le point
+  pris en fantôme repartait (même course déjà sur `dev` avec une position). La sortie retient désormais le partage
+  COURANT, relu jusqu'à cinq fois, et lève sinon (fail-closed) ; témoin rouge prouvé. L'état provisoire d'une liste
+  seule, rangé avant la prise, ne sert rien (seuil posé, pas de batterie) tant qu'il n'est pas réécrit. Reste, déjà sur
+  `dev` : avec une position, la session remplacée est lue avant la prise (« prévenir » peut partir deux fois).
+## 2026-11-17 — réveil de 19 h : le marqueur de position dit de quel cercle vient la personne (#17013)
+
+- Reprise : la PR #19289 (liste seule, #19284) est ouverte et conflictuelle, mais le réveil précédent la menait encore
+  (commentaire sur la PR trois minutes avant ce réveil) : ce réveil ne l'a pas touchée (« celui qui n'a rien écrit
+  cède »). Aucune branche vivante n'écrit les cartes de positions : lot réservé avant toute écriture
+  (`claude/cercles-17013-icone-cercle`).
+- Lot : #17013, demande de Jacques du 2026-11-07 (« une icône de position distincte par cercle d'amis sur la carte »).
+  La passerelle servait déjà `circle` (#17966) ; aucun client ne le dessinait.
+  - Web : le décodeur garde `circle` s'il est connu ; l'épingle prend la teinte et l'icône du cercle (🤝, 🔥, 🩸), le
+    libellé lu et la liste disent « Nom · Proche · … ». La couleur d'un niveau vit une fois (`relationLevelTint`,
+    `lib/relations/level-labels.ts`) : la fiche d'un lien et « Mes cercles » ne la recopient plus.
+  - iOS : `SharedLocationChanged.circle` (FRIEND, CLOSE, BLOOD seulement) porté par `SharedLocationEntry` ; le marqueur
+    MapKit prend l'icône du cercle à la place des initiales et la couleur `CircleLevelColor` ; VoiceOver dit le cercle.
+  - Android : le modèle portait déjà le cercle ; `SharedLocationCircle.level` le relie au niveau du lien, l'épingle en
+    tire icône, teinte et nom (TalkBack).
+  - Sans cercle servi (passerelle antérieure), les trois marqueurs restent neutres : aucun client ne devine le cercle.
+- Gates locaux : web `bun test` (cartes, cercles, partage) 7 904 verts, `tsc --noEmit` vert ; gardes iOS texte vertes
+  (règles maison 42, cohésion, localisation, couleurs) ; `vitest packages/shared/__tests__/ci` 25 fichiers, 215 verts ;
+  `jvm-check *SharedLocation*` (voir la PR). iOS et Android se prouvent par la CI de la PR.
+- Prochain lot recommandé : finir #19289 si le réveil précédent ne l'a pas fusionnée, puis #19287 (iOS et Android
+  envoient la liste seule), #18714, #18580.
+
+## 2026-11-18 — réveil de 1 h : #19354 (icône de cercle) recalée sur dev
+
+- `origin/dev` (d84e74a80) fusionnée sans conflit ; aucun fichier de carte ou de position client ne bougeait côté `dev`.
+  Web `src/lib/shared-locations` + `relations` 180 verts, `tsc` vert sur l'arbre fusionné. iOS et Android par la CI.
+
+## 2026-11-18 — réveils de 3 h à 10 h : #19289 et #19354 fusionnées dans `dev`
+
+- Reprise : deux PR de la routine ouvertes, #19289 (liste seule, #19284) et #19354 (icône de cercle, #17013). Aucun
+  nouveau lot ouvert : le run a consisté à les mener à la fusion.
+- `origin/dev` fusionnée à la main dans les deux branches, sans conflit, à trois reprises (c11ad1d1, 5e5414d9, puis
+  47157ee64 pour #19289) ; gates locaux sur l'arbre fusionné : passerelle `sharedLocation` 188 verts (+ `deliveryFloor`,
+  197) et tsc, web `shared-locations` 140 verts, carte 40 verts, tsc web vert.
+- #19354 cédée à 07:09 UTC : une autre session de la routine y a poussé (`ff317d012`).
+- Fusion : les deux PR ont été fusionnées par le porteur le 2026-11-18 à 07:40 UTC (3031bed16 et 9b1090998). #19289 :
+  CI verte sur sa tête (23 succès, 0 échec). #19354 : les tranches du SDK iOS ont été annulées par la fusion, son verdict
+  iOS SDK est rouge par annulation, pas par un test. Le run iOS de `dev` qui suit (14404376b) rougit sur
+  `ProfilePendingActionsCard.swift` (lot profil, isolation `main actor` de `.module`) : étranger aux cercles.
+- Issues fermées avec leur preuve : #19284, #17013. Restent : #19287 (liste seule iOS + Android), #19288 (deux points
+  mineurs), #18714, #18580 ; #18351 attend la décision du porteur.
+- Prochain lot recommandé : #19287, puis #18714.
+## 2026-11-18 — réveil de 9 h : iOS et Android envoient la liste seule (#19287)
+
+- Reprise : #19289 (liste seule, passerelle + web) et #19354 (icône de cercle) sont fusionnées dans `dev`. Aucune branche
+  vivante n'écrit `SharedLocationSharingCenter` ni le centre Android : lot réservé avant toute écriture
+  (`claude/cercles-19287-liste-seule-natifs`).
+- Livré dans la PR #19652 (vers `dev`) : le SDK iOS et le modèle Android savent écrire une liste seule (aucune
+  `position`, aucun repli legacy) ; les deux centres essaient la liste seule d'abord, retombent sur l'envoi complet
+  sur `INVALID` (passerelle d'avant), et relisent ce qui est servi sur `NOT_SHARING`.
+- Audit adversarial : non bloquant, un constat MOYEN corrigé dans le même lot, SUR LES TROIS CLIENTS (web compris) :
+  `NOT_SHARING` couvre aussi une session reprise par un autre appareil ; une relecture en échec vidait la liste et
+  laissait la personne servie. Elle rend désormais « non confirmé » (retrait en attente, rejoué) ; seul un partage
+  servi VIDE vide la liste.
+- Mineurs consignés, sans lot : tout `INVALID` déclenche le repli avec position ; `untilStopped` dans une liste seule
+  serait refusé par le schéma strict (inatteignable aujourd'hui) ; `listOnlyState` plafonnerait un partage
+  « jusqu'à l'arrêt » à `durationMinutes` (à traiter quand la passerelle le servira) ; iOS envoie `shareBattery`
+  dans la liste seule, Android non (sans effet).
+- Gates : jvm-check `:core:model` BUILD SUCCESSFUL ; web 141/141 et `tsc` exit 0 ; gardes iOS exit 0. Swift et
+  `sdk-core` ne compilent pas dans le conteneur : la CI de la PR fait foi.
+- Lot suivant : voir les issues ouvertes du milestone des cercles (prochaine dimension non mûre de la liste seule :
+  le cas « jusqu'à l'arrêt » côté passerelle).
+
+## 2026-11-18 — réveil de 11 h : un seul appareil publie la position (#18580, #18714)
+
+- Reprise : #19652 (liste seule iOS + Android) fusionnée, aucune PR de la routine ouverte, aucune branche vivante sur
+  les centres de partage : lot réservé avant toute écriture (`claude/cercles-18580-un-seul-publie`).
+- Ce qui restait de #18580 et #18714 après la liste seule (#19284, #19287) : un appareil qui PUBLIAIT et relisait une
+  liste changée par un autre appareil l'adoptait sans céder ; les deux envoyaient leur position et la personne voyait
+  le point sauter. Et iOS, au repli vers une passerelle d'avant la liste seule, pouvait faire surgir la demande de
+  permission pour un simple retrait.
+- Première version (comparer la liste servie à la sienne : personne de plus, précision, échéance à 5 min près) jugée
+  BLOQUANTE par l'audit adversarial : l'échéance servie vient de l'horloge de la passerelle, la locale de l'appareil ;
+  un appareil en retard de plus de 5 min se taisait sur son propre partage, un accusé perdu ou une liste seule qui
+  abaisse la précision aussi — et plus personne ne publiait. Leçon : on ne compare jamais deux horloges pour décider
+  qui publie, on fait nommer l'événement par celui qui l'a vu.
+- Livré : la passerelle nomme le dernier démarrage AVEC position (`startedAt`, déjà dans l'état scellé, gardé par la
+  liste seule) dans l'accusé de `location:share-start` et dans `GET /relations/locations/mine` (clés additives).
+  Chaque client garde le `startedAt` de son accusé ; à la relecture, un autre démarrage servi le fait céder (marque
+  « reçue », suivi coupé, aucun relevé). Inconnu (relancement, accusé perdu) : le servi est pris pour le sien ; absent
+  (passerelle d'avant) : rien ne change. iOS : `silentFix()` au repli, jamais de demande de permission.
+- Reste ouvert (suivi) : un appareil relancé PENDANT qu'un autre a repris la publication prend le démarrage servi pour
+  le sien, et publie avec lui jusqu'au prochain « Partager » (persister `startedAt` avec la marque « reçue »).
+- Contre-audit n°2 (sur `startedAt`) : quatre constats, tous corrigés. Web : `publishedStart` vit dans le stockage
+  partagé des onglets (un navigateur est UN appareil ; deux onglets ne se font plus céder l'un l'autre). Un refus
+  d'un démarrage avec position remet l'identité à inconnu sur les trois clients (iOS `forgetPublishedStart`, Android
+  aussi au changement de compte, `resetSession`). Témoin de route : `startedAt` traverse le sérialiseur de
+  `GET /relations/locations/mine`.
+- Gates : passerelle `sharedLocation` + `relations` + `socketio` 1 380 verts puis `relations` + `sharedLocation` 388
+  verts après l'audit, `tsc` vert ; web `shared-locations` + `api` 176 verts, `tsc` vert ; jvm-check `:core:model` `*SharedLocation*` 61 verts ; gardes iOS (règles maison 42,
+  cohésion, inscription des tests) vertes ; `packages/shared/__tests__/ci` 214/215, le rouge
+  (`call:conversation-changed`, parité socket) vient du lot appels de `dev`, étranger aux cercles. Swift et `sdk-core`
+  se prouvent par la CI de la PR.
+
+## 2026-11-18 — réveil de 17 h : #19683 (un seul appareil publie) menée vers la fusion
+
+- Reprise : #19683 toujours ouverte ; le porteur y avait fusionné `dev` à 16:29 UTC (4832809f7). Aucun nouveau lot ouvert.
+- `origin/dev` (2fcb40b94 : profil iOS, leçon jvm-check) fusionnée sans conflit, aucun fichier du lot touché ; la
+  branche contient de nouveau la tête de `dev`. Fusion de la PR dès la CI verte sur sa tête.
+
+## 2026-11-18 — réveil de 19 h : #19683 (un seul appareil publie) recalée sur dev
+
+- Reprise : #19683 toujours ouverte, tête 0754c4ece intacte depuis le réveil de 17 h ; sa CI attendait encore les
+  runners (passerelle, web, shared, SDK iOS en file). Aucun nouveau lot ouvert.
+- `origin/dev` (ffb60040e) fusionnée à la main, sans conflit : aucun fichier du lot ne bougeait côté `dev`.
+- Gates sur l'arbre fusionné : passerelle `sharedLocation` 18 suites, 217 verts, `tsc` vert ; web
+  `src/lib/shared-locations` 152 verts + `api/shared-locations` 24 verts, `tsc` vert. iOS et Android par la CI.
+- Prochain lot recommandé : fusion de #19683, puis #19681 (startedAt persisté au relancement natif), plafond
+  `untilStopped` de `listOnlyState`, #18351 une fois décidé.
+
+## 2026-11-18 — réveil de 23 h : un appareil relancé après une reprise ne republie plus (#19681)
+
+- Reprise : #19683 fusionnée dans `dev` le 2026-11-18 à 20:12 UTC (f1e316f0f0), #18580 et #18714 fermées à la main.
+  #19682 (début arrondi) attend toujours la décision du porteur (commentaire du 2026-11-18 à 21:23 UTC) : sa branche
+  reste sans PR.
+- Lot : #19681. iOS et Android gardent le démarrage accepté par CET appareil (`publishedStart`) dans le même stockage
+  que la marque « reçue », sous la clé du compte : relancé après qu'un autre appareil a repris le partage, le client ne
+  prend plus le démarrage de l'autre pour le sien et cède au lieu de republier. Effacé à l'arrêt, à la cession et
+  quand la passerelle ne sert plus personne. Le web l'avait déjà (localStorage). Un horodatage de démarrage, aucune
+  position : rien à sceller.
+- Témoins : relancement après cession ⇒ aucun relevé ne part et la marque « reçue » est posée ; relancement sans
+  cession ⇒ la publication continue ; partage arrêté ailleurs ⇒ le démarrage gardé s'efface (iOS
+  `SharedLocationSharingSyncTests`, Android `SharedLocationSharingSyncTest`). Swift et Kotlin se prouvent par la CI.
+
+## 2026-11-19 — réveil de 1 h : #19768 (relancement natif) recalée sur dev
+
+- Reprise : #19768 toujours ouverte, tête 798b61316 intacte ; la CI des PR reste gelée (35 vérifications « skipped »
+  sur sa tête), le porteur fusionne les PR dans `dev` une à une. Aucun nouveau lot ouvert. #19682 attend toujours la
+  décision du porteur.
+- `origin/dev` (e4282f1e6) fusionnée à la main, sans conflit. `dev` a touché les écrans iOS de la carte (haptiques,
+  présence des observateurs), jamais `SharedLocationSharingCenter` ni le centre Android.
+- Gardes iOS sur l'arbre fusionné : règles maison (42) rc=0, cohésion rc=0, inscription des tests rc=0. Swift et
+  `sdk-core` ne compilent pas en conteneur : `ios.yml` et `android.yml` feront foi au dégel.
+
+## 2026-11-19 — réveil de 5 h : #19768 (relance après reprise) recalée sur dev
+
+- Reprise : #19768 toujours ouverte, tête a263f99ad intacte ; la CI des PR reste gelée (35 vérifications « skipped »).
+  #19682 attend toujours la décision du porteur (aucune réponse depuis le 2026-11-18). Aucun nouveau lot ouvert.
+- `origin/dev` (96f5519cc : appels, profil iOS, pastilles des avatars) fusionnée à la main, sans conflit : `dev` n'a
+  touché ni `SharedLocationSharingCenter` iOS ni le centre Android (seules les feuilles de carte iOS bougent, hors lot).
+- Gardes iOS sur l'arbre fusionné : règles maison (42) rc=0, cohésion rc=0, inscription des tests (2 046) rc=0,
+  couleurs d'accent rc=0. Swift et `sdk-core` Android se prouvent par la CI de la PR, au dégel.
+- Prochain lot recommandé : fusion de #19768 au dégel, puis #19767, plafond `untilStopped` de `listOnlyState`,
+  #19682 une fois décidée.
+
+## 2026-11-19 — réveil de 9 h : #19768 recalée sur dev (a6b7eada5)
+
+- Reprise : #19768 toujours ouverte, tête 072cc35df intacte ; la CI des PR reste gelée (35 vérifications « skipped »).
+  #19682 toujours sans décision du porteur. Aucun nouveau lot ouvert.
+- `origin/dev` (a6b7eada5 : tests SDK iOS, appels, profil) fusionnée à la main, sans conflit et sans fichier commun
+  avec le lot.
+- Gardes iOS sur l'arbre fusionné : règles maison (42) rc=0, cohésion rc=0, inscription des tests (2 046) rc=0,
+  couleurs d'accent rc=0.
+- Prochain lot recommandé : inchangé (fusion de #19768 au dégel, puis #19767, plafond `untilStopped`, #19682 décidée).
+
+## 2026-11-19 — réveil de 11 h : aucune position avant la relecture du partage servi (#19767)
+
+- Reprise : #19768 fusionnée dans `dev` (f3be4322a), #19681 fermée. #19682 attend toujours la décision du porteur.
+- Lot : #19767. iOS et Android suivent l'appareil au relancement mais n'envoient aucun relevé avant la première
+  relecture du partage servi (`awaitsServedTruth`) ; une relecture qui échoue, ou un « Partager » d'ici, lève l'attente.
+  iOS : la liste porte l'identifiant d'installation (`PushDeviceIdentity`, trousseau `ThisDeviceOnly`) de l'appareil
+  qui l'a écrite ; restaurée depuis la sauvegarde iCloud d'un AUTRE appareil, elle est reçue et sans démarrage gardé.
+  Une liste d'avant la marque est adoptée telle quelle puis marquée. Android épargné (`allowBackup="false"`).
+- Témoins : iOS `SharedLocationSharingSyncTests` (relevé avant relecture, relecture confirmée, relecture en échec,
+  « Partager » avant relecture, sauvegarde restaurée ailleurs, même appareil, liste d'avant la marque) ; Android
+  `SharedLocationSharingSyncTest` (trois cas). Swift et `sdk-core` se prouvent par la CI.
+- Gardes iOS : règles maison (42) rc=0, cohésion rc=0, couleurs d'accent rc=0 ; inscription des tests rc=1, rouge
+  HÉRITÉ de `dev` (cd0157b87 : `AnchoredSheetNamingGuardTests.swift` absent du pbxproj), étranger au lot.
+- Contre-audit : un BLOQUANT corrigé (la marque d'appareil était réécrite avant que la liste reçue soit enregistrée :
+  la cession ne tenait qu'un lancement — la liste est désormais écrite « reçue », sans démarrage, avant la marque) et
+  un repli fermé (une passerelle d'avant la liste seule ne reçoit pas la position de l'appareil avant la relecture ; le
+  retrait reste en attente). Restent assumés : une relecture en échec lève l'attente (critère de l'issue), une liste
+  d'avant la marque restaurée ailleurs publie encore (décision au porteur).
+- Prochain lot recommandé : fusion de cette PR, plafond `untilStopped` de `listOnlyState`, #19682 une fois décidée.
+
+## 2026-11-19 — réveil de 11 h 14 : #19864 (relevé avant relecture, #19767) recalée sur dev
+
+- Reprise : #19864 toujours ouverte, tête d8648e64d intacte ; la CI des PR reste gelée (30 vérifications « skipped »).
+  #19682 toujours sans décision du porteur. Aucun nouveau lot ouvert.
+- `origin/dev` (fd1bb9f46 : pistes vocales de post, profil iOS, pbxproj régénéré) fusionnée à la main, sans conflit et
+  sans fichier commun avec le lot.
+- Gardes iOS sur l'arbre fusionné : règles maison (42) rc=0, cohésion rc=0, couleurs d'accent rc=0, et inscription des
+  tests (2 055) rc=0 — le rouge hérité de `dev` (AnchoredSheetNamingGuardTests) est soldé par a14f751ff.
+- Prochain lot recommandé : fusion de #19864 au dégel, puis le plafond `untilStopped` de `listOnlyState`, #19682 décidée.
+
+## 2026-11-19 — réveil de 13 h : #19864 recalée sur dev (7ef068889)
+
+- Reprise : #19864 toujours ouverte, tête e44bb5cb5 intacte ; la CI des PR reste gelée (35 vérifications « skipped »).
+  #19682 toujours sans décision du porteur. Aucun nouveau lot ouvert.
+- `origin/dev` (7ef068889 : carte iOS — épingles en éventail, feuilles rangeables, talkie à l'appui long ; rang de
+  liste ; communautés) fusionnée à la main, sans conflit : `dev` n'a touché que les écrans de carte iOS, jamais
+  `SharedLocationSharingCenter` ni le centre Android.
+- Gardes iOS sur l'arbre fusionné : règles maison (42) rc=0, cohésion rc=0, inscription des tests (2 055) rc=0,
+  couleurs d'accent rc=0. Swift et `sdk-core` Android se prouvent par la CI de la PR, au dégel.
+- Prochain lot recommandé : fusion de #19864 au dégel, puis plafond `untilStopped` de `listOnlyState`, #19682 décidée.
+
+## 2026-11-19 — réveil de 15 h : #19864 (relevé avant relecture) recalée sur dev (07609bfa9)
+
+- Reprise : #19864 toujours ouverte, tête 4228a2fcc intacte ; la CI des PR reste gelée (35 vérifications « skipped »,
+  `dev` lui-même sans vérification jouée). #19682 toujours sans décision du porteur. Aucun nouveau lot ouvert.
+- `origin/dev` (07609bfa9 : mouvement sur l'épingle, pièces jointes reprenables, qualité d'appel web) fusionnée à la
+  main, sans conflit. `dev` a touché `SharedLocationSharingHolder` (l'émetteur est désormais enveloppé par
+  `SharedLocationMotionTaggingEmitter`) : la ligne du magasin marqué par l'identifiant d'installation est gardée,
+  et `didMove` garde sa retenue `awaitsServedTruth` avant tout envoi, mouvement compris. Android non touché par `dev`.
+- Gardes iOS sur l'arbre fusionné : règles maison (42) rc=0, cohésion rc=0, inscription des tests (2 056) rc=0,
+  couleurs d'accent rc=0. Swift et `sdk-core` Android se prouvent par la CI de la PR, au dégel.
+- Prochain lot recommandé : inchangé (fusion de #19864 au dégel, plafond `untilStopped` de `listOnlyState`, #19682
+  décidée).
+
+## 2026-11-19 — réveil de 17 h : #19864 recalée sur dev (1c183a31c)
+
+- Reprise : #19864 toujours ouverte, tête cd6681ff1 intacte ; la CI des PR reste gelée (35 vérifications « skipped »
+  sur sa tête). #19682 toujours sans décision du porteur. Aucun nouveau lot ouvert.
+- `origin/dev` (1c183a31c : demandes d'entrée des communautés, discipline des états en attente) fusionnée à la main,
+  sans conflit et sans fichier commun avec le lot.
+- Gardes iOS sur l'arbre fusionné : règles maison (42) rc=0, cohésion rc=0, inscription des tests (2 056) rc=0,
+  couleurs d'accent rc=0. Swift et `sdk-core` Android se prouvent par la CI de la PR, au dégel.
+- Prochain lot recommandé : fusion de #19864 au dégel, puis plafond `untilStopped` de `listOnlyState`, #19682 décidée.
+
+## 2026-11-19 — réveil de 19 h : #19864 recalée sur dev 56b3abc7c
+
+- Reprise : #19864 toujours ouverte, tête 9dd6c1e6e intacte ; la CI des PR reste gelée (35 vérifications « skipped »).
+  #19682 toujours sans décision du porteur. Aucun nouveau lot ouvert.
+- `origin/dev` (56b3abc7c : rang « la plus récemment active », métriques d'appel Android et web, file des partenaires)
+  fusionnée à la main, sans conflit et sans fichier commun avec le lot ; `dev` n'a touché ni iOS ni le SDK.
+- Gardes iOS sur l'arbre fusionné : règles maison (42) rc=0, cohésion rc=0, inscription des tests (2 056) rc=0,
+  couleurs d'accent rc=0.
+- Prochain lot recommandé : inchangé (fusion de #19864 au dégel, plafond `untilStopped` de `listOnlyState`, #19682
+  une fois décidée).
+
+## 2026-11-19 — réveil de 21 h : #19864 recalée sur dev d156266e8
+
+- Reprise : #19864 toujours ouverte, tête 86c9e9584 intacte ; la CI des PR reste gelée (35 vérifications « skipped »).
+  #19682 toujours sans décision du porteur. Aucun nouveau lot ouvert.
+- `origin/dev` (d156266e8 : profil iOS, concepts de progression, demandes d'entrée des communautés) fusionnée à la
+  main, sans conflit et sans fichier commun avec le lot (`dev` touche `LocationMapPinsLayer.swift`, hors lot).
+- Gardes iOS sur l'arbre fusionné : règles maison rc=0, cohésion rc=0, inscription des tests (2 056) rc=0, couleurs
+  d'accent rc=0. Swift et `sdk-core` Android se prouvent par la CI de la PR, au dégel.
+- Prochain lot recommandé : inchangé (fusion de #19864 au dégel, plafond `untilStopped` de `listOnlyState`, #19682
+  une fois décidée).
+
+## 2026-11-19 — reprise de #19864 après son retrait de la vague de fusion
+
+- Cause : devant une passerelle d'avant la liste seule, l'appareil relancé qui attend la relecture rendait `Refused(UNCONFIRMED)` ; le témoin déjà sur dev `SharedLocationSharingCenterTest:344` attend l'arrêt complet. Correctif sur les deux miroirs : `stopAll` (un arrêt n'a pas besoin de la position, aucune position d'ici ne part avant la relecture). Mes deux témoins du lot suivent (arrêt, rien de la position, liste vide).
+- `dev` b560659a8 fusionnée à la main ; gardes iOS vertes sur l'arbre fusionné (house_rules 42, cohesion, registration 2056 inscrits, accent 168/408). `android.yml` déclenché sur la branche, comme demandé sur la PR.
+- Restent en lots suivants : #19928 (relecture en échec à garder muette), #19929 (liste restaurée effacée et reconstruite, empreinte de l'identifiant d'installation).
+
+## 2026-11-20 — réveil de 23 h (19 nov.) : #19864 prouvée sur Android
+
+- Reprise : #19864 corrigée à 22 h 25 après son retrait de la vague de fusion (arrêt complet devant une passerelle
+  d'avant la liste seule). Aucun nouveau lot ouvert : la routine mène sa PR.
+- `android.yml` (`workflow_dispatch`, run 44628440305) sur 8d9b953d4 : **vert** — assemble + tests unitaires, chaînes,
+  routes, jetons et graphe des modules. La tête suivante ne touche que ce journal.
+- `origin/dev` c0784d9c3 fusionnée à la main, sans conflit (seules les demandes d'entrée des communautés bougent).
+  Gardes iOS sur l'arbre fusionné : règles maison, cohésion, inscription des tests, toutes rc=0. La CI iOS des PR
+  reste gelée.
+- Prochain lot recommandé : fusion de #19864, puis #19928 (relecture en échec gardée muette), #19929, plafond
+  `untilStopped`, #19682 une fois décidée.
+
+## 2026-11-20 — réveil de 1 h : #19864 (relevé avant relecture) recalée sur dev (b66be57f7)
+
+- Reprise : #19864 toujours ouverte, tête cd9041f9b intacte ; la CI des PR reste gelée (vérifications « skipped »),
+  le porteur fusionne par vagues. Preuve Android déjà acquise (run `android.yml` 44628440305 vert sur 8d9b953d4).
+  Aucun nouveau lot ouvert : #19928 et #19929 touchent les mêmes centres et attendent la fusion de #19864.
+- `origin/dev` (b66be57f7 : appels Android, pièces jointes, pagination des conversations) fusionnée à la main, sans
+  conflit ; `dev` n'a touché aucun fichier de relation, de position ni `PushDeviceIdentity` depuis c0784d9c3.
+- Gardes iOS sur l'arbre fusionné : règles maison (42) rc=0, cohésion rc=0, inscription des tests (2 056) rc=0,
+  couleurs d'accent (408) rc=0. Swift reste à prouver par `ios.yml`.
+- Prochain lot recommandé : fusion de #19864, puis #19928 (relecture en échec gardée muette), #19929, plafond
+  `untilStopped`, #19682 une fois décidée.
+
+## 2026-11-20 — réveil de 5 h : la suite iOS de #19864 est verte
+
+- Reprise : #19864 ouverte, tête 72c172d19 (témoin `test_aListFromBeforeTheMark_isAdoptedAsIs_andStampedForNextTime`
+  corrigé au réveil de 3 h, après le rouge de la tranche 3 du run 44652457362). Aucun nouveau lot ouvert.
+  #19682 attend toujours la décision du porteur.
+- Preuve iOS : `ios.yml` run 44677003851 (`workflow_dispatch` sur 72c172d19) VERT — build, quatre tranches de tests,
+  verdict. Preuve Android : run 44628440305 vert (code du lot inchangé depuis).
+- `origin/dev` (2ac2ba716) fusionnée à la main, sans conflit et sans fichier commun avec le lot. Gardes iOS sur
+  l'arbre fusionné : règles maison (42) rc=0, cohésion rc=0, inscription des tests (2 056) rc=0, accent (408) rc=0.
+- Prochain lot recommandé : fusion de #19864 par le porteur (CI des PR gelée), puis #19928, #19929, plafond
+  `untilStopped`, #19682 une fois décidée.
+
+## 2026-11-20 — réveil de 7 h : #19864 fusionnée, lot #19928 ouvert
+
+- #19864 fusionnée dans `dev` par le porteur (64516f16b, tête 72c172d19), #19767 fermée. L'entrée de journal de 5 h,
+  poussée après la fusion, est reprise ici.
+- Lot : #19928 (une relecture en échec garde l'appareil muet), branche `claude/cercles-19928-panne-muette`.
+- Mise en œuvre (6bc63e9da, 4d6e43a03), iOS et Android : la relecture de `/relations/locations/mine` a trois issues — une réponse lève l'attente, un 404 (passerelle d'avant la route) aussi, toute autre erreur est une PANNE qui garde l'appareil muet et rejoue la relecture toutes les 30 s. `reconcile` relit d'abord quand la liste n'est pas soldée ; sous attente, un retrait en attente part quand même (liste seule, sans position), et le suivi GPS s'arrête quand plus aucun destinataire ne reste. `wipe` remet l'attente à faux.
+- Audit adversarial avant PR : F1 (retrait bloqué), F2 (GPS), F3 (rejeu après wipe), F4 (double relecture) corrigés dans 4d6e43a03 ; F5 (404 de Traefik pendant un déploiement) et F6 (« Arrêter » avant la relecture retire un ajout d'un autre appareil, antérieur au lot) → #19999 ; F7 → décision #19997.
+- Gardes iOS rc=0 sur 4d6e43a03 (house_rules, cohesion, test_registration, accent). Swift et Kotlin ne compilent pas ici : preuve par ios.yml et android.yml en workflow_dispatch.
+- Décisions ouvertes : #19682 (arrondi de startedAt), #19997 (adopter ou céder sans accusé de démarrage).
+- Prochain lot : #19929, puis le plafond `untilStopped` de `listOnlyState`, puis #19999 ; #19682 et #19997 une fois tranchées.
+
+## 2026-11-20 — réveil de 11 h : lot #20029 (404 d'un intermédiaire) → PR #20042
+
+- Reprise : #20000 fusionnée (133a21ad2), #19928 fermée. Aucune PR de la routine ouverte. Lot : #20029, portage du
+  commit 7657978cf (PR #20025 fermée en doublon) sur les sites purs de #20000.
+- iOS `SharedLocationServedRead.answer` et Android `ownSharedLocationAnswer` : seul un 404 au message « Route GET:… not
+  found » (Fastify, la passerelle n'a pas de `setNotFoundHandler`) vaut passerelle d'avant ; Traefik, portail captif,
+  corps vide ⇒ panne, attente gardée. Android : `ApiError.servedMessage` additif, rempli dans `ApiCall.kt`.
+- Témoins rouges poussés d'abord (8bc93b087), correctif e341b5182. Gardes iOS rc=0 (règles maison 42, cohésion,
+  inscription 2 060, accent 408) ; tête contient `dev` 95ab23af5. CI des PR « skipped » : `ios.yml` et `android.yml`
+  lancés en `workflow_dispatch` sur la branche.
+- Prochain lot : #19929 (sauvegarde restaurée : liste effacée et reconstruite, identifiant en empreinte), puis le plafond
+  `untilStopped` de `listOnlyState`, puis #19999 ; #19682 et #19997 attendent la décision du porteur.
+
+## 2026-11-20 — réveil de 13 h : #20042 recalée sur dev (a34b3344b)
+
+- Reprise : #20042 ouverte, tête b76cdc840. `android.yml` (run 44726589593) VERT sur e341b5182. `ios.yml` (run
+  44726594411) ROUGE au build des tests, hors lot : `SafetyAlertNotificationTests.swift:16` appelait depuis un contexte
+  non isolé une méthode `@MainActor` — défaut de `dev`, corrigé sur `dev` par 9d55ba1d6.
+- `origin/dev` (a34b3344b) fusionnée à la main, sans conflit. Gardes iOS sur l'arbre fusionné : règles maison, cohésion,
+  inscription des tests, accent, toutes rc=0. `ios.yml` relancé en `workflow_dispatch` sur la nouvelle tête.
+- Prochain lot : fusion de #20042, puis #19929, le plafond `untilStopped` de `listOnlyState`, #19999 ; #19682 et
+  #19997 attendent la décision du porteur.
+## 2026-11-20 — réveil de 13 h : lot #19929 (sauvegarde restaurée)
+
+- Reprise : #20000 (#19928, relecture en échec gardée muette) fusionnée dans `dev` à 10 h. Le réveil du 16 nov. s'était
+  arrêté sur une limite d'usage avant tout travail.
+- Lot : #19929, branche `claude/cercles-19929-restauration`. iOS + SDK seulement : Android a la sauvegarde désactivée
+  (`allowBackup="false"` + `data_extraction_rules.xml`), aucune liste ne peut y être restaurée.
+- Mise en œuvre : une liste écrite par un autre appareil s'EFFACE (liste, marque « reçue », démarrage, retraits en
+  attente) et la relecture du partage servi la reconstruit, reçue — plus d'arrêt ni de liste périmée partis d'une
+  sauvegarde. La marque d'appareil devient `SHA256(compte:installation)` ; une marque en clair d'avant vaut pour cet
+  appareil et se réécrit. `PushDeviceIdentity.settledInstallationId` rend `nil` quand le trousseau ne tient pas
+  l'identifiant : rien n'est jugé, la marque ne bouge pas. Branchement de production testé
+  (`SharedLocationSharingHolder.rosterStore`).
+- Témoins : `SharedLocationRestoredBackupTests` (nouveau fichier, la section #19767 de `SharedLocationSharingSyncTests`
+  y a déménagé pour tenir le budget), `PushDeviceIdentityTests`.
+- Audit adversarial : non bloquant. Empreinte préfixée par un domaine (F4) dans le lot. Suivis ouverts : #20054 (M1, un
+  arrêt en attente perdu en silence si l'appareil légitime ne se reconnaît plus), #20055 (M2, antérieur : « Partager »
+  avant la première relecture remplace la liste de l'autre appareil), #20056 (F1, sauvegarde d'avant toute marque).
+  F2 (identifiant absent ⇒ rien n'est jugé) assumé, comme avant le lot.
+- Prochain lot : fusion de cette PR (CI iOS en `workflow_dispatch`), puis #20055 (iOS + Android), le plafond
+  `untilStopped` de `listOnlyState`, #19999, #20054 ; #19682 et #19997 une fois tranchées.
+
+## 2026-11-20 — réveil de 17 h : lot #19999 + #20055 (relire avant de composer)
+
+- Reprise : #20042 et #20058 fusionnées dans `dev` (#20029 et #19929 fermées). Aucune PR de la routine ouverte. Le
+  plafond `untilStopped` de `listOnlyState` reste sans objet : la passerelle ne sert pas encore « jusqu'à l'arrêt ».
+- Lot : #19999 et #20055 ensemble (même mécanisme), branche `claude/cercles-19999-relire-avant-de-composer`, iOS +
+  Android. Un drapeau `hasReadServed` (vrai tant que la DERNIÈRE relecture a répondu) : « Partager » relit d'abord si
+  besoin et réunit le partage servi, une panne le refuse (`offline`) ; « Arrêter » relit d'abord et se compose sur la
+  liste servie, une panne garde #19928 (le retrait part, fail-closed) ; une passerelle d'avant ne lève pas l'attente
+  avant un « Arrêter ».
+- Audit adversarial : non bloquant. Corrigés dans le lot : M1 (une relecture en panne remet le drapeau à faux), M3 (un
+  appareil récepteur ne republie jamais SA position dans le repli d'avant la liste seule), F1 (motif juste sur un
+  changement de compte), F2 (relire avant de juger les capacités), F3 (« Arrêter » d'une personne déjà retirée
+  n'envoie rien), F5 (témoins). Suivis ouverts : #20087 (M2, la relecture ne dit pas la source : un point choisi peut
+  devenir position réelle), #20086 (facette de #20055 : état « partage lancé ailleurs, en attente de connexion »).
+- Gardes iOS rc=0 (règles maison 42, cohésion, inscription 2 063, accent 408) ; Swift et Kotlin prouvés par `ios.yml`
+  et `android.yml` en `workflow_dispatch`.
+- Prochain lot : fusion de cette PR, puis #20054, #20056, #20086, #20087 ; #19682 et #19997 attendent la décision du
+  porteur.
+
+## 2026-11-20 — réveil de 23 h : lot #19557 (moitié serveur) + #20087 (moitié serveur)
+
+- Reprise : #20088 fusionnée (b79d1f006), #19999 et #20055 fermées. Aucune PR de la routine ouverte.
+- Constat : #20087 suppose une source que la passerelle ne connaissait pas — #19557 (point choisi à la main) n'avait
+  jamais été servi côté passerelle. Lot : les deux moitiés SERVEUR ensemble, branche
+  `claude/cercles-20087-source-servie`.
+- Mise en œuvre : `location:share-start` accepte `source?: 'device' | 'manual'` (absente ⇒ device ; manual exige une
+  position) ; l'état scellé garde `source: 'manual'`, la liste seule la reprend ; `GET /relations/locations/mine` sert
+  `source` (additif) ; `location:share-update` sur un point choisi rend `SHARED_LOCATION_FIXED_POINT` sans rien écrire ni
+  servir. Le lecteur ne reçoit rien de la source.
+- `acceptsManualSource` n'est PAS annoncé : « Choisir sur la carte » reste éteint tant qu'iOS et Android ne lisent pas la
+  source servie (moitié client de #20087) — sinon le défaut M2 deviendrait atteignable.
+- Audit adversarial : non bloquant tant que `acceptsManualSource` n'est pas annoncé. Corrigés dans le lot : un
+  démarrage AVEC position SANS source ne remplace plus un point choisi (`FIXED_POINT` ; « device » doit être dit), et un
+  point choisi ne garde ni mouvement ni précision réelle. Suivi #20115 (sortie du fantôme muette pour un point choisi,
+  courses mise à jour / démarrage), à solder AVANT l'annonce.
+- Prochain lot : moitié client de #20087 (iOS + Android : un partage servi `manual` réuni ne republie jamais la position
+  de l'appareil ; « Partager » depuis l'appareil devant un point choisi demande), puis #20115, puis annoncer
+  `acceptsManualSource` (#19557), puis #20054, #20056, #20086.
+
+## 2026-11-21 — réveil de 1 h : moitié client de #20087 (iOS)
+
+- Reprise : #20116 fusionnée (7495763da). Aucune PR de la routine ouverte. Branche `claude/cercles-20087-source-cliente`
+  réservée avant toute écriture.
+- Constat : seul iOS sait CHOISIR un point (#19558). Le web et Android ne connaissent pas le point choisi ; la passerelle
+  les protège déjà (`SHARED_LOCATION_FIXED_POINT`), il leur manque de lire la source et de demander : suivi #20126.
+- Lot iOS : le SDK lit `source` dans la relecture (inconnue ⇒ manual, absente ⇒ rien ne change) et ne fait voyager
+  `source: 'device'` que pour REMPLACER un point choisi (`replacesChosenPoint`) — une passerelle d'avant #20116 refuse la
+  clé, et seule une passerelle qui sert un point peut en avoir un à remplacer. La liste réunie suit la source servie ; un
+  point choisi ailleurs arrête le suivi de l'appareil ; « Partager » devant un point choisi rend `.replacesChosenPoint`
+  sans rien envoyer ni demander à l'appareil, la feuille demande « Montrer ta position réelle ? » puis rejoue.
+- Le fichier de test neuf n'a pas pu être inscrit au projet (`ios-xcodegen-sync` désactivé) : la classe
+  `SharedLocationServedSourceTests` vit dans `SharedLocationRestoredBackupTests.swift`.
+- Gardes iOS : règles maison 42, cohésion rc=0, inscription 2 063, localisation, accent 168/408 ; vitest
+  `packages/shared/__tests__/ci` 216/216. Swift prouvé par `ios.yml` + `sdk-tests.yml` en `workflow_dispatch`.
+- PR #20128. Suivis ouverts par l'audit : #20127 (confirmation liée au partage montré), commentaire sur #20115.
+
+## 2026-11-21 — réveil de 5 h : fusion de #20128
+
+- Reprise : `ios.yml` (44850786079), `sdk-tests.yml` (44850788553) et `ci.yml` (44850791219) VERTS sur ccd964264.
+  Une autre session a fusionné `dev` dans la branche à 4 h 47 (c2185cdfc) ; `origin/dev` (36970d31d, trois commits de
+  passerelle sans recouvrement) refusionnée à la main, sans conflit.
+- Gardes iOS sur l'arbre fusionné : règles maison 42, cohésion rc=0, inscription 2 063, accent 168/408, catalogue JSON
+  valide. PR fusionnée dans `dev`, #20087 fermée à la main.
+- Prochain lot : #20115 (sortie du fantôme pour un point choisi) avant d'annoncer `acceptsManualSource` (#19557), puis
+  #20126 (web + Android), #20127, #20054, #20056, #20086.
+
+## 2026-11-21 — réveil de 7 h : lot #20115 (point choisi après le fantôme, courses)
+
+- Reprise : aucune PR de la routine ouverte. Branche `claude/cercles-20115-fantome-point-choisi`, passerelle seule.
+- Mise en œuvre : à la sortie du fantôme, un point choisi est REJOUÉ (daté de la sortie) au direct et au rattrapage, et
+  sa fin redevient à dire ; une position d'appareil reste retenue jusqu'à la suivante. `fanOut` relit le pointeur avant
+  d'émettre : une mise à jour dont l'éventail est plus lent qu'un point choisi ne sert plus rien. Un démarrage avec
+  position SANS source prend le pointeur à condition qu'il désigne encore la session lue (`claim` avec `expected`,
+  script Lua) : un point choisi arrivé entre-temps n'est jamais remplacé, même un instant (`FIXED_POINT`), et un partage
+  d'appareil qui l'a devancé fait relire et retenter (3 essais, puis `UNAVAILABLE`).
+- Audit adversarial : BLOQUANT sur la première version (une restauration après coup du point choisi défaisait un
+  remplacement `device` légitime) ; corrigé par la prise conditionnelle, qui supprime la fenêtre. Mineurs actés : la
+  sortie du fantôme d'un point choisi part tout de suite (un lecteur flouté apprend l'heure de sortie à l'arrivée de
+  l'événement — c'est ce que l'issue demande) ; la fenêtre résiduelle entre la relecture du pointeur et l'envoi est
+  antérieure au lot et rattrapée par `reconcile`.
+- Gates : suites position 32/32 (401 tests), `tsc` 0, mutation de la prise conditionnelle ⇒ 2 témoins rouges, script
+  Lua joué une fois contre un vrai `redis-server` local (hors dépôt).
+- Prochain lot : annoncer `acceptsManualSource` (#19557, avec les préconditions du commentaire de #20115 : schéma de
+  `ownSharedLocationSchema`, plancher `MIN_APP_VERSION`), puis #20126 (web + Android), #20127, #20054, #20056, #20086.
+
+## 2026-11-21 — réveil de 11 h : annoncer « Choisir sur la carte » (#19557)
+
+- Reprise : aucune PR de la routine ouverte ; #20173 (#20115) fusionnée par le porteur à 9 h 46. Aucune branche vivante
+  n'écrit `routes/relations/locations.ts`.
+- Lot : la dernière moitié de #19557. `GET /relations/locations/mine` sert `acceptsManualSource: true`, avec ou sans
+  partage en cours (`servedOwnSharedLocation`), et `ownSharedLocationSchema` le DÉCLARE — sans quoi fast-json-stringify
+  l'aurait retiré (précondition 1 du commentaire de #20115). `SharedLocationOwnSnapshot` le porte, additif.
+- Précondition 2 (plancher `MIN_APP_VERSION`) : NON posé, par mesure. « Choisir sur la carte » (#19558, 18 nov.) et la
+  lecture de la source (#20128, 21 nov.) sont tous deux sous `MARKETING_VERSION` 1.1.8 : aucun plancher de version ne les
+  sépare. Le seul effet d'un binaire intermédiaire est un échec générique devant un point choisi depuis un AUTRE appareil
+  (la passerelle refuse, `FIXED_POINT`) — aucune fuite. Précondition 3 (repli `INVALID`) : sans objet dès l'annonce,
+  le client ne proposant le point choisi qu'à une passerelle qui l'accepte.
+- Web et Android ne lisent pas l'annonce (ils n'ont pas de point choisi) : leur part reste #20126.
+- Gates : témoin de sérialisation 3/3, mutation (clé retirée du schéma) ⇒ 2 rouges ; suites position + routes de
+  relations 35 suites / 444 tests ; `tsc` 0.
+- Prochain lot : #20126 (web + Android lisent la source servie), puis #20127, #20054, #20056, #20086.
+
+## 2026-11-21 — réveil de 13 h : la moitié web de #20126 (un point choisi ne se remplace pas en silence)
+
+- Reprise : la PR #20202 (#19557, annoncer `acceptsManualSource`) était menée par une autre session vivante (fusion de
+  `dev` et CI relancée à 13 h 03) : ce réveil n'y touche pas. Aucune branche n'écrit `apps/web/src/lib/shared-locations`.
+- Lot : web seul de #20126. Le web lit `source` sur `GET /relations/locations/mine` (inconnue ⇒ `manual`, absente ⇒
+  rien) ; devant un point choisi l'onglet ne suit plus la position et n'en envoie aucune (marque `<clé>.fixedPoint`,
+  relue au rechargement et entre onglets) ; un relevé refusé `FIXED_POINT` coupe le suivi et relit ; « Partager » rend
+  `replaces-chosen-point` sans demander de relevé ni rien envoyer, la fiche demande « Montrer votre position réelle ? »
+  (« Garder le point choisi » en premier), puis rejoue le même choix avec `source: 'device'`. Un démarrage refusé
+  `FIXED_POINT` (point choisi ailleurs pendant l'envoi) relit et demande. « Arrêter » devant un point choisi republie la
+  liste seule et ne se replie jamais sur la position de l'appareil.
+- Audit adversarial : non bloquant. Corrigé dans le lot : trois gardes de l'onglet que la passerelle seule tenait ont
+  leur témoin (relevé en vol après la marque, suivi non rallumé par un retrait, aucun repli sur la position devant un
+  point choisi) ; une source absente lève la marque (une passerelle d'avant ne sert jamais de point choisi) ; un refus
+  `FIXED_POINT` à l'envoi rend `received` tel qu'il était ; la liste vidée par l'échéance lève la marque ; l'écran
+  redemande au lieu d'afficher le titre en toast. Noté : une source inconnue se lit `manual` (choix fail-closed).
+- Android : issue de suivi #20212 (même milestone). La confirmation liée au partage montré et les noms concernés restent
+  #20127.
+- Gates : `bun test` complet 34 928 verts, 2 rouges dont 1 hérité (`act-leak-guard`, rouge sans le lot) et 1 corrigé
+  dans le lot (cliquet des boutons sans réponse d'appui : `active:scale-[0.98]` sur les deux boutons neufs) ; `tsc` 0 ;
+  `vite build` vert ; poids vert ; les gates navigateur (verbosité, Playwright) ne tournent pas en conteneur, ils se
+  prouvent en CI.
+- Prochain lot : #20212 (Android), puis #20127, #20054, #20056, #20086.
+
+## 2026-11-21 — réveil de 15 h : Android lit la source servie (#20212)
+
+- Reprise : la PR #20214 (moitié web de #20126) est menée par le réveil de 13 h, sa CI `ci.yml` en file depuis 14 h 27 :
+  ce réveil n'y touche pas (un push annulerait le run) ; elle a été fusionnée dans `dev` pendant ce réveil (711e1cafc9).
+  Aucune branche vivante n'écrit les chemins Android de la position.
+- Lot : #20212, iso iOS (#20087) et web (#20126). `:core:model` lit `source` (inconnue ⇒ point choisi, absente ⇒ rien ne
+  change), `SharedLocationRoster` garde le point choisi (survit au lancement, s'éteint sans personne), `FIXED_POINT` se lit,
+  et seul un démarrage avec position ET accord porte `source: 'device'`. Le centre ne suit ni n'envoie devant un point
+  choisi, ne republie jamais sa position en repli (tout s'arrête plutôt), et un refus `FIXED_POINT` (relevé ou démarrage)
+  coupe le suivi et relit. La fiche d'un ami demande « Montrer ta position réelle ? », le choix fait attendant la réponse.
+- Libellés : titre, confirmer et garder adoptés du catalogue iOS ; le message iOS (111 caractères en français) aurait
+  fait monter le cliquet de verbosité d'`android:feature/profile` — il est remplacé par une phrase Android de moins de
+  80 caractères dans les 7 langues.
+- Gates locaux : `jvm-check` `:core:model` (`*SharedLocation*`, 7 classes dont la nouvelle, 0 échec), verbosité verte,
+  chaînes générées à jour. Centre, ViewModel et Compose se prouvent par `android.yml` sur la PR.
+- Prochain lot : #20127 (confirmation liée au partage montré, puis web et Android), #20054, #20056, #20086.
+
+## 2026-11-21 — réveil de 17 h : la confirmation vaut pour le partage montré, sur iOS (#20127)
+
+- Reprise : aucune PR de la routine ouverte ; #20230 (Android lit la source servie, #20212) fusionnée par le porteur à
+  17 h 11. Aucune branche vivante n'écrit `apps/ios/Meeshy/Features/SharedLocation`.
+- Lot : la moitié iOS de #20127 (iOS est la référence). La question « Montrer ta position réelle ? » porte
+  `SharedLocationPointReplacement` — le `startedAt` servi (relu, ou rendu par l'accusé du démarrage) et ceux qui voient le
+  point. La feuille le rend à `share(replacing:)` ; le centre RELIT alors le partage servi, même s'il l'a déjà lu, et ne
+  fait partir la position réelle que si le démarrage est le même et que personne n'a été ajouté depuis (une personne
+  sortie ne rend pas la réponse caduque) ; sinon rien ne part et la question se repose avec la liste à jour. Le message
+  nomme trois personnes au plus, dans l'ordre de la feuille, puis « et N autres » (inconnus d'ici compris) — deux clés
+  neuves en sept langues, dont une plurielle.
+- Web et Android : issue de suivi #20248 (même milestone).
+- Gates locaux : `check_localization.py`, `check_house_rules.sh` (42 règles), `check_cohesion_budget.sh`,
+  `check_test_registration.sh`, couleurs codées en dur : verts. iOS ne compile pas en conteneur : preuve par la CI de la
+  PR (`ios.yml`, `sdk-tests.yml` en `workflow_dispatch`).
+- Prochain lot : #20248 (web + Android), puis #20054, #20056, #20086.
+
+## 2026-11-21 — réveil de 21 h : la moitié web de #20248 (la confirmation vaut pour le partage montré)
+
+- Reprise : la PR #20250 (moitié iOS de #20127, tête b4067fea0) attend sa CI iOS (build en cours depuis 21 h 11, tranches
+  SDK en file) : ce réveil n'y pousse rien (un push annulerait le run). Aucune branche n'écrit les chemins web du lot.
+- Lot : web de #20248, iso `SharedLocationPointReplacement` (#20127). `pointReplacementOps` (démarrage servi + ensemble
+  des destinataires ; une personne sortie ne rend pas la réponse caduque) ; le centre garde `servedStart` (relecture et
+  accusé) ; « Partager » devant un point choisi rend `{ kind: 'replaces-chosen-point', asked }`, et la réponse
+  (`replacing`) relit le partage servi sous le verrou des onglets : un autre démarrage ou quelqu'un ajouté ⇒ rien ne
+  part, la question se repose à jour ; relecture en panne ⇒ `offline`. La fiche nomme trois personnes au plus (l'ami
+  de la fiche et les amis acceptés déjà en cache, sans requête), puis « et N autres personnes » ; 3 clés × 7 langues.
+- Audit adversarial : non bloquant. Corrigé dans le lot : une question posée après un rechargement relit d'abord le
+  démarrage servi (sinon une confirmation de trop) ; commentaire périmé. Le jeton ne voyage pas jusqu'à la passerelle
+  (fenêtre d'un aller-retour, iso iOS) : c'est #20249.
+- Gates : suites position + fiche 197/197 ; suite web complète 34 978 verts, 1 rouge hérité (`act-leak-guard`) ;
+  `tsc` 0 ; `vite build` et poids verts ; mutation (démarrage ignoré) ⇒ 3 rouges. Les gates navigateur
+  (`check-profile`, Playwright) ne tournent pas en conteneur.
+- Android : reste à faire sous #20248. Prochain lot : #20250 à fusionner, puis Android de #20248, #20249, #20054, #20056.
+
+## 2026-11-22 — réveil de 3 h : la moitié Android de #20248 (la confirmation vaut pour le partage montré)
+
+- Reprise : la PR #20250 (moitié iOS de #20127, tête 37d0ba52d, `ci.yml` vert) attend toujours sa CI iOS et SDK, en file
+  depuis 1 h 50 UTC (65 runs en file) : ce réveil n'y pousse rien (un push annulerait la file). Aucune branche n'écrit les
+  chemins Android de la position.
+- Lot : Android de #20248, iso `SharedLocationPointReplacement` (iOS #20127, web #20278). `:core:model` porte la question
+  (démarrage servi + destinataires, une personne sortie tolérée) et son audience (trois noms au plus, puis le compte) ;
+  `ReplacesChosenPoint` porte la question ; `share(replacing = …)` relit TOUJOURS le partage servi et la repose à jour si un
+  autre démarrage a eu lieu ou si quelqu'un a été ajouté — rien ne part, aucun relevé n'est demandé ; relecture en panne ⇒
+  `OFFLINE`. `servedStart` suit le dernier démarrage nommé (relu ou accusé), effacé au changement de compte et au `wipe`.
+  La fiche nomme la personne de la fiche et les amis du carnet GARDÉ (`AcceptedContactsSource.cached`, aucune requête),
+  puis « et N autres personnes » (`joinParticipantNames`, ICU, rendu public dans `sdk-ui`).
+- Libellés : les clés iOS `messageNamed` / `others` ne sont pas encore sur `dev` (#20250 non fusionnée) : deux libellés
+  Android écrits à la main, sous 80 caractères dans les 7 langues ; cliquet de verbosité vert, chaînes générées à jour.
+- Gates locaux : `jvm-check` `:core:model` `*SharedLocationPointReplacement*` 6/6. Centre, ViewModel et Compose se
+  prouvent par `android.yml` sur la PR.
+- Audit adversarial : non bloquant. Corrigé dans le lot : une réponse prend la position AVANT de relire (iso le web ;
+  iOS relit avant le relevé, et un point relancé ailleurs pendant l'attente du GPS serait écrasé), la fiche compose ses
+  noms par une loi testée. Noté : la passerelle n'accepte pas de `startedAt` attendu (fenêtre d'un aller-retour, #20249) ;
+  iOS et le web nomment un nom vide là où Android l'écarte.
+- Prochain lot : fusionner #20250 dès sa CI iOS verte (fermer #20127 à la main), puis #20249, #20054, #20056.
+
+## 2026-11-22 — réveil de 7 h : la moitié passerelle de #20249 (un démarrage nomme le partage qu'il remplace)
+
+- Reprise : la PR #20309 (Android de #20248) a été fusionnée dans `dev` à 5 h 39 et #20248 est fermée. La PR #20250
+  (iOS de #20127, tête 6935d929d) est menée par une autre session vivante, sa CI iOS et SDK en file depuis 5 h 43 : ce
+  réveil n'y pousse rien. Aucune branche n'écrit les chemins du lot.
+- Lot : passerelle de #20249. Un démarrage peut porter `expectedStartedAt` (le `startedAt` du partage MONTRÉ dans la
+  confirmation « Montrer ta position réelle ? ») ; si le partage servi ne le porte plus (un autre appareil a démarré,
+  ou plus de partage), la passerelle refuse `SHARED_LOCATION_STARTED_ELSEWHERE` sans rien appliquer. La prise est alors
+  conditionnée au pointeur lu (#20115) et le nom se revérifie à chaque pointeur qui bouge ; une liste seule publiée
+  ailleurs garde `startedAt`, donc le démarrage relit et passe. Clé additive, annoncée par `acceptsExpectedStart` sur
+  `GET /relations/locations/mine` ; sans la clé, rien ne change.
+- Audit adversarial : non bloquant. Corrigé dans le lot : deux démarrages dans la même milliseconde portaient le même
+  `startedAt`, donc le même nom (la personne ajoutée ailleurs disparaissait encore) ; `startedAt` est désormais
+  strictement postérieur à celui du partage remplacé, relu après la prise si le pointeur a bougé. Pour les lots clients :
+  sur `INVALID` après avoir envoyé la clé, relire et redemander (jamais renvoyer sans la clé) ; renvoyer `startedAt` tel
+  que servi ; `STARTED_ELSEWHERE` couvre aussi « le partage s'est arrêté ».
+- Gates : voir la PR. Clients (iOS, web, Android) : restent sous #20249, un lot chacun.
+- Prochain lot : web de #20249 (envoyer la clé sur `acceptsExpectedStart`, relire et redemander sur `STARTED_ELSEWHERE`),
+  puis Android, puis iOS après #20250 ; #20308, #20054, #20056.
+
+## 2026-11-22 — réveil de 9 h : la moitié web de #20249 (une réponse nomme le partage montré)
+
+- Reprise : #20250 (iOS de #20127) et #20329 (passerelle de #20249) ont été fusionnées dans `dev` ; #20127 est fermée.
+  Aucune branche vivante n'écrit les chemins web de la position.
+- Lot : web de #20249. La relecture décode `acceptsExpectedStart` ; une réponse à « Montrer votre position réelle ? »
+  nomme le partage montré (`expectedStartedAt`, le `startedAt` tel que servi, seulement s'il a la forme ISO que la
+  passerelle relit). Sur `STARTED_ELSEWHERE` (partage arrêté compris) ou `INVALID` d'une charge PARTIE avec la clé, rien
+  n'a été appliqué : l'onglet relit, repose la question à jour si un point choisi est encore montré, sinon rend l'échec
+  sans rien relancer (la décision prise ailleurs tient). Jamais renvoyé sans la clé ; le repli sans échéances la garde.
+- Audit adversarial : non bloquant pour la vie privée. Corrigé dans le lot : un refus LOCAL (au-delà du plafond de
+  destinataires) relançait la même question en boucle ; un `startedAt` servi non ISO aurait bouclé de même. Noté, non
+  corrigé : un refus certain efface encore `publishedStart` (comme `fixed-point` avant le lot, sans fuite) ; un partage
+  servi sans `startedAt` part sans la clé (sessions d'avant #18580, comportement d'avant).
+- Gates : voir la PR. Android et iOS de #20249 : un lot chacun.
+- Prochain lot : Android de #20249, puis iOS ; #20308, #20054, #20056.
+
+## 2026-11-22 — réveil de 13 h : la moitié Android de #20249 (une réponse nomme le partage montré)
+
+- Reprise : #20345 (web de #20249) a été fusionnée dans `dev` à 12 h 41 ; aucune PR de la routine ouverte, aucune
+  branche vivante n'écrit les chemins Android de la position.
+- Lot : Android de #20249, iso #20345. La relecture lit `acceptsExpectedStart` (seul un booléen vrai compte) ; le
+  remplacement d'un point choisi porte `expectedStartedAt` (le `startedAt` tel que servi, forme ISO seulement), le repli
+  sans échéances le garde. Sur `STARTED_ELSEWHERE` (arrêt compris) ou `INVALID` d'une charge partie avec la clé, rien
+  n'a été écrit : l'appareil relit, repose la question à jour si un point choisi est encore montré, sinon rend le refus
+  sans rien relancer ; une relecture en panne rend « hors ligne ». Une passerelle relue sans l'annonce fait repartir la
+  charge d'avant. La fiche affiche le nouveau refus comme les autres échecs : aucune chaîne nouvelle.
+- Banc d'essai : `SharingDevice` sort de `SharedLocationSharingSyncTest` (1153 → 1052 lignes) et gagne `onStart` (ce qui
+  se passe ailleurs pendant que le démarrage voyage).
+- Gates : modèles Kotlin (`jvm-check`, `SharedLocation*`) verts ; le centre se prouve par `android.yml` sur la PR.
+- Prochain lot : iOS de #20249, puis #20308, #20054, #20056.
+
+## 2026-11-22 — réveil de 15 h : la moitié iOS de #20249 (une réponse nomme le partage montré)
+
+- Reprise : #20398 (Android de #20249) a été fusionnée dans `dev` à 14 h 48 ; aucune PR de la routine ouverte, aucune
+  branche vivante n'écrit les chemins iOS de la position.
+- Lot : iOS de #20249, iso #20345 (web) et #20398 (Android). SDK : `SharedLocationOwnSnapshot.acceptsExpectedStart` (seul
+  un booléen vrai compte), `SharedLocationStartRequest.expectedStartedAt` (ne part qu'avec `replacesChosenPoint` et une
+  position, gardé par les replis sans options, sans échéances et sans mouvement), `SharedLocationSendOutcome.startedElsewhere`,
+  `SharedLocationWireInstant.isWire` (forme `toISOString` seulement). Centre : la réponse nomme le `startedAt` servi sur
+  `acceptsExpectedStart` ; sur `STARTED_ELSEWHERE` (arrêt compris) ou `INVALID` d'une charge partie avec la clé, rien n'a
+  été écrit : l'appareil relit, repose la question à jour si un point choisi est encore montré, sinon rend le refus sans
+  rien relancer ; une relecture en panne rend « hors ligne » ; un `INVALID` que la clé n'explique pas se dit sans reposer
+  la même question. Aucune chaîne nouvelle.
+- Gates : voir la PR (gardes iOS texte et `packages/shared/__tests__/ci` verts ; compilation et tests par la CI iOS).
+- Avec ce lot, les trois clients et la passerelle portent #20249 : l'issue se ferme à la fusion.
+- Prochain lot : #20308, puis #20054, #20056.
+
+## 2026-11-22 — réveil de 19 h : la moitié web de #20416 et de #20308
+
+- Reprise : #20417 (iOS de #20249) attend toujours un Mac (construction iOS en file depuis 16 h, tranche 2 du SDK
+  aussi ; sa tranche 6 rouge vient de témoins étrangers corrigés sur `dev` par b35a94491). Rien à pousser sur sa branche
+  tant que ces envois attendent : un nouvel envoi remplacerait celui en file. Ce réveil prend la moitié WEB de #20416 et
+  de #20308, qui ne touche aucun chemin iOS.
+- Lot : un refus certain (`invalid`, `fixed-point`, `started-elsewhere`, tous rendus par la passerelle avant toute
+  écriture) ne fait plus oublier `publishedStart` ; seul un refus douteux (accusé perdu, panne) l'efface encore. Avant,
+  un « démarré ailleurs » faisait adopter le partage de l'autre appareil comme celui d'ici, et deux appareils publiaient.
+  Un nom vide ou blanc ne se nomme plus dans « Montrer votre position réelle ? » (iso Android).
+- Point 1 de #20416 tranché côté passerelle : `/mine` et le démarrage relisent par le même pointeur et la même
+  ouverture ; un témoin prouve que tout partage nommé par la relecture est accepté par un démarrage qui le nomme (point
+  frais, liste seule republiée, échéance par personne passée, terme à 1 ms). Un terme atteint ENTRE relecture et
+  démarrage rend un refus légitime, et la relecture ne nomme alors plus rien : pas de boucle.
+- Audit adversarial : non bloquant. Noté : `NOTHING_WRITTEN` est une liste écrite à la main, sans lien testé avec les
+  sites de la passerelle.
+- Gates : web `bun test` 35 167 verts, 1 rouge hérité (`act-leak-guard`) ; `tsc` web et passerelle à 0 ; passerelle
+  `sharedLocationRelay.demarrage-attendu` 14/14.
+- Reste : iOS et Android de #20416 (point 2) et iOS de #20308, après la fusion de #20417.
+- Prochain lot : fusionner #20417 quand ses Mac passent, fermer #20249 ; puis iOS + Android de #20416, iOS de #20308,
+  #20054, #20056.
+
+## 2026-11-22 — réveil de 21 h : la moitié Android de #20416 (point 2)
+
+- Reprise : #20431 (web de #20416 et #20308) a été fusionnée dans `dev`. #20417 (iOS de #20249) est menée par une autre
+  session vivante (merge de `dev` 3023fab02, SDK relancé à 20 h 54 UTC) : ce réveil n'y pousse rien. Aucune branche
+  n'écrit les chemins Android de la position.
+- Lot : Android de #20416, point 2, iso #20431. Un refus certain (`INVALID`, `FIXED_POINT`, `STARTED_ELSEWHERE`, rendus
+  par la passerelle avant toute écriture) ne fait plus oublier `publishedStart` ; un refus douteux l'oublie encore. Avant,
+  un « démarré ailleurs » faisait prendre le partage de l'autre appareil pour celui d'ici. Le point 1 de #20416 est
+  tranché côté passerelle (#20431) ; Android n'a pas le défaut de #20308 (il écarte déjà un nom vide).
+- Audit adversarial : non bloquant. Vérifié dans la passerelle : les trois refus sortent avant toute écriture, ou après
+  suppression d'une session jamais pointée (sinon `UNAVAILABLE`, refus douteux) ; le repli sans échéances ne change rien.
+- Gates : `sdk-core` ne se construit pas en conteneur (dépôt libsignal refusé) : `android.yml` sur la PR fait foi.
+- Reste : iOS de #20416 (point 2) et de #20308, après la fusion de #20417.
+- Prochain lot : fusionner #20417 et fermer #20249 ; puis iOS de #20416 et #20308 ; #20054, #20056.
+
+## 2026-11-22 — réveil de 23 h : web de #19883 (personne ne cache personne sur la carte)
+
+- Reprise : #20441 (Android de #20416) fusionnée. #20417 (iOS de #20249) est menée par une autre session (3023fab02,
+  iOS et SDK en file depuis 20 h 54 UTC) : ce réveil n'y pousse rien. Les lots iOS de #20416, #20308, #20054 attendent
+  sa fusion (mêmes fichiers).
+- Lot : web de #19883, iso `LocationMapFan.spread` (iOS). À la précision « ville », toutes les positions servies
+  tombaient au même centre et une seule épingle restait visible. `spreadPins` (`apps/web/src/lib/map/fan.ts`) ouvre en
+  éventail les épingles qui se recouvrent (écart ≥ diamètre + 4 px), stable quel que soit l'ordre servi ; le flou reste
+  centré sur la position SERVIE, chaque épingle garde le cercle de SA personne. Rien de nouveau ne part du serveur.
+- Audit adversarial : non requis (affichage pur de positions déjà servies, aucun accès ni chiffrement touché).
+- Gates : web `bun test` 35 179 verts, 2 rouges hérités (focal-row, act-leak-guard) ; `tsc` web 0.
+- Reste : Android de #19883 = #19884.
+- Prochain lot : fusionner #20417 et fermer #20249 ; puis iOS de #20416 / #20308, #19884, #20054, #20056.
+
+## 2026-11-23 — réveil de 01 h : Android de #19883 (#19884, personne ne cache personne sur la carte)
+
+- Reprise : #20449 (web de #19883) fusionnée, #19883 fermée. #20417 (iOS de #20249) est toujours menée par une autre
+  session (3023fab02, iOS et SDK en file depuis 20 h 54 UTC) : ce réveil n'y pousse rien. Aucune branche n'écrit les
+  chemins de la carte Android.
+- Lot : #19884, iso `LocationMapFan.spread` (iOS) et `spreadPins` (web). `SharedLocationsFan` (`:core:model`) ouvre en
+  éventail les épingles qui se recouvrent à l'écran et les repose sur la projection `SlippyMap` du zoom courant ; une
+  épingle seule garde exactement sa position servie. La carte plein écran et la section de la fiche des cercles ne
+  superposent plus leurs épingles (décalage de 6 dp). Rien de nouveau ne part du serveur.
+- Audit adversarial : non requis (affichage pur de positions déjà servies).
+- Gates : `jvm-check -PjvmCheckModelOnly` `SharedLocationsFanTest` 6/6 (rouge à la compilation avant le code),
+  `SharedLocationsMapTest` 6/6 ; Compose prouvé par `android.yml` sur la PR #20463.
+- Prochain lot : fusionner #20417 et fermer #20249 ; puis iOS de #20416 / #20308, #20054, #20056.
+
+## 2026-11-27 — réveil de 13 h : web de #19888, chaque épingle dit ce que vit la personne
+
+- Reprise : aucune PR de la routine ouverte. Le journal s'était arrêté le 2026-11-23 ; entre-temps, d'autres sessions
+  ont fusionné l'alerte « un Sang s'approche » (#20540) et réservé `claude/cercles-20542-purge-alerte-sang` (#20542).
+  #20514 (découpage iOS du partage de position, ouverte depuis le 2026-11-24) écrit les fichiers iOS de
+  `SharedLocation/` : les lots iOS de #20416, #20308 et #20054 lui cèdent. #19682 attend toujours la décision du porteur.
+- Lot : la part « épingles vivantes » de #19888, iso `PeerLiveOverlays` (iOS #19885). Chaque épingle de la carte des
+  cercles porte l'écoute (bandeau défilant), la batterie, le téléphone injoignable (qui prime sur la batterie),
+  « En appel » et l'alerte d'inactivité, lus dans leurs caches tels que servis à ce lecteur, et les dit dans le nom de
+  l'épingle. `usePinLife` / `pinLifeLabel` (`apps/web/src/lib/shared-locations/pin-life.ts`). Rien de nouveau ne part
+  du serveur ; aucune requête de plus.
+- Audit adversarial : non requis (affichage de signaux déjà servis et déjà tronqués par la passerelle).
+- Gates : témoins `shared-locations-map-pin-life` 7/7 (5 rouges avant le code) ; web `bun test` 35 585 verts, 1 rouge
+  hérité (`act-leak-guard`) ; `tsc` web 0.
+- Reste de #19888 : commandes dans la zone sûre, « Autour de toi » et la fiche rangeables, appui long ⇒ talkie,
+  chrome lisible sur fond clair. La chute (#18748) n'a pas encore de glyphe d'avatar sur le web.
+- Prochain lot : le reste de #19888 (feuilles rangeables + talkie à l'appui long) ; iOS de #20416 / #20308 / #20054
+  dès que #20514 est fusionnée ou abandonnée.
+
+## 2026-11-27 — réveil de 13 h (second, en parallèle) : le témoin du relais talkie se compte en travail (#20130)
+
+- Reprise : aucune PR de la routine ouverte ; #20417 et #20463 sont fusionnées. Le lot suivant (iOS de #20416 point 2
+  et #20308) est CÉDÉ : #20514, ouverte par une autre session, découpe `SharedLocationSharingCenter.swift` en huit
+  fichiers et n'est pas fusionnée. Ce réveil prend #20130, qui ne touche aucun de ces chemins.
+- Lot : le témoin « p95 sous 5 ms sur 300 fragments » (horloge murale, sans marge, `dev` rouge au hasard) devient un
+  compte de TRAVAIL. Sur 300 fragments : 300 lectures du cache de coupure, 0 appel à la porte, 0 au compteur de débit ;
+  et le fragment part dans les microtâches qui suivent la lecture, sans aucune attente de plus. Rouge prouvé par
+  mutation : un `judge` par fragment rend `judge: 300` ; un `setImmediate` après la lecture rend `[0, 0]` au lieu de
+  `[0, 1]`. Le code du relais ne change pas.
+- Audit adversarial : non requis (témoin seul, aucun accès ni chiffrement touché).
+- Gates : passerelle `bun run test` talkie 216/216 (10 suites) ; `tsc` passerelle 0.
+- Prochain lot : quand #20514 est fusionnée, iOS de #20416 (point 2) et de #20308 sur les fichiers découpés ; puis
+  #20054, #20056.
+
+## 2026-11-27 — réveil de 13 h (second run, même heure) : la liste dit la vie de la personne (#20658)
+
+- Collision : ce run a écrit la même tranche de #19888 en parallèle du run ci-dessus, qui a fusionné le premier
+  (867e62f8b, plus complet : appel et inactivité en plus). Selon la règle « celui qui a payé le second cède », ce run
+  a repris la version de `dev` et n'a gardé que ce qu'elle ne faisait pas.
+- Lot : #20658. La ligne de la liste des positions dit la même vie que le nom de l'épingle (`usePinLife` /
+  `pinLifeLabel`), y compris pour une personne hors de l'emprise, dont l'épingle n'est pas posée.
+- Gates : `shared-locations-map-pin-life` 9/9 (2 rouges avant le code), `shared-locations-map-view` vert ; `tsc` web 0.
+
+## 2026-11-27 — réveil de 14 h : une alerte de proximité entre Sangs ne survit pas (#20542)
+
+- Reprise : #20417 (iOS de #20249) fusionnée le 23/11, #20463 (Android de #19883) aussi. Aucune PR de la routine
+  ouverte. Les lots iOS de position (#20416 point 2, #20308, #20054, #20056) touchent
+  `SharedLocationSharingCenter.swift` et `SharedLocationRosterStore.swift`, que la PR brouillon #20514 (découpage par
+  responsabilité, autre session) a déjà écrits : ce réveil cède et prend un lot serveur.
+- Lot : #20542. L'effacement de l'historique retire toute alerte `blood_proximity` qui nomme le titulaire (chez tous ses
+  Sangs) et celles de sa cloche ; retirer `location.proximity` à un Sang retire chez lui les alertes qui nomment le
+  titulaire. Lignes supprimées puis annoncées (`notification:deleted`, révocation push). Index TTL PARTIEL sur
+  `Notification.expiresAt` au seul type `blood_proximity` (`2026-11-27-notification-blood-proximity-ttl.mongodb.js`) :
+  à jouer sur le staging ; en production, feu vert du porteur et sauvegarde vérifiée d'abord.
+- PR : #20698 (vers `dev`). Suivis de l'audit : #20697.
+- Prochain lot : #20514 fusionnée ou abandonnée ⇒ iOS de #20416 / #20308, #20054, #20056 ; sinon un lot web/serveur
+  du jalon 2 (#20540 suites, #19888).
+
+## 2026-11-27 — réveil de 13 h : #20542 (une alerte « un Sang s'approche » ne laisse pas de copie)
+
+- Reprise : aucune PR de la routine ouverte ; #20417 et #20463 fusionnées le 23, #20249 et #19884 fermées. Les lots
+  iOS de la position (#20416 point 2, #20308, #20054, #20056) CÈDENT : la PR #20514 (brouillon d'une autre session)
+  découpe `SharedLocationSharingCenter.swift` et ses voisins, les mêmes fichiers.
+- Lot : #20542, constat C3 de l'audit de #20540, passerelle seule (aucun client ne garde ces lignes à part).
+  `bloodProximityNoticeRetention.ts` : les alertes échues partent (balayage horaire, armé par `BLOOD_LOCATION_ENABLED`,
+  éteint en production : aucune purge de production sans décision) ; l'effacement de l'historique efface les alertes
+  qui nomment la personne chez tous ses Sangs et celles qu'elle a reçues (une purge en échec fait échouer
+  l'effacement) ; retirer `proximityShared`, ou tomber sous le Sang (baisse, rupture, course du rituel, blocage),
+  efface chez l'autre les alertes qu'il tenait de ce sens. Retraits silencieux. Choix : purge ciblée plutôt qu'index
+  TTL, pour ne pas poser de migration ni toucher aux autres types de notification.
+- Témoins jugés sur des documents (`helpers/notification-raw-store.ts`), ROUGE prouvé par mutation sur chaque chemin.
+- Audit adversarial : non bloquant. Corrigés dans le lot : l'effacement passe AVANT l'écriture du retrait (sinon un
+  échec n'était plus jamais soldé au rejeu), le magasin de test refuse un `userId` en chaîne nue, un en-tête à jour.
+  Suivis ouverts : #20688 (départ d'un compte), #20689 (alerte en vol après un retrait).
+- Une session parallèle a fusionné le web de #19888 (épingles vivantes, #20693) pendant ce lot : les deux entrées du
+  27 coexistent, `dev` gardée telle quelle à la fusion.
+- Collision sur #20542 même : #20698 (autre session) a fusionné à 13 h 34 un retrait jumeau
+  (`bloodProximityRetraction.ts`, index TTL partiel, lignes supprimées PUIS annoncées). Sa session a cédé et proposé
+  de converger ici. Site UNIQUE désormais `bloodProximityRetraction.ts` : sa primitive (`findRaw` + `deleteMany` +
+  annonce `notification:deleted` / révocation push, qui retire aussi la copie de l'écran du lecteur) sert les quatre
+  gestes ; ce lot y ajoute la chute sous le Sang (avant l'écriture) et la purge horaire, garde du TTL tant que sa
+  migration n'est pas jouée ; `bloodProximityNoticeRetention.ts` est retiré. Le silence cède à l'annonce : la ligne
+  disparaît de toute façon de la liste du lecteur, et l'annonce efface en plus la bannière. Le retrait du réglage
+  devient strict (une panne répond en erreur, le rejeu le solde) au lieu d'être avalé.
+- Prochain lot : le reste de #19888 (feuilles rangeables, talkie à l'appui long) ou #20130 ; iOS de la position dès que
+  #20514 est fusionnée ou abandonnée.
+
+## 2026-11-27 — réveil de 13 h : web de #17990 (couper toutes les invitations « ensemble »)
+
+- Reprise : #20417 (iOS de #20249) et #20463 (#19884) fusionnées le 2026-11-23 ; aucune PR de la routine ouverte.
+  Les lots iOS de la position (#20416 point 2, #20308, #20054, #20056) restent cédés : #20514 (autre session, ouverte
+  depuis le 2026-11-24) découpe `SharedLocationSharingCenter.swift` et ses voisins.
+- #18539 constaté réglé sur `dev` (échéance arrondie à la seconde, témoins à `t + 5 ms` et `t + 999 ms`, fiche sur une
+  horloge pilotée) : fermée avec la preuve.
+- Lot : `notification.togetherEnabled` (#17023, déjà obéi par `guestReceivesInvitesFrom`) entre dans le port des
+  réglages du web et dans « Notifications », juste après « Recevoir des Bring » : absent = reçues, écrit seul sous
+  `notification`, optimiste avec retour arrière, sept langues. Le libellé dit « vos Proches ne peuvent plus vous
+  inviter » et non « personne » : entre Sangs ayant donné l'accord du palier, la coupure ne ferme pas (#20361).
+- Audit adversarial : non requis (une préférence de réception déjà gardée côté serveur, aucun accès ni chiffrement).
+- Gates : web `bun test` 35 588 verts, 1 rouge hérité (`act-leak-guard`) ; `tsc` web 0 ; `build` 0 ;
+  `check-settings` (quatorze bascules) et `check-interface-language` verts avec `CHROMIUM=/opt/pw-browsers/chromium-1243/…`
+  ; `check-verbosity` vert après un relèvement motivé de `settings` (307 → 330, même convention que #20544). La CI des
+  PR est gelée (`PR_CI_GEL`, jobs sautés) : la preuve du lot est locale.
+- Reste : iOS #17988 et Android #17989 (même interrupteur) ; le talkie global (`talkieEnabled`) n'a pas d'interrupteur
+  web non plus.
+- Prochain lot : #17988 / #17989, ou les lots iOS de la position dès que #20514 est fusionnée.
+
+## 2026-11-27 — réveil de 14 h 40 (heure de Paris) : sur Android, on coupe les invitations « ensemble » d'un Proche (#17989)
+
+- Reprise : les trois runs de 13 h ont fusionné (#20698, #20686, #20696) ; aucune PR de la routine ouverte. Les lots
+  iOS de la position restent cédés à #20514 (brouillon, autre session) ; #20659 (iOS de #20416) est vivante ailleurs.
+- Lot : la part FICHE de #17989. `RelationPersonSettings.togetherBlocked` décodé (absent ⇒ ouvert),
+  `RelationReceptionSetting.TOGETHER` écrit seul (`TogetherBlockBody`, `RelationsApi.setTogetherBlocked`),
+  `CirclePersonSetting.TOGETHER` ouvert dès Proche, juste après le talkie ; la fiche d'un collègue de l'équipe sans
+  lien l'offre aussi (`receptionAt`). Libellé repris du web, sept langues, `android-only` tant qu'iOS (#17988) ne
+  porte pas la clé `circles.settings.blockTogether`.
+- Pas d'explication sous l'interrupteur : le cliquet de verbosité de `:feature:contacts` (9 libellés > 80 car.) la
+  refuse. Le web dit « Elle n'en est pas prévenue » ; l'Android ne le dit pas encore (à ranger derrière un (i)).
+- Audit adversarial : non requis (une préférence de réception déjà gardée côté serveur, aucun accès ni chiffrement).
+- Reste de #17989 : la bascule globale `togetherEnabled`, à poser avec celle des Bring (#18834) dans une section
+  « Réception » des réglages de notification Android, qui n'existe pas encore. iOS : #17988.
+
+## 2026-11-27 — réveil de 14 h 40 : web de #20700 (couper le talkie de tous ses Proches)
+
+- Reprise : le run précédent de ce fil avait été coupé le 26/11 sans rien pousser. Aucune PR de la routine à finir dans
+  ce fil ; #20686, #20693, #20696 et #20698 sont fusionnées. Les lots iOS et Android (#17988, #17989, position) restent
+  cédés : la CI des PR est gelée (`PR_CI_GEL`), donc un lot natif ne se prouve pas avant fusion, et #20514 découpe
+  encore les fichiers iOS de la position.
+- Lot : `notification.talkieEnabled` (#14407, déjà obéi par `talkieGate`) entre dans le port des réglages du web et dans
+  « Notifications », juste après « Recevoir les invitations « ensemble » » : absent = reçu, écrit seul sous
+  `notification`, optimiste avec retour arrière, sept langues. La légende dit « vos Proches ne peuvent plus vous
+  parler » : entre Sangs ayant donné l'accord du palier, la coupure ne ferme pas (#20361).
+- Audit adversarial : non requis (une préférence de réception déjà gardée côté serveur, aucun accès ni chiffrement).
+- Gates : témoins rouges (12) puis verts ; web `bun test` 35 607 verts, 1 rouge hérité (`act-leak-guard`) ; `tsc` web 0 ;
+  `build` 0 ; `check-settings` (quinze bascules) et `check-interface-language` verts ; `check-verbosity` vert après un
+  relèvement motivé de `settings` (330 → 352, même convention que #17990).
+- Reste : iOS et Android du même interrupteur = #20707.
+- Prochain lot : #17988 / #17989 / #20707 quand la CI des PR est rouverte, ou un lot web/serveur du jalon 2.
+
+## 2026-11-27 — réveil de 14 h 36 : web de #19888, l'appui long sur un Proche ou un Sang lui parle par talkie
+
+- Reprise : #20698 (#20542) fusionnée. Le suivi #20697 (retrait des alertes de proximité sur les autres chemins) est
+  cédé : la PR brouillon #20691, d'une autre session, écrit `bloodRitual.ts` et `ritualShareWithdrawal.ts`.
+- Lot : la part « talkie à l'appui long » de #19888, iso `TalkieLongHoldModifier` (iOS #19885). Un toucher sur
+  l'épingle choisit toujours la personne ; tenu 350 ms, l'appui ouvre la voix, qui part tant que le doigt (ou Espace)
+  reste posé, et le relâcher ne choisit personne. Proposé seulement sur le cercle SERVI Proche ou Sang ; un
+  `TALKIE_NOT_ALLOWED` retire la personne ; téléphone injoignable ⇒ message vocal (#20241). Un émetteur pour toute la
+  carte (`useSharedLocationsMapTalkie`), le geste dans `createLongHold` (`lib/talkie/talkie-long-hold.ts`). Rien de
+  nouveau ne part du serveur : le talkie existant, rejugé à chaque appui.
+- Audit adversarial : non requis (aucun nouveau chemin de données ; la passerelle juge le talkie comme avant).
+- Reste de #19888 : commandes dans la zone sûre, feuilles « Autour de toi » et fiche rangeables, chrome sur fond clair.
+- Prochain lot : le reste de #19888 ; iOS de #20416 / #20308 / #20054 dès que #20514 est fusionnée ou abandonnée ;
+  #20697 si #20691 est abandonnée.
+
+## 2026-11-27 — réveil de 15 h 20 : web de #19888, la liste des positions et la fiche se rangent
+
+- Reprise : #20701 (talkie à l'appui long) et #20708 fusionnées ; aucune PR de ce fil ouverte. Les lots natifs restent
+  cédés (CI des PR gelée, #20514 sur les fichiers iOS de la position).
+- Lot : la dernière part web de #19888, iso iOS #19885. « Liste des positions » porte un bouton « Ranger la liste » /
+  « Voir qui est autour » (`aria-expanded`, `aria-controls`) qui range la liste sans retirer aucune épingle ; une fiche
+  fermée se rouvre par « Afficher {name} » tant que la personne partage (rien ne promet une position finie). Sept
+  langues. Zone sûre et chrome sur fond clair : déjà tenus sur le web (en-tête `pt-safe`, carte posée dans la page,
+  commandes sur panneau opaque, jamais de verre) — constaté, rien à changer.
+- Audit adversarial : non requis (affichage seul, aucune donnée ni accès nouveaux).
+- Gates : témoins `shared-locations-map-fold` 7 (3 rouges avant le code) ; web `bun test` 35 627 verts, 2 rouges dont
+  l'hérité `act-leak-guard` et le cliquet d'appui, recalé dans le lot par une réponse d'appui (899 tenu) ; `tsc` web 0 ;
+  `build` 0 ; `check-verbosity` (90 vues), `check-interface-language` et `check-ts-catalog-dead-entries` verts.
+- Reste de #19888 : rien côté web. Android : #19889.
+- Prochain lot : iOS de #20416 / #20308 / #20054 dès que #20514 est fusionnée ; #20697 si #20691 est abandonnée ;
+  sinon un lot web/serveur du jalon 2.
+
+## 2026-11-27 — réveil de 13 h : iOS de #20416 (point 2) et de #20308
+
+- Reprise : le run du 2026-11-25 (volet iOS de #20540, « un Sang s'approche » ouvre la carte des deux) a été poussé
+  sur `dev` (e19d5dc93) sans entrée de journal ; #20540 reste ouverte pour la seule recette à deux téléphones. #20417
+  (iOS de #20249) est fusionnée : les lots iOS de la position sont libres. Aucune branche vivante sur ces chemins.
+- Lot : iOS de #20416 point 2 et de #20308, iso #20431 (web) et #20441 (Android).
+  - Un refus certain (`invalid`, `fixedPoint`, `startedElsewhere`, rendus avant toute écriture) ne fait plus oublier
+    `publishedStart` ; un refus douteux l'oublie encore (`SharedLocationSharingCenter.nothingWritten`).
+  - Une réponse à « Montrer ta position réelle ? » prend la position AVANT de relire le partage servi : un point relancé
+    ailleurs pendant le GPS se voit à la relecture, la question se repose et rien ne part.
+  - Un nom vide ou blanc ne se nomme plus dans la question (`SharedLocationPointReplacement.audience`).
+- Gates locaux : `check_house_rules` (42 règles), `check_cohesion_budget`, `check_test_registration`, garde des couleurs
+  d'accent verts. iOS ne se compile pas en conteneur : la CI iOS de la PR fait foi.
+- Prochain lot : #20054, #20056 ; puis #13934 (écoute + titre défilant) selon la spec.
+
+## 2026-11-27 — réveil de 13 h : Android du mouvement sur la carte (#20665, tranche de #19887)
+
+- Reprise : #20417 (iOS de #20249) et #20463 (#19884) fusionnées. Aucune PR de la routine ouverte. D'autres sessions
+  vivantes tiennent l'iOS de #20416 (`claude/cercles-20416-ios*`), le web de la carte (`claude/cercles-19888-web`, #20658)
+  et « Ensemble » web (#17990) ; #20514 découpe `SharedLocationSharingCenter.swift` : les lots iOS #20308, #20054,
+  #20056 attendent.
+- Lot : #20665 (ouverte ce réveil). Android décode `motion`, le garde jusqu'à l'épingle, le vieillit à 5 min, ne
+  dessine pas l'immobile ; glyphe sur l'épingle (plein écran et fiche), mot dans TalkBack et dans « Autour de toi ».
+  Iso `LocationMotionGlyph` (iOS). Quatre rôles `MeeshyIcons`, quatre chaînes générées du catalogue iOS.
+- Audit adversarial : non requis (affichage d'un champ déjà tronqué par la passerelle).
+- Gates : `jvm-check -PjvmCheckModelOnly` `SharedLocationMotionTest` 6/6 (rouge à la compilation avant le code),
+  `SharedLocationsMapTest` 6/6, `SharedLocationTest` 12/12 ; i18n `--check` et verbosité verts ; Compose par
+  `android.yml` sur la PR #20690.
+- Suivi ouvert : #20692 (Android capte et envoie son mouvement).
+- Prochain lot : fusionner #20690 ; puis #20692, ou les lots iOS de position une fois #20514 et `cercles-20416-ios` fusionnés.
+
+## 2026-11-27 — réveil de 13 h (troisième run, même heure) : la pastille « en ligne » s'éteint après une baisse ou une rupture (#19539)
+
+- Reprise : aucune PR de la routine ouverte depuis le 2026-11-23 (#20463 fusionnée). Les lots iOS de la position
+  (#20416 point 2, #20308, #20054, #20056) touchent `apps/ios/Meeshy/Features/SharedLocation/`, que #20514 (autre
+  session, ouverte, non fusionnée) découpe fichier par fichier : ce réveil cède ces chemins.
+- Lot : #19539, passerelle. Après une baisse sous Ami ou une rupture d'amitié, l'audience de `user:status` excluait
+  déjà l'ancien Ami, donc plus aucune transition ne lui parvenait et il gardait la pastille verte jusqu'à sa propre
+  reconnexion (de même, un Proche baissé à Ami gardait une dernière connexion figée). `presenceAfterDrop.ts`
+  (`services/relations/`) lit la visibilité de chaque sens AVANT l'écriture, la relit APRÈS, et pousse au lecteur
+  dont la présence SERVIE change exactement ce que la loi lui sert désormais : un `user:status` hors ligne sans
+  dernière connexion (ou « en ligne » binaire de Proche à Ami). Branché sur `POST /relations/:userId/level` et sur
+  la rupture d'une demande acceptée. Une baisse qui ne change rien de visible reste muette (RG-07), un tiers ne
+  reçoit rien.
+- `presence:snapshot` : son cache (60 s) garde des données brutes et rejuge la visibilité à l'émission, sans cache
+  d'amis : il ne ressert pas l'ancienne présence. Lu, pas témoigné par un nouveau test.
+- Clients : la charge est celle qu'un Ami reçoit déjà (`lastActiveAt` nul) ; le web l'éteint (témoin ajouté
+  dans `presence-live.test.ts`), iOS (`PresenceManager`) remplace l'entrée telle quelle. Témoins iOS et Android en
+  suivi.
+- Gates : passerelle `relations` + `directory` 606/606, nouveau témoin 8/8 (6 rouges avant le branchement), gardes
+  de présence et de porte d'émission vertes, `tsc` 0 ; web `presence-live` 18/18.
+- Audit adversarial : non bloquant. Corrigé dans le lot : la présence servie se lit sur les sockets au premier plan
+  (`isPresenceOnline` du gestionnaire), plus sur la colonne `User.isOnline` qui retarde ; le rôle passe par
+  `lawRoleOf`. Laissé au porteur : une charge émise À L'INSTANT de la baisse est un signal temporel (RG-07).
+- Prochain lot : après la fusion de #20514, iOS de #20416 / #20308, #20054, #20056 ; sinon #19538 ou #19540
+  (présence et cercles côté passerelle).
+
+## 2026-11-27 — réveil de 13 h (seconde session) : #19571 (un compte suspendu ou supprimé quitte « Mes cercles »)
+
+- Reprise : le journal s'arrêtait au 2026-11-23 ; #20417 et #20463 sont fusionnées, #20249 et #19884 fermées. Aucune PR
+  de la routine ouverte. Les lots iOS de la position (#20416 point 2, #20308, #20054, #20056) touchent
+  `SharedLocationSharingCenter.swift`, que la PR #20514 (autre session, découpage par responsabilité) réécrit : ce
+  réveil les lui cède et prend un lot serveur du jalon 1/2.
+- Lot : #19571. `GET /relations` ne liste plus un lien vers un compte inactif, désactivé ou supprimé en attente de purge
+  (`USABLE_ACCOUNT_WHERE`, une lecture de plus, bornée aux candidats) ; `GET /relations/:userId` le sert comme un inconnu
+  (vue vide, `canRaise` faux, `accessLevel` PUBLIC) par les MÊMES lectures inconditionnelles ; `POST /relations/:userId/level`
+  écrit la baisse et ses effets sur le niveau réel, mais rend et diffuse à mes appareils la vue fermée. Le résumé suit la
+  liste. Le lien n'est ni effacé ni baissé : la réactivation rend le niveau d'avant.
+- Prochain lot : les lots iOS de la position quand #20514 aura fusionné ; sinon un autre lot serveur du jalon (#19539,
+  #19538, #19450).
+
+## 2026-11-27 — réveil de 17 h : une Connaissance née toute seule apparaît aussitôt dans « Mes cercles » (#19538)
+
+- Reprise : trois PR de cercles ouvertes, toutes menées par d'autres sessions (#20690 et #20691 repoussées à 17 h et
+  16 h 33 ; #20662 a une CI lancée à 16 h 41, en file) : ce réveil les cède et prend un lot serveur du jalon.
+- Lot : #19538, passerelle. `evaluateAutoAcquaintance` émet `relation:level-raised` (niveau ACQUAINTANCE) à la room
+  de chacune des deux personnes, avec l'identifiant de l'autre, quand le lien est créé ou relevé, au même endroit que
+  la notification et sous la même condition : une renaissance (préférence rallumée), un retrait silencieux ou une passe
+  sans changement n'émettent rien (RG-07). `RelationWeeklyJob` reçoit `resolveIO`, relu à chaque passe (le job démarre
+  avant Socket.IO) ; `BackgroundJobsManager` le relaie depuis `server.ts`. Un échec d'émission ne défait pas le lien.
+- Clients : aucun changement. Les trois relisent déjà leurs cercles sur `relation:level-raised` (web
+  `discover-circles.tsx`, iOS `CirclesViewModel` et `AvatarCircleDirectory`, Android `CirclesViewModel`), quel que soit
+  le niveau.
+- Gates : nouveau témoin 9/9 (3 rouges avant), passerelle relations + jobs 501/501, socketio + sécurité 3417/3417,
+  `tsc` 0.
+- Prochain lot : #19540 (le filleul apparaît en Ami chez son parrain, même manque d'émission) ; puis les lots iOS de
+  la position quand #20514 aura fusionné.
+- Fusion (2026-11-28, réveil de 1 h 13) : la CI `ci.yml` (`workflow_dispatch` 46079394825) est verte sur 345cdcf0c,
+  26 tâches sur 26. `dev` (09436f271) fusionnée dans la branche, sans chemin commun ; rejoué sur l'arbre fusionné :
+  relations + jobs 503/503, `tsc` 0. PR #20714 fusionnée dans `dev`, #19538 fermée.
+
+## 2026-11-27 — réveil de 21 h : un parrain voit son filleul en Ami sans relancer l'app (#19540)
+
+- Reprise : #20714 (#19538, Connaissance née toute seule) est ouverte, `mergeable` propre, sa CI de 20 h 38 en cours
+  sur la tête `eb4aa54cb` ; la session de 20 h 40 la mène (fusion de `dev` et redispatch). Ce réveil ne l'a pas touchée :
+  pousser une fusion de `dev` aurait annulé ce run (même groupe de concurrence). Aucune branche vivante sur l'affiliation.
+- Lot : #19540, passerelle. `convertAffiliateVisit` (inscription et `POST /affiliate/register`) nouait le lien FRIEND sans
+  aucun signal temps réel. Il signale désormais `onFriendshipLinked` (paire, montée réelle du lien, demande que la
+  conversion vient d'accepter) ; `affiliate-friendship-announce.ts` l'annonce comme une acceptation ordinaire :
+  `relation:level-raised` aux deux (si le lien est né ou a monté), `friend-request:accepted` à l'expéditeur de la demande
+  acceptée, caches d'amis oubliés (`forgetFriends`, ce que l'ancien chemin oubliait aussi), écoute, batterie et position
+  partagée rejouées pour la paire. Un refus ou un blocage antérieur (`linked = false`), une demande déjà acceptée sur un
+  lien inchangé : rien. Un écho qui lève ne fait pas échouer la conversion.
+- Laissé hors du lot : la notification persistée « X a accepté » (`createFriendAcceptedNotification`) — le parrainage a
+  déjà son propre écho (#19446), et l'issue ne la demandait pas.
+- Gates : `affiliate-friendship-live` 8/8 (2 rouges avant le branchement, le module d'annonce absent avant) ; affiliation,
+  `auth`, `directory`, gardes d'émission et de promesses détachées, `socketio`, `relations` : 185 suites, 1 892/1 892 ;
+  `tsc` passerelle 0 ; dette `any` inchangée (484).
+- Prochain lot : finir #20714 si elle est encore ouverte ; puis les lots iOS de la position après #20514, sinon un autre
+  lot serveur du jalon 1/2.
+
+## 2026-11-28 — réveil de 5 h 13 : fusion de #20738 (#19540)
+
+- Reprise : #20738 seule PR de la routine ouverte, CI `ci.yml` 46104019104 (`workflow_dispatch`, autre session) en cours
+  sur c67febb3a. Aucun nouveau lot ouvert : le run consiste à la mener à la fusion.
+- `dev` (60 commits de plus, aucun chemin commun) fusionnée localement ; rejoué sur l'arbre fusionné : affiliation,
+  inscription et relations 28 suites, 396/396 ; `tsc` passerelle 0.
+- Prochain lot : les lots iOS de la position (#20416 point 2, #20308, #20054, #20056) dès que #20514 aura fusionné ;
+  sinon un lot serveur du jalon 1/2.
+
+## 2026-11-28 — réveil de 7 h 13 : le départ d'un compte efface les alertes « un Sang s'approche » qui le nomment (#20688)
+
+- Reprise : #20738 fusionnée à 5 h 41, #19540 fermée ; aucune PR de la routine ouverte. #20514 (découpage du centre
+  iOS de la position) toujours ouverte : les lots iOS de la position restent cédés. Aucune branche vivante sur les
+  chemins du lot.
+- Lot : #20688, passerelle. `withdrawRitualSharesOfUser` (désactivation et suppression par un admin, et les retours
+  de compte qui le rejouent) efface d'abord, par `bloodProximityRetractorOf` en portée `everywhere`, toute alerte
+  `blood_proximity` qui nomme le compte chez ses Sangs et celles de sa cloche, puis éteint les partages ; un
+  effacement en panne lève et laisse les partages allumés pour le rejeu au retour, comme `withdrawRitualSharesBetween`.
+  `purgeAccountIsolatedData` (fin de grâce et « supprimer maintenant ») fait le même effacement : la purge
+  `notification.deleteMany({ userId })` ne vidait que la cloche du compte, jamais celle de ses Sangs.
+- Écart à l'issue : elle nommait `eraseBloodProximityNoticesOf`, qui n'existe pas ; le site unique est
+  `retractBloodProximityNotices` (#20542). Il n'existe pas de désactivation par la personne elle-même : le troisième
+  chemin est la suppression qu'elle demande.
+- Gates : nouveau témoin 5/5 (5 rouges avant), jugé sur des documents ; doubles Prisma de six suites complétés
+  (`notification.findRaw`) ; `tsc` passerelle 0.
+- Prochain lot : #20689 (l'alerte en vol relit le consentement juste avant de s'écrire) ou #20679 ; puis les lots iOS
+  de la position après #20514.
+
+## 2026-11-28 — réveil de 9 h 13 : une alerte « un Sang s'approche » en vol relit la paire avant de s'écrire (#20689)
+
+- Reprise : #20794 (#20688) fusionnée à 8 h 55 ; aucune PR de la routine ouverte ; #20514 toujours ouverte, les lots
+  iOS de la position restent cédés. Aucune branche vivante sur `bloodLocation/`.
+- Lot : #20689, passerelle. `bloodProximityPairOpen` relit la paire (drapeau, fantôme global ou ciblé dans les deux
+  sens, consentement mutuel `location.proximity` sous la loi d'accès, point frais et visible de chacun) APRÈS la
+  cadence Redis, avant l'événement socket. Le notifieur la relit encore juste avant `createNotification` (option
+  `admits`, avec le silence ciblé du lecteur) et rend l'identifiant écrit. Une ligne écrite pendant qu'un retrait
+  passait est relue après et retirée (`at` + `writtenId`) : son push, parti sans être attendu, est révoqué sans lire
+  `pushSent`, et annoncé même si l'effacement l'a déjà supprimée. Une relecture qui lève vaut paire fermée. Les deux
+  notifications d'une paire partent désormais l'une après l'autre.
+- Audit adversarial : non bloquant ; corrigé dans le lot : la bannière restait à l'écran (révocation conditionnée à
+  `pushSent`), la relecture qui lève laissait la ligne. Laissé en suivi : un retrait qui lève n'est pas rejoué (borné
+  à 2 h), ~16 lectures par relecture (bornées par la cadence et le budget horaire), cadence prise avant la relecture
+  (une paire refermée puis rouverte dans les 2 h n'est plus alertée, fail-closed).
+- Gates : nouveau témoin 12/12 (7 rouges avant le correctif, 3 rouges sous la mutation qui retire `writtenId`) ;
+  bloodLocation + notifications 88 suites, 1 329/1 329 ; suites qui touchent l'alerte ou le départ de compte 34 suites,
+  566/566 ; `tsc` passerelle 0. `dev` 98dd6cd22 contenue.
+- Prochain lot : #20679 (compte supprimé en attente de purge et fiche de cercle) ; puis les lots iOS de la position
+  après #20514.
+
+## 2026-11-28 — réveil de 11 h 13 : la loi de paire juge l'état du compte (#20679)
+
+- Reprise : #20800 (#20689) fusionnée à 10 h 35 ; aucune PR de la routine ouverte ; #20514 toujours ouverte, les lots
+  iOS de la position restent cédés. Aucune branche vivante sur `profileCircleView.ts` ni `pairAccess.ts`.
+- Lot : #20679, passerelle. `pairAccessAmong` lit TOUJOURS l'état du compte des deux côtés (la lecture existait déjà
+  pour l'âge, que toute feature exige) et un compte inutilisable — inactif, supprimé en attente de purge, désactivé ou
+  absent — n'ouvre aucune feature, dans aucun sens : `allowed: false`, `PUBLIC`, raison `level` (ni blocage ni départ
+  révélés). La fiche de cercle (`?expand=circle`) et « Voir comme » jugent `usable` et plus `deactivatedAt` seul : la
+  suppression demandée écrit `{ isActive: false, deletedAt }` sans `deactivatedAt`, et la fiche restait ouverte, pays et
+  fuseau compris. `PairPerson.deactivated` retiré (une seule lecture de l'état du compte). Le contrat de
+  `relation:level-lowered` dit que ses niveaux sont la valeur SERVIE.
+- Choix : juger dans la loi plutôt que relever chaque appelant — sept des dix-neuf appelants (alerte et carte du Sang,
+  spectateurs nommés, audience d'un post, Ne pas déranger, batterie tirée) ne filtraient pas l'état du compte eux-mêmes.
+- Audit adversarial : bloquant au premier jet, corrigé dans le lot. Fermer `dm.direct`/`dm.request` pour un compte parti
+  rangeait le tête-à-tête d'un Ami en demande filtrée et coupait les médias de l'expéditeur (état durable qui révélait le
+  départ) ; un fantôme ou un rayon vers un Sang parti était refusé. `pairAccessAmong` prend `accountState: 'link-only'`
+  pour ces décisions qui écrivent sans rien servir (`decideOpenings`, `stillContained`, `locationMayOpenWith`), et le
+  verdict d'un compte parti ne demande aucun consentement (`requiresConsent: false`, la forme d'une paire sans lien).
+  Suivis ouverts : #20804 (présence d'un compte supprimé en attente de purge), #20805 (écoute et batterie non effacées
+  quand un compte devient inutilisable), #20806 (audiences de post Amis et Sauf).
+- Prochain lot : #20804 ; puis les lots iOS de la position après #20514.
+- Fusion : PR #20809 fusionnée dans `dev` au réveil de 13 h 13 (c3264c8cc), `ci.yml` 46141983991 verte sur 5674db3f8 ;
+  #20679 fermée.
+
+## 2026-11-28 — réveil de 13 h 13 : la présence d'un compte dont la suppression est demandée ne sort plus (#20804)
+
+- Reprise : #20809 (#20679) menée à la fusion (CI verte, arbre fusionné avec `dev` 58d033df0 : 8 suites 179/179,
+  `tsc` 0). Aucune autre PR de la routine ouverte ; aucune branche vivante sur `PresenceVisibilityService.ts`.
+- Lot : #20804, passerelle. `PresenceVisibilityService` juge `isUsableAccount` et plus `deactivatedAt` seul :
+  `resolveForTarget` lit l'état du compte de la cible (rôle et âge seulement pour un lecteur de l'équipe),
+  `resolveForTargets` (donc `presence:snapshot`) et `_broadcastUserStatus` jugent la même loi. Même régime qu'un compte
+  désactivé : masqué à tout le monde, ADMIN et le compte lui-même compris (l'issue disait « sauf ADMIN » et « comme un
+  compte désactivé », qui se contredisent : la seconde, déjà gravée dans la loi partagée, l'emporte). Une ligne absente
+  n'est pas jugée, comme avant.
+- Doubles de test : neuf suites rendaient des comptes sans `isActive`, que la loi lit désormais comme inutilisables ;
+  complétés, la loi n'a pas bougé.
+- Fusion : PR #20819 fusionnée dans `dev` (b896cfd94), `ci.yml` 46150419327 verte ; #20804 fermée.
+
+## 2026-11-28 — réveil de 17 h 13 : l'écoute et la batterie d'un compte parti s'effacent chez ceux qui les voyaient (#20805)
+
+- Reprise : aucune PR de la routine ouverte ; aucune branche vivante sur `services/nowPlaying` ni la batterie.
+- Lot : #20805, passerelle. Après l'écriture qui rend un compte inutilisable, la loi de paire refuse tout lecteur : une
+  audience recalculée APRÈS était vide, et l'écoute restait affichée 15 minutes chez le Sang et le Proche.
+  `services/relations/accountExitLive.ts` capture l'audience de l'écoute AVANT l'écriture (`prepareAccountExit`,
+  `withAccountExit`), puis efface : `now-playing:cleared` vers les seuls lecteurs capturés, `reconcileBatteryOfAccount`
+  (registre `servedTo`) et, pour un départ définitif, l'épisode de batterie oublié. Branché sur les quatre écrivains qui
+  rendent un compte inutilisable : désactivation et suppression par l'équipe (ban compris, via `updateStatus`), route
+  `purge`, fin de grâce. Le câblage admin sort de `routes/admin/users.ts` vers `user-departure-deps.ts` (budget de taille).
+- Audit adversarial : non bloquant, trois corrections faites dans le lot — l'audience se capture même sans écoute en cours
+  (une publication tombant entre la capture et l'écriture restait affichée) ; le retrait des notifications de batterie
+  porte sur tout candidat qui ne voit plus (un épisode clos vide le registre) ; à la fin de grâce, l'effacement suit la
+  révocation des sessions (une socket ouverte rangeait de nouveau un relevé). Suivis ouverts : #20832 (injoignabilité,
+  inactivité, appel et chute à la suppression par la personne), #20833 (la collecte refuse un compte inutilisable),
+  #20834 (registre « servie à » pour l'écoute).
+- Prochain lot : #20832, puis #20833.
+
+## 2026-11-28 — réveil de 17 h 13 UTC : la sortie d'un compte efface injoignabilité, inactivité, appel et chute (#20832)
+
+- Reprise : #20835 (#20805) fusionnée par le porteur (c5fa180d7) ; aucune PR de la routine ouverte ; aucune branche
+  vivante sur `accountExitLive.ts` ni les quatre relais.
+- Lot : #20832, passerelle. La fin de `prepareAccountExit` rejoue `reconcile*OfAccount` pour l'injoignabilité,
+  l'inactivité, l'appel en cours et la chute (registres « servie à », relus après l'écriture : la loi refuse alors tout
+  lecteur) et oublie la surveillance d'injoignabilité pour un départ définitif. `accountExitDepsOf` prend les relais de
+  `deviceStateRelaysOf` : fin de grâce, `purge` et chemin admin reçoivent tous les quatre, avant la purge des liens.
+- Audit adversarial : non bloquant. Corrigé dans le lot : une réconciliation d'injoignabilité qui lève n'est plus suivie
+  de l'oubli (registre et surveillance gardés, le balayage solde). Suivi ouvert : #20840 (volet lecteur des collègues de
+  l'équipe, fenêtre registre/écriture).
+- Gates : 4 témoins rouges avant le correctif, chaque mutation (une réconciliation retirée) refait tomber le sien ;
+  témoin de panne rouge avant le second correctif ; 54 suites, 688/688 ; `tsc` passerelle 0 ; budgets de taille verts.
+- Prochain lot : #20833 (la collecte refuse un compte inutilisable), puis #20840, #20834.
+
+## 2026-11-28 — réveil de 19 h 13 : un compte inutilisable ne range plus rien (#20833)
+
+- Reprise : PR #20841 (#20832) ouverte, sa CI tournait sur 63b1bea89 et le réveil de 17 h 13 la menait encore ;
+  cédée à ce réveil vivant (aucune écriture sur sa branche). Le lot choisi évite ses fichiers (`accountExitLive.ts`,
+  tests des relais) : témoins dans un fichier neuf.
+- Lot : #20833, passerelle. Les six collectes (écoute, batterie, injoignabilité, inactivité, appel, chute) jugent
+  `isUsableAccount` de l'émetteur avant de ranger, dans les portes qui existaient déjà (coupure globale, accord, délai)
+  : aucune porte neuve. L'écoute répond l'indisponibilité ordinaire, la batterie « non suivie » : rien ne dit l'état
+  du compte. `nowPlayingRelay.usableAccounts` lit `ACCOUNT_STATE_SELECT` au lieu de sa copie locale.
+- Audit adversarial : non bloquant ; corrigé dans le lot : fermer la collecte d'appel et d'inactivité effaçait l'état
+  en silence, et ceux à qui il était servi le gardaient affiché sans plus rien pour le leur retirer. La branche fermée
+  émet désormais `phone-call:ended` et `inactivity:cleared` (plus le retrait des notifications) vers le registre rangé.
+  Le balayage d'inactivité garde le délai seul (la sortie réconcilie via #20832). Suivi ouvert : #20852 (écoute et
+  batterie jugées hors verrou, `markBatteryAlive`/`sweepBatteryOff`).
+- Gates : témoin 7/7 (4 rouges avant, 2 rouges sous la mutation qui retire l'effacement) ; relais et relations
+  128 suites 1 711/1 711, puis 32 suites 266/266 après correction ; `tsc` passerelle 0.
+- #20841 fusionnée pendant ce réveil (c24bbf912) ; `dev` c24bbf912 fusionnée dans la branche, gates rejoués sur
+  l'arbre fusionné.
+- Prochain lot : #20840, puis #20852, #20834.
+- 20 h 58 : `ci.yml` vert sur le dernier commit (la tranche 2 de Playwright a rougi une fois sur
+  `check-story-self-rail`, étranger au lot, verte au second passage) ; `dev` fusionnée de nouveau ; PR #20853
+  FUSIONNÉE dans `dev` (9d484c71c), #20833 fermée.
+
+## 2026-11-28 — réveil de 21 h 13 UTC : la sortie d'un compte de l'équipe solde ce que ses collègues lui servaient (#20840)
+
+- Reprise : #20853 fusionnée au réveil précédent ; aucune PR de la routine ouverte ; aucune branche vivante sur les
+  cinq relais.
+- Lot : #20840, passerelle. Volet LECTEUR : `formerEmittersOf` (`battery/batteryAccess.ts`, Proches et Sangs ∪ tout
+  compte de rôle d'équipe) sert les cinq `reconcile*OfAccount` ; l'injoignabilité, l'inactivité et l'appel partaient
+  de `batteryCandidatesOf`, qui ne rend plus aucun collègue à un compte parti ou rétrogradé. Batterie et chute
+  faisaient l'union à la main : elles appellent la même fonction. Volet ÉMETTEUR : l'appel, l'inactivité et la chute
+  retirent les lecteurs hors audience SOUS le verrou de l'émetteur (le rapport et le pas du balayage jugent leur
+  audience sous ce même verrou) ; l'injoignabilité garde son volet hors verrou, rattrapé au tick.
+- Gates : `accountExitTeamReader.test.ts` 5/5, tous rouges sans le correctif (dont l'appel jugé avant la sortie et
+  rangé après, qui partait chez le Sang) ; relais, relations, sortie de compte, Bring : 74 suites, 929/929 ; `tsc`
+  passerelle 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : une `ReachabilityBusyError` sur un émetteur interrompait
+  tout le volet lecteur (désormais `settleEach`, une lecture sans verrou d'abord, notifications retirées avant la
+  boucle) ; le volet émetteur de l'injoignabilité ne se rattrapait PAS au tick en cas de suppression (il calcule
+  désormais son départ sous verrou). Suivi ouvert : #20866 (fenêtre de 500 comptes de `teamAccountIds`).
+- PR #20865 : `ci.yml` 46191594591 vert sur 50cc7b766 (23/23) ; `dev` 32a61c765 fusionnée ensuite (aucun fichier
+  commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev`.
+- Prochain lot : #20852 (écoute et batterie jugées hors verrou), puis #20834, #20866.
+
+## 2026-11-28 — réveil de 23 h 13 UTC : l'écoute et la batterie jugent l'état du compte sous le verrou (#20852)
+
+- Reprise : #20865 (#20840) fusionnée au réveil précédent (964bfe60b) ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `nowPlayingRelay.ts` ni `batteryRelay.ts`.
+- Lot : #20852, passerelle. L'écoute (sans verrou) relit l'état du compte APRÈS avoir rangé : une sortie écrite
+  entre-temps efface ce qui vient d'être rangé, et rien ne part ; une sortie postérieure efface elle-même. La batterie
+  juge `collectionClosed` dans `advanceLocked`, sous le verrou que prend l'oubli de la sortie, pour les trois entrées
+  (relevé, signe de vie, balayage) : fermée, rien n'avance, l'émetteur sort de la surveillance, et l'épisode encore
+  rangé s'efface (effacement et retrait chez qui le voyait).
+- Audit adversarial : non bloquant. Corrigé dans le lot : refuser un pas sans effacer laissait une désactivation
+  (`forget: false`) resservir, à une réactivation dans les 24 h, un « critique » mesuré avant la sortie
+  (`closeCollectedEpisode`, témoin de réactivation). Suivi ouvert : #20879 (émissions d'écoute et de batterie parties
+  hors verrou après la sortie, antérieur au lot).
+- Gates : `accountExitCollectionLock.test.ts` 7/7 (4 rouges avant le correctif, 3 rouges sous la mutation qui retire
+  l'effacement) ; relais et relations 100 suites, 1 089/1 089 ; `tsc` passerelle 0. Balayage large (1 298 suites) :
+  5 suites rouges, toutes de conversion d'image (`heif-convert`, `avifenc`, `jpegtran` absents du conteneur).
+- Prochain lot : #20834 (l'écoute sait à qui elle a été servie), puis #20879, #20866.
+- PR #20881 : `ci.yml` 46201711421 vert sur 7601bf849 (26/26) ; `dev` 5e041095b fusionnée ensuite (aucun fichier commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev`.
+
+## 2026-11-29 — réveil de 01 h 13 UTC : l'écoute partagée sait à qui elle a été servie (#20834)
+
+- Reprise : #20881 (#20852) fusionnée au réveil précédent (3331ffc2a) ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `nowPlayingRelay.ts` ni `nowPlayingStore.ts`.
+- Lot : #20834, passerelle. L'état scellé de l'écoute porte `servedTo` (scellé avec lui, jamais projeté), rangé AVANT
+  l'émission. Baisse, blocage, retrait d'accord (`refreshNowPlayingBetween`), arrêt (`clearNowPlayingOf`), sortie de
+  compte (`clearNowPlayingFor`) et republication effacent chez qui l'a reçue, jamais chez qui ne l'a pas reçue ; le
+  rattrapage inscrit son lecteur ; la réécriture du registre n'allonge pas la durée de vie. Un état rangé avant le
+  registre (15 min au plus après déploiement) retombe sur l'audience recalculée ou la capture.
+- Gates : `nowPlayingServedTo.test.ts` 10/10 (8 rouges avant le correctif ; retirer la lecture du registre dans le
+  rafraîchissement refait tomber 4 témoins, dans la sortie de compte 1) ; `tsc` passerelle 0.
+- Audit adversarial : BLOQUANT, corrigé dans le lot. Sans verrou, la réécriture du registre par un rattrapage ou un
+  rafraîchissement ressuscitait un état arrêté (A) ou écrasait une republication (C), et l'audience jugée avant le
+  rangement servait un Proche baissé pendant la publication (B). Toute écriture de l'écoute d'un émetteur passe
+  désormais sous son verrou court (`withNowPlayingLock`, via `withCacheLock`) ; les retraits unissent registre et
+  capture (ou audience courante) ; une écriture de registre refusée n'empêche plus l'effacement (E). Quatre témoins
+  de course, tous rouges sur le premier correctif, verts sous le verrou.
+- Gates : `nowPlaying` 41/41 ; `tsc` passerelle 0.
+
+- PR #20899 : `ci.yml` 46211585874 vert sur 5a0e92f43 (26/26) ; `dev` 24a17f99b fusionnée ensuite (aucun fichier
+  commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev` (aa8cc1a57) ; #20834 fermée.
+- Prochain lot : #20879 (à réinstruire : le verrou de ce lot couvre l'écoute), puis #20866.
+
+## 2026-11-29 — réveil de 03 h 13 UTC : une sortie de compte n'est plus doublée par une émission de batterie (#20879)
+
+- Reprise : #20899 (#20834) fusionnée au réveil précédent (aa8cc1a57) ; son entrée de journal restée sur la branche
+  du réveil précédent (165b54a90) est reprise ici. Aucune PR de la routine ouverte ; aucune branche vivante sur
+  `batteryRelay.ts` ni `nowPlayingRelay.ts`.
+- Lot : #20879, passerelle. L'éventail de la batterie (hors verrou) rejuge la collecte juste avant de servir (fermée ou
+  illisible : rien ne part) et après ses pushs (fermée entre-temps : l'épisode s'efface sous le verrou, et chaque
+  lecteur servi par ce pas reçoit l'effacement et perd sa notification, même retiré du registre par la
+  réconciliation). `reconcileBatteryOfAccount` lit et retouche le registre de l'émetteur sous `withBatteryLock` ; un
+  verrou pris n'interrompt plus le volet lecteur. L'écoute n'avait plus rien à corriger : depuis #20834 elle émet sous
+  son verrou juste après la relecture du compte, et la sortie efface après elle ; un témoin garde l'ordre.
+- Gates : `accountExitEmissionOrder.test.ts` 5/5 (3 rouges avant le correctif ; chacune des trois mutations — sans
+  premier jugement, sans second, réconciliation sans verrou — en refait tomber un) ; batterie, relations, écoute :
+  40 suites, 376/376 ; sorties de compte : 9 suites, 157/157 ; `tsc` passerelle 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : un verrou resté pris (processus tombé) retenait tout
+  `battery:cleared` de la réconciliation — le registre se relit désormais sans verrou et l'effacement part ; un premier
+  jugement illisible perdait l'alerte critique de l'épisode — il sert désormais (le jugement sous verrou était ouvert,
+  le second compense) ; un second jugement illisible se retente une fois. Témoin du verrou pris au-delà du budget
+  (rouge sous la mutation). Suivi ouvert : #20912 (rafraîchissements de batterie hors verrou, second jugement
+  illisible deux fois, réactivation éclair).
+- Gates après audit : `accountExitEmissionOrder.test.ts` 6/6 ; batterie, relations, écoute, sorties de compte :
+  49 suites, 534/534 ; `tsc` passerelle 0. `dev` b9503d87a contenu.
+- PR #20913 : `ci.yml` 46220295216 vert sur a0e92df44 (26/26) ; `dev` 6411f6dc0 fusionnée ensuite (Android et docs seulement, aucun fichier commun), gates rejoués sur l'arbre fusionné, puis fusion dans `dev`.
+- Prochain lot : #20866 (fenêtre de 500 comptes de `teamAccountIds`), puis #20912.
+
+## 2026-11-29 — réveil de 05 h 13 UTC : la réconciliation d'un compte lit toute l'équipe (#20866)
+
+- Reprise : #20913 (#20879) fusionnée au réveil précédent (8e65764a8) ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `teamPeers.ts`.
+- Lot : #20866, passerelle. `teamAccountIds` lit l'équipe ENTIÈRE, par pages de 500 (`orderBy id`, curseur
+  `id > dernier`), au lieu d'une fenêtre `take: 500` sans ordre : les cinq `reconcile*OfAccount` (via
+  `formerEmittersOf`) et `forgetTeamCircles` soldent chaque collègue. Une page qui échoue lève (repli inchangé) ; une
+  base qui n'avance pas arrête la lecture. Le double `table()` honore un `orderBy` à une clé (et refuse un tableau).
+- Gates : `accountExitTeamWindow.test.ts` 4/4 (3 rouges avant le correctif) ; suites relations et monde des cercles :
+  78 suites, 849/849 ; relais batterie, chute, appel, injoignabilité, inactivité : 25 suites, 294/294 ; `tsc` passerelle 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : garde d'avancement du curseur, double qui refuse un
+  `orderBy` en tableau. Suivi ouvert : #20923 (même fenêtre côté liens dans `formerEmittersOf`, index sur `role`,
+  fenêtre de `teamPeerCandidates`).
+- Prochain lot : #20912, puis #20923.
+
+## 2026-11-29 — réveil de 07 h 13 UTC : les rafraîchissements de la batterie passent sous le verrou de l'émetteur (#20912)
+
+- Reprise : #20924 (#20866) fusionnée au réveil précédent (af987bedb) ; aucune PR de la routine ouverte ; aucune
+  branche ni PR ouverte ne touche `services/gateway/src/services/battery/`.
+- Lot : #20912, passerelle. `refreshBatteryBetween` et `refreshBatteryAudience` jugent l'accès, lisent le registre,
+  émettent et le réécrivent sous `withBatteryLock` de l'émetteur : la réconciliation d'une sortie, qui prend le même
+  verrou, passe avant (le jugement voit la sortie) ou après (elle lit le gain rangé et l'efface). La réconciliation
+  d'un LECTEUR efface sous le verrou de chaque émetteur. Un verrou resté pris (`BatteryBusyError`) laisse partir les
+  pertes d'accès (effacement, retrait) sans réécrire le registre, et ne sert aucun gain. Un second jugement de la
+  collecte illisible deux fois remet chaque lecteur servi au registre et garde l'émetteur surveillé : le balayage
+  rejoue la collecte, et une collecte fermée efface et retire chez eux (`keepServedUnderWatch`).
+- Gates : `batteryRefreshUnderLock.test.ts` 7/7 (5 rouges avant le correctif ; chacune des trois mutations — lecteur
+  sans verrou, rafraîchissement sans verrou, sans rattrapage du balayage — en refait tomber un) ; batterie, relations,
+  écoute, sorties de compte, cercles : 82 suites, 916/916 ; `tsc` passerelle 0.
+- Laissé ouvert, borné au pas suivant : la réactivation éclair (sortie, réconciliation, réactivation avant le second
+  jugement) — le registre porte de nouveau le lecteur, le pas suivant le sert ou l'efface.
+- Audit adversarial : non bloquant pour les critères de #20912, avec un constat élevé hérité de `dev`, corrigé dans le
+  lot. L'audience est figée sous le verrou et l'éventail part après : un lecteur qui perdait l'accès entre les deux
+  (sortie de son compte, retrait du partage) recevait quand même l'état et le push critique, sans compensation. Après
+  avoir servi, le registre se relit sous le verrou, et chaque lecteur servi sorti du registre reçoit l'effacement et le
+  retrait (`settleDepartedDuringServing`). Aussi corrigé : un verrou pris ne retire plus la surveillance du balayage
+  dans `keepServedUnderWatch`. Suivi ouvert : #20944 (lecteurs remis au registre, section sous verrou allongée, gain
+  refusé sous verrou pris, réactivation éclair).
+- Gates après audit : `batteryRefreshUnderLock.test.ts` 10/10 (3 rouges de plus avant ces corrections, chaque mutation
+  en refait tomber) ; 82 suites, 919/919 ; `tsc` passerelle 0.
+- Prochain lot : #20923, puis #20944.
+- PR #20946 (réveil de 09 h 13 UTC) : `ci.yml` 46238056253 vert sur dece66447 ; `dev` c8928d567 fusionnée ensuite
+  (aucun fichier commun), gates rejoués sur l'arbre fusionné (batterie, relations, sorties de compte : 60 suites,
+  642/642 ; `tsc` passerelle 0), puis fusion dans `dev`.
+
+## 2026-11-29 — réveil de 11 h 13 UTC : une sortie de compte se solde au-delà de 500 liens, et l'équipe se lit par index (#20923)
+
+- Reprise : #20946 (#20912) fusionnée au réveil précédent (4f6ce2850) ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `friendship.ts`, `teamPeers.ts` ni `batteryAccess.ts`.
+- Lot : #20923, passerelle et schéma. `formerEmittersOf` lit sa moitié « liens » par `liensStockesAuMoins`
+  (`friendship.ts`) : toutes les lignes `UserRelation` dont les DEUX accords valent au moins Proche, page après page
+  dans l'ordre des ids (sur-ensemble exact des liens effectifs ≥ Proche : une demande acceptée ne vaut jamais plus
+  qu'Ami). `teamPeerCandidates` garde sa borne d'audience de 500, VOULUE (une base mal peuplée ne fait jamais partir
+  un éventail plus large), sur une fenêtre stable : ordre des ids, seuls les comptes utilisables comptent ; lecture
+  partagée avec `teamAccountIds` (`readTeamPages`). Index `User (role, _id)` (`User_role_id_idx`) et sa migration
+  mongosh idempotente, à jouer sur le staging ; en production, feu vert du porteur et sauvegarde vérifiée d'abord.
+- Gates : `formerEmittersLinkWindow.test.ts` 5/5 (2 rouges avant le correctif ; tri inversé, tri absent, filtre d'un
+  seul côté et lecture d'une seule page en refont tomber chacun) ; `accountExitTeamWindow.test.ts` 6/6 (2 rouges
+  avant) ; migration 5/5 ; relations, batterie, relais de sortie, cercles : 142 suites, 1 459/1 459 ; `tsc` 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : le double `userRelation` ignorait le sens du tri, le
+  témoin de bout en bout lisait l'émetteur soldé dès la première page, un lien Proche d'un seul côté n'était pas
+  témoin, la migration nommait le conteneur de production. Suivi ouvert : #20973 (coût d'une sortie à milliers de
+  liens : énumération partagée, registre lu avant le verrou, index de paire par `_id`).
+- Prochain lot : #20944, puis #20973.
+
+## 2026-11-29 — réveil de 13 h 13 UTC : PR #20974 (#20923) menée à la fusion
+
+- Reprise : PR #20974 ouverte au réveil précédent ; `ci.yml` 46257419362 vert sur 260b5c7ad. `dev` fd44f5b9f fusionnée
+  dans la branche (aucun fichier commun), gates rejoués sur l'arbre fusionné : batterie, relations, migrations :
+  63 suites, 504/504 ; les trois suites du lot : 29/29 ; `tsc` passerelle 0. Puis fusion dans `dev`, #20923 fermée.
+- La migration `2026-11-29-user-role-id-index.mongodb.js` n'est jouée ni en staging ni en production par ce lot.
+- Prochain lot : #20944, puis #20973.
+
+## 2026-11-29 — réveil de 15 h 13 UTC : le rattrapage de la batterie ne remet au registre que ce que la loi sert (#20944)
+
+- Reprise : #20974 (#20923) fusionnée au réveil précédent ; aucune PR de la routine ouverte ; aucune branche ni PR
+  ouverte ne touche `services/gateway/src/services/battery/`.
+- Lot : #20944, passerelle (`batteryRelay.ts`). `keepServedUnderWatch` lit la loi AVANT le verrou et ne remet au
+  registre que les lecteurs servis qu'elle sert encore ; les autres reçoivent l'effacement et le retrait ; un épisode
+  clos ne récupère aucune liste, sauf loi illisible (alors tous restent au registre sous surveillance, le balayage
+  tranche). `refreshBatteryAudience` lit les candidats une fois (`audienceWithCandidatesOf`) et retire HORS du verrou.
+  Le repli sous verrou pris qui a refusé un gain OU émis une perte sans réécrire le registre se rejoue UNE fois sous
+  le verrou (`underEmitterLock`, `RefreshOutcome.needsLock`) ; au-delà, le pas suivant tranche. La réactivation éclair
+  reste bornée au pas suivant (arbitrage écrit dans #20944).
+- Gates : `batteryCatchUpBounded.test.ts` 8/8 (5 rouges avant le correctif, puis 2 de plus après l'audit ; chaque
+  mutation — tous remis, liste remise sur épisode clos, sans rejeu, sans rejeu de perte, court-circuit de phase sans
+  loi — en refait tomber un) ; batterie, relations, sorties de compte : 51 suites, 481/481 ; `tsc` passerelle 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : une perte émise sous verrou pris n'était pas rejouée (un pas
+  concurrent pouvait ranger et servir le lecteur bloqué), la loi illisible sur épisode clos perdait la compensation du
+  balayage, la loi lue sous le verrou, un rejeu qui avalait toute erreur. Suivi ouvert : #21003 (latence du rejeu
+  sur les routes, retrait différé sans borne de date, panne du cache des partages de position).
+- Prochain lot : #20973, puis #21003.
+
+## 2026-11-29 — réveil de 17 h 13 UTC : une sortie de compte à milliers de liens se solde en une énumération (#20973)
+
+- Reprise : #21004 (#20944) fusionnée au réveil précédent (852412af6) ; aucune PR de la routine ouverte ; aucune
+  branche ni PR ouverte ne touche `services/gateway/src/services/battery/` ni les quatre autres relais.
+- Lot : #20973, passerelle et schéma. `sharedFormerEmitters` (`batteryAccess.ts`) lit `formerEmittersOf` une fois par
+  sortie et la remet aux cinq relais (`prepareAccountExit`, `revokeTeamSharesOf`) ; une lecture qui échoue n'est pas
+  gardée, le relais suivant relit. Le volet lecteur de la batterie lit le verrou de l'émetteur (`batteryLockHeld`)
+  PUIS son registre, et ne prend le verrou que d'un émetteur qui porte le lecteur ou dont le verrou est pris (les
+  quatre autres relais lisaient déjà le registre avant d'écrire). Index `UserRelation (userLowId, _id)` et
+  `(userHighId, _id)` et leur migration mongosh idempotente, à jouer sur le staging ; en production, feu vert du
+  porteur et sauvegarde vérifiée d'abord. Aucune migration jouée par ce lot.
+- Banc (monde en mémoire, 5 000 liens, sortie complète) : pages de liens lues 55 → 11, verrous d'émetteur pris
+  5 002 → 2, appels au cache de la batterie 20 009 → 10 009. Le temps du banc (≈ 41 s dans les deux cas) mesure le
+  double Prisma en mémoire, pas Redis ni Mongo : la mesure réelle se fait sur le staging, après la migration.
+- Gates : `accountExitOneEnumeration.test.ts` 5/5 (4 rouges avant le correctif ; lire le registre seul, ou le
+  registre avant le verrou, refait tomber le témoin du verrou pris) ; migration 5/5 ; batterie, relations, quatre
+  relais, sorties de compte, admin, écoute, Bring : 113 suites, 1 192/1 192 ; `tsc` passerelle 0 ; `prisma validate` 0.
+- Audit adversarial : non bloquant. Corrigés dans le lot : une désactivation ou une suppression par l'équipe
+  énumérait deux fois (sortie puis `revokeTeamSharesOf`) — `UserManagementService` remet désormais la même lecture
+  aux deux ; l'ordre « verrou puis registre » n'avait pas de témoin qui tombe à l'inversion (un entrelacement
+  l'a) ; la migration créait la collection absente ; le commentaire promettait un invariant que
+  `keepServedUnderWatch` ne tient pas. Suivi ouvert : #21019 (rattrapage qui lit la loi avant son verrou, `explain`
+  de la requête Prisma réelle et mesure sur le staging après migration, double passe des cinq réconciliations,
+  repli silencieux de `get`).
+- Gates après audit : témoins du lot 6/6, migration 6/6, `user-management-account-exit` 6/6 (2 rouges sans le
+  correctif) ; 207 suites voisines, 3 261/3 261 ; `tsc` passerelle 0.
+- Prochain lot : #21003, puis #21019.
+
+## 2026-11-29 — réveil de 21 h 13 UTC : un rafraîchissement de la batterie ne retarde pas la route (#21003)
+
+- Reprise : #21020 (#20973) fusionnée (c4906de09) ; aucune PR de la routine ouverte ; aucune branche vivante sur
+  `services/gateway/src/services/battery/`.
+- Lot : #21003, passerelle. Les deux sens d'une paire se rafraîchissent ensemble (deux verrous distincts) ;
+  `refreshBatteryReaders` juge le sens émetteur → lecteurs d'un partage de position en UNE lecture de la loi
+  sous UNE prise du verrou (`refreshReaders`), les sens inverses en parallèle. Budget écrit : sous un verrou
+  resté pris, une paire rend la main en une attente (~1 s) au lieu de deux, et N lecteurs en un budget au lieu
+  de N.
+- Arbitrages écrits (critères 2 et 3 de #21003) : le retrait reste SANS borne de date — un pas jugé avant la perte
+  peut pousser après elle, et `createdAt` ne date pas le jugement d'audience ; une lecture ratée des accords de
+  partage vaut « aucun accord » (effacement, rattrapé au pas suivant).
+- Audit adversarial : deux bloquants sur le premier jet, corrigés dans le lot. B1 — le retrait borné par
+  `createdAt <= judgedAt` laissait la notification d'un pas périmé chez qui avait perdu l'accès (rejoué par un
+  témoin). B2 — paralléliser N rafraîchissements du même émetteur faisait tomber les derniers en repli (41/50
+  servis), d'où la prise unique.
+- Gates : `batteryRefreshBudget.test.ts` 5/5 (la mutation « en série » refait tomber les deux témoins de budget,
+  2 077 ms et 4 269 ms) ; batterie, relations, partages de position, joignabilité, inactivité, routes : 1 070
+  suites, 15 763/15 763 ; `tsc` passerelle 0.
+- Prochain lot : #21019.
+
+## 2026-11-29 — réveil de 23 h 13 UTC : le rattrapage de la batterie relit la loi sous son verrou (#21019)
+
+- Reprise : #21052 (#21003) fusionnée (10346697a) ; aucune PR de la routine ouverte ; aucune branche vivante sur
+  `services/gateway/src/services/battery/`.
+- Lot : #21019, passerelle. `keepServedUnderWatch` lit la loi SOUS le verrou de l'émetteur : une sortie de compte
+  écrite entre une lecture faite avant lui et sa prise, puis réconciliée, ne voit plus le compte parti remis au
+  registre. Même précédent que `advanceLocked`, qui lit déjà la loi sous le verrou ; le TTL de 10 s n'est pas plus
+  serré que sur ce chemin.
+- Point 3 de #21019 (double passe des cinq réconciliations sur une désactivation) : implémenté puis RETIRÉ sur l'audit.
+  La seconde passe de `revokeTeamSharesOf` est un filet porteur : une réconciliation qui se replie sous un verrou
+  d'émetteur resté pris se résout sans lever, et une reprise d'injoignabilité qui lit l'audience avant son verrou
+  peut ranger le compte parti juste après la sortie. Arbitrage écrit dans `teamShareGrant.ts` et dans #21019.
+- Gates : `batteryCatchUpBounded.test.ts` 10/10 (le témoin d'entrelacement tombe sur le code d'avant : le registre
+  garde le Proche parti) ; batterie, relations, admin, quatre relais, écoute, Bring : 180 suites, 3 029/3 029 ;
+  `tsc` passerelle 0.
+- Audit adversarial : non bloquant sur le point 1 ; deux constats moyens sur le point 3, d'où son retrait. Suivi
+  ouvert : #21064 (migrations et `explain` sur le staging, verrou de batterie illisible qui vaut « libre »,
+  `refreshPhoneReachabilityAudience` qui lit l'audience avant son verrou).
+- Prochain lot : #21064 (le volet code : reprise d'injoignabilité sous verrou, `get` de verrou fail-closed), puis
+  reprise du jalon 2.
+
+## 2026-11-30 — réveil de 03 h 13 UTC : un verrou de batterie illisible vaut « pris » (#21064, volet code)
+
+- Reprise : #21065 (#21019) fusionnée (84b9b519b), #21019 fermée ; aucune PR de la routine ouverte ; aucune
+  branche vivante sur `services/gateway/src/services/battery/` ni `CacheStore.ts`.
+- Lot : #21064 point 2, passerelle. `CacheStore.getStrict` rend la valeur gardée en mémoire pendant une panne,
+  sinon celle de Redis, et LÈVE quand Redis est configuré et ne répond pas (là où `get` répond « absent ») ;
+  `batteryLockHeld` lit par lui et répond « pris » sur une lecture qui lève : le volet lecteur d'une sortie passe
+  sous le verrou (une attente) au lieu de sauter un émetteur qui range peut-être le compte parti.
+- Audit adversarial : un bloquant sur le premier jet, corrigé dans le lot. B1 — disjoncteur Redis OUVERT, son
+  repli rend `null` sans lever : `getStrict` répondait « absent » et le verrou « libre » pendant 20 s après trois
+  échecs de n'importe quelle fonctionnalité. `getStrict` lève désormais quand le disjoncteur n'a rien demandé à
+  Redis (témoin sous le VRAI disjoncteur). Aussi : Redis d'abord, la mémoire en repli (une copie locale périmée
+  ne masque plus la valeur de Redis), la lecture illisible est journalisée. Suivi ouvert : #21097 (pendant une
+  vraie panne, ni le verrou ni le registre ne sont partagés entre processus ; `BatteryBusyError` dans le volet
+  lecteur ne demande pas de rejeu).
+- Gates : `accountExitOneEnumeration.test.ts` 7/7 (le nouveau témoin tombe sur le code d'avant et sous la
+  mutation « illisible vaut libre ») ; `getStrict` 5/5 + 1 sous le vrai disjoncteur (tombe sans la garde
+  « rien demandé ») ; 268 suites qui touchent `CacheStore` ou la batterie, 4 677/4 677 ; `tsc` passerelle 0.
+- Reste de #21064 : point 1 (migrations des index et `explain` sur le staging, mesure à 5 000 liens), qui ne se
+  prouve pas en conteneur.
+- Prochain lot : reprise du jalon 2.
+
+## 2026-11-30 — réveil de 05 h 13 UTC : #21098 menée à la fusion
+
+- Reprise : #21098 ouverte, CI verte sur f5b13fd26 mais en retard de trois fusions sur `dev` (défi de groupe,
+  appel en panne, réaction). `dev` (c5b450ec6) fusionnée sans conflit ; gates rejoués sur l'arbre fusionné : `tsc`
+  passerelle 0, 126 suites (CacheStore, batterie, relations, sorties de compte, défi de groupe), 1 706/1 706,
+  dette `any` 484 = référence, catalogue TS 269 = référence.
+- Prochain lot : reprise du jalon 2 (ou #21097), #21064 point 1 reste au staging.
+
+## 2026-11-30 — réveil de 07 h 13 UTC : le talkie reçu se coupe ou se répond depuis le bandeau du haut, sur le web (#18822)
+
+- Reprise : #21098 fusionnée (41a090c11) ; aucune PR de la routine ouverte ; aucune branche vivante sur
+  `apps/web/src/components/talkie-*` ni `apps/web/src/lib/talkie/`.
+- Lot : #18822, jumelle web de #18820 (iOS, fusionnée 0d4f0ab2d8). Le bandeau du talkie reçu porte un micro « Parler »
+  à maintenir, seulement si l'émission vers ce correspondant est ouverte (dès Proche, AAC encodable, pas de
+  `TALKIE_NOT_ALLOWED`) ; répondre fait taire la voix reçue et le bandeau reste, sans « Couper », jusqu'à ce que la
+  réponse soit partie. Le coordinateur de média gagne `interrupt()` : tant que le bandeau a quelqu'un à montrer, le
+  vocal, la vidéo, le réel ou le lecteur natif se met en pause, puis reprend (sauf si l'utilisateur a lancé autre chose
+  entre-temps, ou si le lecteur a quitté la page) ; une séance « Ensemble » se tait sans s'arrêter (une pause partirait
+  chez l'autre).
+- Gates : témoins rouges sur le code d'avant (coordinateur 6, lecteurs 4, bandeau 4 sur 6) ; `tsc` web 0 ; suite web
+  35 706 verts, 1 rouge hérité (`act-leak-guard.test.ts`, sous-processus bun 1.4.4) ; build et poids verts ;
+  harmonie verte.
+- Ce qui reste : la timeline d'une story ne gèle pas pendant la voix (le lecteur de story réclame sans pause, iOS la
+  gèle) ; hors de l'app, un navigateur ne peut pas mettre en pause les autres onglets ; Android (#18821).
+
+## 2026-11-30 — réveil de 09 h 13 UTC : #21130 (bandeau du talkie sur le web, #18822) menée à la fusion
+
+- Reprise : #21130 en brouillon, `ci.yml` (`workflow_dispatch` 46374772898) vert sur 0597602bf ; personne n'avait
+  écrit sur la branche depuis. Aucune autre PR de la routine ouverte.
+- `dev` (4baa4e848) fusionnée sans conflit ; gates rejoués sur l'arbre fusionné : `tsc` web 0 ; suites talkie,
+  `lib/view`, `lib/together` 4 572/4 572 ; suite web entière 35 710/35 711, le seul rouge est l'héritage connu
+  `act-leak-guard.test.ts` (sous-processus bun local).
+- #18822 fermée à la main (la fusion dans `dev` ne ferme pas l'issue). Suivi restant : #21129 (la frise d'une story
+  se fige pendant la voix du talkie sur le web).
+- Prochain lot : #18821 (jumeau Android du bandeau du talkie), sinon #21129.

@@ -1,0 +1,47 @@
+import Foundation
+
+extension ContentCard {
+
+    /// **Les versions du texte d'une carte** (#21306) : l'original, ses
+    /// traductions, et la langue que le Prisme du lecteur a servie. Rien n'est
+    /// re-résolu ici : `servedLanguage` se LIT sur le texte que la descente a
+    /// déjà élu (`APIPost.resolveTranslation`).
+    public struct TextVersions: Equatable, Sendable {
+        public let originalLanguage: String?
+        public let original: String?
+        /// Langue (en minuscules) → texte traduit non vide.
+        public let translations: [String: String]
+        public let servedLanguage: String?
+
+        public init(originalLanguage: String?, original: String?, translations: [String: String], servedLanguage: String?) {
+            self.originalLanguage = originalLanguage
+            self.original = original
+            self.translations = translations
+            self.servedLanguage = servedLanguage
+        }
+
+        init(shown: ShownContent, servedText: String?) {
+            let original = ContentCard.nonBlank(shown.content)
+            let translations = (shown.translations ?? [:]).reduce(into: [String: String]()) { result, entry in
+                guard let text = ContentCard.nonBlank(entry.value.text) else { return }
+                result[entry.key.lowercased()] = text
+            }
+            let originalLanguage = shown.originalLanguage?.lowercased()
+            let served = servedText.flatMap { text in
+                text == original ? originalLanguage : translations.first { $0.value == text }?.key
+            }
+            self.init(originalLanguage: originalLanguage, original: original, translations: translations,
+                      servedLanguage: served ?? originalLanguage)
+        }
+
+        /// Les langues traduites, triées : l'ordre ne dépend jamais du dictionnaire.
+        public var languages: [String] { translations.keys.sorted() }
+
+        /// Le texte d'une langue : l'original pour sa langue, sinon sa traduction.
+        public func text(in language: String) -> String? {
+            let code = language.lowercased()
+            if code == originalLanguage { return original }
+            return translations[code]
+        }
+    }
+}

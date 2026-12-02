@@ -41,10 +41,15 @@ export const callReactionSchema = z
 
 export type CallReactionEvent = z.infer<typeof callReactionSchema>;
 
-/** L'accusé commun aux trois verbes. */
+/**
+ * L'accusé commun aux trois verbes. `retryAfter` (secondes, #20795) accompagne
+ * un `RATE_LIMITED` dont le serveur connaît l'échéance — l'invitation refusée
+ * par le budget des ajouts à une communauté. Absent ailleurs : un client qui
+ * ne le lit pas reste juste.
+ */
 export type CallControlAck =
   | { readonly success: true }
-  | { readonly success: false; readonly code: CallControlErrorCode };
+  | { readonly success: false; readonly code: CallControlErrorCode; readonly retryAfter?: number };
 
 export type CallInvitedUser = {
   readonly userId: string;
@@ -64,6 +69,30 @@ export type CallParticipantInvitedEvent = {
   readonly invitee: CallInvitedUser;
   readonly participantCount: number;
   readonly isGroup: true;
+};
+
+/**
+ * Serveur → la room de l'appel (#19650) : l'appel vit désormais dans
+ * `conversationId`, le groupe trouvé ou créé à la première invitation d'un
+ * appel lancé en tête-à-tête. Émis AVANT `call:participant-invited`. Le média
+ * continue (la signalisation est adressée par `callId`) ; un client qui ne
+ * connaît pas l'événement l'ignore et garde la conversation d'origine, qui
+ * reste intacte.
+ */
+export type CallConversationChangedEvent = {
+  readonly callId: string;
+  /** La conversation où l'appel vit désormais (groupe trouvé ou créé). */
+  readonly conversationId: string;
+  /** La conversation d'origine (le tête-à-tête), qui reste intacte. */
+  readonly previousConversationId: string;
+  readonly conversationType: 'group';
+  /** Titre du groupe, `null` pour un groupe sans titre : le client le compose depuis les membres. */
+  readonly conversationTitle: string | null;
+  /** Les membres actifs du groupe (userId), l'invité compris. */
+  readonly memberUserIds: readonly string[];
+  /** `true` quand la passerelle vient de créer le groupe. */
+  readonly created: boolean;
+  readonly reason: 'invitation';
 };
 
 /**

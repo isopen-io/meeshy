@@ -5,7 +5,7 @@ import { apiDeps } from '@/lib/api/deps';
 import type { Conversation } from '@/lib/api/types';
 import { backdropViewOf } from '@/lib/appearance/backdrop-view';
 import { appearanceOf } from '@/lib/appearance/read';
-import { useAppearanceLive, useBackdropPhoto, useMediaFlag, useScheme, useWallpaperDesign } from '@/lib/appearance/use-backdrop';
+import { useBackdropPhoto, useMediaFlag, useScheme, useWallpaperDesign } from '@/lib/appearance/use-backdrop';
 
 import { PackLottieLayer } from './pack-lottie-layer';
 
@@ -29,12 +29,10 @@ import { PackLottieLayer } from './pack-lottie-layer';
 export function ConversationBackdrop({
   conversation,
   accent,
-  live = true,
   deps = apiDeps,
 }: {
   readonly conversation: Conversation;
   readonly accent: string;
-  readonly live?: boolean;
   readonly deps?: ConversationsDeps;
 }) {
   const appearance = appearanceOf(conversation);
@@ -43,7 +41,6 @@ export function ConversationBackdrop({
   const reducedTransparency = useMediaFlag('(prefers-reduced-transparency: reduce)');
   const design = useWallpaperDesign(background.kind === 'design' ? { pack: background.pack, design: background.design } : null);
   const photoSrc = useBackdropPhoto({ conversationId: conversation.id, attachmentId: background.kind === 'photo' ? background.attachmentId : null, deps });
-  useAppearanceLive(live);
 
   const view = backdropViewOf({ appearance, scheme, accent, design, photoSrc, reducedTransparency });
 
@@ -68,6 +65,7 @@ export function ConversationBackdrop({
       return (
         <div className="thread-backdrop" data-appearance="photo" aria-hidden>
           <div className="thread-backdrop-photo" style={{ backgroundImage: `url("${view.src.replace(/["\\\n]/g, encodeURIComponent)}")`, filter: view.blur > 0 ? `blur(${view.blur}px)` : 'none' } as CSSProperties} />
+          {/* harmony-exempt: voile dynamique composé — view.veilColor est une cote de scheme (sombre 9,9,11 / clair 255,255,255), view.veil une opacité réglable par l'utilisateur ; composition, pas un littéral de chrome */}
           <div className="thread-backdrop-veil" style={{ backgroundColor: `rgba(${view.veilColor}, ${view.veil})` }} />
         </div>
       );

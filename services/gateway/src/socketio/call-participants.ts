@@ -22,7 +22,9 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CallService } from '../services/CallService';
 import { logger } from '../utils/logger';
 import { resolveInvitedGuestParticipantId } from '../services/calls/callInvitation';
+import { isDuoCall } from '../services/calls/answeredCallRoster';
 import { participantKeyWhere } from './departed-member-participant-where';
+import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
 
 /** Ce que ces résolveurs empruntent à l'instance — résolu à l'APPEL, jamais capturé. */
 export type CallParticipantResolverDeps = {
@@ -34,7 +36,18 @@ export async function resolveParticipantId(deps: CallParticipantResolverDeps, us
   const participant = await deps.prisma.participant.findFirst({
     // #10473 — la clé d'un invité de lien est son `Participant.id`, son
     // `userId` est nul : la colonne se choisit sur la clé.
-    where: { ...participantKeyWhere(userId), conversationId, isActive: true },
+    //
+    // #20310 — et la PARTICIPATION doit être VIVANTE. Cette porte portait
+    // `isActive: true` NU, alors que l'éventail qui décide QUI SONNE épelle la
+    // loi soixante lignes plus bas (`CallEventsHandler`) : un membre
+    // actif-et-banni ne pouvait pas être SONNÉ, mais il pouvait SONNER — et
+    // `call:join` le mettait dans la salle d'appel, donc sur le fil des offres
+    // SDP et des candidats ICE d'une conversation dont il est exclu.
+    //
+    // Composé par `AND`, JAMAIS par spread : `participantKeyWhere` et
+    // `PARTICIPATION_VIVANTE` rendent CHACUN une clé `OR`, et un double spread
+    // n'en laisserait qu'une — la seconde écrasant la première en silence.
+    where: { conversationId, AND: [participantKeyWhere(userId), PARTICIPATION_VIVANTE] },
     select: { id: true }
   });
   return participant?.id ?? null;
@@ -125,7 +138,7 @@ export async function resolveActiveCallParticipantDetailed(
       participantId: activeParticipant.participantId,
       userId: activeParticipant.participant?.userId ?? activeParticipant.participantId,
       mode: callSession.mode,
-      isDirectCall: callSession.conversation?.type === 'direct',
+      isDirectCall: isDuoCall({ conversation: callSession.conversation ?? null, invitedUserIds: callSession.invitedUserIds ?? null }),
       hasOtherActiveParticipants: callSession.participants.some(
         (p) => !p.leftAt && p.id !== activeParticipant.id
       ),
@@ -253,6 +266,60 @@ export async function resolveEverCallParticipantId(deps: CallParticipantResolver
     // See resolveActiveCallParticipantId — same rationale: a getCallSession
     // failure must be logged, not silently folded into "not a participant".
     logger.warn('resolveEverCallParticipantId: getCallSession failed, treating caller as unauthorized', {
+      userId,
+      callId,
+      error: error instanceof Error ? error.message : String(error)
+    });
+    return null;
+  }
+}
+/**
+ * Le client envoie son dernier `call:quality-report` APRÈS `call:end` (#20459),
+ * quand `endCall` a déjà posé `leftAt` sur chaque participant. Ce relevé se
+ * persiste s'il arrive dans cette fenêtre ; au-delà, il est rejeté.
+ */
+export const QUALITY_REPORT_GRACE_MS = 30_000;
+
+export type QualityReporter = { participantId: string; userId: string; departed: boolean };
+
+function departureMs(leftAt: Date | string | null | undefined): number | null {
+  if (!leftAt) return null;
+  const ms = new Date(leftAt).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * Qui a le droit d'écrire un relevé de qualité sur CET appel : un participant
+ * actif (`departed: false`), sinon la sortie la plus récente de cet
+ * utilisateur si elle date d'au plus `QUALITY_REPORT_GRACE_MS`
+ * (`departed: true`). Une sortie datée du futur ou illisible n'ouvre aucune
+ * fenêtre. Les autres écritures restent sous `resolveActiveCallParticipant`.
+ */
+export async function resolveQualityReporter(
+  deps: CallParticipantResolverDeps,
+  userId: string,
+  callId: string,
+  { now = Date.now() }: { now?: number } = {}
+): Promise<QualityReporter | null> {
+  try {
+    const callSession = await deps.callService.getCallSession(callId);
+    const rows = callSession.participants
+      .map((p) => ({ participantId: p.participantId, userId: p.participant?.userId ?? p.participantId, leftAt: p.leftAt }))
+      .filter((row) => row.userId === userId);
+    const active = rows.find((row) => !row.leftAt);
+    if (active) return { participantId: active.participantId, userId: active.userId, departed: false };
+    const latest = rows
+      .map((row) => ({ row, leftMs: departureMs(row.leftAt) }))
+      .filter((entry): entry is { row: typeof entry.row; leftMs: number } =>
+        entry.leftMs !== null && entry.leftMs <= now && now - entry.leftMs <= QUALITY_REPORT_GRACE_MS)
+      .reduce<{ row: (typeof rows)[number]; leftMs: number } | null>(
+        (best, entry) => (!best || entry.leftMs > best.leftMs ? entry : best),
+        null
+      );
+    if (!latest) return null;
+    return { participantId: latest.row.participantId, userId: latest.row.userId, departed: true };
+  } catch (error) {
+    logger.warn('resolveQualityReporter: getCallSession failed, treating caller as unauthorized', {
       userId,
       callId,
       error: error instanceof Error ? error.message : String(error)

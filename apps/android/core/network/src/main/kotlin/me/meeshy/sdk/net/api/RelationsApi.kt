@@ -5,12 +5,14 @@ import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.relation.ListeningCategoryShareBody
 import me.meeshy.sdk.model.relation.BringBlockBody
 import me.meeshy.sdk.model.relation.TalkieBlockBody
+import me.meeshy.sdk.model.relation.TogetherBlockBody
 import me.meeshy.sdk.model.relation.NowPlayingSnapshotWire
 import me.meeshy.sdk.model.relation.RelationPersonSettings
 import me.meeshy.sdk.model.relation.RelationLinkWire
 import me.meeshy.sdk.model.relation.RelationRitualBody
 import me.meeshy.sdk.model.relation.RelationRitualStep
 import me.meeshy.sdk.model.relation.RelationsConfig
+import me.meeshy.sdk.model.relation.SharedLocationOwnSnapshotWire
 import me.meeshy.sdk.model.relation.SharedLocationSnapshotWire
 import me.meeshy.sdk.net.routes.ApiRoutesRelations
 import retrofit2.http.Body
@@ -45,6 +47,19 @@ data class RelationLevelResponse(
 @Serializable
 data class RelationLowerBody(val level: String)
 
+/** Le corps de `PUT /relations/:userId/blood-bundle` (#20362) : la version de la liste de ce que le Sang ouvre, que l'écran a montrée. */
+@Serializable
+data class BloodBundleBody(val version: String)
+
+/** La réponse de `PUT /relations/:userId/blood-bundle` (#20362) : l'accord au palier est posé, le Sang est verrouillé. */
+@Serializable
+data class BloodBundleAcceptance(
+    val userId: String,
+    val bloodBundleAccepted: Boolean,
+    val version: String,
+    val lockedByLevel: Boolean,
+)
+
 /** Les cercles — miroir de `RelationsEndpoint` d'iOS (`RelationsService.swift`, #13938). */
 interface RelationsApi {
     /** Le niveau de lien avec une personne. */
@@ -67,6 +82,13 @@ interface RelationsApi {
     @GET(ApiRoutesRelations.LOCATIONS)
     suspend fun sharedLocations(@Query("bbox") bbox: String? = null): ApiResponse<SharedLocationSnapshotWire>
 
+    /**
+     * MON partage en cours, tel que la passerelle le sert (#18389) : qui, à quelle précision, jusqu'à quand — jamais une
+     * position. Chaque appareil du compte s'y recale à chaque socket accrochée et à chaque annonce (#18578).
+     */
+    @GET(ApiRoutesRelations.LOCATIONS_MINE)
+    suspend fun ownSharedLocation(): ApiResponse<SharedLocationOwnSnapshotWire>
+
     /** Les niveaux, leurs libellés des sept langues et leurs icônes. */
     @GET(ApiRoutesRelations.CONFIG)
     suspend fun config(): ApiResponse<RelationsConfig>
@@ -87,6 +109,10 @@ interface RelationsApi {
     @PUT(ApiRoutesRelations.BY_USER_ID_SETTINGS)
     suspend fun setTalkieBlocked(@Path("userId") userId: String, @Body body: TalkieBlockBody): ApiResponse<RelationPersonSettings>
 
+    /** Couper (ou non) les invitations « regarder ou écouter ensemble » de cette personne (#17023) ; elle n'en est pas prévenue. */
+    @PUT(ApiRoutesRelations.BY_USER_ID_SETTINGS)
+    suspend fun setTogetherBlocked(@Path("userId") userId: String, @Body body: TogetherBlockBody): ApiResponse<RelationPersonSettings>
+
     /** Accorder (ou retirer) « Ce que j'écoute » à cette personne (#16836) : refusé par défaut, l'autre n'en est pas prévenu. */
     @PUT(ApiRoutesRelations.BY_USER_ID_SETTINGS)
     suspend fun setListeningCategoryShared(
@@ -97,4 +123,8 @@ interface RelationsApi {
     /** Le rituel du Sang : `start` ouvre ou rejoint, `hold` se rejoue tant qu'on tient l'écran, `confirm` scelle. */
     @POST(ApiRoutesRelations.BY_USER_ID_RITUAL)
     suspend fun ritual(@Path("userId") userId: String, @Body body: RelationRitualBody): ApiResponse<RelationRitualStep>
+
+    /** Accepter l'accord au palier d'un Sang déjà scellé (#20362) : `409 RELATION_BLOOD_BUNDLE_OUTDATED` si la version est périmée. */
+    @PUT(ApiRoutesRelations.BY_USER_ID_BLOOD_BUNDLE)
+    suspend fun acceptBloodBundle(@Path("userId") userId: String, @Body body: BloodBundleBody): ApiResponse<BloodBundleAcceptance>
 }

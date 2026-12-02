@@ -4,7 +4,10 @@ import MeeshySDK
 // MARK: - Les événements du guide, vague 2 (#9481)
 //
 // La loi partagée (`GameGuideV2.chooseMoment`) choisit LE moment ; ce fichier relève ses huit événements dans l'état
-// du jeu, comme `GameGuideEvents` le fait pour la vague 1. Miroir de `apps/web/src/lib/game-guide/events-v2.ts` :
+// du jeu, comme `GameGuideEvents` le fait pour la vague 1 — et la première Veilleuse offerte, dite le jour du cadeau —
+// et l'Offrande gardée par les aïeux, redite tant qu'elle est prête le jour du retour — et l'objectif de Flamme atteint,
+// salué une fois par objectif.
+// Miroir de `apps/web/src/lib/game-guide/events-v2.ts` :
 //
 //  - `standing` lit l'ÉTAT à l'ouverture. Seules deux découvertes s'y lisent — la première ligue, le début d'une
 //    saison — et chacune ne se dit qu'UNE fois (tant que sa clé n'est pas vue) ;
@@ -73,14 +76,45 @@ enum GameGuideEventsV2 {
         .seasonStart(season: season.number, themeKey: season.themeKey, steps: GameSeason.steps)
     }
 
-    /// Ce que l'état dit à l'ouverture, et que la personne n'a pas encore entendu.
+    /// Le jour où la première Veilleuse est offerte, tant que sa clé n'est pas vue.
+    private static func freezeGift(_ game: GameBlock) -> GuideEventV2? {
+        GameFlame.announcesFreezeGift(freezeGifted: game.flame.freezeGifted, guideSeen: game.guideSeen)
+            ? .flameFreezeGift(freezes: game.flame.freezes) : nil
+    }
+
+    /// Le jour du retour, l'Offrande gardée est prête : une urgence douce, redite jusqu'à ce qu'elle s'ouvre.
+    private static func keptOffering(_ game: GameBlock) -> GuideEventV2? {
+        GameWelcomeBack.announcesKeptOffering(kept: game.chest.kept, status: game.chest.status)
+            ? .offeringKept(easedDays: GameWelcomeBack.easedDays) : nil
+    }
+
+    /// L'objectif de Flamme atteint, tant que sa clé (`GameFlameGoalLaw.nextSeenKey`) n'est ni dans `game.guideSeen` ni
+    /// dans ce que l'écran vient de marquer : la carte de la Flamme et la carte de guide la lisent toutes les deux, donc
+    /// un objectif ne se salue qu'une fois, par l'une ou par l'autre.
+    private static func goalReached(_ game: GameBlock, seen: Set<String>) -> GuideEventV2? {
+        guard let current = game.flame.goal?.current, current.reached else { return nil }
+        let key = GameFlameGoalLaw.nextSeenKey(reachedTarget: current.target)
+        guard !game.guideSeen.contains(key), !seen.contains(key) else { return nil }
+        return .flameGoalReached(target: current.target, next: current.next)
+    }
+
+    private static func reachedTarget(_ game: GameBlock) -> Int? {
+        guard let current = game.flame.goal?.current, current.reached else { return nil }
+        return current.target
+    }
+
+    /// Ce que l'état dit à l'ouverture, et que la personne n'a pas encore entendu — plus l'Offrande gardée, qui se
+    /// redit tant qu'elle est prête.
     static func standing(game: GameBlock, seen: Set<String>) -> [GuideEventV2] {
         var events: [GuideEventV2] = []
         if let league = game.league, league.access == .open, let current = league.current {
             events.append(.leagueFirst(league: current.league, pointsToPromotion: current.pointsToPromotion))
         }
         if let season = GuideSnapshotV2(game: game).season { events.append(seasonStart(season)) }
-        return events.filter { !seen.contains($0.key.rawValue) }
+        if let gift = freezeGift(game) { events.append(gift) }
+        if let goal = goalReached(game, seen: seen) { events.append(goal) }
+        let discoveries = events.filter { !seen.contains($0.seenKey) }
+        return discoveries + (keptOffering(game).map { [$0] } ?? [])
     }
 
     /// Ce qui est arrivé entre deux instantanés. Une extension absente d'un des deux côtés ne produit rien.
@@ -127,9 +161,16 @@ enum GameGuideEventsV2 {
         return events
     }
 
-    /// Les événements d'une transition entre deux lectures du bloc.
+    /// Les événements d'une transition entre deux lectures du bloc. Le cadeau, l'Offrande gardée et l'objectif atteint ne
+    /// se disent qu'en ARRIVANT : une lecture qui les portait déjà les a annoncés.
     static func transition(from before: GameBlock, to after: GameBlock) -> [GuideEventV2] {
-        between(before: GuideSnapshotV2(game: before), after: GuideSnapshotV2(game: after))
+        let gift = before.flame.freezeGifted == true ? nil : freezeGift(after)
+        let welcome = GameWelcomeBack.announcesKeptOffering(kept: before.chest.kept, status: before.chest.status)
+            ? nil : keptOffering(after)
+        let target = reachedTarget(after)
+        let goal = target == nil || reachedTarget(before) == target ? nil : goalReached(after, seen: [])
+        return between(before: GuideSnapshotV2(game: before), after: GuideSnapshotV2(game: after))
+            + [gift, welcome, goal].compactMap { $0 }
     }
 }
 
@@ -173,10 +214,12 @@ extension GameGuideCopy {
         case .seeTrophies: GameText.guideActionSeeTrophies
         case .seeAtlas: GameText.guideActionSeeAtlas
         case .seeLevel: actionLabel(.seeLevel)
+        case .seeFlame: actionLabel(.seeFlame)
+        case .seeMissions: actionLabel(.seeMissions)
         }
     }
 
-    /// Les huit moments : ce qui vient d'arriver → ce que ça veut dire → l'étape d'après → un bouton, avec une
+    /// Les moments de la vague 2 : ce qui vient d'arriver → ce que ça veut dire → l'étape d'après → un bouton, avec une
     /// version COURTE pour les fois suivantes. La loi choisit le moment et rend ses chiffres ; elle ne prononce rien.
     static func momentV2(_ moment: GuideMomentV2) -> GuideCopy {
         let action = actionLabelV2(moment.action)
@@ -242,7 +285,31 @@ extension GameGuideCopy {
                 GameText.guideMomentAtlasStampNext(stamped: number(stamped), total: number(total)),
                 GameText.guideMomentAtlasStampShort(language: name)
             )
+        case .flameFreezeGift(let freezes):
+            return copy(
+                GameText.guideMomentFlameFreezeGiftWhat, GameText.guideMomentFlameFreezeGiftMeans,
+                GameText.guideMomentFlameFreezeGiftNext(count: number(freezes)), GameText.guideMomentFlameFreezeGiftShort
+            )
+        case .offeringKept(let easedDays):
+            return copy(
+                GameText.guideMomentOfferingKeptWhat, GameText.guideMomentOfferingKeptMeans,
+                GameText.guideMomentOfferingKeptNext(days: GameCopy.days(easedDays)), GameText.guideMomentOfferingKeptShort
+            )
+        case .flameGoalReached(let target, let next):
+            return flameGoalReached(target: target, next: next, action: action)
         }
+    }
+
+    /// L'objectif de Flamme tenu : la marche suivante à choisir dans la Flamme, ou le sommet atteint.
+    private static func flameGoalReached(target: Int, next: Int?, action: String) -> GuideCopy {
+        let days = GameCopy.days(target)
+        return GuideCopy(
+            what: GameText.guideMomentFlameGoalReachedWhat(days: days),
+            means: GameText.guideMomentFlameGoalReachedMeans,
+            next: next.map { GameText.guideMomentFlameGoalReachedNext(days: GameCopy.days($0)) } ?? GameText.guideMomentFlameGoalReachedNextTop,
+            short: GameText.guideMomentFlameGoalReachedShort(days: days),
+            action: action
+        )
     }
 }
 

@@ -3,21 +3,16 @@ import MeeshySDK
 import XCTest
 @testable import Meeshy
 
-/// La voix d'un talkie sort fort sur l'iPhone, et n'est jamais forcée dans des écouteurs (#17087).
+/// La voix d'un talkie sort sur le haut-parleur de l'iPhone, et n'est jamais forcée dans des écouteurs (#17087).
 final class TalkieOutputPlanTests: XCTestCase {
 
-    func test_theEarpiece_isRoutedToTheSpeaker_andBoosted() {
+    func test_theEarpiece_isRoutedToTheSpeaker() {
         XCTAssertEqual(TalkieOutputPlan.decide(outputs: [.builtInReceiver]),
-                       TalkieOutputPlan(routesToSpeaker: true, gainDecibels: TalkieOutputPlan.boostDecibels))
+                       TalkieOutputPlan(routesToSpeaker: true))
     }
 
-    func test_theSpeaker_isKept_andBoosted() {
-        XCTAssertEqual(TalkieOutputPlan.decide(outputs: [.builtInSpeaker]),
-                       TalkieOutputPlan(routesToSpeaker: false, gainDecibels: TalkieOutputPlan.boostDecibels))
-    }
-
-    func test_theBoost_doublesTheAmplitude() {
-        XCTAssertEqual(pow(10, TalkieOutputPlan.boostDecibels / 20), 2, accuracy: 0.01)
+    func test_outputPlan_speaker_staysOnTheSpeaker() {
+        XCTAssertEqual(TalkieOutputPlan.decide(outputs: [.builtInSpeaker]), TalkieOutputPlan(routesToSpeaker: false))
     }
 
     func test_personalOutputs_areNeitherRedirectedNorBoosted() {
@@ -25,19 +20,19 @@ final class TalkieOutputPlanTests: XCTestCase {
                                                .carAudio, .airPlay, .usbAudio, .lineOut, .HDMI]
         personal.forEach { port in
             XCTAssertEqual(TalkieOutputPlan.decide(outputs: [port]),
-                           TalkieOutputPlan(routesToSpeaker: false, gainDecibels: 0), "\(port.rawValue)")
+                           TalkieOutputPlan(routesToSpeaker: false), "\(port.rawValue)")
         }
     }
 
-    func test_aPersonalOutputBesideTheSpeaker_winsOverTheBoost() {
-        XCTAssertEqual(TalkieOutputPlan.decide(outputs: [.builtInSpeaker, .airPlay]).gainDecibels, 0)
+    func test_aPersonalOutputBesideTheSpeaker_isNotRedirected() {
+        XCTAssertEqual(TalkieOutputPlan.decide(outputs: [.builtInSpeaker, .airPlay]), TalkieOutputPlan(routesToSpeaker: false))
     }
 
     func test_noOutput_changesNothing() {
-        XCTAssertEqual(TalkieOutputPlan.decide(outputs: []), TalkieOutputPlan(routesToSpeaker: false, gainDecibels: 0))
+        XCTAssertEqual(TalkieOutputPlan.decide(outputs: []), TalkieOutputPlan(routesToSpeaker: false))
     }
 
-    /// Ce que l'encodeur du talkie émet, le lecteur le décode : sans quoi le gain n'aurait rien à amplifier.
+    /// Ce que l'encodeur du talkie émet, le lecteur le décode : sans quoi le haut-parleur n'aurait rien à jouer.
     func test_aFragmentFromTheEncoder_decodesToSound() throws {
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
         let input = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 9_600))
@@ -210,5 +205,74 @@ final class TalkieAdtsStreamDecoderTests: XCTestCase {
     private final class FrameBox: @unchecked Sendable {
         private(set) var frames: [TalkieAacFrame] = []
         func append(_ batch: [TalkieAacFrame]) { frames += batch }
+    }
+}
+
+/// Ce qu'on écoutait se met en pause pendant la voix d'un talkie, puis reprend (#18820) : les lecteurs Meeshy d'abord,
+/// la session ensuite ; à la fin, la session se rend (les autres apps reprennent) avant que les lecteurs ne repartent.
+@MainActor
+final class TalkieListeningHoldTests: XCTestCase {
+
+    final class Journal {
+        var steps: [String] = []
+    }
+
+    final class FakeVoiceSession: TalkieVoiceSessionProviding {
+        let journal: Journal
+        init(_ journal: Journal) { self.journal = journal }
+        nonisolated deinit {}
+        func activateVoice() { journal.steps.append("session.activate") }
+        func releaseVoice() { journal.steps.append("session.release") }
+    }
+
+    final class FakeListening: MeeshyListeningProviding {
+        let journal: Journal
+        init(_ journal: Journal) { self.journal = journal }
+        nonisolated deinit {}
+        func pauseListening() { journal.steps.append("players.pause") }
+        func resumeListening() { journal.steps.append("players.resume") }
+    }
+
+    private func makeSUT() -> (TalkieListeningHold, Journal) {
+        let journal = Journal()
+        return (TalkieListeningHold(session: FakeVoiceSession(journal), listening: FakeListening(journal)), journal)
+    }
+
+    func test_theVoiceBegins_pausesMeeshyPlayers_thenTakesTheSession() {
+        let (sut, journal) = makeSUT()
+
+        sut.begin(systemSession: false)
+
+        XCTAssertEqual(journal.steps, ["players.pause", "session.activate"])
+    }
+
+    func test_theVoiceEnds_releasesTheSession_thenResumesMeeshyPlayers() {
+        let (sut, journal) = makeSUT()
+        sut.begin(systemSession: false)
+
+        sut.end(systemSession: false)
+
+        XCTAssertEqual(journal.steps, ["players.pause", "session.activate", "session.release", "players.resume"])
+    }
+
+    func test_aSecondBegin_pausesOnlyOnce_andAnEndWithoutBegin_resumesNothing() {
+        let (sut, journal) = makeSUT()
+
+        sut.end(systemSession: false)
+        sut.begin(systemSession: false)
+        sut.begin(systemSession: false)
+        sut.end(systemSession: false)
+        sut.end(systemSession: false)
+
+        XCTAssertEqual(journal.steps, ["players.pause", "session.activate", "session.release", "players.resume"])
+    }
+
+    func test_aSessionActivatedByPushToTalk_isLeftToTheSystem_butPlayersStillPauseAndResume() {
+        let (sut, journal) = makeSUT()
+
+        sut.begin(systemSession: true)
+        sut.end(systemSession: true)
+
+        XCTAssertEqual(journal.steps, ["players.pause", "players.resume"])
     }
 }

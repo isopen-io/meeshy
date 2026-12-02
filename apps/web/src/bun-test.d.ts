@@ -25,6 +25,14 @@ declare module 'bun:test' {
    * `tsc` refuse — l'écart que ce fichier existe pour fermer.
    */
   export function test(name: string, body: () => void | Promise<void>, timeoutMs?: number): void;
+  export namespace test {
+    /**
+     * `test.skipIf` (#20748) — saute le témoin quand `condition` est vraie,
+     * employé par `timezone-isolation.test.ts` pour ne pas se rejouer à
+     * l'infini sous le fuseau de sonde qu'il lance lui-même (#20729).
+     */
+    function skipIf(condition: boolean): (name: string, body: () => void | Promise<void>, timeoutMs?: number) => void;
+  }
   /**
    * `describe.each` (#7142) — le même corps de témoins rejoué sur une TABLE de
    * cas, le nom recevant les valeurs par `%s`.
@@ -89,6 +97,14 @@ declare module 'bun:test' {
     useRealTimers(): void;
     advanceTimersByTime(ms: number): void;
   };
+
+  /**
+   * L'horloge du SYSTÈME seule (#19117) — `Date.now()` avance, les minuteurs
+   * restent réels : un témoin qui attend que TanStack ait fini (`setTimeout`)
+   * mesure une fraîcheur à l'instant qu'il choisit. Sans argument, l'horloge
+   * réelle revient.
+   */
+  export function setSystemTime(now?: Date | number): void;
 }
 
 /**
@@ -110,6 +126,14 @@ declare const __BENCH__: number;
  * constante, elle ne la RÉSOUT pas.
  */
 declare const __SHELL__: boolean;
+
+/**
+ * `__RUNTIME_CONFIG__` — `true` quand le bundle lit `/config.json` au
+ * démarrage (#18988) : le web nu. `false` dans la coque (son origine est
+ * celle de son build) et sous `bun test` (`bunfig.toml`), où aucun témoin ne
+ * doit partir sur le réseau en important `src/lib/api/config.ts`.
+ */
+declare const __RUNTIME_CONFIG__: boolean;
 
 /**
  * `__FIXTURES__` — `false` sous `VITE_DATA_SOURCE=gateway`, `true` partout

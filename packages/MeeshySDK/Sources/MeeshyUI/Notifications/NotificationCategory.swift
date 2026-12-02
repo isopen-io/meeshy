@@ -95,7 +95,7 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
             return Set(MeeshyNotificationType.allCases)
         case .messages:
             return [
-                .newMessage, .legacyNewMessage, .messageReply, .reply,
+                .newMessage, .legacyNewMessage, .voicemail, .messageReply, .reply,
                 .messageEdited, .messageDeleted, .messagePinned, .messageForwarded
             ]
         case .reactions:
@@ -112,18 +112,20 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
             return [
                 .postComment, .legacyPostComment, .postRepost, .commentReply,
                 .legacyStoryReply, .storyNewComment, .friendStoryComment, .storyThreadReply,
-                .friendNewStory, .friendNewPost, .friendNewMood
+                .friendNewStory, .friendNewPost, .friendNewMood,
+                .friendContentReaction, .friendContentShare, .friendContentRepost, .friendContentQuote
             ]
         case .engagement:
             return [
                 .achievementUnlocked, .legacyAchievementUnlocked, .streakMilestone, .levelUp, .badgeEarned,
-                .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow
+                .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow, .gameFlameEvening
             ]
         case .contacts:
             return [
                 .friendRequest, .contactRequest, .legacyFriendRequest,
                 .friendAccepted, .contactAccepted, .legacyFriendAccepted,
-                .contactJoined, .contactRecentlyActive, .legacyStatusUpdate
+                .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceUnreachable,
+                .inactivityAlert, .bloodProximity, .legacyStatusUpdate
             ]
         case .groups:
             return [
@@ -147,7 +149,7 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
             return [
                 .securityAlert, .loginNewDevice, .legacySystemAlert, .passwordChanged, .twoFactorEnabled, .twoFactorDisabled,
                 .system, .maintenance, .updateAvailable, .reportResolved, .contentRemoved,
-                .legacyAffiliateSignup
+                .wellnessCheck, .legacyAffiliateSignup
             ]
         }
     }

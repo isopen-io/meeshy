@@ -127,6 +127,15 @@ model User {
   firstName                 String
   lastName                  String
   bio                       String   @default("")
+  /// Ville DÉCLARÉE par la personne (#18862) : texte libre, jamais une position.
+  city                      String?
+  /// Cercle (RelationLevel) à partir duquel la ville se lit ; null = la personne seule.
+  cityCircle                String?
+  /// Couleur d'accent de la vitrine (#19201) : une teinte de PROFILE_ACCENT_HEXES ; null = accent calculé.
+  profileAccentColor        String?
+  /// Adresses personnelles publiées sur la fiche (#18863).
+  profileAddresses          ProfileAddress[]
+  storyHighlights           StoryHighlight[]
   email                     String   @unique
   phoneNumber               String?
   /// Code de parrainage INTRINSÈQUE au compte — distinct d'un AffiliateToken
@@ -195,6 +204,27 @@ model User {
   /// Non nul = le compte est en FANTÔME GLOBAL pour la position du Sang depuis cette date (#13937) :
   /// rien n'est enregistré ni servi, et rien ne le distingue d'un compte sans historique.
   locationGhostAt           DateTime?
+  /// Non nul = le compte a coupé le partage de sa BATTERIE pour tous depuis cette date (#14147) :
+  /// aucun Proche ni Sang ne la reçoit, quels que soient les accords par personne. Optionnel, sans migration.
+  batterySharingDisabledAt  DateTime?
+  /// Non nul = le compte a coupé le partage de l'INJOIGNABILITÉ de son téléphone pour tous depuis cette
+  /// date (#18737, le fantôme de TEL-01) : aucun Proche ni Sang ne la reçoit, et le téléphone n'est plus
+  /// sondé. Optionnel, sans migration.
+  unreachableSharingDisabledAt DateTime?
+  /// Non nul = le compte a COUPÉ sa vérification d'inactivité pour tous depuis cette date (#18738, TEL-02) :
+  /// aucune question « Tout va bien ? », aucun Sang prévenu. Optionnel, sans migration.
+  inactivityCheckDisabledAt DateTime?
+  /// Le délai sans activité avant « Tout va bien ? », en heures (6, 12 ou 24) ; nul = le défaut (12 h).
+  /// Une valeur hors de la liste vaut le défaut. Optionnel, sans migration.
+  inactivityCheckDelayHours Int?
+  /// Non nul = le compte a coupé le partage d'« EN APPEL » pour tous depuis cette date (#18753, ACT-01) :
+  /// rien n'est rangé ni servi. Optionnel, sans migration.
+  callSharingDisabledAt     DateTime?
+  /// Non nul = l'ACCORD EXPLICITE de prévenir mes Sangs d'une chute détectée, donné à cette date (#18748,
+  /// SAN-01, donnée de santé art. 9 RGPD). Nul = rien n'est collecté ni servi : jamais actif par défaut.
+  fallAlertConsentedAt      DateTime?
+  /// La version du texte d'accord lue (`FALL_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
+  fallAlertConsentVersion   String?
   /// Pays appareil (Locale.current.region iOS) propage sur CHAQUE requete via
   /// X-Meeshy-Country, persiste par le middleware gateway deviceCountry.
   /// Signal continu (contrairement a registrationCountry, capture une seule
@@ -380,6 +410,17 @@ model User {
   /// déjà dépensée à la frappe. Déduite des prochaines étincelles gagnées (poche seule : cycle et total à vie montent
   /// du gain entier) ; tant qu'elle est > 0, la frappe est refusée (`MINT_BLOCKED_BY_DEBT`). Absente = 0. BigInt (`long`).
   sparksDebt BigInt?
+  /// LE JOUR UTC (`AAAA-MM-JJ`) du dernier gain d'étincelles (#20619) — le seul marqueur par compte du seau quotidien
+  /// `GameSparksDay` : il dit si un gain est le premier du jour, donc s'il compte un joueur de plus. Écrasé à chaque
+  /// premier gain du jour, aucune histoire gardée. Absent = aucun gain depuis le déploiement.
+  sparksEarnedDay String?
+  /// LES JOURS D'ACTIVITÉ DES TRENTE PREMIERS JOURS (#20620) — le rang (0 à 30) des jours pleins depuis `createdAt` où
+  /// le compte a été actif : 0 le jour de l'inscription. Sans contenu, sans heure, 31 valeurs au plus : il ne sert qu'au
+  /// retour CLASSIQUE au jour N que lit `GET /admin/analytics/game`. Écrit au premier passage du jour par
+  /// `SignupActiveDaysRecorder`, sauf pour un compte opposé à l'analyse (`analyticsConsentWithdrawnAt`) ; vidé quand le
+  /// compte a quatorze semaines (`purgeExpired`) et à l'anonymisation d'un compte supprimé ; rendu par `GET /me/export`.
+  /// Absent ou vide = rien de gardé (compte inscrit avant la mesure, opposé, ou plus de quatorze semaines).
+  signupActiveDays Int[]
   /// LA RÉVISION DE L'ÉTAT DU JEU (#10912) — horloge logique hybride PAR COMPTE, gravée avec l'état : chaque écriture du
   /// jeu (frappe, crédit, reprise, Prestige, dépense de Meesh, Gloire…) y pose `max(maintenant, révision lue + 1)` dans la
   /// même écriture, donc elle ne recule jamais, quelles que soient les horloges des passerelles. Les lectures servent
@@ -392,12 +433,30 @@ model User {
   flameFreezes        Int?
   /// Jour civil (`AAAA-MM-JJ`, fuseau du compte) du dernier rallumage — une fois par mois.
   lastRelightDay      String?
+  /// Jour civil (`AAAA-MM-JJ`, fuseau du compte) où la première Veilleuse a été offerte (#17371) : les clients
+  /// l'annoncent ce jour-là (#20169). Absent : jamais offerte, ou offerte avant que le jour s'écrive.
+  flameFreezeGiftDay  String?
   /// La série perdue quand la Flamme s'est éteinte, et son dernier jour actif
   /// d'AVANT la rupture : ce que le rallumage rend (fenêtre de 48 h).
   brokenStreakDays    Int?
   brokenStreakLastDay String?
+  /// La Flamme en veille (#17372) : premier et dernier jour (`AAAA-MM-JJ`, fuseau du compte, inclus) de la dernière
+  /// veille annoncée. Gardée après la veille : elle compte pour le trimestre. `flamePauseUntil` < `flamePauseFrom` :
+  /// annoncée puis terminée avant son premier jour. Absents : jamais de veille (aucune reprise de données).
+  flamePauseFrom      String?
+  flamePauseUntil     String?
+  /// L'objectif de Flamme choisi (#20520, #17379) : les jours visés, ceux de la Flamme au jour du choix, et le jour
+  /// (`AAAA-MM-JJ`, fuseau du compte) où la Flamme s'est cassée depuis — le rallumage le remet à nul. Absents :
+  /// aucun objectif (aucune reprise de données).
+  flameGoalTarget         Int?
+  flameGoalChosenAtStreak Int?
+  flameGoalBrokenOn       String?
   /// Clés de guide déjà vues (étapes d'intégration et moments de Mee et Meo).
   guideSeen           String[] @default([])
+  /// Jour civil (`AAAA-MM-JJ`, fuseau du compte) du dernier RETOUR (#20218, #17373) : la première journée de jeu
+  /// après sept jours sans journée de jeu, une fois par période de trente jours. Le Rêve de ce jour et des deux
+  /// suivants est allégé. Absent : aucun retour depuis que le jour s'écrit (aucune reprise de données).
+  gameWelcomeBackDay  String?
 
   /// Le consentement à la ligue PUBLIQUE (#9384, conformité A-1/A-14) — daté par
   /// le SERVEUR, retirable d'un geste. Même régime que les `*ConsentAt` voisins :
@@ -486,6 +545,7 @@ model User {
 
   createdCommunities      Community[]              @relation("CommunityCreator")
   communityMemberships    CommunityMember[]
+  communityJoinRequests   CommunityJoinRequest[]
   conversationPreferences ConversationPreference[]
   createdShareLinks       ConversationShareLink[]  @relation("ShareLinkCreator")
   receivedFriendRequests  FriendRequest[]          @relation("FriendRequestReceiver")
@@ -581,6 +641,7 @@ model User {
   @@index([deviceLocale])   // Prisme Linguistique: 4th-priority locale resolution
   @@index([lastActiveAt]) // Optimisation: utilisateurs actifs récemment 
   @@index([isActive, lastActiveAt]) // Optimisation: utilisateurs actifs triés
+  @@index([role, id], map: "User_role_id_idx") // Lectures de l'équipe (`teamPeers.ts`) : rôle filtré, page par _id (#20923)
   // `phoneNumber` était la SEULE colonne d'identifiant de contact sans index —
   // `username` et `email` sont `@unique`, donc indexées de fait. La recherche
   // « qui est derrière ce numéro » balayait donc la collection entière, et le
@@ -832,6 +893,7 @@ model Conversation {
   @@index([isActive]) // Optimisation: filtrer conversations actives
   @@index([lastMessageAt]) // Optimisation: trier par activité récente
   @@index([isActive, lastMessageAt]) // iter-4: tri post-filtre participants (isActive+lastMessageAt DESC)
+  @@index([communityId], map: "Conversation_communityId_idx") // #20930 : les salons d’une communauté (sortie, rattrapage) se lisent par index
   @@index([isActive, updatedAt]) // delta-sync: GET /conversations?updatedSince → where isActive AND updatedAt > since
   // delta-sync (tombstones) : `closedAt > since` est le SEUL des trois streams
   // de `utils/delta-tombstones.ts` qui ne parte pas d'un `userId` indexé — sans
@@ -1109,6 +1171,14 @@ model Message {
   messageType                 String    @default("text")
   /// Message origin: user, system, ads, app, agent, authority
   messageSource               String    @default("user")
+  /// #21177 — comment le TEXTE est né : captured | typed | pasted | imported |
+  /// forwarded. Déclaré par le client à l'envoi (`forwarded` jamais : seule la
+  /// passerelle l'écrit quand elle admet un transfert). `null` = inconnu
+  /// (historique ou ancien client) ⇒ aucun marqueur. Chaîne et non enum, comme
+  /// `messageSource` : une valeur future ne casse pas la lecture. EN CLAIR,
+  /// E2EE compris, comme `lensSlug`.
+  /// @see packages/shared/types/content-origin.ts
+  origin                      String?
   /// Structured, type-specific payload for non-plain messages. For call-summary
   /// system messages (messageSource = "system") this carries the call facts the
   /// client needs to render a rich, actionable bubble (direction, media type,
@@ -1424,6 +1494,24 @@ model MessageAttachment {
   /// @see packages/shared/utils/forward-to-publication.ts
   capturedInApp             Boolean @default(false)
 
+  /// #21177 — origine de la pièce : captured | typed | pasted | imported |
+  /// forwarded ; `null` = inconnu ⇒ aucun marqueur. `capturedInApp` reste
+  /// écrit et servi (anciens clients) : il vaut vrai exactement quand l'origine
+  /// est `captured` (`capturedInAppOf`).
+  /// @see packages/shared/types/content-origin.ts
+  origin                    String?
+  /// #21184 — nature d'un audio : voice | file | talkie | voicemail, déclarée
+  /// par le client, jamais déduite du nom de fichier par la passerelle.
+  /// `null` ⇒ repli client actuel (devinette par le nom).
+  audioKind                 String?
+  /// #21180 — l'appel (`CallSession.id`) que suit une messagerie : posé à
+  /// l'upload quand `audioKind = voicemail`, gardé à la liaison au message
+  /// seulement si `voicemailRefusal` admet le rattachement (sinon la pièce
+  /// redevient `voice` et ce champ s'efface). EN CLAIR, E2EE compris, comme
+  /// `lensSlug` : il ne dit rien du contenu. Jamais recopié par un transfert.
+  /// @see packages/shared/utils/voicemail.ts
+  voicemailCallId           String? @db.ObjectId
+
   /// L'identifiant de la lens qui a produit ce média (#11327, S26), DÉCLARÉ par
   /// le client à l'envoi et retenu seulement s'il nomme une lens PUBLIÉE que
   /// l'expéditeur a installée (`LensAttribution`). EN CLAIR, conversations E2EE
@@ -1649,6 +1737,11 @@ model MessageStatusEntry {
   receivedAt  DateTime?
   /// When user read/saw the message
   readAt      DateTime?
+  /// #18556 — posé write-once par le SEUL accusé EXACT (messages réellement
+  /// affichés). L'accusé hérité grave `readAt` sur toute une plage jusqu'à la
+  /// frontière : seul ce champ prouve qu'un message a été VU, et c'est lui
+  /// que le départ du lecteur lit avant de brûler une flamme-œil.
+  exactReadAt DateTime?
 
   // ===== READ DETAILS =====
   /// How long user viewed the message (ms) - for analytics
@@ -1937,6 +2030,54 @@ model Reaction {
   @@index([participantId, createdAt(sort: Desc)]) // User's reaction timeline
 }
 
+/// #12638 — une option de sondage : un rang stable (`o1` … `o10`) et son texte.
+type PollOption {
+  id   String
+  text String
+}
+
+/// #12638 — le SONDAGE porté par un message de type `poll` (sa question est le
+/// `content` du message). Écrit par la passerelle seule ; jamais dans une
+/// conversation chiffrée de bout en bout (`POLL_E2EE_UNSUPPORTED`).
+/// Index : `migrations/2026-11-27-poll-indexes.mongodb.js` (pas de `db push`, #9035).
+/// @see packages/shared/types/poll.ts
+model Poll {
+  id                   String       @id @default(auto()) @map("_id") @db.ObjectId
+  conversationId       String       @db.ObjectId
+  messageId            String       @unique @db.ObjectId
+  creatorParticipantId String       @db.ObjectId
+  question             String
+  options              PollOption[]
+  multipleChoice       Boolean      @default(false)
+  /// Un sondage anonyme ne nomme ses votants à personne, auteur compris.
+  anonymous            Boolean      @default(false)
+  closesAt             DateTime?
+  /// Fermé (échéance constatée ou geste de l'auteur) ; null = ouvert.
+  closedAt             DateTime?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  votes PollVote[]
+
+  @@index([conversationId])
+}
+
+/// #12638 — LE vote d'un membre : une ligne par (sondage, participant), ses
+/// options choisies dedans. Retirer son vote supprime la ligne.
+model PollVote {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  pollId        String   @db.ObjectId
+  participantId String   @db.ObjectId
+  optionIds     String[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  poll Poll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, participantId], name: "poll_vote_unique")
+  @@index([pollId])
+}
+
 /// Réaction emoji sur un commentaire de post par un utilisateur
 model CommentReaction {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
@@ -2059,6 +2200,13 @@ model FriendRequest {
   receiverId  String    @db.ObjectId
   /// Message optionnel accompagnant la demande d'amitié
   message     String?
+  /// Langue DÉTECTÉE du `message` à l'envoi (#19361). `null` : pas de mot, ou
+  /// une ligne antérieure à la traduction des demandes.
+  messageOriginalLanguage String?
+  /// Traductions du `message`, rangées par le translator (#19361) :
+  /// `{ "<langue>": { text, translationModel, confidenceScore, createdAt } }`.
+  /// Jamais servie brute : `servirParties` en descend le Prisme du DESTINATAIRE.
+  messageTranslations Json?
   /// pending, accepted, rejected, blocked
   status      String    @default("pending")
   /// When the request was accepted/rejected
@@ -2146,6 +2294,8 @@ model UserRelation {
 
   @@unique([userLowId, userHighId])
   @@index([userHighId])
+  @@index([userLowId, id], map: "UserRelation_userLowId_id_idx") // Liens d'un compte page par _id (`liensStockesAuMoins`, #20973)
+  @@index([userHighId, id], map: "UserRelation_userHighId_id_idx") // Idem, l'autre côté de la paire (#20973)
 }
 
 /// L'AGRÉGAT DES INTERACTIONS D'UNE PAIRE, par jour UTC (#13932, cercles de proximité).
@@ -2199,6 +2349,31 @@ model PairInteractionDay {
   @@index([userHighId, day])
 }
 
+/// LES VISITES DE MON LIEN DE PROFIL, par jour UTC (#19206, chantier #18857).
+///
+/// Une ligne par propriétaire et par jour : `visits` compte les ouvertures de sa fiche par
+/// `/@pseudo` (redirigé vers `/directory/people/:handle`), `/u/:username` ou
+/// `/directory/people/:handle`. AGRÉGAT seulement : aucune IP, aucun identifiant de visiteur,
+/// aucune ville. Ni le propriétaire ni un robot d'aperçu ne comptent ; le dédoublonnage se fait
+/// en Redis par fenêtre de trente minutes, sous une empreinte HMAC du jour qui ne se garde pas.
+///
+/// Incrément ATOMIQUE sans lecture (`increment`), reprise en incrément sur `P2002`. Seul le
+/// propriétaire lit (`GET /users/me/profile-link/stats`) ; purgée avec le compte, exportée.
+///
+/// Expiration : `expiresAt` porte un index TTL (`expireAfterSeconds: 0`) posé par
+/// `migrations/2026-11-17-profile-link-visit-day-indexes.mongodb.js`, hors `db push`.
+/// Conservation 40 jours (`PROFILE_LINK_VISIT_RETENTION_DAYS`).
+model ProfileLinkVisitDay {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  /// Minuit UTC du jour compté.
+  day       DateTime
+  visits    Int      @default(0)
+  expiresAt DateTime
+
+  @@unique([userId, day])
+}
+
 /// Les CONSENTEMENTS d'une personne envers UNE AUTRE, écrits au rituel du Sang
 /// (#13933, cercles de proximité, RG-09). Une ligne par couple ORIENTÉ (`ownerId`
 /// règle, `otherId` en bénéficie) : la loi d'accès dit le PLAFOND de ce que le niveau
@@ -2235,6 +2410,39 @@ model RelationFeatureSetting {
   locationWithdrawnAt        DateTime?
   locationHistoryWithdrawnAt DateTime?
   proximityWithdrawnAt       DateTime?
+  /// Partage de la BATTERIE de `ownerId` à `otherId` (#14147), TRI-ÉTAT : absent ou nul = le
+  /// défaut du niveau effectif (accordé entre Sangs et dans l'équipe, refusé entre Proches),
+  /// `true` = accordé (le consentement donné une fois à un Proche), `false` = refusé (même à
+  /// un Sang). Résolu par `resolveEmitterConsent` ; optionnel, sans migration.
+  batteryShared              Boolean?
+  /// Quand le partage de batterie a été RETIRÉ (trace, comme les retraits ci-dessus).
+  batteryWithdrawnAt         DateTime?
+  /// Ce que `ownerId` veut RECEVOIR de la batterie de `otherId` (#14147) : `all` (défaut, absent ou
+  /// nul), `critical` (push du critique seulement), `pill` (la SyncPill, jamais de push) ou `none`
+  /// (rien). Une valeur inconnue vaut le défaut. Optionnel, sans migration.
+  batteryReceive             String?
+  /// Partage de l'INJOIGNABILITÉ du téléphone de `ownerId` à `otherId` (#18737), TRI-ÉTAT comme
+  /// `batteryShared` : nul = le défaut du niveau effectif (accordé entre Sangs et dans l'équipe, refusé
+  /// entre Proches), `true` = accordé, `false` = refusé. Optionnel, sans migration.
+  unreachableShared          Boolean?
+  /// Quand ce partage a été RETIRÉ (trace).
+  unreachableWithdrawnAt     DateTime?
+  /// Partage de l'ALERTE D'INACTIVITÉ de `ownerId` à `otherId` (#18738), TRI-ÉTAT : nul = le défaut du
+  /// niveau effectif (accordé entre Sangs et dans l'équipe), `true` = accordé, `false` = refusé.
+  /// Optionnel, sans migration.
+  inactivityShared           Boolean?
+  /// Quand ce partage a été RETIRÉ (trace).
+  inactivityWithdrawnAt      DateTime?
+  /// Partage d'« EN APPEL » de `ownerId` à `otherId` (#18753), TRI-ÉTAT : nul = le défaut du niveau
+  /// effectif (accordé entre Sangs et dans l'équipe), `true` = accordé, `false` = refusé. Optionnel.
+  callShared                 Boolean?
+  /// Quand ce partage a été RETIRÉ (trace).
+  callWithdrawnAt            DateTime?
+  /// Alerte de chute de `ownerId` à `otherId` (#18748), TRI-ÉTAT : nul = le défaut du niveau effectif
+  /// (accordé entre Sangs et dans l'équipe une fois l'accord global donné), `false` = retiré. Optionnel.
+  fallShared                 Boolean?
+  /// Quand ce partage a été RETIRÉ (trace).
+  fallWithdrawnAt            DateTime?
   /// Non nul = `ownerId` est en FANTÔME CIBLÉ pour `otherId` depuis cette date (#13937) : l'autre ne
   /// reçoit ni historique ni alerte de proximité, et rien ne lui dit pourquoi. Ce n'est pas un
   /// consentement : une ligne née d'un fantôme laisse ses quatre partages faux.
@@ -2249,6 +2457,17 @@ model RelationFeatureSetting {
   /// Non nul = `ownerId` a coupé les invitations « regarder ou écouter ensemble » de `otherId`
   /// (#17023) : préférence de réception, active par défaut ; la séance déjà rejointe continue.
   togetherBlockedAt     DateTime?
+  /// Non nul = `ownerId` ne veut plus RECEVOIR la position continue de `otherId` (#19454) :
+  /// préférence de réception, active par défaut ; ni son point sur ma carte, ni l'alerte de
+  /// proximité de la paire ne m'arrivent. Ne touche pas au consentement de `otherId`.
+  bloodLocationMutedAt  DateTime?
+  /// L'ACCORD AU PALIER SANG de `ownerId` pour `otherId` (#20362, directive porteur du
+  /// 2026-11-22) : la date et la version de la liste acceptée (`BLOOD_BUNDLE_VERSION`,
+  /// `utils/blood-bundle.ts`). Posé au rituel ou par la carte de confirmation ; effacé par la
+  /// baisse sous Sang. Tant qu'il est nul, un refus explicite déjà donné reste appliqué
+  /// (décision par défaut B, #20367). Optionnels, sans migration.
+  bloodBundleAcceptedAt DateTime?
+  bloodBundleVersion    String?
   consentedAt           DateTime @default(now())
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
@@ -2382,6 +2601,9 @@ model Notification {
   // Prisma ne sait pas déclarer un index sur un chemin de `Json` : migration
   // `2026-11-01-notification-post-link-indexes.mongodb.js` (#14254). Un
   // `prisma db push` les retirerait : il est interdit (#9035).
+  // L'alerte de proximité entre Sangs (`blood_proximity`) EXPIRE par un index
+  // TTL partiel sur `expiresAt`, posé hors schéma lui aussi :
+  // `2026-11-27-notification-blood-proximity-ttl.mongodb.js` (#20542).
 }
 
 /// Fonctionnalités et consentements utilisateur (1:1 avec User)
@@ -2404,8 +2626,13 @@ model Community {
   createdBy   String    @db.ObjectId
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+  /// « Valider chaque entrée » (#19429) : rejoindre crée une DEMANDE qu'un administrateur ou un modérateur accepte ou refuse. Absent = entrée directe.
+  requiresJoinApproval Boolean? @default(false)
+  /// Le lien d'entrée suspendu par un intendant (#19661) : nul ou absent = actif. On n'entre plus PAR LE LIEN ; les autres portes restent.
+  joinLinkPausedAt     DateTime?
 
   members             CommunityMember[]
+  joinRequests        CommunityJoinRequest[]
   creator             User                       @relation("CommunityCreator", fields: [createdBy], references: [id])
   sharedConversations ConversationShare[]        @relation("CommunityShares")
   Conversation        Conversation[]
@@ -2425,9 +2652,43 @@ model CommunityMember {
   isActive    Boolean   @default(true)
   /// When the member left the community (null if still active)
   leftAt      DateTime?
+  /// Comment la personne est entrée (#19429) : self, invited, link. Absent sur les lignes d'avant.
+  joinedVia   String?
+  /// Pays de l'arrivant à l'entrée, code ISO 3166-1 alpha-2 — jamais la ville (#19429).
+  joinCountry String?
 
   user      User      @relation(fields: [userId], references: [id])
   community Community @relation(fields: [communityId], references: [id])
+
+  @@index([communityId, isActive, joinedAt])
+  // Lectures par personne : « mes communautés », accès d'un post COMMUNITY, purge, export (#14227)
+  @@index([userId, isActive])
+  // Une personne dans une communauté : contrôle d'accès, invitation, adhésion (#14227)
+  @@index([communityId, userId])
+}
+
+/// Demande d'entrée dans une communauté qui valide chaque entrée (#19429).
+model CommunityJoinRequest {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  communityId String    @db.ObjectId
+  userId      String    @db.ObjectId
+  /// pending, accepted, rejected, expired (#19872 : non tranchée en 30 jours, close quand son auteur redemande)
+  status      String    @default("pending")
+  /// Comment la demande est arrivée : self ou link
+  via         String?
+  /// Code ISO 3166-1 alpha-2 de l'arrivant, jamais la ville
+  country     String?
+  createdAt   DateTime  @default(now())
+  decidedAt   DateTime?
+  decidedBy   String?   @db.ObjectId
+  /// Acceptation au sort SCELLÉ (#20003) : entrée prouvée ou demande remplacée ; la réparation des orphelines ne la relit plus. Nul ou absent : à vérifier.
+  entryVerifiedAt DateTime?
+
+  user      User      @relation(fields: [userId], references: [id])
+  community Community @relation(fields: [communityId], references: [id])
+
+  @@index([communityId, status, createdAt])
+  @@index([userId, communityId])
 }
 
 /// Statistiques d'utilisation d'un utilisateur
@@ -2576,12 +2837,27 @@ model EmailInvitation {
   email            String
   affiliateTokenId String   @db.ObjectId
   sentAt           DateTime @default(now())
+  /// Relances envoyées (#19207) : une par 72 h, trois au plus (`invitationResendWindow`).
+  /// Absent sur les lignes d'avant le lot, lu comme zéro.
+  resendCount      Int?     @default(0)
+  lastResentAt     DateTime?
 
   sender         User           @relation("EmailInvitationSender", fields: [senderId], references: [id])
   affiliateToken AffiliateToken @relation(fields: [affiliateTokenId], references: [id])
 
   @@index([senderId])
   @@index([email])
+}
+
+/// Une adresse qui ne veut plus d'invitation (#19207). Le serveur n'en garde qu'une
+/// empreinte HMAC à clé secrète (`READER_KEY_HMAC_SECRET`, domaine `invitation-opt-out:`),
+/// jamais l'adresse : comme pour le carnet d'adresses (#9225), un non-inscrit n'est pas
+/// gardé en clair. Écrite par le lien « Ne plus recevoir d'invitation » de l'e-mail,
+/// lue par l'envoi et la relance, qui la refusent.
+model EmailInvitationOptOut {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  emailHash String   @unique
+  createdAt DateTime @default(now())
 }
 
 /// Lien de tracking pour compter les clics sur les liens partagés
@@ -2620,10 +2896,16 @@ model TrackingLink {
   originalUrl    String // URL originale complète
   shortUrl       String // URL courte générée (meeshy.me/l/<token>)
   createdBy      String?   @db.ObjectId // Utilisateur qui a créé le lien (null si anonyme)
+  /// Lien DÉDIÉ à une adresse de fiche (`ProfileAddress.id`, #18863) : jamais réutilisé par un autre
+  /// contenu, résolu à la seule audience de l'adresse. Absent ou null = lien ordinaire.
+  addressId      String?   @db.ObjectId
   conversationId String?   @db.ObjectId // Conversation où le lien a été partagé
   messageId      String?   @db.ObjectId // Message contenant le lien
   totalClicks    Int       @default(0) // Nombre total de clics
   uniqueClicks   Int       @default(0) // Nombre de clics uniques (par IP/fingerprint)
+  /// Compter les visiteurs uniques (#19418) : `false` ⇒ un clic n'incrémente jamais `uniqueClicks`.
+  /// Absent ou null = vrai, le comportement de tout lien antérieur.
+  countUnique    Boolean?
   isActive       Boolean   @default(true) // Le lien est-il actif
   expiresAt      DateTime? // Date d'expiration (null = pas d'expiration)
   createdAt      DateTime  @default(now())
@@ -2632,6 +2914,50 @@ model TrackingLink {
 
   clicks  TrackingLinkClick[]
   creator User?               @relation("TrackingLinkCreator", fields: [createdBy], references: [id])
+}
+
+/// Adresse personnelle publiée sur la fiche (#18863) : une déclaration de son propriétaire,
+/// servie au seul cercle (`RelationLevel`) qu'il a choisi. Le compteur de clics n'est pas une
+/// colonne : il se lit sur le `TrackingLink` désigné par `trackingToken`.
+model ProfileAddress {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String   @db.ObjectId
+  title         String
+  url           String
+  glyph         String   @default("site")
+  /// Cercle à partir duquel l'adresse se lit ; une valeur illisible ferme.
+  circle        String
+  position      Int      @default(0)
+  isShown       Boolean  @default(true)
+  /// Jeton du lien de suivi (`/l/<token>`) ; null = clics non comptés.
+  trackingToken String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, position])
+}
+
+/// Album « à la une » d'une personne (#19394, décision #19393) : des stories de SON auteur,
+/// rangées sous un titre et un glyphe. Mettre une story à la une n'élargit jamais son
+/// audience : la lecture (`GET /users/:id/highlights`) ne sert à un lecteur que les stories
+/// que leur propre visibilité lui ouvre, y compris après leur échéance ; un album vide pour
+/// lui est omis. `storyIds` garde l'ordre de l'album ; une story supprimée s'y ignore.
+model StoryHighlight {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  ownerId   String   @db.ObjectId
+  title     String
+  /// Nom d'icône du jeu de la planche (`map-pin`, `moon`…).
+  glyph     String
+  storyIds  String[] @default([]) @db.ObjectId
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, order])
 }
 
 /// Clic sur un lien de tracking
@@ -2873,6 +3199,15 @@ model CallSession {
   /// surface "data spent" in the call-summary message. Null when never reported.
   bytesSent     Int?
   bytesReceived Int?
+  /// Les MÊMES cumuls, exacts au-delà de 2 Go (#20152). `Int` est un int32 : une
+  /// visio longue dépasse 2^31 − 1 octets, et iOS/Android remontent jusqu'à
+  /// 2^53 − 1. Un double représente exactement tout entier jusqu'à cette borne.
+  /// Écrits à côté des champs `Int` (qui reçoivent la même valeur saturée à
+  /// 2^31 − 1 pour les anciens lecteurs) ; lus champ par champ comme le plus
+  /// grand des deux (une passerelle antérieure n'écrit que l'`Int`). Absents
+  /// sur les enregistrements antérieurs.
+  bytesSentTotal     Float?
+  bytesReceivedTotal Float?
   /// Overall network quality tier observed during the call:
   /// excellent | good | fair | poor. Null when never reported (e.g. missed).
   networkQuality String?
@@ -2912,11 +3247,24 @@ model CallSession {
   /// par `services/calls/callInvitation.ts`.
   invitedUserIds String[] @default([]) @db.ObjectId
 
+  /// La conversation DIRECTE d'origine d'un appel rattaché à un groupe par la
+  /// première invitation (#19650) : `conversationId` est alors le groupe, et le
+  /// tête-à-tête garde sa réservation et sa bulle jusqu'à la fin. Écrite UNE
+  /// fois par `services/calls/callConversationRebranch.ts`, absente sinon. Lue
+  /// par `callId` seulement (aucun index), jamais servie aux clients.
+  originConversationId String? @db.ObjectId
+
   /// Les réactions envoyées pendant l'appel, comptées par emoji (#8439) :
   /// `{ "👍": 3, "🎉": 1 }`, emojis de `CALL_REACTION_EMOJIS` seulement.
   /// Incrémenté atomiquement (`$inc`) par `services/calls/callReactions.ts` ;
   /// absent tant que personne n'a réagi.
   reactionCounts Json?
+
+  /// #21180 — le message qui porte LA messagerie laissée après cet appel, posé
+  /// une seule fois par une écriture conditionnelle (absent ⇒ posé) : deux
+  /// envois concurrents n'en rattachent qu'un. Absent tant qu'aucune n'est
+  /// laissée ; jamais servi aux clients.
+  voicemailMessageId String? @db.ObjectId
 
   /// Optimistic locking version. Incremented on every status transition.
   /// Pattern: where: { id, version: known }, data: { ..., version: { increment: 1 } }.
@@ -3647,6 +3995,12 @@ model E2EEDevice {
   platform String
   label    String?
 
+  /// Ce que l'appareil sait faire, tel qu'il l'a déclaré à l'enrôlement ou à la mise à jour
+  /// de ses clés (#19155, spec 2026-11-17 § 5.1) : `device-trust-v1` = il sait confirmer un
+  /// appareil par code. Au plus 8 chaînes de 32 caractères. Un document écrit avant ce champ
+  /// ne le porte pas : il se LIT comme `[]` (`E2EEDirectory.ownDevices`, lecture défensive).
+  capabilities String[] @default([])
+
   createdAt             DateTime  @default(now())
   lastSeenAt            DateTime  @default(now())
   signedPreKeyRotatedAt DateTime  @default(now())
@@ -3722,6 +4076,39 @@ model E2EEOneTimePreKey {
 
   @@unique([userId, deviceId, registrationId, kind, keyId])
   @@index([userId, deviceId, registrationId, kind, usedAt])
+}
+
+/// Un message de COMPARAISON (confirmation d'un appareil par code court, #19156, spec
+/// 2026-11-17 § 5.2), relayé EN CLAIR entre deux générations d'appareil du MÊME compte.
+/// Il ne porte que des données publiques (descripteur, engagement, aléas révélés, motif) :
+/// aucune clé privée, aucun contenu de conversation. Il vit dix minutes (`expiresAt`).
+/// L'accusé le retire de ce qui est servi (`ackedAt`) ; la ligne reste jusqu'à son échéance
+/// pour que le relais sache à qui une demande a été adressée quand elle est prise
+/// (`cancel(accepted-elsewhere)` substitué, `answeredBy*`).
+model E2EEDeviceVerificationMessage {
+  id                       String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId                   String    @db.ObjectId
+  /// La transaction : 16 octets, base64 canonique.
+  tx                       String
+  /// request | accept | reveal | method | cancel
+  kind                     String
+  /// `relayedFrom` : la génération liée à la session émettrice, vérifiée par le relais.
+  senderDeviceId           Int
+  senderRegistrationId     Int
+  recipientDeviceId        Int
+  recipientRegistrationId  Int
+  /// Seulement sur un `cancel(accepted-elsewhere)` substitué par le relais : la génération qui a répondu.
+  answeredByDeviceId       Int?
+  answeredByRegistrationId Int?
+  /// Le message validé, sérialisé tel que reçu (≤ 2 Kio).
+  body                     String
+  createdAt                DateTime  @default(now())
+  expiresAt                DateTime
+  ackedAt                  DateTime?
+
+  @@index([userId, recipientDeviceId, recipientRegistrationId, createdAt])
+  @@index([userId, tx])
+  @@index([expiresAt])
 }
 
 /// Une enveloppe libsignal opaque adressée à UN appareil destinataire. Effacée à
@@ -4266,9 +4653,10 @@ model PushToken {
   /// which installs are still alive. Null on rows older than #10856.
   registeredAt DateTime?
 
-  /// La session (`UserSession.id`) qui a enregistré ce jeton — posée pour les jetons
-  /// PushToTalk (#17142) : ils réveillent l'appareil pour UN compte, et se retirent quand
-  /// cette session se ferme (déconnexion, révocation, compte supprimé). Null ailleurs.
+  /// La session (`UserSession.id`) qui a enregistré ce jeton — posée à l'enregistrement de TOUT
+  /// type de jeton (PushToTalk #17142, apns/fcm/voip #9616) : il réveille l'appareil pour UN
+  /// compte, et se retire quand cette session se ferme (déconnexion, révocation, réinitialisation
+  /// du mot de passe). Null : ligne d'avant le lien, ou client sans `sid` — elle reste servie.
   sessionId String? @db.ObjectId
 
   /// Number of consecutive failed delivery attempts (for cleanup)
@@ -6412,6 +6800,18 @@ model GameWeekPoints {
   @@index([weekKey])
 }
 
+/// LES ÉTINCELLES GAGNÉES PAR JOUR (#20619, #17363) — un document par jour UTC, aucune ligne par compte : la somme
+/// des gains écrits ce jour-là et le nombre de joueurs qui en ont gagné (`User.sparksEarnedDay` dit le premier gain du
+/// jour). BRUT : une reprise de contenu retiré ne le diminue pas. Commence au déploiement, sans rattrapage. Lu par
+/// `GET /admin/analytics/game` (`daily[].sparksEarned`, `daily[].sparkEarners`).
+model GameSparksDay {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  day       String   @unique
+  sparks    Int      @default(0)
+  earners   Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
 /// La mission en DUO d'une semaine (#9385) : deux amis, une mission commune, une
 /// part chacun. L'état suit `duoTransition` ; la progression se compte au signal.
 model GameDuo {
@@ -6456,6 +6856,34 @@ model GameDuoSlot {
 
   @@unique([userId, weekKey])
   @@index([duoId])
+}
+
+/// Le défi de groupe de la semaine (#17380) : UN par conversation et par semaine,
+/// tiré par la loi `@meeshy/shared/utils/game/group-challenge`. La cible est figée
+/// au choix. Rien n'y nomme ni ne date celui qui l'a choisi.
+model GameGroupChallenge {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  conversationId String   @db.ObjectId
+  weekKey        String
+  templateKey    String
+  signal         String
+  partTarget     Int
+  commonTarget   Int
+  createdAt      DateTime @default(now())
+
+  @@unique([conversationId, weekKey])
+}
+
+/// La part d'un membre au défi de groupe de la semaine (#21145) : un nombre,
+/// plafonné par la loi, sans heure ni ordre — rien qui date ou classe un membre.
+/// Seul `mine` la lit pour son propre compte ; l'avancée servie n'en garde que la somme.
+model GameGroupChallengePart {
+  id          String @id @default(auto()) @map("_id") @db.ObjectId
+  challengeId String @db.ObjectId
+  userId      String @db.ObjectId
+  count       Int    @default(0)
+
+  @@unique([challengeId, userId])
 }
 
 /// La progression d'un compte dans une SAISON (#9386) : étoiles, étapes

@@ -23,6 +23,8 @@ import { GLORY_RANKS, type GloryRankOrMythic } from '../utils/game/glory.js';
 import { TREASURY_TIERS } from '../utils/game/treasury.js';
 import { LEVEL_STEP_KINDS } from '../utils/game/level-steps.js';
 import { FLAME_FORMS } from '../utils/game/flame.js';
+import { FLAME_PAUSE_MAX_DAYS, FLAME_PAUSE_MIN_DAYS } from '../utils/game/flame-pause.js';
+import { FLAME_GOAL_LADDER } from '../utils/game/flame-goal.js';
 import { MISSION_DIFFICULTIES } from '../utils/game/missions.js';
 import { PERSONAL_MISSION_STATES } from '../utils/game/personal-mission.js';
 import type { EngagementProgressPayload } from './engagement.js';
@@ -43,6 +45,7 @@ import { gameBlockExtensionShape } from './game-v2.js';
 export * from './game-routes.js';
 export * from './game-v2.js';
 export * from './game-photo.js';
+export * from './game-group-challenge.js';
 
 export { requestIdSchema };
 
@@ -240,9 +243,11 @@ export const gamePersonalMissionSchema = gameMissionSchema.extend({
 export const gameMissionsSchema = z.object({
   dayKey,
   prismDay: z.boolean(),
-  /** Niveau 5 atteint. */
+  /** Niveau 5 atteint : le Rêve complet. En dessous, `items` porte le premier Rêve, d'un acte (#17370). */
   unlocked: z.boolean(),
   items: z.array(gameMissionSchema).max(4),
+  /** Sous le niveau 5 : les étincelles qui manquent avant le Rêve complet (#17370). Tolérant, absent devant un serveur antérieur. */
+  fullDreamIn: nonNegativeInt.optional().catch(undefined),
   rerollAvailable: z.boolean(),
   /** Tolérante : une mission personnelle illisible tombe seule, sans emporter le bloc. */
   personal: gamePersonalMissionSchema.nullable().optional().catch(undefined),
@@ -299,7 +304,61 @@ export const gameChestSchema = z.object({
   reward: chestRewardSchema.nullable(),
   /** Tolérant : un contenu du jour illisible tombe seul, sans emporter le bloc. Absent devant un serveur antérieur. */
   today: chestContentSchema.nullable().optional().catch(undefined),
+  /** Le jour du retour, l'Offrande est gardée par les aïeux : prête sans attendre les actes (#20266). Tolérant. */
+  kept: z.boolean().optional().catch(undefined),
 });
+
+/** Le rallumage par l'effort encore possible (#20471) : les jours qui reviendraient, rêves complets faits et requis, dernier jour, jours restants. */
+export const effortRelightSchema = z.object({
+  lostDays: z.number().int().min(1),
+  dreamsDone: nonNegativeInt,
+  dreamsNeeded: z.number().int().min(1),
+  closesOn: dayKey,
+  daysLeft: nonNegativeInt,
+});
+
+export type GameEffortRelight = z.infer<typeof effortRelightSchema>;
+
+/** Le rallumage par l'effort lu par un client : `null` devant un serveur antérieur ou une forme illisible. */
+export const parseEffortRelight = (value: unknown): GameEffortRelight | null => {
+  const parsed = effortRelightSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+};
+
+/** La Flamme en veille (#17372) : du premier au dernier jour, inclus — servie de l'annonce au dernier jour. */
+export const flamePauseSchema = z.object({ from: dayKey, until: dayKey });
+
+export type GameFlamePause = z.infer<typeof flamePauseSchema>;
+
+/** La veille lue par un client : `null` devant un serveur antérieur, hors de toute veille, ou une forme illisible. */
+export const parseFlamePause = (value: unknown): GameFlamePause | null => {
+  const parsed = flamePauseSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+};
+
+/**
+ * L'objectif de Flamme servi (#20520, #17379) : les jours que le joueur peut viser aujourd'hui (`offer`) et l'objectif
+ * retenu (`current`), en cours ou atteint. Dit par `servedFlameGoal` (`utils/game/flame-goal`).
+ */
+export const servedFlameGoalSchema = z.object({
+  offer: z.array(nonNegativeInt),
+  current: z
+    .object({
+      target: nonNegativeInt,
+      remaining: nonNegativeInt,
+      reached: z.boolean(),
+      next: nonNegativeInt.nullable(),
+    })
+    .nullable(),
+});
+
+export type GameServedFlameGoal = z.infer<typeof servedFlameGoalSchema>;
+
+/** L'objectif lu par un client : `null` devant un serveur antérieur, sans rien à dire, ou une forme illisible. */
+export const parseServedFlameGoal = (value: unknown): GameServedFlameGoal | null => {
+  const parsed = servedFlameGoalSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+};
 
 export const gameFlameSchema = z.object({
   days: nonNegativeInt,
@@ -311,6 +370,25 @@ export const gameFlameSchema = z.object({
   relightPrice: nonNegativeInt,
   status: z.enum(['none', 'lit', 'at-risk', 'covered', 'out']),
   canRelight: z.boolean(),
+  /** La première Veilleuse a été offerte AUJOURD'HUI (#20169). Tolérant : absent devant un serveur antérieur. */
+  freezeGifted: z.boolean().optional().catch(undefined),
+  /** Deux rêves complets rallumeraient encore la Flamme éteinte (#20471). Tolérant : absent devant un serveur antérieur. */
+  effortRelight: effortRelightSchema.optional().catch(undefined),
+  /**
+   * La veille annoncée qui couvre aujourd'hui ou un jour à venir (#17372). Tolérant : absent devant un serveur
+   * antérieur ou hors de toute veille. Un client antérieur l'ignore ; la Flamme lui paraît allumée pendant la veille.
+   */
+  pause: flamePauseSchema.optional().catch(undefined),
+  /**
+   * Le premier jour où une veille pourra commencer, quand celle du trimestre a déjà eu lieu (#20517) : le client tait
+   * l'annonce et dit cette date. Tolérant : absent devant un serveur antérieur, ou quand l'annonce est ouverte.
+   */
+  nextPauseFrom: dayKey.optional().catch(undefined),
+  /**
+   * L'objectif de Flamme (#20520) : ce qui se propose et l'objectif retenu. Tolérant : absent devant un serveur
+   * antérieur, ou quand il n'y a rien à dire (aucun choix ouvert, aucun objectif tenu).
+   */
+  goal: servedFlameGoalSchema.optional().catch(undefined),
 });
 
 export const gameBoostsSchema = z.object({
@@ -351,7 +429,6 @@ export type GamePersonalMission = z.infer<typeof gamePersonalMissionSchema>;
 export type GameMissions = z.infer<typeof gameMissionsSchema>;
 export type GameChest = z.infer<typeof gameChestSchema>;
 export type GameChestReward = z.infer<typeof chestRewardSchema>;
-export type GameChestContent = z.infer<typeof chestContentSchema>;
 export type GameStarFragments = z.infer<typeof starFragmentsSchema>;
 export type GameFlame = z.infer<typeof gameFlameSchema>;
 export type GameBoosts = z.infer<typeof gameBoostsSchema>;
@@ -391,6 +468,24 @@ export const flameRelightResponseSchema = z.object({
   status: z.enum(['relit', 'already-relit']),
   streak: nonNegativeInt,
   balance: nonNegativeInt,
+});
+
+/** Annoncer une veille de 1 à 7 jours, à partir de demain (#17372). */
+export const flamePauseRequestSchema = writeRequest.extend({
+  days: z.number().int().min(FLAME_PAUSE_MIN_DAYS).max(FLAME_PAUSE_MAX_DAYS),
+});
+export const flamePauseResponseSchema = z.object({
+  status: z.enum(['paused', 'already-paused']),
+  pause: flamePauseSchema,
+});
+
+/** Choisir un objectif de Flamme : une marche de l'échelle (#20520) ; la loi dit laquelle se propose aujourd'hui. */
+export const flameGoalRequestSchema = writeRequest.extend({
+  target: z.number().int().refine((days) => FLAME_GOAL_LADDER.includes(days)),
+});
+export const flameGoalResponseSchema = z.object({
+  status: z.enum(['chosen', 'already-chosen']),
+  goal: servedFlameGoalSchema,
 });
 
 export const guideSeenRequestSchema = writeRequest.extend({
@@ -463,14 +558,12 @@ export const meeshMintRequestSchema = writeRequest.extend({
 });
 export type MeeshMintRequest = z.infer<typeof meeshMintRequestSchema>;
 
-export type MissionRerollRequest = z.infer<typeof missionRerollRequestSchema>;
 export type MissionRerollResponse = z.infer<typeof missionRerollResponseSchema>;
-export type ChestClaimRequest = z.infer<typeof chestClaimRequestSchema>;
 export type ChestClaimResponse = z.infer<typeof chestClaimResponseSchema>;
-export type FlameFreezeRequest = z.infer<typeof flameFreezeRequestSchema>;
 export type FlameFreezeResponse = z.infer<typeof flameFreezeResponseSchema>;
-export type FlameRelightRequest = z.infer<typeof flameRelightRequestSchema>;
 export type FlameRelightResponse = z.infer<typeof flameRelightResponseSchema>;
+export type FlamePauseResponse = z.infer<typeof flamePauseResponseSchema>;
+export type FlameGoalResponse = z.infer<typeof flameGoalResponseSchema>;
 export type GuideSeenRequest = z.infer<typeof guideSeenRequestSchema>;
 export type GuideSeenResponse = z.infer<typeof guideSeenResponseSchema>;
 export type MeeshMintResponse = z.infer<typeof meeshMintResponseSchema>;

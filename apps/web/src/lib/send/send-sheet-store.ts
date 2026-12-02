@@ -1,6 +1,8 @@
 import type { ShareDestination } from '@/lib/api/social-events-v2-types';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
+import type { NoticeKey } from '@/lib/media/save-piece';
+
 import type { SendPayload } from './send-sheet-plan';
 
 /**
@@ -13,7 +15,7 @@ import type { SendPayload } from './send-sheet-plan';
  * Sans dépendance à la vue (motif `conversation-store.ts`, `zustand/vanilla`) :
  * mémoire seule, rien de persisté. `intent` ne change PAS ce qui part (le plan
  * dépend du contenu et des cibles) mais le VOCABULAIRE de la feuille —
- * « Transférer » pour un message, « Partager » pour le reste.
+ * « Transférer » pour un message, « Envoyer » pour le reste (#21307).
  */
 export type SendSheetIntent = 'forward' | 'share';
 
@@ -32,6 +34,19 @@ export type SendSheetRequest = {
    */
   /** #10502 — par où le partage est parti (conversation, publication, lien copié, feuille du système). */
   readonly onShared?: (destination?: ShareDestination) => void;
+  /**
+   * « Enregistrer » (#21307) — l'entrée qui SAIT enregistrer le média (la
+   * vidéo, l'audio, l'image) le dit ici ; la feuille pose le bouton à côté de
+   * « Partager » et de la copie, sauf quand la loi du partage retient
+   * l'enregistrement (flamme, flou, vue unique). Rend l'avis à annoncer.
+   */
+  readonly save?: () => Promise<NoticeKey>;
+  /**
+   * « Partager » hors Meeshy, quand l'entrée sait mieux faire qu'une adresse
+   * (#21307) : MA story remet son FICHIER composé (#13881). La feuille appelle
+   * ce geste à la place de la feuille du système sur le lien, puis se ferme.
+   */
+  readonly shareOut?: () => void;
 };
 
 export type SendSheetState = {
@@ -55,6 +70,3 @@ export const sendSheetStore = createSendSheetStore();
 export const openSendSheet = (request: SendSheetRequest): void => sendSheetStore.getState().open(request);
 
 export const closeSendSheet = (): void => sendSheetStore.getState().close();
-
-export const subscribeSendSheet = (listener: (request: SendSheetRequest | null) => void): (() => void) =>
-  sendSheetStore.subscribe((state) => listener(state.request));

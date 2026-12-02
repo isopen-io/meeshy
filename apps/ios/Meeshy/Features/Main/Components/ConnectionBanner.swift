@@ -34,6 +34,17 @@ struct ConnectionBanner: View {
     /// la même question, que la règle `SyncPillVisibility` vient justement de
     /// rassembler.
     @ObservedObject private var inAppNotices: NotificationToastManager
+    /// Les annonces de batterie des proches (#14147) : des ÉVÉNEMENTS qui passent dans la rotation puis
+    /// s'éteignent d'eux-mêmes (`BatteryAnnouncementFeed.lifetime`) ; un nouvel événement les ramène.
+    @ObservedObject private var batteryAnnouncements: BatteryAnnouncementFeed
+    /// Le téléphone injoignable d'un proche (#18737) : même nature, même rotation, même extinction.
+    @ObservedObject private var phoneAnnouncements: PhoneReachabilityAnnouncementFeed
+    /// L'alerte d'inactivité d'un Sang et son retour (#18738) : même nature, même rotation, même extinction.
+    @ObservedObject private var inactivityAnnouncements: InactivityAnnouncementFeed
+    /// « En appel » d'un Sang et sa fin (#18753) : même nature, même rotation, même extinction.
+    @ObservedObject private var phoneCallAnnouncements: PhoneCallAnnouncementFeed
+    /// La chute détectée d'un Sang et son retour (#18748) : même nature, même rotation, même extinction.
+    @ObservedObject private var fallAnnouncements: FallAnnouncementFeed
     @StateObject private var statusVM = ConnectionStatusViewModel()
     @StateObject private var syncPillVM = SyncPillViewModel()
     /// Source des frappes hors conversation. Injectée EXPLICITEMENT par
@@ -139,9 +150,19 @@ struct ConnectionBanner: View {
         isStoryViewerPresenting: Bool,
         onItemTap: ((OutboxUIItem.Source) -> Bool)? = nil,
         activeConversationId: (() -> String?)? = nil,
-        inAppNotices: NotificationToastManager = .shared
+        inAppNotices: NotificationToastManager = .shared,
+        batteryAnnouncements: BatteryAnnouncementFeed = .shared,
+        phoneAnnouncements: PhoneReachabilityAnnouncementFeed = .shared,
+        inactivityAnnouncements: InactivityAnnouncementFeed = .shared,
+        phoneCallAnnouncements: PhoneCallAnnouncementFeed = .shared,
+        fallAnnouncements: FallAnnouncementFeed = .shared
     ) {
         self.inAppNotices = inAppNotices
+        self.batteryAnnouncements = batteryAnnouncements
+        self.phoneAnnouncements = phoneAnnouncements
+        self.inactivityAnnouncements = inactivityAnnouncements
+        self.phoneCallAnnouncements = phoneCallAnnouncements
+        self.fallAnnouncements = fallAnnouncements
         self.isStoryViewerPresenting = isStoryViewerPresenting
         self.onItemTap = onItemTap
         self.activeConversationId = activeConversationId
@@ -231,6 +252,12 @@ struct ConnectionBanner: View {
                 pendingPublicationId: PendingPublicationPill.cancellableId(for: item)
             ))
         }
+
+        result.append(contentsOf: fallAnnouncements.entries)
+        result.append(contentsOf: batteryAnnouncements.entries)
+        result.append(contentsOf: phoneAnnouncements.entries)
+        result.append(contentsOf: inactivityAnnouncements.entries)
+        result.append(contentsOf: phoneCallAnnouncements.entries)
 
         result.append(contentsOf: Self.typingEntries(
             typingUsers: typingSource.typingUsers,

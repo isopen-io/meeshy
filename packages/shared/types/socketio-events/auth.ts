@@ -55,6 +55,14 @@ export interface ErrorEventData {
    */
   readonly accountId?: string;
   /**
+   * #20826 — avec `code: 'SOCKET_IDENTITY_BOUND'` : un second `authenticate` a
+   * été présenté sur une socket qui porte DÉJÀ une autre identité, et il est
+   * refusé. La socket n'est **pas** fermée et la première identité reste
+   * intacte : il n'y a rien à faire côté client, et aucun des trois n'y branche
+   * quoi que ce soit (mesuré). Le code existe pour qu'un appelant ne confonde
+   * pas ce refus avec un succès silencieux. Loi :
+   * `services/gateway/src/socketio/handlers/socket-identity-binding.ts`.
+   *
    * #13954 — avec `code: 'UPGRADE_REQUIRED'` seulement : le client est sous le
    * plancher de version de sa plateforme (D-5). La socket est fermée ensuite ;
    * le client monte l'écran « Mettre à jour Meeshy » vers `storeUrl`.

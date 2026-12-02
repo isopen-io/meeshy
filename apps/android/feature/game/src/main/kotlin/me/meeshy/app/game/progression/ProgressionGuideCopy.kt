@@ -80,6 +80,8 @@ private fun actionLabel(action: GuideActionV2): String = when (action) {
     GuideActionV2.SeeTrophies -> stringResource(R.string.game2_guide_action_see_trophies)
     GuideActionV2.SeeAtlas -> stringResource(R.string.game2_guide_action_see_atlas)
     GuideActionV2.SeeLevel -> actionLabel(GuideAction.SeeLevel)
+    GuideActionV2.SeeFlame -> actionLabel(GuideAction.SeeFlame)
+    GuideActionV2.SeeMissions -> actionLabel(GuideAction.SeeMissions)
 }
 
 @Composable
@@ -309,6 +311,31 @@ private fun momentCopyV2(event: GuideEventV2, action: String): GuideCopyText = w
             stringResource(R.string.game2_guide_moment_atlas_stamp_means),
             stringResource(R.string.game2_guide_moment_atlas_stamp_next, count(event.stamped), count(event.total)),
             stringResource(R.string.game2_guide_moment_atlas_stamp_short, name),
+            action,
+        )
+    }
+    is GuideEventV2.FlameFreezeGift -> GuideCopyText(
+        stringResource(R.string.game2_guide_moment_flame_freeze_gift_what),
+        stringResource(R.string.game2_guide_moment_flame_freeze_gift_means),
+        stringResource(R.string.game2_guide_moment_flame_freeze_gift_next, count(event.freezes)),
+        stringResource(R.string.game2_guide_moment_flame_freeze_gift_short),
+        action,
+    )
+    is GuideEventV2.OfferingKept -> GuideCopyText(
+        stringResource(R.string.game2_guide_moment_offering_kept_what),
+        stringResource(R.string.game2_guide_moment_offering_kept_means),
+        stringResource(R.string.game2_guide_moment_offering_kept_next, gameString(GameCopyLaws.days(event.easedDays))),
+        stringResource(R.string.game2_guide_moment_offering_kept_short),
+        action,
+    )
+    is GuideEventV2.FlameGoalReached -> {
+        val days = gameString(GameCopyLaws.days(event.target))
+        GuideCopyText(
+            stringResource(R.string.game2_guide_moment_flame_goal_reached_what, days),
+            stringResource(R.string.game2_guide_moment_flame_goal_reached_means),
+            event.next?.let { stringResource(R.string.game2_guide_moment_flame_goal_reached_next, gameString(GameCopyLaws.days(it))) }
+                ?: stringResource(R.string.game2_guide_moment_flame_goal_reached_next_top),
+            stringResource(R.string.game2_guide_moment_flame_goal_reached_short, days),
             action,
         )
     }

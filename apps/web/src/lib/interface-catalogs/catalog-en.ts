@@ -8,6 +8,7 @@ import enVerifyEmail from './catalog-en-verify-email';
 import enDevicePush from './catalog-en-device-push';
 import enPassword from './catalog-en-password';
 import enAccounts from './catalog-en-accounts';
+import enSettingsStrata from './catalog-en-settings-strata';
 import enCall from './catalog-en-call';
 import enRowActions from './catalog-en-row-actions';
 import enEngagement from './catalog-en-engagement';
@@ -31,6 +32,8 @@ import enStudioChrome from './catalog-en-studio-chrome';
 import enEphemeral from './catalog-en-ephemeral';
 import enWriteRestriction from './catalog-en-write-restriction';
 import enConversationCard from './catalog-en-conversation-card';
+import enContentCard from './catalog-en-content-card';
+import enContentOrigin from './catalog-en-content-origin';
 import enStoriesMine from './catalog-en-stories-mine';
 import enContactCard from './catalog-en-contact-card';
 import enQuote from './catalog-en-quote';
@@ -78,7 +81,7 @@ const en = {
   'reels.offline.cold': 'Reels will load when you’re back online.',
   'reels.action.like': 'Like',
   'reels.action.bookmark': 'Save',
-  'reels.action.share': 'Share',
+  'reels.action.share': 'Send',
   'reels.sound.on': 'Turn sound on',
   'reels.sound.off': 'Mute',
   'reels.play': 'Play reel',
@@ -117,7 +120,7 @@ const en = {
   'feed.post.action.comment': 'Comment',
   'feed.post.action.repost': 'Repost',
   'feed.post.action.bookmark': 'Save',
-  'feed.post.action.share': 'Share',
+  'feed.post.action.share': 'Send',
   'feed.post.media.video': 'Video',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Previous media',
@@ -224,6 +227,7 @@ const en = {
   ...enPassword,
   ...enDevicePush,
   ...enAccounts,
+  ...enSettingsStrata,
   ...enCall,
   ...enRowActions,
   ...enEngagement,
@@ -255,8 +259,6 @@ const en = {
   'feed.like.error': 'Error liking post',
   'post.bookmark.error': 'Couldn’t save',
   'feed.gesture.pending': 'Action not confirmed — offline',
-  'feed.share.error': 'Error sharing post',
-  'feed.share.copied': 'Link copied — just paste it.',
 
   'root.menu.feed': 'Feed',
   'root.menu.game': 'My Legend',
@@ -417,7 +419,6 @@ const en = {
   'profile.section.languages': 'LANGUAGES',
   'profile.language.intro': 'Content is translated into the first of these languages that is available.',
   'profile.section.stats': 'STATISTICS',
-  'profile.section.requests': 'REQUESTS',
   'profile.section.member_since': 'MEMBER SINCE',
   'profile.first_name': 'First name',
   'profile.last_name': 'Last name',
@@ -460,8 +461,9 @@ const en = {
   'settings.delete_account': 'Delete account',
   'settings.privacy.title': 'Privacy',
   'settings.privacy.online_status': 'Online status',
-  'settings.privacy.online_status.info':
-    "The green dot on your avatar means you're active. Turned off, nobody sees it — but typing in a conversation still proves you're around.",
+  'settings.privacy.online_status.info': "The green dot on your avatar means you're active.",
+  'settings.privacy.online_status.question': 'What happens if I turn it off?',
+  'settings.privacy.online_status.more': "Nobody sees the dot anymore. But typing in a conversation still proves you're around.",
   'settings.privacy.last_seen': 'Last sign-in',
   'settings.privacy.read_receipts': 'Read receipts',
   'settings.privacy.read_receipts.info':
@@ -475,15 +477,14 @@ const en = {
   'settings.interface_language': 'Interface language',
   'settings.interface_language.automatic': 'Automatic',
   'settings.content_languages': 'Translation languages',
+  'settings.content_languages.info': 'Everything reads in your language, translated automatically.',
   'settings.section.notifications': 'Notifications',
   'settings.notifications.title': 'Notifications',
   'settings.notif.sounds': 'Sounds',
   'settings.notif.more_options': 'More options',
-  'settings.section.data': 'Data',
   'settings.media': 'Media',
   'settings.messages': 'Messages',
   'settings.export_data': 'Export my data',
-  'settings.section.tools': 'Tools',
   'settings.tools.progression': 'My Legend',
   'settings.tools.game': 'Game',
   'settings.section.about': 'About',
@@ -557,7 +558,7 @@ const en = {
   'community.create.privacy.question': 'Who can join?',
   'community.create.privacy.private.description': 'Only invited members can join',
   'community.create.privacy.public.description': 'Anyone can discover and join it',
-  'community.create.button': 'Create community',
+  'community.create.button': 'Create',
   'community.create.inprogress': 'Creating…',
   'community.create.error.name': 'Give it a name, 100 characters at most.',
   'community.create.error.identifier': 'Letters, digits, hyphens and underscores only, 50 at most.',
@@ -777,6 +778,7 @@ const en = {
   'story.studio.failure.rateLimited': 'Too many posts at once — try again in a moment.',
   'story.studio.failure.onlyUnlinked': 'Too many of the people you chose have no connection with you yet today. Remove them from the list, or try again tomorrow.',
   'story.studio.failure.refused': 'Publication rejected.',
+  'story.studio.failure.mediaExpired': 'This media expired on the server: place it again.',
   'story.studio.failure.unavailable': 'The server is unavailable.',
   'story.studio.text.add': 'Add text',
   'story.studio.object.text': 'Text {index}',
@@ -892,7 +894,7 @@ const en = {
   'story.viewer.repost': 'Repost',
   'story.viewer.repostOf': 'Reposted from @{handle}',
   'story.action.views': 'Views',
-  'story.action.share': 'Share',
+  'story.action.share': 'Send',
   'story.action.save': 'Save',
   'story.action.comments': 'Comments',
   'story.action.translations': 'Translations',
@@ -1083,9 +1085,10 @@ const en = {
   ...enGallery,
   ...enMessageCard,
   ...enConversationCard,
+  ...enContentCard,
+  ...enContentOrigin,
   ...enStoriesMine,
   'settings.tools.sounds': 'My sounds',
-  'settings.section.packs': 'Packs and downloads',
   'settings.packs.shop': 'Shop',
   ...enContactCard,
   ...enQuote,

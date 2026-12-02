@@ -185,8 +185,9 @@ extension CallStats {
             "currentRoundTripTime", "availableOutgoingBitrate",
             "packetsLost", "packetsReceived",
             "packetsSent", "bytesSent", "bytesReceived", "jitter", "audioLevel",
-            "nominated", "freezeCount", "totalFreezesDuration", "framesPerSecond",
-            "jitterBufferDelay", "jitterBufferEmittedCount", "concealedSamples", "nackCount", "pliCount"
+            "nominated", "priority", "freezeCount", "totalFreezesDuration", "framesPerSecond",
+            "jitterBufferDelay", "jitterBufferEmittedCount", "concealedSamples", "nackCount", "pliCount",
+            "roundTripTime"
         ]
 
         nonisolated static let stringKeys = [
@@ -214,29 +215,105 @@ extension CallStats {
         }
     }
 
-    /// #8698 — the route of the SELECTED ICE pair: the transport's
-    /// `selectedCandidatePairId`, else the nominated succeeded pair. Relayed as
-    /// soon as either end is a `relay` candidate; `nil` when nothing is known.
+    /// #8698 — the route of the SELECTED ICE pair (`selectedCandidatePair`).
+    /// Relayed as soon as either end is a `relay` candidate; `nil` when nothing
+    /// is known.
     static func relayedRoute(in entries: [RawEntry]) -> Bool? {
-        let byId = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let selectedId = entries.first { $0.type == "transport" }?.strings["selectedCandidatePairId"]
-        let nominated = entries.first {
-            $0.type == "candidate-pair" && $0.strings["state"] == "succeeded" && ($0.values["nominated"] ?? 0) > 0
-        }
-        guard let pair = selectedId.flatMap({ byId[$0] }) ?? nominated else { return nil }
+        let byId = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        guard let pair = selectedCandidatePair(in: entries) else { return nil }
         let candidateTypes = [pair.strings["localCandidateId"], pair.strings["remoteCandidateId"]]
             .compactMap { $0.flatMap { byId[$0]?.strings["candidateType"] } }
         guard !candidateTypes.isEmpty else { return nil }
         return candidateTypes.contains("relay")
     }
 
+    /// #20098 — the SELECTED ICE pair, always a `candidate-pair`: the one named
+    /// by the transport of smallest id whose `selectedCandidatePairId` names an
+    /// existing pair, else the nominated succeeded pair first in
+    /// `electionOrder`; `nil` otherwise. Route, RTT and available outgoing
+    /// bitrate all read it, as on Android (`CallStats.selectedCandidatePair`);
+    /// the bitrate reads ONLY it (#20284).
+    static func selectedCandidatePair(in entries: [RawEntry]) -> RawEntry? {
+        let pairs = electionOrder(entries)
+        let byId = Dictionary(pairs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let named = entries
+            .filter { $0.type == "transport" }
+            .sorted { $0.id < $1.id }
+            .compactMap { transport in transport.strings["selectedCandidatePairId"].flatMap { byId[$0] } }
+            .first
+        return named ?? pairs.first { $0.strings["state"] == "succeeded" && ($0.values["nominated"] ?? 0) > 0 }
+    }
+
+    /// #20121 — the `candidate-pair` entries by strongest `priority`, then smallest `id` (unique in a report, W3C): never the report's order.
+    private static func electionOrder(_ entries: [RawEntry]) -> [RawEntry] {
+        let rank = { (entry: RawEntry) in CallStatValue.measured(entry.values["priority"] ?? 0) }
+        return entries
+            .filter { $0.type == "candidate-pair" }
+            .sorted { rank($0) != rank($1) ? rank($0) > rank($1) : $0.id < $1.id }
+    }
+
+    /// #20221 — rtp entries audio first (`kind != "video"`), then smallest `id`: never the report's order.
+    private static func streamOrder(_ entries: [RawEntry]) -> [RawEntry] {
+        entries.sorted { ($0.kind == "video") != ($1.kind == "video") ? $1.kind == "video" : $0.id < $1.id }
+    }
+
+    /// #20221, #20280 — the `mimeType` of the first `type` entry of `streamOrder`
+    /// whose non-empty `codecId` resolves in `mimes`; `nil` otherwise (web `receivedCodecMime`).
+    private static func streamCodecMime(_ type: String, in entries: [RawEntry], mimes: [String: String]) -> String? {
+        streamOrder(entries.filter { $0.type == type && !($0.codecId ?? "").isEmpty })
+            .lazy.compactMap { $0.codecId.flatMap { mimes[$0] } }.first
+    }
+
+    /// #20829, #20861 — the codec name of a `mimeType`: the segment right after the first `/`,
+    /// `nil` otherwise (web `subtype`, Android `codecName`). Searched among unicode scalars,
+    /// never graphemes: a combining mark after `/` would otherwise hide it.
+    static func codecName(fromMime mime: String) -> String? {
+        let scalars = mime.unicodeScalars
+        guard let slash = scalars.firstIndex(of: "/") else { return nil }
+        let name = scalars[scalars.index(after: slash)...].prefix { $0 != "/" }
+        return name.isEmpty ? nil : String(Substring(name))
+    }
+
+    /// #20348, #20797 — a measure is kept only when finite and `>= 0`; a 0 is a measure.
+    private static func isValidMeasure(_ value: Double) -> Bool {
+        value.isFinite && value >= 0
+    }
+
+    /// #20098, #20797 — a pair measure read on the elected pair; with no elected
+    /// pair, or one lacking the field or carrying an aberrant value (NaN,
+    /// infinite, negative), on the first pair of `electionOrder` carrying a
+    /// valid one; `nil` otherwise, and the caller falls back.
+    /// Never used for `availableOutgoingBitrate` (#20284).
+    private static func pairMeasure(_ key: String, elected: RawEntry?, in entries: [RawEntry]) -> Double? {
+        ([elected].compactMap { $0 } + electionOrder(entries))
+            .lazy.compactMap { $0.values[key] }.first(where: isValidMeasure)
+    }
+
+    /// #20348 — the peer's `roundTripTime` (s): the first `remote-inbound-rtp`
+    /// of `streamOrder` carrying a finite value `>= 0` (web `remoteRoundTripTime`).
+    private static func remoteRoundTripTime(in entries: [RawEntry]) -> Double? {
+        streamOrder(entries.filter { $0.type == "remote-inbound-rtp" })
+            .lazy.compactMap { $0.values["roundTripTime"] }.first(where: isValidMeasure)
+    }
+
     /// Pure reducer (§5.7 fix for bug j). Resolves the real codec name via
     /// `codecId → codec.mimeType` (the legacy code stored the stats-graph
-    /// reference id, e.g. `"COT01_111"`, instead of `"opus"`/`"H264"`) and keeps
-    /// inbound audio/video separate.
+    /// reference id, e.g. `"COT01_111"`, instead of `"opus"`/`"H264"`) on the
+    /// first `inbound-rtp` of `streamOrder` whose codec resolves (#20221) — none
+    /// resolving (muted peer, one-way stream), on the first `outbound-rtp` of the
+    /// same order, the SENT codec (#20280, web `receivedCodecMime`) — and keeps
+    /// inbound audio/video separate. RTT and available outgoing bitrate come
+    /// from the SELECTED pair (#20098). RTT alone falls back, with no elected
+    /// pair or an elected pair lacking it or carrying an aberrant value (NaN,
+    /// infinite, negative, #20797), to the pair carrying a valid one first in
+    /// `electionOrder` (strongest `priority`, then smallest `id`, #20121), and
+    /// with no pair carrying one, to the peer's `remote-inbound-rtp` (#20348);
+    /// a 0 is a measure and ends the fallback. The
+    /// bitrate never does (#20284): a pair that carries no traffic holds a low
+    /// or stale estimate, and the video tier would follow it — no estimate on
+    /// the elected pair reads 0, "no estimate", as on the web (`readStats`), and
+    /// so does an estimate beyond `CallStatValue.maxBitrateEstimateBps` (#20348).
     static func reduce(entries: [RawEntry]) -> CallStats {
-        var rtt = 0.0
-        var availableOutgoingBitrateBps = 0
         var packetsLost = 0
         var bytesSent = 0
         var bytesReceived = 0
@@ -245,7 +322,6 @@ extension CallStats {
         var inboundAudioBytes = 0
         var inboundVideoBytes = 0
         var outbound = 0
-        var primaryCodecId: String?
         var audioJitterSum = 0.0
         var audioJitterCount = 0
         var audioLevel = 0.0
@@ -258,28 +334,24 @@ extension CallStats {
 
         for entry in entries {
             switch entry.type {
-            case "candidate-pair":
-                if let value = entry.values["currentRoundTripTime"] { rtt = value * 1000 }
-                if let bps = entry.values["availableOutgoingBitrate"] { availableOutgoingBitrateBps = Int(bps) }
             case "inbound-rtp":
-                if let lost = entry.values["packetsLost"] { packetsLost += Int(lost) }
-                let received = Int(entry.values["packetsReceived"] ?? 0)
-                let receivedBytes = Int(entry.values["bytesReceived"] ?? 0)
+                if let lost = entry.values["packetsLost"] { packetsLost = CallStatValue.sum(packetsLost, CallStatValue.count(lost)) }
+                let received = CallStatValue.count(entry.values["packetsReceived"] ?? 0)
+                let receivedBytes = CallStatValue.count(entry.values["bytesReceived"] ?? 0)
                 if entry.kind == "video" {
-                    inboundVideo += received
-                    inboundVideoBytes += receivedBytes
+                    inboundVideo = CallStatValue.sum(inboundVideo, received)
+                    inboundVideoBytes = CallStatValue.sum(inboundVideoBytes, receivedBytes)
                 } else {
-                    inboundAudio += received
-                    inboundAudioBytes += receivedBytes
+                    inboundAudio = CallStatValue.sum(inboundAudio, received)
+                    inboundAudioBytes = CallStatValue.sum(inboundAudioBytes, receivedBytes)
                     // libwebrtc reports jitter in seconds; accumulate for mean across audio streams
-                    if let j = entry.values["jitter"] { audioJitterSum += j; audioJitterCount += 1 }
+                    if let j = entry.values["jitter"], j.isFinite, j >= 0 { audioJitterSum += j; audioJitterCount += 1 }
                     audioLevel = max(audioLevel, entry.values["audioLevel"] ?? 0)
                 }
-                bytesReceived += receivedBytes
-                if primaryCodecId == nil { primaryCodecId = entry.codecId }
+                bytesReceived = CallStatValue.sum(bytesReceived, receivedBytes)
             case "outbound-rtp":
-                outbound += Int(entry.values["packetsSent"] ?? 0)
-                bytesSent += Int(entry.values["bytesSent"] ?? 0)
+                outbound = CallStatValue.sum(outbound, CallStatValue.count(entry.values["packetsSent"] ?? 0))
+                bytesSent = CallStatValue.sum(bytesSent, CallStatValue.count(entry.values["bytesSent"] ?? 0))
             case "media-source" where entry.kind == "audio":
                 localAudioLevel = max(localAudioLevel, entry.values["audioLevel"] ?? 0)
             default:
@@ -287,11 +359,16 @@ extension CallStats {
             }
         }
 
-        let resolvedCodec: String? = primaryCodecId
-            .flatMap { codecMime[$0] }
-            .map { mime in mime.split(separator: "/").last.map(String.init) ?? mime }
+        let resolvedCodec: String? = (streamCodecMime("inbound-rtp", in: entries, mimes: codecMime)
+            ?? streamCodecMime("outbound-rtp", in: entries, mimes: codecMime))
+            .flatMap(codecName(fromMime:))
 
-        let jitterMs = audioJitterCount > 0 ? (audioJitterSum / Double(audioJitterCount)) * 1000 : 0
+        let elected = selectedCandidatePair(in: entries)
+        let rtt = (pairMeasure("currentRoundTripTime", elected: elected, in: entries) ?? remoteRoundTripTime(in: entries))
+            .map { CallStatValue.measured($0 * 1000) } ?? 0
+        let availableOutgoingBitrateBps = elected?.values["availableOutgoingBitrate"].map(CallStatValue.bitrateEstimate) ?? 0
+
+        let jitterMs = audioJitterCount > 0 ? CallStatValue.measured((audioJitterSum / Double(audioJitterCount)) * 1000) : 0
 
         return CallStats(
             roundTripTimeMs: rtt,
@@ -299,7 +376,7 @@ extension CallStats {
             bandwidth: bytesSent,
             bytesReceived: bytesReceived,
             codec: resolvedCodec,
-            inboundPacketsReceived: inboundAudio + inboundVideo,
+            inboundPacketsReceived: CallStatValue.sum(inboundAudio, inboundVideo),
             inboundAudioPackets: inboundAudio,
             inboundVideoPackets: inboundVideo,
             outboundPacketsSent: outbound,
@@ -343,14 +420,76 @@ nonisolated struct CallMediaQuality: Equatable, Sendable {
         let somme = { (flux: [CallStats.RawEntry], cle: String) in flux.reduce(0.0) { $0 + ($1.values[cle] ?? 0) } }
         let emissions = somme(audio, "jitterBufferEmittedCount")
         return CallMediaQuality(
-            freezeCount: Int(somme(video, "freezeCount")),
-            totalFreezesDuration: somme(video, "totalFreezesDuration"),
+            freezeCount: CallStatValue.count(somme(video, "freezeCount")),
+            totalFreezesDuration: CallStatValue.measured(somme(video, "totalFreezesDuration")),
             framesPerSecond: video.compactMap { $0.values["framesPerSecond"] }.max() ?? 0,
-            qualityLimitationReason: entries.first { $0.type == "outbound-rtp" && $0.kind == "video" }?
-                .strings["qualityLimitationReason"],
-            jitterBufferDelayMs: emissions > 0 ? somme(audio, "jitterBufferDelay") / emissions * 1000 : nil,
-            concealedSamples: Int(somme(audio, "concealedSamples")),
-            nackCount: Int(somme(video, "nackCount")),
-            pliCount: Int(somme(video, "pliCount")))
+            qualityLimitationReason: limitationReason(entries),
+            jitterBufferDelayMs: emissions > 0 ? CallStatValue.measured(somme(audio, "jitterBufferDelay") / emissions * 1000) : nil,
+            concealedSamples: CallStatValue.count(somme(audio, "concealedSamples")),
+            nackCount: CallStatValue.count(somme(video, "nackCount")),
+            pliCount: CallStatValue.count(somme(video, "pliCount")))
+    }
+
+    /// #20221 — la cause la plus contraignante des `outbound-rtp` vidéo, quel que
+    /// soit l'ordre du relevé : `bandwidth` > `cpu` > `other` > le reste ;
+    /// égalité ⇒ plus petit `id` ; une chaîne vide n'est pas une cause.
+    private static func limitationReason(_ entries: [CallStats.RawEntry]) -> String? {
+        let reasoned: [(id: String, reason: String)] = entries
+            .filter { $0.type == "outbound-rtp" && $0.kind == "video" }
+            .compactMap { entry in
+                guard let reason = entry.strings["qualityLimitationReason"], !reason.isEmpty else { return nil }
+                return (id: entry.id, reason: reason)
+            }
+        return reasoned.min { lhs, rhs in
+            let (left, right) = (limitationRank(lhs.reason), limitationRank(rhs.reason))
+            return left != right ? left > right : lhs.id < rhs.id
+        }?.reason
+    }
+
+    private static func limitationRank(_ reason: String) -> Int {
+        switch reason {
+        case "bandwidth": return 3
+        case "cpu": return 2
+        case "other": return 1
+        default: return 0
+        }
+    }
+}
+
+// MARK: - Aberrant values (#19933)
+
+/// **Une mesure aberrante n'est pas une mesure** : `getStats` peut rendre NaN,
+/// l'infini, un négatif ou un compteur démesuré. Une valeur non finie ou
+/// négative vaut 0 (non mesurée), et un compteur au-delà de 2^53 − 1 aussi,
+/// comme sur le web : la passerelle (zod 4, `.int()`) refuse tout le
+/// `call:analytics` pour un entier hors de `Number.MAX_SAFE_INTEGER`. Les cumuls
+/// plafonnent au même seuil, si bien que la somme de deux compteurs ne déborde
+/// jamais `Int` en aval (`WebRTCService.intervalLossRatio`).
+nonisolated enum CallStatValue {
+    static let maxSafeCount = 9_007_199_254_740_991
+
+    static func measured(_ value: Double) -> Double {
+        value.isFinite && value > 0 ? value : 0
+    }
+
+    static func count(_ value: Double) -> Int {
+        let valid = measured(value)
+        return valid > Double(maxSafeCount) ? 0 : Int(valid)
+    }
+
+    /// La borne de VRAISEMBLANCE d'une estimation de débit (`availableOutgoingBitrate`,
+    /// b/s), la même sur Android (`Int.MAX_VALUE`) et le web (#20348) : ~2,1 Gb/s.
+    static let maxBitrateEstimateBps = 2_147_483_647
+
+    /// Une estimation non finie, nulle, négative ou au-delà de `maxBitrateEstimateBps`
+    /// n'est pas une estimation et vaut 0 (#20348).
+    static func bitrateEstimate(_ value: Double) -> Int {
+        let valid = measured(value)
+        return valid > Double(maxBitrateEstimateBps) ? 0 : Int(valid)
+    }
+
+    static func sum(_ lhs: Int, _ rhs: Int) -> Int {
+        let (total, overflow) = lhs.addingReportingOverflow(rhs)
+        return overflow ? maxSafeCount : min(total, maxSafeCount)
     }
 }

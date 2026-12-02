@@ -112,6 +112,7 @@ const mockPrisma = {
     update: jest.fn(),
     deleteMany: jest.fn(),
   },
+  userSession: { findMany: jest.fn(async () => [{ id: 'live-session' }]) },
 };
 
 jest.mock('@meeshy/shared/prisma/client', () => ({
@@ -1036,6 +1037,7 @@ describe('PushNotificationService', () => {
           bundleId: true,
           apnsEnvironment: true,
           appVersion: true,
+          sessionId: true,
         },
       });
     });
@@ -3174,7 +3176,7 @@ describe('PushNotificationService', () => {
       expect(sent.badge).toBeUndefined();
       expect(sent.mutableContent).toBeUndefined();
       expect(sent.contentAvailable).toBe(true);
-      expect(sent.payload).toEqual(revocationPayload.data);
+      expect(sent.payload).toEqual({ ...revocationPayload.data, recipientUserId: 'user-123' });
       // L'expiration à 60 s est celle d'une SONNERIE : une révocation doit
       // attendre un téléphone hors réseau aussi longtemps qu'APNs le permet.
       expect(sent.expiry).toBeUndefined();

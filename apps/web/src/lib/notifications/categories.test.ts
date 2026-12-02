@@ -107,6 +107,15 @@ describe('« X était sur Meeshy récemment » (#8285)', () => {
   });
 });
 
+describe('un message laissé après un appel manqué (#21180, #21239)', () => {
+  test('`voicemail` se range sous « Messages », à la teinte des messages', () => {
+    expect(categoryQuery('messages').types?.split(',')).toContain('voicemail');
+    expect(categoryAccepts('messages', { type: 'voicemail', state: { isRead: false } })).toBe(true);
+    expect(categoryAccepts('calls', { type: 'voicemail', state: { isRead: false } })).toBe(false);
+    expect(notificationAccent('voicemail')).toBe(notificationAccent('new_message'));
+  });
+});
+
 describe('une ligne reçue appartient-elle à une catégorie ?', () => {
   const ligne = (type: string, isRead: boolean) => ({ type, state: { isRead } });
 
@@ -190,5 +199,14 @@ describe('« Engagements » regroupe les paliers (#8960)', () => {
 
   test('la puce porte l’ambre des paliers', () => {
     expect(categoryHue('engagement')).toBe('var(--ios-warning)');
+  });
+});
+
+describe('la vérification d’inactivité trouve sa famille (#18738)', () => {
+  test('l’alerte d’un Sang se range dans « Contacts », la question « Tout va bien ? » dans « Système », et ni l’une ni l’autre ne quitte la cloche une fois lue', () => {
+    expect(categoryQuery('contacts').types?.split(',')).toContain('inactivity_alert');
+    expect(categoryQuery('system').types?.split(',')).toContain('wellness_check');
+    expect(notificationFamily('inactivity_alert')).toBe('contacts');
+    expect(categoryAccepts('all', { type: 'inactivity_alert', state: { isRead: true } })).toBe(true);
   });
 });

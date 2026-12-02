@@ -13,7 +13,7 @@ import { translateCircles, type CirclesCatalogKey } from '@/lib/i18n-circles-cat
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { CIRCLE_LEVELS, demotionOf, pendingRaiseOf, progressSummary, raiseOffer, type Demotion } from '@/lib/relations/circles';
 import { performLowerRelation } from '@/lib/relations/lower-relation';
-import { relationLevelIcon, relationLevelLabel } from '@/lib/relations/level-labels';
+import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { progressText } from '@/lib/relations/progress-text';
 import { BRAND, BRAND_FILL, FOCUS, INK, INK_2 } from './user-profile-style';
@@ -42,13 +42,6 @@ import { BRAND, BRAND_FILL, FOCUS, INK, INK_2 } from './user-profile-style';
  *   confirmation qui dit le départ, l'arrivée, le silence et les 30 jours.
  *   Optimiste : le niveau change au geste, se défait sur un refus.
  */
-
-const LEVEL_TINT: Readonly<Record<(typeof CIRCLE_LEVELS)[number], string>> = {
-  BLOOD: 'var(--color-error)',
-  CLOSE: 'var(--color-warning)',
-  FRIEND: 'var(--color-success)',
-  ACQUAINTANCE: 'var(--ios-info)',
-};
 
 const DANGER = 'var(--color-error)';
 
@@ -85,7 +78,7 @@ export const ProfileCircleRowView = memo(function ProfileCircleRowView({
       <div
         data-profile-circle={level}
         className="flex items-center gap-3 rounded-card px-3.5 py-3"
-        style={{ backgroundColor: `color-mix(in srgb, ${LEVEL_TINT[level]} 10%, transparent)` }}
+        style={{ backgroundColor: `color-mix(in srgb, ${relationLevelTint(level)} 10%, transparent)` }}
       >
         <p className="grid min-w-0 flex-1 gap-0.5" aria-label={[title, line].filter((part): part is string => part !== null).join(', ')}>
           <span aria-hidden="true" className="text-body font-bold" style={{ color: INK }}>
@@ -107,19 +100,22 @@ export const ProfileCircleRowView = memo(function ProfileCircleRowView({
             data-profile-circle-raise={offer.target}
             aria-label={translateCircles(language, promote.detail, { name })}
             onClick={() => onRaise(offer.target)}
-            className={`grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold text-ios-on-brand ${FOCUS}`}
+            className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold text-ios-on-brand ${FOCUS}`}
             style={{ minHeight: 44, backgroundColor: BRAND_FILL, outlineColor: BRAND }}
           >
             {translateCircles(language, promote.label)}
           </button>
         ) : null}
       </div>
+      <p data-profile-circle-intro className="px-1 text-caption" style={{ color: INK_2 }}>
+        {translateCircles(language, 'circles.intro')}
+      </p>
       {demotion === null ? null : (
         <button
           type="button"
           data-profile-circle-lower={demotion.kind}
           onClick={() => onLower(demotion)}
-          className={`grid w-full place-items-center rounded-card px-4 text-body font-semibold ${FOCUS}`}
+          className={`btn-press grid w-full place-items-center rounded-card px-4 text-body font-semibold ${FOCUS}`}
           style={{
             minHeight: 48,
             color: DANGER,

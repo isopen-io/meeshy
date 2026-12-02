@@ -45,6 +45,7 @@ struct PostDetailView: View {
     @EnvironmentObject var statusViewModel: StatusViewModel
     @Environment(\.routerCommands) var router
     @State var showTranslationSheet = false
+    @State var sentPost: SharedContentWrapper?
     @State var selectedProfileUser: ProfileSheetUser?
     @State private var likeScale: CGFloat = 1.0
     @State var secondaryLangCode: String? = nil
@@ -108,10 +109,6 @@ struct PostDetailView: View {
     @State var isCallActive: Bool = false
     @State var sceneMeasures = PostDetailSceneFraming.Measures()
     nonisolated static let scrollSpace = "postDetailScroll"
-    /// Set once `PostService.share(... generateLink: true)` returns — the
-    /// `.sheet(item:)` further down presents the system share UI as soon
-    /// as this becomes non-nil and clears it on dismiss.
-    @State var shareableLink: ShareableLink?
 
 
     // Post reaction state — socket-driven, hoisted to this view (single-post context).
@@ -499,7 +496,7 @@ struct PostDetailView: View {
                     Task { if await viewModel.deletePost(postId) { router.closePostDetail() } }
                 }, onRemove: nil)
             } else {
-                PostDetailLinkMenuItems { await mintShareLink(action: $0) }
+                PostDetailLinkMenuItems(post: displayPost, sent: $sentPost) { await mintShareLink() }
                 // Dans un MENU, c'est le NOM qui porte l'état du favori — un lecteur
                 // d'écran y entend des commandes, pas des interrupteurs (253i, #4266) ;
                 // la barre d'action de ce fichier varie sur ces mêmes clés.
@@ -704,17 +701,14 @@ struct PostDetailView: View {
                 ? String(localized: "feed.post.detail.see_less", defaultValue: "voir moins", bundle: .main)
                 : String(localized: "feed.post.detail.see_more", defaultValue: "voir plus", bundle: .main))) { toggleTextExpansion() }
 
-            // Inline secondary translation panel
-            if let content = secondaryContent, let code = secondaryLangCode {
-                PostDetailSecondaryTranslationPanel(content: content, code: code)
-            }
+            PostDetailTranslationLines(post: post, tint: Color(hex: accentColor), override: $activeDisplayLangCode,
+                                       secondaryCode: $secondaryLangCode, secondaryContent: secondaryContent)
 
-            // Embed vidéo (YouTube) détecté dans le contenu du post.
-            if let embeddedVideo {
-                VideoEmbedContainer(video: embeddedVideo, accent: Color(hex: accentColor), trackedURL: embedTrackedURL)
-                    .padding(.horizontal, MeeshySpacing.lg)
-                    .padding(.top, MeeshySpacing.sm)
-            }
+            // Embed vidéo (YouTube), sinon carte vivante du contenu Meeshy
+            // cité (#19332) — la même ligne que dans le fil.
+            FeedPostEmbedRow(content: effectiveContent, accentHex: accentColor, trackedLinks: post.trackedLinkMap, postId: post.id)
+                .equatable()
+                .padding(.horizontal, MeeshySpacing.lg)
             } // if !post.isStory
 
             // « Avec … » + marqueur personnel — indépendant de `isStory` : NOTE

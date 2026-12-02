@@ -34,6 +34,7 @@ import { sendUnauthorized, sendInternalError, sendBadRequest } from '../../utils
 import { resolveListCursor } from './list-cursor';
 import { getPresenceVisibilityService } from '../../services/PresenceVisibilityService';
 import { presenceFor, viewerFromRequest } from '../users/presence-gate';
+import { participantActivity } from './participant-activity';
 import { validatePagination, buildCursorPaginationMeta } from '../../utils/pagination';
 import { sendWithETag } from '../../utils/etag';
 import { resolveVisibleLastMessages } from '../../services/resolveVisibleLastMessage';
@@ -56,7 +57,7 @@ import type { ConversationType } from '@meeshy/shared/types/conversation';
 import { loadViewerBirthDate, servedListRowRestriction } from './viewerWriteRestriction';
 import { loadListViewerCapabilities } from '../../services/conversations/obsoleteCapability';
 import { servedMessageRequest, withoutRequestFields, type MessageRequestListMode, type ServedMessageRequest } from '../../services/messaging/messageRequests';
-import { emptyDirectVisibility, withExternalVisibility, withViewerRequests } from './utils/list-viewer-scope';
+import { conversationListScope, emptyDirectVisibility, withExternalVisibility, withViewerRequests } from './utils/list-viewer-scope';
 import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
 import { authorProfileDecor } from '../../services/appearance/authorProfileDecor';
@@ -178,30 +179,11 @@ export function registerConversationListRoute(
 
       let t0 = performance.now();
 
-      // Build the where clause with optional filters.
-      //
-      // `deletedForMe` matches en deux temps : valeur null explicite OU champ
-      // absent. Sans le `isSet: false` (filtre MongoDB-only de Prisma), les
-      // documents Participant herites ne possedant pas le champ `deletedForMe`
-      // du tout (cree avant l'introduction du concept, 10 docs sur 716 dans
-      // l'instance prod du 2026-05-11) etaient exclus de la liste — les
-      // conversations DM correspondantes (Bertine, Suz, etc.) disparaissaient
-      // meme apres pull-to-refresh. Le `NOT: { not: null }` precedent et le
-      // `deletedForMe: null` simple ont la meme limite : ils ne matchent que
-      // les champs presents avec valeur null.
-      const whereClause: Prisma.ConversationWhereInput = {
-        participants: {
-          some: {
-            userId: userId,
-            isActive: true,
-            OR: [
-              { deletedForMe: null },
-              { deletedForMe: { isSet: false } }
-            ]
-          }
-        },
-        isActive: true
-      };
+      // Le PÉRIMÈTRE de base — ce que CE lecteur a le droit d'ouvrir — vit dans
+      // `utils/list-viewer-scope.ts` : la participation VIVANTE, et le
+      // `deletedForMe` nul OU absent, que seul un `AND` peut porter ensemble
+      // (#20209). Les deux raisons y sont écrites en entier.
+      const whereClause: Prisma.ConversationWhereInput = conversationListScope(userId);
 
       // Add type filter if specified
       if (typeFilter) {
@@ -556,6 +538,8 @@ export function registerConversationListRoute(
       );
       const activityByConversation = await loadConversationListActivity(prisma, conversations, {
         viewerLanguages,
+        // #20986 — pour la sonde de « supprimer pour moi » sur un message réagi.
+        userId: userId ?? null,
         historyFloorFor: (conversationId) => {
           if (unreadableFloors.has(conversationId)) return new Date(8.64e15);
           const floors = [historyFloors.get(conversationId), clearHistoryBeforeById.get(conversationId)]
@@ -751,6 +735,7 @@ export function registerConversationListRoute(
             const hideOnline = !vis.showOnline;
             const hideLastSeen = !vis.showLastSeenTimestamp;
             const profileDecor = participantProfileDecor(startupPackIndex(), m.user);
+            const activity = participantActivity(m);
             return {
               ...withoutRequestFields(m),
               // #10713 — le contour équipé du pair, dessiné par la ligne de liste.
@@ -763,8 +748,8 @@ export function registerConversationListRoute(
               // client ignore `participantBanner` (évite le sur-transfert).
               // Note : `Participant` n'a pas de colonne `banner`, seule `User` en a.
               banner: isDirect ? (m.user?.banner ?? null) : null,
-              isOnline: hideOnline ? false : (liveOnline === undefined ? m.isOnline : liveOnline),
-              lastActiveAt: hideLastSeen ? null : m.lastActiveAt,
+              isOnline: hideOnline ? false : (liveOnline === undefined ? activity.isOnline : liveOnline),
+              lastActiveAt: hideLastSeen ? null : activity.lastActiveAt,
               user: m.userId
                 ? {
                     ...m.user,

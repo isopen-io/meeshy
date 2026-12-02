@@ -13,6 +13,12 @@
  * générique. Les deux partagent la ligne de lien de partage lue, le plafond et
  * les en-têtes.
  *
+ * `GET /posts/:postId/og` (#3673) déplie un CONTENU — post, réel, story,
+ * humeur — par son adresse directe (`/post|reel|story|mood|feeds/post/<id>`) ;
+ * le lien suivi d'un contenu en compose le même aperçu, à son adresse suivie.
+ * `GET /posts/:postId/og.png` (#21169) sert l'IMAGE que cette page annonce,
+ * composée par la passerelle et gardée (`services/linkUnfurl/ogImage/`).
+ *
  * Pas de `sendSuccess` ici, et c'est le seul écart à la règle de réponse : un
  * robot d'aperçu lit du HTML, pas une enveloppe JSON.
  */
@@ -20,6 +26,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { ifNoneMatchMatches } from '../../utils/etag';
+import { sendNotFound } from '../../utils/response';
 import { BoundedTtlCache } from '../../utils/bounded-cache';
 import { logWarn } from '../../utils/logger';
 import {
@@ -43,10 +51,37 @@ import {
   loadTrackingLinkUnfurlSource,
   type TrackingLinkUnfurlSource
 } from '../../services/linkUnfurl/trackingLink';
+import { addressLinkOpensTo } from '../../services/profile-addresses/address-link-gate';
+import {
+  composePersonUnfurl,
+  isPersonHandle,
+  loadPersonUnfurlSource,
+  type PersonUnfurlSource
+} from '../../services/linkUnfurl/person';
+import {
+  composeContentUnfurl,
+  contentOgCard,
+  isContentUnfurlId,
+  loadContentUnfurlSource,
+  type ContentUnfurlSource
+} from '../../services/linkUnfurl/content';
+import { unfurlLanguageOf } from '../../services/linkUnfurl/catalog';
+import { LINK_UNFURL_IMAGE } from '../../services/linkUnfurl/page';
+import { composeOgImage } from '../../services/linkUnfurl/ogImage/compose';
+import { createOgImageCache, ogCardVersion, type OgImageCache } from '../../services/linkUnfurl/ogImage/cache';
+import { storedMediaImageLoader } from '../../services/linkUnfurl/ogImage/storedImage';
+import type { OgFormat } from '../../services/linkUnfurl/ogImage/faces';
+import { processMediaObjectStores } from '../../services/storage/objects/mediaObjectStoreFactory';
 
 export const LINK_UNFURL_RATE_LIMIT_MAX = 60;
 export const LINK_UNFURL_CACHE_TTL_MS = 5 * 60_000;
 const LINK_UNFURL_CACHE_MAX = 2_000;
+/**
+ * Un contenu passé en privé, supprimé ou retiré cesse de se déplier À LA
+ * REQUÊTE suivante : sa ligne n'est jamais gardée en mémoire, et les caches
+ * partagés ne gardent la page qu'une minute (#20211).
+ */
+export const CONTENT_UNFURL_MAX_AGE_SECONDS = 60;
 
 const RESPONSE_HEADERS = {
   'cache-control': `public, max-age=${LINK_UNFURL_CACHE_TTL_MS / 1000}`,
@@ -54,6 +89,11 @@ const RESPONSE_HEADERS = {
   'x-robots-tag': 'noindex, nofollow',
   'referrer-policy': 'no-referrer',
   vary: 'Accept-Language, User-Agent'
+} as const;
+
+const CONTENT_RESPONSE_HEADERS = {
+  ...RESPONSE_HEADERS,
+  'cache-control': `public, max-age=${CONTENT_UNFURL_MAX_AGE_SECONDS}`
 } as const;
 
 /** 60 dépliages par minute et par adresse, comptés à `onRequest`, en échec OUVERT (#9712). */
@@ -85,11 +125,41 @@ export function publicAppOrigin(raw: string | undefined = process.env.FRONTEND_U
   }
 }
 
+/**
+ * L'image composée ne dit rien de plus que la page, sous la même loi, relue à chaque requête :
+ * même minute de cache partagé que la page (#20211), et une empreinte (`ETag`) qui nomme ce
+ * qu'elle montre.
+ */
+const OG_IMAGE_HEADERS = {
+  'cache-control': `public, max-age=${CONTENT_UNFURL_MAX_AGE_SECONDS}`,
+  'x-content-type-options': 'nosniff',
+  'x-robots-tag': 'noindex, nofollow'
+} as const;
+
+/** Le cache de l'image composée du processus : le stockage des médias, et le fichier désigné par sa clé. */
+export function processOgImageCache(): OgImageCache {
+  return createOgImageCache({
+    store: () => processMediaObjectStores().store,
+    compose: (card, format) => composeOgImage({ card, format, loadImage: storedMediaImageLoader() })
+  });
+}
+
 export function registerLinkUnfurlRoute(
   fastify: FastifyInstance,
-  deps: { readonly prisma: PrismaClient; readonly origin: string }
+  deps: {
+    readonly prisma: PrismaClient;
+    readonly origin: string;
+    readonly namedPersonCard?: boolean;
+    readonly ogImages?: () => OgImageCache;
+  }
 ): void {
   const { prisma, origin } = deps;
+  let ogImages: OgImageCache | undefined;
+  const ogImageCache = (): OgImageCache => {
+    ogImages ??= (deps.ogImages ?? processOgImageCache)();
+    return ogImages;
+  };
+  const namedPersonCard = deps.namedPersonCard === true;
   const rows = new BoundedTtlCache<string, LinkUnfurlSource | null>({
     maxSize: LINK_UNFURL_CACHE_MAX,
     ttlMs: LINK_UNFURL_CACHE_TTL_MS
@@ -102,6 +172,15 @@ export function registerLinkUnfurlRoute(
     const row = await loadLinkUnfurlSource(prisma, identifier);
     rows.set(identifier, row);
     return row;
+  };
+
+  /** Un contenu lu pour un robot, À CHAQUE requête ; une lecture qui tombe vaut un contenu inconnu (le générique). */
+  const readContent = async (postId: string): Promise<ContentUnfurlSource | null> => {
+    if (!isContentUnfurlId(postId)) return null;
+    return loadContentUnfurlSource(prisma, postId).catch((error: unknown) => {
+      logWarn(fastify.log, 'Content unfurl read failed — serving the generic preview', error);
+      return null;
+    });
   };
 
   fastify.get<{ Params: { identifier: string } }>('/links/:identifier/og', {
@@ -145,12 +224,25 @@ export function registerLinkUnfurlRoute(
     ttlMs: LINK_UNFURL_CACHE_TTL_MS
   });
 
-  const readTracking = async (token: string): Promise<TrackingLinkUnfurlSource | null> => {
+  /**
+   * Le lien d'une ADRESSE de fiche (#18863) ne se met jamais en cache, et passe la loi des autres
+   * portes à chaque requête, un robot étant un lecteur SANS compte (#19196) : fermé, il est vu
+   * comme un lien mort (aperçu générique, jamais l'invitation d'un jeton inconnu). Une lecture
+   * de la garde qui échoue ferme.
+   */
+  const readTracking = async (token: string): Promise<TrackingLinkUnfurlSource | null | 'closed'> => {
     const cached = trackingRows.get(token);
-    if (cached !== undefined) return cached;
-    const row = await loadTrackingLinkUnfurlSource(prisma, token);
-    trackingRows.set(token, row);
-    return row;
+    const row = cached !== undefined ? cached : await loadTrackingLinkUnfurlSource(prisma, token);
+    if (!row?.addressId) {
+      if (cached === undefined) trackingRows.set(token, row);
+      return row;
+    }
+    const opens = await addressLinkOpensTo(prisma, { token, createdBy: row.createdBy, addressId: row.addressId, originalUrl: row.originalUrl }, undefined)
+      .catch((error: unknown) => {
+        logWarn(fastify.log, 'Address link gate read failed — serving the generic preview', error);
+        return false;
+      });
+    return opens ? row : 'closed';
   };
 
   /**
@@ -160,7 +252,7 @@ export function registerLinkUnfurlRoute(
    */
   fastify.get<{ Params: { token: string } }>('/tracking-links/:token/og', {
     schema: {
-      description: 'Aperçu d’un lien suivi pour les robots d’aperçu des messageries (#10192) : une cible web extérieure d’un lien actif renvoie le robot vers elle (302, aucun clic compté) ; une invitation Meeshy ouverte et publique rend son aperçu ; tout le reste rend l’aperçu générique de Meeshy, en 200.',
+      description: 'Aperçu d’un lien suivi pour les robots d’aperçu des messageries (#10192) : une cible web extérieure d’un lien actif renvoie le robot vers elle (302, aucun clic compté) ; une invitation Meeshy ouverte et publique rend son aperçu ; un contenu (post, réel, story, humeur) qu’un lecteur sans compte peut lire rend sa carte (#3673) ; tout le reste rend l’aperçu générique de Meeshy, en 200.',
       tags: ['tracking-links'],
       summary: 'Aperçu d’un lien suivi pour les robots',
       params: {
@@ -184,16 +276,33 @@ export function registerLinkUnfurlRoute(
           return undefined;
         })
       : null;
-    const decision = tracking === undefined ? { kind: 'generic' as const } : decideTrackingLinkUnfurl({ token, tracking, origin, now });
+    const decision = tracking === undefined || tracking === 'closed'
+      ? { kind: 'generic' as const }
+      : decideTrackingLinkUnfurl({ token, tracking, origin, now });
 
     if (decision.kind === 'redirect') {
+      const isAddressLink = typeof tracking === 'object' && tracking !== null && Boolean(tracking.addressId);
       return reply
         .headers({
-          'cache-control': RESPONSE_HEADERS['cache-control'],
+          'cache-control': isAddressLink ? 'private, no-store' : RESPONSE_HEADERS['cache-control'],
           'x-robots-tag': RESPONSE_HEADERS['x-robots-tag'],
           'referrer-policy': RESPONSE_HEADERS['referrer-policy']
         })
         .redirect(decision.location, 302);
+    }
+
+    if (decision.kind === 'content') {
+      const content = composeContentUnfurl({
+        source: await readContent(decision.postId),
+        acceptLanguage: request.headers['accept-language'],
+        origin,
+        now
+      });
+      return reply
+        .code(200)
+        .headers(CONTENT_RESPONSE_HEADERS)
+        .type('text/html; charset=utf-8')
+        .send(renderLinkUnfurlPage(atTrackingAddress(content, { origin, token })));
     }
 
     const source = decision.kind === 'invitation'
@@ -270,6 +379,150 @@ export function registerLinkUnfurlRoute(
       .headers(RESPONSE_HEADERS)
       .type('text/html; charset=utf-8')
       .send(renderLinkUnfurlPage(unfurl));
+  });
+
+  const personRows = new BoundedTtlCache<string, PersonUnfurlSource | null>({
+    maxSize: LINK_UNFURL_CACHE_MAX,
+    ttlMs: LINK_UNFURL_CACHE_TTL_MS
+  });
+
+  const readPerson = async (handle: string): Promise<PersonUnfurlSource | null> => {
+    if (!isPersonHandle(handle)) return null;
+    const key = handle.toLowerCase();
+    const cached = personRows.get(key);
+    if (cached !== undefined) return cached;
+    const row = await loadPersonUnfurlSource(prisma, handle);
+    personRows.set(key, row);
+    return row;
+  };
+
+  /**
+   * `GET /people/:username/og` — la page que lisent les robots d'aperçu quand on colle
+   * `https://meeshy.me/u/<pseudo>` ou `https://meeshy.me/@<pseudo>` (#18865). Par défaut
+   * l'aperçu GÉNÉRIQUE, sans lire `User` (#10205) ; drapeau allumé, la carte de profil au
+   * niveau PUBLIC, jamais plus (`services/linkUnfurl/person.ts`).
+   */
+  fastify.get<{ Params: { username: string } }>('/people/:username/og', {
+    schema: {
+      description: 'Aperçu d’une fiche pour les robots d’aperçu des messageries (#18865). Par défaut l’aperçu générique de Meeshy, quel que soit le pseudo : un profil ne se montre qu’à un membre connecté (#10205). Drapeau serveur PERSON_UNFURL_NAMED_CARD=true : carte de profil au niveau PUBLIC. Toujours 200.',
+      tags: ['links'],
+      summary: 'Aperçu d’une fiche pour les robots',
+      params: {
+        type: 'object',
+        required: ['username'],
+        properties: { username: { type: 'string' } }
+      },
+      response: {
+        200: { description: 'Document HTML portant les balises Open Graph et Twitter Card', type: 'string' },
+        429: errorResponseSchema
+      }
+    },
+    config: { rateLimit: unfurlRateLimit('person-unfurl') }
+  }, async (request, reply: FastifyReply) => {
+    const { username } = request.params;
+    const source = !namedPersonCard ? null : await readPerson(username).catch((error: unknown) => {
+      logWarn(fastify.log, 'Person unfurl read failed — serving the generic preview', error);
+      return null;
+    });
+    const unfurl = composePersonUnfurl({
+      source,
+      handle: username,
+      acceptLanguage: request.headers['accept-language'],
+      origin,
+      now: new Date()
+    });
+    return reply
+      .code(200)
+      .headers(RESPONSE_HEADERS)
+      .type('text/html; charset=utf-8')
+      .send(renderLinkUnfurlPage(unfurl));
+  });
+
+  /**
+   * `GET /posts/:postId/og` — la page que lisent les robots d'aperçu quand on colle
+   * `https://meeshy.me/post/<id>` (et `/reel/`, `/story/`, `/mood/`, `/feeds/post/`, #3673) :
+   * le type et l'auteur, le texte, le média — sous la loi de lecture anonyme
+   * (`services/linkUnfurl/content.ts`). Aucune vue n'est comptée : un robot n'est pas un lecteur.
+   */
+  fastify.get<{ Params: { postId: string } }>('/posts/:postId/og', {
+    schema: {
+      description: 'Aperçu d’un contenu (post, réel, story, humeur) pour les robots d’aperçu des messageries (#3673). Nomme le type et l’auteur, sert le texte (dans la langue du robot quand une traduction existe) et le média, si un lecteur sans compte peut lire ce contenu ; sinon l’aperçu générique de Meeshy, le même pour tous. Toujours 200.',
+      tags: ['posts'],
+      summary: 'Aperçu d’un contenu pour les robots',
+      params: {
+        type: 'object',
+        required: ['postId'],
+        properties: { postId: { type: 'string' } }
+      },
+      response: {
+        200: { description: 'Document HTML portant les balises Open Graph et Twitter Card', type: 'string' },
+        429: errorResponseSchema
+      }
+    },
+    config: { rateLimit: unfurlRateLimit('content-unfurl') }
+  }, async (request, reply: FastifyReply) => {
+    const unfurl = composeContentUnfurl({
+      source: await readContent(request.params.postId),
+      acceptLanguage: request.headers['accept-language'],
+      origin,
+      now: new Date()
+    });
+    return reply
+      .code(200)
+      .headers(CONTENT_RESPONSE_HEADERS)
+      .type('text/html; charset=utf-8')
+      .send(renderLinkUnfurlPage(unfurl));
+  });
+
+  /**
+   * `GET /posts/:postId/og.png` — l'image que la page d'aperçu d'un contenu annonce en
+   * `og:image` (#21169) : composée par la passerelle au premier robot, puis gardée. Même loi
+   * que la page, relue à chaque requête : un contenu inconnu, privé, supprimé ou retiré rend
+   * le MÊME 404, qui ne dit pas s'il a existé. Aucune vue n'est comptée.
+   */
+  fastify.get<{ Params: { postId: string }; Querystring: { l?: string; f?: OgFormat; v?: string } }>('/posts/:postId/og.png', {
+    schema: {
+      description: 'Image d’aperçu (PNG 1200 × 630, ou 1200 × 1200 avec `f=square`) d’un contenu qu’un lecteur sans compte peut lire, composée par la passerelle pour les robots d’aperçu des messageries (#21169) : la vignette d’une vidéo, l’image, le son ou le texte sur le visuel de sa graine, sous l’auteur et le type — jamais un compteur ni une date. `l` : la langue du texte servi. `v` : l’empreinte de ce que l’image montre, que la page pose pour renouveler les caches. 404 identique pour un contenu inconnu ou hors de portée.',
+      tags: ['posts'],
+      summary: 'Image d’aperçu d’un contenu pour les robots',
+      params: {
+        type: 'object',
+        required: ['postId'],
+        properties: { postId: { type: 'string' } }
+      },
+      querystring: {
+        type: 'object',
+        properties: {
+          l: { type: 'string', maxLength: 16 },
+          f: { type: 'string', enum: ['wide', 'square'] },
+          v: { type: 'string', maxLength: 64 }
+        }
+      },
+      response: {
+        200: { description: 'Les octets du PNG', type: 'string', format: 'binary' },
+        404: errorResponseSchema,
+        429: errorResponseSchema
+      }
+    },
+    config: { rateLimit: unfurlRateLimit('content-og-image') }
+  }, async (request, reply: FastifyReply) => {
+    const source = await readContent(request.params.postId);
+    const language = unfurlLanguageOf(request.query.l) ?? unfurlLanguageOf(source?.originalLanguage) ?? 'fr';
+    const card = contentOgCard({ source, language, now: new Date() });
+    if (source === null || card === null) return sendNotFound(reply, 'Preview image not found', { code: 'NOT_FOUND' });
+    const format: OgFormat = request.query.f === 'square' ? 'square' : 'wide';
+    const etag = `"${ogCardVersion(card)}-${format}"`;
+    reply.headers(OG_IMAGE_HEADERS).header('etag', etag);
+    if (ifNoneMatchMatches(request.headers['if-none-match'], etag)) return reply.code(304).send();
+    const png = await ogImageCache().get({ postId: source.id, card, format }).catch((error: unknown) => {
+      logWarn(fastify.log, 'Content preview image composition failed — redirecting to the brand image', error);
+      return null;
+    });
+    if (png === null) {
+      reply.removeHeader('etag');
+      return reply.header('cache-control', 'no-store').redirect(`${origin}${LINK_UNFURL_IMAGE.path}`, 302);
+    }
+    return reply.code(200).type('image/png').send(png);
   });
 }
 

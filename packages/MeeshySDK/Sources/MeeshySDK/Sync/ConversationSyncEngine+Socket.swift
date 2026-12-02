@@ -105,32 +105,18 @@ extension ConversationSyncEngine {
         messageSocket.conversationRestored
             .relay(through: lane) { [weak self] in await self?.handleConversationRestored($0) }
             .store(in: &socketSubscriptions)
-        messageSocket.conversationJoined
-            .relay(through: lane) { [weak self] in await self?.cache.participants.invalidate(for: $0.conversationId) }
-            .store(in: &socketSubscriptions)
-        messageSocket.conversationLeft
-            .relay(through: lane) { [weak self] in await self?.cache.participants.invalidate(for: $0.conversationId) }
-            .store(in: &socketSubscriptions)
+        socketSubscriptions.formUnion(ParticipantRosterInvalidation.relays(from: messageSocket, into: cache, on: lane))
         messageSocket.participantRoleUpdated
             .relay(through: lane) { [weak self] in await ViewerRoleApplier(engine: self)?.apply($0) }
             .store(in: &socketSubscriptions)
     }
 
+    // Transcription et pistes traduites arrivent ENTIÈRES par
+    // `message:attachment-updated` (#18934) : leurs événements partiels ne
+    // nourrissaient qu'un cache mémoire que personne ne relisait.
     private func relayEnrichmentEvents(on lane: OrderedEventLane) {
         messageSocket.translationReceived
-            .relay(through: lane) { [weak self] in await self?.cache.cacheTranslation($0) }
-            .store(in: &socketSubscriptions)
-        messageSocket.transcriptionReady
-            .relay(through: lane) { [weak self] in await self?.cache.cacheTranscription($0) }
-            .store(in: &socketSubscriptions)
-        messageSocket.audioTranslationReady
-            .relay(through: lane) { [weak self] in await self?.cache.cacheAudioTranslation($0) }
-            .store(in: &socketSubscriptions)
-        messageSocket.audioTranslationProgressive
-            .relay(through: lane) { [weak self] in await self?.cache.cacheAudioTranslation($0) }
-            .store(in: &socketSubscriptions)
-        messageSocket.audioTranslationCompleted
-            .relay(through: lane) { [weak self] in await self?.cache.cacheAudioTranslation($0) }
+            .relay(through: lane) { [weak self] in await self?.handleTranslationReceived($0) }
             .store(in: &socketSubscriptions)
         messageSocket.attachmentStatusUpdated
             .relay(through: lane) { [weak self] in await self?.handleAttachmentStatusUpdated($0) }
@@ -182,6 +168,7 @@ extension ConversationSyncEngine {
     }
 
     private func handleViewOncePurged(_ event: ViewOncePurgedEvent) async {
+        await forgetOpenedViewOnce(conversationId: event.conversationId, messageId: event.messageId)
         await realtimeMessagePersistor?(.viewOnceOpened(messageId: event.messageId))
         _messagesDidChange.send(event.conversationId)
     }
@@ -358,10 +345,7 @@ extension ConversationSyncEngine {
         let callId = await cache.messages.load(for: event.conversationId).snapshot()?
             .first(where: { $0.id == event.messageId })?.callSummary?.callId
         let deletedAt = Date()
-        await cache.messages.upsertPatch(for: event.conversationId, itemId: event.messageId) { msg in
-            msg.deletedAt = deletedAt
-            msg.content = ""
-        }
+        await cache.eraseMessageContent(.tombstone(at: deletedAt), messageId: event.messageId, conversationId: event.conversationId)
         await dropFromMediaIndex(conversationId: event.conversationId, messageId: event.messageId)
         await realtimeMessagePersistor?(.deleted(messageId: event.messageId, deletedAt: deletedAt))
         if let callId {
@@ -400,10 +384,7 @@ extension ConversationSyncEngine {
     /// retiré). La mort se GRAVE au registre de réception (#7552).
     private func handleExpiredMessage(_ event: MessageExpiredEvent) async {
         let expiredAt = Date()
-        await cache.messages.upsertPatch(for: event.conversationId, itemId: event.messageId) { msg in
-            msg.deletedAt = expiredAt
-            msg.content = ""
-        }
+        await cache.eraseMessageContent(.tombstone(at: expiredAt), messageId: event.messageId, conversationId: event.conversationId)
         await dropFromMediaIndex(conversationId: event.conversationId, messageId: event.messageId)
         await realtimeMessagePersistor?(.expired(messageId: event.messageId, expiredAt: expiredAt))
         EphemeralReceiptLedger.shared.noteDestruction(of: event.messageId)

@@ -102,11 +102,13 @@ export function shellPushTargetInput(raw: unknown): NotificationTargetInput {
   return {
     type: data.type,
     conversationId: data.conversationId,
+    messageId: data.messageId,
     postId: data.postId,
     postType: data.postType,
     contentType: data.contentType,
     friendRequestId: data.friendRequestId,
     senderUsername: data.senderUsername,
+    userId: data.userId,
     route: data.route,
   };
 }

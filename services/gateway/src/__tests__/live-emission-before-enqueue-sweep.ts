@@ -54,6 +54,20 @@ import { blankOutNonCode, walk } from './detached-promise-catch-sweep';
  *    fichier.
  * 4. Il ne voit pas du tout la moitié « LECTURE non gardée » de la famille
  *    (#17026 en nommait quatre sites) : seules les ÉMISSIONS sont balayées.
+ *    **Et voici la TAILLE de ce qu'il laisse dehors**, mesurée le 2026-11-29
+ *    sur `src/` hors tests (#20991) : **44** sites d'enfilage, dont **17**
+ *    dans un `try`, dont **12** dont ce `try` porte au moins une lecture
+ *    `await` AVANT l'enfilage. Le balayage en voit zéro.
+ *
+ *    Ces 12 ne sont PAS 12 défauts, et c'est précisément pourquoi la limite
+ *    n'est pas réparable par un inventaire : le discriminant est de savoir si
+ *    la lecture précède l'ÉCRITURE DURABLE (alors la perdre refuse
+ *    l'opération entière — c'est juste : `starred-messages.ts` perd son
+ *    `writer.star`, `MessageHandler` son admission) ou si elle la SUIT (alors
+ *    la perdre fait perdre une diffusion et une entrée de file pour une
+ *    écriture déjà commise — c'est le défaut de #20991). Un balayage textuel
+ *    ne distingue pas les deux, et un inventaire qui les trancherait à la main
+ *    serait faux le premier jour où un `try` change de forme.
  *
  * Ces quatre limites sont la raison pour laquelle son vert n'est pas une preuve
  * d'absence. Elles sont écrites ici parce que la première version n'en
@@ -116,6 +130,15 @@ const ENQUEUE_CALLS = [
   // déclarer ne la referme pas : le quatrième site de #17026 vivait dedans, sur
   // le transport REST/ZMQ, où ce qui se perd est le message ENTIER.
   'syncConversationListOnNewMessage',
+  // #19977 — un enfilage reçu en PARAMÈTRE. `deliverCallSummaryEdit` enfile par
+  // un rappel que son appelant lui remet, donc aucun des noms ci-dessus
+  // n'apparaît dans l'unité : le site a quitté la portée de ce balayage le jour
+  // même où il a cessé d'être gardé, et le cliquet est resté VERT. Un délégué
+  // ANONYME est un délégué quand même — la limite n°2 se referme ici d'un cran.
+  'deliverCallSummaryEdit',
+  // Et le RAPPEL lui-même : `deliverCallSummaryEdit` reçoit son enfilage en
+  // paramètre, donc aucun nom de méthode n'apparaît dans l'unité qui enfile.
+  'enqueue',
 ] as const;
 
 const ENQUEUE_RE = new RegExp(

@@ -72,17 +72,18 @@ class NotificationTypeCatalogTest {
     }
 
     @Test
-    fun sections_callsCategoryPutsIncomingBeforeMissedAndHidesVoicemail() {
+    fun sections_callsCategoryPutsIncomingBeforeMissedThenTheAwakenedVoicemail() {
         val calls = NotificationTypeCatalog.sections(UserNotificationPreferences())
             .first { it.category == NotificationCategory.CALLS }
             .items.map { it.type }
 
-        // iOS orders callsEnabled ahead of missedCallEnabled, et a retiré « Messages vocaux ».
+        // iOS orders callsEnabled ahead of missedCallEnabled ; « Messagerie » se réveille avec #21180.
         assertThat(calls).containsExactly(
             NotificationType.INCOMING_CALL,
             NotificationType.MISSED_CALL,
+            NotificationType.VOICEMAIL,
         ).inOrder()
-        assertThat(NotificationTypeCatalog.hiddenTypes).containsExactly(NotificationType.VOICEMAIL)
+        assertThat(NotificationTypeCatalog.hiddenTypes).isEmpty()
     }
 
     @Test
@@ -105,6 +106,58 @@ class NotificationTypeCatalogTest {
             NotificationType.CONTACT_REQUEST,
             NotificationType.CONTACT_ACTIVITY,
         ).inOrder()
+    }
+
+    @Test
+    fun sections_deviceBatteryFollowsContactActivityInGroups() {
+        val groups = NotificationTypeCatalog.sections(UserNotificationPreferences())
+            .first { it.category == NotificationCategory.GROUPS }
+            .items.map { it.type }
+
+        assertThat(groups.take(3)).containsExactly(
+            NotificationType.CONTACT_REQUEST,
+            NotificationType.CONTACT_ACTIVITY,
+            NotificationType.DEVICE_BATTERY,
+        ).inOrder()
+    }
+
+    @Test
+    fun sections_deviceUnreachableFollowsDeviceBatteryInGroups() {
+        val groups = NotificationTypeCatalog.sections(UserNotificationPreferences())
+            .first { it.category == NotificationCategory.GROUPS }
+            .items.map { it.type }
+
+        assertThat(groups.take(4)).containsExactly(
+            NotificationType.CONTACT_REQUEST,
+            NotificationType.CONTACT_ACTIVITY,
+            NotificationType.DEVICE_BATTERY,
+            NotificationType.DEVICE_UNREACHABLE,
+        ).inOrder()
+    }
+
+    @Test
+    fun safetySignals_areDeclaredUntoggleableAndNeverGetARow() {
+        assertThat(NotificationTypeCatalog.untoggleableWireTypes).containsExactly("wellness_check", "inactivity_alert", "safety_alert", "safety_alert_cleared")
+        val shownNames = NotificationType.entries.map { it.name.lowercase() }
+        NotificationTypeCatalog.untoggleableWireTypes.forEach { wire ->
+            assertThat(shownNames).doesNotContain(wire)
+            assertThat(NotificationTypeToggle.isEnabled(wire, UserNotificationPreferences(systemEnabled = false))).isTrue()
+        }
+    }
+
+    @Test
+    fun toggle_deviceUnreachableLensReadsAndWritesItsOwnField() {
+        val off = NotificationTypeCatalog.toggle(UserNotificationPreferences(), NotificationType.DEVICE_UNREACHABLE, enabled = false)
+        assertThat(off.deviceUnreachableEnabled).isFalse()
+        assertThat(off.deviceBatteryEnabled).isTrue()
+        assertThat(UserNotificationPreferences().deviceUnreachableEnabled).isTrue()
+    }
+
+    @Test
+    fun toggle_deviceBatteryLensReadsAndWritesItsOwnField() {
+        val off = NotificationTypeCatalog.toggle(UserNotificationPreferences(), NotificationType.DEVICE_BATTERY, enabled = false)
+        assertThat(off.deviceBatteryEnabled).isFalse()
+        assertThat(off.contactActivityEnabled).isTrue()
     }
 
     @Test

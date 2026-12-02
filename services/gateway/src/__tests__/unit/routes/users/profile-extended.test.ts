@@ -134,6 +134,7 @@ import {
 } from '../../../../routes/users/profile';
 
 import * as validation from '@meeshy/shared/utils/validation';
+import { SEASONED_SID, seasonedSessions } from './seasoned-caller-session';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -170,6 +171,7 @@ const mockUser = {
 
 function makePrisma(overrides: Record<string, any> = {}) {
   return {
+    profileAddress: { findMany: async () => [] }, communityMember: { findMany: async () => [] },
     user: {
       findFirst:  jest.fn<any>().mockResolvedValue(mockUser),
       findUnique: jest.fn<any>().mockResolvedValue(mockUser),
@@ -199,12 +201,13 @@ async function buildApp(opts: {
   } = opts;
 
   const app = Fastify({ logger: false });
-  app.decorate('prisma', prisma);
+  app.decorate('prisma', { userSession: seasonedSessions(USER_ID), ...prisma });
   app.decorate('authenticate', async (req: FastifyRequest) => {
     (req as any).authContext = {
       isAuthenticated: true,
       userId: USER_ID,
       registeredUser: { id: USER_ID, role: 'USER', username: 'alice' },
+      sessionId: SEASONED_SID,
     };
     (req as any).user = { userId: USER_ID };
   });
@@ -410,6 +413,7 @@ describe('PATCH /users/me/password — notification catch fires on reject (line 
       createPasswordChangedNotification: jest.fn<any>().mockRejectedValue(new Error('notif fail')),
     };
     const prisma = makePrisma({
+      profileAddress: { findMany: async () => [] }, communityMember: { findMany: async () => [] },
       user: {
         findFirst:  jest.fn<any>().mockResolvedValue(mockUser),
         findUnique: jest.fn<any>().mockResolvedValue(mockUser),
@@ -467,6 +471,7 @@ describe('PATCH /users/me/username — ZodError from schema.parse (lines 725-730
 describe('PATCH /users/me/username — non-ZodError catch path (lines 729-730)', () => {
   it('returns 500 when prisma.user.update throws a plain Error', async () => {
     const prisma = makePrisma({
+      profileAddress: { findMany: async () => [] }, communityMember: { findMany: async () => [] },
       user: {
         findFirst:  jest.fn<any>().mockResolvedValue(null),   // username not taken
         findUnique: jest.fn<any>().mockResolvedValue(mockUser),

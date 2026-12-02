@@ -17,12 +17,18 @@ from collections import defaultdict
 # Import local
 from ..zmq_models import TranslationTask
 from ..task_privacy import is_live_call_caption
+from utils.translator_metrics import PROCESS_TRANSLATOR_METRICS, TranslatorMetrics
 
 logger = logging.getLogger(__name__)
 
 RejectedTasksHandler = Callable[[List[TranslationTask]], Awaitable[None]]
 
 LOGGED_TASK_IDS_LIMIT = 20
+
+# #18535 — une fois l'arrêt demandé, le report des lots refusés a ce délai pour
+# finir. Assez pour une publication PUB locale (quelques ms) même sous charge ;
+# assez court pour tenir dans le délai de grâce d'un `docker stop` (10 s).
+REJECTED_REPORT_SHUTDOWN_GRACE_S = 5.0
 
 
 def summarize_task_ids(tasks: List[TranslationTask], limit: int = LOGGED_TASK_IDS_LIMIT) -> str:
@@ -188,7 +194,8 @@ class ConnectionManager:
         normal_pool_size: int = 10000,
         any_pool_size: int = 10000,
         fast_pool_size: int = 5000,
-        on_tasks_rejected: Optional[RejectedTasksHandler] = None
+        on_tasks_rejected: Optional[RejectedTasksHandler] = None,
+        metrics: TranslatorMetrics = PROCESS_TRANSLATOR_METRICS
     ):
         """
         Initialize connection manager
@@ -208,11 +215,17 @@ class ConnectionManager:
         self.normal_pool = SignalingQueue(normal_pool_size, self.work_arrived)
         self.any_pool = SignalingQueue(any_pool_size, self.work_arrived)
         self.fast_pool = SignalingQueue(fast_pool_size, self.work_arrived)
+        # #3649 — rejets et profondeur des files sur `GET /metrics`
+        self.metrics = metrics
+        metrics.watch_queue_depth("normal", self.normal_pool.qsize)
+        metrics.watch_queue_depth("any", self.any_pool.qsize)
+        metrics.watch_queue_depth("fast", self.fast_pool.qsize)
 
         # Configuration batch accumulation
         self.enable_batching = os.getenv("TRANSLATOR_BATCH_ENABLED", "true").lower() == "true"
         self.batch_window_ms = int(os.getenv("BATCH_WINDOW_MS", "50"))
         self.batch_max_size = int(os.getenv("BATCH_MAX_SIZE", "10"))
+        self.rejected_report_grace_s = REJECTED_REPORT_SHUTDOWN_GRACE_S
 
         # Batch accumulator: key -> list of tasks
         self._batch_accumulator: Dict[str, List[TranslationTask]] = {}
@@ -449,6 +462,7 @@ class ConnectionManager:
             if self.any_pool.full():
                 logger.warning(f"Any pool full, rejecting task {task.task_id}")
                 self.stats['pool_full_rejections'] += 1
+                self.metrics.count_rejections("any", 1)
                 return False
 
             await self.any_pool.put(task)
@@ -460,6 +474,7 @@ class ConnectionManager:
             if self.normal_pool.full():
                 logger.warning(f"Normal pool full, rejecting task {task.task_id}")
                 self.stats['pool_full_rejections'] += 1
+                self.metrics.count_rejections("normal", 1)
                 return False
 
             await self.normal_pool.put(task)
@@ -501,6 +516,7 @@ class ConnectionManager:
         pool = self.any_pool if pool_name == "any" else self.normal_pool
         if pool.full():
             self.stats['pool_full_rejections'] += len(tasks)
+            self.metrics.count_rejections(pool_name, len(tasks))
             logger.warning(
                 f"[TRANSLATOR] {pool_name} pool full, rejecting batch of "
                 f"{summarize_task_ids(tasks)}"
@@ -588,16 +604,32 @@ class ConnectionManager:
         comptés : leur report va jusqu'au bout même si `stop()` annule la boucle
         de flush, et l'annulation n'est rendue qu'une fois le report fini.
         #17132 — `asyncio.wait` n'annule pas le report : chaque annulation
-        suivante (l'arrêt lui-même annulé) le retrouve, exécuté une seule fois."""
+        suivante (l'arrêt lui-même annulé) le retrouve, exécuté une seule fois.
+        #18535 — dès la PREMIÈRE annulation, le report a
+        `rejected_report_grace_s` pour finir ; une annulation suivante ne relance
+        pas le délai. Passé ce délai, il est annulé et une ligne le dit."""
         report = asyncio.ensure_future(self._report_batches(batches))
-        cancelled = False
+        loop = asyncio.get_running_loop()
+        deadline: Optional[float] = None
         while not report.done():
+            remaining = None if deadline is None else deadline - loop.time()
+            if remaining is not None and remaining <= 0:
+                break
             try:
-                await asyncio.wait({report})
+                await asyncio.wait({report}, timeout=remaining)
             except asyncio.CancelledError:
-                cancelled = True
-        if not cancelled:
+                if deadline is None:
+                    deadline = loop.time() + self.rejected_report_grace_s
+        if deadline is None:
             return report.result()
+        if not report.done():
+            report.cancel()
+            total = sum(len(tasks) for tasks in batches)
+            logger.error(
+                f"[TRANSLATOR] Rejected batches report abandoned at shutdown after "
+                f"{self.rejected_report_grace_s}s: {total} tasks"
+            )
+            raise asyncio.CancelledError()
         error = None if report.cancelled() else report.exception()
         if error is not None:
             logger.error(f"[TRANSLATOR] Rejected batches report failed: {type(error).__name__}")

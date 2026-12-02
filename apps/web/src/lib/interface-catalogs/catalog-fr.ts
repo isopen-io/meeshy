@@ -17,6 +17,8 @@ import frStudioChrome from './catalog-fr-studio-chrome';
 import frEphemeral from './catalog-fr-ephemeral';
 import frWriteRestriction from './catalog-fr-write-restriction';
 import frConversationCard from './catalog-fr-conversation-card';
+import frContentCard from './catalog-fr-content-card';
+import frContentOrigin from './catalog-fr-content-origin';
 import frComposerAttach from './catalog-fr-composer-attach';
 import frThreadStates from './catalog-fr-thread-states';
 import frIdentity from './catalog-fr-identity';
@@ -27,6 +29,7 @@ import frVerifyEmail from './catalog-fr-verify-email';
 import frDevicePush from './catalog-fr-device-push';
 import frPassword from './catalog-fr-password';
 import frAccounts from './catalog-fr-accounts';
+import frSettingsStrata from './catalog-fr-settings-strata';
 import frCall from './catalog-fr-call';
 import frRowActions from './catalog-fr-row-actions';
 import frEngagement from './catalog-fr-engagement';
@@ -91,7 +94,7 @@ const fr = {
   'reels.offline.cold': 'Les réels se chargeront dès le retour du réseau.',
   'reels.action.like': 'J’aime',
   'reels.action.bookmark': 'Enregistrer',
-  'reels.action.share': 'Partager',
+  'reels.action.share': 'Envoyer',
   'reels.sound.on': 'Activer le son',
   'reels.sound.off': 'Couper le son',
   'reels.play': 'Lire le réel',
@@ -162,7 +165,7 @@ const fr = {
   'bookmarks.offline.body': 'Vos enregistrements s’afficheront à la reconnexion.',
   'bookmarks.allLoaded': 'Toutes vos publications enregistrées sont chargées',
   'bookmarks.filter.all': 'Tout',
-  'bookmarks.filter.posts': 'Postes',
+  'bookmarks.filter.posts': 'Publications',
   'bookmarks.filter.reels': 'Réels',
   'bookmarks.filter.a11y': 'Filtrer les enregistrements',
   'settings.tools.bookmarks': 'Publications enregistrées',
@@ -213,6 +216,7 @@ const fr = {
   ...frPassword,
   ...frDevicePush,
   ...frAccounts,
+  ...frSettingsStrata,
   ...frCall,
   ...frRowActions,
   ...frEngagement,
@@ -244,8 +248,6 @@ const fr = {
   'feed.like.error': 'Impossible d’aimer la publication',
   'post.bookmark.error': 'Erreur lors de l’enregistrement',
   'feed.gesture.pending': 'Geste non confirmé — hors ligne',
-  'feed.share.error': 'Impossible de partager la publication',
-  'feed.share.copied': 'Lien copié — il ne reste qu’à le coller.',
 
   'root.menu.feed': 'Flux',
   'root.menu.game': 'Ma Légende',
@@ -409,7 +411,6 @@ const fr = {
   'profile.section.languages': 'LANGUES',
   'profile.language.intro': 'Le contenu est traduit dans la première de ces langues qui est disponible.',
   'profile.section.stats': 'STATISTIQUES',
-  'profile.section.requests': 'DEMANDES',
   'profile.section.member_since': 'MEMBRE DEPUIS',
   'profile.first_name': 'Prénom',
   'profile.last_name': 'Nom',
@@ -457,8 +458,9 @@ const fr = {
   'settings.delete_account': 'Supprimer le compte',
   'settings.privacy.title': 'Confidentialité',
   'settings.privacy.online_status': 'Statut en ligne',
-  'settings.privacy.online_status.info':
-    "La pastille verte sur votre avatar indique que vous êtes actif. Désactivée, personne ne voit ce point — mais écrire dans une conversation reste une preuve d'activité pour vos interlocuteurs.",
+  'settings.privacy.online_status.info': 'La pastille verte sur votre avatar indique que vous êtes actif.',
+  'settings.privacy.online_status.question': 'Que se passe-t-il si je le désactive ?',
+  'settings.privacy.online_status.more': "Personne ne voit plus ce point. Mais écrire dans une conversation reste une preuve d'activité pour vos interlocuteurs.",
   'settings.privacy.last_seen': 'Dernière connexion',
   'settings.privacy.read_receipts': 'Accusés de lecture',
   'settings.privacy.read_receipts.info':
@@ -472,15 +474,14 @@ const fr = {
   'settings.interface_language': "Langue de l'interface",
   'settings.interface_language.automatic': 'Automatique',
   'settings.content_languages': 'Langues de traduction',
+  'settings.content_languages.info': 'Tout le contenu se lit dans votre langue, traduit automatiquement.',
   'settings.section.notifications': 'Notifications',
   'settings.notifications.title': 'Notifications',
   'settings.notif.sounds': 'Sons',
   'settings.notif.more_options': "Plus d'options",
-  'settings.section.data': 'Données',
   'settings.media': 'Médias',
   'settings.messages': 'Messages',
   'settings.export_data': 'Exporter mes données',
-  'settings.section.tools': 'Outils',
   'settings.tools.progression': 'Ma Légende',
   'settings.tools.game': 'Jeu',
   'settings.section.about': 'À propos',
@@ -554,7 +555,7 @@ const fr = {
   'community.create.privacy.question': 'Qui peut rejoindre ?',
   'community.create.privacy.private.description': 'Seuls les membres invités peuvent rejoindre',
   'community.create.privacy.public.description': 'Tout le monde peut la découvrir et la rejoindre',
-  'community.create.button': 'Créer la communauté',
+  'community.create.button': 'Créer',
   'community.create.inprogress': 'Création…',
   'community.create.error.name': 'Donnez-lui un nom, 100 caractères au plus.',
   'community.create.error.identifier': 'Lettres, chiffres, tirets et tirets bas seulement, 50 au plus.',
@@ -788,6 +789,7 @@ const fr = {
   'story.studio.failure.rateLimited': 'Trop de publications d’un coup — réessayez dans un instant.',
   'story.studio.failure.onlyUnlinked': 'Trop de personnes choisies n’ont encore aucun lien avec vous aujourd’hui. Retirez-les de la liste, ou réessayez demain.',
   'story.studio.failure.refused': 'Publication refusée.',
+  'story.studio.failure.mediaExpired': 'Ce média a expiré sur le serveur : posez-le de nouveau.',
   'story.studio.failure.unavailable': 'La passerelle est indisponible.',
   'story.studio.text.add': 'Ajouter un texte',
   'story.studio.object.text': 'Texte {index}',
@@ -892,7 +894,7 @@ const fr = {
 
   /* LA BANNIÈRE DE MISE À JOUR (#6936) — les libellés du legacy
      (`updateAvailable`, `updateNow`, `wait`, dans les catalogues
-     `apps/web/locales`), plus l'état du clic et le nom de la région annoncée,
+     `legacy-web-final:apps/web/locales`), plus l'état du clic et le nom de la région annoncée,
      que le legacy n'avait pas. */
   'appUpdate.available': 'Une nouvelle version de Meeshy est disponible !',
   'appUpdate.hint': 'Rechargez pour avoir les dernières nouveautés.',
@@ -923,7 +925,7 @@ const fr = {
   'story.viewer.repost': 'Republication',
   'story.viewer.repostOf': 'Republication de @{handle}',
   'story.action.views': 'Vues',
-  'story.action.share': 'Partager',
+  'story.action.share': 'Envoyer',
   'story.action.save': 'Enregistrer',
   'story.action.comments': 'Commentaires',
   'story.action.translations': 'Traductions',
@@ -1066,6 +1068,8 @@ const fr = {
   ...frGallery,
   ...frMessageCard,
   ...frConversationCard,
+  ...frContentCard,
+  ...frContentOrigin,
 
   /* LE MENU DU MESSAGE, SA BARRE DE SÉLECTION ET SA FEUILLE « PLUS… » (#7555).
      Ces libellés étaient EN DUR, en français, sur trois surfaces servies en
@@ -1099,7 +1103,6 @@ const fr = {
 
   ...frStoriesMine,
   'settings.tools.sounds': 'Mes sons',
-  'settings.section.packs': 'Packs et téléchargements',
   'settings.packs.shop': 'Boutique',
   ...frFeedPost,
   ...frContactCard,

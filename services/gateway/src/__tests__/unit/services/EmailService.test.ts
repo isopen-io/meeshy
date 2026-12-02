@@ -1128,7 +1128,7 @@ describe('EmailService', () => {
       });
 
       expect(result.success).toBe(true);
-    });
+    }); // #21220 → EmailService.login-alert-html-safety.test.ts
   });
 
   // ==============================================

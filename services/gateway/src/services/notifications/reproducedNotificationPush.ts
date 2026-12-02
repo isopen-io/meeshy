@@ -6,6 +6,9 @@ import {
   REPRODUCED_PUSH_VALUE,
 } from '@meeshy/shared/types/reproduced-notification-push';
 import { retractedNotificationOf, type RetractedNotification } from './retractedNotifications';
+import { ephemeralPushFields } from './ephemeralPushFields';
+import { pushActorOfRow, senderIdentityPushFields } from './senderIdentityPushFields';
+import { conversationRegimeField } from './conversationRegimePushFields';
 
 /**
  * La carte `data` du push NOMINAL d'une notification réécrite
@@ -27,26 +30,51 @@ import { retractedNotificationOf, type RetractedNotification } from './retracted
  * notification existait déjà, voici son texte corrigé » — y est toujours vrai.
  * Décider s'il y a une bannière à remplacer appartient au client, le seul qui
  * voit sa barre de notifications.
+ *
+ * Ce qui QUALIFIE la bannière voyage aussi (#19094) : l'expéditeur nommé sous
+ * `showSenderName`, la durée d'un éphémère, le régime de la conversation et
+ * `notificationLocKey`, recopiée de la ligne (la réécriture d'édition ne
+ * reproduit aucun message protégé, donc elle y est vide pour un message).
+ *
+ * Ce qui sert à PRÉ-ENREGISTRER la bulle ne voyage PAS : ni `senderId`, ni
+ * `createdAt`, ni `messageType`. La NSE iOS pré-enregistre dès que `senderId`,
+ * `messageId` et `conversationId` sont là, avec le texte du push — que ce
+ * chemin n'envoie jamais. Les NSE déjà publiées graveraient donc une bulle
+ * VIDE quand le push de création n'a pas atteint l'appareil ; l'absence de
+ * `senderId` est la seule garde qu'elles respectent (#9223). Aucun texte du
+ * message ne s'y ajoute : ni l'original, ni sa traduction, ni l'enveloppe.
  */
-export function reproducedPushData(
-  row: Readonly<Record<string, unknown>>,
-  unreadBadge: number | undefined
-): Readonly<Record<string, string>> & { readonly conversationId: string; readonly messageId: string } {
+export function reproducedPushData(params: {
+  readonly row: Readonly<Record<string, unknown>>;
+  readonly showSenderName: boolean;
+  readonly unreadBadge?: number;
+  readonly conversationUnread?: number;
+}): Readonly<Record<string, string>> & { readonly conversationId: string; readonly messageId: string } {
+  const { row, showSenderName, unreadBadge, conversationUnread } = params;
   const context = row.context !== null && typeof row.context === 'object' ? (row.context as Record<string, unknown>) : {};
   const read = (key: string): string => {
     const value = context[key];
     return typeof value === 'string' ? value : '';
   };
+  const readNumber = (key: string): number | null => {
+    const value = context[key];
+    return typeof value === 'number' ? value : null;
+  };
   const notificationId = typeof row.id === 'string' ? row.id : '';
   return {
     notificationId,
     ...(unreadBadge !== undefined ? { unreadCount: String(unreadBadge) } : {}),
+    ...(conversationUnread !== undefined ? { conversationUnread: String(conversationUnread) } : {}),
     type: String(row.type ?? ''),
     conversationId: read('conversationId'),
     messageId: read('messageId'),
     postId: read('postId'),
     commentId: read('commentId'),
     parentCommentId: read('parentCommentId'),
+    ...senderIdentityPushFields({ actor: pushActorOfRow(row.actor), showSenderName }),
+    notificationLocKey: read('notificationLocKey'),
+    ...conversationRegimeField(read('conversationEncryptionMode')),
+    ...ephemeralPushFields({ ephemeralDuration: readNumber('ephemeralDuration'), effectFlags: readNumber('effectFlags') }),
     [REPRODUCED_PUSH_FIELD]: REPRODUCED_PUSH_VALUE,
     [REPLACES_NOTIFICATION_FIELD]: notificationId,
   };

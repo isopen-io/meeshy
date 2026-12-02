@@ -124,6 +124,9 @@ settings:
   # par le compteur CI_BUILD_NUMBER de Xcode Cloud — cf. le bloc
   # CURRENT_PROJECT_VERSION ci-dessus.)
   #
+  # 1.1.9 le 2026-11-22 (#20368) : la 1.1.8 est READY_FOR_DISTRIBUTION, son train est
+  # fermé ; 24 commits iOS/SDK attendent derrière elle.
+  #
   # 1.1.8 le 2026-11-13 (#17911) : la 1.1.7 est READY_FOR_DISTRIBUTION, son train est
   # fermé (ITMS-90186) et tout build qui la porte encore est refusé (ITMS-90062).
   #
@@ -153,7 +156,7 @@ settings:
   # pourtant exactement cela ; c'est la CLI qui ne l'atteint pas. Créer la
   # version sur ASC d'abord, puis relancer `version set` pour les fichiers :
   # il constate alors « already reads 1.0.9 » et écrit les trois sites.
-  MARKETING_VERSION: "1.1.8"
+  MARKETING_VERSION: "1.1.9"
 
   # Équipe de signature (Automatic). Indispensable pour `meeshy.sh device`
   # (déploiement sur appareil réel) : sans DEVELOPMENT_TEAM, la signature
@@ -247,6 +250,17 @@ targets:
       # App Group, l'extension de widgets la LIT par `context.activityID`. Une
       # Live Activity ne fait pas de réseau. Garde : `LiveActivityAvatarStoreTests`.
       - path: MeeshyWidgets/LiveActivityAvatarStore.swift
+      # #19524 — la planche `Hors-App` : l'activité en direct d'une position qu'on me
+      # partage (l'app la DEMANDE, l'extension la PEINT), le cliché « Mes proches »
+      # (l'app le PUBLIE, le widget et le raccourci Talkie le LISENT) et l'intention
+      # d'un avatar du widget (déclarée dans les deux cibles, exécutée dans l'app).
+      # Gardes : `LocationShareActivityLawTests`, `ClosePeopleWidgetTests`.
+      - path: MeeshyWidgets/LocationShareActivityAttributes.swift
+      - path: MeeshyWidgets/ClosePeopleWidgetContract.swift
+      # #20562 — « Ma Flamme » : l'app PUBLIE la Flamme et les actes du jour lus dans le cache du Jeu, le widget
+      # les PEINT. Foundation seul ; gardes : `MenuActsRingStoreTests`, `GameDeepLinkTests`.
+      - path: MeeshyWidgets/GameFlameWidgetContract.swift
+      - path: MeeshyWidgets/OpenVitrineIntent.swift
       # #14628 — l'AGPL-3.0 de libsignal : le texte officiel de la licence et
       # les avis de libsignal publiés par Signal au tag épinglé voyagent DANS
       # l'app (écran Réglages › À propos › Licences), jamais téléchargés. Une
@@ -609,6 +623,9 @@ targets:
       # c'est la requête que la NSE envoie, et ce qu'elle dépose est ce que
       # l'app peint au tap (#7804).
       - path: MeeshyNotificationExtension/NSEAPIRequest.swift
+      # #21308 — le compte qu'un push vise : l'accusé et la bulle pré-enregistrée
+      # partent au nom de CE compte, ou de personne (`NSEPushAddresseeTests`).
+      - path: MeeshyNotificationExtension/NSEPushAddressee.swift
       # LOT-03 — la mécanique pure de la descente d'enrichissement : porte de
       # livraison unique, échéance, plan et repli. NSEAttachmentPolicy et
       # NotificationDetailPolicy sont recompilés ici (la copie du module de

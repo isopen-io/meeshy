@@ -6,7 +6,9 @@ import me.meeshy.sdk.model.link.EmailLinkSecret
 import me.meeshy.sdk.model.push.PushPayload
 import me.meeshy.sdk.model.push.PushTapDestination
 import me.meeshy.sdk.model.story.StoryNotificationContext
+import me.meeshy.app.navigation.graph.CommunityRoutes
 import me.meeshy.app.navigation.graph.GameRoutes
+import me.meeshy.app.navigation.graph.PersonMapDestinations
 import me.meeshy.app.navigation.graph.StoryRoutes
 
 /**
@@ -35,7 +37,15 @@ data class LaunchExtras(
     val composerSeed: String? = null,
     /** Le raccourci d'application touché ([LaunchShortcut]) : « Publier un post » ouvre le composeur du fil. */
     val shortcut: String? = null,
-)
+) {
+    companion object {
+        /** Le toucher d'une bannière rejoué après la bascule de compte qu'il a demandée (#21303). */
+        fun fromTap(data: Map<String, String>): LaunchExtras {
+            val tap = PushPayload.decode(data)
+            return LaunchExtras(conversationId = tap.conversationId, tap = tap, routeHint = data["route"])
+        }
+    }
+}
 
 /** Les raccourcis d'application que le lanceur dépose dans l'intent de lancement. */
 object LaunchShortcut {
@@ -107,8 +117,10 @@ object LaunchRouter {
                 )
             is PushTapDestination.Mood -> Routes.moodSpotlight(destination.statusId)
             is PushTapDestination.Profile -> Routes.profile(destination.userId)
+            is PushTapDestination.Community -> CommunityRoutes.detail(destination.communityId)
             PushTapDestination.Notifications -> Routes.NOTIFICATIONS
             is PushTapDestination.Game -> GameRoutes.route(destination.target)
+            is PushTapDestination.PersonMap -> PersonMapDestinations.route(destination.userId)
             PushTapDestination.None -> null
         }
     }

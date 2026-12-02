@@ -137,6 +137,42 @@ extension GameText {
         String(localized: "game2.guide.moment.atlas_stamp.short", defaultValue: "Tampon : \(language).", bundle: .main)
     }
 
+    static var guideMomentFlameFreezeGiftWhat: String { String(localized: "game2.guide.moment.flame_freeze_gift.what", defaultValue: "Une Veilleuse t’est offerte.", bundle: .main) }
+
+    static var guideMomentFlameFreezeGiftMeans: String { String(localized: "game2.guide.moment.flame_freeze_gift.means", defaultValue: "Les aïeux te la confient : elle garde ta Flamme allumée un jour d’absence.", bundle: .main) }
+
+    static func guideMomentFlameFreezeGiftNext(count: String) -> String {
+        String(localized: "game2.guide.moment.flame_freeze_gift.next", defaultValue: "Veilleuses en réserve : \(count).", bundle: .main)
+    }
+
+    static var guideMomentFlameFreezeGiftShort: String { String(localized: "game2.guide.moment.flame_freeze_gift.short", defaultValue: "Une Veilleuse t’est offerte pour ta Flamme.", bundle: .main) }
+
+    static var guideMomentOfferingKeptWhat: String { String(localized: "game2.guide.moment.offering_kept.what", defaultValue: "Les aïeux t’ont gardé ton Offrande.", bundle: .main) }
+
+    static var guideMomentOfferingKeptMeans: String { String(localized: "game2.guide.moment.offering_kept.means", defaultValue: "Elle est prête, sans attendre les actes du jour.", bundle: .main) }
+
+    static func guideMomentOfferingKeptNext(days: String) -> String {
+        String(localized: "game2.guide.moment.offering_kept.next", defaultValue: "Pendant \(days), ton rêve est plus léger, le temps de reprendre.", bundle: .main)
+    }
+
+    static var guideMomentOfferingKeptShort: String { String(localized: "game2.guide.moment.offering_kept.short", defaultValue: "Ton Offrande t’attend, gardée par les aïeux.", bundle: .main) }
+
+    static func guideMomentFlameGoalReachedWhat(days: String) -> String {
+        String(localized: "game2.guide.moment.flame_goal_reached.what", defaultValue: "Tes aïeux saluent ta Flamme : \(days) tenus\u{00a0}!", bundle: .main)
+    }
+
+    static var guideMomentFlameGoalReachedMeans: String { String(localized: "game2.guide.moment.flame_goal_reached.means", defaultValue: "Tu as tenu l’objectif que tu t’étais fixé.", bundle: .main) }
+
+    static func guideMomentFlameGoalReachedNext(days: String) -> String {
+        String(localized: "game2.guide.moment.flame_goal_reached.next", defaultValue: "Prochaine marche : \(days), à choisir dans ta Flamme.", bundle: .main)
+    }
+
+    static var guideMomentFlameGoalReachedNextTop: String { String(localized: "game2.guide.moment.flame_goal_reached.next_top", defaultValue: "Tu as gravi toutes les marches : ta Flamme brûle haut.", bundle: .main) }
+
+    static func guideMomentFlameGoalReachedShort(days: String) -> String {
+        String(localized: "game2.guide.moment.flame_goal_reached.short", defaultValue: "Objectif de Flamme tenu : \(days).", bundle: .main)
+    }
+
     static var photoKickerTrophy: String { String(localized: "game2.photo.kicker.trophy", defaultValue: "Nouveau trophée", bundle: .main) }
 
     static var photoKickerLeagueUp: String { String(localized: "game2.photo.kicker.league_up", defaultValue: "Cercle gravi", bundle: .main) }

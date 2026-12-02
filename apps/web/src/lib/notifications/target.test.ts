@@ -130,6 +130,14 @@ describe('les autres familles', () => {
     }
   });
 
+  /* Le rappel du soir (#20612) ouvre la fiche de la Flamme, là où un geste la garde allumée — jamais le haut du hub. */
+  test('le rappel du soir de la Flamme ouvre la fiche de la Flamme', () => {
+    const expected = { route: 'progression', search: { section: 'flame' } };
+    expect(notificationTarget(record({ type: 'game_flame_evening' }))).toEqual(expected);
+    expect(resolveTarget({ type: 'game_flame_evening', route: 'progression' })).toEqual(expected);
+    expect(pushTapTarget({ type: 'game_flame_evening', route: 'progression' })).toEqual(expected);
+  });
+
   test('une étape de saison ouvre la page Saison', () => {
     expect(notificationTarget(record({ type: 'game_season_step' }))).toEqual({ route: 'progressionSaison' });
     expect(resolveTarget({ type: 'game_season_step', route: 'progression' })).toEqual({ route: 'progressionSaison' });
@@ -333,6 +341,50 @@ describe('contact_recently_active ouvre le profil du contact revenu', () => {
 
   test('sans pseudonyme, le tap retombe sur la liste plutôt que d’inventer une adresse', () => {
     expect(pushTapTarget({ type: 'contact_recently_active' })).toEqual({ route: 'notifications' });
+  });
+});
+
+describe('device_battery ouvre la fiche du Proche dont la batterie faiblit (#14147)', () => {
+  const proche = { id: 'u-ada', username: 'ada', displayName: 'Ada', avatar: null };
+
+  test('la cloche et le tap ouvrent `/u/<pseudo>`, où se lit le détail', () => {
+    expect(notificationTarget(record({ type: 'device_battery', actor: proche }))).toEqual({ route: 'userProfile', params: { username: 'ada' } });
+    expect(pushTapTarget({ type: 'device_battery', senderUsername: 'ada' })).toEqual({ route: 'userProfile', params: { username: 'ada' } });
+  });
+});
+
+describe('device_unreachable ouvre le profil du Proche dont le téléphone est injoignable (#18737)', () => {
+  const proche = { id: 'u-ada', username: 'ada', displayName: 'Ada', avatar: null };
+
+  test('la cloche et le tap ouvrent `/u/<pseudo>`, où se lisent l’heure et la cause probable', () => {
+    expect(notificationTarget(record({ type: 'device_unreachable', actor: proche }))).toEqual({ route: 'userProfile', params: { username: 'ada' } });
+    expect(pushTapTarget({ type: 'device_unreachable', senderUsername: 'ada' })).toEqual({ route: 'userProfile', params: { username: 'ada' } });
+  });
+});
+
+describe('l’alerte de sécurité d’un Sang — la chute détectée (#18748)', () => {
+  test('`safety_alert` et sa levée ouvrent le profil du Sang quand la charge le nomme', () => {
+    expect(pushTapTarget({ type: 'safety_alert', senderUsername: 'awa' })).toEqual({ route: 'userProfile', params: { username: 'awa' } });
+    expect(pushTapTarget({ type: 'safety_alert_cleared', senderUsername: 'awa' })).toEqual({ route: 'userProfile', params: { username: 'awa' } });
+  });
+
+  test('sans nom dans la charge, la bannière atterrit sur la cloche', () => {
+    expect(pushTapTarget({ type: 'safety_alert' })).toEqual({ route: 'notifications' });
+  });
+});
+
+describe('la vérification d’inactivité (#18738)', () => {
+  const sang = { id: 'u-jacques', username: 'jacques', displayName: 'Jacques', avatar: null };
+
+  test('`inactivity_alert` ouvre le profil du Sang resté sans réponse, depuis la cloche comme depuis le tap', () => {
+    expect(notificationTarget(record({ type: 'inactivity_alert', actor: sang }))).toEqual({ route: 'userProfile', params: { username: 'jacques' } });
+    expect(pushTapTarget({ type: 'inactivity_alert', senderUsername: 'jacques' })).toEqual({ route: 'userProfile', params: { username: 'jacques' } });
+  });
+
+  test('`wellness_check` ne m’ouvre pas mon propre profil : le toucher répond « Je vais bien », et la bannière atterrit sur la cloche', () => {
+    const moi = { id: 'u-moi', username: 'moi', displayName: 'Moi', avatar: null };
+    expect(notificationTarget(record({ type: 'wellness_check', actor: moi }))).toBeNull();
+    expect(pushTapTarget({ type: 'wellness_check', senderUsername: 'moi' })).toEqual({ route: 'notifications' });
   });
 });
 

@@ -17,6 +17,14 @@ final class CallIncomingRing: CallIncomingRingProviding {
 
     private weak var call: CallManager?
     private var voipFreshnessTask: Task<Void, Never>?
+    /// #19650 — l'invitant de l'offre reçue : `remoteUsername` porte la phrase
+    /// de sonnerie (« X vous invite… »), la tuile du pair garde son NOM.
+    private var invitedPrincipal: (callId: String, name: String)?
+
+    func principalPeerName(for callId: String?) -> String? {
+        guard let invitedPrincipal, invitedPrincipal.callId == callId else { return nil }
+        return invitedPrincipal.name
+    }
 
     func attach(to call: CallManager) {
         self.call = call
@@ -167,12 +175,13 @@ final class CallIncomingRing: CallIncomingRingProviding {
             Logger.calls.warning("[VOIP_FRESHNESS] no auth token — cannot verify, assuming fresh")
             return
         }
-        let urlString = "\(MeeshyConfig.shared.apiBaseURL)/calls/\(callId)"
-        guard let url = URL(string: urlString) else { return }
-
-        var request = URLRequest(url: url, timeoutInterval: QualityThresholds.voipFreshnessTimeoutSeconds)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let request = VoIPFreshnessRequest.make(
+            callId: callId,
+            token: token,
+            baseURL: MeeshyConfig.shared.apiBaseURL,
+            clientHeaders: await ClientInfoProvider.shared.buildHeaders(),
+            timeout: QualityThresholds.voipFreshnessTimeoutSeconds
+        ) else { return }
 
         do {
             let (data, response) = try await APIClient.shared.urlSession.data(for: request)
@@ -366,6 +375,7 @@ final class CallIncomingRing: CallIncomingRingProviding {
             iceServers: dynamicIceServers,
             conversationId: event.conversationId
         )
+        invitedPrincipal = event.invitedBy == nil ? nil : (callId: event.callId, name: event.principalDisplayName)
     }
 
     /// Le TAP sur l'alerte d'appel entrant (push sans VoIP : région Chine,
@@ -416,7 +426,7 @@ final class CallIncomingRing: CallIncomingRingProviding {
             return
         }
 
-        call.analytics.callInitiatedDate = Date()
+        call.analytics.callInitiatedUptime = call.liveClock.monotonicNow
         enterIncomingRinging(callId: callId, callerUserId: fromUserId, callerName: fromUsername, conversationId: conversationId, isVideo: isVideo)
 
         let uuid = UUID()
@@ -650,6 +660,7 @@ protocol CallIncomingRingProviding: AnyObject {
     func endRingingAnsweredElsewhere(callId: String)
     func cancelFreshnessCheck()
     func handleCallOffer(_ event: CallOfferData)
+    func principalPeerName(for callId: String?) -> String?
     func handleIncomingCallAlertTap(callId: String, fromUserId: String, fromUsername: String, isVideo: Bool, iceServers: [IceServer]?, conversationId: String?)
     func handleIncomingCallNotification(callId: String, fromUserId: String, fromUsername: String, isVideo: Bool, iceServers: [IceServer]?, conversationId: String?)
     func rejectPendingCall()

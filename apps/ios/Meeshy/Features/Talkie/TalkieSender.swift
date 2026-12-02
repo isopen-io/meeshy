@@ -11,8 +11,9 @@ private extension Logger {
 /// dans les tests.
 @MainActor
 protocol TalkieCapturing: AnyObject {
-    /// Ouvre le micro. `false` : refusé ou indisponible (appel en cours) — rien ne tourne.
-    func start(onFrame: @escaping @MainActor @Sendable (Data, TimeInterval) -> Void) async -> Bool
+    /// Ouvre le micro pour une voix adressée à `toUserId`, sous qui ses bandes vont au registre des voix (#20531).
+    /// `false` : refusé ou indisponible (appel en cours) — rien ne tourne.
+    func start(toUserId: String, onFrame: @escaping @MainActor @Sendable (Data, TimeInterval) -> Void) async -> Bool
     /// Arrête le micro ; rend la main une fois les dernières trames remises à `onFrame`.
     func stop() async
 }
@@ -57,6 +58,11 @@ final class TalkieSender: ObservableObject {
     @Published private(set) var waking = false
     /// Les temps de la dernière prise de parole dont un fragment est parti.
     private(set) var lastLatency: TalkieLatency?
+    /// Le temps de la prise de parole en cours, que la carte décompte (#19732) ; `nil` hors parole.
+    @Published private(set) var talkWindow: TalkieTalkWindow?
+    /// La dernière prise de parole close et son issue (#19732) : une voix partie, un repli ou un refus.
+    @Published private(set) var lastSettled: TalkieSettled?
+    private var settledCount = 0
 
     /// Une prise de parole, de l'appui à sa fin.
     @MainActor
@@ -67,10 +73,14 @@ final class TalkieSender: ObservableObject {
         var accepting = true
         var released = false
         var finishing = false
+        /// La voix sortante tient le registre pour cette prise de parole ; elle ne le rend qu'une fois.
+        var onStage = false
         var copying = false
         var copied: [Data] = []
         /// La conversation que la passerelle a nommée pour la copie (`TALKIE_FALLBACK_VOICE` + `conversationId`).
         var copyInto: String?
+        /// Un message vocal choisi d'emblée (#20241) : aucun talkie, la voix part dans la conversation DIRECTE.
+        var voiceMessage = false
         var queue: [TalkieFragment] = []
         var fragmenter = TalkieFragmenter()
         var budget = TalkieBudget()
@@ -93,6 +103,9 @@ final class TalkieSender: ObservableObject {
     private let copier: TalkieVoiceCopying
     private let now: () -> Date
     private let schedule: TalkieDeadlineScheduler
+    /// La voix qui part s'y inscrit sous son destinataire, de l'appui à l'arrêt du micro (#20531) : une copie qui
+    /// attend encore le réseau ne tient plus le micro pour ouvert, et la voix reçue redevient audible.
+    private let stage: any TalkieVoiceStageProviding
     private var session: Session?
     /// Les voix réveillées closes, gardées jusqu'au verdict `joined` de la passerelle. Bornées : rien ne grossit.
     private var awaitingJoin: [(talkieId: String, toUserId: String, frames: [Data])] = []
@@ -110,13 +123,15 @@ final class TalkieSender: ObservableObject {
         copier: TalkieVoiceCopying? = nil,
         endedEvents: AnyPublisher<TalkieEnded, Never> = TalkieEvents.ended,
         now: @escaping () -> Date = { Date() },
-        schedule: @escaping TalkieDeadlineScheduler = TalkieSender.sleepingDeadline
+        schedule: @escaping TalkieDeadlineScheduler = TalkieSender.sleepingDeadline,
+        stage: any TalkieVoiceStageProviding = TalkieVoiceStage.shared
     ) {
         self.emitter = emitter
         self.capture = capture ?? TalkieMicCapture()
         self.copier = copier ?? TalkieVoiceCopySender()
         self.now = now
         self.schedule = schedule
+        self.stage = stage
         let lane = OrderedEventLane()
         endedEvents
             .relay(through: lane) { [weak self] ended in await self?.ended(ended.talkieId, reason: ended.reason, joined: ended.joined) }
@@ -124,7 +139,7 @@ final class TalkieSender: ObservableObject {
         lane.store(in: &cancellables)
         // #17255 — une copie que la file d'envoi abandonne après coup se dit, comme celle qui ne part pas.
         self.copier.failures
-            .sink { [weak self] in self?.notice = .failed }
+            .sink { [weak self] in self?.report(.failed) }
             .store(in: &cancellables)
     }
 
@@ -144,15 +159,23 @@ final class TalkieSender: ObservableObject {
 
     // MARK: - Le geste
 
-    func press(toUserId: String) {
+    /// `delivery` : `.voiceMessage` quand le téléphone du destinataire est injoignable depuis plusieurs minutes
+    /// (#20241) — aucun `talkie:start`, la voix s'enregistre tant que le doigt tient et part en message vocal dans la
+    /// conversation directe, même hors ligne (la file d'envoi la portera).
+    func press(toUserId: String, delivery: TalkieDelivery = .live) {
         guard session == nil else { return }
+        guard delivery == .live else {
+            pressVoiceMessage(toUserId: toUserId)
+            return
+        }
         guard emitter.isConnected else {
-            notice = .offline
+            report(.offline)
             return
         }
         let current = Session(toUserId: toUserId, pressedAt: now())
         session = current
         phase = .starting(toUserId: toUserId)
+        enterStage(current)
         let verdict = Task { () -> TalkieStartVerdict in
             let verdict = await self.emitter.start(toUserId: toUserId)
             current.latency.mark(.opened, at: self.now())
@@ -162,6 +185,22 @@ final class TalkieSender: ObservableObject {
             await Task.yield()
             let micReady = await self.openMic(current)
             await self.conclude(current, verdict: await verdict.value, micReady: micReady)
+        }
+    }
+
+    private func pressVoiceMessage(toUserId: String) {
+        let current = Session(toUserId: toUserId, pressedAt: now())
+        current.voiceMessage = true
+        session = current
+        phase = .recordingCopy(toUserId: toUserId)
+        enterStage(current)
+        Task {
+            await Task.yield()
+            guard await self.openMic(current) else {
+                await self.refuse(current, .micDenied)
+                return
+            }
+            await self.startCopy(current)
         }
     }
 
@@ -202,7 +241,7 @@ final class TalkieSender: ObservableObject {
         let kept = awaitingJoin.remove(at: index)
         guard joined == false else { return }
         let sent = await copier.send(kept.frames, toUserId: kept.toUserId, conversationId: nil)
-        notice = sent ? .voice : .failed
+        report(sent ? .voice : .failed)
     }
 
     /// Un verdict pour la voix réveillée encore en cours de fermeture : il l'attend.
@@ -222,7 +261,7 @@ final class TalkieSender: ObservableObject {
     // MARK: - Interne
 
     private func openMic(_ current: Session) async -> Bool {
-        let ready = await capture.start { [weak self] data, duration in self?.frame(current, data, duration) }
+        let ready = await capture.start(toUserId: current.toUserId) { [weak self] data, duration in self?.frame(current, data, duration) }
         guard ready else { return false }
         current.latency.mark(.micReady, at: now())
         if current.finishing || current.released {
@@ -259,6 +298,7 @@ final class TalkieSender: ObservableObject {
         guard !current.finishing else { return }
         phase = .talking(toUserId: current.toUserId, talkieId: opened.talkieId)
         waking = opened.delivery == .waking
+        talkWindow = TalkieTalkWindow(startedAt: now(), maxDuration: opened.maxDuration)
         current.cancelDeadline = schedule(opened.maxDuration) { [weak self] in
             Task { await self?.finish(current, outcome: .limit) }
         }
@@ -313,6 +353,18 @@ final class TalkieSender: ObservableObject {
             await capture.stop()
         }
         current.accepting = false
+        leaveStage(current)
+    }
+
+    private func enterStage(_ current: Session) {
+        stage.begin(userId: current.toUserId, direction: .outgoing, at: now())
+        current.onStage = true
+    }
+
+    private func leaveStage(_ current: Session) {
+        guard current.onStage else { return }
+        current.onStage = false
+        stage.end(userId: current.toUserId, direction: .outgoing)
     }
 
     /// Ferme une prise de parole OUVERTE : micro arrêté, reste vidé, `talkie:end` (sauf si le serveur l'a déjà close).
@@ -351,6 +403,7 @@ final class TalkieSender: ObservableObject {
             return
         }
         phase = .recordingCopy(toUserId: current.toUserId)
+        talkWindow = TalkieTalkWindow(startedAt: now(), maxDuration: TalkieContract.maxDuration)
         current.cancelDeadline = schedule(TalkieContract.maxDuration) { [weak self] in
             Task { await self?.finishCopy(current) }
         }
@@ -361,13 +414,24 @@ final class TalkieSender: ObservableObject {
         current.finishing = true
         current.cancelDeadline?()
         await stopMic(current)
-        let sent = await copier.send(current.copied, toUserId: current.toUserId, conversationId: current.copyInto)
+        guard current.voiceMessage else {
+            let sent = await copier.send(current.copied, toUserId: current.toUserId, conversationId: current.copyInto)
+            settle(current, sent ? .voice : .failed)
+            return
+        }
+        // Un simple toucher n'a rien capté : rien ne part, rien ne se dit (le geste se rappelle par ailleurs).
+        guard !current.copied.isEmpty else {
+            settle(current, nil)
+            return
+        }
+        let sent = await copier.sendDirect(current.copied, toUserId: current.toUserId)
         settle(current, sent ? .voice : .failed)
     }
 
     private func settle(_ current: Session, _ outcome: TalkieSendOutcome?) {
         current.cancelDeadline?()
         current.cancelDeadline = nil
+        leaveStage(current)
         if let opened = current.opened, opened.delivery == .waking, !current.copied.isEmpty {
             awaitingJoin = Array((awaitingJoin + [(opened.talkieId, current.toUserId, current.copied)]).suffix(Self.awaitingJoinCap))
             current.copied = []
@@ -376,7 +440,17 @@ final class TalkieSender: ObservableObject {
             session = nil
             phase = .idle
             waking = false
+            talkWindow = nil
         }
+        guard outcome != nil || current.opened != nil else { return }
+        report(outcome)
+    }
+
+    /// Dit l'issue d'une prise de parole : `notice` pour les surfaces qui l'annoncent en bandeau, `lastSettled` pour
+    /// la carte et le retour au toucher.
+    private func report(_ outcome: TalkieSendOutcome?) {
         if let outcome { notice = outcome }
+        settledCount += 1
+        lastSettled = TalkieSettled(id: settledCount, outcome: outcome)
     }
 }

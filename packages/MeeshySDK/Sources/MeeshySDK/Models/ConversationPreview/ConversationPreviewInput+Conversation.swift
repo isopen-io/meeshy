@@ -166,7 +166,8 @@ public extension ConversationPreviewAttachment {
             pageCount: positive(attachment.pageCount),
             isViewOnce: attachment.isViewOnce,
             isBlurred: attachment.isBlurred,
-            effectFlags: attachment.effectFlags.map { Int($0) }
+            effectFlags: attachment.effectFlags.map { Int($0) },
+            audioKind: attachment.audioKind?.rawValue
         )
     }
 }

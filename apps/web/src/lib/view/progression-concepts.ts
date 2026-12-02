@@ -395,7 +395,7 @@ function missions(view: EngagementWithGame, now: Date): Body {
   const { missions: served, chest } = game;
   const chestState = gameText(`game.concept.chip.chest.${chest.status}`);
   const chestFact = fact('chest', gameText('game.chest.title'), chestState, element('chest'));
-  if (!served.unlocked) {
+  if (!served.unlocked && served.items.length === 0) {
     return { value: lockedDoor(MISSIONS_MIN_LEVEL), valueId: 'missions_unlock_level', line: null, gauge: null, primary: element('chest'), facts: [chestFact] };
   }
   const done = served.items.filter((item) => item.completedAt !== null).length;
@@ -627,20 +627,6 @@ export function conceptView(concept: ProgressionConcept, view: EngagementWithGam
     more: moreOf(concept),
   };
 }
-
-/** La clé d'une donnée : ce qui la désigne, quel que soit son libellé. */
-export const refKeyOf = (ref: DetailRef): string => {
-  switch (ref.kind) {
-    case 'fact':
-      return ref.fact;
-    case 'element':
-      return `element:${ref.family}`;
-    case 'elan':
-      return `elan:${ref.family}`;
-    case 'note':
-      return 'note';
-  }
-};
 
 /**
  * LES PIÈCES DE JEU QUI SONT LE HÉROS DE LEUR FICHE — et les faits qu'elles montrent déjà, que « Où j'en suis » ne

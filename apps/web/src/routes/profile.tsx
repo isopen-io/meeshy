@@ -1,5 +1,5 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
@@ -11,7 +11,6 @@ import { ProfileDecorSheet } from '@/components/profile-decor-sheet';
 import { ProfileTabPanel, ProfileTabs, useProfileTab } from '@/components/profile-tabs';
 import { apiDeps } from '@/lib/api/deps';
 import { appProfileActionDeps } from '@/lib/api/profile-action-deps';
-import { friendRequestsQueryOptions, pendingRequestsOf } from '@/lib/api/friend-requests';
 import {
   myProfileQueryOptions,
   myStatsQueryOptions,
@@ -42,13 +41,15 @@ import { MY_PROFILE_TABS } from '@/lib/profile/tabs';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
 import { draftIssues, draftOf, draftPatch, type ProfileDraft } from '@/lib/view/profile-draft';
 import { moodsByAuthor } from '@/lib/view/story-tray';
+import { ProfileCircles } from '@/routes/profile-circles';
 import {
+  ActivitySection,
   ContactSection,
   DECOR_ACCENT,
   DecorEntries,
   IdentitySection,
   LanguagesSection,
-  MemberSinceSection,
+  MembershipLine,
   PRISM_RANKS,
   ProfileHeaderBar,
   ProfileHero,
@@ -56,12 +57,11 @@ import {
   ProfileLoadError,
   ProfileOfflineNotice,
   ProfileSectionsSkeleton,
-  ProgressionEntry,
-  RequestsSection,
-  StatsSection,
+  SavedContentSection,
   type PendingImages,
   type PrismRank,
 } from '@/routes/profile-sections';
+import { VitrineEntry } from '@/routes/profile-vitrine-entry';
 import { ProfilePostsPanel } from '@/routes/user-profile-posts';
 
 /**
@@ -85,16 +85,23 @@ import { ProfilePostsPanel } from '@/routes/user-profile-posts';
  * est écrite au geste, `useReaderLanguages` la lit en primitives, et la liste
  * des conversations est relue à la confirmation.
  *
- * **L'ESSENTIEL D'UN COUP, LE RESTE PAR ONGLETS** (#6330) — sous la bannière,
- * les quatre compteurs restent visibles quel que soit l'onglet ; puis Détails
- * (identité, contact, langues, ancienneté), Publications (ses posts, le même
- * listing que sa fiche publique) et Activité (progression, demandes, dont le
- * compte se lit déjà sur l'onglet). « Modifier » ramène sur Détails : c'est là
- * que vivent les champs qu'il ouvre.
+ * **LA FICHE QUI ME RENSEIGNE** (#18593, iso `ProfileView` #18590) — sous la
+ * bannière, l'ancienneté en une ligne ; puis Détails, la fiche en blocs dans
+ * l'ordre d'iOS (Mes cercles, identité, contact, langues, Mon activité, Mes
+ * contenus), et Publications (ses posts, le même listing que sa fiche
+ * publique). L'onglet « Activité » d'avant s'y est fondu : les demandes vivent
+ * dans « Mes cercles », Ma Légende dans « Mon activité ». « Modifier » ramène
+ * sur Détails : c'est là que vivent les champs qu'il ouvre.
  */
 
 
 const actionDeps = appProfileActionDeps;
+
+/* MON PARTAGE DE BATTERIE (#14147) ET MON TÉLÉPHONE INJOIGNABLE (#18737) : un seul chunk — les deux coupures pour tous, et ce que ce navigateur ne fait pas. */
+const MeDeviceSections = lazy(() => import('@/components/me-device-sections').then((m) => ({ default: m.MeDeviceSections })));
+
+/* « VOIR COMME » (#18878) — ma Vitrine telle que chaque cercle la voit : son propre chunk, chargé à l'ouverture de la feuille. */
+const VitrinePreviewSheet = lazy(() => import('@/routes/profile-vitrine-preview').then((m) => ({ default: m.VitrinePreviewSheet })));
 
 const FIELD_LABELS = {
   displayName: 'profile.display_name',
@@ -158,7 +165,6 @@ export default function ProfileScreen() {
      peint d'abord, la lecture repart même s'il est frais : ils bougent sous les
      gestes des autres. */
   const statsQuery = useQuery({ ...myStatsQueryOptions(apiDeps), enabled, refetchOnMount: 'always' }, appQueryClient);
-  const receivedRequests = useInfiniteQuery({ ...friendRequestsQueryOptions(apiDeps, 'received'), enabled }, appQueryClient);
   const profile = profileQuery.data;
   /* MON HUMEUR (#10530) — lue dans le corpus que le rail a déjà demandé (même
      clé, même fraîcheur que `useStatusMoods`) : rien n'est demandé à part. */
@@ -178,6 +184,9 @@ export default function ProfileScreen() {
   /* LE DÉCOR (#10632) — les entrées « Bannière » et « Contour » n'existent que si le serveur sert `profileDecor` ;
      leurs libellés et les noms des choix se chargent à la demande, une fois. */
   const [decorSide, setDecorSide] = useState<DecorSide | null>(null);
+  const [vitrineOpen, setVitrineOpen] = useState(false);
+  const openVitrine = useCallback(() => setVitrineOpen(true), []);
+  const closeVitrine = useCallback(() => setVitrineOpen(false), []);
   const [decorReady, setDecorReady] = useState(false);
   const [decorNames, setDecorNames] = useState<AppearanceNames | null>(null);
   const decorServed = profile?.profileDecor !== undefined;
@@ -276,19 +285,6 @@ export default function ProfileScreen() {
     item === null || item === undefined ? null : (decorNames?.[table][item.item] ?? item.item);
 
   const openSheetRank = PRISM_RANKS.find((entry) => entry.rank === openRank);
-  const requests = pendingRequestsOf(receivedRequests.data);
-  const pendingText = requests === null || requests.count === 0 ? null : `${requests.count}${requests.more ? '+' : ''}`;
-  const badges =
-    pendingText === null || requests === null
-      ? {}
-      : {
-          activity: {
-            text: pendingText,
-            label: translate(language, requests.count === 1 && !requests.more ? 'profile.friend_requests.count.one' : 'profile.friend_requests.count.other', {
-              count: pendingText,
-            }),
-          },
-        };
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden pt-safe">
@@ -327,8 +323,9 @@ export default function ProfileScreen() {
               accent={accent}
             />
           )}
-          <StatsSection language={language} stats={statsQuery.data ?? null} />
-          <ProfileTabs language={language} tabs={MY_PROFILE_TABS} active={tab} onChange={selectTab} idBase={tabBase} badges={badges} />
+          {profile === undefined ? null : <MembershipLine language={language} createdAt={profile.createdAt} now={new Date()} />}
+          {profile === undefined ? null : <VitrineEntry language={language} onOpen={openVitrine} />}
+          <ProfileTabs language={language} tabs={MY_PROFILE_TABS} active={tab} onChange={selectTab} idBase={tabBase} />
           <ProfileTabPanel idBase={tabBase} tab={tab}>
             {tab === 'posts' ? (
               <ProfilePostsPanel
@@ -339,13 +336,9 @@ export default function ProfileScreen() {
                 gestures={gestures}
                 announce={announcePosts}
               />
-            ) : tab === 'activity' ? (
-              <>
-                <ProgressionEntry language={language} />
-                <RequestsSection language={language} pending={requests} />
-              </>
             ) : (
               <>
+                <ProfileCircles language={language} enabled={enabled} online={online} />
                 {profile === undefined ? (
                   profileQuery.status === 'error' ? (
                     <ProfileLoadError language={language} onRetry={() => void profileQuery.refetch()} />
@@ -381,7 +374,11 @@ export default function ProfileScreen() {
                     onClear={(rank) => void editPrism({ [rank]: '' })}
                   />
                 )}
-                {profile === undefined ? null : <MemberSinceSection language={language} createdAt={profile.createdAt} />}
+                <ActivitySection language={language} stats={statsQuery.data ?? null} />
+                <SavedContentSection language={language} />
+                <Suspense fallback={null}>
+                  <MeDeviceSections language={language} />
+                </Suspense>
               </>
             )}
           </ProfileTabPanel>
@@ -403,6 +400,11 @@ export default function ProfileScreen() {
         />
       ))}
       {retouch.layer}
+      {vitrineOpen && profile !== undefined ? (
+        <Suspense fallback={null}>
+          <VitrinePreviewSheet language={language} profile={profile} onClose={closeVitrine} />
+        </Suspense>
+      ) : null}
       {decorSide === null || !decorReady ? null : (
         <ProfileDecorSheet
           side={decorSide}

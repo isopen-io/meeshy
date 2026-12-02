@@ -667,6 +667,17 @@ class PostRepository @Inject constructor(
         foldPostPage(rawApiCall { postApi.getUserPosts(userId, cursor, limit) })
 
     /**
+     * #16879 — une page des publications d'une communauté, avec son curseur, par la portée canonique
+     * `scope=community`. Le détail de la communauté tient l'accumulation et son cache.
+     */
+    suspend fun getCommunityPostsPage(
+        communityId: String,
+        cursor: String? = null,
+        limit: Int = USER_POSTS_PAGE_SIZE,
+    ): NetworkResult<PostPage> =
+        foldPostPage(rawApiCall { postApi.getCommunityFeed(communityId = communityId, cursor = cursor, limit = limit) })
+
+    /**
      * A single cursor page of posts near ([lat], [lng]) within [radiusKm]
      * (`GET /social/posts?scope=nearby`), carrying the `nextCursor`/`hasMore` watermark
      * the same way [getBookmarksPage]/[getUserPostsPage] do. The Nearby screen owns the
@@ -851,6 +862,28 @@ class PostRepository @Inject constructor(
      */
     suspend fun applyPostUpdate(updated: ApiPost): Boolean =
         fence.commitOrWrite(fence?.currentTicket()) { foldIntoCache(updated.id) { PostUpdateMerge.merge(it, updated) } } ?: false
+
+    /**
+     * #18931 — un geste vivant sur [postId] (j'aime, commentaire : [patch], comptes ABSOLUS de la passerelle) atteint la
+     * ligne du fil ET la copie du détail ; `false` : rien n'a changé dans le fil.
+     */
+    suspend fun applyEngagement(postId: String, patch: (ApiPost) -> ApiPost?): Boolean =
+        fence.commitOrWrite(fence?.currentTicket()) {
+            detailMemo.get(postId)?.let(patch)?.let(detailMemo::keep)
+            foldIntoCache(postId, patch)
+        } ?: false
+
+    /** #18931 — un post supprimé ailleurs (`post:deleted`) quitte le fil et la copie du détail ; `false` : il n'y était pas. */
+    suspend fun applyDeletion(postId: String): Boolean =
+        fence.commitOrWrite(fence?.currentTicket()) {
+            detailMemo.forget(postId)
+            var removed = false
+            _feedCache.update { rows ->
+                removed = rows?.any { it.id == postId } == true
+                if (removed) rows?.filterNot { it.id == postId } else rows
+            }
+            removed
+        } ?: false
 
     /** Le compte absolu de [emoji] (`post:reaction-*`) sur la ligne du fil ; `false` : ligne absente ou compte deja a jour. */
     suspend fun applyReactionCount(postId: String, emoji: String, count: Int): Boolean =
