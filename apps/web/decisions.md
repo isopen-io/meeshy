@@ -6077,6 +6077,6 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 - **Le composer montre la carte pendant la saisie** (`ComposerContentCard`) : champ d'une conversation et scène du studio.
 - **« Envoyer » partout** pour une publication, un réel, une story (libellés, menus ⋯, icône avion en papier). La vue d'envoi porte en tête « Partager » (feuille du système, repli copie), en bouton plein, puis « Enregistrer » quand l'entrée sait enregistrer le média (`SendSheetRequest.save`) et que la loi ne le retient pas, puis la copie.
 
-**Écart assumé.** La loi du partage (`@meeshy/shared/utils/share-plan`) n'offre pas `save` sur une publication ; le web pose « Enregistrer » d'après la capacité de l'entrée, et ne le pose jamais quand la loi le retient. Aligner la loi et son miroir Swift est l'affaire d'un lot partagé.
+**La loi du partage suit.** `@meeshy/shared/utils/share-plan` offre désormais `save` sur une publication, un réel et une story, miroir de `SharePlanner.cardOffer` (#21306) ; la feuille ne pose « Enregistrer » que si la loi l'offre ET que l'entrée sait enregistrer le média, jamais quand la loi le retient (flamme, flou, vue unique).
 
 **Gardes.** `src/lib/links/embedded-link.test.ts`, `src/components/content-link-card.test.tsx`, `src/components/bubble-content-card.test.tsx`, `src/routes/story-chrome-content-card.test.tsx`, `src/components/composer-content-card.test.tsx`, `src/lib/feed/feed-focus.test.ts`, `src/components/send-sheet.test.tsx`.

@@ -338,7 +338,7 @@ export function SendSheet({
     /* « PARTAGER » EN TÊTE (#21307, directive porteur du 2026-12-02) : le seul
        chemin hors Meeshy, plein et bien visible ; à côté, l'enregistrement et la copie. */
     if (plan.actions.includes('share-out') && (url !== undefined || request.moreOptions !== undefined || request.shareOut !== undefined)) list.push({ id: 'share-out', label: say('sendSheet.moreOptions'), glyph: 'share', onPress: shareOut, prominent: true });
-    if (saveMedia !== undefined && !plan.withheld.some((entry) => entry.action === 'save')) list.push({ id: 'save', label: say('sendSheet.action.save'), glyph: 'save', onPress: saveMedia });
+    if (saveMedia !== undefined && plan.actions.includes('save')) list.push({ id: 'save', label: say('sendSheet.action.save'), glyph: 'save', onPress: saveMedia });
     if (composeSeed !== null) list.push({ id: 'studio', label: say('sendSheet.compose'), glyph: 'studio', onPress: compose });
     const text = copyableTextOf(payload, plan.kept);
     if (plan.actions.includes('copy-text') && text !== '' && host.copy !== undefined) list.push({ id: 'copy-text', label: say('sendSheet.action.copyText'), glyph: 'copy', onPress: () => copy(text, 'sendSheet.textCopied', null) });
