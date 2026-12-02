@@ -971,3 +971,24 @@ inscription, lien magique, preuve par e-mail, nouvelle connexion après une sess
 `AuthViewModel.onExternalSessionOpened` → `AccountSessions.recordActiveOpened`, le point où ces chemins convergent.
 Une reprise dont le réveil échoue ne laisse pas l'appareil à moitié quitté (`AccountResume`) : le compte quitté est
 réveillé et l'app se relance sur lui, ou, s'il n'avait rien à réveiller, la connexion se présente, temps réel coupé.
+
+## ADR-035 — Les amis s'ouvrent par les en-têtes ; les suggestions du jour ont UNE source (#21315, #21316, #21317)
+
+Les suggestions d'amis viennent de `GET /directory/suggestions` (contrat `packages/shared/types/friend-suggestions.ts`,
+miroir `core/model/.../friend/FriendSuggestion.kt`) : `SuggestionsRepository` n'appelle plus la recherche à requête
+vide, que la passerelle refuse (#12488). Une raison voyage à plat (`FriendSuggestionReasonWire`) et se lit en type somme
+par `toReason()` : une `kind` inconnue ou un champ requis manquant donne `null` et s'ignore, donc une raison ajoutée
+côté serveur ne casse jamais le décodage. La raison affichée est la plus forte (`FriendSuggestionReasons.primary`), et
+sa phrase a UN site, `friendSuggestionReasonText` (`:sdk-ui`), que partagent la bande et la vue Amis. Le cache Room
+(`discover_suggestions`) garde l'ordre servi ; écarter retire la ligne tout de suite et la remet si la passerelle refuse.
+
+Le barreau « Découvrir » a quitté l'échelle du menu flottant. La vue Amis s'ouvre par le bouton Amis des en-têtes Chats
+et Feed, qui porte la pastille des demandes reçues (`FriendRequestsBadge`) ; l'en-tête Chats ouvre aussi la carte des
+amis (`LocationMapDialog`, sans route), et le bouton « À proximité » du Feed est devenu le bouton carte, même
+destination. Les routes `contacts/discover` et `contacts/requests` restent servies et ouvrent l'onglet Amis.
+
+L'onglet Amis (`ContactsTab.Friends`) remplace Demandes et Découvrir par UNE liste, composée par `FriendsSections` à
+partir des deux modèles existants (`RequestsViewModel`, `DiscoverViewModel`) : aucun état n'est dupliqué. La bande de
+suggestions de la liste de conversations ne lit rien tant que la liste n'est pas celle d'un nouvel arrivant
+(`NewcomerSuggestionBand`, dix conversations au plus, ni recherche ni filtre) ; l'hôte `:app` la branche par
+`ConversationListFriendsEntry`, parce que deux modules `feature` ne se connaissent pas (ADR-033).

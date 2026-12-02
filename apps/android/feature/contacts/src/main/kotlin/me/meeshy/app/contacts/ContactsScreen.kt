@@ -88,7 +88,7 @@ fun ContactsScreen(
                 edgePadding = 0.dp,
             ) {
                 tabs.forEachIndexed { index, tab ->
-                    val badge = if (tab == ContactsTab.Requests) state.pendingReceivedCount else 0
+                    val badge = if (tab == ContactsTab.Friends) state.pendingReceivedCount else 0
                     Tab(
                         selected = index == selectedIndex,
                         onClick = { viewModel.selectTab(tab) },
@@ -102,9 +102,8 @@ fun ContactsScreen(
             }
             when (state.selectedTab) {
                 ContactsTab.Contacts -> ContactsListTab(onOpenProfile = onOpenProfile)
-                ContactsTab.Circles -> CirclesTab(onFindContacts = { viewModel.selectTab(ContactsTab.Discover) })
-                ContactsTab.Requests -> RequestsTab(onOpenProfile = onOpenProfile)
-                ContactsTab.Discover -> DiscoverTab(onOpenProfile = onOpenProfile)
+                ContactsTab.Circles -> CirclesTab(onFindContacts = { viewModel.selectTab(ContactsTab.Friends) })
+                ContactsTab.Friends -> FriendsTab(onOpenProfile = onOpenProfile)
                 ContactsTab.Blocked -> BlockedTab(onOpenProfile = onOpenProfile)
             }
         }
@@ -127,7 +126,6 @@ private val ContactsTab.labelRes: Int
     get() = when (this) {
         ContactsTab.Contacts -> R.string.contacts_tab_contacts
         ContactsTab.Circles -> R.string.contacts_tab_circles
-        ContactsTab.Requests -> R.string.contacts_tab_requests
-        ContactsTab.Discover -> R.string.contacts_tab_discover
+        ContactsTab.Friends -> R.string.contacts_tab_friends
         ContactsTab.Blocked -> R.string.contacts_tab_blocked
     }

@@ -67,6 +67,8 @@ fun FeedScreen(
     onRefreshRail: () -> Unit = {},
     storyRail: @Composable () -> Unit = {},
     pinnedBand: (@Composable (reveal: Float) -> Unit)? = null,
+    pendingFriendRequests: Int = 0,
+    onOpenFriends: () -> Unit = {},
     viewModel: FeedViewModel = hiltViewModel(),
     autoplayHost: FeedAutoplayViewModel = hiltViewModel(),
     unsent: UnsentPublicationsViewModel = hiltViewModel(),
@@ -134,6 +136,8 @@ fun FeedScreen(
                 onOpenReels = onOpenReels,
                 onOpenNearby = onOpenNearby,
                 pinnedBand = pinnedBand,
+                pendingFriendRequests = pendingFriendRequests,
+                onOpenFriends = onOpenFriends,
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },

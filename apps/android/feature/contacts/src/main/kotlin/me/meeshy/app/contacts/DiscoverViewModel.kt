@@ -27,6 +27,8 @@ import me.meeshy.sdk.friend.UserRelationshipResolver
 import me.meeshy.sdk.model.friend.ConnectAction
 import me.meeshy.sdk.model.friend.DiscoverSearch
 import me.meeshy.sdk.model.friend.DiscoverSearchAction
+import me.meeshy.sdk.model.friend.FriendSuggestion
+import me.meeshy.sdk.model.friend.FriendSuggestionReason
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import me.meeshy.sdk.model.friend.ConnectionFeedback
 import me.meeshy.sdk.net.NetworkResult
@@ -35,10 +37,11 @@ import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.user.UserRepository
 import javax.inject.Inject
 
-/** A search result plus its derived inline-connect control. */
+/** A search result plus its derived inline-connect control ; [reason] is why a SUGGESTED person is proposed (`null` for a search result). */
 data class DiscoverRow(
     val user: UserSearchResult,
     val connect: ConnectAction,
+    val reason: FriendSuggestionReason? = null,
 )
 
 data class DiscoverUiState(
@@ -46,7 +49,7 @@ data class DiscoverUiState(
     val rows: List<DiscoverRow> = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
-    /** True while the empty-query cache-first suggestions surface owns [rows]. */
+    /** True while the cache-first daily suggestions surface owns [rows]. */
     val isShowingSuggestions: Boolean = false,
     val emailText: String = "",
     val isSendingInvite: Boolean = false,
@@ -113,7 +116,7 @@ class DiscoverViewModel @Inject constructor(
     }
 
     /**
-     * Start the cache-first empty-query suggestions surface. Idempotent while it
+     * Start the cache-first daily friend-suggestions surface (#21314). Idempotent while it
      * is already streaming, so the UI can call it on every appear (parity with
      * iOS `.task { await vm.loadSuggestions() }`) without re-fetching; the
      * `@Singleton` [SuggestionsRepository] keeps the last list, so a return to the
@@ -164,7 +167,7 @@ class DiscoverViewModel @Inject constructor(
                 val snapshot = DiscoverSuggestions.snapshot(result)
                 _state.update {
                     it.copy(
-                        rows = rowsFor(snapshot.users),
+                        rows = suggestionRowsFor(snapshot.users),
                         isLoading = snapshot.isLoading,
                         errorMessage = null,
                         isShowingSuggestions = true,
@@ -222,6 +225,19 @@ class DiscoverViewModel @Inject constructor(
 
     fun cancel(userId: String) {
         controller.cancel(userId)
+    }
+
+    /** Écarte une personne proposée : elle quitte la liste tout de suite ; un refus de la passerelle la remet. */
+    fun dismissSuggestion(userId: String) {
+        viewModelScope.launch {
+            try {
+                suggestionsRepository.dismiss(userId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(errorMessage = e.message) }
+            }
+        }
     }
 
     /** Pull-to-refresh (iOS `.refreshable`) : revalide les suggestions ; sans effet quand une recherche est en cours. */
@@ -295,6 +311,21 @@ class DiscoverViewModel @Inject constructor(
 
     private fun rowsFor(users: List<UserSearchResult>): List<DiscoverRow> =
         users.map { DiscoverRow(user = it, connect = connectActionFor(it.id)) }
+
+    /** Les personnes proposées, dans l'ordre servi ; aucune présence ne voyage avec une suggestion. */
+    private fun suggestionRowsFor(suggestions: List<FriendSuggestion>): List<DiscoverRow> =
+        suggestions.map { suggestion ->
+            DiscoverRow(
+                user = UserSearchResult(
+                    id = suggestion.id,
+                    username = suggestion.username,
+                    displayName = suggestion.displayName.takeIf { it.isNotBlank() },
+                    avatar = suggestion.avatarUrl,
+                ),
+                connect = connectActionFor(suggestion.id),
+                reason = suggestion.primaryReason,
+            )
+        }
 
     private fun connectActionFor(userId: String): ConnectAction =
         ConnectAction.from(resolver.resolve(userId))

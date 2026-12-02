@@ -34,7 +34,7 @@ internal fun NavGraphBuilder.socialNavGraph(
     composable(Routes.CONTACTS_DISCOVER) { entry ->
         ContactsScreen(
             onBack = { navController.popFrom(entry) },
-            initialTab = me.meeshy.app.contacts.ContactsTab.Discover,
+            initialTab = me.meeshy.app.contacts.ContactsTab.Friends,
             onOpenProfile = rememberProfileOpenerOverSheet(navController),
         )
     }

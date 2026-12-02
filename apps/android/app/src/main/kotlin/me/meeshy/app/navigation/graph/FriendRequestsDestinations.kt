@@ -16,15 +16,15 @@ import me.meeshy.app.navigation.Routes
 import me.meeshy.app.navigation.rememberProfileOpenerOverSheet
 
 /**
- * L'onglet « Demandes » des contacts, ouvert directement (iOS `router.push(.peopleDiscovery(.requests))`) :
- * la ligne « Demandes d'amis » de MA page y mène.
+ * La vue « Amis » des contacts (#21317), ouverte directement : la ligne « Demandes d'amis » de MA page y mène,
+ * et les demandes à répondre en sont la première section. La route garde son adresse.
  */
 class FriendRequestsDestinations @Inject constructor() : NavGraphContributor {
     override fun contribute(builder: NavGraphBuilder, navController: NavHostController) {
         builder.composable(ROUTE) { entry ->
             ContactsScreen(
                 onBack = { navController.popFrom(entry) },
-                initialTab = ContactsTab.Requests,
+                initialTab = ContactsTab.Friends,
                 onOpenProfile = rememberProfileOpenerOverSheet(navController),
             )
         }
