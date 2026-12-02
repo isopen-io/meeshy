@@ -53,7 +53,7 @@ internal fun BubbleMetaTrailing(
     retryBandShown: Boolean = true,
 ) {
     val model = remember(content.createdAtIso, content.deliveryStatus, content.isOutgoing, content.isSlowSend,
-        content.isEdited, content.isEditSaving, content.editedByModerator, content.isDeleted, retryBandShown) {
+        content.isEdited, content.isEditSaving, content.editedByModerator, content.isDeleted, content.isExternalOrigin, retryBandShown) {
         BubbleFooterBuilder.build(content, retryBandShown = retryBandShown)
     }
     val tint = readTint ?: defaultReadTint(onOverlay = model.style == BubbleFooterStyle.Overlay)
@@ -63,6 +63,7 @@ internal fun BubbleMetaTrailing(
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
     ) {
         model.edit?.let { BubbleEditMarkView(it, metaColor) }
+        if (model.isExternal) ExternalOriginMark(metaColor)
         model.timestamp?.let { clock ->
             Text(
                 text = clock,
@@ -87,6 +88,20 @@ internal fun BubbleMetaTrailing(
             BubbleResendButton(onRetry)
         }
     }
+}
+
+/**
+ * La marque du contenu externe (#21177, planche « Origine et audios », variante A) : l'icône « ⇲ » seule, sans texte, la
+ * même pour collé, importé et transféré ; le lecteur d'écran dit « Contenu externe ». Le direct reste nu.
+ */
+@Composable
+fun ExternalOriginMark(color: Color, modifier: Modifier = Modifier) {
+    Icon(
+        imageVector = MeeshyIcons.ArrowDownRight,
+        contentDescription = stringResource(R.string.bubble_origin_external),
+        tint = color,
+        modifier = modifier.size(11.dp),
+    )
 }
 
 /** Le bouton « Renvoyer le message » du pied, avec un haptique léger. */

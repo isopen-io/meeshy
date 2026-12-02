@@ -98,6 +98,8 @@ const frStudioChrome = {
   'story.studio.scene.empty.title': 'Ceci est votre scène',
   'story.studio.scene.empty.invite': 'Ajoutez-y un texte, un dessin, une image ou une vidéo — et faites-la vôtre.',
   'story.studio.camera.locked': 'Enregistrement verrouillé',
+  'story.studio.camera.dropSegment': 'Retirer le dernier segment',
+  'story.studio.camera.validate': 'Poser dans la scène',
   'story.studio.camera.hint.holding': 'Glisser vers le cadenas pour verrouiller · vers le haut pour zoomer',
   'story.studio.camera.hint.locked': 'Mains libres — glisser vers le haut ou le bas pour zoomer',
   'story.studio.camera.flash.intensity': 'Intensité du flash',

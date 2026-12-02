@@ -26,7 +26,7 @@ public data class PushPrefetchPlan(
  */
 public object PushPrefetchPolicy {
     private val MESSAGE_ARRIVAL_TYPES = setOf(
-        "new_message", "message_reply", "reply", "message_forwarded", "user_mentioned",
+        "new_message", "message_reply", "reply", "message_forwarded", "user_mentioned", "voicemail",
     )
     private val CONVERSATION_JOINED_TYPES = setOf(
         "new_conversation", "new_conversation_direct", "new_conversation_group", "added_to_conversation",

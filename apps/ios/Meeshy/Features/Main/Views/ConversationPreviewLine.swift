@@ -418,6 +418,8 @@ struct ConversationPreviewLine: View {
         case .callAudio?: return "phone.fill"
         case .callVideo?: return "video.fill"
         case .voice?: return "mic.fill"
+        case .talkie?: return "antenna.radiowaves.left.and.right"
+        case .voicemail?: return "recordingtape"
         case .audio?: return "music.note"
         case .video?: return "film"
         case .photo?: return "photo"

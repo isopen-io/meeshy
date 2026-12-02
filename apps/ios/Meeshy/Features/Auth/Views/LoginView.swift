@@ -599,6 +599,15 @@ struct LoginView: View {
         }
     }
 
+    /// #21244 — le mot de passe d'un compte part vers le serveur de SON
+    /// environnement, et le sélecteur le montre.
+    func adoptEnvironment(of account: SavedAccount) {
+        MeeshyConfig.shared.applyServerOrigin(account.serverOrigin)
+        selectedEnv = MeeshyConfig.shared.selectedEnvironment
+        customHost = MeeshyConfig.shared.customHost
+        showCustomInput = selectedEnv == .custom
+    }
+
     private func applyCustomHost() {
         let host = customHost.trimmingCharacters(in: .whitespaces)
         guard !host.isEmpty else { return }

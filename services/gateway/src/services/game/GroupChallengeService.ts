@@ -21,6 +21,11 @@
  * est la somme plafonnée, ma part, la cible, fini ou non, et le signe de la loi (`groupChallengeOutcome`) : le même
  * pour chaque contributeur d'un défi fini, aucun pour qui n'a rien fait. Aucune notification ne part d'ici : le
  * plafond des notifications de jeu (#17368) n'est pas entamé.
+ *
+ * **L'avancée en direct** (#21222) : une part qui AVANCE prévient la room de sa conversation
+ * (`group-challenge:progressed`, `{ conversationId, weekKey }`), pour que les membres qui ont les détails ouverts
+ * relisent la semaine. Une invalidation pure : ni nom, ni part, ni heure — rien que le bloc servi ne dise déjà à un
+ * membre. Un geste plafonné ne dit rien, et une panne du temps réel ne retient jamais le geste compté.
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -43,6 +48,9 @@ import {
 } from '@meeshy/shared/utils/game/group-challenge';
 import { leagueWeekKey } from '@meeshy/shared/utils/game/league';
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
+import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { GameRefusal } from './GameRefusal';
 import { dayKeyOf } from './gameClock';
 
@@ -80,10 +88,16 @@ const refusal = (reason: GroupChallengeRefusal): GameRefusal => new GameRefusal(
 const isP2002 = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002';
 
+const log = enhancedLogger.child({ module: 'GroupChallengeService' });
+
 const offerOf = (row: ChallengeRow): GroupChallengeOffer => ({ key: row.templateKey, partTarget: row.partTarget, commonTarget: row.commonTarget });
 
 export class GroupChallengeService {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    /** Le serveur temps réel, lu au moment d'émettre : l'avancée se propage aux membres (#21222). */
+    private readonly deps: { readonly emitIO?: () => ServerEmitIO | null | undefined } = {},
+  ) {}
 
   /** Le lundi UTC de la semaine : la même clé pour tous les membres du groupe. */
   weekOf(now: Date): string {
@@ -165,6 +179,16 @@ export class GroupChallengeService {
       // Deux premiers gestes concurrents : la contrainte unique tranche, le perdant incrémente la ligne du gagnant.
       if (!isP2002(error)) throw error;
       await this.prisma.gameGroupChallengePart.update({ where, data: { count: { increment: 1 } }, select: { id: true } });
+    }
+    this.announceProgress(params.conversationId, this.weekOf(params.now ?? new Date()));
+  }
+
+  /** La room de la conversation relit la semaine ; le geste est déjà compté, une panne ici ne le retient pas. */
+  private announceProgress(conversationId: string, weekKey: string): void {
+    try {
+      this.deps.emitIO?.()?.to(ROOMS.conversation(conversationId)).emit(SERVER_EVENTS.GROUP_CHALLENGE_PROGRESSED, { conversationId, weekKey });
+    } catch (error) {
+      log.warn('group challenge progress not announced', { conversationId, error });
     }
   }
 

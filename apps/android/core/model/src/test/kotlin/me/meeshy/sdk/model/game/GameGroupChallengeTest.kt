@@ -18,7 +18,14 @@ class GameGroupChallengeTest {
         eligible: Boolean = true,
         proposals: List<GroupChallengeOffer> = listOf(messages, voice),
         chosen: GroupChallengeOffer? = null,
-    ) = GroupChallengeWeek(weekKey = "2026-11-30", eligible = eligible, proposals = proposals, chosen = chosen)
+        progress: GroupChallengeProgress? = null,
+    ) = GroupChallengeWeek(weekKey = "2026-11-30", eligible = eligible, proposals = proposals, chosen = chosen, progress = progress)
+
+    private fun progress(total: Int = 4, mine: Int = 2, commonTarget: Int = 9, done: Boolean = false, sign: Boolean = false) =
+        GroupChallengeProgress(total = total, mine = mine, commonTarget = commonTarget, done = done, sign = sign)
+
+    private fun served(progressJson: String) =
+        """{"weekKey":"2026-11-30","eligible":false,"proposals":[],"chosen":{"key":"group-voice","partTarget":3,"commonTarget":9},"progress":$progressJson}"""
 
     @Test
     fun `la semaine servie se lit, proposes et choisi nul`() {
@@ -52,11 +59,57 @@ class GameGroupChallengeTest {
     }
 
     @Test
-    fun `un serveur plus recent peut ajouter l'avancee sans rien casser`() {
-        val read = GroupChallengeWeek.parse(
-            """{"weekKey":"2026-11-30","eligible":false,"proposals":[],"chosen":{"key":"group-voice","partTarget":3,"commonTarget":9},"progress":{"total":4,"mine":1,"commonTarget":9,"done":false,"sign":null}}""",
+    fun `l'avancee servie du defi retenu se lit`() {
+        val read = GroupChallengeWeek.parse(served("""{"total":4,"mine":2,"commonTarget":9,"done":false,"sign":false}"""))
+        assertThat(read).isEqualTo(week(eligible = false, proposals = emptyList(), chosen = voice, progress = progress()))
+    }
+
+    @Test
+    fun `une avancee absente ou illisible s'efface seule, la semaine reste lisible`() {
+        assertWithMessage("une passerelle d'avant #21145 n'en sert pas")
+            .that(GroupChallengeWeek.parse("""{"weekKey":"2026-11-30","eligible":false,"proposals":[],"chosen":{"key":"group-voice","partTarget":3,"commonTarget":9}}""")?.progress)
+            .isNull()
+        listOf(
+            "null",
+            """{"total":4,"mine":1,"commonTarget":9,"done":false,"sign":null}""",
+            """{"total":4,"commonTarget":9,"done":false,"sign":false}""",
+            """{"total":-1,"mine":0,"commonTarget":9,"done":false,"sign":false}""",
+            """{"total":4,"mine":-2,"commonTarget":9,"done":false,"sign":false}""",
+            """{"total":4,"mine":2,"commonTarget":-9,"done":false,"sign":false}""",
+            "7",
+        ).forEach { bad ->
+            val read = GroupChallengeWeek.parse(served(bad))
+            assertWithMessage(bad).that(read?.chosen).isEqualTo(voice)
+            assertWithMessage(bad).that(read?.progress).isNull()
+        }
+    }
+
+    @Test
+    fun `le defi retenu montre le groupe et ma part, chacun contre sa cible, barre bornee`() {
+        val shown = GameGroupChallengeLaw.view(week(eligible = false, proposals = emptyList(), chosen = voice, progress = progress()))
+        assertThat(shown).isEqualTo(
+            GroupChallengeView.Chosen(
+                voice,
+                GroupChallengeProgressView(total = 4, commonTarget = 9, mine = 2, partTarget = 3, ratio = 4.0 / 9.0, done = false, sign = false),
+            ),
         )
-        assertThat(read?.chosen).isEqualTo(voice)
+        assertThat(GameGroupChallengeLaw.progressView(progress(total = 14, commonTarget = 9), partTarget = 3).ratio).isEqualTo(1.0)
+        assertWithMessage("une cible nulle : pleine si fini, vide sinon")
+            .that(GameGroupChallengeLaw.progressView(progress(total = 0, commonTarget = 0, done = true), partTarget = 3).ratio).isEqualTo(1.0)
+        assertThat(GameGroupChallengeLaw.progressView(progress(total = 0, commonTarget = 0), partTarget = 3).ratio).isEqualTo(0.0)
+    }
+
+    @Test
+    fun `sans avancee servie, le defi retenu garde sa ligne de cibles`() {
+        assertThat(GameGroupChallengeLaw.view(week(chosen = voice))).isEqualTo(GroupChallengeView.Chosen(voice, null))
+    }
+
+    @Test
+    fun `le signe ne parait qu'a qui a contribue, et seulement d'un defi fini`() {
+        assertThat(GameGroupChallengeLaw.progressView(progress(total = 9, done = true, sign = true), partTarget = 3).sign).isTrue()
+        assertWithMessage("un signe servi sur un défi pas fini ne se montre pas")
+            .that(GameGroupChallengeLaw.progressView(progress(sign = true), partTarget = 3).sign).isFalse()
+        assertThat(GameGroupChallengeLaw.progressView(progress(total = 9, done = true, sign = false), partTarget = 3).sign).isFalse()
     }
 
     @Test
@@ -90,8 +143,14 @@ class GameGroupChallengeTest {
     @Test
     fun `le choix applique avant la reponse prend les cibles servies et une cle hors des proposes ne change rien`() {
         assertThat(GameGroupChallengeLaw.withChosen(week(), "group-voice").chosen).isEqualTo(voice)
-        assertThat(GameGroupChallengeLaw.withChosen(week(), "group-unknown").chosen).isNull()
-        assertThat(GameGroupChallengeLaw.withChosen(week(chosen = messages), "group-unknown").chosen).isEqualTo(messages)
+        assertThat(GameGroupChallengeLaw.withChosen(week(), "group-unknown")).isEqualTo(week())
+        assertThat(GameGroupChallengeLaw.withChosen(week(chosen = messages), "group-unknown")).isEqualTo(week(chosen = messages))
+    }
+
+    @Test
+    fun `le choix applique avant la reponse pose une avancee a zero sur le defi touche`() {
+        assertThat(GameGroupChallengeLaw.withChosen(week(), "group-voice").progress)
+            .isEqualTo(progress(total = 0, mine = 0, commonTarget = 9))
     }
 
     @Test

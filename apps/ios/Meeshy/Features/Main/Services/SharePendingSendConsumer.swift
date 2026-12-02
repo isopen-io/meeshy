@@ -524,7 +524,8 @@ final class SharePendingSendConsumer {
                 deletesSourceFiles: false,
                 createdAt: createdAt,
                 protection: .none,
-                originalNames: share.media.map(\.originalName)
+                originalNames: share.media.map(\.originalName),
+                provenances: share.media.map { UploadProvenance.imported(mimeType: $0.mime) }
             )
             return
         }

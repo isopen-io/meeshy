@@ -32,7 +32,7 @@ data class MinimalMessageSeed(
 
     companion object {
         /** Seuls ces types portent un message neuf de fil (`NotificationTypeEnum`, passerelle). */
-        private val MESSAGE_TYPES = setOf("new_message", "message_reply")
+        private val MESSAGE_TYPES = setOf("new_message", "message_reply", "voicemail")
 
         /**
          * La graine d'un push, ou `null` quand il ne décrit pas un message neuf identifiable.

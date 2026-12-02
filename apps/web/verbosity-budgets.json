@@ -301,7 +301,7 @@
       "firstScreen": 27
     },
     "settings": {
-      "total": 352,
+      "total": 365,
       "firstScreen": 61
     },
     "settings-appareils-chiffres": {
@@ -640,15 +640,15 @@
     },
     "settings": {
       "de": {
-        "total": 330,
-        "firstScreen": 61
-      },
-      "a": {
         "total": 352,
         "firstScreen": 61
       },
-      "motif": "La rangée « Recevoir le talkie » (#20700) — l'interrupteur global du talkie, rangé sous « Recevoir les invitations « ensemble » » — porte sa légende visible, même convention que ses voisines « Recevoir des Bring » et « Recevoir les invitations « ensemble » »",
-      "issue": 20700
+      "a": {
+        "total": 365,
+        "firstScreen": 61
+      },
+      "motif": "La rangée « Messagerie » (#21180) — l'interrupteur de la notification d'un message laissé après un appel manqué, rangé sous « Recevoir le talkie », hors du premier écran — porte sa légende visible, même convention que ses voisines « Recevoir des Bring », « Recevoir les invitations « ensemble » » et « Recevoir le talkie »",
+      "issue": 21180
     },
     "home": {
       "de": {

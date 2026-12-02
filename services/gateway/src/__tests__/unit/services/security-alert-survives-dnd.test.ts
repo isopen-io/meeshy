@@ -178,14 +178,31 @@ describe('une alerte de sécurité sous Ne pas déranger', () => {
     jest.useRealTimers();
   });
 
-  it('une connexion depuis un appareil inconnu est écrite et prévient par e-mail', async () => {
+  it('une connexion depuis un appareil inconnu est écrite ; son e-mail part de la porte de connexion (#21220)', async () => {
     const { prisma, service, email } = makeWorld();
 
     const result = await service.createLoginNewDeviceNotification({ recipientUserId: 'u1' });
 
     expect(result).not.toBeNull();
     expect(prisma.notification.create).toHaveBeenCalledTimes(1);
-    expect(email.sendLoginAlertEmail).toHaveBeenCalledTimes(1);
+    expect(email.sendLoginAlertEmail).not.toHaveBeenCalled();
+    expect(email.sendSecurityAlertEmail).not.toHaveBeenCalled();
+  });
+
+  it("#21220 — l'alerte d'appareil inconnu ne consomme pas le seuil des alertes de sécurité", async () => {
+    const { service, email } = makeWorld();
+    const keys = new Set<string>();
+    mockSetnx.mockImplementation(async (key: unknown) => {
+      if (keys.has(String(key))) return false;
+      keys.add(String(key));
+      return true;
+    });
+
+    await service.createLoginNewDeviceNotification({ recipientUserId: 'u1' });
+    await service.createPasswordChangedNotification({ recipientUserId: 'u1' });
+
+    expect(email.sendSecurityAlertEmail).toHaveBeenCalledTimes(1);
+    expect(email.sendSecurityAlertEmail.mock.calls[0]![0]).toMatchObject({ alertType: 'password_changed' });
   });
 
   it('la 2FA désactivée est écrite et prévient par e-mail', async () => {

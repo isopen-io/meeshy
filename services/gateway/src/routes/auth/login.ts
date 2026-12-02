@@ -39,6 +39,7 @@ import {
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes.js';
 import { disconnectSession } from '../../socketio/disconnectSession';
 import { notifyIfLoginFromNewDevice } from './notify-new-device';
+import { announceNewSession } from './announce-new-session';
 import { currentSessionOf } from '../../services/auth/current-session';
 import { pendingSessionTokenFor } from '../../services/auth/email-verification-watch';
 import { sendEmailDomainNotAllowed } from '../../services/auth/email-domain-guard';
@@ -274,6 +275,19 @@ export function registerLoginRoutes(context: AuthRouteContext) {
         }
       ).catch((err: unknown) => logger.error('Notification error login_new_device', err as Error));
 
+      // #21220 — l'e-mail « Nouvelle connexion » part à CHAQUE session, appareil
+      // connu ou non ; la notification ci-dessus reste réservée à l'inconnu.
+      announceNewSession(
+        { users: fastify.prisma?.user, email: fastify.emailService },
+        {
+          userId: user.id,
+          loginMethod: 'password',
+          deviceInfo: requestContext.deviceInfo,
+          ipAddress: requestContext.ip,
+          geoData: requestContext.geoData,
+        }
+      );
+
       // Le jeton NOMME la session qui vient de naître (#4264) : sans ce lien,
       // révoquer cet appareil-ci depuis un autre laissait son JWT passer
       // `POST /refresh` tant qu'une seule session du compte restait valide.
@@ -419,6 +433,19 @@ export function registerLoginRoutes(context: AuthRouteContext) {
           geoData: requestContext.geoData,
         }
       ).catch((err: unknown) => logger.error('Notification error login_new_device 2FA', err as Error));
+
+      // #21220 — l'e-mail « Nouvelle connexion » part à CHAQUE session, appareil
+      // connu ou non ; la notification ci-dessus reste réservée à l'inconnu.
+      announceNewSession(
+        { users: fastify.prisma?.user, email: fastify.emailService },
+        {
+          userId: user.id,
+          loginMethod: 'two_factor',
+          deviceInfo: requestContext.deviceInfo,
+          ipAddress: requestContext.ip,
+          geoData: requestContext.geoData,
+        }
+      );
 
       // Même lien qu'au mot de passe : la seconde porte d'un compte protégé
       // n'a aucune raison d'émettre un jeton plus pauvre (#4264).

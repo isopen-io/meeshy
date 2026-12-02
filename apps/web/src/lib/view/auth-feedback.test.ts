@@ -1,6 +1,7 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 
 import type { ApiFailure, ApiResult } from '../api/http';
+import { loadInterfaceCatalog, translate } from '../i18n-catalog';
 import {
   placeLoginFailure,
   placeMagicLinkValidationFailure,
@@ -25,6 +26,13 @@ import {
 function failure(overrides: Partial<ApiFailure> = {}): ApiFailure {
   return { ok: false, status: 400, error: 'Données invalides', ...overrides };
 }
+
+// `placeLoginFailure` sert désormais depuis le catalogue (101w) : il faut que
+// les langues testées soient chargées avant tout appel.
+beforeAll(async () => {
+  await loadInterfaceCatalog('fr');
+  await loadInterfaceCatalog('en');
+});
 
 describe('placeSignupFailure — le champ vise directement une saisie', () => {
   test('field:"email" ⇒ sous e-mail', () => {
@@ -167,10 +175,10 @@ describe('placeSignupFailure — conflit de numéro (register.ts:301-331)', () =
 });
 
 describe('placeLoginFailure — quatre textes DISTINCTS, jamais vides', () => {
-  const invalid = placeLoginFailure(failure({ status: 401, code: 'INVALID_CREDENTIALS', error: 'Identifiants invalides' }));
-  const locked = placeLoginFailure(failure({ status: 423, code: 'USER_LOCKED', error: 'User Locked Error' }));
-  const throttled = placeLoginFailure(failure({ status: 429, error: 'RATE_LIMIT_EXCEEDED' }));
-  const offline = placeLoginFailure(failure({ status: 0, error: 'Failed to fetch' }));
+  const invalid = placeLoginFailure(failure({ status: 401, code: 'INVALID_CREDENTIALS', error: 'Identifiants invalides' }), 'fr');
+  const locked = placeLoginFailure(failure({ status: 423, code: 'USER_LOCKED', error: 'User Locked Error' }), 'fr');
+  const throttled = placeLoginFailure(failure({ status: 429, error: 'RATE_LIMIT_EXCEEDED' }), 'fr');
+  const offline = placeLoginFailure(failure({ status: 0, error: 'Failed to fetch' }), 'fr');
 
   test('aucun message n’est vide', () => {
     for (const m of [invalid.message, locked.message, throttled.message, offline.message]) {
@@ -186,6 +194,45 @@ describe('placeLoginFailure — quatre textes DISTINCTS, jamais vides', () => {
   test('aucun ne reproduit le texte technique brut du serveur', () => {
     expect(locked.message).not.toContain('User Locked Error');
     expect(throttled.message).not.toContain('RATE_LIMIT_EXCEEDED');
+  });
+});
+
+/**
+ * 101w — le bandeau d'échec de connexion SUIT LA LANGUE D'INTERFACE. Avant ce
+ * lot, `placeLoginFailure` rendait sa prose en français brut sur un écran par
+ * ailleurs entièrement traduit ; un lecteur anglophone lisait du français sur
+ * un identifiant refusé. Témoin DISCRIMINANT (fr ≠ en), seul capable de tomber
+ * si la prose redevenait un littéral.
+ */
+describe('placeLoginFailure — les textes suivent la langue d’interface (101w)', () => {
+  const cases: ReadonlyArray<{ readonly label: string; readonly failure: ApiFailure }> = [
+    { label: 'identifiants', failure: failure({ status: 401, code: 'INVALID_CREDENTIALS', error: 'x' }) },
+    { label: 'verrouillé', failure: failure({ status: 423, code: 'USER_LOCKED', error: 'User Locked Error' }) },
+    { label: 'débit', failure: failure({ status: 429, error: 'RATE_LIMIT_EXCEEDED' }) },
+    { label: 'hors ligne', failure: failure({ status: 0, error: 'Failed to fetch' }) },
+    { label: 'générique', failure: failure({ status: 500, code: 'OOPS', error: 'boom' }) },
+  ];
+
+  for (const { label, failure: f } of cases) {
+    test(`« ${label} » : l'anglais diffère du français et vaut le catalogue`, () => {
+      const fr = placeLoginFailure(f, 'fr').message;
+      const en = placeLoginFailure(f, 'en').message;
+      expect(en).not.toBe(fr);
+      expect(en).not.toContain('réessayez');
+    });
+  }
+
+  test('l’anglais rend EXACTEMENT le texte du catalogue (pas de littéral français masqué)', () => {
+    expect(placeLoginFailure(failure({ status: 401, code: 'INVALID_CREDENTIALS', error: 'x' }), 'en').message).toBe(
+      translate('en', 'login.error.invalidCredentials'),
+    );
+    expect(placeLoginFailure(failure({ status: 0, error: 'x' }), 'en').message).toBe(translate('en', 'login.error.offline'));
+  });
+
+  test('le code d’assistance voyage en PARAMÈTRE du texte générique', () => {
+    const message = placeLoginFailure(failure({ status: 503, code: 'MAINTENANCE', error: 'x' }), 'en').message;
+    expect(message).toBe(translate('en', 'login.error.generic', { code: 'MAINTENANCE' }));
+    expect(message).toContain('MAINTENANCE');
   });
 });
 

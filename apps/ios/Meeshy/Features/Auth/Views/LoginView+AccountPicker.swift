@@ -82,6 +82,7 @@ extension LoginView {
     }
 
     func select(_ account: SavedAccount) {
+        adoptEnvironment(of: account)
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
             selectedAccount = account
             username = account.username

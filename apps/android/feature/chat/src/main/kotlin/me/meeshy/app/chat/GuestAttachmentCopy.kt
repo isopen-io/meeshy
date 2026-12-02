@@ -11,7 +11,7 @@ import me.meeshy.sdk.model.guest.GuestAttachmentKind
 import me.meeshy.sdk.model.guest.GuestAttachmentRefusal
 
 /** Les mots de la feuille d'un invite restreint (iOS `GuestAttachmentCopy`) : memes phrases, memes refus nommes. */
-internal object GuestAttachmentCopy {
+object GuestAttachmentCopy {
     @StringRes
     fun tileLabelRes(kind: GuestAttachmentKind): Int = when (kind) {
         GuestAttachmentKind.TEXT -> R.string.guest_attach_kind_text

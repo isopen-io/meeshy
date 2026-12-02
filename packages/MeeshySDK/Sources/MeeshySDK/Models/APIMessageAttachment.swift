@@ -65,6 +65,11 @@ public struct APIMessageAttachment: Decodable, Sendable {
     /// pour décider si PUBLIER ce média demande confirmation.
     /// @see `PublicationTargetRule.needsCaptureConfirmation`
     public let capturedInApp: Bool?
+    public let origin: ContentOrigin?
+    public let audioKind: AudioKind?
+    /// L'appel que suit une messagerie d'appel manqué (#21180), servi par la passerelle sur la pièce qu'elle a
+    /// gardée `voicemail`. Décodage tolérant : absent, vide ou d'un autre type ⇒ `nil`, jamais une pièce perdue.
+    public let voicemailCallId: String?
 
     // ── View-once / Effects / Blur ──
     public let isViewOnce: Bool?
@@ -136,7 +141,7 @@ public struct APIMessageAttachment: Decodable, Sendable {
         case pageCount, lineCount
         case latitude, longitude
         case uploadedBy, isAnonymous, createdAt
-        case forwardedFromAttachmentId, isForwarded, capturedInApp
+        case forwardedFromAttachmentId, isForwarded, capturedInApp, origin, audioKind, voicemailCallId
         case isViewOnce, maxViewOnceCount, viewOnceCount, isBlurred, effectFlags
         case deliveredToAllAt, viewedByAllAt, downloadedByAllAt
         case listenedByAllAt, watchedByAllAt
@@ -190,6 +195,9 @@ public struct APIMessageAttachment: Decodable, Sendable {
         self.forwardedFromAttachmentId = try c.decodeIfPresent(String.self, forKey: .forwardedFromAttachmentId)
         self.isForwarded = try c.decodeIfPresent(Bool.self, forKey: .isForwarded)
         self.capturedInApp = try c.decodeIfPresent(Bool.self, forKey: .capturedInApp)
+        self.origin = ContentOrigin(wire: (try? c.decodeIfPresent(String.self, forKey: .origin)) ?? nil)
+        self.audioKind = AudioKind(wire: (try? c.decodeIfPresent(String.self, forKey: .audioKind)) ?? nil)
+        self.voicemailCallId = AudioKind.callId(wire: (try? c.decodeIfPresent(String.self, forKey: .voicemailCallId)) ?? nil)
         self.isViewOnce = try c.decodeIfPresent(Bool.self, forKey: .isViewOnce)
         self.maxViewOnceCount = try c.decodeIfPresent(Int.self, forKey: .maxViewOnceCount)
         self.viewOnceCount = try c.decodeIfPresent(Int.self, forKey: .viewOnceCount)

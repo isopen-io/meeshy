@@ -438,7 +438,7 @@ extension UniversalComposerBar {
         // ici. Ce qui ferait dépasser la limite part en `.txt` et le champ
         // retrouve son texte d'avant — jamais un texte perdu, jamais un
         // message refusé. Une frappe n'insère jamais 500 unités d'un coup.
-        guard let onIngest,
+        guard let onIngest = pasteSink?.ingest ?? onIngest,
               PastedContentRouter.length(newText) > pasteLimit,
               let run = PastedContentRouter.insertion(from: previous, to: newText),
               PastedContentRouter.length(run.inserted) >= Self.pasteInsertionFloor,

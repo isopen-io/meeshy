@@ -140,6 +140,15 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
     public let protectionFlags: UInt32?
     public let ephemeralDuration: Int?
     public let createdAt: Date
+    public var origin: String?
+    /// Comment chaque fichier de la ligne est né et ce qu'est un audio (#21179), aligné par index sur
+    /// `localMediaPaths` ou `localAudioPaths` : le rejeu le redéclare au téléversement.
+    public var mediaProvenances: [UploadProvenance]?
+
+    public func mediaProvenance(at index: Int) -> UploadProvenance {
+        guard let provenances = mediaProvenances, provenances.indices.contains(index) else { return .none }
+        return provenances[index]
+    }
 
     /// Le nom d'origine du fichier `index` de la ligne, s'il est connu.
     public func originalMediaName(at index: Int) -> String? {
@@ -230,6 +239,7 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
         localAudioPaths: [String]? = nil,
         localMediaPaths: [String]? = nil,
         localMediaOriginalNames: [String?]? = nil,
+        mediaProvenances: [UploadProvenance]? = nil,
         location: SharedPlace? = nil,
         sticker: MessageSticker? = nil,
         copyAttachmentsFromClientMessageId: String? = nil,
@@ -257,6 +267,7 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
         self.localAudioPaths = localAudioPaths
         self.localMediaPaths = localMediaPaths
         self.localMediaOriginalNames = localMediaOriginalNames
+        self.mediaProvenances = mediaProvenances
         self.location = location
         self.sticker = sticker
         self.copyAttachmentsFromClientMessageId = copyAttachmentsFromClientMessageId
@@ -291,6 +302,8 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
         case protectionFlags
         case ephemeralDuration
         case createdAt
+        case origin
+        case mediaProvenances
     }
 
     public init(from decoder: Decoder) throws {
@@ -322,6 +335,8 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
         self.protectionFlags = try c.decodeIfPresent(UInt32.self, forKey: .protectionFlags)
         self.ephemeralDuration = try c.decodeIfPresent(Int.self, forKey: .ephemeralDuration)
         self.createdAt = try c.decode(Date.self, forKey: .createdAt)
+        self.origin = try c.decodeIfPresent(String.self, forKey: .origin)
+        self.mediaProvenances = (try? c.decodeIfPresent([UploadProvenance].self, forKey: .mediaProvenances)) ?? nil
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -350,6 +365,8 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
         try c.encodeIfPresent(protectionFlags, forKey: .protectionFlags)
         try c.encodeIfPresent(ephemeralDuration, forKey: .ephemeralDuration)
         try c.encode(createdAt, forKey: .createdAt)
+        try c.encodeIfPresent(origin, forKey: .origin)
+        try c.encodeIfPresent(mediaProvenances, forKey: .mediaProvenances)
     }
 }
 

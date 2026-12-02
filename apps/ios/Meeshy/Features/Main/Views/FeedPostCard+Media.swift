@@ -70,41 +70,6 @@ extension FeedPostCard {
         }
     }
 
-    // Compact media preview for a reposted POST/STATUS quote block (RF1). Reuses
-    // `galleryImageView` (image fill + video play glyph / audio waveform overlay)
-    // bounded to a short thumbnail, with a "+N" badge when the repost carries more
-    // than one media. No tap gesture and no AVPlayer: the enclosing repost Button
-    // already routes the tap to the ORIGINAL reposted post, so the media is hidden
-    // from VoiceOver (the Button is the interactive element).
-    @ViewBuilder
-    func repostMediaPreview(_ model: FeedPostCard.RepostMediaPreview) -> some View {
-        ZStack(alignment: .bottomTrailing) {
-            galleryImageView(model.primary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 160)
-                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
-
-            if model.count > 1 {
-                Text("+\(model.count - 1)")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, MeeshySpacing.xsPlus)
-                    .padding(.vertical, MeeshySpacing.xxs)
-                    .background(Capsule().fill(Color.black.opacity(0.6)))
-                    .padding(MeeshySpacing.sm)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    // Gallery-specific image view (no individual rounding)
-    /// Délégation mince vers `FeedMediaTile` (#4096) : le visuel d'un média de
-    /// carte est décrit à UN seul endroit, que le carrousel et l'aperçu d'une
-    /// republication montent tous deux.
-    func galleryImageView(_ media: FeedMedia) -> some View {
-        FeedMediaTile(media: media)
-    }
-
     /// **Ouvrir le plein écran d'une SCÈNE** — sans média d'entrée, parce
     /// qu'un canvas n'en a pas forcément un : un texte, un dessin, des stickers
     /// ou un simple fond de couleur se rejouent aussi bien. Le site unique

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:game": {
+      "resDir": "feature/game/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "game.mission.personal.window",
+          "androidName": "game_mission_personal_window",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.mission.personal.outside",
+          "androidName": "game_mission_personal_outside",
+          "status": "candidate"
+        }
+      ]
+    }
+  }
+}

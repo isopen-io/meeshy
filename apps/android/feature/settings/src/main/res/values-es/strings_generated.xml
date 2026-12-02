@@ -226,6 +226,9 @@
     <string name="sessions_timezone">Zona horaria: %1$s</string>
     <string name="sessions_unknown_device">Dispositivo desconocido</string>
     <string name="settings_about_meeshy">Meeshy</string>
+    <string name="settings_account_row_current">Cuenta actual</string>
+    <string name="settings_account_row_signed_in">Sesión iniciada</string>
+    <string name="settings_accounts_add">Añadir una cuenta</string>
     <string name="settings_active_sessions">Sesiones activas</string>
     <string name="settings_back">Atrás</string>
     <string name="settings_blocked_users">Usuarios bloqueados</string>
@@ -300,6 +303,8 @@
     <string name="settings_share_links">Enlaces para compartir</string>
     <string name="settings_starred_messages">Mensajes destacados</string>
     <string name="settings_storage">Almacenamiento</string>
+    <string name="settings_switch_account_message">Pasa de una cuenta a otra sin cerrar sesión.</string>
+    <string name="settings_switch_account_title">Cambiar de cuenta</string>
     <string name="settings_terms_of_service">Términos de servicio</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_theme_dark">Oscuro</string>

@@ -29,13 +29,14 @@ internal class PasteContentReceiver(
     private val ioDispatcher: CoroutineDispatcher,
     private val onPickFile: (file: File, fileName: String, mimeType: String?) -> Unit,
     private val onRejected: () -> Unit,
+    private val onPastedText: () -> Unit = {},
     private val maxBytes: Long = MAX_BYTES,
 ) : OnReceiveContentListener {
 
     override fun onReceiveContent(view: View, payload: ContentInfoCompat): ContentInfoCompat? {
         val clip = payload.clip
         val mimes = (0 until clip.description.mimeTypeCount).map { clip.description.getMimeType(it) }
-        if (PastedContentRouter.classify(mimes) == PastedKind.Text) return payload
+        if (PastedContentRouter.classify(mimes) == PastedKind.Text) return payload.also { onPastedText() }
         val parts = payload.partition { it.uri != null }
         val rest = parts.second
         val items = parts.first?.clip ?: return rest

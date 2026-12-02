@@ -301,7 +301,12 @@
     <string name="kit_field_clear">Löschen</string>
     <string name="kit_field_count">%1$s von %2$s Zeichen</string>
     <string name="kit_field_limit_reached">Zeichenlimit erreicht</string>
+    <string name="kit_object_menu_dismiss">Menü schließen</string>
     <string name="kit_progress_ring_busy">In Bearbeitung</string>
+    <string name="kit_progress_ring_countdown_continuous">dauerhaft</string>
+    <string name="kit_progress_ring_countdown_hours">noch %1$d Std. %2$02d</string>
+    <string name="kit_progress_ring_countdown_minutes">noch %1$d Min.</string>
+    <string name="kit_progress_ring_countdown_over">beendet</string>
     <string name="language_strip_more">Weitere Sprachen</string>
     <string name="lentille_mode_menu_selected">ausgewählt</string>
     <string name="live_location_sharing_by">%1$s teilt seinen Standort</string>

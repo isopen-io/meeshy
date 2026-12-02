@@ -38,7 +38,19 @@ describe('la semaine du défi se lit sous garde', () => {
       eligible: true,
       proposals: [offer('group-messages', 20, 60), offer('group-voice', 3, 9), offer('group-reactions', 10, 30)],
       chosen: null,
+      progress: null,
     });
+  });
+
+  test('l’avancée du défi retenu se lit (#21154)', () => {
+    const progress = { total: 4, mine: 2, commonTarget: 9, done: false, sign: false };
+    expect(decodeGroupChallengeWeek(week({ chosen: offer('group-voice', 3, 9), progress }))?.progress).toEqual(progress);
+  });
+
+  test('une avancée illisible est absente, la semaine reste lisible', () => {
+    const decoded = decodeGroupChallengeWeek(week({ chosen: offer('group-voice', 3, 9), progress: { total: 4, mine: -1, done: 'oui' } }));
+    expect(decoded?.chosen).toEqual(offer('group-voice', 3, 9));
+    expect(decoded?.progress).toBeNull();
   });
 
   test('le défi choisi se lit', () => {

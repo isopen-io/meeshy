@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isEndToEndMode } from './e2eePlaintextAdmission';
+import { isAdmittedVoicemail } from '@meeshy/shared/utils/voicemail';
 import { MESSAGE_ATTACHMENT_ORDER } from '../attachments/attachmentIncludes';
 import {
   maskedAttachment,
@@ -239,6 +240,7 @@ type BannerAttachmentRow = {
   readonly originalName?: string | null;
   readonly pageCount?: number | null;
   readonly lineCount?: number | null;
+  readonly audioKind?: string | null;
 };
 
 /**
@@ -256,6 +258,7 @@ function bannerAttachmentOf(att: BannerAttachmentRow): NotificationAttachmentSum
       originalName: att.originalName,
       pageCount: att.pageCount,
       lineCount: att.lineCount,
+      ...(att.audioKind ? { audioKind: att.audioKind } : {}),
     };
   }
   const contactName = contactCardNameFromFileName(att.originalName);
@@ -570,8 +573,11 @@ export async function notifyMessageRecipients(params: {
         thumbnailUrl: true,
         // #14309 — ce que la synthèse du corps compte : pages d'un document, lignes d'un texte.
         pageCount: true, lineCount: true,
+        // #21180 — une messagerie ADMISE (nature et appel posés à la liaison) s'annonce comme telle.
+        audioKind: true, voicemailCallId: true,
       },
     });
+    const voicemailType = attachments.some(isAdmittedVoicemail) ? { notificationType: 'voicemail' as const } : {};
 
     const first = attachments[0];
 
@@ -923,6 +929,7 @@ export async function notifyMessageRecipients(params: {
           // Cycle 128 — les candidates de PISTE. L'élection est par lecteur, et
           // elle suit la langue du texte SERVI : cf. `servedAttachmentMedia`.
           attachmentTracks,
+          ...voicemailType,
         })
       );
 
