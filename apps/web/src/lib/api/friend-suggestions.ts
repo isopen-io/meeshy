@@ -121,17 +121,6 @@ export const personOfSuggestion = (suggestion: FriendSuggestion): PersonSummary 
   avatar: suggestion.avatarUrl,
 });
 
-/**
- * LES DEUX ADRESSES, EN ATTENDANT LE CATALOGUE — `directory.suggestions` et
- * `directory.suggestionsByUserIdDismiss` n'y sont pas encore générées (la
- * route s'écrit en parallèle, #21314). Elles se dérivent du groupe `directory`
- * du catalogue, jamais d'une adresse écrite en dur ; elles se remplacent par
- * les deux entrées générées dès qu'elles existent.
- */
-const DIRECTORY_BASE = directoryEndpoints.people.slice(0, -'people'.length);
-export const suggestionsPath = `${DIRECTORY_BASE}suggestions`;
-export const suggestionDismissPath = (userId: string): string => `${suggestionsPath}/${encodeURIComponent(userId)}/dismiss`;
-
 export const FRIEND_SUGGESTIONS_QUERY_KEY = [...FRIENDS_QUERY_PREFIX, 'suggestions'] as const;
 
 export async function loadFriendSuggestions(
@@ -143,7 +132,7 @@ export async function loadFriendSuggestions(
   }
   const result = await params.transport.request<unknown>({
     method: 'GET',
-    path: suggestionsPath,
+    path: directoryEndpoints.suggestions,
     ...(params.signal === undefined ? {} : { signal: params.signal }),
   });
   if (!result.ok) return result;
@@ -156,7 +145,7 @@ export async function dismissFriendSuggestion(deps: FriendRequestsDeps, userId: 
     const { fixtureDismissFriendSuggestion } = await import('./fixtures-friend-suggestions');
     return fixtureDismissFriendSuggestion(userId);
   }
-  const result = await deps.transport.request<unknown>({ method: 'POST', path: suggestionDismissPath(userId) });
+  const result = await deps.transport.request<unknown>({ method: 'POST', path: directoryEndpoints.suggestionsByUserIdDismiss(userId) });
   return result.ok ? { ok: true, data: null } : result;
 }
 

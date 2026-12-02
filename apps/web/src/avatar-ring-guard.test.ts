@@ -42,6 +42,7 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'routes/profile-sections.tsx', combien: 1, pourquoi: ANNEAU_HOTE },
   { fichier: 'routes/user-profile-header.tsx', combien: 1, pourquoi: ANNEAU_HOTE },
   { fichier: 'components/mood-page.tsx', combien: 1, pourquoi: ANNEAU_HOTE },
+  { fichier: 'components/friend-suggestions-strip.tsx', combien: 1, pourquoi: 'la carte d’une suggestion d’ami : le contrat (`FriendSuggestionSchema`, #21314) ne sert que nom, identifiant et photo, aucun décor' },
   { fichier: 'components/device-account-list.tsx', combien: 1, pourquoi: 'les comptes mémorisés sur l’appareil : la carte locale ne garde que nom et photo, et le compte actif a déjà son disque' },
   { fichier: 'routes/onboarding-visuals.tsx', combien: 1, pourquoi: 'illustration décorative de l’arrivée (`aria-hidden`) — le visage du nouveau compte, sans décor équipé à ce stade' },
   { fichier: 'routes/onboarding-profile.tsx', combien: 1, pourquoi: 'l’aperçu de « Montre-toi » (#17237) — la photo que le nouveau compte pose, sans décor équipé à ce stade' },

@@ -1,5 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, test } from 'bun:test';
+import * as directoryEndpoints from '@meeshy/shared/api/endpoints/directory';
 import {
   FRIEND_SUGGESTION_REASON_KINDS,
   FriendSuggestionsResponseSchema,
@@ -15,8 +16,6 @@ import {
   dismissFriendSuggestion,
   loadFriendSuggestions,
   primaryReasonOf,
-  suggestionDismissPath,
-  suggestionsPath,
   type FriendSuggestionsResponse,
 } from './friend-suggestions';
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
@@ -134,17 +133,16 @@ describe('la raison principale est celle du contrat', () => {
 });
 
 describe('les deux adresses', () => {
-  test('lire appelle le groupe `directory`, écarter encode l’identifiant', async () => {
+  test('lire et écarter appellent les entrées du catalogue `directory`, l’identifiant encodé', async () => {
     const reading = transportServing({ ok: true, data: wire() });
     const loaded = await loadFriendSuggestions({ source: 'gateway', transport: reading.transport });
     expect(loaded.ok && loaded.data.suggestions[0]?.id).toBe('u-lea');
-    expect(reading.calls.map((call) => [call.method, call.path])).toEqual([['GET', suggestionsPath]]);
-    expect(suggestionsPath.endsWith('/directory/suggestions')).toBe(true);
+    expect(reading.calls.map((call) => [call.method, call.path])).toEqual([['GET', directoryEndpoints.suggestions]]);
 
     const dismissing = transportServing({ ok: true, data: null });
     await dismissFriendSuggestion({ source: 'gateway', transport: dismissing.transport }, 'u/1');
-    expect(dismissing.calls.map((call) => [call.method, call.path])).toEqual([['POST', suggestionDismissPath('u/1')]]);
-    expect(suggestionDismissPath('u/1').endsWith('/directory/suggestions/u%2F1/dismiss')).toBe(true);
+    expect(dismissing.calls.map((call) => [call.method, call.path])).toEqual([['POST', directoryEndpoints.suggestionsByUserIdDismiss('u/1')]]);
+    expect(dismissing.calls[0]?.path.endsWith('/directory/suggestions/u%2F1/dismiss')).toBe(true);
   });
 
   test('une charge illisible est un échec, jamais une liste vide inventée', async () => {

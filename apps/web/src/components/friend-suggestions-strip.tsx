@@ -78,7 +78,7 @@ function SuggestionCard({
           params={{ username: suggestion.username }}
           draggable={false}
           data-suggestion-profile
-          className={`grid w-full justify-items-center gap-1 rounded-hero ${FOCUS}`}
+          className={`btn-press grid w-full justify-items-center gap-1 rounded-hero ${FOCUS}`}
           style={{ outlineColor: BRAND }}
         >
           {identity}
@@ -90,7 +90,7 @@ function SuggestionCard({
         data-suggestion-dismiss
         aria-label={translate(language, 'friends.suggestions.dismissLabel', { name })}
         onClick={() => onDismiss(suggestion)}
-        className={`absolute top-0 end-0 grid size-11 place-items-center rounded-full ${FOCUS}`}
+        className={`btn-press absolute top-0 end-0 grid size-11 place-items-center rounded-full ${FOCUS}`}
         style={{ color: INK_2, outlineColor: BRAND }}
       >
         <Glyph name="x" size={14} />

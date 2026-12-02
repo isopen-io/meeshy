@@ -138,6 +138,16 @@ const friendsDoor = async (page) => {
   return { ...state, ink };
 };
 
+/** La suggestion `userId` prend la relation `kind` dans sa section, dans le délai d'un geste. */
+const suggestionBecomes = (page, userId, kind) =>
+  page
+    .waitForFunction(
+      ([id, expected]) => document.querySelector(`[data-friends-section="suggestions"] [data-suggestion="${id}"]`)?.dataset.relationship === expected,
+      [userId, kind],
+      { timeout: INSTANT_MS, polling: 16 },
+    )
+    .then(() => true, () => false);
+
 const sectionsOf = (page) => ids(page, '[data-friends-section]', 'data-friends-section');
 
 const within = (page, predicate, arg, ms) =>
@@ -315,11 +325,11 @@ try {
       );
       await page.waitForTimeout(TAP_SETTLE_MS);
       await page.click('[data-suggestion="u-selma"] [data-connection="none"]');
-      const suggestionPending = await within(page, () => document.querySelector('[data-friends-section="suggestions"] [data-suggestion="u-selma"]')?.getAttribute('data-relationship') === 'pendingSent', null, INSTANT_MS);
-      check(suggestionPending, `${label} : « Ajouter » passe la suggestion « En attente » SUR PLACE, au geste (< ${INSTANT_MS} ms)`);
+      check(await suggestionBecomes(page, 'u-selma', 'pendingSent'), `${label} : « Ajouter » passe la suggestion « En attente » SUR PLACE, au geste (< ${INSTANT_MS} ms)`);
+      const sentNames =
+        (await waitForValueSettled(page, () => [...document.querySelectorAll('[data-request-list="sent"] [data-person-name]')].map((el) => el.textContent))) ?? ['(liste instable)'];
+      check(!sentNames.includes('Selma Okoye') && sentNames.length > 0, `${label} : la personne ajoutée depuis « Suggestions » n'est pas doublée dans « En attente » (${JSON.stringify(sentNames)})`);
       await page.waitForTimeout(TAP_SETTLE_MS);
-      const sentNames = await page.$$eval('[data-request-list="sent"] [data-person-name]', (els) => els.map((el) => el.textContent));
-      check(!sentNames.includes('Selma Okoye'), `${label} : la personne ajoutée depuis « Suggestions » n'est pas doublée dans « En attente » (${JSON.stringify(sentNames)})`);
       await page.click('[data-suggestion="u-tiago"] [data-suggestion-dismiss]');
       check(await within(page, () => document.querySelector('[data-suggestion="u-tiago"]') === null, null, INSTANT_MS), `${label} : écarter retire la suggestion au geste`);
 
@@ -378,7 +388,19 @@ try {
       // ------------------------------------------------ 6 bis. les adresses d'avant
       await page.goto(`${BASE}/discover?onglet=requests&demandes=sent`, { waitUntil: 'load' });
       await page.waitForSelector('[data-friends-section="sent"]');
-      await page.waitForTimeout(300);
+      /* Le FAIT attendu, jamais un délai : la section visée entre dans le champ
+         (les sections du dessus arrivent après elle et la repoussent d'abord). */
+      await page
+        .waitForFunction(
+          () => {
+            const frameBox = document.getElementById('contenu')?.getBoundingClientRect();
+            const box = document.querySelector('[data-friends-section="sent"]')?.getBoundingClientRect();
+            return frameBox !== undefined && box !== undefined && document.querySelector('[data-friends-section="suggestions"]') !== null && box.top >= frameBox.top - 1 && box.top < frameBox.bottom;
+          },
+          null,
+          { timeout: 3000 },
+        )
+        .catch(() => null);
       const oldAddress = await page.evaluate(() => {
         const frame = document.getElementById('contenu');
         const target = document.querySelector('[data-friends-section="sent"]');

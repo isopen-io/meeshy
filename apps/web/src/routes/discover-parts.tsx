@@ -98,7 +98,7 @@ export function DiscoverHeader({ language, view = 'friends' }: { readonly langua
               to="discover"
               search={{ [DISCOVER_TAB_PARAM]: list }}
               data-friends-list={list}
-              className={`grid shrink-0 place-items-center rounded-chip px-1 ${FOCUS}`}
+              className={`btn-press grid shrink-0 place-items-center rounded-chip px-1 ${FOCUS}`}
               style={{ minHeight: 44, outlineColor: BRAND }}
             >
               <span className={`flex h-[30px] items-center whitespace-nowrap rounded-chip px-2.5 text-caption font-semibold ${BRAND_INK}`} style={{ backgroundColor: FIELD_FILL }}>
@@ -363,7 +363,7 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
           data-suggestion-dismiss
           aria-label={translate(language, 'friends.suggestions.dismissLabel', { name })}
           onClick={() => onDismiss(person)}
-          className={`grid size-11 shrink-0 place-items-center rounded-full ${FOCUS}`}
+          className={`btn-press grid size-11 shrink-0 place-items-center rounded-full ${FOCUS}`}
           style={{ color: INK_2, outlineColor: BRAND }}
         >
           <Glyph name="x" size={14} />
@@ -376,7 +376,7 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
           data-suggestion-message
           aria-label={translate(language, 'friends.suggestions.messageLabel', { name })}
           onClick={() => onMessage(person)}
-          className={`grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
+          className={`btn-press grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
           style={{ minHeight: 44, outlineColor: BRAND }}
         >
           <span
