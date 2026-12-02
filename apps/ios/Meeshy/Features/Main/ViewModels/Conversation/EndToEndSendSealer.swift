@@ -237,9 +237,12 @@ struct EndToEndSendSealer {
     }
 
     /// Ce que la reprise reçoit d'un envoi chiffré : il n'a ni repli socket ni file.
-    static let sealedPlaceholderPayload = SealedOutgoingPayload(
-        request: SendMessageRequest(content: nil, isEncrypted: true, encryptionMode: E2EEWire.mode), content: nil, isEncrypted: true
-    )
+    static func sealedPlaceholderPayload(clientMessageId: MessageID) -> SealedOutgoingPayload {
+        SealedOutgoingPayload(
+            request: SendMessageRequest(content: nil, isEncrypted: true, encryptionMode: E2EEWire.mode, clientMessageId: clientMessageId.rawValue),
+            content: nil, isEncrypted: true
+        )
+    }
 
     /// La bulle reste au fil, en échec et renvoyable ; l'interface dit pourquoi.
     func refuse(

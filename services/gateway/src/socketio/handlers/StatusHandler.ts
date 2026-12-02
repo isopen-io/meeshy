@@ -314,7 +314,12 @@ export class StatusHandler {
   }
 
   /**
-   * PRIVACY: socket ids to exclude from a typing broadcast.
+   * PRIVACY: the identity rooms (`ROOMS.user(id)`) to exclude from a typing
+   * broadcast — GLOBAL across gateway instances (#16800). A socket id names only
+   * what THIS process knows; a user room resolves on every node the Redis
+   * adapter delivers to, so a hidden member is excluded wherever their devices
+   * are attached. For the same reason the candidates are every registered
+   * participant, never this node's `connectedUsers`.
    *
    * - The bidirectional BLOCKING rule already enforced on the presence channel
    *   (`_broadcastUserStatus` in MeeshySocketIOManager): typing is a more

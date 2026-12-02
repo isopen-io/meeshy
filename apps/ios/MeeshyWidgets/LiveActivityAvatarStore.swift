@@ -9,9 +9,15 @@ nonisolated enum LiveActivityAvatarStoreError: Error, Equatable {
 }
 
 nonisolated struct LiveActivityAvatarStore: Sendable {
+    /// Une étagère par activité : le balayage de l'une (au lancement de
+    /// l'appel, à la fin d'un vocal) ne retire jamais les photos de l'autre.
+    nonisolated enum Shelf: String, Sendable {
+        case call = "LiveActivityAvatars"
+        case voicePlayback = "LiveActivityVoicePlaybackAvatars"
+    }
+
     static let appGroupIdentifier = "group.me.meeshy.apps"
     static let maxPixelSize = 132
-    private static let directoryName = "LiveActivityAvatars"
     private static let maxIdentifierLength = 64
     /// Lisible appareil verrouillé après le premier déverrouillage : l'îlot
     /// d'appel se peint écran éteint.
@@ -23,10 +29,14 @@ nonisolated struct LiveActivityAvatarStore: Sendable {
         self.directory = directory
     }
 
-    static func appGroup() -> Self? {
+    init(root: URL, shelf: Shelf) {
+        self.init(directory: root.appendingPathComponent(shelf.rawValue, isDirectory: true))
+    }
+
+    static func appGroup(_ shelf: Shelf = .call) -> Self? {
         FileManager.default
             .containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)
-            .map { Self(directory: $0.appendingPathComponent(directoryName, isDirectory: true)) }
+            .map { Self(root: $0, shelf: shelf) }
     }
 
     func fileURL(forActivityID activityID: String) -> URL? {

@@ -23,7 +23,14 @@ export type StudioPublishedEvent = {
  * la même façon. */
 export type StudioPublishOutcome =
   | { readonly kind: 'published'; readonly postIds: readonly string[] }
-  | { readonly kind: 'failed'; readonly failure: StudioFailureKey; readonly published: number; readonly total: number }
+  | {
+      readonly kind: 'failed';
+      readonly failure: StudioFailureKey;
+      readonly published: number;
+      readonly total: number;
+      /** Les médias que la passerelle a balayés (#13422) — l'appareil les renvoie. */
+      readonly sweptMediaIds?: readonly string[];
+    }
   | { readonly kind: 'aborted'; readonly published: number; readonly total: number };
 
 /**
@@ -60,7 +67,9 @@ export async function runStudioPublish(params: {
     const result = await params.publish(publication);
     if (!result.ok && result.code === 'ABORTED' && stopped()) return { kind: 'aborted', published: postIds.length, total };
     if (!result.ok) {
-      return { kind: 'failed', failure: studioFailureKey(result, 'publish') ?? 'story.studio.failure.network', published: postIds.length, total };
+      const failure = studioFailureKey(result, 'publish') ?? 'story.studio.failure.network';
+      const swept = failure === 'story.studio.failure.mediaExpired' ? { sweptMediaIds: result.mediaIds ?? [] } : {};
+      return { kind: 'failed', failure, published: postIds.length, total, ...swept };
     }
     postIds.push(result.data.id);
     params.onPublished?.({ pageIds: publication.pageIds, postId: result.data.id, published: postIds.length, total });

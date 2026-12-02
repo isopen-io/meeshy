@@ -105,6 +105,16 @@ describe('runStudioPublish — séquentiel, dans l’ordre, arrêt à la premiè
     expect(calls).toEqual(['page-1']);
   });
 
+  test('un média balayé par le serveur (400 MEDIA_NOT_CLAIMED, #13422) : l’échec NOMME les médias à renvoyer', async () => {
+    const plan = readyPlan(['page-1', 'page-2']);
+    const publish = async (input: StudioPublication): Promise<ApiResult<{ readonly id: string }>> =>
+      input.pageIds[0] === 'page-2' ? { ok: false, status: 400, error: 'balayé', code: 'MEDIA_NOT_CLAIMED', mediaIds: ['pm-9'] } : ok(`p-${input.pageIds[0]}`);
+
+    const outcome = await runStudioPublish({ plan, publish });
+
+    expect(outcome).toEqual({ kind: 'failed', failure: 'story.studio.failure.mediaExpired', published: 1, total: 2, sweptMediaIds: ['pm-9'] });
+  });
+
   test('une requête ANNULÉE (sans cause propre) se dit « réseau indisponible » — jamais un échec muet', async () => {
     const plan = readyPlan(['page-1']);
     const publish = async (): Promise<ApiResult<{ readonly id: string }>> => ({ ok: false, status: 0, error: 'annulée', code: 'ABORTED' });

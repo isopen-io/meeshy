@@ -10,12 +10,14 @@ import type { CanvasDocument } from '@/lib/canvas/document';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { entityImageAspect, type EntityImageFormat } from '@/lib/profile/entity-image-format';
+import { keyboardPlacement } from '@/lib/profile/entity-image-placement';
 import { keyboardPose } from '@/lib/stories/studio-grip';
 import { STORY_PLAIN_BACKGROUND } from '@/lib/stories/story-document';
 import type { QuickCaptureHintLine } from '@/lib/stories/studio-quick-capture';
 import { StudioStageGestures, type StudioStageCapture, type StudioStageObject } from '@/routes/story-compose-stage';
 import { ViewfinderMark } from '@/routes/story-compose-scene-marks';
 import { StudioTextInput } from '@/routes/story-compose-text-input';
+import type { StudioPlacement } from '@/routes/use-entity-image-placement';
 
 const ScenePlayer = lazy(() => import('@/components/scene-player'));
 
@@ -125,6 +127,7 @@ export function StudioScene({
   objects,
   capture = null,
   format,
+  placement,
 }: {
   readonly lang: InterfaceLanguage;
   readonly stageRef: RefObject<HTMLDivElement | null>;
@@ -155,6 +158,8 @@ export function StudioScene({
   readonly capture?: StudioSceneCapture | null;
   /** UNE IMAGE D'IDENTITÉ (#17256) — la carte prend ses proportions. */
   readonly format?: EntityImageFormat;
+  /** ON PLACE SA PHOTO DANS LE CADRE (#17266) — doigt, souris et clavier. */
+  readonly placement?: StudioPlacement | undefined;
 }) {
   const ratio = format === undefined ? 9 / 16 : entityImageAspect(format);
   return (
@@ -237,7 +242,23 @@ export function StudioScene({
               editing={objects.editing ?? null}
               capture={capture}
               {...(objects.onBackgroundMenu !== undefined ? { onBackgroundMenu: objects.onBackgroundMenu } : {})}
+              placement={placement}
             />
+            {/* La voie du CLAVIER du placement (#17266) : flèches et `+` / `−`. */}
+            {placement !== undefined ? (
+              <button
+                type="button"
+                className="sr-only"
+                data-entity-image-placement
+                aria-label={translate(lang, 'story.studio.placement.photo')}
+                onKeyDown={(event) => {
+                  const change = keyboardPlacement(event.key, event.shiftKey);
+                  if (change === null) return;
+                  event.preventDefault();
+                  placement.nudge(change);
+                }}
+              />
+            ) : null}
             {capture !== null ? <StudioQuickCaptureHint lang={lang} capture={capture} /> : null}
             {/* La voie du CLAVIER vers le menu du fond (#8716) — un clavier ne
                 tient pas un doigt : le menu s'ouvre au centre de la carte. */}

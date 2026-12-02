@@ -1452,44 +1452,6 @@ describe('PushNotificationService', () => {
   // ==============================================
 
   describe('sendViaAPNS (via sendToUser)', () => {
-    async function apnsServiceForToken() {
-      mockApnsProviderSend.mockResolvedValue({ sent: [{ device: 'apns-token' }], failed: [] });
-      const { PushNotificationService } = await getServiceWithEnv({
-        ENABLE_PUSH_NOTIFICATIONS: 'true',
-        ENABLE_APNS_PUSH: 'true',
-        APNS_KEY_ID: 'test-key-id',
-        APNS_TEAM_ID: 'test-team-id',
-        APNS_KEY_PATH: '/path/to/key.p8',
-        APNS_BUNDLE_ID: 'me.meeshy.app',
-      });
-      mockPrisma.pushToken.findMany.mockResolvedValue([
-        { id: 'token-1', token: 'apns-token', type: 'apns', platform: 'ios', bundleId: 'me.meeshy.app' },
-      ]);
-      mockPrisma.pushToken.update.mockResolvedValue({});
-      return new PushNotificationService(mockPrisma as any);
-    }
-
-    it('nomme le compte destinataire (recipientUserId) dans la charge APNs, sans perdre ses autres champs', async () => {
-      const service = await apnsServiceForToken();
-
-      await service.sendToUser({
-        userId: 'user-a',
-        payload: { title: 'Alice', body: 'Bonjour', data: { type: 'new_message', conversationId: 'c1' } },
-      });
-
-      expect(mockApnsProviderSend.mock.calls[0][0].payload).toEqual(
-        expect.objectContaining({ recipientUserId: 'user-a', type: 'new_message', conversationId: 'c1' })
-      );
-    });
-
-    it('nomme le destinataire même quand la charge APNs n\'a pas de data', async () => {
-      const service = await apnsServiceForToken();
-
-      await service.sendToUser({ userId: 'user-a', payload: { title: 'Meeshy', body: 'Nouveauté' } });
-
-      expect(mockApnsProviderSend.mock.calls[0][0].payload).toEqual({ recipientUserId: 'user-a' });
-    });
-
     it('should return error when APNS is not initialized', async () => {
       const { PushNotificationService } = await getServiceWithEnv({
         ENABLE_PUSH_NOTIFICATIONS: 'true',

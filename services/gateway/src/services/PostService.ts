@@ -11,6 +11,7 @@ import { postWebUrl } from './posts/postWebUrl';
 import { STORY_VIEW_RESET } from './posts/postCounters';
 import { readPostViews, readViewerInteractions, type ViewerListRequest } from './posts/viewerEngagement';
 import { claimableMediaWhere, describeClaimShortfall } from './posts/mediaOwnership';
+import { requirePublishableMedia } from './posts/unpublishableMedia';
 import { claimPublicationMedia, publishableMedia } from './posts/siblingPublicationMedia';
 import { borrowedSoundReelEntries } from './posts/storyReelCompanion';
 import { applyMediaOrder } from './posts/mediaOrder';
@@ -40,6 +41,7 @@ import { attachReferenceAccess } from './posts/referenceAccess';
 import { remapStoryEffectsMediaIds } from './posts/storyEffectsMediaRemap';
 import { withBackgroundMediaUrls } from './posts/storyBackgroundMediaUrl';
 import { storyEffectsWithoutCredits } from './posts/repostCreditChips';
+import { newPublicationStoryEffects } from './posts/removedBorrowedSounds';
 import { isContentDerivedFromTextObjects, storyTextObjectText } from './posts/storyContentComposition';
 import { storyTranslatableTexts } from './posts/storyEffectsV3';
 import { syncPostTrackingLinks } from './posts/publicationTrackingLinks';
@@ -228,11 +230,10 @@ export class PostService {
     let repostOfId: string | undefined;
     let originalRepostOfId: string | undefined;
 
-    // #10524 — aucune puce « Reposté de @auteur » ne s'enregistre : un client
-    // antérieur à la règle l'envoie encore. Appliqué AVANT toute lecture du
-    // canvas, donc aussi aux traductions, aux signaux et au réel.
+    // #10524 (aucune puce « Reposté de ») et #9853 (aucun son retiré dans un post neuf),
+    // AVANT toute lecture du canvas : traductions, signaux et réel compris.
     if (data.storyEffects !== undefined) {
-      data = { ...data, storyEffects: storyEffectsWithoutCredits(data.storyEffects) };
+      data = { ...data, storyEffects: await newPublicationStoryEffects(this.prisma, data.storyEffects, { repostOfId: data.repostOfId }) };
     }
 
     if (data.repostOfId) {
@@ -300,8 +301,8 @@ export class PostService {
     // `post.create`, avec la MÊME garde de propriété que le rattachement plus
     // bas, pour classifier exactement ce qui sera réellement attaché.
     // Médias que seul le canvas référence (#8012) — posts/canvasMediaClaims.ts.
-    // Jamais sur une republication : son canvas désigne les médias de la SOURCE.
-    if (!repostOfId) data = { ...data, mediaIds: withCanvasMedia(data.mediaIds, data.storyEffects) };
+    // Jamais sur une republication : son canvas désigne les médias de la SOURCE. Un média disparu refuse (#13422).
+    if (!repostOfId) data = { ...data, mediaIds: await requirePublishableMedia(this.prisma, withCanvasMedia(data.mediaIds, data.storyEffects), userId) };
     let effectiveType = data.type;
     if (data.type === PostType.REEL) {
       const claimableMedia = await publishableMedia(this.prisma, data.mediaIds ?? [], userId);

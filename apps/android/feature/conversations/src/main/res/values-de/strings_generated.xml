@@ -32,7 +32,6 @@
     <string name="conversations_action_unlock">Entsperren</string>
     <string name="conversations_action_unmute">Stummschaltung aufheben</string>
     <string name="conversations_action_unpin">Lösen</string>
-    <string name="conversations_badge_locked">gesperrt</string>
     <string name="conversations_create_share_link">Freigabelink erstellen</string>
     <string name="conversations_delete_for_all_confirm_button">Für alle löschen</string>
     <string name="conversations_delete_for_all_confirm_title">Für alle löschen</string>

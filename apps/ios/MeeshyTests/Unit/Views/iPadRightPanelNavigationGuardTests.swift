@@ -153,7 +153,8 @@ final class iPadRightPanelNavigationGuardTests: XCTestCase {
         let cover = try source(of: "StoryViewerContainer.swift")
         XCTAssertTrue(cover.contains("targetCommentId: presented.targetCommentId"))
         XCTAssertTrue(cover.contains("targetParentCommentId: presented.targetParentCommentId"))
-        XCTAssertTrue(layer.contains("onOpenReel: { reel, reels in"), "un réel de profil s'ouvre dans le lecteur")
+        XCTAssertTrue(layer.contains("leavingHost: { router.deepLinkProfileUser = nil }"),
+                      "la liste du profil ouvre elle-même le réel dans le lecteur, au départ de la feuille que l'iPad lui remet (#18690)")
     }
 
     /// Parité iPhone : un seul hôte de toasts (MeeshyApp), les bandeaux d'attente montés, le titre de la fenêtre

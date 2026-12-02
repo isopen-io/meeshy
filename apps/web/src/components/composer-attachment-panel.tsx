@@ -190,6 +190,10 @@ export type ComposerAttachmentPanelProps = {
   readonly onRequestSticker?: () => void;
   /** ABSENT ⇒ PAS DE TUILE (loi 4), même discipline que le sticker. */
   readonly contact?: ComposerContactSource;
+  /** LE SONDAGE (#12639) — ABSENT ⇒ PAS DE TUILE : l'hôte ne le pose que dans
+   * un fil où un sondage peut partir (jamais en bout en bout), libellés du
+   * catalogue du sondage déjà chargés (`composer-poll.tsx`). */
+  readonly poll?: { readonly label: string; readonly action: string; readonly onRequest: () => void };
   readonly onStartVoice: () => void;
   readonly canRecord: boolean;
   /** `navigator.geolocation` existe DANS CE NAVIGATEUR — reçu, jamais lu ici :
@@ -227,6 +231,7 @@ export function ComposerAttachmentPanel({
   onRequestEmoji,
   onRequestSticker,
   contact,
+  poll,
   onStartVoice,
   canRecord,
   canLocate,
@@ -367,6 +372,12 @@ export function ComposerAttachmentPanel({
               <GlyphSvg glyph={COMPOSER_GLYPHS.userCircle} size={26} />
             </GestureSource>
           )
+        ) : null}
+
+        {poll !== undefined && guest === undefined ? (
+          <GestureSource id="poll" label={poll.label} action={poll.action} color="var(--accent)" onTrigger={poll.onRequest}>
+            <GlyphSvg glyph={COMPOSER_GLYPHS.chartBar} size={26} />
+          </GestureSource>
         ) : null}
 
         {canLocate && guest === undefined ? (

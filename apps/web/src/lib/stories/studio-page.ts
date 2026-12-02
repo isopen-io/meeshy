@@ -40,6 +40,7 @@ export type StudioFailureKey =
   | 'story.studio.failure.rateLimited'
   | 'story.studio.failure.onlyUnlinked'
   | 'story.studio.failure.refused'
+  | 'story.studio.failure.mediaExpired'
   | 'story.studio.failure.unavailable';
 
 export type StudioUploadState =
@@ -359,6 +360,7 @@ const ONLY_UNLINKED_RECIPIENTS_LIMIT = 'ONLY_UNLINKED_RECIPIENTS_LIMIT';
 
 export function studioFailureKey(failure: ApiFailure, stage: 'upload' | 'publish'): StudioFailureKey | null {
   if (failure.code === 'ABORTED') return null;
+  if (failure.code === 'MEDIA_NOT_CLAIMED' && (failure.mediaIds?.length ?? 0) > 0) return 'story.studio.failure.mediaExpired';
   if (failure.code === 'CANVAS_INVALID' || failure.code === 'MEDIA_NOT_CLAIMED') return 'story.studio.failure.refused';
   if (failure.code === 'POST_MEDIA_REQUIRES_ACCOUNT') return 'story.studio.failure.account';
   if (failure.status === 0) return failure.code === 'TIMEOUT' ? 'story.studio.failure.timeout' : 'story.studio.failure.network';

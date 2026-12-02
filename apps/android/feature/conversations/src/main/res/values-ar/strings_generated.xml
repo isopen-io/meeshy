@@ -32,7 +32,6 @@
     <string name="conversations_action_unlock">إلغاء القفل</string>
     <string name="conversations_action_unmute">إلغاء كتم الصوت</string>
     <string name="conversations_action_unpin">إلغاء التثبيت</string>
-    <string name="conversations_badge_locked">مقفل</string>
     <string name="conversations_create_share_link">إنشاء رابط مشاركة</string>
     <string name="conversations_delete_for_all_confirm_button">الحذف للجميع</string>
     <string name="conversations_delete_for_all_confirm_title">الحذف للجميع</string>

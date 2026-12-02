@@ -85,4 +85,5 @@
     <string name="shareLink_detail_uses">Utilizzi</string>
     <string name="shareLink_detail_usesUnlimited">%1$d / illimitato</string>
     <string name="share_links_copy_a11y">Copia link</string>
+    <string name="conversations_badge_locked">bloccato</string>
 </resources>
