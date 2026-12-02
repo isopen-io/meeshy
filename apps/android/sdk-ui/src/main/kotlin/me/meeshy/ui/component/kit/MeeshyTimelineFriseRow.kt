@@ -50,6 +50,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -281,10 +283,15 @@ private fun FriseHandles(
         val isStart = part == MeeshyTimelineFrisePart.Start
         Box(
             Modifier
-                .layout { measurable, _ ->
+                .layout { measurable, constraints ->
                     val inside = insidePx()
                     val left = if (isStart) place.start - outsidePx else place.start + place.width - inside
-                    val placeable = measurable.measure(Constraints.fixed((inside + outsidePx).roundToInt(), rowHeightPx.roundToInt()))
+                    val placeable = measurable.measure(
+                        Constraints.fixed(
+                            constraints.constrainWidth((inside + outsidePx).roundToInt()),
+                            constraints.constrainHeight(rowHeightPx.roundToInt()),
+                        ),
+                    )
                     layout(placeable.width, placeable.height) { placeable.place(left.roundToInt(), 0) }
                 }
                 .semantics { testTag = if (isStart) MeeshyTimelineFriseTags.HANDLE_START else MeeshyTimelineFriseTags.HANDLE_END }
