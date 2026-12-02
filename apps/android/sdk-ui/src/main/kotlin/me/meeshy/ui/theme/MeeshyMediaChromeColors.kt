@@ -34,6 +34,12 @@ object MeeshyMediaChromeColors {
      */
     val MediaTrim = MeeshyPalette.Warning
 
+    /**
+     * The yellow of the engaged snap line (K23): an ALIAS of the palette warning, the same value as [MediaTrim]; the
+     * frise (K22) reads it too. `mediaSnap` on iOS; the CSS mirror (`--ios-media-snap`) arrives with the web lot.
+     */
+    val MediaSnap = MeeshyPalette.Warning
+
     /** Background of a full-screen viewer. */
     val MediaBackdrop = Color(0xFF000000)
 
