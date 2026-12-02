@@ -1,0 +1,173 @@
+@layer components {
+  .kit-field {
+    position: relative;
+    display: grid;
+    gap: var(--kit-field-caption-gap);
+    box-sizing: border-box;
+    inline-size: 100%;
+    font-size: var(--text-body);
+    line-height: 21px;
+    color: var(--kit-field-ink);
+    opacity: var(--kit-field-content-opacity);
+  }
+
+  .kit-field-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    min-block-size: var(--kit-field-min-block);
+    padding: var(--kit-field-padding-block) var(--kit-field-padding-inline);
+    border-radius: var(--kit-field-radius);
+    background-color: color-mix(in srgb, var(--kit-field-ink) calc(var(--kit-field-fill-opacity) * 100%), transparent);
+    isolation: isolate;
+  }
+
+  .kit-field[data-kit-input='paragraph'] .kit-field-box {
+    align-items: stretch;
+  }
+
+  .kit-field-box:has(.kit-field-control:focus-visible) {
+    outline: 2px solid var(--color-i400, #8b8dff);
+    outline-offset: 2px;
+  }
+
+  .kit-field[data-kit-ink='onLight'] .kit-field-box,
+  .kit-field[data-kit-ink='theme'] .kit-field-box {
+    outline-color: transparent;
+  }
+
+  .kit-field[data-kit-field] .kit-field-box {
+    box-shadow: inset 0 0 0 var(--kit-field-hairline-opacity, 0) color-mix(in srgb, var(--kit-field-ink) calc(var(--kit-field-hairline-opacity, 0) * 100%), transparent);
+  }
+
+  .kit-field-body {
+    display: grid;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    gap: var(--kit-field-caption-gap);
+  }
+
+  .kit-field-lead {
+    display: inline-flex;
+    flex: none;
+    color: color-mix(in srgb, var(--kit-field-ink) calc(var(--kit-field-muted-opacity) * 100%), transparent);
+  }
+
+  .kit-field-glyph {
+    font-size: var(--text-body);
+  }
+
+  .kit-field-caption {
+    font-size: var(--text-caption);
+    color: color-mix(in srgb, var(--kit-field-ink) calc(var(--kit-field-muted-opacity) * 100%), transparent);
+  }
+
+  .kit-field-control {
+    inline-size: 100%;
+    min-inline-size: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: var(--kit-field-value-weight);
+    font-variant-numeric: tabular-nums;
+    line-height: inherit;
+    padding: 0;
+  }
+
+  .kit-field[data-kit-input='paragraph'] .kit-field-control {
+    min-block-size: var(--kit-field-min-block);
+    max-block-size: calc(6lh + 4px);
+    resize: none;
+    overflow-y: auto;
+    field-sizing: content;
+  }
+
+  .kit-field[data-kit-value-role='numeric'] .kit-field-control {
+    font-size: var(--text-title3);
+  }
+
+  .kit-field-control::placeholder {
+    color: color-mix(in srgb, var(--kit-field-ink) calc(var(--kit-field-muted-opacity) * 100%), transparent);
+  }
+
+  .kit-field-counter {
+    flex: none;
+    font-size: var(--text-caption);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: color-mix(in srgb, var(--kit-field-ink) calc(var(--kit-field-muted-opacity) * 100%), transparent);
+    transition: opacity 150ms ease;
+  }
+
+  .kit-field-counter[data-near='true'] {
+    color: var(--kit-field-alert);
+    font-weight: 700;
+  }
+
+  .kit-field-clear,
+  .kit-field-busy {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    margin-block: -12px;
+    margin-inline-end: -14px;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    transition: opacity 150ms ease;
+  }
+
+  .kit-field-spinner {
+    inline-size: 16px;
+    block-size: 16px;
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--kit-field-ink) 30%, transparent);
+    border-block-start-color: var(--kit-field-ink);
+    animation: kit-field-spin 900ms linear infinite;
+  }
+
+  .kit-field-trailing {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    min-block-size: 44px;
+  }
+
+  .kit-field-sr {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .kit-field[data-disabled='true'] .kit-field-control {
+    cursor: default;
+  }
+
+  @keyframes kit-field-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kit-field-counter,
+    .kit-field-clear,
+    .kit-field-busy,
+    .kit-field-spinner {
+      transition: none;
+      animation: none;
+    }
+  }
+}

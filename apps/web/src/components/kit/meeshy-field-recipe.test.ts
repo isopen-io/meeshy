@@ -36,7 +36,7 @@ describe('MeeshyField, la recette en valeurs', () => {
       fillOpacity: 0.08,
       contentOpacity: 1,
       hairlineOpacity: null,
-      radius: 14,
+      radius: 'var(--radius-field)',
     });
   });
 
@@ -47,10 +47,10 @@ describe('MeeshyField, la recette en valeurs', () => {
     });
   });
 
-  test('numeric : valeur en 20 grasse, marges verticales plus petites', () => {
+  test('numeric : valeur grasse à chiffres tabulaires, marges verticales plus petites', () => {
     expect(meeshyFieldRecipe({ input: 'numeric', hasCaption: true, tone: undefined, isEnabled: true, increasedContrast: false })).toMatchObject({
-      valueSize: 20,
-      valueWeight: 600,
+      valueRole: 'numeric',
+      valueWeight: 700,
       paddingBlock: 10,
     });
   });
