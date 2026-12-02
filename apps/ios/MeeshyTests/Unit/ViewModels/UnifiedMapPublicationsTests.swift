@@ -95,6 +95,33 @@ final class UnifiedMapPublicationsTests: XCTestCase {
         XCTAssertNil(UnifiedMapPublicationPin(served("p1", type: "POLL")))
     }
 
+    func test_pin_blurredPrecision_carriesTheHaloOfItsGrain() throws {
+        let base = served("p1", consented: (48.9, 2.4))
+        let city = NearbyPost(post: base.post, distanceMeters: nil, geoPoint: base.geoPoint, geoPrecision: .city)
+
+        let pin = try XCTUnwrap(UnifiedMapPublicationPin(city))
+
+        XCTAssertEqual(pin.haloRadiusMeters, DiscoverabilityPrecision.city.haloRadiusMeters,
+                       "un point arrondi à la ville se cerne : sans son cercle il se lit comme une adresse")
+    }
+
+    func test_pin_exactOrUnknownPrecision_hasNoHalo() throws {
+        let base = served("p1")
+        let exact = NearbyPost(post: base.post, distanceMeters: nil, geoPoint: base.geoPoint, geoPrecision: .exact)
+
+        XCTAssertNil(try XCTUnwrap(UnifiedMapPublicationPin(exact)).haloRadiusMeters)
+        XCTAssertNil(try XCTUnwrap(UnifiedMapPublicationPin(base)).haloRadiusMeters)
+    }
+
+    func test_areStacked_pinsOnTheSameQuantizedPoint_cannotBeSpreadByZooming() {
+        let here = UnifiedMapPoint(latitude: 10.01, longitude: 2)
+        let there = UnifiedMapPoint(latitude: 10.02, longitude: 2)
+
+        XCTAssertTrue(UnifiedMapPublicationPins.areStacked([here, here, here]))
+        XCTAssertFalse(UnifiedMapPublicationPins.areStacked([here, there]))
+        XCTAssertFalse(UnifiedMapPublicationPins.areStacked([]))
+    }
+
     func test_shown_kindSwitchedOff_dropsItsPins() {
         let posts = [served("post"), served("reel", type: "REEL"), served("story", type: "STORY")]
 
@@ -268,6 +295,51 @@ final class UnifiedMapPublicationsTests: XCTestCase {
         rig.sut.toggle(.reel)
 
         XCTAssertEqual(rig.sut.zonePublications.map(\.id), ["post"])
+    }
+
+    func test_openZone_fromAnotherZone_saysLoadingNotTheStateOfThePreviousZone() async {
+        let rig = await paintedRig([UnifiedMapFixtures.typed(10, reel: 12), UnifiedMapFixtures.typed(11, post: 9)])
+        rig.service.postsByLatitude[10] = [served("dedans", type: "REEL", consented: (10.02, 2.01))]
+        rig.sut.touchedMap(at: UnifiedMapPoint(latitude: 10, longitude: 2))
+        _ = await waitUntil { rig.sut.zoneState == .loaded }
+        rig.service.heldNearbyLatitudes = [11]
+
+        rig.sut.touchedMap(at: UnifiedMapPoint(latitude: 11, longitude: 2))
+
+        let loading = await waitUntil { rig.sut.zoneState == .loading }
+        XCTAssertTrue(loading, "une zone neuve attend sa liste : elle ne se dit pas vide sur la foi de la précédente")
+        XCTAssertTrue(rig.sut.zonePublications.isEmpty)
+        rig.service.heldNearbyLatitudes = []
+    }
+
+    func test_touchedCluster_stackedPins_opensTheZoneThatListsThem() async {
+        let rig = makeRig()
+        rig.service.postsByLatitude[10] = [served("a", type: "REEL", consented: (10.01, 2)),
+                                           served("b", type: "REEL", consented: (10.01, 2)),
+                                           served("c", consented: (10.01, 2))]
+        rig.sut.frameChanged(frame(10, 3))
+        rig.sut.cyclePublicationMode()
+        _ = await waitUntil { rig.sut.publicationPins.count == 3 }
+        rig.service.postsByLatitude[10.01] = rig.service.postsByLatitude[10] ?? []
+
+        rig.sut.touchedCluster(ids: ["a", "b", "c"])
+
+        let listed = await waitUntil { rig.sut.zoneState == .loaded }
+        XCTAssertTrue(listed)
+        XCTAssertEqual(rig.sut.focus, .publications)
+        XCTAssertEqual(rig.sut.zone?.cellSize, .neighborhood)
+        XCTAssertEqual(rig.sut.zone.map { UnifiedMapZoneSheetModel.headline($0.cell, enabled: all) }, .mostly(.reel))
+        XCTAssertEqual(Set(rig.sut.zonePublications.map(\.id)), ["a", "b", "c"],
+                       "des épingles empilées sur un même point arrondi restent ouvrables : zoomer ne les sépare jamais")
+    }
+
+    func test_touchedCluster_unknownPins_opensNothing() async {
+        let rig = makeRig()
+
+        rig.sut.touchedCluster(ids: ["absent"])
+
+        XCTAssertNil(rig.sut.zone)
+        XCTAssertEqual(rig.sut.focus, .friends)
     }
 
     func test_closedZone_clearsTheZoneAndItsList() async {

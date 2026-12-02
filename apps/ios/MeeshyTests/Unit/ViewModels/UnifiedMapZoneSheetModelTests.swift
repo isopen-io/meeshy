@@ -129,6 +129,20 @@ final class UnifiedMapZoneSheetModelTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(zone.frame.radiusKm, NearbyDensityCellSize.city.kilometers / 2)
     }
 
+    func test_zone_frame_reachesTheCornersOfItsCell_whereTheMeshIsWidest() {
+        let equator = UnifiedMapDensityCell(latitude: 0, longitude: 0, counts: [.post: 3], total: 3)
+
+        NearbyDensityCellSize.allCases.forEach { cellSize in
+            let zone = UnifiedMapZone(cell: equator, cellSize: cellSize)
+            let half = cellSize.degrees / 2
+            let toCorner = LocationMapRules.distanceMeters(fromLatitude: 0, fromLongitude: 0,
+                                                           toLatitude: half, toLongitude: half)
+
+            XCTAssertGreaterThanOrEqual(zone.frame.radiusKm * 1_000, toCorner,
+                                        "une publication au coin de la cellule est dans la zone : le rayon demandé l'atteint")
+        }
+    }
+
     // MARK: - Les onglets
 
     func test_tab_circle_mapsEachPeopleTabToItsCircle() {
