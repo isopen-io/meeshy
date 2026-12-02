@@ -123,11 +123,17 @@ struct ConversationListQuickActions: View, Equatable {
 
     var showsHeroes: Bool { Self.showsHeroes(conversationCount: conversationCount) }
     var onAction: (Action) -> Void = { _ in }
+    /// Ce que l'hôte pose SOUS les actions de démarrage et au-dessus des tuiles — la bande des
+    /// suggestions d'amis (#21315). Comme `onAction`, hors de l'égalité : la vue posée s'observe elle-même.
+    var belowHeroes: FriendSuggestionStrip? = nil
 
     static func == (lhs: ConversationListQuickActions, rhs: ConversationListQuickActions) -> Bool {
         lhs.isDark == rhs.isDark && lhs.isEmptyState == rhs.isEmptyState
             && lhs.conversationCount == rhs.conversationCount && lhs.minHeight == rhs.minHeight
     }
+
+    /// La marge horizontale du bloc — la bande posée dessous la traverse pour défiler d'un bord à l'autre.
+    nonisolated static let horizontalInset = MeeshySpacing.lg
 
     private static let columns = [GridItem(.flexible(), spacing: MeeshySpacing.sm), GridItem(.flexible(), spacing: MeeshySpacing.sm), GridItem(.flexible(), spacing: MeeshySpacing.sm)]
 
@@ -161,13 +167,17 @@ struct ConversationListQuickActions: View, Equatable {
                 }
             }
 
+            if let belowHeroes {
+                belowHeroes
+            }
+
             LazyVGrid(columns: Self.columns, spacing: MeeshySpacing.sm) {
                 ForEach(Action.tiles(showsHeroes: showsHeroes), id: \.self) { action in
                     tile(action)
                 }
             }
         }
-        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.horizontal, Self.horizontalInset)
         .padding(.top, MeeshySpacing.lg)
         .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .top)
         .accessibilityElement(children: .contain)

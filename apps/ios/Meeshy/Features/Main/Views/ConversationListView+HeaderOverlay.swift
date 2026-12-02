@@ -21,16 +21,18 @@ struct ConversationListHeaderOverlay: View {
     let onNewConversation: (() -> Void)?
     @Binding var showShareLinkSheet: Bool
     /// Compact story trail injected into the header's TITLE slot: une fois la
-    /// liste scrollée, on ne lit plus « Meeshy Chats » mais la trail, à gauche
+    /// liste scrollée, on ne lit plus « Chats » mais la trail, à gauche
     /// des boutons d'actions. Reçoit l'offset de
     /// scroll vivant depuis la passe de rendu de ce header.
     var titleAccessory: ((CGFloat) -> AnyView)? = nil
+    /// La carte des amis et des proches (#21316), ouverte par le bouton carte de l'en-tête.
+    @State private var showsFriendsMap = false
 
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
         CollapsibleHeader(
-            title: "Meeshy Chats",
+            title: "Chats",
             scrollOffset: scrollRelay.offset,
             showBackButton: false,
             titleColor: theme.textPrimary,
@@ -62,7 +64,7 @@ struct ConversationListHeaderOverlay: View {
                 }
             },
             titleView: {
-                Text(verbatim: "Meeshy Chats")
+                Text(verbatim: "Chats")
                     .font(MeeshyFont.relative(MeeshyFont.displaySize, weight: .bold, design: .rounded))
                     .foregroundStyle(
                         LinearGradient(colors: [MeeshyColors.indigo500, MeeshyColors.indigo700], startPoint: .leading, endPoint: .trailing)
@@ -78,8 +80,8 @@ struct ConversationListHeaderOverlay: View {
                 // Manager, colonne à 30 %) : la rangée d'actions débordait de la
                 // colonne. Elle se resserre avant de déborder.
                 ViewThatFits(in: .horizontal) {
-                    headerActions(spacing: MeeshySpacing.md)
-                    headerActions(spacing: MeeshySpacing.xs)
+                    headerActions(spacing: MeeshySpacing.md, onFriendsMap: openFriendsMap)
+                    headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap)
                 }
                 // Loi commune `ScrollMotion` : une vue en mouvement ne montre
                 // pas ses boutons d'action. Le titre, la trail compacte et le
@@ -100,5 +102,10 @@ struct ConversationListHeaderOverlay: View {
         // `ScrollView` SwiftUI n'expose pas de phase de défilement avant
         // iOS 17 — l'apaisement se déduit du silence de l'offset.
         .scrollMotionActive(offset: scrollRelay.offset)
+        .fullScreenCover(isPresented: $showsFriendsMap) { NearbyMapScreen() }
+    }
+
+    private func openFriendsMap() {
+        showsFriendsMap = true
     }
 }

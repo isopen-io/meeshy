@@ -23,7 +23,7 @@ import type { ApiResult, HttpTransport } from './http';
  * pas sur la liste des appelants qui retardent son retrait.
  *
  * **TROIS PANIERS, trois questions** — les demandes REÇUES en attente (la liste
- * « Reçues », la pastille du barreau « Découvrir » et le compte du profil lisent
+ * « Reçues », la pastille de la porte « Amis » et le compte du profil lisent
  * CE panier et nul autre), les ENVOYÉES en attente, et les ACCEPTÉES dans les
  * deux sens (qui est déjà un contact). Chaque page porte cent lignes, le plafond
  * de la route (`LIMITE_MAX_DEMANDES`) : la passerelle ne sert aucun compte.

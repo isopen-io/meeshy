@@ -38,3 +38,9 @@ export const peopleByHandle = (handle: string): string => `/api/v1/directory/peo
 
 /** GET /api/v1/directory/presence */
 export const presence = '/api/v1/directory/presence';
+
+/** GET /api/v1/directory/suggestions */
+export const suggestions = '/api/v1/directory/suggestions';
+
+/** POST /api/v1/directory/suggestions/:userId/dismiss */
+export const suggestionsByUserIdDismiss = (userId: string): string => `/api/v1/directory/suggestions/${encodeURIComponent(userId)}/dismiss`;

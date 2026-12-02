@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="friend_suggestion_reason_in_your_contacts">ضمن جهات اتصالك</string>
+    <string name="friend_suggestion_reason_has_you_in_contacts">أنت ضمن جهات اتصاله</string>
+    <plurals name="friend_suggestion_reason_mutual_friends">
+        <item quantity="zero">%1$d صديق مشترك</item>
+        <item quantity="one">%1$d صديق مشترك</item>
+        <item quantity="two">%1$d صديقان مشتركان</item>
+        <item quantity="few">%1$d أصدقاء مشتركين</item>
+        <item quantity="many">%1$d صديقًا مشتركًا</item>
+        <item quantity="other">%1$d صديق مشترك</item>
+    </plurals>
+    <plurals name="friend_suggestion_reason_in_a_friends_contacts">
+        <item quantity="zero">ضمن جهات اتصال %1$d صديق</item>
+        <item quantity="one">ضمن جهات اتصال %1$d صديق</item>
+        <item quantity="two">ضمن جهات اتصال %1$d صديقين</item>
+        <item quantity="few">ضمن جهات اتصال %1$d أصدقاء</item>
+        <item quantity="many">ضمن جهات اتصال %1$d صديقًا</item>
+        <item quantity="other">ضمن جهات اتصال %1$d صديق</item>
+    </plurals>
+    <string name="friend_suggestion_reason_shared_community_named">عضو في %1$s</string>
+    <plurals name="friend_suggestion_reason_shared_communities">
+        <item quantity="zero">%1$d مجتمع مشترك</item>
+        <item quantity="one">%1$d مجتمع مشترك</item>
+        <item quantity="two">%1$d مجتمعان مشتركان</item>
+        <item quantity="few">%1$d مجتمعات مشتركة</item>
+        <item quantity="many">%1$d مجتمعًا مشتركًا</item>
+        <item quantity="other">%1$d مجتمع مشترك</item>
+    </plurals>
+    <string name="friend_suggestion_reason_shared_language">يتحدث أيضًا %1$s</string>
+</resources>

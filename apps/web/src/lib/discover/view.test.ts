@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 
-import { discoverTabFromSearch, personNameOf, relationshipIndexOf, relationshipOf, requestFilterFromSearch } from './view';
+import { friendsDestinationFromSearch, personNameOf, relationshipIndexOf, relationshipOf } from './view';
 
 /**
  * LES RÈGLES DE LA DÉCOUVERTE (#6363) — miroir `UserRelationshipResolver.resolve`
@@ -55,15 +55,27 @@ describe('ce qu’une personne est pour le lecteur', () => {
   });
 });
 
-describe('les onglets et le filtre vivent dans l’adresse', () => {
-  test('« Découvrir » par défaut, comme `initialTab: .discover` ; « Reçues » par défaut dans les demandes', () => {
-    expect(discoverTabFromSearch(null)).toBe('discover');
-    expect(discoverTabFromSearch('inconnu')).toBe('discover');
-    expect(discoverTabFromSearch('requests')).toBe('requests');
-    expect(discoverTabFromSearch('blocked')).toBe('blocked');
-    expect(discoverTabFromSearch('circles')).toBe('circles');
-    expect(requestFilterFromSearch(null)).toBe('received');
-    expect(requestFilterFromSearch('sent')).toBe('sent');
+/**
+ * LES ADRESSES D'AVANT RESTENT SERVIES (#21317) — `/discover` n'a plus
+ * d'onglets, mais une notification déjà délivrée, un lien du profil ou un
+ * favori portent encore `?onglet=` et `?demandes=`.
+ */
+describe('ce que l’adresse ouvre, anciennes adresses comprises', () => {
+  test('sans paramètre, ou avec l’ancien onglet « Découvrir », ou un onglet inconnu : la liste, sans section visée', () => {
+    expect(friendsDestinationFromSearch(null, null)).toEqual({ view: 'friends', focus: null });
+    expect(friendsDestinationFromSearch('discover', null)).toEqual({ view: 'friends', focus: null });
+    expect(friendsDestinationFromSearch('inconnu', 'sent')).toEqual({ view: 'friends', focus: null });
+  });
+
+  test('l’ancien onglet « Demandes » ouvre la liste sur « À répondre » ; son filtre « Envoyées », sur « En attente »', () => {
+    expect(friendsDestinationFromSearch('requests', null)).toEqual({ view: 'friends', focus: 'received' });
+    expect(friendsDestinationFromSearch('requests', 'received')).toEqual({ view: 'friends', focus: 'received' });
+    expect(friendsDestinationFromSearch('requests', 'sent')).toEqual({ view: 'friends', focus: 'sent' });
+  });
+
+  test('« Bloqués » et « Cercles » gardent leur adresse et leur liste', () => {
+    expect(friendsDestinationFromSearch('blocked', null)).toEqual({ view: 'blocked', focus: null });
+    expect(friendsDestinationFromSearch('circles', 'sent')).toEqual({ view: 'circles', focus: null });
   });
 });
 

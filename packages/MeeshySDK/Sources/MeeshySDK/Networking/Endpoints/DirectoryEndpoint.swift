@@ -21,6 +21,8 @@ public enum DirectoryEndpoint: MeeshyEndpoint, Sendable {
     case people
     case peopleByHandle(handle: String)
     case presence
+    case suggestions
+    case suggestionsByUserIdDismiss(userId: String)
 
     public var path: String {
         switch self {
@@ -33,6 +35,8 @@ public enum DirectoryEndpoint: MeeshyEndpoint, Sendable {
         case .people: return "/api/v1/directory/people"
         case .peopleByHandle(let handle): return "/api/v1/directory/people/\(handle)"
         case .presence: return "/api/v1/directory/presence"
+        case .suggestions: return "/api/v1/directory/suggestions"
+        case .suggestionsByUserIdDismiss(let userId): return "/api/v1/directory/suggestions/\(userId)/dismiss"
         }
     }
 }

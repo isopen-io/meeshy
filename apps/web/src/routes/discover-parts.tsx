@@ -1,28 +1,29 @@
+import type { FriendSuggestion } from '@meeshy/shared/types/friend-suggestions';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
-import { memo, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { memo, useId, useState, type ReactNode } from 'react';
 
 import { Avatar } from '@/components/avatar';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Field } from '@/components/field';
+import { FriendGlass, PersonMarks } from '@/components/friend-glass';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { DISCOVER_GLYPHS, type DiscoverGlyphName } from '@/components/glyphs-discover';
-import { unreadBadgeText } from '@/components/unread-badge';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
-import { DISCOVER_TABS, REQUEST_FILTERS, personNameOf, type DiscoverTab, type Relationship, type RequestFilter } from '@/lib/discover/view';
+import { personAccentOf } from '@/lib/discover/person-look';
+import { DISCOVER_TAB_PARAM, personNameOf, type FriendsView, type Relationship } from '@/lib/discover/view';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
-import { findFocusableIndex } from '@/lib/view/roving-menu';
 import { Link } from '@/routes/route-table';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
 
 /**
- * **LES PIÈCES DE LA DÉCOUVERTE** (#6363) — miroir de `PeopleDiscoveryView`
- * (en-tête, barre d'onglets soulignés), `DiscoverTab` (invitation, recherche,
- * `ConnectionActionView`), `RequestsTab` (filtre Reçues / Envoyées, lignes) et
- * `BlockedTab` (lignes, confirmation).
+ * **LES PIÈCES DE LA VUE AMIS** (#6363, #21317) — l'en-tête et ses deux liens,
+ * les sections, l'invitation, la recherche et son geste
+ * (`ConnectionActionView`), les lignes de demandes, de suggestions et de
+ * bloqués (confirmation).
  *
  * Chaque pièce est PURE (primitives en props, aucun magasin global) :
  * `routes/discover.test.tsx` les rend sans DOM ni TanStack Query.
@@ -32,26 +33,42 @@ import { useRingDesign } from '@/lib/profile-decor/author-ring';
  * présence n'est jamais servie (loi `resolvePresenceVisibility`), et le port
  * la retire même d'un ami (D-62).
  *
- * **Divergences d'encre assumées** (AA) : les capsules et le badge d'onglet
+ * **Suggestions et demandes sont des cartes de VERRE** (#21354, `FriendGlass`),
+ * teintées par l'accent de la personne. Une suggestion montre ce que le contrat
+ * sert (bannière, contour, pays, langues) ; une demande, ce que SA charge sert
+ * — nom, photo, contour — et rien de plus.
+ *
+ * **Divergences d'encre assumées** (AA) : les capsules
  * sont à l'indigo 600, pas au 500 d'iOS (texte blanc à 4,47:1) ; le disque
  * « Accepter » est le vert ASSOMBRI (coche blanche sur le vert d'iOS à 2,5:1
  * en sombre).
  */
 
 export const DISCOVER_HEADER_HEIGHT = 64;
-export const DISCOVER_TABS_HEIGHT = 52;
 /** Au repos, le contenu commence sous les disques flottants (`floating-corridor.ts`). */
-export const DISCOVER_TOP_RESERVE = FLOATING_CORRIDOR_BOTTOM - DISCOVER_HEADER_HEIGHT - DISCOVER_TABS_HEIGHT;
+export const DISCOVER_TOP_RESERVE = FLOATING_CORRIDOR_BOTTOM - DISCOVER_HEADER_HEIGHT;
 export const PERSON_ROW_HEIGHT = 72;
 
+/** La carte de verre d'une ligne : marge de liste, rayon de carte. */
+const GLASS_ROW = 'mx-3 rounded-card';
+/** La hauteur d'en-tête (bannière) d'une ligne de suggestion. */
+export const SUGGESTION_ROW_BANNER_HEIGHT = 44;
+const requestAccentOf = (person: PersonSummary | null, name: string): string => personAccentOf({ id: person?.id ?? '', name });
+
+/** Ce que le contrat des suggestions sert pour dessiner la carte d'une personne. */
+export type SuggestionLook = Pick<FriendSuggestion, 'languages' | 'countryCode' | 'bannerUrl' | 'accentColor' | 'profileDecor'>;
+
 const INK = 'var(--color-ios-ink)';
-const INK_2 = 'var(--color-ios-ink-2)';
+/** Sur une carte de verre (`FriendGlass`), l'encre secondaire est celle que la carte arbitre ; ailleurs, celle du thème. */
+const INK_2 = 'var(--friend-ink-2, var(--color-ios-ink-2))';
 const BRAND = 'var(--color-ios-brand)';
 const BRAND_FILL = 'var(--ios-indigo-600)';
 const BRAND_INK = 'text-[color:var(--ios-indigo-400)] light:text-[color:var(--ios-indigo-600)]';
 const EDGE = '1px solid color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)';
 const FIELD_FILL = 'color-mix(in srgb, var(--color-ios-ink-3) 14%, transparent)';
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
+/** Le verre rogne ce qui déborde : au bord d'une carte, l'anneau de focus se trace à l'intérieur. */
+const INSET_FOCUS = 'focus-visible:outline-2 focus-visible:-outline-offset-2';
 
 type Tone = 'success' | 'warning' | 'error';
 const TONE_INK: Readonly<Record<Tone, string>> = {
@@ -60,18 +77,29 @@ const TONE_INK: Readonly<Record<Tone, string>> = {
   error: 'var(--color-error)',
 };
 /** 9 % et pas les 15 % d'iOS : au-delà, le vert « Contact » descend sous AA en clair sur son propre voile (mesuré 4,49:1 à 14 %). */
-const toneFill = (tone: Tone): string => `color-mix(in srgb, ${TONE_INK[tone]} 9%, transparent)`;
+/** Sur une carte de verre, le voile se pose sur le ton de carte PLEIN (`--friend-capsule-base`) : l'encre d'état n'y dépend pas de la teinte passant dessous (mesuré 4,00:1 sinon, « En attente » en clair). */
+const toneFill = (tone: Tone): string => `color-mix(in srgb, ${TONE_INK[tone]} 9%, var(--friend-capsule-base, transparent))`;
 
 export function DiscoverGlyph({ name, size }: { readonly name: DiscoverGlyphName; readonly size: number }) {
   return <GlyphSvg glyph={DISCOVER_GLYPHS[name]} size={size} />;
 }
 
-export function DiscoverHeader({ language }: { readonly language: InterfaceLanguage }) {
+const VIEW_TITLE = { friends: 'friends.title', blocked: 'discover.tab.blocked', circles: 'discover.tab.circles' } as const;
+const OTHER_LISTS = ['circles', 'blocked'] as const;
+
+/**
+ * **L'EN-TÊTE DE LA VUE AMIS** (#21317) — un retour, le titre, et les deux
+ * listes qui ne sont pas des sections : « Cercles » et « Bloqués ». Elles
+ * s'ouvrent par un lien (leur adresse `?onglet=` d'avant reste la leur), sans
+ * barre d'onglets. Depuis l'une d'elles, le retour ramène à la vue Amis.
+ */
+export function DiscoverHeader({ language, view = 'friends' }: { readonly language: InterfaceLanguage; readonly view?: FriendsView }) {
+  const nested = view !== 'friends';
   return (
     <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: DISCOVER_HEADER_HEIGHT }}>
       <Link
-        to="list"
-        aria-label={translate(language, 'pending.back')}
+        to={nested ? 'discover' : 'list'}
+        aria-label={translate(language, nested ? 'friends.back' : 'pending.back')}
         data-discover-back
         className={`${CHROME_ACTION_HIT_CLASS} ${FOCUS}`}
         style={{ color: BRAND, outlineColor: BRAND }}
@@ -80,136 +108,53 @@ export function DiscoverHeader({ language }: { readonly language: InterfaceLangu
           <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
         </ChromeActionDisc>
       </Link>
-      <h1 className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: INK }}>
-        {translate(language, 'root.menu.discover')}
+      <h1 data-friends-title className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: INK }}>
+        {translate(language, VIEW_TITLE[view])}
       </h1>
+      {nested ? null : (
+        <div data-friends-lists className="flex shrink-0 items-center">
+          {OTHER_LISTS.map((list) => (
+            <Link
+              key={list}
+              to="discover"
+              search={{ [DISCOVER_TAB_PARAM]: list }}
+              data-friends-list={list}
+              className={`btn-press grid shrink-0 place-items-center rounded-chip px-1 ${FOCUS}`}
+              style={{ minHeight: 44, outlineColor: BRAND }}
+            >
+              <span className={`flex h-[30px] items-center whitespace-nowrap rounded-chip px-2.5 text-caption font-semibold ${BRAND_INK}`} style={{ backgroundColor: FIELD_FILL }}>
+                {translate(language, VIEW_TITLE[list])}
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
     </header>
   );
 }
 
-const TAB_LABEL = { discover: 'discover.tab.discover', requests: 'discover.tab.requests', blocked: 'discover.tab.blocked', circles: 'discover.tab.circles' } as const;
-
-/** Le nom d'un onglet — « Demandes » dit son compte quand il en porte un, comme `accessibilityValue` d'iOS. */
-export function discoverTabLabel(language: InterfaceLanguage, tab: DiscoverTab, received: number): string {
-  if (tab !== 'requests' || received <= 0) return translate(language, TAB_LABEL[tab]);
-  const key = received === 1 ? 'discover.tab.requests.count.one' : 'discover.tab.requests.count.other';
-  return translate(language, key, { count: unreadBadgeText(received) });
-}
-
-/**
- * Flèches gauche/droite, Début et Fin — le motif WAI-ARIA « Tabs » qu'annonce
- * `role="tablist"` (#6422). Un seul onglet est dans l'ordre de tabulation
- * (tabindex itinérant, comme `useRovingMenu`) ; les autres restent
- * atteignables aux flèches. `findFocusableIndex` est la MÊME arithmétique que
- * le menu ancré (`roving-menu.ts`) — aucune ligne désactivée ici, donc
- * `isDisabledAt` reste la constante `false`. En arabe, gauche et droite
- * s'inversent : la flèche qui AVANCE dans le sens de lecture reste la même.
- */
-function tabBarKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, index: number, rtl: boolean, moveTo: (index: number) => void): void {
-  const count = DISCOVER_TABS.length;
-  const forwardKey = rtl ? 'ArrowLeft' : 'ArrowRight';
-  const backwardKey = rtl ? 'ArrowRight' : 'ArrowLeft';
-  switch (event.key) {
-    case forwardKey:
-      moveTo(findFocusableIndex(count, index, 1, () => false));
-      break;
-    case backwardKey:
-      moveTo(findFocusableIndex(count, index, -1, () => false));
-      break;
-    case 'Home':
-      moveTo(findFocusableIndex(count, -1, 1, () => false));
-      break;
-    case 'End':
-      moveTo(findFocusableIndex(count, count, -1, () => false));
-      break;
-    default:
-      return;
-  }
-  event.preventDefault();
-}
-
-/** La barre d'onglets soulignés de `PeopleDiscoveryView.subTabBar` — le compte des reçues sur « Demandes ». */
-export function DiscoverTabBar({
-  language,
-  selected,
-  received,
-  onSelect,
+/** Le titre d'une section de la vue Amis — « À répondre », « Suggestions », « En attente ». */
+export function FriendsSection({
+  name,
+  title,
+  children,
 }: {
-  readonly language: InterfaceLanguage;
-  readonly selected: DiscoverTab;
-  readonly received: number;
-  readonly onSelect: (tab: DiscoverTab) => void;
+  readonly name: 'received' | 'suggestions' | 'sent';
+  readonly title: string;
+  readonly children: ReactNode;
 }) {
-  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const rtl = language === 'ar';
-  const moveTo = (index: number) => {
-    const tab = DISCOVER_TABS[index];
-    if (tab === undefined) return;
-    itemRefs.current[index]?.focus();
-    onSelect(tab);
-  };
+  const id = `friends-section-${name}`;
   return (
-    <div
-      role="tablist"
-      aria-label={translate(language, 'discover.tabs')}
-      className="scrollbar-none flex shrink-0 overflow-x-auto px-1"
-      style={{ height: DISCOVER_TABS_HEIGHT, borderBottom: EDGE }}
-    >
-      {DISCOVER_TABS.map((tab, index) => {
-        const active = tab === selected;
-        const count = tab === 'requests' ? received : 0;
-        return (
-          <button
-            key={tab}
-            type="button"
-            role="tab"
-            id={`discover-tab-${tab}`}
-            ref={(el) => {
-              itemRefs.current[index] = el;
-            }}
-            tabIndex={active ? 0 : -1}
-            aria-selected={active}
-            aria-controls="contenu"
-            aria-label={discoverTabLabel(language, tab, count)}
-            data-discover-tab={tab}
-            onClick={() => onSelect(tab)}
-            onKeyDown={(event) => tabBarKeyDown(event, index, rtl, moveTo)}
-            className="relative flex flex-auto shrink-0 items-center justify-center px-2 focus-visible:outline-2 focus-visible:-outline-offset-2"
-            style={{ minHeight: 44, outlineColor: BRAND }}
-          >
-            <span
-              className={`flex min-w-0 items-center gap-1 text-caption font-semibold ${active ? BRAND_INK : ''}`}
-              style={active ? undefined : { color: INK_2 }}
-            >
-              {/* Le NOM entier, jamais tronqué (règle 5) : l'onglet prend la largeur de son nom et de sa pastille ; à 320, dans
-                  les langues longues, la barre défile plutôt que de les faire déborder sur l'onglet voisin. */}
-              <span data-discover-tab-title className="whitespace-nowrap">
-                {translate(language, TAB_LABEL[tab])}
-              </span>
-              {count > 0 ? (
-                <span
-                  aria-hidden="true"
-                  data-discover-tab-count={count}
-                  className="grid shrink-0 place-items-center rounded-chip font-bold text-ios-on-brand tabular-nums"
-                  style={{ minWidth: 18, height: 18, paddingInline: 5, fontSize: 11, lineHeight: 1, backgroundColor: BRAND_FILL }}
-                >
-                  {unreadBadgeText(count)}
-                </span>
-              ) : null}
-            </span>
-            <span
-              aria-hidden="true"
-              className="absolute inset-x-3 bottom-0 rounded-chip"
-              style={{ height: 2, backgroundColor: active ? BRAND_FILL : 'transparent' }}
-            />
-          </button>
-        );
-      })}
-    </div>
+    <section data-friends-section={name} aria-labelledby={id} className="flex flex-col" style={{ scrollMarginTop: 8 }}>
+      <h2 id={id} className="px-5 pt-4 pb-1 text-caption font-semibold uppercase" style={{ color: INK_2 }}>
+        {title}
+      </h2>
+      {children}
+    </section>
   );
 }
 
-export function PersonAvatar({ person, name }: { readonly person: PersonSummary | null; readonly name: string }) {
+export function PersonAvatar({ person, name, color }: { readonly person: PersonSummary | null; readonly name: string; readonly color?: string }) {
   const avatar = person?.avatar ?? null;
   /* L'AVATAR OUVRE LE PROFIL (#6396) — le critère de fin nommait précisément
      ces lignes : « les lignes de la découverte, des demandes et des bloqués
@@ -220,7 +165,7 @@ export function PersonAvatar({ person, name }: { readonly person: PersonSummary 
   return (
     <Avatar
       initials={initialsOf(name)}
-      color={colorForName(name)}
+      color={color ?? colorForName(name)}
       size={44}
       name={name}
       {...(avatar === null ? {} : { src: avatar })}
@@ -230,9 +175,9 @@ export function PersonAvatar({ person, name }: { readonly person: PersonSummary 
   );
 }
 
-export function PersonText({ person, name, children }: { readonly person: PersonSummary | null; readonly name: string; readonly children?: ReactNode }) {
+export function PersonText({ person, name, className, children }: { readonly person: PersonSummary | null; readonly name: string; readonly className?: string; readonly children?: ReactNode }) {
   return (
-    <span className="grid min-w-0 flex-1 gap-0.5">
+    <span className={className === undefined ? 'grid min-w-0 flex-1 gap-0.5' : `grid min-w-0 flex-1 gap-0.5 ${className}`}>
       <span data-person-name className="truncate text-body font-semibold" style={{ color: INK }}>
         {name}
       </span>
@@ -400,6 +345,86 @@ export const PersonResultRow = memo(function PersonResultRow({
   );
 });
 
+/**
+ * Une personne SUGGÉRÉE (#21317) — sa raison la plus forte sous son nom, puis
+ * « Ajouter » et « Écrire » ; la croix l'écarte. Deux lignes : à 320 px, trois
+ * gestes à côté du nom ne lui laissaient pas trente pixels.
+ */
+export const SuggestionPersonRow = memo(function SuggestionPersonRow({
+  language,
+  person,
+  reason,
+  look,
+  relationship,
+  handlers,
+  onMessage,
+  onDismiss,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly person: PersonSummary;
+  readonly reason: string | null;
+  /** Bannière, accent, pays, langues et décor servis avec la suggestion ; absent ⇒ le verre teinté seul. */
+  readonly look?: SuggestionLook | undefined;
+  readonly relationship: Relationship;
+  readonly handlers: ConnectionHandlers;
+  readonly onMessage: (person: PersonSummary) => void;
+  readonly onDismiss: (person: PersonSummary) => void;
+}) {
+  const name = personNameOf(person, translate(language, 'discover.unknown'));
+  const accent = personAccentOf({ id: person.id, name, served: look?.accentColor });
+  return (
+    <FriendGlass
+      accent={accent}
+      banner={look === undefined ? undefined : { photo: look.bannerUrl, decor: look.profileDecor, height: SUGGESTION_ROW_BANNER_HEIGHT }}
+      data-suggestion={person.id}
+      data-relationship={relationship.kind}
+      className={`${GLASS_ROW} grid gap-1 px-3 pb-1.5 ${look === undefined ? 'pt-2.5' : 'pt-3.5'}`}
+    >
+      <span className="flex items-start gap-3">
+        <PersonAvatar person={person} name={name} color={accent} />
+        <PersonText person={person} name={name} {...(look === undefined ? {} : { className: 'pt-[34px]' })}>
+          {look === undefined ? null : <PersonMarks language={language} languages={look.languages} countryCode={look.countryCode} />}
+          {reason === null ? null : (
+            <span data-suggestion-reason className="line-clamp-2 text-caption" style={{ color: INK_2 }}>
+              {reason}
+            </span>
+          )}
+        </PersonText>
+        <button
+          type="button"
+          data-suggestion-dismiss
+          aria-label={translate(language, 'friends.suggestions.dismissLabel', { name })}
+          onClick={() => onDismiss(person)}
+          className={`btn-press -me-2 -mt-2.5 grid size-11 shrink-0 place-items-center rounded-full ${INSET_FOCUS}`}
+          style={{ outlineColor: BRAND }}
+        >
+          <span className="friend-glass__disc">
+            <Glyph name="x" size={12} />
+          </span>
+        </button>
+      </span>
+      <span className="flex items-center gap-2 ps-14">
+        <ConnectionAction language={language} person={person} name={name} relationship={relationship} handlers={handlers} />
+        <button
+          type="button"
+          data-suggestion-message
+          aria-label={translate(language, 'friends.suggestions.messageLabel', { name })}
+          onClick={() => onMessage(person)}
+          className={`btn-press grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
+          style={{ minHeight: 44, outlineColor: BRAND }}
+        >
+          <span
+            className={`flex h-[30px] items-center rounded-chip px-3 text-caption font-semibold ${BRAND_INK}`}
+            style={{ boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--ios-indigo-600) 35%, transparent)' }}
+          >
+            {translate(language, 'friends.suggestions.message')}
+          </span>
+        </button>
+      </span>
+    </FriendGlass>
+  );
+});
+
 /** Une demande REÇUE — `RequestsTab.receivedRow` : message ou intention, heure, refuser et accepter. */
 export const ReceivedRequestRow = memo(function ReceivedRequestRow({
   language,
@@ -418,9 +443,10 @@ export const ReceivedRequestRow = memo(function ReceivedRequestRow({
   readonly levelCaption?: string | null;
 }) {
   const name = personNameOf(request.sender, translate(language, 'discover.unknown'));
+  const accent = requestAccentOf(request.sender, name);
   return (
-    <li data-request={request.id} data-request-bucket="received" className="flex items-center gap-3.5 px-5 py-3" style={{ borderBottom: EDGE, minHeight: PERSON_ROW_HEIGHT }}>
-      <PersonAvatar person={request.sender} name={name} />
+    <FriendGlass accent={accent} data-request={request.id} data-request-bucket="received" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
+      <PersonAvatar person={request.sender} name={name} color={accent} />
       <PersonText person={request.sender} name={name}>
         {request.message === null || request.message === undefined ? null : (
           <span data-request-message className="line-clamp-2 text-caption" style={{ color: INK_2 }}>
@@ -437,7 +463,7 @@ export const ReceivedRequestRow = memo(function ReceivedRequestRow({
         </time>
       </PersonText>
       <RespondButtons language={language} name={name} onAccept={() => onAccept(request)} onReject={() => onReject(request)} />
-    </li>
+    </FriendGlass>
   );
 });
 
@@ -456,9 +482,10 @@ export const SentRequestRow = memo(function SentRequestRow({
   readonly levelCaption?: string | null;
 }) {
   const name = personNameOf(request.receiver, translate(language, 'discover.unknown'));
+  const accent = requestAccentOf(request.receiver, name);
   return (
-    <li data-request={request.id} data-request-bucket="sent" className="flex items-center gap-3 px-5 py-3" style={{ borderBottom: EDGE, minHeight: PERSON_ROW_HEIGHT }}>
-      <PersonAvatar person={request.receiver} name={name} />
+    <FriendGlass accent={accent} data-request={request.id} data-request-bucket="sent" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
+      <PersonAvatar person={request.receiver} name={name} color={accent} />
       <PersonText person={request.receiver} name={name}>
         <span className="flex min-w-0 items-center gap-1.5">
           <time dateTime={request.createdAt} className="truncate text-caption font-medium" style={{ color: INK_2 }}>
@@ -482,12 +509,12 @@ export const SentRequestRow = memo(function SentRequestRow({
       >
         <span
           className="flex h-[30px] items-center rounded-chip px-3 text-caption font-semibold"
-          style={{ color: TONE_INK.error, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${TONE_INK.error} 40%, transparent)` }}
+          style={{ color: TONE_INK.error, backgroundColor: 'var(--friend-capsule-base, transparent)', boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${TONE_INK.error} 40%, transparent)` }}
         >
           {translate(language, 'discover.requests.cancel')}
         </span>
       </button>
-    </li>
+    </FriendGlass>
   );
 });
 
@@ -524,51 +551,6 @@ export const BlockedPersonRow = memo(function BlockedPersonRow({
     </li>
   );
 });
-
-/** Le filtre de `RequestsTab.filterPills` : « Reçues (3) », « Envoyées (1) ». */
-export function RequestFilterRail({
-  language,
-  selected,
-  counts,
-  onSelect,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly selected: RequestFilter;
-  readonly counts: Readonly<Record<RequestFilter, number>>;
-  readonly onSelect: (filter: RequestFilter) => void;
-}) {
-  return (
-    <div role="group" aria-label={translate(language, 'discover.requests.filters')} className="flex shrink-0 items-center gap-2 px-4 py-1.5">
-      {REQUEST_FILTERS.map((filter) => {
-        const pressed = filter === selected;
-        const title = translate(language, filter === 'received' ? 'discover.requests.received' : 'discover.requests.sent');
-        const count = counts[filter];
-        return (
-          <button
-            key={filter}
-            type="button"
-            data-request-filter={filter}
-            aria-pressed={pressed}
-            onClick={() => onSelect(filter)}
-            className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2"
-            style={{ minHeight: 44, outlineColor: BRAND }}
-          >
-            <span
-              className={`grid h-[30px] place-items-center rounded-chip px-3.5 text-caption font-semibold ${pressed ? '' : BRAND_INK}`}
-              style={
-                pressed
-                  ? { color: 'var(--color-ios-on-brand)', backgroundColor: BRAND_FILL }
-                  : { boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--ios-indigo-600) 35%, transparent)' }
-              }
-            >
-              {count > 0 ? `${title} (${unreadBadgeText(count)})` : title}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 export type InviteStatus = 'idle' | 'sending' | 'sent' | 'invalid' | 'conflict' | 'offline' | 'error';
 

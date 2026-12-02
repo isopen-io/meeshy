@@ -8,14 +8,13 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 import me.meeshy.sdk.model.chrome.RootChromeVisibility
 import me.meeshy.sdk.model.game.GameAttention
 
 /** Compteur vivant affiche en pastille sur un barreau — miroir de `RootMenuBadge` iOS. */
-internal enum class RootMenuBadge { UNREAD_NOTIFICATIONS, PENDING_FRIEND_REQUESTS }
+internal enum class RootMenuBadge { UNREAD_NOTIFICATIONS }
 
 /**
  * Un barreau de l'echelle du bouton avatar — description PURE (cle de libelle, couleur,
@@ -24,6 +23,9 @@ internal enum class RootMenuBadge { UNREAD_NOTIFICATIONS, PENDING_FRIEND_REQUEST
  * Le profil n'a PAS de barreau : il s'ouvre par le second tap (ou l'appui long) sur l'avatar.
  * Le DERNIER barreau est la roue dentee. [CONTACTS] ne tient la place de [COMMUNITIES] que si
  * la destination Communautes n'est pas montee (`communitiesAvailable = false`).
+ *
+ * Le barreau « Decouvrir » a QUITTE l'echelle (#21316) : la vue Amis s'ouvre par le bouton Amis des
+ * en-tetes Chats et Feed, qui porte desormais la pastille des demandes recues en attente.
  */
 internal enum class RootMenuLadderEntry(val labelKey: String, val colorHex: String, val badge: RootMenuBadge?) {
     /** Le jeu (#17769) : la Progression, en tete, orange de la Flamme ; iOS `.game`. */
@@ -31,16 +33,14 @@ internal enum class RootMenuLadderEntry(val labelKey: String, val colorHex: Stri
     LINKS("menu_my_links", "#F8B500", null),
     NOTIFICATIONS("menu_notifications", "#FF6B6B", RootMenuBadge.UNREAD_NOTIFICATIONS),
     CALLS("tab_calls", "#6366F1", null),
-    DISCOVER("menu_discover", "#8B5CF6", RootMenuBadge.PENDING_FRIEND_REQUESTS),
     COMMUNITIES("menu_communities", "#2ECC71", null),
     CONTACTS("menu_contacts", "#3B82F6", null),
     SETTINGS("menu_settings", "#64748B", null),
     ;
 
     /** La valeur de la pastille, resolue au rendu ; 0 = pas de pastille. */
-    fun badgeCount(unreadNotifications: Int, pendingFriendRequests: Int): Int = when (badge) {
+    fun badgeCount(unreadNotifications: Int): Int = when (badge) {
         RootMenuBadge.UNREAD_NOTIFICATIONS -> unreadNotifications.coerceAtLeast(0)
-        RootMenuBadge.PENDING_FRIEND_REQUESTS -> pendingFriendRequests.coerceAtLeast(0)
         null -> 0
     }
 
@@ -66,7 +66,6 @@ internal fun RootMenuLadderEntry.icon(): ImageVector = when (this) {
     RootMenuLadderEntry.LINKS -> Icons.Filled.AddLink
     RootMenuLadderEntry.NOTIFICATIONS -> Icons.Filled.Notifications
     RootMenuLadderEntry.CALLS -> Icons.Filled.Call
-    RootMenuLadderEntry.DISCOVER -> Icons.Filled.PersonSearch
     RootMenuLadderEntry.COMMUNITIES -> Icons.Filled.Groups
     RootMenuLadderEntry.CONTACTS -> Icons.Filled.People
     RootMenuLadderEntry.SETTINGS -> Icons.Filled.Settings
@@ -77,11 +76,11 @@ internal val FeedButtonIcon: ImageVector get() = Icons.Filled.AutoAwesomeMotion
 
 /**
  * Android a son ecran Communautes (`:feature:community`) : le barreau Communautes prend la place de
- * Contacts, comme sur iOS. Contacts reste a un geste par Decouvrir, dont l'ecran porte ses onglets.
+ * Contacts, comme sur iOS. Contacts reste a un geste par le bouton Amis des en-tetes, dont l'ecran porte ses onglets.
  */
 internal const val COMMUNITIES_AVAILABLE: Boolean = true
 
-/** L'ordre de l'echelle : Mes liens, Notifications, Appels, Decouvrir, Communautes (ou Contacts), Reglages. */
+/** L'ordre de l'echelle : Ma Legende, Mes liens, Notifications, Appels, Communautes (ou Contacts), Reglages. */
 internal fun rootMenuLadderEntries(
     communitiesAvailable: Boolean = COMMUNITIES_AVAILABLE,
     gameHidden: Boolean = false,
@@ -91,7 +90,6 @@ internal fun rootMenuLadderEntries(
         RootMenuLadderEntry.LINKS,
         RootMenuLadderEntry.NOTIFICATIONS,
         RootMenuLadderEntry.CALLS,
-        RootMenuLadderEntry.DISCOVER,
         if (communitiesAvailable) RootMenuLadderEntry.COMMUNITIES else RootMenuLadderEntry.CONTACTS,
         RootMenuLadderEntry.SETTINGS,
     )

@@ -11,6 +11,7 @@ import { Glyph, GlyphSvg } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { PullIndicator } from '@/components/pull-indicator';
+import { FriendsDoor } from '@/components/friends-door';
 import { RailTitleSlot } from '@/components/rail-title-slot';
 import { SceneFullscreenGallery } from '@/components/scene-fullscreen-gallery';
 import { StoryRail, type StoryRailProps } from '@/components/story-rail';
@@ -151,7 +152,12 @@ export function FeedHeader({ pinned, railProps }: { readonly pinned: boolean; re
       >
         <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
       </Link>
-      <RailTitleSlot title="Meeshy Feed" pinned={pinned} railProps={railProps} />
+      <RailTitleSlot title="Feed" pinned={pinned} railProps={railProps} />
+      {/* AMIS (#21315) — la même porte que sur Chats, avec la pastille des
+          demandes reçues. Aucune porte « carte » ici : la carte des
+          publications n'existe pas sur le web (#6397), et un contrôle n'existe
+          que s'il a un effet. */}
+      <FriendsDoor language={language} plain />
       {/* PUBLIER (#7449) — « Publication » ou « Réel », deux adresses sous une
           porte. Elle se pose À GAUCHE des Réels et ce n'est pas un goût :
           `check-reels.mjs` mesure que « Lancer les Réels » touche le bord droit

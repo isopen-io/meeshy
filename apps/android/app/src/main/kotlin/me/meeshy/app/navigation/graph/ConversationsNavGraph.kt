@@ -86,7 +86,9 @@ internal fun NavGraphBuilder.conversationsNavGraph(
         val moodBubble = rememberStatusBubbleController()
         val moodsNow = { MoodLookup.from(statusesViewModel.state.value) }
         val openProfile = rememberProfileOpenerOverSheet(navController)
+        val friends = conversationListFriendsEntry(navController, entry, openProfile)
         ConversationListScreen(
+            friends = friends,
             onConversationClick = { conversationId -> openConversation(conversationId, null) },
             onNewConversation = { navController.pushFrom(entry, Routes.NEW_CONVERSATION) },
             onOpenShareLinkPicker = { navController.pushFrom(entry, Routes.SHARE_LINK_PICKER) },

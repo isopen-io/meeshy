@@ -1,9 +1,11 @@
 import XCTest
 @testable import Meeshy
 
-/// #8843 — les DEUX gestes qui lancent la recherche de ses contacts
-/// (« Synchroniser le répertoire », « Retrouver mes contacts sur Meeshy »)
-/// passent par la proposition d'ajouter son numéro, et le flux SMS reste UN :
+/// #8843 — le geste qui lance la recherche de ses contacts (« Synchroniser le
+/// répertoire ») passe par la proposition d'ajouter son numéro. Le second geste
+/// d'autrefois, « Retrouver mes contacts sur Meeshy » de l'onglet Découvrir, a
+/// disparu avec les onglets (#21317) : le carnet de la vue Amis monte
+/// `PhonebookListView`, donc ce même geste, et le flux SMS reste UN :
 /// `SecurityView` et la proposition partagent `PhoneChangeFlowModel`.
 ///
 /// Garde de SOURCE : un bouton SwiftUI ne s'inspecte pas sans hôte. La
@@ -13,7 +15,6 @@ final class ContactSearchPhonePromptGuardTests: XCTestCase {
 
     private static let entryPoints = [
         "Meeshy/Features/Contacts/PhonebookListView.swift",
-        "Meeshy/Features/Contacts/DiscoverTab.swift",
     ]
     private static let securityViewFiles = [
         "Meeshy/Features/Settings/Views/SecurityView.swift",

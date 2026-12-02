@@ -48,6 +48,7 @@ export const ACCOUNT_PURGE_INVENTORY: Readonly<Record<string, AccountPurgeVerdic
   pairInteractionDay: direct('userLowId', 'userHighId'),
   relationFeatureSetting: direct('ownerId', 'otherId'),
   friendRequest: direct('senderId', 'receiverId'),
+  friendSuggestion: direct('userId', 'suggestedUserId'),
   ...Object.fromEntries(ACCOUNT_SCOPED_MODELS.map((delegate) => [delegate, direct('userId')])),
 
   conversationShareLink: erasedBy('deleteShareLinksRevokingGuests'),

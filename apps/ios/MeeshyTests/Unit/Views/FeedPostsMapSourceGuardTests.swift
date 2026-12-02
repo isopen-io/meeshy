@@ -1,17 +1,18 @@
 import XCTest
 @testable import Meeshy
 
-// MARK: - La carte des posts vit DANS « À proximité » (directive user 2026-08-26)
+// MARK: - La carte des posts vit DANS « À proximité », et « À proximité » EST le bouton carte
 
 /// **La carte « Posts sur la carte » a fusionné dans « À proximité »** sous un
 /// mode Discover réservé au staff de la plateforme (MODERATOR / ADMIN /
-/// BIGBOSS). Le bouton carte du header du feed — posé le 2026-08-13 à droite
-/// des Réels — n'existe plus ; le header ne porte que DEUX entrées : les Réels
-/// et la découverte à proximité.
+/// BIGBOSS) — directive du 2026-08-26, toujours en vigueur : il n'y a qu'UNE
+/// entrée de carte dans le header du feed, et elle pousse `.nearbyDiscovery()`.
 ///
-/// Cette garde remplace celle du 13/08 : la directive qu'elle figeait est
-/// caduque, et une garde qui exigerait encore le bouton carte ferait
-/// mécaniquement rougir la nouvelle règle.
+/// Depuis #21316, cette entrée PORTE l'icône de carte (`map.fill`) : c'est LE
+/// bouton carte du Feed, et le header gagne le bouton Amis à sa droite. Le
+/// header porte donc TROIS entrées, dans cet ordre : les Réels, la carte, les
+/// Amis. Ce que la garde continue d'interdire est le retour d'une SECONDE carte
+/// (le bouton `postsMapButton` du 2026-08-13 et son écran plein cadre).
 @MainActor
 final class NearbyDiscoverModeSourceGuardTests: XCTestCase {
 
@@ -30,10 +31,10 @@ final class NearbyDiscoverModeSourceGuardTests: XCTestCase {
         )
     }
 
-    /// Les DEUX chemins (iPad `FeedView`, iPhone `ThemedFeedOverlay`) portent la
-    /// même paire — c'est la divergence iPhone/iPad qui avait motivé la garde
-    /// précédente, et elle vaut toujours.
-    func test_feedHeader_carriesReelsAndNearbyOnly_noMapButton() throws {
+    /// Les DEUX chemins (iPad `FeedView`, iPhone `ThemedFeedOverlay`) portent le
+    /// même trio — c'est la divergence iPhone/iPad qui avait motivé la garde
+    /// d'origine, et elle vaut toujours.
+    func test_feedHeader_carriesReelsThenTheMapThenFriends_andNoSecondMap() throws {
         let pushCalls = [
             "FeedView.swift": "routerCommands.push(.nearbyDiscovery())",
             "RootViewComponents.swift": "router.push(.nearbyDiscovery())"
@@ -45,22 +46,27 @@ final class NearbyDiscoverModeSourceGuardTests: XCTestCase {
                 "\(file) : les actions du header ont disparu."
             )
             let reels = try XCTUnwrap(actions.range(of: "reelsButton"), "\(file) : le bouton Réels reste.")
-            let nearby = try XCTUnwrap(actions.range(of: "nearbyButton"), "\(file) : l'entrée à proximité reste.")
-            XCTAssertTrue(reels.lowerBound < nearby.lowerBound, "\(file) : Réels puis À proximité.")
+            let map = try XCTUnwrap(actions.range(of: "mapButton"), "\(file) : le bouton carte reste.")
+            let friends = try XCTUnwrap(actions.range(of: "FriendsHeaderButton("), "\(file) : le bouton Amis (#21316).")
+            XCTAssertTrue(reels.lowerBound < map.lowerBound, "\(file) : Réels puis la carte.")
+            XCTAssertTrue(map.lowerBound < friends.lowerBound, "\(file) : la carte puis les Amis.")
+            XCTAssertTrue(actions.contains(".hiddenWhileScrolling()"), "\(file) : les actions s'effacent pendant le défilement.")
 
-            for forbidden in ["postsMapButton", "feed.header.map", "FeedPostsMapView(", "showPostsMap"] {
+            for forbidden in ["postsMapButton", "feed.header.map", "FeedPostsMapView(", "showPostsMap", "nearbyButton"] {
                 XCTAssertFalse(
                     feed.contains(forbidden),
-                    "\(file) : « \(forbidden) » — la carte des posts vit désormais DANS " +
-                    "« À proximité » (mode Discover, staff seulement), plus dans le header du feed."
+                    "\(file) : « \(forbidden) » — il n'y a qu'UNE carte dans le header du feed, " +
+                    "celle qui pousse « À proximité » (où vit la carte des posts, mode Discover, staff seulement)."
                 )
             }
+            let mapButton = try XCTUnwrap(
+                block(after: "private var mapButton: some View", in: feed),
+                "\(file) : le bouton carte a disparu."
+            )
+            XCTAssertTrue(mapButton.contains("Image(systemName: \"map.fill\")"), "\(file) : le bouton carte porte une icône de carte.")
+            XCTAssertTrue(mapButton.contains(pushCall), "\(file) : le bouton carte pousse la route SANS coordonnée.")
             XCTAssertTrue(feed.contains("accessibilityIdentifier(\"feed.header.reels\")"), file)
             XCTAssertTrue(feed.contains("accessibilityIdentifier(\"feed.header.nearby\")"), file)
-            XCTAssertTrue(
-                feed.contains(pushCall),
-                "\(file) : l'entrée de toolbar pousse la route SANS coordonnée."
-            )
         }
     }
 
