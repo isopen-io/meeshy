@@ -14,9 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,11 +57,11 @@ public interface ContentLinkCards {
     /** Les vues ouvrent les spectateurs sur MA publication quand la passerelle les sert ; sinon elles ne sont pas une commande. */
     public fun viewsOpenViewers(card: ContentCard): Boolean = false
 
-    /** L'adresse publique canonique du contenu, que « Copier le lien » écrit (#21175) ; `null` : le bouton n'est pas offert. */
-    public fun publicUrl(card: ContentCard): String? = null
-
-    /** Le lien vient d'être copié : le retour discret « Lien copié ». */
-    public fun linkCopied(card: ContentCard) {}
+    /**
+     * « Envoyer » (#21338) : la vue d'envoi Meeshy du contenu, d'où l'on partage aussi hors de Meeshy, enregistre et
+     * copie. La carte n'a plus de bouton copier.
+     */
+    public fun send(card: ContentCard) {}
 }
 
 private val NoGestures: StateFlow<ContentLinkCardGestureMemory> = MutableStateFlow(ContentLinkCardGestureMemory.Empty)
@@ -80,7 +77,8 @@ public val LocalContentCardViewersSheet: ProvidableCompositionLocal<ContentCardV
  * La carte d'un lien de contenu, à sa place (iOS `ContentLinkCard`) : squelette sur cache vide, la carte, la ligne
  * « plus disponible », ou [fallback] — l'aperçu d'avant — quand rien de plus riche n'est servi. [excludedPostId] : le
  * post qui porte ce lien ne montre jamais sa propre carte. [onLongPress] : l'appui long de l'hôte (le menu du message
- * dans une bulle), que la carte garde au lieu de l'avaler. [accent] : l'accent de la conversation, dont le liseré de mon
+ * dans une bulle), que la carte garde au lieu de l'avaler. [textLanguage] : la langue choisie sur les drapeaux du
+ * message qui porte la carte, que sa description suit (#21338). [accent] : l'accent de la conversation, dont le liseré de mon
  * état est tiré (assombri à 3:1 contre le blanc) ; sans lui, l'indigo de Meeshy.
  */
 @Composable
@@ -91,6 +89,7 @@ public fun ContentLinkCard(
     excludedPostId: String? = null,
     onLongPress: (() -> Unit)? = null,
     accent: Color? = null,
+    textLanguage: String? = null,
     fallback: @Composable () -> Unit = {},
 ) {
     key(target) {
@@ -100,7 +99,7 @@ public fun ContentLinkCard(
         val accentHex = remember(accent) { accent?.takeIf { it.isSpecified }?.toOpaqueHex() ?: DefaultCardAccentHex }
         when (val shown = state) {
             is ContentLinkCardState.Card -> if (!shown.card.postId.equals(excludedPostId, ignoreCase = true)) {
-                LiveContentLinkCard(shown.card, target, cards, accentHex, onLongPress, modifier)
+                LiveContentLinkCard(shown.card, target, cards, accentHex, onLongPress, textLanguage, modifier)
             }
             else -> ContentLinkCardPhase(shown, (target as? ContentLinkTarget.Content)?.type, modifier, fallback)
         }
@@ -115,15 +114,13 @@ private fun LiveContentLinkCard(
     cards: ContentLinkCards,
     accentHex: String,
     onLongPress: (() -> Unit)?,
+    textLanguage: String?,
     modifier: Modifier,
 ) {
     val memory by cards.gestures.collectAsStateWithLifecycle()
     var showsViewers by rememberSaveable(card.postId) { mutableStateOf(false) }
     val viewersSheet = LocalContentCardViewersSheet.current
     val opensViewers = viewersSheet != null && cards.viewsOpenViewers(card)
-    val clipboard = LocalClipboardManager.current
-    val haptics = rememberMeeshyHaptics()
-    val publicUrl = remember(card.postId, card.type, cards) { cards.publicUrl(card) }
     ContentLinkCardView(
         card = card,
         onOpen = { cards.open(card, target) },
@@ -131,17 +128,12 @@ private fun LiveContentLinkCard(
         onLongPress = onLongPress,
         accentHex = accentHex,
         engagement = memory.shown(card),
+        textLanguage = textLanguage,
         onOpenProfile = { cards.openProfile(card) },
         onOpenViewers = if (opensViewers) ({ showsViewers = true }) else null,
         onToggleLike = { cards.toggleLike(card) },
         onToggleBookmark = { cards.toggleBookmark(card) },
-        onCopyLink = publicUrl?.let { url ->
-            {
-                clipboard.setText(AnnotatedString(url))
-                haptics.light()
-                cards.linkCopied(card)
-            }
-        },
+        onSend = { cards.send(card) },
     )
     if (showsViewers && viewersSheet != null) viewersSheet(card, accentHex) { showsViewers = false }
 }

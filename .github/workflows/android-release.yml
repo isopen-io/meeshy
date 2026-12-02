@@ -37,6 +37,10 @@ on:
         description: 'versionCode imposé (optionnel) — au-dessus du plus haut code déjà publié sur la fiche'
         type: string
         default: ''
+      changes_not_sent_for_review:
+        description: 'Valider l’édition sans envoyer la revue (Play l’exige quand des changements de la fiche attendent la Console) — la revue part ensuite depuis la Console'
+        type: boolean
+        default: false
       source_ref:
         description: 'Ref à construire et publier (optionnel, défaut : le ref dispatché) — main en pratique, avec l’outillage du ref dispatché'
         type: string
@@ -211,6 +215,7 @@ jobs:
           track: ${{ inputs.track }}
           status: ${{ inputs.status }}
           userFraction: ${{ inputs.user_fraction }}
+          changesNotSentForReview: ${{ inputs.changes_not_sent_for_review }}
 
       - name: Nettoyer la clé et google-services.json
         if: always()

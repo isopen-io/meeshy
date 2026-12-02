@@ -1,6 +1,7 @@
-Meeshy 1.1.9 — comunidades más fáciles de gestionar, llamadas más estables.
+Meeshy 1.2.0: el contenido compartido se convierte en tarjetas y una llamada sin respuesta puede dejar un mensaje.
 
-• Los administradores de una comunidad pueden pausar el enlace de entrada.
-• Llamadas más estables y subtítulos en directo que aparecen antes.
-• El halo de los marcos de avatar se desvanece con suavidad.
-• En el juego: tu primera Vela de regalo y el inicio de tu primer Sueño.
+• El enlace de una publicación, un reel o una historia se muestra como tarjeta: envíala con un toque, ábrela en su feed y desliza desde el borde para volver a la conversación.
+• ¿Nadie contesta? Deja un mensaje de voz justo después de la llamada.
+• Varias cuentas: una notificación abre la cuenta correcta, sin contraseña.
+• El contenido pegado o reenviado lleva un pequeño icono ⇲.
+• En el juego: tu misión «Para ti» del momento y tres retos de grupo para elegir cada semana.

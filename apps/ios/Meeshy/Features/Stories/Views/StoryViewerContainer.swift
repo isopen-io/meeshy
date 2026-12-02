@@ -437,6 +437,11 @@ struct StoryReaderCover: ViewModifier {
         // Zoom depuis la bulle du tray quand elle est enregistrée (iOS 18+),
         // cover standard sinon.
         .zoomTransitionDestination(sourceID: presented.id, in: zoomNamespace)
+        // #21339 — ouverte sur une conversation, la story s'y referme par le
+        // bord de début, comme un écran poussé : le lecteur glisse et découvre
+        // la conversation, restée à sa place sous le plein écran.
+        .modifier(StoryEdgeReturn(isEnabled: ContentFlowReturn.storyReturnsByEdge(
+            coversConversation: coversConversation, routeIsEmpty: router.path.isEmpty)) { request = nil })
     }
 
     private var replyHandler: ((ReplyContext) -> Void)? {

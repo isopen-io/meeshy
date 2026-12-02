@@ -25,6 +25,9 @@ struct ContentLinkCard: View {
     let accentColor: String
     let isDark: Bool
     let fallback: Fallback
+    /// La langue choisie sur le message qui porte la carte (#21305) : ses
+    /// drapeaux pilotent aussi la description. `nil` ⇒ le Prisme du lecteur.
+    let chosenLanguage: String?
 
     @StateObject private var model: ContentLinkCardViewModel
     @Environment(\.routerCommands) private var router
@@ -38,12 +41,13 @@ struct ContentLinkCard: View {
     private let preferredLanguages: [String] = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
 
     init(match: ContentLinkMatch, accentColor: String, isDark: Bool,
-         fallback: Fallback = .linkPreview, excludedPostId: String? = nil,
+         fallback: Fallback = .linkPreview, excludedPostId: String? = nil, chosenLanguage: String? = nil,
          model: @autoclosure @escaping () -> ContentLinkCardViewModel? = nil) {
         self.match = match
         self.accentColor = accentColor
         self.isDark = isDark
         self.fallback = fallback
+        self.chosenLanguage = chosenLanguage
         _model = StateObject(wrappedValue: model() ?? ContentLinkCardViewModel(
             target: match.target, store: ContentCardStore.shared, excludedPostId: excludedPostId
         ))
@@ -61,7 +65,7 @@ struct ContentLinkCard: View {
             ContentLinkCardSkeleton(isDark: isDark)
         case .card(let card):
             ContentLinkCardBody(card: card, accentColor: accentColor, isDark: isDark,
-                                preferredLanguages: preferredLanguages,
+                                preferredLanguages: preferredLanguages, chosenLanguage: chosenLanguage,
                                 engagement: model.engagement ?? ContentLinkCardEngagement(card: card),
                                 viewsOpenViewers: ContentLinkCardViewModel.viewsOpenViewers(
                                     card: card, viewerId: AuthManager.shared.currentUser?.id,

@@ -35,7 +35,8 @@ struct BubbleLinkEmbed: View {
                     ConversationLinkCard(target: target, urlString: url, fallbackAccent: accentColor, isDark: isDark)
                         .id(target)
                 } else if let content = text.contentLink {
-                    ContentLinkCard(match: content, accentColor: accentColor, isDark: isDark)
+                    ContentLinkCard(match: content, accentColor: accentColor, isDark: isDark,
+                                    chosenLanguage: text.contentLinkLanguage)
                         .id(content)
                 } else if let handle = text.profileCardHandle {
                     BubbleProfileLinkCard(handle: handle, urlString: url, fallbackAccent: accentColor, isDark: isDark)
