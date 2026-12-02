@@ -7,15 +7,26 @@ final class FakeUnifiedDensityService: NearbyDiscoveryServiceProviding, @uncheck
     struct Down: Error {}
 
     var cellsByLatitude: [Double: [NearbyDensityCell]] = [:]
+    var postsByLatitude: [Double: [NearbyPost]] = [:]
     var fails = false
+    var nearbyFails = false
     var heldLatitudes: Set<Double> = []
+    var heldNearbyLatitudes: Set<Double> = []
     private(set) var requestedLatitudes: [Double] = []
     private(set) var answeredLatitudes: [Double] = []
+    private(set) var nearbyRequests: [(latitude: Double, radiusKm: Double)] = []
+    private(set) var nearbyAnsweredLatitudes: [Double] = []
 
     func nearby(
         latitude: Double, longitude: Double, radiusKm: Double, cursor: Int, limit: Int
     ) async throws -> PaginatedAPIResponse<[NearbyPost]> {
-        throw Down()
+        nearbyRequests.append((latitude, radiusKm))
+        while heldNearbyLatitudes.contains(latitude) {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        nearbyAnsweredLatitudes.append(latitude)
+        if nearbyFails { throw Down() }
+        return PaginatedAPIResponse(success: true, data: postsByLatitude[latitude] ?? [], pagination: nil, error: nil)
     }
 
     func density(
@@ -39,6 +50,18 @@ enum UnifiedMapFixtures {
     static func typed(_ latitude: Double, post: Int = 0, reel: Int = 0, story: Int = 0) -> NearbyDensityCell {
         NearbyDensityCell(cellLat: latitude, cellLng: 2, count: post + reel + story,
                           byType: NearbyDensityByType(post: post, reel: reel, story: story))
+    }
+
+    /// Une publication servie par `/posts/nearby` : son type, son badge de lieu, et le point que son auteur a consenti.
+    static func served(_ id: String, type: String = "POST", consented: (latitude: Double, longitude: Double)? = (48.87, 2.36),
+                       badge: (latitude: Double, longitude: Double) = (48.86, 2.29)) -> NearbyPost {
+        let post: APIPost = JSONStub.decode("""
+        {"id":"\(id)","type":"\(type)","content":"Ici","createdAt":"2026-08-24T10:00:00.000Z",
+         "author":{"id":"a1","username":"alice"},
+         "location":{"latitude":\(badge.latitude),"longitude":\(badge.longitude),"name":"Lieu"}}
+        """)
+        return NearbyPost(post: post, distanceMeters: 42,
+                          geoPoint: consented.map { NearbyGeoPoint(latitude: $0.latitude, longitude: $0.longitude) })
     }
 
     @MainActor

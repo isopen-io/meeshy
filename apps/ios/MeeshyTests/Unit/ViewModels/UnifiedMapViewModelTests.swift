@@ -96,6 +96,10 @@ final class UnifiedMapViewModelTests: XCTestCase {
             entry: entry,
             people: peopleModel,
             density: density,
+            publications: UnifiedMapPublicationsLoader(service: service, store: UnifiedMapPublicationsStore(),
+                                                       calm: .milliseconds(20)),
+            zonePublications: UnifiedMapPublicationsLoader(service: service, store: UnifiedMapPublicationsStore(),
+                                                           calm: .milliseconds(20)),
             location: location,
             network: network,
             preferences: UnifiedMapDefaultsPreferences(defaults: defaults)

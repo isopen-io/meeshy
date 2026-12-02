@@ -1,0 +1,336 @@
+import Combine
+import CoreLocation
+import XCTest
+import MeeshySDK
+@testable import Meeshy
+
+/// Les publications de la carte unifiée (#21324, vues P3 et P4) : une épingle ne se pose qu'au point que son auteur a
+/// consenti, à la couleur de son type ; les épingles cèdent à la densité quand la vue est trop large pour les montrer
+/// toutes ; une zone touchée ouvre ses publications, et une zone sous le seuil n'ouvre rien.
+@MainActor
+final class UnifiedMapPublicationsTests: XCTestCase {
+
+    private struct Rig {
+        let sut: UnifiedMapViewModel
+        let service: FakeUnifiedDensityService
+    }
+
+    private let all = Set(PublicationKind.allCases)
+
+    private func served(_ id: String, type: String = "POST",
+                        consented: (latitude: Double, longitude: Double)? = (48.87, 2.36)) -> NearbyPost {
+        UnifiedMapFixtures.served(id, type: type, consented: consented)
+    }
+
+    private func frame(_ latitude: Double, _ radiusKm: Double = 3) -> UnifiedMapFrame {
+        UnifiedMapFixtures.frame(latitude, radiusKm: radiusKm)
+    }
+
+    private func waitUntil(_ condition: @escaping @MainActor () -> Bool) async -> Bool {
+        await UnifiedMapFixtures.waitUntil(condition)
+    }
+
+    private func makeLoader(
+        service: FakeUnifiedDensityService = FakeUnifiedDensityService(),
+        store: UnifiedMapPublicationsStore = UnifiedMapPublicationsStore()
+    ) -> (sut: UnifiedMapPublicationsLoader, service: FakeUnifiedDensityService) {
+        (UnifiedMapPublicationsLoader(service: service, store: store, calm: .milliseconds(20)), service)
+    }
+
+    private func makeRig(defaults: UserDefaults? = nil) -> Rig {
+        let live = SharedLocationsLive(
+            viewerId: { "me" },
+            snapshot: { _ in [] },
+            changedEvents: Empty().eraseToAnyPublisher(),
+            endedEvents: Empty().eraseToAnyPublisher(),
+            connected: Empty().eraseToAnyPublisher(),
+            now: { Date(timeIntervalSince1970: 1_800_000_000) }
+        )
+        let people = SharedLocationsMapViewModel(live: live, people: FakeCirclePeople([]), presence: { _ in nil },
+                                                 calm: .milliseconds(20))
+        let service = FakeUnifiedDensityService()
+        let suite = UserDefaults(suiteName: "unified-map-publications-\(UUID().uuidString)") ?? .standard
+        let sut = UnifiedMapViewModel(
+            entry: .chats,
+            people: people,
+            density: UnifiedMapDensityLoader(service: service, store: UnifiedMapDensityStore(), calm: .milliseconds(20)),
+            publications: makeLoader(service: service).sut,
+            zonePublications: makeLoader(service: service).sut,
+            location: UnifiedMapViewModelTests.FakeLocation(status: .denied),
+            network: FakeNetworkMonitor(isOnline: true),
+            preferences: UnifiedMapDefaultsPreferences(defaults: defaults ?? suite)
+        )
+        return Rig(sut: sut, service: service)
+    }
+
+    /// Une carte dont la densité du cadre (centre 10, 2 ; maille ville) est peinte.
+    private func paintedRig(_ cells: [NearbyDensityCell]) async -> Rig {
+        let rig = makeRig()
+        rig.service.cellsByLatitude[10] = cells
+        rig.sut.frameChanged(frame(10, 25))
+        _ = await waitUntil { rig.sut.publicationsState == .loaded }
+        return rig
+    }
+
+    // MARK: - L'épingle
+
+    func test_pin_servedWithConsentedPoint_usesItNotTheBadge() throws {
+        let pin = try XCTUnwrap(UnifiedMapPublicationPin(served("p1", type: "REEL", consented: (49, 2))))
+
+        XCTAssertEqual(pin.id, "p1")
+        XCTAssertEqual(pin.kind, .reel)
+        XCTAssertEqual(pin.point, UnifiedMapPoint(latitude: 49, longitude: 2), "le point consenti, jamais le badge de lieu")
+    }
+
+    func test_pin_withoutConsentedPoint_isAbsent() {
+        XCTAssertNil(UnifiedMapPublicationPin(served("p1", consented: nil)),
+                     "sans point consenti servi, la publication reste en liste : aucune épingle au badge")
+    }
+
+    func test_pin_statusPost_isAbsent() {
+        XCTAssertNil(UnifiedMapPublicationPin(served("p1", type: "STATUS")))
+    }
+
+    func test_pin_unknownType_isAbsent() {
+        XCTAssertNil(UnifiedMapPublicationPin(served("p1", type: "POLL")))
+    }
+
+    func test_shown_kindSwitchedOff_dropsItsPins() {
+        let posts = [served("post"), served("reel", type: "REEL"), served("story", type: "STORY")]
+
+        let pins = UnifiedMapPublicationPins.shown(posts, enabled: [.post, .story])
+
+        XCTAssertEqual(pins.map(\.id), ["post", "story"])
+    }
+
+    func test_showsPins_beyondRadiusThreshold_yieldsToDensity() {
+        let near = UnifiedMapPublicationPins.maxRadiusKm
+        let wide = UnifiedMapPublicationPins.maxRadiusKm * 4
+
+        XCTAssertTrue(UnifiedMapPublicationPins.showsPins(mode: .pins, radiusKm: near))
+        XCTAssertFalse(UnifiedMapPublicationPins.showsPins(mode: .pins, radiusKm: wide),
+                       "une vue trop large pour montrer toutes ses épingles garde la densité")
+        XCTAssertTrue(UnifiedMapPublicationPins.showsDensity(mode: .pins, radiusKm: wide))
+        XCTAssertFalse(UnifiedMapPublicationPins.showsDensity(mode: .pins, radiusKm: near))
+    }
+
+    func test_showsDensity_densityAndListModes_keepTheDensity() {
+        XCTAssertTrue(UnifiedMapPublicationPins.showsDensity(mode: .density, radiusKm: 1))
+        XCTAssertTrue(UnifiedMapPublicationPins.showsDensity(mode: .list, radiusKm: 1))
+        XCTAssertFalse(UnifiedMapPublicationPins.showsPins(mode: .density, radiusKm: 1))
+        XCTAssertFalse(UnifiedMapPublicationPins.showsPins(mode: .list, radiusKm: 1))
+    }
+
+    // MARK: - Le chargeur
+
+    func test_frameChanged_burst_queriesOnceOnLastFrame() async {
+        let (sut, service) = makeLoader()
+        service.postsByLatitude[30] = [served("p30")]
+
+        sut.frameChanged(frame(10), isOffline: false)
+        sut.frameChanged(frame(30), isOffline: false)
+
+        let loaded = await waitUntil { sut.state == .loaded }
+        XCTAssertTrue(loaded)
+        XCTAssertEqual(service.nearbyRequests.map(\.latitude), [30])
+        XCTAssertEqual(sut.posts.map(\.id), ["p30"])
+    }
+
+    func test_frameChanged_knownFrame_paintsSessionMemoryWithItsConsentedPoints() async {
+        let (sut, service) = makeLoader()
+        service.postsByLatitude[10] = [served("p10", consented: (49, 2))]
+        sut.frameChanged(frame(10), isOffline: false)
+        _ = await waitUntil { sut.state == .loaded }
+        sut.frameChanged(frame(20), isOffline: false)
+        _ = await waitUntil { service.nearbyRequests.count == 2 && sut.state == .loaded }
+
+        sut.frameChanged(frame(10), isOffline: false)
+
+        XCTAssertEqual(sut.state, .cachedStale)
+        XCTAssertEqual(UnifiedMapPublicationPins.shown(sut.posts, enabled: all).map(\.point),
+                       [UnifiedMapPoint(latitude: 49, longitude: 2)],
+                       "ce qui est gardé pour la session garde le point consenti : l'épingle se repose sans le réseau")
+    }
+
+    func test_frameChanged_staleResponse_isNotPublished() async {
+        let (sut, service) = makeLoader()
+        service.postsByLatitude[10] = [served("p10")]
+        service.postsByLatitude[20] = [served("p20")]
+        service.heldNearbyLatitudes = [10]
+        sut.frameChanged(frame(10), isOffline: false)
+        _ = await waitUntil { service.nearbyRequests.count == 1 }
+
+        sut.frameChanged(frame(20), isOffline: false)
+        _ = await waitUntil { sut.posts.map(\.id) == ["p20"] }
+        service.heldNearbyLatitudes = []
+        _ = await waitUntil { service.nearbyAnsweredLatitudes.count == 2 }
+        await Task.yield()
+
+        XCTAssertEqual(sut.posts.map(\.id), ["p20"])
+    }
+
+    func test_frameChanged_offline_neverQueries() async {
+        let (sut, service) = makeLoader()
+
+        sut.frameChanged(frame(10), isOffline: true)
+        try? await Task.sleep(nanoseconds: 80_000_000)
+
+        XCTAssertEqual(sut.state, .offline)
+        XCTAssertTrue(service.nearbyRequests.isEmpty)
+    }
+
+    func test_load_serviceFails_keepsPostsAndSaysError() async {
+        let (sut, service) = makeLoader()
+        service.postsByLatitude[10] = [served("p10")]
+        await sut.load(frame(10), isOffline: false)
+        service.nearbyFails = true
+
+        await sut.load(frame(20), isOffline: false)
+
+        XCTAssertEqual(sut.state, .error(UnifiedMapLayer.publications.rawValue))
+        XCTAssertEqual(sut.posts.map(\.id), ["p10"])
+    }
+
+    func test_holder_anotherAccount_startsFromEmptyPublications() {
+        let alice = UnifiedMapDensityStoreHolder.publications(for: "alice")
+        alice.keep([served("p1")], for: "cadre")
+
+        let bob = UnifiedMapDensityStoreHolder.publications(for: "bob")
+
+        XCTAssertNil(bob.value(for: "cadre"), "les publications servies à un compte ne se montrent jamais à un autre")
+    }
+
+    // MARK: - Toucher la carte
+
+    func test_touchedMap_onTypedCell_opensItsZoneAndFocusesPublications() async {
+        let rig = await paintedRig([UnifiedMapFixtures.typed(10, reel: 12)])
+
+        rig.sut.touchedMap(at: UnifiedMapPoint(latitude: 10.02, longitude: 2.01))
+
+        XCTAssertEqual(rig.sut.zone?.cell.latitude, 10)
+        XCTAssertEqual(rig.sut.zone?.cellSize, .city)
+        XCTAssertEqual(rig.sut.focus, .publications)
+    }
+
+    func test_touchedMap_onMaskedCell_opensNothing() async {
+        let rig = await paintedRig([NearbyDensityCell(cellLat: 10, cellLng: 2, count: 1)])
+
+        rig.sut.touchedMap(at: UnifiedMapPoint(latitude: 10, longitude: 2))
+
+        XCTAssertNil(rig.sut.zone, "sous le seuil, aucune feuille : elle dirait le type et le compte que le masque tait")
+        XCTAssertEqual(rig.sut.focus, .friends)
+        XCTAssertTrue(rig.service.nearbyRequests.isEmpty)
+    }
+
+    func test_touchedMap_outsideEveryCell_keepsFocusAndOpensNothing() async {
+        let rig = await paintedRig([UnifiedMapFixtures.typed(10, reel: 12)])
+
+        rig.sut.touchedMap(at: UnifiedMapPoint(latitude: 40, longitude: 2))
+
+        XCTAssertNil(rig.sut.zone)
+        XCTAssertEqual(rig.sut.focus, .friends)
+    }
+
+    func test_touchedMap_kindOfTheCellSwitchedOff_opensNothing() async {
+        let rig = await paintedRig([UnifiedMapFixtures.typed(10, reel: 12), UnifiedMapFixtures.typed(11, post: 4)])
+        rig.sut.toggle(.reel)
+
+        rig.sut.touchedMap(at: UnifiedMapPoint(latitude: 10, longitude: 2))
+
+        XCTAssertNil(rig.sut.zone)
+    }
+
+    func test_touchedZone_listsOnlyPublicationsInsideTheCell() async {
+        let rig = await paintedRig([UnifiedMapFixtures.typed(10, reel: 12)])
+        rig.service.postsByLatitude[10] = [
+            served("dedans", type: "REEL", consented: (10.02, 2.01)),
+            served("dehors", type: "REEL", consented: (10.06, 2.01)),
+            served("sans-point", type: "REEL", consented: nil),
+        ]
+
+        rig.sut.touchedMap(at: UnifiedMapPoint(latitude: 10, longitude: 2))
+
+        let listed = await waitUntil { rig.sut.zoneState == .loaded }
+        XCTAssertTrue(listed)
+        XCTAssertEqual(rig.sut.zonePublications.map(\.id), ["dedans"],
+                       "la liste d'une zone ne déborde pas de sa cellule")
+    }
+
+    func test_touchedZone_kindSwitchedOff_leavesItOutOfTheList() async {
+        let rig = await paintedRig([UnifiedMapFixtures.typed(10, post: 5, reel: 12)])
+        rig.service.postsByLatitude[10] = [
+            served("reel", type: "REEL", consented: (10.01, 2.01)),
+            served("post", consented: (10.01, 2.01)),
+        ]
+        rig.sut.touchedMap(at: UnifiedMapPoint(latitude: 10, longitude: 2))
+        _ = await waitUntil { rig.sut.zoneState == .loaded }
+
+        rig.sut.toggle(.reel)
+
+        XCTAssertEqual(rig.sut.zonePublications.map(\.id), ["post"])
+    }
+
+    func test_closedZone_clearsTheZoneAndItsList() async {
+        let rig = await paintedRig([UnifiedMapFixtures.typed(10, reel: 12)])
+        rig.service.postsByLatitude[10] = [served("dedans", type: "REEL", consented: (10.02, 2.01))]
+        rig.sut.touchedMap(at: UnifiedMapPoint(latitude: 10, longitude: 2))
+        _ = await waitUntil { rig.sut.zoneState == .loaded }
+
+        rig.sut.closedZone()
+
+        XCTAssertNil(rig.sut.zone)
+        XCTAssertTrue(rig.sut.zonePublications.isEmpty)
+    }
+
+    // MARK: - Les épingles du cadre
+
+    func test_frameChanged_densityMode_neverFetchesPublications() async {
+        let rig = makeRig()
+
+        rig.sut.frameChanged(frame(10, 3))
+        _ = await waitUntil { rig.sut.publicationsState == .loaded }
+
+        XCTAssertTrue(rig.service.nearbyRequests.isEmpty, "en densité, la carte ne demande aucune publication")
+        XCTAssertTrue(rig.sut.publicationPins.isEmpty)
+    }
+
+    func test_cyclePublicationMode_toPins_fetchesAndPinsThePublicationsOfTheFrame() async {
+        let rig = makeRig()
+        rig.service.postsByLatitude[10] = [served("p1", type: "STORY", consented: (10.01, 2))]
+        rig.sut.frameChanged(frame(10, 3))
+
+        rig.sut.cyclePublicationMode()
+
+        let pinned = await waitUntil { rig.sut.publicationPins.map(\.id) == ["p1"] }
+        XCTAssertTrue(pinned)
+        XCTAssertTrue(rig.sut.showsPins)
+        XCTAssertFalse(rig.sut.showsDensity)
+    }
+
+    func test_publicationPins_wideFrame_yieldToDensity() async {
+        let rig = makeRig()
+        rig.service.postsByLatitude[10] = [served("p1", consented: (10.01, 2))]
+        rig.sut.frameChanged(frame(10, 200))
+
+        rig.sut.cyclePublicationMode()
+        try? await Task.sleep(nanoseconds: 80_000_000)
+
+        XCTAssertFalse(rig.sut.showsPins)
+        XCTAssertTrue(rig.sut.showsDensity)
+        XCTAssertTrue(rig.sut.publicationPins.isEmpty)
+        XCTAssertTrue(rig.service.nearbyRequests.isEmpty, "aucune page demandée pour des épingles qu'on ne montre pas")
+    }
+
+    func test_publicationPins_kindSwitchedOff_dropsItsPins() async {
+        let rig = makeRig()
+        rig.service.postsByLatitude[10] = [served("post", consented: (10.01, 2)),
+                                           served("reel", type: "REEL", consented: (10.01, 2))]
+        rig.sut.frameChanged(frame(10, 3))
+        rig.sut.cyclePublicationMode()
+        _ = await waitUntil { rig.sut.publicationPins.count == 2 }
+
+        rig.sut.toggle(.reel)
+
+        XCTAssertEqual(rig.sut.publicationPins.map(\.id), ["post"])
+    }
+}
