@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { installHapticsDriver } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { contrastRatio, mixHex } from './kit-color';
 import { MeeshySegmented, MeeshySegmentedPages, type MeeshySegmentedOption, type MeeshySegmentedProps } from './meeshy-segmented';
 
 const APP = fileURLToPath(new URL('../../../', import.meta.url));
@@ -240,9 +241,24 @@ describe('MeeshySegmented feuille de style', () => {
     expect(css).toMatch(/var\(--ios-font-subhead\)/);
   });
 
-  test('ne fait glisser que la transformation de la pastille', () => {
-    const transitions = css.match(/transition:\s*[^;]+;/g) ?? [];
-    expect(transitions.every((line) => line.includes('transform') || line.includes('none'))).toBe(true);
+  test('n’anime que la transformation et l’opacité, sans transition de géométrie', () => {
+    expect(css).not.toMatch(/transition\s*:/);
+    const frames = css.match(/@keyframes[^{]+\{([^@]*)\}/g) ?? [];
+    expect(frames.length).toBe(2);
+    const animated = frames.flatMap((block) => Array.from(block.matchAll(/([a-z-]+)\s*:/g), (match) => match[1]));
+    expect(animated.every((property) => property === 'opacity' || property === 'transform')).toBe(true);
+  });
+
+  test('les contrastes du § 5 se recalculent depuis les jetons', () => {
+    const tokens = readFileSync(join(APP, '..', '..', 'packages', 'design-tokens', 'ios.css'), 'utf8');
+    const hex = (name: string): string => {
+      const found = tokens.match(new RegExp(`--ios-${name}:\\s*(#[0-9a-fA-F]{6})`));
+      if (found?.[1] === undefined) throw new Error(`jeton ${name} absent`);
+      return found[1];
+    };
+    expect(contrastRatio(hex('indigo-950'), hex('on-media'))).toBeGreaterThanOrEqual(15.9);
+    const track = mixHex(hex('on-media'), hex('surface'), 0.1);
+    expect(contrastRatio(hex('on-media'), track)).toBeGreaterThanOrEqual(12.4);
   });
 });
 

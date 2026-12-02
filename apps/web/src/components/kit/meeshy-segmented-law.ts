@@ -62,3 +62,50 @@ export const partitionSegments = (input: {
       new Set(),
     ),
   );
+
+export type MeeshySegmentedTravel = 'forward' | 'backward' | 'none';
+
+export type MeeshySegmentedSpan = { readonly minX: number; readonly maxX: number };
+
+export const SEGMENTED_DROP_LEAD = 0.6;
+
+const unit = (value: number): number => Math.min(Math.max(value, 0), 1);
+
+export const segmentTravel = (from: number | null, to: number | null): MeeshySegmentedTravel => {
+  if (from === null || to === null || from === to) return 'none';
+  return to > from ? 'forward' : 'backward';
+};
+
+export const isSingleSegmentRow = (tops: readonly number[]): boolean => {
+  const first = tops[0];
+  return first !== undefined && tops.every((top) => Math.abs(top - first) < 0.5);
+};
+
+const distanceTo = (x: number, span: MeeshySegmentedSpan): number => {
+  if (x < span.minX) return span.minX - x;
+  if (x > span.maxX) return x - span.maxX;
+  return 0;
+};
+
+export const dragTargetIndex = (input: { readonly x: number; readonly spans: readonly MeeshySegmentedSpan[] }): number | null => {
+  if (!Number.isFinite(input.x)) return null;
+  return input.spans.reduce<number | null>((best, span, index) => {
+    const bestSpan = best === null ? undefined : input.spans[best];
+    return bestSpan === undefined || distanceTo(input.x, span) < distanceTo(input.x, bestSpan) ? index : best;
+  }, null);
+};
+
+export const dropSpan = (input: {
+  readonly from: MeeshySegmentedSpan;
+  readonly to: MeeshySegmentedSpan;
+  readonly progress: number;
+}): MeeshySegmentedSpan => {
+  const progress = Number.isFinite(input.progress) ? input.progress : 1;
+  const lead = unit(progress / SEGMENTED_DROP_LEAD);
+  const trail = unit((progress - (1 - SEGMENTED_DROP_LEAD)) / SEGMENTED_DROP_LEAD);
+  const forward = input.to.minX >= input.from.minX;
+  return {
+    minX: input.from.minX + (input.to.minX - input.from.minX) * (forward ? trail : lead),
+    maxX: input.from.maxX + (input.to.maxX - input.from.maxX) * (forward ? lead : trail),
+  };
+};
