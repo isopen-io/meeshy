@@ -59,15 +59,13 @@ internal fun FriseRuler(
     val widest = MeeshyTimelineFriseRuler.estimatedLabelWidth(timeText(viewport.end, MeeshyTimelineFriseTimeStyle.Ruler).length, labelSize)
     val gap = MeeshyTimelineFriseRuler.labelGap(widest)
     val ticks = remember(viewport, laneWidth, gap) { MeeshyTimelineFriseRuler.ticks(viewport, laneWidth.value, gap) }
-    val labels: List<TextLayoutResult?> = remember(ticks, timeText, style, density) {
+    val texts: List<String?> = remember(ticks, timeText) {
         ticks.map { tick ->
-            if (tick.isMajor) {
-                timeText(tick.time, MeeshyTimelineFriseTimeStyle.Ruler).takeIf { it.isNotEmpty() }
-                    ?.let { measurer.measure(it, style, constraints = Constraints()) }
-            } else {
-                null
-            }
+            if (tick.isMajor) timeText(tick.time, MeeshyTimelineFriseTimeStyle.Ruler).takeIf { it.isNotEmpty() } else null
         }
+    }
+    val labels: List<TextLayoutResult?> = remember(texts, style, density) {
+        texts.map { text -> text?.let { measurer.measure(it, style, constraints = Constraints()) } }
     }
     val range = 0f..duration.toFloat()
     val steps = if (step > 0) maxOf(0, (duration / step).roundToInt() - 1) else 0
