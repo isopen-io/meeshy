@@ -6087,3 +6087,24 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Gardes.** `components/friends-door.test.tsx`, `list-header.test.tsx`, `rail-title-slot.test.tsx`, `friend-suggestions-strip.test.tsx`, `friend-suggestions-band.test.tsx`, `floating-menus-unread.test.tsx`, `lib/view/floating-menu.test.ts`, `lib/api/friend-suggestions.test.ts`, `lib/discover/view.test.ts`, `routes/discover.test.tsx`, `routes/friends-view.test.tsx`, `routes/feed.test.tsx`, `routes/feed-i18n.test.tsx`, `routes/epure-social.test.tsx` ; au navigateur, `scripts/check-discover.mjs` (réécrit pour la liste), `check-notifications.mjs`, `check-interface-language.mjs`.
 
 **Kotlin natif et iOS** : même lot, par leurs propres branches.
+
+## D-242 — La carte d'une personne proposée est en verre, à sa couleur : bannière, contour équipé, pays, langues (2026-12-02, #21354 ; complète D-241)
+
+**Contexte.** Le contrat `FriendSuggestion` sert désormais de quoi dessiner la carte : `languages`, `countryCode` (seulement quand il diffère du pays du lecteur), `bannerUrl`, `accentColor`, `profileDecor`. La bande de la liste et la vue Amis ne montraient que nom, initiales et raison, sur un ton de carte uni.
+
+**Décision.**
+- **UNE surface, `FriendGlass`** (`components/friend-glass.tsx`, `styles/friend-glass.css`), pour la carte de la bande, les lignes « Suggestions » et les lignes de demandes. Trois calques sous le contenu : l'accent de la personne fondu dans le ton de carte ; l'en-tête (bannière photo, sinon décor de bannière équipé, sinon dégradé de l'accent, plus le cadre de bannière équipé) ; le verre du site unique (`glass glass-card`, D-51), qui mord de 14 px sur l'en-tête et le floute. Aucun flou, aucune densité, aucun fond de verre n'est écrit hors de `glass.css`.
+- **Le texte ne repose jamais sur la photo.** Sous lui, le verre (80 %) ne laisse passer que le premier calque, dont la teinte est bornée (50 % en haut, 22 % en bas). Le repli sans `backdrop-filter` est donc la même surface lue, moins le flou de l'en-tête. `prefers-reduced-transparency` retire la morsure et rend le premier calque au ton de carte plein ; `forced-colors` garde la bordure.
+- **L'accent** est `accentColor` servi (décodé seulement sous la forme `#RRGGBB`), sinon `authorAccentColor(id, nom)` — celui que la fiche ouverte par la carte calcule (`lib/discover/person-look.ts`).
+- **Le contour équipé** passe par `RingedAvatar` (carte) et par `PersonSummary.ring` (lignes, `personOfSuggestion`) ; l'exemption de `avatar-ring-guard.test.ts` pour la bande est retirée. Celle de la présence reste : le contrat n'en sert pas.
+- **Langues et pays** (`PersonMarks`) : la pastille de code du kit (`MeeshyBadge`, contenu `code`), deux au plus puis « +n » ; le drapeau quand le pays est servi. Chaque marque dit son nom par `Intl.DisplayNames` dans la langue de l'interface (le « +n » nomme les langues restantes par `Intl.ListFormat`) : aucune clé de catalogue ajoutée.
+- **Les demandes reçues et envoyées** prennent le même verre à l'accent calculé de la personne, sans en-tête ni marque : leur charge ne sert ni bannière, ni langues, ni pays.
+- **Deux encres arbitrées sur le verre** : en clair l'encre secondaire est l'indigo 700 plein (`--friend-ink-2` ; la translucide du thème mesurait 4,2:1 sur la teinte) ; le voile d'une capsule d'état se pose sur le ton de carte plein (`--friend-capsule-base` ; « En attente » mesurait 4,00:1 en clair sur le verre teinté).
+
+**Mesuré** (Chromium 1243, 375 px, pixels sous chaque glyphe de texte, accent réel puis pire accent servi `#000000` / `#ffffff`) : vue Amis, minimum 4,65:1 en clair et 5,51:1 en sombre ; bande, 5,31:1 et 5,51:1 ; le glyphe de la croix au-dessus de 3:1 partout.
+
+**Ce que cela coûte** (`bun run build`, `node scripts/measure-weight.mjs`, bun 1.4.4 du poste) : première peinture 101,49 Ko (plafond 102, inchangé) ; catalogues d'interface 229,98 Ko (plafond 230, inchangé, aucune clé) ; vue Amis 6,05 Ko (11) ; liste 38,94 Ko (42). Aucun plafond ni cliquet modifié.
+
+**Gardes.** `lib/api/friend-suggestions.test.ts` (décodeur confronté au contrat, champs absents ou illisibles), `lib/discover/person-look.test.ts`, `components/friend-suggestions-strip.test.tsx`, `routes/discover.test.tsx`, `avatar-ring-guard.test.ts` ; au navigateur `scripts/check-discover.mjs`, `check-list-actions.mjs`, `check-lens.mjs`.
+
+**Non fait.** La mesure de contraste par pixels n'est pas un gate versionné (`contrastOf` compose les fonds des ancêtres, et les calques de la carte sont des frères) : c'est une issue de suivi à ouvrir.

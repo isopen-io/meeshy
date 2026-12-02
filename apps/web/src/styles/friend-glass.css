@@ -21,12 +21,13 @@
   --friend-banner-h: 0px;
   --friend-bite: 14px;
   --friend-ink-2: var(--color-ios-ink-2);
-  --friend-chip-ink: color-mix(in oklab, var(--friend-accent) 34%, var(--color-ios-ink));
+  --friend-capsule-base: var(--color-ios-card);
+  --friend-chip-ink: color-mix(in oklab, var(--friend-accent) 28%, var(--color-ios-ink));
   position: relative;
   isolation: isolate;
   overflow: clip;
   border: 1px solid color-mix(in oklab, var(--friend-accent) 42%, transparent);
-  box-shadow: 0 10px 22px -14px color-mix(in oklab, var(--friend-accent) 70%, transparent);
+  box-shadow: 0 6px 14px -8px color-mix(in oklab, var(--friend-accent) 70%, transparent);
 }
 
 /* L'encre secondaire du clair est translucide (`indigo700` à 80 %) : sur un
@@ -49,8 +50,8 @@
   inset-block: 0;
   background-image: linear-gradient(
     to bottom,
-    color-mix(in oklab, var(--friend-accent) 34%, var(--color-ios-card)),
-    color-mix(in oklab, var(--friend-accent) 12%, var(--color-ios-card))
+    color-mix(in oklab, var(--friend-accent) 50%, var(--color-ios-card)),
+    color-mix(in oklab, var(--friend-accent) 22%, var(--color-ios-card))
   );
 }
 
@@ -98,9 +99,16 @@
   gap: 4px;
 }
 
+/* Chaque marque est une boîte de 18 : sans cela, la ligne de texte de son enveloppe en rend 24. */
+.friend-marks > span {
+  display: flex;
+  align-items: center;
+  block-size: 18px;
+}
+
 .friend-marks__flag {
   font-size: 14px;
-  line-height: 18px;
+  line-height: 1;
 }
 
 @media (prefers-reduced-transparency: reduce) {

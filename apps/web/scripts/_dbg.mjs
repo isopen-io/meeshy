@@ -1,0 +1,11 @@
+import { launchChromium } from './lib/browser.mjs';
+import { startDistServer } from './lib/gate-server.mjs';
+const served = await startDistServer(new URL('../dist/', import.meta.url).pathname, { serviceWorker: false });
+const browser = await launchChromium();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', locale: 'fr-FR' });
+const p = await ctx.newPage();
+await p.goto(served.base + '/chats', { waitUntil: 'load' }); await p.waitForSelector('[data-row]'); await p.waitForTimeout(300);
+await p.hover('#contenu'); for (let i = 0; i < 40; i += 1) { await p.mouse.wheel(0, 400); await p.waitForTimeout(30); } await p.waitForTimeout(500);
+await p.locator('[data-row]').last().hover(); await p.waitForTimeout(150);
+console.log(await p.evaluate(() => { const rows=[...document.querySelectorAll('[data-row]')]; const last=rows.at(-1); const btn=last.querySelector('button[aria-label="Actions de conversation"]'); const r=btn.getBoundingClientRect(); const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); const band=document.querySelector('[data-friend-suggestions]')?.getBoundingClientRect(); const ul=document.getElementById('contenu'); const disc=document.querySelector('[data-floating-menu]').getBoundingClientRect(); const hdr=[...document.querySelectorAll('header, [data-list-header]')].map(e=>e.getBoundingClientRect().bottom|0); return JSON.stringify({ disc: disc.toJSON(), hdr, row: last.getBoundingClientRect().toJSON(), btn: r.toJSON(), hit: hit?.outerHTML.slice(0,200), band: band?.toJSON(), st: ul.scrollTop, max: ul.scrollHeight-ul.clientHeight }); }));
+await browser.close(); process.exit(0);

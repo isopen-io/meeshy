@@ -36,7 +36,7 @@ import { Link } from '@/routes/route-table';
  * présence : le contrat n'en sert pas.
  */
 export const SUGGESTION_CARD_WIDTH = 160;
-export const SUGGESTION_BANNER_HEIGHT = 52;
+export const SUGGESTION_BANNER_HEIGHT = 48;
 
 const INK = 'var(--color-ios-ink)';
 const INK_2 = 'var(--friend-ink-2, var(--color-ios-ink-2))';
@@ -66,7 +66,7 @@ function SuggestionCard({
   const accent = personAccentOf({ id: suggestion.id, name, served: suggestion.accentColor });
   const identity = (
     <>
-      <span aria-hidden="true" className="grid place-items-center" style={{ height: 60 }}>
+      <span aria-hidden="true" className="grid place-items-center" style={{ height: 58 }}>
         <RingedAvatar initials={initialsOf(name)} color={accent} size={56} name={name} ringRef={suggestion.profileDecor.avatarRing} {...(person.avatar === null ? {} : { src: person.avatar })} />
       </span>
       <span data-suggestion-name className="w-full truncate text-center text-body font-semibold" style={{ color: INK }}>
@@ -86,24 +86,27 @@ function SuggestionCard({
       banner={{ photo: suggestion.bannerUrl, decor: suggestion.profileDecor, height: SUGGESTION_BANNER_HEIGHT }}
       data-suggestion={suggestion.id}
       data-relationship={relationship.kind}
-      className="grid shrink-0 content-start justify-items-center gap-1 rounded-hero px-2 pt-3 pb-1"
+      className="grid shrink-0 content-start justify-items-center rounded-hero px-2 pt-2"
       style={CARD_STYLE}
     >
       {suggestion.username === '' ? (
-        <span className="grid w-full justify-items-center gap-1">{identity}</span>
+        <span className="grid w-full justify-items-center gap-0.5">{identity}</span>
       ) : (
         <Link
           to="userProfile"
           params={{ username: suggestion.username }}
           draggable={false}
           data-suggestion-profile
-          className={`btn-press grid w-full justify-items-center gap-1 rounded-hero ${INSET_FOCUS}`}
+          className={`btn-press grid w-full justify-items-center gap-0.5 rounded-hero ${INSET_FOCUS}`}
           style={{ outlineColor: BRAND }}
         >
           {identity}
         </Link>
       )}
-      <ConnectionAction language={language} person={person} name={name} relationship={relationship} handlers={handlers} />
+      {/* La cible de 44 du geste remonte de 6 sur la marge de la raison : sa capsule de 30 ne bouge pas d'un pixel de plus. */}
+      <span className="-mt-1.5 grid">
+        <ConnectionAction language={language} person={person} name={name} relationship={relationship} handlers={handlers} />
+      </span>
       <button
         type="button"
         data-suggestion-dismiss
@@ -134,13 +137,13 @@ export function FriendSuggestionsStrip({
   if (rows.length === 0) return null;
   const title = translate(language, 'friends.section.suggestions');
   return (
-    <section data-friend-suggestions aria-label={title} className="grid gap-2 pt-4">
+    <section data-friend-suggestions aria-label={title} className="grid gap-2 pt-3">
       <h2 className="px-4 text-caption font-semibold uppercase" style={{ color: INK_2 }}>
         {title}
       </h2>
       <ul
         data-friend-suggestions-track
-        className="scrollbar-none flex gap-2 overflow-x-auto px-4 pb-1"
+        className="scrollbar-none flex gap-2 overflow-x-auto px-4 pb-2"
         style={{ scrollSnapType: 'x proximity', scrollPaddingInline: 16, overscrollBehaviorX: 'contain', touchAction: 'pan-x pan-y' }}
       >
         {rows.map((row) => (

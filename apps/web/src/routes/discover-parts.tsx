@@ -52,7 +52,7 @@ export const PERSON_ROW_HEIGHT = 72;
 /** La carte de verre d'une ligne : marge de liste, rayon de carte. */
 const GLASS_ROW = 'mx-3 rounded-card';
 /** La hauteur d'en-tête (bannière) d'une ligne de suggestion. */
-export const SUGGESTION_ROW_BANNER_HEIGHT = 30;
+export const SUGGESTION_ROW_BANNER_HEIGHT = 44;
 const requestAccentOf = (person: PersonSummary | null, name: string): string => personAccentOf({ id: person?.id ?? '', name });
 
 /** Ce que le contrat des suggestions sert pour dessiner la carte d'une personne. */
@@ -77,7 +77,8 @@ const TONE_INK: Readonly<Record<Tone, string>> = {
   error: 'var(--color-error)',
 };
 /** 9 % et pas les 15 % d'iOS : au-delà, le vert « Contact » descend sous AA en clair sur son propre voile (mesuré 4,49:1 à 14 %). */
-const toneFill = (tone: Tone): string => `color-mix(in srgb, ${TONE_INK[tone]} 9%, transparent)`;
+/** Sur une carte de verre, le voile se pose sur le ton de carte PLEIN (`--friend-capsule-base`) : l'encre d'état n'y dépend pas de la teinte passant dessous (mesuré 4,00:1 sinon, « En attente » en clair). */
+const toneFill = (tone: Tone): string => `color-mix(in srgb, ${TONE_INK[tone]} 9%, var(--friend-capsule-base, transparent))`;
 
 export function DiscoverGlyph({ name, size }: { readonly name: DiscoverGlyphName; readonly size: number }) {
   return <GlyphSvg glyph={DISCOVER_GLYPHS[name]} size={size} />;
@@ -381,7 +382,7 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
     >
       <span className="flex items-start gap-3">
         <PersonAvatar person={person} name={name} color={accent} />
-        <PersonText person={person} name={name} {...(look === undefined ? {} : { className: 'pt-[22px]' })}>
+        <PersonText person={person} name={name} {...(look === undefined ? {} : { className: 'pt-[34px]' })}>
           {look === undefined ? null : <PersonMarks language={language} languages={look.languages} countryCode={look.countryCode} />}
           {reason === null ? null : (
             <span data-suggestion-reason className="line-clamp-2 text-caption" style={{ color: INK_2 }}>
@@ -508,7 +509,7 @@ export const SentRequestRow = memo(function SentRequestRow({
       >
         <span
           className="flex h-[30px] items-center rounded-chip px-3 text-caption font-semibold"
-          style={{ color: TONE_INK.error, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${TONE_INK.error} 40%, transparent)` }}
+          style={{ color: TONE_INK.error, backgroundColor: 'var(--friend-capsule-base, transparent)', boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${TONE_INK.error} 40%, transparent)` }}
         >
           {translate(language, 'discover.requests.cancel')}
         </span>
