@@ -12,7 +12,6 @@ export type MeeshyProgressRingRecipeInput = {
   readonly tone?: MeeshyGlassTone | undefined;
   readonly reduceMotion?: boolean | undefined;
   readonly increasedContrast?: boolean | undefined;
-  readonly locale?: string | undefined;
 };
 
 export type MeeshyProgressRingRecipe = {
@@ -49,7 +48,32 @@ export const MEESHY_PROGRESS_RING = {
   strokeMin: 3,
   strokeMax: 6,
   strokeDivisor: 11,
+  digitsMinimumScale: 0.6,
+  digitWidthEm: 0.62,
+  digitPixels: { micro: 9, small: 12 },
+  countdownDiameter: 34,
 } as const;
+
+export type MeeshyProgressRingCountdown = {
+  readonly fraction: number;
+  readonly remainingMinutes: number | null;
+  readonly isContinuous: boolean;
+  readonly isOver: boolean;
+};
+
+export type MeeshyProgressRingCountdownWords = {
+  readonly continuous: string;
+  readonly over: string;
+  readonly minutes: string;
+  readonly hours: string;
+};
+
+export const MEESHY_PROGRESS_RING_COUNTDOWN_WORDS: MeeshyProgressRingCountdownWords = {
+  continuous: 'en continu',
+  over: 'terminé',
+  minutes: 'reste {m} min',
+  hours: 'reste {h} h {mm}',
+};
 
 const bounded = (value: number, lower: number, upper: number): number => Math.min(Math.max(value, lower), upper);
 
@@ -104,4 +128,41 @@ export const meeshyProgressRingRecipe = (input: MeeshyProgressRingRecipeInput): 
     trackOpacity: input.increasedContrast === true ? MEESHY_PROGRESS_RING.trackOpacityHighContrast : MEESHY_PROGRESS_RING.trackOpacity,
     ink: input.tone === 'theme' ? 'themeInk' : 'onMedia',
   };
+};
+
+export const meeshyProgressRingDigitScale = ({ text, size, innerDiameter }: { readonly text: string; readonly size: number; readonly innerDiameter: number }): number => {
+  const width = text.length * size * MEESHY_PROGRESS_RING.digitWidthEm;
+  if (width <= innerDiameter) return 1;
+  return Math.max(innerDiameter / width, MEESHY_PROGRESS_RING.digitsMinimumScale);
+};
+
+const finitePositive = (value: number | null | undefined): number | null =>
+  value === null || value === undefined || !Number.isFinite(value) || value <= 0 ? null : value;
+
+export const meeshyProgressRingCountdown = ({ remaining, total }: { readonly remaining: number | null | undefined; readonly total: number | null | undefined }): MeeshyProgressRingCountdown => {
+  if (remaining === null || remaining === undefined) return { fraction: 1, remainingMinutes: null, isContinuous: true, isOver: false };
+  const knownTotal = finitePositive(total);
+  const positive = Number.isFinite(remaining) ? Math.max(remaining, 0) : 0;
+  const kept = knownTotal === null ? positive : Math.min(positive, knownTotal);
+  const fraction = knownTotal === null ? (kept > 0 ? 1 : 0) : kept / knownTotal;
+  return { fraction, remainingMinutes: Math.ceil(kept / 60), isContinuous: false, isOver: kept <= 0 };
+};
+
+const formatted = (value: number, locale: string | undefined, minimumIntegerDigits = 1): string => {
+  try {
+    return new Intl.NumberFormat(locale, { minimumIntegerDigits, useGrouping: false }).format(value);
+  } catch {
+    return String(value).padStart(minimumIntegerDigits, '0');
+  }
+};
+
+export const meeshyProgressRingCountdownValue = (
+  countdown: MeeshyProgressRingCountdown,
+  { words = MEESHY_PROGRESS_RING_COUNTDOWN_WORDS, locale }: { readonly words?: MeeshyProgressRingCountdownWords | undefined; readonly locale?: string | undefined } = {},
+): string => {
+  const minutes = countdown.remainingMinutes;
+  if (minutes === null) return words.continuous;
+  if (minutes <= 0) return words.over;
+  if (minutes < 60) return words.minutes.replace('{m}', formatted(minutes, locale));
+  return words.hours.replace('{h}', formatted(Math.floor(minutes / 60), locale)).replace('{mm}', formatted(minutes % 60, locale, 2));
 };

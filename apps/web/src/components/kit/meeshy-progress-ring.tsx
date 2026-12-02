@@ -1,13 +1,19 @@
 import '@/styles/kit-progress-ring.css';
 import { memo, useId, type CSSProperties, type ReactNode } from 'react';
 
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
+
 import { useMeeshyGlassHost } from './meeshy-glass-tone';
 import type { MeeshyGlassTone } from './meeshy-glass-recipe';
 import {
   MEESHY_PROGRESS_RING,
+  meeshyProgressRingCountdownValue,
+  meeshyProgressRingDigitScale,
   meeshyProgressRingDigitsText,
   meeshyProgressRingRecipe,
   meeshyProgressRingPercentText,
+  type MeeshyProgressRingCountdown,
+  type MeeshyProgressRingCountdownWords,
   type MeeshyProgressRingRecipe,
 } from './meeshy-progress-ring-recipe';
 
@@ -17,6 +23,8 @@ export type MeeshyProgressRingTint = 'ink' | { readonly solid: string } | { read
 
 export type MeeshyProgressRingProps = {
   readonly progress?: number | null | undefined;
+  readonly countdown?: MeeshyProgressRingCountdown | undefined;
+  readonly countdownWords?: MeeshyProgressRingCountdownWords | undefined;
   readonly label: string | null;
   readonly valueText?: string | undefined;
   readonly busyText?: string | undefined;
@@ -35,12 +43,37 @@ const INK: Readonly<Record<'onMedia' | 'themeInk', string>> = {
   themeInk: 'var(--color-ios-ink)',
 };
 
-const matches = (query: string): boolean => {
-  try {
-    return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
-  } catch {
-    return false;
-  }
+const documentLocale = (): string | undefined => {
+  const lang = typeof document === 'undefined' ? '' : document.documentElement.lang;
+  return lang === '' ? undefined : lang;
+};
+
+const tintKey = (tint: MeeshyProgressRingTint | undefined): string => {
+  if (tint === undefined || tint === 'ink') return 'ink';
+  if ('solid' in tint) return `solid:${tint.solid}`;
+  return `gradient:${tint.gradient.join('|')}`;
+};
+
+const countdownKey = (countdown: MeeshyProgressRingCountdown | undefined): string =>
+  countdown === undefined ? '' : `${countdown.fraction}|${countdown.remainingMinutes}|${countdown.isContinuous}|${countdown.isOver}`;
+
+const wordsKey = (words: MeeshyProgressRingCountdownWords | undefined): string =>
+  words === undefined ? '' : `${words.continuous}|${words.over}|${words.minutes}|${words.hours}`;
+
+const STRUCTURAL_KEYS: Readonly<Record<string, (value: unknown) => string>> = {
+  tint: (value) => tintKey(value as MeeshyProgressRingTint | undefined),
+  countdown: (value) => countdownKey(value as MeeshyProgressRingCountdown | undefined),
+  countdownWords: (value) => wordsKey(value as MeeshyProgressRingCountdownWords | undefined),
+};
+
+export const meeshyProgressRingPropsEqual = (previous: MeeshyProgressRingProps, next: MeeshyProgressRingProps): boolean => {
+  const before: Readonly<Record<string, unknown>> = previous;
+  const after: Readonly<Record<string, unknown>> = next;
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...keys].every((key) => {
+    const keyOf = STRUCTURAL_KEYS[key];
+    return keyOf === undefined ? Object.is(before[key], after[key]) : keyOf(before[key]) === keyOf(after[key]);
+  });
 };
 
 const paintOf = (tint: MeeshyProgressRingTint, ink: string, gradientId: string): { readonly fill: string; readonly track: string } => {
@@ -57,8 +90,22 @@ const spokenValueOf = (recipe: MeeshyProgressRingRecipe, valueText: string | und
   return meeshyProgressRingPercentText(recipe.percent, locale);
 };
 
+function Digits({ recipe, locale }: { readonly recipe: MeeshyProgressRingRecipe; readonly locale: string | undefined }) {
+  if (recipe.digits === null || recipe.digitSize === null) return null;
+  const text = meeshyProgressRingDigitsText(recipe.digits, recipe.showsSign, locale);
+  const scale = meeshyProgressRingDigitScale({ text, size: MEESHY_PROGRESS_RING.digitPixels[recipe.digitSize], innerDiameter: recipe.innerDiameter });
+  const style = { width: recipe.innerDiameter, height: recipe.innerDiameter, '--kit-progress-ring-digit-scale': scale } as CSSProperties;
+  return (
+    <span className={`kit-progress-ring__digits kit-progress-ring__digits--${recipe.digitSize}`} data-kit-progress-ring-digits="" aria-hidden="true" style={style}>
+      {text}
+    </span>
+  );
+}
+
 export const MeeshyProgressRing = memo(function MeeshyProgressRing({
   progress,
+  countdown,
+  countdownWords,
   label,
   valueText,
   busyText = 'En cours',
@@ -72,38 +119,30 @@ export const MeeshyProgressRing = memo(function MeeshyProgressRing({
   children,
 }: MeeshyProgressRingProps) {
   const host = useMeeshyGlassHost();
-  const reduceMotion = matches('(prefers-reduced-motion: reduce)');
+  const gradientId = `kit-progress-ring-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const reduceMotion = prefersReducedMotion();
+  const language = locale ?? documentLocale();
+  const hasCenter = children !== undefined && children !== null && children !== false;
   const recipe = meeshyProgressRingRecipe({
-    progress,
-    diameter,
-    sweeps,
-    showsPercent,
-    hasCenter: children !== undefined && children !== null && children !== false,
+    progress: countdown === undefined ? progress : countdown.fraction,
+    diameter: countdown === undefined ? diameter : MEESHY_PROGRESS_RING.countdownDiameter,
+    sweeps: countdown === undefined ? sweeps : false,
+    showsPercent: countdown === undefined ? showsPercent : false,
+    hasCenter,
     tone: tone ?? host.tone,
     reduceMotion,
-    increasedContrast: matches('(prefers-contrast: more)'),
-    locale,
   });
   const ink = INK[recipe.ink];
-  const gradientId = `kit-progress-ring-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const paint = paintOf(tint, ink, gradientId);
   const stops = gradientStops(tint);
-  const hasCenter = children !== undefined && children !== null && children !== false;
-  const spoken = spokenValueOf(recipe, valueText, busyText, locale);
+  const hostValue = valueText ?? (countdown === undefined ? undefined : meeshyProgressRingCountdownValue(countdown, { words: countdownWords, locale: language }));
+  const spoken = spokenValueOf(recipe, hostValue, busyText, language);
   const ariaProps = recipe.isIndeterminate
     ? { 'aria-valuetext': spoken }
     : { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': recipe.percent ?? 0, 'aria-valuetext': spoken };
-  const style = {
-    '--kit-progress-ring-ink': ink,
-    width: recipe.diameter,
-    height: recipe.diameter,
-  } as CSSProperties;
-  const center = {
-    width: recipe.innerDiameter,
-    height: recipe.innerDiameter,
-  } as CSSProperties;
+  const style = { '--kit-progress-ring-ink': ink, width: recipe.diameter, height: recipe.diameter } as CSSProperties;
   const arcStyle = { stroke: paint.fill } as CSSProperties;
-  const trackStyle = { stroke: paint.track, opacity: recipe.trackOpacity } as CSSProperties;
+  const trackStyle = { stroke: paint.track } as CSSProperties;
   const common = { cx: recipe.diameter / 2, cy: recipe.diameter / 2, r: recipe.radius, strokeWidth: recipe.stroke } as const;
   return (
     <div
@@ -153,20 +192,12 @@ export const MeeshyProgressRing = memo(function MeeshyProgressRing({
         </svg>
       ) : null}
       {hasCenter ? (
-        <span className="kit-progress-ring__center" aria-hidden="true" style={center}>
+        <span className="kit-progress-ring__center" aria-hidden="true" style={{ width: recipe.innerDiameter, height: recipe.innerDiameter }}>
           {children}
         </span>
-      ) : null}
-      {!hasCenter && recipe.digits !== null && recipe.digitSize !== null ? (
-        <span
-          className={`kit-progress-ring__digits kit-progress-ring__digits--${recipe.digitSize}`}
-          data-kit-progress-ring-digits=""
-          aria-hidden="true"
-          style={center}
-        >
-          {meeshyProgressRingDigitsText(recipe.digits, recipe.showsSign, locale)}
-        </span>
-      ) : null}
+      ) : (
+        <Digits recipe={recipe} locale={language} />
+      )}
     </div>
   );
-});
+}, meeshyProgressRingPropsEqual);

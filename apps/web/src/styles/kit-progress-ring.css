@@ -1,5 +1,6 @@
 /* L'ANNEAU DE PROGRESSION (K09) — une piste, un arc qui avance depuis midi, un
-   chiffre ou ce que l'hôte pose au centre. Aucun verre, aucun geste : seul l'arc
+   chiffre ou ce que l'hôte pose au centre. Aucun verre, aucun geste (rien ne se
+   touche : `pointer-events: none`) : seul l'arc
    change de longueur (`stroke-dasharray`, 200 ms linéaire) et le balayage TOURNE
    (`transform`). Les tailles, traits et épaisseurs viennent de
    `meeshy-progress-ring-recipe.ts` ; les couleurs ne viennent que des jetons. */
@@ -11,6 +12,7 @@
     flex: none;
     box-sizing: border-box;
     contain: layout paint;
+    pointer-events: none;
   }
 
   .kit-progress-ring__svg,
@@ -23,6 +25,7 @@
 
   .kit-progress-ring__track {
     stroke: var(--ios-on-media);
+    opacity: 0.3;
   }
 
   .kit-progress-ring__arc[data-animates] {
@@ -52,7 +55,7 @@
     position: relative;
     display: grid;
     place-items: center;
-    font-weight: 800;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     line-height: 1;
     white-space: nowrap;
@@ -61,16 +64,25 @@
   }
 
   .kit-progress-ring__digits--micro {
-    font-size: var(--ios-font-micro);
+    font-size: calc(var(--ios-font-micro) * var(--kit-progress-ring-digit-scale, 1));
   }
 
   .kit-progress-ring__digits--small {
-    font-size: var(--ios-font-small);
+    font-size: calc(var(--ios-font-small) * var(--kit-progress-ring-digit-scale, 1));
   }
 
   @keyframes kit-progress-ring-spin {
+    from {
+      transform: rotate(-90deg);
+    }
     to {
-      transform: rotate(360deg);
+      transform: rotate(270deg);
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .kit-progress-ring__track {
+      opacity: 0.6;
     }
   }
 
