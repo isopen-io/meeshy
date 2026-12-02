@@ -120,7 +120,7 @@ internal fun ContentK24(state: MeeshyKitCatalogState, isPressed: Boolean) {
                 action = {},
             )
         }
-        STATE_THEME -> Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+        STATE_THEME -> Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm), horizontalAlignment = Alignment.CenterHorizontally) {
             MeeshyContextSoundLine(
                 label = "Son de fond, Afro Sunset, Awa",
                 title = "Afro Sunset · Awa",
