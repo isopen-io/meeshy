@@ -31,6 +31,12 @@ object MeeshyMediaChromeColors {
     /** Background of a full-screen viewer. */
     val MediaBackdrop = Color(0xFF000000)
 
+    /**
+     * The yellow of the trim track (K21): its handles, its frame, the kept duration. An ALIAS of `Warning`, one value —
+     * the twin of `MeeshyColors.mediaTrim` (iOS).
+     */
+    val MediaTrim = MeeshyPalette.Warning
+
     /** Light veil: gradient under the chrome, disc behind an icon. */
     val ScrimSoft = MediaBackdrop.copy(alpha = 0.3f)
 
