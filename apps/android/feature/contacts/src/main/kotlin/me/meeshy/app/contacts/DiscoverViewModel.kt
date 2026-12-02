@@ -37,11 +37,16 @@ import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.user.UserRepository
 import javax.inject.Inject
 
-/** A search result plus its derived inline-connect control ; [reason] is why a SUGGESTED person is proposed (`null` for a search result). */
+/**
+ * A search result plus its derived inline-connect control ; [reason] is why a SUGGESTED person is proposed
+ * (`null` for a search result) and [suggestion] is what the gateway served to draw their row (languages,
+ * country, banner, accent, decor) — `null` for a search result.
+ */
 data class DiscoverRow(
     val user: UserSearchResult,
     val connect: ConnectAction,
     val reason: FriendSuggestionReason? = null,
+    val suggestion: FriendSuggestion? = null,
 )
 
 data class DiscoverUiState(
@@ -324,6 +329,7 @@ class DiscoverViewModel @Inject constructor(
                 ),
                 connect = connectActionFor(suggestion.id),
                 reason = suggestion.primaryReason,
+                suggestion = suggestion,
             )
         }
 

@@ -1,9 +1,10 @@
 import type { FriendSuggestion } from '@meeshy/shared/types/friend-suggestions';
-import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
-import { Avatar } from '@/components/avatar';
+import { FriendGlass, PersonMarks } from '@/components/friend-glass';
 import { Glyph } from '@/components/glyph';
+import { RingedAvatar } from '@/components/peer-avatar';
 import { primaryReasonOf, personOfSuggestion } from '@/lib/api/friend-suggestions';
+import { personAccentOf } from '@/lib/discover/person-look';
 import { personNameOf, type Relationship } from '@/lib/discover/view';
 import { suggestionReasonLabel } from '@/lib/discover/suggestion-reason';
 import { translate } from '@/lib/i18n-catalog';
@@ -27,14 +28,23 @@ import { Link } from '@/routes/route-table';
  * **Le geste de la carte est celui de la recherche** (`ConnectionAction`) :
  * « Ajouter » devient « En attente » à l'instant où la demande entre dans le
  * panier des envoyées, et redevient « Ajouter » si l'envoi échoue.
+ *
+ * **La carte est en VERRE, à la couleur de la personne** (#21354,
+ * `FriendGlass`) : son accent servi — sinon celui de son profil —, sa bannière
+ * en en-tête, sa photo dans son contour équipé, le drapeau de son pays quand il
+ * est servi, ses langues en puces, puis sa raison la plus forte. Aucune
+ * présence : le contrat n'en sert pas.
  */
-export const SUGGESTION_CARD_WIDTH = 152;
+export const SUGGESTION_CARD_WIDTH = 160;
+export const SUGGESTION_BANNER_HEIGHT = 52;
 
 const INK = 'var(--color-ios-ink)';
-const INK_2 = 'var(--color-ios-ink-2)';
+const INK_2 = 'var(--friend-ink-2, var(--color-ios-ink-2))';
 const BRAND = 'var(--color-ios-brand)';
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
-const CARD_STYLE = { width: SUGGESTION_CARD_WIDTH, scrollSnapAlign: 'start', backgroundColor: 'var(--color-ios-card)', border: '1px solid var(--color-edge)' } as const;
+/** Le verre rogne ce qui déborde : l'anneau de focus d'un contrôle au bord de la carte se trace à l'intérieur. */
+const INSET_FOCUS = 'focus-visible:outline-2 focus-visible:-outline-offset-2';
+const CARD_STYLE = { width: SUGGESTION_CARD_WIDTH, scrollSnapAlign: 'start' } as const;
 
 export type SuggestionRow = { readonly suggestion: FriendSuggestion; readonly relationship: Relationship };
 
@@ -53,14 +63,16 @@ function SuggestionCard({
   const person = personOfSuggestion(suggestion);
   const name = personNameOf(person, translate(language, 'discover.unknown'));
   const reason = primaryReasonOf(suggestion.reasons);
+  const accent = personAccentOf({ id: suggestion.id, name, served: suggestion.accentColor });
   const identity = (
     <>
-      <span aria-hidden="true">
-        <Avatar initials={initialsOf(name)} color={colorForName(name)} size={56} name={name} {...(person.avatar === null ? {} : { src: person.avatar })} />
+      <span aria-hidden="true" className="grid place-items-center" style={{ height: 60 }}>
+        <RingedAvatar initials={initialsOf(name)} color={accent} size={56} name={name} ringRef={suggestion.profileDecor.avatarRing} {...(person.avatar === null ? {} : { src: person.avatar })} />
       </span>
       <span data-suggestion-name className="w-full truncate text-center text-body font-semibold" style={{ color: INK }}>
         {name}
       </span>
+      <PersonMarks language={language} languages={suggestion.languages} countryCode={suggestion.countryCode} className="justify-center" />
       {reason === null ? null : (
         <span data-suggestion-reason={reason.kind} className="line-clamp-2 w-full text-center text-caption" style={{ color: INK_2, minHeight: '2lh' }}>
           {suggestionReasonLabel(language, reason)}
@@ -69,7 +81,14 @@ function SuggestionCard({
     </>
   );
   return (
-    <li data-suggestion={suggestion.id} data-relationship={relationship.kind} className="relative grid shrink-0 justify-items-center gap-1 rounded-hero px-2 pt-3 pb-1" style={CARD_STYLE}>
+    <FriendGlass
+      accent={accent}
+      banner={{ photo: suggestion.bannerUrl, decor: suggestion.profileDecor, height: SUGGESTION_BANNER_HEIGHT }}
+      data-suggestion={suggestion.id}
+      data-relationship={relationship.kind}
+      className="grid shrink-0 content-start justify-items-center gap-1 rounded-hero px-2 pt-3 pb-1"
+      style={CARD_STYLE}
+    >
       {suggestion.username === '' ? (
         <span className="grid w-full justify-items-center gap-1">{identity}</span>
       ) : (
@@ -78,7 +97,7 @@ function SuggestionCard({
           params={{ username: suggestion.username }}
           draggable={false}
           data-suggestion-profile
-          className={`btn-press grid w-full justify-items-center gap-1 rounded-hero ${FOCUS}`}
+          className={`btn-press grid w-full justify-items-center gap-1 rounded-hero ${INSET_FOCUS}`}
           style={{ outlineColor: BRAND }}
         >
           {identity}
@@ -90,12 +109,14 @@ function SuggestionCard({
         data-suggestion-dismiss
         aria-label={translate(language, 'friends.suggestions.dismissLabel', { name })}
         onClick={() => onDismiss(suggestion)}
-        className={`btn-press absolute top-0 end-0 grid size-11 place-items-center rounded-full ${FOCUS}`}
-        style={{ color: INK_2, outlineColor: BRAND }}
+        className={`btn-press absolute top-0 end-0 grid size-11 place-items-center rounded-full ${INSET_FOCUS}`}
+        style={{ outlineColor: BRAND }}
       >
-        <Glyph name="x" size={14} />
+        <span className="friend-glass__disc">
+          <Glyph name="x" size={12} />
+        </span>
       </button>
-    </li>
+    </FriendGlass>
   );
 }
 

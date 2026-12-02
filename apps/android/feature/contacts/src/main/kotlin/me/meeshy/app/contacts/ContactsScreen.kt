@@ -43,6 +43,7 @@ fun ContactsScreen(
     onBack: () -> Unit,
     initialTab: ContactsTab? = null,
     onOpenProfile: (userId: String) -> Unit = {},
+    onOpenConversation: (conversationId: String) -> Unit = {},
     viewModel: ContactsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -103,7 +104,7 @@ fun ContactsScreen(
             when (state.selectedTab) {
                 ContactsTab.Contacts -> ContactsListTab(onOpenProfile = onOpenProfile)
                 ContactsTab.Circles -> CirclesTab(onFindContacts = { viewModel.selectTab(ContactsTab.Friends) })
-                ContactsTab.Friends -> FriendsTab(onOpenProfile = onOpenProfile)
+                ContactsTab.Friends -> FriendsTab(onOpenProfile = onOpenProfile, onOpenConversation = onOpenConversation)
                 ContactsTab.Blocked -> BlockedTab(onOpenProfile = onOpenProfile)
             }
         }

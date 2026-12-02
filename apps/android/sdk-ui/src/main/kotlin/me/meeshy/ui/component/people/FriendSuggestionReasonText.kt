@@ -20,6 +20,7 @@ public fun friendSuggestionReasonText(reason: FriendSuggestionReason): String = 
         pluralStringResource(R.plurals.friend_suggestion_reason_mutual_friends, reason.count, reason.count)
     is FriendSuggestionReason.InAFriendsContacts ->
         pluralStringResource(R.plurals.friend_suggestion_reason_in_a_friends_contacts, reason.count, reason.count)
+    FriendSuggestionReason.CloseCircleChain -> stringResource(R.string.friend_suggestion_reason_close_circle_chain)
     is FriendSuggestionReason.SharedCommunity -> {
         val name = reason.communityName
         if (name != null) {

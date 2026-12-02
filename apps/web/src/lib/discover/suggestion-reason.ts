@@ -9,7 +9,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
  * compte s'accorde (un / plusieurs) ; une communauté nommée se nomme ; une
  * langue se dit par son nom dans la langue du lecteur.
  */
-const languageNameOf = (interfaceLanguage: InterfaceLanguage, code: string): string => {
+export const languageNameOf = (interfaceLanguage: InterfaceLanguage, code: string): string => {
   try {
     return new Intl.DisplayNames([interfaceLanguage], { type: 'language' }).of(code) ?? code;
   } catch {

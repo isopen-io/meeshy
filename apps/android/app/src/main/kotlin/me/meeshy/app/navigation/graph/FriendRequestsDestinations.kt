@@ -13,6 +13,7 @@ import javax.inject.Inject
 import me.meeshy.app.contacts.ContactsScreen
 import me.meeshy.app.contacts.ContactsTab
 import me.meeshy.app.navigation.Routes
+import me.meeshy.app.navigation.rememberConversationOpener
 import me.meeshy.app.navigation.rememberProfileOpenerOverSheet
 
 /**
@@ -22,10 +23,12 @@ import me.meeshy.app.navigation.rememberProfileOpenerOverSheet
 class FriendRequestsDestinations @Inject constructor() : NavGraphContributor {
     override fun contribute(builder: NavGraphBuilder, navController: NavHostController) {
         builder.composable(ROUTE) { entry ->
+            val openConversation = rememberConversationOpener(navController, entry)
             ContactsScreen(
                 onBack = { navController.popFrom(entry) },
                 initialTab = ContactsTab.Friends,
                 onOpenProfile = rememberProfileOpenerOverSheet(navController),
+                onOpenConversation = { openConversation(it, null) },
             )
         }
     }

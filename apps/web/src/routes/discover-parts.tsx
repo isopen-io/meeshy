@@ -1,12 +1,15 @@
+import type { FriendSuggestion } from '@meeshy/shared/types/friend-suggestions';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import { memo, useId, useState, type ReactNode } from 'react';
 
 import { Avatar } from '@/components/avatar';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Field } from '@/components/field';
+import { FriendGlass, PersonMarks } from '@/components/friend-glass';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { DISCOVER_GLYPHS, type DiscoverGlyphName } from '@/components/glyphs-discover';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
+import { personAccentOf } from '@/lib/discover/person-look';
 import { DISCOVER_TAB_PARAM, personNameOf, type FriendsView, type Relationship } from '@/lib/discover/view';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -30,6 +33,11 @@ import { useRingDesign } from '@/lib/profile-decor/author-ring';
  * présence n'est jamais servie (loi `resolvePresenceVisibility`), et le port
  * la retire même d'un ami (D-62).
  *
+ * **Suggestions et demandes sont des cartes de VERRE** (#21354, `FriendGlass`),
+ * teintées par l'accent de la personne. Une suggestion montre ce que le contrat
+ * sert (bannière, contour, pays, langues) ; une demande, ce que SA charge sert
+ * — nom, photo, contour — et rien de plus.
+ *
  * **Divergences d'encre assumées** (AA) : les capsules
  * sont à l'indigo 600, pas au 500 d'iOS (texte blanc à 4,47:1) ; le disque
  * « Accepter » est le vert ASSOMBRI (coche blanche sur le vert d'iOS à 2,5:1
@@ -41,14 +49,26 @@ export const DISCOVER_HEADER_HEIGHT = 64;
 export const DISCOVER_TOP_RESERVE = FLOATING_CORRIDOR_BOTTOM - DISCOVER_HEADER_HEIGHT;
 export const PERSON_ROW_HEIGHT = 72;
 
+/** La carte de verre d'une ligne : marge de liste, rayon de carte. */
+const GLASS_ROW = 'mx-3 rounded-card';
+/** La hauteur d'en-tête (bannière) d'une ligne de suggestion. */
+export const SUGGESTION_ROW_BANNER_HEIGHT = 30;
+const requestAccentOf = (person: PersonSummary | null, name: string): string => personAccentOf({ id: person?.id ?? '', name });
+
+/** Ce que le contrat des suggestions sert pour dessiner la carte d'une personne. */
+export type SuggestionLook = Pick<FriendSuggestion, 'languages' | 'countryCode' | 'bannerUrl' | 'accentColor' | 'profileDecor'>;
+
 const INK = 'var(--color-ios-ink)';
-const INK_2 = 'var(--color-ios-ink-2)';
+/** Sur une carte de verre (`FriendGlass`), l'encre secondaire est celle que la carte arbitre ; ailleurs, celle du thème. */
+const INK_2 = 'var(--friend-ink-2, var(--color-ios-ink-2))';
 const BRAND = 'var(--color-ios-brand)';
 const BRAND_FILL = 'var(--ios-indigo-600)';
 const BRAND_INK = 'text-[color:var(--ios-indigo-400)] light:text-[color:var(--ios-indigo-600)]';
 const EDGE = '1px solid color-mix(in srgb, var(--color-ios-ink-3) 18%, transparent)';
 const FIELD_FILL = 'color-mix(in srgb, var(--color-ios-ink-3) 14%, transparent)';
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
+/** Le verre rogne ce qui déborde : au bord d'une carte, l'anneau de focus se trace à l'intérieur. */
+const INSET_FOCUS = 'focus-visible:outline-2 focus-visible:-outline-offset-2';
 
 type Tone = 'success' | 'warning' | 'error';
 const TONE_INK: Readonly<Record<Tone, string>> = {
@@ -133,7 +153,7 @@ export function FriendsSection({
   );
 }
 
-export function PersonAvatar({ person, name }: { readonly person: PersonSummary | null; readonly name: string }) {
+export function PersonAvatar({ person, name, color }: { readonly person: PersonSummary | null; readonly name: string; readonly color?: string }) {
   const avatar = person?.avatar ?? null;
   /* L'AVATAR OUVRE LE PROFIL (#6396) — le critère de fin nommait précisément
      ces lignes : « les lignes de la découverte, des demandes et des bloqués
@@ -144,7 +164,7 @@ export function PersonAvatar({ person, name }: { readonly person: PersonSummary 
   return (
     <Avatar
       initials={initialsOf(name)}
-      color={colorForName(name)}
+      color={color ?? colorForName(name)}
       size={44}
       name={name}
       {...(avatar === null ? {} : { src: avatar })}
@@ -154,9 +174,9 @@ export function PersonAvatar({ person, name }: { readonly person: PersonSummary 
   );
 }
 
-export function PersonText({ person, name, children }: { readonly person: PersonSummary | null; readonly name: string; readonly children?: ReactNode }) {
+export function PersonText({ person, name, className, children }: { readonly person: PersonSummary | null; readonly name: string; readonly className?: string; readonly children?: ReactNode }) {
   return (
-    <span className="grid min-w-0 flex-1 gap-0.5">
+    <span className={className === undefined ? 'grid min-w-0 flex-1 gap-0.5' : `grid min-w-0 flex-1 gap-0.5 ${className}`}>
       <span data-person-name className="truncate text-body font-semibold" style={{ color: INK }}>
         {name}
       </span>
@@ -341,17 +361,27 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
   readonly language: InterfaceLanguage;
   readonly person: PersonSummary;
   readonly reason: string | null;
+  /** Bannière, accent, pays, langues et décor servis avec la suggestion ; absent ⇒ le verre teinté seul. */
+  readonly look?: SuggestionLook | undefined;
   readonly relationship: Relationship;
   readonly handlers: ConnectionHandlers;
   readonly onMessage: (person: PersonSummary) => void;
   readonly onDismiss: (person: PersonSummary) => void;
 }) {
   const name = personNameOf(person, translate(language, 'discover.unknown'));
+  const accent = personAccentOf({ id: person.id, name, served: look?.accentColor });
   return (
-    <li data-suggestion={person.id} data-relationship={relationship.kind} className="grid gap-1 px-5 py-2.5" style={{ borderBottom: EDGE }}>
-      <span className="flex items-center gap-3.5">
-        <PersonAvatar person={person} name={name} />
-        <PersonText person={person} name={name}>
+    <FriendGlass
+      accent={accent}
+      banner={look === undefined ? undefined : { photo: look.bannerUrl, decor: look.profileDecor, height: SUGGESTION_ROW_BANNER_HEIGHT }}
+      data-suggestion={person.id}
+      data-relationship={relationship.kind}
+      className={`${GLASS_ROW} grid gap-1 px-3 pb-1.5 ${look === undefined ? 'pt-2.5' : 'pt-3.5'}`}
+    >
+      <span className="flex items-start gap-3">
+        <PersonAvatar person={person} name={name} color={accent} />
+        <PersonText person={person} name={name} {...(look === undefined ? {} : { className: 'pt-[22px]' })}>
+          {look === undefined ? null : <PersonMarks language={language} languages={look.languages} countryCode={look.countryCode} />}
           {reason === null ? null : (
             <span data-suggestion-reason className="line-clamp-2 text-caption" style={{ color: INK_2 }}>
               {reason}
@@ -363,13 +393,15 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
           data-suggestion-dismiss
           aria-label={translate(language, 'friends.suggestions.dismissLabel', { name })}
           onClick={() => onDismiss(person)}
-          className={`btn-press grid size-11 shrink-0 place-items-center rounded-full ${FOCUS}`}
-          style={{ color: INK_2, outlineColor: BRAND }}
+          className={`btn-press -me-2 -mt-2.5 grid size-11 shrink-0 place-items-center rounded-full ${INSET_FOCUS}`}
+          style={{ outlineColor: BRAND }}
         >
-          <Glyph name="x" size={14} />
+          <span className="friend-glass__disc">
+            <Glyph name="x" size={12} />
+          </span>
         </button>
       </span>
-      <span className="flex items-center gap-2 ps-[58px]">
+      <span className="flex items-center gap-2 ps-14">
         <ConnectionAction language={language} person={person} name={name} relationship={relationship} handlers={handlers} />
         <button
           type="button"
@@ -387,7 +419,7 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
           </span>
         </button>
       </span>
-    </li>
+    </FriendGlass>
   );
 });
 
@@ -409,9 +441,10 @@ export const ReceivedRequestRow = memo(function ReceivedRequestRow({
   readonly levelCaption?: string | null;
 }) {
   const name = personNameOf(request.sender, translate(language, 'discover.unknown'));
+  const accent = requestAccentOf(request.sender, name);
   return (
-    <li data-request={request.id} data-request-bucket="received" className="flex items-center gap-3.5 px-5 py-3" style={{ borderBottom: EDGE, minHeight: PERSON_ROW_HEIGHT }}>
-      <PersonAvatar person={request.sender} name={name} />
+    <FriendGlass accent={accent} data-request={request.id} data-request-bucket="received" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
+      <PersonAvatar person={request.sender} name={name} color={accent} />
       <PersonText person={request.sender} name={name}>
         {request.message === null || request.message === undefined ? null : (
           <span data-request-message className="line-clamp-2 text-caption" style={{ color: INK_2 }}>
@@ -428,7 +461,7 @@ export const ReceivedRequestRow = memo(function ReceivedRequestRow({
         </time>
       </PersonText>
       <RespondButtons language={language} name={name} onAccept={() => onAccept(request)} onReject={() => onReject(request)} />
-    </li>
+    </FriendGlass>
   );
 });
 
@@ -447,9 +480,10 @@ export const SentRequestRow = memo(function SentRequestRow({
   readonly levelCaption?: string | null;
 }) {
   const name = personNameOf(request.receiver, translate(language, 'discover.unknown'));
+  const accent = requestAccentOf(request.receiver, name);
   return (
-    <li data-request={request.id} data-request-bucket="sent" className="flex items-center gap-3 px-5 py-3" style={{ borderBottom: EDGE, minHeight: PERSON_ROW_HEIGHT }}>
-      <PersonAvatar person={request.receiver} name={name} />
+    <FriendGlass accent={accent} data-request={request.id} data-request-bucket="sent" className={`${GLASS_ROW} flex items-center gap-3 px-3 py-3`} style={{ minHeight: PERSON_ROW_HEIGHT }}>
+      <PersonAvatar person={request.receiver} name={name} color={accent} />
       <PersonText person={request.receiver} name={name}>
         <span className="flex min-w-0 items-center gap-1.5">
           <time dateTime={request.createdAt} className="truncate text-caption font-medium" style={{ color: INK_2 }}>
@@ -478,7 +512,7 @@ export const SentRequestRow = memo(function SentRequestRow({
           {translate(language, 'discover.requests.cancel')}
         </span>
       </button>
-    </li>
+    </FriendGlass>
   );
 });
 

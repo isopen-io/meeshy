@@ -1,5 +1,26 @@
 package me.meeshy.app.contacts
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import me.meeshy.sdk.model.avatar.AvatarContext
+import me.meeshy.sdk.model.friend.FriendSuggestionFace
+import me.meeshy.ui.accessibility.decorative
+import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.chrome.MeeshyGlassSurface
+import me.meeshy.ui.component.people.FriendSuggestionBanner
+import me.meeshy.ui.component.people.FriendSuggestionCountryFlag
+import me.meeshy.ui.component.people.FriendSuggestionLanguageBadges
+import me.meeshy.ui.component.people.friendSuggestionAccent
+import me.meeshy.ui.theme.MeeshyIconSize
+import me.meeshy.ui.theme.MeeshyOpacity
+import me.meeshy.ui.theme.MeeshyRadius
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +62,6 @@ import me.meeshy.ui.component.ConnectionFeedbackHost
 import me.meeshy.ui.component.people.ConnectControl
 import me.meeshy.ui.component.people.PeopleListSkeleton
 import me.meeshy.ui.component.people.PeopleSearchField
-import me.meeshy.ui.component.people.PersonAvatar
 import me.meeshy.ui.component.people.friendSuggestionReasonText
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -68,27 +88,33 @@ internal data class FriendsTabActions(
     val onDeclineUser: (userId: String) -> Unit = {},
     val onCancelUser: (userId: String) -> Unit = {},
     val onDismissSuggestion: (userId: String) -> Unit = {},
+    val onWrite: (userId: String) -> Unit = {},
     val onOpenProfile: (userId: String) -> Unit = {},
 )
 
 /**
  * La vue Amis (#21317) : les anciens onglets Demandes et Découvrir en UNE liste. Recherche en tête
  * (à partir de deux caractères), puis « À répondre », « Suggestions » et « En attente », chacune
- * masquée quand elle est vide ; l'icône à côté de la recherche ouvre les invitations par e-mail et
+ * masquée quand elle est vide, en lignes de verre teintées de la couleur de la personne ; l'icône à côté de la recherche ouvre les invitations par e-mail et
  * par SMS. Les demandes viennent de [RequestsViewModel], les suggestions et la recherche de
  * [DiscoverViewModel] : aucun état n'est dupliqué ici.
  */
 @Composable
 fun FriendsTab(
     onOpenProfile: (String) -> Unit = {},
+    onOpenConversation: (conversationId: String) -> Unit = {},
     requestsViewModel: RequestsViewModel = hiltViewModel(),
     discoverViewModel: DiscoverViewModel = hiltViewModel(),
+    writeViewModel: SuggestionWriteViewModel = hiltViewModel(),
 ) {
     val requests by requestsViewModel.state.collectAsStateWithLifecycle()
     val discover by discoverViewModel.state.collectAsStateWithLifecycle()
     val haptics = rememberMeeshyHaptics()
     val context = LocalContext.current
     var inviteOpen by rememberSaveable { mutableStateOf(false) }
+    val openConversation by rememberUpdatedState(onOpenConversation)
+
+    LaunchedEffect(writeViewModel) { writeViewModel.opened.collect { openConversation(it) } }
 
     LaunchedEffect(discover.isSearchActive) { if (!discover.isSearchActive) discoverViewModel.loadSuggestions() }
     LaunchedEffect(discoverViewModel, haptics) {
@@ -125,6 +151,7 @@ fun FriendsTab(
                 onDeclineUser = discoverViewModel::decline,
                 onCancelUser = discoverViewModel::cancel,
                 onDismissSuggestion = discoverViewModel::dismissSuggestion,
+                onWrite = writeViewModel::write,
                 onOpenProfile = onOpenProfile,
             ),
         )
@@ -250,67 +277,124 @@ private fun SectionTitle(text: String) {
     )
 }
 
-/** Une personne proposée : avatar, nom, la raison principale de la suggestion, le contrôle de connexion et « écarter ». */
+/**
+ * Une personne proposée (#21346), en ligne de verre teintée de son accent : sa photo dans le contour
+ * qu'elle a équipé, son nom, le drapeau de son pays quand il diffère de celui du lecteur, la raison
+ * la plus forte, ses langues, puis « Écrire », le contrôle de connexion et « écarter ». Toucher
+ * l'identité ouvre le profil. Aucune présence n'y figure : le contrat n'en sert pas.
+ */
 @Composable
 private fun SuggestionRow(row: DiscoverRow, actions: FriendsTabActions, modifier: Modifier = Modifier) {
     val user = row.user
     val name = user.displayName?.takeIf { it.isNotBlank() } ?: user.username.ifBlank { "?" }
+    val face = remember(row.suggestion) { row.suggestion?.face ?: FriendSuggestionFace() }
+    val accent = remember(face, name) { friendSuggestionAccent(face, name) }
     val reason = row.reason?.let { friendSuggestionReasonText(it) }
-    Row(
-        modifier = modifier.fillMaxWidth().padding(start = MeeshySpacing.lg, end = MeeshySpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+    MeeshyGlassSurface(
+        modifier = modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
+        shape = RoundedCornerShape(MeeshyRadius.lg),
+        tint = accent,
     ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clickable(
-                    enabled = user.id.isNotBlank(),
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.contacts_discover_view_profile),
-                    onClick = { actions.onOpenProfile(user.id) },
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.mdPlus),
-        ) {
-            PersonAvatar(name = name, imageUrl = user.avatar, userId = user.id.ifBlank { null })
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = name,
-                    fontSize = MeeshyFontSize.label,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MeeshyTheme.tokens.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = reason ?: "@${user.username}",
-                    fontSize = MeeshyFontSize.caption,
-                    color = MeeshyTheme.tokens.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        FriendSuggestionBanner(face = face, accent = accent, modifier = Modifier.matchParentSize().alpha(MeeshyOpacity.medium))
+        Column(modifier = Modifier.fillMaxWidth().padding(start = MeeshySpacing.md, top = MeeshySpacing.xs, bottom = MeeshySpacing.xs)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(
+                            enabled = user.id.isNotBlank(),
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.contacts_discover_view_profile),
+                            onClick = { actions.onOpenProfile(user.id) },
+                        )
+                        .padding(vertical = MeeshySpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+                ) {
+                    MeeshyAvatar(
+                        name = name,
+                        context = AvatarContext.UserListItem,
+                        modifier = Modifier.decorative(),
+                        containerColor = accent,
+                        imageUrl = user.avatar,
+                        userId = user.id.ifBlank { null },
+                        decorRing = row.suggestion?.avatarRing,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
+                        ) {
+                            Text(
+                                text = name,
+                                fontSize = MeeshyFontSize.label,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MeeshyTheme.tokens.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            FriendSuggestionCountryFlag(face = face)
+                        }
+                        Text(
+                            text = reason ?: "@${user.username}",
+                            fontSize = MeeshyFontSize.small,
+                            color = MeeshyTheme.tokens.textSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                IconButton(onClick = { actions.onDismissSuggestion(user.id) }) {
+                    Icon(
+                        imageVector = MeeshyIcons.Close,
+                        contentDescription = stringResource(R.string.contacts_friends_dismiss_a11y, name),
+                        tint = MeeshyTheme.tokens.textSecondary,
+                        modifier = Modifier.size(MeeshyIconSize.md),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(end = MeeshySpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+            ) {
+                FriendSuggestionLanguageBadges(face = face)
+                Spacer(modifier = Modifier.weight(1f))
+                WriteButton(name = name, accent = accent, enabled = user.id.isNotBlank(), onClick = { actions.onWrite(user.id) })
+                ConnectControl(
+                    action = row.connect,
+                    userName = name,
+                    accent = accent,
+                    onAdd = { actions.onAdd(user.id) },
+                    onAccept = { actions.onAcceptUser(user.id) },
+                    onDecline = { actions.onDeclineUser(user.id) },
+                    onCancel = { actions.onCancelUser(user.id) },
                 )
             }
         }
-        ConnectControl(
-            action = row.connect,
-            userName = name,
-            accent = MeeshyPalette.Indigo500,
-            onAdd = { actions.onAdd(user.id) },
-            onAccept = { actions.onAcceptUser(user.id) },
-            onDecline = { actions.onDeclineUser(user.id) },
-            onCancel = { actions.onCancelUser(user.id) },
-        )
-        IconButton(onClick = { actions.onDismissSuggestion(user.id) }) {
+    }
+}
+
+/** « Écrire » (#21341) : ouvre la conversation directe avec la personne, sans attendre qu'elle soit une amie. */
+@Composable
+private fun WriteButton(name: String, accent: Color, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Box(
+            modifier = Modifier.size(WRITE_DISC).clip(CircleShape).background(accent.copy(alpha = MeeshyOpacity.light)),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(
-                imageVector = MeeshyIcons.Close,
-                contentDescription = stringResource(R.string.contacts_friends_dismiss_a11y, name),
-                tint = MeeshyTheme.tokens.textSecondary,
-                modifier = Modifier.size(16.dp),
+                imageVector = MeeshyIcons.Chat,
+                contentDescription = stringResource(R.string.contacts_friends_write_a11y, name),
+                tint = accent,
+                modifier = Modifier.size(MeeshyIconSize.md),
             )
         }
     }
 }
+
+private val WRITE_DISC = 32.dp
 
 @Composable
 private fun FriendsEmpty() {

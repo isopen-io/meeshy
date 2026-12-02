@@ -15,6 +15,7 @@ import {
   decodeFriendSuggestions,
   dismissFriendSuggestion,
   loadFriendSuggestions,
+  personOfSuggestion,
   primaryReasonOf,
   type FriendSuggestionsResponse,
 } from './friend-suggestions';
@@ -59,7 +60,69 @@ describe('le décodeur du web lit ce que le contrat partagé accepte', () => {
   test('une réponse valide pour le contrat se décode à l’identique', () => {
     const served = wire();
     expect(FriendSuggestionsResponseSchema.safeParse(served).success).toBe(true);
-    expect(decodeFriendSuggestions(served)).toEqual(served as FriendSuggestionsResponse);
+    expect(decodeFriendSuggestions(served)).toEqual(FriendSuggestionsResponseSchema.parse(served) as FriendSuggestionsResponse);
+  });
+
+  test('la carte complète — langues, pays, bannière, accent, décor — se décode comme le contrat la lit', () => {
+    const ring = { pack: 'meeshy-rings', item: 'aurora', origin: 'builtin', contract: null };
+    const served = wire({
+      suggestions: [
+        {
+          id: 'u-lea',
+          username: 'lea.martin',
+          displayName: 'Léa Martin',
+          avatarUrl: 'https://cdn.meeshy.me/a.jpg',
+          reasons: [{ kind: 'mutual-friends', count: 3 }],
+          languages: ['fr', 'pt', 'wo'],
+          countryCode: 'SN',
+          bannerUrl: 'https://cdn.meeshy.me/b.jpg',
+          accentColor: '#E91E63',
+          profileDecor: { avatarRing: ring, banner: null, bannerFrame: null },
+        },
+      ],
+    });
+    expect(decodeFriendSuggestions(served)).toEqual(FriendSuggestionsResponseSchema.parse(served) as FriendSuggestionsResponse);
+  });
+
+  test('une passerelle d’avant la carte : champ absent ⇒ aucune langue, aucun pays, aucune bannière, aucun accent, décor vide', () => {
+    const [person] = decodeFriendSuggestions(wire())?.suggestions ?? [];
+    expect(person).toMatchObject({ languages: [], countryCode: null, bannerUrl: null, accentColor: null, profileDecor: { avatarRing: null, banner: null, bannerFrame: null } });
+  });
+
+  test('un champ de carte illisible se retire seul, la personne reste', () => {
+    const served = wire({
+      suggestions: [
+        {
+          id: 'u-1',
+          username: 'a',
+          displayName: 'A',
+          avatarUrl: null,
+          reasons: [{ kind: 'in-your-contacts' }],
+          languages: ['fr', 7, '', ' EN ', 'fr'],
+          countryCode: 'Sénégal',
+          bannerUrl: '   ',
+          accentColor: 'url(javascript:1)',
+          profileDecor: { avatarRing: { pack: 'x' }, banner: 'nope' },
+        },
+      ],
+    });
+    const [person] = decodeFriendSuggestions(served)?.suggestions ?? [];
+    expect(person).toMatchObject({ id: 'u-1', languages: ['fr', 'en'], countryCode: null, bannerUrl: null, accentColor: null, profileDecor: { avatarRing: null, banner: null, bannerFrame: null } });
+  });
+
+  test('le pays se range en capitales, l’accent sans dièse en reçoit un', () => {
+    const served = wire({
+      suggestions: [{ id: 'u-1', username: 'a', displayName: 'A', avatarUrl: null, reasons: [{ kind: 'in-your-contacts' }], countryCode: 'br', accentColor: '4ECDC4' }],
+    });
+    expect(decodeFriendSuggestions(served)?.suggestions[0]).toMatchObject({ countryCode: 'BR', accentColor: '#4ECDC4' });
+  });
+
+  test('le contour équipé voyage avec la personne des lignes et des gestes', () => {
+    const ring = { pack: 'meeshy-rings', item: 'aurora', origin: 'builtin' as const, contract: null };
+    const [person] = decodeFriendSuggestions(wire({ suggestions: [{ id: 'u-1', username: 'a', displayName: 'A', avatarUrl: null, reasons: [{ kind: 'in-your-contacts' }], profileDecor: { avatarRing: ring } }] }))?.suggestions ?? [];
+    expect(person === undefined ? null : personOfSuggestion(person)).toMatchObject({ id: 'u-1', ring });
+    const [bare] = decodeFriendSuggestions(wire())?.suggestions ?? [];
+    expect(bare === undefined ? [] : Object.keys(personOfSuggestion(bare))).not.toContain('ring');
   });
 
   test('chaque raison du contrat, la sixième comprise, est lue', () => {
@@ -106,7 +169,18 @@ describe('le décodeur du web lit ce que le contrat partagé accepte', () => {
     const served = wire({
       suggestions: [{ id: 'u-1', username: 'a', displayName: 'A', avatarUrl: null, isOnline: true, lastActiveAt: '2026-12-02T10:00:00.000Z', reasons: [{ kind: 'in-your-contacts' }] }],
     });
-    expect(Object.keys(decodeFriendSuggestions(served)?.suggestions[0] ?? {}).sort()).toEqual(['avatarUrl', 'displayName', 'id', 'reasons', 'username']);
+    expect(Object.keys(decodeFriendSuggestions(served)?.suggestions[0] ?? {}).sort()).toEqual([
+      'accentColor',
+      'avatarUrl',
+      'bannerUrl',
+      'countryCode',
+      'displayName',
+      'id',
+      'languages',
+      'profileDecor',
+      'reasons',
+      'username',
+    ]);
   });
 
   test('une enveloppe illisible rend `null`', () => {

@@ -2,7 +2,10 @@ package me.meeshy.sdk.model.friend
 
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.FriendRequest
+import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.PackOrigin
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import org.junit.Test
 
 class ContactListTest {
@@ -433,5 +436,19 @@ class ContactListTest {
         assertThat(ContactList.caption(me.meeshy.sdk.model.PresenceState.OFFLINE, iso, now))
             .isEqualTo(ContactPresenceCaption.LastSeen(me.meeshy.sdk.model.PresenceLastSeen.MinutesAgo(5)))
         assertThat(ContactList.caption(null, null, now)).isEqualTo(ContactPresenceCaption.None)
+    }
+
+    @Test
+    fun `the avatar ring served with a request is read, and a broken decor reads as no ring`() {
+        fun userWith(decor: String?) =
+            FriendRequestUser(id = "u", profileDecor = decor?.let { Json.parseToJsonElement(it) })
+
+        assertThat(userWith("""{"avatarRing":{"pack":"core","item":"aurora","origin":"builtin","contract":null},"banner":null}""").avatarRing)
+            .isEqualTo(ServedProfileDecorItem("core", "aurora", PackOrigin.BUILTIN, null))
+        assertThat(userWith(null).avatarRing).isNull()
+        assertThat(userWith("""{"avatarRing":null}""").avatarRing).isNull()
+        assertThat(userWith("""{"avatarRing":{"pack":"core"}}""").avatarRing).isNull()
+        assertThat(userWith(""""broken"""").avatarRing).isNull()
+        assertThat(userWith("[1,2]").avatarRing).isNull()
     }
 }

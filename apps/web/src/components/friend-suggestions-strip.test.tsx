@@ -23,7 +23,10 @@ const INTERFACE_LANGUAGES: readonly InterfaceLanguage[] = ['fr', 'en', 'es', 'pt
 const noop = () => undefined;
 const handlers: ConnectionHandlers = { onAdd: noop, onCancel: noop, onAccept: noop, onReject: noop };
 
+const BARE = { languages: [], countryCode: null, bannerUrl: null, accentColor: null, profileDecor: { avatarRing: null, banner: null, bannerFrame: null } } satisfies Partial<FriendSuggestion>;
+
 const lea: FriendSuggestion = {
+  ...BARE,
   id: 'u-lea',
   username: 'lea.martin',
   displayName: 'Léa Martin',
@@ -33,7 +36,7 @@ const lea: FriendSuggestion = {
     { kind: 'mutual-friends', count: 3 },
   ],
 };
-const nora: FriendSuggestion = { id: 'u-nora', username: 'nora', displayName: 'Nora Haddad', avatarUrl: null, reasons: [{ kind: 'in-a-friends-contacts', count: 2 }] };
+const nora: FriendSuggestion = { ...BARE, id: 'u-nora', username: 'nora', displayName: 'Nora Haddad', avatarUrl: null, reasons: [{ kind: 'in-a-friends-contacts', count: 2 }] };
 
 const pending: FriendRequestRecord = {
   id: 'optimiste:u-lea',

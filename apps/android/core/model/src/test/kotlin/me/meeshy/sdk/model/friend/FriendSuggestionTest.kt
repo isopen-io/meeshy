@@ -1,6 +1,10 @@
 package me.meeshy.sdk.model.friend
 
 import com.google.common.truth.Truth.assertThat
+import java.util.Locale
+import kotlinx.serialization.encodeToString
+import me.meeshy.sdk.model.PackOrigin
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import kotlinx.serialization.json.Json
 import org.junit.Test
 
@@ -26,7 +30,7 @@ class FriendSuggestionTest {
             {"day":"2026-12-02","dailyLimit":6,"refreshesAt":"2026-12-03T00:00:00.000Z","suggestions":[
               {"id":"u1","username":"zoe","displayName":"Zoé","avatarUrl":null,"reasons":[
                 {"kind":"in-your-contacts"},{"kind":"has-you-in-contacts"},{"kind":"mutual-friends","count":3},
-                {"kind":"in-a-friends-contacts","count":2},
+                {"kind":"in-a-friends-contacts","count":2},{"kind":"close-circle-chain"},
                 {"kind":"shared-community","count":1,"communityName":"Polyglottes"},
                 {"kind":"shared-language","languages":["fr","en"]}]},
               {"id":"u2","username":"amy","displayName":"Amy","avatarUrl":"https://cdn/a.png","reasons":[{"kind":"mutual-friends","count":1}]}
@@ -42,6 +46,7 @@ class FriendSuggestionTest {
             FriendSuggestionReason.HasYouInContacts,
             FriendSuggestionReason.MutualFriends(3),
             FriendSuggestionReason.InAFriendsContacts(2),
+            FriendSuggestionReason.CloseCircleChain,
             FriendSuggestionReason.SharedCommunity(1, "Polyglottes"),
             FriendSuggestionReason.SharedLanguage(listOf("fr", "en")),
         ).inOrder()
@@ -105,10 +110,137 @@ class FriendSuggestionTest {
                 FriendSuggestionReason.HasYouInContacts,
                 FriendSuggestionReason.MutualFriends(1),
                 FriendSuggestionReason.InAFriendsContacts(1),
+                FriendSuggestionReason.CloseCircleChain,
                 FriendSuggestionReason.SharedCommunity(1, null),
                 FriendSuggestionReason.SharedLanguage(listOf("fr")),
             ).map { it.strength },
         ).isInStrictOrder()
+    }
+
+    @Test
+    fun `a chain of close circles ranks after a friend's contacts and before a shared community`() {
+        val chained = suggestion("u1", wire("shared-language", languages = listOf("fr")), wire("shared-community", count = 3), wire("close-circle-chain"))
+        val withFriendsContacts = suggestion("u1", wire("close-circle-chain"), wire("in-a-friends-contacts", count = 1))
+
+        assertThat(chained.primaryReason).isEqualTo(FriendSuggestionReason.CloseCircleChain)
+        assertThat(withFriendsContacts.primaryReason).isEqualTo(FriendSuggestionReason.InAFriendsContacts(1))
+    }
+
+    @Test
+    fun `a suggestion decodes what its card draws - languages, country, banner, accent and decor`() {
+        val served = json.decodeFromString<FriendSuggestion>(
+            """
+            {"id":"u1","username":"zoe","displayName":"Zoé","avatarUrl":"https://cdn/a.png",
+             "reasons":[{"kind":"close-circle-chain"}],
+             "languages":["fr","en","es"],"countryCode":"BR","bannerUrl":"https://cdn/b.jpg","accentColor":"#FF8800",
+             "profileDecor":{"avatarRing":{"pack":"core","item":"aurora","origin":"builtin","contract":null},
+                             "banner":null,
+                             "bannerFrame":{"pack":"gold","item":"laurel","origin":"official","contract":"abc.json"}}}
+            """.trimIndent(),
+        )
+
+        assertThat(served.languages).containsExactly("fr", "en", "es").inOrder()
+        assertThat(served.countryCode).isEqualTo("BR")
+        assertThat(served.bannerUrl).isEqualTo("https://cdn/b.jpg")
+        assertThat(served.accentColor).isEqualTo("#FF8800")
+        assertThat(served.avatarRing).isEqualTo(ServedProfileDecorItem("core", "aurora", PackOrigin.BUILTIN, null))
+        assertThat(served.profileDecor?.banner).isNull()
+        assertThat(served.profileDecor?.bannerFrame).isEqualTo(ServedProfileDecorItem("gold", "laurel", PackOrigin.OFFICIAL, "abc.json"))
+    }
+
+    @Test
+    fun `a suggestion from an older gateway decodes with nothing to draw`() {
+        val bare = json.decodeFromString<FriendSuggestion>("""{"id":"u1","username":"zoe","displayName":"Zoé","reasons":[]}""")
+        val nulls = json.decodeFromString<FriendSuggestion>(
+            """{"id":"u1","languages":null,"countryCode":null,"bannerUrl":null,"accentColor":null,"profileDecor":null}""",
+        )
+
+        listOf(bare, nulls).forEach { suggestion ->
+            assertThat(suggestion.languages).isEmpty()
+            assertThat(suggestion.countryCode).isNull()
+            assertThat(suggestion.bannerUrl).isNull()
+            assertThat(suggestion.accentColor).isNull()
+            assertThat(suggestion.avatarRing).isNull()
+            assertThat(suggestion.face).isEqualTo(FriendSuggestionFace())
+        }
+    }
+
+    @Test
+    fun `an unreadable decor never costs the suggestion`() {
+        val served = json.decodeFromString<FriendSuggestion>(
+            """{"id":"u1","username":"zoe","profileDecor":"broken","languages":["fr"]}""",
+        )
+        val halfBroken = json.decodeFromString<FriendSuggestion>(
+            """{"id":"u2","profileDecor":{"avatarRing":{"pack":"core"},"banner":{"pack":"p","item":"i","origin":"later"}}}""",
+        )
+
+        assertThat(served.avatarRing).isNull()
+        assertThat(served.languages).containsExactly("fr")
+        assertThat(halfBroken.avatarRing).isNull()
+        assertThat(halfBroken.profileDecor?.banner).isEqualTo(ServedProfileDecorItem("p", "i", PackOrigin.UNKNOWN, null))
+    }
+
+    @Test
+    fun `a cached suggestion reads back as it was served`() {
+        val served = FriendSuggestion(
+            id = "u1",
+            username = "zoe",
+            displayName = "Zoé",
+            reasons = listOf(wire("close-circle-chain")),
+            languages = listOf("fr", "pt"),
+            countryCode = "BR",
+            bannerUrl = "https://cdn/b.jpg",
+            accentColor = "#FF8800",
+            profileDecor = me.meeshy.sdk.model.ServedProfileDecor(avatarRing = ServedProfileDecorItem("core", "aurora", PackOrigin.BUILTIN)),
+        )
+
+        assertThat(json.decodeFromString<FriendSuggestion>(json.encodeToString(served))).isEqualTo(served)
+        assertThat(json.decodeFromString<FriendSuggestion>(json.encodeToString(suggestion("u2")))).isEqualTo(suggestion("u2"))
+    }
+
+    @Test
+    fun `the face shows two languages at most and counts the rest`() {
+        val face = FriendSuggestion(id = "u", languages = listOf(" FR ", "en", "fr", "", "es", "xx-unknown")).face
+
+        assertThat(face.languages.map { it.code }).containsExactly("fr", "en").inOrder()
+        assertThat(face.languages.map { it.badge }).containsExactly("🇫🇷", "🇬🇧").inOrder()
+        assertThat(face.languages.first().spokenName).isEqualTo("Français")
+        assertThat(face.moreLanguages).isEqualTo(2)
+        assertThat(FriendSuggestion(id = "u", languages = listOf("fr", "en")).face.moreLanguages).isEqualTo(0)
+    }
+
+    @Test
+    fun `a language outside the catalogue keeps its code as its badge`() {
+        val face = FriendSuggestion(id = "u", languages = listOf("zz")).face
+
+        assertThat(face.languages.single().info).isNull()
+        assertThat(face.languages.single().badge).isEqualTo("ZZ")
+    }
+
+    @Test
+    fun `the country flag shows only when a readable country is served`() {
+        val abroad = FriendSuggestion(id = "u", countryCode = "br").face
+
+        assertThat(abroad.countryCode).isEqualTo("BR")
+        assertThat(abroad.countryFlag).isEqualTo("🇧🇷")
+        assertThat(abroad.countryName(Locale.FRENCH)).isEqualTo("Brésil")
+        assertThat(abroad.countryName(Locale.ENGLISH)).isEqualTo("Brazil")
+        listOf(null, "", "BRA", "1", "é1").forEach { code ->
+            val face = FriendSuggestion(id = "u", countryCode = code).face
+            assertThat(face.countryFlag).isNull()
+            assertThat(face.countryCode).isNull()
+            assertThat(face.countryName(Locale.ENGLISH)).isNull()
+        }
+    }
+
+    @Test
+    fun `the served accent is kept only when it is a hex colour, and a blank banner is no banner`() {
+        assertThat(FriendSuggestion(id = "u", accentColor = "#FF8800").face.accentHex).isEqualTo("#FF8800")
+        assertThat(FriendSuggestion(id = "u", accentColor = " ff8800 ").face.accentHex).isEqualTo("ff8800")
+        assertThat(FriendSuggestion(id = "u", accentColor = "orange").face.accentHex).isNull()
+        assertThat(FriendSuggestion(id = "u", accentColor = "").face.accentHex).isNull()
+        assertThat(FriendSuggestion(id = "u", bannerUrl = " ").face.bannerUrl).isNull()
+        assertThat(FriendSuggestion(id = "u", bannerUrl = "https://cdn/b.jpg").face.bannerUrl).isEqualTo("https://cdn/b.jpg")
     }
 
     @Test

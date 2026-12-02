@@ -270,9 +270,11 @@ class DiscoverViewModelTest {
 
         vm.loadSuggestions()
         assertThat(vm.state.value.rows.single().reason).isEqualTo(FriendSuggestionReason.MutualFriends(3))
+        assertThat(vm.state.value.rows.single().suggestion?.id).isEqualTo("carol")
 
         vm.onQueryChanged("carol")
         assertThat(vm.state.value.rows.single().reason).isNull()
+        assertThat(vm.state.value.rows.single().suggestion).isNull()
     }
 
     @Test

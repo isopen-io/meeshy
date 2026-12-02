@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import * as directoryEndpoints from '@meeshy/shared/api/endpoints/directory';
+import { parseServedProfileDecor } from '@meeshy/shared/types/profile-decor';
 import type {
   FriendSuggestion,
   FriendSuggestionReason,
@@ -26,8 +27,10 @@ import type { ApiResult } from './http';
  *
  * **Tolérant là où le contrat est strict** : une raison d'un `kind` inconnu
  * (un serveur plus récent que ce client) est écartée, la personne reste ; une
- * personne illisible est écartée, jamais toutes. Aucune présence n'entre dans
- * le cache persisté : la projection ne garde que les champs du contrat.
+ * personne illisible est écartée, jamais toutes ; un champ de la CARTE (langues,
+ * pays, bannière, accent, décor — #21354) absent ou illisible se retire seul.
+ * Aucune présence n'entre dans le cache persisté : la projection ne garde que
+ * les champs du contrat.
  */
 
 export type { FriendSuggestion, FriendSuggestionReason, FriendSuggestionsResponse };
@@ -75,12 +78,36 @@ const WireSuggestion = z.object({
   displayName: z.string(),
   avatarUrl: z.nullable(z.string()),
   reasons: z.array(z.unknown()),
+  languages: z.optional(z.unknown()),
+  countryCode: z.optional(z.unknown()),
+  bannerUrl: z.optional(z.unknown()),
+  accentColor: z.optional(z.unknown()),
+  profileDecor: z.optional(z.unknown()),
 });
+
+const textOrNull = (raw: unknown): string | null => (typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : null);
+
+/** Les langues déclarées, en minuscules, sans doublon ; tout ce qui n'est pas un code se retire. */
+const languagesOf = (raw: unknown): string[] =>
+  Array.isArray(raw) ? [...new Set(raw.flatMap((code) => (typeof code === 'string' && /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/.test(code.trim()) ? [code.trim().toLowerCase()] : [])))] : [];
+
+const countryOf = (raw: unknown): string | null => (typeof raw === 'string' && /^[A-Za-z]{2}$/.test(raw.trim()) ? raw.trim().toUpperCase() : null);
+
+/** Un accent n'entre que sous la forme `#RRGGBB` : il est posé tel quel dans une variable CSS. */
+const accentOf = (raw: unknown): string | null => {
+  const hex = typeof raw === 'string' ? /^#?([0-9A-Fa-f]{6})$/.exec(raw.trim())?.[1] : undefined;
+  return hex === undefined ? null : `#${hex}`;
+};
+
+const decorOf = (raw: unknown): FriendSuggestion['profileDecor'] => {
+  const { avatarRing, banner, bannerFrame } = parseServedProfileDecor(raw);
+  return { avatarRing, banner, bannerFrame: bannerFrame ?? null };
+};
 
 export function decodeFriendSuggestion(raw: unknown): FriendSuggestion | null {
   const parsed = WireSuggestion.safeParse(raw);
   if (!parsed.success) return null;
-  const { id, username, displayName, avatarUrl, reasons } = parsed.data;
+  const { id, username, displayName, avatarUrl, reasons, languages, countryCode, bannerUrl, accentColor, profileDecor } = parsed.data;
   return {
     id,
     username,
@@ -90,6 +117,11 @@ export function decodeFriendSuggestion(raw: unknown): FriendSuggestion | null {
       const known = decodeSuggestionReason(reason);
       return known === null ? [] : [known];
     }),
+    languages: languagesOf(languages),
+    countryCode: countryOf(countryCode),
+    bannerUrl: textOrNull(bannerUrl),
+    accentColor: accentOf(accentColor),
+    profileDecor: decorOf(profileDecor),
   };
 }
 
@@ -121,6 +153,7 @@ export const personOfSuggestion = (suggestion: FriendSuggestion): PersonSummary 
   username: suggestion.username,
   displayName: suggestion.displayName.trim() === '' ? null : suggestion.displayName,
   avatar: suggestion.avatarUrl,
+  ...(suggestion.profileDecor.avatarRing === null ? {} : { ring: suggestion.profileDecor.avatarRing }),
 });
 
 export const FRIEND_SUGGESTIONS_QUERY_KEY = [...FRIENDS_QUERY_PREFIX, 'suggestions'] as const;

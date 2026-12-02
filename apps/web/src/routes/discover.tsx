@@ -335,7 +335,7 @@ export default function DiscoverScreen() {
         const relationship = relationshipOf(index, suggestion.id);
         if (relationship.kind !== 'none' && relationship.kind !== 'pendingSent') return [];
         const reason = primaryReasonOf(suggestion.reasons);
-        return [{ person: personOfSuggestion(suggestion), relationship, reason: reason === null ? null : suggestionReasonLabel(language, reason) }];
+        return [{ person: personOfSuggestion(suggestion), look: suggestion, relationship, reason: reason === null ? null : suggestionReasonLabel(language, reason) }];
       }),
     [suggestions, index, language],
   );
@@ -455,7 +455,7 @@ export default function DiscoverScreen() {
     <>
       {receivedRows.length === 0 ? null : (
         <FriendsSection name="received" title={translate(language, 'friends.section.toAnswer')}>
-          <ul data-request-list="received" className="flex flex-col">
+          <ul data-request-list="received" className="flex flex-col gap-2 pt-1">
             {receivedRows.map((request) => (
               <ReceivedRequestRow key={request.id} language={language} request={request} now={now} onAccept={onAccept} onReject={onReject} levelCaption={levelCaption(request, 'incoming')} />
             ))}
@@ -465,13 +465,14 @@ export default function DiscoverScreen() {
       )}
       {suggestionRows.length === 0 ? null : (
         <FriendsSection name="suggestions" title={translate(language, 'friends.section.suggestions')}>
-          <ul data-suggestion-list className="flex flex-col">
+          <ul data-suggestion-list className="flex flex-col gap-2 pt-1">
             {suggestionRows.map((row) => (
               <SuggestionPersonRow
                 key={row.person.id}
                 language={language}
                 person={row.person}
                 reason={row.reason}
+                look={row.look}
                 relationship={row.relationship}
                 handlers={handlers}
                 onMessage={onMessage}
@@ -483,7 +484,7 @@ export default function DiscoverScreen() {
       )}
       {pendingRows.length === 0 ? null : (
         <FriendsSection name="sent" title={translate(language, 'discover.connection.pending')}>
-          <ul data-request-list="sent" className="flex flex-col">
+          <ul data-request-list="sent" className="flex flex-col gap-2 pt-1">
             {pendingRows.map((request) => (
               <SentRequestRow key={request.id} language={language} request={request} now={now} onCancel={onCancel} levelCaption={levelCaption(request, 'outgoing')} />
             ))}

@@ -1,0 +1,125 @@
+/* LA CARTE DE PERSONNE EN VERRE (#21354) — la bande des suggestions de la liste
+   et les lignes de la vue Amis.
+
+   TROIS CALQUES sous le contenu, dans l'ordre du DOM :
+   1. `__backdrop` — l'accent de la personne, fondu dans le ton de carte ;
+   2. `__banner`   — sa bannière (photo, décor équipé), sinon le dégradé de son
+      accent, sur la hauteur d'en-tête `--friend-banner-h` ;
+   3. `__pane`     — le verre du site unique (`glass glass-card`, `glass.css`) :
+      il mord sur le bas de la bannière, qu'il floute.
+
+   LE TEXTE NE REPOSE JAMAIS SUR LA PHOTO. Sous lui, le verre (80 % du ton de
+   carte) ne laisse passer que le calque 1, dont la teinte est BORNÉE (34 % au
+   plus) : au pire accent servi — noir en clair, blanc en sombre — la surface
+   lue bouge de 7 %. C'est ce qui tient AA sans flou d'arrière-plan (le repli
+   est la même surface, moins le flou de la bannière) comme avec.
+
+   « Réduire la transparence » : le verre ne mord plus sur la bannière et le
+   calque 1 devient le ton de carte plein — plus rien ne passe au travers. */
+.friend-glass {
+  --friend-accent: var(--color-ios-brand);
+  --friend-banner-h: 0px;
+  --friend-bite: 14px;
+  --friend-ink-2: var(--color-ios-ink-2);
+  --friend-chip-ink: color-mix(in oklab, var(--friend-accent) 34%, var(--color-ios-ink));
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  border: 1px solid color-mix(in oklab, var(--friend-accent) 42%, transparent);
+  box-shadow: 0 10px 22px -14px color-mix(in oklab, var(--friend-accent) 70%, transparent);
+}
+
+/* L'encre secondaire du clair est translucide (`indigo700` à 80 %) : sur un
+   ton de carte teinté elle mesure 4,2:1. Sur le verre, le clair prend
+   l'indigo 700 plein. */
+:root.light .friend-glass {
+  --friend-ink-2: var(--ios-indigo-700);
+}
+
+.friend-glass__backdrop,
+.friend-glass__banner,
+.friend-glass__pane {
+  position: absolute;
+  inset-inline: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.friend-glass__backdrop {
+  inset-block: 0;
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--friend-accent) 34%, var(--color-ios-card)),
+    color-mix(in oklab, var(--friend-accent) 12%, var(--color-ios-card))
+  );
+}
+
+.friend-glass__banner {
+  inset-block-start: 0;
+  block-size: var(--friend-banner-h);
+  overflow: hidden;
+  background-image: linear-gradient(
+    135deg,
+    var(--friend-accent),
+    color-mix(in oklab, var(--friend-accent) 55%, var(--color-ios-card))
+  );
+}
+
+.friend-glass__banner > img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.friend-glass__pane {
+  inset-block: max(0px, calc(var(--friend-banner-h) - var(--friend-bite))) 0;
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--color-on-media) 26%, transparent);
+}
+
+/* Le disque de la croix, posé sur la bannière : plein, pour que le glyphe ne
+   dépende jamais de la photo passant dessous. */
+.friend-glass__disc {
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 50%;
+  color: var(--color-ios-ink);
+  background-color: var(--color-ios-card);
+  box-shadow: 0 1px 3px color-mix(in oklab, var(--color-media-backdrop) 28%, transparent);
+}
+
+.friend-marks {
+  display: flex;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.friend-marks__flag {
+  font-size: 14px;
+  line-height: 18px;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .friend-glass {
+    --friend-bite: 0px;
+  }
+
+  .friend-glass__backdrop {
+    background-image: none;
+    background-color: var(--color-ios-card);
+  }
+}
+
+@media (forced-colors: active) {
+  .friend-glass {
+    border-color: CanvasText;
+  }
+
+  .friend-glass__disc {
+    border: 1px solid ButtonText;
+  }
+}
