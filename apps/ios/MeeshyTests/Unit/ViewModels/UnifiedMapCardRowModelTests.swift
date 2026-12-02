@@ -1,0 +1,107 @@
+import XCTest
+import MeeshySDK
+@testable import Meeshy
+
+/// La rangée de fiches (#21325, vues A2 et A3) : des fiches de même largeur dont les voisines dépassent, la fiche qui
+/// s'arrête au centre, et le montage paresseux (la centrée et ses voisines).
+final class UnifiedMapCardRowModelTests: XCTestCase {
+
+    private let metrics = UnifiedMapCardRow.metrics(containerWidth: 390)
+    private var stride: Double { metrics.cardWidth + metrics.spacing }
+
+    // MARK: - La géométrie
+
+    func test_metrics_phoneWidth_leavesNeighborsPeekingOnBothSides() {
+        XCTAssertGreaterThan(metrics.inset, metrics.spacing, "la voisine dépasse du bord")
+        XCTAssertEqual(metrics.inset * 2 + metrics.cardWidth, 390, accuracy: 0.001)
+    }
+
+    func test_metrics_wideContainer_capsTheCardWidth() {
+        let wide = UnifiedMapCardRow.metrics(containerWidth: 1_200)
+
+        XCTAssertEqual(wide.cardWidth, UnifiedMapCardRow.maximumCardWidth)
+    }
+
+    func test_metrics_degenerateContainer_neverGoesNegative() {
+        let none = UnifiedMapCardRow.metrics(containerWidth: 0)
+
+        XCTAssertGreaterThanOrEqual(none.cardWidth, 0)
+        XCTAssertGreaterThanOrEqual(none.inset, 0)
+    }
+
+    // MARK: - La fiche qui s'arrête au centre
+
+    func test_settledIndex_offsetAtSecondCard_returnsOne() {
+        XCTAssertEqual(UnifiedMapCardRow.settledIndex(scrolled: stride, metrics: metrics, count: 3), 1)
+    }
+
+    func test_settledIndex_pastHalfway_returnsTheNextCard() {
+        XCTAssertEqual(UnifiedMapCardRow.settledIndex(scrolled: stride * 0.6, metrics: metrics, count: 3), 1)
+    }
+
+    func test_settledIndex_beforeHalfway_keepsTheCurrentCard() {
+        XCTAssertEqual(UnifiedMapCardRow.settledIndex(scrolled: stride * 0.4, metrics: metrics, count: 3), 0)
+    }
+
+    func test_settledIndex_overscroll_clampsToEnds() {
+        XCTAssertEqual(UnifiedMapCardRow.settledIndex(scrolled: -80, metrics: metrics, count: 3), 0)
+        XCTAssertEqual(UnifiedMapCardRow.settledIndex(scrolled: stride * 9, metrics: metrics, count: 3), 2)
+    }
+
+    func test_settledIndex_emptyRow_returnsNil() {
+        XCTAssertNil(UnifiedMapCardRow.settledIndex(scrolled: 0, metrics: metrics, count: 0))
+    }
+
+    func test_scrolled_leftToRight_readsTheLeadingEdge() {
+        let scrolled = UnifiedMapCardRow.scrolled(contentMinX: -stride, contentMaxX: 900, containerWidth: 390,
+                                                  isRightToLeft: false)
+
+        XCTAssertEqual(scrolled, stride, accuracy: 0.001)
+    }
+
+    func test_scrolled_rightToLeft_readsTheTrailingEdge() {
+        let scrolled = UnifiedMapCardRow.scrolled(contentMinX: -400, contentMaxX: 390 + stride, containerWidth: 390,
+                                                  isRightToLeft: true)
+
+        XCTAssertEqual(scrolled, stride, accuracy: 0.001, "en RTL la première fiche est à droite")
+    }
+
+    func test_settledId_secondCardCentered_namesThatPerson() {
+        let id = UnifiedMapCardRow.settledId(scrolled: stride, metrics: metrics, rail: ["a", "b", "c"])
+
+        XCTAssertEqual(id, "b")
+    }
+
+    // MARK: - Le montage paresseux
+
+    func test_mounted_middle_returnsCenteredAndNeighbors() {
+        let mounted = UnifiedMapCardRow.mounted(around: "c", in: ["a", "b", "c", "d", "e"])
+
+        XCTAssertEqual(mounted, ["b", "c", "d"])
+    }
+
+    func test_mounted_firstCard_returnsItAndTheNext() {
+        XCTAssertEqual(UnifiedMapCardRow.mounted(around: "a", in: ["a", "b", "c"]), ["a", "b"])
+    }
+
+    func test_mounted_unknownSelection_returnsTheFirstTwo() {
+        XCTAssertEqual(UnifiedMapCardRow.mounted(around: "gone", in: ["a", "b", "c"]), ["a", "b"])
+        XCTAssertEqual(UnifiedMapCardRow.mounted(around: nil, in: ["a", "b", "c"]), ["a", "b"])
+    }
+
+    func test_mounted_emptyRail_returnsNothing() {
+        XCTAssertTrue(UnifiedMapCardRow.mounted(around: "a", in: []).isEmpty)
+    }
+
+    // MARK: - Tirer vers le bas
+
+    func test_dismisses_mostlyDownwardPull_isADismissal() {
+        XCTAssertTrue(UnifiedMapCardRow.dismisses(translationX: 10, translationY: 90))
+    }
+
+    func test_dismisses_horizontalSwipe_isNot() {
+        XCTAssertFalse(UnifiedMapCardRow.dismisses(translationX: 120, translationY: 70))
+        XCTAssertFalse(UnifiedMapCardRow.dismisses(translationX: 0, translationY: 20))
+        XCTAssertFalse(UnifiedMapCardRow.dismisses(translationX: 0, translationY: -90))
+    }
+}

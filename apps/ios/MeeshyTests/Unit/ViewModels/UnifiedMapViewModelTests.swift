@@ -231,6 +231,75 @@ final class UnifiedMapViewModelTests: XCTestCase {
         XCTAssertEqual(rig.sut.selectedPersonId, "b")
     }
 
+    func test_touchedMap_emptyPlace_deselectsAndKeepsFocus() {
+        let rig = makeRig(entry: .person(id: "alice"))
+        rig.live.receive(served("alice"))
+
+        rig.sut.touchedMap(at: UnifiedMapPoint(latitude: 10, longitude: 10))
+
+        XCTAssertNil(rig.sut.selectedPersonId, "toucher la carte à vide désélectionne")
+        XCTAssertEqual(rig.sut.focus, .friends)
+    }
+
+    func test_deselect_clearsSelectionAndKeepsFocus() {
+        let rig = makeRig(entry: .person(id: "alice"))
+        rig.live.receive(served("alice"))
+
+        rig.sut.deselect()
+
+        XCTAssertNil(rig.sut.selectedPersonId)
+        XCTAssertEqual(rig.sut.focus, .friends)
+    }
+
+    func test_touched_rail_fliesToThePersonWithANewToken() {
+        let rig = makeRig(entry: .feed)
+        rig.live.receive(served("alice", latitude: 45.76, longitude: 4.83))
+        let before = rig.sut.peopleFocus?.token ?? 0
+
+        rig.sut.touched(.rail, personId: "alice")
+
+        XCTAssertEqual(rig.sut.peopleFocus?.token, before + 1)
+        XCTAssertEqual(rig.sut.peopleFocus?.region.centerLatitude ?? 0, 45.76, accuracy: 0.01)
+    }
+
+    func test_touched_samePersonTwice_fliesAgain() {
+        let rig = makeRig(entry: .chats)
+        rig.live.receive(served("alice"))
+        rig.sut.touched(.person, personId: "alice")
+        let first = rig.sut.peopleFocus?.token ?? 0
+
+        rig.sut.touched(.person, personId: "alice")
+
+        XCTAssertEqual(rig.sut.peopleFocus?.token, first + 1, "la carte a pu être déplacée entre-temps")
+    }
+
+    func test_step_next_fliesToTheNeighbor() {
+        let rig = makeRig(entry: .person(id: "a"))
+        rig.live.receive(served("a", latitude: 48.85, circle: .blood))
+        rig.live.receive(served("b", latitude: 43.3, circle: .friend))
+
+        rig.sut.step(.next)
+
+        XCTAssertEqual(rig.sut.peopleFocus?.region.centerLatitude ?? 0, 43.3, accuracy: 0.01)
+    }
+
+    func test_touched_personWithoutServedPosition_fliesNowhere() {
+        let rig = makeRig(entry: .chats)
+
+        rig.sut.touched(.rail, personId: "ghost")
+
+        XCTAssertNil(rig.sut.peopleFocus)
+    }
+
+    func test_init_entryPerson_fliesToHerOnceHerPositionIsKnown() {
+        let rig = makeRig(entry: .person(id: "alice"))
+        XCTAssertNil(rig.sut.peopleFocus)
+
+        rig.live.receive(served("alice", latitude: 45.76, longitude: 4.83))
+
+        XCTAssertEqual(rig.sut.peopleFocus?.region.centerLatitude ?? 0, 45.76, accuracy: 0.01)
+    }
+
     // MARK: - La personne choisie
 
     func test_init_entryPerson_coldStore_keepsSelectionUntilFirstSnapshot() {
