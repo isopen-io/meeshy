@@ -60,6 +60,7 @@
 
 /** JUMEAU des motifs de `src/routes/route-table.tsx`. */
 const PUSH_ROUTE_PATTERNS = {
+  list: '/chats',
   thread: '/c/$conversation',
   story: '/story/$post',
   mood: '/mood/$post',
@@ -154,6 +155,7 @@ const TAP_FIELDS = [
   'senderUsername',
   'userId',
   'route',
+  'recipientUserId',
 ];
 
 /**
@@ -276,6 +278,40 @@ function entetesCredential(credential) {
 }
 
 /**
+ * LE COMPTE QUE VISE LE PUSH (#21304, jumelle web de #21300). La passerelle
+ * nomme le destinataire de tout push FCM (`recipientUserId`, #13567) ; la page
+ * pose, à côté du crédential, le compte qu'il représente (`userId`,
+ * `delivery-receipt-credential.ts`). Le push d'un AUTRE compte ne consomme
+ * rien sous celui-ci — ni accusé, ni télémétrie, ni réponse, ni refus — et
+ * son toucher n'ouvre jamais la conversation dans la session d'un autre. Un
+ * crédential sans compte (écrit avant ce lot, ou absent) n'agit pas pour un
+ * push qui nomme son destinataire ; un push SANS destinataire (passerelle
+ * antérieure) garde le comportement d'avant.
+ */
+const RECIPIENT_FIELD = 'recipientUserId';
+
+function destinataire(data) {
+  return texte(data[RECIPIENT_FIELD]);
+}
+
+function pourUnAutreCompte(data, stocke) {
+  const vise = destinataire(data);
+  if (vise === '') return false;
+  return stocke === null || texte(stocke.userId) !== vise;
+}
+
+/** Lit le crédential seulement quand le push nomme son destinataire : un push d'avant ce lot ne paie aucune lecture. */
+function viseUnAutreCompte(data) {
+  return destinataire(data) === '' ? Promise.resolve(false) : lireCredential().then((stocke) => pourUnAutreCompte(data, stocke));
+}
+
+/** Le destinataire voyage avec la notification que le worker compose lui-même (appel, talkie). */
+function avecDestinataire(data) {
+  const vise = destinataire(data);
+  return vise === '' ? {} : { [RECIPIENT_FIELD]: vise };
+}
+
+/**
  * ACCUSE LA REMISE, SI CE PUSH EN ANNONCE UNE — fire-and-forget : un échec
  * réseau ici laisse le message « envoyé » jusqu'à la reconnexion, le
  * comportement PRÉCÉDENT, jamais une régression. Route CANONIQUE
@@ -291,7 +327,7 @@ async function accuserRemise(data) {
   if (conversationId === '' || messageId === '') return;
 
   const stocke = await lireCredential();
-  if (stocke === null) return;
+  if (stocke === null || pourUnAutreCompte(data, stocke)) return;
   const entetes = entetesCredential(stocke.credential);
   if (entetes === null) return;
   const base = texte(stocke.apiBase);
@@ -827,7 +863,7 @@ async function sonner(data) {
     icon: BANNER_ICON,
     badge: BANNER_BADGE,
     actions: actions,
-    data: { type: CALL_PUSH_TYPE, callId: callId, conversationId: conversationId },
+    data: { type: CALL_PUSH_TYPE, callId: callId, conversationId: conversationId, ...avecDestinataire(data) },
   });
 }
 
@@ -980,6 +1016,28 @@ async function agirSurContenu(data, action) {
   client.postMessage({ type: NOTIFICATION_CLICKED_MESSAGE, url: fil, data: data, compose: true });
 }
 
+/**
+ * LE TOUCHER D'UN AUTRE COMPTE (#21304). Un onglet ouvert reçoit l'adresse ET
+ * le destinataire, sans écrire ni décrocher : la page bascule vers le compte
+ * gardé, ou demande sa connexion (`push-tap-account.ts`), avant de l'ouvrir.
+ * Sans onglet, rien ne peut basculer avant le chargement : l'application
+ * s'ouvre sur la liste, jamais sur la conversation du destinataire.
+ */
+async function ouvrirPourUnAutreCompte(data) {
+  const ouvertes = await fenetres();
+  const client = ouvertes[0];
+  if (client === undefined) {
+    await self.clients.openWindow(PUSH_ROUTE_PATTERNS.list);
+    return;
+  }
+  try {
+    await client.focus();
+  } catch {
+    /* Voir `ouvrir()`. */
+  }
+  client.postMessage({ type: NOTIFICATION_CLICKED_MESSAGE, url: pushTargetUrl(data), data: data });
+}
+
 async function ouvrir(data, adresse) {
   const url = adresse === undefined ? pushTargetUrl(data) : adresse;
   const ouvertes = await fenetres();
@@ -1066,7 +1124,8 @@ function noterNotification(data, actions) {
   const evenements = actions.map((action) => evenementDeNotification(data, action)).filter((e) => e !== null);
   if (evenements.length === 0) return Promise.resolve();
   fileTelemetrie = fileTelemetrie
-    .then(() => ouvrirTelemetrie())
+    .then(() => viseUnAutreCompte(data))
+    .then((etranger) => (etranger ? null : ouvrirTelemetrie()))
     .then((db) => {
       if (db === null) return undefined;
       return lireEtEcrire(db, (avant) => avant.concat(evenements).slice(-TELEMETRIE_CAP)).then(() => db.close());
@@ -1095,24 +1154,27 @@ self.addEventListener('notificationclick', (evenement) => {
   evenement.notification.close();
   const data = objet(evenement.notification.data);
   const action = texte(evenement.action);
-  const ouverture = noterNotification(data, ['opened']);
   evenement.waitUntil(
-    Promise.all([
-      ouverture,
-      texte(data.type) === TALKIE_PUSH_TYPE
-        ? ouvrirTalkie(data, action)
-        : texte(data.type) === WELLNESS_PUSH_TYPE
-        ? repondreBienEtre(data, action)
-        : texte(data.type) === CALL_PUSH_TYPE
-        ? ouvrirAppel(data, action)
-        : action === CALL_BACK_ACTION
-          ? rappeler(data)
-          : action === OPEN_MAP_ACTION || action === JOIN_ACTION || (action === REPLY_ACTION && texte(data.conversationId) !== '')
-            ? agirSurContenu(data, action)
-            : ouvrir(data),
-    ]),
+    viseUnAutreCompte(data).then((etranger) => (etranger ? ouvrirPourUnAutreCompte(data) : agirAuToucher(data, action))),
   );
 });
+
+function agirAuToucher(data, action) {
+  return Promise.all([
+    noterNotification(data, ['opened']),
+    texte(data.type) === TALKIE_PUSH_TYPE
+      ? ouvrirTalkie(data, action)
+      : texte(data.type) === WELLNESS_PUSH_TYPE
+      ? repondreBienEtre(data, action)
+      : texte(data.type) === CALL_PUSH_TYPE
+      ? ouvrirAppel(data, action)
+      : action === CALL_BACK_ACTION
+        ? rappeler(data)
+        : action === OPEN_MAP_ACTION || action === JOIN_ACTION || (action === REPLY_ACTION && texte(data.conversationId) !== '')
+          ? agirSurContenu(data, action)
+          : ouvrir(data),
+  ]);
+}
 
 /**
  * CE QUE LE GATE INTERROGE. Un jumeau qu'on ne peut pas EXÉCUTER ne se garde
