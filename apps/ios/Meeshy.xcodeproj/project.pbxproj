@@ -1537,6 +1537,8 @@
 		4D91F41D9C008045C6983D85 /* ComposerLiquidGlassPanelSourceGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4751E22203BFECF68ECBF999 /* ComposerLiquidGlassPanelSourceGuardTests.swift */; };
 		4D96EC1EC1A0185EF59F20E8 /* ConversationInfoSecurityRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7381D2C9A2BA0DDB7D6B804 /* ConversationInfoSecurityRow.swift */; };
 		4D9B21CD9F2A6BE2C3DDE111 /* NearbyDiscoveryViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75A89CE32C6F73063FC05DB6 /* NearbyDiscoveryViewModelTests.swift */; };
+		1613B1D0547EFE8212AADE8B /* UnifiedMapDensityLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22C88BDB7F87BF73C4FB6EA /* UnifiedMapDensityLoaderTests.swift */; };
+		C202D2C1B4A6D2CC538F9D9E /* UnifiedMapViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 533485733DA6EAC85C5F21A8 /* UnifiedMapViewModelTests.swift */; };
 		4D9E5E91029D6BCB67E64CBE /* RootViewComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F547CAD0500F069946725C04 /* RootViewComponents.swift */; };
 		4DAA8EF7CBFF15039112E717 /* ImagerMenuButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 973056FAC47A6DDE7837C632 /* ImagerMenuButton.swift */; };
 		4DB1002CA0D74102C42A25E9 /* MessageListViewController+QuotedMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = 564DB73EB15ED3523171AC69 /* MessageListViewController+QuotedMedia.swift */; };
@@ -7426,6 +7428,8 @@
 		759E41D505E8926B40368771 /* ConversationMediaGalleryPositionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationMediaGalleryPositionTests.swift; sourceTree = "<group>"; };
 		759F992B6D9C2E69EF27676D /* MeeshyFont+FixedGlyph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MeeshyFont+FixedGlyph.swift"; sourceTree = "<group>"; };
 		75A89CE32C6F73063FC05DB6 /* NearbyDiscoveryViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyDiscoveryViewModelTests.swift; sourceTree = "<group>"; };
+		D22C88BDB7F87BF73C4FB6EA /* UnifiedMapDensityLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapDensityLoaderTests.swift; sourceTree = "<group>"; };
+		533485733DA6EAC85C5F21A8 /* UnifiedMapViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapViewModelTests.swift; sourceTree = "<group>"; };
 		75AED4A2DCF89A86062DD459 /* ComposerRailBottomAnchorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerRailBottomAnchorTests.swift; sourceTree = "<group>"; };
 		75B59354C0E6B78F2C82A23D /* ConversationComposerFoldMemoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationComposerFoldMemoryTests.swift; sourceTree = "<group>"; };
 		75E738CE6677763E9DF96C1E /* ComposerBackgroundDoorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerBackgroundDoorTests.swift; sourceTree = "<group>"; };
@@ -15917,6 +15921,8 @@
 				DAFC9BE054EAFE9B2B580374 /* MessageStoreBurningTests.swift */,
 				C12A79741B722FDA4CE6BF80 /* MessageTranslationMergeTests.swift */,
 				75A89CE32C6F73063FC05DB6 /* NearbyDiscoveryViewModelTests.swift */,
+				D22C88BDB7F87BF73C4FB6EA /* UnifiedMapDensityLoaderTests.swift */,
+				533485733DA6EAC85C5F21A8 /* UnifiedMapViewModelTests.swift */,
 				54D0D035B022A32F06DA093E /* NewConversationViewModelTests.swift */,
 				EAAAF31FAD08C991DF1AD260 /* NotificationListViewModelFilteringTests.swift */,
 				0F6F7B1859139C871A88DA03 /* NotificationListViewModelPaginationTests.swift */,
@@ -21240,6 +21246,8 @@
 				E9719DB2F5E8EF311F5335EF /* NearbyDiscoverabilityControlFoldGuardTests.swift in Sources */,
 				30C58C0A7C73E91BE8184EEA /* NearbyDiscoverabilityControlTests.swift in Sources */,
 				4D9B21CD9F2A6BE2C3DDE111 /* NearbyDiscoveryViewModelTests.swift in Sources */,
+				1613B1D0547EFE8212AADE8B /* UnifiedMapDensityLoaderTests.swift in Sources */,
+				C202D2C1B4A6D2CC538F9D9E /* UnifiedMapViewModelTests.swift in Sources */,
 				8BF4562ECC87A82D5228D258 /* NetworkVideoMoovFirstGuardTests.swift in Sources */,
 				A1A3A9A8FB61CBB184DA4F04 /* NewConversationViewModelTests.swift in Sources */,
 				BDD7BC78468320B133D8943B /* NoWorkItemInViewStateGuardTests.swift in Sources */,
