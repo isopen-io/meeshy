@@ -52,7 +52,9 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
 .seg{flex:1;display:flex;border-radius:18px;padding:3px;min-width:0}
 .seg span{flex:1;text-align:center;padding:6px 4px;border-radius:15px;font-weight:600;color:#a5b4fc;white-space:nowrap}
 .seg span.on{background:#eef2ff;color:#15162b}
-.caps{top:54px;left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:14px;white-space:nowrap;font-weight:500}
+.fabs{right:10px;top:54px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.fabs small{font-size:8px;color:#c7d2fe;margin-top:-4px;text-shadow:0 1px 2px #000}
+.caps{top:18px;left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:14px;white-space:nowrap;font-weight:500}
 .caps i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#34d399;margin-right:5px}
 .rail{left:8px;top:92px;width:44px;border-radius:22px;padding:5px 0;display:flex;flex-direction:column;align-items:center;gap:6px}
 .av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:11px;color:#0c1018;box-shadow:0 0 0 2px #13111c;position:relative;flex:none}
@@ -122,6 +124,9 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
 <symbol id="i-bat" viewBox="0 0 24 24"><rect x="3" y="8" width="16" height="8" rx="2"/><path d="M21 11v2M6 11v2"/></symbol>
 <symbol id="i-ear" viewBox="0 0 24 24"><path d="M5 18v-6a7 7 0 0114 0v6M5 14h3v6H5zM16 14h3v6h-3z"/></symbol>
 <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2"/></symbol>
+<symbol id="i-dens" viewBox="0 0 24 24"><circle cx="9" cy="10" r="5"/><circle cx="16" cy="15" r="4"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></symbol>
 <symbol id="i-loc" viewBox="0 0 24 24"><path d="M12 3l8 18-8-4-8 4z"/></symbol>
 </defs></svg>
 
@@ -129,7 +134,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
 <header style="display:flex;flex-direction:column;gap:12px">
   <span class="eyebrow">Planche de design · proposition du 2026-12-02 · issue #21318</span>
   <h1>Une seule carte : les publications par couleur, mes amis localisés</h1>
-  <p class="lede">La carte des proches et la carte « À proximité » deviennent un seul écran à deux couches. Le bouton carte de Chats l'ouvre sur les amis, celui de Feed sur les publications ; un geste passe de l'une à l'autre.</p>
+  <p class="lede">La carte des proches et la carte « À proximité » deviennent un seul écran à deux couches. Le bouton carte de Chats l'ouvre sur les amis, celui de Feed sur les publications ; toucher un ami ou une zone passe de l'une à l'autre, les deux restant visibles.</p>
   <p class="status"><b>À valider par le porteur.</b> Tant que la planche n'est pas validée, les deux cartes actuelles restent routées. Conformité = disposition, hiérarchie, états et gestes ; teintes, rayons et polices viennent du design system de chaque plateforme. Personnages et chiffres sont des exemples. L'état des tâches vit dans les issues du milestone #302.</p>
 </header>
 
@@ -137,13 +142,14 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
   <h2>Les lois de la carte</h2>
   <ol class="laws">
     <li><b>Un fond, deux couches.</b> Sous : la densité des publications publiques, teintée par type. Dessus : les personnes qui me partagent leur position. Les deux se voient toujours ; la couche qui n'a pas le focus s'atténue, elle ne disparaît pas.</li>
-    <li><b>Le bouton d'entrée choisit le focus, pas l'écran.</b> Chats ouvre « Amis » (rail déplié, densité atténuée). Feed ouvre « Publications » (légende des types, rail replié). Le sélecteur du haut bascule sans recharger.</li>
+    <li><b>Le toucher choisit le focus, aucun interrupteur.</b> Toucher une zone dense ou une publication passe côté publications ; toucher un ami ou le rail passe côté amis. Les deux informations restent sur la carte à chaque instant. Le bouton de Chats ouvre côté amis, celui de Feed côté publications.</li>
     <li><b>Le rail est l'index des personnes.</b> À gauche, dans la zone du pouce : moi, puis mes amis localisés du plus près au plus loin. En bas du rail, estompés : ceux dont le partage vient de finir.</li>
     <li><b>Sur la carte, l'avatar est l'avatar complet.</b> Son contour dit la story (à voir, vue), le décor de profil équipé l'entoure, ce que la personne écoute tourne autour de lui, et une pastille dit le cercle. Rien n'est redessiné pour la carte : c'est <code>MeeshyAvatar</code>, son contour servi et <code>AvatarListeningOrbit</code>.</li>
     <li><b>Les fiches défilent par-dessus la carte.</b> Une rangée horizontale de fiches flotte en bas, une par personne, les voisines dépassant des bords. Chacune dit où, à quelle distance de moi, depuis quand, puis ce que le lien m'ouvre : batterie, déplacement, écoute, et les actions sous le pouce. La carte reste visible et manipulable autour d'elles.</li>
     <li><b>Faire défiler les fiches passe à l'ami suivant</b> dans l'ordre du rail ; la fiche qui s'arrête au centre choisit la personne, la carte vole vers elle et le rail la marque. Ce n'est pas une fiche fixe dont le contenu change : les fiches glissent, au doigt.</li>
     <li><b>Ce qui est fermé ne se montre pas.</b> Une action ou un détail que le cercle n'ouvre pas est absent, sans cadenas (loi 4 du profil, #19674). La loi d'accès reste <code>resolveRelationAccess</code>.</li>
-    <li><b>Une couleur par type, un neutre sous le seuil.</b> Post, réel, story ont chacun leur teinte ; une zone mêlée se lit comme un dégradé. Sous l'effectif minimal, la zone est neutre : ni type, ni compte.</li>
+    <li><b>Une couleur par type, plus vive là où il y en a beaucoup.</b> Post, réel, story ont chacun leur teinte ; une zone mêlée se lit comme un dégradé ; plus une zone compte de publications, plus sa teinte est vive et pleine. Sous l'effectif minimal, la zone est neutre : ni type, ni compte.</li>
+    <li><b>Trois boutons flottants à droite.</b> Le premier fait tourner l'affichage des publications : densité, épingles, liste. Le second fait tourner le fond : plan, satellite, relief. Le troisième ramène à ma position, toujours présent.</li>
     <li><b>Les deux couches ne se croisent jamais côté serveur.</b> Aucune requête ne joint positions d'amis et publications ; la distance à moi se calcule sur l'appareil.</li>
     <li><b>Ouvrir la carte ne partage rien.</b> Sans autorisation de position, la carte marche : pas de pastille « moi », pas de distance, la densité suit le cadre visible.</li>
     <li><b>Cache d'abord.</b> Les épingles connues et la dernière densité se peignent tout de suite ; un squelette de rail seulement sur cache vide ; hors ligne, « dernières positions connues ».</li>
@@ -156,7 +162,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
     <div class="view"><span class="id">A1 · OUVERTE DEPUIS CHATS</span>
       <div class="phone" data-heat="dim">
         <canvas></canvas>
-        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><div class="seg glass"><span class="on">Amis</span><span>Publications</span></div><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
         <div class="abs caps glass"><i></i>2 personnes voient ta position</div>
         <div class="abs rail glass">
           <div class="av me">Moi</div><hr>
@@ -180,7 +186,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
     <div class="view"><span class="id">A2 · AMIE CHOISIE (PROCHE)</span>
       <div class="phone" data-heat="dim">
         <canvas></canvas>
-        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><div class="seg glass"><span class="on">Amis</span><span>Publications</span></div><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
         <div class="abs rail glass">
           <div class="av me">Moi</div><hr>
           <div class="av sel" style="background:#fde68a;--ring:#fbbf24">AD<u></u></div>
@@ -198,7 +204,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
     <div class="view"><span class="id">A3 · LES FICHES DÉFILENT (SANG)</span>
       <div class="phone" data-heat="dim">
         <canvas></canvas>
-        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><div class="seg glass"><span class="on">Amis</span><span>Publications</span></div><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
         <div class="abs rail glass">
           <div class="av me">Moi</div><hr>
           <div class="av" style="background:#fde68a;--ring:#fbbf24">AD<u></u></div>
@@ -216,7 +222,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
     <div class="view"><span class="id">A4 · AMI SIMPLE, PARTAGE FLOU</span>
       <div class="phone" data-heat="dim">
         <canvas></canvas>
-        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><div class="seg glass"><span class="on">Amis</span><span>Publications</span></div><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
         <div class="abs rail glass">
           <div class="av me">Moi</div><hr>
           <div class="av" style="background:#fde68a;--ring:#fbbf24">AD<u></u></div>
@@ -240,28 +246,28 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
     <div class="view"><span class="id">P1 · OUVERTE DEPUIS FEED</span>
       <div class="phone" data-heat="full">
         <canvas></canvas>
-        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><div class="seg glass"><span>Amis</span><span class="on">Publications</span></div><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
         <div class="abs rail glass" style="padding:5px 0"><div class="av" style="background:#fde68a;--ring:#fbbf24">AD</div><small>+4</small></div>
         <div class="abs pin av" style="left:58%;top:36%;width:22px;height:22px;font-size:8px;background:#fde68a;--ring:#fbbf24">AD</div>
         <div class="abs pin av" style="left:36%;top:55%;width:22px;height:22px;font-size:8px;background:#a7f3d0;--ring:#34d399">LM</div>
         <div class="abs pin av" style="left:78%;top:48%;width:22px;height:22px;font-size:8px;background:#fecaca;--ring:#f87171">MK</div>
         <div class="abs legend"><span class="chip glass"><span class="sw" style="background:#6366f1"></span>Posts</span><span class="chip glass"><span class="sw" style="background:#ec4899"></span>Réels</span><span class="chip glass"><span class="sw" style="background:#22d3ee"></span>Stories</span></div>
       </div>
-      <p>Densité pleine, rail replié en poignée (un toucher le déplie), épingles d'amis réduites. Les trois puces sont la légende et le filtre.</p></div>
+      <p>Densité pleine : les zones les plus fournies sont les plus vives. Rail replié en poignée (le toucher le déplie et repasse côté amis). Les trois puces sont la légende et le filtre.</p></div>
 
     <div class="view"><span class="id">P2 · UN TYPE FILTRÉ</span>
       <div class="phone" data-heat="story">
         <canvas></canvas>
-        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><div class="seg glass"><span>Amis</span><span class="on">Publications</span></div><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
         <div class="abs rail glass" style="padding:5px 0"><div class="av" style="background:#fde68a;--ring:#fbbf24">AD</div><small>+4</small></div>
         <div class="abs legend"><span class="chip glass dim"><span class="sw" style="background:#6366f1"></span>Posts</span><span class="chip glass dim"><span class="sw" style="background:#ec4899"></span>Réels</span><span class="chip glass"><span class="sw" style="background:#22d3ee"></span>Stories</span></div>
       </div>
       <p>Toucher une puce éteint ou rallume son type. La carte ne garde que les stories ; l'intensité se renormalise sur ce qui reste.</p></div>
 
-    <div class="view"><span class="id">P3 · ZONE TOUCHÉE</span>
+    <div class="view"><span class="id">P3 · ZONE DENSE TOUCHÉE, MODE LISTE</span>
       <div class="phone" data-heat="full">
         <canvas></canvas>
-        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><div class="seg glass"><span>Amis</span><span class="on">Publications</span></div><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
         <div class="abs sheet glass"><div class="grab"></div>
           <div class="row"><b style="font-size:13px">Canal Saint-Martin</b><em style="margin-left:auto">surtout des réels</em></div>
           <div class="row"><div class="thumb" style="background:linear-gradient(135deg,#ec4899,#7c3aed)"></div><div><b>Coucher de soleil sur l'écluse</b><em>@nour · à 600 m</em></div><span class="tag" style="background:#ec4899">Réel</span></div>
@@ -269,7 +275,28 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
           <div class="row"><div class="thumb" style="background:linear-gradient(135deg,#6366f1,#312e81)"></div><div><b>Quelqu'un pour un café ?</b><em>@lina · à 900 m</em></div><span class="tag" style="background:#6366f1">Post</span></div>
         </div>
       </div>
-      <p>Toucher une zone ouvre ses publications en feuille basse, dans ma langue (Prisme). La feuille est la liste « À proximité » actuelle, bornée à la zone.</p></div>
+      <p>Toucher une zone dense passe côté publications et ouvre ses publications en feuille basse, dans ma langue (Prisme). C'est aussi le mode « liste » du premier bouton flottant.</p></div>
+
+    <div class="view"><span class="id">P4 · MODE ÉPINGLES</span>
+      <div class="phone" data-heat="pins">
+        <canvas></canvas>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs rail glass" style="padding:5px 0"><div class="av" style="background:#fde68a;--ring:#fbbf24">AD</div><small>+4</small></div>
+        <div class="abs pin av" style="left:58%;top:36%;background:#fde68a;--ring:#fbbf24">AD</div>
+        <div class="abs pin av" style="left:36%;top:55%;background:#a7f3d0;--ring:#34d399">LM</div>
+        <div class="abs legend"><span class="chip glass"><span class="sw" style="background:#6366f1"></span>Posts</span><span class="chip glass"><span class="sw" style="background:#ec4899"></span>Réels</span><span class="chip glass"><span class="sw" style="background:#22d3ee"></span>Stories</span></div>
+      </div>
+      <p>Chaque publication est une épingle à la couleur de son type ; les épingles proches se regroupent en pastille comptée. L'épingle ne nomme pas l'auteur : il n'apparaît qu'en ouvrant la publication.</p></div>
+
+    <div class="view"><span class="id">P5 · FOND SATELLITE</span>
+      <div class="phone" data-heat="full" data-style="sat">
+        <canvas></canvas>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs rail glass" style="padding:5px 0"><div class="av" style="background:#fde68a;--ring:#fbbf24">AD</div><small>+4</small></div>
+        <div class="abs pin av" style="left:58%;top:36%;background:#fde68a;--ring:#fbbf24">AD</div>
+        <div class="abs pin av" style="left:78%;top:48%;background:#fecaca;--ring:#f87171">MK</div>
+      </div>
+      <p>Le second bouton flottant fait tourner le fond : plan, satellite, relief. Le choix se retient d'une ouverture à l'autre. Les teintes gardent leur contraste sur les trois fonds.</p></div>
   </div>
 </section>
 
@@ -278,13 +305,13 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
   <div class="views">
     <div class="view"><span class="id">E1 · AUCUN AMI LOCALISÉ</span>
       <div class="phone" data-heat="dim"><canvas></canvas>
-        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><div class="seg glass"><span class="on">Amis</span><span>Publications</span></div><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
         <div class="abs rail glass"><div class="av me">Moi</div><hr><div class="av off" style="background:#e5e7eb">SO</div><small>fini</small></div>
         <div class="abs state glass"><b>Personne ne te partage sa position</b><em>Partage la tienne, ou redemande à Sofia : son partage vient de finir.</em><div class="row"><span class="btn">Partager la mienne</span><span class="btn ghost">Redemander</span></div></div>
       </div><p>Deux sorties, et la couche Publications reste vivante dessous.</p></div>
     <div class="view"><span class="id">E2 · HORS LIGNE</span>
       <div class="phone" data-heat="dim"><canvas></canvas>
-        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><div class="seg glass"><span class="on">Amis</span><span>Publications</span></div><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
         <div class="abs caps glass">Hors ligne · dernières positions connues</div>
         <div class="abs rail glass"><div class="av me">Moi</div><hr><div class="av off" style="background:#fde68a">AD</div><div class="av off" style="background:#a7f3d0">LM</div></div>
         <div class="abs pin av off" style="left:58%;top:40%;background:#fde68a">AD</div>
@@ -292,7 +319,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
       </div><p>Épingles grisées datées, densité du cache. Appeler et Talkie se retirent ; Écrire part en file.</p></div>
     <div class="view"><span class="id">E3 · POSITION NON AUTORISÉE</span>
       <div class="phone" data-heat="dim"><canvas></canvas>
-        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><div class="seg glass"><span class="on">Amis</span><span>Publications</span></div><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
         <div class="abs rail glass"><div class="av" style="background:#fde68a;--ring:#fbbf24">AD</div><div class="av sel" style="background:#a7f3d0;--ring:#34d399">LM</div></div>
         <div class="abs pin av sel" style="left:56%;top:36%;background:#a7f3d0;--ring:#34d399">LM</div>
         <div class="abs cards"><div class="card glass" style="--ring:#34d399">
@@ -303,7 +330,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
       </div><p>La carte marche sans ma position. Le rail se trie par cercle puis par nom. La distance devient une invitation, jamais un écran bloquant.</p></div>
     <div class="view"><span class="id">E4 · ERREUR DE CHARGEMENT</span>
       <div class="phone" data-heat="none"><canvas></canvas>
-        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><div class="seg glass"><span>Amis</span><span class="on">Publications</span></div><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
         <div class="abs caps glass">Publications indisponibles · <b>Réessayer</b></div>
         <div class="abs rail glass" style="padding:5px 0"><div class="av" style="background:#fde68a;--ring:#fbbf24">AD</div><small>+4</small></div>
         <div class="abs pin av" style="left:58%;top:36%;width:22px;height:22px;font-size:8px;background:#fde68a;--ring:#fbbf24">AD</div>
@@ -338,9 +365,9 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
       <li><b>Toucher l'avatar choisi</b> quand son contour annonce une story : ouvre la story.</li>
       <li><b>Tirer les fiches vers le bas</b> ou toucher la carte à vide : désélectionne.</li>
       <li><b>Maintenir Talkie</b> (fiche) ou une épingle Proche/Sang : parle tant que le doigt tient.</li>
-      <li><b>Toucher « Moi »</b> : recentre sur ma position ; sans autorisation, propose de l'autoriser.</li>
-      <li><b>Toucher une zone colorée</b> : ouvre ses publications. <b>Toucher une puce</b> : filtre un type.</li>
-      <li><b>Basculer Amis / Publications</b> : change le focus, garde le cadre et la sélection.</li>
+      <li><b>Bouton de position</b> (à droite, permanent) ou « Moi » dans le rail : ramène la carte sur ma position ; sans autorisation, propose de l'autoriser.</li>
+      <li><b>Toucher une zone dense ou une épingle de publication</b> : passe côté publications et ouvre ce qui s'y trouve. <b>Toucher une puce</b> : filtre un type.</li>
+      <li><b>Bouton d'affichage</b> (à droite) : densité, puis épingles, puis liste. <b>Bouton de fond</b> : plan, satellite, relief.</li>
     </ul></div>
   <div><h2>Accessibilité</h2>
     <ul class="plain">
@@ -364,7 +391,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
   <div><h2>Grand écran</h2>
     <ul class="plain">
       <li>iPad et web large : le rail devient une colonne libellée à gauche (avatar, nom, distance), les fiches défilent à sa droite en bas de carte.</li>
-      <li>Le défilement devient ↑ ↓ au clavier ; ⌘1 / ⌘2 basculent Amis / Publications.</li>
+      <li>Le défilement devient ↑ ↓ au clavier ; ⌘1 / ⌘2 / ⌘3 choisissent densité, épingles, liste.</li>
       <li>La feuille de zone devient un panneau à droite.</li>
     </ul></div>
 </section>
@@ -391,7 +418,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
       <li>Seuil d'effectif par cellule ; sous le seuil, ni type ni compte. Le filtre de blocage s'applique à la densité.</li>
       <li>Aucune jointure serveur entre positions et publications ; le centre envoyé pour la densité est arrondi à la maille.</li>
       <li>Distance calculée sur l'appareil ; « à environ » pour un partage flou.</li>
-      <li>La couche Publications reste agrégée : aucune publication n'est épinglée à son auteur sur la carte, donc aucun recoupement avec l'épingle floue d'un ami.</li>
+      <li>En mode épingles, une publication se pose à son point consenti et ne montre que son type : l'auteur n'apparaît qu'à l'ouverture. Point à faire relire : le recoupement possible entre l'épingle d'une publication publique d'un ami et sa position floutée.</li>
       <li><code>Cache-Control: no-store</code> sur <code>/relations/locations</code> ; aucune position d'autrui sur disque.</li>
       <li>Capsule permanente « N personnes voient ta position », arrêt en un geste.</li>
       <li>Texte d'autorisation iOS exact et traduit ; AIPD, registre et politique complétés avant la production.</li>
@@ -400,12 +427,29 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
 </section>
 
 <section>
+  <h2>Ce que la carte pourrait encore montrer des amis</h2>
+  <p>Propositions, classées par ce qu'elles coûtent. Les trois premières réutilisent ce que la passerelle sert déjà.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Idée</th><th>Ce qu'on verrait</th><th>Ce qui existe</th><th>Avis</th></tr></thead>
+    <tbody>
+      <tr><td>Signaux de vie sur l'avatar</td><td>en appel, téléphone injoignable, « tout va bien ? » sans réponse, chute détectée</td><td>déjà peints sur la carte des proches (<code>PeerLiveOverlays</code>), selon le cercle</td><td class="y">à garder tel quel</td></tr>
+      <tr><td>Temps restant du partage</td><td>une jauge sur la fiche, « encore 42 min », et « Demander à prolonger » quand il reste peu</td><td><code>SharedLocationWindow</code>, demande de prolongation</td><td class="y">oui</td></tr>
+      <tr><td>Trajet et arrivée</td><td>le trait de moi à l'ami, et « arrive dans 12 min » quand il se dirige vers moi</td><td><code>MeeshyMapTrace</code>, « Jusqu'à l'arrivée » de la spec des cercles</td><td class="y">oui, sur partage exact seulement</td></tr>
+      <tr><td>Humeur</td><td>l'emoji d'humeur sur l'avatar</td><td><code>MeeshyAvatar.moodEmoji</code></td><td class="y">oui, gratuit</td></tr>
+      <tr><td>Ensemble</td><td>deux amis au même endroit se rapprochent en un groupe « Awa et Léo sont ensemble »</td><td>la feature <code>together</code> (dès Proche)</td><td>à cadrer : révèle un lien entre deux tiers</td></tr>
+      <tr><td>Historique d'un Sang</td><td>sa trace des dernières heures, depuis la fiche</td><td><code>BloodLocationScreen</code>, journal des consultations</td><td class="y">oui, déjà derrière ⋯</td></tr>
+      <tr><td>Point de rendez-vous</td><td>poser un point « on se retrouve ici », envoyé aux amis choisis</td><td>rien</td><td>nouvelle feature, issue à part</td></tr>
+      <tr><td>Publications de mes amis mises en avant</td><td>les épingles de publications d'amis cerclées à leur avatar</td><td>rien</td><td class="n">non pour l'instant : recoupe publication et position</td></tr>
+    </tbody></table></div>
+</section>
+
+<section>
   <h2>Décisions à trancher par le porteur</h2>
   <div class="scroll"><table>
     <thead><tr><th>Question</th><th>Proposition de la planche</th></tr></thead>
     <tbody>
       <tr><td>Quelles teintes pour post, réel, story ?</td><td>Indigo, rose, cyan : hors du vert, de l'ambre et du rouge des cercles.</td></tr>
-      <tr><td>Les deux couches ensemble, ou une à la fois ?</td><td>Ensemble, celle sans focus atténuée ; chaque bouton d'en-tête choisit le focus.</td></tr>
+      <tr><td>Les deux couches ensemble, ou une à la fois ?</td><td><b>Tranché par le porteur le 2026-12-02</b> : ensemble à chaque instant, sans interrupteur ; le toucher choisit le focus.</td></tr>
       <tr><td>Quel effectif minimal par zone, et que montrer dessous ?</td><td>3 publications ; dessous, une teinte neutre sans type ni compte.</td></tr>
       <tr><td>Quelle distance pour un partage flou ?</td><td>« à environ N km », arrondie à la maille servie ; jamais de minutes à pied.</td></tr>
       <tr><td>Quelles actions restent visibles, lesquelles vont dans ⋯ ?</td><td>Visibles : Appeler, Écrire, Talkie, Bring. Dans ⋯ : itinéraire, partager la mienne, prolonger, historique.</td></tr>
@@ -417,26 +461,30 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
 <script>
 (function(){
   var C={post:'99,102,241',reel:'236,72,153',story:'34,211,238',mixed:'168,177,191'};
-  var blobs=[[.62,.22,.30,'reel'],[.74,.30,.22,'story'],[.50,.30,.20,'post'],[.26,.44,.26,'post'],[.34,.36,.16,'story'],
-             [.80,.58,.24,'story'],[.66,.66,.20,'reel'],[.30,.74,.24,'reel'],[.44,.82,.20,'post'],[.86,.84,.12,'mixed'],[.14,.20,.10,'mixed']];
-  function draw(cv,mode){
+  var blobs=[[.62,.22,.30,'reel',1],[.74,.30,.22,'story',.55],[.50,.30,.20,'post',.35],[.26,.44,.26,'post',.8],[.34,.36,.16,'story',.3],
+             [.80,.58,.24,'story',.9],[.66,.66,.20,'reel',.45],[.30,.74,.24,'reel',.7],[.44,.82,.20,'post',.2],[.86,.84,.12,'mixed',0],[.14,.20,.10,'mixed',0]];
+  function draw(cv,mode,style){
     var r=cv.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2),w=r.width,h=r.height;
     if(!w)return; cv.width=w*d;cv.height=h*d; var x=cv.getContext('2d'); x.scale(d,d);
-    x.fillStyle='#0d121c';x.fillRect(0,0,w,h);
+    x.fillStyle=style==='sat'?'#141a12':'#0d121c';x.fillRect(0,0,w,h);
+    if(style==='sat'){[[.2,.2,.3,'#1f2a18'],[.7,.15,.25,'#2a2a22'],[.5,.5,.35,'#1a2416'],[.85,.7,.3,'#2b261c'],[.2,.8,.3,'#18221a']].forEach(function(q){x.fillStyle=q[3];x.beginPath();x.ellipse(q[0]*w,q[1]*h,q[2]*w,q[2]*w*.7,q[0]*3,0,7);x.fill();});}
     x.fillStyle='#0f1b2b';x.beginPath();x.moveTo(0,h*.86);x.bezierCurveTo(w*.3,h*.78,w*.6,h*.98,w,h*.88);x.lineTo(w,h);x.lineTo(0,h);x.fill();
     x.fillStyle='#101a17';x.beginPath();x.ellipse(w*.2,h*.3,w*.16,h*.07,.4,0,7);x.fill();
     x.strokeStyle='#1b2333';x.lineCap='round';
     var roads=[[0,.18,1,.26,5],[0,.52,1,.44,6],[.18,0,.3,1,5],[.7,0,.6,1,6],[0,.7,1,.74,3],[.45,0,.5,1,2],[0,.34,1,.38,2],[.9,0,.84,1,2],[0,.9,.6,.6,3]];
     roads.forEach(function(q){x.lineWidth=q[4];x.beginPath();x.moveTo(q[0]*w,q[1]*h);x.lineTo(q[2]*w,q[3]*h);x.stroke();});
     if(mode==='none')return;
+    if(mode==='pins'){x.font='700 9px Inter,sans-serif';x.textAlign='center';x.textBaseline='middle';blobs.forEach(function(b,i){if(b[3]==='mixed')return;var n=Math.round(b[4]*12),cx=b[0]*w,cy=b[1]*h,r=n>3?11:6;x.fillStyle='rgb('+C[b[3]]+')';x.strokeStyle='#0d121c';x.lineWidth=2;x.beginPath();x.arc(cx,cy,r,0,7);x.fill();x.stroke();if(n>3){x.fillStyle='#0d121c';x.fillText(n,cx,cy+.5);}[[18,-12],[-16,14]].slice(0,i%3).forEach(function(o){x.fillStyle='rgb('+C[b[3]]+')';x.beginPath();x.arc(cx+o[0],cy+o[1],5,0,7);x.fill();x.stroke();});});return;}
     var k=mode==='dim'?.3:1; x.globalCompositeOperation='screen';
     blobs.forEach(function(b){
       if(mode==='story'&&b[3]!=='story')return;
-      var cx=b[0]*w,cy=b[1]*h,rad=b[2]*w,g=x.createRadialGradient(cx,cy,0,cx,cy,rad),a=(b[3]==='mixed'?.4:.75)*k;
+      var cx=b[0]*w,cy=b[1]*h,rad=b[2]*w,g=x.createRadialGradient(cx,cy,0,cx,cy,rad),a=(b[3]==='mixed'?.3:(.2+.75*b[4]))*k;
       g.addColorStop(0,'rgba('+C[b[3]]+','+a+')');g.addColorStop(.55,'rgba('+C[b[3]]+','+a*.45+')');g.addColorStop(1,'rgba('+C[b[3]]+',0)');
       x.fillStyle=g;x.beginPath();x.arc(cx,cy,rad,0,7);x.fill();});
     x.globalCompositeOperation='source-over';
   }
+  document.querySelectorAll('.phone').forEach(function(p){var m=p.dataset.heat==='pins'?['pin','Épingles']:p.querySelector('.sheet')?['list','Liste']:['dens','Densité'],s=p.dataset.style==='sat'?'Satellite':'Plan';
+    p.insertAdjacentHTML('beforeend','<div class="abs fabs"><span class="rbtn glass"><svg><use href="#i-'+m[0]+'"/></svg></span><small>'+m[1]+'</small><span class="rbtn glass"><svg><use href="#i-layers"/></svg></span><small>'+s+'</small><span class="rbtn glass"><svg><use href="#i-loc"/></svg></span></div>');});
   var DECO={AD:{st:'st-new',ear:'♪ MUSIQUE · ♪ MUSIQUE · ♪ MUSIQUE · '},LM:{st:'st-seen'},MK:{st:'st-new',decor:1,ear:'♪ DJADJA · APPLE MUSIC · ♪ DJADJA · '},IR:{decor:1}};
   document.querySelectorAll('.av').forEach(function(a,i){
     var d=DECO[a.textContent.trim().slice(0,2)]; if(a.classList.contains('me')||a.classList.contains('off'))return;
@@ -456,7 +504,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
   function place(c){var k=P.findIndex(function(p){return p.id===c.dataset.sel;}),t=c.children[k]; if(!t)return;
     c.scrollLeft=t.offsetLeft-(c.clientWidth-t.offsetWidth)/2+parseFloat(c.dataset.shift||0)*t.offsetWidth;}
   document.querySelectorAll('.cards[data-sel]').forEach(function(c){c.innerHTML=P.map(card).join('');c.tabIndex=0;c.setAttribute('aria-label','Fiches des amis, défilement horizontal');place(c);});
-  function all(){document.querySelectorAll('.cards[data-sel]').forEach(place);document.querySelectorAll('.phone').forEach(function(p){draw(p.querySelector('canvas'),p.dataset.heat);});}
+  function all(){document.querySelectorAll('.cards[data-sel]').forEach(place);document.querySelectorAll('.phone').forEach(function(p){draw(p.querySelector('canvas'),p.dataset.heat,p.dataset.style);});}
   all(); window.addEventListener('resize',all);
 })();
 </script>

@@ -18,6 +18,51 @@ public enum UnifiedMapFocus: String, CaseIterable, Sendable {
     public var expandsRail: Bool {
         self == .friends
     }
+
+    /// Le focus après un toucher : aucun interrupteur, c'est ce qu'on touche qui choisit. Les deux couches restent visibles.
+    public func after(_ touch: UnifiedMapTouch) -> UnifiedMapFocus {
+        switch touch {
+        case .denseZone, .publication: return .publications
+        case .person, .rail: return .friends
+        case .emptyMap: return self
+        }
+    }
+}
+
+/// Ce qu'on touche sur la carte.
+public enum UnifiedMapTouch: Sendable {
+    case denseZone, publication, person, rail, emptyMap
+}
+
+/// L'affichage des publications, que le premier bouton flottant fait tourner.
+public enum UnifiedMapPublicationMode: String, CaseIterable, Sendable {
+    case density, pins, list
+
+    public var next: UnifiedMapPublicationMode {
+        switch self {
+        case .density: return .pins
+        case .pins: return .list
+        case .list: return .density
+        }
+    }
+}
+
+/// Le fond de carte, que le second bouton flottant fait tourner et que l'app retient d'une ouverture à l'autre.
+public enum UnifiedMapStyle: String, CaseIterable, Sendable {
+    case standard, satellite, relief
+
+    /// Une valeur retenue qu'on ne reconnaît pas revient au plan.
+    public init(stored: String?) {
+        self = stored.flatMap(UnifiedMapStyle.init(rawValue:)) ?? .standard
+    }
+
+    public var next: UnifiedMapStyle {
+        switch self {
+        case .standard: return .satellite
+        case .satellite: return .relief
+        case .relief: return .standard
+        }
+    }
 }
 
 /// D'où l'on ouvre la carte : le bouton de Chats, celui de Feed, une personne (fiche, notification), un lieu de publication.
@@ -208,6 +253,11 @@ public enum UnifiedMapDensity {
         let shares = lit.mapValues { Double($0) / Double(sum) }
         let intensity = peak > 0 ? min(1, Double(sum) / Double(peak)) : 1
         return .typed(shares: shares, intensity: intensity)
+    }
+
+    /// L'opacité de la teinte d'une cellule : plus la zone compte de publications, plus elle est vive, de 0,2 à 0,95.
+    public static func vividness(intensity: Double) -> Double {
+        0.2 + 0.75 * min(1, max(0, intensity))
     }
 
     /// Le compte le plus haut parmi les cellules, sur les types allumés seulement : l'intensité se renormalise au filtre.

@@ -38,6 +38,51 @@ struct UnifiedMapRulesTests {
         #expect(!UnifiedMapFocus.publications.expandsRail)
     }
 
+    @Test("toucher une zone dense ou une publication passe côté publications ; un ami ou le rail, côté amis")
+    func touch_choosesTheFocus() {
+        #expect(UnifiedMapFocus.friends.after(.denseZone) == .publications)
+        #expect(UnifiedMapFocus.friends.after(.publication) == .publications)
+        #expect(UnifiedMapFocus.publications.after(.person) == .friends)
+        #expect(UnifiedMapFocus.publications.after(.rail) == .friends)
+    }
+
+    @Test("toucher la carte à vide ne change pas le focus")
+    func touch_emptyMap_keepsTheFocus() {
+        #expect(UnifiedMapFocus.publications.after(.emptyMap) == .publications)
+        #expect(UnifiedMapFocus.friends.after(.emptyMap) == .friends)
+    }
+
+    // MARK: - Boutons flottants
+
+    @Test("le bouton d'affichage tourne : densité, épingles, liste, puis densité")
+    func publicationMode_cycles() {
+        #expect(UnifiedMapPublicationMode.density.next == .pins)
+        #expect(UnifiedMapPublicationMode.pins.next == .list)
+        #expect(UnifiedMapPublicationMode.list.next == .density)
+    }
+
+    @Test("le bouton de fond tourne : plan, satellite, relief, puis plan")
+    func mapStyle_cycles() {
+        #expect(UnifiedMapStyle.standard.next == .satellite)
+        #expect(UnifiedMapStyle.satellite.next == .relief)
+        #expect(UnifiedMapStyle.relief.next == .standard)
+    }
+
+    @Test("un fond retenu qu'on ne reconnaît plus revient au plan")
+    func mapStyle_restoredFromStorage() {
+        #expect(UnifiedMapStyle(stored: "satellite") == .satellite)
+        #expect(UnifiedMapStyle(stored: "globe") == .standard)
+        #expect(UnifiedMapStyle(stored: nil) == .standard)
+    }
+
+    @Test("plus une zone compte de publications, plus sa teinte est vive, sans jamais s'éteindre")
+    func density_vividness_growsWithQuantity() {
+        #expect(UnifiedMapDensity.vividness(intensity: 0) == 0.2)
+        #expect(UnifiedMapDensity.vividness(intensity: 1) == 0.95)
+        #expect(UnifiedMapDensity.vividness(intensity: 0.5) > UnifiedMapDensity.vividness(intensity: 0.25))
+        #expect(UnifiedMapDensity.vividness(intensity: 7) == 0.95)
+    }
+
     // MARK: - Ordre du rail
 
     @Test("avec ma position, le rail va du plus près au plus loin, les distances inconnues à la fin")
