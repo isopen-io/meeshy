@@ -190,6 +190,42 @@ describe('selectDailySuggestions — la chaîne de Proches', () => {
   });
 });
 
+describe('selectDailySuggestions — les personnes prises au hasard', () => {
+  const linked = ['a', 'b', 'c', 'd'].map((id) => candidate(id, { mutualFriendCount: 2 }));
+  const random = ['r1', 'r2', 'r3'].map((id) => candidate(id, {}, { languages: ['fr'] }));
+  const randomIds = new Set(['r1', 'r2', 'r3']);
+
+  it('leur réserve leurs places en fin de liste, dans le quota', () => {
+    const served = select([...linked, ...random], { quota: 4, randomIds, randomSlots: 2 });
+
+    expect(served).toHaveLength(4);
+    expect(served.slice(0, 2).every((s) => !randomIds.has(s.id))).toBe(true);
+    expect(served.slice(2).every((s) => randomIds.has(s.id))).toBe(true);
+  });
+
+  it('sans place réservée, une personne sans lien ne passe pas devant une personne liée', () => {
+    const served = select([...linked, ...random], { quota: 4, randomIds, randomSlots: 0 });
+
+    expect(served.map((s) => s.id).sort()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('garde toujours une place à une personne liée', () => {
+    const served = select([...linked, ...random], { quota: 2, randomIds, randomSlots: 2 });
+
+    expect(served.filter((s) => randomIds.has(s.id))).toHaveLength(1);
+  });
+
+  it('ne croise jamais les classes d’âge par le hasard', () => {
+    const served = select([candidate('adulte', {}, { languages: ['fr'], ageClass: 'adult' })], {
+      viewer: viewer({ ageClass: 'minor' }),
+      randomIds: new Set(['adulte']),
+      randomSlots: 2,
+    });
+
+    expect(served).toEqual([]);
+  });
+});
+
 describe('keepStillEligible — la relecture du journal', () => {
   const entry = (id: string, overrides: Partial<DailyCandidate> = {}) => ({
     candidate: candidate(id, {}, overrides),

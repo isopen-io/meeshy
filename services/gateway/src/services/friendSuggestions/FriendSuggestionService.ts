@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   FRIEND_SUGGESTION_COOLDOWN_DAYS,
   FriendSuggestionReasonSchema,
+  dailyRandomPickCount,
   dailySuggestionQuota,
   friendSuggestionDay,
   type FriendSuggestion,
@@ -47,6 +48,9 @@ const COMMUNITY_MEMBER_ROWS_SCAN = 2000;
 /** Les candidats dont le profil est lu, les plus liés d'abord. */
 const CANDIDATE_PROFILES_SCAN = 300;
 const JOURNAL_ROWS_SCAN = 500;
+/** Les comptes d'une langue du lecteur parmi lesquels le hasard tire. */
+const RANDOM_POOL_SCAN = 300;
+const RANDOM_CANDIDATES_PER_SLOT = 10;
 const UNIQUE_VIOLATION = 'P2002';
 
 type FriendSuggestionDb = Pick<
@@ -157,8 +161,16 @@ function mergeSignals(raw: RawSignals): Map<string, SuggestionSignals> {
   );
 }
 
+export type RandomPickCount = (viewerId: string, day: string) => number;
+
+const hashedRandomPickCount: RandomPickCount = (viewerId, day) =>
+  dailyRandomPickCount(Number.parseInt(tieBreakKey(viewerId, 'random-picks', day).slice(0, 8), 16));
+
 export class FriendSuggestionService {
-  constructor(private readonly prisma: FriendSuggestionDb) {}
+  constructor(
+    private readonly prisma: FriendSuggestionDb,
+    private readonly randomPickCount: RandomPickCount = hashedRandomPickCount,
+  ) {}
 
   async today(viewerId: string, now: Date = new Date()): Promise<FriendSuggestionsResponse | null> {
     const context = await this.viewerContext(viewerId, now);
@@ -204,16 +216,17 @@ export class FriendSuggestionService {
   private async viewerContext(viewerId: string, now: Date): Promise<ViewerContext | null> {
     const row = await this.prisma.user.findUnique({ where: { id: viewerId }, select: PROFILE_SELECT });
     if (!row) return null;
-    const [friendIds, blockedIds, pendingSentCount] = await Promise.all([
+    const [friendIds, blockedIds, pendingSentCount, platformUserCount] = await Promise.all([
       amisAcceptes(this.prisma, viewerId, { limit: FRIENDS_SCAN }),
       blockedIdsAroundViewer(this.prisma, viewerId),
       this.prisma.friendRequest.count({ where: { senderId: viewerId, status: 'pending' } }),
+      this.prisma.user.count({ where: contactLookupScope({ blockedRelatedIds: [] }) }),
     ]);
     return {
       viewer: { id: row.id, languages: languagesOf(row), ageClass: ageClassOf(row.birthDate, now) },
       friendIds,
       blockedIds,
-      quota: dailySuggestionQuota({ friendCount: friendIds.length, pendingSentCount }),
+      quota: dailySuggestionQuota({ friendCount: friendIds.length, pendingSentCount, platformUserCount }),
       now,
     };
   }
@@ -273,14 +286,61 @@ export class FriendSuggestionService {
       )
       .slice(0, CANDIDATE_PROFILES_SCAN);
 
+    const randomSlots = this.randomPickCount(viewer.id, day);
+    const randomIds = await this.randomPool(context, {
+      day,
+      slots: randomSlots,
+      skippedIds: new Set([...skipped, ...deferredIds, ...signals.keys()]),
+    });
     const { candidates, excludedIds } = await this.loadCandidates(
       context,
-      new Map(strongest.map(({ id, signal }) => [id, signal])),
+      new Map([
+        ...[...randomIds].map((id) => [id, NO_SIGNAL] as const),
+        ...strongest.map(({ id, signal }) => [id, signal] as const),
+      ]),
     );
     dismissedIds.forEach((id) => excludedIds.add(id));
-    const suggestions = selectDailySuggestions({ viewer, candidates, excludedIds, day, quota: context.quota, deferredIds });
+    const suggestions = selectDailySuggestions({
+      viewer,
+      candidates,
+      excludedIds,
+      day,
+      quota: context.quota,
+      deferredIds,
+      randomIds,
+      randomSlots,
+    });
     await this.journal(viewer.id, day, suggestions);
     return suggestions;
+  }
+
+  /**
+   * Des comptes sans lien avec le lecteur, d'une de ses langues, tirés par le
+   * hachage du jour — jamais par l'activité. Ni déjà proposés, ni écartés.
+   */
+  private async randomPool(
+    context: ViewerContext,
+    params: { day: string; slots: number; skippedIds: ReadonlySet<string> },
+  ): Promise<Set<string>> {
+    const { viewer } = context;
+    if (params.slots <= 0 || viewer.languages.length === 0) return new Set();
+    const rows = await this.prisma.user.findMany({
+      where: {
+        ...contactLookupScope({ blockedRelatedIds: [] }),
+        OR: [{ systemLanguage: { in: [...viewer.languages] } }, { regionalLanguage: { in: [...viewer.languages] } }],
+      },
+      select: { id: true },
+      take: RANDOM_POOL_SCAN,
+    });
+    return new Set(
+      rows
+        .map((row) => row.id)
+        .filter((id) => !params.skippedIds.has(id))
+        .sort((left, right) =>
+          tieBreakKey(viewer.id, left, params.day).localeCompare(tieBreakKey(viewer.id, right, params.day)),
+        )
+        .slice(0, params.slots * RANDOM_CANDIDATES_PER_SLOT),
+    );
   }
 
   private async journal(viewerId: string, day: string, suggestions: readonly FriendSuggestion[]): Promise<void> {

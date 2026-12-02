@@ -148,6 +148,9 @@ const served = (candidate: DailyCandidate, reasons: readonly FriendSuggestionRea
  * `deferredIds` porte les personnes déjà proposées pendant le délai de retour :
  * elles passent après toute personne jamais proposée, et ne reviennent que
  * pour compléter le quota — le lecteur garde ses propositions du jour.
+ * `randomIds` porte les personnes tirées au hasard, sans lien : elles ne
+ * prennent que leurs `randomSlots` places, en fin de liste, et laissent
+ * toujours une place à une personne liée.
  */
 export function selectDailySuggestions(params: {
   viewer: DailyViewer;
@@ -156,10 +159,14 @@ export function selectDailySuggestions(params: {
   day: string;
   quota: number;
   deferredIds?: ReadonlySet<string>;
+  randomIds?: ReadonlySet<string>;
+  randomSlots?: number;
 }): FriendSuggestion[] {
-  const { viewer, candidates, excludedIds, day, quota } = params;
+  const { viewer, candidates, excludedIds, day } = params;
+  const quota = Math.max(0, params.quota);
   const deferredIds = params.deferredIds ?? new Set<string>();
-  return candidates
+  const randomIds = params.randomIds ?? new Set<string>();
+  const ranked = candidates
     .map((candidate) => ({ candidate, reasons: suggestionReasons(viewer.languages, candidate) }))
     .filter(({ candidate, reasons }) => isEligible({ viewer, candidate, reasons, excludedIds }))
     .map(({ candidate, reasons }) => ({
@@ -172,9 +179,15 @@ export function selectDailySuggestions(params: {
     .sort(
       (left, right) =>
         left.deferred - right.deferred || right.score - left.score || left.tieBreak.localeCompare(right.tieBreak),
-    )
-    .slice(0, Math.max(0, quota))
-    .map(({ candidate, reasons }) => served(candidate, reasons));
+    );
+  const linked = ranked.filter(({ candidate }) => !randomIds.has(candidate.id));
+  const random = ranked
+    .filter(({ candidate }) => randomIds.has(candidate.id))
+    .sort((left, right) => left.tieBreak.localeCompare(right.tieBreak));
+  const randomTaken = Math.min(params.randomSlots ?? 0, random.length, Math.max(0, quota - Math.min(1, linked.length)));
+  return [...linked.slice(0, quota - randomTaken), ...random.slice(0, randomTaken)].map(({ candidate, reasons }) =>
+    served(candidate, reasons),
+  );
 }
 
 /**

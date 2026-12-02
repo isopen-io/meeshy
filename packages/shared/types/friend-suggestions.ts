@@ -84,19 +84,44 @@ const NETWORK_TIERS: readonly { readonly below: number; readonly quota: number }
 ];
 const ESTABLISHED_NETWORK_QUOTA = 2;
 const PENDING_SENT_PER_STEP = 4;
+const PLATFORM_USERS_PER_SUGGESTION = 50;
+
+/** Certains jours, une ou deux personnes sans lien entrent dans la sélection. */
+export const FRIEND_SUGGESTIONS_RANDOM_MAX = 2;
+const RANDOM_PICKS_BY_DRAW = [0, 1, 1, 2] as const;
 
 /**
- * Le nombre de personnes à proposer aujourd'hui. Moins le lecteur a d'amis,
- * plus il en reçoit ; des demandes envoyées restées sans réponse le réduisent
- * (une proposition de moins par tranche de quatre). Défaut en attendant la
- * décision du porteur (#21319).
+ * Le nombre de personnes prises au hasard un jour donné, depuis un tirage
+ * entier quelconque : aucune un jour sur quatre, une un jour sur deux, deux
+ * un jour sur quatre.
  */
-export function dailySuggestionQuota(params: { friendCount: number; pendingSentCount: number }): number {
+export function dailyRandomPickCount(draw: number): number {
+  const index = Math.abs(Math.trunc(draw)) % RANDOM_PICKS_BY_DRAW.length;
+  return RANDOM_PICKS_BY_DRAW[index] ?? 0;
+}
+
+/**
+ * Le nombre de personnes à proposer aujourd'hui (décision du porteur,
+ * 2026-12-02, #21319). Moins le lecteur a d'amis, plus il en reçoit ; des
+ * demandes envoyées restées sans réponse le réduisent (une proposition de
+ * moins par tranche de quatre) ; et la taille de la plateforme le plafonne
+ * (une proposition par tranche de cinquante comptes), pour qu'une petite
+ * plateforme ne soit pas épuisée en quelques jours.
+ */
+export function dailySuggestionQuota(params: {
+  friendCount: number;
+  pendingSentCount: number;
+  platformUserCount?: number;
+}): number {
   const friendCount = Math.max(0, params.friendCount);
   const pendingSentCount = Math.max(0, params.pendingSentCount);
   const base = NETWORK_TIERS.find((tier) => friendCount < tier.below)?.quota ?? ESTABLISHED_NETWORK_QUOTA;
   const reduced = base - Math.floor(pendingSentCount / PENDING_SENT_PER_STEP);
-  return Math.min(FRIEND_SUGGESTIONS_DAILY_MAX, Math.max(FRIEND_SUGGESTIONS_DAILY_MIN, reduced));
+  const platformCap =
+    params.platformUserCount === undefined
+      ? FRIEND_SUGGESTIONS_DAILY_MAX
+      : Math.ceil(Math.max(0, params.platformUserCount) / PLATFORM_USERS_PER_SUGGESTION);
+  return Math.min(FRIEND_SUGGESTIONS_DAILY_MAX, Math.max(FRIEND_SUGGESTIONS_DAILY_MIN, Math.min(reduced, platformCap)));
 }
 
 /** Le jour UTC d'une sélection, `AAAA-MM-JJ`. */

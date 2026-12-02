@@ -81,7 +81,7 @@ function table(rows: Row[], calls: { count: number }) {
   };
 }
 
-function world() {
+function world(options: { randomPicks?: number; fillers?: number } = {}) {
   const calls = { count: 0 };
   const db = {
     user: table([], calls),
@@ -136,7 +136,10 @@ function world() {
   };
 
   user(1);
-  const service = new FriendSuggestionService(db as never);
+  Array.from({ length: options.fillers ?? 500 }, (_, index) =>
+    db.user.rows.push({ id: oid(100_000 + index), username: `filler${index}`, systemLanguage: 'zz', regionalLanguage: null, isActive: true, deletedAt: null, birthDate: ADULT_BIRTH, blockedUserIds: [] }),
+  );
+  const service = new FriendSuggestionService(db as never, () => options.randomPicks ?? 0);
   const ids = async (now: Date = NOW): Promise<string[]> => (await service.today(VIEWER, now))!.suggestions.map((s) => s.id);
   return { db, calls, service, user, friends, close, contact, community, request, globalMessage, ids };
 }
@@ -275,6 +278,49 @@ describe('FriendSuggestionService.today — les filtres fail-closed', () => {
     w.contact(friend, adultInFriendsContacts);
 
     expect((await w.ids()).sort()).toEqual([adultInFriendsContacts, minorFromCommunity].sort());
+  });
+});
+
+describe('FriendSuggestionService.today — la taille de la plateforme et le hasard', () => {
+  it('sur une petite plateforme, la taille visée suit le nombre de comptes', async () => {
+    const w = world({ fillers: 120 });
+    const friend = w.user(2);
+    w.friends(VIEWER, friend);
+    [10, 11, 12, 13, 14].forEach((n) => w.friends(friend, w.user(n)));
+
+    const response = (await w.service.today(VIEWER, NOW))!;
+
+    expect(response.dailyLimit).toBe(3);
+    expect(response.suggestions).toHaveLength(3);
+  });
+
+  it('les jours de hasard, deux personnes sans lien d’une langue du lecteur ferment la liste', async () => {
+    const w = world({ randomPicks: 2 });
+    const friend = w.user(2);
+    w.friends(VIEWER, friend);
+    const linked = [10, 11, 12].map((n) => w.user(n));
+    linked.forEach((id) => w.friends(friend, id));
+    const strangers = [20, 21, 22, 23].map((n) => w.user(n));
+    w.user(24, { systemLanguage: 'pt' });
+    w.user(25, { birthDate: MINOR_BIRTH });
+
+    const served = (await w.service.today(VIEWER, NOW))!.suggestions;
+
+    expect(served.slice(0, 3).map((s) => s.id).sort()).toEqual([...linked].sort());
+    expect(served.slice(3)).toHaveLength(2);
+    expect(served.slice(3).every((s) => strangers.includes(s.id))).toBe(true);
+    expect(served[3]!.reasons).toEqual([{ kind: 'shared-language', languages: ['fr'] }]);
+  });
+
+  it('les autres jours, aucune personne sans lien n’entre', async () => {
+    const w = world({ randomPicks: 0 });
+    const friend = w.user(2);
+    w.friends(VIEWER, friend);
+    const linked = w.user(10);
+    w.friends(friend, linked);
+    w.user(20);
+
+    expect(await w.ids()).toEqual([linked]);
   });
 });
 

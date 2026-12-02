@@ -4,6 +4,7 @@ import {
   FRIEND_SUGGESTIONS_DAILY_MIN,
   FriendSuggestionSchema,
   FriendSuggestionsResponseSchema,
+  dailyRandomPickCount,
   dailySuggestionQuota,
   FRIEND_SUGGESTION_REASON_KINDS,
   FriendSuggestionReasonSchema,
@@ -43,6 +44,25 @@ describe('dailySuggestionQuota', () => {
       dailySuggestionQuota({ friendCount: -3, pendingSentCount: -3 }),
     ];
     expect(extremes).toEqual([FRIEND_SUGGESTIONS_DAILY_MIN, FRIEND_SUGGESTIONS_DAILY_MAX]);
+  });
+});
+
+describe('dailySuggestionQuota — la taille de la plateforme', () => {
+  it('plafonne à une proposition par tranche de cinquante comptes', () => {
+    const quotas = [0, 40, 120, 260, 500, 5000].map((platformUserCount) =>
+      dailySuggestionQuota({ friendCount: 0, pendingSentCount: 0, platformUserCount }),
+    );
+    expect(quotas).toEqual([1, 1, 3, 6, 10, 10]);
+  });
+
+  it('ne relève jamais ce que le réseau du lecteur accorde', () => {
+    expect(dailySuggestionQuota({ friendCount: 500, pendingSentCount: 0, platformUserCount: 100_000 })).toBe(2);
+  });
+});
+
+describe('dailyRandomPickCount', () => {
+  it('rend zéro, une ou deux personnes selon le tirage, jamais plus', () => {
+    expect([0, 1, 2, 3, 4, 7, -3].map(dailyRandomPickCount)).toEqual([0, 1, 1, 2, 0, 2, 2]);
   });
 });
 
