@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.sdk.model.call.ActiveCallSession
 import me.meeshy.ui.component.bubble.LocalBubbleContactCardAccounts
+import me.meeshy.ui.component.motion.rememberMotionCallGate
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.hexColor
 import me.meeshy.app.chat.appearance.rememberConversationAppearance
@@ -140,6 +141,11 @@ fun ChatScreen(
     val unreadAtOpening by viewModel.unreadAtOpening.collectAsStateWithLifecycle()
     val peerWithoutDevice = remember(viewModel) { viewModel.controllers.find<EndToEndPeerWithoutDeviceController>() }
     EndToEndPeerWithoutDeviceEffect(peerWithoutDevice, onOpenConversation)
+    // « Peut-être au volant » (#18754, ACT-02) : un direct dont le pair roule en voiture fait précéder l'appel d'un second geste.
+    val drivingGate = rememberMotionCallGate(
+        userId = state.directPeerUserId?.takeIf { !state.isGroup },
+        name = header.peerDisplayName ?: state.conversationTitle.orEmpty(),
+    )
     val host = rememberChatHostContext(
         state = state,
         composerText = viewModel.composerText,
@@ -148,7 +154,7 @@ fun ChatScreen(
         actions = actions,
         navigation = ChatNavigationActions(
             onBack = leave,
-            onStartCall = onStartCall,
+            onStartCall = { peerName, isVideo -> drivingGate { onStartCall(peerName, isVideo) } },
             onRejoinCall = onRejoinCall,
             onCreateShareLink = onCreateShareLink,
             hasLocalLiveCall = hasLocalLiveCall,

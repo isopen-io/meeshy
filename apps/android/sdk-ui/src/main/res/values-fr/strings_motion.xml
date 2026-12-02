@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le mode de déplacement (#18742, TEL-06) et « peut-être au volant » (#18754, ACT-02) : android-only tant que les clés motion.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="motion_walking_for">À pied depuis %1$s</string>
+    <string name="motion_cycling_for">À vélo depuis %1$s</string>
+    <string name="motion_automotive_for">En voiture depuis %1$s</string>
+    <string name="motion_transit_for">En transport depuis %1$s</string>
+    <string name="motion_stationary_for">Immobile depuis %1$s</string>
+    <string name="motion_stationary_since_clock">Immobile depuis %1$s</string>
+    <string name="motion_duration_minutes">%1$d min</string>
+    <string name="motion_duration_hours">%1$d h %2$d min</string>
+    <string name="motion_a11y">%1$s : %2$s</string>
+    <string name="motion_share_person">Partager mon mode de déplacement avec %1$s</string>
+    <string name="motion_share_person_scope">À pied, à vélo, en voiture, en transport ou immobile, et depuis quand.</string>
+    <string name="motion_share_person_off">Coupé pour tout le monde dans votre profil.</string>
+    <string name="motion_share_failed">Enregistrement impossible. Réessayez.</string>
+    <string name="motion_global_title">Partager mon mode de déplacement</string>
+    <string name="motion_global_what">À pied, à vélo, en voiture, en transport ou immobile, et depuis quand.</string>
+    <string name="motion_global_source">Lu par le téléphone. Jamais où vous êtes.</string>
+    <string name="motion_global_who">Aux seuls Sangs à qui vous l\'ouvrez, un par un.</string>
+    <string name="motion_global_withdraw">Coupez ici : le partage s\'arrête aussitôt, pour tout le monde.</string>
+    <string name="motion_global_unavailable">Ce téléphone ne sait pas encore lire le mode de déplacement : rien n\'en part.</string>
+    <string name="motion_call_warning_title">%1$s est peut-être au volant</string>
+    <string name="motion_call_warning_body">Son téléphone indique un trajet en voiture, sans savoir qui tient le volant.</string>
+    <string name="motion_call_anyway">Appeler quand même</string>
+    <string name="motion_call_cancel">Annuler</string>
+</resources>

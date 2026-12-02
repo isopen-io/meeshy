@@ -46,6 +46,12 @@ const unlockedByBundle = (params: { readonly feature: RelationFeature; readonly 
   && params.feature !== FALL_REFUSAL_SURVIVES_BUNDLE
   && relationBloodLocked({ feature: params.feature, effectiveLevel: params.realLevel ?? params.effectiveLevel });
 
+/**
+ * Les features dont l'ACCORD GLOBAL de l'émetteur est une garde LÉGALE (`legallyBlocked`), jamais une
+ * coupure de confort : la chute (#18748) et le sommeil déduit (#18740, accord propre `User.sleepSharingConsentedAt`).
+ */
+const LEGAL_GUARD_FEATURES: ReadonlySet<RelationFeature> = new Set<RelationFeature>(['health.fall', 'device.sleep']);
+
 export const resolveEmitterConsent = (params: {
   readonly feature: RelationFeature;
   readonly stored: StoredEmitterConsent;
@@ -63,8 +69,8 @@ export const resolveEmitterConsent = (params: {
   /** L'émetteur est mineur déclaré : les partages du rituel ne s'ouvrent que sur un accord stocké. */
   readonly emitterMinor?: boolean;
 }): Exclude<RelationConsent, 'unknown'> => {
-  // La chute (art. 9) exige que l'appelant DISE la garde légale : oubliée, elle ferme (fail-closed).
-  if (params.legallyBlocked === true || (params.feature === 'health.fall' && params.legallyBlocked !== false)) return 'refused';
+  // La chute (art. 9) et le sommeil déduit (art. 9 par inférence) exigent que l'appelant DISE leur garde légale : oubliée, elle ferme.
+  if (params.legallyBlocked === true || (LEGAL_GUARD_FEATURES.has(params.feature) && params.legallyBlocked !== false)) return 'refused';
   const bundleOnly = RELATION_BUNDLE_ONLY_FEATURES.has(params.feature);
   if (bundleOnly && (params.emitterMinor === true || params.bloodBundleAccepted !== true)) return params.stored === true && params.globallyDisabled !== true ? 'granted' : 'refused';
   if (unlockedByBundle(params)) return 'granted';

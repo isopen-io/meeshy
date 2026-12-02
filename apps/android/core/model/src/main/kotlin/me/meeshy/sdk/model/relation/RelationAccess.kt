@@ -97,6 +97,23 @@ public enum class RelationFeature(
     SAFETY_INACTIVITY("safety.inactivity", RelationLevel.BLOOD, requiresConsent = true, emitterConsentDefaultLevel = RelationLevel.BLOOD),
     DEVICE_CALL("device.call", RelationLevel.BLOOD, requiresConsent = true, emitterConsentDefaultLevel = RelationLevel.BLOOD),
     HEALTH_FALL("health.fall", RelationLevel.BLOOD, requiresConsent = true, emitterConsentDefaultLevel = RelationLevel.BLOOD),
+
+    /** L'heure locale (#18739, TEL-03) : dès Ami, SANS accord stocké — un fuseau ne dit ni où l'on est ni ce qu'on fait. */
+    DEVICE_LOCAL_TIME("device.localTime", RelationLevel.FRIEND, requiresConsent = false),
+
+    /**
+     * Le sommeil déduit (#18740, TEL-04) : dès Proche, sous un accord STOCKÉ par personne — aucun défaut, au Proche comme
+     * au Sang — et sous l'accord GLOBAL propre de l'émetteur (garde légale, refusé sous 15 ans, jugée par le serveur).
+     * Hors du verrou du Sang : on peut toujours cacher sa nuit à UN Sang.
+     */
+    DEVICE_SLEEP("device.sleep", RelationLevel.CLOSE, requiresConsent = true),
+
+    /**
+     * Le mode de déplacement (#18742, TEL-06) : au Sang seulement, sous un accord STOCKÉ par personne — aucun défaut actif,
+     * pas de verrou du Sang (hors pacte), aucune garde légale. « Peut-être au volant » (ACT-02, #18754) en est une
+     * présentation côté client, pas une feature.
+     */
+    DEVICE_MOTION("device.motion", RelationLevel.BLOOD, requiresConsent = true),
     ACQUAINTANCE_AUTO("acquaintance.auto", RelationLevel.PUBLIC, isDirected = true, isClosedToTeam = true),
     ;
 

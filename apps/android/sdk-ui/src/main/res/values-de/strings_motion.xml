@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le mode de déplacement (#18742, TEL-06) et « peut-être au volant » (#18754, ACT-02) : android-only tant que les clés motion.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="motion_walking_for">Seit %1$s zu Fuß</string>
+    <string name="motion_cycling_for">Seit %1$s mit dem Rad</string>
+    <string name="motion_automotive_for">Seit %1$s im Auto</string>
+    <string name="motion_transit_for">Seit %1$s in Bus oder Bahn</string>
+    <string name="motion_stationary_for">Seit %1$s ohne Bewegung</string>
+    <string name="motion_stationary_since_clock">Seit %1$s ohne Bewegung</string>
+    <string name="motion_duration_minutes">%1$d Min.</string>
+    <string name="motion_duration_hours">%1$d Std. %2$d Min.</string>
+    <string name="motion_a11y">%1$s: %2$s</string>
+    <string name="motion_share_person">Meine Fortbewegung mit %1$s teilen</string>
+    <string name="motion_share_person_scope">Zu Fuß, mit dem Rad, im Auto, in Bus oder Bahn oder ohne Bewegung, und seit wann.</string>
+    <string name="motion_share_person_off">In deinem Profil für alle ausgeschaltet.</string>
+    <string name="motion_share_failed">Speichern nicht möglich. Versuche es erneut.</string>
+    <string name="motion_global_title">Meine Fortbewegung teilen</string>
+    <string name="motion_global_what">Zu Fuß, mit dem Rad, im Auto, in Bus oder Bahn oder ohne Bewegung, und seit wann.</string>
+    <string name="motion_global_source">Vom Telefon erkannt. Nie, wo du bist.</string>
+    <string name="motion_global_who">Nur den Personen deines Bluts, für die du es öffnest, einzeln.</string>
+    <string name="motion_global_withdraw">Hier ausschalten: Das Teilen endet sofort, für alle.</string>
+    <string name="motion_global_unavailable">Dieses Telefon kann deine Fortbewegung noch nicht erkennen: Es wird nichts geteilt.</string>
+    <string name="motion_call_warning_title">%1$s fährt vielleicht gerade Auto</string>
+    <string name="motion_call_warning_body">Das Telefon meldet eine Autofahrt, ohne zu wissen, wer am Steuer sitzt.</string>
+    <string name="motion_call_anyway">Trotzdem anrufen</string>
+    <string name="motion_call_cancel">Abbrechen</string>
+</resources>

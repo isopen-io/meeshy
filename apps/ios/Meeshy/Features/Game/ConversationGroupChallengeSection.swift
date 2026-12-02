@@ -16,6 +16,12 @@ import MeeshyUI
 // UNE phrase qui dit le groupe et ma part — c'est elle que VoiceOver lit. Fini, le défi se dit relevé ; le signe des
 // aïeux ne paraît qu'à qui a contribué. Personne n'est nommé : la passerelle ne sert la part de personne d'autre.
 //
+// EN DIRECT (#21256, iso du web #21258 et d'Android #21257) : l'annonce `group-challenge:progressed` de cette
+// conversation, et chaque reconnexion, relisent la semaine tant que la section est montée. L'écoute naît avant la
+// lecture d'ouverture, les annonces rapprochées se fondent en une relecture (`GroupChallengeLive`, SDK), et un choix
+// en cours n'est pas écrasé : sa réponse porte déjà la semaine. Sous « Jeu masqué », hors d'un groupe ou sans compte,
+// la section ne se monte pas, donc rien ne s'écoute.
+//
 // LE CHOIX EST OPTIMISTE : le défi touché paraît choisi avant la réponse ; un refus remet la semaine d'avant et dit
 // sa raison ; « déjà choisi » relit la semaine, pour montrer le défi que le groupe a retenu. Hors ligne, rien ne
 // part, et la section le dit plutôt que de laisser un bouton qui ne ferait rien.
@@ -50,6 +56,18 @@ final class ConversationGroupChallengeModel: ObservableObject {
 
     func load() async {
         guard let served = try? await service.fetchGroupChallengeWeek(conversationId: conversationId) else { return }
+        apply(served)
+    }
+
+    /// Lit la semaine, puis la relit à chaque signal, jusqu'à ce que la tâche qui l'appelle s'arrête.
+    func follow(_ signals: AnyPublisher<Void, Never>) async {
+        await GroupChallengeLive.follow(signals, open: { await self.load() }, refresh: { await self.refresh() })
+    }
+
+    /// Une relecture en direct ne passe jamais sur un choix en cours, ni avant, ni à son retour.
+    private func refresh() async {
+        guard !busy, let served = try? await service.fetchGroupChallengeWeek(conversationId: conversationId),
+              !busy else { return }
         apply(served)
     }
 
@@ -102,10 +120,17 @@ struct ConversationGroupChallengeSection: View {
             type: conversationType, signedIn: AuthManager.shared.currentUser != nil, gameHidden: prefs.prefs.hidden)
     }
 
+    private var liveSignals: AnyPublisher<Void, Never> {
+        GroupChallengeLive.signals(
+            conversationId: model.conversationId,
+            center: .default,
+            reconnect: MessageSocketManager.shared.didReconnect.eraseToAnyPublisher())
+    }
+
     var body: some View {
         if asks {
             content
-                .task(id: model.conversationId) { await model.load() }
+                .task(id: model.conversationId) { await model.follow(liveSignals) }
                 .onReceive(NetworkMonitor.shared.$isOffline.receive(on: DispatchQueue.main)) { online = !$0 }
         }
     }

@@ -948,9 +948,11 @@ describe('#20438 — toute famille écrite par un écouteur socket est rattrapé
   const CATCH_UP_EXEMPT: ReadonlyMap<string, string> = new Map([
     ['relations/battery', 'battery-live.ts — `GET /relations/battery` à chaque socket accrochée'],
     ['relations/phone-calls', 'phone-call-live.ts — `GET /relations/phone-calls` à chaque socket accrochée'],
+    ['relations/local-times', 'local-time-live.ts — `GET /relations/local-times` à chaque socket accrochée'],
     ['relations/phone-reachability', 'phone-reachability-live.ts — `GET /relations/phone-reachability` à chaque socket accrochée'],
     ['hors-disque/relations/falls', 'fall-live.ts — `GET /relations/falls` à chaque socket accrochée ; clé HORS DISQUE (#16984), reconstituée à chaque session'],
     ['hors-disque/relations/inactivity', 'inactivity-live.ts — `GET /relations/inactivity` à chaque socket accrochée ; clé HORS DISQUE (#16984)'],
+    ['hors-disque/relations/sleep', 'sleep-live.ts — `GET /relations/sleep` à chaque socket accrochée ; clé HORS DISQUE (#16984), le sommeil pouvant révéler une donnée de santé (#18740)'],
     ['admin/ops/metrics', 'use-host-metrics.ts — SONDÉE (`refetchInterval`), jamais servie par un cache qu’une coupure périme'],
   ]);
 

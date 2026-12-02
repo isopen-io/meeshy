@@ -663,6 +663,30 @@ describe('anonymizeUserIdentity', () => {
     expect(data).toMatchObject({ city: null, cityCircle: null });
   });
 
+  it('efface le fuseau de l’appareil et sa coupure (#18739) : ils disent où vit la personne', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data).toMatchObject({ deviceTimeZone: null, localTimeSharingDisabledAt: null });
+  });
+
+  it('efface l’accord au partage du sommeil et sa version (#18740) : rien ne se range plus après le départ', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data).toMatchObject({ sleepSharingConsentedAt: null, sleepSharingConsentVersion: null });
+  });
+
+  it('efface la coupure du mode de déplacement (#18742) : elle part avec le compte', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data).toMatchObject({ motionSharingDisabledAt: null });
+  });
+
   it('efface la couleur d’accent de la vitrine (#19201) : elle part avec le compte', async () => {
     const prisma = fakeUserPrisma();
     await anonymizeUserIdentity(prisma, USER_ID);

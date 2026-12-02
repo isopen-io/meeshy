@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le sommeil déduit (#18740, TEL-04) : android-only tant que les clés sleep.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="sleep_since_asleep">Schläft seit %1$s</string>
+    <string name="sleep_since_awake">Wach seit %1$s</string>
+    <string name="sleep_a11y">%1$s: %2$s</string>
+    <string name="sleep_pill_woke">%1$s: aufgewacht um %2$s</string>
+    <string name="sleep_pill_woke_someone">Jemand Nahes: aufgewacht um %1$s</string>
+    <string name="sleep_share_person">Meinen Schlaf mit %1$s teilen</string>
+    <string name="sleep_share_person_scope">Schlafend oder wach, und seit wann.</string>
+    <string name="sleep_share_person_needs_consent">Aktiviere zuerst Meinen Schlaf teilen in deinem Profil.</string>
+    <string name="sleep_consent_title">Meinen Schlaf teilen</string>
+    <string name="sleep_consent_what">Schlafend oder wach, und seit wann, abgeleitet vom nächtlichen Laden.</string>
+    <string name="sleep_consent_who">Nur für Nahe und Blut, denen ich es öffne, einzeln.</string>
+    <string name="sleep_consent_withdraw">Hier ausschalten: es endet sofort.</string>
+    <string name="sleep_consent_minor">Unter 15 Jahren nicht verfügbar.</string>
+    <string name="sleep_consent_stale">Der Text hat sich geändert. Lies ihn und aktiviere.</string>
+    <string name="sleep_consent_failed">Speichern fehlgeschlagen. Erneut versuchen.</string>
+    <string name="sleep_correct_asleep">Ich schlafe</string>
+    <string name="sleep_correct_awake">Ich bin wach</string>
+    <string name="sleep_correct_failed">Senden fehlgeschlagen. Erneut versuchen.</string>
+</resources>
