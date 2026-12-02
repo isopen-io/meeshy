@@ -14,6 +14,8 @@ final class GamePersonalOutsideWindow: ObservableObject {
 
     @Published private(set) var lastAt: Date?
 
+    nonisolated deinit {}
+
     private let keep: TimeInterval
     private let now: () -> Date
     private var forget: Task<Void, Never>?

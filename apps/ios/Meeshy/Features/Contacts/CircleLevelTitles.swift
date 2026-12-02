@@ -16,6 +16,8 @@ final class RelationsConfigDefaultsCache: RelationsConfigCaching {
 
     private let defaults: UserDefaults
 
+    nonisolated deinit {}
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
     }
@@ -33,6 +35,8 @@ final class RelationsConfigDefaultsCache: RelationsConfigCaching {
 /// Le cache des témoins et des écrans sans câblage : il vit le temps de son propriétaire.
 final class RelationsConfigMemoryCache: RelationsConfigCaching {
     private var stored: RelationsConfig?
+
+    nonisolated deinit {}
 
     func cached() -> RelationsConfig? { stored }
 
