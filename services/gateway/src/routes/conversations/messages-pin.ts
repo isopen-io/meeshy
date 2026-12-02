@@ -577,6 +577,8 @@ export function registerMessagePinRoutes(
           content: true,
           originalLanguage: true,
           messageType: true,
+          // #21294 — l'origine du texte, servie comme par la liste.
+          origin: true,
           editedAt: true,
           deletedAt: true,
           replyToId: true,
@@ -715,6 +717,7 @@ export function registerMessagePinRoutes(
           encryptionMode: message.encryptionMode ?? null,
           originalLanguage: message.originalLanguage,
           messageType: message.messageType,
+          origin: message.origin ?? null,
           isEdited: !!message.editedAt,
           editedAt: message.editedAt,
           deletedAt: message.deletedAt,

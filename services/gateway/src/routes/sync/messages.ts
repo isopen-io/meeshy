@@ -402,6 +402,8 @@ const syncMessageSchema = {
     translations: { type: 'array', items: messageTranslationSchema },
     messageType: { type: 'string' },
     messageSource: { type: 'string' },
+    // #21294 — l'origine du texte ; non déclarée, fast-json-stringify la retirait.
+    origin: { type: 'string', nullable: true },
     // `additionalProperties: true` — sans lui, fast-json-stringify vide le
     // contenu de l'objet en SILENCE (même piège que `messageSchema.metadata`).
     metadata: { type: 'object', nullable: true, additionalProperties: true },
