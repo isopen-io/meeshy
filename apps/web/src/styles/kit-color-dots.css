@@ -1,0 +1,170 @@
+/* LE GROUPE DE PASTILLES DE COULEUR (K07) — un choix unique, la courante cerclée.
+   Aucun verre ici, aucune couleur en dur : les remplissages viennent de l'hôte, l'encre
+   et le filet des jetons, les nombres (`--kit-color-dots-*`) de la recette, écrits par
+   `meeshy-color-dots.tsx`. Les pastilles et l'emplacement `trailing` coulent dans un
+   même flux en ligne : l'action suit la dernière pastille, hors du groupe radio.
+   Le cercle de la courante n'anime que `opacity` et `transform`.
+   Mesures : fiche docs/product/kit/K07-MeeshyColorDots.md § 6. */
+@layer components {
+  .kit-color-dots {
+    --kit-color-dots-ink: var(--color-on-media);
+    --kit-color-dots-hair: var(--kit-color-dots-hair-rest);
+    --kit-color-dots-room: calc(var(--ios-space-xxs) + var(--stroke-strong));
+
+    display: block;
+    min-inline-size: 0;
+  }
+
+  .kit-color-dots[data-ink='theme'] {
+    --kit-color-dots-ink: var(--color-ios-ink);
+  }
+
+  .kit-color-dots[data-disabled='true'] {
+    opacity: var(--kit-color-dots-disabled);
+  }
+
+  .kit-color-dots__scroll {
+    margin-inline: calc(var(--kit-color-dots-inset) * -1);
+    line-height: 0;
+  }
+
+  .kit-color-dots[data-layout='row'] .kit-color-dots__scroll {
+    margin: calc(var(--kit-color-dots-room) * -1) calc((var(--kit-color-dots-inset) + var(--kit-color-dots-room)) * -1);
+    padding: var(--kit-color-dots-room);
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    white-space: nowrap;
+    scrollbar-width: none;
+  }
+
+  .kit-color-dots__scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .kit-color-dots__scroll[data-overflows='true'] {
+    mask-image: linear-gradient(to right, var(--color-on-media) var(--kit-color-dots-fade), transparent);
+  }
+
+  [dir='rtl'] .kit-color-dots__scroll[data-overflows='true'] {
+    mask-image: linear-gradient(to left, var(--color-on-media) var(--kit-color-dots-fade), transparent);
+  }
+
+  .kit-color-dots__group {
+    display: inline;
+  }
+
+  .kit-color-dots__cell,
+  .kit-color-dots__trailing {
+    vertical-align: top;
+    inline-size: var(--kit-color-dots-cell);
+    block-size: var(--kit-color-dots-cell);
+    min-inline-size: var(--target-min);
+    min-block-size: var(--target-min);
+    line-height: normal;
+    white-space: normal;
+  }
+
+  .kit-color-dots__trailing {
+    display: inline-grid;
+    place-items: center;
+  }
+
+  .kit-color-dots__cell {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    appearance: none;
+  }
+
+  .kit-color-dots__cell:disabled {
+    cursor: default;
+  }
+
+  .kit-color-dots__cell:focus-visible {
+    outline: var(--stroke-strong) solid var(--kit-color-dots-ink);
+    outline-offset: var(--ios-space-xxs);
+    border-radius: var(--radius-pill);
+  }
+
+  .kit-color-dots__disc {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: var(--kit-color-dots-dot);
+    block-size: var(--kit-color-dots-dot);
+    border-radius: var(--radius-pill);
+    color: var(--ios-indigo-950);
+    box-shadow: inset 0 0 0 var(--stroke-hair) color-mix(in srgb, var(--kit-color-dots-ink) calc(var(--kit-color-dots-hair) * 100%), transparent);
+  }
+
+  .kit-color-dots__disc[data-fill='hollow'] {
+    --kit-color-dots-hair: var(--kit-color-dots-hair-emphasis);
+  }
+
+  .kit-color-dots__cell[data-glyph-ink='on-media'] .kit-color-dots__disc {
+    color: var(--color-on-media);
+  }
+
+  .kit-color-dots__cell[data-glyph-ink='group'] .kit-color-dots__disc {
+    color: var(--kit-color-dots-ink);
+  }
+
+  .kit-color-dots__glyph {
+    font-size: calc(var(--kit-color-dots-dot) * 0.45);
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .kit-color-dots__ring {
+    position: absolute;
+    inset: calc(var(--kit-color-dots-ring-offset) * -1);
+    border: var(--stroke-strong) solid var(--kit-color-dots-ink);
+    border-radius: var(--radius-pill);
+    pointer-events: none;
+    opacity: 0;
+    transform: scale(var(--kit-color-dots-ring-enter));
+    transition:
+      opacity var(--kit-color-dots-ring-ms) var(--motion-morph, ease-out),
+      transform var(--kit-color-dots-ring-ms) var(--motion-morph, ease-out);
+  }
+
+  .kit-color-dots__cell[data-selected='true'] .kit-color-dots__ring {
+    opacity: 1;
+    transform: none;
+  }
+
+  .kit-color-dots__cell:active:not(:disabled):not([data-selected]) .kit-color-dots__ring,
+  .kit-color-dots__cell[data-pressed]:not(:disabled):not([data-selected]) .kit-color-dots__ring {
+    opacity: var(--kit-color-dots-ring-pressed);
+    transform: none;
+    transition: none;
+  }
+
+  @media (hover: hover) {
+    .kit-color-dots__cell:hover:not(:disabled) .kit-color-dots__disc {
+      --kit-color-dots-hair: var(--kit-color-dots-hair-emphasis);
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .kit-color-dots {
+      --kit-color-dots-hair: var(--kit-color-dots-hair-emphasis);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kit-color-dots__ring {
+      transition: none;
+    }
+  }
+}

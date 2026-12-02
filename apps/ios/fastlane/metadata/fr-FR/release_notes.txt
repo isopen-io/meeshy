@@ -1,6 +1,7 @@
-Meeshy 1.1.9 — des communautés plus simples à tenir, des appels plus stables.
+Meeshy 1.2.0 — les contenus partagés deviennent des cartes, et un appel sans réponse laisse un message.
 
-• Les intendants d'une communauté peuvent mettre son lien d'entrée en pause.
-• Des appels plus stables et des sous-titres en direct qui arrivent plus vite.
-• Le halo des cadres d'avatar s'éteint en douceur.
-• Dans le jeu : la première Veilleuse offerte et le début de ton premier Rêve.
+• Un lien de post, de réel ou de story s'affiche en carte : on l'envoie en un geste, on l'ouvre dans son fil, et un glissé depuis le bord ramène à la conversation.
+• Personne ne répond ? Laissez un message vocal juste après l'appel.
+• Plusieurs comptes : une notification ouvre le bon compte, sans mot de passe.
+• Un contenu collé ou transféré se reconnaît à sa petite icône ⇲.
+• Dans le jeu : la mission « Pour toi » du moment, et trois défis de groupe à choisir chaque semaine.

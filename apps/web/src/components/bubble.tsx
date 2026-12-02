@@ -465,7 +465,7 @@ export function Bubble({
       ) : null}
       {/* La carte d'un lien — conversation (#8099) ou contenu (#19334) —, SOUS
           le texte comme iOS (`BubbleLinkEmbed.swift`). */}
-      {bareBody || links === 'plain' ? null : <MessageLinkCards text={message.content} trackingLinks={message.trackingLinks} />}
+      {bareBody || links === 'plain' ? null : <MessageLinkCards text={message.content} trackingLinks={message.trackingLinks} messageId={message.id} chosenLanguage={displayLanguage} />}
       {/* Le sondage (#12639) : ses options SOUS la question, qui est le texte du message. */}
       <PollSlot message={message} question={rendered} />
     </>

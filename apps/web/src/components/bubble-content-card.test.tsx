@@ -46,6 +46,7 @@ const SHARED: FeedPost = {
   createdAt: '2026-11-17T09:00:00.000Z',
   content: 'La danse du soir',
   originalLanguage: 'fr',
+  translations: { en: { text: 'The evening dance' } },
   author: { id: 'u-kofi', username: 'kofi', displayName: 'Kofi Mensah', avatar: null },
   viewCount: 40,
   bookmarkCount: 1,
@@ -88,9 +89,10 @@ const from = (content: string, sender: Participant = amina, overrides: Partial<M
 const placed = (msg: Message): PlacedMessage => ({ message: msg, head: true, tail: true, opensDay: null });
 
 const SKINS = {
-  bulle: (msg: Message) =>
+  bulle: (msg: Message, displayLanguage?: string) =>
     withCache(
       <Bubble
+        {...(displayLanguage === undefined ? {} : { displayLanguage })}
         place={placed(msg)}
         languages={['fr']}
         isGrouped={false}
@@ -100,9 +102,9 @@ const SKINS = {
         onPickLanguage={() => {}}
       />,
     ),
-  'rangée plate': (msg: Message) =>
+  'rangée plate': (msg: Message, displayLanguage?: string) =>
     withCache(
-      <FocalRow mode="focal" place={placed(msg)} languages={['fr']} viewerId={VIEWER_ID} ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} />,
+      <FocalRow {...(displayLanguage === undefined ? {} : { displayLanguage })} mode="focal" place={placed(msg)} languages={['fr']} viewerId={VIEWER_ID} ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} />,
     ),
 } as const;
 
@@ -113,6 +115,14 @@ for (const [skin, render] of Object.entries(SKINS)) {
       expect(html).toContain('data-content-card="card"');
       expect(html).toContain('Kofi Mensah');
       expect(html.indexOf('data-rich-text')).toBeLessThan(html.indexOf('data-content-card'));
+    });
+
+    test('la description de la carte suit la langue choisie sur le message par ses drapeaux, sinon le Prisme (#21305)', () => {
+      const cardText = (html: string) => /data-content-card-text[^>]*>([^<]*)</.exec(html)?.[1];
+      const text = `Regarde ça https://meeshy.me/reel/${POST_ID}`;
+      expect(cardText(render(from(text)))).toBe('La danse du soir');
+      expect(cardText(render(from(text), 'en'))).toBe('The evening dance');
+      expect(cardText(render(from(text), 'ja'))).toBe('La danse du soir');
     });
 
     test('la carte REMPLACE le lien (#21307) : l’adresse et son préfixe de partage quittent le texte lu, le texte autour reste', () => {
