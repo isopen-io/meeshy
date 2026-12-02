@@ -4,7 +4,7 @@ import type { ContentCardCatalogSlice } from './catalog-fr-content-card';
 const arContentCard = {
   'content.card.loading': 'جارٍ تحميل المحتوى',
   'content.card.unavailable': 'هذا المحتوى لم يعد متاحًا',
-  'content.card.copyLink': 'نسخ الرابط',
+  'content.card.send': 'إرسال',
   'content.card.open': 'فتح',
   'content.card.of.post': 'منشور {author}',
   'content.card.of.story': 'قصة {author}',

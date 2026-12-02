@@ -7,8 +7,16 @@ import { openSendSheet, type SendSheetRequest } from '@/lib/send/send-sheet-stor
 
 import { publicationPayloadOf } from './publication-payload';
 
+/** Le média qu'« Enregistrer » emporte (#21307) : le premier de la publication, chargé à la demande. */
+const saveOf = (post: FeedPost | undefined): SendSheetRequest['save'] => {
+  const first = post?.media?.[0];
+  if (first === undefined || first === null || first.fileUrl === '') return undefined;
+  const media = { id: first.id, fileUrl: first.fileUrl, mimeType: first.mimeType ?? '', originalName: '' };
+  return () => import('@/lib/media/save-piece').then(({ savePiece }) => savePiece(media));
+};
+
 /**
- * **« PARTAGER » UNE PUBLICATION OUVRE LA FEUILLE D'ENVOI** (#8884, directive
+ * **« ENVOYER » UNE PUBLICATION OUVRE LA FEUILLE D'ENVOI** (#8884, #21307, directive
  * porteur 2026-09-30) — la même base que le transfert d'un message : envoyer
  * la publication à une personne, à plusieurs, à un groupe, ou la republier en
  * post, story ou réel, avec un message joint. Le partage SYSTÈME
@@ -35,7 +43,9 @@ export function openPublicationShare(params: {
   const record = params.record ?? recordShareAction;
   const post = (params.lookup ?? ((id: string) => findCardPost(appQueryClient, id)))(postId);
   const payload = publicationPayloadOf(postId, post);
+  const save = saveOf(post);
   (params.open ?? openSendSheet)({
+    ...(save === undefined ? {} : { save }),
     intent: 'share',
     payload,
     moreOptions: { url: payload.url },

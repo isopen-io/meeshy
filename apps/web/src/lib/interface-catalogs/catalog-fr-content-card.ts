@@ -12,7 +12,7 @@
 const frContentCard = {
   'content.card.loading': 'Chargement du contenu',
   'content.card.unavailable': 'Ce contenu n’est plus disponible',
-  'content.card.copyLink': 'Copier le lien',
+  'content.card.send': 'Envoyer',
   'content.card.open': 'Ouvrir',
   'content.card.of.post': 'Publication de {author}',
   'content.card.of.story': 'Story de {author}',

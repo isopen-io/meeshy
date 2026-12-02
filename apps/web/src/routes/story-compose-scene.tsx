@@ -18,6 +18,7 @@ import { StudioStageGestures, type StudioStageCapture, type StudioStageObject } 
 import { ViewfinderMark } from '@/routes/story-compose-scene-marks';
 import { StudioTextInput } from '@/routes/story-compose-text-input';
 import type { StudioPlacement } from '@/routes/use-entity-image-placement';
+import { ComposerContentCard } from '@/components/composer-content-card';
 
 const ScenePlayer = lazy(() => import('@/components/scene-player'));
 
@@ -128,6 +129,7 @@ export function StudioScene({
   capture = null,
   format,
   placement,
+  writtenText,
 }: {
   readonly lang: InterfaceLanguage;
   readonly stageRef: RefObject<HTMLDivElement | null>;
@@ -160,6 +162,8 @@ export function StudioScene({
   readonly format?: EntityImageFormat;
   /** ON PLACE SA PHOTO DANS LE CADRE (#17266) — doigt, souris et clavier. */
   readonly placement?: StudioPlacement | undefined;
+  /** Le texte écrit sur la scène : un lien de contenu Meeshy y montre sa carte, pendant la saisie (#21307). */
+  readonly writtenText?: string;
 }) {
   const ratio = format === undefined ? 9 / 16 : entityImageAspect(format);
   return (
@@ -224,6 +228,12 @@ export function StudioScene({
         ) : null}
         {format === 'avatar' ? <EntityImageRoundVeil /> : null}
         {timeline.open || writing === null ? null : <StudioTextInput {...writing} />}
+        {/* LA CARTE DU LIEN ÉCRIT (#21307) — dès qu'un lien de contenu est tapé ou collé sur la scène. */}
+        {timeline.open || writtenText === undefined ? null : (
+          <div data-studio-content-card className="pointer-events-auto absolute inset-x-0 bottom-14 flex justify-center" style={{ zIndex: 4 }}>
+            <ComposerContentCard text={writtenText} />
+          </div>
+        )}
         {/* LA SÉLECTION SILENCIEUSE (lot 6) — toucher sélectionne sans
             entourer, glisser déplace, deux doigts pincent et tournent, appui
             long ouvre le menu, double-tap ouvre l'édition, toucher l'invite
