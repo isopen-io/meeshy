@@ -494,22 +494,17 @@ emit({
 });
 
 /**
- * LE JEU D'ECRAN DES MENUS FLOTTANTS (#6104) — les quatre glyphes des deux
+ * LE JEU D'ECRAN DES MENUS FLOTTANTS (#6104) — les trois glyphes des deux
  * boutons flottants et de leur echelle, miroir `RootMenuLadderEntry.swift` :
  *
  * | iOS | phosphor | pourquoi celui-la |
  * |---|---|---|
  * | `square.stack.fill` (le Flux) | `stack` | des plans empiles, la meme idee |
- * | `sparkle.magnifyingglass` (Decouvrir) | `binoculars` | voir plus loin |
  * | `person.3.fill` (Communautes) | `users-three` | TROIS personnes, comme iOS |
  * | `gearshape.fill` (Reglages) | `gear` | — |
  *
- * `binoculars` plutot que `magnifying-glass` : phosphor ne publie pas la
- * loupe a etincelles d'iOS, et la loupe NUE est deja le glyphe de la
- * RECHERCHE dans cette application (barre de la liste). Deux sens pour un
- * meme dessin, sur deux surfaces que l'utilisateur enchaine, est exactement
- * la divergence que la dimension 6 nomme — les jumelles disent « chercher des
- * GENS », ce que la loupe ne dit plus ici.
+ * `binoculars` (Decouvrir) a quitte ce jeu avec son barreau (#21315) : la vue
+ * Amis s'ouvre depuis la porte « Amis » des en-tetes, au glyphe `users` du socle.
  *
  * `link-simple`, `bell`, `phone` et `user` — les quatre autres glyphes de
  * l'echelle et du profil — restent au SOCLE, ou ils vivent deja : les
@@ -517,7 +512,7 @@ emit({
  * socle est toujours charge. C'est l'arbitrage que `composer-tray` a deja
  * tranche dans ce fichier pour `image`/`file`/`microphone`/`x`.
  */
-const FLOATING = ['stack', 'binoculars', 'users-three', 'gear'];
+const FLOATING = ['stack', 'users-three', 'gear'];
 
 emit({
   ids: FLOATING,

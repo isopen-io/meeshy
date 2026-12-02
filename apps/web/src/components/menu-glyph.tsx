@@ -8,7 +8,7 @@ import type { MenuGlyph } from '@/lib/view/floating-menu';
  *
  * Les destinations puisent dans TROIS jeux — quatre glyphes vivent déjà au
  * socle (`bell`, `phone`, `link-simple`, `user`), quatre voyagent avec le
- * chunk des menus (`stack`, `binoculars`, `users-three`, `gear`), et le retour
+ * chunk des menus (`stack`, `users-three`, `gear`), et le retour
  * aux conversations porte la MARQUE (#6456). Ce partage n'est pas un accident
  * d'écriture : dupliquer au jeu flottant les quatre du socle ferait payer leurs
  * octets DEUX FOIS au même démarrage.

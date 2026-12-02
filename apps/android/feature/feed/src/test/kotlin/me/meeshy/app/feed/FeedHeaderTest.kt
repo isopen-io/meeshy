@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** L'en-tête « Meeshy Feed » : boutons Réels et À proximité, bande de stories en accessoire du titre. */
+/** L'en-tête « Feed » : boutons Réels, carte et Amis (#21316), bande de stories en accessoire du titre. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FeedHeaderTest {
@@ -27,21 +27,43 @@ class FeedHeaderTest {
     private fun string(id: Int) = ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
 
     @Test
-    fun `les boutons Reels et A proximite ouvrent leur ecran`() {
+    fun `les boutons Reels, carte et Amis ouvrent leur ecran`() {
         var reels = 0
-        var nearby = 0
+        var map = 0
+        var friends = 0
         compose.setContent {
             MeeshyTheme {
-                FeedHeader(listState = rememberLazyListState(), onOpenReels = { reels++ }, onOpenNearby = { nearby++ })
+                FeedHeader(
+                    listState = rememberLazyListState(),
+                    onOpenReels = { reels++ },
+                    onOpenNearby = { map++ },
+                    onOpenFriends = { friends++ },
+                )
             }
         }
 
         compose.onNodeWithContentDescription(string(R.string.feed_header_reels)).performClick()
-        compose.onNodeWithContentDescription(string(R.string.feed_header_nearby)).performClick()
+        compose.onNodeWithContentDescription(string(R.string.feed_header_map)).performClick()
+        compose.onNodeWithContentDescription(string(R.string.feed_header_friends)).performClick()
 
         assertThat(reels).isEqualTo(1)
-        assertThat(nearby).isEqualTo(1)
+        assertThat(map).isEqualTo(1)
+        assertThat(friends).isEqualTo(1)
         compose.onNodeWithText(string(R.string.feed_title)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `le bouton Amis porte la pastille des demandes recues et la dit a TalkBack`() {
+        compose.setContent {
+            MeeshyTheme {
+                FeedHeader(listState = rememberLazyListState(), onOpenReels = {}, onOpenNearby = {}, pendingFriendRequests = 3)
+            }
+        }
+
+        compose.onNodeWithText("3").assertExists()
+        compose.onNodeWithContentDescription(
+            ApplicationProvider.getApplicationContext<android.content.Context>().getString(R.string.feed_header_friends_pending, 3),
+        ).assertExists()
     }
 
     @Test

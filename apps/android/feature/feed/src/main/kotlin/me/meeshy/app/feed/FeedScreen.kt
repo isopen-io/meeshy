@@ -69,6 +69,8 @@ fun FeedScreen(
     pinnedBand: (@Composable (reveal: Float) -> Unit)? = null,
     /** Le post sur lequel le fil s'ouvre : la carte d'un post touchée dans une conversation (#21338). */
     focusPostId: String? = null,
+    pendingFriendRequests: Int = 0,
+    onOpenFriends: () -> Unit = {},
     viewModel: FeedViewModel = hiltViewModel(),
     autoplayHost: FeedAutoplayViewModel = hiltViewModel(),
     unsent: UnsentPublicationsViewModel = hiltViewModel(),
@@ -144,6 +146,8 @@ fun FeedScreen(
                 onOpenReels = onOpenReels,
                 onOpenNearby = onOpenNearby,
                 pinnedBand = pinnedBand,
+                pendingFriendRequests = pendingFriendRequests,
+                onOpenFriends = onOpenFriends,
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },

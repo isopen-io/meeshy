@@ -21,4 +21,6 @@ public object ApiRoutesDirectory {
     public const val PEOPLE: String = "directory/people"
     public const val PEOPLE_BY_HANDLE: String = "directory/people/{handle}"
     public const val PRESENCE: String = "directory/presence"
+    public const val SUGGESTIONS: String = "directory/suggestions"
+    public const val SUGGESTIONS_BY_USER_ID_DISMISS: String = "directory/suggestions/{userId}/dismiss"
 }

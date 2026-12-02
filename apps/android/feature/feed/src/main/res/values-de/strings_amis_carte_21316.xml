@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feed_header_map">Karte der Beiträge</string>
+    <string name="feed_header_friends">Freunde</string>
+    <string name="feed_header_friends_pending">Freunde, offene Anfragen: %1$d</string>
+</resources>

@@ -5,7 +5,6 @@ import MeeshySDK
 /// descripteur reste pur — `RootView` résout la valeur au rendu.
 enum RootMenuBadge: Hashable {
     case unreadNotifications
-    case pendingFriendRequests
 }
 
 /// Un barreau de l'échelle du bouton flottant menu — description pure (icône,
@@ -23,12 +22,14 @@ enum RootMenuBadge: Hashable {
 /// Le barreau qui suit les notifications ouvre le **journal d'appels** (`ContactsHubView` sur l'onglet
 /// Appels). L'annuaire de contacts n'a plus de barreau dédié : il reste à un
 /// swipe de là, sur l'onglet Contacts du même hub.
+///
+/// Le barreau « Découvrir » a QUITTÉ l'échelle (#21316) : la vue Amis s'ouvre par le bouton Amis des en-têtes
+/// Chats et Feed (`FriendsHeaderButton`), qui porte désormais la pastille des demandes reçues en attente.
 enum RootMenuLadderEntry: CaseIterable, Hashable {
     case game
     case links
     case notifications
     case calls
-    case discover
     case communities
     case settings
 
@@ -38,7 +39,6 @@ enum RootMenuLadderEntry: CaseIterable, Hashable {
         case .links: return "link.badge.plus"
         case .notifications: return "bell.fill"
         case .calls: return "phone.fill"
-        case .discover: return "sparkle.magnifyingglass"
         case .communities: return "person.3.fill"
         case .settings: return "gearshape.fill"
         }
@@ -50,7 +50,6 @@ enum RootMenuLadderEntry: CaseIterable, Hashable {
         case .links: return "F8B500"
         case .notifications: return "FF6B6B"
         case .calls: return "6366F1"
-        case .discover: return "8B5CF6"
         case .communities: return "2ECC71"
         case .settings: return "64748B"
         }
@@ -66,8 +65,6 @@ enum RootMenuLadderEntry: CaseIterable, Hashable {
             return String(localized: "root.menu.notifications", defaultValue: "Notifications")
         case .calls:
             return String(localized: "root.menu.calls", defaultValue: "Appels")
-        case .discover:
-            return String(localized: "root.menu.discover", defaultValue: "Découvrir")
         case .communities:
             return String(localized: "root.menu.communities", defaultValue: "Communautés")
         case .settings:
@@ -81,7 +78,6 @@ enum RootMenuLadderEntry: CaseIterable, Hashable {
         case .links: return .links
         case .notifications: return .notifications
         case .calls: return .contacts(.calls)
-        case .discover: return .peopleDiscovery()
         case .communities: return .communityList
         case .settings: return .settings
         }
@@ -90,7 +86,6 @@ enum RootMenuLadderEntry: CaseIterable, Hashable {
     var badge: RootMenuBadge? {
         switch self {
         case .notifications: return .unreadNotifications
-        case .discover: return .pendingFriendRequests
         case .game, .links, .calls, .communities, .settings: return nil
         }
     }

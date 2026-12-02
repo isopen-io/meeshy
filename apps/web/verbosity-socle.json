@@ -141,7 +141,7 @@
       "firstScreen": 83
     },
     "discover": {
-      "total": 70,
+      "total": 119,
       "firstScreen": 70
     },
     "download": {
@@ -521,6 +521,7 @@
       },
       "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
       "issue": 21170
-    }
+    },
+    "discover": {"de": {"total": 70, "firstScreen": 70}, "a": {"total": 119, "firstScreen": 70}, "motif": "L'avant-épure montrait un onglet sur quatre ; la vue Amis est une liste qui porte les trois paniers à la fois (à répondre, suggestions, en attente) — ses lignes de personnes sont un contenu que l'avant-épure rangeait derrière des onglets, pas un retour du bavardage ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21317}
   }
 }

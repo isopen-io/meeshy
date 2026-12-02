@@ -32,7 +32,7 @@ import { showsFloatingMenus } from './floating-gate';
  * destination MÈNE QUELQUE PART.
  */
 
-describe('les sept barreaux de l’échelle', () => {
+describe('les six barreaux de l’échelle', () => {
   /**
    * L'ordre vient d'iOS et ne se renégocie pas au fil des lots. Un témoin
    * écrit sur l'ENSEMBLE (« les six sont là ») resterait vert si deux
@@ -45,10 +45,20 @@ describe('les sept barreaux de l’échelle', () => {
       'links',
       'notifications',
       'calls',
-      'discover',
       'communities',
       'settings',
     ]);
+  });
+
+  /**
+   * « DÉCOUVRIR » A QUITTÉ L'ÉCHELLE (#21315) : la vue Amis s'ouvre depuis la
+   * porte « Amis » des en-têtes, qui porte aussi sa pastille. L'adresse
+   * `/discover` reste servie, avec ses disques.
+   */
+  test('n’incluent plus « Découvrir », dont l’adresse garde ses disques', () => {
+    expect(allFloatingDestinations().map((e) => e.key)).not.toContain('discover');
+    expect(MENU_LADDER.some((e) => e.badge !== undefined && e.badge !== 'unreadNotifications')).toBe(false);
+    expect(showsFloatingMenus('discover')).toBe(true);
   });
 
   /**
@@ -170,8 +180,8 @@ describe('aucune destination flottante ne ment', () => {
    * absente de `MENU_LADDER`, elle échapperait sinon aux deux témoins qui
    * suivent — la route déclarée et le libellé unique dans sept langues.
    */
-  test('les onze destinations sont comptées', () => {
-    expect(allFloatingDestinations()).toHaveLength(11);
+  test('les dix destinations sont comptées', () => {
+    expect(allFloatingDestinations()).toHaveLength(10);
     expect(allFloatingDestinations()).toContain(GAME_DESTINATION);
     expect(allFloatingDestinations()).toContain(FEED_DESTINATION);
     expect(allFloatingDestinations()).toContain(CONVERSATIONS_DESTINATION);

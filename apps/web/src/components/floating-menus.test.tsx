@@ -77,7 +77,7 @@ const barreauxPeints = () => [...container.querySelectorAll('.floating-rung')] a
  * témoin ne pourrait pas tomber.
  */
 describe('dans une autre langue d’interface', () => {
-  test('de : les deux boutons, le menu et les sept barreaux se disent en allemand', async () => {
+  test('de : les deux boutons, le menu et les six barreaux se disent en allemand', async () => {
     await loadInterfaceCatalog('de');
     document.documentElement.lang = 'de';
     try {
@@ -95,7 +95,6 @@ describe('dans une autre langue d’interface', () => {
         'Meine Links',
         'Mitteilungen',
         'Anrufe',
-        'Entdecken',
         'Communitys',
         'Einstellungen',
       ]);
@@ -400,7 +399,7 @@ describe('l’échelle ouverte', () => {
    * la table le dit. Un barreau sans `href` serait un disque coloré qui ne fait
    * rien, ce que ni l'œil ni une capture ne distinguent d'un barreau qui marche.
    */
-  test('rend les sept barreaux, dans l’ordre, chacun vers son adresse', () => {
+  test('rend les six barreaux, dans l’ordre, chacun vers son adresse', () => {
     monter();
     act(() => {
       boutonMenu().click();

@@ -48,6 +48,9 @@ const sourcesOfTree = () =>
  * retire trois. Soldée par #21307 (896) : le calque porte désormais son propre
  * voile à l'appui (`.content-card-press:active`), dans SON image — il couvre
  * la face.
+ * Le #21317 (la barre d'onglets et le filtre de Découvrir partent, chaque geste
+ * de la vue Amis et de la bande des suggestions répond à l'appui) en retire
+ * aussi, remesuré sur l'arbre fusionné.
  */
 const PLAFOND = { mute: 896, durations: 17 } as const;
 

@@ -11,8 +11,11 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.friend.FriendshipCache
 import javax.inject.Inject
 
-/** Les onglets du carnet ; « Cercles » (#13938) suit Contacts, comme dans le hub People d'iOS. */
-enum class ContactsTab { Contacts, Circles, Requests, Discover, Blocked }
+/**
+ * Les onglets du carnet ; « Cercles » (#13938) suit Contacts, comme dans le hub People d'iOS. « Amis » (#21317)
+ * réunit les anciens onglets Demandes et Découvrir en UNE liste : à répondre, suggestions, en attente.
+ */
+enum class ContactsTab { Contacts, Circles, Friends, Blocked }
 
 /** Le hub ne garde que la sélection d'onglet et le badge des demandes reçues ; chaque onglet a son propre modèle. */
 data class ContactsUiState(

@@ -6080,3 +6080,52 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **La loi du partage suit.** `@meeshy/shared/utils/share-plan` offre désormais `save` sur une publication, un réel et une story, miroir de `SharePlanner.cardOffer` (#21306) ; la feuille ne pose « Enregistrer » que si la loi l'offre ET que l'entrée sait enregistrer le média, jamais quand la loi le retient (flamme, flou, vue unique).
 
 **Gardes.** `src/lib/links/embedded-link.test.ts`, `src/components/content-link-card.test.tsx`, `src/components/bubble-content-card.test.tsx`, `src/routes/story-chrome-content-card.test.tsx`, `src/components/composer-content-card.test.tsx`, `src/lib/feed/feed-focus.test.ts`, `src/components/send-sheet.test.tsx`.
+
+## D-243 — « Chats » et « Feed » : la porte « Amis » des en-têtes remplace le barreau « Découvrir », `/discover` devient UNE liste sans onglets, et les suggestions du jour se posent sous les actions de démarrage (2026-12-02, #21315, #21316, #21317 ; amende D-62 et D-192)
+
+**Contexte.** La passerelle sert des suggestions d'amis quotidiennes (#21314, contrat `@meeshy/shared/types/friend-suggestions`). La découverte de personnes était un barreau de l'échelle flottante, derrière quatre onglets ; un nouvel arrivant n'y arrivait pas. iOS fait le même mouvement dans le même lot.
+
+**Décision.**
+- **Les titres sont « Chats » et « Feed »** (`LIST_TITLE`, `routes/feed.tsx`). Le titre court de la liste rend la place de deux portes : **carte** (`/positions`, glyphe `mapPin` du jeu de la Lentille, déjà dans le chunk) et **amis**. Cinq portes de 44, cinq écarts de 4 et 32 de marge laissent 103 px au titre à 375 px ; « Chats » en demande 82 à sa taille pleine, 46 à 16 px dans les 48 px d'un cadre de 320 (`rail-title-slot.test.tsx`, mesuré dans Chromium : 80,1 px à 28 px, 45,8 px à 16 px, aucune troncature).
+- **La porte « Amis »** (`components/friends-door.tsx`) ouvre `/discover` depuis les deux en-têtes et porte la pastille des demandes reçues (#6321), lue dans le même panier `received`. Son chiffre prend `--color-on-status` : le blanc de la pastille de coin mesurait 2,77:1 en sombre.
+- **Le Feed n'a pas de porte « carte »** : la carte des publications n'existe pas sur le web (#6397), et un contrôle n'existe que s'il a un effet.
+- **Le barreau « Découvrir » quitte l'échelle** (six barreaux), avec son glyphe et ses deux clés. L'adresse `/discover` et ses disques restent.
+- **`/discover` est UNE liste** : la recherche en tête, puis « À répondre », « Suggestions », « En attente », chacune absente quand elle est vide ; l'invitation par e-mail reste au pied. « Cercles » et « Bloqués » sont deux listes à part, ouvertes par deux liens de l'en-tête, à leur adresse d'avant. **Les anciennes adresses restent servies** (`friendsDestinationFromSearch`) : `?onglet=requests` place la liste sur « À répondre », `&demandes=sent` sur « En attente » — y compris quand une section du dessus arrive après, jusqu'au premier geste du lecteur.
+- **Une personne, une ligne** : ajoutée depuis « Suggestions », elle y reste, « En attente », sans doublon plus bas ni focus perdu.
+- **La bande de la liste** (`friend-suggestions-strip.tsx`, câblée par `friend-suggestions-band.tsx`, chargée à la demande) se pose sous les actions de démarrage, qui gardent leur seuil : défilement natif en ligne, `scroll-snap-type: x proximity`, `overscroll-behavior-x: contain`, une liste nommée dont chaque carte porte un lien (profil) et deux boutons, « Voir tout » en dernier. Rien à proposer ⇒ rien ne se peint ; aucun squelette.
+- **Le port** (`lib/api/friend-suggestions.ts`) importe les TYPES du contrat et décode en `zod/mini` : le module partagé importe `zod` classique, que le web ne tire jamais à l'exécution (`no-classic-zod.test.ts`). `friend-suggestions.test.ts` confronte le décodeur, l'ordre de force et la raison principale au contrat. Une raison de `kind` inconnu est écartée, la personne reste. La requête vit sous `['friends']` : `friend-request:*` l'invalide avec les paniers.
+
+**Écarts assumés.** Aucune section « Du nouveau » : `contact_joined` et `friend_accepted` vivent dans la catégorie « contacts » de la cloche, mêlés aux demandes. Épinglée, la bande de stories de l'en-tête de la liste tient dans 103 px au lieu de 199 à 375 px (elle défile).
+
+**Ce que cela coûte** (`bun run build`, `node scripts/measure-weight.mjs`, bun 1.4.4 du poste) : catalogues d'interface 229,80 Ko (plafond porté de 229 à 230 : 25 clés ajoutées, 13 retirées, payées sept fois) ; première peinture 101,40 Ko (plafond 102) ; liste 38,83 Ko (42) ; vue Amis 5,97 Ko (11) ; menus flottants 5,59 Ko (7).
+
+**Gardes.** `components/friends-door.test.tsx`, `list-header.test.tsx`, `rail-title-slot.test.tsx`, `friend-suggestions-strip.test.tsx`, `friend-suggestions-band.test.tsx`, `floating-menus-unread.test.tsx`, `lib/view/floating-menu.test.ts`, `lib/api/friend-suggestions.test.ts`, `lib/discover/view.test.ts`, `routes/discover.test.tsx`, `routes/friends-view.test.tsx`, `routes/feed.test.tsx`, `routes/feed-i18n.test.tsx`, `routes/epure-social.test.tsx` ; au navigateur, `scripts/check-discover.mjs` (réécrit pour la liste), `check-notifications.mjs`, `check-interface-language.mjs`.
+
+**Kotlin natif et iOS** : même lot, par leurs propres branches.
+
+## D-244 — La carte d'une personne proposée est en verre, à sa couleur : bannière, contour équipé, pays, langues (2026-12-02, #21354 ; complète D-243)
+
+**Contexte.** Le contrat `FriendSuggestion` sert désormais de quoi dessiner la carte : `languages`, `countryCode` (seulement quand il diffère du pays du lecteur), `bannerUrl`, `accentColor`, `profileDecor`. La bande de la liste et la vue Amis ne montraient que nom, initiales et raison, sur un ton de carte uni.
+
+**Décision.**
+- **UNE surface, `FriendGlass`** (`components/friend-glass.tsx`, `styles/friend-glass.css`), pour la carte de la bande, les lignes « Suggestions » et les lignes de demandes. Trois calques sous le contenu : l'accent de la personne fondu dans le ton de carte ; l'en-tête (bannière photo, sinon décor de bannière équipé, sinon dégradé de l'accent, plus le cadre de bannière équipé) ; le verre du site unique (`glass glass-card`, D-51), qui mord de 14 px sur l'en-tête et le floute. Aucun flou, aucune densité, aucun fond de verre n'est écrit hors de `glass.css`.
+- **Le texte ne repose jamais sur la photo.** Sous lui, le verre (80 %) ne laisse passer que le premier calque, dont la teinte est bornée (50 % en haut, 22 % en bas). Le repli sans `backdrop-filter` est donc la même surface lue, moins le flou de l'en-tête. `prefers-reduced-transparency` retire la morsure et rend le premier calque au ton de carte plein ; `forced-colors` garde la bordure.
+- **L'accent** est `accentColor` servi (décodé seulement sous la forme `#RRGGBB`), sinon `authorAccentColor(id, nom)` — celui que la fiche ouverte par la carte calcule (`lib/discover/person-look.ts`).
+- **Le contour équipé** passe par `RingedAvatar` (carte) et par `PersonSummary.ring` (lignes, `personOfSuggestion`) ; l'exemption de `avatar-ring-guard.test.ts` pour la bande est retirée. Celle de la présence reste : le contrat n'en sert pas.
+- **Langues et pays** (`PersonMarks`) : la pastille de code du kit (`MeeshyBadge`, contenu `code`), deux au plus puis « +n » ; le drapeau quand le pays est servi. Chaque marque dit son nom par `Intl.DisplayNames` dans la langue de l'interface (le « +n » nomme les langues restantes par `Intl.ListFormat`) : aucune clé de catalogue ajoutée.
+- **Les demandes reçues et envoyées** prennent le même verre à l'accent calculé de la personne, sans en-tête ni marque : leur charge ne sert ni bannière, ni langues, ni pays.
+- **Deux encres arbitrées sur le verre** : en clair l'encre secondaire est l'indigo 700 plein (`--friend-ink-2` ; la translucide du thème mesurait 4,2:1 sur la teinte) ; le voile d'une capsule d'état se pose sur le ton de carte plein (`--friend-capsule-base` ; « En attente » mesurait 4,00:1 en clair sur le verre teinté).
+
+**Mesuré** (Chromium 1243, 375 px, pixels sous chaque glyphe de texte, accent réel puis pire accent servi `#000000` / `#ffffff`) : vue Amis, minimum 4,65:1 en clair et 5,51:1 en sombre ; bande, 5,31:1 et 5,51:1 ; le glyphe de la croix au-dessus de 3:1 partout.
+
+**Ce que cela coûte** (`bun run build`, `node scripts/measure-weight.mjs`, bun 1.4.4 du poste) : première peinture 101,49 Ko (plafond 102, inchangé) ; catalogues d'interface 229,98 Ko (plafond 230, inchangé, aucune clé) ; vue Amis 6,05 Ko (11) ; liste 38,94 Ko (42). Aucun plafond de poids modifié.
+
+**Cliquet des mots visibles relevé, motivé** (`verbosity-budgets.json`, entrées `releves`, #21354) : « chats » et « share » 303 → 312 (avant-épure 329), « discover » 111 → 119 et son plafond d'avant-épure 111 → 119 (`verbosity-socle.json`). Ce sont les marques des trois personnes de recette — deux drapeaux et sept codes de langue —, des repères d'un signe et non de la prose ; le premier écran ne bouge pas.
+
+**La bande garde son encombrement** : la carte fait 198 px de haut (196 avant ce lot) et la section 247. Plus haute, elle déplaçait la dernière rangée de la liste sous le disque flottant au bas du défilement (`check-list-actions.mjs`, 390 × 844) : la ligne des marques tient donc dans 18 px et la cible de 44 du geste remonte de 6 sur la marge de la raison.
+
+**Tutoiement** (directive du porteur du 2026-12-02) : les trois raisons françaises qui vouvoyaient passent au « tu » — `friends.reason.inYourContacts` « Dans tes contacts », `friends.reason.hasYouInContacts` « T’a dans ses contacts », `friends.reason.closeCircleChain` « Proche de tes proches ». L'espagnol (tú), l'allemand (du), l'italien (tu) et le portugais (você, le registre familier du catalogue) l'employaient déjà. `friends.back` allemand prend son datif : « Zurück zu Freunden ». Les clés `discover.*` d'avant D-241 (invitation, recherche, hors ligne) vouvoient encore : elles relèvent de l'harmonisation globale.
+
+**Gardes.** `lib/api/friend-suggestions.test.ts` (décodeur confronté au contrat, champs absents ou illisibles), `lib/discover/person-look.test.ts`, `components/friend-suggestions-strip.test.tsx`, `routes/discover.test.tsx`, `avatar-ring-guard.test.ts` ; au navigateur `scripts/check-discover.mjs`, `check-list-actions.mjs`, `check-lens.mjs`.
+
+**Non fait.** La mesure de contraste par pixels n'est pas un gate versionné (`contrastOf` compose les fonds des ancêtres, et les calques de la carte sont des frères) : c'est une issue de suivi à ouvrir.
