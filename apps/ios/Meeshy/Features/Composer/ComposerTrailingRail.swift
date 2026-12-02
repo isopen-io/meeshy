@@ -203,13 +203,7 @@ struct ComposerTrailingRail: View {
                 tile(symbol: "arrow.uturn.forward", label: ComposerHistoryCopy.redo,
                      key: "redo", isOn: false, action: onRedo)
             }
-            ForEach(footActions, id: \.self) { action in
-                tile(symbol: action.systemImage, label: action.title,
-                     key: String(describing: action), isOn: false,
-                     tint: action == .delete ? MeeshyColors.error : ComposerFloatingRailInk.rest) {
-                    onAction?(action)
-                }
-            }
+            ForEach(footActions.map { AsyncRenderRow(id: $0, content: footTile($0)) }, content: asyncRenderRowContent)
             if let onAddSlide {
                 tile(symbol: "plus.rectangle.on.rectangle", label: ComposerTrailingRailCopy.addSlide,
                      key: "slide.add", isOn: false, action: onAddSlide)
@@ -221,6 +215,14 @@ struct ComposerTrailingRail: View {
     /// le rail gauche depuis #10358) — glyphe BLANC en relief par son ombre,
     /// JAUNE quand l'outil qu'il ouvre est actif. La cible reste le cadre de
     /// `railWidth`, 44 pt ; le libellé reste le nom accessible.
+    private func footTile(_ action: StoryCanvasContextAction) -> some View {
+        tile(symbol: action.systemImage, label: action.title,
+             key: String(describing: action), isOn: false,
+             tint: action == .delete ? MeeshyColors.error : ComposerFloatingRailInk.rest) {
+            onAction?(action)
+        }
+    }
+
     private func tile(symbol: String,
                       label: String,
                       key: String,
