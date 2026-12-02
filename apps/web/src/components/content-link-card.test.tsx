@@ -114,6 +114,8 @@ const mount = async (params: {
   readonly readerLanguages?: readonly string[];
   readonly excludePostId?: string;
   readonly viewerId?: string;
+  readonly chosenLanguage?: string;
+  readonly returnToMessage?: string;
   readonly onBubbleClick?: () => void;
   readonly bubble?: Readonly<Partial<Record<'onPointerDown' | 'onPointerMove' | 'onContextMenu', () => void>>>;
 }) => {
@@ -132,6 +134,8 @@ const mount = async (params: {
       readerLanguages={params.readerLanguages ?? ['de', 'en']}
       {...(params.excludePostId === undefined ? {} : { excludePostId: params.excludePostId })}
       {...(params.viewerId === undefined ? {} : { viewerId: params.viewerId })}
+      {...(params.chosenLanguage === undefined ? {} : { chosenLanguage: params.chosenLanguage })}
+      {...(params.returnToMessage === undefined ? {} : { returnToMessage: params.returnToMessage })}
     />
   );
   await act(async () => {
@@ -560,29 +564,50 @@ describe('la carte d’un contenu — le j’aime et le favori, optimistes (#211
   });
 });
 
-describe('la carte d’un contenu — la pastille de langue (Prisme)', () => {
-  test('sous un média, elle montre l’original sur place, puis revient à la traduction', async () => {
-    const { host } = await mount({ candidates: [direct()], seed: seedPost(reel({ media: [video()] })) });
-    const toggle = () => host.querySelector<HTMLButtonElement>('.content-card-caption [data-prism-toggle]');
-    expect(toggle()).not.toBeNull();
-    await act(async () => toggle()?.click());
-    expect(host.querySelector('[data-content-card-text]')?.textContent).toBe('Bonjour à tous');
-    expect(host.querySelector('[data-content-card-text]')?.getAttribute('lang')).toBe('fr');
-    await act(async () => toggle()?.click());
-    expect(host.querySelector('[data-content-card-text]')?.textContent).toBe('Good morning everyone');
+/**
+ * **LA CARTE N'A PAS DE DRAPEAUX À ELLE** (#21305, retour porteur sur la build
+ * 1994) — ceux du MESSAGE pilotent aussi sa description : la langue choisie
+ * sur le message si le contenu l'a, sinon le texte du Prisme du lecteur.
+ */
+describe('la carte d’un contenu — la description suit les drapeaux du message', () => {
+  const multilingual = () => seedPost(reel({ media: [video()], translations: { en: { text: 'Good morning everyone' }, es: { text: 'Hola a todos' } } }));
+  const text = (host: HTMLElement) => host.querySelector('[data-content-card-text]');
+
+  test('aucun drapeau dans la carte, ni sur la face ni dans la zone du bas', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: multilingual(), viewerId: 'u-kofi' });
+    expect(host.querySelector('[data-prism-toggle]')).toBeNull();
+    expect(host.querySelector('[data-content-card-body] button')).toBeNull();
   });
 
-  test('sans média aussi, elle reste dans la zone du bas, à côté du texte, jamais sur la face', async () => {
-    const { host } = await mount({ candidates: [direct('POST')], seed: seedPost(reel({ type: 'POST', media: [] })) });
-    expect(host.querySelector('[data-content-card-author] [data-prism-toggle]')).toBeNull();
-    expect(host.querySelector('[data-content-card-body] [data-prism-toggle]')).not.toBeNull();
+  test('sans choix sur le message : le texte du Prisme du lecteur', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: multilingual() });
+    expect(text(host)?.textContent).toBe('Good morning everyone');
+    expect(text(host)?.getAttribute('lang')).toBe('en');
+  });
+
+  test('une traduction choisie sur le message : la description dans cette langue', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: multilingual(), chosenLanguage: 'es' });
+    expect(text(host)?.textContent).toBe('Hola a todos');
+    expect(text(host)?.getAttribute('lang')).toBe('es');
+  });
+
+  test('la langue d’origine du contenu choisie sur le message : son original', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: multilingual(), chosenLanguage: 'FR' });
+    expect(text(host)?.textContent).toBe('Bonjour à tous');
+    expect(text(host)?.getAttribute('lang')).toBe('fr');
+  });
+
+  test('une langue que le contenu n’a pas : le texte du Prisme', async () => {
+    const { host } = await mount({ candidates: [direct()], seed: multilingual(), chosenLanguage: 'ja' });
+    expect(text(host)?.textContent).toBe('Good morning everyone');
+    expect(text(host)?.getAttribute('lang')).toBe('en');
   });
 });
 
 /**
  * **LA ZONE DU BAS PORTE LE TEXTE, ET RIEN D'AUTRE ; ENVOYER EST DANS LES
  * COMPTEURS** (#21307, précision porteur du 2026-12-02) — le texte servi par
- * le Prisme et ses icônes de traduction ; sans texte, pas de zone ; jamais de
+ * le Prisme (ou la langue choisie sur le message), sans drapeau ; sans texte, pas de zone ; jamais de
  * type, de copier ni d'ouvrir. Le média n'ouvre que sur un toucher franc, et
  * tout le reste de la carte appartient à la bulle.
  */
@@ -596,11 +621,11 @@ describe('la carte d’un contenu — la zone du bas, Envoyer et les gestes de l
     closeSendSheet();
   });
 
-  test('la zone du bas : le texte servi et sa pastille, ni type, ni copier, ni ouvrir', async () => {
+  test('la zone du bas : le texte servi seul, ni drapeau, ni type, ni copier, ni ouvrir', async () => {
     const { host } = await mount({ candidates: [direct('POST')], seed: withMedia(), viewerId: 'u-kofi' });
     const body = host.querySelector<HTMLElement>('[data-content-card-body]');
     expect(body?.querySelector('[data-content-card-text]')?.textContent).toBe('Good morning everyone');
-    expect(body?.querySelectorAll('a')).toHaveLength(0);
+    expect(body?.querySelectorAll('a, button')).toHaveLength(0);
     expect(body?.querySelector('[data-content-card-type]')).toBeNull();
     expect(host.querySelector('[data-content-card-actions]')).toBeNull();
     expect(host.querySelectorAll('[data-content-card-type]')).toHaveLength(1);

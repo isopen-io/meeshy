@@ -364,8 +364,3 @@ button.content-card-stat:focus-visible {
   top: 50%;
   translate: 0 -50%;
 }
-
-.content-card-caption button {
-  position: relative;
-  z-index: 3;
-}

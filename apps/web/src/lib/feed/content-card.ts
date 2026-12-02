@@ -1,10 +1,12 @@
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
 import { isContentKind, type ContentKind } from '@meeshy/shared/utils/content-link';
+import { buildPostTranslationRecord } from '@meeshy/shared/utils/conversation-helpers';
 import { publicationVisualSeed, type PublicationVisualSeed } from '@meeshy/shared/utils/publication-visual-seed';
 
 import type { FeedMedia, FeedPost } from '@/lib/api/feed-pages';
 import { attachmentSrc } from '@/lib/api/media-url';
+import { served } from '@/lib/api/prism';
 import type { SceneCarrier } from '@/lib/canvas/carrier';
 import { objectMediaIdentity } from '@/lib/canvas/carrier';
 import { parseCanvasDocument, type CanvasDocument } from '@/lib/canvas/document';
@@ -65,9 +67,25 @@ export type ContentCardText = {
   /** La langue dans laquelle `full` est servi (`lang` du texte peint). */
   readonly language: string;
   readonly originalLanguage: string;
-  /** Le texte tel que l'auteur l'a écrit — la pastille de langue le montre sur place. */
+  /** Le texte tel que l'auteur l'a écrit. */
   readonly original: string;
+  /** Ses traductions, `langue → texte` : la langue choisie sur le message qui porte la carte s'y lit (`cardTextIn`). */
+  readonly translations: Readonly<Record<string, string>>;
 };
+
+/**
+ * **LE TEXTE QUE LA CARTE MONTRE** (#21305, retour porteur sur la build 1994 ;
+ * miroir de `ContentCard.shownText(in:)` du SDK iOS) — la carte n'a pas de
+ * drapeaux à elle : la langue choisie sur le MESSAGE qui la porte, si le
+ * contenu l'a (une traduction, ou son original) ; sinon, et sans choix, le
+ * texte que le Prisme du lecteur a servi.
+ */
+export function cardTextIn(text: ContentCardText, chosenLanguage: string | undefined): { readonly body: string; readonly language: string } {
+  const prism = { body: text.full, language: text.language };
+  if (chosenLanguage === undefined || chosenLanguage === '') return prism;
+  const chosen = served({ preferredLanguages: [chosenLanguage], originalLanguage: text.originalLanguage, translations: text.translations, original: text.original });
+  return chosen.language.toLowerCase() === chosenLanguage.toLowerCase() ? { body: chosen.text.trim(), language: chosen.language } : prism;
+}
 
 export type ContentCardMedia = {
   /** `PostMedia.id` — celui qu'un objet de scène désigne par `postMediaId`. */
@@ -291,8 +309,14 @@ function visualOf(pages: readonly ContentCardMedia[], sound: ContentCardSound | 
 function textOfShown(shown: Shown, preferredLanguages: readonly string[]): ContentCardText | undefined {
   const content = textOf(shown.content);
   if (content === undefined) return undefined;
-  const served = resolveFeedText({ preferredLanguages, originalLanguage: shown.originalLanguage, translations: shown.translations, content });
-  return { full: served.text.trim(), language: served.language, originalLanguage: shown.originalLanguage ?? '', original: content.trim() };
+  const prism = resolveFeedText({ preferredLanguages, originalLanguage: shown.originalLanguage, translations: shown.translations, content });
+  return {
+    full: prism.text.trim(),
+    language: prism.language,
+    originalLanguage: shown.originalLanguage ?? '',
+    original: content.trim(),
+    translations: buildPostTranslationRecord(shown.translations),
+  };
 }
 
 export function contentCardModelOf(
