@@ -903,6 +903,7 @@ export type {
   PhoneReachabilityPersonSettingsUpdate,
 } from './phone-reachability.js';
 export * from './shared-location-constants.js';
+export * from './nearby-density.js';
 export * from './blood-location.js';
 export * from './contact-exchange.js';
 export type {

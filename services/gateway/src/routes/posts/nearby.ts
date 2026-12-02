@@ -11,6 +11,8 @@ import { readerSeparatedFrom } from '../../services/posts/separatedReader';
 import { wireReaderFromRequest, type WireReader } from '../../services/posts/storyEffectsV3';
 import { hoistLocationDeep } from '../../services/location/sharedPlace';
 import { resolveDensityGridStepDegrees } from '../../services/location/geoDiscoverability';
+import { serveDensityCell, type RawDensityCell } from '../../services/location/nearbyDensityCell';
+import { NEARBY_DENSITY_TYPES, nearbyDensityResponseSchema } from '@meeshy/shared/types/nearby-density';
 import { createSocialDiscoveryRateLimitConfig, checkSharedRateLimit, type SharedRateLimitVerdict } from './socialRateLimit';
 import { getCacheStore } from '../../services/CacheStore';
 import { depreciee } from '../../utils/deprecation';
@@ -105,17 +107,32 @@ function buildPublicDiscoverablePrismaWhere(now: Date) {
   };
 }
 
-function geoNearStage(lat: number, lng: number, radiusKm: number, now: Date) {
+const OBJECT_ID_HEX = /^[0-9a-f]{24}$/i;
+
+/**
+ * Les auteurs qu'un blocage sépare du lecteur, écartés DANS `$geoNear` (#21321) : la
+ * densité n'a pas de relecture Prisma où poser le filtre de la liste. `$nin` laisse
+ * passer un champ absent ou nul. Un identifiant qui n'est pas un ObjectId n'écarte
+ * personne et ferait refuser la commande entière : il ne part pas.
+ */
+function separatedAuthorsRawQuery(separatedIds: readonly string[]): Record<string, unknown> {
+  const oids = separatedIds.filter((id) => OBJECT_ID_HEX.test(id)).map((id) => ({ $oid: id }));
+  return oids.length > 0 ? { authorId: { $nin: oids }, snapshotAuthorId: { $nin: oids } } : {};
+}
+
+function geoNearStage(lat: number, lng: number, radiusKm: number, now: Date, separatedIds: readonly string[] = []) {
   return {
     $geoNear: {
       near: { type: 'Point', coordinates: [lng, lat] },
       distanceField: 'distanceMeters',
       maxDistance: radiusKm * METERS_PER_KM,
       spherical: true,
-      query: buildPublicDiscoverableRawQuery(now),
+      query: { ...buildPublicDiscoverableRawQuery(now), ...separatedAuthorsRawQuery(separatedIds) },
     },
   };
 }
+
+const typeCountExpr = (type: (typeof NEARBY_DENSITY_TYPES)[number]) => ({ $sum: { $cond: [{ $eq: ['$type', type] }, 1, 0] } });
 
 /** `round(coord / step) * step` — même grille déterministe que
  * `quantizeCoordinate` (services/location/geoDiscoverability.ts). */
@@ -131,8 +148,7 @@ function gridCellExpr(coordIndex: 0 | 1, step: number) {
 type GeoNearRow = { _id: RawObjectId; distanceMeters: number };
 type GeoNearAggregateResult = { cursor?: { firstBatch?: GeoNearRow[] } };
 
-type DensityRow = { cellLat: number; cellLng: number; count: number };
-type DensityAggregateResult = { cursor?: { firstBatch?: DensityRow[] } };
+type DensityAggregateResult = { cursor?: { firstBatch?: RawDensityCell[] } };
 
 export type NearbyFeedResult = {
   readonly data: unknown[];
@@ -280,10 +296,13 @@ export function registerNearbyRoutes(
 
   // GET /posts/nearby/density — carte de densité (comptage par cellule de
   // grille), volontairement plus léger : jamais de contenu complet, aucune
-  // relecture Prisma.
+  // relecture Prisma. #21321 : compte par type au seuil d'effectif
+  // (`serveDensityCell`), auteurs séparés du lecteur écartés dans `$geoNear`.
+  // La réponse dépend du lecteur : `private, no-cache`, revalidée par ETag.
   fastify.get('/posts/nearby/density', {
     preValidation: [requiredAuth],
     config: { rateLimit: createSocialDiscoveryRateLimitConfig() },
+    schema: { response: { 200: nearbyDensityResponseSchema } },
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const authContext = (request as UnifiedAuthRequest).authContext;
@@ -301,11 +320,15 @@ export function registerNearbyRoutes(
         return sendBadRequest(reply, 'Invalid cellSizeKm', { code: 'VALIDATION_ERROR' });
       }
       const now = new Date();
+      const served = await readerSeparatedFrom(prisma, authContext.userId, wireReaderFromRequest(request as UnifiedAuthRequest));
 
+      // Le premier lot d'un `aggregate` s'arrête à 101 documents sans `batchSize`,
+      // et seul ce lot est lu : la borne vit donc DANS la commande, après un tri
+      // total (zones denses d'abord, puis la grille) pour une coupe stable.
       const command = {
         aggregate: 'Post',
         pipeline: [
-          geoNearStage(lat, lng, radiusKm, now),
+          geoNearStage(lat, lng, radiusKm, now, separatedIdsOf(served)),
           {
             $group: {
               _id: {
@@ -313,19 +336,25 @@ export function registerNearbyRoutes(
                 cellLng: gridCellExpr(0, step),
               },
               count: { $sum: 1 },
+              post: typeCountExpr('POST'),
+              reel: typeCountExpr('REEL'),
+              story: typeCountExpr('STORY'),
             },
           },
-          { $project: { _id: 0, cellLat: '$_id.cellLat', cellLng: '$_id.cellLng', count: 1 } },
+          { $project: { _id: 0, cellLat: '$_id.cellLat', cellLng: '$_id.cellLng', count: 1, post: 1, reel: 1, story: 1 } },
+          { $sort: { count: -1, cellLat: 1, cellLng: 1 } },
+          { $limit: MAX_DENSITY_CELLS },
         ],
-        cursor: {},
+        cursor: { batchSize: MAX_DENSITY_CELLS },
       };
 
       const raw = (await prisma.$runCommandRaw(
         command as unknown as Prisma.InputJsonObject
       )) as unknown as DensityAggregateResult;
       const rows = raw.cursor?.firstBatch ?? [];
-      const data = rows.slice(0, MAX_DENSITY_CELLS).map((row) => ({ cellLat: row.cellLat, cellLng: row.cellLng, count: row.count }));
+      const data = rows.slice(0, MAX_DENSITY_CELLS).map((row) => serveDensityCell(row));
 
+      reply.header('Cache-Control', 'private, no-cache');
       return sendSuccess(reply, data);
     } catch (error) {
       logError(fastify.log, '[GET /posts/nearby/density] Error', error);
