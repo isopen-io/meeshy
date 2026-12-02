@@ -32,7 +32,6 @@
     <string name="conversations_action_unlock">Desbloquear</string>
     <string name="conversations_action_unmute">Activar sonido</string>
     <string name="conversations_action_unpin">Desfijar</string>
-    <string name="conversations_badge_locked">bloqueado</string>
     <string name="conversations_create_share_link">Crear un enlace para compartir</string>
     <string name="conversations_delete_for_all_confirm_button">Eliminar para todos</string>
     <string name="conversations_delete_for_all_confirm_title">Eliminar para todos</string>

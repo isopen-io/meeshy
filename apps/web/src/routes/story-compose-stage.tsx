@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 
+import { wheelPlacement } from '@/lib/profile/entity-image-placement';
 import { pinchPose, pointerFraction } from '@/lib/stories/studio-grip';
 import type { StudioPose } from '@/lib/stories/studio-pose';
 import { snapPose, type SnapEngaged } from '@/lib/stories/studio-snap';
 import { LONG_PRESS_MS } from '@/lib/view/long-press';
 import { StudioManipulationLimits } from '@/routes/story-compose-limits';
+import type { StudioPlacement } from '@/routes/use-entity-image-placement';
 
 /**
  * **LES GESTES SUR LA SCÈNE — UNE SÉLECTION SILENCIEUSE** (lot 6, directive
@@ -108,6 +110,12 @@ const fingerOf = (
 /** Un pincement en cours — l'objet, sa pose et les deux doigts au départ. */
 type Pinch = { readonly id: string; readonly origin: StudioPose; readonly from: readonly [Point, Point]; pose: StudioPose | null };
 
+/** Le PLACEMENT du fond en cours (#17266) — les doigts au départ : un pour
+ * glisser, deux pour pincer. */
+type Placing = { readonly from: readonly [Point] | readonly [Point, Point] };
+
+const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
 const inside = (box: DOMRect, x: number, y: number): boolean => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 
 export function StudioStageGestures({
@@ -122,6 +130,7 @@ export function StudioStageGestures({
   editing = null,
   capture = null,
   onBackgroundMenu,
+  placement,
 }: {
   readonly stageRef: { readonly current: HTMLElement | null };
   /** Les objets SAISISSABLES (textes écrits, calque), avec leur pose. */
@@ -143,9 +152,14 @@ export function StudioStageGestures({
   /** L'APPUI LONG SUR LE FOND (#8716) — sur une scène qui porte un fond, le
    * vide sous le doigt ouvre le menu du fond ; absent sans fond. */
   readonly onBackgroundMenu?: (point: { readonly x: number; readonly y: number }) => void;
+  /** UNE IMAGE D'IDENTITÉ (#17266) — sur le vide, glisser déplace le fond sous
+   * le cadre, deux doigts ou la molette l'agrandissent. */
+  readonly placement?: StudioPlacement | undefined;
 }) {
   const press = useRef<Press | null>(null);
   const pinch = useRef<Pinch | null>(null);
+  const placing = useRef<Placing | null>(null);
+  const layerRef = useRef<HTMLDivElement | null>(null);
   /** Les doigts posés — un pincement commence au SECOND. */
   const pointers = useRef(new Map<number, Point>());
   const lastTap = useRef<{ readonly id: string; readonly at: number } | null>(null);
@@ -200,6 +214,11 @@ export function StudioStageGestures({
     const id = (editing !== null && poseOf(editing) !== null ? editing : null) ?? held ?? objectAt((a.x + b.x) / 2, (a.y + b.y) / 2);
     clearPress();
     const origin = id === null ? null : poseOf(id);
+    if (id === null && placement !== undefined) {
+      placement.begin();
+      placing.current = { from: [a, b] };
+      return;
+    }
     if (id === null || origin === null) return;
     pinch.current = { id, origin, from: [a, b], pose: null };
     setEngaged({ x: null, y: null });
@@ -259,8 +278,30 @@ export function StudioStageGestures({
     if (element !== null) paintPose(element, active.pose);
   };
 
+  /** Le fond suit le geste CUMULÉ depuis l'appui : le milieu des doigts
+   * déplace, leur écart agrandit. */
+  const movePlacing = (active: Placing): void => {
+    if (placement === undefined) return;
+    const fingers = [...pointers.current.values()];
+    const box = stageBox();
+    if (box.width <= 0 || box.height <= 0) return;
+    const [a0, b0] = active.from;
+    const [a1, b1] = fingers;
+    if (a1 === undefined) return;
+    const twin = b0 !== undefined && b1 !== undefined;
+    const from = twin ? midpoint(a0, b0) : a0;
+    const to = twin ? midpoint(a1, b1) : a1;
+    const start = twin ? Math.hypot(b0.x - a0.x, b0.y - a0.y) : 0;
+    const zoom = twin && start >= 1 ? Math.hypot(b1.x - a1.x, b1.y - a1.y) / start : 1;
+    placement.move({ dx: (to.x - from.x) / box.width, dy: (to.y - from.y) / box.height, zoom });
+  };
+
   const onPointerMove = (event: Finger) => {
     if (pointers.current.has(event.pointerId)) pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (placing.current !== null) {
+      movePlacing(placing.current);
+      return;
+    }
     if (pinch.current !== null) {
       movePinch(pinch.current);
       return;
@@ -274,6 +315,15 @@ export function StudioStageGestures({
     if (current !== null && current.hit === null && capture === null && current.timer !== null && Math.hypot(event.clientX - current.x, event.clientY - current.y) >= DRAG_THRESHOLD) {
       clearTimeout(current.timer);
       current.timer = null;
+    }
+    // L'invite « écrire » couvre le centre de la carte : un doigt qui y GLISSE
+    // place la photo, seul un toucher sans glissé y écrit.
+    if (current !== null && current.hit?.kind !== 'object' && capture === null && placement !== undefined && !current.inField && !current.menu && Math.hypot(event.clientX - current.x, event.clientY - current.y) >= DRAG_THRESHOLD) {
+      current.moved = true;
+      placement.begin();
+      placing.current = { from: [{ x: current.x, y: current.y }] };
+      movePlacing(placing.current);
+      return;
     }
     if (current === null || current.menu || current.hit?.kind !== 'object' || current.origin === null) return;
     if (!current.moved && Math.hypot(event.clientX - current.x, event.clientY - current.y) < DRAG_THRESHOLD) return;
@@ -307,6 +357,12 @@ export function StudioStageGestures({
   const onPointerUp = (event: Pick<Finger, 'pointerId'>) => {
     pointers.current.delete(event.pointerId);
     caretHidden(false);
+    if (placing.current !== null) {
+      placing.current = null;
+      press.current = null;
+      lastTap.current = null;
+      return;
+    }
     if (pinch.current !== null) {
       endPinch(pinch.current);
       return;
@@ -389,6 +445,24 @@ export function StudioStageGestures({
     };
   }, [editing, stageRef]);
 
+  /** LA MOLETTE agrandit le fond placé (#17266) — écoutée hors de React pour
+   * retenir le défilement de la page (un écouteur passif ne le peut pas). */
+  const placementRef = useRef(placement);
+  placementRef.current = placement;
+  const placeable = placement !== undefined;
+  useEffect(() => {
+    const layer = layerRef.current;
+    if (layer === null || !placeable) return;
+    const wheel = (event: WheelEvent) => {
+      const active = placementRef.current;
+      if (active === undefined || locked) return;
+      event.preventDefault();
+      active.nudge(wheelPlacement(event.deltaY));
+    };
+    layer.addEventListener('wheel', wheel, { passive: false });
+    return () => layer.removeEventListener('wheel', wheel);
+  }, [placeable, locked]);
+
   /** Le CLIC DROIT au bureau — le même menu que l'appui long. */
   const onContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
     const id = objectAt(event.clientX, event.clientY);
@@ -410,6 +484,7 @@ export function StudioStageGestures({
       <div
         aria-hidden="true"
         data-story-stage-gestures
+        ref={layerRef}
         className="absolute inset-0"
         style={{ zIndex: 3, touchAction: 'none' }}
         onPointerDown={(event) => onPointerDown(fingerOf(event, event.currentTarget))}

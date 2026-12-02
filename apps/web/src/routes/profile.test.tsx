@@ -8,14 +8,13 @@ import {
   ContactSection,
   IdentitySection,
   LanguagesSection,
-  MemberSinceSection,
+  ActivitySection,
+  MembershipLine,
   ProfileHeaderBar,
   ProfileHero,
   ProfileLoadError,
   ProfileOfflineNotice,
-  ProgressionEntry,
-  RequestsSection,
-  StatsSection,
+  SavedContentSection,
 } from './profile-sections';
 
 /**
@@ -150,6 +149,20 @@ describe('la bannière et l’avatar', () => {
     expect(html).toContain('src="blob:aperçu-local"');
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('Annuler l’envoi');
+  });
+
+  test('l’envoi s’annonce au lecteur d’écran dans une région polie, toujours posée, vide au repos (#17240)', () => {
+    const region = (pending: Parameters<typeof ProfileHero>[0]['pending']) => {
+      const html = renderToStaticMarkup(
+        <ProfileHero language="fr" profile={profileOf()} editing pending={pending} onPick={noop} onCancelUpload={noop} />,
+      );
+      return html.match(/<p[^>]*data-profile-upload-status[^>]*>([^<]*)<\/p>/);
+    };
+    const idle = region({});
+    expect(idle?.[0]).toContain('role="status"');
+    expect(idle?.[0]).toContain('aria-live="polite"');
+    expect(idle?.[1]).toBe('');
+    expect(region({ banner: 'blob:aperçu' })?.[1]).toBe('Envoi en cours');
   });
 });
 
@@ -333,48 +346,46 @@ describe('les langues du Prisme', () => {
   });
 });
 
-describe('les statistiques, la progression, les demandes, l’ancienneté', () => {
-  test('quatre compteurs, chacun avec son libellé', () => {
-    const html = renderToStaticMarkup(
-      <StatsSection
-        language="fr"
-        stats={{ totalMessages: 1204, totalConversations: 18, totalTranslations: 356, languagesUsed: 4, memberDays: 183, friendRequestsReceived: 2 }}
-      />,
-    );
-    for (const text of ['STATISTIQUES', '1204', 'Messages', '356', 'Traductions', '4', 'Langues', '183', 'Jours']) {
+describe('mon activité, mes contenus, mon ancienneté (#18593)', () => {
+  const stats = { totalMessages: 1204, totalConversations: 18, totalTranslations: 356, languagesUsed: 4, memberDays: 183, friendRequestsReceived: 2 };
+
+  test('« Mon activité » : messages, conversations, traductions — rien qui ne dise Meeshy', () => {
+    const html = renderToStaticMarkup(<ActivitySection language="fr" stats={stats} />);
+    for (const text of ['MON ACTIVITÉ', '1204', 'Messages', '18', 'Conversations', '356', 'Traductions']) {
       expect(html).toContain(text);
     }
+    expect([...html.matchAll(/data-stat="(\w+)"/g)].map((match) => match[1])).toEqual(['totalMessages', 'totalConversations', 'totalTranslations']);
+    for (const gone of ['Langues', 'Jours', '>183<', '>4<']) expect(html).not.toContain(gone);
+  });
+
+  test('Ma Légende ferme le bloc et mène à /me/progression', () => {
+    expect(renderToStaticMarkup(<ActivitySection language="fr" stats={stats} />)).toContain('href="/me/progression"');
   });
 
   test('sans statistiques en cache, un squelette OCCUPÉ — jamais des zéros inventés', () => {
-    const html = renderToStaticMarkup(<StatsSection language="fr" stats={null} />);
+    const html = renderToStaticMarkup(<ActivitySection language="fr" stats={null} />);
     expect(html).toContain('aria-busy="true"');
     expect(html).not.toContain('>0<');
   });
 
-  test('la progression mène à /me/progression', () => {
-    expect(renderToStaticMarkup(<ProgressionEntry language="fr" />)).toContain('href="/me/progression"');
+  test('« Mes contenus » : messages favoris, publications enregistrées, mes sons — les portes venues des Réglages', () => {
+    const html = renderToStaticMarkup(<SavedContentSection language="fr" />);
+    expect(html).toContain('MES CONTENUS');
+    const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
+    expect(hrefs).toEqual(['/me/starred-messages', '/me/bookmarks', '/me/sounds']);
+    for (const label of ['Messages favoris', 'Publications enregistrées', 'Mes sons']) expect(html).toContain(label);
   });
 
-  test('les demandes d’amis mènent à la découverte, avec leur compte', () => {
-    const html = renderToStaticMarkup(<RequestsSection language="fr" pending={{ count: 3, more: false }} />);
-    expect(html).toContain('href="/discover"');
-    expect(html).toContain('Demandes d&#x27;amis');
-    expect(html).toContain('>3<');
-    expect(renderToStaticMarkup(<RequestsSection language="fr" pending={{ count: 100, more: true }} />)).toContain('>100+<');
-    expect(renderToStaticMarkup(<RequestsSection language="fr" pending={{ count: 0, more: false }} />)).not.toContain('>0<');
+  test('l’ancienneté en une ligne, au mois près, dans la langue de l’interface', () => {
+    const now = new Date('2026-11-30T12:00:00.000Z');
+    expect(renderToStaticMarkup(<MembershipLine language="fr" createdAt="2026-03-14T09:00:00.000Z" now={now} />)).toContain('Sur Meeshy depuis mars 2026');
   });
 
-  test('la rangée des demandes ne répète pas son nom en titre de section (épure #18196)', () => {
-    const html = renderToStaticMarkup(<RequestsSection language="fr" pending={{ count: 3, more: false }} />);
-    expect(html).not.toContain('DEMANDES');
-    expect(html).not.toContain('<h2');
-    expect(html.match(/Demandes d&#x27;amis/g)?.length).toBe(2);
-  });
-
-  test('membre depuis une date lisible dans la langue de l’interface', () => {
-    expect(renderToStaticMarkup(<MemberSinceSection language="fr" createdAt="2025-03-14T09:00:00.000Z" />)).toContain('14 mars 2025');
-    expect(renderToStaticMarkup(<MemberSinceSection language="fr" createdAt={null} />)).toContain('—');
+  test('une date absente, illisible ou à venir ne dit aucun mois inventé', () => {
+    const now = new Date('2026-11-30T12:00:00.000Z');
+    expect(renderToStaticMarkup(<MembershipLine language="fr" createdAt={null} now={now} />)).toBe('');
+    expect(renderToStaticMarkup(<MembershipLine language="fr" createdAt="pas une date" now={now} />)).toBe('');
+    expect(renderToStaticMarkup(<MembershipLine language="fr" createdAt="2027-01-01T00:00:00.000Z" now={now} />)).toBe('');
   });
 });
 

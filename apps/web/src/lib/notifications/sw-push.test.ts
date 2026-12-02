@@ -630,6 +630,7 @@ describe('le tap atterrit à l’adresse de la v2, jamais à celle du legacy', (
 
   test('la table exposée au gate porte les motifs de la table de routes', () => {
     expect(mount().exports.PUSH_ROUTE_PATTERNS).toEqual({
+      list: '/chats',
       thread: '/c/$conversation',
       story: '/story/$post',
       mood: '/mood/$post',

@@ -239,7 +239,7 @@ struct ThemedFeedOverlay: View {
             } catch {
                 postRepostedIds.remove(postId)
                 postRepostDelta[postId, default: 0] -= 1
-                FeedbackToastManager.shared.showError(String(localized: "feed.repost.error", defaultValue: "Erreur lors du repost"))
+                FeedbackToastManager.shared.showError(PostAvailabilityNotice.message(for: error, otherwise: String(localized: "feed.repost.error", defaultValue: "Erreur lors du repost")))
             }
         }
     }

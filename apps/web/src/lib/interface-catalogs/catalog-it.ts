@@ -8,6 +8,7 @@ import itVerifyEmail from './catalog-it-verify-email';
 import itDevicePush from './catalog-it-device-push';
 import itPassword from './catalog-it-password';
 import itAccounts from './catalog-it-accounts';
+import itSettingsStrata from './catalog-it-settings-strata';
 import itCall from './catalog-it-call';
 import itRowActions from './catalog-it-row-actions';
 import itEngagement from './catalog-it-engagement';
@@ -226,6 +227,7 @@ const it = {
   ...itPassword,
   ...itDevicePush,
   ...itAccounts,
+  ...itSettingsStrata,
   ...itCall,
   ...itRowActions,
   ...itEngagement,
@@ -480,11 +482,9 @@ const it = {
   'settings.notifications.title': 'Notifiche',
   'settings.notif.sounds': 'Suoni',
   'settings.notif.more_options': 'Altre opzioni',
-  'settings.section.data': 'Dati',
   'settings.media': 'Contenuti multimediali',
   'settings.messages': 'Messaggi',
   'settings.export_data': 'Esporta i miei dati',
-  'settings.section.tools': 'Strumenti',
   'settings.tools.progression': 'La mia Leggenda',
   'settings.tools.game': 'Gioco',
   'settings.section.about': 'Informazioni',
@@ -778,6 +778,7 @@ const it = {
   'story.studio.failure.rateLimited': 'Troppe pubblicazioni in una volta — riprova tra un attimo.',
   'story.studio.failure.onlyUnlinked': 'Troppe persone scelte non hanno ancora alcun legame con te oggi. Rimuovile dall’elenco o riprova domani.',
   'story.studio.failure.refused': 'Pubblicazione rifiutata.',
+  'story.studio.failure.mediaExpired': 'Questo contenuto è scaduto sul server: inseriscilo di nuovo.',
   'story.studio.failure.unavailable': 'Il server non è disponibile.',
   'story.studio.text.add': 'Aggiungi testo',
   'story.studio.object.text': 'Testo {index}',
@@ -1088,7 +1089,6 @@ const it = {
   ...itContentOrigin,
   ...itStoriesMine,
   'settings.tools.sounds': 'I miei suoni',
-  'settings.section.packs': 'Pacchetti e download',
   'settings.packs.shop': 'Negozio',
   ...itContactCard,
   ...itQuote,

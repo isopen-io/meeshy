@@ -182,6 +182,7 @@ describe('#19688 — une rentrée ne rallume pas une ligne bannie dans sa fenêt
       },
       user: {
         findMany: jest.fn(async () => [{ id: TARGET_ID, birthDate: new Date('1990-01-01') }]),
+        findFirst: jest.fn(async () => ({ id: TARGET_ID, username: 'bob', displayName: 'Bob', firstName: 'Bob', lastName: 'B', systemLanguage: 'fr' })),
         findUnique: jest.fn(async () => ({ id: TARGET_ID, username: 'bob', displayName: 'Bob', firstName: 'Bob', lastName: 'B', deactivatedAt: null, createdAt: new Date('2025-01-01'), systemLanguage: 'fr' })),
       },
       participant: {
@@ -196,7 +197,7 @@ describe('#19688 — une rentrée ne rallume pas une ligne bannie dans sa fenêt
     };
     const fastify = {
       prisma,
-      notificationService: { createConversationInviteNotification: jest.fn(async () => undefined), createMemberJoinedNotificationsBatch: jest.fn(async () => 0) },
+      notificationService: { createAddedToConversationNotification: jest.fn(async () => undefined), createMemberJoinedNotificationsBatch: jest.fn(async () => 0) },
       socketIOHandler: { getManager: jest.fn(() => ({ joinUserToConversationRoom: jest.fn(async () => undefined), broadcastMessage: jest.fn(async () => undefined) })) },
       get: register('GET'), post: register('POST'), patch: register('PATCH'), delete: register('DELETE'), put: register('PUT'),
     };

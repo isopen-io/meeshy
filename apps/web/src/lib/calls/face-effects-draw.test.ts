@@ -316,3 +316,49 @@ describe('l’ange et le démon suivent le visage (#19779)', () => {
     expect((await drawnWith(null, 'demon')).some((call) => call.key === 'rotate')).toBe(false);
   });
 });
+
+describe('Teint naturel et Peau lissée (#9212)', () => {
+  type Retouched = Parameters<NonNullable<Parameters<typeof createFaceLayer>[1]>['retouch'] & object>[0];
+
+  const spyRetouch = (drawn: boolean) => {
+    const seen: Retouched[] = [];
+    return { seen, retouch: (request: Retouched) => (seen.push(request), drawn) };
+  };
+
+  test('le lissage passe par la retouche du GPU : Teint naturel et Peau lissée au curseur par défaut, la zone du visage', () => {
+    const { seen, retouch } = spyRetouch(true);
+    const main = recordingContext();
+    createFaceLayer(null, { retouch })(targetOf(main.context), effectsOf('smoothing'));
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.plan).toEqual({ tone: 1, smoothing: 0.4, texture: 0.35, underEye: 0.4 * 0.6, usesFinePass: true });
+    const region = seen[0]?.region;
+    expect(region?.width).toBeGreaterThan(0);
+    expect((region?.width ?? 640) < 640).toBe(true);
+    const face = seen[0]?.geometry.face;
+    expect(seen[0]?.geometry.isSkin({ x: (face?.cx ?? 0) - (face?.rx ?? 0) * 0.55, y: (face?.cy ?? 0) + (face?.ry ?? 0) * 0.3 })).toBe(true);
+    expect(main.calls).toEqual([]);
+  });
+
+  test('sans GPU, le lissage retombe sur le flou dans l’ovale du visage', () => {
+    const { seen, retouch } = spyRetouch(false);
+    const main = recordingContext();
+    createFaceLayer(null, { retouch })(targetOf(main.context), effectsOf('smoothing'));
+    expect(seen).toHaveLength(1);
+    expect(main.calls).toEqual(['save', 'beginPath', 'ellipse', 'clip', 'drawImage', 'restore']);
+  });
+
+  test('la retouche lit l’image DÉJÀ peinte (fond flouté, filtre), pas la caméra brute : rien ne repasse net autour du visage', () => {
+    const { seen, retouch } = spyRetouch(true);
+    const painted = {} as CanvasImageSource;
+    const main = recordingContext();
+    const context = new Proxy(main.context, { get: (inner, key) => (key === 'canvas' ? painted : Reflect.get(inner, key)) });
+    createFaceLayer(null, { retouch })(targetOf(context), effectsOf('smoothing'));
+    expect(seen[0]?.target.source).toBe(painted);
+  });
+
+  test('un effet stylisé ne passe pas par la retouche', () => {
+    const { seen, retouch } = spyRetouch(true);
+    createFaceLayer(null, { retouch })(targetOf(recordingContext().context), effectsOf('toad'));
+    expect(seen).toEqual([]);
+  });
+});

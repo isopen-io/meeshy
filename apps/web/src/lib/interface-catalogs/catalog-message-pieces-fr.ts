@@ -64,6 +64,7 @@ const fr = {
   'message.location.open': 'Ouvrir dans une carte',
   'message.location.copy': 'Copier l’adresse',
   'message.location.copied': 'Adresse copiée',
+  'message.poll.viewResults': 'Voir les résultats',
 } as const;
 
 export default fr;

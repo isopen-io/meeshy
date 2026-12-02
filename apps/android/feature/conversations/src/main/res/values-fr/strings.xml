@@ -93,4 +93,5 @@
     <string name="shareLink_detail_uses">Utilisations</string>
     <string name="shareLink_detail_usesUnlimited">%1$d / illimité</string>
     <string name="share_links_copy_a11y">Copier le lien</string>
+    <string name="conversations_badge_locked">verrouillé</string>
 </resources>
