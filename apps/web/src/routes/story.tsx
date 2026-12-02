@@ -502,7 +502,9 @@ export default function StoryScreen() {
   const viewersOpen = ownerRail.viewers.postId !== null;
   /* « ENVOYER » (#8884) : la feuille d'envoi commune, ouverte avec la story
      regardée ; la story boucle dessous (`engaged` plus bas, #9821). */
-  const storySend = useStorySend(currentStory);
+  /* « Partager » vit DANS la feuille d'envoi (#21307) : le fichier composé de MA story y passe. */
+  const { share: ownerShareOut, ...ownerRailHandlers } = ownerRail.handlers;
+  const storySend = useStorySend(currentStory, { shareOut: ownerShareOut });
   /* L'ANNEAU DU CŒUR SUR CHAQUE GESTE DÉJÀ FAIT (directive porteur
      2026-10-01) : la réaction vient de la story servie (`currentUserReactions`,
      tout émoji), le commentaire et l'envoi de ce que le lecteur a fait pendant
@@ -617,7 +619,7 @@ export default function StoryScreen() {
     announce,
     language: interfaceLanguage,
     openComments,
-    ownerHandlers: ownerRail.handlers,
+    ownerHandlers: ownerRailHandlers,
     forwardHandlers: storySend.handlers,
     translations: { available: language.offersTranslations, onOpen: language.openBar },
   });
@@ -853,7 +855,7 @@ export default function StoryScreen() {
             language={interfaceLanguage}
             onClose={dismissByUser}
             onSave={ownerRail.handlers.save}
-            onShare={ownerRail.handlers.share}
+            onShare={storySend.handlers.forward}
             onImager={ownerRail.imager}
             onToggleComments={commentSettings.onToggle}
             commentsDisabled={commentSettings.disabled}
@@ -906,6 +908,7 @@ export default function StoryScreen() {
             showsCaption={hasMedia}
             content={resolvedContent}
             mediaCaption={resolvedMediaCaption}
+            storyId={currentStory.id}
             trackingLinks={trackingLinks}
             onReply={
               rail.frozen !== null && rail.frozen.storyId === currentStory.id && rail.frozen.plan.showsReply

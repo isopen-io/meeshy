@@ -671,6 +671,7 @@ function StoryStudio({
   }, [online, pending.awaitingNetwork]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** LE DOCUMENT D'APERÇU (`studio-preview.ts`) — ce qui partira, adressé en local. */
+  const writtenText = useMemo(() => page.texts.map((layer) => layer.text).join('\n'), [page.texts]);
   const previewDocument = useMemo(() => studioPreviewDocument(page), [page.texts, page.background, page.overlay, page.sound, page.duration]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** La saisie se DESSINE par le résolveur du player (`resolveSceneText`) :
@@ -939,6 +940,7 @@ function StoryStudio({
           capture={quick.capture}
           {...(retouch?.format !== undefined ? { format: retouch.format } : {})}
           pageId={page.id}
+          writtenText={writtenText}
           locked={publishing}
           preview={{ document: previewDocument, carrier: PREVIEW_CARRIER, preferredLanguages: reader.languages, onContentReady: remeasureText, onClock: setClock }}
           sound={{ src: soundSrc, muted: soundMuted, audioRef: soundAudioRef, onToggle: () => setSoundMuted((current) => !current) }}

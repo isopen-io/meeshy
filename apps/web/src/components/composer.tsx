@@ -5,6 +5,7 @@ import { VOICE_RECORDING_MAX_MS } from '@meeshy/shared/types/capture-limits';
 import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
 
 import { ComposerEphemeralRail, ComposerTopRow } from './composer-top-row';
+import { ComposerContentCard } from './composer-content-card';
 import { ComposerReplyBand } from './composer-reply-band';
 import { QUICK_EMOJI_FRAME_WIDTH, QuickEmojiFrame } from './composer-quick-emoji';
 import { Glyph } from './glyph';
@@ -725,6 +726,7 @@ export const Composer = memo(function Composer({
       <MentionFieldPanel field={mention} language={uiLanguage} />
 
       {replyTo ? <ComposerReplyBand replyTo={replyTo} language={uiLanguage} onCancel={onCancelReply} /> : null}
+      <ComposerContentCard text={text} />
 
       {/* AU-DESSUS DE LA RANGÉE, sous la citation — la place qu'iOS donne à
           `customAttachmentsPreview` (`+Layout.swift:165-171`) : ce qui DÉCRIT

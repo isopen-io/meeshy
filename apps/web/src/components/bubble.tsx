@@ -28,7 +28,7 @@ import { EmojiOnly, LocationCard, MoodQuote, StickerArtwork, StoryCitationCard }
 import { ProtectedContent, ProtectionNotice } from './protected-content';
 import { ProtectionChrome } from './protection-chrome';
 import { LongMessageText } from './long-message-text';
-import { MessageLinkCards } from './message-link-cards';
+import { MessageEmbeddedLinkText, MessageLinkCards } from './message-link-cards';
 import { SystemNotice } from './system-notice';
 import { linkRenderingOf } from '@/lib/view/sender-links';
 import { callNoticeTarget } from '@/lib/calls/call-notice';
@@ -443,18 +443,23 @@ export function Bubble({
             le paragraphe entier rendrait chaque mention focusable ET invisible
             (violation `aria-hidden-focus`, pire qu'un texte nu). Les liens
             restent atteignables, nommés et au clavier. */
-        <LongMessageText
-          messageId={threadRowKeyOf(message)}
-          text={rendered.text}
-          lang={rendered.language}
-          className="text-bubble leading-[1.35] whitespace-pre-wrap"
-          mentions={message.validatedMentions}
-          trackingLinks={message.trackingLinks}
-          links={links}
-          linkColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-brand)'}
-          toggleColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)'}
-          plainTextHidden
-        />
+        /* LA CARTE REMPLACE SON LIEN (#21307) — l'adresse qu'elle représente quitte le texte lu. */
+        <MessageEmbeddedLinkText original={message.content} served={rendered.text} trackingLinks={message.trackingLinks} enabled={links !== 'plain'}>
+          {(text) => (
+            <LongMessageText
+              messageId={threadRowKeyOf(message)}
+              text={text}
+              lang={rendered.language}
+              className="text-bubble leading-[1.35] whitespace-pre-wrap"
+              mentions={message.validatedMentions}
+              trackingLinks={message.trackingLinks}
+              links={links}
+              linkColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-brand)'}
+              toggleColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)'}
+              plainTextHidden
+            />
+          )}
+        </MessageEmbeddedLinkText>
       ) : null}
       {/* La carte d'un lien — conversation (#8099) ou contenu (#19334) —, SOUS
           le texte comme iOS (`BubbleLinkEmbed.swift`). */}

@@ -1,33 +1,30 @@
 #!/usr/bin/env node
 /**
- * LA FEUILLE DE DÉTAIL D'UNE PUBLICATION, DANS UN VRAI NAVIGATEUR (#21167,
- * planche `docs/product/planche-carte-publication-en-conversation.html`
- * § 1 et 7.2).
+ * LA CARTE D'UNE PUBLICATION, DANS UN VRAI NAVIGATEUR (#21167, refondu par
+ * #21307, parapluie #21305, directive porteur du 2026-12-02 : « toucher la
+ * carte ouvre le FLUX positionné, jamais le détail »). Le nom du fichier est
+ * resté celui du gate qu'il remplace : la CI l'appelle par ce chemin.
  *
- * Les témoins `bun test` prouvent les LOIS sous happy-dom : le clic simple est
- * retenu, la feuille se monte, la vue porte sa provenance. Ce que happy-dom ne
- * sait pas dire, et que ce gate mesure dans Chromium, sur le fil hors liste
- * `c-carte-publication` (`fixtures-content-card.ts`) :
+ * Les témoins `bun test` prouvent les LOIS sous happy-dom ; ce gate mesure dans
+ * Chromium, sur le fil hors liste `c-carte-publication`
+ * (`fixtures-content-card.ts`) :
  *
- *  1. **UN TOUCHER SUR LA FACE OUVRE LA FEUILLE** au-dessus de la conversation,
- *     sans changer d'adresse : la carte du fil entière et son fil de
- *     commentaires, dans un `<dialog>` MODAL (`:modal`), nommé « Publication » ;
- *  2. **ÉCHAP LA FERME ET REND LE FOCUS À LA CARTE** — jamais à `<body>` ;
- *  3. **LE RETOUR DU NAVIGATEUR** (celui de la coque Android) ferme la feuille,
- *     PAS la conversation ;
- *  4. **LE ✕ LA FERME** aussi, focus rendu ;
- *  5. **AU CLAVIER** : la carte s'atteint et Entrée ouvre la même feuille ;
- *  6. **CMD/CTRL+CLIC** reste au navigateur : un nouvel onglet sur l'adresse
- *     du contenu, et aucune feuille dans la conversation ;
- *  7. **SUR UN TÉLÉPHONE ELLE PREND L'ÉCRAN, SUR UN ORDINATEUR C'EST UNE
- *     FENÊTRE** bornée (`Sheet`, `fullscreen`) — mesuré au rectangle ;
- *  8. **LA RANGÉE D'ACTION** (#21175, planche § 7.3) : « Copier le lien »
- *     écrit l'adresse canonique du contenu et le dit, sans ouvrir ; toucher le
- *     titre n'ouvre rien ;
- *  9. **LES GESTES DE LA BULLE PASSENT D'ABORD** : un glissé commencé sur la
- *     face n'ouvre pas la feuille, et un appui long y ouvre le menu du
- *     message, jamais la feuille ;
- * 10. **AUCUNE ERREUR DE PAGE**, dans les deux schémas.
+ *  1. **LE LIEN NE DOUBLE PAS LA CARTE** : la bulle montre la carte, et le
+ *     texte lu ne porte plus l'adresse qu'elle représente ;
+ *  2. **UN TOUCHER SUR LA FACE OUVRE LE FIL** positionné sur la publication
+ *     (`/feed?post=<id>`), la publication EN TÊTE — jamais une feuille de
+ *     détail ;
+ *  3. **LE RETOUR DU NAVIGATEUR** ramène à la conversation, carte présente ;
+ *  4. **AU CLAVIER** : la carte s'atteint par son lien nommé, Entrée ouvre le
+ *     même fil ;
+ *  5. **CMD/CTRL+CLIC** reste au navigateur : un nouvel onglet, et la
+ *     conversation ne bouge pas ;
+ *  6. **AUCUNE BARRE DU BAS** : ni copier, ni ouvrir, ni titre ; « Envoyer »
+ *     se tient dans la rangée des compteurs, juste avant le favori, et ouvre
+ *     la vue d'envoi, dont « Partager » (hors Meeshy) vient en tête ;
+ *  7. **LES GESTES DE LA BULLE PASSENT D'ABORD** : un glissé commencé sur la
+ *     face ne navigue pas, un appui long ouvre le menu du message ;
+ *  8. **AUCUNE ERREUR DE PAGE**, dans les deux schémas.
  */
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -57,35 +54,32 @@ const POST = '6650a1c0ffee0000000ca7d0';
 const CARD = '[data-message="cc-1"] article[data-content-card="card"]';
 const CARD_LINK = `${CARD} a[data-content-card-open]`;
 const MESSAGE_MENU = '[data-message-menu-rail]';
-const SHEET = `dialog[data-publication-detail="${POST}"]`;
+const SHEET = 'dialog[data-publication-detail]';
+const SEND_SHEET = '[data-send-sheet-frame]';
 
 const capture = async (page, name) => {
   if (CAPTURE_DIR !== null) await page.screenshot({ path: join(CAPTURE_DIR, `${name}.png`) });
 };
 
-const sheetOpen = (page) => awaitCondition(page, (selector) => document.querySelector(selector)?.matches(':modal') === true, SHEET);
-/**
- * FERMÉE, ET SON ENTRÉE D'HISTOIRE RENDUE : la feuille pose une entrée au
- * même adresse (`useBackDismiss`) et, fermée par Échap ou le ✕, la rend par un
- * `history.back()` dont le `popstate` arrive un instant plus tard. Un toucher
- * plus rapide que ce retour serait refermé par lui — aucun doigt ne l'est, un
- * script si : le gate attend donc l'état que le lecteur trouve.
- */
-const sheetGone = (page) =>
+const pathOf = (page) => new URL(page.url()).pathname;
+const inFeedOnPost = (page) =>
   awaitCondition(
     page,
-    (selector) => document.querySelector(selector) === null && (window.history.state === null || typeof window.history.state !== 'object' || !('backDismiss' in window.history.state)),
-    SHEET,
+    (post) => {
+      const url = new URL(window.location.href);
+      if (url.pathname !== '/feed' || url.searchParams.get('post') !== post) return false;
+      const first = document.querySelector('[data-feed-card-id]');
+      return first?.getAttribute('data-feed-card-id') === post;
+    },
+    POST,
   );
-const focusOnCard = (page) => awaitCondition(page, (selector) => document.activeElement === document.querySelector(selector), CARD_LINK);
-const pathOf = (page) => new URL(page.url()).pathname;
 const faceCenter = async (page) => {
   const box = await (await page.$(`${CARD} [data-content-card-face]`))?.boundingBox();
   return box === null || box === undefined ? null : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
-const noSheetAfter = async (page) => {
+const stillHere = async (page, address) => {
   await page.waitForTimeout(400);
-  return (await page.$(SHEET)) === null;
+  return pathOf(page) === address && (await page.$(SHEET)) === null;
 };
 
 /** Toucher la FACE : le lien étiré est dessous, les bandes posées dessus. */
@@ -105,10 +99,6 @@ try {
   ]) {
     const label = `${scheme === 'light' ? 'clair' : 'sombre'} ${width}×${height}`;
     const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: 'fr-FR' });
-    await context.addInitScript(() => {
-      window.__copied = [];
-      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => void window.__copied.push(text) } });
-    });
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
     const errors = [];
@@ -118,72 +108,27 @@ try {
     await page.goto(`${BASE}/c/${CONVERSATION}`, { waitUntil: 'load' });
     check(await awaitFact(page.locator(CARD_LINK)), `${label} : la bulle déplie la carte de la publication`);
     const address = pathOf(page);
+    await capture(page, `carte-${scheme}-${width}x${height}`);
 
-    // ------------------------------------------------ 1. un toucher ouvre la feuille
-    check(await tapFace(page), `${label} : la face de la carte se touche`);
-    check(await sheetOpen(page), `${label} : toucher la face ouvre la feuille de détail, en <dialog> modal`);
-    check(pathOf(page) === address, `${label} : l'adresse reste celle de la conversation (${pathOf(page)})`);
-    check(await awaitFact(page.locator(`${SHEET} [data-feed-card-id="${POST}"]`)), `${label} : la feuille montre la carte entière de la publication`);
-    check((await page.textContent(`${SHEET} [data-sheet-title]`))?.trim() === 'Publication', `${label} : la feuille est nommée « Publication »`);
-    check(((await page.textContent(SHEET)) ?? '').includes('Commentaires'), `${label} : la feuille porte le fil de commentaires`);
+    // ------------------------------------------------ 1. le lien ne double pas la carte
+    const bubbleText = await page.$eval('[data-message="cc-1"]', (el) => [...el.querySelectorAll('[data-rich-text]')].map((n) => n.textContent ?? '').join(' '));
+    check(!bubbleText.includes(`/post/${POST}`) && !bubbleText.includes('/l/'), `${label} : le texte de la bulle ne répète pas l'adresse de la carte (${JSON.stringify(bubbleText)})`);
 
-    // ------------------------------------------------ 7. géométrie
-    const box = await page.$eval(SHEET, (el) => {
-      const r = el.getBoundingClientRect();
-      return { width: r.width, height: r.height };
-    });
-    if (width < 768) check(box.width >= width - 1 && box.height >= height - 1, `${label} : sur un téléphone la feuille prend l'écran (${JSON.stringify(box)})`);
-    else check(box.width <= 641 && box.width < width && box.height < height, `${label} : sur un ordinateur la feuille est une fenêtre bornée (${JSON.stringify(box)})`);
-    await capture(page, `feuille-${scheme}-${width}x${height}`);
-
-    // ------------------------------------------------ 2. Échap
+    // ------------------------------------------------ 6. aucune barre du bas ; Envoyer avant le favori
+    check((await page.$(`${CARD} [data-content-card-copy], ${CARD} [data-content-card-title], ${CARD} .content-card-actions`)) === null, `${label} : la carte n'a plus de barre du bas (copier, titre, ouvrir)`);
+    const stats = await page.$$eval(`${CARD} [data-band="stats"] [data-stat]`, (nodes) => nodes.map((n) => n.getAttribute('data-stat')));
+    const send = stats.indexOf('send');
+    check(send >= 0 && stats[send + 1] === 'favorites', `${label} : « Envoyer » se tient juste avant le favori (${JSON.stringify(stats)})`);
+    await page.click(`${CARD} [data-content-card-send]`);
+    check(await awaitFact(page.locator(SEND_SHEET)), `${label} : « Envoyer » ouvre la vue d'envoi`);
+    const first = await page.$eval(`${SEND_SHEET} [data-send-action]`, (el) => ({ id: el.getAttribute('data-send-action'), text: el.textContent?.trim() })).catch(() => null);
+    check(first?.id === 'share-out' && first?.text === 'Partager', `${label} : dans la vue d'envoi, « Partager » vient en tête (${JSON.stringify(first)})`);
+    await capture(page, `envoyer-${scheme}-${width}x${height}`);
     await page.keyboard.press('Escape');
-    check(await sheetGone(page), `${label} : Échap ferme la feuille`);
-    check(await focusOnCard(page), `${label} : le focus revient à la carte, jamais à <body>`);
-    check(pathOf(page) === address, `${label} : la conversation est toujours là après Échap`);
+    check(await awaitCondition(page, (selector) => document.querySelector(selector) === null, SEND_SHEET), `${label} : Échap ferme la vue d'envoi`);
+    check(pathOf(page) === address, `${label} : et la conversation est toujours là`);
 
-    // ------------------------------------------------ 3. le retour du navigateur
-    await tapFace(page);
-    check(await sheetOpen(page), `${label} : la feuille se rouvre`);
-    await page.goBack();
-    check(await sheetGone(page), `${label} : le retour du navigateur ferme la feuille`);
-    check(pathOf(page) === address && (await awaitFact(page.locator(CARD_LINK))), `${label} : le retour ne quitte PAS la conversation (${pathOf(page)})`);
-
-    // ------------------------------------------------ 4. le ✕
-    await tapFace(page);
-    check(await sheetOpen(page), `${label} : la feuille se rouvre encore`);
-    await page.click(`${SHEET} [data-sheet-close]`);
-    check(await sheetGone(page), `${label} : le ✕ ferme la feuille`);
-    check(await focusOnCard(page), `${label} : après le ✕, le focus revient à la carte`);
-
-    // ------------------------------------------------ 5. au clavier
-    await page.focus(CARD_LINK);
-    await page.keyboard.press('Enter');
-    check(await sheetOpen(page), `${label} : au clavier, Entrée sur la carte ouvre la même feuille`);
-    await page.keyboard.press('Escape');
-    check(await sheetGone(page), `${label} : et Échap la referme`);
-
-    // ------------------------------------------------ 6. Cmd/Ctrl+clic
-    const [opened] = await Promise.all([
-      context.waitForEvent('page', { timeout: 5000 }).catch(() => null),
-      page.click(CARD_LINK, { modifiers: ['ControlOrMeta'], position: { x: 8, y: 8 }, force: true }),
-    ]);
-    const openedUrl = opened === null ? '' : (await opened.waitForLoadState('domcontentloaded').then(() => opened.url(), () => opened.url()));
-    check(openedUrl.includes(`/post/${POST}`), `${label} : Cmd/Ctrl+clic ouvre l'adresse du contenu dans un nouvel onglet (${openedUrl})`);
-    check((await page.$(`${SHEET}[open]`)) === null, `${label} : et n'ouvre aucune feuille dans la conversation`);
-    await opened?.close();
-
-    // ------------------------------------------------ 8. la rangée d'action
-    await page.click(`${CARD} button[data-content-card-copy]`);
-    const copied = await awaitCondition(page, () => window.__copied.length > 0);
-    const written = await page.evaluate(() => window.__copied[0] ?? '');
-    check(copied && written.endsWith(`/post/${POST}`) && !written.includes('/l/'), `${label} : Copier le lien écrit l'adresse canonique du contenu (${written})`);
-    check(await awaitFact(page.locator(`${CARD} [data-content-card-notice]`, { hasText: 'Lien copié' })), `${label} : et le dit sur la carte`);
-    check(await noSheetAfter(page), `${label} : Copier le lien n'ouvre aucune feuille`);
-    await page.click(`${CARD} [data-content-card-title]`);
-    check(await noSheetAfter(page), `${label} : toucher le titre n'ouvre rien`);
-
-    // ------------------------------------------------ 9. les gestes de la bulle
+    // ------------------------------------------------ 7. les gestes de la bulle
     const center = await faceCenter(page);
     check(center !== null, `${label} : la face se mesure`);
     if (center !== null) {
@@ -191,15 +136,42 @@ try {
       await page.mouse.down();
       await page.mouse.move(center.x + 70, center.y + 2, { steps: 6 });
       await page.mouse.up();
-      check(await noSheetAfter(page), `${label} : un glissé commencé sur la face n'ouvre pas la feuille`);
+      check(await stillHere(page, address), `${label} : un glissé commencé sur la face ne navigue pas`);
       await page.mouse.move(center.x, center.y);
       await page.mouse.down();
       await page.waitForTimeout(600);
       await page.mouse.up();
       check(await awaitFact(page.locator(MESSAGE_MENU)), `${label} : un appui long sur la face ouvre le menu du message`);
-      check((await page.$(SHEET)) === null, `${label} : et jamais la feuille`);
+      check(await stillHere(page, address), `${label} : et ne navigue pas`);
       await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
     }
+
+    // ------------------------------------------------ 5. Cmd/Ctrl+clic
+    const [opened] = await Promise.all([
+      context.waitForEvent('page', { timeout: 5000 }).catch(() => null),
+      page.click(CARD_LINK, { modifiers: ['ControlOrMeta'], position: { x: 8, y: 8 }, force: true }),
+    ]);
+    const openedUrl = opened === null ? '' : await opened.waitForLoadState('domcontentloaded').then(() => opened.url(), () => opened.url());
+    check(openedUrl.includes(`post=${POST}`), `${label} : Cmd/Ctrl+clic ouvre le fil positionné dans un nouvel onglet (${openedUrl})`);
+    check(await stillHere(page, address), `${label} : et la conversation ne bouge pas`);
+    await opened?.close();
+
+    // ------------------------------------------------ 2. un toucher ouvre le fil positionné
+    check(await tapFace(page), `${label} : la face de la carte se touche`);
+    check(await inFeedOnPost(page), `${label} : toucher la face ouvre le fil, la publication en tête (${page.url()})`);
+    check((await page.$(SHEET)) === null, `${label} : et jamais la feuille de détail`);
+    await capture(page, `fil-${scheme}-${width}x${height}`);
+
+    // ------------------------------------------------ 3. le retour du navigateur
+    await page.goBack();
+    check(await awaitFact(page.locator(CARD_LINK)), `${label} : le retour ramène à la conversation, carte présente`);
+    check(pathOf(page) === address, `${label} : à son adresse (${pathOf(page)})`);
+
+    // ------------------------------------------------ 4. au clavier
+    await page.focus(CARD_LINK);
+    await page.keyboard.press('Enter');
+    check(await inFeedOnPost(page), `${label} : au clavier, Entrée sur la carte ouvre le même fil`);
 
     check(errors.length === 0, `${label} : aucune erreur de page — ${JSON.stringify(errors)}`);
     await context.close();
@@ -214,4 +186,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`    · ${f}`);
   process.exit(1);
 }
-console.log('\n  La carte ouvre sa feuille au-dessus de la conversation ; Échap, ✕ et retour la ferment, le focus revient à la carte.\n');
+console.log('\n  La carte remplace son lien, n\'a plus de barre du bas, s\'envoie depuis ses compteurs et ouvre le fil positionné.\n');
