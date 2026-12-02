@@ -74,7 +74,7 @@ struct ContentLinkCard: View {
                                 onToggleBookmark: { Task { await model.toggleBookmark() } })
                 .equatable()
                 .sheet(isPresented: $showsViewers) { viewers(of: card) }
-                .modifier(MeeshySendSheet(sent: $sent, onSave: model.carriesSavableMedia ? save : nil))
+                .modifier(MeeshySendSheet(sent: $sent, onSave: saveAction))
                 .mediaSaveFlow(saver)
         case .unavailable(let kind):
             ContentLinkCardUnavailable(kind: kind, isDark: isDark)
@@ -111,11 +111,14 @@ struct ContentLinkCard: View {
         router.openContentFlow(flow)
     }
 
-    private func save() {
-        guard case .card(let card) = model.phase else { return }
-        Task {
-            guard let post = await FeedFocusLoader.post(card.postId, among: []) else { return }
-            PostSaveAction.perform(post, coordinator: saver)
+    /// « Enregistrer » n'existe dans la vue d'envoi que pour une vidéo ou un son.
+    private var saveAction: (() -> Void)? {
+        guard model.carriesSavableMedia, case .card(let card) = model.phase else { return nil }
+        return {
+            Task {
+                guard let post = await FeedFocusLoader.post(card.postId, among: []) else { return }
+                _ = PostSaveAction.perform(post, coordinator: saver)
+            }
         }
     }
 

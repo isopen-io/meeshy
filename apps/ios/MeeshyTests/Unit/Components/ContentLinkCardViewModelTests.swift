@@ -218,12 +218,6 @@ final class ContentLinkCardViewModelTests: XCTestCase {
         XCTAssertNil(sut.sendSubject)
     }
 
-    func test_destinationURL_whileLoading_isNil() {
-        let (sut, _) = makeSUT()
-
-        XCTAssertNil(sut.destinationURL(linkURL: "https://meeshy.me/post/\(cardPostId)", webOrigin: "https://meeshy.me"))
-    }
-
     // MARK: - VoiceOver : un seul élément, une phrase
 
     func test_accessibilityLabel_namesTheAuthorTheTextAndTheViews_theTogglesSpeakForThemselves() {

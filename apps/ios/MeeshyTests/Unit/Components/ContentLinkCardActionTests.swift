@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import MeeshySDK
 @testable import Meeshy
 
 /// **#21175 — la carte d'une publication en conversation** : le toucher du média passe après les gestes de la
