@@ -156,6 +156,7 @@ struct UniversalComposerBar: View {
     let externalIsRecording: Bool
     let externalRecordingDuration: TimeInterval
     var externalAudioLevels: [CGFloat]? = nil
+    var recordingLimit: TimeInterval? = nil
 
     // MARK: - External content flag
 
