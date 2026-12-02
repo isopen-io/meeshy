@@ -95,10 +95,12 @@ private fun haloDrawing(
             emptyList()
         }
     val paints = recipe.layers.map { boxPaint(ink = ink, sigma = it.radius / 2f * density) }
-    val corner = (shape as? MeeshySelectionHaloShape.Rounded)?.radius?.toPx() ?: 0f
+    val corner = ((shape as? MeeshySelectionHaloShape.Rounded)?.radius ?: MeeshySelectionFeedbackRecipe.fallbackBoxRadius).toPx()
+    val boxShape = shape as? MeeshySelectionHaloShape.Rounded ?: MeeshySelectionHaloShape.Rounded(MeeshySelectionFeedbackRecipe.fallbackBoxRadius)
     onDrawWithContent {
-        val paint = MeeshySelectionFeedbackRecipe.paint(recipe, shape, glow.value)
-        if (shape == MeeshySelectionHaloShape.Content) {
+        val silhouette = shape == MeeshySelectionHaloShape.Content && drawContext.canvas.nativeCanvas.isHardwareAccelerated
+        if (silhouette) {
+            val paint = MeeshySelectionFeedbackRecipe.paint(recipe, shape, glow.value)
             layers.forEachIndexed { index, layer ->
                 layer.renderEffect = effects.getOrNull(index)
                 layer.alpha = paint.silhouette[index]
@@ -106,9 +108,10 @@ private fun haloDrawing(
                 drawLayer(layer)
             }
         } else {
+            val box = MeeshySelectionFeedbackRecipe.paint(recipe, boxShape, glow.value).box
             val bounds = RectF(0f, 0f, size.width, size.height)
             drawIntoCanvas { canvas ->
-                paint.box.forEachIndexed { index, lit ->
+                box.forEachIndexed { index, lit ->
                     paints[index].alpha = (lit.opacity * ALPHA_STEPS).toInt().coerceIn(0, ALPHA_STEPS.toInt())
                     canvas.nativeCanvas.drawRoundRect(bounds, corner, corner, paints[index])
                 }
