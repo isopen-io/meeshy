@@ -175,7 +175,7 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
     public init(
         conversationId: String,
         content: String,
-        clientMessageId: String? = nil,
+        clientMessageId: String,
         originalLanguage: String? = nil,
         replyToId: String? = nil,
         storyReplyToId: String? = nil,
@@ -198,7 +198,7 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
         self.id = UUID().uuidString
         self.protectionFlags = protection.persistedFlags
         self.ephemeralDuration = protection.ephemeralDurationSeconds
-        self.clientMessageId = clientMessageId ?? ClientMessageId.generate()
+        self.clientMessageId = clientMessageId
         self.conversationId = conversationId
         self.content = content
         self.originalLanguage = originalLanguage

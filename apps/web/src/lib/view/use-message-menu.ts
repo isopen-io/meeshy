@@ -24,6 +24,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { isMessagePiecesCatalogLoaded, loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
+import { openPollResults } from '@/lib/polls/poll-results-store';
 import { stickerAddable } from '@/lib/stickers/received';
 import { useStickerLibrary } from '@/lib/stickers/use-sticker-library';
 import { safeLocalStorage } from '@/lib/storage';
@@ -119,8 +120,8 @@ export type QuickReactionTarget = {
 };
 
 /** LES GESTES DU TYPE (#11210) — ce que le contenu EST ajoute au menu : un lien, un lieu, une carte de contact. */
-type TypeActionId = Extract<MessageActionId, 'openLink' | 'copyLink' | 'openInMaps' | 'copyAddress' | 'saveContact'>;
-const TYPE_ACTIONS: ReadonlySet<MessageActionId> = new Set<TypeActionId>(['openLink', 'copyLink', 'openInMaps', 'copyAddress', 'saveContact']);
+type TypeActionId = Extract<MessageActionId, 'openLink' | 'copyLink' | 'openInMaps' | 'copyAddress' | 'saveContact' | 'viewResults'>;
+const TYPE_ACTIONS: ReadonlySet<MessageActionId> = new Set<TypeActionId>(['openLink', 'copyLink', 'openInMaps', 'copyAddress', 'saveContact', 'viewResults']);
 const isTypeAction = (id: MessageActionId): id is TypeActionId => TYPE_ACTIONS.has(id);
 
 /** Le menu d'un STICKER (#10630) : hors bibliothèque tant qu'elle n'est pas lue, l'ajout est offert — le doublon se déduplique côté serveur. */
@@ -572,7 +573,8 @@ export function useMessageMenu(params: {
 
   /**
    * LES GESTES DU TYPE (#11210) — un lien s'ouvre ou se copie, un lieu s'ouvre
-   * dans une carte ou se copie, une carte de contact s'enregistre. Ce qui SORT
+   * dans une carte ou se copie, une carte de contact s'enregistre, un sondage
+   * ouvre ses résultats (#12639). Ce qui SORT
    * de Meeshy repasse par la loi de sortie, comme « Copier ».
    */
   const runTypeAction = useCallback(
@@ -596,10 +598,11 @@ export function useMessageMenu(params: {
         openInMaps: place === null ? null : () => open(mapsUrlOf(place, { platform: coqueCourante()?.getPlatform?.() })),
         copyAddress: place === null || !leaves ? null : () => copy(place.address ?? place.name ?? `${place.latitude}, ${place.longitude}`, 'message.location.copied'),
         saveContact: card === undefined || !leaves ? null : () => saveCard(card),
+        viewResults: () => openPollResults({ conversationId, messageId: message.id }),
       };
       gestures[id]?.();
     },
-    [announce, menuContextOf],
+    [announce, menuContextOf, conversationId],
   );
 
   /**

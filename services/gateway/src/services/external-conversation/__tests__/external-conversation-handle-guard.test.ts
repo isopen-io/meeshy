@@ -36,6 +36,8 @@ const NAMES_WITHOUT_READING: Record<string, string> = {
     'pose les index (unicités, TTL) de la collection ; ne lit ni n’écrit aucun document',
   'migrations/named/registry.ts':
     'inscrit la migration des index par son nom (`externalConversationPeerIndexes`) ; ne touche à aucun document',
+  'services/accountPurgeInventory.ts':
+    'déclare le verdict de la collection à la suppression d’un compte (#4225) : effacée par `eraseExternalPeerHandlesOpenedBy`, dans le module propriétaire ; ne lit ni n’écrit aucun document',
 };
 const LOG_CALL = /\b(console|logger|enhancedLogger|log)\s*\.\s*(log|info|warn|error|debug|trace|fatal)\s*\(|\blog(Error|Warn|Info|Debug)\s*\(/;
 const LOG_LINE = /(\b(console|logger|enhancedLogger|log)\s*\.\s*(log|info|warn|error|debug|trace|fatal)\s*\(|\blog(Error|Warn|Info|Debug)\s*\().*$/gm;

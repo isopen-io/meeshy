@@ -25,7 +25,7 @@ import { CircleNotifySectionView } from './settings-circle-notify';
 import { SettingsE2eeDevicesScreen } from './settings-e2ee-devices';
 import { EmailNotificationsPage } from './settings-notifications';
 import { SettingsSecurityScreen } from './settings-security';
-import { AppearanceSection, DataSection, NotificationsSection, PrivacySection, SettingsContent, SettingsOfflineNotice, type PreferencesView } from './settings-sections';
+import { AppearanceSection, InterfaceFeaturesSection, NotificationsSection, PrivacySection, SettingsContent, SettingsOfflineNotice, type PreferencesView } from './settings-sections';
 import { VerifyEmailChangePage } from './verify-email-change';
 
 /**
@@ -160,7 +160,7 @@ describe('notifications et données', () => {
   test('la traduction sur l’appareil dit ce qu’elle fait ; le détail (taille, langues) reste derrière son (i)', async () => {
     const host = await mount(
       <SettingsContent>
-        <DataSection language="fr" deviceTranslation={{ enabled: false, ready: true, onToggle: noop }} />
+        <InterfaceFeaturesSection language="fr" deviceTranslation={{ enabled: false, ready: true, onToggle: noop }} />
       </SettingsContent>,
     );
     expect(atRest(host)).toContain('Les messages sont traduits ici, par un modèle téléchargé une seule fois.');
