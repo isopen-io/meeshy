@@ -3,6 +3,7 @@ import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import type { MediaStorage, MediaDuplicateResult, MediaDuplicatePlan } from './storage/MediaStorage';
 import { storageKeyFromMediaUrl } from './attachments/mediaStorageKey';
+import { SNAPSHOTS_STORAGE_ROOT } from './attachments/mediaUrlNormalization';
 import { eraseMirroredCopy } from './storage/objects/mirroredErasure';
 import { isSealedStorageKey, processAtRestFileAccess, readStoredFileBytes, storageKeyOfPath } from './attachments/atRest/atRestFiles';
 
@@ -68,13 +69,13 @@ export class MediaService implements MediaStorage {
     const ext = path.extname(relativePath);
 
     // Make the snapshot directory once outside the retry loop.
-    const snapshotsDir = path.join(this.uploadBasePath, 'snapshots');
+    const snapshotsDir = path.join(this.uploadBasePath, SNAPSHOTS_STORAGE_ROOT);
     await fs.mkdir(snapshotsDir, { recursive: true });
 
     let lastError: unknown;
     for (let attempt = 0; attempt < 3; attempt++) {
       const newFileName = `snapshot_${uuidv4()}${ext}`;
-      const newRelativePath = path.join('snapshots', newFileName);
+      const newRelativePath = path.join(SNAPSHOTS_STORAGE_ROOT, newFileName);
       const destPath = path.join(this.uploadBasePath, newRelativePath);
 
       try {
@@ -157,7 +158,7 @@ export class MediaService implements MediaStorage {
     const srcPath = path.join(this.uploadBasePath, relativePath);
     const ext = path.extname(relativePath);
     const newFileName = `snapshot_${uuidv4()}${ext}`;
-    const newRelativePath = path.join('snapshots', newFileName);
+    const newRelativePath = path.join(SNAPSHOTS_STORAGE_ROOT, newFileName);
     const destPath = path.join(this.uploadBasePath, newRelativePath);
     // #4324 — ce qui se PERSISTE est la clé de stockage, pas une adresse : ni
         // hôte, ni préfixe d'API, ni version. Les trois clients posent la route
