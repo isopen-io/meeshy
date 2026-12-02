@@ -134,6 +134,9 @@ object MessageNotificationId {
 
     fun forNotification(notificationId: String?): Int =
         notificationId?.takeIf { it.isNotBlank() }?.hashCode() ?: 0
+
+    /** L'index d'une bannière posée pour un AUTRE compte enregistré (#21303) : jamais celui du compte actif. */
+    fun forAccount(index: Int, accountId: String): Int = 31 * index + accountId.hashCode()
 }
 
 /**

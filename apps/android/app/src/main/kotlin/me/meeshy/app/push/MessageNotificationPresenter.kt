@@ -24,4 +24,9 @@ class MessageNotificationPresenter @Inject constructor(
         WorkManager.getInstance(context).enqueue(OutboxFlushWorker.buildRequest())
         pipeline.render(push)
     }
+
+    /** #21303 : la bannière d'un autre compte enregistré — la file d'envoi du compte actif n'a rien à y voir. */
+    fun presentForAccount(push: IncomingPush, addressee: BannerAddressee) {
+        pipeline.render(push, addressee)
+    }
 }
