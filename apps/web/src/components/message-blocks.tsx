@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 
 import type { Message } from '@/lib/api/types';
 import type { Delivery } from '@/lib/view/message';
@@ -25,8 +25,12 @@ import { SendProgressMark } from './send-progress-pastille';
 import { QuoteFrame } from './quote-frame';
 import { QUOTE_GLYPH } from './quote-glyphs';
 import { QuoteAudioPreview, QuoteOpenZone, QuoteVideoStill } from './quote-media';
-import { ContentLinkCards } from './content-link-cards';
 import { EmbeddedLinkText } from './embedded-link-text';
+
+/* LA CARTE DU CONTENU CITÉ, à la demande : `message-blocks` est importé par des routes
+   (story, fil) qui ne citent jamais — la carte et son moteur de scène n'entrent pas
+   dans leurs dépendances (`caption-content-card.tsx` fait de même). */
+const ContentLinkCards = lazy(() => import('./content-link-cards').then((m) => ({ default: m.ContentLinkCards })));
 
 /**
  * LES BLOCS DE CONTENU D'UN MESSAGE — extraits de `bubble.tsx` (#5566, étape 0
@@ -895,7 +899,9 @@ export function Quote({
         ) : null}
         {hasCard ? (
           <span data-quote-content-card className="mt-1.5 mb-2 block w-full">
-            <ContentLinkCards candidates={cardCandidates} returnToMessage={quote.id} />
+            <Suspense fallback={null}>
+              <ContentLinkCards candidates={cardCandidates} returnToMessage={quote.id} />
+            </Suspense>
           </span>
         ) : null}
         {audio !== null ? (
