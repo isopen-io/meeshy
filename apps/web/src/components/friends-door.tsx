@@ -37,7 +37,7 @@ export function FriendsDoor({ language }: { readonly language: InterfaceLanguage
       >
         <Glyph name="users" size={16} />
       </span>
-      <UnreadCornerBadge count={pending} />
+      <UnreadCornerBadge count={pending} ink="var(--color-on-status)" />
     </Link>
   );
 }

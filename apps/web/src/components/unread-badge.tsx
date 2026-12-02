@@ -147,7 +147,7 @@ export const UNREAD_BADGE_CORNER = {
  * (le bouton flottant). DÉCORATIVE (`aria-hidden`) : c'est le bouton qui
  * annonce le compte dans son nom, une seule fois.
  */
-export function UnreadCornerBadge({ count }: { readonly count: number }) {
+export function UnreadCornerBadge({ count, ink }: { readonly count: number; /** L'encre du chiffre quand le blanc ne tient pas AA sur le rouge du schéma (la porte « Amis », mesurée 2,77:1 en sombre) ; par défaut, le blanc d'iOS. */ readonly ink?: string }) {
   const text = unreadBadgeText(count);
   if (text === '') return null;
   const { height, minimumSize, horizontalPadding, offsetX, offsetY, fontSize, shadowRadius, shadowOpacity } = UNREAD_BADGE_CORNER;
@@ -169,6 +169,7 @@ export function UnreadCornerBadge({ count }: { readonly count: number }) {
         lineHeight: 1,
         backgroundColor: 'var(--color-error)',
         boxShadow: `0 0 ${shadowRadius}px color-mix(in srgb, var(--color-error) ${shadowOpacity * 100}%, transparent)`,
+        ...(ink === undefined ? {} : { color: ink }),
       }}
     >
       {text}

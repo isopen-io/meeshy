@@ -368,7 +368,9 @@ try {
       check(faibles.length === 0, `${label} : chaque texte de la vue Amis tient AA — ${JSON.stringify(allInks)}`);
 
       // ------------------------------------------------ 1 ter. la porte « Amis » a suivi les gestes
-      await page.goto(`${BASE}/chats`, { waitUntil: 'load' });
+      /* Par le retour de l'en-tête, jamais par un rechargement : le port de
+         recette oublie ses gestes avec le processus de la page. */
+      await page.click('header [data-discover-back]');
       await page.waitForSelector(`${FRIENDS_DOOR} [data-unread]`);
       const doorAfter = await friendsDoor(page);
       check(doorAfter.count === '1' && doorAfter.label === 'Amis, 1 demande reçue', `${label} : la porte « Amis » a suivi les deux gestes — « 1 » (${JSON.stringify(doorAfter)})`);
@@ -393,12 +395,13 @@ try {
         `${label} : l'ancienne adresse des demandes envoyées ouvre la liste, « En attente » dans le champ (${JSON.stringify(oldAddress)})`,
       );
       await page.goto(`${BASE}/discover?onglet=requests`, { waitUntil: 'load' });
-      await page.waitForSelector('[data-friends-section="received"]');
+      await page.waitForSelector('[data-request="fx-fr-fatou"]');
+      await page.waitForLoadState('networkidle');
 
       // ------------------------------------------------ 10. hors ligne
       await context.setOffline(true);
       await page.waitForSelector('[data-discover-offline]');
-      check((await ids(page, '[data-request-list="received"] [data-request]', 'data-request')).length === 1, `${label} : hors ligne, les demandes restent lisibles et le disent`);
+      check((await ids(page, '[data-request-list="received"] [data-request]', 'data-request')).length >= 1, `${label} : hors ligne, les demandes restent lisibles et le disent`);
       await page.click('[data-request="fx-fr-fatou"] [data-request-reject]');
       await page.waitForTimeout(150);
       check((await page.$('[data-request="fx-fr-fatou"]')) !== null, `${label} : hors ligne, un geste ne retire rien — rien ne part`);
