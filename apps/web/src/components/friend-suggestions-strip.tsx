@@ -1,0 +1,145 @@
+import type { FriendSuggestion } from '@meeshy/shared/types/friend-suggestions';
+import { colorForName } from '@meeshy/shared/utils/conversation-colors';
+
+import { Avatar } from '@/components/avatar';
+import { Glyph } from '@/components/glyph';
+import { primaryReasonOf, personOfSuggestion } from '@/lib/api/friend-suggestions';
+import { personNameOf, type Relationship } from '@/lib/discover/view';
+import { suggestionReasonLabel } from '@/lib/discover/suggestion-reason';
+import { translate } from '@/lib/i18n-catalog';
+import type { InterfaceLanguage } from '@/lib/interface-language';
+import { initialsOf } from '@/lib/view/conversation';
+import { ConnectionAction, type ConnectionHandlers } from '@/routes/discover-parts';
+import { Link } from '@/routes/route-table';
+
+/**
+ * **LA BANDE DES SUGGESTIONS D'AMIS** (#21316) — sous les actions de démarrage
+ * de la liste : une carte par personne proposée aujourd'hui, puis « Voir
+ * tout », qui ouvre la vue Amis.
+ *
+ * **Défilement NATIF** : une liste en rangée qui défile sur son axe en ligne,
+ * aimantée par `scroll-snap` (`proximity` : la bande ne retient personne) et
+ * bornée par `overscroll-behavior-x` (arriver au bout ne lance pas le retour
+ * arrière du navigateur). Aucun script ne déplace rien : la tabulation fait
+ * défiler la carte focalisée dans le champ, et un lecteur d'écran lit une
+ * liste nommée dont chaque entrée porte un lien (le profil) et deux boutons.
+ *
+ * **Le geste de la carte est celui de la recherche** (`ConnectionAction`) :
+ * « Ajouter » devient « En attente » à l'instant où la demande entre dans le
+ * panier des envoyées, et redevient « Ajouter » si l'envoi échoue.
+ */
+export const SUGGESTION_CARD_WIDTH = 152;
+
+const INK = 'var(--color-ios-ink)';
+const INK_2 = 'var(--color-ios-ink-2)';
+const BRAND = 'var(--color-ios-brand)';
+const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
+const CARD_STYLE = { width: SUGGESTION_CARD_WIDTH, scrollSnapAlign: 'start', backgroundColor: 'var(--color-ios-card)', border: '1px solid var(--color-edge)' } as const;
+
+export type SuggestionRow = { readonly suggestion: FriendSuggestion; readonly relationship: Relationship };
+
+function SuggestionCard({
+  language,
+  row,
+  handlers,
+  onDismiss,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly row: SuggestionRow;
+  readonly handlers: ConnectionHandlers;
+  readonly onDismiss: (suggestion: FriendSuggestion) => void;
+}) {
+  const { suggestion, relationship } = row;
+  const person = personOfSuggestion(suggestion);
+  const name = personNameOf(person, translate(language, 'discover.unknown'));
+  const reason = primaryReasonOf(suggestion.reasons);
+  const identity = (
+    <>
+      <span aria-hidden="true">
+        <Avatar initials={initialsOf(name)} color={colorForName(name)} size={56} name={name} {...(person.avatar === null ? {} : { src: person.avatar })} />
+      </span>
+      <span data-suggestion-name className="w-full truncate text-center text-body font-semibold" style={{ color: INK }}>
+        {name}
+      </span>
+      {reason === null ? null : (
+        <span data-suggestion-reason={reason.kind} className="line-clamp-2 w-full text-center text-caption" style={{ color: INK_2, minHeight: '2lh' }}>
+          {suggestionReasonLabel(language, reason)}
+        </span>
+      )}
+    </>
+  );
+  return (
+    <li data-suggestion={suggestion.id} data-relationship={relationship.kind} className="relative grid shrink-0 justify-items-center gap-1 rounded-hero px-2 pt-3 pb-1" style={CARD_STYLE}>
+      {suggestion.username === '' ? (
+        <span className="grid w-full justify-items-center gap-1">{identity}</span>
+      ) : (
+        <Link
+          to="userProfile"
+          params={{ username: suggestion.username }}
+          draggable={false}
+          data-suggestion-profile
+          className={`grid w-full justify-items-center gap-1 rounded-hero ${FOCUS}`}
+          style={{ outlineColor: BRAND }}
+        >
+          {identity}
+        </Link>
+      )}
+      <ConnectionAction language={language} person={person} name={name} relationship={relationship} handlers={handlers} />
+      <button
+        type="button"
+        data-suggestion-dismiss
+        aria-label={translate(language, 'friends.suggestions.dismissLabel', { name })}
+        onClick={() => onDismiss(suggestion)}
+        className={`absolute top-0 end-0 grid size-11 place-items-center rounded-full ${FOCUS}`}
+        style={{ color: INK_2, outlineColor: BRAND }}
+      >
+        <Glyph name="x" size={14} />
+      </button>
+    </li>
+  );
+}
+
+export function FriendSuggestionsStrip({
+  language,
+  rows,
+  handlers,
+  onDismiss,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly rows: readonly SuggestionRow[];
+  readonly handlers: ConnectionHandlers;
+  readonly onDismiss: (suggestion: FriendSuggestion) => void;
+}) {
+  if (rows.length === 0) return null;
+  const title = translate(language, 'friends.section.suggestions');
+  return (
+    <section data-friend-suggestions aria-label={title} className="grid gap-2 pt-4">
+      <h2 className="px-4 text-caption font-semibold uppercase" style={{ color: INK_2 }}>
+        {title}
+      </h2>
+      <ul
+        data-friend-suggestions-track
+        className="scrollbar-none flex gap-2 overflow-x-auto px-4 pb-1"
+        style={{ scrollSnapType: 'x proximity', scrollPaddingInline: 16, overscrollBehaviorX: 'contain', touchAction: 'pan-x pan-y' }}
+      >
+        {rows.map((row) => (
+          <SuggestionCard key={row.suggestion.id} language={language} row={row} handlers={handlers} onDismiss={onDismiss} />
+        ))}
+        <li className="grid shrink-0" style={{ width: SUGGESTION_CARD_WIDTH, scrollSnapAlign: 'start' }}>
+          <Link
+            to="discover"
+            draggable={false}
+            data-suggestions-see-all
+            className={`btn-press grid h-full place-content-center justify-items-center gap-2 rounded-hero px-2 py-3 text-body font-semibold ${FOCUS}`}
+            style={{ color: BRAND, border: '1px solid var(--color-edge)', outlineColor: BRAND, minHeight: 44 }}
+          >
+            <span className="grid size-11 place-items-center rounded-full" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 14%, transparent)' }}>
+              <Glyph name="users" size={20} />
+            </span>
+            {translate(language, 'friends.suggestions.seeAll')}
+          </Link>
+        </li>
+      </ul>
+    </section>
+  );
+}

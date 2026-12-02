@@ -29,6 +29,7 @@ import frVerifyEmail from './catalog-fr-verify-email';
 import frDevicePush from './catalog-fr-device-push';
 import frPassword from './catalog-fr-password';
 import frAccounts from './catalog-fr-accounts';
+import frFriends from './catalog-fr-friends';
 import frSettingsStrata from './catalog-fr-settings-strata';
 import frCall from './catalog-fr-call';
 import frRowActions from './catalog-fr-row-actions';
@@ -216,6 +217,7 @@ const fr = {
   ...frPassword,
   ...frDevicePush,
   ...frAccounts,
+  ...frFriends,
   ...frSettingsStrata,
   ...frCall,
   ...frRowActions,
@@ -254,7 +256,6 @@ const fr = {
   'root.menu.links': 'Mes liens',
   'root.menu.notifications': 'Notifications',
   'root.menu.calls': 'Appels',
-  'root.menu.discover': 'Découvrir',
   'root.menu.communities': 'Communautés',
   'root.menu.settings': 'Réglages',
   'root.menu.profile': 'Profil',
@@ -587,13 +588,8 @@ const fr = {
   'calls.loading': 'Chargement du journal d’appels',
   'calls.allLoaded': 'Les appels des trois derniers mois sont tous chargés',
 
-  'discover.tabs': 'Rubriques de la découverte',
-  'discover.tab.discover': 'Découvrir',
-  'discover.tab.requests': 'Demandes',
   'discover.tab.blocked': 'Bloqués',
   'discover.tab.circles': 'Cercles',
-  'discover.tab.requests.count.one': 'Demandes, {count} reçue',
-  'discover.tab.requests.count.other': 'Demandes, {count} reçues',
   'discover.invite.title': 'Inviter par e-mail',
   'discover.invite.placeholder': 'Adresse e-mail',
   'discover.invite.send': 'Envoyer',
@@ -617,12 +613,7 @@ const fr = {
   'discover.connection.blocked': 'Bloqué',
   'discover.connection.acceptLabel': 'Accepter la demande de {name}',
   'discover.connection.rejectLabel': 'Refuser la demande de {name}',
-  'discover.requests.filters': 'Filtrer les demandes',
-  'discover.requests.received': 'Reçues',
-  'discover.requests.sent': 'Envoyées',
   'discover.requests.cancel': 'Annuler',
-  'discover.requests.empty.received.title': 'Aucune demande reçue',
-  'discover.requests.empty.sent.title': 'Aucune demande envoyée',
   'discover.blocked.unblock': 'Débloquer',
   'discover.blocked.unblockLabel': 'Débloquer {name}',
   'discover.blocked.confirm.title': 'Débloquer ?',
@@ -658,8 +649,6 @@ const fr = {
      annoncer. La forme « Publications ajoutées : {count} » évite l'accord de
      pluriel dans les sept langues — un seul libellé pour 1 comme pour 12. */
 
-  'a11y.floating.rung.discover.requests.one': 'Découvrir, {count} demande reçue',
-  'a11y.floating.rung.discover.requests.other': 'Découvrir, {count} demandes reçues',
   'a11y.floating.rung.game.chest-ready': 'Ma Légende, Offrande prête',
   'a11y.floating.rung.game.flame-at-risk': 'Ma Légende, Flamme en danger',
   'a11y.floating.rung.game.both': 'Ma Légende, Offrande prête, Flamme en danger',

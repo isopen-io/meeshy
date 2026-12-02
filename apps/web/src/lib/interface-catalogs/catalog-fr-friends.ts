@@ -1,0 +1,34 @@
+/**
+ * LA VUE AMIS, SES SUGGESTIONS ET LES PORTES D'EN-TÊTE (#21315, #21316, #21317) —
+ * tranche du catalogue `catalog-fr.ts`, extraite pour tenir le budget de
+ * taille : le catalogue la RÉPAND.
+ */
+const frFriends = {
+  'friends.title': 'Amis',
+  'friends.door.requests.one': 'Amis, {count} demande reçue',
+  'friends.door.requests.other': 'Amis, {count} demandes reçues',
+  'list.header.map': 'Carte des amis',
+  'friends.back': 'Revenir aux amis',
+  'friends.section.toAnswer': 'À répondre',
+  'friends.section.suggestions': 'Suggestions',
+  'friends.suggestions.seeAll': 'Voir tout',
+  'friends.suggestions.dismissLabel': 'Ne plus suggérer {name}',
+  'friends.suggestions.message': 'Écrire',
+  'friends.suggestions.messageLabel': 'Écrire à {name}',
+  'friends.reason.inYourContacts': 'Dans vos contacts',
+  'friends.reason.hasYouInContacts': 'Vous a dans ses contacts',
+  'friends.reason.mutualFriends.one': '{count} ami en commun',
+  'friends.reason.mutualFriends.other': '{count} amis en commun',
+  'friends.reason.inAFriendsContacts.one': 'Dans les contacts d’un ami',
+  'friends.reason.inAFriendsContacts.other': 'Dans les contacts de {count} amis',
+  'friends.reason.sharedCommunity.named': 'Aussi dans {name}',
+  'friends.reason.sharedCommunity.one': '{count} communauté en commun',
+  'friends.reason.sharedCommunity.other': '{count} communautés en commun',
+  'friends.reason.sharedLanguage': 'Parle {language}',
+  'friends.empty.title': 'Rien à traiter pour l’instant',
+  'discover.announce.dismissed': 'Suggestion écartée',
+  'discover.announce.dismissFailed': 'La suggestion n’a pas pu être écartée',
+  'discover.announce.messageFailed': 'La conversation n’a pas pu s’ouvrir',
+} as const;
+
+export default frFriends;

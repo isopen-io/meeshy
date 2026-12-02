@@ -8,6 +8,7 @@ import ptVerifyEmail from './catalog-pt-verify-email';
 import ptDevicePush from './catalog-pt-device-push';
 import ptPassword from './catalog-pt-password';
 import ptAccounts from './catalog-pt-accounts';
+import ptFriends from './catalog-pt-friends';
 import ptSettingsStrata from './catalog-pt-settings-strata';
 import ptCall from './catalog-pt-call';
 import ptRowActions from './catalog-pt-row-actions';
@@ -231,6 +232,7 @@ const pt = {
   ...ptPassword,
   ...ptDevicePush,
   ...ptAccounts,
+  ...ptFriends,
   ...ptSettingsStrata,
   ...ptCall,
   ...ptRowActions,
@@ -269,7 +271,6 @@ const pt = {
   'root.menu.links': 'Meus links',
   'root.menu.notifications': 'Notificações',
   'root.menu.calls': 'Chamadas',
-  'root.menu.discover': 'Descobrir',
   'root.menu.communities': 'Comunidades',
   'root.menu.settings': 'Ajustes',
   'root.menu.profile': 'Perfil',
@@ -594,13 +595,8 @@ const pt = {
   'calls.loading': 'Carregando o histórico de chamadas',
   'calls.allLoaded': 'Todas as chamadas dos últimos três meses foram carregadas',
 
-  'discover.tabs': 'Seções de descoberta',
-  'discover.tab.discover': 'Descobrir',
-  'discover.tab.requests': 'Pedidos',
   'discover.tab.blocked': 'Bloqueados',
   'discover.tab.circles': 'Círculos',
-  'discover.tab.requests.count.one': 'Pedidos, {count} recebido',
-  'discover.tab.requests.count.other': 'Pedidos, {count} recebidos',
   'discover.invite.title': 'Convidar por e-mail',
   'discover.invite.placeholder': 'Endereço de e-mail',
   'discover.invite.send': 'Enviar',
@@ -624,12 +620,7 @@ const pt = {
   'discover.connection.blocked': 'Bloqueado',
   'discover.connection.acceptLabel': 'Aceitar o pedido de {name}',
   'discover.connection.rejectLabel': 'Recusar o pedido de {name}',
-  'discover.requests.filters': 'Filtrar os pedidos',
-  'discover.requests.received': 'Recebidos',
-  'discover.requests.sent': 'Enviados',
   'discover.requests.cancel': 'Cancelar',
-  'discover.requests.empty.received.title': 'Nenhum pedido recebido',
-  'discover.requests.empty.sent.title': 'Nenhum pedido enviado',
   'discover.blocked.unblock': 'Desbloquear',
   'discover.blocked.unblockLabel': 'Desbloquear {name}',
   'discover.blocked.confirm.title': 'Desbloquear?',
@@ -657,8 +648,6 @@ const pt = {
   'discover.announce.offline': 'Sem conexão: nada foi enviado.',
 
 
-  'a11y.floating.rung.discover.requests.one': 'Descobrir, {count} pedido recebido',
-  'a11y.floating.rung.discover.requests.other': 'Descobrir, {count} pedidos recebidos',
   'a11y.floating.rung.game.chest-ready': 'Minha Lenda, Oferenda pronta',
   'a11y.floating.rung.game.flame-at-risk': 'Minha Lenda, Chama em perigo',
   'a11y.floating.rung.game.both': 'Minha Lenda, Oferenda pronta, Chama em perigo',

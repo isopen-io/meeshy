@@ -1,0 +1,174 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { resetFixtureFriendSuggestionsForTests } from '@/lib/api/fixtures-friend-suggestions';
+import { resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
+import { FRIENDS_QUERY_PREFIX, friendRequestsQueryKey, type FriendRequestsData } from '@/lib/api/friend-requests';
+import { FRIEND_SUGGESTIONS_QUERY_KEY, type FriendSuggestionsResponse } from '@/lib/api/friend-suggestions';
+import { appQueryClient } from '@/lib/api/query-client';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { createRouter, navigate } from '@/lib/router';
+
+/**
+ * LA VUE AMIS, MONTÉE (#21317) — `/discover` sur le port de recette (trois
+ * demandes reçues, une envoyée, trois suggestions) : UNE liste sans onglets,
+ * ses sections dans l'ordre, absentes quand elles sont vides, et les anciennes
+ * adresses d'onglet qui ouvrent toujours le bon endroit.
+ */
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+beforeAll(async () => {
+  ensureHappyDomRegistered({ url: 'http://localhost/' });
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await loadInterfaceCatalog('fr');
+});
+
+afterAll(async () => {
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
+  await releaseHappyDomIfRegistered();
+});
+
+let container: HTMLDivElement;
+let root: Root;
+
+afterEach(() => {
+  act(() => {
+    root.unmount();
+  });
+  container.remove();
+  appQueryClient.removeQueries({ queryKey: FRIENDS_QUERY_PREFIX });
+  resetFixtureFriendsForTests();
+  resetFixtureFriendSuggestionsForTests();
+});
+
+async function attendre(condition: () => boolean): Promise<void> {
+  for (let i = 0; i < 150 && !condition(); i += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+}
+
+async function ouvrir(address: string): Promise<void> {
+  const { Router } = createRouter({ discover: { pattern: '/discover', screen: () => import('./discover') } }, () => <p>absent</p>);
+  navigate(address, true);
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => {
+    root.render(<Router wrap={(children) => children} skeleton={null} />);
+  });
+  await attendre(() => container.querySelector('[data-discover-panel]') !== null);
+}
+
+const sections = () => [...container.querySelectorAll('[data-friends-section]')].map((el) => el.getAttribute('data-friends-section'));
+const section = (name: string) => container.querySelector(`[data-friends-section="${name}"]`);
+const rows = (name: string, selector: string) => [...(section(name)?.querySelectorAll(selector) ?? [])];
+
+describe('la vue Amis est une liste, sans onglets', () => {
+  test('la recherche en tête, puis « À répondre », « Suggestions », « En attente », dans cet ordre', async () => {
+    await ouvrir('/discover');
+    await attendre(() => sections().length === 3);
+
+    expect(container.querySelector('[role="tablist"]')).toBeNull();
+    expect(container.querySelector('[role="tab"]')).toBeNull();
+    expect(container.querySelector('h1')?.textContent).toBe('Amis');
+    expect(sections()).toEqual(['received', 'suggestions', 'sent']);
+    expect([...container.querySelectorAll('[data-friends-section] h2')].map((h) => h.textContent)).toEqual(['À répondre', 'Suggestions', 'En attente']);
+    const search = container.querySelector('[data-discover-search]');
+    expect(search).not.toBeNull();
+    expect(search?.compareDocumentPosition(section('received') as Element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(rows('received', '[data-request]')).toHaveLength(3);
+    expect(rows('suggestions', '[data-suggestion]').map((el) => el.getAttribute('data-suggestion'))).toEqual(['u-selma', 'u-tiago', 'u-nora']);
+    expect(rows('sent', '[data-request]')).toHaveLength(1);
+    expect(container.querySelector('[data-discover-invite]')).not.toBeNull();
+    expect(container.querySelector('[data-presence]')).toBeNull();
+  });
+
+  test('une section vide n’existe pas : ni titre, ni liste', async () => {
+    appQueryClient.setQueryData<FriendSuggestionsResponse>(FRIEND_SUGGESTIONS_QUERY_KEY, { day: '2026-12-02', dailyLimit: 1, refreshesAt: '2026-12-03T00:00:00.000Z', suggestions: [] });
+    appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('sent'), { pages: [{ requests: [], nextCursor: null }], pageParams: [null] });
+    await ouvrir('/discover');
+    await attendre(() => sections().length > 0);
+
+    expect(sections()).toEqual(['received']);
+    expect(container.textContent).not.toContain('Suggestions');
+    expect(container.textContent).not.toContain('En attente');
+  });
+
+  test('rien à traiter : un état vide dessiné, la recherche et l’invitation restent', async () => {
+    const empty: FriendRequestsData = { pages: [{ requests: [], nextCursor: null }], pageParams: [null] };
+    appQueryClient.setQueryData<FriendSuggestionsResponse>(FRIEND_SUGGESTIONS_QUERY_KEY, { day: '2026-12-02', dailyLimit: 1, refreshesAt: '2026-12-03T00:00:00.000Z', suggestions: [] });
+    appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('sent'), empty);
+    appQueryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey('received'), empty);
+    await ouvrir('/discover');
+    await attendre(() => container.querySelector('[data-discover-empty="friends"]') !== null);
+
+    expect(sections()).toEqual([]);
+    expect(container.querySelector('[data-discover-empty="friends"]')?.textContent).toContain('Rien à traiter pour l’instant');
+    expect(container.querySelector('[data-discover-search]')).not.toBeNull();
+    expect(container.querySelector('[data-discover-invite]')).not.toBeNull();
+  });
+});
+
+describe('les gestes de la section « Suggestions »', () => {
+  test('« Ajouter » : la personne reste à sa place, « En attente », sans doublon dans la section du bas', async () => {
+    await ouvrir('/discover');
+    await attendre(() => sections().length === 3);
+    act(() => {
+      (section('suggestions')?.querySelector('[data-suggestion="u-selma"] [data-connection="none"]') as HTMLButtonElement).click();
+    });
+    await attendre(() => section('suggestions')?.querySelector('[data-suggestion="u-selma"]')?.getAttribute('data-relationship') === 'pendingSent');
+
+    expect(section('suggestions')?.querySelector('[data-suggestion="u-selma"]')?.textContent).toContain('En attente');
+    expect(rows('sent', '[data-request]')).toHaveLength(1);
+    expect(section('sent')?.textContent).not.toContain('Selma Okoye');
+  });
+
+  test('écarter retire la ligne ; la dernière écartée, la section disparaît', async () => {
+    await ouvrir('/discover');
+    await attendre(() => sections().length === 3);
+    for (const id of ['u-selma', 'u-tiago', 'u-nora']) {
+      act(() => {
+        (section('suggestions')?.querySelector(`[data-suggestion="${id}"] [data-suggestion-dismiss]`) as HTMLButtonElement).click();
+      });
+      await attendre(() => container.querySelector(`[data-suggestion="${id}"]`) === null);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      });
+    }
+    expect(sections()).toEqual(['received', 'sent']);
+  });
+});
+
+describe('les adresses d’avant restent servies', () => {
+  test('`?onglet=requests` ouvre la liste entière, « À répondre » comprise', async () => {
+    await ouvrir('/discover?onglet=requests');
+    await attendre(() => sections().length === 3);
+    expect(container.querySelector('[data-discover-panel]')?.getAttribute('data-discover-panel')).toBe('friends');
+    expect(sections()).toContain('received');
+  });
+
+  test('`?onglet=requests&demandes=sent` ouvre la liste, « En attente » comprise', async () => {
+    await ouvrir('/discover?onglet=requests&demandes=sent');
+    await attendre(() => sections().length === 3);
+    expect(sections()).toContain('sent');
+  });
+
+  test('`?onglet=blocked` ouvre les bloqués, sous leur titre, avec un retour vers la vue Amis', async () => {
+    await ouvrir('/discover?onglet=blocked');
+    await attendre(() => container.querySelector('[data-blocked]') !== null);
+    expect(container.querySelector('[data-discover-panel]')?.getAttribute('data-discover-panel')).toBe('blocked');
+    expect(container.querySelector('h1')?.textContent).toBe('Bloqués');
+    expect(container.querySelector('[data-discover-back]')?.getAttribute('href')).toBe('/discover');
+    expect(sections()).toEqual([]);
+  });
+
+  test('`?onglet=circles` ouvre les cercles', async () => {
+    await ouvrir('/discover?onglet=circles');
+    expect(container.querySelector('[data-discover-panel]')?.getAttribute('data-discover-panel')).toBe('circles');
+    expect(container.querySelector('h1')?.textContent).toBe('Cercles');
+  });
+});

@@ -8,6 +8,7 @@ import itVerifyEmail from './catalog-it-verify-email';
 import itDevicePush from './catalog-it-device-push';
 import itPassword from './catalog-it-password';
 import itAccounts from './catalog-it-accounts';
+import itFriends from './catalog-it-friends';
 import itSettingsStrata from './catalog-it-settings-strata';
 import itCall from './catalog-it-call';
 import itRowActions from './catalog-it-row-actions';
@@ -227,6 +228,7 @@ const it = {
   ...itPassword,
   ...itDevicePush,
   ...itAccounts,
+  ...itFriends,
   ...itSettingsStrata,
   ...itCall,
   ...itRowActions,
@@ -265,7 +267,6 @@ const it = {
   'root.menu.links': 'I miei link',
   'root.menu.notifications': 'Notifiche',
   'root.menu.calls': 'Chiamate',
-  'root.menu.discover': 'Scopri',
   'root.menu.communities': 'Community',
   'root.menu.settings': 'Impostazioni',
   'root.menu.profile': 'Profilo',
@@ -590,13 +591,8 @@ const it = {
   'calls.loading': 'Caricamento del registro chiamate',
   'calls.allLoaded': 'Tutte le chiamate degli ultimi tre mesi sono caricate',
 
-  'discover.tabs': 'Sezioni di Scopri',
-  'discover.tab.discover': 'Scopri',
-  'discover.tab.requests': 'Richieste',
   'discover.tab.blocked': 'Bloccati',
   'discover.tab.circles': 'Cerchie',
-  'discover.tab.requests.count.one': 'Richieste, {count} ricevuta',
-  'discover.tab.requests.count.other': 'Richieste, {count} ricevute',
   'discover.invite.title': 'Invita via email',
   'discover.invite.placeholder': 'Indirizzo email',
   'discover.invite.send': 'Invia',
@@ -620,12 +616,7 @@ const it = {
   'discover.connection.blocked': 'Bloccato',
   'discover.connection.acceptLabel': 'Accetta la richiesta di {name}',
   'discover.connection.rejectLabel': 'Rifiuta la richiesta di {name}',
-  'discover.requests.filters': 'Filtra le richieste',
-  'discover.requests.received': 'Ricevute',
-  'discover.requests.sent': 'Inviate',
   'discover.requests.cancel': 'Annulla',
-  'discover.requests.empty.received.title': 'Nessuna richiesta ricevuta',
-  'discover.requests.empty.sent.title': 'Nessuna richiesta inviata',
   'discover.blocked.unblock': 'Sblocca',
   'discover.blocked.unblockLabel': 'Sblocca {name}',
   'discover.blocked.confirm.title': 'Sbloccare?',
@@ -653,8 +644,6 @@ const it = {
   'discover.announce.offline': 'Offline: non è stato inviato nulla.',
 
 
-  'a11y.floating.rung.discover.requests.one': 'Scopri, {count} richiesta ricevuta',
-  'a11y.floating.rung.discover.requests.other': 'Scopri, {count} richieste ricevute',
   'a11y.floating.rung.game.chest-ready': 'La mia Leggenda, Offerta pronta',
   'a11y.floating.rung.game.flame-at-risk': 'La mia Leggenda, Fiamma in pericolo',
   'a11y.floating.rung.game.both': 'La mia Leggenda, Offerta pronta, Fiamma in pericolo',

@@ -15,6 +15,7 @@ import {
   type FriendRequestsDeps,
   type PersonSummary,
 } from './friend-requests';
+import { FRIEND_SUGGESTIONS_QUERY_KEY, dismissFriendSuggestion, type FriendSuggestionsResponse } from './friend-suggestions';
 
 /**
  * **LES GESTES D'AMITIÉ, OPTIMISTES ET IDEMPOTENTS** (#6363) — CLAUDE.md §
@@ -358,6 +359,28 @@ export function performUnblock({ person, deps }: { readonly person: PersonSummar
     patchProfileBlocked(deps.queryClient, person.id, false);
 
     const result = await unblockUser(deps, person.id);
+    if (!result.ok) {
+      restore(deps.queryClient, snapshot);
+      return 'failed';
+    }
+    return 'done';
+  });
+}
+
+/**
+ * **ÉCARTER UNE SUGGESTION** (#21316) — la carte quitte la bande et la vue
+ * Amis au geste ; la passerelle ne la reproposera pas avant son délai. Un
+ * échec la remet à sa place.
+ */
+export function performDismissSuggestion({ userId, deps }: { readonly userId: string; readonly deps: FriendActionDeps }): Promise<FriendActionOutcome> {
+  return once(`dismiss:${userId}`, async () => {
+    if (!deps.isOnline()) return 'offline';
+    const snapshot = snapshotOf(deps.queryClient, [FRIEND_SUGGESTIONS_QUERY_KEY]);
+    deps.queryClient.setQueryData<FriendSuggestionsResponse>(FRIEND_SUGGESTIONS_QUERY_KEY, (data) =>
+      data === undefined ? data : { ...data, suggestions: data.suggestions.filter((suggestion) => suggestion.id !== userId) },
+    );
+
+    const result = await dismissFriendSuggestion(deps, userId);
     if (!result.ok) {
       restore(deps.queryClient, snapshot);
       return 'failed';
