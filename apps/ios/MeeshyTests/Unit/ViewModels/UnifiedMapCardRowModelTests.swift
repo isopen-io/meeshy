@@ -66,6 +66,32 @@ final class UnifiedMapCardRowModelTests: XCTestCase {
         XCTAssertEqual(scrolled, stride, accuracy: 0.001, "en RTL la première fiche est à droite")
     }
 
+    func test_scrolledFromOffset_leftToRight_isTheOffset() {
+        let scrolled = UnifiedMapCardRow.scrolled(contentOffsetX: stride, metrics: metrics, count: 3,
+                                                  containerWidth: 390, isRightToLeft: false)
+
+        XCTAssertEqual(scrolled, stride, accuracy: 0.001)
+    }
+
+    func test_scrolledFromOffset_rightToLeft_countsFromTheFarEnd() {
+        let contentWidth = UnifiedMapCardRow.contentWidth(metrics: metrics, count: 3)
+
+        let atStart = UnifiedMapCardRow.scrolled(contentOffsetX: contentWidth - 390, metrics: metrics, count: 3,
+                                                 containerWidth: 390, isRightToLeft: true)
+        let oneCardIn = UnifiedMapCardRow.scrolled(contentOffsetX: contentWidth - 390 - stride, metrics: metrics,
+                                                   count: 3, containerWidth: 390, isRightToLeft: true)
+
+        XCTAssertEqual(atStart, 0, accuracy: 0.001)
+        XCTAssertEqual(oneCardIn, stride, accuracy: 0.001)
+    }
+
+    func test_contentWidth_threeCards_holdsCardsGapsAndBothInsets() {
+        let width = UnifiedMapCardRow.contentWidth(metrics: metrics, count: 3)
+
+        XCTAssertEqual(width, 3 * metrics.cardWidth + 2 * metrics.spacing + 2 * metrics.inset, accuracy: 0.001)
+        XCTAssertEqual(UnifiedMapCardRow.contentWidth(metrics: metrics, count: 0), 0)
+    }
+
     func test_settledId_secondCardCentered_namesThatPerson() {
         let id = UnifiedMapCardRow.settledId(scrolled: stride, metrics: metrics, rail: ["a", "b", "c"])
 
