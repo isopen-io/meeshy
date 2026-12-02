@@ -1,0 +1,148 @@
+/* LE GROUPE DE PASTILLES DE COULEUR (K07) — un choix unique, la courante cerclée.
+   Aucun verre ici, aucune couleur en dur : les remplissages viennent de l'hôte, l'encre
+   et le filet des jetons. Le cercle de la courante n'anime que `opacity` et `transform`.
+   Mesures : fiche docs/product/kit/K07-MeeshyColorDots.md § 6. */
+@layer components {
+  .kit-color-dots {
+    --kit-color-dots-ink: var(--color-on-media);
+    --kit-color-dots-hair: 0.25;
+    --kit-color-dots-glyph: var(--ios-indigo-950);
+
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0;
+    min-inline-size: 0;
+  }
+
+  .kit-color-dots[data-tone='theme'] {
+    --kit-color-dots-ink: var(--color-ios-ink);
+  }
+
+  .kit-color-dots[data-disabled='true'] {
+    opacity: 0.4;
+  }
+
+  .kit-color-dots__scroll {
+    min-inline-size: 0;
+    inline-size: auto;
+    margin-inline: calc(var(--kit-color-dots-inset) * -1);
+    padding-inline: var(--kit-color-dots-inset);
+  }
+
+  .kit-color-dots[data-layout='row'] .kit-color-dots__scroll {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .kit-color-dots[data-layout='row'][data-overflows='true'] .kit-color-dots__scroll {
+    mask-image: linear-gradient(to right, var(--color-on-media) 82%, transparent 100%);
+  }
+
+  .kit-color-dots[data-layout='row'][data-overflows='true'][dir='rtl'] .kit-color-dots__scroll {
+    mask-image: linear-gradient(to left, var(--color-on-media) 82%, transparent 100%);
+  }
+
+  .kit-color-dots__group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-inline: 0;
+    inline-size: max-content;
+    max-inline-size: 100%;
+  }
+
+  .kit-color-dots[data-layout='row'] .kit-color-dots__group {
+    flex-wrap: nowrap;
+  }
+
+  .kit-color-dots__trailing {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-inline-size: var(--kit-color-dots-cell);
+    min-block-size: var(--kit-color-dots-cell);
+  }
+
+  .kit-color-dots__cell {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    box-sizing: border-box;
+    inline-size: var(--kit-color-dots-cell);
+    block-size: var(--kit-color-dots-cell);
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    appearance: none;
+  }
+
+  .kit-color-dots__cell:disabled {
+    cursor: default;
+  }
+
+  .kit-color-dots__cell:focus-visible {
+    outline: 2.5px solid var(--color-ios-ink);
+    outline-offset: 2px;
+    border-radius: 50%;
+  }
+
+  .kit-color-dots__disc {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: var(--kit-color-dots-dot);
+    block-size: var(--kit-color-dots-dot);
+    border-radius: 50%;
+    color: var(--kit-color-dots-glyph);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-on-media) calc(var(--kit-color-dots-hair) * 100%), transparent);
+  }
+
+  .kit-color-dots__disc[data-fill='hollow'] {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kit-color-dots-ink) calc(var(--kit-color-dots-hair) * 100%), transparent);
+  }
+
+  .kit-color-dots__cell:hover:not(:disabled) .kit-color-dots__disc {
+    --kit-color-dots-hair: 0.6;
+  }
+
+  .kit-color-dots__cell[data-glyph-ink='on-media'] .kit-color-dots__disc {
+    color: var(--color-on-media);
+  }
+
+  .kit-color-dots__glyph {
+    font-size: calc(var(--kit-color-dots-dot) * 0.45);
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .kit-color-dots__ring {
+    position: absolute;
+    inset: calc(var(--kit-color-dots-ring-offset) * -1);
+    border: 2px solid var(--kit-color-dots-ink);
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+    transform: scale(0.8);
+    transition: opacity 200ms ease-out, transform 200ms ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kit-color-dots__ring {
+      transition: none;
+    }
+  }
+
+  .kit-color-dots__scroll::-webkit-scrollbar {
+    display: none;
+  }
+}
