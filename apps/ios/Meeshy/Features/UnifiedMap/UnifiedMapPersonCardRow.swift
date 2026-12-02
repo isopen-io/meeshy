@@ -99,6 +99,7 @@ struct UnifiedMapPersonCardRow: View {
                 .equatable()
                 .padding(MeeshySpacing.lg)
                 .frame(width: width, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)
                 .background(GeometryReader { measured in
                     Color.clear.preference(key: UnifiedMapCardHeightKey.self, value: measured.size.height)
                 })
