@@ -74,6 +74,10 @@ final class UnifiedMapDensityLoaderTests: XCTestCase {
         UnifiedMapFixtures.typed(latitude, post: post, reel: reel, story: story)
     }
 
+    private func grid(_ cells: [NearbyDensityCell], _ cellSize: NearbyDensityCellSize = .city) -> UnifiedMapDensityGrid {
+        UnifiedMapDensityGrid(cells: cells.map(\.unified), cellSize: cellSize)
+    }
+
     private func waitUntil(_ condition: @escaping @MainActor () -> Bool) async -> Bool {
         await UnifiedMapFixtures.waitUntil(condition)
     }
@@ -141,9 +145,29 @@ final class UnifiedMapDensityLoaderTests: XCTestCase {
         XCTAssertEqual(sut.state, .loaded)
     }
 
+    func test_frameChanged_newMeshPending_keepsPaintedCellsUnderTheirOwnMesh() async {
+        let (sut, service, _) = makeSUT()
+        service.cellsByLatitude[10] = [typed(10, 4, 0, 0)]
+        service.cellsByLatitude[20] = [typed(20, 0, 6, 0)]
+        sut.frameChanged(frame(10, 25), isOffline: false)
+        _ = await waitUntil { sut.state == .loaded }
+        XCTAssertEqual(sut.cellSize, .city)
+        service.heldLatitudes = [20]
+
+        sut.frameChanged(frame(20, 3), isOffline: false)
+        _ = await waitUntil { service.requestedLatitudes == [10, 20] }
+
+        XCTAssertEqual(sut.cells.map(\.latitude), [10])
+        XCTAssertEqual(sut.cellSize, .city, "les cellules encore peintes gardent la maille sous laquelle elles ont été servies")
+        service.heldLatitudes = []
+        let repainted = await waitUntil { sut.cells.map(\.latitude) == [20] }
+        XCTAssertTrue(repainted)
+        XCTAssertEqual(sut.cellSize, .neighborhood)
+    }
+
     func test_frameChanged_offline_neverQueriesAndServesWhatIsKnown() async {
         let (sut, service, store) = makeSUT()
-        store.keep([typed(10, 4, 0, 0).unified], for: frame(10).cacheKey)
+        store.keep(grid([typed(10, 4, 0, 0)]), for: frame(10).cacheKey)
 
         sut.frameChanged(frame(10), isOffline: true)
         try? await Task.sleep(nanoseconds: 80_000_000)
@@ -181,6 +205,7 @@ final class UnifiedMapDensityLoaderTests: XCTestCase {
 
         XCTAssertEqual(reopened.cells.map(\.latitude), [10], "à la réouverture, la dernière densité se peint tout de suite")
         XCTAssertEqual(reopened.state, .cachedStale)
+        XCTAssertEqual(reopened.cellSize, .city, "avec la maille sous laquelle elle a été servie")
         XCTAssertEqual(service.requestedLatitudes, [10])
     }
 
@@ -188,40 +213,40 @@ final class UnifiedMapDensityLoaderTests: XCTestCase {
         let store = UnifiedMapDensityStore()
 
         (0...UnifiedMapDensityStore.capacity).forEach { index in
-            store.keep([typed(Double(index), 3, 0, 0).unified], for: "cadre-\(index)")
+            store.keep(grid([typed(Double(index), 3, 0, 0)]), for: "cadre-\(index)")
         }
 
-        XCTAssertNil(store.cells(for: "cadre-0"))
-        XCTAssertNotNil(store.cells(for: "cadre-1"))
-        XCTAssertNotNil(store.cells(for: "cadre-\(UnifiedMapDensityStore.capacity)"))
+        XCTAssertNil(store.grid(for: "cadre-0"))
+        XCTAssertNotNil(store.grid(for: "cadre-1"))
+        XCTAssertNotNil(store.grid(for: "cadre-\(UnifiedMapDensityStore.capacity)"))
     }
 
     func test_holder_anotherAccount_startsFromAnEmptyStore() {
         let alice = UnifiedMapDensityStoreHolder.store(for: "alice")
-        alice.keep([typed(10, 4, 0, 0).unified], for: "cadre")
+        alice.keep(grid([typed(10, 4, 0, 0)]), for: "cadre")
 
         let bob = UnifiedMapDensityStoreHolder.store(for: "bob")
 
-        XCTAssertNil(bob.cells(for: "cadre"), "la densité servie à un compte ne se montre jamais à un autre")
+        XCTAssertNil(bob.grid(for: "cadre"), "la densité servie à un compte ne se montre jamais à un autre")
         XCTAssertNil(bob.latest)
     }
 
     func test_holder_sameAccount_keepsTheStoreAcrossOpenings() {
         let first = UnifiedMapDensityStoreHolder.store(for: "carol")
-        first.keep([typed(10, 4, 0, 0).unified], for: "cadre")
+        first.keep(grid([typed(10, 4, 0, 0)]), for: "cadre")
 
         let second = UnifiedMapDensityStoreHolder.store(for: "carol")
 
-        XCTAssertEqual(second.cells(for: "cadre")?.map(\.latitude), [10])
+        XCTAssertEqual(second.grid(for: "cadre")?.cells.map(\.latitude), [10])
     }
 
     func test_holder_forget_emptiesTheCurrentStore() {
         let store = UnifiedMapDensityStoreHolder.store(for: "dave")
-        store.keep([typed(10, 4, 0, 0).unified], for: "cadre")
+        store.keep(grid([typed(10, 4, 0, 0)]), for: "cadre")
 
         UnifiedMapDensityStoreHolder.forget()
 
-        XCTAssertNil(UnifiedMapDensityStoreHolder.store(for: "dave").cells(for: "cadre"))
+        XCTAssertNil(UnifiedMapDensityStoreHolder.store(for: "dave").grid(for: "cadre"))
     }
 
     // MARK: - Le cadre

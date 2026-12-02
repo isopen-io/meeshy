@@ -21,6 +21,7 @@ final class UnifiedMapViewModelTests: XCTestCase {
         var authorizationStatus: CLAuthorizationStatus
         var coordinate: CLLocationCoordinate2D?
         var statusAfterPrompt: CLAuthorizationStatus?
+        var holdsFix = false
         private(set) var authorizationRequestCount = 0
         private(set) var fixRequestCount = 0
 
@@ -36,6 +37,9 @@ final class UnifiedMapViewModelTests: XCTestCase {
 
         func currentCoordinate() async -> CLLocationCoordinate2D? {
             fixRequestCount += 1
+            while holdsFix {
+                try? await Task.sleep(nanoseconds: 5_000_000)
+            }
             return coordinate
         }
     }
@@ -373,6 +377,35 @@ final class UnifiedMapViewModelTests: XCTestCase {
         XCTAssertEqual(rig.location.fixRequestCount, 0)
     }
 
+    func test_appeared_fixPending_loadsPeopleWithoutWaitingForIt() async {
+        let location = FakeLocation(status: .authorizedWhenInUse, coordinate: paris)
+        location.holdsFix = true
+        let rig = makeRig(location: location)
+        rig.spy.served = [served("alice")]
+
+        let opening = Task { await rig.sut.appeared() }
+        let reached = await waitUntil { rig.sut.peopleState == .loaded }
+
+        XCTAssertTrue(reached, "un relevé GPS qui tarde ne retient pas le rattrapage des positions")
+        XCTAssertNil(rig.sut.myPosition)
+        location.holdsFix = false
+        await opening.value
+        XCTAssertEqual(rig.sut.myPosition, UnifiedMapPoint(latitude: 48.85, longitude: 2.35))
+    }
+
+    // MARK: - La maille des cellules peintes
+
+    func test_frameChanged_loaded_publishesTheMeshOfThePaintedCells() async {
+        let rig = makeRig()
+        rig.service.cellsByLatitude[10] = [UnifiedMapFixtures.typed(10, post: 4)]
+        XCTAssertNil(rig.sut.cellSize)
+
+        rig.sut.frameChanged(UnifiedMapFixtures.frame(10, radiusKm: 25))
+        _ = await waitUntil { rig.sut.publicationsState == .loaded }
+
+        XCTAssertEqual(rig.sut.cellSize, .city)
+    }
+
     // MARK: - Une couche en échec n'emporte pas l'autre
 
     func test_frameChanged_densityFails_keepsPeopleAndSetsPublicationsError() async {
@@ -465,5 +498,25 @@ final class UnifiedMapViewModelTests: XCTestCase {
         XCTAssertTrue(reloaded)
         XCTAssertEqual(rig.sut.cells.map(\.latitude), [10])
         XCTAssertEqual(rig.sut.people.pins.map(\.id), ["alice"])
+    }
+
+    func test_reachability_sameStateReemitted_neverReloads() async {
+        let rig = makeRig()
+        rig.service.cellsByLatitude[10] = [UnifiedMapFixtures.typed(10, post: 4)]
+        rig.spy.served = [served("alice")]
+        await rig.sut.appeared()
+        rig.sut.frameChanged(UnifiedMapFixtures.frame(10))
+        _ = await waitUntil { rig.sut.publicationsState == .loaded }
+        let network = rig.network
+
+        DispatchQueue.global(qos: .utility).async {
+            network.offlineTransitions.send(false)
+            network.offlineTransitions.send(true)
+        }
+
+        let offline = await waitUntil { rig.sut.isOffline }
+        XCTAssertTrue(offline)
+        XCTAssertEqual(rig.spy.requests, 1, "« en ligne » redit à l'ouverture ne rejoue pas le rattrapage")
+        XCTAssertEqual(rig.service.requestedLatitudes, [10], "ni la densité du cadre")
     }
 }
