@@ -1,6 +1,7 @@
-Meeshy 1.1.9 — community più semplici da gestire, chiamate più stabili.
+Meeshy 1.2.0: i contenuti condivisi diventano schede e una chiamata senza risposta può lasciare un messaggio.
 
-• Gli amministratori di una community possono mettere in pausa il link di ingresso.
-• Chiamate più stabili e sottotitoli dal vivo che arrivano prima.
-• L'alone delle cornici dell'avatar svanisce dolcemente.
-• Nel gioco: la tua prima Lucerna in regalo e l'inizio del tuo primo Sogno.
+• Il link di un post, di un reel o di una storia appare come scheda: inviala con un tocco, aprila nel suo feed e scorri dal bordo per tornare alla conversazione.
+• Nessuno risponde? Lascia un messaggio vocale subito dopo la chiamata.
+• Più account: una notifica apre l'account giusto, senza password.
+• I contenuti incollati o inoltrati hanno una piccola icona ⇲.
+• Nel gioco: la missione «Per te» del momento e tre sfide di gruppo da scegliere ogni settimana.
