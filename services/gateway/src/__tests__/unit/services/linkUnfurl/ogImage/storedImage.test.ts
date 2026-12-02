@@ -30,6 +30,35 @@ describe('La clé qu’une colonne de média désigne', () => {
   });
 });
 
+describe('Une clé sous une racine NON datée que le stockage sert (#21367)', () => {
+  const VIGNETTE = 'snapshots/snapshot_822481cb-944c-4e05-b138-b4ded698a853.jpg';
+
+  it('la vignette d’un média recopié à la publication (`snapshots/…`), nue ou par l’adresse de flux', () => {
+    expect(storageKeyOfMediaUrl(VIGNETTE)).toBe(VIGNETTE);
+    expect(storageKeyOfMediaUrl(`/api/v1/attachments/file/${VIGNETTE}`)).toBe(VIGNETTE);
+    expect(storageKeyOfMediaUrl(`https://gate.meeshy.me/api/v1/attachments/file/${encodeURIComponent(VIGNETTE)}`)).toBe(VIGNETTE);
+  });
+
+  it('une remontée, une adresse tierce, un fichier caché ou une racine que le stockage ne nomme pas restent sans clé', () => {
+    expect(storageKeyOfMediaUrl('snapshots/../../etc/passwd')).toBeNull();
+    expect(storageKeyOfMediaUrl('snapshots/.tus-resumable/envoi')).toBeNull();
+    expect(storageKeyOfMediaUrl('snapshots/')).toBeNull();
+    expect(storageKeyOfMediaUrl('snapshots')).toBeNull();
+    expect(storageKeyOfMediaUrl('/snapshots/x.jpg')).toBeNull();
+    expect(storageKeyOfMediaUrl('https://ailleurs.example/snapshots/x.jpg')).toBeNull();
+    expect(storageKeyOfMediaUrl('ailleurs.example/x.jpg')).toBeNull();
+    expect(storageKeyOfMediaUrl('etc/passwd')).toBeNull();
+  });
+
+  it('le chargeur lit la vignette sous `snapshots/`', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'og-snap-'));
+    mkdirSync(path.join(root, 'snapshots'), { recursive: true });
+    writeFileSync(path.join(root, VIGNETTE), Buffer.from('vignette du réel'));
+    const load = storedMediaImageLoader({ uploadRoot: root, mirror: null, atRest: null });
+    expect((await load({ key: storageKeyOfMediaUrl(VIGNETTE) as string, width: null, height: null }))?.toString()).toBe('vignette du réel');
+  });
+});
+
 describe('Le chargeur', () => {
   const racine = () => {
     const root = mkdtempSync(path.join(tmpdir(), 'og-stored-'));

@@ -9,6 +9,7 @@ import {
   playPattern,
   shellHapticsDriver,
   success,
+  warning,
   type HapticsDriver,
 } from './haptics';
 
@@ -48,6 +49,12 @@ describe('impact / success — un appel, une vibration', () => {
     const { calls, host } = recordingHost();
     expect(success(host)).toBe(true);
     expect(calls).toEqual([HAPTIC_CUES.success]);
+  });
+
+  test('warning appelle vibrate une fois, avec son motif', () => {
+    const { calls, host } = recordingHost();
+    expect(warning(host)).toBe(true);
+    expect(calls).toEqual([HAPTIC_CUES.warning]);
   });
 
   test('sans navigator.vibrate (WebKit iOS) : faux, sans erreur', () => {
@@ -118,6 +125,12 @@ describe('la coque Android — le plugin Haptics joue le retour nommé', () => {
     expect(shellHapticsDriver(coque, browser.host).cue('medium')).toBe(true);
     expect(calls).toEqual([{ plugin: 'Haptics', method: 'impact', options: { style: 'MEDIUM' } }]);
     expect(browser.calls).toEqual([]);
+  });
+
+  test('warning part en notification WARNING', () => {
+    const { calls, coque } = recordingShell();
+    expect(shellHapticsDriver(coque, undefined).cue('warning')).toBe(true);
+    expect(calls).toEqual([{ plugin: 'Haptics', method: 'notification', options: { type: 'WARNING' } }]);
   });
 
   test('impact(light) part en LIGHT, success part en notification SUCCESS', () => {
