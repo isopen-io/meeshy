@@ -90,7 +90,7 @@ const LeadingMark = memo(function LeadingMark({ icon, glyph }: { readonly icon: 
           <path d={GLYPH_PATHS[icon]} />
         </svg>
       ) : (
-        <span className="kit-field-glyph">{glyph}</span>
+        <span>{glyph}</span>
       )}
     </span>
   );
@@ -131,7 +131,7 @@ const CounterFace = memo(function CounterFace(props: CounterFaceProps) {
       data-near={isNear ? 'true' : undefined}
       aria-hidden={props.shown ? undefined : 'true'}
     >
-      <span aria-hidden="true">{meeshyFieldCounterText({ count: props.count, limit: props.limit, locale: props.locale })}</span>
+      <span aria-hidden="true" dir="ltr">{meeshyFieldCounterText({ count: props.count, limit: props.limit, locale: props.locale })}</span>
       <span id={props.id} className="kit-field-sr" data-kit-counter-spoken>
         {props.spoken}
       </span>

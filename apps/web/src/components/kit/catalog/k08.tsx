@@ -69,7 +69,7 @@ export const contentK08 = (state: MeeshyKitCatalogState, _isPressed: boolean): R
   if (state.id === 'temps') {
     return (
       <Scene state={state}>
-        <div style={{ display: 'flex', gap: '0.625rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.625rem' }}>
           <FieldSample sample={SAMPLES.temps ?? TEMPS_FIN} />
           <FieldSample sample={TEMPS_FIN} />
         </div>

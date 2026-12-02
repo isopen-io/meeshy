@@ -117,6 +117,7 @@ describe('MeeshyField, le rendu', () => {
   test('le compteur en ligne se lit en phrase et en chiffres, et n’existe qu’avec une limite', () => {
     const container = mount(<MeeshyField {...field({ input: 'sentence', text: 'abcde', limit: 60 })} />);
     expect(shownCounter(container)?.querySelector('[aria-hidden="true"]')?.textContent).toBe('5 / 60');
+    expect(shownCounter(container)?.querySelector('[aria-hidden="true"]')?.getAttribute('dir')).toBe('ltr');
     expect(container.querySelector('[data-kit-counter-spoken]')?.textContent).toBe('5 caractères sur 60');
     const none = mount(<MeeshyField {...field({ input: 'sentence', text: 'abcde' })} />);
     expect(none.querySelector('[data-kit-counter]')).toBe(null);
