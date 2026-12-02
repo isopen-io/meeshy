@@ -1,5 +1,5 @@
 import '@/styles/kit-labeled-slider.css';
-import { memo, useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 
 import { impact } from '@/lib/view/haptics';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -48,6 +48,57 @@ const nativeStep = (min: number, max: number, step: number | undefined): string 
   return span > 0 ? String(span / 1000) : 'any';
 };
 
+const isOffNeutralOf = ({
+  value,
+  min,
+  max,
+  step,
+  neutral,
+}: {
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number | undefined;
+  readonly neutral: number | undefined;
+}): boolean => {
+  if (neutral === undefined) return false;
+  const rule = labeledSliderRule({ min, max, step });
+  return rule.snap(value) !== rule.snap(neutral);
+};
+
+const capturePointer = (event: PointerEvent<HTMLInputElement>): void => {
+  const target = event.currentTarget;
+  if (typeof target.setPointerCapture !== 'function') return;
+  try {
+    target.setPointerCapture(event.pointerId);
+  } catch {
+    return;
+  }
+};
+
+const playEffects = (
+  effects: readonly MeeshyLabeledSliderEffect[],
+  { onChange, onEditingChanged }: { readonly onChange: (value: number) => void; readonly onEditingChanged: ((editing: boolean) => void) | undefined },
+): void => {
+  effects.forEach((effect) => {
+    if (effect.type === 'editing') {
+      onEditingChanged?.(effect.on);
+      return;
+    }
+    if (effect.type === 'value') {
+      onChange(effect.value);
+      return;
+    }
+    impact('light');
+  });
+};
+
+const useLatest = <T,>(value: T): { readonly current: T } => {
+  const ref = useRef(value);
+  ref.current = value;
+  return ref;
+};
+
 function MeeshySliderTrackView({
   label,
   valueText,
@@ -69,33 +120,29 @@ function MeeshySliderTrackView({
   const host = useMeeshyGlassHost();
   const tone = host.tone === 'theme' ? 'theme' : 'media';
   const editingRef = useRef(false);
+  const editingChanged = useLatest(onEditingChanged);
   const [isHeld, setHeld] = useState(false);
   const [isHovered, setHovered] = useState(false);
 
   useEffect(
     () => () => {
-      if (editingRef.current) onEditingChanged?.(false);
+      if (editingRef.current) editingChanged.current?.(false);
       editingRef.current = false;
     },
-    [onEditingChanged],
+    [editingChanged],
   );
 
   const apply = (effects: readonly MeeshyLabeledSliderEffect[]): void => {
-    effects.forEach((effect) => {
-      if (effect.type === 'editing') {
-        editingRef.current = effect.on;
-        onEditingChanged?.(effect.on);
-        return;
-      }
-      if (effect.type === 'value') {
-        onChange(effect.value);
-        return;
-      }
-      impact('light');
+    playEffects(effects, {
+      onChange,
+      onEditingChanged: (editing) => {
+        editingRef.current = editing;
+        onEditingChanged?.(editing);
+      },
     });
   };
 
-  const isOffNeutral = neutral !== undefined && rule.snap(value) !== rule.snap(neutral);
+  const isOffNeutral = isOffNeutralOf({ value, min, max, step, neutral });
   const recipe = labeledSliderRecipe({
     isEnabled: !disabled,
     isPressed: isHeld || pressed,
@@ -109,11 +156,11 @@ function MeeshySliderTrackView({
     ['--kit-lsl-scale', String(recipe.thumbScale)],
     ['--kit-lsl-halo', String(recipe.haloOpacity)],
     ['--kit-lsl-tint', tint],
-    ['--kit-lsl-value-opacity', String(recipe.valueOpacity)],
   ]);
 
-  const press = (): void => {
+  const press = (event: PointerEvent<HTMLInputElement>): void => {
     if (disabled) return;
+    capturePointer(event);
     if (!editingRef.current) {
       editingRef.current = true;
       onEditingChanged?.(true);
@@ -147,10 +194,6 @@ function MeeshySliderTrackView({
       data-disabled={disabled ? '' : undefined}
       style={{ ...style, opacity: recipe.contentOpacity, blockSize: `${recipe.hitHeight}px` }}
     >
-      <span className="kit-lsl-track__rail" aria-hidden="true">
-        <span className="kit-lsl-track__fill" />
-      </span>
-      <span className="kit-lsl-track__thumb" aria-hidden="true" />
       <input
         className="kit-lsl-track__input"
         type="range"
@@ -171,20 +214,84 @@ function MeeshySliderTrackView({
         onPointerEnter={(event) => setHovered(event.pointerType === 'mouse')}
         onPointerLeave={() => setHovered(false)}
       />
+      <span className="kit-lsl-track__rail" aria-hidden="true">
+        <span className="kit-lsl-track__fill" />
+      </span>
+      <span className="kit-lsl-track__thumb" aria-hidden="true" />
     </div>
   );
 }
 
 export const MeeshySliderTrack = memo(MeeshySliderTrackView);
 
-function MeeshyLabeledSliderView({ showsValue = true, label, valueText, ...track }: MeeshyLabeledSliderProps) {
+type MeeshyLabeledSliderHeadProps = {
+  readonly label: string;
+  readonly valueText: string | null;
+  readonly valueOpacity: number;
+  readonly contentOpacity: number;
+  readonly onReset: (() => void) | null;
+};
+
+function MeeshyLabeledSliderHeadView({ label, valueText, valueOpacity, contentOpacity, onReset }: MeeshyLabeledSliderHeadProps) {
   return (
-    <div className="kit-lsl">
-      <div className="kit-lsl__head" aria-hidden="true">
-        <span className="kit-lsl__name">{label}</span>
-        {showsValue ? <span className="kit-lsl__value">{valueText}</span> : null}
-      </div>
-      <MeeshySliderTrack label={label} valueText={valueText} {...track} />
+    <div className="kit-lsl__head" aria-hidden="true" style={{ opacity: contentOpacity }}>
+      <span className="kit-lsl__name">{label}</span>
+      {valueText === null ? null : (
+        <span className="kit-lsl__value" style={{ opacity: valueOpacity }} onDoubleClick={onReset ?? undefined}>
+          {valueText}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const MeeshyLabeledSliderHead = memo(MeeshyLabeledSliderHeadView);
+
+function MeeshyLabeledSliderView(props: MeeshyLabeledSliderProps) {
+  const { showsValue = true, label, valueText, value, min, max, step, neutral, haptic = 'light', disabled = false, ...rest } = props;
+  const host = useMeeshyGlassHost();
+  const latest = useLatest(props);
+  const recipe = labeledSliderRecipe({
+    isEnabled: !disabled,
+    isPressed: false,
+    isHovered: false,
+    isOffNeutral: isOffNeutralOf({ value, min, max, step, neutral }),
+    reduceMotion: false,
+  });
+  const reset = useCallback(() => {
+    const current = latest.current;
+    const interaction = labeledSliderInteraction({
+      rule: labeledSliderRule({ min: current.min, max: current.max, step: current.step }),
+      neutral: current.neutral,
+      haptic: current.haptic ?? 'light',
+      isEnabled: current.disabled !== true,
+    });
+    playEffects(interaction.perform({ command: 'reset', current: current.value, rtl: false }), {
+      onChange: current.onChange,
+      onEditingChanged: current.onEditingChanged,
+    });
+  }, [latest]);
+  return (
+    <div className="kit-lsl" data-tone={host.tone === 'theme' ? 'theme' : 'media'}>
+      <MeeshyLabeledSliderHead
+        label={label}
+        valueText={showsValue ? valueText : null}
+        valueOpacity={recipe.valueOpacity}
+        contentOpacity={recipe.contentOpacity}
+        onReset={neutral !== undefined && !disabled ? reset : null}
+      />
+      <MeeshySliderTrack
+        label={label}
+        valueText={valueText}
+        value={value}
+        min={min}
+        max={max}
+        step={step}
+        neutral={neutral}
+        haptic={haptic}
+        disabled={disabled}
+        {...rest}
+      />
     </div>
   );
 }

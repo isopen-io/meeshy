@@ -6,6 +6,8 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+
+import { MeeshyGlassScope } from './meeshy-glass-tone';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { MeeshyLabeledSlider, MeeshySliderTrack, type MeeshyLabeledSliderProps } from './meeshy-labeled-slider';
@@ -150,6 +152,146 @@ describe('les gestes du pointeur', () => {
   });
 });
 
+const press = (target: HTMLElement, type: 'pointerdown' | 'pointerup'): void => {
+  act(() => {
+    target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', pointerId: 1 }));
+  });
+};
+
+const key = (target: HTMLElement, name: string): void => {
+  act(() => target.focus());
+  act(() => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: name }));
+  });
+};
+
+describe('l’édition survit à l’hôte et se rend à la disparition', () => {
+  test('un hôte qui se re-rend avec une nouvelle fermeture pendant le glissé ne coupe pas l’édition', () => {
+    const edits: boolean[] = [];
+    const element = (value: number) => <MeeshyLabeledSlider {...base} value={value} onEditingChanged={(editing) => edits.push(editing)} />;
+    const container = render(element(40));
+    press(input(container), 'pointerdown');
+    act(() => mounted?.root.render(element(41)));
+    act(() => mounted?.root.render(element(42)));
+    expect(edits).toEqual([true]);
+    press(input(container), 'pointerup');
+    expect(edits).toEqual([true, false]);
+  });
+
+  test('le curseur qui disparaît doigt posé rend l’édition une fois', () => {
+    const edits: boolean[] = [];
+    const container = render(<MeeshyLabeledSlider {...base} onEditingChanged={(editing) => edits.push(editing)} />);
+    press(input(container), 'pointerdown');
+    act(() => mounted?.root.unmount());
+    mounted?.container.remove();
+    mounted = null;
+    expect(edits).toEqual([true, false]);
+  });
+});
+
+describe('le clavier et la remise au neutre', () => {
+  test('une flèche règle d’un pas, entourée d’une paire d’édition', () => {
+    const edits: boolean[] = [];
+    const values: number[] = [];
+    const container = render(<MeeshyLabeledSlider {...base} onChange={(value) => values.push(value)} onEditingChanged={(editing) => edits.push(editing)} />);
+    key(input(container), 'ArrowRight');
+    expect(values).toEqual([41]);
+    expect(edits).toEqual([true, false]);
+  });
+
+  test('en RTL, la flèche droite descend', () => {
+    const values: number[] = [];
+    const container = render(
+      <div dir="rtl">
+        <MeeshyLabeledSlider {...base} onChange={(value) => values.push(value)} />
+      </div>,
+    );
+    key(input(container), 'ArrowRight');
+    expect(values).toEqual([39]);
+  });
+
+  test('Suppr remet au neutre avec un tic', () => {
+    const values: number[] = [];
+    const container = render(<MeeshyLabeledSlider {...base} neutral={20} resetLabel="Réinitialiser" onChange={(value) => values.push(value)} />);
+    key(input(container), 'Delete');
+    expect(values).toEqual([20]);
+    expect(cues).toEqual(['light']);
+  });
+
+  test('sans neutre, Suppr ne fait rien', () => {
+    const values: number[] = [];
+    const container = render(<MeeshyLabeledSlider {...base} onChange={(value) => values.push(value)} />);
+    key(input(container), 'Delete');
+    expect(values).toEqual([]);
+    expect(cues).toEqual([]);
+  });
+
+  test('deux touchers sur la valeur la remettent au neutre', () => {
+    const values: number[] = [];
+    const edits: boolean[] = [];
+    const container = render(
+      <MeeshyLabeledSlider {...base} neutral={20} onChange={(value) => values.push(value)} onEditingChanged={(editing) => edits.push(editing)} />,
+    );
+    const value = container.querySelector<HTMLElement>('.kit-lsl__value');
+    act(() => {
+      value?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    expect(values).toEqual([20]);
+    expect(edits).toEqual([true, false]);
+    expect(cues).toEqual(['light']);
+  });
+
+  test('sans neutre, deux touchers sur la valeur ne font rien', () => {
+    const values: number[] = [];
+    const container = render(<MeeshyLabeledSlider {...base} onChange={(value) => values.push(value)} />);
+    act(() => {
+      container.querySelector('.kit-lsl__value')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    expect(values).toEqual([]);
+  });
+
+  test('aucun tic avec haptic none, aucun effet désactivé', () => {
+    const values: number[] = [];
+    const silent = render(<MeeshyLabeledSlider {...base} neutral={20} haptic="none" onChange={(value) => values.push(value)} />);
+    key(input(silent), 'Delete');
+    expect(values).toEqual([20]);
+    expect(cues).toEqual([]);
+    act(() => mounted?.root.unmount());
+    const off = render(<MeeshyLabeledSlider {...base} neutral={20} disabled onChange={(value) => values.push(value)} />);
+    key(input(off), 'Delete');
+    act(() => {
+      off.querySelector('.kit-lsl__value')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    expect(values).toEqual([20]);
+    expect(cues).toEqual([]);
+  });
+});
+
+describe('le ton de l’hôte et le focus', () => {
+  test('sous un ton theme, le nom et la piste prennent l’encre du thème', () => {
+    const container = render(
+      <MeeshyGlassScope tone="theme">
+        <MeeshyLabeledSlider {...base} />
+      </MeeshyGlassScope>,
+    );
+    expect(container.querySelector('.kit-lsl')?.getAttribute('data-tone')).toBe('theme');
+    expect(container.querySelector('.kit-lsl-track')?.getAttribute('data-tone')).toBe('theme');
+  });
+
+  test('le pouce suit l’input dans le document : l’anneau de focus clavier l’atteint', () => {
+    const container = render(<MeeshyLabeledSlider {...base} />);
+    const thumb = container.querySelector('.kit-lsl-track__thumb');
+    expect(thumb).not.toBeNull();
+    expect(input(container).compareDocumentPosition(thumb as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(css).toContain('.kit-lsl-track__input:focus-visible ~ .kit-lsl-track__thumb');
+  });
+
+  test('le pouce, le remplissage et le halo sont peints de l’encre de l’hôte', () => {
+    const thumbRules = [...css.matchAll(/\.kit-lsl-track__thumb[^{]*\{([^}]*)\}/g)].map((match) => match[1] ?? '').join('');
+    expect(thumbRules.includes('var(--ios-on-media)')).toBe(false);
+  });
+});
+
 describe('la recette en valeurs', () => {
   for (const vector of vectors.recette) {
     test(`${vector.nom} suit la fiche`, () => {
@@ -183,7 +325,7 @@ describe('la garde de source : aucun verre, aucune couleur ni rayon en dur', () 
 
   test('aucune animation hors transform dans la feuille du curseur', () => {
     const transitions = [...css.matchAll(/transition:\s*([^;]+);/g)].map((match) => match[1] ?? '');
-    expect(transitions.every((value) => value === 'none' || value.includes('transform'))).toBe(true);
+    expect(transitions.every((value) => value === 'none' || value.split(',').every((part) => /^\s*(transform|opacity)\b/.test(part)))).toBe(true);
     expect(vectors.mesures.piste).toBe(4);
     expect(vectors.mesures.pouce).toBe(20);
   });

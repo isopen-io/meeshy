@@ -37,7 +37,9 @@
     flex-shrink: 0;
     font-size: var(--ios-font-small);
     font-variant-numeric: tabular-nums;
-    opacity: var(--kit-lsl-value-opacity, 0.85);
+    white-space: nowrap;
+    touch-action: manipulation;
+    user-select: none;
   }
 
   .kit-lsl-track {
@@ -45,13 +47,17 @@
     --kit-lsl-empty: color-mix(in srgb, var(--ios-on-media) 20%, transparent);
     --kit-lsl-fill: var(--kit-lsl-tint, var(--kit-lsl-ink));
     --kit-lsl-dir: 1;
+    --kit-lsl-settle: 200ms;
+    --kit-lsl-spring-duration: var(--motion-reduced-duration, 160ms);
+    --kit-lsl-spring: var(--motion-morph, ease-out);
 
     position: relative;
     container-type: inline-size;
     box-sizing: border-box;
-    block-size: 44px;
+    block-size: var(--target-min, 44px);
     inline-size: 100%;
     touch-action: pan-y;
+    -webkit-tap-highlight-color: transparent;
   }
 
   .kit-lsl-track[data-tone='theme'] {
@@ -80,6 +86,7 @@
     background-color: var(--kit-lsl-fill);
     transform-origin: 0 50%;
     transform: scaleX(var(--kit-lsl-fraction, 0));
+    transition: transform var(--kit-lsl-settle) ease-out;
   }
 
   .kit-lsl-track:dir(rtl) .kit-lsl-track__fill {
@@ -93,15 +100,9 @@
     inline-size: 20px;
     block-size: 20px;
     border-radius: var(--ios-radius-full);
-    background-color: var(--ios-on-media);
-    box-shadow: 0 2px 6px color-mix(in srgb, var(--ios-media-backdrop) 35%, transparent);
     pointer-events: none;
-    transform: translateX(calc(var(--kit-lsl-dir) * var(--kit-lsl-fraction, 0) * (100cqw - 20px))) scale(var(--kit-lsl-scale, 1));
-    transition: transform 200ms ease-out;
-  }
-
-  .kit-lsl-track[data-held] .kit-lsl-track__thumb {
-    transition: none;
+    transform: translateX(calc(var(--kit-lsl-dir) * var(--kit-lsl-fraction, 0) * (100cqw - 20px)));
+    transition: transform var(--kit-lsl-settle) ease-out;
   }
 
   .kit-lsl-track__thumb::before {
@@ -111,6 +112,23 @@
     border-radius: var(--ios-radius-full);
     background-color: var(--kit-lsl-ink);
     opacity: var(--kit-lsl-halo, 0);
+    transition: opacity var(--kit-lsl-spring-duration) var(--kit-lsl-spring);
+  }
+
+  .kit-lsl-track__thumb::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--ios-radius-full);
+    background-color: var(--kit-lsl-ink);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--ios-media-backdrop) 35%, transparent);
+    transform: scale(var(--kit-lsl-scale, 1));
+    transition: transform var(--kit-lsl-spring-duration) var(--kit-lsl-spring);
+  }
+
+  .kit-lsl-track[data-held] .kit-lsl-track__thumb,
+  .kit-lsl-track[data-held] .kit-lsl-track__fill {
+    transition: none;
   }
 
   .kit-lsl-track__input {
@@ -131,7 +149,8 @@
   }
 
   .kit-lsl-track__input:focus-visible ~ .kit-lsl-track__thumb {
-    box-shadow: 0 0 0 2px var(--kit-lsl-ink), 0 2px 6px color-mix(in srgb, var(--ios-media-backdrop) 35%, transparent);
+    outline: 2px solid var(--kit-lsl-ink);
+    outline-offset: 2px;
   }
 
   .kit-lsl-track__input::-webkit-slider-thumb {
@@ -148,7 +167,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .kit-lsl-track__thumb {
+    .kit-lsl-track__thumb,
+    .kit-lsl-track__fill,
+    .kit-lsl-track__thumb::after {
       transition: none;
     }
   }
