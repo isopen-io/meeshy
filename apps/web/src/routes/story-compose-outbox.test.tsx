@@ -147,3 +147,63 @@ describe('StoryComposeScreen — une publication en cours se retrouve après un 
     expect(bench.uploadCreations()).toBe(1);
   });
 });
+
+/** Le refus de la passerelle quand un média pré-téléversé a été balayé (#13422, `routes/posts/core.ts`). */
+const swept = (mediaIds: unknown) => ({ status: 400, body: { success: false, error: 'Média introuvable', code: 'MEDIA_NOT_CLAIMED', mediaIds } });
+
+describe('StoryComposeScreen — un média balayé par le serveur après 24 h repart depuis l’appareil (#13422)', () => {
+  test('le fichier est gardé : il est re-téléversé, puis la publication repart UNE fois, sous une clé neuve', async () => {
+    const bench = harness({ ...device(), postsRefusal: (posted, index) => (index === 0 ? swept(posted.mediaIds) : null) });
+    const el = mount(bench.deps, 'POST');
+    selectFile(el, 'visual', image());
+    await flush(() => publishButton(el)?.disabled === false);
+    act(() => publishButton(el)!.click());
+    await flush(() => bench.posts.length === 2);
+    await flush();
+
+    expect(bench.uploadCreations()).toBe(2);
+    expect(bench.posts.map((posted) => posted.mediaIds)).toEqual([['pm-1'], ['pm-2']]);
+    expect(bench.postMutationIds[1]).not.toBe(bench.postMutationIds[0]);
+  });
+
+  test('le serveur refuse encore après le renvoi : la publication ne repart pas une troisième fois, le brouillon reste', async () => {
+    const stores = device();
+    const bench = harness({ ...stores, postsRefusal: (posted) => swept(posted.mediaIds) });
+    const el = mount(bench.deps, 'POST');
+    selectFile(el, 'visual', image());
+    await flush(() => publishButton(el)?.disabled === false);
+    act(() => publishButton(el)!.click());
+    await flush(() => bench.posts.length === 2);
+    await flush();
+    await flush();
+
+    expect(bench.posts).toHaveLength(2);
+    expect(bench.uploadCreations()).toBe(2);
+    expect(stores.drafts.get(VIEWER_ID)).not.toBeNull();
+  });
+
+  test('le fichier n’est plus sur l’appareil : le média est « à reposer », le brouillon reste et rien ne repart', async () => {
+    const refusing: DeviceRecords = { load: async () => undefined, save: () => Promise.reject(new DOMException('plein', 'QuotaExceededError')) };
+    const drafts = createStudioDraftStore(null);
+    const before = harness({ drafts, outbox: createStudioOutbox(refusing) });
+    const first = mount(before.deps, 'POST');
+    typeText(first, 'Le texte reste');
+    selectFile(first, 'visual', image());
+    await flush(() => publishButton(first)?.disabled === false);
+    await flush(() => drafts.get(VIEWER_ID) !== null);
+    unmountAll();
+
+    const after = harness({ drafts, outbox: createStudioOutbox(refusing), postsRefusal: (posted) => swept(posted.mediaIds) });
+    const el = mount(after.deps, 'POST');
+    await flush(() => publishButton(el)?.disabled === false);
+    act(() => publishButton(el)!.click());
+    await flush(() => after.posts.length === 1);
+    await flush();
+
+    expect(after.posts).toHaveLength(1);
+    expect(after.uploadCreations()).toBe(0);
+    expect(el.textContent).toContain('posez-le de nouveau');
+    expect(el.querySelector('[data-scene-text]')?.textContent).toContain('Le texte reste');
+    expect(drafts.get(VIEWER_ID)).not.toBeNull();
+  });
+});

@@ -205,8 +205,8 @@
       "firstScreen": 48
     },
     "me": {
-      "total": 121,
-      "firstScreen": 37
+      "total": 164,
+      "firstScreen": 56
     },
     "me-bookmarks": {
       "total": 84,
@@ -301,8 +301,8 @@
       "firstScreen": 27
     },
     "settings": {
-      "total": 365,
-      "firstScreen": 61
+      "total": 332,
+      "firstScreen": 70
     },
     "settings-appareils-chiffres": {
       "total": 71,
@@ -628,27 +628,27 @@
     },
     "me": {
       "de": {
-        "total": 116,
-        "firstScreen": 37
-      },
-      "a": {
         "total": 121,
         "firstScreen": 37
       },
-      "motif": "La carte « Mon téléphone », hors du premier écran, accueille « Détection de chute · Apple Watch » (#18748, +5) : une ligne et sa source, sans titre ; où l’accord se donne (l’app iPhone) et ce qui part restent derrière un (i). La source se dit à l’écran : sans elle, un utilisateur web chercherait ici un réglage qui n’existe que sur l’iPhone",
-      "issue": 18748
+      "a": {
+        "total": 164,
+        "firstScreen": 56
+      },
+      "motif": "La fiche se lit en blocs, comme iOS (#18593, iso #18590) : sous mon nom, l’ancienneté en une ligne ; « Mes cercles » (cinq niveaux et leurs comptes, les demandes à répondre, « Inviter quelqu'un ») ouvre l’onglet Détails ; « Mon activité » (trois nombres et Ma Légende) et « Mes contenus » (favoris, publications enregistrées, mes sons) y entrent depuis les Réglages. Les statistiques à part, « Membre depuis » et l’onglet Activité disparaissent",
+      "issue": 18593
     },
     "settings": {
       "de": {
-        "total": 352,
-        "firstScreen": 61
-      },
-      "a": {
         "total": 365,
         "firstScreen": 61
       },
-      "motif": "La rangée « Messagerie » (#21180) — l'interrupteur de la notification d'un message laissé après un appel manqué, rangé sous « Recevoir le talkie », hors du premier écran — porte sa légende visible, même convention que ses voisines « Recevoir des Bring », « Recevoir les invitations « ensemble » » et « Recevoir le talkie »",
-      "issue": 21180
+      "a": {
+        "total": 332,
+        "firstScreen": 70
+      },
+      "motif": "Les Réglages en deux strates (#18593, iso #18589) : « Supprimer le compte » quitte « Compte » pour le pied, seule et en dernier ; la place qu’elle libère en haut laisse monter au premier écran la légende de la Confidentialité voisine. Le total descend (les annexes se replient sous un pli, « Outils » quitte l’écran). Remesuré sur l’arbre fusionné avec dev, qui porte la rangée « Messagerie » (#21180) : 365 → 332 mots ; premier écran à 70 mots, mesuré par le Chromium de la CI (job « Web · gardes navigateur », tranche 2, run 46738836730), qui en loge quatre de plus que le poste (66)",
+      "issue": 18593
     },
     "home": {
       "de": {

@@ -101,7 +101,7 @@ enum ShareSheetCopy {
     static var save: String { String(localized: "share.sheet.action.save", defaultValue: "Enregistrer", bundle: .meeshyShare) }
     static var copyLink: String { String(localized: "share.sheet.action.copy-link", defaultValue: "Copier le lien", bundle: .meeshyShare) }
     static var copyText: String { String(localized: "share.sheet.action.copy-text", defaultValue: "Copier le texte", bundle: .meeshyShare) }
-    static var shareOut: String { String(localized: "share.sheet.action.share-out", defaultValue: "Partager hors de Meeshy", bundle: .meeshyShare) }
+    static var shareOut: String { String(localized: "share.sheet.action.share-out", defaultValue: "Partager", bundle: .meeshyShare) }
     static var copied: String { String(localized: "share.sheet.copied", defaultValue: "Copié", bundle: .meeshyShare) }
     static var captureWarning: String {
         String(localized: "forward.publish-capture-warning", defaultValue: "Ce média vient d'être capturé par l'application. Le publier le rendra visible au-delà de cette conversation.", bundle: .meeshyShare)

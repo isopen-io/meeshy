@@ -5,6 +5,7 @@ import { VOICE_RECORDING_MAX_MS } from '@meeshy/shared/types/capture-limits';
 import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
 
 import { ComposerEphemeralRail, ComposerTopRow } from './composer-top-row';
+import { ComposerContentCard } from './composer-content-card';
 import { ComposerReplyBand } from './composer-reply-band';
 import { QUICK_EMOJI_FRAME_WIDTH, QuickEmojiFrame } from './composer-quick-emoji';
 import { Glyph } from './glyph';
@@ -64,6 +65,7 @@ import { useMentionField } from '@/lib/view/use-mention-field';
 import { enterKeyIntent } from '@/lib/view/ime-enter';
 import { useWindowFileDrop } from '@/lib/view/use-window-file-drop';
 import { ComposerDropVeil } from './composer-drop-veil';
+import { usePollComposer } from './composer-poll';
 
 /**
  * LE PANNEAU D'EFFETS, CHARGÉ À LA DEMANDE (#6175, panneau inline depuis
@@ -250,6 +252,8 @@ export const Composer = memo(function Composer({
   const locator = useLocationRequest();
   const [emojiSheetOpen, setEmojiSheetOpen] = useState(false);
   const [stickerSheetOpen, setStickerSheetOpen] = useState(false);
+  /* LE SONDAGE (#12639) — tuile et feuille servies par `composer-poll.tsx`, jamais sans un fil qui l'admet. */
+  const poll = usePollComposer({ onOpen: () => setPanelOpen(false) });
   const [capturing, setCapturing] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   /** LA MENTION (#7826, #7846) — le mécanisme PARTAGÉ par tous les champs
@@ -725,6 +729,7 @@ export const Composer = memo(function Composer({
       <MentionFieldPanel field={mention} language={uiLanguage} />
 
       {replyTo ? <ComposerReplyBand replyTo={replyTo} language={uiLanguage} onCancel={onCancelReply} /> : null}
+      <ComposerContentCard text={text} />
 
       {/* AU-DESSUS DE LA RANGÉE, sous la citation — la place qu'iOS donne à
           `customAttachmentsPreview` (`+Layout.swift:165-171`) : ce qui DÉCRIT
@@ -1066,6 +1071,7 @@ export const Composer = memo(function Composer({
               setStickerSheetOpen(true);
             }}
             contact={contact}
+            {...(poll.tile === undefined ? {} : { poll: poll.tile })}
             onStartVoice={() => {
               setPanelOpen(false);
               recorder.start();
@@ -1077,6 +1083,7 @@ export const Composer = memo(function Composer({
           />
         </Suspense>
       ) : null}
+      {poll.sheet}
     </div>
   );
 });

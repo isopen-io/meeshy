@@ -72,7 +72,7 @@ describe('un compteur nul ne s’écrit pas', () => {
   test('les cinq gestes restent nommés et atteignables sans compteur', () => {
     mount(post({}));
     const names = Array.from(actions().querySelectorAll('[role="img"]')).map((n) => n.getAttribute('aria-label'));
-    expect(names).toEqual(['Aimer', 'Commenter', 'Repartager', 'Enregistrer', 'Partager']);
+    expect(names).toEqual(['Aimer', 'Commenter', 'Repartager', 'Enregistrer', 'Envoyer']);
     for (const kind of ['like', 'comment', 'repost', 'bookmark', 'share']) {
       expect(actions().querySelector(`button[data-feed-gesture="${kind}"]`)).not.toBeNull();
     }

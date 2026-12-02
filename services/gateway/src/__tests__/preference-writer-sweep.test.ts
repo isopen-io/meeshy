@@ -47,6 +47,7 @@ import { sweepPreferenceWriteSites, formatSite } from './preference-writer-sweep
  *
  * | `services/packs/PackPrivacy` (`userSticker.deleteMany`) | aucune — purge RGPD d'un compte supprimé (#10151), aucun appareil à prévenir : même motif que sa jumelle `userStickerPack` une ligne plus bas. |
  * | `routes/communities/settings.ts` (DELETE, `userCommunityPreferences.deleteMany`) | aucune — #9508 : suppression TERMINALE de la communauté, dans la MÊME transaction que `community.delete` ; il n'existe plus d'écran « préférences de cette communauté » à resynchroniser puisque la communauté elle-même disparaît. Même motif de consolidation que `user-deletions.ts` ci-dessus. |
+ * | `services/accountScopedErasure.ts` (`userCommunityPreferences`, `userConversationCategory`, `userConversationPreferences` — `deleteMany`) | aucune — #4225 : purge TERMINALE d'un compte supprimé. Les lignes partent avec leur titulaire, dont les sessions sont déjà fermées : il ne reste aucun appareil à resynchroniser. |
  */
 const FROZEN_WRITE_SITES = [
   'routes/communities/settings.ts|userCommunityPreferences|deleteMany',
@@ -72,6 +73,9 @@ const FROZEN_WRITE_SITES = [
   'routes/me/preferences/categories.ts|userConversationCategory|delete',
   'routes/me/preferences/categories.ts|userConversationCategory|update',
   'routes/me/preferences/categories.ts|userConversationCategory|updateMany',
+  'services/accountScopedErasure.ts|userCommunityPreferences|deleteMany',
+  'services/accountScopedErasure.ts|userConversationCategory|deleteMany',
+  'services/accountScopedErasure.ts|userConversationPreferences|deleteMany',
   'services/conversationPreferencesSync.ts|userConversationPreferences|updateMany',
   'services/conversationPreferencesSync.ts|userConversationPreferences|upsert',
   'services/conversationPreferencesSync.ts|userConversationPreferences|upsert',

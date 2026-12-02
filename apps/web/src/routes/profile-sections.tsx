@@ -10,6 +10,7 @@ import { Field } from '@/components/field';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import type { GlyphName } from '@/components/glyphs';
 import { PROFILE_GLYPHS, type ProfileGlyphName } from '@/components/glyphs-profile';
+import { SETTINGS_GLYPHS, type SettingsGlyphName } from '@/components/glyphs-settings';
 import { bannerPaint, ProfileBannerDesign, ProfileBannerFrame, useScheme } from '@/components/profile-banner-design';
 import { ProfileImageButton, useProfileImageViewer } from '@/components/profile-image-viewer';
 import {
@@ -20,7 +21,6 @@ import {
   SECTION_INK,
   SECTION_INK_2,
 } from '@/components/grouped-section';
-import type { PendingRequests } from '@/lib/api/friend-requests';
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { MaskedContact, MyProfile, MyStats, ProfileImageKind } from '@/lib/api/profile';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
@@ -210,7 +210,6 @@ function UploadVeil({
       className={`absolute inset-0 grid place-items-center ${round ? 'rounded-chip' : ''}`}
       style={{ backgroundColor: 'var(--color-scrim)' }}
     >
-      <span className="sr-only">{translate(language, 'profile.image.uploading')}</span>
       <button
         type="button"
         data-profile-cancel-upload={kind}
@@ -392,6 +391,9 @@ export function ProfileHero({
         </p>
         <p className={`text-body font-medium ${BRAND_INK}`}>{`@${profile.username}`}</p>
       </div>
+      <p role="status" aria-live="polite" className="sr-only" data-profile-upload-status>
+        {pending.avatar === undefined && pending.banner === undefined ? '' : translate(language, 'profile.image.uploading')}
+      </p>
       {viewer}
     </section>
   );
@@ -650,22 +652,27 @@ export function LanguagesSection({
 
 const STAT_CHIPS = [
   { key: 'totalMessages', label: 'profile.stats.messages', icon: { set: 'ecran', name: 'chatCircle' } },
+  { key: 'totalConversations', label: 'profile.stats.conversations', icon: { set: 'socle', name: 'users' } },
   { key: 'totalTranslations', label: 'profile.stats.translations', icon: { set: 'socle', name: 'translate' } },
-  { key: 'languagesUsed', label: 'profile.stats.languages', icon: { set: 'ecran', name: 'globe' } },
-  { key: 'memberDays', label: 'profile.stats.days', icon: { set: 'ecran', name: 'calendarBlank' } },
 ] as const satisfies ReadonlyArray<{ readonly key: keyof MyStats; readonly label: InterfaceCatalogKey; readonly icon: IconSpec }>;
 
-export function StatsSection({ language, stats }: { readonly language: InterfaceLanguage; readonly stats: MyStats | null }) {
+/**
+ * **« MON ACTIVITÉ »** (#18593, iso `ProfileActivityBand` #18590/#18591) — trois
+ * nombres qui disent quelque chose de Meeshy : messages, conversations,
+ * traductions. L'ancienneté se lit sous mon nom, les langues ont leur bloc, les
+ * demandes vivent dans « Mes cercles ». Ma Légende ferme le bloc.
+ */
+export function ActivitySection({ language, stats }: { readonly language: InterfaceLanguage; readonly stats: MyStats | null }) {
   return (
-    <Section id="profile-stats" title={translate(language, 'profile.section.stats')} glyph="chartBar" card={false}>
+    <Section id="profile-activity" title={translate(language, 'profile.section.activity')} glyph="chartBar" card={false}>
       {stats === null ? (
-        <div aria-busy="true" aria-label={translate(language, 'profile.stats.loading')} className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-4">
+        <div aria-busy="true" aria-label={translate(language, 'profile.stats.loading')} className="grid grid-cols-3 gap-2">
           {STAT_CHIPS.map(({ key }) => (
             <span key={key} className="block rounded-card" style={{ ...CARD_STYLE, height: 64 }} />
           ))}
         </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-4">
+        <ul className="grid grid-cols-3 gap-2">
           {STAT_CHIPS.map(({ key, label, icon }) => (
             <li key={key} data-stat={key} className="grid justify-items-center gap-1 rounded-card px-1 py-2.5 text-center" style={CARD_STYLE}>
               <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
@@ -681,7 +688,68 @@ export function StatsSection({ language, stats }: { readonly language: Interface
           ))}
         </ul>
       )}
+      <ProgressionEntry language={language} />
     </Section>
+  );
+}
+
+const SAVED_CONTENT = [
+  { to: 'starredMessages', label: 'settings.tools.starred', glyph: 'starFill', tint: 'var(--color-warning)' },
+  { to: 'bookmarks', label: 'settings.tools.bookmarks', glyph: 'bookmarkFill', tint: 'var(--ios-indigo-400)' },
+  { to: 'soundsMine', label: 'settings.tools.sounds', glyph: 'speakerHigh', tint: 'var(--ios-indigo-400)' },
+] as const satisfies ReadonlyArray<{
+  readonly to: 'starredMessages' | 'bookmarks' | 'soundsMine';
+  readonly label: InterfaceCatalogKey;
+  readonly glyph: SettingsGlyphName;
+  readonly tint: string;
+}>;
+
+/**
+ * **« MES CONTENUS »** (#18593, iso `ProfileSavedContentRows` #18590) — ce que
+ * j'ai gardé. Ces portes ont quitté la section « Outils » des Réglages (qui
+ * règlent) pour la fiche (qui montre ce qui est à moi), avec leurs libellés :
+ * le même mot, partout.
+ */
+export function SavedContentSection({ language }: { readonly language: InterfaceLanguage }) {
+  return (
+    <GroupedSection
+      id="profile-saved-content"
+      title={translate(language, 'profile.section.saved_content')}
+      icon={<GlyphSvg glyph={SETTINGS_GLYPHS.bookmarkFill} size={12} />}
+    >
+      {SAVED_CONTENT.map(({ to, label, glyph, tint }) => (
+        <Link key={to} to={to} data-profile-saved={to} className={ENTRY_CLASS} style={{ minHeight: 52, outlineColor: 'var(--color-ios-brand)' }}>
+          <RowIcon tint={tint}>
+            <GlyphSvg glyph={SETTINGS_GLYPHS[glyph]} size={15} />
+          </RowIcon>
+          <span className="min-w-0 flex-1 text-body font-medium" style={{ color: INK }}>
+            {translate(language, label)}
+          </span>
+          <span aria-hidden="true" style={{ color: INK_2 }}>
+            <GlyphSvg glyph={PROFILE_GLYPHS.caretRight} size={12} className="rtl:-scale-x-100" />
+          </span>
+        </Link>
+      ))}
+    </GroupedSection>
+  );
+}
+
+/** Une date au-delà de demain n'est pas une inscription mais une donnée corrompue : la ligne se tait (iso `ProfileMembershipLine`). */
+const FUTURE_TOLERANCE_MS = 86_400_000;
+
+/**
+ * **L'ANCIENNETÉ SOUS MON NOM** (#18593, iso `ProfileMembershipLine`) — « Sur
+ * Meeshy depuis mars 2026 », en UNE ligne : la section « Membre depuis » et la
+ * carte « Jours » ont disparu. Rien quand la date n'est pas servie ou lisible.
+ */
+export function MembershipLine({ language, createdAt, now }: { readonly language: InterfaceLanguage; readonly createdAt: string | null; readonly now: Date }) {
+  const at = createdAt === null ? Number.NaN : Date.parse(createdAt);
+  if (Number.isNaN(at) || at > now.getTime() + FUTURE_TOLERANCE_MS) return null;
+  const date = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' }).format(new Date(at));
+  return (
+    <p data-profile-membership className="-mt-3 text-center text-caption font-medium" style={{ color: INK_2 }}>
+      {translate(language, 'profile.membership', { date })}
+    </p>
   );
 }
 
@@ -768,55 +836,6 @@ export function DecorEntries({
         </button>
       ))}
     </div>
-  );
-}
-
-export function RequestsSection({ language, pending }: { readonly language: InterfaceLanguage; readonly pending: PendingRequests | null }) {
-  const shown = pending === null || pending.count === 0 ? null : `${pending.count}${pending.more ? '+' : ''}`;
-  const title = translate(language, 'profile.friend_requests');
-  const label =
-    pending === null || shown === null
-      ? title
-      : `${title}, ${translate(language, pending.count === 1 && !pending.more ? 'profile.friend_requests.count.one' : 'profile.friend_requests.count.other', { count: shown })}`;
-  return (
-    <div className="grid overflow-hidden rounded-card" style={CARD_STYLE}>
-      <Link to="discover" data-profile-requests aria-label={label} className={ENTRY_CLASS} style={{ minHeight: 52, outlineColor: 'var(--color-ios-brand)' }}>
-        <FieldIcon spec={{ set: 'socle', name: 'users' }} />
-        <span className="min-w-0 flex-1 text-body font-medium" style={{ color: INK }}>
-          {title}
-        </span>
-        {shown === null ? null : (
-          <span
-            data-pending-requests
-            className="grid place-items-center rounded-chip px-1.5 text-chip font-bold"
-            style={{ minWidth: 22, height: 22, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--ios-indigo-600)' }}
-          >
-            {shown}
-          </span>
-        )}
-        <span aria-hidden="true" style={{ color: INK_2 }}>
-          <GlyphSvg glyph={PROFILE_GLYPHS.caretRight} size={12} className="rtl:-scale-x-100" />
-        </span>
-      </Link>
-    </div>
-  );
-}
-
-const memberSince = (language: InterfaceLanguage, createdAt: string | null): string => {
-  if (createdAt === null) return '—';
-  const date = new Date(createdAt);
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
-};
-
-export function MemberSinceSection({ language, createdAt }: { readonly language: InterfaceLanguage; readonly createdAt: string | null }) {
-  return (
-    <Section id="profile-member-since" title={translate(language, 'profile.section.member_since')} glyph="calendarBlank">
-      <p className="px-3.5 py-3 text-body font-medium" style={{ color: INK }}>
-        {memberSince(language, createdAt)}
-      </p>
-    </Section>
   );
 }
 

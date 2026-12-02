@@ -27,6 +27,12 @@
  * cliquet en bruit (règle du balayage des schémas de réponse).
  */
 export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
+  'routes/conversations/polls.ts#1':
+    "Liste de REFUS du sondage en tête-à-tête (#12638) : les membres dont un blocage " +
+    "ferme la création, la même lecture que `messages-send.ts` pour l'envoi. Une liste " +
+    "de refus se construit sur le sur-ensemble (`isActive` nu, sans borne) : resserrer " +
+    "à la participation vivante, ou borner par `take`, ferait manquer la contrepartie " +
+    "bloquée et le blocage tomberait en silence. Elle n'est lue que pour un direct.",
   'socketio/conversationAudienceRooms.ts#1':
     "`scanActiveParticipants` sert les listes de REFUS, qui se construisent sur le " +
     "sur-ensemble : resserrer ici retirerait un membre banni de l'exclusion, donc lui " +

@@ -36,6 +36,8 @@ struct FeedPostActionsBar: View, Equatable {
     let sendSubject: ShareSubject
     let onImager: (() -> Void)?
     let onImagerQuick: (() -> Void)?
+    /// « Enregistrer » dans la vue d'envoi (#21306) : le média du post, s'il en a un.
+    let onSaveMedia: (() -> Void)?
     private let offersImager: Bool
     private let offersImagerQuick: Bool
 
@@ -69,7 +71,8 @@ struct FeedPostActionsBar: View, Equatable {
         onBookmark: ((String) -> Void)?,
         sendSubject: ShareSubject,
         onImager: (() -> Void)? = nil,
-        onImagerQuick: (() -> Void)? = nil
+        onImagerQuick: (() -> Void)? = nil,
+        onSaveMedia: (() -> Void)? = nil
     ) {
         self.postId = postId
         self.accentColor = accentColor
@@ -95,6 +98,7 @@ struct FeedPostActionsBar: View, Equatable {
         self.sendSubject = sendSubject
         self.onImager = onImager
         self.onImagerQuick = onImagerQuick
+        self.onSaveMedia = onSaveMedia
         self.offersImager = onImager != nil
         self.offersImagerQuick = onImagerQuick != nil
     }
@@ -118,6 +122,7 @@ struct FeedPostActionsBar: View, Equatable {
             && lhs.isShareInFlight == rhs.isShareInFlight
             && lhs.offersImager == rhs.offersImager
             && lhs.offersImagerQuick == rhs.offersImagerQuick
+            && (lhs.onSaveMedia == nil) == (rhs.onSaveMedia == nil)
     }
 
     var body: some View {
@@ -289,7 +294,7 @@ struct FeedPostActionsBar: View, Equatable {
             // — un bouton sans lecteur à piloter serait décoratif.
         }
         .padding(.top, MeeshySpacing.xs)
-        .modifier(MeeshySendSheet(sent: $sent))
+        .modifier(MeeshySendSheet(sent: $sent, onSave: onSaveMedia))
     }
 
     @ViewBuilder

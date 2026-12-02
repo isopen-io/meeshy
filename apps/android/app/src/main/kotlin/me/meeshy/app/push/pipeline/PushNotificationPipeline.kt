@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.app.R
+import me.meeshy.app.push.BannerAddressee
 import me.meeshy.app.push.PushInteraction
 import me.meeshy.app.push.PushDisplayGate
 import me.meeshy.app.push.PushInteractionBus
@@ -72,12 +73,17 @@ class PushNotificationPipeline @Inject constructor(
     private val rendered = LinkedHashSet<String>()
 
     /** Blocking entry point for the FCM worker thread. */
-    fun render(push: IncomingPush) {
-        runBlocking { renderNow(push) }
+    fun render(push: IncomingPush, addressee: BannerAddressee? = null) {
+        runBlocking { renderNow(push, addressee) }
     }
 
-    /** `true` when a notification was posted. */
-    suspend fun renderNow(received: IncomingPush): Boolean {
+    /**
+     * `true` when a notification was posted. With an [addressee] (#21303), the banner belongs to ANOTHER saved account :
+     * its own index and group (never merged with the active account's banner of the same conversation), the
+     * addressee's name in the header, no action (it would act under the active session), and neither the active
+     * account's open conversation nor its socket silences it.
+     */
+    suspend fun renderNow(received: IncomingPush, addressee: BannerAddressee? = null): Boolean {
         // A data push with nothing to show is a silent sync : the observers handle it.
         if ((received.notificationTitle ?: received.payload.title) == null && (received.notificationBody ?: received.payload.body) == null) return false
         val incoming = sealedIfLocked(received)
@@ -86,6 +92,7 @@ class PushNotificationPipeline @Inject constructor(
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ephemeral = (payload.ephemeralDuration ?: 0) > 0
         val notificationId = MessageNotificationId.of(payload.type, payload.conversationId, payload.notificationId, ephemeral)
+            .let { index -> addressee?.let { MessageNotificationId.forAccount(index, it.accountId) } ?: index }
         val correction = payload.isCorrection
         if (correction) {
             if (postedBanner(manager, notificationId) == null) return false
@@ -100,8 +107,8 @@ class PushNotificationPipeline @Inject constructor(
             payload,
             PushDeliveryContext(
                 appInForeground = environment.isAppInForeground(),
-                socketConnected = environment.isSocketConnected(),
-                activeConversationId = activeConversationStore.conversationId.value,
+                socketConnected = addressee == null && environment.isSocketConnected(),
+                activeConversationId = activeConversationStore.conversationId.value.takeIf { addressee == null },
                 preferences = preferences,
                 focus = FocusFilterSnapshot.fromInterruptionFilter(environment.interruptionFilter()),
                 now = LocalDateTime.now(),
@@ -119,7 +126,7 @@ class PushNotificationPipeline @Inject constructor(
         } else {
             NotificationChannelIds.forPayload(payload)
         }
-        val groupKey = PushGrouping.groupKey(payload, preferences)
+        val groupKey = PushGrouping.groupKey(payload, preferences)?.let { key -> addressee?.let { "$key:${it.accountId}" } ?: key }
         val badge = PushBadgePolicy.bannerCount(
             preferences,
             previous = postedBanner(manager, notificationId)?.number,
@@ -138,16 +145,24 @@ class PushNotificationPipeline @Inject constructor(
             .setSilent(!playSound || correction)
             .setOnlyAlertOnce(correction)
         ConversationBannerExtra.of(payload.type, payload.conversationId)
+            ?.takeIf { addressee == null }
             ?.let { builder.addExtras(Bundle().apply { putString(ConversationBannerExtra.KEY, it) }) }
 
         val request = EnrichmentRequest(push, preferences, channelId, groupKey, badge, passive, deadline, notificationId)
         enrich(builder, request)
+        addressee?.let { addressTo(builder, it) }
 
         payload.replacesNotificationId?.let { manager.cancel(MessageNotificationId.forNotification(it)) }
         manager.notify(notificationId, builder.build())
         interactions.emit(PushInteraction.Displayed(payload.notificationId))
         groupKey?.let { summaryNotifier.post(it, channelId) }
         return true
+    }
+
+    /** La bannière d'un autre compte dit à qui elle s'adresse, et n'agit pour personne : son toucher ouvre ce compte. */
+    private fun addressTo(builder: NotificationCompat.Builder, addressee: BannerAddressee) {
+        builder.clearActions()
+        builder.setSubText(context.getString(R.string.push_banner_addressee, addressee.name))
     }
 
     /**

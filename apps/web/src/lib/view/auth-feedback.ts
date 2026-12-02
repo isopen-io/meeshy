@@ -14,12 +14,16 @@ import type { VerifyEmailData } from '../api/verify-email';
  * miroir de `SignupViewModel.applyRejection` / `field(forServerName:)` /
  * `field(forCode:)` (`apps/ios/Meeshy/Features/Auth/Signup/SignupViewModel.swift`).
  *
- * Les textes utilisateur vivent ICI (prose française) — jamais dans l'écran,
- * qui ne fait que les poser au bon endroit. Un refus qu'aucun champ ne porte
- * ne rend JAMAIS `failure.error` brut au bandeau (#5325) : ce champ porte, sur
- * la passerelle réelle, soit un nom de classe humanisé (« User Locked
- * Error »), soit une chaîne machine (`RATE_LIMIT_EXCEEDED`), jamais une
- * phrase destinée à un lecteur.
+ * Les textes utilisateur sont RANGÉS ici, jamais dans l'écran, qui ne fait que
+ * les poser au bon endroit. La CONNEXION (101w) puis l'INSCRIPTION (102w)
+ * servent désormais leur prose depuis le catalogue i18n (`login.error.*`,
+ * `signup.error.*`), suivant la langue d'interface comme le reste de l'écran ;
+ * les flux encore non migrés (lien magique, mot de passe oublié, vérification,
+ * réinitialisation) gardent leurs littéraux français, à traiter un écran par
+ * lot. Un refus qu'aucun champ ne porte ne rend JAMAIS `failure.error` brut au
+ * bandeau (#5325) : ce champ porte, sur la passerelle réelle, soit un nom de
+ * classe humanisé (« User Locked Error »), soit une chaîne machine
+ * (`RATE_LIMIT_EXCEEDED`), jamais une phrase destinée à un lecteur.
  */
 
 export type SignupField = 'username' | 'displayName' | 'email' | 'phoneNumber' | 'password';
@@ -70,15 +74,10 @@ export function usernameRefusalMessage(language: InterfaceLanguage, refusal: Use
   }
 }
 
-/** Le refus de SCHÉMA d'un pseudo : Ajv ne dit pas lequel des trois motifs
- * dans une forme stable ; la règle entière l'englobe. */
-const USERNAME_RULE_MESSAGE = `De ${usernameMinLength} à ${usernameMaxLength} caractères : lettres sans accent, chiffres, - et _.`;
 const USERNAME_TAKEN_CODE = 'USERNAME_TAKEN';
 const PHONE_INVALID_CODE = 'PHONE_INVALID';
 
-const PHONE_OWNERSHIP_CONFLICT_MESSAGE = 'Ce numéro est déjà rattaché à un compte. Saisissez-en un autre, ou connectez-vous.';
 const NETWORK_UNAVAILABLE_MESSAGE = 'Pas de connexion. Vérifiez votre réseau et réessayez.';
-const REJECTION_GENERIC_MESSAGE = "L'inscription a été refusée — réessayez dans un instant.";
 /** Le repli générique des trois flux neufs (#5816) — `MagicLinkView.swift`'s
  * `auth.magiclink.error.generic` : « Une erreur est survenue. Veuillez
  * réessayer. », le code/statut adjoint entre parenthèses (#5325). */
@@ -131,9 +130,9 @@ function fieldForCode(code: string | undefined): SignupField | null {
   }
 }
 
-function rejectionBannerMessage(failure: ApiFailure): string {
+function rejectionBannerMessage(failure: ApiFailure, language: InterfaceLanguage): string {
   const supportCode = failure.code ?? String(failure.status);
-  return `${REJECTION_GENERIC_MESSAGE} (${supportCode})`;
+  return translate(language, 'signup.error.generic', { code: supportCode });
 }
 
 /**
@@ -147,13 +146,14 @@ function rejectionBannerMessage(failure: ApiFailure): string {
  * Repli SEULEMENT si la passerelle omet le champ (ne devrait pas arriver sur
  * la vraie 429 de `createRegisterRateLimiter`, `rate-limiter.ts:307`).
  */
-function signupRateLimitedMessage(retryAfter: number | undefined): string {
+function signupRateLimitedMessage(retryAfter: number | undefined, language: InterfaceLanguage): string {
   if (retryAfter === undefined || retryAfter <= 0) {
-    return "Trop de tentatives d'inscription. Réessayez plus tard.";
+    return translate(language, 'signup.error.rateLimited');
   }
   const minutes = Math.ceil(retryAfter / 60);
-  const delai = minutes <= 1 ? 'une minute' : `${minutes} minutes`;
-  return `Trop de tentatives d'inscription. Réessayez dans ${delai}.`;
+  return minutes <= 1
+    ? translate(language, 'signup.error.rateLimitedIn.one')
+    : translate(language, 'signup.error.rateLimitedIn.other', { minutes: String(minutes) });
 }
 
 /**
@@ -165,15 +165,23 @@ function signupRateLimitedMessage(retryAfter: number | undefined): string {
  * dit exactement quelle saisie corriger, un code seul (`PHONE_INVALID`) est
  * le repli quand la validation a échoué avant d'atteindre la couche qui pose
  * `field`.
+ *
+ * LES TEXTES SUIVENT LA LANGUE D'INTERFACE (102w) — même défaut que la
+ * connexion en 101w : l'écran d'inscription est entièrement traduit
+ * (`signup.*`), mais ce module rendait sa prose d'échec (hors ligne, conflit
+ * de numéro, règle du pseudo, 429, refus générique) en français brut. La
+ * `language` descend donc jusqu'ici, et chaque texte passe par
+ * `translate(language, 'signup.error.*')` ; le `code` d'assistance et le
+ * nombre de minutes voyagent en paramètres, jamais concaténés.
  */
-export function placeSignupFailure(failure: ApiFailure | PhoneConflict): SignupFeedback {
+export function placeSignupFailure(failure: ApiFailure | PhoneConflict, language: InterfaceLanguage): SignupFeedback {
   // Un seul prédicat, `in` sur `failure` DIRECTEMENT : `ApiFailure` ne déclare
   // aucune clé `kind`, donc TypeScript narrowe le reste de la fonction à
   // `ApiFailure` après ce retour anticipé — un `&&` composé ne l'aurait pas
   // fait aussi proprement.
   if ('kind' in failure) {
     return {
-      fieldErrors: { phoneNumber: PHONE_OWNERSHIP_CONFLICT_MESSAGE },
+      fieldErrors: { phoneNumber: translate(language, 'signup.error.phoneConflict') },
       bannerError: null,
       showSignIn: false,
       usernameSuggestions: [],
@@ -185,7 +193,7 @@ export function placeSignupFailure(failure: ApiFailure | PhoneConflict): SignupF
   const emailOwner = showSignIn ? decodeEmailOwner(failure.emailOwner) : null;
 
   if (failure.status === 0) {
-    return { fieldErrors: {}, bannerError: NETWORK_UNAVAILABLE_MESSAGE, showSignIn, usernameSuggestions: [], emailOwner };
+    return { fieldErrors: {}, bannerError: translate(language, 'signup.error.offline'), showSignIn, usernameSuggestions: [], emailOwner };
   }
 
   // Avant le calcul de `field` : un 429 ne vise aucune saisie à corriger, et
@@ -195,7 +203,7 @@ export function placeSignupFailure(failure: ApiFailure | PhoneConflict): SignupF
   if (failure.status === 429) {
     return {
       fieldErrors: {},
-      bannerError: signupRateLimitedMessage(failure.retryAfter),
+      bannerError: signupRateLimitedMessage(failure.retryAfter, language),
       showSignIn: false,
       usernameSuggestions: [],
       emailOwner: null,
@@ -206,7 +214,7 @@ export function placeSignupFailure(failure: ApiFailure | PhoneConflict): SignupF
 
   if (field !== null) {
     return {
-      fieldErrors: { [field]: fieldMessage(field, failure) },
+      fieldErrors: { [field]: fieldMessage(field, failure, language) },
       bannerError: null,
       showSignIn,
       usernameSuggestions: failure.suggestions ?? [],
@@ -216,7 +224,7 @@ export function placeSignupFailure(failure: ApiFailure | PhoneConflict): SignupF
 
   // Un refus qu'aucun champ ne porte doit rester VISIBLE : sans ce repli, un
   // code inconnu effacerait le formulaire de toute trace de l'échec.
-  return { fieldErrors: {}, bannerError: rejectionBannerMessage(failure), showSignIn, usernameSuggestions: [], emailOwner };
+  return { fieldErrors: {}, bannerError: rejectionBannerMessage(failure, language), showSignIn, usernameSuggestions: [], emailOwner };
 }
 
 /**
@@ -224,8 +232,13 @@ export function placeSignupFailure(failure: ApiFailure | PhoneConflict): SignupF
  * phrase d'Ajv (« body/username must NOT have more than 16 characters ») —
  * anglaise, technique : la règle du pseudo la remplace (#8082).
  */
-function fieldMessage(field: SignupField, failure: ApiFailure): string {
-  if (field === 'username' && failure.code === VALIDATION_ERROR_CODE) return USERNAME_RULE_MESSAGE;
+function fieldMessage(field: SignupField, failure: ApiFailure, language: InterfaceLanguage): string {
+  if (field === 'username' && failure.code === VALIDATION_ERROR_CODE) {
+    return translate(language, 'signup.error.usernameRule', {
+      min: String(usernameMinLength),
+      max: String(usernameMaxLength),
+    });
+  }
   return failure.error;
 }
 

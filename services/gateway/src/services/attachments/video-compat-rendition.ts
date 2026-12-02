@@ -16,7 +16,8 @@
  *
  * Gardé par `VIDEO_COMPAT_RENDITION=true` (posé en staging ; la production
  * attend que S2 ait chiffré le CPU, #9232) et borné par
- * `VIDEO_TRANSCODE_MAX_SYNC_BYTES`. Un drapeau PROPRE, et non
+ * `VIDEO_TRANSCODE_MAX_SYNC_BYTES` pendant la requête seulement (le worker
+ * de médias rend une vidéo de toute taille, #12294). Un drapeau PROPRE, et non
  * `VIDEO_TRANSCODE` : celui-ci allume aussi le REMPLACEMENT d'une vidéo trop
  * lourde (720p CRF 26), une seconde génération que ce lot ne veut pas activer. Si l'image de la passerelle n'a pas le
  * filtre `zscale`, une source HDR n'a PAS de rendu — jamais un rendu délavé —
@@ -28,6 +29,7 @@ import path from 'path';
 import type { MediaRendition } from '@meeshy/shared/types/attachment';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { timeMediaStage } from '../metrics/mediaStageMetrics';
+import { FFMPEG_DEFAULT_TIMEOUT_MS } from './ffmpeg-run.js';
 
 const logger = enhancedLogger.child({ module: 'video-compat-rendition' });
 
@@ -36,6 +38,14 @@ export const COMPAT_RENDITION_MAX_LONG_SIDE = 1920;
 const HDR_TRANSFERS = new Set(['arib-std-b67', 'smpte2084']);
 const HEVC_CODECS = new Set(['hevc', 'h265']);
 const PROBE_TIMEOUT_MS = 15_000;
+/**
+ * Dans le worker, une seconde de vidéo s'accorde six secondes d'encodage : un
+ * 4K HEVC HDR décodé, mappé puis réencodé en `medium` sur le serveur partagé
+ * tourne bien au-dessous du temps réel. Les cinq minutes par défaut de
+ * `runFfmpeg` tuaient l'encodage d'une longue vidéo, trois essais de suite, et
+ * la pièce finissait `failed` après quinze minutes de CPU perdues (#12294).
+ */
+export const COMPAT_RENDITION_ENCODE_MS_PER_MEDIA_SECOND = 6_000;
 
 export type VideoColourProbe = { readonly codec: string | null; readonly transfer: string | null };
 export type CompatRenditionPlan = { readonly maxLongSide: number; readonly crf: number; readonly toneMap: boolean };
@@ -90,10 +100,10 @@ function runProbe(args: readonly string[]): Promise<string | null> {
   });
 }
 
-type VideoStream = { readonly codec_name?: string; readonly color_transfer?: string; readonly width?: number; readonly height?: number };
+export type VideoStream = { readonly codec_name?: string; readonly color_transfer?: string; readonly width?: number; readonly height?: number; readonly duration?: string };
 
 async function probeVideo(file: string): Promise<VideoStream | null> {
-  const out = await runProbe(['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,color_transfer,width,height', '-of', 'json', file]);
+  const out = await runProbe(['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,color_transfer,width,height,duration', '-of', 'json', file]);
   if (out === null) return null;
   try {
     return (JSON.parse(out) as { streams?: VideoStream[] }).streams?.[0] ?? null;
@@ -121,21 +131,41 @@ export function ffmpegHasFilter(name: string): Promise<boolean> {
 
 export type CompatRenditionDeps = {
   readonly uploadBasePath: string;
-  readonly runFfmpeg: (args: string[]) => Promise<void>;
+  readonly runFfmpeg: (args: string[], timeoutMs?: number) => Promise<void>;
   readonly hasFilter?: (name: string) => Promise<boolean>;
+  readonly probeVideo?: (file: string) => Promise<VideoStream | null>;
 };
+
+/**
+ * `deferred` (le worker de médias, #12294) : le rendu se fait APRÈS la réponse
+ * de l'upload, dans une file à un encodage à la fois — la borne
+ * `VIDEO_TRANSCODE_MAX_SYNC_BYTES`, qui protège le temps de réponse d'une
+ * requête, ne prive plus une vidéo lourde de son rendu.
+ */
+export type CompatRenditionOptions = { readonly strict?: boolean; readonly deferred?: boolean };
+
+function deferredEncodeTimeout(stream: VideoStream | null): number {
+  const seconds = Number(stream?.duration);
+  if (!Number.isFinite(seconds) || seconds <= 0) return FFMPEG_DEFAULT_TIMEOUT_MS;
+  return Math.max(FFMPEG_DEFAULT_TIMEOUT_MS, Math.ceil(seconds * COMPAT_RENDITION_ENCODE_MS_PER_MEDIA_SECOND));
+}
+
+function exceedsSyncBound(fileSize: number): boolean {
+  const maxSync = Number(process.env.VIDEO_TRANSCODE_MAX_SYNC_BYTES || 200 * 1024 * 1024);
+  return fileSize > maxSync;
+}
 
 export async function produceCompatibilityRendition(
   deps: CompatRenditionDeps,
   source: { readonly relPath: string; readonly fileSize: number },
-  options: { readonly strict?: boolean } = {},
+  options: CompatRenditionOptions = {},
 ): Promise<MediaRendition | null> {
   if (process.env.VIDEO_COMPAT_RENDITION !== 'true') return null;
-  const maxSync = Number(process.env.VIDEO_TRANSCODE_MAX_SYNC_BYTES || 200 * 1024 * 1024);
-  if (source.fileSize > maxSync) return null;
+  if (options.deferred !== true && exceedsSyncBound(source.fileSize)) return null;
 
+  const probe = deps.probeVideo ?? probeVideo;
   const inputAbs = path.join(deps.uploadBasePath, source.relPath);
-  const stream = await probeVideo(inputAbs);
+  const stream = await probe(inputAbs);
   const plan = planCompatibilityRendition({ codec: stream?.codec_name ?? null, transfer: stream?.color_transfer ?? null });
   if (plan === null) return null;
   if (plan.toneMap && !(await (deps.hasFilter ?? ffmpegHasFilter)('zscale'))) {
@@ -148,8 +178,10 @@ export async function produceCompatibilityRendition(
   try {
     // #11257 — le rendu H.264 d'une vidéo HEVC est l'encodage qui reste au
     // serveur depuis #11261 : il est mesuré à l'étape `transcode`.
-    await timeMediaStage('transcode', 'video', () => deps.runFfmpeg(buildCompatibilityRenditionArgs(inputAbs, outputAbs, plan)));
-    const [rendered, stat] = await Promise.all([probeVideo(outputAbs), fs.stat(outputAbs)]);
+    await timeMediaStage('transcode', 'video', () => options.deferred === true
+      ? deps.runFfmpeg(buildCompatibilityRenditionArgs(inputAbs, outputAbs, plan), deferredEncodeTimeout(stream))
+      : deps.runFfmpeg(buildCompatibilityRenditionArgs(inputAbs, outputAbs, plan)));
+    const [rendered, stat] = await Promise.all([probe(outputAbs), fs.stat(outputAbs)]);
     if (!rendered?.width || !rendered.height || stat.size === 0) throw new Error('rendu vide');
     return { codec: 'h264', mimeType: 'video/mp4', url: outputRel, width: rendered.width, height: rendered.height, size: stat.size };
   } catch (error) {

@@ -43,9 +43,13 @@ const sourcesOfTree = () =>
  * (`content-link-card.tsx`) restent muets par construction — un calque
  * invisible étiré sous toute la carte n'a aucune image propre où montrer un
  * retour, et la règle #18412 l'exige DANS l'image du bouton, pas sur un
- * sibling. Dette nommée, pas un oubli : #21200.
+ * sibling. Dette nommée, pas un oubli : #21200. 898 sur l'arbre de la livraison
+ * novembre-décembre fusionné avec dev (48baff04a3) : compte remesuré, le lot en
+ * retire trois. Soldée par #21307 (896) : le calque porte désormais son propre
+ * voile à l'appui (`.content-card-press:active`), dans SON image — il couvre
+ * la face.
  */
-const PLAFOND = { mute: 901, durations: 17 } as const;
+const PLAFOND = { mute: 896, durations: 17 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

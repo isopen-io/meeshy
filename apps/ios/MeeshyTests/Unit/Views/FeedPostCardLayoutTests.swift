@@ -108,4 +108,22 @@ final class FeedPostCardTranslatableSignatureTests: XCTestCase {
         XCTAssertTrue(egalite.contains("Self.translatableSignature(of: lhs.post) == Self.translatableSignature(of: rhs.post)"),
                       "L'égalité de la carte ignore ce qui se traduit : une légende traduite en direct ne redessine rien.")
     }
+
+    /// #10325 — un original que la modération met hors ligne repart en
+    /// `repostOf: null` au rafraîchissement : si l'égalité ne voit ni la source
+    /// servie ni son indisponibilité, `.equatable()` garde la carte et le
+    /// contenu retenu reste affiché chez le reposteur.
+    func test_legaliteDeLaCarte_voitLaSourceDeLaRepublication() throws {
+        let fichier = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Views/FeedPostCard.swift")
+        let code = try String(contentsOf: fichier, encoding: .utf8)
+        let debut = try XCTUnwrap(code.range(of: "extension FeedPostCard: Equatable"), "L'égalité de la carte a disparu.")
+        let egalite = String(code[debut.lowerBound...].prefix(2800))
+        XCTAssertTrue(egalite.contains("lhs.post.repost?.id == rhs.post.repost?.id"),
+                      "L'égalité de la carte ignore la source servie : un original retiré reste affiché.")
+        XCTAssertTrue(egalite.contains("lhs.post.isRepostSourceUnavailable == rhs.post.isRepostSourceUnavailable"),
+                      "L'égalité de la carte ignore « publication d'origine indisponible ».")
+    }
 }

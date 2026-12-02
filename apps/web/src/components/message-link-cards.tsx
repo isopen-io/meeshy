@@ -1,12 +1,13 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
 
 import type { ContentTrackingLink } from '@meeshy/shared/types/post';
 
-import { linkEmbedOf } from '@/lib/links/content-link';
+import { linkEmbedOf, type ContentLinkCandidates } from '@/lib/links/content-link';
 import { isAppPath } from '@/routes/app-paths';
 
 import { ContentLinkCards } from './content-link-cards';
 import { ConversationCardsHost, pageOrigins } from './conversation-link-cards';
+import { EmbeddedLinkText } from './embedded-link-text';
 
 /**
  * **LA CARTE D'UN LIEN SOUS LE TEXTE D'UN MESSAGE** (#8099, #19334) — posée par
@@ -31,3 +32,37 @@ export const MessageLinkCards = memo(function MessageLinkCards({
   if (embed === null) return null;
   return embed.kind === 'conversation' ? <ConversationCardsHost targets={embed.targets} /> : <ContentLinkCards candidates={embed.candidates} />;
 });
+
+const NO_CANDIDATES: ContentLinkCandidates = [];
+
+/**
+ * LE TEXTE D'UN MESSAGE SANS L'ADRESSE QUE SA CARTE REPRÉSENTE (#21307) — les
+ * candidats sont ceux de `MessageLinkCards` (même préséance : une carte de
+ * conversation garde son lien), lus sur l'ORIGINAL ; l'adresse part du texte
+ * SERVI. `enabled` faux (expéditeur sans compte, sticker, emoji seul) : aucune
+ * carte, donc rien ne part.
+ */
+export function MessageEmbeddedLinkText({
+  original,
+  served,
+  trackingLinks,
+  enabled,
+  children,
+}: {
+  readonly original: string;
+  readonly served: string;
+  readonly trackingLinks?: readonly ContentTrackingLink[] | undefined;
+  readonly enabled: boolean;
+  readonly children: (text: string) => ReactNode;
+}) {
+  const candidates = useMemo(() => {
+    if (!enabled) return NO_CANDIDATES;
+    const embed = linkEmbedOf(original, { origins: pageOrigins(), isAppPath, trackingLinks });
+    return embed?.kind === 'content' ? embed.candidates : NO_CANDIDATES;
+  }, [enabled, original, trackingLinks]);
+  return (
+    <EmbeddedLinkText candidates={candidates} served={served} trackingLinks={trackingLinks}>
+      {children}
+    </EmbeddedLinkText>
+  );
+}
