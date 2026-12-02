@@ -115,6 +115,7 @@ internal data class KitSelectionSetting(
     }
 }
 
+private const val SAMPLE_TEXT: String = "Mee"
 private val SceneWidth: Dp = 196.dp
 private val SceneHeight: Dp = 348.dp
 
@@ -148,7 +149,7 @@ private fun SampleObjects(setting: KitSelectionSetting) {
     val isLight = setting.isLightScene
     Box(Modifier.fillMaxWidth().offset(y = 50.dp), contentAlignment = Alignment.TopCenter) {
         Text(
-            text = "Mee",
+            text = SAMPLE_TEXT,
             style = TextStyle(
                 fontFamily = FontFamily.Default,
                 fontWeight = FontWeight.ExtraBold,
