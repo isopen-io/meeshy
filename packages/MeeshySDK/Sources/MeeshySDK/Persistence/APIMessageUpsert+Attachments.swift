@@ -56,7 +56,7 @@ extension APIMessageUpsert {
             consumedCount: apiAtt.consumedCount,
             altLanguage: apiAtt.altLanguage,
             altTranslations: apiAtt.altTranslations,
-            origin: apiAtt.origin, audioKind: apiAtt.audioKind
+            origin: apiAtt.origin, audioKind: apiAtt.audioKind, voicemailCallId: apiAtt.voicemailCallId
         )
     }
 

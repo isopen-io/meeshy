@@ -40,7 +40,7 @@ describe('createSessionStore — état initial', () => {
 describe('createSessionStore — establish()', () => {
   test('⇒ authenticated ET écrit `meeshy.session` dans le storage', () => {
     const storage = fakeStorage();
-    const store = createSessionStore({ storage, now: () => FIXED_NOW });
+    const store = createSessionStore({ storage, now: () => FIXED_NOW, origin: 'https://gate.meeshy.me' });
 
     store.getState().establish({
       user: { id: 'u-1', username: 'ada', displayName: 'Ada' },
@@ -62,6 +62,7 @@ describe('createSessionStore — establish()', () => {
       sessionToken: 'sess-1',
       user: { id: 'u-1', username: 'ada', displayName: 'Ada' },
       expiresAt: FIXED_NOW + 86_400_000,
+      origin: 'https://gate.meeshy.me',
     });
   });
 });
@@ -85,7 +86,7 @@ const GUEST_HORIZON_MS = 24 * 60 * 60 * 1000;
 describe('createSessionStore — establishGuest() (#5561)', () => {
   test('⇒ guest, jeton de session, et l’entrée persistée se DÉCLARE invitée', () => {
     const storage = fakeStorage();
-    const store = createSessionStore({ storage, now: () => FIXED_NOW });
+    const store = createSessionStore({ storage, now: () => FIXED_NOW, origin: 'https://gate.meeshy.me' });
 
     store.getState().establishGuest({ sessionToken: 'anon_abc', guest: GUEST });
 
@@ -100,6 +101,7 @@ describe('createSessionStore — establishGuest() (#5561)', () => {
       sessionToken: 'anon_abc',
       guest: GUEST,
       expiresAt: FIXED_NOW + GUEST_HORIZON_MS,
+      origin: 'https://gate.meeshy.me',
     });
   });
 

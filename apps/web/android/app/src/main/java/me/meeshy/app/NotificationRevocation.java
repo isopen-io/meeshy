@@ -32,7 +32,7 @@ final class NotificationRevocation {
 
     static final String TYPE = "notification_revoked";
 
-    private static final List<String> CONVERSATION_INDEXED = Arrays.asList("new_message", "message_reply");
+    private static final List<String> CONVERSATION_INDEXED = Arrays.asList("new_message", "voicemail", "message_reply");
 
     private NotificationRevocation() {}
 

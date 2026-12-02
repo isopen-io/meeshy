@@ -39,7 +39,7 @@ final class NotificationBannerRules {
 
     /** JUMEAU de `REPLYABLE_TYPES` (`sw-push.js`, `contentActionPushFields.ts`). */
     private static final List<String> TYPES = Arrays.asList(
-        "new_message", "message_reply", "reply", "user_mentioned", "message_forwarded");
+        "new_message", "voicemail", "message_reply", "reply", "user_mentioned", "message_forwarded");
     /** JUMEAU de `SHARE_LINK_KEY` (`sw-push.js`) : un identifiant, jamais un chemin. */
     private static final Pattern KEY = Pattern.compile("^[A-Za-z0-9_-]{1,100}$");
     /** JUMEAU de `INVITE_FORMS` (`sw-push.js`). */

@@ -33,18 +33,24 @@ public struct GameUpdatedEvent: Decodable, Sendable, Equatable {
 /// `game:missions-updated` (#16425) — `{ dayKey }`, émis sur la room personnelle quand une mission du jour avance. Il ne
 /// porte pas l'état : il dit « relis tes défis ». Un `dayKey` absent ou illisible se lit `nil` et l'événement passe quand
 /// même — le relire coûte une lecture, le perdre laisse un défi figé à l'écran.
+///
+/// `personalOutsideWindow` (#21268, facultatif) : un geste qui aurait fait avancer « Pour toi » est arrivé HORS de sa
+/// plage. Seul un `true` le dit ; un serveur d'avant ne l'envoie pas.
 public struct GameMissionsUpdatedEvent: Decodable, Sendable, Equatable {
     public let dayKey: String?
+    public let personalOutsideWindow: Bool
 
-    public init(dayKey: String?) {
+    public init(dayKey: String?, personalOutsideWindow: Bool = false) {
         self.dayKey = dayKey
+        self.personalOutsideWindow = personalOutsideWindow
     }
 
-    private enum CodingKeys: String, CodingKey { case dayKey }
+    private enum CodingKeys: String, CodingKey { case dayKey, personalOutsideWindow }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         dayKey = (try? c.decodeIfPresent(String.self, forKey: .dayKey)) ?? nil
+        personalOutsideWindow = (try? c.decodeIfPresent(Bool.self, forKey: .personalOutsideWindow)) == true
     }
 }
 

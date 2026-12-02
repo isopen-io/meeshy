@@ -301,6 +301,7 @@
     <string name="kit_field_clear">Clear</string>
     <string name="kit_field_count">%1$s characters of %2$s</string>
     <string name="kit_field_limit_reached">Character limit reached</string>
+    <string name="kit_object_menu_dismiss">Close menu</string>
     <string name="kit_progress_ring_busy">In progress</string>
     <string name="kit_progress_ring_countdown_continuous">ongoing</string>
     <string name="kit_progress_ring_countdown_hours">%1$d h %2$02d left</string>

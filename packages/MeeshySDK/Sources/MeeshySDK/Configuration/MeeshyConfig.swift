@@ -295,6 +295,11 @@ public final class MeeshyConfig: @unchecked Sendable {
         apiBaseURL = origin + Self.defaultApiPath
     }
 
+    /// La base d'API d'un serveur désigné par son origine (#21244).
+    public static func apiBaseURL(forOrigin origin: String) -> String {
+        origin + defaultApiPath
+    }
+
     /// Applique l'environnement qui sert `origin` (#21244) : celui d'un compte
     /// qu'on reprend, AVANT que son cache ne soit lié et son jeton installé.
     public func applyServerOrigin(_ origin: String) {
