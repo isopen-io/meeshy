@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,7 +46,9 @@ import me.meeshy.ui.accessibility.LocalReduceMotion
  *
  * Le modificateur ne prend aucun toucher et n'agrandit pas la cible. Il pose l'état « sélectionné » à l'accessibilité,
  * sans rien ajouter à l'arbre. Seul l'alpha du halo s'anime (150 ms à l'apparition, 100 ms au retrait, d'un coup sous
- * « réduire les animations »). Android 8 à 11 n'a pas de `RenderEffect` : la silhouette retombe sur la boîte arrondie.
+ * « réduire les animations »). Android 8 à 11 n'a pas de `RenderEffect` : la silhouette retombe sur la lueur EXTÉRIEURE de
+ * la boîte arrondie, qui ne remplit jamais l'objet (un texte blanc resterait sinon illisible sous son propre halo). Un objet
+ * non choisi ne lance aucune animation : la lueur ne bouge que si sa cible change.
  * Jumeau iOS : `meeshySelectionHalo`.
  */
 @Composable
@@ -60,9 +63,12 @@ public fun Modifier.meeshySelectionHalo(
     val glow = remember { Animatable(if (selected) 1f else 0f) }
     var painting by remember { mutableStateOf(selected) }
     LaunchedEffect(selected, reduceMotion) {
+        val target = if (selected) 1f else 0f
         if (selected) painting = true
-        val millis = MeeshySelectionFeedbackRecipe.fadeMillis(appearing = selected, reduceMotion = reduceMotion)
-        glow.animateTo(if (selected) 1f else 0f, tween(durationMillis = millis))
+        if (glow.value != target) {
+            val millis = MeeshySelectionFeedbackRecipe.fadeMillis(appearing = selected, reduceMotion = reduceMotion)
+            if (millis == 0) glow.snapTo(target) else glow.animateTo(target, tween(durationMillis = millis, easing = EaseOut))
+        }
         if (!selected) painting = false
     }
     if (!selected && !painting) return this
@@ -76,13 +82,17 @@ public fun Modifier.meeshySelectionHalo(
     val second = if (silhouette) rememberGraphicsLayer() else null
     val layers = remember(first, second) { listOfNotNull(first, second) }
     val state = if (selected) Modifier.semantics { this.selected = true } else Modifier
-    val drawing = remember(recipe, painted, glow, layers) { haloDrawing(recipe = recipe, shape = painted, glow = glow, layers = layers) }
+    val fillsBox = MeeshySelectionFeedbackRecipe.boxFillsInside(shape)
+    val drawing = remember(recipe, painted, fillsBox, glow, layers) {
+        haloDrawing(recipe = recipe, shape = painted, fillsBox = fillsBox, glow = glow, layers = layers)
+    }
     return this.then(state).then(drawing)
 }
 
 private fun haloDrawing(
     recipe: MeeshySelectionHaloRecipe,
     shape: MeeshySelectionHaloShape,
+    fillsBox: Boolean,
     glow: Animatable<Float, AnimationVector1D>,
     layers: List<GraphicsLayer>,
 ): Modifier = Modifier.drawWithCache {
@@ -94,7 +104,8 @@ private fun haloDrawing(
         } else {
             emptyList()
         }
-    val paints = recipe.layers.map { boxPaint(ink = ink, sigma = it.radius / 2f * density) }
+    val blur = if (fillsBox) BlurMaskFilter.Blur.NORMAL else BlurMaskFilter.Blur.OUTER
+    val paints = recipe.layers.map { boxPaint(ink = ink, sigma = it.radius / 2f * density, blur = blur) }
     val corner = ((shape as? MeeshySelectionHaloShape.Rounded)?.radius ?: MeeshySelectionFeedbackRecipe.fallbackBoxRadius).toPx()
     val boxShape = shape as? MeeshySelectionHaloShape.Rounded ?: MeeshySelectionHaloShape.Rounded(MeeshySelectionFeedbackRecipe.fallbackBoxRadius)
     onDrawWithContent {
@@ -128,9 +139,9 @@ private fun silhouetteEffect(ink: Color, sigma: Float): ComposeRenderEffect {
     return RenderEffect.createColorFilterEffect(tint, blur).asComposeRenderEffect()
 }
 
-private fun boxPaint(ink: Color, sigma: Float): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+private fun boxPaint(ink: Color, sigma: Float, blur: BlurMaskFilter.Blur): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     color = ink.copy(alpha = 1f).toArgb()
-    maskFilter = BlurMaskFilter(maxOf((sigma - SIGMA_OFFSET) / SIGMA_PER_RADIUS, MIN_BLUR_RADIUS), BlurMaskFilter.Blur.NORMAL)
+    maskFilter = BlurMaskFilter(maxOf((sigma - SIGMA_OFFSET) / SIGMA_PER_RADIUS, MIN_BLUR_RADIUS), blur)
 }
 
 private const val ALPHA_STEPS: Float = 255f
