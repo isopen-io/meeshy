@@ -355,6 +355,8 @@ const THREAD_MENU = [
   // et un crayon, miroir de `square.and.pencil` d'iOS. La baguette reste
   // celle d'« Imager » sur les rails d'actions.
   'note-pencil',
+  // « Voir les résultats » d'un sondage (#12639), miroir de `chart.bar` d'iOS.
+  'chart-bar',
 ];
 
 emit({
@@ -417,7 +419,7 @@ emit({
  * socle ni dans le chunk du fil : la barre d'enregistrement n'entre qu'au
  * premier tap sur le micro ou le "+".
  */
-const COMPOSER = ['stop', 'camera', 'map-pin', 'sticker', 'clipboard-text', 'image-square', 'x', 'user-circle', 'video-camera'];
+const COMPOSER = ['stop', 'camera', 'map-pin', 'sticker', 'clipboard-text', 'image-square', 'x', 'user-circle', 'video-camera', 'chart-bar'];
 
 /* HISTORIQUE (#7280, soldé par #8876) — `glyphs-feed.ts` portait un `mapPin`
    AJOUTÉ À LA MAIN que ce script ne connaissait pas : le relancer le

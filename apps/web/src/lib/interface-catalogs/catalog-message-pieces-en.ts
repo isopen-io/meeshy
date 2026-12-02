@@ -60,6 +60,7 @@ const en = {
   'message.location.open': 'Open in a map',
   'message.location.copy': 'Copy address',
   'message.location.copied': 'Address copied',
+  'message.poll.viewResults': 'View results',
 } satisfies MessagePiecesCatalog;
 
 export default en;

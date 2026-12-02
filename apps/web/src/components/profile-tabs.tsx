@@ -27,7 +27,6 @@ const TAB_COPY = {
   posts: { label: 'userProfile.tab.posts' },
   conversations: { label: 'userProfile.tab.conversations' },
   details: { label: 'userProfile.tab.details' },
-  activity: { label: 'userProfile.tab.activity' },
 } as const satisfies Readonly<Record<ProfileTabId, { readonly label: InterfaceCatalogKey }>>;
 
 export const profileTabId = (base: string, tab: ProfileTabId): string => `${base}-tab-${tab}`;

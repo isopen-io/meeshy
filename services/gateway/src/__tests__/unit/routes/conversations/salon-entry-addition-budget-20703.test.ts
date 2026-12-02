@@ -101,6 +101,11 @@ function prismaDouble(monde: Monde) {
       update: jest.fn<any>().mockResolvedValue(undefined),
     },
     participant: {
+      // La porte d'invitation relit la ligne écrite par l'admission partagée pour composer sa réponse (#4557).
+      findUnique: jest.fn<any>(async (a: any) => {
+        const userId = String(a.where.id).replace(/^p-/, '');
+        return { id: a.where.id, conversationId: CONV_ID, userId, type: 'user', role: 'member', isActive: true, anonymousSession: null, user: utilisateur(userId) };
+      }),
       findFirst: jest.fn<any>(async (a: any) => monde.rows.find((r) => r.userId === a?.where?.userId && (a?.where?.isActive === undefined || r.isActive === a.where.isActive)) ?? null),
       findMany: jest.fn<any>(async (a: any) => monde.rows.filter((r) => typeof a?.where?.userId !== 'string' || r.userId === a.where.userId)),
       create: jest.fn<any>(async (a: any) => ({ id: `p-${a.data.userId}`, isActive: true, ...a.data, user: utilisateur(a.data.userId) })),
@@ -169,7 +174,7 @@ async function porteInvitation(m: Monde): Promise<Porte> {
     server: {},
     prisma,
     notificationService: {
-      createConversationInviteNotification: jest.fn<any>().mockResolvedValue(undefined),
+      createAddedToConversationNotification: jest.fn<any>().mockResolvedValue(undefined),
       createMemberJoinedNotificationsBatch: jest.fn<any>().mockResolvedValue(0),
     },
     socketIOHandler: { getManager: jest.fn<any>().mockReturnValue({ joinUserToConversationRoom: jest.fn<any>().mockResolvedValue(undefined), broadcastMessage: jest.fn<any>().mockResolvedValue(undefined) }) },

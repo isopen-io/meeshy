@@ -8,6 +8,7 @@ import esVerifyEmail from './catalog-es-verify-email';
 import esDevicePush from './catalog-es-device-push';
 import esPassword from './catalog-es-password';
 import esAccounts from './catalog-es-accounts';
+import esSettingsStrata from './catalog-es-settings-strata';
 import esCall from './catalog-es-call';
 import esRowActions from './catalog-es-row-actions';
 import esEngagement from './catalog-es-engagement';
@@ -226,6 +227,7 @@ const es = {
   ...esPassword,
   ...esDevicePush,
   ...esAccounts,
+  ...esSettingsStrata,
   ...esCall,
   ...esRowActions,
   ...esEngagement,
@@ -480,11 +482,9 @@ const es = {
   'settings.notifications.title': 'Notificaciones',
   'settings.notif.sounds': 'Sonidos',
   'settings.notif.more_options': 'Más opciones',
-  'settings.section.data': 'Datos',
   'settings.media': 'Multimedia',
   'settings.messages': 'Mensajes',
   'settings.export_data': 'Exportar mis datos',
-  'settings.section.tools': 'Herramientas',
   'settings.tools.progression': 'Mi Leyenda',
   'settings.tools.game': 'Juego',
   'settings.section.about': 'Acerca de',
@@ -778,6 +778,7 @@ const es = {
   'story.studio.failure.rateLimited': 'Demasiadas publicaciones a la vez — inténtalo de nuevo en un momento.',
   'story.studio.failure.onlyUnlinked': 'Demasiadas personas elegidas aún no tienen ningún vínculo contigo hoy. Quítalas de la lista o inténtalo de nuevo mañana.',
   'story.studio.failure.refused': 'Publicación rechazada.',
+  'story.studio.failure.mediaExpired': 'Este medio caducó en el servidor: vuelve a colocarlo.',
   'story.studio.failure.unavailable': 'El servidor no está disponible.',
   'story.studio.text.add': 'Añadir texto',
   'story.studio.object.text': 'Texto {index}',
@@ -1088,7 +1089,6 @@ const es = {
   ...esContentOrigin,
   ...esStoriesMine,
   'settings.tools.sounds': 'Mis sonidos',
-  'settings.section.packs': 'Paquetes y descargas',
   'settings.packs.shop': 'Tienda',
   ...esContactCard,
   ...esQuote,

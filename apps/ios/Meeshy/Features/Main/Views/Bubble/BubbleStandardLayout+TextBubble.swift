@@ -95,7 +95,7 @@ extension BubbleStandardLayout {
                     attachmentView(attachment)
                 }
 
-                if let text = content.text, !text.raw.isEmpty {
+                if let text = content.text, !text.displayRaw.isEmpty {
                     // No `.onLongPressGesture` — see comment in `emojiOnlyContent`.
                     // The container's long-press opens the options overlay; the
                     // translate icon in the identity bar opens translation detail.

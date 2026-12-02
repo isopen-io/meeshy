@@ -10,6 +10,7 @@ const ComposerAudioTrim = lazy(() => import('./composer-audio-trim'));
 import { Glyph, GlyphSvg } from './glyph';
 import { COMPOSER_GLYPHS } from './glyphs-composer';
 import { translate } from '@/lib/i18n-catalog';
+import { isHeifFamily } from '@/lib/media/heif';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { captureCountdownSeconds } from '@/lib/view/capture-countdown';
 import { floorMediaSeconds, formatMediaTime } from '@/lib/view/seek-track';
@@ -323,8 +324,8 @@ function PreviewTile({
     [attachment.localId, attachment.file, attachment.kind],
   );
   /* W9 (#11315) — un HEIC que ce navigateur ne décode pas : l'aperçu lève
-     `error`. La vignette montre alors le glyphe d'image, et ne propose plus
-     « Éditer », que l'éditeur ne saurait pas ouvrir. */
+     `error`. La vignette montre alors le glyphe d'image, ne propose plus
+     « Éditer », que l'éditeur ne saurait pas ouvrir, et le dit (#12322). */
   const [undecodable, setUndecodable] = useState(false);
   const shownUrl = undecodable ? undefined : previewUrl;
   const mounting = progress !== undefined;
@@ -395,6 +396,14 @@ function PreviewTile({
         >
           {face}
         </button>
+      ) : undecodable && isHeifFamily(attachment.file) ? (
+        /* #12322 — la vignette DIT pourquoi « Éditer » manque : ce navigateur
+           ne décode pas ce HEIC, la photo part telle quelle et la passerelle
+           la sert en JPEG. Une autre image illisible ne se dit pas HEIC. */
+        <span data-pending-undecodable="" title={translate(language, 'composer.attachment.heifNotEditable')} className="block">
+          {face}
+          <span className="sr-only">{translate(language, 'composer.attachment.heifNotEditable')}</span>
+        </span>
       ) : (
         face
       )}

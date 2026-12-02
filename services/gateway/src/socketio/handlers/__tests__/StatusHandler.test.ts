@@ -46,7 +46,6 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
 import { StatusHandler } from '../StatusHandler';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import {
-  BLOCKED_SOCKET_ID,
   BLOCKED_VIEWER_ID,
   CONV_ID,
   SOCKET_ID,

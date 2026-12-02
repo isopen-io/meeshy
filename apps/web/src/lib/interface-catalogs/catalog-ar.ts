@@ -8,6 +8,7 @@ import arVerifyEmail from './catalog-ar-verify-email';
 import arDevicePush from './catalog-ar-device-push';
 import arPassword from './catalog-ar-password';
 import arAccounts from './catalog-ar-accounts';
+import arSettingsStrata from './catalog-ar-settings-strata';
 import arCall from './catalog-ar-call';
 import arRowActions from './catalog-ar-row-actions';
 import arEngagement from './catalog-ar-engagement';
@@ -226,6 +227,7 @@ const ar = {
   ...arPassword,
   ...arDevicePush,
   ...arAccounts,
+  ...arSettingsStrata,
   ...arCall,
   ...arRowActions,
   ...arEngagement,
@@ -478,11 +480,9 @@ const ar = {
   'settings.notifications.title': 'الإشعارات',
   'settings.notif.sounds': 'الأصوات',
   'settings.notif.more_options': 'المزيد من الخيارات',
-  'settings.section.data': 'البيانات',
   'settings.media': 'الوسائط',
   'settings.messages': 'الرسائل',
   'settings.export_data': 'تصدير بياناتي',
-  'settings.section.tools': 'الأدوات',
   'settings.tools.progression': 'أسطورتي',
   'settings.tools.game': 'اللعبة',
   'settings.section.about': 'حول',
@@ -775,6 +775,7 @@ const ar = {
   'story.studio.failure.rateLimited': 'منشورات كثيرة دفعة واحدة — أعد المحاولة بعد لحظة.',
   'story.studio.failure.onlyUnlinked': 'عدد كبير من الأشخاص الذين اخترتهم ليست لهم أي صلة بك بعد اليوم. أزلهم من القائمة، أو أعد المحاولة غدًا.',
   'story.studio.failure.refused': 'تم رفض النشر.',
+  'story.studio.failure.mediaExpired': 'انتهت صلاحية هذه الوسائط على الخادم: ضعها من جديد.',
   'story.studio.failure.unavailable': 'الخادم غير متاح.',
   'story.studio.text.add': 'إضافة نص',
   'story.studio.object.text': 'نص {index}',
@@ -1085,7 +1086,6 @@ const ar = {
   ...arContentOrigin,
   ...arStoriesMine,
   'settings.tools.sounds': 'أصواتي',
-  'settings.section.packs': 'الحزم والتنزيلات',
   'settings.packs.shop': 'المتجر',
   ...arContactCard,
   ...arQuote,

@@ -10,6 +10,7 @@ import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
 import type { LocalDelivery } from '@/lib/view/message';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
 import { prismFor, served } from '@/lib/api/prism';
+import type { ConsumeViewOnceHandler } from '@/lib/api/view-once';
 import { mediaCarrierOf } from '@/lib/view/media';
 import type { PlacedMessage } from '@/lib/grouping';
 import { endToEndSealed } from '@/lib/view/end-to-end-sealed';
@@ -25,6 +26,7 @@ import { AuthorAvatar } from './author-avatar';
 import { PersonName } from './person-name';
 import { Attachments } from './attachment-blocks';
 import { EmojiOnly, LocationCard, MoodQuote, StickerArtwork, StoryCitationCard } from './message-body-blocks';
+import { PollSlot } from './poll-slot';
 import { ProtectedContent, ProtectionNotice } from './protected-content';
 import { ProtectionChrome } from './protection-chrome';
 import { LongMessageText } from './long-message-text';
@@ -170,7 +172,7 @@ export function Bubble({
   /** L'échéance de CE lecteur, composée par l'hôte — voir `focal-row.tsx`, même contrat (#7454). */
   ephemeralDeadline: EphemeralDeadline;
   /** Consomme une vue unique (D-10, `lib/api/view-once.ts`). */
-  onConsumeViewOnce?: (messageId: string) => Promise<boolean>;
+  onConsumeViewOnce?: ConsumeViewOnceHandler;
   onEphemeralExpired?: (messageId: string) => void;
   /** Horloge injectable — jamais `Date.now()` lu directement. */
   now?: () => number;
@@ -464,6 +466,8 @@ export function Bubble({
       {/* La carte d'un lien — conversation (#8099) ou contenu (#19334) —, SOUS
           le texte comme iOS (`BubbleLinkEmbed.swift`). */}
       {bareBody || links === 'plain' ? null : <MessageLinkCards text={message.content} trackingLinks={message.trackingLinks} />}
+      {/* Le sondage (#12639) : ses options SOUS la question, qui est le texte du message. */}
+      <PollSlot message={message} question={rendered} />
     </>
   );
 

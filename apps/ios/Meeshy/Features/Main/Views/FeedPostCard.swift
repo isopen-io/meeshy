@@ -635,6 +635,8 @@ struct FeedPostCard: View {
                     // Reposted content (outside parent tap target so its own Button works)
                     if let repost = post.repost {
                         FeedRepostQuoteCard(repost: repost, onTapOriginal: onTapRepost, onTapPlace: { fullscreenPlace = $0 })
+                    } else if post.isRepostSourceUnavailable {
+                        RepostSourceUnavailableBlock(isDark: theme.mode.isDark)
                     }
                 }
 
@@ -689,7 +691,7 @@ struct FeedPostCard: View {
                     onBookmark: onBookmark,
                     sendSubject: .publication(post),
                     onImager: imagerAction,
-                    onImagerQuick: imagerQuickAction
+                    onImagerQuick: imagerQuickAction, onSaveMedia: canSaveMedia ? { requestSaveMedia() } : nil
                 )
                 .equatable()
             }
@@ -749,9 +751,7 @@ struct FeedPostCard: View {
                     AnyView(ProfileUserPostsList(userId: uid, onOpenPost: { tapped in
                         selectedProfileUser = nil
                         onTapPost?(tapped)
-                    }, onOpenReel: { reel, reels in
-                        ProfilePostsOpener.openReel(reel, in: reels) { selectedProfileUser = nil }
-                    }))
+                    }, leavingHost: { selectedProfileUser = nil }))
                 }, dependencies: .live
             )
             .closesForConversationOpening(.sheet)
@@ -826,10 +826,36 @@ extension FeedPostCard: Equatable {
             && lhs.post.content == rhs.post.content
             && lhs.post.mentions == rhs.post.mentions
             && lhs.post.translatedContent == rhs.post.translatedContent
-            && lhs.post.repost?.translatedContent == rhs.post.repost?.translatedContent
+            && lhs.post.repost?.translatedContent == rhs.post.repost?.translatedContent && lhs.post.repost?.id == rhs.post.repost?.id
             && Self.translatableSignature(of: lhs.post) == Self.translatableSignature(of: rhs.post)
             && lhs.authorMoodEmoji == rhs.authorMoodEmoji
             && lhs.authorStoryRing == rhs.authorStoryRing
-            && lhs.post.authorRing == rhs.post.authorRing && lhs.post.commentsDisabled == rhs.post.commentsDisabled
+            && lhs.post.authorRing == rhs.post.authorRing && lhs.post.commentsDisabled == rhs.post.commentsDisabled && lhs.post.isRepostSourceUnavailable == rhs.post.isRepostSourceUnavailable
+    }
+}
+
+/// La place de l'original d'une republication qui n'est plus servi (#10325) :
+/// privé, tenu hors ligne par la modération ou supprimé. Compacte et sans
+/// porte, comme la citation d'une story disparue.
+struct RepostSourceUnavailableBlock: View {
+    let isDark: Bool
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            Image(systemName: "eye.slash")
+                .font(.footnote)
+                .accessibilityHidden(true)
+            Text(String(localized: "feed.post.repost.source_unavailable", defaultValue: "Publication d’origine indisponible", bundle: .main))
+                .font(.footnote)
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, MeeshySpacing.md)
+        .padding(.vertical, MeeshySpacing.smPlus)
+        .background(
+            RoundedRectangle(cornerRadius: MeeshyRadius.md)
+                .fill(isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.03))
+        )
+        .accessibilityElement(children: .combine)
     }
 }

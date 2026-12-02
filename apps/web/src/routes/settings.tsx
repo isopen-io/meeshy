@@ -12,6 +12,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useDeviceTranslationSetting } from '@/lib/device-translation/use-device-translation-setting';
+import { loadDeviceTranslationCatalog } from '@/lib/i18n-device-translation-catalog';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import {
   currentInterfaceLanguage,
@@ -22,22 +23,29 @@ import {
 } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { useDevicePushRow } from '@/lib/push/use-device-push';
+import { annexUnfoldedFor } from '@/lib/settings/strata';
+import { settingRequestedIn } from '@/lib/view/setting-focus';
 import { useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
 import { currentThemePreference, setThemePreference, type ThemePreference } from '@/lib/scheme';
 import { href, navigate } from '@/routes/route-table';
 import { AccountSwitcherSheet, SwitchAccountButton } from '@/routes/settings-accounts';
 import { CircleNotifySection } from '@/routes/settings-circle-notify';
+import { PublisherPageSection } from '@/routes/settings-publisher-page';
+import { SettingsStrata } from '@/routes/settings-strata';
+import { VoiceSection } from '@/routes/settings-voice';
 import {
   AboutSection,
   AccountSection,
   AppearanceSection,
   DataSection,
+  DeleteAccountButton,
   E2EE_DEVICES_PANEL,
+  InterfaceFeaturesSection,
   LICENCES_PANEL,
   LogoutButton,
+  MediaSection,
   NotificationsSection,
   PACKS_PANEL,
-  PacksSection,
   SECURITY_PANEL,
   SECURITY_PANEL_PARAM,
   PrivacySection,
@@ -45,7 +53,6 @@ import {
   SettingsHeaderBar,
   SettingsOfflineNotice,
   SettingsContent,
-  ToolsSection,
   type BooleanPreference,
   type PreferencesView,
 } from '@/routes/settings-sections';
@@ -206,6 +213,8 @@ function SettingsHome() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [switchingAccount, setSwitchingAccount] = useState(false);
   const deviceTranslation = useDeviceTranslationSetting();
+  /* Lu AVANT que le crochet de focus n'oublie la demande : un réglage désigné qui vit sous le pli l'ouvre déplié. */
+  const [annexRequested] = useState(() => annexUnfoldedFor(false, typeof location === 'object' ? settingRequestedIn(location.search) : null));
   useSettingFocusFromAddress();
 
   useEffect(() => {
@@ -241,6 +250,10 @@ function SettingsHome() {
     });
   };
 
+  const reportOutcome = (outcome: { readonly status: keyof typeof notices | 'saved' }) => {
+    if (outcome.status !== 'saved') setNotice(translate(language, notices[outcome.status]));
+  };
+
   const logOut = async () => {
     setConfirming(false);
     setLoggingOut(true);
@@ -258,38 +271,55 @@ function SettingsHome() {
             language={language}
             user={sessionUser === null ? null : { username: sessionUser.username, displayName: sessionUser.displayName ?? null, avatar: sessionUser.avatar ?? null }}
           />
-          <AccountSection language={language} />
-          <PrivacySection language={language} view={view} disabled={!online} onToggle={toggle} onRetry={() => void query.refetch()} />
-          <AppearanceSection
+          <SettingsStrata
             language={language}
-            theme={theme}
-            onTheme={chooseTheme}
-            interfaceChoice={interfaceChoice}
-            onInterfaceLanguage={chooseInterfaceLanguage}
-            primaryLanguage={sessionUser?.systemLanguage ?? null}
-          />
-          <NotificationsSection
-            language={language}
-            device={devicePush}
-            view={view}
-            disabled={!online}
-            onToggle={toggle}
-            onRetry={() => void query.refetch()}
-          />
-          <CircleNotifySection
-            language={language}
-            enabled={enabled}
-            online={online}
-            onOutcome={(outcome) => {
-              if (outcome.status !== 'saved') setNotice(translate(language, notices[outcome.status]));
+            initiallyUnfolded={annexRequested}
+            prepareAnnex={loadDeviceTranslationCatalog}
+            blocks={{
+              account: (
+                <>
+                  <AccountSection language={language} />
+                  <PrivacySection language={language} view={view} disabled={!online} onToggle={toggle} onRetry={() => void query.refetch()} />
+                  <PublisherPageSection language={language} enabled={enabled} online={online} onOutcome={reportOutcome} />
+                </>
+              ),
+              notifications: (
+                <>
+                  <NotificationsSection
+                    language={language}
+                    device={devicePush}
+                    view={view}
+                    disabled={!online}
+                    onToggle={toggle}
+                    onRetry={() => void query.refetch()}
+                  />
+                  <CircleNotifySection language={language} enabled={enabled} online={online} onOutcome={reportOutcome} />
+                </>
+              ),
+              appearance: (
+                <AppearanceSection
+                  language={language}
+                  theme={theme}
+                  onTheme={chooseTheme}
+                  interfaceChoice={interfaceChoice}
+                  onInterfaceLanguage={chooseInterfaceLanguage}
+                  primaryLanguage={sessionUser?.systemLanguage ?? null}
+                />
+              ),
+              voice: <VoiceSection language={language} enabled={sessionUser !== null && apiDeps.source !== 'fixtures'} online={online} onNotice={setNotice} />,
+              media: <MediaSection language={language} />,
+              interfaceFeatures: <InterfaceFeaturesSection language={language} deviceTranslation={deviceTranslation} showAdmin={peutAdministrer} />,
+              dataStorage: <DataSection language={language} />,
+              about: <AboutSection language={language} version={__APP_VERSION__} />,
+              session: (
+                <>
+                  {sessionUser === null ? null : <SwitchAccountButton language={language} onPress={() => setSwitchingAccount(true)} />}
+                  <LogoutButton language={language} busy={loggingOut} onPress={() => setConfirming(true)} />
+                </>
+              ),
+              deleteAccount: <DeleteAccountButton language={language} />,
             }}
           />
-          <DataSection language={language} deviceTranslation={deviceTranslation} />
-          <PacksSection language={language} />
-          <ToolsSection language={language} showAdmin={peutAdministrer} />
-          <AboutSection language={language} version={__APP_VERSION__} />
-          {sessionUser === null ? null : <SwitchAccountButton language={language} onPress={() => setSwitchingAccount(true)} />}
-          <LogoutButton language={language} busy={loggingOut} onPress={() => setConfirming(true)} />
         </SettingsContent>
       </main>
       {/* **UNE SEULE CONFIRMATION, PARTOUT** (revue-correction #6149, défaut

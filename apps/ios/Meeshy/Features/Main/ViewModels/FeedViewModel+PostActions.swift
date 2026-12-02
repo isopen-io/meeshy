@@ -83,7 +83,7 @@ extension FeedViewModel {
                                       visibility: nil)
             try await repostPublisher.publish(intention)
         } catch {
-            FeedbackToastManager.shared.showError(String(localized: "feed.repost.error", defaultValue: "Erreur lors du repost", bundle: .main))
+            FeedbackToastManager.shared.showError(PostAvailabilityNotice.message(for: error, otherwise: String(localized: "feed.repost.error", defaultValue: "Erreur lors du repost", bundle: .main)))
         }
     }
 
@@ -232,7 +232,7 @@ extension FeedViewModel {
                 posts[rollbackIdx] = snapshot
                 debouncedCacheSave()
             }
-            DailyGestureLimitNotice.showError(error, otherwise: String(localized: "feed.post.editError", defaultValue: "Erreur lors de la modification", bundle: .main))
+            PostAvailabilityNotice.showError(error, otherwise: String(localized: "feed.post.editError", defaultValue: "Erreur lors de la modification", bundle: .main))
         }
     }
 

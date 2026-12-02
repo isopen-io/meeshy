@@ -485,6 +485,27 @@ final class PostGalleryLotTests: XCTestCase {
                      "« Créer avec CE média » promet une pièce : une scène sans média n'en a pas")
     }
 
+    /// **La baguette du plein écran d'un POST** (#16332) : la page d'une scène
+    /// s'image en carte de sa scène, la page d'un média du post en carte du post,
+    /// et un média joint à un commentaire n'a pas de baguette — ce n'est pas le
+    /// post qu'il montre.
+    @MainActor
+    func test_imager_surUnePageDuPost_rendLaCarte_etJamaisSurUnMediaDeCommentaire() throws {
+        let scenes = troisScenes()
+        let lotScenes = compose(scenes)
+        let seconde = try XCTUnwrap(lotScenes.attachments.dropFirst().first?.id)
+        let carteScene = try XCTUnwrap(lotScenes.imagerRequest(for: seconde, in: scenes, accentColor: "6366F1"),
+                                       "la page d'une scène doit offrir la baguette")
+        XCTAssertEqual(carteScene.subject.heroID, seconde, "la carte porte la scène affichée")
+
+        let photos = post(media: [media("a"), media("b")], content: "Deux photos")
+        let lot = compose(photos, comments: [comment("c1", media: [media("x")])])
+        XCTAssertNotNil(lot.imagerRequest(for: "b", in: photos, accentColor: "6366F1"),
+                        "la page d'un média du post s'image en carte du post")
+        XCTAssertNil(lot.imagerRequest(for: "x", in: photos, accentColor: "6366F1"),
+                     "un média de commentaire n'est pas le post : aucune baguette")
+    }
+
     /// **Depuis #6904, les deux surfaces présentent TOUJOURS la même chose —
     /// le gabarit 9:16 — et le canvas ne peint plus jamais ses propres
     /// bandes.**

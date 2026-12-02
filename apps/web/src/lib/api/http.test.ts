@@ -567,6 +567,20 @@ describe('createHttpTransport — les membres sans appareil chiffré d’un 409 
   });
 });
 
+describe('createHttpTransport — les médias balayés d’un 400 MEDIA_NOT_CLAIMED (#13422)', () => {
+  test('`mediaIds` à la racine voyage jusqu’au studio, réduit aux chaînes', async () => {
+    const { impl } = fakeFetch({ status: 400, body: { success: false, error: 'x', code: 'MEDIA_NOT_CLAIMED', mediaIds: ['pm-1', 3, 'pm-2'] } });
+    const result = await createHttpTransport({ base: '', fetchImpl: impl }).request({ method: 'POST', path: '/api/v1/posts' });
+    expect(result.ok ? null : result.mediaIds).toEqual(['pm-1', 'pm-2']);
+  });
+
+  test('une ancienne passerelle ne nomme rien : aucune clé fabriquée', async () => {
+    const { impl } = fakeFetch({ status: 400, body: { success: false, error: 'x', code: 'MEDIA_NOT_CLAIMED' } });
+    const result = await createHttpTransport({ base: '', fetchImpl: impl }).request({ method: 'POST', path: '/api/v1/posts' });
+    expect(result.ok ? true : 'mediaIds' in result).toBe(false);
+  });
+});
+
 describe('createHttpTransport — le crédential FORCÉ par l’appel (#8816)', () => {
   test('`credential: null` part NU : ni Bearer ni jeton d’invité, même sous un compte', async () => {
     const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: {} } });
