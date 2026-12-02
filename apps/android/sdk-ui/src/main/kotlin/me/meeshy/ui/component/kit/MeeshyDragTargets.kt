@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
@@ -60,6 +57,7 @@ import me.meeshy.ui.accessibility.AccessibilityAnnouncer
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.LocalGlassBackdrop
 import me.meeshy.ui.component.chrome.rememberReduceTransparency
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -90,8 +88,8 @@ public fun MeeshyDragTargets(
     bottomSlot: Rect? = null,
     tone: MeeshyGlassTone? = null,
     haptic: MeeshyDragTargetsHaptic = MeeshyDragTargetsHaptic.Medium,
-    duplicateGlyph: @Composable (glyphSize: Dp) -> Unit = { DragTargetIcon(Icons.Filled.ContentCopy, it) },
-    removeGlyph: @Composable (glyphSize: Dp) -> Unit = { DragTargetIcon(Icons.Filled.Delete, it) },
+    duplicateGlyph: @Composable (glyphSize: Dp) -> Unit = { DragTargetIcon(MeeshyIcons.Copy, it) },
+    removeGlyph: @Composable (glyphSize: Dp) -> Unit = { DragTargetIcon(MeeshyIcons.DeleteFilled, it) },
     onDuplicate: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
 ) {

@@ -132,6 +132,6 @@ Reproduit le composant iOS fusionné, dans `apps/android/sdk-ui/src/main/kotlin/
 - Rappels. Liés par un `SideEffect` à chaque composition pendant un glisser (l'hôte qui recompose avec de nouvelles lambdas est relu), jamais hors glisser, rendus à `end` / `cancel` / démontage.
 - Haptique. `rememberMeeshyHaptics().medium()`, relevé par `rememberMeeshyDragTargetsState()` ; annonce de l'entrée par `AccessibilityAnnouncer` (TalkBack actif seulement).
 - Ressort. `MeeshyMotion.springFor(0.3, 0.7)` : le cliquet de « réduire les animations » interdit un ressort aux paramètres locaux.
-- Glyphes. `Icons.Filled.ContentCopy` et `Icons.Filled.Delete` par défaut (le jeu d'icônes de K02 sur Android).
+- Glyphes. `MeeshyIcons.Copy` et `MeeshyIcons.DeleteFilled` par défaut (le paquet d'icônes ; un import direct de Material est interdit hors de lui par `DirectIconUsageRatchetTest`).
 - Catalogue. `rememberMeeshyDragTargetsState(isActive, hovered)` ne sert qu'à poser un état figé (la planche, un témoin) ; le geste du catalogue appelle `begin` / `move` / `end` sur la scène.
 - Jumeaux (`ComposerSlideRail`, `ConversationDragDrop.sectionDropTarget`, `ComposerDropTarget`) : non touchés. Aucun écran n'est modifié ; I5 branche.
