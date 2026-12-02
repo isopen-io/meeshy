@@ -25,8 +25,9 @@ struct ConversationListHeaderOverlay: View {
     /// des boutons d'actions. Reçoit l'offset de
     /// scroll vivant depuis la passe de rendu de ce header.
     var titleAccessory: ((CGFloat) -> AnyView)? = nil
-    /// La carte des amis et des proches (#21316), ouverte par le bouton carte de l'en-tête.
-    @State private var showsFriendsMap = false
+    /// La carte des amis et des proches (#21316) : la carte UNIFIÉE (#21326), côté amis, que la racine présente —
+    /// elle seule décide, par `UnifiedMapPeopleDoor`, s'il faut encore l'écran d'avant.
+    @Environment(\.routerCommands) private var routerCommands
 
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -102,10 +103,9 @@ struct ConversationListHeaderOverlay: View {
         // `ScrollView` SwiftUI n'expose pas de phase de défilement avant
         // iOS 17 — l'apaisement se déduit du silence de l'offset.
         .scrollMotionActive(offset: scrollRelay.offset)
-        .fullScreenCover(isPresented: $showsFriendsMap) { NearbyMapScreen() }
     }
 
     private func openFriendsMap() {
-        showsFriendsMap = true
+        routerCommands.presentUnifiedMap(.chats)
     }
 }

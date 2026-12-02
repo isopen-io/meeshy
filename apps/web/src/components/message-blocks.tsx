@@ -16,6 +16,7 @@ import { shouldRevealSendingClock } from '@/lib/send/send-clock';
 import { quotedPreviewOf } from '@/lib/view/quoted-preview';
 import { useViewer } from '@/lib/view/use-viewer';
 import { quotedAudioOf } from '@/lib/view/quoted-audio';
+import { quotedContentCandidatesOf } from '@/lib/view/quoted-content-card';
 
 import { Glyph, GlyphSvg } from './glyph';
 import type { GlyphName } from './glyphs';
@@ -24,6 +25,8 @@ import { SendProgressMark } from './send-progress-pastille';
 import { QuoteFrame } from './quote-frame';
 import { QUOTE_GLYPH } from './quote-glyphs';
 import { QuoteAudioPreview, QuoteOpenZone, QuoteVideoStill } from './quote-media';
+import { ContentLinkCards } from './content-link-cards';
+import { EmbeddedLinkText } from './embedded-link-text';
 
 /**
  * LES BLOCS DE CONTENU D'UN MESSAGE — extraits de `bubble.tsx` (#5566, étape 0
@@ -769,7 +772,12 @@ export function Quote({
     media !== null && media.kind === 'audio' && media.openable !== null && played !== null
       ? { media: { ...media, openable: media.openable }, track: played }
       : null;
-  const lowerZone = (media !== null && media.frame !== null) || audio !== null;
+  /* LA CARTE DU CONTENU CITÉ — répondre à un message-carte montre la carte,
+     la réponse dessous, comme une image citée (miroir de
+     `QuotedReplyPresentation.contentCard(for:)`). */
+  const cardCandidates = quotedContentCandidatesOf(quote, preview);
+  const hasCard = cardCandidates.length > 0;
+  const lowerZone = (media !== null && media.frame !== null) || audio !== null || hasCard;
 
   return (
     <div
@@ -847,9 +855,13 @@ export function Quote({
                 style={{ color: ink }}
               />
             ) : null}
-            <span style={{ color: ink }} {...(preview.language === '' ? {} : { lang: preview.language })}>
-              {preview.text}
-            </span>
+            <EmbeddedLinkText candidates={cardCandidates} served={preview.text} trackingLinks={quote.trackingLinks}>
+              {(text) => (
+                <span style={{ color: ink }} {...(preview.language === '' ? {} : { lang: preview.language })}>
+                  {text}
+                </span>
+              )}
+            </EmbeddedLinkText>
             {media !== null && media.more > 0 && !hasThumb ? (
               <span data-quote-more={media.more} aria-hidden className="ms-1 font-semibold" style={{ color: ink }}>
                 +{media.more}
@@ -880,6 +892,11 @@ export function Quote({
               timebased={media.timebased}
             />
           </QuoteOpenZone>
+        ) : null}
+        {hasCard ? (
+          <span data-quote-content-card className="mt-1.5 mb-2 block w-full">
+            <ContentLinkCards candidates={cardCandidates} returnToMessage={quote.id} />
+          </span>
         ) : null}
         {audio !== null ? (
           <span className="mb-2 block">
