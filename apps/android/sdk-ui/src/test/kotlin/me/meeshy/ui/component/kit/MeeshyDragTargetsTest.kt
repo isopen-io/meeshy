@@ -423,8 +423,8 @@ class MeeshyDragTargetsTest {
     fun `le haptique passe par le site unique, rememberMeeshyHaptics, et nulle part ailleurs`() {
         assertThat(code("MeeshyDragTargetsState.kt")).doesNotContain("performHapticFeedback")
         assertThat(code("MeeshyDragTargets.kt")).doesNotContain("performHapticFeedback")
-        assertThat(code("MeeshyDragTargets.kt")).contains("rememberMeeshyHaptics")
-        assertThat(code("MeeshyDragTargetsState.kt")).contains("medium")
+        assertThat(code("MeeshyDragTargetsState.kt")).contains("rememberMeeshyHaptics")
+        assertThat(code("MeeshyDragTargetsState.kt")).contains("haptics.medium()")
     }
 
     @Test
