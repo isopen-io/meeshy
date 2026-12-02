@@ -150,3 +150,14 @@ Ce que le composant iOS fait de la fiche, là où elle laissait un choix ouvert 
 - Dessin : coordonnées forcées de gauche à droite sous la piste, le miroir RTL étant dans la fraction ; ne bougent que la translation du remplissage (capsule décalée sous un masque) et du pouce, l'échelle du pouce et l'opacité du halo. Valeur changée hors du doigt : 200 ms ; aucune animation doigt posé.
 - Ton `theme` : pouce, remplissage, halo et nom à `MeeshyColors.textPrimary`, piste vide à 20 % de cette encre.
 - Performance : `MeeshyLabeledSlider`, `MeeshySliderTrack` et l'en-tête sont `Equatable` sur leurs valeurs (fermetures hors comparaison) et montés `.equatable()`.
+
+## 11. Livraison web (2026-12-02)
+Ce que le composant web fait de la fiche, là où elle laissait un choix ouvert.
+- Fichiers : `meeshy-labeled-slider.tsx` (`MeeshyLabeledSlider`, `MeeshySliderTrack`), `meeshy-labeled-slider-rule.ts` (loi, effets, touches : `labeledSliderKeyCommand`), `meeshy-labeled-slider-recipe.ts` (recette en valeurs), `styles/kit-labeled-slider.css` (jetons seulement, aucun verre). Les vecteurs de la fiche (`K05-MeeshyLabeledSlider.vectors.json`) sont lus par `meeshy-labeled-slider-rule.test.ts` et `meeshy-labeled-slider.test.tsx`.
+- Curseur : un `input type="range"` natif, rendu invisible par-dessus un pouce et une piste dessinés (pouce 20 px, cible de 44 px). Le glissé et le toucher bref restent au moteur natif ; chaque valeur passe par la loi (`snap`) et ses effets (édition, valeur, tic).
+- Clavier : les touches (flèches, Page préc. / suiv., Début / Fin, Suppr pour la remise) sont interceptées et rendues en effets ; flèches inversées en RTL. Le mapping vit dans le module pur, pas dans la vue.
+- Ton : `theme` vient de l'hôte (`useMeeshyGlassHost`), jamais d'un paramètre.
+- Prop `pressed` ajoutée à l'API (comme `MeeshySegmented.pressed` et `MeeshyChipRow.isPressed`) : elle force l'état tenu pour le catalogue (tuile « presse »). Elle ne change aucun comportement de production.
+- Accessibilité : nom et valeur annoncée sur l'`input` (`aria-label`, `aria-valuetext`), en-tête visible masqué ; remise au neutre par `aria-keyshortcuts="Delete"` et `aria-description`.
+- Catalogue : neuf états (`valeur`, `sans-valeur`, `borne-basse`, `neutre`, `teinte`, `theme`, `desactive`, `piste-seule`, `grille`), 74 instantanés dans `docs/product/kit/captures/web/MeeshyLabeledSlider/` (clair, sombre, pressé, trois largeurs ; grande police et RTL pour la planche).
+- Écart assumé : le curseur natif porte le focus et l'annonce ; l'anneau de focus clavier est dessiné autour du pouce.

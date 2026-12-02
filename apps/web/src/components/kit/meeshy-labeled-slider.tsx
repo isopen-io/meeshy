@@ -29,6 +29,7 @@ export type MeeshyLabeledSliderProps = {
   readonly haptic?: MeeshyLabeledSliderHaptic | undefined;
   readonly disabled?: boolean | undefined;
   readonly onEditingChanged?: ((editing: boolean) => void) | undefined;
+  readonly pressed?: boolean | undefined;
 };
 
 export type MeeshySliderTrackProps = Omit<MeeshyLabeledSliderProps, 'showsValue'>;
@@ -60,6 +61,7 @@ function MeeshySliderTrackView({
   tint,
   haptic = 'light',
   disabled = false,
+  pressed = false,
   onEditingChanged,
 }: MeeshySliderTrackProps) {
   const rule = labeledSliderRule({ min, max, step });
@@ -96,7 +98,7 @@ function MeeshySliderTrackView({
   const isOffNeutral = neutral !== undefined && rule.snap(value) !== rule.snap(neutral);
   const recipe = labeledSliderRecipe({
     isEnabled: !disabled,
-    isPressed: isHeld,
+    isPressed: isHeld || pressed,
     isHovered,
     isOffNeutral,
     reduceMotion: prefersReducedMotion(),
@@ -140,7 +142,7 @@ function MeeshySliderTrackView({
     <div
       className="kit-lsl-track"
       data-tone={tone}
-      data-held={isHeld ? '' : undefined}
+      data-held={isHeld || pressed ? '' : undefined}
       data-hovered={isHovered ? '' : undefined}
       data-disabled={disabled ? '' : undefined}
       style={{ ...style, opacity: recipe.contentOpacity, blockSize: `${recipe.hitHeight}px` }}
