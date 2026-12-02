@@ -263,7 +263,7 @@ describe('inviter par e-mail', () => {
 
 describe('hors ligne (#6419)', () => {
   test('sur un cache non vide, la liste reste et le dit', () => {
-    expect(renderToStaticMarkup(<DiscoverOfflineNotice language="fr" cold={false} />)).toContain('Vous voyez la liste du dernier chargement.');
+    expect(renderToStaticMarkup(<DiscoverOfflineNotice language="fr" cold={false} />)).toContain('Tu vois la liste du dernier chargement.');
   });
 
   test('à cache FROID, l’annonce ne promet aucune liste déjà chargée', () => {

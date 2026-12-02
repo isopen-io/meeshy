@@ -72,7 +72,10 @@ function SuggestionCard({
       <span data-suggestion-name className="w-full truncate text-center text-body font-semibold" style={{ color: INK }}>
         {name}
       </span>
-      <PersonMarks language={language} languages={suggestion.languages} countryCode={suggestion.countryCode} className="justify-center" />
+      {/* La ligne des marques garde sa place même vide : les gestes de deux cartes voisines restent alignés. */}
+      <span className="grid w-full" style={{ minHeight: 18 }}>
+        <PersonMarks language={language} languages={suggestion.languages} countryCode={suggestion.countryCode} className="justify-center" />
+      </span>
       {reason === null ? null : (
         <span data-suggestion-reason={reason.kind} className="line-clamp-2 w-full text-center text-caption" style={{ color: INK_2, minHeight: '2lh' }}>
           {suggestionReasonLabel(language, reason)}

@@ -6103,7 +6103,13 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 
 **Mesuré** (Chromium 1243, 375 px, pixels sous chaque glyphe de texte, accent réel puis pire accent servi `#000000` / `#ffffff`) : vue Amis, minimum 4,65:1 en clair et 5,51:1 en sombre ; bande, 5,31:1 et 5,51:1 ; le glyphe de la croix au-dessus de 3:1 partout.
 
-**Ce que cela coûte** (`bun run build`, `node scripts/measure-weight.mjs`, bun 1.4.4 du poste) : première peinture 101,49 Ko (plafond 102, inchangé) ; catalogues d'interface 229,98 Ko (plafond 230, inchangé, aucune clé) ; vue Amis 6,05 Ko (11) ; liste 38,94 Ko (42). Aucun plafond ni cliquet modifié.
+**Ce que cela coûte** (`bun run build`, `node scripts/measure-weight.mjs`, bun 1.4.4 du poste) : première peinture 101,49 Ko (plafond 102, inchangé) ; catalogues d'interface 229,98 Ko (plafond 230, inchangé, aucune clé) ; vue Amis 6,05 Ko (11) ; liste 38,94 Ko (42). Aucun plafond de poids modifié.
+
+**Cliquet des mots visibles relevé, motivé** (`verbosity-budgets.json`, entrées `releves`, #21354) : « chats » et « share » 303 → 312 (avant-épure 329), « discover » 111 → 119 et son plafond d'avant-épure 111 → 119 (`verbosity-socle.json`). Ce sont les marques des trois personnes de recette — deux drapeaux et sept codes de langue —, des repères d'un signe et non de la prose ; le premier écran ne bouge pas.
+
+**La bande garde son encombrement** : la carte fait 198 px de haut (196 avant ce lot) et la section 247. Plus haute, elle déplaçait la dernière rangée de la liste sous le disque flottant au bas du défilement (`check-list-actions.mjs`, 390 × 844) : la ligne des marques tient donc dans 18 px et la cible de 44 du geste remonte de 6 sur la marge de la raison.
+
+**Tutoiement** (directive du porteur du 2026-12-02) : les trois raisons françaises qui vouvoyaient passent au « tu » — `friends.reason.inYourContacts` « Dans tes contacts », `friends.reason.hasYouInContacts` « T’a dans ses contacts », `friends.reason.closeCircleChain` « Proche de tes proches ». L'espagnol (tú), l'allemand (du), l'italien (tu) et le portugais (você, le registre familier du catalogue) l'employaient déjà. `friends.back` allemand prend son datif : « Zurück zu Freunden ». Les clés `discover.*` d'avant D-241 (invitation, recherche, hors ligne) vouvoient encore : elles relèvent de l'harmonisation globale.
 
 **Gardes.** `lib/api/friend-suggestions.test.ts` (décodeur confronté au contrat, champs absents ou illisibles), `lib/discover/person-look.test.ts`, `components/friend-suggestions-strip.test.tsx`, `routes/discover.test.tsx`, `avatar-ring-guard.test.ts` ; au navigateur `scripts/check-discover.mjs`, `check-list-actions.mjs`, `check-lens.mjs`.
 

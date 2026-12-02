@@ -8,7 +8,7 @@ const deFriends = {
   'friends.door.requests.one': 'Freunde, {count} Anfrage erhalten',
   'friends.door.requests.other': 'Freunde, {count} Anfragen erhalten',
   'list.header.map': 'Karte der Freunde',
-  'friends.back': 'Zurück zu Freunde',
+  'friends.back': 'Zurück zu Freunden',
   'friends.section.toAnswer': 'Zu beantworten',
   'friends.section.suggestions': 'Vorschläge',
   'friends.suggestions.seeAll': 'Alle ansehen',

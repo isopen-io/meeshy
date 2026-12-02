@@ -117,7 +117,7 @@
       "firstScreen": 21
     },
     "chats": {
-      "total": 303,
+      "total": 312,
       "firstScreen": 100
     },
     "child-safety": {
@@ -141,7 +141,7 @@
       "firstScreen": 21
     },
     "discover": {
-      "total": 111,
+      "total": 119,
       "firstScreen": 56
     },
     "download": {
@@ -329,7 +329,7 @@
       "firstScreen": 20
     },
     "share": {
-      "total": 303,
+      "total": 312,
       "firstScreen": 105
     },
     "signup": {
@@ -722,8 +722,8 @@
       "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
       "issue": 21170
     },
-    "chats": {"de": {"total": 274, "firstScreen": 100}, "a": {"total": 303, "firstScreen": 100}, "motif": "La bande des suggestions d'amis se pose en queue de liste, sous les actions de démarrage : trois personnes proposées, chacune avec son nom, sa raison et « Ajouter », puis « Voir tout » — des personnes et un geste, pas de prose ; le premier écran ne bouge pas", "issue": 21316},
-    "share": {"de": {"total": 297, "firstScreen": 105}, "a": {"total": 303, "firstScreen": 105}, "motif": "Le partage s'ouvre sur la liste, qui porte désormais la bande des suggestions d'amis en queue (même relèvement que « chats ») ; le premier écran ne bouge pas", "issue": 21316},
-    "discover": {"de": {"total": 38, "firstScreen": 38}, "a": {"total": 111, "firstScreen": 56}, "motif": "/discover n'ouvre plus sur un onglet à moitié vide mais sur UNE liste : les demandes à répondre, les suggestions du jour et les demandes en attente y sont visibles sans changer d'onglet — des personnes (nom, identifiant, message, raison) et leurs gestes, sous trois titres de section", "issue": 21317}
+    "chats": {"de": {"total": 274, "firstScreen": 100}, "a": {"total": 312, "firstScreen": 100}, "motif": "La bande des suggestions d'amis se pose en queue de liste, sous les actions de démarrage : trois personnes proposées, chacune avec son nom, sa raison et « Ajouter », puis « Voir tout » — des personnes et un geste, pas de prose ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21316},
+    "share": {"de": {"total": 297, "firstScreen": 105}, "a": {"total": 312, "firstScreen": 105}, "motif": "Le partage s'ouvre sur la liste, qui porte désormais la bande des suggestions d'amis en queue (même relèvement que « chats ») ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21316},
+    "discover": {"de": {"total": 38, "firstScreen": 38}, "a": {"total": 119, "firstScreen": 56}, "motif": "/discover n'ouvre plus sur un onglet à moitié vide mais sur UNE liste : les demandes à répondre, les suggestions du jour et les demandes en attente y sont visibles sans changer d'onglet — des personnes (nom, identifiant, message, raison) et leurs gestes, sous trois titres de section ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose", "issue": 21317}
   }
 }

@@ -169,8 +169,8 @@ describe('la raison, dite dans les sept langues', () => {
 
   test('en français, chaque raison a sa phrase, accordée', () => {
     expect(REASONS.map((reason) => suggestionReasonLabel('fr', reason))).toEqual([
-      'Dans vos contacts',
-      'Vous a dans ses contacts',
+      'Dans tes contacts',
+      'T’a dans ses contacts',
       '1 ami en commun',
       '4 amis en commun',
       'Dans les contacts d’un ami',
@@ -190,7 +190,7 @@ describe('la raison, dite dans les sept langues', () => {
       });
     });
     expect(suggestionReasonLabel('en', { kind: 'in-a-friends-contacts', count: 3 })).toBe('In the contacts of 3 friends');
-    expect(suggestionReasonLabel('fr', { kind: 'close-circle-chain' })).toBe('Proche de vos proches');
+    expect(suggestionReasonLabel('fr', { kind: 'close-circle-chain' })).toBe('Proche de tes proches');
     expect(suggestionReasonLabel('en', { kind: 'shared-language', languages: ['fr'] })).toBe('Speaks French');
   });
 });
