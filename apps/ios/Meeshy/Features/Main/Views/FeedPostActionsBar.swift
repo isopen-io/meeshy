@@ -40,6 +40,8 @@ struct FeedPostActionsBar: View, Equatable {
     let onSaveMedia: (() -> Void)?
     private let offersImager: Bool
     private let offersImagerQuick: Bool
+    /// Lu par `==`, non isolé : la fermeture, isolée sur le MainActor, n'y est pas lisible.
+    private let offersSaveMedia: Bool
 
     // Lecture directe sans @ObservedObject — même règle que la carte hôte.
     private var theme: ThemeManager { ThemeManager.shared }
@@ -101,6 +103,7 @@ struct FeedPostActionsBar: View, Equatable {
         self.onSaveMedia = onSaveMedia
         self.offersImager = onImager != nil
         self.offersImagerQuick = onImagerQuick != nil
+        self.offersSaveMedia = onSaveMedia != nil
     }
 
     nonisolated static func == (lhs: FeedPostActionsBar, rhs: FeedPostActionsBar) -> Bool {
@@ -122,7 +125,7 @@ struct FeedPostActionsBar: View, Equatable {
             && lhs.isShareInFlight == rhs.isShareInFlight
             && lhs.offersImager == rhs.offersImager
             && lhs.offersImagerQuick == rhs.offersImagerQuick
-            && (lhs.onSaveMedia == nil) == (rhs.onSaveMedia == nil)
+            && lhs.offersSaveMedia == rhs.offersSaveMedia
     }
 
     var body: some View {

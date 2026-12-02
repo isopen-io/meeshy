@@ -68,7 +68,7 @@ internal fun ListedPostCard(
         onOpenReel = onOpenReel,
         onImageTap = { open() },
         isOwn = post.isAuthor,
-        onShare = { share.share(post) },
+        onShare = { share.send(post) },
         onSend = { share.send(post) },
         onCopyLink = { share.copyLink(post) },
         onCopyText = { share.copyText(post) },

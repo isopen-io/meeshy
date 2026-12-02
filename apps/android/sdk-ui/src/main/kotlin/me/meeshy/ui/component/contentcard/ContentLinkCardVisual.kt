@@ -57,8 +57,14 @@ internal fun ContentLinkCardFace(card: ContentCard, pager: PagerState) {
         is ContentCardVisual.Media -> MediaBlock(visual.media)
         is ContentCardVisual.Scene -> SceneBlock(card, visual.index)
         is ContentCardVisual.Slideshow -> SlideshowBlock(card, visual.pages, pager)
-        ContentCardVisual.None -> ContentLinkCardImagerFace(card.imagerSeed, card.text, card.moodEmoji, ImagerFaceLayout.faceHeight)
-        is ContentCardVisual.Sound -> ContentLinkCardImagerFace(card.imagerSeed, card.text, card.moodEmoji, ImagerFaceLayout.soundFaceHeight)
+        // Le texte vit dans la zone du bas, jamais sur la face (#21338, iOS #21306).
+        ContentCardVisual.None -> ContentLinkCardImagerFace(
+            card.imagerSeed,
+            text = null,
+            emoji = card.moodEmoji,
+            height = if (card.text.isEmpty()) ImagerFaceLayout.faceHeight else ImagerFaceLayout.textlessFaceHeight,
+        )
+        is ContentCardVisual.Sound -> ContentLinkCardImagerFace(card.imagerSeed, text = null, emoji = card.moodEmoji, height = ImagerFaceLayout.soundFaceHeight)
     }
 }
 

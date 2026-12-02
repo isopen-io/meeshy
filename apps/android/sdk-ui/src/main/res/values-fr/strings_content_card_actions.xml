@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="content_card_copy_link">Copier le lien</string>
-    <string name="content_card_open">Ouvrir</string>
-    <string name="content_card_link_copied">Lien copié</string>
+    <string name="content_card_send">Envoyer</string>
 </resources>

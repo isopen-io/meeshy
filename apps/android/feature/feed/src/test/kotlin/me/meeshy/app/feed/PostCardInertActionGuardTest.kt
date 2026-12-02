@@ -51,7 +51,7 @@ class PostCardInertActionGuardTest {
 
         compose.onNodeWithContentDescription("Post options").performClick()
 
-        listOf("Share", "Copy link", "Copy text", "Report", "Repost", "Quote").forEach { label ->
+        listOf("Send", "Share", "Copy link", "Copy text", "Report", "Repost", "Quote").forEach { label ->
             compose.onNodeWithText(label).assertDoesNotExist()
         }
         compose.onNodeWithText("Save").assertExists()
