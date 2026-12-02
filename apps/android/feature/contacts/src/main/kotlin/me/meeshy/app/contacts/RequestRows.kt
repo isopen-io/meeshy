@@ -46,9 +46,10 @@ import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.requestedLevel
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
-import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.circles.tint
+import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.format.RelativeTimeLongText
 import me.meeshy.ui.format.rememberRelativeTimeLongStrings
 import me.meeshy.ui.icons.MeeshyIcons
@@ -196,7 +197,8 @@ private fun RequestRowFrame(
         hexColor(DynamicColorGenerator.colorForName(userId.ifBlank { name }), MeeshyPalette.Indigo500)
     }
     val ring = remember(user) { user?.avatarRing }
-    MeeshyGlassSurface(
+    MeeshyGlass(
+        tone = MeeshyGlassTone.Theme,
         modifier = modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
         shape = RoundedCornerShape(MeeshyRadius.lg),
         tint = accent,
