@@ -18,8 +18,9 @@ nonisolated enum UnifiedMapZoneTab: String, CaseIterable, Sendable {
 
 /// Une zone touchée : une cellule de densité AU SEUIL et la maille sous laquelle elle a été servie.
 nonisolated struct UnifiedMapZone: Equatable, Sendable {
-    /// Le rayon demandé pour lister la zone, en mailles : la demi-diagonale d'une cellule, arrondie au-dessus.
-    static let radiusInCells = 0.75
+    /// Le rayon demandé pour lister la zone : la demi-diagonale de la cellule là où la maille est la plus large
+    /// (l'équateur), en kilomètres par degré de maille. Ailleurs il déborde un peu ; la liste, elle, ne déborde pas.
+    static let radiusKmPerDegree = 111.32 * 2.0.squareRoot() / 2 * 1.02
 
     let cell: UnifiedMapDensityCell
     let cellSize: NearbyDensityCellSize
@@ -30,7 +31,19 @@ nonisolated struct UnifiedMapZone: Equatable, Sendable {
 
     /// Le cadre qui couvre la cellule : ce qu'on demande pour lister ses publications.
     var frame: UnifiedMapFrame {
-        UnifiedMapFrame(center: center, radiusKm: cellSize.kilometers * Self.radiusInCells)
+        UnifiedMapFrame(center: center, radiusKm: cellSize.degrees * Self.radiusKmPerDegree)
+    }
+
+    /// La zone d'épingles EMPILÉES : un carré de la maille la plus fine autour de leur point, typé par elles-mêmes
+    /// (des publications déjà servies une à une : rien que le masque taise). `nil` sans épingle.
+    static func around(_ pins: [UnifiedMapPublicationPin]) -> UnifiedMapZone? {
+        guard let first = pins.first else { return nil }
+        let counts = Dictionary(grouping: pins, by: { $0.kind }).mapValues { $0.count }
+        return UnifiedMapZone(
+            cell: UnifiedMapDensityCell(latitude: first.point.latitude, longitude: first.point.longitude,
+                                        counts: counts, total: pins.count),
+            cellSize: .neighborhood
+        )
     }
 }
 

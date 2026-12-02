@@ -8,6 +8,8 @@ import MeeshyUI
 nonisolated enum UnifiedMapCanvasTouch: Equatable, Sendable {
     case map(UnifiedMapPoint)
     case publication(id: String)
+    /// Une pastille dont les épingles partagent un même point : zoomer ne les séparerait pas.
+    case stack(ids: [String])
 }
 
 /// LE FOND DE LA CARTE UNIFIÉE (#21324, vues P1 à P5) : la densité par type, les épingles de publication et le fond
@@ -18,7 +20,8 @@ nonisolated enum UnifiedMapCanvasTouch: Equatable, Sendable {
 ///   `MKMultiPolygon`, rendu par le `MKMultiPolygonRenderer` de série. Le nombre de calques est borné par la palette,
 ///   jamais par le nombre de cellules, et rien n'est dessiné à la main.
 /// - L'atténuation de la couche (focus côté amis) passe par l'`alpha` des renderers : aucun calque n'est reposé.
-/// - Les épingles ne nomment pas l'auteur ; MapKit regroupe les voisines en pastille comptée.
+/// - Les épingles ne nomment pas l'auteur ; MapKit regroupe les voisines en pastille comptée. Une épingle au point
+///   arrondi porte le cercle de son grain ; une pastille d'épingles empilées rend la main (`.stack`) au lieu de zoomer.
 /// - La carte est muette pour VoiceOver : les zones se lisent par leur liste (`UnifiedMapZoneList`) et leur feuille.
 struct UnifiedMapCanvas: UIViewRepresentable {
     let patches: [UnifiedMapDensityPatch]
@@ -89,6 +92,8 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
     private var appliedStyle: UnifiedMapStyle?
     private var densityOpacity: Double = 1
     private var tintsByOverlay: [ObjectIdentifier: UnifiedMapDensityPalette.Tint] = [:]
+    private var densityOverlays: [MKOverlay] = []
+    private var haloOverlays: [MKCircle] = []
     /// La pose de la région est celle de `LocationMapCanvas` : même jeton, même première pose sans animation.
     private let camera = LocationMapCanvas.Coordinator(onViewport: { _ in })
 
@@ -136,7 +141,8 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
         guard patches != appliedPatches || cellSize != appliedCellSize else { return }
         appliedPatches = patches
         appliedCellSize = cellSize
-        map.removeOverlays(map.overlays)
+        map.removeOverlays(densityOverlays)
+        densityOverlays = []
         tintsByOverlay = [:]
         guard let cellSize, !patches.isEmpty else { return }
         let overlays = patches.map { patch -> MKMultiPolygon in
@@ -144,6 +150,7 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
             tintsByOverlay[ObjectIdentifier(overlay)] = patch.tint
             return overlay
         }
+        densityOverlays = overlays
         map.addOverlays(overlays, level: .aboveRoads)
     }
 
@@ -157,7 +164,7 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
     private func applyOpacity(_ opacity: Double, to map: MKMapView) {
         guard opacity != densityOpacity else { return }
         densityOpacity = opacity
-        map.overlays.forEach { overlay in
+        densityOverlays.forEach { overlay in
             guard let renderer = map.renderer(for: overlay) else { return }
             renderer.alpha = CGFloat(opacity)
             renderer.setNeedsDisplay()
@@ -165,6 +172,7 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
     }
 
     func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+        if let halo = overlay as? MKCircle { return Self.haloRenderer(halo) }
         guard let patch = overlay as? MKMultiPolygon, let tint = tintsByOverlay[ObjectIdentifier(patch)] else {
             return MKOverlayRenderer(overlay: overlay)
         }
@@ -182,9 +190,45 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
         guard pins != appliedPins else { return }
         appliedPins = pins
         map.removeAnnotations(map.annotations)
+        map.removeOverlays(haloOverlays)
+        haloOverlays = []
         guard !pins.isEmpty else { return }
         map.addAnnotations(pins.map { UnifiedMapPublicationAnnotation(pin: $0) })
+        haloOverlays = Self.halos(of: pins)
+        map.addOverlays(haloOverlays, level: .aboveRoads)
     }
+
+    /// Un cercle par point arrondi et par grain : des épingles empilées partagent le leur.
+    private static func halos(of pins: [UnifiedMapPublicationPin]) -> [MKCircle] {
+        let blurred = pins.compactMap { pin in
+            pin.haloRadiusMeters.map { radius in
+                HaloKey(latitude: pin.point.latitude, longitude: pin.point.longitude, radius: radius)
+            }
+        }
+        return Set(blurred).map { key in
+            MKCircle(center: CLLocationCoordinate2D(latitude: key.latitude, longitude: key.longitude),
+                     radius: key.radius)
+        }
+    }
+
+    nonisolated private struct HaloKey: Hashable {
+        let latitude: Double
+        let longitude: Double
+        let radius: Double
+    }
+
+    /// Le cercle dit « quelque part là-dedans » : trait tireté, remplissage à peine perceptible.
+    private static func haloRenderer(_ halo: MKCircle) -> MKCircleRenderer {
+        let renderer = MKCircleRenderer(circle: halo)
+        renderer.fillColor = UIColor(MeeshyColors.indigo500).withAlphaComponent(haloFillAlpha)
+        renderer.strokeColor = UIColor(MeeshyColors.indigo500).withAlphaComponent(haloStrokeAlpha)
+        renderer.lineWidth = 1
+        renderer.lineDashPattern = [3, 3]
+        return renderer
+    }
+
+    private static let haloFillAlpha: CGFloat = 0.10
+    private static let haloStrokeAlpha: CGFloat = 0.55
 
     func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
         if annotation is MKClusterAnnotation {
@@ -207,13 +251,25 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
 
     func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
         if let cluster = view.annotation as? MKClusterAnnotation {
-            mapView.showAnnotations(cluster.memberAnnotations, animated: true)
             mapView.deselectAnnotation(cluster, animated: false)
+            touched(cluster, on: mapView)
             return
         }
         guard let publication = view.annotation as? UnifiedMapPublicationAnnotation else { return }
         mapView.deselectAnnotation(publication, animated: false)
         onTouch?(.publication(id: publication.publicationId))
+    }
+
+    /// Une pastille s'écarte au zoom, sauf si ses épingles partagent un même point : elle rend alors la main, avec
+    /// leurs identifiants.
+    private func touched(_ cluster: MKClusterAnnotation, on mapView: MKMapView) {
+        let members = cluster.memberAnnotations.compactMap { $0 as? UnifiedMapPublicationAnnotation }
+        let points = members.map { UnifiedMapPoint(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
+        guard UnifiedMapPublicationPins.areStacked(points) else {
+            mapView.showAnnotations(cluster.memberAnnotations, animated: true)
+            return
+        }
+        onTouch?(.stack(ids: members.map(\.publicationId)))
     }
 
     // MARK: - Le cadre

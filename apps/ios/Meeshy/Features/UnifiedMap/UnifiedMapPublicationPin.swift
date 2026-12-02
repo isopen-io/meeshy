@@ -7,11 +7,15 @@ nonisolated struct UnifiedMapPublicationPin: Identifiable, Equatable, Sendable {
     let id: String
     let kind: PublicationKind
     let point: UnifiedMapPoint
+    /// Le rayon du grain que l'auteur a choisi ; `nil` pour un point exact ou un grain non servi. Un point arrondi se
+    /// cerne : sans son cercle, il se lirait comme une adresse.
+    let haloRadiusMeters: Double?
 
-    init(id: String, kind: PublicationKind, point: UnifiedMapPoint) {
+    init(id: String, kind: PublicationKind, point: UnifiedMapPoint, haloRadiusMeters: Double? = nil) {
         self.id = id
         self.kind = kind
         self.point = point
+        self.haloRadiusMeters = haloRadiusMeters
     }
 
     /// `nil` sans point consenti servi (jamais de repli sur le badge de lieu, qui n'est pas ce que l'auteur a rendu
@@ -20,7 +24,8 @@ nonisolated struct UnifiedMapPublicationPin: Identifiable, Equatable, Sendable {
         guard let consented = served.geoPoint,
               let kind = Self.kind(of: served) else { return nil }
         self.init(id: served.id, kind: kind,
-                  point: UnifiedMapPoint(latitude: consented.latitude, longitude: consented.longitude))
+                  point: UnifiedMapPoint(latitude: consented.latitude, longitude: consented.longitude),
+                  haloRadiusMeters: served.geoPrecision?.haloRadiusMeters)
     }
 
     static func kind(of served: NearbyPost) -> PublicationKind? {
@@ -44,6 +49,18 @@ nonisolated enum UnifiedMapPublicationPins {
     static func showsDensity(mode: UnifiedMapPublicationMode, radiusKm: Double) -> Bool {
         !showsPins(mode: mode, radiusKm: radiusKm)
     }
+
+    /// Des épingles posées sur le MÊME point : la passerelle arrondit chaque publication au grain de son auteur, donc
+    /// des voisines partagent souvent une coordonnée, et zoomer ne les sépare jamais.
+    static func areStacked(_ points: [UnifiedMapPoint]) -> Bool {
+        guard let first = points.first else { return false }
+        return points.allSatisfy { point in
+            abs(point.latitude - first.latitude) < stackTolerance && abs(point.longitude - first.longitude) < stackTolerance
+        }
+    }
+
+    /// En degrés : bien sous le grain le plus fin que la passerelle sert.
+    static let stackTolerance = 0.000_001
 
     /// Les épingles des publications servies, pour les types allumés.
     static func shown(_ posts: [NearbyPost], enabled: Set<PublicationKind>) -> [UnifiedMapPublicationPin] {

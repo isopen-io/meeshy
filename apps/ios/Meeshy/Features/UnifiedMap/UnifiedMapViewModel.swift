@@ -132,13 +132,22 @@ final class UnifiedMapViewModel: ObservableObject {
         openZone(UnifiedMapZone(cell: cell, cellSize: cellSize))
     }
 
+    /// Une pastille d'épingles empilées sur un même point : leur zone s'ouvre et les liste. Des épingles que la carte
+    /// ne montre pas n'ouvrent rien.
+    func touchedCluster(ids: [String]) {
+        let stacked = publicationPins.filter { ids.contains($0.id) }
+        guard let zone = UnifiedMapZone.around(stacked) else { return }
+        openZone(zone)
+    }
+
     /// Ouvre la feuille d'une zone (toucher, ou liste des zones). Une cellule sous le seuil ne s'ouvre jamais.
     func openZone(_ zone: UnifiedMapZone) {
         guard zone.cell.counts != nil else { return }
         touched(.denseZone)
         self.zone = zone
-        servedZonePublications = []
         zoneTask?.cancel()
+        zoneLoader.clear()
+        servedZonePublications = []
         let offline = isOffline
         zoneTask = Task { [weak self] in
             await self?.zoneLoader.load(zone.frame, isOffline: offline)
