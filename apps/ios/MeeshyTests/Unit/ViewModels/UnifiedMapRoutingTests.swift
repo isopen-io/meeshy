@@ -150,11 +150,12 @@ final class UnifiedMapRoutingTests: XCTestCase {
         XCTAssertTrue(screen.contains("touchedCluster(ids:"))
     }
 
-    func test_screen_keepsTheStaffToolReachable() throws {
+    func test_feedDoor_keepsTheStaffToolReachable() throws {
+        let door = try source("Meeshy/Features/UnifiedMap/UnifiedMapDoorViews.swift")
         let screen = try source("Meeshy/Features/UnifiedMap/UnifiedMapScreen.swift")
-            + (try source("Meeshy/Features/UnifiedMap/UnifiedMapScreenLayers.swift"))
 
-        XCTAssertTrue(screen.contains("UnifiedMapStaffTool.isOffered"))
-        XCTAssertTrue(screen.contains("NearbyDiscoveryView("))
+        XCTAssertTrue(door.contains("UnifiedMapStaffTool.isOffered"))
+        XCTAssertTrue(door.contains("NearbyDiscoveryView("), "l'outil Découvrir vit dans l'écran « À proximité »")
+        XCTAssertTrue(screen.contains("if let onStaffTool"), "le bouton n'existe que pour qui a l'outil")
     }
 }

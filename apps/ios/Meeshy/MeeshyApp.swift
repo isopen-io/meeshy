@@ -621,9 +621,9 @@ private struct ProfileSlotContent: View {
             ProfileRelationPillView(userId: userId, displayName: displayName, standing: $standing)
                 .id(userId)
         case .locationMap:
-            PersonLocationMapScreen(userId: userId, displayName: displayName,
-                                    onWrite: mapRequest?.onWrite, onCall: mapRequest?.onCall,
-                                    profile: mapRequest?.profile)
+            UnifiedMapPersonDoor(userId: userId, displayName: displayName,
+                                 onWrite: mapRequest?.onWrite, onCall: mapRequest?.onCall,
+                                 profile: mapRequest?.profile)
         case .whereTheyAre:
             ProfileWhereCard(userId: userId, displayName: displayName, openMap: openMap ?? {})
         case .scanner:
