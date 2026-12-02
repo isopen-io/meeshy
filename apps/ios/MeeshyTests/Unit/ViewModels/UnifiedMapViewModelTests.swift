@@ -166,10 +166,28 @@ final class UnifiedMapViewModelTests: XCTestCase {
 
     func test_rail_withKnownPosition_ordersNearestFirst() async {
         let rig = makeRig(location: FakeLocation(status: .authorizedWhenInUse, coordinate: paris))
-        rig.live.receive(served("far", latitude: 45.76, longitude: 4.83, circle: .blood))
-        rig.live.receive(served("near", latitude: 48.86, longitude: 2.34, circle: .friend))
+        rig.spy.served = [
+            served("far", latitude: 45.76, longitude: 4.83, circle: .blood),
+            served("near", latitude: 48.86, longitude: 2.34, circle: .friend),
+        ]
 
         await rig.sut.appeared()
+
+        XCTAssertEqual(rig.sut.rail, ["near", "far"])
+    }
+
+    func test_locateMe_positionArrives_reordersRailNearestFirst() async {
+        let location = FakeLocation(status: .notDetermined, coordinate: paris)
+        location.statusAfterPrompt = .authorizedWhenInUse
+        let rig = makeRig(location: location)
+        rig.spy.served = [
+            served("far", latitude: 45.76, longitude: 4.83, circle: .blood),
+            served("near", latitude: 48.86, longitude: 2.34, circle: .friend),
+        ]
+        await rig.sut.appeared()
+        XCTAssertEqual(rig.sut.rail, ["far", "near"], "sans position : par cercle")
+
+        await rig.sut.locateMe()
 
         XCTAssertEqual(rig.sut.rail, ["near", "far"], "le rail se retrie quand ma position arrive")
     }
