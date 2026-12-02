@@ -118,3 +118,11 @@ Choix retenus (mode autonome ; l'alternative entre parenthèses) :
 15. Repères au-dessus des objets, sous K25. (Dessous, comme Android.)
 16. Code mort iOS et Android supprimé par I5, pas par K23. (Le supprimer ici.)
 
+
+## 10. Android (livré le 2026-12-02, #18130)
+Reproduit le composant iOS fusionné, dans `apps/android/sdk-ui/src/main/kotlin/me/meeshy/ui/component/kit/` : `MeeshySelectionFeedback.kt` (`Modifier.meeshySelectionHalo`), `MeeshySelectionFeedbackRecipe.kt`, `MeeshySnapGuides.kt`, `MeeshySnapGuidesRule.kt` ; entrée `KitCatalogK23.kt` ; témoins `MeeshySelectionFeedbackTest` (valeurs, vecteurs, source) et `MeeshySelectionFeedbackBehaviorTest` (rendu, accessibilité, toucher, RTL).
+- Halo. Silhouette : deux calques graphiques (`RenderEffect` flou puis teinte de l'encre, API 31+), alpha seul animé ; en dessous, la boîte arrondie d'un média est un rectangle arrondi flouté (`BlurMaskFilter`). Android 8 à 11 : la silhouette retombe sur la boîte arrondie (choix 14), rayon `MeeshyRadius.md`. « Augmenter le contraste » vient de `rememberMeeshyIncreasedContrast()`.
+- Repères. `MeeshySnapGuides(active, modifier, engaged, candidates, showsBounds, cornerRadius, haptic)` : le `modifier` passe en premier, convention Compose ; les noms des autres paramètres sont ceux de la fiche. Le `light` passe par `rememberMeeshyHaptics().light()`, une fois par ligne qui ENTRE ; l'état initial n'en joue aucun.
+- Jeton. `MeeshyMediaChromeColors.MediaSnap`, alias de `Warning` (même valeur que `MediaTrim`) ; le miroir CSS `--ios-media-snap` reste au lot web.
+- Pas de jumeau Android du survol iPad (`MeeshySelectionFeedbackHover`) : le pointeur d'un grand écran Android n'est pas dans le périmètre de la fiche, et les boutons K02, K32 et K40 ne le demandent pas côté Android.
+- Jumeaux (`SceneGuidesOverlay`, `SceneSelectionMarker`, `Modifier.sceneSelection`) : non touchés, leur retrait est à I5 comme sur iOS. Aucun écran n'est modifié.
