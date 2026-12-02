@@ -17,7 +17,6 @@ struct HeaderActionButton: View {
 
     let systemImage: String
     let label: String
-    var hint: String? = nil
     var value: String? = nil
     var badgeCount: Int = 0
     let chrome: Chrome
@@ -35,7 +34,6 @@ struct HeaderActionButton: View {
         let button = MeeshyGlassButton(
             systemImage: systemImage,
             label: label,
-            hint: hint,
             value: value,
             size: .s40,
             glyphTint: MeeshyColors.indigo500,
@@ -64,7 +62,6 @@ struct HeaderActionButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
-        .accessibilityHint(hint ?? "")
         .accessibilityValue(value ?? "")
     }
 
@@ -98,7 +95,7 @@ struct FriendsHeaderButton: View {
         let pending = friendship.pendingReceivedCount
         HeaderActionButton(
             systemImage: Self.systemImage,
-            label: String(localized: "header.friends", defaultValue: "Amis", bundle: .main),
+            label: String(localized: "friends.header.open", defaultValue: "Amis", bundle: .main),
             value: Self.pendingAccessibilityValue(pending),
             badgeCount: pending,
             chrome: chrome,
@@ -110,7 +107,7 @@ struct FriendsHeaderButton: View {
     /// Ce que VoiceOver lit après « Amis » : rien sans demande, le compte sinon (pluriel au catalogue).
     static func pendingAccessibilityValue(_ count: Int) -> String? {
         guard count > 0 else { return nil }
-        return String(localized: "header.friends.pending.a11y", defaultValue: "\(count) demandes en attente", bundle: .main)
+        return String(localized: "friends.header.pending.a11y", defaultValue: "\(count) demandes en attente", bundle: .main)
     }
 }
 
@@ -128,8 +125,7 @@ struct FriendsMapHeaderButton: View {
     var body: some View {
         HeaderActionButton(
             systemImage: Self.systemImage,
-            label: String(localized: "header.friends-map", defaultValue: "Carte des amis et des proches", bundle: .main),
-            hint: String(localized: "header.friends-map.hint", defaultValue: "Ouvre la carte des amis et des proches qui partagent leur position", bundle: .main),
+            label: String(localized: "friends.header.map", defaultValue: "Carte des amis et des proches", bundle: .main),
             chrome: chrome,
             action: action
         )

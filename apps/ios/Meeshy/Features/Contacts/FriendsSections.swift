@@ -7,7 +7,7 @@ import MeeshySDK
 /// La règle est pure : elle croise les listes chargées avec l'état VIVANT des relations (`FriendshipCache`),
 /// que les événements `friend-request:*` tiennent à jour. Une demande retirée, refusée ou acceptée ailleurs
 /// quitte donc sa section sans relecture réseau.
-struct FriendsSections: Equatable {
+nonisolated struct FriendsSections: Equatable {
     let toAnswer: [FriendRequest]
     let suggestions: [FriendSuggestion]
     let pending: [FriendRequest]
@@ -48,7 +48,7 @@ struct FriendsSections: Equatable {
 }
 
 /// Ce que la barre d'outils de la vue Amis ouvre en feuille.
-enum FriendsPanel: String, Identifiable {
+nonisolated enum FriendsPanel: String, Identifiable {
     case contacts
     case blocked
 

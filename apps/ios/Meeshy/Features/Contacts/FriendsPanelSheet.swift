@@ -13,7 +13,6 @@ struct FriendsToolbar: View {
             HeaderActionButton(
                 systemImage: "book.closed.fill",
                 label: String(localized: "friends.toolbar.contacts", defaultValue: "Mes contacts", bundle: .main),
-                hint: String(localized: "friends.toolbar.contacts.hint", defaultValue: "Ouvre le carnet : contacts sur Meeshy et personnes à inviter", bundle: .main),
                 chrome: .glass,
                 action: { onOpen(.contacts) }
             )

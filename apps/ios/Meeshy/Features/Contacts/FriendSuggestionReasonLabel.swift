@@ -2,7 +2,7 @@ import Foundation
 import MeeshySDK
 
 /// Ce qu'on lit sous le nom d'une personne proposée (#21315) : sa raison la plus forte, en une ligne.
-enum FriendSuggestionReasonLabel {
+nonisolated enum FriendSuggestionReasonLabel {
 
     /// La raison principale de la suggestion, ou `nil` quand ce client n'en lit aucune.
     static func text(for suggestion: FriendSuggestion, locale: Locale = .current) -> String? {

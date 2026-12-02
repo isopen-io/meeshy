@@ -4,6 +4,7 @@ import MeeshySDK
 
 /// Le libellé d'une suggestion dit sa raison la PLUS FORTE (#21315). Les attendus se lisent dans le
 /// catalogue de la langue courante : le témoin ne dépend pas de la langue du poste.
+@MainActor
 final class FriendSuggestionReasonLabelTests: XCTestCase {
 
     private func suggestion(_ reasons: [FriendSuggestionReason]) -> FriendSuggestion {
@@ -37,23 +38,34 @@ final class FriendSuggestionReasonLabelTests: XCTestCase {
         XCTAssertEqual(Set(sentences).count, sentences.count, "une phrase par raison")
     }
 
-    func test_text_counts_areWrittenInTheSentence() {
-        XCTAssertTrue(FriendSuggestionReasonLabel.text(for: .mutualFriends(count: 7)).contains("7"))
-        XCTAssertTrue(FriendSuggestionReasonLabel.text(for: .inAFriendsContacts(count: 4)).contains("4"))
-        XCTAssertTrue(FriendSuggestionReasonLabel.text(for: .sharedCommunity(count: 5, communityName: nil)).contains("5"))
+    /// Le compte entre dans la phrase : deux comptes, deux phrases — quelle que soit la langue du poste
+    /// (les chiffres d'une locale ne sont pas toujours « 7 »).
+    func test_text_counts_changeTheSentence() {
+        XCTAssertNotEqual(
+            FriendSuggestionReasonLabel.text(for: .mutualFriends(count: 7)),
+            FriendSuggestionReasonLabel.text(for: .mutualFriends(count: 8))
+        )
+        XCTAssertNotEqual(
+            FriendSuggestionReasonLabel.text(for: .inAFriendsContacts(count: 4)),
+            FriendSuggestionReasonLabel.text(for: .inAFriendsContacts(count: 5))
+        )
+        XCTAssertNotEqual(
+            FriendSuggestionReasonLabel.text(for: .sharedCommunity(count: 5, communityName: nil)),
+            FriendSuggestionReasonLabel.text(for: .sharedCommunity(count: 6, communityName: nil))
+        )
     }
 
     func test_text_namedCommunity_saysItsName() {
         XCTAssertTrue(FriendSuggestionReasonLabel.text(for: .sharedCommunity(count: 2, communityName: "Lisbonne")).contains("Lisbonne"))
     }
 
-    func test_text_sharedLanguage_namesTheLanguageInTheReadersLocale() {
+    func test_text_sharedLanguage_namesTheLanguageInTheReadersLocale() throws {
         let locale = Locale(identifier: "fr_FR")
-        let name = try? XCTUnwrap(locale.localizedString(forLanguageCode: "pt"))
+        let name = try XCTUnwrap(locale.localizedString(forLanguageCode: "pt"))
 
         let sentence = FriendSuggestionReasonLabel.text(for: .sharedLanguage(languages: ["pt"]), locale: locale)
 
-        XCTAssertTrue(sentence.contains(name ?? "portugais"))
+        XCTAssertTrue(sentence.contains(name))
     }
 
     func test_text_sharedLanguageWithNoKnownCode_staysASentence() {

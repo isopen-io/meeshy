@@ -4,6 +4,7 @@ import MeeshySDK
 
 /// Les sections de la vue Amis (#21317) : « À répondre », « Suggestions », « En attente », croisées avec
 /// l'état VIVANT des relations que les événements `friend-request:*` tiennent à jour.
+@MainActor
 final class FriendsSectionsTests: XCTestCase {
 
     // MARK: - Factory
