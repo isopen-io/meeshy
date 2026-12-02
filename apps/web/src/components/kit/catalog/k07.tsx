@@ -1,7 +1,9 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 
+import { MeeshyColorDots, type MeeshyColorDot, type MeeshyColorDotSize, type MeeshyColorDotsLayout } from '../meeshy-color-dots';
+import { MeeshyGlassButton } from '../meeshy-glass-button';
+import type { MeeshyGlassTone } from '../meeshy-glass-tone';
 import { kitCatalogEntry, kitCatalogState, type MeeshyKitCatalogState } from '../meeshy-kit-catalog';
-import { MeeshyColorDots, type MeeshyColorDot, type MeeshyColorDotFill } from '../meeshy-color-dots';
 
 import { Scene } from './k01';
 
@@ -12,73 +14,108 @@ export const entryK07 = kitCatalogEntry({
     kitCatalogState({ id: 'texte', boardView: 'A3', backdrop: 'dark', isTouchable: true }),
     kitCatalogState({ id: 'dessin', boardView: 'A13', backdrop: 'media', isTouchable: true }),
     kitCatalogState({ id: 'fond', boardView: 'S1', backdrop: 'media', isTouchable: true }),
-    kitCatalogState({ id: 'sans-courante', backdrop: 'dark' }),
-    kitCatalogState({ id: 'degrade', backdrop: 'dark', isTouchable: true }),
-    kitCatalogState({ id: 'presse', backdrop: 'dark' }),
+    kitCatalogState({ id: 'sans-courante', backdrop: 'media' }),
+    kitCatalogState({ id: 'degrade', backdrop: 'media', isTouchable: true }),
     kitCatalogState({ id: 'theme', backdrop: 'light', isTouchable: true }),
-    kitCatalogState({ id: 'desactive', backdrop: 'dark' }),
+    kitCatalogState({ id: 'desactive', backdrop: 'media' }),
   ],
 });
 
-const TOKEN_FILLS: readonly string[] = [
-  'var(--ios-error)',
-  'var(--ios-warning)',
-  'var(--ios-success)',
-  'var(--ios-info)',
-  'var(--ios-purple-500)',
-  'var(--ios-indigo-500)',
-  'var(--ios-pinned)',
-  'var(--ios-ink)',
+const solid = (id: string, token: string, name?: string): MeeshyColorDot => ({ id, fill: { solid: `var(${token})` }, name });
+
+const DRAWING: readonly MeeshyColorDot[] = [
+  solid('blanc', '--ios-on-media', 'Blanc'),
+  solid('indigo', '--ios-indigo-500', 'Indigo'),
+  solid('corail', '--ios-error', 'Corail'),
+  solid('safran', '--ios-warning', 'Safran'),
+  solid('emeraude', '--ios-success', 'Émeraude'),
+  solid('ciel', '--ios-info', 'Ciel'),
+  solid('amethyste', '--ios-purple-500', 'Améthyste'),
+  solid('orange', '--ios-state-ephemeral', 'Orange'),
+  solid('nuit', '--ios-indigo-950', 'Nuit'),
 ];
 
-const dotsOf = (count: number, fills: readonly MeeshyColorDotFill[]): readonly MeeshyColorDot[] =>
-  Array.from({ length: count }, (_, index) => ({ id: `c${index}`, fill: fills[index % fills.length] ?? { solid: 'var(--ios-ink)' }, name: undefined }));
+const TEXT: readonly MeeshyColorDot[] = [
+  ...DRAWING,
+  solid('bleu', '--ios-pinned', 'Bleu'),
+  solid('lavande', '--ios-indigo-300', 'Lavande'),
+  solid('pervenche', '--ios-indigo-400', 'Pervenche'),
+  solid('rouge', '--ios-error-strong', 'Rouge'),
+  solid('argent', '--ios-meesh-silver', 'Argent'),
+];
 
-const solids = (count: number): readonly MeeshyColorDotFill[] => TOKEN_FILLS.slice(0, count).map((solid) => ({ solid }));
+const BACKGROUND: readonly MeeshyColorDot[] = [...TEXT, solid('violet', '--ios-purple-600'), solid('gris', '--ios-neutral-500'), solid('succes', '--ios-success-deep')];
 
-const FRAME: CSSProperties = { inlineSize: '340px', maxInlineSize: '100%' };
+const SPECIAL: readonly MeeshyColorDot[] = [
+  { id: 'aucun', fill: 'hollow', name: 'Aucun' },
+  { id: 'auto', fill: { solid: 'var(--ios-indigo-950)' }, name: 'Automatique', glyph: 'A' },
+  { id: 'marque', fill: { gradient: ['var(--ios-indigo-500)', 'var(--ios-purple-500)'] }, name: 'Dégradé Meeshy' },
+  { id: 'aube', fill: { gradient: ['var(--ios-error)', 'var(--ios-warning)'] }, name: 'Aube' },
+];
+
+const SHUFFLE = 'M2 4.5h2.5l6 7H14M2 11.5h2.5l1.8-2.1M9.7 6.6l.8-1.1H14M12 3.5l2 2-2 2M12 9.5l2 2-2 2';
+
+function ShuffleGlyph() {
+  return (
+    <svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d={SHUFFLE} />
+    </svg>
+  );
+}
 
 type Sample = {
   readonly dots: readonly MeeshyColorDot[];
-  readonly selection: string | null;
-  readonly size: 28 | 32;
-  readonly layout: 'wrap' | 'row';
-  readonly tone?: 'media' | 'theme';
+  readonly label: string;
+  readonly width: number;
+  readonly size?: MeeshyColorDotSize;
+  readonly layout?: MeeshyColorDotsLayout;
+  readonly tone?: MeeshyGlassTone;
+  readonly ringless?: boolean;
   readonly disabled?: boolean;
-  readonly trailing?: ReactNode;
-  readonly pressed?: string | null;
+  readonly shuffles?: boolean;
 };
 
 const SAMPLES: Readonly<Record<string, Sample>> = {
-  texte: { dots: dotsOf(14, solids(8)), selection: 'c2', size: 32, layout: 'wrap' },
-  dessin: { dots: dotsOf(9, solids(8)), selection: 'c0', size: 28, layout: 'row' },
-  fond: { dots: dotsOf(17, solids(8)), selection: 'c7', size: 28, layout: 'wrap', trailing: <span>Aléatoire</span> },
-  'sans-courante': { dots: dotsOf(5, solids(5)), selection: null, size: 28, layout: 'wrap' },
-  degrade: { dots: [{ id: 'g', fill: { gradient: ['var(--ios-error)', 'var(--ios-purple-500)'] } }, { id: 'h', fill: 'hollow' }, ...dotsOf(2, solids(2))], selection: 'g', size: 28, layout: 'wrap' },
-  presse: { dots: dotsOf(5, solids(5)), selection: 'c0', size: 28, layout: 'wrap', pressed: 'c3' },
-  theme: { dots: dotsOf(6, solids(6)), selection: 'c1', size: 28, layout: 'wrap', tone: 'theme' },
-  desactive: { dots: dotsOf(5, solids(5)), selection: 'c1', size: 28, layout: 'wrap', disabled: true },
+  texte: { dots: TEXT, label: 'Couleur du texte', width: 358, size: 32 },
+  dessin: { dots: DRAWING, label: 'Couleur du trait', width: 338, layout: 'row' },
+  fond: { dots: BACKGROUND, label: 'Arrière-plan', width: 342, shuffles: true },
+  'sans-courante': { dots: DRAWING, label: 'Couleur du trait', width: 342, ringless: true },
+  degrade: { dots: SPECIAL, label: 'Arrière-plan', width: 342 },
+  theme: { dots: DRAWING, label: 'Couleur d’accent', width: 342, tone: 'theme' },
+  desactive: { dots: DRAWING, label: 'Couleur du trait', width: 342, disabled: true },
 };
 
-export const contentK07 = (state: MeeshyKitCatalogState, _isPressed: boolean): ReactNode => {
-  const sample = SAMPLES[state.id];
-  if (sample === undefined) return null;
-  const control = (
-    <div style={FRAME}>
+const WORDS = { position: (position: string, total: string) => `Couleur ${position} sur ${total}` } as const;
+
+const frame = (width: number): CSSProperties => ({ inlineSize: `${width / 16}rem`, maxInlineSize: '100%' });
+
+function ColorDotsSample({ sample, isPressed }: { readonly sample: Sample; readonly isPressed: boolean }) {
+  const [selection, setSelection] = useState<string | null>(sample.ringless === true ? null : (sample.dots[0]?.id ?? null));
+  const shuffle = () => setSelection(sample.dots[Math.floor(Math.random() * sample.dots.length)]?.id ?? null);
+  return (
+    <div style={frame(sample.width)}>
       <MeeshyColorDots
         dots={sample.dots}
-        selection={sample.selection}
-        label="Couleur"
-        onSelect={() => undefined}
+        selection={selection}
+        label={sample.label}
+        onSelect={setSelection}
         size={sample.size}
         layout={sample.layout}
-        tone={sample.tone ?? 'media'}
-        disabled={sample.disabled ?? false}
-        pressedDot={sample.pressed}
-        trailing={sample.trailing}
+        tone={sample.tone}
+        disabled={sample.disabled}
+        pressedDot={isPressed ? sample.dots[1]?.id : null}
+        words={WORDS}
+        locale="fr"
+        trailing={sample.shuffles === true ? <MeeshyGlassButton label="Aléatoire" glyph={<ShuffleGlyph />} size={36} onPress={shuffle} /> : null}
       />
     </div>
   );
+}
+
+export const contentK07 = (state: MeeshyKitCatalogState, isPressed: boolean): ReactNode => {
+  const sample = SAMPLES[state.id];
+  if (sample === undefined) return null;
+  const control = <ColorDotsSample sample={sample} isPressed={isPressed} />;
   if (state.id === 'theme') return control;
   return <Scene state={state}>{control}</Scene>;
 };
