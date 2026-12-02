@@ -14,7 +14,7 @@
 
 import path from 'node:path';
 import type { Readable } from 'node:stream';
-import { STORAGE_KEY_SHAPE } from '../../attachments/mediaUrlNormalization';
+import { isMediaStorageKey } from '../../attachments/mediaUrlNormalization';
 import { isSafeStorageKey } from '../../storage/objects/MediaObjectStore';
 import {
   atRestSealingOf,
@@ -30,10 +30,13 @@ export const OG_SOURCE_IMAGE_BYTES_MAX = 25_000_000;
 
 const STREAM_ROUTE = /^(?:https?:\/\/[^/]+)?\/api\/v1\/attachments\/file\/([^?#]+)$/i;
 
-/** La clé de stockage qu'une colonne de média désigne : une clé datée, ou l'adresse de flux de la passerelle. */
+/**
+ * La clé de stockage qu'une colonne de média désigne : une clé de média — datée, ou sous une
+ * racine non datée de contenu comme `snapshots/` (#21367) — ou l'adresse de flux de la passerelle.
+ */
 export function storageKeyOfMediaUrl(value: string | null | undefined): string | null {
   const trimmed = value?.trim() ?? '';
-  if (STORAGE_KEY_SHAPE.test(trimmed)) return trimmed;
+  if (isMediaStorageKey(trimmed)) return isSafeStorageKey(trimmed) ? trimmed : null;
   const encoded = STREAM_ROUTE.exec(trimmed)?.[1];
   if (encoded === undefined) return null;
   try {
