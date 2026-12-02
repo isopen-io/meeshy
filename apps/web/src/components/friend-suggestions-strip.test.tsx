@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { FriendSuggestion, FriendSuggestionReason } from '@meeshy/shared/types/friend-suggestions';
+import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
 
 import type { FriendRequestRecord } from '@/lib/api/friend-requests';
 import { suggestionReasonLabel } from '@/lib/discover/suggestion-reason';
@@ -94,6 +95,55 @@ describe('la bande', () => {
     const dismiss = html.match(/<button [^>]*data-suggestion-dismiss[^>]*>/)?.[0] ?? '';
     expect(dismiss).toContain('aria-label="Ne plus suggérer Léa Martin"');
     expect(dismiss).toContain('size-11');
+  });
+
+  test('la carte est en verre, teintée par l’accent SERVI ; sans accent servi, par celui que le profil calcule', () => {
+    const served = strip([{ suggestion: { ...lea, accentColor: '#E91E63' }, relationship: { kind: 'none' } }]);
+    const card = served.match(/<li [^>]*data-suggestion="u-lea"[^>]*>/)?.[0] ?? '';
+    expect(card).toContain('friend-glass');
+    expect(card).toContain('--friend-accent:#E91E63');
+    expect(served).toMatch(/<span [^>]*class="friend-glass__pane glass glass-card"/);
+    const computed = strip([{ suggestion: lea, relationship: { kind: 'none' } }]);
+    expect(computed).toContain(`--friend-accent:${authorAccentColor('u-lea', 'Léa Martin')}`);
+  });
+
+  test('l’en-tête : la bannière servie en photo, sinon le décor équipé, sinon le dégradé de l’accent', () => {
+    const photo = strip([{ suggestion: { ...lea, bannerUrl: 'https://cdn.meeshy.me/b.jpg' }, relationship: { kind: 'none' } }]);
+    expect(photo).toMatch(/data-friend-banner="photo"[^>]*><img [^>]*src="https:\/\/cdn\.meeshy\.me\/b\.jpg"[^>]*alt=""/);
+    const decor = strip([
+      { suggestion: { ...lea, profileDecor: { ...BARE.profileDecor, banner: { pack: 'bannieres-essentielles', item: 'aurore', origin: 'builtin', contract: null } } }, relationship: { kind: 'none' } },
+    ]);
+    expect(decor).toContain('data-friend-banner="design"');
+    expect(decor).toContain('data-banner-design="aurore"');
+    const plain = strip([{ suggestion: lea, relationship: { kind: 'none' } }]);
+    expect(plain).toContain('data-friend-banner="plain"');
+    expect(plain).not.toContain('<img');
+  });
+
+  test('la photo de la personne, dans son contour équipé quand elle en porte un', () => {
+    const bare = strip([{ suggestion: { ...lea, avatarUrl: 'https://cdn.meeshy.me/a.jpg' }, relationship: { kind: 'none' } }]);
+    expect(bare).toContain('src="https://cdn.meeshy.me/a.jpg"');
+    expect(bare).not.toContain('data-avatar-ring');
+    const ringed = strip([
+      { suggestion: { ...lea, profileDecor: { ...BARE.profileDecor, avatarRing: { pack: 'contours-essentiels', item: 'aurore', origin: 'builtin', contract: null } } }, relationship: { kind: 'none' } },
+    ]);
+    expect(ringed).toContain('data-avatar-ring="aurore"');
+  });
+
+  test('le pays servi montre son drapeau, nommé dans la langue de l’interface ; non servi, aucun drapeau', () => {
+    const abroad = strip([{ suggestion: { ...lea, countryCode: 'SN' }, relationship: { kind: 'none' } }]);
+    expect(abroad).toMatch(/<span role="img" data-person-country="SN" aria-label="Sénégal"[^>]*>🇸🇳<\/span>/);
+    expect(renderToStaticMarkup(<FriendSuggestionsStrip language="en" rows={[{ suggestion: { ...lea, countryCode: 'SN' }, relationship: { kind: 'none' } }]} handlers={handlers} onDismiss={noop} />)).toContain('aria-label="Senegal"');
+    expect(strip([{ suggestion: lea, relationship: { kind: 'none' } }])).not.toContain('data-person-country');
+  });
+
+  test('les langues : deux puces au plus, chacune nommée, et « +n » qui nomme le reste', () => {
+    const html = strip([{ suggestion: { ...lea, languages: ['fr', 'pt', 'wo', 'en'] }, relationship: { kind: 'none' } }]);
+    expect([...html.matchAll(/data-person-language="(\w+)"/g)].map((m) => m[1])).toEqual(['fr', 'pt']);
+    expect(html).toMatch(/aria-hidden="true">FR<\/span><span class="sr-only">français<\/span>/);
+    expect(html).toMatch(/aria-hidden="true">PT<\/span><span class="sr-only">portugais<\/span>/);
+    expect(html).toMatch(/data-person-languages-more="2".*aria-hidden="true">\+2<\/span><span class="sr-only">wolof et anglais<\/span>/);
+    expect(strip([{ suggestion: lea, relationship: { kind: 'none' } }])).not.toContain('data-person-marks');
   });
 
   test('une personne sans raison lisible reste proposée, sans ligne de raison', () => {

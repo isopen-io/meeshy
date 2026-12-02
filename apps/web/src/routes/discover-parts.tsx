@@ -353,6 +353,7 @@ export const SuggestionPersonRow = memo(function SuggestionPersonRow({
   language,
   person,
   reason,
+  look,
   relationship,
   handlers,
   onMessage,

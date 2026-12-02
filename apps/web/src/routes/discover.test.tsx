@@ -170,6 +170,57 @@ describe('une section et une suggestion de la vue Amis (#21317)', () => {
   });
 });
 
+describe('la carte de verre des suggestions et des demandes (#21354)', () => {
+  const LOOK = {
+    languages: ['fr', 'pt', 'wo'],
+    countryCode: 'SN',
+    bannerUrl: 'https://cdn.meeshy.me/b.jpg',
+    accentColor: '#E91E63',
+    profileDecor: { avatarRing: null, banner: null, bannerFrame: null },
+  };
+  const row = (look?: typeof LOOK) =>
+    renderToStaticMarkup(
+      <SuggestionPersonRow language="fr" person={ada} reason="3 amis en commun" look={look} relationship={{ kind: 'none' }} handlers={handlers} onMessage={noop} onDismiss={noop} />,
+    );
+
+  test('une suggestion : verre teinté par l’accent servi, bannière, drapeau nommé, deux puces et « +1 », la raison toujours là', () => {
+    const html = row(LOOK);
+    const card = html.match(/<li [^>]*data-suggestion="[^"]+"[^>]*>/)?.[0] ?? '';
+    expect(card).toContain('friend-glass');
+    expect(card).toContain('--friend-accent:#E91E63');
+    expect(html).toContain('friend-glass__pane glass glass-card');
+    expect(html).toContain('data-friend-banner="photo"');
+    expect(html).toMatch(/role="img" data-person-country="SN" aria-label="Sénégal"/);
+    expect([...html.matchAll(/data-person-language="(\w+)"/g)].map((m) => m[1])).toEqual(['fr', 'pt']);
+    expect(html).toContain('data-person-languages-more="1"');
+    expect(html).toContain('3 amis en commun');
+    expect(html).not.toContain('data-presence');
+  });
+
+  test('sans carte servie, la suggestion garde le verre à l’accent de la personne, sans en-tête ni marque', () => {
+    const html = row();
+    expect(html).toContain('friend-glass__pane glass glass-card');
+    expect(html).toMatch(/--friend-accent:#[0-9A-F]{6}/i);
+    expect(html).not.toContain('data-friend-banner');
+    expect(html).not.toContain('data-person-marks');
+  });
+
+  test('une demande reçue ou envoyée : le même verre, à l’accent de la personne, et rien que sa charge ne serve', () => {
+    const received = renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request()} now={NOW} onAccept={noop} onReject={noop} />);
+    const sent = renderToStaticMarkup(
+      <SentRequestRow language="fr" request={request({ senderId: 'u-me', receiverId: 'u-grace', sender: wirePerson({ id: 'u-me' }), receiver: wirePerson({ id: 'u-grace', displayName: 'Grace Hopper' }) })} now={NOW} onCancel={noop} />,
+    );
+    [received, sent].forEach((html) => {
+      expect(html).toMatch(/<li [^>]*data-friend-glass[^>]*class="friend-glass /);
+      expect(html).toContain('friend-glass__pane glass glass-card');
+      expect(html).toMatch(/--friend-accent:#[0-9A-F]{6}/i);
+      expect(html).not.toContain('data-friend-banner');
+      expect(html).not.toContain('data-person-marks');
+      expect(html).not.toContain('data-presence');
+    });
+  });
+});
+
 describe('les lignes de demandes et de bloqués', () => {
   test('une demande reçue sans message ne redit pas l’intention (le panneau la porte), et porte son heure', () => {
     const html = renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request()} now={NOW} onAccept={noop} onReject={noop} />);
