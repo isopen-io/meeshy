@@ -4,7 +4,7 @@ import MeeshyUI
 
 /// Le contenu de la carte (#21165, planche
 /// `docs/product/planche-carte-publication-en-conversation.html` § 1, revue par le
-/// porteur le 2026-12-02, #21306) : la FACE — le média, ou sans média le visuel
+/// porteur, #21306) : la FACE — le média, ou sans média le visuel
 /// Imager tiré de la graine — avec l'en-tête posé dessus en haut et les compteurs
 /// en bas (👁 · ❤ · Envoyer · 🔖), puis, SEULEMENT si le contenu a un texte, la
 /// zone du bas : ce texte servi par le Prisme et ses autres versions. Aucune
@@ -177,7 +177,7 @@ struct ContentLinkCardCaption: View {
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.top, MeeshySpacing.smPlus)
         .padding(.bottom, flags.isEmpty ? MeeshySpacing.smPlus : 0)
-        .animation(.easeInOut(duration: 0.15), value: chosenLanguage)
+        .meeshyAnimation(.easeInOut(duration: 0.15), value: chosenLanguage)
         .accessibilityIdentifier("content-link-card-text")
     }
 }

@@ -88,8 +88,6 @@ struct ThemedFeedOverlay: View {
     @State private var postRepostedIds: Set<String> = []
     @State private var postRepostInFlightIds: Set<String> = []
     @State private var postRepostDelta: [String: Int] = [:]
-    @State private var postShareInFlightIds: Set<String> = []
-    @State private var postShareDelta: [String: Int] = [:]
     @State private var sentPost: SharedContentWrapper?
     @State private var editingPost: FeedPost?
 
@@ -376,7 +374,7 @@ struct ThemedFeedOverlay: View {
             displayBookmarkCount: max(0, post.bookmarkCount + (postBookmarkDelta[post.id] ?? 0)),
             isReposted: postRepostedIds.contains(post.id),
             displayRepostCount: max(0, post.repostCount + (postRepostDelta[post.id] ?? 0)),
-            displayShareCount: max(0, post.shareCount + (postShareDelta[post.id] ?? 0)),
+            displayShareCount: post.shareCount,
             onTapMedia: {
                 // Handoff : le viewer prend la session via son propre usage de
                 // SharedAVPlayerManager ; on stoppe d'abord la lecture muette du
@@ -451,10 +449,10 @@ struct ThemedFeedOverlay: View {
             isBookmarkInFlight: postBookmarkInFlightIds.contains(post.id),
             displayRepostCount: max(0, post.repostCount + (postRepostDelta[post.id] ?? 0)),
             displayBookmarkCount: max(0, post.bookmarkCount + (postBookmarkDelta[post.id] ?? 0)),
-            displayShareCount: max(0, post.shareCount + (postShareDelta[post.id] ?? 0)),
+            displayShareCount: post.shareCount,
             isReposted: postRepostedIds.contains(post.id),
             isRepostInFlight: postRepostInFlightIds.contains(post.id),
-            isShareInFlight: postShareInFlightIds.contains(post.id),
+            isShareInFlight: false,
             onLike: { _ in
                 togglePostHeart(post: post)
             },
@@ -548,7 +546,6 @@ struct ThemedFeedOverlay: View {
             // coordinator d'autoplay. Les cartes réel publient leur frame (.global)
             // via `reportReelFrame` ; `onPreferenceChange` les agrège et élit le réel
             // centré (iOS 16-compatible). Identique à `FeedView.feedScrollView`.
-            ScrollViewReader { feedScrollProxy in
             GeometryReader { viewportProxy in
                 let viewportFrame = viewportProxy.frame(in: .global)
                 // Branded pull-to-refresh + scroll-offset tracking (drives the
@@ -629,12 +626,7 @@ struct ThemedFeedOverlay: View {
                     )
                 }
             }
-            // #21306 — la carte d'un post touchée ailleurs ouvre le fil POSITIONNÉ sur lui.
-            .adaptiveOnChange(of: router.pendingFeedFocusPostId, initial: true) { _, _ in
-                guard let postId = router.consumePendingFeedFocus() else { return }
-                Task { await focusFeed(on: postId, proxy: feedScrollProxy) }
-            }
-            }
+            .modifier(FeedFocusScroller(router: router, focus: focusFeed))
         }
         .overlay(alignment: .top) {
             // Header « Meeshy Feed » épinglé : le `MeeshyRefreshableScroll`

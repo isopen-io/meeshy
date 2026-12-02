@@ -30,3 +30,33 @@ struct FeedFocusDoor: ViewModifier {
         scrollTarget = postId
     }
 }
+
+/// Le fil iPad amène en haut le post que `FeedFocusDoor` a désigné, puis oublie la cible.
+struct FeedScrollTarget: ViewModifier {
+    @Binding var target: String?
+    let proxy: ScrollViewProxy
+
+    func body(content: Content) -> some View {
+        content.adaptiveOnChange(of: target) { _, target in
+            guard let target else { return }
+            withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(target, anchor: .top) }
+            self.target = nil
+        }
+    }
+}
+
+/// Le fil iPhone (`ThemedFeedOverlay`) ramasse la demande de la carte d'un post,
+/// à son apparition ou pendant qu'il est là, et se place sur lui (#21306).
+struct FeedFocusScroller: ViewModifier {
+    @ObservedObject var router: Router
+    let focus: @MainActor (String, ScrollViewProxy) async -> Void
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content.adaptiveOnChange(of: router.pendingFeedFocusPostId, initial: true) { _, _ in
+                guard let postId = router.consumePendingFeedFocus() else { return }
+                Task { await focus(postId, proxy) }
+            }
+        }
+    }
+}

@@ -612,10 +612,8 @@ struct FeedView: View {
                         )
                     }
 
-                    // Cold-start skeleton list: only when no cached posts
-                    // AND a load is in flight. Mirrors the height of the
-                    // real cards so the surrounding layout never jumps
-                    // when the first batch arrives.
+                    // Cold-start skeleton list: only when no cached posts AND a load is in flight. Mirrors the
+                    // height of the real cards so the surrounding layout never jumps when the first batch arrives.
                     if SkeletonVisibilityResolver.shouldShowSkeleton(
                         isLoading: viewModel.isLoading,
                         hasCachedData: !viewModel.posts.isEmpty
@@ -635,8 +633,7 @@ struct FeedView: View {
                             authorMoodEmoji: statusViewModel.statusForUser(userId: post.authorId)?.moodEmoji,
                             actions: postRowActions
                         )
-                            .equatable()
-                            .id(post.id)
+                            .equatable().id(post.id)
                             .onAppear {
                                 Task { await viewModel.loadMoreIfNeeded(currentPost: post) }
                                 viewModel.prefetchMediaForPost(post.id)
@@ -654,11 +651,7 @@ struct FeedView: View {
                 .padding(.top, MeeshySpacing.md)
                 .padding(.bottom, 100)
             }
-            .adaptiveOnChange(of: feedScrollTarget) { _, target in
-                guard let target else { return }
-                withAnimation(.easeInOut(duration: 0.25)) { scrollProxy.scrollTo(target, anchor: .top) }
-                feedScrollTarget = nil
-            }
+            .modifier(FeedScrollTarget(target: $feedScrollTarget, proxy: scrollProxy))
             .overlay(alignment: .top) {
                 // "New posts" banner
                 if viewModel.newPostsCount > 0 {

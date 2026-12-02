@@ -382,19 +382,12 @@ struct RootSheetsLayer: ViewModifier {
                     setFeed(true)
                 }
             }
-            // Accès rapide « Publier un post » (liste de conversations): le flux se montre, et `ThemedFeedOverlay`
-            // consomme le drapeau en ouvrant son composeur.
+            // Accès rapide « Publier un post » (liste de conversations): le flux se montre, et `ThemedFeedOverlay` consomme le drapeau en ouvrant son composeur.
             .adaptiveOnChange(of: router.pendingOpenFeedComposer) { _, pending in
                 guard pending, !showFeed else { return }
                 setFeed(true)
             }
-            // #21306 — la carte d'un post ouvre le Feed POSITIONNÉ : la pile se vide
-            // (le fil ne se montre qu'à la racine), le fil se montre et se place.
-            .adaptiveOnChange(of: router.pendingFeedFocusPostId) { _, postId in
-                guard postId != nil else { return }
-                if !router.path.isEmpty { router.popToRoot() }
-                if !showFeed { setFeed(true) }
-            }
+            .adaptiveOnChange(of: router.pendingFeedFocusPostId) { _, postId in revealFeed(for: postId) }
             // `initial: true` covers the cold-launch race where a Universal
             // Link sets `pendingDeepLink` from AppDelegate.continue:userActivity:
             // BEFORE this view mounts. Without it, a plain `.onChange` only fires
@@ -434,5 +427,15 @@ struct RootSheetsLayer: ViewModifier {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             CallBackDialer.shared.dialFromProfile(request)
         }
+    }
+}
+
+extension RootSheetsLayer {
+    /// #21306 — la carte d'un post ouvre le Feed POSITIONNÉ : la pile se vide (le
+    /// fil ne se montre qu'à la racine), le fil se montre ; il se place lui-même.
+    func revealFeed(for postId: String?) {
+        guard postId != nil else { return }
+        if !router.path.isEmpty { router.popToRoot() }
+        if !showFeed { setFeed(true) }
     }
 }

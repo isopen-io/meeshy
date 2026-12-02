@@ -689,8 +689,7 @@ struct FeedPostCard: View {
                     onBookmark: onBookmark,
                     sendSubject: .publication(post),
                     onImager: imagerAction,
-                    onImagerQuick: imagerQuickAction,
-                    onSaveMedia: canSaveMedia ? { requestSaveMedia() } : nil
+                    onImagerQuick: imagerQuickAction, onSaveMedia: canSaveMedia ? { requestSaveMedia() } : nil
                 )
                 .equatable()
             }
