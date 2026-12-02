@@ -38,6 +38,7 @@ export const SUGGESTION_REASON_STRENGTH = [
   'has-you-in-contacts',
   'mutual-friends',
   'in-a-friends-contacts',
+  'close-circle-chain',
   'shared-community',
   'shared-language',
 ] as const satisfies readonly FriendSuggestionReasonKind[];
@@ -58,6 +59,7 @@ const WireReason = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('has-you-in-contacts') }),
   z.object({ kind: z.literal('mutual-friends'), count: positiveCount }),
   z.object({ kind: z.literal('in-a-friends-contacts'), count: positiveCount }),
+  z.object({ kind: z.literal('close-circle-chain') }),
   z.object({ kind: z.literal('shared-community'), count: positiveCount, communityName: z.nullable(z.string()) }),
   z.object({ kind: z.literal('shared-language'), languages: z.array(z.string()).check(z.minLength(1)) }),
 ]);

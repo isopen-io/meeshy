@@ -109,23 +109,33 @@ describe('in-a-friends-contacts', () => {
   });
 });
 
+describe('close-circle-chain', () => {
+  it('se range après le carnet d’un ami et avant la communauté', () => {
+    const kinds = [...FRIEND_SUGGESTION_REASON_KINDS];
+    expect(kinds.indexOf('close-circle-chain')).toBe(kinds.indexOf('in-a-friends-contacts') + 1);
+    expect(kinds.indexOf('close-circle-chain')).toBeLessThan(kinds.indexOf('shared-community'));
+  });
+
+  it('ne porte aucun champ voisin', () => {
+    expect(FriendSuggestionReasonSchema.safeParse({ kind: 'close-circle-chain' }).success).toBe(true);
+    expect(FriendSuggestionReasonSchema.safeParse({ kind: 'close-circle-chain', via: 'x' }).success).toBe(false);
+  });
+});
+
 describe('mayCrossAgeClass', () => {
   it.each([
     [{ kind: 'in-your-contacts' }],
+    [{ kind: 'has-you-in-contacts' }],
     [{ kind: 'mutual-friends', count: 1 }],
     [{ kind: 'in-a-friends-contacts', count: 1 }],
+    [{ kind: 'close-circle-chain' }],
   ] as const)('ouvre le croisement de classe d’âge sur un lien réel : %j', (reason) => {
     expect(mayCrossAgeClass([{ kind: 'shared-language', languages: ['fr'] }, reason])).toBe(true);
-  });
-
-  it('ne l’ouvre pas sur ce que le candidat contrôle seul : son propre carnet', () => {
-    expect(mayCrossAgeClass([{ kind: 'has-you-in-contacts' }])).toBe(false);
   });
 
   it('ne l’ouvre ni sur une communauté, ni sur une langue, ni sans raison', () => {
     expect(
       mayCrossAgeClass([
-        { kind: 'has-you-in-contacts' },
         { kind: 'shared-community', count: 3, communityName: 'Lisbonne' },
         { kind: 'shared-language', languages: ['fr'] },
       ]),

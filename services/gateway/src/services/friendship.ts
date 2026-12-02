@@ -44,6 +44,7 @@ export type RelationLevelDb = Pick<PrismaClient, 'friendRequest' | 'userRelation
 
 const MIN_FRIEND: RelationLevel = 'FRIEND';
 const FRIEND_AND_ABOVE: readonly RelationLevel[] = ['FRIEND', 'CLOSE', 'BLOOD'];
+const CLOSE_AND_ABOVE: readonly RelationLevel[] = ['CLOSE', 'BLOOD'];
 
 const LINK_SELECT = {
   id: true,
@@ -539,16 +540,17 @@ export async function liensStockesAuMoins(
 export async function amisEnCommunParCompte(
   prisma: Pick<PrismaClient, 'userRelation'>,
   amis: ReadonlyArray<string>,
-  options: { readonly limit: number }
+  options: { readonly limit: number; readonly prochesSeulement?: boolean }
 ): Promise<Map<string, number>> {
   if (amis.length === 0) return new Map();
   const lot = new Set(amis);
+  const niveaux = options.prochesSeulement ? CLOSE_AND_ABOVE : FRIEND_AND_ABOVE;
   const lignes = await prisma.userRelation.findMany({
     where: {
       AND: [
         { OR: [{ userLowId: { in: [...lot] } }, { userHighId: { in: [...lot] } }] },
-        { grantedByLow: { in: [...FRIEND_AND_ABOVE] } },
-        { grantedByHigh: { in: [...FRIEND_AND_ABOVE] } },
+        { grantedByLow: { in: [...niveaux] } },
+        { grantedByHigh: { in: [...niveaux] } },
       ],
     },
     select: { userLowId: true, userHighId: true },

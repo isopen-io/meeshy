@@ -149,11 +149,10 @@ describe('selectDailySuggestions — les filtres fail-closed', () => {
     expect(served.map((s) => s.id)).toEqual(['garde']);
   });
 
-  it('ne croise pas les classes d’âge sans lien réel : une communauté, une langue, le carnet du candidat ne suffisent pas', () => {
+  it('ne croise pas les classes d’âge sans lien réel : une communauté ou une langue ne suffisent pas', () => {
     const served = select(
       [
         candidate('communaute', { sharedCommunityCount: 2 }, { ageClass: 'adult' }),
-        candidate('carnet-du-candidat', { hasViewerInContacts: true }, { ageClass: 'adult' }),
         candidate('salon-global', { fromGlobalRoom: true }, { ageClass: 'unknown', languages: ['fr'] }),
         candidate('meme-classe', { sharedCommunityCount: 1 }, { ageClass: 'minor' }),
       ],
@@ -167,12 +166,27 @@ describe('selectDailySuggestions — les filtres fail-closed', () => {
     ['dans le carnet du lecteur', { inViewerContacts: true }],
     ['un ami commun', { mutualFriendCount: 1 }],
     ['dans le carnet d’un ami', { friendContactCount: 1 }],
+    ['a le lecteur dans son carnet', { hasViewerInContacts: true }],
+    ['proche d’un proche d’un proche', { closeCircleChain: true }],
   ] as const)('croise les classes d’âge sur un lien réel : %s', (_label, signals) => {
-    const served = select([candidate('adulte', { ...signals, hasViewerInContacts: true }, { ageClass: 'adult' })], {
+    const served = select([candidate('adulte', { ...signals }, { ageClass: 'adult' })], {
       viewer: viewer({ ageClass: 'minor' }),
     });
 
     expect(served.map((s) => s.id)).toEqual(['adulte']);
+  });
+});
+
+describe('selectDailySuggestions — la chaîne de Proches', () => {
+  it('dit la raison et la range sous le carnet d’un ami, au-dessus d’une communauté', () => {
+    const served = select([
+      candidate('communaute', { sharedCommunityCount: 5 }),
+      candidate('chaine', { closeCircleChain: true }),
+      candidate('carnet-ami', { friendContactCount: 1 }),
+    ]);
+
+    expect(served.map((s) => s.id)).toEqual(['carnet-ami', 'chaine', 'communaute']);
+    expect(served[1]!.reasons).toContainEqual({ kind: 'close-circle-chain' });
   });
 });
 

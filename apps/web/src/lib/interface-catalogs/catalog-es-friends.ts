@@ -21,6 +21,7 @@ const esFriends = {
   'friends.reason.mutualFriends.other': '{count} amigos en común',
   'friends.reason.inAFriendsContacts.one': 'En los contactos de un amigo',
   'friends.reason.inAFriendsContacts.other': 'En los contactos de {count} amigos',
+  'friends.reason.closeCircleChain': 'Cercano a tus allegados',
   'friends.reason.sharedCommunity.named': 'También en {name}',
   'friends.reason.sharedCommunity.one': '{count} comunidad en común',
   'friends.reason.sharedCommunity.other': '{count} comunidades en común',

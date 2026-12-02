@@ -23,12 +23,15 @@ export const FRIEND_SUGGESTION_COOLDOWN_DAYS = 14;
 /**
  * Ce qui relie le lecteur à la personne proposée, de la raison la plus forte
  * à la plus faible. L'ordre de ce tableau EST l'ordre de force.
+ * `close-circle-chain` : la personne est un Proche (ou Sang) d'un Proche d'un
+ * Proche du lecteur — trois liens d'au moins Proche.
  */
 export const FRIEND_SUGGESTION_REASON_KINDS = [
   'in-your-contacts',
   'has-you-in-contacts',
   'mutual-friends',
   'in-a-friends-contacts',
+  'close-circle-chain',
   'shared-community',
   'shared-language',
 ] as const;
@@ -41,6 +44,7 @@ export const FriendSuggestionReasonSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('has-you-in-contacts') }).strict(),
   z.object({ kind: z.literal('mutual-friends'), count: z.number().int().positive() }).strict(),
   z.object({ kind: z.literal('in-a-friends-contacts'), count: z.number().int().positive() }).strict(),
+  z.object({ kind: z.literal('close-circle-chain') }).strict(),
   z
     .object({
       kind: z.literal('shared-community'),
@@ -108,16 +112,18 @@ export function primarySuggestionReason(reasons: readonly FriendSuggestionReason
 
 const AGE_CLASS_CROSSING_KINDS: ReadonlySet<FriendSuggestionReasonKind> = new Set([
   'in-your-contacts',
+  'has-you-in-contacts',
   'mutual-friends',
   'in-a-friends-contacts',
+  'close-circle-chain',
 ]);
 
 /**
  * Une personne d'une AUTRE classe d'âge (adulte, mineur, âge inconnu) ne se
- * propose que si un lien réel la relie au lecteur : elle est dans SON carnet,
- * ils ont un ami commun, ou elle est dans le carnet d'un de ses amis. Ce que
- * le candidat contrôle seul (avoir enregistré le numéro du lecteur), une
- * communauté ou une langue partagée n'ouvrent pas ce croisement.
+ * propose que si un lien réel la relie au lecteur : un carnet (le sien ou
+ * celui de l'autre), un ami commun, le carnet d'un ami, ou une chaîne de
+ * Proches (décision du porteur, 2026-12-02). Une communauté ou une langue
+ * partagée n'ouvrent pas ce croisement.
  */
 export function mayCrossAgeClass(reasons: readonly FriendSuggestionReason[]): boolean {
   return reasons.some((reason) => AGE_CLASS_CROSSING_KINDS.has(reason.kind));

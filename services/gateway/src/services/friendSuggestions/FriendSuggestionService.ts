@@ -132,13 +132,14 @@ type RawSignals = {
   readonly hasViewerInContacts: readonly string[];
   readonly mutualFriends: ReadonlyMap<string, number>;
   readonly friendContacts: ReadonlyMap<string, number>;
+  readonly closeChain: ReadonlySet<string>;
   readonly communities: ReadonlyMap<string, { readonly count: number; readonly name: string | null }>;
 };
 
 function mergeSignals(raw: RawSignals): Map<string, SuggestionSignals> {
   const inContacts = new Set(raw.inViewerContacts);
   const hasViewer = new Set(raw.hasViewerInContacts);
-  const ids = new Set([...inContacts, ...hasViewer, ...raw.mutualFriends.keys(), ...raw.friendContacts.keys(), ...raw.communities.keys()]);
+  const ids = new Set([...inContacts, ...hasViewer, ...raw.mutualFriends.keys(), ...raw.friendContacts.keys(), ...raw.closeChain, ...raw.communities.keys()]);
   return new Map(
     [...ids].map((id) => [
       id,
@@ -148,6 +149,7 @@ function mergeSignals(raw: RawSignals): Map<string, SuggestionSignals> {
         hasViewerInContacts: hasViewer.has(id),
         mutualFriendCount: raw.mutualFriends.get(id) ?? 0,
         friendContactCount: raw.friendContacts.get(id) ?? 0,
+        closeCircleChain: raw.closeChain.has(id),
         sharedCommunityCount: raw.communities.get(id)?.count ?? 0,
         sharedCommunityName: raw.communities.get(id)?.name ?? null,
       },
@@ -349,14 +351,15 @@ export class FriendSuggestionService {
   private async candidateSignals(context: ViewerContext): Promise<Map<string, SuggestionSignals>> {
     const viewerId = context.viewer.id;
     const graphFriends = context.friendIds.slice(0, FRIENDS_GRAPH_SCAN);
-    const [inViewerContacts, hasViewerInContacts, mutualFriends, friendContacts, communities] = await Promise.all([
+    const [inViewerContacts, hasViewerInContacts, mutualFriends, friendContacts, closeChain, communities] = await Promise.all([
       this.matchedContactsOf(viewerId),
       this.ownersWhoHave(viewerId),
       amisEnCommunParCompte(this.prisma, graphFriends, { limit: FRIEND_LINK_ROWS_SCAN }),
       this.contactsOfFriends(graphFriends),
+      this.closeCircleChain(viewerId),
       this.coMembers(viewerId),
     ]);
-    const signals = mergeSignals({ inViewerContacts, hasViewerInContacts, mutualFriends, friendContacts, communities });
+    const signals = mergeSignals({ inViewerContacts, hasViewerInContacts, mutualFriends, friendContacts, closeChain, communities });
     signals.delete(viewerId);
     return signals.size > 0 ? signals : this.globalRoomFallback(viewerId, context.now);
   }
@@ -377,6 +380,21 @@ export class FriendSuggestionService {
       take: CONTACT_ROWS_SCAN,
     });
     return rows.map((row) => row.ownerId);
+  }
+
+  /** Les Proches (ou Sang) des Proches des Proches du lecteur : trois liens d'au moins Proche. */
+  private async closeCircleChain(viewerId: string): Promise<Set<string>> {
+    const closeOf = async (ids: readonly string[]): Promise<string[]> => [
+      ...(await amisEnCommunParCompte(this.prisma, ids.slice(0, FRIENDS_GRAPH_SCAN), {
+        limit: FRIEND_LINK_ROWS_SCAN,
+        prochesSeulement: true,
+      })).keys(),
+    ];
+    const first = await closeOf([viewerId]);
+    const nearer = new Set([viewerId, ...first]);
+    const second = (await closeOf(first)).filter((id) => !nearer.has(id));
+    const third = await closeOf(second);
+    return new Set(third.filter((id) => !nearer.has(id) && !second.includes(id)));
   }
 
   /** Par candidat, le nombre d'amis du lecteur dont le carnet le contient. */

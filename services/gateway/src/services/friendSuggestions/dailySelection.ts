@@ -23,6 +23,8 @@ export type SuggestionSignals = {
   readonly mutualFriendCount: number;
   /** Le nombre d'amis du lecteur dont le carnet contient le candidat. */
   readonly friendContactCount: number;
+  /** Le candidat est un Proche d'un Proche d'un Proche du lecteur. */
+  readonly closeCircleChain: boolean;
   readonly sharedCommunityCount: number;
   readonly sharedCommunityName: string | null;
   readonly fromGlobalRoom: boolean;
@@ -33,6 +35,7 @@ export const NO_SIGNAL: SuggestionSignals = {
   hasViewerInContacts: false,
   mutualFriendCount: 0,
   friendContactCount: 0,
+  closeCircleChain: false,
   sharedCommunityCount: 0,
   sharedCommunityName: null,
   fromGlobalRoom: false,
@@ -62,6 +65,7 @@ const REASON_WEIGHTS: Readonly<Record<FriendSuggestionReasonKind, ReasonWeight>>
   'has-you-in-contacts': { base: 400, perCount: 0, countCap: 0 },
   'mutual-friends': { base: 150, perCount: 15, countCap: 10 },
   'in-a-friends-contacts': { base: 60, perCount: 6, countCap: 10 },
+  'close-circle-chain': { base: 45, perCount: 0, countCap: 0 },
   'shared-community': { base: 20, perCount: 4, countCap: 5 },
   'shared-language': { base: 1, perCount: 0, countCap: 0 },
 };
@@ -90,6 +94,7 @@ function signalReasons(signals: SuggestionSignals): FriendSuggestionReason[] {
     ...(signals.friendContactCount > 0
       ? [{ kind: 'in-a-friends-contacts' as const, count: signals.friendContactCount }]
       : []),
+    ...(signals.closeCircleChain ? [{ kind: 'close-circle-chain' as const }] : []),
     ...(signals.sharedCommunityCount > 0
       ? [
           {

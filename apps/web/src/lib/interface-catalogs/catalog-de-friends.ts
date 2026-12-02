@@ -21,6 +21,7 @@ const deFriends = {
   'friends.reason.mutualFriends.other': '{count} gemeinsame Freunde',
   'friends.reason.inAFriendsContacts.one': 'In den Kontakten eines Freundes',
   'friends.reason.inAFriendsContacts.other': 'In den Kontakten von {count} Freunden',
+  'friends.reason.closeCircleChain': 'Deinen Vertrauten nahe',
   'friends.reason.sharedCommunity.named': 'Auch in {name}',
   'friends.reason.sharedCommunity.one': '{count} gemeinsame Community',
   'friends.reason.sharedCommunity.other': '{count} gemeinsame Communitys',

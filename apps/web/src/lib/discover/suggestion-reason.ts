@@ -29,6 +29,8 @@ export function suggestionReasonLabel(language: InterfaceLanguage, reason: Frien
       return reason.count === 1
         ? translate(language, 'friends.reason.inAFriendsContacts.one')
         : translate(language, 'friends.reason.inAFriendsContacts.other', { count: String(reason.count) });
+    case 'close-circle-chain':
+      return translate(language, 'friends.reason.closeCircleChain');
     case 'shared-community':
       if (reason.count === 1 && reason.communityName !== null && reason.communityName.trim() !== '') {
         return translate(language, 'friends.reason.sharedCommunity.named', { name: reason.communityName });

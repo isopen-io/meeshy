@@ -21,6 +21,7 @@ const arFriends = {
   'friends.reason.mutualFriends.other': '{count} أصدقاء مشتركين',
   'friends.reason.inAFriendsContacts.one': 'ضمن جهات اتصال أحد أصدقائك',
   'friends.reason.inAFriendsContacts.other': 'ضمن جهات اتصال {count} من أصدقائك',
+  'friends.reason.closeCircleChain': 'قريب من دائرتك المقرّبة',
   'friends.reason.sharedCommunity.named': 'أيضًا في {name}',
   'friends.reason.sharedCommunity.one': '{count} مجتمع مشترك',
   'friends.reason.sharedCommunity.other': '{count} مجتمعات مشتركة',

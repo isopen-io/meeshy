@@ -112,10 +112,12 @@ function world() {
     });
     return oid(n);
   };
-  const friends = (a: string, b: string): void => {
+  const linked = (a: string, b: string, level: string): void => {
     const [userLowId, userHighId] = [a, b].sort() as [string, string];
-    db.userRelation.rows.push({ userLowId, userHighId, grantedByLow: 'FRIEND', grantedByHigh: 'FRIEND', updatedAt: NOW });
+    db.userRelation.rows.push({ userLowId, userHighId, grantedByLow: level, grantedByHigh: level, updatedAt: NOW });
   };
+  const friends = (a: string, b: string): void => linked(a, b, 'FRIEND');
+  const close = (a: string, b: string, level: 'CLOSE' | 'BLOOD' = 'CLOSE'): void => linked(a, b, level);
   const contact = (ownerId: string, matchedUserId: string | null): void => {
     db.userContact.rows.push({ ownerId, matchedUserId, contactKey: `${ownerId}-${db.userContact.rows.length}` });
   };
@@ -136,7 +138,7 @@ function world() {
   user(1);
   const service = new FriendSuggestionService(db as never);
   const ids = async (now: Date = NOW): Promise<string[]> => (await service.today(VIEWER, now))!.suggestions.map((s) => s.id);
-  return { db, calls, service, user, friends, contact, community, request, globalMessage, ids };
+  return { db, calls, service, user, friends, close, contact, community, request, globalMessage, ids };
 }
 
 beforeEach(() => hiddenFromSearch.clear());
@@ -234,17 +236,42 @@ describe('FriendSuggestionService.today — les filtres fail-closed', () => {
     expect(await w.ids()).toEqual([kept]);
   });
 
+  it('propose le Proche d’un Proche d’un Proche, Sang compris, mais pas au bout d’une chaîne de simples amis', async () => {
+    const w = world();
+    const [p1, p2, p3] = [w.user(2), w.user(3), w.user(4)];
+    w.close(VIEWER, p1);
+    w.close(p1, p2, 'BLOOD');
+    w.close(p2, p3);
+    const [f1, f2, f3] = [w.user(5), w.user(6), w.user(7)];
+    w.friends(VIEWER, f1);
+    w.friends(f1, f2);
+    w.friends(f2, f3);
+
+    const served = (await w.service.today(VIEWER, NOW))!.suggestions;
+
+    expect(served.map((s) => s.id).sort()).toEqual([p2, p3, f2].sort());
+    expect(served.find((s) => s.id === p3)!.reasons).toEqual([{ kind: 'close-circle-chain' }, { kind: 'shared-language', languages: ['fr'] }]);
+    expect(served.find((s) => s.id === p2)!.reasons.map((r) => r.kind)).not.toContain('close-circle-chain');
+  });
+
+  it('propose à un mineur l’adulte qui a son numéro dans son carnet', async () => {
+    const w = world();
+    w.db.user.rows[0]!.birthDate = MINOR_BIRTH;
+    const adultWithMyNumber = w.user(11);
+    w.contact(adultWithMyNumber, VIEWER);
+
+    expect(await w.ids()).toEqual([adultWithMyNumber]);
+  });
+
   it('ne propose pas à un mineur un adulte que seule une communauté relie, mais bien celui du carnet d’un ami', async () => {
     const w = world();
     w.db.user.rows[0]!.birthDate = MINOR_BIRTH;
     const friend = w.user(2, { birthDate: MINOR_BIRTH });
     w.friends(VIEWER, friend);
     const adultFromCommunity = w.user(10);
-    const adultWithMyNumber = w.user(11);
     const adultInFriendsContacts = w.user(12);
     const minorFromCommunity = w.user(13, { birthDate: MINOR_BIRTH });
     w.community('c1', 'Lycée', [VIEWER, adultFromCommunity, minorFromCommunity]);
-    w.contact(adultWithMyNumber, VIEWER);
     w.contact(friend, adultInFriendsContacts);
 
     expect((await w.ids()).sort()).toEqual([adultInFriendsContacts, minorFromCommunity].sort());
