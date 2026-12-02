@@ -98,6 +98,8 @@ class MeeshyDragTargetsBehaviorTest {
 
     private fun pixels(dp: Float): Float = dp * density
 
+    private fun centerOf(name: String): Offset = compose.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInWindow.center
+
     private fun exists(name: String): Boolean = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(name)))
         .fetchSemanticsNodes().isNotEmpty()
 
@@ -168,7 +170,8 @@ class MeeshyDragTargetsBehaviorTest {
         val state = spy()
         render(state)
         open(state)
-        compose.runOnUiThread { state.move(Offset(pixels(WIDTH_DP / 2f), pixels(HEIGHT_DP - MARGIN_DP - DISC_DP / 2f))) }
+        val remove = centerOf(REMOVE)
+        compose.runOnUiThread { state.move(remove) }
         compose.waitForIdle()
         assertThat(state.hovered).isEqualTo(MeeshyDragTarget.Remove)
         assertThat(exists(REMOVE_HOT)).isTrue()
@@ -181,7 +184,8 @@ class MeeshyDragTargetsBehaviorTest {
         val state = spy()
         render(state)
         open(state)
-        compose.runOnUiThread { state.move(Offset(pixels(WIDTH_DP / 2f), pixels(MARGIN_DP + DISC_DP / 2f))) }
+        val duplicate = centerOf(DUPLICATE)
+        compose.runOnUiThread { state.move(duplicate) }
         compose.waitForIdle()
         assertThat(state.hovered).isEqualTo(MeeshyDragTarget.Duplicate)
         assertThat(exists(DUPLICATE_HOT)).isTrue()
@@ -226,7 +230,8 @@ class MeeshyDragTargetsBehaviorTest {
         val state = spy()
         render(state, onRemove = { removed += 1 })
         open(state)
-        compose.runOnUiThread { state.move(Offset(pixels(WIDTH_DP / 2f), pixels(HEIGHT_DP - MARGIN_DP - DISC_DP / 2f))) }
+        val remove = centerOf(REMOVE)
+        compose.runOnUiThread { state.move(remove) }
         compose.waitForIdle()
         var returned: MeeshyDragTarget? = null
         compose.runOnUiThread { returned = state.end() }
@@ -258,11 +263,12 @@ class MeeshyDragTargetsBehaviorTest {
         val state = spy()
         render(state) { Probe(state) { composed += 1 } }
         open(state)
-        compose.runOnUiThread { state.move(Offset(pixels(WIDTH_DP / 2f), pixels(HEIGHT_DP - MARGIN_DP - DISC_DP / 2f))) }
+        val remove = centerOf(REMOVE)
+        compose.runOnUiThread { state.move(remove) }
         compose.waitForIdle()
         val before = composed
         compose.runOnUiThread {
-            repeat(100) { index -> state.move(Offset(pixels(WIDTH_DP / 2f) + index % 4, pixels(HEIGHT_DP - MARGIN_DP - DISC_DP / 2f) + index % 3)) }
+            repeat(100) { index -> state.move(Offset(remove.x + index % 4, remove.y + index % 3)) }
         }
         compose.waitForIdle()
         assertThat(composed).isEqualTo(before)
@@ -277,7 +283,8 @@ class MeeshyDragTargetsBehaviorTest {
         compose.runOnUiThread { state.cancel() }
         compose.waitForIdle()
         open(state)
-        compose.runOnUiThread { state.move(Offset(pixels(WIDTH_DP / 2f), pixels(HEIGHT_DP - MARGIN_DP - DISC_DP / 2f))) }
+        val remove = centerOf(REMOVE)
+        compose.runOnUiThread { state.move(remove) }
         compose.waitForIdle()
         compose.runOnUiThread { state.end() }
         assertThat(removed).isEqualTo(1)

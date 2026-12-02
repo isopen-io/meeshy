@@ -4,11 +4,11 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
@@ -71,9 +71,6 @@ public object MeeshyDragTargetsRecipe {
     public const val HEAT_RESPONSE: Float = 0.3f
     public const val HEAT_DAMPING: Float = 0.7f
 
-    /** La raideur d'un ressort de réponse [HEAT_RESPONSE] : `(2π / réponse)²`, comme le ressort du système sur iOS. */
-    public val HEAT_STIFFNESS: Float = (2.0 * Math.PI / HEAT_RESPONSE).let { (it * it).toFloat() }
-
     /** Le rayon du disque chaud : on entre quand le doigt y arrive. */
     public val CAPTURE_RADIUS_DP: Float = DIAMETER_DP * HOT_SCALE / 2f
 
@@ -135,7 +132,7 @@ public object MeeshyDragTargetsRecipe {
 
     /** Le passage au chaud : un ressort sur l'échelle, aucun sous « réduire les animations ». */
     public fun heat(reduceMotion: Boolean): AnimationSpec<Float> =
-        if (reduceMotion) snap() else spring(dampingRatio = HEAT_DAMPING, stiffness = HEAT_STIFFNESS)
+        if (reduceMotion) snap() else MeeshyMotion.springFor(HEAT_RESPONSE, HEAT_DAMPING)
 
     /** Le fondu enchaîné du fond au passage au chaud. */
     public fun heatFade(reduceMotion: Boolean): AnimationSpec<Float> =

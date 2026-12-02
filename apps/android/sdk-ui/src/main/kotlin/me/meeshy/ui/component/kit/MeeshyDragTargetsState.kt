@@ -9,11 +9,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 
-/** L'état des cibles d'un glisser, tenu par l'hôte pendant la vie de son écran. */
+/**
+ * L'état des cibles d'un glisser, tenu par l'hôte pendant la vie de son écran. [isActive] et [hovered] ne servent qu'à
+ * poser un état FIGÉ (le catalogue, un témoin) : un hôte ne les passe pas, son geste appelle `begin()`.
+ */
 @Composable
-public fun rememberMeeshyDragTargetsState(): MeeshyDragTargetsState {
+public fun rememberMeeshyDragTargetsState(
+    isActive: Boolean = false,
+    hovered: MeeshyDragTarget? = null,
+): MeeshyDragTargetsState {
     val haptics = rememberMeeshyHaptics()
-    return remember(haptics) { MeeshyDragTargetsState(playHaptic = { haptics.medium() }) }
+    return remember(haptics) { MeeshyDragTargetsState(isActive = isActive, hovered = hovered, playHaptic = { haptics.medium() }) }
 }
 
 /**
