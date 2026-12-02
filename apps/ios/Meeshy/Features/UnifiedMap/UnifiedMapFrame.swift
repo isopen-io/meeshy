@@ -37,3 +37,14 @@ nonisolated struct UnifiedMapFrame: Equatable, Sendable {
         )
     }
 }
+
+extension UnifiedMapFrame {
+    /// Le cadre que la carte montre : son centre, et la moitié de sa plus grande étendue visible.
+    init(viewport: LocationMapViewport) {
+        let latitudeKm = viewport.visibleLatitudeDelta * Self.kilometersPerDegree
+        let narrowing = max(0.01, cos(viewport.centerLatitude * .pi / 180))
+        let longitudeKm = viewport.visibleLongitudeDelta * Self.kilometersPerDegree * narrowing
+        self.init(center: UnifiedMapPoint(latitude: viewport.centerLatitude, longitude: viewport.centerLongitude),
+                  radiusKm: max(latitudeKm, longitudeKm) / 2)
+    }
+}

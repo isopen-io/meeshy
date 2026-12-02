@@ -282,6 +282,27 @@ final class UnifiedMapPublicationsTests: XCTestCase {
         XCTAssertTrue(rig.sut.zonePublications.isEmpty)
     }
 
+    // MARK: - Les lignes de publication d'une zone
+
+    func test_publicationRows_distanceIsFromMeToTheConsentedPoint() throws {
+        let me = UnifiedMapPoint(latitude: 48.87, longitude: 2.36)
+        let posts = [served("reel", type: "REEL", consented: (48.88, 2.36)), served("sans-point", consented: nil)]
+
+        let rows = UnifiedMapZonePublication.rows(posts, me: me, preferredLanguages: ["fr"])
+
+        XCTAssertEqual(rows.map(\.id), ["reel"])
+        XCTAssertEqual(rows.first?.kind, .reel)
+        let meters = try XCTUnwrap(rows.first?.distanceMeters)
+        XCTAssertEqual(meters, 1_112, accuracy: 30, "la distance à moi, pas celle que la passerelle mesure du centre demandé")
+    }
+
+    func test_publicationRows_withoutMyPosition_sayNoDistance() {
+        let rows = UnifiedMapZonePublication.rows([served("p1")], me: nil, preferredLanguages: ["fr"])
+
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertNil(rows.first?.distanceMeters)
+    }
+
     // MARK: - Les épingles du cadre
 
     func test_frameChanged_densityMode_neverFetchesPublications() async {

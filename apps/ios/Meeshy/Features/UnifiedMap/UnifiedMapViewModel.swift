@@ -27,6 +27,11 @@ final class UnifiedMapViewModel: ObservableObject {
     @Published private(set) var cells: [UnifiedMapDensityCell] = []
     /// La maille des cellules peintes (jamais celle du cadre demandé) ; `nil` tant que rien n'est peint.
     @Published private(set) var cellSize: NearbyDensityCellSize?
+    /// Les publications servies pour le cadre, quand les épingles se montrent ; vide sinon.
+    @Published private(set) var framePublications: [NearbyPost] = []
+    /// La zone touchée, dont la feuille est ouverte ; jamais une cellule sous le seuil.
+    @Published private(set) var zone: UnifiedMapZone?
+    @Published private(set) var zoneState: LoadState = .idle
     @Published private(set) var myPosition: UnifiedMapPoint?
     /// L'accès à la position est refusé : le bouton « ma position » le dit au lieu de redemander.
     @Published private(set) var isLocationRefused = false
@@ -37,10 +42,14 @@ final class UnifiedMapViewModel: ObservableObject {
     let people: SharedLocationsMapViewModel
 
     private let density: UnifiedMapDensityLoader
+    private let publications: UnifiedMapPublicationsLoader
+    private let zoneLoader: UnifiedMapPublicationsLoader
+    @Published private var servedZonePublications: [NearbyPost] = []
+    private var zoneTask: Task<Void, Never>?
     private let location: NearbyLocationProviding
     private let network: NetworkMonitorProviding
     private let preferences: UnifiedMapPreferenceStoring
-    private var frame: UnifiedMapFrame?
+    @Published private var frame: UnifiedMapFrame?
     private var pins: [SharedLocationPin] = []
     private var selectionWasSeen = false
     private var peopleAreSettled = false
@@ -52,12 +61,16 @@ final class UnifiedMapViewModel: ObservableObject {
         entry: UnifiedMapEntry,
         people: SharedLocationsMapViewModel,
         density: UnifiedMapDensityLoader,
+        publications: UnifiedMapPublicationsLoader,
+        zonePublications: UnifiedMapPublicationsLoader,
         location: NearbyLocationProviding,
         network: NetworkMonitorProviding,
         preferences: UnifiedMapPreferenceStoring = UnifiedMapDefaultsPreferences()
     ) {
         self.people = people
         self.density = density
+        self.publications = publications
+        self.zoneLoader = zonePublications
         self.location = location
         self.network = network
         self.preferences = preferences
@@ -75,7 +88,70 @@ final class UnifiedMapViewModel: ObservableObject {
         UnifiedMapDensity.peak(cells, enabled: enabledKinds)
     }
 
+    /// Les épingles se montrent : mode épingles, sur une vue assez serrée pour les montrer toutes.
+    var showsPins: Bool {
+        guard let frame else { return false }
+        return UnifiedMapPublicationPins.showsPins(mode: publicationMode, radiusKm: frame.radiusKm)
+    }
+
+    /// La densité se montre dès que les épingles ne se montrent pas : jamais une carte sans publications.
+    var showsDensity: Bool { !showsPins }
+
+    /// Les calques de densité, par seau de teinte ; vide quand les épingles la remplacent.
+    var densityPatches: [UnifiedMapDensityPatch] {
+        showsDensity ? UnifiedMapDensityLayout.patches(cells, enabled: enabledKinds, peak: peak) : []
+    }
+
+    /// Les zones qui s'ouvrent, de la plus fournie à la moins fournie : la liste lue à la place de la carte.
+    var zones: [UnifiedMapZone] {
+        cellSize.map { UnifiedMapZoneSheetModel.zones(cells, cellSize: $0, enabled: enabledKinds) } ?? []
+    }
+
+    /// Les épingles du cadre, pour les types allumés ; vide quand elles cèdent à la densité.
+    var publicationPins: [UnifiedMapPublicationPin] {
+        showsPins ? UnifiedMapPublicationPins.shown(framePublications, enabled: enabledKinds) : []
+    }
+
+    /// Les publications de la zone ouverte : celles qui tombent dans sa cellule, pour les types allumés.
+    var zonePublications: [NearbyPost] {
+        guard let zone else { return [] }
+        return UnifiedMapZoneSheetModel.publications(servedZonePublications, in: zone, enabled: enabledKinds)
+    }
+
     // MARK: - Gestes
+
+    /// Un toucher sur le fond de carte : une zone qui s'ouvre l'ouvre et passe côté publications ; ailleurs (vide,
+    /// zone sous le seuil, type éteint), rien ne s'ouvre et le focus reste.
+    func touchedMap(at point: UnifiedMapPoint) {
+        guard showsDensity, let cellSize,
+              let cell = UnifiedMapDensityLayout.hit(point, cells: cells, cellSize: cellSize, enabled: enabledKinds)
+        else {
+            touched(.emptyMap)
+            return
+        }
+        openZone(UnifiedMapZone(cell: cell, cellSize: cellSize))
+    }
+
+    /// Ouvre la feuille d'une zone (toucher, ou liste des zones). Une cellule sous le seuil ne s'ouvre jamais.
+    func openZone(_ zone: UnifiedMapZone) {
+        guard zone.cell.counts != nil else { return }
+        touched(.denseZone)
+        self.zone = zone
+        servedZonePublications = []
+        zoneTask?.cancel()
+        let offline = isOffline
+        zoneTask = Task { [weak self] in
+            await self?.zoneLoader.load(zone.frame, isOffline: offline)
+        }
+    }
+
+    func closedZone() {
+        zoneTask?.cancel()
+        zoneTask = nil
+        zone = nil
+        servedZonePublications = []
+        zoneLoader.clear()
+    }
 
     /// Ce qu'on touche choisit le focus ; toucher une personne (sur la carte ou dans le rail) la choisit.
     func touched(_ touch: UnifiedMapTouch, personId: String? = nil) {
@@ -93,6 +169,7 @@ final class UnifiedMapViewModel: ObservableObject {
     func cyclePublicationMode() {
         publicationMode = publicationMode.next
         preferences.publicationMode = publicationMode
+        refreshFramePublications()
     }
 
     func cycleStyle() {
@@ -114,8 +191,19 @@ final class UnifiedMapViewModel: ObservableObject {
     func frameChanged(_ frame: UnifiedMapFrame) {
         self.frame = frame
         density.frameChanged(frame, isOffline: isOffline)
+        refreshFramePublications()
         guard !isOffline else { return }
         people.regionChanged(frame.bounds)
+    }
+
+    /// Les publications du cadre ne se demandent que si les épingles se montrent : en densité, en liste et sur une vue
+    /// trop large, aucune page ne part.
+    private func refreshFramePublications() {
+        guard let frame, showsPins else {
+            publications.clear()
+            return
+        }
+        publications.frameChanged(frame, isOffline: isOffline)
     }
 
     // MARK: - Cycle de vie
@@ -145,7 +233,9 @@ final class UnifiedMapViewModel: ObservableObject {
     func retry(_ layer: UnifiedMapLayer) async {
         switch layer {
         case .people: await loadPeople()
-        case .publications: await density.reload(isOffline: isOffline)
+        case .publications:
+            await density.reload(isOffline: isOffline)
+            refreshFramePublications()
         }
     }
 
@@ -160,6 +250,15 @@ final class UnifiedMapViewModel: ObservableObject {
             .store(in: &cancellables)
         density.$state
             .sink { [weak self] state in self?.publicationsState = state }
+            .store(in: &cancellables)
+        publications.$posts
+            .sink { [weak self] posts in self?.framePublications = posts }
+            .store(in: &cancellables)
+        zoneLoader.$posts
+            .sink { [weak self] posts in self?.servedZonePublications = posts }
+            .store(in: &cancellables)
+        zoneLoader.$state
+            .sink { [weak self] state in self?.zoneState = state }
             .store(in: &cancellables)
     }
 
@@ -185,6 +284,7 @@ final class UnifiedMapViewModel: ObservableObject {
         isOffline = offline
         guard !offline else { return }
         await density.reload(isOffline: false)
+        refreshFramePublications()
         guard peopleState != .loaded else { return }
         await loadPeople()
     }

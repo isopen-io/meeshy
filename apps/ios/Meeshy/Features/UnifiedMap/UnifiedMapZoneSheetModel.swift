@@ -1,0 +1,104 @@
+import Foundation
+import MeeshySDK
+
+/// Le choix sous le titre de la feuille d'une zone : ses publications, ou les personnes d'un de mes cercles.
+nonisolated enum UnifiedMapZoneTab: String, CaseIterable, Sendable {
+    case publications, friends, close, blood
+
+    /// Le cercle que l'onglet liste ; `nil` pour les publications.
+    var circle: RelationLevel? {
+        switch self {
+        case .publications: return nil
+        case .friends: return .friend
+        case .close: return .close
+        case .blood: return .blood
+        }
+    }
+}
+
+/// Une zone touchée : une cellule de densité AU SEUIL et la maille sous laquelle elle a été servie.
+nonisolated struct UnifiedMapZone: Equatable, Sendable {
+    /// Le rayon demandé pour lister la zone, en mailles : la demi-diagonale d'une cellule, arrondie au-dessus.
+    static let radiusInCells = 0.75
+
+    let cell: UnifiedMapDensityCell
+    let cellSize: NearbyDensityCellSize
+
+    var center: UnifiedMapPoint {
+        UnifiedMapPoint(latitude: cell.latitude, longitude: cell.longitude)
+    }
+
+    /// Le cadre qui couvre la cellule : ce qu'on demande pour lister ses publications.
+    var frame: UnifiedMapFrame {
+        UnifiedMapFrame(center: center, radiusKm: cellSize.kilometers * Self.radiusInCells)
+    }
+}
+
+/// Ce que la zone dit d'elle sous son titre : « surtout des réels », ou une zone mêlée. Jamais un compte.
+nonisolated enum UnifiedMapZoneHeadline: Equatable, Sendable {
+    case mostly(PublicationKind)
+    case mixed
+}
+
+/// Une personne dans la liste d'une zone : qui elle est, à quelle distance de la zone, et de moi.
+struct UnifiedMapZonePersonRow: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let avatarURL: String?
+    let circle: RelationLevel
+    let fromZone: UnifiedMapDistance
+    let fromMe: UnifiedMapDistance
+}
+
+/// LA FEUILLE D'UNE ZONE (#21324, vues P3 et P3 bis), hors de la vue : son intitulé, ses publications, et les
+/// personnes d'un cercle rangées de la plus proche de la zone à la plus éloignée. Les distances se calculent sur
+/// l'appareil, depuis des positions déjà servies ; rien n'est demandé de plus à la passerelle.
+enum UnifiedMapZoneSheetModel {
+
+    static func headline(_ cell: UnifiedMapDensityCell, enabled: Set<PublicationKind>) -> UnifiedMapZoneHeadline {
+        UnifiedMapDensity.dominant(cell, enabled: enabled).map(UnifiedMapZoneHeadline.mostly) ?? .mixed
+    }
+
+    /// Les personnes de l'onglet, dans l'ordre de `UnifiedMapZonePeople.order`. Un cercle non servi n'entre dans aucun
+    /// onglet ; l'onglet des publications ne liste personne.
+    static func rows(tab: UnifiedMapZoneTab, people: [SharedLocationPin], zone: UnifiedMapPoint,
+                     me: UnifiedMapPoint?) -> [UnifiedMapZonePersonRow] {
+        guard let circle = tab.circle else { return [] }
+        let located = people.map { pin in
+            UnifiedMapZonePerson(id: pin.id, circle: pin.circle,
+                                 point: UnifiedMapPoint(latitude: pin.latitude, longitude: pin.longitude))
+        }
+        let pinsById = Dictionary(people.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return UnifiedMapZonePeople.order(located, around: zone, circle: circle).compactMap { id in
+            pinsById[id].map { pin in
+                let point = UnifiedMapPoint(latitude: pin.latitude, longitude: pin.longitude)
+                return UnifiedMapZonePersonRow(
+                    id: pin.id, name: pin.name, avatarURL: pin.avatarURL, circle: circle,
+                    fromZone: UnifiedMapDistance.resolve(from: zone, to: point, precision: pin.precision),
+                    fromMe: UnifiedMapDistance.resolve(from: me, to: point, precision: pin.precision)
+                )
+            }
+        }
+    }
+
+    /// Les publications servies qui tombent DANS la cellule, pour les types allumés : le rayon demandé déborde d'une
+    /// cellule carrée, la liste non. Une publication sans point consenti n'y entre pas.
+    static func publications(_ posts: [NearbyPost], in zone: UnifiedMapZone,
+                             enabled: Set<PublicationKind>) -> [NearbyPost] {
+        posts.filter { post in
+            guard let pin = UnifiedMapPublicationPin(post), enabled.contains(pin.kind) else { return false }
+            return UnifiedMapDensityLayout.contains(pin.point, cell: zone.cell, cellSize: zone.cellSize)
+        }
+    }
+
+    /// Les zones qui s'ouvrent, de la plus fournie à la moins fournie sur les types allumés : la liste qu'un lecteur
+    /// d'écran parcourt à la place de la carte. Une zone sous le seuil n'y est pas.
+    static func zones(_ cells: [UnifiedMapDensityCell], cellSize: NearbyDensityCellSize,
+                      enabled: Set<PublicationKind>) -> [UnifiedMapZone] {
+        cells
+            .filter { $0.counts != nil && UnifiedMapDensity.paint($0, enabled: enabled, peak: 0) != nil }
+            .map { cell in (cell: cell, lit: UnifiedMapDensity.peak([cell], enabled: enabled)) }
+            .sorted { $0.lit > $1.lit }
+            .map { UnifiedMapZone(cell: $0.cell, cellSize: cellSize) }
+    }
+}

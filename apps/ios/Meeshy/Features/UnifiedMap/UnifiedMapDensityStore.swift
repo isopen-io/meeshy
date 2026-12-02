@@ -9,37 +9,48 @@ nonisolated struct UnifiedMapDensityGrid: Equatable, Sendable {
     let cellSize: NearbyDensityCellSize
 }
 
-/// LA DENSITÉ GARDÉE POUR LA SESSION (#21324) : par cadre, en mémoire seulement, bornée. La réponse de la passerelle
-/// dépend du lecteur (auteurs bloqués écartés, `private, no-cache`) : ce magasin n'est donc jamais partagé entre deux
-/// comptes, et rien n'en part sur le disque.
-final class UnifiedMapDensityStore {
-    static let capacity = 32
+/// CE QUE LA CARTE GARDE POUR LA SESSION (#21324) : par cadre, en mémoire seulement, borné. La réponse de la passerelle
+/// dépend du lecteur (auteurs bloqués écartés, `private, no-cache`) : un magasin n'est donc jamais partagé entre deux
+/// comptes, et rien n'en part sur le disque. La densité et les publications ont chacune le leur.
+final class UnifiedMapFrameStore<Value> {
+    static var capacity: Int { 32 }
 
-    private var gridsByKey: [String: UnifiedMapDensityGrid] = [:]
+    private var valuesByKey: [String: Value] = [:]
     private var keysByAge: [String] = []
 
     nonisolated deinit {}
 
-    /// La dernière densité peinte, quel que soit son cadre : ce que la carte montre à la réouverture.
-    var latest: UnifiedMapDensityGrid? {
-        keysByAge.last.flatMap { gridsByKey[$0] }
+    /// La dernière valeur gardée, quel que soit son cadre : ce que la carte montre à la réouverture.
+    var latest: Value? {
+        keysByAge.last.flatMap { valuesByKey[$0] }
     }
 
-    func grid(for key: String) -> UnifiedMapDensityGrid? {
-        gridsByKey[key]
+    func value(for key: String) -> Value? {
+        valuesByKey[key]
     }
 
-    func keep(_ grid: UnifiedMapDensityGrid, for key: String) {
-        gridsByKey[key] = grid
+    func keep(_ value: Value, for key: String) {
+        valuesByKey[key] = value
         keysByAge = keysByAge.filter { $0 != key } + [key]
         let overflow = keysByAge.count - Self.capacity
         guard overflow > 0 else { return }
-        keysByAge.prefix(overflow).forEach { gridsByKey.removeValue(forKey: $0) }
+        keysByAge.prefix(overflow).forEach { valuesByKey.removeValue(forKey: $0) }
         keysByAge = Array(keysByAge.dropFirst(overflow))
     }
 
     func clear() {
-        gridsByKey = [:]
+        valuesByKey = [:]
         keysByAge = []
+    }
+}
+
+typealias UnifiedMapDensityStore = UnifiedMapFrameStore<UnifiedMapDensityGrid>
+/// Les publications servies pour un cadre, AVEC le point que chaque auteur a consenti : une épingle se repose depuis
+/// cette mémoire sans retomber sur le badge de lieu.
+typealias UnifiedMapPublicationsStore = UnifiedMapFrameStore<[NearbyPost]>
+
+extension UnifiedMapFrameStore where Value == UnifiedMapDensityGrid {
+    func grid(for key: String) -> UnifiedMapDensityGrid? {
+        value(for: key)
     }
 }
