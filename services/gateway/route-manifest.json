@@ -22,7 +22,7 @@
       "authenticated-only": "Authentifié (onRequest/preHandler référence fastify.authenticate) sans requirePermission/requireHierarchy/requireSovereign détecté, donc S2 ou S3. Les deux ne se distinguent pas mécaniquement : l'appartenance à la ressource (S3) peut être vérifiée à l'intérieur du corps du handler, invisible depuis le serveur assemblé."
     }
   },
-  "routeCount": 893,
+  "routeCount": 895,
   "routes": [
     {
       "method": "DELETE",
@@ -3688,6 +3688,20 @@
       "method": "GET",
       "path": "/api/v1/directory/presence",
       "module": "directoryPresenceRoutes",
+      "mountPrefix": "/api/v1/directory",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/directory/suggestions",
+      "module": "directorySuggestionsRoutes",
       "mountPrefix": "/api/v1/directory",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [
@@ -9720,6 +9734,20 @@
       "method": "POST",
       "path": "/api/v1/directory/friend-requests",
       "module": "directoryFriendRequestsRoutes",
+      "mountPrefix": "/api/v1/directory",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/directory/suggestions/:userId/dismiss",
+      "module": "directorySuggestionsRoutes",
       "mountPrefix": "/api/v1/directory",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [

@@ -8,6 +8,7 @@ import arVerifyEmail from './catalog-ar-verify-email';
 import arDevicePush from './catalog-ar-device-push';
 import arPassword from './catalog-ar-password';
 import arAccounts from './catalog-ar-accounts';
+import arFriends from './catalog-ar-friends';
 import arSettingsStrata from './catalog-ar-settings-strata';
 import arCall from './catalog-ar-call';
 import arRowActions from './catalog-ar-row-actions';
@@ -227,6 +228,7 @@ const ar = {
   ...arPassword,
   ...arDevicePush,
   ...arAccounts,
+  ...arFriends,
   ...arSettingsStrata,
   ...arCall,
   ...arRowActions,
@@ -265,7 +267,6 @@ const ar = {
   'root.menu.links': 'روابطي',
   'root.menu.notifications': 'الإشعارات',
   'root.menu.calls': 'المكالمات',
-  'root.menu.discover': 'اكتشاف',
   'root.menu.communities': 'المجتمعات',
   'root.menu.settings': 'الإعدادات',
   'root.menu.profile': 'الملف الشخصي',
@@ -588,13 +589,8 @@ const ar = {
   'calls.loading': 'جارٍ تحميل سجل المكالمات',
   'calls.allLoaded': 'تم تحميل كل مكالمات الأشهر الثلاثة الأخيرة',
 
-  'discover.tabs': 'أقسام الاكتشاف',
-  'discover.tab.discover': 'اكتشاف',
-  'discover.tab.requests': 'الطلبات',
   'discover.tab.blocked': 'المحظورون',
   'discover.tab.circles': 'الدوائر',
-  'discover.tab.requests.count.one': 'الطلبات، {count} طلب وارد',
-  'discover.tab.requests.count.other': 'الطلبات، {count} طلبات واردة',
   'discover.invite.title': 'دعوة عبر البريد الإلكتروني',
   'discover.invite.placeholder': 'عنوان البريد الإلكتروني',
   'discover.invite.send': 'إرسال',
@@ -618,12 +614,7 @@ const ar = {
   'discover.connection.blocked': 'محظور',
   'discover.connection.acceptLabel': 'قبول طلب {name}',
   'discover.connection.rejectLabel': 'رفض طلب {name}',
-  'discover.requests.filters': 'تصفية الطلبات',
-  'discover.requests.received': 'الواردة',
-  'discover.requests.sent': 'المرسلة',
   'discover.requests.cancel': 'إلغاء',
-  'discover.requests.empty.received.title': 'لا توجد طلبات واردة',
-  'discover.requests.empty.sent.title': 'لا توجد طلبات مرسلة',
   'discover.blocked.unblock': 'إلغاء الحظر',
   'discover.blocked.unblockLabel': 'إلغاء حظر {name}',
   'discover.blocked.confirm.title': 'إلغاء الحظر؟',
@@ -651,8 +642,6 @@ const ar = {
   'discover.announce.offline': 'غير متصل: لم يُرسَل شيء.',
 
 
-  'a11y.floating.rung.discover.requests.one': 'اكتشاف، {count} طلب وارد',
-  'a11y.floating.rung.discover.requests.other': 'اكتشاف، {count} طلبات واردة',
   'a11y.floating.rung.game.chest-ready': 'أسطورتي، العطيّة جاهزة',
   'a11y.floating.rung.game.flame-at-risk': 'أسطورتي، اللهب في خطر',
   'a11y.floating.rung.game.both': 'أسطورتي، العطيّة جاهزة، اللهب في خطر',

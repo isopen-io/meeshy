@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="feed_title">Meeshy Feed</string>
+    <string name="feed_title">Feed</string>
     <string name="feed_image_description">Image de la publication</string>
     <string name="feed_bookmark">Enregistrer</string>
     <string name="feed_unbookmark">Retirer l\'enregistrement</string>

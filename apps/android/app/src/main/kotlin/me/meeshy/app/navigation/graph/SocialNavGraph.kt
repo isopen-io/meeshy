@@ -16,6 +16,7 @@ import me.meeshy.app.navigation.ProfileRoutes
 import me.meeshy.app.navigation.Routes
 import me.meeshy.app.navigation.navigateKeepingSheet
 import me.meeshy.app.navigation.rememberProfileOpenerOverSheet
+import me.meeshy.app.navigation.rememberRootConversationOpener
 import me.meeshy.app.navigation.sheetComposable
 import me.meeshy.app.notifications.NotificationsScreen
 import me.meeshy.app.profile.OwnProfileScreen
@@ -29,13 +30,20 @@ internal fun NavGraphBuilder.socialNavGraph(
     navController: NavHostController,
 ) {
     composable(Routes.CONTACTS) { entry ->
-        ContactsScreen(onBack = { navController.popFrom(entry) }, onOpenProfile = rememberProfileOpenerOverSheet(navController))
-    }
-    composable(Routes.CONTACTS_DISCOVER) { entry ->
+        val openConversation = rememberConversationOpener(navController, entry)
         ContactsScreen(
             onBack = { navController.popFrom(entry) },
-            initialTab = me.meeshy.app.contacts.ContactsTab.Discover,
             onOpenProfile = rememberProfileOpenerOverSheet(navController),
+            onOpenConversation = { openConversation(it, null) },
+        )
+    }
+    composable(Routes.CONTACTS_DISCOVER) { entry ->
+        val openConversation = rememberConversationOpener(navController, entry)
+        ContactsScreen(
+            onBack = { navController.popFrom(entry) },
+            initialTab = me.meeshy.app.contacts.ContactsTab.Friends,
+            onOpenProfile = rememberProfileOpenerOverSheet(navController),
+            onOpenConversation = { openConversation(it, null) },
         )
     }
     sheetComposable(Routes.BLOCKED_USERS, navController) { _, dismiss ->
@@ -43,6 +51,7 @@ internal fun NavGraphBuilder.socialNavGraph(
             onBack = dismiss,
             initialTab = me.meeshy.app.contacts.ContactsTab.Blocked,
             onOpenProfile = rememberProfileOpenerOverSheet(navController),
+            onOpenConversation = rememberRootConversationOpener(navController),
         )
     }
     composable(Routes.NOTIFICATIONS) { entry ->

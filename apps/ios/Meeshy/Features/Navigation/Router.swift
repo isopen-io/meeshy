@@ -120,7 +120,7 @@ extension Route {
         case .contacts(let tab, _):
             return tab.title
         case .peopleDiscovery:
-            return String(localized: "route.title.discover", defaultValue: "Découvrir", bundle: .main)
+            return String(localized: "friends.title", defaultValue: "Amis", bundle: .main)
         case .nearbyDiscovery:
             return String(localized: "route.title.nearby", defaultValue: "À proximité", bundle: .main)
         case .communityList:
@@ -255,6 +255,10 @@ final class Router: ObservableObject {
 
     /// La carte d'une personne présentée en plein écran (#20540). `nil` : aucune. Seul `presentPersonMap` la pose.
     @Published var presentedPersonMap: PersonMapTarget?
+
+    /// La carte unifiée présentée en plein écran (#21326) : le bouton carte de Chats. `nil` : aucune. Seul
+    /// `presentUnifiedMap` la pose ; elle et la carte d'une personne ne se superposent jamais.
+    @Published var presentedUnifiedMap: UnifiedMapOpening?
 
     /// Le post dont le détail est présenté en feuille (#16676). `nil` : aucun.
     /// Seul `push(.postDetail)` le pose ; la racine iPhone le présente.
@@ -415,6 +419,11 @@ final class Router: ObservableObject {
     /// la surface partie, jamais dessous.
     func presentPersonMap(_ target: PersonMapTarget) {
         present(afterPresentedSurfacesLeave: { [weak self] in self?.presentedPersonMap = target })
+    }
+
+    /// La carte unifiée demandée par-dessus une surface (#21326) : elle monte une fois la surface partie.
+    func presentUnifiedMap(_ opening: UnifiedMapOpening) {
+        present(afterPresentedSurfacesLeave: { [weak self] in self?.presentedUnifiedMap = opening })
     }
 
     /// Le compte des départs en cours : chaque `clearPresentedSurfaces` qui a
@@ -604,8 +613,9 @@ final class Router: ObservableObject {
             if participantProfileTarget != nil { participantProfileTarget = nil }
             let closesPost = presentedPost != nil
             closePresentedPost()
-            let closesMap = presentedPersonMap != nil
-            if closesMap { presentedPersonMap = nil }
+            let closesMap = presentedPersonMap != nil || presentedUnifiedMap != nil
+            if presentedPersonMap != nil { presentedPersonMap = nil }
+            if presentedUnifiedMap != nil { presentedUnifiedMap = nil }
             let closes = closedSurfaces || closesProfile || closesPost || closesMap
             if closes { noteSurfacesLeaving() }
             open(closes)

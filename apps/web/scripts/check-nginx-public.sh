@@ -130,6 +130,9 @@ expect_og /c/64f0c0ffee0000000000abcd ar 'محادثة على Meeshy' 64f0c0ffee
 expect_og /chat/mshy_world es 'Una invitación en Meeshy' mshy_world
 expect_og /l/Ab3xYz it 'Un link condiviso su Meeshy' Ab3xYz
 expect_og /about fr 'À propos de Meeshy'
+# Le relais des aperçus (#10196) : sans passerelle joignable (la construction),
+# le robot d'une publication retombe sur la copie de sa famille, jamais une erreur.
+expect_og /reel/0123456789abcdef01234567 pt-BR 'Meeshy — o mensageiro que traduz' 0123456789abcdef01234567
 expect_status /shell-og/app/fr.html '404 text/html'
 # Un NAVIGATEUR reçoit la coquille d'avant, octet pour octet.
 if [ "$(curl -s -A 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Safari/604.1' "$base/c/64f0c0ffee0000000000abcd")" = "$(cat /usr/share/nginx/html/index.html)" ]; then

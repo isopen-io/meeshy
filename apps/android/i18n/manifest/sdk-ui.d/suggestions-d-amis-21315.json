@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "friend_suggestion_country_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "friend_suggestion_languages_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "friend_suggestion_reason_close_circle_chain",
+          "status": "android-only"
+        },
+        {
+          "androidName": "friend_suggestion_reason_has_you_in_contacts",
+          "status": "android-only"
+        },
+        {
+          "androidName": "friend_suggestion_reason_in_a_friends_contacts",
+          "status": "android-only"
+        },
+        {
+          "androidName": "friend_suggestion_reason_in_your_contacts",
+          "status": "android-only"
+        },
+        {
+          "androidName": "friend_suggestion_reason_mutual_friends",
+          "status": "android-only"
+        },
+        {
+          "androidName": "friend_suggestion_reason_shared_communities",
+          "status": "android-only"
+        },
+        {
+          "androidName": "friend_suggestion_reason_shared_community_named",
+          "status": "android-only"
+        },
+        {
+          "androidName": "friend_suggestion_reason_shared_language",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

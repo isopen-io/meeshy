@@ -58,6 +58,11 @@ const EXEMPTIONS: readonly Exemption[] = [
     pourquoi: 'Découvrir ne peint aucun point, par décision (D-60, `decodePerson`) — `scripts/check-discover.mjs` en compte zéro dans tous les états',
   },
   {
+    fichier: 'components/friend-suggestions-strip.tsx',
+    combien: 1,
+    pourquoi: 'des personnes SUGGÉRÉES, pas encore des amis : le contrat des suggestions est strict et n’a aucun champ de présence (`FriendSuggestionSchema`, #21314) — aucune ne peut être servie',
+  },
+  {
     fichier: 'components/global-search-results.tsx',
     combien: 1,
     pourquoi: 'la recherche de personnes ne peint aucun point, comme Découvrir : `decodePerson` ne projette aucune présence (#14620)',

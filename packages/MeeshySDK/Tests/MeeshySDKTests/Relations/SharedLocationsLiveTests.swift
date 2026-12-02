@@ -53,6 +53,27 @@ final class SharedLocationsLiveTests: XCTestCase {
 
     private let paris = SharedLocationBounds(minLongitude: 2, minLatitude: 48, maxLongitude: 3, maxLatitude: 49)
 
+    // MARK: - Le rattrapage dit son issue (#21324)
+
+    func test_catchUp_whenSnapshotFails_reportsFailureAndKeepsPositions() async {
+        struct Down: Error {}
+        let rig = makeRig(snapshot: { _ in throw Down() })
+        rig.sut.receive(served("alice"))
+
+        let reached = await rig.sut.catchUp(within: nil)
+
+        XCTAssertFalse(reached)
+        XCTAssertNotNil(rig.sut.byUser["alice"], "un rattrapage en échec n'efface rien")
+    }
+
+    func test_catchUp_whenServed_reportsSuccess() async {
+        let rig = makeRig(snapshot: { _ in [] })
+
+        let reached = await rig.sut.catchUp(within: nil)
+
+        XCTAssertTrue(reached)
+    }
+
     // MARK: - Ce qui est servi, et rien de plus
 
     func test_receive_keepsThePositionAsServed() {

@@ -1,0 +1,242 @@
+import SwiftUI
+import MeeshySDK
+import MeeshyUI
+
+/// Ce que la fiche sait faire : l'hôte fournit chaque geste. Un geste absent retire son action.
+struct UnifiedMapCardHandlers {
+    var onCall: (() -> Void)?
+    var onWrite: (() -> Void)?
+    var onOverflow: (UnifiedMapCardOverflow) -> Void
+    /// « Voir la distance : autoriser ma position » (vue E3).
+    var onAuthorizeLocation: () -> Void
+    /// Toucher l'avatar de la fiche quand son contour annonce une story.
+    var onViewStory: (() -> Void)?
+    /// VoiceOver : monter ou descendre passe à la personne voisine.
+    var onStep: (UnifiedMapRail.Direction) -> Void
+}
+
+/// LA FICHE D'UNE PERSONNE, DANS LA RANGÉE (#21325, vues A2 à A4) : qui (l'avatar complet, le cercle), où et depuis
+/// quand, à quelle distance de moi, ce que le lien montre (déplacement, batterie, écoute — seulement servis), et les
+/// actions sous le pouce ; le reste derrière ⋯. Ce qui est fermé est absent. L'heure qui passe se relit toutes les
+/// quinze secondes, sans réseau.
+struct UnifiedMapPersonCard: View, Equatable {
+    let model: UnifiedMapPersonCardModel
+    let face: UnifiedMapPersonFace
+    /// Le talkie de la rangée : un seul pour toutes les fiches.
+    let talkie: TalkieSender
+    let handlers: UnifiedMapCardHandlers
+
+    @StateObject private var bring: ProfileBringViewModel
+    @State private var talkieHeldAt: Date?
+    @Environment(\.locale) private var locale
+
+    static let avatarSize: CGFloat = 48
+    private var theme: ThemeManager { ThemeManager.shared }
+    private var tint: Color { LocationMapTint.color(for: model.circle) }
+
+    init(model: UnifiedMapPersonCardModel, face: UnifiedMapPersonFace, talkie: TalkieSender,
+         handlers: UnifiedMapCardHandlers) {
+        self.model = model
+        self.face = face
+        self.talkie = talkie
+        self.handlers = handlers
+        _bring = StateObject(wrappedValue: ProfileBringViewModel(userId: model.id))
+    }
+
+    static func == (lhs: UnifiedMapPersonCard, rhs: UnifiedMapPersonCard) -> Bool {
+        lhs.model == rhs.model && lhs.face == rhs.face
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { context in
+            VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+                header(now: context.date)
+                distanceLine
+                signals(now: context.date)
+                actionsGrid
+            }
+        }
+        .task(id: model.actions.contains(.bring)) {
+            guard model.actions.contains(.bring) else { return }
+            await bring.load()
+        }
+        .accessibilityIdentifier("unifiedMap.card.\(model.id)")
+    }
+
+    // MARK: - Qui, où, depuis quand
+
+    private func header(now: Date) -> some View {
+        HStack(alignment: .center, spacing: MeeshySpacing.md) {
+            UnifiedMapPersonAvatar(userId: model.id, face: face, size: Self.avatarSize, showsLife: true,
+                                   onViewStory: handlers.onViewStory)
+            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+                Text(verbatim: model.name)
+                    .font(.headline)
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(1)
+                Text(verbatim: UnifiedMapPeopleCopy.whereAndWhen(model, now: now))
+                    .font(.footnote)
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(UnifiedMapPeopleCopy.spoken(model, now: now, locale: locale))
+            .accessibilityHint(UnifiedMapPeopleCopy.cardHint)
+            .accessibilityAdjustableAction { direction in
+                handlers.onStep(direction == .increment ? .next : .previous)
+            }
+            circleBadge
+            overflowMenu
+        }
+    }
+
+    @ViewBuilder
+    private var circleBadge: some View {
+        if let circle = model.circle {
+            MeeshyBadge(.label(CircleLevelNames.title(of: circle)),
+                        leading: .systemImage(PersonLocationCard.circleSymbol(circle)),
+                        surface: .outline, tint: tint, size: .s28)
+        }
+    }
+
+    @ViewBuilder
+    private var distanceLine: some View {
+        if let distance = UnifiedMapPeopleCopy.distance(model, locale: locale) {
+            Label(distance, systemImage: "location.north.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.textPrimary)
+        } else if model.invitesMyPosition {
+            Button(action: handlers.onAuthorizeLocation) {
+                Label(UnifiedMapPeopleCopy.authorizeDistance, systemImage: "location.slash")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(tint)
+                    .frame(minHeight: MeeshyControlSize.tapTarget, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("unifiedMap.card.authorize")
+        }
+    }
+
+    // MARK: - Ce que le lien montre
+
+    private func signals(now: Date) -> some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            if let motion = model.shownMotion(now: now), let symbol = LocationMotionGlyph.symbol(for: motion) {
+                MeeshyBadge(.label(LocationMotionGlyph.label(for: motion)), leading: .systemImage(symbol),
+                            surface: .outline, tint: tint, size: .s28)
+            }
+            if let battery = model.shownBattery(now: now) {
+                MeeshyBadge(.label(UnifiedMapPeopleCopy.battery(battery, locale: locale)),
+                            leading: .systemImage(BatteryAnnouncementWording.iconName(for: battery)),
+                            surface: .outline, tint: tint, size: .s28)
+                    .accessibilityLabel(BloodLocationCopy.battery(level: battery.level))
+            }
+            if let listening = model.listening {
+                MeeshyBadge(.label("\(listening.glyph) \(listening.text)"), surface: .outline, tint: tint, size: .s28)
+                    .accessibilityLabel(listening.spoken)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Les actions sous le pouce
+
+    private var actionsGrid: some View {
+        MeeshyActionGrid(columns: .fixed(UnifiedMapCardLaw.visibleActions.count)) {
+            ForEach(model.actions, id: \.self) { action in
+                actionView(action)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func actionView(_ action: UnifiedMapPersonAction) -> some View {
+        switch action {
+        case .call:
+            if let onCall = handlers.onCall {
+                MeeshyLabeledAction(title: LocationMapCopy.call, systemImage: "phone", tint: tint, action: onCall)
+            }
+        case .write:
+            if let onWrite = handlers.onWrite {
+                MeeshyLabeledAction(title: LocationMapCopy.write, systemImage: "bubble.left", tint: tint, action: onWrite)
+            }
+        case .talkie:
+            MeeshyLabeledAction(title: ProfileTalkieWording.tag, systemImage: "dot.radiowaves.left.and.right",
+                                tint: tint, hint: ProfileTalkieWording.hold, action: { talkieTapped() })
+                .modifier(TalkieLongHoldModifier(sender: talkie, userId: model.id, displayName: model.name,
+                                                 onHold: { talkieHeldAt = $0 ? .distantFuture : Date() }))
+                .accessibilityIdentifier("unifiedMap.card.talkie")
+        case .bring:
+            ProfileBringAction(viewModel: bring, displayName: model.name, tint: tint)
+        }
+    }
+
+    /// Un toucher simple dit le geste ; le relâchement d'un appui long, déjà parlé, ne le redit pas.
+    private func talkieTapped() {
+        guard !TalkieLongHold.justEnded(at: talkieHeldAt, now: Date()) else { return }
+        FeedbackToastManager.shared.showNotice(ProfileTalkieWording.hold)
+    }
+
+    // MARK: - Derrière ⋯
+
+    private var overflowMenu: some View {
+        Menu {
+            ForEach(model.moreActions, id: \.self) { action in
+                moreAction(action)
+            }
+            ForEach(model.overflow, id: \.self) { item in
+                Button(action: { handlers.onOverflow(item) }) {
+                    Label(Self.title(of: item, hasAsked: model.hasAskedExtend), systemImage: Self.symbol(of: item))
+                }
+                .disabled(item == .askExtend && model.hasAskedExtend)
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(theme.textSecondary)
+                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(UnifiedMapPeopleCopy.more)
+        .accessibilityIdentifier("unifiedMap.card.more")
+    }
+
+    /// Une action offerte que la loi ne pose pas sous le pouce. Talkie se tient et Bring se confirme : ni l'un ni
+    /// l'autre ne vit dans un menu, ils restent donc absents s'ils sortent de la rangée visible.
+    @ViewBuilder
+    private func moreAction(_ action: UnifiedMapPersonAction) -> some View {
+        switch action {
+        case .call:
+            if let onCall = handlers.onCall {
+                Button(action: onCall) { Label(LocationMapCopy.call, systemImage: "phone") }
+            }
+        case .write:
+            if let onWrite = handlers.onWrite {
+                Button(action: onWrite) { Label(LocationMapCopy.write, systemImage: "bubble.left") }
+            }
+        case .talkie, .bring:
+            EmptyView()
+        }
+    }
+
+    static func title(of item: UnifiedMapCardOverflow, hasAsked: Bool) -> String {
+        switch item {
+        case .directions: return LocationMapCopy.directions
+        case .shareMine: return LocationMapCopy.shareMine
+        case .askExtend: return hasAsked ? SharedLocationAskWording.asked : SharedLocationAskWording.extend
+        case .history: return LocationMapCopy.history
+        case .pullBattery: return BatteryProfileWording.pullAction
+        }
+    }
+
+    static func symbol(of item: UnifiedMapCardOverflow) -> String {
+        switch item {
+        case .directions: return "location.north.fill"
+        case .shareMine: return "mappin.and.ellipse"
+        case .askExtend: return "hourglass"
+        case .history: return "clock.arrow.circlepath"
+        case .pullBattery: return "battery.50"
+        }
+    }
+}

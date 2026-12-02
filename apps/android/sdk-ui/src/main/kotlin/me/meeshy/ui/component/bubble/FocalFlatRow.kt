@@ -77,6 +77,8 @@ import me.meeshy.ui.component.focal.FocalStoryCitationQuote
 import me.meeshy.ui.sticker.MessageStickerArtwork
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
+import me.meeshy.ui.component.contentcard.ContentLinkCard
+import me.meeshy.ui.component.contentcard.LocalContentLinkCards
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
@@ -390,6 +392,12 @@ private fun FlatQuote(content: BubbleContent, accentColor: Color, callbacks: Bub
         onAuthorTap = callbacks.onQuotedAuthorTap.takeIf { content.replyToAuthor != null },
         onMediaTap = callbacks.onQuotedMediaTap ?: jump,
     )
+    // Répondre à un message-carte montre la carte, la réponse dessous (iOS `FocalQuotedReplyView`).
+    val card = content.replyToContentLink.takeUnless { content.replyToDeleted }
+    val cards = LocalContentLinkCards.current
+    if (card != null && cards != null) {
+        ContentLinkCard(target = card, cards = cards, modifier = Modifier.fillMaxWidth().padding(top = MeeshySpacing.xs))
+    }
 }
 
 /** Texte 15 / 1,42, emoji seul agrandi, ou mention de chiffrement ; un message long s'ouvre sur un extrait. */

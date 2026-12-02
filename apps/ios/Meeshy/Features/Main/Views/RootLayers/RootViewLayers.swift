@@ -29,6 +29,7 @@ struct RootEnvironmentLayer: ViewModifier {
             .modifier(MeeshyRouterInjection(router: router))
             .modifier(PublishesSceneNavigation(router: router, role: .main))
             .modifier(PersonMapCover(router: router)) // La carte d'une personne, ouverte par une notification (#20540).
+            .modifier(UnifiedMapCover(router: router)) // La carte unifiée, ouverte par le bouton de Chats (#21326).
             .environmentObject(storyViewModel)
             .environmentObject(statusViewModel)
             .meeshyConversationList(conversationViewModel)

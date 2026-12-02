@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * LE BARREAU « ADMINISTRATION » DU MENU FLOTTANT (#6458) — ce qu'aucun témoin
- * unitaire ne voit : la GÉOMÉTRIE réelle de huit barreaux, le PARCOURS clavier
+ * unitaire ne voit : la GÉOMÉTRIE réelle de sept barreaux, le PARCOURS clavier
  * dans un vrai navigateur, la NAVIGATION vers `/admin`, et le RÉSEAU — la
  * matrice lue une fois, jamais sans session.
  *
@@ -14,8 +14,8 @@
  *  1. SANS session : aucune lecture des permissions (`/login`).
  *  2. Matrice SERVIE avec le droit, deux schémas × deux gabarits (390 × 844,
  *     320 × 568) :
- *     - pose par défaut (échelle qui DESCEND) : huit barreaux (« Ma Légende »
- *       en tête depuis #17769), le dernier mène à `/admin` et se nomme
+ *     - pose par défaut (échelle qui DESCEND) : sept barreaux (« Ma Légende »
+ *       en tête depuis #17769, « Découvrir » parti au #21315), le dernier mène à `/admin` et se nomme
  *       « Administration » ; chacun ENTIÈREMENT dans l'écran, atteignable en
  *       son centre (`elementFromPoint`), quatre d'air au moins entre deux
  *       barreaux — sur une colonne, ou sur deux quand une seule ne tient plus
@@ -25,8 +25,8 @@
  *       y retourne ; `Entrée` y NAVIGUE, l'échelle se referme, et l'écran
  *       `/admin` ne relit PAS la matrice (une seule requête) ;
  *     - pose basse (`menuButtonPosition = "1,1"`, échelle qui MONTE) : les
- *       mêmes huit barreaux dans l'écran, l'administration au rang le plus haut.
- *  3. Matrice servie SANS le droit, 403, et requête EN VOL : les sept d'iOS,
+ *       mêmes sept barreaux dans l'écran, l'administration au rang le plus haut.
+ *  3. Matrice servie SANS le droit, 403, et requête EN VOL : les six d'iOS,
  *     aucun chemin vers `/admin`.
  *
  * Construit dans `dist-admin-rung` (motif `dist-*` du `.gitignore`).
@@ -56,7 +56,7 @@ const TYPES = {
 /** Un barreau et l'air minimal que la loi de pose garantit (`floating-pose.ts`). */
 const RUNG = 46;
 const MIN_GAP = 4;
-const RUNGS_IOS = 7;
+const RUNGS_IOS = 6;
 /** Le premier barreau de l'échelle : « Ma Légende » (#17769). */
 const FIRST_HREF = '/me/progression';
 
@@ -184,7 +184,7 @@ const until = async (predicate, timeout = 3_000) => {
   return predicate();
 };
 
-/** La géométrie des huit barreaux : dans l'écran, atteignables, espacés. */
+/** La géométrie des sept barreaux : dans l'écran, atteignables, espacés. */
 function checkLadderGeometry(tag, rungs, { adminEnd }) {
   check(rungs.length === RUNGS_IOS + 1, `${tag} : ${RUNGS_IOS + 1} barreaux (obtenu ${rungs.length})`);
   const admin = rungs.at(-1);
@@ -338,8 +338,8 @@ async function main() {
     process.exit(1);
   }
   console.log(
-    `check-admin-rung : vert — ${oks} constats ; huit barreaux dans l'écran aux deux poses, 2 schémas × 2 gabarits, ` +
-      'parcours clavier et navigation vers /admin sur une seule lecture de la matrice ; sept barreaux sans le droit, sur 403 et en vol ; aucune lecture sans session.',
+    `check-admin-rung : vert — ${oks} constats ; sept barreaux dans l'écran aux deux poses, 2 schémas × 2 gabarits, ` +
+      'parcours clavier et navigation vers /admin sur une seule lecture de la matrice ; six barreaux sans le droit, sur 403 et en vol ; aucune lecture sans session.',
   );
 }
 

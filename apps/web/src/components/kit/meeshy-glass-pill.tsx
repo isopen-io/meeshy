@@ -46,10 +46,30 @@ let loadedEngine: Engine | null = null;
 
 export const loadMeeshyGlassPillMorph = (): Promise<Engine> => import('./meeshy-glass-pill-morph').then((module) => (loadedEngine = module));
 
+type IdleHost = Partial<Pick<Window, 'requestIdleCallback' | 'cancelIdleCallback'>>;
+
+const whenIdle = (task: () => void): (() => void) => {
+  const host: IdleHost = window;
+  const { requestIdleCallback: request, cancelIdleCallback: cancel } = host;
+  if (typeof request === 'function' && typeof cancel === 'function') {
+    const id = request.call(window, task);
+    return () => cancel.call(window, id);
+  }
+  const id = setTimeout(task, 0);
+  return () => clearTimeout(id);
+};
+
 function useMorphEngine(wanted: boolean): Engine | null {
   const [engine, arrived] = useState(loadedEngine);
   useEffect(() => {
-    if (engine === null && wanted) void loadMeeshyGlassPillMorph().then(arrived, () => undefined);
+    if (engine !== null) return undefined;
+    let live = true;
+    const load = (): void => void loadMeeshyGlassPillMorph().then((module) => live && arrived(module), () => undefined);
+    const cancel = wanted ? (load(), () => undefined) : whenIdle(load);
+    return () => {
+      live = false;
+      cancel();
+    };
   }, [engine, wanted]);
   return engine;
 }
@@ -62,7 +82,7 @@ const itemsOf = (toolbar: HTMLElement): readonly HTMLElement[] => [...toolbar.qu
 
 const isRtl = (element: HTMLElement): boolean => typeof getComputedStyle === 'function' && getComputedStyle(element).direction === 'rtl';
 
-function useRovingToolbar(toolbar: { readonly current: HTMLElement | null }): void {
+function useRovingToolbar(toolbar: { readonly current: HTMLElement | null }, mounted: boolean): void {
   useEffect(() => {
     const element = toolbar.current;
     if (element === null) return undefined;
@@ -89,7 +109,7 @@ function useRovingToolbar(toolbar: { readonly current: HTMLElement | null }): vo
       element.removeEventListener('focusin', onFocusIn);
       watch?.disconnect();
     };
-  }, [toolbar]);
+  }, [toolbar, mounted]);
 }
 
 const onToolbarKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
@@ -227,7 +247,7 @@ export function MeeshyGlassPill({
     return handle.dispose;
   }, [engine, carriesGlass]);
 
-  useRovingToolbar(toolbarRef);
+  useRovingToolbar(toolbarRef, hasButtons);
 
   const onPointerDown = (): void => {
     const since = stowedAt.current;
@@ -280,6 +300,7 @@ export function MeeshyGlassPill({
         {...(hasAbove ? { 'data-above': '' } : {})}
         {...(everStowed.current ? { 'data-stowed-before': '' } : {})}
         {...(carriesGlass ? {} : { 'data-empty': '' })}
+        {...(isStowed ? { 'aria-hidden': true } : {})}
         style={style}
         onPointerDown={onPointerDown}
         {...data}
@@ -290,7 +311,7 @@ export function MeeshyGlassPill({
           </span>
         ) : null}
         <MeeshyGlassScope tone={resolvedTone} nested>
-          <div className="kit-pill__content" data-kit-pill-content="" {...(isStowed ? { inert: true, 'aria-hidden': true } : {})}>
+          <div className="kit-pill__content" data-kit-pill-content="" {...(isStowed ? { inert: true } : {})}>
             {hasAbove ? (
               <div className="kit-pill__above" data-kit-pill-above="">
                 {above}

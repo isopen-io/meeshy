@@ -27,10 +27,10 @@ struct PersonMapCover: ViewModifier {
 
     func body(content: Content) -> some View {
         content.fullScreenCover(item: $router.presentedPersonMap) { target in
-            PersonLocationMapScreen(userId: target.userId, displayName: target.displayName,
-                                    onWrite: PersonMapReach.live.onWrite(userId: target.userId),
-                                    onCall: PersonMapReach.live.onCall(userId: target.userId,
-                                                                       displayName: target.displayName))
+            UnifiedMapPersonDoor(userId: target.userId, displayName: target.displayName,
+                                 onWrite: PersonMapReach.live.onWrite(userId: target.userId),
+                                 onCall: PersonMapReach.live.onCall(userId: target.userId,
+                                                                    displayName: target.displayName))
         }
     }
 }

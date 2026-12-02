@@ -108,6 +108,19 @@ final class PhonebookViewModelTests: XCTestCase {
         XCTAssertEqual(sut.meeshyCount, 1)
     }
 
+    /// #21317 — sans filtre, « Sur Meeshy » d'abord, « À inviter » ensuite, l'ordre servi gardé dans chaque groupe.
+    func test_visibleContacts_allFilter_listsMeeshyContactsBeforeTheOnesToInvite() async {
+        let (sut, _, _, _, _) = makeSUT(contacts: [
+            makeContact(id: "1", displayName: "Ghost", onMeeshy: false),
+            makeContact(id: "2", displayName: "Awa", onMeeshy: true),
+            makeContact(id: "3", displayName: "Zed", onMeeshy: false),
+            makeContact(id: "4", displayName: "Bob", onMeeshy: true),
+        ])
+        await sut.load(forceNetwork: true)
+
+        XCTAssertEqual(sut.visibleContacts.map(\.displayName), ["Awa", "Bob", "Ghost", "Zed"])
+    }
+
     func test_visibleContacts_invitableFilter_keepsOnlyUnmatchedContacts() async {
         let (sut, _, _, _, _) = makeSUT(contacts: [
             makeContact(id: "1", displayName: "Awa", onMeeshy: true),

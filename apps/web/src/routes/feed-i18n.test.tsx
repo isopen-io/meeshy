@@ -51,12 +51,14 @@ describe('les états du fil suivent la langue d’interface', () => {
     expect(html).not.toContain('Aucune publication');
   });
 
-  test('en : l’en-tête annonce le retour et les Réels en anglais — la MARQUE « Meeshy Feed » reste inchangée', () => {
+  test('en : l’en-tête annonce le retour, les amis et les Réels en anglais — le titre est « Feed », plus « Meeshy Feed » (#21315)', () => {
     document.documentElement.lang = 'en';
     const html = renderToStaticMarkup(<FeedHeader pinned={false} railProps={RAIL_VIDE} />);
     expect(html).toContain('aria-label="Back to conversations"');
     expect(html).toContain('aria-label="Play Reels"');
-    expect(html).toContain('Meeshy Feed');
+    expect(html).toContain('aria-label="Friends"');
+    expect(html).toMatch(/<h1[^>]*>Feed<\/h1>/);
+    expect(html).not.toContain('Meeshy Feed');
     expect(html).not.toContain('Revenir aux conversations');
     expect(html).not.toContain('Lancer les Réels');
   });

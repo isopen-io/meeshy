@@ -1,6 +1,9 @@
 package me.meeshy.ui.component.bubble
 
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.link.LinkPreviewParser
+import me.meeshy.sdk.model.contentcard.ContentLinkDisplayText
+import me.meeshy.sdk.model.deeplink.ContentLinkTarget
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.isEndToEndBlob
 import me.meeshy.sdk.model.ApiMessageReplyPreview
@@ -21,6 +24,12 @@ internal data class BubbleQuotedReply(
     val senderName: String?,
     /** Le vocal cité jouable, avec sa piste servie ; `null` pour tout autre média et pour un cité protégé ou éphémère. */
     val audio: BubbleAudio? = null,
+    /**
+     * Le contenu Meeshy (post, réel, story, humeur, lien suivi) que porte le message cité : répondre à un
+     * message-carte montre la carte dans la citation, la réponse dessous, comme une image citée (iOS
+     * `QuotedReplyPresentation.contentCard(for:)`). Le [text] a alors perdu l'adresse que la carte remplace.
+     */
+    val contentLink: ContentLinkTarget? = null,
 )
 
 /**
@@ -79,8 +88,10 @@ internal object BubbleQuotedReplyBuilder {
             )
         }
         val image = representative?.takeIf { it.isQuotedImage }
+        val served = servedText(reply, preferences)
+        val card = quotedContentLink(reply, representative)
         return BubbleQuotedReply(
-            text = servedText(reply, preferences),
+            text = card?.let { (url, _) -> ContentLinkDisplayText.hiding(url, served) } ?: served,
             isDeleted = false,
             mediaKind = when {
                 image != null -> ReplyMediaKind.Image
@@ -92,7 +103,20 @@ internal object BubbleQuotedReplyBuilder {
                 ?.let { resolveMediaUrl(it, mediaBaseUrl) },
             senderName = senderName,
             audio = playableVoice(reply, representative, preferences, mediaBaseUrl),
+            contentLink = card?.second,
         )
+    }
+
+    /**
+     * Le premier lien de contenu Meeshy du texte ORIGINAL du cité, et son adresse. Jamais pour un média cité (il garde
+     * sa face) ni pour un auteur sans compte (ses adresses restent du texte) ; un cité protégé n'arrive pas jusqu'ici.
+     */
+    private fun quotedContentLink(
+        reply: ApiMessageReplyPreview,
+        representative: ApiMessageAttachment?,
+    ): Pair<String, ContentLinkTarget>? {
+        if (representative != null || reply.sender?.isAnonymous == true) return null
+        return LinkPreviewParser.urls(reply.content).firstNotNullOfOrNull { url -> ContentLinkTarget.of(url)?.let { url to it } }
     }
 
     /**

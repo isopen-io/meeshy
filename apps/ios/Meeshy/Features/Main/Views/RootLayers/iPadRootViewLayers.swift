@@ -167,6 +167,7 @@ struct iPadSheetsLayer: ViewModifier {
                 )
             }
             .modifier(PersonMapCover(router: router)) // La carte d'une personne, ouverte par une notification (#20540).
+            .modifier(UnifiedMapCover(router: router)) // La carte unifiée, ouverte par le bouton de Chats (#21326).
             .profileCover(item: $router.deepLinkProfileUser) { user in
                 UserProfileSheet(
                     user: user,
