@@ -68,6 +68,28 @@ describe('deliveryReceiptCredentialOf — la projection PURE (#7368, W4)', () =>
   });
 });
 
+describe('deliveryReceiptCredentialOf — le compte que le crédential représente (#21304)', () => {
+  test('un compte enregistré nomme son identifiant : le worker sait à qui appartient le crédential', () => {
+    expect(deliveryReceiptCredentialOf(authenticated).userId).toBe('u1');
+  });
+
+  test('une identité anonyme TENUE par le compte nomme le COMPTE', () => {
+    const held: SessionState = {
+      status: 'guest',
+      sessionToken: 'anon_xyz',
+      guest: { participantId: 'p1', nickname: 'Masque', conversationId: 'c1', link: 'mshy_abc', mayWrite: true },
+      expiresAt: Date.now() + 3_600_000,
+      account: { status: 'authenticated', user: { id: 'u1', username: 'awa' }, token: 'jwt-abc', sessionToken: 's', expiresAt: Date.now() + 3_600_000 },
+    };
+    expect(deliveryReceiptCredentialOf(held).userId).toBe('u1');
+  });
+
+  test('un invité de lien sans compte, ou aucune session, ne nomme personne', () => {
+    expect(deliveryReceiptCredentialOf(guest).userId).toBeNull();
+    expect(deliveryReceiptCredentialOf(anonymous).userId).toBeNull();
+  });
+});
+
 describe('watchDeliveryReceiptCredential — posé à l’instant, tenu à jour ensuite', () => {
   function fakeSessionStore(initial: SessionState) {
     return createStore<{ session: SessionState }>(() => ({ session: initial }));
@@ -77,7 +99,7 @@ describe('watchDeliveryReceiptCredential — posé à l’instant, tenu à jour 
     const store = fakeSessionStore(authenticated);
     const writes: unknown[] = [];
     watchDeliveryReceiptCredential({ sessionStore: store, write: async (v) => void writes.push(v) });
-    expect(writes).toEqual([{ apiBase: apiConfig.base, credential: { kind: 'registered', token: 'jwt-abc' } }]);
+    expect(writes).toEqual([{ apiBase: apiConfig.base, credential: { kind: 'registered', token: 'jwt-abc' }, userId: 'u1' }]);
   });
 
   test('une déconnexion RETIRE le crédential — jamais laisser le worker accuser sous une identité périmée', () => {
@@ -85,7 +107,7 @@ describe('watchDeliveryReceiptCredential — posé à l’instant, tenu à jour 
     const writes: unknown[] = [];
     watchDeliveryReceiptCredential({ sessionStore: store, write: async (v) => void writes.push(v) });
     store.setState({ session: anonymous });
-    expect(writes.at(-1)).toEqual({ apiBase: apiConfig.base, credential: null });
+    expect(writes.at(-1)).toEqual({ apiBase: apiConfig.base, credential: null, userId: null });
   });
 
   test('le désabonnement rendu arrête la synchronisation', () => {

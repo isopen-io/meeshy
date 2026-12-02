@@ -161,7 +161,7 @@ describe('PushNotificationService — le badge seul (#18910)', () => {
     expect(note.pushType).toBe('alert');
     expect(note.priority).toBe(5);
     expect(note.collapseId).toBe(`badge-${USER}`);
-    expect(note.payload).toEqual({ type: 'badge_sync', unreadCount: '0' });
+    expect(note.payload).toEqual({ type: 'badge_sync', unreadCount: '0', recipientUserId: USER });
   });
 
   it('FCM vers un iPhone : aucun bloc notification, aps = { badge } seul, en-têtes alert/5 et collapse-id', async () => {

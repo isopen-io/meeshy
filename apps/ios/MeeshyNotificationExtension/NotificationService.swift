@@ -546,10 +546,13 @@ class NotificationService: UNNotificationServiceExtension {
 
         let type = userInfo["type"] as? String ?? ""
         guard NotificationPayloadHelpers.isDeliveryReceiptType(type) else { return }
+        // #21308 — l'accusé part au nom du compte que le push vise, ou ne part pas.
+        guard let owner = NSEDataSync.pushOwner(for: userInfo) else { return }
 
         NSEDataSync.postDeliveryReceipt(
             conversationId: conversationId,
-            messageId: messageId
+            messageId: messageId,
+            as: owner
         )
     }
 

@@ -19,13 +19,8 @@ struct VoicePlaybackLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    LiveActivityAvatar(
-                        initials: context.state.initials,
-                        accentHex: context.state.accentHex,
-                        fallbackSymbol: "waveform",
-                        size: 44
-                    )
-                    .padding(.leading, 4)
+                    VoicePlaybackAvatar(state: context.state, size: 44)
+                        .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     VoicePlaybackLanguageBadge(state: context.state)
@@ -41,12 +36,7 @@ struct VoicePlaybackLiveActivity: Widget {
                     }
                 }
             } compactLeading: {
-                LiveActivityAvatar(
-                    initials: context.state.initials,
-                    accentHex: context.state.accentHex,
-                    fallbackSymbol: "waveform",
-                    size: 22
-                )
+                VoicePlaybackAvatar(state: context.state, size: 22)
             } compactTrailing: {
                 VoicePlaybackCompactTrailing(state: context.state)
             } minimal: {
@@ -57,6 +47,22 @@ struct VoicePlaybackLiveActivity: Widget {
             .widgetURL(VoicePlaybackLink.url(for: context.state))
             .keylineTint(LiveActivityStyle.brand)
         }
+    }
+}
+
+/// La photo de l'expéditeur que l'app a déposée (#9816), sinon ses initiales.
+private struct VoicePlaybackAvatar: View {
+    let state: VoicePlaybackSnapshot
+    let size: CGFloat
+
+    var body: some View {
+        LiveActivityAvatar(
+            initials: state.initials,
+            accentHex: state.accentHex,
+            fallbackSymbol: "waveform",
+            size: size,
+            image: state.avatarKey.flatMap { LiveActivityAvatarStore.appGroup(.voicePlayback)?.thumbnail(forActivityID: $0) }
+        )
     }
 }
 
@@ -186,12 +192,7 @@ private struct VoicePlaybackLockScreenView: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
-                LiveActivityAvatar(
-                    initials: state.initials,
-                    accentHex: state.accentHex,
-                    fallbackSymbol: "waveform",
-                    size: 44
-                )
+                VoicePlaybackAvatar(state: state, size: 44)
                 VoicePlaybackHeadline(state: state)
                 VoicePlaybackLanguageBadge(state: state)
             }

@@ -8,6 +8,7 @@ import enVerifyEmail from './catalog-en-verify-email';
 import enDevicePush from './catalog-en-device-push';
 import enPassword from './catalog-en-password';
 import enAccounts from './catalog-en-accounts';
+import enSettingsStrata from './catalog-en-settings-strata';
 import enCall from './catalog-en-call';
 import enRowActions from './catalog-en-row-actions';
 import enEngagement from './catalog-en-engagement';
@@ -80,7 +81,7 @@ const en = {
   'reels.offline.cold': 'Reels will load when you’re back online.',
   'reels.action.like': 'Like',
   'reels.action.bookmark': 'Save',
-  'reels.action.share': 'Share',
+  'reels.action.share': 'Send',
   'reels.sound.on': 'Turn sound on',
   'reels.sound.off': 'Mute',
   'reels.play': 'Play reel',
@@ -119,7 +120,7 @@ const en = {
   'feed.post.action.comment': 'Comment',
   'feed.post.action.repost': 'Repost',
   'feed.post.action.bookmark': 'Save',
-  'feed.post.action.share': 'Share',
+  'feed.post.action.share': 'Send',
   'feed.post.media.video': 'Video',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Previous media',
@@ -226,6 +227,7 @@ const en = {
   ...enPassword,
   ...enDevicePush,
   ...enAccounts,
+  ...enSettingsStrata,
   ...enCall,
   ...enRowActions,
   ...enEngagement,
@@ -480,11 +482,9 @@ const en = {
   'settings.notifications.title': 'Notifications',
   'settings.notif.sounds': 'Sounds',
   'settings.notif.more_options': 'More options',
-  'settings.section.data': 'Data',
   'settings.media': 'Media',
   'settings.messages': 'Messages',
   'settings.export_data': 'Export my data',
-  'settings.section.tools': 'Tools',
   'settings.tools.progression': 'My Legend',
   'settings.tools.game': 'Game',
   'settings.section.about': 'About',
@@ -778,6 +778,7 @@ const en = {
   'story.studio.failure.rateLimited': 'Too many posts at once — try again in a moment.',
   'story.studio.failure.onlyUnlinked': 'Too many of the people you chose have no connection with you yet today. Remove them from the list, or try again tomorrow.',
   'story.studio.failure.refused': 'Publication rejected.',
+  'story.studio.failure.mediaExpired': 'This media expired on the server: place it again.',
   'story.studio.failure.unavailable': 'The server is unavailable.',
   'story.studio.text.add': 'Add text',
   'story.studio.object.text': 'Text {index}',
@@ -893,7 +894,7 @@ const en = {
   'story.viewer.repost': 'Repost',
   'story.viewer.repostOf': 'Reposted from @{handle}',
   'story.action.views': 'Views',
-  'story.action.share': 'Share',
+  'story.action.share': 'Send',
   'story.action.save': 'Save',
   'story.action.comments': 'Comments',
   'story.action.translations': 'Translations',
@@ -1088,7 +1089,6 @@ const en = {
   ...enContentOrigin,
   ...enStoriesMine,
   'settings.tools.sounds': 'My sounds',
-  'settings.section.packs': 'Packs and downloads',
   'settings.packs.shop': 'Shop',
   ...enContactCard,
   ...enQuote,

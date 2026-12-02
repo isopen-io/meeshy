@@ -627,7 +627,7 @@ struct FocalRow: View {
             stickerBlock(sticker)
         } else if content.flatRowRendersLargeEmoji {
             emojiBlock
-        } else if content.hasTextOrNonMediaContent && audioMode != .hostsCaption {
+        } else if content.hasTextOrNonMediaContent && audioMode != .hostsCaption && !effectiveText.isEmpty {
             textBlock
         }
     }
@@ -695,7 +695,7 @@ struct FocalRow: View {
     /// texte de la rangée plate. Partagé par le rendu, l'extrait du message
     /// long et la clé du cross-fade.
     private var effectiveText: String {
-        content.text?.raw ?? ""
+        content.text?.displayRaw ?? ""
     }
 
     private var textBlock: some View {

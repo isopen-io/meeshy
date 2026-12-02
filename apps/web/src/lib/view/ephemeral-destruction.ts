@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   EPHEMERAL_BURN_FULL_MS,
   ephemeralBurnDurationMs,
-} from '@meeshy/shared/utils/ephemeral-burn';
+} from '@meeshy/shared/utils/ephemeral-burn-duration';
 import type { EphemeralDeadline } from '@meeshy/shared/utils/ephemeral-deadline';
 
 import { prefersReducedMotion } from './reduced-motion';

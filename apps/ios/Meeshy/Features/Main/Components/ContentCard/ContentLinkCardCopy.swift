@@ -78,6 +78,14 @@ enum ContentLinkCardCopy {
         String(localized: "action.favorite", defaultValue: "Favori", bundle: .main)
     }
 
+    static var send: String {
+        String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main)
+    }
+
+    static var sendHint: String {
+        String(localized: "a11y.feed.post.send.hint", defaultValue: "Envoie cette publication dans une conversation Meeshy", bundle: .main)
+    }
+
     static var viewProfile: String {
         String(localized: "bubble.avatar.viewProfile", defaultValue: "Voir le profil", bundle: .main)
     }

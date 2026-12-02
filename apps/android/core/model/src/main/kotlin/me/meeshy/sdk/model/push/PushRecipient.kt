@@ -9,7 +9,13 @@ public enum class PushRecipient {
     /** Le push nomme le compte connecté. */
     SELF,
 
-    /** Le push nomme un autre compte, ou un compte alors que personne n'est connecté : ni écriture, ni bannière. */
+    /**
+     * Le push nomme un AUTRE compte enregistré sur l'appareil (#21303) : sa bannière s'affiche, marquée de son
+     * destinataire, et rien d'autre — ni écriture, ni action, ni consommation sous la session active.
+     */
+    OTHER_ACCOUNT,
+
+    /** Le push nomme un compte que l'appareil ne connaît pas : ni écriture, ni bannière. */
     FOREIGN,
 
     /** Une passerelle antérieure ne nomme personne : le comportement d'avant tient (rétrocompatibilité). */
@@ -17,9 +23,14 @@ public enum class PushRecipient {
     ;
 
     public companion object {
-        public fun of(recipientUserId: String?, signedInUserId: String?): PushRecipient = when {
+        public fun of(
+            recipientUserId: String?,
+            signedInUserId: String?,
+            savedAccountIds: Collection<String> = emptySet(),
+        ): PushRecipient = when {
             recipientUserId == null -> UNNAMED
             recipientUserId == signedInUserId -> SELF
+            recipientUserId in savedAccountIds -> OTHER_ACCOUNT
             else -> FOREIGN
         }
     }

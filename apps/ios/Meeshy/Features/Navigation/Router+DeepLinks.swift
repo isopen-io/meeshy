@@ -96,6 +96,18 @@ extension Router {
         }
     }
 
+    /// **La carte d'un contenu ouvre son FLUX** (#21306) : le Feed sur ce post,
+    /// les réels sur ce réel (`ReelDoor`, qui continue la file depuis lui), le
+    /// groupe de la story (`StoryDoor`), l'humeur en plein écran parmi les autres.
+    func openContentFlow(_ flow: ContentCardFlow) {
+        switch flow {
+        case .feed(let postId): pendingFeedFocusPostId = postId
+        case .reels(let postId): DeepLinkRouter.shared.pendingDeepLink = .reel(postId: postId)
+        case .stories(let postId): DeepLinkRouter.shared.pendingDeepLink = .storyDetail(postId: postId)
+        case .moods(let postId): push(.moodSpotlight(statusId: postId))
+        }
+    }
+
     // MARK: - Vitrine des packs (#10632)
 
     /// Ouvre Réglages puis la vitrine unique, filtrée sur `domain` : le lanceur

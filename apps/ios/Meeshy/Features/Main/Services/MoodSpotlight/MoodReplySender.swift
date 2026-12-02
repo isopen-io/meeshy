@@ -114,6 +114,7 @@ final class MoodReplySender: MoodReplySending {
         let item = OfflineQueueItem(
             conversationId: conversationId,
             content: text,
+            clientMessageId: ClientMessageId.generate(),
             originalLanguage: language,
             storyReplyToId: storyId
         )
