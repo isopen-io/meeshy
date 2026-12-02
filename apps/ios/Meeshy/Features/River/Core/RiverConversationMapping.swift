@@ -304,15 +304,9 @@ nonisolated enum RiverConversationMapping {
         }
     }
 
-    /// L'avis, prêt à peindre — non-nil UNIQUEMENT pour un message système.
-    ///
-    /// Le libellé ne se réécrit PAS ici : `BubbleContent` (le MÊME
-    /// constructeur que `ThemedMessageBubble` et `MessageListViewController`)
-    /// résout déjà l'arrivée et le résumé d'appel, avec leurs clés i18n et
-    /// leur direction par lecteur. La Rivière n'en fait que le décor.
-    @MainActor
     /// La citation d'une réponse — #8283 : la face du média cité est élue par la règle PARTAGÉE des autres modes,
     /// qui refuse d'abord tout média protégé ; la carte d'un contenu Meeshy cité aussi, son adresse retirée du texte.
+    @MainActor
     static func replyPreview(of reference: ReplyReference) -> RiverReplyPreview {
         RiverReplyPreview(
             authorDisplayName: singleLine(reference.authorName),
@@ -323,6 +317,13 @@ nonisolated enum RiverConversationMapping {
         )
     }
 
+    /// L'avis, prêt à peindre — non-nil UNIQUEMENT pour un message système.
+    ///
+    /// Le libellé ne se réécrit PAS ici : `BubbleContent` (le MÊME
+    /// constructeur que `ThemedMessageBubble` et `MessageListViewController`)
+    /// résout déjà l'arrivée et le résumé d'appel, avec leurs clés i18n et
+    /// leur direction par lecteur. La Rivière n'en fait que le décor.
+    @MainActor
     static func systemNotice(
         for message: MeeshyMessage,
         viewerId: String,
