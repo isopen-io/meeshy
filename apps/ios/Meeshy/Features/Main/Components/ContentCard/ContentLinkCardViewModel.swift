@@ -62,23 +62,38 @@ final class ContentLinkCardViewModel: ObservableObject {
         phase = Self.phase(after: resolution, current: phase, excluding: excludedPostId)
     }
 
-    /// Où le toucher mène, par le routeur des liens profonds : le lien suivi
-    /// tel quel (le clic se compte, la cible se relit), l'adresse canonique du
-    /// contenu sinon — un réel s'ouvre dans le lecteur de réels même quand le
-    /// lien était l'ancienne forme `/feeds/post/<id>`.
-    func destinationURL(linkURL: String, webOrigin: String) -> URL? {
+    /// Le flux que le toucher ouvre (#21306) — celui du type SERVI, jamais le
+    /// détail. `nil` tant qu'aucune carte n'est montrée.
+    var flow: ContentCardFlow? {
         guard case .card(let card) = phase else { return nil }
-        switch target {
-        case .tracked:
-            return URL(string: linkURL.trimmingCharacters(in: .whitespacesAndNewlines))
-        case .content:
-            return URL(string: ContentLinkTarget.webURL(origin: webOrigin, type: card.kind, postId: card.postId))
+        return ContentCardFlow.destination(kind: card.kind, postId: card.postId)
+    }
+
+    /// Le jeton d'un lien suivi : ouvrir la carte compte le clic, comme toucher le lien.
+    var trackedToken: String? {
+        guard case .card = phase, case .tracked(let token) = target else { return nil }
+        return token
+    }
+
+    /// Ce que « Envoyer » remet à la vue d'envoi Meeshy : la carte du contenu
+    /// servi, qui part avec le lien de l'utilisateur.
+    var sendSubject: ShareSubject? {
+        guard case .card(let card) = phase else { return nil }
+        switch card.kind {
+        case .story:
+            return .story(id: card.postId, authorName: card.author.name, authorId: card.ownerId,
+                          imageURL: card.media?.imageURL)
+        case .post, .reel, .status:
+            return .publication(id: card.postId, isReel: card.kind == .reel, authorName: card.author.name,
+                                authorId: card.ownerId, imageURL: card.media?.imageURL)
         }
     }
 
-    func publicURL(webOrigin: String) -> URL? {
-        guard case .card(let card) = phase else { return nil }
-        return URL(string: ContentLinkTarget.webURL(origin: webOrigin, type: card.kind, postId: card.postId))
+    /// La vue d'envoi propose « Enregistrer » quand le contenu porte une vidéo ou un son (#21306).
+    var carriesSavableMedia: Bool {
+        guard case .card(let card) = phase else { return false }
+        if case .sound = card.visual { return true }
+        return card.media?.kind == .video
     }
 
     // MARK: - Le j'aime et le favori (planche § 7.4)

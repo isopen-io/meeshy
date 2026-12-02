@@ -28,12 +28,6 @@ extension PostDetailView {
                     }, dependencies: .live
                 )
             }
-            .sheet(item: $shareableLink) { link in
-                // Same `meeshy.me/l/<token>` URL that "Copier le lien" copies —
-                // the gateway already recorded the share + minted the
-                // TrackingLink owned by the current user.
-                ShareSheet(activityItems: link.activityItems)
-            }
             .postEditCover(post: displayPost, isPresented: $isEditing) { _, draft in
                 await viewModel.updatePost(content: draft.content, language: draft.language, type: draft.type, removeMediaIds: draft.removeMediaIds.isEmpty ? nil : draft.removeMediaIds, location: draft.location, visibility: draft.visibility, visibilityUserIds: draft.visibilityUserIds, known: draft.known, storyEffects: draft.storyEffects, additions: draft.additions)
             }
@@ -71,6 +65,7 @@ extension PostDetailView {
             .commentMediaGallery(topLevel: viewModel.topLevelComments, replies: viewModel.repliesMap, post: displayPost)
             .audioFullscreenCover($audioFullscreen, accentColor: accentColor)
             .mediaSaveFlow(mediaSaveCoordinator)
+            .modifier(MeeshySendSheet(sent: $sentPost))
             .modifier(QuoteComposerCover(quoted: $quotedPost, host: quoteHost))
     }
 

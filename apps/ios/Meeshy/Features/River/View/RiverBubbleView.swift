@@ -259,7 +259,7 @@ struct RiverBubbleView: View, Equatable {
 
     private var riverExpandableText: some View {
         BubbleExpandableText(
-            content: content.text,
+            content: content.linkEmbed?.displayed(content.text) ?? content.text,
             isMe: false,
             mentionDisplayNames: [:],
             highlightTerm: nil,

@@ -49,6 +49,29 @@ struct ContentCardProjectionTests {
         #expect(original.text == "Hola a todos")
     }
 
+    // MARK: - Versions du texte (#21306 : la zone du bas propose l'original et les autres langues)
+
+    @Test func textVersions_sayWhichLanguageIsServed_andKeepTheOriginal() throws {
+        let served = try card(Self.spanish, preferredLanguages: ["de", "en"])
+        #expect(served.textVersions.servedLanguage == "en")
+        #expect(served.textVersions.originalLanguage == "es")
+        #expect(served.textVersions.text(in: "es") == "Hola a todos")
+        #expect(served.textVersions.text(in: "EN") == "Hello everyone")
+        #expect(served.textVersions.languages == ["en"])
+    }
+
+    @Test func textVersions_withoutAMatchingTranslation_serveTheOriginalLanguage() throws {
+        let original = try card(Self.spanish, preferredLanguages: ["de"])
+        #expect(original.textVersions.servedLanguage == "es")
+        #expect(original.textVersions.text(in: "de") == nil)
+    }
+
+    @Test func textVersions_ofAContentWithoutText_areEmpty() throws {
+        let silent = try card(#""type":"REEL""#)
+        #expect(silent.textVersions.original == nil)
+        #expect(silent.textVersions.languages.isEmpty)
+    }
+
     @Test func init_blankText_isNoText() throws {
         let blank = try card(#""type":"POST","content":"   ""#)
         #expect(blank.text == nil)
