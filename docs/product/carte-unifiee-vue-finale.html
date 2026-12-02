@@ -77,9 +77,13 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
 .pin{transform:translate(-50%,-50%)}
 .disc{border-radius:50%;transform:translate(-50%,-50%);border:1px dashed var(--ring);background:color-mix(in srgb,var(--ring) 14%,transparent)}
 .badge{position:absolute;right:-12px;top:-12px;z-index:1;padding:1px 4px;border-radius:8px;font-size:8.5px;font-weight:700;background:#13111c;border:1px solid rgba(255,255,255,.2);color:#eef2ff;white-space:nowrap}
-.cards{left:0;right:0;bottom:10px;display:flex;align-items:flex-end;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 26px;scrollbar-width:none}
+.cards{left:0;right:0;bottom:10px;display:flex;align-items:stretch;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 26px;scrollbar-width:none}
 .cards::-webkit-scrollbar{display:none}
-.cards .card{flex:0 0 calc(100% - 52px);min-width:0;scroll-snap-align:center}
+.cards .card{flex:0 0 calc(100% - 52px);min-width:0;scroll-snap-align:center;justify-content:space-between;min-height:206px}
+.row .av{margin:5px 6px 5px 5px}
+.tabs{display:flex;gap:4px}
+.tabs span{padding:4px 7px;border-radius:10px;background:rgba(255,255,255,.08);white-space:nowrap;font-weight:600;font-size:9px}
+.tabs span.on{background:#eef2ff;color:#15162b}
 .card{border-radius:24px;padding:12px;display:flex;flex-direction:column;gap:9px}
 .card .who{display:flex;gap:9px;align-items:center}
 .card .who b{font-size:14px;display:block}
@@ -145,7 +149,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
     <li><b>Le toucher choisit le focus, aucun interrupteur.</b> Toucher une zone dense ou une publication passe côté publications ; toucher un ami ou le rail passe côté amis. Les deux informations restent sur la carte à chaque instant. Le bouton de Chats ouvre côté amis, celui de Feed côté publications.</li>
     <li><b>Le rail est l'index des personnes.</b> À gauche, dans la zone du pouce : moi, puis mes amis localisés du plus près au plus loin. En bas du rail, estompés : ceux dont le partage vient de finir.</li>
     <li><b>Sur la carte, l'avatar est l'avatar complet.</b> Son contour dit la story (à voir, vue), le décor de profil équipé l'entoure, ce que la personne écoute tourne autour de lui, et une pastille dit le cercle. Rien n'est redessiné pour la carte : c'est <code>MeeshyAvatar</code>, son contour servi et <code>AvatarListeningOrbit</code>.</li>
-    <li><b>Les fiches défilent par-dessus la carte.</b> Une rangée horizontale de fiches flotte en bas, une par personne, les voisines dépassant des bords. Chacune dit où, à quelle distance de moi, depuis quand, puis ce que le lien m'ouvre : batterie, déplacement, écoute, et les actions sous le pouce. La carte reste visible et manipulable autour d'elles.</li>
+    <li><b>Les fiches défilent par-dessus la carte.</b> Une rangée horizontale de fiches flotte en bas, une par personne, toutes de même hauteur et de même largeur, les voisines dépassant des bords. Chacune dit où, à quelle distance de moi, depuis quand, puis ce que le lien m'ouvre : batterie, déplacement, écoute, et les actions sous le pouce. La carte reste visible et manipulable autour d'elles.</li>
     <li><b>Faire défiler les fiches passe à l'ami suivant</b> dans l'ordre du rail ; la fiche qui s'arrête au centre choisit la personne, la carte vole vers elle et le rail la marque. Ce n'est pas une fiche fixe dont le contenu change : les fiches glissent, au doigt.</li>
     <li><b>Ce qui est fermé ne se montre pas.</b> Une action ou un détail que le cercle n'ouvre pas est absent, sans cadenas (loi 4 du profil, #19674). La loi d'accès reste <code>resolveRelationAccess</code>.</li>
     <li><b>Une couleur par type, plus vive là où il y en a beaucoup.</b> Post, réel, story ont chacun leur teinte ; une zone mêlée se lit comme un dégradé ; plus une zone compte de publications, plus sa teinte est vive et pleine. Sous l'effectif minimal, la zone est neutre : ni type, ni compte.</li>
@@ -270,12 +274,27 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
         <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
         <div class="abs sheet glass"><div class="grab"></div>
           <div class="row"><b style="font-size:13px">Canal Saint-Martin</b><em style="margin-left:auto">surtout des réels</em></div>
+          <div class="tabs"><span class="on">Publications</span><span>Mes amis</span><span>Mes proches</span><span>Mon sang</span></div>
           <div class="row"><div class="thumb" style="background:linear-gradient(135deg,#ec4899,#7c3aed)"></div><div><b>Coucher de soleil sur l'écluse</b><em>@nour · à 600 m</em></div><span class="tag" style="background:#ec4899">Réel</span></div>
           <div class="row"><div class="thumb" style="background:linear-gradient(135deg,#22d3ee,#2563eb)"></div><div><b>Marché du dimanche</b><em>@sam · à 750 m</em></div><span class="tag" style="background:#22d3ee">Story</span></div>
           <div class="row"><div class="thumb" style="background:linear-gradient(135deg,#6366f1,#312e81)"></div><div><b>Quelqu'un pour un café ?</b><em>@lina · à 900 m</em></div><span class="tag" style="background:#6366f1">Post</span></div>
         </div>
       </div>
-      <p>Toucher une zone dense passe côté publications et ouvre ses publications en feuille basse, dans ma langue (Prisme). C'est aussi le mode « liste » du premier bouton flottant.</p></div>
+      <p>Toucher une zone dense passe côté publications et ouvre ses publications en feuille basse, dans ma langue (Prisme). C'est aussi le mode « liste » du premier bouton flottant. Sous le titre, un choix : les publications, ou mes amis, mes proches, mon sang.</p></div>
+
+    <div class="view"><span class="id">P3 bis · MES PROCHES AUTOUR DE LA ZONE</span>
+      <div class="phone" data-heat="full">
+        <canvas></canvas>
+        <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><span style="flex:1"></span><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
+        <div class="abs sheet glass"><div class="grab"></div>
+          <div class="row"><b style="font-size:13px">Canal Saint-Martin</b><em style="margin-left:auto">surtout des réels</em></div>
+          <div class="tabs"><span>Publications</span><span>Mes amis</span><span class="on">Mes proches</span><span>Mon sang</span></div>
+          <div class="row"><div class="av st-new" style="background:#fde68a">AD<u></u></div><div><b>Awa Diallo</b><em>à 400 m de la zone · 1,2 km de moi</em></div><span class="tag" style="background:#fbbf24">Proche</span></div>
+          <div class="row"><div class="av decor" style="background:#ddd6fe">IR</div><div><b>Inès Roche</b><em>à 2,1 km de la zone · 2,9 km de moi</em></div><span class="tag" style="background:#fbbf24">Proche</span></div>
+          <div class="row" style="opacity:.6"><em>Aucun autre proche ne partage sa position.</em></div>
+        </div>
+      </div>
+      <p>« Mes amis », « Mes proches », « Mon sang » listent les personnes de ce cercle qui me partagent leur position, de la plus proche de la zone à la plus éloignée. Toucher une ligne choisit la personne et repasse côté amis.</p></div>
 
     <div class="view"><span class="id">P4 · MODE ÉPINGLES</span>
       <div class="phone" data-heat="pins">

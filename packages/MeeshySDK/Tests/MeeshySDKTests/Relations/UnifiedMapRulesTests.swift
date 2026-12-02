@@ -104,6 +104,30 @@ struct UnifiedMapRulesTests {
         #expect(order == ["u3", "u4", "u2", "u1", "u5"])
     }
 
+    // MARK: - Les personnes autour d'une zone
+
+    private let zone = UnifiedMapPoint(latitude: 48.8700, longitude: 2.3650)
+
+    private func located(_ id: String, _ circle: RelationLevel?, latitude: Double) -> UnifiedMapZonePerson {
+        UnifiedMapZonePerson(id: id, circle: circle, point: UnifiedMapPoint(latitude: latitude, longitude: 2.3650))
+    }
+
+    @Test("la liste d'une zone range un cercle de la personne la plus proche de la ZONE à la plus éloignée")
+    func zonePeople_nearestToTheZoneFirst() {
+        let people = [located("ines", .close, latitude: 48.8900), located("awa", .close, latitude: 48.8730),
+                      located("mina", .blood, latitude: 48.8701), located("leo", .friend, latitude: 48.8705)]
+        #expect(UnifiedMapZonePeople.order(people, around: zone, circle: .close) == ["awa", "ines"])
+        #expect(UnifiedMapZonePeople.order(people, around: zone, circle: .blood) == ["mina"])
+        #expect(UnifiedMapZonePeople.order(people, around: zone, circle: .friend) == ["leo"])
+    }
+
+    @Test("un cercle sans personne localisée rend une liste vide ; un cercle non servi n'entre dans aucun")
+    func zonePeople_emptyCircle() {
+        let people = [located("awa", .close, latitude: 48.8730), located("zoe", nil, latitude: 48.8701)]
+        #expect(UnifiedMapZonePeople.order(people, around: zone, circle: .blood).isEmpty)
+        #expect(UnifiedMapZonePeople.order(people, around: zone, circle: .close) == ["awa"])
+    }
+
     // MARK: - Balayage
 
     @Test("balayer passe à la personne suivante ou précédente dans l'ordre du rail")

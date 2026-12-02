@@ -141,6 +141,37 @@ public struct UnifiedMapPoint: Equatable, Sendable {
     }
 }
 
+/// Une personne localisée, telle que la liste d'une zone la range.
+public struct UnifiedMapZonePerson: Equatable, Sendable {
+    public let id: String
+    public let circle: RelationLevel?
+    public let point: UnifiedMapPoint
+
+    public init(id: String, circle: RelationLevel?, point: UnifiedMapPoint) {
+        self.id = id
+        self.circle = circle
+        self.point = point
+    }
+}
+
+/// La liste d'une zone, côté personnes : « Mes amis », « Mes proches », « Mon sang ».
+public enum UnifiedMapZonePeople {
+    /// Les personnes du cercle demandé, de la plus proche de la zone à la plus éloignée. Un cercle non servi n'entre
+    /// dans aucune liste : on ne range personne dans un cercle qu'on ne connaît pas.
+    public static func order(_ people: [UnifiedMapZonePerson], around zone: UnifiedMapPoint,
+                             circle: RelationLevel) -> [String] {
+        let placements = people
+            .filter { $0.circle == circle }
+            .map { person in
+                NearbyPlacement(id: person.id, circle: person.circle,
+                                distanceMeters: LocationMapRules.distanceMeters(
+                                    fromLatitude: zone.latitude, fromLongitude: zone.longitude,
+                                    toLatitude: person.point.latitude, toLongitude: person.point.longitude))
+            }
+        return NearbyRules.arranged(placements, filter: .all, sort: .nearest).map(\.id)
+    }
+}
+
 /// La distance qui se dit sur la fiche d'une personne. Calculée sur l'appareil ; un partage flou ne rend jamais un
 /// chiffre qui affinerait la position que la personne a choisi d'arrondir.
 public enum UnifiedMapDistance: Equatable, Sendable {
