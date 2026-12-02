@@ -657,7 +657,7 @@
     <string name="share_action_copy_link">Link kopieren</string>
     <string name="share_action_copy_text">Text kopieren</string>
     <string name="share_action_save">Sichern</string>
-    <string name="share_action_share_out">Außerhalb von Meeshy teilen</string>
+    <string name="share_action_share_out">Teilen</string>
     <string name="share_blocked_title">Diese Nachricht bleibt in Meeshy</string>
     <string name="share_blocked_unavailable">Dieser Inhalt ist nicht mehr verfügbar.</string>
     <string name="share_blocked_understood">Verstanden</string>
