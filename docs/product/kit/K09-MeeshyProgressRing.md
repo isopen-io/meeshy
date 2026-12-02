@@ -106,3 +106,5 @@ Choix retenus (mode autonome) :
 14. Jauges d'une mesure fixe et barres restent hors de K09.
 15. Aucun haptique dans K09.
 16. Chaîne `kit.progress_ring.busy` ajoutée au catalogue de MeeshyUI (sept langues) ; non reprise par Android à ce stade (comme `kit.color_dots.position`).
+17. Web (lot K09 web, #17626) : le mot « En cours » est passé par l'hôte (`busyText`, défaut français) — le web n'a pas de catalogue de kit ; la valeur dite suit la locale du document (`lang`). L'arc rejoint sa valeur par `stroke-dasharray` en 200 ms linéaire (repeint SVG, pas une géométrie CSS : hors du cliquet de `check-animated-properties`) ; le balayage tourne par `transform`. Sous « réduire les animations » (media query), l'arc saute et le balayage s'arrête. Le gabarit `prefers-contrast: more` élargit la piste à 60 %.
+18. Web : l'état `ligne` (sur fond clair) prend l'encre du thème ; l'encre du média seule serait invisible sur un fond clair.

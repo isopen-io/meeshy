@@ -90,8 +90,17 @@ describe('MeeshyProgressRing — le composant', () => {
     expect(container.querySelector('[data-kit-progress-ring-digits]')).toBeNull();
   });
 
-  test('une fraction saute à son arc sous réduire les animations (aucune transition)', () => {
-    const container = mount(<MeeshyProgressRing progress={0.5} label="Envoi" />);
-    expect(container.querySelector('[data-kit-progress-ring-arc]')?.getAttribute('data-animates')).toBeNull();
+  test('l’arc se pose sans transition sous « réduire les animations », et rejoint sa valeur sinon', () => {
+    const previous = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    const stub = (matches: (query: string) => boolean) =>
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: (query: string) => ({ matches: matches(query) }) });
+    stub((query) => query.includes('reduce'));
+    const reduced = mount(<MeeshyProgressRing progress={0.5} label="Envoi" />);
+    expect(reduced.querySelector('[data-kit-progress-ring-arc]')?.hasAttribute('data-animates')).toBe(false);
+    stub(() => false);
+    const moving = mount(<MeeshyProgressRing progress={0.5} label="Envoi" />);
+    expect(moving.querySelector('[data-kit-progress-ring-arc]')?.hasAttribute('data-animates')).toBe(true);
+    if (previous === undefined) Reflect.deleteProperty(window, 'matchMedia');
+    else Object.defineProperty(window, 'matchMedia', previous);
   });
 });
