@@ -1,0 +1,101 @@
+import { z } from 'zod';
+
+/**
+ * Le contrat des suggestions d'amis du jour (#21314) — UNE forme pour la
+ * passerelle (`GET /api/v1/directory/suggestions`), le web, iOS et Android.
+ *
+ * Chaque lecteur reçoit, par jour UTC, de `FRIEND_SUGGESTIONS_DAILY_MIN` à
+ * `FRIEND_SUGGESTIONS_DAILY_MAX` personnes à ajouter. La sélection est stable
+ * toute la journée. Aucune présence ne voyage : les schémas sont stricts et
+ * n'ont aucun champ pour elle, et aucune raison ne dépend de l'activité.
+ */
+
+export const FRIEND_SUGGESTIONS_DAILY_MIN = 1;
+export const FRIEND_SUGGESTIONS_DAILY_MAX = 10;
+
+/** Une personne écartée ou déjà proposée ne revient pas avant ce délai. */
+export const FRIEND_SUGGESTION_COOLDOWN_DAYS = 14;
+
+/**
+ * Ce qui relie le lecteur à la personne proposée, de la raison la plus forte
+ * à la plus faible. L'ordre de ce tableau EST l'ordre de force.
+ */
+export const FRIEND_SUGGESTION_REASON_KINDS = [
+  'in-your-contacts',
+  'has-you-in-contacts',
+  'mutual-friends',
+  'shared-community',
+  'shared-language',
+] as const;
+
+export const FriendSuggestionReasonKindSchema = z.enum(FRIEND_SUGGESTION_REASON_KINDS);
+export type FriendSuggestionReasonKind = z.infer<typeof FriendSuggestionReasonKindSchema>;
+
+export const FriendSuggestionReasonSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('in-your-contacts') }).strict(),
+  z.object({ kind: z.literal('has-you-in-contacts') }).strict(),
+  z.object({ kind: z.literal('mutual-friends'), count: z.number().int().positive() }).strict(),
+  z
+    .object({
+      kind: z.literal('shared-community'),
+      count: z.number().int().positive(),
+      communityName: z.string().nullable(),
+    })
+    .strict(),
+  z.object({ kind: z.literal('shared-language'), languages: z.array(z.string()).min(1) }).strict(),
+]);
+export type FriendSuggestionReason = z.infer<typeof FriendSuggestionReasonSchema>;
+
+export const FriendSuggestionSchema = z
+  .object({
+    id: z.string(),
+    username: z.string(),
+    displayName: z.string(),
+    avatarUrl: z.string().nullable(),
+    reasons: z.array(FriendSuggestionReasonSchema).min(1),
+  })
+  .strict();
+export type FriendSuggestion = z.infer<typeof FriendSuggestionSchema>;
+
+export const FriendSuggestionsResponseSchema = z
+  .object({
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    dailyLimit: z.number().int().min(FRIEND_SUGGESTIONS_DAILY_MIN).max(FRIEND_SUGGESTIONS_DAILY_MAX),
+    refreshesAt: z.string(),
+    suggestions: z.array(FriendSuggestionSchema).max(FRIEND_SUGGESTIONS_DAILY_MAX),
+  })
+  .strict();
+export type FriendSuggestionsResponse = z.infer<typeof FriendSuggestionsResponseSchema>;
+
+const NETWORK_TIERS: readonly { readonly below: number; readonly quota: number }[] = [
+  { below: 5, quota: 10 },
+  { below: 20, quota: 6 },
+  { below: 50, quota: 4 },
+];
+const ESTABLISHED_NETWORK_QUOTA = 2;
+const PENDING_SENT_PER_STEP = 4;
+
+/**
+ * Le nombre de personnes à proposer aujourd'hui. Moins le lecteur a d'amis,
+ * plus il en reçoit ; des demandes envoyées restées sans réponse le réduisent
+ * (une proposition de moins par tranche de quatre). Défaut en attendant la
+ * décision du porteur (#21319).
+ */
+export function dailySuggestionQuota(params: { friendCount: number; pendingSentCount: number }): number {
+  const friendCount = Math.max(0, params.friendCount);
+  const pendingSentCount = Math.max(0, params.pendingSentCount);
+  const base = NETWORK_TIERS.find((tier) => friendCount < tier.below)?.quota ?? ESTABLISHED_NETWORK_QUOTA;
+  const reduced = base - Math.floor(pendingSentCount / PENDING_SENT_PER_STEP);
+  return Math.min(FRIEND_SUGGESTIONS_DAILY_MAX, Math.max(FRIEND_SUGGESTIONS_DAILY_MIN, reduced));
+}
+
+/** Le jour UTC d'une sélection, `AAAA-MM-JJ`. */
+export function friendSuggestionDay(now: Date): string {
+  return now.toISOString().slice(0, 10);
+}
+
+/** La raison à AFFICHER quand il n'y a de place que pour une : la plus forte. */
+export function primarySuggestionReason(reasons: readonly FriendSuggestionReason[]): FriendSuggestionReason | null {
+  const strength = (reason: FriendSuggestionReason) => FRIEND_SUGGESTION_REASON_KINDS.indexOf(reason.kind);
+  return [...reasons].sort((left, right) => strength(left) - strength(right))[0] ?? null;
+}
