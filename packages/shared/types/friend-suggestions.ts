@@ -13,7 +13,11 @@ import { z } from 'zod';
 export const FRIEND_SUGGESTIONS_DAILY_MIN = 1;
 export const FRIEND_SUGGESTIONS_DAILY_MAX = 10;
 
-/** Une personne écartée ou déjà proposée ne revient pas avant ce délai. */
+/**
+ * Une personne ÉCARTÉE ne revient pas avant ce délai. Une personne déjà
+ * proposée, elle, passe après toute personne jamais proposée pendant ce délai
+ * et ne revient que pour compléter le quota du jour.
+ */
 export const FRIEND_SUGGESTION_COOLDOWN_DAYS = 14;
 
 /**

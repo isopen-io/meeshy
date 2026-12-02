@@ -168,7 +168,11 @@ export class FriendSuggestionService {
     const suggestions =
       todayRows.length > 0
         ? await this.rereadToday(context, todayRows)
-        : await this.selectAndJournal(context, { day, cooledIds: journal.map((row) => row.suggestedUserId) });
+        : await this.selectAndJournal(context, {
+            day,
+            dismissedIds: journal.filter((row) => row.dismissedAt).map((row) => row.suggestedUserId),
+            shownIds: journal.filter((row) => !row.dismissedAt).map((row) => row.suggestedUserId),
+          });
 
     return {
       day,
@@ -245,23 +249,34 @@ export class FriendSuggestionService {
 
   private async selectAndJournal(
     context: ViewerContext,
-    params: { day: string; cooledIds: readonly string[] },
+    params: { day: string; dismissedIds: readonly string[]; shownIds: readonly string[] },
   ): Promise<FriendSuggestion[]> {
     const { viewer } = context;
-    const { day, cooledIds } = params;
+    const { day, dismissedIds } = params;
+    const deferredIds = new Set(params.shownIds);
     const signals = await this.candidateSignals(context);
-    const skipped = new Set([viewer.id, ...context.friendIds, ...context.blockedIds, ...cooledIds]);
+    const skipped = new Set([viewer.id, ...context.friendIds, ...context.blockedIds, ...dismissedIds]);
     const strongest = [...signals]
       .filter(([id]) => !skipped.has(id))
-      .map(([id, signal]) => ({ id, signal, score: signalScore(signal), tieBreak: tieBreakKey(viewer.id, id, day) }))
-      .sort((left, right) => right.score - left.score || left.tieBreak.localeCompare(right.tieBreak))
+      .map(([id, signal]) => ({
+        id,
+        signal,
+        deferred: deferredIds.has(id) ? 1 : 0,
+        score: signalScore(signal),
+        tieBreak: tieBreakKey(viewer.id, id, day),
+      }))
+      .sort(
+        (left, right) =>
+          left.deferred - right.deferred || right.score - left.score || left.tieBreak.localeCompare(right.tieBreak),
+      )
       .slice(0, CANDIDATE_PROFILES_SCAN);
 
     const { candidates, excludedIds } = await this.loadCandidates(
       context,
       new Map(strongest.map(({ id, signal }) => [id, signal])),
     );
-    const suggestions = selectDailySuggestions({ viewer, candidates, excludedIds, day, quota: context.quota });
+    dismissedIds.forEach((id) => excludedIds.add(id));
+    const suggestions = selectDailySuggestions({ viewer, candidates, excludedIds, day, quota: context.quota, deferredIds });
     await this.journal(viewer.id, day, suggestions);
     return suggestions;
   }

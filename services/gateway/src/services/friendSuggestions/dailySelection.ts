@@ -139,7 +139,10 @@ const served = (candidate: DailyCandidate, reasons: readonly FriendSuggestionRea
 /**
  * Les personnes à proposer aujourd'hui, de la plus liée à la moins liée. Une
  * autre classe d'âge ne passe que par `mayCrossAgeClass` ; `excludedIds` porte
- * ce que la base a déjà tranché (amis, demandes, blocages, délai de retour).
+ * ce que la base a déjà tranché (amis, demandes, blocages, personnes écartées).
+ * `deferredIds` porte les personnes déjà proposées pendant le délai de retour :
+ * elles passent après toute personne jamais proposée, et ne reviennent que
+ * pour compléter le quota — le lecteur garde ses propositions du jour.
  */
 export function selectDailySuggestions(params: {
   viewer: DailyViewer;
@@ -147,18 +150,24 @@ export function selectDailySuggestions(params: {
   excludedIds: ReadonlySet<string>;
   day: string;
   quota: number;
+  deferredIds?: ReadonlySet<string>;
 }): FriendSuggestion[] {
   const { viewer, candidates, excludedIds, day, quota } = params;
+  const deferredIds = params.deferredIds ?? new Set<string>();
   return candidates
     .map((candidate) => ({ candidate, reasons: suggestionReasons(viewer.languages, candidate) }))
     .filter(({ candidate, reasons }) => isEligible({ viewer, candidate, reasons, excludedIds }))
     .map(({ candidate, reasons }) => ({
       candidate,
       reasons,
+      deferred: deferredIds.has(candidate.id) ? 1 : 0,
       score: suggestionScore(reasons),
       tieBreak: tieBreakKey(viewer.id, candidate.id, day),
     }))
-    .sort((left, right) => right.score - left.score || left.tieBreak.localeCompare(right.tieBreak))
+    .sort(
+      (left, right) =>
+        left.deferred - right.deferred || right.score - left.score || left.tieBreak.localeCompare(right.tieBreak),
+    )
     .slice(0, Math.max(0, quota))
     .map(({ candidate, reasons }) => served(candidate, reasons));
 }

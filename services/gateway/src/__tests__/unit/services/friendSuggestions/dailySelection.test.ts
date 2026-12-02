@@ -199,3 +199,21 @@ describe('keepStillEligible — la relecture du journal', () => {
     expect(served.map((s) => s.id)).toEqual(['garde']);
   });
 });
+
+describe('selectDailySuggestions — les personnes déjà proposées', () => {
+  it('passent APRÈS toute personne jamais proposée, même plus faiblement liée', () => {
+    const served = select(
+      [candidate('seen', { inViewerContacts: true }), candidate('fresh', { sharedCommunityCount: 1 })],
+      { deferredIds: new Set(['seen']) },
+    );
+    expect(served.map((suggestion) => suggestion.id)).toEqual(['fresh', 'seen']);
+  });
+
+  it('ne reviennent que pour compléter le quota du jour', () => {
+    const served = select(
+      [candidate('seen', { inViewerContacts: true }), candidate('fresh', { sharedCommunityCount: 1 })],
+      { deferredIds: new Set(['seen']), quota: 1 },
+    );
+    expect(served.map((suggestion) => suggestion.id)).toEqual(['fresh']);
+  });
+});

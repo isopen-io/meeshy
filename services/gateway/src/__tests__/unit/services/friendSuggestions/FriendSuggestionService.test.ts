@@ -329,15 +329,24 @@ describe('FriendSuggestionService.today — la sélection tient toute la journé
 });
 
 describe('FriendSuggestionService — le délai de retour', () => {
-  it('ne repropose pas une personne déjà proposée avant quatorze jours, quitte à servir une liste plus courte', async () => {
+  it('une personne déjà proposée revient le lendemain quand personne de neuf ne complète le quota', async () => {
     const w = world();
     const first = w.user(10);
     w.contact(VIEWER, first);
     expect(await w.ids()).toEqual([first]);
 
-    expect(await w.ids(daysLater(1))).toEqual([]);
-    expect(await w.ids(daysLater(13))).toEqual([]);
-    expect(await w.ids(daysLater(14))).toEqual([first]);
+    expect(await w.ids(daysLater(1))).toEqual([first]);
+  });
+
+  it('une personne jamais proposée passe devant celle déjà proposée, même plus faiblement liée', async () => {
+    const w = world();
+    const seen = w.user(10);
+    w.contact(VIEWER, seen);
+    expect(await w.ids()).toEqual([seen]);
+
+    const fresh = w.user(11);
+    w.contact(fresh, VIEWER);
+    expect(await w.ids(daysLater(1))).toEqual([fresh, seen]);
   });
 
   it('une personne écartée sort de la sélection du jour', async () => {
