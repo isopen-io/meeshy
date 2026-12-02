@@ -351,6 +351,17 @@ struct BubbleQuotedReply: View, Equatable {
         QuotedReplyPresentation.mediaFace(for: reply)
     }
 
+    /// ZONE 2 et la carte du contenu cité, sous l'auteur.
+    @ViewBuilder
+    private var quotedFaces: some View {
+        quotedThumbnail
+            .quotedExtraPieces(reply)
+
+        if let card = quotedContentCard {
+            QuotedContentLinkCard(match: card, accentColor: accentHex, isDark: isDark)
+        }
+    }
+
     /// La carte du contenu Meeshy que porte le message cité : répondre à un
     /// message-carte montre la carte, la réponse dessous, comme une image citée.
     private var quotedContentCard: ContentLinkMatch? {
@@ -643,12 +654,7 @@ struct BubbleQuotedReply: View, Equatable {
                         // l'invariance de géographie entre les trois peaux
                         // (#4946) ; la directive déplace cette géographie, elle
                         // ne l'abandonne pas — les trois peaux la suivent.
-                        quotedThumbnail
-                            .quotedExtraPieces(reply)
-
-                        if let card = quotedContentCard {
-                            QuotedContentLinkCard(match: card, accentColor: accentHex, isDark: isDark)
-                        }
+                        quotedFaces
 
                         HStack(spacing: MeeshySpacing.xs) {
                             // Le glyphe reste la SEULE affordance du média quand
