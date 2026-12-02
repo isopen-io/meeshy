@@ -8,14 +8,19 @@ import MeeshySDK
 ///   tour du geste ; le réseau revalide après.
 /// - Un glisser ne part qu'une fois, sur le dernier cadre, après le calme.
 /// - Une réponse qui arrive pour un cadre qui n'est plus le courant ne se publie pas et ne se garde pas.
+/// - Les cellules voyagent avec leur maille (`UnifiedMapDensityGrid`) : ce qui reste peint garde sa taille.
 /// - Un échec garde ce qui est peint et le dit ; hors ligne, rien ne part.
 @MainActor
 final class UnifiedMapDensityLoader: ObservableObject {
     /// Le calme de la densité, plus long que celui des positions (300 ms) : un agrégat peut attendre la fin du geste.
     static let calm: Duration = .milliseconds(600)
 
-    @Published private(set) var cells: [UnifiedMapDensityCell]
+    @Published private(set) var grid: UnifiedMapDensityGrid?
     @Published private(set) var state: LoadState
+
+    var cells: [UnifiedMapDensityCell] { grid?.cells ?? [] }
+    /// La maille des cellules PEINTES ; `nil` tant que rien n'est peint.
+    var cellSize: NearbyDensityCellSize? { grid?.cellSize }
 
     private let service: NearbyDiscoveryServiceProviding
     private let store: UnifiedMapDensityStore
@@ -34,9 +39,9 @@ final class UnifiedMapDensityLoader: ObservableObject {
         self.service = service
         self.store = store
         self.calm = calm
-        let known = store.latest ?? []
-        self.cells = known
-        self.state = known.isEmpty ? .idle : .cachedStale
+        let known = store.latest
+        self.grid = known
+        self.state = (known?.cells.isEmpty ?? true) ? .idle : .cachedStale
     }
 
     /// Le cadre visible a bougé.
@@ -75,8 +80,8 @@ final class UnifiedMapDensityLoader: ObservableObject {
         pending = nil
         generation += 1
         self.frame = frame
-        if let known = store.cells(for: frame.cacheKey) {
-            cells = known
+        if let known = store.grid(for: frame.cacheKey) {
+            grid = known
             state = .cachedStale
         }
         return generation
@@ -93,9 +98,9 @@ final class UnifiedMapDensityLoader: ObservableObject {
                 cellSize: frame.cellSize
             )
             guard generation == self.generation else { return }
-            let unified = served.map(\.unified)
-            store.keep(unified, for: frame.cacheKey)
-            cells = unified
+            let painted = UnifiedMapDensityGrid(cells: served.map(\.unified), cellSize: frame.cellSize)
+            store.keep(painted, for: frame.cacheKey)
+            grid = painted
             state = .loaded
         } catch {
             guard generation == self.generation else { return }

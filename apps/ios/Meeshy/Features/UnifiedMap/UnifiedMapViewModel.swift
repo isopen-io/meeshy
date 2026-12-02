@@ -25,6 +25,8 @@ final class UnifiedMapViewModel: ObservableObject {
     @Published private(set) var style: UnifiedMapStyle
     @Published private(set) var enabledKinds = Set(PublicationKind.allCases)
     @Published private(set) var cells: [UnifiedMapDensityCell] = []
+    /// La maille des cellules peintes (jamais celle du cadre demandé) ; `nil` tant que rien n'est peint.
+    @Published private(set) var cellSize: NearbyDensityCellSize?
     @Published private(set) var myPosition: UnifiedMapPoint?
     /// L'accès à la position est refusé : le bouton « ma position » le dit au lieu de redemander.
     @Published private(set) var isLocationRefused = false
@@ -118,10 +120,12 @@ final class UnifiedMapViewModel: ObservableObject {
 
     // MARK: - Cycle de vie
 
-    /// À l'ouverture : ma position si elle est déjà accordée (jamais de demande), puis le monde des positions.
+    /// À l'ouverture : ma position si elle est déjà accordée (jamais de demande) ET le monde des positions, ensemble :
+    /// un relevé GPS qui tarde ne retient pas le rattrapage.
     func appeared() async {
-        await refreshMyPosition()
+        async let position: Void = refreshMyPosition()
         await loadPeople()
+        await position
     }
 
     /// Le bouton « ma position » : le seul endroit qui sollicite l'autorisation.
@@ -151,8 +155,8 @@ final class UnifiedMapViewModel: ObservableObject {
         people.$pins
             .sink { [weak self] pins in self?.peopleChanged(pins) }
             .store(in: &cancellables)
-        density.$cells
-            .sink { [weak self] cells in self?.cells = cells }
+        density.$grid
+            .sink { [weak self] grid in self?.painted(grid) }
             .store(in: &cancellables)
         density.$state
             .sink { [weak self] state in self?.publicationsState = state }
@@ -169,7 +173,15 @@ final class UnifiedMapViewModel: ObservableObject {
             .store(in: &cancellables)
     }
 
+    private func painted(_ grid: UnifiedMapDensityGrid?) {
+        cells = grid?.cells ?? []
+        cellSize = grid?.cellSize
+    }
+
+    /// Seule une TRANSITION agit : le moniteur redit l'état courant à l'abonnement, et le rejouer doublerait le
+    /// rattrapage et la densité de l'ouverture.
     private func applyReachability(offline: Bool) async {
+        guard offline != isOffline else { return }
         isOffline = offline
         guard !offline else { return }
         await density.reload(isOffline: false)
