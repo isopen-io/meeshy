@@ -3,6 +3,7 @@ import { lazyLensStage } from '@/lib/meeshy-lens/lens-lazy';
 import { currentDeviceTier } from '../device/capability-tier';
 
 import { browserReducedMotion, browserSurface, createFaceLayer } from './face-effects-draw';
+import { browserWebgl, createSkinRetouch } from './skin-retouch-gl';
 import { lazyFaceRig, type FaceRig } from './face-rig-port';
 import { browserFaceDetector, createFaceTracker, type FaceDetectorPort } from './face-tracker';
 import { createSegmentedBlur, segmentIntervalFor, type SegmenterPort } from './video-effects-blur';
@@ -81,7 +82,7 @@ const loadFaceRig = (fallback: FaceDetectorPort | null): Promise<FaceRig> =>
 export function browserFrameEnv(options: { readonly reducedMotion?: () => boolean } = {}): LocalFrameEnv {
   const detector = browserFaceDetector();
   const faceRig = lazyFaceRig(() => loadFaceRig(detector), detector);
-  const face = createFaceLayer(detector, { rig: faceRig, ...(options.reducedMotion === undefined ? {} : { reducedMotion: options.reducedMotion }) });
+  const face = createFaceLayer(detector, { rig: faceRig, retouch: createSkinRetouch({ surface: browserSurface(), webgl: browserWebgl() }), ...(options.reducedMotion === undefined ? {} : { reducedMotion: options.reducedMotion }) });
   const lensFace = { track: trackFace, browserDetector: browserFaceDetector, tier: currentDeviceTier, now };
   const lens = lazyLensStage(() =>
     import('@/lib/meeshy-lens/lens-browser').then((module) => module.browserLensStage({ face: lensFace, ...(options.reducedMotion === undefined ? {} : { reducedMotion: options.reducedMotion }) })),

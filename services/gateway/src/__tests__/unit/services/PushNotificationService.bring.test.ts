@@ -198,7 +198,7 @@ describe('PushNotificationService — le Bring (#13936)', () => {
     expect(note.aps['interruption-level']).toBe('passive');
     expect(note.collapseId).toBe(`bring-${'b'.repeat(24)}`);
     expect(note.alert).toMatchObject({ title: 'Bring arrêté' });
-    expect(note.payload).toEqual({ type: 'bring_stopped', bringId: 'b'.repeat(24), reason: 'recipient' });
+    expect(note.payload).toEqual({ type: 'bring_stopped', bringId: 'b'.repeat(24), reason: 'recipient', recipientUserId: 'u-to' });
   });
 
   it('un jeton iOS SANS version déclarée reçoit aussi l’arrêt', async () => {

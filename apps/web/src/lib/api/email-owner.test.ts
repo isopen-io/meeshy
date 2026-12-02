@@ -23,9 +23,9 @@ describe('emailOwner — le détenteur masqué d’un 409 EMAIL_TAKEN (#8214 × 
 
   test('placeSignupFailure porte le détenteur d’un EMAIL_TAKEN, et seulement de lui', () => {
     const owner = { maskedDisplayName: 'A** L***', maskedUsername: 'a**l', avatar: null };
-    const taken = placeSignupFailure({ ok: false, status: 409, error: 'x', code: 'EMAIL_TAKEN', field: 'email', emailOwner: owner });
+    const taken = placeSignupFailure({ ok: false, status: 409, error: 'x', code: 'EMAIL_TAKEN', field: 'email', emailOwner: owner }, 'fr');
     expect(taken.emailOwner).toEqual(owner);
-    const other = placeSignupFailure({ ok: false, status: 409, error: 'x', code: 'USERNAME_TAKEN', emailOwner: owner });
+    const other = placeSignupFailure({ ok: false, status: 409, error: 'x', code: 'USERNAME_TAKEN', emailOwner: owner }, 'fr');
     expect(other.emailOwner).toBeNull();
   });
 });

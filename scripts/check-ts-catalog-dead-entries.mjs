@@ -565,8 +565,7 @@ const PENDING_CLIENT_ENTRIES = {
   'lens.credits': { issue: 14095, reason: 'GET /lens/credits — le crédit des médias reçus, lu par la bulle web' },
   'lens.partnersByPartnerIdLogo': { issue: 14095, reason: 'GET /lens/partners/:partnerId/logo — le logo du double filigrane' },
   'lens.usageBySlug': { issue: 14095, reason: 'POST /lens/usage/:slug — le ping d’usage de la caméra web (le GET suit #14097)' },
-  // … et le profil partenaire, la file de vérification et ses deux gestes, que la console web portera (#14097).
-  'lens.partnersMe': { issue: 14097, reason: 'GET|PUT /lens/partners/me — le profil du partenaire, écrit depuis le web' },
+  // … et la file de vérification et ses deux gestes, que la console web portera (#14097) ; le profil du partenaire a son appelant web depuis #16440.
   'lens.partnersPending': { issue: 14097, reason: 'GET /lens/partners/pending — la file de vérification de la console' },
   'lens.partnersByUserIdVerify': { issue: 14097, reason: 'POST /lens/partners/:userId/verify — vérifier l’état vu' },
   'lens.partnersByUserIdRevoke': { issue: 14097, reason: 'POST /lens/partners/:userId/revoke — retirer une vérification' },

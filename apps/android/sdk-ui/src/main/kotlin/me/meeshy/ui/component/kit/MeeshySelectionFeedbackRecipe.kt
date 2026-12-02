@@ -116,6 +116,13 @@ public object MeeshySelectionFeedbackRecipe {
     public fun effectiveShape(shape: MeeshySelectionHaloShape, supportsSilhouette: Boolean): MeeshySelectionHaloShape =
         if (shape == MeeshySelectionHaloShape.Content && !supportsSilhouette) MeeshySelectionHaloShape.Rounded(fallbackBoxRadius) else shape
 
+    /**
+     * La boîte se remplit-elle sous l'objet ? Oui pour un média opaque ([MeeshySelectionHaloShape.Rounded], que l'objet
+     * recouvre, comme sur iOS) ; jamais pour une silhouette retombée sur la boîte (Android 8 à 11, capture logicielle) : seule
+     * la lueur EXTÉRIEURE se peint, un texte ou un sticker ne se pose pas sur une carte de l'encre du halo.
+     */
+    public fun boxFillsInside(shape: MeeshySelectionHaloShape): Boolean = shape is MeeshySelectionHaloShape.Rounded
+
     /** La peinture d'un halo : la silhouette ne prend que la forme [MeeshySelectionHaloShape.Content], la boîte que `Rounded`, et rien ne se peint lueur éteinte. */
     public fun paint(recipe: MeeshySelectionHaloRecipe, shape: MeeshySelectionHaloShape, glow: Float): MeeshySelectionHaloPaint {
         val lit = glow.isFinite() && glow > 0f

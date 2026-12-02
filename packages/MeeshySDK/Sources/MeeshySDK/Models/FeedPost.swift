@@ -84,6 +84,11 @@ public struct FeedPost: Identifiable, Sendable {
     public var playCount: Int = 0
     public var repost: RepostContent? = nil
     public var repostAuthor: String? = nil
+    /// Republication dont l'original n'est plus servi (#10325) : privé, tenu
+    /// hors ligne par la modération ou supprimé — la passerelle garde
+    /// `repostOfId` et sert `repostOf: null`. La carte le dit au lieu de passer
+    /// pour un post vide de son reposteur.
+    public var isRepostSourceUnavailable: Bool = false
     public var isQuote: Bool = false
     public var media: [FeedMedia] = []
     public var originalLanguage: String?
@@ -245,7 +250,7 @@ extension FeedPost: Codable {
         case viewCount, postOpenCount, impressionCount, qualifiedViewCount, playCount
         case anonymousViewCount
         case uniqueViewCount, anonymousUniqueViewCount
-        case repost, repostAuthor, isQuote, media
+        case repost, repostAuthor, isRepostSourceUnavailable, isQuote, media
         case originalLanguage, translations, translatedContent
         case storyEffects, audioUrl, location, mentions
         case visibility, visibilityUserIds, trackedLinkMap, viewerPoints, authorRing
@@ -286,6 +291,7 @@ extension FeedPost: Codable {
         playCount = try c.decodeIfPresent(Int.self, forKey: .playCount) ?? 0
         repost = try c.decodeIfPresent(RepostContent.self, forKey: .repost)
         repostAuthor = try c.decodeIfPresent(String.self, forKey: .repostAuthor)
+        isRepostSourceUnavailable = try c.decodeIfPresent(Bool.self, forKey: .isRepostSourceUnavailable) ?? false
         isQuote = try c.decode(Bool.self, forKey: .isQuote)
         media = try c.decode([FeedMedia].self, forKey: .media)
         originalLanguage = try c.decodeIfPresent(String.self, forKey: .originalLanguage)
@@ -342,6 +348,7 @@ extension FeedPost: Codable {
         try c.encode(playCount, forKey: .playCount)
         try c.encodeIfPresent(repost, forKey: .repost)
         try c.encodeIfPresent(repostAuthor, forKey: .repostAuthor)
+        try c.encode(isRepostSourceUnavailable, forKey: .isRepostSourceUnavailable)
         try c.encode(isQuote, forKey: .isQuote)
         try c.encode(media, forKey: .media)
         try c.encodeIfPresent(originalLanguage, forKey: .originalLanguage)

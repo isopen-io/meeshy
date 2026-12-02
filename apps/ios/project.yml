@@ -623,6 +623,9 @@ targets:
       # c'est la requête que la NSE envoie, et ce qu'elle dépose est ce que
       # l'app peint au tap (#7804).
       - path: MeeshyNotificationExtension/NSEAPIRequest.swift
+      # #21308 — le compte qu'un push vise : l'accusé et la bulle pré-enregistrée
+      # partent au nom de CE compte, ou de personne (`NSEPushAddresseeTests`).
+      - path: MeeshyNotificationExtension/NSEPushAddressee.swift
       # LOT-03 — la mécanique pure de la descente d'enrichissement : porte de
       # livraison unique, échéance, plan et repli. NSEAttachmentPolicy et
       # NotificationDetailPolicy sont recompilés ici (la copie du module de

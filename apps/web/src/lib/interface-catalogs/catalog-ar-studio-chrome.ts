@@ -117,6 +117,7 @@ const arStudioChrome = {
   'story.studio.object.setBackground': 'تعيين كخلفية',
   'story.studio.object.replaceBackground': 'استبدال الخلفية',
   'story.studio.background.menu.title': 'خلفية المشهد',
+  'story.studio.placement.photo': 'ضع الصورة في الإطار — الأسهم للتحريك، و+ و− للتكبير',
   'story.studio.background.menu.edit': 'تعديل الخلفية',
   'story.studio.background.menu.retake': 'إعادة التقاط صورة',
   'story.studio.background.menu.forward': 'نقل إلى الواجهة',

@@ -89,6 +89,23 @@ final class NotificationConsumptionWiringTests: XCTestCase {
         XCTAssertEqual(ctx.openedNotifications(), 1, "la consommation ne remplace pas la navigation")
     }
 
+    /// #21300 — le push d'un AUTRE compte enregistré ouvre ce
+    /// compte ; la session active ne consomme pas une notification qui n'est
+    /// pas la sienne (son identifiant vit sur l'autre compte, souvent l'autre
+    /// serveur), ni ne répond « Je vais bien » à sa place.
+    func test_defaultTap_forAnotherAccount_opensItWithoutConsumingUnderTheActiveSession() async {
+        let ctx = makeSUT()
+
+        await ctx.sut.handle(
+            actionIdentifier: UNNotificationDefaultActionIdentifier,
+            userInfo: ["type": "new_message", "notificationId": "n-other", "recipientUserId": "user2"],
+            replyText: nil
+        )
+
+        XCTAssertEqual(ctx.openedNotifications(), 1, "le toucher ouvre le compte destinataire")
+        XCTAssertTrue(ctx.consumedRefs().isEmpty, "la session de user1 ne consomme pas la notification de user2")
+    }
+
     /// Le tap attendait le `markAsRead` REST (jusqu'au délai de 60 s de
     /// l'`APIClient`) AVANT de naviguer : sur un réseau lent, toucher la
     /// bannière ne faisait rien. La navigation part d'abord ; la consommation
