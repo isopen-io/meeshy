@@ -231,7 +231,7 @@ class MeeshyContextLinesBehaviorTest {
     }
 
     @Test
-    fun `depliee, la puce se dit selectionnee ; repliee, rien n'est ajoute`() {
+    fun `depliee, la puce se dit selectionnee, repliee rien n'est ajoute`() {
         show {
             Column {
                 MeeshyContextChip(label = "Ouverte", title = "Amis", systemImage = MeeshyIcons.GroupsFilled, isExpanded = true, action = {})
