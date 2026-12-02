@@ -1543,6 +1543,10 @@
 		3C379E14EC5C9C018E0B667F /* UnifiedMapZoneSheetModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C014722C8AE4967A154031E8 /* UnifiedMapZoneSheetModelTests.swift */; };
 		E5EAA9E9684BAB2CDDD67897 /* UnifiedMapRailModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDD67897250D5B2BFD1B3ACA /* UnifiedMapRailModelTests.swift */; };
 		5B228FA5A9ADAE5F5F67AC58 /* UnifiedMapCardRowModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F67AC580055274273903D18 /* UnifiedMapCardRowModelTests.swift */; };
+		5DF9D4521DE72C65588FF915 /* UnifiedMapOpeningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DAC9B38E411C0D2F2267CE4 /* UnifiedMapOpeningTests.swift */; };
+		1AB2926211E70B552B0879DD /* UnifiedMapCameraTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB1813427F661E3F7BC7279B /* UnifiedMapCameraTests.swift */; };
+		455BB345479938A3A6AC8445 /* UnifiedMapStageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40903B4C40E040A0BD51A3C9 /* UnifiedMapStageTests.swift */; };
+		4D2DC23417F7DCF5DE7CAA8A /* UnifiedMapRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91562232952891093C5C735A /* UnifiedMapRoutingTests.swift */; };
 		74D3E1FADC51207530C80ABD /* UnifiedMapPersonCardModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30C80ABD1D38B93D6DBC32D4 /* UnifiedMapPersonCardModelTests.swift */; };
 		BD41718270CD0F3EA76816C1 /* UnifiedMapPublicationsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27CA3C7D2BA25489EB67CCF9 /* UnifiedMapPublicationsTests.swift */; };
 		874FE6F79740A7044245E4AC /* UnifiedMapDensityPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52EC3A96D43E12201829F772 /* UnifiedMapDensityPresentationTests.swift */; };
@@ -7442,6 +7446,10 @@
 		C014722C8AE4967A154031E8 /* UnifiedMapZoneSheetModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapZoneSheetModelTests.swift; sourceTree = "<group>"; };
 		DDD67897250D5B2BFD1B3ACA /* UnifiedMapRailModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapRailModelTests.swift; sourceTree = "<group>"; };
 		5F67AC580055274273903D18 /* UnifiedMapCardRowModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapCardRowModelTests.swift; sourceTree = "<group>"; };
+		8DAC9B38E411C0D2F2267CE4 /* UnifiedMapOpeningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapOpeningTests.swift; sourceTree = "<group>"; };
+		FB1813427F661E3F7BC7279B /* UnifiedMapCameraTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapCameraTests.swift; sourceTree = "<group>"; };
+		40903B4C40E040A0BD51A3C9 /* UnifiedMapStageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapStageTests.swift; sourceTree = "<group>"; };
+		91562232952891093C5C735A /* UnifiedMapRoutingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapRoutingTests.swift; sourceTree = "<group>"; };
 		30C80ABD1D38B93D6DBC32D4 /* UnifiedMapPersonCardModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapPersonCardModelTests.swift; sourceTree = "<group>"; };
 		27CA3C7D2BA25489EB67CCF9 /* UnifiedMapPublicationsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapPublicationsTests.swift; sourceTree = "<group>"; };
 		52EC3A96D43E12201829F772 /* UnifiedMapDensityPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedMapDensityPresentationTests.swift; sourceTree = "<group>"; };
@@ -15944,6 +15952,10 @@
 				C014722C8AE4967A154031E8 /* UnifiedMapZoneSheetModelTests.swift */,
 				DDD67897250D5B2BFD1B3ACA /* UnifiedMapRailModelTests.swift */,
 				5F67AC580055274273903D18 /* UnifiedMapCardRowModelTests.swift */,
+				8DAC9B38E411C0D2F2267CE4 /* UnifiedMapOpeningTests.swift */,
+				FB1813427F661E3F7BC7279B /* UnifiedMapCameraTests.swift */,
+				40903B4C40E040A0BD51A3C9 /* UnifiedMapStageTests.swift */,
+				91562232952891093C5C735A /* UnifiedMapRoutingTests.swift */,
 				30C80ABD1D38B93D6DBC32D4 /* UnifiedMapPersonCardModelTests.swift */,
 				27CA3C7D2BA25489EB67CCF9 /* UnifiedMapPublicationsTests.swift */,
 				52EC3A96D43E12201829F772 /* UnifiedMapDensityPresentationTests.swift */,
@@ -21277,6 +21289,10 @@
 				3C379E14EC5C9C018E0B667F /* UnifiedMapZoneSheetModelTests.swift in Sources */,
 				E5EAA9E9684BAB2CDDD67897 /* UnifiedMapRailModelTests.swift in Sources */,
 				5B228FA5A9ADAE5F5F67AC58 /* UnifiedMapCardRowModelTests.swift in Sources */,
+				5DF9D4521DE72C65588FF915 /* UnifiedMapOpeningTests.swift in Sources */,
+				1AB2926211E70B552B0879DD /* UnifiedMapCameraTests.swift in Sources */,
+				455BB345479938A3A6AC8445 /* UnifiedMapStageTests.swift in Sources */,
+				4D2DC23417F7DCF5DE7CAA8A /* UnifiedMapRoutingTests.swift in Sources */,
 				74D3E1FADC51207530C80ABD /* UnifiedMapPersonCardModelTests.swift in Sources */,
 				BD41718270CD0F3EA76816C1 /* UnifiedMapPublicationsTests.swift in Sources */,
 				874FE6F79740A7044245E4AC /* UnifiedMapDensityPresentationTests.swift in Sources */,
