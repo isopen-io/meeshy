@@ -992,3 +992,17 @@ partir des deux modèles existants (`RequestsViewModel`, `DiscoverViewModel`) : 
 suggestions de la liste de conversations ne lit rien tant que la liste n'est pas celle d'un nouvel arrivant
 (`NewcomerSuggestionBand`, dix conversations au plus, ni recherche ni filtre) ; l'hôte `:app` la branche par
 `ConversationListFriendsEntry`, parce que deux modules `feature` ne se connaissent pas (ADR-033).
+
+**Le visage d'une suggestion (#21346, #21341).** Le contrat sert de quoi dessiner la personne : `languages`,
+`countryCode` (seulement s'il diffère du pays du lecteur), `bannerUrl`, `accentColor`, `profileDecor`, et la raison
+`close-circle-chain` (rang 4, avant la communauté partagée). Le miroir les lit absents comme vides, le décor par le
+sérialiseur tolérant des fiches (`ServedProfileDecor`). `FriendSuggestionFace` (`:core:model`) en est la projection
+PURE — deux langues au plus puis « +n », drapeau, bannière, accent servi — et se prouve en local ; `:sdk-ui` la peint
+par quatre briques partagées (`friendSuggestionAccent`, `FriendSuggestionBanner`, `FriendSuggestionLanguageBadges`,
+`FriendSuggestionCountryFlag`), que la carte de la bande et la ligne de la vue Amis posent sur `MeeshyGlassSurface`
+teintée de l'accent (flou dès l'API 31, repli translucide en dessous). L'avatar porte le contour équipé et aucune
+présence. Les lignes de demandes prennent le même verre, teinté de la couleur de la personne, et le contour que leur
+charge sert déjà. « Écrire » sur une suggestion passe par le `DirectConversationOpener` partagé
+(`SuggestionWriteViewModel`) ; l'hôte `:app` fournit l'ouverture de la conversation à `ContactsScreen`. Le design de
+bannière et le cadre de bannière équipés (`profileDecor.banner`, `bannerFrame`) ne sont pas peints sur ces surfaces :
+leur catalogue vit derrière `:feature:profile`.
