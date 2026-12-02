@@ -187,12 +187,13 @@ public fun MeeshyTrimTrack(
                     }
                     if (rule.canTrim) {
                         val focusedPart = if (enabled) session.focused else null
+                        val toCentre = loupeAlpha.value
                         drawTrimHandle(
-                            MeeshyTrimTrackPart.Start, edge(MeeshyTrimTrackPart.Start, recipe, geometry, start),
+                            MeeshyTrimTrackPart.Start, edge(MeeshyTrimTrackPart.Start, loupePart, toCentre, geometry, start),
                             recipe, startGrip.value, startAlpha.value, focusedPart == MeeshyTrimTrackPart.Start,
                         )
                         drawTrimHandle(
-                            MeeshyTrimTrackPart.End, edge(MeeshyTrimTrackPart.End, recipe, geometry, end),
+                            MeeshyTrimTrackPart.End, edge(MeeshyTrimTrackPart.End, loupePart, toCentre, geometry, end),
                             recipe, endGrip.value, endAlpha.value, focusedPart == MeeshyTrimTrackPart.End,
                         )
                     }
@@ -234,9 +235,17 @@ public fun MeeshyTrimTrack(
     }
 }
 
-/** La borne d'une poignée, en dp : le doigt la mène, sauf en précision où la poignée tenue reste au centre sous le trait fixe. */
-private fun edge(part: MeeshyTrimTrackPart, recipe: MeeshyTrimTrackRecipe, geometry: MeeshyTrimTrackGeometry, time: Double): Float =
-    if (recipe.isPrecise && recipe.heldPart == part) geometry.inset + geometry.width / 2f else geometry.x(time)
+/**
+ * La borne d'une poignée, en dp : le doigt la mène, sauf en précision où la poignée tenue gagne le centre, sous le trait fixe.
+ * Elle y glisse et en revient au rythme du fondu de la loupe ([toCentre], de 0 à 1), comme sur iOS ; d'un coup sous « réduire
+ * les animations ».
+ */
+private fun edge(part: MeeshyTrimTrackPart, loupePart: MeeshyTrimTrackPart, toCentre: Float, geometry: MeeshyTrimTrackGeometry, time: Double): Float {
+    val x = geometry.x(time)
+    if (part != loupePart || toCentre <= 0f) return x
+    val centre = geometry.inset + geometry.width / 2f
+    return x + (centre - x) * toCentre
+}
 
 /** Le lit sombre et le contenu de l'hôte, rognés à la piste : les poignées se tiennent de part et d'autre. Masqué au lecteur d'écran. */
 @Composable

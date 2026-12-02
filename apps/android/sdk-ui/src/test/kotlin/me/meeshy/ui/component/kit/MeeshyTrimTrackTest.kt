@@ -357,6 +357,7 @@ class MeeshyTrimTrackTest {
         assertThat(track).contains("if (isHeld) range.endInclusive else endShown.value")
         assertThat(track).contains("chromeAlpha = { chromeAlpha.value }")
         assertThat(track).contains("graphicsLayer { alpha = loupeAlpha.value }")
+        assertThat(track).contains("val toCentre = loupeAlpha.value")
         assertThat(layers).contains("chromeAlpha: () -> Float")
         assertThat(layers).contains("remember(text.length)")
     }
