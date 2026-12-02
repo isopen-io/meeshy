@@ -65,7 +65,7 @@ struct EdgeBackSwipe: ViewModifier {
             // Le même retour sans le geste : le Z à deux doigts de VoiceOver.
             // Jamais un `if` autour du contenu : basculer `isEnabled` changerait
             // son identité et jetterait l'écran retenu (le fil, #16676).
-            .accessibilityAction(.escape) {
+            .dismissOnEscape {
                 guard isEnabled else { return }
                 onBack()
             }
