@@ -65,7 +65,7 @@ describe('MeeshyField, la recette en valeurs', () => {
     expect(meeshyFieldInk('plain')).toBe('onMedia');
     expect(meeshyFieldInk('deep')).toBe('onMedia');
     expect(meeshyFieldInk('onLight')).toBe('onLight');
-    expect(meeshyFieldInk('theme')).toBe('theme');
+    expect(meeshyFieldInk('theme')).toBe('themeInk');
   });
 });
 

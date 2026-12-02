@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 
-import { MeeshyField, MeeshyFieldCounter, type MeeshyFieldProps } from '../meeshy-field';
+import { MeeshyField, MeeshyFieldCounter, type MeeshyFieldProps, type MeeshyFieldWords } from '../meeshy-field';
 import { kitCatalogEntry, kitCatalogState, type MeeshyKitCatalogState } from '../meeshy-kit-catalog';
 
 import { Scene } from './k01';
@@ -22,8 +22,15 @@ export const entryK08 = kitCatalogEntry({
   ],
 });
 
+const WORDS: MeeshyFieldWords = {
+  clear: 'Effacer',
+  busy: 'En cours',
+  limitReached: 'Limite de caractères atteinte',
+  spokenCount: (count, limit) => `${count} caractères sur ${limit}`,
+};
+
 type Sample = {
-  readonly field: Omit<MeeshyFieldProps, 'text' | 'onChange'>;
+  readonly field: Omit<MeeshyFieldProps, 'text' | 'onChange' | 'words'>;
   readonly initial: string;
   readonly width: number;
   readonly hostedLimit?: number;
@@ -52,8 +59,8 @@ function FieldSample({ sample }: { readonly sample: Sample }) {
   const [text, setText] = useState(sample.initial);
   return (
     <div style={frame(sample.width)}>
-      <MeeshyField {...sample.field} text={text} onChange={setText} />
-      {sample.hostedLimit !== undefined ? <MeeshyFieldCounter count={text.length} limit={sample.hostedLimit} locale="fr" /> : null}
+      <MeeshyField {...sample.field} text={text} onChange={setText} words={WORDS} />
+      {sample.hostedLimit !== undefined ? <MeeshyFieldCounter count={text.length} limit={sample.hostedLimit} locale="fr" words={WORDS} /> : null}
     </div>
   );
 }
