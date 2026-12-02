@@ -351,6 +351,12 @@ struct BubbleQuotedReply: View, Equatable {
         QuotedReplyPresentation.mediaFace(for: reply)
     }
 
+    /// La carte du contenu Meeshy que porte le message cité : répondre à un
+    /// message-carte montre la carte, la réponse dessous, comme une image citée.
+    private var quotedContentCard: ContentLinkMatch? {
+        QuotedReplyPresentation.contentCard(for: reply)
+    }
+
     /// La teinte des textes secondaires de la citation — celle de l'aperçu,
     /// que l'aperçu d'un vocal cité reprend.
     private var quotePreviewColor: Color {
@@ -523,7 +529,8 @@ struct BubbleQuotedReply: View, Equatable {
         // « Vidéo »), jamais le « Media » en dur d'avant le câblage d'AttachmentKind.
         let fallback = attachmentKind?.shortLabel
             ?? String(localized: "bubble.reply.media", defaultValue: "Médias", bundle: .main)
-        let brut = reply.previewText.isEmpty ? fallback : reply.previewText
+        let shown = QuotedReplyPresentation.displayedPreviewText(for: reply)
+        let brut = shown.isEmpty && quotedContentCard == nil ? fallback : shown
         let coupe = QuotedReplyPresentation.wordTruncated(
             brut,
             maxCharacters: QuotedReplyPresentation.previewCharacterBudget(
@@ -638,6 +645,10 @@ struct BubbleQuotedReply: View, Equatable {
                         // ne l'abandonne pas — les trois peaux la suivent.
                         quotedThumbnail
                             .quotedExtraPieces(reply)
+
+                        if let card = quotedContentCard {
+                            QuotedContentLinkCard(match: card, accentColor: accentHex, isDark: isDark)
+                        }
 
                         HStack(spacing: MeeshySpacing.xs) {
                             // Le glyphe reste la SEULE affordance du média quand

@@ -244,9 +244,10 @@ nonisolated enum RiverConversationMapping {
                 replyPreview: message.sealedForDisplay.replyTo.map(QuotedReplyPresentation.displayed).map {
                     RiverReplyPreview(
                         authorDisplayName: singleLine($0.authorName),
-                        text: singleLine($0.previewText),
+                        text: singleLine(QuotedReplyPresentation.displayedPreviewText(for: $0)),
                         media: RiverQuotedMedia.resolve($0),
-                        capturesBlocked: $0.quotedCapture(quotedMessage: nil).shieldsCapture()
+                        capturesBlocked: $0.quotedCapture(quotedMessage: nil).shieldsCapture(),
+                        contentCard: QuotedReplyPresentation.contentCard(for: $0)
                     )
                 },
                 systemNotice: systemNotice(for: message, viewerId: viewerId, timeString: resolvedTime, text: text),
