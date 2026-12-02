@@ -163,7 +163,7 @@ final class StoryHeaderMenuWiringGuardTests: XCTestCase {
         let effects: [(String, String)] = [
             ("case .fullscreen:", "isFullscreenStorySession.toggle()"),
             ("case .transcript:", "transcriptMenuContent"),
-            ("case .share:", "shareOutsideButton(story: story, group: group)"),
+            ("case .share:", "sendButton(story: story, group: group)"),
             ("case .compose:", "demanderComposer(cible)"),
             ("case .exportVideo:", "showExportShareSheet = true"),
             ("case .imager:", "MessageCardExportPresenter.present(ImagerCardRequest.story("),
@@ -175,15 +175,21 @@ final class StoryHeaderMenuWiringGuardTests: XCTestCase {
         for (marker, effect) in effects {
             XCTAssertTrue(try entryBlock(marker).contains(effect), "\(marker) doit appeler \(effect)")
         }
-        XCTAssertTrue(try header().contains("await StoryOutsideShare.wrapper(story: story, group: group)"))
+        let send = try XCTUnwrap(try header().components(separatedBy: "private func sendButton(").dropFirst().first)
+        let sendBody = String(send.prefix(700))
+        XCTAssertTrue(sendBody.contains("sharedContentWrapper = SharedContentWrapper(subject: .story(id: story.id"),
+                      "« Envoyer » ouvre la vue d'envoi Meeshy, sans lien sortant (#21306)")
+        XCTAssertFalse(sendBody.contains("outgoing:"), "La feuille du système n'est plus présentée depuis le menu.")
+        XCTAssertTrue(sendBody.contains("\"feed.post.send\""))
         XCTAssertTrue(try entryBlock("case .close:").contains("\"common.close\""))
         XCTAssertTrue(try entryBlock("case .exportVideo:").contains("\"story.export.share.title\""))
     }
 
     /// **Le menu ne double pas le rail** (porteur, 2026-10-24) : l'envoi et la
     /// republication vivent dans la feuille Meeshy qu'ouvre « Envoyer ». Seul
-    /// « Partager » (hors Meeshy) revient au menu (porteur 2026-11-01, #14311),
-    /// par `StoryOutsideShare` — la feuille système est présentée par la racine.
+    /// « Partager » (hors Meeshy) revient au menu (porteur 2026-11-01, #14311) —
+    /// et depuis le 2026-12-02 (#21306) cette entrée dit « Envoyer » et ouvre la
+    /// même feuille Meeshy, d'où « Partager » mène hors de Meeshy.
     func test_theMenu_doesNotDuplicateTheRail_orTheMeeshySheet() throws {
         let text = try header()
         for gone in ["story.viewer.share.friend", "mintAndShareStory", "ShareSheet(activityItems:",

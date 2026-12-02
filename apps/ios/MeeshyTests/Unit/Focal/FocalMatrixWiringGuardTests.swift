@@ -191,8 +191,12 @@ final class FocalMatrixWiringGuardTests: XCTestCase {
         }
         let window = String(code[start.lowerBound...].prefix(300))
         XCTAssertTrue(
-            window.contains("content.text?.raw"),
-            "effectiveText doit lire text.raw — le contenu résolu par BubbleContentBuilder (Prisme + bascule manuelle), le même que la bulle"
+            window.contains("content.text?.displayRaw"),
+            "effectiveText doit lire text.displayRaw — le contenu résolu par BubbleContentBuilder (Prisme + bascule manuelle), dont l'adresse montrée par sa carte est retirée (#21306), le même que la bulle"
+        )
+        XCTAssertTrue(
+            try stripped("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+TextBubble.swift").contains("text.displayRaw"),
+            "la bulle lit la même projection que la rangée plate"
         )
         XCTAssertFalse(
             window.contains("preferredContent ??"),
