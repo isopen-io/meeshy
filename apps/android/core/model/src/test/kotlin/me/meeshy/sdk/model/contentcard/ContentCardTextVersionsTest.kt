@@ -51,4 +51,11 @@ class ContentCardTextVersionsTest {
         assertThat(card.textVersions).isEqualTo(ContentCardTextVersions.None)
         assertThat(card.textIn("en")).isEmpty()
     }
+    @Test
+    fun `the card follows the message only once the reader chose a flag on it`() {
+        assertThat(ContentCardTextLanguage.chosen(activeCode = "fr", primaryCode = "fr", secondaryCode = null)).isNull()
+        assertThat(ContentCardTextLanguage.chosen(activeCode = "en", primaryCode = "fr", secondaryCode = null)).isEqualTo("en")
+        assertThat(ContentCardTextLanguage.chosen(activeCode = "fr", primaryCode = "fr", secondaryCode = "de")).isEqualTo("de")
+        assertThat(ContentCardTextLanguage.chosen(activeCode = null, primaryCode = "fr", secondaryCode = null)).isNull()
+    }
 }

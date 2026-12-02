@@ -102,7 +102,7 @@ internal fun PostOptionsButton(
             offered.forEach { action ->
                 val (label, handler) = when (action) {
                     PostAction.Open -> stringResource(R.string.feed_post_open) to { haptics.light(); (onOpen ?: {})() }
-                    PostAction.Share -> stringResource(R.string.feed_action_share) to { haptics.light(); onShare?.invoke(); Unit }
+                    PostAction.Share -> stringResource(R.string.feed_action_send) to { haptics.light(); onShare?.invoke(); Unit }
                     PostAction.CopyLink -> stringResource(R.string.feed_action_copy_link) to { haptics.success(); onCopyLink?.invoke(); Unit }
                     PostAction.CopyText -> stringResource(R.string.feed_action_copy_text) to { haptics.success(); onCopyText?.invoke(); Unit }
                     PostAction.Repost -> stringResource(R.string.feed_action_repost) to { onRepost?.invoke(); Unit }

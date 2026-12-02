@@ -40,3 +40,13 @@ data class ContentCardTextVersions(
         }
     }
 }
+
+/**
+ * **La langue que les drapeaux du MESSAGE ont choisie pour sa carte** (#21338, retour du porteur du 2026-12-02) : le
+ * panneau secondaire ouvert, sinon la langue montrée quand elle n'est plus celle du Prisme. Au repos (`null`), la
+ * description reste celle que le Prisme du lecteur a servie.
+ */
+object ContentCardTextLanguage {
+    fun chosen(activeCode: String?, primaryCode: String?, secondaryCode: String?): String? =
+        secondaryCode ?: activeCode?.takeIf { it != primaryCode }
+}
