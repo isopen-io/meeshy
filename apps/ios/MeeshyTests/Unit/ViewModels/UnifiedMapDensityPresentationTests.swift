@@ -84,8 +84,11 @@ final class UnifiedMapDensityPresentationTests: XCTestCase {
     // MARK: - Les seaux
 
     func test_patches_manyCells_groupIntoABoundedNumberOfBuckets() {
-        let cells = (0..<400).map { index in
-            cell(Double(index), post: 3 + index % 17, reel: 3 + index % 11, story: 3 + index % 7)
+        let cells: [UnifiedMapDensityCell] = (0..<400).map { (index: Int) -> UnifiedMapDensityCell in
+            let posts: Int = 3 + index % 17
+            let reels: Int = 3 + index % 11
+            let stories: Int = 3 + index % 7
+            return cell(Double(index), post: posts, reel: reels, story: stories)
         }
 
         let patches = UnifiedMapDensityLayout.patches(cells, enabled: all, peak: UnifiedMapDensity.peak(cells, enabled: all))
