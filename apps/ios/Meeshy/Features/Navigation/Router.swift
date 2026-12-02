@@ -120,7 +120,7 @@ extension Route {
         case .contacts(let tab, _):
             return tab.title
         case .peopleDiscovery:
-            return String(localized: "route.title.discover", defaultValue: "Découvrir", bundle: .main)
+            return String(localized: "friends.title", defaultValue: "Amis", bundle: .main)
         case .nearbyDiscovery:
             return String(localized: "route.title.nearby", defaultValue: "À proximité", bundle: .main)
         case .communityList:

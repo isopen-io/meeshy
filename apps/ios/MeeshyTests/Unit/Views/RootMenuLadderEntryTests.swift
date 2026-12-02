@@ -16,7 +16,7 @@ final class RootMenuLadderEntryTests: XCTestCase {
     func test_allCases_ordersLadderFromLinksToSettings() {
         XCTAssertEqual(
             RootMenuLadderEntry.allCases,
-            [.game, .links, .notifications, .calls, .discover, .communities, .settings]
+            [.game, .links, .notifications, .calls, .communities, .settings]
         )
     }
 
@@ -33,7 +33,7 @@ final class RootMenuLadderEntryTests: XCTestCase {
 
     func test_ladder_dropsTheGameWhenTheGameIsHidden() {
         XCTAssertEqual(RootMenuLadderEntry.ladder(gameHidden: false), RootMenuLadderEntry.allCases)
-        XCTAssertEqual(RootMenuLadderEntry.ladder(gameHidden: true), [.links, .notifications, .calls, .discover, .communities, .settings])
+        XCTAssertEqual(RootMenuLadderEntry.ladder(gameHidden: true), [.links, .notifications, .calls, .communities, .settings])
     }
 
     func test_chrome_drawsTheFilteredLadder() throws {
@@ -72,12 +72,36 @@ final class RootMenuLadderEntryTests: XCTestCase {
         )
     }
 
+    // MARK: - « Découvrir » a quitté l'échelle (#21316)
+
+    /// La vue Amis s'ouvre par le bouton Amis des en-têtes Chats et Feed ; aucun barreau ne la double.
+    func test_noRung_opensPeopleDiscovery() {
+        XCTAssertFalse(RootMenuLadderEntry.allCases.contains { entry in
+            if case .peopleDiscovery = entry.route { return true }
+            return false
+        })
+    }
+
+    /// La pastille des demandes reçues a suivi : le bouton Amis la porte, l'échelle ne la connaît plus.
+    func test_pendingRequestsBadge_livesOnTheFriendsHeaderButton() throws {
+        let views = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Views")
+        let read: (String) throws -> String = { file in
+            AppSourceGuard.stripComments(try String(contentsOf: views.appendingPathComponent(file), encoding: .utf8))
+        }
+        XCTAssertTrue(try read("FriendsHeaderButton.swift").contains("friendship.pendingReceivedCount"))
+        XCTAssertFalse(try read("RootFloatingChrome.swift").contains("pendingReceivedCount"))
+        XCTAssertFalse(try read("RootMenuLadderEntry.swift").contains("pendingFriendRequests"))
+        XCTAssertTrue(try read("ConversationListHeaderActions.swift").contains("FriendsHeaderButton(chrome: .glass)"))
+    }
+
     // MARK: - Destinations
 
     func test_routes_matchEachRung() {
         XCTAssertEqual(RootMenuLadderEntry.links.route, .links)
         XCTAssertEqual(RootMenuLadderEntry.notifications.route, .notifications)
-        XCTAssertEqual(RootMenuLadderEntry.discover.route, .peopleDiscovery())
         XCTAssertEqual(RootMenuLadderEntry.communities.route, .communityList)
         XCTAssertEqual(RootMenuLadderEntry.settings.route, .settings)
     }
@@ -93,9 +117,8 @@ final class RootMenuLadderEntryTests: XCTestCase {
 
     // MARK: - Badges
 
-    func test_badge_onlyNotificationsAndDiscoverCarryOne() {
+    func test_badge_onlyNotificationsCarryOne() {
         XCTAssertEqual(RootMenuLadderEntry.notifications.badge, .unreadNotifications)
-        XCTAssertEqual(RootMenuLadderEntry.discover.badge, .pendingFriendRequests)
         XCTAssertNil(RootMenuLadderEntry.calls.badge)
         XCTAssertNil(RootMenuLadderEntry.links.badge)
         XCTAssertNil(RootMenuLadderEntry.communities.badge)
