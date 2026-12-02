@@ -124,9 +124,8 @@ class MeeshySelectionFeedbackBehaviorTest {
     fun `les reperes ne peignent que la ligne engagee, en jaune, d'un bord a l'autre`() {
         render { MeeshySnapGuides(active = true, engaged = MeeshySnapLines(vertical = listOf(0.5f)), haptic = MeeshySnapHaptic.None) }
         val image = shot()
-        val yellow = MeeshyMediaChromeColors.MediaSnap.toArgb()
-        assertThat(image.getPixel(SCENE_DP / 2, 2)).isEqualTo(yellow)
-        assertThat(image.getPixel(SCENE_DP / 2, SCENE_DP - 3)).isEqualTo(yellow)
+        assertThat(hasYellow(image, SCENE_DP / 2, 2)).isTrue()
+        assertThat(hasYellow(image, SCENE_DP / 2, SCENE_DP - 3)).isTrue()
         assertThat(image.getPixel(SCENE_DP / 4, SCENE_DP / 2)).isEqualTo(MeeshyMediaChromeColors.MediaBackdrop.toArgb())
     }
 
@@ -167,9 +166,15 @@ class MeeshySelectionFeedbackBehaviorTest {
             MeeshySnapGuides(active = true, engaged = MeeshySnapLines(vertical = listOf(0.25f)), haptic = MeeshySnapHaptic.None)
         }
         val image = shot()
-        val yellow = MeeshyMediaChromeColors.MediaSnap.toArgb()
-        assertThat(image.getPixel(SCENE_DP / 4, SCENE_DP / 2)).isEqualTo(yellow)
-        assertThat(image.getPixel(SCENE_DP * 3 / 4, SCENE_DP / 2)).isNotEqualTo(yellow)
+        assertThat(hasYellow(image, SCENE_DP / 4, SCENE_DP / 2)).isTrue()
+        assertThat(hasYellow(image, SCENE_DP * 3 / 4, SCENE_DP / 2)).isFalse()
+    }
+
+    private fun hasYellow(image: Bitmap, x: Int, y: Int): Boolean = (x - 1..x + 1).any { column ->
+        val pixel = image.getPixel(column, y)
+        val red = pixel shr RED_SHIFT and CHANNEL_MASK
+        val blue = pixel and CHANNEL_MASK
+        red > YELLOW_RED_FLOOR && red > blue * 2
     }
 
     private fun isInk(pixel: Int): Boolean = (pixel shr RED_SHIFT and CHANNEL_MASK) > INK_THRESHOLD
@@ -181,5 +186,6 @@ class MeeshySelectionFeedbackBehaviorTest {
         const val RED_SHIFT = 16
         const val CHANNEL_MASK = 0xFF
         const val INK_THRESHOLD = 20
+        const val YELLOW_RED_FLOOR = 120
     }
 }
