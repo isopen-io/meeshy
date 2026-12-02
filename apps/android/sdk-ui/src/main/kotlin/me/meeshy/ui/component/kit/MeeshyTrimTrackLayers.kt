@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
@@ -42,6 +43,7 @@ import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 
 private const val SHADOW_FEATHER_FACTOR = 0.5f
+private const val HANDLE_SHADOW_OFFSET_DP = 1f
 private const val HUNDREDTHS = 100.0
 private const val SHRINK_STEP = 0.92f
 
@@ -106,8 +108,10 @@ internal fun DrawScope.drawTrimHandle(
     }
     val shadow = recipe.handleShadowColor.fade(alpha)
     val feather = MeeshyTrimTrackRecipe.HANDLE_SHADOW_RADIUS_DP.dp.toPx()
-    drawPath(path, shadow.fade(SHADOW_FEATHER_FACTOR), style = Stroke(width = feather * 2f))
-    drawPath(path, shadow)
+    translate(top = HANDLE_SHADOW_OFFSET_DP.dp.toPx()) {
+        drawPath(path, shadow.fade(SHADOW_FEATHER_FACTOR), style = Stroke(width = feather))
+        drawPath(path, shadow)
+    }
     drawPath(path, recipe.handleColor.fade(alpha))
     val gripWidth = MeeshyTrimTrackRecipe.GRIP_WIDTH_DP.dp.toPx()
     val grip = gripHeight.dp.toPx()

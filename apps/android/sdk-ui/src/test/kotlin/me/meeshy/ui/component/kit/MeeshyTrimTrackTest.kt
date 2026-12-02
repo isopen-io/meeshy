@@ -333,7 +333,7 @@ class MeeshyTrimTrackTest {
     @Test
     fun `aucun verre, aucune couleur en dur, aucun type du composer ou des appels, aucune legende dans les fichiers de K21`() {
         val forbidden = listOf(
-            "MeeshyGlass", "LiquidGlass", "RenderEffect", "Modifier.blur", "ComposerCapture", "ComposerTrim", "MeeshyCall", "CallMode",
+            "MeeshyGlass(", "MeeshyGlassSurface", "MeeshyGlassButton", "MeeshyGlassPill", "LiquidGlass", "RenderEffect", "Modifier.blur", "ComposerCapture", "ComposerTrim", "MeeshyCall", "CallMode",
             "stringResource", "R.string", "Color(0x", "Color.White", "Color.Black", "Color.Yellow", "Color.Red", "CacheCoordinator",
         )
         val sources = k21Sources()

@@ -140,7 +140,7 @@ internal fun ContentK21(state: MeeshyKitCatalogState, isPressed: Boolean) {
             duration = setting.duration,
             minimumSpan = MINIMUM_SPAN,
             timeText = ::sampleText,
-            modifier = Modifier.width(SAMPLE_WIDTH),
+            modifier = Modifier.width(SAMPLE_WIDTH).padding(top = if (state.id == STATE_PRECISION) MeeshySpacing.xxxl else 0.dp),
             keptText = setting.keptLabel?.let { "$it ${sampleText(range.endInclusive - range.start, MeeshyTrimTrackTimeStyle.Clock)}" },
             playhead = if (setting.playhead == null) null else ({ head.doubleValue }),
             onSeek = if (setting.playhead == null) null else ({ head.doubleValue = it }),
