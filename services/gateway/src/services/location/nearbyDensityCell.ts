@@ -26,3 +26,17 @@ export function serveDensityCell(raw: RawDensityCell, minCount: number = NEARBY_
   if (typed < minCount) return { cellLat: raw.cellLat, cellLng: raw.cellLng, count: NEARBY_DENSITY_MASKED_COUNT };
   return { cellLat: raw.cellLat, cellLng: raw.cellLng, count: raw.count, byType };
 }
+
+/**
+ * Les cellules SERVIES, dans un ordre qui ne dit rien de ce que le masque tait : l'agrégation
+ * trie sur le compte brut, donc le rang d'une cellule masquée dirait son compte. Les cellules
+ * au seuil gardent leur ordre (denses d'abord) ; les masquées suivent, dans l'ordre de la grille.
+ */
+export function serveDensityCells(rows: readonly RawDensityCell[], minCount: number = NEARBY_DENSITY_MIN_CELL_COUNT): NearbyDensityCell[] {
+  const served = rows.map((row) => serveDensityCell(row, minCount));
+  const shown = served.filter((cell) => cell.byType !== undefined);
+  const masked = served
+    .filter((cell) => cell.byType === undefined)
+    .sort((a, b) => a.cellLat - b.cellLat || a.cellLng - b.cellLng);
+  return [...shown, ...masked];
+}

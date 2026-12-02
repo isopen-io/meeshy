@@ -11,7 +11,7 @@ import { readerSeparatedFrom } from '../../services/posts/separatedReader';
 import { wireReaderFromRequest, type WireReader } from '../../services/posts/storyEffectsV3';
 import { hoistLocationDeep } from '../../services/location/sharedPlace';
 import { resolveDensityGridStepDegrees } from '../../services/location/geoDiscoverability';
-import { serveDensityCell, type RawDensityCell } from '../../services/location/nearbyDensityCell';
+import { serveDensityCells, type RawDensityCell } from '../../services/location/nearbyDensityCell';
 import { NEARBY_DENSITY_TYPES, nearbyDensityResponseSchema } from '@meeshy/shared/types/nearby-density';
 import { createSocialDiscoveryRateLimitConfig, checkSharedRateLimit, type SharedRateLimitVerdict } from './socialRateLimit';
 import { getCacheStore } from '../../services/CacheStore';
@@ -352,7 +352,7 @@ export function registerNearbyRoutes(
         command as unknown as Prisma.InputJsonObject
       )) as unknown as DensityAggregateResult;
       const rows = raw.cursor?.firstBatch ?? [];
-      const data = rows.slice(0, MAX_DENSITY_CELLS).map((row) => serveDensityCell(row));
+      const data = serveDensityCells(rows.slice(0, MAX_DENSITY_CELLS));
 
       reply.header('Cache-Control', 'private, no-cache');
       return sendSuccess(reply, data);
