@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { ServedProfileDecor } from '@meeshy/shared/types/profile-decor';
 
 import { MeeshyBadge } from '@/components/kit/meeshy-badge';
+import { MeeshyGlass, MeeshyGlassScope } from '@/components/kit/meeshy-glass-tone';
 import { bannerPaint, ProfileBannerDesign, ProfileBannerFrame, useScheme } from '@/components/profile-banner-design';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { countryMarkOf, languageMarksOf } from '@/lib/discover/person-look';
@@ -63,7 +64,11 @@ export function FriendGlass({
     <Tag {...rest} data-friend-glass="" className={className === undefined ? 'friend-glass' : `friend-glass ${className}`} style={{ ...vars, ...style }}>
       <span aria-hidden="true" className="friend-glass__backdrop" />
       {banner === undefined ? null : <FriendBanner banner={banner} accent={accent} />}
-      <span aria-hidden="true" className="friend-glass__pane glass glass-card" />
+      {/* Le verre du kit (ton `theme`, teinte `card` : la matière de `.glass .glass-card`), jamais imbriqué —
+          un verre hôte lui retirerait son flou. */}
+      <MeeshyGlassScope tone="theme" nested={false}>
+        <MeeshyGlass as="span" aria-hidden="true" tone="theme" tint="card" className="friend-glass__pane" />
+      </MeeshyGlassScope>
       {children}
     </Tag>
   );

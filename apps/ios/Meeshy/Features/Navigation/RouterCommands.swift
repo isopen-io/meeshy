@@ -81,6 +81,11 @@ final class RouterCommands {
         router?.openPackShop(domain: domain)
     }
 
+    /// La carte unifiée en plein écran (#21326) — le bouton carte de Chats (#21316) la demande ici.
+    func presentUnifiedMap(_ opening: UnifiedMapOpening) {
+        router?.presentUnifiedMap(opening)
+    }
+
     func openMyPacks() {
         router?.openMyPacks()
     }

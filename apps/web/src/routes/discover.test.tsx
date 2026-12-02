@@ -188,7 +188,7 @@ describe('la carte de verre des suggestions et des demandes (#21354)', () => {
     const card = html.match(/<li [^>]*data-suggestion="[^"]+"[^>]*>/)?.[0] ?? '';
     expect(card).toContain('friend-glass');
     expect(card).toContain('--friend-accent:#E91E63');
-    expect(html).toContain('friend-glass__pane glass glass-card');
+    expect(html).toContain('glass-tone glass glass-card friend-glass__pane');
     expect(html).toContain('data-friend-banner="photo"');
     expect(html).toMatch(/role="img" data-person-country="SN" aria-label="Sénégal"/);
     expect([...html.matchAll(/data-person-language="(\w+)"/g)].map((m) => m[1])).toEqual(['fr', 'pt']);
@@ -199,7 +199,7 @@ describe('la carte de verre des suggestions et des demandes (#21354)', () => {
 
   test('sans carte servie, la suggestion garde le verre à l’accent de la personne, sans en-tête ni marque', () => {
     const html = row();
-    expect(html).toContain('friend-glass__pane glass glass-card');
+    expect(html).toContain('glass-tone glass glass-card friend-glass__pane');
     expect(html).toMatch(/--friend-accent:#[0-9A-F]{6}/i);
     expect(html).not.toContain('data-friend-banner');
     expect(html).not.toContain('data-person-marks');
@@ -212,7 +212,7 @@ describe('la carte de verre des suggestions et des demandes (#21354)', () => {
     );
     [received, sent].forEach((html) => {
       expect(html).toMatch(/<li [^>]*data-friend-glass[^>]*class="friend-glass /);
-      expect(html).toContain('friend-glass__pane glass glass-card');
+      expect(html).toContain('glass-tone glass glass-card friend-glass__pane');
       expect(html).toMatch(/--friend-accent:#[0-9A-F]{6}/i);
       expect(html).not.toContain('data-friend-banner');
       expect(html).not.toContain('data-person-marks');

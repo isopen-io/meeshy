@@ -14,6 +14,10 @@
 #   MEESHY_API_URL  la passerelle (HTTP et socket), ex. https://api.acme.fr
 #                   ou http://10.0.0.5:3000
 #   MEESHY_WEB_URL  l'origine publique des liens partagés, ex. https://chat.acme.fr
+#   MEESHY_UNFURL_GATEWAY_URL  la passerelle que nginx interroge pour l'aperçu
+#                   d'un lien `/l/…` ou d'une publication servi à un robot
+#                   (`nginx.conf` § `$meeshy_unfurl_path`), ex. http://gateway:3000.
+#                   Absente : `https://gate.<hôte demandé>`.
 #
 # Les deux sont facultatives : absentes, l'application déduit la passerelle de
 # l'hôte qui la sert (`gate.<hôte>`, ou `<hôte>:3000` pour une IP) — voir
@@ -52,6 +56,21 @@ add_entry apiUrl MEESHY_API_URL "${MEESHY_API_URL:-}"
 add_entry webUrl MEESHY_WEB_URL "${MEESHY_WEB_URL:-}"
 
 [ -z "$entries" ] && echo "runtime-config: aucune origine déclarée — la passerelle se déduit de l'hôte de la page"
+
+# LE RELAIS DES APERÇUS (nginx) — le résolveur DNS du conteneur (une
+# `proxy_pass` à variable résout à la requête) et la passerelle déclarée.
+UNFURL_FILE="${MEESHY_NGINX_UNFURL_FILE:-/etc/nginx/meeshy-unfurl.conf}"
+unfurl_gateway=$(printf '%s' "${MEESHY_UNFURL_GATEWAY_URL:-}" | tr -d '[:space:]')
+if [ -n "$unfurl_gateway" ] && ! is_origin "$unfurl_gateway"; then
+  echo "runtime-config: MEESHY_UNFURL_GATEWAY_URL invalide ($unfurl_gateway) — attendu une origine http(s)://hôte[:port]" >&2
+  exit 64
+fi
+unfurl_gateway=${unfurl_gateway%/}
+resolvers=$(awk '$1 == "nameserver" { if ($2 ~ /:/) printf " [%s]", $2; else printf " %s", $2 }' /etc/resolv.conf 2>/dev/null || true)
+[ -z "$resolvers" ] && resolvers=" 127.0.0.11"
+printf 'resolver%s valid=60s;\nresolver_timeout 3s;\nmap "" $meeshy_unfurl_gateway_declared {\n    default "%s";\n}\n' "$resolvers" "$unfurl_gateway" > "$UNFURL_FILE.tmp"
+mv "$UNFURL_FILE.tmp" "$UNFURL_FILE"
+echo "runtime-config: aperçus des robots relayés vers ${unfurl_gateway:-https://gate.<hôte>}"
 
 printf '{%s}\n' "$entries" > "$CONFIG_JSON_FILE.tmp"
 mv "$CONFIG_JSON_FILE.tmp" "$CONFIG_JSON_FILE"
