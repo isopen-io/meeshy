@@ -63,7 +63,7 @@ struct RootRouteDestination: View {
             PeopleDiscoveryView(initialTab: initialTab)
                 .navigationBarHidden(true)
         case .nearbyDiscovery(let initialCoordinate):
-            NearbyDiscoveryView(initialCoordinate: initialCoordinate?.coordinate)
+            UnifiedMapFeedDoor(initialCoordinate: initialCoordinate)
                 .navigationBarHidden(true)
         case .communityList:
             CommunityListView(

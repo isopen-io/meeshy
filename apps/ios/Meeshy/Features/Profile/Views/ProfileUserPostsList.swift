@@ -192,7 +192,7 @@ struct ProfileUserPostsList: View {
     @Environment(\.routerCommands) private var router
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
-    @State private var shareableLink: ShareableLink?
+    @State private var sentPost: SharedContentWrapper?
     /// Poste (ou réel) en édition via le menu « … » — parité avec `FeedView`.
     @State private var editingPost: FeedPost?
     /// Poste/réel dont les commentaires sont présentés en feuille — hoisté au
@@ -296,10 +296,7 @@ struct ProfileUserPostsList: View {
         // une requête réseau par carte défilée, soit exactement l'inverse du
         // batching que `ImpressionBatcher` existe pour faire.
         .onDisappear(perform: listDidLeave)
-        .sheet(item: $shareableLink) { link in
-            ShareSheet(activityItems: link.activityItems)
-                .presentationDetents([.medium, .large])
-        }
+        .modifier(MeeshySendSheet(sent: $sentPost))
         .sheet(item: $commentingPost) { post in
             // Même feuille de commentaires que le feed — le bouton commentaire
             // d'un poste OU d'un réel du profil commente sans quitter le profil.
@@ -351,7 +348,7 @@ struct ProfileUserPostsList: View {
             onRepost: { id in Task { await viewModel.toggleRepost(id) } },
             onQuote: quote(post),
             onBookmark: { id in Task { await viewModel.toggleBookmark(id) } },
-            onShare: { id in Task { await share(id) } },
+            onShare: { id in send(id) },
             // L'auteur d'un réel republié ouvre SA fiche à la place de celle-ci ;
             // l'auteur de la liste n'est pas un bouton, sa fiche est déjà là (#18690).
             onTapAuthor: ProfileAuthorTap.action(for: post, listedUserId: userId) { openProfile($0) },
@@ -382,7 +379,7 @@ struct ProfileUserPostsList: View {
             onLike: { id in Task { await viewModel.toggleLike(id) } },
             onRepost: { id in Task { await viewModel.toggleRepost(id) } },
             onQuote: quote(post),
-            onShare: { id in Task { await share(id) } },
+            onShare: { id in send(id) },
             onBookmark: { id in Task { await viewModel.toggleBookmark(id) } },
             onSelectLanguage: { postId, language in
                 // Tap on a flag whose translation isn't loaded yet → request it.
@@ -528,18 +525,11 @@ struct ProfileUserPostsList: View {
 
     // MARK: - Share
 
-    private func share(_ postId: String) async {
-        // `try?` → nil when the request never reached the gateway (offline,
-        // rate-limit). Only bump the optimistic share count when it succeeded —
-        // the gateway increments shareCount on any request that lands, but a
-        // transport failure records nothing, so bumping then would be wrong.
-        let result = try? await PostService.shared.share(postId: postId, platform: "system", generateLink: true)
-        if result != nil { viewModel.bumpShare(postId) }
-        // Always surface a shareable URL (tracked when minted, canonical web URL
-        // otherwise) so the user is never stuck with nothing to share.
-        let resolved = result?.shortUrl ?? "\(ShareableLink.webBaseURL)/feeds/post/\(postId)"
-        guard let url = URL(string: resolved) else { return }
-        shareableLink = ShareableLink(url: url, fileSource: viewModel.posts.first(where: { $0.id == postId }).map(ShareFileSource.post))
+    /// « Envoyer » ouvre la vue d'envoi Meeshy, d'où « Partager » mène hors de
+    /// Meeshy (#21306) — comme le fil (`RootViewComponents.sendPost`).
+    private func send(_ postId: String) {
+        guard let post = viewModel.posts.first(where: { $0.id == postId }) else { return }
+        sentPost = SharedContentWrapper(subject: .publication(post))
     }
 
     // MARK: - End of content

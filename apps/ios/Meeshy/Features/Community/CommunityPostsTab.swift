@@ -17,8 +17,8 @@ struct CommunityPostsTab: View {
     /// Publication citée depuis son bouton Repost (#15911).
     @State private var quotedPost: FeedPost?
     @Environment(\.meeshyQuoteComposerHost) private var quoteHost
-    /// Lien présenté par « Partager » du menu ⋯ (#15994).
-    @State private var shareableLink: ShareableLink?
+    /// Publication envoyée par « Envoyer » du menu ⋯ : la vue d'envoi Meeshy, où « Partager » mène dehors (#21306).
+    @State private var sentPost: SharedContentWrapper?
 
     init(communityId: String, onCreatePost: (() -> Void)? = nil) {
         _viewModel = StateObject(wrappedValue: CommunityPostsViewModel(
@@ -36,10 +36,7 @@ struct CommunityPostsTab: View {
             .task { await viewModel.load() }
             .onDisappear { Task { await viewModel.flushImpressions() } }
             .modifier(QuoteComposerCover(quoted: $quotedPost, host: quoteHost))
-            .sheet(item: $shareableLink) { link in
-                ShareSheet(activityItems: link.activityItems)
-                    .presentationDetents([.medium, .large])
-            }
+            .modifier(MeeshySendSheet(sent: $sentPost))
     }
 
     @ViewBuilder
@@ -100,7 +97,7 @@ struct CommunityPostsTab: View {
                     onLike: { id in Task { await viewModel.toggleLike(id) } },
                     onRepost: { id in Task { await viewModel.toggleRepost(id) } },
                     onQuote: quoteHost == nil ? nil : { _ in quotedPost = post },
-                    onShare: { id in Task { shareableLink = await viewModel.shareLink(for: id) } },
+                    onShare: { _ in sentPost = SharedContentWrapper(subject: .publication(post)) },
                     onBookmark: { id in Task { await viewModel.toggleBookmark(id) } },
                     onTapPost: { tapped in open(tapped) }
                 )
