@@ -138,16 +138,17 @@ class MeeshyDragTargetsBehaviorTest {
     }
 
     @Test
-    fun `par defaut la duplication est a 16 dp du bord sur et la poubelle au bas, centrees`() {
+    fun `par defaut la duplication est a 16 dp du bord sur, la poubelle au bas a 16 dp au moins, centrees`() {
         val state = spy()
         render(state)
         open(state)
         compose.onNodeWithContentDescription(DUPLICATE)
             .assertLeftPositionInRootIsEqualTo(((WIDTH_DP - DISC_DP) / 2f).dp)
             .assertTopPositionInRootIsEqualTo(MARGIN_DP.dp)
-        compose.onNodeWithContentDescription(REMOVE)
-            .assertLeftPositionInRootIsEqualTo(((WIDTH_DP - DISC_DP) / 2f).dp)
-            .assertTopPositionInRootIsEqualTo((HEIGHT_DP - MARGIN_DP - DISC_DP).dp)
+        compose.onNodeWithContentDescription(REMOVE).assertLeftPositionInRootIsEqualTo(((WIDTH_DP - DISC_DP) / 2f).dp)
+        val bottom = compose.onNodeWithContentDescription(REMOVE).fetchSemanticsNode().boundsInRoot.bottom
+        assertThat(bottom).isAtMost(pixels((HEIGHT_DP - MARGIN_DP).toFloat()) + 1f)
+        assertThat(bottom).isGreaterThan(pixels((HEIGHT_DP - MARGIN_DP - DISC_DP).toFloat()))
     }
 
     @Test

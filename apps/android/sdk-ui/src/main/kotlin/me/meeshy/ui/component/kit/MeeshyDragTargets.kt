@@ -9,7 +9,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -41,6 +40,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
@@ -50,7 +51,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import kotlin.math.roundToInt
@@ -148,7 +149,8 @@ private data class DragTargetsFrame(val size: Size, val origin: Offset, val safe
 
 /**
  * Le calque des disques, présent dans l'arbre seulement pendant un glisser (et le temps de sa sortie). Le nœud qui mesure
- * n'est jamais mis à l'échelle : seul son contenu l'est, pour que l'apparition ne déplace pas les centres mesurés.
+ * n'est jamais mis à l'échelle : seul son contenu l'est, pour que l'apparition ne déplace pas les centres mesurés. Les
+ * disques se posent en coordonnées ABSOLUES (`place`, jamais `placeRelative`) : une scène est un média, sans miroir en RTL.
  */
 @Composable
 private fun MeeshyDragTargetsLayer(
@@ -199,8 +201,24 @@ private fun MeeshyDragTargetsLayer(
                 )
             },
     ) {
-        Box(
-            Modifier
+        val side = (MeeshyDragTargetsRecipe.DIAMETER_DP * density.density).roundToInt()
+        Layout(
+            content = {
+                listOf(MeeshyDragTarget.Duplicate to duplicateGlyph, MeeshyDragTarget.Remove to removeGlyph).forEach { (target, glyph) ->
+                    if (target in centers) {
+                        MeeshyDragTargetDisc(
+                            target = target,
+                            isHot = hovered == target,
+                            name = labels.name(target, isHot = hovered == target),
+                            tone = tone,
+                            reduceMotion = reduceMotion,
+                            glyph = glyph,
+                            modifier = Modifier.layoutId(target),
+                        )
+                    }
+                }
+            },
+            modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     val appearing = presence.value.coerceIn(0f, 1f)
@@ -210,22 +228,13 @@ private fun MeeshyDragTargetsLayer(
                     scaleY = scale
                     alpha = appearing
                 },
-        ) {
-            val radius = MeeshyDragTargetsRecipe.DIAMETER_DP / 2f * density.density
-            listOf(
-                Triple(MeeshyDragTarget.Duplicate, duplicateGlyph, centers[MeeshyDragTarget.Duplicate]),
-                Triple(MeeshyDragTarget.Remove, removeGlyph, centers[MeeshyDragTarget.Remove]),
-            ).forEach { (target, glyph, center) ->
-                if (center != null) {
-                    MeeshyDragTargetDisc(
-                        target = target,
-                        isHot = hovered == target,
-                        name = labels.name(target, isHot = hovered == target),
-                        tone = tone,
-                        reduceMotion = reduceMotion,
-                        glyph = glyph,
-                        modifier = Modifier.absoluteOffset { IntOffset((center.x - radius).roundToInt(), (center.y - radius).roundToInt()) },
-                    )
+        ) { measurables, constraints ->
+            val placeables = measurables.mapNotNull { measurable ->
+                (measurable.layoutId as? MeeshyDragTarget)?.let { it to measurable.measure(Constraints.fixed(side, side)) }
+            }
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                placeables.forEach { (target, placeable) ->
+                    centers[target]?.let { placeable.place((it.x - side / 2f).roundToInt(), (it.y - side / 2f).roundToInt()) }
                 }
             }
         }

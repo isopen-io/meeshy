@@ -82,11 +82,12 @@ public object MeeshyDragTargetsRule {
 
     /**
      * Ce que la vue recouvre d'un inset de la fenêtre : un inset se compte depuis le bord de la FENÊTRE, la vue peut en
-     * être éloignée de [distanceToEdge]. Une mesure non finie ne recouvre rien.
+     * être éloignée de [distanceToEdge]. Une vue qui déborde de la fenêtre (distance négative) recouvre l'inset en entier,
+     * jamais plus. Une mesure non finie ne recouvre rien.
      */
     public fun overlap(inset: Float, distanceToEdge: Float): Float {
         if (!inset.isFinite() || !distanceToEdge.isFinite()) return 0f
-        return (inset - distanceToEdge).coerceAtLeast(0f)
+        return (inset - distanceToEdge.coerceAtLeast(0f)).coerceAtLeast(0f)
     }
 
     public fun distance(first: Offset, second: Offset): Float =

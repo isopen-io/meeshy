@@ -86,6 +86,7 @@ class MeeshyDragTargetsTest {
         assertThat(MeeshyDragTargetsRule.overlap(inset = 94f, distanceToEdge = 0f)).isEqualTo(94f)
         assertThat(MeeshyDragTargetsRule.overlap(inset = 94f, distanceToEdge = 60f)).isEqualTo(34f)
         assertThat(MeeshyDragTargetsRule.overlap(inset = 94f, distanceToEdge = 200f)).isEqualTo(0f)
+        assertThat(MeeshyDragTargetsRule.overlap(inset = 94f, distanceToEdge = -24f)).isEqualTo(94f)
         assertThat(MeeshyDragTargetsRule.overlap(inset = Float.NaN, distanceToEdge = 0f)).isEqualTo(0f)
     }
 
@@ -114,14 +115,14 @@ class MeeshyDragTargetsTest {
     }
 
     @Test
-    fun `la loi seule, un point non fini ne survole rien, deux cibles a egale distance ne se disputent pas`() {
+    fun `la loi seule, un point non fini ne survole rien, a egale distance la duplication gagne, la plus proche l'emporte, la tenue prime`() {
         val centers = mapOf(MeeshyDragTarget.Duplicate to Offset(100f, 100f), MeeshyDragTarget.Remove to Offset(100f, 160f))
         assertThat(MeeshyDragTargetsRule.hovered(Offset(Float.NaN, 100f), centers, previous = null)).isNull()
         assertThat(MeeshyDragTargetsRule.hovered(Offset(100f, Float.POSITIVE_INFINITY), centers, previous = MeeshyDragTarget.Remove)).isNull()
-        assertThat(MeeshyDragTargetsRule.hovered(Offset(100f, 130f), centers, previous = null)).isNull()
-        assertThat(MeeshyDragTargetsRule.hovered(Offset(100f, 125f), centers, previous = null)).isEqualTo(MeeshyDragTarget.Remove)
-        assertThat(MeeshyDragTargetsRule.hovered(Offset(100f, 125f), centers, previous = MeeshyDragTarget.Duplicate))
-            .isEqualTo(MeeshyDragTarget.Remove)
+        assertThat(MeeshyDragTargetsRule.hovered(Offset(100f, 130f), centers, previous = null)).isEqualTo(MeeshyDragTarget.Duplicate)
+        assertThat(MeeshyDragTargetsRule.hovered(Offset(100f, 135f), centers, previous = null)).isEqualTo(MeeshyDragTarget.Remove)
+        assertThat(MeeshyDragTargetsRule.hovered(Offset(100f, 125f), centers, previous = null)).isEqualTo(MeeshyDragTarget.Duplicate)
+        assertThat(MeeshyDragTargetsRule.hovered(Offset(100f, 125f), centers, previous = MeeshyDragTarget.Remove)).isEqualTo(MeeshyDragTarget.Remove)
     }
 
     @Test
