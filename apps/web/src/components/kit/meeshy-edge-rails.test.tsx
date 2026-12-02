@@ -309,6 +309,59 @@ describe('deux rails courts : ce qu’on voit', () => {
     expect(played).toEqual([]);
   });
 
+  test('la pastille « porte déjà » a la taille et le retrait de la recette, au coin du disque', () => {
+    const container = mount(<MeeshyEdgeRails leading={specOf({ entries: [meeshyEdgeRailEntryItem(item('dotted', { showsCarriedDot: true, value: '3' }))] })} onAction={noop} />);
+    const dot = container.querySelector<HTMLElement>('.kit-btn__badge > .kit-rail__dot');
+    expect(dot?.style.getPropertyValue('--kit-rail-dot')).toBe(`${MEESHY_EDGE_RAILS_RECIPE.carriedDotSide}px`);
+    expect(dot?.style.getPropertyValue('--kit-rail-dot-inset')).toBe(`${MEESHY_EDGE_RAILS_RECIPE.carriedDotInset}px`);
+  });
+
+  test('un rail trop haut défile : ses bords cachés s’effacent, le fondu suit le défilement, rien quand tout tient', () => {
+    const container = mount(<MeeshyEdgeRails leading={specOf({ entries: itemsOf('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h') })} onAction={noop} />);
+    const scroll = container.querySelector<HTMLElement>('.kit-rail__scroll') as HTMLElement;
+    const metrics = { scrollHeight: 400, clientHeight: 200, scrollTop: 0 };
+    for (const key of Object.keys(metrics) as (keyof typeof metrics)[]) {
+      Object.defineProperty(scroll, key, { configurable: true, get: () => metrics[key] });
+    }
+    const fades = (): readonly string[] => [scroll.style.getPropertyValue('--kit-rail-fade-start'), scroll.style.getPropertyValue('--kit-rail-fade-end')];
+    const fade = `${MEESHY_EDGE_RAILS_RECIPE.edgeFade}px`;
+    act(() => scroll.dispatchEvent(new Event('scroll')));
+    expect(scroll.hasAttribute('data-scrolls')).toBe(true);
+    expect(fades()).toEqual(['0px', fade]);
+    metrics.scrollTop = 100;
+    act(() => scroll.dispatchEvent(new Event('scroll')));
+    expect(fades()).toEqual([fade, fade]);
+    metrics.scrollTop = 200;
+    act(() => scroll.dispatchEvent(new Event('scroll')));
+    expect(fades()).toEqual([fade, '0px']);
+    metrics.scrollHeight = 200;
+    metrics.scrollTop = 0;
+    act(() => scroll.dispatchEvent(new Event('scroll')));
+    expect(scroll.hasAttribute('data-scrolls')).toBe(false);
+    expect(fades()).toEqual(['0px', '0px']);
+  });
+
+  test('défiler sans franchir un bord n’écrit rien sur l’élément', () => {
+    const container = mount(<MeeshyEdgeRails leading={specOf({ entries: itemsOf('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h') })} onAction={noop} />);
+    const scroll = container.querySelector<HTMLElement>('.kit-rail__scroll') as HTMLElement;
+    const metrics = { scrollHeight: 400, clientHeight: 200, scrollTop: 50 };
+    for (const key of Object.keys(metrics) as (keyof typeof metrics)[]) {
+      Object.defineProperty(scroll, key, { configurable: true, get: () => metrics[key] });
+    }
+    act(() => scroll.dispatchEvent(new Event('scroll')));
+    const writes: string[] = [];
+    const setProperty = scroll.style.setProperty.bind(scroll.style);
+    scroll.style.setProperty = (name: string, value: string | null, priority?: string) => {
+      writes.push(name);
+      setProperty(name, value, priority);
+    };
+    metrics.scrollTop = 60;
+    act(() => scroll.dispatchEvent(new Event('scroll')));
+    metrics.scrollTop = 70;
+    act(() => scroll.dispatchEvent(new Event('scroll')));
+    expect(writes).toEqual([]);
+  });
+
   test('un bouton estompé reste touchable', () => {
     const calls: string[] = [];
     const container = mount(<MeeshyEdgeRails leading={specOf({ entries: [meeshyEdgeRailEntryItem(item('a', { isDimmed: true })), ...itemsOf('b')] })} onAction={(id) => calls.push(id)} />);
@@ -578,6 +631,12 @@ describe('libellés : ils restent, ils se grisent', () => {
     expect(buttons(container).map((button) => button.getAttribute('aria-label'))).toEqual(['Ajouter Dupliquer', 'Ajouter Retirer', 'Annuler', 'Rétablir']);
   });
 
+  test('le pied ne défile jamais : il vit hors de ce qui défile', () => {
+    const container = mount(rails(labeled('regular'), 'shown', { foot: [item('undo', { label: 'Annuler' })] }));
+    expect(container.querySelector('.kit-rail__scroll .kit-rail__foot')).toBeNull();
+    expect(container.querySelector('.kit-rail--labeled > .kit-rail__foot')).not.toBeNull();
+  });
+
   test('un pied sans bouton n’est pas dessiné', () => {
     expect(mount(rails(labeled('regular'), 'shown', { foot: [] })).querySelector('.kit-rail__foot')).toBeNull();
   });
@@ -623,6 +682,28 @@ describe('libellés : ils restent, ils se grisent', () => {
     expect(dim?.getAttribute('aria-hidden')).toBe('true');
     expect(motionOf(container)?.hasAttribute('data-away')).toBe(false);
     expect(dimOf(mount(rails(labeled('narrow'), 'shown')))?.hasAttribute('inert')).toBe(false);
+  });
+
+  test('l’emplacement de l’hôte se tait avec son rail : grisé ou rangé, il ne sert ni toucher ni lecture', () => {
+    const states: readonly [MeeshyEdgeRailsPresentation, MeeshyEdgeRailsVisibility][] = [
+      ['compact', 'dimmed'],
+      [labeled('regular'), 'dimmed'],
+      [labeled('regular'), 'hidden'],
+    ];
+    const silenced = states.map(([presentation, visibility]) => {
+      const container = mount(
+        <MeeshyEdgeRails
+          leading={specOf({ entries: [meeshyEdgeRailEntryCustom('paste'), ...itemsOf('a')] })}
+          presentation={presentation}
+          visibility={visibility}
+          custom={(id) => <button type="button">{id}</button>}
+          onAction={noop}
+        />,
+      );
+      const slot = [...container.querySelectorAll('button')].find((button) => button.textContent === 'paste');
+      return slot?.closest('[inert][aria-hidden="true"]') !== null && slot !== undefined;
+    });
+    expect(silenced).toEqual([true, true, true]);
   });
 
   test('hidden en libellé : la place reste, rien n’est lu ni touché', () => {
