@@ -74,6 +74,11 @@ describe('selectDailySuggestions — les raisons', () => {
       displayName: 'ada',
       avatarUrl: 'https://cdn/a.png',
       reasons: [{ kind: 'in-your-contacts' }],
+      languages: ['pt'],
+      countryCode: null,
+      bannerUrl: null,
+      accentColor: null,
+      profileDecor: { avatarRing: null, banner: null, bannerFrame: null },
     });
   });
 

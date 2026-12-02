@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import {
   FRIEND_SUGGESTION_REASON_KINDS,
   mayCrossAgeClass,
+  EMPTY_FRIEND_SUGGESTION_DECOR,
   type FriendSuggestion,
+  type FriendSuggestionDecor,
   type FriendSuggestionReason,
   type FriendSuggestionReasonKind,
 } from '@meeshy/shared/types/friend-suggestions';
@@ -52,6 +54,13 @@ export type DailyCandidate = {
   readonly username: string;
   readonly displayName: string | null;
   readonly avatar: string | null;
+  /** Ce que la fiche publique montre déjà ; absent = carte nue. */
+  readonly look?: {
+    readonly countryCode: string | null;
+    readonly bannerUrl: string | null;
+    readonly accentColor: string | null;
+    readonly profileDecor: FriendSuggestionDecor;
+  };
   readonly languages: readonly string[];
   readonly ageClass: AgeClass;
   readonly active: boolean;
@@ -139,6 +148,11 @@ const served = (candidate: DailyCandidate, reasons: readonly FriendSuggestionRea
   displayName: candidate.displayName || candidate.username,
   avatarUrl: candidate.avatar ?? null,
   reasons: [...reasons],
+  languages: [...candidate.languages],
+  countryCode: candidate.look?.countryCode ?? null,
+  bannerUrl: candidate.look?.bannerUrl ?? null,
+  accentColor: candidate.look?.accentColor ?? null,
+  profileDecor: candidate.look?.profileDecor ?? EMPTY_FRIEND_SUGGESTION_DECOR,
 });
 
 /**

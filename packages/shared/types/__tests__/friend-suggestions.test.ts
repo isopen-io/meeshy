@@ -83,6 +83,26 @@ describe('FriendSuggestionSchema', () => {
     expect(FriendSuggestionSchema.safeParse(suggestion({ lastActiveAt: '2026-12-02T10:00:00.000Z' })).success).toBe(false);
   });
 
+  it('porte de quoi dessiner la carte : langues, pays, bannière, accent, décor', () => {
+    const parsed = FriendSuggestionSchema.parse(
+      suggestion({
+        languages: ['fr', 'en'],
+        countryCode: 'PT',
+        bannerUrl: 'https://cdn/b.jpg',
+        accentColor: '#6366F1',
+        profileDecor: { avatarRing: { pack: 'aurora', item: 'ring', origin: 'official', contract: null }, banner: null, bannerFrame: null },
+      }),
+    );
+    expect(parsed.countryCode).toBe('PT');
+    expect(parsed.profileDecor.avatarRing?.pack).toBe('aurora');
+  });
+
+  it('rend une carte nue quand rien n’est servi', () => {
+    const parsed = FriendSuggestionSchema.parse(suggestion());
+    expect(parsed).toMatchObject({ languages: [], countryCode: null, bannerUrl: null, accentColor: null });
+    expect(parsed.profileDecor).toEqual({ avatarRing: null, banner: null, bannerFrame: null });
+  });
+
   it('refuse une suggestion sans raison', () => {
     expect(FriendSuggestionSchema.safeParse(suggestion({ reasons: [] })).success).toBe(false);
   });

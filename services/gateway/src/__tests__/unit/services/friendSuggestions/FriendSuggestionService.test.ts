@@ -179,6 +179,21 @@ describe('FriendSuggestionService.today — les candidats et leurs raisons', () 
     ]);
   });
 
+  it('sert de quoi dessiner la carte : langues, bannière, et le pays seulement s’il diffère de celui du lecteur', async () => {
+    const w = world();
+    w.db.user.rows[0]!.registrationCountry = 'FR';
+    const abroad = w.user(10, { registrationCountry: 'pt', regionalLanguage: 'pt', banner: 'https://cdn/b.jpg' });
+    const sameCountry = w.user(11, { registrationCountry: 'FR' });
+    [abroad, sameCountry].forEach((id) => w.contact(VIEWER, id));
+
+    const served = (await w.service.today(VIEWER, NOW))!.suggestions;
+    const card = (id: string) => served.find((s) => s.id === id)!;
+
+    expect(card(abroad)).toMatchObject({ countryCode: 'PT', languages: ['fr', 'pt'], bannerUrl: 'https://cdn/b.jpg' });
+    expect(card(sameCountry).countryCode).toBeNull();
+    expect(FriendSuggestionsResponseSchema.safeParse(await w.service.today(VIEWER, NOW)).success).toBe(true);
+  });
+
   it('dit le jour, la taille visée et l’heure du prochain renouvellement', async () => {
     const w = world();
     Array.from({ length: 12 }, (_, index) => w.contact(VIEWER, w.user(20 + index)));

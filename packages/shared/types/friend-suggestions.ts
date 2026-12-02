@@ -56,6 +56,33 @@ export const FriendSuggestionReasonSchema = z.discriminatedUnion('kind', [
 ]);
 export type FriendSuggestionReason = z.infer<typeof FriendSuggestionReasonSchema>;
 
+const SuggestionDecorItemSchema = z
+  .object({
+    pack: z.string(),
+    item: z.string(),
+    origin: z.enum(['builtin', 'official', 'community']),
+    contract: z.string().nullable(),
+  })
+  .strict();
+
+/** Le décor équipé de la personne, tel que sa fiche publique le sert déjà (`profile-decor.ts`). */
+export const FriendSuggestionDecorSchema = z
+  .object({
+    avatarRing: SuggestionDecorItemSchema.nullable(),
+    banner: SuggestionDecorItemSchema.nullable(),
+    bannerFrame: SuggestionDecorItemSchema.nullable(),
+  })
+  .strict();
+export type FriendSuggestionDecor = z.infer<typeof FriendSuggestionDecorSchema>;
+
+export const EMPTY_FRIEND_SUGGESTION_DECOR: FriendSuggestionDecor = { avatarRing: null, banner: null, bannerFrame: null };
+
+/**
+ * Une personne proposée, avec de quoi dessiner sa carte : ce que sa fiche
+ * publique montre déjà (langues déclarées, bannière, couleur d'accent, décor),
+ * et son pays seulement quand il diffère de celui du lecteur. Jamais de
+ * présence.
+ */
 export const FriendSuggestionSchema = z
   .object({
     id: z.string(),
@@ -63,6 +90,11 @@ export const FriendSuggestionSchema = z
     displayName: z.string(),
     avatarUrl: z.string().nullable(),
     reasons: z.array(FriendSuggestionReasonSchema).min(1),
+    languages: z.array(z.string()).default([]),
+    countryCode: z.string().length(2).nullable().default(null),
+    bannerUrl: z.string().nullable().default(null),
+    accentColor: z.string().nullable().default(null),
+    profileDecor: FriendSuggestionDecorSchema.default(EMPTY_FRIEND_SUGGESTION_DECOR),
   })
   .strict();
 export type FriendSuggestion = z.infer<typeof FriendSuggestionSchema>;

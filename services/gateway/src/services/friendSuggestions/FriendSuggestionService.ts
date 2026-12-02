@@ -4,6 +4,7 @@ import {
   FRIEND_SUGGESTION_COOLDOWN_DAYS,
   FriendSuggestionReasonSchema,
   dailyRandomPickCount,
+  EMPTY_FRIEND_SUGGESTION_DECOR,
   dailySuggestionQuota,
   friendSuggestionDay,
   type FriendSuggestion,
@@ -11,6 +12,9 @@ import {
   type FriendSuggestionsResponse,
 } from '@meeshy/shared/types/friend-suggestions';
 import { blockedIdsAroundViewer, contactLookupScope } from '../ContactDirectoryService';
+import { servedProfileAccentColor } from '@meeshy/shared/utils/profile-accent';
+import { servedProfileDecor } from '../appearance/profileDecor';
+import { startupPackIndex } from '../packs/PackIndex';
 import { amisAcceptes, amisEnCommunParCompte } from '../friendship';
 import { ageClassOf, findGlobalConversationId, recentGlobalRoomSenderIds } from '../onboarding/OnboardingService';
 import { keepDiscoverable } from '../profile-discoverability';
@@ -77,6 +81,12 @@ const PROFILE_SELECT = {
   birthDate: true,
   systemLanguage: true,
   regionalLanguage: true,
+  registrationCountry: true,
+  banner: true,
+  profileAccentColor: true,
+  equippedAvatarRing: true,
+  equippedBanner: true,
+  equippedBannerFrame: true,
 } as const;
 
 type ProfileRow = {
@@ -87,6 +97,21 @@ type ProfileRow = {
   birthDate: Date | null;
   systemLanguage: string;
   regionalLanguage: string | null;
+  registrationCountry?: string | null;
+  banner?: string | null;
+  profileAccentColor?: string | null;
+  equippedAvatarRing?: string | null;
+  equippedBanner?: string | null;
+  equippedBannerFrame?: string | null;
+};
+
+const COUNTRY_CODE = /^[A-Za-z]{2}$/;
+
+/** Le pays d'une personne proposée ne se dit que s'il diffère de celui du lecteur. */
+const countryWorthShowing = (candidate: string | null | undefined, viewer: string | null): string | null => {
+  if (!candidate || !COUNTRY_CODE.test(candidate)) return null;
+  const code = candidate.toUpperCase();
+  return code === viewer ? null : code;
 };
 
 type JournalRow = {
@@ -104,6 +129,7 @@ type ViewerContext = {
   readonly blockedIds: readonly string[];
   readonly quota: number;
   readonly now: Date;
+  readonly country: string | null;
 };
 
 export type DismissOutcome = 'dismissed' | 'not-found';
@@ -228,6 +254,7 @@ export class FriendSuggestionService {
       blockedIds,
       quota: dailySuggestionQuota({ friendCount: friendIds.length, pendingSentCount, platformUserCount }),
       now,
+      country: row.registrationCountry?.toUpperCase() ?? null,
     };
   }
 
@@ -399,6 +426,19 @@ export class FriendSuggestionService {
         username: row.username,
         displayName: row.displayName,
         avatar: row.avatar,
+        look: {
+          countryCode: countryWorthShowing(row.registrationCountry, context.country),
+          bannerUrl: row.banner ?? null,
+          accentColor: servedProfileAccentColor(row.profileAccentColor),
+          profileDecor: {
+            ...EMPTY_FRIEND_SUGGESTION_DECOR,
+            ...servedProfileDecor(startupPackIndex(), {
+              equippedAvatarRing: row.equippedAvatarRing,
+              equippedBanner: row.equippedBanner,
+              equippedBannerFrame: row.equippedBannerFrame,
+            }),
+          },
+        },
         languages: languagesOf(row),
         ageClass: ageClassOf(row.birthDate, context.now),
         active: true,
