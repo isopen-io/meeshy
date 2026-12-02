@@ -180,6 +180,27 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
         XCTAssertFalse(card(pin(circle: .close)).overflow.contains(.history))
     }
 
+    func test_make_bloodCircle_overflowOffersBatteryPull() {
+        XCTAssertTrue(card(pin(circle: .blood)).overflow.contains(.pullBattery),
+                      "la planche range « relever la batterie » derrière ⋯ pour un Sang")
+    }
+
+    func test_make_belowBlood_overflowHasNoBatteryPull() {
+        let circles: [RelationLevel?] = [nil, .friend, .close]
+
+        circles.forEach { circle in
+            XCTAssertFalse(card(pin(circle: circle)).overflow.contains(.pullBattery),
+                           "le relevé à la demande n'est ouvert qu'au Sang : \(String(describing: circle))")
+        }
+    }
+
+    func test_make_bloodCircleOffline_overflowDropsBatteryPull() {
+        let model = card(pin(circle: .blood), isOffline: true)
+
+        XCTAssertFalse(model.overflow.contains(.pullBattery), "une demande de relevé ne part pas hors ligne")
+        XCTAssertTrue(model.overflow.contains(.history))
+    }
+
     func test_make_offline_overflowDropsAskExtend() {
         let model = card(pin(circle: .friend), isOffline: true, served: UnifiedMapCardServed(canAskExtend: true))
 
@@ -214,7 +235,7 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
     func test_signals_personNoLongerFollowed_dropsItsValues() {
         let batteries = CurrentValueSubject<BatteryReaderState?, Never>(battery())
         let sut = UnifiedMapPeopleSignals(battery: { _ in batteries.eraseToAnyPublisher() },
-                                          listening: { _ in Just(nil).eraseToAnyPublisher() })
+                                          listening: { _ in Just<AvatarListening?>(nil).eraseToAnyPublisher() })
         sut.follow(["awa"])
 
         sut.follow(["leo"])
@@ -227,9 +248,9 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
         let sut = UnifiedMapPeopleSignals(
             battery: { _ in
                 subscriptions += 1
-                return Just(nil).eraseToAnyPublisher()
+                return Just<BatteryReaderState?>(nil).eraseToAnyPublisher()
             },
-            listening: { _ in Just(nil).eraseToAnyPublisher() })
+            listening: { _ in Just<AvatarListening?>(nil).eraseToAnyPublisher() })
 
         sut.follow(["awa"])
         sut.follow(["awa"])
