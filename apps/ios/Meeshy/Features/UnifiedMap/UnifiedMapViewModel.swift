@@ -37,6 +37,9 @@ final class UnifiedMapViewModel: ObservableObject {
     @Published private(set) var isLocationRefused = false
     @Published private(set) var isOffline: Bool
     @Published private(set) var peopleState: LoadState = .idle
+    /// Le cadre vers lequel la carte vole quand une personne est choisie : elle, et moi si ma position est connue.
+    /// Son jeton change à chaque choix, même répété (la carte a pu être déplacée entre-temps).
+    @Published private(set) var peopleFocus: LocationMapFocus?
     @Published private(set) var publicationsState: LoadState = .idle
 
     let people: SharedLocationsMapViewModel
@@ -127,6 +130,7 @@ final class UnifiedMapViewModel: ObservableObject {
               let cell = UnifiedMapDensityLayout.hit(point, cells: cells, cellSize: cellSize, enabled: enabledKinds)
         else {
             touched(.emptyMap)
+            deselect()
             return
         }
         openZone(UnifiedMapZone(cell: cell, cellSize: cellSize))
@@ -167,6 +171,12 @@ final class UnifiedMapViewModel: ObservableObject {
         focus = focus.after(touch)
         guard let personId, touch == .person || touch == .rail else { return }
         select(personId)
+    }
+
+    /// Toucher la carte à vide ou tirer les fiches vers le bas : plus personne n'est choisi, le focus reste.
+    func deselect() {
+        selectedPersonId = nil
+        selectionWasSeen = false
     }
 
     /// Le balayage de la fiche : la personne voisine dans l'ordre du rail ; en bout de rail, la fiche résiste.
@@ -351,14 +361,29 @@ final class UnifiedMapViewModel: ObservableObject {
     private func select(_ personId: String) {
         selectedPersonId = personId
         selectionWasSeen = pins.contains { $0.id == personId }
+        fly(to: personId)
     }
+
+    /// Cadre la personne et moi. Une personne sans position servie ne déplace pas la carte.
+    private func fly(to personId: String) {
+        guard let pin = pins.first(where: { $0.id == personId }) else { return }
+        let mine: LocationMapSpot? = myPosition.map { (latitude: $0.latitude, longitude: $0.longitude, radiusMeters: 0) }
+        let hers: LocationMapSpot? = (latitude: pin.latitude, longitude: pin.longitude, radiusMeters: pin.radiusMeters)
+        let spots: [LocationMapSpot] = [hers, mine].compactMap { $0 }
+        guard let region = LocationMapRegion.fitting(spots, margin: Self.personFocusMargin) else { return }
+        peopleFocus = LocationMapFocus(region: region, token: (peopleFocus?.token ?? 0) + 1)
+    }
+
+    private static let personFocusMargin = 1.8
 
     /// La personne choisie s'efface quand son partage FINIT — vue puis disparue, ou absente du premier relevé abouti.
     /// Sur un magasin encore froid, la personne d'entrée (notification, « Voir sur la carte ») attend ce relevé.
     private func reconcileSelection() {
         guard let selected = selectedPersonId else { return }
         guard !pins.contains(where: { $0.id == selected }) else {
+            let arrives = !selectionWasSeen
             selectionWasSeen = true
+            if arrives { fly(to: selected) }
             return
         }
         guard selectionWasSeen || peopleAreSettled else { return }
