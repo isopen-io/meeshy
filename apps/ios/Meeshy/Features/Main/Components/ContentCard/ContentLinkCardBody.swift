@@ -7,18 +7,22 @@ import MeeshyUI
 /// porteur, #21306) : la FACE — le média, ou sans média le visuel
 /// Imager tiré de la graine — avec l'en-tête posé dessus en haut et les compteurs
 /// en bas (👁 · ❤ · Envoyer · 🔖), puis, SEULEMENT si le contenu a un texte, la
-/// zone du bas : ce texte servi par le Prisme et ses autres versions. Aucune
-/// barre d'action, aucun type, aucun texte en double sur la face. Feuille
-/// `Equatable` : elle ne se réévalue que si la carte ou mon état changent.
+/// zone du bas : ce texte seul, servi par le Prisme ou dans la langue choisie
+/// sur le MESSAGE (#21305 : les drapeaux du message pilotent la description,
+/// la carte n'en a plus). Aucune barre d'action, aucun type, aucun texte en
+/// double sur la face. Feuille `Equatable` : elle ne se réévalue que si la
+/// carte, la langue choisie ou mon état changent.
 ///
 /// Arrêts VoiceOver : la carte (une phrase, qui ouvre le flux, avec « Voir le
 /// profil », « Envoyer » et, sur ma publication, « Vues » en actions), ♥, Envoyer,
-/// 🔖, les drapeaux du texte, et le diaporama ou le son s'il y en a un.
+/// 🔖, le texte quand il n'est pas celui de la phrase, et le diaporama ou le son
+/// s'il y en a un.
 struct ContentLinkCardBody: View, Equatable {
     let card: ContentCard
     let accentColor: String
     let isDark: Bool
     var preferredLanguages: [String] = []
+    var chosenLanguage: String? = nil
     var engagement: ContentLinkCardEngagement
     var viewsOpenViewers = false
     var onOpen: () -> Void = {}
@@ -30,7 +34,8 @@ struct ContentLinkCardBody: View, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.card == rhs.card && lhs.accentColor == rhs.accentColor && lhs.isDark == rhs.isDark
-            && lhs.preferredLanguages == rhs.preferredLanguages && lhs.engagement == rhs.engagement
+            && lhs.preferredLanguages == rhs.preferredLanguages && lhs.chosenLanguage == rhs.chosenLanguage
+            && lhs.engagement == rhs.engagement
             && lhs.viewsOpenViewers == rhs.viewsOpenViewers
     }
 
@@ -56,10 +61,9 @@ struct ContentLinkCardBody: View, Equatable {
                                              onToggleLike: onToggleLike, onSend: onSend,
                                              onToggleBookmark: onToggleBookmark)
                 }
-            if let text = card.text {
-                ContentLinkCardCaption(text: text, versions: card.textVersions, preferredLanguages: preferredLanguages,
-                                       isDark: isDark, lineLimit: card.visual == .none ? 6 : 3)
-                    .id(card.postId)
+            if let text = card.shownText(in: chosenLanguage) {
+                ContentLinkCardCaption(text: text, isDark: isDark, lineLimit: card.visual == .none ? 6 : 3,
+                                       isInTheCardSentence: text == card.text)
             }
         }
         .modifier(ContentLinkCardSurface(isDark: isDark))
@@ -126,59 +130,30 @@ struct ContentLinkCardViewersAction: ViewModifier {
 
 // MARK: - Zone du bas (seulement si le contenu a un texte)
 
-/// **Le texte du contenu, et ses autres versions** (#21306) : servi par le Prisme
-/// du lecteur, avec les drapeaux de l'original et des traductions qui répondent à
-/// ses langues — le même contrôle que le fil (`FeedPostCard.availableFlags`,
-/// `LanguageFlagChip`). Un drapeau touché montre cette version ; le texte ne
-/// navigue pas, et VoiceOver l'a déjà entendu dans la phrase de la carte.
+/// **Le texte du contenu, seul** (#21305, retour du porteur sur la build 1994) : ni
+/// drapeaux ni autre contrôle — ceux du MESSAGE pilotent déjà la langue, et deux
+/// rangées de drapeaux l'une sous l'autre faisaient doublon. Le texte ne navigue
+/// pas ; VoiceOver ne le lit ici que s'il diffère de la phrase de la carte.
 struct ContentLinkCardCaption: View {
     let text: String
-    let versions: ContentCard.TextVersions
-    let preferredLanguages: [String]
     let isDark: Bool
     let lineLimit: Int
-
-    @State private var chosenLanguage: String?
-
-    private var activeLanguage: String {
-        chosenLanguage ?? versions.servedLanguage ?? versions.originalLanguage ?? ""
-    }
-
-    private var shown: String {
-        chosenLanguage.flatMap(versions.text(in:)) ?? text
-    }
-
-    private var flags: [String] {
-        FeedPostCard.availableFlags(originalLanguage: versions.originalLanguage, translationKeys: versions.languages,
-                                    preferredLanguages: preferredLanguages, activeLanguage: activeLanguage)
-            .filter { versions.text(in: $0) != nil }
-    }
+    let isInTheCardSentence: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-            Text(shown)
-                .font(MeeshyFont.relative(MeeshyFont.labelSize))
-                .foregroundStyle(isDark ? MeeshyColors.indigo100 : MeeshyColors.indigo950)
-                .lineLimit(lineLimit)
-                .truncationMode(.tail)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityHidden(chosenLanguage == nil)
-            if !flags.isEmpty {
-                HStack(spacing: 0) {
-                    ForEach(flags, id: \.self) { code in
-                        LanguageFlagChip(code: code, isActive: false) { chosenLanguage = code }
-                    }
-                }
-                .padding(.leading, -MeeshySpacing.xs)
-            }
-        }
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.top, MeeshySpacing.smPlus)
-        .padding(.bottom, flags.isEmpty ? MeeshySpacing.smPlus : 0)
-        .meeshyAnimation(.easeInOut(duration: 0.15), value: chosenLanguage)
-        .accessibilityIdentifier("content-link-card-text")
+        Text(text)
+            .font(MeeshyFont.relative(MeeshyFont.labelSize))
+            .foregroundStyle(isDark ? MeeshyColors.indigo100 : MeeshyColors.indigo950)
+            .lineLimit(lineLimit)
+            .truncationMode(.tail)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.vertical, MeeshySpacing.smPlus)
+            .accessibilityHidden(isInTheCardSentence)
+            .meeshyAnimation(.easeInOut(duration: 0.15), value: text)
+            .accessibilityIdentifier("content-link-card-text")
     }
 }
 
