@@ -296,6 +296,36 @@ describe('GET /posts/nearby/density', () => {
     ]);
   });
 
+  /**
+   * L'agrégation trie sur le compte BRUT. Servi tel quel, le rang d'une cellule masquée
+   * dirait son compte : une cellule de 2 réels et 50 STATUS se rangerait entre celles de
+   * 60 et de 40. Les cellules masquées partent après les autres, dans l'ordre de la grille.
+   */
+  it('test_nearbyDensity_maskedCells_areOrderedByGridNotByTheirHiddenCount', async () => {
+    const res = await densite([
+      { cellLat: 48.90, cellLng: 2.40, count: 60, post: 60, reel: 0, story: 0 },
+      { cellLat: 48.89, cellLng: 2.39, count: 52, post: 0, reel: 2, story: 0 },
+      { cellLat: 48.88, cellLng: 2.38, count: 40, post: 0, reel: 40, story: 0 },
+      { cellLat: 48.87, cellLng: 2.37, count: 2, post: 2, reel: 0, story: 0 },
+      { cellLat: 48.86, cellLng: 2.36, count: 1, post: 0, reel: 0, story: 1 },
+    ]);
+
+    expect(res.json().data).toEqual([
+      { cellLat: 48.90, cellLng: 2.40, count: 60, byType: { POST: 60, REEL: 0, STORY: 0 } },
+      { cellLat: 48.88, cellLng: 2.38, count: 40, byType: { POST: 0, REEL: 40, STORY: 0 } },
+      { cellLat: 48.86, cellLng: 2.36, count: 1 },
+      { cellLat: 48.87, cellLng: 2.37, count: 1 },
+      { cellLat: 48.89, cellLng: 2.39, count: 1 },
+    ]);
+  });
+
+  /** L'en-tête est posé par la ROUTE : il ne dépend pas du crochet global qui le poserait par défaut. */
+  it('test_nearbyDensity_withoutTheGlobalHook_stillAnswersPrivateNoCache', async () => {
+    const res = await densite([{ cellLat: 48.86, cellLng: 2.35, count: 3, post: 3 }]);
+
+    expect(res.headers['cache-control']).toBe('private, no-cache');
+  });
+
   /** L'ancien client iOS décode `count: Int` non optionnel : chaque cellule le porte, entier ≥ 1. */
   it('test_nearbyDensity_legacyClient_everyCellKeepsNumericCellLatCellLngCount', async () => {
     const res = await densite([
