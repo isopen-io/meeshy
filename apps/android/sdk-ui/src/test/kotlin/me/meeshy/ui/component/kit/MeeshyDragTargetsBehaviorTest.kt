@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.ui.accessibility.AccessibilityAnnouncer
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -64,6 +65,7 @@ class MeeshyDragTargetsBehaviorTest {
         bottomSlot: Rect? = null,
         onDuplicate: (() -> Unit)? = {},
         onRemove: (() -> Unit)? = {},
+        announcer: AccessibilityAnnouncer? = null,
         host: @Composable () -> Unit = {},
     ) {
         compose.setContent {
@@ -71,15 +73,24 @@ class MeeshyDragTargetsBehaviorTest {
                 CompositionLocalProvider(LocalLayoutDirection provides direction, LocalReduceMotion provides reduceMotion) {
                     Box(Modifier.size(WIDTH_DP.dp, HEIGHT_DP.dp)) {
                         host()
-                        MeeshyDragTargets(
-                            state = state,
-                            labels = labels,
-                            modifier = Modifier.fillMaxSize(),
-                            topSlot = topSlot,
-                            bottomSlot = bottomSlot,
-                            onDuplicate = onDuplicate,
-                            onRemove = onRemove,
-                        )
+                        if (announcer == null) {
+                            MeeshyDragTargets(
+                                state = state,
+                                labels = labels,
+                                modifier = Modifier.fillMaxSize(),
+                                topSlot = topSlot,
+                                bottomSlot = bottomSlot,
+                                onDuplicate = onDuplicate,
+                                onRemove = onRemove,
+                            )
+                        } else {
+                            MeeshyDragTargetsHost(
+                                state = state, labels = labels, modifier = Modifier.fillMaxSize(), topSlot = topSlot,
+                                bottomSlot = bottomSlot, tone = null, haptic = MeeshyDragTargetsHaptic.Medium,
+                                duplicateGlyph = {}, removeGlyph = {}, onDuplicate = onDuplicate, onRemove = onRemove,
+                                announcer = announcer,
+                            )
+                        }
                     }
                 }
             }
@@ -289,6 +300,46 @@ class MeeshyDragTargetsBehaviorTest {
         compose.waitForIdle()
         compose.runOnUiThread { state.end() }
         assertThat(removed).isEqualTo(1)
+    }
+
+    @Test
+    fun `l'entree dans une cible s'annonce une fois avec son nom chaud, la sortie et les mouvements egaux se taisent`() {
+        val said = mutableListOf<String>()
+        val announcer = AccessibilityAnnouncer(isScreenReaderActive = { true }, sink = { text, _ -> said += text })
+        val state = spy()
+        render(state, announcer = announcer)
+        open(state)
+        val remove = centerOf(REMOVE)
+        val duplicate = centerOf(DUPLICATE)
+        compose.runOnUiThread { repeat(10) { index -> state.move(Offset(remove.x + index % 3, remove.y)) } }
+        compose.waitForIdle()
+        compose.runOnUiThread { state.move(Offset(remove.x, (remove.y + duplicate.y) / 2f)) }
+        compose.waitForIdle()
+        compose.runOnUiThread { state.move(duplicate) }
+        compose.waitForIdle()
+        assertThat(said).containsExactly(REMOVE_HOT, DUPLICATE_HOT).inOrder()
+    }
+
+    @Test
+    fun `la sortie est un fondu, le disque garde son etat chaud et sa taille jusqu'au bout`() {
+        val state = spy()
+        render(state)
+        open(state)
+        val remove = centerOf(REMOVE)
+        compose.runOnUiThread { state.move(remove) }
+        compose.waitForIdle()
+        val restWidth = compose.onNodeWithContentDescription(DUPLICATE).fetchSemanticsNode().boundsInRoot.width
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { state.end() }
+        compose.mainClock.advanceTimeBy(MeeshyDragTargetsRecipe.EXIT_MILLIS / 2L)
+        assertThat(exists(REMOVE_HOT)).isTrue()
+        assertThat(exists(REMOVE)).isFalse()
+        val exiting = compose.onNodeWithContentDescription(DUPLICATE).fetchSemanticsNode().boundsInRoot.width
+        assertThat(exiting).isWithin(1f).of(restWidth)
+        compose.mainClock.advanceTimeBy(MeeshyDragTargetsRecipe.EXIT_MILLIS * 3L)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertThat(exists(REMOVE_HOT)).isFalse()
     }
 
     @Composable

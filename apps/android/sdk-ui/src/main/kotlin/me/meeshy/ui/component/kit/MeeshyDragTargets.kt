@@ -88,21 +88,55 @@ public fun MeeshyDragTargets(
     bottomSlot: Rect? = null,
     tone: MeeshyGlassTone? = null,
     haptic: MeeshyDragTargetsHaptic = MeeshyDragTargetsHaptic.Medium,
-    duplicateGlyph: @Composable (glyphSize: Dp) -> Unit = { DragTargetIcon(MeeshyIcons.Copy, it) },
-    removeGlyph: @Composable (glyphSize: Dp) -> Unit = { DragTargetIcon(MeeshyIcons.DeleteFilled, it) },
+    duplicateGlyph: @Composable (glyphSize: Dp) -> Unit = { DragTargetIcon(MeeshyIcons.LibraryAdd, it) },
+    removeGlyph: @Composable (glyphSize: Dp) -> Unit = { DragTargetIcon(MeeshyIcons.Delete, it) },
     onDuplicate: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
+) {
+    MeeshyDragTargetsHost(
+        state = state, labels = labels, modifier = modifier, topSlot = topSlot, bottomSlot = bottomSlot, tone = tone,
+        haptic = haptic, duplicateGlyph = duplicateGlyph, removeGlyph = removeGlyph, onDuplicate = onDuplicate,
+        onRemove = onRemove, announcer = null,
+    )
+}
+
+/**
+ * Le corps de [MeeshyDragTargets]. [announcer] `null` : celui de la vue (TalkBack actif seulement) ; un témoin passe le sien.
+ *
+ * Pendant la sortie, le disque garde l'état qu'il avait au lâcher (la poubelle reste rouge le temps de son fondu), comme la
+ * vue iOS retirée par sa transition : seule l'opacité bouge, jamais l'échelle.
+ */
+@Composable
+internal fun MeeshyDragTargetsHost(
+    state: MeeshyDragTargetsState,
+    labels: MeeshyDragTargetsLabels,
+    modifier: Modifier,
+    topSlot: Rect?,
+    bottomSlot: Rect?,
+    tone: MeeshyGlassTone?,
+    haptic: MeeshyDragTargetsHaptic,
+    duplicateGlyph: @Composable (glyphSize: Dp) -> Unit,
+    removeGlyph: @Composable (glyphSize: Dp) -> Unit,
+    onDuplicate: (() -> Unit)?,
+    onRemove: (() -> Unit)?,
+    announcer: AccessibilityAnnouncer?,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val isActive = state.isActive
     val hovered = state.hovered
     val view = LocalView.current
-    val announcer = remember(view) { AccessibilityAnnouncer.forView(view) }
+    val spoken = remember(view, announcer) { announcer ?: AccessibilityAnnouncer.forView(view) }
     val currentLabels = rememberUpdatedState(labels)
     LaunchedEffect(hovered) {
-        hovered?.let { announcer.announce(currentLabels.value.name(it, isHot = true)) }
+        hovered?.let { spoken.announce(currentLabels.value.name(it, isHot = true)) }
     }
-    if (isActive) SideEffect { state.bind(haptic, onDuplicate, onRemove) }
+    val held = remember { HeldTarget() }
+    if (isActive) {
+        SideEffect {
+            state.bind(haptic, onDuplicate, onRemove)
+            held.target = hovered
+        }
+    }
     DisposableEffect(state) { onDispose { state.release() } }
 
     val presence = remember { Animatable(if (isActive) 1f else 0f) }
@@ -122,7 +156,7 @@ public fun MeeshyDragTargets(
     MeeshyDragTargetsLayer(
         state = state,
         isActive = isActive,
-        hovered = hovered,
+        hovered = if (isActive) hovered else held.target,
         offered = offered,
         topSlot = topSlot,
         bottomSlot = bottomSlot,
@@ -136,6 +170,11 @@ public fun MeeshyDragTargets(
     )
 }
 
+/** La cible survolée au dernier instant du glisser, que la sortie fige : une mémoire de composition, jamais un état observé. */
+private class HeldTarget {
+    var target: MeeshyDragTarget? = null
+}
+
 @Composable
 private fun DragTargetIcon(icon: ImageVector, glyphSize: Dp) {
     Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(glyphSize))
@@ -147,8 +186,9 @@ private data class DragTargetsFrame(val size: Size, val origin: Offset, val safe
 
 /**
  * Le calque des disques, présent dans l'arbre seulement pendant un glisser (et le temps de sa sortie). Le nœud qui mesure
- * n'est jamais mis à l'échelle : seul son contenu l'est, pour que l'apparition ne déplace pas les centres mesurés. Les
- * disques se posent en coordonnées ABSOLUES (`place`, jamais `placeRelative`) : une scène est un média, sans miroir en RTL.
+ * n'est jamais mis à l'échelle : seul son contenu l'est, à l'apparition seulement (la sortie est un fondu), pour que
+ * l'apparition ne déplace pas les centres mesurés. Les disques se posent en coordonnées ABSOLUES (`place`, jamais
+ * `placeRelative`) : une scène est un média, sans miroir en RTL.
  */
 @Composable
 private fun MeeshyDragTargetsLayer(
@@ -221,7 +261,7 @@ private fun MeeshyDragTargetsLayer(
                 .graphicsLayer {
                     val appearing = presence.value.coerceIn(0f, 1f)
                     val from = MeeshyDragTargetsRecipe.appearScale(reduceMotion)
-                    val scale = from + (1f - from) * appearing
+                    val scale = if (isActive) from + (1f - from) * appearing else 1f
                     scaleX = scale
                     scaleY = scale
                     alpha = appearing
