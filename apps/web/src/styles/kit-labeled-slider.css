@@ -1,0 +1,155 @@
+/* LE CURSEUR D'UN RÉGLAGE CONTINU (K05) — un nom à gauche, sa valeur à droite,
+   une piste fine et un pouce dessous. Aucun verre ici : le curseur se pose dans
+   l'hôte (panneau opaque, plaque, feuille). Les états (pouce tenu, écarté du
+   neutre, désactivé, survol) arrivent en variables de style depuis la recette
+   meeshy-labeled-slider-recipe.ts ; la géométrie est la fiche
+   docs/product/kit/K05-MeeshyLabeledSlider.md § 6. */
+@layer components {
+  .kit-lsl {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ios-space-xsPlus);
+    inline-size: 100%;
+    box-sizing: border-box;
+    color: var(--ios-on-media);
+  }
+
+  .kit-lsl[data-tone='theme'] {
+    color: var(--ios-ink);
+  }
+
+  .kit-lsl__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--ios-space-sm);
+    min-inline-size: 0;
+  }
+
+  .kit-lsl__name {
+    min-inline-size: 0;
+    font-size: var(--ios-font-subhead);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .kit-lsl__value {
+    flex-shrink: 0;
+    font-size: var(--ios-font-small);
+    font-variant-numeric: tabular-nums;
+    opacity: var(--kit-lsl-value-opacity, 0.85);
+  }
+
+  .kit-lsl-track {
+    --kit-lsl-ink: var(--ios-on-media);
+    --kit-lsl-empty: color-mix(in srgb, var(--ios-on-media) 20%, transparent);
+    --kit-lsl-fill: var(--kit-lsl-tint, var(--kit-lsl-ink));
+    --kit-lsl-dir: 1;
+
+    position: relative;
+    container-type: inline-size;
+    box-sizing: border-box;
+    block-size: 44px;
+    inline-size: 100%;
+    touch-action: pan-y;
+  }
+
+  .kit-lsl-track[data-tone='theme'] {
+    --kit-lsl-ink: var(--ios-ink);
+    --kit-lsl-empty: color-mix(in srgb, var(--ios-ink) 20%, transparent);
+  }
+
+  .kit-lsl-track:dir(rtl) {
+    --kit-lsl-dir: -1;
+  }
+
+  .kit-lsl-track__rail {
+    position: absolute;
+    inset-inline: 10px;
+    inset-block-start: 20px;
+    block-size: 4px;
+    border-radius: var(--ios-radius-full);
+    background-color: var(--kit-lsl-empty);
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .kit-lsl-track__fill {
+    position: absolute;
+    inset: 0;
+    background-color: var(--kit-lsl-fill);
+    transform-origin: 0 50%;
+    transform: scaleX(var(--kit-lsl-fraction, 0));
+  }
+
+  .kit-lsl-track:dir(rtl) .kit-lsl-track__fill {
+    transform-origin: 100% 50%;
+  }
+
+  .kit-lsl-track__thumb {
+    position: absolute;
+    inset-block-start: 12px;
+    inset-inline-start: 0;
+    inline-size: 20px;
+    block-size: 20px;
+    border-radius: var(--ios-radius-full);
+    background-color: var(--ios-on-media);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--ios-media-backdrop) 35%, transparent);
+    pointer-events: none;
+    transform: translateX(calc(var(--kit-lsl-dir) * var(--kit-lsl-fraction, 0) * (100cqw - 20px))) scale(var(--kit-lsl-scale, 1));
+    transition: transform 200ms ease-out;
+  }
+
+  .kit-lsl-track[data-held] .kit-lsl-track__thumb {
+    transition: none;
+  }
+
+  .kit-lsl-track__thumb::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border-radius: var(--ios-radius-full);
+    background-color: var(--kit-lsl-ink);
+    opacity: var(--kit-lsl-halo, 0);
+  }
+
+  .kit-lsl-track__input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+  }
+
+  .kit-lsl-track__input:disabled {
+    cursor: default;
+  }
+
+  .kit-lsl-track__input:focus-visible ~ .kit-lsl-track__thumb {
+    box-shadow: 0 0 0 2px var(--kit-lsl-ink), 0 2px 6px color-mix(in srgb, var(--ios-media-backdrop) 35%, transparent);
+  }
+
+  .kit-lsl-track__input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    inline-size: 20px;
+    block-size: 20px;
+    border: 0;
+  }
+
+  .kit-lsl-track__input::-moz-range-thumb {
+    inline-size: 20px;
+    block-size: 20px;
+    border: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kit-lsl-track__thumb {
+      transition: none;
+    }
+  }
+}

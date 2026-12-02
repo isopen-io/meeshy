@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 import {
   labeledSliderInteraction,
+  labeledSliderKeyCommand,
   labeledSliderRule,
+  type MeeshyLabeledSliderCommand,
   type MeeshyLabeledSliderEffect,
 } from './meeshy-labeled-slider-rule';
 
@@ -41,7 +43,7 @@ type InteractionVector = {
   readonly step?: number | null;
   readonly neutre: number | null;
   readonly geste: 'drag' | 'release' | 'jump' | 'command';
-  readonly commande?: string;
+  readonly commande?: MeeshyLabeledSliderCommand;
   readonly de?: number;
   readonly fraction?: number;
   readonly edition?: boolean;
@@ -63,35 +65,45 @@ const toEffect = (raw: Record<string, number | boolean>): MeeshyLabeledSliderEff
 };
 
 describe('la loi d’un curseur continu (vecteurs de la fiche K05)', () => {
-  test.each(vectors.loi.filter((vector) => vector.nom.startsWith('snap-')))('$nom cale la valeur', (vector) => {
-    expect(ruleOf(vector).snap(vector.entree ?? 0)).toBe(vector.attendu ?? Number.NaN);
-  });
+  for (const vector of vectors.loi.filter((item) => item.nom.startsWith('snap-'))) {
+    test(`${vector.nom} cale la valeur`, () => {
+      expect(ruleOf(vector).snap(vector.entree ?? 0)).toBe(vector.attendu ?? Number.NaN);
+    });
+  }
 
-  test.each(vectors.loi.filter((vector) => vector.nom.startsWith('fraction-')))('$nom donne la fraction', (vector) => {
-    expect(ruleOf(vector).fraction(vector.entree ?? 0, { rtl: vector.rtl ?? false })).toBe(vector.attendu ?? Number.NaN);
-  });
+  for (const vector of vectors.loi.filter((item) => item.nom.startsWith('fraction-'))) {
+    test(`${vector.nom} donne la fraction`, () => {
+      expect(ruleOf(vector).fraction(vector.entree ?? 0, { rtl: vector.rtl ?? false })).toBe(vector.attendu ?? Number.NaN);
+    });
+  }
 
-  test.each(vectors.loi.filter((vector) => vector.nom.startsWith('valeur-fraction')))('$nom donne la valeur', (vector) => {
-    expect(ruleOf(vector).valueAt(vector.fraction ?? 0, { rtl: vector.rtl ?? false })).toBe(vector.attendu ?? Number.NaN);
-  });
+  for (const vector of vectors.loi.filter((item) => item.nom.startsWith('valeur-fraction'))) {
+    test(`${vector.nom} donne la valeur`, () => {
+      expect(ruleOf(vector).valueAt(vector.fraction ?? 0, { rtl: vector.rtl ?? false })).toBe(vector.attendu ?? Number.NaN);
+    });
+  }
 
-  test.each(vectors.loi.filter((vector) => /^(fleche|balayage)/.test(vector.nom)))('$nom ajuste d’un pas', (vector) => {
-    const up = vector.haut ?? false;
-    expect(ruleOf(vector).adjusted(vector.valeur ?? 0, { up, coarse: vector.grossier ?? false })).toBe(vector.attendu ?? Number.NaN);
-  });
+  for (const vector of vectors.loi.filter((item) => /^(fleche|balayage)/.test(item.nom))) {
+    test(`${vector.nom} ajuste d’un pas`, () => {
+      expect(ruleOf(vector).adjusted(vector.valeur ?? 0, { up: vector.haut ?? false, coarse: vector.grossier ?? false })).toBe(vector.attendu ?? Number.NaN);
+    });
+  }
 
-  test.each(vectors.loi.filter((vector) => vector.tic !== undefined))('$nom signale le tic', (vector) => {
-    const rule = ruleOf(vector);
-    expect(rule.detentCrossed({ from: vector.de ?? 0, to: vector.a ?? 0, neutral: vector.neutre ?? null })).toBe(vector.tic ?? false);
-  });
+  for (const vector of vectors.loi.filter((item) => item.tic !== undefined)) {
+    test(`${vector.nom} signale le tic`, () => {
+      expect(ruleOf(vector).detentCrossed({ from: vector.de ?? 0, to: vector.a ?? 0, neutral: vector.neutre ?? null })).toBe(vector.tic ?? false);
+    });
+  }
 
-  test.each(vectors.loi.filter((vector) => vector.emet !== undefined))('$nom décide d’émettre', (vector) => {
-    expect(ruleOf(vector).shouldEmit({ from: vector.de ?? 0, to: vector.a ?? 0 })).toBe(vector.emet ?? false);
-  });
+  for (const vector of vectors.loi.filter((item) => item.emet !== undefined)) {
+    test(`${vector.nom} décide d’émettre`, () => {
+      expect(ruleOf(vector).shouldEmit({ from: vector.de ?? 0, to: vector.a ?? 0 })).toBe(vector.emet ?? false);
+    });
+  }
 });
 
 describe('l’interaction d’un curseur rend ses effets (vecteurs de la fiche K05)', () => {
-  test.each(vectors.interaction)('$nom', (vector) => {
+  for (const vector of vectors.interaction) test(vector.nom, () => {
     const interaction = labeledSliderInteraction({
       rule: ruleOf(vector),
       neutral: vector.neutre,
@@ -120,5 +132,23 @@ describe('la remise au neutre et le nom de son action', () => {
   test('avec un neutre et un nom, l’action porte le nom', () => {
     const interaction = labeledSliderInteraction({ rule: labeledSliderRule({ min: -10, max: 10 }), neutral: 0, haptic: 'light', isEnabled: true });
     expect(interaction.resetActionName('Réinitialiser')).toBe('Réinitialiser');
+  });
+});
+
+describe('le clavier : chaque touche a sa commande, les autres touches n’en ont pas', () => {
+  const keys: readonly (readonly [string, MeeshyLabeledSliderCommand])[] = [
+    ['ArrowLeft', 'arrowLeft'],
+    ['ArrowRight', 'arrowRight'],
+    ['PageUp', 'pageUp'],
+    ['Delete', 'reset'],
+  ];
+  for (const [key, command] of keys) {
+    test(`${key} donne ${command}`, () => {
+      expect(labeledSliderKeyCommand(key)).toBe(command);
+    });
+  }
+
+  test('une touche sans commande ne fait rien', () => {
+    expect(labeledSliderKeyCommand('a')).toBeNull();
   });
 });
