@@ -159,8 +159,10 @@ class RouteManifestRatchetTest {
          * même lot, rejoint ops-only (console d'administration web).
          * 156 : moins les deux routes du défi de groupe de la semaine, que porte `GameApi` (#21074 : un groupe voit ses
          * trois défis de la semaine et en choisit un en un geste, sur Android).
+         * 161 : plus les cinq routes des sondages (#12638 : créer, lire, voter, retirer son vote, clore), servies
+         * avant leur écran Android ; #21277 les portera.
          */
-        const val TO_PORT_CEILING = 156
+        const val TO_PORT_CEILING = 161
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

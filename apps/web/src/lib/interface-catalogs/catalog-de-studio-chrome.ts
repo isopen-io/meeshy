@@ -117,6 +117,7 @@ const deStudioChrome = {
   'story.studio.object.setBackground': 'Als Hintergrund festlegen',
   'story.studio.object.replaceBackground': 'Hintergrund ersetzen',
   'story.studio.background.menu.title': 'Szenenhintergrund',
+  'story.studio.placement.photo': 'Foto im Rahmen platzieren — Pfeile zum Verschieben, + und − zum Zoomen',
   'story.studio.background.menu.edit': 'Hintergrund bearbeiten',
   'story.studio.background.menu.retake': 'Neues Foto aufnehmen',
   'story.studio.background.menu.forward': 'In den Vordergrund',

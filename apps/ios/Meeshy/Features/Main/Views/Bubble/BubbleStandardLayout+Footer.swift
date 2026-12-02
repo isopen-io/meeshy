@@ -125,7 +125,7 @@ extension BubbleStandardLayout {
     @ViewBuilder
     var expandableTextView: some View {
         BubbleExpandableText(
-            content: effectiveContent,
+            content: content.text?.displayed(effectiveContent) ?? effectiveContent,
             isMe: content.isMe,
             mentionDisplayNames: mentionDisplayNames,
             highlightTerm: highlightSearchTerm,
@@ -143,7 +143,7 @@ extension BubbleStandardLayout {
     var secondaryContentView: some View {
         if let secondary = secondaryContent, let code = secondaryLangCode {
             BubbleSecondaryContent(
-                content: secondary,
+                content: content.text?.displayed(secondary) ?? secondary,
                 langCode: code,
                 isMe: content.isMe,
                 textPrimary: theme.textPrimary,

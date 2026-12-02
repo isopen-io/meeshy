@@ -63,7 +63,9 @@ function useSavePiece(page: MediaViewerPage, announce: (key: NoticeKey) => void)
 
 const sendOf = (page: MediaViewerPage): (() => void) | undefined => {
   const { share } = page;
-  return page.offers.share && share !== undefined ? () => openSendSheet(share) : undefined;
+  if (!page.offers.share || share === undefined) return undefined;
+  /* La vue d'envoi porte aussi l'enregistrement (#21307) quand la page le permet. */
+  return () => openSendSheet(page.offers.save ? { ...share, save: () => savePiece(page.attachment) } : share);
 };
 
 function SaveMenu({
@@ -228,7 +230,7 @@ function ActionRail({
     {
       action: 'share',
       label: share === undefined ? '' : sendVerbOf(language, share),
-      glyph: <GlyphSvg glyph={forwards ? THREAD_MENU_GLYPHS.arrowBendUpRight : FEED_GLYPHS.shareNetwork} size={GLYPH_SIZE.lg} />,
+      glyph: <GlyphSvg glyph={forwards ? THREAD_MENU_GLYPHS.arrowBendUpRight : FEED_GLYPHS.paperPlaneTilt} size={GLYPH_SIZE.lg} />,
       onPress: sendOf(page),
     },
   ];

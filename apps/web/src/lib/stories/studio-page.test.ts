@@ -352,6 +352,10 @@ describe('studioFailureKey — la cause se DIT dans la langue de l’interface, 
     expect(studioFailureKey(failure(503), 'publish')).toBe('story.studio.failure.unavailable');
     expect(studioFailureKey(failure(0, 'MEDIA_NOT_CLAIMED'), 'publish')).toBe('story.studio.failure.refused');
   });
+  test('un média balayé par le serveur (#13422) se dit « à reposer », jamais un refus sans cause', () => {
+    expect(studioFailureKey({ ...failure(400, 'MEDIA_NOT_CLAIMED'), mediaIds: ['pm-1'] }, 'publish')).toBe('story.studio.failure.mediaExpired');
+    expect(studioFailureKey({ ...failure(400, 'MEDIA_NOT_CLAIMED'), mediaIds: [] }, 'publish')).toBe('story.studio.failure.refused');
+  });
   test('le plafond des personnes choisies sans lien (#14169) se dit en clair, jamais comme une cadence à réessayer', () => {
     expect(studioFailureKey(failure(429, 'ONLY_UNLINKED_RECIPIENTS_LIMIT'), 'publish')).toBe('story.studio.failure.onlyUnlinked');
   });

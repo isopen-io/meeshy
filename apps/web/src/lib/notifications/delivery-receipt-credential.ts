@@ -38,13 +38,23 @@ export const DELIVERY_RECEIPT_KEY = 'current';
 export type DeliveryReceiptCredential = {
   readonly apiBase: string;
   readonly credential: Credential | null;
+  /**
+   * Le COMPTE que ce crédential représente (#21304) — `null` sans compte tenu.
+   * Le worker le compare au destinataire que la passerelle nomme
+   * (`data.recipientUserId`) : le push d'un autre compte ne consomme rien sous
+   * celui-ci. ABSENT d'un enregistrement écrit avant ce lot, que la page
+   * réécrit à son prochain chargement ; d'ici là, le worker n'agit pas pour un
+   * push qui nomme son destinataire.
+   */
+  readonly userId?: string | null;
 };
 
 /** Le COMPTE tenu d'abord (#8816) : une notification poussée appartient au
  * compte de l'appareil, et l'accuser sous une identité anonyme relierait les
  * deux côté passerelle. */
 export function deliveryReceiptCredentialOf(session: SessionState): DeliveryReceiptCredential {
-  return { apiBase: apiConfig.base, credential: credentialFromSession(heldAccountOf(session) ?? session) };
+  const held = heldAccountOf(session);
+  return { apiBase: apiConfig.base, credential: credentialFromSession(held ?? session), userId: held?.user.id ?? null };
 }
 
 export type CredentialWriter = (value: DeliveryReceiptCredential) => Promise<void>;

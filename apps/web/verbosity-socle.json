@@ -205,7 +205,7 @@
       "firstScreen": 47
     },
     "me": {
-      "total": 122,
+      "total": 164,
       "firstScreen": 69
     },
     "me-bookmarks": {
@@ -389,6 +389,18 @@
       },
       "motif": "L'avant-épure ne montrait que la création : une liste à surveiller montre aussi le dernier usage (dernier clic)",
       "issue": 17584
+    },
+    "me": {
+      "de": {
+        "total": 122,
+        "firstScreen": 69
+      },
+      "a": {
+        "total": 164,
+        "firstScreen": 69
+      },
+      "motif": "L’avant-épure ne portait ni « Mes cercles » (la structure sociale de Meeshy, ses cinq niveaux et ce qui attend ma réponse), ni « Mon activité », ni « Mes contenus » : la directive porteur du 2026-11-15 les pose sur ma fiche, où ils remplacent les statistiques à part, « Membre depuis » et l’onglet Activité (#18593, iso #18590)",
+      "issue": 18593
     },
     "account-deletion": {
       "de": {

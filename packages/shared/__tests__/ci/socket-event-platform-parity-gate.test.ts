@@ -182,6 +182,14 @@ const ASYMETRIES: readonly {
     ],
   },
   {
+    absents: ['android', 'ios'],
+    raison:
+      "le SONDAGE dans un message (#12638) : le web porte le premier lot client (#12639 — la bulle, le vote, "
+      + 'la feuille des résultats en direct). iOS et Android ont leurs lots clients ouverts sous le même '
+      + "milestone ; d'ici là ils relisent `GET /conversations/:id/messages/:messageId/poll`.",
+    events: ['poll:closed', 'poll:voted'],
+  },
+  {
     absents: ['ios'],
     raison:
       "`error` était dans la famille d'au-dessus — « surfaces que le WEB SEUL porte » — et c'était FAUX "

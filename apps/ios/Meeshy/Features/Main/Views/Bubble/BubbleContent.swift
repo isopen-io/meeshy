@@ -122,6 +122,18 @@ nonisolated struct BubbleContent: Equatable {
         /// seulement quand ni une vidéo ni une conversation ne le précèdent.
         /// Non-nil → la bulle rend la carte vivante du contenu.
         var contentLink: ContentLinkMatch? = nil
+
+        /// Le texte AFFICHÉ (#21306) : la carte de contenu remplace son lien,
+        /// et la phrase « 🔗 Réel de X : » qui l'annonçait part avec lui. `raw`
+        /// reste le contenu du message, jamais réécrit.
+        var displayRaw: String { displayed(raw) }
+
+        /// Une autre version du même message (la traduction du panneau) perd
+        /// le même lien.
+        func displayed(_ text: String) -> String {
+            guard let url = contentLink?.url else { return text }
+            return ContentLinkDisplayText.hiding(url, in: text)
+        }
     }
 
     struct Translation: Equatable {

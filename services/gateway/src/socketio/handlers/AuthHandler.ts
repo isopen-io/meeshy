@@ -424,6 +424,7 @@ export class AuthHandler {
     // #3706 — la room de l'appareil E2EE lié à CETTE session : ses seules enveloppes y arrivent.
     await joinE2EEDeviceRoom(socket, this.prisma, { userId: user.id, sessionId: decoded.sid });
 
+    // #16796 — room d'identité acquise : `admitPersonalRooms` (#20817) a refusé et fermé la socket plus haut sinon.
     const failedRooms = await joinUserConversations(this.prisma, socket, user.id, false);
     // `undefined` ⇒ la lecture est tombée : aucune room rejointe, et aucune
     // liste à nommer. Un ensemble ne peut pas dire « toutes, dont j'ignore la

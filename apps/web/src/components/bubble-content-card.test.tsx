@@ -115,6 +115,24 @@ for (const [skin, render] of Object.entries(SKINS)) {
       expect(html.indexOf('data-rich-text')).toBeLessThan(html.indexOf('data-content-card'));
     });
 
+    test('la carte REMPLACE le lien (#21307) : l’adresse et son préfixe de partage quittent le texte lu, le texte autour reste', () => {
+      const html = render(from(`Test for reels\n🔗 Reel by Kofi Mensah: https://meeshy.me/reel/${POST_ID}`));
+      expect(html).toContain('data-content-card="card"');
+      expect(html).toContain('Test for reels');
+      expect(html).not.toContain(`meeshy.me/reel/${POST_ID}<`);
+      expect(html).not.toContain('Reel by Kofi Mensah:');
+    });
+
+    test('un partage nu n’est plus que sa carte : aucun texte ne reste à lire (#21307)', () => {
+      const html = render(from(`🔗 Reel by Kofi Mensah: https://meeshy.me/reel/${POST_ID}`));
+      expect(html).toContain('data-content-card="card"');
+      expect(html).not.toContain('data-rich-text');
+    });
+
+    test('sans carte (expéditeur sans compte), l’adresse reste dans le texte, intacte (#21307)', () => {
+      expect(render(from(`Regarde https://meeshy.me/reel/${POST_ID}`, anonymousGuest))).toContain(`https://meeshy.me/reel/${POST_ID}`);
+    });
+
     test('la carte de conversation passe avant : une seule carte par message', () => {
       const html = render(from(`https://meeshy.me/reel/${POST_ID} et https://meeshy.me/chat/mshy_beta`));
       expect(html).toContain('data-conversation-card');
@@ -144,6 +162,12 @@ describe('la carte d’un contenu sous le texte d’une publication', () => {
     const html = card(`Mon réel préféré : https://meeshy.me/reel/${POST_ID}`);
     expect(html).toContain('data-content-card="card"');
     expect(html.indexOf('data-feed-text')).toBeLessThan(html.indexOf('data-content-card'));
+  });
+
+  test('la carte remplace le lien dans le texte de la publication (#21307)', () => {
+    const html = card(`Mon réel préféré : https://meeshy.me/reel/${POST_ID}`);
+    expect(html).toContain('Mon réel préféré :');
+    expect(html).not.toContain(`https://meeshy.me/reel/${POST_ID}`);
   });
 
   test('jamais la carte de la publication elle-même', () => {

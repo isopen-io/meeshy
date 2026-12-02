@@ -8,6 +8,7 @@ import arVerifyEmail from './catalog-ar-verify-email';
 import arDevicePush from './catalog-ar-device-push';
 import arPassword from './catalog-ar-password';
 import arAccounts from './catalog-ar-accounts';
+import arSettingsStrata from './catalog-ar-settings-strata';
 import arCall from './catalog-ar-call';
 import arRowActions from './catalog-ar-row-actions';
 import arEngagement from './catalog-ar-engagement';
@@ -80,7 +81,7 @@ const ar = {
   'reels.offline.cold': 'سيتم تحميل الريلز عند عودة الاتصال.',
   'reels.action.like': 'إعجاب',
   'reels.action.bookmark': 'حفظ',
-  'reels.action.share': 'مشاركة',
+  'reels.action.share': 'إرسال',
   'reels.sound.on': 'تشغيل الصوت',
   'reels.sound.off': 'كتم الصوت',
   'reels.play': 'تشغيل الريل',
@@ -119,7 +120,7 @@ const ar = {
   'feed.post.action.comment': 'تعليق',
   'feed.post.action.repost': 'إعادة النشر',
   'feed.post.action.bookmark': 'حفظ',
-  'feed.post.action.share': 'مشاركة',
+  'feed.post.action.share': 'إرسال',
   'feed.post.media.video': 'فيديو',
   'feed.post.media.audio': 'صوت',
   'feed.post.media.previous': 'الوسائط السابقة',
@@ -226,6 +227,7 @@ const ar = {
   ...arPassword,
   ...arDevicePush,
   ...arAccounts,
+  ...arSettingsStrata,
   ...arCall,
   ...arRowActions,
   ...arEngagement,
@@ -478,11 +480,9 @@ const ar = {
   'settings.notifications.title': 'الإشعارات',
   'settings.notif.sounds': 'الأصوات',
   'settings.notif.more_options': 'المزيد من الخيارات',
-  'settings.section.data': 'البيانات',
   'settings.media': 'الوسائط',
   'settings.messages': 'الرسائل',
   'settings.export_data': 'تصدير بياناتي',
-  'settings.section.tools': 'الأدوات',
   'settings.tools.progression': 'أسطورتي',
   'settings.tools.game': 'اللعبة',
   'settings.section.about': 'حول',
@@ -775,6 +775,7 @@ const ar = {
   'story.studio.failure.rateLimited': 'منشورات كثيرة دفعة واحدة — أعد المحاولة بعد لحظة.',
   'story.studio.failure.onlyUnlinked': 'عدد كبير من الأشخاص الذين اخترتهم ليست لهم أي صلة بك بعد اليوم. أزلهم من القائمة، أو أعد المحاولة غدًا.',
   'story.studio.failure.refused': 'تم رفض النشر.',
+  'story.studio.failure.mediaExpired': 'انتهت صلاحية هذه الوسائط على الخادم: ضعها من جديد.',
   'story.studio.failure.unavailable': 'الخادم غير متاح.',
   'story.studio.text.add': 'إضافة نص',
   'story.studio.object.text': 'نص {index}',
@@ -890,7 +891,7 @@ const ar = {
   'story.viewer.repost': 'إعادة نشر',
   'story.viewer.repostOf': 'أُعيد نشره من @{handle}',
   'story.action.views': 'المشاهدات',
-  'story.action.share': 'مشاركة',
+  'story.action.share': 'إرسال',
   'story.action.save': 'حفظ',
   'story.action.comments': 'التعليقات',
   'story.action.translations': 'الترجمات',
@@ -1085,7 +1086,6 @@ const ar = {
   ...arContentOrigin,
   ...arStoriesMine,
   'settings.tools.sounds': 'أصواتي',
-  'settings.section.packs': 'الحزم والتنزيلات',
   'settings.packs.shop': 'المتجر',
   ...arContactCard,
   ...arQuote,

@@ -12,6 +12,7 @@ import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { usePresence } from '@/lib/view/use-presence';
 import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
 import { prismFor, served } from '@/lib/api/prism';
+import type { ConsumeViewOnceHandler } from '@/lib/api/view-once';
 import { mediaCarrierOf } from '@/lib/view/media';
 import type { PlacedMessage } from '@/lib/grouping';
 import { endToEndSealed } from '@/lib/view/end-to-end-sealed';
@@ -46,10 +47,11 @@ import { FocalBottomLine } from './focal-bottom-line';
 import { GlyphSvg } from './glyph';
 import { THREAD_IDENTITY_GLYPHS } from './glyphs-thread-identity';
 import { EmojiOnly, LocationCard, MoodQuote, StickerArtwork, StoryCitationCard } from './message-body-blocks';
+import { PollSlot } from './poll-slot';
 import { ProtectedContent, ProtectionNotice } from './protected-content';
 import { ProtectionChrome } from './protection-chrome';
 import { LongMessageText } from './long-message-text';
-import { MessageLinkCards } from './message-link-cards';
+import { MessageEmbeddedLinkText, MessageLinkCards } from './message-link-cards';
 import { SystemNotice } from './system-notice';
 import { linkRenderingOf } from '@/lib/view/sender-links';
 import { callNoticeTarget } from '@/lib/calls/call-notice';
@@ -243,7 +245,7 @@ export const FocalRow = memo(function FocalRow({
    */
   ephemeralDeadline: EphemeralDeadline;
   /** Consomme une vue unique (D-10, `lib/api/view-once.ts`) ; `undefined` en environnement sans réseau. */
-  onConsumeViewOnce?: (messageId: string) => Promise<boolean>;
+  onConsumeViewOnce?: ConsumeViewOnceHandler;
   onEphemeralExpired?: (messageId: string) => void;
   /** Horloge injectable — jamais `Date.now()` lu directement (déterminisme des témoins). */
   now?: () => number;
@@ -605,19 +607,25 @@ export const FocalRow = memo(function FocalRow({
            DEUX côtés à la fois : soit le libellé porte le texte (et ce masque
            reste juste), soit le DOM le rend pour cet état — jamais les deux,
            jamais aucun. */
-        <LongMessageText
-          messageId={threadRowKeyOf(message)}
-          text={rendered.text}
-          lang={rendered.language}
-          className="text-bubble leading-[1.35] whitespace-pre-wrap"
-          style={{ color: 'var(--color-ios-ink)' }}
-          mentions={message.validatedMentions}
-          trackingLinks={message.trackingLinks}
-          links={links}
-          plainTextHidden
-        />
+        <MessageEmbeddedLinkText original={message.content} served={rendered.text} trackingLinks={message.trackingLinks} enabled={links !== 'plain'}>
+          {(text) => (
+            <LongMessageText
+              messageId={threadRowKeyOf(message)}
+              text={text}
+              lang={rendered.language}
+              className="text-bubble leading-[1.35] whitespace-pre-wrap"
+              style={{ color: 'var(--color-ios-ink)' }}
+              mentions={message.validatedMentions}
+              trackingLinks={message.trackingLinks}
+              links={links}
+              plainTextHidden
+            />
+          )}
+        </MessageEmbeddedLinkText>
       ) : null}
       {links === 'plain' ? null : <MessageLinkCards text={message.content} trackingLinks={message.trackingLinks} />}
+      {/* Le sondage (#12639) : ses options SOUS la question, qui est le texte du message. */}
+      <PollSlot message={message} question={rendered} />
     </>
   );
 

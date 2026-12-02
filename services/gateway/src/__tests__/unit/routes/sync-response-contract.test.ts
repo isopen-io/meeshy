@@ -126,6 +126,9 @@ const syncMessageRow = () => ({
   },
   messageType: 'audio',
   messageSource: 'user',
+  // #21294 — l'origine du texte, chargée par `syncMessageSelect` : un schéma
+  // qui ne la déclare pas la retire en silence.
+  origin: 'pasted',
   metadata: { postReplyTo: { id: 'post-1' } },
   isEdited: true,
   editedAt: new Date('2026-07-02T10:30:00.000Z'),
@@ -161,6 +164,9 @@ const syncMessageRow = () => ({
       metadata: { waveform: [1, 2, 3] },
       uploadedBy: 'u-sender',
       isAnonymous: false,
+      origin: 'captured',
+      audioKind: 'voicemail',
+      voicemailCallId: '6b0f9bcbfb94e43baf489723',
       createdAt: new Date('2026-07-02T10:00:00.000Z'),
       transcription: { type: 'audio', text: 'bonjour', language: 'fr', confidence: 0.9, source: 'whisper' },
       // Les traductions d'une pièce jointe restent une CARTE par langue —
@@ -218,6 +224,18 @@ async function fetchSyncPage(): Promise<any> {
   await app.close();
   return JSON.parse(res.body);
 }
+
+describe('GET /sync — l’origine voyage (#21294)', () => {
+  it('sert l’origine du texte, et l’origine, la nature et l’appel de chaque pièce', async () => {
+    const body = await fetchSyncPage();
+    const [served] = body.data.collections.messages.added;
+
+    expect(served.origin).toBe('pasted');
+    expect(served.attachments[0]).toMatchObject({
+      origin: 'captured', audioKind: 'voicemail', voicemailCallId: '6b0f9bcbfb94e43baf489723',
+    });
+  });
+});
 
 describe('GET /sync — l’enveloppe réelle', () => {
   it('sert exactement les clés que le gestionnaire compose, aucune de moins', async () => {

@@ -19,6 +19,7 @@ import {
 } from './face-effects';
 import type { FaceRig } from './face-rig-port';
 import { createFaceTracker, type FaceDetectorPort } from './face-tracker';
+import { SKIN_SMOOTHING_DEFAULT, skinMaskGeometry, skinRetouchPlan, type SkinMaskGeometry, type SkinRetouchPlan } from './skin-retouch';
 import type { FaceLayer, FaceTarget } from './video-effects-pipeline';
 import type { FaceEffect } from './video-effects';
 
@@ -55,8 +56,19 @@ export type SpriteSurface = { readonly canvas: CanvasImageSource; readonly conte
 /** Une surface de travail de `width` × `height`, ou `null` là où aucun canevas hors écran n'existe. */
 export type SurfacePort = (width: number, height: number) => SpriteSurface | null;
 
+/**
+ * La retouche du GPU (#9212, `skin-retouch-gl.ts`) : Teint naturel et Peau
+ * lissée en une passe sur la zone du visage. Rend `false` là où elle ne peut
+ * pas dessiner (aucun WebGL2, contexte perdu) : le lissage retombe alors sur
+ * le flou dans l'ovale, comme iOS sans son noyau Metal. Sa `target.source`
+ * est le canevas DÉJÀ peint (fond flouté, filtre) : la zone qu'elle recopie
+ * n'y remet jamais la caméra brute.
+ */
+export type SkinRetouchPort = (request: { readonly target: FaceTarget; readonly geometry: SkinMaskGeometry; readonly region: Box; readonly plan: SkinRetouchPlan }) => boolean;
+
 export type FaceLayerOptions = {
   readonly surface?: SurfacePort;
+  readonly retouch?: SkinRetouchPort;
   readonly reducedMotion?: () => boolean;
   readonly clock?: () => number;
   readonly flush?: (context: Surface2D) => void;
@@ -134,6 +146,9 @@ type Scene = {
   /** Un visage VU, pas la boîte supposée. */
   readonly found: boolean;
   readonly rig: FaceRig | null;
+  readonly retouch: SkinRetouchPort | null;
+  /** Le calque tient son budget : la passe fine de Peau lissée est gardée. */
+  readonly balanced: boolean;
 };
 
 type Draw = (scene: Scene) => void;
@@ -183,7 +198,20 @@ function rolled({ target: { context }, face, roll }: Scene, paint: () => void): 
   context.restore();
 }
 
-const smoothing: Draw = ({ target: { context, source, width, height }, face, sprites: cache }) => {
+/** Teint naturel + Peau lissée par le GPU ; `false` si la retouche n'a rien dessiné. */
+function retouched(scene: Scene, effect: 'smoothing' | 'baby'): boolean {
+  const { retouch, target, face, eyes, balanced } = scene;
+  if (retouch === null) return false;
+  const plan = skinRetouchPlan({ effect, intensity: SKIN_SMOOTHING_DEFAULT, naturalComplexion: true, smoothingDegraded: false, exhausted: false, balanced, constrained: false });
+  if (plan === null) return false;
+  const [left, right] = eyes ?? [];
+  const geometry = skinMaskGeometry({ bounds: face, ...(left === undefined ? {} : { leftEye: { x: left.cx, y: left.cy } }), ...(right === undefined ? {} : { rightEye: { x: right.cx, y: right.cy } }) });
+  const region = geometry.region(target.width, target.height);
+  if (region.width <= 0 || region.height <= 0) return false;
+  return retouch({ target: { ...target, source: target.context.canvas }, geometry, region, plan });
+}
+
+const blurredOval: Draw = ({ target: { context, source, width, height }, face, sprites: cache }) => {
   const cx = face.x + face.width / 2;
   const cy = face.y + face.height / 2;
   const blur = Math.max(2, Math.round(face.width * 0.018));
@@ -211,6 +239,10 @@ const smoothing: Draw = ({ target: { context, source, width, height }, face, spr
     context.drawImage(source, x0, y0, rw, rh, x0, y0, rw, rh);
   } else context.drawImage(work.canvas, 0, 0, half.width, half.height, x0, y0, rw, rh);
   context.restore();
+};
+
+const smoothing: Draw = (scene) => {
+  if (!retouched(scene, 'smoothing')) blurredOval(scene);
 };
 
 const toad: Draw = ({ target: { context }, face, rich }) => {
@@ -388,7 +420,7 @@ const BLUSH = '255, 150, 170';
 
 const baby: Draw = (scene) => {
   if (!scene.found) return;
-  smoothing(scene);
+  if (!retouched(scene, 'baby')) blurredOval(scene);
   scene.rig?.magnify(scene.target, scene.eyes ?? eyesOf(scene.face));
   rolled(scene, () => babyCheeksOf(scene.face).forEach((cheek) => glow(scene, { rgb: BLUSH, inner: 0.1, cx: cheek.cx, cy: cheek.cy, radius: cheek.r, alpha: 0.32 })));
 };
@@ -398,6 +430,7 @@ const DRAW: Readonly<Record<Exclude<FaceEffect, 'none'>, Draw>> = { smoothing, t
 /** Le calque du traitement des images : le visage suivi, le coût surveillé, l'effet tracé. */
 export function createFaceLayer(detector: FaceDetectorPort | null, options: FaceLayerOptions = {}): FaceLayer {
   const rig = options.rig ?? null;
+  const retouch = options.retouch ?? null;
   const tracker = createFaceTracker(rig?.detector ?? detector);
   const cache = sprites(options.surface ?? browserSurface());
   const reducedMotion = options.reducedMotion ?? browserReducedMotion();
@@ -414,7 +447,7 @@ export function createFaceLayer(detector: FaceDetectorPort | null, options: Face
     const found = tracker.found();
     const pose = found ? (rig?.pose(target) ?? null) : null;
     const still = reducedMotion();
-    DRAW[effects.faceEffect]({ target: still ? { ...target, t: FROZEN_T } : target, face: pose?.face ?? box, roll: pose?.roll ?? 0, eyes: pose?.eyes ?? null, found, rig, rich: !still && !load.degraded, sprites: cache });
+    DRAW[effects.faceEffect]({ target: still ? { ...target, t: FROZEN_T } : target, face: pose?.face ?? box, roll: pose?.roll ?? 0, eyes: pose?.eyes ?? null, found, rig, retouch, balanced: !load.degraded, rich: !still && !load.degraded, sprites: cache });
     if (!sampled) return;
     flush(target.context);
     load = nextEffectLoad(load, clock() - started);

@@ -62,7 +62,6 @@ const frUserProfile = {
   'userProfile.tab.posts': 'Publications',
   'userProfile.tab.conversations': 'Conversations',
   'userProfile.tab.details': 'Détails',
-  'userProfile.tab.activity': 'Activité',
   'userProfile.vitrine.cap.presence': 'Présence',
   'userProfile.vitrine.cap.presenceDetailed': 'Présence détaillée',
   'userProfile.vitrine.cap.game': 'Niveau et rang',

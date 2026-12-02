@@ -112,6 +112,11 @@ struct iPadStoryAndLifecycleLayer: ViewModifier {
                 guard pending, isConversationOpen else { return }
                 onRevealFeed()
             }
+            // #21306 — même révélation pour le Feed positionné sur un post.
+            .adaptiveOnChange(of: router.pendingFeedFocusPostId) { _, postId in
+                guard postId != nil, isConversationOpen else { return }
+                onRevealFeed()
+            }
             .onAppear {
                 onAppear()
                 // La fenêtre vient de retrouver sa largeur : le fil ouvert en largeur compacte revient dans sa colonne.
@@ -172,10 +177,7 @@ struct iPadSheetsLayer: ViewModifier {
                         AnyView(ProfileUserPostsList(userId: uid, onOpenPost: { post in
                             router.deepLinkProfileUser = nil
                             router.push(.postDetail(post.id, post))
-                        }, onOpenReel: { reel, reels in
-                            // Parité RootView : un réel s'ouvre dans le lecteur, pas en détail plat.
-                            ProfilePostsOpener.openReel(reel, in: reels) { router.deepLinkProfileUser = nil }
-                        }))
+                        }, leavingHost: { router.deepLinkProfileUser = nil }))
                     },
                     onCall: { request in
                         router.deepLinkProfileUser = nil

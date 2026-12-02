@@ -321,6 +321,13 @@ jobs:
           ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} build
           cd ../../apps/web
           ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} check:tokens
+          # #6020 — les deux moitiés du thème : aucune couleur écrite en dur
+          # dans un écran (#8879, maillon du composite qui ne tournait nulle
+          # part), et un SEUL moteur clair/sombre (`src/lib/scheme.ts` +
+          # `src/lib/inline-scheme-bootstrap.js`). Lisent les sources, sans
+          # build : leur place est avant lui.
+          node scripts/check-design-harmony.mjs
+          node scripts/check-theme-engine.mjs
           # #5606 — les actifs DÉRIVÉS de l'icône iOS (icônes PWA, splashs des
           # deux coques) sont commités : sans ce contrôle, une icône iOS
           # retouchée laisserait `public/` et les coques périmés EN SILENCE.
@@ -447,7 +454,7 @@ jobs:
       # fichiers ne porte — pour qu'un `bun.lock` ne puisse plus être commité
       # sans l'arbre qu'il décrit.
       - name: Lockfile alignment guard
-        run: node scripts/check-lockfile-alignment.mjs --self-test && node scripts/check-lockfile-alignment.mjs
+        run: node --test scripts/__tests__/check-lockfile-alignment.test.mjs && node scripts/check-lockfile-alignment.mjs --self-test && node scripts/check-lockfile-alignment.mjs
 
       # #20026 — un bun plus récent que BUN_VERSION réécrit bun.lock dans un
       # format que ce bun-ci ne relit pas (lockfileVersion 1 -> 3), sans changer
@@ -1879,30 +1886,37 @@ jobs:
           # Chaque tranche tourne sans seuil et dépose son `coverage-final.json` ;
           # `test-gateway-coverage` les fusionne et juge le seuil de
           # `jest.config.json`, inchangé.
+          # RELEVÉ À 30/25 le 2026-12-02 : même arbre, mêmes suites vertes, une
+          # tranche rend en 17 min 30 sur un runner et dépasse 20 min sur un
+          # autre (runs 46769216614 et 46801984587 : tranches 1 et 2 coupées
+          # par le plafond de JOB sans un seul échec, donc rendues `cancelled`,
+          # et la couverture fusionnée jugeait deux tranches sur trois). Le
+          # budget d'ÉTAPE reste sous celui du job pour que le dépassement se
+          # nomme.
           - name: gateway · tranche 1/3
             path: services/gateway
             filter: '@meeshy/gateway'
             zone: tests_gateway
             shard: 1/3
             artifact: couverture-gateway-1
-            timeoutMinutes: 20
-            testTimeoutMinutes: 15
+            timeoutMinutes: 30
+            testTimeoutMinutes: 25
           - name: gateway · tranche 2/3
             path: services/gateway
             filter: '@meeshy/gateway'
             zone: tests_gateway
             shard: 2/3
             artifact: couverture-gateway-2
-            timeoutMinutes: 20
-            testTimeoutMinutes: 15
+            timeoutMinutes: 30
+            testTimeoutMinutes: 25
           - name: gateway · tranche 3/3
             path: services/gateway
             filter: '@meeshy/gateway'
             zone: tests_gateway
             shard: 3/3
             artifact: couverture-gateway-3
-            timeoutMinutes: 20
-            testTimeoutMinutes: 15
+            timeoutMinutes: 30
+            testTimeoutMinutes: 25
           - name: agent
             path: services/agent
             filter: '@meeshy/agent'

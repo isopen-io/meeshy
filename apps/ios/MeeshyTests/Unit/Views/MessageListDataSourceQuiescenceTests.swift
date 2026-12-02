@@ -153,8 +153,10 @@ final class MessageListDataSourceQuiescenceTests: XCTestCase {
         // Ancre sur la SIGNATURE, jamais sur sa PORTÉE (#7222 : `applySnapshot`
         // est passée `internal` — voir `ConversationSelectionGuardTests`).
         // e29680f424 (#11129) : la prépa est une étape nommée et mémoïsée,
-        // `snapshotPrep()` — c'est elle qui paye `reversed` ; la garde doit
-        // précéder son APPEL.
+        // `snapshotPrep()` — c'est elle qui paye `reversed`, par le
+        // constructeur de `MessageListSnapshotPrep` depuis que la fenêtre
+        // affichée y range un vocal sous le résumé de son appel ; la garde
+        // doit précéder son APPEL.
         let unit = try Self.stripped("Meeshy/Features/Main/Views/MessageListViewController.swift")
         let body = try Self.body(of: "func applySnapshot(", in: unit)
         let garde = try XCTUnwrap(body.range(of: "guard rendersThread else { return }"))

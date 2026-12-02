@@ -29,6 +29,7 @@ import frVerifyEmail from './catalog-fr-verify-email';
 import frDevicePush from './catalog-fr-device-push';
 import frPassword from './catalog-fr-password';
 import frAccounts from './catalog-fr-accounts';
+import frSettingsStrata from './catalog-fr-settings-strata';
 import frCall from './catalog-fr-call';
 import frRowActions from './catalog-fr-row-actions';
 import frEngagement from './catalog-fr-engagement';
@@ -93,7 +94,7 @@ const fr = {
   'reels.offline.cold': 'Les réels se chargeront dès le retour du réseau.',
   'reels.action.like': 'J’aime',
   'reels.action.bookmark': 'Enregistrer',
-  'reels.action.share': 'Partager',
+  'reels.action.share': 'Envoyer',
   'reels.sound.on': 'Activer le son',
   'reels.sound.off': 'Couper le son',
   'reels.play': 'Lire le réel',
@@ -215,6 +216,7 @@ const fr = {
   ...frPassword,
   ...frDevicePush,
   ...frAccounts,
+  ...frSettingsStrata,
   ...frCall,
   ...frRowActions,
   ...frEngagement,
@@ -477,11 +479,9 @@ const fr = {
   'settings.notifications.title': 'Notifications',
   'settings.notif.sounds': 'Sons',
   'settings.notif.more_options': "Plus d'options",
-  'settings.section.data': 'Données',
   'settings.media': 'Médias',
   'settings.messages': 'Messages',
   'settings.export_data': 'Exporter mes données',
-  'settings.section.tools': 'Outils',
   'settings.tools.progression': 'Ma Légende',
   'settings.tools.game': 'Jeu',
   'settings.section.about': 'À propos',
@@ -789,6 +789,7 @@ const fr = {
   'story.studio.failure.rateLimited': 'Trop de publications d’un coup — réessayez dans un instant.',
   'story.studio.failure.onlyUnlinked': 'Trop de personnes choisies n’ont encore aucun lien avec vous aujourd’hui. Retirez-les de la liste, ou réessayez demain.',
   'story.studio.failure.refused': 'Publication refusée.',
+  'story.studio.failure.mediaExpired': 'Ce média a expiré sur le serveur : posez-le de nouveau.',
   'story.studio.failure.unavailable': 'La passerelle est indisponible.',
   'story.studio.text.add': 'Ajouter un texte',
   'story.studio.object.text': 'Texte {index}',
@@ -924,7 +925,7 @@ const fr = {
   'story.viewer.repost': 'Republication',
   'story.viewer.repostOf': 'Republication de @{handle}',
   'story.action.views': 'Vues',
-  'story.action.share': 'Partager',
+  'story.action.share': 'Envoyer',
   'story.action.save': 'Enregistrer',
   'story.action.comments': 'Commentaires',
   'story.action.translations': 'Traductions',
@@ -1102,7 +1103,6 @@ const fr = {
 
   ...frStoriesMine,
   'settings.tools.sounds': 'Mes sons',
-  'settings.section.packs': 'Packs et téléchargements',
   'settings.packs.shop': 'Boutique',
   ...frFeedPost,
   ...frContactCard,

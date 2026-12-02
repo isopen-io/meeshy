@@ -47,17 +47,15 @@
  *  8. Aucune erreur de page ; clair et sombre rendent les MÊMES mesures (le
  *     lecteur force son canevas sombre, `story.tsx`).
  *  9. LE RAIL AUTEUR COMPLET (#7116) — sur MA story (`/story/st-mienne`,
- *     session semée) : le rail porte EXACTEMENT Envoyer, Vues, Partager,
- *     Enregistrer, Commentaires, dans cet ordre, sans rien de ce qu'un lecteur ferait à la
+ *     session semée) : le rail porte EXACTEMENT Envoyer, Vues, Imager,
+ *     Enregistrer, Commentaires, Traductions, dans cet ordre, sans rien de ce qu'un lecteur ferait à la
  *     story d'autrui ; « Vues » ouvre la feuille (en-tête « 8 vues », trois
  *     lecteurs, story EN PAUSE, rail hors d'atteinte), Échap ferme LA FEUILLE
  *     — pas le lecteur, défaut mesuré sur le premier jet — et rend le focus
  *     à « Vues » ; « Envoyer » ouvre la feuille d'envoi commune (#8884), dont
- *     « Partager hors de Meeshy » appelle la feuille du système SYNCHRONEMENT au clic
- *     (la seule preuve qu'elle s'ouvrirait sur Safari, D-48) avec l'adresse
- *     canonique ; « Partager » remet le FICHIER composé (#13881) sans ouvrir
- *     cette feuille ; « Enregistrer » pose l'anneau à SA place pendant
- *     que « Partager » reste un bouton, puis LIVRE `meeshy-m4.svg` et le dit
+ *     « Partager » vient en tête (#21307) et remet le FICHIER composé
+ *     (#13881) ; « Enregistrer » pose l'anneau à SA place, puis LIVRE
+ *     `meeshy-m4.svg` et le dit
  *     — premier jet mesuré : aucun téléchargement, aucun anneau, aucun mot.
  *     Aucun de ces gestes ne fait avancer la story.
  *
@@ -863,8 +861,8 @@ async function runAuthorRail(colorScheme) {
      ASSERTAIT l'absence d'un bouton que le produit sert désormais se met à
      jour, jamais l'inverse. */
   check(
-    JSON.stringify(rail) === JSON.stringify(['forward', 'views', 'imager', 'share', 'save', 'comments', 'translations']),
-    `${tag} : le rail de MA story doit porter EXACTEMENT Envoyer, Vues, Imager, Partager, Enregistrer, Commentaires, Traductions — reçu ${JSON.stringify(rail)}`,
+    JSON.stringify(rail) === JSON.stringify(['forward', 'views', 'imager', 'save', 'comments', 'translations']),
+    `${tag} : le rail de MA story doit porter EXACTEMENT Envoyer, Vues, Imager, Enregistrer, Commentaires, Traductions — « Partager » vit dans la feuille d'envoi (#21307) — reçu ${JSON.stringify(rail)}`,
   );
   const vuesCompte = await page.$eval('[data-story-action="views"] [data-viewer-count]', (el) => el.textContent?.trim() ?? '').catch(() => '');
   check(vuesCompte === '8', `${tag} : « Vues » doit porter le compte SERVI (8) — reçu « ${vuesCompte} »`);
@@ -958,69 +956,37 @@ async function runAuthorRail(colorScheme) {
     await page.waitForSelector('[data-story-action-rail] [data-story-action]', { timeout: 8000 });
   }
 
-  /* ── « Envoyer » : la feuille d'envoi commune (#8884), puis, par « Plus
-        d'options… » (« Partager hors de Meeshy » depuis #10948), la feuille du
-        système DANS le geste (D-48). Le lien vit ici depuis #13881 :
-        « Partager » remet désormais le FICHIER composé (ci-dessous). ── */
+  /* ── « Envoyer » : la feuille d'envoi commune (#8884), et DEDANS
+        « Partager » (#21307, directive porteur du 2026-12-02 : plus aucun
+        « Partager » de premier niveau). Sur MA story, « Partager » remet le
+        FICHIER composé (#13881) — la story rendue par le moteur d'export.
+        `canShare` étant absent (Chromium de bureau), la feuille du système
+        refuse le fichier et la livraison retombe sur l'ancre de
+        téléchargement : le fichier reçu est la COMPOSITION, toujours une
+        vidéo depuis #13997 (`meeshy-story-<id>.mp4` ou `.webm`). ── */
   await figer();
+  check((await page.$('[data-story-action="share"]')) === null, `${tag} : le rail ne porte plus « Partager » (#21307)`);
   await page.evaluate(() => document.querySelector('[data-story-action="forward"]')?.click());
   const feuilleEnvoi = await page
     .waitForSelector('[data-send-sheet-frame]', { timeout: 4000 })
     .then(() => true)
     .catch(() => false);
   check(feuilleEnvoi, `${tag} : « Envoyer » doit ouvrir la feuille d'envoi commune`);
-  const partage = await page.evaluate(() => {
-    /* Visé par son IDENTIFIANT (`data-send-action="share-out"`), jamais par
-       son libellé : l'écran de partage unique (#10948, planche validée #10949)
-       l'a renommé « Partager hors de Meeshy », et un libellé recopié ici
-       rougissait sur un renommage sans rien dire du geste mesuré. */
-    const plus = document.querySelector('[data-send-sheet-frame] [data-send-action="share-out"]');
-    plus?.click();
-    return window.__shareCalls.slice();
+  const premiere = await page.evaluate(() => {
+    const bouton = document.querySelector('[data-send-sheet-frame] [data-send-action]');
+    return { id: bouton?.getAttribute('data-send-action') ?? null, texte: bouton?.textContent?.trim() ?? null };
   });
-  check(
-    JSON.stringify(partage) === JSON.stringify(['https://meeshy.me/feeds/post/st-mienne']),
-    `${tag} : « Partager hors de Meeshy » doit ouvrir la feuille du système PENDANT le clic, sur l'adresse canonique (D-48) — ${JSON.stringify(partage)}`,
-  );
-  await page.keyboard.press('Escape');
-  await page.waitForSelector('[data-send-sheet-frame]', { state: 'detached', timeout: 4000 }).catch(() => {});
-
-  /* ── « Partager » : le FICHIER composé (#13881) — la story rendue par le
-        moteur d'export, jamais la feuille d'envoi. `canShare` étant absent
-        (Chromium de bureau), la feuille du système refuse le fichier et la
-        livraison retombe sur l'ancre de téléchargement : le fichier reçu est
-        la COMPOSITION, pas le média brut qu'« Enregistrer » télécharge
-        (`meeshy-m4.svg`). Depuis #13997/#14018, TOUTE story exportée porte au
-        moins la carte de fin Meeshy (due même sans identité d'auteur résolue,
-        `scene-export-branding.ts` : « jamais une image fixe ») : la
-        composition n'est donc plus jamais une image, toujours une vidéo —
-        `meeshy-story-<id>.mp4` ou `.webm` selon ce que le navigateur négocie. ── */
-  await figer();
+  check(premiere.id === 'share-out' && premiere.texte === 'Partager', `${tag} : « Partager » vient en tête de la feuille d'envoi, sous ce mot exact (#21307) — ${JSON.stringify(premiere)}`);
   const fichierPartage = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
-  const partageOffert = await page.evaluate(() => {
-    const bouton = document.querySelector('[data-story-action="share"]');
-    bouton?.click();
-    return bouton !== null;
-  });
-  const feuilleSurPartage = await page
-    .waitForSelector('[data-send-sheet-frame]', { timeout: 1500 })
-    .then(() => true)
-    .catch(() => false);
-  check(
-    partageOffert && !feuilleSurPartage,
-    `${tag} : « Partager » remet le FICHIER composé, sans ouvrir la feuille d'envoi (#13881) — ${JSON.stringify({ partageOffert, feuilleSurPartage })}`,
-  );
+  await page.evaluate(() => document.querySelector('[data-send-sheet-frame] [data-send-action="share-out"]')?.click());
   const livrePartage = await fichierPartage;
   const nomPartage = livrePartage === null ? null : livrePartage.suggestedFilename();
   check(
     nomPartage !== null && /^meeshy-story-st-mienne\.(mp4|webm)$/.test(nomPartage),
     `${tag} : « Partager » doit LIVRER la story COMPOSÉE EN VIDÉO (la carte de fin est due même sans auteur résolu, #13997) — reçu ${JSON.stringify(nomPartage)}`,
   );
+  await page.waitForSelector('[data-send-sheet-frame]', { state: 'detached', timeout: 4000 }).catch(() => {});
   await page.waitForFunction(() => document.querySelector('[data-scene-export-tray] [data-scene-export-ready], [data-scene-export-tray] [role="progressbar"]') === null, undefined, { timeout: 4000 }).catch(() => {});
-  if (feuilleSurPartage) {
-    await page.keyboard.press('Escape');
-    await page.waitForSelector('[data-send-sheet-frame]', { state: 'detached', timeout: 4000 }).catch(() => {});
-  }
 
   /* ── « Enregistrer » : l'anneau à SA place, puis le fichier livré et dit ── */
   await figer();
@@ -1038,12 +1004,11 @@ async function runAuthorRail(colorScheme) {
   const pendantExport = await page.evaluate(() => ({
     anneau: document.querySelector('[data-story-save-ring]') !== null,
     enregistrer: document.querySelector('[data-story-action="save"]') !== null,
-    partager: document.querySelector('[data-story-action="share"]')?.tagName ?? null,
   }));
   const annuler = await readBox(page, '[data-story-save-cancel]');
   check(
-    pendantExport.anneau && !pendantExport.enregistrer && pendantExport.partager === 'BUTTON',
-    `${tag} : pendant l'export, l'anneau REMPLACE « Enregistrer » et « Partager » reste un bouton — ${JSON.stringify(pendantExport)}`,
+    pendantExport.anneau && !pendantExport.enregistrer,
+    `${tag} : pendant l'export, l'anneau REMPLACE « Enregistrer » — ${JSON.stringify(pendantExport)}`,
   );
   check(
     annuler !== null && annuler.width >= 44 && annuler.height >= 44,
@@ -1068,7 +1033,7 @@ async function runAuthorRail(colorScheme) {
   check(fin.scene === 'st-mienne', `${tag} : aucun geste du rail ne doit faire avancer la story — ${JSON.stringify(fin)}`);
   check(pageErrors.length === 0, `${tag} erreurs de page : ${pageErrors.join(' | ')}`);
   await context.close();
-  return { rail, vuesCompte, titre: feuille.titre, lignes: feuille.lignes, partage, nomPartage, nom };
+  return { rail, vuesCompte, titre: feuille.titre, lignes: feuille.lignes, partage: premiere, nomPartage, nom };
 }
 
 /**

@@ -10,11 +10,12 @@
  * de monter un panneau vide.
  */
 
-export type ProfileTabId = 'posts' | 'conversations' | 'details' | 'activity';
+export type ProfileTabId = 'posts' | 'conversations' | 'details';
 
 export const USER_PROFILE_TABS = ['details', 'conversations', 'posts'] as const satisfies readonly ProfileTabId[];
 
-export const MY_PROFILE_TABS = ['details', 'posts', 'activity'] as const satisfies readonly ProfileTabId[];
+/** Ma fiche (#18593) : Détails porte les blocs d'iOS, « Activité » s'y est fondue ; une ancienne adresse `?tab=activity` retombe sur Détails. */
+export const MY_PROFILE_TABS = ['details', 'posts'] as const satisfies readonly ProfileTabId[];
 
 export const PROFILE_TAB_PARAM = 'tab';
 

@@ -45,6 +45,7 @@ struct PostDetailView: View {
     @EnvironmentObject var statusViewModel: StatusViewModel
     @Environment(\.routerCommands) var router
     @State var showTranslationSheet = false
+    @State var sentPost: SharedContentWrapper?
     @State var selectedProfileUser: ProfileSheetUser?
     @State private var likeScale: CGFloat = 1.0
     @State var secondaryLangCode: String? = nil
@@ -108,10 +109,6 @@ struct PostDetailView: View {
     @State var isCallActive: Bool = false
     @State var sceneMeasures = PostDetailSceneFraming.Measures()
     nonisolated static let scrollSpace = "postDetailScroll"
-    /// Set once `PostService.share(... generateLink: true)` returns — the
-    /// `.sheet(item:)` further down presents the system share UI as soon
-    /// as this becomes non-nil and clears it on dismiss.
-    @State var shareableLink: ShareableLink?
 
 
     // Post reaction state — socket-driven, hoisted to this view (single-post context).
@@ -499,7 +496,7 @@ struct PostDetailView: View {
                     Task { if await viewModel.deletePost(postId) { router.closePostDetail() } }
                 }, onRemove: nil)
             } else {
-                PostDetailLinkMenuItems { await mintShareLink(action: $0) }
+                PostDetailLinkMenuItems(post: displayPost, sent: $sentPost) { await mintShareLink() }
                 // Dans un MENU, c'est le NOM qui porte l'état du favori — un lecteur
                 // d'écran y entend des commandes, pas des interrupteurs (253i, #4266) ;
                 // la barre d'action de ce fichier varie sur ces mêmes clés.

@@ -85,4 +85,45 @@ final class BubbleContentLinkChoiceTests: XCTestCase {
         XCTAssertNil(resolved.contentLink)
         XCTAssertTrue(resolved.linksAreInert)
     }
+
+    // MARK: - La carte remplace le lien (#21306)
+
+    func test_displayRaw_sharedReel_dropsTheGeneratedPhraseAndKeepsTheCaption() throws {
+        let resolved = try text(clear("Test for reels\n🔗 Reel by elvira ndjiki: https://meeshy.me/l/VePnU2"))
+
+        XCTAssertEqual(resolved.displayRaw, "Test for reels")
+        XCTAssertEqual(resolved.raw, "Test for reels\n🔗 Reel by elvira ndjiki: https://meeshy.me/l/VePnU2",
+                       "le contenu n'est pas réécrit : seul l'affichage perd le lien")
+    }
+
+    func test_displayRaw_linkAfterAQuestion_keepsTheQuestion() throws {
+        let resolved = try text(clear("Ca met the videos as you propose?\nhttps://meeshy.me/post/\(Self.postId)"))
+
+        XCTAssertEqual(resolved.displayRaw, "Ca met the videos as you propose?")
+    }
+
+    func test_displayRaw_withoutContentCard_keepsEveryLink() throws {
+        let resolved = try text(clear("Lis https://exemple.org/article"))
+
+        XCTAssertEqual(resolved.displayRaw, "Lis https://exemple.org/article")
+    }
+
+    func test_displayed_translatedText_dropsTheCardLinkToo() throws {
+        let resolved = try text(clear("Regarde https://meeshy.me/post/\(Self.postId)"))
+
+        XCTAssertEqual(resolved.displayed("Look https://meeshy.me/post/\(Self.postId)"), "Look")
+    }
+
+    func test_displayRaw_deviceSealedMessage_keepsItsLink() throws {
+        var message = Message(id: "000000000000000000000c04", conversationId: "c1", senderId: "p2",
+                              content: E2EEWire.contentPlaceholder, isEncrypted: true, encryptionMode: "e2ee",
+                              senderName: "Bob", isMe: false)
+        message.adoptDecryptedContent("Regarde https://meeshy.me/post/\(Self.postId)")
+
+        let resolved = try text(message)
+
+        XCTAssertEqual(resolved.displayRaw, "Regarde https://meeshy.me/post/\(Self.postId)",
+                       "aucune carte ne remplace le lien d'un message lu par l'appareil seul")
+    }
 }
+

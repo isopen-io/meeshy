@@ -32,7 +32,6 @@
     <string name="conversations_action_unlock">Unlock</string>
     <string name="conversations_action_unmute">Unmute</string>
     <string name="conversations_action_unpin">Unpin</string>
-    <string name="conversations_badge_locked">locked</string>
     <string name="conversations_create_share_link">Create a share link</string>
     <string name="conversations_delete_for_all_confirm_button">Delete for everyone</string>
     <string name="conversations_delete_for_all_confirm_title">Delete for everyone</string>
