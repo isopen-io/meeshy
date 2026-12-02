@@ -51,9 +51,10 @@ class SharePlannerTest {
             Triple(ShareEntry.Messages(listOf(message("a"), message("b"))), setOf(ShareAction.SEND, ShareAction.CAPTION,
                 ShareAction.REORDER, ShareAction.IMAGER, ShareAction.COPY_TEXT), "messages"),
             Triple(ShareEntry.Card(ShareCardKind.POST, "u"), setOf(ShareAction.SEND, ShareAction.CAPTION, ShareAction.PUBLISH_POST,
-                ShareAction.PUBLISH_STORY, ShareAction.COPY_LINK, ShareAction.SHARE_OUT), "post"),
+                ShareAction.PUBLISH_STORY, ShareAction.SAVE, ShareAction.COPY_LINK, ShareAction.SHARE_OUT), "post"),
             Triple(ShareEntry.Card(ShareCardKind.STORY, "u"), setOf(ShareAction.SEND, ShareAction.CAPTION, ShareAction.PUBLISH_POST,
-                ShareAction.PUBLISH_STORY, ShareAction.PUBLISH_REEL, ShareAction.STUDIO, ShareAction.COPY_LINK, ShareAction.SHARE_OUT), "story"),
+                ShareAction.PUBLISH_STORY, ShareAction.PUBLISH_REEL, ShareAction.STUDIO, ShareAction.SAVE, ShareAction.COPY_LINK,
+                ShareAction.SHARE_OUT), "story"),
             Triple(ShareEntry.Card(ShareCardKind.PROFILE, "u"), setOf(ShareAction.SEND, ShareAction.CAPTION,
                 ShareAction.COPY_LINK, ShareAction.SHARE_OUT), "profile"),
         )

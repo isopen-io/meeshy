@@ -91,6 +91,16 @@ final class ContentLinkCardActionTests: XCTestCase {
         XCTAssertLessThan(send.lowerBound, favorite.lowerBound)
     }
 
+    func test_card_bottomZoneCarriesTheTextAlone_theMessageFlagsDriveItsLanguage() throws {
+        let body = try AppSourceGuard.unit("Meeshy/Features/Main/Components/ContentCard/ContentLinkCardBody.swift")
+        let embed = try AppSourceGuard.unit("Meeshy/Features/Main/Views/Bubble/BubbleLinkEmbed.swift")
+
+        XCTAssertFalse(body.contains("LanguageFlagChip("), "les drapeaux du message suffisent : la carte n'en a plus")
+        XCTAssertFalse(body.contains("availableFlags("))
+        XCTAssertTrue(body.contains("card.shownText(in: chosenLanguage)"))
+        XCTAssertTrue(embed.contains("chosenLanguage: text.contentLinkLanguage"))
+    }
+
     func test_card_openGoesThroughTheFlow_neverThroughTheDetailURL() throws {
         let card = try AppSourceGuard.unit("Meeshy/Features/Main/Components/ContentCard/ContentLinkCard.swift")
         let open = try XCTUnwrap(card.components(separatedBy: "private func open()").last)

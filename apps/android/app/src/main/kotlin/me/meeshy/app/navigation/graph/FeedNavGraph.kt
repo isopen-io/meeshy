@@ -58,6 +58,9 @@ internal fun NavGraphBuilder.feedNavGraph(
         // place au prochain toucher (#16676). Inscrit avant l'écran : ses propres retours (feuilles, visionneuse) passent d'abord.
         BackHandler(enabled = remember { navController.previousBackStackEntry != null }) { navController.setFeedAside() }
         val arrival: FeedArrivalViewModel = hiltViewModel()
+        // La carte d'un post touchée dans une conversation ouvre ce fil positionné sur lui (#21338) ; le retour système
+        // le met de côté et ramène à la conversation, à sa position (#21339).
+        val focusPostId = remember(entry.id) { arrival.consumeFeedFocus() }
         LaunchedEffect(arrival) {
             if (arrival.consumeComposerRequest()) Routes.composer(ComposerOrigin.FeedComposer)?.let { navController.navigateSingleTop(it) }
         }
@@ -75,6 +78,7 @@ internal fun NavGraphBuilder.feedNavGraph(
             onRefreshRail = storiesViewModel::refresh,
             storyRail = { MeeshyStoryRail(navController = navController, storiesViewModel = storiesViewModel) },
             pinnedBand = { reveal -> MeeshyPinnedStoryBand(navController, storiesViewModel, reveal) },
+            focusPostId = focusPostId,
         )
     }
     composable(

@@ -2,6 +2,14 @@ import Foundation
 
 extension ContentCard {
 
+    /// **Le texte que la carte montre** (#21305, retour sur la build 1994) : dans la
+    /// langue choisie sur le MESSAGE qui porte la carte si le contenu l'a, sinon
+    /// celui que le Prisme du lecteur a servi. La carte n'a pas de drapeaux à
+    /// elle : ceux du message pilotent aussi sa description.
+    public func shownText(in chosenLanguage: String?) -> String? {
+        chosenLanguage.flatMap(textVersions.text(in:)) ?? text
+    }
+
     /// **Les versions du texte d'une carte** (#21306) : l'original, ses
     /// traductions, et la langue que le Prisme du lecteur a servie. Rien n'est
     /// re-résolu ici : `servedLanguage` se LIT sur le texte que la descente a

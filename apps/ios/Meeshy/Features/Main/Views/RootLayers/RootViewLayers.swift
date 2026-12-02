@@ -429,11 +429,12 @@ struct RootSheetsLayer: ViewModifier {
 }
 
 extension RootSheetsLayer {
-    /// #21306 — la carte d'un post ouvre le Feed POSITIONNÉ : la pile se vide (le
-    /// fil ne se montre qu'à la racine), le fil se montre ; il se place lui-même.
+    /// #21306 — la carte d'un post ouvre le Feed POSITIONNÉ ; il se place
+    /// lui-même. Il se pose PAR-DESSUS la conversation d'où vient la carte, sans
+    /// la dépiler : elle reste vivante dessous, à sa position, et le glissé du
+    /// bord y ramène (#21339).
     func revealFeed(for postId: String?) {
-        guard postId != nil else { return }
-        if !router.path.isEmpty { router.popToRoot() }
-        if !showFeed { setFeed(true) }
+        guard postId != nil, !showFeed else { return }
+        setFeed(true)
     }
 }
