@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.link
 
 import me.meeshy.sdk.model.YouTubeLinkDetector
+import me.meeshy.sdk.model.contentcard.ContentLinkDisplayText
 import me.meeshy.sdk.model.deeplink.ContentLinkTarget
 import me.meeshy.sdk.model.deeplink.ConversationCardTarget
 import me.meeshy.sdk.model.deeplink.ConversationLinkTarget
@@ -37,6 +38,14 @@ enum class MessageLinkExposure {
 sealed interface MessageLinkEmbed {
     /** L'adresse dont l'aperçu générique prend la place quand rien de plus riche ne se montre ; `null` : rien. */
     val previewUrl: String?
+
+    /**
+     * Le texte AFFICHÉ au-dessus de ce qui est attaché (#21338, iOS `ContentLinkDisplayText`) : la carte d'un contenu
+     * remplace son lien et la phrase « 🔗 … : » qui l'annonçait ; tout autre attachement laisse le texte tel quel. Le
+     * contenu stocké n'est jamais réécrit.
+     */
+    fun shownText(text: String): String =
+        if (this is ContentCard) ContentLinkDisplayText.hiding(url, text) else text
 
     data object None : MessageLinkEmbed {
         override val previewUrl: String? = null
