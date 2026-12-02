@@ -185,7 +185,9 @@ final class UnifiedMapViewModel: ObservableObject {
         select(neighbor)
     }
 
+    /// Le bouton d'affichage est un toucher côté publications : le focus y passe, la personne choisie reste choisie.
     func cyclePublicationMode() {
+        focus = .publications
         publicationMode = publicationMode.next
         preferences.publicationMode = publicationMode
         refreshFramePublications()

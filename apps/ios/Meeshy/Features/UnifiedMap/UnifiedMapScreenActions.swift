@@ -15,6 +15,24 @@ enum UnifiedMapScreenSheet: Identifiable, Equatable {
     }
 }
 
+/// CEUX QUE LA FEUILLE DE PARTAGE PROPOSE DEPUIS LA CAPSULE « N personnes voient ta position » : celles qui me voient,
+/// qu'elles soient sur la carte ou non (qui me voit ne me partage pas forcément sa position). Personne ne me voit :
+/// les personnes de la carte, comme « Partager ma position ».
+enum UnifiedMapViewerRecipients {
+    static func make(viewerIds: [String], pins: [SharedLocationPin], ended: [SharedLocationEndedPin],
+                     someone: String) -> [ShareMyLocationRecipient] {
+        let located = pins.map {
+            ShareMyLocationRecipient(userId: $0.id, name: $0.name, circle: $0.circle, avatarURL: $0.avatarURL)
+        }
+        guard !viewerIds.isEmpty else { return located }
+        let finished = ended.map {
+            ShareMyLocationRecipient(userId: $0.id, name: $0.name, circle: $0.circle, avatarURL: $0.avatarURL)
+        }
+        let known = Dictionary((finished + located).map { ($0.userId, $0) }, uniquingKeysWith: { _, onMap in onMap })
+        return viewerIds.map { known[$0] ?? ShareMyLocationRecipient(userId: $0, name: someone, circle: nil) }
+    }
+}
+
 /// De quoi joindre la personne d'entrée quand l'hôte le fournit (la fiche) ; les autres passent par `PersonMapReach`.
 struct UnifiedMapEntryReach {
     let userId: String

@@ -126,7 +126,7 @@ struct UnifiedMapStageView: View {
                     .accessibilityIdentifier("unifiedMap.close")
                 Spacer(minLength: 0)
                 if let count = UnifiedMapViewers.count(recipients: recipientIds.count) {
-                    UnifiedMapViewersCapsule(count: count, onOpen: { actions.shareMine(with: []) })
+                    UnifiedMapViewersCapsule(count: count, onOpen: { openSharing() })
                 }
             }
             UnifiedMapKindChips(enabled: model.enabledKinds, onToggle: { model.toggle($0) })
@@ -294,6 +294,13 @@ struct UnifiedMapStageView: View {
 
     // MARK: - Les gestes
 
+    /// La capsule « N personnes voient ta position » ouvre le partage de CELLES-LÀ : une seule, et « Arrêter » est à
+    /// un geste.
+    private func openSharing() {
+        actions.sheet = .shareMine(UnifiedMapViewerRecipients.make(
+            viewerIds: recipientIds, pins: people.pins, ended: people.ended, someone: LocationMapCopy.someone))
+    }
+
     private func touched(_ touch: UnifiedMapCanvasTouch) {
         switch touch {
         case .map(let point):
@@ -363,8 +370,9 @@ struct UnifiedMapStageView: View {
     }
 
     private var mounted: UnifiedMapStage {
-        UnifiedMapStage.make(mode: model.publicationMode, selectedPersonId: model.selectedPersonId, rail: model.rail,
-                             opening: opening, peopleState: model.peopleState, absentDismissed: absentDismissed)
+        UnifiedMapStage.make(mode: model.publicationMode, focus: model.focus, selectedPersonId: model.selectedPersonId,
+                             rail: model.rail, opening: opening, peopleState: model.peopleState,
+                             absentDismissed: absentDismissed)
     }
 
     private var faces: [String: UnifiedMapPersonFace] {

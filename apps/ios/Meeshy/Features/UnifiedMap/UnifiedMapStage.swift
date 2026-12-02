@@ -36,21 +36,25 @@ nonisolated struct UnifiedMapNotices: Equatable, Sendable {
 }
 
 /// CE QUE L'ÉCRAN MONTE : la liste des zones (troisième cran du bouton d'affichage), la rangée de fiches (seulement
-/// avec une personne choisie ET localisée), et la personne attendue qui ne me partage pas sa position.
+/// avec une personne choisie ET localisée), et la personne attendue qui ne me partage pas sa position. Le mode liste se
+/// retient d'une ouverture à l'autre : côté amis, il cède à la personne choisie et à la personne attendue, sinon une
+/// notification « Lina est tout près » ouvrirait une liste de zones.
 nonisolated struct UnifiedMapStage: Equatable, Sendable {
     let showsZoneList: Bool
     let showsCards: Bool
     /// La personne d'entrée (fiche, notification) dont aucune position n'est servie après un relevé abouti.
     let absentPersonId: String?
 
-    static func make(mode: UnifiedMapPublicationMode, selectedPersonId: String?, rail: [String],
+    static func make(mode: UnifiedMapPublicationMode, focus: UnifiedMapFocus, selectedPersonId: String?, rail: [String],
                      opening: UnifiedMapOpening, peopleState: LoadState, absentDismissed: Bool) -> UnifiedMapStage {
-        let showsZoneList = mode == .list
         let isLocated = selectedPersonId.map { rail.contains($0) } ?? false
+        let absentPersonId = absent(opening, rail: rail, peopleState: peopleState, dismissed: absentDismissed)
+        let personHoldsTheBottom = focus == .friends && (isLocated || absentPersonId != nil)
+        let showsZoneList = mode == .list && !personHoldsTheBottom
         return UnifiedMapStage(
             showsZoneList: showsZoneList,
             showsCards: isLocated && !showsZoneList,
-            absentPersonId: absent(opening, rail: rail, peopleState: peopleState, dismissed: absentDismissed)
+            absentPersonId: absentPersonId
         )
     }
 

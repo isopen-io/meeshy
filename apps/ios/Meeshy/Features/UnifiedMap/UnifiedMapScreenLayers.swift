@@ -202,7 +202,7 @@ struct UnifiedMapEmptyCard: View {
             Image(systemName: glyph)
         }
         .padding(MeeshySpacing.lg)
-        .frame(maxWidth: UnifiedMapCardRow.maximumCardWidth)
+        .frame(maxWidth: CGFloat(UnifiedMapCardRow.maximumCardWidth))
         .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
         .overlay(alignment: .topTrailing) {
             if let onClose {
