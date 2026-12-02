@@ -55,7 +55,6 @@ const enUserProfile = {
   'userProfile.tab.posts': 'Posts',
   'userProfile.tab.conversations': 'Conversations',
   'userProfile.tab.details': 'Details',
-  'userProfile.tab.activity': 'Activity',
   'userProfile.vitrine.cap.presence': 'Presence',
   'userProfile.vitrine.cap.presenceDetailed': 'Detailed presence',
   'userProfile.vitrine.cap.game': 'Level and rank',

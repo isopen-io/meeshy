@@ -50,6 +50,7 @@ import me.meeshy.sdk.model.location.SlippyMap
 import me.meeshy.sdk.model.relation.SharedLocationBounds
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.SharedLocationsFan
 import me.meeshy.sdk.model.relation.SharedLocationsMap
 import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonKind
@@ -64,6 +65,9 @@ import me.meeshy.ui.theme.MeeshyTheme
 
 private val MAP_HEIGHT = 240.dp
 private val PIN_SIZE = 32.dp
+
+/** Deux épingles plus proches que leur diamètre, plus une marge, s’écartent en éventail (iso iOS `selectedDiameter + 4`). */
+private const val FAN_DISTANCE_DP: Double = 32.0 + 4.0
 private const val MAX_BLUR_RADIUS_DP = 4_000f
 
 /**
@@ -149,35 +153,33 @@ private fun SharedLocationsMapView(
         LaunchedEffect(center, zoom, widthDp, heightDp) {
             if (fitted) onViewportChange(SharedLocationsMap.viewport(center, zoom, widthDp, heightDp, SlippyMap.TILE_SIZE))
         }
-        val groups = remember(pins) { pins.groupBy { it.point } }
+        val placed = remember(pins, zoom) {
+            val at = SharedLocationsFan.place(pins.map { it.userId to it.point }, zoom, SlippyMap.TILE_SIZE, FAN_DISTANCE_DP)
+            pins.map { (at[it.userId] ?: it.point) to it }
+        }
+        val byPoint = remember(placed) { placed.toMap() }
+        val now = rememberNowMillis()
         TileMapView(
             center = center,
             zoom = zoom,
             interactive = true,
             onCenterChange = { center = it },
             onZoomChange = { zoom = it },
-            markers = groups.keys.toList(),
-            marker = { point -> PinGroup(groups[point].orEmpty(), zoom) },
+            markers = placed.map { it.first },
+            marker = { point -> byPoint[point]?.let { Pin(it, zoom, now) } },
             modifier = Modifier.fillMaxWidth().height(MAP_HEIGHT),
         )
     }
 }
 
 @Composable
-private fun PinGroup(pins: List<SharedLocationPin>, zoom: Int) {
-    Box {
-        pins.forEachIndexed { index, pin -> Pin(pin, zoom, Modifier.offset(x = (index * 6).dp, y = (index * 6).dp)) }
-    }
-}
-
-@Composable
-private fun Pin(pin: SharedLocationPin, zoom: Int, modifier: Modifier = Modifier) {
+private fun Pin(pin: SharedLocationPin, zoom: Int, nowMillis: Long, modifier: Modifier = Modifier) {
     val level = pin.circle?.level
     val tint = level?.tint() ?: meeshyPresenceDotColor(rememberPresence(pin.userId)) ?: MeeshyPalette.Indigo500
     val radiusDp = SharedLocationsMap.radiusPixels(pin.radiusMeters, pin.point.latitude, zoom, SlippyMap.TILE_SIZE)
         .toFloat()
         .coerceAtMost(MAX_BLUR_RADIUS_DP)
-    val label = pinLabel(pin)
+    val label = pinLabel(pin, nowMillis)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -205,6 +207,9 @@ private fun Pin(pin: SharedLocationPin, zoom: Int, modifier: Modifier = Modifier
                 fontWeight = FontWeight.Bold,
             )
         }
+        pin.drawnMotion(nowMillis)?.let { motion ->
+            LocationMotionBadge(motion, Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp))
+        }
     }
 }
 
@@ -213,7 +218,7 @@ private fun Pin(pin: SharedLocationPin, zoom: Int, modifier: Modifier = Modifier
  * Le cercle (#17013) n'est dit que s'il est servi : sans lui, l'épingle reste neutre.
  */
 @Composable
-internal fun pinLabel(pin: SharedLocationPin): String {
+internal fun pinLabel(pin: SharedLocationPin, nowMillis: Long): String {
     val context = LocalContext.current
     val name = pin.name ?: stringResource(R.string.circles_locations_someone)
     val precision = stringResource(
@@ -228,6 +233,6 @@ internal fun pinLabel(pin: SharedLocationPin): String {
         DateUtils.formatDateTime(context, pin.deadlineMillis, DateUtils.FORMAT_SHOW_TIME),
     )
     val circle = pin.circle?.let { stringResource(it.level.titleRes()) }
-    return listOfNotNull(name, circle, "$precision · $until").joinToString(", ")
+    return listOfNotNull(name, circle, "$precision · $until", motionWord(pin, nowMillis)).joinToString(", ")
 }
 

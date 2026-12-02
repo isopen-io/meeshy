@@ -132,8 +132,9 @@ describe('l’indicateur du talkie', () => {
         }}
       />,
     );
-    expect(attached).toBe(1);
+    // Deux accroches depuis #18822 : la voix reçue, et la réponse depuis le bandeau.
+    expect(attached).toBe(2);
     unmountAll();
-    expect(detached).toBe(1);
+    expect(detached).toBe(attached);
   });
 });

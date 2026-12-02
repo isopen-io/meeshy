@@ -60,6 +60,7 @@
 
 /** JUMEAU des motifs de `src/routes/route-table.tsx`. */
 const PUSH_ROUTE_PATTERNS = {
+  list: '/chats',
   thread: '/c/$conversation',
   story: '/story/$post',
   mood: '/mood/$post',
@@ -71,9 +72,13 @@ const PUSH_ROUTE_PATTERNS = {
   progressionLigue: '/me/progression/ligue',
   progressionSaison: '/me/progression/saison',
   progressionCarnet: '/me/progression/carnet',
+  sharedLocations: '/positions',
   settings: '/settings',
   notifications: '/notifications',
 };
+
+/** JUMEAU de `src/lib/shared-locations/map-person.ts` (#20540). */
+const MAP_PERSON_PARAM = 'person';
 
 /** JUMEAUX de `src/lib/discover/view.ts`. */
 const DISCOVER_TAB_PARAM = 'onglet';
@@ -94,8 +99,12 @@ const EPHEMERAL_ONLY_TYPES = [
 const MOOD_TYPES = ['friend_new_mood'];
 const REQUEST_TYPES = ['friend_request', 'contact_request'];
 const PROFILE_TYPES = ['contact_joined', 'contact_recently_active', 'device_battery', 'device_unreachable', 'inactivity_alert', 'safety_alert', 'safety_alert_cleared'];
+/** JUMEAU de `MAP_TYPES` (#20540) : « un Sang s'approche » ouvre sa carte. */
+const MAP_TYPES = ['blood_proximity'];
 /** JUMEAU de `MISSED_CALL_TYPES` (#9177) : repli d'un appel manqué sans `conversationId`. */
 const MISSED_CALL_TYPES = ['missed_call', 'CALL_MISSED', 'call_declined'];
+const ANCHORED_MESSAGE_TYPES = ['voicemail'];
+const THREAD_ANCHOR_PARAM = 'message';
 const PROGRESSION_TYPES = [
   'achievement_unlocked',
   'ACHIEVEMENT_UNLOCKED',
@@ -116,6 +125,8 @@ const GAME_SEASON_TYPES = ['game_season_step'];
 /** JUMEAU de `GAME_PHOTO_TYPES` (#10175) : le résumé des moments à immortaliser ouvre le carnet. */
 const GAME_PHOTO_TYPES = ['game_photo_moment'];
 const GAME_MISSION_TYPES = ['game_mission_window'];
+/** JUMEAU de `GAME_FLAME_TYPES` (#20612) : le rappel du soir ouvre la fiche de la Flamme. */
+const GAME_FLAME_TYPES = ['game_flame_evening'];
 const SECURITY_TYPES = [
   'security_alert',
   'login_new_device',
@@ -135,13 +146,16 @@ const TAP_FIELDS = [
   'notificationId',
   'type',
   'conversationId',
+  'messageId',
   'postId',
   'postType',
   'contentType',
   'friendRequestId',
   'communityId',
   'senderUsername',
+  'userId',
   'route',
+  'recipientUserId',
 ];
 
 /**
@@ -192,7 +206,7 @@ const ACTOR_SUBJECT_KEY = 'acteurSujet';
  * restent dehors.
  */
 const DELIVERY_RECEIPT_TYPES = [
-  'new_message', 'message_reply', 'reply', 'message_forwarded', 'user_mentioned',
+  'new_message', 'voicemail', 'message_reply', 'reply', 'message_forwarded', 'user_mentioned',
   'new_conversation', 'new_conversation_direct', 'new_conversation_group',
   'added_to_conversation',
 ];
@@ -264,6 +278,40 @@ function entetesCredential(credential) {
 }
 
 /**
+ * LE COMPTE QUE VISE LE PUSH (#21304, jumelle web de #21300). La passerelle
+ * nomme le destinataire de tout push FCM (`recipientUserId`, #13567) ; la page
+ * pose, à côté du crédential, le compte qu'il représente (`userId`,
+ * `delivery-receipt-credential.ts`). Le push d'un AUTRE compte ne consomme
+ * rien sous celui-ci — ni accusé, ni télémétrie, ni réponse, ni refus — et
+ * son toucher n'ouvre jamais la conversation dans la session d'un autre. Un
+ * crédential sans compte (écrit avant ce lot, ou absent) n'agit pas pour un
+ * push qui nomme son destinataire ; un push SANS destinataire (passerelle
+ * antérieure) garde le comportement d'avant.
+ */
+const RECIPIENT_FIELD = 'recipientUserId';
+
+function destinataire(data) {
+  return texte(data[RECIPIENT_FIELD]);
+}
+
+function pourUnAutreCompte(data, stocke) {
+  const vise = destinataire(data);
+  if (vise === '') return false;
+  return stocke === null || texte(stocke.userId) !== vise;
+}
+
+/** Lit le crédential seulement quand le push nomme son destinataire : un push d'avant ce lot ne paie aucune lecture. */
+function viseUnAutreCompte(data) {
+  return destinataire(data) === '' ? Promise.resolve(false) : lireCredential().then((stocke) => pourUnAutreCompte(data, stocke));
+}
+
+/** Le destinataire voyage avec la notification que le worker compose lui-même (appel, talkie). */
+function avecDestinataire(data) {
+  const vise = destinataire(data);
+  return vise === '' ? {} : { [RECIPIENT_FIELD]: vise };
+}
+
+/**
  * ACCUSE LA REMISE, SI CE PUSH EN ANNONCE UNE — fire-and-forget : un échec
  * réseau ici laisse le message « envoyé » jusqu'à la reconnexion, le
  * comportement PRÉCÉDENT, jamais une régression. Route CANONIQUE
@@ -279,7 +327,7 @@ async function accuserRemise(data) {
   if (conversationId === '' || messageId === '') return;
 
   const stocke = await lireCredential();
-  if (stocke === null) return;
+  if (stocke === null || pourUnAutreCompte(data, stocke)) return;
   const entetes = entetesCredential(stocke.credential);
   if (entetes === null) return;
   const base = texte(stocke.apiBase);
@@ -318,6 +366,13 @@ function demandes() {
   return { route: 'discover', params: {}, search };
 }
 
+function filDe(conversationId, data) {
+  const messageId = texte(data.messageId);
+  const search = {};
+  if (messageId !== '' && ANCHORED_MESSAGE_TYPES.indexOf(texte(data.type)) >= 0) search[THREAD_ANCHOR_PARAM] = messageId;
+  return { route: 'thread', params: { conversation: conversationId }, search };
+}
+
 /** JUMEAU de `resolveTarget()` + son repli de tap (`pushTapTarget()`). */
 function resolvePushTarget(data) {
   const postId = texte(data.postId);
@@ -330,7 +385,7 @@ function resolvePushTarget(data) {
   }
 
   const conversationId = texte(data.conversationId);
-  if (conversationId !== '') return { route: 'thread', params: { conversation: conversationId }, search: {} };
+  if (conversationId !== '') return filDe(conversationId, data);
 
   /* #18052 — « Ajouté à la communauté Y » ouvre la communauté. */
   const communityId = texte(data.communityId);
@@ -338,6 +393,13 @@ function resolvePushTarget(data) {
 
   const type = texte(data.type);
   if (texte(data.friendRequestId) !== '' || REQUEST_TYPES.indexOf(type) >= 0) return demandes();
+
+  const personne = texte(data.userId);
+  if (MAP_TYPES.indexOf(type) >= 0 && personne !== '') {
+    const search = {};
+    search[MAP_PERSON_PARAM] = personne;
+    return { route: 'sharedLocations', params: {}, search };
+  }
 
   const pseudo = texte(data.senderUsername);
   if (PROFILE_TYPES.indexOf(type) >= 0 && pseudo !== '') return { route: 'userProfile', params: { username: pseudo }, search: {} };
@@ -347,6 +409,7 @@ function resolvePushTarget(data) {
   if (GAME_SEASON_TYPES.indexOf(type) >= 0) return { route: 'progressionSaison', params: {}, search: {} };
   if (GAME_PHOTO_TYPES.indexOf(type) >= 0) return { route: 'progressionCarnet', params: {}, search: {} };
   if (GAME_MISSION_TYPES.indexOf(type) >= 0) return { route: 'progression', params: {}, search: { section: 'missions' } };
+  if (GAME_FLAME_TYPES.indexOf(type) >= 0) return { route: 'progression', params: {}, search: { section: 'flame' } };
   if (PROGRESSION_TYPES.indexOf(type) >= 0 && Object.prototype.hasOwnProperty.call(PROGRESSION_TYPE_SECTIONS, type)) {
     return { route: 'progression', params: {}, search: { section: PROGRESSION_TYPE_SECTIONS[type] } };
   }
@@ -515,7 +578,7 @@ const REPLY_ACTION = 'reply';
 const COMPOSE_PARAM = 'ecrire';
 const MAPS_ORIGIN = 'https://maps.apple.com/';
 /** JUMEAU de `REPLYABLE_TYPES` (`src/lib/notifications/content-detail.ts`, `contentActionPushFields.ts`). */
-const REPLYABLE_TYPES = ['new_message', 'message_reply', 'reply', 'user_mentioned', 'message_forwarded'];
+const REPLYABLE_TYPES = ['new_message', 'voicemail', 'message_reply', 'reply', 'user_mentioned', 'message_forwarded'];
 const INVITE_FORMS = ['chat', 'join'];
 const SHARE_LINK_KEY = /^[A-Za-z0-9_-]{1,100}$/;
 
@@ -800,7 +863,7 @@ async function sonner(data) {
     icon: BANNER_ICON,
     badge: BANNER_BADGE,
     actions: actions,
-    data: { type: CALL_PUSH_TYPE, callId: callId, conversationId: conversationId },
+    data: { type: CALL_PUSH_TYPE, callId: callId, conversationId: conversationId, ...avecDestinataire(data) },
   });
 }
 
@@ -953,6 +1016,28 @@ async function agirSurContenu(data, action) {
   client.postMessage({ type: NOTIFICATION_CLICKED_MESSAGE, url: fil, data: data, compose: true });
 }
 
+/**
+ * LE TOUCHER D'UN AUTRE COMPTE (#21304). Un onglet ouvert reçoit l'adresse ET
+ * le destinataire, sans écrire ni décrocher : la page bascule vers le compte
+ * gardé, ou demande sa connexion (`push-tap-account.ts`), avant de l'ouvrir.
+ * Sans onglet, rien ne peut basculer avant le chargement : l'application
+ * s'ouvre sur la liste, jamais sur la conversation du destinataire.
+ */
+async function ouvrirPourUnAutreCompte(data) {
+  const ouvertes = await fenetres();
+  const client = ouvertes[0];
+  if (client === undefined) {
+    await self.clients.openWindow(PUSH_ROUTE_PATTERNS.list);
+    return;
+  }
+  try {
+    await client.focus();
+  } catch {
+    /* Voir `ouvrir()`. */
+  }
+  client.postMessage({ type: NOTIFICATION_CLICKED_MESSAGE, url: pushTargetUrl(data), data: data });
+}
+
 async function ouvrir(data, adresse) {
   const url = adresse === undefined ? pushTargetUrl(data) : adresse;
   const ouvertes = await fenetres();
@@ -1039,7 +1124,8 @@ function noterNotification(data, actions) {
   const evenements = actions.map((action) => evenementDeNotification(data, action)).filter((e) => e !== null);
   if (evenements.length === 0) return Promise.resolve();
   fileTelemetrie = fileTelemetrie
-    .then(() => ouvrirTelemetrie())
+    .then(() => viseUnAutreCompte(data))
+    .then((etranger) => (etranger ? null : ouvrirTelemetrie()))
     .then((db) => {
       if (db === null) return undefined;
       return lireEtEcrire(db, (avant) => avant.concat(evenements).slice(-TELEMETRIE_CAP)).then(() => db.close());
@@ -1068,24 +1154,27 @@ self.addEventListener('notificationclick', (evenement) => {
   evenement.notification.close();
   const data = objet(evenement.notification.data);
   const action = texte(evenement.action);
-  const ouverture = noterNotification(data, ['opened']);
   evenement.waitUntil(
-    Promise.all([
-      ouverture,
-      texte(data.type) === TALKIE_PUSH_TYPE
-        ? ouvrirTalkie(data, action)
-        : texte(data.type) === WELLNESS_PUSH_TYPE
-        ? repondreBienEtre(data, action)
-        : texte(data.type) === CALL_PUSH_TYPE
-        ? ouvrirAppel(data, action)
-        : action === CALL_BACK_ACTION
-          ? rappeler(data)
-          : action === OPEN_MAP_ACTION || action === JOIN_ACTION || (action === REPLY_ACTION && texte(data.conversationId) !== '')
-            ? agirSurContenu(data, action)
-            : ouvrir(data),
-    ]),
+    viseUnAutreCompte(data).then((etranger) => (etranger ? ouvrirPourUnAutreCompte(data) : agirAuToucher(data, action))),
   );
 });
+
+function agirAuToucher(data, action) {
+  return Promise.all([
+    noterNotification(data, ['opened']),
+    texte(data.type) === TALKIE_PUSH_TYPE
+      ? ouvrirTalkie(data, action)
+      : texte(data.type) === WELLNESS_PUSH_TYPE
+      ? repondreBienEtre(data, action)
+      : texte(data.type) === CALL_PUSH_TYPE
+      ? ouvrirAppel(data, action)
+      : action === CALL_BACK_ACTION
+        ? rappeler(data)
+        : action === OPEN_MAP_ACTION || action === JOIN_ACTION || (action === REPLY_ACTION && texte(data.conversationId) !== '')
+          ? agirSurContenu(data, action)
+          : ouvrir(data),
+  ]);
+}
 
 /**
  * CE QUE LE GATE INTERROGE. Un jumeau qu'on ne peut pas EXÉCUTER ne se garde
@@ -1098,12 +1187,15 @@ self.meeshyPushTarget = {
   PUSH_ROUTE_PATTERNS: PUSH_ROUTE_PATTERNS,
   DISCOVER_TAB_PARAM: DISCOVER_TAB_PARAM,
   REQUEST_FILTER_PARAM: REQUEST_FILTER_PARAM,
+  MAP_PERSON_PARAM: MAP_PERSON_PARAM,
+  MAP_TYPES: MAP_TYPES,
   EPHEMERAL_ENTITIES: EPHEMERAL_ENTITIES,
   EPHEMERAL_ONLY_TYPES: EPHEMERAL_ONLY_TYPES,
   MOOD_TYPES: MOOD_TYPES,
   REQUEST_TYPES: REQUEST_TYPES,
   PROFILE_TYPES: PROFILE_TYPES,
   MISSED_CALL_TYPES: MISSED_CALL_TYPES,
+  ANCHORED_MESSAGE_TYPES: ANCHORED_MESSAGE_TYPES,
   GAME_LEAGUE_TYPES: GAME_LEAGUE_TYPES,
   GAME_SEASON_TYPES: GAME_SEASON_TYPES,
   GAME_PHOTO_TYPES: GAME_PHOTO_TYPES,

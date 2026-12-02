@@ -31,11 +31,69 @@ function makePrisma(participants: Participant[]) {
   };
 }
 
+/**
+ * Le collaborateur qui a COMPTÉ (#20825) — `complete: true`.
+ *
+ * Le double rend la MESURE, pas la projection d'affichage : c'est la forme que
+ * le fan-out demande depuis que « zéro compté » et « zéro de repli » doivent
+ * se distinguer. Un double qui rendrait la carte nue décrirait un autre
+ * programme que celui qu'on livre.
+ */
 function makeReadStatusService(counts: Record<string, number> = {}) {
   return {
-    getUnreadCountsForParticipants: jest
+    measureUnreadCountsForParticipants: jest
       .fn<any>()
-      .mockResolvedValue(new Map(Object.entries(counts))),
+      .mockResolvedValue({
+        counts: new Map(Object.entries(counts)),
+        complete: true,
+        // `unproven` fait partie de la forme, pas de la décoration (#20873) :
+        // l'émetteur lit cette moitié du verdict, et un double qui l'omet
+        // décrit un collaborateur que les fabriques ne peuvent pas produire.
+        unproven: new Set<string>(),
+      }),
+  };
+}
+
+/**
+ * Le collaborateur qui n'a RIEN PROUVÉ (#20825), dans sa forme RÉELLE.
+ *
+ * Elle ne REJETTE pas — c'est le point. Les deux couches de comptage
+ * fail-open vers une carte de zéros aux mêmes clés (`unreadCountsCore` et
+ * l'orchestrateur du service), donc la production voit une promesse RÉSOLUE
+ * avec des zéros plausibles. Le seul témoin best-effort de ce chemin posait un
+ * `mockRejectedValue`, une forme que le vrai collaborateur ne peut pas
+ * produire : sous un rejet le `try` englobant abandonne et rien ne part
+ * (sûr), si bien que la forme qui FAIT le mal n'était jamais exercée.
+ */
+function makeUnprovenReadStatusService(fallback: Record<string, number> = {}) {
+  return {
+    // La forme RÉELLE du `catch` de l'axe : il NOMME chaque participant qu'on
+    // lui a demandé (#20873). Un `unproven` VIDE avec `complete: false` dirait
+    // « quelque chose est faux, mais rien n'est faux » — l'invariant que
+    // `MeasuredUnreadCounts` déclare, et que les fabriques tiennent.
+    measureUnreadCountsForParticipants: jest.fn<any>(async (recipients: Participant[]) => ({
+      counts: new Map(Object.entries(fallback)),
+      complete: false,
+      unproven: new Set(recipients.map((r) => r.id)),
+    })),
+  };
+}
+
+/**
+ * Le verdict PARTIEL, celui que la lecture du masquage personnel produit
+ * (#20873) : elle ne concerne que les porteurs de COMPTE, donc sa panne ne
+ * prouve rien d'eux et ne dit RIEN des invités de lien de partage.
+ */
+function makePartlyProvenReadStatusService(
+  counts: Record<string, number>,
+  unproven: readonly string[]
+) {
+  return {
+    measureUnreadCountsForParticipants: jest.fn<any>().mockResolvedValue({
+      counts: new Map(Object.entries(counts)),
+      complete: false,
+      unproven: new Set(unproven),
+    }),
   };
 }
 
@@ -69,7 +127,11 @@ describe('emitUnreadCountsToRecipients — la pastille', () => {
   // Un participant absent de la Map n'est pas « inconnu » : c'est un participant
   // à jour, dont le compteur vaut zéro. Ne rien émettre laisserait sa pastille
   // afficher son ancienne valeur — exactement le mensonge que ce push corrige.
-  it('émet zéro pour un destinataire absent de la table des compteurs', async () => {
+  // #20825 — ce témoin ne gèle plus le défaut : il NOMME l'origine du zéro.
+  // Absent de la carte d'une passe COMPLÈTE, c'est un participant à jour, et le
+  // serveur l'affirme. Le même zéro rendu par une passe tombée ne dit rien, et
+  // son témoin est dans « rien n'est prouvé » plus bas.
+  it('émet zéro pour un destinataire absent de la table des compteurs d\'une passe COMPLÈTE', async () => {
     const { io, emit } = makeIO();
 
     await emitUnreadCountsToRecipients({
@@ -135,7 +197,7 @@ describe('emitUnreadCountsToRecipients — exclusion de l\'expéditeur', () => {
       senderId: SENDER_PART_ID,
     });
 
-    expect(readStatusService.getUnreadCountsForParticipants).not.toHaveBeenCalled();
+    expect(readStatusService.measureUnreadCountsForParticipants).not.toHaveBeenCalled();
     expect(to).not.toHaveBeenCalled();
   });
 
@@ -314,7 +376,7 @@ describe('emitUnreadCountsToRecipients — source des participants', () => {
       senderId: SENDER_PART_ID,
     });
 
-    expect(readStatusService.getUnreadCountsForParticipants).toHaveBeenCalledWith(
+    expect(readStatusService.measureUnreadCountsForParticipants).toHaveBeenCalledWith(
       [expect.objectContaining({ id: PEER_PART_ID, joinedAt })],
       CONV_ID
     );
@@ -358,14 +420,17 @@ describe('emitUnreadCountsToRecipients — le pont ✦ par destinataire (G-123)'
     });
   });
 
-  it("n'appelle pas le constructeur de pont pour un destinataire à zéro non-lu", async () => {
+  it("n'appelle pas le constructeur de pont pour un destinataire à zéro non-lu MESURÉ", async () => {
     const { io, emit } = makeIO();
     const bridgeService = makeBridgeService(new Map());
 
     await emitUnreadCountsToRecipients({
       io,
       prisma: makePrisma([sender(), peer()]) as any,
-      readStatusService: makeReadStatusService(), // aucune entrée ⇒ 0
+      // Aucune entrée ⇒ 0, mais d'une passe COMPLÈTE (#20825) : le zéro est un
+      // FAIT. Le même objet avec `complete: false` doit se taire, et c'est
+      // l'autre témoin.
+      readStatusService: makeReadStatusService(),
       conversationId: CONV_ID,
       senderId: SENDER_PART_ID,
       bridgeService,
@@ -468,7 +533,12 @@ describe('emitUnreadCountsToRecipients — best-effort', () => {
         io,
         prisma: makePrisma([sender(), peer()]) as any,
         readStatusService: {
-          getUnreadCountsForParticipants: jest.fn<any>().mockRejectedValue(boom),
+          // Un REJET existe (la projection d'affichage n'avale pas tout : un
+          // `throw` hors des deux `catch` remonte), et ce témoin le garde. Ce
+          // qu'il ne prouve PAS, et qu'il faut écrire : la forme DOMINANTE de
+          // l'échec est une promesse RÉSOLUE à des zéros, exercée par
+          // « rien n'est prouvé » (#20825).
+          measureUnreadCountsForParticipants: jest.fn<any>().mockRejectedValue(boom),
         },
         conversationId: CONV_ID,
         senderId: SENDER_PART_ID,
@@ -513,5 +583,132 @@ describe('emitUnreadCountsToRecipients — best-effort', () => {
     ).resolves.toBeUndefined();
 
     expect(prisma.participant.findMany).not.toHaveBeenCalled();
+  });
+});
+
+
+/**
+ * #20825 — un compteur FAIL-OPEN n'est pas une vérité.
+ *
+ * `conversation:unread-updated` est le SEUL signal vivant qui bouge la
+ * pastille, et les deux clients le recopient autoritairement : iOS écrit
+ * `userState.unreadCount` puis `recomputeTotalUnread()` (la pastille d'icône
+ * d'app descend avec), le web patche la ligne ET efface la surcharge
+ * optimiste. Pousser le repli de zéros d'une lecture tombée affirme donc
+ * « j'ai calculé : tu n'as rien de non lu, et tu n'as aucun pont » — et rien
+ * ne le répare, la liste web tournant en `staleTime: Infinity`.
+ */
+describe('emitUnreadCountsToRecipients — rien n\'est prouvé ⇒ rien ne part (#20825)', () => {
+  it('ne pousse AUCUNE pastille quand la passe de comptage n\'a rien prouvé', async () => {
+    const { io, emit } = makeIO();
+
+    await emitUnreadCountsToRecipients({
+      io,
+      prisma: makePrisma([sender(), peer()]) as any,
+      // La vraie forme : résolue, des zéros aux mêmes clés, aucun rejet.
+      readStatusService: makeUnprovenReadStatusService({ [PEER_PART_ID]: 0 }),
+      conversationId: CONV_ID,
+      senderId: SENDER_PART_ID,
+    });
+
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('ne pousse pas non plus `bridge: null` — l\'effacement du pont rentrait par la couche du COMPTEUR', async () => {
+    const { io, emit } = makeIO();
+    const bridgeService = {
+      buildBridgeDataForViewers: jest.fn<any>().mockResolvedValue(new Map()),
+    };
+
+    await emitUnreadCountsToRecipients({
+      io,
+      prisma: makePrisma([sender(), peer()]) as any,
+      readStatusService: makeUnprovenReadStatusService({ [PEER_PART_ID]: 0 }),
+      conversationId: CONV_ID,
+      senderId: SENDER_PART_ID,
+      bridgeService,
+    });
+
+    // Le lot vide comptait pour « passe TOURNÉE » — vrai quand les zéros sont
+    // mesurés, faux quand ils sont un repli. C'est par là que l'effacement
+    // passait, sans qu'aucun témoin du contrat à trois états puisse le voir.
+    expect(emit).not.toHaveBeenCalledWith(
+      'conversation:unread-updated',
+      expect.objectContaining({ bridge: null })
+    );
+    expect(bridgeService.buildBridgeDataForViewers).not.toHaveBeenCalled();
+  });
+
+  it('émet toujours pour une passe COMPLÈTE dont tous les compteurs sont nuls — le silence est réservé à l\'ignorance', async () => {
+    const { io, emit } = makeIO();
+
+    await emitUnreadCountsToRecipients({
+      io,
+      prisma: makePrisma([sender(), peer()]) as any,
+      readStatusService: makeReadStatusService({ [PEER_PART_ID]: 0 }),
+      conversationId: CONV_ID,
+      senderId: SENDER_PART_ID,
+    });
+
+    expect(emit).toHaveBeenCalledWith('conversation:unread-updated', {
+      conversationId: CONV_ID,
+      unreadCount: 0,
+    });
+  });
+});
+
+/**
+ * #20873 — LE GRAIN DU SILENCE.
+ *
+ * Le verdict porte `unproven`, et c'est la moitié qui décide ICI. Un émetteur
+ * qui lit `complete` seul rend le grain inutile : la lecture du masquage
+ * personnel ne concerne que les porteurs de compte, donc se taire pour tout le
+ * monde retirerait sa pastille à toute la population des invités de lien de
+ * partage pour une lecture qui ne la regardait pas.
+ */
+describe('emitUnreadCountsToRecipients — le silence est PAR DESTINATAIRE (#20873)', () => {
+  const GUEST_PART_ID = ANON_PART_ID;
+
+  it('tait le destinataire non prouvé et SERT l\'autre, dans la même passe', async () => {
+    const { io, to, emit } = makeIO();
+
+    await emitUnreadCountsToRecipients({
+      io,
+      prisma: makePrisma([sender(), peer(), { id: GUEST_PART_ID, userId: null, joinedAt: null }]) as any,
+      readStatusService: makePartlyProvenReadStatusService(
+        { [PEER_PART_ID]: 4, [GUEST_PART_ID]: 2 },
+        [PEER_PART_ID]
+      ),
+      conversationId: CONV_ID,
+      senderId: SENDER_PART_ID,
+    });
+
+    // L'invité, que rien de tombé ne concernait, garde sa pastille exacte.
+    expect(to).toHaveBeenCalledWith(`user:${GUEST_PART_ID}`);
+    expect(emit).toHaveBeenCalledWith('conversation:unread-updated', {
+      conversationId: CONV_ID,
+      unreadCount: 2,
+    });
+    // Le porteur de compte, lui, n'est pas adressé du tout : ni compteur, ni
+    // ordre d'effacement de pont.
+    expect(to).not.toHaveBeenCalledWith(`user:${PEER_USER_ID}`);
+    expect(emit).not.toHaveBeenCalledWith('conversation:unread-updated', {
+      conversationId: CONV_ID,
+      unreadCount: 4,
+    });
+  });
+
+  it('ne pousse RIEN quand tous les destinataires sont non prouvés', async () => {
+    const { io, emit } = makeIO();
+
+    await emitUnreadCountsToRecipients({
+      io,
+      prisma: makePrisma([sender(), peer()]) as any,
+      readStatusService: makePartlyProvenReadStatusService({ [PEER_PART_ID]: 4 }, [PEER_PART_ID]),
+      conversationId: CONV_ID,
+      senderId: SENDER_PART_ID,
+    });
+
+    expect(emit).not.toHaveBeenCalled();
   });
 });

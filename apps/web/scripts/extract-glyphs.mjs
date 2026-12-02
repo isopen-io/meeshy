@@ -76,6 +76,10 @@ const OVERRIDES = {
    */
   'heart-fill': join(CORE, 'fill/heart-fill.svg'),
   'bookmark-fill': join(CORE, 'fill/bookmark-fill.svg'),
+  /** `eye-fill` (#21165) — le compteur de vues de la carte d'un contenu, blanc et plein sur le voile, comme le cœur et le signet. */
+  'eye-fill': join(CORE, 'fill/eye-fill.svg'),
+  /** `paper-plane-tilt-fill` (#21307) — « Envoyer » dans la rangée des compteurs de la carte d'un contenu, plein comme ses voisins. */
+  'paper-plane-tilt-fill': join(CORE, 'fill/paper-plane-tilt-fill.svg'),
   /**
    * `coin-fill` (#6427) — la PIÈCE des Meeshes, PLEINE : à 18-20 px, à côté
    * d'un solde en gras, le contour de `coin` se perd, et c'est la silhouette
@@ -351,6 +355,8 @@ const THREAD_MENU = [
   // et un crayon, miroir de `square.and.pencil` d'iOS. La baguette reste
   // celle d'« Imager » sur les rails d'actions.
   'note-pencil',
+  // « Voir les résultats » d'un sondage (#12639), miroir de `chart.bar` d'iOS.
+  'chart-bar',
 ];
 
 emit({
@@ -413,7 +419,7 @@ emit({
  * socle ni dans le chunk du fil : la barre d'enregistrement n'entre qu'au
  * premier tap sur le micro ou le "+".
  */
-const COMPOSER = ['stop', 'camera', 'map-pin', 'sticker', 'clipboard-text', 'image-square', 'x', 'user-circle', 'video-camera'];
+const COMPOSER = ['stop', 'camera', 'map-pin', 'sticker', 'clipboard-text', 'image-square', 'x', 'user-circle', 'video-camera', 'chart-bar'];
 
 /* HISTORIQUE (#7280, soldé par #8876) — `glyphs-feed.ts` portait un `mapPin`
    AJOUTÉ À LA MAIN que ce script ne connaissait pas : le relancer le
@@ -559,8 +565,13 @@ emit({
  *
  * `sparkle` (#9570) : le tres petit glyphe de POINTS qui precede « +99 » dans
  * la ligne de metadonnees d'une carte -- ce que le post a rapporte au lecteur.
+ *
+ * `paper-plane-tilt` (#21307) : « Envoyer », le seul geste de partage d'une
+ * publication, d'un reel et d'une story (directive porteur du 2026-12-02) --
+ * il ouvre la vue d'envoi de Meeshy, qui porte ensuite « Partager » hors
+ * Meeshy. `share-network` reste pour le COMPTE des partages.
  */
-const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note'];
+const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt'];
 
 emit({
   ids: FEED,
@@ -1117,10 +1128,30 @@ emit({
 });
 
 emit({
-  ids: ['arrow-clockwise', 'share-network', 'copy', 'circle-dashed', 'article', 'film-strip', 'video-camera', 'users-three'],
+  ids: ['arrow-clockwise', 'share-network', 'copy', 'circle-dashed', 'article', 'film-strip', 'video-camera', 'users-three', 'download-simple'],
   output: join(HERE, '../src/components/glyphs-send-sheet.ts'),
   constant: 'SEND_SHEET_GLYPHS',
-  role: "LE JEU DE LA FEUILLE D'ENVOI (#8884) : reessayer, plus d'options, copier le lien, les trois pastilles Publier (story, post, reel), la video et le groupe de l'apercu — charge avec la feuille a la demande, jamais dans le socle.",
+  role: "LE JEU DE LA FEUILLE D'ENVOI (#8884) : reessayer, partager hors Meeshy, enregistrer (#21307), copier le lien, les trois pastilles Publier (story, post, reel), la video et le groupe de l'apercu — charge avec la feuille a la demande, jamais dans le socle.",
+});
+
+/**
+ * LE JEU DE LA CARTE DE CONTENU (#19334) — la carte vivante d'un lien Meeshy
+ * vers une publication, un réel, une story ou une humeur, posée sous le texte
+ * d'une bulle ou d'une publication. Ses pastilles de TYPE reprennent les tracés
+ * de la feuille d'envoi (`article`, `film-strip`, `circle-dashed`), sa ligne de
+ * statistiques des glyphes PLEINS, blancs sur le voile de la face (`eye-fill`,
+ * `heart-fill`, `bookmark-fill`), que l'état du lecteur cerne d'un liseré à
+ * l'accent (#21165) : le compteur de commentaires a quitté la carte. Sa rangée
+ * d'action (#21175) copie le lien (`copy`) et ouvre le contenu
+ * (`arrow-square-out`), les tracés des liens et de l'administration. Un jeu à
+ * part plutôt que les deux autres en entier, que le fil ne charge jamais.
+ * `smiley`, `fill-play` et `link-simple` restent au SOCLE, où ils vivent déjà.
+ */
+emit({
+  ids: ['article', 'film-strip', 'circle-dashed', 'eye-fill', 'heart-fill', 'bookmark-fill', 'paper-plane-tilt-fill'],
+  output: join(HERE, '../src/components/glyphs-content-card.ts'),
+  constant: 'CONTENT_CARD_GLYPHS',
+  role: "LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type et la ligne de statistiques, Envoyer compris (#21307), charge avec la bulle et la carte du fil, jamais dans le socle.",
 });
 
 /**

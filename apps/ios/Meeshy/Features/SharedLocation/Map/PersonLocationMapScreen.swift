@@ -263,7 +263,7 @@ struct PersonLocationMapScreen: View {
         PersonLocationActions(
             onWrite: onWrite.map { write in { dismiss(); write() } },
             onCall: onCall.map { call in { dismiss(); call() } },
-            onShareMine: { sharesMine = true },
+            onShareMine: asks.positionIsSharedByDefault(userId) ? nil : { sharesMine = true },
             onDirections: { Self.openDirections(to: pin) },
             onHistory: showsHistory && pin.circle == .blood ? { bloodHistoryOpen = true } : nil,
             onAskExtend: asks.canAsk(userId) ? { ask(.extend) } : nil,
@@ -302,6 +302,7 @@ struct PersonLocationMapScreen: View {
         me = LocationMapOwnPosition.lastKnown()
         refocus(animated: false)
         showsHistory = await LocationMapServices.bloodLocationEnabled()
+        await asks.prepare(userId)
         await model.appeared()
         refocus(animated: false)
         guard !hasArrived else { return }
@@ -334,6 +335,15 @@ enum LocationMapOwnPosition {
         case .authorizedWhenInUse, .authorizedAlways: return true
         default: return false
         }
+    }
+
+    /// La DERNIÈRE position que l'appareil connaît, quel que soit son âge, et son instant (#20242) : le bloc héros de ma
+    /// fiche la montre avec son heure plutôt que rien.
+    static func lastKnownAnyAge() -> (fix: SharedLocationFix, at: Date)? {
+        guard isAuthorized, let location = CLLocationManager().location,
+              let fix = SharedLocationFix(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
+                                          accuracy: location.horizontalAccuracy) else { return nil }
+        return (fix, location.timestamp)
     }
 
     static func lastKnown(now: Date = Date()) -> SharedLocationFix? {

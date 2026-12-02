@@ -21,7 +21,7 @@ import {
   type DecodedInitiated,
   type DecodedPerson,
 } from './call-decode';
-import { analyticsPayload, createTelemetry, markCaptions, markConnected, markEffects, markNegotiating, markNetworkChange, markReconnecting, qualityReport, withCodec, withMedia, withSample } from './call-analytics';
+import { createTelemetry, markCaptions, markConnected, markEffects, markNegotiating, markNetworkChange, markReconnecting, withCodec, withMedia, withSample, type CallReports } from './call-analytics';
 import { mediaFailureOf, stopStream, type Facing, type MediaFailure } from './call-media';
 import {
   adoptJoinedSession,
@@ -53,6 +53,7 @@ import { videoCodecProbe } from './call-codec-probe';
 import { createEnginePreview } from './engine-preview';
 import { loadDefaultEngineDeps } from './engine-defaults';
 import { baseCall, emptySession } from './engine-session';
+import { endedScreenMs, voicemailOfferOf } from './call-actions';
 import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps } from './peer-link';
 
 /**
@@ -137,7 +138,7 @@ export type CallEngineDeps = {
   /** Le CHEMIN réseau qui change (#19776) — la socket est recyclée et ICE relancé ; le navigateur par défaut. */
   readonly watchNetworkPath?: (onChange: () => void) => () => void;
   readonly platform: () => string;
-  readonly deviceModel: () => string;
+  readonly reports: CallReports;
   /** Le tirage de l'échantillon de la note d'après-appel (#8072) ; `Math.random` par défaut. */
   readonly random?: () => number;
   /** Les sous-titres d'un appel (#8048) — un chunk à part, chargé au premier besoin. */
@@ -298,13 +299,14 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const call = read();
     if (call === null || call.phase.kind === 'ended') return;
     const retry = session.retry;
-    if (call.callId !== null) emit(CLIENT_EVENTS.CALL_ANALYTICS, analyticsPayload(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform(), deviceModel: deps.deviceModel() }));
+    if (call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
     stopTimers();
     teardownMedia();
     deps.tones.stop();
     if (call.phase.kind === 'connected' || call.phase.kind === 'reconnecting') deps.tones.cue('ended');
     const elapsed = durationSec ?? (call.connectedAt === null ? null : Math.max(0, Math.round((deps.now() - call.connectedAt) / 1000)));
-    write({ ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false });
+    const ended: ActiveCall = { ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false };
+    write(ended);
     const feedback = feedbackPromptFor({ call, reason, durationSec: elapsed, troubled: session.troubled, random: (deps.random ?? Math.random)() });
     if (feedback !== null) store.setState({ feedback });
     session = { ...emptySession(), retry };
@@ -313,7 +315,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     endedTimer = deps.schedule(() => {
       endedTimer = null;
       if (read()?.phase.kind === 'ended') write(null);
-    }, retryable ? ENDED_RETRY_SCREEN_MS : ENDED_SCREEN_MS);
+    }, endedScreenMs({ voicemail: voicemailOfferOf(ended) !== null, retryable, retryMs: ENDED_RETRY_SCREEN_MS, plainMs: ENDED_SCREEN_MS }));
   };
 
   const startHeartbeat = (callId: string): void => {
@@ -487,7 +489,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     if (total.level === 'poor') session.troubled = true;
     if (deps.now() - session.lastQualityReport < QUALITY_REPORT_MS) return;
     session.lastQualityReport = deps.now();
-    emit(CLIENT_EVENTS.CALL_QUALITY_REPORT, qualityReport(callId, total, deps.now()));
+    deps.reports.quality(callId, total, deps.now(), (payload) => emit(CLIENT_EVENTS.CALL_QUALITY_REPORT, payload));
   };
 
   /** Le contrôleur des sous-titres de CET appel (#8048), construit au premier besoin : un segment, le bouton, un canal de données. */

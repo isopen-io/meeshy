@@ -374,7 +374,7 @@ private fun PressReporter(source: InteractionSource, onPressChange: (Boolean) ->
 
 /** L'appui long de la planche (500 ms, 10 dp de jeu) pour les boutons qui en portent un. */
 @Composable
-private fun LongPressConfiguration(isOn: Boolean, content: @Composable () -> Unit) {
+internal fun LongPressConfiguration(isOn: Boolean, content: @Composable () -> Unit) {
     if (!isOn) {
         content()
         return

@@ -60,6 +60,10 @@ final class RouterCommands {
         router?.openProfile(user, inConversation: conversationId)
     }
 
+    func openContentFlow(_ flow: ContentCardFlow) {
+        router?.openContentFlow(flow)
+    }
+
     func requestFeedComposer() {
         router?.pendingOpenFeedComposer = true
     }

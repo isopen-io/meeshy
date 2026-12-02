@@ -47,6 +47,7 @@ const threadMessageSelect = {
   senderId: true,
   messageType: true,
   messageSource: true,
+  origin: true,
   editedAt: true,
   deletedAt: true,
   replyToId: true,

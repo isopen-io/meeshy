@@ -8,6 +8,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import { withMentions } from '../postReferences';
 import { readerSeparatedFrom } from '../separatedReader';
 import { buildPostVisibilityOrFilter } from '../postVisibility';
+import { hasSeparableCompanions, withoutSeparatedCompanions } from '../separatedCompanions';
 
 const READER = '507f1f77bcf86cd799439001';
 const AUTHOR = '507f1f77bcf86cd799439002';
@@ -53,13 +54,37 @@ describe('withMentions — ce qu’un blocage retire du post servi', () => {
     expect(served.repostOf).toBeNull();
   });
 
-  it('la colonne de décision snapshotAuthorId ne part jamais sur le fil, séparation ou non', () => {
+  /**
+   * **CE TÉMOIN A CHANGÉ DE PORTÉE, PAS DE GARANTIE** (#20711).
+   *
+   * Il disait « jamais sur le fil, séparation ou non », et il comptait la
+   * composition d'une DIFFUSION parmi les charges servies. Mesuré : elle ne
+   * l'est pas — une diffusion compose sa charge dans la route, très en amont de
+   * son audience, et la résolution par lecteur n'arrive qu'au moment d'émettre.
+   * Retirer la colonne ICI la rendait invisible au résolveur, et la moitié
+   * « copie d'un contenu éphémère » de la loi était morte sur les cinq chemins
+   * de production.
+   *
+   * La garantie « jamais sur le fil » est donc tenue à son vrai endroit, et
+   * elle y est tenue par son propre témoin — `emitPostToAudience` retire la
+   * colonne sur CHACUNE de ses charges
+   * (`post-compagnons-separes-20711.test.ts` § « la COPIE d'un contenu
+   * éphémère »). Ce qui se garde ici est ce qui reste vrai ici : toute charge
+   * SERVIE la retire, et la diffusion la garde EXPRÈS.
+   */
+  it('la colonne de décision snapshotAuthorId ne part sur aucune charge SERVIE', () => {
     const copy = { id: 'copie', content: 'story copiée', author: person(FRIEND), snapshotAuthorId: AUTHOR, postMentions: [] };
-    for (const reader of [separatedFrom(BLOCKED), { broadcast: true }, undefined]) {
+    for (const reader of [separatedFrom(BLOCKED), undefined]) {
       const served = withMentions(post({ repostOf: copy }), reader) as { repostOf: Record<string, unknown> };
       expect(served.repostOf.id).toBe('copie');
       expect('snapshotAuthorId' in served.repostOf).toBe(false);
     }
+  });
+
+  it('une DIFFUSION la garde, parce que sa résolution par lecteur en a besoin', () => {
+    const copy = { id: 'copie', content: 'story copiée', author: person(FRIEND), snapshotAuthorId: AUTHOR, postMentions: [] };
+    const diffusee = withMentions(post({ repostOf: copy }), { broadcast: true }) as { repostOf: Record<string, unknown> };
+    expect(diffusee.repostOf.snapshotAuthorId).toBe(AUTHOR);
   });
 
   it('sans séparation déclarée (diffusion), rien n’est retiré', () => {
@@ -105,3 +130,58 @@ describe('buildPostVisibilityOrFilter — la copie d’un auteur séparé ne pas
   });
 });
 
+
+/**
+ * #20204 — le prédicat qui décide si une porte UNITAIRE doit LIRE les blocages.
+ *
+ * Il n'est pas une garde : il répond « cette charge a-t-elle un compagnon qu'un
+ * blocage pourrait retirer ? ». Son contrat est donc exactement l'ENSEMBLE des
+ * formes que `withoutSeparatedCompanions` sait toucher — et c'est cette
+ * équivalence que ces témoins gardent, parce que c'est elle qui se casserait
+ * silencieusement le jour où un troisième compagnon est ajouté au filtre sans
+ * l'être au prédicat.
+ */
+describe('#20204 — hasSeparableCompanions', () => {
+  it('une publication nue n’a rien à taire — c’est le cas nominal d’une création', () => {
+    expect(hasSeparableCompanions({ id: 'p1', authorId: AUTHOR, content: 'bonjour' })).toBe(false);
+  });
+
+  it('`repostOf: null` et `comments: []` n’ouvrent rien non plus', () => {
+    expect(hasSeparableCompanions({ id: 'p1', repostOf: null, comments: [] })).toBe(false);
+  });
+
+  it('une source republiée qui NOMME son auteur en ouvre un', () => {
+    expect(hasSeparableCompanions({ id: 'p1', repostOf: { id: 'src', author: person(BLOCKED) } })).toBe(true);
+  });
+
+  it('la COPIE d’un contenu éphémère en ouvre un par `snapshotAuthorId`, sans auteur déclaré', () => {
+    expect(hasSeparableCompanions({ id: 'p1', repostOf: { id: 'src', snapshotAuthorId: BLOCKED } })).toBe(true);
+  });
+
+  it('un seul commentaire en aperçu suffit', () => {
+    expect(hasSeparableCompanions({ id: 'p1', comments: [comment('c1', FRIEND)] })).toBe(true);
+  });
+
+  it('TOUTE forme que le filtre sait toucher est reconnue par le prédicat', () => {
+    const formes = [
+      post(),
+      { id: 'p1', repostOf: { id: 'src', author: person(BLOCKED) } },
+      { id: 'p1', repostOf: { id: 'src', snapshotAuthorId: BLOCKED } },
+      { id: 'p1', comments: [comment('c1', BLOCKED)] },
+    ];
+    for (const forme of formes) {
+      // Le filtre CHANGE la charge sur chacune de ces formes quand l'auteur est
+      // séparé : le prédicat doit donc l'annoncer, sinon la lecture est sautée
+      // et le filtre ne tourne jamais.
+      const filtre = withoutSeparatedCompanions(forme, new Set([BLOCKED, FRIEND]));
+      expect(JSON.stringify(filtre) !== JSON.stringify(forme)).toBe(true);
+      expect(hasSeparableCompanions(forme)).toBe(true);
+    }
+  });
+
+  it('ne jette pas sur `null`, `undefined` ni sur une forme qui n’est pas un objet', () => {
+    expect(hasSeparableCompanions(null)).toBe(false);
+    expect(hasSeparableCompanions(undefined)).toBe(false);
+    expect(hasSeparableCompanions('pas un post')).toBe(false);
+  });
+});

@@ -117,6 +117,8 @@ export interface Message {
   readonly originalLanguage: string;
   readonly messageType: MessageType;
   readonly messageSource: MessageSource;
+  /** #21177 — comment le texte est né ; `null`/absent = inconnu (aucun marqueur). @see ./content-origin.ts */
+  readonly origin?: string | null;
 
   // ===== ETAT DU MESSAGE =====
   readonly isEdited: boolean;

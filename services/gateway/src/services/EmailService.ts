@@ -13,6 +13,7 @@
 import crypto from 'crypto';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { enhancedLogger } from '../utils/logger-enhanced';
+import { redactEmailForLog } from '../utils/log-redaction';
 import {
   getAccountDeletionConfirmTranslations,
   getAccountDeletionReminderTranslations,
@@ -39,7 +40,6 @@ import { claimWarningFor } from './email/claim-warning';
 import { emailMayLeave, registeredEmailRecipientLookup, type RecipientAddressLookup } from './email/recipient-policy';
 import { invitationOptOutParts } from './email/invitationOptOut';
 
-// Logger dédié pour EmailService
 const logger = enhancedLogger.child({ module: 'EmailService' });
 
 /**
@@ -364,7 +364,7 @@ export class EmailService {
     const { to } = data;
 
     if (this.providers.length === 0) {
-      logger.warn(`[EmailService] ❌ No providers configured - email not sent to to=${to}`);
+      logger.warn(`[EmailService] ❌ No providers configured - email not sent to ${redactEmailForLog(to)}`);
       return { success: false, error: 'No email providers configured' };
     }
 
@@ -382,7 +382,7 @@ export class EmailService {
         }
         if (result.success) {
           logger.info(`[EmailService] ✅ Email sent successfully via ${provider.name}`);
-          logger.info(`[EmailService] ✅ Recipient: ${to}`);
+          logger.info(`[EmailService] ✅ Recipient: ${redactEmailForLog(to)}`);
           logger.info(`[EmailService] ✅ Message ID: ${result.messageId || 'N/A'}`);
           return { ...result, provider: provider.name };
         }
@@ -397,7 +397,7 @@ export class EmailService {
         errors.push(`${provider.name}: ${errorMsg}`);
       }
     }
-    logger.error('[EmailService] ❌ All providers failed for', to);
+    logger.error('[EmailService] ❌ All providers failed for', redactEmailForLog(to));
     logger.error('[EmailService] ❌ Errors', errors.join(' | '));
     return { success: false, error: `All providers failed: ${errors.join('; ')}` };
   }
@@ -544,12 +544,12 @@ export class EmailService {
       : null;
 
     const detailRow = (icon: string, label: string, value: string | null) =>
-      value ? `<tr><td style="padding:6px 12px;color:#6b7280;white-space:nowrap;vertical-align:top">${icon} ${label}</td><td style="padding:6px 12px;font-weight:600">${value}</td></tr>` : '';
+      value ? `<tr><td style="padding:6px 12px;color:#6b7280;white-space:nowrap;vertical-align:top">${icon} ${label}</td><td style="padding:6px 12px;font-weight:600">${this.escapeHtml(value)}</td></tr>` : '';
 
-    const detailsHtml = `<table style="width:100%;border-collapse:collapse;margin:16px 0">${detailRow('&#128241;', la.deviceLabel, [data.deviceName, data.deviceOS].filter(Boolean).join(' &middot; '))}${detailRow('&#127760;', la.appLabel, data.appOrBrowser)}${detailRow('&#128205;', la.locationLabel, data.location)}${detailRow('&#127758;', la.ipLabel, data.ip)}${detailRow('&#128336;', la.timeLabel, `${timeFormatted} (${tzLabel})`)}</table>`;
+    const detailsHtml = `<table style="width:100%;border-collapse:collapse;margin:16px 0">${detailRow('&#128241;', la.deviceLabel, [data.deviceName, data.deviceOS].filter(Boolean).join(' · '))}${detailRow('&#127760;', la.appLabel, data.appOrBrowser)}${detailRow('&#128205;', la.locationLabel, data.location)}${detailRow('&#127758;', la.ipLabel, data.ip)}${detailRow('&#128336;', la.timeLabel, `${timeFormatted} (${tzLabel})`)}</table>`;
 
     const mapHtml = mapUrl
-      ? `<div style="margin:16px 0;text-align:center"><img src="${mapUrl}" alt="${la.mapAlt} — ${data.location || ''}" style="border-radius:8px;max-width:100%;height:auto" width="300" height="150"></div>`
+      ? `<div style="margin:16px 0;text-align:center"><img src="${mapUrl}" alt="${la.mapAlt} — ${this.escapeHtml(data.location || '')}" style="border-radius:8px;max-width:100%;height:auto" width="300" height="150"></div>`
       : '';
 
     const previousHtml = prevTimeFormatted
@@ -558,7 +558,7 @@ export class EmailService {
 
     const revokeHtml = `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:20px;margin:24px 0;text-align:center"><p style="font-weight:600;color:#991b1b;margin:0 0 12px">&#9888;&#65039; ${la.revokeTitle}</p><a href="${data.revokeAllUrl}" style="display:inline-block;background:#dc2626;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-weight:600;font-size:14px">${la.revokeButton}</a><p style="font-size:12px;color:#6b7280;margin:12px 0 0">${la.revokeExpiry}</p></div>`;
 
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>${this.getBaseStyles()}</style></head><body><div class="container"><div class="header" style="background:linear-gradient(135deg,#6366F1 0%,#4338CA 100%)"><h1>&#128274; ${la.title}</h1></div><div class="content"><p>${t.common.greeting} <strong>${data.name}</strong>,</p><p>${la.intro}</p>${detailsHtml}${mapHtml}${previousHtml}${revokeHtml}<p>${t.common.footer}</p></div><div class="footer">${this.getFooterContentHtml(data.language)}</div></div></body></html>`;
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>${this.getBaseStyles()}</style></head><body><div class="container"><div class="header" style="background:linear-gradient(135deg,#6366F1 0%,#4338CA 100%)"><h1>&#128274; ${la.title}</h1></div><div class="content"><p>${t.common.greeting} <strong>${this.escapeHtml(data.name)}</strong>,</p><p>${la.intro}</p>${detailsHtml}${mapHtml}${previousHtml}${revokeHtml}<p>${t.common.footer}</p></div><div class="footer">${this.getFooterContentHtml(data.language)}</div></div></body></html>`;
 
     const detailText = (label: string, value: string | null) =>
       value ? `  ${label}: ${value}\n` : '';

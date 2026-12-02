@@ -575,6 +575,12 @@ describe('le tap atterrit à l’adresse de la v2, jamais à celle du legacy', (
     expect(worker.opened).toEqual(['/u/marie']);
   });
 
+  test('« Lina est tout près » ouvre la carte de Lina, jamais son profil (#20540)', async () => {
+    const worker = mount();
+    await worker.dispatch('notificationclick', clic({ type: 'blood_proximity', userId: 'u-lina', senderUsername: 'lina' }).event);
+    expect(worker.opened).toEqual(['/positions?person=u-lina']);
+  });
+
   test('une notification du jeu ouvre la page de ce qu’elle annonce, malgré l’indice `progression` du serveur (#9490)', async () => {
     const worker = mount();
     await worker.dispatch('notificationclick', clic({ type: 'game_duo_invited', route: 'progression' }).event);
@@ -587,6 +593,12 @@ describe('le tap atterrit à l’adresse de la v2, jamais à celle du legacy', (
     const worker = mount();
     await worker.dispatch('notificationclick', clic({ type: 'game_mission_window', route: 'progression' }).event);
     expect(worker.opened).toEqual(['/me/progression?section=missions']);
+  });
+
+  test('le rappel du soir ouvre la fiche de la Flamme, malgré l’indice `progression` du serveur (#20612)', async () => {
+    const worker = mount();
+    await worker.dispatch('notificationclick', clic({ type: 'game_flame_evening', route: 'progression' }).event);
+    expect(worker.opened).toEqual(['/me/progression?section=flame']);
   });
 
   test('« moments à immortaliser » ouvre le carnet, malgré l’indice `progression` du serveur (#10175)', async () => {
@@ -618,6 +630,7 @@ describe('le tap atterrit à l’adresse de la v2, jamais à celle du legacy', (
 
   test('la table exposée au gate porte les motifs de la table de routes', () => {
     expect(mount().exports.PUSH_ROUTE_PATTERNS).toEqual({
+      list: '/chats',
       thread: '/c/$conversation',
       story: '/story/$post',
       mood: '/mood/$post',
@@ -629,6 +642,7 @@ describe('le tap atterrit à l’adresse de la v2, jamais à celle du legacy', (
       progressionLigue: '/me/progression/ligue',
       progressionSaison: '/me/progression/saison',
       progressionCarnet: '/me/progression/carnet',
+      sharedLocations: '/positions',
       settings: '/settings',
       notifications: '/notifications',
     });

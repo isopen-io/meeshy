@@ -21,6 +21,7 @@ import me.meeshy.app.share.ShareIntakeUiState
 import me.meeshy.app.share.ShareIntakeViewModel
 import me.meeshy.app.share.ShareSignInSheet
 import me.meeshy.app.share.canEditInStudio
+import me.meeshy.app.share.guestRefusalMessages
 import me.meeshy.app.share.shortfallMessages
 import me.meeshy.app.share.tooLargeMessages
 import me.meeshy.app.push.MeeshyFcmService
@@ -86,7 +87,8 @@ class ShareTargetActivity : ComponentActivity() {
             ShareSignInSheet(onOpenApp = ::openApp, onDismiss = ::closeShare)
             return
         }
-        val notices = shortfallMessages(this, ready.shortfalls) + tooLargeMessages(this, ready.tooLarge)
+        val notices = shortfallMessages(this, ready.shortfalls) + tooLargeMessages(this, ready.tooLarge) +
+            guestRefusalMessages(this, ready.guestRefusals, ready.guestKinds)
         if (ready.items.isEmpty() && ready.text.isNullOrBlank()) {
             LaunchedEffect(Unit) {
                 notices.forEach { Toast.makeText(this@ShareTargetActivity, it, Toast.LENGTH_LONG).show() }
@@ -100,7 +102,7 @@ class ShareTargetActivity : ComponentActivity() {
             notices = notices,
             onDismiss = ::closeShare,
             onOpenConversation = ::openConversation,
-            onEditInStudio = { openInStudio(ShareIntakeReader(inboundIntake::admitsSource).read(intent).admitted, intent?.type) }.takeIf { canEditInStudio(ready.items) },
+            onEditInStudio = { openInStudio(ShareIntakeReader(inboundIntake::admitsSource).read(intent).admitted, intent?.type) }.takeIf { canEditInStudio(ready.items) && ready.guestRefusals.isEmpty() },
             onSendAttempted = intake::onSendAttempted,
         )
     }

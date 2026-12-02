@@ -35,7 +35,7 @@ extension BubbleStandardLayout {
             presence: presenceState,
             storyRing: senderStoryRingState,
             isHere: senderIsHere,
-            ring: message.senderRing
+            ring: message.senderRing, userId: content.isMe ? nil : message.senderId
         ) : nil
 
         // #7365 — statut RÉSOLU (tout-ou-rien en groupe), jamais le brut.
@@ -50,7 +50,7 @@ extension BubbleStandardLayout {
                 : [],
             showsTranslate: showTranslation,
             sendStartedAt: message.createdAt, retryBandShown: retryBandShown,
-            edit: BubbleEditMark.resolve(editedAt: content.editedAt, isSaving: content.isEditSaving, byModerator: content.editedByModerator), integrity: content.deviceLayerIntegrity
+            edit: BubbleEditMark.resolve(editedAt: content.editedAt, isSaving: content.isEditSaving, byModerator: content.editedByModerator), integrity: content.deviceLayerIntegrity, isExternal: content.isExternal
         )
 
         // Le tap sur les coches n'a de sens que sur les messages envoyes
@@ -125,7 +125,7 @@ extension BubbleStandardLayout {
     @ViewBuilder
     var expandableTextView: some View {
         BubbleExpandableText(
-            content: effectiveContent,
+            content: content.text?.displayed(effectiveContent) ?? effectiveContent,
             isMe: content.isMe,
             mentionDisplayNames: mentionDisplayNames,
             highlightTerm: highlightSearchTerm,
@@ -143,7 +143,7 @@ extension BubbleStandardLayout {
     var secondaryContentView: some View {
         if let secondary = secondaryContent, let code = secondaryLangCode {
             BubbleSecondaryContent(
-                content: secondary,
+                content: content.text?.displayed(secondary) ?? secondary,
                 langCode: code,
                 isMe: content.isMe,
                 textPrimary: theme.textPrimary,

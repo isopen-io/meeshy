@@ -47,6 +47,8 @@ import { isBlockedBetween } from '../../utils/blocking.js';
 import { getCacheStore } from '../CacheStore.js';
 import { invalidateFeedFriends } from '../posts/feedFriends.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
+import { emitRelationLevelRaised, type RelationIo } from '../../socketio/relationEvents.js';
+import { evictReadersFromPostRoomsTheyLostInProcess } from '../../socketio/postRoomAccess.js';
 import {
   isAutomaticAcquaintance,
   recordAcquaintance,
@@ -80,17 +82,33 @@ export type AutoAcquaintanceOutcome =
 export type AutoAcquaintanceDeps = {
   readonly prisma: Pick<PrismaClient, 'pairInteractionDay' | 'user' | 'userRelation' | 'userPreferences'>;
   readonly notify?: AcquaintanceNotifier;
+  /**
+   * Le lien né tout seul APPARAÎT chez les deux (#19538) : `relation:level-raised`
+   * est le seul déclencheur temps réel de relecture des cercles sur les trois
+   * clients. Absent (Socket.IO pas encore monté), le lien naît quand même.
+   */
+  readonly io?: RelationIo;
   readonly now?: () => Date;
   readonly thresholds?: RelationThresholds;
   /**
    * Oublie le cercle mis en cache des deux personnes quand un lien est retiré
    * (contre-audit #14464 N10) : sans lui, l'audience « Connaissances » du fil
-   * garderait l'autre jusqu'à 5 minutes. Par défaut, le cache du fil.
+   * garderait l'autre jusqu'à 5 minutes. Par défaut, le cache du fil, et les
+   * salles de publication que la Connaissance ouvrait (#7416).
    */
   readonly forgetCircles?: (userIds: ReadonlyArray<string>) => Promise<void>;
 };
 
-const forgetFeedCircles = (userIds: ReadonlyArray<string>): Promise<void> => invalidateFeedFriends(getCacheStore(), userIds);
+const forgetFeedCircles = async (userIds: ReadonlyArray<string>): Promise<void> => {
+  evictReadersFromPostRoomsTheyLostInProcess(userIds, (error: unknown) => logger.warn('post rooms not re-evaluated after an acquaintance change', { error }))
+    .catch((error: unknown) => logger.warn('post rooms not re-evaluated after an acquaintance change', { error }));
+  await invalidateFeedFriends(getCacheStore(), userIds);
+};
+
+const forgetCirclesQuietly = (deps: AutoAcquaintanceDeps, pair: ReturnType<typeof relationPairKey>, what: string): Promise<void> =>
+  (deps.forgetCircles ?? forgetFeedCircles)([pair.userLowId, pair.userHighId]).catch((error: unknown) =>
+    logger.warn(`circles cache not forgotten after ${what}`, { error }),
+  );
 
 /** Le dernier jour de la fenêtre glissante, aujourd'hui compris : six jours en arrière. */
 export const ACQUAINTANCE_WINDOW_LOOKBACK_DAYS = 6;
@@ -120,6 +138,7 @@ async function cancelIfAutomatic<R extends 'blocked' | 'minor'>(
   const row = await deps.prisma.userRelation.findUnique({ where: { userLowId_userHighId: pair } });
   if (!isOwnAcquaintance(row)) return refusal;
   await resetFriendship(deps.prisma as unknown as UserRelationDb, { userA: pair.userLowId, userB: pair.userHighId, at: now, cause: 'system' });
+  await forgetCirclesQuietly(deps, pair, 'cancellation');
   return 'cancelled' as const;
 }
 
@@ -148,9 +167,7 @@ async function stanceOf(deps: AutoAcquaintanceDeps, people: ReadonlyArray<Person
 async function withdrawIfAutomatic(deps: AutoAcquaintanceDeps, pair: ReturnType<typeof relationPairKey>, now: Date) {
   const outcome = await withdrawAutoAcquaintance(deps.prisma as unknown as UserRelationDb, { userA: pair.userLowId, userB: pair.userHighId, at: now });
   if (outcome !== 'reset') return 'opted-out' as const;
-  await (deps.forgetCircles ?? forgetFeedCircles)([pair.userLowId, pair.userHighId]).catch((error: unknown) =>
-    logger.warn('circles cache not forgotten after withdrawal', { error }),
-  );
+  await forgetCirclesQuietly(deps, pair, 'withdrawal');
   return 'cancelled' as const;
 }
 
@@ -217,7 +234,10 @@ export async function evaluateAutoAcquaintance(
       await withdrawIfAutomatic(deps, pair, now);
       return 'opted-out';
     }
-    if (!reborn) await announce(deps.notify, pair.userLowId, pair.userHighId);
+    if (!reborn) {
+      emitRelationLevelRaised(deps.io, { userA: pair.userLowId, userB: pair.userHighId, level: 'ACQUAINTANCE', at: now });
+      await announce(deps.notify, pair.userLowId, pair.userHighId);
+    }
     return outcome;
   }
   return outcome === 'ignored' ? 'ignored' : 'unchanged';

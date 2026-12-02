@@ -33,6 +33,7 @@ extension MeeshyApp {
         VitrineStage.preparer()
         #endif
         MeeshyConfig.shared.restoreEnvironment()
+        ApplicationExecutionLeasing.attach(UIApplication.shared)
     }
 
     func wireNotificationToasts() async {
@@ -188,6 +189,8 @@ extension MeeshyApp {
         launchSplash.reach(.session)
         await AuthManager.shared.checkExistingSession()
         hasCheckedSession = true
+        // #18942 — une déconnexion faite hors ligne (ou app tuée pendant la sortie) se rejoue ici et au retour du réseau.
+        PendingSessionClosureReplay.start()
         UILanguageOverride.cache(from: AuthManager.shared.currentUser?.systemLanguage)
         UILanguageOverride.refreshNotificationLanguage()
     }

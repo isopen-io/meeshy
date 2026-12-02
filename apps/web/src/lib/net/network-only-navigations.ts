@@ -43,6 +43,9 @@ export const NETWORK_ONLY_NAVIGATIONS: readonly RegExp[] = [
   /^\/u\/[^?#]*\./,
   /^\/u\/[^/?#]+\/[^/?#]/,
   /^\/users\//,
+  /* `/account/delete` (#21170) : nginx la ramène en 301 à `/account/deletion`,
+     l'adresse déclarée à Google Play ; la coquille la dirait introuvable. */
+  /^\/account\/delete(?:[/?]|$)/,
   /^\/\.well-known\//,
   /* `build-info.json`, `config.json` et `config.js` (#12654, #18988) : la
      révision et la configuration du CONTENEUR. Ouverts dans la barre

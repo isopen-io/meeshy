@@ -3,64 +3,6 @@ import CryptoKit
 import Foundation
 import MeeshySDK
 
-/// Ce que l'appareil rend quand on lui demande où il est.
-enum SharedLocationFixResult: Equatable {
-    case fix(SharedLocationFix)
-    case denied
-    case unavailable
-}
-
-/// La source des relevés de l'appareil. L'app la tient de CoreLocation (`SharedLocationFixSource`) ; un témoin la simule.
-@MainActor
-protocol SharedLocationFixProviding: AnyObject {
-    var fixes: AnyPublisher<SharedLocationFix, Never> { get }
-    /// Un relevé, demandant la permission « pendant l'utilisation » si elle n'a pas encore été donnée.
-    func currentFix() async -> SharedLocationFixResult
-    /// Un relevé SANS jamais demander la permission (#18714) : un retrait ou une échéance ne la fait pas surgir. `nil`
-    /// tant que la localisation « pendant l'utilisation » n'est pas déjà accordée, ou sans relevé.
-    func silentFix() async -> SharedLocationFix?
-    func follow()
-    func stopFollowing()
-}
-
-/// Pourquoi un partage n'a pas démarré ou ne s'est pas arrêté.
-enum SharedLocationShareProblem: Equatable {
-    case locationDenied
-    case locationUnavailable
-    case refused(SharedLocationSendOutcome)
-    /// « Arrêter » n'a pas pu partir : l'intention est gardée, et le centre la fait partir dès le retour du réseau.
-    case withdrawalPending
-    /// Le partage montre un point CHOISI à la main (#20087) : « Partager » depuis l'appareil y montrerait la position
-    /// réelle à tous ses destinataires. Rien n'est parti ; l'écran le demande en nommant ceux qui la verront, puis rejoue
-    /// avec la question qu'il a posée (`replacing`, #20127) : elle ne vaut que pour le partage qu'elle décrivait.
-    case replacesChosenPoint(SharedLocationPointReplacement)
-
-    /// La question à poser, quand c'en est une.
-    var pointReplacement: SharedLocationPointReplacement? {
-        guard case .replacesChosenPoint(let asked) = self else { return nil }
-        return asked
-    }
-}
-
-/// Réveille le centre après un délai : l'échéance de la personne la plus proche, ou le rejeu d'une échéance qui n'a pas
-/// pu se solder. L'app le tient d'une `Task` ; un témoin le déclenche à la main.
-@MainActor
-protocol SharedLocationWakeScheduling: AnyObject {
-    func schedule(after delay: TimeInterval, _ wake: @escaping @MainActor () async -> Void) -> AnyCancellable
-}
-
-final class TaskSharedLocationWakeScheduler: SharedLocationWakeScheduling {
-    nonisolated deinit {}
-
-    func schedule(after delay: TimeInterval, _ wake: @escaping @MainActor () async -> Void) -> AnyCancellable {
-        let task = Task { @MainActor in
-            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-            await wake()
-        }
-        return AnyCancellable { task.cancel() }
-    }
-}
-
 /// Un verrou d'ordre d'arrivée sur le MainActor : celui qui le tient le passe au premier qui attend.
 @MainActor
 private final class SharedLocationSerialGate {
@@ -168,6 +110,11 @@ final class SharedLocationSharingCenter: ObservableObject {
     /// Le démarrage que la passerelle a nommé en dernier (`startedAt`, relu ou accusé) : il date la question « Montrer ta
     /// position réelle ? » (#20127). `nil` : aucun, ou une passerelle qui ne le dit pas.
     private var servedStart: String?
+    /// La passerelle a annoncé `acceptsExpectedStart` à la dernière relecture (#20249) : une réponse peut nommer le
+    /// partage montré.
+    private var acceptsExpectedStart = false
+    /// Le dernier démarrage a porté la clé jusqu'à la passerelle : un refus LOCAL (liste invalide) ne la met pas en cause.
+    private var expectedStartSent = false
     private var following = Set<AnyCancellable>()
     private var deadline: AnyCancellable?
     private var socketWatch = Set<AnyCancellable>()
@@ -258,6 +205,7 @@ final class SharedLocationSharingCenter: ObservableObject {
         replacing asked: SharedLocationPointReplacement? = nil
     ) async -> SharedLocationShareProblem? {
         await locked {
+            let answered = await self.fixBeforeReading(answering: asked)
             let read = await (asked == nil ? self.readBeforeComposing() : self.readServedTruth())
             guard read else { return self.isLive ? .refused(.offline) : .refused(.failed) }
             guard self.isLive else { return .refused(.failed) }
@@ -268,18 +216,64 @@ final class SharedLocationSharingCenter: ObservableObject {
                 guard let asked, current.isCovered(by: asked) else { return .replacesChosenPoint(current) }
             }
             let fix: SharedLocationFix
-            switch await self.fixes.currentFix() {
+            switch await self.fixResult(answered) {
             case .fix(let current): fix = current
             case .denied: return .locationDenied
             case .unavailable: return .locationUnavailable
             }
             guard self.isLive else { return .refused(.failed) }
+            let expected = self.expectedStart(showsPoint: showsPoint)
             let next = self.adding(userId, precision: precision, term: term, battery: battery).withFixedPoint(false)
             let problem = await self.publish(next, fix: fix, previous: self.roster, claimsPublishing: true, notify: notify,
-                                             replacesChosenPoint: showsPoint)
-            guard problem == .refused(.fixedPoint) else { return problem }
-            return await self.readServedTruth() && self.roster.isFixedPoint ? .replacesChosenPoint(self.askedReplacement) : problem
+                                             replacesChosenPoint: showsPoint, expectedStartedAt: expected)
+            guard self.rereadsAfter(problem) else { return problem }
+            return await self.askAgainAfter(problem, expected: expected)
         }
+    }
+
+    /// Une réponse à « Montrer ta position réelle ? » prend la position AVANT de relire (#20308, iso web et Android) :
+    /// un point relancé ailleurs pendant les secondes du GPS se voit à la relecture, et rien ne part.
+    private func fixBeforeReading(answering asked: SharedLocationPointReplacement?) async -> SharedLocationFixResult? {
+        guard asked != nil else { return nil }
+        return await fixes.currentFix()
+    }
+
+    private func fixResult(_ answered: SharedLocationFixResult?) async -> SharedLocationFixResult {
+        if let answered { return answered }
+        return await fixes.currentFix()
+    }
+
+    /// La réponse nomme le partage montré, tel que servi (#20249) : la passerelle refuse si un autre a démarré depuis.
+    private func expectedStart(showsPoint: Bool) -> String? {
+        let shown = askedReplacement.startedAt
+        guard showsPoint, acceptsExpectedStart, SharedLocationWireInstant.isWire(shown) else { return nil }
+        return shown
+    }
+
+    /// Un refus certain qui n'a rien écrit et que la relecture peut lever : un point choisi, ou le partage nommé remplacé.
+    private func rereadsAfter(_ problem: SharedLocationShareProblem?) -> Bool {
+        switch problem {
+        case .refused(.fixedPoint): return true
+        case .refused(.startedElsewhere), .refused(.invalid): return expectedStartSent
+        default: return false
+        }
+    }
+
+    /// Rien n'a été écrit : un point choisi que cet appareil ignorait encore, ou le partage nommé n'est plus servi (un
+    /// autre démarrage, un arrêt, une passerelle revenue en arrière qui refuse la clé). L'appareil relit et redemande ;
+    /// il ne renvoie jamais sans la clé, et ne relance rien devant un partage qui n'est plus un point choisi.
+    private func askAgainAfter(_ problem: SharedLocationShareProblem?, expected: String?) async -> SharedLocationShareProblem? {
+        let reread = await readServedTruth()
+        guard isLive else { return .refused(.failed) }
+        guard reread else { return problem == .refused(.fixedPoint) ? problem : .refused(.offline) }
+        if refusedForAnotherCause(problem, expected: expected) { return problem }
+        return roster.pruned(now: now()).isFixedPoint ? .replacesChosenPoint(askedReplacement) : problem
+    }
+
+    /// Un `INVALID` alors que la relecture sert toujours la clé et le même partage : la clé n'est pas en cause, reposer
+    /// la même question tournerait en rond sans jamais dire l'échec.
+    private func refusedForAnotherCause(_ problem: SharedLocationShareProblem?, expected: String?) -> Bool {
+        problem == .refused(.invalid) && acceptsExpectedStart && askedReplacement.startedAt == expected
     }
 
     /// La question que poserait le partage servi tel que ce centre le connaît.
@@ -414,8 +408,12 @@ final class SharedLocationSharingCenter: ObservableObject {
             awaitsServedTruth = false
             scheduleDeadline()
         }
-        guard let truth = read else { return true }
+        guard let truth = read else {
+            acceptsExpectedStart = false
+            return true
+        }
         servedStart = truth.startedAt
+        acceptsExpectedStart = truth.acceptsExpectedStart
         if truth.shareBattery != nil { servesShareOptions = true }
         if truth.acceptsManualSource { servesFixedPoint = true }
         if truth.acceptsUntilStopped { servesUntilStopped = true }
@@ -586,8 +584,10 @@ final class SharedLocationSharingCenter: ObservableObject {
         previous: SharedLocationRoster,
         claimsPublishing: Bool = false,
         notify: Bool = false,
-        replacesChosenPoint: Bool = false
+        replacesChosenPoint: Bool = false,
+        expectedStartedAt: String? = nil
     ) async -> SharedLocationShareProblem? {
+        expectedStartSent = false
         let offersOptions = servesShareOptions != false
         let next = wanted.settled.withBattery(wanted.sharesBattery && offersOptions)
         let instant = now()
@@ -596,11 +596,12 @@ final class SharedLocationSharingCenter: ObservableObject {
             recipients: recipients, duration: next.serverDuration(now: instant), fix: fix,
             notifyRecipients: notify && offersOptions, shareBattery: next.sharesBattery,
             source: next.isFixedPoint ? .manual : .device, replacesChosenPoint: replacesChosenPoint,
-            untilStopped: next.isOpenEnded
+            untilStopped: next.isOpenEnded, expectedStartedAt: expectedStartedAt
         ) else {
             return .refused(.invalid)
         }
         guard isLive else { return .refused(.failed) }
+        expectedStartSent = request.carriesExpectedStart
         let verdict = await startTolerant(request)
         guard isLive else { return .refused(.failed) }
         return settle(verdict, next: next.withBattery(next.sharesBattery && servesShareOptions != false), fix: fix,
@@ -626,13 +627,17 @@ final class SharedLocationSharingCenter: ObservableObject {
             forgetPublishedStart(ifSent: fix)
             engage(previous.union(next), fix: fix)
             return .refused(.unconfirmed)
-        case .refused(.fixedPoint):
-            return .refused(.fixedPoint)
+        case .refused(let outcome) where Self.nothingWritten.contains(outcome):
+            return .refused(outcome)
         case .refused(let outcome):
             forgetPublishedStart(ifSent: fix)
             return .refused(outcome)
         }
     }
+
+    /// Les refus que la passerelle rend AVANT toute écriture (#20416, iso web et Android) : charge illisible, point
+    /// choisi, partage nommé qui n'est plus servi. Le démarrage publié d'ici tient.
+    private static let nothingWritten: Set<SharedLocationSendOutcome> = [.invalid, .fixedPoint, .startedElsewhere]
 
     /// La passerelle a PU appliquer un démarrage avec position qu'elle refuse ensuite (accusé perdu, panne après la
     /// prise, session remplacée) : dans le doute, inconnu — deux appareils publient plutôt qu'aucun (#18580).
@@ -733,6 +738,8 @@ final class SharedLocationSharingCenter: ObservableObject {
         markReceived(false)
         publishedStart = nil
         servedStart = nil
+        acceptsExpectedStart = false
+        expectedStartSent = false
         deadline = nil
         stopFollowingDevice()
     }
@@ -759,167 +766,5 @@ final class SharedLocationSharingCenter: ObservableObject {
         pinnedFix = nil
         following = []
         fixes.stopFollowing()
-    }
-}
-
-/// Où la liste survit à un lancement : les identifiants et les échéances, jamais une position.
-@MainActor
-protocol SharedLocationRosterStoring: AnyObject {
-    func load() -> SharedLocationRoster?
-    func save(_ roster: SharedLocationRoster)
-    /// La liste vient-elle d'un autre appareil du compte (#18578) ? Survit au lancement : un appareil qui n'a fait que
-    /// RECEVOIR la liste ne se remet jamais à publier sa position en se relançant.
-    func loadReceived() -> Bool
-    func saveReceived(_ received: Bool)
-    /// Le démarrage que CET appareil a fait accepter (#19681) : survit au lancement avec la marque « reçue », s'efface
-    /// avec elle (arrêt, cession), et vit sous la clé du compte comme la liste.
-    func loadPublishedStart() -> String?
-    func savePublishedStart(_ startedAt: String?)
-}
-
-/// La liste d'UN compte, dans ses réglages locaux. Les réglages partent dans la sauvegarde iCloud : un iPhone restauré
-/// depuis la sauvegarde d'un AUTRE appareil du compte y retrouverait la liste, la marque « reçue », le démarrage et les
-/// retraits en attente de celui-ci (#19767, #19929). La liste porte donc la marque de l'appareil qui l'a écrite — une
-/// EMPREINTE de son identifiant d'installation (trousseau `ThisDeviceOnly`, jamais restauré ailleurs), jamais
-/// l'identifiant lui-même, qui est aussi celui des jetons push. Lue sur un autre appareil, elle est EFFACÉE avec sa
-/// marque et son démarrage : la relecture du partage servi la reconstruit, reçue — rien de la sauvegarde ne repart, ni
-/// un arrêt ni une liste périmée. Une marque d'avant l'empreinte (l'identifiant en clair) vaut pour cet appareil et se
-/// réécrit en empreinte ; une liste d'avant toute marque est adoptée telle quelle. Sans identifiant tenu par le
-/// trousseau (avant le premier déverrouillage), rien n'est jugé et la marque ne change pas.
-final class UserDefaultsSharedLocationRosterStore: SharedLocationRosterStoring {
-    nonisolated deinit {}
-
-    private let key: String
-    private let defaults: UserDefaults
-
-    /// L'effacement se fait dans les réglages AVANT que la marque passe à cet appareil : déduit sans être écrit, il ne
-    /// tiendrait qu'un lancement.
-    init(userId: String, deviceId: String?, defaults: UserDefaults = .standard) {
-        self.key = "sharedLocation.roster." + userId
-        self.defaults = defaults
-        guard let deviceId, !deviceId.isEmpty else { return }
-        let marker = key + ".device"
-        let stamped = defaults.string(forKey: marker)
-        let mark = Self.deviceMark(userId: userId, deviceId: deviceId)
-        if Self.isWrittenElsewhere(stamped: stamped, deviceId: deviceId, mark: mark) {
-            save(.empty)
-            saveReceived(false)
-            savePublishedStart(nil)
-        }
-        if stamped != mark { defaults.set(mark, forKey: marker) }
-    }
-
-    private static let markDomain = "meeshy.sharedLocation.deviceMark.v1:"
-
-    /// L'empreinte qui marque la liste : un condensé du compte et de l'installation, qui ne redonne ni l'un ni l'autre.
-    static func deviceMark(userId: String, deviceId: String) -> String {
-        SHA256.hash(data: Data((Self.markDomain + userId + ":" + deviceId).utf8)).map { String(format: "%02x", $0) }.joined()
-    }
-
-    static func isWrittenElsewhere(stamped: String?, deviceId: String, mark: String) -> Bool {
-        guard let stamped, !stamped.isEmpty else { return false }
-        return stamped != mark && stamped != deviceId
-    }
-
-    func load() -> SharedLocationRoster? {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(SharedLocationRoster.self, from: $0) }
-    }
-
-    func save(_ roster: SharedLocationRoster) {
-        guard !roster.isEmpty, let data = try? JSONEncoder().encode(roster) else {
-            defaults.removeObject(forKey: key)
-            return
-        }
-        defaults.set(data, forKey: key)
-    }
-
-    func loadReceived() -> Bool { defaults.bool(forKey: key + ".received") }
-
-    func saveReceived(_ received: Bool) {
-        if received { defaults.set(true, forKey: key + ".received") } else { defaults.removeObject(forKey: key + ".received") }
-    }
-
-    func loadPublishedStart() -> String? { defaults.string(forKey: key + ".publishedStart") }
-
-    func savePublishedStart(_ startedAt: String?) {
-        if let startedAt { defaults.set(startedAt, forKey: key + ".publishedStart") } else { defaults.removeObject(forKey: key + ".publishedStart") }
-    }
-}
-
-/// Le centre du compte connecté : un autre compte sur le même appareil repart d'une liste vide.
-enum SharedLocationSharingHolder {
-    private static var current: (userId: String, center: SharedLocationSharingCenter)?
-    private static var accountWatch: AnyCancellable?
-
-    /// Le centre naît avec la session du compte, pas avec la première fiche ouverte : un retrait ou une échéance gardés
-    /// d'un lancement précédent partent à la première socket accrochée, même si l'on n'ouvre aucun profil (#18204).
-    static func followAccounts() {
-        accountWatch = warmOnEachAccount(AuthManager.shared.$currentUser.map { $0?.id }.eraseToAnyPublisher()) { _ = center() }
-    }
-
-    /// Réveille `warm` une fois par compte connecté, jamais pour une session sans compte.
-    static func warmOnEachAccount(_ accounts: AnyPublisher<String?, Never>, warm: @escaping () -> Void) -> AnyCancellable {
-        accounts
-            .compactMap { $0.flatMap { $0.isEmpty ? nil : $0 } }
-            .removeDuplicates()
-            .sink { _ in warm() }
-    }
-
-    /// La liste du compte, marquée par l'identifiant d'installation que le trousseau TIENT : un identifiant de passage
-    /// ferait prendre cet appareil pour un autre et effacerait sa liste (#19929).
-    static func rosterStore(
-        userId: String,
-        keychain: any KeychainStoring = KeychainManager.shared,
-        defaults: UserDefaults = .standard
-    ) -> UserDefaultsSharedLocationRosterStore {
-        UserDefaultsSharedLocationRosterStore(
-            userId: userId,
-            deviceId: PushDeviceIdentity.settledInstallationId(keychain: keychain),
-            defaults: defaults
-        )
-    }
-
-    static func center() -> SharedLocationSharingCenter {
-        let userId = AuthManager.shared.currentUser?.id ?? ""
-        if let current, current.userId == userId { return current.center }
-        current?.center.abandon()
-        let center = SharedLocationSharingCenter(
-            emitter: SharedLocationMotionTaggingEmitter(inner: SharedLocationSocketEmitter.shared, motion: SharedLocationMotionSource()),
-            fixes: SharedLocationFixSource(),
-            store: rosterStore(userId: userId),
-            owner: userId,
-            currentAccount: { AuthManager.shared.currentUser?.id },
-            socketReady: MessageSocketManager.shared.$connectionState
-                .map { $0 == .connected }
-                .removeDuplicates()
-                .filter { $0 }
-                .map { _ in () }
-                .eraseToAnyPublisher(),
-            ownChanged: SharedLocationEvents.ownChanged,
-            served: { try await SharedLocationServedRead.answer { try await RelationsService.shared.ownSharedLocation() } }
-        )
-        current = (userId, center)
-        return center
-    }
-}
-
-/// La relecture du partage servi a TROIS issues (#19928) : une réponse, une passerelle d'avant `GET /locations/mine`
-/// (`nil`), ou une panne (toute autre erreur, relevée). Seules les deux premières lèvent l'attente d'un appareil
-/// relancé : réduire la panne à « rien » le laissait publier toute la session à côté de l'appareil qui a repris.
-/// Une passerelle d'avant se reconnaît au « route inconnue » de Fastify (`Route GET:… not found`) : un 404 d'un
-/// intermédiaire (Traefik pendant un redéploiement, portail captif, proxy) est une panne (#20029).
-enum SharedLocationServedRead {
-    static func answer(_ read: () async throws -> SharedLocationOwnSnapshot) async throws -> SharedLocationOwnSnapshot? {
-        do {
-            return try await read()
-        } catch MeeshyError.server(404, let served) where isUnknownRoute(served) {
-            return nil
-        } catch APIError.serverError(404, let served?) where isUnknownRoute(served) {
-            return nil
-        }
-    }
-
-    private static func isUnknownRoute(_ served: String) -> Bool {
-        served.hasPrefix("Route GET:") && served.hasSuffix("not found")
     }
 }

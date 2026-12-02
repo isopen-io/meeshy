@@ -6,18 +6,23 @@ import { announceMembershipAdmission } from '../../routes/conversations/membersh
 import { postJoinSystemMessage } from './joinSystemMessage';
 import { NEW_MEMBER_PERMISSIONS } from '../participantRights';
 import { newMemberRefusal } from './newMemberAdmission';
-import { resolveConversationEntry, REJOIN_PARTICIPANT_STATE } from './conversationEntryAdmission';
+import { resolveConversationEntry, REJOIN_PARTICIPANT_STATE, REJOIN_WITHOUT_LINK } from './conversationEntryAdmission';
 import { commitParticipantRejoin } from './rejoinParticipantWrite';
 import { recipientLanguage } from '../../utils/recipient-language';
 import { announceConversationLanguageChange } from '../message-translation/conversationLanguageChanges';
 import { CerclesAchievements } from '../achievements/CerclesAchievements';
 import type { EngagementService } from '../engagement/EngagementService';
 import type { NotificationService } from '../notifications/NotificationService';
-import { applyCommunityAdmission, planSalonEntry, type SalonCommunity } from './communityMembershipSync';
+import { applyCommunityAdmission, planSalonEntry, type CommunityAdmission, type SalonCommunity } from './communityMembershipSync';
+import type { UndoableCommunityAddition } from '../../utils/community-addition-budget';
+import { givenBackOnFailure } from './communitySalonAdmissionBudget';
+import { admitAndCheckSalonEntry } from './salonEntryConfirmation';
 import { communityMemberAnnouncerOverIO } from '../community-member-broadcast';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 
 const logger = enhancedLogger.child({ module: 'ConversationMemberAdmission' });
+
+const UNKNOWN_ACCOUNT_ATTEMPT: CommunityAdmission = { kind: 'refused', reason: 'not-addable', attempted: 1 };
 
 /** Ce qui est arrivé à UN identifiant du lot. */
 export type ParticipantAdmissionVerdict = {
@@ -26,10 +31,25 @@ export type ParticipantAdmissionVerdict = {
    * `community-forbidden` (#16695) : le salon appartient à une communauté
    * PRIVÉE dont la personne n'est pas membre, et l'appelant n'y fait entrer
    * personne (ni créateur, ni administrateur, ni modérateur de la communauté).
+   *
+   * `not-community-member` (#20930) : la personne a été retirée de la
+   * communauté entre le verdict et l'écriture — la ligne s'est refermée.
+   * `unavailable` (#20930) : la relecture de son appartenance a levé — la
+   * ligne s'est refermée aussi (fail-closed), mais rien n'est refusé : on réessaie.
    */
-  readonly outcome: 'new' | 'rejoin' | 'already-member' | 'banned' | 'not-found' | 'community-forbidden';
+  readonly outcome: 'new' | 'rejoin' | 'already-member' | 'banned' | 'not-found' | 'community-forbidden' | 'not-community-member' | 'unavailable' | 'throttled';
   readonly participantId?: string;
+  /** `throttled` (#20703) : le budget des ajouts sans accord est épuisé — dans combien de secondes réessayer. */
+  readonly retryAfter?: number;
 };
+
+/**
+ * Le budget des ajouts sans accord (#19812) que paie une entrée dans un salon
+ * d'une communauté privée (#20703) — `communityAdmissionBudgetOf(fastify)`.
+ * Le débit accepté se REND quand l'écriture n'a pas lieu (#20740). `null` :
+ * aucun serveur n'est atteignable (un transport monté sans Fastify, en test).
+ */
+export type CommunityAdmissionBudget = (actorId: string, admission: CommunityAdmission) => Promise<UndoableCommunityAddition>;
 
 /** Ce que l'admission demande au moteur d'engagement (#8959) — un double en test. */
 export type ParticipantInviteEngagement = Pick<EngagementService, 'recordActivity'>;
@@ -43,6 +63,7 @@ export type MemberAdmissionPorts = {
   readonly broadcastMessage?: (message: unknown, conversationId: string) => Promise<void>;
   readonly notificationService: Pick<NotificationService, 'createAddedToConversationNotification' | 'createMemberJoinedNotificationsBatch'> | null | undefined;
   readonly engagement: ParticipantInviteEngagement;
+  readonly communityBudget: CommunityAdmissionBudget | null;
 };
 
 export type MemberAdmissionOptions = {
@@ -92,7 +113,15 @@ export async function admitConversationMember(
   if (conversation && newMemberRefusal(conversation)) return { userId, outcome: 'not-found' };
 
   const userToAdd = await prisma.user.findFirst({ where: { id: userId } });
-  if (!userToAdd) return { userId, outcome: 'not-found' };
+  if (!userToAdd) {
+    // #20703 — un identifiant sans compte se paie comme un compte non
+    // ajoutable : sans quoi la différence de débit dirait lequel existe.
+    const spend = community && currentUserId && ports.communityBudget
+      ? await ports.communityBudget(currentUserId, UNKNOWN_ACCOUNT_ATTEMPT)
+      : null;
+    if (spend && !spend.verdict.allowed) return { userId, outcome: 'throttled', retryAfter: spend.verdict.retryAfter };
+    return { userId, outcome: 'not-found' };
+  }
   // #14107 (MSG-03, RG-22) — un groupe ne débloque rien : un membre ajouté par
   // quelqu'un qui n'est pas au moins sa Connaissance entre par sa boîte de demandes.
   const opening = currentUserId ? await decideDirectOpening(prisma, { senderId: currentUserId, recipientId: userId }) : { kind: 'direct' as const };
@@ -111,6 +140,17 @@ export async function admitConversationMember(
 
   // #16695 — entrer dans un salon d'une communauté privée, c'est y être admis.
   const communityAdmission = await planSalonEntry(prisma, community, { kind: 'registered', userId });
+  // #20703 — y entrer sans son accord est un ajout : il se paie AVANT d'écrire,
+  // une tentative vers un compte non ajoutable comprise ; un refus
+  // d'autorisation et un membre déjà actif ne coûtent rien.
+  const spend = community && currentUserId && ports.communityBudget
+    ? await ports.communityBudget(currentUserId, communityAdmission)
+    : null;
+  if (spend && !spend.verdict.allowed) return { userId, outcome: 'throttled', retryAfter: spend.verdict.retryAfter };
+  // #20740 — payé pour une écriture qui n'a pas lieu : le débit se rend.
+  const giveBack = async (): Promise<void> => {
+    await spend?.rendre().catch((error: unknown) => logger.warn('community addition budget not given back', { userId, conversationId, error }));
+  };
   if (communityAdmission.kind === 'refused') {
     return { userId, outcome: communityAdmission.reason === 'invite-forbidden' ? 'community-forbidden' : 'not-found' };
   }
@@ -152,24 +192,25 @@ export async function admitConversationMember(
     // bannissement commis entre la décision ci-dessus et cette ligne ne doit
     // pas être rallumé. Le refus reste le verdict de CETTE porte, qui ne fait
     // jamais tomber le lot.
-    const committed = await commitParticipantRejoin<{ id: string }>({
+    const committed = await givenBackOnFailure(spend, commitParticipantRejoin<{ id: string }>({
       prisma,
       participantId: entry.participantId,
-      data: { ...REJOIN_PARTICIPANT_STATE, ...addedMemberFields },
-    });
+      data: { ...REJOIN_PARTICIPANT_STATE, ...addedMemberFields, ...REJOIN_WITHOUT_LINK },
+    }));
+    if (committed.outcome !== 'rejoined') await giveBack();
     if (committed.outcome === 'banned') return { userId, outcome: 'banned' };
     if (committed.outcome === 'vanished') return { userId, outcome: 'not-found' };
     joinedParticipantId = committed.participant.id;
     invalidateParticipantLookup(entry.participantId, conversationId);
   } else {
-    const created = await prisma.participant.create({
+    const created = await givenBackOnFailure(spend, prisma.participant.create({
       data: {
         conversationId: conversationId,
         userId: userId,
         ...addedMemberFields,
         joinedAt
       }
-    });
+    }));
     joinedParticipantId = created.id;
 
     // Le succès revient à celui qui REJOINT, pas à celui qui l'ajoute :
@@ -181,7 +222,17 @@ export async function admitConversationMember(
     }).catch(() => undefined);
   }
 
-  if (community) await applyCommunityAdmission(prisma, community.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, ports.io));
+  // #16711 — retiré de la communauté pendant l'entrée : la ligne se referme, rien ne s'annonce.
+  // #20900 — une adhésion qui lève referme la ligne aussi, et le débit se rend.
+  const check = await givenBackOnFailure(spend, admitAndCheckSalonEntry(prisma, {
+    community, admission: communityAdmission, userId, participantId: joinedParticipantId, conversationId, now: joinedAt,
+    // #20933 — une réintégration démentie rend la ligne à son état d'avant.
+    withdrawTo: entry.departure,
+    // #20993 — et seulement sur une ligne qui porte encore ce que cet ajout a écrit.
+    wrote: entry.outcome === 'rejoin' ? { ...addedMemberFields, ...REJOIN_WITHOUT_LINK } : addedMemberFields,
+  }, (guard) => applyCommunityAdmission(prisma, guard.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, ports.io))));
+  if (check === 'withdrawn') return { userId, outcome: 'not-community-member' };
+  if (check === 'unverifiable') return { userId, outcome: 'unavailable' };
   announceConversationLanguageChange({ kind: 'arrival', conversationId, language: addedMemberFields.language, readerUserId: userId });
 
 

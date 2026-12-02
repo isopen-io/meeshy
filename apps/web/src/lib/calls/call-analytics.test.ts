@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { estimateCallMos } from '@meeshy/shared/utils/call-mos';
 
 import { socketCallAnalyticsSchema } from '../../../../../services/gateway/src/validation/call-schemas';
-import { analyticsPayload, createTelemetry, deviceLabel, markCaptions, markConnected, markNegotiating, markNetworkChange, markReconnecting, withCodec, withMedia, withSample } from './call-analytics';
+import { createTelemetry, markCaptions, markConnected, markNegotiating, markNetworkChange, markReconnecting, withCodec, withMedia, withSample } from './call-analytics';
+import { analyticsPayload, deviceLabel } from './call-analytics-report';
 import type { MediaQuality } from './call-analytics-stats';
 
 const context = { callId: '507f1f77bcf86cd799439099', isVideo: true, endReason: 'local', platform: 'web', deviceModel: 'Chrome · Linux' } as const;
@@ -53,6 +54,20 @@ describe('le rapport de fin d’appel `call:analytics` (#8047)', () => {
   test('le codec est celui que le lien a RÉELLEMENT négocié ; sans relevé, il est inconnu', () => {
     expect(analyticsPayload(createTelemetry(0), { ...context, now: 1 }).codec).toBe('unknown');
     expect(analyticsPayload(withCodec(withCodec(createTelemetry(0), 'VP8'), null), { ...context, now: 1 }).codec).toBe('VP8');
+  });
+
+  test('la borne du codec ne coupe jamais une paire de substitution : à cheval sur la 50e unité, la paire part entière (#21091)', () => {
+    const codecOf = (codec: string) => analyticsPayload(withCodec(createTelemetry(0), codec), { ...context, now: 1 }).codec;
+    expect(codecOf(`${'a'.repeat(49)}😀`)).toBe('a'.repeat(49));
+    expect(codecOf(`${'a'.repeat(48)}😀`)).toBe(`${'a'.repeat(48)}😀`);
+    expect(codecOf('x'.repeat(80))).toBe('x'.repeat(50));
+  });
+
+  test('la borne coupe une chaîne longue sans toucher une paire qui finit pile sur la 50e unité, sur toute la plage des moitiés hautes (#21091)', () => {
+    const codecOf = (codec: string) => analyticsPayload(withCodec(createTelemetry(0), codec), { ...context, now: 1 }).codec;
+    expect(codecOf(`${'a'.repeat(48)}😀b`)).toBe(`${'a'.repeat(48)}😀`);
+    expect(codecOf(`${'a'.repeat(49)}\u{10000}`)).toBe('a'.repeat(49));
+    expect(codecOf(`${'a'.repeat(49)}\u{10FFFF}`)).toBe('a'.repeat(49));
   });
 
   test('les sous-titres comptent quand ils ont été LUS, pas codés en dur ; le web n’a ni effet ni filtre', () => {

@@ -58,6 +58,7 @@ public struct APIMessage: Sendable {
     /// sticker vide sur le fil vaut absence. Même patron `var`/`= nil` que
     /// `location` pour garder l'init memberwise source-compatible.
     public var sticker: MessageSticker? = nil
+    public var origin: ContentOrigin? = nil
     public let isEncrypted: Bool?
     public let encryptionMode: String?
     public let createdAt: Date
@@ -153,6 +154,7 @@ extension APIMessage: Decodable {
         case effectFlags, translations, mentionedUsers
         case metadata, systemEvent
         case trackingLinks
+        case origin
         // MongoDB fallback
         case _id
     }
@@ -226,6 +228,7 @@ extension APIMessage: Decodable {
         consumedByMe = try c.decodeIfPresent(Bool.self, forKey: .consumedByMe)
         location = try c.decodeIfPresent(SharedPlace.self, forKey: .location)
         sticker = Self.servedSticker(in: c)
+        origin = ContentOrigin(wire: (try? c.decodeIfPresent(String.self, forKey: .origin)) ?? nil)
         isEncrypted = try c.decodeIfPresent(Bool.self, forKey: .isEncrypted)
         encryptionMode = try c.decodeIfPresent(String.self, forKey: .encryptionMode)
         createdAt = try c.decode(Date.self, forKey: .createdAt)

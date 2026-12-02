@@ -103,10 +103,8 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "achievement.locked",
           "androidName": "conversations_badge_locked",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "androidName": "conversations_category_search_hint",

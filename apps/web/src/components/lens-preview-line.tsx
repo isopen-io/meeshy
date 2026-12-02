@@ -30,6 +30,8 @@ const ICONS: Readonly<Record<PreviewIcon, GlyphShape | GlyphName>> = {
   'call-audio': 'phone',
   'call-video': LENS_PREVIEW_GLYPHS.videoCamera,
   voice: 'microphone',
+  talkie: 'microphone',
+  voicemail: 'phone',
   audio: LENS_PREVIEW_GLYPHS.musicNote,
   video: LENS_PREVIEW_GLYPHS.filmStrip,
   photo: 'image',

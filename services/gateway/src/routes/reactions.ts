@@ -25,6 +25,7 @@ import { ConflictError } from '../errors/custom-errors.js';
 import { CONVERSATION_CLOSED_EDIT_MESSAGE } from '../services/messaging/messageEditAdmission.js';
 import { notifyReactionAdded, notifyReactionRemoved } from '../services/notifications/reactionNotify.js';
 import { broadcastReactionMutation } from '../socketio/broadcastReactionMutation.js';
+import { reactionUpdateEventBestEffort } from '../socketio/reactionUpdateEventBestEffort.js';
 import { captureNoticeWithheldFrom } from '../services/messaging/captureNoticeVisibility.js';
 import { historyReaderFromAuthContext } from '../services/historyFloor.js';
 import { ADMITTED_FILE_READER_WHERE } from '../services/attachments/fileReaderAdmission.js';
@@ -194,15 +195,23 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
         select: { conversationId: true }
       });
 
-      // Créer l'événement de mise à jour
-      const updateEvent = await reactionService.createUpdateEvent(
+      // L'événement de mise à jour, par la loi PARTAGÉE (#21086) : une
+      // agrégation illisible OMET son champ et n'emporte plus rien — ni la
+      // diffusion, ni l'entrée de file, ni le STATUT. Sans elle, la lecture
+      // tombait dans le `catch` de cette route et rendait 500 pour une
+      // réaction DÉJÀ COMMISE ; le rejeu du client trouvait alors
+      // `addResult.unchanged` et répondait 200 AVANT toute diffusion, si bien
+      // que l'idempotence scellait la perte au lieu de la réparer.
+      const updateEvent = await reactionUpdateEventBestEffort({
+        reactions: reactionService,
         messageId,
         emoji,
-        'add',
+        action: 'add',
         participantId,
-        message?.conversationId ?? messageId,
-        userId
-      );
+        conversationId: message?.conversationId ?? messageId,
+        userId,
+        onError: (error) => logError(fastify.log, 'REST reaction aggregation read failed — serving the event without it', error),
+      });
 
       // Diffusion aux DEUX audiences (room live + file d'attente hors ligne)
       // via la source unique `broadcastReactionMutation`. Cette route est le
@@ -385,15 +394,20 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
         select: { conversationId: true }
       });
 
-      // Créer l'événement de mise à jour
-      const updateEvent = await reactionService.createUpdateEvent(
+      // Même loi que la route d'ajout (#21086), et le même piège : sans elle,
+      // le rejeu d'un retrait trouvait `removed === false`, répondait « already
+      // absent » sans diffuser, et les pairs gardaient à l'écran une réaction
+      // qui n'existe plus.
+      const updateEvent = await reactionUpdateEventBestEffort({
+        reactions: reactionService,
         messageId,
-        decodedEmoji,
-        'remove',
-        removeParticipantId,
-        message?.conversationId ?? messageId,
-        userId
-      );
+        emoji: decodedEmoji,
+        action: 'remove',
+        participantId: removeParticipantId,
+        conversationId: message?.conversationId ?? messageId,
+        userId,
+        onError: (error) => logError(fastify.log, 'REST reaction removal aggregation read failed — serving the event without it', error),
+      });
 
       // Diffusion aux DEUX audiences — cf. la route d'ajout ci-dessus.
       if (socketIOHandler && message) {

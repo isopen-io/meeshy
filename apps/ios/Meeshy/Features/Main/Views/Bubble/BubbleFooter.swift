@@ -55,6 +55,7 @@ struct BubbleFooter: View, Equatable {
         // visuellement attache a l'emoji.
         HStack(spacing: MeeshySpacing.xxs) {
             editMark
+            externalMark(tint: compactMetaColor)
             if let timestamp = model.timestamp {
                 Text(timestamp)
                     .font(.caption.weight(.medium))
@@ -103,6 +104,7 @@ struct BubbleFooter: View, Equatable {
                     presenceState: sender.presence,
                     isHere: sender.isHere,
                     ring: sender.ring,
+                    circleUserId: sender.userId,
                     enablePulse: false,
                     onTap: actions.onSenderTap,
                     onViewProfile: actions.onSenderTap,
@@ -149,6 +151,7 @@ struct BubbleFooter: View, Equatable {
     private var overlayFooter: some View {
         if model.timestamp != nil || model.delivery != nil {
             HStack(spacing: MeeshySpacing.xxs) {
+                externalMark(tint: .white.opacity(MeeshyOpacity.intense))
                 if let timestamp = model.timestamp {
                     Text(timestamp)
                         .font(.caption2.weight(.semibold))
@@ -202,6 +205,7 @@ struct BubbleFooter: View, Equatable {
     private var metaTrailing: some View {
         integrityMark
         editMark
+        externalMark(tint: metaColor)
         if let timestamp = model.timestamp {
             Text(timestamp)
                 .font(.caption.weight(.medium))
@@ -234,6 +238,17 @@ struct BubbleFooter: View, Equatable {
     private var integrityMark: some View {
         if let integrity = model.integrity {
             BubbleDeviceLayerMark(integrity: integrity, isMe: model.isMe, isDark: isDark)
+        }
+    }
+
+    @ViewBuilder
+    private func externalMark(tint: Color) -> some View {
+        if model.isExternal {
+            Text(ExternalOriginMark.glyph)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(tint)
+                .flipsForRightToLeftLayoutDirection(true)
+                .accessibilityLabel(ExternalOriginMark.spokenLabel)
         }
     }
 

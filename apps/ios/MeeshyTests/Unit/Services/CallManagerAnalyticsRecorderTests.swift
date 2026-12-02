@@ -15,7 +15,6 @@ final class CallManagerAnalyticsRecorderTests: XCTestCase {
             uptime: 1_000,
             context: CallAnalyticsContext(
                 callDuration: 42,
-                codec: "opus",
                 filtersEnabledNow: false,
                 transcriptionUsed: true,
                 deviceModel: "iPhone",
@@ -31,6 +30,7 @@ final class CallManagerAnalyticsRecorderTests: XCTestCase {
         recorder.recordSample(level: .excellent, roundTripTimeMs: 100, packetLossPercent: 1, at: t0)
         recorder.recordSample(level: .good, roundTripTimeMs: 200, packetLossPercent: 3, at: t0 + 5)
         recorder.recordSample(level: .good, roundTripTimeMs: 300, packetLossPercent: 2, at: t0 + 10)
+        recorder.recordCodec("opus")
         recorder.totalReconnects += 1
         recorder.networkTransitions += 1
 
@@ -169,6 +169,41 @@ final class CallManagerAnalyticsRecorderTests: XCTestCase {
         XCTAssertEqual(mos ?? 0, 3.76, accuracy: 0.05)
     }
 
+    /// #20257 — seules `bandwidth`, `cpu`, `none` et `other` se comptent, comme Android (`CallMediaTally`).
+    func test_payload_unknownLimitationReason_isNeverCountedNorDominant() {
+        var recorder = CallAnalyticsRecorder()
+        recorder.recordSample(level: .good, roundTripTimeMs: 100, packetLossPercent: 1, at: 0)
+        recorder.recordMedia(Self.quality(freezes: 0, reason: "inconnue"), jitterMs: 20)
+        recorder.recordMedia(Self.quality(freezes: 0, reason: "inconnue"), jitterMs: 20)
+        recorder.recordMedia(Self.quality(freezes: 0, reason: "cpu"), jitterMs: 20)
+
+        XCTAssertNil(recorder.limitationSamples["inconnue"], "une cause hors des quatre du W3C ne se compte pas")
+        XCTAssertEqual(makePayload(recorder)["qualityLimitationReason"] as? String, "cpu",
+                       "deux relevés d'une cause inconnue ne battent pas un relevé `cpu`")
+    }
+
+    func test_payload_onlyUnknownLimitationReasons_carriesNoCause() {
+        var recorder = CallAnalyticsRecorder()
+        recorder.recordSample(level: .good, roundTripTimeMs: 100, packetLossPercent: 1, at: 0)
+        recorder.recordMedia(Self.quality(freezes: 0, reason: "inconnue"), jitterMs: 20)
+
+        XCTAssertNil(makePayload(recorder)["qualityLimitationReason"])
+    }
+
+    /// #20257 — `none` et `other` sont deux des quatre causes du W3C : chacune se compte et peut dominer.
+    func test_payload_noneOrOtherAlone_isTheDominantCause() {
+        for reason in ["none", "other"] {
+            var recorder = CallAnalyticsRecorder()
+            recorder.recordSample(level: .good, roundTripTimeMs: 100, packetLossPercent: 1, at: 0)
+            recorder.recordMedia(Self.quality(freezes: 0, reason: reason), jitterMs: 20)
+            recorder.recordMedia(Self.quality(freezes: 0, reason: reason), jitterMs: 20)
+            recorder.recordMedia(Self.quality(freezes: 0, reason: "cpu"), jitterMs: 20)
+
+            XCTAssertEqual(makePayload(recorder)["qualityLimitationReason"] as? String, reason,
+                           "deux relevés `\(reason)` battent un relevé `cpu`")
+        }
+    }
+
     func test_payload_mos_fallsWithLoss() {
         func mos(loss: Double) -> Double {
             var recorder = CallAnalyticsRecorder()
@@ -190,8 +225,8 @@ final class CallManagerAnalyticsRecorderTests: XCTestCase {
 
     // MARK: - #19933 — une mesure aberrante ne fait ni planter ni refuser le rapport
 
-    private static func makeContext(codec: String = "opus") -> CallAnalyticsContext {
-        CallAnalyticsContext(callDuration: 42, codec: codec, filtersEnabledNow: false, transcriptionUsed: false,
+    private static func makeContext() -> CallAnalyticsContext {
+        CallAnalyticsContext(callDuration: 42, filtersEnabledNow: false, transcriptionUsed: false,
                              deviceModel: "iPhone", isVideo: false, endReason: "local")
     }
 
@@ -368,20 +403,85 @@ final class CallManagerAnalyticsRecorderTests: XCTestCase {
     }
 
     func test_payload_codecLongerThanFifty_isCutToFifty() {
-        let codec = String(repeating: "x", count: 80)
+        var recorder = CallAnalyticsRecorder()
+        recorder.recordCodec(String(repeating: "x", count: 80))
 
-        let payload = CallAnalyticsRecorder().payload(uptime: 0, context: Self.makeContext(codec: codec))
+        let payload = recorder.payload(uptime: 0, context: Self.makeContext())
 
         XCTAssertEqual(payload["codec"] as? String, String(repeating: "x", count: 50))
     }
 
     func test_payload_codecOfWideCharacters_staysWithinFiftyUTF16Units() {
-        let codec = String(repeating: "\u{1F3A7}", count: 40)
+        var recorder = CallAnalyticsRecorder()
+        recorder.recordCodec(String(repeating: "\u{1F3A7}", count: 40))
 
-        let payload = CallAnalyticsRecorder().payload(uptime: 0, context: Self.makeContext(codec: codec))
+        let payload = recorder.payload(uptime: 0, context: Self.makeContext())
 
         XCTAssertLessThanOrEqual((payload["codec"] as? String)?.utf16.count ?? .max, 50)
         XCTAssertEqual(payload["codec"] as? String, String(repeating: "\u{1F3A7}", count: 25))
+    }
+
+    func test_payload_surrogatePairStraddlingTheFiftiethUnit_isDroppedWhole() {
+        var recorder = CallAnalyticsRecorder()
+        recorder.recordCodec(String(repeating: "a", count: 49) + "\u{1F600}")
+
+        let payload = recorder.payload(uptime: 0, context: Self.makeContext())
+
+        XCTAssertEqual(payload["codec"] as? String, String(repeating: "a", count: 49))
+    }
+
+    func test_payload_surrogatePairEndingOnTheFiftiethUnit_isKept() {
+        var recorder = CallAnalyticsRecorder()
+        let codec = String(repeating: "a", count: 48) + "\u{1F600}"
+        recorder.recordCodec(codec)
+
+        let payload = recorder.payload(uptime: 0, context: Self.makeContext())
+
+        XCTAssertEqual(payload["codec"] as? String, codec)
+    }
+
+    func test_payload_longCodecWithPairEndingOnTheFiftiethUnit_keepsThePairAndCutsAfter() {
+        var recorder = CallAnalyticsRecorder()
+        let pair = String(repeating: "a", count: 48) + "\u{1F600}"
+        recorder.recordCodec(pair + "b")
+
+        let payload = recorder.payload(uptime: 0, context: Self.makeContext())
+
+        XCTAssertEqual(payload["codec"] as? String, pair)
+    }
+
+    // MARK: - #20862 — le codec du bilan est le dernier NON NUL de l'appel, comme le web `withCodec`
+
+    func test_recordCodec_knownThenReadingWithoutCodec_keepsTheKnownCodec() {
+        var recorder = CallAnalyticsRecorder()
+        recorder.recordCodec("opus")
+        recorder.recordCodec(nil)
+
+        XCTAssertEqual(makePayload(recorder)["codec"] as? String, "opus")
+    }
+
+    func test_payload_noCodecEverRead_isUnknown() {
+        var recorder = CallAnalyticsRecorder()
+        recorder.recordCodec(nil)
+
+        XCTAssertEqual(makePayload(recorder)["codec"] as? String, "unknown")
+    }
+
+    func test_recordCodec_codecChangesDuringTheCall_reportsTheLastOne() {
+        var recorder = CallAnalyticsRecorder()
+        recorder.recordCodec("VP8")
+        recorder.recordCodec("H264")
+
+        XCTAssertEqual(makePayload(recorder)["codec"] as? String, "H264")
+    }
+
+    func test_resetAccumulators_betweenTwoCalls_forgetsTheCodec() {
+        var recorder = CallAnalyticsRecorder()
+        recorder.recordCodec("opus")
+
+        recorder.resetAccumulators()
+
+        XCTAssertEqual(makePayload(recorder)["codec"] as? String, "unknown")
     }
 
     private func assertDistributionWithinUnit(_ payload: [String: Any], file: StaticString = #filePath, line: UInt = #line) {
@@ -409,7 +509,7 @@ final class CallManagerAnalyticsRecorderTests: XCTestCase {
         recorder.recordSample(level: .good, roundTripTimeMs: 10, packetLossPercent: 0, at: t0 + 5)
         recorder.recordSample(level: .poor, roundTripTimeMs: 10, packetLossPercent: 0, at: t0 + 2)
 
-        let payload = recorder.payload(uptime: t0 + 2, context: Self.makeContext(codec: "opus"))
+        let payload = recorder.payload(uptime: t0 + 2, context: Self.makeContext())
         let distribution = payload["qualityDistribution"] as? [String: Double] ?? [:]
 
         XCTAssertEqual(distribution["excellent"] ?? -1, 1.0, accuracy: 0.0001)
@@ -524,7 +624,7 @@ final class CallManagerAnalyticsRecorderTests: XCTestCase {
     func test_payload_negativeCallDuration_emitsZeroDuration() {
         let payload = CallAnalyticsRecorder().payload(
             uptime: 1_000,
-            context: CallAnalyticsContext(callDuration: -3_600, codec: "opus", filtersEnabledNow: false,
+            context: CallAnalyticsContext(callDuration: -3_600, filtersEnabledNow: false,
                                           transcriptionUsed: false, deviceModel: "iPhone", isVideo: false,
                                           endReason: "local")
         )

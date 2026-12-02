@@ -25,6 +25,12 @@ export const CALL_CONTROL_ERROR_CODES = [
   'MAX_PARTICIPANTS_REACHED',
   'TARGET_NOT_IN_CALL',
   'PERMISSION_DENIED',
+  /**
+   * La passerelle n'a pas pu VÉRIFIER (relecture d'appartenance à une
+   * communauté privée en panne, #21089) : rien n'est refusé, réessayer.
+   * Un client qui ne connaît pas ce code retombe sur sa phrase générique.
+   */
+  'SERVICE_UNAVAILABLE',
   'INTERNAL_ERROR',
 ] as const;
 

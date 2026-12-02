@@ -4,7 +4,7 @@ import MeeshySDK
 // MARK: - La loi de la puce
 
 /// Ce que dit la puce posée au début de la forme d'onde (#18421) : au repos la
-/// durée totale ; une fois la lecture partie, cette durée DÉCOMPTE et le pourcentage lu la suit, séparé d'une
+/// durée totale, en heures au-delà d'une heure (#21179) ; une fois la lecture partie, cette durée DÉCOMPTE et le pourcentage lu la suit, séparé d'une
 /// simple espace (« 0:07 21 % »). Aucun compteur de temps lu. Une loi pure : la
 /// vue ne compose aucun texte elle-même.
 nonisolated public enum AudioWaveformChipLaw {
@@ -13,7 +13,7 @@ nonisolated public enum AudioWaveformChipLaw {
     /// `nil` quand la durée est inconnue : la puce ne dit pas « 0:00 ».
     public static func durationLabel(total: TimeInterval, locale: Locale = .current) -> String? {
         guard total.isFinite, total > 0 else { return nil }
-        return MediaFormat.duration(total, locale: locale)
+        return MediaFormat.duration(total, style: .clockPromotingHours, locale: locale)
     }
 
     /// Le temps qui RESTE, puis le pourcentage borné à 0…100 et formaté par la
@@ -21,7 +21,8 @@ nonisolated public enum AudioWaveformChipLaw {
     public static func countdownLabel(total: TimeInterval, elapsed: TimeInterval, fraction: Double, locale: Locale = .current) -> String {
         let percent = Double(percentage(fraction)) / 100
         let formatted = percent.formatted(.percent.precision(.fractionLength(0)).locale(locale))
-        return MediaFormat.duration(remaining(total: total, elapsed: elapsed), locale: locale) + separator + formatted
+        let left = MediaFormat.duration(remaining(total: total, elapsed: elapsed), style: .clockPromotingHours, locale: locale)
+        return left + separator + formatted
     }
 
     /// Ce qui reste à lire, jamais négatif ; une durée inconnue rend zéro.

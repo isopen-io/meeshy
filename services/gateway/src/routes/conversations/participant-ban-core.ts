@@ -8,14 +8,17 @@ import { enhancedLogger } from '../../utils/logger-enhanced.js'
 import { liftBanOnly, resolveBanWrite, resolveUnbanWrite } from '../../services/conversations/conversationBanState'
 import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission'
 import { applyCommunityAdmission, loadSalonCommunity, planSalonEntry } from '../../services/conversations/communityMembershipSync'
+import { confirmSalonEntry, writeSalonAdmission } from '../../services/conversations/salonEntryConfirmation'
 import { communityMemberAnnouncerOverIO } from '../../services/community-member-broadcast'
+import { givenBackOnFailure, hostedCommunityAdmissionBudget } from '../../services/conversations/communitySalonAdmissionBudget'
+import type { CommunityAdmissionBudget } from '../../services/conversations/memberAdmission'
 import { emitConversationMemberCountEvent } from '../../socketio/emitConversationMemberCount'
 import { endConversationMembership } from '../../socketio/endConversationMembership'
 import { resolveTargetParticipant, identifyTarget } from './utils/target-participant'
 import { participantActionRefusal } from './utils/participant-authority'
 import { accorder, refuser, type VerdictDeGeste } from './utils/participant-geste-verdict'
 import type { PasserelleSocketDeConversation } from './utils/participant-geste-socket'
-import { postConversationNotice, noticeActor, noticeBroadcast } from '../../services/conversations/conversationNotice'
+import { postConversationNotice, noticeActor, noticeDelivery } from '../../services/conversations/conversationNotice'
 import { announceConversationLanguageChange } from '../../services/message-translation/conversationLanguageChanges'
 import { guestShareLinkId } from '../../services/shareLinkReadGate'
 import { releaseAgentRoleFor } from '../../services/conversations/releaseAgentRole'
@@ -53,6 +56,8 @@ export type DemandeDeBannissement = {
   readonly currentUserId: string
   readonly platformRole: string | undefined
   readonly socketIO: PasserelleSocketDeConversation | null | undefined
+  /** #20740 — le budget des ajouts que paie un retour dans la communauté ; par défaut celui du serveur posé. */
+  readonly communityBudget?: CommunityAdmissionBudget | null
 }
 
 export type BannissementServi = {
@@ -153,7 +158,7 @@ export async function bannirParticipant(
   // « Demo a retiré Bob ». Bannir quelqu'un déjà parti ne sort personne.
   if (targetParticipant.isActive) {
     await postConversationNotice(
-      { prisma, broadcast: noticeBroadcast(socketIO) },
+      { prisma, ...noticeDelivery(socketIO) },
       {
         conversationId: id,
         notice: {
@@ -393,16 +398,42 @@ export async function leverBannissementDeParticipant(
     community,
     targetParticipant.userId ? { kind: 'registered', userId: targetParticipant.userId } : { kind: 'guest' },
   )
-  const unban = communityAdmission.kind === 'refused' ? liftBanOnly() : proposedUnban
-  await prisma.participant.update({
+  // #20740 — faire RENTRER dans la communauté quelqu'un qui l'a quittée (ou
+  // qui n'en était plus) est un ajout sans accord : il paie le budget, et un
+  // refus lève le bannissement sans rendre l'appartenance, comme un refus de
+  // la communauté. Une cible restée membre n'entre pas : elle ne coûte rien.
+  const budget = demande.communityBudget === undefined ? hostedCommunityAdmissionBudget() : demande.communityBudget
+  const entersCommunity = communityAdmission.kind === 'admitted' && communityAdmission.creations.length + communityAdmission.reactivations.length > 0
+  const spend = community && entersCommunity && budget ? await budget(currentUserId, communityAdmission) : null
+  const throttled = spend !== null && !spend.verdict.allowed
+  const unban = communityAdmission.kind === 'refused' || throttled ? liftBanOnly() : proposedUnban
+  await givenBackOnFailure(throttled ? null : spend, prisma.participant.update({
     where: { id: targetParticipant.id },
     data: unban.data,
-  })
-  if (community && communityAdmission.kind === 'admitted') {
-    await applyCommunityAdmission(prisma, community.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, socketIO?.getManager()?.getIO()))
-  }
+  }))
+  // #20900 — une adhésion qui lève referme la ligne rendue (son `leftAt` d'avant) et rend le débit.
+  // Le bannissement, lui, est déjà levé : la panne se rend comme un refus de la
+  // communauté — sans quoi le geste répondait 500 sur un ban levé que plus rien
+  // n'annonçait, et que le modérateur ne pouvait plus rejouer (aucune cible bannie).
+  const salonEntry = community && targetParticipant.userId ? {
+    community, admission: communityAdmission, userId: targetParticipant.userId, participantId: targetParticipant.id, conversationId: id, now: new Date(),
+    withdrawTo: { leftAt: targetParticipant.leftAt },
+  } : null
+  const admissionFailed = salonEntry && communityAdmission.kind === 'admitted' && !throttled
+    ? await givenBackOnFailure(spend, writeSalonAdmission(prisma, salonEntry, (guard) =>
+        applyCommunityAdmission(prisma, guard.communityId, communityAdmission, communityMemberAnnouncerOverIO(prisma, socketIO?.getManager()?.getIO())))).then(
+        () => false,
+        (error: unknown) => { logger.error('unban: community admission failed, salon not given back', error as Error); return true },
+      )
+    : false
+  // #20890 — un retrait de la communauté commis entre le verdict et l'écriture
+  // ne laisse pas l'appartenance rendue : la ligne se referme, et le geste se
+  // rend comme un refus de la communauté (bannissement levé, salon non rendu) :
+  // la ligne retrouve son `leftAt` d'avant, celui que `liftBanOnly` aurait gardé.
+  const served = unban.membershipRestored && salonEntry && (admissionFailed || !(await confirmSalonEntry(prisma, salonEntry)))
+    ? liftBanOnly() : unban
   invalidateParticipantLookup(targetParticipant.id, id)
-  if (unban.membershipRestored) {
+  if (served.membershipRestored) {
     announceConversationLanguageChange({ kind: 'arrival', conversationId: id, language: targetParticipant.language, readerUserId: targetParticipant.userId })
   }
 
@@ -430,7 +461,7 @@ export async function leverBannissementDeParticipant(
   // quelqu'un déjà parti, il n'y a aucune éviction à défaire, et rebrancher
   // ses sockets le ferait entrer dans une conversation qu'il avait quittée
   // de lui-même.
-  if (manager && unban.membershipRestored) {
+  if (manager && served.membershipRestored) {
     // Room personnelle : `userId ?? id`, comme partout ailleurs — un
     // participant sans ligne `User` a une room nommée d'après son
     // `Participant.id`.
@@ -472,7 +503,7 @@ export async function leverBannissementDeParticipant(
         // Le bannissement est levé dans tous les cas ; l'appartenance, non.
         // Les compteurs de membres des clients suivent ce champ, pas
         // l'événement.
-        membershipRestored: unban.membershipRestored,
+        membershipRestored: served.membershipRestored,
       },
       memberCount: remaining.length,
     })

@@ -320,16 +320,20 @@ public struct GameBlock: Codable, Sendable, Equatable {
         /// l'ouverture. `nil` devant un serveur antérieur, avant le tirage des missions, ou s'il est illisible (il
         /// tombe seul).
         public let today: ChestContent?
+        /// Vrai le jour du retour, quand les aïeux ont GARDÉ l'Offrande (#20266) : elle est prête sans attendre les
+        /// actes. `nil` devant un serveur antérieur : rien ne s'annonce.
+        public let kept: Bool?
 
-        public init(status: Status, odds: ChestOdds, reward: DailyChest?, today: ChestContent? = nil) {
+        public init(status: Status, odds: ChestOdds, reward: DailyChest?, today: ChestContent? = nil, kept: Bool? = nil) {
             self.status = status
             self.odds = odds
             self.reward = reward
             self.today = today
+            self.kept = kept
         }
 
         private enum CodingKeys: String, CodingKey {
-            case status, odds, reward, today
+            case status, odds, reward, today, kept
         }
 
         public init(from decoder: Decoder) throws {
@@ -338,6 +342,7 @@ public struct GameBlock: Codable, Sendable, Equatable {
             odds = try container.decode(ChestOdds.self, forKey: .odds)
             reward = try container.decodeIfPresent(DailyChest.self, forKey: .reward)
             today = (try? container.decodeIfPresent(ChestContent.self, forKey: .today)) ?? nil
+            kept = (try? container.decodeIfPresent(Bool.self, forKey: .kept)) ?? nil
         }
     }
 
@@ -354,10 +359,24 @@ public struct GameBlock: Codable, Sendable, Equatable {
         /// Vrai le jour où la première Veilleuse est offerte, dans le fuseau du compte. Absent devant un serveur
         /// antérieur : rien ne s'annonce.
         public let freezeGifted: Bool?
+        /// Deux rêves complets rallumeraient encore la Flamme éteinte (#20473). Absent devant un serveur antérieur,
+        /// illisible ou hors de la loi : rien ne se dit, la Flamme se lit quand même.
+        public let effortRelight: GameEffortRelight?
+        /// La veille annoncée ou en cours (#17372, #20510), de l'annonce à son dernier jour. Absente devant un serveur
+        /// antérieur, hors de toute veille, ou illisible : la carte d'avant.
+        public let pause: GameFlamePause?
+        /// Le premier jour (`AAAA-MM-JJ`) où la prochaine veille pourra commencer, servi quand celle du trimestre a
+        /// déjà eu lieu (#20517, #20534). Absent devant un serveur antérieur, l'annonce ouverte, ou illisible : la
+        /// carte d'avant.
+        public let nextPauseFrom: String?
+        /// L'objectif de Flamme (#17379, #20522) : les choix du premier jour, l'objectif en cours ou atteint. Absent
+        /// devant un serveur antérieur, sans rien à dire, ou illisible : la carte d'avant.
+        public let goal: GameServedFlameGoal?
 
         public init(days: Int, form: FlameFormKey?, bonusPercent: Int, freezes: Int, maxFreezes: Int,
                     freezePrice: Int, relightPrice: Int, status: FlameStatus, canRelight: Bool,
-                    freezeGifted: Bool? = nil) {
+                    freezeGifted: Bool? = nil, effortRelight: GameEffortRelight? = nil, pause: GameFlamePause? = nil,
+                    goal: GameServedFlameGoal? = nil, nextPauseFrom: String? = nil) {
             self.days = days
             self.form = form
             self.bonusPercent = bonusPercent
@@ -368,6 +387,34 @@ public struct GameBlock: Codable, Sendable, Equatable {
             self.status = status
             self.canRelight = canRelight
             self.freezeGifted = freezeGifted
+            self.effortRelight = effortRelight
+            self.pause = pause
+            self.goal = goal
+            self.nextPauseFrom = nextPauseFrom
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case days, form, bonusPercent, freezes, maxFreezes, freezePrice, relightPrice, status, canRelight
+            case freezeGifted, effortRelight, pause, goal, nextPauseFrom
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            days = try container.decode(Int.self, forKey: .days)
+            form = try container.decodeIfPresent(FlameFormKey.self, forKey: .form)
+            bonusPercent = try container.decode(Int.self, forKey: .bonusPercent)
+            freezes = try container.decode(Int.self, forKey: .freezes)
+            maxFreezes = try container.decode(Int.self, forKey: .maxFreezes)
+            freezePrice = try container.decode(Int.self, forKey: .freezePrice)
+            relightPrice = try container.decode(Int.self, forKey: .relightPrice)
+            status = try container.decode(FlameStatus.self, forKey: .status)
+            canRelight = try container.decode(Bool.self, forKey: .canRelight)
+            freezeGifted = try container.decodeIfPresent(Bool.self, forKey: .freezeGifted)
+            effortRelight = (try? container.decodeIfPresent(GameEffortRelight.self, forKey: .effortRelight)) ?? nil
+            pause = (try? container.decodeIfPresent(GameFlamePause.self, forKey: .pause)) ?? nil
+            goal = (try? container.decodeIfPresent(GameServedFlameGoal.self, forKey: .goal)) ?? nil
+            nextPauseFrom = ((try? container.decodeIfPresent(String.self, forKey: .nextPauseFrom)) ?? nil)
+                .flatMap { GameDay.isDayKey($0) ? $0 : nil }
         }
     }
 
@@ -424,6 +471,8 @@ public struct GameBlock: Codable, Sendable, Equatable {
     public var atlas: GameAtlasBlock? { wave2.atlas }
     public var prestige: GamePrestigeBlock? { wave2.prestige }
     public var visibility: GameVisibility? { wave2.visibility }
+    /// Le registre des moments photo (#20649) ; `nil` devant un serveur antérieur ou s'il est illisible.
+    public var photo: GamePhotoBlock? { wave2.photo }
 
     public init(level: Level, glory: Glory, treasury: TreasuryStanding, mint: GameMintPreview,
                 missions: Missions, chest: Chest, flame: Flame, boosts: Boosts, guideSeen: [String],

@@ -8,6 +8,7 @@ import itVerifyEmail from './catalog-it-verify-email';
 import itDevicePush from './catalog-it-device-push';
 import itPassword from './catalog-it-password';
 import itAccounts from './catalog-it-accounts';
+import itSettingsStrata from './catalog-it-settings-strata';
 import itCall from './catalog-it-call';
 import itRowActions from './catalog-it-row-actions';
 import itEngagement from './catalog-it-engagement';
@@ -31,6 +32,8 @@ import itStudioChrome from './catalog-it-studio-chrome';
 import itEphemeral from './catalog-it-ephemeral';
 import itWriteRestriction from './catalog-it-write-restriction';
 import itConversationCard from './catalog-it-conversation-card';
+import itContentCard from './catalog-it-content-card';
+import itContentOrigin from './catalog-it-content-origin';
 import itStoriesMine from './catalog-it-stories-mine';
 import itContactCard from './catalog-it-contact-card';
 import itQuote from './catalog-it-quote';
@@ -78,7 +81,7 @@ const it = {
   'reels.offline.cold': 'I reel si caricheranno al ritorno della connessione.',
   'reels.action.like': 'Mi piace',
   'reels.action.bookmark': 'Salva',
-  'reels.action.share': 'Condividi',
+  'reels.action.share': 'Invia',
   'reels.sound.on': 'Attiva l’audio',
   'reels.sound.off': 'Disattiva l’audio',
   'reels.play': 'Riproduci il reel',
@@ -117,7 +120,7 @@ const it = {
   'feed.post.action.comment': 'Commenta',
   'feed.post.action.repost': 'Ripubblica',
   'feed.post.action.bookmark': 'Salva',
-  'feed.post.action.share': 'Condividi',
+  'feed.post.action.share': 'Invia',
   'feed.post.media.video': 'Video',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Media precedente',
@@ -224,6 +227,7 @@ const it = {
   ...itPassword,
   ...itDevicePush,
   ...itAccounts,
+  ...itSettingsStrata,
   ...itCall,
   ...itRowActions,
   ...itEngagement,
@@ -478,11 +482,9 @@ const it = {
   'settings.notifications.title': 'Notifiche',
   'settings.notif.sounds': 'Suoni',
   'settings.notif.more_options': 'Altre opzioni',
-  'settings.section.data': 'Dati',
   'settings.media': 'Contenuti multimediali',
   'settings.messages': 'Messaggi',
   'settings.export_data': 'Esporta i miei dati',
-  'settings.section.tools': 'Strumenti',
   'settings.tools.progression': 'La mia Leggenda',
   'settings.tools.game': 'Gioco',
   'settings.section.about': 'Informazioni',
@@ -776,6 +778,7 @@ const it = {
   'story.studio.failure.rateLimited': 'Troppe pubblicazioni in una volta — riprova tra un attimo.',
   'story.studio.failure.onlyUnlinked': 'Troppe persone scelte non hanno ancora alcun legame con te oggi. Rimuovile dall’elenco o riprova domani.',
   'story.studio.failure.refused': 'Pubblicazione rifiutata.',
+  'story.studio.failure.mediaExpired': 'Questo contenuto è scaduto sul server: inseriscilo di nuovo.',
   'story.studio.failure.unavailable': 'Il server non è disponibile.',
   'story.studio.text.add': 'Aggiungi testo',
   'story.studio.object.text': 'Testo {index}',
@@ -891,7 +894,7 @@ const it = {
   'story.viewer.repost': 'Ripubblicazione',
   'story.viewer.repostOf': 'Ripubblicato da @{handle}',
   'story.action.views': 'Visualizzazioni',
-  'story.action.share': 'Condividi',
+  'story.action.share': 'Invia',
   'story.action.save': 'Salva',
   'story.action.comments': 'Commenti',
   'story.action.translations': 'Traduzioni',
@@ -1082,9 +1085,10 @@ const it = {
   ...itGallery,
   ...itMessageCard,
   ...itConversationCard,
+  ...itContentCard,
+  ...itContentOrigin,
   ...itStoriesMine,
   'settings.tools.sounds': 'I miei suoni',
-  'settings.section.packs': 'Pacchetti e download',
   'settings.packs.shop': 'Negozio',
   ...itContactCard,
   ...itQuote,

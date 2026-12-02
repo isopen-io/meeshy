@@ -9,22 +9,28 @@ import MeeshyUI
 ///
 /// - Présent dès Proche (`ProfileCircleViewModel.offersTalkie`) : la décision se prend avant l'affichage. La passerelle
 ///   rejuge à chaque appui ; un refus ne fait plus disparaître la carte, il se dit sur sa ligne (`TalkieAftermath`).
-/// - Pendant la parole, un anneau se vide et les secondes restantes s'affichent ; VoiceOver en dit quelques paliers.
+/// - Pendant la parole, la voix vit en ORBE née du centre du bouton, là où le doigt appuie (#20531, `TalkieHoldOrb`),
+///   bornée à la marge du bouton ; elle remplace l'anneau du décompte, et les secondes restantes s'affichent
+///   par-dessus ; VoiceOver en dit quelques paliers. La voix d'un pair qui arrive y vit aussi.
 /// - Au relâchement, « Envoyé » s'affiche un instant, avec la vibration et le son de `TalkieHoldModifier`.
 /// - Un micro refusé propose « Ouvrir les réglages » ; tout autre refus laisse le bouton, qui réessaie.
 struct ProfileTalkieRow: View {
     @StateObject private var sender: TalkieSender
+    @StateObject private var voices: TalkieVoiceStageObserver
     let userId: String
     let displayName: String
     var tint: Color = MeeshyColors.brandPrimary
     @State private var holding = false
     @State private var shown: TalkieSettled?
     @State private var remainingSeconds: Int?
+    /// Le téléphone de la personne est injoignable depuis plusieurs minutes (#20241) : le geste laisse un message vocal.
+    @State private var unreachableLasting = false
     @Environment(\.openURL) private var openURL
     private var theme: ThemeManager { ThemeManager.shared }
 
     init(userId: String, displayName: String, tint: Color = MeeshyColors.brandPrimary) {
         _sender = StateObject(wrappedValue: TalkieSender())
+        _voices = StateObject(wrappedValue: TalkieVoiceStageObserver(userId: userId))
         self.userId = userId
         self.displayName = displayName
         self.tint = tint
@@ -32,8 +38,10 @@ struct ProfileTalkieRow: View {
 
     private var aftermath: TalkieAftermath? { shown.map { TalkieAftermath.of($0.outcome) } }
 
+    private var delivery: TalkieDelivery { TalkieDelivery.of(lasting: unreachableLasting) }
+
     private var line: TalkieCardLine {
-        TalkieCardLine.resolve(phase: sender.phase, waking: sender.waking, aftermath: aftermath)
+        TalkieCardLine.resolve(phase: sender.phase, waking: sender.waking, aftermath: aftermath, delivery: delivery)
     }
 
     var body: some View {
@@ -51,6 +59,7 @@ struct ProfileTalkieRow: View {
             }
             .task(id: shown) { await fade(shown) }
             .task(id: sender.talkWindow) { await countDown(sender.talkWindow) }
+            .modifier(PhoneUnreachableLastingReader(userId: userId, lasting: $unreachableLasting))
     }
 
     private var card: some View {
@@ -61,7 +70,7 @@ struct ProfileTalkieRow: View {
                 .overlay(alignment: .trailing) { TalkieInfoButton(tint: tint) }
             if aftermath?.keepsHoldButton != false {
                 holdButton
-                    .padding(.vertical, MeeshySpacing.xxl)
+                    .padding(.vertical, Self.orbRoom)
             }
             Text(ProfileTalkieWording.text(for: line, name: displayName))
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
@@ -90,7 +99,7 @@ struct ProfileTalkieRow: View {
 
     private var lineColor: Color {
         switch line {
-        case .aftermath(.sent), .aftermath(.sentAsVoice): tint
+        case .aftermath(.sent), .aftermath(.sentAtLimit), .aftermath(.sentAsVoice): tint
         case .aftermath(.refused): theme.textSecondary
         default: theme.textPrimary
         }
@@ -103,22 +112,24 @@ struct ProfileTalkieRow: View {
     private var holdButton: some View {
         let live = holding || sender.isActive
         return MeeshyMedallion(tint: tint, fill: .solid, decor: live ? .none : .waves(count: 2), size: .s96,
-                               label: ProfileTalkieWording.holdA11y(name: displayName))
+                               label: ProfileTalkieWording.holdA11y(name: displayName, delivery: delivery))
+            .overlay { TalkieHoldOrb(userId: userId, shows: orbShows, geometry: Self.orb, direction: orbDirection) }
             .overlay { glyph(live: live).foregroundStyle(MeeshyColors.plateauNoir) }
             .overlay {
                 Circle()
                     .strokeBorder(LinearGradient(colors: [.white.opacity(MeeshyOpacity.heavy), .clear],
                                                  startPoint: .top, endPoint: .center),
                                   lineWidth: MeeshyBorder.strong)
+                    .opacity(ringsVisible ? 1 : 0)
                     .allowsHitTesting(false)
             }
             .shadow(color: tint.opacity(MeeshyOpacity.strong), radius: MeeshySpacing.lg, y: MeeshySpacing.md)
             .scaleEffect(live ? Self.pressedScale : 1)
             .background { countdown(live: live) }
             .contentShape(Circle())
-            .modifier(TalkieHoldModifier(sender: sender, userId: userId, pressed: $holding))
+            .modifier(TalkieHoldModifier(sender: sender, userId: userId, pressed: $holding, delivery: delivery))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(ProfileTalkieWording.holdA11y(name: displayName))
+            .accessibilityLabel(ProfileTalkieWording.holdA11y(name: displayName, delivery: delivery))
             .accessibilityValue(live ? spokenValue : "")
             .accessibilityHint(ProfileTalkieWording.holdHint)
             .accessibilityAddTraits([.isButton, .updatesFrequently])
@@ -130,7 +141,24 @@ struct ProfileTalkieRow: View {
     static let countdownScale: CGFloat = 1.18
     /// Le bouton s'enfonce sous le doigt.
     static let pressedScale: CGFloat = 0.94
+    /// La marge libre autour du bouton (`padding(.vertical, orbRoom)`) : l'orbe de la voix ne la dépasse pas, et elle
+    /// suffit pour que l'orbe aille aux deux tiers du rayon (#20531).
+    static let orbRoom: CGFloat = MeeshySpacing.xxxl
+    static let orb = TalkieVoiceHostLaw.holdOrb(buttonSize: diameter, room: orbRoom)
 
+    /// Une voix vers la personne ou venant d'elle : l'orbe se montre.
+    private var orbShows: Bool { TalkieVoiceHostLaw.shows(userId: userId, voices: voices.voices) }
+
+    /// Ma voix tant qu'elle part, sinon la sienne (#20579).
+    private var orbDirection: TalkieVoiceDirection? { TalkieVoiceHostLaw.orbDirection(userId: userId, voices: voices.voices) }
+
+    /// Le symbole du bouton, le même que sur l'en-tête et le bandeau (#20579).
+    private var holdGlyph: TalkieHoldGlyph {
+        TalkieHoldGlyph.resolve(phase: sender.phase, waking: sender.waking, aftermath: aftermath, delivery: delivery)
+    }
+
+    /// Les secondes restantes tant que la voix part ; sinon le symbole commun — « connexion » avant l'accusé, jamais
+    /// l'onde du direct.
     @ViewBuilder
     private func glyph(live: Bool) -> some View {
         if live, let remainingSeconds {
@@ -139,15 +167,18 @@ struct ProfileTalkieRow: View {
                 .monospacedDigit()
                 .contentTransition(.numericText(countsDown: true))
         } else {
-            Image(systemName: live ? "waveform" : (aftermath?.fadesAfter != nil ? "checkmark" : "mic.fill"))
+            Image(systemName: holdGlyph.symbol(rest: "mic.fill"))
                 .font(MeeshyFont.relative(MeeshyIconSize.xl, weight: .bold))
                 .contentTransition(.opacity)
         }
     }
 
+    /// L'orbe remplace le reflet et l'anneau du décompte tant qu'elle vit.
+    private var ringsVisible: Bool { TalkieVoiceHostLaw.holdRingsVisible(orbShows: orbShows) }
+
     @ViewBuilder
     private func countdown(live: Bool) -> some View {
-        if live, let window = sender.talkWindow {
+        if live, ringsVisible, let window = sender.talkWindow {
             TalkieCountdownRing(window: window, diameter: Self.diameter * Self.countdownScale, tint: tint)
         }
     }
@@ -249,11 +280,13 @@ enum ProfileTalkieWording {
     static func text(for line: TalkieCardLine, name: String) -> String {
         switch line {
         case .hold: hold
+        case .leaveVoice: leaveVoice
         case .connecting: connecting
         case .talking: talking(name: name)
         case .waking: waking(name: name)
         case .recordingCopy: recordingCopy
         case .aftermath(.sent): sent
+        case .aftermath(.sentAtLimit): notice(.limit)
         case .aftermath(.sentAsVoice): sentAsVoice
         case .aftermath(.refused(let outcome)): notice(outcome)
         }
@@ -265,6 +298,21 @@ enum ProfileTalkieWording {
 
     static var holdHint: String {
         String(localized: "talkie.send.hold.hint", defaultValue: "Touche deux fois et maintiens, parle, puis relâche.", bundle: .main)
+    }
+
+    /// « Laisser un message vocal » : le téléphone du destinataire est injoignable depuis plusieurs minutes (#20241).
+    static var leaveVoice: String {
+        String(localized: "talkie.send.leaveVoice", defaultValue: "Laisser un message vocal", bundle: .main)
+    }
+
+    static func holdA11y(name: String, delivery: TalkieDelivery) -> String {
+        guard delivery == .voiceMessage else { return holdA11y(name: name) }
+        return String(format: String(localized: "talkie.send.leaveVoice.a11y", defaultValue: "Laisser un message vocal à %@", bundle: .main), name)
+    }
+
+    /// Ce qu'un simple toucher rappelle : le geste, dans le mode où il est.
+    static func holdReminder(_ delivery: TalkieDelivery) -> String {
+        delivery == .voiceMessage ? leaveVoice : hold
     }
 
     static var connecting: String { String(localized: "talkie.send.connecting", defaultValue: "Connexion…", bundle: .main) }
@@ -281,19 +329,27 @@ enum ProfileTalkieWording {
         String(localized: "talkie.send.recordingCopy", defaultValue: "Enregistrement du message vocal…", bundle: .main)
     }
 
-    /// Une issue qui n'est pas une erreur : le repli fait partir la voix en message vocal (#17141).
+    /// Une issue qui n'est pas une erreur : le repli fait partir la voix en message vocal (#17141), et la limite arrête
+    /// une voix qui est PARTIE (#20579).
     static func isInformation(_ outcome: TalkieSendOutcome) -> Bool {
-        outcome == .voice
+        outcome == .voice || outcome == .limit
     }
 
-    /// Dit l'issue : une information neutre pour le repli, une erreur pour le reste.
+    /// Ce que dit le bandeau de l'en-tête et du bandeau reçu une fois la voix close — la même phrase que la ligne de la
+    /// carte (#20579) : le repli s'est annoncé quand il a COMMENCÉ (`TalkieLiveNotice`), sa fin dit « Parti en message
+    /// vocal », comme un message vocal choisi.
+    static func settledText(_ outcome: TalkieSendOutcome) -> String {
+        outcome == .voice ? sentAsVoice : notice(outcome)
+    }
+
+    /// Dit l'issue : une information neutre pour le repli et la limite, une erreur pour le reste.
     @MainActor
     static func present(_ outcome: TalkieSendOutcome, toasts: FeedbackToastManager = .shared) {
         guard isInformation(outcome) else {
-            toasts.showError(notice(outcome))
+            toasts.showError(settledText(outcome))
             return
         }
-        toasts.show(notice(outcome), type: .info)
+        toasts.show(settledText(outcome), type: .info)
     }
 
     static func notice(_ outcome: TalkieSendOutcome) -> String {
@@ -313,7 +369,8 @@ enum ProfileTalkieWording {
         case .micDenied:
             String(localized: "talkie.send.micDenied", defaultValue: "Autorise le micro pour parler en talkie.", bundle: .main)
         case .limit:
-            String(localized: "talkie.send.limit", defaultValue: "Trente secondes au plus : la prise de parole s’est arrêtée.", bundle: .main)
+            String(format: String(localized: "talkie.send.limit", defaultValue: "%lld secondes au plus : ta voix est partie.", bundle: .main),
+                   Int(TalkieContract.maxDuration))
         }
     }
 }

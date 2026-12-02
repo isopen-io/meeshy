@@ -341,6 +341,13 @@ struct SocialMediaGalleryContent: View {
                 guard let citation = lot.quotation(for: piece.id, in: affiche) else { return }
                 quote(citation)
             } },
+            // **La baguette du rail** (#16332) : la carte de la page ouverte,
+            // scène ou post ; un média de commentaire n'en a pas.
+            onImagerMedia: { piece in
+                guard let carte = lot.imagerRequest(for: piece.id, in: affiche, accentColor: accentColor) else { return }
+                MessageCardExportPresenter.present(carte)
+            },
+            imageableMedia: { lot.imagerRequest(for: $0.id, in: affiche, accentColor: accentColor) != nil },
             replyableMedia: { lot.quotation(for: $0.id, in: affiche) != nil },
             composableMedia: { lot.composeTarget(for: $0.id, in: affiche) != nil },
             sceneContext: lot.scenes.isEmpty ? nil : GallerySceneContext(

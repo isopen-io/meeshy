@@ -40,4 +40,27 @@ enum MessageRowGrouping {
         guard let index, index > 0 else { return true }
         return MessageDayGrouping.isGroupHead(previous: candidate(of: records[index - 1]), current: current)
     }
+
+    /// Les voisins d'une rangée dans l'ordre AFFICHÉ (#21265) : ceux de la préparation quand elle connaît la
+    /// rangée, ceux du store sinon — l'index et la fenêtre viennent toujours de la MÊME source.
+    static func displayedWindow(
+        of localId: String, prep: MessageListSnapshotPrep?, store: MessageStore
+    ) -> (index: Int?, records: [MessageRecord]) {
+        if let prep, let index = prep.displayedIndex(of: localId) { return (index, prep.displayedRecords) }
+        return (store.index(of: localId), store.messages)
+    }
+
+    static func isFirstInGroup(
+        _ current: MessageDayGrouping.GroupCandidate, localId: String, prep: MessageListSnapshotPrep?, store: MessageStore
+    ) -> Bool {
+        let window = displayedWindow(of: localId, prep: prep, store: store)
+        return isFirstInGroup(current, at: window.index, in: window.records)
+    }
+
+    static func isLastInGroup(
+        _ current: MessageDayGrouping.GroupCandidate, localId: String, prep: MessageListSnapshotPrep?, store: MessageStore
+    ) -> Bool {
+        let window = displayedWindow(of: localId, prep: prep, store: store)
+        return isLastInGroup(current, at: window.index, in: window.records)
+    }
 }

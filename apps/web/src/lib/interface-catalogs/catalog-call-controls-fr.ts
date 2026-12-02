@@ -52,6 +52,7 @@ const fr = {
   'callControls.error.alreadyIn': '{name} est déjà dans l’appel',
   'callControls.error.full': 'L’appel est complet',
   'callControls.error.rateLimited': 'Trop de tentatives : réessayez dans un instant',
+  'callControls.error.unavailable': 'La vérification n’a pas abouti : réessayez dans un instant',
   'callControls.error.denied': 'Vous n’avez pas ce droit dans cet appel',
   'callControls.error.notActive': 'L’appel n’est plus actif',
   'callControls.error.gone': '{name} n’est plus dans l’appel',

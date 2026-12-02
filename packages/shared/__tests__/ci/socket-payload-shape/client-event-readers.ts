@@ -106,6 +106,119 @@ const constantValues = (): { readonly values: ReadonlyMap<string, string>; reado
 };
 
 /**
+ * **LES NOMS SANS DEUX-POINTS, ET POURQUOI ILS SE CITENT EN POSITION** (#20808).
+ *
+ * La regex de littéral ci-dessous exige la forme `entity:action`, qui est la
+ * convention du dépôt. **Quatre noms déclarés ne la suivent pas** :
+ * `authenticate` et `heartbeat` dans `CLIENT_EVENTS`, `error` et `authenticated`
+ * dans `SERVER_EVENTS` — ce dernier par `session-event-names.ts`, une des cartes
+ * de domaine que `SERVER_EVENTS` répand. Pour eux, le chemin LITTÉRAL ne rendait
+ * rien, et seul le chemin des CONSTANTES pouvait les sauver : le web s'en sort
+ * parce qu'il écrit `SERVER_EVENTS.ERROR`, iOS et Android non, parce qu'ils
+ * épellent.
+ *
+ * Ce qu'une absence de relevé a coûté, mesuré : `socket-event-platform-parity-gate`
+ * inventoriait `error` comme absent d'Android — « surfaces que le WEB SEUL porte
+ * aujourd'hui » — quand `apps/android/sdk-core/.../SocketManager.kt:265` y branche
+ * `socket.on(EVENT_ERROR)`, un gestionnaire VIVANT. Les deux chemins manquaient le
+ * même site pour deux raisons : la constante est LOCALE au fichier Kotlin (donc
+ * hors de la carte `SocketEventNames`) et sa valeur n'a pas de deux-points.
+ *
+ * ─── Et pourquoi ce n'est PAS un balayage de sous-chaîne ──────────────────
+ *
+ * Le premier remède (#20791, local à `socket-event-client-emitter-gate`) demandait
+ * « ce nom apparaît-il entre guillemets sous une racine cliente ? ». Les quatre
+ * noms étant des mots ORDINAIRES, le vocabulaire produit y répond oui sans
+ * qu'aucun socket soit en jeu : `glyph: 'heartbeat'` (icône d'admin web),
+ * `StickerAnimation.HEARTBEAT("heartbeat")` et ses cinq témoins (autocollants
+ * Android), `tone: 'error'`, `response["error"]` (clé de dictionnaire iOS),
+ * `session.status === 'authenticated'`, une colonne SQLite `"authenticated"`.
+ * **Les deux émetteurs réels du heartbeat pouvaient être retirés sans qu'aucune
+ * garde bronche.**
+ *
+ * > **Le deux-points n'est pas une convention de forme : c'est ce qui rend un
+ * > littéral AUTO-IDENTIFIANT comme nom d'événement.** Le rendre optionnel sans
+ * > le remplacer troque un faux NÉGATIF contre un faux POSITIF — et dans un
+ * > cliquet, le second est le pire : il est vert pour la mauvaise raison.
+ *
+ * ─── Les deux formes, et la limite écrite ─────────────────────────────────
+ *
+ * Un nom sans deux-points compte donc depuis une POSITION de nom d'événement :
+ *
+ *   · **argument d'un verbe de socket** — `safeEmit("heartbeat", …)`,
+ *     `socket.on("…")`, `.off`, `.once`, `.emit`, `.fire` (le double de test du
+ *     web). Le verbe est l'identifiant ENTIER ou son suffixe camelCase, jamais
+ *     une sous-chaîne : sans quoi `section('monitoring', …)` compterait, « secti-on »
+ *     finissant par `on`.
+ *   · **valeur d'une constante de nom d'événement** — un identifiant portant
+ *     `EVENT` ou `SOCKET` : `private const val EVENT_ERROR = "error"`.
+ *
+ * **La limite, mesurée et non supposée** : un `case` d'énumération Swift dont la
+ * valeur brute serait sans deux-points et dont l'identifiant ne porte ni `EVENT`
+ * ni `SOCKET` (`case authenticated = "authenticated"`) ne serait pas crédité. Le
+ * dépôt n'en a AUCUN aujourd'hui — les valeurs de `SocketEvent` portent toutes
+ * leur deux-points —, et c'est pourquoi la forme n'est pas écrite : l'ajouter
+ * demanderait de distinguer une énumération de socket d'une énumération
+ * ordinaire, ce qu'aucun site ne justifie encore. Elle se trompe du côté
+ * PERMISSIF, comme tout ce fichier.
+ */
+const SOCKET_VERB = '(?:\\b(?:on|off|once|emit|fire)|[a-z0-9_]+(?:On|Off|Once|Emit|Fire))';
+
+const EVENT_NAME_HOLDER = '\\b\\w*(?:EVENT|Event|SOCKET|Socket)\\w*\\b';
+
+/**
+ * Les deux formes, en DEUX regexes pour tout l'ensemble des noms — et non deux
+ * par nom. Le premier jet en construisait dix (cinq noms déclarés sans
+ * deux-points, deux formes) et les éprouvait une par une sur chaque fichier
+ * client : le balayage partagé passait de 4 à 8 secondes, et c'est le témoin de
+ * STRUCTURE du parity gate (« le relevé global est exactement l'UNION ») qui
+ * l'a dit, en dépassant le délai de vitest. Une alternance rend le même verdict
+ * pour le prix d'un seul passage.
+ */
+const colonlessCitationForms = (names: readonly string[]): readonly RegExp[] => {
+  const alternation = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const literal = `['"\`](${alternation})['"\`]`;
+  return [
+    new RegExp(`${SOCKET_VERB}\\s*\\(\\s*${literal}`, 'g'),
+    new RegExp(`${EVENT_NAME_HOLDER}\\s*(?::\\s*[\\w<>?.\\[\\], ]+)?\\s*=\\s*${literal}`, 'g'),
+  ];
+};
+
+/** Les noms que ces deux formes trouvent dans UNE source, commentaires déjà dépouillés. */
+const colonlessCitedIn = (source: string, forms: readonly RegExp[]): readonly string[] =>
+  forms.flatMap((form) => [...source.matchAll(form)].map((match) => match[1]));
+
+/** Les noms DÉCLARÉS que la forme `entity:action` ne couvre pas. */
+const colonlessDeclaredNames = (declared: ReadonlyMap<string, string>): readonly string[] => [
+  ...new Set([...declared.values()].filter((value) => !value.includes(':'))),
+];
+
+/**
+ * Lesquels de ces noms sans deux-points un client cite-t-il, en POSITION ?
+ *
+ * Exportée pour que les gardes prouvent les DEUX sens — le nom qu'un client
+ * épelle vraiment, et le mot que le vocabulaire produit emploie ailleurs. Elle
+ * prend un ENSEMBLE et non un nom : chaque appel relit une racine cliente
+ * entière, et un témoin qui demanderait trois mots sur trois plateformes
+ * balaierait neuf fois le même arbre (mesuré : le premier jet dépassait le
+ * délai de vitest sans rendre un verdict faux pour autant).
+ */
+export const colonlessNamesCitedUnder = (
+  roots: readonly string[],
+  names: readonly string[],
+): ReadonlySet<string> => {
+  const forms = colonlessCitationForms(names);
+  const cited = new Set<string>();
+  for (const root of roots) {
+    for (const file of sources(join(REPO, root))) {
+      if (cited.size === names.length) return cited;
+      for (const name of colonlessCitedIn(withoutComments(readFileSync(file, 'utf8')), forms)) cited.add(name);
+    }
+  }
+  return cited;
+};
+
+/**
  * Les noms d'événements qu'un client CITE, dans son CODE.
  *
  * « Cite » et non « écoute » : la distinction est assumée. Prouver qu'un nom
@@ -145,6 +258,7 @@ const namedUnder = (
 ): ReadonlySet<string> => {
   const named = new Set<string>();
   const holder = new RegExp(`\\b(?:${constants.holders.join('|')})\\.(\\w+)`, 'g');
+  const colonlessForms = colonlessCitationForms(colonlessDeclaredNames(constants.values));
   for (const root of roots) {
     for (const file of sources(join(REPO, root))) {
       const source = withoutComments(readFileSync(file, 'utf8'));
@@ -153,6 +267,7 @@ const namedUnder = (
         const value = constants.values.get(match[1]);
         if (value) named.add(value);
       }
+      for (const name of colonlessCitedIn(source, colonlessForms)) named.add(name);
     }
   }
   return named;

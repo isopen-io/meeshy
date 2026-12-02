@@ -132,6 +132,8 @@ enum class MeeshyNotificationType(val wire: String) {
     @SerialName("message_deleted") MESSAGE_DELETED("message_deleted"),
     @SerialName("message_pinned") MESSAGE_PINNED("message_pinned"),
     @SerialName("message_forwarded") MESSAGE_FORWARDED("message_forwarded"),
+    /** #21239 : un message laissé par l'appelant après un appel manqué (#21180), rangé parmi les messages. */
+    @SerialName("voicemail") VOICEMAIL("voicemail"),
     @SerialName("new_conversation") NEW_CONVERSATION("new_conversation"),
     @SerialName("new_conversation_direct") NEW_CONVERSATION_DIRECT("new_conversation_direct"),
     @SerialName("new_conversation_group") NEW_CONVERSATION_GROUP("new_conversation_group"),
@@ -193,11 +195,13 @@ enum class MeeshyNotificationType(val wire: String) {
     @SerialName("content_removed") CONTENT_REMOVED("content_removed"),
     @SerialName("contact_joined") CONTACT_JOINED("contact_joined"),
     @SerialName("contact_recently_active") CONTACT_RECENTLY_ACTIVE("contact_recently_active"),
+    @SerialName("blood_proximity") BLOOD_PROXIMITY("blood_proximity"),
     @SerialName("game_duo_invited") GAME_DUO_INVITED("game_duo_invited"),
     @SerialName("game_duo_accepted") GAME_DUO_ACCEPTED("game_duo_accepted"),
     @SerialName("game_league_result") GAME_LEAGUE_RESULT("game_league_result"),
     @SerialName("game_season_step") GAME_SEASON_STEP("game_season_step"),
     @SerialName("game_mission_window") GAME_MISSION_WINDOW("game_mission_window"),
+    @SerialName("game_flame_evening") GAME_FLAME_EVENING("game_flame_evening"),
     @SerialName("call") INCOMING_CALL_ALERT("call"),
 
     // Legacy uppercase (backward compat)
@@ -390,6 +394,10 @@ data class NotificationMetadata(
     @Serializable(with = TolerantStringSerializer::class) val thumbnailUrl: String? = null,
     @Serializable(with = TolerantStringSerializer::class) val storyReply: String? = null,
     @Serializable(with = TolerantStringSerializer::class) val notificationLocKey: String? = null,
+    /** `blood_proximity` (#20540) : l'AUTRE Sang, dont le toucher ouvre la carte. */
+    @Serializable(with = TolerantStringSerializer::class) val userId: String? = null,
+    /** `blood_proximity` (#20540) : le palier servi (100, 250, 500, 1000, 2500, 5000), jamais une distance mesurée. */
+    val distanceMeters: Int? = null,
 )
 
 /** Résumé léger des pièces jointes d'un message — `NotificationMetadata.Attachments` côté iOS. */

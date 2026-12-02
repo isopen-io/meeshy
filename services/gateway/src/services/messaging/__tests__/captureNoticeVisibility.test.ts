@@ -336,19 +336,32 @@ describe('unservedCaptureNoticeIds — ce qu’une page ne sert pas à un lecteu
 describe('uncountedCaptureNotices — ce que le compteur écarte, par participant (#9630)', () => {
   it('écarte l’avis pour tout participant sauf l’auteur du message capturé ; un autre message système reste compté', async () => {
     const uncounted = await uncountedCaptureNotices(fakePrisma(), [NOTICE, JOIN]);
-    expect([...uncounted(READER)]).toEqual([NOTICE]);
-    expect([...uncounted(CAPTURER)]).toEqual([NOTICE]);
-    expect([...uncounted(AUTHOR)]).toEqual([]);
+    expect([...uncounted.uncountedFor(READER)]).toEqual([NOTICE]);
+    expect([...uncounted.uncountedFor(CAPTURER)]).toEqual([NOTICE]);
+    expect([...uncounted.uncountedFor(AUTHOR)]).toEqual([]);
+    expect(uncounted.proven).toBe(true);
   });
 
-  it('écarte TOUS les candidats pour tout le monde quand la lecture échoue', async () => {
+  it('écarte TOUS les candidats pour tout le monde quand la lecture échoue — ET LE DIT', async () => {
     const uncounted = await uncountedCaptureNotices(fakePrisma({ failMessages: true }), [NOTICE, JOIN]);
-    expect([...uncounted(AUTHOR)]).toEqual([NOTICE, JOIN]);
+
+    // La posture de CONTENU est inchangée et délibérée : un avis qu'on ne peut
+    // pas QUALIFIER ne gonfle la pastille de personne.
+    expect([...uncounted.uncountedFor(AUTHOR)]).toEqual([NOTICE, JOIN]);
+
+    // Ce qui est neuf (#20939) : ce repli ne se fait plus passer pour une
+    // mesure. Sans ce verdict, le compteur rendait `complete: true` sur un
+    // compte amputé de tous les candidats — et un `unreadCount: 0` CERTIFIÉ
+    // vaut `bridge: null`, donc l'effacement du pont chez les deux clients.
+    expect(uncounted.proven).toBe(false);
   });
 
-  it('ne lit rien quand il n’y a aucun candidat', async () => {
+  it('ne lit rien quand il n’y a aucun candidat — et ce chemin NE PEUT PAS tomber', async () => {
     const uncounted = await uncountedCaptureNotices(fakePrisma({ failMessages: true }), []);
-    expect([...uncounted(READER)]).toEqual([]);
+    expect([...uncounted.uncountedFor(READER)]).toEqual([]);
+    // Aucune requête n'est émise, donc rien à prouver : le cas nominal reste
+    // gratuit, et son verdict est COMPLET même sous une base en panne.
+    expect(uncounted.proven).toBe(true);
   });
 });
 

@@ -18,6 +18,7 @@ export function isNotificationTypeEnabledByPreference(
   switch (type) {
     case 'new_message':       return prefs.newMessageEnabled;
     case 'missed_call':       return prefs.missedCallEnabled;
+    case 'voicemail':         return prefs.voicemailEnabled ?? true;
     case 'system':            return prefs.systemEnabled;
     case 'user_mentioned':
     case 'mention':           return prefs.mentionEnabled;
@@ -34,11 +35,13 @@ export function isNotificationTypeEnabledByPreference(
     case 'device_unreachable': return prefs.deviceUnreachableEnabled ?? true;
     case 'location_share_started':
     case 'location_share_requested': return prefs.locationShareEnabled ?? true;
+    case 'blood_proximity':   return prefs.bloodProximityEnabled ?? true;
     case 'game_duo_invited':
     case 'game_duo_accepted':
     case 'game_league_result':
     case 'game_season_step':
     case 'game_mission_window':
+    case 'game_flame_evening':
     // Les exploits du Jeu — rang, palier de Flamme, haut fait — sont du Jeu :
     // « Jeu » coupé ne reçoit rien (décision porteur 2026-11-10, #17368).
     case 'level_up':

@@ -11,7 +11,7 @@
 |---|---|
 | **Base de départ** de chaque itération web | `origin/dev` (resync à chaque tour) |
 | **Cible de la PR** | `dev` |
-| Branche de travail de la session courante | `claude/practical-fermat-xtlc3p` |
+| Branche de travail de la session courante | `claude/practical-fermat-hdx5za` |
 
 **Pourquoi `dev` et non `main`.** La directive porteur (CLAUDE.md §🚦) tranche :
 `dev` **est le staging**, et Claude y est autonome sur tout — toute PR vers `dev`
@@ -56,7 +56,194 @@ normal.
 | **89w** | 2026-11-19 | `claude/practical-fermat-6cktea` | → `dev` | ✅ mergé |
 | **90w** | 2026-11-20 | `claude/practical-fermat-awbeqk` | → `dev` | ✅ mergé |
 | **91w** | 2026-11-21 | `claude/practical-fermat-h5vgy2` | [#20161](https://github.com/isopen-io/meeshy/pull/20161) → `dev` | ✅ mergé |
-| **92w** | 2026-11-22 | `claude/practical-fermat-xtlc3p` | [#20325](https://github.com/isopen-io/meeshy/pull/20325) → `dev` | ⏳ ouverte |
+| **92w** | 2026-11-22 | `claude/practical-fermat-xtlc3p` | [#20325](https://github.com/isopen-io/meeshy/pull/20325) → `dev` | ✅ mergé |
+| **93w** | 2026-11-23 | `claude/practical-fermat-10zclt` | [#20472](https://github.com/isopen-io/meeshy/pull/20472) → `dev` | ✅ mergé |
+| **94w** | 2026-11-24 | `claude/practical-fermat-stot2z` | [#20515](https://github.com/isopen-io/meeshy/pull/20515) → `dev` | ✅ mergé |
+| **95w** | 2026-11-25 | `claude/practical-fermat-o90to9` | → `dev` | ✅ mergé |
+| **96w** | 2026-11-26 | `claude/practical-fermat-h4rohp` | [#20607](https://github.com/isopen-io/meeshy/pull/20607) → `dev` | ✅ mergé |
+| **97w** | 2026-11-27 | `claude/practical-fermat-3gkfko` | [#20648](https://github.com/isopen-io/meeshy/pull/20648) → `dev` | ✅ mergé |
+| **98w** | 2026-11-28 | `claude/practical-fermat-6d9m0i` | [#20793](https://github.com/isopen-io/meeshy/pull/20793) → `dev` | ✅ mergé |
+| **99w** | 2026-11-29 | `claude/practical-fermat-gud0kh` | [#20938](https://github.com/isopen-io/meeshy/pull/20938) → `dev` | ✅ mergé |
+| **100w** | 2026-11-30 | `claude/practical-fermat-hdx5za` | [#21111](https://github.com/isopen-io/meeshy/pull/21111) → `dev` | ⏳ ouverte |
+
+**100w** — i18n / typographie de la langue (dim. 5) / cohérence (dim. 6) / parité iOS : **le DERNIER
+pourcentage visible du produit non localisé.** `message-receipts-sheet.tsx` (`PlaybackRow`) peignait
+le % écouté/regardé en littéral `${Math.round(fraction*100)}%` — « 50% » collé — alors que **neuf**
+autres surfaces produit (`language-share-bar`, `call-quality-detail`, `meeshy-meter`,
+`conversation-stats-section`, `fall-view`, `inactivity-view`, `split-handle`,
+`call-network-journal-panel`) passent toutes par `Intl.NumberFormat({ style:'percent' })`. Conséquence :
+« 50% » collé au lieu de « 50 % » (espace fine insécable) en français/allemand, forme occidentale en
+arabe ; seul l'anglais coïncidait. Le % est `aria-hidden` (le progressbar porte la valeur accessible),
+donc seule l'étiquette visible change. Parité iOS : le % est localisé partout (`.percent` FormatStyle,
+`LocalizedNumber.percent`) — SAUF `MessageViewsConsumptionCard.swift:169` (même défaut brut → **défaut
+compagnon iOS** noté pour 101w). Correction : `percent = Math.round(fraction*100)` calculé une fois,
+`aria-valuenow={percent}` (entier nu, contrat ARIA), étiquette = `Intl.NumberFormat(lang,
+{ style:'percent', maximumFractionDigits:0 }).format(percent/100)`. Aucune clé i18n ajoutée (Intl pur).
+Témoin NEUF (axe langue, RED→GREEN) `message-receipts-sheet.test.tsx` « le % suit la langue d'interface »
+(fr ≠ « 50% » et == Intl ; en « N% » inchangé) ; 4 assertions `"${n}%"` existantes migrées via helper
+`localizedPercent`. Gates : `message-receipts-sheet` 18/18 · voisins 42/42 · `tsc` 0 · harmonie #8879 **0**.
+**Écarté, ne pas reproposer** : `compactCount` (propre), `inkOnAccent`/`inkOn` (jumelles délibérées
+provablement équivalentes, documentées, par couche), horloge `Intl.DateTimeFormat` (identique, non
+divergente). Analyse : `docs/analyses/uiux/2026-11-30-iteration-100w.md`.
+
+**99w** — cohérence (dim. 6) / maintenabilité site-unique (dim. 11) / a11y-i18n (dim. 5) / parité iOS :
+le repli d'une pièce vidéo (`VideoFallback`, `components/video-tile.tsx:48`) formatait sa taille
+**inline en Ko-seulement** (`Math.round(fileSize/1024)` + clé `media.size.kb`) — une vidéo de 5 Mo
+affichait « 4883 Ko », une pièce de 500 o « 0 Ko » — alors que le formateur **canonique** cross-client
+`formatPreviewFileSize` (`@meeshy/shared/utils/conversation-preview-strings`) échelonne B/Ko/Mo/Go par
+langue et est **déjà** consommé par `media-download-ask.tsx` (la MÊME pièce → « 4,8 Mo ») et
+`call-detail.ts`. Jumelle divergente → deux tailles pour une même pièce. Correction : `VideoFallback`
+délègue à `formatPreviewFileSize` ; la clé orpheline `media.size.kb` (unique consommateur) retirée des
+7 catalogues (épuration, parité `ShellLabelsCatalogSlice` conservée). Parité iOS : `MediaFormat.bytes`
+(`ByteCountFormatStyle(.file)`) échelonne déjà, aucun chemin Ko-seulement produit. Témoin NEUF (axe
+discriminant Mo) `video-tile.test.tsx` « sans durée, la taille échelonne en Mo » (RED « …4883 Ko » →
+GREEN « 4,8 Mo »). Gates : `video-tile` 18/18 · `interface-catalogs` 56/56 · `i18n-catalog` 12/12
+(49 946 assertions) · `tsc` 0 · harmonie #8879 0. **Famille « poids d'un fichier » soldée côté
+surfaces produit** ; `formatBytes` (admin, Intl locale + TB) laissé conforme. Analyse :
+`docs/analyses/uiux/2026-11-29-iteration-99w.md`.
+
+**98w** — cohérence (dim. 6) / maintenabilité site-unique (dim. 11) / a11y œil↔oreille /
+parité iOS (**FIN de la dette #20606**) : le **minuteur d'enregistrement vocal**
+(`components/composer-tray.tsx`) arrondissait (`Math.round`) sur ses DEUX surfaces — l'œil
+`formatDuration` (`<span aria-hidden>`) et l'oreille `spokenDuration` (`<span sr-only>`,
+prononcé) — alors que le socle `formatMediaTime` (`lib/view/seek-track.ts`) et iOS
+`MediaFormat.duration` (défaut `rounding: .down`, **œil ET `.spoken`**) planchén. Conséquences :
+(1) +1 s à l'œil comme à l'oreille pour toute fraction ≥ .5 s (90 500 ms → « 1:31 » / « 1 min
+31 s », partout ailleurs « 1:30 ») ; (2) risque de divergence a11y œil↔oreille (deux `Math.round`
+indépendants). Parité iOS confirmée : `MediaFormat+Duration.swift:34,45` plancher le chemin
+`wholeSeconds`, partagé par la forme `m:ss` et `.spoken`. Correction (site unique du PLANCHER) :
+`floorMediaSeconds(seconds)` extraite dans le socle `seek-track.ts` (plancher + garde
+non-fini/négatif), consommée par `formatMediaTime` (sortie **byte-identique**) ; l'œil délègue à
+`formatMediaTime(ms/1000)`, l'oreille plancher via `floorMediaSeconds(ms/1000)` — une seule loi,
+œil et oreille structurellement verrouillés. Témoin NEUF (axe discriminant : le cas 65 000 ms est
+entier, floor==round) `composer-tray.test.tsx` « à la demi-seconde, l'œil et l'oreille planchent
+ensemble » (**1 rouge → vert** : « 1:30 »/« 1 min 30 s », jamais « :31 ») ; non-régression
+`composer-tray(+heif)` **9/9**, `lib/view` **4380/0**, `lib/export` **547/0** ; `tsc` **0** ; gate
+#8879 **0** (remesuré à l'ouverture). Housekeeping : 97w confirmée mergée (#20648) ; appariement
+analyses↔plans 1:1 (**77/77** `w` → **78/78** avec 98w, 0 doublon). **#20606 FERMÉE** : les cinq
+formateurs `m:ss` du web convergent sur le socle ; reste `talkie-header-law.ts:197` (réimplémente
+mais planche déjà — conforme, pas un défaut). Analyse : `docs/analyses/uiux/2026-11-28-iteration-98w.md`.
+
+**97w** — cohérence de positionnement (dim. 6) / maintenabilité site-unique (dim. 11)
+/ parité iOS (**suite surgicale de 96w, moitié EXPORT de #20606**) : **jumelle
+divergente d'un formateur `m:ss` sur une carte EXPORTÉE**. `formatDuration`
+(`lib/export/message-card-media.ts`), source unique de la durée peinte sur les quatre
+styles de carte audio (`onde`/`spectre`/`pastille`/`etiquette`), calculait
+`Math.max(0, Math.round(ms/1000))` — arrondi + garde négatif SEULE — alors que le
+socle `formatMediaTime` (`lib/view/seek-track.ts`), le badge de vignette (#20605), le
+lecteur, la citation et les accusés **plancén** et gardent le non-fini en « 0:00 ».
+Deux défauts sur un artefact PARTAGÉ hors de l'app : (1) +1 s à l'œil à la fraction
+≥ .5 s (`90_500 ms` → carte « 1:31 », partout ailleurs « 1:30 ») ; (2) une durée
+indéfinie peignait **« NaN:NaN »** (la garde `Math.max(0,…)` ne couvrait que le
+négatif). Parité iOS confirmée et TRANCHÉE (le « à décider » de #20606) :
+`MediaFormat.duration` plancher par défaut (`.down`), et l'export iOS
+(`MessageCardExcerptStrip.swift:32`) l'appelle sans surcharge — floor. Correction :
+`formatDuration = (ms) => formatMediaTime(ms / 1000)` — délégation au socle, plancher +
+garde hérités, pas de cycle (`seek-track.ts` n'importe rien ; `lib/export/` importe déjà
+de `lib/view/`). La carte étant une IMAGE, la durée n'a pas de jumeau PARLÉ — correction
+complète pour l'export. Témoin NEUF (axe discriminant non couvert) `message-card-media.test.ts`
+(describe « même horloge plancher que le socle », **3 rouges → 13/13 verts** : 1,5 s → « 0:01 »,
+90,5 s → « 1:30 », accord byte-à-byte avec `formatMediaTime`, NaN/∞/négatif/0 → « 0:00 ») ;
+`lib/export/` **547/0** ; `tsc` 0 ; gate #8879 **0**. Housekeeping : 96w confirmée mergée
+(#20607, #20605 fermée) ; appariement analyses↔plans 1:1 (**76/76** `w` → **77/77** avec 97w,
+0 doublon). Dette #20606 reste ouverte pour la moitié `composer-tray` (œil + oreille à
+plancher ensemble). Analyse : `docs/analyses/uiux/2026-11-27-iteration-97w.md`.
+
+**96w** — cohérence de positionnement (dim. 6) / maintenabilité (dim. 11) / parité
+iOS (**revue FRAÎCHE**, #20326 soldée, gate #8879 à 0) : **jumelle divergente d'un
+formateur `m:ss`**. `videoDurationLabel` (`lib/view/media-grid-layout.ts`), le badge
+peint sur une vignette vidéo (`video-tile.tsx`, `content-card-visual.tsx`),
+calculait `Math.round(durationMs/1000)` **sans garde** — alors que le SOCLE
+`formatMediaTime` (`lib/view/seek-track.ts`), lu par le lecteur
+(`media-transport.ts`), la citation (`quoted-preview.ts`) et les accusés
+(`message-receipts-sheet.tsx`) via `attachmentDurationLabel`, **plancher**
+(`Math.floor`) et garde le non-fini en « 0:00 ». Deux défauts : (1) pour toute
+fraction ≥ .5 s le badge annonçait **+1 s** par rapport au même fichier partout
+ailleurs (1,5 s → badge « 0:02 », lecteur « 0:01 ») ; (2) une durée indéfinie
+peignait **« NaN:NaN »**. Parité iOS confirmée : le badge `MeeshyVideoThumbnail
+.swift:53` appelle `MediaFormat.duration` dont le défaut est `rounding: .down`
+(plancher) — le web arrondissait, le correctif le RAPPROCHE d'iOS. Correction :
+`videoDurationLabel = (ms) => formatMediaTime(ms / 1000)` — site unique, plancher +
+garde hérités (pas de cycle : `seek-track.ts` n'importe rien). Témoin NEUF
+(couverture inexistante) `media-grid-layout.test.ts` (describe « même horloge
+plancher que le socle », **4 rouges → 27/27 verts** : 1,5 s → « 0:01 », 90,5 s →
+« 1:30 », accord byte-à-byte avec `formatMediaTime`, NaN/∞/négatif/0 → « 0:00 ») +
+`video-tile.test.tsx` 17/17 + `lib/view` **4378/0** ; `tsc` 0 ; gate #8879 **0**.
+Housekeeping : 95w confirmée mergée (#20326 soldée sur `dev`) ; appariement
+analyses↔plans 1:1 revérifié (**75/75** `w` → **76/76** avec 96w, 0 doublon).
+**#20605 fermée** ; dette #20606 (composer-tray + export arrondissent encore).
+Analyse : `docs/analyses/uiux/2026-11-26-iteration-96w.md`.
+
+**95w** — a11y / i18n / maintenabilité (**FIN du filon #20326**, suite de 92w→94w) :
+les DEUX derniers segments à PLURIEL de `composeMessageLabel`
+(`lib/view/message-a11y-label.ts`, SITE UNIQUE du nom accessible d'une rangée)
+restaient EN DUR EN FRANÇAIS — les comptes de pièces jointes (`attachmentSegments` :
+`image/images`, `vidéo/vidéos`, `audio/audios`, `fichier/fichiers`, `contact/contacts`
+via `pluralize`) et le préfixe des réactions (`reactionsSegment` : « réactions : »).
+Même défaut : invisible pour un francophone, entendu en français par un lecteur
+EN/ES/PT/DE/IT/AR sur SES messages. Correction : **11 clés** ajoutées aux sept
+`catalog-{lang}-shell-labels.ts` (`message.attachment.{image,video,audio,file,contact}
+.{one,other}` + `message.reactions.a11y`), **FR byte-identique**, modèle de pluriel
+`{count} <nom>` repris de `message.reaction.count` (Arabe binaire compris) ; noms
+portés d'iOS (`a11y.message.{images,videos,audios,reactions}`) et du catalogue web
+existant pour fichier/contact (absents d'iOS). `attachmentSegments(attachments,
+language)` devient la SOURCE traduite ; `pluralize` **supprimée** (plus aucun
+consommateur). **Les TROIS surfaces servies par cette source unique suivent** :
+`composeMessageLabel` (oreille), `protected-content.tsx` (constat de retenue admin,
+`currentInterfaceLanguage()` déjà en portée) et `quoted-preview.ts` (inventaire de
+citation, `interfaceLanguage` déjà paramètre) — « qui AFFICHE ce qu'élit le résolveur »
+(Prisme, cycle 122). Témoins : `message-a11y-label.test.ts` (51→57 : EN « 2 videos,
+1 audio »/« reactions: 👍 2 », AR « 1 صورة »/« التفاعلات: », FR byte-identique « 2
+images, 1 audio, réactions : 👍 2 », fichier/contact one/other) + `i18n-catalog.test.ts`
+12/12 (49 883 `expect`) + `contact-card/label`/`quoted-preview`/`protection-notice`/
+`message-blocks` verts + `lib/view` **4402/0** ; `tsc` 0 ; harmonie **0** (remesuré à
+l'ouverture). Housekeeping : 94w confirmée mergée (#20515) ; appariement analyses↔plans
+1:1 revérifié (**74/74** `w` → **75/75** avec 95w, 0 doublon). **#20326 FERMÉE** : plus
+un segment de `composeMessageLabel` en dur en français. Analyse :
+`docs/analyses/uiux/2026-11-25-iteration-95w.md`.
+
+**94w** — a11y / i18n / maintenabilité (suite de 93w, issue #20326) : **les trois
+segments SANS pluriel restants** du libellé d'accessibilité d'un message restaient
+EN DUR EN FRANÇAIS — « Sans compte » (marqueur anonyme), « sticker », « Position :
+{lieu} »/« lieu partagé » — dans `composeMessageLabel` (`lib/view/message-a11y-label.ts`,
+SITE UNIQUE). Même défaut que 92w/93w : invisible pour un francophone, entendu en
+français par un lecteur EN/ES/PT/DE/IT/AR sur SES messages. Correction : quatre clés
+ajoutées aux sept `catalog-{lang}-shell-labels.ts` (`message.anonymous.a11y`,
+`message.sticker.a11y`, `message.location.named.a11y` {place}, `message.location.shared.a11y`),
+**FR byte-identique**, l'anonyme repris de `linkDetail.stats.anonymous` (déjà traduit),
+le lieu de l'étiquette iOS `a11y.message.location` (**seul PT inventé**, absent iOS) ;
+« sticker » identique sauf de/ar. **L'info-bulle du fantôme** (`focal-row.tsx:803`,
+`title` en dur) descend la MÊME clé — œil et oreille unifiés. Témoins :
+`message-a11y-label.test.ts` (45→49 : EN « Without an account » pas « Sans compte » ;
+AR « ملصق » pas « sticker » ; EN « shared location: … » pas « Position » ; lieu sans
+nom → repli, couvrant null/undefined/'') + `i18n-catalog.test.ts` 12/12 (49 610 `expect`)
++ `message-blocks`/`detail-sheet` 32/32 + `focal-row` 69/69 ; `tsc` 0 ; harmonie **0**.
+Housekeeping : 93w confirmée mergée (#20472) ; appariement analyses↔plans 1:1
+revérifié (**48/48** `w`, 0 doublon → **49/49** avec 94w). **Dette 95w+** : ne restent
+QUE les segments à PLURIEL — comptes de pièces jointes (`attachmentSegments`, aussi
+consommé par `ProtectionNotice`) et réactions (`reactionsSegment`) —, issue **#20326**
+toujours ouverte. Analyse : `docs/analyses/uiux/2026-11-24-iteration-94w.md`.
+
+**93w** — a11y / i18n / maintenabilité (suite de 92w, issue #20326) : **trois
+segments du libellé d'accessibilité d'un message restaient EN DUR EN FRANÇAIS** —
+« réponse à {auteur} », « modifié », « épinglé » — dans `composeMessageLabel`
+(`lib/view/message-a11y-label.ts`, SITE UNIQUE du nom accessible). Même défaut que
+l'accusé de 92w : invisible pour un francophone, entendu en français par un lecteur
+EN/ES/PT/DE/IT/AR sur SES messages. Correction : trois clés ajoutées aux sept
+`catalog-{lang}-shell-labels.ts` (`message.edited.a11y`, `message.pinned.a11y`,
+`message.replyTo.a11y`), **FR byte-identique**, les six autres langues **portées de
+l'iOS déjà relu** (`a11y.message.edited` / `a11y.message.pinned`) — aucune traduction
+inventée ; l'auteur de citation inconnu réutilise `quote.sender.unknown` (= « l'expéditeur »,
+le MÊME que le pied de citation `message-blocks.tsx:744`), seul effet FR « réponse à
+expéditeur inconnu » → « réponse à l'expéditeur ». Témoins : `message-a11y-label.test.ts`
+(42→45, EN « replying to/edited/pinned » pas le français, auteur inconnu « l'expéditeur »,
+modérateur inchangé) + `i18n-catalog.test.ts` 12/12 (parité des 7 catalogues) +
+consommateurs 32/32 ; `tsc` 0 ; harmonie **46/46, 0**. Housekeeping : 92w confirmée
+mergée (#20325, `message-status-label.ts` sur `dev`, `deliveryWord` supprimé) ;
+appariement analyses↔plans 1:1 revérifié 74w→92w (**47/47**), **0 vrai doublon** `w`.
+**Dette 94w+** : le reste de `composeMessageLabel` garde « Sans compte », « Position »,
+« sticker » (sans pluriel), puis les comptes de pièces jointes et réactions (pluriel)
+— issue **#20326** toujours ouverte. Analyse : `docs/analyses/uiux/2026-11-23-iteration-93w.md`.
 
 **92w** — a11y / i18n / maintenabilité (PREMIER tour de l'axe optimisation, le gate
 d'harmonie étant clos) : **le libellé d'accessibilité d'un message annonçait son
@@ -345,29 +532,76 @@ du code supprimé et ne se rejouent pas.** La routine repart d'une revue fraîch
 l'`apps/web` actuel (Vite + Preact). Toutes sont annotées `CORRIGÉ` et closes pour
 leur époque.
 
-## Prochaine itération : **93w** — poursuivre l'optimisation
+## Prochaine itération : **101w** — messages d'ERREUR en dur en français (priorité HAUTE)
 
-**Le gate d'harmonie #8879 reste CLOS (0/0 après 92w).** Deux pistes, dans l'ordre :
+**Cible désignée, relevée par une revue fan-out au 100w et plus grave que la typographie d'un % :**
+des **messages d'erreur en dur en français** servis par des écrans entièrement traduits — un
+utilisateur non-francophone lit du français sur un échec de connexion. Lot distinct (clés i18n
+neuves ×7), donc pas fondu dans 100w.
+- `apps/web/src/lib/view/auth-feedback.ts` : « Compte verrouillé — réessayez plus tard. »,
+  « Identifiants invalides. », « Trop de tentatives de connexion… », « Pas de connexion… »,
+  `AUTH_GENERIC_FAILURE_MESSAGE`, `PHONE_OWNERSHIP_CONFLICT_MESSAGE`,
+  `FORGOT_PASSWORD_RATE_LIMITED_MESSAGE`, `MAGIC_LINK_INVALID_MESSAGE` — rendus bruts par
+  `routes/login.tsx:412,495` (pourtant `translate(language,'login.*')` partout) et les flux
+  inscription/mot-de-passe-oublié/lien-magique.
+- `apps/web/src/lib/conversation-new/group.ts` : `GROUP_REFUSAL` (nom/description/participants),
+  `GROUP_CREATION_FAILED`, `GROUP_CREATION_OFFLINE` — rendus bruts par
+  `routes/conversation-new.tsx:303-305,318`.
+- À VÉRIFIER avant de corriger (chemin d'affichage non tracé) : `use-studio-uploads.ts:88`
+  (`'Module de téléversement indisponible'`), `send/send-sheet-run.ts:242,244`.
+- Correction type : router par une CLÉ i18n (×7 langues) au lieu d'une chaîne française ; le code
+  d'erreur choisit la clé, l'écran appelle `translate(language, key)`.
 
-1. **Solder la DETTE a11y/i18n ouverte en 92w** (prioritaire car c'est un défaut
-   DÉJÀ identifié, pas une recherche) : le reste de `composeMessageLabel`
-   (`lib/view/message-a11y-label.ts`) garde des segments EN DUR EN FRANÇAIS —
-   « Sans compte » (:250), comptes de pièces jointes (:98-110), « réactions » (:122),
-   « réponse à »/« expéditeur inconnu » (:306), « sticker » (:317), « Position »/
-   « lieu partagé » (:328), « modifié » (:339), « épinglé » (:340). **Par petits
-   paquets** : d'abord les segments SANS pluriel (réutiliser `message.pin.*`,
-   `message.editedByModerator`, `quote.sender.unknown` quand le vocabulaire existe
-   déjà traduit), puis les comptes de pièces avec `.one`/`.other`. Parité :
-   `MessageAccessibilityLabelComposer.swift`. **Issue #20326 ouverte.**
-2. **Épuration** (dim. 12, « logique épurée ») : l'épuration des ÉCRANS est très
-   avancée (92w n'a trouvé aucun défaut « phrase au repos » non gouverné) ; la
-   dette a11y/i18n ci-dessus est le filon vif. Rester mesuré contre iOS
-   (`apps/ios` + MeeshySDK, **jamais modifiés**). **Écarté, ne pas reproposer** :
-   le lead E2EE de l'écran Sécurité (repère règle 7 gouverné, #17594).
+**Défaut compagnon iOS à ouvrir en issue** (hors scope web) : `MessageViewsConsumptionCard.swift:169`
+peint le pourcentage en `%` brut, comme le faisait `message-receipts-sheet` avant 100w.
 
-**Toujours REMESURER le gate d'harmonie à l'ouverture** : 0 après 91w, mais il
-remonte dès que `dev` reçoit une poche de chrome neuve (historique : 9/7 → 28/11
-entre 83w et 84w ; 13/10 → 17/12 entre 84w et 85w ; 10/8 stable entre 85w et 86w ;
-8/7 → 6/5 entre 86w et 87w ; 5/4 → 12/9 entre 88w et 89w ; 12/9 → 9/8 → 5/4 après
-89w/90w ; **5/4 → 0 après 91w**). S'il est remonté, le vider reste prioritaire
-(une seule famille par tour) avant de reprendre l'épuration.
+**Filons SOLDÉS : a11y/i18n `composeMessageLabel` (#20326), harmonie (#8879),
+les cinq formateurs `m:ss` (#20605, #20606), la famille « poids d'un fichier »
+côté surfaces produit (#20935), ET le dernier pourcentage visible non localisé
+(100w — `message-receipts-sheet`).**
+Au-delà de la cible 101w ci-dessus, poursuivre la **revue fraîche** de l'`apps/web` actuel (Vite +
+Preact), dans l'esprit de la routine : épuration (dim. 12, « logique épurée »), optimisation
+(performance/fluidité), cohérence de thème/positionnement, accessibilité, i18n (texte visible ou lu
+encore en dur), navigation/gestes. Mesurer contre iOS (`apps/ios` + MeeshySDK, **jamais modifiés**)
+pour la parité, jamais pour reviser iOS.
+
+**Méthode confirmée par 96w→99w** : la revue fraîche la plus rentable est la chasse
+aux JUMELLES DIVERGENTES (un concept réimplémenté en N sites qui dérivent). Familles
+épuisées : `m:ss` (`formatMediaTime`/`floorMediaSeconds`, socle `lib/view/seek-track.ts`)
+et « poids d'un fichier » produit (`formatPreviewFileSize`, shared). **Chercher d'autres
+familles de même forme** avant de conclure à une surface propre :
+- autres **formateurs recopiés** encore non balayés (dates/heures relatives « il y a X »,
+  pourcentages, comptes abrégés `1,2 k`, pluriels) ;
+- **résolveurs de couleur / d'accent** réimplémentés hors de `lib/accent` / `conversation-colors` ;
+- **calculs d'état** (présence, lecture/non-lu, progression) recopiés côté client au lieu
+  de dériver de la source servie.
+Partir d'`grep` sur `Math.round(`, `toFixed(`, `Intl.NumberFormat`, `Intl.RelativeTimeFormat`,
+et sur les littéraux de couleur hors gate (`composer*`, hors périmètre #8879).
+
+**Écarté 99w, ne pas reproposer** : `lib/admin/interpret/numbers.ts formatBytes` est une
+famille **admin distincte** (Intl.NumberFormat, B→TB, locale) — elle n'entre en conflit avec
+aucune surface produit (l'admin a son propre système `formatPercent`/`formatMoney`/`formatBytes`).
+La fondre dans `formatPreviewFileSize` serait une régression (perte TB + Intl locale).
+
+**Toujours REMESURER le gate d'harmonie #8879 à l'ouverture** (`node scripts/check-design-harmony.mjs`) :
+0 après 91w→98w, mais il remonte dès que `dev` reçoit une poche de chrome neuve. S'il est
+remonté, le vider reste prioritaire (une famille par tour) avant l'épuration.
+
+**Écarté, ne pas reproposer** : le lead E2EE de l'écran Sécurité
+(`settings-security.tsx`) est un repère règle 7 GOUVERNÉ (#17594), pas un défaut
+d'épure. i18n des attributs/texte visible : propre (balayé 96w). a11y des boutons :
+tous nommés. Gestes dismiss/show/back : `useBackDismiss` + `<dialog>` couvrent tout.
+`talkie-header-law.ts:197` : réimplémente `m:ss` mais planche déjà — conforme.
+
+**Écarté, ne pas reproposer** : le lead E2EE de l'écran Sécurité
+(`settings-security.tsx`) est un repère règle 7 GOUVERNÉ (#17594), pas un défaut
+d'épure. i18n des attributs/texte visible : propre (balayé 96w). a11y des boutons
+(948 scannés) : tous nommés. Gestes dismiss/show/back : `useBackDismiss` +
+`<dialog>` couvrent tout.
+
+**Toujours REMESURER le gate d'harmonie #8879 à l'ouverture** : 0 après 91w→95w,
+mais il remonte dès que `dev` reçoit une poche de chrome neuve (historique : 9/7 →
+28/11 entre 83w et 84w ; 13/10 → 17/12 entre 84w et 85w ; 8/7 → 6/5 entre 86w et
+87w ; 5/4 → 12/9 entre 88w et 89w ; **5/4 → 0 après 91w, stable 0 jusqu'à 95w**).
+S'il est remonté, le vider reste prioritaire (une seule famille par tour) avant
+l'épuration.

@@ -121,8 +121,9 @@ describe('composeMessageLabel — l’ordre iOS', () => {
 
     // Pas mien ⇒ AUCUN mot d'accusé, quel que soit `delivery` (iOS : « accusé
     // si à moi » seulement — `BubbleFooter.swift` ne peint jamais la coche
-    // d'un message reçu).
-    expect(label).toBe('réponse à expéditeur inconnu, Bonjour, 09:02');
+    // d'un message reçu). L'auteur de citation inconnu reprend « l'expéditeur »
+    // (`quote.sender.unknown`, le même que le pied de citation) depuis 93w.
+    expect(label).toBe('réponse à l’expéditeur, Bonjour, 09:02');
   });
 
   test('éphémère : le badge apparaît quand `expiresAt` est posé', () => {
@@ -188,6 +189,64 @@ describe('composeMessageLabel — l’ordre iOS', () => {
       delivery: 'sent',
     });
 
+    expect(label).not.toContain('réactions');
+  });
+});
+
+/**
+ * 95w (#20326) — les DEUX derniers segments à PLURIEL (`attachmentSegments`,
+ * `reactionsSegment`) descendent le catalogue. FR byte-identique ; un lecteur
+ * EN/AR entend les comptes et les réactions dans SA langue.
+ */
+describe('composeMessageLabel — comptes de pièces et réactions (95w, #20326)', () => {
+  const withMedia = (language: InterfaceLanguage, mimeTypes: readonly string[], reactions?: Record<string, number>) =>
+    composeMessageLabel({
+      language,
+      protection: 'standard',
+      message: message({
+        content: '',
+        attachments: mimeTypes.map((mimeType, index) => attachment({ id: `a${index}`, mimeType })),
+        ...(reactions ? { reactionSummary: reactions } : {}),
+      }),
+      isMine: false,
+      servedText: '',
+      delivery: 'sent',
+    });
+
+  test('FR byte-identique : « 2 images, 1 audio », « réactions : 👍 2 »', async () => {
+    await loadInterfaceCatalog('fr');
+    const label = withMedia('fr', ['image/jpeg', 'image/png', 'audio/mpeg'], { '👍': 2 });
+    expect(label).toBe('Bruno Bêta, 2 images, 1 audio, 09:02, réactions : 👍 2');
+  });
+
+  test('FR : fichier et contact au singulier/pluriel', async () => {
+    await loadInterfaceCatalog('fr');
+    expect(withMedia('fr', ['application/pdf'])).toContain('1 fichier');
+    expect(withMedia('fr', ['application/pdf', 'application/zip'])).toContain('2 fichiers');
+  });
+
+  test('EN : « 2 videos, 1 audio », jamais « vidéos » ; « reactions: 👍 2 »', async () => {
+    await loadInterfaceCatalog('en');
+    const label = withMedia('en', ['video/mp4', 'video/webm', 'audio/mpeg'], { '👍': 2 });
+    expect(label).toContain('2 videos');
+    expect(label).toContain('1 audio');
+    expect(label).toContain('reactions: 👍 2');
+    expect(label).not.toContain('vidéo');
+    expect(label).not.toContain('réactions');
+  });
+
+  test('EN : « 1 image », « 2 files », « 1 contact »', async () => {
+    await loadInterfaceCatalog('en');
+    expect(withMedia('en', ['image/jpeg'])).toContain('1 image');
+    expect(withMedia('en', ['application/pdf', 'application/zip'])).toContain('2 files');
+    expect(withMedia('en', ['application/pdf'])).not.toContain('1 fichier');
+  });
+
+  test('AR : « 1 صورة » (pas « 1 image ») ; réactions « التفاعلات: 👍 2 »', async () => {
+    await loadInterfaceCatalog('ar');
+    const label = withMedia('ar', ['image/jpeg'], { '👍': 2 });
+    expect(label).toContain('1 صورة');
+    expect(label).toContain('التفاعلات: 👍 2');
     expect(label).not.toContain('réactions');
   });
 });
@@ -367,7 +426,8 @@ describe('composeMessageLabel — la citation suit ce que la rangée PEINT (#709
  * .swift:125-128`).
  */
 describe('composeMessageLabel — « Sans compte »', () => {
-  test('un participant anonymous porte « Sans compte » AVANT son nom', () => {
+  test('un participant anonymous porte « Sans compte » AVANT son nom', async () => {
+    await loadInterfaceCatalog('fr');
     const label = composeMessageLabel({ language: 'fr', protection: 'standard',
       message: message({ sender: senderOf('Invité', 'anonymous') }),
       isMine: false,
@@ -376,6 +436,22 @@ describe('composeMessageLabel — « Sans compte »', () => {
     });
 
     expect(label).toBe('Sans compte, Invité, Bonjour, 09:02');
+  });
+
+  /* 94w (#20326) — le marqueur anonyme descend le catalogue : un lecteur EN
+     n'entend plus « Sans compte » en français, mais « Without an account »
+     (repris de `linkDetail.stats.anonymous`). */
+  test('en anglais : « Without an account », jamais « Sans compte »', async () => {
+    await loadInterfaceCatalog('en');
+    const label = composeMessageLabel({ language: 'en', protection: 'standard',
+      message: message({ sender: senderOf('Invité', 'anonymous') }),
+      isMine: false,
+      servedText: 'Bonjour',
+      delivery: 'sent',
+    });
+
+    expect(label).toContain('Without an account');
+    expect(label).not.toContain('Sans compte');
   });
 
   test('un participant `user` ordinaire ne porte JAMAIS « Sans compte »', () => {
@@ -462,7 +538,8 @@ describe('composeMessageLabel — les états du lot (#5936)', () => {
     expect(label).toBe('Emma a rejoint la conversation');
   });
 
-  test('sticker : un segment « sticker 🔥 » remplace le texte', () => {
+  test('sticker : un segment « sticker 🔥 » remplace le texte', async () => {
+    await loadInterfaceCatalog('fr');
     const label = composeMessageLabel({ language: 'fr',
       message: message({ content: '🔥', metadata: { sticker: { emoji: '🔥' } } }),
       isMine: false,
@@ -473,7 +550,23 @@ describe('composeMessageLabel — les états du lot (#5936)', () => {
     expect(label).toContain('sticker 🔥');
   });
 
-  test('lieu : « Position : Tour Eiffel » après les pièces jointes', () => {
+  /* 94w (#20326) — « sticker » descend le catalogue. Le mot ne diffère du
+     français qu'en arabe : un lecteur AR entend « ملصق », jamais « sticker ». */
+  test('en arabe : « ملصق 🔥 », jamais « sticker »', async () => {
+    await loadInterfaceCatalog('ar');
+    const label = composeMessageLabel({ language: 'ar',
+      message: message({ content: '🔥', metadata: { sticker: { emoji: '🔥' } } }),
+      isMine: false,
+      servedText: '🔥',
+      delivery: 'sent',
+      protection: 'standard',
+    });
+    expect(label).toContain('ملصق 🔥');
+    expect(label).not.toContain('sticker');
+  });
+
+  test('lieu : « Position : Tour Eiffel » après les pièces jointes', async () => {
+    await loadInterfaceCatalog('fr');
     const label = composeMessageLabel({ language: 'fr',
       message: message({
         content: '',
@@ -490,6 +583,46 @@ describe('composeMessageLabel — les états du lot (#5936)', () => {
     const positionIndex = label.indexOf('Position : Tour Eiffel');
     expect(attachmentsIndex).toBeGreaterThan(-1);
     expect(positionIndex).toBeGreaterThan(attachmentsIndex);
+  });
+
+  /* 94w (#20326) — le lieu descend le catalogue. Un lecteur EN entend
+     « shared location: Tour Eiffel » (étiquette iOS `a11y.message.location`),
+     jamais « Position ». */
+  test('en anglais : « shared location: Tour Eiffel », jamais « Position »', async () => {
+    await loadInterfaceCatalog('en');
+    const label = composeMessageLabel({ language: 'en',
+      message: message({
+        content: '',
+        messageType: 'location',
+        metadata: { location: { latitude: 48.8584, longitude: 2.2945, name: 'Tour Eiffel' } },
+      }),
+      isMine: false,
+      servedText: '',
+      delivery: 'sent',
+      protection: 'standard',
+    });
+    expect(label).toContain('shared location: Tour Eiffel');
+    expect(label).not.toContain('Position');
+  });
+
+  /* 94w — un lieu SANS nom servi rend le repli seul : FR « lieu partagé »,
+     EN « shared location » — jamais « Position :  » tronqué. */
+  test('lieu sans nom : repli « lieu partagé » (fr) / « shared location » (en)', async () => {
+    const locationNoName = () =>
+      message({
+        content: '',
+        messageType: 'location',
+        metadata: { location: { latitude: 48.8584, longitude: 2.2945 } },
+      });
+    await loadInterfaceCatalog('fr');
+    const fr = composeMessageLabel({ language: 'fr', message: locationNoName(),
+      isMine: false, servedText: '', delivery: 'sent', protection: 'standard' });
+    expect(fr).toContain('lieu partagé');
+    expect(fr).not.toContain('Position : ');
+    await loadInterfaceCatalog('en');
+    const en = composeMessageLabel({ language: 'en', message: locationNoName(),
+      isMine: false, servedText: '', delivery: 'sent', protection: 'standard' });
+    expect(en).toContain('shared location');
   });
 
   test('story citée : « réponse à sa story » remplace « réponse à X »', () => {
@@ -632,5 +765,71 @@ describe('composeMessageLabel — l’accusé reprend le vocabulaire traduit du 
     expect(mine('read', 'fr')).toBe('Bonjour, 09:02, lu');
     const received = composeMessageLabel({ language: 'fr', protection: 'standard', message: message(), isMine: false, servedText: 'Bonjour', delivery: 'read' });
     expect(received).toBe('Bruno Bêta, Bonjour, 09:02');
+  });
+});
+
+/**
+ * « RÉPONSE À », « MODIFIÉ », « ÉPINGLÉ » DESCENDENT LE CATALOGUE (93w,
+ * a11y/i18n — suite de 92w, issue #20326) — trois segments restaient EN DUR EN
+ * FRANÇAIS dans `composeMessageLabel`, invisibles pour un francophone mais
+ * entendus en français par un lecteur d'écran EN/ES/PT/DE/IT/AR sur SES propres
+ * messages. Ils réutilisent le vocabulaire déjà traduit :
+ *  - « réponse à {auteur} » → `message.replyTo.a11y`, l'auteur inconnu reprenant
+ *    `quote.sender.unknown` (= « l'expéditeur »), le MÊME que le « sauter vers »
+ *    du pied de citation (`message-blocks.tsx:744`) ;
+ *  - « modifié » / « épinglé » → `message.edited.a11y` / `message.pinned.a11y`,
+ *    FR byte-identique, les six autres langues portées de l'iOS déjà relu
+ *    (`a11y.message.edited` / `a11y.message.pinned`).
+ */
+describe('composeMessageLabel — réponse/modifié/épinglé descendent le catalogue (93w)', () => {
+  const quoted = (): Message => message({ id: 'q', sender: senderOf('Amina Diallo') });
+
+  test('FR byte-identique : « réponse à Amina Diallo », « modifié », « épinglé »', async () => {
+    await loadInterfaceCatalog('fr');
+    const label = composeMessageLabel({ language: 'fr', protection: 'standard',
+      message: message({ replyTo: quoted(), isEdited: true, pinnedAt: new Date('2026-09-10T09:00:00.000Z') }),
+      isMine: false,
+      servedText: 'Bonjour',
+      delivery: null,
+    });
+    expect(label).toBe('Bruno Bêta, réponse à Amina Diallo, Bonjour, 09:02, modifié, épinglé');
+  });
+
+  test('en anglais, les trois segments se disent dans la langue du lecteur', async () => {
+    await loadInterfaceCatalog('en');
+    const label = composeMessageLabel({ language: 'en', protection: 'standard',
+      message: message({ replyTo: quoted(), isEdited: true, pinnedAt: new Date('2026-09-10T09:00:00.000Z') }),
+      isMine: false,
+      servedText: 'Bonjour',
+      delivery: null,
+    });
+    expect(label).toBe('Bruno Bêta, replying to Amina Diallo, Bonjour, 09:02, edited, pinned');
+    expect(label).not.toContain('modifié');
+    expect(label).not.toContain('épinglé');
+    expect(label).not.toContain('réponse à');
+  });
+
+  test('auteur de citation inconnu : reprend « l’expéditeur » (quote.sender.unknown), plus jamais « expéditeur inconnu » en dur', async () => {
+    await loadInterfaceCatalog('fr');
+    const label = composeMessageLabel({ language: 'fr', protection: 'standard',
+      message: messageWithoutSender({ replyTo: messageWithoutSender({ id: 'q2' }) }),
+      isMine: false,
+      servedText: 'Bonjour',
+      delivery: 'sent',
+    });
+    expect(label).toBe('réponse à l’expéditeur, Bonjour, 09:02');
+    expect(label).not.toContain('expéditeur inconnu');
+  });
+
+  test('un modérateur garde « modifié par un modérateur » (inchangé), jamais le simple « modifié »', async () => {
+    await loadInterfaceCatalog('en');
+    const label = composeMessageLabel({ language: 'en', protection: 'standard',
+      message: message({ isEdited: true, editedById: 'u-mod', editedByRole: 'MODERATOR' }),
+      isMine: false,
+      servedText: 'Bonjour',
+      delivery: null,
+    });
+    expect(label).toContain('edited by a moderator');
+    expect(label).not.toBe('Bruno Bêta, Bonjour, 09:02, edited');
   });
 });

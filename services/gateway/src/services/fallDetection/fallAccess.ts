@@ -8,11 +8,13 @@
 import { FALL_CONSENT_MINIMUM_AGE } from '@meeshy/shared/types/fall-detection';
 import { ageInFullYearsUtc } from '@meeshy/shared/utils/age';
 import { isFallConsentCurrent } from '@meeshy/shared/utils/fall-detection';
+import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { emitterFeatureAllowedAmong, type EmitterFeatureDb, type EmitterFeatureParams, type EmitterSwitch } from '../relations/emitterFeatureAccess';
 
 export type FallDb = EmitterFeatureDb;
 
 const FALL_EMITTER_SELECT = { fallAlertConsentedAt: true, fallAlertConsentVersion: true, birthDate: true } as const;
+const FALL_COLLECTOR_SELECT = { ...FALL_EMITTER_SELECT, ...ACCOUNT_STATE_SELECT } as const;
 
 const asDate = (value: unknown): Date | null => (value instanceof Date ? value : null);
 const asText = (value: unknown): string | null => (typeof value === 'string' ? value : null);
@@ -24,14 +26,18 @@ export function fallEmitterOff(row: Readonly<Record<string, unknown>>, now: Date
   return birthDate !== null && ageInFullYearsUtc(birthDate, now) < FALL_CONSENT_MINIMUM_AGE;
 }
 
-const FALL_SWITCH: EmitterSwitch = { select: FALL_EMITTER_SELECT, off: fallEmitterOff };
+const FALL_SWITCH: EmitterSwitch = { select: FALL_EMITTER_SELECT, off: fallEmitterOff, nature: 'legal' };
 
 export function fallAllowedAmong(prisma: FallDb, params: EmitterFeatureParams): Promise<ReadonlySet<string>> {
   return emitterFeatureAllowedAmong(prisma, { feature: 'health.fall', emitterSwitch: FALL_SWITCH }, params);
 }
 
-/** L'accord explicite de la personne vaut-il encore ? Sans lui, rien n'est collecté ni servi. */
+/**
+ * L'accord explicite de la personne vaut-il encore, sur un compte utilisable ? Sans lui, rien n'est
+ * collecté ni servi : un compte désactivé ou dont la suppression est demandée ne range plus de chute
+ * (#20833), même avec une socket encore ouverte.
+ */
 export async function fallConsentGiven(prisma: Pick<FallDb, 'user'>, userId: string, now: Date): Promise<boolean> {
-  const row = (await prisma.user.findUnique({ where: { id: userId }, select: FALL_EMITTER_SELECT })) as Readonly<Record<string, unknown>> | null;
-  return row !== null && !fallEmitterOff(row, now);
+  const row = (await prisma.user.findUnique({ where: { id: userId }, select: FALL_COLLECTOR_SELECT })) as (AccountState & Readonly<Record<string, unknown>>) | null;
+  return isUsableAccount(row) && !fallEmitterOff(row, now);
 }

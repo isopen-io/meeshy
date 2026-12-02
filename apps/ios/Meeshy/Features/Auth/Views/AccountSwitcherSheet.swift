@@ -84,9 +84,14 @@ struct SavedAccountRow: View {
                 Text(account.shortName)
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
                     .foregroundStyle(textPrimary)
-                Text(verbatim: "@\(account.username)")
-                    .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .regular))
-                    .foregroundStyle(textMuted)
+                HStack(spacing: MeeshySpacing.xs) {
+                    Text(verbatim: "@\(account.username)")
+                        .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .regular))
+                        .foregroundStyle(textMuted)
+                    if let environment = account.environmentLabel {
+                        SavedAccountEnvironmentChip(label: environment)
+                    }
+                }
             }
 
             Spacer(minLength: MeeshySpacing.sm)
@@ -121,6 +126,25 @@ struct SavedAccountRow: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(status == .current ? [.isSelected] : [.isButton])
+    }
+}
+
+// MARK: - La puce d'environnement (#21244)
+
+/// Un compte hors production le dit : reprendre sa session change aussi de
+/// serveur. La production, cas nominal, ne porte aucune puce.
+struct SavedAccountEnvironmentChip: View {
+    let label: String
+
+    var body: some View {
+        Text(verbatim: label)
+            .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
+            .foregroundStyle(MeeshyColors.warning)
+            .lineLimit(1)
+            .padding(.horizontal, MeeshySpacing.sm)
+            .padding(.vertical, MeeshySpacing.xs / 2)
+            .background(Capsule().fill(MeeshyColors.warning.opacity(0.15)))
+            .accessibilityIdentifier("accounts.row.environment")
     }
 }
 

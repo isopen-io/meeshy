@@ -117,10 +117,12 @@ public struct MissionTemplate: Sendable, Equatable {
     public let prism: Bool
     public let weight: Int
     public let requires: [MissionCapability]
+    /// L'habitude du compte qui mesure ce geste (#9635) : l'objectif calibré et la mission personnelle la lisent.
+    public let habit: MissionHabit?
 
     public init(key: String, difficulty: MissionDifficulty, goal: MissionGoal, signal: MissionSignal, baseTarget: Int,
                 minTarget: Int, maxTarget: Int, unitPoints: Int, prism: Bool = false, weight: Int = 4,
-                requires: [MissionCapability] = []) {
+                requires: [MissionCapability] = [], habit: MissionHabit? = nil) {
         self.key = key
         self.difficulty = difficulty
         self.goal = goal
@@ -132,6 +134,7 @@ public struct MissionTemplate: Sendable, Equatable {
         self.prism = prism
         self.weight = weight
         self.requires = requires
+        self.habit = habit
     }
 
     /// La base de points de sa difficulté.
@@ -140,7 +143,7 @@ public struct MissionTemplate: Sendable, Equatable {
     func promoted(to difficulty: MissionDifficulty) -> MissionTemplate {
         MissionTemplate(key: key, difficulty: difficulty, goal: goal, signal: signal, baseTarget: baseTarget,
                         minTarget: minTarget, maxTarget: maxTarget, unitPoints: unitPoints,
-                        prism: prism, weight: weight, requires: requires)
+                        prism: prism, weight: weight, requires: requires, habit: habit)
     }
 }
 
@@ -225,38 +228,48 @@ public enum GameMissions {
 
     private static func t(_ key: String, _ difficulty: MissionDifficulty, _ goal: MissionGoal, _ signal: MissionSignal,
                           base: Int, min: Int, max: Int, unit: Int, prism: Bool = false,
-                          weight: Int = 4, requires: [MissionCapability] = []) -> MissionTemplate {
+                          weight: Int = 4, requires: [MissionCapability] = [],
+                          habit: MissionHabit? = nil) -> MissionTemplate {
         MissionTemplate(key: key, difficulty: difficulty, goal: goal, signal: signal, baseTarget: base,
                         minTarget: min, maxTarget: max, unitPoints: unit, prism: prism,
-                        weight: weight, requires: requires)
+                        weight: weight, requires: requires, habit: habit)
     }
 
     /// Le catalogue (#9635) — MIROIR de `packages/shared/utils/game/mission-catalog.ts`, dans le même ordre.
     public static let templates: [MissionTemplate] = [
-        t("send-texts", .easy, .animate, .axis(.textMessage), base: 5, min: 1, max: 15, unit: 15),
-        t("send-attachments", .easy, .animate, .axis(.attachment), base: 2, min: 1, max: 6, unit: 16),
-        t("react-messages", .easy, .animate, .axis(.reaction), base: 5, min: 1, max: 15, unit: 8, requires: [.contacts]),
-        t("react-posts", .easy, .animate, .operation("tool.post_reaction"), base: 5, min: 1, max: 15, unit: 6),
-        t("use-stickers", .easy, .animate, .axis(.sticker), base: 2, min: 1, max: 6, unit: 6),
-        t("comment-text", .medium, .animate, .commentOthersPost, base: 3, min: 1, max: 6, unit: 190),
-        t("publish-story", .medium, .animate, .axis(.story), base: 1, min: 1, max: 2, unit: 560),
+        t("send-texts", .easy, .animate, .axis(.textMessage), base: 5, min: 1, max: 15, unit: 15, habit: .text),
+        t("send-attachments", .easy, .animate, .axis(.attachment), base: 2, min: 1, max: 6, unit: 16,
+          habit: MissionHabit("tool.attachment")),
+        t("react-messages", .easy, .animate, .axis(.reaction), base: 5, min: 1, max: 15, unit: 8,
+          requires: [.contacts], habit: MissionHabit("tool.reaction")),
+        t("react-posts", .easy, .animate, .operation("tool.post_reaction"), base: 5, min: 1, max: 15, unit: 6,
+          habit: MissionHabit("tool.post_reaction")),
+        t("use-stickers", .easy, .animate, .axis(.sticker), base: 2, min: 1, max: 6, unit: 6,
+          habit: MissionHabit("tool.sticker")),
+        t("comment-text", .medium, .animate, .commentOthersPost, base: 3, min: 1, max: 6, unit: 190,
+          habit: MissionHabit("comment.text")),
+        t("publish-story", .medium, .animate, .axis(.story), base: 1, min: 1, max: 2, unit: 560,
+          habit: MissionHabit("content.story")),
         t("publish-post", .medium, .animate, .axis(.post), base: 1, min: 1, max: 1, unit: 920),
         t("reply-story", .medium, .animate, .storyReply, base: 1, min: 1, max: 3, unit: 15, requires: [.contacts]),
         t("reply-conversations", .medium, .animate, .replyDistinctConversations, base: 3, min: 1, max: 4, unit: 15,
-          requires: [.contacts]),
+          requires: [.contacts], habit: .textShare),
         t("join-community", .medium, .animate, .operation("social.community_joined"), base: 1, min: 1, max: 1, unit: 15),
-        t("long-chat", .hard, .animate, .axis(.textMessage), base: 10, min: 3, max: 40, unit: 12),
-        t("publish-posts", .hard, .animate, .axis(.post), base: 2, min: 2, max: 3, unit: 950),
+        t("long-chat", .hard, .animate, .axis(.textMessage), base: 10, min: 3, max: 40, unit: 12, habit: .text),
+        t("publish-posts", .hard, .animate, .axis(.post), base: 2, min: 2, max: 3, unit: 950,
+          habit: MissionHabit("content.post")),
         t("publish-reel", .hard, .animate, .reelPublished, base: 1, min: 1, max: 1, unit: 1840),
-        t("voice-comments", .hard, .animate, .axis(.audioComment), base: 2, min: 1, max: 3, unit: 150),
+        t("voice-comments", .hard, .animate, .axis(.audioComment), base: 2, min: 1, max: 3, unit: 150,
+          habit: MissionHabit("comment.audio")),
         t("reply-conversations-wide", .hard, .animate, .replyDistinctConversations, base: 6, min: 2, max: 8, unit: 15,
-          requires: [.activeConversations]),
+          requires: [.activeConversations], habit: .textShare),
         t("gold-reply-conversations", .gold, .animate, .replyDistinctConversations, base: 8, min: 3, max: 12, unit: 15,
-          requires: [.activeConversations]),
+          requires: [.activeConversations], habit: .textShare),
         t("gold-replies-received", .gold, .animate, .repliesReceivedDistinctAuthors, base: 4, min: 2, max: 6, unit: 25,
           requires: [.activeConversations]),
 
-        t("send-voice", .easy, .courage, .axis(.audioMessage), base: 1, min: 1, max: 5, unit: 20),
+        t("send-voice", .easy, .courage, .axis(.audioMessage), base: 1, min: 1, max: 5, unit: 20,
+          habit: MissionHabit("content.audio_message")),
         t("write-someone-new", .medium, .courage, .axis(.privateConversation), base: 1, min: 1, max: 3, unit: 20),
         t("start-conversation", .medium, .courage, .conversationStarted, base: 1, min: 1, max: 2, unit: 25),
         t("community-hello", .medium, .courage, .axis(.communityConversation), base: 1, min: 1, max: 2, unit: 20,
@@ -274,7 +287,8 @@ public enum GameMissions {
 
         t("create-invite-link", .easy, .reach, .operation("social.affiliate_link_created"), base: 1, min: 1, max: 1,
           unit: 10),
-        t("share-link", .medium, .reach, .axis(.share), base: 1, min: 1, max: 3, unit: 30),
+        t("share-link", .medium, .reach, .axis(.share), base: 1, min: 1, max: 3, unit: 30,
+          habit: MissionHabit("social.share")),
         t("invite-contact", .medium, .reach, .operation("social.email_invite"), base: 1, min: 1, max: 3, unit: 20),
         t("invite-joined", .gold, .reach, .axis(.inviteJoined), base: 1, min: 1, max: 1, unit: 400, weight: 1),
     ]

@@ -134,7 +134,7 @@ describe('ce qui voyage AVEC une pièce porte aussi ses variantes AVIF (#11262)'
   });
 
   it('le transfert recopie les variantes AVIF avec les octets qu’il partage', () => {
-    const copy = copiedAttachmentFields({ fileName: 'p.jpg', originalName: 'p.jpg', mimeType: 'image/jpeg', fileSize: 1, filePath: '2026/10/u/p.jpg', fileUrl: '2026/10/u/p.jpg', avifVariants } as never);
+    const copy = copiedAttachmentFields({ fileName: 'p.jpg', originalName: 'p.jpg', mimeType: 'image/jpeg', fileSize: 1, filePath: '2026/10/u/p.jpg', fileUrl: '2026/10/u/p.jpg', avifVariants } as never, 'broadcast');
     expect(copy.avifVariants).toEqual(avifVariants);
   });
 });

@@ -160,25 +160,7 @@ extension CallView {
                     .accessibilityValue(callManager.spokenDuration)
             }
 
-            if callManager.canRetryCall {
-                // Transient failure — offer a one-tap re-dial (parité web/Android).
-                Button {
-                    callManager.outgoingDial.retryCall()
-                } label: {
-                    Label(
-                        String(localized: "call.action.retry", defaultValue: "Réessayer", bundle: .main),
-                        systemImage: "arrow.clockwise"
-                    )
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, MeeshySpacing.xxl)
-                    .padding(.vertical, MeeshySpacing.md)
-                    .frame(minHeight: 44)
-                    .adaptiveGlassProminent(in: Capsule(), tint: MeeshyColors.success)
-                }
-                .padding(.top, MeeshySpacing.sm)
-                .accessibilityLabel(String(localized: "call.action.retry", defaultValue: "Réessayer", bundle: .main))
-            }
+            CallEndedActions(callManager: callManager)
 
             Spacer()
         }

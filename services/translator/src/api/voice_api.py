@@ -10,7 +10,7 @@ Endpoints:
 - Admin: metrics, queue, A/B testing, health
 """
 
-from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Query, Header, BackgroundTasks
+from fastapi import APIRouter, Depends, File, UploadFile, Form, HTTPException, Query, Header, BackgroundTasks
 from fastapi.responses import FileResponse, StreamingResponse, Response
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
@@ -24,6 +24,7 @@ from pathlib import Path
 from datetime import datetime
 from enum import Enum
 
+from api.service_auth import require_service_token
 from utils.served_time import served_utc
 from utils.voice_cache_guard import (
     INVALID_USER_ID_DETAIL,
@@ -225,7 +226,7 @@ def create_voice_api_router(
         voice_analyzer: Service d'analyse vocale
         analytics_service: Service d'analytics
     """
-    router = APIRouter(prefix="/api/v1", tags=["Voice"])
+    router = APIRouter(prefix="/api/v1", tags=["Voice"], dependencies=[Depends(require_service_token)])
 
     # Répertoires
     UPLOAD_DIR = Path(os.getenv('UPLOAD_DIR', './uploads'))

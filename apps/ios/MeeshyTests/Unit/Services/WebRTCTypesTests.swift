@@ -1400,8 +1400,33 @@ final class CallStatsReducerTests: XCTestCase {
             "codecId that has no matching 'codec' entry in the same report → nil")
     }
 
-    func test_reduce_codec_usesFirstInboundRTPCodecId() {
-        // When multiple inbound-rtp entries have different codecIds, the first wins.
+    func test_reduce_codec_segmentAfterFirstSlash_otherwiseNil() {
+        // #20829 — the same rule as the web `subtype` and Android `codecName`.
+        func codecOf(_ mimeType: String) -> String? {
+            CallStats.reduce(entries: [
+                inboundRTP(kind: "audio", codecId: "C"),
+                codec(id: "C", mimeType: mimeType),
+            ]).codec
+        }
+        XCTAssertEqual(codecOf("audio/opus"), "opus")
+        XCTAssertEqual(codecOf("video/VP8"), "VP8")
+        XCTAssertNil(codecOf("opus"))
+        XCTAssertNil(codecOf("audio/"))
+        XCTAssertNil(codecOf("audio//x"))
+        XCTAssertEqual(codecOf("video/VP8/extra"), "VP8")
+        XCTAssertNil(codecOf(""))
+        XCTAssertEqual(codecOf("/opus"), "opus")
+        // #20861 — the `/` is found among unicode scalars, never graphemes: a combining
+        // accent after it must not hide it (web splits UTF-16, Android scans chars).
+        XCTAssertEqual(codecOf("audio/\u{301}opus"), "\u{301}opus")
+        // The SECOND `/` is a scalar too: an accent after it must not glue it to the name,
+        // and a prepended mark before the first `/` must not hide it.
+        XCTAssertEqual(codecOf("audio/opus/\u{301}"), "opus")
+        XCTAssertEqual(codecOf("\u{600}/opus"), "opus")
+    }
+
+    func test_reduce_codec_usesTheFirstInboundRTPOfTheStreamOrder() {
+        // #20221 — several inbound-rtp entries: the first of the stream order wins (audio first, then smallest id).
         let entries: [CallStats.RawEntry] = [
             inboundRTP(id: "I01", kind: "audio", codecId: "C_opus"),
             inboundRTP(id: "I02", kind: "video", codecId: "C_h264"),
@@ -1410,7 +1435,7 @@ final class CallStatsReducerTests: XCTestCase {
         ]
         let stats = CallStats.reduce(entries: entries)
         XCTAssertEqual(stats.codec, "opus",
-            "primaryCodecId is set by the first inbound-rtp entry that has a non-nil codecId")
+            "the codec is read on the first inbound-rtp of the stream order (audio first, then smallest id), never the report's order")
     }
 
     // MARK: - Combined scenario

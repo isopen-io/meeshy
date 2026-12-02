@@ -8,6 +8,7 @@ import me.meeshy.sdk.model.MediaAttachmentWire
 import me.meeshy.sdk.model.MessageTranscriptionFiche
 import me.meeshy.sdk.model.TranscribeRequest
 import me.meeshy.sdk.model.UploadedMedia
+import me.meeshy.sdk.model.media.UploadProvenance
 import me.meeshy.sdk.model.toUploadedMedia
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.MediaApi
@@ -44,6 +45,10 @@ object MediaUpload {
     fun destinationPart(conversationId: String): MultipartBody.Part =
         MultipartBody.Part.createFormData(DESTINATION_FIELD_NAME, conversationId)
 
+    /** #21177 — `metadata_<i>` : ce que la pièce de rang [index] déclare de sa naissance ; rien quand elle ne déclare rien. */
+    fun metadataPart(index: Int, provenance: UploadProvenance): MultipartBody.Part? =
+        provenance.multipartMetadata()?.let { MultipartBody.Part.createFormData("metadata_$index", it) }
+
     /** Builds the multipart `files` part for [item] with resolved name + content type, streamed from its source (#13551). */
     fun formPart(item: MediaUploadItem, onProgress: ((sent: Long, total: Long) -> Unit)? = null): MultipartBody.Part {
         val raw = item.requestBody(mimeType(item.mimeType).toMediaTypeOrNull())
@@ -71,6 +76,7 @@ class MediaRepository @Inject constructor(
     suspend fun upload(
         items: List<MediaUploadItem>,
         conversationId: String? = null,
+        provenance: UploadProvenance = UploadProvenance.NONE,
         onProgress: ((sent: Long, total: Long) -> Unit)? = null,
     ): NetworkResult<List<UploadedMedia>> {
         if (items.isEmpty()) return NetworkResult.Success(emptyList())
@@ -83,7 +89,8 @@ class MediaRepository @Inject constructor(
                 }
             }
             val destination = conversationId?.takeIf { it.isNotBlank() }?.let(MediaUpload::destinationPart)
-            val parts = listOfNotNull(destination) + clean.map { (sent, _) -> MediaUpload.formPart(sent, onProgress) }
+            val parts = listOfNotNull(destination) + clean.map { (sent, _) -> MediaUpload.formPart(sent, onProgress) } +
+                clean.indices.mapNotNull { MediaUpload.metadataPart(it, provenance) }
             val result = apiCall { mediaApi.upload(parts) }
             if (result is NetworkResult.Success) seed(clean.map { (sent, _) -> sent }, result.data.attachments)
             return result.map { response -> response.attachments.mapNotNull { it.toUploadedMedia() } }

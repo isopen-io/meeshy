@@ -51,6 +51,7 @@ struct UniversalComposerBar: View {
     /// conteneur : l'hôte en devient propriétaire (il le déplace ou le
     /// supprime). Un `.text` est destiné au champ de saisie de l'hôte.
     var onIngest: (([ComposerIngest]) -> Void)? = nil
+    var pasteSink: ComposerPasteSink? = nil
 
     // MARK: - Configuration
 
@@ -155,6 +156,7 @@ struct UniversalComposerBar: View {
     let externalIsRecording: Bool
     let externalRecordingDuration: TimeInterval
     var externalAudioLevels: [CGFloat]? = nil
+    var recordingLimit: TimeInterval? = nil
 
     // MARK: - External content flag
 

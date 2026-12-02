@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MINT_CEREMONY_GLORY_READ_MS,
   MINT_CEREMONY_PARTICLE_BUDGET,
   MINT_CEREMONY_STRIKE_READY_MS,
   mintCeremonyPlan,
@@ -70,10 +71,41 @@ describe('la cérémonie de la frappe : la frappe arrive en dernier', () => {
     expect(mintCeremonyPlan({ edition: 'silver', mode: 'normal' }).phases.ancestors).toBeNull();
   });
 
-  it('les durées de la maquette : argent ≈ 8 s, l’or rejoint l’Héritage vers 9,5 s, le prisme vers 10 s', () => {
-    expect(mintCeremonyPlan({ edition: 'silver', mode: 'normal' }).endMs).toBe(8040);
+  it('les durées de la maquette : l’or rejoint l’Héritage vers 9,5 s, le prisme vers 10 s ; l’argent se ferme vers 9,6 s, le pas vers le rang lu', () => {
+    expect(mintCeremonyPlan({ edition: 'silver', mode: 'normal' }).endMs).toBe(9590);
     expect(span(mintCeremonyPlan({ edition: 'gold', mode: 'normal' }), 'flight').toMs).toBe(9490);
     expect(span(mintCeremonyPlan({ edition: 'prism', mode: 'normal' }), 'flight').toMs).toBe(9540);
+  });
+});
+
+describe('le pas vers le rang suivant se lit (#19861)', () => {
+  it('une ligne d’environ trente-cinq signes : la gloire reste au moins 2,4 s à l’écran', () => {
+    expect(MINT_CEREMONY_GLORY_READ_MS).toBeGreaterThanOrEqual(2400);
+  });
+
+  for (const edition of ['silver', 'gold', 'prism'] as const) {
+    it(`${edition} : la gloire monte à l’arrivée dans l’Héritage et dure le temps de se lire, puis la scène se ferme`, () => {
+      const plan = mintCeremonyPlan({ edition, mode: 'normal' });
+      const glory = span(plan, 'glory');
+      expect(glory.fromMs).toBe(span(plan, 'flight').toMs - 200);
+      expect(glory.toMs - glory.fromMs).toBe(MINT_CEREMONY_GLORY_READ_MS);
+      expect(plan.endMs).toBe(glory.toMs + 150);
+    });
+  }
+
+  it('une réponse tardive décale la gloire sans la raccourcir', () => {
+    const glory = span(mintCeremonyPlan({ edition: 'gold', mode: 'normal', answeredAtMs: 7000 }), 'glory');
+    expect(glory.toMs - glory.fromMs).toBe(MINT_CEREMONY_GLORY_READ_MS);
+  });
+
+  it('réduire les animations : la gloire paraît avec la pièce et reste jusqu’à la fin', () => {
+    const plan = mintCeremonyPlan({ edition: 'silver', mode: 'reduced', answeredAtMs: 900 });
+    expect(span(plan, 'glory')).toEqual({ fromMs: span(plan, 'reveal').fromMs, toMs: plan.endMs });
+    expect(plan.endMs - span(plan, 'reveal').toMs).toBeGreaterThanOrEqual(MINT_CEREMONY_GLORY_READ_MS);
+  });
+
+  it('un refus ne montre aucune gloire', () => {
+    expect(mintCeremonyPlan({ edition: 'gold', mode: 'refused', answeredAtMs: 2000 }).phases.glory).toBeNull();
   });
 });
 

@@ -132,6 +132,15 @@ data class MeeshyMessageAttachment(
      * capture », la lecture juste — l'absence ne peut pas valoir capture.
      */
     val capturedInApp: Boolean = false,
+    /** Comment la pièce est née (#21177) ; `null` = inconnue. */
+    @Serializable(with = TolerantWireStringSerializer::class)
+    val origin: String? = null,
+    /** La nature d'un audio (#21179) ; `null` = repli du client. */
+    @Serializable(with = TolerantWireStringSerializer::class)
+    val audioKind: String? = null,
+    /** L'appel manqué qu'une messagerie suit (#21180), servi seulement si la passerelle l'a admise ; `null` sinon. */
+    @Serializable(with = TolerantWireStringSerializer::class)
+    val voicemailCallId: String? = null,
     /**
      * Effets de la pièce (confettis, flou animé…), miroir `attachment`-level de
      * `MeeshyMessage.effectFlags`. Absent avant ce champ : une ligne ancienne décode

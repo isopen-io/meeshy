@@ -145,6 +145,9 @@
     <string name="pack_shop_owned">مملوك</string>
     <string name="pack_shop_remove">إزالة</string>
     <string name="pack_shop_retry">إعادة المحاولة</string>
+    <string name="pack_shop_short_earn">سكّ ميشيز</string>
+    <string name="pack_shop_short_many">ينقصك %1$s من ميشيز</string>
+    <string name="pack_shop_short_one">ينقصك 1 من ميشيز</string>
     <string name="privacy_analytics">التحليلات</string>
     <string name="privacy_calls_non_contacts">مكالمات من خارج جهات الاتصال</string>
     <string name="privacy_last_seen">آخر تسجيل دخول</string>
@@ -223,6 +226,9 @@
     <string name="sessions_timezone">المنطقة الزمنية: %1$s</string>
     <string name="sessions_unknown_device">جهاز غير معروف</string>
     <string name="settings_about_meeshy">Meeshy</string>
+    <string name="settings_account_row_current">الحساب الحالي</string>
+    <string name="settings_account_row_signed_in">متصل</string>
+    <string name="settings_accounts_add">إضافة حساب</string>
     <string name="settings_active_sessions">الجلسات النشطة</string>
     <string name="settings_back">رجوع</string>
     <string name="settings_blocked_users">المستخدمون المحظورون</string>
@@ -297,6 +303,8 @@
     <string name="settings_share_links">روابط المشاركة</string>
     <string name="settings_starred_messages">الرسائل المفضّلة</string>
     <string name="settings_storage">التخزين</string>
+    <string name="settings_switch_account_message">انتقل من حساب إلى آخر دون تسجيل الخروج.</string>
+    <string name="settings_switch_account_title">تبديل الحساب</string>
     <string name="settings_terms_of_service">شروط الاستخدام</string>
     <string name="settings_theme">المظهر</string>
     <string name="settings_theme_dark">داكن</string>

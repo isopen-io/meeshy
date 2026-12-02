@@ -572,6 +572,7 @@ const PENDING_CLIENT_ENTRIES = {
   // Les entrées d'un lien de communauté (#19429, besoin #19290) : la fiche iOS `Lien-Communaute` les lira.
   'CommunitiesEndpoint.byIdEntriesStats': { issue: 19429, reason: 'GET /communities/:id/entries/stats — « N entrées par ce lien », « N cette semaine », la série sur 30 jours' },
   // Routes déjà servies par cette branche (#19375, #19394, chantier #18857), dont l'énumération Swift n'avait pas été régénérée.
+  'RelationsEndpoint.byUserIdBloodBundle': { issue: 20408, reason: 'PUT /relations/:userId/blood-bundle — l\'accord au palier d\'un Sang déjà scellé (carte B, #20362), que l\'écran du Sang iOS appellera' },
   'RelationsEndpoint.summary': { issue: 19375, reason: 'GET /relations/summary — la rangée « Mes cercles » (iOS)' },
   'UsersEndpoint.byIdHighlights': { issue: 19394, reason: 'GET /users/:id/highlights — le rail « À la une » de la fiche (iOS)' },
   'UsersEndpoint.meHighlights': { issue: 19394, reason: 'GET · POST /users/me/highlights — mes albums à la une (iOS)' },
@@ -606,9 +607,21 @@ const PENDING_CLIENT_ENTRIES = {
   // le SDK et l'app iOS (§ 10, lots 3 et 4), portés par #18906.
   'E2EeEndpoint.devicesSelfVerifications': { issue: 18906, reason: 'POST|GET /e2ee/devices/self/verifications — déposer et relire les messages de comparaison, appelés par le SDK iOS de la confirmation par code' },
   'E2EeEndpoint.devicesSelfVerificationsAck': { issue: 18906, reason: 'POST /e2ee/devices/self/verifications/ack — accuser les messages de comparaison lus, même lot iOS' },
+  // Fermer une SÉLECTION de sessions (#21181, chapeau #21178) : la passerelle sert les deux routes avant le lot iOS
+  // (#21185) ; la sélection d'un membre côté équipe vit d'abord à la console web (#21183).
+  'AuthEndpoint.sessionsRevoke': { issue: 21185, reason: 'POST /auth/sessions/revoke — fermer les sessions cochées de son compte (iOS)' },
+  'AdminEndpoint.usersByUserIdSessionsRevoke': { issue: 21183, reason: 'POST /admin/users/:userId/sessions/revoke — « Fermer la sélection » sur les sessions d’un membre (console web d’abord)' },
+  // Les sondages (#12638) : la passerelle sert les quatre routes et le web les appelle (#12639) ; iOS les lira
+  // dans #12640.
+  'ConversationsEndpoint.byIdPolls': { issue: 12640, reason: 'POST /conversations/:id/polls — composer un sondage (iOS)' },
+  'ConversationsEndpoint.byIdMessagesByMessageIdPoll': { issue: 12640, reason: 'GET /conversations/:id/messages/:messageId/poll — lire les résultats d’un sondage (iOS)' },
+  'ConversationsEndpoint.byIdMessagesByMessageIdPollVote': { issue: 12640, reason: 'POST …/poll/vote — voter dans le fil (iOS)' },
+  'ConversationsEndpoint.byIdMessagesByMessageIdPollClose': { issue: 12640, reason: 'POST …/poll/close — clore son sondage (iOS)' },
 };
 
-const BASELINE_DEAD_ENTRIES = 326;
+// 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation
+// présentée, `GameService.acknowledgePhotoMomentsPresented`).
+const BASELINE_DEAD_ENTRIES = 325;
 
 const CATALOG_ENUM_RE = /public enum ([A-Za-z0-9_]+)\s*:\s*MeeshyEndpoint\b/;
 // Une déclaration de cas n'a jamais de point après `case` ; une branche de

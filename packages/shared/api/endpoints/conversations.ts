@@ -96,6 +96,15 @@ export const byIdMessagesByMessageIdConsume = (id: string, messageId: string): s
 /** PUT · DELETE /api/v1/conversations/:id/messages/:messageId/pin */
 export const byIdMessagesByMessageIdPin = (id: string, messageId: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/pin`;
 
+/** GET /api/v1/conversations/:id/messages/:messageId/poll */
+export const byIdMessagesByMessageIdPoll = (id: string, messageId: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/poll`;
+
+/** POST /api/v1/conversations/:id/messages/:messageId/poll/close */
+export const byIdMessagesByMessageIdPollClose = (id: string, messageId: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/poll/close`;
+
+/** PUT · DELETE /api/v1/conversations/:id/messages/:messageId/poll/vote */
+export const byIdMessagesByMessageIdPollVote = (id: string, messageId: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/poll/vote`;
+
 /** POST /api/v1/conversations/:id/messages/capture */
 export const byIdMessagesCapture = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/messages/capture`;
 
@@ -134,6 +143,9 @@ export const byIdParticipantsByUserIdUnban = (id: string, userId: string): strin
 
 /** GET /api/v1/conversations/:id/pinned-messages */
 export const byIdPinnedMessages = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/pinned-messages`;
+
+/** POST /api/v1/conversations/:id/polls */
+export const byIdPolls = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/polls`;
 
 /** GET /api/v1/conversations/:id/reactions */
 export const byIdReactions = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/reactions`;

@@ -1,4 +1,5 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { QueryClient } from '@tanstack/react-query';
 
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 
@@ -6,11 +7,20 @@ import { translateCircles } from '@/lib/i18n-circles-catalog';
 import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { SharedLocation } from '@/lib/api/shared-locations';
+import { spreadPins, type ScreenPoint } from '@/lib/map/fan';
 import { metersToPixels, screenPoint, tilesCovering, TILE_SIZE, type MapView } from '@/lib/map/slippy';
+import { appQueryClient } from '@/lib/api/query-client';
+import { pinLifeLabel, usePinLife } from '@/lib/shared-locations/pin-life';
+import { usePhoneUnreachableLasting } from '@/lib/phone-reachability/use-phone-reachability';
+import { createLongHold, type HoldSchedule, type LongHold } from '@/lib/talkie/talkie-long-hold';
+import type { TalkiePressMode } from '@/lib/talkie/talkie-sender';
+import { talkieOfferedAt } from '@/routes/user-profile-talkie';
 
 import { Avatar } from './avatar';
 import { MeeshyAvatarMorph } from './kit/meeshy-avatar-morph';
 import { MeeshyMapPin } from './kit/meeshy-map-pin';
+import { InactivityGlyph } from './inactivity-glyph';
+import { PhoneCallGlyph } from './phone-call-glyph';
 
 /**
  * **LA CARTE DES POSITIONS PARTAGÉES, SA VUE** (#16984) — le web REÇOIT les positions de
@@ -28,7 +38,20 @@ import { MeeshyMapPin } from './kit/meeshy-map-pin';
  *   cercle servi (serveur antérieur), l'épingle reste neutre : aucun client ne le recalcule.
  * - **Accessible** : la carte est un `application` focalisable (flèches = glisser, + / − =
  *   zoom) ; la LISTE dit la même chose que les épingles, pour qui n'a pas la carte.
- * - **Pure** : l'état (vue, positions, noms) est tenu par `shared-locations-map.tsx`.
+ * - **Personne ne cache personne** (#19883) : des épingles qui se recouvrent (toutes au même
+ *   centre à la précision « ville ») s'ouvrent en éventail autour du point servi ; le flou
+ *   reste centré sur ce point, et chaque épingle garde le cercle de SA personne.
+ * - **Chaque épingle dit ce que vit la personne** (#19888, iso iOS #19885) : son écoute, sa batterie, son téléphone
+ *   injoignable, « En appel » et l'alerte d'inactivité, lus dans leur cache tels que servis à ce lecteur, et dits
+ *   dans le nom de l'épingle. Rien de servi : l'épingle d'avant.
+ * - **Appui long sur un Proche ou un Sang ⇒ talkie** (#19888, iso `TalkieLongHoldModifier` iOS #19885) : un toucher
+ *   choisit toujours la personne ; tenu au-delà de 350 ms, l'appui ouvre la voix, qui part tant que le doigt (ou
+ *   Espace) reste posé, et le relâcher ne choisit personne. Le cercle est celui que le SERVEUR a jugé pour moi ; sous
+ *   Proche, sans cercle servi ou sans talkie tenu par l'hôte, l'épingle d'avant. Le serveur rejuge à chaque appui.
+ * - **La liste se range** (#19888, iso « Autour de toi » iOS #19885) : un bouton la range pour libérer la carte et la
+ *   rappelle ; il dit son état (`aria-expanded`) et ce qu'il commande. Ranger ne retire aucune épingle.
+ * - **Pure** : l'état (vue, positions, noms) est tenu par `shared-locations-map.tsx` ; la vie des personnes, par
+ *   les caches de leurs signaux, que la carte observe sans jamais rien demander.
  */
 
 export type SharedLocationPerson = {
@@ -57,16 +80,34 @@ export type SharedLocationsMapViewProps = {
   readonly onSelect?: (userId: string) => void;
   /** Ce qui se dit de la personne choisie, posé SOUS la carte et non par-dessus : la carte reste manipulable. */
   readonly detail?: ReactNode;
+  /** Le cache des signaux de vie (batterie, téléphone, appel, inactivité) ; celui de l'app par défaut. */
+  readonly client?: QueryClient;
+  /** Le talkie que tient l'hôte (#19888) ; absent, l'appui long ne fait rien. */
+  readonly talkie?: SharedLocationsMapTalkie | undefined;
+  /** La liste rangée par l'hôte (#19888) ; sans `onToggleList`, elle reste ouverte et ne se range pas. */
+  readonly listFolded?: boolean;
+  readonly onToggleList?: () => void;
+};
+
+/** Ce qu'une épingle demande au talkie de l'hôte : parler à quelqu'un, se taire. `schedule` : le minuteur du seuil. */
+export type SharedLocationsMapTalkie = {
+  readonly press: (userId: string, mode: TalkiePressMode) => void;
+  readonly release: () => void;
+  /** Le talkie a été refusé à cette personne (`TALKIE_NOT_ALLOWED`) : son épingle ne le propose plus. */
+  readonly offers?: (userId: string) => boolean;
+  readonly schedule?: HoldSchedule;
 };
 
 const TILE_URL = (z: number, x: number, y: number): string => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 /** Les libellés SANS paramètre : `translateCircles` exige les siens, et une union de clés ne les lui donne pas. */
-type PlainKey = 'positions.failed' | 'positions.retry' | 'positions.offline' | 'positions.map.a11y' | 'positions.zoomIn' | 'positions.zoomOut' | 'positions.attribution' | 'positions.empty' | 'positions.list.title' | 'positions.cannotEmit';
+type PlainKey = 'positions.failed' | 'positions.retry' | 'positions.offline' | 'positions.map.a11y' | 'positions.zoomIn' | 'positions.zoomOut' | 'positions.attribution' | 'positions.empty' | 'positions.list.title' | 'positions.list.fold' | 'positions.list.show' | 'positions.cannotEmit';
 const PIN_SIZE = 56;
 const PIN_AVATAR = 48;
 /** Sous ce diamètre le cercle ne se voit pas : l'épingle suffit (position exacte). */
 const MIN_VISIBLE_BLUR = 16;
 const KEY_PAN_PIXELS = 80;
+/** Deux épingles plus proches que leur diamètre se recouvrent : elles s'écartent d'au moins cela. */
+const FAN_DISTANCE = PIN_SIZE + 4;
 /** Un bouton posé sur la carte (épingle, zoom) garde son toucher : la carte capture le pointeur pour glisser, et un
  * pointeur capturé enverrait le clic à la carte, jamais au bouton. Glisser part donc du fond de carte. */
 const keepsItsTouch = (event: { stopPropagation(): void }): void => event.stopPropagation();
@@ -82,23 +123,106 @@ export function rowText({ language, location, person, formatTime }: { readonly l
   return byPrecision[location.precision]();
 }
 
+const isOnMap = (at: ScreenPoint, view: MapView): boolean => at.x >= 0 && at.y >= 0 && at.x <= view.width && at.y <= view.height;
+
+const LIFE_GLYPH = 12;
+
+/** « En appel » et l'inactivité, posés en haut à gauche de l'épingle, hors de la découpe ronde de l'avatar ; muets, l'épingle les dit. */
+function PinLifeMarks({ call, inactivity }: { readonly call: boolean; readonly inactivity: boolean }) {
+  if (!call && !inactivity) return null;
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute left-0 top-0 flex gap-0.5" style={{ zIndex: 2 }}>
+      {inactivity ? (
+        <span data-pin-life="inactivity" className="grid place-items-center rounded-full p-0.5" style={{ backgroundColor: 'var(--color-surface)', color: 'var(--color-error)' }}>
+          <InactivityGlyph responded={false} size={LIFE_GLYPH} />
+        </span>
+      ) : null}
+      {call ? (
+        <span data-pin-life="call" className="grid place-items-center rounded-full p-0.5" style={{ backgroundColor: 'var(--color-surface)', color: 'var(--color-ok)' }}>
+          <PhoneCallGlyph active size={LIFE_GLYPH} />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+const HOLD_KEY = ' ';
+
+/** L'appui long de l'épingle : un minuteur par épingle, fermé quand elle s'en va. */
+function usePinHold(talkie: SharedLocationsMapTalkie | undefined, userId: string, mode: TalkiePressMode): { readonly hold: LongHold; readonly holding: boolean } {
+  const [holding, setHolding] = useState(false);
+  const latest = useRef({ talkie, userId, mode });
+  latest.current = { talkie, userId, mode };
+  const schedule = talkie?.schedule;
+  const hold = useMemo(
+    () =>
+      createLongHold({
+        onHold: () => {
+          setHolding(true);
+          latest.current.talkie?.press(latest.current.userId, latest.current.mode);
+        },
+        onRelease: () => {
+          setHolding(false);
+          latest.current.talkie?.release();
+        },
+        ...(schedule === undefined ? {} : { schedule }),
+      }),
+    [schedule],
+  );
+  useEffect(() => () => hold.cancel(), [hold]);
+  return { hold, holding };
+}
+
+/** Les gestes du talkie, posés sur le conteneur de l'épingle : le bouton garde son toucher, que l'appui long avale. */
+const holdHandlers = (hold: LongHold) => ({
+  onPointerUp: () => void hold.up(),
+  onPointerCancel: () => hold.cancel(),
+  onPointerLeave: () => hold.cancel(),
+  onBlur: () => hold.cancel(),
+  onKeyDown: (event: { readonly key: string; readonly repeat: boolean }) => {
+    if (event.key === HOLD_KEY && !event.repeat) hold.down();
+  },
+  onKeyUp: (event: { readonly key: string }) => {
+    if (event.key === HOLD_KEY) void hold.up();
+  },
+  onClickCapture: (event: { stopPropagation(): void; preventDefault(): void }) => {
+    if (!hold.swallowsTap()) return;
+    event.stopPropagation();
+    event.preventDefault();
+  },
+  onContextMenu: (event: { preventDefault(): void }) => event.preventDefault(),
+});
+
 function Pin({
   location,
   text,
   person,
   view,
+  pinAt,
   selected,
   onSelect,
+  language,
+  client,
+  talkie,
 }: {
+  readonly language: InterfaceLanguage;
+  readonly client: QueryClient;
+  readonly talkie: SharedLocationsMapTalkie | undefined;
   readonly location: SharedLocation;
   readonly text: string;
   readonly person: SharedLocationPerson;
   readonly view: MapView;
+  /** Là où l'épingle se pose : le point servi, ou sa place dans l'éventail. */
+  readonly pinAt: ScreenPoint;
   readonly selected: boolean;
   readonly onSelect: ((userId: string) => void) | undefined;
 }) {
+  const life = usePinLife(location.userId, language, client);
+  const mode: TalkiePressMode = usePhoneUnreachableLasting(location.userId, client) ? 'voice-message' : 'talkie';
+  const talks = talkie !== undefined && onSelect !== undefined && talkieOfferedAt(location.circle) && (talkie.offers?.(location.userId) ?? true);
+  const { hold, holding } = usePinHold(talks ? talkie : undefined, location.userId, mode);
   const at = screenPoint(location, view);
-  if (at.x < 0 || at.y < 0 || at.x > view.width || at.y > view.height) return null;
+  if (!isOnMap(at, view)) return null;
   const blur = Math.round(metersToPixels(location.radiusMeters, location.latitude, view.zoom) * 2);
   return (
     <>
@@ -120,12 +244,30 @@ function Pin({
       ) : null}
       <span
         data-shared-location-pin={location.userId}
-        onPointerDown={keepsItsTouch}
-        className="absolute grid place-items-center"
-        style={{ left: at.x - PIN_SIZE / 2, top: at.y - PIN_SIZE / 2, width: PIN_SIZE, height: PIN_SIZE, zIndex: selected ? 1 : 0 }}
+        data-talkie-holding={holding ? '' : undefined}
+        onPointerDown={(event) => {
+          keepsItsTouch(event);
+          if (talks) hold.down();
+        }}
+        {...(talks ? holdHandlers(hold) : {})}
+        className="absolute grid place-items-center transition-transform motion-reduce:transition-none"
+        style={{
+          left: pinAt.x - PIN_SIZE / 2,
+          top: pinAt.y - PIN_SIZE / 2,
+          width: PIN_SIZE,
+          height: PIN_SIZE,
+          zIndex: selected || holding ? 1 : 0,
+          transform: holding ? 'scale(1.12)' : undefined,
+          touchAction: talks ? 'none' : undefined,
+          WebkitTouchCallout: talks ? 'none' : undefined,
+        }}
       >
+        <PinLifeMarks call={life.call !== undefined} inactivity={life.inactivity !== undefined} />
         <MeeshyMapPin
-          label={text}
+          label={pinLifeLabel(text, life)}
+          {...(talks
+            ? { hint: translateCircles(language, mode === 'voice-message' ? 'talkie.send.leaveVoice.a11y' : 'talkie.send.hold.a11y', { name: person.name ?? translateCircles(language, 'positions.someone') }) }
+            : {})}
           isSelected={selected}
           precision="exact"
           {...(location.circle === undefined
@@ -146,6 +288,9 @@ function Pin({
               color="var(--color-brand)"
               size={PIN_AVATAR}
               {...(person.presence === undefined ? {} : { presence: person.presence })}
+              {...(life.listening === undefined ? {} : { listening: life.listening })}
+              {...(life.battery === undefined ? {} : { battery: life.battery })}
+              {...(life.unreachable === undefined ? {} : { unreachable: life.unreachable })}
               {...(person.avatar === undefined ? {} : { src: person.avatar })}
               {...(person.name === null ? {} : { name: person.name })}
               redundant
@@ -157,10 +302,26 @@ function Pin({
   );
 }
 
-export function SharedLocationsMapView({ language, locations, view, personOf, formatTime, online, status, onRetry, onZoom, onPan, selectedUserId = null, onSelect, detail = null }: SharedLocationsMapViewProps) {
+/** La ligne de la liste dit ce que dit le nom de l'épingle (#20658) : qui n'a pas la carte entend la même vie. */
+function Row({ userId, text, language, client }: { readonly userId: string; readonly text: string; readonly language: InterfaceLanguage; readonly client: QueryClient }) {
+  const life = usePinLife(userId, language, client);
+  return (
+    <li data-shared-location-row={userId} className="text-body">
+      {pinLifeLabel(text, life)}
+    </li>
+  );
+}
+
+export function SharedLocationsMapView({ language, locations, view, personOf, formatTime, online, status, onRetry, onZoom, onPan, selectedUserId = null, onSelect, detail = null, client = appQueryClient, talkie, listFolded = false, onToggleList }: SharedLocationsMapViewProps) {
   const t = (key: PlainKey): string => translateCircles(language, key);
+  const listId = useId();
+  const folded = onToggleList !== undefined && listFolded;
   const drag = useRef<{ readonly x: number; readonly y: number } | null>(null);
   const rows = locations.map((location) => ({ location, person: personOf(location.userId) })).map((row) => ({ ...row, text: rowText({ language, ...row, formatTime }) }));
+  const placed = spreadPins(
+    rows.map(({ location }) => ({ id: location.userId, ...screenPoint(location, view) })).filter((pin) => isOnMap(pin, view)),
+    FAN_DISTANCE,
+  );
   const onKeyDown = (event: { readonly key: string; preventDefault(): void }): void => {
     const moves: Readonly<Record<string, readonly [number, number]>> = {
       ArrowLeft: [-KEY_PAN_PIXELS, 0],
@@ -229,7 +390,7 @@ export function SharedLocationsMapView({ language, locations, view, personOf, fo
           />
         ))}
         {rows.map(({ location, person, text }) => (
-          <Pin key={location.userId} location={location} text={text} person={person} view={view} selected={selectedUserId === location.userId} onSelect={onSelect} />
+          <Pin key={location.userId} location={location} text={text} person={person} view={view} pinAt={placed.get(location.userId) ?? screenPoint(location, view)} selected={selectedUserId === location.userId} onSelect={onSelect} language={language} client={client} talkie={talkie} />
         ))}
         <div className="absolute right-2 top-2 grid gap-2" onPointerDown={keepsItsTouch}>
           {zoomButton(1, 'positions.zoomIn', '+')}
@@ -264,14 +425,27 @@ export function SharedLocationsMapView({ language, locations, view, personOf, fo
           <div aria-busy="true" className="h-6" />
         ) : null
       ) : (
-        <div>
-          <h2 className="text-title font-bold">{t('positions.list.title')}</h2>
-          <ul className="grid gap-2">
-            {rows.map(({ location, text }) => (
-              <li key={location.userId} data-shared-location-row={location.userId} className="text-body">
-                {text}
-              </li>
-            ))}
+        <div className="grid gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-title font-bold">{t('positions.list.title')}</h2>
+            {onToggleList === undefined ? null : (
+              <button
+                type="button"
+                data-shared-locations-fold
+                aria-expanded={!folded}
+                aria-controls={listId}
+                onClick={onToggleList}
+                className="min-h-[44px] rounded-card px-4 font-semibold transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
+                style={{ backgroundColor: 'var(--color-panel)', color: 'var(--color-brand)', border: '1px solid var(--color-border)' }}
+              >
+                {t(folded ? 'positions.list.show' : 'positions.list.fold')}
+              </button>
+            )}
+          </div>
+          <ul id={listId} data-shared-locations-list hidden={folded} className="grid gap-2">
+            {folded
+              ? null
+              : rows.map(({ location, text }) => <Row key={location.userId} userId={location.userId} text={text} language={language} client={client} />)}
           </ul>
         </div>
       )}

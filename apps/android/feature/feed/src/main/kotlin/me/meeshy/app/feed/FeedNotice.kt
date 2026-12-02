@@ -32,6 +32,8 @@ enum class FeedNotice(val isError: Boolean) {
     UNBOOKMARKED(false),
     /** Fermer ou rouvrir les commentaires n'a pas abouti : le menu est revenu à l'état d'avant (#16541). */
     COMMENT_SETTINGS_FAILED(true),
+    /** Le post qu'une carte devait montrer dans le fil n'est plus servi au lecteur (#21338). */
+    CONTENT_UNAVAILABLE(true),
 }
 
 /** Le retour que le fil montre pour une publication que la file de l'appareil a prise, ou n'a pas pu prendre (#13863). */

@@ -133,6 +133,28 @@ extension iPadRootView {
         router.clearPresentedSurfaces { _ in showDeepLink(deepLink) }
     }
 
+    /// Un contenu s'ouvre par la même porte que sur iPhone : le détail du
+    /// post dans la colonne de droite, l'humeur en plein écran (#20211), le
+    /// réel dans son lecteur (#7805, #7806), la story dans le sien — son
+    /// détail n'étant que le repli d'une story expirée ou supprimée (#7807).
+    private func showContent(_ deepLink: DeepLink) {
+        switch deepLink {
+        case .postDetail(let postId):
+            rightPanelRoute = .postDetail(postId)
+        case .mood(let postId):
+            rightPanelRoute = .moodSpotlight(statusId: postId)
+        case .reel(let postId):
+            openReel(postId: postId)
+        case .storyDetail(let postId):
+            Task { @MainActor in
+                await StoryDoor(tray: storyViewModel, viewer: storyViewerCoordinator)
+                    .open(postId: postId) { rightPanelRoute = .postDetail(postId) }
+            }
+        default:
+            break
+        }
+    }
+
     private func showDeepLink(_ deepLink: DeepLink) {
         switch deepLink {
         case .callRequest(let conversationId, let isVideo):
@@ -163,21 +185,8 @@ extension iPadRootView {
             // recreating the same empty view — perceived as an infinite
             // loop.
             navigateToConversationById(id)
-        case .postDetail(let postId):
-            // iPad surfaces the post detail in the right column, matching
-            // the existing post-notification handling above.
-            rightPanelRoute = .postDetail(postId)
-        case .reel(let postId):
-            // Même porte que l'iPhone : le lecteur de réels (#7805, #7806).
-            openReel(postId: postId)
-        case .storyDetail(let postId):
-            // La même porte que l'iPhone (#7807) : le lecteur s'ouvre sur
-            // CETTE story, chargée si le tray l'ignore ; le détail du post
-            // n'est que le repli d'une story expirée ou supprimée.
-            Task { @MainActor in
-                await StoryDoor(tray: storyViewModel, viewer: storyViewerCoordinator)
-                    .open(postId: postId) { rightPanelRoute = .postDetail(postId) }
-            }
+        case .postDetail, .mood, .reel, .storyDetail:
+            showContent(deepLink)
         case .userProfile(let username, let face):
             // Opens the profile sheet over the two-pane layout. Same
             // surface as friend-request notification taps above
@@ -194,8 +203,8 @@ extension iPadRootView {
             rightPanelRoute = .links
         case .hashtag(let tag):
             rightPanelRoute = .hashtagResults(tag: tag)
-        case .community(let id):
-            rightPanelRoute = .communityDetail(id)
+        case .community(let id, let viaLink):
+            rightPanelRoute = .communityDetail(id, viaLink: viaLink)
         case .unreadConversations:
             // Widgets « Non lus » (#7811) : la liste sur le filtre de la puce. Le panneau ouvert la cachait —
             // l'iPhone revient à la racine, l'iPad referme le panneau.
@@ -360,7 +369,7 @@ extension iPadRootView {
 
     func navigateFromNotification(_ ctx: RootView.NotificationNavContext) {
         switch ctx.type {
-        case .newMessage, .legacyNewMessage, .messageReply, .reply, .legacyStoryReply,
+        case .newMessage, .legacyNewMessage, .voicemail, .messageReply, .reply, .legacyStoryReply,
              .messageReaction, .reaction, .legacyMessageReaction,
              .userMentioned, .mention, .legacyMention,
              .translationCompleted, .translationReady, .legacyTranslationReady, .transcriptionCompleted,
@@ -382,6 +391,7 @@ extension iPadRootView {
                 router.deepLinkProfileUser = ProfileSheetUser(userId: senderId, username: ctx.senderUsername ?? senderId)
             }
 
+        case .bloodProximity: if let personMap = ctx.personMap { router.presentPersonMap(personMap) } // Sa carte (#20540)
         case .communityInvite, .communityJoined, .communityLeft,
              .legacyGroupInvite, .legacyGroupJoined, .legacyGroupLeft,
              .memberJoined, .memberLeft, .memberRemoved, .memberPromoted, .memberDemoted, .memberRoleChanged,
@@ -426,12 +436,11 @@ extension iPadRootView {
             openSocialNotification(ctx)
 
         case .achievementUnlocked, .legacyAchievementUnlocked, .streakMilestone, .levelUp, .badgeEarned:
-            // Le palier se CÉLÈBRE d'abord (#5809) — `nil` quand la charge ne dit pas lequel (push) — puis la fiche
-            // de son concept s'ouvre sur son chemin complet (#9564).
+            // Le palier se CÉLÈBRE d'abord (#5809, `nil` sur un push), puis la fiche de son concept s'ouvre (#9564).
             router.pendingEngagementReveal = ctx.reveal
             router.openGame(at: GameNavigationMap.entry(for: ctx.type) ?? .progression)
 
-        case .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow:
+        case .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow, .gameFlameEvening:
             // Une notification du jeu (#9490, #9539) ouvre l'écran que la carte de navigation nomme (#9564).
             router.openGame(at: GameNavigationMap.entry(for: ctx.type) ?? .progression)
 

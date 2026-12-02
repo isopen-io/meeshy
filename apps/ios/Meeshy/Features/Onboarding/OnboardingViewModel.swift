@@ -32,6 +32,8 @@ final class OnboardingViewModel: ObservableObject {
     @Published private(set) var lastReward: OnboardingReward?
     @Published var greetingDraft = ""
     @Published private(set) var greetingState: OnboardingSendState = .idle
+    /// « Réessayer » renvoie le salut COMPOSÉ, sous sa clé (#6915).
+    private let greetingComposition = ComposedMessageSubmitter()
     @Published private(set) var storyState: OnboardingStoryState = .idle
     @Published private(set) var requestedProfileIds: Set<String> = []
     @Published private(set) var failedProfileId: String?
@@ -580,10 +582,13 @@ final class OnboardingViewModel: ObservableObject {
         // la détection du pipeline qui la trouve.
         let declaredLanguage = greetingDraft == composedGreeting ? OnboardingGreeting.contentLanguage : nil
         do {
-            _ = try await messages.send(
-                conversationId: conversationId,
-                request: SendMessageRequest(content: text, originalLanguage: declaredLanguage)
-            )
+            let delivered = try await greetingComposition.submit(text) { clientMessageId in
+                _ = try await messages.send(
+                    conversationId: conversationId,
+                    request: SendMessageRequest(content: text, originalLanguage: declaredLanguage, clientMessageId: clientMessageId)
+                )
+            }
+            guard delivered != nil else { return }
             greetingState = .sent
             producedSomething = true
             let points = await creditedPoints(weight: OnboardingRewards.greeting, served: servedStepRewards?.global)

@@ -23,6 +23,16 @@ export const RELATION_RITUAL_CONSENT_KEYS = ['listeningTitle', 'locationLive', '
 export type RelationRitualConsentKey = (typeof RELATION_RITUAL_CONSENT_KEYS)[number];
 export type RelationRitualConsents = Readonly<Record<RelationRitualConsentKey, boolean>>;
 
+/**
+ * L'accord UNIQUE au palier Sang (#20362, directive porteur du 2026-11-22) : le rituel ne demande
+ * plus quatre interrupteurs mais « j'accepte ce que le Sang ouvre », à la version de la liste qu'on
+ * m'a montrée (`BLOOD_BUNDLE_VERSION`, `@meeshy/shared/utils/blood-bundle`). Le corps à quatre
+ * booléens (`RelationRitualConsents`) reste accepté des anciens clients : il n'écrit aucun accord
+ * au palier, et ses refus restent appliqués (décision B, #20367).
+ */
+export type RelationRitualBundleConsent = { readonly acceptsBloodBundle: true; readonly version: string };
+export type RelationRitualConfirmation = RelationRitualConsents | RelationRitualBundleConsent;
+
 export interface RelationLevelRaisedEventData {
   readonly userId: string;
   readonly level: RelationLevel;
@@ -33,6 +43,11 @@ export interface RelationLevelRaisedEventData {
  * `relation:level-lowered` (#19366) — à la room de L'ACTEUR seulement. `userId` est
  * l'autre ; `grantedByMe` mon nouvel accord ; `effectiveLevel` le lien qui en résulte.
  * Ni cool-down, ni accord de l'autre : ce que mes autres appareils savent déjà lire.
+ *
+ * Les deux niveaux sont la valeur SERVIE, jamais la ligne brute (#20668, #20679) : vers un
+ * compte inutilisable (inactif, supprimé en attente de purge, désactivé), ils valent la vue
+ * fermée que rend `GET /relations/:userId` — `PUBLIC` — comme la réponse HTTP de la baisse.
+ * Un client les recopie tels quels : il ne reconstitue pas un accord que le serveur a fermé.
  */
 export interface RelationLevelLoweredEventData {
   readonly userId: string;

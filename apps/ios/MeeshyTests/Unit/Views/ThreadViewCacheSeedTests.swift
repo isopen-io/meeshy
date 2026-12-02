@@ -52,3 +52,69 @@ final class ThreadViewCacheSeedTests: XCTestCase {
         )
     }
 }
+
+/// **La réponse du fil renvoie la clé de sa COMPOSITION** (#6915).
+///
+/// Un échec rendait le texte au composeur, et le nouvel appui fabriquait une
+/// clé neuve : la copie que le serveur avait peut-être déjà reçue devenait un
+/// doublon. `ThreadView.sendReply` passe par `ThreadReplyDispatcher.submit`,
+/// que ces témoins jouent avec les mêmes doublures que la conversation.
+@MainActor
+final class ThreadReplySubmissionTests: XCTestCase {
+
+    private func makeDispatcher(service: MockMessageService, queue: FakeOfflineMessageQueue, online: Bool = true) -> ThreadReplyDispatcher {
+        ThreadReplyDispatcher(
+            conversationId: "00000000000000000000aa01",
+            parentMessageId: "00000000000000000000bb02",
+            requiresSeal: { false },
+            sendThroughConversation: { _ in .failure(.endToEndUnsealed(.sessionUnavailable)) },
+            messageService: service,
+            offlineQueue: queue,
+            isOnline: { online }
+        )
+    }
+
+    func test_submit_retryAfterFailure_carriesTheComposedKey() async throws {
+        let service = MockMessageService()
+        service.sendResults = [.failure(URLError(.networkConnectionLost))]
+        let dispatcher = makeDispatcher(service: service, queue: FakeOfflineMessageQueue())
+        let composition = ComposedMessageSubmitter()
+        var posed: [String] = []
+
+        do {
+            _ = try await dispatcher.submit("ça marche", composition: composition) { posed.append($0) }
+            XCTFail("l'échec remonte au fil, qui rend le texte au composeur")
+        } catch {}
+        let outcome = try await dispatcher.submit("ça marche", composition: composition) { posed.append($0) }
+
+        XCTAssertEqual(outcome, .sent)
+        XCTAssertEqual(service.sentRequests.map(\.clientMessageId), [posed[0], posed[0]])
+        XCTAssertEqual(posed, [posed[0], posed[0]], "la bulle optimiste reprend la même clé")
+        XCTAssertEqual(service.sentRequests.last?.replyToId, "00000000000000000000bb02")
+    }
+
+    func test_submit_editedReplyAfterFailure_isANewComposition() async throws {
+        let service = MockMessageService()
+        service.sendResults = [.failure(URLError(.networkConnectionLost))]
+        let dispatcher = makeDispatcher(service: service, queue: FakeOfflineMessageQueue())
+        let composition = ComposedMessageSubmitter()
+
+        _ = try? await dispatcher.submit("ça marche", composition: composition)
+        _ = try await dispatcher.submit("ça marche, merci", composition: composition)
+
+        XCTAssertNotEqual(service.sentRequests[0].clientMessageId, service.sentRequests[1].clientMessageId)
+    }
+
+    func test_submit_offline_queuesTheComposedKey() async throws {
+        let service = MockMessageService()
+        let queue = FakeOfflineMessageQueue()
+        let dispatcher = makeDispatcher(service: service, queue: queue, online: false)
+        var posed: [String] = []
+
+        let outcome = try await dispatcher.submit("plus tard", composition: ComposedMessageSubmitter()) { posed.append($0) }
+
+        XCTAssertEqual(outcome, .queued)
+        let queued = await queue.enqueuedItems
+        XCTAssertEqual(queued.map(\.clientMessageId), posed)
+    }
+}

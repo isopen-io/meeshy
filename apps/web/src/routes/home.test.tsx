@@ -83,7 +83,7 @@ describe('/ sur le web, servie par la coquille (#10002)', () => {
     await mount(<HomeScreen />);
     await settle();
     const qr = [...document.querySelectorAll('[data-world-qr]')];
-    expect(qr.length).toBe(2);
+    expect(qr.length).toBe(1);
     expect(qr.every((node) => node.hasAttribute('hidden'))).toBe(true);
     expect(document.querySelector('[data-world-form]')).toBe(null);
     unmountAll();

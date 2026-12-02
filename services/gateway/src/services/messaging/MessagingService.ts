@@ -59,7 +59,9 @@ import { isServerAtRestCiphertextRefusal, isServerAtRestUnavailable } from './se
 import { isE2eeRelayRefusal } from '../e2ee/e2ee-relay-errors';
 import { persistableEncryption } from './e2eeRelayPayload';
 import { sealMessageIfConversationObsoleted } from '../conversations/obsoleteMessageSeal';
-import { mayReturnToSalon } from '../conversations/communityMembershipSync';
+import { planSalonReturn } from '../conversations/communityMembershipSync';
+import { confirmSalonEntry } from '../conversations/salonEntryConfirmation';
+import { legacyMemberRole } from './legacyMemberRole';
 import { newMemberRefusal } from '../conversations/newMemberAdmission';
 import { isRetryableMessageWrite, MESSAGE_SEND_RETRY_AFTER_SECONDS } from './retryableWrite';
 
@@ -922,7 +924,8 @@ export class MessagingService {
       });
       if (!conversation) return null;
       if (newMemberRefusal(conversation)) return null;
-      if (!(await mayReturnToSalon(this.prisma, { communityId: conversation.communityId, userId }))) return null;
+      const salonReturn = await planSalonReturn(this.prisma, { communityId: conversation.communityId, userId });
+      if (salonReturn.admission.kind !== 'admitted') return null;
 
       // Check legacy ConversationMember collection via raw query
       const members = await (this.prisma as any).$runCommandRaw({
@@ -938,14 +941,6 @@ export class MessagingService {
       const memberDoc = members?.cursor?.firstBatch?.[0];
       if (!memberDoc) return null;
 
-      const roleMap: Record<string, string> = {
-        'CREATOR': 'admin',
-        'ADMIN': 'admin',
-        'MODERATOR': 'moderator',
-        'MEMBER': 'member',
-        'USER': 'member'
-      };
-
       const participant = await this.prisma.participant.create({
         data: {
           conversationId,
@@ -953,7 +948,7 @@ export class MessagingService {
           userId: user.id,
           displayName: user.displayName || `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.username,
           avatar: user.avatar,
-          role: roleMap[memberDoc.role] || 'member',
+          role: legacyMemberRole(memberDoc.role),
           language: recipientLanguage(user, 'fr'),
           // #6080 — le repli d'un droit ABSENT du document hérité est la table
           // du site unique, jamais `false`. Ces `permissions` alimentent
@@ -987,6 +982,8 @@ export class MessagingService {
         }
       });
 
+      // #20890 — un retrait commis entre le verdict et cette écriture referme la ligne recréée.
+      if (!(await confirmSalonEntry(this.prisma, { ...salonReturn, userId, participantId: participant.id, conversationId, now: new Date() }))) return null;
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: recipientLanguage(user, 'fr'), readerUserId: user.id });
       logger.info('Auto-created Participant', { conversationId });
       return participant;

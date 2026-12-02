@@ -20,6 +20,10 @@ public protocol GameServiceProviding: Sendable {
     func buyFlameFreeze(requestId: String) async throws -> FlameFreezeResponse
     /// Rallumer une Flamme éteinte (3 Meeshes, 48 h, une fois par mois).
     func relightFlame(requestId: String) async throws -> FlameRelightResponse
+    /// Annoncer une veille de la Flamme de 1 à 7 jours, à partir de demain, une fois par trimestre (#17372).
+    func pauseFlame(days: Int, requestId: String) async throws -> FlamePauseResponse
+    /// Choisir l'objectif de sa Flamme : 7, 14 ou 30 jours au premier jour, la marche suivante une fois atteint (#20522).
+    func chooseFlameGoal(target: Int, requestId: String) async throws -> FlameGoalResponse
     /// Marquer des moments du guide (ou des étapes d'intégration) comme vus.
     func markGuideSeen(keys: [String], requestId: String) async throws -> GuideSeenResponse
 }
@@ -53,6 +57,18 @@ public final class GameService: GameServiceProviding, Sendable {
     public func relightFlame(requestId: String) async throws -> FlameRelightResponse {
         let response: APIResponse<FlameRelightResponse> = try await api.post(
             MeEndpoint.gameFlameRelight, body: GameWriteRequest(requestId: requestId))
+        return response.data
+    }
+
+    public func pauseFlame(days: Int, requestId: String) async throws -> FlamePauseResponse {
+        let response: APIResponse<FlamePauseResponse> = try await api.post(
+            MeEndpoint.gameFlamePause, body: FlamePauseRequest(requestId: requestId, days: days))
+        return response.data
+    }
+
+    public func chooseFlameGoal(target: Int, requestId: String) async throws -> FlameGoalResponse {
+        let response: APIResponse<FlameGoalResponse> = try await api.post(
+            MeEndpoint.gameFlameGoal, body: FlameGoalRequest(requestId: requestId, target: target))
         return response.data
     }
 
@@ -223,6 +239,35 @@ extension GameService: GameArchiveServiceProviding {
 
     public func fetchLeagueWeekArchive(weekKey: String) async throws -> GameLeagueWeekArchive {
         let response: APIResponse<GameLeagueWeekArchive> = try await api.request(MeEndpoint.gameLeagueWeekArchive(weekKey: weekKey))
+        return response.data
+    }
+}
+
+// MARK: - L'accusé d'une invitation présentée (#20649)
+//
+// Ici, et non à côté de son protocole : `api` est privé à ce fichier.
+extension GameService: GamePhotoRegistryProviding {
+    public func acknowledgePhotoMomentsPresented(_ stepIds: [String], requestId: String) async throws -> PhotoMomentsPresentedResponse {
+        let response: APIResponse<PhotoMomentsPresentedResponse> = try await api.post(
+            MeEndpoint.gamePhotoMomentsPresented, body: PhotoMomentsPresentedRequest(requestId: requestId, stepIds: stepIds))
+        return response.data
+    }
+}
+
+// MARK: - Le défi de groupe de la semaine (#21073)
+//
+// Ici, et non à côté de son protocole : `api` est privé à ce fichier.
+extension GameService: GameGroupChallengeServiceProviding {
+    public func fetchGroupChallengeWeek(conversationId: String) async throws -> GroupChallengeWeek {
+        let response: APIResponse<GroupChallengeWeek> = try await api.request(
+            MeEndpoint.gameGroupChallengeWeek(conversationId: conversationId))
+        return response.data
+    }
+
+    public func chooseGroupChallenge(conversationId: String, templateKey: String, requestId: String) async throws -> GroupChallengeWeek {
+        let response: APIResponse<GroupChallengeWeek> = try await api.post(
+            MeEndpoint.gameGroupChallengeChoose(conversationId: conversationId),
+            body: GroupChallengeChooseRequest(requestId: requestId, templateKey: templateKey))
         return response.data
     }
 }

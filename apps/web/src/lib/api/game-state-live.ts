@@ -7,6 +7,7 @@ import type { SocketClient } from '../net/socket';
 
 import type { EngagementWithGame } from './engagement';
 import { readGameBlock } from './game';
+import { groupChallengeWeekQueryKey } from './game-group-challenge';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY, servedGameRevision } from './game-state-order';
 
 /**
@@ -35,14 +36,28 @@ export function applyGameMissionsUpdated(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ENGAGEMENT_PROGRESS_QUERY_KEY });
 }
 
+/**
+ * `group-challenge:progressed` (#21222) — un membre a fait avancer le défi de groupe de la semaine dans une
+ * conversation : sa semaine se relit. Invalidation pure (ni nom ni part sur le fil) ; seule une fiche OUVERTE relance
+ * la route, qui sert ma part. Une charge sans conversation lisible ne fait rien relire.
+ */
+export function applyGroupChallengeProgressed(queryClient: QueryClient, payload: unknown): void {
+  const conversationId = typeof payload === 'object' && payload !== null ? Reflect.get(payload, 'conversationId') : undefined;
+  if (typeof conversationId !== 'string' || conversationId.length === 0) return;
+  void queryClient.invalidateQueries({ queryKey: groupChallengeWeekQueryKey(conversationId), exact: true });
+}
+
 export function bindGameStateSync(params: { readonly socket: SocketClient; readonly queryClient: QueryClient }): () => void {
   const { socket, queryClient } = params;
   const onUpdated = (payload: unknown): void => applyGameUpdated(queryClient, payload);
   const onMissions = (): void => applyGameMissionsUpdated(queryClient);
+  const onGroupChallenge = (payload: unknown): void => applyGroupChallengeProgressed(queryClient, payload);
   socket.on(SERVER_EVENTS.GAME_UPDATED, onUpdated);
   socket.on(SERVER_EVENTS.GAME_MISSIONS_UPDATED, onMissions);
+  socket.on(SERVER_EVENTS.GROUP_CHALLENGE_PROGRESSED, onGroupChallenge);
   return () => {
     socket.off(SERVER_EVENTS.GAME_UPDATED, onUpdated);
     socket.off(SERVER_EVENTS.GAME_MISSIONS_UPDATED, onMissions);
+    socket.off(SERVER_EVENTS.GROUP_CHALLENGE_PROGRESSED, onGroupChallenge);
   };
 }

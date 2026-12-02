@@ -2,9 +2,11 @@ package me.meeshy.sdk.model.game
 
 /*
 * Liste fermée des phrases du jeu. Le nom Android de la ressource est `androidName` ;
-* une clé à accord (`Agreement`) a deux ressources `<nom>_one` et `<nom>_other`, une clé `Plural` une ressource <plurals>.
+* une clé à accord (`Agreement`) a deux ressources `<nom>_one` et `<nom>_other`, une clé `Plural` une ressource <plurals>,
+* une clé ordinale (`Ordinal`) quatre ressources `<nom>_one`, `_two`, `_few` et `_other`, choisies par [GameOrdinal].
+* Une clé `Join` met ses arguments bout à bout : par une espace quand son nom est vide, sinon par la ressource qu'il nomme.
 */
-public enum class GameTextForm { Plain, Agreement, Plural, Join }
+public enum class GameTextForm { Plain, Agreement, Plural, Join, Ordinal }
 
 public enum class GameTextKey(public val androidName: String, public val form: GameTextForm) {
     SparksCount("game_sparks_count", GameTextForm.Plural),
@@ -133,6 +135,8 @@ public enum class GameTextKey(public val androidName: String, public val form: G
     ErrorTreasuryLocked("game_error_treasury_locked", GameTextForm.Plain),
     ErrorFreezeAtMaximum("game_error_freeze_at_maximum", GameTextForm.Plain),
     ErrorRelightNotAllowed("game_error_relight_not_allowed", GameTextForm.Plain),
+    ErrorFlamePauseNotAllowed("game_error_flame_pause_not_allowed", GameTextForm.Plain),
+    ErrorFlameGoalNotAllowed("game_error_flame_goal_not_allowed", GameTextForm.Plain),
     ErrorMissionNotFound("game_error_mission_not_found", GameTextForm.Plain),
     ErrorMissionRerollExhausted("game_error_mission_reroll_exhausted", GameTextForm.Plain),
     ErrorMissionRerollUnavailable("game_error_mission_reroll_unavailable", GameTextForm.Plain),
@@ -199,6 +203,22 @@ public enum class GameTextKey(public val androidName: String, public val form: G
     Ratio("game_concept_ratio", GameTextForm.Plain),
     BannerLevel("game2_banner_level", GameTextForm.Plain),
     BannerTop("game2_banner_top", GameTextForm.Plain),
+    BannerLight("game2_banner_light", GameTextForm.Plain),
+    BannerToNext("game2_banner_to_next", GameTextForm.Plain),
+    BannerPoints("game2_banner_points", GameTextForm.Plain),
+    BannerMissing("game2_banner_missing", GameTextForm.Plain),
+    BannerGloryMissing("game2_banner_glory_missing", GameTextForm.Plain),
+    BannerLeague("game2_banner_league", GameTextForm.Plain),
+    BannerFlame("game2_banner_flame", GameTextForm.Plain),
+    BannerPlace("game2_banner_place", GameTextForm.Ordinal),
+    BannerMissionA11y("game2_banner_mission_a11y", GameTextForm.Plain),
+    BannerOfferingOpen("game2_banner_offering_open", GameTextForm.Plain),
+    BannerOfferingOpenedA11y("game2_banner_offering_opened_a11y", GameTextForm.Plain),
+    BannerOfferingReady("game2_banner_offering_ready", GameTextForm.Plain),
+    BannerSeasonShort("game2_banner_season_short", GameTextForm.Plain),
+    BannerSeasonA11y("game2_banner_season_a11y", GameTextForm.Plain),
+    BannerTrophiesA11y("game2_banner_trophies_a11y", GameTextForm.Plain),
+    VisitorTreasury("game2_profile_visitor_treasury", GameTextForm.Plain),
     DoorLeagueLocked("game2_door_league_locked", GameTextForm.Plain),
     DoorLeagueOpen("game2_door_league_open", GameTextForm.Plain),
     LeagueFriendsTitle("game2_league_friends_title", GameTextForm.Plain),
@@ -226,6 +246,27 @@ public enum class GameTextKey(public val androidName: String, public val form: G
     FlameNoStreak("game_flame_no_streak", GameTextForm.Plain),
     FlameStatusAtRisk("game_flame_status_at_risk", GameTextForm.Plain),
     FlameFormLine("game_flame_form_line", GameTextForm.Plain),
+    EffortDreams("game_flame_panel_effort_dreams", GameTextForm.Agreement),
+    EffortRelightToday("game_flame_panel_effort_relight_today", GameTextForm.Plain),
+    EffortRelightTomorrow("game_flame_panel_effort_relight_tomorrow", GameTextForm.Plain),
+    FlamePauseIntro("game_flame_panel_pause_intro", GameTextForm.Plain),
+    FlamePauseDays("game_flame_panel_pause_days", GameTextForm.Plain),
+    FlamePauseAction("game_flame_panel_pause", GameTextForm.Plain),
+    FlamePausedSoon("game_flame_panel_paused_soon", GameTextForm.Plain),
+    FlamePaused("game_flame_panel_paused", GameTextForm.Plain),
+    FlamePauseNext("game_flame_panel_pause_next", GameTextForm.Plain),
+    FlamePauseQuarterlyLimit("game_error_flame_pause_quarterly_limit", GameTextForm.Plain),
+    FlamePauseAlreadyPaused("game_error_flame_pause_already_paused", GameTextForm.Plain),
+    FlamePauseNoFlame("game_error_flame_pause_no_flame", GameTextForm.Plain),
+    FlameGoalIntro("game_flame_panel_goal_intro", GameTextForm.Plain),
+    FlameGoalChoices("game_flame_panel_goal_choices", GameTextForm.Plain),
+    FlameGoalRunning("game_flame_panel_goal_running", GameTextForm.Plain),
+    FlameGoalReached("game_flame_panel_goal_reached", GameTextForm.Plain),
+    FlameGoalNext("game_flame_panel_goal_next", GameTextForm.Plain),
+    FlameGoalNextIntro("game_flame_panel_goal_next_intro", GameTextForm.Plain),
+    FlameGoalLater("game_flame_panel_goal_later", GameTextForm.Plain),
+    FlameGoalNotOffered("game_error_flame_goal_not_offered", GameTextForm.Plain),
+    FlameGoalNoFlame("game_error_flame_goal_no_flame", GameTextForm.Plain),
     LevelCapShort("game_level_cap_short", GameTextForm.Plain),
     SparksDebt("game_sparks_debt", GameTextForm.Plain),
     SparksRecordLine("game_sparks_record_line", GameTextForm.Plain),
@@ -364,4 +405,5 @@ public enum class GameTextKey(public val androidName: String, public val form: G
     ConceptNameDefis("game_concept_defis_name", GameTextForm.Plain),
     FactRebirths("game_fact_rebirths", GameTextForm.Plain),
     JoinedBySpace("", GameTextForm.Join),
+    JoinedByBannerSeparator("game2_banner_separator", GameTextForm.Join),
 }

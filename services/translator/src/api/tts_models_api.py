@@ -12,9 +12,10 @@ Endpoints:
 - GET /v1/tts/models/{model}/license - Informations de licence
 """
 
-from fastapi import APIRouter, HTTPException, Query, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
+from api.service_auth import require_service_token
 import logging
 
 logger = logging.getLogger(__name__)
@@ -127,7 +128,7 @@ def create_tts_models_router(unified_tts_service=None) -> APIRouter:
     Args:
         unified_tts_service: Instance du service TTS unifié
     """
-    router = APIRouter(prefix="/v1/tts", tags=["TTS Models"])
+    router = APIRouter(prefix="/v1/tts", tags=["TTS Models"], dependencies=[Depends(require_service_token)])
 
     # Import des types du service TTS
     try:

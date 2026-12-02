@@ -86,3 +86,7 @@ Déjà au classeur et suivies par leurs propres issues : position continue, hist
 2. ACT-01 et SAN-01, les deux autres P1.
 3. Les P2 : TEL-03, TEL-04 et SAN-03 ensemble, TEL-05, TEL-06, PRX-01, ACT-02, SAN-02, SAN-04.
 4. Les P3.
+
+## La suite
+
+Les features de sécurité du cercle proche (SOS enrichi et escaladé, trajet suivi, minuteur de sécurité, téléphone perdu, accident de voiture) sont dans `veiller-sur-mes-proches.md` (milestone #295).

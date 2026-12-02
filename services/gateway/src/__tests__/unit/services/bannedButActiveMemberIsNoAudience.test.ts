@@ -187,7 +187,18 @@ describe("une édition qui ajoute une mention n'admet pas un membre banni", () =
         findUnique: jest.fn<any>().mockResolvedValue({ username: 'ed', displayName: 'Ed', avatar: null }),
       },
       participant: {
-        findMany: jest.fn<any>(async (args: any) => honour(args?.where).map((row) => ({ id: row.userId, userId: row.userId, historyFloorAt: null }))),
+        // #20897 — `participant.findMany` sert DEUX lectures depuis ce lot. La
+        // seconde relève les porteurs d'une DEMANDE EN ATTENTE, et son `where`
+        // ne porte NI `isActive` NI l'`OR` de `bannedAt` : `honour` la laisse
+        // donc passer entière, et toutes les lignes passeraient pour des
+        // demandes — donc tout serait retenu, donc ce fichier rougirait par
+        // fail-closed sur une dimension qu'il ne mesure pas. Aucune fixture
+        // d'ici ne porte de demande.
+        findMany: jest.fn<any>(async (args: any) =>
+          'messageRequestAt' in (args?.where ?? {})
+            ? honour(args?.where).filter((row: any) => row.messageRequestAt instanceof Date).map((row: any) => ({ userId: row.userId }))
+            : honour(args?.where).map((row) => ({ id: row.userId, userId: row.userId, historyFloorAt: null })),
+        ),
         findUnique: jest.fn<any>().mockResolvedValue({ userId: SENDER, isActive: true, bannedAt: null, conversationId: CONV }),
         findFirst: jest.fn<any>().mockResolvedValue({ id: SENDER_PART, userId: SENDER }),
       },

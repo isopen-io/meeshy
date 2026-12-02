@@ -216,7 +216,14 @@ struct StoryHeaderView: View {
     /// republication (icône + @handle visuels que ce label unique remplace).
     private func computeProfileLabel(for group: StoryGroup) -> String {
         let label = authorLabel(for: group)
-        return StoryHeaderTime.showsPendingClock(for: currentStory) ? "\(label), \(UnsentPublicationsCopy.waiting)" : label
+        let waiting = StoryHeaderTime.showsPendingClock(for: currentStory) ? UnsentPublicationsCopy.waiting : nil
+        return ([label, waiting, audiencePlan?.spoken].compactMap { $0 }).joined(separator: ", ")
+    }
+
+    /// L'audience servie de la story affichée (#20179) ; le détail n'est préparé que pour l'auteur.
+    private var audiencePlan: StoryAudiencePlan? {
+        StoryAudiencePlan.make(visibility: currentStory?.visibility, userIds: currentStory?.visibilityUserIds,
+                               isAuthor: isOwnStory)
     }
 
     private func authorLabel(for group: StoryGroup) -> String {
@@ -259,7 +266,7 @@ struct StoryHeaderView: View {
                                     accentColor: group.avatarColor,
                                     avatarURL: group.avatarURL,
                                     presenceState: PresenceManager.shared.presenceState(for: group.id, served: group.authorPresence),
-                                    ring: group.authorRing,
+                                    ring: group.authorRing, circleUserId: group.id,
                                     onViewProfile: { selectedProfileUser = .from(storyGroup: group) },
                                     contextMenuItems: [
                                         AvatarContextMenuItem(
@@ -284,7 +291,7 @@ struct StoryHeaderView: View {
                                 }
                             }
                         },
-                        nameBadge: { pendingClock },
+                        nameBadge: { nameBadges },
                         accessory: {
                             if let story = currentStory, story.repostOfId != nil {
                                 HStack(spacing: MeeshySpacing.xsPlus) {
@@ -398,6 +405,13 @@ struct StoryHeaderView: View {
         }
     }
 
+    private var nameBadges: some View {
+        HStack(spacing: MeeshySpacing.xsPlus) {
+            pendingClock
+            if let audiencePlan { StoryAudienceBadge(plan: audiencePlan).equatable() }
+        }
+    }
+
     @ViewBuilder
     private var pendingClock: some View {
         if StoryHeaderTime.showsPendingClock(for: currentStory) {
@@ -437,15 +451,15 @@ struct StoryHeaderView: View {
     /// « Partager » hors de Meeshy (#14311) : le lien se frappe, puis le
     /// LECTEUR présente la feuille du système — l'en-tête demande.
     private func shareOutsideButton(story: StoryItem, group: StoryGroup) -> some View {
+        // #21306 : le ⋯ dit « Envoyer » et ouvre la vue d'envoi Meeshy, d'où
+        // « Partager » mène hors de Meeshy.
         Button {
             HapticFeedback.light()
             pauseTimer()
-            Task {
-                guard let wrapper = await StoryOutsideShare.wrapper(story: story, group: group) else { return }
-                sharedContentWrapper = wrapper
-            }
+            sharedContentWrapper = SharedContentWrapper(subject: .story(id: story.id, authorName: group.username,
+                                                                        authorId: group.id, isPublic: story.isPublic))
         } label: {
-            Label(String(localized: "feed.post.share", defaultValue: "Partager", bundle: .main), systemImage: "square.and.arrow.up")
+            Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
         }
     }
 

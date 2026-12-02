@@ -10,6 +10,11 @@ const itPublicEntry = {
   'welcome.signIn.hint': 'Apre la schermata di accesso',
   'login.offline': 'Offline: al momento non è possibile accedere.',
   'login.title': 'Accedi',
+  'login.error.offline': 'Nessuna connessione. Controlla la rete e riprova.',
+  'login.error.locked': 'Account bloccato: riprova più tardi.',
+  'login.error.rateLimited': 'Troppi tentativi di accesso. Riprova tra qualche minuto.',
+  'login.error.invalidCredentials': 'Credenziali non valide.',
+  'login.error.generic': 'Accesso non riuscito: riprova tra un momento. ({code})',
   'login.twoFactor.title': 'Autenticazione a due fattori',
   'login.twoFactor.lead': 'Inserisci il codice della tua app di autenticazione.',
   'login.twoFactor.code': 'Codice a 6 cifre',
@@ -48,6 +53,7 @@ const itPublicEntry = {
   'magicLink.resend.label': 'Invia di nuovo il link',
   'magicLink.cancel': 'Annulla',
   'magicLink.linkExpired': 'Link scaduto, richiedine uno nuovo',
+  'magicLink.expiresIn': 'Il link scade tra {time}',
 } satisfies Readonly<Record<keyof typeof frPublicEntry, string>>;
 
 export default itPublicEntry;

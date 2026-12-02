@@ -1,5 +1,6 @@
 package me.meeshy.ui.component.bubble
 
+import me.meeshy.sdk.model.showsExternalOrigin
 import me.meeshy.sdk.model.reading.focal.FocalCallParticipants
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.EndToEndSeal
@@ -14,6 +15,7 @@ import me.meeshy.sdk.model.SystemNoticeText
 import java.time.ZoneId
 import java.util.Locale
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.AudioKind
 import me.meeshy.sdk.model.TranscriptSecondaryTexts
 import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
 import me.meeshy.sdk.model.isEndToEndBlob
@@ -241,6 +243,7 @@ public object BubbleContentBuilder {
             expiresAtIso = if (isDeleted) null else message.expiresAt?.trim()?.ifBlank { null },
             pinnedAtIso = if (isDeleted) null else message.pinnedAt?.trim()?.ifBlank { null },
             isForwarded = !isDeleted && !message.forwardedFromId.isNullOrBlank(),
+            isExternalOrigin = !isDeleted && message.showsExternalOrigin,
             // Qui a le droit d'être nommé sous un transfert : trois issues (groupe, personne, personne)
             // décidées par `ForwardBadgePolicy` (iOS `ForwardReference` → `ForwardAttribution`). Un
             // tombeau supprimé ne nomme jamais sa source.
@@ -290,6 +293,7 @@ public object BubbleContentBuilder {
             protection = BubbleKindBuilder.protection(message),
             isViewOnceSealed = viewOnceSealed,
             callSummary = message.callSummary?.takeIf { message.isSystemMessage && !isDeleted },
+            followedCallId = if (isDeleted) null else followedCallOf(message.attachments),
             quotedNoticeText = if (message.isSystemMessage && !isDeleted) {
                 QuotedNoticeText.of(message.metadata, currentUserId, noticeLanguage)
             } else {
@@ -300,6 +304,11 @@ public object BubbleContentBuilder {
                 ?.let { FocalCallParticipants.of(it, currentUserId.orEmpty()) },
         )
     }
+
+    private fun followedCallOf(attachments: List<ApiMessageAttachment>): String? =
+        attachments.firstNotNullOfOrNull { piece ->
+            piece.voicemailCallId?.trim()?.takeIf { it.isNotEmpty() && AudioKind.fromWire(piece.audioKind) == AudioKind.VOICEMAIL }
+        }
 
     /** Les noms servis pour les mentions : une mention d'un absent du roster affiche pourtant son nom. */
     private fun servedMentionNames(message: ApiMessage): Map<String, String> =

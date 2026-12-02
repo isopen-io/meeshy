@@ -78,7 +78,7 @@ data class FocusFilterSnapshot(
         }
 
         private val MESSAGE_TYPES: Set<String> = setOf(
-            "new_message", "NEW_MESSAGE", "message_reply", "reply",
+            "new_message", "NEW_MESSAGE", "message_reply", "reply", "voicemail",
             "message_edited", "message_deleted", "message_pinned", "message_forwarded",
         )
         private val MENTION_TYPES: Set<String> = setOf("user_mentioned", "mention", "MENTION")

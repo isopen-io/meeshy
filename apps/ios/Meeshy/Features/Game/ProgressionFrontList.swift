@@ -14,6 +14,8 @@ struct ProgressionFrontList: View {
     @ObservedObject var viewModel: ProgressionViewModel
     @ObservedObject var guide: GameGuideSession
     @ObservedObject var photos: GamePhotoCoordinator
+    /// La pastille de la Chronique : un moment annoncé hors de Progression qu'on n'y a pas encore revu.
+    @ObservedObject var invitations: GamePhotoInvitations
     let progress: EngagementProgress
     let onOpenConcept: (ProgressionConcept) -> Void
     let onOpenConversations: () -> Void
@@ -76,7 +78,11 @@ struct ProgressionFrontList: View {
                 ProgressionConceptRow(
                     title: String(localized: "game.door.notebook", defaultValue: "La Chronique", bundle: .main),
                     subtitle: String(localized: "game.door.notebook.line", defaultValue: "Tes photos avec Mee et Meo", bundle: .main),
-                    symbol: "book.closed", identifier: "game.door.notebook", action: onOpenNotebook
+                    symbol: "book.closed", identifier: "game.door.notebook",
+                    badge: invitations.notice(for: AuthManager.shared.currentUser?.id)
+                        ? String(localized: "game.photo.alert.badge_a11y", defaultValue: "Un moment nouveau à immortaliser", bundle: .main)
+                        : nil,
+                    action: onOpenNotebook
                 )
                 ProgressionConceptRow(
                     title: String(localized: "game.door.rules", defaultValue: "Comment ça marche", bundle: .main),

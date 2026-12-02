@@ -141,9 +141,8 @@ final class NotificationActionHandler: NotificationActionHandling {
         openNotification: @escaping @MainActor ([AnyHashable: Any]) -> Void = {
             // iPad, fenêtre détachée devant : la cible s'ouvre dans la fenêtre principale — qui revient d'abord.
             MainWindowRegistry.shared.bringPrimaryForwardIfHidden()
-            PushTapAddressee.publishTap($0, currentUserId: PushTapAddressee.currentUserId()) { userInfo, addressee in
-                PushNotificationManager.shared.handleNotification(userInfo: userInfo, addressedTo: addressee)
-            }
+            // Le push d'un AUTRE compte enregistré ouvre ce compte, jamais sa conversation dans la session active.
+            PushTapAccountSwitch.live.open($0)
         },
         dialCallBack: @escaping @MainActor (CallBackRequest) -> Void = { request in
             CallBackDialer.shared.dial(request)
@@ -297,8 +296,7 @@ final class NotificationActionHandler: NotificationActionHandling {
              MeeshyNotificationAction.answerCall.rawValue:
             // All of these surface the app to the relevant screen — the
             // deep-link router decides the destination based on payload.type.
-            openNotification(userInfo)
-            await consumeTapped(payload)
+            await openAndConsume(payload, userInfo: userInfo)
 
         case MeeshyNotificationAction.openInMaps.rawValue,
              MeeshyNotificationAction.addContact.rawValue,
@@ -319,8 +317,7 @@ final class NotificationActionHandler: NotificationActionHandling {
             break
 
         default:
-            openNotification(userInfo)
-            await consumeTapped(payload)
+            await openAndConsume(payload, userInfo: userInfo)
         }
     }
 
@@ -334,9 +331,22 @@ final class NotificationActionHandler: NotificationActionHandling {
     /// « Tout va bien ? » (#18738), c'est déjà répondre « Je vais bien ».
     private func handleDefaultTap(_ payload: NotificationPayload, userInfo: [AnyHashable: Any]) async {
         openNotification(userInfo)
+        guard isAddressedToActiveAccount(userInfo) else { return }
         if userInfo["type"] as? String == InactivityCheckContract.wellnessCheckNotificationType {
             await answerWellness()
         }
+        await consumeTapped(payload)
+    }
+
+    /// Le push d'un AUTRE compte enregistré ouvre ce compte (`PushTapAccountSwitch`) : la session active ne
+    /// consomme pas une notification qui n'est pas la sienne, ni ne répond à sa place.
+    private func isAddressedToActiveAccount(_ userInfo: [AnyHashable: Any]) -> Bool {
+        NotificationReplyFailure.isAddressed(to: currentUserId(), userInfo: userInfo)
+    }
+
+    private func openAndConsume(_ payload: NotificationPayload, userInfo: [AnyHashable: Any]) async {
+        openNotification(userInfo)
+        guard isAddressedToActiveAccount(userInfo) else { return }
         await consumeTapped(payload)
     }
 

@@ -297,8 +297,79 @@ final class GameCopyTests: XCTestCase {
     func test_missionTimerLine_afterThePersonalWindow_recallsTheRange_butNotForADailyMission() {
         let start = Date(timeIntervalSince1970: 1_790_000_000)
         let window = GameMissionWindow(start: start, end: start.addingTimeInterval(7200))
-        XCTAssertNotNil(GameCopy.missionTimerLine(.missed, window: window))
-        XCTAssertNil(GameCopy.missionTimerLine(.missed, window: nil), "une mission du jour n'a pas de plage à rappeler")
+        XCTAssertNotNil(GameCopy.missionTimerLine(.finished, window: window))
+        XCTAssertNil(GameCopy.missionTimerLine(.finished, window: nil), "une mission du jour n'a pas de plage à rappeler")
+        XCTAssertNil(GameCopy.missionTimerLine(.missed, window: window), "manquée, la ligne de la plage la dit déjà (#21268)")
+    }
+
+    // MARK: - « Pour toi » se voit (#21268)
+
+    private let paris: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Paris") ?? .gmt
+        return calendar
+    }()
+
+    private func iso(_ value: String) -> Date { GameMissionClock.parse(value) ?? .distantPast }
+
+    func test_personalTimer_beforeTheWindow_startsIn_thenEndsIn_whileItRuns() {
+        let window = GameMissionWindow(start: iso("2026-10-06T15:00:00.000Z"), end: iso("2026-10-06T18:00:00.000Z"))
+        let fr = Locale(identifier: "fr_FR")
+        XCTAssertEqual(GameCopy.missionTimerLine(.upcoming(startsIn: 900), window: window, locale: fr),
+                       String(localized: "game.mission.timer.starts", defaultValue: "Commence dans \(GameCopy.calmDuration(900))", bundle: .main))
+        let ends = GameCopy.missionTimerLine(.running(remaining: 4500), window: window, locale: fr)
+        XCTAssertEqual(ends, GameCopy.personalEndsIn(GameCopy.calmDuration(4500)))
+        XCTAssertNotEqual(ends, GameCopy.missionTimerLine(.running(remaining: 4500), window: nil, locale: fr),
+                          "la mission personnelle dit quand elle SE TERMINE ; une mission du jour, ce qui reste")
+        assertNotRaw(GameCopy.personalEndsIn("1 h"), "personalEndsIn")
+    }
+
+    func test_personalWindowLine_saysTheHoursOfTheReader() {
+        let window = GameMissionWindow(start: iso("2026-10-06T15:00:00.000Z"), end: iso("2026-10-06T18:00:00.000Z"))
+        let line = GameCopy.personalWindowLine(window, locale: Locale(identifier: "fr_FR"), calendar: paris)
+        XCTAssertNotNil(line)
+        XCTAssertTrue(line?.contains("17:00") == true, "le début, à l'heure du lecteur : \(line ?? "")")
+        XCTAssertTrue(line?.contains("20:00") == true, "la fin, à l'heure du lecteur : \(line ?? "")")
+        assertNotRaw(line ?? "", "personalWindowLine")
+        XCTAssertNil(GameCopy.personalWindowLine(GameMissionWindow(start: nil, end: iso("2026-10-06T18:00:00.000Z"))),
+                     "une plage illisible ne dit rien")
+    }
+
+    func test_personalOutsideLine_namesTheHoursWhereTheGestureCounts() {
+        let window = GameMissionWindow(start: iso("2026-10-06T15:00:00.000Z"), end: iso("2026-10-06T18:00:00.000Z"))
+        let line = GameCopy.personalOutsideLine(window, locale: Locale(identifier: "fr_FR"), calendar: paris)
+        XCTAssertTrue(line?.contains("17:00") == true && line?.contains("20:00") == true, line ?? "")
+        XCTAssertNotEqual(line, GameCopy.personalWindowLine(window, locale: Locale(identifier: "fr_FR"), calendar: paris))
+        assertNotRaw(line ?? "", "personalOutsideLine")
+    }
+
+    func test_outsideNotice_showsAMinuteAfterTheGesture_beforeOrAfterTheWindow_neverDuringIt() {
+        let now = iso("2026-10-06T10:00:00.000Z")
+        let ago = { (seconds: TimeInterval) in now.addingTimeInterval(-seconds) }
+        XCTAssertTrue(GamePersonalOutsideWindow.noticeShown(at: ago(2), phase: .upcoming(startsIn: 60), now: now))
+        XCTAssertTrue(GamePersonalOutsideWindow.noticeShown(at: ago(2), phase: .missed, now: now))
+        XCTAssertTrue(GamePersonalOutsideWindow.noticeShown(at: ago(59), phase: .missed, now: now))
+        XCTAssertFalse(GamePersonalOutsideWindow.noticeShown(at: ago(60), phase: .missed, now: now), "passé une minute, l'avis s'efface")
+        XCTAssertFalse(GamePersonalOutsideWindow.noticeShown(at: ago(1), phase: .running(remaining: 60), now: now))
+        XCTAssertFalse(GamePersonalOutsideWindow.noticeShown(at: ago(1), phase: .done, now: now))
+        XCTAssertFalse(GamePersonalOutsideWindow.noticeShown(at: ago(1), phase: .finished, now: now))
+        XCTAssertFalse(GamePersonalOutsideWindow.noticeShown(at: nil, phase: .upcoming(startsIn: 60), now: now))
+        XCTAssertTrue(GamePersonalOutsideWindow.noticeShown(at: now.addingTimeInterval(30), phase: .upcoming(startsIn: 60), now: now),
+                      "un avis plus récent que l'horloge de la carte (qui ne bat qu'à la minute) se montre aussitôt")
+    }
+
+    func test_outsideStore_retainsOnlyAFlaggedEvent_thenForgetsIt() async throws {
+        let center = NotificationCenter()
+        let instant = iso("2026-10-06T10:00:00.000Z")
+        let store = GamePersonalOutsideWindow(center: center, keep: 0.4, now: { instant })
+        center.post(name: .gameMissionsUpdated, object: GameMissionsUpdatedEvent(dayKey: "2026-10-06"))
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertNil(store.lastAt, "un serveur d'avant n'envoie pas l'avis")
+        center.post(name: .gameMissionsUpdated, object: GameMissionsUpdatedEvent(dayKey: "2026-10-06", personalOutsideWindow: true))
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(store.lastAt, instant)
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertNil(store.lastAt, "l'avis s'oublie de lui-même passé le délai")
     }
 
     // MARK: - Le premier Rêve, sous le niveau 5 (#17370, tranche iOS #20119)
@@ -337,6 +408,63 @@ final class GameCopyTests: XCTestCase {
         let first = GameFixture.game(score: 400, missions: [GameFixture.mission(id: "m0")], fullDreamIn: 200)
         XCTAssertEqual(first.missions.replacing(items: [GameFixture.mission(id: "m0", progress: 1)]).fullDreamIn, 200,
                        "une avancée appliquée localement ne fait pas disparaître la ligne du Rêve complet")
+    }
+
+    // MARK: - Le rallumage par l'effort (#20473)
+
+    private func flame(status: FlameStatus = .out, canRelight: Bool = false, effort: GameEffortRelight?) -> GameBlock.Flame {
+        let base = GameFixture.game(held: 9, flameDays: 0, flameStatus: status, canRelight: canRelight).flame
+        return base.replacing(effortRelight: .some(effort))
+    }
+
+    private func effort(done: Int = 1, lostDays: Int = 9, daysLeft: Int = 1) -> GameEffortRelight {
+        GameEffortRelight(lostDays: lostDays, dreamsDone: done, dreamsNeeded: 2, closesOn: "2026-11-24", daysLeft: daysLeft)
+    }
+
+    func test_effortRelight_saysTheMissingDreams_theLostDays_andTheDeadline() {
+        let tomorrow = GameCopy.effortRelight(effort(done: 0, lostDays: 9, daysLeft: 1))
+        let today = GameCopy.effortRelight(effort(done: 0, lostDays: 9, daysLeft: 0))
+        assertNotRaw(tomorrow, "rallumage par l'effort, d'ici demain soir")
+        assertNotRaw(today, "rallumage par l'effort, aujourd'hui")
+        XCTAssertTrue(tomorrow.contains(GameCopy.effortDreams(2)), tomorrow)
+        XCTAssertTrue(tomorrow.contains(GameCopy.days(9)), tomorrow)
+        XCTAssertNotEqual(today, tomorrow, "aujourd'hui et d'ici demain soir ne se disent pas pareil")
+    }
+
+    func test_effortRelight_countsTheDreamsStillMissing_singularForTheLastOne() {
+        XCTAssertTrue(GameCopy.effortRelight(effort(done: 1)).contains(GameCopy.effortDreams(1)))
+        XCTAssertNotEqual(GameCopy.effortDreams(1), GameCopy.effortDreams(2))
+        assertNotRaw(GameCopy.effortDreams(1), "un rêve complet")
+    }
+
+    func test_thePanel_saysTheEffortRelight_onlyWhenServed() {
+        XCTAssertNotNil(GameFlamePanelView.effortRelightLine(flame(effort: effort())))
+        XCTAssertNotNil(GameFlamePanelView.effortRelightLine(flame(status: .lit, effort: effort())),
+                        "même quand une nouvelle Flamme a repris : c'est en jouant qu'on fait les rêves")
+        XCTAssertNil(GameFlamePanelView.effortRelightLine(flame(effort: nil)))
+    }
+
+    func test_thePanel_stopsSayingTheFlameCannotBeRelit_whileTheEffortStillRelightsIt() {
+        XCTAssertTrue(GameFlamePanelView.saysRelightClosed(flame(effort: nil), cannotPayRelight: false))
+        XCTAssertFalse(GameFlamePanelView.saysRelightClosed(flame(effort: effort()), cannotPayRelight: false))
+        XCTAssertFalse(GameFlamePanelView.saysRelightClosed(flame(canRelight: true, effort: nil), cannotPayRelight: false))
+        XCTAssertFalse(GameFlamePanelView.saysRelightClosed(flame(status: .lit, effort: nil), cannotPayRelight: false))
+    }
+
+    func test_theEffortRelightSentences_existInTheSevenLanguages_withTheirTwoMarkers() throws {
+        let here = URL(fileURLWithPath: #filePath)
+        let root = here.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Meeshy/Localizable.xcstrings"))
+        let catalog = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try XCTUnwrap(catalog["strings"] as? [String: Any])
+        for key in ["game.flame_panel.effort_relight_today", "game.flame_panel.effort_relight_tomorrow"] {
+            let localizations = try XCTUnwrap((strings[key] as? [String: Any])?["localizations"] as? [String: Any], key)
+            XCTAssertEqual(Set(localizations.keys), ["fr", "en", "es", "pt-BR", "it", "de", "ar"], key)
+            for (language, entry) in localizations {
+                let value = try XCTUnwrap(((entry as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String)
+                XCTAssertEqual(value.components(separatedBy: "%@").count - 1, 2, "\(key) [\(language)] : \(value)")
+            }
+        }
     }
 
     private func missionsView(_ game: GameBlock) -> GameMissionsView {

@@ -19,6 +19,7 @@ import { EPHEMERAL_DURATION_SHAPE } from './ephemeral-duration';
 import { OBJECT_ID_REGEX } from '@meeshy/shared/utils/object-id';
 import { MAX_CONTENT_BYTES } from './content-limits.js';
 import { FORWARDED_ATTACHMENT_IDS_SHAPE } from './forwarded-attachments.js';
+import { SEND_ORIGIN_SHAPE } from './send-provenance.js';
 import { clientMessageTypeSchema } from './client-message-type.js';
 
 const mongoId = z
@@ -61,6 +62,7 @@ export const SocketMessageSendSchema = z.object({
   forwardedFromConversationId: mongoId.optional(),
   // #9914 — la pièce (ou le sous-ensemble) de la source à recopier.
   ...FORWARDED_ATTACHMENT_IDS_SHAPE,
+  ...SEND_ORIGIN_SHAPE,
   // TROISIÈME PORTE de l'exemption de contenu vide (`MessageValidator`
   // :55-69) : une diffusion à plusieurs destinataires copie ses pièces jointes
   // CÔTÉ SERVEUR (`copyAttachments.ts`) et n'envoie donc ni texte ni
@@ -119,6 +121,7 @@ export const SocketMessageSendWithAttachmentsSchema = z.object({
   forwardedFromConversationId: mongoId.optional(),
   // #9914 — la pièce (ou le sous-ensemble) de la source à recopier.
   ...FORWARDED_ATTACHMENT_IDS_SHAPE,
+  ...SEND_ORIGIN_SHAPE,
   // Effets de message — parité avec SocketMessageSendSchema (path texte) et la
   // route REST POST /messages. Sans ces champs, `z.object` strip un
   // `isViewOnce` / `isBlurred` / `expiresAt` envoyé avec une photo sur le path
@@ -225,8 +228,18 @@ export const SocketLocationLiveStopSchema = z.object({
 
 export type SocketLocationLiveStopData = z.infer<typeof SocketLocationLiveStopSchema>;
 
+/**
+ * #20987 — `conversationId` était un `z.string()` NU, le SEUL de ce fichier :
+ * son voisin `SocketViewingSchema` borne déjà `.min(1).max(128)` la même
+ * donnée. Donc `''` passait, et une chaîne de la taille d'une trame engine.io
+ * (1 Mo par défaut) aussi — à chaque paquet `typing:start` comme
+ * `typing:stop`, depuis toute socket authentifiée.
+ *
+ * La borne est celle du voisin, pas une troisième : une troisième borne pour un
+ * `conversationId` serait une troisième affirmation à tenir.
+ */
 export const SocketTypingSchema = z.object({
-  conversationId: z.string(),
+  conversationId: z.string().min(1).max(128),
   userId: z.string().optional(),
 });
 

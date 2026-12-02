@@ -39,7 +39,7 @@ public struct FocusFilterSnapshot: Sendable, Equatable {
         guard isActive else { return true }
 
         switch type {
-        case .newMessage, .legacyNewMessage, .messageReply, .reply,
+        case .newMessage, .legacyNewMessage, .voicemail, .messageReply, .reply,
              .messageEdited, .messageDeleted, .messagePinned, .messageForwarded:
             return isDirectConversation ? allowDirectMessages : allowGroupMessages
 
@@ -121,6 +121,8 @@ public extension UserNotificationPreferences {
         switch type {
         case .newMessage, .legacyNewMessage:
             return newMessageEnabled
+        case .voicemail:
+            return voicemailEnabled
         case .messageReply, .reply:
             return replyEnabled
         case .messageEdited, .messageDeleted, .messagePinned, .messageForwarded:
@@ -143,7 +145,9 @@ public extension UserNotificationPreferences {
             return receivesDeviceBattery
         case .deviceUnreachable:
             return receivesDeviceUnreachable
-        case .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow:
+        case .bloodProximity:
+            return receivesBloodProximity
+        case .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow, .gameFlameEvening:
             return gameEnabled
         case .newConversation, .newConversationDirect, .newConversationGroup,
              .addedToConversation, .removedFromConversation:

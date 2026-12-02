@@ -17,7 +17,9 @@ import { conversationMessageStatsService } from './ConversationMessageStatsServi
 import type { SessionRevoker } from './admin/user-management.service';
 import { purgeAccountIsolatedData, anonymizeUserIdentity } from './AccountPurgeService';
 import { endSharedLocationAfter } from './sharedLocation/sharedLocationDeps';
+import { accountExitDepsOf, withAccountExit } from './relations/accountExitLive';
 import { purgeMediaOfDeletedAccount } from './purgeDeletedAccountMedia';
+import { runDailySoundFilePurge } from './posts/soundPurge';
 import { deactivateCommunityMembershipsOfDeletedAccount } from './deactivateDeletedAccountCommunityMemberships';
 import { communityMemberAnnouncerOverIO } from './community-member-broadcast';
 import { cleanupExpiredData as sweepExpiredData, type ShareLinkRevocationLive } from './cleanupExpiredData';
@@ -432,7 +434,6 @@ export class MaintenanceService {
       logger.info('🧹 [DAILY CLEANUP] Démarrage du nettoyage journalier...');
 
       try {
-        // Nettoyer les attachments orphelins
         await this.cleanupOrphanedAttachments();
 
         // ... et son JUMEAU côté publication. Les deux tables portent la même
@@ -440,13 +441,14 @@ export class MaintenanceService {
         // seule des deux était moissonnée.
         await this.cleanupOrphanedPostMedia();
 
-        // Nettoyer les messages vides sans contenu ni attachement
         await this.cleanupEmptyMessages();
 
-        // Nettoyer les sessions et données expirées
         await this.cleanupExpiredData();
 
-        // Traiter les demandes de suppression de compte
+        // #9854 — fichier d'un son retiré sans plus aucun usage. Coupé tant que
+        // `SOUND_FILE_PURGE_ENABLED` n'est pas levé (staging d'abord).
+        await runDailySoundFilePurge(this.prisma, logger);
+
         await this.processAccountDeletionRequests();
 
         this.lastDailyCleanup = now;
@@ -848,7 +850,7 @@ export class MaintenanceService {
         let expiredCount = 0;
         for (const req of expiredRequests) {
           try {
-            await this.prisma.$transaction([
+            await withAccountExit(accountExitDepsOf({ prisma: this.prisma, io: this.shareLinkRevocationLive?.resolveIO?.() ?? undefined, report: (error) => logger.warn(`[DELETION] listening/battery not cleared user=${req.userId}`, error) }), req.userId, { write: () => this.prisma.$transaction([
               this.prisma.accountDeletionRequest.update({
                 where: { id: req.id },
                 data: { status: 'GRACE_PERIOD_EXPIRED' }
@@ -857,9 +859,8 @@ export class MaintenanceService {
                 where: { id: req.userId },
                 data: { isActive: false, deletedAt: new Date() }
               })
-            ]);
+            ]), afterWrite: () => this.revokeSessionsOfDeletedAccount(req.userId), forget: true });
             expiredCount++;
-            await this.revokeSessionsOfDeletedAccount(req.userId);
             await this.purgeIsolatedDataOfExpiredAccount(req.userId);
             await this.purgeMessagesOfDeletedAccount(req.userId);
             await this.purgeMediaOfExpiredAccount(req.userId);

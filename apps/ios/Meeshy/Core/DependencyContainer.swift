@@ -199,7 +199,7 @@ final class DependencyContainer {
 
     private func retainedAccountKeys() -> Set<MessageStoreAccountKey> {
         AccountDataRetention.retainedKeys(
-            savedAccountIds: AuthManager.shared.savedAccounts.map(\.id),
+            savedAccounts: AuthManager.shared.savedAccounts,
             activeUserId: AuthManager.shared.activeAccountId,
             serverOrigin: MeeshyConfig.shared.persistedServerOrigin
         )
@@ -215,10 +215,10 @@ final class DependencyContainer {
     private func wireRetainedAccountsSweep() {
         Publishers.CombineLatest(
             AuthManager.shared.$hasResolvedStoredSession,
-            AuthManager.shared.$savedAccounts.map { $0.map(\.id) }
+            AuthManager.shared.$savedAccounts.map { $0.compactMap(\.cacheKey) }
         )
         .filter { resolved, _ in resolved }
-        .map { _, ids in ids }
+        .map { _, keys in keys }
         .removeDuplicates()
         .receive(on: DispatchQueue.main)
         .sink { [weak self] _ in self?.forgetAccountsNoLongerOnDevice() }

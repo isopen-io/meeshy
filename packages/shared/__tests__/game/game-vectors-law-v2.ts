@@ -807,6 +807,7 @@ export function buildGameVectorsV2() {
     { kind: 'prestige', prestige: 1, gloryGained: 1000 },
     { kind: 'atlas-stamp', language: 'ja', stamped: 4, total: 89 },
     { kind: 'flame-freeze-gift', freezes: 1 },
+    { kind: 'offering-kept', easedDays: 3 },
   ];
   const guides = eventsV2.flatMap((event) => [
     vector(`guide « ${event.kind} » la première fois`, { law: 'guide-v2', event, seen: [] }),
@@ -822,9 +823,37 @@ export function buildGameVectorsV2() {
     { events: [], seen: [] },
     { events: [eventsV2[8]!, eventsV2[9]!, { kind: 'flame-at-risk', days: 3 } as GuideEvent], seen: [] },
     { events: [eventsV2[1]!, eventsV2[9]!], seen: [] },
+    { events: [{ kind: 'flame-out', lostDays: 12, relightPrice: 300, canRelight: true } as GuideEvent, eventsV2[10]!, eventsV2[9]!], seen: [] },
+    { events: [eventsV2[10]!, eventsV2[8]!], seen: ['offering-kept'] },
   ].map((c, i) => vector(`choix d'une carte, cas ${i + 1}`, { law: 'guide-choose', ...c }));
 
-  const photos = eventsV2.map((event) => vector(`moment photo de « ${event.kind} »`, { law: 'photo-moment', event }));
+  // Le salut de l'objectif de Flamme (#20611) : sa clé « vue » est celle de l'objectif, jamais son genre.
+  const goal7: GuideEventV2 = { kind: 'flame-goal-reached', target: 7, next: 14 };
+  const goal14: GuideEventV2 = { kind: 'flame-goal-reached', target: 14, next: 30 };
+  const goalLast: GuideEventV2 = { kind: 'flame-goal-reached', target: 365, next: null };
+  const goalGuides = (
+    [
+      ['objectif 7 atteint, la première fois', goal7, []],
+      ['objectif 7 atteint, déjà salué par sa clé', goal7, ['flame-goal-next-7']],
+      ['objectif 7 atteint, le genre seul vu', goal7, ['flame-goal-reached']],
+      ['objectif 14 atteint après le salut du 7', goal14, ['flame-goal-next-7']],
+      ['dernier objectif atteint, sans marche suivante', goalLast, []],
+    ] as const
+  ).map(([label, event, seen]) => vector(`guide « flame-goal-reached » : ${label}`, { law: 'guide-v2', event, seen }));
+
+  const goalChooses = [
+    { events: [goal7, eventsV2[9]!], seen: [] },
+    { events: [eventsV2[1]!, goal7], seen: [] },
+    { events: [goal7, eventsV2[1]!], seen: ['flame-goal-next-7'] },
+    { events: [goal14, eventsV2[8]!], seen: ['flame-goal-next-7', 'flame-goal-reached'] },
+    { events: [goal7], seen: ['flame-goal-next-7'] },
+  ].map((c, i) => vector(`choix d'une carte, objectif de Flamme, cas ${i + 1}`, { law: 'guide-choose', ...c }));
+
+  const photos = [
+    ...eventsV2.map((event) => vector(`moment photo de « ${event.kind} »`, { law: 'photo-moment', event })),
+    vector('moment photo de l’objectif de Flamme atteint', { law: 'photo-moment', event: goal7 }),
+    vector('moment photo du dernier objectif de Flamme atteint', { law: 'photo-moment', event: goalLast }),
+  ];
 
   const visitorKeys = [
     ['trophy.league-cup.2026-10-12.jade.gold', '2026-10'],
@@ -911,7 +940,9 @@ export function buildGameVectorsV2() {
     ...badgeTiers,
     ...served,
     ...guides,
+    ...goalGuides,
     ...chooses,
+    ...goalChooses,
     ...photos,
     ...visitorKeys,
     ...monthParses,

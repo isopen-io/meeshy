@@ -59,7 +59,7 @@ extension FeedPostCard {
                 storyState: authorStoryRing,
                 moodEmoji: authorMoodEmoji,
                 presenceState: PresenceManager.shared.knownPresenceState(for: post.authorId),
-                ring: post.authorRing,
+                ring: post.authorRing, circleUserId: post.authorId,
                 onViewProfile: { selectedProfileUser = .from(feedPost: post) },
                 onViewStory: onViewAuthorStory,
                 onMoodTap: onAuthorMoodTap,
@@ -255,7 +255,7 @@ struct FeedPostOnlineMenuItems: View {
             onShare?(post.id)
             HapticFeedback.light()
         } label: {
-            Label(String(localized: "feed.post.share", defaultValue: "Partager", bundle: .main), systemImage: "square.and.arrow.up")
+            Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
         }
         PostSaveMenuItems(
             title: canSaveMedia

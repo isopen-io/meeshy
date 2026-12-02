@@ -107,6 +107,16 @@ export interface SocketAttachment extends AttachmentProtectionFlags {
   readonly capturedInApp: boolean;
   /** #11327 — la lens qui a produit le média (`null` : aucune) ; le client en tire « Lens par X ». */
   readonly lensSlug: string | null;
+  /**
+   * #21177 — origine de la pièce (`null` : inconnue, aucun marqueur). Servie
+   * comme `lensSlug`, clé toujours présente : la garde d'inventaire exige que
+   * le sérialiseur serve tout champ que son select charge.
+   */
+  readonly origin: string | null;
+  /** #21184 — nature d'un audio (`null` : repli client, la devinette par le nom). */
+  readonly audioKind: string | null;
+  /** #21180 — l'appel que suit une messagerie admise (`null` : toute autre pièce). */
+  readonly voicemailCallId: string | null;
   readonly createdAt: Date | string;
   readonly transcription: unknown;
   readonly translations: unknown;
@@ -247,6 +257,9 @@ export function serializeAttachmentForSocket(
     // aurait requêté sans ce champ.
     capturedInApp: (raw.capturedInApp as boolean | null | undefined) ?? false,
     lensSlug: typeof raw.lensSlug === 'string' ? raw.lensSlug : null,
+    origin: typeof raw.origin === 'string' ? raw.origin : null,
+    audioKind: typeof raw.audioKind === 'string' ? raw.audioKind : null,
+    voicemailCallId: typeof raw.voicemailCallId === 'string' ? raw.voicemailCallId : null,
     createdAt: raw.createdAt as Date | string,
     // Prisme Linguistique, SOUS LA LOI du contenu latéral (#19978). Les trois
     // champs partent ENSEMBLE ou pas du tout : `transcription` voyageait sans

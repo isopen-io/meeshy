@@ -231,7 +231,7 @@ export function LoginDoors({
    */
   useEffect(() => {
     if (session.status !== 'authenticated') return;
-    accounts.vault.noteActive(session.user, offersKeepSignedIn ? keepSignedIn : undefined);
+    accounts.switcher.admit(session.user, offersKeepSignedIn ? keepSignedIn : undefined);
     navigate(landingAfterSession(next, href('list')), true);
   }, [session.status, next]);
 
@@ -261,7 +261,7 @@ export function LoginDoors({
       return;
     }
     if (!result.ok) {
-      setErrorMessage(placeLoginFailure(result).message);
+      setErrorMessage(placeLoginFailure(result, language).message);
       return;
     }
     /* UN E-MAIL INCONNU DEVIENT UN COMPTE (#8034, contrat #8033) : la
@@ -293,7 +293,7 @@ export function LoginDoors({
       setAgeBlocked(true);
       return;
     }
-    if (!result.ok) setErrorMessage(placeLoginFailure(result).message);
+    if (!result.ok) setErrorMessage(placeLoginFailure(result, language).message);
   }
 
   function cancelTwoFactor() {
@@ -399,7 +399,7 @@ export function LoginDoors({
                   autoComplete="one-time-code"
                   aria-label={translate(language, 'login.twoFactor.code')}
                   value={twoFactorCode}
-                  onChange={(e) => setTwoFactorCode(e.currentTarget.value.replace(/\D/g, ''))}
+                  onInput={(e) => setTwoFactorCode(e.currentTarget.value.replace(/\D/g, '').slice(0, 6))}
                   onFocus={() => setFocused('code')}
                   onBlur={() => setFocused(null)}
                   placeholder={translate(language, 'login.twoFactor.code')}
@@ -469,6 +469,7 @@ export function LoginDoors({
                   autoComplete="username"
                   autoCapitalize="none"
                   autoCorrect="off"
+                  spellCheck={false}
                   value={username}
                   onInput={(e) => setUsername(e.currentTarget.value)}
                   onFocus={() => setFocused('username')}

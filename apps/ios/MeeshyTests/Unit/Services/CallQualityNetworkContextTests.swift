@@ -438,6 +438,10 @@ final class CallStatsStreamOrderTests: XCTestCase {
                            strings: reason.map { ["qualityLimitationReason": $0] } ?? [:])
     }
 
+    private func sent(_ id: String, kind: String, codecId: String?) -> CallStats.RawEntry {
+        CallStats.RawEntry(id: id, type: "outbound-rtp", kind: kind, codecId: codecId, values: ["packetsSent": 10])
+    }
+
     private func orders(_ entries: [CallStats.RawEntry]) -> [[CallStats.RawEntry]] {
         let rotations = { (list: [CallStats.RawEntry]) in list.indices.map { Array(list[$0...] + list[..<$0]) } }
         return rotations(entries) + rotations(Array(entries.reversed()))
@@ -500,6 +504,69 @@ final class CallStatsStreamOrderTests: XCTestCase {
         XCTAssertEqual(codecs(report), [nil])
     }
 
+    // #20280 — rien de reçu ne se résout (pair muet, flux à sens unique) : le codec ÉMIS, même ordre (web `receivedCodecMime`).
+
+    func test_reduce_noInboundResolves_showsTheSentAudioCodecInEveryOrder() {
+        let report = [
+            inbound("IA", kind: "audio", codecId: "ghost"),
+            sent("OA", kind: "video", codecId: "C_vp8"),
+            sent("OZ", kind: "audio", codecId: "C_opus"),
+            sent("O0", kind: "audio", codecId: ""),
+            codec("C_opus", mime: "audio/opus"),
+            codec("C_vp8", mime: "video/VP8"),
+            codec("", mime: "audio/PCMU")
+        ]
+
+        XCTAssertEqual(codecs(report), ["opus"])
+    }
+
+    func test_reduce_noInboundAtAll_showsTheSentCodec() {
+        let report = [sent("OV", kind: "video", codecId: "C_vp8"), codec("C_vp8", mime: "video/VP8")]
+
+        XCTAssertEqual(codecs(report), ["VP8"])
+    }
+
+    func test_reduce_resolvedInboundCodec_winsOverTheSentAudioCodecInEveryOrder() {
+        let report = [
+            inbound("IV", kind: "video", codecId: "C_h264"),
+            sent("OA", kind: "audio", codecId: "C_opus"),
+            codec("C_opus", mime: "audio/opus"),
+            codec("C_h264", mime: "video/H264")
+        ]
+
+        XCTAssertEqual(codecs(report), ["H264"])
+    }
+
+    func test_reduce_fallbackReadsOnlyOutboundRTP_neverARemoteReportCarryingACodecId() {
+        let report = [
+            inbound("IA", kind: "audio", codecId: "ghost"),
+            CallStats.RawEntry(id: "RA", type: "remote-outbound-rtp", kind: "audio", codecId: "C_pcmu"),
+            CallStats.RawEntry(id: "RB", type: "remote-inbound-rtp", kind: "audio", codecId: "C_pcmu"),
+            sent("OV", kind: "video", codecId: "C_vp8"),
+            codec("C_pcmu", mime: "audio/PCMU"),
+            codec("C_vp8", mime: "video/VP8")
+        ]
+
+        XCTAssertEqual(codecs(report), ["VP8"])
+    }
+
+    func test_reduce_neitherReceivedNorSentResolves_showsNoCodec() {
+        let report = [
+            inbound("IA", kind: "audio", codecId: "ghost"),
+            sent("OA", kind: "audio", codecId: "phantom"),
+            sent("OV", kind: "video", codecId: nil)
+        ]
+
+        XCTAssertEqual(codecs(report), [nil])
+    }
+
+    func test_rawProjection_keepsTheCodecIdOfASentStream() {
+        let entry = CallStats.RawEntry(id: "OA", type: "outbound-rtp",
+                                       raw: ["kind": "audio" as NSString, "codecId": "C_opus" as NSString])
+
+        XCTAssertEqual(entry.codecId, "C_opus")
+    }
+
     func test_mediaQuality_noneAndBandwidth_keepsBandwidthInEveryOrder() {
         let report = [outbound("OV1", reason: "none"), outbound("OV2", reason: "bandwidth")]
 
@@ -539,5 +606,188 @@ final class CallStatsStreamOrderTests: XCTestCase {
         let report = [outbound("OV0", reason: ""), outbound("OV1", reason: nil)]
 
         XCTAssertEqual(reasons(report), [nil])
+    }
+}
+
+// MARK: - #20348 — l'estimation hors bornes et le RTT absent de la paire, comme Android et le web
+
+@MainActor
+final class CallStatsEstimateAndRemoteRttTests: XCTestCase {
+
+    private func elected(_ values: [String: Double] = [:]) -> CallStats.RawEntry {
+        CallStats.RawEntry(id: "CP1", type: "candidate-pair",
+                           values: values.merging(["nominated": 1]) { current, _ in current },
+                           strings: ["state": "succeeded"])
+    }
+
+    private func remoteInbound(_ id: String, kind: String, rtt: Double?) -> CallStats.RawEntry {
+        CallStats.RawEntry(id: id, type: "remote-inbound-rtp", kind: kind,
+                           values: rtt.map { ["roundTripTime": $0] } ?? [:])
+    }
+
+    private func bitrate(_ bps: Double) -> Int {
+        CallStats.reduce(entries: [elected(["availableOutgoingBitrate": bps])]).availableOutgoingBitrateBps
+    }
+
+    func test_bitrateEstimate_beyondThePlausibilityBound_isNoEstimate() {
+        XCTAssertEqual(CallStatValue.bitrateEstimate(2_147_483_648), 0)
+        XCTAssertEqual(bitrate(2_147_483_648), 0)
+        XCTAssertEqual(bitrate(3e9), 0)
+    }
+
+    func test_bitrateEstimate_atThePlausibilityBound_isKept() {
+        XCTAssertEqual(CallStatValue.maxBitrateEstimateBps, 2_147_483_647)
+        XCTAssertEqual(CallStatValue.bitrateEstimate(2_147_483_647), 2_147_483_647)
+        XCTAssertEqual(bitrate(2_147_483_647), 2_147_483_647)
+    }
+
+    func test_bitrateEstimate_nonFiniteNullOrNegative_isNoEstimate() {
+        [Double.nan, .infinity, -.infinity, 0, -5].forEach { aberrant in
+            XCTAssertEqual(CallStatValue.bitrateEstimate(aberrant), 0, "\(aberrant)")
+        }
+    }
+
+    func test_reduce_noPairRtt_readsTheRemoteInboundRttInMilliseconds() {
+        let stats = CallStats.reduce(entries: [elected(), remoteInbound("RA", kind: "audio", rtt: 0.12)])
+
+        XCTAssertEqual(stats.roundTripTimeMs, 120, accuracy: 0.001)
+    }
+
+    func test_reduce_pairRtt_winsOverTheRemoteInboundOne() {
+        let stats = CallStats.reduce(entries: [elected(["currentRoundTripTime": 0.05]), remoteInbound("RA", kind: "audio", rtt: 0.4)])
+
+        XCTAssertEqual(stats.roundTripTimeMs, 50, accuracy: 0.001)
+    }
+
+    func test_reduce_neitherPairNorPeerRtt_readsZero() {
+        let stats = CallStats.reduce(entries: [elected(), remoteInbound("RA", kind: "audio", rtt: nil)])
+
+        XCTAssertEqual(stats.roundTripTimeMs, 0)
+    }
+
+    func test_reduce_remoteFallback_readsTheFirstOfTheStreamOrderWhateverTheReportOrder() {
+        let report = [
+            elected(),
+            remoteInbound("RV", kind: "video", rtt: 0.3),
+            remoteInbound("RB", kind: "audio", rtt: 0.2),
+            remoteInbound("RA", kind: "audio", rtt: 0.12)
+        ]
+
+        [report, Array(report.reversed())].forEach { order in
+            XCTAssertEqual(CallStats.reduce(entries: order).roundTripTimeMs, 120, accuracy: 0.001)
+        }
+    }
+
+    func test_reduce_aberrantRemoteRtt_isSkippedForTheNextOne() {
+        [Double.nan, -1, .infinity].forEach { aberrant in
+            let stats = CallStats.reduce(entries: [
+                elected(),
+                remoteInbound("RA", kind: "audio", rtt: aberrant),
+                remoteInbound("RB", kind: "audio", rtt: 0.2)
+            ])
+
+            XCTAssertEqual(stats.roundTripTimeMs, 200, accuracy: 0.001, "\(aberrant)")
+        }
+    }
+
+    func test_reduce_remoteRttOfZero_isAMeasureAndEndsTheFallback() {
+        let stats = CallStats.reduce(entries: [
+            elected(),
+            remoteInbound("RA", kind: "audio", rtt: 0),
+            remoteInbound("RB", kind: "audio", rtt: 0.2)
+        ])
+
+        XCTAssertEqual(stats.roundTripTimeMs, 0)
+    }
+
+    // MARK: #20797 — un RTT aberrant sur la paire élue cède au repli
+
+    private func otherPair(rtt: Double) -> CallStats.RawEntry {
+        CallStats.RawEntry(id: "CP2", type: "candidate-pair", values: ["currentRoundTripTime": rtt],
+                           strings: ["state": "in-progress"])
+    }
+
+    func test_reduce_electedPairRttNaN_readsTheNextValidPair() {
+        let stats = CallStats.reduce(entries: [
+            elected(["currentRoundTripTime": .nan]),
+            otherPair(rtt: 0.09),
+            remoteInbound("RA", kind: "audio", rtt: 0.4)
+        ])
+
+        XCTAssertEqual(stats.roundTripTimeMs, 90, accuracy: 0.001)
+    }
+
+    func test_reduce_electedPairRttNegativeAndNoOtherPair_readsThePeerRtt() {
+        let stats = CallStats.reduce(entries: [
+            elected(["currentRoundTripTime": -0.05]),
+            remoteInbound("RA", kind: "audio", rtt: 0.12)
+        ])
+
+        XCTAssertEqual(stats.roundTripTimeMs, 120, accuracy: 0.001)
+    }
+
+    func test_reduce_electedPairRttInfinite_fallsBack() {
+        let toPeer = CallStats.reduce(entries: [
+            elected(["currentRoundTripTime": .infinity]),
+            remoteInbound("RA", kind: "audio", rtt: 0.12)
+        ])
+        let toPair = CallStats.reduce(entries: [elected(["currentRoundTripTime": -.infinity]), otherPair(rtt: 0.07)])
+
+        XCTAssertEqual(toPeer.roundTripTimeMs, 120, accuracy: 0.001)
+        XCTAssertEqual(toPair.roundTripTimeMs, 70, accuracy: 0.001)
+    }
+
+    func test_reduce_aberrantNextPairRtt_isSkippedForThePeerRtt() {
+        let stats = CallStats.reduce(entries: [
+            elected(["currentRoundTripTime": .nan]),
+            otherPair(rtt: -1),
+            remoteInbound("RA", kind: "audio", rtt: 0.12)
+        ])
+
+        XCTAssertEqual(stats.roundTripTimeMs, 120, accuracy: 0.001)
+    }
+
+    func test_reduce_electedPairRttOfZero_isAMeasureAndEndsTheFallback() {
+        let stats = CallStats.reduce(entries: [
+            elected(["currentRoundTripTime": 0]),
+            otherPair(rtt: 0.09),
+            remoteInbound("RA", kind: "audio", rtt: 0.4)
+        ])
+
+        XCTAssertEqual(stats.roundTripTimeMs, 0)
+    }
+
+    func test_reduce_aberrantFirstFollowingPair_walksTheElectionOrderBeforeThePeer() {
+        let strong = CallStats.RawEntry(id: "CP3", type: "candidate-pair",
+                                        values: ["priority": 9, "currentRoundTripTime": -1],
+                                        strings: ["state": "in-progress"])
+        let weak = CallStats.RawEntry(id: "CP4", type: "candidate-pair",
+                                      values: ["priority": 1, "currentRoundTripTime": 0.05],
+                                      strings: ["state": "in-progress"])
+        let stats = CallStats.reduce(entries: [
+            elected(["currentRoundTripTime": .nan]),
+            weak,
+            strong,
+            remoteInbound("RA", kind: "audio", rtt: 0.4)
+        ])
+
+        XCTAssertEqual(stats.roundTripTimeMs, 50, accuracy: 0.001)
+    }
+
+    func test_reduce_electedPairRttOfMinusZero_isAZeroMeasureAndEndsTheFallback() {
+        let stats = CallStats.reduce(entries: [
+            elected(["currentRoundTripTime": -0.0]),
+            otherPair(rtt: 0.09),
+            remoteInbound("RA", kind: "audio", rtt: 0.4)
+        ])
+
+        XCTAssertEqual(stats.roundTripTimeMs, 0)
+    }
+
+    func test_rawProjection_readsTheRemoteInboundRoundTripTime() {
+        let entry = CallStats.RawEntry(id: "RA", type: "remote-inbound-rtp",
+                                       raw: ["kind": "audio" as NSString, "roundTripTime": NSNumber(value: 0.12)])
+
+        XCTAssertEqual(entry.values["roundTripTime"], 0.12)
     }
 }

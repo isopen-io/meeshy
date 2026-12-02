@@ -16,6 +16,11 @@ import { applyPresenceVisibilityAsOffline } from '@meeshy/shared/utils/presence-
 import { viewerFromRequest } from '../users/presence-gate';
 import { gateCoMemberPresence, type MemberUser } from './member-presence';
 import { isAddableUser } from './addable-user';
+import {
+  refuseCommunityAddition,
+  spendCommunityAdditionByActor,
+  spendCommunityAdditionOfTarget,
+} from '../../utils/community-addition-budget';
 import { scheduleCommunityMemberBroadcastFrom, communityMemberRoleOf } from '../../services/community-member-broadcast';
 import { closePendingJoinRequests } from '../../services/community-join-request-lifecycle';
 import { scheduleCommunityAddedAnnouncement } from '../../services/notifications/community-added';
@@ -37,6 +42,7 @@ import { validatePagination } from '../../utils/pagination';
 import { activeMembershipOf } from './serialization';
 import { isCommunitySteward } from '../../services/community-entries';
 import { UnifiedAuthRequest } from '../../middleware/auth';
+import { memberDeparture, memberReturn } from '../../services/community-activity-pair';
 
 /** #6375 — le créateur garde la main : ni rétrogradé ni retiré par un administrateur. */
 const CREATOR_PROTECTED = 'COMMUNITY_CREATOR_PROTECTED';
@@ -279,6 +285,10 @@ const community = await fastify.prisma.community.findFirst({
           description: 'Community or user not found',
           ...errorResponseSchema
         },
+        429: {
+          description: 'Addition budget exceeded for the actor or the added person (COMMUNITY_ADDITION_BUDGET_EXCEEDED, #19812)',
+          ...errorResponseSchema
+        },
         500: {
           description: 'Internal server error',
           ...errorResponseSchema
@@ -323,6 +333,12 @@ const community = await fastify.prisma.community.findFirst({
         return sendForbidden(reply, 'Only community admins can add members');
       }
 
+      // #19812 — même budget que POST …/invite, débité avant la porte.
+      const byActor = await spendCommunityAdditionByActor(fastify, userId);
+      if (!byActor.allowed) {
+        return refuseCommunityAddition(reply, byActor.retryAfter);
+      }
+
       // #6376 — un compte vivant, sans blocage : la règle de POST …/invite (`isAddableUser`).
       if (!(await isAddableUser(fastify.prisma, userId, validatedData.userId))) {
         return sendNotFound(reply, 'User to add not found');
@@ -336,6 +352,13 @@ const community = await fastify.prisma.community.findFirst({
         }
       });
 
+      if (!existingMember?.isActive) {
+        const ofTarget = await spendCommunityAdditionOfTarget(fastify, validatedData.userId, userId);
+        if (!ofTarget.allowed) {
+          return refuseCommunityAddition(reply, ofTarget.retryAfter);
+        }
+      }
+
       let member;
       if (existingMember?.isActive) {
         member = existingMember;
@@ -346,8 +369,7 @@ const community = await fastify.prisma.community.findFirst({
         member = await fastify.prisma.communityMember.update({
           where: { id: existingMember.id },
           data: {
-            isActive: true,
-            leftAt: null,
+            ...memberReturn(),
             joinedAt: new Date(),
             /* istanbul ignore next -- AddMemberSchema's `role` is `.optional().default(CommunityRole.MEMBER)`, so Zod's own parse() already guarantees a defined value here */
             role: (validatedData.role || CommunityRole.MEMBER) as string,
@@ -689,7 +711,7 @@ const community = await fastify.prisma.community.findFirst({
       const leftAt = new Date();
       await fastify.prisma.communityMember.update({
         where: { id: activeMembership.id },
-        data: { isActive: false, leftAt }
+        data: memberDeparture(leftAt)
       });
 
       // #16704 — retiré d'une communauté qui garde ses salons, on ne les lit plus.

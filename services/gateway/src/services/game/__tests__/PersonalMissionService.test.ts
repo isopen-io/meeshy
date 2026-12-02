@@ -70,7 +70,7 @@ describe('PersonalMissionService.ensure — le tirage', () => {
     expect(counters).not.toHaveBeenCalled();
   });
 
-  it('pose UNE mission à l’emplacement 3, avec une plage de deux heures, à côté des trois du jour', async () => {
+  it('pose UNE mission à l’emplacement 3, avec une plage de trois heures, à côté des trois du jour', async () => {
     const { db, service } = setup();
 
     const row = await service.ensure(USER, MORNING);

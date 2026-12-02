@@ -119,7 +119,14 @@ function user(id: string, username: string, extra: Partial<UserRow> = {}): UserR
   };
 }
 
-type ParticipantRow = { conversationId: string; userId: string | null; isActive: boolean };
+type ParticipantRow = {
+  conversationId: string;
+  userId: string | null;
+  isActive: boolean;
+  /** Le lien par lequel ce lecteur est entré — `undefined` = aucun. */
+  shareLinkId?: string | null;
+};
+type LinkRow = { id: string; expiresAt: Date | null };
 type ConversationRow = { id: string; type: string };
 type FriendRow = { senderId: string; receiverId: string; status: string };
 
@@ -128,6 +135,7 @@ type World = {
   conversations: ConversationRow[];
   participants: ParticipantRow[];
   friendships?: FriendRow[];
+  links?: LinkRow[];
 };
 
 function publicUser(u: UserRow | undefined) {
@@ -167,6 +175,14 @@ function fakePrisma(world: World) {
       findFirst: jest.fn(async ({ where }: { where: Row }) =>
         world.participants.find(p => matchesWhere(p as unknown as Row, where)) ?? null
       ),
+    },
+    conversationShareLink: {
+      findMany: jest.fn(async ({ where }: { where: Row }) => {
+        const wanted = ((where as { id?: { in?: string[] } }).id?.in ?? []) as string[];
+        return (world.links ?? [])
+          .filter(l => wanted.includes(l.id))
+          .map(l => ({ id: l.id, expiresAt: l.expiresAt, isActive: true, guestRevocationPendingAt: null }));
+      }),
     },
     friendRequest: {
       findMany: jest.fn(async ({ where }: { where: Row }) =>
@@ -397,5 +413,103 @@ describe('recherche de mention — la portée des suggestions est celle de la va
       expect(result.find(s => s.username === 'meeshy')?.badge).toBe('other');
       expect(usernames(result)).not.toContain('medeleted');
     });
+  });
+});
+
+/**
+ * ## La porte des LIENS sur `/mentions/suggestions` (#21037)
+ *
+ * Relevé par l'audit adversarial de #21029, **contre une affirmation de #21029
+ * lui-même** : il écrivait « les deux routes du fichier jugent enfin la même
+ * appartenance », et `routes/mentions.ts` en enregistre **trois**.
+ *
+ * `resolveScope` épelait bien `PARTICIPATION_VIVANTE` — le bannissement était
+ * jugé — mais n'interrogeait **pas** la mort du lien. Or un inscrit entré par un
+ * lien ÉCHU reste `isActive` et jamais banni : l'échéance ne touche aucune des
+ * deux colonnes, c'est la prémisse de toute cette famille de lots.
+ *
+ * Il obtenait donc la liste nominative **ENTIÈRE** de la conversation —
+ * `id`, `username`, `displayName`, `avatar` de tous les membres vivants, plus
+ * l'annuaire en portée `directory` — là où #21029 venait de lui refuser les
+ * nommés d'**UN seul** message, dans le fichier voisin. Le lot a fermé la plus
+ * petite des deux fuites et déclaré la cohérence mûre.
+ */
+describe('resolveScope — la mort du lien d\'entrée (#21037)', () => {
+  const LIEN_ECHU = 'lnk-echu';
+  const LIEN_VIVANT = 'lnk-vivant';
+  const JADIS = new Date('2026-11-01T00:00:00.000Z');
+  const PLUS_TARD = new Date('2099-01-01T00:00:00.000Z');
+
+  const mondeAvecLien = (shareLinkId: string | null, ailleurs: readonly string[] = []): World => {
+    const w = world();
+    w.participants = w.participants.map(p =>
+      p.conversationId === GROUP && p.userId === ME.id ? { ...p, shareLinkId } : p,
+    );
+    for (const autre of ailleurs) {
+      w.participants.push({ conversationId: autre, userId: ME.id, isActive: true, shareLinkId: null });
+    }
+    w.links = [
+      { id: LIEN_ECHU, expiresAt: JADIS },
+      { id: LIEN_VIVANT, expiresAt: PLUS_TARD },
+    ];
+    return w;
+  };
+
+  it('ne propose RIEN à l\'inscrit entré par un lien ÉCHU', async () => {
+    const { service } = serviceFor(mondeAvecLien(LIEN_ECHU));
+
+    await expect(service.getUserSuggestionsForConversation(GROUP, ME.id, ''))
+      .rejects.toThrow();
+  });
+
+  it('propose encore à celui dont le lien d\'entrée est VIVANT', async () => {
+    const { service } = serviceFor(mondeAvecLien(LIEN_VIVANT));
+
+    await expect(service.getUserSuggestionsForConversation(GROUP, ME.id, ''))
+      .resolves.toBeDefined();
+  });
+
+  it('propose encore au membre qui n\'est entré par AUCUN lien', async () => {
+    const { service } = serviceFor(mondeAvecLien(null));
+
+    await expect(service.getUserSuggestionsForConversation(GROUP, ME.id, ''))
+      .resolves.toBeDefined();
+  });
+
+  /**
+   * **LA PORTÉE** — la garde que rien ne tenait sur #21029, et que son audit a
+   * mesurée inerte sous mutation (64 témoins verts). Sans
+   * `conversationId` dans le `where`, la lecture rend TOUTE participation
+   * vivante du lecteur, `withoutDeadShareLinks` admet dès qu'UNE ligne admet, et
+   * une ligne SANS lien est admise sans aucune requête : un seul autre
+   * tête-à-tête suffirait à rendre la porte inutile.
+   */
+  it('juge le lien de CETTE conversation, pas celui d\'une autre participation', async () => {
+    const { service } = serviceFor(mondeAvecLien(LIEN_ECHU, [FOREIGN_GROUP]));
+
+    await expect(service.getUserSuggestionsForConversation(GROUP, ME.id, ''))
+      .rejects.toThrow();
+  });
+
+  /**
+   * Le témoin de PROJECTION : un champ non projeté vaut `undefined`, donc son
+   * prédicat ne se déclenche jamais, donc la garde serait inerte sans qu'aucun
+   * témoin de valeur ne rougisse (#20906). Le faux Prisma rend ses lignes quel
+   * que soit le `select` — c'est exactement pourquoi ce témoin est nécessaire.
+   */
+  it('DEMANDE les colonnes du lien, et borne sa lecture à la conversation', async () => {
+    const { service, prisma } = serviceFor(mondeAvecLien(LIEN_VIVANT));
+    await service.getUserSuggestionsForConversation(GROUP, ME.id, '');
+
+    const lecture = prisma.participant.findMany.mock.calls
+      .map(([args]) => args as { where?: Row; select?: Row })
+      .find(args => (args.select as { shareLinkId?: boolean } | undefined)?.shareLinkId === true);
+
+    expect(lecture).toBeDefined();
+    expect(lecture!.select).toMatchObject({
+      shareLinkId: true,
+      anonymousSession: { select: { shareLinkId: true } },
+    });
+    expect(lecture!.where).toMatchObject({ conversationId: GROUP, userId: ME.id });
   });
 });

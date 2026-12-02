@@ -175,6 +175,7 @@ export function DownloadPage({ language }: { readonly language: InterfaceLanguag
         languageControl={<LanguageSelect language={language} label={copy.languageLabel} onSelect={chooseLanguage} />}
         siteHref={appSiteHref}
         hideDownload
+        menuLanguageControl={<LanguageSelect language={language} label={copy.languageLabel} onSelect={chooseLanguage} />}
       />
       <main className="relative mx-auto grid w-full max-w-5xl grow content-start gap-8 px-4 py-10 sm:px-8 md:py-14">
         <header className="grid justify-items-center gap-3 text-center">
@@ -231,7 +232,7 @@ export function DownloadPage({ language }: { readonly language: InterfaceLanguag
         </div>
 
       </main>
-      <SiteFooter language={language} copy={copy} onLanding={false} pageHref={sitePageHref} languageLinks={false} omit={['download']} more={{ pages: ['about', 'help', 'faq', 'partners'], label: t('download.more') }} />
+      <SiteFooter language={language} copy={copy} onLanding={false} pageHref={sitePageHref} siteHref={appSiteHref} languageLinks={false} omit={['download']} more={{ pages: ['about', 'help', 'faq', 'partners'], label: t('download.more') }} />
     </div>
   );
 }

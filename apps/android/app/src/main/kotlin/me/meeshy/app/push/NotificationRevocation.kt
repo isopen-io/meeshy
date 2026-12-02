@@ -98,11 +98,12 @@ object NotificationRevocationParser {
  *
  * Source des valeurs : `NotificationTypeEnum` (`packages/shared/types/notification.ts`),
  * produites par `createMessageNotification` (`new_message`) et
- * `createReplyNotification` (`message_reply`). Une MENTION n'en est pas : sa
+ * `createReplyNotification` (`message_reply`), et la messagerie d'appel manqué
+ * (`voicemail`, #21239) qu'une 3.1.1 reçoit sous son propre type. Une MENTION n'en est pas : sa
  * bannière nomme la mention, pas le fil, et le serveur la révoque à part.
  */
 object ConversationIndexedNotifications {
-    private val TYPES = setOf("new_message", "message_reply")
+    private val TYPES = setOf("new_message", "message_reply", "voicemail")
 
     fun replacesBannerOfItsConversation(type: String?): Boolean = type != null && type in TYPES
 }
@@ -133,6 +134,9 @@ object MessageNotificationId {
 
     fun forNotification(notificationId: String?): Int =
         notificationId?.takeIf { it.isNotBlank() }?.hashCode() ?: 0
+
+    /** L'index d'une bannière posée pour un AUTRE compte enregistré (#21303) : jamais celui du compte actif. */
+    fun forAccount(index: Int, accountId: String): Int = 31 * index + accountId.hashCode()
 }
 
 /**

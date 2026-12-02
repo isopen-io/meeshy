@@ -74,6 +74,8 @@ internal data class RiverBubbleContent(
     val isForwarded: Boolean,
     val forwardAttribution: ForwardAttribution,
     val blurReveal: BubbleBlurRevealSpec?,
+    /** #21177 — le contenu vient d'ailleurs : l'icône « ⇲ » se pose avant l'heure, comme dans le fil. */
+    val isExternalOrigin: Boolean = false,
     val protection: RiverProtection,
     /** Pourquoi un message chiffré reste scellé sur cet appareil (#18983) : la Rivière le dit comme le fil. */
     val endToEndSeal: EndToEndSeal = EndToEndSeal.PENDING,
@@ -178,6 +180,7 @@ internal object RiverRenderingBuilder {
             isForwarded = source.isForwarded,
             forwardAttribution = source.forwardAttribution,
             blurReveal = source.blurReveal,
+            isExternalOrigin = source.isExternalOrigin,
             protection = protection(source),
             endToEndSeal = source.endToEndSeal,
             isPending = source.isPending,

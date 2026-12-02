@@ -6,7 +6,7 @@ import { attachmentSrc } from '@/lib/api/media-url';
 import { answerWellnessCheck } from '@/lib/inactivity/wellness-answer';
 import { translateNotificationRow } from '@/lib/i18n-notification-row-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
-import { notificationAccent, notificationFamily } from '@/lib/notifications/categories';
+import { notificationAccent } from '@/lib/notifications/categories';
 import { bannerActions, bannerAudio } from '@/lib/notifications/content-detail';
 import { inAppBannerStore } from '@/lib/notifications/in-app-banner';
 import { BANNER_LIFETIME_MS, bannerPresentation, bannerSwipeOutcome, type BannerPresentation } from '@/lib/notifications/in-app-banner-view';
@@ -23,7 +23,7 @@ import { GlyphSvg } from './glyph';
 import { GLYPHS } from './glyphs';
 import { milestoneGlyph } from './milestone-glyph';
 import { preloadConversationPreview } from './conversation-preview-chunks';
-import { CategoryGlyphView } from './notification-category-glyph';
+import { NotificationTypeGlyphView, notificationBadgeKey } from './notification-category-glyph';
 import { CONTENT_GLYPHS, GameMedallion, MilestoneMedallion, TargetLink, type SurfaceProps } from './notification-row';
 
 /**
@@ -60,7 +60,7 @@ function Leading({ notification, banner, accent }: { readonly notification: Noti
     <span className="relative shrink-0" style={{ filter: 'drop-shadow(0 2px 4px var(--color-scrim-soft))' }}>
       <PeerAvatar presenceKey={notification.actor?.id} initials={initialsOf(notification.actor?.displayName ?? banner.headline)} color={accent} size={44} {...(avatar === null ? {} : { src: avatar })} />
       <span
-        data-banner-type-badge
+        data-banner-type-badge={notificationBadgeKey(notification.type)}
         aria-hidden="true"
         className="absolute grid place-items-center rounded-full text-ios-on-brand"
         style={{
@@ -72,7 +72,7 @@ function Leading({ notification, banner, accent }: { readonly notification: Noti
           boxShadow: '0 0 0 2px var(--color-ios-surface)',
         }}
       >
-        <CategoryGlyphView category={notificationFamily(notification.type)} size={10} />
+        <NotificationTypeGlyphView type={notification.type} size={10} />
       </span>
     </span>
   );
@@ -116,7 +116,16 @@ function useEnterAnimation(key: string) {
   return ref;
 }
 
-export function NotificationBanner({ notification, onDismiss }: { readonly notification: NotificationRecord; readonly onDismiss: () => void }) {
+export function NotificationBanner({
+  notification,
+  onDismiss,
+  withdrawn = false,
+}: {
+  readonly notification: NotificationRecord;
+  readonly onDismiss: () => void;
+  /** Retirée de la vue, encore montée : une réécriture du même id la reprend en place (#19244). */
+  readonly withdrawn?: boolean;
+}) {
   const language = currentInterfaceLanguage();
   const receivedAt = useMemo(() => new Date(), [notification.id]);
   const banner = useMemo(() => bannerPresentation(notification, { language, now: receivedAt }), [notification, language, receivedAt]);
@@ -262,6 +271,8 @@ export function NotificationBanner({ notification, onDismiss }: { readonly notif
       aria-live="polite"
       aria-label={translateNotificationRow(language, 'notifications.banner.label')}
       data-in-app-banner={notification.id}
+      hidden={withdrawn}
+      aria-hidden={withdrawn ? 'true' : undefined}
       className="pointer-events-none fixed inset-x-0 flex justify-center px-2"
       style={{ top: 'calc(env(safe-area-inset-top) + 8px)', zIndex: 1050 }}
     >
@@ -342,8 +353,11 @@ export function NotificationToastHost() {
      doit rester touchable au-dessus d'elle (comme l'appel, `call-layer.tsx`).
      Et DANS la modale du dessus quand il y en a une (#10539) : sous un
      `<dialog>` modal, `<body>` est inerte et recouvert (`top-modal-host.ts`). */
+  const withdrawn = useStore(inAppBannerStore, (state) => state.withdrawn);
   const host = useTopModalHost();
-  if (current === null) return null;
-  const banner = <NotificationBanner key={current.id} notification={current} onDismiss={dismiss} />;
+  /* Une bannière retirée reste montée, cachée, sous la MÊME clé : sa réécriture la reprend sans la remonter (#19244). */
+  const shown = current ?? withdrawn;
+  if (shown === null) return null;
+  const banner = <NotificationBanner key={shown.id} notification={shown} onDismiss={dismiss} withdrawn={current === null} />;
   return createPortal(banner, host);
 }

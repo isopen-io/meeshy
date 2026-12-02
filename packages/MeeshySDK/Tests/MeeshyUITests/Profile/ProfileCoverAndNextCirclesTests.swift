@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import MeeshySDK
 @testable import MeeshyUI
 
@@ -32,6 +33,50 @@ final class ProfileCoverAndNextCirclesTests: XCTestCase {
 
     func test_backSwipe_withoutAMeasuredWidth_neverLeaves() {
         XCTAssertFalse(ProfileCoverBackSwipe.commits(translation: 300, predictedEnd: 900, width: 0))
+    }
+
+    // MARK: - L'entrée latérale
+
+    func test_entrance_comesFromTheTrailingEdge_likeAPush() {
+        XCTAssertEqual(ProfileCoverEntrance.startOffset(width: 390, reduceMotion: false), 390)
+        XCTAssertEqual(ProfileCoverEntrance.startOpacity(width: 390, reduceMotion: false), 1)
+    }
+
+    func test_entrance_underReduceMotion_fadesInPlace() {
+        XCTAssertEqual(ProfileCoverEntrance.startOffset(width: 390, reduceMotion: true), 0)
+        XCTAssertEqual(ProfileCoverEntrance.startOpacity(width: 390, reduceMotion: true), 0)
+    }
+
+    func test_entrance_beforeTheWidthIsMeasured_staysHidden() {
+        XCTAssertEqual(ProfileCoverEntrance.startOpacity(width: 0, reduceMotion: false), 0)
+    }
+
+    /// La montée du plein écran d'iOS n'est pas jouée : c'est la fiche qui entre par le côté.
+    func test_entrance_presentsTheCoverWithoutItsRisingAnimation() {
+        XCTAssertTrue(ProfileCoverEntrance.presentationTransaction().disablesAnimations)
+    }
+
+    // MARK: - Les sites du SDK qui présentent la fiche
+
+    /// La boutique présente elle-même la fiche de l'éditeur : elle passe par `profileCover` comme les sites de l'app,
+    /// jamais par une feuille à détentes. Le dossier Profile la construit sans la présenter.
+    func test_sdkSitesPresentingTheProfile_useTheFullScreenCover_neverASheetWithDetents() throws {
+        let sources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/MeeshyUI")
+        let enumerator = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)
+        let files = (enumerator?.allObjects as? [URL] ?? [])
+            .filter { $0.pathExtension == "swift" && !$0.path.contains("/MeeshyUI/Profile/") }
+        let sites = try files.compactMap { url -> (name: String, code: String)? in
+            let code = try String(contentsOf: url, encoding: .utf8)
+            return code.contains("UserProfileSheet(") ? (url.lastPathComponent, code) : nil
+        }
+        XCTAssertFalse(sites.isEmpty, "les sites du SDK qui présentent la fiche sont trouvés")
+        for site in sites {
+            XCTAssertTrue(site.code.contains(".profileCover("), "\(site.name) présente la fiche en plein écran")
+            XCTAssertFalse(site.code.contains(".presentationDetents("), "\(site.name) ne pose plus de détentes")
+        }
     }
 
     // MARK: - Pour aller plus loin
@@ -78,10 +123,10 @@ final class ProfileCoverAndNextCirclesTests: XCTestCase {
     // MARK: - Écoute en ce moment
 
     func test_listeningPill_fadesWithTheAvatar_whenTheHeroCollapses() {
-        XCTAssertEqual(ProfileAvatarListening.opacity(avatarSize: 120), 1)
-        XCTAssertEqual(ProfileAvatarListening.opacity(avatarSize: ProfileAvatarListening.minimumAvatarSize), 0)
-        XCTAssertEqual(ProfileAvatarListening.opacity(avatarSize: 30), 0)
-        let midway = ProfileAvatarListening.opacity(avatarSize: ProfileAvatarListening.minimumAvatarSize + 12)
+        XCTAssertEqual(ProfileHeroSignals.opacity(avatarSize: 120), 1)
+        XCTAssertEqual(ProfileHeroSignals.opacity(avatarSize: ProfileHeroSignals.minimumAvatarSize), 0)
+        XCTAssertEqual(ProfileHeroSignals.opacity(avatarSize: 30), 0)
+        let midway = ProfileHeroSignals.opacity(avatarSize: ProfileHeroSignals.minimumAvatarSize + 12)
         XCTAssertGreaterThan(midway, 0)
         XCTAssertLessThan(midway, 1)
     }

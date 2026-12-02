@@ -13,6 +13,16 @@
   "communities/:id/posts": {
    "named": "@tanstack#InfiniteData<FeedPage, FeedPageParam>"
   },
+  "content-link-targets/:token": {
+   "union": [
+    {
+     "primitive": "null"
+    },
+    {
+     "ref": "ContentPathTarget"
+    }
+   ]
+  },
   "conversations": {
    "named": "@tanstack#InfiniteData<ConversationsPage, ConversationsPageParam>"
   },
@@ -42,6 +52,23 @@
   },
   "notifications/:category": {
    "named": "@tanstack#InfiniteData<NotificationsPage, NotificationsPageParam>"
+  },
+  "polls/:conversationId/:messageId": {
+   "union": [
+    {
+     "intersection": [
+      {
+       "ref": "__type"
+      },
+      {
+       "ref": "PollResults"
+      }
+     ]
+    },
+    {
+     "primitive": "null"
+    }
+   ]
   },
   "posts/:id/comments": {
    "named": "@tanstack#InfiniteData<CommentPage, CommentPageParam>"
@@ -593,6 +620,19 @@
      }
     },
     "reason": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "userId": {
      "optional": true,
      "type": {
       "union": [
@@ -1756,6 +1796,38 @@
   },
   "src/lib/api/feed-pages.ts#FeedPost": {
    "object": {
+    "audioDuration": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "number"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "audioUrl": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
     "author": {
      "optional": true,
      "type": {
@@ -1916,6 +1988,25 @@
      }
     },
     "isRepostedByMe": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "false"
+       },
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "true"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "isViewedByMe": {
      "optional": true,
      "type": {
       "union": [
@@ -2154,6 +2245,22 @@
       "primitive": "string"
      }
     },
+    "viewCount": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "number"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
     "viewerPoints": {
      "optional": true,
      "type": {
@@ -2230,6 +2337,22 @@
   },
   "src/lib/api/feed-pages.ts#FeedRepostOf": {
    "object": {
+    "audioUrl": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
     "author": {
      "optional": true,
      "type": {
@@ -2395,6 +2518,12 @@
         "primitive": "undefined"
        }
       ]
+     }
+    },
+    "storyEffects": {
+     "optional": true,
+     "type": {
+      "primitive": "unknown"
      }
     },
     "translations": {

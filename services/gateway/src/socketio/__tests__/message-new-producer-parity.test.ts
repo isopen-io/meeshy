@@ -492,6 +492,7 @@ describe('message:new — les DEUX producteurs disent la même chose du même me
           width: 800,
           height: 600,
           pageCount: null,
+          audioKind: null,
           // #7594 — texte alternatif (aucun ici) et protection propre de la pièce.
           alt: null,
           isViewOnce: false,
@@ -538,6 +539,7 @@ describe('message:new — les DEUX producteurs disent la même chose du même me
           width: null,
           height: null,
           pageCount: null,
+          audioKind: null,
           alt: null,
           isViewOnce: false,
           isBlurred: false,
@@ -758,7 +760,7 @@ describe('message:new — la file hors ligne ne dépend pas de la synchro de lis
     // et sait la faire elle-même. Faire dépendre la seconde de la première,
     // c'est perdre le message pour une préférence de langue illisible.
     (prisma.participant.findMany as any).mockImplementation(async (args: any) => {
-      if (args?.select?.joinedAt) throw new Error('superset select unavailable');
+      if (args?.select?.historyVisibleFrom) throw new Error('superset select unavailable');
       return [
         { id: 'sender-participantId', userId: 'sender-userId' },
         { id: 'peer-participantId', userId: 'peer-userId' },
@@ -774,7 +776,7 @@ describe('message:new — la file hors ligne ne dépend pas de la synchro de lis
 
   it('le producteur WS enfile même quand la requête SUPERSET tombe', async () => {
     (prisma.participant.findMany as any).mockImplementation(async (args: any) => {
-      if (args?.select?.joinedAt) throw new Error('superset select unavailable');
+      if (args?.select?.historyVisibleFrom) throw new Error('superset select unavailable');
       return [
         { id: 'sender-participantId', userId: 'sender-userId' },
         { id: 'peer-participantId', userId: 'peer-userId' },

@@ -18,8 +18,9 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { batteryReaderInConversation } from '@meeshy/shared/utils/battery-episode';
 import { phoneCallStep, servedPhoneCall } from '@meeshy/shared/utils/phone-call';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
-import { batteryCandidatesOf } from '../battery/batteryAccess';
+import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
+import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { phoneCallAllowedAmong, type PhoneCallDb } from './phoneCallAccess';
 import { clearPhoneCall, readPhoneCall, storePhoneCall, withPhoneCallLock, type PhoneCallCache, type StoredPhoneCall } from './phoneCallStore';
 
@@ -112,22 +113,28 @@ async function fanOutEnded(deps: PhoneCallRelayDeps, emitterId: string, servedTo
 
 const hasReaders = (stored: StoredPhoneCall): boolean => stored.servedTo.length > 0;
 
+/** Coupure globale, ou compte inutilisable (#20833) : rien n'est rangé, et ce qui l'était s'efface. */
 const sharingDisabled = async (deps: PhoneCallRelayDeps, emitterId: string): Promise<boolean> => {
-  const row = (await deps.prisma.user.findUnique({ where: { id: emitterId }, select: { callSharingDisabledAt: true } })) as { readonly callSharingDisabledAt?: Date | null } | null;
-  return Boolean(row?.callSharingDisabledAt);
+  const row = (await deps.prisma.user.findUnique({ where: { id: emitterId }, select: { callSharingDisabledAt: true, ...ACCOUNT_STATE_SELECT } })) as
+    | (AccountState & { readonly callSharingDisabledAt?: Date | null })
+    | null;
+  return !isUsableAccount(row) || Boolean(row.callSharingDisabledAt);
 };
 
 /**
  * Un RAPPORT du téléphone suivi. Rend `false` quand la session n'est pas le téléphone suivi. La
- * coupure globale ferme aussi la collecte : rien n'est rangé. LÈVE si l'état ne se range pas.
+ * coupure globale et un compte inutilisable ferment aussi la collecte : rien n'est rangé, et l'état
+ * déjà rangé s'efface chez ceux à qui il était servi (#20833) — sans quoi ils le garderaient affiché,
+ * le registre qui permettait de le leur retirer venant de partir. LÈVE si l'état ne se range pas.
  */
 export async function reportPhoneCall(deps: PhoneCallRelayDeps, params: { readonly userId: string; readonly sessionId: string | null; readonly active: boolean }): Promise<boolean> {
   if (!(await deps.isTrackedDevice(params))) return false;
   const at = iso(deps);
   const outcome = await withPhoneCallLock(deps.cache, params.userId, async () => {
     if (await sharingDisabled(deps, params.userId)) {
+      const stale = await readPhoneCall(deps.cache, params.userId);
       await clearPhoneCall(deps.cache, params.userId);
-      return null;
+      return { closed: stale?.servedTo ?? [] };
     }
     const previous = await readPhoneCall(deps.cache, params.userId);
     const { state, announcement } = phoneCallStep(previous, { kind: 'report', active: params.active, at });
@@ -141,6 +148,7 @@ export async function reportPhoneCall(deps: PhoneCallRelayDeps, params: { readon
     await storePhoneCall(deps.cache, params.userId, stored);
     return { started: { stored, announcement, departed } };
   });
+  outcome?.closed?.forEach((readerId) => emitEnded(deps, readerId, params.userId));
   if (outcome?.ended) await fanOutEnded(deps, params.userId, outcome.ended.servedTo, outcome.ended.announcement);
   if (outcome?.started) {
     outcome.started.departed.forEach((readerId) => emitEnded(deps, readerId, params.userId));
@@ -200,18 +208,30 @@ async function dropReaders(deps: PhoneCallRelayDeps, emitterId: string, readerId
   });
 }
 
+/**
+ * Les lecteurs rangés hors de l'audience, retirés SOUS le verrou de l'émetteur : le rapport juge son
+ * audience sous ce même verrou, donc un rapport en vol pendant une sortie de compte range AVANT ce
+ * retrait (qui le solde) ou APRÈS (et voit le compte parti) — jamais derrière une lecture périmée (#20840).
+ */
+async function dropOutsideAudience(deps: PhoneCallRelayDeps, emitterId: string): Promise<readonly string[]> {
+  return withPhoneCallLock(deps.cache, emitterId, async () => {
+    const stored = await readPhoneCall(deps.cache, emitterId);
+    if (!stored || stored.servedTo.length === 0) return [];
+    const audience = await audienceOf(deps, emitterId);
+    const removed = stored.servedTo.filter((id) => !audience.has(id));
+    if (removed.length > 0) await storePhoneCall(deps.cache, emitterId, { ...stored, servedTo: stored.servedTo.filter((id) => audience.has(id)) });
+    return removed;
+  });
+}
+
 /** Un compte a perdu des accès HORS des routes de lien (rôle retiré, compte désactivé), dans les deux rôles. */
-export async function reconcilePhoneCallOfAccount(deps: PhoneCallRelayDeps, userId: string): Promise<void> {
-  const own = await readPhoneCall(deps.cache, userId);
-  if (own && own.servedTo.length > 0) {
-    const audience = await audienceOf(deps, userId);
-    const departed = await dropReaders(deps, userId, own.servedTo.filter((id) => !audience.has(id)));
-    departed.forEach((readerId) => emitEnded(deps, readerId, userId));
-  }
-  const emitters = await batteryCandidatesOf(deps.prisma, userId);
+export async function reconcilePhoneCallOfAccount(deps: PhoneCallRelayDeps, userId: string, options: { readonly formerEmitters?: FormerEmitters } = {}): Promise<void> {
+  (await dropOutsideAudience(deps, userId)).forEach((readerId) => emitEnded(deps, readerId, userId));
+  const emitters = await formerEmittersFor(deps.prisma, userId, options.formerEmitters);
   if (emitters.length === 0) return;
   const allowed = await phoneCallAllowedAmong(deps.prisma, { subjectId: userId, otherIds: emitters, subjectIs: 'viewer', now: new Date(deps.now()) });
-  for (const emitterId of emitters.filter((id) => !allowed.has(id))) {
+  await settleEach(emitters.filter((id) => !allowed.has(id)), async (emitterId) => {
+    if (!(await readPhoneCall(deps.cache, emitterId))?.servedTo.includes(userId)) return;
     if ((await dropReaders(deps, emitterId, [userId])).length > 0) emitEnded(deps, userId, emitterId);
-  }
+  });
 }

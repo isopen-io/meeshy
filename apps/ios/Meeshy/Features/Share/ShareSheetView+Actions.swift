@@ -51,7 +51,9 @@ extension ShareSheetView {
 
     /// Les outils que le plan offre ET que l'hôte sait exécuter.
     func toolActions(_ plan: SharePlan) -> [ShareAction] {
-        [ShareAction.save, .copyLink, .copyText, .imager, .shareOut].filter { action in
+        // #21306 : « Partager » (hors de Meeshy) en tête, bien visible ; puis
+        // Enregistrer et les copies.
+        [ShareAction.shareOut, .save, .copyLink, .copyText, .imager].filter { action in
             guard plan.offers(action) else { return false }
             switch action {
             case .save: return actions.onSave != nil
@@ -133,12 +135,12 @@ extension ShareSheetView {
                         guard let url = await model.ensureCardLink() else { return }
                         outgoingLink = ShareOutgoingLink(url: url)
                     }
-                } label: { toolLabel(ShareSheetCopy.shareOut, "square.and.arrow.up") }
+                } label: { shareOutLabel }
                     .buttonStyle(.plain)
             } else if let url = shareURL {
-                ShareLink(item: url) { toolLabel(ShareSheetCopy.shareOut, "square.and.arrow.up") }
+                ShareLink(item: url) { shareOutLabel }
             } else if let text = copyableText {
-                ShareLink(item: text) { toolLabel(ShareSheetCopy.shareOut, "square.and.arrow.up") }
+                ShareLink(item: text) { shareOutLabel }
             }
         case .copyLink:
             Button {
@@ -161,6 +163,18 @@ extension ShareSheetView {
         default:
             EmptyView()
         }
+    }
+
+    /// « Partager » : la sortie de Meeshy, le seul bouton plein de la rangée (#21306).
+    private var shareOutLabel: some View {
+        Label(ShareSheetCopy.shareOut, systemImage: "square.and.arrow.up")
+            .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, MeeshySpacing.md)
+            .frame(minHeight: MeeshyControlSize.tapTarget)
+            .background(Capsule().fill(accent))
+            .contentShape(Capsule())
+            .accessibilityIdentifier("share-sheet-share-out")
     }
 
     private func toolLabel(_ title: String, _ symbol: String) -> some View {

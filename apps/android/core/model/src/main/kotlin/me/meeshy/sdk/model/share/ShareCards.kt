@@ -2,6 +2,7 @@ package me.meeshy.sdk.model.share
 
 import java.net.URLEncoder
 import me.meeshy.sdk.model.PostShareLink
+import me.meeshy.sdk.model.PostType
 
 /**
  * **Les cartes que les portes posent sur la feuille de partage unique** (#13474) — une story, un post, un
@@ -48,5 +49,22 @@ object ShareCards {
     fun profile(userId: String, title: String, webLink: String, messageText: String, imageUrl: String? = null) = ShareCard(
         kind = ShareCardKind.PROFILE, contentId = userId, title = title, url = webLink, messageText = messageText,
         imageUrl = imageUrl, authorId = userId,
+    )
+
+    /**
+     * La carte d'un contenu Meeshy que sa CARTE en conversation envoie (#21338, « Envoyer » des compteurs) : son genre
+     * (une humeur part comme une publication), son adresse canonique [url] et la phrase déjà composée.
+     */
+    fun content(type: PostType, contentId: String, title: String, authorId: String?, url: String, messageText: String) = ShareCard(
+        kind = when (type) {
+            PostType.REEL -> ShareCardKind.REEL
+            PostType.STORY -> ShareCardKind.STORY
+            PostType.POST, PostType.STATUS -> ShareCardKind.POST
+        },
+        contentId = contentId,
+        title = title,
+        url = url,
+        messageText = messageText,
+        authorId = authorId,
     )
 }

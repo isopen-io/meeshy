@@ -56,7 +56,7 @@ export const PAGE_ABOUT: ContentPage = {
       ],
     },
     {
-      title: 'Notre Mission',
+      title: 'Notre mission',
       blocks: [
         {
           kind: 'paragraphes',
@@ -67,7 +67,7 @@ export const PAGE_ABOUT: ContentPage = {
       ],
     },
     {
-      title: 'Pourquoi la Traduction Côté Serveur ?',
+      title: 'Pourquoi la traduction côté serveur ?',
       blocks: [
         {
           kind: 'paragraphes',
@@ -79,23 +79,23 @@ export const PAGE_ABOUT: ContentPage = {
           kind: 'cartes',
           cards: [
             {
-              title: 'Confidentialité Totale',
+              title: 'Confidentialité totale',
               body: "Vos messages ne quittent JAMAIS nos serveurs sécurisés en Europe. Aucune donnée n'est envoyée à Google, Microsoft ou tout autre service tiers. Nous contrôlons 100% de la chaîne de traduction.",
             },
             {
-              title: 'Qualité Professionnelle',
+              title: 'Qualité professionnelle',
               body: "Nous utilisons l'état de l'art en intelligence artificielle pour des traductions naturelles qui comprennent le contexte, le ton et les nuances culturelles. Résultat : des traductions fluides et fidèles.",
             },
             {
-              title: 'Vitesse Optimale',
+              title: 'Vitesse optimale',
               body: "Pas de latence réseau vers des API externes. La traduction s'effectue directement sur nos serveurs pour une réponse quasi-instantanée, même pour des conversations de groupe avec 50+ participants.",
             },
             {
-              title: 'Indépendance Technologique',
+              title: 'Indépendance technologique',
               body: "Nous ne dépendons d'aucun géant de la tech. Si demain Google change ses tarifs ou politiques, nous ne sommes pas affectés. Votre service reste stable, prévisible et sous votre contrôle.",
             },
             {
-              title: 'Personnalisation Infinie',
+              title: 'Personnalisation infinie',
               body: "Héberger nos propres modèles nous permet d'ajouter des langues rares, d'améliorer la traduction de jargon technique spécifique à votre secteur, et d'adapter la traduction selon vos préférences.",
             },
           ],
@@ -103,7 +103,7 @@ export const PAGE_ABOUT: ContentPage = {
       ],
     },
     {
-      title: 'Apprendre des Langues en Communiquant Naturellement',
+      title: 'Apprendre des langues en communiquant naturellement',
       blocks: [
         {
           kind: 'paragraphes',
@@ -115,19 +115,19 @@ export const PAGE_ABOUT: ContentPage = {
           kind: 'cartes',
           cards: [
             {
-              title: 'Immersion Authentique',
+              title: 'Immersion authentique',
               body: "Discutez avec des locuteurs natifs du monde entier. Chaque conversation est une opportunité d'apprendre du vocabulaire, des expressions idiomatiques et la culture associée à la langue. Commencez par lire les traductions, puis progressivement essayez de deviner le sens avant de regarder. Meeshy s'adapte à votre niveau et vous encourage à sortir de votre zone de confort linguistique.",
             },
             {
-              title: 'Voir Toutes les Versions',
+              title: 'Voir toutes les versions',
               body: "Chaque message s'affiche dans votre langue ET dans la langue originale. Meeshy permet aussi de voir les traductions vers les langues parlées par les autres utilisateurs de la même conversation. Vous comprenez immédiatement le sens tout en voyant comment chacun s'exprime réellement. C'est comme avoir un tuteur personnel 24/7.",
             },
             {
-              title: 'Voix Naturelle Préservée',
+              title: 'Voix naturelle préservée',
               body: "Les traductions audio maintiennent la voix originale de l'interlocuteur. Vous entendez le message traduit dans votre langue avec l'intonation, l'émotion et la personnalité vocale de la personne qui parle. Une expérience immersive unique.",
             },
             {
-              title: 'Contexte Réel',
+              title: 'Contexte réel',
               body: "Apprenez le vocabulaire qui compte vraiment : celui utilisé dans de vraies conversations sur des sujets qui vous passionnent, pas des phrases comme 'La pomme est rouge' qu'aucun natif ne dit jamais.",
             },
           ],
@@ -135,7 +135,7 @@ export const PAGE_ABOUT: ContentPage = {
       ],
     },
     {
-      title: 'Business Sans Frontières',
+      title: 'Business sans frontières',
       blocks: [
         {
           kind: 'paragraphes',
@@ -147,19 +147,19 @@ export const PAGE_ABOUT: ContentPage = {
           kind: 'cartes',
           cards: [
             {
-              title: 'Équipes Internationales',
+              title: 'Équipes internationales',
               body: 'Votre développeur en Inde, votre designer au Brésil et votre manager en France collaborent en temps réel, chacun dans sa langue. Pas de malentendus, pas de frustration, pas de traducteur humain coûteux.',
             },
             {
-              title: 'Support Client Multilingue',
+              title: 'Support client multilingue',
               body: 'Offrez un support dans 76 langues sans embaucher une armée de traducteurs. Un seul agent peut répondre à des clients japonais, arabes et espagnols simultanément.',
             },
             {
-              title: 'Expansion Internationale',
+              title: 'Expansion internationale',
               body: 'Testez de nouveaux marchés sans investissement massif en localisation. Communiquez directement avec des clients potentiels en Afrique, Asie ou Amérique Latine dès le premier jour.',
             },
             {
-              title: 'Négociations Commerciales',
+              title: 'Négociations commerciales',
               body: 'Négociez des contrats avec des partenaires internationaux en toute confiance. Chaque partie lit et répond dans sa langue, éliminant les ambiguïtés et accélérant les décisions.',
             },
           ],
@@ -167,7 +167,7 @@ export const PAGE_ABOUT: ContentPage = {
       ],
     },
     {
-      title: 'Promotion de la Diversité Linguistique',
+      title: 'Promotion de la diversité linguistique',
       blocks: [
         {
           kind: 'paragraphes',
@@ -179,19 +179,19 @@ export const PAGE_ABOUT: ContentPage = {
           kind: 'cartes',
           cards: [
             {
-              title: 'Langues Africaines',
+              title: 'Langues africaines',
               body: "Yoruba, Swahili, Zulu, Amharique, Hausa, Wolof, Lingala... L'Afrique compte plus de 2000 langues vivantes. Nous travaillons activement à les intégrer pour que les Africains puissent communiquer mondialement dans leurs langues maternelles.",
             },
             {
-              title: 'Langues Asiatiques',
+              title: 'Langues asiatiques',
               body: "Au-delà du mandarin et du japonais, nous soutenons le tagalog, le vietnamien, le thaï, le khmer, le birman, le népalais et des dizaines d'autres langues d'Asie du Sud et du Sud-Est.",
             },
             {
-              title: 'Langues Autochtones',
+              title: 'Langues autochtones',
               body: "Quechua en Amérique du Sud, langues aborigènes d'Australie, langues amérindiennes d'Amérique du Nord... Ces langues méritent de survivre et de prospérer dans l'ère numérique.",
             },
             {
-              title: 'Dialectes et Variantes',
+              title: 'Dialectes et variantes',
               body: "L'arabe marocain n'est pas l'arabe égyptien. Le portugais brésilien diffère du portugais européen. Meeshy reconnaît et respecte ces nuances régionales.",
             },
           ],
@@ -203,25 +203,25 @@ export const PAGE_ABOUT: ContentPage = {
       ],
     },
     {
-      title: 'Nos Valeurs Fondamentales',
+      title: 'Nos valeurs fondamentales',
       blocks: [
         {
           kind: 'cartes',
           cards: [
             {
-              title: 'Accessibilité Universelle',
+              title: 'Accessibilité universelle',
               body: 'La communication multilingue ne doit pas être un privilège réservé aux multinationales. Meeshy est accessible à tous, partout, gratuitement ou à prix minimal.',
             },
             {
-              title: 'Innovation Permanente',
+              title: 'Innovation permanente',
               body: "Nous utilisons l'intelligence artificielle et les dernières avancées pour améliorer constamment la qualité de traduction.",
             },
             {
-              title: 'Confidentialité par Design',
+              title: 'Confidentialité par design',
               body: "Chiffrement de bout en bout optionnel, traduction côté serveur sans fuite vers des tiers, données hébergées en Europe, conformité RGPD totale. Votre vie privée n'est pas négociable.",
             },
             {
-              title: 'Ouverture et Inclusivité',
+              title: 'Ouverture et inclusivité',
               body: 'Toutes les langues sont égales chez Meeshy. Du mandarin au wolof, du swahili au quechua, chaque langue mérite sa place dans le monde numérique.',
             },
           ],
@@ -229,7 +229,7 @@ export const PAGE_ABOUT: ContentPage = {
       ],
     },
     {
-      title: 'Notre Équipe',
+      title: 'Notre équipe',
       blocks: [
         {
           kind: 'paragraphes',
@@ -241,7 +241,7 @@ export const PAGE_ABOUT: ContentPage = {
       ],
     },
     {
-      title: 'Rejoignez le Mouvement',
+      title: 'Rejoignez le mouvement',
       blocks: [
         {
           kind: 'paragraphes',

@@ -98,7 +98,7 @@ final class CallLiveClockTests: XCTestCase {
         XCTAssertEqual(recorder.connectedUptime, 9_000)
         XCTAssertEqual(clock.elapsedDuration, 42)
         let payload = recorder.payload(uptime: clock.monotonicNow, context: CallAnalyticsContext(
-            callDuration: clock.elapsedDuration ?? -1, codec: "opus", filtersEnabledNow: false,
+            callDuration: clock.elapsedDuration ?? -1, filtersEnabledNow: false,
             transcriptionUsed: false, deviceModel: "iPhone", isVideo: false, endReason: "local"))
         XCTAssertEqual(payload["setupTimeMs"] as? Int, 24_000)
         XCTAssertEqual(payload["negotiationTimeMs"] as? Int, 1_500)

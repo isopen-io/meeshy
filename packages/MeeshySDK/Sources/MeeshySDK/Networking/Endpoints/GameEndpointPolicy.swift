@@ -33,7 +33,8 @@ public extension MeEndpoint {
             // Le relevé de batterie (#14147) : `BATTERY_RATE_LIMITED` attend le prochain changement, il ne se rejoue pas.
             return .structured
         case .gameChestClaim, .gameDuoByDuoIdAbandon, .gameDuoByDuoIdAccept, .gameDuoInvite,
-             .gameFlameFreezes, .gameFlameRelight, .gameGuideSeen, .gameLeagueConsent,
+             .gameFlameFreezes, .gameFlameGoal, .gameFlamePause, .gameFlameRelight, .gameGuideSeen, .gameLeagueConsent,
+             .gameGroupChallengesByConversationId, .gameGroupChallengesByConversationIdChoose,
              .gameLeagueFriends, .gameLeaguePseudonym, .gameLeagueWeek,
              .gameMissionsByMissionIdReroll, .gamePrestige, .gamePrivacy, .gameSeasonSeal,
              .gameSeasonStepsByStepClaim, .gameShowcaseOrder, .gameVisibility:
@@ -95,6 +96,16 @@ public extension MeEndpoint {
     /// Le calendrier des saisons servi (#10232) : `GET /api/v1/me/game/seasons/calendar`, le cas généré du manifeste.
     static var gameSeasonCalendar: MeEndpoint {
         MeEndpoint.gameSeasonsCalendar
+    }
+
+    /// La semaine du défi d'un groupe (#21073). L'identifiant de conversation vient d'une charge serveur : encodé.
+    static func gameGroupChallengeWeek(conversationId: String) -> MeEndpoint {
+        MeEndpoint.gameGroupChallengesByConversationId(conversationId: GamePathSegment.encoded(conversationId))
+    }
+
+    /// Choisir le défi de la semaine d'un groupe (#21073). Encodé comme la lecture.
+    static func gameGroupChallengeChoose(conversationId: String) -> MeEndpoint {
+        MeEndpoint.gameGroupChallengesByConversationIdChoose(conversationId: GamePathSegment.encoded(conversationId))
     }
 
     /// Une semaine de ligue par son lundi (#10018). La clé vient d'un lien : encodée.

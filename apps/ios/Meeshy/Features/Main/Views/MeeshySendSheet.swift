@@ -8,6 +8,9 @@ import MeeshyUI
 struct MeeshySendSheet: ViewModifier {
     @Binding var sent: SharedContentWrapper?
     var onOpenConversation: () -> Void = {}
+    /// « Enregistrer » la vidéo, le son ou l'image du contenu (#21306) — `nil`
+    /// quand le contenu n'a rien à enregistrer : la vue d'envoi ne le propose pas.
+    var onSave: (() -> Void)? = nil
     @Environment(\.routerCommands) private var router
 
     func body(content: Content) -> some View {
@@ -17,7 +20,7 @@ struct MeeshySendSheet: ViewModifier {
                 actions: ShareSheetHostActions(onOpenConversation: { conversation in
                     onOpenConversation()
                     router.navigateToConversation(conversation)
-                }),
+                }, onSave: onSave),
                 onDismiss: { sent = nil }
             )
             .presentationDetents([.medium, .large])

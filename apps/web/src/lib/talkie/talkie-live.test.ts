@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { TALKIE_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/talkie-event-names';
-import { TALKIE_SEALED_CODEC } from '@meeshy/shared/types/talkie-constants';
+import { TALKIE_INCOMING_CEILING_MS, TALKIE_SEALED_CODEC } from '@meeshy/shared/types/talkie-constants';
 
 import type { SocketClient } from '@/lib/net/socket';
 
@@ -181,6 +181,17 @@ describe('la prise de parole reçue', () => {
     now = Date.parse('2026-11-07T10:00:40.000Z');
     expect(store.getState().expire()).toEqual(['t1']);
     expect(store.getState().active).toEqual([]);
+  });
+
+  test('#21156 — une durée annoncée au-delà de 30 s est bornée à 30 s, comme sur iOS et Android : rien ne reste ouvert indéfiniment', () => {
+    let now = NOW;
+    const store = createTalkieStore({ now: () => now });
+    store.getState().open(decodeTalkieIncoming(incoming({ maxDurationMs: 600_000 }))!);
+    expect(store.getState().active[0]?.maxDurationMs).toBe(TALKIE_INCOMING_CEILING_MS);
+    now = NOW + TALKIE_INCOMING_CEILING_MS + 2_999;
+    expect(store.getState().expire()).toEqual([]);
+    now = NOW + TALKIE_INCOMING_CEILING_MS + 3_000;
+    expect(store.getState().expire()).toEqual(['t1']);
   });
 
   test('se détacher retire chaque écouteur posé', () => {

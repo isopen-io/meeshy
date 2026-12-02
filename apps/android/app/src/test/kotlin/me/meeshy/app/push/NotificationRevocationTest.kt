@@ -229,4 +229,18 @@ class NotificationRevocationTest {
 
         assertThat(revocation?.systemRenderedTags()).containsExactly(n1)
     }
+
+    @Test
+    fun `a banner posted under voicemail is indexed and revoked by its conversation like a message`() {
+        val revocation = NotificationRevocation(
+            notificationIds = listOf(n1),
+            conversationIds = listOf(convA),
+            types = listOf("voicemail"),
+        )
+
+        assertThat(MessageNotificationId.of("voicemail", convA, n1)).isEqualTo(MessageNotificationId.of("new_message", convA, n1))
+        assertThat(revocation.notificationManagerIds()).containsExactly(n1.hashCode(), convA.hashCode())
+        assertThat(revocation.systemRenderedTags()).containsExactly(n1, convA)
+        assertThat(ConversationBannerExtra.of("voicemail", convA)).isEqualTo(convA)
+    }
 }
