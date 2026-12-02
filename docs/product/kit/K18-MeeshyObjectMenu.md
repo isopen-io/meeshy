@@ -171,3 +171,11 @@ Choix d'exécution du lot Android :
 - Grande police : `fontScale` ≥ 1,5 porte la largeur à 320 dp.
 - Focus : la première ligne le prend à l'ouverture ; le voile de focus d'une ligne ne s'allume qu'une fois le clavier utilisé (au doigt, rien ne s'allume avant le toucher). Le (…) le reprend à la fermeture : poser `Modifier.meeshyObjectMenuAnchor(state)` AVANT son `clickable`.
 - Tous les cadres sont lus en pixels de la racine ; l'hôte les ramène dans son propre repère et retire de la zone sûre ce qui ne touche pas ses bords (`MeeshyObjectMenuInsets.within`).
+
+Relecture du lot Android (2026-12-01), corrigée sur `claude/kit-k18-android` :
+- Le voile de focus d'une ligne ne se cache plus derrière un « clavier déjà utilisé » : `clickable` n'est focalisable qu'hors du mode tactile (`FocusableInNonTouchMode`, Compose 1.7), donc ouvert au doigt rien ne s'allume, et ouvert au clavier la première ligne s'allume dès l'ouverture, comme iOS (`isFocused`). Le `hoverable` redondant avec le survol que `clickable` émet déjà est retiré.
+- Échap passe par la loi pure `MeeshyObjectMenuDismissal.escapes` (table témoin, au relâché comme `dismissOnEscape`).
+- `MeeshyObjectMenuAnchorState.anchorAt(MeeshyObjectMenuAnchor)` donne au type d'ancre le rôle du paramètre `anchor:` d'iOS (cadres connus de l'hôte) ; le getter interne mort `value` est retiré.
+- Témoins ajoutés : l'échappement du lecteur d'écran, le toucher dehors CONSOMMÉ (le contenu de l'hôte ne le reçoit pas), l'indication d'une ligne lue avec son action, l'ancre donnée par l'hôte, l'ordre sur toutes les permutations, la garde « seules l'échelle et l'opacité s'animent », et `KitCatalogK18Test` (entrée du catalogue, miroir d'iOS).
+- Écarts imposés par la plateforme : Compose n'a pas de modalité d'accessibilité dans l'arbre (iOS `.isModal`) sans fenêtre, que la fiche exclut pour le flou de K01 ; le contenu de l'hôte reste donc atteignable par TalkBack derrière le menu. Le focus d'entrée et de sortie est un focus de SAISIE (clavier), pas le focus de TalkBack que pose iOS (`accessibilityFocused`).
+

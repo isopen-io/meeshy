@@ -106,8 +106,16 @@ public class MeeshyObjectMenuAnchorState internal constructor() {
 
     /** Ancre le menu à un point de la racine (clic droit, touche Menu) : un contrôle sans taille, sans surface. */
     public fun anchorAt(point: Offset) {
-        control = Rect(point, Size.Zero)
-        surface = null
+        anchorAt(MeeshyObjectMenuAnchor(point))
+    }
+
+    /**
+     * Ancre le menu à des cadres connus de l'hôte, en pixels de la racine, quand le (…) n'est pas une vue qui porte
+     * [meeshyObjectMenuAnchor]. Pendant iOS : le paramètre `anchor:` de `.meeshyObjectMenu(...)`.
+     */
+    public fun anchorAt(anchor: MeeshyObjectMenuAnchor) {
+        control = anchor.control
+        surface = anchor.surface
     }
 
     internal fun publish(role: MeeshyObjectMenuAnchorRole, bounds: Rect) {
@@ -123,9 +131,6 @@ public class MeeshyObjectMenuAnchorState internal constructor() {
             MeeshyObjectMenuAnchorRole.Surface -> surface = null
         }
     }
-
-    internal val value: MeeshyObjectMenuAnchor?
-        get() = control?.let { MeeshyObjectMenuAnchor(control = it, surface = surface) }
 }
 
 /** L'ancre d'un menu d'objet : à garder chez l'hôte, qui la remet à [MeeshyObjectMenuHost]. */

@@ -1,7 +1,6 @@
 package me.meeshy.ui.component.kit
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -21,8 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +28,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -114,7 +110,6 @@ internal fun MeeshyObjectMenuPanel(
     val resolvedWidth = width ?: MeeshyObjectMenuRecipe.width(MeeshyObjectMenuRecipe.isAccessibilitySize(fontScale)).dp
     val scroll = rememberScrollState()
     val bounded = if (maxHeight != null) Modifier.height(maxHeight).verticalScroll(scroll) else Modifier
-    val keyboardDriven = remember { mutableStateOf(false) }
     val measured = if (onNaturalHeight != null) Modifier.onSizeChanged { onNaturalHeight(it.height) } else Modifier
     MeeshyGlass(
         modifier = modifier.width(resolvedWidth).testTag(MeeshyObjectMenuTags.MENU),
@@ -126,10 +121,6 @@ internal fun MeeshyObjectMenuPanel(
             Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .onPreviewKeyEvent {
-                    if (!keyboardDriven.value) keyboardDriven.value = true
-                    false
-                }
                 .then(bounded)
                 .then(measured),
         ) {
@@ -140,7 +131,6 @@ internal fun MeeshyObjectMenuPanel(
                     isFrozenPressed = item.id == pressedItemId,
                     showsDivider = index > 0,
                     focusRequester = if (index == 0) firstRowFocus else null,
-                    showsFocus = keyboardDriven,
                     onSelect = onSelect,
                 )
             }
@@ -169,8 +159,9 @@ private fun MeeshyObjectMenuHeader(title: String) {
  * Une ligne qui se touche : son nom, son indication, et le toucher relâché dans la ligne (en sortir annule). Sans rappel
  * dans son état et stable, elle se saute à la recomposition : une ligne pressée ne rend pas ses voisines. Le titre est au
  * bord de début, le glyphe au bord de fin (la rangée retourne en RTL) ; le voile d'encre répond à l'appui (22 %), au
- * survol et au focus clavier (12 %), lus en phase de dessin seulement. Le focus posé à l'ouverture ne se voit qu'une fois
- * le clavier utilisé : au doigt, rien ne s'allume avant le toucher.
+ * survol et au focus clavier (12 %), lus en phase de dessin seulement. Une ligne n'est focalisable qu'hors du mode
+ * tactile (`clickable`) : ouvert au doigt, rien ne s'allume avant le toucher ; ouvert au clavier, la première ligne
+ * s'allume dès l'ouverture.
  */
 @Composable
 private fun MeeshyObjectMenuRow(
@@ -178,7 +169,6 @@ private fun MeeshyObjectMenuRow(
     isFrozenPressed: Boolean,
     showsDivider: Boolean,
     focusRequester: FocusRequester?,
-    showsFocus: State<Boolean>,
     onSelect: (String) -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -195,7 +185,7 @@ private fun MeeshyObjectMenuRow(
             .drawBehind {
                 val opacity = when {
                     isFrozenPressed || pressed.value -> MeeshyGlassButtonRecipe.SOFT_PRESSED_OPACITY
-                    hovered.value || (focused.value && showsFocus.value) -> MeeshyGlassButtonRecipe.SOFT_REST_OPACITY
+                    hovered.value || focused.value -> MeeshyGlassButtonRecipe.SOFT_REST_OPACITY
                     else -> 0f
                 }
                 if (opacity > 0f) drawRect(veil.copy(alpha = opacity))
@@ -207,7 +197,6 @@ private fun MeeshyObjectMenuRow(
                 }
             }
             .then(focusing)
-            .hoverable(interaction)
             .clickable(
                 interactionSource = interaction,
                 indication = null,

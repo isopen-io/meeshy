@@ -1,18 +1,24 @@
 package me.meeshy.ui.component.kit
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -157,6 +163,16 @@ class MeeshyObjectMenuBehaviorTest {
     // region Le nom, le role
 
     @Test
+    fun `l'indication d'une ligne est lue avec son action, et une ligne sans indication n'en porte aucune`() {
+        show { Scene(open = true) }
+
+        val lock = compose.onNodeWithTag(MeeshyObjectMenuTags.row("lock")).fetchSemanticsNode().config
+        val front = compose.onNodeWithTag(MeeshyObjectMenuTags.row("front")).fetchSemanticsNode().config
+        assertThat(lock[SemanticsActions.OnClick].label).isEqualTo("Fige l'objet")
+        assertThat(front[SemanticsActions.OnClick].label).isNull()
+    }
+
+    @Test
     fun `le menu est nomme par son etiquette et chaque ligne est un bouton`() {
         show { Scene(open = true) }
 
@@ -209,6 +225,46 @@ class MeeshyObjectMenuBehaviorTest {
     }
 
     @Test
+    fun `un toucher dehors est consomme - il n'atteint pas le contenu de l'hote`() {
+        var hostTaps = 0
+        var dismissed = 0
+        show {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().clickable { hostTaps++ })
+                Scene(open = true, onDismiss = { dismissed++ })
+            }
+        }
+
+        compose.onNodeWithContentDescription(DISMISS).performClick()
+        compose.waitForIdle()
+
+        assertThat(dismissed).isEqualTo(1)
+        assertThat(hostTaps).isEqualTo(0)
+    }
+
+    @Test
+    fun `l'echappement du lecteur d'ecran ferme une fois, sous le nom de la fermeture`() {
+        var dismissed = 0
+        show { Scene(open = true, onDismiss = { dismissed++ }) }
+
+        val close = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Options du sticker"))
+            .fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            .single { it.label == DISMISS }
+        compose.runOnUiThread { close.action() }
+        compose.waitForIdle()
+
+        assertThat(dismissed).isEqualTo(1)
+    }
+
+    @Test
+    fun `Echap ferme le menu ouvert au relache de la touche, et rien d'autre`() {
+        assertThat(MeeshyObjectMenuDismissal.escapes(isPresented = true, key = Key.Escape, type = KeyEventType.KeyUp)).isTrue()
+        assertThat(MeeshyObjectMenuDismissal.escapes(isPresented = true, key = Key.Escape, type = KeyEventType.KeyDown)).isFalse()
+        assertThat(MeeshyObjectMenuDismissal.escapes(isPresented = false, key = Key.Escape, type = KeyEventType.KeyUp)).isFalse()
+        assertThat(MeeshyObjectMenuDismissal.escapes(isPresented = true, key = Key.Enter, type = KeyEventType.KeyUp)).isFalse()
+    }
+
+    @Test
     fun `le retour materiel ferme le menu ouvert, pas le menu ferme`() {
         var dismissed = 0
         var open by mutableStateOf(true)
@@ -254,6 +310,31 @@ class MeeshyObjectMenuBehaviorTest {
 
         assertThat(dismissed).isEqualTo(0)
         compose.onNodeWithTag(MeeshyObjectMenuTags.MENU).assertDoesNotExist()
+    }
+
+    @Test
+    fun `une ancre donnee par l'hote pose le menu au-dessus de sa surface, bord de fin 11 au-dela`() {
+        val control = Rect(left = 279f, top = 700f, right = 327f, bottom = 748f)
+        val surface = Rect(left = 55f, top = 692f, right = 335f, bottom = 756f)
+        show {
+            val anchor = rememberMeeshyObjectMenuAnchorState()
+            LaunchedEffect(anchor) { anchor.anchorAt(MeeshyObjectMenuAnchor(control = control, surface = surface)) }
+            Box(Modifier.fillMaxSize()) {
+                MeeshyObjectMenuHost(
+                    open = true,
+                    label = "Options du sticker",
+                    items = items,
+                    anchor = anchor,
+                    onSelect = {},
+                    onDismissRequest = {},
+                    dismissLabel = DISMISS,
+                )
+            }
+        }
+
+        val menu = compose.onNodeWithTag(MeeshyObjectMenuTags.MENU).getUnclippedBoundsInRoot()
+        assertThat(menu.bottom.value).isWithin(1f).of(surface.top - MeeshyObjectMenuRecipe.ANCHOR_GAP)
+        assertThat(menu.right.value).isWithin(1f).of(surface.right + MeeshyObjectMenuRecipe.END_OVERHANG)
     }
 
     // endregion
