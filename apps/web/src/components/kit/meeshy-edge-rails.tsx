@@ -194,7 +194,12 @@ const LabeledRow = memo(LabeledRowImpl, (a, b) => meeshyEdgeRailItemsEqual(a.ite
 
 type DiscProps = { readonly item: MeeshyEdgeRailItem; readonly tone: MeeshyGlassTone | undefined; readonly isSoft?: boolean; readonly handlers: HandlersRef };
 
-const DOT = <span className="kit-rail__dot" />;
+const DOT = (
+  <span
+    className="kit-rail__dot"
+    style={{ '--kit-rail-dot': px(R.carriedDotSide), '--kit-rail-dot-inset': px(R.carriedDotInset) } as CSSProperties}
+  />
+);
 
 function DiscImpl({ item, tone, isSoft = false, handlers }: DiscProps) {
   const enabled = meeshyEdgeRailIsEnabled(item);

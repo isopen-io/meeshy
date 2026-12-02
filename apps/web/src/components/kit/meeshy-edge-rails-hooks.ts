@@ -83,15 +83,21 @@ export function useMeeshyEdgeRailScroll(ref: RefObject<HTMLElement | null>, enab
   useLayoutEffect(() => {
     const element = ref.current;
     if (!enabled || element === null) return undefined;
+    let written = '';
     const measure = (): void => {
       const scrolls = meeshyEdgeRailsScrolls(element.scrollHeight, element.clientHeight);
       const atStart = element.scrollTop <= 0;
       const atEnd = element.scrollTop + element.clientHeight >= element.scrollHeight - 0.5;
       const fade = MEESHY_EDGE_RAILS_RECIPE.edgeFade;
+      const start = `${scrolls && !atStart ? fade : 0}px`;
+      const end = `${scrolls && !atEnd ? fade : 0}px`;
+      const state = `${scrolls}|${start}|${end}`;
+      if (state === written) return;
+      written = state;
       if (scrolls) element.setAttribute('data-scrolls', '');
       else element.removeAttribute('data-scrolls');
-      element.style.setProperty('--kit-rail-fade-start', `${scrolls && !atStart ? fade : 0}px`);
-      element.style.setProperty('--kit-rail-fade-end', `${scrolls && !atEnd ? fade : 0}px`);
+      element.style.setProperty('--kit-rail-fade-start', start);
+      element.style.setProperty('--kit-rail-fade-end', end);
     };
     measure();
     element.addEventListener('scroll', measure, { passive: true });
