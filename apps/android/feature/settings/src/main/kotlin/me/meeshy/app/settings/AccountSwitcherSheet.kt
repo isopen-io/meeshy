@@ -44,6 +44,7 @@ import me.meeshy.sdk.auth.relaunchOnPersistedServer
 import me.meeshy.sdk.model.auth.AccountRowState
 import me.meeshy.ui.component.auth.SavedAccountIdentity
 import me.meeshy.ui.component.presentation.MeeshyModalSheet
+import me.meeshy.ui.component.presentation.MeeshySheetPresence
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -79,7 +80,7 @@ internal fun SettingsSwitchAccountButton(enabled: Boolean, onAccountLeft: () -> 
             color = MeeshyTheme.tokens.textPrimary,
         )
     }
-    if (showSheet) {
+    MeeshySheetPresence(item = Unit.takeIf { showSheet }) {
         AccountSwitcherSheet(onDismiss = { showSheet = false }, onAccountLeft = onAccountLeft)
     }
 }
@@ -93,18 +94,15 @@ private fun AccountSwitcherSheet(
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    LaunchedEffect(viewModel) {
-        viewModel.effects.collect { effect ->
-            when (effect) {
-                AccountSwitcherEffect.Relaunch -> relaunchOnPersistedServer(context)
-                AccountSwitcherEffect.OpenSignIn -> {
-                    onDismiss()
-                    onAccountLeft()
+    MeeshyModalSheet(onDismissRequest = onDismiss) {
+        LaunchedEffect(viewModel) {
+            viewModel.effects.collect { effect ->
+                when (effect) {
+                    AccountSwitcherEffect.Relaunch -> relaunchOnPersistedServer(context)
+                    AccountSwitcherEffect.OpenSignIn -> dismiss { onDismiss(); onAccountLeft() }
                 }
             }
         }
-    }
-    MeeshyModalSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .navigationBarsPadding()
