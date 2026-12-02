@@ -19,6 +19,8 @@ final class GamePersonalOutsideWindow: ObservableObject {
     private var forget: Task<Void, Never>?
     private var subscription: AnyCancellable?
 
+    nonisolated deinit {}
+
     init(center: NotificationCenter = .default, keep: TimeInterval = noticeDuration, now: @escaping () -> Date = Date.init) {
         self.keep = keep
         self.now = now
