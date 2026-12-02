@@ -43,6 +43,8 @@ struct ContentLinkCardOpenTap: ViewModifier {
             .onTapGesture {
                 if gate.tapOpens(at: Date()) { onOpen() }
             }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onOpen() }
     }
 }
 
