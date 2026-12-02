@@ -25,6 +25,9 @@ internal sealed interface FriseTouchTarget {
     data class Part(val part: MeeshyTimelineFrisePart, val isDraggable: Boolean, val tapTime: (Float) -> Double) : FriseTouchTarget
 
     data class Bed(val tapTime: (Float) -> Double) : FriseTouchTarget
+
+    /** Le couloir d'icône hors de toute poignée : rien n'y est pris, comme sur iOS où l'icône ne se touche pas. */
+    data object Outside : FriseTouchTarget
 }
 
 /** Les rappels d'un doigt sur une rangée, tenus par la frise : la rangée ne fait que lire le doigt. */
@@ -64,6 +67,7 @@ internal fun Modifier.friseRowTouch(
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = true)
         val aimed = target(down.position.x - originPx)
+        if (aimed == FriseTouchTarget.Outside) return@awaitEachGesture
         val draggable = aimed is FriseTouchTarget.Part && aimed.isDraggable
         val threshold = if (draggable) dragThresholdPx else panThresholdPx
         var total = Offset.Zero
@@ -74,7 +78,7 @@ internal fun Modifier.friseRowTouch(
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 if (touch.isPinching || event.changes.count { it.pressed } > 1 || change.isConsumed) break
                 if (change.changedToUpIgnoreConsumed()) {
-                    if (mode == TouchMode.Undecided) touch.tap(tapTime(aimed, change.position.x - originPx))
+                    if (mode == TouchMode.Undecided) tapTime(aimed, change.position.x - originPx)?.let(touch::tap)
                     if (mode == TouchMode.Dragging) {
                         touch.dragEnded()
                         mode = TouchMode.Ignored
@@ -106,9 +110,10 @@ internal fun Modifier.friseRowTouch(
 
 private enum class TouchMode { Undecided, Dragging, Panning, Ignored }
 
-private fun tapTime(aimed: FriseTouchTarget, x: Float): Double = when (aimed) {
+private fun tapTime(aimed: FriseTouchTarget, x: Float): Double? = when (aimed) {
     is FriseTouchTarget.Part -> aimed.tapTime(x)
     is FriseTouchTarget.Bed -> aimed.tapTime(x)
+    FriseTouchTarget.Outside -> null
 }
 
 private fun decide(aimed: FriseTouchTarget, draggable: Boolean, total: Offset, canPan: Boolean): TouchMode = when {

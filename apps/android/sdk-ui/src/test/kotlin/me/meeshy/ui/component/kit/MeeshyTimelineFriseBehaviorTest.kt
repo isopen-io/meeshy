@@ -350,6 +350,16 @@ class MeeshyTimelineFriseBehaviorTest {
     }
 
     @Test
+    fun `l'icone d'une piste ne se touche pas, hors d'une poignee`() {
+        show { Frise(selectedId = null) }
+
+        compose.onNodeWithContentDescription("Sticker").performTouchInput { click(Offset(13f, 24f)) }
+        compose.waitForIdle()
+
+        assertThat(selected).isEmpty()
+    }
+
+    @Test
     fun `la frise qui disparait doigt pose n'ecrit rien et referme la paire`() {
         var shown by mutableStateOf(true)
         show { if (shown) Frise() }

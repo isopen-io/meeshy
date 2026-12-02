@@ -352,6 +352,7 @@ internal class FriseRowGesture(private val controller: FriseController) : FriseR
                 FriseTouchTarget.Part(MeeshyTimelineFrisePart.Start, isDraggable = true, tapTime = ::time)
             model.isSelected && model.isAdjustable && x >= barEnd - inside && x <= barEnd + outside ->
                 FriseTouchTarget.Part(MeeshyTimelineFrisePart.End, isDraggable = true, tapTime = ::time)
+            x < 0f -> FriseTouchTarget.Outside
             x in barStart..barEnd ->
                 FriseTouchTarget.Part(MeeshyTimelineFrisePart.Move, isDraggable = model.isAdjustable, tapTime = ::time)
             else -> FriseTouchTarget.Bed(tapTime = ::time)
