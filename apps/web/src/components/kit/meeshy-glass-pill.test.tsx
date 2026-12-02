@@ -656,6 +656,8 @@ describe('le moteur du morphisme', () => {
 describe('le moteur du morphisme est prêt avant le premier dessus', () => {
   type Idle = { readonly scheduled: (() => void)[]; readonly cancelled: number[] };
 
+  const freshPill = (tag: string): Promise<typeof import('./meeshy-glass-pill')> => import(`./meeshy-glass-pill?idle=${tag}`);
+
   const withIdle = async (run: (idle: Idle) => Promise<void>): Promise<void> => {
     const idle: Idle = { scheduled: [], cancelled: [] };
     const host = window as unknown as { requestIdleCallback?: unknown; cancelIdleCallback?: unknown };
@@ -672,7 +674,7 @@ describe('le moteur du morphisme est prêt avant le premier dessus', () => {
 
   test('une pilule sans dessus charge le moteur au repos du navigateur, une seule fois', async () => {
     await withIdle(async (idle) => {
-      const fresh = (await import('./meeshy-glass-pill?idle=load')) as typeof import('./meeshy-glass-pill');
+      const fresh = await freshPill('load');
       mount(<fresh.MeeshyGlassPill label="Pilule">{tools(3)}</fresh.MeeshyGlassPill>);
       expect(idle.scheduled.length).toBe(1);
       await act(async () => {
@@ -686,7 +688,7 @@ describe('le moteur du morphisme est prêt avant le premier dessus', () => {
 
   test('une pilule quittée avant le repos du navigateur ne laisse rien en attente', async () => {
     await withIdle(async (idle) => {
-      const fresh = (await import('./meeshy-glass-pill?idle=leave')) as typeof import('./meeshy-glass-pill');
+      const fresh = await freshPill('leave');
       mount(<fresh.MeeshyGlassPill label="Pilule">{tools(3)}</fresh.MeeshyGlassPill>);
       render(<div />);
       expect(idle.cancelled).toEqual([1]);
