@@ -194,6 +194,8 @@ export function registerMessageSearchRoute(
         content: true,
         originalLanguage: true,
         messageType: true,
+        // #21294 — l'origine du texte : un texte collé trouvé par recherche garde son marqueur.
+        origin: true,
         translations: true,
         createdAt: true,
         senderId: true,

@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { StoreApi } from 'zustand/vanilla';
 
+import { isContentOrigin } from '@meeshy/shared/types/content-origin';
 import type { AttachmentUpdatedEventData } from '@meeshy/shared/types/socketio-events/attachment';
 import type { ConversationUnreadUpdatedEventData } from '@meeshy/shared/types/socketio-events/conversation';
 import type {
@@ -116,6 +117,7 @@ export function rawMessageFromSocket(raw: SocketIOMessage): Message & { readonly
     originalLanguage: raw.originalLanguage,
     messageType: raw.messageType,
     messageSource: (raw.messageSource ?? 'user') as Message['messageSource'],
+    ...(isContentOrigin(raw.origin) ? { origin: raw.origin } : {}),
     isEdited: raw.isEdited ?? false,
     isViewOnce: raw.isViewOnce ?? false,
     viewOnceCount: 0,
