@@ -39,7 +39,7 @@ struct ProfileActionsFace: View {
     @StateObject private var ownPosition = OwnLastPositionReader()
 
     /// « Carte de mes proches » (#18872) : la carte est une action, ouverte en plein écran.
-    @State private var showsNearbyMap = false
+    @State private var mapOpening: UnifiedMapOpening?
     /// Scanner : les présentations des liens, rejouées ici.
     @State private var presented: ProfileLinksPresented?
     @State private var sent: SharedContentWrapper?
@@ -64,7 +64,7 @@ struct ProfileActionsFace: View {
                 .meeshyCascade(rank: 6)
         }
         .meeshyCascadeFace()
-        .fullScreenCover(isPresented: $showsNearbyMap) { NearbyMapScreen() }
+        .fullScreenCover(item: $mapOpening) { UnifiedMapPeopleDoor(opening: $0) }
         .modifier(ProfileLinksPresentations(
             user: user, link: profileLink, accentColor: accentColor, presented: $presented, sent: $sent,
             onOpen: { onAction(.route($0)) }, onCreated: {}
@@ -80,7 +80,7 @@ struct ProfileActionsFace: View {
                 MeeshyLabeledAction(title: ProfileActionsCopy.scan, systemImage: "qrcode.viewfinder",
                                     tint: accent, action: { presented = .scanner })
                 MeeshyLabeledAction(title: ProfileActionsCopy.myMap, systemImage: "map",
-                                    tint: accent, action: { showsNearbyMap = true })
+                                    tint: accent, action: { mapOpening = .people })
                 if canSetMood {
                     MeeshyLabeledAction(title: ProfileActionsCopy.mood, systemImage: "face.smiling",
                                         tint: accent, action: { onAction(.mood) })
@@ -126,10 +126,10 @@ struct ProfileActionsFace: View {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     ProfileWhereHero(title: ProfileActionsCopy.positionTitle,
                                      stamp: instant.flatMap { ProfileWhereStamp.of($0, now: context.date) },
-                                     now: context.date, onTap: { showsNearbyMap = true }) {
+                                     now: context.date, onTap: { mapOpening = .me }) {
                         ProfileOwnPositionMiniature(fix: fix,
                                                     share: LocationMapOwnShare.resolve(recipientIds: recipients, focusedUserId: nil),
-                                                    height: ProfileWhereHero<EmptyView>.height, onTap: { showsNearbyMap = true })
+                                                    height: ProfileWhereHero<EmptyView>.height, onTap: { mapOpening = .me })
                     }
                 }
                 .accessibilityIdentifier("profile.actions.positionMap")
@@ -146,7 +146,7 @@ struct ProfileActionsFace: View {
         return MeeshyToggleRow(ProfileActionsCopy.positionTitle, systemImage: "mappin.and.ellipse",
                                subtitle: ProfileActionsCopy.positionSubtitle(recipients: count, isGhost: ghost.isGhost),
                                accessory: offersShare ? .value(ProfileActionsCopy.positionShare) : .chevron,
-                               showsDivider: true, tint: accent, action: { showsNearbyMap = true })
+                               showsDivider: true, tint: accent, action: { mapOpening = .people })
             .accessibilityIdentifier("profile.actions.position")
     }
 

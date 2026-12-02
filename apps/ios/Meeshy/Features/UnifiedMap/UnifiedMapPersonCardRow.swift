@@ -1,0 +1,173 @@
+import SwiftUI
+import MeeshySDK
+import MeeshyUI
+
+/// Les bords du contenu de la rangée dans son cadre : de quoi lire le chemin défilé, dans les deux sens d'écriture.
+nonisolated struct UnifiedMapCardRowEdges: Equatable, Sendable {
+    let minX: Double
+    let maxX: Double
+}
+
+/// Le calme de la rangée : chaque mouvement repousse l'échéance, et seul le dernier chemin défilé, une fois posé, est
+/// rendu. Rien n'est publié pendant le défilement : la rangée ne se redessine pas à chaque image.
+@MainActor
+final class UnifiedMapCardRowCalm: ObservableObject {
+    private var pending: Task<Void, Never>?
+
+    nonisolated deinit {}
+
+    func moved(_ scrolled: Double, settled: @escaping @MainActor (Double) -> Void) {
+        pending?.cancel()
+        pending = Task {
+            do {
+                try await Task.sleep(for: UnifiedMapCardRow.settleCalm)
+            } catch {
+                return
+            }
+            settled(scrolled)
+        }
+    }
+}
+
+/// LA RANGÉE DE FICHES QUI DÉFILE PAR-DESSUS LA CARTE (#21325, vues A2 et A3). Des fiches de même largeur et de même
+/// hauteur, les voisines dépassant des bords ; la fiche qui s'arrête au centre choisit la personne (`onSettle`), et
+/// une personne choisie ailleurs (rail, épingle) y amène sa fiche. Seules la fiche centrée et ses voisines sont
+/// montées ; les autres gardent leur place. Tirer vers le bas rend la main (`onDismiss`).
+struct UnifiedMapPersonCardRow: View {
+    let cards: [UnifiedMapPersonCardModel]
+    let faces: [String: UnifiedMapPersonFace]
+    let selectedId: String?
+    /// La fiche arrêtée au centre : l'hôte choisit la personne (la carte vole vers elle, le rail la marque).
+    let onSettle: (String) -> Void
+    let onDismiss: () -> Void
+    /// Les fiches montées ont changé : l'hôte suit leurs signaux servis, et ne géocode qu'elles.
+    let onMounted: (Set<String>) -> Void
+    let handlers: (String) -> UnifiedMapCardHandlers
+
+    @StateObject private var talkie = TalkieSender()
+    @StateObject private var calm = UnifiedMapCardRowCalm()
+    /// La hauteur commune : celle de la plus haute fiche montée (elle suit Dynamic Type).
+    @State private var measuredHeight: CGFloat = 0
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let minimumHeight: CGFloat = 196
+    private static let space = "unifiedMap.cards"
+
+    private var rail: [String] { cards.map(\.id) }
+    private var cardHeight: CGFloat { max(Self.minimumHeight, measuredHeight) }
+    private var mounted: Set<String> { UnifiedMapCardRow.mounted(around: selectedId, in: rail) }
+
+    var body: some View {
+        GeometryReader { container in
+            let width = Double(container.size.width)
+            let metrics = UnifiedMapCardRow.metrics(containerWidth: width)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: CGFloat(metrics.spacing)) {
+                        ForEach(cards) { card in
+                            slot(card, width: CGFloat(metrics.cardWidth)).id(card.id)
+                        }
+                    }
+                    .padding(.horizontal, CGFloat(metrics.inset))
+                    .background(edgesReader(containerWidth: width, metrics: metrics, proxy: proxy))
+                }
+                .coordinateSpace(name: Self.space)
+                .trackScrollContentOffsetX { offset in
+                    moved(UnifiedMapCardRow.scrolled(contentOffsetX: Double(offset), metrics: metrics, count: cards.count,
+                                                     containerWidth: width, isRightToLeft: isRightToLeft),
+                          metrics: metrics, proxy: proxy)
+                }
+                .adaptiveOnChange(of: selectedId) { _, selected in center(selected, with: proxy, animated: true) }
+                .onAppear { center(selectedId, with: proxy, animated: false) }
+            }
+        }
+        .frame(height: cardHeight)
+        .onPreferenceChange(UnifiedMapCardHeightKey.self) { measuredHeight = $0 }
+        .simultaneousGesture(dismissGesture)
+        .adaptiveOnChange(of: mounted, initial: true) { _, now in onMounted(now) }
+        .accessibilityIdentifier("unifiedMap.cards")
+    }
+
+    // MARK: - Une place de la rangée
+
+    @ViewBuilder
+    private func slot(_ card: UnifiedMapPersonCardModel, width: CGFloat) -> some View {
+        if mounted.contains(card.id) {
+            UnifiedMapPersonCard(model: card, face: faces[card.id] ?? UnifiedMapPersonFace(name: card.name),
+                                 talkie: talkie, handlers: handlers(card.id))
+                .equatable()
+                .padding(MeeshySpacing.lg)
+                .frame(width: width, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)
+                .background(GeometryReader { measured in
+                    Color.clear.preference(key: UnifiedMapCardHeightKey.self, value: measured.size.height)
+                })
+                .frame(minHeight: cardHeight, alignment: .top)
+                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
+        } else {
+            RoundedRectangle(cornerRadius: MeeshyRadius.xl)
+                .fill(Color.clear)
+                .frame(width: width, height: cardHeight)
+                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
+                .accessibilityHidden(true)
+        }
+    }
+
+    // MARK: - La fiche qui s'arrête au centre
+
+    /// iOS 16 et 17 : le chemin se lit sur les bords du contenu. À partir d'iOS 18 ce lecteur ne se redéclenche plus au
+    /// défilement, et `trackScrollContentOffsetX` prend le relais ; les deux disent le même chemin.
+    private func edgesReader(containerWidth: Double, metrics: UnifiedMapCardRowMetrics,
+                             proxy: ScrollViewProxy) -> some View {
+        GeometryReader { content in
+            let frame = content.frame(in: .named(Self.space))
+            Color.clear.adaptiveOnChange(of: UnifiedMapCardRowEdges(minX: Double(frame.minX), maxX: Double(frame.maxX))) { _, edges in
+                moved(UnifiedMapCardRow.scrolled(contentMinX: edges.minX, contentMaxX: edges.maxX,
+                                                 containerWidth: containerWidth, isRightToLeft: isRightToLeft),
+                      metrics: metrics, proxy: proxy)
+            }
+        }
+    }
+
+    private var isRightToLeft: Bool { layoutDirection == .rightToLeft }
+
+    private func moved(_ scrolled: Double, metrics: UnifiedMapCardRowMetrics, proxy: ScrollViewProxy) {
+        calm.moved(scrolled) { rested in settled(rested, metrics: metrics, proxy: proxy) }
+    }
+
+    private func settled(_ scrolled: Double, metrics: UnifiedMapCardRowMetrics, proxy: ScrollViewProxy) {
+        guard let id = UnifiedMapCardRow.settledId(scrolled: scrolled, metrics: metrics, rail: rail) else { return }
+        center(id, with: proxy, animated: true)
+        guard id != selectedId else { return }
+        HapticFeedback.light()
+        onSettle(id)
+    }
+
+    /// Amène la fiche au centre ; « Réduire les animations » la pose sans glissement.
+    private func center(_ id: String?, with proxy: ScrollViewProxy, animated: Bool) {
+        guard let id, rail.contains(id) else { return }
+        guard animated, !reduceMotion else {
+            proxy.scrollTo(id, anchor: .center)
+            return
+        }
+        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) }
+    }
+
+    private var dismissGesture: some Gesture {
+        DragGesture(minimumDistance: 24).onEnded { value in
+            guard UnifiedMapCardRow.dismisses(translationX: Double(value.translation.width),
+                                              translationY: Double(value.translation.height)) else { return }
+            onDismiss()
+        }
+    }
+}
+
+/// La hauteur de la plus haute fiche montée.
+private struct UnifiedMapCardHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}

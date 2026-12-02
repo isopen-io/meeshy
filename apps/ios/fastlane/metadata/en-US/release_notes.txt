@@ -1,6 +1,7 @@
-Meeshy 1.1.9 — easier communities, steadier calls.
+Meeshy 1.2.0 — shared content becomes cards, and an unanswered call can leave a message.
 
-• Community stewards can pause the join link.
-• Steadier calls and live subtitles that show up sooner.
-• Avatar frame glows now fade out smoothly.
-• In the game: your first Vigil as a gift and the start of your first Dream.
+• A post, reel or story link now shows as a card: send it in one tap, open it in its feed, and swipe from the edge to get back to the conversation.
+• No answer? Leave a voice message right after the call.
+• Several accounts: a notification opens the right account, no password needed.
+• Pasted or forwarded content is marked with a small ⇲ icon.
+• In the game: your “For you” mission of the moment, and three group challenges to pick each week.
