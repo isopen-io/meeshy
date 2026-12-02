@@ -541,6 +541,8 @@ export function mapMessageRowForList(message: RawMessageRow, ctx: MessageRowMapp
           originalLanguage: message.originalLanguage || 'fr',
           messageType: message.messageType,
           messageSource: message.messageSource,
+          // #21294 — l'origine du texte, chargée par `messageSelect` ; `null` si inconnue.
+          origin: message.origin ?? null,
           // Structured per-type payload (call-summary facts for system messages) ;
           // la carte de liens suivis d'un invité anonyme n'en sort pas (#10286).
           metadata: servedLinkMetadata(message.metadata, message.sender) ?? undefined,

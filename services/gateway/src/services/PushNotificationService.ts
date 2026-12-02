@@ -408,7 +408,7 @@ export class PushNotificationService {
           if (tokenRecord.type === 'fcm') {
             result = await this.sendViaFCM(tokenRecord, withRecipient(tokenPayload, userId));
           } else if (tokenRecord.type === 'apns') {
-            result = await this.sendViaAPNS(tokenRecord, tokenPayload, false);
+            result = await this.sendViaAPNS(tokenRecord, withRecipient(tokenPayload, userId), false);
           } else if (tokenRecord.type === 'voip') {
             result = await this.sendViaAPNS(tokenRecord, tokenPayload, true);
           } else if (tokenRecord.type === 'pushtotalk') {

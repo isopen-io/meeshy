@@ -139,6 +139,12 @@ class MeeshySelectionFeedbackTest {
     }
 
     @Test
+    fun `seule la boite d'un media se remplit, une silhouette retombee ne peint que sa lueur exterieure`() {
+        assertThat(MeeshySelectionFeedbackRecipe.boxFillsInside(MeeshySelectionHaloShape.Rounded(8.dp))).isTrue()
+        assertThat(MeeshySelectionFeedbackRecipe.boxFillsInside(MeeshySelectionHaloShape.Content)).isFalse()
+    }
+
+    @Test
     fun `la recette des reperes reprend les mesures du canvas, telles quelles`() {
         val sheet = vectors().getValue("recette").jsonObject
         val style = MeeshySelectionFeedbackRecipe.guides()
@@ -167,6 +173,11 @@ class MeeshySelectionFeedbackTest {
         var taps = 0
         repeat(100) { MeeshySnapGuidesRule.perform(lines, lines, MeeshySnapHaptic.Light) { taps += 1 } }
         assertThat(taps).isEqualTo(0)
+        val first = MeeshySnapGuidesRule.plan(isActive = true, engaged = lines, candidates = MeeshySnapLines.None)
+        repeat(100) {
+            val moved = MeeshySnapGuidesRule.plan(isActive = true, engaged = MeeshySnapLines(vertical = listOf(0.5f)), candidates = MeeshySnapLines())
+            assertThat(moved).isEqualTo(first)
+        }
         assertThat(lines).isEqualTo(MeeshySnapLines(vertical = listOf(0.5f)))
         assertThat(lines).isNotEqualTo(MeeshySnapLines(vertical = listOf(0.75f)))
     }

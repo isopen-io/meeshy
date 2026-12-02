@@ -31,7 +31,8 @@ import me.meeshy.ui.theme.MeeshyMediaChromeColors
  *
  * Il ne décide pas des lignes : il reçoit des fractions (0…1 du calque, comptées depuis la gauche physique, sans miroir en
  * RTL, une scène est un média). Performance : une seule surface de dessin, redessinée quand ce qu'elle peint change de
- * VALEUR ; cent mouvements du doigt à lignes égales ne la redessinent pas. Jumeau iOS : `MeeshySnapGuides`.
+ * VALEUR (le dessin est retenu par valeur, même si l'hôte recompose) ; cent mouvements du doigt à lignes égales ne la
+ * redessinent pas. Jumeau iOS : `MeeshySnapGuides`.
  */
 @Composable
 public fun MeeshySnapGuides(
@@ -65,8 +66,17 @@ private fun MeeshySnapGuidesLayer(
     modifier: Modifier,
 ) {
     val style = remember { MeeshySelectionFeedbackRecipe.guides() }
-    Canvas(modifier.fillMaxSize().clearAndSetSemantics { }) {
-        if (size.width <= 0f || size.height <= 0f) return@Canvas
+    val draw = remember(plan, showsBounds, cornerRadius, style) { guidesDrawing(plan, showsBounds, cornerRadius, style) }
+    Canvas(modifier.fillMaxSize().clearAndSetSemantics { }, onDraw = draw)
+}
+
+private fun guidesDrawing(
+    plan: MeeshySnapGuidesPlan,
+    showsBounds: Boolean,
+    cornerRadius: Dp,
+    style: MeeshySnapGuidesStyle,
+): DrawScope.() -> Unit = {
+    if (size.width > 0f && size.height > 0f) {
         drawCandidates(plan.candidates, style)
         if (showsBounds) drawBounds(style, cornerRadius)
         drawEngaged(plan.engaged, style)

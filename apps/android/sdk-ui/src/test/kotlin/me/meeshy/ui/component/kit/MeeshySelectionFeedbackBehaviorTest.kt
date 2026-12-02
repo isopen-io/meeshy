@@ -20,6 +20,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -94,6 +96,20 @@ class MeeshySelectionFeedbackBehaviorTest {
     fun `le halo pose l'etat selectionne`() {
         render { Haloed(selected = true) }
         compose.onNodeWithTag("objet").assert(selectedState(true))
+    }
+
+    @Test
+    fun `le halo n'agrandit pas la cible`() {
+        render { Haloed(selected = true) }
+        compose.onNodeWithTag("objet").assertWidthIsEqualTo(OBJECT_DP.dp).assertHeightIsEqualTo(OBJECT_DP.dp)
+    }
+
+    @Test
+    fun `une silhouette retombee sur la boite ne remplit jamais l'objet, seule sa lueur deborde`() {
+        render { Box(Modifier.size(OBJECT_DP.dp).meeshySelectionHalo(true)) }
+        val image = shot()
+        assertThat(isInk(image.getPixel(SCENE_DP / 2, SCENE_DP / 2))).isFalse()
+        assertThat(isInk(image.getPixel(OUTSIDE_PX, SCENE_DP / 2))).isTrue()
     }
 
     @Test
