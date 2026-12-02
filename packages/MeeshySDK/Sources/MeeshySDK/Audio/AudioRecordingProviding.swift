@@ -85,22 +85,21 @@ public struct AudioRecordingResult: Sendable {
 
 /// Réglages d'un enregistrement audio.
 ///
-/// **Aucun plafond de durée** : story, message,
-/// post et réel enregistrent aussi longtemps que l'utilisateur le souhaite. Le
-/// champ `maxDuration` a été RETIRÉ plutôt que mis à `nil` — seul `.story` le
-/// portait (60 s), sans même que le composer l'applique, si bien que la
-/// configuration annonçait une limite que le produit n'imposait pas. Une
-/// config morte qui promet une limite redeviendrait invisible si on la
-/// remettait par inadvertance.
+/// **Un seul plafond de durée, celui du vocal du fil** (#21184) : `.voiceMessage`
+/// s'arrête à `CaptureLimits.voiceRecordingMax` (75 s), avec le temps restant
+/// montré sur les dix dernières secondes. Story, post, réel et échantillon de
+/// voix n'en portent aucun (`maxDuration == nil`) : ils enregistrent aussi
+/// longtemps que l'utilisateur le souhaite. Un plafond déclaré ici est
+/// APPLIQUÉ par l'enregistreur, jamais seulement annoncé.
 ///
-/// `minimumDuration` reste : c'est un PLANCHER, qui écarte un appui
-/// accidentel — il ne limite pas l'expression de l'utilisateur.
+/// `minimumDuration` est un PLANCHER, qui écarte un appui accidentel.
 public struct AudioRecordingSettings: Sendable {
     public let minimumDuration: TimeInterval
     public let sampleRate: Double
     public let numberOfChannels: Int
     public let bitRate: Int
     public let codec: AudioCodec
+    public let maxDuration: TimeInterval?
 
     public static let standard = AudioRecordingSettings(
         minimumDuration: 0.5,
@@ -114,6 +113,14 @@ public struct AudioRecordingSettings: Sendable {
         sampleRate: 44100,
         numberOfChannels: 1,
         bitRate: 64000
+    )
+
+    public static let voiceMessage = AudioRecordingSettings(
+        minimumDuration: 0.5,
+        sampleRate: 44100,
+        numberOfChannels: 1,
+        bitRate: 64000,
+        maxDuration: CaptureLimits.voiceRecordingMax
     )
 
     public static let voiceSample = AudioRecordingSettings(
@@ -137,12 +144,14 @@ public struct AudioRecordingSettings: Sendable {
 
     public init(minimumDuration: TimeInterval,
                 sampleRate: Double = 44100, numberOfChannels: Int = 1,
-                bitRate: Int = 64000, codec: AudioCodec = .aac) {
+                bitRate: Int = 64000, codec: AudioCodec = .aac,
+                maxDuration: TimeInterval? = nil) {
         self.minimumDuration = minimumDuration
         self.sampleRate = sampleRate
         self.numberOfChannels = numberOfChannels
         self.bitRate = bitRate
         self.codec = codec
+        self.maxDuration = maxDuration
     }
 
     /// `AVAudioRecorder` settings dictionary for these settings. Centralises
