@@ -102,7 +102,8 @@ describe('la bande', () => {
     const card = served.match(/<li [^>]*data-suggestion="u-lea"[^>]*>/)?.[0] ?? '';
     expect(card).toContain('friend-glass');
     expect(card).toContain('--friend-accent:#E91E63');
-    expect(served).toMatch(/<span [^>]*class="friend-glass__pane glass glass-card"/);
+    expect(served).toMatch(/<span [^>]*class="glass-tone glass glass-card friend-glass__pane"/);
+    expect(served).toMatch(/<span [^>]*data-glass-tone="theme"[^>]*data-glass-tint="card"/);
     const computed = strip([{ suggestion: lea, relationship: { kind: 'none' } }]);
     expect(computed).toContain(`--friend-accent:${authorAccentColor('u-lea', 'Léa Martin')}`);
   });
