@@ -123,7 +123,7 @@
   "optionalDependencies": {
     "@capacitor/android": "8.6.2",
     "@capacitor/cli": "8.6.2",
-    "@capacitor/core": "8.6.2",
+    "@capacitor/core": "8.6.3",
     "@capacitor/ios": "8.6.2"
   }
 }
