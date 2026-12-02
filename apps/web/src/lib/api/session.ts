@@ -4,6 +4,7 @@ import type { User } from '@meeshy/shared/types/user';
 
 import { safeLocalStorage } from '../storage';
 
+import { apiConfig } from './config';
 import { claimLegacySession } from './legacy-session';
 
 /**
@@ -268,7 +269,11 @@ export const GUEST_SESSION_HOURS = 24;
 
 /** Une entrée écrite AVANT #5561 ne porte pas `kind` : elle est un compte.
  * L'absence est donc la valeur par défaut, jamais une corruption. */
-type PersistedAccount = {
+/** L'ORIGINE DE L'API qui a ouvert la session (#21245, audit F4) — absente
+ * d'une entrée d'avant ce lot, qui appartient alors à l'origine qui la lit. */
+type PersistedOrigin = { readonly origin?: string };
+
+type PersistedAccount = PersistedOrigin & {
   readonly kind?: 'account';
   readonly token: string;
   readonly sessionToken: string;
@@ -276,7 +281,7 @@ type PersistedAccount = {
   readonly expiresAt: number;
 };
 
-type PersistedGuest = {
+type PersistedGuest = PersistedOrigin & {
   readonly kind: 'guest';
   readonly sessionToken: string;
   readonly guest: GuestIdentity;
@@ -375,6 +380,7 @@ function isPersistedSession(value: unknown): value is PersistedSession {
   const v = value as Record<string, unknown>;
   if (typeof v.sessionToken !== 'string') return false;
   if (typeof v.expiresAt !== 'number' || !Number.isFinite(v.expiresAt)) return false;
+  if (v.origin !== undefined && typeof v.origin !== 'string') return false;
   /* Un invité EXIGE un jeton non vide : c'est sa seule créance. Un compte, lui,
      peut en porter un vide — la reprise du legacy en écrit un quand le legacy
      n'en avait pas (`legacy-session.ts:148`), et son `token` suffit. */
@@ -429,7 +435,7 @@ function persist(storage: SessionStorage, session: PersistedSession): void {
 function persistHeld(storage: SessionStorage, held: AuthenticatedSession, user: SessionUser): void {
   const persisted = readPersisted(storage);
   if (typeof persisted !== 'object' || persisted.kind === 'guest' || persisted.token !== held.token || persisted.sessionToken !== held.sessionToken) return;
-  persist(storage, { user, token: held.token, sessionToken: held.sessionToken, expiresAt: held.expiresAt });
+  persist(storage, { ...persisted, user, token: held.token, sessionToken: held.sessionToken, expiresAt: held.expiresAt });
 }
 
 function purge(storage: SessionStorage): void {
@@ -507,6 +513,8 @@ function adoptLegacySession(storage: SessionStorage, now: number): void {
 export type SessionStoreOptions = {
   readonly storage?: SessionStorage;
   readonly now?: () => number;
+  /** L'origine de l'API servie — `apiConfig.base` hors témoins (#21245). */
+  readonly origin?: string;
 };
 
 /** `undefined` garde la valeur tenue, `null` l'EFFACE — la clé disparaît
@@ -536,19 +544,20 @@ function withProfileFields(user: SessionUser, fields: SessionProfileFields): Ses
 export function createSessionStore(options: SessionStoreOptions = {}): SessionStoreApi {
   const storage = options.storage ?? safeLocalStorage();
   const now = options.now ?? (() => Date.now());
+  const origin = options.origin ?? apiConfig.base;
 
   return createStore<SessionStoreState>((set, get) => ({
     session: { status: 'anonymous' },
     establish: ({ user, token, sessionToken, expiresIn }) => {
       const projected = pickSessionUser(user);
       const expiresAt = now() + expiresIn * 1000;
-      persist(storage, { user: projected, token, sessionToken, expiresAt });
+      persist(storage, { user: projected, token, sessionToken, expiresAt, origin });
       set({ session: { status: 'authenticated', user: projected, token, sessionToken, expiresAt } });
     },
     establishGuest: ({ sessionToken, guest }) => {
       const projected = pickGuest(guest);
       const expiresAt = now() + GUEST_SESSION_HOURS * 60 * 60 * 1000;
-      persist(storage, { kind: 'guest', sessionToken, guest: projected, expiresAt });
+      persist(storage, { kind: 'guest', sessionToken, guest: projected, expiresAt, origin });
       set({ session: { status: 'guest', sessionToken, guest: projected, expiresAt } });
     },
     beginTwoFactor: ({ user, twoFactorToken }) => {
@@ -576,6 +585,11 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
         purge(storage);
         return;
       }
+      /* Ouverte face à une AUTRE passerelle (#21245, F4) : jamais présentée
+         ici — son jeton ne part pas vers un serveur qui ne l'a pas émis. Elle
+         reste sur le disque pour le jour où son origine revient ; d'ici là,
+         l'appareil demande une connexion. */
+      if ((persisted.origin ?? origin) !== origin) return;
       if (persisted.kind === 'guest') {
         set({
           session: {

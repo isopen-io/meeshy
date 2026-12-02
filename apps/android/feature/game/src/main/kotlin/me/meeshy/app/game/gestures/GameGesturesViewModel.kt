@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.engagement.EngagementProgressRepository
 import me.meeshy.sdk.game.GameGestureRepository
+import me.meeshy.sdk.game.GameMissionsUpdatedBinding
 import me.meeshy.sdk.game.GameWriteOutcome
 import me.meeshy.sdk.model.game.DailyChest
 import me.meeshy.sdk.model.game.FlameGoalAnnouncement
@@ -133,6 +134,8 @@ class GameGesturesViewModel internal constructor(
     network: NetworkMonitor,
     private val ids: GameIntentIds,
     accountTimezone: Flow<String?>,
+    /** L'instant du dernier geste arrivé hors de la plage de « Pour toi » (#21268), ou `null` : la carte le dit un moment. */
+    val personalOutsideAt: StateFlow<Long?> = MutableStateFlow(null),
 ) : ViewModel() {
 
     @Inject
@@ -141,12 +144,14 @@ class GameGesturesViewModel internal constructor(
         progress: EngagementProgressRepository,
         network: NetworkMonitor,
         session: SessionRepository,
+        missions: GameMissionsUpdatedBinding,
     ) : this(
         gestures,
         progress,
         network,
         GameIntentIds { UUID.randomUUID().toString() },
         session.currentUser.map { it?.timezone }.distinctUntilChanged(),
+        missions.personalOutsideAt,
     )
 
     private val inFlight = MutableStateFlow<Set<GameGesture>>(emptySet())

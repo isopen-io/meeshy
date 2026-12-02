@@ -160,3 +160,22 @@ Choix d'exécution du lot iOS :
 - La face prend, en plus de la fiche, `width` et `maxHeight` (défauts nuls) : l'hôte lui remet le cadre que la loi de place a calculé, et la colonne défile dans `maxHeight`.
 - Hauteur du menu : estimée d'abord (`MeeshyObjectMenuRecipe.estimatedHeight`), puis mesurée par `MeeshyObjectMenuSizeKey` ; la correction n'est pas animée.
 - Le voile `clear` est un calque transparent qui absorbe le toucher ; `dim` pose `MeeshyColors.scrimSoft`.
+
+## 11. Livraison Android (lot K18, plateforme android)
+Fichiers (`:sdk-ui`, `component/kit/`) : `MeeshyObjectMenuModels.kt` (lignes, rôles, `MeeshyObjectMenuAnchorState` et `Modifier.meeshyObjectMenuAnchor`), `MeeshyObjectMenuRecipe.kt` (recette, mouvement, ordre, loi 13, fermeture d'office, choix, zone sûre, place), `MeeshyObjectMenu.kt` (la face et la ligne), `MeeshyObjectMenuHost.kt` (`MeeshyObjectMenuHost`, le calque, le voile) ; `:feature:kit` `KitCatalogK18.kt` ; témoins `MeeshyObjectMenuTest` (vecteurs communs, gardes de source) et `MeeshyObjectMenuBehaviorTest` (rendu). Chaîne `kit_object_menu_dismiss` générée depuis le catalogue iOS (`i18n/manifest/sdk-ui.d/menu-d-objet-k18.json`).
+
+Choix d'exécution du lot Android :
+- Les jumeaux (`SceneObjectMenuPopup`, le modèle `SceneObjectMenuItem` de `:sdk-ui`) ne sont PAS rebranchés ni supprimés : ce sont des `DropdownMenu` Material à l'appui long, que le lot ne reprend pas ; I5 les remplace. Le kit porte la surface, le placement et le voile DANS l'arbre de l'hôte, sur le verre de K01 (`MeeshyGlass`, `Dense`), sans `Popup`.
+- Ligne de 48 dp (la cible tactile d'Android), là où la planche et iOS mesurent 46 : la hauteur estimée de la première pose suit. Les vecteurs de placement donnent la hauteur du menu, ils ne dépendent donc pas de la ligne, sauf le seuil « moins d'une ligne de place », juste pour 46 comme pour 48.
+- Entrée et sortie à 200 et 150 ms (`tween`), échelle 0,92 → 1 depuis l'origine calculée par la loi de place, fondu seul sous « réduire les animations ». Tout se joue dans `graphicsLayer` (lu en phase de dessin) ; le menu est monté de l'ouverture à la fin de la sortie.
+- Grande police : `fontScale` ≥ 1,5 porte la largeur à 320 dp.
+- Focus : la première ligne le prend à l'ouverture ; le voile de focus d'une ligne ne s'allume qu'une fois le clavier utilisé (au doigt, rien ne s'allume avant le toucher). Le (…) le reprend à la fermeture : poser `Modifier.meeshyObjectMenuAnchor(state)` AVANT son `clickable`.
+- Tous les cadres sont lus en pixels de la racine ; l'hôte les ramène dans son propre repère et retire de la zone sûre ce qui ne touche pas ses bords (`MeeshyObjectMenuInsets.within`).
+
+Relecture du lot Android (2026-12-01), corrigée sur `claude/kit-k18-android` :
+- Le voile de focus d'une ligne ne se cache plus derrière un « clavier déjà utilisé » : `clickable` n'est focalisable qu'hors du mode tactile (`FocusableInNonTouchMode`, Compose 1.7), donc ouvert au doigt rien ne s'allume, et ouvert au clavier la première ligne s'allume dès l'ouverture, comme iOS (`isFocused`). Le `hoverable` redondant avec le survol que `clickable` émet déjà est retiré.
+- Échap passe par la loi pure `MeeshyObjectMenuDismissal.escapes` (table témoin, au relâché comme `dismissOnEscape`).
+- `MeeshyObjectMenuAnchorState.anchorAt(MeeshyObjectMenuAnchor)` donne au type d'ancre le rôle du paramètre `anchor:` d'iOS (cadres connus de l'hôte) ; le getter interne mort `value` est retiré.
+- Témoins ajoutés : l'échappement du lecteur d'écran, le toucher dehors CONSOMMÉ (le contenu de l'hôte ne le reçoit pas), l'indication d'une ligne lue avec son action, l'ancre donnée par l'hôte, l'ordre sur toutes les permutations, la garde « seules l'échelle et l'opacité s'animent », et `KitCatalogK18Test` (entrée du catalogue, miroir d'iOS).
+- Écarts imposés par la plateforme : Compose n'a pas de modalité d'accessibilité dans l'arbre (iOS `.isModal`) sans fenêtre, que la fiche exclut pour le flou de K01 ; le contenu de l'hôte reste donc atteignable par TalkBack derrière le menu. Le focus d'entrée et de sortie est un focus de SAISIE (clavier), pas le focus de TalkBack que pose iOS (`accessibilityFocused`).
+

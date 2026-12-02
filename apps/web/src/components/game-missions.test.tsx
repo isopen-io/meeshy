@@ -7,6 +7,7 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { GameMissions } from './game-missions';
+import { personalWindowLabel } from '@/lib/game/personal-outside-window';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const { mount, unmountAll, click } = createActMounter();
@@ -330,6 +331,43 @@ describe('la mission personnelle du jour', () => {
 
   test('à venir : le minuteur dit dans combien de temps la plage s’ouvre', () => {
     expect(view('2026-10-06T16:00:00.000Z', { state: 'upcoming' })).toContain('Commence dans 2 h');
+  });
+
+  const hours = personalWindowLabel({ startsAt: '2026-10-06T18:00:00.000Z', endsAt: '2026-10-06T20:00:00.000Z', language: 'fr' })!;
+
+  test('la carte dit sa plage, à l’heure du lecteur : avant, pendant et après (#21268)', () => {
+    for (const now of ['2026-10-06T16:00:00.000Z', '2026-10-06T18:30:00.000Z', '2026-10-06T20:30:00.000Z']) {
+      expect(view(now)).toContain(`De ${hours.start} à ${hours.end}`);
+    }
+  });
+
+  test('faite, elle ne rappelle plus sa plage', () => {
+    expect(view('2026-10-06T18:45:00.000Z', { completedAt: '2026-10-06T18:40:00.000Z', progress: 5, state: 'completed' })).not.toContain(`De ${hours.start}`);
+  });
+
+  describe('un geste qui ne compte pas le dit (#21268)', () => {
+    const withNotice = (now: string, ago: number, patch: Record<string, unknown> = {}): string =>
+      text(renderToStaticMarkup(<GameMissions {...personal(patch)} now={new Date(now)} personalOutsideAt={new Date(now).getTime() - ago} />));
+    const notice = `Hors plage : ce geste ne compte qu’entre ${hours.start} et ${hours.end}.`;
+
+    test('avant la plage, juste après le geste', () => {
+      expect(withNotice('2026-10-06T16:00:00.000Z', 3_000)).toContain(notice);
+    });
+
+    test('après la plage aussi', () => {
+      expect(withNotice('2026-10-06T21:00:00.000Z', 3_000)).toContain(notice);
+    });
+
+    test('jamais pendant la plage, ni une fois l’avis passé', () => {
+      expect(withNotice('2026-10-06T18:30:00.000Z', 3_000)).not.toContain('Hors plage');
+      expect(withNotice('2026-10-06T16:00:00.000Z', 120_000)).not.toContain('Hors plage');
+    });
+
+    test('l’avis est annoncé aux lecteurs d’écran', () => {
+      const html = renderToStaticMarkup(<GameMissions {...personal()} now={new Date('2026-10-06T16:00:00.000Z')} personalOutsideAt={new Date('2026-10-06T15:59:58.000Z').getTime()} />);
+      expect(html).toContain('data-game-personal-outside=""');
+      expect(html).toContain('role="status"');
+    });
   });
 
   test('la plage passée sans la faire : « Manquée », plus de minuteur', () => {

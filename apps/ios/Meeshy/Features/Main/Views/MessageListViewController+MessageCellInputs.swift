@@ -86,8 +86,7 @@ extension MessageListViewController {
             senderPresence: senderPresence,
             isLastInGroup: MessageRowGrouping.isLastInGroup(
                 MessageRowGrouping.candidate(of: message),
-                at: store.index(of: localId),
-                in: store.messages
+                localId: localId, prep: lastSnapshotPrep, store: store
             ),
             hasTimebasedMedia: message.attachments.contains { AttachmentKind(mimeType: $0.mimeType).hasTimebasedTrack },
             voiceConsentMissing: vm?.voiceConsentMissing ?? false, isUnencrypted: UnencryptedMessageGate.isUnencrypted(message, in: vm)

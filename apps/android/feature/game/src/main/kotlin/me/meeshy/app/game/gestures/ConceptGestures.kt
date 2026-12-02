@@ -17,7 +17,10 @@ internal fun conceptHasGestures(concept: ProgressionConcept, game: GameBlock?): 
 internal fun ConceptGestures(concept: ProgressionConcept, game: GameBlock, viewModel: GameGesturesViewModel) {
     val gestures by viewModel.state.collectAsStateWithLifecycle()
     when (concept) {
-        ProgressionConcept.Missions -> MissionsGestures(game, gestures, onReroll = viewModel::reroll, onClaim = viewModel::claimChest)
+        ProgressionConcept.Missions -> {
+            val outsideAt by viewModel.personalOutsideAt.collectAsStateWithLifecycle()
+            MissionsGestures(game, gestures, onReroll = viewModel::reroll, onClaim = viewModel::claimChest, personalOutsideAt = outsideAt)
+        }
         ProgressionConcept.Meesh -> MintGestures(game, gestures, onMint = { viewModel.mint(game.mint) })
         ProgressionConcept.Flame -> FlamePanel(
             game,

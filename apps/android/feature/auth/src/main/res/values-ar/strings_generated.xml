@@ -137,6 +137,7 @@
     <string name="link_signin_title">تسجيل الدخول باسم %1$s؟</string>
     <string name="link_switch_confirm">فتح هذا الحساب</string>
     <string name="link_switch_title">فتح حساب آخر؟</string>
+    <string name="login_account_row_signed_in">متصل</string>
     <string name="login_button">تسجيل الدخول</string>
     <string name="login_forgot_password">هل نسيت كلمة المرور؟</string>
     <string name="login_keep_signed_in">البقاء متصلاً على هذا الجهاز</string>

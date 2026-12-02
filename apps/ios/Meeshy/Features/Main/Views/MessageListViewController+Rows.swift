@@ -183,8 +183,7 @@ extension MessageListViewController {
     ) -> EquatableFocalRow {
         let isFirstInGroup = MessageRowGrouping.isFirstInGroup(
             MessageRowGrouping.candidate(of: message),
-            at: store.index(of: localId),
-            in: store.messages
+            localId: localId, prep: lastSnapshotPrep, store: store
         )
         cell.tag = FocalScrollPerspective.cellTag(isFirstInGroup: isFirstInGroup, showsFocusDetails: focalDetailedLocalId == localId)
         let focalInput = focalRowInput(

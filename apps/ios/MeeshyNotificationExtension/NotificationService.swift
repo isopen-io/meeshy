@@ -322,6 +322,7 @@ class NotificationService: UNNotificationServiceExtension {
         switch rawType {
         // Messaging — quick reply + mark as read
         case "new_message",
+             "voicemail",
              "message_reply",
              "reply",
              "message_forwarded",
@@ -564,7 +565,7 @@ class NotificationService: UNNotificationServiceExtension {
     /// and friend requests all carry the actor's avatar in `imageURL`, so the
     /// Communication path renders them with the same WhatsApp/Telegram style.
     private static let communicationTypes: Set<String> = [
-        "new_message", "message_reply", "reply", "message_forwarded",
+        "new_message", "voicemail", "message_reply", "reply", "message_forwarded",
         "new_conversation", "new_conversation_direct", "new_conversation_group", "added_to_conversation",
         "message_reaction", "mention", "user_mentioned",
         "missed_call", "call_ended", "call_declined", "call_recording_ready",

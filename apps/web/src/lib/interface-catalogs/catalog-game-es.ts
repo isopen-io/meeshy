@@ -288,6 +288,8 @@ const es = {
   'game.mission.personal.active': 'Termina en {remaining}',
   'game.mission.personal.completed': 'Hecho realidad',
   'game.mission.personal.missed': 'Perdido',
+  'game.mission.personal.window': 'De {start} a {end}',
+  'game.mission.personal.outside': 'Fuera de tu franja: este gesto solo cuenta entre las {start} y las {end}.',
   'game.mission.reroll': 'Cambiar · {price}',
   'game.mission.reroll.a11y': 'Cambiar el acto «{title}» por {price}',
   'game.chest.title': 'La Ofrenda',

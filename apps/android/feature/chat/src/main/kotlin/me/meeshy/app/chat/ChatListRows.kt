@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -72,26 +73,39 @@ internal fun ChatListRow(
         is ChatListItem.UnreadSeparator -> UnreadSeparatorRow(item.count)
         is ChatListItem.EncryptionNotice -> EncryptionNoticeRow(accentColor)
         is ChatListItem.ConversationStart -> ConversationStartListRow(item)
-        is ChatListItem.Message -> ChatMessageRow(
-            bubble = item.bubble.inConversation(isGroup),
-            accentColor = accentColor,
-            mentionDisplayNames = mentionDisplayNames,
-            highlightTerm = highlightTerm,
-            replyCount = replyThreads.threadFor(item.bubble.messageId)?.count,
-            linkPreviewStore = linkPreviewStore,
-            linkPreviewCache = linkPreviewCache,
-            actions = actions,
-            audioPlayer = audioPlayer,
-            canWrite = canWrite,
-            flat = flat,
-            metaAlpha = metaAlpha,
-            focalElected = focalElected,
-            focalScale = focalScale,
-            selecting = selecting,
-            translatingLanguages = translatingLanguages,
-            selected = selecting && item.bubble.messageId in selectedIds,
-            hiddenForOverlay = overlayMessageId != null && item.bubble.messageId == overlayMessageId,
-        )
+        is ChatListItem.Message -> {
+            val row: @Composable () -> Unit = {
+                ChatMessageRow(
+                    bubble = item.bubble.inConversation(isGroup),
+                    accentColor = accentColor,
+                    mentionDisplayNames = mentionDisplayNames,
+                    highlightTerm = highlightTerm,
+                    replyCount = replyThreads.threadFor(item.bubble.messageId)?.count,
+                    linkPreviewStore = linkPreviewStore,
+                    linkPreviewCache = linkPreviewCache,
+                    actions = actions,
+                    audioPlayer = audioPlayer,
+                    canWrite = canWrite,
+                    flat = flat,
+                    metaAlpha = metaAlpha,
+                    focalElected = focalElected,
+                    focalScale = focalScale,
+                    selecting = selecting,
+                    translatingLanguages = translatingLanguages,
+                    selected = selecting && item.bubble.messageId in selectedIds,
+                    hiddenForOverlay = overlayMessageId != null && item.bubble.messageId == overlayMessageId,
+                )
+            }
+            val call = item.leftAfterCall
+            if (call == null) {
+                row()
+            } else {
+                Column {
+                    VoicemailLinkCaption(leftAfterCall = call, isOutgoing = item.bubble.isOutgoing)
+                    row()
+                }
+            }
+        }
     }
 }
 

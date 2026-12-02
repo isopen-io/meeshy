@@ -101,7 +101,7 @@ public enum class NotificationFilterCategory(public val accentHex: String) {
 
         private val DEFAULT_MATCHING: Map<NotificationFilterCategory, Set<String>> = mapOf(
             MESSAGES to setOf(
-                "new_message", "NEW_MESSAGE", "message_reply", "reply",
+                "new_message", "NEW_MESSAGE", "message_reply", "reply", "voicemail",
                 "message_edited", "message_deleted", "message_pinned", "message_forwarded",
             ),
             REACTIONS to setOf(

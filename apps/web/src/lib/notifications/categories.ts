@@ -62,6 +62,7 @@ const FAMILY_TYPES: Readonly<Record<FamilyCategory, readonly string[]>> = {
     'message_deleted',
     'message_pinned',
     'message_forwarded',
+    'voicemail',
   ],
   reactions: [
     'message_reaction',
@@ -131,7 +132,7 @@ const FAMILY_TYPES: Readonly<Record<FamilyCategory, readonly string[]>> = {
     'new_conversation_group',
     'removed_from_conversation',
   ],
-  calls: ['missed_call', 'call_declined', 'CALL_MISSED', 'incoming_call', 'call', 'call_ended', 'CALL_INCOMING', 'voicemail'],
+  calls: ['missed_call', 'call_declined', 'CALL_MISSED', 'incoming_call', 'call', 'call_ended', 'CALL_INCOMING'],
   translations: [
     'translation_completed',
     'translation_ready',
@@ -237,6 +238,7 @@ const ACCENTS: ReadonlyArray<readonly [string, readonly string[]]> = [
       'message_deleted',
       'message_pinned',
       'message_forwarded',
+      'voicemail',
     ],
   ],
   ['#FF6B6B', FAMILY_TYPES.reactions], // harmony-exempt: palette catégorielle miroir de NotificationCategory.swift, à remonter dans le SDK (#8879)
