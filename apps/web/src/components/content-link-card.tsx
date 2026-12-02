@@ -24,7 +24,7 @@ import {
 } from '@/lib/api/content-card';
 import { performPostGesture } from '@/lib/api/feed-gestures';
 import { recordTrackingClick } from '@/lib/api/tracking-links';
-import { contentCardModelOf, type ContentCardModel } from '@/lib/feed/content-card';
+import { cardTextIn, contentCardModelOf, type ContentCardModel } from '@/lib/feed/content-card';
 import { FEED_FOCUS_PARAM } from '@/lib/feed/feed-focus';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { translate } from '@/lib/i18n-catalog';
@@ -33,6 +33,7 @@ import { browserClickEnvironment, collectClickContext } from '@/lib/links/click-
 import { contentRouteOf, type ContentLinkCandidates } from '@/lib/links/content-link';
 import { isCleanTap, type TapPoint } from '@/lib/view/clean-tap';
 import { impact } from '@/lib/view/haptics';
+import { leaveThreadForContentFlow } from '@/lib/view/content-flow-return';
 import { openLinkProps } from '@/lib/view/reading-telemetry';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useMinute } from '@/lib/view/use-minute';
@@ -43,7 +44,6 @@ import { ContentCardImagerFace } from './content-card-imager-face';
 import { ContentCardMediaBlock, ContentCardSceneBlock, ContentCardSlideshow, ContentCardSoundBlock } from './content-card-visual';
 import { GlyphSvg } from './glyph';
 import { GLYPHS } from './glyphs';
-import { PrismPastille } from './message-blocks';
 import { PublicationViewersSheetLazy } from './publication-viewers-sheet-lazy';
 
 import '@/styles/content-card.css';
@@ -137,6 +137,10 @@ export type ContentLinkSlotProps = {
   readonly excludePostId?: string;
   /** Le lecteur connecté : sur SA publication, le compteur de vues ouvre la liste des spectateurs. */
   readonly viewerId?: string | null;
+  /** La langue choisie sur le MESSAGE qui porte la carte, par ses drapeaux (#21305) : la description la suit. */
+  readonly chosenLanguage?: string | undefined;
+  /** Le message qui porte la carte : le flux ouvert depuis sa conversation y revient, sur lui (#21339). */
+  readonly returnToMessage?: string | undefined;
 };
 
 /** LA CARTE DU PREMIER LIEN DE CONTENU — un lien suivi qui ne désigne rien passe la main au suivant. */
@@ -170,6 +174,8 @@ function ContentPostCard({
   language,
   readerLanguages,
   viewerId,
+  chosenLanguage,
+  returnToMessage,
 }: ContentLinkSlotProps & { readonly target: ContentPathTarget; readonly token: string | null }) {
   const queryClient = useQueryClient();
   const query = useQuery(contentPostQueryOptions({ ...deps, postId: target.postId, queryClient }));
@@ -193,6 +199,8 @@ function ContentPostCard({
       readerLanguages={readerLanguages}
       deps={deps}
       viewerId={viewerId ?? null}
+      chosenLanguage={chosenLanguage}
+      returnToMessage={returnToMessage}
       onSend={
         viewerId == null || post === undefined
           ? undefined
@@ -263,6 +271,10 @@ function cardLabelOf(model: ContentCardModel, language: InterfaceLanguage): stri
 /** La réponse d'appui de la face : un voile bref sous le doigt (`content-card.css`). */
 const OPEN_PRESS_CLASS = 'content-card-press';
 
+/** Les routes du flux qu'ouvre chaque type : le glissé du bord y reste armé tant qu'on y est (#21339). */
+const flowRoutesOf = (type: ContentCardModel['routeType']): readonly string[] =>
+  type === 'REEL' ? ['reel', 'reels'] : type === 'STORY' ? ['story'] : type === 'STATUS' ? ['mood'] : ['feed'];
+
 /** Le FLUX qui porte un réel, une story, une humeur — jamais leur page de détail. */
 const flowRouteOf = (type: ContentCardModel['routeType']) => (type === 'REEL' ? 'reel' : type === 'STORY' ? 'story' : 'mood');
 
@@ -281,6 +293,7 @@ function OpenLink({
   token,
   signedIn,
   onTrackedOpen,
+  returnToMessage,
   className,
   children,
   ...rest
@@ -289,6 +302,8 @@ function OpenLink({
   readonly token: string | null;
   /** Un lecteur connecté a un flux où replacer le contenu ; un visiteur suit l'adresse. */
   readonly signedIn: boolean;
+  /** Le message qui porte la carte, dans une conversation : le flux y reviendra (#21339). */
+  readonly returnToMessage: string | undefined;
   /** Venue d'un lien suivi : le clic se compte, comme par `/l/<jeton>`. */
   readonly onTrackedOpen: (token: string) => void;
   readonly className: string;
@@ -308,6 +323,7 @@ function OpenLink({
     }
     open.onClick?.();
     if (signedIn && token !== null) onTrackedOpen(token);
+    if (signedIn && returnToMessage !== undefined) leaveThreadForContentFlow({ messageId: returnToMessage, flowRoutes: flowRoutesOf(model.routeType) });
   };
   const shared = { draggable: false, onClick, onPointerDown, ...rest };
   const post = { post: model.postId };
@@ -356,6 +372,8 @@ function ContentCard({
   readerLanguages,
   deps,
   viewerId,
+  chosenLanguage,
+  returnToMessage,
   onSend,
 }: {
   readonly model: ContentCardModel;
@@ -364,6 +382,8 @@ function ContentCard({
   readonly readerLanguages: readonly string[];
   readonly deps: ContentCardDeps;
   readonly viewerId: string | null;
+  readonly chosenLanguage: string | undefined;
+  readonly returnToMessage: string | undefined;
   /** « Envoyer » : la vue d'envoi de Meeshy (#21307) ; absent pour un visiteur, qui n'a personne à qui envoyer. */
   readonly onSend: (() => void) | undefined;
 }) {
@@ -371,7 +391,6 @@ function ContentCard({
   const ref = useRef<HTMLElement | null>(null);
   useCardRing(ref, model.author.accentColor);
   const { text: notice, announce } = useLiveAnnouncer();
-  const [showOriginal, setShowOriginal] = useState(false);
   const [viewersOpen, setViewersOpen] = useState(false);
   const { postId } = model;
   const onTrackedOpen = useCallback(
@@ -393,9 +412,9 @@ function ContentCard({
   const accent = model.author.accentColor;
   const { visual, text } = model;
   const signedIn = viewerId !== null;
-  const shownText = text === undefined ? undefined : showOriginal ? { body: text.original, lang: text.originalLanguage } : { body: text.full, lang: text.language };
+  const shownText = text === undefined ? undefined : cardTextIn(text, chosenLanguage);
   const page = (face: ReactNode) => (
-    <OpenLink model={model} token={token} signedIn={signedIn} onTrackedOpen={onTrackedOpen} tabIndex={-1} aria-hidden="true" data-content-card-page-open="" className="block size-full">
+    <OpenLink model={model} token={token} signedIn={signedIn} onTrackedOpen={onTrackedOpen} returnToMessage={returnToMessage} tabIndex={-1} aria-hidden="true" data-content-card-page-open="" className="block size-full">
       {face}
     </OpenLink>
   );
@@ -438,6 +457,7 @@ function ContentCard({
           token={token}
           signedIn={signedIn}
           onTrackedOpen={onTrackedOpen}
+          returnToMessage={returnToMessage}
           aria-label={translate(language, 'content.card.open')}
           data-content-card-open=""
           className="content-card-open"
@@ -459,20 +479,12 @@ function ContentCard({
           }}
         />
       </div>
-      {/* LA ZONE DU BAS PORTE LE TEXTE, ET RIEN D'AUTRE (#21307, précision porteur) :
-          le texte servi par le Prisme et sa pastille de langue ; sans texte, pas de zone.
-          Ni type, ni copier, ni ouvrir : la surimpression et « Envoyer » les portent. */}
-      {text === undefined || shownText === undefined ? null : (
+      {/* LA ZONE DU BAS PORTE LE TEXTE, ET RIEN D'AUTRE (#21307, puis #21305 sur la build 1994) :
+          le texte dans la langue choisie sur le MESSAGE, sinon celui du Prisme ; aucun drapeau
+          (ceux du message pilotent la description) ; sans texte, pas de zone. */}
+      {shownText === undefined ? null : (
         <div className="content-card-caption" data-content-card-body>
-          <PrismPastille
-            servedLanguage={text.language}
-            originalLanguage={text.originalLanguage}
-            active={showOriginal ? text.originalLanguage : null}
-            language={language}
-            subject="post"
-            onToggle={() => setShowOriginal((value) => !value)}
-          />
-          <span data-content-card-text aria-hidden="true" className="content-card-caption-text" {...(shownText.lang === '' ? {} : { lang: shownText.lang })}>
+          <span data-content-card-text aria-hidden="true" className="content-card-caption-text" {...(shownText.language === '' ? {} : { lang: shownText.language })}>
             {shownText.body}
           </span>
         </div>
