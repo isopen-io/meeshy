@@ -50,6 +50,38 @@
  */
 export const STORAGE_KEY_SHAPE = /^\d{4}\/\d{2}\/[^/]+\/[^/]+$/;
 
+/** La racine des médias RECOPIÉS à la publication (`MediaService.duplicateMedia`, `planDuplicate`). */
+export const SNAPSHOTS_STORAGE_ROOT = 'snapshots';
+
+/** La racine des pistes TTS (`MessageTranslationService`). */
+export const TRANSLATED_STORAGE_ROOT = 'translated';
+
+/**
+ * LES RACINES NON DATÉES QUI PORTENT DES MÉDIAS DE CONTENU (#21367) — celles que
+ * la colonne d'une pièce jointe ou d'un média de publication peut désigner, et
+ * que la route de flux sert comme les autres. `avatars/` n'en est pas : c'est
+ * un chemin de profil, jamais un média de contenu.
+ */
+export const UNDATED_MEDIA_ROOTS: readonly string[] = [SNAPSHOTS_STORAGE_ROOT, TRANSLATED_STORAGE_ROOT];
+
+/**
+ * Une CLÉ DE MÉDIA : l'arborescence datée, ou un fichier sous une racine non
+ * datée de contenu. Un segment vide, caché (`.`, `..`, `.tus-resumable`) ou
+ * une barre inverse n'en font jamais une.
+ */
+export function isMediaStorageKey(key: string): boolean {
+  if (STORAGE_KEY_SHAPE.test(key)) return true;
+  if (key.length > 1024 || key.includes('\\') || key.includes('://')) return false;
+  const segments = key.split('/');
+  const [root, ...rest] = segments;
+  return (
+    root !== undefined &&
+    UNDATED_MEDIA_ROOTS.includes(root) &&
+    rest.length > 0 &&
+    rest.every((segment) => segment.length > 0 && !segment.startsWith('.'))
+  );
+}
+
 /**
  * CE QU'IL ADVIENT D'UNE LIGNE. Quatre des cinq verdicts n'écrivent RIEN, et
  * c'est voulu : un script de migration qui devine est un script qui perd des
