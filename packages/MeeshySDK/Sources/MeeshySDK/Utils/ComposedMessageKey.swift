@@ -37,6 +37,8 @@ public final class ComposedMessageSubmitter {
     public private(set) var isInFlight = false
     private var retained: ComposedMessageKey?
 
+    nonisolated deinit {}
+
     public init() {}
 
     /// `nil` quand un envoi est déjà en vol ; l'erreur de `deliver` remonte.

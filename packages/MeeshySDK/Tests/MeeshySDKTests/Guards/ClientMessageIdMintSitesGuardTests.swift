@@ -38,6 +38,8 @@ final class ClientMessageIdMintSitesGuardTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Services/NotificationActionHandler+Reply.swift": 1,
         // La réponse rapide d'un appel refusé : un refus = une ligne de file.
         "apps/ios/Meeshy/Features/Call/Services/CallDeclineMessenger.swift": 1,
+        // Le message laissé après un appel manqué : une prise envoyée = un message.
+        "apps/ios/Meeshy/Features/Call/Services/VoicemailSender.swift": 1,
         // Un partage : un texte posté par destination, et le message qui porte les fichiers relayés.
         "apps/ios/Meeshy/Features/Share/ShareDispatcher.swift": 2,
         // L'extension de partage ne lie pas le SDK : une cible choisie = une clé.
