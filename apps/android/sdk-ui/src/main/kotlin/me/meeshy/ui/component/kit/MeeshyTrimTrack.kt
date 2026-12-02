@@ -148,6 +148,8 @@ public fun MeeshyTrimTrack(
     }
     val startShown = animateFloatAsState(range.start.toFloat(), settle, label = "meeshy-trim-start")
     val endShown = animateFloatAsState(range.endInclusive.toFloat(), settle, label = "meeshy-trim-end")
+    val showsLoupe by remember { derivedStateOf { loupeAlpha.value > 0f } }
+    val loupePart = recipe.heldPart?.takeIf { recipe.isPrecise } ?: session.preciseAnchor
 
     DisposableEffect(session) { onDispose { session.finish() } }
 
@@ -175,7 +177,9 @@ public fun MeeshyTrimTrack(
                 TrimTrackBed(recipe.bedColor, content)
                 Canvas(Modifier.fillMaxSize()) {
                     val alpha = chromeAlpha.value
-                    if (rule.canTrim) drawTrimVeil(geometry, startShown.value.toDouble(), endShown.value.toDouble(), recipe, alpha)
+                    val start = if (isHeld) range.start else startShown.value.toDouble()
+                    val end = if (isHeld) range.endInclusive else endShown.value.toDouble()
+                    if (rule.canTrim) drawTrimVeil(geometry, start, end, recipe, alpha)
                     if (playhead != null) {
                         val raw = playhead()
                         val shown = if (canSeek) rule.playhead(raw, range, selection) else raw
@@ -184,11 +188,11 @@ public fun MeeshyTrimTrack(
                     if (rule.canTrim) {
                         val focusedPart = if (enabled) session.focused else null
                         drawTrimHandle(
-                            MeeshyTrimTrackPart.Start, edge(MeeshyTrimTrackPart.Start, recipe, geometry, startShown.value.toDouble()),
+                            MeeshyTrimTrackPart.Start, edge(MeeshyTrimTrackPart.Start, recipe, geometry, start),
                             recipe, startGrip.value, startAlpha.value, focusedPart == MeeshyTrimTrackPart.Start,
                         )
                         drawTrimHandle(
-                            MeeshyTrimTrackPart.End, edge(MeeshyTrimTrackPart.End, recipe, geometry, endShown.value.toDouble()),
+                            MeeshyTrimTrackPart.End, edge(MeeshyTrimTrackPart.End, recipe, geometry, end),
                             recipe, endGrip.value, endAlpha.value, focusedPart == MeeshyTrimTrackPart.End,
                         )
                     }
@@ -197,8 +201,8 @@ public fun MeeshyTrimTrack(
                     Canvas(Modifier.fillMaxSize().padding(horizontal = MeeshyTrimTrackRecipe.HANDLE_WIDTH_DP.dp)) {
                         val alpha = loupeAlpha.value
                         if (alpha > 0f) {
-                            val anchor = if (session.preciseAnchor == MeeshyTrimTrackPart.Start) startShown.value else endShown.value
-                            drawTrimLoupe(anchor.toDouble(), rule.preciseScale(geometry.pointsPerSecond), rule.duration, recipe, alpha)
+                            val anchor = if (loupePart == MeeshyTrimTrackPart.Start) range.start else range.endInclusive
+                            drawTrimLoupe(anchor, rule.preciseScale(geometry.pointsPerSecond), rule.duration, recipe, alpha)
                         }
                     }
                 }
@@ -207,10 +211,13 @@ public fun MeeshyTrimTrack(
                     timeText = timeText, playhead = playhead, canSeek = canSeek, enabled = enabled,
                     isLoupe = precision == MeeshyTrimTrackPrecision.Loupe, stageHeight = stageHeight, density = density,
                 )
-                val precisePart = recipe.heldPart
-                if (recipe.isPrecise && precisePart != null) {
-                    val time = if (precisePart == MeeshyTrimTrackPart.Start) range.start else range.endInclusive
-                    MeeshyTrimTrackPreciseCapsule(timeText(time, MeeshyTrimTrackTimeStyle.Precise), recipe, Modifier.align(Alignment.TopCenter))
+                if (rule.canTrim && (recipe.isPrecise || showsLoupe)) {
+                    val time = if (loupePart == MeeshyTrimTrackPart.Start) range.start else range.endInclusive
+                    MeeshyTrimTrackPreciseCapsule(
+                        timeText(time, MeeshyTrimTrackTimeStyle.Precise),
+                        recipe,
+                        Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = loupeAlpha.value },
+                    )
                 }
             }
             if (keptText != null) {
@@ -220,7 +227,7 @@ public fun MeeshyTrimTrack(
                     end = timeText(range.endInclusive, MeeshyTrimTrackTimeStyle.Clock),
                     recipe = recipe,
                     isDark = isDark,
-                    chromeAlpha = chromeAlpha.value,
+                    chromeAlpha = { chromeAlpha.value },
                 )
             }
         }

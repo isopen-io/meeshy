@@ -349,6 +349,19 @@ class MeeshyTrimTrackTest {
     }
 
     @Test
+    fun `la poignee tenue se dessine dans l'image du doigt, et les fondus se lisent au dessin sans recomposer la piste`() {
+        val track = withoutComments(k21Sources().first { it.name == "MeeshyTrimTrack.kt" }.readText())
+        val layers = withoutComments(k21Sources().first { it.name == "MeeshyTrimTrackLayers.kt" }.readText())
+
+        assertThat(track).contains("if (isHeld) range.start else startShown.value")
+        assertThat(track).contains("if (isHeld) range.endInclusive else endShown.value")
+        assertThat(track).contains("chromeAlpha = { chromeAlpha.value }")
+        assertThat(track).contains("graphicsLayer { alpha = loupeAlpha.value }")
+        assertThat(layers).contains("chromeAlpha: () -> Float")
+        assertThat(layers).contains("remember(text.length)")
+    }
+
+    @Test
     fun `le temps ne se met pas en miroir, la piste et le releve sont forces de gauche a droite`() {
         val code = withoutComments(k21Sources().first { it.name == "MeeshyTrimTrack.kt" }.readText())
 

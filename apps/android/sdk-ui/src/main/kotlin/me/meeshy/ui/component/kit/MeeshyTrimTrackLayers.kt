@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -27,6 +26,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
@@ -189,7 +189,9 @@ internal fun DrawScope.drawTrimLoupe(
 
 /**
  * Le relevé sous la piste : le début, la durée gardée au centre (prioritaire), la fin. Une ligne, chiffres à chasse fixe,
- * chaque texte se réduit jusqu'à 70 % avant de rogner. Masqué au lecteur d'écran : la piste porte les valeurs.
+ * chaque texte se réduit jusqu'à 70 % avant de rogner. Masqué au lecteur d'écran : la piste porte les valeurs. Son opacité
+ * ([chromeAlpha]) est lue au dessin : le fondu de la loupe ne recompose pas la piste. La réduction ne repart de zéro que si
+ * la LONGUEUR du texte change : à chasse fixe, un temps qui avance ne refait pas la cascade à chaque seconde.
  */
 @Composable
 internal fun MeeshyTrimTrackReadout(
@@ -198,7 +200,7 @@ internal fun MeeshyTrimTrackReadout(
     end: String,
     recipe: MeeshyTrimTrackRecipe,
     isDark: Boolean,
-    chromeAlpha: Float,
+    chromeAlpha: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val ink = recipe.readoutColor(isDark)
@@ -206,7 +208,7 @@ internal fun MeeshyTrimTrackReadout(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = MeeshyTrimTrackRecipe.HANDLE_WIDTH_DP.dp)
-            .alpha(chromeAlpha)
+            .graphicsLayer { alpha = chromeAlpha() }
             .clearAndSetSemantics {},
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
@@ -219,7 +221,7 @@ internal fun MeeshyTrimTrackReadout(
 
 @Composable
 private fun ReadoutText(text: String, color: Color, weight: FontWeight, align: TextAlign, modifier: Modifier) {
-    var scale by remember(text) { mutableFloatStateOf(1f) }
+    var scale by remember(text.length) { mutableFloatStateOf(1f) }
     Text(
         text = text,
         modifier = modifier,
