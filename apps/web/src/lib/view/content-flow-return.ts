@@ -1,7 +1,10 @@
 import { compile, match } from '@/lib/router';
 import { ROUTES } from '@/routes/route-table';
 
+import { armContentFlowReturn } from './content-flow-armed';
 import { THREAD_ANCHOR_PARAM } from './thread-anchor';
+
+export { contentFlowReturnArmed, disarmContentFlowReturn } from './content-flow-armed';
 
 /**
  * **UN FLUX OUVERT DEPUIS UNE CONVERSATION Y REVIENT, À SA PLACE** (#21339,
@@ -20,12 +23,10 @@ import { THREAD_ANCHOR_PARAM } from './thread-anchor';
  *
  * Le flux ouvert ainsi est ARMÉ pour le glissé du bord de début
  * (`use-edge-back-swipe.ts`) tant qu'on reste sur ses routes ; le quitter le
- * désarme. Une mémoire de module, comme celle du défilement (`router.tsx`) :
- * un rechargement l'oublie, et le retour de l'historique reste alors le chemin.
+ * désarme (`content-flow-armed.ts`, seul morceau que la coquille charge avant
+ * le premier pixel).
  */
 const THREAD = compile(ROUTES.thread.pattern);
-
-let armedRoutes: readonly string[] | null = null;
 
 /** L'adresse du fil qui nomme le message de la carte ; `null` hors d'un fil. */
 export function threadReturnHref(location: { readonly pathname: string; readonly search: string }, messageId: string): string | null {
@@ -45,16 +46,5 @@ export function leaveThreadForContentFlow(params: { readonly messageId: string; 
   const back = threadReturnHref(window.location, params.messageId);
   if (back === null) return;
   window.history.replaceState(window.history.state, '', back);
-  armedRoutes = params.flowRoutes;
-}
-
-/** Le flux courant revient-il à une conversation ? Le quitter le désarme. */
-export function contentFlowReturnArmed(routeKey: string): boolean {
-  if (armedRoutes?.includes(routeKey) === true) return true;
-  armedRoutes = null;
-  return false;
-}
-
-export function disarmContentFlowReturn(): void {
-  armedRoutes = null;
+  armContentFlowReturn(params.flowRoutes);
 }
