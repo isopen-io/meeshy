@@ -24,7 +24,7 @@ import { FRIEND_SUGGESTIONS_QUERY_KEY, dismissFriendSuggestion, type FriendSugge
  * `ConnectionActionView.sendRequest` et `BlockedViewModel.unblock`.
  *
  * **Le même cache que la pastille.** Accepter ou refuser RETIRE la ligne du
- * panier des reçues, que la pastille du barreau « Découvrir » et le compte du
+ * panier des reçues, que la pastille de la porte « Amis » et le compte du
  * profil lisent : ils baissent au tap, pas au retour de la passerelle.
  *
  * **Idempotents : un double tap = UNE requête.** Tant qu'un geste est en vol

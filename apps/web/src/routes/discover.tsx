@@ -429,14 +429,26 @@ export default function DiscoverScreen() {
   );
 
   /* UNE ANCIENNE ADRESSE VISAIT UNE SECTION (`?onglet=requests`,
-     `&demandes=sent`) : la liste s'y place, une fois, dès que la section existe. */
-  const focusedOnce = useRef<string | null>(null);
+     `&demandes=sent`) : la liste s'y place dès que la section existe, et s'y
+     REPLACE quand une section du dessus arrive après elle (les paniers ne
+     répondent pas ensemble) — jusqu'au premier geste du lecteur, qui reprend
+     la main sur le défilement. */
+  const focusReleased = useRef(false);
   const focusReady = focus === 'received' ? receivedRows.length > 0 : focus === 'sent' ? pendingRows.length > 0 : false;
   useEffect(() => {
-    if (focus === null || !focusReady || focusedOnce.current === focus) return;
-    focusedOnce.current = focus;
+    const node = frame.current;
+    if (node === null || focus === null) return undefined;
+    const release = () => {
+      focusReleased.current = true;
+    };
+    const gestures = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+    gestures.forEach((gesture) => node.addEventListener(gesture, release, { passive: true }));
+    return () => gestures.forEach((gesture) => node.removeEventListener(gesture, release));
+  }, [focus]);
+  useEffect(() => {
+    if (focus === null || !focusReady || focusReleased.current) return;
     frame.current?.querySelector(`[data-friends-section="${focus}"]`)?.scrollIntoView({ block: 'start' });
-  }, [focus, focusReady]);
+  }, [focus, focusReady, receivedRows.length, suggestionRows.length, pendingRows.length, searching]);
 
   const sectionCount = receivedRows.length + suggestionRows.length + pendingRows.length;
   const sections = (
@@ -485,15 +497,15 @@ export default function DiscoverScreen() {
   const panels: Readonly<Record<FriendsView, () => ReactNode>> = {
     friends: () => (
       <section data-friends-list className="flex flex-1 flex-col gap-2 pb-8">
-        {phonePrompt.visible ? (
-          <div className="px-4 pt-2">
-            <PhoneAddPrompt language={language} deps={phonePrompt.deps} onDismiss={phonePrompt.dismiss} onVerified={phonePrompt.verified} />
-          </div>
-        ) : null}
         <div className="grid gap-2 px-4">
           <DiscoverSearchField language={language} value={typed} onChange={setTyped} />
           {searchBody}
         </div>
+        {phonePrompt.visible && !searching ? (
+          <div className="px-4">
+            <PhoneAddPrompt language={language} deps={phonePrompt.deps} onDismiss={phonePrompt.dismiss} onVerified={phonePrompt.verified} />
+          </div>
+        ) : null}
         {searching
           ? null
           : listBody(

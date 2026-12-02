@@ -153,7 +153,7 @@ export function FeedHeader({ pinned, railProps }: { readonly pinned: boolean; re
           demandes reçues. Aucune porte « carte » ici : la carte des
           publications n'existe pas sur le web (#6397), et un contrôle n'existe
           que s'il a un effet. */}
-      <FriendsDoor language={language} />
+      <FriendsDoor language={language} plain />
       {/* PUBLIER (#7449) — « Publication » ou « Réel », deux adresses sous une
           porte. Elle se pose À GAUCHE des Réels et ce n'est pas un goût :
           `check-reels.mjs` mesure que « Lancer les Réels » touche le bord droit

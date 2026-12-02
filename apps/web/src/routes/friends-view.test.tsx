@@ -151,10 +151,47 @@ describe('les adresses d’avant restent servies', () => {
     expect(sections()).toContain('received');
   });
 
-  test('`?onglet=requests&demandes=sent` ouvre la liste, « En attente » comprise', async () => {
-    await ouvrir('/discover?onglet=requests&demandes=sent');
-    await attendre(() => sections().length === 3);
-    expect(sections()).toContain('sent');
+  test('`?onglet=requests&demandes=sent` ouvre la liste et la place sur « En attente », y compris quand les sections du dessus arrivent après', async () => {
+    const placed: (string | null)[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+      placed.push(this.getAttribute('data-friends-section'));
+    };
+    try {
+      await ouvrir('/discover?onglet=requests&demandes=sent');
+      await attendre(() => sections().length === 3);
+      expect(sections()).toContain('sent');
+      expect(placed.length).toBeGreaterThan(0);
+      expect(new Set(placed)).toEqual(new Set(['sent']));
+
+      const before = placed.length;
+      act(() => {
+        container.querySelector('[data-discover-panel]')?.dispatchEvent(new Event('wheel'));
+      });
+      await act(async () => {
+        appQueryClient.setQueryData<FriendSuggestionsResponse>(FRIEND_SUGGESTIONS_QUERY_KEY, { day: '2026-12-02', dailyLimit: 1, refreshesAt: '2026-12-03T00:00:00.000Z', suggestions: [] });
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+      expect(sections()).toEqual(['received', 'sent']);
+      expect(placed.length).toBe(before);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  test('sans section visée, la liste ne se déplace pas d’elle-même', async () => {
+    const placed: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+      placed.push(this);
+    };
+    try {
+      await ouvrir('/discover');
+      await attendre(() => sections().length === 3);
+      expect(placed).toHaveLength(0);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 
   test('`?onglet=blocked` ouvre les bloqués, sous leur titre, avec un retour vers la vue Amis', async () => {

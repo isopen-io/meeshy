@@ -147,7 +147,17 @@ export const UNREAD_BADGE_CORNER = {
  * (le bouton flottant). DÉCORATIVE (`aria-hidden`) : c'est le bouton qui
  * annonce le compte dans son nom, une seule fois.
  */
-export function UnreadCornerBadge({ count, ink }: { readonly count: number; /** L'encre du chiffre quand le blanc ne tient pas AA sur le rouge du schéma (la porte « Amis », mesurée 2,77:1 en sombre) ; par défaut, le blanc d'iOS. */ readonly ink?: string }) {
+export function UnreadCornerBadge({
+  count,
+  ink,
+  pose = 'corner',
+}: {
+  readonly count: number;
+  /** L'encre du chiffre quand le blanc ne tient pas AA sur le rouge du schéma (la porte « Amis », mesurée 2,77:1 en sombre) ; par défaut, le blanc d'iOS. */
+  readonly ink?: string;
+  /** Le porteur : `corner` est le disque flottant, que ses gates cherchent par ce nom ; `door`, une porte d'en-tête. */
+  readonly pose?: 'corner' | 'door';
+}) {
   const text = unreadBadgeText(count);
   if (text === '') return null;
   const { height, minimumSize, horizontalPadding, offsetX, offsetY, fontSize, shadowRadius, shadowOpacity } = UNREAD_BADGE_CORNER;
@@ -155,7 +165,7 @@ export function UnreadCornerBadge({ count, ink }: { readonly count: number; /** 
   return (
     <span
       data-unread={count}
-      data-badge-pose="corner"
+      data-badge-pose={pose}
       aria-hidden="true"
       className="pointer-events-none absolute grid place-items-center rounded-chip font-semibold text-ios-on-brand tabular-nums"
       style={{

@@ -99,6 +99,7 @@ describe('la porte « Amis » des en-têtes', () => {
     expect(pastille()?.getAttribute('data-unread')).toBe('3');
     expect(pastille()?.textContent).toBe('3');
     expect(pastille()?.getAttribute('aria-hidden')).toBe('true');
+    expect(pastille()?.getAttribute('data-badge-pose')).toBe('door');
     expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues');
   });
 

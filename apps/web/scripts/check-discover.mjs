@@ -122,7 +122,7 @@ const friendsDoor = async (page) => {
   await page.waitForSelector(FRIENDS_DOOR);
   const state = await page.evaluate((selector) => {
     const door = document.querySelector(selector);
-    const badge = door?.querySelector('[data-badge-pose="corner"]') ?? null;
+    const badge = door?.querySelector('[data-badge-pose="door"]') ?? null;
     const r = door?.getBoundingClientRect();
     const hit = r === undefined ? null : document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return {
@@ -134,7 +134,7 @@ const friendsDoor = async (page) => {
       reachable: hit !== null && door !== null && (hit === door || door.contains(hit)),
     };
   }, FRIENDS_DOOR);
-  const ink = state.count === null ? null : await contrastOf(page, `${FRIENDS_DOOR} [data-badge-pose="corner"]`);
+  const ink = state.count === null ? null : await contrastOf(page, `${FRIENDS_DOOR} [data-badge-pose="door"]`);
   return { ...state, ink };
 };
 

@@ -4,7 +4,7 @@ import type { ApiResult } from './http';
 
 /**
  * **LE CORPUS DE RECETTE DE LA DÉCOUVERTE** (#6363, #6321) — trois demandes
- * REÇUES (le compte que la pastille du barreau « Découvrir » et le profil
+ * REÇUES (le compte que la pastille de la porte « Amis » et le profil
  * portent), une ENVOYÉE, un CONTACT, une personne BLOQUÉE, et deux inconnus
  * que la recherche rend sans relation.
  *

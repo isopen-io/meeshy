@@ -20,7 +20,11 @@ export function friendsDoorLabel(language: InterfaceLanguage, pending: number): 
   return translate(language, pending === 1 ? 'friends.door.requests.one' : 'friends.door.requests.other', { count: unreadBadgeText(pending) });
 }
 
-export function FriendsDoor({ language }: { readonly language: InterfaceLanguage }) {
+/**
+ * `plain` : le glyphe nu, à la cote de ses voisins de l'en-tête du Feed (création, Réels) ; par défaut, le disque
+ * teinté des portes de l'en-tête de la liste.
+ */
+export function FriendsDoor({ language, plain = false }: { readonly language: InterfaceLanguage; readonly plain?: boolean }) {
   const pending = usePendingFriendRequestCount();
   return (
     <Link
@@ -31,13 +35,17 @@ export function FriendsDoor({ language }: { readonly language: InterfaceLanguage
       className="btn-press relative grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
     >
-      <span
-        className="grid size-8 place-items-center rounded-chip"
-        style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 14%, transparent)' }}
-      >
-        <Glyph name="users" size={16} />
-      </span>
-      <UnreadCornerBadge count={pending} ink="var(--color-on-status)" />
+      {plain ? (
+        <Glyph name="users" size={22} />
+      ) : (
+        <span
+          className="grid size-8 place-items-center rounded-chip"
+          style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 14%, transparent)' }}
+        >
+          <Glyph name="users" size={16} />
+        </span>
+      )}
+      <UnreadCornerBadge count={pending} ink="var(--color-on-status)" pose="door" />
     </Link>
   );
 }

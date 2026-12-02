@@ -23,7 +23,7 @@ import { readProfileDecor } from './profile-decor';
  * - `GET users.meStats` — `computeUserStats` (`routes/user-stats.ts:257`).
  * - Les demandes reçues EN ATTENTE ne sont PLUS lues ici (#6363) : le profil
  *   compte le panier `received` de `friend-requests.ts` (`pendingRequestsOf`),
- *   le MÊME que l'onglet « Demandes » de la découverte et la pastille du
+ *   le MÊME que la section « À répondre » de la découverte et la pastille du
  *   barreau (#6321). Deux lectures parallèles auraient dit deux nombres, et
  *   une acceptation n'aurait fait baisser que l'un des deux.
  * - `PATCH users.me`, `/users/me/avatar`, `/users/me/banner`
