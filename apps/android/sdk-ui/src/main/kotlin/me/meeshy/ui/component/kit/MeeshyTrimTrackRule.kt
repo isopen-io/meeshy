@@ -119,13 +119,13 @@ public class MeeshyTrimTrackRule(duration: Double, minimumSpan: Double, maximumS
     /** En précision, la règle suit le doigt sous le trait fixe : vers la droite, un instant antérieur passe sous le trait. */
     public fun preciseTime(anchor: Double, translation: Float, pointsPerSecond: Float): Double {
         if (pointsPerSecond <= 0f) return anchor
-        return anchor - (translation / pointsPerSecond).toDouble()
+        return anchor - translation.toDouble() / pointsPerSecond.toDouble()
     }
 
     /** Ce que la loupe montre : la fenêtre de temps qui tient dans la piste autour du trait fixe. */
     public fun precisionWindow(anchor: Double, width: Float, pointsPerSecond: Float): ClosedFloatingPointRange<Double> {
         if (pointsPerSecond <= 0f || width <= 0f) return anchor..anchor
-        val half = (width / 2f / pointsPerSecond).toDouble()
+        val half = width.toDouble() / 2.0 / pointsPerSecond.toDouble()
         return (anchor - half)..(anchor + half)
     }
 

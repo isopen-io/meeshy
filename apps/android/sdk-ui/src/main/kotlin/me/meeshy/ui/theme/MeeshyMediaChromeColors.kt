@@ -28,14 +28,14 @@ object MeeshyMediaChromeColors {
     /** Hairline of a control laid over a media. */
     val MediaHairline = OnMedia.copy(alpha = 0.2f)
 
-    /** Background of a full-screen viewer. */
-    val MediaBackdrop = Color(0xFF000000)
-
     /**
-     * The yellow of the trim track (K21): its handles, its frame, the kept duration. An ALIAS of `Warning`, one value —
-     * the twin of `MeeshyColors.mediaTrim` (iOS).
+     * The yellow of the trim and snap rules (K21, K22): an ALIAS of the palette warning — one value, `mediaTrim` on iOS.
+     * The CSS mirror (`--ios-media-trim`) arrives with the web lot of the kit.
      */
     val MediaTrim = MeeshyPalette.Warning
+
+    /** Background of a full-screen viewer. */
+    val MediaBackdrop = Color(0xFF000000)
 
     /** Light veil: gradient under the chrome, disc behind an icon. */
     val ScrimSoft = MediaBackdrop.copy(alpha = 0.3f)
