@@ -9,6 +9,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { gamePrefs } from '@/lib/game/preferences';
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { audioCarryStore, carryAudio, dropCarriedAudio } from '@/lib/view/audio-carry';
+import { playerBannerVisitStore } from '@/lib/view/player-banner-visit';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -31,6 +32,9 @@ beforeAll(async () => {
   const cached = await loadEngagementProgress({ source: 'fixtures', transport: httpTransport });
   if (!cached.ok) throw new Error('progression de démonstration attendue');
   appQueryClient.setQueryData(ENGAGEMENT_PROGRESS_QUERY_KEY, cached.data);
+  // La visite est UNE par processus : un fichier joué plus tôt qui a monté le bandeau la laisse « partie »
+  // trente secondes après, et la bannière ne reparaît alors jamais ici. Elle se réarme, comme dans `top-band.test.tsx`.
+  playerBannerVisitStore.setState({ phase: 'armed', visit: 1 });
 });
 afterEach(() => {
   unmountAll();
@@ -48,8 +52,7 @@ const voice = { ...attachmentDefaults, id: 'a-voice', messageId: 'm-voice', mime
 describe('un audio arrive pendant que le mini-lecteur se charge', () => {
   test('la bannière reste dans la pile (pas en sortie) tant que le mini-lecteur n’est pas prêt, puis elle sort', async () => {
     const host = await mount(<TopBand routeKey="list" signedIn />);
-    // Le chunk de la bannière se charge à froid : on l'attend sur l'HORLOGE, pas sur un nombre de tours de microtâches,
-    // qu'un runner chargé épuise avant que l'import n'ait rendu (rouge intermittent en CI, run 46750242309).
+    // Le chunk de la bannière se charge à froid : on l'attend sur l'horloge, pas sur un nombre de tours de microtâches.
     for (let attempt = 0; attempt < 150 && host.querySelector('[data-player-banner]') === null; attempt += 1) {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
