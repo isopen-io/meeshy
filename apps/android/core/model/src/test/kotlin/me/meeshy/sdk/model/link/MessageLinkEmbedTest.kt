@@ -76,4 +76,13 @@ class MessageLinkEmbedTest {
         assertThat(MessageLinkExposure.of(senderHasAccount = false, readOnlyOnDevice = false)).isEqualTo(MessageLinkExposure.INERT)
         assertThat(MessageLinkExposure.of(senderHasAccount = false, readOnlyOnDevice = true)).isEqualTo(MessageLinkExposure.INERT)
     }
+
+    @Test
+    fun `the content card takes the place of its link in the shown text, and nothing else does`() {
+        val tracked = "https://meeshy.me/l/VePnU2"
+        val shared = "Regarde ça\n🔗 Reel by elvira: $tracked"
+        assertThat(choose(tracked).shownText(shared)).isEqualTo("Regarde ça")
+        assertThat(choose(site).shownText("Lis $site")).isEqualTo("Lis $site")
+        assertThat(MessageLinkEmbed.None.shownText("Bonjour")).isEqualTo("Bonjour")
+    }
 }

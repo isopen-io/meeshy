@@ -22,6 +22,7 @@ import me.meeshy.sdk.link.LinkPreview
 import me.meeshy.sdk.link.LinkPreviewCache
 import me.meeshy.sdk.link.LinkPreviewParser
 import me.meeshy.sdk.link.LinkPreviewState
+import me.meeshy.sdk.model.contentcard.ContentCardTextLanguage
 import me.meeshy.sdk.model.link.MessageLinkEmbed
 import me.meeshy.ui.component.contentcard.LocalContentLinkCards
 import me.meeshy.ui.component.bubble.BubbleAccessibilityAction
@@ -215,13 +216,6 @@ internal fun ChatMessageRow(
     val translatingCodes = remember(translatingLanguages, messageId) {
         translatingLanguages.filter { it.startsWith("$messageId|") }.mapTo(HashSet()) { it.removePrefix("$messageId|") }
     }
-    val shownBubble = remember(bubble, secondaryCode, translatingCodes) {
-        if (secondaryCode == null && translatingCodes.isEmpty()) {
-            bubble
-        } else {
-            bubble.copy(openSecondaryCode = secondaryCode, translatingCodes = translatingCodes)
-        }
-    }
     val onSwipeReply: (() -> Unit)? = remember(messageId, actions, offer.canReply) {
         if (offer.canReply) {
             { actions.onReply(messageId) }
@@ -255,6 +249,21 @@ internal fun ChatMessageRow(
         )
     }
     val linkUrl = linkEmbed.previewUrl
+    // La carte d'un contenu remplace son lien dans le texte AFFICHÉ (#21338) ; le message stocké garde le sien.
+    val shownBubble = remember(bubble, secondaryCode, translatingCodes, linkEmbed) {
+        val shownText = linkEmbed.shownText(bubble.text)
+        if (secondaryCode == null && translatingCodes.isEmpty() && shownText == bubble.text) {
+            bubble
+        } else {
+            bubble.copy(text = shownText, openSecondaryCode = secondaryCode, translatingCodes = translatingCodes)
+        }
+    }
+    // La description de la carte suit la langue choisie sur les drapeaux du message, sinon le Prisme (#21338).
+    val cardLanguage = ContentCardTextLanguage.chosen(
+        activeCode = bubble.languageStrip.firstOrNull { it.isActive }?.code,
+        primaryCode = bubble.primaryLanguageCode,
+        secondaryCode = secondaryCode,
+    )
     // L'aperçu générique d'un lien de contenu n'est cherché que si sa carte retombe dessus.
     if (linkUrl != null && linkEmbed !is MessageLinkEmbed.ContentCard) {
         LaunchedEffect(linkUrl) { linkPreviewStore.request(linkUrl) }
@@ -288,6 +297,7 @@ internal fun ChatMessageRow(
                 contentTarget = (linkEmbed as? MessageLinkEmbed.ContentCard)?.target,
                 contentCards = contentCards,
                 onLongPress = { actions.onLongPress(messageId) },
+                textLanguage = cardLanguage,
                 preview = preview,
             )
         }

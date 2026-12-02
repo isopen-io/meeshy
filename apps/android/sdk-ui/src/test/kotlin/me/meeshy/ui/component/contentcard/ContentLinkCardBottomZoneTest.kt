@@ -5,13 +5,15 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipboardManager
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -24,6 +26,7 @@ import me.meeshy.sdk.model.contentcard.ContentCard
 import me.meeshy.sdk.model.contentcard.ContentCardAuthor
 import me.meeshy.sdk.model.contentcard.ContentCardMedia
 import me.meeshy.sdk.model.contentcard.ContentCardStats
+import me.meeshy.sdk.model.contentcard.ContentCardTextVersions
 import me.meeshy.sdk.model.contentcard.ContentCardVisual
 import me.meeshy.sdk.model.contentcard.ContentLinkCardState
 import me.meeshy.sdk.model.deeplink.ContentLinkTarget
@@ -35,47 +38,52 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * **La carte ne s'ouvre que par un toucher franc ou par « Ouvrir »** (#21175) : un glissé commencé sur le média part à la
- * bulle, l'appui long reste le menu du message, le texte ne navigue plus, et la rangée d'action porte « Copier le lien »
- * et « Ouvrir », deux cibles nommées que TalkBack retrouve aussi en actions de la carte.
+ * **La carte n'a plus de barre du bas** (#21338, parapluie #21305, retour du porteur du 2026-12-02) : un glissé commencé
+ * sur le média part à la bulle, l'appui long reste le menu du message, un toucher franc ouvre le flux. Sous la face, une
+ * zone n'existe que si le contenu a un texte : ce texte seul, sans type, ni copier, ni ouvrir, ni drapeau — sa langue se
+ * choisit sur les drapeaux du MESSAGE.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class ContentLinkCardActionRowTest {
+class ContentLinkCardBottomZoneTest {
 
     @get:Rule
     val compose = createComposeRule()
 
     private val postId = "66f0c0ffee0000000000beef"
-    private val url = "https://meeshy.me/post/$postId"
     private val events = mutableListOf<String>()
 
     private val photo = ContentCardVisual.Media(
         ContentCardMedia(imageUrl = null, thumbHash = null, isVideo = false, durationSeconds = null, aspectRatio = 4f / 3f, maxHeightDp = 220, extraCount = 0, id = "m1"),
     )
 
-    private val card = ContentCard(
+    private fun card(text: String = "Au marché", visual: ContentCardVisual = photo) = ContentCard(
         postId = postId,
         type = PostType.POST,
         author = ContentCardAuthor(id = "u1", name = "Béa", avatarUrl = null),
-        text = "Au marché",
+        text = text,
         moodEmoji = null,
-        media = photo.media,
+        media = (visual as? ContentCardVisual.Media)?.media,
         stats = ContentCardStats(views = 12, likes = 5, comments = 0, bookmarks = 3, isBookmarkedByMe = false, isLikedByMe = false),
         createdAtIso = null,
-        visual = photo,
+        visual = visual,
         ownerId = "u1",
+        textVersions = if (text.isEmpty()) {
+            ContentCardTextVersions.None
+        } else {
+            ContentCardTextVersions(originalLanguage = "fr", original = text, translations = mapOf("en" to "At the market"), servedLanguage = "fr")
+        },
     )
 
-    private fun showInBubble() {
+    private fun showInBubble(shown: ContentCard = card(), language: String? = null) {
         compose.setContent {
             MeeshyTheme(darkTheme = false) {
                 Box(Modifier.draggable(rememberDraggableState { events += "bubble-swipe" }, Orientation.Horizontal)) {
                     ContentLinkCardView(
-                        card = card,
+                        card = shown,
                         onOpen = { events += "open" },
                         onLongPress = { events += "message-menu" },
-                        onCopyLink = { events += "copy" },
+                        textLanguage = language,
                     )
                 }
             }
@@ -114,80 +122,62 @@ class ContentLinkCardActionRowTest {
     }
 
     @Test
-    fun `the text under the media no longer navigates`() {
+    fun `the text zone carries the served text only and never navigates`() {
         showInBubble()
 
-        compose.onNodeWithTag(CaptionTag).performClick()
+        compose.onNodeWithTag(TextZoneTag).assertTextEquals("Au marché").performClick()
 
         assertThat(events).doesNotContain("open")
+        compose.onNodeWithText("Post").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Copy link").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Open").assertDoesNotExist()
     }
 
     @Test
-    fun `open opens the content and copy copies, each on its own 44 dp target`() {
-        showInBubble()
+    fun `the description follows the language chosen on the message flags`() {
+        showInBubble(language = "en")
 
-        compose.onNodeWithTag(OpenTag).performClick()
-        compose.onNodeWithTag(CopyLinkTag).performClick()
-
-        assertThat(events).containsExactly("open", "copy").inOrder()
-        compose.onNodeWithContentDescription("Open").assertExistsWithTarget()
-        compose.onNodeWithContentDescription("Copy link").assertExistsWithTarget()
+        compose.onNodeWithTag(TextZoneTag).assertTextEquals("At the market")
+        face().assertContentDescriptionContains("At the market", substring = true)
     }
 
     @Test
-    fun `TalkBack reaches copy and open as named actions of the card`() {
-        showInBubble()
+    fun `a content without text has no bottom zone at all`() {
+        showInBubble(card(text = ""))
 
-        val labels = face().fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
-
-        assertThat(labels).containsAtLeast("Copy link", "Open").inOrder()
+        compose.onNodeWithTag(TextZoneTag).assertDoesNotExist()
     }
 
-    private class Cards(private val card: ContentCard, private val address: String?) : ContentLinkCards {
-        val copied = mutableListOf<String>()
+    @Test
+    fun `a text without media lives in the bottom zone, never on the Imager face`() {
+        showInBubble(card(visual = ContentCardVisual.None))
+
+        compose.onNodeWithTag(TextZoneTag).assertTextEquals("Au marché")
+        compose.onAllNodesWithText("Au marché", useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    private class Cards(private val card: ContentCard) : ContentLinkCards {
+        val sent = mutableListOf<String>()
         override fun initial(target: ContentLinkTarget): ContentLinkCardState = ContentLinkCardState.Card(card)
         override fun states(target: ContentLinkTarget): Flow<ContentLinkCardState> = flowOf(ContentLinkCardState.Card(card))
         override fun open(card: ContentCard, target: ContentLinkTarget) = Unit
-        override fun publicUrl(card: ContentCard): String? = address
-        override fun linkCopied(card: ContentCard) {
-            copied += card.postId
+        override fun send(card: ContentCard) {
+            sent += card.postId
         }
     }
 
     @Test
-    fun `copy writes the public address of the content to the clipboard and says it`() {
-        val cards = Cards(card, url)
-        lateinit var clipboard: ClipboardManager
+    fun `send hands the content to the host's send sheet, and the description follows the message`() {
+        val cards = Cards(card())
         compose.setContent {
             MeeshyTheme(darkTheme = false) {
-                clipboard = LocalClipboardManager.current
-                ContentLinkCard(target = ContentLinkTarget.Content(postId, PostType.POST), cards = cards)
+                ContentLinkCard(target = ContentLinkTarget.Content(postId, PostType.POST), cards = cards, textLanguage = "en")
             }
         }
 
-        compose.onNodeWithTag(CopyLinkTag).performClick()
+        compose.onNodeWithContentDescription("Send").performClick()
 
-        assertThat(clipboard.getText()?.text).isEqualTo(url)
-        assertThat(cards.copied).containsExactly(postId)
-    }
-
-    @Test
-    fun `without a public address the copy button is not offered`() {
-        val cards = Cards(card, address = null)
-        compose.setContent {
-            MeeshyTheme(darkTheme = false) {
-                ContentLinkCard(target = ContentLinkTarget.Content(postId, PostType.POST), cards = cards)
-            }
-        }
-
-        compose.onNodeWithTag(CopyLinkTag).assertDoesNotExist()
-        compose.onNodeWithTag(OpenTag).assertExists()
-    }
-
-    private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertExistsWithTarget() {
-        val size = fetchSemanticsNode().size
-        val density = compose.density.density
-        assertThat(size.width / density).isAtLeast(44f)
-        assertThat(size.height / density).isAtLeast(44f)
+        assertThat(cards.sent).containsExactly(postId)
+        compose.onNodeWithTag(TextZoneTag).assertTextEquals("At the market")
     }
 }

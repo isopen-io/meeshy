@@ -39,4 +39,15 @@ class ShareCardsTest {
         assertThat((built as ShareOutgoingResult.Ready).messages.map { it.content })
             .containsExactly("à suivre\nProfil de Léa : https://meeshy.me/u/lea")
     }
+
+    @Test
+    fun `the card of a content in a conversation leaves for the send sheet with its genre, address and sentence`() {
+        val reel = ShareCards.content(me.meeshy.sdk.model.PostType.REEL, "r1", "Matin", authorId = "u1", url = "https://meeshy.me/reel/r1", messageText = "🔗 Réel de Léa : https://meeshy.me/reel/r1")
+        assertThat(reel.kind).isEqualTo(ShareCardKind.REEL)
+        assertThat(reel.url).isEqualTo("https://meeshy.me/reel/r1")
+        assertThat(reel.messageText).isEqualTo("🔗 Réel de Léa : https://meeshy.me/reel/r1")
+        assertThat(ShareCards.content(me.meeshy.sdk.model.PostType.STORY, "s1", "", null, "https://meeshy.me/story/s1", "x").kind).isEqualTo(ShareCardKind.STORY)
+        assertThat(ShareCards.content(me.meeshy.sdk.model.PostType.STATUS, "m1", "", null, "https://meeshy.me/mood/m1", "x").kind).isEqualTo(ShareCardKind.POST)
+        assertThat(ShareCards.content(me.meeshy.sdk.model.PostType.POST, "p1", "", null, "https://meeshy.me/post/p1", "x").kind).isEqualTo(ShareCardKind.POST)
+    }
 }

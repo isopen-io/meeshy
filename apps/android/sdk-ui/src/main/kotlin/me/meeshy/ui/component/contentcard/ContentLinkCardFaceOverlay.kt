@@ -62,8 +62,8 @@ import me.meeshy.ui.theme.MeeshySpacing
  * blanc sur le voile est la seule encre de la face, quelle que soit la palette dessous.
  */
 internal object FaceLayout {
-    /** La bande qui porte du texte : 44 dp, sous un voile plein. */
-    val bandHeight: Dp = 44.dp
+    /** La bande qui porte du texte et les commandes : 48 dp, la cible tactile d'Android, sous un voile plein. */
+    val bandHeight: Dp = 48.dp
     /** Le voile du haut s'efface jusqu'à 92 dp, celui du bas jusqu'à 100 dp. */
     val topVeilHeight: Dp = 92.dp
     val bottomVeilHeight: Dp = 100.dp
@@ -72,7 +72,7 @@ internal object FaceLayout {
     const val BOTTOM_VEIL_ALPHA: Float = 0.64f
     val statGlyph: Dp = 17.dp
     val ringGlyph: Dp = 22.dp
-    val tapTarget: Dp = 44.dp
+    val tapTarget: Dp = 48.dp
     val avatar: Dp = 20.dp
     /** L'impulsion qui lève le doute : 1 → 1,18 → 1 en 180 ms. */
     const val PULSE_SCALE: Float = 1.18f
@@ -142,7 +142,8 @@ internal fun ContentLinkCardAuthorBand(card: ContentCard, date: String?, onOpenP
 }
 
 /**
- * 👁 vues · ♥ j'aime · 🔖 favori, chacun dans une cible de 44 × 44. Mon état se lit au LISERÉ [ring] (l'accent de la
+ * 👁 vues · ♥ j'aime · Envoyer · 🔖 favori (#21338, iOS #21306), chacun dans une cible de 48 × 48 ; Envoyer, juste avant
+ * le favori, ouvre la vue d'envoi Meeshy — d'où l'on partage aussi hors de Meeshy, enregistre et copie. Mon état se lit au LISERÉ [ring] (l'accent de la
  * conversation assombri à 3:1, `AccentOnMedia`) autour du glyphe blanc : il change la forme du glyphe, pas seulement sa
  * couleur, et le chiffre ne prend aucune couleur. Plus de compteur de commentaires (décision du porteur).
  */
@@ -154,8 +155,10 @@ internal fun ContentLinkCardStatsBand(
     ring: Color,
     likeLabel: String,
     favoriteLabel: String,
+    sendLabel: String,
     onOpenViewers: (() -> Unit)?,
     onToggleLike: () -> Unit,
+    onSend: () -> Unit,
     onToggleBookmark: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -172,7 +175,32 @@ internal fun ContentLinkCardStatsBand(
         }
         ToggleStat(MeeshyIcons.HeartFilled, engagement.likes, engagement.isLiked, ring, likeLabel, LikeTag, onToggleLike)
         Spacer(Modifier.weight(1f))
+        SendButton(sendLabel, onSend)
         ToggleStat(MeeshyIcons.BookmarkFilled, engagement.bookmarks, engagement.isBookmarked, ring, favoriteLabel, BookmarkTag, onToggleBookmark)
+    }
+}
+
+/** « Envoyer » sur la face : l'avion blanc des autres « Envoyer » de l'app, sans chiffre. */
+@Composable
+private fun SendButton(label: String, onSend: () -> Unit) {
+    val haptics = rememberMeeshyHaptics()
+    val send: () -> Unit = {
+        haptics.light()
+        onSend()
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .sizeIn(minWidth = FaceLayout.tapTarget, minHeight = FaceLayout.tapTarget)
+            .testTag(SendTag)
+            .clearAndSetSemantics {
+                contentDescription = label
+                role = Role.Button
+                onClick { send(); true }
+            }
+            .clickable(onClick = send),
+    ) {
+        Icon(MeeshyIcons.Send, contentDescription = null, tint = MeeshyPalette.White, modifier = Modifier.size(FaceLayout.statGlyph))
     }
 }
 
@@ -241,4 +269,5 @@ internal const val AuthorTag = "content-link-card-author"
 internal const val ViewsTag = "content-link-card-views"
 internal const val LikeTag = "content-link-card-like"
 internal const val BookmarkTag = "content-link-card-bookmark"
+internal const val SendTag = "content-link-card-send"
 
