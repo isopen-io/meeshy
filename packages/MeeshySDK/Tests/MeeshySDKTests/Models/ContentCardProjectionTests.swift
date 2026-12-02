@@ -66,6 +66,23 @@ struct ContentCardProjectionTests {
         #expect(original.textVersions.text(in: "de") == nil)
     }
 
+    // MARK: - La langue choisie sur le MESSAGE (#21305 : la carte n'a plus de drapeaux à elle)
+
+    @Test func shownText_withoutAChosenLanguage_isThePrismText() throws {
+        let served = try card(Self.spanish, preferredLanguages: ["de", "en"])
+        #expect(served.shownText(in: nil) == "Hello everyone")
+    }
+
+    @Test func shownText_inTheChosenLanguage_isThatVersion() throws {
+        let served = try card(Self.spanish, preferredLanguages: ["de", "en"])
+        #expect(served.shownText(in: "ES") == "Hola a todos")
+    }
+
+    @Test func shownText_inALanguageTheContentDoesNotHave_staysThePrismText() throws {
+        let served = try card(Self.spanish, preferredLanguages: ["de", "en"])
+        #expect(served.shownText(in: "ja") == "Hello everyone")
+    }
+
     @Test func textVersions_ofAContentWithoutText_areEmpty() throws {
         let silent = try card(#""type":"REEL""#)
         #expect(silent.textVersions.original == nil)
