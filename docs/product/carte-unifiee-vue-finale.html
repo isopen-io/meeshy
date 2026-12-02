@@ -55,17 +55,30 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
 .caps{top:54px;left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:14px;white-space:nowrap;font-weight:500}
 .caps i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#34d399;margin-right:5px}
 .rail{left:8px;top:92px;width:44px;border-radius:22px;padding:5px 0;display:flex;flex-direction:column;align-items:center;gap:6px}
-.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:11px;color:#0c1018;box-shadow:0 0 0 2px var(--ring,#34d399);position:relative;flex:none}
-.av.sel{width:38px;height:38px;box-shadow:0 0 0 3px var(--ring,#34d399),0 0 0 6px rgba(255,255,255,.22)}
-.av.off{opacity:.45;box-shadow:0 0 0 2px #6b7280}
+.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:11px;color:#0c1018;box-shadow:0 0 0 2px #13111c;position:relative;flex:none}
+.av.sel{width:38px;height:38px;box-shadow:0 0 0 2px #13111c,0 0 0 10px rgba(255,255,255,.2)}
+.av.off{opacity:.45}
 .av.me{background:#eef2ff;box-shadow:0 0 0 2px #6366f1}
+.av.st-new::before,.av.st-seen::before{content:"";position:absolute;inset:-5px;border-radius:50%;padding:2.5px;background:conic-gradient(#6366f1,#ec4899,#22d3ee,#6366f1);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.av.st-seen::before{background:#6b7280}
+.av.decor::after{content:"";position:absolute;inset:-9px;border-radius:50%;border:2px dotted #fcd34d;filter:drop-shadow(0 0 2px #f59e0b)}
+.av s{position:absolute;left:-4px;bottom:-4px;width:11px;height:11px;border-radius:50%;background:var(--ring);border:2px solid #13111c}
+.pin.av{width:40px;height:40px}.pin.av.sel{width:46px;height:46px}
+.card .who .av{width:40px;height:40px}
+.orbit{position:absolute;left:-18px;top:-18px;width:calc(100% + 36px);height:calc(100% + 36px);animation:orb 16s linear infinite;pointer-events:none}
+.orbit text{font-size:9.5px;font-weight:700;fill:#eef2ff;letter-spacing:.08em}
+@keyframes orb{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.orbit{animation:none}}
 .av u{position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;background:#34d399;border:2px solid #13111c}
 .rail hr{width:22px;border:0;border-top:1px solid rgba(255,255,255,.18);margin:1px 0}
 .rail small{font-size:9px;color:#a5b4fc}
 .pin{transform:translate(-50%,-50%)}
 .disc{border-radius:50%;transform:translate(-50%,-50%);border:1px dashed var(--ring);background:color-mix(in srgb,var(--ring) 14%,transparent)}
-.badge{position:absolute;left:-6px;top:-7px;padding:1px 4px;border-radius:8px;font-size:8.5px;font-weight:700;background:#13111c;border:1px solid rgba(255,255,255,.2);color:#eef2ff;white-space:nowrap}
-.card{left:8px;right:8px;bottom:10px;border-radius:24px;padding:12px;display:flex;flex-direction:column;gap:9px}
+.badge{position:absolute;right:-12px;top:-12px;z-index:1;padding:1px 4px;border-radius:8px;font-size:8.5px;font-weight:700;background:#13111c;border:1px solid rgba(255,255,255,.2);color:#eef2ff;white-space:nowrap}
+.cards{left:0;right:0;bottom:10px;display:flex;align-items:flex-end;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 26px;scrollbar-width:none}
+.cards::-webkit-scrollbar{display:none}
+.cards .card{flex:0 0 calc(100% - 52px);min-width:0;scroll-snap-align:center}
+.card{border-radius:24px;padding:12px;display:flex;flex-direction:column;gap:9px}
 .card .who{display:flex;gap:9px;align-items:center}
 .card .who b{font-size:14px;display:block}
 .card .who em{font-style:normal;color:#a5b4fc}
@@ -93,7 +106,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
 .btn{padding:7px 12px;border-radius:14px;background:#6366f1;color:#fff;font-weight:600}
 .btn.ghost{background:rgba(255,255,255,.1)}
 .ghostcard{opacity:.5;transform:translateX(86%) scale(.96)}
-.swipe{left:50%;bottom:232px;transform:translateX(-50%);padding:4px 9px;border-radius:12px;color:#fff;background:rgba(99,102,241,.9);font-weight:600;white-space:nowrap}
+.swipe{left:50%;bottom:214px;transform:translateX(-50%);padding:4px 9px;border-radius:12px;color:#fff;background:rgba(99,102,241,.9);font-weight:600;white-space:nowrap}
 :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 </style>
 
@@ -125,9 +138,10 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
   <ol class="laws">
     <li><b>Un fond, deux couches.</b> Sous : la densité des publications publiques, teintée par type. Dessus : les personnes qui me partagent leur position. Les deux se voient toujours ; la couche qui n'a pas le focus s'atténue, elle ne disparaît pas.</li>
     <li><b>Le bouton d'entrée choisit le focus, pas l'écran.</b> Chats ouvre « Amis » (rail déplié, densité atténuée). Feed ouvre « Publications » (légende des types, rail replié). Le sélecteur du haut bascule sans recharger.</li>
-    <li><b>Le rail est l'index des personnes.</b> À gauche, dans la zone du pouce : moi, puis mes amis localisés du plus près au plus loin, l'anneau à la couleur du cercle. En bas du rail, estompés : ceux dont le partage vient de finir.</li>
-    <li><b>Une personne choisie, une fiche basse.</b> Elle dit où, à quelle distance de moi, depuis quand, puis ce que le lien m'ouvre : batterie, déplacement, écoute. Les actions sont sous le pouce.</li>
-    <li><b>Balayer la fiche passe à l'ami suivant</b> dans l'ordre du rail ; la carte vole vers lui. Le geste suit le doigt et s'annule.</li>
+    <li><b>Le rail est l'index des personnes.</b> À gauche, dans la zone du pouce : moi, puis mes amis localisés du plus près au plus loin. En bas du rail, estompés : ceux dont le partage vient de finir.</li>
+    <li><b>Sur la carte, l'avatar est l'avatar complet.</b> Son contour dit la story (à voir, vue), le décor de profil équipé l'entoure, ce que la personne écoute tourne autour de lui, et une pastille dit le cercle. Rien n'est redessiné pour la carte : c'est <code>MeeshyAvatar</code>, son contour servi et <code>AvatarListeningOrbit</code>.</li>
+    <li><b>Les fiches défilent par-dessus la carte.</b> Une rangée horizontale de fiches flotte en bas, une par personne, les voisines dépassant des bords. Chacune dit où, à quelle distance de moi, depuis quand, puis ce que le lien m'ouvre : batterie, déplacement, écoute, et les actions sous le pouce. La carte reste visible et manipulable autour d'elles.</li>
+    <li><b>Faire défiler les fiches passe à l'ami suivant</b> dans l'ordre du rail ; la fiche qui s'arrête au centre choisit la personne, la carte vole vers elle et le rail la marque. Ce n'est pas une fiche fixe dont le contenu change : les fiches glissent, au doigt.</li>
     <li><b>Ce qui est fermé ne se montre pas.</b> Une action ou un détail que le cercle n'ouvre pas est absent, sans cadenas (loi 4 du profil, #19674). La loi d'accès reste <code>resolveRelationAccess</code>.</li>
     <li><b>Une couleur par type, un neutre sous le seuil.</b> Post, réel, story ont chacun leur teinte ; une zone mêlée se lit comme un dégradé. Sous l'effectif minimal, la zone est neutre : ni type, ni compte.</li>
     <li><b>Les deux couches ne se croisent jamais côté serveur.</b> Aucune requête ne joint positions d'amis et publications ; la distance à moi se calcule sur l'appareil.</li>
@@ -137,7 +151,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
 </section>
 
 <section>
-  <h2>Couche Amis : le rail, la fiche, le balayage</h2>
+  <h2>Couche Amis : le rail, l'avatar complet, les fiches qui défilent</h2>
   <div class="views">
     <div class="view"><span class="id">A1 · OUVERTE DEPUIS CHATS</span>
       <div class="phone" data-heat="dim">
@@ -161,7 +175,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
         <div class="abs pin av" style="left:44%;top:78%;background:#ddd6fe;--ring:#fbbf24">IR</div>
         <div class="abs pin av me" style="left:50%;top:60%;width:20px;height:20px;font-size:0"></div>
       </div>
-      <p>Rail déplié, personne choisie. La densité des publications reste visible, atténuée. La capsule dit qui voit ma position et l'arrête d'un geste.</p></div>
+      <p>Rail déplié, personne choisie. Chaque avatar porte son contour de story, son décor de profil, sa pastille de cercle ; la musique d'Awa et de Mina tourne autour du leur. La densité reste visible, atténuée.</p></div>
 
     <div class="view"><span class="id">A2 · AMIE CHOISIE (PROCHE)</span>
       <div class="phone" data-heat="dim">
@@ -177,26 +191,11 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
         </div>
         <div class="abs pin av sel" style="left:58%;top:32%;background:#fde68a;--ring:#fbbf24">AD</div>
         <div class="abs pin av me" style="left:46%;top:50%;width:20px;height:20px;font-size:0"></div>
-        <div class="abs card glass" style="--ring:#fbbf24">
-          <div class="who"><div class="av" style="background:#fde68a">AD<u></u></div><div><b>Awa Diallo</b><em>Belleville · il y a 1 min</em></div><span class="pill">Proche</span></div>
-          <div class="facts">
-            <span class="fact"><svg><use href="#i-loc"/></svg>1,2 km · 15 min à pied</span>
-            <span class="fact"><svg><use href="#i-walk"/></svg>À pied</span>
-            <span class="fact"><svg><use href="#i-bat"/></svg>34 %</span>
-            <span class="fact"><svg><use href="#i-ear"/></svg>Écoute de la musique</span>
-          </div>
-          <div class="acts">
-            <div class="act main"><span><svg><use href="#i-call"/></svg></span>Appeler</div>
-            <div class="act"><span><svg><use href="#i-msg"/></svg></span>Écrire</div>
-            <div class="act"><span><svg><use href="#i-talk"/></svg></span>Talkie</div>
-            <div class="act"><span><svg><use href="#i-bring"/></svg></span>Bring</div>
-          </div>
-          <div class="pager"><span>‹ Moi</span><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i></div><span>Léo ›</span></div>
-        </div>
+        <div class="abs cards" data-sel="awa" data-shift="0"></div>
       </div>
-      <p>La fiche monte, la carte cadre Awa et moi. Proche : batterie, déplacement, catégorie d'écoute ; quatre actions. Talkie se tient appuyé. Itinéraire, « Partager la mienne » et « Demander à prolonger » vivent dans ⋯.</p></div>
+      <p>La rangée de fiches monte par-dessus la carte, centrée sur Awa ; la fiche de Léo dépasse à droite. Proche : batterie, déplacement, catégorie d'écoute ; quatre actions. Talkie se tient appuyé. Itinéraire, « Partager la mienne » et « Demander à prolonger » vivent dans ⋯.</p></div>
 
-    <div class="view"><span class="id">A3 · BALAYAGE VERS LA SUIVANTE (SANG)</span>
+    <div class="view"><span class="id">A3 · LES FICHES DÉFILENT (SANG)</span>
       <div class="phone" data-heat="dim">
         <canvas></canvas>
         <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><div class="seg glass"><span class="on">Amis</span><span>Publications</span></div><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
@@ -209,25 +208,10 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
           <div class="av" style="background:#ddd6fe;--ring:#fbbf24">IR</div>
         </div>
         <div class="abs pin av sel" style="left:66%;top:34%;background:#fecaca;--ring:#f87171">MK</div>
-        <div class="abs swipe">← balayer : amie suivante</div>
-        <div class="abs card glass" style="--ring:#f87171">
-          <div class="who"><div class="av" style="background:#fecaca">MK<u></u></div><div><b>Mina Kaboré</b><em>Montreuil · en direct</em></div><span class="pill">Sang</span></div>
-          <div class="facts">
-            <span class="fact"><svg><use href="#i-loc"/></svg>4,8 km</span>
-            <span class="fact"><svg><use href="#i-car"/></svg>En voiture</span>
-            <span class="fact"><svg><use href="#i-bat"/></svg>12 % · économie</span>
-            <span class="fact"><svg><use href="#i-ear"/></svg>« Djadja » · Apple Music</span>
-          </div>
-          <div class="acts">
-            <div class="act main"><span><svg><use href="#i-call"/></svg></span>Appeler</div>
-            <div class="act"><span><svg><use href="#i-msg"/></svg></span>Écrire</div>
-            <div class="act"><span><svg><use href="#i-talk"/></svg></span>Talkie</div>
-            <div class="act"><span><svg><use href="#i-bring"/></svg></span>Bring</div>
-          </div>
-          <div class="pager"><span>‹ Léo</span><div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i></div><span>Tariq ›</span></div>
-        </div>
+        <div class="abs swipe">← les fiches défilent : Mina arrive</div>
+        <div class="abs cards" data-sel="mina" data-shift="-0.42"></div>
       </div>
-      <p>Le balayage suit le doigt ; au lâcher la carte vole vers Mina et le rail la marque. Sang : titre et origine de l'écoute, « en direct », et l'historique dans ⋯.</p></div>
+      <p>Les fiches glissent sous le doigt, la carte dessous ne bouge pas encore ; quand celle de Mina s'arrête au centre, la carte vole vers elle. Sang : titre et origine de l'écoute, qui tournent aussi autour de son avatar.</p></div>
 
     <div class="view"><span class="id">A4 · AMI SIMPLE, PARTAGE FLOU</span>
       <div class="phone" data-heat="dim">
@@ -243,16 +227,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
         </div>
         <div class="abs disc" style="left:62%;top:36%;width:150px;height:150px;--ring:#34d399"></div>
         <div class="abs pin av sel" style="left:62%;top:36%;background:#bfdbfe;--ring:#34d399">TB</div>
-        <div class="abs card glass" style="--ring:#34d399">
-          <div class="who"><div class="av" style="background:#bfdbfe">TB</div><div><b>Tariq Benali</b><em>Quartier de Saint-Denis · il y a 12 min</em></div><span class="pill">Ami</span></div>
-          <div class="facts"><span class="fact"><svg><use href="#i-loc"/></svg>à environ 8 km</span></div>
-          <div class="acts">
-            <div class="act main"><span><svg><use href="#i-call"/></svg></span>Appeler</div>
-            <div class="act"><span><svg><use href="#i-msg"/></svg></span>Écrire</div>
-            <div class="act"><span><svg><use href="#i-bring"/></svg></span>Bring</div>
-          </div>
-          <div class="pager"><span>‹ Mina</span><div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i></div><span>Inès ›</span></div>
-        </div>
+        <div class="abs cards" data-sel="tariq" data-shift="0"></div>
       </div>
       <p>Ami : ni batterie, ni écoute, ni talkie, et rien ne signale leur absence. Position servie au quartier : disque de flou, distance « à environ », jamais un chiffre qui affinerait la position.</p></div>
   </div>
@@ -320,11 +295,11 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
         <div class="abs top"><span class="rbtn glass"><svg><use href="#i-x"/></svg></span><div class="seg glass"><span class="on">Amis</span><span>Publications</span></div><span class="rbtn glass"><svg><use href="#i-more"/></svg></span></div>
         <div class="abs rail glass"><div class="av" style="background:#fde68a;--ring:#fbbf24">AD</div><div class="av sel" style="background:#a7f3d0;--ring:#34d399">LM</div></div>
         <div class="abs pin av sel" style="left:56%;top:36%;background:#a7f3d0;--ring:#34d399">LM</div>
-        <div class="abs card glass" style="--ring:#34d399">
+        <div class="abs cards"><div class="card glass" style="--ring:#34d399">
           <div class="who"><div class="av" style="background:#a7f3d0">LM</div><div><b>Léo Martin</b><em>Bastille · il y a 3 min</em></div><span class="pill">Ami</span></div>
           <div class="facts"><span class="fact"><svg><use href="#i-loc"/></svg>Voir la distance : autoriser ma position</span></div>
           <div class="acts"><div class="act main"><span><svg><use href="#i-call"/></svg></span>Appeler</div><div class="act"><span><svg><use href="#i-msg"/></svg></span>Écrire</div><div class="act"><span><svg><use href="#i-bring"/></svg></span>Bring</div></div>
-        </div>
+        </div></div>
       </div><p>La carte marche sans ma position. Le rail se trie par cercle puis par nom. La distance devient une invitation, jamais un écran bloquant.</p></div>
     <div class="view"><span class="id">E4 · ERREUR DE CHARGEMENT</span>
       <div class="phone" data-heat="none"><canvas></canvas>
@@ -358,9 +333,10 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
 <section class="two">
   <div><h2>Gestes</h2>
     <ul class="plain">
-      <li><b>Toucher un avatar du rail ou une épingle</b> : choisit la personne, monte la fiche, cadre elle et moi.</li>
-      <li><b>Balayer la fiche</b> à gauche ou à droite : personne suivante ou précédente dans l'ordre du rail ; en bout de rail, la fiche résiste.</li>
-      <li><b>Tirer la fiche vers le bas</b> ou toucher la carte à vide : désélectionne.</li>
+      <li><b>Toucher un avatar du rail ou une épingle</b> : choisit la personne, monte la rangée de fiches centrée sur elle, cadre elle et moi.</li>
+      <li><b>Faire défiler les fiches</b> horizontalement : elles glissent par-dessus la carte ; celle qui s'arrête au centre choisit la personne. En bout de rangée, le défilement rebondit.</li>
+      <li><b>Toucher l'avatar choisi</b> quand son contour annonce une story : ouvre la story.</li>
+      <li><b>Tirer les fiches vers le bas</b> ou toucher la carte à vide : désélectionne.</li>
       <li><b>Maintenir Talkie</b> (fiche) ou une épingle Proche/Sang : parle tant que le doigt tient.</li>
       <li><b>Toucher « Moi »</b> : recentre sur ma position ; sans autorisation, propose de l'autoriser.</li>
       <li><b>Toucher une zone colorée</b> : ouvre ses publications. <b>Toucher une puce</b> : filtre un type.</li>
@@ -369,24 +345,26 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
   <div><h2>Accessibilité</h2>
     <ul class="plain">
       <li>Le rail est une liste : « Awa Diallo, Proche, à 1,2 km, batterie 34 %, écoute de la musique ».</li>
-      <li>La fiche est un élément ajustable : monter ou descendre passe à la personne suivante ; chaque action est aussi une action personnalisée.</li>
+      <li>La rangée de fiches est un élément ajustable : monter ou descendre passe à la personne suivante ; chaque action est aussi une action personnalisée. L'avatar annonce « story à voir » et ce qui s'écoute.</li>
       <li>La densité se lit sans voir : chaque zone annonce « surtout des réels » ; la feuille de zone est une liste ordinaire.</li>
       <li>Les types ne reposent pas sur la seule couleur : puces libellées, étiquette de type sur chaque ligne.</li>
       <li>Cibles de 44 pt (les avatars du rail en font 44 avec leur marge), Dynamic Type sur la fiche, RTL : le rail passe à droite.</li>
-      <li>« Réduire les animations » : le vol de carte devient un fondu.</li>
+      <li>« Réduire les animations » : le vol de carte devient un fondu, l'écoute ne tourne plus autour de l'avatar, elle s'y pose.</li>
     </ul></div>
   <div><h2>Performance</h2>
     <ul class="plain">
       <li>Un seul <code>MKMapView</code> pour les deux couches ; la densité est un overlay unique, redessiné par cellule visible (au plus 2 000).</li>
       <li>Requêtes par cadre visible, après 300 ms de calme (positions) et 600 ms (densité) ; densité gardée par maille en mémoire de session.</li>
       <li>Épingles : éventail pour les personnes au même point ; au-delà de 30 épingles à l'écran, regroupement en pastille comptée.</li>
+      <li>Seules les épingles à l'écran animent leur décor et leur orbite d'écoute ; pendant un geste de carte, elles se figent.</li>
+      <li>Les fiches sont une rangée paresseuse : seules la fiche centrée et ses deux voisines sont montées.</li>
       <li>Le rail est virtualisé et ses cellules sont <code>Equatable</code> ; batterie et écoute arrivent en valeurs, pas en singletons observés.</li>
       <li>Positions d'autrui en mémoire seulement, purgées à l'échéance, à l'arrêt, au blocage, à la baisse de lien et à la déconnexion.</li>
     </ul></div>
   <div><h2>Grand écran</h2>
     <ul class="plain">
-      <li>iPad et web large : le rail devient une colonne libellée à gauche (avatar, nom, distance), la fiche se pose à sa droite en bas de carte.</li>
-      <li>Le balayage devient ↑ ↓ au clavier ; ⌘1 / ⌘2 basculent Amis / Publications.</li>
+      <li>iPad et web large : le rail devient une colonne libellée à gauche (avatar, nom, distance), les fiches défilent à sa droite en bas de carte.</li>
+      <li>Le défilement devient ↑ ↓ au clavier ; ⌘1 / ⌘2 basculent Amis / Publications.</li>
       <li>La feuille de zone devient un panneau à droite.</li>
     </ul></div>
 </section>
@@ -404,7 +382,8 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
         <tr><td>Distance à moi</td><td class="y">oui</td><td class="n">non</td><td class="y">oui</td></tr>
         <tr><td>Appeler · Écrire</td><td class="y">oui</td><td class="n">non</td><td class="y">oui</td></tr>
         <tr><td>Talkie · Bring</td><td class="y">oui</td><td class="n">talkie seul</td><td class="n">non</td></tr>
-        <tr><td>Balayage entre amis</td><td class="n">non</td><td class="n">non</td><td class="n">non</td></tr>
+        <tr><td>Story, décor et écoute sur l'avatar de carte</td><td class="n">écoute seule</td><td class="n">écoute seule</td><td class="n">non</td></tr>
+        <tr><td>Fiches qui défilent</td><td class="n">non</td><td class="n">non</td><td class="n">non</td></tr>
       </tbody></table></div>
     <p style="font-size:13.5px;color:var(--ink2)">Côté passerelle, <code>/posts/nearby/density</code> ne rend que <code>{cellLat, cellLng, count}</code> : ni type, ni seuil d'effectif, ni filtre de blocage. C'est le premier lot.</p></div>
   <div><h2>Conformité portée par le design</h2>
@@ -458,7 +437,26 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;f
       x.fillStyle=g;x.beginPath();x.arc(cx,cy,rad,0,7);x.fill();});
     x.globalCompositeOperation='source-over';
   }
-  function all(){document.querySelectorAll('.phone').forEach(function(p){draw(p.querySelector('canvas'),p.dataset.heat);});}
+  var DECO={AD:{st:'st-new',ear:'♪ MUSIQUE · ♪ MUSIQUE · ♪ MUSIQUE · '},LM:{st:'st-seen'},MK:{st:'st-new',decor:1,ear:'♪ DJADJA · APPLE MUSIC · ♪ DJADJA · '},IR:{decor:1}};
+  document.querySelectorAll('.av').forEach(function(a,i){
+    var d=DECO[a.textContent.trim().slice(0,2)]; if(a.classList.contains('me')||a.classList.contains('off'))return;
+    var big=!a.style.width||parseInt(a.style.width)>=28;
+    if(d&&big){if(d.st)a.classList.add(d.st);if(d.decor)a.classList.add('decor');
+      if(d.ear&&a.classList.contains('pin'))a.insertAdjacentHTML('beforeend','<svg class="orbit" viewBox="0 0 100 100" aria-hidden="true"><path id="ob'+i+'" d="M50 50m-43 0a43 43 0 1 1 86 0a43 43 0 1 1-86 0" fill="none"/><text><textPath href="#ob'+i+'">'+d.ear+'</textPath></text></svg>');}
+    if(big&&a.style.getPropertyValue('--ring')&&!a.closest('.card'))a.insertAdjacentHTML('beforeend','<s></s>');
+  });
+  var P=[{id:'awa',i:'AD',n:'Awa Diallo',bg:'#fde68a',c:'Proche',r:'#fbbf24',w:'Belleville · il y a 1 min',on:1,f:[['loc','1,2 km · 15 min à pied'],['walk','À pied'],['bat','34 %'],['ear','Écoute de la musique']],a:['call','msg','talk','bring'],st:'st-new'},
+    {id:'leo',i:'LM',n:'Léo Martin',bg:'#a7f3d0',c:'Ami',r:'#34d399',w:'Bastille · il y a 3 min',f:[['loc','650 m · 8 min à pied'],['walk','À vélo']],a:['call','msg','bring'],st:'st-seen'},
+    {id:'mina',i:'MK',n:'Mina Kaboré',bg:'#fecaca',c:'Sang',r:'#f87171',w:'Montreuil · en direct',on:1,f:[['loc','4,8 km'],['car','En voiture'],['bat','12 % · économie'],['ear','« Djadja » · Apple Music']],a:['call','msg','talk','bring'],st:'st-new decor'},
+    {id:'tariq',i:'TB',n:'Tariq Benali',bg:'#bfdbfe',c:'Ami',r:'#34d399',w:'Quartier de Saint-Denis · il y a 12 min',f:[['loc','à environ 8 km']],a:['call','msg','bring'],st:''},
+    {id:'ines',i:'IR',n:'Inès Roche',bg:'#ddd6fe',c:'Proche',r:'#fbbf24',w:'Nation · il y a 6 min',f:[['loc','2,9 km · 36 min à pied'],['bat','80 %']],a:['call','msg','talk','bring'],st:'decor'}];
+  var L={call:'Appeler',msg:'Écrire',talk:'Talkie',bring:'Bring'};
+  function ic(k){return '<svg><use href="#i-'+k+'"/></svg>';}
+  function card(p){return '<div class="card glass" style="--ring:'+p.r+'"><div class="who"><div class="av '+p.st+'" style="background:'+p.bg+'">'+p.i+(p.on?'<u></u>':'')+'</div><div><b>'+p.n+'</b><em>'+p.w+'</em></div><span class="pill">'+p.c+'</span></div><div class="facts">'+p.f.map(function(f){return '<span class="fact">'+ic(f[0])+f[1]+'</span>';}).join('')+'</div><div class="acts">'+p.a.map(function(a,j){return '<div class="act'+(j?'':' main')+'"><span>'+ic(a)+'</span>'+L[a]+'</div>';}).join('')+'</div></div>';}
+  function place(c){var k=P.findIndex(function(p){return p.id===c.dataset.sel;}),t=c.children[k]; if(!t)return;
+    c.scrollLeft=t.offsetLeft-(c.clientWidth-t.offsetWidth)/2+parseFloat(c.dataset.shift||0)*t.offsetWidth;}
+  document.querySelectorAll('.cards[data-sel]').forEach(function(c){c.innerHTML=P.map(card).join('');c.tabIndex=0;c.setAttribute('aria-label','Fiches des amis, défilement horizontal');place(c);});
+  function all(){document.querySelectorAll('.cards[data-sel]').forEach(place);document.querySelectorAll('.phone').forEach(function(p){draw(p.querySelector('canvas'),p.dataset.heat);});}
   all(); window.addEventListener('resize',all);
 })();
 </script>
