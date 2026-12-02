@@ -451,15 +451,15 @@ struct StoryHeaderView: View {
     /// « Partager » hors de Meeshy (#14311) : le lien se frappe, puis le
     /// LECTEUR présente la feuille du système — l'en-tête demande.
     private func shareOutsideButton(story: StoryItem, group: StoryGroup) -> some View {
+        // #21306 : le ⋯ dit « Envoyer » et ouvre la vue d'envoi Meeshy, d'où
+        // « Partager » mène hors de Meeshy.
         Button {
             HapticFeedback.light()
             pauseTimer()
-            Task {
-                guard let wrapper = await StoryOutsideShare.wrapper(story: story, group: group) else { return }
-                sharedContentWrapper = wrapper
-            }
+            sharedContentWrapper = SharedContentWrapper(subject: .story(id: story.id, authorName: group.username,
+                                                                        authorId: group.id, isPublic: story.isPublic))
         } label: {
-            Label(String(localized: "feed.post.share", defaultValue: "Partager", bundle: .main), systemImage: "square.and.arrow.up")
+            Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
         }
     }
 

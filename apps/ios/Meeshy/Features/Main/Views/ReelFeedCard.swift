@@ -602,7 +602,7 @@ struct ReelFeedCard: View, Equatable {
                 onShare(post.id)
                 HapticFeedback.light()
             } label: {
-                Label(String(localized: "feed.post.share", defaultValue: "Partager", bundle: .main), systemImage: "square.and.arrow.up")
+                Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
             }
             if canSaveMedia {
                 Button {

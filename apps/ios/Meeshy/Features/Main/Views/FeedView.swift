@@ -30,6 +30,8 @@ struct FeedView: View {
     // et que `ThemedFeedOverlay` côté iPhone). Injecté par `iPadRootView`.
     @EnvironmentObject private var storyViewerCoordinator: StoryViewerCoordinator
     @StateObject var viewModel = FeedViewModel()
+    /// Le post que le fil amène en haut (#21306), posé par `FeedFocusDoor`.
+    @State var feedScrollTarget: String?
     /// Source UNIQUE de « quel réel joue ». `@State` et NON `@StateObject` (#7010) :
     /// ce body n'en lit rien, et l'abonnement re-diffait tout `FeedView` au scroll.
     @State private var reelAutoplay = ReelFeedAutoplayCoordinator()
@@ -58,7 +60,7 @@ struct FeedView: View {
     /// Holds the freshly-minted `meeshy.me/l/<token>` URL when the user taps
     /// the share button on a post — the `.sheet` further down presents the
     /// system share UI as soon as this is non-nil and clears it on dismiss.
-    @State private var shareableLink: ShareableLink?
+    @State private var sentPost: SharedContentWrapper?
     @State private var editingPost: FeedPost?
     /// Réel dont les commentaires sont présentés en feuille depuis le feed. Le
     /// bouton « commentaire » d'une carte réel ouvre la `CommentsSheetView`
@@ -304,33 +306,13 @@ struct FeedView: View {
         }
     }
 
+    /// « Envoyer » (#21306) : le ⋯ d'un post ouvre la vue d'envoi Meeshy, d'où
+    /// l'on partage aussi hors de Meeshy (« Partager »), enregistre et copie.
     @MainActor
-    private func sharePostWithLink(postId: String) {
-        guard !engagement.shareInFlightIds.contains(postId) else { return }
-        engagement.shareInFlightIds.insert(postId)
-        Task {
-            defer {
-                Task { @MainActor in
-                    engagement.shareInFlightIds.remove(postId)
-                }
-            }
-            if let shortUrl = await viewModel.sharePost(postId, generateLink: true),
-               let url = URL(string: shortUrl) {
-                // Bump AFTER the confirmed REST success — `sharePost` only
-                // returns non-nil once the gateway actually recorded the
-                // share (and incremented `shareCount`). Bumping beforehand
-                // left the counter permanently inflated whenever the REST
-                // call failed, because the raw-URL fallback below almost
-                // always succeeds and the old "undo" branch never ran.
-                engagement.shareDelta[postId, default: 0] += 1
-                shareableLink = ShareableLink(url: url, fileSource: viewModel.posts.first(where: { $0.id == postId }).map(ShareFileSource.post))
-            } else if let raw = ShareableLink.fallback(forPostId: postId, fileSource: viewModel.posts.first(where: { $0.id == postId }).map(ShareFileSource.post)) {
-                // `sharePost` already surfaced an error toast; the gateway
-                // never recorded this share, so no counter bump — the user
-                // can still forward the raw (untracked) post link.
-                shareableLink = raw
-            }
-        }
+    private func sendPost(postId: String) {
+        guard let post = viewModel.posts.first(where: { $0.id == postId }) else { return }
+        HapticFeedback.light()
+        sentPost = SharedContentWrapper(subject: .publication(post))
     }
 
     /// Ce que les cartes du fil déclenchent chez l'hôte (l'état optimiste et les
@@ -340,7 +322,7 @@ struct FeedView: View {
             onHeart: { post in togglePostHeart(post: post) },
             onRepost: { postId in togglePostRepost(postId: postId) },
             onBookmark: { postId in togglePostBookmark(postId: postId) },
-            onShare: { postId in sharePostWithLink(postId: postId) },
+            onShare: { postId in sendPost(postId: postId) },
             onQuote: { postId in
                 quoteTargetPost = viewModel.posts.first(where: { $0.id == postId })
             },
@@ -447,6 +429,9 @@ struct FeedView: View {
             storyViewModel: storyViewModel, statusViewModel: statusViewModel,
             conversationListViewModel: conversationListViewModel
         ) }
+        .relayingMeeshyRouter(meeshyRouter) {
+            $0.modifier(FeedFocusDoor(router: $1, viewModel: viewModel, scrollTarget: $feedScrollTarget))
+        }
     }
 
     /// Actions du header, dans l'ordre de lecture : les Réels, puis « À
@@ -651,6 +636,7 @@ struct FeedView: View {
                             actions: postRowActions
                         )
                             .equatable()
+                            .id(post.id)
                             .onAppear {
                                 Task { await viewModel.loadMoreIfNeeded(currentPost: post) }
                                 viewModel.prefetchMediaForPost(post.id)
@@ -667,6 +653,11 @@ struct FeedView: View {
                 }
                 .padding(.top, MeeshySpacing.md)
                 .padding(.bottom, 100)
+            }
+            .adaptiveOnChange(of: feedScrollTarget) { _, target in
+                guard let target else { return }
+                withAnimation(.easeInOut(duration: 0.25)) { scrollProxy.scrollTo(target, anchor: .top) }
+                feedScrollTarget = nil
             }
             .overlay(alignment: .top) {
                 // "New posts" banner
@@ -823,12 +814,7 @@ struct FeedView: View {
     // ancrage qui a permis de retirer l'overlay sans rien emporter.
     private func postActionPresentations(_ content: some View) -> some View {
         content
-            .sheet(item: $shareableLink) { link in
-                // System share sheet — paste/AirDrop/Messages/etc. all receive the
-                // `meeshy.me/l/<token>` URL so every external touchpoint funnels
-                // through the user's TrackingLink for attribution.
-                ShareSheet(activityItems: link.activityItems)
-            }
+            .modifier(MeeshySendSheet(sent: $sentPost))
             .sheet(item: $reelCommentsPost) { post in
                 // Même feuille de commentaires que les cartes post (`FeedPostCard`) —
                 // ouverte directement depuis le bouton commentaire d'un réel du feed.

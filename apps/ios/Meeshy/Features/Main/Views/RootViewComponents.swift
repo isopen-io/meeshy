@@ -90,7 +90,7 @@ struct ThemedFeedOverlay: View {
     @State private var postRepostDelta: [String: Int] = [:]
     @State private var postShareInFlightIds: Set<String> = []
     @State private var postShareDelta: [String: Int] = [:]
-    @State private var shareableLink: ShareableLink?
+    @State private var sentPost: SharedContentWrapper?
     @State private var editingPost: FeedPost?
 
     private struct LikeRESTPayload: Decodable { let liked: Bool? }
@@ -246,22 +246,13 @@ struct ThemedFeedOverlay: View {
         }
     }
 
+    /// « Envoyer » (#21306) : le ⋯ d'un post ouvre la vue d'envoi Meeshy, d'où
+    /// l'on partage aussi hors de Meeshy (« Partager »), enregistre et copie.
     @MainActor
-    private func sharePostWithLink(postId: String) {
-        guard !postShareInFlightIds.contains(postId) else { return }
-        postShareInFlightIds.insert(postId)
-        postShareDelta[postId, default: 0] += 1
-        Task {
-            defer { Task { @MainActor in postShareInFlightIds.remove(postId) } }
-            if let shortUrl = await viewModel.sharePost(postId, generateLink: true),
-               let url = URL(string: shortUrl) {
-                shareableLink = ShareableLink(url: url, fileSource: viewModel.posts.first(where: { $0.id == postId }).map(ShareFileSource.post))
-            } else if let raw = ShareableLink.fallback(forPostId: postId, fileSource: viewModel.posts.first(where: { $0.id == postId }).map(ShareFileSource.post)) {
-                shareableLink = raw
-            } else {
-                postShareDelta[postId, default: 0] -= 1
-            }
-        }
+    private func sendPost(postId: String) {
+        guard let post = viewModel.posts.first(where: { $0.id == postId }) else { return }
+        HapticFeedback.light()
+        sentPost = SharedContentWrapper(subject: .publication(post))
     }
 
     // MARK: - Feed header (mirror de « Meeshy Chats »)
@@ -414,7 +405,7 @@ struct ThemedFeedOverlay: View {
                 quoteOriginalPost = viewModel.posts.first(where: { $0.id == postId })
             },
             onBookmark: { postId in togglePostBookmark(postId: postId) },
-            onShare: { postId in sharePostWithLink(postId: postId) },
+            onShare: { postId in sendPost(postId: postId) },
             onTapAuthor: { authorId in
                 NotificationCenter.default.post(
                     name: Notification.Name("openProfileSheet"),
@@ -474,7 +465,7 @@ struct ThemedFeedOverlay: View {
                 quoteOriginalPost = viewModel.posts.first(where: { $0.id == postId })
             },
             onShare: { postId in
-                sharePostWithLink(postId: postId)
+                sendPost(postId: postId)
             },
             onBookmark: { postId in
                 togglePostBookmark(postId: postId)
@@ -557,6 +548,7 @@ struct ThemedFeedOverlay: View {
             // coordinator d'autoplay. Les cartes réel publient leur frame (.global)
             // via `reportReelFrame` ; `onPreferenceChange` les agrège et élit le réel
             // centré (iOS 16-compatible). Identique à `FeedView.feedScrollView`.
+            ScrollViewReader { feedScrollProxy in
             GeometryReader { viewportProxy in
                 let viewportFrame = viewportProxy.frame(in: .global)
                 // Branded pull-to-refresh + scroll-offset tracking (drives the
@@ -609,6 +601,7 @@ struct ThemedFeedOverlay: View {
                                 standardFeedPostCardView(for: post)
                             }
                         }
+                        .id(post.id)
                         .onAppear {
                             Task { await viewModel.loadMoreIfNeeded(currentPost: post) }
                             viewModel.prefetchMediaForPost(post.id)
@@ -635,6 +628,12 @@ struct ThemedFeedOverlay: View {
                         viewportMaxY: viewportFrame.maxY
                     )
                 }
+            }
+            // #21306 — la carte d'un post touchée ailleurs ouvre le fil POSITIONNÉ sur lui.
+            .adaptiveOnChange(of: router.pendingFeedFocusPostId, initial: true) { _, _ in
+                guard let postId = router.consumePendingFeedFocus() else { return }
+                Task { await focusFeed(on: postId, proxy: feedScrollProxy) }
+            }
             }
         }
         .overlay(alignment: .top) {
@@ -743,11 +742,7 @@ struct ThemedFeedOverlay: View {
             }
         }
         .modifier(FeedRetentionHooks(relay: scrollRelay, onHidden: feedDidHide, onGone: feedDidDisappear, onHoldingHead: holdFeedHead))
-        .sheet(item: $shareableLink) { link in
-            // Same TrackingLink share sheet as FeedView — every external
-            // touchpoint funnels through `meeshy.me/l/<token>`.
-            ShareSheet(activityItems: link.activityItems)
-        }
+        .modifier(MeeshySendSheet(sent: $sentPost))
         // #6700 — une story ouvre le meuble, un post l'ancien éditeur.
         .postEditCover(item: $editingPost) { post, draft in
             await viewModel.updatePost(post.id, content: draft.content, language: draft.language, type: draft.type, removeMediaIds: draft.removeMediaIds.isEmpty ? nil : draft.removeMediaIds, location: draft.location, visibility: draft.visibility, visibilityUserIds: draft.visibilityUserIds, known: draft.known, storyEffects: draft.storyEffects, additions: draft.additions)
@@ -811,6 +806,18 @@ struct ThemedFeedOverlay: View {
 // MARK: - Composer placeholder
 
 extension ThemedFeedOverlay {
+    /// Le fil se place sur le post visé (#21306) : il y entre en tête s'il n'y
+    /// était pas, puis le défilement l'amène en haut de l'écran.
+    func focusFeed(on postId: String, proxy: ScrollViewProxy) async {
+        guard let post = await FeedFocusLoader.post(postId, among: viewModel.posts) else {
+            FeedbackToastManager.shared.showError(ContentLinkCardCopy.unavailable)
+            return
+        }
+        viewModel.posts = FeedFocus.placing(post, in: viewModel.posts)
+        await Task.yield()
+        withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(postId, anchor: .top) }
+    }
+
     /// La porte du composeur. Sortie de `body` pour qu'il reste lisible. Une
     /// publication en attente ne se signale que par l'horloge de sa carte
     /// (décision du porteur, #14879).

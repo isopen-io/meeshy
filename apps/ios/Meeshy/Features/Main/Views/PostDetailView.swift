@@ -45,6 +45,8 @@ struct PostDetailView: View {
     @EnvironmentObject var statusViewModel: StatusViewModel
     @Environment(\.routerCommands) var router
     @State var showTranslationSheet = false
+    /// « Envoyer » du ⋯ (#21306).
+    @State var sentPost: SharedContentWrapper?
     @State var selectedProfileUser: ProfileSheetUser?
     @State private var likeScale: CGFloat = 1.0
     @State var secondaryLangCode: String? = nil
@@ -499,7 +501,11 @@ struct PostDetailView: View {
                     Task { if await viewModel.deletePost(postId) { router.closePostDetail() } }
                 }, onRemove: nil)
             } else {
-                PostDetailLinkMenuItems { await mintShareLink(action: $0) }
+                PostDetailLinkMenuItems(onSend: {
+                    guard let post = displayPost else { return }
+                    HapticFeedback.light()
+                    sentPost = SharedContentWrapper(subject: .publication(post))
+                }) { await mintShareLink(action: $0) }
                 // Dans un MENU, c'est le NOM qui porte l'état du favori — un lecteur
                 // d'écran y entend des commandes, pas des interrupteurs (253i, #4266) ;
                 // la barre d'action de ce fichier varie sur ces mêmes clés.

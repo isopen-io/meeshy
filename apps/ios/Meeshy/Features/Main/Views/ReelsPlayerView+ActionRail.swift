@@ -220,7 +220,7 @@ struct ReelMoreOptionsMenu: View {
         Button {
             onShare()
         } label: {
-            Label(String(localized: "feed.post.share", defaultValue: "Partager", bundle: .main), systemImage: FullscreenChromeSymbol.share)
+            Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
         }
         if canSaveMedia {
             Button {

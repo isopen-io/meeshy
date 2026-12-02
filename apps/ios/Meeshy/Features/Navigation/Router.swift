@@ -546,6 +546,18 @@ final class Router: ObservableObject {
         return true
     }
 
+    /// Le post sur lequel le Feed doit s'ouvrir (#21306) : la carte d'un post
+    /// touchée dans une conversation ouvre le fil POSITIONNÉ, jamais le détail.
+    /// Même patron que `pendingOpenFeedComposer` : levé ici, ramassé UNE fois
+    /// par le fil de la racine (`ThemedFeedOverlay` sur iPhone, `FeedView` sur iPad).
+    @Published var pendingFeedFocusPostId: String?
+
+    func consumePendingFeedFocus() -> String? {
+        guard let postId = pendingFeedFocusPostId else { return nil }
+        pendingFeedFocusPostId = nil
+        return postId
+    }
+
     /// I-075 — override ÉPHÉMÈRE, JAMAIS persistant, posé jadis par l'item
     /// « Focal (bêta) » du menu d'appui long de la liste (ex-drapeau caché `focalDevPreview`).
     /// Consommé + remis à `nil` par le site d'appel de

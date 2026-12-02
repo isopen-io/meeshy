@@ -126,8 +126,7 @@ final class ContentLinkCardViewModelTests: XCTestCase {
         await sut.load()
 
         XCTAssertEqual(sut.phase, .unavailable(.story))
-        XCTAssertNil(sut.destinationURL(linkURL: "https://meeshy.me/s/\(cardPostId)", webOrigin: "https://meeshy.me"),
-                     "une ligne indisponible n'ouvre rien")
+        XCTAssertNil(sut.flow, "une ligne indisponible n'ouvre rien")
     }
 
     func test_load_notAContent_fallsBackToTheExistingPreview() async {
@@ -164,54 +163,59 @@ final class ContentLinkCardViewModelTests: XCTestCase {
         XCTAssertEqual(sut.phase, .fallback)
     }
 
-    // MARK: - Le toucher ouvre le contenu DANS l'app
+    // MARK: - Le toucher ouvre le FLUX du contenu (#21306)
 
-    func test_destinationURL_directLink_opensTheCanonicalAddressOfTheServedType() {
-        let (sut, _) = makeSUT(target: .content(ContentPathTarget(postId: cardPostId, type: nil)),
-                               cached: .fresh(.card(makeCard(type: "REEL")), age: 1))
-
-        let url = sut.destinationURL(linkURL: "https://meeshy.me/feeds/post/\(cardPostId)", webOrigin: "https://meeshy.me")
-
-        XCTAssertEqual(url?.absoluteString, "https://meeshy.me/reel/\(cardPostId)",
-                       "un réel cité par l'ancienne adresse s'ouvre dans le lecteur de réels")
-    }
-
-    /// #20211 — chaque type s'ouvre là où il vit : la story dans la visionneuse,
-    /// le réel dans les réels, l'humeur en plein écran, le post dans sa vue.
-    func test_destinationURL_eachType_opensWhereItLives() throws {
-        let expected = ["POST": "post", "REEL": "reel", "STORY": "story", "STATUS": "mood"]
-        for (type, segment) in expected {
-            let (sut, _) = makeSUT(cached: .fresh(.card(makeCard(type: type)), age: 1))
-            let url = try XCTUnwrap(sut.destinationURL(linkURL: "https://meeshy.me/l/Ab3xYz", webOrigin: "https://meeshy.me"))
-
-            XCTAssertEqual(url.absoluteString, "https://meeshy.me/\(segment)/\(cardPostId)", type)
-            XCTAssertNotNil(DeepLinkParser.parse(url), type)
+    /// Le type SERVI décide, jamais celui que l'adresse annonçait : un réel cité
+    /// par l'ancienne adresse `/feeds/post/<id>` s'ouvre dans les réels.
+    func test_flow_isTheFlowOfTheServedType() {
+        let expected: [String: ContentCardFlow] = [
+            "POST": .feed(postId: cardPostId), "REEL": .reels(postId: cardPostId),
+            "STORY": .stories(postId: cardPostId), "STATUS": .moods(postId: cardPostId),
+        ]
+        for (type, flow) in expected {
+            let (sut, _) = makeSUT(target: .content(ContentPathTarget(postId: cardPostId, type: nil)),
+                                   cached: .fresh(.card(makeCard(type: type)), age: 1))
+            XCTAssertEqual(sut.flow, flow, type)
         }
-        let mood = try XCTUnwrap(URL(string: "https://meeshy.me/mood/\(cardPostId)"))
-        XCTAssertEqual(DeepLinkParser.parse(mood), .mood(postId: cardPostId))
     }
 
-    func test_destinationURL_trackedLink_opensTheTrackedLinkItself() {
-        let (sut, _) = makeSUT(target: .tracked(token: "Ab3xYz"), cached: .fresh(.card(makeCard()), age: 1))
-
-        let url = sut.destinationURL(linkURL: " https://meeshy.me/l/Ab3xYz ", webOrigin: "https://meeshy.me")
-
-        XCTAssertEqual(url?.absoluteString, "https://meeshy.me/l/Ab3xYz", "le clic se compte, la cible se relit")
-    }
-
-    func test_publicURL_trackedLink_isTheCanonicalAddress_neverTheTrackedLink() {
-        let (sut, _) = makeSUT(target: .tracked(token: "Ab3xYz"), cached: .fresh(.card(makeCard(type: "REEL")), age: 1))
-
-        let url = sut.publicURL(webOrigin: "https://meeshy.me/")
-
-        XCTAssertEqual(url?.absoluteString, "https://meeshy.me/reel/\(cardPostId)",
-                       "« Copier le lien » ne recopie jamais le lien suivi de l'expéditeur")
-    }
-
-    func test_publicURL_whileLoading_isNil() {
+    func test_flow_whileLoading_isNil() {
         let (sut, _) = makeSUT()
 
-        XCTAssertNil(sut.publicURL(webOrigin: "https://meeshy.me"))
+        XCTAssertNil(sut.flow)
+    }
+
+    func test_trackedToken_isTheTokenOfATrackedLinkOnly() {
+        let (tracked, _) = makeSUT(target: .tracked(token: "Ab3xYz"), cached: .fresh(.card(makeCard()), age: 1))
+        let (direct, _) = makeSUT(target: .content(ContentPathTarget(postId: cardPostId, type: .post)),
+                                  cached: .fresh(.card(makeCard()), age: 1))
+
+        XCTAssertEqual(tracked.trackedToken, "Ab3xYz", "le clic sur la carte se compte toujours")
+        XCTAssertNil(direct.trackedToken)
+    }
+
+    func test_sendSubject_isTheCardOfTheServedContent() throws {
+        let (reel, _) = makeSUT(target: .tracked(token: "Ab3xYz"), cached: .fresh(.card(makeCard(type: "REEL")), age: 1))
+        let (story, _) = makeSUT(cached: .fresh(.card(makeCard(type: "STORY")), age: 1))
+
+        guard case .card(let reelCard)? = reel.sendSubject, case .card(let storyCard)? = story.sendSubject else {
+            return XCTFail("une carte affichée s'envoie comme une carte")
+        }
+        XCTAssertEqual(reelCard.kind, .reel)
+        XCTAssertEqual(reelCard.contentId, cardPostId)
+        XCTAssertEqual(storyCard.kind, .story)
+    }
+
+    func test_carriesSavableMedia_onlyForAVideoOrASound() {
+        let (text, _) = makeSUT(cached: .fresh(.card(makeCard(type: "POST")), age: 1))
+
+        XCTAssertFalse(text.carriesSavableMedia, "un texte n'a rien à enregistrer")
+    }
+
+    func test_sendSubject_whileLoading_isNil() {
+        let (sut, _) = makeSUT()
+
+        XCTAssertNil(sut.sendSubject)
     }
 
     func test_destinationURL_whileLoading_isNil() {

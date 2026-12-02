@@ -62,6 +62,8 @@ extension PostDetailView {
 /// « Copier le lien » et « Partager » du menu « … » — tous deux frappent le
 /// même lien suivi, seule la suite diffère.
 struct PostDetailLinkMenuItems: View {
+    /// « Envoyer » (#21306) : la vue d'envoi Meeshy, d'où « Partager » mène hors de Meeshy.
+    let onSend: () -> Void
     let mint: @MainActor (PostDetailView.ShareLinkAction) async -> Void
 
     var body: some View {
@@ -70,10 +72,8 @@ struct PostDetailLinkMenuItems: View {
         } label: {
             Label(String(localized: "feed.post.detail.copy_link", defaultValue: "Copier le lien", bundle: .main), systemImage: "link")
         }
-        Button {
-            Task { await mint(.presentShareSheet) }
-        } label: {
-            Label(String(localized: "feed.post.detail.share", defaultValue: "Partager", bundle: .main), systemImage: "square.and.arrow.up")
+        Button(action: onSend) {
+            Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
         }
     }
 }
