@@ -243,8 +243,9 @@ private fun FriseTimeArea(
             } else {
                 inputs.tracks.forEach { track ->
                     key(track.id) {
+                        val words = remember(track, inputs.timeText) { FriseRowWords.of(track, inputs.timeText) }
                         FriseRow(
-                            model = rowModel(controller, track, recipe, themeInk, isFrozen),
+                            model = rowModel(controller, track, words, recipe, themeInk, isFrozen),
                             names = inputs.names,
                             controller = controller,
                             content = content,
@@ -258,9 +259,24 @@ private fun FriseTimeArea(
     }
 }
 
+/**
+ * Ce que le lecteur d'écran dit d'une piste, formaté par l'hôte UNE fois par piste et par `timeText` : la frise se recompose à
+ * chaque image d'un glissé, et ces mots ne changent pas pendant qu'il dure.
+ */
+private class FriseRowWords(val value: String, val keyframeNames: List<String>) {
+    companion object {
+        fun of(track: MeeshyTimelineFriseTrack, timeText: (Double, MeeshyTimelineFriseTimeStyle) -> String): FriseRowWords =
+            FriseRowWords(
+                value = spokenValue(timeText, track),
+                keyframeNames = track.keyframes.map { timeText(it.time, MeeshyTimelineFriseTimeStyle.Spoken) },
+            )
+    }
+}
+
 private fun rowModel(
     controller: FriseController,
     track: MeeshyTimelineFriseTrack,
+    words: FriseRowWords,
     recipe: MeeshyTimelineFriseRecipe,
     themeInk: Color,
     isFrozen: Boolean,
@@ -280,15 +296,15 @@ private fun rowModel(
         isEnabled = inputs.isEnabled,
         themeInk = themeInk,
         canTouchKeyframes = inputs.calls.onKeyframe != null,
-        accessibilityValue = spokenValue(inputs, track),
-        keyframeNames = track.keyframes.map { inputs.timeText(it.time, MeeshyTimelineFriseTimeStyle.Spoken) },
+        accessibilityValue = words.value,
+        keyframeNames = words.keyframeNames,
     )
 }
 
 /** « début – fin », puis le détail de l'hôte. */
-private fun spokenValue(inputs: FriseInputs, track: MeeshyTimelineFriseTrack): String {
-    val window = inputs.timeText(track.range.start, MeeshyTimelineFriseTimeStyle.Spoken) + " – " +
-        inputs.timeText(track.range.endInclusive, MeeshyTimelineFriseTimeStyle.Spoken)
+private fun spokenValue(timeText: (Double, MeeshyTimelineFriseTimeStyle) -> String, track: MeeshyTimelineFriseTrack): String {
+    val window = timeText(track.range.start, MeeshyTimelineFriseTimeStyle.Spoken) + " – " +
+        timeText(track.range.endInclusive, MeeshyTimelineFriseTimeStyle.Spoken)
     val detail = track.detail?.takeIf { it.isNotEmpty() } ?: return window
     return "$window, $detail"
 }
