@@ -16,7 +16,7 @@ package me.meeshy.sdk.model
  */
 public fun notificationTypeAccentHex(type: String): String = when (type) {
     // Messages, replies & message lifecycle → blue.
-    "new_message", "NEW_MESSAGE", "message_reply", "reply",
+    "new_message", "NEW_MESSAGE", "message_reply", "reply", "voicemail",
     "post_comment", "POST_COMMENT", "comment_reply",
     "story_new_comment", "friend_story_comment", "story_thread_reply", "STORY_REPLY",
     "message_edited", "message_deleted", "message_pinned", "message_forwarded",
@@ -92,11 +92,13 @@ public enum class NotificationGlyph {
     MEMBER_LEFT, MISSED_CALL, CALL, LIKE, COMMENT, STORY, POST, MOOD, TROPHY, MEDAL, STREAK, STAR,
     GAME_DUO, GAME_SEASON, GAME_TIMER, TRANSLATION, ALERT, BELL, REPORT_RESOLVED, CONTENT_REMOVED, AFFILIATE,
     DOT, WAVEFORM, REPOST, CONVERSATION, MEMBER_DEMOTED, MEMBER_ROLE, EDITED, DELETED, PINNED, FORWARDED, REPLY,
+    VOICEMAIL,
 }
 
 /** Le glyphe de [type] (valeur brute du fil) ; un type inconnu prend celui de `system`. */
 public fun notificationTypeGlyph(type: String): NotificationGlyph = when (type) {
     "new_message", "NEW_MESSAGE", "message_reply" -> NotificationGlyph.MESSAGE
+    "voicemail" -> NotificationGlyph.VOICEMAIL
     "message_reaction", "reaction", "MESSAGE_REACTION", "comment_reaction" -> NotificationGlyph.REACTION
     "user_mentioned", "mention", "MENTION" -> NotificationGlyph.MENTION
     "friend_request", "contact_request", "FRIEND_REQUEST" -> NotificationGlyph.FRIEND_REQUEST

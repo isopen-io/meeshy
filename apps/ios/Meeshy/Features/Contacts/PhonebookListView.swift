@@ -12,6 +12,8 @@ struct PhonebookListView: View {
     @ObservedObject var viewModel: PhonebookViewModel
     var isActive: Bool = true
     var onScrollOffsetChange: (CGFloat) -> Void = { _ in }
+    /// Appelé juste avant d'ouvrir une conversation : un hôte présenté en feuille s'y referme (#21317).
+    var onOpenConversation: () -> Void = {}
 
     @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemeManager { ThemeManager.shared }
@@ -229,6 +231,7 @@ struct PhonebookListView: View {
         Task {
             guard let conversation = await viewModel.startConversation(with: contact) else { return }
             HapticFeedback.success()
+            onOpenConversation()
             router.navigateToConversation(conversation)
         }
     }
@@ -237,6 +240,7 @@ struct PhonebookListView: View {
         Task {
             guard let conversation = await viewModel.startConversation(withUserId: user.id) else { return }
             HapticFeedback.success()
+            onOpenConversation()
             router.navigateToConversation(conversation)
         }
     }

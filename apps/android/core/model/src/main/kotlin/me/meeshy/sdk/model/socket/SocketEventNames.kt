@@ -240,6 +240,9 @@ object SocketEventNames {
     const val GAME_MISSIONS_UPDATED = "game:missions-updated"
     const val GAME_UPDATED = "game:updated"
 
+    // group-challenge
+    const val GROUP_CHALLENGE_PROGRESSED = "group-challenge:progressed"
+
     // pack
     const val PACK_INSTALLATION_UPDATED = "pack:installation-updated"
 
@@ -465,6 +468,7 @@ object SocketEventNames {
         ENGAGEMENT_POST_UPDATED,
         GAME_MISSIONS_UPDATED,
         GAME_UPDATED,
+        GROUP_CHALLENGE_PROGRESSED,
         LOCATION_LIVE_START,
         LOCATION_LIVE_STARTED,
         LOCATION_LIVE_STOP,

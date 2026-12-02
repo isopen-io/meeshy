@@ -87,6 +87,22 @@ import {
 
 const DB_USER = { id: USER_ID, username: 'alice', firstName: null, lastName: null, displayName: 'Alice' };
 
+/**
+ * Les identifiants que la requête NOMME — la borne, lue là où elle vit.
+ *
+ * Depuis #21083 la clause de borne est une DISJONCTION : elle nomme les
+ * connexions par `userId` et la ligne du frappeur par son `id`, sans quoi la
+ * ligne d'un invité de lien ne peut pas revenir. Le témoin de CARDINALITÉ n'en
+ * dépend pas — il compte les identifiants demandés, pas la forme qui les
+ * porte — donc il lit la borne par ce dépouillement plutôt que par un chemin
+ * d'accès littéral.
+ */
+const boundedKeysOf = (query: any): string[] | undefined => {
+  const clause = query?.where?.AND?.[0];
+  const branches: any[] = Array.isArray(clause?.OR) ? clause.OR : [clause];
+  return branches.map((branch) => branch?.userId?.in).find(Array.isArray);
+};
+
 /** Les ids rendus par une conversation de `members` membres, dont `online` connectés. */
 const roomOf = (members: number, online: number) => {
   const ids = Array.from({ length: members }, (_, i) => `member-${i}`);
@@ -132,8 +148,7 @@ describe('#20990 — la lecture de l’audience de frappe est bornée par les CO
 
     await handler.handleTypingStart(makeSocket(), { conversationId: CONV_ID });
 
-    const where = participantFindMany.mock.calls[0]?.[0]?.where;
-    const asked = where?.AND?.[0]?.userId?.in as string[] | undefined;
+    const asked = boundedKeysOf(participantFindMany.mock.calls[0]?.[0]);
     expect(asked).toBeDefined();
     expect([...asked!].sort()).toEqual([...occupants, USER_ID].sort());
     expect(asked!.length).toBeLessThan(10);
@@ -152,12 +167,13 @@ describe('#20990 — la lecture de l’audience de frappe est bornée par les CO
 
     await handler.handleTypingStart(makeSocket(), { conversationId: CONV_ID });
 
-    const where = participantFindMany.mock.calls[0]?.[0]?.where;
-    expect(where).toEqual(expect.objectContaining({ conversationId: CONV_ID, isActive: true }));
-    expect(where?.bannedAt).toBeUndefined();
-    // Le frappeur reste dans la borne — `typerIsRegistered` se lit sur SA
-    // ligne — même quand il n'occupe pas la room (#21081 : la socket qui part).
-    expect(where?.AND?.[0]?.userId?.in).toEqual(expect.arrayContaining([USER_ID]));
+    const query = participantFindMany.mock.calls[0]?.[0];
+    expect(query?.where).toEqual(expect.objectContaining({ conversationId: CONV_ID, isActive: true }));
+    expect(query?.where?.bannedAt).toBeUndefined();
+    // Le frappeur reste dans la borne — sa PROPRE ligne décide de la loi — même
+    // quand il n'occupe pas la room (#21081 : la socket qui part). Depuis
+    // #21083 elle y est nommée sous les DEUX colonnes, d'où le dépouillement.
+    expect(boundedKeysOf(query)).toEqual(expect.arrayContaining([USER_ID]));
   });
 
   it('demande la borne au site UNIQUE, donc avec sa sonde', async () => {
@@ -203,7 +219,7 @@ describe("#20990 — une lecture qui n'a rien prouvé TAIT la frappe", () => {
     user: { findUnique: jest.fn<any>().mockResolvedValue(DB_USER) },
     participant: {
       findMany: jest.fn<any>().mockResolvedValue(
-        Array.from({ length: LIVE_AUDIENCE_SCAN_CAP + 1 }, (_, i) => ({ userId: `member-${i}` })),
+        Array.from({ length: LIVE_AUDIENCE_SCAN_CAP + 1 }, (_, i) => ({ id: `p-${i}`, userId: `member-${i}` })),
       ),
     },
   });

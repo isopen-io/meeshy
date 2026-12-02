@@ -234,7 +234,7 @@ extension BubbleContent {
             of: message,
             isEmojiOnly: isEmojiOnly,
             emojiFontSize: emojiResult.fontSize
-        )
+        ).choosingCardLanguage(activeDisplayLangCode)
         self.arrivalsInvite = ArrivalGreeting.invite(for: message, noticeText: effective)
         // --- Translation panel ---
         let hasAny = !translations.isEmpty || !translatedAudios.isEmpty
@@ -352,7 +352,7 @@ extension BubbleContent {
         self.isPinned = message.pinnedAt != nil
         self.forwardAttribution = Self.resolvedForwardAttribution(of: message)
         self.editedAt = message.isEdited ? message.updatedAt : nil
-        self.editedByModerator = message.editedByModerator
+        (self.editedByModerator, self.isExternal) = (message.editedByModerator, ContentOrigin.marksExternal(message: message.origin, attachments: message.attachments.map(\.origin)))
         self.isEditSaving = isEditSaving
         self.hasEditHistory = hasEditHistory
 

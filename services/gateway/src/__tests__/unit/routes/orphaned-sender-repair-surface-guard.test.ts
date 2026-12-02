@@ -140,6 +140,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   'conversations/messages-list-views.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-read-status.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-view-once.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'conversations/polls.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/receipts.ts': { kind: 'exempt', reads: 5, why: DOES_NOT_SELECT_SENDER },
   'conversations/shared-translations.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   // #20163 — la lecture a déménagé de `me/export.ts` vers `me/export-sections.ts` avec `exportMessages`, qui ouvre le sceau au repos ; `senderId` reste dans le `where`, jamais dans le `select`.
@@ -330,6 +331,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // personne.
   'MessageReadStatusService.ts': { kind: 'exempt', reads: 11, why: DOES_NOT_SELECT_SENDER },
   'messaging/anonymizeDeletedAccountMessages.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #12638 — `loadPoll` sonde l'existence du message du sondage (`select: { id: true }`).
+  'polls/pollService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #19960 — « quelqu'un d'autre tient-il cette clé ? », la SEULE lecture du
   // dépôt qui apparie un `clientMessageId` sans expéditeur. Elle ne vit que
   // sur le chemin d'échec d'une violation d'unicité, et son `select` est

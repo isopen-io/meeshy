@@ -4,6 +4,10 @@ Domicile des vecteurs de test partagés (contrat Lentille/Focal, workshop `tasks
 Écrits par L0 (noyau TypeScript, LWS-0/1/2) — `packages/shared/`.
 Lus par les 3 plateformes : shared/web (Jest, import direct), iOS (XCTest, ressource de bundle copiée par XcodeGen), Android (JUnit, ressource symlinkée par Gradle).
 
+## `reading-modes/personal-mission.vectors.json` (#9539, #21268)
+
+- Le tirage de la mission personnelle « Pour toi » (`utils/game/personal-mission.ts`, `drawPersonalMission`) : `{ _label, input, expected }`, `input` étant l'entrée ENTIÈRE du tirage (compte, jour, niveau, Flamme, minute locale, histogramme des heures, usages, langues, signaux exclus, profil) et `expected` `{ mission, startMinute, endMinute }` ou `null`. Plage de 180 min, début à une heure pleine de 6–9 h, 11–14 h ou 17–20 h ; mission choisie APRÈS la plage, parmi les gabarits que l'habitude du compte tient dans ces trois heures. **Générés** en exécutant la loi TS (`UPDATE_PERSONAL_MISSION_VECTORS=1`), gardés par `__tests__/vectors/personal-mission.vectors.test.ts`. À rejouer par `GamePersonalMission.swift` (MeeshySDK) et `GamePersonalMission.kt` (`:core:model`), par chemin relatif.
+
 ## `content-link/` (#19331)
 
 - `content-link.vectors.json` — la loi `contentLinkTarget` (`utils/content-link.ts`) : `{ _label, input, expected }`, `expected` étant `{ kind: 'content', postId, type }` (`type` : `POST`, `REEL`, `STORY`, `STATUS` ou `null` pour une forme ancienne), `{ kind: 'tracked', token }` ou `null`. Rejoués par le test TS, par le miroir Swift (`ContentLinkTarget`, MeeshySDK) et par le miroir Kotlin (`:core:model`) : un hôte, un chemin ou une forme d'identifiant ajouté à l'un se voit chez les deux autres.

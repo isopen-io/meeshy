@@ -51,8 +51,8 @@ describe('FeedPostCard — les libellés suivent la langue d’interface', () =>
     expect(html).toContain('aria-label="Comment"');
     expect(html).toContain('aria-label="Repost"');
     expect(html).toContain('aria-label="Save"');
-    expect(html).toContain('aria-label="Share"');
-    for (const francais of ['Aimer', 'Commenter', 'Repartager', 'Enregistrer', 'Partager']) {
+    expect(html).toContain('aria-label="Send"');
+    for (const francais of ['Aimer', 'Commenter', 'Repartager', 'Enregistrer', 'Envoyer']) {
       expect(html).not.toContain(`aria-label="${francais}"`);
     }
   });

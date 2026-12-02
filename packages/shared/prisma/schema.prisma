@@ -1188,6 +1188,14 @@ model Message {
   messageType                 String    @default("text")
   /// Message origin: user, system, ads, app, agent, authority
   messageSource               String    @default("user")
+  /// #21177 — comment le TEXTE est né : captured | typed | pasted | imported |
+  /// forwarded. Déclaré par le client à l'envoi (`forwarded` jamais : seule la
+  /// passerelle l'écrit quand elle admet un transfert). `null` = inconnu
+  /// (historique ou ancien client) ⇒ aucun marqueur. Chaîne et non enum, comme
+  /// `messageSource` : une valeur future ne casse pas la lecture. EN CLAIR,
+  /// E2EE compris, comme `lensSlug`.
+  /// @see packages/shared/types/content-origin.ts
+  origin                      String?
   /// Structured, type-specific payload for non-plain messages. For call-summary
   /// system messages (messageSource = "system") this carries the call facts the
   /// client needs to render a rich, actionable bubble (direction, media type,
@@ -1502,6 +1510,24 @@ model MessageAttachment {
   /// confirmation.
   /// @see packages/shared/utils/forward-to-publication.ts
   capturedInApp             Boolean @default(false)
+
+  /// #21177 — origine de la pièce : captured | typed | pasted | imported |
+  /// forwarded ; `null` = inconnu ⇒ aucun marqueur. `capturedInApp` reste
+  /// écrit et servi (anciens clients) : il vaut vrai exactement quand l'origine
+  /// est `captured` (`capturedInAppOf`).
+  /// @see packages/shared/types/content-origin.ts
+  origin                    String?
+  /// #21184 — nature d'un audio : voice | file | talkie | voicemail, déclarée
+  /// par le client, jamais déduite du nom de fichier par la passerelle.
+  /// `null` ⇒ repli client actuel (devinette par le nom).
+  audioKind                 String?
+  /// #21180 — l'appel (`CallSession.id`) que suit une messagerie : posé à
+  /// l'upload quand `audioKind = voicemail`, gardé à la liaison au message
+  /// seulement si `voicemailRefusal` admet le rattachement (sinon la pièce
+  /// redevient `voice` et ce champ s'efface). EN CLAIR, E2EE compris, comme
+  /// `lensSlug` : il ne dit rien du contenu. Jamais recopié par un transfert.
+  /// @see packages/shared/utils/voicemail.ts
+  voicemailCallId           String? @db.ObjectId
 
   /// L'identifiant de la lens qui a produit ce média (#11327, S26), DÉCLARÉ par
   /// le client à l'envoi et retenu seulement s'il nomme une lens PUBLIÉE que
@@ -2021,6 +2047,54 @@ model Reaction {
   @@index([participantId, createdAt(sort: Desc)]) // User's reaction timeline
 }
 
+/// #12638 — une option de sondage : un rang stable (`o1` … `o10`) et son texte.
+type PollOption {
+  id   String
+  text String
+}
+
+/// #12638 — le SONDAGE porté par un message de type `poll` (sa question est le
+/// `content` du message). Écrit par la passerelle seule ; jamais dans une
+/// conversation chiffrée de bout en bout (`POLL_E2EE_UNSUPPORTED`).
+/// Index : `migrations/2026-11-27-poll-indexes.mongodb.js` (pas de `db push`, #9035).
+/// @see packages/shared/types/poll.ts
+model Poll {
+  id                   String       @id @default(auto()) @map("_id") @db.ObjectId
+  conversationId       String       @db.ObjectId
+  messageId            String       @unique @db.ObjectId
+  creatorParticipantId String       @db.ObjectId
+  question             String
+  options              PollOption[]
+  multipleChoice       Boolean      @default(false)
+  /// Un sondage anonyme ne nomme ses votants à personne, auteur compris.
+  anonymous            Boolean      @default(false)
+  closesAt             DateTime?
+  /// Fermé (échéance constatée ou geste de l'auteur) ; null = ouvert.
+  closedAt             DateTime?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  votes PollVote[]
+
+  @@index([conversationId])
+}
+
+/// #12638 — LE vote d'un membre : une ligne par (sondage, participant), ses
+/// options choisies dedans. Retirer son vote supprime la ligne.
+model PollVote {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  pollId        String   @db.ObjectId
+  participantId String   @db.ObjectId
+  optionIds     String[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  poll Poll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, participantId], name: "poll_vote_unique")
+  @@index([pollId])
+}
+
 /// Réaction emoji sur un commentaire de post par un utilisateur
 model CommentReaction {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
@@ -2176,6 +2250,33 @@ model FriendRequest {
   /// sur la seule colonne d'identité laisserait le tri en mémoire.
   @@index([receiverId, status, createdAt])
   @@index([senderId, status, createdAt])
+}
+
+/// Le JOURNAL des suggestions d'amis du jour (#21314) : une ligne par personne
+/// proposée à `userId` un jour UTC donné. La première lecture du jour l'écrit,
+/// les suivantes le relisent : la sélection ne bouge pas de la journée. Il porte
+/// aussi le délai de retour (`FRIEND_SUGGESTION_COOLDOWN_DAYS`) : une personne
+/// proposée ou écartée n'est pas reproposée tant qu'une ligne récente existe.
+model FriendSuggestion {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  /// Le lecteur à qui la personne est proposée.
+  userId          String    @db.ObjectId
+  suggestedUserId String    @db.ObjectId
+  /// Jour UTC de la sélection, `AAAA-MM-JJ` (`friendSuggestionDay`).
+  day             String
+  /// Rang dans la sélection du jour, 0 = la première.
+  rank            Int
+  /// Ce qui reliait les deux personnes à la sélection (`FriendSuggestionReason[]`).
+  reasons         Json
+  /// Écartée par le lecteur ; `null` = toujours proposée.
+  dismissedAt     DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@unique([userId, suggestedUserId, day])
+  // La sélection du jour et la fenêtre du délai de retour : préfixe lecteur, borne sur le jour.
+  @@index([userId, day])
+  // La purge d'un compte efface aussi les lignes où il est la personne proposée.
+  @@index([suggestedUserId])
 }
 
 /// Un passage de niveau dans l'histoire d'un lien (`UserRelation.transitions`).
@@ -3214,6 +3315,12 @@ model CallSession {
   /// Incrémenté atomiquement (`$inc`) par `services/calls/callReactions.ts` ;
   /// absent tant que personne n'a réagi.
   reactionCounts Json?
+
+  /// #21180 — le message qui porte LA messagerie laissée après cet appel, posé
+  /// une seule fois par une écriture conditionnelle (absent ⇒ posé) : deux
+  /// envois concurrents n'en rattachent qu'un. Absent tant qu'aucune n'est
+  /// laissée ; jamais servi aux clients.
+  voicemailMessageId String? @db.ObjectId
 
   /// Optimistic locking version. Incremented on every status transition.
   /// Pattern: where: { id, version: known }, data: { ..., version: { increment: 1 } }.
@@ -6821,6 +6928,18 @@ model GameGroupChallenge {
   createdAt      DateTime @default(now())
 
   @@unique([conversationId, weekKey])
+}
+
+/// La part d'un membre au défi de groupe de la semaine (#21145) : un nombre,
+/// plafonné par la loi, sans heure ni ordre — rien qui date ou classe un membre.
+/// Seul `mine` la lit pour son propre compte ; l'avancée servie n'en garde que la somme.
+model GameGroupChallengePart {
+  id          String @id @default(auto()) @map("_id") @db.ObjectId
+  challengeId String @db.ObjectId
+  userId      String @db.ObjectId
+  count       Int    @default(0)
+
+  @@unique([challengeId, userId])
 }
 
 /// La progression d'un compte dans une SAISON (#9386) : étoiles, étapes

@@ -946,3 +946,79 @@ La garde lit une arête hors commentaires, sous ses trois écritures (`project("
 `project(path = ":feature:x")`, `projects.feature.x`). Elle est un script et non un plugin `build-logic/` (que
 l'ADR-003 annonçait et que le dépôt n'a jamais porté) : elle tourne en secondes, sans SDK Android, donc aussi dans
 les conteneurs où Gradle ne démarre pas.
+
+## ADR-034 — Un compte retient son environnement ; le reprendre relance l'app sur son serveur (#21245, jumelle iOS #21244)
+
+Un compte enregistré porte `serverOrigin` (le serveur qui a émis sa session). Toucher un compte GARDÉ — au sélecteur de
+la connexion ou dans « Changer de compte » des réglages — applique d'abord son environnement, rend actifs ses jetons
+endormis (`TokenStore.activate`), puis relance le processus (`relaunchOnPersistedServer`) : sur Android le client
+réseau, le socket et les adresses des médias sont dérivés une fois par processus (`NetworkModule.providesMeeshyConfig`),
+donc seul un nouveau processus joint le serveur du compte. iOS change d'environnement à chaud ; Android relance, même
+sans changement de serveur, pour qu'aucun singleton ne porte l'état du compte quitté. Aucune saisie dans les deux cas.
+
+Quitter un compte gardé l'endort (`TokenStore.detach`) : ses jetons restent dans son espace du coffre, les caches sont
+purgés comme à la déconnexion. « Se déconnecter » ferme la session (reprise = mot de passe). Au plus
+`KeptSessionLimit.PRODUCTION` (7) sessions de production gardées : la 8e connexion ferme la moins récemment utilisée
+(jetons, entrée du coffre des comptes gardés, `POST /auth/logout`) ; le staging et les serveurs personnalisés ne
+comptent pas ; le compte reste enregistré. Un jeton ne part jamais vers un autre environnement : la fermeture d'une
+session d'un autre serveur n'appelle pas la passerelle, et une fermeture en attente (WorkManager) porte son origine et
+ne se rejoue que face à elle (`SessionOriginGuard`). Une entrée écrite avant reçoit l'environnement de l'appareil au
+premier chargement, et la liste est réécrite une fois.
+
+Toute session qui s'ouvre enregistre son compte et compte dans les sept, quel que soit son chemin : la connexion par
+mot de passe (et son second facteur) par `AuthViewModel.sessionOpened`, et tout ce qui s'ouvre hors du formulaire —
+inscription, lien magique, preuve par e-mail, nouvelle connexion après une session fermée — par
+`AuthViewModel.onExternalSessionOpened` → `AccountSessions.recordActiveOpened`, le point où ces chemins convergent.
+Une reprise dont le réveil échoue ne laisse pas l'appareil à moitié quitté (`AccountResume`) : le compte quitté est
+réveillé et l'app se relance sur lui, ou, s'il n'avait rien à réveiller, la connexion se présente, temps réel coupé.
+
+## ADR-035 — La bannière d'un autre compte enregistré s'affiche et son toucher passe sur ce compte (#21303, jumelle iOS #21300)
+
+Un push qui nomme (`recipientUserId`) un AUTRE compte enregistré sur l'appareil n'est plus écarté (`PushRecipient.OTHER_ACCOUNT`) :
+il devient une bannière à son nom (« Pour Ada » en sous-texte), sous son propre index et son propre groupe, sans
+aucune action (Répondre, Marquer comme lu, « Je vais bien » agiraient sous la session active), et sans rien d'autre —
+ni sonnerie d'appel, ni révocation, ni observateur (pré-enregistrement, badge…) : tout cela écrirait dans la session
+active. La conversation ouverte et le socket du compte actif ne la taisent pas. Un compte inconnu de l'appareil reste
+écarté (`OtherAccountBanner`, `PushMessageDispatcher`).
+
+Son toucher (`PushAccountRoute`, `OtherAccountPushTap`) : compte actif ⇒ inchangé ; compte qui garde sa session ⇒
+`AccountSessions.resume`, le chemin de « Changer de compte », puis la relance d'ADR-034 ; la destination n'est écrite
+sur disque (`PendingAccountTap`, `commit` synchrone) qu'APRÈS la reprise réussie et ne se rejoue au démarrage que sous
+le compte qu'elle nomme, dans les cinq minutes ; bascule ratée ⇒ rien ne s'ouvre. Compte enregistré sans session ⇒
+connexion pré-remplie sur lui, qui survit elle aussi à la relance. La session active ne marque jamais lue la
+notification d'un autre compte : elle l'est sous le compte repris, au rejeu.
+
+## ADR-036 — Les amis s'ouvrent par les en-têtes ; les suggestions du jour ont UNE source (#21315, #21316, #21317)
+
+Les suggestions d'amis viennent de `GET /directory/suggestions` (contrat `packages/shared/types/friend-suggestions.ts`,
+miroir `core/model/.../friend/FriendSuggestion.kt`) : `SuggestionsRepository` n'appelle plus la recherche à requête
+vide, que la passerelle refuse (#12488). Une raison voyage à plat (`FriendSuggestionReasonWire`) et se lit en type somme
+par `toReason()` : une `kind` inconnue ou un champ requis manquant donne `null` et s'ignore, donc une raison ajoutée
+côté serveur ne casse jamais le décodage. La raison affichée est la plus forte (`FriendSuggestionReasons.primary`), et
+sa phrase a UN site, `friendSuggestionReasonText` (`:sdk-ui`), que partagent la bande et la vue Amis. Le cache Room
+(`discover_suggestions`) garde l'ordre servi ; écarter retire la ligne tout de suite et la remet si la passerelle refuse.
+
+Le barreau « Découvrir » a quitté l'échelle du menu flottant. La vue Amis s'ouvre par le bouton Amis des en-têtes Chats
+et Feed, qui porte la pastille des demandes reçues (`FriendRequestsBadge`) ; l'en-tête Chats ouvre aussi la carte des
+amis (`LocationMapDialog`, sans route), et le bouton « À proximité » du Feed est devenu le bouton carte, même
+destination. Les routes `contacts/discover` et `contacts/requests` restent servies et ouvrent l'onglet Amis.
+
+L'onglet Amis (`ContactsTab.Friends`) remplace Demandes et Découvrir par UNE liste, composée par `FriendsSections` à
+partir des deux modèles existants (`RequestsViewModel`, `DiscoverViewModel`) : aucun état n'est dupliqué. La bande de
+suggestions de la liste de conversations ne lit rien tant que la liste n'est pas celle d'un nouvel arrivant
+(`NewcomerSuggestionBand`, dix conversations au plus, ni recherche ni filtre) ; l'hôte `:app` la branche par
+`ConversationListFriendsEntry`, parce que deux modules `feature` ne se connaissent pas (ADR-033).
+
+**Le visage d'une suggestion (#21346, #21341).** Le contrat sert de quoi dessiner la personne : `languages`,
+`countryCode` (seulement s'il diffère du pays du lecteur), `bannerUrl`, `accentColor`, `profileDecor`, et la raison
+`close-circle-chain` (rang 4, avant la communauté partagée). Le miroir les lit absents comme vides, le décor par le
+sérialiseur tolérant des fiches (`ServedProfileDecor`). `FriendSuggestionFace` (`:core:model`) en est la projection
+PURE — deux langues au plus puis « +n », drapeau, bannière, accent servi — et se prouve en local ; `:sdk-ui` la peint
+par quatre briques partagées (`friendSuggestionAccent`, `FriendSuggestionBanner`, `FriendSuggestionLanguageBadges`,
+`FriendSuggestionCountryFlag`), que la carte de la bande et la ligne de la vue Amis posent sur `MeeshyGlassSurface`
+teintée de l'accent (flou dès l'API 31, repli translucide en dessous). L'avatar porte le contour équipé et aucune
+présence. Les lignes de demandes prennent le même verre, teinté de la couleur de la personne, et le contour que leur
+charge sert déjà. « Écrire » sur une suggestion passe par le `DirectConversationOpener` partagé
+(`SuggestionWriteViewModel`) ; l'hôte `:app` fournit l'ouverture de la conversation à `ContactsScreen`. Le design de
+bannière et le cadre de bannière équipés (`profileDecor.banner`, `bannerFrame`) ne sont pas peints sur ces surfaces :
+leur catalogue vit derrière `:feature:profile`.

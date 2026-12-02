@@ -56,6 +56,7 @@ internal fun ConversationListBody(
     header: @Composable () -> Unit = {},
     messageSearch: ListMessageSearchState = ListMessageSearchState.Idle,
     onOpenMessage: (ListMessageHit) -> Unit = {},
+    suggestionBand: (@Composable () -> Unit)? = null,
 ) {
     val signals by viewModel.rowSignals.collectAsStateWithLifecycle()
     MeeshyRefreshableBox(
@@ -115,10 +116,17 @@ internal fun ConversationListBody(
                     },
                 ) {
                     messageSearchItems(messageSearch, state.currentUserId, viewModel::conversationFor, onOpenMessage)
+                    friendSuggestionBandItem(suggestionBand)
                 }
             }
+            if (content == ConversationListContent.ColdEmpty) friendSuggestionBandItem(suggestionBand)
         }
     }
+}
+
+/** La bande de suggestions du nouvel arrivant (#21316) : sous les lignes d'une liste peuplée, sous la carte d'une liste vide. */
+private fun LazyListScope.friendSuggestionBandItem(band: (@Composable () -> Unit)?) {
+    if (band != null) item(key = "list-friend-suggestions", contentType = "friend-suggestions") { band() }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

@@ -44,6 +44,7 @@ import { FEED_QUERY_KEY } from './feed';
 import { STATUS_MOODS_QUERY_KEY, STORY_TRAY_QUERY_KEY } from './stories';
 import { FRIENDS_QUERY_PREFIX } from './friends-keys';
 import { CALL_HISTORY_QUERY_PREFIX, MY_PREFERENCES_QUERY_KEYS, MY_PROFILE_QUERY_KEY } from './me-keys';
+import { GROUP_CHALLENGE_QUERY_ROOT } from './game-group-challenge';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY } from './game-state-order';
 import { PACK_CATCH_UP_ROOTS } from './pack-query-keys';
 import {
@@ -271,6 +272,10 @@ const CATCH_UP_FAMILIES: readonly CatchUpFamily[] = [
      `game:missions-updated`). `exact` : `['me','engagement']` n'a pas de
      descendant, et sa racine `['me']` porte tout le reste de ce bloc. */
   { queryKey: ENGAGEMENT_PROGRESS_QUERY_KEY, exact: true },
+  /* LE DÉFI DE GROUPE de la semaine — `game-state-live.ts`
+     (`group-challenge:progressed`, #21222). Par PRÉFIXE : une semaine par
+     conversation, et un geste fait pendant la coupure ne s'annonce plus. */
+  { queryKey: GROUP_CHALLENGE_QUERY_ROOT, exact: false },
   /* MA BIBLIOTHÈQUE DE STICKERS — `library-sync.ts` APPLIQUE la charge au cache
      au lieu de l'invalider, décision écrite sur place et juste : ce qu'on
      applique est exactement ce qu'une coupure fait PERDRE, et les cinq minutes
@@ -845,7 +850,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
    * `friend-request:*` (#6321) — LES DEMANDES D'AMITIÉ SUIVENT LA PASSERELLE :
    * une demande reçue, annulée par son auteur, acceptée ou refusée par l'autre
    * partie invalide la famille `['friends']` — le panier des reçues que la
-   * pastille du barreau « Découvrir » compte, les envoyées, les contacts, les
+   * pastille de la porte « Amis » compte, les envoyées, les contacts, les
    * bloqués. Une invalidation plutôt qu'une écriture locale : la charge ne
    * porte que des identifiants (`FriendRequestNewEventData`), jamais la ligne
    * à peindre ni le nom de la personne.

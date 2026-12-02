@@ -34,9 +34,9 @@ class ContactsViewModelTest {
     fun `selectTab updates selected tab`() = runTest {
         val vm = ContactsViewModel(FriendshipCache())
 
-        vm.selectTab(ContactsTab.Requests)
+        vm.selectTab(ContactsTab.Friends)
 
-        assertThat(vm.state.value.selectedTab).isEqualTo(ContactsTab.Requests)
+        assertThat(vm.state.value.selectedTab).isEqualTo(ContactsTab.Friends)
     }
 
     @Test

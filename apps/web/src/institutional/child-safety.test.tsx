@@ -116,7 +116,7 @@ describe('/child-safety — ce que Google Play exige d’y lire', () => {
   });
 
   test('le rendu partagé la sert entière, sans script', () => {
-    const html = render(<InstitutionalPage page={PAGE_CHILD_SAFETY} version="2.0.0" />);
+    const html = render(<InstitutionalPage page={PAGE_CHILD_SAFETY} route="child-safety" version="2.0.0" />);
     const served = (s: string): string => s.replace(/&/g, '&amp;').replace(/'/g, '&#x27;').replace(/"/g, '&quot;');
     expect(html).toContain(served(PAGE_CHILD_SAFETY.title));
     for (const section of PAGE_CHILD_SAFETY.sections) expect(html).toContain(served(section.title));

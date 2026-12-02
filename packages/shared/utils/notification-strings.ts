@@ -31,6 +31,7 @@ export const NOTIFICATION_STRING_KEYS = [
   'friend.story', 'friend.post', 'friend.reel', 'friend.mood', 'friend.subtitleNew',
   'call.missed', 'call.incoming.title', 'call.incoming.body', 'call.action.answer', 'call.action.decline', 'call.action.callBack',
   'call.recordingReady', 'call.recordingReady.video',
+  'voicemail.title',
   'bring.ring.title', 'bring.ring.titleHidden', 'bring.ring.body', 'bring.action.stop', 'bring.stopped.title',
   'talkie.incoming.title', 'talkie.incoming.titleHidden', 'talkie.incoming.body',
   'contact.request', 'contact.accepted',
@@ -69,7 +70,7 @@ export const NOTIFICATION_STRING_KEYS = [
   'engagement.tierTitle', 'engagement.tierBody', 'engagement.badgeExploit', 'engagement.levelUpBody',
   'member.joinedAction', 'member.joinedConversationAction',
   'moderation.removedMessageIn', 'moderation.removedMessage', 'moderation.removedPost',
-  'moderation.removedReel', 'moderation.removedStory', 'moderation.removedComment', 'moderation.reason',
+  'moderation.removedReel', 'moderation.removedStory', 'moderation.removedComment', 'moderation.removedSound', 'moderation.reason',
   'moderation.madePrivatePost', 'moderation.madePrivateReel', 'moderation.madePrivateStory',
 ] as const;
 export type NotificationStringKey = typeof NOTIFICATION_STRING_KEYS[number];
@@ -634,6 +635,11 @@ export function buildNotificationDisplay(
     // ── Un contact est revenu (#8285) : « Marie était sur Meeshy récemment » ──
     case 'contact_recently_active':
       return framed(notificationString(L, 'contact.recentlyActiveAction'), null);
+
+    // ── La messagerie d'appel manqué (#21180) : « Message de Jean après un appel manqué ».
+    //    Pas de fragment d'action : la bannière garde l'acteur en titre et la pièce au corps. ──
+    case 'voicemail':
+      return { title: notificationString(L, 'voicemail.title', { actor }), subtitle: null, action: null };
 
     // ── La Connaissance est née toute seule (#13932) : « Marie est maintenant une Connaissance » ──
     case 'relation_acquaintance':

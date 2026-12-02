@@ -18,6 +18,12 @@ public interface SuggestionDao {
     @Query("DELETE FROM discover_suggestions WHERE userId NOT IN (:ids)")
     public suspend fun deleteNotIn(ids: List<String>)
 
+    @Query("SELECT * FROM discover_suggestions WHERE userId = :userId")
+    public suspend fun find(userId: String): SuggestionEntity?
+
+    @Query("DELETE FROM discover_suggestions WHERE userId = :userId")
+    public suspend fun delete(userId: String)
+
     @Query("DELETE FROM discover_suggestions")
     public suspend fun clear()
 }

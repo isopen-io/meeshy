@@ -208,7 +208,7 @@ extension UniversalComposerBar {
                 ComposerIngestFeedback.showFailure(names: failedNames)
             }
             if !ingests.isEmpty {
-                onIngest?(ingests)
+                (pasteSink?.ingest ?? onIngest)?(ingests)
             }
         }
     }

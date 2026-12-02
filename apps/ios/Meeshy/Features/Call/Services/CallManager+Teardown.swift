@@ -270,6 +270,7 @@ extension CallManager {
         // rejetait tout appel suivant un raccroché distant.
         let token = UUID()
         settleToken = token
+        let candidate = VoicemailOfferPolicy.offer(for: VoicemailOfferFacts(endedCall: self))
         // A retryable transient failure holds the ended screen LONGER so the user
         // has time to tap « Réessayer » (parité web/Android), then auto-dismisses
         // like any other ended call. Tapping retry re-enters startCall, whose
@@ -278,21 +279,12 @@ extension CallManager {
             ? QualityThresholds.callEndRetryableSettleSeconds
             : QualityThresholds.callEndSettleSeconds
         Task { @MainActor [weak self] in
-            _ = await cancellableSleep(for: .seconds(settleDelay))
-            guard let self else { return }
+            let offer = await CallEndedVoicemail.unlessSealed(candidate)
+            guard let self, self.settleToken == token else { return }
+            self.voicemailOffer = offer
+            _ = await cancellableSleep(for: .seconds(CallEndedHold.seconds(settleDelay: settleDelay, offersVoicemail: offer != nil)))
             guard self.settleToken == token else { return }
-            if case .ended = self.callState {
-                self.settleToken = nil
-                self.callState = .idle
-                self.currentCallId = nil
-                self.remoteUserId = nil
-                self.remoteUsername = nil
-                self.conversationId = nil
-                self.callDuration = 0
-                self.isVideoEnabled = false
-                self.isMuted = false
-                self.isSpeaker = false
-            }
+            self.resetEndedStateForNewCall()
         }
     }
 

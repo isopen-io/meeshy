@@ -189,6 +189,17 @@ RUN apk add --no-cache tini curl
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist/ /usr/share/nginx/html/
 
+# LE RELAIS DES APERÇUS (`nginx.conf` § `$meeshy_unfurl_path`) lit
+# `/etc/nginx/meeshy-unfurl.conf`, que le script de démarrage réécrit à chaque
+# lancement ; écrit ICI une première fois pour que nginx démarre dans les
+# vérifications qui suivent (sans passerelle, le robot y reçoit la copie
+# préconstruite de la famille).
+COPY apps/web/docker/runtime-config.sh /usr/local/bin/meeshy-runtime-config
+RUN chmod 0755 /usr/local/bin/meeshy-runtime-config \
+ && MEESHY_CONFIG_FILE=/tmp/c.js MEESHY_CONFIG_JSON_FILE=/tmp/c.json meeshy-runtime-config true \
+ && rm -f /tmp/c.js /tmp/c.json \
+ && nginx -t
+
 # LES ADRESSES PUBLIQUES DU DOMAINE (#6713) — le legacy est décommissionné
 # (#6702) : liens universels, robots, logo des e-mails, anciens formats de lien
 # et redirections relatives. Prouvées ICI, sur le serveur construit : une image
@@ -200,8 +211,7 @@ RUN sh /tmp/check-nginx-public.sh && rm /tmp/check-nginx-public.sh
 # s'écrit dans `config.json` (la donnée que lit l'application, #18988) et dans
 # `config.js` (les bundles d'avant, #9223), une origine invalide refuse de
 # démarrer.
-COPY apps/web/docker/runtime-config.sh /usr/local/bin/meeshy-runtime-config
-RUN set -eu; chmod 0755 /usr/local/bin/meeshy-runtime-config; \
+RUN set -eu; \
     MEESHY_CONFIG_FILE=/tmp/c.js MEESHY_CONFIG_JSON_FILE=/tmp/c.json MEESHY_API_URL=http://10.0.0.5:3000 MEESHY_WEB_URL=https://chat.acme.fr \
       meeshy-runtime-config true; \
     grep -q '"apiUrl": "http://10.0.0.5:3000"' /tmp/c.js && grep -q '"webUrl": "https://chat.acme.fr"' /tmp/c.js \

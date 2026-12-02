@@ -53,6 +53,19 @@ export const groupChallengeOfferSchema = z.object({
   commonTarget: nonNegativeInt,
 });
 
+/**
+ * L'avancée du défi retenu (#21145) : le total du groupe, MA part — chacune plafonnée à ce qu'on demande à
+ * chacun —, la cible commune, fini ou non, et le signe que reçoit chaque contributeur d'un défi fini. Ni part
+ * d'autrui, ni classement, ni heure.
+ */
+export const groupChallengeProgressSchema = z.object({
+  total: nonNegativeInt,
+  mine: nonNegativeInt,
+  commonTarget: nonNegativeInt,
+  done: z.boolean(),
+  sign: z.boolean(),
+});
+
 export const groupChallengeWeekResponseSchema = z.object({
   /** La semaine du groupe, la même pour tous ses membres (`AAAA-MM-JJ`, le lundi). */
   weekKey: dayKey,
@@ -60,6 +73,8 @@ export const groupChallengeWeekResponseSchema = z.object({
   eligible: z.boolean(),
   proposals: z.array(groupChallengeOfferSchema),
   chosen: groupChallengeOfferSchema.nullable(),
+  /** `null` sans défi retenu ; absente d'une passerelle d'avant #21145. */
+  progress: groupChallengeProgressSchema.nullable().optional(),
 });
 
 export const groupChallengeChooseRequestSchema = writeRequest.extend({
@@ -68,6 +83,19 @@ export const groupChallengeChooseRequestSchema = writeRequest.extend({
 
 export const groupChallengeRefusalSchema = enumOf(GROUP_CHALLENGE_REFUSALS);
 
+/**
+ * La charge de `group-challenge:progressed` (#21222) : le défi de la semaine vient d'avancer dans cette conversation.
+ * Une invalidation pure, émise dans la room de la conversation : le client relit la semaine par
+ * `GAME_GROUP_CHALLENGE_ROUTES.week`, qui sert SA part. Ni identité, ni part, ni heure.
+ */
+export const groupChallengeProgressedEventSchema = z.object({
+  conversationId: z.string().min(1),
+  weekKey: dayKey,
+});
+
+export type GroupChallengeProgressedEventData = z.infer<typeof groupChallengeProgressedEventSchema>;
+
 export type GroupChallengeOffer = z.infer<typeof groupChallengeOfferSchema>;
+export type GroupChallengeProgressPayload = z.infer<typeof groupChallengeProgressSchema>;
 export type GroupChallengeWeekResponse = z.infer<typeof groupChallengeWeekResponseSchema>;
 export type GroupChallengeChooseRequest = z.infer<typeof groupChallengeChooseRequestSchema>;

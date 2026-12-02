@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import { ListHeader } from './list-header';
+import { LIST_HEADER_DOORS, ListHeader } from './list-header';
 import { StoryRail } from './story-rail';
 import { HIDDEN_CHROME_EASE_OUT_MS } from '@/lib/reading-mode/metrics';
 import type { StoryTrayGroup } from '@/lib/view/story-tray';
@@ -155,6 +155,32 @@ describe('ListHeader — les deux boutons d’en-tête (#5652, réaccordés #608
       bouton.click();
     });
     expect(el.querySelector('dialog')).not.toBeNull();
+  });
+});
+
+describe('ListHeader — « Chats », la carte et les amis (#21315)', () => {
+  test('le titre est « Chats »', () => {
+    expect(mount(false).querySelector('h1')?.textContent).toBe('Chats');
+  });
+
+  test('cinq portes de 44, dans l’ordre : carte, amis, partage, nouvelle conversation, Progression', () => {
+    const el = mount(false);
+    const doors = [...el.querySelectorAll('header > a, header > button')];
+    expect(doors.map((door) => (door.hasAttribute('data-friends-door') ? 'Amis' : door.getAttribute('aria-label')))).toEqual([
+      'Carte des amis',
+      'Amis',
+      'Créer un lien de partage',
+      'Nouvelle conversation',
+      'Ma Légende — badges, niveau et Flamme',
+    ]);
+    expect(doors).toHaveLength(LIST_HEADER_DOORS);
+    doors.forEach((door) => expect(door.className).toContain('size-11'));
+  });
+
+  test('la carte mène aux positions partagées, les amis à la vue Amis', () => {
+    const el = mount(false);
+    expect(el.querySelector('a[data-list-map]')?.getAttribute('href')).toBe('/positions');
+    expect(el.querySelector('a[data-friends-door]')?.getAttribute('href')).toBe('/discover');
   });
 });
 

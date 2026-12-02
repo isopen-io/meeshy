@@ -31,6 +31,12 @@ class NotificationService: UNNotificationServiceExtension {
         let budget = NSEBudget(start: Date())
         let delivery = NSEDelivery(handler: contentHandler)
         self.delivery = delivery
+        // #18942 — sans compte actif (déconnexion dont la fermeture serveur n'est pas encore
+        // partie), rien du compte quitté ne se montre ni ne se dépose : libellé neutre, aussitôt.
+        guard NSEAttachmentPolicy.hasActiveAccount(Self.activeAccountId()) else {
+            delivery.deliver(Self.signedOutContent(from: request.content))
+            return
+        }
         // #10507 — « reçue » : déposée dans la boîte du groupe d'app, sans réseau.
         if let received = SocialNotificationEvents.event(.received, userInfo: request.content.userInfo) {
             SocialNotificationInbox.shared.append(received)
@@ -273,6 +279,20 @@ class NotificationService: UNNotificationServiceExtension {
         return NSEAttachmentPolicy.withdrawing(content, neutralBody: neutralBody)
     }
 
+    private static func activeAccountId() -> String? {
+        UserDefaults(suiteName: "group.me.meeshy.apps")?.string(forKey: "meeshy_active_user_id")
+    }
+
+    private static func signedOutContent(from original: UNNotificationContent) -> UNNotificationContent {
+        let neutralBody = NSLocalizedString(
+            NSEAttachmentPolicy.signedOutBannerLocKey,
+            bundle: InterfaceLanguageResolver.bundle(),
+            comment: ""
+        )
+        let content = (original.mutableCopy() as? UNMutableNotificationContent) ?? UNMutableNotificationContent()
+        return NSEAttachmentPolicy.signedOut(content, neutralBody: neutralBody)
+    }
+
     private static func finalContent(
         from content: UNMutableNotificationContent,
         result: NSEEnrichmentResult,
@@ -302,6 +322,7 @@ class NotificationService: UNNotificationServiceExtension {
         switch rawType {
         // Messaging — quick reply + mark as read
         case "new_message",
+             "voicemail",
              "message_reply",
              "reply",
              "message_forwarded",
@@ -525,10 +546,13 @@ class NotificationService: UNNotificationServiceExtension {
 
         let type = userInfo["type"] as? String ?? ""
         guard NotificationPayloadHelpers.isDeliveryReceiptType(type) else { return }
+        // #21308 — l'accusé part au nom du compte que le push vise, ou ne part pas.
+        guard let owner = NSEDataSync.pushOwner(for: userInfo) else { return }
 
         NSEDataSync.postDeliveryReceipt(
             conversationId: conversationId,
-            messageId: messageId
+            messageId: messageId,
+            as: owner
         )
     }
 
@@ -544,7 +568,7 @@ class NotificationService: UNNotificationServiceExtension {
     /// and friend requests all carry the actor's avatar in `imageURL`, so the
     /// Communication path renders them with the same WhatsApp/Telegram style.
     private static let communicationTypes: Set<String> = [
-        "new_message", "message_reply", "reply", "message_forwarded",
+        "new_message", "voicemail", "message_reply", "reply", "message_forwarded",
         "new_conversation", "new_conversation_direct", "new_conversation_group", "added_to_conversation",
         "message_reaction", "mention", "user_mentioned",
         "missed_call", "call_ended", "call_declined", "call_recording_ready",

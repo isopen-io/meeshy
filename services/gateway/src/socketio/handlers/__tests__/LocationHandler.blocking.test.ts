@@ -154,12 +154,6 @@ function makeWorld({
     [CAROL_SOCKET, CAROL],
     [DAVE_SOCKET, DAVE],
   ]);
-  const userSockets = new Map<string, Set<string>>([
-    [ALICE, new Set([ALICE_SOCKET])],
-    [BOB, new Set([BOB_SOCKET])],
-    [CAROL, new Set([CAROL_SOCKET])],
-    [DAVE, new Set([DAVE_SOCKET])],
-  ]);
 
   const handler = new LocationHandler({
     io,

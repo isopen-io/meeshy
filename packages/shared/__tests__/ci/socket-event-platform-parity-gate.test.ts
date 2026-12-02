@@ -182,6 +182,14 @@ const ASYMETRIES: readonly {
     ],
   },
   {
+    absents: ['android', 'ios'],
+    raison:
+      "le SONDAGE dans un message (#12638) : le web porte le premier lot client (#12639 — la bulle, le vote, "
+      + 'la feuille des résultats en direct). iOS et Android ont leurs lots clients ouverts sous le même '
+      + "milestone ; d'ici là ils relisent `GET /conversations/:id/messages/:messageId/poll`.",
+    events: ['poll:closed', 'poll:voted'],
+  },
+  {
     absents: ['ios'],
     raison:
       "`error` était dans la famille d'au-dessus — « surfaces que le WEB SEUL porte » — et c'était FAUX "
@@ -254,6 +262,16 @@ const ASYMETRIES: readonly {
       + 'le MÊME canal (`notification:new`), jamais ce nom brut, pour éviter la même double bannière. Suivi : '
       + '#20544, #20540.',
     events: ['location:blood-proximity'],
+  },
+  {
+    absents: ['ios'],
+    raison:
+      "`group-challenge:progressed` — le défi de groupe de la semaine a avancé dans une conversation (#21222). "
+      + "Invalidation pure (`{ conversationId, weekKey }`) émise dans la room de la conversation ; le web relit la "
+      + "semaine ouverte (`lib/api/game-state-live.ts`), Android aussi (`GroupChallengeLiveBinding`, #21257). iOS "
+      + "n'a pas encore de lecteur : l'écouteur se pose sur sa section « Défi du groupe ». Retard, pas décision : "
+      + 'suivi par #21256.',
+    events: ['group-challenge:progressed'],
   },
 ];
 

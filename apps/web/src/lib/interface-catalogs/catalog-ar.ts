@@ -8,6 +8,8 @@ import arVerifyEmail from './catalog-ar-verify-email';
 import arDevicePush from './catalog-ar-device-push';
 import arPassword from './catalog-ar-password';
 import arAccounts from './catalog-ar-accounts';
+import arFriends from './catalog-ar-friends';
+import arSettingsStrata from './catalog-ar-settings-strata';
 import arCall from './catalog-ar-call';
 import arRowActions from './catalog-ar-row-actions';
 import arEngagement from './catalog-ar-engagement';
@@ -32,6 +34,7 @@ import arEphemeral from './catalog-ar-ephemeral';
 import arWriteRestriction from './catalog-ar-write-restriction';
 import arConversationCard from './catalog-ar-conversation-card';
 import arContentCard from './catalog-ar-content-card';
+import arContentOrigin from './catalog-ar-content-origin';
 import arStoriesMine from './catalog-ar-stories-mine';
 import arContactCard from './catalog-ar-contact-card';
 import arQuote from './catalog-ar-quote';
@@ -79,7 +82,7 @@ const ar = {
   'reels.offline.cold': 'سيتم تحميل الريلز عند عودة الاتصال.',
   'reels.action.like': 'إعجاب',
   'reels.action.bookmark': 'حفظ',
-  'reels.action.share': 'مشاركة',
+  'reels.action.share': 'إرسال',
   'reels.sound.on': 'تشغيل الصوت',
   'reels.sound.off': 'كتم الصوت',
   'reels.play': 'تشغيل الريل',
@@ -118,7 +121,7 @@ const ar = {
   'feed.post.action.comment': 'تعليق',
   'feed.post.action.repost': 'إعادة النشر',
   'feed.post.action.bookmark': 'حفظ',
-  'feed.post.action.share': 'مشاركة',
+  'feed.post.action.share': 'إرسال',
   'feed.post.media.video': 'فيديو',
   'feed.post.media.audio': 'صوت',
   'feed.post.media.previous': 'الوسائط السابقة',
@@ -225,6 +228,8 @@ const ar = {
   ...arPassword,
   ...arDevicePush,
   ...arAccounts,
+  ...arFriends,
+  ...arSettingsStrata,
   ...arCall,
   ...arRowActions,
   ...arEngagement,
@@ -262,7 +267,6 @@ const ar = {
   'root.menu.links': 'روابطي',
   'root.menu.notifications': 'الإشعارات',
   'root.menu.calls': 'المكالمات',
-  'root.menu.discover': 'اكتشاف',
   'root.menu.communities': 'المجتمعات',
   'root.menu.settings': 'الإعدادات',
   'root.menu.profile': 'الملف الشخصي',
@@ -477,11 +481,9 @@ const ar = {
   'settings.notifications.title': 'الإشعارات',
   'settings.notif.sounds': 'الأصوات',
   'settings.notif.more_options': 'المزيد من الخيارات',
-  'settings.section.data': 'البيانات',
   'settings.media': 'الوسائط',
   'settings.messages': 'الرسائل',
   'settings.export_data': 'تصدير بياناتي',
-  'settings.section.tools': 'الأدوات',
   'settings.tools.progression': 'أسطورتي',
   'settings.tools.game': 'اللعبة',
   'settings.section.about': 'حول',
@@ -587,13 +589,8 @@ const ar = {
   'calls.loading': 'جارٍ تحميل سجل المكالمات',
   'calls.allLoaded': 'تم تحميل كل مكالمات الأشهر الثلاثة الأخيرة',
 
-  'discover.tabs': 'أقسام الاكتشاف',
-  'discover.tab.discover': 'اكتشاف',
-  'discover.tab.requests': 'الطلبات',
   'discover.tab.blocked': 'المحظورون',
   'discover.tab.circles': 'الدوائر',
-  'discover.tab.requests.count.one': 'الطلبات، {count} طلب وارد',
-  'discover.tab.requests.count.other': 'الطلبات، {count} طلبات واردة',
   'discover.invite.title': 'دعوة عبر البريد الإلكتروني',
   'discover.invite.placeholder': 'عنوان البريد الإلكتروني',
   'discover.invite.send': 'إرسال',
@@ -617,12 +614,7 @@ const ar = {
   'discover.connection.blocked': 'محظور',
   'discover.connection.acceptLabel': 'قبول طلب {name}',
   'discover.connection.rejectLabel': 'رفض طلب {name}',
-  'discover.requests.filters': 'تصفية الطلبات',
-  'discover.requests.received': 'الواردة',
-  'discover.requests.sent': 'المرسلة',
   'discover.requests.cancel': 'إلغاء',
-  'discover.requests.empty.received.title': 'لا توجد طلبات واردة',
-  'discover.requests.empty.sent.title': 'لا توجد طلبات مرسلة',
   'discover.blocked.unblock': 'إلغاء الحظر',
   'discover.blocked.unblockLabel': 'إلغاء حظر {name}',
   'discover.blocked.confirm.title': 'إلغاء الحظر؟',
@@ -650,8 +642,6 @@ const ar = {
   'discover.announce.offline': 'غير متصل: لم يُرسَل شيء.',
 
 
-  'a11y.floating.rung.discover.requests.one': 'اكتشاف، {count} طلب وارد',
-  'a11y.floating.rung.discover.requests.other': 'اكتشاف، {count} طلبات واردة',
   'a11y.floating.rung.game.chest-ready': 'أسطورتي، العطيّة جاهزة',
   'a11y.floating.rung.game.flame-at-risk': 'أسطورتي، اللهب في خطر',
   'a11y.floating.rung.game.both': 'أسطورتي، العطيّة جاهزة، اللهب في خطر',
@@ -774,6 +764,7 @@ const ar = {
   'story.studio.failure.rateLimited': 'منشورات كثيرة دفعة واحدة — أعد المحاولة بعد لحظة.',
   'story.studio.failure.onlyUnlinked': 'عدد كبير من الأشخاص الذين اخترتهم ليست لهم أي صلة بك بعد اليوم. أزلهم من القائمة، أو أعد المحاولة غدًا.',
   'story.studio.failure.refused': 'تم رفض النشر.',
+  'story.studio.failure.mediaExpired': 'انتهت صلاحية هذه الوسائط على الخادم: ضعها من جديد.',
   'story.studio.failure.unavailable': 'الخادم غير متاح.',
   'story.studio.text.add': 'إضافة نص',
   'story.studio.object.text': 'نص {index}',
@@ -889,7 +880,7 @@ const ar = {
   'story.viewer.repost': 'إعادة نشر',
   'story.viewer.repostOf': 'أُعيد نشره من @{handle}',
   'story.action.views': 'المشاهدات',
-  'story.action.share': 'مشاركة',
+  'story.action.share': 'إرسال',
   'story.action.save': 'حفظ',
   'story.action.comments': 'التعليقات',
   'story.action.translations': 'الترجمات',
@@ -1081,9 +1072,9 @@ const ar = {
   ...arMessageCard,
   ...arConversationCard,
   ...arContentCard,
+  ...arContentOrigin,
   ...arStoriesMine,
   'settings.tools.sounds': 'أصواتي',
-  'settings.section.packs': 'الحزم والتنزيلات',
   'settings.packs.shop': 'المتجر',
   ...arContactCard,
   ...arQuote,

@@ -305,6 +305,7 @@ describe('emitConversationPreviewUpdate', () => {
         width: null,
         height: null,
         pageCount: null,
+        audioKind: null,
         // #7594 — texte alternatif (aucun ici) et protection propre de la pièce.
         alt: null,
         isViewOnce: false,
@@ -355,6 +356,7 @@ describe('emitConversationPreviewUpdate', () => {
         width: null,
         height: null,
         pageCount: null,
+        audioKind: null,
         alt: null,
         isViewOnce: false,
         isBlurred: false,

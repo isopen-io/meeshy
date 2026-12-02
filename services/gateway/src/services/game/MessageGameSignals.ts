@@ -20,7 +20,7 @@
  * jour et de son duo actif) : un message ordinaire ne paie ni détection de langue ni lecture de pair.
  *
  * **Une conversation chiffrée de bout en bout ne nourrit AUCUN signal de langue** (conformité E-3, #9224) : ni
- * les défis de langue, ni l'Atlas. Le serveur n'y voit pas le texte.
+ * les défis de langue, ni l'Atlas, ni le défi de groupe de langue (#21145). Le serveur n'y voit pas le texte.
  *
  * Aucune règle n'est réécrite ici : les barèmes et la décision d'éligibilité viennent de `GameAbuseGuard`, les
  * paliers de `MissionService`. Chaque branche est isolée — l'échec d'un signal ne retient pas les autres, et
@@ -38,6 +38,7 @@ import { GAME_BONUS_AXIS, type MissionService } from './MissionService';
 import { addDays } from '@meeshy/shared/utils/game/day-prng';
 import type { MissionFactSignal } from '@meeshy/shared/utils/game/missions';
 import { dayKeyOf } from './gameClock';
+import type { GroupChallengeService } from './GroupChallengeService';
 import { baseLanguage, translatorLanguageDetector, type LanguageDetector } from './serverLanguage';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 
@@ -69,6 +70,8 @@ export type MessageGameSignalsDeps = {
   readonly guard?: GameAbuseGuard;
   readonly atlas?: Pick<AtlasService, 'recordMessage' | 'conversationIsEncrypted'>;
   readonly detectLanguage?: LanguageDetector;
+  /** Le défi de groupe de la semaine (#21145) : « messages dans une autre langue » se compte ici, jamais en chiffré. */
+  readonly groupChallenges?: Pick<GroupChallengeService, 'awaitedSignal' | 'recordGesture'>;
 };
 
 const LANGUAGE_FACTS: readonly MissionFactSignal[] = ['foreign-language-message', 'reply-in-their-language'];
@@ -193,6 +196,12 @@ export class MessageGameSignals {
     return new Set([...missions.map((m) => m.signal), ...(duo?.signal ? [duo.signal] : [])]);
   }
 
+  /** Le signal qu'attend le défi de groupe de cette conversation ; `null` sans défi, et si la lecture tombe. */
+  private async groupAwaitedSignal(conversationId: string, now: Date): Promise<string | null> {
+    if (this.deps.groupChallenges === undefined) return null;
+    return this.deps.groupChallenges.awaitedSignal(conversationId, now).catch(() => null);
+  }
+
   /** Le seul autre membre inscrit d'une conversation à deux, `null` sinon. */
   private async onlyPeer(conversationId: string, senderUserId: string): Promise<string | null> {
     const members = await this.prisma.participant.findMany({
@@ -235,9 +244,21 @@ export class MessageGameSignals {
       }
     }
 
-    if (own === '' || !LANGUAGE_FACTS.some((signal) => pending.has(signal)) || !input.content) return;
+    const groupAwaits = (await this.groupAwaitedSignal(input.conversationId, now)) === 'foreign-language-message';
+    if (own === '' || !(groupAwaits || LANGUAGE_FACTS.some((signal) => pending.has(signal))) || !input.content) return;
     const written = await this.detectLanguage(input.content);
     if (written === null || written === own) return;
+    const group = this.deps.groupChallenges;
+    if (groupAwaits && group !== undefined) {
+      await this.isolated('group challenge language', () =>
+        group.recordGesture({
+          userId: input.senderUserId,
+          conversationId: input.conversationId,
+          signal: 'foreign-language-message',
+          now,
+        }),
+      );
+    }
     if (pending.has('foreign-language-message')) await emit('foreign-language-message');
     const quoted = input.quotedAuthorUserId;
     if (pending.has('reply-in-their-language') && input.replyToId !== null && quoted !== null && quoted !== input.senderUserId) {

@@ -129,6 +129,54 @@ export function selectOnboardingSuggestions(params: {
     }));
 }
 
+export async function findGlobalConversationId(prisma: Pick<PrismaClient, 'conversation'>): Promise<string | null> {
+  const conversation = await prisma.conversation.findUnique({
+    where: { identifier: GLOBAL_CONVERSATION_IDENTIFIER },
+    select: { id: true },
+  });
+  return conversation?.id ?? null;
+}
+
+/**
+ * Les comptes qui ont écrit dans le salon global sur la fenêtre d'onboarding,
+ * du plus récent au plus ancien, lus sur un nombre BORNÉ de messages. Écrire
+ * dans Global est un acte public que tout membre du salon lit déjà : ce n'est
+ * ni `isOnline` ni `lastActiveAt`. Site unique pour l'onboarding (#7729) et le
+ * repli des suggestions d'amis (#21314).
+ */
+export async function recentGlobalRoomSenderIds(
+  prisma: Pick<PrismaClient, 'message' | 'participant'>,
+  params: { globalConversationId: string; now: Date; excludedUserId: string },
+): Promise<string[]> {
+  const { globalConversationId, now, excludedUserId } = params;
+  const recent = await prisma.message.findMany({
+    where: {
+      conversationId: globalConversationId,
+      messageSource: 'user',
+      deletedAt: null,
+      createdAt: { gte: new Date(now.getTime() - ONBOARDING_WINDOW_DAYS * DAY_MS) },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: GLOBAL_SENDERS_SCAN,
+    select: { senderId: true },
+  });
+  const participantIds = [...new Set(recent.map((row) => row.senderId))];
+  if (participantIds.length === 0) return [];
+
+  const participants = await prisma.participant.findMany({
+    where: { id: { in: participantIds } },
+    select: { id: true, userId: true },
+  });
+  const userIdByParticipant = new Map(participants.map((p) => [p.id, p.userId]));
+  return [
+    ...new Set(
+      participantIds
+        .map((id) => userIdByParticipant.get(id))
+        .filter((id): id is string => Boolean(id) && id !== excludedUserId),
+    ),
+  ];
+}
+
 const USER_STATE_SELECT = {
   id: true,
   createdAt: true,
@@ -331,11 +379,7 @@ export class OnboardingService {
   }
 
   private async globalConversationId(): Promise<string | null> {
-    const conversation = await this.prisma.conversation.findUnique({
-      where: { identifier: GLOBAL_CONVERSATION_IDENTIFIER },
-      select: { id: true },
-    });
-    return conversation?.id ?? null;
+    return findGlobalConversationId(this.prisma);
   }
 
   /**
@@ -381,32 +425,7 @@ export class OnboardingService {
     now: Date;
   }): Promise<OnboardingSuggestion[]> {
     const { user, ageClass, globalConversationId, now } = params;
-    const recent = await this.prisma.message.findMany({
-      where: {
-        conversationId: globalConversationId,
-        messageSource: 'user',
-        deletedAt: null,
-        createdAt: { gte: new Date(now.getTime() - ONBOARDING_WINDOW_DAYS * DAY_MS) },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: GLOBAL_SENDERS_SCAN,
-      select: { senderId: true },
-    });
-    const participantIds = [...new Set(recent.map((row) => row.senderId))];
-    if (participantIds.length === 0) return [];
-
-    const participants = await this.prisma.participant.findMany({
-      where: { id: { in: participantIds } },
-      select: { id: true, userId: true },
-    });
-    const userIdByParticipant = new Map(participants.map((p) => [p.id, p.userId]));
-    const candidateIds = [
-      ...new Set(
-        participantIds
-          .map((id) => userIdByParticipant.get(id))
-          .filter((id): id is string => Boolean(id) && id !== user.id),
-      ),
-    ];
+    const candidateIds = await recentGlobalRoomSenderIds(this.prisma, { globalConversationId, now, excludedUserId: user.id });
     if (candidateIds.length === 0) return [];
 
     const [rows, requests] = await Promise.all([

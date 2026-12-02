@@ -7,6 +7,7 @@ import { LEGACY_CACHE_NAMESPACE, SW_RUNTIME_CACHES, WORKBOX_PRECACHE_PREFIX } fr
 import {
   commitOf,
   createAppUpdateController,
+  readServedRevision,
   SKIP_WAITING_MESSAGE,
   SW_SCRIPT_URL,
   SW_UPDATE_AVAILABLE_EVENT,
@@ -519,5 +520,22 @@ describe('la lecture de /build-info.json (#12654)', () => {
     expect(commitOf('<!doctype html>')).toBeNull();
     expect(commitOf(null)).toBeNull();
     expect(commitOf({})).toBeNull();
+  });
+
+  test('se lit en priorité basse, hors cache : la vérification de fond ne dispute pas le réseau à l’interface', async () => {
+    const calls: Array<{ readonly url: string; readonly init: RequestInit | undefined }> = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), init });
+      return new Response(JSON.stringify({ build: { commit: 'abc123' } }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      expect(await readServedRevision()).toBe('abc123');
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.init?.priority).toBe('low');
+    expect(calls[0]?.init?.cache).toBe('no-store');
   });
 });

@@ -13,6 +13,7 @@ import me.meeshy.sdk.model.game.LeaguePseudonymRequest
 import me.meeshy.sdk.model.game.ShowcaseOrderRequest
 import me.meeshy.sdk.model.game.ShowcaseVisibilityRequest
 import me.meeshy.sdk.model.game.FrameAtmosphereRequest
+import me.meeshy.sdk.model.game.GroupChallengeChooseRequest
 import me.meeshy.sdk.model.game.PhotoInvitationsRequest
 import me.meeshy.sdk.model.game.PhotoMomentsRequest
 import retrofit2.Response
@@ -156,4 +157,15 @@ interface GameApi {
     /** Signale des étapes IMMORTALISÉES : leurs identifiants seuls, 64 au plus, idempotent. */
     @POST("me/game/photo-moments/kept")
     suspend fun markPhotoMomentsKept(@Body body: PhotoMomentsRequest): Response<ApiResponse<JsonElement>>
+
+    /** La semaine du défi d'un groupe (#21074) : proposés et choisi, sans nommer personne. */
+    @GET("me/game/group-challenges/{conversationId}")
+    suspend fun groupChallengeWeek(@Path("conversationId") conversationId: String): Response<ApiResponse<JsonElement>>
+
+    /** Choisir le défi de la semaine d'un groupe (#21074). Le refus 409 `GROUP_CHALLENGE_NOT_ALLOWED` se lit sur la [Response]. */
+    @POST("me/game/group-challenges/{conversationId}/choose")
+    suspend fun chooseGroupChallenge(
+        @Path("conversationId") conversationId: String,
+        @Body body: GroupChallengeChooseRequest,
+    ): Response<ApiResponse<JsonElement>>
 }

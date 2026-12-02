@@ -217,3 +217,45 @@ enum DailyGestureLimitNotice {
         return true
     }
 }
+
+// MARK: - Une publication que la modération retient (#10325)
+
+/// Le motif d'un refus de rouvrir ou de republier une publication, dans la
+/// langue de l'app : tenue hors ligne par la modération, republication plus
+/// large que sa source, ou source qui n'est plus servie. Le texte de la
+/// passerelle n'est jamais montré.
+enum PostAvailabilityNotice {
+
+    static func text(for refusal: PostAvailabilityRefusal) -> String {
+        switch refusal {
+        case .moderationHeld:
+            return String(localized: "post.availability.moderation_held",
+                          defaultValue: "Mise hors ligne par la modération : son audience ne peut plus être élargie.",
+                          bundle: .main)
+        case .repostAudienceBroader:
+            return String(localized: "post.availability.repost_broader",
+                          defaultValue: "Une republication ne peut pas être vue par plus de monde que l’original.",
+                          bundle: .main)
+        case .sourceUnavailable:
+            return String(localized: "post.availability.source_unavailable",
+                          defaultValue: "Cette publication n’est plus disponible.",
+                          bundle: .main)
+        }
+    }
+
+    /// Le motif quand `error` est un refus de disponibilité ; `nil` sinon.
+    static func refusalText(_ error: Error) -> String? {
+        PostAvailabilityRefusal.from(error).map { text(for: $0) }
+    }
+
+    /// Le message à montrer pour un échec d'édition ou de republication : la
+    /// limite du jour, puis le motif de disponibilité, puis `fallback`.
+    static func message(for error: Error, otherwise fallback: String) -> String {
+        DailyGestureLimitNotice.refusalText(error) ?? refusalText(error) ?? fallback
+    }
+
+    /// Montre `message(for:otherwise:)` : un seul toast.
+    static func showError(_ error: Error, otherwise fallback: String, toasts: FeedbackToastSurfacing = FeedbackToastManager.shared) {
+        toasts.showError(message(for: error, otherwise: fallback))
+    }
+}

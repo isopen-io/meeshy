@@ -32,10 +32,10 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), info: jest.fn(), warn: jest.fn(), debug: jest.fn() }) },
 }));
 
-// Mock @meeshy/shared/types/socketio-events so ROOMS and SERVER_EVENTS are available
+// #21177 bis — double PARTIEL : prolonge le vrai module (ROOMS.post) plutôt
+// que de le réécrire (CLAUDE.md gateway § « Un double PARTIEL … perd … »).
 jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: { USER_PREFERENCES_UPDATED: 'user:preferences-updated' },
-  ROOMS: { user: (id: string) => `user:${id}` },
+  ...(jest.requireActual('@meeshy/shared/types/socketio-events') as object),
 }));
 
 // Mock the auth middleware — we control req.auth directly in buildApp.

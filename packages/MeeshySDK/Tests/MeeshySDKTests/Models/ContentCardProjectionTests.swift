@@ -49,6 +49,46 @@ struct ContentCardProjectionTests {
         #expect(original.text == "Hola a todos")
     }
 
+    // MARK: - Versions du texte (#21306 : la zone du bas propose l'original et les autres langues)
+
+    @Test func textVersions_sayWhichLanguageIsServed_andKeepTheOriginal() throws {
+        let served = try card(Self.spanish, preferredLanguages: ["de", "en"])
+        #expect(served.textVersions.servedLanguage == "en")
+        #expect(served.textVersions.originalLanguage == "es")
+        #expect(served.textVersions.text(in: "es") == "Hola a todos")
+        #expect(served.textVersions.text(in: "EN") == "Hello everyone")
+        #expect(served.textVersions.languages == ["en"])
+    }
+
+    @Test func textVersions_withoutAMatchingTranslation_serveTheOriginalLanguage() throws {
+        let original = try card(Self.spanish, preferredLanguages: ["de"])
+        #expect(original.textVersions.servedLanguage == "es")
+        #expect(original.textVersions.text(in: "de") == nil)
+    }
+
+    // MARK: - La langue choisie sur le MESSAGE (#21305 : la carte n'a plus de drapeaux à elle)
+
+    @Test func shownText_withoutAChosenLanguage_isThePrismText() throws {
+        let served = try card(Self.spanish, preferredLanguages: ["de", "en"])
+        #expect(served.shownText(in: nil) == "Hello everyone")
+    }
+
+    @Test func shownText_inTheChosenLanguage_isThatVersion() throws {
+        let served = try card(Self.spanish, preferredLanguages: ["de", "en"])
+        #expect(served.shownText(in: "ES") == "Hola a todos")
+    }
+
+    @Test func shownText_inALanguageTheContentDoesNotHave_staysThePrismText() throws {
+        let served = try card(Self.spanish, preferredLanguages: ["de", "en"])
+        #expect(served.shownText(in: "ja") == "Hello everyone")
+    }
+
+    @Test func textVersions_ofAContentWithoutText_areEmpty() throws {
+        let silent = try card(#""type":"REEL""#)
+        #expect(silent.textVersions.original == nil)
+        #expect(silent.textVersions.languages.isEmpty)
+    }
+
     @Test func init_blankText_isNoText() throws {
         let blank = try card(#""type":"POST","content":"   ""#)
         #expect(blank.text == nil)
@@ -127,6 +167,30 @@ struct ContentCardProjectionTests {
         #expect(!bare.isBookmarkedByMe)
     }
 
+    @Test func init_likedByMe_isTheReadersOwn_andAbsentMeansNotLiked() throws {
+        #expect(try card(#""type":"POST","content":"x","isLikedByMe":true"#).isLikedByMe)
+        #expect(!(try card(#""type":"POST","content":"x""#).isLikedByMe))
+    }
+
+    @Test func init_viewedByMe_isSeen_notSeen_orUnknownWhenTheGatewaySaysNothing() throws {
+        #expect(try card(#""type":"POST","content":"x","isViewedByMe":true"#).isViewedByMe == true)
+        #expect(try card(#""type":"POST","content":"x","isViewedByMe":false"#).isViewedByMe == false)
+        #expect(try card(#""type":"POST","content":"x""#).isViewedByMe == nil)
+    }
+
+    @Test func init_ownerId_isTheLinkedPostsAuthor() throws {
+        #expect(try card(#""type":"POST","content":"x""#).ownerId == "6ada27bf28983c39d9838be9")
+    }
+
+    // MARK: - Graine du visuel sans média
+
+    @Test func init_imagerSeed_isDrawnFromThePostId_neverFromItsText() throws {
+        let one = try card(#""type":"POST","content":"Un texte""#)
+        let other = try card(#""type":"POST","content":"Un tout autre texte""#)
+        #expect(one.imagerSeed == PublicationVisualSeed(publicationId: "66f0c0ffee0000000000c0de"))
+        #expect(other.imagerSeed == one.imagerSeed)
+    }
+
     // MARK: - Republication
 
     @Test func init_bareRepost_showsTheOriginal_withTheLinkedPostsCounters() throws {
@@ -138,6 +202,8 @@ struct ContentCardProjectionTests {
         #expect(repost.media?.kind == .video)
         #expect(repost.media?.aspectRatio == ContentCard.portraitAspectRatio)
         #expect(repost.stats.views == 3)
+        #expect(repost.ownerId == "6ada27bf28983c39d9838be9")
+        #expect(repost.imagerSeed == PublicationVisualSeed(publicationId: "66f0c0ffee0000000000beef"))
     }
 
     @Test func init_quoteWithItsOwnText_showsItsOwnText() throws {

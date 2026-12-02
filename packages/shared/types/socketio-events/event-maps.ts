@@ -21,6 +21,7 @@ import type {
 import type { AdminMetricsSubscribeAck, HostMetricsSample } from '../admin-ops.js';
 import type { ConversationEngagementSnapshot, PostEngagementSnapshot } from '../engagement-scale.js';
 import type { GameMissionsUpdatedEventData, GameUpdatedEventData } from '../game-sync.js';
+import type { GroupChallengeProgressedEventData } from '../game-group-challenge.js';
 import type { ProfileUpdatedEventData } from '../own-profile-sync.js';
 import type { ContentCaptureAck, ContentCaptureReportInput } from '../content-capture.js';
 // Import pour les événements sociaux (posts, stories, statuts, commentaires)
@@ -228,6 +229,7 @@ import type { SleepClearedEventData, SleepUpdatedEventData } from '../sleep.js';
 import type { MotionClearedEventData, MotionUpdatedEventData } from '../motion.js';
 import type { BloodDistanceClearedEventData, BloodDistanceUpdatedEventData } from '../blood-distance.js';
 import type { FallClearedEventData, FallDetectedEventData } from '../fall-detection.js';
+import type { PollClosedEventData, PollVotedEventData } from '../poll.js';
 import type { BloodMovedEventData, BloodProximityEventData } from '../blood-location.js';
 import type { ContactExchangeReceivedEventData } from '../contact-exchange.js';
 import type {
@@ -369,6 +371,7 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.ENGAGEMENT_POST_UPDATED]: (data: PostEngagementSnapshot) => void;
   [SERVER_EVENTS.GAME_UPDATED]: (data: GameUpdatedEventData) => void;
   [SERVER_EVENTS.GAME_MISSIONS_UPDATED]: (data: GameMissionsUpdatedEventData) => void;
+  [SERVER_EVENTS.GROUP_CHALLENGE_PROGRESSED]: (data: GroupChallengeProgressedEventData) => void;
   [SERVER_EVENTS.USER_STATUS]: (data: UserStatusEvent) => void;
   [SERVER_EVENTS.PRESENCE_SNAPSHOT]: (data: PresenceSnapshotEventData) => void;
   [SERVER_EVENTS.CONVERSATION_JOINED]: (data: ConversationParticipationEventData) => void;
@@ -465,6 +468,8 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.BLOOD_DISTANCE_CLEARED]: (data: BloodDistanceClearedEventData) => void;
   [SERVER_EVENTS.FALL_DETECTED]: (data: FallDetectedEventData) => void;
   [SERVER_EVENTS.FALL_CLEARED]: (data: FallClearedEventData) => void;
+  [SERVER_EVENTS.POLL_VOTED]: (data: PollVotedEventData) => void;
+  [SERVER_EVENTS.POLL_CLOSED]: (data: PollClosedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_CHANGED]: (data: SharedLocationChangedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_ENDED]: (data: SharedLocationEndedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_OWN_CHANGED]: (data: SharedLocationOwnChangedEventData) => void;

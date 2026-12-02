@@ -5,6 +5,7 @@ import { enhancedLogger } from '../utils/logger-enhanced';
 import { hashPassword } from '../utils/password-hash';
 import { clearPendingTwoFactor } from './auth/pending-two-factor';
 import { eraseAddressBookOf } from './ContactDirectoryService';
+import { eraseAccountScopedRowsOf } from './accountScopedErasure';
 import { purgeGameData, type GamePurgeSummary } from './game/GamePurge';
 import { eraseSharedTranslationsOfAccount } from './messaging/sharedTranslationErasure';
 import { purgePackData, type PackFileStore, type PackPurgeSummary } from './packs/PackPrivacy';
@@ -49,6 +50,8 @@ export type AccountPurgeSummary = {
    * une demande en attente restait dans la boîte de l'autre, son message compris.
    */
   readonly friendRequestsDeleted: number;
+  /** Le journal des suggestions d'amis (#21314), comme lecteur et comme personne proposée. */
+  readonly friendSuggestionsDeleted: number;
   readonly contactJoinNoticesDeleted: number;
   readonly arrivalAnnouncementsDeleted: number;
   /** Les traductions PARTAGÉES (#9899) que les participants du compte avaient scellées pour les autres. */
@@ -71,6 +74,8 @@ export type AccountPurgeSummary = {
   readonly emailInvitationsDeleted: number;
   /** Ses demandes d'entrée en communauté (#19429) : chacune porte son pays d'arrivée. */
   readonly communityJoinRequestsDeleted: number;
+  /** Ses préférences, statistiques, jetons d'authentification, marques personnelles, rôles d'agent et paliers (#4225). */
+  readonly accountScopedRowsDeleted: number;
 };
 
 export type AccountPurgeOptions = {
@@ -151,7 +156,7 @@ export async function purgeAccountIsolatedData(
   options: AccountPurgeOptions = {},
 ): Promise<AccountPurgeSummary> {
   if (!isValidObjectId(userId)) throw new Error('INVALID_USER_ID');
-  const [sessions, pushTokens, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee, externalPeerHandles, profileAddresses, storyHighlights, profileLinkVisitDays, emailInvitations, communityJoinRequests] =
+  const [sessions, pushTokens, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, friendSuggestions, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee, externalPeerHandles, profileAddresses, storyHighlights, profileLinkVisitDays, emailInvitations, communityJoinRequests, accountScopedRows] =
     await Promise.all([
       prisma.userSession.deleteMany({ where: { userId } }),
       prisma.pushToken.deleteMany({ where: { userId } }),
@@ -160,6 +165,7 @@ export async function purgeAccountIsolatedData(
       prisma.pairInteractionDay.deleteMany({ where: { OR: [{ userLowId: userId }, { userHighId: userId }] } }),
       prisma.relationFeatureSetting.deleteMany({ where: { OR: [{ ownerId: userId }, { otherId: userId }] } }),
       prisma.friendRequest.deleteMany({ where: { OR: [{ senderId: userId }, { receiverId: userId }] } }),
+      prisma.friendSuggestion.deleteMany({ where: { OR: [{ userId }, { suggestedUserId: userId }] } }),
       // #10492 — les invités de ses liens sont révoqués AVANT la suppression :
       // la ligne emportait la marque d'une révocation différée, et ses invités
       // restaient actifs. Un lien dont la révocation échoue reste, fermé et
@@ -195,6 +201,8 @@ export async function purgeAccountIsolatedData(
       eraseSentInvitationsOf(prisma, userId),
       // #19429 : ses demandes d'entrée en communauté — son pays d'arrivée, et une demande qu'on accepterait après lui.
       prisma.communityJoinRequest.deleteMany({ where: { userId } }),
+      // #4225 : ce que seul ce compte lit, que la pierre tombale empêchait la cascade d'emporter.
+      eraseAccountScopedRowsOf(prisma, userId),
       // #13937 : l'historique de position du Sang et le journal de ses consultations partent avec le compte.
       prisma.bloodLocationPoint.deleteMany({ where: { ownerId: userId } }),
       prisma.bloodLocationConsultation.deleteMany({ where: { OR: [{ observedId: userId }, { observerId: userId }] } }),
@@ -211,6 +219,7 @@ export async function purgeAccountIsolatedData(
     pairInteractionDaysDeleted: pairInteractionDays.count,
     relationConsentsDeleted: relationConsents.count,
     friendRequestsDeleted: friendRequests.count,
+    friendSuggestionsDeleted: friendSuggestions.count,
     shareLinksDeleted: shareLinks.count,
     notificationsDeleted: notifications.count,
     addressBookContactsDeleted: addressBook.contactsDeleted,
@@ -228,18 +237,19 @@ export async function purgeAccountIsolatedData(
     profileLinkVisitDaysDeleted: profileLinkVisitDays,
     emailInvitationsDeleted: emailInvitations,
     communityJoinRequestsDeleted: communityJoinRequests.count,
+    accountScopedRowsDeleted: accountScopedRows,
   };
 
   logger.info(
     `[AccountPurge] user=${userId} sessions=${summary.sessionsDeleted} pushTokens=${summary.pushTokensDeleted} voiceProfile=${summary.voiceProfileDeleted} ` +
-      `relations=${summary.relationsDeleted} pairInteractionDays=${summary.pairInteractionDaysDeleted} relationConsents=${summary.relationConsentsDeleted} friendRequests=${summary.friendRequestsDeleted} shareLinks=${summary.shareLinksDeleted} notifications=${summary.notificationsDeleted} ` +
+      `relations=${summary.relationsDeleted} pairInteractionDays=${summary.pairInteractionDaysDeleted} relationConsents=${summary.relationConsentsDeleted} friendRequests=${summary.friendRequestsDeleted} friendSuggestions=${summary.friendSuggestionsDeleted} shareLinks=${summary.shareLinksDeleted} notifications=${summary.notificationsDeleted} ` +
       `addressBook=${summary.addressBookContactsDeleted} joinNotices=${summary.contactJoinNoticesDeleted} ` +
       `arrivalAnnouncements=${summary.arrivalAnnouncementsDeleted} sharedTranslations=${summary.sharedTranslationsDeleted} ` +
       `gameDuos=${summary.game.duosDeleted} ` +
       `packChoices=${packs.choicesDeleted} stickers=${packs.libraryDeleted} packSubmissions=${packs.submissionsDeleted} ` +
       `packsAnonymized=${packs.publishedAnonymized} packFiles=${packs.filesDeleted} packOwnerships=${packs.ownershipsDeleted} partnerProfiles=${packs.partnerProfilesDeleted} ` +
       `impressions=${readingTelemetry.impressions} engagements=${readingTelemetry.engagements} ` +
-      `views=${readingTelemetry.views} contentEvents=${readingTelemetry.contentEvents} callTelemetry=${callTelemetry} externalPeerHandles=${externalPeerHandles} profileAddresses=${profileAddresses} storyHighlights=${storyHighlights.count} profileLinkVisitDays=${profileLinkVisitDays} emailInvitations=${emailInvitations} communityJoinRequests=${communityJoinRequests.count}`
+      `views=${readingTelemetry.views} contentEvents=${readingTelemetry.contentEvents} callTelemetry=${callTelemetry} externalPeerHandles=${externalPeerHandles} profileAddresses=${profileAddresses} storyHighlights=${storyHighlights.count} profileLinkVisitDays=${profileLinkVisitDays} emailInvitations=${emailInvitations} communityJoinRequests=${communityJoinRequests.count} accountScopedRows=${accountScopedRows}`
   );
 
   return summary;

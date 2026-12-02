@@ -43,7 +43,7 @@ public sealed interface PushTapDestination {
 
     public companion object {
         private val CONVERSATION_TYPES = setOf(
-            "new_message", "message_reply", "reply", "story_reply",
+            "new_message", "message_reply", "reply", "story_reply", "voicemail",
             "message_edited", "message_deleted", "message_pinned", "message_forwarded",
             "user_mentioned", "mention", "message_reaction", "reaction",
             "translation_completed", "translation_ready", "transcription_completed",

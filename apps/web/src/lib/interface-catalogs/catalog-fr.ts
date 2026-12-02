@@ -18,6 +18,7 @@ import frEphemeral from './catalog-fr-ephemeral';
 import frWriteRestriction from './catalog-fr-write-restriction';
 import frConversationCard from './catalog-fr-conversation-card';
 import frContentCard from './catalog-fr-content-card';
+import frContentOrigin from './catalog-fr-content-origin';
 import frComposerAttach from './catalog-fr-composer-attach';
 import frThreadStates from './catalog-fr-thread-states';
 import frIdentity from './catalog-fr-identity';
@@ -28,6 +29,8 @@ import frVerifyEmail from './catalog-fr-verify-email';
 import frDevicePush from './catalog-fr-device-push';
 import frPassword from './catalog-fr-password';
 import frAccounts from './catalog-fr-accounts';
+import frFriends from './catalog-fr-friends';
+import frSettingsStrata from './catalog-fr-settings-strata';
 import frCall from './catalog-fr-call';
 import frRowActions from './catalog-fr-row-actions';
 import frEngagement from './catalog-fr-engagement';
@@ -92,7 +95,7 @@ const fr = {
   'reels.offline.cold': 'Les réels se chargeront dès le retour du réseau.',
   'reels.action.like': 'J’aime',
   'reels.action.bookmark': 'Enregistrer',
-  'reels.action.share': 'Partager',
+  'reels.action.share': 'Envoyer',
   'reels.sound.on': 'Activer le son',
   'reels.sound.off': 'Couper le son',
   'reels.play': 'Lire le réel',
@@ -214,6 +217,8 @@ const fr = {
   ...frPassword,
   ...frDevicePush,
   ...frAccounts,
+  ...frFriends,
+  ...frSettingsStrata,
   ...frCall,
   ...frRowActions,
   ...frEngagement,
@@ -251,7 +256,6 @@ const fr = {
   'root.menu.links': 'Mes liens',
   'root.menu.notifications': 'Notifications',
   'root.menu.calls': 'Appels',
-  'root.menu.discover': 'Découvrir',
   'root.menu.communities': 'Communautés',
   'root.menu.settings': 'Réglages',
   'root.menu.profile': 'Profil',
@@ -476,11 +480,9 @@ const fr = {
   'settings.notifications.title': 'Notifications',
   'settings.notif.sounds': 'Sons',
   'settings.notif.more_options': "Plus d'options",
-  'settings.section.data': 'Données',
   'settings.media': 'Médias',
   'settings.messages': 'Messages',
   'settings.export_data': 'Exporter mes données',
-  'settings.section.tools': 'Outils',
   'settings.tools.progression': 'Ma Légende',
   'settings.tools.game': 'Jeu',
   'settings.section.about': 'À propos',
@@ -586,13 +588,8 @@ const fr = {
   'calls.loading': 'Chargement du journal d’appels',
   'calls.allLoaded': 'Les appels des trois derniers mois sont tous chargés',
 
-  'discover.tabs': 'Rubriques de la découverte',
-  'discover.tab.discover': 'Découvrir',
-  'discover.tab.requests': 'Demandes',
   'discover.tab.blocked': 'Bloqués',
   'discover.tab.circles': 'Cercles',
-  'discover.tab.requests.count.one': 'Demandes, {count} reçue',
-  'discover.tab.requests.count.other': 'Demandes, {count} reçues',
   'discover.invite.title': 'Inviter par e-mail',
   'discover.invite.placeholder': 'Adresse e-mail',
   'discover.invite.send': 'Envoyer',
@@ -600,14 +597,14 @@ const fr = {
   'discover.invite.sendLabel': 'Envoyer l’invitation par e-mail',
   'discover.invite.sent': 'Invitation envoyée à {email}',
   'discover.invite.invalid': 'Cette adresse e-mail n’est pas valide.',
-  'discover.invite.conflict': 'Cette personne est déjà sur Meeshy : cherchez-la ci-dessous.',
-  'discover.invite.error': 'L’invitation n’a pas pu partir. Réessayez.',
-  'discover.invite.offline': 'Hors ligne : reconnectez-vous pour envoyer l’invitation.',
+  'discover.invite.conflict': 'Cette personne est déjà sur Meeshy : cherche-la ci-dessous.',
+  'discover.invite.error': 'L’invitation n’a pas pu partir. Réessaie.',
+  'discover.invite.offline': 'Hors ligne : reconnecte-toi pour envoyer l’invitation.',
   'discover.search.label': 'Rechercher un utilisateur Meeshy',
   'discover.search.clear': 'Effacer la recherche',
   'discover.search.searching': 'Recherche en cours',
   'discover.search.empty': 'Aucun utilisateur trouvé pour « {query} »',
-  'discover.search.error': 'La recherche n’a pas abouti. Vérifiez votre connexion.',
+  'discover.search.error': 'La recherche n’a pas abouti. Vérifie ta connexion.',
   'discover.connection.add': 'Ajouter',
   'discover.connection.addLabel': 'Ajouter {name}',
   'discover.connection.pending': 'En attente',
@@ -616,12 +613,7 @@ const fr = {
   'discover.connection.blocked': 'Bloqué',
   'discover.connection.acceptLabel': 'Accepter la demande de {name}',
   'discover.connection.rejectLabel': 'Refuser la demande de {name}',
-  'discover.requests.filters': 'Filtrer les demandes',
-  'discover.requests.received': 'Reçues',
-  'discover.requests.sent': 'Envoyées',
   'discover.requests.cancel': 'Annuler',
-  'discover.requests.empty.received.title': 'Aucune demande reçue',
-  'discover.requests.empty.sent.title': 'Aucune demande envoyée',
   'discover.blocked.unblock': 'Débloquer',
   'discover.blocked.unblockLabel': 'Débloquer {name}',
   'discover.blocked.confirm.title': 'Débloquer ?',
@@ -631,9 +623,9 @@ const fr = {
   'discover.unknown': 'Inconnu',
   'discover.allLoaded': 'Toute la liste est chargée',
   'discover.error.title': 'Cette liste n’a pas pu être chargée',
-  'discover.error.body': 'Vérifiez votre connexion puis réessayez.',
+  'discover.error.body': 'Vérifie ta connexion puis réessaie.',
   'discover.offline.title': 'Hors ligne',
-  'discover.offline.body': 'Vous voyez la liste du dernier chargement.',
+  'discover.offline.body': 'Tu vois la liste du dernier chargement.',
   'discover.offline.cold.body': 'La liste se chargera dès le retour du réseau.',
   'discover.retry': 'Réessayer',
   'discover.announce.accepted': 'Connexion acceptée',
@@ -657,8 +649,6 @@ const fr = {
      annoncer. La forme « Publications ajoutées : {count} » évite l'accord de
      pluriel dans les sept langues — un seul libellé pour 1 comme pour 12. */
 
-  'a11y.floating.rung.discover.requests.one': 'Découvrir, {count} demande reçue',
-  'a11y.floating.rung.discover.requests.other': 'Découvrir, {count} demandes reçues',
   'a11y.floating.rung.game.chest-ready': 'Ma Légende, Offrande prête',
   'a11y.floating.rung.game.flame-at-risk': 'Ma Légende, Flamme en danger',
   'a11y.floating.rung.game.both': 'Ma Légende, Offrande prête, Flamme en danger',
@@ -788,6 +778,7 @@ const fr = {
   'story.studio.failure.rateLimited': 'Trop de publications d’un coup — réessayez dans un instant.',
   'story.studio.failure.onlyUnlinked': 'Trop de personnes choisies n’ont encore aucun lien avec vous aujourd’hui. Retirez-les de la liste, ou réessayez demain.',
   'story.studio.failure.refused': 'Publication refusée.',
+  'story.studio.failure.mediaExpired': 'Ce média a expiré sur le serveur : posez-le de nouveau.',
   'story.studio.failure.unavailable': 'La passerelle est indisponible.',
   'story.studio.text.add': 'Ajouter un texte',
   'story.studio.object.text': 'Texte {index}',
@@ -923,7 +914,7 @@ const fr = {
   'story.viewer.repost': 'Republication',
   'story.viewer.repostOf': 'Republication de @{handle}',
   'story.action.views': 'Vues',
-  'story.action.share': 'Partager',
+  'story.action.share': 'Envoyer',
   'story.action.save': 'Enregistrer',
   'story.action.comments': 'Commentaires',
   'story.action.translations': 'Traductions',
@@ -1067,6 +1058,7 @@ const fr = {
   ...frMessageCard,
   ...frConversationCard,
   ...frContentCard,
+  ...frContentOrigin,
 
   /* LE MENU DU MESSAGE, SA BARRE DE SÉLECTION ET SA FEUILLE « PLUS… » (#7555).
      Ces libellés étaient EN DUR, en français, sur trois surfaces servies en
@@ -1100,7 +1092,6 @@ const fr = {
 
   ...frStoriesMine,
   'settings.tools.sounds': 'Mes sons',
-  'settings.section.packs': 'Packs et téléchargements',
   'settings.packs.shop': 'Boutique',
   ...frFeedPost,
   ...frContactCard,

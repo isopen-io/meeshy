@@ -68,6 +68,70 @@ type TypingAudienceVerdict =
   | { readonly kind: 'broadcast'; readonly exceptRooms: readonly string[] }
   | { readonly kind: 'withhold'; readonly cause: 'scan-incomplete' | 'occupants-unproven' };
 
+/**
+ * #21083 — ce que la ligne de participation du FRAPPEUR PROUVE, et qui décide
+ * LAQUELLE des deux lois gouverne sa frappe.
+ *
+ * Trois états, parce que trois phrases :
+ *
+ * | ligne | ce que ça veut dire | la loi |
+ * |---|---|---|
+ * | présente, `userId` posé | frappeur inscrit et vivant | cercles (`dm.typing`, #14107 MSG-05) |
+ * | présente, `userId` nul | invité de lien — il n'a PAS de cercle | blocage seul |
+ * | ABSENTE | **on ne sait pas** | cercles, fail-CLOSED |
+ *
+ * Les deux derniers s'écrasaient sur un seul booléen
+ * (`participants.some((p) => p.userId === userId)`), et c'est l'ABSENCE qui
+ * héritait du régime le plus PERMISSIF : un frappeur inscrit dont la ligne
+ * cesse d'être active en cours de rafale — retiré, parti — voyait son
+ * `typing:stop` calculé sous le blocage seul, et son identité partait vers des
+ * lecteurs que `dm.typing` refuse.
+ *
+ * **La forme à trois états ne suffisait pas : la troisième réponse était
+ * INATTEIGNABLE.** La borne nommait les lignes par
+ * `{ userId: { in: boundedKeys } }` et `Participant.userId` est NUL pour tout
+ * invité de lien, donc sa ligne ne pouvait pas revenir ; la projection ne
+ * ramenait pas `id` non plus. Poser ce verdict sur la lecture inchangée aurait
+ * classé TOUT invité en `'unproven'`, donc sous une loi qui ne nomme personne
+ * pour un `Participant.id` — une fuite bornée échangée contre une panne
+ * générale. Un verdict plus riche posé sur une lecture qui n'a que deux
+ * réponses ne fait que RENOMMER l'ambiguïté.
+ *
+ * La polarité se lit au site d'appel, et elle est STRUCTURELLE : seul
+ * `'link-guest'`, c'est-à-dire un invité PROUVÉ, obtient la loi faible. Toute
+ * autre réponse — y compris une réponse qu'on n'a pas — passe par les cercles.
+ */
+type TyperParticipation = 'registered' | 'link-guest' | 'unproven';
+
+/** La projection que la lecture d'audience EXIGE pour pouvoir répondre. */
+type TypingAudienceRow = { readonly id: string; readonly userId: string | null };
+
+/**
+ * Le verdict, lu sur les lignes rendues — jamais sur `SocketUser.isAnonymous`.
+ *
+ * #20990 avait instruit et REFUSÉ la source gratuite : les deux divergent dès
+ * que le frappeur manque à `connectedUsers`, et le repli y suppose soit un
+ * cercle là où il n'y en a pas, soit l'inverse. Ce qui était mal interprété
+ * n'était pas la source du fait, c'était l'ABSENCE de la ligne.
+ *
+ * L'ordre des deux questions n'est pas indifférent : la colonne `userId` répond
+ * la PREMIÈRE, pour qu'une collision d'identifiants entre un `User.id` et un
+ * `Participant.id` ne puisse jamais rétrograder un inscrit en invité.
+ */
+function typerParticipationOf(
+  participants: ReadonlyArray<TypingAudienceRow>,
+  typerKey: string,
+): TyperParticipation {
+  // Le paramètre s'appelle `participants` à dessein : `caller-keyed-door-sweep`
+  // relève les prédicats d'identité écrits sur ce nom, et extraire la loi dans
+  // une unité nommée lui aurait fait PERDRE DE VUE un site qu'il publie
+  // (`StatusHandler.ts#prédicat/source-introuvable`). Un balayage qui perd un
+  // site de vue n'est pas la mesure de ce que ce site garde.
+  if (participants.some((row) => row.userId === typerKey)) return 'registered';
+  if (participants.some((row) => row.id === typerKey && !row.userId)) return 'link-guest';
+  return 'unproven';
+}
+
 const logger = enhancedLogger.child({ module: 'StatusHandler' });
 
 export interface StatusHandlerDependencies {
@@ -250,7 +314,12 @@ export class StatusHandler {
   }
 
   /**
-   * PRIVACY: socket ids to exclude from a typing broadcast.
+   * PRIVACY: the identity rooms (`ROOMS.user(id)`) to exclude from a typing
+   * broadcast — GLOBAL across gateway instances (#16800). A socket id names only
+   * what THIS process knows; a user room resolves on every node the Redis
+   * adapter delivers to, so a hidden member is excluded wherever their devices
+   * are attached. For the same reason the candidates are every registered
+   * participant, never this node's `connectedUsers`.
    *
    * - The bidirectional BLOCKING rule already enforced on the presence channel
    *   (`_broadcastUserStatus` in MeeshySocketIOManager): typing is a more
@@ -333,13 +402,21 @@ export class StatusHandler {
     // ligne de participation (voir plus bas), et il n'occupe pas forcément la
     // room — `handleSocketDisconnecting` tire ce verdict pour une socket qui
     // part.
+    //
+    // #21083 — la borne nomme AUSSI la ligne du frappeur par son `id`, et la
+    // projection ramène cet `id`. Sans la clause, la ligne d'un invité de lien
+    // ne peut PAS revenir — `Participant.userId` est nul pour lui, donc aucune
+    // valeur de la borne ne la nomme — et son absence était lue comme une
+    // PREUVE qu'il n'a pas de cercle, verdict qu'héritait du même coup tout
+    // inscrit dont la ligne venait de cesser d'être active. La clause coûte une
+    // disjonction sur `_id`, c'est-à-dire la lecture la mieux indexée de Mongo.
     const boundedKeys = [...new Set([...occupants.keys, userId])];
-    const scan = await scanActiveParticipants<{ readonly userId: string | null }>(
+    const scan = await scanActiveParticipants<TypingAudienceRow>(
       this.prisma,
       conversationId,
-      { userId: true },
+      { id: true, userId: true },
       {
-        narrowing: [{ userId: { in: boundedKeys } }],
+        narrowing: [{ OR: [{ userId: { in: boundedKeys } }, { id: userId }] }],
         // `boundedScan` n'a AUCUN journal propre : sans `onError`, l'objet
         // d'erreur disparaît du dépôt et il ne reste que « frappe tue, audience
         // non prouvée » — en astreinte, des frappes qui s'évanouissent sans
@@ -377,10 +454,16 @@ export class StatusHandler {
     // n'y en a pas, soit l'inverse. Une substitution « équivalente au cas
     // nominal » n'est pas une équivalence. Le coût de la garder exacte est UN
     // identifiant de plus dans la borne ci-dessus.
-    const typerIsRegistered = participants.some((p) => p.userId === userId);
-    const hiddenUserIds = typerIsRegistered
-      ? await this._typingDeniedAmong(userId, viewerUserIds)
-      : await getBlockedUserIdsAmong(this.prisma, userId, viewerUserIds);
+    //
+    // #21083 — et la concession de la loi FAIBLE se lit sur une preuve, pas sur
+    // une absence : seul un invité de lien PROUVÉ (ligne présente, sans compte)
+    // tombe sous le blocage seul. `'unproven'` passe par les cercles, qui sont
+    // le sur-ensemble des refus — on ne peut pas se tromper en refusant trop
+    // ici, le pire cas d'une pastille retenue étant borné à quinze secondes par
+    // le filet local des trois clients (voir `TypingAudienceVerdict`).
+    const hiddenUserIds = typerParticipationOf(participants, userId) === 'link-guest'
+      ? await getBlockedUserIdsAmong(this.prisma, userId, viewerUserIds)
+      : await this._typingDeniedAmong(userId, viewerUserIds);
     if (hiddenUserIds.size === 0) return { kind: 'broadcast', exceptRooms: [] };
 
     // L'EXCLUSION, node-indépendante : la ROOM PERSONNELLE du refusé, et non

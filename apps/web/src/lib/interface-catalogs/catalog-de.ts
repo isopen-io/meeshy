@@ -8,6 +8,8 @@ import deVerifyEmail from './catalog-de-verify-email';
 import deDevicePush from './catalog-de-device-push';
 import dePassword from './catalog-de-password';
 import deAccounts from './catalog-de-accounts';
+import deFriends from './catalog-de-friends';
+import deSettingsStrata from './catalog-de-settings-strata';
 import deCall from './catalog-de-call';
 import deRowActions from './catalog-de-row-actions';
 import deEngagement from './catalog-de-engagement';
@@ -32,6 +34,7 @@ import deEphemeral from './catalog-de-ephemeral';
 import deWriteRestriction from './catalog-de-write-restriction';
 import deConversationCard from './catalog-de-conversation-card';
 import deContentCard from './catalog-de-content-card';
+import deContentOrigin from './catalog-de-content-origin';
 import deStoriesMine from './catalog-de-stories-mine';
 import deContactCard from './catalog-de-contact-card';
 import deQuote from './catalog-de-quote';
@@ -79,7 +82,7 @@ const de = {
   'reels.offline.cold': 'Reels werden geladen, sobald du wieder online bist.',
   'reels.action.like': 'Gefällt mir',
   'reels.action.bookmark': 'Speichern',
-  'reels.action.share': 'Teilen',
+  'reels.action.share': 'Senden',
   'reels.sound.on': 'Ton einschalten',
   'reels.sound.off': 'Stummschalten',
   'reels.play': 'Reel abspielen',
@@ -118,7 +121,7 @@ const de = {
   'feed.post.action.comment': 'Kommentieren',
   'feed.post.action.repost': 'Erneut teilen',
   'feed.post.action.bookmark': 'Speichern',
-  'feed.post.action.share': 'Teilen',
+  'feed.post.action.share': 'Senden',
   'feed.post.media.video': 'Video',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Vorheriges Medium',
@@ -225,6 +228,8 @@ const de = {
   ...dePassword,
   ...deDevicePush,
   ...deAccounts,
+  ...deFriends,
+  ...deSettingsStrata,
   ...deCall,
   ...deRowActions,
   ...deEngagement,
@@ -262,7 +267,6 @@ const de = {
   'root.menu.links': 'Meine Links',
   'root.menu.notifications': 'Mitteilungen',
   'root.menu.calls': 'Anrufe',
-  'root.menu.discover': 'Entdecken',
   'root.menu.communities': 'Communitys',
   'root.menu.settings': 'Einstellungen',
   'root.menu.profile': 'Profil',
@@ -479,11 +483,9 @@ const de = {
   'settings.notifications.title': 'Mitteilungen',
   'settings.notif.sounds': 'Töne',
   'settings.notif.more_options': 'Weitere Optionen',
-  'settings.section.data': 'Daten',
   'settings.media': 'Medien',
   'settings.messages': 'Nachrichten',
   'settings.export_data': 'Meine Daten exportieren',
-  'settings.section.tools': 'Werkzeuge',
   'settings.tools.progression': 'Meine Legende',
   'settings.tools.game': 'Spiel',
   'settings.section.about': 'Über',
@@ -589,13 +591,8 @@ const de = {
   'calls.loading': 'Anrufliste wird geladen',
   'calls.allLoaded': 'Alle Anrufe der letzten drei Monate sind geladen',
 
-  'discover.tabs': 'Bereiche von Entdecken',
-  'discover.tab.discover': 'Entdecken',
-  'discover.tab.requests': 'Anfragen',
   'discover.tab.blocked': 'Blockiert',
   'discover.tab.circles': 'Kreise',
-  'discover.tab.requests.count.one': 'Anfragen, {count} erhalten',
-  'discover.tab.requests.count.other': 'Anfragen, {count} erhalten',
   'discover.invite.title': 'Per E-Mail einladen',
   'discover.invite.placeholder': 'E-Mail-Adresse',
   'discover.invite.send': 'Senden',
@@ -619,12 +616,7 @@ const de = {
   'discover.connection.blocked': 'Blockiert',
   'discover.connection.acceptLabel': 'Anfrage von {name} annehmen',
   'discover.connection.rejectLabel': 'Anfrage von {name} ablehnen',
-  'discover.requests.filters': 'Anfragen filtern',
-  'discover.requests.received': 'Erhalten',
-  'discover.requests.sent': 'Gesendet',
   'discover.requests.cancel': 'Zurückziehen',
-  'discover.requests.empty.received.title': 'Keine Anfragen erhalten',
-  'discover.requests.empty.sent.title': 'Keine Anfragen gesendet',
   'discover.blocked.unblock': 'Entsperren',
   'discover.blocked.unblockLabel': '{name} entsperren',
   'discover.blocked.confirm.title': 'Entsperren?',
@@ -652,8 +644,6 @@ const de = {
   'discover.announce.offline': 'Offline: Es wurde nichts gesendet.',
 
 
-  'a11y.floating.rung.discover.requests.one': 'Entdecken, {count} Anfrage erhalten',
-  'a11y.floating.rung.discover.requests.other': 'Entdecken, {count} Anfragen erhalten',
   'a11y.floating.rung.game.chest-ready': 'Meine Legende, Gabe bereit',
   'a11y.floating.rung.game.flame-at-risk': 'Meine Legende, Flamme in Gefahr',
   'a11y.floating.rung.game.both': 'Meine Legende, Gabe bereit, Flamme in Gefahr',
@@ -777,6 +767,7 @@ const de = {
   'story.studio.failure.rateLimited': 'Zu viele Beiträge auf einmal — versuche es gleich noch einmal.',
   'story.studio.failure.onlyUnlinked': 'Zu viele der ausgewählten Personen haben heute noch keine Verbindung zu dir. Entferne sie aus der Liste oder versuche es morgen erneut.',
   'story.studio.failure.refused': 'Veröffentlichung abgelehnt.',
+  'story.studio.failure.mediaExpired': 'Dieses Medium ist auf dem Server abgelaufen: Füge es erneut ein.',
   'story.studio.failure.unavailable': 'Der Server ist nicht verfügbar.',
   'story.studio.text.add': 'Text hinzufügen',
   'story.studio.object.text': 'Text {index}',
@@ -892,7 +883,7 @@ const de = {
   'story.viewer.repost': 'Repost',
   'story.viewer.repostOf': 'Repost von @{handle}',
   'story.action.views': 'Aufrufe',
-  'story.action.share': 'Teilen',
+  'story.action.share': 'Senden',
   'story.action.save': 'Speichern',
   'story.action.comments': 'Kommentare',
   'story.action.translations': 'Übersetzungen',
@@ -1084,9 +1075,9 @@ const de = {
   ...deMessageCard,
   ...deConversationCard,
   ...deContentCard,
+  ...deContentOrigin,
   ...deStoriesMine,
   'settings.tools.sounds': 'Meine Sounds',
-  'settings.section.packs': 'Pakete und Downloads',
   'settings.packs.shop': 'Shop',
   ...deContactCard,
   ...deQuote,

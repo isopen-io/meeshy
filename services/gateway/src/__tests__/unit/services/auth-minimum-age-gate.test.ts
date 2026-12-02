@@ -30,7 +30,7 @@ jest.mock('../../../services/EmailService', () => ({
 }));
 
 import { AuthService } from '../../../services/AuthService';
-import { AgeBelowMinimumError } from '../../../errors/custom-errors';
+import { AgeBelowMinimumError, SessionLimitReachedError } from '../../../errors/custom-errors';
 import { assertAccountMeetsMinimumAge } from '../../../services/auth/minimum-age-gate';
 
 const NOW = new Date('2026-10-10T12:00:00.000Z');
@@ -92,6 +92,17 @@ describe('connexion par mot de passe — le refus de createSession remonte tel q
     expect(refus).toBeInstanceOf(AgeBelowMinimumError);
     expect((refus as AgeBelowMinimumError).statusCode).toBe(403);
     expect((refus as AgeBelowMinimumError).code).toBe('AGE_BELOW_MINIMUM');
+  });
+
+  it('#21192 — createSession refuse (plafond de sessions) : authenticate RELAIE SessionLimitReachedError (409), jamais un null', async () => {
+    mockCreateSession.mockRejectedValueOnce(new SessionLimitReachedError(10));
+    const { svc, update } = service(account(yearsAgo(30)));
+
+    const refus = await svc.authenticate({ username: 'kid', password: 'ok' }).catch((e: unknown) => e);
+
+    expect(refus).toBeInstanceOf(SessionLimitReachedError);
+    expect(refus).toMatchObject({ statusCode: 409, code: 'SESSION_LIMIT_REACHED' });
+    expect(update).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ isOnline: true }) }));
   });
 
   it('bon mot de passe, moins de 13 ans : 403 sans session, et le compte ne passe PAS « en ligne »', async () => {

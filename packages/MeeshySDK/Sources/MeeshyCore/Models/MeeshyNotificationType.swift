@@ -11,6 +11,9 @@ public enum MeeshyNotificationType: String, Codable, CaseIterable, Sendable {
     case messageDeleted = "message_deleted"
     case messagePinned = "message_pinned"
     case messageForwarded = "message_forwarded"
+    /// Un vocal laissé par l'appelant après un appel manqué (#21180, #21239). Un message de la conversation : le
+    /// toucher l'ouvre sur ce vocal. Suit la préférence « Messagerie » (`voicemailEnabled`).
+    case voicemail = "voicemail"
 
     // Conversation events
     case newConversation = "new_conversation"
@@ -193,6 +196,7 @@ public enum MeeshyNotificationType: String, Codable, CaseIterable, Sendable {
     public var systemIcon: String {
         switch self {
         case .newMessage, .legacyNewMessage, .messageReply: return "bubble.left.fill"
+        case .voicemail: return "recordingtape"
         case .messageReaction, .reaction, .legacyMessageReaction: return "heart.fill"
         case .userMentioned, .mention, .legacyMention: return "at"
         case .friendRequest, .contactRequest, .legacyFriendRequest: return "person.badge.plus"
@@ -255,7 +259,7 @@ public enum MeeshyNotificationType: String, Codable, CaseIterable, Sendable {
 
     public var accentHex: String {
         switch self {
-        case .newMessage, .legacyNewMessage, .messageReply, .reply, .postComment, .commentReply, .legacyPostComment, .legacyStoryReply, .storyNewComment, .friendStoryComment, .storyThreadReply:
+        case .newMessage, .legacyNewMessage, .voicemail, .messageReply, .reply, .postComment, .commentReply, .legacyPostComment, .legacyStoryReply, .storyNewComment, .friendStoryComment, .storyThreadReply:
             return "3498DB"
         case .messageReaction, .reaction, .legacyMessageReaction, .postLike, .legacyPostLike, .storyReaction, .statusReaction, .commentLike, .commentReaction:
             return "FF6B6B"

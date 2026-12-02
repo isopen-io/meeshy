@@ -1,31 +1,20 @@
 import XCTest
 @testable import MeeshySDK
 
-/// Directive produit 2026-07-26 : **aucun plafond de durée d'enregistrement
-/// audio**, quelle que soit la surface — story, message, post ou réel.
-///
-/// L'état antérieur était incohérent ET trompeur : seul le preset `.story`
-/// portait un plafond de 60 s, et il n'était même pas appliqué sur le chemin
-/// du composer story (`StoryVoiceRecorder` est construit avec
-/// `maxDuration: nil`). La configuration promettait une limite que le produit
-/// n'appliquait pas, tandis que les mêmes garde-fous, eux, l'auraient bel et
-/// bien appliquée sur les chemins qui lisent `settings.maxDuration`.
-///
-/// Le champ a donc été RETIRÉ, pas mis à `nil` : une config morte qui annonce
-/// une limite est exactement le défaut qu'on corrige, et la remettre en place
-/// par inadvertance redeviendrait invisible.
+/// Directive produit 2026-07-26, resserrée par #21184 : story, post, réel et
+/// échantillon de voix n'ont **aucun plafond de durée**. Seul le vocal du fil
+/// (`.voiceMessage`) en porte un, appliqué par l'enregistreur
+/// (`CaptureLimitsTests`).
 final class AudioRecordingNoCapTests: XCTestCase {
 
-    /// Chaque preset doit pouvoir enregistrer aussi longtemps que l'utilisateur
-    /// le souhaite. Ce test échoue à la compilation si `maxDuration` revient.
+    /// Chaque preset hors du vocal du fil enregistre aussi longtemps que
+    /// l'utilisateur le souhaite.
     func test_everyPreset_recordsWithoutADurationCap() {
         let presets: [AudioRecordingSettings] = [
             .standard, .story, .voiceSample, .opusVoiceMessage,
         ]
         for preset in presets {
-            // Aucune API de plafond ne doit exister sur le type ; le seul
-            // plancher légitime est `minimumDuration` (rejet d'un appui
-            // accidentel).
+            XCTAssertNil(preset.maxDuration)
             XCTAssertGreaterThanOrEqual(preset.minimumDuration, 0)
         }
     }
@@ -49,8 +38,8 @@ final class AudioRecordingNoCapTests: XCTestCase {
         XCTAssertEqual(AudioRecordingSettings.opusVoiceMessage.sampleRate, 48000, accuracy: 0.001)
     }
 
-    /// L'initialiseur reste utilisable sans mentionner de plafond — c'est la
-    /// preuve que le paramètre a bien disparu de la surface publique.
+    /// L'initialiseur reste utilisable sans mentionner de plafond, et n'en pose
+    /// alors aucun.
     func test_settingsCanBeBuiltWithoutMentioningACap() {
         let custom = AudioRecordingSettings(minimumDuration: 1, sampleRate: 22050,
                                             numberOfChannels: 2, bitRate: 32000)
@@ -59,5 +48,6 @@ final class AudioRecordingNoCapTests: XCTestCase {
         XCTAssertEqual(custom.numberOfChannels, 2)
         XCTAssertEqual(custom.bitRate, 32000)
         XCTAssertEqual(custom.codec, .aac, "Le codec par défaut reste AAC.")
+        XCTAssertNil(custom.maxDuration)
     }
 }

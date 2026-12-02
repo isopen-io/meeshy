@@ -1,0 +1,270 @@
+/* LE GUIDE DE SUPPRESSION DE COMPTE (#21170, planche vitrine § 8) — la page
+ * que Google Play lit sur `/account/deletion`, sans compte.
+ *
+ * DEUX CONSOMMATEURS, une feuille : l'écran de l'application
+ * (`routes/account-deletion-guide.tsx`, qui l'importe dans son morceau) et le
+ * document STATIQUE prérendu dans les sept langues, qui la lit TELLE QUELLE et
+ * l'inline après la feuille institutionnelle (`institutional/
+ * deletion-guide-document.tsx`). D'où sa forme : CSS plat, ni `@import`, ni
+ * imbrication, ni directive Tailwind — le prérendu ne la compile pas.
+ *
+ * Une page d'INFORMATION : aucun glyphe d'alerte, aucune couleur d'erreur hors
+ * de la croix décorative de « Ce qui est supprimé » (planche). Seule l'action
+ * finale, dans l'application, est rouge. Rôles de `vitrine.css`, propriétés
+ * logiques (l'arabe retourne la page).
+ *
+ * Disposition : l'ordre du DOM est l'ordre de lecture sur téléphone (étapes,
+ * bouton, supprimé, conservé, délai, aide) ; en bureau, deux colonnes nommées
+ * posent la démarche au début de la ligne et les quatre cartes en face, dans
+ * le même ordre. La maquette de bureau mettait le délai sous le bouton : en
+ * grille, cela creusait un trou dans l'une des deux colonnes, et garder
+ * l'ordre du téléphone l'emporte (le DOM reste l'ordre de lecture). */
+.dg-page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ios-surface);
+  color: var(--v-ink);
+}
+
+.dg-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1160px;
+  margin-inline: auto;
+  padding: 0 max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left));
+  box-sizing: border-box;
+}
+
+.dg-head {
+  display: grid;
+  gap: 10px;
+  padding-block: 28px 8px;
+}
+
+.dg-crumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--v-ink-2);
+}
+/* Le séparateur est dessiné, hors de l'arbre d'accessibilité ; Safari 16 ne
+ * lit pas le texte alternatif de `content` et garde la première déclaration. */
+.dg-crumb li + li::before {
+  content: '›';
+  content: '›' / '';
+  margin-inline-end: 6px;
+}
+.dg-crumb a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--v-hairline);
+  text-underline-offset: 3px;
+}
+
+.dg-h1 {
+  margin: 0;
+  font-size: clamp(1.875rem, 1.25rem + 2vw, 2.75rem);
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--v-ink);
+  text-wrap: balance;
+}
+
+.dg-intro {
+  margin: 0;
+  max-width: 60ch;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--v-ink-2);
+}
+
+.dg-body {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  grid-template-areas: 'steps' 'deleted' 'kept' 'delay' 'help';
+}
+
+.dg-steps {
+  grid-area: steps;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.dg-deleted {
+  grid-area: deleted;
+}
+.dg-kept {
+  grid-area: kept;
+}
+.dg-delay {
+  grid-area: delay;
+}
+.dg-help {
+  grid-area: help;
+}
+
+.dg-h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--v-ink);
+}
+
+.dg-stepper {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dg-stepper li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 12px;
+  padding-bottom: 16px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--v-ink-2);
+}
+/* Le numéro est dessiné : la liste ordonnée le dit déjà au lecteur d'écran. */
+.dg-stepper li::before {
+  content: attr(data-n);
+  content: attr(data-n) / '';
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--v-fill);
+  color: var(--v-ink);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dg-stepper li:first-child::before {
+  background: var(--v-brand);
+  color: var(--v-on-brand);
+}
+.dg-stepper li:first-child {
+  color: var(--v-ink);
+}
+.dg-stepper li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 15px;
+  top: 36px;
+  bottom: 4px;
+  width: 2px;
+  background: var(--v-hairline);
+}
+
+.dg-steps .ld-btn {
+  width: 100%;
+  text-align: center;
+}
+
+.dg-card {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 18px;
+  border: 0.5px solid var(--v-edge);
+  border-radius: 20px;
+  background: var(--v-card);
+}
+.dg-card h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--v-ink);
+}
+.dg-card p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--v-ink-2);
+}
+
+.dg-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--v-ink);
+}
+.dg-list li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 8px;
+}
+.dg-list li::before {
+  content: '✕';
+  content: '✕' / '';
+  color: var(--ios-error);
+  font-weight: 700;
+}
+.dg-list--kept li::before {
+  content: '•';
+  content: '•' / '';
+  color: var(--v-ink-2);
+}
+
+.dg-delay {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 14px;
+}
+.dg-delay h2 {
+  grid-column: 1 / -1;
+}
+.dg-delay-figure {
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 800;
+  color: var(--v-brand-ink);
+}
+
+.dg-help .ld-btn {
+  width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.dg-language-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (min-width: 900px) {
+  .dg-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    /* La démarche couvre la colonne du début ; la colonne d'en face empile
+       les quatre cartes sans trou, la dernière rangée, souple, absorbant ce
+       qui reste de hauteur. */
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas:
+      'steps deleted'
+      'steps kept'
+      'steps delay'
+      'steps help';
+    column-gap: 32px;
+    row-gap: 12px;
+    align-items: start;
+    margin-top: 16px;
+  }
+  .dg-steps .ld-btn {
+    width: fit-content;
+  }
+}

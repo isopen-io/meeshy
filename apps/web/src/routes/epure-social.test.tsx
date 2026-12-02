@@ -17,7 +17,7 @@ import { KeypadStatusView } from './calls-keypad-parts';
 import { CommunitiesEmpty, CommunityConversationsEmpty, CommunityConversationsSection, PrivacyToggle } from './communities-parts';
 import { CommunityMembersLink, MemberRow } from './community-members-parts';
 import { CommunityPostsEmpty } from './community-posts';
-import { DiscoverEmpty, DiscoverTabBar, ReceivedRequestRow } from './discover-parts';
+import { DiscoverEmpty, DiscoverHeader, ReceivedRequestRow } from './discover-parts';
 import { FeedEmpty } from './feed';
 import { NotificationCategoryRail, NotificationsEmpty } from './notifications';
 import { LanguagesSection } from './profile-sections';
@@ -235,13 +235,15 @@ describe('l’explication d’un état vide passe derrière un (i) nommé par sa
 });
 
 describe('/discover', () => {
-  const tabBar = renderToStaticMarkup(<DiscoverTabBar language="fr" selected="discover" received={3} onSelect={() => undefined} />);
+  const header = renderToStaticMarkup(<DiscoverHeader language="fr" />);
+  const lists = header.slice(header.indexOf('data-friends-lists'));
 
-  test('les onglets disent leur nom entier, sans icône ni troncature, et « Demandes » garde son badge', () => {
-    expect(seen(tabBar)).toContain('Demandes');
-    expect(tabBar).not.toContain('<svg');
-    expect(tabBar).not.toContain('truncate');
-    expect(tabBar).toContain('data-discover-tab-count="3"');
+  test('les deux listes à part disent leur nom entier, sans icône ni troncature (#21317 : plus d’onglets)', () => {
+    expect(seen(lists)).toContain('Cercles');
+    expect(seen(lists)).toContain('Bloqués');
+    expect(lists).not.toContain('<svg');
+    expect(lists).not.toContain('truncate');
+    expect(header).not.toContain('role="tab');
   });
 
   test('une demande reçue montre le message du demandeur, et rien quand il n’en a pas laissé', () => {

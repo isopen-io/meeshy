@@ -88,6 +88,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
     },
     user: {
       findUnique: jest.fn(),
+      findMany: jest.fn(),
     },
     conversation: {
       findUnique: jest.fn(),
@@ -156,6 +157,7 @@ describe('NotificationService — New Methods', () => {
 
     prisma = new PrismaClient();
     prisma.userConversationPreferences.findMany.mockResolvedValue([]);
+    prisma.user.findMany.mockResolvedValue([]);
     prisma.participant.count.mockResolvedValue(0);
     service = new NotificationService(prisma);
 

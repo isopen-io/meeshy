@@ -15,6 +15,7 @@ import { socketIOAdminRoutes } from './socketio-admin-routes';
 import { setEngagementEmitIOProvider } from '../services/engagement/engagement-emit-registry';
 import { setCommunityAdmissionBudgetHost } from '../services/conversations/communitySalonAdmissionBudget';
 import { setPairNotificationBudgetRedis } from '../services/notifications/pair-notification-budget';
+import { setPostRoomAccessProvider } from './postRoomAccess';
 import { shareTogetherCuts } from '../services/together/togetherDeps';
 import { GameStateBroadcast, setGameStateBroadcast } from '../services/game/GameStateBroadcast';
 import { gravedGameRevision } from '../services/game/GameRevision';
@@ -29,6 +30,8 @@ import { MessageAttachmentAltTranslationService } from '../services/attachments/
 import { startMediaReadyListener } from '../services/attachments/media-processing/ready-listener';
 import { getSharedOfflineEnqueuer } from '../services/delivery-queue-registry';
 import { getCacheStore } from '../services/CacheStore';
+import { setSessionConnectionsReader } from '../services/SessionService';
+import { connectedSessionsOf } from './connectedSessions';
 
 /** Le bloc `game` tel que `GET /me/engagement` le compose : la lecture ne crédite rien (`READ_ONLY_CREDIT`). */
 function gameBlockBuilder(prisma: PrismaClient): (userId: string) => Promise<GameBlock | null> {
@@ -80,8 +83,13 @@ export class MeeshySocketIOHandler {
       if (process.env.NODE_ENV === 'production') logger.error(message);
       else logger.warn(message);
     }
+    // Les salles de publication se rejugent quand une Connaissance automatique tombe (#7416).
+    setPostRoomAccessProvider(() => ({ io: this.socketIOManager?.getIO(), prisma: this.prisma }));
     // Les enveloppes libsignal partent vers la room de LEUR appareil (#3706).
     setE2EEEnvelopeIOProvider(() => this.socketIOManager?.getIO());
+    setSessionConnectionsReader((userId) => connectedSessionsOf(this.socketIOManager?.getIO(), userId), {
+      in: (room) => ({ fetchSockets: async () => (await this.socketIOManager?.getIO().in(room).fetchSockets()) ?? [] }),
+    });
     // Une séance « ensemble » s'arrête dans le geste qui ferme sa porte, dès le démarrage (#17022).
     shareTogetherCuts({ prisma: this.prisma, io: () => this.socketIOManager?.getIO() });
     // L'état du jeu se propage aux appareils du compte après chaque écriture (#10900).

@@ -44,6 +44,7 @@ export type RelationLevelDb = Pick<PrismaClient, 'friendRequest' | 'userRelation
 
 const MIN_FRIEND: RelationLevel = 'FRIEND';
 const FRIEND_AND_ABOVE: readonly RelationLevel[] = ['FRIEND', 'CLOSE', 'BLOOD'];
+const CLOSE_AND_ABOVE: readonly RelationLevel[] = ['CLOSE', 'BLOOD'];
 
 const LINK_SELECT = {
   id: true,
@@ -527,4 +528,37 @@ export async function liensStockesAuMoins(
     return lignes.length < LIENS_STOCKES_PAGE || !avance ? ids : depuis(derniere.id, ids);
   };
   return [...new Set(await depuis(null, []))].filter((id) => id && id !== sujet);
+}
+
+/**
+ * Par compte, combien des `amis` donnés lui sont liés par une ligne `UserRelation`
+ * d'au moins `FRIEND` des DEUX côtés — les amis en commun des suggestions (#21314).
+ * UNE lecture bornée à `limit` lignes pour tout le lot. Seuls les liens STOCKÉS
+ * comptent : un ami d'avant les cercles, sans ligne, n'est pas compté (le compte
+ * sert à proposer, jamais à ouvrir un accès).
+ */
+export async function amisEnCommunParCompte(
+  prisma: Pick<PrismaClient, 'userRelation'>,
+  amis: ReadonlyArray<string>,
+  options: { readonly limit: number; readonly prochesSeulement?: boolean }
+): Promise<Map<string, number>> {
+  if (amis.length === 0) return new Map();
+  const lot = new Set(amis);
+  const niveaux = options.prochesSeulement ? CLOSE_AND_ABOVE : FRIEND_AND_ABOVE;
+  const lignes = await prisma.userRelation.findMany({
+    where: {
+      AND: [
+        { OR: [{ userLowId: { in: [...lot] } }, { userHighId: { in: [...lot] } }] },
+        { grantedByLow: { in: [...niveaux] } },
+        { grantedByHigh: { in: [...niveaux] } },
+      ],
+    },
+    select: { userLowId: true, userHighId: true },
+    take: options.limit,
+  });
+  const lies = lignes.flatMap((ligne) => [
+    ...(lot.has(ligne.userLowId) ? [ligne.userHighId] : []),
+    ...(lot.has(ligne.userHighId) ? [ligne.userLowId] : []),
+  ]);
+  return lies.reduce((parCompte, id) => parCompte.set(id, (parCompte.get(id) ?? 0) + 1), new Map<string, number>());
 }

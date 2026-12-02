@@ -208,6 +208,10 @@ internal fun ConversationInfoSheet(
                     Spacer(Modifier.size(MeeshySpacing.sm))
                     ConversationInfoPinnedPreviewCard(preview, accentColor, onOpenPinned)
                 }
+                // Le défi du groupe de la semaine (#21074), sous les épinglés comme sur iOS : muet hors d'un groupe.
+                conversationId?.let { id ->
+                    ConversationGroupChallengeSection(conversationId = id, kind = hero?.kind, accentColor = accentColor)
+                }
                 Spacer(Modifier.size(MeeshySpacing.md))
             }
             ConversationInfoTabbedArea(

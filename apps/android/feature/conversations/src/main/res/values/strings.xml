@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="conversations_title">Meeshy Chats</string>
+    <string name="conversations_title">Chats</string>
     <string name="conversations_no_messages">No messages yet</string>
     <string name="conversations_preview_expired_content_description">last message expired</string>
     <string name="conversations_preview_hidden_content_description">last message hidden</string>
@@ -90,4 +90,5 @@
     <string name="shareLink_detail_uses">Uses</string>
     <string name="shareLink_detail_usesUnlimited">%1$d / unlimited</string>
     <string name="share_links_copy_a11y">Copy link</string>
+    <string name="conversations_badge_locked">locked</string>
 </resources>

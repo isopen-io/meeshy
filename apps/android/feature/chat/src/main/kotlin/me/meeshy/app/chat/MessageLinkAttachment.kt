@@ -27,6 +27,7 @@ internal fun MessageLinkAttachment(
     contentTarget: ContentLinkTarget? = null,
     contentCards: ContentLinkCards? = null,
     onLongPress: (() -> Unit)? = null,
+    textLanguage: String? = null,
     preview: @Composable () -> Unit,
 ) {
     when {
@@ -41,6 +42,8 @@ internal fun MessageLinkAttachment(
             target = contentTarget,
             cards = contentCards,
             onLongPress = onLongPress,
+            accent = fallbackAccent,
+            textLanguage = textLanguage,
             fallback = preview,
         )
         else -> preview()

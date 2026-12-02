@@ -19,7 +19,13 @@ import {
 } from '@/lib/i18n-group-challenge-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
-import { groupChallengeView, refusalKeyOf, templateNameKeyOf, withChosen } from '@/lib/view/group-challenge';
+import {
+  groupChallengeView,
+  refusalKeyOf,
+  templateNameKeyOf,
+  withChosen,
+  type GroupChallengeProgressView,
+} from '@/lib/view/group-challenge';
 
 /**
  * **LA SECTION « DÉFI DU GROUPE » DE LA FEUILLE DE DÉTAILS** (#21069, client de #21062, chantier #17380) — un
@@ -35,6 +41,10 @@ import { groupChallengeView, refusalKeyOf, templateNameKeyOf, withChosen } from 
  * LE CHOIX EST OPTIMISTE : le défi touché paraît choisi avant la réponse ; un refus remet la semaine d'avant et dit
  * sa raison ; « déjà choisi » relit la semaine, pour montrer le défi que le groupe a retenu. Hors ligne, rien ne
  * part, et la section le dit plutôt que de laisser un bouton qui ne ferait rien.
+ *
+ * L'AVANCÉE (#21154) : sous le défi choisi, une barre commune (décorative, `aria-hidden`) et UNE phrase qui dit le
+ * groupe et ma part — c'est elle que lit le lecteur d'écran. Fini, le défi se dit relevé ; le signe des aïeux ne
+ * paraît qu'à qui a contribué. Personne n'est nommé : la passerelle ne sert la part de personne d'autre.
  */
 
 const MUTED = 'var(--color-ios-ink-2)';
@@ -78,6 +88,51 @@ function OfferLines({ offer, t, language }: { readonly offer: GroupChallengeOffe
         {t('groupChallenge.targets', { part: number.format(offer.partTarget), common: number.format(offer.commonTarget) })}
       </span>
     </>
+  );
+}
+
+function ProgressLines({
+  progress,
+  t,
+  language,
+}: {
+  readonly progress: GroupChallengeProgressView;
+  readonly t: Translate;
+  readonly language: InterfaceLanguage;
+}) {
+  const number = new Intl.NumberFormat(language);
+  return (
+    <div className="pt-2">
+      <div
+        aria-hidden="true"
+        data-group-challenge-bar
+        className="h-1.5 overflow-hidden rounded-full"
+        style={{ backgroundColor: 'var(--color-ios-fill)' }}
+      >
+        <span
+          className="block h-full rounded-full"
+          style={{ width: `${Math.round(progress.ratio * 100)}%`, backgroundColor: 'var(--accent)' }}
+        />
+      </div>
+      <p className="pt-1 text-caption" style={{ color: MUTED }} data-group-challenge-progress>
+        {t('groupChallenge.progress', {
+          total: number.format(progress.total),
+          common: number.format(progress.commonTarget),
+          mine: number.format(progress.mine),
+          part: number.format(progress.partTarget),
+        })}
+      </p>
+      {progress.done ? (
+        <p className="pt-1 text-caption font-semibold" style={{ color: 'var(--accent)' }} data-group-challenge-done>
+          {t('groupChallenge.done')}
+        </p>
+      ) : null}
+      {progress.sign ? (
+        <p className="text-caption" style={{ color: 'var(--color-ios-ink)' }} data-group-challenge-sign>
+          {t('groupChallenge.sign')}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -138,7 +193,16 @@ export function ConversationGroupChallengeSection({
           <span className="block text-caption font-semibold" style={{ color: 'var(--accent)' }}>
             {t('groupChallenge.chosen')}
           </span>
-          <OfferLines offer={view.chosen} t={t} language={language} />
+          {view.progress === null ? (
+            <OfferLines offer={view.chosen} t={t} language={language} />
+          ) : (
+            <>
+              <span className="block text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+                {t(templateNameKeyOf(view.chosen.key))}
+              </span>
+              <ProgressLines progress={view.progress} t={t} language={language} />
+            </>
+          )}
         </div>
       ) : (
         <>

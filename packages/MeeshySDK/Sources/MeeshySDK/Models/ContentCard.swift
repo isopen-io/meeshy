@@ -53,12 +53,24 @@ public struct ContentCard: Equatable, Sendable {
     public let author: Author
     public let createdAt: Date
     public let text: String?
+    /// L'original et les traductions du texte, avec la langue servie (#21306) :
+    /// la zone du bas de la carte propose les autres versions.
+    public let textVersions: TextVersions
     public let moodEmoji: String?
     public let media: Media?
     /// Les médias en plus de celui que montre le bloc (« +N »).
     public let extraMediaCount: Int
     public let stats: Stats
     public let isBookmarkedByMe: Bool
+    /// Le j'aime du lecteur sur le contenu LIÉ — la face le cerne d'un liseré à l'accent (#21165).
+    public let isLikedByMe: Bool
+    /// `nil` : la passerelle n'a pas dit si le lecteur l'a vu — aucun liseré, aucune affirmation (#21165).
+    public let isViewedByMe: Bool?
+    /// L'auteur du contenu LIÉ (le républicateur d'une republication nue) : ses vues ouvrent ses spectateurs.
+    public let ownerId: String
+    /// La graine du visuel Imager d'une face sans média, tirée de l'identifiant du contenu MONTRÉ,
+    /// jamais de son texte (#21165, #21166).
+    public let imagerSeed: PublicationVisualSeed
     /// Ce que le bloc visuel montre (#20211) : diaporama, image de garde, son,
     /// scène composée, ou rien.
     public let visual: Visual
@@ -84,12 +96,17 @@ public struct ContentCard: Equatable, Sendable {
             APIPost.resolveTranslation(translations: shown.translations, originalLanguage: shown.originalLanguage,
                                        preferredLanguages: preferredLanguages) ?? shown.content
         )
+        textVersions = TextVersions(shown: shown, servedText: text)
         moodEmoji = shown.type == .status ? Self.nonBlank(shown.moodEmoji) : nil
         media = firstVisual.map { Media($0, portrait: shown.type == .reel || shown.type == .story) }
         extraMediaCount = firstVisual == nil ? 0 : max(0, shown.media.count - 1)
         stats = Stats(views: post.viewCount ?? 0, likes: post.likeCount ?? 0,
                       comments: post.commentCount ?? 0, bookmarks: post.bookmarkCount ?? 0)
         isBookmarkedByMe = post.isBookmarkedByMe ?? false
+        isLikedByMe = post.isLikedByMe ?? false
+        isViewedByMe = post.isViewedByMe
+        ownerId = post.author.id
+        imagerSeed = PublicationVisualSeed(publicationId: shown.id)
         let portrait = shown.type == .reel || shown.type == .story
         let pages = shown.media.filter { $0.mediaType == .image || $0.mediaType == .video }
             .map { Media($0, portrait: portrait) }

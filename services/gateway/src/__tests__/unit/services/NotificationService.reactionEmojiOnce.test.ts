@@ -26,7 +26,7 @@ function makeHarness(language: string) {
       findUnique: async ({ where }: any) => ({
         id: where.id, username: 'grace', displayName: ACTOR, avatar: null, systemLanguage: language,
       }),
-      findMany: async ({ where }: any) =>
+      findMany: async ({ where }: any) => where.OR?.some?.((clause: any) => clause.isActive === false) ? [] :
         (where.id.in as string[]).map((id) => ({ id, systemLanguage: language })),
     },
     conversation: { findUnique: async () => ({ title: 'Équipe', type: 'direct' }) },

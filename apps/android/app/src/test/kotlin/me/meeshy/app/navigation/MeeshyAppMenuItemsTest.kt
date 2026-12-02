@@ -9,20 +9,19 @@ import org.junit.Test
  *
  * La liste est extraite de [rememberMenuLadderItems] (qui est @Composable, donc
  * hors de portee d'un test JVM) pour que la regle soit verifiable. Parite iOS
- * stricte : 6 barreaux, Communautes a sa place iOS (l'ecran existe), Reels retire
- * (appui long seul). Contacts n'a plus de barreau : il reste a un geste par Decouvrir.
+ * stricte : Communautes a sa place iOS (l'ecran existe), Reels retire (appui long seul).
+ * Decouvrir a quitte l'echelle (#21316) : la vue Amis s'ouvre par le bouton Amis des en-tetes.
  */
 class MeeshyAppMenuItemsTest {
 
     @Test
-    fun `the ladder offers exactly the seven rungs, in order`() {
+    fun `the ladder offers exactly the six rungs, in order`() {
         assertThat(menuLadderLabelKeys())
             .containsExactly(
                 "menu_game",
                 "menu_my_links",
                 "menu_notifications",
                 "tab_calls",
-                "menu_discover",
                 "menu_communities",
                 "menu_settings",
             )
@@ -58,28 +57,32 @@ class MeeshyAppMenuItemsTest {
     @Test
     fun `each rung keeps the iOS colour`() {
         assertThat(rootMenuLadderEntries(communitiesAvailable = true).map { it.colorHex })
-            .containsExactly("#F97316", "#F8B500", "#FF6B6B", "#6366F1", "#8B5CF6", "#2ECC71", "#64748B")
+            .containsExactly("#F97316", "#F8B500", "#FF6B6B", "#6366F1", "#2ECC71", "#64748B")
             .inOrder()
     }
 
     @Test
-    fun `notifications carry the unread count and discover the pending friend requests`() {
-        val badges = rootMenuLadderEntries().associateWith { it.badgeCount(unreadNotifications = 4, pendingFriendRequests = 2) }
+    fun `discover left the ladder - the Friends header button owns the pending requests badge (#21316)`() {
+        assertThat(menuLadderLabelKeys()).doesNotContain("menu_discover")
+        assertThat(RootMenuBadge.entries).containsExactly(RootMenuBadge.UNREAD_NOTIFICATIONS)
+    }
+
+    @Test
+    fun `only notifications carry a count`() {
+        val badges = rootMenuLadderEntries().associateWith { it.badgeCount(unreadNotifications = 4) }
         assertThat(badges[RootMenuLadderEntry.NOTIFICATIONS]).isEqualTo(4)
-        assertThat(badges[RootMenuLadderEntry.DISCOVER]).isEqualTo(2)
-        assertThat(badges.filterKeys { it != RootMenuLadderEntry.NOTIFICATIONS && it != RootMenuLadderEntry.DISCOVER }.values)
-            .containsExactly(0, 0, 0, 0, 0)
+        assertThat(badges.filterKeys { it != RootMenuLadderEntry.NOTIFICATIONS }.values).containsExactly(0, 0, 0, 0, 0)
     }
 
     @Test
     fun `a negative counter never shows a badge`() {
-        assertThat(RootMenuLadderEntry.NOTIFICATIONS.badgeCount(unreadNotifications = -3, pendingFriendRequests = 0)).isEqualTo(0)
+        assertThat(RootMenuLadderEntry.NOTIFICATIONS.badgeCount(unreadNotifications = -3)).isEqualTo(0)
     }
 
     @Test
     fun `communities takes the contacts rung once it exists`() {
         assertThat(rootMenuLadderEntries(communitiesAvailable = true).map { it.labelKey })
-            .containsExactly("menu_game", "menu_my_links", "menu_notifications", "tab_calls", "menu_discover", "menu_communities", "menu_settings")
+            .containsExactly("menu_game", "menu_my_links", "menu_notifications", "tab_calls", "menu_communities", "menu_settings")
             .inOrder()
         assertThat(rootMenuLadderEntries(communitiesAvailable = false)).contains(RootMenuLadderEntry.CONTACTS)
         assertThat(rootMenuLadderEntries(communitiesAvailable = false)).doesNotContain(RootMenuLadderEntry.COMMUNITIES)

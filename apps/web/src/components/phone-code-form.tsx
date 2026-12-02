@@ -51,7 +51,7 @@ export function PhoneCodeForm({
   const [focusedField, setFocusedField] = useState<'phone' | 'code' | null>(null);
 
   async function sendPhoneCode() {
-    if (phoneStep === 'sending') return;
+    if (phoneStep === 'sending' || phone.trim() === '') return;
     setPhoneStep('sending');
     setPhoneError(null);
     const result = await deps.requestPhoneCode(phone);
@@ -111,7 +111,14 @@ export function PhoneCodeForm({
 
   if (phoneStep === 'editing' || phoneStep === 'sending') {
     return (
-      <>
+      <form
+        noValidate
+        className="contents"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void sendPhoneCode();
+        }}
+      >
         <Field id="activation-phone" label={translate(language, 'activation.phone.field')} tint={TINT} focused={focusedField === 'phone'} error={phoneError ?? undefined}>
           {({ id, describedBy }) => (
             <input
@@ -121,6 +128,7 @@ export function PhoneCodeForm({
               type="tel"
               inputMode="tel"
               autoComplete="tel"
+              enterKeyHint="send"
               autoFocus
               value={phone}
               onInput={(e) => setPhone(e.currentTarget.value)}
@@ -136,8 +144,7 @@ export function PhoneCodeForm({
           {translate(language, 'activation.phone.hint')}
         </p>
         <button
-          type="button"
-          onClick={() => void sendPhoneCode()}
+          type="submit"
           disabled={phoneStep === 'sending' || phone.trim() === ''}
           aria-busy={phoneStep === 'sending'}
           className="btn-press grid place-items-center rounded-chip px-4 font-bold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60"
@@ -145,12 +152,19 @@ export function PhoneCodeForm({
         >
           {translate(language, phoneStep === 'sending' ? 'activation.phone.busy' : 'activation.phone.send')}
         </button>
-      </>
+      </form>
     );
   }
 
   return (
-    <>
+    <form
+      noValidate
+      className="contents"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void confirmPhoneCode();
+      }}
+    >
       <Field id="activation-phone-code" label={translate(language, 'activation.phone.code')} tint={TINT} focused={focusedField === 'code'} error={codeError ?? undefined}>
         {({ id, describedBy }) => (
           <input
@@ -160,6 +174,7 @@ export function PhoneCodeForm({
             type="text"
             inputMode="numeric"
             autoComplete="one-time-code"
+            enterKeyHint="done"
             autoFocus
             value={phoneCode}
             onInput={(e) => setPhoneCode(e.currentTarget.value.replace(/\D/g, '').slice(0, 6))}
@@ -172,8 +187,7 @@ export function PhoneCodeForm({
         )}
       </Field>
       <button
-        type="button"
-        onClick={() => void confirmPhoneCode()}
+        type="submit"
         disabled={phoneCode.length !== 6 || phoneStep !== 'code'}
         aria-busy={phoneStep === 'verifying'}
         className="btn-press grid place-items-center rounded-chip px-4 font-bold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60"
@@ -202,6 +216,6 @@ export function PhoneCodeForm({
           {translate(language, 'activation.phone.resend')}
         </button>
       </div>
-    </>
+    </form>
   );
 }

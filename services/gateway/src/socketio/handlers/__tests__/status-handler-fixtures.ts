@@ -16,7 +16,13 @@ export const USER_ID = '507f1f77bcf86cd799439012';
 export const SOCKET_ID = 'socket-abc';
 
 export function makePrisma(overrides: Record<string, any> = {}): any {
+  // Les clés INCONNUES passent (`userRelation`, `friendRequest`,
+  // `communityMember`…) : sans cela, un double qui les déclare les voyait
+  // SILENCIEUSEMENT jetées, et la loi des cercles tombait sur un `undefined`
+  // que le `catch` du gestionnaire avalait — un témoin rouge sans cause lisible.
+  const { conversation: _c, participant: _p, user: _u, ...rest } = overrides;
   return {
+    ...rest,
     conversation: {
       findUnique: jest.fn<any>().mockResolvedValue({ id: CONV_ID, identifier: 'test-conv' }),
       ...(overrides.conversation ?? {}),
@@ -118,11 +124,33 @@ export function makeConnectedUsers(userId = USER_ID, isAnonymous = false) {
 export const BLOCKED_VIEWER_ID = 'blocked-viewer-id';
 export const BLOCKED_SOCKET_ID = 'socket-blocked-viewer';
 
+/** La ligne de participation du frappeur `USER_ID` — inscrit, et vivante. */
+export const TYPER_PARTICIPANT_ID = '507f1f77bcf86cd799439041';
+
 /**
  * A room where `BLOCKED_VIEWER_ID` is an online co-participant who has
- * blocked (or been blocked by) the typing user `USER_ID`. Mirrors the fixture
- * shape `getBlockedUserIdsAmong` expects: `prisma.user.findMany` simulates the
- * "candidate blocked me" direction (viewer → typer).
+ * blocked (or been blocked by) the typing user `USER_ID`.
+ *
+ * **#21083 — le frappeur a désormais SA ligne de participation ici, et la
+ * scène traverse la loi des CERCLES, pas le blocage nu.** Elle ne les portait
+ * ni l'une ni l'autre : `participant.findMany` ne rendait que la ligne du
+ * LECTEUR, donc `_typingAudienceVerdict` lisait « frappeur non inscrit » et
+ * retombait sur `getBlockedUserIdsAmong` — la loi des invités de lien. Les
+ * trois témoins de cette scène attestaient donc une branche qu'un frappeur
+ * inscrit ne doit JAMAIS prendre, et ils passaient au vert pour cette raison.
+ *
+ * Ce que la scène pose, et pourquoi chaque pièce est là :
+ *
+ * - `participant.findMany` rend les DEUX lignes (frappeur et lecteur) ⇒ le
+ *   verdict est `'registered'`, donc les cercles ;
+ * - une demande d'ami ACCEPTÉE porte la paire au niveau Ami, soit AU-DESSUS du
+ *   plancher de `dm.typing` (`ACQUAINTANCE`) ⇒ **le niveau n'est pas ce qui
+ *   refuse**, et le témoin reste donc falsifiable sur le BLOCAGE ;
+ * - `user.findMany` répond à DEUX questions distinctes et doit les distinguer
+ *   par leur `where` : l'état des comptes (`peopleOf`, sans quoi la loi rend
+ *   son verdict « compte inutilisable » et le blocage cesse d'être le
+ *   discriminant) et le sens « le candidat m'a bloqué »
+ *   (`blockedUserIds: { has }`).
  */
 export function makeBlockedScenario() {
   const connectedUsers = makeConnectedUsers();
@@ -135,13 +163,31 @@ export function makeBlockedScenario() {
   });
   const userSockets = new Map([[BLOCKED_VIEWER_ID, new Set([BLOCKED_SOCKET_ID])]]);
   const dbUser = { id: USER_ID, username: 'alice', firstName: null, lastName: null, displayName: 'Alice' };
+  const usable = { isActive: true, deletedAt: null, deactivatedAt: null, birthDate: null, role: 'USER' };
   const prisma = makePrisma({
     user: {
       findUnique: jest.fn<any>().mockResolvedValue(dbUser),
-      findMany: jest.fn<any>().mockResolvedValue([{ id: BLOCKED_VIEWER_ID }]),
+      findMany: jest.fn<any>().mockImplementation(async (args: any) =>
+        args?.where?.blockedUserIds
+          ? [{ id: BLOCKED_VIEWER_ID }]
+          : [{ id: USER_ID, ...usable }, { id: BLOCKED_VIEWER_ID, ...usable }]),
     },
     participant: {
-      findMany: jest.fn<any>().mockResolvedValue([{ userId: BLOCKED_VIEWER_ID }]),
+      findMany: jest.fn<any>().mockResolvedValue([
+        { id: TYPER_PARTICIPANT_ID, userId: USER_ID },
+        { id: 'participant-blocked-viewer', userId: BLOCKED_VIEWER_ID },
+      ]),
+    },
+    userRelation: {
+      findMany: jest.fn<any>().mockResolvedValue([]),
+    },
+    friendRequest: {
+      findMany: jest.fn<any>().mockResolvedValue([
+        { senderId: USER_ID, receiverId: BLOCKED_VIEWER_ID, respondedAt: new Date('2026-01-01'), updatedAt: new Date('2026-01-01') },
+      ]),
+    },
+    communityMember: {
+      findMany: jest.fn<any>().mockResolvedValue([]),
     },
   });
   return { connectedUsers, userSockets, prisma };

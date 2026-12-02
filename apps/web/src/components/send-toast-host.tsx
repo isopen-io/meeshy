@@ -51,15 +51,43 @@ export function SendToastHost({ queue = sendQueue }: { readonly queue?: SendQueu
     };
   }, [queue]);
 
+  /* TENU, IL RESTE (#21151) : survolé, ou un de ses boutons sous le focus, le toast ne part pas ; lâché, ses 4 s
+     repartent de zéro. Fermé, il ne retient plus rien : le suivant repart à l'heure. */
+  const [held, setHeld] = useState(false);
   useEffect(() => {
-    if (toast === null) return;
-    const timer = setTimeout(() => setToast(null), SEND_TOAST_MS);
-    return () => clearTimeout(timer);
+    if (toast === null) setHeld(false);
   }, [toast]);
 
+  useEffect(() => {
+    if (toast === null || held) return;
+    const timer = setTimeout(() => setToast(null), SEND_TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [toast, held]);
+
   const shown = useLayerPresence(toast);
-  if (shown.value === null) return null;
-  const said = shown.value;
+  /* La région d'annonce existe AVANT son premier message : née avec son texte, elle ne s'annoncerait pas. */
+  return (
+    <div role="status" aria-live="polite">
+      {shown.value === null ? null : (
+        <SendToastCard said={shown.value} leaving={shown.leaving} queue={queue} dismiss={() => setToast(null)} hold={setHeld} />
+      )}
+    </div>
+  );
+}
+
+function SendToastCard({
+  said,
+  leaving,
+  queue,
+  dismiss,
+  hold,
+}: {
+  readonly said: SendToast;
+  readonly leaving: boolean;
+  readonly queue: SendQueue;
+  readonly dismiss: () => void;
+  readonly hold: (held: boolean) => void;
+}) {
   const language = currentInterfaceLanguage();
   const text =
     said.kind === 'one'
@@ -68,14 +96,22 @@ export function SendToastHost({ queue = sendQueue }: { readonly queue?: SendQueu
         ? translateSendSheet(language, 'sendSheet.toast.failed')
         : translateSendSheet(language, 'sendSheet.toast.sentMany', { count: String(said.count) });
   return (
-    <div role="status" aria-live="polite" data-send-toast={said.kind} className="send-toast fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-md items-center gap-3 rounded-card px-4 py-3 shadow-lg" {...layerMotion(shown.leaving, { backgroundColor: 'var(--color-ios-ink)', color: 'var(--color-ios-card)' })}>
+    <div
+      data-send-toast={said.kind}
+      className="send-toast fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-md items-center gap-3 rounded-card px-4 py-3 shadow-lg"
+      {...layerMotion(leaving, { backgroundColor: 'var(--color-ios-ink)', color: 'var(--color-ios-card)' })}
+      onMouseEnter={() => hold(true)}
+      onMouseLeave={() => hold(false)}
+      onFocus={() => hold(true)}
+      onBlur={() => hold(false)}
+    >
       <span className="min-w-0 flex-1 truncate text-body font-medium">{text}</span>
       {said.kind === 'one' ? (
         <button
           type="button"
           data-send-toast-open=""
           onClick={() => {
-            setToast(null);
+            dismiss();
             navigate(href('thread', { conversation: said.conversationId }));
           }}
           className={`${BUTTON.secondary} shrink-0`}
@@ -88,7 +124,7 @@ export function SendToastHost({ queue = sendQueue }: { readonly queue?: SendQueu
           type="button"
           data-send-toast-retry=""
           onClick={() => {
-            setToast(null);
+            dismiss();
             void queue.flush();
           }}
           className={`${BUTTON.secondary} shrink-0`}

@@ -90,6 +90,10 @@ export type FamilleDePorte =
 
 export const PORTES_DELIBEREMENT_LARGES: ReadonlyMap<string, string> = new Map([
   [
+    'routes/conversations/sharing-invite.ts#clause:id: verdict.participantId',
+    "Aucun APPELANT : `POST …/invite` relit, par sa clé primaire, la ligne que `admitConversationMember` VIENT d'écrire pour la personne ajoutée (#4557) — l'identifiant sort du verdict de l'admission, jamais de la requête. La lecture n'autorise rien : l'appartenance de l'inviteur, son rang et l'entrée de la cible sont jugés en amont, et elle ne sert qu'à composer la réponse par `serializeConversationParticipant`.",
+  ],
+  [
     'services/conversations/salonWithdrawalReplay.ts#clause:id: participantId, isActive: true',
     "Aucun APPELANT : le rejeu horaire d'une fermeture de salon manquée (#20950, #21034) lit, par sa clé primaire, la ligne qu'il va refermer — l'identifiant vient du registre de la passerelle, jamais d'une requête. La lecture n'autorise rien : elle prend l'état d'avant, que la fermeture exige ensuite dans son `where`. Un banni-mais-actif y est précisément ce qu'on referme ; resserrer le laisserait actif.",
   ],
@@ -273,6 +277,7 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['services/messaging/messageRequests.ts#clause:id: participantId', 'clause-par-cle-primaire'],
   ['services/messaging/storyReplyAdmission.ts#clause:conversationId: params.conversationId, userId: story.authorId, isActi...', 'clause-d-appartenance'],
   ['services/messaging/storyReplyAdmission.ts#clause:id: senderParticipantId', 'clause-par-cle-primaire'],
+  ['services/messaging/voicemailAdmission.ts#clause:id: input.senderParticipantId', 'clause-par-cle-primaire'],
   ['services/notifications/reactionNotify.ts#clause:id: message.senderId', 'clause-par-cle-primaire'],
   ['services/notifications/reactionNotify.ts#clause:id: params.reactorParticipantId [0]', 'clause-par-cle-primaire'],
   ['services/notifications/reactionNotify.ts#clause:id: params.reactorParticipantId [1]', 'clause-par-cle-primaire'],
@@ -318,6 +323,16 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
  * garde.** Apprendre à celui-ci à traverser un appel partagé lui ferait rendre
  * des verts sur une intuition — ce que son propre doc-comment refuse. La
  * publication est donc la réponse juste, et sa raison vit ici.
+ *
+ * **Il en porte DEUX depuis #21083, et le second n'est pas un site de plus :
+ * c'est le même, devenu une question à TROIS réponses.** Le prédicat unique
+ * (`p.userId === userId`) écrasait « invité de lien, donc sans cercle » et « on
+ * ne sait pas » sur un même `false`, et c'est l'ignorance qui héritait du
+ * régime le plus permissif. La loi s'écrit maintenant en deux interrogations —
+ * la colonne `userId`, puis la colonne `id` — dans `typerParticipationOf`, dont
+ * le paramètre garde le nom `participants` PRÉCISÉMENT pour que ce balayage
+ * continue de les voir : extraire une loi dans une unité nommée ne doit pas
+ * coûter la visibilité qu'on avait sur elle.
  */
 export const PORTES_NON_JUGEABLES_GELEES: ReadonlyArray<string> = [
   'routes/conversations/participant-rights-core.ts#clause/where-illisible:0',
@@ -343,4 +358,5 @@ export const PORTES_NON_JUGEABLES_GELEES: ReadonlyArray<string> = [
   'services/shareLinkReadGate.ts#clause/where-illisible:0',
   'socketio/CallEventsHandler.ts#prédicat/source-ambigue:0',
   'socketio/handlers/StatusHandler.ts#prédicat/source-introuvable:0',
+  'socketio/handlers/StatusHandler.ts#prédicat/source-introuvable:1',
 ];

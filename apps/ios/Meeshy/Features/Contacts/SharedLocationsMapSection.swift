@@ -29,7 +29,7 @@ struct SharedLocationsMapSection: View {
             }
             .padding(.horizontal, MeeshySpacing.xl)
             .padding(.top, MeeshySpacing.md)
-            .fullScreenCover(isPresented: $showsNearby) { NearbyMapScreen() }
+            .fullScreenCover(isPresented: $showsNearby) { UnifiedMapPeopleDoor(opening: .people) }
         }
     }
 

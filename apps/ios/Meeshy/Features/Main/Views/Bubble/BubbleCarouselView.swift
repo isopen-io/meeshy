@@ -62,18 +62,14 @@ struct BubbleCarouselView: View {
     /// « télécharger » se tait (#10370).
     @State private var landedImageIds: Set<String> = []
 
-    private func carouselHeight(width: CGFloat) -> CGFloat {
-        // Pager height = max(width / ratio) — pure aspect ratio respect, no
-        // cap. A portrait 9:16 slide in the mix dictates the pager height
-        // (≈ width × 1.78); landscape slides are letterboxed inside that
-        // height with their natural aspect. Voulu pour respecter le format
-        // de chaque vidéo.
-        let heights = items.map { att -> CGFloat in
-            let r = att.videoAspectRatio ?? (16.0 / 9.0)
-            return width / r
-        }
-        // Repli 9:16 — `SceneShape.aspect` (#6896/#6904), site unique du rapport.
-        return heights.max() ?? width * SceneShape.aspect
+    /// **La hauteur du pager : celle de la page la plus haute** (#8018).
+    /// Chaque page tient ENTIÈRE à son rapport d'aspect, sans plafond : un
+    /// portrait 9:16 fixe la hauteur (≈ largeur × 1,78), un paysage s'y pose
+    /// en bandeau à ses proportions. C'est ce qui garde l'aperçu d'appui long
+    /// en Bulles (#18824) sans aucune pièce rognée. Une pièce sans dimensions
+    /// compte en 16:9 ; sans pièce, le repli de la scène (`SceneShape.aspect`).
+    nonisolated static func pagerHeight(items: [MessageAttachment], width: CGFloat) -> CGFloat {
+        items.map { width / ($0.videoAspectRatio ?? (16.0 / 9.0)) }.max() ?? width * SceneShape.aspect
     }
 
     /// La page visible : celle que le pager montre, sinon l'indice reçu.
@@ -92,7 +88,7 @@ struct BubbleCarouselView: View {
                 ) { _, attachment in
                     carouselPage(attachment)
                 }
-                .frame(height: carouselHeight(width: containerWidth))
+                .frame(height: Self.pagerHeight(items: items, width: containerWidth))
 
                 carouselTopBar
             }
@@ -226,7 +222,7 @@ struct BubbleCarouselView: View {
                 EmptyView()
             }
         }
-        .frame(height: carouselHeight(width: containerWidth))
+        .frame(height: Self.pagerHeight(items: items, width: containerWidth))
         .clipped()
         .contentShape(Rectangle())
         .onTapGesture {

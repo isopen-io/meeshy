@@ -40,8 +40,11 @@ jest.mock('../../../services/CacheStore', () => ({
   getCacheStore: (...args: unknown[]) => mockGetCacheStore(...args),
 }));
 
+const mockSendLoginAlertEmail = jest.fn() as jest.Mock<any>;
 jest.mock('../../../services/EmailService', () => ({
-  EmailService: jest.fn().mockImplementation(() => ({})),
+  EmailService: jest.fn().mockImplementation(() => ({
+    sendLoginAlertEmail: (...args: unknown[]) => mockSendLoginAlertEmail(...args),
+  })),
 }));
 
 const mockGetRequestContext = jest.fn() as jest.Mock<any>;
@@ -73,6 +76,7 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
 // ─── Import route under test ──────────────────────────────────────────────────
 
 import { magicLinkRoutes } from '../../../routes/magic-link';
+import { SessionLimitReachedError } from '../../../errors/custom-errors';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -282,6 +286,16 @@ describe('MagicLink Routes', () => {
   // ══════════════════════════════════════════════════════════════════════════
 
   describe('POST /magic-link/validate', () => {
+    it('#21192 — rend 409 SESSION_LIMIT_REACHED au format sendError quand le plafond de sessions refuse la connexion', async () => {
+      const refusal = new SessionLimitReachedError(10);
+      mockValidateMagicLink.mockRejectedValue(refusal);
+
+      const response = await app.inject({ method: 'POST', url: '/magic-link/validate', payload: { token: 'valid-token-abc' } });
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toEqual({ success: false, error: refusal.message, message: refusal.message, code: 'SESSION_LIMIT_REACHED' });
+    });
+
     it('returns 200 with user/token/session when token is valid and rememberDevice=false', async () => {
       mockValidateMagicLink.mockResolvedValue(makeValidateResult({ rememberDevice: false }));
 
@@ -755,5 +769,47 @@ describe('POST /magic-link/validate — la politique de session complète (#4186
     expect(mockMarkSessionTrusted).not.toHaveBeenCalled();
     expect(data.expiresIn).toBe(24 * 60 * 60);
     expect(data.session.isTrusted).toBe(false);
+  });
+});
+
+describe('POST /magic-link/validate — #21220 : la session ouverte par le lien prévient le titulaire', () => {
+  const laisserPartir = () => new Promise((resolve) => setImmediate(resolve));
+
+  async function appAvecCompte(): Promise<FastifyInstance> {
+    const app = Fastify({ logger: false, ajv: { customOptions: { strict: false, keywords: ['example'] } } });
+    (app as any).decorate('prisma', {
+      user: { findUnique: jest.fn(async () => ({ email: 'test@example.com', username: 'testuser' })) },
+    });
+    mockGetCacheStore.mockReturnValue({ setnx: async () => true, del: async () => undefined });
+    mockGetRequestContext.mockResolvedValue(makeRequestContext());
+    mockSendLoginAlertEmail.mockReset();
+    mockSendLoginAlertEmail.mockResolvedValue({ success: true });
+    await app.register(magicLinkRoutes, { prefix: '' });
+    await app.ready();
+    return app;
+  }
+
+  it('une session née du lien envoie l’e-mail « Nouvelle connexion »', async () => {
+    mockValidateMagicLink.mockResolvedValue(makeValidateResult());
+    const app = await appAvecCompte();
+
+    const res = await app.inject({ method: 'POST', url: '/magic-link/validate', payload: { token: 'tok' } });
+    await laisserPartir();
+    await app.close();
+
+    expect(res.statusCode).toBe(200);
+    expect(mockSendLoginAlertEmail).toHaveBeenCalledTimes(1);
+    expect(mockSendLoginAlertEmail.mock.calls[0]![0]).toMatchObject({ to: 'test@example.com', ip: '127.0.0.1' });
+  });
+
+  it('un second facteur attendu : aucune session, aucun e-mail', async () => {
+    mockValidateMagicLink.mockResolvedValue({ success: true, requires2FA: true, twoFactorToken: 'tf', user: makeUser() });
+    const app = await appAvecCompte();
+
+    await app.inject({ method: 'POST', url: '/magic-link/validate', payload: { token: 'tok' } });
+    await laisserPartir();
+    await app.close();
+
+    expect(mockSendLoginAlertEmail).not.toHaveBeenCalled();
   });
 });

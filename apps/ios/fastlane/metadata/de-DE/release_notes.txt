@@ -1,6 +1,7 @@
-Meeshy 1.1.9 – Communities einfacher verwalten, stabilere Anrufe.
+Meeshy 1.2.0 – geteilte Inhalte werden zu Karten, und ein unbeantworteter Anruf hinterlässt eine Nachricht.
 
-• Community-Verwalter können den Beitrittslink pausieren.
-• Stabilere Anrufe und schnellere Live-Untertitel.
-• Der Schein der Avatar-Rahmen blendet sanft aus.
-• Im Spiel: die erste geschenkte Hüterin und der Start deines ersten Traums.
+• Ein Link zu einem Post, Reel oder einer Story erscheint als Karte: mit einem Tippen senden, im Feed öffnen und mit einem Wisch vom Rand zurück zur Unterhaltung.
+• Niemand geht ran? Hinterlasse direkt nach dem Anruf eine Sprachnachricht.
+• Mehrere Konten: Eine Mitteilung öffnet das richtige Konto, ohne Passwort.
+• Eingefügte oder weitergeleitete Inhalte erkennst du am kleinen Symbol ⇲.
+• Im Spiel: deine „Für dich“-Mission und jede Woche drei Gruppen-Challenges zur Auswahl.

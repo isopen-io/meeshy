@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {"catalog": "app", "iosKey": "reels.action.like", "androidName": "content_card_like", "status": "adopted"},
+        {"catalog": "app", "iosKey": "action.favorite", "androidName": "content_card_favorite", "status": "adopted"},
+        {"catalog": "app", "iosKey": "bubble.avatar.viewProfile", "androidName": "content_card_view_profile", "status": "adopted"},
+        {"catalog": "app", "iosKey": "story.viewer.views.title", "androidName": "content_card_viewers", "status": "adopted"},
+        {"catalog": "app", "iosKey": "message-detail.views.watched", "androidName": "content_card_a11y_viewed_by_you", "status": "adopted"},
+        {"catalog": "app", "iosKey": "feed.like.error", "androidName": "content_card_like_failure", "status": "adopted"}
+      ]
+    }
+  }
+}

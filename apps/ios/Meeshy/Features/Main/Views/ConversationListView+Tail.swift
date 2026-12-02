@@ -19,6 +19,8 @@ struct ConversationListTail: View {
     @EnvironmentObject private var storyViewModel: StoryViewModel
     @EnvironmentObject private var conversationViewModel: ConversationListViewModel
     @Environment(\.routerCommands) private var router
+    /// Les suggestions d'amis du jour (#21315), peintes sous les actions de démarrage.
+    @StateObject private var friendSuggestions = FriendSuggestionsViewModel()
 
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -45,9 +47,28 @@ struct ConversationListTail: View {
                 case .invite: showCreateAffiliate = true
                 case .shortcutLink: showCreateTrackingLink = true
                 }
-            }
+            },
+            belowHeroes: friendSuggestionStrip
         )
         .equatable()
+    }
+
+    /// La bande des suggestions : toucher une carte ouvre le profil, « Voir tout » la vue Amis.
+    private var friendSuggestionStrip: FriendSuggestionStrip {
+        FriendSuggestionStrip(
+            viewModel: friendSuggestions,
+            isDark: theme.mode.isDark,
+            hostInset: ConversationListQuickActions.horizontalInset,
+            onOpenProfile: { suggestion in
+                router.openProfileSheet(ProfileSheetUser(
+                    userId: suggestion.id,
+                    username: suggestion.username,
+                    displayName: suggestion.displayName,
+                    avatarURL: suggestion.avatarUrl
+                ))
+            },
+            onSeeAll: { router.push(.peopleDiscovery()) }
+        )
     }
 
     /// Hauteur de queue : une DEMI-région visible, pour que la dernière

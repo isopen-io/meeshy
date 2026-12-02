@@ -195,15 +195,21 @@
     <string name="content_card_a11y_saves">%1$d salvataggi</string>
     <string name="content_card_a11y_slide_position">Media %1$d di %2$d</string>
     <string name="content_card_a11y_story_by">Storia di %1$s</string>
+    <string name="content_card_a11y_viewed_by_you">Visto</string>
     <plurals name="content_card_a11y_views">
         <item quantity="one">%1$d visualizzazione</item>
         <item quantity="many">%1$d visualizzazioni</item>
         <item quantity="other">%1$d visualizzazioni</item>
     </plurals>
+    <string name="content_card_favorite">Preferito</string>
     <string name="content_card_kind_mood">Stato d\'animo</string>
     <string name="content_card_kind_post">Post</string>
     <string name="content_card_kind_reel">Reel</string>
     <string name="content_card_kind_story">Storia</string>
+    <string name="content_card_like">Mi piace</string>
+    <string name="content_card_like_failure">Errore nel mettere Mi piace</string>
+    <string name="content_card_view_profile">Vedi profilo</string>
+    <string name="content_card_viewers">Visualizzazioni</string>
     <string name="content_failure_retry">Riprova</string>
     <string name="content_failure_server_title">Meeshy non è riuscito a caricare questo contenuto</string>
     <string name="content_failure_unavailable_title">Questo contenuto non è più disponibile</string>
@@ -298,7 +304,12 @@
     <string name="kit_field_clear">Cancella</string>
     <string name="kit_field_count">%1$s caratteri su %2$s</string>
     <string name="kit_field_limit_reached">Limite di caratteri raggiunto</string>
+    <string name="kit_object_menu_dismiss">Chiudi il menu</string>
     <string name="kit_progress_ring_busy">In corso</string>
+    <string name="kit_progress_ring_countdown_continuous">continuo</string>
+    <string name="kit_progress_ring_countdown_hours">restano %1$d h %2$02d</string>
+    <string name="kit_progress_ring_countdown_minutes">restano %1$d min</string>
+    <string name="kit_progress_ring_countdown_over">terminato</string>
     <string name="language_strip_more">Altre lingue</string>
     <string name="lentille_mode_menu_selected">selezionato</string>
     <string name="live_location_sharing_by">%1$s sta condividendo la posizione</string>
@@ -560,7 +571,7 @@
     <string name="talkie_send_hold_hint">Tocca due volte e tieni premuto, parla, poi rilascia.</string>
     <string name="talkie_send_leave_voice">Lascia un messaggio vocale</string>
     <string name="talkie_send_leave_voice_a11y">Lascia un messaggio vocale a %1$s</string>
-    <string name="talkie_send_limit">Trenta secondi al massimo: l’intervento si è fermato.</string>
+    <string name="talkie_send_limit">%1$d secondi al massimo: la tua voce è partita.</string>
     <string name="talkie_send_mic_denied">Consenti il microfono per usare il walkie-talkie.</string>
     <string name="talkie_send_offline">Offline: il walkie-talkie non è potuto partire.</string>
     <string name="talkie_send_rate_limited">Troppi interventi: riprova tra un attimo.</string>

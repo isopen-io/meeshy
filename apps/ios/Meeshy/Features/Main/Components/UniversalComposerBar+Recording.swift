@@ -173,9 +173,6 @@ extension UniversalComposerBar {
         let timerColor = isDark ? Color.white : theme.textPrimary
         let waveformColor = isDark ? "FFFFFF" : servedAccentHex
         let canSend = effectiveDuration >= Self.minimumSendableDuration
-        let dotOpacity: Double = reduceMotion
-            ? 1
-            : (effectiveDuration.truncatingRemainder(dividingBy: 1) < 0.5 ? 1 : 0.3)
 
         return HStack(spacing: MeeshySpacing.smPlus) {
             // Cancel (X) button — discards the recording without sending.
@@ -206,30 +203,8 @@ extension UniversalComposerBar {
                 .frame(height: 28)
                 .accessibilityHidden(true)
 
-            // Recording indicator + timer — grouped for VoiceOver.
-            HStack(spacing: MeeshySpacing.xs) {
-                Circle()
-                    .fill(MeeshyColors.error)
-                    .frame(width: 6, height: 6)
-                    .opacity(dotOpacity)
-                    .animation(
-                        reduceMotion
-                            ? nil
-                            : .easeInOut(duration: 0.5).repeatForever(autoreverses: true),
-                        value: effectiveIsRecording
-                    )
-
-                Text(MediaFormat.duration(effectiveDuration))
-                    .font(.system(.footnote, design: .monospaced).weight(.semibold))
-                    .foregroundColor(timerColor)
-                    .contentTransition(.numericText())
-                    .animation(.spring(response: 0.3), value: effectiveDuration)
-            }
-            .frame(width: 54, alignment: .trailing)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(String(localized: "composer.recording.inProgress", defaultValue: "Enregistrement en cours", bundle: .main))
-            .accessibilityValue(MediaFormat.duration(effectiveDuration, style: .spoken))
-            .accessibilityAddTraits(.updatesFrequently)
+            ComposerRecordingTimer(duration: effectiveDuration, limit: recordingLimit,
+                                   isRecording: effectiveIsRecording, timerColor: timerColor)
 
             // Stop → attachments button — stops recording and drops the audio
             // into the composer's attachment tray, editable before sending.
@@ -412,5 +387,83 @@ extension UniversalComposerBar {
             startRecording()
         }
         onExpand?()
+    }
+}
+
+/// Le témoin d'une prise vocale : le point rouge et la durée, puis, sous un
+/// plafond (#21184), une jauge qui passe à l'orange avec « encore N s » sur les
+/// dix dernières secondes, annoncées par une vibration légère.
+struct ComposerRecordingTimer: View {
+    let duration: TimeInterval
+    let limit: TimeInterval?
+    let isRecording: Bool
+    let timerColor: Color
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var countdown: CaptureCountdown { .of(elapsed: duration, limit: limit) }
+
+    private var dotOpacity: Double {
+        reduceMotion ? 1 : (duration.truncatingRemainder(dividingBy: 1) < 0.5 ? 1 : 0.3)
+    }
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.xs) {
+            Circle()
+                .fill(MeeshyColors.error)
+                .frame(width: 6, height: 6)
+                .opacity(dotOpacity)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).repeatForever(autoreverses: true),
+                           value: isRecording)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(MediaFormat.duration(duration))
+                    .font(.system(.footnote, design: .monospaced).weight(.semibold))
+                    .foregroundColor(timerColor)
+                    .contentTransition(.numericText())
+                    .animation(.spring(response: 0.3), value: duration)
+                if let remaining = countdown.remainingSeconds {
+                    Text(Self.remainingLabel(remaining))
+                        .font(.system(.caption2, design: .monospaced).weight(.semibold))
+                        .foregroundStyle(MeeshyColors.warning)
+                }
+                if limit != nil { gauge }
+            }
+        }
+        .frame(minWidth: 54, alignment: .trailing)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(String(localized: "composer.recording.inProgress", defaultValue: "Enregistrement en cours", bundle: .main))
+        .accessibilityValue(spokenValue)
+        .accessibilityAddTraits(.updatesFrequently)
+        .adaptiveOnChange(of: countdown.isClosing) { _, closing in
+            if closing { HapticFeedback.light() }
+        }
+    }
+
+    private var gauge: some View {
+        Capsule(style: .continuous)
+            .fill(timerColor.opacity(0.2))
+            .frame(width: 44, height: 3)
+            .overlay(alignment: .leading) {
+                Capsule(style: .continuous)
+                    .fill(countdown.isClosing ? MeeshyColors.warning : timerColor)
+                    .frame(width: 44 * CaptureCountdown.fraction(elapsed: duration, limit: limit), height: 3)
+            }
+            .accessibilityHidden(true)
+    }
+
+    private var spokenValue: String {
+        let elapsed = MediaFormat.duration(duration, style: .spoken)
+        guard let remaining = countdown.remainingSeconds else { return elapsed }
+        return elapsed + ", " + Self.remainingSpoken(remaining)
+    }
+
+    static func remainingLabel(_ seconds: Int, bundle: Bundle = .main, locale: Locale = .current) -> String {
+        String(format: String(localized: "capture.countdown.remaining", defaultValue: "encore %lld s",
+                              bundle: bundle, locale: locale), locale: locale, seconds)
+    }
+
+    static func remainingSpoken(_ seconds: Int, bundle: Bundle = .main, locale: Locale = .current) -> String {
+        String(format: String(localized: "capture.countdown.remaining.spoken", defaultValue: "encore %lld secondes",
+                              bundle: bundle, locale: locale), locale: locale, seconds)
     }
 }

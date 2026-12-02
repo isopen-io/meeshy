@@ -14,6 +14,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import { purgeAccountIsolatedData, anonymizeUserIdentity } from '../../../services/AccountPurgeService';
 import { GAME_PURGED_MODELS } from '../../../services/game/GamePurge';
+import { ACCOUNT_SCOPED_MODELS } from '../../../services/accountScopedErasure';
 import { accountReaderKeyOf } from '../../../services/posts/readerKey';
 import { sharedTranslationRow, sharedTranslationTable } from '../../helpers/shared-translation-table';
 import { fakeFileStore, fakePackDb } from './pack-privacy.fakes';
@@ -39,6 +40,7 @@ function fakePrisma(overrides: Record<string, any> = {}) {
     bloodLocationPoint: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     bloodLocationConsultation: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     friendRequest: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    friendSuggestion: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     // Les adresses d'amis d'un réseau tiers (#17117) : aucune conversation externe ouverte.
     externalConversationPeer: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     // Les adresses de fiche (#18863) : un compte qui n'en a publié aucune.
@@ -48,6 +50,8 @@ function fakePrisma(overrides: Record<string, any> = {}) {
     // Les albums « à la une » (#19394) : un compte qui n'en a composé aucun.
     storyHighlight: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     communityJoinRequest: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    // Ce que seul le compte lit (#4225) : préférences, jetons, marques personnelles, paliers.
+    ...Object.fromEntries(ACCOUNT_SCOPED_MODELS.map((model) => [model, { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) }])),
     // Les visites de son lien de profil (#19206) : aucune.
     profileLinkVisitDay: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     // Ses invitations par e-mail (#19207) : aucune.
@@ -383,6 +387,26 @@ describe('purgeAccountIsolatedData — liens de proximité', () => {
 
     expect(pairInteractionDay.rows.map((row) => row.id)).toEqual(['d3']);
     expect(summary.pairInteractionDaysDeleted).toBe(2);
+  });
+
+  it('#21314 — efface le journal des suggestions d’amis, comme lecteur et comme personne proposée', async () => {
+    const friendSuggestion = {
+      rows: [
+        { id: 'f1', userId: USER_ID, suggestedUserId: OTHER },
+        { id: 'f2', userId: THIRD, suggestedUserId: USER_ID },
+        { id: 'f3', userId: THIRD, suggestedUserId: OTHER },
+      ],
+      deleteMany: jest.fn<any>(async ({ where }: { where: Record<string, unknown> }) => {
+        const before = friendSuggestion.rows.length;
+        friendSuggestion.rows = friendSuggestion.rows.filter((row) => !matchesMongoWhere(row, where));
+        return { count: before - friendSuggestion.rows.length };
+      }),
+    };
+
+    const summary = await purgeAccountIsolatedData(fakePrisma({ friendSuggestion }), USER_ID, NO_FILES);
+
+    expect(friendSuggestion.rows.map((row) => row.id)).toEqual(['f3']);
+    expect(summary.friendSuggestionsDeleted).toBe(2);
   });
 
   it("#14399 — efface les consentements de cercle qu'il a donnés et ceux qu'on lui a donnés, et laisse ceux des autres", async () => {

@@ -31,12 +31,18 @@ struct RiverReplyPreview: Equatable {
     /// #9574 — la citation d'un contenu qui disparaît se rend dans la couche
     /// sécurisée (`ReplyReference.quotedCapture`).
     let capturesBlocked: Bool
+    /// La carte du contenu Meeshy que porte le message cité
+    /// (`QuotedReplyPresentation.contentCard(for:)`) : la citation la montre
+    /// sous la ligne, la réponse dessous, comme une image citée.
+    let contentCard: ContentLinkMatch?
 
-    init(authorDisplayName: String, text: String, media: RiverQuotedMedia? = nil, capturesBlocked: Bool = false) {
+    init(authorDisplayName: String, text: String, media: RiverQuotedMedia? = nil, capturesBlocked: Bool = false,
+         contentCard: ContentLinkMatch? = nil) {
         self.authorDisplayName = authorDisplayName
         self.text = text
         self.media = media
         self.capturesBlocked = capturesBlocked
+        self.contentCard = contentCard
     }
 }
 

@@ -328,6 +328,17 @@ nonisolated struct PostGalleryLot {
         postMediaId(for: pieceId, in: post).flatMap { ComposerSeedTarget(post: post, mediaId: $0) }
     }
 
+    /// **« Imager » sur cette page** (#16332) — la carte que la baguette du rail
+    /// remet. Une page scène s'image en carte de SA scène, la page d'un média du
+    /// post en carte du post ; un média joint à un commentaire n'est pas le post
+    /// qu'on regarde, donc aucune baguette (loi 4).
+    @MainActor
+    func imagerRequest(for pieceId: String, in post: FeedPost, accentColor: String) -> MessageCardExportRequest? {
+        if let scene = scenes[pieceId] { return ImagerCardRequest.scene(scene, accentColor: accentColor) }
+        guard postMediaId(for: pieceId, in: post) != nil else { return nil }
+        return ImagerCardRequest.post(post)
+    }
+
     /// L'identité d'une page scène. L'INDEX et non l'id de scène :
     /// `CanvasV3(migrating:)` a gravé `"s1"` en dur pendant tout le corpus
     /// legacy, et deux scènes homonymes doivent rester deux pages. Le préfixe ne

@@ -261,6 +261,8 @@ export type FakeGameDb = {
   readonly participant: Model;
   readonly message: Model;
   readonly conversationEngagement: Model;
+  readonly engagementConversationCredit: Model;
+  readonly engagementSignatureCredit: Model;
   readonly engagementPostPoints: Model;
   readonly gameProfile: Model;
   readonly leaguePseudonym: Model;
@@ -273,6 +275,8 @@ export type FakeGameDb = {
   readonly gameDuoSlot: Model;
   /** Le défi de groupe de la semaine (#21062) : un par conversation et par semaine. */
   readonly gameGroupChallenge: Model;
+  /** La part de chaque membre au défi de la semaine (#21145) : un nombre, sans heure. */
+  readonly gameGroupChallengePart: Model;
   readonly gameSeason: Model;
   readonly gameTrophy: Model;
   readonly atlasStamp: Model;
@@ -306,6 +310,8 @@ export function fakeGameDb(): FakeGameDb {
   const participant = new Model();
   const message = new Model();
   const conversationEngagement = flattenCompound(new Model({ uniques: [['userId', 'conversationId']] }));
+  const engagementConversationCredit = flattenCompound(new Model({ uniques: [['userId', 'axisKey', 'conversationId']] }));
+  const engagementSignatureCredit = flattenCompound(new Model({ uniques: [['userId', 'axisKey', 'signature']] }));
   const engagementPostPoints = flattenCompound(new Model({ uniques: [['userId', 'postId']] }));
   const gameProfile = flattenCompound(new Model({ uniques: [['userId']] }));
   const leaguePseudonym = flattenCompound(new Model({ uniques: [['userId'], ['pseudonymKey']] }));
@@ -323,6 +329,7 @@ export function fakeGameDb(): FakeGameDb {
   );
   const gameDuoSlot = flattenCompound(new Model({ uniques: [['userId', 'weekKey']] }));
   const gameGroupChallenge = flattenCompound(new Model({ uniques: [['conversationId', 'weekKey']] }));
+  const gameGroupChallengePart = flattenCompound(new Model({ uniques: [['challengeId', 'userId']] }));
   const gameSeason = flattenCompound(
     new Model({ uniques: [['userId', 'number']], defaults: () => ({ stars: 0, claimedSteps: [] }), optional: ['sealOwnedAt', 'settledAt'] }),
   );
@@ -359,6 +366,8 @@ export function fakeGameDb(): FakeGameDb {
     participant,
     message,
     conversationEngagement,
+    engagementConversationCredit,
+    engagementSignatureCredit,
     engagementPostPoints,
     gameProfile,
     leaguePseudonym,
@@ -369,6 +378,7 @@ export function fakeGameDb(): FakeGameDb {
     gameDuo,
     gameDuoSlot,
     gameGroupChallenge,
+    gameGroupChallengePart,
     gameSeason,
     gameTrophy,
     atlasStamp,

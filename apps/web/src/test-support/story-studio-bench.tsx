@@ -232,6 +232,9 @@ export type Harness = {
  * `pm-<n>` (ou lève tant que `uploadsFail()` est vrai). */
 export function harness(options: {
   readonly postsStatus?: () => number;
+  /** Un REFUS composé pour un `POST /posts` (#13422) — `null` ⇒ `postsStatus`
+   * décide. Reçoit le corps envoyé et son rang (0 pour le premier). */
+  readonly postsRefusal?: (posted: Record<string, unknown>, index: number) => { readonly status: number; readonly body: Record<string, unknown> } | null;
   readonly uploadsFail?: () => boolean;
   /** Tant que vrai, le transfert d'octets RESTE en vol jusqu'à son abandon. */
   readonly uploadsHold?: () => boolean;
@@ -274,6 +277,8 @@ export function harness(options: {
         });
       });
     }
+    const refusal = options.postsRefusal?.(posts[posts.length - 1]!, posts.length - 1) ?? null;
+    if (refusal !== null) return new Response(JSON.stringify(refusal.body), { status: refusal.status });
     const status = options.postsStatus?.() ?? 201;
     const body = status === 201 ? { success: true, data: { id: `post-${posts.length}` } } : { success: false, error: 'boom' };
     return new Response(JSON.stringify(body), { status });

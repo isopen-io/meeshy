@@ -193,38 +193,10 @@ public actor OutboxFlusher {
         // On rend désormais une échéance : le front montant reste le chemin
         // RAPIDE, cette échéance est le filet. Un moniteur menteur coûte un
         // retard, plus un blocage.
-        guard await isNetworkReachable() else {
-            // Uniquement s'il y a réellement quelque chose à reprendre : armer
-            // un réveil chaque minute sur une file VIDE ne ferait que réveiller
-            // l'app pour rien, ce que le gate cherchait précisément à éviter.
-            let hasWork = (try? await pool.read { db in
-                try OutboxRecord
-                    .filter([OutboxStatus.pending.rawValue, OutboxStatus.inflight.rawValue]
-                        .contains(Column("status")))
-                    .fetchCount(db)
-            }) ?? 0
-            return hasWork > 0 ? Date().addingTimeInterval(Self.offlineRetrySeconds) : nil
-        }
+        guard await isNetworkReachable() else { return await offlineRetryDate() }
 
         let now = Date()
-        let reclaimCutoff = now.addingTimeInterval(-Self.staleInflightReclaimSeconds)
-        do {
-            _ = try await pool.write { db in
-                try OutboxRecord
-                    .filter(Column("status") == OutboxStatus.inflight.rawValue)
-                    .filter(Column("updatedAt") < reclaimCutoff)
-                    .updateAll(
-                        db,
-                        Column("status").set(to: OutboxStatus.pending.rawValue),
-                        Column("updatedAt").set(to: now),
-                        Column("nextAttemptAt").set(to: now)
-                    )
-            }
-        } catch {
-            // Sans ce reclaim, une ligne restée `.inflight` (app tuée en plein
-            // envoi) n'est plus jamais rejouée : le message ne part pas.
-            outboxFlusherLog.error("Stale-inflight reclaim failed, rows may stay stuck: \(error.localizedDescription, privacy: .public)")
-        }
+        await reclaimStaleInflight(now: now)
         // outbox-06 — paginer jusqu'à épuisement du backlog échu : une seule
         // page de 50 laissait les rows 51+ `.pending` échues, invisibles
         // d'`earliestDeferred` (qui ne regarde que le futur) → timer annulé,
@@ -250,7 +222,7 @@ public actor OutboxFlusher {
             }
 
             for record in pending {
-                await processRecord(record)
+                await processRecordInItsLane(record)
             }
             pass += 1
         } while pending.count == 50 && pass < 20
@@ -271,6 +243,41 @@ public actor OutboxFlusher {
             earliestDeferred = nil
         }
         return earliestDeferred?.nextAttemptAt
+    }
+
+    /// BW1 — l'échéance du réveil quand le réseau manque : seulement s'il y a
+    /// réellement quelque chose à reprendre. Armer un réveil chaque minute sur
+    /// une file VIDE ne ferait que réveiller l'app pour rien, ce que le gate
+    /// cherchait précisément à éviter.
+    private func offlineRetryDate() async -> Date? {
+        let hasWork = (try? await pool.read { db in
+            try OutboxRecord
+                .filter([OutboxStatus.pending.rawValue, OutboxStatus.inflight.rawValue]
+                    .contains(Column("status")))
+                .fetchCount(db)
+        }) ?? 0
+        return hasWork > 0 ? Date().addingTimeInterval(Self.offlineRetrySeconds) : nil
+    }
+
+    private func reclaimStaleInflight(now: Date) async {
+        let reclaimCutoff = now.addingTimeInterval(-Self.staleInflightReclaimSeconds)
+        do {
+            _ = try await pool.write { db in
+                try OutboxRecord
+                    .filter(Column("status") == OutboxStatus.inflight.rawValue)
+                    .filter(Column("updatedAt") < reclaimCutoff)
+                    .updateAll(
+                        db,
+                        Column("status").set(to: OutboxStatus.pending.rawValue),
+                        Column("updatedAt").set(to: now),
+                        Column("nextAttemptAt").set(to: now)
+                    )
+            }
+        } catch {
+            // Sans ce reclaim, une ligne restée `.inflight` (app tuée en plein
+            // envoi) n'est plus jamais rejouée : le message ne part pas.
+            outboxFlusherLog.error("Stale-inflight reclaim failed, rows may stay stuck: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     /// S1 — atomically claim a pending row for dispatch. Flips pending→inflight
@@ -381,6 +388,9 @@ public actor OutboxFlusher {
         // chiffrée de bout en bout) ne se lèvera pas en rejouant.
         if error is EndToEndSendRefusal { return true }
         if error is UnsupportedImageFormatRefusal { return true }
+        // #10325 — publication tenue hors ligne, republication plus large que
+        // sa source ou source disparue : opaque OU structuré, jamais rejoué.
+        if PostAvailabilityRefusal.from(error) != nil { return true }
         if case let MeeshyError.server(statusCode, _) = error {
             return permanentRejectionStatusCodes.contains(statusCode)
         }
@@ -523,6 +533,17 @@ public actor OutboxFlusher {
     static func erasesRefusedRow(_ record: OutboxRecord, after error: Error) -> Bool {
         guard record.kind == .sendMessage || record.kind == .editMessage else { return false }
         return error is EndToEndSendRefusal || EndToEndSendGate.isServerPlaintextRefusal(error)
+    }
+
+    /// #16659 — une ligne ne se réclame que sa voie tenue (`OutboxDrainLock`) :
+    /// une seconde passe ne dépasse jamais l'envoi en vol d'une autre dans la
+    /// même conversation, quel que soit le nombre de déclencheurs qui se lèvent
+    /// au même reconnect, et un long téléversement ne retient que sa voie.
+    private func processRecordInItsLane(_ record: OutboxRecord) async {
+        let lane = OutboxDrainLock.lane(of: record, in: pool)
+        await OutboxDrainLock.shared.acquire(lane)
+        await processRecord(record)
+        await OutboxDrainLock.shared.release(lane)
     }
 
     private func processRecord(_ record: OutboxRecord) async {

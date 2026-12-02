@@ -75,6 +75,12 @@ internal fun NavGraphBuilder.callNavGraph(
                     launchSingleTop = true
                 }
             },
+            onLeaveVoicemail = { conversationId ->
+                navController.pushFrom(entry, CallRoute.openConversation(conversationId)) {
+                    popUpTo(CallRoute.PATTERN) { inclusive = true }
+                    launchSingleTop = true
+                }
+            },
             onClose = { navController.popFrom(entry) },
         )
     }

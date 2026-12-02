@@ -85,4 +85,71 @@ final class BubbleContentLinkChoiceTests: XCTestCase {
         XCTAssertNil(resolved.contentLink)
         XCTAssertTrue(resolved.linksAreInert)
     }
+
+    // MARK: - La carte remplace le lien (#21306)
+
+    func test_displayRaw_sharedReel_dropsTheGeneratedPhraseAndKeepsTheCaption() throws {
+        let resolved = try text(clear("Test for reels\n🔗 Reel by elvira ndjiki: https://meeshy.me/l/VePnU2"))
+
+        XCTAssertEqual(resolved.displayRaw, "Test for reels")
+        XCTAssertEqual(resolved.raw, "Test for reels\n🔗 Reel by elvira ndjiki: https://meeshy.me/l/VePnU2",
+                       "le contenu n'est pas réécrit : seul l'affichage perd le lien")
+    }
+
+    func test_displayRaw_linkAfterAQuestion_keepsTheQuestion() throws {
+        let resolved = try text(clear("Ca met the videos as you propose?\nhttps://meeshy.me/post/\(Self.postId)"))
+
+        XCTAssertEqual(resolved.displayRaw, "Ca met the videos as you propose?")
+    }
+
+    func test_displayRaw_withoutContentCard_keepsEveryLink() throws {
+        let resolved = try text(clear("Lis https://exemple.org/article"))
+
+        XCTAssertEqual(resolved.displayRaw, "Lis https://exemple.org/article")
+    }
+
+    func test_displayed_translatedText_dropsTheCardLinkToo() throws {
+        let resolved = try text(clear("Regarde https://meeshy.me/post/\(Self.postId)"))
+
+        XCTAssertEqual(resolved.displayed("Look https://meeshy.me/post/\(Self.postId)"), "Look")
+    }
+
+    func test_displayRaw_deviceSealedMessage_keepsItsLink() throws {
+        var message = Message(id: "000000000000000000000c04", conversationId: "c1", senderId: "p2",
+                              content: E2EEWire.contentPlaceholder, isEncrypted: true, encryptionMode: "e2ee",
+                              senderName: "Bob", isMe: false)
+        message.adoptDecryptedContent("Regarde https://meeshy.me/post/\(Self.postId)")
+
+        let resolved = try text(message)
+
+        XCTAssertEqual(resolved.displayRaw, "Regarde https://meeshy.me/post/\(Self.postId)",
+                       "aucune carte ne remplace le lien d'un message lu par l'appareil seul")
+    }
+
+    // MARK: - Les drapeaux du MESSAGE pilotent la langue de la carte (#21305, retour du 2026-12-02)
+
+    private func withCard(_ content: String, activeDisplayLangCode: String?) throws -> BubbleContent.Text {
+        try XCTUnwrap(BubbleContent(message: clear(content), translations: [], preferredTranslation: nil,
+                                    activeDisplayLangCode: activeDisplayLangCode,
+                                    currentUserId: "me", timeString: "10:00").text)
+    }
+
+    func test_contentLinkLanguage_withoutAChoiceOnTheMessage_leavesThePrismToTheCard() throws {
+        let resolved = try withCard("Regarde https://meeshy.me/post/\(Self.postId)", activeDisplayLangCode: nil)
+
+        XCTAssertNil(resolved.contentLinkLanguage)
+    }
+
+    func test_contentLinkLanguage_isTheLanguageChosenOnTheMessage() throws {
+        let resolved = try withCard("Regarde https://meeshy.me/post/\(Self.postId)", activeDisplayLangCode: "ES")
+
+        XCTAssertEqual(resolved.contentLinkLanguage, "es")
+    }
+
+    func test_contentLinkLanguage_withoutACard_isNil() throws {
+        let resolved = try withCard("Lis https://exemple.org/article", activeDisplayLangCode: "es")
+
+        XCTAssertNil(resolved.contentLinkLanguage)
+    }
 }
+

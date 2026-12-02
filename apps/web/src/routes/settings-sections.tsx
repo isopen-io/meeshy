@@ -33,9 +33,10 @@ import { MediaDownloadRows } from '@/routes/settings-media-download';
 import { useMyRing } from '@/lib/profile-decor/my-ring';
 
 /**
- * **LES SECTIONS DES RÉGLAGES** (#5563) — miroir de `SettingsView.swift`, dans
- * son ordre : carte de profil, compte, apparence, notifications, données,
- * outils, à propos, déconnexion. Chaque section est un composant PUR
+ * **LES SECTIONS DES RÉGLAGES** (#5563) — miroir de `SettingsView.swift`. Leur
+ * ORDRE est la loi des deux strates (`lib/settings/strata.ts`, #18593) : la vie
+ * de Meeshy, puis les annexes sous un pli, puis la session et la suppression du
+ * compte. Chaque section est un composant PUR
  * (primitives en props) : `routes/settings.test.tsx` les rend sans DOM ni
  * TanStack Query, et l'écran (`routes/settings.tsx`) ne fait que les composer.
  *
@@ -197,33 +198,36 @@ export function AccountSection({ language }: { readonly language: InterfaceLangu
         <RowText label={translate(language, 'settings.security.title')} />
         <Chevron />
       </Link>
-      <Link to="accountDeletion" data-settings-account-deletion className={ROW_CLASS} style={ROW_STYLE}>
-        <RowIcon tint="var(--color-error)">
-          <IconOf icon={{ set: 'ecran', name: 'userMinus' }} size={15} />
-        </RowIcon>
-        <RowText label={translate(language, 'settings.delete_account')} />
-        <Chevron />
-      </Link>
     </GroupedSection>
   );
 }
 
-/* La section « Données » (#6335) — MESSAGES reste MASQUÉ derrière son issue
-   de portage (#6724) : une rangée n'entre ici que le jour où sa destination
-   existe (loi 4). Le téléchargement automatique des MÉDIAS y vit (#6333) : le
-   fil l'entend. L'EXPORT (#6725) a une adresse propre à la v2 —
-   `/settings/data-export`, jamais l'ancienne `meeshy.me/settings#privacy`. */
-export function DataSection({
-  language,
-  deviceTranslation,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly deviceTranslation?: DeviceTranslationSetting;
-}) {
+/* LA SUPPRESSION DU COMPTE (#18593, iso #18589) — seule, rouge, en DERNIER :
+   elle a quitté « Compte », où elle voisinait l'usuel. Elle mène toujours à sa
+   page de la v2 (#6715), dans le même onglet, à une adresse relative. */
+export function DeleteAccountButton({ language }: { readonly language: InterfaceLanguage }) {
   return (
-    <GroupedSection id="settings-data" title={upper(language, 'settings.section.data')} icon={SECTION_ICON({ set: 'ecran', name: 'export' })}>
-      {deviceTranslation === undefined ? null : <DeviceTranslationRow language={language} toggle={deviceTranslation} />}
-      <MediaDownloadRows language={language} />
+    <Link
+      to="accountDeletion"
+      data-settings-account-deletion
+      className="flex w-full items-center justify-center gap-2 rounded-card px-4 text-body font-semibold focus-visible:outline-2"
+      style={{ minHeight: 52, color: 'var(--color-danger)', outlineColor: 'var(--color-danger)', ...SECTION_CARD_STYLE }}
+    >
+      <span aria-hidden="true">
+        <IconOf icon={{ set: 'ecran', name: 'userMinus' }} size={18} />
+      </span>
+      {translate(language, 'settings.delete_account')}
+    </Link>
+  );
+}
+
+/* « DONNÉES ET STOCKAGE » (#18593, annexe) — l'EXPORT (#6725), à son adresse
+   propre à la v2 (`/settings/data-export`). Le téléchargement automatique des
+   médias a son bloc de vie (« Médias ») ; la traduction sur l'appareil vit dans
+   « Fonctions de l'interface ». */
+export function DataSection({ language }: { readonly language: InterfaceLanguage }) {
+  return (
+    <GroupedSection id="settings-data" title={upper(language, 'settings.section.data_storage')} icon={SECTION_ICON({ set: 'ecran', name: 'export' })}>
       <Link to="dataExport" data-settings-export className={ROW_CLASS} style={ROW_STYLE}>
         <RowIcon tint="var(--color-warning)">
           <IconOf icon={{ set: 'ecran', name: 'export' }} size={15} />
@@ -231,6 +235,16 @@ export function DataSection({
         <RowText label={translate(language, 'settings.export_data')} />
         <Chevron />
       </Link>
+    </GroupedSection>
+  );
+}
+
+/* « MÉDIAS » (#18593, vie) — le téléchargement automatique (#6333), sorti de
+   « Données » : le fil l'entend à chaque image. */
+export function MediaSection({ language }: { readonly language: InterfaceLanguage }) {
+  return (
+    <GroupedSection id="settings-media" title={upper(language, 'settings.media')} icon={SECTION_ICON({ set: 'socle', name: 'image' })}>
+      <MediaDownloadRows language={language} />
     </GroupedSection>
   );
 }
@@ -285,22 +299,19 @@ function LocalToggleRow({
   );
 }
 
-/* LES PACKS ET TÉLÉCHARGEMENTS (#10149, demande porteur 2026-10-11) — la
-   Boutique des stickers et celle des cadres du jeu, dans un volet des réglages
-   (`?volet=packs`) chargé à la demande : aucune route neuve, rien dans la
-   première peinture. La Boutique des stickers reste AUSSI le dernier onglet de
-   la feuille de stickers, là où on la cherche en écrivant. */
-export function PacksSection({ language }: { readonly language: InterfaceLanguage }) {
+/* LA BOUTIQUE (#10149, #18593) — les stickers et les cadres du jeu, dans un
+   volet des réglages (`?volet=packs`) chargé à la demande. Un pack DÉCORE : la
+   rangée vit dans « Apparence », comme sur iOS ; « Mes packs » se montre au
+   Profil. */
+function ShopRow({ language }: { readonly language: InterfaceLanguage }) {
   return (
-    <GroupedSection id="settings-packs" title={upper(language, 'settings.section.packs')} icon={SECTION_ICON({ set: 'ecran', name: 'hardDrives' })}>
-      <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: PACKS_PANEL }} data-settings-packs className={ROW_CLASS} style={ROW_STYLE}>
-        <RowIcon tint="var(--ios-indigo-400)">
-          <IconOf icon={{ set: 'ecran', name: 'sparkle' }} size={15} />
-        </RowIcon>
-        <RowText label={translate(language, 'settings.packs.shop')} />
-        <Chevron />
-      </Link>
-    </GroupedSection>
+    <Link to="settings" search={{ [SECURITY_PANEL_PARAM]: PACKS_PANEL }} data-settings-packs className={ROW_CLASS} style={ROW_STYLE}>
+      <RowIcon tint="var(--ios-indigo-400)">
+        <IconOf icon={{ set: 'ecran', name: 'sparkle' }} size={15} />
+      </RowIcon>
+      <RowText label={translate(language, 'settings.packs.shop')} />
+      <Chevron />
+    </Link>
   );
 }
 
@@ -515,6 +526,8 @@ const NOTIFICATION_TOGGLES = [
   /* « Recevoir le talkie » (#20700) — l'interrupteur GLOBAL que la passerelle lit avant
      d'ouvrir une prise de parole ; la coupure par personne reste sur la fiche. */
   { key: 'talkieEnabled', label: 'settings.notif.talkie', caption: 'settings.notif.talkie.info', icon: { set: 'socle', name: 'microphone' }, tint: 'var(--color-ios-brand)' },
+  /* « Messagerie » (#21180) — la porte de la notification d'un message laissé après un appel manqué. */
+  { key: 'voicemailEnabled', label: 'settings.notif.voicemail', caption: 'settings.notif.voicemail.info', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-success)' },
 ] as const satisfies readonly ToggleSpec[];
 
 type PreferenceSectionProps = {
@@ -684,6 +697,7 @@ export function AppearanceSection({
         )}
         <Chevron />
       </Link>
+      <ShopRow language={language} />
     </GroupedSection>
   );
 }
@@ -701,54 +715,25 @@ export function AppearanceSection({
  * que la DÉCOUVERTE ; c'est la raison pour laquelle son absence, en cas
  * d'erreur réseau, ne coûte qu'un chemin d'accès et jamais une fuite.
  */
-export function ToolsSection({ language, showAdmin = false }: { readonly language: InterfaceLanguage; readonly showAdmin?: boolean }) {
+export function InterfaceFeaturesSection({
+  language,
+  deviceTranslation,
+  showAdmin = false,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly deviceTranslation?: DeviceTranslationSetting;
+  readonly showAdmin?: boolean;
+}) {
   return (
-    <GroupedSection id="settings-tools" title={upper(language, 'settings.section.tools')} icon={SECTION_ICON({ set: 'ecran', name: 'wrench' })}>
-      {/* LES MESSAGES FAVORIS (#7286) — la PREMIÈRE rangée « Outils » d'iOS
-          (`SettingsView.swift`, `meeshyToolsSection` : `star.fill`, teinte
-          `warning`, `settings.tools.starred`), avant les publications
-          enregistrées. Le favori se pose depuis « Plus… » dans le fil
-          (#7378) ; sans cette porte, son effet resterait invisible. */}
-      <Link to="starredMessages" data-settings-starred-messages className={ROW_CLASS} style={ROW_STYLE}>
-        <RowIcon tint="var(--color-warning)">
-          <GlyphSvg glyph={SETTINGS_GLYPHS.starFill} size={15} />
-        </RowIcon>
-        <RowText label={translate(language, 'settings.tools.starred')} />
-        <Chevron />
-      </Link>
-      {/* LES PUBLICATIONS ENREGISTRÉES (#7286) — iOS pose cette rangée dans
-          « Outils » (`SettingsView.swift`, `meeshyToolsSection`, `bookmark.fill`,
-          teinte indigo), AVANT les statistiques. Le web n'avait aucune porte :
-          on enregistrait, et l'effet du geste restait invisible pour toujours à
-          celui qui le faisait. Elle arrive donc en tête de la section, à la
-          place qu'iOS lui donne — pas à la fin, par ordre d'arrivée. */}
-      <Link to="bookmarks" data-settings-bookmarks className={ROW_CLASS} style={ROW_STYLE}>
-        <RowIcon tint="var(--ios-indigo-400)">
-          <GlyphSvg glyph={SETTINGS_GLYPHS.bookmarkFill} size={15} />
-        </RowIcon>
-        <RowText label={translate(language, 'settings.tools.bookmarks')} />
-        <Chevron />
-      </Link>
-      {/* « MES SONS » (#9848) — la bibliothèque de sons de l'auteur, et le
-          seul endroit du web où l'on retire un son. Rangée d'archive, comme les
-          enregistrées : à leur suite, avant le jeu. */}
-      <Link to="soundsMine" data-settings-sounds className={ROW_CLASS} style={ROW_STYLE}>
-        <RowIcon tint="var(--ios-indigo-400)">
-          <GlyphSvg glyph={SETTINGS_GLYPHS.speakerHigh} size={15} />
-        </RowIcon>
-        <RowText label={translate(language, 'settings.tools.sounds')} />
-        <Chevron />
-      </Link>
-      <Link to="progression" data-settings-progression className={ROW_CLASS} style={ROW_STYLE}>
-        <RowIcon tint="var(--color-warning)">
-          <Glyph name="trophy" size={15} />
-        </RowIcon>
-        <RowText label={translate(language, 'settings.tools.progression')} />
-        <Chevron />
-      </Link>
-      {/* LES RÉGLAGES DU JEU (#9481) — la porte des réglages « Jeu » : célébrations,
-          « Jeu masqué », qui voit quoi, ligue publique. Juste sous Progression :
-          c'est le même univers, et c'est là qu'on la cherche. */}
+    <GroupedSection
+      id="settings-interface-features"
+      title={upper(language, 'settings.section.interface_features')}
+      icon={SECTION_ICON({ set: 'ecran', name: 'wrench' })}
+    >
+      {deviceTranslation === undefined ? null : <DeviceTranslationRow language={language} toggle={deviceTranslation} />}
+      {/* LES RÉGLAGES DU JEU (#9481) — célébrations, « Jeu masqué », qui voit
+          quoi, ligue publique : un réglage qu'on ouvre rarement. Ma Légende
+          elle-même renseigne, elle vit au Profil (#18593). */}
       <Link to="progressionReglages" data-settings-game className={ROW_CLASS} style={ROW_STYLE}>
         <RowIcon tint="var(--ios-indigo-400)">
           <Glyph name="trophy" size={15} />

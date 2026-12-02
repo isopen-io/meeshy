@@ -23,7 +23,7 @@ public object PushPresentationText {
 
     private val CONVERSATION_TYPES = setOf(
         "new_message", "message_reply", "reply", "user_mentioned", "mention", "message_forwarded",
-        "message_reaction", "reaction",
+        "message_reaction", "reaction", "voicemail",
     )
 
     public fun concerns(payload: PushPayload): Boolean = payload.type?.lowercase() in CONVERSATION_TYPES

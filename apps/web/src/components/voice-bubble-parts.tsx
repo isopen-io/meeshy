@@ -1,23 +1,70 @@
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import type { AudioHeading } from '@/lib/view/audio-kind-presentation';
 import type { AudioOnDemandNotice } from '@/lib/view/use-audio-on-demand';
-import { voiceFileLabel } from '@/lib/view/voice-file-name';
 
-import { Glyph } from './glyph';
+import { Glyph, GlyphSvg } from './glyph';
+import { LENS_PREVIEW_GLYPHS } from './glyphs-lens-preview';
 
 /**
- * LES DEUX PIÈCES DE LA BULLE VOCALE MODERNE — le nom du fichier (tronqué au
- * milieu, masqué pour un vocal enregistré) et la zone « Transcrire », qui
+ * LES PIÈCES DE LA BULLE AUDIO — le nom du fichier (tronqué au milieu, masqué
+ * pour un vocal enregistré), le titre d'un audio qui n'est pas un vocal
+ * (#21179 : fichier, talkie, messagerie), la barre de lecture d'un fichier
+ * audio, et la zone « Transcrire », qui
  * demande la transcription à la demande (`useAudioOnDemand`) avec son état en
  * cours et son échec. Extraites de `attachment-blocks.tsx` pour le garder
  * sous budget.
  */
-export function VoiceFileName({ originalName }: { readonly originalName: string }) {
-  const label = voiceFileLabel(originalName);
+export function VoiceFileName({ label, originalName }: { readonly label: string | null; readonly originalName: string }) {
   if (label === null) return null;
   return (
     <span data-voice-filename title={originalName.trim()} className="block min-w-0 truncate text-mini opacity-70">
       {label}
+    </span>
+  );
+}
+
+const HEADING_TITLE = {
+  file: 'media.audio.kind.file',
+  talkie: 'media.audio.kind.talkie',
+  voicemail: 'media.audio.kind.voicemail',
+} as const satisfies Record<AudioHeading, string>;
+
+function HeadingGlyph({ heading }: { readonly heading: AudioHeading }) {
+  if (heading === 'file') return <GlyphSvg glyph={LENS_PREVIEW_GLYPHS.musicNote} size={13} />;
+  return <Glyph name={heading === 'talkie' ? 'microphone' : 'phone'} size={13} />;
+}
+
+export function VoiceKindHeading({
+  heading,
+  fileName,
+  originalName,
+  language,
+}: {
+  readonly heading: AudioHeading;
+  readonly fileName: string | null;
+  readonly originalName: string;
+  readonly language: InterfaceLanguage;
+}) {
+  return (
+    <div data-voice-kind={heading} className="flex min-w-0 items-center gap-1 text-mini">
+      <span aria-hidden="true" className="grid shrink-0 place-items-center" style={{ color: 'var(--accent)' }}>
+        <HeadingGlyph heading={heading} />
+      </span>
+      <span className="shrink-0 font-semibold opacity-70">{translate(language, HEADING_TITLE[heading])}</span>
+      {fileName === null ? null : (
+        <span data-voice-filename title={originalName.trim()} className="min-w-0 truncate">
+          {fileName}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function VoiceProgressBar({ fraction }: { readonly fraction: number }) {
+  return (
+    <span data-voice-progress className="relative block h-1 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'color-mix(in srgb, currentColor 20%, transparent)' }}>
+      <span className="absolute inset-y-0 start-0 block rounded-full" style={{ width: `${Math.min(1, Math.max(0, fraction)) * 100}%`, backgroundColor: 'currentColor' }} />
     </span>
   );
 }

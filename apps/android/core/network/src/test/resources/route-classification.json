@@ -220,6 +220,7 @@
     "POST /api/v1/admin/users/:userId/verification-requests",
     "POST /api/v1/admin/users/:userId/verify-age",
     "POST /api/v1/admin/users/:userId/verify-email",
+    "POST /api/v1/admin/users/:userId/sessions/revoke",
     "POST /api/v1/admin/users/:userId/verify-phone",
     "POST /api/v1/admin/users/:userId/voice-consent",
     "POST /api/v1/packs/lens/:slug/review",
@@ -280,6 +281,7 @@
    "reason": "Route servie pour laquelle aucune interface Retrofit n'existe encore : à porter par le lot de son écran iOS, puis à retirer de cette liste.",
    "routes": [
     "DELETE /api/v1/conversations/:id/messages/:messageId",
+    "DELETE /api/v1/conversations/:id/messages/:messageId/poll/vote",
     "DELETE /api/v1/guest-sessions/me",
     "DELETE /api/v1/me/categories/:categoryId",
     "DELETE /api/v1/me/delete-account",
@@ -307,12 +309,15 @@
     "GET /api/v1/auth/revoke-all-sessions",
     "GET /api/v1/conversations/:conversationId/attachments",
     "GET /api/v1/conversations/:conversationId/links",
+    "GET /api/v1/conversations/:id/messages/:messageId/poll",
     "GET /api/v1/conversations/:id/reactions",
     "GET /api/v1/conversations/check-identifier/:identifier",
     "GET /api/v1/directory/availability",
     "GET /api/v1/directory/people",
     "GET /api/v1/e2ee/devices/self/prekey-count",
     "GET /api/v1/e2ee/devices/self/verifications",
+    "POST /api/v1/conversations/:id/messages/:messageId/poll/close",
+    "POST /api/v1/conversations/:id/polls",
     "POST /api/v1/e2ee/devices/self/verifications",
     "POST /api/v1/e2ee/devices/self/verifications/ack",
     "GET /api/v1/e2ee/envelopes",
@@ -355,6 +360,7 @@
     "POST /api/v1/users/me/addresses",
     "PATCH /api/v1/users/me/addresses/:id",
     "DELETE /api/v1/users/me/addresses/:id",
+    "PUT /api/v1/conversations/:id/messages/:messageId/poll/vote",
     "PUT /api/v1/users/me/addresses/order",
     "GET /api/v1/users/me/blocked-users",
     "GET /api/v1/users/me/contact-changes",
@@ -372,6 +378,7 @@
     "POST /api/v1/attachments/batch/analysis",
     "POST /api/v1/attachments/upload-text",
     "POST /api/v1/auth/revoke-all-sessions",
+    "POST /api/v1/auth/sessions/revoke",
     "POST /api/v1/conversations/:id/mark-read",
     "POST /api/v1/conversations/:id/message-request/accept",
     "POST /api/v1/conversations/external",
@@ -433,9 +440,7 @@
     "PUT /api/v1/users/me/highlights/order",
     "GET /api/v1/communities/:id/entries/stats",
     "GET /api/v1/me/location/ghost",
-    "GET /api/v1/me/location/blood-settings",
-    "GET /api/v1/me/game/group-challenges/:conversationId",
-    "POST /api/v1/me/game/group-challenges/:conversationId/choose"
+    "GET /api/v1/me/location/blood-settings"
    ]
   },
   {

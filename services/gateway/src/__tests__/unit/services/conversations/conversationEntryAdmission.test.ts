@@ -337,9 +337,10 @@ describe('resolveConversationEntry', () => {
    * à l'une d'elles fait rougir ce témoin tant que l'instantané ne le rend pas. Les clés étalées
    * (`...requestRecipientFields`) sont couvertes par le témoin de `REJOIN_PARTICIPANT_STATE`.
    */
+  // `POST …/invite` n'écrit plus de ligne à elle : depuis #4557 elle fait entrer par `admitConversationMember`,
+  // donc par `addedMemberFields` — un témoin plus bas tient qu'elle ne redevient pas une troisième écriture.
   const DOORS: ReadonlyArray<readonly [string, string]> = [
     ['services/conversations/memberAdmission.ts', 'addedMemberFields'],
-    ['routes/conversations/sharing-invite.ts', 'invitedMemberFields'],
     ['routes/conversations/link-admission-registered.ts', 'linkMemberFields'],
   ];
   const writtenKeys = ([file, name]: readonly [string, string]): string[] => {
@@ -353,12 +354,21 @@ describe('resolveConversationEntry', () => {
     return lines.slice(1, end).flatMap((line) => field.exec(line)?.[1] ?? []);
   };
 
-  it('#20951 — l’instantané couvre chaque colonne que les trois portes réécrivent pour un nouvel arrivant', () => {
+  it('#20951 — l’instantané couvre chaque colonne que les portes réécrivent pour un nouvel arrivant', () => {
     const keys = DOORS.map((door) => [door[1], writtenKeys(door)] as const);
     expect(keys.every(([, written]) => written.includes('role') && written.includes('permissions'))).toBe(true);
     expect(keys.map(([door, written]) => [door, written.filter((key) => !(key in REJOIN_DEPARTURE_COLUMNS))])).toEqual(
       DOORS.map(([, door]) => [door, []]),
     );
+  });
+
+  it('#4557 — la porte d’invitation n’écrit aucune ligne de participant elle-même : elle passe par l’admission partagée', () => {
+    const source = readFileSync(join(__dirname, '../../../..', 'routes/conversations/sharing-invite.ts'), 'utf8');
+
+    expect({
+      admits: source.includes('admitConversationMember('),
+      writes: /participant\.(create|update|upsert)\(/.test(source),
+    }).toEqual({ admits: true, writes: false });
   });
 
   it('#20933 — aucun état de départ sur `create`, `already-member` ni `banned`', async () => {
