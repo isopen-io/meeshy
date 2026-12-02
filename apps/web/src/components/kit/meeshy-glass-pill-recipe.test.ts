@@ -218,6 +218,10 @@ describe('MeeshyGlassPillMorph — le verre suit la taille de son contenu', () =
     expect(meeshyGlassPillMorph({ from: rest, to: grown, reduceMotion: true })).toEqual({ kind: 'fade', ms: 200 });
   });
 
+  test('« réduire les animations » : un changement de largeur seul (fenêtre, sens d’écriture) ne joue rien', () => {
+    expect(meeshyGlassPillMorph({ from: rest, to: { width: 300, height: 64 }, reduceMotion: true })).toBeNull();
+  });
+
   test('la courbe est celle de la planche', () => {
     expect(meeshyGlassPillEasing()).toBe('cubic-bezier(0.2, 0.9, 0.3, 1)');
   });

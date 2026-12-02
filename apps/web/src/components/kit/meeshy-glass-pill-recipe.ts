@@ -150,7 +150,7 @@ export const meeshyGlassPillMorph = (input: { readonly from: MeeshyGlassPillBox;
   const { from, to, reduceMotion } = input;
   if (!isUsable(from) || !isUsable(to)) return null;
   if (Math.abs(from.width - to.width) < MEASURE_NOISE && Math.abs(from.height - to.height) < MEASURE_NOISE) return null;
-  if (reduceMotion) return { kind: 'fade', ms: meeshyGlassPillRecipe.reducedSizeMs };
+  if (reduceMotion) return Math.abs(from.height - to.height) < MEASURE_NOISE ? null : { kind: 'fade', ms: meeshyGlassPillRecipe.reducedSizeMs };
   return { kind: 'scale', ms: meeshyGlassPillRecipe.sizeMs, from: `scale(${from.width / to.width}, ${from.height / to.height})` };
 };
 

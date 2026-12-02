@@ -12,11 +12,11 @@ import {
   MeeshyGlassPillDock,
   meeshyGlassPillPlace,
   meeshyGlassPillRecipe,
-  type MeeshyGlassPillLayout,
   type MeeshyGlassPillPresence,
   type MeeshyGlassPillSize,
 } from './meeshy-glass-pill';
 import { MeeshyGlassScope, type MeeshyGlassTone } from './meeshy-glass-tone';
+import { contentK10, entryK10 } from './catalog/k10';
 
 const { mount, render, act } = kitMount();
 
@@ -629,5 +629,46 @@ describe('le moteur du morphisme', () => {
     } finally {
       globalThis.ResizeObserver = realObserver;
     }
+  });
+});
+
+describe('l’entrée du catalogue', () => {
+  test('chaque état de la planche se rend avec une seule pilule et un seul verre', () => {
+    for (const state of entryK10.states) {
+      const container = mount(<div>{contentK10(state)}</div>);
+      expect(container.querySelectorAll('[data-kit-pill]').length).toBe(1);
+      expect(container.querySelectorAll('.glass-tone:not([data-glass-nested])').length).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  test('les identifiants d’état sont ceux des deux autres plateformes', () => {
+    expect(entryK10.states.map((state) => state.id)).toEqual([
+      'repos-vide',
+      'repos',
+      'ouvert',
+      'clair',
+      'en-cours',
+      'objet',
+      'texte',
+      'retouche-video',
+      'agrandie',
+      'sans-rangee',
+      'repartie',
+      'defilement',
+      'retrait',
+    ]);
+  });
+
+  test('la bascule « ranger » joue le retrait, et un toucher sur la pilule rangée la rappelle', () => {
+    const state = entryK10.states.find((entry) => entry.id === 'retrait');
+    if (state === undefined) throw new Error('état absent');
+    const container = mount(<div>{contentK10(state)}</div>);
+    const toggle = container.querySelector<HTMLElement>('[data-kit-pill-stow-toggle]');
+    act(() => toggle?.click());
+    expect(pill(container).getAttribute('data-presence')).toBe('stowed');
+    act(() => {
+      pill(container).dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(pill(container).getAttribute('data-presence')).toBe('shown');
   });
 });
