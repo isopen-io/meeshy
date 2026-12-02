@@ -2,6 +2,7 @@ package me.meeshy.sdk.model.game
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.conversationinfo.ConversationTypeKind
 import org.junit.Test
 
@@ -183,5 +184,26 @@ class GameGroupChallengeTest {
         val nested = """{"success":false,"code":"GROUP_CHALLENGE_NOT_ALLOWED","details":{"reason":"not-a-group"}}"""
         assertThat(GroupChallengeChoiceFailure.of(409, nested))
             .isEqualTo(GroupChallengeChoiceFailure.Refused(GroupChallengeRefusal.NOT_A_GROUP))
+    }
+    private val wire = Json { ignoreUnknownKeys = true; isLenient = true; explicitNulls = false; coerceInputValues = true }
+
+    @Test
+    fun `l'annonce d'une avancee designe la conversation a relire, sans nommer personne`() {
+        val event = wire.decodeFromString(
+            GroupChallengeProgressedEvent.serializer(),
+            """{"conversationId":"c1","weekKey":"2026-11-30","extra":1}""",
+        )
+
+        assertThat(event.target).isEqualTo("c1")
+        assertThat(event.weekKey).isEqualTo("2026-11-30")
+    }
+
+    @Test
+    fun `une annonce sans conversation ne designe rien`() {
+        listOf("""{"weekKey":"2026-11-30"}""", """{"conversationId":"  ","weekKey":"2026-11-30"}""").forEach { text ->
+            assertWithMessage(text)
+                .that(wire.decodeFromString(GroupChallengeProgressedEvent.serializer(), text).target)
+                .isNull()
+        }
     }
 }
