@@ -81,6 +81,7 @@ class ContentLinkCardFaceOverlayTest {
                     onOpenViewers = if (viewers) ({ events += "viewers" }) else null,
                     onToggleLike = { events += "like" },
                     onToggleBookmark = { events += "bookmark" },
+                    onSend = { events += "send" },
                 )
             }
         }
@@ -130,7 +131,7 @@ class ContentLinkCardFaceOverlayTest {
         assertThat(events).containsExactly("viewers")
         val actions = compose.onNodeWithContentDescription("Post by Béa", substring = true)
             .fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
-        assertThat(actions.map { it.label }).containsExactly("View profile", "Views", "Open")
+        assertThat(actions.map { it.label }).containsExactly("View profile", "Send", "Views").inOrder()
     }
 
     @Test
@@ -142,14 +143,31 @@ class ContentLinkCardFaceOverlayTest {
     }
 
     @Test
-    fun `without a known address a card has four TalkBack stops - the card, like, favorite and open`() {
+    fun `a card has four TalkBack stops - the card, like, send and favorite - and no bar under it`() {
         show(card(photo), viewers = true)
 
         assertThat(compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()).hasSize(4)
     }
 
     @Test
-    fun `a text without media is drawn on its Imager face, and still opens on a touch`() {
+    fun `send sits between the like and the favorite, on a 48 dp target, and never opens the card`() {
+        show(card(photo))
+
+        val like = compose.onNodeWithContentDescription("Like").fetchSemanticsNode().boundsInRoot
+        val send = compose.onNodeWithContentDescription("Send").fetchSemanticsNode()
+        val favorite = compose.onNodeWithContentDescription("Favorite").fetchSemanticsNode().boundsInRoot
+        assertThat(send.boundsInRoot.left).isGreaterThan(like.right - 1f)
+        assertThat(send.boundsInRoot.right).isLessThan(favorite.left + 1f)
+        val density = compose.density.density
+        assertThat(send.size.width / density).isAtLeast(48f)
+        assertThat(send.size.height / density).isAtLeast(48f)
+
+        compose.onNodeWithContentDescription("Send").performClick()
+        assertThat(events).containsExactly("send")
+    }
+
+    @Test
+    fun `a text without media keeps its Imager face, its text below it, and still opens on a touch`() {
         show(card())
 
         compose.onNodeWithContentDescription("Post by Béa", substring = true).performClick()

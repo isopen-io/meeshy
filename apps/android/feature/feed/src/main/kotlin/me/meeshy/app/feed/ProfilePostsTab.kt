@@ -150,7 +150,7 @@ internal fun LazyListScope.profilePostsItems(
             onOpenReel = { id -> opening.reel(id, reelIds) },
             onImageTap = { opening.post(post.id) },
             isOwn = ProfilePostActionMenu.isOwn(post.authorId, state.currentUserId),
-            onShare = { actions.share(post); onEvent(ProfilePostsEvent.Shared(post.id)) },
+            onShare = { actions.send(post); onEvent(ProfilePostsEvent.Shared(post.id)) },
             onSend = { actions.send(post); onEvent(ProfilePostsEvent.Shared(post.id)) },
             onCopyLink = { actions.copyLink(post) },
             onCopyText = { actions.copyText(post) },

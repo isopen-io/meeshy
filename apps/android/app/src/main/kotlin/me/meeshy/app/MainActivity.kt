@@ -42,9 +42,14 @@ import me.meeshy.app.navigation.LaunchLinkAdoption
 import me.meeshy.app.navigation.VisitorContentPresenter
 import me.meeshy.app.navigation.VisitorLinkGate
 import me.meeshy.sdk.auth.AuthRepository
+import me.meeshy.sdk.auth.LoginHandoffs
+import me.meeshy.sdk.model.auth.LoginAccountIntent
+import me.meeshy.sdk.model.push.PushAccountRoute
 import me.meeshy.app.navigation.WarmDeepLink
 import me.meeshy.app.push.LaunchIntentProof
 import me.meeshy.app.push.MeeshyFcmService
+import me.meeshy.app.push.OtherAccountPushTap
+import me.meeshy.app.push.PendingTapAdoption
 import me.meeshy.app.push.PushTapConsumer
 import me.meeshy.app.push.PushTapExtras
 import me.meeshy.app.shortcuts.DynamicShortcutsPublisher
@@ -203,6 +208,13 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var pushTapConsumer: PushTapConsumer
 
+    /** #21303 : le toucher de la bannière d'un autre compte enregistré passe sur ce compte avant d'ouvrir quoi que ce soit. */
+    @Inject
+    lateinit var otherAccountTap: OtherAccountPushTap
+
+    @Inject
+    lateinit var loginHandoffs: LoginHandoffs
+
     /** L'identifiant serveur de la notification dont le toucher a produit [launchRoute]. */
     private var pendingTapNotificationId: String? = null
 
@@ -256,7 +268,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         InboundIntentGate.admit(intent, launchProof::admits, composerSeedStore::holds)
         val restored = savedInstanceState != null
-        launchRoute = LaunchRouter.onCreateRoute(launchRouteOf(intent), restored)
+        launchRoute = LaunchRouter.onCreateRoute(launchRouteOf(intent, acts = !restored), restored)
+        if (!restored) adoptPendingAccountTap()
         if (!restored) divertVisitorLink(intent, atLaunch = true)
         LaunchLinkAdoption.adopt(intent, linkDispatcher, restored)?.let { if (warmDeepLink == null) warmDeepLink = it }
         // Restaurée, l'activité relit l'intent ORIGINAL : la demande d'appel a déjà été présentée, elle ne revient pas.
@@ -346,14 +359,39 @@ class MainActivity : ComponentActivity() {
      * secret dans l'adresse de l'intent : la route le recueille, et l'intent est VIDE de son adresse aussitot, pour
      * que ni une restauration de l'activite ni une relecture ne rejoue un jeton a usage unique.
      */
-    private fun launchRouteOf(intent: Intent): String? {
+    private fun launchRouteOf(intent: Intent, acts: Boolean = true): String? {
         val extras = intent.launchExtras()
+        val accountRoute = otherAccountTap.route(extras.tap.recipientUserId)
+        if (accountRoute != PushAccountRoute.Active) {
+            // La bannière d'un autre compte : jamais sa destination ici, jamais consommée par la session active.
+            if (acts && accountRoute.leavesActiveSession) {
+                val tap = PushTapExtras.data(intent)
+                lifecycleScope.launch { otherAccountTap.open(accountRoute, tap) }
+            }
+            return null
+        }
         wellnessTapAnswer.onTap(extras.tap)
         val tapRoute = LaunchRouter.route(extras, sessionRepository.currentUserId)
         pendingTapNotificationId = extras.tap.notificationId.takeIf { tapRoute != null && extras.callId.isNullOrBlank() }
         val route = tapRoute ?: LaunchRouter.routeForDeepLink(intent.dataString)
         if (LaunchRouter.opensWithoutSession(route)) intent.data = null
         return route
+    }
+
+    /**
+     * #21303 — au démarrage qui suit une bascule demandée par une bannière : sa destination s'ouvre sous le compte repris
+     * (et s'y marque lue), ou la connexion se pré-remplit sur le compte nommé. Rien sous un autre compte.
+     */
+    private fun adoptPendingAccountTap() {
+        when (val adoption = otherAccountTap.adoptPending()) {
+            is PendingTapAdoption.Open -> if (launchRoute == null) {
+                val extras = LaunchExtras.fromTap(adoption.data)
+                launchRoute = LaunchRouter.route(extras, authRepository.activeUserId)
+                pendingTapNotificationId = extras.tap.notificationId.takeIf { launchRoute != null }
+            }
+            is PendingTapAdoption.SignIn -> loginHandoffs.account.hold(LoginAccountIntent.Account(adoption.accountId))
+            PendingTapAdoption.None -> Unit
+        }
     }
 
     /** Un lien d'appel est une demande a usage unique : l'intent est vide de son adresse des qu'elle est recueillie. */

@@ -2,7 +2,7 @@ import { noteListingRefresh } from '@/lib/telemetry/listing-registry';
 import { useListingScrollTelemetry } from '@/lib/telemetry/listing-scroll';
 import { useListingSessionId } from '@/lib/telemetry/listing-session';
 import { listingAt } from '@/lib/telemetry/served-listing';
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { useStore } from 'zustand/react';
 
 import { FeedCreateDoor } from '@/components/feed-create-door';
@@ -21,7 +21,11 @@ import type { FeedPost } from '@/lib/api/feed-pages';
 import { refreshFeedAction, useFeed } from '@/lib/api/query';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
+import { contentPostQueryOptions } from '@/lib/api/content-card';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
+import { FEED_FOCUS_PARAM, focusedFeedOrder } from '@/lib/feed/feed-focus';
+import { useOptionalRoute } from '@/lib/router';
+import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { useFeedAutoplayRoot } from '@/lib/feed/use-feed-autoplay';
 import { useSceneGallery } from '@/lib/feed/use-scene-gallery';
 import { translate } from '@/lib/i18n-catalog';
@@ -306,7 +310,19 @@ export default function FeedScreen() {
     return refreshFeedAction();
   }, [listingSessionId]);
   const pull = usePullToRefresh({ root: frame, onRefresh: onPullRefresh, threshold: PULL_THRESHOLD });
-  const posts = feed.data ?? EMPTY_POSTS;
+  /* LE FEED POSITIONNÉ SUR UNE PUBLICATION (#21307) — `?post=<id>`, posé par
+     la carte d'un contenu : la publication en tête, cache des cartes d'abord,
+     et le fil dessous, sans doublon. Lu sur la route si elle existe : un
+     témoin monte aussi le fil hors routeur. */
+  const focusParam = useOptionalRoute()?.search.get(FEED_FOCUS_PARAM) ?? null;
+  const focusId = focusParam !== null && isValidObjectId(focusParam) ? focusParam : null;
+  const queryClient = useQueryClient();
+  const focused = useQuery({ ...contentPostQueryOptions({ ...apiDeps, postId: focusId ?? '', queryClient }), enabled: focusId !== null });
+  const focusedPost = focusId === null ? undefined : focused.data;
+  const posts = useMemo(() => focusedFeedOrder(feed.data ?? EMPTY_POSTS, focusedPost), [feed.data, focusedPost]);
+  useLayoutEffect(() => {
+    if (focusId !== null) frame.current?.scrollTo({ top: 0 });
+  }, [focusId]);
   useListingScrollTelemetry({ frame, surface: 'feed', listingSessionId, loaded: posts.length });
   /**
    * CE QUI EST ARRIVÉ PENDANT QU'ON LISAIT (#7182) — le compte que
@@ -316,7 +332,6 @@ export default function FeedScreen() {
    * que la `queryFn` ne sert QUE de valeur initiale — ce compte n'a aucune
    * source serveur, il naît et meurt avec l'onglet.
    */
-  const queryClient = useQueryClient();
   const newPosts = useQuery({ queryKey: FEED_NEW_COUNT_KEY, queryFn: () => 0, staleTime: Infinity, gcTime: Infinity });
   const onSeeNewPosts = useCallback(() => {
     frame.current?.scrollTo({ top: 0, behavior: 'smooth' });

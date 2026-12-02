@@ -95,43 +95,6 @@ extension FeedViewModel {
     // Le retrait ne relâche donc aucun invariant : il retire la SECONDE
     // implémentation d'une règle qui n'en veut qu'une.
 
-    /// Server-side payload returned by `POST /posts/:postId/share`. The
-    /// counter fields are always present; `shortUrl` + `token` are only
-    /// populated when the caller asked the gateway to mint a TrackingLink
-    /// for the share (so the user gets an attributable `meeshy.me/l/…`
-    /// URL to paste into any external share sheet).
-    struct PostSharePayload: Decodable {
-        let shared: Bool
-        let shareCount: Int
-        let shortUrl: String?
-        let token: String?
-    }
-
-    /// Records a share on `postId`. When `generateLink` is `true` the
-    /// gateway mints a `TrackingLink` owned by the current user and returns
-    /// the absolute short URL — returned here so the caller can immediately
-    /// hand it off to a `UIActivityViewController` / `ShareLink`.
-    @discardableResult
-    func sharePost(_ postId: String, platform: String? = nil, generateLink: Bool = false) async -> String? {
-        guard !PendingPublicationMarker.isPending(postId: postId) else { return nil }
-        var body: [String: Any] = [:]
-        if let platform { body["platform"] = platform }
-        if generateLink { body["generateLink"] = true }
-
-        do {
-            let bodyData = try JSONSerialization.data(withJSONObject: body)
-            let response: APIResponse<PostSharePayload> = try await api.request(
-                PostsEndpoint.byPostIdShare(postId: postId),
-                method: "POST",
-                body: bodyData
-            )
-            return response.data.shortUrl
-        } catch {
-            FeedbackToastManager.shared.showError(String(localized: "feed.share.error", defaultValue: "Impossible de partager la publication", bundle: .main))
-            return nil
-        }
-    }
-
     func deletePost(_ postId: String, reason: String? = nil) async { await withdrawPost(postId, .delete(reason: reason)) }
 
     func withdrawPost(_ postId: String, _ withdrawal: PublicationWithdrawal) async {

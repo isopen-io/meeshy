@@ -7,9 +7,10 @@ import MeeshyUI
 /// bulle ou sous le texte d'un post.
 ///
 /// Cache d'abord : une carte déjà vue paraît à la première image ; le
-/// squelette n'apparaît que sur cache vide. Un toucher ouvre le contenu DANS
-/// l'app par le routeur des liens profonds (`.inAppLinks`, le même chemin
-/// qu'un lien meeshy.me touché) ; l'appui long reste celui de l'hôte.
+/// squelette n'apparaît que sur cache vide. Un toucher ouvre le FLUX du contenu
+/// (#21306 : le Feed sur ce post, les réels sur ce réel, le groupe de la story,
+/// les humeurs), jamais son détail ; « Envoyer » ouvre la vue d'envoi Meeshy ;
+/// l'appui long reste celui de l'hôte.
 struct ContentLinkCard: View {
 
     /// Ce que l'hôte montrait avant la carte, quand il n'y a pas de carte.
@@ -24,22 +25,29 @@ struct ContentLinkCard: View {
     let accentColor: String
     let isDark: Bool
     let fallback: Fallback
+    /// La langue choisie sur le message qui porte la carte (#21305) : ses
+    /// drapeaux pilotent aussi la description. `nil` ⇒ le Prisme du lecteur.
+    let chosenLanguage: String?
 
     @StateObject private var model: ContentLinkCardViewModel
-    @Environment(\.openURL) private var openURL
     @Environment(\.routerCommands) private var router
     @State private var showsViewers = false
+    @State private var sent: SharedContentWrapper?
+    /// « Enregistrer » depuis la vue d'envoi : le flux unique de sauvegarde, monté
+    /// sur la carte qui l'a demandé.
+    @StateObject private var saver = MediaSaveCoordinator(exitGate: .open)
     /// Le Prisme du lecteur, lu une fois par carte : la scène peint ses textes
     /// dans la langue du lecteur, comme le fil (`ReaderPrism`).
     private let preferredLanguages: [String] = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
 
     init(match: ContentLinkMatch, accentColor: String, isDark: Bool,
-         fallback: Fallback = .linkPreview, excludedPostId: String? = nil,
+         fallback: Fallback = .linkPreview, excludedPostId: String? = nil, chosenLanguage: String? = nil,
          model: @autoclosure @escaping () -> ContentLinkCardViewModel? = nil) {
         self.match = match
         self.accentColor = accentColor
         self.isDark = isDark
         self.fallback = fallback
+        self.chosenLanguage = chosenLanguage
         _model = StateObject(wrappedValue: model() ?? ContentLinkCardViewModel(
             target: match.target, store: ContentCardStore.shared, excludedPostId: excludedPostId
         ))
@@ -57,19 +65,21 @@ struct ContentLinkCard: View {
             ContentLinkCardSkeleton(isDark: isDark)
         case .card(let card):
             ContentLinkCardBody(card: card, accentColor: accentColor, isDark: isDark,
-                                preferredLanguages: preferredLanguages,
+                                preferredLanguages: preferredLanguages, chosenLanguage: chosenLanguage,
                                 engagement: model.engagement ?? ContentLinkCardEngagement(card: card),
                                 viewsOpenViewers: ContentLinkCardViewModel.viewsOpenViewers(
                                     card: card, viewerId: AuthManager.shared.currentUser?.id,
                                     viewerRole: AuthManager.shared.currentUser?.role),
                                 onOpen: open,
-                                onCopyLink: copyLink,
+                                onSend: send,
                                 onOpenProfile: { router.openProfileSheet(.from(idOrUsername: card.author.id)) },
                                 onOpenViewers: { showsViewers = true },
                                 onToggleLike: { Task { await model.toggleLike() } },
                                 onToggleBookmark: { Task { await model.toggleBookmark() } })
                 .equatable()
                 .sheet(isPresented: $showsViewers) { viewers(of: card) }
+                .modifier(MeeshySendSheet(sent: $sent, onSave: saveAction))
+                .mediaSaveFlow(saver)
         case .unavailable(let kind):
             ContentLinkCardUnavailable(kind: kind, isDark: isDark)
                 .equatable()
@@ -97,16 +107,28 @@ struct ContentLinkCard: View {
     }
 
     private func open() {
-        guard let url = model.destinationURL(linkURL: match.url, webOrigin: MeeshyConfig.shared.webOrigin) else { return }
+        guard let flow = model.flow else { return }
         HapticFeedback.light()
-        openURL(url)
+        if let token = model.trackedToken {
+            Task { await TrackedLinkService.shared.recordClick(token: token) }
+        }
+        router.openContentFlow(flow)
     }
 
-    private func copyLink() {
-        guard let url = model.publicURL(webOrigin: MeeshyConfig.shared.webOrigin) else { return }
-        ContentLinkCardLinkCopier.copy(url)
-        HapticFeedback.success()
-        FeedbackToastManager.shared.showSuccess(ContentLinkCardActionCopy.copied)
+    /// « Enregistrer » n'existe dans la vue d'envoi que pour une vidéo ou un son.
+    private var saveAction: (() -> Void)? {
+        guard model.carriesSavableMedia, case .card(let card) = model.phase else { return nil }
+        return {
+            Task {
+                guard let post = await FeedFocusLoader.post(card.postId, among: []) else { return }
+                _ = PostSaveAction.perform(post, coordinator: saver)
+            }
+        }
+    }
+
+    private func send() {
+        guard let subject = model.sendSubject else { return }
+        sent = SharedContentWrapper(subject: subject)
     }
 }
 

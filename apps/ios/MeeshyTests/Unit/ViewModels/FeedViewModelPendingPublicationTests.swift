@@ -153,12 +153,10 @@ final class FeedViewModelPendingPublicationTests: XCTestCase {
         await sut.likePost(cmid)
         await sut.repostPost(cmid)
         await sut.repostPost(cmid, content: "cité", isQuote: true)
-        let link = await sut.sharePost(cmid, generateLink: true)
 
         XCTAssertEqual(queue.enqueueCalls.count, rowsBefore, "aucun like ni repost ne s'écrit dans la file sous un cmid")
-        XCTAssertEqual(api.requestCount, 0, "aucun partage ne part vers le serveur")
+        XCTAssertEqual(api.requestCount, 0, "rien ne part vers le serveur")
         XCTAssertEqual(postService.repostCallCount, 0)
-        XCTAssertNil(link)
         XCTAssertEqual(sut.posts.first?.isLiked, false, "le cœur ne promet rien qui ne partira pas")
         XCTAssertEqual(sut.posts.first?.likes, 0)
     }
@@ -169,10 +167,8 @@ final class FeedViewModelPendingPublicationTests: XCTestCase {
         sut.posts = [FeedPost(id: "665f1c2e9b1d4a0012345678", author: "Awa", content: "En ligne")]
 
         await sut.likePost("665f1c2e9b1d4a0012345678")
-        _ = await sut.sharePost("665f1c2e9b1d4a0012345678")
 
         XCTAssertEqual(queue.enqueueCalls.count, 1)
-        XCTAssertEqual(api.requestCount, 1)
     }
 
     func test_prefetchComments_onPendingPublication_asksNothing() async throws {

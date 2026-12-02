@@ -53,6 +53,9 @@ public struct ContentCard: Equatable, Sendable {
     public let author: Author
     public let createdAt: Date
     public let text: String?
+    /// L'original et les traductions du texte, avec la langue servie (#21306) :
+    /// la zone du bas de la carte propose les autres versions.
+    public let textVersions: TextVersions
     public let moodEmoji: String?
     public let media: Media?
     /// Les médias en plus de celui que montre le bloc (« +N »).
@@ -93,6 +96,7 @@ public struct ContentCard: Equatable, Sendable {
             APIPost.resolveTranslation(translations: shown.translations, originalLanguage: shown.originalLanguage,
                                        preferredLanguages: preferredLanguages) ?? shown.content
         )
+        textVersions = TextVersions(shown: shown, servedText: text)
         moodEmoji = shown.type == .status ? Self.nonBlank(shown.moodEmoji) : nil
         media = firstVisual.map { Media($0, portrait: shown.type == .reel || shown.type == .story) }
         extraMediaCount = firstVisual == nil ? 0 : max(0, shown.media.count - 1)

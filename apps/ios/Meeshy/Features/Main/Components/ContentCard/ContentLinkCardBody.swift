@@ -3,24 +3,30 @@ import MeeshySDK
 import MeeshyUI
 
 /// Le contenu de la carte (#21165, planche
-/// `docs/product/planche-carte-publication-en-conversation.html` § 1) : la FACE —
-/// le média, ou sans média le visuel Imager tiré de la graine — avec l'auteur posé
-/// dessus en haut et les compteurs en bas, puis, sous un média, la légende servie
-/// par le Prisme. Feuille `Equatable` : elle ne se réévalue que si la carte ou mon
-/// état changent, jamais le fil autour.
+/// `docs/product/planche-carte-publication-en-conversation.html` § 1, revue par le
+/// porteur, #21306) : la FACE — le média, ou sans média le visuel
+/// Imager tiré de la graine — avec l'en-tête posé dessus en haut et les compteurs
+/// en bas (👁 · ❤ · Envoyer · 🔖), puis, SEULEMENT si le contenu a un texte, la
+/// zone du bas : ce texte seul, servi par le Prisme ou dans la langue choisie
+/// sur le MESSAGE (#21305 : les drapeaux du message pilotent la description,
+/// la carte n'en a plus). Aucune barre d'action, aucun type, aucun texte en
+/// double sur la face. Feuille `Equatable` : elle ne se réévalue que si la
+/// carte, la langue choisie ou mon état changent.
 ///
-/// Quatre arrêts VoiceOver au plus : la carte (une phrase, qui ouvre la feuille,
-/// avec « Voir le profil » et, sur ma publication, « Vues » en actions), ♥, 🔖, et le
-/// diaporama ou le son s'il y en a un.
+/// Arrêts VoiceOver : la carte (une phrase, qui ouvre le flux, avec « Voir le
+/// profil », « Envoyer » et, sur ma publication, « Vues » en actions), ♥, Envoyer,
+/// 🔖, le texte quand il n'est pas celui de la phrase, et le diaporama ou le son
+/// s'il y en a un.
 struct ContentLinkCardBody: View, Equatable {
     let card: ContentCard
     let accentColor: String
     let isDark: Bool
     var preferredLanguages: [String] = []
+    var chosenLanguage: String? = nil
     var engagement: ContentLinkCardEngagement
     var viewsOpenViewers = false
     var onOpen: () -> Void = {}
-    var onCopyLink: () -> Void = {}
+    var onSend: () -> Void = {}
     var onOpenProfile: () -> Void = {}
     var onOpenViewers: () -> Void = {}
     var onToggleLike: () -> Void = {}
@@ -28,7 +34,8 @@ struct ContentLinkCardBody: View, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.card == rhs.card && lhs.accentColor == rhs.accentColor && lhs.isDark == rhs.isDark
-            && lhs.preferredLanguages == rhs.preferredLanguages && lhs.engagement == rhs.engagement
+            && lhs.preferredLanguages == rhs.preferredLanguages && lhs.chosenLanguage == rhs.chosenLanguage
+            && lhs.engagement == rhs.engagement
             && lhs.viewsOpenViewers == rhs.viewsOpenViewers
     }
 
@@ -37,12 +44,8 @@ struct ContentLinkCardBody: View, Equatable {
         MessageCardFontStyle.color(.hex(AccentOnMedia.hex(accentColor)))
     }
 
-    private var hasMediaFace: Bool {
-        switch card.visual {
-        case .media, .slideshow, .scene: return true
-        case .none, .sound: return false
-        }
-    }
+    /// Le texte du contenu vit dans la zone du bas, jamais sur la face.
+    private var hasText: Bool { card.text != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -55,13 +58,13 @@ struct ContentLinkCardBody: View, Equatable {
                     ContentLinkCardStatsBand(views: card.stats.views, isViewed: card.isViewedByMe == true,
                                              engagement: engagement, ring: ring,
                                              onOpenViewers: viewsOpenViewers ? onOpenViewers : nil,
-                                             onToggleLike: onToggleLike, onToggleBookmark: onToggleBookmark)
+                                             onToggleLike: onToggleLike, onSend: onSend,
+                                             onToggleBookmark: onToggleBookmark)
                 }
-            if hasMediaFace, let text = card.text {
-                ContentLinkCardCaption(text: text, isDark: isDark)
+            if let text = card.shownText(in: chosenLanguage) {
+                ContentLinkCardCaption(text: text, isDark: isDark, lineLimit: card.visual == .none ? 6 : 3,
+                                       isInTheCardSentence: text == card.text)
             }
-            ContentLinkCardActionRow(title: ContentLinkCardCopy.kind(card.kind), isDark: isDark,
-                                     onCopyLink: onCopyLink, onOpen: onOpen)
         }
         .modifier(ContentLinkCardSurface(isDark: isDark))
         .accessibilityElement(children: .contain)
@@ -75,12 +78,12 @@ struct ContentLinkCardBody: View, Equatable {
                                   onOpen: onOpen, accessibilityPrefix: ContentLinkCardCopy.accessibilityLabel(for: card))
                 .equatable()
                 .accessibilityAction(named: Text(ContentLinkCardCopy.viewProfile), onOpenProfile)
-                .modifier(ContentLinkCardLinkActions(onCopyLink: onCopyLink, onOpen: onOpen))
+                .accessibilityAction(named: Text(ContentLinkCardCopy.send), onSend)
         case .media, .scene:
             cardElement(ContentLinkCardVisual(card: card, accentColor: accentColor,
                                               preferredLanguages: preferredLanguages, onOpen: onOpen).equatable())
         case .none:
-            cardElement(imagerFace(height: ContentLinkCardImagerFace.faceHeight))
+            cardElement(imagerFace(height: hasText ? ContentLinkCardImagerFace.textlessFaceHeight : ContentLinkCardImagerFace.faceHeight))
         case .sound(let sound):
             cardElement(imagerFace(height: ContentLinkCardImagerFace.soundFaceHeight))
                 .overlay {
@@ -91,7 +94,7 @@ struct ContentLinkCardBody: View, Equatable {
     }
 
     private func imagerFace(height: CGFloat) -> some View {
-        ContentLinkCardImagerFace(seed: card.imagerSeed, text: card.text, emoji: card.moodEmoji, height: height)
+        ContentLinkCardImagerFace(seed: card.imagerSeed, text: nil, emoji: card.moodEmoji, height: height)
             .equatable()
             .modifier(ContentLinkCardOpenTap(onOpen: onOpen))
     }
@@ -105,7 +108,7 @@ struct ContentLinkCardBody: View, Equatable {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onOpen() }
             .accessibilityAction(named: Text(ContentLinkCardCopy.viewProfile), onOpenProfile)
-            .modifier(ContentLinkCardLinkActions(onCopyLink: onCopyLink, onOpen: onOpen))
+            .accessibilityAction(named: Text(ContentLinkCardCopy.send), onSend)
             .modifier(ContentLinkCardViewersAction(isOffered: viewsOpenViewers, action: onOpenViewers))
             .accessibilityIdentifier("content-link-card")
     }
@@ -125,26 +128,32 @@ struct ContentLinkCardViewersAction: ViewModifier {
     }
 }
 
-// MARK: - Légende (sous un média seulement)
+// MARK: - Zone du bas (seulement si le contenu a un texte)
 
-/// La légende servie par le Prisme : deux lignes au plus. Le corps texte ne navigue
-/// pas (#21175) ; VoiceOver l'a déjà entendue dans la phrase de la carte.
+/// **Le texte du contenu, seul** (#21305, retour du porteur sur la build 1994) : ni
+/// drapeaux ni autre contrôle — ceux du MESSAGE pilotent déjà la langue, et deux
+/// rangées de drapeaux l'une sous l'autre faisaient doublon. Le texte ne navigue
+/// pas ; VoiceOver ne le lit ici que s'il diffère de la phrase de la carte.
 struct ContentLinkCardCaption: View {
     let text: String
     let isDark: Bool
+    let lineLimit: Int
+    let isInTheCardSentence: Bool
 
     var body: some View {
         Text(text)
             .font(MeeshyFont.relative(MeeshyFont.labelSize))
             .foregroundStyle(isDark ? MeeshyColors.indigo100 : MeeshyColors.indigo950)
-            .lineLimit(2)
+            .lineLimit(lineLimit)
             .truncationMode(.tail)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, MeeshySpacing.md)
             .padding(.vertical, MeeshySpacing.smPlus)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityHidden(true)
+            .accessibilityHidden(isInTheCardSentence)
+            .meeshyAnimation(.easeInOut(duration: 0.15), value: text)
+            .accessibilityIdentifier("content-link-card-text")
     }
 }
 

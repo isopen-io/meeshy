@@ -972,7 +972,23 @@ inscription, lien magique, preuve par e-mail, nouvelle connexion après une sess
 Une reprise dont le réveil échoue ne laisse pas l'appareil à moitié quitté (`AccountResume`) : le compte quitté est
 réveillé et l'app se relance sur lui, ou, s'il n'avait rien à réveiller, la connexion se présente, temps réel coupé.
 
-## ADR-035 — Les amis s'ouvrent par les en-têtes ; les suggestions du jour ont UNE source (#21315, #21316, #21317)
+## ADR-035 — La bannière d'un autre compte enregistré s'affiche et son toucher passe sur ce compte (#21303, jumelle iOS #21300)
+
+Un push qui nomme (`recipientUserId`) un AUTRE compte enregistré sur l'appareil n'est plus écarté (`PushRecipient.OTHER_ACCOUNT`) :
+il devient une bannière à son nom (« Pour Ada » en sous-texte), sous son propre index et son propre groupe, sans
+aucune action (Répondre, Marquer comme lu, « Je vais bien » agiraient sous la session active), et sans rien d'autre —
+ni sonnerie d'appel, ni révocation, ni observateur (pré-enregistrement, badge…) : tout cela écrirait dans la session
+active. La conversation ouverte et le socket du compte actif ne la taisent pas. Un compte inconnu de l'appareil reste
+écarté (`OtherAccountBanner`, `PushMessageDispatcher`).
+
+Son toucher (`PushAccountRoute`, `OtherAccountPushTap`) : compte actif ⇒ inchangé ; compte qui garde sa session ⇒
+`AccountSessions.resume`, le chemin de « Changer de compte », puis la relance d'ADR-034 ; la destination n'est écrite
+sur disque (`PendingAccountTap`, `commit` synchrone) qu'APRÈS la reprise réussie et ne se rejoue au démarrage que sous
+le compte qu'elle nomme, dans les cinq minutes ; bascule ratée ⇒ rien ne s'ouvre. Compte enregistré sans session ⇒
+connexion pré-remplie sur lui, qui survit elle aussi à la relance. La session active ne marque jamais lue la
+notification d'un autre compte : elle l'est sous le compte repris, au rejeu.
+
+## ADR-036 — Les amis s'ouvrent par les en-têtes ; les suggestions du jour ont UNE source (#21315, #21316, #21317)
 
 Les suggestions d'amis viennent de `GET /directory/suggestions` (contrat `packages/shared/types/friend-suggestions.ts`,
 miroir `core/model/.../friend/FriendSuggestion.kt`) : `SuggestionsRepository` n'appelle plus la recherche à requête

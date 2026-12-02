@@ -6066,7 +6066,22 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 
 **Gardes.** `src/lib/notifications/sw-push-recipient.test.ts`, `src/lib/notifications/push-tap-account.test.ts`, `src/lib/notifications/tap-navigation.test.ts`, `src/lib/notifications/delivery-receipt-credential.test.ts` ; passerelle `services/gateway/src/__tests__/unit/services/push-recipient-fcm.test.ts`.
 
-## D-241 — « Chats » et « Feed » : la porte « Amis » des en-têtes remplace le barreau « Découvrir », `/discover` devient UNE liste sans onglets, et les suggestions du jour se posent sous les actions de démarrage (2026-12-02, #21315, #21316, #21317 ; amende D-62 et D-192)
+## D-241 — La carte d'un contenu remplace son lien, n'a plus de barre du bas, s'envoie depuis ses compteurs et ouvre son flux ; tout « Partager » devient « Envoyer » (2026-12-02, #21307, parapluie #21305)
+
+**Contexte.** Directive porteur du 2026-12-02, sur une capture iOS : le lien s'affichait EN PLUS de la carte, la carte répétait sous le média son type et sa légende, une barre du bas portait copier et ouvrir, et ouvrir menait au détail. Deux précisions du porteur le même jour : la zone du bas porte le TEXTE du contenu et ses icônes de traduction, et rien s'il n'a pas de texte ; « Envoyer » = dans Meeshy, « Partager » = hors Meeshy, ce dernier vivant SEULEMENT dans la vue d'envoi.
+
+**Décision.**
+- **La carte remplace le lien, à l'affichage seulement** : `withoutEmbeddedLink` (`lib/links/embedded-link.ts`) retire du texte LU l'adresse que la carte représente, préfixe « 🔗 Réel de X : » compris ; `electEmbeddedLink` élit ce lien comme `ContentLinkSlot` élit sa carte (un lien suivi qui ne désigne rien passe la main, une panne rend l'adresse au texte), lu dans les MÊMES requêtes que la carte (`useEmbeddedLink`). Le texte stocké n'est jamais réécrit : un ancien client garde le lien. Bulle, rangée plate, publication du fil et légende de story.
+- **La carte n'a plus de barre du bas** : la zone sous la face ne porte que le texte servi par le Prisme et sa pastille ; sans texte, pas de zone. « Envoyer » se pose dans la rangée des compteurs, avant le favori, et ouvre la vue d'envoi (`openPublicationShare`).
+- **Toucher la carte ouvre le flux, jamais le détail** : le Feed positionné (`/feed?post=<id>`, `lib/feed/feed-focus.ts` : la publication en tête, cache des cartes d'abord), les réels, le groupe de stories, la page de l'humeur. Un visiteur sans compte suit l'adresse du contenu.
+- **Le composer montre la carte pendant la saisie** (`ComposerContentCard`) : champ d'une conversation et scène du studio.
+- **« Envoyer » partout** pour une publication, un réel, une story (libellés, menus ⋯, icône avion en papier). La vue d'envoi porte en tête « Partager » (feuille du système, repli copie), en bouton plein, puis « Enregistrer » quand l'entrée sait enregistrer le média (`SendSheetRequest.save`) et que la loi ne le retient pas, puis la copie.
+
+**La loi du partage suit.** `@meeshy/shared/utils/share-plan` offre désormais `save` sur une publication, un réel et une story, miroir de `SharePlanner.cardOffer` (#21306) ; la feuille ne pose « Enregistrer » que si la loi l'offre ET que l'entrée sait enregistrer le média, jamais quand la loi le retient (flamme, flou, vue unique).
+
+**Gardes.** `src/lib/links/embedded-link.test.ts`, `src/components/content-link-card.test.tsx`, `src/components/bubble-content-card.test.tsx`, `src/routes/story-chrome-content-card.test.tsx`, `src/components/composer-content-card.test.tsx`, `src/lib/feed/feed-focus.test.ts`, `src/components/send-sheet.test.tsx`.
+
+## D-242 — « Chats » et « Feed » : la porte « Amis » des en-têtes remplace le barreau « Découvrir », `/discover` devient UNE liste sans onglets, et les suggestions du jour se posent sous les actions de démarrage (2026-12-02, #21315, #21316, #21317 ; amende D-62 et D-192)
 
 **Contexte.** La passerelle sert des suggestions d'amis quotidiennes (#21314, contrat `@meeshy/shared/types/friend-suggestions`). La découverte de personnes était un barreau de l'échelle flottante, derrière quatre onglets ; un nouvel arrivant n'y arrivait pas. iOS fait le même mouvement dans le même lot.
 
@@ -6088,7 +6103,7 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 
 **Kotlin natif et iOS** : même lot, par leurs propres branches.
 
-## D-242 — La carte d'une personne proposée est en verre, à sa couleur : bannière, contour équipé, pays, langues (2026-12-02, #21354 ; complète D-241)
+## D-243 — La carte d'une personne proposée est en verre, à sa couleur : bannière, contour équipé, pays, langues (2026-12-02, #21354 ; complète D-242)
 
 **Contexte.** Le contrat `FriendSuggestion` sert désormais de quoi dessiner la carte : `languages`, `countryCode` (seulement quand il diffère du pays du lecteur), `bannerUrl`, `accentColor`, `profileDecor`. La bande de la liste et la vue Amis ne montraient que nom, initiales et raison, sur un ton de carte uni.
 
@@ -6109,7 +6124,7 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 
 **La bande garde son encombrement** : la carte fait 198 px de haut (196 avant ce lot) et la section 247. Plus haute, elle déplaçait la dernière rangée de la liste sous le disque flottant au bas du défilement (`check-list-actions.mjs`, 390 × 844) : la ligne des marques tient donc dans 18 px et la cible de 44 du geste remonte de 6 sur la marge de la raison.
 
-**Tutoiement** (directive du porteur du 2026-12-02) : les trois raisons françaises qui vouvoyaient passent au « tu » — `friends.reason.inYourContacts` « Dans tes contacts », `friends.reason.hasYouInContacts` « T’a dans ses contacts », `friends.reason.closeCircleChain` « Proche de tes proches ». L'espagnol (tú), l'allemand (du), l'italien (tu) et le portugais (você, le registre familier du catalogue) l'employaient déjà. `friends.back` allemand prend son datif : « Zurück zu Freunden ». Les clés `discover.*` d'avant D-241 (invitation, recherche, hors ligne) vouvoient encore : elles relèvent de l'harmonisation globale.
+**Tutoiement** (directive du porteur du 2026-12-02) : les trois raisons françaises qui vouvoyaient passent au « tu » — `friends.reason.inYourContacts` « Dans tes contacts », `friends.reason.hasYouInContacts` « T’a dans ses contacts », `friends.reason.closeCircleChain` « Proche de tes proches ». L'espagnol (tú), l'allemand (du), l'italien (tu) et le portugais (você, le registre familier du catalogue) l'employaient déjà. `friends.back` allemand prend son datif : « Zurück zu Freunden ». Les clés `discover.*` d'avant D-242 (invitation, recherche, hors ligne) vouvoient encore : elles relèvent de l'harmonisation globale.
 
 **Gardes.** `lib/api/friend-suggestions.test.ts` (décodeur confronté au contrat, champs absents ou illisibles), `lib/discover/person-look.test.ts`, `components/friend-suggestions-strip.test.tsx`, `routes/discover.test.tsx`, `avatar-ring-guard.test.ts` ; au navigateur `scripts/check-discover.mjs`, `check-list-actions.mjs`, `check-lens.mjs`.
 

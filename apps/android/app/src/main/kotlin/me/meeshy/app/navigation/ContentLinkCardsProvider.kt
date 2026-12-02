@@ -29,7 +29,17 @@ import me.meeshy.sdk.linkcard.ContentCardService
 import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.contentcard.ContentCard
 import me.meeshy.sdk.model.contentcard.ContentLinkCardState
+import me.meeshy.sdk.model.contentcard.ContentCardFlow
 import me.meeshy.sdk.model.deeplink.ContentLinkTarget
+import me.meeshy.sdk.model.share.ShareCard
+import me.meeshy.sdk.model.share.ShareCards
+import me.meeshy.sdk.model.share.ShareSubject
+import me.meeshy.ui.share.LocalShareLauncher
+import me.meeshy.ui.share.open
+import android.content.Context
+import me.meeshy.feature.feed.R as FeedR
+import me.meeshy.feature.reels.R as ReelsR
+import me.meeshy.feature.stories.R as StoriesR
 import me.meeshy.ui.component.contentcard.ContentCardViewersSheet
 import me.meeshy.ui.component.contentcard.ContentLinkCardGestureMemory
 import me.meeshy.ui.component.contentcard.ContentLinkCardGestures
@@ -41,31 +51,34 @@ import me.meeshy.ui.component.contentcard.LocalContentCardSoundPlayer
 import me.meeshy.ui.component.contentcard.LocalContentLinkCards
 
 /**
- * La route qu'ouvre le toucher d'une carte de contenu (#19331, #20233) : là où le contenu vit, comme iOS — la story dans
- * la visionneuse de son auteur, et sinon celle que la table unique du routeur de liens ([DeepLinkRouter]) donne à
- * l'adresse canonique du contenu (post au détail, réel au lecteur de réels, humeur en plein écran) ; jamais un
- * navigateur. Une story dont l'auteur n'est pas servi s'ouvre à son post.
+ * **Toucher la carte ouvre le FLUX, jamais le détail** (#21338, iOS `ContentCardFlow`) : le post dans le Feed positionné
+ * sur lui, le réel dans le lecteur de réels, la story dans le groupe de son auteur, l'humeur sur son écran. La route est
+ * EMPILÉE au-dessus de la conversation : le retour système y ramène, à sa position (#21339).
  */
 internal object ContentLinkRoute {
-    fun of(card: ContentCard): String? {
-        val author = card.author.id?.takeIf { it.isNotBlank() }
-        if (card.type == PostType.STORY && author != null) return Routes.story(author, card.postId)
-        return (DeepLinkRouter.action(publicUrl(card)) as? DeepLinkAction.Navigate)?.route
+    /** Ce que l'ouverture demande : la route, et le post sur lequel le Feed se place quand c'est le Feed. */
+    data class Opening(val route: String, val feedFocusPostId: String? = null)
+
+    fun of(card: ContentCard): Opening = when (val flow = ContentCardFlow.destination(card.type, card.postId, card.author.id)) {
+        is ContentCardFlow.Feed -> Opening(Routes.FEED, feedFocusPostId = flow.postId)
+        is ContentCardFlow.Reels -> Opening(Routes.reels(seed = flow.postId))
+        is ContentCardFlow.Stories -> Opening(Routes.story(flow.authorId, flow.postId))
+        is ContentCardFlow.Mood -> Opening(Routes.moodSpotlight(flow.postId))
     }
 
-    /** L'adresse publique canonique du contenu (`contentWebUrl`) : celle que « Copier le lien » écrit (#21175). */
+    /** L'adresse publique canonique du contenu (`contentWebUrl`) : celle qui part avec « Envoyer ». */
     fun publicUrl(card: ContentCard): String = ContentLinkTarget.webUrl(DeepLinkRouter.WEB_ORIGIN, card.type, card.postId)
 }
 
 /**
  * Les cartes de contenu de toute l'application : la mémoire et la relecture de [ContentCardService], et le toucher
- * qui empile le contenu par le routeur de l'application ([AppNavigator]) au-dessus de l'écran qui le montre — le
+ * qui empile le FLUX du contenu par le routeur de l'application ([AppNavigator]) au-dessus de l'écran qui le montre — le
  * retour y revient. Le toucher d'une carte de lien suivi compte son clic, comme le lien ouvert par le routeur.
  *
  * Le j'aime et le favori de la face (#21165) passent par les MÊMES chemins que le fil et le détail : l'état voulu part
  * dans la file durable ([PostRepository.setLiked], [PostRepository.setBookmarked] — hors ligne, il reste affiché et part
  * au retour du réseau) et se reflète dans le cache du fil ; la mémoire [gestureMemory] le montre sur toutes les cartes
- * du même post jusqu'à la réponse du serveur.
+ * du même post jusqu'à la réponse du serveur. « Envoyer » ([send]) remet la carte à la vue d'envoi Meeshy ([sendSheet]).
  */
 internal class AppContentLinkCards(
     private val service: ContentCardService,
@@ -74,7 +87,7 @@ internal class AppContentLinkCards(
     private val posts: PostRepository? = null,
     private val viewer: () -> MeeshyUser? = { null },
     private val gestureMemory: ContentLinkCardGestures = ContentLinkCardGestures(),
-    private val onLinkCopied: () -> Unit = {},
+    private val sendSheet: (ContentCard) -> Unit = {},
 ) : ContentLinkCards {
     override fun initial(target: ContentLinkTarget): ContentLinkCardState = service.initial(target)
 
@@ -82,9 +95,10 @@ internal class AppContentLinkCards(
 
     override fun open(card: ContentCard, target: ContentLinkTarget) {
         val navigator = appNavigator ?: return
-        val route = ContentLinkRoute.of(card) ?: return
+        val opening = ContentLinkRoute.of(card)
         scope.launch { service.recordOpen(target) }
-        navigator.navigate(route)
+        opening.feedFocusPostId?.let(navigator.requests::requestFeedFocus)
+        navigator.navigate(opening.route)
     }
 
     override val gestures: StateFlow<ContentLinkCardGestureMemory> get() = gestureMemory.memory
@@ -109,9 +123,7 @@ internal class AppContentLinkCards(
 
     override fun viewsOpenViewers(card: ContentCard): Boolean = ContentCardViewersAccess.opens(card, viewer())
 
-    override fun publicUrl(card: ContentCard): String = ContentLinkRoute.publicUrl(card)
-
-    override fun linkCopied(card: ContentCard) = onLinkCopied()
+    override fun send(card: ContentCard) = sendSheet(card)
 }
 
 /**
@@ -123,6 +135,22 @@ internal object ContentCardViewersAccess {
     fun opens(card: ContentCard, viewer: MeeshyUser?): Boolean {
         val isAuthor = viewer?.id?.takeIf { it.isNotBlank() }?.let { it == card.ownerId } ?: false
         return PublicationViewersAccess.mayList(card.type.name, isAuthor, viewer?.role)
+    }
+}
+
+/** La carte de partage d'un contenu : « 🔗 {Genre} de {Auteur} : lien », la phrase des autres portes « Envoyer ». */
+internal object ContentCardSend {
+    fun shareCard(card: ContentCard, context: Context): ShareCard {
+        val url = ContentLinkRoute.publicUrl(card)
+        val author = card.author.name.takeIf { it.isNotBlank() }
+        val sentence = author?.let { context.getString(sentenceOf(card.type), it, url) } ?: url
+        return ShareCards.content(card.type, card.postId, title = card.text, authorId = card.author.id, url = url, messageText = sentence)
+    }
+
+    private fun sentenceOf(type: PostType): Int = when (type) {
+        PostType.REEL -> ReelsR.string.share_reel_text
+        PostType.STORY -> StoriesR.string.share_story_text
+        PostType.POST, PostType.STATUS -> FeedR.string.share_post_text
     }
 }
 
@@ -140,9 +168,10 @@ class ContentLinkCardsProvider @Inject constructor(
         val appNavigator = LocalAppNavigator.current
         val scope = rememberCoroutineScope()
         val context = LocalContext.current
-        val cards = remember(service, appNavigator, scope) {
-            AppContentLinkCards(service, appNavigator, scope, posts, { session.currentUser.value }, gestures) {
-                toasts.show(context.getString(UiR.string.content_card_link_copied), FeedbackToastKind.SUCCESS)
+        val shareLauncher = LocalShareLauncher.current
+        val cards = remember(service, appNavigator, scope, shareLauncher) {
+            AppContentLinkCards(service, appNavigator, scope, posts, { session.currentUser.value }, gestures) { card ->
+                shareLauncher?.open(ShareSubject.Card(ContentCardSend.shareCard(card, context)))
             }
         }
         LaunchedEffect(posts) {

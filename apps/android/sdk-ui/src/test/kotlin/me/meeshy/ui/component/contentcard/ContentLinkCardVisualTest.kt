@@ -133,7 +133,7 @@ class ContentLinkCardVisualTest {
         compose.runOnIdle { next.action() }
         compose.waitForIdle()
 
-        assertThat(customActions("Media 2 of 2").map { it.label }).containsExactly("View profile", "Open", "Previous media")
+        assertThat(customActions("Media 2 of 2").map { it.label }).containsExactly("View profile", "Send", "Previous media")
         assertThat(opened).isEqualTo(0)
     }
 

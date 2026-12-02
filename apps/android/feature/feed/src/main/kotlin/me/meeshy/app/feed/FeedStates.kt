@@ -54,6 +54,7 @@ internal fun FeedNotice.messageRes(): Int = when (this) {
     FeedNotice.TRANSLATION_FAILED -> R.string.feed_notice_translation_failed
     FeedNotice.UNBOOKMARKED -> R.string.post_bookmark_removed
     FeedNotice.COMMENT_SETTINGS_FAILED -> R.string.feed_comment_settings_failed
+    FeedNotice.CONTENT_UNAVAILABLE -> me.meeshy.ui.R.string.content_failure_unavailable_title
 }
 
 /**

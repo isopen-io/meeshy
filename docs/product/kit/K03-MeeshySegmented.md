@@ -16,7 +16,7 @@ Il ne fait pas :
 ## 2. API (mêmes noms sur les trois plateformes)
 | | iOS `MeeshyUI/Kit/MeeshySegmented.swift` | Android `me.meeshy.ui.component.kit` | Web `components/kit/meeshy-segmented.tsx` |
 |---|---|---|---|
-| Option | `MeeshySegmentedOption<ID: Hashable & Sendable>(id:, title: String, accessibilityLabel: String? = nil)` | `MeeshySegmentedOption<T>(id, title, contentDescription: String? = null)`, `@Immutable` | `{ id: T; title: string; label?: string; controls?: string }` |
+| Option | `MeeshySegmentedOption<ID: Hashable & Sendable>(id:, title: String, accessibilityLabel: String? = nil, systemImage:, currentSystemImage:)` | `MeeshySegmentedOption<T>(id, title, contentDescription: String? = null)`, `@Immutable` | `{ id: T; title: string; label?: string; controls?: string; icon?: ReactNode; currentIcon?: ReactNode }` |
 | Rôle | `MeeshySegmentedRole { choice, tabs }` | `enum class MeeshySegmentedRole` | `'choice' \| 'tabs'` |
 | Ton | `MeeshySegmentedTone { media, theme }` | `enum class MeeshySegmentedTone` | `'media' \| 'theme'` |
 | Contrôle | `MeeshySegmented(_ label: String, selection: Binding<ID>, options:, role: = .choice, tone: = .media, pressed: ID? = nil)` ; désactivé par `.disabled()` | `MeeshySegmented(label, selected: T, onSelect: (T) -> Unit, options: List<…>, modifier, role = Choice, tone = Media, enabled = true, pressed: T? = null, haptics = rememberMeeshyHaptics())` | `<MeeshySegmented label \| labelledBy value onChange options role tone disabled pressed className>` |
@@ -41,10 +41,14 @@ Loi 13 :
 - ni icône, ni légende, ni compteur, ni estompe de bord, ni libellé tronqué.
 
 ## 4. Gestes et retours
-- Toucher un segment non courant : la sélection change dans la même image, puis le rappel. Toucher le courant : rien, ni rappel ni retour haptique. Pas de glisser de la pastille.
+- Toucher un segment non courant : la sélection change dans la même image, puis le rappel. Toucher le courant : rien, ni rappel ni retour haptique.
+- Glisser sur la piste (#19606, au-delà de `MeeshySpacing.sm`) : la pastille et l'encre suivent la face sous le doigt (`dragTarget` des vecteurs), le relâcher la choisit (un rappel, un `light`). Désactivé ou replié en rangées (`isSingleRow` faux) : le glissé ne vise rien. Web : écouteurs de pointeur de la piste, capture du pointeur, le clic qui suit un glissé est avalé ; `touch-action: pan-y pinch-zoom`.
+- La pastille voyage en GOUTTE (`dropSpan`, bord avant à 60 %) sous le ressort `morph` de K26. Web : images clés de `transform` seul (translation et échelle depuis le bord de début), échantillonnées sur la courbe `morph` ; la largeur de repos est posée d'un coup.
+- Glyphe de tête optionnel (#18869) : contour au repos, variante pleine pour la face montrée, muet pour l'accessibilité (`systemImage`/`currentSystemImage`, `icon`/`currentIcon` sur le web).
+- `MeeshySegmentedPages(selection, order, content)` : la page de l'option choisie entre par le bord de fin en avançant, de début en reculant (`travel` des vecteurs), la quittée sort à l'opposé ; fondu sous mouvement réduit. Web : `MeeshySegmentedPages`, deux pages dans une même cellule de grille, la quittée `inert` et démontée à la fin du mouvement.
 - Haptique : un `light` par changement effectif, joué par le composant au site unique (`HapticFeedback.light()`, `MeeshyHaptics.light()`, `impact('light')` de `lib/view/haptics.ts`). Rien si désactivé.
-- La pastille glisse vers le nouveau segment (`MeeshyAnimation.springFast` et son pendant `MotionSpecs`, 250 ms sur le web) ; l'encre des deux segments concernés bascule en même temps.
-- « Réduire les animations » (`meeshyAnimation`, `LocalReduceMotion`, `prefers-reduced-motion`) : la pastille est posée, sans glissement.
+- L'encre des deux segments concernés bascule en même temps que la pastille part.
+- « Réduire les animations » (`meeshyAnimation`, `LocalReduceMotion`, `prefers-reduced-motion`) : la pastille paraît en fondu sur place (160 ms), sans voyage.
 - Appui : le segment touché porte `mediaFill` (ou `controlFill` en ton `theme`) jusqu'au relâcher ; sans échelle. Survol : même fond, à `(hover: hover)` seulement.
 
 ## 5. Accessibilité

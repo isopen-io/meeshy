@@ -69,6 +69,8 @@ fun FeedScreen(
     pinnedBand: (@Composable (reveal: Float) -> Unit)? = null,
     pendingFriendRequests: Int = 0,
     onOpenFriends: () -> Unit = {},
+    /** Le post sur lequel le fil s'ouvre : la carte d'un post touchée dans une conversation (#21338). */
+    focusPostId: String? = null,
     viewModel: FeedViewModel = hiltViewModel(),
     autoplayHost: FeedAutoplayViewModel = hiltViewModel(),
     unsent: UnsentPublicationsViewModel = hiltViewModel(),
@@ -115,6 +117,14 @@ fun FeedScreen(
         }
     }
 
+    LaunchedEffect(focusPostId) { focusPostId?.let(viewModel::focus) }
+    // Le post visé par une carte vient en haut, une fois (#21338, iOS `FeedScrollTarget`).
+    LaunchedEffect(state.scrollTarget, state.posts) {
+        val target = state.scrollTarget ?: return@LaunchedEffect
+        val index = state.posts.indexOfFirst { it.id == target }.takeIf { it >= 0 } ?: return@LaunchedEffect
+        viewModel.consumeScrollTarget()
+        listState.animateScrollToItem(FeedListLayout.HEAD_ITEMS + pending.size + index)
+    }
     LaunchedEffect(unsent) { unsent.reopened.collect { onOpenComposer(ComposerOrigin.FeedComposer) } }
     PendingFeedbackEffect(unsent, snackbar)
     val pendingActions: (PendingFeedCard) -> PendingSendActions = { card ->
@@ -252,13 +262,16 @@ fun FeedScreen(
                             // Tapping an image tile opens the fullscreen media gallery on it.
                             onImageTap = { index -> viewModel.openImageViewer(post.id, index) },
                             isOwn = post.authorId != null && post.authorId == state.currentUserId,
-                            // « Envoyer » (#14315) : la feuille Meeshy, qui frappe le lien de l'utilisateur ; « Partager »
-                            // (menu « ⋯ ») : la feuille du système, avec ce même lien.
+                            // « Envoyer » (#14315), au pied ET au menu « ⋯ » (#21338) : la vue d'envoi Meeshy, d'où l'on
+                            // partage aussi hors de Meeshy — plus de « Partager » de premier niveau.
                             onSend = {
                                 val card = post.shareCard(context)
                                 shareLauncher?.open(ShareSubject.Card(card)) ?: shareOut(card)
                             },
-                            onShare = { shareOut(post.shareCard(context)) },
+                            onShare = {
+                                val card = post.shareCard(context)
+                                shareLauncher?.open(ShareSubject.Card(card)) ?: shareOut(card)
+                            },
                             onCopyLink = {
                                 copyPostLink(post.id) { url ->
                                     clipboard.setText(AnnotatedString(url))

@@ -122,6 +122,30 @@ nonisolated struct BubbleContent: Equatable {
         /// seulement quand ni une vidéo ni une conversation ne le précèdent.
         /// Non-nil → la bulle rend la carte vivante du contenu.
         var contentLink: ContentLinkMatch? = nil
+        /// La langue que le lecteur a CHOISIE sur ce message par ses drapeaux
+        /// (#21305, retour sur la build 1994) : la carte de contenu sert sa
+        /// description dans cette langue si elle l'a. `nil` ⇒ le Prisme du
+        /// lecteur décide, et toujours `nil` sans carte.
+        var contentLinkLanguage: String? = nil
+
+        /// Le texte AFFICHÉ (#21306) : la carte de contenu remplace son lien,
+        /// et la phrase « 🔗 Réel de X : » qui l'annonçait part avec lui. `raw`
+        /// reste le contenu du message, jamais réécrit.
+        var displayRaw: String { displayed(raw) }
+
+        /// Le même texte, dont la carte suit la langue choisie sur le message.
+        func choosingCardLanguage(_ language: String?) -> Text {
+            var chosen = self
+            chosen.contentLinkLanguage = contentLink == nil ? nil : language?.lowercased()
+            return chosen
+        }
+
+        /// Une autre version du même message (la traduction du panneau) perd
+        /// le même lien.
+        func displayed(_ text: String) -> String {
+            guard let url = contentLink?.url else { return text }
+            return ContentLinkDisplayText.hiding(url, in: text)
+        }
     }
 
     struct Translation: Equatable {

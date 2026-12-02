@@ -20,6 +20,7 @@ import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.feed.FeedHeadHold
 import me.meeshy.sdk.model.postTypeFromWire
 import me.meeshy.sdk.net.MeeshyConfig
+import me.meeshy.sdk.model.contentcard.FeedFocus
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.network.NetworkMonitor
@@ -84,6 +85,8 @@ data class FeedUiState(
      * on the shared composer sheet.
      */
     val quoteComposer: QuoteComposerState? = null,
+    /** Le post que le fil doit amener en haut (#21338) ; l'écran le consomme ([FeedViewModel.consumeScrollTarget]). */
+    val scrollTarget: String? = null,
 )
 
 /** Language codes of [postId] whose on-demand translation is in flight (keys are `postId|language`). */
@@ -135,6 +138,9 @@ class FeedViewModel @Inject constructor(
 
     /** Les dernières entrées projetées : la retenue qui change rejoue la projection sans attendre une émission. */
     private var latestInputs: FeedInputs? = null
+
+    /** Le post qu'une carte a demandé de montrer, placé en tête du fil s'il y manque ([FeedFocus], #21338). */
+    private var focusedPost: ApiPost? = null
 
     /** The raw posts currently displayed — the flag-tap handler resolves against these. */
     private var latestPosts: List<ApiPost> = emptyList()
@@ -330,7 +336,7 @@ class FeedViewModel @Inject constructor(
             .withCommentOverlays(comments)
             .withRepostMarks(marks)
         val candidate = visibleRealtime + visibleCache
-        latestPosts = candidate
+        latestPosts = FeedFocus.placing(focusedPost, candidate) { it.id }
 
         // Lecteur loin du haut ou fil hors de l'écran : ce qui arrive en tête attend, la liste ne bouge pas
         // au-dessus du post lu et la position restaurée retombe sur lui (#16676).
@@ -339,13 +345,37 @@ class FeedViewModel @Inject constructor(
         _state.update {
             it.project(
                 result = result,
-                posts = split.displayed,
+                posts = FeedFocus.placing(focusedPost, split.displayed) { it.id },
                 user = user,
                 mediaBaseUrl = config.apiBaseUrl,
                 overrides = overrides,
                 newPostsCount = FeedHeadHold.bannerCount(reconciled.newPostsCount, split.held.size),
             ).copy(hasMore = hasMore)
         }
+    }
+
+    /**
+     * **Le fil se place sur [postId]** (#21338, iOS `FeedFocusDoor`) : celui du fil s'il y est, sinon le cache puis le
+     * réseau ; il entre en tête s'il manquait, puis devient la cible que l'écran amène en haut. Introuvable : l'avis
+     * « plus disponible », et rien ne bouge.
+     */
+    fun focus(postId: String) {
+        viewModelScope.launch {
+            val post = latestPosts.firstOrNull { it.id == postId }
+                ?: postRepository.cachedPost(postId)
+                ?: (postRepository.getPost(postId) as? NetworkResult.Success)?.data
+            if (post == null) {
+                _state.update { it.copy(notice = FeedNotice.CONTENT_UNAVAILABLE) }
+                return@launch
+            }
+            focusedPost = post
+            latestInputs?.let(::render)
+            _state.update { it.copy(scrollTarget = postId) }
+        }
+    }
+
+    fun consumeScrollTarget() {
+        _state.update { it.copy(scrollTarget = null) }
     }
 
     /**

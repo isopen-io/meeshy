@@ -72,7 +72,7 @@ describe('contentCardModelOf — le texte servi par le Prisme du lecteur', () =>
       post({ content: 'Buenos días a todos', originalLanguage: 'es', translations: { en: { text: 'Good morning everyone' } } }),
       { ...params, preferredLanguages: ['fr', 'en'] },
     );
-    expect(model.text).toEqual({ full: 'Good morning everyone', language: 'en', originalLanguage: 'es', original: 'Buenos días a todos' });
+    expect(model.text).toEqual({ full: 'Good morning everyone', language: 'en', originalLanguage: 'es', original: 'Buenos días a todos', translations: { en: 'Good morning everyone' } });
   });
 
   test('un texte vide n’a pas de texte', () => {

@@ -234,7 +234,7 @@ extension BubbleContent {
             of: message,
             isEmojiOnly: isEmojiOnly,
             emojiFontSize: emojiResult.fontSize
-        )
+        ).choosingCardLanguage(activeDisplayLangCode)
         self.arrivalsInvite = ArrivalGreeting.invite(for: message, noticeText: effective)
         // --- Translation panel ---
         let hasAny = !translations.isEmpty || !translatedAudios.isEmpty

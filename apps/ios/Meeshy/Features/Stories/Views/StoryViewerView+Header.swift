@@ -43,7 +43,8 @@ import MeeshyUI
 nonisolated enum StoryOptionsMenuEntry: Hashable {
     case fullscreen
     case transcript
-    /// « Partager » hors de Meeshy (#14311) : `StoryOutsideShare`.
+    /// « Envoyer » (#21306) : la vue d'envoi Meeshy, d'où « Partager » mène
+    /// hors de Meeshy.
     case share
     case compose
     /// La feuille d'export au choix de la LANGUE (`StoryExportShareSheet`) :
@@ -448,18 +449,16 @@ struct StoryHeaderView: View {
         )
     }
 
-    /// « Partager » hors de Meeshy (#14311) : le lien se frappe, puis le
-    /// LECTEUR présente la feuille du système — l'en-tête demande.
-    private func shareOutsideButton(story: StoryItem, group: StoryGroup) -> some View {
+    /// « Envoyer » (#21306) : le ⋯ ouvre la vue d'envoi Meeshy, présentée par
+    /// le LECTEUR ; « Partager » hors de Meeshy vit dans cette vue.
+    private func sendButton(story: StoryItem, group: StoryGroup) -> some View {
         Button {
             HapticFeedback.light()
             pauseTimer()
-            Task {
-                guard let wrapper = await StoryOutsideShare.wrapper(story: story, group: group) else { return }
-                sharedContentWrapper = wrapper
-            }
+            sharedContentWrapper = SharedContentWrapper(subject: .story(id: story.id, authorName: group.username,
+                                                                        authorId: group.id, isPublic: story.isPublic))
         } label: {
-            Label(String(localized: "feed.post.share", defaultValue: "Partager", bundle: .main), systemImage: "square.and.arrow.up")
+            Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
         }
     }
 
@@ -512,7 +511,7 @@ struct StoryHeaderView: View {
             }
         case .share:
             if let story = currentStory, let group = currentGroup {
-                shareOutsideButton(story: story, group: group)
+                sendButton(story: story, group: group)
             }
         case .exportVideo:
             // La feuille d'export EXISTANTE, au choix de la langue, présentée
