@@ -37,3 +37,13 @@ personnel : la ligne `ContactAlias` (`ownerId`, `targetUserId`, `name`, `source`
 - La purge de compte efface les lignes des deux côtés (`ownerId`, `targetUserId`).
 - L'index unique `(ownerId, targetUserId)` se crée en production sur feu vert
   du porteur.
+- La fiche d'une personne sert `contactName` avec l'expansion `relation`
+  (`GET /directory/people/:handle?expand=relation`) : « Renommer » se fait
+  depuis le profil comme depuis la liste.
+- Une amitié née hors de l'acceptation d'une demande (rituel du Sang,
+  parrainage) n'ouvre aucune conversation : son tête-à-tête naît par
+  `POST /conversations`, qui le nomme. Un contact rapproché APRÈS l'amitié
+  nomme les tête-à-tête déjà ouverts, à la synchronisation du carnet
+  (`nommerLesTeteATete`). Le rapprochement fait à l'ARRIVÉE d'un compte ou au
+  changement de son numéro (`contact-joined`) pose le nom sans toucher aux
+  conversations : ce chemin n'a pas la passerelle temps réel sous la main.
