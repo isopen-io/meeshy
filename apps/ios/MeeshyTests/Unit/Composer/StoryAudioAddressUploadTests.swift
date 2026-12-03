@@ -39,7 +39,8 @@ final class StoryAudioAddressUploadTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Meeshy/Features/Stories/ViewModels/StoryViewModel+PublicationUpload.swift")
-        return try String(contentsOf: url, encoding: .utf8)
+        let updateURL = url.deletingLastPathComponent().appendingPathComponent("StoryViewModel+PublicationUpdate.swift")
+        return try String(contentsOf: url, encoding: .utf8) + String(contentsOf: updateURL, encoding: .utf8)
     }
 
     /// **Chaque `postMediaId = result.id` a son `mediaURL = result.fileUrl`.**

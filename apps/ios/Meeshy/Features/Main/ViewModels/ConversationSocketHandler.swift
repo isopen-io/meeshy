@@ -13,9 +13,9 @@ final class ConversationSocketHandler {
     // SAME set from another file — the split that keeps this file under the
     // repo's 1200-line budget. Still invisible outside the module.
     var cancellables = Set<AnyCancellable>()
-    private let conversationId: String
-    private let currentUserId: String
-    private let messageSocket: MessageSocketProviding
+    let conversationId: String
+    let currentUserId: String
+    let messageSocket: MessageSocketProviding
     // `nonisolated(unsafe)` for the same reason as the typing state below:
     // `deinit` needs to snapshot this reference into a local BEFORE handing
     // it (not `self`) to the MainActor `Task` that clears it — self is
@@ -32,7 +32,7 @@ final class ConversationSocketHandler {
     /// write through the actor in addition to updating the delegate/ViewModel.
     var persistence: MessagePersistenceActor?
 
-    private lazy var incomingReconciler = ConversationIncomingMessageReconciler(
+    lazy var incomingReconciler = ConversationIncomingMessageReconciler(
         currentUserId: currentUserId,
         delegateProvider: { [weak self] in self?.delegate },
         persistenceProvider: { [weak self] in self?.persistence },
@@ -49,25 +49,25 @@ final class ConversationSocketHandler {
     // deallocation `self` is uniquely referenced, so there is no actual data
     // race — the unsafe assertion is sound. Timer callbacks still hop to the
     // MainActor via `Task { @MainActor [weak self] in ... }` before mutating.
-    nonisolated(unsafe) private var typingTimer: Timer?
-    nonisolated(unsafe) private var typingIdleTimer: Timer?
+    nonisolated(unsafe) var typingTimer: Timer?
+    nonisolated(unsafe) var typingIdleTimer: Timer?
     /// Le canal de la frappe en cours ; `nil` : rien n'est émis. Dans une
     /// conversation chiffrée, la frappe part en signal chiffré (#13142) et son
     /// arrêt suit le MÊME canal que son départ.
-    nonisolated(unsafe) private var typingChannel: TypingChannel?
+    nonisolated(unsafe) var typingChannel: TypingChannel?
     /// Le relais chiffré de la frappe : `true` quand il l'a prise.
-    private let endToEndTyping: (@MainActor (Bool) -> Bool)?
+    let endToEndTyping: (@MainActor (Bool) -> Bool)?
 
-    nonisolated private enum TypingChannel { case clear, endToEnd }
-    private static let typingDebounceInterval: TimeInterval = 3.0
-    private static let typingReemitInterval: TimeInterval = 3.0
-    private static let typingSafetyTimeout: TimeInterval = 15.0
+    nonisolated enum TypingChannel { case clear, endToEnd }
+    static let typingDebounceInterval: TimeInterval = 3.0
+    static let typingReemitInterval: TimeInterval = 3.0
+    static let typingSafetyTimeout: TimeInterval = 15.0
     // Keyed by userId (NOT display name) — two participants can share a display
     // name (e.g. two uncustomized "John Smith"s in a group), and keying by name
     // caused one user's typing:stop to wipe the other's still-active entry.
-    nonisolated(unsafe) private var typingSafetyTimers: [String: Timer] = [:]
-    nonisolated(unsafe) private var typingUserOrder: [String] = []
-    nonisolated(unsafe) private var typingUserEntries: [String: TypingParticipant] = [:]
+    nonisolated(unsafe) var typingSafetyTimers: [String: Timer] = [:]
+    nonisolated(unsafe) var typingUserOrder: [String] = []
+    nonisolated(unsafe) var typingUserEntries: [String: TypingParticipant] = [:]
 
     /// `true` une fois `activate()` exécuté (instance réelle, installée par
     /// `@StateObject`). SwiftUI alloue EAGER un `ConversationViewModel`
@@ -235,134 +235,9 @@ final class ConversationSocketHandler {
 
 
     // MARK: - Room Management
-
-    // MARK: - Typing Emission
-
-    func onTextChanged(_ text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty {
-            startTypingEmission()
-            resetIdleTimer()
-            ConversationViewingReporter.shared.activityOccurred(conversationId)
-        } else {
-            stopTypingEmission()
-        }
-    }
-
-    private func resetIdleTimer() {
-        typingIdleTimer?.invalidate()
-        typingIdleTimer = Timer.scheduledTimer(withTimeInterval: Self.typingDebounceInterval, repeats: false) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.stopTypingEmission()
-            }
-        }
-    }
-
-    private func startTypingEmission() {
-        guard UserPreferencesManager.shared.privacy.showTypingIndicator else { return }
-
-        if typingChannel == nil {
-            typingChannel = startTyping()
-        }
-
-        guard typingTimer == nil else { return }
-        typingTimer = Timer.scheduledTimer(withTimeInterval: Self.typingReemitInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self, self.typingChannel != nil else { return }
-                self.typingChannel = self.startTyping()
-            }
-        }
-    }
-
-    /// Chiffrée par le relais dans une conversation e2ee, en clair ailleurs.
-    private func startTyping() -> TypingChannel {
-        if endToEndTyping?(true) == true { return .endToEnd }
-        messageSocket.emitTypingStart(conversationId: conversationId)
-        return .clear
-    }
-
-    func stopTypingEmission() {
-        typingTimer?.invalidate()
-        typingTimer = nil
-        typingIdleTimer?.invalidate()
-        typingIdleTimer = nil
-
-        guard let channel = typingChannel else { return }
-        typingChannel = nil
-        switch channel {
-        case .clear: messageSocket.emitTypingStop(conversationId: conversationId)
-        case .endToEnd: _ = endToEndTyping?(false)
-        }
-    }
-
-    // MARK: - Typing Safety Timers
-
-    // Guard against runaway timer growth in large conversations: beyond this
-    // cap we skip scheduling a new timer (the oldest entry stays at its current
-    // timeout, which is the desired no-op for very large groups).
-    // Cap set to 1000 to support large group chats (500+ participants) without
-    // silently dropping typing indicators mid-conversation.
-    private static let typingSafetyTimerCap = 1_000
-
-    private func resetTypingSafetyTimer(for userId: String) {
-        if typingSafetyTimers[userId] == nil,
-           typingSafetyTimers.count >= Self.typingSafetyTimerCap {
-            return
-        }
-        typingSafetyTimers[userId]?.invalidate()
-        typingSafetyTimers[userId] = Timer.scheduledTimer(withTimeInterval: Self.typingSafetyTimeout, repeats: false) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.removeTypingUser(id: userId)
-                self.typingSafetyTimers.removeValue(forKey: userId)
-            }
-        }
-    }
-
-    private func clearTypingSafetyTimer(for userId: String) {
-        typingSafetyTimers[userId]?.invalidate()
-        typingSafetyTimers.removeValue(forKey: userId)
-    }
-
-    /// Roster of currently-typing users, keyed by userId so a same-name
-    /// collision can't make one user's departure clear another's entry.
-    /// `delegate.typingParticipants` is recomputed from this roster on every
-    /// change, preserving first-seen order.
-    private func addTypingUser(id: String, name: String) {
-        // L'avatar est relu à CHAQUE `typing:start`, pas seulement à la
-        // première frappe : au tout premier événement l'auteur n'a
-        // peut-être encore rien écrit dans ce fil (aucun `senderAvatarURL`
-        // en mémoire), et le keepalive de frappe — un `typing:start` toutes
-        // les ~3 s — rattrape le visage dès qu'il devient connu.
-        typingUserEntries[id] = TypingParticipant(
-            id: id,
-            displayName: name,
-            avatarURL: delegate?.localAvatarURL(forSender: id),
-            ring: delegate?.localRing(forSender: id)
-        )
-        if !typingUserOrder.contains(id) {
-            typingUserOrder.append(id)
-        }
-        publishTypingRoster()
-    }
-
-    private func removeTypingUser(id: String) {
-        guard typingUserEntries.removeValue(forKey: id) != nil else { return }
-        typingUserOrder.removeAll { $0 == id }
-        publishTypingRoster()
-    }
-
-    /// Republie le roster dans l'ordre de première apparition. Site unique :
-    /// les deux mutations ci-dessus doivent produire exactement la même
-    /// projection, sans quoi la rangée du fil et le bouton de retour au bas
-    /// désigneraient des personnes différentes.
-    private func publishTypingRoster() {
-        delegate?.typingParticipants = typingUserOrder.compactMap { typingUserEntries[$0] }
-    }
-
     // MARK: - Socket Subscriptions
 
-    private func subscribeToSocket(on lane: OrderedEventLane) {
+    func subscribeToSocket(on lane: OrderedEventLane) {
         subscribeMessageLifecycle(on: lane)
         subscribeMessageMarks(on: lane)
         subscribeReactions(on: lane)
@@ -607,293 +482,5 @@ final class ConversationSocketHandler {
             .store(in: &cancellables)
     }
 
-    // MARK: - Event Application (ordered lane)
-
-    private func applyIncoming(_ apiMsg: APIMessage) async {
-        guard delegate != nil else { return }
-        await incomingReconciler.reconcile(apiMsg)
-    }
-
-    /// Une édition de CONTENU périme les traductions du message : le gateway
-    /// pose `translations: null` dans le même `updateMany` que `content`, le
-    /// client pose le même verdict sinon la bulle (et la copie, et le partage)
-    /// servent le texte traduit d'AVANT. Hors branche `callSummary` : la
-    /// transition live → terminal d'un avis d'appel n'est pas une édition de
-    /// contenu. Posé indépendamment de la présence du store.
-    private func applyEdited(_ apiMsg: APIMessage) async {
-        if apiMsg.callSummary == nil {
-            delegate?.invalidateTranslations(for: apiMsg.id)
-        }
-        StarredMessagesStore.shared.updatePreview(messageId: apiMsg.id, contentPreview: apiMsg.content ?? "")
-        guard let persistence else { return }
-        if let callSummary = apiMsg.callSummary {
-            await persistCallNoticeEdit(apiMsg, callSummary: callSummary, in: persistence)
-        } else {
-            await persistContentEdit(apiMsg, in: persistence)
-        }
-    }
-
-    /// Message d'appel : l'édition serveur est la transition live → terminal
-    /// (« en cours » → « Appel · 04:32 »). `markEdited` ne ré-applique JAMAIS la
-    /// métadonnée et poserait isEdited — `applyCallNoticeUpdate` met à jour
-    /// content + callSummaryJson sans flags d'édition.
-    private func persistCallNoticeEdit(
-        _ apiMsg: APIMessage, callSummary: CallSummaryMetadata, in persistence: MessagePersistenceActor
-    ) async {
-        let msgId = apiMsg.id
-        do {
-            try await persistence.applyCallNoticeUpdate(
-                localId: msgId,
-                content: apiMsg.content ?? "",
-                callSummaryJson: try? JSONEncoder().encode(callSummary),
-                serverUpdatedAt: apiMsg.updatedAt ?? apiMsg.editedAt ?? Date()
-            )
-            try await persistence.applyCallNoticeAttachments(from: apiMsg)
-        } catch {
-            Logger.messages.warning("[ConversationSocket] applyCallNoticeUpdate failed \(msgId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// L'`editedAt` du SERVEUR, pas l'horloge de l'appareil : `markEdited`
-    /// compare cette valeur à l'`editedAt` stocké pour rejeter les éditions
-    /// périmées ou hors d'ordre, ce qui exige que tous les appareils comparent
-    /// la même horloge.
-    private func persistContentEdit(_ apiMsg: APIMessage, in persistence: MessagePersistenceActor) async {
-        let msgId = apiMsg.id
-        do {
-            try await persistence.markEdited(
-                localId: msgId,
-                newContent: apiMsg.content ?? "",
-                editedAt: apiMsg.editedAt ?? Date(),
-                marksEdited: apiMsg.isEdited ?? true,
-                arrivalsNotice: apiMsg.arrivalsNotice,
-                // #11375 — l'auteur servi : le modérateur est gravé, l'auteur efface la mention.
-                authorship: apiMsg.editAuthorship
-            )
-        } catch {
-            Logger.messages.warning("[ConversationSocket] markEdited failed \(msgId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    private func applyDeleted(_ event: MessageDeletedEvent) async {
-        // Une suppression pour tous évince aussi l'instantané des favoris : la
-        // liste ne montre plus de pierre tombale.
-        StarredMessagesStore.shared.remove(messageId: event.messageId)
-        guard let persistence else { return }
-        let msgId = event.messageId
-        do {
-            try await persistence.markDeleted(localId: msgId, deletedAt: Date(), sparingOpenedViewOnce: true)
-        } catch {
-            Logger.messages.warning("[ConversationSocket] markDeleted failed \(msgId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// Jumeau SERVEUR d'une suppression (un message auto-détruit brûlé par
-    /// `ExpiredMessagesCleanupService`) : même effet local, même écriture.
-    ///
-    /// **La mort se GRAVE, elle ne s'oublie pas** (#7552) : le registre de
-    /// réception est renseigné AVANT l'écriture, sans quoi la projection
-    /// retrouvait un registre vide entre les deux et stampait une réception
-    /// NEUVE. #7453 — le balayage des bannières est le seul à savoir qu'un
-    /// message PRÉCIS vient de mourir pendant que l'application est à l'écran.
-    ///
-    /// **Un éphémère ENCORE À L'ÉCRAN brûle avant de partir** (#17938) :
-    /// l'annonce demande la combustion à l'hôte AVANT de graver — l'hôte ne la
-    /// rallume pas si elle joue déjà, et le magasin garde une ligne qui vient
-    /// de mourir le temps de son feu (`MessageStore.burning`,
-    /// `EphemeralBurn.freshDeathWindow`). L'écriture destructrice, elle, reste
-    /// IMMÉDIATE : une mort différée survivrait à une app tuée dans la fenêtre.
-    private func applyExpired(_ event: MessageExpiredEvent) async {
-        StarredMessagesStore.shared.remove(messageId: event.messageId)
-        delegate?.burnAnnouncedEphemerals([event.messageId])
-        EphemeralReceiptLedger.shared.noteDestruction(of: event.messageId)
-        if let persistence {
-            let msgId = event.messageId
-            do {
-                try await persistence.markDeleted(localId: msgId, deletedAt: Date(), expired: true)
-                // #10433 — ses réponses partent avec lui, et une réponse dont
-                // la citation est déjà morte part au lieu de rester « Message supprimé ».
-                try await persistence.purgeQuoteCascade(fromDead: [msgId])
-            } catch {
-                Logger.messages.warning("[ConversationSocket] markDeleted (expired) failed \(msgId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            }
-        }
-        Task { await NotificationActionHandler.sweepExpiredEphemeralBanners() }
-    }
-
-    /// **L'échéance SERVIE d'un éphémère** (contrat du fil #7451 point 5).
-    /// Chez un destinataire elle ne REMPLACE pas l'échéance locale :
-    /// `EphemeralDeadline.resolve` retient la plus PROCHE. Chez l'EXPÉDITEUR
-    /// elle est la SEULE horloge (#8905) : `max D(u)`, qui recule à chaque
-    /// destinataire qui reçoit plus tard — d'où le remplacement. Gravée en
-    /// base : le fil relit GRDB.
-    private func applyCountdownStarted(_ event: MessageCountdownStartedEvent) async {
-        if let delegate, let index = delegate.messageIndex(for: event.messageId) {
-            delegate.messages[index].expiresAt = event.expiresAt
-        }
-        guard let persistence else { return }
-        do {
-            try await persistence.applyServedEphemeralDeadline(messageId: event.messageId, expiresAt: event.expiresAt)
-        } catch {
-            Logger.messages.warning("[ConversationSocket] servedEphemeralDeadline failed \(event.messageId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// Masquage PERSONNEL : CE lecteur a retiré des messages de SA vue depuis
-    /// un autre appareil. Pas `markDeleted` : le message reste VIVANT pour les
-    /// autres, et une pierre tombale resterait affichée à vie puisque le
-    /// serveur ne le renverra plus à ce lecteur — il disparaît sans trace.
-    /// Un message retiré de la vue ne reste pas dans les favoris.
-    private func applyHiddenForMe(ids hiddenIds: [String]) async {
-        hiddenIds.forEach { StarredMessagesStore.shared.remove(messageId: $0) }
-        guard let persistence else { return }
-        do {
-            try await persistence.purgeMessages(ids: hiddenIds)
-        } catch {
-            Logger.messages.warning("[ConversationSocket] purgeMessages failed \(hiddenIds.count, privacy: .public) id(s): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// Retour en vue PERSONNEL : le masquage a PURGÉ la ligne, et l'événement
-    /// ne porte qu'une ADRESSE — le seul geste honnête est d'aller rechercher,
-    /// ce que le délégué fait.
-    private func applyRestoredForMe(ids restoredIds: [String]) async {
-        await delegate?.restoreMessagesForMe(ids: restoredIds)
-    }
-
-    private func applyPinned(_ event: MessagePinnedEvent) async {
-        guard let persistence else { return }
-        let msgId = event.messageId
-        do {
-            try await persistence.updatePinned(localId: msgId, pinnedAt: Date(), pinnedBy: event.pinnedBy)
-        } catch {
-            Logger.messages.warning("[ConversationSocket] updatePinned failed \(msgId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    private func applyUnpinned(_ event: MessageUnpinnedEvent) async {
-        guard let persistence else { return }
-        let msgId = event.messageId
-        do {
-            try await persistence.updatePinned(localId: msgId, pinnedAt: nil, pinnedBy: nil)
-        } catch {
-            Logger.messages.warning("[ConversationSocket] updateUnpinned failed \(msgId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// Réaction d'un AUTRE utilisateur : la clé est marquée pour que la pill
-    /// joue la comète. La garde compare `userId` (User.id, identité stable) —
-    /// `participantId` ne vaut JAMAIS `currentUserId`, donc l'écho de sa propre
-    /// réaction re-déclenchait la comète. `aggregation.count` sert de plafond :
-    /// l'écho de MA réaction (clé Participant.id) ne s'empile pas sur la ligne
-    /// optimiste (clé `currentUserId`), ce qui affichait « 2 » pour un tap.
-    private func applyReactionAdded(_ event: ReactionUpdateEvent) async {
-        guard let persistence else { return }
-        if (event.userId ?? event.participantId) != currentUserId {
-            ReactionAnimationGate.markAdded(messageId: event.messageId, emoji: event.emoji)
-        }
-        let msgId = event.messageId
-        do {
-            try await persistence.appendReaction(
-                localId: msgId,
-                reactionId: UUID().uuidString,
-                messageId: msgId,
-                participantId: event.participantId,
-                emoji: event.emoji,
-                maxCount: event.aggregation?.count,
-                ownerUserId: event.userId
-            )
-        } catch {
-            Logger.messages.warning("[ConversationSocket] appendReaction failed \(msgId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    private func applyReactionRemoved(_ event: ReactionUpdateEvent) async {
-        guard let persistence else { return }
-        do {
-            try await persistence.removeReaction(
-                localId: event.messageId,
-                emoji: event.emoji,
-                participantId: event.participantId,
-                ownerUserId: event.userId,
-                aggregateCount: event.aggregation?.count,
-                aggregateParticipantIds: event.aggregation?.participantIds
-            )
-        } catch {
-            Logger.messages.warning("[ConversationSocket] removeReaction failed \(event.messageId, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// Le nom affiché est choisi par le client (`preferredDisplayName`,
-    /// displayName d'abord, username en repli), le roster reste keyé par `userId`.
-    private func applyTypingStarted(_ event: TypingEvent) {
-        guard delegate != nil, event.userId != currentUserId else { return }
-        addTypingUser(id: event.userId, name: event.preferredDisplayName)
-        resetTypingSafetyTimer(for: event.userId)
-    }
-
-    private func applyTypingStopped(_ event: TypingEvent) {
-        guard delegate != nil else { return }
-        removeTypingUser(id: event.userId)
-        clearTypingSafetyTimer(for: event.userId)
-    }
-
-    /// #7433 : le résumé décrit UN message (`summary.messageId`, sinon le dernier
-    /// du fil) et ne touche que lui, s'il est le mien (`ReadStatusReceipt`).
-    private func applyReadStatus(_ event: ReadStatusUpdateEvent) async {
-        guard let persistence else { return }
-        await persistence.bufferReadStatusSummary(
-            conversationId: conversationId, summary: event.summary, currentUserId: currentUserId
-        )
-    }
-
-    // MARK: - Reconnection Sync
-
-    private var lastSyncTriggerAt: Date = .distantPast
-    private static let syncCoalesceWindow: TimeInterval = 2.0
-
-    private func triggerSyncIfNeeded() {
-        let now = Date()
-        guard now.timeIntervalSince(lastSyncTriggerAt) > Self.syncCoalesceWindow else { return }
-        lastSyncTriggerAt = now
-        Task { [weak self] in
-            await self?.delegate?.syncMissedMessages()
-            await PendingStatusQueue.shared.flush()
-            // Flush the OfflineQueue on socket reconnect. OutboxRetryScheduler
-            // covers the network-reconnect path (NWPathMonitor) but a socket
-            // reconnect without a NW path change (e.g. server restart) would
-            // leave queued outbox records stranded until the next foreground.
-            await OutboxFlushTrigger.flushNow()
-        }
-    }
-
-    private func subscribeToReconnect() {
-        messageSocket.didReconnect
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                guard let self else { return }
-                // Typing state from before the disconnect is stale — remote peers
-                // will re-emit typing:start only if they are still typing.
-                self.typingSafetyTimers.values.forEach { $0.invalidate() }
-                self.typingSafetyTimers.removeAll()
-                self.typingUserOrder.removeAll()
-                self.typingUserEntries.removeAll()
-                self.delegate?.typingParticipants.removeAll()
-                self.triggerSyncIfNeeded()
-            }
-            .store(in: &cancellables)
-
-        // Foreground backfill: if the socket stayed connected while the app was
-        // backgrounded (APNs / NSE delivered messages but the socket never
-        // disconnected), `didReconnect` never fires and those messages won't be
-        // fetched. Subscribe to willEnterForeground as a second trigger so the
-        // watermark sync runs regardless of reconnect state.
-        NotificationCenter.default
-            .publisher(for: UIApplication.willEnterForegroundNotification)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.triggerSyncIfNeeded()
-            }
-            .store(in: &cancellables)
-    }
+    var lastSyncTriggerAt: Date = .distantPast
 }

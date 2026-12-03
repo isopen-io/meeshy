@@ -299,6 +299,7 @@ final class VitrineReelTests: XCTestCase {
         XCTAssertTrue(envoi.contains("try await VitrineReel.creerSiInstallee(body, televerses:"))
         XCTAssertTrue(envoi.contains("let reply: APIResponse<PublishedPostReply> = try await APIClient.shared.requestWithHeaders("))
         let story = try source("apps/ios/Meeshy/Features/Stories/ViewModels/StoryViewModel+PublicationUpload.swift")
+            + (try source("apps/ios/Meeshy/Features/Stories/ViewModels/StoryViewModel+PublicationUpdate.swift"))
         XCTAssertFalse(story.contains("Vitrine"), "le réel ne passe pas par le canal de la scène : aucun crochet n'y vit")
     }
 

@@ -118,6 +118,7 @@ final class AnimatedStickerChainGuardTests: XCTestCase {
     /// publication non, et l'écart n'apparaît qu'une fois l'asset en ligne.
     func test_laPublication_envoieLesOctetsAnimesSousLeurPropreMime() throws {
         let upload = try appSource("Meeshy/Features/Stories/ViewModels/StoryViewModel+PublicationUpload.swift")
+            + (try appSource("Meeshy/Features/Stories/ViewModels/StoryViewModel+PublicationUpdate.swift"))
 
         XCTAssertTrue(upload.contains("AnimatedImageEligibility.container("),
                       "le mime doit venir du CONTENEUR : un GIF envoyé en `image/png` arrive mal étiqueté partout.")
