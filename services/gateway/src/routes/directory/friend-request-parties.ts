@@ -116,7 +116,7 @@ export async function servirParties<T extends Record<string, unknown>>(
   const surEntreeAbsente = presenceMissingEntryPolicy(viewer);
   // #21416 — le nom que le LECTEUR donne à chacun ; servi à lui seul, et sans lui la ligne sort quand même.
   const noms: ReadonlyMap<string, string> = acteurId
-    ? await Promise.resolve().then(() => aliasesOf(fastify.prisma, acteurId, identifiants)).catch(() => new Map<string, string>())
+    ? await aliasesOf(fastify.prisma, acteurId, identifiants).catch(() => new Map<string, string>())
     : new Map<string, string>();
 
   return demandes.map((demande) => {

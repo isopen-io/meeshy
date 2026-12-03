@@ -332,11 +332,10 @@ export class ContactDirectoryService {
 
     // #21416 — le nom du carnet AU MOMENT du rapprochement devient le nom personnel
     // du contact ; une paire déjà nommée n'est pas réécrite.
-    await Promise.resolve()
-      .then(() => seedAliasesAtReconciliation(this.prisma, contacts.flatMap((contact) => {
-        const match = matches.get(contact.contactKey);
-        return match ? [{ ownerId, targetUserId: match.user.id, name: contact.displayName }] : [];
-      })))
+    await seedAliasesAtReconciliation(this.prisma, contacts.flatMap((contact) => {
+      const match = matches.get(contact.contactKey);
+      return match ? [{ ownerId, targetUserId: match.user.id, name: contact.displayName }] : [];
+    }))
       .catch((error: unknown) => logger.warn('contact aliases not seeded at reconciliation', { ownerId, error: String(error) }));
 
     const batched = syncStartedAt !== undefined || isFinalBatch !== undefined;

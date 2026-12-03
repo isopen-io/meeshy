@@ -251,8 +251,7 @@ export async function announceContactJoined(
 
   await matchAddressBooks(prisma, joiner, rows, now);
   // #21416 — le rapprochement pose le nom que chaque carnet donne à l'arrivant.
-  await Promise.resolve()
-    .then(() => seedAliasesAtReconciliation(prisma, rows.map((row) => ({ ownerId: row.ownerId, targetUserId: joiner.id, name: row.displayName }))))
+  await seedAliasesAtReconciliation(prisma, rows.map((row) => ({ ownerId: row.ownerId, targetUserId: joiner.id, name: row.displayName })))
     .catch((error: unknown) => logger.warn('contact aliases not seeded for a joiner', { joinerId: joiner.id, error: String(error) }));
 
   const reachable = owners.filter((id) => !blocked.has(id));

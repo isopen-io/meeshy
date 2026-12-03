@@ -7,18 +7,13 @@ import { callerRateKey } from '../../utils/client-rate-key';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { createCustomRateLimiter } from '../../utils/rate-limiter.js';
 import { sendBadRequest, sendInternalError, sendNotFound, sendSuccess, sendUnauthorized } from '../../utils/response.js';
-import { aliasOf, cleanAlias, setAlias, CONTACT_ALIAS_MAX } from '../../services/friendship/contactAlias';
+import { aliasOf, sameName, setAlias, CONTACT_ALIAS_MAX } from '../../services/friendship/contactAlias';
 import { directConversationIdsOf } from '../../services/conversations/directPair';
 import { writeConversationPreferences } from '../../services/conversationPreferencesSync';
 
 const logger = enhancedLogger.child({ module: 'directory/contact-name' });
 
-const acteur = (request: FastifyRequest): string | undefined => (request as AuthenticatedRequest).user?.userId;
-
 type Corps = { name?: string | null };
-
-const sameName = (a: string | null, b: string | null): boolean =>
-  (a ?? '').toLocaleLowerCase() === (b ?? '').toLocaleLowerCase();
 
 /**
  * Les tête-à-tête de la paire SUIVENT le nom personnel tant que leur nom n'a pas
@@ -37,10 +32,10 @@ async function suivreDansLesConversations(
     select: { conversationId: true, customName: true },
     take: conversationIds.length,
   });
-  const nameOf = new Map(preferences.map((row) => [row.conversationId, cleanAlias(row.customName)] as const));
+  const nameOf = new Map(preferences.map((row) => [row.conversationId, row.customName] as const));
   const followers = conversationIds.filter((id) => {
     const current = nameOf.get(id) ?? null;
-    return (current === null || sameName(current, before)) && !sameName(current, after);
+    return (sameName(current, null) || sameName(current, before)) && !sameName(current, after);
   });
   await Promise.all(followers.map((conversationId) =>
     writeConversationPreferences(fastify, { userId: ownerId, conversationId, data: { customName: after } })
@@ -95,7 +90,7 @@ export async function directoryContactNameRoutes(fastify: FastifyInstance) {
       security: [{ bearerAuth: [] }],
     },
   }, async (request: FastifyRequest<{ Params: { userId: string }; Body: Corps }>, reply: FastifyReply) => {
-    const ownerId = acteur(request);
+    const ownerId = (request as AuthenticatedRequest).user?.userId;
     if (!ownerId) return sendUnauthorized(reply, 'Authentication required', { code: AUTH_ERROR_CODES.UNAUTHORIZED });
     const targetUserId = request.params.userId;
     if (!isValidObjectId(targetUserId) || targetUserId === ownerId) return sendBadRequest(reply, 'Invalid user');

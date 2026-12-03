@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { isUniqueViolation } from '../messaging/uniqueViolationDedup';
 
 export const CONTACT_ALIAS_MAX = 80;
 
@@ -11,8 +12,9 @@ export const cleanAlias = (raw: string | null | undefined): string | null => {
   return clean.length > 0 ? clean.slice(0, CONTACT_ALIAS_MAX) : null;
 };
 
-const isDuplicate = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
+/** Deux noms sont le même à la casse et aux espaces près : un nom personnel égal au nom de profil ne dit rien de plus. */
+export const sameName = (a: string | null | undefined, b: string | null | undefined): boolean =>
+  (cleanAlias(a) ?? '').toLocaleLowerCase() === (cleanAlias(b) ?? '').toLocaleLowerCase();
 
 export type ReconciledContact = {
   readonly ownerId: string;
@@ -30,30 +32,29 @@ export async function seedAliasesAtReconciliation(
   prisma: Pick<PrismaClient, 'contactAlias'>,
   contacts: readonly ReconciledContact[]
 ): Promise<number> {
-  const named = contacts
-    .map((contact) => ({ ownerId: contact.ownerId, targetUserId: contact.targetUserId, name: cleanAlias(contact.name) }))
-    .filter((contact): contact is { ownerId: string; targetUserId: string; name: string } =>
-      contact.name !== null && contact.ownerId !== contact.targetUserId);
-  if (named.length === 0) return 0;
+  const pairKey = (ownerId: string, targetUserId: string): string => `${ownerId}:${targetUserId}`;
+  const named = new Map(contacts.flatMap((contact) => {
+    const name = cleanAlias(contact.name);
+    return name === null || contact.ownerId === contact.targetUserId
+      ? []
+      : [[pairKey(contact.ownerId, contact.targetUserId), { ownerId: contact.ownerId, targetUserId: contact.targetUserId, name }] as const];
+  }));
+  if (named.size === 0) return 0;
 
+  const pairs = [...named.values()];
   const known = await prisma.contactAlias.findMany({
-    where: { ownerId: { in: [...new Set(named.map((c) => c.ownerId))] }, targetUserId: { in: [...new Set(named.map((c) => c.targetUserId))] } },
+    where: { ownerId: { in: [...new Set(pairs.map((c) => c.ownerId))] }, targetUserId: { in: [...new Set(pairs.map((c) => c.targetUserId))] } },
     select: { ownerId: true, targetUserId: true },
   });
-  const pairKey = (ownerId: string, targetUserId: string): string => `${ownerId}:${targetUserId}`;
   const taken = new Set(known.map((row) => pairKey(row.ownerId, row.targetUserId)));
-  const fresh = [...new Map(
-    named.filter((c) => !taken.has(pairKey(c.ownerId, c.targetUserId))).map((c) => [pairKey(c.ownerId, c.targetUserId), c] as const)
-  ).values()];
+  const source: ContactAliasSource = 'address-book';
 
-  const written = await Promise.all(fresh.map((contact) =>
-    prisma.contactAlias.create({ data: { ...contact, source: 'address-book' satisfies ContactAliasSource } })
-      .then(() => 1)
-      .catch((error: unknown) => {
-        if (isDuplicate(error)) return 0;
-        throw error;
-      })
-  ));
+  const written = await Promise.all(pairs
+    .filter((contact) => !taken.has(pairKey(contact.ownerId, contact.targetUserId)))
+    .map((contact) => prisma.contactAlias.create({ data: { ...contact, source } }).then(() => 1, (error: unknown) => {
+      if (isUniqueViolation(error)) return 0;
+      throw error;
+    })));
   return written.reduce((sum, one) => sum + one, 0);
 }
 
@@ -85,12 +86,10 @@ export async function aliasesOf(
         select: { matchedUserId: true, displayName: true },
       });
 
-  const fromBook = fiches.reduce<ReadonlyMap<string, string>>((names, fiche) => {
+  const fromBook = [...fiches].reverse().flatMap((fiche) => {
     const name = cleanAlias(fiche.displayName);
-    return fiche.matchedUserId === null || name === null || names.has(fiche.matchedUserId)
-      ? names
-      : new Map([...names, [fiche.matchedUserId, name]]);
-  }, new Map());
+    return fiche.matchedUserId === null || name === null ? [] : [[fiche.matchedUserId, name] as const];
+  });
   const fromRows = rows
     .map((row) => [row.targetUserId, cleanAlias(row.name)] as const)
     .filter((entry): entry is readonly [string, string] => entry[1] !== null);

@@ -1,10 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { logError } from '../../utils/logger';
 import { writeConversationPreferences } from '../conversationPreferencesSync';
-import { aliasOf, cleanAlias } from './contactAlias';
-
-const sameName = (a: string, b: string | null | undefined): boolean =>
-  a.toLocaleLowerCase() === (cleanAlias(b) ?? '').toLocaleLowerCase();
+import { aliasOf, cleanAlias, sameName } from './contactAlias';
 
 type Paire = { readonly ownerId: string; readonly friendId: string; readonly conversationId: string; readonly unannounced: boolean };
 
