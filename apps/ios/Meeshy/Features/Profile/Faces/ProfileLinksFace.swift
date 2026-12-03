@@ -70,10 +70,10 @@ struct ProfileLinksFace<Interlude: View>: View {
                     .meeshyCascade(rank: 2)
             }
             interlude
-                .meeshyCascade(rank: 2)
+                .meeshyCascade(rank: 3)
             ProfileCreatedLinks(model: links, accent: accent, previewLimit: createdLinksLimit, onOpen: onOpen,
                                 onCreate: { presented = .create })
-                .meeshyCascade(rank: 3)
+                .meeshyCascade(rank: 4)
         }
         .meeshyCascadeFace()
         .task { await loadAll() }
