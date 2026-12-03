@@ -1,8 +1,8 @@
 {
   "fonctions": {
+    "apps/ios/Meeshy/AppDelegate+NotificationCategories.swift::AppDelegate.registerNotificationCategories": 133,
     "apps/ios/Meeshy/AppDelegate.swift::AppDelegate.application": 101,
     "apps/ios/Meeshy/AppDelegate.swift::AppDelegate.application#5": 165,
-    "apps/ios/Meeshy/AppDelegate.swift::AppDelegate.registerNotificationCategories": 133,
     "apps/ios/Meeshy/Core/DependencyContainer.swift::DependencyContainer.wireOutboxLogoutHook": 117,
     "apps/ios/Meeshy/Features/Auth/Signup/SignupView+Phone.swift::SignupView.phoneField": 87,
     "apps/ios/Meeshy/Features/Auth/Signup/SignupView.swift::SignupView.body": 81,
@@ -169,7 +169,7 @@
     "apps/ios/Meeshy/Features/Stories/ViewModels/StoryExportShareViewModel.swift::StoryExportShareViewModel.startExport": 82,
     "apps/ios/Meeshy/Features/Stories/ViewModels/StoryViewModel+Publication.swift::StoryViewModel.launchUploadTask": 86,
     "apps/ios/Meeshy/Features/Stories/ViewModels/StoryViewModel+Publication.swift::StoryViewModel.publishStoryInBackground": 176,
-    "apps/ios/Meeshy/Features/Stories/ViewModels/StoryViewModel+PublicationUpload.swift::StoryViewModel.runStoryUpdate": 239,
+    "apps/ios/Meeshy/Features/Stories/ViewModels/StoryViewModel+PublicationUpdate.swift::StoryViewModel.runStoryUpdate": 239,
     "apps/ios/Meeshy/Features/Stories/ViewModels/StoryViewModel+PublicationUpload.swift::StoryViewModel.runStoryUpload": 312,
     "apps/ios/Meeshy/Features/Stories/ViewModels/StoryViewModel+PublishIntent.swift::StoryPublishIntentWriter.persist": 130,
     "apps/ios/Meeshy/Features/Stories/ViewModels/StoryViewModel.swift::StoryViewModel.fetchStoriesFromNetwork": 118,
@@ -305,7 +305,7 @@
     "Meeshy::MessageListViewController": 4212,
     "Meeshy::PostDetailView": 2836,
     "Meeshy::StoryCardView": 2029,
-    "Meeshy::StoryViewModel": 3482,
+    "Meeshy::StoryViewModel": 3481,
     "Meeshy::StoryViewerView": 2030,
     "Meeshy::UniversalComposerBar": 3068,
     "Meeshy::View": 1640,

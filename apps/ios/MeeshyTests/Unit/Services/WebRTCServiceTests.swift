@@ -630,7 +630,7 @@ final class DisconnectDebounceSourceGuardTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("Meeshy/Features/Call/Services/WebRTCService.swift")
+            .appendingPathComponent("Meeshy/Features/Call/Services/WebRTCService+ClientDelegate.swift")
         return try String(contentsOf: url, encoding: .utf8)
     }
 
