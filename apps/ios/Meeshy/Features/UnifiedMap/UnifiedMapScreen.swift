@@ -75,7 +75,8 @@ struct UnifiedMapStageView: View {
                     UnifiedMapPeopleColumn(
                         rows: UnifiedMapColumnRow.rows(rail: model.rail, pins: people.pins, me: model.myPosition,
                                                        selected: model.selectedPersonId),
-                        faces: faces, onPerson: { choose($0, by: .rail) })
+                        faces: faces, emptyText: notices.showsEmptyFriends ? LocationMapCopy.emptyTitle : nil,
+                        onPerson: { choose($0, by: .rail) })
                         .frame(width: CGFloat(UnifiedMapLayout.columnWidth))
                         .background(.regularMaterial)
                     Divider()
@@ -131,6 +132,11 @@ struct UnifiedMapStageView: View {
             }
             UnifiedMapKindChips(enabled: model.enabledKinds, onToggle: { model.toggle($0) })
             UnifiedMapNoticeStack(banners: notices.banners, onRetry: { layer in Task { await model.retry(layer) } })
+            if let emptiness = publicationsEmptiness, !mounted.showsZoneList {
+                MeeshyNote(UnifiedMapScreenCopy.emptyPublications(emptiness), kind: .info,
+                           lead: .systemImage(UnifiedMapScreenCopy.emptyPublicationsSymbol(emptiness)), announces: true)
+                    .accessibilityIdentifier("unifiedMap.empty.publications")
+            }
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.top, MeeshySpacing.sm)
@@ -195,7 +201,7 @@ struct UnifiedMapStageView: View {
     private var zoneList: some View {
         ScrollView {
             UnifiedMapZoneList(zones: model.zones, enabled: model.enabledKinds, me: model.myPosition,
-                               onOpen: { model.openZone($0) })
+                               emptyText: zonesEmptyText, onOpen: { model.openZone($0) })
                 .padding(MeeshySpacing.lg)
         }
         .frame(maxHeight: Self.zoneListMaximumHeight)
@@ -229,9 +235,24 @@ struct UnifiedMapStageView: View {
         let reask = recent.first { asks.canAsk($0.id) }.flatMap { person in
             reaskAction(person.id, title: SharedLocationAskWording.ask(name: person.name))
         }
+        let exits = UnifiedMapEmptyFriendsExits.resolve(shareMine: shareMine, reask: reask,
+                                                         circles: circlesAction)
         return UnifiedMapEmptyCard(title: LocationMapCopy.emptyTitle, message: LocationMapCopy.emptyMessage,
-                                   primary: shareMine ?? reask, secondary: shareMine == nil ? nil : reask,
-                                   glyph: "map", onClose: nil)
+                                   primary: exits.primary, secondary: exits.secondary, glyph: "map", onClose: nil)
+    }
+
+    /// Personne à qui redemander ni avec qui partager depuis la carte (#21397) : mes cercles, où je choisis avec qui
+    /// partager ma position. E1 n'est jamais sans sortie.
+    private var circlesAction: MeeshyStateBlockAction {
+        let router = router
+        let open = actions.leaving({ router.push(.contacts(.circles)) })
+        return MeeshyStateBlockAction(title: UnifiedMapScreenCopy.shareWithCircles, systemImage: "person.2") { open?() }
+    }
+
+    /// Ce que dit la liste des zones vide : les types éteints d'abord, sinon un cadre sans zone.
+    private var zonesEmptyText: String {
+        model.enabledKinds.isEmpty ? UnifiedMapScreenCopy.emptyPublications(.everyKindOff)
+            : UnifiedMapScreenCopy.zonesEmpty
     }
 
     /// « Redemander » : seulement à qui a partagé avec moi il y a peu (la passerelle ne sert pas la demande sinon).
@@ -265,6 +286,7 @@ struct UnifiedMapStageView: View {
                     model.zonePublications, me: model.myPosition,
                     preferredLanguages: AuthManagerLanguageProvider().preferredLanguages),
                 isLoadingPublications: model.zoneState == .idle || model.zoneState == .loading,
+                faces: faces,
                 peopleByTab: Dictionary(uniqueKeysWithValues: UnifiedMapZoneTab.allCases.map { tab in
                     (tab, UnifiedMapZoneSheetModel.rows(tab: tab, people: people.pins, zone: zone.center,
                                                         me: model.myPosition))
@@ -367,6 +389,12 @@ struct UnifiedMapStageView: View {
         UnifiedMapNotices.make(peopleState: model.peopleState, publicationsState: model.publicationsState,
                                isOffline: model.isOffline, isLocationRefused: model.isLocationRefused,
                                railCount: model.rail.count)
+    }
+
+    private var publicationsEmptiness: UnifiedMapPublicationsEmptiness? {
+        UnifiedMapPublicationsEmptiness.resolve(
+            focus: model.focus, state: model.publicationsState, enabledKinds: model.enabledKinds,
+            hasPublications: !model.densityPatches.isEmpty || !model.publicationPins.isEmpty)
     }
 
     private var mounted: UnifiedMapStage {

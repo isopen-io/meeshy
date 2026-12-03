@@ -41,7 +41,7 @@ import { Link } from '@/routes/route-table';
  *   peint au premier rendu ; le squelette n'existe que sur cache vide. Un échec
  *   ou un hors-ligne sur cache non vide se dit au-dessus, la liste reste.
  * - **Une source par fait** : les demandes de montée sont une PROJECTION des
- *   paniers que l'onglet « Demandes » lit déjà ; le cran en attente se lit dans
+ *   paniers que la section « À répondre » lit déjà ; le cran en attente se lit dans
  *   le panier des envoyées, où le geste optimiste l'écrit au tap
  *   (`performSendRequest`).
  * - **Les noms** : `GET /relations` n'en sert aucun (RG-07). Le panier des

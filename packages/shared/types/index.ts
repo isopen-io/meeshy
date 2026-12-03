@@ -866,6 +866,65 @@ export type {
   PhoneCallEmitterSettings,
   PhoneCallPersonSettings,
 } from './phone-call.js';
+export { LOCAL_TIME_ANNOUNCEMENT_KINDS } from './local-time.js';
+export type {
+  LocalTimeAnnouncement,
+  LocalTimeAnnouncementKind,
+  LocalTimeState,
+  LocalTimeUpdatedEventData,
+  LocalTimeClearedEventData,
+  LocalTimeSnapshot,
+  LocalTimeAck,
+  LocalTimeReport,
+  LocalTimeEmitterSettings,
+} from './local-time.js';
+export {
+  SLEEP_ANNOUNCEMENT_KINDS,
+  SLEEP_CONFIG,
+  SLEEP_CONSENT_MINIMUM_AGE,
+  SLEEP_CONSENT_VERSION,
+  SLEEP_SOURCES,
+  SLEEP_STATES,
+} from './sleep.js';
+export type {
+  SleepAnnouncement,
+  SleepAnnouncementKind,
+  SleepClearedEventData,
+  SleepConfig,
+  SleepConsentSettings,
+  SleepConsentUpdate,
+  SleepPersonSettings,
+  SleepReport,
+  SleepReportAck,
+  SleepSnapshot,
+  SleepSource,
+  SleepState,
+  SleepStateValue,
+  SleepUpdatedEventData,
+} from './sleep.js';
+export { MOTION_CONFIG, MOTION_MODES } from './motion.js';
+export type {
+  MotionClearedEventData,
+  MotionConfig,
+  MotionEmitterSettings,
+  MotionMode,
+  MotionPersonSettings,
+  MotionReport,
+  MotionReportAck,
+  MotionSnapshot,
+  MotionState,
+  MotionUpdatedEventData,
+} from './motion.js';
+export { BLOOD_DISTANCE_BUCKETS, BLOOD_DISTANCE_CONFIG } from './blood-distance.js';
+export type {
+  BloodDistanceBucket,
+  BloodDistanceClearedEventData,
+  BloodDistanceConfig,
+  BloodDistanceSnapshot,
+  BloodDistanceState,
+  BloodDistanceUpdatedEventData,
+  BloodDistanceValue,
+} from './blood-distance.js';
 export {
   FALL_CLEARED_REASONS,
   FALL_CONSENT_MINIMUM_AGE,

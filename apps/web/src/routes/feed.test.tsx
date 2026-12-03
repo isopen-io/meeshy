@@ -73,7 +73,8 @@ describe('les quatre états du fil sont DESSINÉS, jamais un écran blanc', () =
 
   test('l’en-tête porte le titre d’iOS et un retour NOMMÉ vers la liste, cible 44', () => {
     const html = renderToStaticMarkup(<FeedHeader pinned={false} railProps={RAIL_PLEIN} />);
-    expect(html).toContain('Meeshy Feed');
+    expect(html).toMatch(/<h1[^>]*>Feed<\/h1>/);
+    expect(html).not.toContain('Meeshy Feed');
     expect(html).toContain('aria-label="Revenir aux conversations"');
     expect(html).toContain('size-11');
     expect(html).toContain('href="/chats"');
@@ -86,11 +87,27 @@ describe('les quatre états du fil sont DESSINÉS, jamais un écran blanc', () =
     const html = renderToStaticMarkup(<FeedHeader pinned={false} railProps={RAIL_PLEIN} />);
     expect(html).toContain('href="/reels"');
     expect(html).toContain('aria-label="Lancer les Réels"');
-    expect(html.indexOf('href="/reels"')).toBeGreaterThan(html.indexOf('Meeshy Feed'));
+    expect(html.indexOf('href="/reels"')).toBeGreaterThan(html.indexOf('>Feed</h1>'));
     expect(html.match(/href="\/reels/g)?.length).toBe(1);
     const anchor = html.match(/<a [^>]*href="\/reels"[^>]*>/)?.[0] ?? '';
     expect(anchor).toContain('size-11');
     expect(anchor).toContain('draggable="false"');
+  });
+
+  /**
+   * LA PORTE « AMIS » (#21315) — la même que sur Chats, entre le titre et la
+   * création. AUCUNE porte « carte » : la carte des publications n'existe pas
+   * sur le web (#6397), et un contrôle n'existe que s'il a un effet.
+   */
+  test('l’en-tête ouvre la vue Amis, cible 44, et ne porte aucune carte', () => {
+    const html = renderToStaticMarkup(<FeedHeader pinned={false} railProps={RAIL_PLEIN} />);
+    const anchor = html.match(/<a [^>]*data-friends-door[^>]*>/)?.[0] ?? '';
+    expect(anchor).toContain('href="/discover"');
+    expect(anchor).toContain('aria-label="Amis"');
+    expect(anchor).toContain('size-11');
+    expect(html.indexOf('data-friends-door')).toBeGreaterThan(html.indexOf('>Feed</h1>'));
+    expect(html.indexOf('data-friends-door')).toBeLessThan(html.indexOf('data-feed-create'));
+    expect(html).not.toContain('href="/positions"');
   });
 
   /**
@@ -105,7 +122,7 @@ describe('les quatre états du fil sont DESSINÉS, jamais un écran blanc', () =
     const html = renderToStaticMarkup(<FeedHeader pinned={false} railProps={RAIL_PLEIN} />);
     expect(html).toContain('data-feed-create');
     expect(html).toContain('aria-label="Créer une publication ou un réel"');
-    expect(html.indexOf('data-feed-create')).toBeGreaterThan(html.indexOf('Meeshy Feed'));
+    expect(html.indexOf('data-feed-create')).toBeGreaterThan(html.indexOf('>Feed</h1>'));
     expect(html.indexOf('data-feed-create')).toBeLessThan(html.indexOf('href="/reels"'));
   });
 
@@ -186,7 +203,7 @@ describe('le fil réserve le couloir des disques flottants (#6277)', () => {
 describe('l’en-tête du fil s’escamote (#6277)', () => {
   test('au repos : le titre se lit, aucune bande n’est matérialisée', () => {
     const html = renderToStaticMarkup(<FeedHeader pinned={false} railProps={RAIL_PLEIN} />);
-    expect(html).toContain('Meeshy Feed');
+    expect(html).toContain('>Feed</h1>');
     expect(html).not.toContain('data-rail="pinned"');
   });
 

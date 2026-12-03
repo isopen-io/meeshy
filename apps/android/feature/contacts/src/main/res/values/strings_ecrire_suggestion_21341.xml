@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_friends_write_a11y">Message %1$s</string>
+    <string name="contacts_friends_write_queued">The conversation will open once you\'re back online</string>
+    <string name="contacts_friends_write_failed">Couldn\'t open the conversation</string>
+</resources>

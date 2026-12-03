@@ -151,6 +151,17 @@ final class ProfileCircleViewModel: ObservableObject {
         effectiveToolLevel >= RelationFeature.deviceCall.minimumLevel
     }
 
+    /// « Partager mon sommeil » (#18740) : dès Proche (`device.sleep`), fermé par défaut, derrière l'accord global.
+    var offersSleep: Bool {
+        effectiveToolLevel >= RelationFeature.deviceSleep.minimumLevel
+    }
+
+    /// « Partager mon mode de déplacement » (#18742) : entre Sangs et dans l'équipe (`device.motion`), jamais pré-coché,
+    /// derrière la coupure globale. Le détail se montre seulement si la personne me le partage.
+    var offersMotion: Bool {
+        effectiveToolLevel >= RelationFeature.deviceMotion.minimumLevel
+    }
+
     /// « Prévenir si ma montre détecte une chute » (#18748) : entre Sangs (`health.fall`), accordé par défaut une fois mon
     /// accord donné, retirable.
     var offersFall: Bool {

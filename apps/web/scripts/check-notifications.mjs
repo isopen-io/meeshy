@@ -111,8 +111,8 @@ const rungState = async (page) => {
       discBadge: document.querySelector('[data-badge-pose="corner"]') !== null,
       count: badge?.getAttribute('data-unread') ?? null,
       text: badge?.textContent ?? null,
-      /* Les barreaux qui portent un compte, par adresse : « Découvrir » porte
-         le SIEN depuis #6321 (les demandes reçues), jamais celui de la cloche. */
+      /* Les barreaux qui portent un compte, par adresse : la cloche SEULE depuis
+         que « Découvrir » a quitté l'échelle (#21315). */
       badges: [...document.querySelectorAll('[role="menuitem"] [data-unread]')].map((el) => el.closest('[role="menuitem"]')?.getAttribute('href') ?? null),
       label: rung?.getAttribute('aria-label') ?? null,
       dx: r && b ? b.left + b.width / 2 - (r.left + r.width / 2) : null,
@@ -221,8 +221,8 @@ try {
       await capture(page, `echelle-pastille-${scheme}-${width}x${height}`);
       check(!opened.discBadge, `${label} : menu ouvert, la pastille QUITTE le disque (RootView.swift:1666)`);
       check(
-        opened.count === '3' && opened.text === '3' && JSON.stringify(opened.badges) === JSON.stringify(['/notifications', '/discover']),
-        `${label} : le barreau « Notifications » porte « 3 » ; seul « Découvrir » porte aussi un compte, le sien (${JSON.stringify({ count: opened.count, badges: opened.badges })})`,
+        opened.count === '3' && opened.text === '3' && JSON.stringify(opened.badges) === JSON.stringify(['/notifications']),
+        `${label} : le barreau « Notifications » porte « 3 », et lui seul porte un compte (${JSON.stringify({ count: opened.count, badges: opened.badges })})`,
       );
       check(opened.label === 'Notifications, 3 non lues', `${label} : le barreau annonce son compte (« ${opened.label} »)`);
       check(

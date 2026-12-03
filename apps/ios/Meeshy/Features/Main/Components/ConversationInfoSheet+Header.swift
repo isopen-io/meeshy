@@ -53,6 +53,22 @@ extension ConversationInfoSheet {
                 PhoneCallDetailSection(userId: peer)
                     .padding(.horizontal, MeeshySpacing.xl)
                     .padding(.top, MeeshySpacing.sm)
+                // Son heure locale (#18739) : seulement quand elle diffère de la mienne ; rien sinon.
+                LocalTimeDetailSection(userId: peer)
+                    .padding(.horizontal, MeeshySpacing.xl)
+                    .padding(.top, MeeshySpacing.sm)
+                // Son sommeil (#18740) : « Dort depuis 23 h 40 », seulement s'il me le partage ; rien sinon.
+                SleepDetailSection(userId: peer)
+                    .padding(.horizontal, MeeshySpacing.xl)
+                    .padding(.top, MeeshySpacing.sm)
+                // Son mode de déplacement (#18742) : « En voiture depuis 12 min », seulement s'il me le partage.
+                MotionDetailSection(userId: peer)
+                    .padding(.horizontal, MeeshySpacing.xl)
+                    .padding(.top, MeeshySpacing.sm)
+                // Sa distance (#18752) : « à 3,2 km », seulement quand nos deux positions se partagent ; rien sinon.
+                BloodDistanceDetailSection(userId: peer, name: conversation.displayName)
+                    .padding(.horizontal, MeeshySpacing.xl)
+                    .padding(.top, MeeshySpacing.sm)
             }
 
             Text(String(format: String(localized: "conversation.info.created-on", defaultValue: "Créé le %@", bundle: .main), conversation.createdAt.formatted(.dateTime.day().month().year())))

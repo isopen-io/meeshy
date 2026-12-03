@@ -2,8 +2,12 @@ package me.meeshy.app.feed
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NearMe
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -16,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import me.meeshy.feature.feed.R
+import me.meeshy.sdk.model.friend.FriendRequestsBadge
 import me.meeshy.sdk.model.story.PinnedBandReveal
 import me.meeshy.ui.component.chrome.CollapsibleHeader
 import me.meeshy.ui.component.chrome.CollapsibleHeaderActionButton
@@ -23,8 +28,8 @@ import me.meeshy.ui.component.chrome.CollapsibleHeaderDefaults
 import me.meeshy.ui.component.chrome.ScrollMotionVisibility
 
 /**
- * The Feed's collapsible top bar — a gradient "Meeshy Feed" title that shrinks as the
- * list scrolls, plus the Reels/Nearby actions ([feedHeaderActions]) which fade out
+ * The Feed's collapsible top bar — a gradient "Feed" title that shrinks as the
+ * list scrolls, plus the Reels/Map/Friends actions ([feedHeaderActions]) which fade out
  * while actively scrolling. Owns the [listState] → [CollapsibleHeader] wiring so
  * [CollapsibleHeader] itself never needs to know about [LazyListState] — the same
  * pattern a future Chats header will replicate against its own list.
@@ -35,6 +40,8 @@ internal fun FeedHeader(
     onOpenReels: () -> Unit,
     onOpenNearby: () -> Unit,
     pinnedBand: (@Composable (reveal: Float) -> Unit)? = null,
+    pendingFriendRequests: Int = 0,
+    onOpenFriends: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     val thresholdPx = remember(density) {
@@ -95,12 +102,28 @@ internal fun FeedHeader(
                     onClick = onOpenReels,
                     enabled = actionsVisible,
                 )
-                FeedHeaderAction.NEARBY -> CollapsibleHeaderActionButton(
-                    icon = Icons.Filled.NearMe,
-                    contentDescription = stringResource(R.string.feed_header_nearby),
+                FeedHeaderAction.MAP -> CollapsibleHeaderActionButton(
+                    icon = Icons.Filled.Map,
+                    contentDescription = stringResource(R.string.feed_header_map),
                     onClick = onOpenNearby,
                     enabled = actionsVisible,
                 )
+                FeedHeaderAction.FRIENDS -> {
+                    val badge = FriendRequestsBadge.text(pendingFriendRequests)
+                    val label = if (badge == null) {
+                        stringResource(R.string.feed_header_friends)
+                    } else {
+                        stringResource(R.string.feed_header_friends_pending, pendingFriendRequests)
+                    }
+                    BadgedBox(badge = { if (badge != null) Badge { Text(badge) } }) {
+                        CollapsibleHeaderActionButton(
+                            icon = Icons.Filled.People,
+                            contentDescription = label,
+                            onClick = onOpenFriends,
+                            enabled = actionsVisible,
+                        )
+                    }
+                }
             }
         }
     }

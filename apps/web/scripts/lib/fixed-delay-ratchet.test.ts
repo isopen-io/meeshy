@@ -96,6 +96,12 @@ const sitesDangereux = async (): Promise<readonly string[]> => {
  * par un fait — et alors il se grave plus bas dans le même commit. Il ne monte
  * jamais.
  *
+ * 120 → 119 au **#21317** : `check-discover.mjs`, réécrit pour la vue Amis,
+ * lisait le barreau « Découvrir » derrière un `waitForTimeout(700)` (la
+ * cascade de l'échelle). Le barreau a quitté l'échelle ; la porte « Amis » se
+ * lit sans délai, et les attentes neuves du gate sont des FAITS (la relation
+ * d'une suggestion, une valeur stabilisée, la section visée dans le champ).
+ *
  * 121 → 120 au **#9260** : `check-thread-chrome.mjs` § 6 lisait la langue de la
  * bulle SERVIE derrière un `waitForTimeout(500)`. Le fil est VIRTUALISÉ
  * (`check-thread-virtualization.mjs`, `MAX_CELLS = 60` sur 500 messages), donc
@@ -108,7 +114,7 @@ const sitesDangereux = async (): Promise<readonly string[]> => {
  * servie à l'expiration, de sorte qu'une vraie dérive du Prisme reste rouge
  * avec le même libellé.
  */
-const PLAFOND = 120;
+const PLAFOND = 119;
 
 describe('aucun gate n’ajoute de délai fixe suivi d’une lecture', () => {
   test(`le motif ne dépasse pas son plafond de ${PLAFOND} sites`, async () => {

@@ -162,4 +162,73 @@ final class ProfileActionsFaceTests: XCTestCase {
         XCTAssertFalse(rows.contains("ProfileSectionHeader("))
         XCTAssertFalse(rows.contains("ProfileNavigationRow("))
     }
+
+    // MARK: - « Liens créés » : un aperçu sur ma fiche, la liste entière sur « Mes liens » (#21396)
+
+    private func links(_ prefix: String, _ count: Int, active: Bool) -> [LinksFaceTicket] {
+        (0..<count).map {
+            LinksFaceTicket(id: "\(prefix)\($0)", family: .share, title: "T", code: "c", copyValue: "c",
+                            figure: .clicks($0), isActive: active)
+        }
+    }
+
+    func test_preview_onMyProfile_showsTheFirstThree_servingFirst_andCountsTheRest() {
+        let preview = ProfileCreatedLinksPreview.cut(serving: links("s", 120, active: true),
+                                                     stopped: links("p", 30, active: false),
+                                                     limit: ProfileCreatedLinksPreview.profileLimit)
+        XCTAssertEqual(preview.serving.map(\.id), ["s0", "s1", "s2"], "des centaines de liens ne repoussent plus les réglages")
+        XCTAssertTrue(preview.stopped.isEmpty, "ceux qui servent passent d'abord")
+        XCTAssertEqual(preview.total, 150)
+        XCTAssertEqual(preview.hiddenCount, 147, "« Voir tous mes liens » dit combien attendent sur la page dédiée")
+        XCTAssertEqual(preview.stoppedTotal, 30)
+    }
+
+    func test_preview_withFewServingLinks_fillsTheRoomWithStoppedOnes() {
+        let preview = ProfileCreatedLinksPreview.cut(serving: links("s", 1, active: true),
+                                                     stopped: links("p", 5, active: false), limit: 3)
+        XCTAssertEqual(preview.serving.map(\.id), ["s0"])
+        XCTAssertEqual(preview.stopped.map(\.id), ["p0", "p1"])
+        XCTAssertEqual(preview.hiddenCount, 3)
+    }
+
+    func test_preview_withinTheLimit_hidesNothing_soNoDoorToTheDedicatedPage() {
+        let preview = ProfileCreatedLinksPreview.cut(serving: links("s", 2, active: true),
+                                                     stopped: links("p", 1, active: false), limit: 3)
+        XCTAssertEqual(preview.serving.count + preview.stopped.count, 3)
+        XCTAssertEqual(preview.hiddenCount, 0)
+    }
+
+    func test_preview_withoutLimit_onTheDedicatedPage_showsEveryLink() {
+        let preview = ProfileCreatedLinksPreview.cut(serving: links("s", 200, active: true),
+                                                     stopped: links("p", 40, active: false), limit: nil)
+        XCTAssertEqual(preview.serving.count, 200)
+        XCTAssertEqual(preview.stopped.count, 40)
+        XCTAssertEqual(preview.hiddenCount, 0)
+    }
+
+    func test_myProfile_capsTheCreatedLinks_andTheirDoorLeadsToMyLinks() throws {
+        let profile = try code("Meeshy/Features/Profile/Views/ProfileView.swift")
+        XCTAssertTrue(profile.contains("createdLinksLimit: ProfileCreatedLinksPreview.profileLimit"),
+                      "sur ma fiche, « Liens créés » n'est qu'un aperçu")
+        let hub = try code("Meeshy/Features/Links/Views/LinksHubView.swift")
+        XCTAssertFalse(hub.contains("createdLinksLimit"), "la page « Mes liens » montre tout")
+        let sections = try code("Meeshy/Features/Profile/Faces/ProfileLinksFaceSections.swift")
+        XCTAssertTrue(sections.contains("onOpen(.links)"), "« Voir tous mes liens » pousse la page dédiée")
+        XCTAssertTrue(sections.contains("LazyVStack("), "la liste entière ne construit que ce qui se voit")
+    }
+
+    /// #21396 — « Montrer » passe avant « Liens créés » : le billet de mon lien, puis Montrer, puis mes liens créés.
+    func test_showSection_comesBeforeTheCreatedLinks() throws {
+        let profile = try code("Meeshy/Features/Profile/Views/ProfileView.swift")
+        XCTAssertTrue(profile.contains("interlude: {"), "Montrer se glisse entre le billet et mes liens créés")
+        XCTAssertTrue(profile.contains("ProfileShowSection("))
+        let face = try code("Meeshy/Features/Profile/Faces/ProfileLinksFace.swift")
+        let ticket = try XCTUnwrap(face.range(of: "profileTicket(profileLink"))
+        let interlude = try XCTUnwrap(face.range(of: "interlude\n"))
+        let created = try XCTUnwrap(face.range(of: "ProfileCreatedLinks("))
+        XCTAssertLessThan(ticket.lowerBound, interlude.lowerBound)
+        XCTAssertLessThan(interlude.lowerBound, created.lowerBound)
+        let actions = try code("Meeshy/Features/Profile/Faces/ProfileActionsFace.swift")
+        XCTAssertFalse(actions.contains("showSection.meeshyCascade"), "Montrer n'est plus en tête de la face Actions")
+    }
 }

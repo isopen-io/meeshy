@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.FriendRequestDirection
 import me.meeshy.sdk.model.FriendRequestPage
 import me.meeshy.sdk.model.RespondFriendRequest
 import me.meeshy.sdk.model.SendFriendRequest
+import me.meeshy.sdk.model.friend.FriendSuggestionsPayload
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.FriendApi
@@ -48,6 +49,22 @@ class FriendRepository @Inject constructor(
         targetLevel: String? = null,
     ): NetworkResult<FriendRequest> =
         apiCall { friendApi.sendFriendRequest(SendFriendRequest(receiverId, message, targetLevel)) }
+
+    /** Les suggestions d'amis du jour (#21314), dans l'ordre servi. */
+    suspend fun suggestions(): NetworkResult<FriendSuggestionsPayload> = apiCall { friendApi.suggestions() }
+
+    /** Écarte une personne proposée ; seul le succès de l'enveloppe compte, la charge n'est pas lue. */
+    suspend fun dismissSuggestion(userId: String): NetworkResult<Unit> =
+        apiCallUnit {
+            val response = friendApi.dismissSuggestion(userId)
+            ApiResponse<Unit>(
+                success = response.success,
+                data = null,
+                error = response.error,
+                message = response.message,
+                code = response.code,
+            )
+        }
 
     /**
      * Queues a friend-request send durably (ARCHITECTURE.md §5; ADR-006) instead

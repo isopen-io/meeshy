@@ -309,6 +309,7 @@ textformat.size.larger
 textformat.size.smaller
 theatermasks.fill
 timer
+tram.fill
 translate
 trash
 trash.circle.fill

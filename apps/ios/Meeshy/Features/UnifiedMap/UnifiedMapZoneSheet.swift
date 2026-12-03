@@ -31,16 +31,21 @@ struct UnifiedMapZonePublication: Identifiable {
 
 /// LA FEUILLE D'UNE ZONE (#21324, vues P3 et P3 bis) : son intitulé (« surtout des réels », jamais un compte), puis un
 /// choix — ses publications, ou mes amis, mes proches, mon sang, de la plus proche de la zone à la plus éloignée.
-/// Toucher une publication l'ouvre ; toucher une personne la choisit et repasse côté amis. Des valeurs et des
-/// closures : la vue ne connaît ni le modèle ni un service.
+/// Toucher une publication l'ouvre ; toucher une personne la choisit et repasse côté amis. Chaque personne porte
+/// l'avatar complet du rail et des épingles (contour de story, décor — #21397). Des valeurs et des closures : la vue ne
+/// connaît ni le modèle ni un service.
 struct UnifiedMapZoneSheet: View {
     let headline: UnifiedMapZoneHeadline
     let publications: [UnifiedMapZonePublication]
     let isLoadingPublications: Bool
+    /// Les visages complets des personnes localisées, ceux du rail.
+    let faces: [String: UnifiedMapPersonFace]
     let peopleByTab: [UnifiedMapZoneTab: [UnifiedMapZonePersonRow]]
     let onOpenPublication: (String) -> Void
     let onPickPerson: (String) -> Void
     let onClose: () -> Void
+
+    static let avatarSize: CGFloat = 44
 
     @State private var tab: UnifiedMapZoneTab = .publications
     @Environment(\.colorScheme) private var colorScheme
@@ -126,9 +131,12 @@ struct UnifiedMapZoneSheet: View {
                     showsDivider: row.id != rows.last?.id,
                     onPress: { onPickPerson(row.id) },
                     avatar: {
-                        MeeshyAvatar(name: row.name, context: .custom(44),
-                                     accentColor: DynamicColorGenerator.colorForName(row.name),
-                                     avatarURL: row.avatarURL, presenceState: row.presence)
+                        UnifiedMapPersonAvatar(
+                            userId: row.id,
+                            face: faces[row.id] ?? UnifiedMapPersonFace(name: row.name, avatarURL: row.avatarURL),
+                            size: Self.avatarSize)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     },
                     trailing: { EmptyView() }
                 )

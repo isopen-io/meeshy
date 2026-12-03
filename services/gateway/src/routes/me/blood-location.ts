@@ -9,6 +9,8 @@ import {
 } from '../../services/bloodLocation/bloodLocationService';
 import { bloodLocationDepsOf } from '../../services/bloodLocation/bloodLocationDeps';
 import { refreshInactivityServedAfter } from '../../services/inactivityCheck/inactivityDeps';
+import { refreshMotionAfterVeil } from '../../services/motion/motionDeps';
+import { refreshBloodDistanceBetweenOf, refreshBloodDistancesAfterMoveOf, refreshBloodDistancesAroundOf } from '../../services/bloodDistance/bloodDistanceDeps';
 import { relationIoOf } from '../../socketio/relationEvents';
 import { setLocationGhostAfter } from '../../services/sharedLocation/sharedLocationDeps';
 import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
@@ -31,6 +33,7 @@ export default async function bloodLocationMeRoutes(fastify: FastifyInstance): P
   const reads = relationLimiter(fastify, 'rel:blood-loc:r', 60);
   const depsOf = () => bloodLocationDepsOf({ prisma: fastify.prisma, io: fastify.socketIOHandler?.getManager?.()?.getIO() as never, report: (error) => logError(fastify.log, 'Blood location side effect:', error) });
   const ghostParamsOf = () => ({ prisma: fastify.prisma, io: fastify.socketIOHandler?.getManager?.()?.getIO() as never, report: (error: unknown) => logError(fastify.log, 'Location ghost side effect:', error) });
+  const distanceParamsOf = () => ({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error: unknown) => logError(fastify.log, 'Blood distance not refreshed:', error) });
   const sink = { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'object', additionalProperties: true } } } as const;
 
   fastify.post('/location/blood', {
@@ -41,7 +44,11 @@ export default async function bloodLocationMeRoutes(fastify: FastifyInstance): P
     const parsed = bloodLocationPayloadSchema.safeParse(request.body);
     if (!parsed.success) return sendBadRequest(reply, 'Position illisible');
     try {
-      return sendSuccess(reply, await recordBloodLocation(depsOf(), request.user!.userId, parsed.data));
+      const userId = request.user!.userId;
+      const result = await recordBloodLocation(depsOf(), userId, parsed.data);
+      // #18752 — la distance se recalcule APRÈS la réponse, jamais sur le chemin du point.
+      if (result.recorded) void refreshBloodDistancesAfterMoveOf(distanceParamsOf(), userId).catch((error: unknown) => logError(fastify.log, 'Blood distance not refreshed:', error));
+      return sendSuccess(reply, result);
     } catch (error) {
       logError(fastify.log, 'Blood location record error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -56,6 +63,7 @@ export default async function bloodLocationMeRoutes(fastify: FastifyInstance): P
     try {
       const erased = await eraseBloodLocationHistory(depsOf(), request.user!.userId);
       await refreshInactivityServedAfter({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Inactivity not refreshed after history erase:', error) }, request.user!.userId);
+      await refreshBloodDistancesAroundOf(distanceParamsOf(), request.user!.userId);
       return sendSuccess(reply, erased);
     } catch (error) {
       logError(fastify.log, 'Blood location erase error:', error);
@@ -94,6 +102,8 @@ export default async function bloodLocationMeRoutes(fastify: FastifyInstance): P
       const result = await updateBloodLocationSettings(depsOf(), request.user!.userId, { ...parsed.data, ...(parsed.data.userId ? { userId: parsed.data.userId.toLowerCase() } : {}) });
       if (!result.ok) return sendBadRequest(reply, 'Réglage refusé');
       await refreshInactivityServedAfter({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Inactivity not refreshed after location settings:', error) }, request.user!.userId);
+      await refreshMotionAfterVeil({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Motion not refreshed after location settings:', error) }, request.user!.userId);
+      if (target) await refreshBloodDistanceBetweenOf(distanceParamsOf(), { userA: request.user!.userId, userB: target });
       return sendSuccess(reply, result);
     } catch (error) {
       logError(fastify.log, 'Blood location settings error:', error);

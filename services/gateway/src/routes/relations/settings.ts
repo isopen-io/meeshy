@@ -15,6 +15,7 @@ import { logError } from '../../utils/logger';
 import { captureNowPlayingBefore, refreshNowPlayingAfter } from '../../services/nowPlaying/nowPlayingDeps';
 import { relationIoOf } from '../../socketio/relationEvents';
 import { refreshInactivityServedAfter } from '../../services/inactivityCheck/inactivityDeps';
+import { refreshBloodDistanceBetweenOf } from '../../services/bloodDistance/bloodDistanceDeps';
 import { sendBadRequest, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
 import { resolveRelationAccess } from '@meeshy/shared/utils/relation-access';
 import { declaredAgeClass } from '@meeshy/shared/utils/age';
@@ -296,6 +297,10 @@ export function registerRelationSettings(fastify: FastifyInstance): void {
       // #18738 — un consentement de POSITION changé re-juge la dernière position d'une alerte d'inactivité
       // en cours ; un autre réglage n'y touche pas (ni ré-émission, ni consultation notée au journal).
       if (shares.some((share) => share === 'locationShared' || share === 'locationHistoryShared')) await refreshInactivityServedAfter({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Inactivity not refreshed after relation settings:', error) }, ownerId);
+      // #18752 — la distance d'un Sang suit sa position : un partage de position ou une coupure de réception rejoue la paire.
+      if (bloodLocationMuted !== undefined || shares.some((share) => share === 'locationShared' || share === 'locationHistoryShared')) {
+        await refreshBloodDistanceBetweenOf({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Blood distance not refreshed after relation settings:', error) }, { userA: ownerId, userB: userId });
+      }
 
       return sendSuccess(reply, await serve(fastify.prisma, ownerId, userId));
     } catch (error) {

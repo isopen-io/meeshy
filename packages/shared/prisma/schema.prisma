@@ -220,11 +220,28 @@ model User {
   /// Non nul = le compte a coupé le partage d'« EN APPEL » pour tous depuis cette date (#18753, ACT-01) :
   /// rien n'est rangé ni servi. Optionnel, sans migration.
   callSharingDisabledAt     DateTime?
+  /// Le fuseau IANA rapporté par l'APPAREIL (#18739, TEL-03), distinct de `timezone` (déduit de l'IP à
+  /// l'inscription). Seul celui-ci sert « Il est 3 h 10 chez Awa ». Optionnel, sans migration.
+  deviceTimeZone            String?
+  /// Non nul = le compte a coupé le partage de son HEURE LOCALE pour tous depuis cette date (#18739) :
+  /// aucun Ami, Proche ni Sang ne la reçoit. Optionnel, sans migration.
+  localTimeSharingDisabledAt DateTime?
   /// Non nul = l'ACCORD EXPLICITE de prévenir mes Sangs d'une chute détectée, donné à cette date (#18748,
   /// SAN-01, donnée de santé art. 9 RGPD). Nul = rien n'est collecté ni servi : jamais actif par défaut.
   fallAlertConsentedAt      DateTime?
   /// La version du texte d'accord lue (`FALL_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
   fallAlertConsentVersion   String?
+  /// Non nul = l'ACCORD EXPLICITE de montrer mon sommeil déduit (« dort », « réveillé·e depuis ») aux
+  /// personnes à qui je l'accorde, donné à cette date (#18740, TEL-04). Propre au sommeil — jamais celui de
+  /// la chute : son rythme peut révéler une donnée de santé (art. 9 par inférence). Nul = rien n'est
+  /// collecté ni servi. Optionnel, sans migration.
+  sleepSharingConsentedAt   DateTime?
+  /// La version du texte d'accord lue (`SLEEP_CONSENT_VERSION`) ; nulle sans accord. Optionnel, sans migration.
+  sleepSharingConsentVersion String?
+  /// Non nul = le compte a coupé le partage de son MODE DE DÉPLACEMENT (à pied, à vélo, en voiture, en
+  /// transport, immobile) pour tous depuis cette date (#18742, TEL-06) : rien n'est rangé ni servi, Sangs
+  /// compris — l'équivalent serveur de retirer l'autorisation Mouvement du système. Optionnel, sans migration.
+  motionSharingDisabledAt   DateTime?
   /// Pays appareil (Locale.current.region iOS) propage sur CHAQUE requete via
   /// X-Meeshy-Country, persiste par le middleware gateway deviceCountry.
   /// Signal continu (contrairement a registrationCountry, capture une seule
@@ -2235,6 +2252,33 @@ model FriendRequest {
   @@index([senderId, status, createdAt])
 }
 
+/// Le JOURNAL des suggestions d'amis du jour (#21314) : une ligne par personne
+/// proposée à `userId` un jour UTC donné. La première lecture du jour l'écrit,
+/// les suivantes le relisent : la sélection ne bouge pas de la journée. Il porte
+/// aussi le délai de retour (`FRIEND_SUGGESTION_COOLDOWN_DAYS`) : une personne
+/// proposée ou écartée n'est pas reproposée tant qu'une ligne récente existe.
+model FriendSuggestion {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  /// Le lecteur à qui la personne est proposée.
+  userId          String    @db.ObjectId
+  suggestedUserId String    @db.ObjectId
+  /// Jour UTC de la sélection, `AAAA-MM-JJ` (`friendSuggestionDay`).
+  day             String
+  /// Rang dans la sélection du jour, 0 = la première.
+  rank            Int
+  /// Ce qui reliait les deux personnes à la sélection (`FriendSuggestionReason[]`).
+  reasons         Json
+  /// Écartée par le lecteur ; `null` = toujours proposée.
+  dismissedAt     DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@unique([userId, suggestedUserId, day])
+  // La sélection du jour et la fenêtre du délai de retour : préfixe lecteur, borne sur le jour.
+  @@index([userId, day])
+  // La purge d'un compte efface aussi les lignes où il est la personne proposée.
+  @@index([suggestedUserId])
+}
+
 /// Un passage de niveau dans l'histoire d'un lien (`UserRelation.transitions`).
 ///
 /// Embarqué plutôt qu'une collection `UserRelationTransition` : l'historique
@@ -2443,6 +2487,18 @@ model RelationFeatureSetting {
   fallShared                 Boolean?
   /// Quand ce partage a été RETIRÉ (trace).
   fallWithdrawnAt            DateTime?
+  /// Partage du SOMMEIL DÉDUIT de `ownerId` à `otherId` (#18740), TRI-ÉTAT mais sans défaut actif : seul
+  /// `true` ouvre (au Proche comme au Sang, sous l'accord global `User.sleepSharingConsentedAt`) ; nul ou
+  /// `false` = refusé. Optionnel, sans migration.
+  sleepShared                Boolean?
+  /// Quand ce partage a été RETIRÉ (trace).
+  sleepWithdrawnAt           DateTime?
+  /// Partage du MODE DE DÉPLACEMENT de `ownerId` à `otherId` (#18742), TRI-ÉTAT : nul = le défaut du niveau
+  /// effectif (accordé entre Sangs et dans l'équipe), `true` = accordé, `false` = refusé (réglable tant que
+  /// l'accord au palier n'est pas donné). Optionnel, sans migration.
+  motionShared               Boolean?
+  /// Quand ce partage a été RETIRÉ (trace).
+  motionWithdrawnAt          DateTime?
   /// Non nul = `ownerId` est en FANTÔME CIBLÉ pour `otherId` depuis cette date (#13937) : l'autre ne
   /// reçoit ni historique ni alerte de proximité, et rien ne lui dit pourquoi. Ce n'est pas un
   /// consentement : une ligne née d'un fantôme laisse ses quatre partages faux.

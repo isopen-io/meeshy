@@ -134,6 +134,9 @@ function makePrisma(overrides: {
     pairInteractionDay: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },
+    friendSuggestion: {
+      deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
+    },
     relationFeatureSetting: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },

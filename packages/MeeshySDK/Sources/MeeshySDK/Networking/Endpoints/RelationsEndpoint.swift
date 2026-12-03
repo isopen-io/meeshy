@@ -23,20 +23,26 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case byUserIdLevel(userId: String)
     case byUserIdLocationHistory(userId: String)
     case byUserIdLocationRequest(userId: String)
+    case byUserIdMotionSettings(userId: String)
     case byUserIdPhoneCallSettings(userId: String)
     case byUserIdPhoneReachability(userId: String)
     case byUserIdPhoneReachabilitySettings(userId: String)
     case byUserIdRitual(userId: String)
     case byUserIdSettings(userId: String)
+    case byUserIdSleepSettings(userId: String)
     case config
+    case distances
     case falls
     case inactivity
+    case localTimes
     case locations
     case locationsMine
+    case motion
     case nowPlaying
     case phoneCalls
     case phoneReachability
     case root
+    case sleep
     case summary
 
     public var path: String {
@@ -52,20 +58,26 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .byUserIdLevel(let userId): return "/api/v1/relations/\(userId)/level"
         case .byUserIdLocationHistory(let userId): return "/api/v1/relations/\(userId)/location/history"
         case .byUserIdLocationRequest(let userId): return "/api/v1/relations/\(userId)/location/request"
+        case .byUserIdMotionSettings(let userId): return "/api/v1/relations/\(userId)/motion/settings"
         case .byUserIdPhoneCallSettings(let userId): return "/api/v1/relations/\(userId)/phone-call/settings"
         case .byUserIdPhoneReachability(let userId): return "/api/v1/relations/\(userId)/phone-reachability"
         case .byUserIdPhoneReachabilitySettings(let userId): return "/api/v1/relations/\(userId)/phone-reachability/settings"
         case .byUserIdRitual(let userId): return "/api/v1/relations/\(userId)/ritual"
         case .byUserIdSettings(let userId): return "/api/v1/relations/\(userId)/settings"
+        case .byUserIdSleepSettings(let userId): return "/api/v1/relations/\(userId)/sleep/settings"
         case .config: return "/api/v1/relations/config"
+        case .distances: return "/api/v1/relations/distances"
         case .falls: return "/api/v1/relations/falls"
         case .inactivity: return "/api/v1/relations/inactivity"
+        case .localTimes: return "/api/v1/relations/local-times"
         case .locations: return "/api/v1/relations/locations"
         case .locationsMine: return "/api/v1/relations/locations/mine"
+        case .motion: return "/api/v1/relations/motion"
         case .nowPlaying: return "/api/v1/relations/now-playing"
         case .phoneCalls: return "/api/v1/relations/phone-calls"
         case .phoneReachability: return "/api/v1/relations/phone-reachability"
         case .root: return "/api/v1/relations"
+        case .sleep: return "/api/v1/relations/sleep"
         case .summary: return "/api/v1/relations/summary"
         }
     }

@@ -40,6 +40,7 @@ function fakePrisma(overrides: Record<string, any> = {}) {
     bloodLocationPoint: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     bloodLocationConsultation: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     friendRequest: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    friendSuggestion: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     // Les adresses d'amis d'un réseau tiers (#17117) : aucune conversation externe ouverte.
     externalConversationPeer: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     // Les adresses de fiche (#18863) : un compte qui n'en a publié aucune.
@@ -388,6 +389,26 @@ describe('purgeAccountIsolatedData — liens de proximité', () => {
     expect(summary.pairInteractionDaysDeleted).toBe(2);
   });
 
+  it('#21314 — efface le journal des suggestions d’amis, comme lecteur et comme personne proposée', async () => {
+    const friendSuggestion = {
+      rows: [
+        { id: 'f1', userId: USER_ID, suggestedUserId: OTHER },
+        { id: 'f2', userId: THIRD, suggestedUserId: USER_ID },
+        { id: 'f3', userId: THIRD, suggestedUserId: OTHER },
+      ],
+      deleteMany: jest.fn<any>(async ({ where }: { where: Record<string, unknown> }) => {
+        const before = friendSuggestion.rows.length;
+        friendSuggestion.rows = friendSuggestion.rows.filter((row) => !matchesMongoWhere(row, where));
+        return { count: before - friendSuggestion.rows.length };
+      }),
+    };
+
+    const summary = await purgeAccountIsolatedData(fakePrisma({ friendSuggestion }), USER_ID, NO_FILES);
+
+    expect(friendSuggestion.rows.map((row) => row.id)).toEqual(['f3']);
+    expect(summary.friendSuggestionsDeleted).toBe(2);
+  });
+
   it("#14399 — efface les consentements de cercle qu'il a donnés et ceux qu'on lui a donnés, et laisse ceux des autres", async () => {
     const consents = [
       { id: 's1', ownerId: USER_ID, otherId: OTHER },
@@ -640,6 +661,30 @@ describe('anonymizeUserIdentity', () => {
 
     const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
     expect(data).toMatchObject({ city: null, cityCircle: null });
+  });
+
+  it('efface le fuseau de l’appareil et sa coupure (#18739) : ils disent où vit la personne', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data).toMatchObject({ deviceTimeZone: null, localTimeSharingDisabledAt: null });
+  });
+
+  it('efface l’accord au partage du sommeil et sa version (#18740) : rien ne se range plus après le départ', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data).toMatchObject({ sleepSharingConsentedAt: null, sleepSharingConsentVersion: null });
+  });
+
+  it('efface la coupure du mode de déplacement (#18742) : elle part avec le compte', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data).toMatchObject({ motionSharingDisabledAt: null });
   });
 
   it('efface la couleur d’accent de la vitrine (#19201) : elle part avec le compte', async () => {

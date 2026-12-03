@@ -253,26 +253,26 @@ struct ThemedFeedOverlay: View {
         sentPost = SharedContentWrapper(subject: .publication(post))
     }
 
-    // MARK: - Feed header (mirror de « Meeshy Chats »)
+    // MARK: - Feed header (mirror de « Chats »)
 
     /// Header épinglé en haut du feed, même traitement visuel que le header
-    /// « Meeshy Chats » (`ConversationListHeaderOverlay`) : titre dégradé indigo +
-    /// actions glass à droite (Réels, puis carte).
+    /// « Chats » (`ConversationListHeaderOverlay`) : titre dégradé indigo +
+    /// actions glass à droite (Réels, carte, Amis).
     private func feedHeader(scrollOffset: CGFloat) -> some View {
         CollapsibleHeader(
-            title: "Meeshy Feed",
+            title: "Feed",
             scrollOffset: scrollOffset,
             showBackButton: false,
             titleColor: theme.textPrimary,
             backArrowColor: MeeshyColors.indigo500,
             backgroundColor: theme.backgroundPrimary,
             titleView: {
-                Text(verbatim: "Meeshy Feed")
+                Text(verbatim: "Feed")
                     .font(MeeshyFont.relative(MeeshyFont.displaySize, weight: .bold, design: .rounded))
                     .foregroundStyle(
                         LinearGradient(colors: [MeeshyColors.indigo500, MeeshyColors.indigo700], startPoint: .leading, endPoint: .trailing)
                     )
-                    // Même garde-fou que « Meeshy Chats » : rétrécir plutôt que
+                    // Même garde-fou que « Chats » : rétrécir plutôt que
                     // tronquer quand le volet (iPad) est étroit.
                     .lineLimit(1)
                     .minimumScaleFactor(0.55)
@@ -281,7 +281,7 @@ struct ThemedFeedOverlay: View {
             // Compact story trail that TAKES THE TITLE'S PLACE in the bar —
             // reveals as the full Story Tray scrolls up under the header, so a
             // scrolled feed shows the trail immediately left of these actions
-            // instead of a shrunken « Meeshy Feed ». Mirrors `FeedView` and the
+            // instead of a shrunken « Feed ». Mirrors `FeedView` and the
             // chats list.
             titleAccessory: {
                 AnyView(
@@ -298,16 +298,16 @@ struct ThemedFeedOverlay: View {
         .scrollMotionActive(offset: scrollOffset)
     }
 
-    /// Actions du header, dans l'ordre de lecture : les Réels, puis « À
-    /// proximité ». Les deux ouvrent une autre LECTURE du même feed — elles
-    /// vont ensemble ; le chemin iPad (`FeedView.feedHeaderActions`) porte la
-    /// même paire. La carte des posts du feed (bouton `map`) a
-    /// fusionné dans « À proximité » — mode Discover, réservé au
-    /// staff de la plateforme.
+    /// Actions du header, dans l'ordre de lecture : les Réels, la CARTE, puis les
+    /// Amis (#21316). Le chemin iPad (`FeedView.feedHeaderActions`) porte le même
+    /// trio. La carte est l'ancienne entrée « À proximité » : elle ouvre la carte
+    /// des publications, et la carte des posts du feed y vit toujours (mode
+    /// Discover, réservé au staff de la plateforme).
     private var feedHeaderActions: some View {
         HStack(spacing: MeeshySpacing.sm) {
             reelsButton
-            nearbyButton
+            mapButton
+            FriendsHeaderButton(chrome: .glass)
         }
         // Loi commune `ScrollMotion` : une vue en mouvement ne montre pas ses
         // boutons d'action. Même traitement que le chemin iPad (`FeedView`).
@@ -331,16 +331,16 @@ struct ThemedFeedOverlay: View {
         .accessibilityIdentifier("feed.header.reels")
     }
 
-    /// Troisième entrée du header, jumelle de celle du chemin iPad
-    /// (`FeedView.nearbyButton`) : la découverte par PROXIMITÉ. Elle
+    /// LE bouton carte du header, jumeau de celui du chemin iPad
+    /// (`FeedView.mapButton`) : la carte des publications par PROXIMITÉ. Elle
     /// n'interroge pas le feed mais le serveur — tout ce qui est découvrable
     /// autour, publié ou non dans le fil de cet utilisateur.
-    private var nearbyButton: some View {
+    private var mapButton: some View {
         Button {
             HapticFeedback.light()
             router.push(.nearbyDiscovery())
         } label: {
-            Image(systemName: "dot.radiowaves.left.and.right")
+            Image(systemName: "map.fill")
                 .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .semibold))
                 .foregroundStyle(MeeshyColors.indigo500)
                 .frame(width: MeeshyControlSize.large, height: MeeshyControlSize.large)
@@ -629,7 +629,7 @@ struct ThemedFeedOverlay: View {
             .modifier(FeedFocusScroller(router: router, focus: focusFeed))
         }
         .overlay(alignment: .top) {
-            // Header « Meeshy Feed » épinglé : le `MeeshyRefreshableScroll`
+            // Header « Feed » épinglé : le `MeeshyRefreshableScroll`
             // réserve `CollapsibleHeaderMetrics.expandedHeight` en tête (topPadding)
             // pour que le contenu glisse dessous au scroll et que la trail compacte
             // se révèle dans le slot accessory.

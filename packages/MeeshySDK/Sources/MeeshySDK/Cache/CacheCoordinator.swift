@@ -73,6 +73,8 @@ public actor CacheCoordinator {
     /// lecture reste synchrone hors du module sous Swift 6.2 comme sous 6.4.
     nonisolated public let sessions: GRDBCacheStore<String, UserSession>
     public let userSearch: GRDBCacheStore<String, UserSearchResult>
+    /// #21315 — les suggestions d'amis du jour, peintes avant le réseau. Chiffré : c'est un morceau du graphe social.
+    public let friendSuggestions: GRDBCacheStore<String, FriendSuggestion>
     /// Répertoire — carnet d'adresses synchronisé. Chiffré : ce sont les
     /// contacts de l'utilisateur, la donnée la plus personnelle du cache.
     public let phonebook: GRDBCacheStore<String, DirectoryContact>
@@ -186,6 +188,7 @@ public actor CacheCoordinator {
         self.relationLinks = GRDBCacheStore(policy: .participants, db: db, namespace: "rellinks", encrypted: true)
         self.sessions = GRDBCacheStore(policy: .participants, db: db, namespace: "sessions", encrypted: true)
         self.userSearch = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "usearch")
+        self.friendSuggestions = GRDBCacheStore(policy: .participants, db: db, namespace: "fsuggest", encrypted: true)
         self.phonebook = GRDBCacheStore(policy: .participants, db: db, namespace: "phonebook", encrypted: true)
         self.affiliates = GRDBCacheStore(policy: .participants, db: db, namespace: "affiliates")
         self.callHistory = GRDBCacheStore(policy: .callHistory, db: db, namespace: "callhist", encrypted: true)

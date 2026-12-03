@@ -158,4 +158,22 @@ final class UnifiedMapRoutingTests: XCTestCase {
         XCTAssertTrue(door.contains("NearbyDiscoveryView("), "l'outil Découvrir vit dans l'écran « À proximité »")
         XCTAssertTrue(screen.contains("if let onStaffTool"), "le bouton n'existe que pour qui a l'outil")
     }
+
+    // MARK: - Le bouton carte de Chats (#21316 × #21326)
+
+    func test_routerCommands_presentUnifiedMap_reachesTheRouter() {
+        let router = makeRouter()
+
+        router.commands.presentUnifiedMap(.chats)
+
+        XCTAssertEqual(router.presentedUnifiedMap, .people)
+    }
+
+    /// Les deux lots se sont croisés : le bouton carte de Chats (suggestions d'amis) présentait l'écran d'avant en
+    /// direct, et la carte unifiée attendait ce bouton sur le routeur. Il passe par la porte, jamais à côté.
+    func test_chatsMapButton_opensTheUnifiedMap_neverTheLegacyScreen() throws {
+        let header = try source("Meeshy/Features/Main/Views/ConversationListView+HeaderOverlay.swift")
+        XCTAssertTrue(header.contains("routerCommands.presentUnifiedMap(.chats)"))
+        XCTAssertFalse(header.contains("NearbyMapScreen("), "l'écran d'avant ne s'ouvre que par UnifiedMapPeopleDoor")
+    }
 }

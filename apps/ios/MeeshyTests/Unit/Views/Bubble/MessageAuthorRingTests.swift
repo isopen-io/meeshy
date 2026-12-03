@@ -119,6 +119,7 @@ final class MessageAuthorRingTests: XCTestCase {
     private static let avatarsWithoutRing: [String: (count: Int, reason: String)] = [
         "Bring/BringRingView.swift": (1, "Bring qui sonne — `bring:ring` et le push ne portent que l'identifiant, ni nom ni contour (#10957)"),
         "Contacts/BlockedTab.swift": (1, "bloqué — ni contour ni présence ne se montrent"),
+        "Contacts/FriendSuggestionCard.swift": (1, "suggestion d'ami — `FriendSuggestion` servie ne porte pas le contour (#21314, #10957)"),
         "Settings/Views/BlockedUsersView.swift": (1, "bloqué — ni contour ni présence ne se montrent"),
         "Contacts/CallDetailSheet.swift": (2, "journal d'appel — la charge de l'appel ne sert pas le contour (#10957)"),
         "Contacts/CallLinkConfirmation.swift": (1, "lien d'appel — la cible résolue ne sert pas le contour (#10957)"),
@@ -159,7 +160,6 @@ final class MessageAuthorRingTests: XCTestCase {
         "MeeshyUI/Packs/PackElementStage.swift": (2, "soi, essai d'un décor — le contour essayé se pose AUTOUR de l'avatar (`.avatarRing`), la bannière essayée n'en montre aucun"),
         "MeeshyUI/Packs/PublisherPageView.swift": (1, "page d'un éditeur — `PackPublisherOwner` servi ne porte pas le contour (#10957)"),
         "Links/Views/CommunityLinkDetailView+Sections.swift": (1, "entrées par un lien de communauté — `CommunityLinkEntry` servie ne porte pas le contour (#10957)"),
-        "UnifiedMap/UnifiedMapZoneSheet.swift": (1, "personnes autour d'une zone — la position servie ne porte pas le contour (#10957)"),
         "SharedLocation/Map/NearbyMapScreen.swift": (1, "carte « Autour de toi » — la position servie ne porte pas le contour (#10957)"),
         "SharedLocation/Map/PersonLocationMapScreen.swift": (1, "carte d'une personne — l'épingle servie ne porte pas le contour (#10957)"),
         "SharedLocation/Map/LocationMapPinsLayer.swift": (1, "épingles de la carte — la position servie ne porte pas le contour (#10957)"),

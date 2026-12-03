@@ -93,6 +93,7 @@ function buildApp(etat: EtatDemande | null) {
     userVoiceModel: { deleteMany: jest.fn(async (_a: unknown) => ({ count: 0 })) },
     userRelation: { deleteMany: jest.fn(async (_a: unknown) => ({ count: 0 })) },
     pairInteractionDay: { deleteMany: jest.fn(async (_a: unknown) => ({ count: 0 })) },
+    friendSuggestion: { deleteMany: jest.fn(async (_a: unknown) => ({ count: 0 })) },
     relationFeatureSetting: {
       deleteMany: jest.fn(async (_a: unknown) => ({ count: 0 })),
       updateMany: jest.fn(async (a: unknown) => { ecritures.push({ partages: a }); return { count: 0 }; }),

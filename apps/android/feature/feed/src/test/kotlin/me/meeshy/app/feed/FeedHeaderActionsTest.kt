@@ -6,10 +6,11 @@ import org.junit.Test
 class FeedHeaderActionsTest {
 
     @Test
-    fun `feedHeaderActions returns exactly Reels then Nearby, in order`() {
+    fun `feedHeaderActions returns exactly Reels, the map, then Friends, in order`() {
         assertThat(feedHeaderActions()).containsExactly(
             FeedHeaderAction.REELS,
-            FeedHeaderAction.NEARBY,
+            FeedHeaderAction.MAP,
+            FeedHeaderAction.FRIENDS,
         ).inOrder()
     }
 }

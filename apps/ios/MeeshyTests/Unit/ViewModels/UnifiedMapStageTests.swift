@@ -87,6 +87,70 @@ final class UnifiedMapStageTests: XCTestCase {
         XCTAssertFalse(shown.showsEmptyFriends, "hors ligne, on ne sait pas que personne ne partage")
     }
 
+    /// #21397 — un cache frais qui ne sert personne EST la réponse : E1 se dit sans attendre le réseau.
+    func test_notices_freshCacheNoOne_showsEmptyFriends() {
+        XCTAssertTrue(notices(people: .cachedFresh, railCount: 0).showsEmptyFriends)
+    }
+
+    func test_notices_staleCacheNoOne_waitsForTheReading() {
+        XCTAssertFalse(notices(people: .cachedStale, railCount: 0).showsEmptyFriends,
+                       "un cache périmé se revalide : dire « personne » puis peindre quelqu'un clignoterait")
+    }
+
+    // MARK: - Les sorties de E1 (#21397)
+
+    func test_emptyFriendsExits_noOneRecent_offersMyCircles_neverNoButton() {
+        let exits = UnifiedMapEmptyFriendsExits<String>.resolve(shareMine: nil, reask: nil, circles: "circles")
+        XCTAssertEqual(exits.primary, "circles", "E1 n'est jamais sans sortie")
+        XCTAssertNil(exits.secondary)
+    }
+
+    func test_emptyFriendsExits_someoneJustStopped_sharesMine_thenReasks() {
+        let exits = UnifiedMapEmptyFriendsExits<String>.resolve(shareMine: "share", reask: "reask", circles: "circles")
+        XCTAssertEqual(exits.primary, "share")
+        XCTAssertEqual(exits.secondary, "reask")
+    }
+
+    func test_emptyFriendsExits_reaskOnly_keepsAWayToShare() {
+        let exits = UnifiedMapEmptyFriendsExits<String>.resolve(shareMine: nil, reask: "reask", circles: "circles")
+        XCTAssertEqual(exits.primary, "reask")
+        XCTAssertEqual(exits.secondary, "circles")
+    }
+
+    // MARK: - La couche Publications vide (#21397)
+
+    private func emptiness(focus: UnifiedMapFocus = .publications, state: LoadState = .loaded,
+                           enabled: Set<PublicationKind> = Set(PublicationKind.allCases),
+                           hasPublications: Bool = false) -> UnifiedMapPublicationsEmptiness? {
+        UnifiedMapPublicationsEmptiness.resolve(focus: focus, state: state, enabledKinds: enabled,
+                                                hasPublications: hasPublications)
+    }
+
+    func test_publicationsEmptiness_servedFrameWithNothing_saysNothingHere() {
+        XCTAssertEqual(emptiness(), .nothingHere)
+        XCTAssertEqual(emptiness(state: .cachedFresh), .nothingHere)
+    }
+
+    func test_publicationsEmptiness_everyKindOff_saysSo_whateverIsServed() {
+        XCTAssertEqual(emptiness(enabled: [], hasPublications: true), .everyKindOff)
+        XCTAssertEqual(emptiness(state: .loading, enabled: []), .everyKindOff)
+    }
+
+    func test_publicationsEmptiness_somethingShown_saysNothing() {
+        XCTAssertNil(emptiness(hasPublications: true))
+    }
+
+    func test_publicationsEmptiness_beforeTheAnswerOrOnFailure_saysNothing() {
+        XCTAssertNil(emptiness(state: .loading), "la couche charge : rien n'est encore vide")
+        XCTAssertNil(emptiness(state: .idle))
+        XCTAssertNil(emptiness(state: .error("publications")), "l'échec a sa propre bannière, avec Réessayer")
+        XCTAssertNil(emptiness(state: .offline))
+    }
+
+    func test_publicationsEmptiness_onFriendsFocus_staysQuiet() {
+        XCTAssertNil(emptiness(focus: .friends), "côté amis, la densité n'est qu'un décor atténué")
+    }
+
     // MARK: - Ce qui se monte
 
     func test_stage_listMode_showsTheZoneList() {

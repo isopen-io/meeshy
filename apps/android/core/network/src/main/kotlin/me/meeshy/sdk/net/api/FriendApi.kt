@@ -8,6 +8,8 @@ import me.meeshy.sdk.model.FriendRequestActionBody
 import me.meeshy.sdk.model.FriendRequestActionResult
 import me.meeshy.sdk.model.RespondFriendRequest
 import me.meeshy.sdk.model.SendFriendRequest
+import me.meeshy.sdk.model.friend.FriendSuggestionsPayload
+import kotlinx.serialization.json.JsonElement
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -55,6 +57,17 @@ interface FriendApi {
         @Path("id") requestId: String,
         @Body body: FriendRequestActionBody,
     ): ApiResponse<FriendRequestActionResult>
+
+    // #21314 — les suggestions d'amis DU JOUR : une sélection stable toute la journée, dans l'ordre
+    // servi, chacune avec ses raisons. Remplace la recherche à requête vide, que la passerelle
+    // refuse (#12488).
+    @GET("directory/suggestions")
+    suspend fun suggestions(): ApiResponse<FriendSuggestionsPayload>
+
+    // Écarter une personne proposée : elle ne revient pas avant le délai de la passerelle. La forme
+    // du succès n'est pas lue (`JsonElement`) : seul le succès de l'enveloppe compte.
+    @POST("directory/suggestions/{userId}/dismiss")
+    suspend fun dismissSuggestion(@Path("userId") userId: String): ApiResponse<JsonElement>
 
     // ── Alias historiques ──────────────────────────────────────────────────
     // Gardés COMPILABLES et SERVIS tant que des passerelles installées ne

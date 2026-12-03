@@ -59,7 +59,6 @@ struct UnifiedMapZonePersonRow: Identifiable, Equatable {
     let name: String
     let avatarURL: String?
     let circle: RelationLevel
-    let presence: PresenceState?
     let fromZone: UnifiedMapDistance
     let fromMe: UnifiedMapDistance
 }
@@ -88,7 +87,6 @@ enum UnifiedMapZoneSheetModel {
                 let point = UnifiedMapPoint(latitude: pin.latitude, longitude: pin.longitude)
                 return UnifiedMapZonePersonRow(
                     id: pin.id, name: pin.name, avatarURL: pin.avatarURL, circle: circle,
-                    presence: pin.presence,
                     fromZone: UnifiedMapDistance.resolve(from: zone, to: point, precision: pin.precision),
                     fromMe: UnifiedMapDistance.resolve(from: me, to: point, precision: pin.precision)
                 )

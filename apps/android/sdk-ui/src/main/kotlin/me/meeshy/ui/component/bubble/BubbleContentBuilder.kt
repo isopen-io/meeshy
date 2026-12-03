@@ -227,6 +227,7 @@ public object BubbleContentBuilder {
             replyToDeleted = replyToDeleted,
             replyToMediaKind = quoted?.mediaKind ?: ReplyMediaKind.None,
             replyToThumbnailUrl = quoted?.thumbnailUrl,
+            replyToContentLink = quoted?.contentLink,
             storyReply = storyReply,
             replyToSenderName = quoted?.senderName,
             isPending = isPending,

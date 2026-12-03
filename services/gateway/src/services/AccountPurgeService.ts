@@ -50,6 +50,8 @@ export type AccountPurgeSummary = {
    * une demande en attente restait dans la boîte de l'autre, son message compris.
    */
   readonly friendRequestsDeleted: number;
+  /** Le journal des suggestions d'amis (#21314), comme lecteur et comme personne proposée. */
+  readonly friendSuggestionsDeleted: number;
   readonly contactJoinNoticesDeleted: number;
   readonly arrivalAnnouncementsDeleted: number;
   /** Les traductions PARTAGÉES (#9899) que les participants du compte avaient scellées pour les autres. */
@@ -154,7 +156,7 @@ export async function purgeAccountIsolatedData(
   options: AccountPurgeOptions = {},
 ): Promise<AccountPurgeSummary> {
   if (!isValidObjectId(userId)) throw new Error('INVALID_USER_ID');
-  const [sessions, pushTokens, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee, externalPeerHandles, profileAddresses, storyHighlights, profileLinkVisitDays, emailInvitations, communityJoinRequests, accountScopedRows] =
+  const [sessions, pushTokens, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, friendSuggestions, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee, externalPeerHandles, profileAddresses, storyHighlights, profileLinkVisitDays, emailInvitations, communityJoinRequests, accountScopedRows] =
     await Promise.all([
       prisma.userSession.deleteMany({ where: { userId } }),
       prisma.pushToken.deleteMany({ where: { userId } }),
@@ -163,6 +165,7 @@ export async function purgeAccountIsolatedData(
       prisma.pairInteractionDay.deleteMany({ where: { OR: [{ userLowId: userId }, { userHighId: userId }] } }),
       prisma.relationFeatureSetting.deleteMany({ where: { OR: [{ ownerId: userId }, { otherId: userId }] } }),
       prisma.friendRequest.deleteMany({ where: { OR: [{ senderId: userId }, { receiverId: userId }] } }),
+      prisma.friendSuggestion.deleteMany({ where: { OR: [{ userId }, { suggestedUserId: userId }] } }),
       // #10492 — les invités de ses liens sont révoqués AVANT la suppression :
       // la ligne emportait la marque d'une révocation différée, et ses invités
       // restaient actifs. Un lien dont la révocation échoue reste, fermé et
@@ -216,6 +219,7 @@ export async function purgeAccountIsolatedData(
     pairInteractionDaysDeleted: pairInteractionDays.count,
     relationConsentsDeleted: relationConsents.count,
     friendRequestsDeleted: friendRequests.count,
+    friendSuggestionsDeleted: friendSuggestions.count,
     shareLinksDeleted: shareLinks.count,
     notificationsDeleted: notifications.count,
     addressBookContactsDeleted: addressBook.contactsDeleted,
@@ -238,7 +242,7 @@ export async function purgeAccountIsolatedData(
 
   logger.info(
     `[AccountPurge] user=${userId} sessions=${summary.sessionsDeleted} pushTokens=${summary.pushTokensDeleted} voiceProfile=${summary.voiceProfileDeleted} ` +
-      `relations=${summary.relationsDeleted} pairInteractionDays=${summary.pairInteractionDaysDeleted} relationConsents=${summary.relationConsentsDeleted} friendRequests=${summary.friendRequestsDeleted} shareLinks=${summary.shareLinksDeleted} notifications=${summary.notificationsDeleted} ` +
+      `relations=${summary.relationsDeleted} pairInteractionDays=${summary.pairInteractionDaysDeleted} relationConsents=${summary.relationConsentsDeleted} friendRequests=${summary.friendRequestsDeleted} friendSuggestions=${summary.friendSuggestionsDeleted} shareLinks=${summary.shareLinksDeleted} notifications=${summary.notificationsDeleted} ` +
       `addressBook=${summary.addressBookContactsDeleted} joinNotices=${summary.contactJoinNoticesDeleted} ` +
       `arrivalAnnouncements=${summary.arrivalAnnouncementsDeleted} sharedTranslations=${summary.sharedTranslationsDeleted} ` +
       `gameDuos=${summary.game.duosDeleted} ` +
@@ -332,6 +336,14 @@ export async function anonymizeUserIdentity(
       // #18862 — la ville DÉCLARÉE est une donnée personnelle : elle part avec le compte, et son réglage aussi.
       city: null,
       cityCircle: null,
+      // #18739 — le fuseau de l'appareil dit où vit la personne : il part avec le compte, et sa coupure aussi.
+      deviceTimeZone: null,
+      localTimeSharingDisabledAt: null,
+      // #18740 — l'accord au partage du sommeil part avec le compte : plus rien ne se range ensuite.
+      sleepSharingConsentedAt: null,
+      sleepSharingConsentVersion: null,
+      // #18742 — la coupure du partage du mode de déplacement est un réglage du compte : elle part avec lui.
+      motionSharingDisabledAt: null,
       // #19201 — la couleur d'accent de la vitrine se voit des autres : elle part avec le compte.
       profileAccentColor: null,
       // #19203 — le fantôme global de position est un réglage du compte : il part avec lui.
