@@ -450,10 +450,7 @@ export function registerCreateConversationRoute(
           }
         }
       }));
-
-      // #21416 — le nom personnel de chacun suit dans le tête-à-tête ; le pair ne l'apprend qu'avec la conversation.
       if (type === 'direct' && uniqueParticipantIds.length === 1) await nommerDepuisLeCarnet(fastify, { conversationId: conversation.id, userA: userId, userB: uniqueParticipantIds[0], notYetVisibleTo: [uniqueParticipantIds[0]] });
-
       // #14490 — un tête-à-tête né `e2ee` fait passer la PAIRE en bout en bout pour la
       // porte du talkie : sa voix en clair déjà ouverte s'arrête à l'instant.
       if (type === 'direct' && regime.mode === 'e2ee') {
